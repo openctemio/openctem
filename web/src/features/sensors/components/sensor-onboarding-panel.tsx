@@ -145,6 +145,7 @@ function SensorCodeInstall({
           className="grid-cols-2 sm:grid-cols-3"
           options={ONBOARDING_PLATFORMS.map((p) => ({ key: p.key, label: t(p.labelKey) }))}
         />
+        <p className="mt-2 text-xs text-muted-foreground">{t('sensors.onboard.where.linuxHost')}</p>
       </GuidedStep>
 
       <GuidedStep n={3} id={ids.run} title={runTitle}>

@@ -89,6 +89,26 @@ describe('Was this us?', () => {
     expect(screen.queryByText('No, none of our scans match')).not.toBeInTheDocument()
   })
 
+  it('says probably us, with the job, for a host that did not respond', async () => {
+    openAt('?host=192.0.2.2')
+    getMock.mockResolvedValue(
+      answer({
+        answer: 'likely',
+        tasks: 1,
+        matches: [
+          { task, match: 'job', host: '192.0.2.2', requests: 0, hosts: 1, job_status: 'completed' },
+        ],
+      })
+    )
+    wrap(<TrafficLookup />)
+    expect(await screen.findByText('Probably us')).toBeInTheDocument()
+    expect(
+      screen.getByText('A scan job for this host ran at that time. No connection was recorded.')
+    ).toBeInTheDocument()
+    expect(screen.getAllByText('In the job').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('198.51.100.7').length).toBeGreaterThan(0)
+  })
+
   it('shows the matching tasks and names the time zone', async () => {
     openAt('?host=198.51.100.7')
     const m = {

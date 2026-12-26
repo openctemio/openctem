@@ -92,10 +92,18 @@ func TestCoverage_ClosesOnlyWhenTheSameChecksRanAgain(t *testing.T) {
 		firstApplied, applied                 m
 		coverage                              ctis.CoverageType
 		closes                                bool
-		reason                                string
+		reason, severity                      string
 	}{
 		{name: "the same settings", closes: true},
-		{name: "the same settings, another pace", firstConfig: m{"rate_limit": 10}, config: m{"rate_limit": 150, "timeout": 5}, closes: true},
+		{name: "the same settings, another pace", firstConfig: m{"rate_limit": 10}, config: m{"rate_limit": 150}, closes: true},
+		{name: "a shorter timeout", firstConfig: m{"timeout": 10}, config: m{"timeout": 1}, reason: "checks_changed"},
+		{name: "a longer timeout", firstConfig: m{"timeout": 9}, config: m{"timeout": 10}, closes: true},
+		{name: "fewer retries", firstConfig: m{"retries": 3}, config: m{"retries": 1}, reason: "checks_changed"},
+		{name: "a longer timeout but fewer retries", firstConfig: m{"timeout": 5, "retries": 3}, config: m{"timeout": 10, "retries": 1}, reason: "checks_changed"},
+		{name: "a timeout only one job names", config: m{"timeout": 5}, reason: "checks_unknown"},
+		{name: "an unreadable timeout", firstConfig: m{"timeout": 5}, config: m{"timeout": "short"}, reason: "checks_unknown"},
+		{name: "the sensor applied a shorter timeout", firstConfig: m{"timeout": 10}, config: m{"timeout": 10}, firstApplied: m{"timeout": 10}, applied: m{"timeout": 2}, reason: "checks_changed"},
+		{name: "the sensor applied the same timeout", firstConfig: m{"timeout": 5}, config: m{"timeout": 3}, firstApplied: m{"timeout": 5}, applied: m{"timeout": 5}, closes: true},
 		{name: "the same own template", firstExtra: own("a1"), extra: own("a1"), closes: true},
 		{name: "a severity filter", config: m{"severity": []string{"critical"}}, reason: "checks_changed"},
 		{name: "a tag filter", config: m{"tags": []string{"wordpress"}}, reason: "checks_changed"},
@@ -121,6 +129,8 @@ func TestCoverage_ClosesOnlyWhenTheSameChecksRanAgain(t *testing.T) {
 		{name: "only the pace the sensor applied changed", firstApplied: m{"rate_limit": 10}, applied: m{"rate_limit": 20}, closes: true},
 		{name: "only one run says what it applied", applied: m{"exclude_tags": []string{}}, reason: "checks_unknown"},
 		{name: "another port of the host", firstTargets: []string{app, other}, targets: []string{other}, reason: "place_not_covered"},
+		{name: "an informational finding, the same settings", severity: "none", firstConfig: m{"severity": []string{"info"}}, config: m{"severity": []string{"info"}}, closes: true},
+		{name: "an informational finding, other severities", severity: "none", firstConfig: m{"severity": []string{"info"}}, config: m{"severity": []string{"critical", "high", "medium", "low"}}, reason: "checks_changed"},
 		{name: "a partial run that does not say what it left out", coverage: ctis.CoveragePartial},
 		{name: "a finding without a job", imported: true},
 		{name: "a finding without a job, its asset seen again", imported: true, seen: true, reason: "checks_unknown"},
@@ -143,6 +153,12 @@ func TestCoverage_ClosesOnlyWhenTheSameChecksRanAgain(t *testing.T) {
 			}
 			first := r.checksCommand(tn, profile, c.firstConfig, c.firstExtra, c.firstApplied, or(c.firstTargets, []string{app})...)
 			r.sendChecks(tn, first, ctis.CoverageFull, map[string]string{"a": app}, map[string]string{"high-template": "a"})
+			if c.severity != "" {
+				// The scanner's "info" is stored as "none".
+				if _, err := r.db.ExecContext(t.Context(), `UPDATE findings SET severity = $2 WHERE tenant_id = $1`, tn.tenant.String(), c.severity); err != nil {
+					t.Fatal(err)
+				}
+			}
 			if c.imported {
 				if _, err := r.db.ExecContext(t.Context(), `UPDATE findings SET scan_id = 'import-1' WHERE tenant_id = $1`, tn.tenant.String()); err != nil {
 					t.Fatal(err)
@@ -260,6 +276,92 @@ func TestRepoAutoResolve_ClosesOnlyWhenTheSameChecksRanAgain(t *testing.T) {
 			}
 			if (open == 0) != c.closes {
 				t.Fatalf("%d open occurrences on the branch, want closed = %v", open, c.closes)
+			}
+		})
+	}
+}
+
+// An internal address in another scan zone is another machine: a run there
+// closes nothing. For a public address the zone does not matter.
+func TestCoverage_AnInternalAddressClosesOnlyFromTheSameZone(t *testing.T) {
+	const (
+		internal = "http://10.20.0.5"
+		public   = "http://93.184.215.14"
+		name     = "https://app.example.com"
+	)
+	for _, c := range []struct {
+		name        string
+		target      string
+		first, next string // zone names, "" = none
+		addrs       string // of the asset, a JSON list
+		otherSensor bool
+		between     string
+		closes      bool
+	}{
+		{name: "the same zone", target: internal, first: "a", next: "a", closes: true},
+		{name: "the same zone, another sensor", target: internal, first: "a", next: "a", otherSensor: true, closes: true},
+		{name: "no zone on either side", target: internal, closes: true},
+		{name: "another zone", target: internal, first: "a", next: "b"},
+		{name: "the first zone of the organization", target: internal, next: "a"},
+		{name: "no zone any more", target: internal, first: "a"},
+		{name: "a renamed zone", target: internal, first: "a", next: "a", between: `UPDATE scan_zones SET name = 'renamed' WHERE tenant_id = $1 AND name = 'a'`, closes: true},
+		{name: "a deleted zone", target: internal, first: "a", next: "b", between: `DELETE FROM scan_zones WHERE tenant_id = $1 AND name = 'a'`},
+		{name: "a public address, another zone", target: public, first: "a", next: "b", closes: true},
+		{name: "a public address, the first zone", target: public, next: "a", closes: true},
+		{name: "a name at an internal address", target: name, first: "a", next: "b", addrs: `["10.20.0.5"]`},
+		{name: "a name at a public and an internal address", target: name, first: "a", next: "b", addrs: `["93.184.215.14", "10.20.0.5"]`},
+		{name: "a name at a public address", target: name, first: "a", next: "b", addrs: `["93.184.215.14"]`, closes: true},
+		{name: "a name without a known address", target: name, first: "a", next: "b"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ctx := context.Background()
+			r, _ := newBindingV2Rig(t)
+			r.svc.SetCoverageAutoResolve(ingest.CoverageAutoResolveEnforce, ingest.DefaultBlindingGuard())
+			tn := r.newTenant("nuclei")
+			exec := func(q string, args ...any) {
+				t.Helper()
+				if _, err := r.db.ExecContext(t.Context(), q, args...); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for i, z := range []string{"a", "b"} {
+				exec(`INSERT INTO scan_zones (id, tenant_id, name, ranges) VALUES ($1, $2, $3, ARRAY[$4::cidr])`,
+					shared.NewID().String(), tn.tenant.String(), z, []string{"10.20.0.0/24", "10.30.0.0/24"}[i])
+			}
+			in := func(cmd shared.ID, zone string) shared.ID {
+				exec(`UPDATE commands SET scan_zone_id = (SELECT id FROM scan_zones WHERE tenant_id = $2 AND name = $3) WHERE id = $1`,
+					cmd.String(), tn.tenant.String(), zone)
+				return cmd
+			}
+			r.sendChecks(tn, in(r.checksCommand(tn, "", nil, nil, nil, c.target), c.first), ctis.CoverageFull,
+				map[string]string{"a": c.target}, map[string]string{"high-template": "a"})
+			if c.addrs != "" {
+				exec(`UPDATE assets SET properties = COALESCE(properties, '{}') || jsonb_build_object('ip_addresses', $2::jsonb) WHERE tenant_id = $1`,
+					tn.tenant.String(), c.addrs)
+			}
+			next := in(r.checksCommand(tn, "", nil, nil, nil, c.target), c.next)
+			if c.between != "" {
+				exec(c.between, tn.tenant.String())
+			}
+			if c.otherSensor {
+				id := shared.NewID()
+				exec(`INSERT INTO sensors (id, tenant_id, name, api_key_hash, api_key_prefix, status, type, reported_tools, reported_tool_names, reported_at)
+					SELECT $2, tenant_id, 'second', $3, 'rda_test', status, type, reported_tools, reported_tool_names, reported_at
+					FROM sensors WHERE id = $1`, tn.sensor.String(), id.String(), "h-second-"+id.String())
+				tn.sensor = id
+				exec(`UPDATE commands SET sensor_id = $2 WHERE id = $1`, next.String(), tn.sensor.String())
+			}
+			r.sendChecks(tn, next, ctis.CoverageFull, nil, nil)
+			r.svc.EvaluateCommandCoverage(ctx, tn.tenant, next)
+			if status, _ := r.checksStatus(tn, "high-template"); (status == "resolved") != c.closes {
+				t.Fatalf("status %s, want closed = %v", status, c.closes)
+			}
+			var notes int
+			if err := r.db.QueryRowContext(t.Context(), `SELECT count(*) FROM finding_activities WHERE tenant_id = $1 AND source = 'place_not_covered'`, tn.tenant.String()).Scan(&notes); err != nil {
+				t.Fatal(err)
+			}
+			if (notes == 1) == c.closes {
+				t.Errorf("%d timeline entries, want closed = %v", notes, c.closes)
 			}
 		})
 	}

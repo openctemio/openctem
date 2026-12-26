@@ -195,10 +195,14 @@ const ciIssuerUnavailableMessage = "The CI provider's signing keys cannot be fet
 // failed: a token from anyone on a shared issuer reaches this point, and the
 // organization's configuration is not theirs to learn. An administrator
 // sees the exact reason in the audit log.
-const ciNotTrustedMessage = "The CI token was not accepted. Check that OPENCTEM_TENANT_ID is your organization's id, " +
-	"that the job's id_token audience is openctem:tenant:<that id>, that the token is not expired, and that a CI trust " +
-	"configuration of the organization admits this issuer, repository and ref (an administrator sees the exact reason " +
-	"under CI/CD, Recent refused tokens, and in the audit log). " + ciRefusalHelp
+const ciNotTrustedMessage = "The CI token was not accepted. Check OPENCTEM_TENANT_ID, the token's audience " +
+	"(openctem:tenant:<that id>) and that a connection under CI/CD admits this repository and branch. " +
+	"An administrator sees the reason there. " + ciRefusalHelp
+
+// ciRefusedText is the text of a refusal a job is told the reason of.
+func ciRefusedText(reason string) string {
+	return "The CI token was not accepted: " + reason + " " + ciRefusalHelp
+}
 
 func (h *CIRunnerHandler) Exchange(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
@@ -219,7 +223,7 @@ func (h *CIRunnerHandler) Exchange(w http.ResponseWriter, r *http.Request) {
 			// The token was admitted by the organization's trust
 			// configuration: the job is told why it was refused.
 			e := apierror.New(http.StatusUnauthorized, apierror.Code("CI_TOKEN_"+strings.ToUpper(refused.Code)),
-				"The CI token was not accepted: "+refused.Message+" "+ciRefusalHelp)
+				ciRefusedText(refused.Message))
 			switch {
 			case refused.RunID != "":
 				e = e.WithDetails(map[string]string{"run_id": refused.RunID})

@@ -15,10 +15,13 @@ vi.mock('@/context/i18n-provider', () => ({
   }),
 }))
 
-vi.mock('@/features/auth/actions/local-auth-actions', () => ({ localLogoutAction: vi.fn() }))
+vi.mock('@/lib/sign-out', () => ({ signOutOrSay: vi.fn(async () => true) }))
 vi.mock('@/stores/auth-store', () => ({
   useAuthStore: (sel: (s: { clearAuth: () => void }) => unknown) => sel({ clearAuth: vi.fn() }),
 }))
+
+const navigate = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/session-navigation', () => ({ navigateAfterSessionChange: navigate }))
 
 import {
   BootstrapContext,
@@ -27,7 +30,7 @@ import {
   OrganizationSuspendedScreen,
   RATE_LIMIT_RETRY_MS,
 } from '../bootstrap-provider'
-import { localLogoutAction } from '@/features/auth/actions/local-auth-actions'
+import { signOutOrSay } from '@/lib/sign-out'
 
 afterEach(() => vi.useRealTimers())
 
@@ -66,10 +69,14 @@ describe('a suspended organization', () => {
   it('says so and offers sign out, not "can\'t reach the server"', async () => {
     render(<OrganizationSuspendedScreen />)
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Organization suspended')
-    expect(screen.getByText('This organization is suspended. Contact support.')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'This organization is suspended. Ask one of its owners; if you own it, contact support.'
+      )
+    ).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
     screen.getByRole('button', { name: 'Sign out' }).click()
-    expect(localLogoutAction).toHaveBeenCalledWith('/login')
+    expect(signOutOrSay).toHaveBeenCalledWith('/login', expect.any(Function))
   })
 
   // UX-362, owner rule "account settings always reachable": a person in other
@@ -104,13 +111,52 @@ describe('a suspended organization', () => {
       </BootstrapContext.Provider>
     )
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Organization suspended')
+    // A sign-in through the organization's provider ends here: the account
+    // space takes over (it offers an owner to cancel a waiting deletion),
+    // once, so two answers that disagree never make a loop.
+    expect(navigate).toHaveBeenCalledExactlyOnceWith('/auth/continue', { replace: true })
     unmount()
+    const again = render(
+      <BootstrapContext.Provider value={value(suspended)}>
+        <BootstrapGate>app</BootstrapGate>
+      </BootstrapContext.Provider>
+    )
+    expect(navigate).toHaveBeenCalledTimes(1)
+    again.unmount()
     render(
       <BootstrapContext.Provider value={value(new Error('down'))}>
         <BootstrapGate>app</BootstrapGate>
       </BootstrapContext.Provider>
     )
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Can’t reach the server')
+  })
+
+  it('stays on the screen when the browser keeps nothing: a loop could not be stopped', () => {
+    navigate.mockClear()
+    const storage = vi.spyOn(window, 'sessionStorage', 'get').mockImplementation(() => {
+      throw new Error('blocked')
+    })
+    render(
+      <BootstrapContext.Provider
+        value={
+          {
+            data: null,
+            isLoading: false,
+            error: Object.assign(new Error('x'), { code: 'ORGANIZATION_SUSPENDED' }),
+            isBootstrapped: true,
+            refresh: vi.fn(),
+            refreshModules: vi.fn(),
+          } as unknown as React.ContextType<typeof BootstrapContext>
+        }
+      >
+        <BootstrapGate>app</BootstrapGate>
+      </BootstrapContext.Provider>
+    )
+    storage.mockRestore()
+    expect(navigate).not.toHaveBeenCalled()
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Organization suspended')
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Account settings' })).toBeInTheDocument()
   })
 })
 

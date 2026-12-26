@@ -1,6 +1,6 @@
 'use client'
 
-import { useId, useState, type ReactNode } from 'react'
+import { useId, useState, type ReactElement, type ReactNode } from 'react'
 import { Loader2, Lock } from 'lucide-react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
@@ -12,6 +12,7 @@ import { useTranslation } from '@/context/i18n-provider'
 import { RelativeTime, SecretField as SecretInput, SettingsField } from '@/features/shared'
 import { BreakText } from '@/features/shared/components/break-text'
 import { AdminApiError } from '@console/lib/admin-api/client'
+import { isSecondApprovalNeeded } from '@console/lib/admin-api/second-approval'
 import type { SettingChange } from '../types'
 
 /*
@@ -100,6 +101,8 @@ export interface SecretFieldProps {
   disabled?: boolean
   help?: ReactNode
   placeholder?: string
+  /** What is wrong with the typed value. */
+  error?: ReactNode
   /** Hide the "remove" choice (when removing is done another way). */
   noClear?: boolean
 }
@@ -116,7 +119,7 @@ export function SecretField(p: SecretFieldProps) {
   const typing = replacing || p.value !== ''
   const stored = t('admin.settings.secretStored', 'Stored, never shown')
   return (
-    <SettingsField label={p.label} hint={p.help}>
+    <SettingsField label={p.label} hint={p.help} error={p.error}>
       {(control) =>
         p.disabled ? (
           <p
@@ -191,7 +194,6 @@ export function SecretField(p: SecretFieldProps) {
               onBlur={() => {
                 if (p.value === '') setReplacing(false)
               }}
-              autoComplete="new-password"
               placeholder={p.placeholder}
             />
             {p.isSet && (
@@ -223,7 +225,7 @@ export interface ReasonConfirmDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   title: string
-  desc: string
+  desc: ReactElement | string
   /** Runs the save with the reason; a rejection is shown and keeps the dialog open. */
   onConfirm: (reason: string) => Promise<void>
   destructive?: boolean
@@ -252,6 +254,12 @@ export function ReasonConfirmDialog(p: ReasonConfirmDialogProps) {
       setReason('')
       p.onOpenChange(false)
     } catch (e) {
+      if (isSecondApprovalNeeded(e)) {
+        // The approval dialog takes over: nothing went wrong here.
+        setReason('')
+        p.onOpenChange(false)
+        return
+      }
       setError(
         e instanceof AdminApiError || e instanceof Error
           ? e.message

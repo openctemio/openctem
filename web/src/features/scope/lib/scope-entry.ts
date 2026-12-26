@@ -88,6 +88,14 @@ export function coversText(
   const pattern = (e.pattern ?? '').trim()
   const apex = wildcardApex(pattern)
   const kind = e.target_type ?? ''
+  if (kind === 'repository') {
+    // One repository needs no second line: its path is the row's title.
+    if (!pattern.includes('*')) return ''
+    if (pattern.endsWith('/*') && !pattern.slice(0, -2).includes('*'))
+      return tr('scope.coversText.repositories', 'every repository under {path}', {
+        path: pattern.slice(0, -2),
+      })
+  }
   const covers =
     e.covers ||
     (apex
@@ -346,8 +354,16 @@ export function authorizedByText(
   t?: CoversT
 ): string {
   const tr: CoversT = t ?? ((_k, fallback, v) => fill(fallback, v))
-  const trust = e.origin === 'ci_trust' ? e.managed_by?.[0]?.trust_name : undefined
-  if (trust) return tr('scope.authorizedBy.ciTrust', 'CI trust {name}', { name: plainName(trust) })
+  const trusts =
+    e.origin === 'ci_trust' ? (e.managed_by ?? []).flatMap((m) => m.trust_name || []) : []
+  if (trusts.length === 1)
+    return tr('scope.authorizedBy.ciTrust', 'CI/CD connection {name}', {
+      name: plainName(trusts[0]),
+    })
+  if (trusts.length > 1)
+    return tr('scope.authorizedBy.ciTrusts', 'CI/CD connections {names}', {
+      names: trusts.map(plainName).join(', '),
+    })
   switch (e.authorization_source) {
     case 'program':
       return tr('scope.authorizedBy.program', 'A bug bounty program')
@@ -363,6 +379,15 @@ export function authorizedByText(
 /** A CI trust still manages the entry (it changes through the trust). */
 export function ciTrustManaged(e: { origin?: string; managed_by?: unknown[] }): boolean {
   return e.origin === 'ci_trust' && (e.managed_by?.length ?? 0) > 0
+}
+
+/**
+ * One CI/CD connection, on the tab where a repository is blocked (a
+ * connection without that tab opens its rules); the list when it is unknown.
+ */
+export function connectionHref(id?: string): string {
+  const list = '/ci-cd?tab=connections'
+  return id ? `${list}&connection=${encodeURIComponent(id)}&connection_tab=newRepos` : list
 }
 
 /**

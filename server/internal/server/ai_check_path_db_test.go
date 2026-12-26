@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -99,7 +100,7 @@ func TestAICheck_EvidenceDecidesWhatIsPossible_DB(t *testing.T) {
 	until := func(check string, want ...string) {
 		t.Helper()
 		for end := time.Now().Add(30 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
-			h.services.AIChecks.Round(ctx)
+			h.stepCheck(check)
 			for _, w := range want {
 				if state(check) == w {
 					return
@@ -171,5 +172,19 @@ func TestAICheck_EvidenceDecidesWhatIsPossible_DB(t *testing.T) {
 	if err := h.db.QueryRowContext(ctx, `SELECT count(*) FROM findings WHERE id = ANY($1::uuid[]) AND status <> 'confirmed'`,
 		"{"+strings.Join([]string{with, without, orders, off}, ",")+"}").Scan(&changed); err != nil || changed != 0 {
 		t.Errorf("%d findings changed %v", changed, err)
+	}
+}
+
+// stepCheck moves one check along, as a round of the engine does. A whole round
+// would move the checks of the tests in other packages, on the same database.
+func (h *xoStack) stepCheck(id string) {
+	h.t.Helper()
+	var org, state string
+	if err := h.db.QueryRowContext(context.Background(), `SELECT tenant_id, state FROM ai_checks WHERE id = $1`, id).Scan(&org, &state); err != nil {
+		h.t.Fatal(err)
+	}
+	w := aicheck.Working{Tenant: shared.MustIDFromString(org), Check: shared.MustIDFromString(id), State: aicheck.State(state)}
+	if err := h.services.AIChecks.Step(context.Background(), w); err != nil && !errors.Is(err, shared.ErrConflict) && !errors.Is(err, shared.ErrNotFound) {
+		h.t.Errorf("the check does not move: %v", err)
 	}
 }

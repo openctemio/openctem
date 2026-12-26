@@ -6,7 +6,10 @@ package scope
 // before RFC-073, or before the organization left Strict) are put into
 // effect by this job, one row at a time, through the job signer's ledger
 // hook (commitEntry / commitExclusion: the signer accepts the widening
-// before it is saved) and audited as a system decision. Organizations in
+// before it is saved) and audited as a system decision. A row a person
+// requested takes effect only while that person is an active member who sees
+// everything it reaches; otherwise it waits for somebody with access to all
+// assets (full_access_approval.go). Organizations in
 // Strict keep their pending rows; an unreadable mode counts as Strict.
 
 import (
@@ -60,7 +63,7 @@ func (s *Service) ActivateLeftoverPending(ctx context.Context) (int, error) {
 		}
 		if n > 0 {
 			s.NotifyAdminsMsg(ctx, tid, "Scope changes waiting for approval are now in effect",
-				notifymsg.Counted(n, "scope change", "scope changes")+" submitted while your organization required approvals are now in effect: it no longer requires approvals for scope changes.",
+				notifymsg.Counted(n, "scope change", "scope changes")+" that waited for approval took effect: your organization requires no approvals for scope changes, and whoever requested them has access to everything they reach.",
 				notificationdom.Msg("scope.pending_settled", "count", n))
 			s.scheduleJoin(tid)
 		}
@@ -69,34 +72,28 @@ func (s *Service) ActivateLeftoverPending(ctx context.Context) (int, error) {
 }
 
 func (s *Service) settleTenantPending(ctx context.Context, tid shared.ID) (int, error) {
-	tenant := tid.String()
-	page := pagination.New(1, settleBatch)
-	targets, err := s.targetRepo.List(ctx, scopedom.TargetFilter{TenantID: &tenant, Statuses: []scopedom.Status{scopedom.StatusPending}}, page)
+	scopes := requesterScopes{}
+	targets, err := s.leftoverTargets(ctx, tid, scopes)
 	if err != nil {
-		return 0, fmt.Errorf("list pending scope entries: %w", err)
+		return 0, err
 	}
 	done := 0
-	for _, t := range targets.Data {
+	for _, l := range targets {
 		now := time.Now().UTC()
-		if t.TenantID() != tid || !t.IsPending() || t.IsProgramEntry() || t.ExpiredAt(now) {
-			continue
-		}
-		before := ledgerEntryOf(t, now)
-		t.Widen("", 0, now)
-		if err := s.commitEntryUpdate(ctx, before, t); err != nil {
-			return done, fmt.Errorf("put pending scope entry %s into effect: %w", t.ID(), err)
+		before := ledgerEntryOf(l.row, now)
+		l.row.Widen("", 0, now)
+		if err := s.commitEntryUpdate(ctx, before, l.row); err != nil {
+			return done, fmt.Errorf("put pending scope entry %s into effect: %w", l.row.ID(), err)
 		}
 		done++
-		s.auditSettled(ctx, tid, auditdom.ActionScopeTargetActivated, auditdom.ResourceTypeScopeTarget, t.ID().String(), t.Pattern())
+		s.auditSettled(ctx, tid, auditdom.ActionScopeTargetActivated, auditdom.ResourceTypeScopeTarget, l.row.ID().String(), l.row.Pattern(), l.person)
 	}
-	exclusions, err := s.exclusionRepo.List(ctx, scopedom.ExclusionFilter{TenantID: &tenant, Statuses: []scopedom.Status{scopedom.StatusPending}}, page)
+	exclusions, err := s.leftoverExclusions(ctx, tid, scopes)
 	if err != nil {
-		return done, fmt.Errorf("list pending scope exclusions: %w", err)
+		return done, err
 	}
-	for _, e := range exclusions.Data {
-		if e.TenantID() != tid || !e.IsPending() || e.IsApproved() || e.RejectedBy() != "" {
-			continue
-		}
+	for _, l := range exclusions {
+		e := l.row
 		before := ledgerExclusionOf(e, time.Now())
 		if err := e.TakeEffect(""); err != nil {
 			continue
@@ -107,19 +104,97 @@ func (s *Service) settleTenantPending(ctx context.Context, tid shared.ID) (int, 
 			return done, fmt.Errorf("put pending scope exclusion %s into effect: %w", e.ID(), err)
 		}
 		done++
-		s.auditSettled(ctx, tid, auditdom.ActionScopeExclusionActivated, auditdom.ResourceTypeScopeExclusion, e.ID().String(), e.Pattern())
+		s.auditSettled(ctx, tid, auditdom.ActionScopeExclusionActivated, auditdom.ResourceTypeScopeExclusion, e.ID().String(), e.Pattern(), l.person)
 	}
 	return done, nil
 }
 
+// settlePages bounds how many pages of pending rows of each kind one run
+// looks through.
+const settlePages = 20
+
+// leftover is a pending row a run puts into effect. person: somebody
+// requested it who sees everything it reaches.
+type leftover[T any] struct {
+	row    T
+	person bool
+}
+
+// leftoverRows collects the pending rows one run puts into effect. A row that
+// waits for somebody with access to all assets is not among them, and does
+// not keep the run from reaching those behind it. page answers one page of
+// candidates and whether it was the last.
+func leftoverRows[T any](page func(n int) (rows []T, access []requesterAccess, last bool, err error)) ([]leftover[T], error) {
+	var out []leftover[T]
+	for n := 1; n <= settlePages; n++ {
+		rows, access, last, err := page(n)
+		if err != nil {
+			return nil, err
+		}
+		for i, row := range rows {
+			if access[i].waits {
+				continue
+			}
+			if out = append(out, leftover[T]{row: row, person: access[i].person}); len(out) == settleBatch {
+				return out, nil
+			}
+		}
+		if last {
+			break
+		}
+	}
+	return out, nil
+}
+
+func (s *Service) leftoverTargets(ctx context.Context, tid shared.ID, scopes requesterScopes) ([]leftover[*scopedom.Target], error) {
+	tenant := tid.String()
+	return leftoverRows(func(n int) ([]*scopedom.Target, []requesterAccess, bool, error) {
+		res, err := s.targetRepo.List(ctx, scopedom.TargetFilter{TenantID: &tenant, Statuses: []scopedom.Status{scopedom.StatusPending}},
+			pagination.New(n, settleBatch))
+		if err != nil {
+			return nil, nil, false, fmt.Errorf("list pending scope entries: %w", err)
+		}
+		rows, reach := make([]*scopedom.Target, 0, len(res.Data)), make([]entryReach, 0, len(res.Data))
+		for _, t := range res.Data {
+			if t.TenantID() == tid && t.IsPending() && !t.IsProgramEntry() && !t.ExpiredAt(time.Now().UTC()) {
+				rows, reach = append(rows, t), append(reach, targetReach(t))
+			}
+		}
+		return rows, s.requestersAccess(ctx, tid, scopes, reach), len(res.Data) < settleBatch, nil
+	})
+}
+
+func (s *Service) leftoverExclusions(ctx context.Context, tid shared.ID, scopes requesterScopes) ([]leftover[*scopedom.Exclusion], error) {
+	tenant := tid.String()
+	return leftoverRows(func(n int) ([]*scopedom.Exclusion, []requesterAccess, bool, error) {
+		res, err := s.exclusionRepo.List(ctx, scopedom.ExclusionFilter{TenantID: &tenant, Statuses: []scopedom.Status{scopedom.StatusPending}},
+			pagination.New(n, settleBatch))
+		if err != nil {
+			return nil, nil, false, fmt.Errorf("list pending scope exclusions: %w", err)
+		}
+		rows := make([]*scopedom.Exclusion, 0, len(res.Data))
+		for _, e := range res.Data {
+			if e.TenantID() == tid && e.IsPending() && !e.IsApproved() && e.RejectedBy() == "" {
+				rows = append(rows, e)
+			}
+		}
+		return rows, s.closingRequesters(ctx, tid, scopes, rows), len(res.Data) < settleBatch, nil
+	})
+}
+
 // auditSettled records a leftover pending row put into effect by the system.
-func (s *Service) auditSettled(ctx context.Context, tid shared.ID, action auditdom.Action, rt auditdom.ResourceType, id, pattern string) {
+func (s *Service) auditSettled(ctx context.Context, tid shared.ID, action auditdom.Action, rt auditdom.ResourceType, id, pattern string, person bool) {
 	if s.auditor == nil {
 		return
 	}
+	message, reason := "Pending scope change put into effect: the organization no longer requires approvals for scope changes", "approvals_not_required"
+	if person {
+		message, reason = "Pending scope change put into effect: the organization requires no approvals for scope changes, "+
+			"and the person who requested it has access to everything it reaches", "requester_sees_everything"
+	}
 	ev := auditapp.NewSuccessEvent(action, rt, id).WithResourceName(pattern).
-		WithMessage("Pending scope change put into effect: the organization no longer requires approvals for scope changes").
-		WithSeverity(auditdom.SeverityMedium).WithMetadata("actor", "system").WithMetadata("reason", "approvals_not_required")
+		WithMessage(message).
+		WithSeverity(auditdom.SeverityMedium).WithMetadata("actor", "system").WithMetadata("reason", reason)
 	if err := s.auditor.LogEvent(ctx, auditapp.AuditContext{TenantID: tid.String()}, ev); err != nil {
 		s.logger.Warn("scope pending settle: audit", "error", logger.SanitizeError(err))
 	}

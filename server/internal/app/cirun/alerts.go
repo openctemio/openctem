@@ -15,6 +15,7 @@ import (
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/weblink"
 )
 
 // Notifier is the slice of the notification outbox the alert job needs.
@@ -27,7 +28,9 @@ type Notifier interface {
 // findings only a stale pipeline reported as not observed (RFC-051 §10.6).
 // Signals only, never one notification per run.
 type AlertJob struct {
-	repo     cirun.Repository
+	repo cirun.Repository
+	// refusals are the records of tokens refused before they verified.
+	refusals cirun.UnverifiedRefusalStore
 	notifier Notifier
 	audit    Auditor
 	versions cirun.StatusPolicy
@@ -41,7 +44,8 @@ func NewAlertJob(repo cirun.Repository, notifier Notifier, audit Auditor, versio
 	if log == nil {
 		log = logger.NewNop()
 	}
-	return &AlertJob{repo: repo, notifier: notifier, audit: audit, versions: versions,
+	refusals, _ := repo.(cirun.UnverifiedRefusalStore)
+	return &AlertJob{repo: repo, refusals: refusals, notifier: notifier, audit: audit, versions: versions,
 		log: log.With("job", "ci-alerts"), now: time.Now}
 }
 
@@ -111,6 +115,11 @@ func (j *AlertJob) ReconcileTenant(ctx context.Context, tenantID shared.ID) (Ale
 	if err != nil {
 		return res, err
 	}
+	signed, err := j.signedRefusals(ctx, tenantID, state, now)
+	if err != nil {
+		return res, err
+	}
+	current = append(current, signed...)
 	holding := make(map[string]bool, len(current))
 	for _, a := range current {
 		holding[a.Key()] = true
@@ -188,6 +197,10 @@ func (j *AlertJob) notify(ctx context.Context, tenantID shared.ID, a cirun.Alert
 		title = "CI coverage lost: " + a.Repository
 		body = fmt.Sprintf("%s had a CI pipeline scanning it; none of its pipelines has run within its expected cadence.", a.Repository)
 	case cirun.AlertTokenRefusals:
+		if s, ok := a.Detail[signedRefusalKey].(signedRefusal); ok {
+			title, body = s.text()
+			break
+		}
 		title = "CI token exchanges refused repeatedly"
 		body = fmt.Sprintf("%v CI token exchanges were refused in the last %s: a pipeline outside the trust rules, "+
 			"a replayed token or a misconfiguration. The audit log (ci_run.token_refused) names each repository and reason.",
@@ -202,13 +215,19 @@ func (j *AlertJob) notify(ctx context.Context, tenantID shared.ID, a cirun.Alert
 	switch {
 	case a.Kind == cirun.AlertTokenRefusals:
 		aggregate = "tenant"
-		url = "/settings/scanning/ci"
+		url = weblink.CIRefusals
+		if s, ok := a.Detail[signedRefusalKey].(signedRefusal); ok {
+			url = weblink.CIConnections
+			if s.ConfigID != "" {
+				url = weblink.CIConnection(s.ConfigID)
+			}
+		}
 	case a.PipelineID != nil:
 		aggregate = "ci_pipeline"
-		url = "/sensors?mode=runner&pipeline=" + a.PipelineID.String()
+		url = weblink.CIPipeline(a.PipelineID.String())
 	default:
 		aggregate = "repository"
-		url = "/sensors?mode=runner&view=coverage"
+		url = weblink.CICoverage
 	}
 	meta := map[string]any{"kind": string(a.Kind)}
 	if a.Repository != "" {

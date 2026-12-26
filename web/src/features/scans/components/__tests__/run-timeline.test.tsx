@@ -95,6 +95,17 @@ describe('narrowedSentence', () => {
     )
   })
 
+  it('says when a target was left out because it is not one target', () => {
+    expect(
+      narrowedSentence({ event: 'changed', code: 'narrowed.one_target', left_out: 1, total: 3 })
+    ).toBe(
+      '1 target of 3 left out before the task started: each entry must be one address, range, name or URL.'
+    )
+    expect(narrowedSentence({ event: 'changed', code: 'narrowed.one_target' })).toContain(
+      'Some targets were left out'
+    )
+  })
+
   it('is null for other events', () => {
     expect(narrowedSentence({ event: 'requeued', code: 'narrowed.scope' })).toBeNull()
     expect(narrowedSentence({ event: 'changed', code: 'something.else' })).toBeNull()

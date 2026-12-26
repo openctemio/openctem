@@ -14,8 +14,8 @@ import (
 
 type renameIdentity struct{ assetID shared.ID }
 
-func (r renameIdentity) FindRepositoryByProviderID(context.Context, shared.ID, string, string) (shared.ID, bool, error) {
-	return shared.ID{}, false, nil
+func (r renameIdentity) RepositoryCandidates(context.Context, shared.ID, []string, []string) ([]asset.RepositoryCandidate, error) {
+	return nil, nil
 }
 func (r renameIdentity) StampRepositoryIdentity(context.Context, shared.ID, shared.ID, string, string, string) error {
 	return nil
@@ -28,6 +28,14 @@ func (r renameIdentity) RepositoryAssetOfPipelineRepo(_ context.Context, _ share
 		return r.assetID, true, nil
 	}
 	return shared.ID{}, false, nil
+}
+
+func (r renameIdentity) RepositoryAssetOfPipeline(context.Context, shared.ID, cirun.PipelineKey) (shared.ID, bool, error) {
+	return shared.ID{}, false, nil
+}
+
+func (r renameIdentity) RepositoryCandidatesAnyPort(context.Context, shared.ID, string, string) ([]asset.RepositoryCandidate, error) {
+	return nil, nil
 }
 
 type renameAssets struct{ a *asset.Asset }
@@ -86,7 +94,7 @@ func TestRenamedRepositoryAlertsAdminsOnceWithTrustLink(t *testing.T) {
 		t.Fatalf("alerts = %d, want 1", len(al.got))
 	}
 	a := al.got[0]
-	if !a.Email || a.URL != "/ci-cd?tab=setup" || a.EmailLink != "https://app.example.com/ci-cd?org="+tenant.String()+"&tab=setup" {
+	if !a.Email || a.URL != "/ci-cd?tab=connections" || a.EmailLink != "https://app.example.com/ci-cd?org="+tenant.String()+"&tab=connections" {
 		t.Fatalf("alert must be in-app + email with the trust settings link: %+v", a)
 	}
 	if !strings.Contains(a.Body, "old-name") || !strings.Contains(a.Body, "new-name") || !strings.Contains(a.Body, `"acme repos"`) {

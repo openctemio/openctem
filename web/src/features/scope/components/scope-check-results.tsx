@@ -410,7 +410,7 @@ export function ScopeCheckRow({
   }
   return (
     <li className={cn('flex min-w-0 items-start gap-2 py-1.5 text-sm', className)}>
-      {code === 'deny_list' || code === 'invalid_target' ? (
+      {code === 'deny_list' || code === 'invalid_target' || code === 'not_one_target' ? (
         <XCircle
           className="mt-0.5 h-4 w-4 shrink-0 text-destructive"
           aria-label={t('scope.check.refused', 'Refused')}

@@ -83,6 +83,7 @@ import {
 } from './dashboard-freshness'
 import { DashboardSwitcher, DashboardSwitcherPending } from './dashboard-switcher'
 import { DashboardView } from './dashboard-view'
+import { loadPart } from '@/lib/deployment-skew'
 
 export function DashboardSkeleton() {
   return (
@@ -96,7 +97,7 @@ export function DashboardSkeleton() {
 
 // The editor (drag and drop kit) loads only when Customize is opened.
 const DashboardEditor = dynamic(
-  () => import('../editor/dashboard-editor').then((m) => m.DashboardEditor),
+  () => loadPart(() => import('../editor/dashboard-editor').then((m) => m.DashboardEditor)),
   { ssr: false, loading: () => <DashboardSkeleton /> }
 )
 

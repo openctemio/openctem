@@ -92,11 +92,19 @@ type CompletionResponse struct {
 // think first, and that counts toward the same limit.
 const thinkingTokens = 6000
 
-// Cut reports an answer that stopped at the token limit: its text is empty or
-// not whole, however well it reads.
+// MaxAnswer is the longest answer that is read, in bytes. The usual limit of
+// tokens gives some 20,000.
+const MaxAnswer = 256 << 10
+
+// Cut reports an answer that stopped at the token limit, or that is longer than
+// MaxAnswer: its text is empty or not whole, however well it reads. SECURITY:
+// nothing of a too long answer is read, so no part of it can pass for the whole.
 func (r *CompletionResponse) Cut() bool {
 	if r == nil {
 		return false
+	}
+	if len(r.Content) > MaxAnswer {
+		return true
 	}
 	switch strings.ToLower(r.StopReason) {
 	case "max_tokens", "max_output_tokens", "length", "model_length", "model_context_window_exceeded":

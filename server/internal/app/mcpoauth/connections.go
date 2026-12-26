@@ -158,17 +158,43 @@ func (s *Service) downgradeGrant(ctx context.Context, g *mcpoauth.Grant, actorID
 // everywhere). It touches only that user and returns how many connections
 // ended. No per-organization audit event is written here: the credential
 // change itself is audited, and this logs the count.
+//
+// Connections approved before the change are refused without this clean-up;
+// it withdraws open approvals and removes tokens. A failure is tried again,
+// then audited and returned.
 func (s *Service) RevokeUserGrants(ctx context.Context, userID shared.ID) (int, error) {
 	n, err := s.repo.RevokeGrantsByUser(ctx, userID, mcpoauth.RevokedCredentials, s.now())
+	for wait := revokeRetryWait; err != nil && wait <= revokeRetryWait<<(revokeTries-2); wait *= 2 {
+		s.log.Warn("mcp oauth: revoke user grants, trying again", "user_id", userID.String(), "error", err.Error())
+		select {
+		case <-ctx.Done():
+			return 0, s.revokeUserFailed(ctx, userID, err)
+		case <-time.After(wait):
+		}
+		n, err = s.repo.RevokeGrantsByUser(ctx, userID, mcpoauth.RevokedCredentials, s.now())
+	}
 	if err != nil {
-		s.log.Error("mcp oauth: revoke user grants", "user_id", userID.String(), "error", err.Error())
-		return 0, err
+		return 0, s.revokeUserFailed(ctx, userID, err)
 	}
 	if n > 0 {
 		s.log.Info("mcp oauth: connected applications revoked after a credential change",
 			"user_id", userID.String(), "grants", n)
 	}
 	return n, nil
+}
+
+const (
+	revokeTries     = 4
+	revokeRetryWait = 50 * time.Millisecond
+)
+
+func (s *Service) revokeUserFailed(ctx context.Context, userID shared.ID, err error) error {
+	s.log.Error("mcp oauth: revoke user grants", "user_id", userID.String(), "error", err.Error())
+	s.logAudit(context.WithoutCancel(ctx), "", userID.String(), Actor{},
+		auditapp.NewFailureEvent(auditdom.ActionMCPGrantRevoked, auditdom.ResourceTypeUser, userID.String(), nil).
+			WithSeverity(auditdom.SeverityHigh).
+			WithMessage("Connected applications could not be ended after a credential change"))
+	return fmt.Errorf("end connected applications: %w", err)
 }
 
 // ListAllClients lists one page of clients with usage counts, and the total

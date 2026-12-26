@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -18,6 +19,7 @@ type scopeFake struct {
 	targets  map[string][]*scopedom.Target
 	excl     []bountyprogram.Exclusion
 	members  map[string][]shared.ID
+	private  []shared.ID // private programs of the tenant
 	failList error
 	failProg error
 }
@@ -42,6 +44,17 @@ func (f *scopeFake) MemberProgramIDs(_ context.Context, _, user shared.ID) ([]sh
 		return nil, f.failProg
 	}
 	return f.members[user.String()], nil
+}
+
+func (f *scopeFake) UnknownProgramIDs(ctx context.Context, tenant, user shared.ID) ([]shared.ID, error) {
+	member, err := f.MemberProgramIDs(ctx, tenant, user)
+	var out []shared.ID
+	for _, id := range f.private {
+		if !slices.Contains(member, id) {
+			out = append(out, id)
+		}
+	}
+	return out, err
 }
 
 func scopeEntry(t *testing.T, tenant, pattern string, tier scopedom.Tier, program *shared.ID) *scopedom.Target {
@@ -151,7 +164,9 @@ func TestCheckScope_ProgramRules(t *testing.T) {
 	f.excl = []bountyprogram.Exclusion{{TargetType: scopedom.TargetTypeDomain, Pattern: "admin.bounty.example"}}
 	h := newScopeHandler(t, f)
 
-	// Program-only: refused without the program, even though an entry covers it.
+	// The program is not private: anyone who reads scope may know that it
+	// covers the target. Program-only: refused without the program, even
+	// though an entry covers it.
 	d, _, _ := checkScope(t, h, scopePerms, `{"target":"app.bounty.example"}`)
 	if d.Decision != scopeRefused || d.Reasons[0] != scopeReasonProgramOnly {
 		t.Fatalf("program-only without program: %+v", d)
@@ -182,6 +197,59 @@ func TestCheckScope_ProgramRules(t *testing.T) {
 	}
 }
 
+// Someone who does not belong to a private program is answered as if it had no
+// entries: the answer is the one for a target nothing covers, whatever they
+// ask. A member is told to name the program.
+func TestCheckScope_PrivateProgramIsNotToldOf(t *testing.T) {
+	prog := shared.NewID()
+	f := &scopeFake{private: []shared.ID{prog}, members: map[string][]shared.ID{}, targets: map[string][]*scopedom.Target{wtTenant: {
+		scopeEntry(t, wtTenant, "*.bounty.example", scopedom.TierActive, &prog),
+		scopeEntry(t, wtTenant, "*.acme.example", scopedom.TierPassive, nil),
+		scopeEntry(t, wtTenant, "*.shop.acme.example", scopedom.TierIntrusive, &prog),
+	}}}
+	h := newScopeHandler(t, f)
+	h.scopeLimiter = newTenantRateLimiter(6000, 100)
+	pairs := []struct{ covered, free string }{
+		{`{"target":"app.bounty.example"}`, `{"target":"app.nobody.example"}`},
+		{`{"target":"app.bounty.example","intensity":"passive"}`, `{"target":"app.nobody.example","intensity":"passive"}`},
+		{`{"target":"app.bounty.example","intensity":"intrusive"}`, `{"target":"app.nobody.example","intensity":"intrusive"}`},
+		{`{"target":"app.bounty.example","program_id":"` + prog.String() + `"}`, `{"target":"app.nobody.example","program_id":"` + prog.String() + `"}`},
+		// Under an own entry that allows less, the program's entry adds nothing.
+		{`{"target":"a.shop.acme.example","intensity":"active"}`, `{"target":"a.www.acme.example","intensity":"active"}`},
+	}
+	for _, p := range pairs {
+		_, got, _ := checkScope(t, h, scopePerms, p.covered)
+		_, want, _ := checkScope(t, h, scopePerms, p.free)
+		if got != want {
+			t.Errorf("%s: a non-member can tell the target apart:\n%s\n%s", p.covered, got, want)
+		}
+	}
+	user, _ := shared.IDFromString(wtUser)
+	f.members[user.String()] = []shared.ID{prog}
+	if d, text, _ := checkScope(t, h, scopePerms, pairs[0].covered); len(d.Reasons) != 1 || d.Reasons[0] != scopeReasonProgramOnly {
+		t.Errorf("a member: %s", text)
+	}
+	if d, text, _ := checkScope(t, h, scopePerms, pairs[3].covered); d.Decision != scopeAllowed {
+		t.Errorf("a member with the program: %s", text)
+	}
+}
+
+// Where a program's entry and an own entry both allow a target, the answer does
+// not name the program's entry.
+func TestCheckScope_ProgramEntryIsNotNamed(t *testing.T) {
+	prog := shared.NewID()
+	own := scopeEntry(t, wtTenant, "*.acme.example", scopedom.TierActive, nil)
+	bounty := scopeEntry(t, wtTenant, "*.shop.acme.example", scopedom.TierActive, &prog)
+	h := newScopeHandler(t, &scopeFake{targets: map[string][]*scopedom.Target{wtTenant: {bounty, own}}})
+	d, text, _ := checkScope(t, h, scopePerms, `{"target":"a.shop.acme.example"}`)
+	if d.Decision != scopeAllowed || strings.Contains(text, bounty.ID().String()) {
+		t.Fatalf("both: %s", text)
+	}
+	if d, _, _ := checkScope(t, h, scopePerms, `{"target":"a.acme.example"}`); d.Via == nil || d.Via.ID != own.ID().String() {
+		t.Fatalf("own entry: %+v", d)
+	}
+}
+
 func TestCheckScope_LookupErrorRefuses(t *testing.T) {
 	f := &scopeFake{targets: map[string][]*scopedom.Target{wtTenant: {scopeEntry(t, wtTenant, "*.acme.example", scopedom.TierActive, nil)}}}
 	h := newScopeHandler(t, f)
@@ -199,8 +267,10 @@ func TestCheckScope_LookupErrorRefuses(t *testing.T) {
 	prog := shared.NewID()
 	f.targets[wtTenant] = []*scopedom.Target{scopeEntry(t, wtTenant, "*.bounty.example", scopedom.TierActive, &prog)}
 	f.failProg = errors.New("db down")
-	if d, _, _ := checkScope(t, h, scopePerms, `{"target":"a.bounty.example","program_id":"`+prog.String()+`"}`); d.Decision != scopeRefused {
-		t.Fatalf("program lookup error must refuse: %+v", d)
+	for _, args := range []string{`{"target":"a.bounty.example","program_id":"` + prog.String() + `"}`, `{"target":"a.bounty.example"}`, `{"target":"a.nobody.example"}`} {
+		if d, _, _ := checkScope(t, h, scopePerms, args); d.Decision != scopeRefused || d.Reasons[0] != scopeReasonLookupFailed {
+			t.Fatalf("program lookup error must refuse, the same for every target: %+v", d)
+		}
 	}
 }
 
@@ -224,7 +294,7 @@ func TestCheckScope_RateLimitedPerConnection(t *testing.T) {
 }
 
 func TestCheckScope_AuditStoresHashedTarget(t *testing.T) {
-	args := sanitizeMCPArgs(json.RawMessage(`{"target":"Secret.Acme.example","intensity":"active","program_id":"p"}`))
+	args := sanitizeMCPArgs([]string{"target", "intensity", "program_id"}, json.RawMessage(`{"target":"Secret.Acme.example","intensity":"active","program_id":"p"}`))
 	got, _ := args["target"].(string)
 	if !strings.HasPrefix(got, "sha256:") || strings.Contains(got, "acme") {
 		t.Fatalf("target = %q", got)

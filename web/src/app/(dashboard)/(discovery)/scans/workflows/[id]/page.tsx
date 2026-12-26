@@ -34,7 +34,9 @@ import { Permission, useHasPermission } from '@/lib/permissions'
 // initial bundle until the builder renders.
 const WorkflowBuilder = dynamic(
   () =>
-    import('@/features/scan-workflows/components/workflow-builder').then((m) => m.WorkflowBuilder),
+    loadPart(() =>
+      import('@/features/scan-workflows/components/workflow-builder').then((m) => m.WorkflowBuilder)
+    ),
   { ssr: false }
 )
 import {
@@ -77,6 +79,7 @@ import {
 import { DraftIssuesPanel } from '@/features/scan-workflows/components/draft-issues-panel'
 import { RetiredNotice } from '@/features/scan-workflows/components/retired-workflow'
 import { TemplateUpdateCard } from '@/features/scan-workflows/components/template-update-card'
+import { loadPart } from '@/lib/deployment-skew'
 
 // How long the builder waits after the last change before it saves the draft.
 const AUTOSAVE_MS = 1500

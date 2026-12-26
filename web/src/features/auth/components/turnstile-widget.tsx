@@ -9,11 +9,15 @@
  * frame-src https://challenges.cloudflare.com.
  */
 
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
+import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
 
 const SCRIPT_SRC = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
+
+/** How long the check may take to appear before the page says it did not. */
+const LOAD_TIMEOUT_MS = 12_000
 
 interface TurnstileApi {
   render: (el: HTMLElement, opts: Record<string, unknown>) => string
@@ -40,6 +44,7 @@ function loadScript(): Promise<void> {
       s.onload = () => resolve()
       s.onerror = () => {
         scriptPromise = null
+        s.remove()
         reject(new Error('turnstile script failed to load'))
       }
       document.head.appendChild(s)
@@ -54,37 +59,77 @@ export interface TurnstileWidgetProps {
   onToken: (token: string) => void
   /** Bump to get a fresh token (a token works once). */
   resetSignal?: number
+  /** What else helps on this page when the check does not load. */
+  failureHint?: string
 }
 
-export function TurnstileWidget({ siteKey, onToken, resetSignal = 0 }: TurnstileWidgetProps) {
+/**
+ * When the check does not load (blocked, no answer, a site key the service
+ * refuses) it says so and what to do. It never passes a token by itself: the
+ * API keeps refusing without one.
+ */
+export function TurnstileWidget({
+  siteKey,
+  onToken,
+  resetSignal = 0,
+  failureHint,
+}: TurnstileWidgetProps) {
   const { t, locale } = useTranslation()
   const box = useRef<HTMLDivElement>(null)
   const widgetId = useRef<string | null>(null)
   const onTokenRef = useRef(onToken)
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     onTokenRef.current = onToken
   }, [onToken])
 
   useEffect(() => {
     let cancelled = false
+    const fail = () => {
+      if (cancelled) return
+      setFailed(true)
+      onTokenRef.current('')
+    }
+    const timer = setTimeout(fail, LOAD_TIMEOUT_MS)
     loadScript()
       .then(() => {
-        if (cancelled || !box.current || !window.turnstile) return
+        clearTimeout(timer)
+        if (cancelled || !box.current) return
+        if (!window.turnstile) return fail()
+        setFailed(false)
         widgetId.current = window.turnstile.render(box.current, {
           sitekey: siteKey,
           language: locale,
-          callback: (token: string) => onTokenRef.current(token),
+          callback: (token: string) => {
+            setFailed(false)
+            onTokenRef.current(token)
+          },
           'expired-callback': () => onTokenRef.current(''),
-          'error-callback': () => onTokenRef.current(''),
+          'error-callback': fail,
         })
       })
-      .catch(() => onTokenRef.current(''))
+      .catch(() => {
+        clearTimeout(timer)
+        fail()
+      })
     return () => {
       cancelled = true
+      clearTimeout(timer)
       if (widgetId.current && window.turnstile) window.turnstile.remove(widgetId.current)
       widgetId.current = null
     }
-  }, [siteKey, locale])
+  }, [siteKey, locale, attempt])
+
+  const again = useCallback(() => {
+    // A script that never answered is given up: the next one starts clean.
+    if (!window.turnstile) {
+      scriptPromise = null
+      document.head.querySelector(`script[src="${SCRIPT_SRC}"]`)?.remove()
+    }
+    setFailed(false)
+    setAttempt((n) => n + 1)
+  }, [])
 
   useEffect(() => {
     if (resetSignal && widgetId.current && window.turnstile) {
@@ -94,11 +139,22 @@ export function TurnstileWidget({ siteKey, onToken, resetSignal = 0 }: Turnstile
   }, [resetSignal])
 
   return (
-    <div
-      ref={box}
-      className="min-h-[65px]"
-      role="group"
-      aria-label={t('auth.captcha.label', 'Security check')}
-    />
+    <div role="group" aria-label={t('auth.captcha.label', 'Security check')} className="space-y-2">
+      <div ref={box} className={failed ? undefined : 'min-h-[65px]'} />
+      {failed && (
+        <div role="alert" className="space-y-2 text-dense">
+          <p className="text-destructive">
+            {t(
+              'auth.captcha.notLoaded',
+              'The security check could not be loaded. Allow challenges.cloudflare.com in your network and browser, then load it again. If that does not help, tell your administrator.'
+            )}
+          </p>
+          {failureHint && <p className="text-muted-foreground">{failureHint}</p>}
+          <Button type="button" variant="outline" size="sm" onClick={again}>
+            {t('auth.captcha.loadAgain', 'Load the check again')}
+          </Button>
+        </div>
+      )}
+    </div>
   )
 }

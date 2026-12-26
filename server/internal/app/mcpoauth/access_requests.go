@@ -241,7 +241,7 @@ func (s *Service) closeAccessRequest(ctx context.Context, ar *mcpoauth.AccessReq
 			body = fmt.Sprintf("Applications published by %s can now be connected. Connect %s again.", ar.ClientHost, ar.ClientName)
 			m = notificationdom.Msg("mcp.access_approved", "host", ar.ClientHost, "app", ar.ClientName)
 		}
-		s.notify(ctx, ar.TenantID, *ar.RequestedBy, userID, m, title, body, "/account/connected-apps")
+		s.notify(ctx, ar.TenantID, *ar.RequestedBy, userID, m, title, body, "/settings/me/connected-apps")
 	}
 	return nil
 }
@@ -266,16 +266,24 @@ func (s *Service) notifyAdmins(ctx context.Context, tenantID, requester shared.I
 }
 
 func (s *Service) notify(ctx context.Context, tenantID, to, actor shared.ID, msg *notificationdom.Message, title, body, link string) {
+	s.notifyPerson(ctx, tenantID, to, actor, notificationdom.TypeMCPAccessRequest, "medium", msg, title, body, link)
+}
+
+func (s *Service) notifyPerson(ctx context.Context, tenantID, to, actor shared.ID, kind, severity string, msg *notificationdom.Message, title, body, link string) {
 	if s.notifier == nil {
 		return
 	}
-	uid, aid := to, actor
+	uid := to
+	var by *shared.ID // nil: the platform itself
+	if !actor.IsZero() {
+		by = &actor
+	}
 	if err := s.notifier.Notify(ctx, notificationdom.NotificationParams{
 		TenantID: tenantID, Audience: notificationdom.AudienceUser, AudienceID: &uid,
-		NotificationType: notificationdom.TypeMCPAccessRequest, Title: title, Body: body, Message: msg, Severity: "medium",
-		URL: link, ActorID: &aid,
+		NotificationType: kind, Title: title, Body: body, Message: msg, Severity: severity,
+		URL: link, ActorID: by,
 	}); err != nil {
-		s.log.Warn("mcp access request: notify", "error", err.Error())
+		s.log.Warn("mcp oauth: notify", "error", err.Error())
 	}
 }
 

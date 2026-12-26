@@ -189,6 +189,16 @@ export interface Integration {
    * integration never runs; show it as not supported.
    */
   supported?: boolean
+  /**
+   * Since when what this connector syncs is not added to scope: a member
+   * without access to all assets set it up or changed what it syncs. Absent:
+   * it may be added.
+   */
+  scope_held_at?: string
+  /** The viewer has access to all assets, so may end that. */
+  scope_can_confirm?: boolean
+  /** Up to five people who can, for a viewer who manages connectors. */
+  scope_confirmers?: string[]
 
   // Connection details
   auth_type: AuthType
@@ -348,6 +358,8 @@ export interface SCMRepository {
   created_at: string
   updated_at: string
   pushed_at: string
+  /** In the inventory already */
+  imported?: boolean
 }
 
 /**

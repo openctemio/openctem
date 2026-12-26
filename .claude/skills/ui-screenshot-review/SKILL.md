@@ -3,7 +3,7 @@ name: ui-screenshot-review
 description: Self-review the web UI with screenshots - drive a local stack or the design-gate mock API with demo data, capture each page at phone, laptop and wide widths in light and dark, en and vi, with rich, long, empty and one-row data, run the layout detectors in the page, actually look at every image, judge against the UI rules, and turn every defect into a class fix. Use before calling a UI change done, when asked to audit a page or area, or when a UI defect is reported.
 ---
 
-Rules to judge against: `.claude/rules/ui.md`, `web/docs/ui-style-contract.md`, `web/docs/ui/shared-kit.md`.
+Rules to judge against: `web/docs/ui/design-principles.md` (the questions in it), `.claude/rules/ui.md`, `web/docs/ui-style-contract.md`, `web/docs/ui/shared-kit.md`.
 Fixing what you find: the `fix-defect-class` skill.
 
 ## 1. Data: demo only, read-only

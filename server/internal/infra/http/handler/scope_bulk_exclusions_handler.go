@@ -15,6 +15,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
+	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 // BulkScopeExclusionItem is one exclusion of a bulk request.
@@ -52,6 +53,9 @@ type BulkScopeExclusionResult struct {
 	Status  string `json:"status,omitempty"`
 	Code    string `json:"code,omitempty"`
 	Message string `json:"message,omitempty"`
+	// NeedsFullAccess: the exclusion waits for approval by somebody with
+	// access to all assets.
+	NeedsFullAccess bool `json:"needs_full_access,omitempty"`
 }
 
 // BulkCreateScopeExclusionsResponse lists every item's result and the counts.
@@ -95,12 +99,14 @@ func (h *ScopeHandler) BulkCreateExclusions(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	out := BulkCreateScopeExclusionsResponse{Results: make([]BulkScopeExclusionResult, 0, len(outcomes))}
+	waits := h.bulkExclusionsWait(r, outcomes)
 	for _, o := range outcomes {
 		res := BulkScopeExclusionResult{ExclusionType: o.Item.ExclusionType, Pattern: o.Item.Pattern}
 		switch {
 		case o.Err == nil:
 			res.Result, res.ID, res.Status = BulkScopeResultCreated, o.Exclusion.ID().String(), o.Exclusion.Status().String()
 			res.ExclusionType, res.Pattern = o.Exclusion.ExclusionType().String(), o.Exclusion.Pattern()
+			res.NeedsFullAccess = waits[res.ID]
 			h.auditExclusion(r, audit.ActionScopeExclusionCreated, res.ID, nil, o.Exclusion)
 			out.Created++
 		default:
@@ -123,6 +129,27 @@ func (h *ScopeHandler) BulkCreateExclusions(w http.ResponseWriter, r *http.Reque
 	_ = json.NewEncoder(w).Encode(out)
 }
 
+// bulkExclusionsWait answers, by id, which added exclusions wait for somebody
+// with access to all assets.
+func (h *ScopeHandler) bulkExclusionsWait(r *http.Request, outcomes []scope.BulkExclusionOutcome) map[string]bool {
+	added := make([]*scopedom.Exclusion, 0, len(outcomes))
+	for _, o := range outcomes {
+		if o.Err == nil {
+			added = append(added, o.Exclusion)
+		}
+	}
+	waits, err := h.service.ExclusionsNeedFullAccess(r.Context(), middleware.MustGetTenantID(r.Context()), added)
+	if err != nil {
+		h.logger.Warn("scope exclusion approval", "error", logger.SanitizeError(err))
+		return nil
+	}
+	out := make(map[string]bool, len(added))
+	for i, e := range added {
+		out[e.ID().String()] = waits[i]
+	}
+	return out
+}
+
 // PreviewScopeExclusionsRequest is the exclusions to preview.
 type PreviewScopeExclusionsRequest struct {
 	Items []BulkScopeExclusionItem `json:"items" validate:"required,min=1,max=200,dive"`
@@ -142,15 +169,34 @@ type ScopeExclusionPreviewItem struct {
 	// CriticalFindings is how many of them are critical, P0 or KEV: closing
 	// those needs confirm_critical.
 	CriticalFindings int `json:"critical_findings"`
+	// KeptOpenFindings is how many of the open findings a person decided to
+	// keep open.
+	KeptOpenFindings int `json:"kept_open_findings"`
 	// ClosingNeedsFullAccess is true when the caller has limited data access
 	// and this is not an exact hostname or IP: as a not_ours or retired rule
 	// it needs full data access.
 	ClosingNeedsFullAccess bool `json:"closing_needs_full_access,omitempty"`
+	// ClosingWaits: as a permanent not_ours or retired exclusion it would wait
+	// for approval by somebody with access to all assets, because the caller
+	// does not see every asset it matches, or it matches none.
+	ClosingWaits bool `json:"closing_waits,omitempty"`
 	// ResolvingNames is, for an address, range or CIDR, how many of the
 	// caller's visible names resolve to a dedicated address inside it: the
 	// exclusion stops scanning them too. ResolvingSample lists up to ten.
 	ResolvingNames  int      `json:"resolving_names"`
 	ResolvingSample []string `json:"resolving_sample"`
+	// OtherNames is, for a name or repository, how many more of the caller's
+	// visible assets it leaves out because they had the name before, were
+	// merged with an asset that had it, or record it as their host name.
+	// They are not in Matched. OtherNamesSample lists up to ten.
+	OtherNames       int      `json:"other_names"`
+	OtherNamesSample []string `json:"other_names_sample"`
+	// WholeSite is set for a URL that covers a whole site. Web tools then leave
+	// out everything on its host: SiteTargets is how many more of the caller's
+	// visible assets that is (not in Matched), SiteTargetsSample up to ten.
+	WholeSite         bool     `json:"whole_site,omitempty"`
+	SiteTargets       int      `json:"site_targets"`
+	SiteTargetsSample []string `json:"site_targets_sample"`
 	// Edge is set when the pattern is a provider's shared front end (an
 	// address, or a range wholly inside a published CDN, edge, hosting or
 	// shared cloud range): only the address is excluded, and names served
@@ -169,7 +215,7 @@ type PreviewScopeExclusionsResponse struct {
 
 // PreviewBulkExclusions handles POST /api/v1/scope/exclusions/bulk/preview
 // @Summary      Preview marking assets out of scope
-// @Description  For each candidate exclusion, how many of the caller's visible inventory assets it would match (data scope applies) and up to ten of their names, or why it would be refused. For an address, range or CIDR it also counts the names that resolve to a dedicated address inside it (they are excluded too), or marks a provider's shared front end, whose names stay in scans. Nothing is written.
+// @Description  For each candidate exclusion, how many of the caller's visible inventory assets it would match (data scope applies) and up to ten of their names, or why it would be refused. For an address, range or CIDR it also counts the names that resolve to a dedicated address inside it (they are excluded too), for a name the assets that had it before (they are left out too), for a URL of a whole site the other assets on its host (web tools leave them out too), or marks a provider's shared front end, whose names stay in scans. Nothing is written.
 // @Tags         Scope
 // @Accept       json
 // @Produce      json
@@ -207,13 +253,22 @@ func previewItem(p scope.ExclusionPreview) ScopeExclusionPreviewItem {
 	item := ScopeExclusionPreviewItem{ExclusionType: p.Item.ExclusionType, Pattern: p.Item.Pattern,
 		Matched: p.Match.Matched, Sample: p.Match.Sample, OpenFindings: p.Match.OpenFindings,
 		CriticalFindings:       p.Match.CriticalFindings,
-		ClosingNeedsFullAccess: p.ClosingNeedsFullAccess}
+		KeptOpenFindings:       p.Match.KeptOpenFindings,
+		ClosingNeedsFullAccess: p.ClosingNeedsFullAccess, ClosingWaits: p.ClosingWaits}
 	if item.Sample == nil {
 		item.Sample = []string{}
 	}
 	item.ResolvingNames, item.ResolvingSample = p.Match.Names, p.Match.NameSample
 	if item.ResolvingSample == nil {
 		item.ResolvingSample = []string{}
+	}
+	item.OtherNames, item.OtherNamesSample = p.Match.OtherNames, p.Match.OtherNameSample
+	if item.OtherNamesSample == nil {
+		item.OtherNamesSample = []string{}
+	}
+	item.WholeSite, item.SiteTargets, item.SiteTargetsSample = p.Match.WholeSite, p.Match.SiteTargets, p.Match.SiteTargetSample
+	if item.SiteTargetsSample == nil {
+		item.SiteTargetsSample = []string{}
 	}
 	if p.Edge != nil {
 		item.Edge = &EdgeLabel{Class: string(p.Edge.Class), Provider: p.Edge.Provider, Address: strings.TrimSpace(p.Item.Pattern)}

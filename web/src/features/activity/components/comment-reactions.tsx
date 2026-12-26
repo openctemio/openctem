@@ -21,8 +21,9 @@ import {
   recordEmojiUse,
   type ReactionViewer,
 } from '../lib/reactions'
+import { loadPart } from '@/lib/deployment-skew'
 
-const LazyEmojiPicker = dynamic(() => import('./emoji-picker'), {
+const LazyEmojiPicker = dynamic(() => loadPart(() => import('./emoji-picker')), {
   ssr: false,
   loading: () => <PickerLoading />,
 })

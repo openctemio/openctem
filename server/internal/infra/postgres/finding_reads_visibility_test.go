@@ -46,6 +46,7 @@ func findingReads(t *testing.T) map[string]bool {
 	}
 	parsed := make([]*ast.File, 0, len(files))
 	consts := map[string]string{} // package-level string consts and vars
+	values := map[string]ast.Expr{}
 	for _, name := range files {
 		if strings.HasSuffix(name, "_test.go") {
 			continue
@@ -71,11 +72,14 @@ func findingReads(t *testing.T) map[string]bool {
 				}
 				for i, n := range vs.Names {
 					if i < len(vs.Values) {
-						consts[n.Name] = litText(vs.Values[i])
+						values[n.Name] = vs.Values[i]
 					}
 				}
 			}
 		}
+	}
+	for name, v := range values {
+		consts[name] = sqlText(v, values, map[string]bool{name: true})
 	}
 	out := map[string]bool{}
 	for _, f := range parsed {
@@ -117,12 +121,22 @@ func findingReads(t *testing.T) map[string]bool {
 	return out
 }
 
-func litText(e ast.Expr) string {
+// sqlText is the text of a package-level value, with that of the ones it is made
+// of: a read behind two names is still a read.
+func sqlText(e ast.Expr, values map[string]ast.Expr, seen map[string]bool) string {
 	var b strings.Builder
 	ast.Inspect(e, func(n ast.Node) bool {
-		if x, ok := n.(*ast.BasicLit); ok && x.Kind == token.STRING {
-			s, _ := strconv.Unquote(x.Value)
-			b.WriteString(s + "\n")
+		switch x := n.(type) {
+		case *ast.BasicLit:
+			if x.Kind == token.STRING {
+				s, _ := strconv.Unquote(x.Value)
+				b.WriteString(s + "\n")
+			}
+		case *ast.Ident:
+			if v, ok := values[x.Name]; ok && !seen[x.Name] {
+				seen[x.Name] = true
+				b.WriteString(sqlText(v, values, seen))
+			}
 		}
 		return true
 	})
@@ -216,6 +230,13 @@ func TestFindingReads_DetectorSeesTheFixedReads(t *testing.T) {
 //
 // Entries are only removed, never added without review.
 var findingReadsReviewed = map[string]string{
+	"CIRunRepository.RetirePreview":                            "numbers for a person with ci:write before retiring a pipeline: how many findings it would close, and how many are kept open",
+	"FindingRepository.KeptOpen":                               "by id: the service has checked the finding against the person's data scope (scopedFinding)",
+	"FindingRepository.CountClosedDespiteKeptOpen":             "system: one number for the organization's upgrade check; nothing is shown",
+	"FindingRepository.reopenKeptOccurrences":                  "system: writes the branch rows of kept findings during a run; nothing is shown",
+	"noteKeptOpenOutOfScope":                                   "writes only: the timeline of kept findings a scope change closed",
+	"noteStatementHeldByKeepOpen":                              "writes only: the timeline of the finding a statement names",
+	"SourceRetirementRepository.Preview":                       "numbers for a person who may retire the source: what the retirement would close",
 	"AIChecks.Create":                                          "takes the ids its caller has already read under the person's data scope, and stores ids only",
 	"aiCheckCandidates":                                        "system: orders the findings of a check; ids, severity and age, never shown",
 	"nextAIQuestion":                                           "system: leaves out findings that were closed or hidden before their turn; writes only",
@@ -238,11 +259,14 @@ var findingReadsReviewed = map[string]string{
 	"clientRowSQL":                                             "rule: only takes agent labels away, from records the viewer reads as a campaign's client; the record itself was read under the rule",
 	"clientTaskSQL":                                            "rule: only takes agent labels away, from tasks the viewer reads as a campaign's client; the task itself was read under the rule",
 	"ThreatAlertResponseRepository.UnclaimedAlertFindings":     "system: threat alert response auto-join (ids only, tenant-scoped); a person never sees the result",
+	"assumedDefaultSQL":                                        "system: whether a branch was ever reported on, to pick the default branch",
+	"branchScanTraceSQL":                                       "system: whether a branch was ever scanned, so that a run can be compared with it",
 	"FindingRepository.AutoFixBranchOccurrencesNotInRun":       "system: CI run coverage settles branch occurrences at ingest",
 	"FindingRepository.AutoFixStaleBranchOccurrences":          "system: protected branch settlement at ingest",
 	"FindingRepository.CIRunCoverageStaleFindings":             "system: CI run coverage at ingest",
 	"FindingRepository.CountingBranchFixedFingerprints":        "system: protected branch fingerprint lookup at ingest",
 	"countScopeFlagFindings":                                   "system: the scope effects pass counts the findings of the assets it hides or shows for the audit entry; tenant-scoped, no viewer",
+	"scopeInUseSQL":                                            "system: the scope effects pass asks only whether a finding proves that a hidden asset is in use; tenant-scoped, no finding is returned or counted",
 	"FindingRepository.MarkEdgeSourceGone":                     "system: edge sync marks the link's own source records stale, tenant-scoped; the findings are only matched, never returned",
 	"WebEndpointRepository.FindingEndpointCandidates":          "system: refingerprint backfill command",
 	"WebEndpointRepository.FindingEndpointTenants":             "system: refingerprint backfill command (tenant ids only)",
@@ -262,6 +286,8 @@ var findingReadsReviewed = map[string]string{
 	"AssetRepository.selectQuery":                              "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"AssetRiskQueueRepository.RefreshRollups":                  "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"AttachmentRepository.MarkOrphans":                         "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
+	"AttachmentRepository.ListPurgeable":                       "system: the retention sweep asks only whether the finding of an attachment still exists; nothing of the finding is returned",
+	"AttachmentRepository.DeletePurgeable":                     "system: the retention sweep asks once more whether the finding of an attachment still exists; writes only",
 	"BusinessUnitRepository.RecalculateCounts":                 "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"CIRunRepository.FindingsByFingerprints":                   "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"CIRunRepository.RejudgeCommits":                           "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
@@ -306,6 +332,7 @@ var findingReadsReviewed = map[string]string{
 	"DataScopeRepository.FindingIDsVisible":                    "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"DataScopeRepository.FindingPentestAccess":                 "system: data scope enforcer back end",
 	"FindingRepository.ListOpenByAssetAfter":                   "system: the finding-priority worker reads one asset of the queue, tenant-scoped; no person reads the result",
+	"FindingRepository.NoteSeenInOlderCommit":                  "system: a CI report notes in the timeline that a finding stays closed",
 	"FindingRepository.PentestFindingPublishedToClient":        "system: by-id client publication check behind the campaign gate",
 	"FindingRepository.PentestFindingsNotPublishedToClient":    "system: report delivery check (counts, no rows) behind the campaign lead gate",
 	"ExplorationControllerRepository.MatchState":               "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
@@ -342,6 +369,9 @@ var findingReadsReviewed = map[string]string{
 	"FindingEvidenceRepository.forAIFacts":                     "by-id read of what is recorded for findings the caller loaded; the AI services check the person's access to each one first",
 	"FindingEvidenceRepository.State":                          "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingIssueLinkRepository.LinkAliasCollisions":           "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
+	"FindingIssueLinkRepository.DeriveByFingerprints":          "writer: links the findings of an ingest batch with each other; only counts are returned",
+	"FindingIssueLinkRepository.DeriveByIDs":                   "system: the link backfill command; only counts are returned",
+	"FindingIssueLinkRepository.planTenant":                    "system: the link backfill command counts what it would link; only counts are returned",
 	"FindingIssueLinkRepository.ListLinkableIDs":               "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingIssueLinkRepository.ReportedByOpenGroup":           "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingIssueLinkRepository.TenantsWithLinkableFindings":   "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
@@ -372,7 +402,7 @@ var findingReadsReviewed = map[string]string{
 	"FindingRepository.AdoptClientKeyedFingerprint":            "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.AdoptLegacyFingerprint":                 "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.ApplyVEXNotAffected":                    "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
-	"FindingRepository.AutoReopenByFingerprintsBatch":          "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
+	"autoReopenSQL":                                            "system: a report reopens findings at ingest",
 	"FindingRepository.BatchCountByAssetIDs":                   "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.BranchOnlyIDs":                          "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.CancelStaleClosureProposals":            "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
@@ -384,6 +414,7 @@ var findingReadsReviewed = map[string]string{
 	"FindingRepository.CountAutoResolveCandidates":             "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.CountByAssetID":                         "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.CountBySeverityForScan":                 "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
+	"FindingRepository.CountByTechnique":                       "rule: the filter of the pentest findings list, campaign membership and published-only in SQL (campaignaccess.FindingVisibleSQL); TestPentestFindingListFilter_DB compares it with the list per viewer",
 	"FindingRepository.CountClosureProposals":                  "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.CountDuplicatesOfWhere":                 "rule: compiled findings registry (data scope and MemberVisibility)",
 	"FindingRepository.CountFacetsWhere":                       "rule: compiled findings registry (data scope and MemberVisibility)",
@@ -399,7 +430,6 @@ var findingReadsReviewed = map[string]string{
 	"FindingRepository.Delete":                                 "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.DeleteByAssetID":                        "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.DeleteByScanID":                         "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
-	"FindingRepository.DismissClosureProposals":                "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.ExistsByFingerprint":                    "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.ExistsByIDs":                            "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.ExplainIdentity":                        "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
@@ -429,11 +459,13 @@ var findingReadsReviewed = map[string]string{
 	"FindingRepository.ListWhere":                              "rule: compiled findings registry (data scope and MemberVisibility)",
 	"FindingRepository.MarkDuplicateTargetsSeen":               "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.NoteNotRechecked":                       "system: writes the 'not rechecked' timeline note at ingest; tenant-scoped, no viewer, no finding is returned to a person",
+	"FindingRepository.internalPlaces":                         "system: closing at ingest asks which candidates sit at an internal address; tenant-scoped, returns yes or no per finding id to the ingest, nothing to a person",
 	"FindingRepository.MatchVEXDocument":                       "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.MergeStaleKey":                          "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.PromoteBranchOnlyByFingerprints":        "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.RecordClosureProposals":                 "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.ReopenAutoClosedNotFixed":               "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
+	"FindingRepository.ResolveRepoCoverageStale":               "system: a scan closes the findings it proved fixed; the read names their repositories",
 	"FindingRepository.ResolveSourceMitigated":                 "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.RuleProvenance":                         "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.SetPentestDuplicate":                    "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
@@ -507,7 +539,7 @@ var findingReadsReviewed = map[string]string{
 	"RepositoryMergeRepository.countMoved":                     "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"ResetMaskSecretFingerprints":                              "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"SLAPolicyRepository.PreviewDefault":                       "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
-	"ScopeCoverageRepository.ExclusionMatches":                 "follow-up: open and critical counts of a scope exclusion preview without the pentest rule",
+	"ScopeCoverageRepository.exclusionMatches":                 "follow-up: open and critical counts of a scope exclusion preview without the pentest rule",
 	"ScopeEffectsRepository.CloseOutOfScope":                   "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"ScopeEffectsRepository.ReopenBackInScope":                 "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"ScoringRepository.EnqueueIntelChanges":                    "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",

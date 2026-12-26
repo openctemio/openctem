@@ -108,6 +108,8 @@ type ProviderGroup struct {
 	Class     string
 	Entries   []ProviderEntry
 	Confirmed []ProviderConfirmed
+	// Access is whether the caller may answer for all of Entries.
+	Access ChangeAccess
 }
 
 // ProviderCard is what the Scope page shows: one group per provider with
@@ -218,9 +220,16 @@ func (s *Service) ProviderAddresses(ctx context.Context, tenantID string) (*Prov
 		}
 		return g
 	}
+	byProvider := map[string][]providerEntry{}
 	for _, e := range entries {
 		g := group(e.r)
 		g.Entries = append(g.Entries, providerEntryOf(e.t))
+		byProvider[e.r.Provider] = append(byProvider[e.r.Provider], e)
+	}
+	for name, es := range byProvider {
+		if groups[name].Access, err = s.providerAccess(ctx, tid, es); err != nil {
+			return nil, err
+		}
 	}
 	if s.providers != nil {
 		var ds *shared.DataScope
@@ -284,7 +293,35 @@ func (s *Service) providerEntriesOf(ctx context.Context, tenantID shared.ID, pro
 	if len(out) == 0 {
 		return nil, ErrProviderUnknown
 	}
+	// The answer covers every entry of the provider, so the caller must be
+	// able to change each of them.
+	access, err := s.providerAccess(ctx, tenantID, out)
+	if err != nil {
+		return nil, err
+	}
+	if access != ChangeAll {
+		return nil, ErrEntryNeedsFullAccess
+	}
 	return out, nil
+}
+
+// providerAccess is the caller's access to a set of entries answered
+// together: all of them, or none.
+func (s *Service) providerAccess(ctx context.Context, tenantID shared.ID, entries []providerEntry) (ChangeAccess, error) {
+	reach := make([]entryReach, len(entries))
+	for i, e := range entries {
+		reach[i] = targetReach(e.t)
+	}
+	access, err := s.changeAccess(ctx, tenantID, reach)
+	if err != nil {
+		return ChangeNone, err
+	}
+	for _, a := range access {
+		if a != ChangeAll {
+			return ChangeNone, nil
+		}
+	}
+	return ChangeAll, nil
 }
 
 // ProviderMoveInput moves one provider's listed entries out of scope.

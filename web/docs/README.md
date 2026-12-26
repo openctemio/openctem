@@ -21,10 +21,12 @@ engineering docs (API architecture, RFCs, CI/CD) are in
 | -------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | [ARCHITECTURE.md](ARCHITECTURE.md)                             | Request path, authentication flow, data patterns, design system, dashboard header     |
 | [security-architecture.md](security-architecture.md)           | Sessions and cookies, permissions, route protection, CSP, safe links, WebSocket, CSRF |
+| [ui/design-principles.md](ui/design-principles.md)             | What the console should feel like, and why. Read before designing a page              |
 | [ui-style-contract.md](ui-style-contract.md)                   | The rules every screen follows: page anatomy, lists, drawers, empty states            |
 | [finding-detail.md](finding-detail.md)                         | Finding page and drawer layout                                                        |
 | [findings-list.md](findings-list.md)                           | Findings list: selection, empty and error states, quick views, filters, saved views   |
 | [ui/activity-panel.md](ui/activity-panel.md)                   | Activity and comments panel                                                           |
+| [ui/secret-field.md](ui/secret-field.md)                       | The field for a key or a token                                                        |
 | [ui/verification-code-input.md](ui/verification-code-input.md) | Verification-code field and step-up dialog                                            |
 | [nav-coverage.md](nav-coverage.md)                             | No scaffold pages in the sidebar, and the test that enforces it                       |
 | [guides/API_INTEGRATION.md](guides/API_INTEGRATION.md)         | Calling the API from the console                                                      |

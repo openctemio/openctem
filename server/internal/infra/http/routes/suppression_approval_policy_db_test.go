@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -22,6 +23,7 @@ import (
 	tenantapp "github.com/openctemio/openctem/server/internal/app/tenant"
 	"github.com/openctemio/openctem/server/internal/infra/http/handler"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
+	"github.com/openctemio/openctem/server/pkg/domain/approvalpolicy"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/suppression"
@@ -32,11 +34,27 @@ type rulePolicyHarness struct {
 	*authzPolicyHarness
 	stepUp *approverStepUp
 	repo   *postgres.SuppressionRepository
+	svc    *suppression.Service
+	policy *failingRulePolicy
+}
+
+// failingRulePolicy is the real policy that fails on call number failOn.
+type failingRulePolicy struct {
+	suppression.PolicySource
+	calls, failOn atomic.Int32
+}
+
+func (p *failingRulePolicy) EvaluateRule(ctx context.Context, rule *suppression.Rule) (approvalpolicy.Result, error) {
+	if n := p.calls.Add(1); n == p.failOn.Load() {
+		return approvalpolicy.Result{}, errors.New("policy store down")
+	}
+	return p.PolicySource.EvaluateRule(ctx, rule)
 }
 
 func newRulePolicyHarness(t *testing.T) *rulePolicyHarness {
-	gate := &approverStepUp{}
+	gate, policy := &approverStepUp{}, &failingRulePolicy{}
 	var suppRepo *postgres.SuppressionRepository
+	var suppSvc *suppression.Service
 	changeAuditExtraHandlers = func(hs *Handlers, db *postgres.DB) {
 		log := logger.NewNop()
 		ts := tenantapp.NewTenantService(postgres.NewTenantRepository(db), log,
@@ -47,8 +65,10 @@ func newRulePolicyHarness(t *testing.T) *rulePolicyHarness {
 		repo := postgres.NewSuppressionRepository(db)
 		suppRepo = repo
 		svc := suppression.NewService(repo, log)
+		suppSvc = svc
 		svc.SetApproverDirectory(repo)
-		svc.SetApprovalPolicy(finding.NewRulePolicyEvaluator(vuln, repo))
+		policy.PolicySource = finding.NewRulePolicyEvaluator(vuln, repo)
+		svc.SetApprovalPolicy(policy)
 		svc.SetStepUpGate(gate)
 		svc.SetTOTPVerifier(routeTOTP{good: "135790"})
 		sh := handler.NewSuppressionHandler(svc, log)
@@ -57,7 +77,7 @@ func newRulePolicyHarness(t *testing.T) *rulePolicyHarness {
 	}
 	t.Cleanup(func() { changeAuditExtraHandlers = nil })
 	h := newChangeAuditHarness(t)
-	return &rulePolicyHarness{authzPolicyHarness: h, stepUp: gate, repo: suppRepo}
+	return &rulePolicyHarness{authzPolicyHarness: h, stepUp: gate, repo: suppRepo, svc: suppSvc, policy: policy}
 }
 
 func (h *rulePolicyHarness) org() string {

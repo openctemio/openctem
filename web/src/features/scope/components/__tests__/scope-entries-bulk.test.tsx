@@ -65,7 +65,7 @@ describe('names from data', () => {
     expect(plainName('payments \u00b7 acme-org')).toBe('payments, acme-org')
     expect(
       authorizedByText({ origin: 'ci_trust', managed_by: [{ trust_name: 'web \u00b7 org' }] })
-    ).toBe('CI trust web, org')
+    ).toBe('CI/CD connection web, org')
   })
 })
 

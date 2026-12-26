@@ -17,6 +17,7 @@ import (
 
 	scanapp "github.com/openctemio/openctem/server/internal/app/scan"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/onetarget"
 )
 
 // Run-context keys the gate reads and writes.
@@ -157,6 +158,10 @@ func runContextTargets(rc map[string]any) ([]string, error) {
 		}
 	default:
 		return nil, fmt.Errorf("%w: context.targets must be a list of strings", shared.ErrValidation)
+	}
+	// The checks read, and the steps get, the form a job carries.
+	for i, t := range targets {
+		targets[i] = onetarget.OrSame(t)
 	}
 	return targets, nil
 }

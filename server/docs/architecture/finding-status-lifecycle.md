@@ -241,7 +241,8 @@ Known gaps (code, 2026-11-05):
   `not_affected` statement does not move it (it opens a pending false-positive
   request), an approved suppression
   rule gives a new finding, and on approval the open findings it matches
-  (`SuppressionApplyFromStatuses`), its disposition, and lifting the rule
+  (`SuppressionApplyFromStatuses`), its disposition (a new finding only when
+  enough people approved the rule for it), and lifting the rule
   returns them to `new` (`suppression-rules.md`).
 - `PentestStatusTransitions`: a pentest finding's lifecycle over the same
   statuses plus `draft` and `in_review` (`confirmed -> in_progress ->

@@ -5,10 +5,12 @@ package integration
 
 import (
 	"context"
+	"reflect"
 	"testing"
 
 	"github.com/openctemio/openctem/server/internal/app/datascope"
 	scansvc "github.com/openctemio/openctem/server/internal/app/scan"
+	"github.com/openctemio/openctem/server/internal/app/scopeauth"
 	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
@@ -88,6 +90,27 @@ func TestScopeDryRun(t *testing.T) {
 		}
 		if r.Allowed || r.Code != code {
 			t.Errorf("%s: allowed=%v code=%q, want %s", target, r.Allowed, r.Code, code)
+		}
+	}
+
+	// A program the caller may not know about: its target is answered like one
+	// nothing covers, in the whole gate, whatever sensor is asked for.
+	var program string
+	if err := db.QueryRowContext(ctx, `INSERT INTO bounty_programs (tenant_id, name, program_url, terms_sha256)
+		VALUES ($1, 'Private', 'https://program.example.com', repeat('0', 64)) RETURNING id`, tenantA.String()).Scan(&program); err != nil {
+		t.Fatal(err)
+	}
+	exec(`INSERT INTO scope_targets (tenant_id, target_type, pattern, status, origin, authorization_source, program_id)
+		VALUES ($1, 'domain', '*.bounty.example', 'active', 'manual', 'program', $2)`, tenantA.String(), program)
+	outside := scopeauth.WithoutPrograms(asAdmin, []shared.ID{shared.MustIDFromString(program)})
+	for _, pref := range []string{"auto", "tenant", "platform"} {
+		for name, s := range map[string]*scansvc.Service{"proof off": svc, "proof on": svcOn} {
+			got = runWith(s, outside, pref, "a.bounty.example", "a.nobody.example")
+			a, b := got["a.bounty.example"], got["a.nobody.example"]
+			a.Target, b.Target = "", ""
+			if a.Code != scopedom.RefusalNoEntry || !reflect.DeepEqual(a, b) {
+				t.Errorf("%s, %s: %+v differs from %+v", pref, name, a, b)
+			}
 		}
 	}
 

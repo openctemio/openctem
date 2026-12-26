@@ -190,7 +190,9 @@ func newDSHarness(t *testing.T) *dsHarness {
 	assetSvc := asset.NewAssetService(assetRepo, log)
 	assetSvc.SetAccessControlRepository(accessRepo)
 	assetSvc.SetDataScope(enforcer)
+	assetSvc.SetHiddenKeeper(postgres.NewScopeEffectsRepository(db))
 	assetSvc.SetRepositoryExtensionRepository(postgres.NewRepositoryExtensionRepository(db))
+	assetSvc.SetRepositoryIdentity(postgres.NewRepositoryIdentityRepository(db))
 	assetSvc.SetAttributeSources(postgres.NewAssetAttributeSourceRepository(db), tenantRepo)
 	assetSvc.SetChangeTimeline(postgres.NewAssetChangeEventRepository(db))
 	assetSvc.SetTechnologyFacets(postgres.NewAssetTechnologyRepository(db))
@@ -507,6 +509,7 @@ func TestDataScope_ByIDWrites_OutOfScopeIs404AndUnchanged(t *testing.T) {
 		{http.MethodPost, fb + "/comments", map[string]any{"content": "hi"}},
 		{http.MethodDelete, fb, nil},
 		{http.MethodPut, "/api/v1/assets/" + h.assetB.String(), map[string]any{"description": "pwned"}},
+		{http.MethodPut, "/api/v1/assets/" + h.assetB.String() + "/repository", map[string]any{"default_branch": "pwned"}},
 		{http.MethodPost, "/api/v1/assets/" + h.assetB.String() + "/archive", nil},
 		{http.MethodDelete, "/api/v1/assets/" + h.assetB.String(), nil},
 		{http.MethodPost, "/api/v1/exposures/" + h.exposureB.String() + "/resolve", map[string]any{"reason": "x"}},

@@ -13,6 +13,10 @@ vi.mock('@/lib/api/client', async (orig) => ({
   get: api.get,
 }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+vi.mock('@/lib/permissions', async (original) => ({
+  ...(await original<typeof import('@/lib/permissions')>()),
+  useHasPermission: () => true,
+}))
 vi.mock('../../api/use-suppressions-api', () => ({
   useCreateSuppression: () => ({ trigger: api.create, isMutating: false }),
   useUpdateSuppression: () => ({ trigger: vi.fn(), isMutating: false }),

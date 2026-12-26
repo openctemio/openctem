@@ -34,14 +34,14 @@ sequenceDiagram
     O->>B: ./backup.sh
     B->>PG: pg_dump -Fc --no-owner, checked with pg_restore --list through tee
     B->>V: tar each volume, .env into env.tar.gz, VERSION
-    alt BACKUP_AGE_RECIPIENT set
+    alt encryption is on, or BACKUP_AGE_RECIPIENT set
         B->>OUT: every file streamed through age (.age), no plaintext on disk
     else
-        B->>OUT: plaintext, warning every run
+        B->>OUT: unencrypted files, one plain line says so
     end
     B->>B: status file for the Health page, metrics textfile
     O->>B: ./backup.sh verify - newest dump into a throwaway postgres, row counts per table, volume tars
-    O->>B: ./backup.sh restore DIR --yes (BACKUP_AGE_IDENTITY for .age)
+    O->>B: ./backup.sh restore DIR --yes (passphrase, or BACKUP_AGE_IDENTITY, for .age)
     B->>B: VERSION mismatch warning, stop gateway, web, console, api (and signer when it runs)
     B->>PG: pg_restore --no-owner --exit-on-error into a new database DB_NAME_restoring
     alt pg_restore failed
@@ -53,6 +53,11 @@ sequenceDiagram
     B->>V: wipe and untar api-data, gateway-data, signer-keys, signer-state
     B->>B: compose up -d (migrate runs for an older dump)
 ```
+
+A backup run counts as failed until it is complete. However it ends before that
+(a failed step, a refusal, a stop from outside), the status file gets exit code 1
+and keeps the time of the last good backup. Only a run that is killed outright
+(`kill -9`, a power cut) cannot write it; the age of the last good backup shows that.
 
 The restore never runs `pg_restore --clean` over the running database: that
 fails on partitioned tables (a partition's inherited primary key cannot be
@@ -71,6 +76,59 @@ Ansible kit's `openctem-backup` adds a manifest signed with the host key
 refuses a version mismatch unless allowed, dumps the current database first
 and restores secrets with `--with-secrets`. The Helm `backup-cronjob` dumps
 the database only.
+
+## Encrypting these backups
+
+A backup holds the database, the uploaded files, the keys and `.env`, so it holds
+every secret of the installation. The directory is 0700 and its files 0600. **An
+unencrypted backup belongs in a protected place**, and so does every copy of it.
+
+Encryption is an option, off at first. The installer asks once
+(`--encrypt-backups` with `--recovery-passphrase-file` for an unattended install),
+or turn it on later:
+
+```bash
+./openctem backup-encryption on      # asks for a passphrase of at least 12 characters
+./openctem backup-encryption status
+./openctem backup-encryption off
+```
+
+It applies to new backups. The ones you have stay as they are and restore as before,
+and turning it off leaves encrypted ones encrypted. The host needs no extra tool.
+
+- **Without the passphrase an encrypted backup cannot be restored**, and nobody can
+  reset it. The recovery kit does not hold it. Keep it where you keep the
+  [recovery kit](recovery-kit.md)'s passphrase; using the same one is simplest.
+- **The passphrase is the whole protection.** Each encrypted backup carries its own
+  key (`KEY`), sealed to the passphrase. Whoever has a copy can try passphrases on
+  their own machines for as long as they like. Choose a long one: five or more random
+  words, or one from a password manager.
+- **A new passphrase protects new backups only.** Run `on` again to change it. A copy
+  made before still opens with the old one.
+- While it is on, a backup that cannot be encrypted fails; it is never written
+  unencrypted.
+
+`verify` and `restore` recognise both kinds and ask for the passphrase, or read the
+first line of a file:
+
+```bash
+./backup.sh verify [dir] [--passphrase-file FILE]
+./backup.sh restore <dir> --yes [--passphrase-file FILE]
+```
+
+A wrong passphrase or a damaged volume archive is refused before any service stops.
+The files are in the standard [age](https://age-encryption.org) format, so age 1.3 or
+later opens them without OpenCTEM, for example to read `.env` on a new host:
+
+```bash
+sed -n '/BEGIN AGE/,$p' KEY | age -d > key.txt      # asks for the passphrase
+age -d -i key.txt env.tar.gz.age | tar -xz          # writes .env; delete key.txt after
+```
+
+To use an age key of your own instead, set `BACKUP_AGE_RECIPIENT` to its public key (or
+a recipients file) wherever `backup.sh` runs, with the `age` command on the host.
+`verify` and `restore` then need `BACKUP_AGE_IDENTITY`, the path of the identity file.
+It wins over the option above.
 
 ## What is protected, and from whom
 

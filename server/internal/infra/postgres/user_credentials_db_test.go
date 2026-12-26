@@ -5,6 +5,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/openctemio/openctem/server/pkg/domain/user"
 )
 
 // Settings audit A-M5: UserRepository.Update rewrote the whole row, so
@@ -21,13 +23,13 @@ func TestUserRepository_CredentialFieldsAreAtomic(t *testing.T) {
 	}
 
 	t.Run("parallel failed sign-ins all count and lock at the limit", func(t *testing.T) {
-		const n = 8
+		const n = 20
 		var wg sync.WaitGroup
 		for range n {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				if _, err := repo.RecordFailedLogin(ctx, id, 5, 15*time.Minute); err != nil {
+				if _, err := repo.RecordFailedLogin(ctx, id, user.FailedLogin{MaxAttempts: 5, Lockout: 15 * time.Minute, Reason: user.FailedLoginWrongPassword}); err != nil {
 					t.Errorf("record failed login: %v", err)
 				}
 			}()
@@ -54,16 +56,15 @@ func TestUserRepository_CredentialFieldsAreAtomic(t *testing.T) {
 		}
 	})
 
-	// research/189 B1a-1: failures while locked still count, each further run
-	// of maxAttempts failures doubles the lock (capped), and a run in between
-	// keeps the current lock.
+	// Each further run of maxAttempts failures doubles the lock (capped), and a
+	// failure in between keeps the current one.
 	t.Run("lockout backs off and caps", func(t *testing.T) {
 		lockFor := func(t *testing.T, before int) (attempts int, secs float64, locked bool) {
 			t.Helper()
-			if _, err := db.ExecContext(ctx, `UPDATE users SET failed_login_attempts = $2, locked_until = NULL WHERE id = $1`, id.String(), before); err != nil {
+			if _, err := db.ExecContext(ctx, `UPDATE users SET failed_login_attempts = $2, locked_until = NULL, last_failed_login_at = NOW() WHERE id = $1`, id.String(), before); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := repo.RecordFailedLogin(ctx, id, 5, 15*time.Minute); err != nil {
+			if _, err := repo.RecordFailedLogin(ctx, id, user.FailedLogin{MaxAttempts: 5, Lockout: 15 * time.Minute, Reason: user.FailedLoginWrongPassword}); err != nil {
 				t.Fatal(err)
 			}
 			var until *time.Time

@@ -34,6 +34,8 @@ export interface AdminIdentity {
   permissions?: string[]
   /** Everything the roles grant: the most an elevation reaches. */
   max_permissions?: string[]
+  /** Other owners' requests that wait for this administrator's approval (validate only; absent: none). */
+  approvals_waiting?: number
   /** The session's CSRF token (sign-in and validate only); kept in memory by admin-client. */
   csrf_token?: string
 }
@@ -505,12 +507,17 @@ export interface AdminOverview {
   security: {
     break_glass_sign_ins_7d: number
     failed_admin_actions_24h: number
+    /** Sign-up burst alerts raised in the last 24 hours. */
+    signup_bursts_24h?: number
     break_glass_tests_overdue: number
   }
   /** What waits in the Requests inbox. */
   requests?: {
     access_pending: number
     access_oldest_pending_seconds: number
+    /** Other owners' requests this administrator may approve (0 for anyone else). */
+    approvals_waiting?: number
+    approvals_oldest_pending_seconds?: number
   }
   platform: {
     schema_version: number
@@ -539,7 +546,12 @@ export interface PlatformUser {
   email_verified: boolean
   locked: boolean
   locked_until?: string
+  /** The failures that still count towards a lock. */
   failed_logins: number
+  /** The last counted failure; a try during a lock is not counted. */
+  last_failed_login_at?: string
+  /** wrong_password | wrong_code; absent when neither fits. */
+  last_failed_login_reason?: string
   last_login_at?: string
   created_at: string
   memberships: number

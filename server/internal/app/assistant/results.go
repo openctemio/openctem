@@ -24,7 +24,7 @@ var restrictedFields = map[string]bool{
 	"evidence": true, "evidences": true, "raw": true, "raw_output": true, "raw_data": true,
 	"request": true, "response": true, "http_request": true, "http_response": true,
 	"raw_request": true, "raw_response": true,
-	"snippet": true, "code_snippet": true, "code": true, "code_flows": true, "poc": true, "poc_code": true,
+	"snippet": true, "context_snippet": true, "code_snippet": true, "code": true, "code_flows": true, "poc": true, "poc_code": true,
 	"steps_to_reproduce": true, "business_impact": true, "technical_impact": true,
 	"rules_of_engagement": true, "source_metadata": true,
 }
@@ -223,12 +223,26 @@ func marshal(v any) ([]byte, error) {
 	return bytes.TrimSpace(b.Bytes()), nil
 }
 
+// secretCodeFields are the match of a secret finding and the lines around it.
+// They reach no model, whatever the ceiling (secret-finding-lines R15).
+var secretCodeFields = map[string]bool{"snippet": true, "context_snippet": true, "code_snippet": true, "code": true}
+
+func isSecretRecord(m map[string]any) bool {
+	for _, k := range []string{"source", "finding_type"} {
+		if s, _ := m[k].(string); strings.EqualFold(s, "secret") {
+			return true
+		}
+	}
+	return false
+}
+
 func dropFields(v any, restrictedOK bool) any {
 	switch t := v.(type) {
 	case map[string]any:
+		secret := isSecretRecord(t)
 		for k, val := range t {
 			lk := strings.ToLower(k)
-			if noiseFields[lk] || (!restrictedOK && restrictedFields[lk]) {
+			if noiseFields[lk] || (!restrictedOK && restrictedFields[lk]) || (secret && secretCodeFields[lk]) {
 				delete(t, k)
 				continue
 			}

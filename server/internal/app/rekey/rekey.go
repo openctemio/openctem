@@ -16,6 +16,11 @@
 //	  admin_credentials.mfa_secret_encrypted          admin console TOTP
 //	  user_mfa.secret_encrypted, pending_secret_encrypted  user TOTP
 //	  settings.value_json.access_key / secret_key     tenant file storage (key 'storage_config')
+//	  content_sources.credential_encrypted            credential of a rule source
+//	  sso_pending_changes.secret_encrypted            SSO client secret waiting for approval
+//	  proxy_endpoints.credentials_encrypted           sign-in of a scan proxy
+//	  bounty_programs.sync_token_encrypted            API token of a bug bounty program
+//	  durable_jobs.payload (kind invitation_email)    invitation e-mail not sent yet
 //	  tenant_ai_settings.key_enc                      organization's own AI provider key
 //	  tenant_ai_settings.headers_enc                  extra headers of that provider
 //	  ai_mask_maps.key_enc, map_enc                   AI run masking key and placeholder map
@@ -273,6 +278,11 @@ var registry = []location{
 	textCol{table: "scm_gitlab_connections", pk: "id", col: "token_encrypted"},
 	jsonField{table: "settings", pk: "id", col: "value_json", path: []string{"access_key"}, where: "key = 'storage_config'"},
 	jsonField{table: "settings", pk: "id", col: "value_json", path: []string{"secret_key"}, where: "key = 'storage_config'"},
+	textCol{table: "content_sources", pk: "id", col: "credential_encrypted"},
+	textCol{table: "sso_pending_changes", pk: "id", col: "secret_encrypted"},
+	textCol{table: "proxy_endpoints", pk: "id", col: "credentials_encrypted"},
+	textCol{table: "bounty_programs", pk: "id", col: "sync_token_encrypted"},
+	textCol{table: "durable_jobs", pk: "id", col: "payload", where: "kind = 'invitation_email'", label: "invitation_email"},
 	textCol{table: "tenant_ai_settings", pk: "tenant_id", col: "key_enc"},
 	textCol{table: "tenant_ai_settings", pk: "tenant_id", col: "headers_enc"},
 	textCol{table: "tool_source_keys", pk: "id", col: "key_enc"},
@@ -350,9 +360,16 @@ func tally(cnt *Count, fails *[]Failure, loc, pk string, oc outcome) {
 type textCol struct {
 	table, pk, col string
 	bytea          bool
+	where          string // extra fixed predicate from the registry
+	label          string // says which rows of the column are meant
 }
 
-func (c textCol) name() string { return c.table + "." + c.col }
+func (c textCol) name() string {
+	if c.label != "" {
+		return c.table + "." + c.col + "@" + c.label
+	}
+	return c.table + "." + c.col
+}
 
 func (c textCol) run(ctx context.Context, tx *sql.Tx, ks *keyset) (Count, []Failure, error) {
 	cnt := Count{Location: c.name()}
@@ -361,9 +378,13 @@ func (c textCol) run(ctx context.Context, tx *sql.Tx, ks *keyset) (Count, []Fail
 		cnt.Absent = !ok
 		return cnt, nil, err
 	}
-	//nolint:gosec // G201: identifiers come from the fixed registry, quoted by pgIdent
-	sel := fmt.Sprintf(`SELECT %s::text, %s FROM %s WHERE %s IS NOT NULL FOR UPDATE`,
-		pgIdent(c.pk), pgIdent(c.col), pgIdent(c.table), pgIdent(c.col))
+	where := pgIdent(c.col) + " IS NOT NULL"
+	if c.where != "" {
+		where += " AND " + c.where
+	}
+	//nolint:gosec // G201: identifiers and the predicate come from the fixed registry
+	sel := fmt.Sprintf(`SELECT %s::text, %s FROM %s WHERE %s FOR UPDATE`,
+		pgIdent(c.pk), pgIdent(c.col), pgIdent(c.table), where)
 	rows, err := collect(ctx, tx, sel)
 	if err != nil {
 		return cnt, nil, err

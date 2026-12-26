@@ -217,3 +217,32 @@ func TestDecidedReadsEveryBlockingFinding(t *testing.T) {
 		t.Error("an old run is still judged from its reasons")
 	}
 }
+
+// The one line of a library says how many of its findings an exception
+// matches without enough approvals, and a reader outside gets the line
+// without a word about it.
+func TestReasonLinesExceptionShortOfApproval(t *testing.T) {
+	const missing = ", but a second approval of that exception is missing"
+	for _, tc := range []struct {
+		findings, short int
+		want            string
+	}{{3, 0, "move to 2.0.0"}, {3, 2, "move to 2.0.0; an exception matches 2 of 3" + missing}, {1, 1, "move to 2.0.0; an exception matches it" + missing}} {
+		var fs []RunFinding
+		for i := range tc.findings {
+			f := libFinding("pillow", "1.0.0", i, "high", "2.0.0")
+			f.ExceptionShort = i >= tc.findings-tc.short // the worst one is the first
+			fs = append(fs, f)
+		}
+		v := Evaluate(reasonInput(fs, nil))
+		if len(v.Reasons) != 1 {
+			t.Fatalf("%+v: %d lines", tc, len(v.Reasons))
+		}
+		r := v.Reasons[0]
+		if r.Message != tc.want || r.ExceptionShort != (tc.short > 0) {
+			t.Errorf("%d of %d: %q, short %v", tc.short, tc.findings, r.Message, r.ExceptionShort)
+		}
+		if out := r.WithoutException(); out.Message != "move to 2.0.0" || out.ExceptionShort {
+			t.Errorf("for a reader outside: %+v", out)
+		}
+	}
+}

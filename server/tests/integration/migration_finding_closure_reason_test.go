@@ -24,6 +24,9 @@ func TestMigrationFindingClosureReason_Backfill(t *testing.T) {
 	// drop resolution_method.
 	closure := testdb.MigrationVersion(t, dir, "finding_closure_columns")
 	validate := testdb.MigrationVersion(t, dir, "finding_closure_drop_resolution_method")
+	// The trigger that ends "Keep open" reads closure_reason too.
+	kept := testdb.MigrationVersion(t, dir, "findings_kept_open")
+	testdb.Migrate(t, db, dir, kept, kept, true)
 	// The out-of-scope SLA trigger reads closure_reason; roll it back before
 	// the closure downs drop that column.
 	oos := testdb.MigrationVersion(t, dir, "out_of_scope_sla_not_applicable")

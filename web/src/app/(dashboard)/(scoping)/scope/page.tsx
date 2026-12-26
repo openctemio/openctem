@@ -11,7 +11,7 @@
  * need approval and go through step-up. The view and filters live in the URL.
  */
 
-import { useEffect, useEffectEvent, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useState } from 'react'
 import Link from '@/components/link'
 import { ChevronDown, Plus, Settings2 } from 'lucide-react'
 import { ScopeChangeChip } from '@/features/scope/components/scope-change-chip'
@@ -144,9 +144,20 @@ export default function ScopePage() {
   // Counts for the strip: two requests (entries, exclusions), each counting
   // every status; the lists load their own rows. While the entries list is
   // shown it carries the entry counts itself.
-  const [listCounts, setListCounts] = useState<Record<string, number> | undefined>(undefined)
+  const [listCounts, setListCounts] = useState<{
+    counts?: Record<string, number>
+    unknown: boolean
+  }>({ unknown: false })
+  const onListCounts = useCallback(
+    (next: Record<string, number> | undefined, unknown: boolean) =>
+      setListCounts({ counts: next, unknown }),
+    []
+  )
   const counts = useScopeStatusCounts(requested === 'in', true)
-  const entryCounts = counts.targets ?? listCounts
+  const entryCounts = counts.targets ?? listCounts.counts
+  const inUnknown =
+    !entryCounts && (requested === 'in' ? listCounts.unknown : counts.targetsUnknown)
+  const notMeasured = t('scope.strip.notMeasured', 'Not measured')
   const inEntries = entryCounts
     ? sumStatusCounts(entryCounts, ['active', 'pending', 'expired', 'inactive'])
     : undefined
@@ -154,6 +165,7 @@ export default function ScopePage() {
     ? sumStatusCounts(counts.exclusions, ['active', 'pending', 'inactive', 'expired', 'rejected'])
     : undefined
   const pending = (entryCounts?.pending ?? 0) + (counts.exclusions?.pending ?? 0)
+  const pendingUnknown = inUnknown || counts.exclusionsUnknown
   // Without approvals in force and nothing waiting there is nothing to decide.
   const showApprovals = entriesNeedApproval || pending > 0
   const view: ScopeView = requested === 'waiting' && !showApprovals ? 'in' : requested
@@ -162,7 +174,7 @@ export default function ScopePage() {
   // In and Out count rules (every row, whatever its status), Not decided
   // counts found assets (GET /scope/stats, the internet-facing inventory the
   // caller may see), Waiting counts changes. A count the server does not
-  // send yet reads "Not measured", never a guess; asset and rule counts never
+  // send, or that could not be read, says "Not measured", never a guess; asset and rule counts never
   // share a label ("Covers n known assets" under In scope).
   const stats = useScopeStatsApi()
   const inventory = stats.data as
@@ -173,7 +185,7 @@ export default function ScopePage() {
     {
       key: 'in',
       label: t('scope.view.in', 'In scope'),
-      value: inEntries ?? '',
+      value: inEntries ?? (inUnknown ? notMeasured : ''),
       hint:
         typeof covered === 'number'
           ? t(
@@ -189,7 +201,7 @@ export default function ScopePage() {
     {
       key: 'out',
       label: t('scope.view.out', 'Out of scope'),
-      value: outRows ?? '',
+      value: outRows ?? (counts.exclusionsUnknown ? notMeasured : ''),
       description: t('scope.view.outHint', 'Never touched by any scan. Always wins.'),
       onClick: () => selectView('out'),
       active: view === 'out',
@@ -200,7 +212,7 @@ export default function ScopePage() {
       value:
         typeof undecidedCount === 'number' || stats.isLoading
           ? (undecidedCount ?? '')
-          : t('scope.strip.notMeasured', 'Not measured'),
+          : notMeasured,
       description: t('scope.view.undecidedHint', 'Found, in neither list.'),
       onClick: () => selectView('undecided'),
       active: view === 'undecided',
@@ -210,7 +222,7 @@ export default function ScopePage() {
           {
             key: 'waiting',
             label: t('scope.view.waiting', 'Waiting'),
-            value: pending,
+            value: pendingUnknown ? notMeasured : pending,
             tone: pending > 0 ? 'warning' : 'default',
             description: t('scope.view.waitingHint', 'Changes that need another person.'),
             onClick: () => selectView('waiting'),
@@ -282,14 +294,14 @@ export default function ScopePage() {
         </PageHeader>
         <GatedSectionTabs tabs={SCOPE_SECTION_TABS} label={t('scope.sections', 'Scope sections')} />
 
-        {/* metric-error-ok: the strip is the view switch and stays usable; a failed summary read shows "Not measured" on Not decided and a failed count read leaves its tile blank, never 0 */}
+        {/* metric-error-ok: the strip is the view switch and stays usable; a failed summary read or count read shows "Not measured" on its tile, never 0 */}
         <MetricStrip items={metrics} />
         <ScopeChangeChip />
 
         {view === 'in' ? (
           <ScopeEntriesTable
             onNoLongerOurs={noLongerOurs}
-            onStatusCounts={setListCounts}
+            onStatusCounts={onListCounts}
             query={query}
             searchInput={searchInput}
             onSearchInput={setSearchInput}

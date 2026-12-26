@@ -27,6 +27,19 @@ describe('permission denied explanation', () => {
     )
   })
 
+  // A person in a role made from a template read "every built-in role has
+  // it" and could not tell why theirs does not.
+  it('says that a role the organization made has it only when it is turned on', () => {
+    const own = 'A role your organization made has it only if it is turned on in that role.'
+    expect(describePermissionDenied({ missing_permissions: ['scans:ci:read'] })).toBe(
+      `You need the permission View CI scanning. Owners, administrators, members and viewers have it. ${own} ` +
+        'Ask an owner or administrator to give it to you through a role.'
+    )
+    expect(describePermissionDenied({ missing_permissions: ['findings:read'] })).toContain(own)
+    expect(describePermissionDenied({ missing_permissions: ['audit:read'] })).not.toContain(own)
+    expect(describePermissionDenied({ missing_permissions: ['made:up'] })).not.toContain(own)
+  })
+
   it('speaks the language it is given', () => {
     const t = (key: string) => `[${key}]`
     expect(describePermissionDenied({ required_role: 'owner' }, t)).toBe(
@@ -87,8 +100,9 @@ describe('permission denied explanation', () => {
 
   it('a FORBIDDEN without details keeps the generic message', () => {
     handleApiError(new ApiClientError('Access denied', 'FORBIDDEN', 403))
-    expect(toast.error).toHaveBeenCalledWith('Error', {
-      description: 'You do not have permission to do this.',
-    })
+    expect(toast.error).toHaveBeenCalledWith(
+      'Error',
+      expect.objectContaining({ description: 'You do not have permission to do this.' })
+    )
   })
 })

@@ -125,6 +125,8 @@ type AuthService struct {
 	// sessionsRevoked runs after the account's sessions were revoked for a
 	// credential change (sessions_revoked_hook.go).
 	sessionsRevoked SessionsRevokedHooks
+	// mfaAccess finds access that does not meet a two-factor rule.
+	mfaAccess mfa.AccessRepository
 	// signupPolicy decides who may create an organization (the console
 	// sign-up setting). Nil: SIGNUP_MODE from the config.
 	signupPolicy signupdom.PolicySource
@@ -711,6 +713,7 @@ func (s *AuthService) authenticatePassword(ctx context.Context, rawEmail, passwo
 			// user-not-found path costs the same as a real (wrong-password)
 			// login, preventing account enumeration via response timing.
 			_ = s.passwordHasher.Verify(password, s.dummyPasswordHash())
+			s.logRefusedSignIn(refusedUnknownAccount, nil)
 			return nil, ErrInvalidCredentials
 		}
 		return nil, fmt.Errorf("failed to get user: %w", err)
@@ -723,22 +726,25 @@ func (s *AuthService) authenticatePassword(ctx context.Context, rawEmail, passwo
 	passwordHash := u.PasswordHash()
 	if u.AuthProvider() != userdom.AuthProviderLocal || passwordHash == nil {
 		_ = s.passwordHasher.Verify(password, s.dummyPasswordHash())
+		s.logRefusedSignIn(refusedNoPassword, u)
 		return nil, ErrInvalidCredentials
 	}
 	// A locked account gives the wrong-password answer to every password,
-	// the right one included, and every attempt against it counts: answering
-	// "locked" only to the right password told a guesser who rotates source
-	// addresses which guess was right, and uncounted guesses during the lock
-	// were free. The work done (hash check, counter update, audit) is the
+	// the right one included: answering "locked" only to the right password
+	// told a guesser who rotates source addresses which guess was right. A
+	// try during the lock counts nothing, right or wrong, so it neither
+	// helps a guesser nor locks the person out for longer. The work done
+	// (hash check, the same statement on the account's row, audit) is the
 	// same for both, so the timing does not tell them apart either.
+	locked := u.IsLocked()
 	verifyErr := s.passwordHasher.Verify(password, *passwordHash)
-	if locked := u.IsLocked(); verifyErr != nil || locked {
-		s.recordPasswordFailure(ctx, u)
-
-		reason := "invalid credentials"
+	if verifyErr != nil || locked {
+		reason, code := "invalid credentials", userdom.FailedLoginWrongPassword
 		if locked {
-			reason = "account locked"
+			reason, code = "account locked", refusedAccountLocked
 		}
+		s.recordFailure(ctx, u, userdom.FailedLogin{Reason: userdom.FailedLoginWrongPassword, DuringLock: locked})
+		s.logRefusedSignIn(code, u)
 		actx := auditapp.AuditContext{
 			ActorEmail: email,
 			ActorIP:    ipAddress,
@@ -794,7 +800,8 @@ func (s *AuthService) RecordConsolePasswordFailure(ctx context.Context, userID s
 	if u.IsLocked() {
 		return
 	}
-	s.recordPasswordFailure(ctx, u)
+	// The password was right: the console shows the failure without a reason.
+	s.recordFailure(ctx, u, userdom.FailedLogin{})
 }
 
 // Login authenticates a user and creates a session.
@@ -2088,8 +2095,11 @@ type ResetPasswordInput struct {
 	RevokeAPIKeys bool   `json:"-"`
 	Token         string `json:"token" validate:"required"`
 	NewPassword   string `json:"new_password" validate:"required,min=8,max=128"`
-	IPAddress     string `json:"-"`
-	UserAgent     string `json:"-"`
+	// Email is the address the link named; empty for a link without one. When
+	// set it must be the token's account.
+	Email     string `json:"-"`
+	IPAddress string `json:"-"`
+	UserAgent string `json:"-"`
 }
 
 // ResetPassword resets a user's password using the reset token.
@@ -2111,6 +2121,14 @@ func (s *AuthService) ResetPassword(ctx context.Context, input ResetPasswordInpu
 
 	// Check if token is expired
 	if u.PasswordResetExpiresAt() != nil && time.Now().After(*u.PasswordResetExpiresAt()) {
+		return ErrInvalidResetToken
+	}
+
+	// The form shows, and the password manager stores, the address the link
+	// named. A pair that does not match (a forged link, or an address changed
+	// since) gets the invalid-link answer and spends nothing.
+	if email := strings.TrimSpace(input.Email); email != "" && !strings.EqualFold(email, u.Email()) {
+		s.logger.Warn("password link refused: it names another address than its account", "user_id", u.ID().String())
 		return ErrInvalidResetToken
 	}
 
@@ -2167,13 +2185,14 @@ func (s *AuthService) ResetPassword(ctx context.Context, input ResetPasswordInpu
 		return fmt.Errorf("failed to set password hash: %w", err)
 	}
 
-	// Revoke all sessions (and their refresh tokens) for security
-	s.revokeUserSessions(ctx, u.ID(), shared.ID{})
-	s.sessionsRevoked.RevokeAPIKeysIf(ctx, input.RevokeAPIKeys, u.ID())
-
 	if err := s.userRepo.UpdatePasswordHash(ctx, u.ID(), passwordHash); err != nil {
 		return fmt.Errorf("failed to update user: %w", err)
 	}
+
+	// Revoke all sessions (and their refresh tokens), after the old password
+	// stopped working: a sign-in with it in between would keep its session.
+	s.revokeUserSessions(ctx, u.ID(), shared.ID{})
+	s.sessionsRevoked.RevokeAPIKeysIf(ctx, input.RevokeAPIKeys, u.ID())
 
 	via, message := "reset", "Password reset by emailed link; all sessions signed out"
 	if firstPassword {
@@ -2193,12 +2212,43 @@ func (s *AuthService) ResetPassword(ctx context.Context, input ResetPasswordInpu
 	return nil
 }
 
-// recordPasswordFailure counts a wrong password (sign-in, change-password,
-// 2FA enable/disable) against the account lockout, atomically in the
-// database, and mirrors it on u.
+// Why a sign-in was refused, beside userdom.FailedLoginWrongPassword. For the
+// service log only: no answer and no metric carries it.
+const (
+	refusedAccountLocked  = "account_locked"
+	refusedUnknownAccount = "unknown_account"
+	refusedNoPassword     = "no_password"
+)
+
+// logRefusedSignIn says in the service log why a sign-in was refused, with the
+// account's id when there is one. The address is personal data, and for an
+// unknown account it may be a password typed into the wrong field: it is left
+// out, and the audit entry has it for an existing account.
+func (s *AuthService) logRefusedSignIn(reason string, u *userdom.User) {
+	if u == nil {
+		s.logger.Info("sign-in refused", "reason", reason)
+		return
+	}
+	s.logger.Info("sign-in refused", "reason", reason, "user_id", u.ID().String())
+}
+
+// recordPasswordFailure counts a wrong password (change-password, step-up,
+// 2FA enable/disable) against the account lockout.
 func (s *AuthService) recordPasswordFailure(ctx context.Context, u *userdom.User) {
-	u.RecordFailedLogin(s.config.MaxLoginAttempts, s.config.LockoutDuration)
-	if _, err := s.userRepo.RecordFailedLogin(ctx, u.ID(), s.config.MaxLoginAttempts, s.config.LockoutDuration); err != nil {
+	s.recordFailure(ctx, u, userdom.FailedLogin{Reason: userdom.FailedLoginWrongPassword})
+}
+
+// recordCodeFailure counts a wrong authenticator or recovery code the same way.
+func (s *AuthService) recordCodeFailure(ctx context.Context, u *userdom.User) {
+	s.recordFailure(ctx, u, userdom.FailedLogin{Reason: userdom.FailedLoginWrongCode})
+}
+
+// recordFailure records a refused try with the configured limits, atomically
+// in the database, and mirrors it on u.
+func (s *AuthService) recordFailure(ctx context.Context, u *userdom.User, f userdom.FailedLogin) {
+	f.MaxAttempts, f.Lockout = s.config.MaxLoginAttempts, s.config.LockoutDuration
+	u.RecordFailedLogin(f)
+	if _, err := s.userRepo.RecordFailedLogin(ctx, u.ID(), f); err != nil {
 		s.logger.Error("failed to record failed password attempt", "error", err)
 	}
 }

@@ -9,6 +9,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lib/pq"
+
+	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/branch"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -25,8 +28,8 @@ var branchSortColumns = map[string]string{
 	"is_default":      "is_default",
 	"is_protected":    "is_protected",
 	"last_commit_at":  "last_commit_at",
-	"last_scanned_at": "last_scanned_at",
-	"scan_status":     "scan_status",
+	"last_scanned_at": "ls_at", // as it is read (branchLastScanFrom)
+	"scan_status":     "ls_status",
 	"findings_total":  "findings_total",
 	"created_at":      "created_at",
 	"updated_at":      "updated_at",
@@ -50,9 +53,9 @@ func (r *BranchRepository) Create(ctx context.Context, b *branch.Branch) error {
 			last_commit_sha, last_commit_message, last_commit_author, last_commit_author_avatar, last_commit_at,
 			scan_on_push, scan_on_pr, last_scan_id, last_scanned_at, scan_status, quality_gate_status,
 			findings_total, findings_critical, findings_high, findings_medium, findings_low,
-			keep_when_inactive, retention_days, created_at, updated_at, default_source
+			keep_when_inactive, retention_days, created_at, updated_at, default_source, protected_source
 		)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28)
 	`
 
 	_, err := r.db.ExecContext(ctx, query,
@@ -83,6 +86,7 @@ func (r *BranchRepository) Create(ctx context.Context, b *branch.Branch) error {
 		b.CreatedAt(),
 		b.UpdatedAt(),
 		defaultSourceValue(b),
+		nullString(string(b.ProtectedSource())),
 	)
 
 	if err != nil {
@@ -120,7 +124,7 @@ func (r *BranchRepository) Update(ctx context.Context, b *branch.Branch) error {
 			scan_status = $15, quality_gate_status = $16,
 			findings_total = $17, findings_critical = $18, findings_high = $19,
 			findings_medium = $20, findings_low = $21,
-			keep_when_inactive = $22, retention_days = $23, updated_at = $24, default_source = $25
+			keep_when_inactive = $22, retention_days = $23, updated_at = $24, default_source = $25, protected_source = $26
 		WHERE id = $1
 	`
 
@@ -150,6 +154,7 @@ func (r *BranchRepository) Update(ctx context.Context, b *branch.Branch) error {
 		nullIntPtr(b.RetentionDays()),
 		b.UpdatedAt(),
 		defaultSourceValue(b),
+		nullString(string(b.ProtectedSource())),
 	)
 
 	if err != nil {
@@ -191,8 +196,16 @@ func (r *BranchRepository) Delete(ctx context.Context, id shared.ID) error {
 
 // List returns branches matching the filter.
 func (r *BranchRepository) List(ctx context.Context, filter branch.Filter, opts branch.ListOptions, page pagination.Pagination) (pagination.Result[*branch.Branch], error) {
-	baseQuery := r.selectQuery()
-	countQuery := `SELECT COUNT(*) FROM repository_branches`
+	orderColumn, sorted := branchSortColumns[opts.SortBy]
+	from := "repository_branches"
+	if filter.ScanStatus != nil {
+		from = branchLastScanFrom
+	}
+	countQuery := `SELECT COUNT(*) FROM ` + from
+	if strings.HasPrefix(orderColumn, "ls_") {
+		from = branchLastScanFrom
+	}
+	baseQuery := branchSelect + from
 
 	whereClause, args := r.buildWhereClause(filter)
 
@@ -205,17 +218,14 @@ func (r *BranchRepository) List(ctx context.Context, filter branch.Filter, opts 
 	// `sort` query param and is interpolated into ORDER BY, so it MUST be
 	// validated against a fixed column allowlist (no raw interpolation) to
 	// prevent ORDER BY SQL injection.
-	orderColumn, ok := branchSortColumns[opts.SortBy]
-	if !ok {
-		orderColumn = "" // fall back to the default sort
-	}
-	orderBy := defaultSortOrder
-	if orderColumn != "" {
+	// The name, unique in a repository, settles ties so that pages are stable.
+	orderBy := defaultSortOrder + ", name"
+	if sorted {
 		direction := sortOrderASC
 		if opts.SortOrder == sortOrderDescLower {
 			direction = sortOrderDESC
 		}
-		orderBy = fmt.Sprintf("%s %s", orderColumn, direction)
+		orderBy = fmt.Sprintf("%s %s NULLS LAST, name", orderColumn, direction)
 	}
 	baseQuery += " ORDER BY " + orderBy
 	baseQuery += fmt.Sprintf(" LIMIT %d OFFSET %d", page.Limit(), page.Offset())
@@ -243,6 +253,14 @@ func (r *BranchRepository) List(ctx context.Context, filter branch.Filter, opts 
 
 	if err := rows.Err(); err != nil {
 		return pagination.Result[*branch.Branch]{}, fmt.Errorf("failed to iterate branches: %w", err)
+	}
+
+	// Release the connection before the next read.
+	if err := rows.Close(); err != nil {
+		return pagination.Result[*branch.Branch]{}, fmt.Errorf("failed to read branches: %w", err)
+	}
+	if err := r.AttachLastScan(ctx, branches...); err != nil {
+		return pagination.Result[*branch.Branch]{}, err
 	}
 
 	return pagination.NewResult(branches, total, page), nil
@@ -273,14 +291,43 @@ func (r *BranchRepository) ListByRepository(ctx context.Context, repositoryID sh
 	return branches, nil
 }
 
-// GetDefaultBranch returns the default branch for a repository.
+// GetDefaultBranch returns the repository's default branch, not found when it
+// is not known (defaultBranchIDSQL).
 func (r *BranchRepository) GetDefaultBranch(ctx context.Context, repositoryID shared.ID) (*branch.Branch, error) {
-	query := r.selectQuery() + " WHERE repository_id = $1 AND is_default = true"
+	query := r.selectQuery() + " WHERE id = " + defaultBranchIDSQL("$1::uuid")
 	row := r.db.QueryRowContext(ctx, query, repositoryID.String())
 	return r.scanBranch(row)
 }
 
-// SetDefaultBranch sets a branch as the default for a repository.
+// dropClaimSQL takes a protected mark that only a CI token gave off a branch
+// that stops being the default: after a rename nothing is reported on the old
+// branch any more, so no later token would take it off, and what was open
+// there would hold findings open for good. A living branch gets it back with
+// its next run.
+const dropClaimSQL = `is_protected = is_protected AND protected_source IS DISTINCT FROM 'claim',
+	protected_source = NULLIF(protected_source, 'claim')`
+
+// SetProtectedByClaim records what the signed token of a CI run says about a
+// branch's protection. It marks a branch that is not the default and that no
+// person said something about, and it takes off only a mark a token gave.
+func (r *BranchRepository) SetProtectedByClaim(ctx context.Context, repositoryID shared.ID, name string, protected bool) (bool, error) {
+	q := `UPDATE repository_branches SET is_protected = true, protected_source = 'claim', updated_at = NOW()
+		WHERE repository_id = $1 AND name = $2 AND NOT is_default AND NOT is_protected
+			AND protected_source IS DISTINCT FROM 'admin'`
+	if !protected {
+		q = `UPDATE repository_branches SET is_protected = false, protected_source = NULL, updated_at = NOW()
+			WHERE repository_id = $1 AND name = $2 AND is_protected AND protected_source = 'claim'`
+	}
+	res, err := r.db.ExecContext(ctx, q, repositoryID.String(), name)
+	if err != nil {
+		return false, fmt.Errorf("record a branch's protection: %w", err)
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+// SetDefaultBranch sets a branch as the default for a repository. A move is
+// written to the repository's history.
 func (r *BranchRepository) SetDefaultBranch(ctx context.Context, repositoryID shared.ID, branchID shared.ID, source branch.DefaultSource) error {
 	if !source.Valid() {
 		return fmt.Errorf("%w: unknown default branch source %q", shared.ErrValidation, source)
@@ -294,9 +341,23 @@ func (r *BranchRepository) SetDefaultBranch(ctx context.Context, repositoryID sh
 		return err
 	}
 
+	locked, err := lockDefaultCandidates(ctx, tx, repositoryID, branchID)
+	if err != nil {
+		return err
+	}
+	was, now := "", ""
+	for _, l := range locked {
+		if l.id == branchID.String() {
+			now = l.name
+		}
+		if l.isDefault && (was == "" || l.id == branchID.String()) {
+			was = l.name
+		}
+	}
+
 	// Unset current default
 	_, err = tx.ExecContext(ctx,
-		`UPDATE repository_branches SET is_default = false, default_source = NULL WHERE repository_id = $1 AND is_default = true`,
+		`UPDATE repository_branches SET is_default = false, default_source = NULL, `+dropClaimSQL+` WHERE repository_id = $1 AND is_default = true`,
 		repositoryID.String(),
 	)
 	if err != nil {
@@ -321,6 +382,16 @@ func (r *BranchRepository) SetDefaultBranch(ctx context.Context, repositoryID sh
 		return branch.ErrNotFound
 	}
 
+	if was != now {
+		kind, name := asset.SourceKindManual, "person"
+		if source != branch.DefaultSourceAdmin {
+			kind, name = asset.SourceKindIntegration, sourceCodeHost
+		}
+		if err := recordDefaultBranchChange(ctx, tx, repositoryID, was, now, kind, name); err != nil {
+			return err
+		}
+	}
+
 	return tx.Commit()
 }
 
@@ -336,7 +407,8 @@ func lockDefaultBranch(ctx context.Context, tx *sql.Tx, repositoryID shared.ID) 
 }
 
 // SetDefaultBranchIfNone makes branchID the repository's default branch in
-// one step, only when the repository has none. set is false when it has one.
+// one step, only when the repository has none. An assumed one is taken off
+// first (default_branch.go). set is false when it has one.
 func (r *BranchRepository) SetDefaultBranchIfNone(ctx context.Context, repositoryID, branchID shared.ID, source branch.DefaultSource) (bool, error) {
 	if !source.Valid() {
 		return false, fmt.Errorf("%w: unknown default branch source %q", shared.ErrValidation, source)
@@ -347,6 +419,9 @@ func (r *BranchRepository) SetDefaultBranchIfNone(ctx context.Context, repositor
 	}
 	defer func() { _ = tx.Rollback() }()
 	if err := lockDefaultBranch(ctx, tx, repositoryID); err != nil {
+		return false, err
+	}
+	if _, err := clearAssumedDefault(ctx, tx, repositoryID); err != nil {
 		return false, err
 	}
 	res, err := tx.ExecContext(ctx, `UPDATE repository_branches SET is_default = true, default_source = $3, updated_at = NOW()
@@ -365,7 +440,11 @@ func (r *BranchRepository) SetDefaultBranchIfNone(ctx context.Context, repositor
 
 // Count returns the number of branches matching the filter.
 func (r *BranchRepository) Count(ctx context.Context, filter branch.Filter) (int64, error) {
-	query := `SELECT COUNT(*) FROM repository_branches`
+	from := "repository_branches"
+	if filter.ScanStatus != nil {
+		from = branchLastScanFrom
+	}
+	query := `SELECT COUNT(*) FROM ` + from
 
 	whereClause, args := r.buildWhereClause(filter)
 	if whereClause != "" {
@@ -396,15 +475,17 @@ func (r *BranchRepository) ExistsByName(ctx context.Context, repositoryID shared
 
 // Helper methods
 
-func (r *BranchRepository) selectQuery() string {
-	return `
+// branchSelect reads every stored column; the source of the rows follows.
+const branchSelect = `
 		SELECT id, repository_id, name, branch_type, is_default, is_protected,
 			last_commit_sha, last_commit_message, last_commit_author, last_commit_author_avatar, last_commit_at,
 			scan_on_push, scan_on_pr, last_scan_id, last_scanned_at, scan_status, quality_gate_status,
 			findings_total, findings_critical, findings_high, findings_medium, findings_low,
-			keep_when_inactive, retention_days, created_at, updated_at, default_source
-		FROM repository_branches
-	`
+			keep_when_inactive, retention_days, created_at, updated_at, default_source, protected_source
+		FROM `
+
+func (r *BranchRepository) selectQuery() string {
+	return branchSelect + "repository_branches"
 }
 
 func (r *BranchRepository) scanBranch(row *sql.Row) (*branch.Branch, error) {
@@ -451,6 +532,7 @@ func (r *BranchRepository) doScan(scan func(dest ...any) error) (*branch.Branch,
 		createdAt              time.Time
 		updatedAt              time.Time
 		defaultSource          sql.NullString
+		protectedSource        sql.NullString
 	)
 
 	err := scan(
@@ -458,7 +540,7 @@ func (r *BranchRepository) doScan(scan func(dest ...any) error) (*branch.Branch,
 		&lastCommitSHA, &lastCommitMessage, &lastCommitAuthor, &lastCommitAuthorAvatar, &lastCommitAt,
 		&scanOnPush, &scanOnPR, &lastScanID, &lastScannedAt, &scanStatus, &qualityGateStatus,
 		&findingsTotal, &findingsCritical, &findingsHigh, &findingsMedium, &findingsLow,
-		&keepWhenInactive, &retentionDays, &createdAt, &updatedAt, &defaultSource,
+		&keepWhenInactive, &retentionDays, &createdAt, &updatedAt, &defaultSource, &protectedSource,
 	)
 	if err != nil {
 		return nil, err
@@ -529,6 +611,7 @@ func (r *BranchRepository) doScan(scan func(dest ...any) error) (*branch.Branch,
 	if isDefault && defaultSource.Valid {
 		b.SetDefaultSource(branch.DefaultSource(defaultSource.String))
 	}
+	b.SetProtectedSource(branch.ProtectedSource(protectedSource.String))
 	return b, nil
 }
 
@@ -542,14 +625,14 @@ func defaultSourceValue(b *branch.Branch) any {
 }
 
 type lockedBranch struct {
-	id, source string
-	isDefault  bool
+	id, name, source string
+	isDefault        bool
 }
 
 // lockDefaultCandidates locks and returns the repository's default branch
 // row and branchID's row (when it belongs to the repository).
 func lockDefaultCandidates(ctx context.Context, tx *sql.Tx, repositoryID, branchID shared.ID) ([]lockedBranch, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT id, is_default, COALESCE(default_source, '') FROM repository_branches
+	rows, err := tx.QueryContext(ctx, `SELECT id, name, is_default, COALESCE(default_source, '') FROM repository_branches
 		WHERE repository_id = $1 AND (is_default OR id = $2) ORDER BY id FOR UPDATE`, repositoryID.String(), branchID.String())
 	if err != nil {
 		return nil, fmt.Errorf("lock default branch: %w", err)
@@ -558,7 +641,7 @@ func lockDefaultCandidates(ctx context.Context, tx *sql.Tx, repositoryID, branch
 	var out []lockedBranch
 	for rows.Next() {
 		var l lockedBranch
-		if err := rows.Scan(&l.id, &l.isDefault, &l.source); err != nil {
+		if err := rows.Scan(&l.id, &l.name, &l.isDefault, &l.source); err != nil {
 			return nil, err
 		}
 		out = append(out, l)
@@ -566,11 +649,24 @@ func lockDefaultCandidates(ctx context.Context, tx *sql.Tx, repositoryID, branch
 	return out, rows.Err()
 }
 
+// RecordHostDefault keeps the default branch the code host names, whatever
+// the default in use is.
+func (r *BranchRepository) RecordHostDefault(ctx context.Context, repositoryID shared.ID, name string) error {
+	if _, err := r.db.ExecContext(ctx, `UPDATE asset_repositories SET host_default_branch = $2
+		WHERE asset_id = $1 AND host_default_branch IS DISTINCT FROM $2`, repositoryID.String(), name); err != nil {
+		return fmt.Errorf("record the code host's default branch: %w", err)
+	}
+	return nil
+}
+
 // ReplaceDefaultBranch makes branchID the repository's default branch with
 // the given source unless an administrator chose the current default. The
 // current default row is locked first, so an administrator's choice made
-// concurrently is never overwritten. replaced is false when the default is
-// an administrator's, or already is branchID.
+// concurrently is never overwritten. The mark moves in one write, no other
+// branch keeps it, no finding is changed, and the move is written to the
+// repository's history. replaced is false when the default is an
+// administrator's, or when branchID already is the one default (whose source
+// becomes the code host's when nobody or only a report had named it).
 func (r *BranchRepository) ReplaceDefaultBranch(ctx context.Context, repositoryID, branchID shared.ID, source branch.DefaultSource) (bool, error) {
 	if !source.Valid() || source == branch.DefaultSourceAdmin {
 		return false, fmt.Errorf("%w: default branch source %q cannot replace", shared.ErrValidation, source)
@@ -589,28 +685,54 @@ func (r *BranchRepository) ReplaceDefaultBranch(ctx context.Context, repositoryI
 	if err != nil {
 		return false, err
 	}
-	found := false
+	found, marked, was, now, guessed := false, 0, "", "", false
 	for _, l := range locked {
 		if l.id == branchID.String() {
-			found = true
-			if l.isDefault {
-				return false, nil
-			}
+			found, now = true, l.name
 		}
-		if l.isDefault && !branch.DefaultSource(l.source).Replaceable() {
+		if !l.isDefault {
+			continue
+		}
+		if !branch.DefaultSource(l.source).Replaceable() {
 			return false, nil
+		}
+		marked++
+		if l.id != branchID.String() {
+			was = l.name
+		} else {
+			guessed = !branch.DefaultSource(l.source).FromHost()
 		}
 	}
 	if !found {
 		return false, branch.ErrNotFound
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE repository_branches SET is_default = false, default_source = NULL
+	if marked == 1 && was == "" {
+		if !guessed || !source.FromHost() {
+			return false, nil
+		}
+		// The same branch, now named by the code host: without this it would
+		// stay a default nobody named. No default changed, so nothing goes to
+		// the history.
+		if _, err := tx.ExecContext(ctx, `UPDATE repository_branches SET default_source = $3, updated_at = NOW()
+			WHERE id = $1 AND repository_id = $2`, branchID.String(), repositoryID.String(), string(source)); err != nil {
+			return false, fmt.Errorf("record who named the default branch: %w", err)
+		}
+		return false, tx.Commit()
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE repository_branches SET is_default = false, default_source = NULL, `+dropClaimSQL+`
 		WHERE repository_id = $1 AND is_default`, repositoryID.String()); err != nil {
 		return false, fmt.Errorf("unset default branch: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE repository_branches SET is_default = true, default_source = $3, updated_at = NOW()
 		WHERE id = $1 AND repository_id = $2`, branchID.String(), repositoryID.String(), string(source)); err != nil {
 		return false, fmt.Errorf("set default branch: %w", err)
+	}
+	kind, name := asset.SourceKindIntegration, sourceCodeHost
+	if source == branch.DefaultSourceInferred {
+		kind, name = asset.SourceKindScan, "ci"
+	}
+	if err := recordDefaultBranchChange(ctx, tx, repositoryID, was, now, kind, name); err != nil {
+		return false, err
 	}
 	return true, tx.Commit()
 }
@@ -629,6 +751,16 @@ func (r *BranchRepository) buildWhereClause(filter branch.Filter) (string, []any
 		conditions = append(conditions, fmt.Sprintf("name ILIKE $%d", len(args)))
 	}
 
+	if filter.ExactName != "" {
+		args = append(args, filter.ExactName)
+		conditions = append(conditions, fmt.Sprintf("name = $%d", len(args)))
+	}
+
+	if filter.CanBeDefault {
+		args = append(args, pq.Array(branch.NotABranch))
+		conditions = append(conditions, fmt.Sprintf("NOT EXISTS (SELECT 1 FROM unnest($%d::text[]) p WHERE starts_with(name, p))", len(args)))
+	}
+
 	if len(filter.Types) > 0 {
 		placeholders := make([]string, len(filter.Types))
 		for i, t := range filter.Types {
@@ -644,8 +776,9 @@ func (r *BranchRepository) buildWhereClause(filter branch.Filter) (string, []any
 	}
 
 	if filter.ScanStatus != nil {
+		// The state as it is read (branchLastScanFrom), never the stored column.
 		args = append(args, filter.ScanStatus.String())
-		conditions = append(conditions, fmt.Sprintf("scan_status = $%d", len(args)))
+		conditions = append(conditions, fmt.Sprintf("ls_status = $%d", len(args)))
 	}
 
 	return strings.Join(conditions, " AND "), args

@@ -51,6 +51,9 @@ const (
 	ScanStatusWarning    ScanStatus = "warning"
 	ScanStatusScanning   ScanStatus = "scanning"
 	ScanStatusNotScanned ScanStatus = "not_scanned"
+	// ScanStatusScanned: scanned, without a verdict. Only read (LastScan),
+	// never stored on a branch.
+	ScanStatusScanned ScanStatus = "scanned"
 )
 
 func (s ScanStatus) String() string {
@@ -59,7 +62,7 @@ func (s ScanStatus) String() string {
 
 func (s ScanStatus) IsValid() bool {
 	switch s {
-	case ScanStatusPassed, ScanStatusFailed, ScanStatusWarning, ScanStatusScanning, ScanStatusNotScanned:
+	case ScanStatusPassed, ScanStatusFailed, ScanStatusWarning, ScanStatusScanning, ScanStatusNotScanned, ScanStatusScanned:
 		return true
 	default:
 		return false
@@ -76,6 +79,8 @@ func ParseScanStatus(s string) ScanStatus {
 		return ScanStatusWarning
 	case "scanning":
 		return ScanStatusScanning
+	case "scanned":
+		return ScanStatusScanned
 	default:
 		return ScanStatusNotScanned
 	}
@@ -117,6 +122,10 @@ func ParseQualityGateStatus(s string) QualityGateStatus {
 	}
 }
 
+// AssumedDefaultName is what a repository row says when nobody named its
+// default branch. On its own it is not a default branch.
+const AssumedDefaultName = "main"
+
 // DefaultSource is who made a branch its repository's default branch.
 type DefaultSource string
 
@@ -142,7 +151,32 @@ func (s DefaultSource) Valid() bool {
 	return false
 }
 
+// ProtectedSource is who said whether a branch is protected.
+type ProtectedSource string
+
+const (
+	// ProtectedSourceAdmin: a person said so (the branch API). Nothing
+	// automatic changes it.
+	ProtectedSourceAdmin ProtectedSource = "admin"
+	// ProtectedSourceProvider: a code host import listed it.
+	ProtectedSourceProvider ProtectedSource = "provider"
+	// ProtectedSourceClaim: the signed token of a CI run said so. The branch
+	// counts (it adds and reopens findings), but it is no baseline of the CI
+	// gate, and its scans close no finding of the repository.
+	ProtectedSourceClaim ProtectedSource = "claim"
+)
+
+// Valid reports whether the source is one of the known values.
+func (s ProtectedSource) Valid() bool {
+	return s == ProtectedSourceAdmin || s == ProtectedSourceProvider || s == ProtectedSourceClaim
+}
+
 // Replaceable reports whether a default set this way may be replaced by
 // the code host's own answer: anything but an administrator's choice. A
 // default stored before sources were kept ("") counts as replaceable.
 func (s DefaultSource) Replaceable() bool { return s != DefaultSourceAdmin }
+
+// FromHost reports whether the code host named the default branch.
+func (s DefaultSource) FromHost() bool {
+	return s == DefaultSourceProvider || s == DefaultSourceConnection
+}

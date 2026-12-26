@@ -112,6 +112,7 @@ func newDecisionFixture(t *testing.T) *decisionFixture {
 	f.cards.SetGuardrails(scopedom.DefaultGuardrails())
 	f.cards.SetDeclined(f.declined)
 	f.d = NewAddressDecisions(f.cards, f.targets, f.review, f.seeds, f.declined, nil)
+	f.d.SetFullAccess(seesAll(true))
 	return f
 }
 

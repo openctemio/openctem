@@ -17,9 +17,11 @@ import (
 	assetapp "github.com/openctemio/openctem/server/internal/app/asset"
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/app/compliance"
+	"github.com/openctemio/openctem/server/internal/app/datascope"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/internal/testdb"
+	assetgroupdom "github.com/openctemio/openctem/server/pkg/domain/assetgroup"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/pentest"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -286,6 +288,155 @@ func TestAssetGroupDelete_IsAudited(t *testing.T) {
 	}
 	if f.total(t, auditdom.ActionAssetGroupDeleted) != 2 {
 		t.Errorf("entries leaked into the other tenant")
+	}
+}
+
+// failingCounts is the real repository whose counts cannot be written.
+type failingCounts struct{ assetgroupdom.Repository }
+
+func (failingCounts) RecalculateCounts(context.Context, shared.ID, shared.ID) error {
+	return errors.New("counts are not written")
+}
+
+// failingScope cannot say what a person sees.
+type failingScope struct{ datascope.Repository }
+
+func (failingScope) HasFullDataRole(context.Context, shared.ID, shared.ID) (bool, error) {
+	return false, errors.New("the scope is not read")
+}
+
+// A change of a group that is stored is on record, also when a later step of
+// the same request fails.
+func TestAssetGroupChange_StoredMeansAudited(t *testing.T) {
+	f := newDeleteAuditFixture(t)
+	repo := postgres.NewAssetGroupRepository(f.pg)
+	handler := func(r assetgroupdom.Repository) (*AssetGroupHandler, *assetapp.AssetGroupService) {
+		svc := assetapp.NewAssetGroupService(r, logger.NewNop())
+		h := NewAssetGroupHandler(svc, validator.New(), logger.NewNop())
+		h.SetAuditService(f.auditSvc)
+		return h, svc
+	}
+
+	t.Run("a new group that cannot be read back", func(t *testing.T) {
+		h, svc := handler(repo)
+		svc.SetDataScope(datascope.New(failingScope{}, func(context.Context) datascope.Caller {
+			return datascope.Caller{UserID: f.userID}
+		}, logger.NewNop()))
+		body := `{"name":"Prod web","environment":"production","criticality":"high","owner_email":"owner@example.com"}`
+		rec := httptest.NewRecorder()
+		h.Create(rec, f.req(http.MethodPost, "/x", f.tenantA, []byte(body)))
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("create: %d %s", rec.Code, rec.Body.String())
+		}
+		if strings.Contains(rec.Body.String(), "owner@example.com") {
+			t.Errorf("the answer shows the owner email: %s", rec.Body.String())
+		}
+		var id string
+		if err := f.db.QueryRowContext(t.Context(), `SELECT id FROM asset_groups WHERE tenant_id = $1 AND name = 'Prod web'`, f.tenantA).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		f.wantOne(t, auditdom.ActionAssetGroupCreated, auditdom.ResourceTypeAssetGroup, id, "Prod web")
+	})
+
+	t.Run("members whose counts fail", func(t *testing.T) {
+		h, _ := handler(failingCounts{repo})
+		id, member := shared.NewID().String(), f.seedAsset(t, f.tenantA, "web.example.com")
+		if _, err := f.db.ExecContext(t.Context(), `INSERT INTO asset_groups (id, tenant_id, name) VALUES ($1,$2,'Prod db')`, id, f.tenantA); err != nil {
+			t.Fatal(err)
+		}
+		body, _ := json.Marshal(map[string]any{"asset_ids": []string{member}})
+		for i, step := range []struct {
+			name    string
+			call    http.HandlerFunc
+			members int
+		}{{"add", h.AddAssets, 1}, {"remove", h.RemoveAssets, 0}} {
+			rec := httptest.NewRecorder()
+			step.call(rec, f.req(http.MethodPost, "/x", f.tenantA, body, "id", id))
+			var members int
+			if err := f.db.QueryRowContext(t.Context(), `SELECT COUNT(*) FROM asset_group_members WHERE asset_group_id = $1`, id).Scan(&members); err != nil {
+				t.Fatal(err)
+			}
+			if members != step.members {
+				t.Fatalf("%s: %d members stored, want %d", step.name, members, step.members)
+			}
+			if got := f.entries(t, f.tenantA, auditdom.ActionAssetGroupUpdated); len(got) != i+1 {
+				t.Errorf("%s: %d entries, want %d", step.name, len(got), i+1)
+			}
+			if rec.Code != http.StatusOK {
+				t.Errorf("%s: %d %s", step.name, rec.Code, rec.Body.String())
+			}
+		}
+	})
+}
+
+// failingApply stores rules and, while fail is set, cannot apply them.
+type failingApply struct {
+	assetgroupdom.RuleStore
+	fail bool
+}
+
+func (s *failingApply) ApplyRule(ctx context.Context, in assetgroupdom.ApplyInput) (assetgroupdom.ApplyResult, error) {
+	if s.fail {
+		return assetgroupdom.ApplyResult{}, errors.New("the rule is not applied")
+	}
+	return s.RuleStore.ApplyRule(ctx, in)
+}
+
+// A rule that is saved is on record when applying it fails, the request still
+// answers with the error, and the next recompute applies the rule.
+func TestAssetGroupRule_SavedNotAppliedIsAudited(t *testing.T) {
+	f := newDeleteAuditFixture(t)
+	if _, err := f.db.ExecContext(t.Context(), `INSERT INTO tenant_members (user_id, tenant_id, role) VALUES ($1, $2, 'admin')`, f.userID, f.tenantA); err != nil {
+		t.Fatal(err)
+	}
+	f.seedAsset(t, f.tenantA, "www.example.com")
+	id := shared.NewID().String()
+	if _, err := f.db.ExecContext(t.Context(), `INSERT INTO asset_groups (id, tenant_id, name) VALUES ($1,$2,'Prod web')`, id, f.tenantA); err != nil {
+		t.Fatal(err)
+	}
+
+	repo := postgres.NewAssetGroupRepository(f.pg)
+	store := &failingApply{RuleStore: repo, fail: true}
+	enforcer := datascope.New(postgres.NewDataScopeRepository(f.pg), func(context.Context) datascope.Caller {
+		return datascope.Caller{UserID: f.userID, IsAdmin: true}
+	}, logger.NewNop())
+	enforcer.SetAdminLookup(func(context.Context, shared.ID, shared.ID) (bool, error) { return true, nil })
+	svc := assetapp.NewAssetGroupService(repo, logger.NewNop())
+	svc.SetDataScope(enforcer)
+	svc.SetRuleStore(store, postgres.NewAssetRepository(f.pg))
+	h := NewAssetGroupHandler(svc, validator.New(), logger.NewNop())
+	h.SetAuditService(f.auditSvc)
+
+	rec := httptest.NewRecorder()
+	h.SetRule(rec, f.req(http.MethodPut, "/x", f.tenantA, []byte(`{"rule":{"v":1,"domains":[{"name":"*.example.com"}]}}`), "id", id))
+	if rec.Code != http.StatusInternalServerError {
+		t.Errorf("answer = %d %s; want the error", rec.Code, rec.Body.String())
+	}
+	var saved bool
+	if err := f.db.QueryRowContext(t.Context(), `SELECT rule IS NOT NULL FROM asset_groups WHERE id = $1`, id).Scan(&saved); err != nil || !saved {
+		t.Fatalf("rule saved: %v %v", saved, err)
+	}
+	if got := f.entries(t, f.tenantA, auditdom.ActionAssetGroupRuleChanged); len(got) != 1 || got[0].resourceID != id || got[0].actor != f.userID {
+		t.Fatalf("entries = %+v; want one for the group with the person", got)
+	}
+	var message string
+	var applied bool
+	if err := f.db.QueryRowContext(t.Context(), `SELECT message, (metadata->>'applied')::boolean FROM audit_logs WHERE tenant_id = $1 AND action = $2`,
+		f.tenantA, string(auditdom.ActionAssetGroupRuleChanged)).Scan(&message, &applied); err != nil {
+		t.Fatal(err)
+	}
+	if applied || !strings.Contains(message, "was saved") || !strings.Contains(message, "applying it failed") {
+		t.Errorf("the entry says %q, applied %v", message, applied)
+	}
+
+	store.fail = false
+	tid, _ := shared.IDFromString(f.tenantA)
+	if n, err := svc.EvaluateTenant(context.Background(), tid); err != nil || n != 1 {
+		t.Fatalf("the recompute changed %d groups: %v", n, err)
+	}
+	var members int
+	if err := f.db.QueryRowContext(t.Context(), `SELECT COUNT(*) FROM asset_group_members WHERE asset_group_id = $1`, id).Scan(&members); err != nil || members != 1 {
+		t.Errorf("members after the recompute: %d %v, want 1", members, err)
 	}
 }
 

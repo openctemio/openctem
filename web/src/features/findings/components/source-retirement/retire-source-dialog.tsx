@@ -32,6 +32,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { useTranslation } from '@/context/i18n-provider'
 import { apiErrorMessage, toastError } from '@/lib/api/error-message'
 import { formatCount } from '@/lib/format-metric'
+import { KeptOpenCount } from '../kept-open-count'
 import {
   isRetirementRunning,
   retireSource,
@@ -194,6 +195,7 @@ export function RetireSourceDialog({
                     { count: n(p.archive) }
                   )}
             </p>
+            {!keepOpen && <KeptOpenCount count={p.kept_open ?? 0} />}
             {!keepOpen && p.archive > 0 && (
               <ul
                 className="flex flex-wrap gap-2"

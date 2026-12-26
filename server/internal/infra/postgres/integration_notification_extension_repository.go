@@ -210,7 +210,7 @@ func (r *IntegrationNotificationExtensionRepository) ListIntegrationsWithNotific
 			i.id, i.tenant_id, i.name, i.description, i.category, i.provider,
 			i.status, i.status_message, i.status_code, i.auth_type, i.base_url, i.credentials_encrypted,
 			i.last_sync_at, i.next_sync_at, i.sync_interval_minutes, i.sync_error,
-			i.config, i.metadata, i.stats, i.created_at, i.updated_at, i.created_by,
+			i.config, i.metadata, i.stats, i.created_at, i.updated_at, i.created_by, i.scope_held_at,
 			COALESCE(n.enabled_severities, '["critical", "high"]'::jsonb),
 			COALESCE(n.enabled_event_types, '["new_finding", "new_exposure"]'::jsonb),
 			n.message_template, n.detail_level, n.min_interval_minutes,
@@ -354,6 +354,7 @@ func (r *IntegrationNotificationExtensionRepository) scanIntegrationWithNotifica
 		createdAt            time.Time
 		updatedAt            time.Time
 		createdBy            sql.NullString
+		scopeHeldAt          sql.NullTime
 		// Notification extension fields (nullable due to LEFT JOIN)
 		enabledSeveritiesDB []byte // JSONB
 		enabledEventTypesDB []byte // JSONB
@@ -368,7 +369,7 @@ func (r *IntegrationNotificationExtensionRepository) scanIntegrationWithNotifica
 		&id, &tenantID, &name, &description, &category, &provider,
 		&status, &statusMessage, &statusCode, &authType, &baseURL, &credentialsEncrypted,
 		&lastSyncAt, &nextSyncAt, &syncIntervalMinutes, &syncError,
-		&configJSON, &metadataJSON, &statsJSON, &createdAt, &updatedAt, &createdBy,
+		&configJSON, &metadataJSON, &statsJSON, &createdAt, &updatedAt, &createdBy, &scopeHeldAt,
 		// Notification extension
 		&enabledSeveritiesDB, &enabledEventTypesDB,
 		&messageTemplate, &detailLevel, &minIntervalMinutes,
@@ -383,7 +384,7 @@ func (r *IntegrationNotificationExtensionRepository) scanIntegrationWithNotifica
 		id, tenantID, name, description.String, category, provider,
 		status, statusMessage.String, statusCode.String, authType, baseURL.String, credentialsEncrypted.String,
 		lastSyncAt, nextSyncAt, syncIntervalMinutes, syncError.String,
-		configJSON, metadataJSON, statsJSON, createdAt, updatedAt, createdBy,
+		configJSON, metadataJSON, statsJSON, createdAt, updatedAt, createdBy, scopeHeldAt,
 	)
 	if err != nil {
 		return nil, err

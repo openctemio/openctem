@@ -82,7 +82,7 @@ export function RunDispatchPanel({
         groups={groups}
         variant={inProgress ? 'sent' : 'run'}
         detail={
-          (dispatch.excluded?.length ?? 0) > 0
+          dispatch.excluded?.some((e) => !e.web_only)
             ? {
                 excluded: (
                   <ExcludedTargetsList
@@ -94,6 +94,7 @@ export function RunDispatchPanel({
             : undefined
         }
       />
+      <ExcludedTargetsList items={dispatch.excluded ?? []} webOnly />
 
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         {dispatch.sensor_routing && (

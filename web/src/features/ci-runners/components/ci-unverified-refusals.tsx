@@ -10,20 +10,33 @@
  */
 
 import { ShieldAlert } from 'lucide-react'
-import { ErrorState, RelativeTime } from '@/features/shared'
+import { ErrorState, KeyValueList, RelativeTime } from '@/features/shared'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
-import { useTenant } from '@/context/tenant-provider'
+import { formatLocalized } from '@/lib/format-date'
 import { useUnverifiedRefusals } from '../api/use-ci'
-import { defaultAudience } from '../lib/ci'
-import { differenceText, explainUnverified } from '../lib/unverified-refusals'
-import type { CIUnverifiedRefusal } from '../types'
+import {
+  connectionsOf,
+  differenceText,
+  explainUnverified,
+  isWrongAudience,
+} from '../lib/unverified-refusals'
+import type { CITrustConfig, CIUnverifiedRefusal } from '../types'
+import { CopyButton } from './ci-trust-form'
+import { BreakText } from '@/features/shared/components/break-text'
 import { EmptyState } from '@/features/shared/components/empty-state'
 
 const HEADING_ID = 'ci-unverified-refusals-heading'
 
-export function CIUnverifiedRefusals({ canWrite }: { canWrite: boolean }) {
+export function CIUnverifiedRefusals({
+  canWrite,
+  configs,
+}: {
+  canWrite: boolean
+  /** The connections, whose audience a refused job should have asked for. */
+  configs: CITrustConfig[]
+}) {
   const { t } = useTranslation()
   const { data, error, isLoading, mutate } = useUnverifiedRefusals({ enabled: canWrite })
   if (!canWrite) return null
@@ -41,7 +54,7 @@ export function CIUnverifiedRefusals({ canWrite }: { canWrite: boolean }) {
       <p className="text-sm text-muted-foreground">
         {t(
           'scans.ci.unverified.description',
-          'Jobs whose token could not be checked against any connection: an unknown address, signing keys the platform could not fetch, or a token that did not verify. The job log only says the token was not accepted; the reason and the fix are here.'
+          'Jobs whose token was refused before it reached a connection, with the reason and the fix.'
         )}
       </p>
       {error ? (
@@ -59,23 +72,91 @@ export function CIUnverifiedRefusals({ canWrite }: { canWrite: boolean }) {
           data-testid="ci-unverified-none"
         />
       ) : (
-        <ul className="divide-y rounded-lg border" data-testid="ci-unverified-list">
-          {list.map((r) => (
-            <UnverifiedRow key={`${r.issuer}|${r.reason}|${r.cause ?? ''}`} refusal={r} />
-          ))}
-        </ul>
+        <UnverifiedList refusals={list} configs={configs} />
       )}
     </section>
   )
 }
 
-function UnverifiedRow({ refusal: r }: { refusal: CIUnverifiedRefusal }) {
+/** Refusals, one row for each address, reason and cause. */
+export function UnverifiedList({
+  refusals,
+  configs,
+}: {
+  refusals: CIUnverifiedRefusal[]
+  configs: CITrustConfig[]
+}) {
+  return (
+    <ul className="divide-y rounded-lg border" data-testid="ci-unverified-list">
+      {refusals.map((r) => (
+        <UnverifiedRow
+          key={`${r.issuer}|${r.reason}|${r.cause ?? ''}`}
+          refusal={r}
+          configs={configs}
+        />
+      ))}
+    </ul>
+  )
+}
+
+/** The audience a job should ask for: that of each connection on its address. */
+function ExpectedAudience({ configs }: { configs: CITrustConfig[] }) {
   const { t } = useTranslation()
-  const { currentTenant } = useTenant()
-  const { title, fix } = explainUnverified(r, {
-    audience: defaultAudience(currentTenant?.id ?? '<organization id>'),
-    t,
-  })
+  if (configs.length === 0) return null
+  return (
+    <div className="space-y-1.5" data-testid="ci-expected-audience">
+      <p>
+        {t(
+          'scans.ci.unverified.expected',
+          'Use this one in the pipeline (GitLab: id_tokens, aud):'
+        )}
+      </p>
+      {configs.map((c) => (
+        <div key={c.id} className="flex flex-wrap items-center gap-2">
+          {configs.length > 1 && <span className="font-medium">{c.name}</span>}
+          <code className="min-w-0 rounded [overflow-wrap:anywhere] bg-muted px-1.5 py-0.5 text-xs">
+            <BreakText>{c.audience ?? ''}</BreakText>
+          </code>
+          <CopyButton text={c.audience ?? ''} name={configs.length > 1 ? c.name : undefined} />
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/**
+ * What the last refused job sent. Text from outside: shown as text, and the
+ * server keeps it only of a token this CI server signed.
+ */
+function LastToken({ refusal: r }: { refusal: CIUnverifiedRefusal }) {
+  const { t } = useTranslation()
+  const items = [
+    {
+      key: 'project',
+      label: t('scans.ci.unverified.lastProject', 'Last refused project'),
+      value: r.token_repository,
+      token: true,
+    },
+    {
+      key: 'audience',
+      label: t('scans.ci.unverified.askedFor', 'Audience in its token'),
+      value: isWrongAudience(r) ? r.token_audience : '',
+      token: true,
+    },
+  ].filter((i) => !!i.value)
+  if (items.length === 0) return null
+  return <KeyValueList items={items} data-testid="ci-refused-token" />
+}
+
+function UnverifiedRow({
+  refusal: r,
+  configs,
+}: {
+  refusal: CIUnverifiedRefusal
+  configs: CITrustConfig[]
+}) {
+  const { t, locale } = useTranslation()
+  const { title, fix } = explainUnverified(r, { t })
   const diff = r.reason === 'no_configuration' ? differenceText(r.difference, t) : ''
   const issuer = r.issuer || t('scans.ci.unverified.noIssuerShown', 'an address that is not https')
   return (
@@ -87,6 +168,8 @@ function UnverifiedRow({ refusal: r }: { refusal: CIUnverifiedRefusal }) {
         </span>
       </div>
       <p>{fix}</p>
+      <LastToken refusal={r} />
+      {isWrongAudience(r) && <ExpectedAudience configs={connectionsOf(r, configs)} />}
       {r.nearest_issuer && diff && (
         <p className="text-muted-foreground" data-testid="ci-unverified-nearest">
           {t(
@@ -99,11 +182,11 @@ function UnverifiedRow({ refusal: r }: { refusal: CIUnverifiedRefusal }) {
       <p className="text-muted-foreground">
         {t('scans.ci.unverified.count', '{count, plural, one {# time} other {# times}}', {
           count: r.count ?? 0,
-        })}
-        {', '}
-        {t('scans.ci.unverified.lastSeen', 'last')} <RelativeTime date={r.last_seen} />
-        {', '}
-        {t('scans.ci.unverified.firstSeen', 'first')} <RelativeTime date={r.first_seen} />
+        })}{' '}
+        {t('scans.ci.unverified.since', 'since {date}, last', {
+          date: formatLocalized(r.first_seen, locale),
+        })}{' '}
+        <RelativeTime date={r.last_seen} />
       </p>
     </li>
   )

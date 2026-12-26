@@ -455,12 +455,12 @@ func TestForkEventsAreNeverDefaultBranchRuns(t *testing.T) {
 // silence. In warn mode it would fail; an override lets the commit through.
 func TestEvaluateMissingCapability(t *testing.T) {
 	p := DefaultGatePolicy()
-	v := Evaluate(GateInput{Policy: p, MissingCapabilities: []string{"sast"}, BaselineKnown: true})
+	v := Evaluate(GateInput{Policy: p, ScanGaps: []ScanGap{{Capability: "sast", State: ScanGapMissing}}, BaselineKnown: true})
 	if v.Verdict != VerdictFail || len(v.Reasons) != 1 || v.Reasons[0].Code != ReasonMissingCapability {
 		t.Fatalf("verdict = %+v", v)
 	}
 	p.Mode = ModeWarn
-	if v := Evaluate(GateInput{Policy: p, MissingCapabilities: []string{"sast"}, BaselineKnown: true}); v.Verdict != VerdictPass || !v.WouldFail {
+	if v := Evaluate(GateInput{Policy: p, ScanGaps: []ScanGap{{Capability: "sast", State: ScanGapMissing}}, BaselineKnown: true}); v.Verdict != VerdictPass || !v.WouldFail {
 		t.Fatalf("warn mode = %+v", v)
 	}
 	if v := Evaluate(GateInput{Policy: DefaultGatePolicy(), BaselineKnown: true}); v.Verdict != VerdictPass {
@@ -486,5 +486,21 @@ func TestDecision_AcceptanceWithoutEndIsNotHonored(t *testing.T) {
 		if got := Decision(c.f, now); got != c.want {
 			t.Errorf("%s: Decision = %q, want %q", name, got, c.want)
 		}
+	}
+}
+
+// A note that the run closes nothing is no reason to fail: the verdict
+// passes and nothing blocks.
+func TestGate_ClosingOffOnlyInforms(t *testing.T) {
+	p := GatePolicy{Mode: ModeEnforce, FailOnSeverity: "high"}
+	if v := Evaluate(GateInput{Policy: p}); v.Verdict != VerdictPass {
+		t.Fatalf("control: %s %v", v.Verdict, v.Reasons)
+	}
+	v := Evaluate(GateInput{Policy: p, ClosingOff: "the default branch is not known"})
+	if v.Verdict != VerdictPass || v.WouldFail || v.Summary.Blocking != 0 || len(v.Reasons) != 1 || v.Reasons[0].Code != ReasonClosingOff {
+		t.Fatalf("%s would fail %v blocking %d reasons %v, want a pass with one note", v.Verdict, v.WouldFail, v.Summary.Blocking, v.Reasons)
+	}
+	if v.Reasons[0].Blocks() {
+		t.Fatal("the note counts as a blocking reason")
 	}
 }

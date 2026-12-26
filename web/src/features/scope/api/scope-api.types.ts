@@ -132,6 +132,8 @@ export interface UpdateScopeTargetInput {
   expires_in_days?: number
   clear_expiry?: boolean
   max_tier?: ScopeTier
+  /** Find further names under it. */
+  discovery?: boolean
 }
 
 /** GET/PUT /scope/settings (RFC-054 §6.3). */
@@ -353,6 +355,8 @@ export interface ApiScopeProviderGroup {
   entry_count: number
   entries: ApiScopeProviderEntry[]
   confirmed: ApiScopeProviderConfirmed[]
+  /** `none`: answering for these entries needs access to all assets. */
+  change_access?: string
 }
 
 /** GET /scope/provider-addresses. */

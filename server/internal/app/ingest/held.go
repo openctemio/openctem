@@ -150,10 +150,15 @@ func (s *Service) holdRunFindings(ctx context.Context, tenantID, commandID share
 // at most one (its reports are held one by one, and its evaluation runs from
 // both ends): the notice is keyed on the command (aggregate scan, id the
 // command), and written under the command's notice lock only when the
-// command has none yet.
+// command has none yet. Findings decided already (HeldFinding.Decided) are
+// left out.
 func (s *Service) noticeHeldCritical(ctx context.Context, tenantID, commandID shared.ID, held []vulnerability.HeldFinding, reason string) {
-	n := 0
+	n, waiting := 0, 0
 	for _, h := range held {
+		if h.Decided {
+			continue
+		}
+		waiting++
 		if h.Severity == vulnerability.SeverityCritical.String() {
 			n++
 		}
@@ -181,7 +186,7 @@ func (s *Service) noticeHeldCritical(ctx context.Context, tenantID, commandID sh
 			Title:    title,
 			Body:     body,
 			Severity: vulnerability.SeverityCritical.String(), URL: "/findings?verification_state=held",
-			Metadata: map[string]any{"held_critical": n, "held_findings": len(held), keyCommandID: commandID.String(), "reason": reason},
+			Metadata: map[string]any{"held_critical": n, "held_findings": waiting, keyCommandID: commandID.String(), "reason": reason},
 		})
 	})
 	if err != nil {

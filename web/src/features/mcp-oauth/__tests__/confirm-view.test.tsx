@@ -12,7 +12,13 @@ vi.mock('@/context/tenant-provider', () => ({
 const pending = {
   id: ID,
   tool: 'add_finding_comment',
-  summary: 'Add an internal comment to the finding "<script>x</script>":\n\ntriage note',
+  summary: 'Add a comment to the finding "<script>x</script>":\n\ntriage note',
+  summary_code: 'mcp.add_finding_comment',
+  summary_params: {
+    finding: '<script>x</script>',
+    severity: 'high',
+    content: 'triage note',
+  } as Record<string, unknown>,
   client_name: 'Desk Assistant',
   status: 'pending',
   expired: false,
@@ -37,6 +43,7 @@ describe('ConfirmView', () => {
     expect(await screen.findByText('Desk Assistant wants to make a change')).toBeInTheDocument()
     // Rendered as text, never as markup.
     expect(screen.getByText(/<script>x<\/script>/)).toBeInTheDocument()
+    expect(screen.getByLabelText('Comment')).toHaveTextContent('triage note')
     expect(document.querySelector('script')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
     await waitFor(() => expect(screen.getByText('Confirmed')).toBeInTheDocument())
@@ -59,7 +66,7 @@ describe('ConfirmView', () => {
     render(<ConfirmView id={ID} />)
     expect(
       await screen.findByText(
-        'Add an internal comment to the finding \u201c<b>SQLi</b>\u201d (High severity):'
+        'Add a comment to the finding \u201c<b>SQLi</b>\u201d (High severity):'
       )
     ).toBeInTheDocument()
     // The application's text, look-alike line included, stays inside the comment block.
@@ -98,14 +105,14 @@ describe('ConfirmView', () => {
     expect(text).toContain('line one\nsafe')
   })
 
-  it('shows the English summary when the server sends no summary code (older server)', async () => {
-    // A server without summary_code / summary_params (before the develop
-    // change reaches this branch) gets the page it had: the English summary
-    // as one text block, and no separate visibility field.
+  it('cannot confirm a request without the separate fields, only refuse it', async () => {
+    // One text block cannot be told apart from text the application wrote.
     const english = {
       ...pending,
+      summary_code: undefined,
+      summary_params: undefined,
       summary:
-        'Add an internal comment to the finding "SQLi":\n\nnote\n\nVisible to the campaign\'s client: no (campaign team only)',
+        'Add a comment to the finding "SQLi":\n\nnote\n\nVisible to the campaign\'s client: no (campaign team only)',
     }
     fetchFn.mockImplementationOnce(
       async () => new Response(JSON.stringify(english), { status: 200 })
@@ -114,13 +121,46 @@ describe('ConfirmView', () => {
     expect(await screen.findByText(/Visible to the campaign's client: no/)).toBeInTheDocument()
     expect(document.querySelector('[data-slot="mcp-confirm-summary"]')).toBeNull()
     expect(document.querySelector('[data-slot="mcp-confirm-visibility"]')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull()
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'This page cannot show the change in full, so it cannot be confirmed here.'
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Refuse' }))
+    await waitFor(() => expect(screen.getByText('Refused')).toBeInTheDocument())
   })
 
-  it('shows the English summary for an unknown code or values', async () => {
-    const odd = { ...pending, summary_code: 'mcp.future_tool', summary_params: { x: 1 } }
-    fetchFn.mockImplementationOnce(async () => new Response(JSON.stringify(odd), { status: 200 }))
+  it.each([
+    ['an unknown code', { summary_code: 'mcp.future_tool', summary_params: { x: 1 } }],
+    [
+      'a visibility that is not yes or no',
+      { summary_params: { ...pending.summary_params, client_visible: 'yes' } },
+    ],
+    ['a value this page does not know', { summary_params: { ...pending.summary_params, to: 'x' } }],
+    ['no text', { summary_params: { finding: 'f', severity: 'high' } }],
+  ])('cannot confirm %s', async (_, odd) => {
+    fetchFn.mockImplementationOnce(
+      async () => new Response(JSON.stringify({ ...pending, ...odd }), { status: 200 })
+    )
     render(<ConfirmView id={ID} />)
     expect(await screen.findByText(/triage note/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull()
+  })
+
+  it('shows the longest comment whole, in characters that count twice', async () => {
+    const content = '\u{1F600}'.repeat(3999) + 'z'
+    fetchFn.mockImplementationOnce(
+      async () =>
+        new Response(
+          JSON.stringify({
+            ...pending,
+            summary_params: { ...pending.summary_params, content, client_visible: true },
+          }),
+          { status: 200 }
+        )
+    )
+    render(<ConfirmView id={ID} />)
+    expect((await screen.findByLabelText('Comment')).textContent).toBe(content)
+    expect(screen.getByText("Visible to the campaign's client: yes")).toBeInTheDocument()
   })
 
   it('cannot confirm an expired request', async () => {

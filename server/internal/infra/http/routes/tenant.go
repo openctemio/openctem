@@ -321,6 +321,17 @@ func registerOrganizationTrustRoutes(router Router, h *handler.OrgTrustHandler, 
 	}, buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware)...)
 }
 
+// registerTwoFactorImpactRoute registers what a two-factor rule would end,
+// shown to the owner before it is saved. The organization is the token's.
+func registerTwoFactorImpactRoute(router Router, h *handler.TenantHandler, authMiddleware, userSyncMiddleware Middleware) {
+	if h == nil {
+		return
+	}
+	router.Group("/api/v1/organization/settings/security", func(r Router) {
+		r.GET("/two-factor-impact", h.GetTwoFactorImpact, middleware.RequireOwner(), middleware.Require(permission.SettingsRead))
+	}, buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware)...)
+}
+
 func registerOrganizationMemberRoutes(router Router, localAuth *handler.LocalAuthHandler, tenantH *handler.TenantHandler, authMiddleware, userSyncMiddleware Middleware) {
 	if localAuth == nil && tenantH == nil {
 		return
@@ -330,6 +341,8 @@ func registerOrganizationMemberRoutes(router Router, localAuth *handler.LocalAut
 		// same gate as creating an invitation.
 		router.Group("/api/v1/organization/invitations", func(r Router) {
 			r.POST("/preview", tenantH.PreviewInvitation, middleware.RequireAdmin(), middleware.Require(permission.MembersInvite))
+			// What became of the e-mail: handed over, refused or not known.
+			r.GET("/{invitation_id}/email", tenantH.GetInvitationEmail, middleware.RequireAdmin(), middleware.Require(permission.MembersInvite))
 		}, buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware)...)
 	}
 	if tenantH != nil {

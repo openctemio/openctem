@@ -123,3 +123,7 @@ either kind's read permission; the sidebar entry is shown for either); the
 API answers 403 with neither and the page shows the no-access state. The
 old list addresses redirect: `/pentest/campaigns` to `/campaigns?kind=test`,
 `/remediation/campaigns` to `/campaigns?kind=fix`.
+
+A campaign's end date is a whole UTC day: an open campaign is late from the day
+after it, and a delivered, closed or canceled one never is
+(`web/src/features/campaigns/lib/past-end.ts`, used by the list and the page).

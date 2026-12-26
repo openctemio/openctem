@@ -284,18 +284,43 @@ func (c *TrustConfig) RunsPerHourCap() int {
 	return MaxPipelineRunsPerHour
 }
 
+// DefaultAudiencePrefix comes before the organization id in DefaultAudience.
+const DefaultAudiencePrefix = "openctem:tenant:"
+
 // DefaultAudience is the audience a new trust configuration expects when the
 // administrator does not choose one. It names the tenant, so a token minted
 // for one organization is useless to another.
 func DefaultAudience(tenantID shared.ID) string {
-	return "openctem:tenant:" + tenantID.String()
+	return DefaultAudiencePrefix + tenantID.String()
+}
+
+// audienceSpace is what a paste adds around a value.
+const audienceSpace = " \t\r\n"
+
+// NormalizeAudience is the form audiences are compared and stored in: without
+// a space, tab or line break at either end, and, in the default form, around
+// the organization id (a space at the start of the pasted id lands after the
+// colon). A pipeline builds its audience from a pasted id, and the id itself
+// is trimmed wherever it is read. Nothing else is changed: white space inside
+// a value, its case and every other character still count. An audience without
+// a value is empty, which matches nothing.
+func NormalizeAudience(aud string) string {
+	aud = strings.Trim(aud, audienceSpace)
+	id, ok := strings.CutPrefix(aud, DefaultAudiencePrefix)
+	if !ok {
+		return aud
+	}
+	if id = strings.Trim(id, audienceSpace); id == "" {
+		return ""
+	}
+	return DefaultAudiencePrefix + id
 }
 
 // Normalize trims and canonicalizes the configuration in place.
 func (c *TrustConfig) Normalize() {
 	c.Name = strings.TrimSpace(c.Name)
 	c.Issuer = strings.TrimRight(strings.TrimSpace(c.Issuer), "/")
-	c.Audience = strings.TrimSpace(c.Audience)
+	c.Audience = NormalizeAudience(c.Audience)
 	c.DefaultBranch = strings.TrimSpace(c.DefaultBranch)
 	if c.KeySource == "" {
 		c.KeySource = KeySourceFetch

@@ -86,7 +86,7 @@ and is neither the public origin nor one of `CORS_ALLOWED_ORIGINS`
 | `mcp:compliance.read` | `compliance:frameworks:read` |
 | `mcp:pentest.read` | `pentest:campaigns:read`, `pentest:findings:read`, `pentest:retests:read`, `pentest:templates:read` |
 | `mcp:scope.read` | `attack_surface:scope:read` |
-| `mcp:findings.comment` (write) | `findings:comment`; never offered up front, only through an `insufficient_scope` challenge, only when the organization policy lists it, and every call is confirmed by the person (below) |
+| `mcp:findings.comment` (write) | `findings:comment`; not in the default scopes: an application asks for it by name or after an `insufficient_scope` challenge. Allowed unless the organization policy narrows the scopes, and every call is confirmed by the person (below) |
 | `mcp:findings.propose` (write) | `findings:write`; obtained like the comment scope; its tools file requests another person decides (below) |
 | `mcp:pentest.draft` (write) | `pentest:findings:write`; obtained like the comment scope; saves pentest drafts another campaign member confirms (below) |
 
@@ -116,9 +116,14 @@ Checked in this order (`mcpoauth.Service.StartAuthorization`):
 1. No parameter repeated. The client is resolved (below) and the
    `redirect_uri` must match one of its registered URIs exactly; a loopback
    `http` URI may differ only in port (RFC 8252 §7.3). Any failure here is an
-   error page: the browser is never sent to an untrusted address.
+   error page: the browser is never sent to an untrusted address. When the
+   client's document could not be read the page adds, whatever the reason,
+   that an application inside the network must be registered by the
+   organization.
 2. Then, with the error sent back to the redirect URI (with `state` and
-   `iss`): `response_type=code`; `code_challenge_method=S256` and a 43
+   `iss`) when an organization registered the client or its host is on the
+   platform's trusted list, and shown as the error page for any other client
+   (no person has seen the request yet): `response_type=code`; `code_challenge_method=S256` and a 43
    character challenge (`plain` refused); `resource` equal to
    `${APP_URL}/api/v1/mcp` (scheme and host case-insensitive, trailing slash
    ignored; else `invalid_target`); `prompt=none` is `consent_required`;
@@ -172,7 +177,7 @@ final redirect address back when the client offers that.
 - A client with `blocked_at` set is refused everywhere, including its
   existing grants.
 
-**Names.** An application chooses its own name, so one whose name starts with the product's name (case, spacing, full-width and look-alike letters ignored) is answered `unauthorized_client` when it asks for access, unless an organization registered it or its publisher is in `MCP_OAUTH_TRUSTED_CLIENT_HOSTS`. Existing connections are not checked again. A proposal stores the application's name with the host of its metadata document.
+**Names.** An application chooses its own name, so one whose name starts with the product's name (case, spacing, full-width, look-alike and blank-looking letters ignored) is answered `unauthorized_client` when it asks for access, unless an organization registered it or its publisher is in `MCP_OAUTH_TRUSTED_CLIENT_HOSTS`. Existing connections are not checked again. A proposal stores the application's name with the host of its metadata document.
 
 ### Consent
 
@@ -240,7 +245,9 @@ tool error.
 ### Audit
 
 `mcp_grant.authorized`, `mcp_grant.denied`, `mcp_grant.token_issued` (each with `flow`; device approvals also with the requester's address and user agent),
-`mcp_grant.code_reused`, `mcp_grant.refresh_reused`, `mcp_grant.revoked`,
+`mcp_grant.code_reused`, `mcp_grant.refresh_reused` (the person also gets a notice), `mcp_grant.revoked`
+(with `reason`, also when a refresh finds that the policy, the membership, the credentials or the two-factor rule ended it),
+`mcp_grant.proof_refused` (a real code or token without its PKCE verifier or DPoP key; one entry an hour for each, none for a code or token that does not exist),
 `mcp_grant.full_data_allowed`, `mcp_grant.full_data_removed`, and
 every `mcp.tool_called` carries `full_data` and `auth_method`, `grant_id`, `client_id` and
 `client_name` for token requests.
@@ -263,10 +270,10 @@ organization settings (`tenant.MCPSettings`), audited as
 | `enabled` | on | off: every MCP request of the organization (tokens and `oct_` keys) and every consent is refused |
 | `any_client` | off | off: only verified applications. Verified = registered by this organization (or by the platform operator), or a metadata document whose host is in `client_hosts` or in `MCP_OAUTH_TRUSTED_CLIENT_HOSTS`. On: any application, unverified ones marked |
 | `client_hosts` | none | host names (no scheme, path or wildcard), at most 50 |
-| `scopes` | every scope (an empty list), write scopes included | the scopes members may grant; a list narrows it (the policy card stores a narrower choice as a list). A write scope is offered only through an `insufficient_scope` challenge, the member approves it, each write runs only after the person confirms it in the console, within their own permissions |
+| `scopes` | every scope (an empty list), write scopes included | the scopes members may grant; a list narrows it (the policy card stores a narrower choice as a list). A write scope is never granted by default: the application asks for it by name, the member approves it, each write runs only after the person confirms it in the console, within their own permissions |
 | `api_keys_allowed` | on | off: `oct_` keys are `403` on the MCP endpoint (`middleware.MCPKeyPolicyGate`); still valid on the REST API |
 | `refresh_days` | 90 | a connection ends this many days after the person approved it |
-| `require_dpop` | off | only DPoP-bound tokens (below) |
+| `require_dpop` | off | only DPoP-bound tokens (below). Connections only: `oct_` keys have no proof and follow `api_keys_allowed`; the policy card says so and offers to turn them off |
 | `device_flow_allowed` | on | off (`device_flow_disabled`): no terminal sign-in with a user code, and existing terminal connections stop; a `PUT` without the field keeps the stored value |
 
 The policy is read on every use: at consent (the page shows why an
@@ -314,7 +321,7 @@ approve and stay behind `any_client`.
 
 | Who | Where | API |
 |---|---|---|
-| Everyone | My account, Connected applications (`/account/connected-apps`) | `GET /api/v1/mcp-access/my-connections`, `DELETE /api/v1/mcp-access/my-connections/{id}` |
+| Everyone | Settings, Your membership, Connected applications (`/settings/me/connected-apps`) | `GET /api/v1/mcp-access/my-connections`, `DELETE /api/v1/mcp-access/my-connections/{id}` |
 | Owners and administrators | Settings, AI assistants (MCP) (`/settings/mcp`), tabs Applications, Connections and Policy: approved publishers, waiting requests, registered applications, every connection of the organization with the person, and the policy | `GET /api/v1/mcp-access/connections`, `DELETE /api/v1/mcp-access/connections/{id}` (`RequireAdmin`) |
 | Platform administrators | Console, System, AI applications (`/admin/system/ai-applications`): every client with active connections and organization counts (no tenant data); block or unblock (ops_admin+, audited `mcp_client.blocked` / `mcp_client.unblocked`) | `GET /api/v1/admin/mcp-clients` (`page`, `per_page`, `q`, `blocked`), `POST /api/v1/admin/mcp-clients/{id}/block`, `…/unblock` |
 
@@ -377,10 +384,12 @@ pentest finding; migration `mcp_confirmation_summary_code`). The web
 translates the code and shows the AI-written `content` and the client
 visibility as separate fields, so a comment that imitates a "Visible to the
 campaign's client" line cannot pass for the real one. The English `summary`
-stays as the fallback, for audit and older consoles. A code that does not
-match `^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$` or values over 12 KiB are not stored
-(the request still succeeds with the English summary alone). Both fields are
-omitted from `GET /api/v1/mcp-access/confirmations/{id}` when empty.
+is kept too, but the page offers Confirm only with the separate fields: with a
+code or a value it does not know it shows the English text and only Refuse.
+Nothing is ever cut. A text over 12,000 characters, values over 28 KiB or a
+code that does not match `^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$` are refused
+(`invalid_argument`) and no confirmation is made; a comment of 4000 characters
+fits in every script (migration `mcp_confirmation_summary_size`).
 
 Flow: `tools/list` shows a write tool only to an OAuth connection holding
 its permission. First call: arguments validated, data scope checked, a
@@ -398,7 +407,7 @@ tools. Confirmations are purged a day after they expire.
 
 | Piece | Where |
 |---|---|
-| Scope | `mcp:findings.propose` → `findings:write`; challenge-only, policy-listed, OAuth connections only |
+| Scope | `mcp:findings.propose` → `findings:write`; not in the default scopes, allowed unless the policy narrows the scopes, OAuth connections only |
 | Tool | `propose_finding_status` (`handler/mcp_propose_tools.go`): `finding_id`, `status` `false_positive`/`accepted`, `closure_reason`, `justification` ≤ 2000 (hidden characters refused), `expires_at` (accepted only) |
 | Service | `VulnerabilityService.RequestApproval` with `RequestedVia` (implies `ByAutomation`) and `Source = mcp` |
 | Store | `finding_status_approvals.requested_via` (migration `approval_requested_via`): the AI application's name, set only with a person as requester |
@@ -420,6 +429,27 @@ URL-mode elicitation for the confirmation once the endpoint speaks MCP
 ## Credential changes end connected applications
 
 A password reset, a password change and "sign out all others" revoke the person's MCP grants in every organization they belong to (all grants of that one user, nobody else's), delete their tokens and cancel any approved but unredeemed authorization code. The next refresh answers `invalid_grant`. This runs as one of the sessions-revoked hooks (`internal/app/auth/sessions_revoked_hook.go`), next to the one that ends the linked administrator's console sessions. Enabling or resetting two-step verification runs the same hooks.
+
+The connections end even when that clean-up does not run. `users.credentials_changed_at` is written by the statement that changes the password or the second factor, and by "sign out everywhere". Every request, refresh and redemption compares it with the approval time (`mcp_oauth_requests.approved_at`, copied to the grant): an approval older than the change is refused, with no extra query on the request path (the person's row is joined to the grant lookup). The hooks run apart from the request, with a ten-second limit and up to four tries; a lasting failure is written to the audit log (`mcp_grant.revoked`, failed, high) and "sign out everywhere" answers with an error so that the person can try again. A password reset stores the new password first and ends sessions second.
+
+## One approval, one connection
+
+The code (or device code) is redeemed and the grant and its tokens are stored in one transaction (`RedeemRequest`). A failure stores nothing and leaves the approval as it was, so the client may present the same code again within its 60 seconds. A second presentation waits for the first; it then finds the stored connection and ends it.
+
+## Two-factor rules reach connections
+
+What the approving session had proved is kept with the approval and the connection (`second_factor`: `proven`, `provider` for the organization's own identity provider without proof, `none`, empty for approvals made before this was recorded). It is judged like a browser session (`internal/app/auth/connection_factor.go`).
+
+| When | What happens |
+|---|---|
+| An organization turns on or tightens its two-factor rule | Live connections of the members it covers without a second factor end at once (`revoked_reason = no_second_factor`). Other organizations' connections stay. The answer carries `access_ended` with the numbers, or `failed`. |
+| Before saving | `GET /api/v1/organization/settings/security/two-factor-impact` counts the connections, and the API keys of the same members, in one statement for any number of members. The page says what will end before the number is there. |
+| API keys | Kept, unless the change carries `revoke_api_keys_without_factor`. |
+| Redeeming a code, refreshing | The rule in force now is applied, the platform's floor and its grace period included. Refused with `invalid_grant`; a refresh also ends the connection. This reaches connections older than the rule's own clean-up, for example after an upgrade. |
+
+An approval without a recorded proof counts when the person has an authenticator, or has an account that signs in only at an identity provider and the organization does not ask the provider for proof.
+
+Turning Require SSO on ends the existing keys and connections in the same way (apart from the request, up to three tries, audited). `PUT /api/v1/admin/tenants/{tenantId}/sso/enforcement` answers `ended`; sending it again with `revoke_credentials: true` tries again.
 
 A connection also ends with the membership it was made in. Removing, suspending or deleting a membership, or leaving the organization, revokes the person's grants of that organization with reason `membership`, deletes their tokens and cancels approvals not yet redeemed, in the same transaction (`endMemberConnections`, `postgres/member_lifecycle_repository.go`). After coming back the person connects again. Grants in their other organizations stay. The count is in the audit entry (`ended_connections`).
 

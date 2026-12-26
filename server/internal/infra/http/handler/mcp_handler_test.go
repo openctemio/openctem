@@ -154,6 +154,16 @@ func doRPCScoped(t *testing.T, h *MCPHandler, tenant, user string, scopes []stri
 	return rec.Code, resp
 }
 
+// refusesTenantArgument sends the call with another tenant among its arguments.
+func refusesTenantArgument(t *testing.T, h *MCPHandler, scopes []string, call string) {
+	t.Helper()
+	_, resp := doRPCScoped(t, h, "tenant-GOOD", "user-1", scopes,
+		strings.Replace(call, `"arguments":{`, `"arguments":{"tenant_id":"tenant-EVIL",`, 1))
+	if got := string(resp.Result); !strings.Contains(got, `"isError":true`) || !strings.Contains(got, "unknown argument") || !strings.Contains(got, "tenant_id") {
+		t.Fatalf("a tenant among the arguments: %s", got)
+	}
+}
+
 func TestMCP_Initialize(t *testing.T) {
 	h := newTestMCP(&fakeFindingReader{})
 	_, resp := doRPC(t, h, "tenant-a", `{"jsonrpc":"2.0","id":1,"method":"initialize"}`)
@@ -229,14 +239,18 @@ func TestMCP_MissingTenantRejected(t *testing.T) {
 }
 
 // The critical isolation property: a tool is scoped to the tenant from context
-// (the authenticated key), NOT anything a caller could put in the arguments.
+// (the authenticated key), NOT anything a caller could put in the arguments: a
+// tenant there is refused before anything is read.
 func TestMCP_ToolCallScopedToContextTenant(t *testing.T) {
 	fr := &fakeFindingReader{}
 	h := newTestMCP(fr)
 
-	// The caller even tries to smuggle a different tenant in the arguments.
-	body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_findings","arguments":{"tenant_id":"tenant-EVIL","limit":5}}}`
-	_, resp := doRPC(t, h, "tenant-GOOD", body)
+	call := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_findings","arguments":{"limit":5}}}`
+	refusesTenantArgument(t, h, allReadScopes, call)
+	if fr.gotTenant != "" {
+		t.Fatalf("a refused call read tenant %q", fr.gotTenant)
+	}
+	_, resp := doRPC(t, h, "tenant-GOOD", call)
 	if resp.Error != nil {
 		t.Fatalf("tool call errored: %+v", resp.Error)
 	}
@@ -664,7 +678,11 @@ func TestMCP_GetCampaign_ScopedToContextTenant(t *testing.T) {
 	pr := &fakePentestReader{campaign: newTestCampaign(t)}
 	h := newTestMCPWithPentest(&fakeFindingReader{}, pr)
 
-	body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_campaign","arguments":{"tenant_id":"tenant-EVIL","id":"018f5a1e-0000-7000-8000-0000000000cc"}}}`
+	body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_campaign","arguments":{"id":"018f5a1e-0000-7000-8000-0000000000cc"}}}`
+	refusesTenantArgument(t, h, []string{"pentest:campaigns:read"}, body)
+	if pr.gotTenant != "" {
+		t.Fatalf("a refused call read tenant %q", pr.gotTenant)
+	}
 	_, resp := doRPCScoped(t, h, "tenant-GOOD", "user-1", []string{"pentest:campaigns:read"}, body)
 	if resp.Error != nil {
 		t.Fatalf("get_campaign errored: %+v", resp.Error)
@@ -702,7 +720,11 @@ func TestMCP_GetCampaign_NonMemberDenied(t *testing.T) {
 func TestMCP_ListCampaignFindings_ScopedToContextTenant(t *testing.T) {
 	pr := &fakePentestReader{findings: []*vulnerability.Finding{makePentestFinding(t)}}
 	h := newTestMCPWithPentest(&fakeFindingReader{}, pr)
-	body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_campaign_findings","arguments":{"tenant_id":"tenant-EVIL","campaign_id":"018f5a1e-0000-7000-8000-0000000000cc"}}}`
+	body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_campaign_findings","arguments":{"campaign_id":"018f5a1e-0000-7000-8000-0000000000cc"}}}`
+	refusesTenantArgument(t, h, []string{"pentest:findings:read"}, body)
+	if pr.gotTenant != "" {
+		t.Fatalf("a refused call read tenant %q", pr.gotTenant)
+	}
 	_, resp := doRPCScoped(t, h, "tenant-GOOD", "user-1", []string{"pentest:findings:read"}, body)
 	if resp.Error != nil {
 		t.Fatalf("list_campaign_findings errored: %+v", resp.Error)
