@@ -61,7 +61,8 @@ function Filters() {
   )
 }
 
-const button = () => screen.getByRole('button', { name: 'Create' })
+// Hidden from the page while a modal menu or sheet is open.
+const button = () => screen.getByRole('button', { name: 'Create', hidden: true })
 const settle = () => act(() => new Promise((done) => setTimeout(done, 50)))
 
 describe('the tooltip of a button whose popup closes', () => {

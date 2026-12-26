@@ -40,20 +40,16 @@ function install() {
 install()
 
 /** Focus is on its way back to the button of a surface that just closed. */
-let returning = 0
-
-function markReturn() {
-  returning++
-  setTimeout(() => returning--, 0)
-}
+let returning = false
 
 /** Whether focus arrives because a surface closed: a tooltip then stays closed. */
-const isFocusReturning = () => returning > 0
+const isFocusReturning = () => returning
 
 /** Gives the focus back to `el` without its tooltip coming up. */
 function returnFocusTo(el: HTMLElement | null | undefined) {
-  markReturn()
+  returning = true
   el?.focus({ preventScroll: true })
+  returning = false
 }
 
 /**
@@ -63,8 +59,11 @@ function returnFocusTo(el: HTMLElement | null | undefined) {
  */
 function closeAutoFocus(handler?: (event: Event) => void) {
   return (event: Event) => {
-    // Radix moves the focus right after this handler.
-    markReturn()
+    // The handler, or Radix right after it, moves the focus in this same task.
+    returning = true
+    queueMicrotask(() => {
+      returning = false
+    })
     handler?.(event)
     if (event.defaultPrevented) return
     const opener = lastOpener
