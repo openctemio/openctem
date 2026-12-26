@@ -13,7 +13,7 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 import { FindingDetailsCard } from '../components/finding-details-card'
 
-const NAME = 'Send details and evidence to connected AI applications'
+const NAME = 'Allow details and evidence'
 const show = (on: boolean | undefined, canEdit = true) =>
   render(<FindingDetailsCard policy={{ finding_details: on } as McpPolicy} canEdit={canEdit} />)
 
@@ -27,7 +27,7 @@ describe('FindingDetailsCard', () => {
     fireEvent.click(toggle)
     expect(set).not.toHaveBeenCalled()
     const dialog = await screen.findByRole('alertdialog')
-    expect(dialog).toHaveTextContent('What was sent cannot be taken back.')
+    expect(dialog).toHaveTextContent('what was sent cannot be taken back')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Allow' }))
     await waitFor(() => expect(set).toHaveBeenCalledWith(true))
   })

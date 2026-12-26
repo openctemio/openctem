@@ -3280,7 +3280,7 @@ func (s *TenantService) SetMCPFindingDetails(ctx context.Context, tenantID strin
 			WithSeverity(audit.SeverityMedium))
 		return &out, nil
 	}
-	const title, what = "AI applications may read details of findings",
+	const title, what = "AI applications may read finding details",
 		"details and evidence of findings may go to AI applications members connect, when each member agrees; login data is removed first"
 	s.logAudit(ctx, actx, auditapp.NewSuccessEvent(audit.ActionMCPDetailsSwitchedOn, audit.ResourceTypeTenant, tenantID).
 		WithMetadata("loosened", true).WithMessage(title+": "+what).WithSeverity(audit.SeverityCritical))

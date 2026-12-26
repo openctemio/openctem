@@ -59,13 +59,16 @@ export function FindingDetailsCard({ policy, canEdit }: FindingDetailsCardProps)
         <div className="flex items-start justify-between gap-4">
           <div className="space-y-1">
             <Label htmlFor="mcp-finding-details">
-              {t('mcp.details.label', 'Send details and evidence to connected AI applications')}
+              {t('mcp.details.label', 'Allow details and evidence')}
             </Label>
             <p id="mcp-finding-details-hint" className="text-muted-foreground text-sm">
               {t(
                 'mcp.details.hint',
-                'Only verified applications, and only when the person who connects one agrees. People who are connected already have to connect again. The model you set up under AI settings has its own switch.'
+                'Only verified applications, and only when the person who connects one agrees.'
               )}
+            </p>
+            <p className="text-muted-foreground text-sm">
+              {t('mcp.details.reconnect', 'People who are connected already have to connect again. The model under AI settings has its own switch.')}
             </p>
           </div>
           <Switch
@@ -85,12 +88,16 @@ export function FindingDetailsCard({ policy, canEdit }: FindingDetailsCardProps)
         title={t('mcp.details.confirmTitle', 'Let details of findings leave?')}
         desc={t(
           'mcp.details.confirmDesc',
-          'Descriptions, addresses, lines of code and recorded requests can then go to the applications your members connect, and to the AI models behind them. Login data is removed first, but not everything can be recognized. What was sent cannot be taken back.'
+          'Descriptions, addresses, code and recorded requests can then reach the applications members connect, and their AI models.'
         )}
         confirmText={t('mcp.details.confirm', 'Allow')}
         isLoading={saving}
         handleConfirm={() => save(true)}
-      />
+      >
+        <p className="text-muted-foreground text-sm">
+          {t('mcp.details.warning', 'Not everything can be recognized, host names stay readable, and what was sent cannot be taken back.')}
+        </p>
+      </ConfirmDialog>
     </Card>
   )
 }
