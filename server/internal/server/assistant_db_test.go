@@ -725,13 +725,13 @@ func TestAssistant_AuditHoldsNoContent(t *testing.T) {
 	if seen["assistant.question_asked"] != 1 || seen["assistant.tool_called"] != 2 {
 		t.Fatalf("audit rows %v", seen)
 	}
-	var agent, connection string
+	var writer, connection string
 	if err := r.db.QueryRowContext(context.Background(), `SELECT metadata->>'agent', metadata->>'connection' FROM audit_logs
-		WHERE tenant_id = $1 AND actor_id = $2 AND action = 'assistant.question_asked'`, r.tenantA.String(), r.users["member"].String()).Scan(&agent, &connection); err != nil {
+		WHERE tenant_id = $1 AND actor_id = $2 AND action = 'assistant.question_asked'`, r.tenantA.String(), r.users["member"].String()).Scan(&writer, &connection); err != nil {
 		t.Fatal(err)
 	}
-	if agent != "assistant" || connection != "platform" {
-		t.Errorf("the entry names agent %q on connection %q", agent, connection)
+	if writer != "assistant" || connection != "platform" {
+		t.Errorf("the entry names %q on connection %q", writer, connection)
 	}
 }
 
