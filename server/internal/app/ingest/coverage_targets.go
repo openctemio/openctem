@@ -54,7 +54,7 @@ func (s *Service) judgedAssets(ctx context.Context, tenantID shared.ID, ids []sh
 	for part := range slices.Chunk(ids, judgedAssetsBatch) {
 		found, err := batch.GetByIDsFollowingMerges(ctx, tenantID, part)
 		if err != nil {
-			s.logger.Warn("coverage auto-resolve: the assets of the run could not be read, nothing is closed", "error", logger.SanitizeError(err))
+			s.logger.Warn("the assets a run covers could not be read, none counts as covered", "error", logger.SanitizeError(err))
 			return nil
 		}
 		maps.Copy(out, found)
