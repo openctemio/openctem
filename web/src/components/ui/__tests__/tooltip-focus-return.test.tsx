@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { act, render, screen, waitFor } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
+import userEvent, { PointerEventsCheckLevel } from '@testing-library/user-event'
 import { useState } from 'react'
 
 import {
@@ -71,7 +71,8 @@ describe('the tooltip of a button whose popup closes', () => {
     ['popover', Pop],
     ['sheet', Filters],
   ])('stays closed when the focus comes back from a %s', async (_kind, Case) => {
-    const user = userEvent.setup()
+    // A modal surface takes the page out of the pointer's reach.
+    const user = userEvent.setup({ pointerEventsCheck: PointerEventsCheckLevel.Never })
     render(<Case />)
     await user.click(button())
     await user.unhover(button())
