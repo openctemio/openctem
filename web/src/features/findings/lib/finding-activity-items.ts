@@ -126,7 +126,7 @@ export function findingActor(a: Activity, tr: ActivityT = enT): ActivityActor {
     return { name, kind: t === 'integration' ? 'integration' : 'system' }
   }
   if (a.actor === 'ai' || t === 'ai') {
-    // The person who gave it the work comes first; without one, the agent.
+    // The person who gave it the work comes first; without one, the AI agent.
     if (a.via?.person?.name) return labeledActor(a.via, {}, tr)
     const ai = aiAgentOf(a)
     if (ai) return { name: ai.name, kind: 'ai', ai }

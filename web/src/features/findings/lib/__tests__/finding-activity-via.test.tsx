@@ -73,7 +73,7 @@ describe('who did it, in the history of a finding', () => {
     expect(screen.queryByText(/Claude/)).toBeNull()
   })
 
-  const agentRow = (via: ApiVia) =>
+  const aiRow = (via: ApiVia) =>
     status({
       actor: 'ai',
       via,
@@ -84,15 +84,15 @@ describe('who did it, in the history of a finding', () => {
       },
     })
 
-  it('an AI agent whose record names nobody is shown as the agent, with who answers for it', () => {
-    render(<EventRow item={event(agentRow({ kind: 'ai_agent', name: 'Pentest' }))} />)
+  it('an AI agent whose record names nobody is shown as itself, with who answers for it', () => {
+    render(<EventRow item={event(aiRow({ kind: 'ai_agent', name: 'Pentest' }))} />)
     expect(screen.getByTestId('ai-badge')).toHaveTextContent('AI agent Pentest')
     expect(screen.getByTestId('ai-badge-accountable')).toHaveTextContent('Accountable: AppSec')
   })
 
   it('an AI agent whose record names a person shows the person first', () => {
     const via: ApiVia = { kind: 'ai_agent', name: 'Pentest', person: { id: 'u1', name: 'Le Ha' } }
-    render(<EventRow item={event(agentRow(via))} />)
+    render(<EventRow item={event(aiRow(via))} />)
     expect(screen.getByTestId('via-line').textContent).toBe('Le Ha, via Pentest, AI agent')
   })
 
