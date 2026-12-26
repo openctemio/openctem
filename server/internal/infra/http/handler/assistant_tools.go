@@ -76,7 +76,7 @@ var sessionToolClasses = map[string]aipolicy.Class{
 	"list_finding_templates":   aipolicy.ClassRestricted,
 	"get_campaign":             aipolicy.ClassRestricted,
 	"list_campaign_findings":   aipolicy.ClassRestricted,
-	mcpToolPentestFinding:      aipolicy.ClassRestricted,
+	"get_pentest_finding":      aipolicy.ClassRestricted,
 	"list_retests":             aipolicy.ClassRestricted,
 	"list_scans":               aipolicy.ClassInternal,
 	"list_sensors":             aipolicy.ClassInternal,
