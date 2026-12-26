@@ -234,6 +234,7 @@ the device grant type.
 | `mcp:tasks.read` | `findings:remediation:read` | remediation tasks |
 | `mcp:findings.comment` (write) | `findings:comment` | add a comment, confirmed per call (§10) |
 | `mcp:findings.propose` (write) | `findings:write`, `findings:request` | propose a false positive or an accepted risk (§10a) |
+| `mcp:work` (write) | `findings:comment`, `findings:fix_apply`, `findings:write`, `findings:request` | comment, report a fix, file and withdraw requests; when it has to ask: [ai-acts.md](../specs/ai-acts.md) |
 | `mcp:pentest.draft` (write) | `pentest:findings:write` | save a pentest finding as a draft (§10a) |
 
 On every request:
@@ -367,6 +368,9 @@ a URL-mode elicitation in an `InputRequiredResult` (§11).
 
 The first write tool is `add_finding_comment` (`mcp:findings.comment` →
 `findings:comment`): an internal comment, never sent to integrations.
+
+With `mcp:work` a tool asks only where [ai-acts.md](../specs/ai-acts.md) says
+so; a connection without it asks for every write as described here.
 
 ## 10a. Proposal tools
 

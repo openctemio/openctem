@@ -90,7 +90,9 @@ second call does it again); all `destructiveHint: false, openWorldHint: false`.
 | `list_retests` | `pentest:retests:read` | a campaign's retests, newest first, paged |
 | `list_finding_templates` | `pentest:templates:read` | the finding template library |
 | `campaign_report_stats` | `pentest:campaigns:read` | working counts (drafts and findings under review included) |
-| `add_finding_comment` (write) | `findings:comment` | a comment, after the person confirms it ([RFC-062 §10](../rfcs/RFC-062-mcp-authorization.md)) |
+| `add_finding_comment` (write) | `findings:comment` | an internal comment ([when it asks](../specs/ai-acts.md)) |
+| `report_fix` (write) | `findings:fix_apply` | says that a finding in progress is fixed (`note`, `commit`); it stays open as `fix_applied` until the fix is checked. For the person's own findings, their group's and those on assets they own ([when it asks](../specs/ai-acts.md)) |
+| `withdraw_request` (write) | `findings:write` or `findings:request` | withdraws a pending request of the person; at once when the same application filed it, otherwise after the person confirms it |
 | `draft_pentest_finding` (proposal) | `pentest:findings:write` | a pentest finding saved as a draft in a campaign the person may add to; another campaign member confirms it ([RFC-062 §10a](../rfcs/RFC-062-mcp-authorization.md)) |
 | `propose_finding_status` (proposal) | `findings:write` or `findings:request` | a false-positive or accepted-risk request in the person's name, which another person decides ([RFC-062 §10a](../rfcs/RFC-062-mcp-authorization.md)) |
 

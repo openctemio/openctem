@@ -66,12 +66,26 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
 - The setting needs `settings:write` to change and is of one organization.
 - **What could be abused.** Text in a finding can talk an AI into an act. So no act that runs at once closes, hides or lowers a
   finding, reaches a finding that is not the person's, or removes what a person did in the console. A wrong "fixed" is found by
-  the check that follows it.
+  the check that follows it. Until then the finding counts as open everywhere and its deadline still passes; only the
+  reminder e-mails before a deadline stop, as after a "fixed" in the console.
+- **What is not proven.** Whether a fix exists: a person can say "fixed" wrongly too. A person who muted system notices sees
+  the change in the finding's history and in the activity of their applications, not as a notice.
 
 ## Data
 
 - Migration: none. The choice is part of the organization's settings, beside its policy for AI applications. An organization that
   chose nothing stores nothing and has the default.
+
+## Tests
+
+| Scenario | Test |
+|---|---|
+| 1 | `TestMCP_ReportFixEqualsTheConsole` |
+| 2 | `TestMCP_ReportFixIsForOnesOwnWork`, `TestMCP_WithdrawRunsOnlyForWhatTheApplicationFiled` |
+| 3 | `TestMCP_HostileTextCannotHideAFinding` |
+| 4, 5, 8 | `TestMCP_TheOrganizationDecidesWhenAIAsks` |
+| 6 | `TestDecide`, `TestMCP_TheChoiceIsForAdministrators` |
+| 7 | `TestEveryPermissionHasOneGroup`, `TestEveryChangeCanBeAsked` |
 
 ## Out of scope
 
