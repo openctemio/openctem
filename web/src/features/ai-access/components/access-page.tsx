@@ -28,6 +28,7 @@ import { DataTable, EmptyState, SettingsPage } from '@/features/shared'
 import type { DataTableSelection } from '@/features/shared/components/data-table/data-table-selection'
 import { DataTableRowActions } from '@/features/shared/components/data-table-row-actions'
 import { FilterSelect } from '@/features/shared/components/filter-select'
+import { ToolbarSlot } from '@/features/shared/components/toolbar-slot'
 import { StackedCell } from '@/features/shared/components/stacked-cell'
 import { useListParams } from '@/hooks/use-list-params'
 import { getErrorMessage } from '@/lib/api/error-handler'
@@ -133,8 +134,12 @@ export function AIAccessPage() {
           size="sm"
           aria-label={t('aiAccess.roleOf', 'AI role of {name}', { name: whoName(e) })}
         >
-          {/* Its text at the first paint: the table measures the column then. */}
-          <SelectValue>{roleLabel(t, e.role as AIRole)}</SelectValue>
+          {/* One width for every role, and its text at the first paint, when the table measures. */}
+          <SelectValue>
+            <ToolbarSlot options={AI_ROLES.map((r) => roleLabel(t, r))}>
+              {roleLabel(t, e.role as AIRole)}
+            </ToolbarSlot>
+          </SelectValue>
         </SelectTrigger>
         <SelectContent>
           {AI_ROLES.map((r) => (
