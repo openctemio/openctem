@@ -252,7 +252,9 @@ describe('Scan page', () => {
       .closest('[data-slot="page-header"]') as HTMLElement
     expect(within(header).getByRole('button', { name: /Run now/ })).toBeInTheDocument()
     expect(within(header).getByRole('button', { name: 'Edit' })).toBeInTheDocument()
-    expect(within(header).getByRole('button', { name: /Schedule (on|off)/ })).toBeInTheDocument()
+    expect(
+      within(header).getByRole('button', { name: /Turn schedule (on|off)/ })
+    ).toBeInTheDocument()
     await userEvent.click(within(header).getByRole('button', { name: 'More actions' }))
     for (const name of ['Clone', 'Copy link', 'Copy scan ID', 'Delete scan']) {
       expect(await screen.findByRole('menuitem', { name })).toBeInTheDocument()
@@ -471,7 +473,7 @@ describe('Scan page', () => {
         /^Edit$/,
         /Run now/,
         /Take ownership/,
-        /Schedule (on|off)/,
+        /Turn schedule (on|off)/,
         /Delete scan/,
       ]) {
         expect(screen.queryByRole('button', { name })).toBeNull()
