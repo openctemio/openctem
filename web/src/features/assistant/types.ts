@@ -1,6 +1,6 @@
 /** The in-product assistant (API docs: architecture/ai-assistant.md). */
 
-export type AssistantOffReason = 'assistant_off' | 'ai_off' | 'no_model' | 'budget'
+export type AssistantOffReason = 'assistant_off' | 'ai_off' | 'no_model' | 'budget' | 'no_ai_access'
 
 export interface AssistantStatus {
   enabled: boolean

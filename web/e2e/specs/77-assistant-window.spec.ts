@@ -230,3 +230,46 @@ for (const width of [1440, 390]) {
     await expectApart(askButton(page), pager)
   })
 }
+
+/** A message of the page is read beside the button and the window, not over them. */
+for (const width of [1440, 768, 390]) {
+  test(
+    `a message covers neither button nor window at ${width}`,
+    { tag: ['@shell'] },
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 })
+      await withAssistant(page)
+      await page.goto('/findings')
+      await page.waitForLoadState('networkidle')
+      const href = await page
+        .getByRole('link', { name: /E2E finding.*, view details$/ })
+        .first()
+        .getAttribute('href')
+      const id = /[0-9a-f-]{36}/.exec(href ?? '')![0]
+      await page.goto(`/findings/${id}`)
+      await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible()
+
+      const message = page.locator('[data-sonner-toast]').first()
+      const raise = async () => {
+        await page.getByRole('button', { name: 'More actions' }).first().click()
+        await page
+          .getByRole('menuitem', { name: 'Copy link' })
+          .or(page.getByRole('button', { name: 'Copy link' }))
+          .first()
+          .click()
+        await expect(message).toBeVisible()
+      }
+      await raise()
+      await expectApart(message, askButton(page))
+      if (width < 768) return // the window is a sheet over the whole page there
+
+      await expect(message).toBeHidden({ timeout: 15_000 })
+      await askButton(page).click()
+      const panel = page.getByRole('region', { name: 'Ask' })
+      await expect(panel).toBeVisible()
+      await raise()
+      // Without room beside the window the message lies above the question box.
+      await expectApart(message, width >= 1280 ? panel : panel.getByRole('textbox'))
+    }
+  )
+}

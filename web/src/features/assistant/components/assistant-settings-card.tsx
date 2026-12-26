@@ -152,13 +152,21 @@ export function AssistantSettingsCard({
       </CardHeader>
       <CardContent className="space-y-6">
         <div className="flex items-center justify-between gap-3">
-          <Label htmlFor="assistant-enabled">
-            {t('assistant.settings.enabled', 'Members can ask')}
-          </Label>
+          <div className="space-y-1">
+            <Label htmlFor="assistant-enabled">
+              {t('assistant.settings.enabled', 'Members can ask')}
+            </Label>
+            {!draft.enabled && (
+              <p id="assistant-off" className="text-xs text-muted-foreground">
+                {t('assistant.settings.off', 'Off: nobody can ask until it is turned on here.')}
+              </p>
+            )}
+          </div>
           <Switch
             id="assistant-enabled"
             checked={draft.enabled}
             disabled={disabled}
+            aria-describedby={draft.enabled ? undefined : 'assistant-off'}
             onCheckedChange={(enabled) => set({ enabled })}
           />
         </div>

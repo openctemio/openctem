@@ -57,6 +57,16 @@ describe('AssistantSettingsCard', () => {
     )
   })
 
+  it('says that it is off, and for whom, while it is off', async () => {
+    const toggle = await show()
+    const words = 'Off: nobody can ask until it is turned on here.'
+    expect(document.getElementById(toggle.getAttribute('aria-describedby')!)?.textContent).toBe(
+      words
+    )
+    fireEvent.click(toggle)
+    expect(screen.queryByText(words)).toBeNull()
+  })
+
   it('does not save a value the API would refuse', async () => {
     await show()
     const days = screen.getByLabelText('Keep conversations (days)')

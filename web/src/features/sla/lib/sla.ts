@@ -1,5 +1,6 @@
 import type { LucideIcon } from 'lucide-react'
 import { AlertTriangle, Clock, CheckCircle2 } from 'lucide-react'
+import type { Translate } from '@/lib/server-text'
 import { SLA_STATE_CLASS } from '@/lib/sla-colors'
 import { SLA_STATUS_LABELS, type SLAStatus } from '@/features/repositories/types/repository.types'
 
@@ -93,6 +94,20 @@ export function slaCountdown(deadline?: string | null, now = Date.now()): SlaCou
 
 /** The largest count an SLA countdown shows; more reads "999+". */
 export const SLA_COUNT_MAX = 999
+
+/**
+ * The time left or past due in words ("In 14 days", "2 days overdue"). Every
+ * place that tells a deadline in one line uses it, so a finding reads the same
+ * in a list and in an answer. Whole words, never "d" or "h"; a count above the
+ * cap reads "999+" from its own text.
+ */
+export function slaCountdownText(c: SlaCountdown, t: Translate): string {
+  return t(
+    `findings.slaDue.${c.overdue ? 'overdue' : 'left'}${c.unit === 'hours' ? 'Hours' : 'Days'}${c.count > SLA_COUNT_MAX ? 'Max' : ''}`,
+    undefined,
+    { count: c.count }
+  )
+}
 
 /** The count an SLA countdown shows: the number, or "999+" above the cap. */
 export function slaCountLabel(count: number): string {
