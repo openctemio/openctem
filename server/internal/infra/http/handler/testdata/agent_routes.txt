@@ -1264,6 +1264,7 @@
 /api/v1/organization/settings/owner-confirmation PUT none: admin
 /api/v1/organization/settings/retest GET none: admin
 /api/v1/organization/settings/retest PUT none: admin
+/api/v1/organization/settings/risk-scoring/last-model-change GET none: admin
 /api/v1/organization/settings/scan-governance GET none: open
 /api/v1/organization/settings/scan-governance/mode PUT none: admin
 /api/v1/organization/settings/scan-governance/rules PUT none: admin
