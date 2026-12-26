@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/domain/aicheck"
 	aitriagedom "github.com/openctemio/openctem/server/pkg/domain/aitriage"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/notification"
@@ -68,6 +69,28 @@ func GiverViewOf(g *aitriagedom.Giver) *GiverView {
 type OwnQuestion struct {
 	aitriagedom.Question
 	Waiting *WaitingRun
+	// Verdict and Reason are the answer in one line; both "" without an answer.
+	Verdict, Reason string
+}
+
+// maxReasonLine is how much of the first reason a list shows, in characters.
+const maxReasonLine = 200
+
+// inOneLine is what a list says of an answer: the verdict and its first reason.
+// The text is the model's: shown as plain text only.
+func inOneLine(written string) (verdict, reason string) {
+	a := answerOf(written)
+	if a == nil {
+		return "", ""
+	}
+	for _, r := range a.Reasons {
+		if line := []rune(aicheck.Squeeze(r.Text)); len(line) > maxReasonLine {
+			return a.Verdict, string(line[:maxReasonLine-1]) + "…"
+		} else if len(line) > 0 {
+			return a.Verdict, string(line)
+		}
+	}
+	return a.Verdict, ""
 }
 
 // OwnQuestions lists what the person asked in the last days. SECURITY: a person
@@ -97,6 +120,7 @@ func (s *AITriageService) OwnQuestions(ctx context.Context, tenantID string, per
 	out := make([]OwnQuestion, len(list))
 	for i, q := range list {
 		out[i].Question = q
+		out[i].Verdict, out[i].Reason = inOneLine(q.Written)
 		if q.State != aitriagedom.StateWaiting && q.State != aitriagedom.StateOnHold {
 			continue
 		}

@@ -58,6 +58,7 @@ import { Tabs, TabsContent, TabsCount, TabsList, TabsTrigger } from '@/component
 import { DetailCallout } from '@/features/shared/components/detail-sheet'
 import { useDetailTab } from '@/features/shared/components/detail-sheet-layout'
 import { getTriageCacheKey } from '@/features/ai-triage/api'
+import { FindingAIAnswer } from '@/features/findings/components/detail/finding-ai-answer'
 import {
   useFindingPageApi,
   useFindingValidationEvidenceApi,
@@ -406,6 +407,7 @@ export default function FindingDetailPage() {
               <div data-slot="finding-panel" className="min-w-0 max-xl:order-4">
                 <TabsContent value="overview">
                   <DetailSectionList>
+                    <FindingAIAnswer findingId={finding.id} severity={finding.severity} />
                     <FindingWhyItMatters finding={finding} flat />
                     <FindingFixCard
                       finding={finding}

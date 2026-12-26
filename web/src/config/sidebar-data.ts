@@ -159,7 +159,7 @@ const coreSidebarData: SidebarData = {
           title: 'AI work',
           url: '/ai-work',
           icon: Sparkles, // decoration-ok: the AI icon
-          permission: Permission.AITriageRead,
+          permission: [Permission.AITriageRead, Permission.AITriageTrigger],
           module: 'ai_triage',
         },
         {

@@ -10,6 +10,7 @@ import useSWR from 'swr'
 import { AI_CONFIG_ENDPOINT } from '@/features/ai-triage/lib/ai-config'
 import type { AIConfig } from '@/features/ai-triage/types'
 import { useFindingAIRuns } from '@/features/ai-triage/api/use-ai-agents'
+import { useReadsAIAnswers } from '@/features/ai-triage/api/use-ai-triage-api'
 import { aiReviewOf, codeWords, type AIReviewState } from '@/features/ai-triage/lib/ai-review'
 import { RelativeTime } from '@/features/shared'
 import { AIBadge } from '@/features/shared/components/ai-badge'
@@ -51,21 +52,22 @@ const KIND_FALLBACK: Record<string, string> = {
  * the latest AI agent run, who ran it and where, and what became of each of
  * its suggestions. Everything shown is a code or a name; the AI agent's own
  * text is in its comments. The status itself stays a person's: this section
- * never blocks or replaces it. Shown only with ai_triage:read (no request is
- * sent without it) and when the finding has a run.
+ * never blocks or replaces it. Shown to whoever may open the finding, when it
+ * has a run; the page view carries the runs.
  */
 export function FindingAIReviewSection({ findingId }: { findingId: string }) {
   const { t } = useTranslation()
   // Safe outside a permission provider (no permission: no request).
   const { hasPermission } = usePermissionsSafe()
-  const canRead = hasPermission(Permission.AITriageRead)
+  const readsSetup = hasPermission(Permission.AITriageRead)
+  const reads = useReadsAIAnswers()
   // Whether AI is on for the organization comes from the AI setup the
   // session bootstrap already put in the cache: read with no fetcher, so it
   // never sends a request. With AI off there is nothing to review and
-  // nothing is asked.
+  // nothing is asked. Who may not read the setup reads the runs without it.
   const { data: aiConfig } = useSWR<AIConfig>(AI_CONFIG_ENDPOINT, null)
   const aiOn = !!aiConfig && aiConfig.mode !== 'disabled' && aiConfig.reason !== 'not_enabled'
-  const { data: runs } = useFindingAIRuns(findingId, canRead && aiOn)
+  const { data: runs } = useFindingAIRuns(findingId, reads && (aiOn || !readsSetup))
   const review = useMemo(() => aiReviewOf(runs), [runs])
   if (!review) return null
   const { run } = review

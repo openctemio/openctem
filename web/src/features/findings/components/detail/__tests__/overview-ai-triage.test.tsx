@@ -7,6 +7,7 @@ import type { FindingDetail } from '../../../types'
 let perms: string[] = []
 const get = vi.fn()
 const post = vi.fn()
+const put = vi.fn()
 
 // Radix Tooltip measures itself; jsdom has no ResizeObserver.
 globalThis.ResizeObserver ??= class {
@@ -18,6 +19,7 @@ globalThis.ResizeObserver ??= class {
 vi.mock('@/lib/api/client', () => ({
   get: (...a: unknown[]) => get(...a),
   post: (...a: unknown[]) => post(...a),
+  put: (...a: unknown[]) => put(...a),
 }))
 const listen = vi.fn()
 let aiModule = true
@@ -33,6 +35,10 @@ vi.mock('@/features/integrations/api/use-tenant-modules', () => ({
 }))
 vi.mock('@/context/tenant-provider', () => ({
   useTenant: () => ({ currentTenant: { id: 't1', slug: 'acme', role: 'member' } }),
+}))
+vi.mock('@/lib/permissions', async (real) => ({
+  ...(await real<typeof import('@/lib/permissions')>()),
+  useCanMutate: () => perms.includes('findings:write'),
 }))
 vi.mock('@/context/permission-provider', () => ({
   usePermissionsSafe: () => ({ hasPermission: (p: string) => perms.includes(p) }),
@@ -54,6 +60,7 @@ vi.mock('../../../api/use-finding-groups', () => ({ useRelatedCVEs: () => ({ dat
 // The "last seen in" line fetches receipts on its own (receipt-summary.test.tsx).
 vi.mock('../../receipt-summary', () => ({ FindingLastSeenIn: () => null }))
 
+const { FindingAIAnswer } = await import('../finding-ai-answer')
 const { OverviewTab } = await import('../overview-tab')
 
 function finding(): FindingDetail {
@@ -96,14 +103,64 @@ const triage = {
 const renderTab = () =>
   render(
     <SWRConfig value={{ provider: () => new Map() }}>
-      <OverviewTab finding={finding()} />
+      <FindingAIAnswer findingId="f1" severity="high" />
     </SWRConfig>
   )
 
-describe('Overview AI analysis', () => {
+describe('The AI answer on Overview', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     get.mockResolvedValue(triage)
+  })
+
+  it('whoever opens the finding reads it, and may keep the finding as it is', async () => {
+    perms = ['findings:read', 'findings:write']
+    get.mockImplementation(async (url: string) =>
+      url.endsWith('/ai-triage')
+        ? { ...triage, needs_look: true, given_by: { id: 'u', name: 'An' } }
+        : { data: [] }
+    )
+    renderTab()
+    expect(await screen.findByText('Reachable from the internet; patch this week.')).toBeVisible()
+    expect(screen.getByText("An's AI")).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Keep it as it is' }))
+    expect(put).toHaveBeenCalledWith('/api/v1/findings/f1/ai-triage/look', { answer_id: 'tr1' })
+  })
+
+  it('says a differing severity in words, and shows the reasons and evidence on demand', async () => {
+    perms = ['findings:read']
+    get.mockImplementation(async (url: string) =>
+      url.endsWith('/ai-triage')
+        ? {
+            ...triage,
+            severity_assessment: 'critical',
+            needs_look: true,
+            answer: {
+              verdict: 'real',
+              why: '',
+              reasons: [{ text: 'It answers 200', quote: 'HTTP/1.1 200 OK', field: 'evidence' }],
+            },
+          }
+        : { data: [] }
+    )
+    renderTab()
+    expect(await screen.findByText('Should be Critical, not High')).toBeVisible()
+    expect(screen.getByText('It answers 200')).not.toBeVisible()
+    await userEvent.click(screen.getByText('See why'))
+    expect(screen.getByText('It answers 200')).toBeVisible()
+    expect(screen.getByText('HTTP/1.1 200 OK')).toBeVisible()
+  })
+
+  it('says who has kept it, and offers it no more', async () => {
+    perms = ['findings:read', 'findings:write']
+    get.mockImplementation(async (url: string) =>
+      url.endsWith('/ai-triage')
+        ? { ...triage, look: { name: 'Binh', at: '2026-09-02T00:00:00Z' } }
+        : { data: [] }
+    )
+    renderTab()
+    expect(await screen.findByText(/Kept as it is by Binh/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Keep it as it is' })).toBeNull()
   })
 
   it('comes from the AI triage endpoint and survives 25 newer activities', async () => {
@@ -120,7 +177,7 @@ describe('Overview AI analysis', () => {
     renderTab()
     await new Promise((r) => setTimeout(r, 50))
     expect(get).not.toHaveBeenCalled()
-    expect(screen.queryByText('AI analysis')).toBeNull()
+    expect(screen.queryByText("The AI's answer")).toBeNull()
   })
 
   it('is not shown while the analysis has not completed', async () => {
@@ -128,7 +185,7 @@ describe('Overview AI analysis', () => {
     get.mockResolvedValue({ ...triage, status: 'processing' })
     renderTab()
     await waitFor(() => expect(get).toHaveBeenCalled())
-    expect(screen.queryByText('AI analysis')).toBeNull()
+    expect(screen.queryByText("The AI's answer")).toBeNull()
   })
 
   // server/docs/specs/ai-triage-failed-try.md
@@ -211,16 +268,30 @@ describe('Overview AI analysis', () => {
   })
 })
 
-describe('OverviewTab without the AI triage module', () => {
+describe('A finding without the AI triage module', () => {
   it('follows no AI run', () => {
     listen.mockClear()
     aiModule = false
     render(
       <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-        <OverviewTab finding={finding()} />
+        <FindingAIAnswer findingId="f1" severity="high" />
       </SWRConfig>
     )
     expect(listen).not.toHaveBeenCalled()
     aiModule = true
+  })
+})
+
+describe('The Details tab', () => {
+  it('does not repeat the answer: it stands in one place', async () => {
+    perms = ['findings:read', 'ai_triage:read']
+    get.mockResolvedValue(triage)
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <OverviewTab finding={finding()} />
+      </SWRConfig>
+    )
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryByText(triage.summary)).toBeNull()
   })
 })

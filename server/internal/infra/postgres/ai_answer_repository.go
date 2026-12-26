@@ -134,7 +134,8 @@ func aiQuestionsSQL(visible string) string {
 			SELECT s.*, CASE ` + aiAnswerGroup + ` WHEN 'needs_look' THEN 1 WHEN 'working' THEN 2 ELSE 3 END AS place FROM s
 			WHERE $4 = '' OR ` + aiAnswerGroup + ` = $4 ORDER BY place, s.asked_at DESC, s.finding_id LIMIT $5 OFFSET $6)
 		SELECT n.look, n.working, n.finished, p.finding_id::text, COALESCE(p.run::text, ''), p.state, p.asked_at, p.ended, COALESCE(p.suggested, ''), p.failure,
-		       ` + aiCheckTitle + `, ` + aiCheckLocation + `, COALESCE(f.severity, ''), l.person_id::text, ` + aiLookName + `, l.looked_at, giver.id, giver.name
+		       ` + aiCheckTitle + `, ` + aiCheckLocation + `, COALESCE(f.severity, ''), l.person_id::text, ` + aiLookName + `, l.looked_at, giver.id, giver.name,
+		       COALESCE((SELECT r.metadata->>'answer' FROM ai_triage_results r WHERE r.id = p.answer AND r.tenant_id = $1), '')
 		FROM n LEFT JOIN page p ON true
 		LEFT JOIN findings f ON f.id = p.finding_id AND f.tenant_id = $1
 		LEFT JOIN ai_answer_looks l ON l.run_id = p.answer AND l.tenant_id = $1
@@ -165,7 +166,7 @@ func (r *AIAnswers) Questions(ctx context.Context, tenant, person shared.ID, sco
 			q                                                            aitriage.Question
 		)
 		if err := rows.Scan(&c.NeedsLook, &c.Working, &c.Finished, &finding, &run, &state, &asked, &ended, &suggested, &failure,
-			&q.Title, &q.Location, &q.Severity, &person, &name, &looked, &giver, &giverName); err != nil {
+			&q.Title, &q.Location, &q.Severity, &person, &name, &looked, &giver, &giverName, &q.Written); err != nil {
 			return nil, c, fmt.Errorf("AI questions: %w", err)
 		}
 		if !finding.Valid {
