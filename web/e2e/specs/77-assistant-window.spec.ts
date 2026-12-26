@@ -80,6 +80,7 @@ for (const width of [1440, 1280, 768, 390]) {
     await page.goto('/findings')
     await expect(askButton(page)).toBeVisible()
     const before = await page.locator('[data-page-root]').boundingBox()
+    const button = (await askButton(page).boundingBox())!
     await askButton(page).click()
 
     const phone = width < 768
@@ -88,9 +89,8 @@ for (const width of [1440, 1280, 768, 390]) {
     if (!phone) {
       const box = (await panel.boundingBox())!
       expect(box.width).toBe(400)
-      // The page keeps room for its scrollbar; the window stands beside that.
-      const usable = await page.evaluate(() => document.documentElement.clientWidth)
-      expect(Math.round(box.x + box.width)).toBe(usable - 16)
+      // The page may keep room for its scrollbar: the window ends where the button did.
+      expect(Math.round(box.x + box.width)).toBe(Math.round(button.x + button.width))
       expect(box.y).toBeGreaterThanOrEqual(48 + 16)
       expect(await page.locator('[data-page-root]').boundingBox()).toEqual(before)
       await panel.getByRole('button', { name: 'Larger' }).click()
