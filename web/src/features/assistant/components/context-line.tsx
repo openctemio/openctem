@@ -81,7 +81,7 @@ export function ContextLine({
         </span>
       )}
       {offers && (
-        <Button type="button" variant="outline" size="xs" className="ms-auto" onClick={onUse}>
+        <Button type="button" variant="outline" size="sm" className="ms-auto" onClick={onUse}>
           {t('assistant.context.use', 'Use this page')}
         </Button>
       )}
