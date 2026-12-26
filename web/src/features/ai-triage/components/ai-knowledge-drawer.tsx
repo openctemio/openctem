@@ -550,6 +550,7 @@ export function AIKnowledgeDrawer({
                         </Label>
                         <Input
                           id="knowledge-preview-query"
+                          role="searchbox"
                           value={query}
                           onChange={(e) => setQuery(e.target.value)}
                         />

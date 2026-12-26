@@ -449,7 +449,7 @@ tab icons, strip rules, chips, empty pagination, name column width).
 
 ### Graph pages
 
-Attack paths, Exposure chains and Exploration use `src/components/graph-page`:
+The paths to one asset (`/attack-paths?target=`) and Exploration use `src/components/graph-page`:
 
 - **Order**: the title row (`PageHeader`, with the Graph | List view switch and the page's primary action), one
   `GraphToolbar` (filters at the start; `GraphLegend`, `GraphNote` and other canvas actions at the end), then the
@@ -606,8 +606,8 @@ reference.
 - No cross-customer or industry benchmarks: a self-hosted platform has no
   honest population to compare with. Compare with the tenant's own trend or
   target.
-- Graph analytics (attack paths, exposure chains) lead with a ranked list of
-  choke points (paths × critical assets); the graph is one click away.
+- Graph analytics (attack paths) lead with a ranked list of the assets at risk;
+  the graph of one asset is one click away.
 - Colour a number only when it is a problem **and** greater than zero
   (`tone="danger"` / `text-destructive`). A zero is never coloured.
 
@@ -1801,8 +1801,13 @@ The shared pieces are in `src/features/shared/components/forms/`.
   `components/ui/reason-needed.tsx`). `silent-disabled-submit.test.ts` keeps new buttons on this rule. An example
   value in an empty field goes through `useExamplePlaceholder` ("e.g. semgrep"), never a bare literal
   (`placeholder-hints.test.ts`).
-- **Leaving with unsaved changes.** A dialog form asks before it closes (`dirty` on `FormDialog`, or
-  `useDiscardPrompt`): Keep editing, Discard, and Keep as draft where the form keeps a draft. A page form renders
+- **Leaving with unsaved changes.** A dialog or sheet closed by Escape, a click outside or the X asks before
+  typed text is lost (`unsaved-guard`, built into `DialogContent` and `SheetContent`), and only then. Cancel is a
+  decision: it closes at once. A form that knows of changes no field shows (chips, a step out of sight, a draft)
+  passes `dirty` to `FormDialog`, or uses `useDiscardPrompt` with `guardUnsaved={false}` on the content: Keep
+  editing, Discard, and Keep as draft where the form keeps a draft. A search field in a dialog is
+  `type="search"` or `role="searchbox"`, so a search text never asks. A dialog that saves a field and stays
+  open calls `markSaved(field, sent)` (`lib/unsaved-input`) when the save succeeded. A page form renders
   `LeaveGuard`: the browser asks on reload or close, and an in-app link is held until the person chooses. A
   settings form gets the same from `SettingsSaveBar`.
 

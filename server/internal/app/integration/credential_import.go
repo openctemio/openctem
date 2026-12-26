@@ -1,8 +1,12 @@
 package integration
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
@@ -183,11 +187,10 @@ func (s *CredentialImportService) Import(
 
 	// Build summary
 	result.Summary = credential.ImportSummary{
-		TotalProcessed:       len(req.Credentials),
-		SuccessCount:         result.Imported + result.Updated + result.Reactivated,
-		ErrorCount:           len(result.Errors),
-		CriticalCount:        criticalCount,
-		ReactivatedAlertSent: result.Reactivated > 0 && options.NotifyReactivated,
+		TotalProcessed: len(req.Credentials),
+		SuccessCount:   result.Imported + result.Updated + result.Reactivated,
+		ErrorCount:     len(result.Errors),
+		CriticalCount:  criticalCount,
 	}
 
 	s.logger.Info("credential import completed",
@@ -328,8 +331,8 @@ func (s *CredentialImportService) createCredentialExposure(
 		sev = exposure.SeverityMedium
 	}
 
-	details := cred.ToDetails()
-	if err := s.secrets.Seal(tenantID, details, store); err != nil {
+	details, notKept, err := s.sealedDetails(tenantID, cred, store)
+	if err != nil {
 		return credential.ImportItemResult{}, false, err
 	}
 
@@ -366,7 +369,124 @@ func (s *CredentialImportService) createCredentialExposure(
 		Identifier: cred.Identifier,
 		Action:     "imported",
 		ID:         event.ID().String(),
+		NotKept:    notKept,
 	}, isCritical, nil
+}
+
+// sealedDetails returns what is stored for cred, with its secret and its extra
+// fields sealed, and the names of the extra fields whose values are not kept.
+func (s *CredentialImportService) sealedDetails(tenantID shared.ID, cred credential.CredentialImport, store bool) (map[string]any, []string, error) {
+	details := cred.ToDetails()
+	if err := s.secrets.Seal(tenantID, details, store); err != nil {
+		return nil, nil, err
+	}
+	sealed, err := s.secrets.SealExtra(tenantID, details, cred.Context.Extra, store)
+	if err != nil {
+		return nil, nil, err
+	}
+	if store {
+		sealed = nil
+	}
+	return details, sealed, nil
+}
+
+// mergeDetails writes cred's facts over those of a stored credential. It
+// returns the names of the extra fields whose values are not kept.
+func (s *CredentialImportService) mergeDetails(existing *exposure.ExposureEvent, cred credential.CredentialImport, store bool) ([]string, error) {
+	// The sealed extra fields are one ciphertext: keep those this report does
+	// not carry. Unreadable ones (another key) cannot be kept.
+	old, err := s.secrets.OpenExtra(existing.Details())
+	if err != nil && len(cred.Context.Extra) > 0 {
+		s.logger.Warn("sealed extra fields of a leaked credential cannot be opened and are replaced",
+			"id", existing.ID().String())
+	}
+	if len(old) > 0 {
+		for k, v := range cred.Context.Extra {
+			old[k] = v
+		}
+		cred.Context.Extra = old
+	}
+	newDetails, notKept, err := s.sealedDetails(existing.TenantID(), cred, store)
+	if err != nil {
+		return nil, err
+	}
+	for k, v := range newDetails {
+		existing.SetDetail(k, v)
+	}
+	if _, sealed := newDetails[credential.DetailSecretMasked]; sealed {
+		// A legacy row's plaintext must not survive next to the new value.
+		existing.RemoveDetail(credential.DetailSecretValue)
+		if _, kept := newDetails[credential.DetailSecretCiphertext]; !kept {
+			// Not kept now: the stored ciphertext belongs to the old value.
+			existing.RemoveDetail(credential.DetailSecretCiphertext)
+			existing.RemoveDetail(credential.DetailSecretScheme)
+		}
+	}
+	if names, sealed := newDetails[credential.DetailExtraNames].([]string); sealed {
+		// Nor a clear copy of a field that is sealed now.
+		for _, n := range names {
+			if key := "extra_" + n; key != credential.DetailExtraCiphertext && key != credential.DetailExtraScheme && key != credential.DetailExtraNames {
+				existing.RemoveDetail(key)
+			}
+		}
+		if _, kept := newDetails[credential.DetailExtraCiphertext]; !kept {
+			existing.RemoveDetail(credential.DetailExtraCiphertext)
+			existing.RemoveDetail(credential.DetailExtraScheme)
+		}
+	}
+	return notKept, nil
+}
+
+// markSeen moves last seen and remembers the reported secret's fingerprint, so
+// the same secret is not new evidence later.
+func (s *CredentialImportService) markSeen(existing *exposure.ExposureEvent, cred credential.CredentialImport) {
+	existing.MarkSeen()
+	if seen, changed := s.secrets.WithSecretSeen(existing.TenantID(), existing.Details(), cred.SecretValue); changed {
+		existing.SetDetail(credential.DetailFingerprintsSeen, seen)
+	}
+}
+
+// What the result and the history of a leak say when a password it did not have
+// before is reported but not stored.
+const (
+	noteOlderPassword   = "older password, leak stays closed"
+	noteReopeningOff    = "new password, reopening is turned off, leak stays closed"
+	noteAnotherPassword = "another password reported, not stored"
+)
+
+// seenAgain moves last seen of a leak whose stored facts stay as they are.
+// When the report holds a secret not reported before, which is then stored
+// nowhere, note goes to the leak's history, once, and is returned; else the
+// result is "". The history comes first: without the entry nothing is marked as
+// seen, and the next import tells again.
+func (s *CredentialImportService) seenAgain(ctx context.Context, existing *exposure.ExposureEvent, cred credential.CredentialImport, note string) (string, error) {
+	if cred.SecretValue == "" || s.secrets.SecretSeen(existing.TenantID(), existing.Details(), cred.SecretValue) {
+		note = ""
+	}
+	if note != "" {
+		entry, err := exposure.NewStateHistory(existing.ID(), existing.State(), existing.State(), nil,
+			fmt.Sprintf("Import: %s (source: %s)", note, cred.GetSourceString()))
+		if err != nil {
+			return "", err
+		}
+		if err := s.historyRepo.Create(ctx, entry); err != nil {
+			s.logger.Error("record a leaked credential's history failed", "id", existing.ID().String(), "error", logger.SanitizeError(err))
+			return "", errors.New("the history of the leak could not be written; import the record again")
+		}
+	}
+	s.markSeen(existing, cred)
+	if err := s.exposureRepo.Update(ctx, existing); err != nil {
+		return "", fmt.Errorf("failed to update: %w", err)
+	}
+	return note, nil
+}
+
+// closedAt is when a resolved credential was closed.
+func closedAt(e *exposure.ExposureEvent) time.Time {
+	if at := e.ResolvedAt(); at != nil {
+		return *at
+	}
+	return e.UpdatedAt()
 }
 
 // handleExistingCredential handles an existing credential based on its state.
@@ -391,16 +511,25 @@ func (s *CredentialImportService) handleExistingCredential(
 		}, false, nil
 
 	case exposure.StateResolved:
-		// Handle resolved credential
+		// A closed leak comes back only for new evidence: a source that is
+		// read every day repeats its old records every day.
+		note := noteReopeningOff
 		if options.ReactivateResolved {
-			// Reactivate - credential found again after resolution
-			return s.reactivateCredential(ctx, existing, cred, index, isCritical)
+			note = noteOlderPassword
+			why, isNew := s.secrets.NewEvidence(existing.TenantID(), existing.Details(), &cred, closedAt(existing), time.Now())
+			if isNew {
+				return s.reactivateCredential(ctx, existing, cred, index, isCritical, store, why)
+			}
+		}
+		told, err := s.seenAgain(ctx, existing, cred, note)
+		if err != nil {
+			return credential.ImportItemResult{}, false, err
 		}
 		return credential.ImportItemResult{
 			Index:      index,
 			Identifier: cred.Identifier,
 			Action:     "skipped",
-			Reason:     "already_resolved",
+			Reason:     cmp.Or(told, "already_resolved"),
 			ID:         existing.ID().String(),
 		}, false, nil
 
@@ -419,13 +548,16 @@ func (s *CredentialImportService) handleExistingCredential(
 	}
 }
 
-// reactivateCredential reactivates a resolved credential.
+// reactivateCredential reopens a resolved credential and stores the facts that
+// reopened it. why is the new evidence, kept in the history.
 func (s *CredentialImportService) reactivateCredential(
 	ctx context.Context,
 	existing *exposure.ExposureEvent,
 	cred credential.CredentialImport,
 	index int,
 	isCritical bool,
+	store bool,
+	why string,
 ) (credential.ImportItemResult, bool, error) {
 	previousState := existing.State()
 
@@ -434,8 +566,11 @@ func (s *CredentialImportService) reactivateCredential(
 		return credential.ImportItemResult{}, false, fmt.Errorf("failed to reactivate: %w", err)
 	}
 
-	// Update last seen
-	existing.MarkSeen()
+	s.markSeen(existing, cred)
+	notKept, err := s.mergeDetails(existing, cred, store)
+	if err != nil {
+		return credential.ImportItemResult{}, false, err
+	}
 
 	// Save
 	if err := s.exposureRepo.Update(ctx, existing); err != nil {
@@ -448,7 +583,7 @@ func (s *CredentialImportService) reactivateCredential(
 		previousState,
 		exposure.StateActive,
 		nil,
-		fmt.Sprintf("Reactivated via import (source: %s)", cred.GetSourceString()),
+		fmt.Sprintf("Reopened by import: %s (source: %s)", why, cred.GetSourceString()),
 	)
 	if err == nil {
 		if herr := s.historyRepo.Create(ctx, history); herr != nil {
@@ -458,8 +593,7 @@ func (s *CredentialImportService) reactivateCredential(
 
 	s.logger.Warn("credential reactivated after resolution",
 		"id", existing.ID().String(),
-		"identifier", cred.Identifier,
-		"source", cred.GetSourceString(),
+		"source_type", cred.Source.Type.String(),
 	)
 
 	return credential.ImportItemResult{
@@ -468,6 +602,7 @@ func (s *CredentialImportService) reactivateCredential(
 		Action:     "reactivated",
 		Reason:     "found_after_resolution",
 		ID:         existing.ID().String(),
+		NotKept:    notKept,
 	}, isCritical, nil
 }
 
@@ -492,40 +627,27 @@ func (s *CredentialImportService) updateExistingCredential(
 
 	case credential.DedupStrategyUpdateLastSeen:
 		// Only update last_seen_at
-		existing.MarkSeen()
-		if err := s.exposureRepo.Update(ctx, existing); err != nil {
-			return credential.ImportItemResult{}, false, fmt.Errorf("failed to update: %w", err)
+		told, err := s.seenAgain(ctx, existing, cred, noteAnotherPassword)
+		if err != nil {
+			return credential.ImportItemResult{}, false, err
 		}
 		return credential.ImportItemResult{
 			Index:      index,
 			Identifier: cred.Identifier,
 			Action:     "updated",
-			Reason:     "last_seen_updated",
+			Reason:     cmp.Or(told, "last_seen_updated"),
 			ID:         existing.ID().String(),
 		}, false, nil
 
 	case credential.DedupStrategyUpdateAll:
 		// Update all relevant fields
-		existing.MarkSeen()
+		s.markSeen(existing, cred)
 		if cred.Notes != "" {
 			existing.UpdateDescription(cred.Notes)
 		}
-		// Update details
-		newDetails := cred.ToDetails()
-		if err := s.secrets.Seal(existing.TenantID(), newDetails, store); err != nil {
+		notKept, err := s.mergeDetails(existing, cred, store)
+		if err != nil {
 			return credential.ImportItemResult{}, false, err
-		}
-		for k, v := range newDetails {
-			existing.SetDetail(k, v)
-		}
-		if _, sealed := newDetails[credential.DetailSecretMasked]; sealed {
-			// A legacy row's plaintext must not survive next to the new value.
-			existing.RemoveDetail(credential.DetailSecretValue)
-			if _, kept := newDetails[credential.DetailSecretCiphertext]; !kept {
-				// Not kept now: the stored ciphertext belongs to the old value.
-				existing.RemoveDetail(credential.DetailSecretCiphertext)
-				existing.RemoveDetail(credential.DetailSecretScheme)
-			}
 		}
 		if err := s.exposureRepo.Update(ctx, existing); err != nil {
 			return credential.ImportItemResult{}, false, fmt.Errorf("failed to update: %w", err)
@@ -536,34 +658,35 @@ func (s *CredentialImportService) updateExistingCredential(
 			Action:     "updated",
 			Reason:     "all_fields_updated",
 			ID:         existing.ID().String(),
+			NotKept:    notKept,
 		}, false, nil
 
 	case credential.DedupStrategyCreateNew:
 		// This strategy should create a new record, but since we have unique fingerprint,
 		// we need to modify the fingerprint or treat this as update_last_seen
-		existing.MarkSeen()
-		if err := s.exposureRepo.Update(ctx, existing); err != nil {
-			return credential.ImportItemResult{}, false, fmt.Errorf("failed to update: %w", err)
+		told, err := s.seenAgain(ctx, existing, cred, noteAnotherPassword)
+		if err != nil {
+			return credential.ImportItemResult{}, false, err
 		}
 		return credential.ImportItemResult{
 			Index:      index,
 			Identifier: cred.Identifier,
 			Action:     "updated",
-			Reason:     "fingerprint_exists",
+			Reason:     cmp.Or(told, "fingerprint_exists"),
 			ID:         existing.ID().String(),
 		}, false, nil
 
 	default:
 		// Default to update_last_seen
-		existing.MarkSeen()
-		if err := s.exposureRepo.Update(ctx, existing); err != nil {
-			return credential.ImportItemResult{}, false, fmt.Errorf("failed to update: %w", err)
+		told, err := s.seenAgain(ctx, existing, cred, noteAnotherPassword)
+		if err != nil {
+			return credential.ImportItemResult{}, false, err
 		}
 		return credential.ImportItemResult{
 			Index:      index,
 			Identifier: cred.Identifier,
 			Action:     "updated",
-			Reason:     "last_seen_updated",
+			Reason:     cmp.Or(told, "last_seen_updated"),
 			ID:         existing.ID().String(),
 		}, false, nil
 	}
@@ -595,19 +718,25 @@ func (s *CredentialImportService) ImportCSV(
 		}
 	}
 
-	// Parse data rows
+	// Parse data rows. A row that cannot be read is reported with its number,
+	// the header being row 1 as in a spreadsheet; the other rows are imported.
 	credentials := make([]credential.CredentialImport, 0, len(records)-1)
+	rows := make([]int, 0, len(records)-1)
+	var refused []credential.ImportError
 	for i, row := range records[1:] {
-		cred, err := s.parseCSVRow(row, columnMap, i+1)
+		cred, err := parseCSVRow(row, columnMap)
 		if err != nil {
-			s.logger.Warn("failed to parse CSV row", "row", i+1, "error", err)
+			refused = append(refused, credential.ImportError{Index: i, Row: i + 2, Identifier: cred.Identifier, Error: err.Error()})
 			continue
 		}
 		credentials = append(credentials, cred)
+		rows = append(rows, i+2)
 	}
-
+	if len(refused) > 0 {
+		s.logger.Warn("rows of a credential CSV refused", "tenant_id", tenantID, "refused", len(refused), "rows", len(records)-1)
+	}
 	if len(credentials) == 0 {
-		return nil, fmt.Errorf("%w: no valid credentials found in CSV", shared.ErrValidation)
+		return nil, &CSVRowsError{Rows: refused}
 	}
 
 	// Create import request
@@ -620,42 +749,70 @@ func (s *CredentialImportService) ImportCSV(
 		},
 	}
 
-	return s.Import(ctx, tenantID, req)
+	result, err := s.Import(ctx, tenantID, req)
+	if err != nil {
+		return nil, err
+	}
+	// The import counts the rows it was given; answer in rows of the file.
+	for i := range result.Details {
+		result.Details[i].Index = rows[result.Details[i].Index] - 2
+	}
+	for i := range result.Errors {
+		row := rows[result.Errors[i].Index]
+		result.Errors[i].Index, result.Errors[i].Row = row-2, row
+	}
+	result.Errors = append(result.Errors, refused...)
+	slices.SortFunc(result.Errors, func(a, b credential.ImportError) int { return a.Row - b.Row })
+	result.Summary.TotalProcessed += len(refused)
+	result.Summary.ErrorCount += len(refused)
+	return result, nil
 }
 
-// parseCSVRow parses a single CSV row into a CredentialImport.
-func (s *CredentialImportService) parseCSVRow(
-	row []string,
-	columnMap map[string]int,
-	rowNum int,
-) (credential.CredentialImport, error) {
+// CSVRowsError says that no row of a credential CSV could be read, and why.
+type CSVRowsError struct {
+	Rows []credential.ImportError
+}
+
+func (e *CSVRowsError) Error() string { return "no valid credentials found in CSV" }
+
+// Unwrap makes it a validation error.
+func (e *CSVRowsError) Unwrap() error { return shared.ErrValidation }
+
+// parseCSVRow parses a single CSV row. Its errors name the column and never
+// repeat the value: when columns are shifted, the value may be a password.
+func parseCSVRow(row []string, columnMap map[string]int) (credential.CredentialImport, error) {
 	getCol := func(name string) string {
 		if idx, ok := columnMap[name]; ok && idx < len(row) {
 			return row[idx]
 		}
 		return ""
 	}
+	cred := credential.CredentialImport{Identifier: strings.TrimSpace(getCol("identifier"))}
+	if cred.Identifier == "" {
+		return cred, errors.New("identifier is empty")
+	}
 
-	// Parse credential type
 	credType, err := credential.ParseCredentialType(getCol("credential_type"))
 	if err != nil {
-		return credential.CredentialImport{}, fmt.Errorf("row %d: %w", rowNum, err)
+		return cred, errors.New("credential_type is not a known type")
 	}
-
-	// Parse source type
 	sourceType, err := credential.ParseSourceType(getCol("source_type"))
 	if err != nil {
-		return credential.CredentialImport{}, fmt.Errorf("row %d: %w", rowNum, err)
+		return cred, errors.New("source_type is not a known type")
 	}
 
-	// Parse discovered_at if present
 	var discoveredAt *time.Time
-	if dateStr := getCol("discovered_at"); dateStr != "" {
-		if t, err := time.Parse("2006-01-02", dateStr); err == nil {
-			discoveredAt = &t
-		} else if t, err := time.Parse(time.RFC3339, dateStr); err == nil {
-			discoveredAt = &t
+	if dateStr := strings.TrimSpace(getCol("discovered_at")); dateStr != "" {
+		t, err := time.Parse("2006-01-02", dateStr)
+		if err != nil {
+			if t, err = time.Parse(time.RFC3339, dateStr); err != nil {
+				return cred, errors.New("discovered_at is not a date (YYYY-MM-DD)")
+			}
 		}
+		discoveredAt = &t
+	}
+	if !credential.ValidLeakDate(getCol("breach_date")) {
+		return cred, errors.New("breach_date is not a date (YYYY-MM-DD)")
 	}
 
 	// Parse classification
@@ -672,8 +829,9 @@ func (s *CredentialImportService) parseCSVRow(
 	}
 
 	return credential.CredentialImport{
-		Identifier:     getCol("identifier"),
+		Identifier:     cred.Identifier,
 		CredentialType: credType,
+		SecretValue:    getCol("secret_value"),
 		Source: credential.CredentialSource{
 			Type:         sourceType,
 			Name:         getCol("source_name"),
@@ -770,20 +928,24 @@ type CredentialListResult struct {
 // plaintext secret: only a mask and a keyed fingerprint. The plaintext is
 // returned by RevealSecret alone.
 type CredentialItem struct {
-	ID                string         `json:"id"`
-	Identifier        string         `json:"identifier"`
-	CredentialType    string         `json:"credential_type"`
-	HasSecret         bool           `json:"has_secret"`
-	SecretMasked      string         `json:"secret_masked,omitempty"`
-	SecretFingerprint string         `json:"secret_fingerprint,omitempty"`
-	Source            string         `json:"source"`
-	Severity          string         `json:"severity"`
-	State             string         `json:"state"`
-	FirstSeenAt       time.Time      `json:"first_seen_at"`
-	LastSeenAt        time.Time      `json:"last_seen_at"`
-	IsVerified        bool           `json:"is_verified"`
-	IsRevoked         bool           `json:"is_revoked"`
-	Details           map[string]any `json:"details,omitempty"`
+	ID                string `json:"id"`
+	Identifier        string `json:"identifier"`
+	CredentialType    string `json:"credential_type"`
+	HasSecret         bool   `json:"has_secret"`
+	SecretMasked      string `json:"secret_masked,omitempty"`
+	SecretFingerprint string `json:"secret_fingerprint,omitempty"`
+	Source            string `json:"source"`
+	// SourceType is the kind of source (data_breach, stealer_log) and
+	// SourceName what it is called; Source is both in one text.
+	SourceType  string         `json:"source_type,omitempty"`
+	SourceName  string         `json:"source_name,omitempty"`
+	Severity    string         `json:"severity"`
+	State       string         `json:"state"`
+	FirstSeenAt time.Time      `json:"first_seen_at"`
+	LastSeenAt  time.Time      `json:"last_seen_at"`
+	IsVerified  bool           `json:"is_verified"`
+	IsRevoked   bool           `json:"is_revoked"`
+	Details     map[string]any `json:"details,omitempty"`
 	// PendingDisposition is a disposition waiting for a second approver.
 	PendingDisposition *exposureapp.PendingDispositionView `json:"pending_disposition,omitempty"`
 }
@@ -828,7 +990,7 @@ func (s *CredentialImportService) List(
 
 	// Add source filter
 	if len(opts.Sources) > 0 {
-		filter = filter.WithSources(opts.Sources...)
+		filter = filter.WithSourceKinds(opts.Sources...)
 	}
 
 	// Add search filter
@@ -943,6 +1105,8 @@ func (s *CredentialImportService) toCredentialItem(event *exposure.ExposureEvent
 
 	// Extract credential-specific fields from details
 	credType, _ := details["credential_type"].(string)
+	sourceType, _ := details["source_type"].(string)
+	sourceName, _ := details["source_name"].(string)
 	isVerified, _ := details["is_verified"].(bool)
 	isRevoked, _ := details["is_revoked"].(bool)
 
@@ -959,6 +1123,8 @@ func (s *CredentialImportService) toCredentialItem(event *exposure.ExposureEvent
 		SecretMasked:      masked,
 		SecretFingerprint: fingerprint,
 		Source:            event.Source(),
+		SourceType:        sourceType,
+		SourceName:        sourceName,
 		Severity:          event.Severity().String(),
 		State:             event.State().String(),
 		FirstSeenAt:       event.FirstSeenAt(),

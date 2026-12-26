@@ -697,6 +697,7 @@ export default function CrownJewelsPage() {
                   {t('crownJewels.dialog.searchAsset', 'Search asset *')}
                 </Label>
                 <Input
+                  role="searchbox"
                   id="asset-search"
                   value={assetSearch}
                   onChange={(e) => {
@@ -891,7 +892,7 @@ export default function CrownJewelsPage() {
               >
                 {t(
                   'crownJewels.sheet.reachableDesc',
-                  'This drives its risk. Review the attack paths in Exposure Chains.'
+                  'This drives its risk: see the possible paths to it in Attack paths.'
                 )}
               </DetailCallout>
             )}

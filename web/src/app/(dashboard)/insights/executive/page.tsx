@@ -237,9 +237,16 @@ export default function ExecutiveSummaryPage() {
         {
           key: 'crown',
           label: t('dashboardMetrics.hero.crownJewels'),
-          value: summary.crown_jewels_at_risk,
-          tone: 'danger' as const,
-          hint: t('insights.executive.crownHint', 'High-value assets exposed'),
+          // None marked: 0 would read as an all-clear.
+          value:
+            summary.crown_jewels_designated === 0 ? notMeasuredLabel : summary.crown_jewels_at_risk,
+          tone: summary.crown_jewels_designated === 0 ? undefined : ('danger' as const),
+          hint:
+            summary.crown_jewels_designated === 0
+              ? t('insights.executive.crownNone', 'No asset is marked as a crown jewel')
+              : t('insights.executive.crownHint', 'Of {count} marked as crown jewels', {
+                  count: formatCount(summary.crown_jewels_designated ?? 0, locale),
+                }),
           href: '/crown-jewels',
         },
       ]

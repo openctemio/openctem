@@ -232,7 +232,7 @@ the device grant type.
 | `mcp:pentest.read` | `pentest:campaigns:read`, `pentest:findings:read`, `pentest:retests:read`, `pentest:templates:read` | pentest campaigns, findings, retests, templates, report prompts |
 | `mcp:scope.read` | `attack_surface:scope:read` | check_scope: may this target be tested at this intensity (§10b) |
 | `mcp:findings.comment` (write) | `findings:comment` | add a comment, confirmed per call (§10) |
-| `mcp:findings.propose` (write) | `findings:write` | propose a false positive or an accepted risk (§10a) |
+| `mcp:findings.propose` (write) | `findings:write`, `findings:request` | propose a false positive or an accepted risk (§10a) |
 | `mcp:pentest.draft` (write) | `pentest:findings:write` | save a pentest finding as a draft (§10a) |
 
 On every request:
@@ -377,7 +377,7 @@ per-call confirmation: a write scope obtained only through an
 there is no person to act for).
 
 The first proposal tool is `propose_finding_status` (`mcp:findings.propose`
-→ `findings:write`, the permission of the REST request route): `finding_id`,
+→ `findings:write` or `findings:request`, as the REST request route): `finding_id`,
 `status` (`false_positive` or `accepted`), `closure_reason` (one of the
 reasons of that status), `justification` (plain text, at most 2000
 characters, hidden characters refused) and, for an accepted risk,

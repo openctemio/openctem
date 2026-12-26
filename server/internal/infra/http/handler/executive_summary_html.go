@@ -129,8 +129,8 @@ var executiveSummaryTemplate = template.Must(
     </div>
     <div class="card">
       <div class="label">Crown Jewels at Risk</div>
-      <div class="value">{{.Summary.CrownJewelsAtRisk}}</div>
-      <div class="delta">assets flagged as high-value &amp; exposed</div>
+      <div class="value">{{if .Summary.CrownJewelsDesignated}}{{.Summary.CrownJewelsAtRisk}}{{else}}Not measured{{end}}</div>
+      <div class="delta">{{if .Summary.CrownJewelsDesignated}}of {{.Summary.CrownJewelsDesignated}} assets marked as crown jewels{{else}}no asset is marked as a crown jewel{{end}}</div>
     </div>
     <div class="card">
       <div class="label">MTTR Critical</div>
