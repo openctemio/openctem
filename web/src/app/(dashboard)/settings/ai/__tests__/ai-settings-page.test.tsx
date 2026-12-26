@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { toast } from 'sonner'
 
 import AISettingsPage from '../page'
 
@@ -27,6 +28,17 @@ let autonomy = limits
 const updateAutonomy = vi.fn()
 const mutateAutonomy = vi.fn()
 const mutateSettings = vi.fn()
+const asking = {
+  enabled: false,
+  ceiling: 'internal',
+  keep_prompts: false,
+  retention_days: 30,
+  hourly_limit: 30,
+  daily_limit: 200,
+}
+let assistant = asking
+const saveAssistant = vi.fn()
+const mutateAssistant = vi.fn()
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/lib/permissions', async (importOriginal) => ({
@@ -65,6 +77,11 @@ vi.mock('@/features/ai-triage/api/use-ai-autonomy', async (orig) => ({
   useAIAutonomy: () => ({ data: autonomy, isLoading: false, mutate: mutateAutonomy }),
   updateAIAutonomy: (...a: unknown[]) => updateAutonomy(...a),
 }))
+vi.mock('@/features/assistant/api/use-assistant-settings', async (orig) => ({
+  ...(await orig<Record<string, unknown>>()),
+  useAssistantSettings: () => ({ data: assistant, mutate: mutateAssistant }),
+  saveAssistantSettings: (...a: unknown[]) => saveAssistant(...a),
+}))
 vi.mock('@/features/ai-triage/components/ai-agents-section', () => ({
   AIAgentsSection: () => null,
 }))
@@ -90,6 +107,7 @@ describe('Settings > AI', () => {
     canEdit = true
     settings = { ...base }
     autonomy = limits
+    assistant = asking
     reason = 'not_enabled'
     platformConfigured = true
     perms = ['ai_knowledge:read', 'audit:read', 'ai_triage:trigger']
@@ -262,6 +280,14 @@ describe('Settings > AI', () => {
       mutateAutonomy.mockImplementation(later((next) => (autonomy = next)))
       update.mockImplementation(async (v: object) => ({ ...settings, ...v }))
       updateAutonomy.mockImplementation(async (v: object) => v)
+      mutateAssistant.mockImplementation(later((next) => (assistant = next)))
+      saveAssistant.mockImplementation(async (v: object) => v)
+    }
+    const questions = () => screen.getByLabelText('Questions an hour')
+    const typeQuestions = async (value: string) => {
+      await userEvent.click(screen.getByRole('tab', { name: 'Assistant' }))
+      await userEvent.clear(questions())
+      await userEvent.type(questions(), value)
     }
 
     it('stores both, one after the other', async () => {
@@ -294,6 +320,32 @@ describe('Settings > AI', () => {
       expect(listed).toHaveLength(1)
       expect(listed).not.toContain('AI source')
       expect(limit()).toHaveValue(7)
+    })
+
+    it('stores the assistant and the tab after it', async () => {
+      open()
+      await typeQuestions('10')
+      await typeLimit('7')
+      await userEvent.click(screen.getByRole('button', { name: 'What changes' }))
+      expect(screen.getAllByRole('listitem').map((l) => l.textContent)).toContain('Assistant')
+      await userEvent.keyboard('{Escape}')
+      await save()
+      await waitFor(() => expect(bar()).toBeNull())
+      expect(saveAssistant).toHaveBeenCalledWith({ ...asking, hourly_limit: 10 })
+      expect(updateAutonomy).toHaveBeenCalledWith(expect.objectContaining({ per_hour: 7 }))
+    })
+
+    it('keeps what was typed when the assistant is refused, and says so', async () => {
+      open()
+      saveAssistant.mockRejectedValue(new Error('no'))
+      await typeQuestions('10')
+      await save()
+      await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: /save changes/i })).toBeEnabled()
+      )
+      expect(questions()).toHaveValue(10)
+      expect(toast.success).not.toHaveBeenCalled()
     })
 
     it('stores nothing while the source is incomplete, and goes to its field', async () => {
