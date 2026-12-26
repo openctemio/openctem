@@ -47,6 +47,7 @@ import {
 } from '../api/use-scope-api'
 import { scopeDuplicateOf, scopeErrorMessage, type ScopeDuplicate } from '../lib/scope-codes'
 import { exclusionWaitText } from '../lib/change-access'
+import { whoApprovesText } from '../lib/exclusion-outcome'
 import { criticalClosuresOf, previewExclusions } from '@/features/assets/api/triage-api'
 import { SCOPE_EXCLUSION_KINDS, scopeExclusionKindLabel } from '../lib/exclusion-kind'
 import type { ScopeExclusionKind } from '../api/scope-api.types'
@@ -233,19 +234,24 @@ export function ScopeExclusionDialog({
       onCreated?.()
       await invalidateScopeCache()
       const label = pathOnly ? `${pattern || '*'}${pathPrefix.trim()}` : pattern
-      toast.success(
+      toast[ex?.status === 'active' ? 'success' : 'warning'](
         ex?.status === 'active'
           ? t('scope.exclusion.toastActive', '{label} is out of scope', { label })
-          : t('scope.exclusion.toastPending', '{label} waits for another approver', { label }),
+          : t('scope.exclusion.toastPending', 'Not in effect yet: {label}', { label }),
         ex?.status === 'active'
           ? undefined
           : {
-              description: ex?.needs_full_access
-                ? exclusionWaitText(t, ex)
-                : t(
-                    'scope.exclusion.toastPendingHint',
-                    'Scans keep reaching it until the exclusion is approved.'
-                  ),
+              description: [
+                ex?.needs_full_access
+                  ? exclusionWaitText(t, ex)
+                  : t(
+                      'scope.exclusion.toastPendingHint',
+                      'Scans can still reach it until somebody approves.'
+                    ),
+                whoApprovesText(t, ex?.approval),
+              ]
+                .filter(Boolean)
+                .join(' '),
             }
       )
       onOpenChange(false)

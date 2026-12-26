@@ -38,6 +38,7 @@ import {
   type ExclusionItem,
   type ExclusionPreviewItem,
 } from '@/features/assets/api/triage-api'
+import { exclusionNotice, inEffect } from '../lib/exclusion-outcome'
 import { FactChip, factChipBase } from '@/features/assets/components/service-cells/fact-chip'
 import type { AssetEdge } from '@/features/assets/types/asset.types'
 
@@ -220,19 +221,18 @@ export function EdgeExcludeDialog({
         toast.error(t('scope.edge.refused', 'The exclusion was refused'))
         return
       }
-      if (r?.result === 'exists') {
+      if (!r || !inEffect(r)) {
+        const notice = exclusionNotice(t, res)
+        toast[notice.tone](notice.message, { description: notice.description })
+      } else if (r.result === 'exists') {
         toast.success(t('scope.edge.exists', '{address} is already out of scope', { address }))
-      } else if (r?.status === 'pending') {
-        toast.success(
-          t(
-            'scope.edge.pending',
-            '{address} waits for an exclusion approver before scans leave it out',
-            { address }
-          )
-        )
       } else {
         toast.success(
-          t('scope.edge.done', '{address} is out of scope: no scan will reach it', { address })
+          t(
+            'scope.edge.done',
+            '{address} is out of scope. No new scan starts; one that is already running may still finish.',
+            { address }
+          )
         )
       }
       onOpenChange(false)
@@ -263,7 +263,7 @@ export function EdgeExcludeDialog({
           <p>
             {t(
               'scope.edge.effect',
-              'From now on no scan, retest or coverage run reaches this address. It stays in the inventory with its history, and you can re-include it on Scoping, Out of scope.'
+              'No new scan, retest or coverage run starts on this address. One that is already running may still finish. The address stays in the inventory with its history, and you can re-include it on Scoping, Out of scope.'
             )}
           </p>
           <p className="text-muted-foreground" data-testid="edge-exclude-names">

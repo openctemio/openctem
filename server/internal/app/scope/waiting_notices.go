@@ -160,27 +160,16 @@ func (s *Service) tellExclusionsWait(ctx context.Context, exclusions []*scopedom
 	tid := exclusions[0].TenantID()
 	n := exclusionsNotice(exclusions)
 	s.NotifyAdminsMsg(ctx, tid, n.title, n.body, n.msg)
-	dir, ok := s.approvers.(ExclusionApproverDirectory)
-	if !ok || s.inApp == nil {
+	if s.inApp == nil {
 		return
 	}
-	all, err := dir.ExclusionApprovers(ctx, tid)
+	all, able, ok, err := s.approversOfExclusions(ctx, tid, exclusions)
 	if err != nil {
-		s.logger.Warn("scope exclusion approvers: list", "error", logger.SanitizeError(err))
+		s.logger.Warn("scope exclusion approvers", "error", logger.SanitizeError(err))
 		return
 	}
-	requesters := s.closingRequesters(ctx, tid, requesterScopes{}, exclusions)
-	reach, full := make([]entryReach, len(exclusions)), make([]bool, len(exclusions))
-	for i, e := range exclusions {
-		reach[i], full[i] = exclusionReach(e), requesters[i].waits
-	}
-	able, err := s.approversOf(ctx, tid, reach, full, make([]bool, len(exclusions)), all)
-	if err != nil {
-		s.logger.Warn("scope exclusion approvers: data scope", "error", logger.SanitizeError(err))
+	if !ok {
 		return
-	}
-	for i, e := range exclusions {
-		able[i] = slices.DeleteFunc(slices.Clone(able[i]), func(a scopedom.Approver) bool { return a.UserID == e.CreatedBy() })
 	}
 	admins := s.adminSet(ctx, tid)
 	for _, g := range groupByWhatTheyApprove(all, able) {

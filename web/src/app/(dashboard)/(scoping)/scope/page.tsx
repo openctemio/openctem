@@ -202,7 +202,10 @@ export default function ScopePage() {
       key: 'out',
       label: t('scope.view.out', 'Out of scope'),
       value: outRows ?? (counts.exclusionsUnknown ? notMeasured : ''),
-      description: t('scope.view.outHint', 'Never touched by any scan. Always wins.'),
+      description: t(
+        'scope.view.outHint',
+        'Always wins: no new scan starts, one that is already running may still finish.'
+      ),
       onClick: () => selectView('out'),
       active: view === 'out',
     },

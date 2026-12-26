@@ -86,6 +86,39 @@ func (h *ScopeHandler) addApprovalStatus(r *http.Request, outs []*ScopeTargetRes
 	}
 }
 
+// ExclusionApprovalResponse says who can approve an exclusion that waits.
+type ExclusionApprovalResponse struct {
+	// EligibleApproverCount: members who can approve it (holders of
+	// attack_surface:scope:exclusions:approve who see everything it matches,
+	// except whoever asked for it).
+	EligibleApproverCount int `json:"eligible_approver_count"`
+	// EligibleApprovers names them, only for a caller who may see the
+	// organization's members (team:members:read); otherwise omitted.
+	EligibleApprovers []ActorRef `json:"eligible_approvers,omitempty"`
+}
+
+// exclusionApproval is who can approve those of exclusions that wait, or nil
+// when none waits. A directory failure is logged: the exclusions are saved
+// and still answered.
+func (h *ScopeHandler) exclusionApproval(r *http.Request, exclusions []*scopedom.Exclusion) *ExclusionApprovalResponse {
+	ctx := r.Context()
+	people, waits, err := h.service.WaitingExclusionApprovers(ctx, middleware.MustGetTenantID(ctx), exclusions)
+	if err != nil {
+		h.logger.Warn("scope exclusion approvers", "error", logger.SanitizeError(err))
+		return nil
+	}
+	if !waits {
+		return nil
+	}
+	out := &ExclusionApprovalResponse{EligibleApproverCount: len(people)}
+	if middleware.HasPermission(ctx, permission.MembersRead.String()) {
+		for _, a := range people {
+			out.EligibleApprovers = append(out.EligibleApprovers, ActorRef{Kind: ActorKindUser, ID: a.UserID, Name: a.Name})
+		}
+	}
+	return out
+}
+
 // SelfApproveScopeTargetRequest is an owner's approval of their own entry.
 type SelfApproveScopeTargetRequest struct {
 	// Reason is why the entry may take effect without a second person.

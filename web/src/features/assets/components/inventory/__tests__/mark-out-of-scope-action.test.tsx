@@ -42,6 +42,7 @@ beforeEach(() => {
   api.post.mockReset()
   toast.success.mockReset()
   toast.error.mockReset()
+  toast.warning.mockReset()
   perms.scope = true
   perms.assets = true
   perms.del = true
@@ -64,9 +65,27 @@ function previewFor(body: { items: { exclusion_type: string; pattern: string }[]
 describe('MarkOutOfScopeAction', () => {
   const created = {
     results: [
-      { exclusion_type: 'domain', pattern: 'a.cdn.example.net', result: 'created', id: 'x1' },
-      { exclusion_type: 'domain', pattern: 'b.cdn.example.net', result: 'exists', id: 'x0' },
-      { exclusion_type: 'ip_address', pattern: '203.0.113.9', result: 'created', id: 'x2' },
+      {
+        exclusion_type: 'domain',
+        pattern: 'a.cdn.example.net',
+        result: 'created',
+        status: 'active',
+        id: 'x1',
+      },
+      {
+        exclusion_type: 'domain',
+        pattern: 'b.cdn.example.net',
+        result: 'exists',
+        status: 'active',
+        id: 'x0',
+      },
+      {
+        exclusion_type: 'ip_address',
+        pattern: '203.0.113.9',
+        result: 'created',
+        status: 'active',
+        id: 'x2',
+      },
     ],
     created: 2,
     existing: 1,
@@ -121,6 +140,73 @@ describe('MarkOutOfScopeAction', () => {
       asset_ids: ['1', '2'],
       state: 'automatic',
     })
+  })
+
+  // docs/specs/out-of-scope-waiting.md: a request is never shown as done.
+  it('waits for approval: says so, that scans can still reach it, and who can approve', async () => {
+    perms.del = false
+    api.post.mockImplementation(async (url: string, body: never) => {
+      if (url.endsWith('/bulk/preview')) return previewFor(body)
+      if (url.endsWith('/exclusions/bulk'))
+        return {
+          results: [
+            {
+              exclusion_type: 'domain',
+              pattern: 'a.cdn.example.net',
+              result: 'created',
+              status: 'pending',
+              id: 'x1',
+            },
+            {
+              exclusion_type: 'domain',
+              pattern: 'b.cdn.example.net',
+              result: 'exists',
+              status: 'inactive',
+              id: 'x0',
+            },
+            {
+              exclusion_type: 'ip_address',
+              pattern: '203.0.113.9',
+              result: 'exists',
+              status: 'active',
+              id: 'x2',
+            },
+          ],
+          created: 1,
+          existing: 2,
+          refused: 0,
+          approval: { eligible_approver_count: 1, eligible_approvers: [{ name: 'Alex Example' }] },
+        }
+      if (url.endsWith('/candidates/decisions'))
+        return { decided: [{ asset_id: '1' }, { asset_id: '2' }], not_found: [] }
+      return {}
+    })
+    const onDone = vi.fn()
+    render(<MarkOutOfScopeAction selected={selection} onDone={onDone} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Mark out of scope' }))
+    await userEvent.click(screen.getByRole('radio', { name: /Do not scan/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+    await waitFor(() => expect(onDone).toHaveBeenCalled())
+    expect(toast.success).not.toHaveBeenCalled()
+    const [message, opts] = toast.warning.mock.calls[0]
+    expect(message).toBe(
+      'Not in effect yet: 1 entry waits for approval. 1 already out of scope. 1 already on the list but not in effect'
+    )
+    expect(opts.description).toContain('Scans can still reach it until somebody approves.')
+    expect(opts.description).toContain('Can approve: Alex Example.')
+    expect(opts.description).toContain('change that on the Scope page.')
+    expect(opts.description).toContain('To withdraw the request, ask an administrator.')
+
+    // Marked not ours one by one as well: the scan gate leaves those out, so
+    // the notice must not say that scans still reach them.
+    toast.warning.mockReset()
+    await userEvent.click(screen.getByRole('button', { name: 'Mark out of scope' }))
+    await userEvent.click(screen.getByRole('radio', { name: /Not ours/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+    await waitFor(() => expect(toast.warning).toHaveBeenCalled())
+    const { description } = toast.warning.mock.calls[0][1]
+    expect(description).toContain('2 marked not ours: no new active scan starts on them.')
+    expect(description).not.toContain('Scans can still reach it')
   })
 
   it('critical, P0 or KEV findings: the confirm is required and sent; do not scan needs none', async () => {
