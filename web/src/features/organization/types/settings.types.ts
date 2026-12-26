@@ -344,7 +344,14 @@ export interface LastModelChangeResponse {
     findings_lowered: number
     deadlines_tightened: number
     /** The most urgent ones the reader may see; assets_total counts them all. */
-    assets: { id: string; name: string; priority_class: string; open_findings: number }[]
+    assets: {
+      id: string
+      name: string
+      priority_class: string
+      open_findings: number
+      /** The exposure on record: never public, although the asset was reached. */
+      exposure: string
+    }[]
     assets_total: number
   } | null
 }

@@ -757,7 +757,7 @@ func (r *ScoringRepository) tenantIDs(ctx context.Context) ([]string, error) {
 }
 
 // lastModelChangeAssets bounds the list of assets behind a model change.
-const lastModelChangeAssets = 20
+const lastModelChangeAssets = 5
 
 // LastModelChange returns what the newest priority model did to the tenant's
 // open findings, nil when it has not ranked any. The counts are the
@@ -783,11 +783,11 @@ func (r *ScoringRepository) LastModelChange(ctx context.Context, tenantID shared
 		cond, args = scoped, append(args, scopeArgs...)
 	}
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT a.id, a.name, COALESCE(min(f.priority_class), ''), count(*), count(*) OVER ()
+		SELECT a.id, a.name, COALESCE(min(f.priority_class), ''), count(*), a.exposure, count(*) OVER ()
 		FROM assets a JOIN findings f ON f.tenant_id = a.tenant_id AND f.asset_id = a.id AND `+vulnerability.OpenStatusSQL("f.status")+`
 		WHERE a.tenant_id = $1 AND a.deleted_at IS NULL AND NOT out_of_scope_hides(a.out_of_scope_kind)
 			AND a.is_internet_accessible AND a.exposure <> 'public' AND `+cond+`
-		GROUP BY a.id, a.name
+		GROUP BY a.id, a.name, a.exposure
 		ORDER BY min(f.priority_class) NULLS LAST, count(*) DESC, a.name, a.id
 		LIMIT $2`, args...)
 	if err != nil {
@@ -799,7 +799,7 @@ func (r *ScoringRepository) LastModelChange(ctx context.Context, tenantID shared
 			a  scoring.ModelChangeAsset
 			id string
 		)
-		if err := rows.Scan(&id, &a.Name, &a.Class, &a.OpenFindings, &c.AssetsTotal); err != nil {
+		if err := rows.Scan(&id, &a.Name, &a.Class, &a.OpenFindings, &a.Exposure, &c.AssetsTotal); err != nil {
 			return nil, fmt.Errorf("scan asset of the last model change: %w", err)
 		}
 		if a.ID, err = shared.IDFromString(id); err != nil {

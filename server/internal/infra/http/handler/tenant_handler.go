@@ -3694,6 +3694,7 @@ func (h *TenantHandler) GetLastModelChange(w http.ResponseWriter, r *http.Reques
 		Name         string `json:"name"`
 		Class        string `json:"priority_class"`
 		OpenFindings int    `json:"open_findings"`
+		Exposure     string `json:"exposure"`
 	}
 	type change struct {
 		ID                 int64         `json:"id"`
@@ -3722,7 +3723,7 @@ func (h *TenantHandler) GetLastModelChange(w http.ResponseWriter, r *http.Reques
 				RaisedToP0: c.RaisedToP0, Lowered: c.Lowered, DeadlinesTightened: c.DeadlinesTightened,
 				Assets: make([]changeAsset, 0, len(c.Assets)), AssetsTotal: c.AssetsTotal}
 			for _, a := range c.Assets {
-				resp.Change.Assets = append(resp.Change.Assets, changeAsset{ID: a.ID.String(), Name: a.Name, Class: a.Class, OpenFindings: a.OpenFindings})
+				resp.Change.Assets = append(resp.Change.Assets, changeAsset{ID: a.ID.String(), Name: a.Name, Class: a.Class, OpenFindings: a.OpenFindings, Exposure: a.Exposure})
 			}
 		}
 	}

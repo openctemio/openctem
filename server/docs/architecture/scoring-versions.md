@@ -299,7 +299,8 @@ or removes it (a test refuses to forget it).
 After the upgrade, Settings, Risk scoring shows an administrator what the model
 did (`GET /tenants/{tenant}/settings/risk-scoring/last-model-change`,
 `settings:read`): the counts of `scoring_change_impacts` and the assets behind
-it, most urgent first, then most findings: five at once, up to 20 on demand.
+it, most urgent first, then most findings: the first five, and a link to the
+asset list with the same condition for all of them.
 It is the last section of the page; the summary of a new model says so. The
 number of new P0 links to the list of these findings. The counts are the
 organization's; assets outside the reader's data scope are neither named nor

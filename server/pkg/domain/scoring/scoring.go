@@ -230,4 +230,5 @@ type ModelChangeAsset struct {
 	Name         string
 	Class        string // the most urgent class of its open findings
 	OpenFindings int
+	Exposure     string // as recorded, never public
 }

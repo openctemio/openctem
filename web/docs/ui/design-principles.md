@@ -26,7 +26,14 @@ _Ask: can a newcomer say after five seconds what this page tells them?_
 One main button, one row of tabs, the full width for the main content. Details open
 over the page when asked for. We never squeeze a second thing in beside the first.
 
-_Ask: what can go one step away without anybody missing it?_
+The width is there to be used. A figure stands next to its label, and figures that
+belong together stand side by side, never one per row with the number at the far
+edge. A list takes the whole width of its section. Choices that need a line of
+explanation stand in a grid. Only a control, such as a switch or a button, may sit at
+the end of its row.
+
+_Ask: what can go one step away without anybody missing it? Is one side of the
+section empty while the other is squeezed?_
 
 ### 3. What stays the same stays still
 

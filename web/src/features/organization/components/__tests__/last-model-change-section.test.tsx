@@ -77,7 +77,7 @@ describe('last change of the priority model', () => {
     expect(rows()).toBe(5)
     expect(screen.getByRole('link', { name: 'See all 200 assets' })).toHaveAttribute(
       'href',
-      '/assets?internet_facing=true&has_findings=true&exposure=restricted%2Cprivate%2Cisolated%2Cunknown'
+      '/assets?internet_facing=true&has_findings=true&exposures=restricted%2Cprivate%2Cisolated%2Cunknown'
     )
   })
 
