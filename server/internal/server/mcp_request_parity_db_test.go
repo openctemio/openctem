@@ -134,16 +134,16 @@ func TestMCP_RequestThroughAnApplicationEqualsTheWeb(t *testing.T) {
 	}{{"fixer", true}, {"fix_lead", true}, {"member", true}, {"viewer", false}} {
 		t.Run(c.role, func(t *testing.T) {
 			p := r.person(r.tenantA, r.slugA, c.role, both...)
-			web, agent := r.seedFinding(r.tenantA, r.assetIn), r.seedFinding(r.tenantA, r.assetIn)
+			web, app := r.seedFinding(r.tenantA, r.assetIn), r.seedFinding(r.tenantA, r.assetIn)
 			webCode, webBody := r.call(p.web, http.MethodPost, "/api/v1/findings/"+web+"/approvals", body)
-			_, out := r.appCall(p, "propose_finding_status", args(agent))
+			_, out := r.appCall(p, "propose_finding_status", args(app))
 			if got := webCode == http.StatusCreated; got != c.may {
 				t.Fatalf("web: %d %.300s, want allowed %v", webCode, webBody, c.may)
 			}
 			if got := strings.Contains(out, `\"status\":\"proposed\"`); got != c.may {
 				t.Fatalf("application: %.400s, want allowed %v", out, c.may)
 			}
-			fromWeb, fromApp := r.requests(web), r.requests(agent)
+			fromWeb, fromApp := r.requests(web), r.requests(app)
 			if !c.may {
 				if len(fromWeb)+len(fromApp) != 0 {
 					t.Fatalf("filed without the right: %v %v", fromWeb, fromApp)
@@ -162,12 +162,12 @@ func TestMCP_RequestThroughAnApplicationEqualsTheWeb(t *testing.T) {
 				t.Fatalf("web %+v, application %+v: want equal and pending", fromWeb[0], fromApp[0])
 			}
 			var status string
-			if err := r.db.QueryRowContext(context.Background(), `SELECT status FROM findings WHERE id = $1`, agent).Scan(&status); err != nil || status == "false_positive" {
+			if err := r.db.QueryRowContext(context.Background(), `SELECT status FROM findings WHERE id = $1`, app).Scan(&status); err != nil || status == "false_positive" {
 				t.Fatalf("finding status %q, %v: the request must change nothing", status, err)
 			}
 			// Nothing else opened: neither other moves nor other people's findings.
 			for _, st := range []string{"in_progress", "fix_applied", "resolved"} {
-				a := args(agent)
+				a := args(app)
 				a["status"] = st
 				if _, out := r.appCall(p, "propose_finding_status", a); !strings.Contains(out, "invalid_argument") {
 					t.Errorf("%s: %.300s", st, out)
@@ -235,6 +235,6 @@ func TestMCP_RequestKeepsTwoPeopleAndDataScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	if code, body := r.call(owner.web, http.MethodPost, "/api/v1/approvals/"+id+"/approve", nil); code < 400 || r.requests(other)[0].status != "pending" {
-		t.Fatalf("the owner approves their own agent's request: %d %.300s", code, body)
+		t.Fatalf("the owner approves their own application's request: %d %.300s", code, body)
 	}
 }

@@ -105,8 +105,14 @@ The scope `mcp:findings.propose` stands for both permissions. Its text on the co
 | R3, R4 | `internal/server`: `TestMCP_RequestKeepsTwoPeopleAndDataScope` |
 | R5 | `internal/infra/http/handler`: `TestProposeForAPersonWhoMayOnlyAskForADecision`; `pkg/domain/mcpoauth`: `TestScopesFor` |
 | R6 | `internal/infra/http/handler`: `TestProposeAsksForTheScopeOfWhoeverMayRequest` |
+<<<<<<< HEAD
 | R7, R8 | `internal/infra/http/handler`: `TestEveryRouteHasAnAgentDecision`, `TestAgentRouteListRefusesMistakes` |
 | R9, R10, R11, R12 | `internal/server`: `TestMCP_FindingPartsStayInsideWhatTheCallerMayRead` |
 | R10 to R13 | `internal/infra/http/handler`: `TestGetFindingReadsNoPartOfAHiddenFinding`, `TestGetFindingNamesWhatItLeavesOut`, `TestGetFindingKeepsTheRestWhenAPartFails` |
 | R14, R15 | `internal/server`: `TestMCP_ListFindingsCountsWhatThePageLeavesOut`; `internal/infra/http/handler`: `TestListFindingsHasThePageDefaultsForAConnectedApplication` |
 | R16, R17, R18 | `internal/server`: `TestMCP_MyWorkEqualsTheInbox`; `internal/infra/http/handler`: `TestMyWorkSince` |
+||||||| 8abc3e8afc
+| R7, R8 | `internal/infra/http/handler`: `TestEveryRouteHasAnAgentDecision`, `TestAgentRouteListRefusesMistakes` |
+=======
+| R7, R8 | `internal/infra/http/handler`: `TestEveryRouteHasAnAIAgentDecision`, `TestAgentRouteListRefusesMistakes` |
+>>>>>>> fix/mcp-request-permission
