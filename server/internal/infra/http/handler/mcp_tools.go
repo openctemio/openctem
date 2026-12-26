@@ -443,21 +443,21 @@ func (h *MCPHandler) toolListFindings(ctx context.Context, tenantID string, raw 
 		// changes also needs the findings that were closed.
 		return h.listFindings(ctx, tenantID, a)
 	}
-	return h.listFindingsAsPage(ctx, tenantID, a)
+	return h.listFindingsAsPage(ctx, tenantID, &a)
 }
 
 // listFindingsAsPage is the list a person sees on the Findings page: its
 // default filters where the arguments leave them open, and in left_out how
-// many findings those leave out.
-func (h *MCPHandler) listFindingsAsPage(ctx context.Context, tenantID string, a findingListArgs) (any, error) {
+// many findings those leave out. a holds the filters it used afterwards.
+func (h *MCPHandler) listFindingsAsPage(ctx context.Context, tenantID string, a *findingListArgs) (map[string]any, error) {
 	anyState := a.State == ""
-	d := applyListDefault(&a, h.includesInformational(ctx, tenantID))
+	d := applyListDefault(a, h.includesInformational(ctx, tenantID))
 	d.closed = anyState && a.State != ""
-	res, err := h.listFindings(ctx, tenantID, a)
+	res, err := h.listFindings(ctx, tenantID, *a)
 	if err != nil {
 		return nil, err
 	}
-	return res, h.addLeftOut(ctx, tenantID, a, d, res)
+	return res, h.addLeftOut(ctx, tenantID, *a, d, res)
 }
 
 // queryFindings runs the findings list as the caller, without what AI

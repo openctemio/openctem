@@ -322,12 +322,12 @@ func TestAIWorker_OversizeBundleIsFittedNotSentOversize_DB(t *testing.T) {
 	a := h.aiAgentOnWorkers("triage")
 	f := h.findingFor(a, "high")
 	// Free-text fields are capped at 10 KB in the bundle, but '<' takes six
-	// bytes once encoded; with a long priority reason the bundle passes the
-	// job's limit.
+	// bytes once encoded: with enough long fields the bundle passes the job's
+	// limit.
 	h.exec(`UPDATE findings SET description = repeat('<', 10000), snippet = repeat('<', 5000),
 		cwe_ids = ARRAY[repeat('<', 10000)], owasp_ids = ARRAY[repeat('<', 10000)],
 		compliance_impact = ARRAY[repeat('<', 10000)], priority_class = 'P1',
-		priority_class_reason = repeat('reachable from the internet; ', 12000) WHERE id = $1`, f)
+		priority_class_reason = repeat('<', 10000) WHERE id = $1`, f)
 	d, err := h.ask(a, h.org, f)
 	if err != nil {
 		t.Fatal(err)
