@@ -26,7 +26,7 @@
   "assistant.card.model.title": "The AI model is not available",
   "assistant.card.noModel.title": "No AI model is set up",
   "assistant.card.off.title": "Your organization has turned this off",
-  "assistant.card.offline.hint": "Your question is kept until you are online.",
+  "assistant.card.offline.hint": "Ask again when you are online.",
   "assistant.card.offline.title": "The connection was lost",
   "assistant.card.other.hint": "Ask again.",
   "assistant.card.other.title": "Something went wrong",
