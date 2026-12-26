@@ -201,3 +201,57 @@ for (const width of [1440, 390]) {
     })
   })
 }
+
+test(
+  'the button pressed on the way out: the window stays and has the focus',
+  { tag: ['@shell'] },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await withAssistant(page)
+    await page.goto('/findings')
+    const button = page.locator('[data-slot="ask-button"]')
+    await button.click()
+    await expect(page.locator(WINDOW)).toBeVisible()
+    await page.waitForTimeout(600)
+    await page.keyboard.press('Escape')
+    await expect(page.locator(WINDOW)).toHaveCount(0)
+
+    // In the first frame of the way out, on what lies under the pointer there: a
+    // press sent from the test could arrive after its 140 ms.
+    await page.evaluate(() => {
+      const press = { on: '', same: false }
+      Object.assign(window, { __press: press })
+      const look = () => {
+        const leaving = document.querySelector(
+          '[data-slot="assistant-window"][data-state="closed"]'
+        )
+        if (!leaving) return requestAnimationFrame(look)
+        const r = document.querySelector('[data-slot="ask-button"]')!.getBoundingClientRect()
+        const hit = document
+          .elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
+          ?.closest<HTMLElement>('button')
+        press.on = hit?.dataset.slot ?? 'nothing'
+        hit?.focus()
+        hit?.click()
+        requestAnimationFrame(() => {
+          press.same = leaving.isConnected && leaving.getAttribute('data-state') === 'open'
+        })
+      }
+      requestAnimationFrame(look)
+    })
+    await button.click()
+    await expect(page.locator(WINDOW)).toBeVisible()
+    await page.keyboard.press('Escape')
+    const pressed = () =>
+      page.evaluate(() => (window as unknown as { __press: { on: string; same: boolean } }).__press)
+    await expect.poll(pressed).toEqual({ on: 'ask-button', same: true })
+    // Longer than both motions: it is still there, open, with the focus inside.
+    await page.waitForTimeout(600)
+    await expect(page.locator(WINDOW)).toHaveAttribute('data-state', 'open')
+    expect(
+      await page.locator(WINDOW).evaluate((el) => el.contains(document.activeElement)),
+      'the focus is in the window'
+    ).toBe(true)
+    await expect(button).not.toBeFocused()
+  }
+)
