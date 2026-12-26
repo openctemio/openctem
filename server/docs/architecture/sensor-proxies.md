@@ -49,7 +49,13 @@ as not confirmed. The default pool carries public targets only, whatever the
 answer. An answer that lets internal targets through is in the audit log with
 severity high. The console asks for a new pool, when a sensor first uses an
 unanswered one, and on the pool and the sensor while one is in use; it never
-chooses an answer. Spec:
+chooses an answer. The API refuses to name an unanswered pool for another sensor
+(`409 PROXY_POOL_REACH_UNANSWERED`), and refuses a list that adds a proxy at a
+public address, or one given by name, to a pool that carries every target
+without the answer in the same request (`409 PROXY_POOL_REACH_CONFIRM`). For a
+pool that was in use before the update, the people who may change pools get one
+notice (`ProxyPoolReachNoticeController`, hourly; `proxy_pools.reach_notice_at`).
+Spec:
 [proxy-pool-destination.md](../specs/proxy-pool-destination.md).
 
 ## Data model (migration `sensor_proxy_pools`)

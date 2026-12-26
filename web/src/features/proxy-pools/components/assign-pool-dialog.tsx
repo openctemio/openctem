@@ -19,6 +19,7 @@ import { KeyValueList } from '@/features/shared'
 import { getErrorMessage } from '@/lib/api/error-handler'
 
 import { invalidateProxyPools, updateProxyPool, useScannerAddresses } from '../api/use-proxy-pools'
+import { isReachUnansweredError } from '../lib/errors'
 import { reachFacts, suggestsInternet } from '../lib/reach'
 import type { ProxyPool, ProxyReach } from '../types'
 import { ReachField } from './reach-field'
@@ -80,6 +81,8 @@ export function AssignPoolDialog({
       const why = getErrorMessage(e, t('proxyPools.reach.tryAgain', 'Try again.'))
       setFailed(`${what} ${why}`)
       setSaving(false)
+      // The answer no longer counts: the next press sends it again.
+      if (isReachUnansweredError(e)) setSaved(null)
       // The page behind shows the answer that was saved.
       void invalidateProxyPools()
     }

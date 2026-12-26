@@ -128,6 +128,10 @@ type UpdateProxyPoolRequest struct {
 // ReplaceProxyEndpointsRequest is a pasted endpoint list.
 type ReplaceProxyEndpointsRequest struct {
 	Text string `json:"text"`
+	// Carries is where the pool leads with this list: public or all. Needed
+	// when the list adds a proxy that may be outside to a pool that also
+	// carries internal targets.
+	Carries *string `json:"carries" enums:"public,all"`
 }
 
 // UpdateProxyEndpointRequest enables, disables or resets an endpoint.
@@ -326,7 +330,7 @@ func (h *ProxyPoolHandler) Delete(w http.ResponseWriter, r *http.Request) {
 
 // ReplaceEndpoints handles PUT /api/v1/proxy-pools/{id}/endpoints
 // @Summary      Replace a proxy pool's endpoints
-// @Description  A pasted list, one per line; line order is priority. A line whose user information is •••• keeps the stored credentials of the same endpoint.
+// @Description  A pasted list, one per line; line order is priority. A line whose user information is •••• keeps the stored credentials of the same endpoint. PROXY_POOL_REACH_CONFIRM: the list adds a proxy at a public address, or one given by name, to a pool that also carries internal targets; send carries with it.
 // @Tags         Proxy Pools
 // @Accept       json
 // @Produce      json
@@ -337,6 +341,7 @@ func (h *ProxyPoolHandler) Delete(w http.ResponseWriter, r *http.Request) {
 // @Failure      401   {object}  apierror.Error
 // @Failure      403   {object}  apierror.Error
 // @Failure      404   {object}  apierror.Error
+// @Failure      409   {object}  apierror.Error
 // @Security     BearerAuth
 // @Router       /proxy-pools/{id}/endpoints [put]
 func (h *ProxyPoolHandler) ReplaceEndpoints(w http.ResponseWriter, r *http.Request) {
@@ -345,7 +350,7 @@ func (h *ProxyPoolHandler) ReplaceEndpoints(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	actx := buildScanZoneAuditContext(r)
-	p, err := h.service.ReplaceEndpoints(r.Context(), actx.TenantID, chi.URLParam(r, "id"), req.Text, actx)
+	p, err := h.service.ReplaceEndpoints(r.Context(), actx.TenantID, chi.URLParam(r, "id"), req.Text, req.Carries, actx)
 	if err != nil {
 		h.handleError(w, err)
 		return
@@ -416,7 +421,7 @@ func (h *ProxyPoolHandler) ListAssignments(w http.ResponseWriter, r *http.Reques
 
 // SetAssignment handles PUT /api/v1/proxy-pools/assignments/{sensor_id}
 // @Summary      Set a sensor's network path
-// @Description  inherit (the organization default pool, public targets only), direct, or pool (a pool of the organization; the targets its carries value names). Shared sensors cannot be assigned.
+// @Description  inherit (the organization default pool, public targets only), direct, or pool (a pool of the organization; the targets its carries value names). Shared sensors cannot be assigned. PROXY_POOL_REACH_UNANSWERED: nobody said yet where the pool leads; a sensor that uses it already keeps it.
 // @Tags         Proxy Pools
 // @Accept       json
 // @Produce      json
@@ -427,6 +432,7 @@ func (h *ProxyPoolHandler) ListAssignments(w http.ResponseWriter, r *http.Reques
 // @Failure      401       {object}  apierror.Error
 // @Failure      403       {object}  apierror.Error
 // @Failure      404       {object}  apierror.Error
+// @Failure      409       {object}  apierror.Error
 // @Security     BearerAuth
 // @Router       /proxy-pools/assignments/{sensor_id} [put]
 func (h *ProxyPoolHandler) SetAssignment(w http.ResponseWriter, r *http.Request) {

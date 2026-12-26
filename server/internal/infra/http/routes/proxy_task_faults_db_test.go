@@ -85,6 +85,7 @@ func TestProxyTaskFaults_QuarantineAssignedEndpointOnly(t *testing.T) {
 	s := h.newSensor(h.tenantID, "proxy-task")
 	h.reportCaps(s, "net.confined@1", "egress.upstream@1")
 	pool := h.newPool(h.tenantID, "segment", "socks5://10.9.0.1:1080\nsocks5://10.9.0.2:1080", false)
+	h.leads(pool.ID.String(), proxypool.AppliesPublic)
 	if err := h.egress.AssignSensor(ctx, h.tenantID, s.id, proxypool.ModePool, pool.ID.String(), auditapp.AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
@@ -150,6 +151,7 @@ func TestProxyTaskFaults_OtherTenantNeverMovesThePool(t *testing.T) {
 	sA := h.newSensor(h.tenantID, "proxy-a")
 	h.reportCaps(sA, "net.confined@1", "egress.upstream@1")
 	poolA := h.newPool(h.tenantID, "a", "socks5://10.9.0.1:1080", false)
+	h.leads(poolA.ID.String(), proxypool.AppliesPublic)
 	if err := h.egress.AssignSensor(ctx, h.tenantID, sA.id, proxypool.ModePool, poolA.ID.String(), auditapp.AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
@@ -160,6 +162,7 @@ func TestProxyTaskFaults_OtherTenantNeverMovesThePool(t *testing.T) {
 	sB := h.newSensor(tenantB, "proxy-b")
 	h.reportCaps(sB, "net.confined@1", "egress.upstream@1")
 	poolB := h.newPool(tenantB, "b", "socks5://10.9.0.1:1080", false)
+	h.leads(poolB.ID.String(), proxypool.AppliesPublic)
 	if err := h.egress.AssignSensor(ctx, tenantB, sB.id, proxypool.ModePool, poolB.ID.String(), auditapp.AuditContext{}); err != nil {
 		t.Fatal(err)
 	}

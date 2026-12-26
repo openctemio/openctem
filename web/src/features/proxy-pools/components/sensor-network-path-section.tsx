@@ -24,7 +24,7 @@ import {
   useProxyAssignments,
   useProxyPools,
 } from '../api/use-proxy-pools'
-import { describeProxyError } from '../lib/errors'
+import { describeProxyError, isReachUnansweredError } from '../lib/errors'
 import { hostDirectState } from '../lib/host-direct'
 import {
   POOL_PREFIX,
@@ -91,6 +91,11 @@ export function SensorNetworkPathSection({
       await setProxyAssignment(sensorId, pathRequest(next))
       await invalidateProxyPools()
     } catch (e) {
+      const pool = list.find((p) => `${POOL_PREFIX}${p.id}` === next)
+      if (pool && isReachUnansweredError(e)) {
+        setAsking(pool)
+        return
+      }
       toast.error(
         describeProxyError(
           e,

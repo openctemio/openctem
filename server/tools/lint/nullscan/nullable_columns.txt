@@ -1640,6 +1640,7 @@ proxy_endpoints.quarantined_until
 proxy_pools.carries_set_at
 proxy_pools.carries_set_by
 proxy_pools.created_by
+proxy_pools.reach_notice_at
 proxy_sensor_assignments.pool_id
 proxy_sensor_assignments.updated_by
 public_programs.removed_at

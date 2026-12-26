@@ -258,6 +258,9 @@ func (r *ProxyPoolRepository) ReplaceEndpoints(ctx context.Context, p *proxypool
 	if err := lockPool(ctx, tx, p); err != nil {
 		return err
 	}
+	if err := storeAnswer(ctx, tx, p); err != nil {
+		return err
+	}
 	keep := make([]string, 0, len(endpoints))
 	for _, e := range endpoints {
 		keep = append(keep, e.ID.String())
@@ -292,6 +295,29 @@ func lockPool(ctx context.Context, tx *sql.Tx, p *proxypool.Pool) error {
 	}
 	if err != nil {
 		return fmt.Errorf("lock proxy pool: %w", err)
+	}
+	return nil
+}
+
+// storeAnswer writes where the pool leads when a person answered in this
+// change. Otherwise the list was checked against the answer the pool was read
+// with, so a different one stored meanwhile refuses the list. The caller holds
+// the pool's row lock.
+func storeAnswer(ctx context.Context, tx *sql.Tx, p *proxypool.Pool) error {
+	if p.CarriesAnswered() {
+		if _, err := tx.ExecContext(ctx, `UPDATE proxy_pools SET carries = $3, carries_set_at = $4, carries_set_by = $5 WHERE tenant_id = $1 AND id = $2`,
+			p.TenantID.String(), p.ID.String(), p.Carries, p.CarriesSetAt, nullIDString(p.CarriesSetBy)); err != nil {
+			return fmt.Errorf("store where the proxy pool leads: %w", err)
+		}
+		return nil
+	}
+	var carries string
+	if err := tx.QueryRowContext(ctx, `SELECT carries FROM proxy_pools WHERE tenant_id = $1 AND id = $2`,
+		p.TenantID.String(), p.ID.String()).Scan(&carries); err != nil {
+		return fmt.Errorf("read where the proxy pool leads: %w", err)
+	}
+	if carries != p.Carries {
+		return proxypool.ErrReachConfirm
 	}
 	return nil
 }

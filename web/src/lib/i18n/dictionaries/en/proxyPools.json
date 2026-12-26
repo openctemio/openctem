@@ -90,6 +90,7 @@
   "proxyPools.paste.help": "Schemes: http, https, socks5, socks5h (the sensor resolves host names for socks5h too). Order is priority. Credentials are encrypted and write-only: they show as •••• after saving. Keep •••• to keep the stored password, type new ones to replace them, and leave them out for none. A user name or password with \"@\", \":\", \"#\" or \"/\" must be percent-encoded: use Build a line and it does that for you.",
   "proxyPools.paste.label": "Paste proxies, one per line",
   "proxyPools.quarantinedUntil": "until {time}",
+  "proxyPools.reach.again": "You added a proxy that may be outside. Choose again.",
   "proxyPools.reach.all.detail": "For every address, internal ones too.",
   "proxyPools.reach.all.line": "Leads into your network",
   "proxyPools.reach.all.text": "For every address, internal ones too. Also when the proxy has a public address but leads inside.",

@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -146,7 +147,11 @@ func TestProxyEgress_NamedPoolFollowsTheAnswer(t *testing.T) {
 	h.reportCaps(inherits, "net.confined@1", "egress.upstream@1")
 	standard := h.newPool(h.tenantID, "default", "http://10.0.0.6:3128", true)
 	seg := h.newPool(h.tenantID, "segment", "socks5://10.9.0.1:1080", false)
-	h.namePool(h.tenantID, named.id, seg.ID.String())
+	// Named before anybody was asked: the API refuses this now.
+	if _, err := h.db.ExecContext(t.Context(), `INSERT INTO proxy_sensor_assignments (sensor_id, tenant_id, mode, pool_id) VALUES ($1, $2, 'pool', $3)`,
+		named.id, h.tenantID, seg.ID.String()); err != nil {
+		t.Fatal(err)
+	}
 
 	if _, eg := h.claimOne(h.tenantID, named); eg == nil || eg.PoolID != seg.ID.String() || eg.AppliesTo != proxypool.AppliesPublic {
 		t.Fatalf("nobody answered: %+v, want public targets only", eg)
@@ -224,6 +229,71 @@ func TestProxyEgress_JobRecordsItsNetworkPath(t *testing.T) {
 	if got := path(byID); got != want {
 		t.Fatalf("after the pool is deleted: %q, want %q", got, want)
 	}
+}
+
+// A pool needs an answer before another sensor uses it, and again when a proxy
+// that may be outside joins a pool that carries every target.
+func TestProxyPools_AnswerBeforeUse(t *testing.T) {
+	h := newPPHarness(t)
+	a, b := ppCaller{Tenant: h.tenantA}, ppCaller{Tenant: h.tenantB}
+	refused := func(c ppCaller, method, path string, body any, code string) {
+		t.Helper()
+		status, raw := h.do(c, method, path, body)
+		if status != http.StatusConflict || !strings.Contains(raw, code) {
+			t.Fatalf("%s %s = %d %s, want 409 %s", method, path, status, raw, code)
+		}
+	}
+	const pools = "/api/v1/proxy-pools/"
+	p := h.carries(a, http.MethodPost, pools, map[string]any{"name": "ask", "endpoints_text": "http://10.0.0.6:3128"}, http.StatusCreated)
+	assign := pools + "assignments/" + h.sensorA.String()
+	use := map[string]any{"mode": "pool", "pool_id": p.ID}
+
+	refused(a, http.MethodPut, assign, use, "PROXY_POOL_REACH_UNANSWERED")
+	var n int
+	if err := h.db.QueryRowContext(t.Context(), `SELECT count(*) FROM proxy_sensor_assignments WHERE sensor_id = $1`, h.sensorA.String()).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("a refused assignment was stored: %d %v", n, err)
+	}
+	// Direct and inherit never need an answer.
+	h.carries(a, http.MethodPut, assign, map[string]any{"mode": "direct"}, http.StatusOK)
+
+	// A sensor that used the pool before the question keeps it.
+	h.exec(`UPDATE proxy_sensor_assignments SET mode = 'pool', pool_id = $2 WHERE sensor_id = $1`, h.sensorA.String(), p.ID)
+	h.carries(a, http.MethodPut, assign, use, http.StatusOK)
+
+	// Answered: any sensor of the organization.
+	h.exec(`DELETE FROM proxy_sensor_assignments WHERE sensor_id = $1`, h.sensorA.String())
+	h.carries(a, http.MethodPatch, pools+p.ID, map[string]any{"carries": "all"}, http.StatusOK)
+	h.carries(a, http.MethodPut, assign, use, http.StatusOK)
+
+	list := pools + p.ID + "/endpoints"
+	const inside, outside = "http://10.0.0.6:3128\nhttp://10.0.0.7:3128", "http://10.0.0.6:3128\nhttp://198.51.100.9:3128"
+	if got := h.carries(a, http.MethodPut, list, map[string]any{"text": inside}, http.StatusOK); !got.says("all", true) {
+		t.Fatalf("a proxy inside = %+v", got)
+	}
+	before := h.carries(a, http.MethodGet, pools+p.ID, nil, http.StatusOK)
+	refused(a, http.MethodPut, list, map[string]any{"text": outside}, "PROXY_POOL_REACH_CONFIRM")
+	refused(a, http.MethodPut, list, map[string]any{"text": "http://proxy.example.com:3128"}, "PROXY_POOL_REACH_CONFIRM")
+	h.carries(a, http.MethodPut, list, map[string]any{"text": outside, "carries": "both"}, http.StatusBadRequest)
+	h.carries(b, http.MethodPut, list, map[string]any{"text": outside, "carries": "all"}, http.StatusNotFound)
+	after := h.carries(a, http.MethodGet, pools+p.ID, nil, http.StatusOK)
+	if after.Revision != before.Revision {
+		t.Fatalf("a refused list changed the pool: revision %d, was %d", after.Revision, before.Revision)
+	}
+	if got := h.carries(a, http.MethodPut, list, map[string]any{"text": outside, "carries": "all"}, http.StatusOK); !got.says("all", true) || got.Revision <= before.Revision {
+		t.Fatalf("list with the answer = %+v", got)
+	}
+	var severity string
+	if err := h.db.QueryRowContext(t.Context(), `SELECT severity FROM audit_logs WHERE tenant_id = $1 AND resource_id = $2 AND action = 'proxy_pool.endpoints_changed'
+		ORDER BY logged_at DESC, id DESC LIMIT 1`, h.tenantA.String(), p.ID).Scan(&severity); err != nil || severity != "high" {
+		t.Fatalf("severity of the list with the answer = %q (%v), want high", severity, err)
+	}
+	// The same proxies again: no question.
+	h.carries(a, http.MethodPut, list, map[string]any{"text": outside}, http.StatusOK)
+	// The answer can change with the list.
+	if got := h.carries(a, http.MethodPut, list, map[string]any{"text": outside, "carries": "public"}, http.StatusOK); !got.says("public", true) {
+		t.Fatalf("an unchanged list with another answer = %+v", got)
+	}
+	h.carries(a, http.MethodPut, list, map[string]any{"text": outside + "\nhttp://proxy.example.com:3128"}, http.StatusOK)
 }
 
 // Two people change a pool at the same moment. An answer is never lost to a

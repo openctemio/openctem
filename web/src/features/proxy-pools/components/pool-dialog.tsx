@@ -35,7 +35,7 @@ import {
   saveProxyEndpoints,
   updateProxyPool,
 } from '../api/use-proxy-pools'
-import { describeProxyError, isInvalidEndpointError } from '../lib/errors'
+import { describeProxyError, isInvalidEndpointError, isReachConfirmError } from '../lib/errors'
 import { hasNoProxyLines } from '../lib/endpoints-text'
 import { maskPasteText } from '../lib/mask'
 import { suggestsInternet } from '../lib/reach'
@@ -70,6 +70,8 @@ export function PoolDialog({ open, onOpenChange, pool, asDefault = false }: Pool
   const [strategy, setStrategy] = useState<ProxyStrategy>('sticky')
   const [reach, setReach] = useState<ProxyReach | null>(null)
   const [reachError, setReachError] = useState<string | null>(null)
+  // The API asked again: the list adds a proxy that may be outside.
+  const [askAgain, setAskAgain] = useState(false)
   const [text, setText] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -83,8 +85,9 @@ export function PoolDialog({ open, onOpenChange, pool, asDefault = false }: Pool
     setEnabled(pool?.enabled ?? true)
     setStrategy(pool?.strategy ?? 'sticky')
     setText(maskPasteText(pool?.endpoints_text ?? ''))
-    setReach(pool?.carries_confirmed ? pool.carries : null)
+    setReach(!asDefault && pool?.carries_confirmed ? pool.carries : null)
     setReachError(null)
+    setAskAgain(false)
     setError(null)
     setListError(null)
   }, [open, pool, asDefault, defaultName])
@@ -114,7 +117,12 @@ export function PoolDialog({ open, onOpenChange, pool, asDefault = false }: Pool
     const needsName = name.trim() === ''
     // A new pool says where it leads. One from before the question keeps
     // working without an answer, so another change to it is not held up.
-    const needsReach = !asDefault && !pool && !reach
+    const needsReach = !reach && (askAgain || (!asDefault && !pool))
+    // Sent only when answered here: sending it records who said so.
+    const answer =
+      pool && reach && (askAgain || reach !== pool.carries || !pool.carries_confirmed)
+        ? reach
+        : null
     if (needsName) setNameError(t('proxyPools.error.name'))
     if (needsReach) setReachError(t('proxyPools.reach.required', 'Choose where this proxy leads'))
     if (needsProxy) setListError(needsProxyText)
@@ -149,19 +157,19 @@ export function PoolDialog({ open, onOpenChange, pool, asDefault = false }: Pool
           description: description.trim(),
           strategy,
           ...(asDefault ? {} : { enabled }),
-          // Sent only when answered here: sending it records who said so.
-          ...(!asDefault && reach && (reach !== pool.carries || !pool.carries_confirmed)
-            ? { carries: reach }
-            : {}),
+          // With a changed list the answer goes with the list.
+          ...(answer && !changeList ? { carries: answer } : {}),
         }
+        const saveList = () =>
+          answer ? saveProxyEndpoints(pool.id, text, answer) : saveProxyEndpoints(pool.id, text)
         if (pool.enabled && !willBeEnabled) {
           // Turn the pool off before emptying its list: the API refuses an
           // enabled pool without a proxy.
           await updateProxyPool(pool.id, fields)
-          if (changeList) await saveProxyEndpoints(pool.id, text)
+          if (changeList) await saveList()
         } else {
           // The list first: it is the request most likely to be rejected.
-          if (changeList) await saveProxyEndpoints(pool.id, text)
+          if (changeList) await saveList()
           await updateProxyPool(pool.id, fields)
         }
       }
@@ -169,6 +177,14 @@ export function PoolDialog({ open, onOpenChange, pool, asDefault = false }: Pool
       toast.success(t('proxyPools.toast.poolSaved', 'Pool saved'))
       onOpenChange(false)
     } catch (e) {
+      if (isReachConfirmError(e)) {
+        setAskAgain(true)
+        setReach(null)
+        setReachError(
+          t('proxyPools.reach.again', 'You added a proxy that may be outside. Choose again.')
+        )
+        return
+      }
       const msg = describeProxyError(
         e,
         t,
@@ -249,7 +265,7 @@ export function PoolDialog({ open, onOpenChange, pool, asDefault = false }: Pool
                 <Label htmlFor="pool-enabled">{t('proxyPools.field.enabled', 'Enabled')}</Label>
               </div>
             )}
-            {!asDefault && (
+            {(!asDefault || askAgain) && (
               <ReachField
                 value={reach}
                 onChange={(v) => {

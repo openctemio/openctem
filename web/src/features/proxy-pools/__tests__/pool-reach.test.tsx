@@ -22,6 +22,7 @@ let assignments: { sensor_id: string; mode: string; pool_id?: string }[] = []
 const calls: string[] = []
 const updatePool = vi.fn(async (..._a: unknown[]): Promise<unknown> => void calls.push('answer'))
 const setAssignment = vi.fn(async (..._a: unknown[]): Promise<unknown> => void calls.push('assign'))
+const saveList = vi.fn(async (..._a: unknown[]): Promise<unknown> => ({}))
 const createPool = vi.fn(async (..._a: unknown[]): Promise<unknown> => ({}))
 const scannerAddresses = {
   data: {
@@ -45,7 +46,7 @@ vi.mock('../api/use-proxy-pools', () => ({
   invalidateProxyPools: vi.fn(),
   createProxyPool: (...a: unknown[]) => createPool(...a),
   updateProxyPool: (...a: unknown[]) => updatePool(...a),
-  saveProxyEndpoints: vi.fn(),
+  saveProxyEndpoints: (...a: unknown[]) => saveList(...a),
   setProxyAssignment: (...a: unknown[]) => setAssignment(...a),
 }))
 let perms: string[] = []
@@ -229,6 +230,13 @@ describe('choosing a pool for a sensor', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
+  it('asks when the server says that nobody answered', async () => {
+    pools = [pool({ carries_confirmed: true })]
+    setAssignment.mockRejectedValueOnce(new ApiClientError('x', 'PROXY_POOL_REACH_UNANSWERED', 409))
+    await choosePool()
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+  })
+
   it('asks on the sensor that already uses an unanswered pool', () => {
     pools = [pool({ carries: 'all', assigned_sensors: 1 })]
     assignments = [{ sensor_id: 's1', mode: 'pool', pool_id: 'p2' }]
@@ -304,6 +312,36 @@ describe('the pool dialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(updatePool).toHaveBeenCalled())
     expect(updatePool.mock.calls[0][1]).not.toHaveProperty('carries')
+  })
+
+  it('asks again when the added proxy may be outside, and sends the answer with the list', async () => {
+    const confirm = new ApiClientError('x', 'PROXY_POOL_REACH_CONFIRM', 409)
+    for (const asDefault of [false, true]) {
+      saveList.mockReset().mockRejectedValueOnce(confirm)
+      updatePool.mockClear()
+      const { unmount } = open(pool({ carries: 'all', carries_confirmed: true }), asDefault)
+      fireEvent.change(screen.getByTestId('proxy-paste-list'), {
+        target: { value: 'http://198.51.100.9:3128' },
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+      expect(await screen.findByText(/may be outside/)).toBeInTheDocument()
+      expect(updatePool).not.toHaveBeenCalled()
+      for (const r of screen.getAllByRole('radio')) expect(r).not.toBeChecked()
+
+      // Without a choice it stays asked.
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled())
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+      expect(saveList).toHaveBeenCalledTimes(1)
+
+      fireEvent.click(screen.getByRole('radio', { name: NETWORK }))
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+      await waitFor(() =>
+        expect(saveList).toHaveBeenLastCalledWith('p2', 'http://198.51.100.9:3128', 'all')
+      )
+      await waitFor(() => expect(updatePool).toHaveBeenCalled())
+      expect(updatePool.mock.calls[0][1]).not.toHaveProperty('carries')
+      unmount()
+    }
   })
 
   it('does not ask about the organization default', () => {

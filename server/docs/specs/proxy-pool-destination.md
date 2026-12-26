@@ -51,6 +51,16 @@ once, and jobs should follow the answer.
 - **R12.** Before a sensor uses an unanswered pool, the console shows the proxy
   addresses, where they were seen to go out, and where the sensor goes out. What
   is not known is shown as not known.
+- **R13.** The API refuses to name a pool nobody answered for to another sensor
+  (`409 PROXY_POOL_REACH_UNANSWERED`). A sensor that already uses the pool keeps
+  it, and sending that assignment again is accepted.
+- **R14.** Adding a proxy at a public address, or one given by name, to a pool
+  that carries every target needs the answer again in the same request
+  (`409 PROXY_POOL_REACH_CONFIRM`). Nothing is saved without it. Removing,
+  reordering or relabelling proxies, and adding one at an internal address, does not.
+- **R15.** People who may change proxy pools get one notice for each pool that a
+  sensor uses and nobody answered for. It is sent once, to active members of
+  that organization, never to a service account.
 - **R16.** A change to another field never sets back an answer given meanwhile.
   Of two answers at once the later one stands, both are in the audit log, and
   the revision of the pool never goes back.
@@ -101,6 +111,16 @@ once, and jobs should follow the answer.
     press repeats only the assignment.
 19. **Other change** (R11): Given an unanswered pool in use, when its name
     changes, then no answer is sent.
+20. **Assign without an answer** (R13): Then 409, and the sensor keeps its path.
+21. **Assignment sent again** (R13): Given a sensor that used the pool before the
+    update, then it is accepted.
+22. **New proxy outside** (R14): Given a pool that carries every target, when a
+    proxy at a public address is added without the answer, then 409 and the list
+    is unchanged; with the answer, both are saved.
+23. **New proxy inside** (R14): Then no question.
+24. **Notice** (R15): Given a used, unanswered pool, when the check runs twice,
+    then each person who may change pools gets one notice, and nobody in another
+    organization does.
 25. **Two people** (R16): Given one person opened the pool before another
     answered, when the first saves a new name, then the answer stays. When both
     answer, then the later answer stands with a new revision.
@@ -125,6 +145,8 @@ once, and jobs should follow the answer.
   the row, so no way to create a pool can skip it.
 - Migration `command_network_path`: two nullable columns on `commands` without a
   default, so no table rewrite.
+- Migration `proxy_pool_reach_notice`: one nullable column on `proxy_pools`, when
+  the notice was sent.
 - Existing data: pools named for a sensor get `carries = all`. Going back to the
   earlier version makes every named pool carry every target again.
 - Size: at most 20 pools per organization. One update by primary key per claimed
@@ -133,11 +155,12 @@ once, and jobs should follow the answer.
 ## Interface
 
 `/api/v1/proxy-pools`: responses gain `carries`, `carries_confirmed` and
-`carries_confirmed_at`; `POST` and `PATCH` accept `carries`.
+`carries_confirmed_at`; `POST`, `PATCH` and `PUT /{id}/endpoints` accept
+`carries`. Two refusals: `409 PROXY_POOL_REACH_UNANSWERED` and
+`409 PROXY_POOL_REACH_CONFIRM`.
 
 ## Out of scope
 
-- The refusal to name an unanswered pool for a sensor in the API: the next change.
 - Showing the recorded path of a job.
 
 ## Known limits
@@ -164,4 +187,6 @@ once, and jobs should follow the answer.
 | R8 | `TestProxyPoolCarriesMigration_DB`, `TestTenantsWithProxyPools_DB` |
 | R9, R10 | `TestCoverage_ClosesOnlyOnTheSameNetworkPath`, `TestInternalRoute`, `TestNetworkPath_AsksForAddressesOnlyWhereTheyDecide_DB` |
 | R11, R12 | `web/src/features/proxy-pools/__tests__/pool-reach.test.tsx` |
-| R16 | `TestProxyPools_AnswerSurvivesAnotherChange_DB`, `TestProxyPools_TwoPeopleAtOnce`, `TestProxyPools_RevisionNeverGoesBack_DB` |
+| R13, R14 | `TestProxyPools_AnswerBeforeUse`, `TestNeedsReachConfirm` |
+| R15 | `TestProxyPoolReachNotices_DB`, `TestNotifyUnanswered` |
+| R16 | `TestProxyPools_AnswerSurvivesAnotherChange_DB`, `TestProxyPools_TwoPeopleAtOnce`, `TestProxyPools_RevisionNeverGoesBack_DB`, `TestProxyPools_ListCheckedAgainstAnotherAnswer_DB` |

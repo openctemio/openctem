@@ -23,6 +23,16 @@ export function isPoolInUseError(err: unknown): boolean {
   return err instanceof ApiClientError && err.statusCode === 409
 }
 
+/** The pool needs an answer to where it leads, before a sensor uses it. */
+export function isReachUnansweredError(err: unknown): boolean {
+  return proxyErrorCode(err) === 'PROXY_POOL_REACH_UNANSWERED'
+}
+
+/** A new proxy may be outside: the list needs the answer again. */
+export function isReachConfirmError(err: unknown): boolean {
+  return proxyErrorCode(err) === 'PROXY_POOL_REACH_CONFIRM'
+}
+
 /** A pool can be tested once a minute: the API answers 429. */
 export function isRateLimitedError(err: unknown): boolean {
   return err instanceof ApiClientError && err.statusCode === 429
