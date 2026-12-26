@@ -28,6 +28,13 @@
 #                        workflows, data files such as quarantine.yml), followed
 #                        transitively. The workflow then runs in full.
 #   ci_other=true|false  another file under .github/ (informational).
+#   console=true|false   what the platform console's suite tests (Console E2E): the
+#                        console (web/console/), the suite's config, the web e2e
+#                        helpers, the shared web code it imports (web/src/ except
+#                        the pages and features it does not import: the list is
+#                        read from its own imports), what its build reads
+#                        (web/package*.json, tsconfig, fonts), or the root
+#                        Makefile and go.work. Unit tests do not count.
 #   web_reads=true|false a web file that Go tests read changed: a path under a
 #                        prefix of .github/api-reads-web.txt (a missing file
 #                        counts every web/ path). API CI then runs ./tests/unit
@@ -54,7 +61,7 @@ set -euo pipefail
 out() { echo "$1=$2" >> "${GITHUB_OUTPUT:-/dev/stdout}"; echo "$1=$2${3:+ ($3)}"; }
 all() {
   local k
-  for k in api_code web_app web_e2e web_i18n i18n_en ci_self ci_other web_reads; do out "$k" true "$1"; done
+  for k in api_code web_app web_e2e web_i18n i18n_en console ci_self ci_other web_reads; do out "$k" true "$1"; done
   out i18n_files ""
   exit 0
 }
@@ -122,16 +129,42 @@ is_docs() {
   return 1
 }
 
-api_code="" web_app="" web_e2e="" web_i18n="" i18n_en="" ci_self="" ci_other="" i18n_files="" web_reads=""
+api_code="" web_app="" web_e2e="" web_i18n="" i18n_en="" ci_self="" ci_other="" i18n_files="" web_reads="" console=""
 web_read_prefixes=()
 if [[ -f .github/api-reads-web.txt ]]; then
   mapfile -t web_read_prefixes < <(grep -vE '^\s*(#|$)' .github/api-reads-web.txt || true)
 else
   web_read_prefixes=(web/)
 fi
+
+# The pages and features of the web app that the console imports, as prefixes
+# (web/src/features/shared, web/src/app/providers). None found: all of them.
+mapfile -t console_uses < <(git grep -hoE "@/(features|app)/[A-Za-z0-9_-]+" -- web/console/src 2>/dev/null \
+  | sed 's#^@/#web/src/#' | sort -u || true)
+(( ${#console_uses[@]} )) || console_uses=(web/src/features web/src/app)
+# is_console <path>: could it change what the console's suite sees?
+is_console() {
+  local u
+  case "$1" in
+    web/*/__tests__/* | web/*.test.ts | web/*.test.tsx) return 1 ;;
+    Makefile | go.work | go.work.sum | web/package.json | web/package-lock.json) return 0 ;;
+    web/console/* | web/playwright.console.config.ts | web/e2e/helpers/*) return 0 ;;
+    # What the console's own config and build scripts read.
+    web/tsconfig.json | web/postcss.config.mjs | web/public/fonts/* | web/scripts/console-fonts.mjs | web/scripts/ensure-generated.mjs) return 0 ;;
+    web/src/features/* | web/src/app/*)
+      for u in "${console_uses[@]}"; do
+        case "$1" in "$u"/* | "$u".*) return 0 ;; esac
+      done
+      return 1 ;;
+    web/src/*) return 0 ;;
+  esac
+  return 1
+}
+
 while IFS= read -r f; do
   [[ -n "$f" ]] || continue
   is_docs "$f" && continue
+  if [[ -z "$console" ]] && is_console "$f"; then console="$f"; fi
   for pre in "${web_read_prefixes[@]}"; do
     if [[ "$f" == "$pre"* ]]; then web_reads=${web_reads:-$f}; break; fi
   done
@@ -151,7 +184,7 @@ while IFS= read -r f; do
 done <<<"$changed"
 
 echo "scope of $range for ${wf:-an unknown workflow}:"
-for k in api_code web_app web_e2e web_i18n i18n_en ci_self ci_other web_reads; do
+for k in api_code web_app web_e2e web_i18n i18n_en console ci_self ci_other web_reads; do
   v="${!k}"
   if [[ -n "$v" ]]; then out "$k" true "$v"; else out "$k" false; fi
 done

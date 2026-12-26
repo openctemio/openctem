@@ -31,6 +31,9 @@ export type ApiCredential = CredentialItem & {
   secret_masked?: string
   /** HMAC of the secret keyed from the platform key: equal = same secret. */
   secret_fingerprint?: string
+  /** The kind of source, apart from its name (`source` is both in one text). */
+  source_type?: string
+  source_name?: string
 }
 
 /**

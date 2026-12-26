@@ -22,6 +22,10 @@ let platformConfigured = true
 let limit = 0
 let used = 0
 const update = vi.fn()
+const limits = { per_hour: 20, per_day: 100, paused: false }
+let autonomy = limits
+const updateAutonomy = vi.fn()
+const mutateAutonomy = vi.fn()
 const mutateSettings = vi.fn()
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
@@ -56,6 +60,11 @@ vi.mock('@/features/ai-triage/components/ai-auto-triage-card', () => ({
 vi.mock('@/features/ai-triage/components/ai-use-cases-section', () => ({
   AIUseCasesSection: () => <p>use-cases-section</p>,
 }))
+vi.mock('@/features/ai-triage/api/use-ai-autonomy', async (orig) => ({
+  ...(await orig<Record<string, unknown>>()),
+  useAIAutonomy: () => ({ data: autonomy, isLoading: false, mutate: mutateAutonomy }),
+  updateAIAutonomy: (...a: unknown[]) => updateAutonomy(...a),
+}))
 vi.mock('@/features/ai-triage/components/ai-agents-section', () => ({
   AIAgentsSection: () => null,
 }))
@@ -80,6 +89,7 @@ describe('Settings > AI', () => {
     vi.clearAllMocks()
     canEdit = true
     settings = { ...base }
+    autonomy = limits
     reason = 'not_enabled'
     platformConfigured = true
     perms = ['ai_knowledge:read', 'audit:read', 'ai_triage:trigger']
@@ -217,5 +227,95 @@ describe('Settings > AI', () => {
     expect(screen.queryByText(/file path, CVE/)).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'What is sent' }))
     expect(screen.getByText(/file path, CVE/)).toBeInTheDocument()
+  })
+
+  it('keeps a typed limit when another tab is opened', async () => {
+    window.history.replaceState(null, '', '/settings/ai?tab=use-cases')
+    render(<AISettingsPage />)
+    const field = await screen.findByLabelText('At most per hour')
+    await userEvent.clear(field)
+    await userEvent.type(field, '7')
+    await userEvent.click(screen.getByRole('tab', { name: 'Provider' }))
+    expect(screen.getAllByRole('region', { name: 'Unsaved changes' })).toHaveLength(1)
+    await userEvent.click(screen.getByRole('tab', { name: 'Use cases' }))
+    expect(screen.getByLabelText('At most per hour')).toHaveValue(7)
+  })
+
+  describe('one Save for the source and a limit', () => {
+    const bar = () => screen.queryByRole('region', { name: 'Unsaved changes' })
+    const save = () => userEvent.click(screen.getByRole('button', { name: /save changes/i }))
+    const limit = () => screen.getByLabelText('At most per hour')
+    const typeLimit = async (value: string) => {
+      await userEvent.click(screen.getByRole('tab', { name: 'Use cases' }))
+      await userEvent.clear(limit())
+      await userEvent.type(limit(), value)
+    }
+    /** The page, where a saved value shows only a while after the answer. */
+    const open = () => {
+      const view = render(<AISettingsPage />)
+      const later = (show: (next: never) => void) => async (next: never) => {
+        await new Promise((done) => setTimeout(done, 20))
+        show(next)
+        view.rerender(<AISettingsPage />)
+      }
+      mutateSettings.mockImplementation(later((next) => (settings = next)))
+      mutateAutonomy.mockImplementation(later((next) => (autonomy = next)))
+      update.mockImplementation(async (v: object) => ({ ...settings, ...v }))
+      updateAutonomy.mockImplementation(async (v: object) => v)
+    }
+
+    it('stores both, one after the other', async () => {
+      open()
+      await userEvent.click(screen.getByRole('radio', { name: /^Off/ }))
+      await typeLimit('7')
+      await save()
+      await waitFor(() =>
+        expect(updateAutonomy).toHaveBeenCalledWith(expect.objectContaining({ per_hour: 7 }))
+      )
+      expect(update).toHaveBeenCalledWith({ source: 'off' })
+      expect(update.mock.invocationCallOrder[0]).toBeLessThan(
+        updateAutonomy.mock.invocationCallOrder[0]!
+      )
+      await waitFor(() => expect(bar()).toBeNull())
+    })
+
+    it('no longer lists what was stored when the next one fails', async () => {
+      open()
+      updateAutonomy.mockRejectedValue(new Error('no'))
+      await userEvent.click(screen.getByRole('radio', { name: /^Off/ }))
+      await typeLimit('7')
+      await save()
+      await waitFor(() => expect(updateAutonomy).toHaveBeenCalled())
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: /save changes/i })).toBeEnabled()
+      )
+      await userEvent.click(screen.getByRole('button', { name: 'What changes' }))
+      const listed = screen.getAllByRole('listitem').map((l) => l.textContent)
+      expect(listed).toHaveLength(1)
+      expect(listed).not.toContain('AI source')
+      expect(limit()).toHaveValue(7)
+    })
+
+    it('stores nothing while the source is incomplete, and goes to its field', async () => {
+      settings = {
+        ...base,
+        source: 'own',
+        provider: 'openai_compatible',
+        base_url: 'https://llm.example.com/v1',
+        model: 'm',
+      }
+      window.history.replaceState(null, '', '/settings/ai?tab=use-cases')
+      open()
+      await typeLimit('7')
+      await userEvent.click(screen.getByRole('tab', { name: 'Provider' }))
+      await userEvent.clear(screen.getByLabelText('Model'))
+      await userEvent.click(screen.getByRole('tab', { name: 'Use cases' }))
+      await save()
+      await waitFor(() => expect(screen.getByLabelText('Model')).toHaveFocus())
+      expect(screen.getByRole('tab', { name: 'Provider' })).toHaveAttribute('aria-selected', 'true')
+      expect(screen.getByText('Choose a model.')).toBeInTheDocument()
+      expect(update).not.toHaveBeenCalled()
+      expect(updateAutonomy).not.toHaveBeenCalled()
+    })
   })
 })
