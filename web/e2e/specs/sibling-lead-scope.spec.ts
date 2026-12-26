@@ -22,8 +22,8 @@ const LISTS: { page: string; api: RegExp }[] = [
   { page: '/remediation/tasks', api: /^\/api\/v1\/remediation\/tasks$/ },
 ]
 
-/** The total of the page's own list answer, and the number its lead shows. */
-async function leadAndList(page: Page, path: string, api: RegExp) {
+/** The total of the page's own list answer. */
+async function listTotal(page: Page, path: string, api: RegExp) {
   const answer = page.waitForResponse(
     (r) => {
       const url = new URL(r.url())
@@ -41,7 +41,12 @@ async function leadAndList(page: Page, path: string, api: RegExp) {
   await page.goto(path)
   const response = await answer
   expect(response.status(), `${path}: this person may read the list`).toBe(200)
-  const total = ((await response.json()) as { total: number }).total
+  return ((await response.json()) as { total: number }).total
+}
+
+/** The same, and the number the page's lead shows. */
+async function leadAndList(page: Page, path: string, api: RegExp) {
+  const total = await listTotal(page, path, api)
   const count = page.locator('main [data-slot="page-lead"] [data-slot="list-count"]')
   await expect(count).toHaveText(/\d/, { timeout: 30_000 })
   // The number drawn; the sentence for assistive technology repeats it.
@@ -76,8 +81,9 @@ test.describe('Lead figures of a member', { tag: ['@assets', '@scans'] }, () => 
     const state = page.locator('main [data-slot="page-lead-state"]')
     await expect(state).toContainText('without an owner', { timeout: 30_000 })
     const noOwner = Number(((await state.textContent()) ?? '').replace(/\D/g, ''))
-    const listed = await leadAndList(page, '/assets/attention/no-owner', /^\/api\/v1\/assets$/)
-    expect.soft(noOwner, 'without an owner: the total of its list').toBe(listed.total)
+    // That page's own lead counts reasons, or says that nothing needs attention.
+    const listed = await listTotal(page, '/assets/attention/no-owner', /^\/api\/v1\/assets$/)
+    expect.soft(noOwner, 'without an owner: the total of its list').toBe(listed)
     seen['without an owner'] = noOwner
     await testInfo.attach('figures', {
       body: JSON.stringify(seen),
