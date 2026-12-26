@@ -1408,6 +1408,7 @@ jira_change_reads.last_success_at
 jira_change_reads.lease_token
 jira_change_reads.lease_until
 jira_change_reads.wait_until
+jira_own_comments.comment_id
 jira_own_moves.confirmed_at
 jira_own_moves.entry_id
 kev_catalog.cwes
@@ -1726,6 +1727,7 @@ risk_snapshots.mttr_critical_hours
 risk_snapshots.mttr_high_hours
 risk_snapshots.mttr_low_hours
 risk_snapshots.mttr_medium_hours
+risk_snapshots.open_rule
 risk_snapshots.p0_open
 risk_snapshots.p1_open
 risk_snapshots.p2_open

@@ -50,8 +50,11 @@ export default async function SignIn({ searchParams }: LoginPageProps) {
   // Already signed in? The same check as the proxy (cookie present and shaped
   // like a token): if the two disagreed, a cookie the proxy rejects but this
   // page accepts would bounce the browser between them.
+  // Signing in again to confirm an action keeps the session until the identity
+  // provider has answered, so that page opens for a signed-in person.
+  const reauth = params.reauth === '1'
   const cookieStore = await cookies()
-  if (hasSessionCookie((name) => cookieStore.get(name)?.value)) {
+  if (!reauth && hasSessionCookie((name) => cookieStore.get(name)?.value)) {
     // User is authenticated - determine where to redirect
     const hasTenant = cookieStore.get(env.cookies.tenant)?.value
     const hasPendingTenants = cookieStore.get(env.cookies.pendingTenants)?.value
@@ -93,7 +96,7 @@ export default async function SignIn({ searchParams }: LoginPageProps) {
         <LoginForm
           redirectTo={redirectTo}
           orgSlug={params.org}
-          reauth={params.reauth === '1'}
+          reauth={reauth}
           defaultEmail={params.email}
         />
         <EntryNote>

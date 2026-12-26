@@ -43,7 +43,12 @@ person overrode the class, the decision fields report that override
     "is_internet_accessible": true,
     "is_network_accessible": false,
     "on_open_threat_path": true,
-    "reachable_from_count": 1,
+    "reachable_from_count": 1,      // 1 means at least one
+    "internet_reach": {             // the answer to give a person
+      "state": "reachable",         // reachable, not_reachable, unknown
+      "reasons": ["asset_public"],  // asset_public, asset_reached, scanner, entry_point, asset_private, asset_isolated
+                                    // "entry_points": a number, only when they were counted (2 or more)
+    },
     "asset_criticality": "high",
     "asset_exposure": "public",
     "asset_is_crown_jewel": true,
@@ -212,8 +217,13 @@ Beyond the classic inputs, the explanation now also surfaces:
   is known. An isolated asset is evidence of unreachability; a private or
   restricted one of internal-only reachability, and the reason names it.
 
+- `internet_reach` — whether the finding can be reached from the internet and why
+  (`vulnerability.InternetReachOf`, the rule AI prompts use too). `is_internet_accessible: false` also stands for
+  "nobody said"; `internet_reach.state` keeps the two apart.
+
 > Reachability inputs are populated from the asset's exposure level and
-> attack-path membership. `reachable` follows the engine formula
+> attack-path membership, anew on every run: the stored `is_reachable` is the
+> result of the last run and is used only when the attack paths cannot be read. `reachable` follows the engine formula
 > `is_reachable || is_internet_accessible || on_open_threat_path` (the
 > threat-path term was added so a finding on an open path counts as reachable
 > even when the asset is not directly internet-facing).

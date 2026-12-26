@@ -21,7 +21,8 @@ import { cookies } from 'next/headers'
 import { env } from '@/lib/env'
 import { browserContextHeaders } from '@/lib/api/browser-context-headers'
 import { bindingCookieName, bindingCookieOptions } from '@/features/auth/lib/browser-binding'
-import { SSO_LINK_INTENT_COOKIE } from '@/features/auth/lib/oauth-cookies'
+import { endApiSession } from '@/features/auth/lib/end-session'
+import { SSO_LINK_INTENT_COOKIE, SSO_REAUTH_COOKIE } from '@/features/auth/lib/oauth-cookies'
 import { setServerCookie } from '@/lib/cookies-server'
 import { validateRedirectUrl } from '@/lib/redirect'
 import { isAllowedValue, sanitizeLogValue } from '@/lib/log-sanitize'
@@ -113,6 +114,8 @@ export async function getSSOAuthorizeUrl(
     cookieStore.set(bindingCookieName('sso'), data.browser_binding, bindingCookieOptions())
     // A sign-in, not a link: drop a link intent left by an abandoned link.
     cookieStore.delete(SSO_LINK_INTENT_COOKIE)
+    if (reauth) cookieStore.set(SSO_REAUTH_COOKIE, '1', bindingCookieOptions())
+    else cookieStore.delete(SSO_REAUTH_COOKIE)
 
     // Store org slug for callback
     cookieStore.set('sso_org', orgSlug, {
@@ -178,6 +181,8 @@ export async function handleSSOCallback(
     cookieStore.delete('sso_state')
     cookieStore.delete(bindingName)
     cookieStore.delete('sso_redirect')
+    const reauth = cookieStore.get(SSO_REAUTH_COOKIE)?.value === '1'
+    cookieStore.delete(SSO_REAUTH_COOKIE)
 
     // Verify state to prevent CSRF attacks
     if (!storedState || storedState !== state) {
@@ -207,6 +212,10 @@ export async function handleSSOCallback(
         browser_binding: browserBinding,
       }),
     })
+
+    // Signed in again: the new session replaces the one that asked for it.
+    // Its cookies are still in place here; the new ones overwrite them below.
+    if (reauth) await endApiSession()
 
     // Store tokens in HttpOnly cookies
     await setServerCookie(env.auth.cookieName, data.access_token, {

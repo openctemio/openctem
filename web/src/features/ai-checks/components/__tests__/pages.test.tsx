@@ -4,6 +4,7 @@ import { SWRConfig } from 'swr'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { aiCheck, groupView, item } from '../../__tests__/fixtures'
+import readyActions from '../../__tests__/ready-actions.json'
 import type { AICheck, CheckAction, GroupView, NoFalsePositive } from '../../types'
 import { ApiClientError } from '@/lib/api/error-handler'
 
@@ -225,6 +226,21 @@ describe('the page of one piece of work', () => {
     await waitFor(() =>
       expect(order).toEqual(['patch {"level":"prepare","limit_tokens":1200000}', `${base}/start`])
     )
+  })
+
+  // What the server answers the runner of a ready check without a limit; a
+  // server test holds the file to it.
+  it('ready without a limit: the field has the suggestion and the work can start', async () => {
+    page({
+      state: 'ready',
+      limit_tokens: 0,
+      estimate: { questions: 900, tokens: 138_479, measured: false, fits: false },
+      actions: readyActions as CheckAction[],
+    })
+    expect(await screen.findByLabelText('Stop when this many tokens are used')).toHaveValue(
+      '167,000'
+    )
+    expect(button('Try 50 findings first')).toBeEnabled()
   })
 
   it('shows no button the server does not allow', async () => {

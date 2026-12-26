@@ -145,6 +145,23 @@ describe('SSO guided setup: the provider picker', () => {
     expect(screen.queryByTestId('sso-setup-steps')).not.toBeInTheDocument()
   })
 
+  it.each(['Microsoft Entra ID', 'Okta', 'Google Workspace', 'Other SAML'])(
+    '%s over SAML says who cannot use it yet',
+    async (name) => {
+      render(<SSOGuidedSetup org={org()} canManage onChanged={vi.fn()} />)
+      await userEvent.click(screen.getByRole('radio', { name: new RegExp(`^${name}`) }))
+      expect(
+        screen.getByText(/People who already have a password here cannot use SAML yet/)
+      ).toBeVisible()
+    }
+  )
+
+  it('OIDC does not carry the SAML note', async () => {
+    render(<SSOGuidedSetup org={org()} canManage onChanged={vi.fn()} />)
+    await userEvent.click(screen.getByRole('radio', { name: /^OIDC/ }))
+    expect(screen.queryByText(/cannot use SAML yet/)).toBeNull()
+  })
+
   it('choosing Entra ID opens its six numbered steps', async () => {
     const user = userEvent.setup()
     render(<SSOGuidedSetup org={org()} canManage onChanged={vi.fn()} />)
