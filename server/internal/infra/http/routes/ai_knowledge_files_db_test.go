@@ -17,7 +17,10 @@ import (
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
-func TestKnowledgeFileRoutes_DB(t *testing.T) {
+type knowledgeCall func(method, path, body, as string, want int, text string) map[string]any
+
+func knowledgeRoutes(t *testing.T) (*sensitiveHarness, knowledgeCall, func(map[string]any, string) string) {
+	t.Helper()
 	h := newSensitiveHarness(t, func(hs *Handlers, db *postgres.DB) {
 		svc := aiknowledge.New(postgres.NewAIKnowledgeRepository(db), nil, nil, logger.NewNop())
 		c, err := crypto.NewCipherFromHex(strings.Repeat("2e", 32))
@@ -27,13 +30,9 @@ func TestKnowledgeFileRoutes_DB(t *testing.T) {
 		svc.SetEncryptor(c)
 		hs.AIKnowledge = handler.NewAIKnowledgeHandler(svc, logger.NewNop())
 	})
-	o := h.org()
-	const base = "/api/v1/ai/knowledge"
-	admin, admin2 := h.session(o.tid, o.admin, "admin"), h.session(o.tid, h.member(o.tid, "admin"), "admin")
-	other, member := h.session(o.other, o.otherAdmin, "admin"), h.session(o.tid, o.member, "member")
 	do := func(method, path, body, as string, want int, text string) map[string]any {
 		t.Helper()
-		got, resp := h.call(method, base+path, body, as)
+		got, resp := h.call(method, "/api/v1/ai/knowledge"+path, body, as)
 		if got != want || !strings.Contains(resp, text) {
 			t.Fatalf("%s %s: %d %.300s, want %d %s", method, path, got, resp, want, text)
 		}
@@ -49,6 +48,42 @@ func TestKnowledgeFileRoutes_DB(t *testing.T) {
 		}
 		return s
 	}
+	return h, do, str
+}
+
+// Scenario 27: approving a folder approves no text, and a folder that is on
+// again serves only what was approved before.
+func TestKnowledgeFolderApprovalApprovesNoText_DB(t *testing.T) {
+	h, do, str := knowledgeRoutes(t)
+	o := h.org()
+	admin, owner := h.session(o.tid, o.admin, "admin"), h.session(o.tid, o.owner, "owner")
+	src := "/sources/" + str(do("POST", "/sources", `{"name":"Runbooks","visibility":"organization","data_class":"internal"}`, admin, 201, ""), "id")
+	do("POST", src+"/documents", `{"title":"Hosts","text":"alpha hosts"}`, admin, 201, "")
+	d := do("POST", src+"/approve", "", owner, 200, `"status":"approved"`)
+	versions, _ := d["document_versions"].([]any)
+	first, _ := versions[0].(map[string]any)
+	if len(versions) != 1 || first["status"] != "pending" {
+		t.Fatalf("approving the folder decided on a text nobody named: %v", versions)
+	}
+	do("POST", "/preview", `{"query":"alpha hosts"}`, owner, 200, `"data":[]`)
+
+	read := "/files/" + str(first, "lineage_id")
+	digest := str(do("GET", read+"/versions/"+str(first, "id"), "", owner, 200, "alpha"), "digest")
+	do("POST", read+"/approve", `{"version_id":"`+str(first, "id")+`","digest":"`+digest+`"}`, owner, 200, "")
+	do("POST", src+"/documents", `{"title":"Zones","text":"alpha zones"}`, admin, 201, "")
+	do("POST", src+"/disable", "", admin, 200, "")
+	do("POST", src+"/approve", "", owner, 200, `"pending_documents":1`)
+	if got := do("POST", "/preview", `{"query":"alpha"}`, owner, 200, "alpha hosts"); len(got["data"].([]any)) != 1 {
+		t.Fatalf("the folder is on again: %v", got)
+	}
+	do("POST", src+"/approve", "", owner, 409, "")
+}
+
+func TestKnowledgeFileRoutes_DB(t *testing.T) {
+	h, do, str := knowledgeRoutes(t)
+	o := h.org()
+	admin, admin2 := h.session(o.tid, o.admin, "admin"), h.session(o.tid, h.member(o.tid, "admin"), "admin")
+	other, member := h.session(o.other, o.otherAdmin, "admin"), h.session(o.tid, o.member, "member")
 	folder := str(do("POST", "/sources", `{"name":"Runbooks","visibility":"organization","data_class":"internal"}`, admin, 201, ""), "id")
 	foreign := str(do("POST", "/sources", `{"name":"Theirs","visibility":"organization","data_class":"internal"}`, other, 201, ""), "id")
 	file := str(do("POST", "/files", `{"source_id":"`+folder+`","title":"Hosts","text":"one"}`, admin, 201, ""), "file_id")
