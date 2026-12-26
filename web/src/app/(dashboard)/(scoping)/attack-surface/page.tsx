@@ -182,6 +182,9 @@ export default function AttackSurfacePage() {
         <PageHeader title={t('attackSurface.title', 'Attack surface')} />
         <AttackSurfaceSectionTabs />
         <PageLead
+          // On a phone the sentence takes two lines: they are held while the
+          // name stands there, so the figures below do not move.
+          className="max-md:min-h-12 max-md:items-start"
           title={
             stats && summary && !error && !summaryError
               ? undefined
