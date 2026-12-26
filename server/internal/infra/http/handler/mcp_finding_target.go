@@ -85,5 +85,5 @@ func findingInCode(f *vulnerability.Finding, kind assetdom.TypeRef) bool {
 	if stage.IsRepositoryType(kind) {
 		return true
 	}
-	return f.StartLine() > 0 && !strings.Contains(f.FilePath(), "://")
+	return f.StartLine() > 0 && stage.ClassifyTarget(f.FilePath()) != stage.KindURL
 }
