@@ -860,7 +860,7 @@ export interface FindingApiFilters {
   asset_crown_jewel?: boolean
   /** The "No owner" queue: no assignee, no team, no asset owner. Sent as `no_owner=true`. */
   no_owner?: boolean
-  /** Sort spec, e.g. 'priority_class,severity,-created_at'. */
+  /** Sort spec, e.g. 'priority_class,severity,open_sla_deadline,-created_at'. */
   sort?: string
   page?: number
   per_page?: number
