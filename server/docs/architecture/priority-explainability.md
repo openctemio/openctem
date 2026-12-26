@@ -157,6 +157,11 @@ false-positive step and every tenant rule:
   available. `open_findings` is the total in the caller's view, `capped` marks a sample, and
   `floored` counts matches a floor keeps above the rule's class. It is rate
   limited to 6 per minute per tenant.
+  With `rule_id` (and `evaluation_order`) the draft is an edit of that saved
+  rule: the would-be class is what all active rules give together once the draft
+  replaces it, and `released` counts the findings that leave the rule and get
+  another class (they are in `changed`). A rule of another organization answers
+  404. The console saves an edit that would be in force only after this preview.
 
 KEV membership no longer rewrites a finding's severity: KEV is exploitation
 evidence and reaches priority through the floor, so the scanner's or an

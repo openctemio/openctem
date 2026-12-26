@@ -71,3 +71,28 @@ describe('a folded trail and the next page', () => {
     expect(screen.getByText('Organizations')).toHaveAttribute('aria-current', 'page')
   })
 })
+
+describe('the room of a parent level', () => {
+  const item = (label: string) => screen.getByText(label).closest('li')!
+  const trail = {
+    homeLabel: 'Overview',
+    levels: ['Settings', 'AI', 'Who can use AI'].map((label) => ({
+      path: `/${label}`,
+      label,
+      hasPage: true,
+    })),
+  }
+
+  it('a name shown whole takes only its own width, however short', () => {
+    layOut(1000)
+    render(<BreadcrumbNav trail={trail} />)
+    expect(item('AI')).not.toHaveClass('min-w-8')
+    expect(item('AI')).toHaveClass('min-w-0')
+  })
+
+  it('a name that may be cut keeps a few letters', () => {
+    // Not measured (no layout): the trail may be wider than its room.
+    render(<BreadcrumbNav trail={trail} />)
+    expect(item('Settings')).toHaveClass('min-w-8')
+  })
+})
