@@ -28,8 +28,9 @@ const (
 
 // memRepo is a conversation store with the repository's ownership rule.
 type memRepo struct {
-	convs map[shared.ID]*assistantdom.Conversation
-	msgs  []*assistantdom.Message
+	onList func()
+	convs  map[shared.ID]*assistantdom.Conversation
+	msgs   []*assistantdom.Message
 }
 
 func (r *memRepo) CreateConversation(_ context.Context, c *assistantdom.Conversation) error {
@@ -56,6 +57,9 @@ func (r *memRepo) AppendMessage(ctx context.Context, m *assistantdom.Message, _ 
 	return ctx.Err()
 }
 func (r *memRepo) ListMessages(_ context.Context, t, u, c shared.ID, _ int) ([]*assistantdom.Message, error) {
+	if r.onList != nil {
+		r.onList()
+	}
 	var out []*assistantdom.Message
 	for _, m := range r.msgs {
 		if m.TenantID == t && m.UserID == u && m.ConversationID == c {
@@ -113,6 +117,8 @@ type person struct {
 	classes  map[string]aipolicy.Class
 	perms    map[string]bool // tools the person may run
 	readable map[Ref]string
+	assets   map[Ref]string
+	closed   []Area
 	calls    []string
 	ended    bool
 	onCall   func(p *person)
@@ -134,12 +140,13 @@ func (p *person) Tools(context.Context) []Tool {
 				c = aipolicy.ClassInternal
 			}
 			out = append(out, Tool{Name: name, Class: c,
-				InputSchema: json.RawMessage(`{"type":"object","properties":{"finding_id":{},"search":{},"severity":{}}}`)})
+				InputSchema: json.RawMessage(`{"type":"object","properties":{"finding_id":{},"search":{},"severity":{},"page":{}}}`)})
 		}
 	}
 	slices.SortFunc(out, func(a, b Tool) int { return strings.Compare(a.Name, b.Name) })
 	return out
 }
+func (p *person) Closed(context.Context) []Area { return p.closed }
 func (p *person) Call(_ context.Context, name string, args json.RawMessage) ToolResult {
 	if !p.perms[name] {
 		return ToolResult{ErrorCode: "permission_denied", ErrorMessage: "no"}
@@ -154,7 +161,7 @@ func (p *person) Records(_ context.Context, refs []Ref) (map[Ref]Record, error) 
 	out := map[Ref]Record{}
 	for _, r := range refs {
 		if l, ok := p.readable[r]; ok {
-			out[r] = Record{Label: l, Href: "/" + r.Type + "s/" + r.ID}
+			out[r] = Record{Label: l, Href: "/" + r.Type + "s/" + r.ID, Asset: p.assets[r]}
 		}
 	}
 	return out, p.recErr
@@ -163,6 +170,7 @@ func (p *person) Records(_ context.Context, refs []Ref) (map[Ref]Record, error) 
 type fakeOrg struct {
 	set     assistantdom.Settings
 	reason  string
+	resets  *time.Time
 	own     bool
 	p       llm.Provider
 	maskErr error
@@ -172,7 +180,7 @@ func (o *fakeOrg) Assistant(context.Context, string) (assistantdom.Settings, err
 	return o.set, nil
 }
 func (o *fakeOrg) GetAIConfig(context.Context, string) (*aitriage.AIConfigInfo, error) {
-	return &aitriage.AIConfigInfo{Reason: o.reason}, nil
+	return &aitriage.AIConfigInfo{Reason: o.reason, BudgetResetsAt: o.resets}, nil
 }
 func (o *fakeOrg) AssistantProvider(context.Context, string) (llm.Provider, bool, error) {
 	return o.p, o.own, nil

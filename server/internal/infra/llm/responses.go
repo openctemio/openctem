@@ -88,6 +88,7 @@ func (p *ResponsesProvider) send(ctx context.Context, body responsesRequest, req
 	}
 	res := &CompletionResponse{PromptTokens: r.Usage.InputTokens, CompletionTokens: r.Usage.OutputTokens,
 		TotalTokens: r.Usage.TotalTokens, Model: plainName(r.Model)}
+	res.cached(r.Usage.Details.read, r.Usage.Details.written)
 	refused := false
 	var text strings.Builder
 	for _, item := range r.Output {
@@ -157,6 +158,8 @@ type responsesResponse struct {
 		InputTokens  int `json:"input_tokens"`
 		OutputTokens int `json:"output_tokens"`
 		TotalTokens  int `json:"total_tokens"`
+		// Details are inside InputTokens.
+		Details inputDetails `json:"input_tokens_details"`
 	} `json:"usage"`
 }
 

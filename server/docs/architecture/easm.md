@@ -36,7 +36,8 @@ surface uses that one rule, never one column alone: `asset.InternetFacing` /
 the API field `internet_facing` on an asset (the `internet_facing` list filter
 and the `by_internet_facing` stats facet). The inventory strip and facet, the
 asset drawer, Crown jewels, the attack surface overview
-(`internet_facing_assets`, `critical_internet_facing_assets`), the freshness
+(`internet_facing_assets`, `critical_internet_facing_assets`), the exposed
+services of the EASM summary, filters and groups of custom queries, the freshness
 importance rule, program metrics and software matches all read it.
 
 "Newly exposed" is one computation too: the state-history changes that made an
