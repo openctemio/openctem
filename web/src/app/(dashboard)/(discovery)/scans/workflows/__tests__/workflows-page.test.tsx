@@ -275,4 +275,23 @@ describe('/scans/workflows list', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Refresh' }))
     expect(invalidate).toHaveBeenCalled()
   })
+
+  it('the filter sheet of a phone shows Owner once, with a clear button only when chosen', async () => {
+    const width = window.innerWidth
+    Object.defineProperty(window, 'innerWidth', { value: 390, configurable: true })
+    try {
+      const { unmount } = render(<WorkflowsPage />)
+      await userEvent.click(screen.getByRole('button', { name: /^Workflow filters/ }))
+      const sheet = await screen.findByRole('dialog')
+      expect(within(sheet).getAllByText(/^Owner/)).toHaveLength(1)
+      expect(within(sheet).queryByRole('button', { name: /clear.*owner/i })).toBeNull()
+      unmount()
+
+      urlState.owner = 'mine'
+      render(<WorkflowsPage />)
+      expect(screen.getAllByRole('button', { name: /clear.*owner/i })).toHaveLength(1)
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { value: width, configurable: true })
+    }
+  })
 })

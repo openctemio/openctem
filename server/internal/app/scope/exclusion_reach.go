@@ -114,15 +114,25 @@ type ExclusionWait struct {
 
 // ExclusionsNeedFullAccess reports for each exclusion whether it waits for
 // approval by somebody with access to all assets: it would close findings, and
-// the person who requested it does not see everything it matches.
+// the person who requested it, or the caller, does not see everything it
+// matches.
 func (s *Service) ExclusionsNeedFullAccess(ctx context.Context, tenantID string, exclusions []*scopedom.Exclusion) ([]ExclusionWait, error) {
 	tid, err := shared.IDFromString(tenantID)
 	if err != nil {
 		return nil, fmt.Errorf("%w: invalid tenant id", shared.ErrValidation)
 	}
 	out := make([]ExclusionWait, len(exclusions))
+	reach, at := make([]entryReach, 0, len(exclusions)), make([]int, 0, len(exclusions))
 	for i, a := range s.closingRequesters(ctx, tid, requesterScopes{}, exclusions) {
 		out[i] = ExclusionWait{Waits: a.waits, HiddenAddress: a.waits && a.hiddenAddress}
+		if e := exclusions[i]; !a.waits && e.IsPending() && closesOnceInEffect(e) {
+			reach, at = append(reach, exclusionReach(e)), append(at, i)
+		}
+	}
+	// Another number for a requester who sees more than the caller would tell
+	// the caller that there is an asset.
+	for k, missing := range s.callerMissesSome(ctx, tid, reach) {
+		out[at[k]].Waits = missing
 	}
 	return out, nil
 }

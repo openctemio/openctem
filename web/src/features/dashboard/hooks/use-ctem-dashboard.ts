@@ -42,6 +42,11 @@ export interface RiskTrendPoint {
   priority_version?: number
   /** Scoring changes that took effect at this point. */
   scoring_changes?: ScoringChangeMarker[]
+  /**
+   * The first day counted with today's rule after days counted with an older
+   * one: a step here comes from the counting, not from the findings.
+   */
+  open_rule_changed?: boolean
 }
 
 /** Dates of the points where a scoring change of the given kind took effect. */
@@ -94,7 +99,14 @@ export interface ExecutiveSummary {
   mttr_high_p90_hours?: number | null
   mttr_high_sample?: number
   crown_jewels_at_risk: number
+  /** Assets marked as crown jewels. 0 makes "at risk" not measured, never an all-clear. */
+  crown_jewels_designated?: number
   findings_total: number
+  /**
+   * Open findings now minus open findings when the period began, the same
+   * figure as the dashboard's net change. Null when it cannot be told.
+   */
+  open_change?: number | null
   findings_resolved_period: number
   // Program Health reads these; older API builds may omit them, so keep optional
   // and let the consuming card fall back to "not yet measured" / 0.

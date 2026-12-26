@@ -21,6 +21,10 @@ through their application. And nobody can tell which parts of the product an app
 - **R5.** An application gets only the permissions its person holds at that moment. API keys file nothing.
 - **R6.** A connection without the scope is asked to get it only if the person holds one of the two permissions.
 
+- **R6a.** The organization's channels (chat, webhook, shared mailbox) hear that such a request waits, in the platform's own words
+  with a link: neither what the AI wrote nor which finding it is about. The approvers read both in the console. The same holds for
+  requests of the platform's own AI. A request a person makes reads as before.
+
 ### A map that stays complete
 
 - **R7.** Every REST route has one recorded decision: the tool that does the same, or a reason from a fixed list.
@@ -34,6 +38,8 @@ through their application. And nobody can tell which parts of the product an app
 3. **Hidden finding** (R4): given one of another organization, one outside the person's assets and an unknown id, then each answers `not_found`.
 4. **Own request** (R3): given an owner who is the only approver, when they approve their application's request, then it is refused and stays pending.
 5. **API key** (R5): then refused.
+5a. **Channels** (R6a): given a request through an application, then the stored message has no word of its justification and no title of
+   the finding, before and after the decision. Given the same request from the console, then the message is as before.
 6. **Other statuses** (R1): when the tool is asked to start, fix or close a finding, then it refuses.
 7. **New route** (R7, R8): given a route added without a line in the list, then the test fails and names the route and the file.
 

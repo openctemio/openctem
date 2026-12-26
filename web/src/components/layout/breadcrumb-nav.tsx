@@ -229,11 +229,10 @@ export function BreadcrumbNav({
               className={cn(
                 isCurrent
                   ? 'min-w-0 shrink max-w-[32ch]'
-                  : // an ancestor shrinks first, but keeps a few letters and its
-                    // ellipsis; a name as short as "AI" stays as it is
-                    item.label.length > 4
-                    ? 'min-w-8 shrink-[100]'
-                    : 'shrink-0',
+                  : // An ancestor shrinks first. Until the trail is measured it may be
+                    // cut, and keeps a few letters and its ellipsis; a measured trail
+                    // shows whole names, so a short one ("AI") is as wide as its text.
+                    cn('shrink-[100]', folded ? 'min-w-0' : 'min-w-8'),
                 show
               )}
             >
