@@ -27,7 +27,7 @@ test(
   'risk scoring uses the width: figures side by side, presets in a grid, a full-width list',
   { tag: ['@phone', '@settings'] },
   async ({ page }) => {
-    await page.route('**/api/v1/tenants/*/settings/risk-scoring/last-model-change', (r) =>
+    await page.route('**/api/v1/organization/settings/risk-scoring/last-model-change', (r) =>
       r.fulfill({ json: modelChange() })
     )
     for (const { width, figures, presets } of [
@@ -59,6 +59,42 @@ test(
         els.map((e) => e.getBoundingClientRect().right)
       ))
         expect(box, `a finding count at ${width}`).toBeLessThanOrEqual(edge + 1)
+      // A switch stands 12 px before its text, a button right after its text or under it.
+      const rows = await page.locator('main [data-slot=settings-row]').evaluateAll((els) =>
+        els.flatMap((row) => {
+          const control = row.querySelector('[data-slot=switch], [data-slot=button]')
+          const text = row.firstElementChild?.getBoundingClientRect()
+          if (!control || !text) return []
+          const c = control.getBoundingClientRect()
+          const isSwitch = control.getAttribute('data-slot') === 'switch'
+          const gap = isSwitch ? text.left - c.right : c.top >= text.bottom ? 0 : c.left - text.right
+          return [{ isSwitch, gap: Math.round(gap) }]
+        })
+      )
+      expect(rows.filter((r) => r.isSwitch).length, 'switch rows').toBeGreaterThan(0)
+      expect(rows.filter((r) => !r.isSwitch).length, 'button rows').toBeGreaterThan(0)
+      for (const { isSwitch, gap } of rows) {
+        expect(gap, `gap of a control at ${width}`).toBeGreaterThanOrEqual(0)
+        if (isSwitch) expect(gap, `gap after a switch at ${width}`).toBe(12)
+        else expect(gap, `gap before a button at ${width}`).toBeLessThanOrEqual(24)
+      }
+      // The number fields of a group are level, whatever the length of their labels.
+      if (width === 1440)
+        for (const id of ['risk-exposure', 'risk-criticality']) {
+          const tops = await page
+            .locator(`section[aria-labelledby=${id}] [data-slot=settings-block]`)
+            .evaluateAll((blocks) =>
+              blocks.map(
+                (b) =>
+                  new Set(
+                    [...b.querySelectorAll('input')].map((i) =>
+                      Math.round(i.getBoundingClientRect().top)
+                    )
+                  ).size
+              )
+            )
+          expect(tops.every((n) => n === 1), `level fields in ${id}`).toBe(true)
+        }
       // The page is for settings: the report of one change comes after them.
       await expect(page.locator('main h2').last()).toHaveAttribute('id', 'priority-model-change')
     }
