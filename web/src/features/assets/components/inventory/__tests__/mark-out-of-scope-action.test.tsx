@@ -207,7 +207,13 @@ describe('MarkOutOfScopeAction', () => {
   it('says before saving which ones wait for approval, and only where findings would close', async () => {
     api.post.mockImplementation(async (url: string, body: never) =>
       url.endsWith('/bulk/preview')
-        ? { items: previewFor(body).items.map((i) => ({ ...i, closing_waits: true })) }
+        ? {
+            items: previewFor(body).items.map((i) => ({
+              ...i,
+              closing_waits: true,
+              hidden_address: true,
+            })),
+          }
         : created
     )
     render(<MarkOutOfScopeAction selected={selection} />)
@@ -216,6 +222,9 @@ describe('MarkOutOfScopeAction', () => {
       expect(screen.getByTestId('oos-waits')).toHaveTextContent(
         'Someone with access to all assets has to approve'
       )
+    )
+    expect(screen.getByTestId('oos-waits')).toHaveTextContent(
+      'At least one also covers an address you cannot see.'
     )
     await userEvent.click(screen.getByLabelText(/Do not scan/))
     expect(screen.queryByTestId('oos-waits')).not.toBeInTheDocument()

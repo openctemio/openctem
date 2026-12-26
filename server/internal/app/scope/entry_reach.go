@@ -6,10 +6,12 @@ package scope
 // least one asset, all of them in their data scope. A pattern, a network or an
 // entry that discovers names also reaches assets that appear later, so it
 // needs full access. An exclusion also reaches the assets that had its name
-// before, were merged with one that had it, or record it as their host name. An exact entry that matches nothing yet is answered like
-// one that matches an asset they cannot see, also for whoever created it. One
-// exception: they may correct or withdraw a target they requested while it
-// waits for approval, since it authorizes nothing yet.
+// before, were merged with one that had it, or record it as their host name,
+// and those on the addresses of the name (reach_addresses.go). An exact entry
+// that matches nothing yet is answered like one that matches an asset they
+// cannot see, also for whoever created it. One exception: they may correct or
+// withdraw a target they requested, and withdraw an exclusion they requested,
+// while it waits for approval: it has no effect yet.
 // Rules: server/docs/architecture/authorization-matrix.md, "Data scope".
 
 import (
@@ -43,8 +45,8 @@ type ChangeAccess string
 const (
 	// ChangeAll: they see everything it reaches.
 	ChangeAll ChangeAccess = "all"
-	// ChangeOwnPending: a target they requested that waits for approval; they
-	// may correct or withdraw it, not put it into effect.
+	// ChangeOwnPending: an entry they requested that waits for approval. They
+	// may withdraw it, and correct a target, not put it into effect.
 	ChangeOwnPending ChangeAccess = "own_pending"
 	// ChangeNone: it needs access to all assets.
 	ChangeNone ChangeAccess = "none"
@@ -56,7 +58,7 @@ type entryReach struct {
 	pattern   string
 	discovers bool
 	createdBy string
-	pending   bool // a target that waits for approval
+	pending   bool // it waits for approval and was never in effect
 	// exclusion: it also leaves out assets that have the name besides their
 	// present one (other_names.go). A target never covers those.
 	exclusion bool
@@ -72,7 +74,8 @@ func targetReach(t *scopedom.Target) entryReach {
 }
 
 func exclusionReach(e *scopedom.Exclusion) entryReach {
-	return entryReach{kind: e.ExclusionType(), pattern: e.Pattern(), createdBy: e.CreatedBy(), exclusion: true}
+	return entryReach{kind: e.ExclusionType(), pattern: e.Pattern(), createdBy: e.CreatedBy(), exclusion: true,
+		pending: e.IsPending() && !e.IsApproved()}
 }
 
 // changeAccess answers the caller's access to each entry, in order. An error
@@ -106,6 +109,11 @@ type reachCheck struct {
 	all   []ExclusionMatch
 	// otherNames: one of them is an exclusion.
 	otherNames bool
+	// addresses are what the exclusions among them leave out besides.
+	addresses *reachAddresses
+	// onlyAddress, after within: they see everything the entry reaches but an
+	// asset on an address of its name. By position of the entry.
+	onlyAddress map[int]bool
 }
 
 func (s *Service) newReachCheck(tenantID shared.ID, entries []entryReach) *reachCheck {
@@ -120,6 +128,7 @@ func (s *Service) newReachCheck(tenantID shared.ID, entries []entryReach) *reach
 }
 
 func (c *reachCheck) within(ctx context.Context, ds *shared.DataScope) ([]ChangeAccess, error) {
+	c.onlyAddress = map[int]bool{}
 	out := make([]ChangeAccess, len(c.entries))
 	if !ds.Restricted() {
 		for i := range out {
@@ -136,45 +145,60 @@ func (c *reachCheck) within(ctx context.Context, ds *shared.DataScope) ([]Change
 	if len(c.exact) == 0 {
 		return out, nil
 	}
-	visible, err := c.s.matchCounts(ctx, c.tenantID, ds, c.exact, c.otherNames)
+	visible, err := c.s.matchCounts(ctx, c.tenantID, ds, c.exact, MatchParts{OtherNames: c.otherNames, ResolvingNames: true})
 	if err != nil {
 		return nil, err
 	}
 	// Read after the person's own view: an asset added in between counts as
 	// one they do not see.
 	if c.all == nil {
-		if c.all, err = c.s.matchCounts(ctx, c.tenantID, nil, c.exact, c.otherNames); err != nil {
+		if c.all, err = c.s.matchCounts(ctx, c.tenantID, nil, c.exact, MatchParts{OtherNames: c.otherNames, ResolvingNames: true}); err != nil {
 			return nil, err
 		}
+	}
+	onAddress, err := c.hiddenOnAddresses(ctx, ds)
+	if err != nil {
+		return nil, err
 	}
 	for j, i := range c.at {
 		sees := visible[j].Matched > 0 || visible[j].Names > 0
 		hidden := c.all[j].Matched > visible[j].Matched || c.all[j].Names > visible[j].Names ||
 			c.entries[i].exclusion && c.all[j].OtherNames > visible[j].OtherNames
-		if sees && !hidden {
+		if !sees || hidden {
+			continue
+		}
+		if c.onlyAddress[i] = onAddress[i]; !onAddress[i] {
 			out[i] = ChangeAll
 		}
 	}
 	return out, nil
 }
 
+// MatchParts says which assets a count includes besides those a rule matches by
+// their own name.
+type MatchParts struct {
+	// OtherNames: those that have the name besides their present one.
+	OtherNames bool
+	// ResolvingNames: for an address, the names that resolve to it.
+	ResolvingNames bool
+}
+
 // matchCounter counts what rules match without their findings
 // (*postgres.ScopeCoverageRepository).
 type matchCounter interface {
-	ExclusionMatchCounts(ctx context.Context, tenantID shared.ID, ds *shared.DataScope, items []BulkExclusionItem, otherNames bool) ([]ExclusionMatch, error)
+	ExclusionMatchCounts(ctx context.Context, tenantID shared.ID, ds *shared.DataScope, items []BulkExclusionItem, parts MatchParts) ([]ExclusionMatch, error)
 }
 
 // matchCounts counts the assets of the tenant each rule matches, by an asset's
-// own name or by an address it resolves to, within ds (nil: all of them).
-// With otherNames also those that have the name besides their present one.
-func (s *Service) matchCounts(ctx context.Context, tenantID shared.ID, ds *shared.DataScope, items []BulkExclusionItem, otherNames bool) ([]ExclusionMatch, error) {
+// own name and by parts, within ds (nil: all of them).
+func (s *Service) matchCounts(ctx context.Context, tenantID shared.ID, ds *shared.DataScope, items []BulkExclusionItem, parts MatchParts) ([]ExclusionMatch, error) {
 	if s.exclusionMatches == nil {
 		return nil, fmt.Errorf("scope entry reach: the match counter is not configured")
 	}
 	var out []ExclusionMatch
 	var err error
 	if c, ok := s.exclusionMatches.(matchCounter); ok {
-		out, err = c.ExclusionMatchCounts(ctx, tenantID, ds, items, otherNames)
+		out, err = c.ExclusionMatchCounts(ctx, tenantID, ds, items, parts)
 	} else {
 		out, err = s.exclusionMatches.ExclusionMatches(ctx, tenantID, ds, items)
 	}
@@ -265,8 +289,18 @@ func (s *Service) checkUpdatedReach(ctx context.Context, t *scopedom.Target, acc
 	return nil
 }
 
-// changeableExclusion reads an exclusion the caller may change.
+// changeableExclusion reads an exclusion the caller may change in any way.
 func (s *Service) changeableExclusion(ctx context.Context, tenantID, id shared.ID) (*scopedom.Exclusion, error) {
+	return s.exclusionWith(ctx, tenantID, id, ChangeAll)
+}
+
+// removableExclusion reads an exclusion the caller may change in any way, or
+// one they requested that waits for approval.
+func (s *Service) removableExclusion(ctx context.Context, tenantID, id shared.ID) (*scopedom.Exclusion, error) {
+	return s.exclusionWith(ctx, tenantID, id, ChangeAll, ChangeOwnPending)
+}
+
+func (s *Service) exclusionWith(ctx context.Context, tenantID, id shared.ID, enough ...ChangeAccess) (*scopedom.Exclusion, error) {
 	e, err := s.exclusionRepo.GetByID(ctx, tenantID, id)
 	if err != nil {
 		return nil, err
@@ -275,7 +309,7 @@ func (s *Service) changeableExclusion(ctx context.Context, tenantID, id shared.I
 	if err != nil {
 		return nil, err
 	}
-	if access[0] != ChangeAll {
+	if !slices.Contains(enough, access[0]) {
 		return nil, ErrEntryNeedsFullAccess
 	}
 	return e, nil

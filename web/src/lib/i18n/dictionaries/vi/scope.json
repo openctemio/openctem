@@ -476,6 +476,7 @@
   "scope.exclusion.toastPending": "{label} đang chờ một người phê duyệt khác",
   "scope.exclusion.toastPendingHint": "Các lượt quét vẫn chạm tới mục này cho đến khi loại trừ được phê duyệt.",
   "scope.exclusion.waitsFullAccess": "Chờ người có quyền xem mọi tài sản phê duyệt. Trước đó các lượt quét vẫn chạm tới mục này.",
+  "scope.exclusion.waitsHiddenAddress": "Mục này còn bao gồm một địa chỉ bạn không thấy, nên người có quyền xem mọi tài sản phải phê duyệt. Trước đó các lượt quét vẫn chạm tới mục này.",
   "scope.exclusion.webPath": "Đường dẫn web",
   "scope.existing.activate": "Kích hoạt",
   "scope.existing.approve": "Phê duyệt",
