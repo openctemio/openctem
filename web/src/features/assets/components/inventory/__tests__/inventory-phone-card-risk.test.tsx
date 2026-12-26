@@ -4,9 +4,12 @@
  * cleared and for one nobody had scanned.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 
-vi.mock('../../asset-detail-sheet', () => ({ AssetDetailSheet: () => null }))
+vi.mock('../../asset-detail-sheet', () => ({
+  AssetDetailSheet: ({ open, asset }: { open: boolean; asset: { name: string } }) =>
+    open ? <div data-testid="drawer">{asset.name}</div> : null,
+}))
 vi.mock('@/features/scope', () => ({
   ScopeCheckBadge: () => null,
   useScopeCheck: () => ({ resultFor: () => undefined, data: undefined }),
@@ -80,5 +83,18 @@ describe('asset card at 390 px: the risk in visible words', () => {
     ['a score', 'en', { ...scanned, riskScore: 73 }, /^Risk\s*73$/],
   ] as const)('%s (%s)', async (_, locale, asset, words) => {
     expect(await risk(locale, asset)).toMatch(words)
+  })
+
+  it('is part of the card: a tap on it opens the drawer, and the card is named with it', async () => {
+    await risk('en', { lastScan: { at: null } })
+    expect(
+      screen.getByRole('button', { name: /www\.example\.com.*Not scanned yet/ })
+    ).toBeInTheDocument()
+    expect(screen.queryByTestId('drawer')).toBeNull()
+    const line = document.querySelector(
+      '[data-testid="asset-phone-card"] [data-slot="asset-card-risk"]'
+    )!
+    fireEvent.click(line.querySelector('[data-slot="health-status"]') ?? line)
+    expect(screen.getByTestId('drawer')).toHaveTextContent('www.example.com')
   })
 })

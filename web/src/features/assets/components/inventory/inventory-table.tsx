@@ -843,6 +843,20 @@ export function InventoryTable({
                       <BreakText>{a.name}</BreakText>
                     </p>
                     <MetaLine className="mt-0.5" oneLine items={[typeLabel, context]} />
+                    {!scored && (
+                      <div
+                        data-slot="asset-card-risk"
+                        className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground"
+                      >
+                        <span>{t('components.col.risk', 'Risk')}</span>
+                        <RiskScoreBadge
+                          score={a.riskScore}
+                          scan={assetRiskScan(a)}
+                          state={riskState}
+                          size="sm"
+                        />
+                      </div>
+                    )}
                   </div>
                   {scored && (
                     <div
@@ -862,20 +876,6 @@ export function InventoryTable({
                     </div>
                   )}
                 </button>
-                {!scored && (
-                  <div
-                    data-slot="asset-card-risk"
-                    className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 ps-7 text-xs text-muted-foreground"
-                  >
-                    <span>{t('components.col.risk', 'Risk')}</span>
-                    <RiskScoreBadge
-                      score={a.riskScore}
-                      scan={assetRiskScan(a)}
-                      state={riskState}
-                      size="sm"
-                    />
-                  </div>
-                )}
                 <div
                   data-slot="asset-card-meta"
                   className="pointer-events-none relative z-10 mt-1.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 ps-7 text-xs text-muted-foreground [&_a]:pointer-events-auto [&_button]:pointer-events-auto"
