@@ -24,7 +24,7 @@ import {
 } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { useTranslation } from '@/context/i18n-provider'
-import { SettingsSaveBar, SettingsSection, PageStack } from '@/features/shared'
+import { SettingsBlock, SettingsSaveBar, SettingsSection, PageStack } from '@/features/shared'
 import { get } from '@/lib/api/client'
 import {
   ATTRIBUTE_LABEL,
@@ -187,93 +187,96 @@ function PreviewPanel({
 
   return (
     <SettingsSection
+      framed
       title={t('assetSources.preview.title', 'Preview')}
       description={t(
         'assetSources.preview.description',
         'See which values would change under the order above before you save it.'
       )}
     >
-      <div className="flex flex-wrap items-end gap-3">
-        {/* Wide enough for its longest value on one line: on a phone the
+      <SettingsBlock divider={false}>
+        <div className="flex flex-wrap items-end gap-3">
+          {/* Wide enough for its longest value on one line: on a phone the
             whole line (Preview goes under it), 18rem from 640 px. A value that
             wraps makes the field taller than the button beside it. */}
-        <div className="w-full space-y-1 sm:w-auto">
-          <Label htmlFor="preview-mode">{t('assetSources.preview.on', 'Preview on')}</Label>
-          <Select value={mode} onValueChange={(v) => setMode(v as 'sample' | 'asset')}>
-            <SelectTrigger id="preview-mode" className="w-full sm:w-72">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="sample">
-                {t('assetSources.preview.sample', 'Assets with sources (sample)')}
-              </SelectItem>
-              <SelectItem value="asset">
-                {t('assetSources.preview.oneAsset', 'One asset')}
-              </SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-        {mode === 'asset' && <AssetPicker onPick={setAsset} />}
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={run}
-          disabled={busy || (mode === 'asset' && !asset) || !policyValid(draft)}
-        >
-          {busy ? (
-            <Loader2 className="me-1 h-4 w-4 animate-spin" />
-          ) : (
-            <Eye className="me-1 h-4 w-4" />
-          )}
-          {t('assetSources.preview.run', 'Preview')}
-        </Button>
-      </div>
-      {result && (
-        <div className="space-y-2" data-testid="preview-result">
-          <p className="text-sm">
-            {t(
-              'assetSources.preview.summary',
-              '{assets} of {scanned} assets would change ({values} values). {conflicts} conflicts.',
-              {
-                assets: result.changed_assets,
-                scanned: result.scanned_assets,
-                values: result.changed_values,
-                conflicts: result.conflicts,
-              }
+          <div className="w-full space-y-1 sm:w-auto">
+            <Label htmlFor="preview-mode">{t('assetSources.preview.on', 'Preview on')}</Label>
+            <Select value={mode} onValueChange={(v) => setMode(v as 'sample' | 'asset')}>
+              <SelectTrigger id="preview-mode" className="w-full sm:w-72">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="sample">
+                  {t('assetSources.preview.sample', 'Assets with sources (sample)')}
+                </SelectItem>
+                <SelectItem value="asset">
+                  {t('assetSources.preview.oneAsset', 'One asset')}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          {mode === 'asset' && <AssetPicker onPick={setAsset} />}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={run}
+            disabled={busy || (mode === 'asset' && !asset) || !policyValid(draft)}
+          >
+            {busy ? (
+              <Loader2 className="me-1 h-4 w-4 animate-spin" />
+            ) : (
+              <Eye className="me-1 h-4 w-4" />
             )}
-          </p>
-          {result.truncated && (
-            <p className="text-xs text-muted-foreground">
-              {t('assetSources.preview.truncated', 'Only the first 5000 assets were checked.')}
-            </p>
-          )}
-          {result.samples.length > 0 && (
-            <ul className="divide-y rounded-md border text-sm">
-              {result.samples.map((s) => (
-                <li
-                  key={`${s.asset_id}-${s.attribute}`}
-                  className="flex flex-wrap items-center gap-2 px-2 py-1.5"
-                >
-                  <span className="font-medium">{s.asset_name}</span>
-                  <span className="text-muted-foreground">
-                    {t(`assetSources.attribute.${s.attribute}`, ATTRIBUTE_LABEL[s.attribute])}
-                  </span>
-                  <span>
-                    {displayValue(s.current)} → {displayValue(s.next)}
-                  </span>
-                  <Badge variant="outline">{s.next_source}</Badge>
-                  {s.conflict && (
-                    <Badge variant="outline" className="border-warning text-warning">
-                      {t('assetSources.conflict', 'Sources disagree')}
-                    </Badge>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
+            {t('assetSources.preview.run', 'Preview')}
+          </Button>
         </div>
-      )}
+        {result && (
+          <div className="space-y-2" data-testid="preview-result">
+            <p className="text-sm">
+              {t(
+                'assetSources.preview.summary',
+                '{assets} of {scanned} assets would change ({values} values). {conflicts} conflicts.',
+                {
+                  assets: result.changed_assets,
+                  scanned: result.scanned_assets,
+                  values: result.changed_values,
+                  conflicts: result.conflicts,
+                }
+              )}
+            </p>
+            {result.truncated && (
+              <p className="text-xs text-muted-foreground">
+                {t('assetSources.preview.truncated', 'Only the first 5000 assets were checked.')}
+              </p>
+            )}
+            {result.samples.length > 0 && (
+              <ul className="divide-y rounded-md border text-sm">
+                {result.samples.map((s) => (
+                  <li
+                    key={`${s.asset_id}-${s.attribute}`}
+                    className="flex flex-wrap items-center gap-2 px-2 py-1.5"
+                  >
+                    <span className="font-medium">{s.asset_name}</span>
+                    <span className="text-muted-foreground">
+                      {t(`assetSources.attribute.${s.attribute}`, ATTRIBUTE_LABEL[s.attribute])}
+                    </span>
+                    <span>
+                      {displayValue(s.current)} → {displayValue(s.next)}
+                    </span>
+                    <Badge variant="outline">{s.next_source}</Badge>
+                    {s.conflict && (
+                      <Badge variant="outline" className="border-warning text-warning">
+                        {t('assetSources.conflict', 'Sources disagree')}
+                      </Badge>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+      </SettingsBlock>
     </SettingsSection>
   )
 }
@@ -326,21 +329,24 @@ export function AssetSourcesSettingsForm({
   return (
     <PageStack>
       <SettingsSection
+        framed
         title={t('assetSources.default.title', 'Default for all attributes')}
         description={t(
           'assetSources.default.description',
           'The most trusted source first. Among sources in the same row the one that saw the asset last wins. A source that is switched off, or has no row, never decides. Classes use this list unless customised.'
         )}
       >
-        <SourceRankList
-          label={t('assetSources.default.list', 'Default source order')}
-          scopeLabel={t('assetSources.default.scope', 'any attribute')}
-          rules={draft.default}
-          sources={settings.sources}
-          canEdit={canEdit}
-          onChange={setDefault}
-        />
-        {canEdit && <AddSourceRow rules={draft.default} settings={settings} onAdd={setDefault} />}
+        <SettingsBlock divider={false}>
+          <SourceRankList
+            label={t('assetSources.default.list', 'Default source order')}
+            scopeLabel={t('assetSources.default.scope', 'any attribute')}
+            rules={draft.default}
+            sources={settings.sources}
+            canEdit={canEdit}
+            onChange={setDefault}
+          />
+          {canEdit && <AddSourceRow rules={draft.default} settings={settings} onAdd={setDefault} />}
+        </SettingsBlock>
       </SettingsSection>
 
       {settings.classes.map(({ class: c, attributes }) => {
@@ -349,6 +355,7 @@ export function AssetSourcesSettingsForm({
         return (
           <SettingsSection
             key={c}
+            framed
             title={label}
             description={
               attributes.length > 0
@@ -373,38 +380,40 @@ export function AssetSourcesSettingsForm({
               ) : undefined
             }
           >
-            <div className="flex items-center gap-2">
-              <Switch
-                id={`customise-${c}`}
-                checked={!!own}
-                disabled={!canEdit}
-                onCheckedChange={(on) =>
-                  setClass(c, on ? draft.default.map((r) => ({ ...r })) : undefined)
-                }
-              />
-              <Label htmlFor={`customise-${c}`} className="font-normal">
-                {t('assetSources.customise', 'Customise for this class')}
-              </Label>
-            </div>
-            {own ? (
-              <>
-                <SourceRankList
-                  label={t('assetSources.classList', '{class} source order', { class: label })}
-                  scopeLabel={label}
-                  rules={own}
-                  sources={settings.sources}
-                  canEdit={canEdit}
-                  onChange={(rules) => setClass(c, rules)}
+            <SettingsBlock divider={false}>
+              <div className="flex items-center gap-2">
+                <Switch
+                  id={`customise-${c}`}
+                  checked={!!own}
+                  disabled={!canEdit}
+                  onCheckedChange={(on) =>
+                    setClass(c, on ? draft.default.map((r) => ({ ...r })) : undefined)
+                  }
                 />
-                {canEdit && (
-                  <AddSourceRow rules={own} settings={settings} onAdd={(r) => setClass(c, r)} />
-                )}
-              </>
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                {t('assetSources.inherits', 'Uses the default order.')}
-              </p>
-            )}
+                <Label htmlFor={`customise-${c}`} className="font-normal">
+                  {t('assetSources.customise', 'Customise for this class')}
+                </Label>
+              </div>
+              {own ? (
+                <>
+                  <SourceRankList
+                    label={t('assetSources.classList', '{class} source order', { class: label })}
+                    scopeLabel={label}
+                    rules={own}
+                    sources={settings.sources}
+                    canEdit={canEdit}
+                    onChange={(rules) => setClass(c, rules)}
+                  />
+                  {canEdit && (
+                    <AddSourceRow rules={own} settings={settings} onAdd={(r) => setClass(c, r)} />
+                  )}
+                </>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  {t('assetSources.inherits', 'Uses the default order.')}
+                </p>
+              )}
+            </SettingsBlock>
           </SettingsSection>
         )
       })}

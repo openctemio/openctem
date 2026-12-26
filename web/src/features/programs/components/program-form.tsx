@@ -234,7 +234,7 @@ export function ProgramForm({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="@container space-y-6">
       {error && (
         <div
           role="alert"
@@ -470,37 +470,40 @@ export function ProgramForm({
             </section>
           )}
 
-          <section className="space-y-2">
-            <Label htmlFor={`${id}-terms`}>
-              {t('programs.form.terms', 'Program terms and confidentiality (optional)')}
-            </Label>
-            <Textarea
-              id={`${id}-terms`}
-              value={v.termsText}
-              rows={4}
-              maxLength={20000}
-              onChange={(e) => set('termsText', e.target.value)}
-            />
-          </section>
-
-          {v.mode === 'manual' && (
-            <section className="space-y-2">
-              <Label htmlFor={`${id}-scope`}>{t('programs.form.scope', 'Scope')}</Label>
-              <p className="text-muted-foreground text-xs">
-                {t(
-                  'programs.form.scopeHint',
-                  'Paste the program scope: one target per line, with "In scope" and "Out of scope" headings (or a leading "-" for out of scope), or the program CSV export.'
-                )}
-              </p>
+          {/* Two long texts side by side once each half is wide enough. */}
+          <div className="grid gap-6 @[60rem]:grid-flow-col @[60rem]:auto-cols-fr">
+            <section className="flex min-w-0 flex-col gap-2">
+              <Label htmlFor={`${id}-terms`}>
+                {t('programs.form.terms', 'Program terms and confidentiality (optional)')}
+              </Label>
               <Textarea
-                id={`${id}-scope`}
-                value={v.scopeText}
-                rows={10}
-                className="font-mono text-xs"
-                onChange={(e) => set('scopeText', e.target.value)}
+                id={`${id}-terms`}
+                value={v.termsText}
+                rows={4}
+                maxLength={20000}
+                onChange={(e) => set('termsText', e.target.value)}
               />
             </section>
-          )}
+
+            {v.mode === 'manual' && (
+              <section className="flex min-w-0 flex-col gap-2">
+                <Label htmlFor={`${id}-scope`}>{t('programs.form.scope', 'Scope')}</Label>
+                <p className="text-muted-foreground text-xs">
+                  {t(
+                    'programs.form.scopeHint',
+                    'Paste the program scope: one target per line, with "In scope" and "Out of scope" headings (or a leading "-" for out of scope), or the program CSV export.'
+                  )}
+                </p>
+                <Textarea
+                  id={`${id}-scope`}
+                  value={v.scopeText}
+                  rows={10}
+                  className="font-mono text-xs"
+                  onChange={(e) => set('scopeText', e.target.value)}
+                />
+              </section>
+            )}
+          </div>
 
           <section className="space-y-3">
             <RequireIdentificationSwitch
@@ -539,25 +542,6 @@ export function ProgramForm({
                 onChange={(e) => set('userAgent', e.target.value)}
               />
             </div>
-            <div className="space-y-2 sm:col-span-2">
-              <Label htmlFor={`${id}-headers`}>
-                {t('programs.form.headers', 'Required headers (one "Name: value" per line)')}
-              </Label>
-              <Textarea
-                id={`${id}-headers`}
-                value={v.headers}
-                rows={3}
-                className="font-mono text-xs"
-                onChange={(e) => set('headers', e.target.value)}
-              />
-              {badHeaders.length > 0 && (
-                <p className="text-destructive text-xs">
-                  {t('programs.form.badHeaders', 'Lines {lines} are not "Name: value".', {
-                    lines: badHeaders.join(', '),
-                  })}
-                </p>
-              )}
-            </div>
             <div className="sm:col-span-2">
               <DetailDisclosure
                 summary={t('programs.form.advanced', 'Advanced: User-Agent rotation')}
@@ -576,7 +560,26 @@ export function ProgramForm({
                 </div>
               </DetailDisclosure>
             </div>
-            <div className="space-y-2 sm:col-span-2">
+            <div className="flex min-w-0 flex-col gap-2 sm:col-span-2 @[60rem]:col-span-1">
+              <Label htmlFor={`${id}-headers`}>
+                {t('programs.form.headers', 'Required headers (one "Name: value" per line)')}
+              </Label>
+              <Textarea
+                id={`${id}-headers`}
+                value={v.headers}
+                rows={3}
+                className="font-mono text-xs"
+                onChange={(e) => set('headers', e.target.value)}
+              />
+              {badHeaders.length > 0 && (
+                <p className="text-destructive text-xs">
+                  {t('programs.form.badHeaders', 'Lines {lines} are not "Name: value".', {
+                    lines: badHeaders.join(', '),
+                  })}
+                </p>
+              )}
+            </div>
+            <div className="flex min-w-0 flex-col gap-2 sm:col-span-2 @[60rem]:col-span-1">
               <Label htmlFor={`${id}-windows`}>
                 {t('programs.form.windows', 'Testing windows (optional)')}
               </Label>
@@ -605,7 +608,7 @@ export function ProgramForm({
                 </p>
               )}
             </div>
-            <fieldset className="space-y-2 sm:col-span-2">
+            <fieldset className="space-y-2 sm:col-span-2 @[60rem]:col-span-1">
               <legend className="text-sm font-medium">
                 {t('programs.form.forbidden', 'The program forbids')}
               </legend>
@@ -621,7 +624,7 @@ export function ProgramForm({
                 ))}
               </div>
             </fieldset>
-            <div className="space-y-2 sm:col-span-2">
+            <div className="flex min-w-0 flex-col gap-2 sm:col-span-2 @[60rem]:col-span-1">
               <Label htmlFor={`${id}-notes`}>
                 {t('programs.form.notes', 'Other rules (notes)')}
               </Label>

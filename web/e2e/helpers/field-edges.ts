@@ -131,6 +131,13 @@ export async function findFieldEdges(page: Page, scope = 'main'): Promise<FieldE
         seen.add(box.el)
         const owner = ownerOf(box.el)
         const edge = content(owner)
+        // Padded wrappers between the two that are as wide as the container
+        // (a padded row of a card) move the edge in with their padding.
+        const between: Element[] = []
+        for (let p = box.el.parentElement; p && p !== owner; p = p.parentElement) between.unshift(p)
+        for (const p of between)
+          if (Math.abs(p.getBoundingClientRect().right - edge.right) <= 2)
+            edge.right = Math.min(edge.right, content(p).right)
         const gap = edge.right - box.right
         if (gap <= 2) continue
         // Something after it on the same line (the other half of a row)?
@@ -146,8 +153,8 @@ export async function findFieldEdges(page: Page, scope = 'main'): Promise<FieldE
       }
 
       for (const row of Array.from(root.querySelectorAll('[data-slot=settings-row]'))) {
-        const control = row.children[1]
-        if (!control || !shown(row) || control.querySelector(SHORT)) continue
+        const control = row.children[row.childElementCount - 1]
+        if (row.childElementCount < 2 || !shown(row) || control.querySelector(SHORT)) continue
         const parts = Array.from(control.querySelectorAll('*')).filter(shown)
         if (!parts.length) continue
         const gap =

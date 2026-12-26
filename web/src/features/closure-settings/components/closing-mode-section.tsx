@@ -41,6 +41,7 @@ export function ClosingModeSection() {
   return (
     // The page's form width keeps the switch rows' switch beside the text.
     <SettingsSection
+      framed
       id="closing-mode"
       title={t('settings.closing.title', 'Closing findings')}
       description={t(

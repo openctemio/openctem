@@ -118,6 +118,7 @@ export function RetestSettingsSection() {
 
   return (
     <SettingsSection
+      framed
       id="auto-retest"
       title={t('settings.retest.title')}
       description={t('settings.retest.description')}
