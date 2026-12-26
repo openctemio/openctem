@@ -1725,6 +1725,7 @@ risk_snapshots.mttr_critical_hours
 risk_snapshots.mttr_high_hours
 risk_snapshots.mttr_low_hours
 risk_snapshots.mttr_medium_hours
+risk_snapshots.open_rule
 risk_snapshots.p0_open
 risk_snapshots.p1_open
 risk_snapshots.p2_open
