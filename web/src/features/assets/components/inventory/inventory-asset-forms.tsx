@@ -10,7 +10,14 @@
  * a delete the API refuses because the asset has findings offers Archive
  * (lib/safe-delete).
  */
-import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  assetConflict,
+  editOf,
+  type AssetValues,
+  type ComparedField,
+} from '@/features/assets/lib/asset-conflict'
+import { valueLabel } from '@/features/assets/lib/value-label'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { post } from '@/lib/api/client'
@@ -64,6 +71,11 @@ export function useInventoryAssetForms(
   const [editing, setEditing] = useState<{ asset: Asset; view: TypeView } | null>(null)
   const [deleting, setDeleting] = useState<Asset | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  // Values other people saved while the form was open, once the person saw them.
+  const seen = useRef<AssetValues>({})
+  useEffect(() => {
+    seen.current = {}
+  }, [editing])
 
   const createFields = useMemo(
     () => (createView ? formFieldsForType(createView, locale, t) : []),
@@ -132,7 +144,16 @@ export function useInventoryAssetForms(
       try {
         const saved = await updateAsset(
           editing.asset.id,
-          updateInputFromForm(editing.view, data, editing.asset.metadata, editing.asset.tags ?? [])
+          editOf(
+            editing.asset,
+            updateInputFromForm(
+              editing.view,
+              data,
+              editing.asset.metadata,
+              editing.asset.tags ?? []
+            ),
+            seen.current
+          )
         )
         if (saved.pendingRiskRequest) {
           // The lowered exposure or criticality waits for a second person; the
@@ -154,6 +175,24 @@ export function useInventoryAssetForms(
       } catch (err) {
         const problem = nameProblemFromError(err)
         if (problem) return { fieldErrors: { name: nameProblemText(t, problem) } }
+        // Someone else changed a field meanwhile: say what it holds now, keep
+        // what was typed, and let the next save replace the value just shown.
+        const current = assetConflict(err)
+        if (current && Object.keys(current).length > 0) {
+          seen.current = { ...seen.current, ...current }
+          return {
+            fieldErrors: Object.fromEntries(
+              Object.entries(current).map(([field, value]) => [
+                field,
+                t(
+                  'assets.formsHost.changedMeanwhile',
+                  'Someone else changed this to "{value}". Save again to replace it.',
+                  { value: valueLabel(t, field as ComparedField, value) }
+                ),
+              ])
+            ),
+          }
+        }
         toast.error(
           getErrorMessage(err, t('assets.formsHost.updateFailed', 'Could not update the asset'))
         )

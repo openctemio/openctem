@@ -500,13 +500,18 @@ export function AssetFormDialogShared({
                 ] as const
               ).map((f) => (
                 <div key={f.name}>
-                  <Label className="text-sm font-medium">{f.label}</Label>
+                  <Label htmlFor={f.name} className="text-sm font-medium">
+                    {f.label}
+                  </Label>
                   <div className="mt-1.5">
                     <Select
                       value={String(formData[f.name] ?? '')}
                       onValueChange={(v) => handleChange(f.name, v)}
                     >
-                      <SelectTrigger>
+                      <SelectTrigger
+                        id={f.name}
+                        {...fieldErrorProps(f.name, errors[f.name]).control}
+                      >
                         <SelectValue
                           placeholder={t('assets.form.selectField', 'Select {field}', {
                             field: f.label.toLowerCase(),
@@ -524,6 +529,10 @@ export function AssetFormDialogShared({
                       </SelectContent>
                     </Select>
                   </div>
+                  <FieldError
+                    {...fieldErrorProps(f.name, errors[f.name]).message}
+                    className="mt-1"
+                  />
                 </div>
               ))}
             </div>
@@ -563,7 +572,10 @@ export function AssetFormDialogShared({
                           value={current === '' ? IMPACT_UNRATED : current}
                           onValueChange={(v) => handleChange(f.name, v === IMPACT_UNRATED ? '' : v)}
                         >
-                          <SelectTrigger id={f.name}>
+                          <SelectTrigger
+                            id={f.name}
+                            {...fieldErrorProps(f.name, errors[f.name]).control}
+                          >
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
@@ -578,6 +590,10 @@ export function AssetFormDialogShared({
                           </SelectContent>
                         </Select>
                       </div>
+                      <FieldError
+                        {...fieldErrorProps(f.name, errors[f.name]).message}
+                        className="mt-1"
+                      />
                     </div>
                   )
                 })}
@@ -603,8 +619,13 @@ export function AssetFormDialogShared({
                   onChange={(e) => handleChange('ownerRef', e.target.value)}
                   placeholder={t('assets.form.ownerRefPlaceholder', 'Team / contact / cost center')}
                   maxLength={500}
+                  {...fieldErrorProps('ownerRef', errors.ownerRef).control}
                 />
               </div>
+              <FieldError
+                {...fieldErrorProps('ownerRef', errors.ownerRef).message}
+                className="mt-1"
+              />
               <p className="text-xs text-muted-foreground mt-1">
                 {t(
                   'assets.form.ownerRefHint',
