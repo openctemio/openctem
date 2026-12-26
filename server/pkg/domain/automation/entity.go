@@ -31,6 +31,9 @@ type Workflow struct {
 	// (DisabledReasonRemovedType); "" when it did not. Switching it on
 	// clears it.
 	DisabledReason string
+	// OwnerRefusedAt is when a step was first refused because of the owner
+	// (OwnerRefusalMarker); nil when none is.
+	OwnerRefusedAt *time.Time
 
 	// Mode: live runs execute the published version; simulate runs execute
 	// the draft and only record what they would do (version.go).

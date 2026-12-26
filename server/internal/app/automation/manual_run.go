@@ -141,21 +141,19 @@ func (s *WorkflowService) authorizeManualRun(ctx context.Context, w *automationd
 	}
 	checked := false
 	for _, n := range graph.Nodes {
-		perm, required := NodePermission(n.Config)
-		if !required {
-			continue
-		}
 		f, a := stepSubjects(n.Config.ActionConfig, nil)
-		if _, err := s.authorizer.AuthorizeStep(ctx, StepAuthorization{
-			TenantID:    w.TenantID,
-			PrincipalID: userID,
-			Permission:  perm,
-			FindingIDs:  append(f, findingIDs...),
-			AssetIDs:    append(a, assetIDs...),
-		}); err != nil {
-			return err
+		for _, perm := range NodePermissions(n.Config) {
+			if _, err := s.authorizer.AuthorizeStep(ctx, StepAuthorization{
+				TenantID:    w.TenantID,
+				PrincipalID: userID,
+				Permission:  perm,
+				FindingIDs:  append(f, findingIDs...),
+				AssetIDs:    append(a, assetIDs...),
+			}); err != nil {
+				return err
+			}
+			checked = true
 		}
-		checked = true
 	}
 	if !checked {
 		// No action step: still the caller must be an active member with

@@ -9,7 +9,7 @@ The Credential Import API allows you to:
 - Handle deduplication automatically based on fingerprint
 - Support both JSON and CSV import formats
 - Track credential status (active, resolved, false positive)
-- Reactivate resolved credentials found again
+- Reopen a resolved credential when a report brings new evidence
 
 ## Endpoints
 
@@ -107,8 +107,6 @@ Authorization: Bearer <access_token>
   "options": {
     "dedup_strategy": "update_last_seen",
     "reactivate_resolved": true,
-    "notify_reactivated": true,
-    "notify_new_critical": true,
     "auto_classify_severity": true
   },
   "metadata": {
@@ -127,13 +125,7 @@ Authorization: Bearer <access_token>
   "updated": 12,
   "reactivated": 3,
   "skipped": 5,
-  "errors": [
-    {
-      "index": 10,
-      "identifier": "invalid@",
-      "error": "invalid email format"
-    }
-  ],
+  "errors": [],
   "details": [
     {
       "index": 0,
@@ -166,12 +158,39 @@ Authorization: Bearer <access_token>
   "summary": {
     "total_processed": 65,
     "success_count": 60,
-    "error_count": 5,
+    "error_count": 0,
     "critical_count": 8,
-    "reactivated_alert_sent": true
+    "reactivated_alert_sent": false
   }
 }
 ```
+
+`errors` lists the records that could not be stored, with their `index` and the
+reason. A record with an unknown `credential_type` or `source.type` refuses the
+whole request with 400 before anything is stored.
+
+An import sends no alert. `reactivated_alert_sent` is always false, and
+`notify_reactivated` and `notify_new_critical` are accepted and ignored; the
+three are deprecated.
+
+`reactivate_resolved` is true when it is left out, for JSON as for CSV. See
+[when a closed leak comes back](#when-a-closed-leak-comes-back).
+
+### Extra fields
+
+`context.extra` takes fields this document does not know. A name cannot prove
+that a value is harmless, so only these are stored readable, when their value
+is a number, a yes or no, or a text of at most 200 characters: `score`,
+`confidence`, `country`, `country_code`, `region`, `language`, `os`,
+`operating_system`, `computer_name`, `malware_family`, `infected_at`,
+`published_at`, `leaked_at`, `record_id`, `external_id`, `category`,
+`hash_type`, `department`, `job_title`.
+
+Every other field is encrypted together with the others. Reads return its name
+in `details.extra_sealed_fields`, never its value. When the organization does
+not keep leaked values, the value is dropped and the result says so in
+`details[].not_kept`, for example `"not_kept": ["pass"]`. Send a password as
+`secret_value`, not as an extra field.
 
 ---
 
@@ -190,9 +209,7 @@ Authorization: Bearer <access_token>
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `dedup_strategy` | string | `update_last_seen` | How to handle duplicates |
-| `reactivate_resolved` | bool | `true` | Reactivate resolved credentials |
-| `notify_reactivated` | bool | `true` | Send alerts for reactivated |
-| `notify_new_critical` | bool | `true` | Send alerts for new critical |
+| `reactivate_resolved` | bool | `true` | Reopen a resolved credential when a row brings new evidence |
 | `auto_classify_severity` | bool | `true` | Auto-determine severity |
 
 ### CSV Format
@@ -214,6 +231,20 @@ Optional columns:
 - `is_verified`, `is_revoked` - Status flags
 - `tags` - Comma-separated tags
 - `notes` - Additional notes
+
+### Rows that cannot be read
+
+A row with an unknown type or a date that is not a date is not imported; the
+other rows are. Each refused row is in `errors` with its `row` (the header is
+row 1, as in a spreadsheet) and the column to correct. The value itself is not
+repeated: when columns are shifted it may be a password.
+
+```json
+{ "index": 5, "row": 7, "identifier": "an.vo@example.com", "error": "discovered_at is not a date (YYYY-MM-DD)" }
+```
+
+`breach_date` takes `YYYY-MM-DD`, `YYYY-MM` or `YYYY`. When no row can be read
+the answer is 422 `VALIDATION_FAILED`, with the first 50 rows in `details`.
 
 ### Example CSV
 
@@ -258,6 +289,7 @@ api-key-prod,api_key,AKIAIOSFODNN7EXAMPLE,code_repository,GitGuardian,critical,i
 | `dark_web` | Dark web monitoring |
 | `paste_site` | Pastebin and similar sites |
 | `underground_forum` | Hacker forums |
+| `combolist` | A list of accounts and passwords put together from older breaches |
 
 ### Code Sources
 | Type | Description |
@@ -273,7 +305,8 @@ api-key-prod,api_key,AKIAIOSFODNN7EXAMPLE,code_repository,GitGuardian,critical,i
 | Type | Description |
 |------|-------------|
 | `phishing` | Phishing campaigns |
-| `malware` | Infostealer logs |
+| `stealer_log` | What malware took from one infected computer |
+| `malware` | Other malware |
 | `public_bucket` | S3/GCS public buckets |
 | `api_response` | API error leaks |
 | `internal_report` | Manual internal findings |
@@ -304,10 +337,15 @@ SHA256(tenant_id + identifier + credential_type + breach_name + breach_date)
 SHA256(tenant_id + identifier + credential_type + repository + file_path + commit_hash[:8])
 ```
 
-**For Dark Web / Paste Site credentials:**
+A `combolist` counts as a breach: one record per list (`breach_name`).
+
+**For other sources, `stealer_log` among them:**
 ```
 SHA256(tenant_id + identifier + credential_type + source_url OR paste_id)
 ```
+
+For a stealer log, `source.url` is the sign-in page the password was taken
+for: one record per account and page.
 
 ---
 
@@ -317,11 +355,34 @@ SHA256(tenant_id + identifier + credential_type + source_url OR paste_id)
 |----------------|-------------|----------------------|--------|
 | (not exists) | New | - | **INSERT** |
 | `active` | Same | - | **UPDATE** `last_seen_at` |
-| `resolved` | Same | `true` | **REACTIVATE** |
-| `resolved` | Same | `false` | **SKIP** |
+| `resolved` | New evidence | `true` | **REACTIVATE** |
+| `resolved` | Same record again | `true` | **SKIP**, `last_seen_at` moves |
+| `resolved` | Any | `false` | **SKIP**, `last_seen_at` moves |
 | `resolved` | Different breach | - | **INSERT** (new incident) |
 | `accepted` | Any | - | **UPDATE** `last_seen_at` |
 | `false_positive` | Any | - | **SKIP** (user decision) |
+
+### When a closed leak comes back
+
+A source that is read every day repeats its old records every day. A resolved
+leak is reopened only when a report proves something new:
+
+- its leak date (`breach_date`) is after the day the leak was closed, and was
+  not reported before; or
+- it holds a secret not reported before for this leak, and its date
+  (`breach_date`, else `discovered_at`) is not before the day of closing. With
+  no date at all it counts as new.
+
+A date in the future, or one that names only a year or a month, is no proof.
+A secret not reported before that does not reopen the leak is not stored. The
+record's `reason` says so in words (`older password, leak stays closed`; `new
+password, reopening is turned off, leak stays closed`), and the leak's history
+gets one entry without the secret. The same holds for an open leak that gets
+another password while `dedup_strategy` keeps the stored facts (`another password
+reported, not stored`); `update_all` stores it instead.
+
+The facts that reopened the leak replace the stored ones, and the history says
+what was new.
 
 ---
 
@@ -344,9 +405,9 @@ Authorization: Bearer <access_token>
     "database_cred", "jwt_secret", "encryption_key", "webhook_secret", "smtp_cred", "other"
   ],
   "source_types": [
-    "data_breach", "dark_web", "paste_site", "underground_forum",
+    "data_breach", "dark_web", "paste_site", "underground_forum", "combolist",
     "code_repository", "commit_history", "config_file", "log_file", "ci_cd", "docker_image",
-    "phishing", "malware", "public_bucket", "api_response", "internal_report", "other"
+    "phishing", "malware", "stealer_log", "public_bucket", "api_response", "internal_report", "other"
   ],
   "classifications": ["internal", "external", "partner", "vendor", "unknown"],
   "dedup_strategies": ["skip", "update_last_seen", "update_all", "create_new"],
@@ -426,7 +487,7 @@ Authorization: Bearer <access_token>
 
 1. **Use batch imports** - Group credentials into batches of 100-500 for optimal performance
 2. **Set appropriate dedup strategy** - Use `update_last_seen` for regular scans
-3. **Enable reactivation alerts** - Get notified when resolved credentials reappear
+3. **Send the leak date** - It decides whether a report reopens closed work
 4. **Use batch IDs** - Track related imports with metadata.batch_id
 5. **Validate before import** - Use the `/enums` endpoint to validate types
 6. **Handle partial failures** - Check the `errors` array in response
