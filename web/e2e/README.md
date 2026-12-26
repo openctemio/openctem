@@ -188,6 +188,7 @@ copy of the table (`merge=union` in `.gitattributes`).
 | `76-list-paging.spec.ts` | Every list opens its second and last page without an error |
 | `77-scan-by-tag-or-filter.spec.ts` | A scan's targets by tag or filter: count, save, and the rule on the scan's page |
 | `79-finding-ai-contributions.spec.ts` | Findings filter "AI took part" and the Activity panel of a finding an AI worked on, at 1440 and 390 with screenshots |
+| `78-ai-work-start.spec.ts` | AI work from the browser: choose findings, set the limit on the estimate screen, start the trial |
 
 <!-- prettier-ignore-end -->
 
