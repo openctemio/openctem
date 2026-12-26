@@ -147,6 +147,45 @@ describe('assistant window', () => {
     expect(await screen.findByRole('button', { name: 'Ask' })).toBeTruthy()
   })
 
+  describe('while it closes', () => {
+    /** The motion on its way out; it ends when the test says so. */
+    let end = () => {}
+    beforeEach(() => {
+      const finished = new Promise<void>((done) => (end = done))
+      HTMLElement.prototype.getAnimations = () => [{ finished }] as unknown as Animation[]
+    })
+    afterEach(() => {
+      Reflect.deleteProperty(HTMLElement.prototype, 'getAnimations')
+    })
+    const leaving = () => document.querySelector<HTMLElement>('[data-slot="assistant-window"]')
+
+    it('stays to be seen but takes no press and no focus, then it is gone', async () => {
+      render(<Shell />)
+      const w = await openWindow()
+      fireEvent.keyDown(box(w), { key: 'Escape' })
+      expect(leaving()).toBe(w)
+      expect(w.dataset.state).toBe('closed')
+      expect(w.hasAttribute('inert')).toBe(true)
+      expect(theWindow()).toBeNull()
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Ask' }))
+      await act(async () => end())
+      expect(leaving()).toBeNull()
+    })
+
+    it('comes back as the same window, with the text being typed', async () => {
+      render(<Shell />)
+      const w = await openWindow()
+      fireEvent.change(box(w), { target: { value: 'half a questi' } })
+      fireEvent.keyDown(box(w), { key: 'Escape' })
+      fireEvent.click(screen.getByRole('button', { name: 'Ask' }))
+      await act(async () => end())
+      expect(theWindow()).toBe(w)
+      expect(w.hasAttribute('inert')).toBe(false)
+      expect(box(w).value).toBe('half a questi')
+      expect(document.activeElement).toBe(box(w))
+    })
+  })
+
   it('says on the button when the question got no answer', async () => {
     const s = answering()
     render(<Shell />)
