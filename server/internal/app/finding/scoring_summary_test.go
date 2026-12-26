@@ -24,9 +24,9 @@ func TestScoringSummary_TitleAndLink(t *testing.T) {
 		title, url, severity string
 	}{
 		{scoring.ChangeImpact{Checked: 900, Changed: 230, Raised: 210, RaisedToP0: 200, Lowered: 20},
-			"200 findings became P0", "/findings?informational=true&p0_by_scoring_change=42&state=all", "critical"},
+			"200 findings became P0", "/findings?p0_by_scoring_change=42&state=all", "critical"},
 		{scoring.ChangeImpact{Checked: 9, Changed: 1, Raised: 1, RaisedToP0: 1},
-			"1 finding became P0", "/findings?informational=true&p0_by_scoring_change=42&state=all", "critical"},
+			"1 finding became P0", "/findings?p0_by_scoring_change=42&state=all", "critical"},
 		{scoring.ChangeImpact{Checked: 9, Changed: 3, Raised: 3},
 			"3 findings changed priority", "/findings?sort=-priority", "high"},
 	} {

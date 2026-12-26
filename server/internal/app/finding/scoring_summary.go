@@ -100,9 +100,8 @@ func (p *OutboxScoringSummaryPublisher) PublishScoringSummaryInTx(ctx context.Co
 		// The list of exactly these findings, also those fixed since.
 		title = fmt.Sprintf("Scoring changed (%s): %s became P0", scoringSourceLabel(s.Source), countFindings(s.RaisedToP0))
 		link = "/findings?" + url.Values{
-			"p0_by_scoring_change": {strconv.FormatInt(s.ChangeID, 10)},
-			"state":                {vulnerability.FindingLensAll},
-			"informational":        {"true"},
+			vulnerability.P0ByScoringChangeField: {strconv.FormatInt(s.ChangeID, 10)},
+			"state":                              {vulnerability.FindingLensAll},
 		}.Encode()
 	}
 	params := outbox.EnqueueParams{

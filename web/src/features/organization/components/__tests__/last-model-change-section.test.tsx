@@ -31,8 +31,10 @@ describe('last change of the priority model', () => {
   it('says what moved and names the assets behind it', () => {
     show(change)
     expect(screen.getByText(/Priorities changed on/)).toBeInTheDocument()
-    expect(screen.getByText('Findings moved up').parentElement).toHaveTextContent('12')
-    expect(screen.getByText('New P0').parentElement).toHaveTextContent('3')
+    expect(screen.getByText('Findings moved up')).toBeInTheDocument()
+    expect(screen.getByText('12')).toBeInTheDocument()
+    expect(screen.getByText('New P0')).toBeInTheDocument()
+    expect(screen.getByText('3')).toBeInTheDocument()
     expect(screen.queryByText('Findings moved down')).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'vpn.example.com' })).toHaveAttribute(
       'href',

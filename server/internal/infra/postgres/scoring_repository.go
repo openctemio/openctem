@@ -769,7 +769,7 @@ func (r *ScoringRepository) LastModelChange(ctx context.Context, tenantID shared
 	if err != nil {
 		return nil, fmt.Errorf("last model change: %w", err)
 	}
-	cond, args := "TRUE", []any{tenantID.String(), lastModelChangeAssets}
+	cond, args := sqlTrue, []any{tenantID.String(), lastModelChangeAssets}
 	if scope != nil {
 		scoped, scopeArgs := dataScopeCondAt("a.id", scope, 3)
 		cond, args = scoped, append(args, scopeArgs...)

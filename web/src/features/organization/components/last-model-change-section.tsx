@@ -1,6 +1,6 @@
 'use client'
 
-import Link from 'next/link'
+import Link from '@/components/link'
 import { useTranslation } from '@/context/i18n-provider'
 import { PriorityClassBadge } from '@/features/findings/components/priority-class-badge'
 import { assetDetailHref } from '@/features/findings/lib/asset-link'

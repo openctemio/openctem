@@ -509,7 +509,7 @@ func (fx scoringFixture) newModel(t *testing.T) int64 {
 		t.Fatal(err)
 	}
 	var id int64
-	if err := fx.db.QueryRow(`SELECT id FROM scoring_changes WHERE kind = 'finding_priority' AND source = 'platform_model' AND model_version = $1`,
+	if err := fx.db.QueryRowContext(t.Context(), `SELECT id FROM scoring_changes WHERE kind = 'finding_priority' AND source = 'platform_model' AND model_version = $1`,
 		scoring.PriorityModelVersion).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
@@ -520,7 +520,7 @@ func (fx scoringFixture) newModel(t *testing.T) int64 {
 func (fx scoringFixture) before(t *testing.T, tid shared.ID, ids ...shared.ID) {
 	t.Helper()
 	for _, id := range ids {
-		if _, err := fx.db.Exec(`UPDATE findings SET created_at = now() - interval '60 days', priority_version = 0 WHERE tenant_id = $1 AND id = $2`, tid.String(), id.String()); err != nil {
+		if _, err := fx.db.ExecContext(t.Context(), `UPDATE findings SET created_at = now() - interval '60 days', priority_version = 0 WHERE tenant_id = $1 AND id = $2`, tid.String(), id.String()); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -537,7 +537,7 @@ func TestScoringModelChange_ClaimMarksOldFindings(t *testing.T) {
 	fRanked := fx.newFinding(t, tid, ranked, vulnerability.SeverityHigh, "ranked")
 	fx.newFinding(t, tid, fresh, vulnerability.SeverityHigh, "fresh")
 	fx.before(t, tid, fOld, fRanked)
-	if _, err := fx.db.Exec(`UPDATE findings SET priority_version = $2 WHERE id = $1`, fRanked.String(), id); err != nil {
+	if _, err := fx.db.ExecContext(t.Context(), `UPDATE findings SET priority_version = $2 WHERE id = $1`, fRanked.String(), id); err != nil {
 		t.Fatal(err)
 	}
 	if err := fx.scoring.EnqueueAssets(t.Context(), tid, []shared.ID{old, ranked, fresh}, scoring.ReasonAssetChange); err != nil {
@@ -574,7 +574,7 @@ func TestScoringModelChange_SummaryWaitsForAll(t *testing.T) {
 	fa := fx.newFinding(t, tid, a, vulnerability.SeverityHigh, "a")
 	fb := fx.newFinding(t, tid, b, vulnerability.SeverityHigh, "b")
 	fx.before(t, tid, fa, fb)
-	if _, err := fx.db.Exec(`DELETE FROM finding_priority_queue WHERE tenant_id = $1`, tid.String()); err != nil {
+	if _, err := fx.db.ExecContext(t.Context(), `DELETE FROM finding_priority_queue WHERE tenant_id = $1`, tid.String()); err != nil {
 		t.Fatal(err)
 	}
 	sent := func() (out []scoring.ChangeSummary) {
@@ -614,7 +614,7 @@ func TestScoringModelChange_SummaryWaitsForAll(t *testing.T) {
 	if got := sent(); len(got) != 0 {
 		t.Fatalf("sent %+v at once", got)
 	}
-	if _, err := fx.db.Exec(`UPDATE scoring_change_impacts SET updated_at = now() - interval '61 minutes' WHERE tenant_id = $1`, tid.String()); err != nil {
+	if _, err := fx.db.ExecContext(t.Context(), `UPDATE scoring_change_impacts SET updated_at = now() - interval '61 minutes' WHERE tenant_id = $1`, tid.String()); err != nil {
 		t.Fatal(err)
 	}
 	if got := sent(); len(got) != 1 {
@@ -630,10 +630,10 @@ func TestPriorityQueue_InternetFlagQueuesAsset(t *testing.T) {
 	for _, step := range []struct {
 		value, queued bool
 	}{{true, true}, {true, false}, {false, true}} {
-		if _, err := fx.db.Exec(`DELETE FROM finding_priority_queue WHERE asset_id = $1`, a.String()); err != nil {
+		if _, err := fx.db.ExecContext(t.Context(), `DELETE FROM finding_priority_queue WHERE asset_id = $1`, a.String()); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := fx.db.Exec(`UPDATE assets SET is_internet_accessible = $2 WHERE id = $1`, a.String(), step.value); err != nil {
+		if _, err := fx.db.ExecContext(t.Context(), `UPDATE assets SET is_internet_accessible = $2 WHERE id = $1`, a.String(), step.value); err != nil {
 			t.Fatal(err)
 		}
 		if got := fx.queued(t, a); got != step.queued {
@@ -656,11 +656,11 @@ func TestScoringChangeAssets(t *testing.T) {
 		a := fx.newAsset(t, tid, name)
 		for i, class := range classes {
 			f := fx.newFinding(t, tid, a, vulnerability.SeverityHigh, fmt.Sprint(name, i))
-			if _, err := fx.db.Exec(`UPDATE findings SET priority_class = $2 WHERE id = $1`, f.String(), class); err != nil {
+			if _, err := fx.db.ExecContext(t.Context(), `UPDATE findings SET priority_class = $2 WHERE id = $1`, f.String(), class); err != nil {
 				t.Fatal(err)
 			}
 		}
-		if _, err := fx.db.Exec(`UPDATE assets SET exposure = $2, is_internet_accessible = $3 WHERE id = $1`, a.String(), exposure, reached); err != nil {
+		if _, err := fx.db.ExecContext(t.Context(), `UPDATE assets SET exposure = $2, is_internet_accessible = $3 WHERE id = $1`, a.String(), exposure, reached); err != nil {
 			t.Fatal(err)
 		}
 		return a

@@ -283,7 +283,7 @@ func TestScoringModelChange_200NewP0(t *testing.T) {
 	fx.addRule(t, tid, "high", "P0")
 	fx.drain(t, aid)
 	// As the old model left them: ranked P1, not yet ranked by the new one.
-	if _, err := fx.db.Exec(`UPDATE findings SET priority_class = 'P1' WHERE tenant_id = $1 AND severity = 'high'`, tid.String()); err != nil {
+	if _, err := fx.db.ExecContext(t.Context(), `UPDATE findings SET priority_class = 'P1' WHERE tenant_id = $1 AND severity = 'high'`, tid.String()); err != nil {
 		t.Fatal(err)
 	}
 	fx.before(t, tid, append([]shared.ID{later}, raised...)...)
@@ -317,7 +317,7 @@ func TestScoringModelChange_200NewP0(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		rows, err := fx.db.Query(`SELECT findings.id FROM findings WHERE `+where.SQL, where.Args...)
+		rows, err := fx.db.QueryContext(t.Context(), `SELECT findings.id FROM findings WHERE `+where.SQL, where.Args...)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -353,10 +353,10 @@ func TestScoringModelChange_200NewP0(t *testing.T) {
 	}
 
 	// The next day: one is fixed, another finding becomes P0 for its own reason.
-	if _, err := fx.db.Exec(`UPDATE findings SET status = 'resolved' WHERE id = $1`, raised[0].String()); err != nil {
+	if _, err := fx.db.ExecContext(t.Context(), `UPDATE findings SET status = 'resolved' WHERE id = $1`, raised[0].String()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := fx.db.Exec(`UPDATE findings SET severity = 'high' WHERE id = $1`, later.String()); err != nil {
+	if _, err := fx.db.ExecContext(t.Context(), `UPDATE findings SET severity = 'high' WHERE id = $1`, later.String()); err != nil {
 		t.Fatal(err)
 	}
 	fx.drain(t, aid)
