@@ -2,16 +2,13 @@ package handler
 
 import (
 	"encoding/json"
-	"errors"
 	"net/http"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/aiact"
-	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
-	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 // When AI has to ask, chosen once for the organization
@@ -98,8 +95,7 @@ func (h *MCPSettingsHandler) actsResponse(s tenant.MCPSettings) AIActsResponse {
 func (h *MCPSettingsHandler) GetActs(w http.ResponseWriter, r *http.Request) {
 	s, err := h.store.GetMCPSettings(r.Context(), middleware.GetTenantID(r.Context()))
 	if err != nil {
-		h.logger.Error("ai acts: read", "error", logger.SanitizeError(err))
-		apierror.InternalServerError("failed to read the settings").WriteJSON(w)
+		apierror.WriteServiceError(w, h.logger, err, "")
 		return
 	}
 	writeJSON(w, http.StatusOK, h.actsResponse(*s))
@@ -125,22 +121,16 @@ func (h *MCPSettingsHandler) UpdateActs(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if err := aiact.ValidateChoice(req.Mode, req.Groups); err != nil {
-		apierror.BadRequest(easmValidationMessage(err)).WriteJSON(w)
+		apierror.WriteServiceError(w, h.logger, err, "")
 		return
 	}
 	ctx := r.Context()
 	saved, err := h.store.UpdateAIActs(ctx, middleware.GetTenantID(ctx), req.Mode, req.Groups, auditapp.AuditContext{
 		ActorID: middleware.GetUserID(ctx), ActorIP: getClientIP(r), UserAgent: r.UserAgent(), RequestID: middleware.GetRequestID(ctx),
 	})
-	switch {
-	case err == nil:
-		writeJSON(w, http.StatusOK, h.actsResponse(*saved))
-	case errors.Is(err, shared.ErrValidation):
-		apierror.BadRequest(easmValidationMessage(err)).WriteJSON(w)
-	case errors.Is(err, shared.ErrConflict):
-		apierror.Conflict("The settings changed meanwhile; reload and try again").WriteJSON(w)
-	default:
-		h.logger.Error("ai acts: write", "error", logger.SanitizeError(err))
-		apierror.InternalServerError("failed to save the settings").WriteJSON(w)
+	if err != nil {
+		apierror.WriteServiceError(w, h.logger, err, "")
+		return
 	}
+	writeJSON(w, http.StatusOK, h.actsResponse(*saved))
 }

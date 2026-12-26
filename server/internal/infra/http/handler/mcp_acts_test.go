@@ -70,7 +70,7 @@ func TestMemoryActCounter(t *testing.T) {
 		r, err := c.Allow(context.Background(), key)
 		return err == nil && r.Allowed
 	}
-	if !ask("a") || !ask("a") || ask("a") || !ask("b") {
+	if first, second, third := ask("a"), ask("a"), ask("a"); !first || !second || third || !ask("b") {
 		t.Error("two in the window, for each application on its own")
 	}
 	c.seen["a"][0] = time.Now().Add(-2 * time.Hour)

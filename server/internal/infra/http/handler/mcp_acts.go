@@ -104,6 +104,7 @@ func (h *MCPHandler) beforeAct(r *http.Request, tool *mcpTool, tenantID string, 
 	}
 	args, canonical, err := strictArgs(tool, raw)
 	if err != nil {
+		//errmap:ok strictArgs names arguments in its own words, for the model that sent them
 		return toolErrorResult(mcpError{Code: mcpErrInvalidArgument, Message: err.Error()}), nil, true
 	}
 	way, err := h.actWay(ctx, tenantID, tool, canonical)

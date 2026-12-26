@@ -94,7 +94,6 @@ echo internal/infra/http/handler/jira_webhook_handler.go:JiraWebhookHandler.hand
 echo internal/infra/http/handler/license_policy_handler.go:TenantHandler.UpdateLicensePolicySettings 1
 echo internal/infra/http/handler/local_auth_mfa_handler.go:LocalAuthHandler.ResetMemberMFA 1
 echo internal/infra/http/handler/mcp_results.go:domainMessage 1
-echo internal/infra/http/handler/mcp_write_tools.go:MCPHandler.runWriteTool 1
 echo internal/infra/http/handler/notification_handler.go:NotificationHandler.handleServiceError 1
 echo internal/infra/http/handler/org_trust_handler.go:OrgTrustHandler.writeError 2
 echo internal/infra/http/handler/ownership_transfer_handler.go:TenantHandler.writeOwnershipError 1
