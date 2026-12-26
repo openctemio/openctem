@@ -1,7 +1,10 @@
+-- lock-ok(dml): one row, by the primary key (id)
 UPDATE permissions SET name = 'View Credentials', description = 'View leaked credentials'
  WHERE id = 'findings:credentials:read';
+-- lock-ok(dml): one row, by the primary key (id)
 UPDATE permissions SET name = 'Manage Credentials', description = 'Update credential records'
  WHERE id = 'findings:credentials:write';
+-- lock-ok(dml): one row, by the primary key (id)
 UPDATE permissions SET name = 'Reveal Credential Secrets', description = 'Reveal the plaintext secret of a leaked credential (audited)'
  WHERE id = 'findings:credentials:reveal';
 
