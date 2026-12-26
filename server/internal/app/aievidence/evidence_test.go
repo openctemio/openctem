@@ -84,6 +84,10 @@ func (s *fakeStore) ForAI(_ context.Context, tenantID shared.ID, ids []shared.ID
 	return out, s.err
 }
 
+func (s *fakeStore) CountForAI(_ context.Context, tenantID, id shared.ID) (int, error) {
+	return len(s.byTenant[tenantID][id].Items), s.err
+}
+
 type fakePolicies struct {
 	byTenant map[shared.ID]tenant.AIMaskingPolicy
 	err      error
