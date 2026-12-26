@@ -109,7 +109,15 @@ function useColumns(onOpen: (row: ExposureChain) => void): ColumnDef<ExposureCha
           </HintText>
         ),
         enableSorting: false,
-        meta: { kind: 'text', label: path },
+        meta: {
+          kind: 'text',
+          label: path,
+          // The findings say why a row is urgent; the path is also in the detail.
+          dropOrder: 1,
+          maxWidth: 240,
+          sizeReason:
+            'at 1100px a long name and a long path took the room of the findings column, which then dropped',
+        },
         cell: ({ row }) => <PossiblePathLine before={row.original.hops.slice(0, -1)} />,
       },
       {
@@ -120,7 +128,7 @@ function useColumns(onOpen: (row: ExposureChain) => void): ColumnDef<ExposureCha
           </HintText>
         ),
         enableSorting: false,
-        meta: { kind: 'signals', label: findings, width: 240 },
+        meta: { kind: 'signals', label: findings },
         cell: ({ row: { original: r } }) => {
           const kev = t('components.kev.count', 'KEV {count}', { count: formatNumber(r.kevCount) })
           const critical = t('prioritization.attackPaths.criticalCount', '{n} critical', {
