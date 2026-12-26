@@ -15,4 +15,7 @@
 - **Upgrade note:** the migration step prints how many findings will move, before it changes anything. Migration
   `priority_queue_internet_flag` replaces a trigger on `assets`, `scoring_change_p0_findings` adds an empty table
   and a column with a default; no data changes and the API need not stop.
+- **Dashboards after the upgrade:** a dashboard shows stored figures until its next scheduled refresh, one hour by
+  default, so for that time it can still show the old priorities while the findings list has the new ones.
+  "Refresh now" on the dashboard brings it up to date; one set to refresh only on request needs it.
 - Docs: server/docs/architecture/scoring-versions.md

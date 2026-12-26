@@ -306,6 +306,12 @@ number of new P0 links to the list of these findings. The counts are the
 organization's; assets outside the reader's data scope are neither named nor
 counted, and `limited` tells the page to say that to such a reader.
 
+The findings list shows a new class at once. A dashboard shows its stored
+snapshot until its next scheduled refresh (an hour by default; dashboards.md,
+"Snapshots and refresh"), so it can show the old classes until then. The end of
+the ranking does not ask for a refresh: "Refresh now" does, per dashboard and
+within its budget, and a manual or paused dashboard needs it.
+
 ## History
 
 Snapshots, trends, MTTR and SLA compliance of past periods are history: they
