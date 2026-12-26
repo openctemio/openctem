@@ -40,7 +40,12 @@ import {
   useScopeSettingsApi,
 } from '../api/use-scope-api'
 import type { ApiScopeExclusion } from '../api/scope-api.types'
-import { blockedBy, changeBlocked } from '../lib/change-access'
+import {
+  blockedBy,
+  changeBlocked,
+  correctionBlocked,
+  exclusionWaitText,
+} from '../lib/change-access'
 import { scopeExclusionKindLabel } from '../lib/exclusion-kind'
 import { scopeErrorMessage, scopeErrorText, type Translate } from '../lib/scope-codes'
 import { coversText, expiryText } from '../lib/scope-entry'
@@ -112,12 +117,6 @@ function exclusionStatusText(t: Translate, s: string): { label: string; hint: st
 }
 
 const waitsForFullAccess = (x: ApiScopeExclusion) => x.status === 'pending' && !!x.needs_full_access
-
-const fullAccessHint = (t: Translate) =>
-  t(
-    'scope.exclusion.waitsFullAccess',
-    'Waits for approval by someone with access to all assets. Scans still reach it until then.'
-  )
 
 /**
  * Statuses the Out of scope tab lists: every exclusion, pending and rejected
@@ -281,7 +280,7 @@ export function ScopeExclusionsTable({
     // In effect it is lifted, which keeps the record; removing deletes it.
     if (x.status !== 'active') {
       out.push(
-        blockedBy(changeBlocked(t, x), {
+        blockedBy(correctionBlocked(t, x), {
           label: t('scope.exclusion.act.remove', 'Remove from the list'),
           icon: Trash2,
           onClick: () => setRemoving(x),
@@ -385,7 +384,7 @@ export function ScopeExclusionsTable({
               label={statusLabel(x.status ?? 'inactive')}
               title={
                 waitsForFullAccess(x)
-                  ? fullAccessHint(t)
+                  ? exclusionWaitText(t, x)
                   : exclusionStatusText(t, x.status ?? 'inactive').hint
               }
               detail={x.expires_at ? expiryText(x.expires_at, undefined, t) : undefined}
@@ -393,7 +392,7 @@ export function ScopeExclusionsTable({
             />
             {waitsForFullAccess(x) && (
               <p className="max-w-64 whitespace-normal text-xs text-muted-foreground">
-                {fullAccessHint(t)}
+                {exclusionWaitText(t, x)}
               </p>
             )}
             {isPathExclusion(x) && x.status === 'active' && (
@@ -495,7 +494,7 @@ export function ScopeExclusionsTable({
                     state={x.status}
                   />
                 }
-                summary={waitsForFullAccess(x) ? fullAccessHint(t) : x.reason || undefined}
+                summary={waitsForFullAccess(x) ? exclusionWaitText(t, x) : x.reason || undefined}
                 facts={[
                   path
                     ? t('scope.exclusion.webPath', 'Web path')

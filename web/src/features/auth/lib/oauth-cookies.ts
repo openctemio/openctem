@@ -24,6 +24,13 @@ export const OAUTH_LINK_INTENT_COOKIE = 'oauth_link_intent'
  */
 export const SSO_LINK_INTENT_COOKIE = 'sso_link_intent'
 
+/**
+ * Set ("1") when the SSO round trip signs in again to confirm an action: the
+ * person is still signed in, and the new session replaces theirs. A wrong
+ * value only changes which page a refusal lands on.
+ */
+export const SSO_REAUTH_COOKIE = 'sso_reauth'
+
 /** The second steps the sign-in page knows; anything else is ignored. */
 export const MFA_PURPOSES = ['verify', 'enroll'] as const
 

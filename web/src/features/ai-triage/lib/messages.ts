@@ -116,3 +116,22 @@ export function notFiledMessage(
   const text = reason && Object.hasOwn(NOT_FILED, reason) ? NOT_FILED[reason] : ''
   return text && t(`findings.aiTriage.notFiled.${reason}`, text)
 }
+
+const LOWER_SEVERITY: Record<string, string> = {
+  known_exploited:
+    'The AI proposes a lower severity, but the vulnerability is known to be exploited. A person decides.',
+  internet_reachable:
+    'The AI proposes a lower severity, but the finding can be reached from the internet. A person decides.',
+  both: 'The AI proposes a lower severity, but the vulnerability is known to be exploited and the finding can be reached from the internet. A person decides.',
+}
+
+/** Why a proposed lower severity waits for a person; '' when there is nothing to say. */
+export function lowerSeverityMessage(
+  t: (key: string, fallback: string) => string,
+  why: string[] | undefined
+): string {
+  const known = (why ?? []).filter((w) => w === 'known_exploited' || w === 'internet_reachable')
+  if (known.length === 0) return ''
+  const key = known.length > 1 ? 'both' : known[0]
+  return t(`findings.aiTriage.lowerSeverity.${key}`, LOWER_SEVERITY[key])
+}

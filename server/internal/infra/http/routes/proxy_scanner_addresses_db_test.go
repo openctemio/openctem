@@ -13,6 +13,7 @@ import (
 	"io"
 	"net/http"
 	"net/netip"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -36,6 +37,90 @@ type ppScannerAddresses struct {
 	CIDRs []string `json:"cidrs"`
 }
 
+// ppEndpoints are the proxies the test below stores, for both tenants.
+var ppEndpoints = []netip.AddrPort{
+	netip.MustParseAddrPort("10.0.0.5:1080"), netip.MustParseAddrPort("10.0.0.6:3128"), netip.MustParseAddrPort("10.1.0.5:3128"),
+}
+
+// endpointInAnswer names the first field of a JSON answer that gives away the
+// host or the port of an endpoint, "" when none does. It looks at one value at
+// a time: digits of a port inside a time or an id are no leak.
+func endpointInAnswer(t *testing.T, body string, endpoints []netip.AddrPort) string {
+	t.Helper()
+	dec := json.NewDecoder(strings.NewReader(body))
+	dec.UseNumber()
+	var answer any
+	if err := dec.Decode(&answer); err != nil {
+		t.Fatalf("read the answer: %v", err)
+	}
+	leaks := func(v string) bool {
+		prefix, err := netip.ParsePrefix(v)
+		for _, e := range endpoints {
+			port := strconv.Itoa(int(e.Port()))
+			if v == port || strings.HasSuffix(v, ":"+port) || strings.Contains(v, e.Addr().String()) || (err == nil && prefix.Contains(e.Addr())) {
+				return true
+			}
+		}
+		return false
+	}
+	var walk func(path string, v any) string
+	walk = func(path string, v any) string {
+		switch v := v.(type) {
+		case map[string]any:
+			for k, e := range v {
+				if leak := walk(path+"."+k, e); leak != "" {
+					return leak
+				}
+			}
+		case []any:
+			for i, e := range v {
+				if leak := walk(path+"["+strconv.Itoa(i)+"]", e); leak != "" {
+					return leak
+				}
+			}
+		case string:
+			if leaks(v) {
+				return path + " = " + v
+			}
+		case json.Number:
+			if leaks(v.String()) {
+				return path + " = " + v.String()
+			}
+		}
+		return ""
+	}
+	return walk("answer", answer)
+}
+
+func TestEndpointInAnswer(t *testing.T) {
+	const clean = `"kind":"proxy_exit","pool_name":"egress","last_seen_at":"2026-12-26T01:10:30.108031Z","endpoint_id":"10800000-3128-4000-8000-000000001080"`
+	for name, tc := range map[string]struct {
+		item  string
+		found bool
+	}{
+		"an exit, port digits in time and id": {`"address":"127.0.0.1","cidr":"127.0.0.1/32"`, false},
+		"another network":                     {`"address":"192.0.2.0/24","cidr":"192.0.2.0/24"`, false},
+		"the endpoint as address":             {`"address":"10.0.0.5"`, true},
+		"the endpoint as range":               {`"cidr":"10.0.0.5/32"`, true},
+		"a range around the endpoint":         {`"cidr":"10.0.0.0/24"`, true},
+		"the other tenant's endpoint":         {`"address":"10.1.0.5"`, true},
+		"host and port in a new field":        {`"via":"socks5://10.0.0.5:1080"`, true},
+		"only the port, behind a name":        {`"via":"proxy.example.com:1080"`, true},
+		"the port as number":                  {`"port":1080`, true},
+		"the port as text":                    {`"port":"3128"`, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := endpointInAnswer(t, `{"items":[{`+clean+`,`+tc.item+`}],"cidrs":["203.0.113.20/32"]}`, ppEndpoints)
+			if (got != "") != tc.found {
+				t.Errorf("found %q, want a leak: %t", got, tc.found)
+			}
+		})
+	}
+	if endpointInAnswer(t, `{"items":[],"cidrs":["10.0.0.6/32"]}`, ppEndpoints) == "" {
+		t.Error("an endpoint in the list of ranges was not found")
+	}
+}
+
 func (h *ppHarness) scannerAddresses(c ppCaller) ppScannerAddresses {
 	h.t.Helper()
 	status, body := h.do(c, http.MethodGet, "/api/v1/proxy-pools/scanner-addresses", nil)
@@ -43,8 +128,8 @@ func (h *ppHarness) scannerAddresses(c ppCaller) ppScannerAddresses {
 		h.t.Fatalf("scanner addresses = %d %s", status, body)
 	}
 	h.noSecret("scanner addresses", body)
-	if strings.Contains(body, "10.0.0.5") || strings.Contains(body, "1080") {
-		h.t.Fatalf("an endpoint's own address in the scanner addresses: %s", body)
+	if leak := endpointInAnswer(h.t, body, ppEndpoints); leak != "" {
+		h.t.Fatalf("an endpoint's own address in the scanner addresses, %s: %s", leak, body)
 	}
 	var out ppScannerAddresses
 	if err := json.Unmarshal([]byte(body), &out); err != nil {
