@@ -138,6 +138,9 @@ func TestRead_WhatEachKindGives(t *testing.T) {
 		vulnerability.FindingSourceBugBounty:   {reason: ReasonNotShared},
 	}
 	for _, source := range declaredSources(t) {
+		if _, ok := kinds[source]; !ok {
+			t.Errorf("%s has no line in kinds: decide what it may send", source)
+		}
 		want, ok := wants[source]
 		if !ok {
 			t.Errorf("%s: say here what a finding of this source gives", source)
@@ -164,6 +167,13 @@ func TestRead_WhatEachKindGives(t *testing.T) {
 				t.Errorf("evidence left out with %q, want %q", d.reason(string(PartEvidence)), want.reason)
 			}
 		})
+	}
+}
+
+// A source without a line in the table is closed.
+func TestKinds_UnknownSourceGivesNothing(t *testing.T) {
+	if k := kinds["made_up"]; k != (kind{}) || k.shared {
+		t.Errorf("%+v", k)
 	}
 }
 

@@ -38,8 +38,11 @@ Unlike the AI inside the platform, we do not know which model or company reads t
   | Dependency, container | yes | file, address | package, installed and repaired version |
   | Leaked secret | no | file, line | never, also not the line |
   | Pentest | no | no | never; the answer names `get_pentest_finding` |
-  | Red team, bug bounty | no | no | never |
-  | Any other | yes | yes | what is recorded, as in the first row |
+  | Red team, bug bounty, incident, threat intelligence | no | no | never |
+  | Cloud posture, runtime protection, web firewall, SIEM, manual, audit, external, vendor | yes | yes | what is recorded: each text of the rows above |
+  | A kind without a row here | no | no | never, `not_shared` |
+
+  A finding with a secret on record counts as a leaked secret, whatever its kind. A new kind gives nothing until it has a row.
 
   Never: pictures, attachments, comments, history, retest records, stored secret values, names of people.
 - **R10.** The person must be allowed to see it in the console now: the same finding, the same data scope, `findings:read`.

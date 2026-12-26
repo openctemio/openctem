@@ -445,7 +445,7 @@ every person is asked again.
 `internal/app/findingdetails` builds the parts. Requests, answers and output come from `aievidence.ForOutside`, so login data goes
 by the same rules as for the platform's own AI. On top of that every text loses secrets, e-mail addresses, telephone numbers and
 the form of Markdown links, and addresses lose user, password, query values and fragment. A leaked secret gives its place only.
-Pentest, red team and bug bounty findings give nothing here. Host names stay readable, and no rule finds everything: that is why
+Pentest, red team, bug bounty, incident and threat intelligence findings give nothing here, and neither does a kind that has no line in the table `kinds`. Host names stay readable, and no rule finds everything: that is why
 the switch is off by default.
 
 A connection reads at most 60 findings with details in an hour and a person 300 in a day (`MCP_FINDING_DETAILS_PER_HOUR`,

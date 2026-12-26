@@ -6,7 +6,8 @@
 - Each person decides on the consent page, for each application. People who are connected already have to connect again. The list
   of connections shows which ones read details, and it can be stopped without disconnecting.
 - Login data, secrets, e-mail addresses and telephone numbers are removed first. What cannot be cleaned is left out, and the
-  application is told why. Leaked secrets, pentest, red team and bug bounty findings never give their details here.
+  application is told why. A leaked secret gives only its place.
+  Pentest, red team, bug bounty, incident and threat intelligence findings give no details here.
 - At most 60 findings with details for each connection and hour, and 300 for each person and day
   (`MCP_FINDING_DETAILS_PER_HOUR`, `MCP_FINDING_DETAILS_PER_DAY`).
 - Migration `20261226190000` adds one empty column to two small tables.

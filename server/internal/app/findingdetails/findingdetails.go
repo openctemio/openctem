@@ -128,10 +128,10 @@ func NewService(store aievidence.Store) *Service { return &Service{store: store}
 // the person may read f and that its details may leave.
 func (s *Service) Read(ctx context.Context, f *vulnerability.Finding, parts []Part) (Details, error) {
 	b := &builder{}
-	secret := f.Source() == vulnerability.FindingSourceSecret || f.FindingType() == vulnerability.FindingTypeSecret
+	secret := leakedSecret(f)
 	for _, p := range parts {
 		switch {
-		case notShared(f):
+		case !Shared(f):
 			b.leave(string(p), ReasonNotShared)
 		case p == PartLocation:
 			b.d.Location = b.location(f)
@@ -155,33 +155,59 @@ func (s *Service) Read(ctx context.Context, f *vulnerability.Finding, parts []Pa
 	return b.d, nil
 }
 
-// notShared: findings whose details have rules of their own, or belong to a
-// closed circle. A finding of a campaign has source pentest; should another
-// one ever carry a campaign, it is not shared either.
-func notShared(f *vulnerability.Finding) bool {
-	if f.PentestCampaignID() != nil {
-		return true
-	}
-	switch f.Source() {
-	case vulnerability.FindingSourcePentest, vulnerability.FindingSourceRedTeam, vulnerability.FindingSourceBugBounty:
-		return true
-	}
-	return false
+// kind says what the findings of a source give. The zero value gives nothing.
+type kind struct {
+	shared bool
+	// The recorded texts.
+	exchange, output, pack, code bool
 }
 
-// texts are the recorded texts a kind of finding answers.
-func texts(source vulnerability.FindingSource) (exchange, output, pack, code bool) {
-	switch source {
-	case vulnerability.FindingSourceDAST, vulnerability.FindingSourceEASM:
-		return true, true, false, false
-	case vulnerability.FindingSourceVA:
-		return true, true, true, false
-	case vulnerability.FindingSourceSAST, vulnerability.FindingSourceIaC, vulnerability.FindingSourceSARIF:
-		return false, true, false, true
-	case vulnerability.FindingSourceSCA, vulnerability.FindingSourceSCATool, vulnerability.FindingSourceContainer:
-		return false, false, true, false
-	}
-	return true, true, true, true
+// everything is for the kinds that may carry any text.
+var everything = kind{shared: true, exchange: true, output: true, pack: true, code: true}
+
+// kinds has a line for every source. One that is not here gives nothing: what
+// a new source may send is decided, not inherited.
+var kinds = map[vulnerability.FindingSource]kind{
+	vulnerability.FindingSourceDAST:      {shared: true, exchange: true, output: true},
+	vulnerability.FindingSourceEASM:      {shared: true, exchange: true, output: true},
+	vulnerability.FindingSourceVA:        {shared: true, exchange: true, output: true, pack: true},
+	vulnerability.FindingSourceSAST:      {shared: true, output: true, code: true},
+	vulnerability.FindingSourceIaC:       {shared: true, output: true, code: true},
+	vulnerability.FindingSourceSARIF:     {shared: true, output: true, code: true},
+	vulnerability.FindingSourceSCA:       {shared: true, pack: true},
+	vulnerability.FindingSourceSCATool:   {shared: true, pack: true},
+	vulnerability.FindingSourceContainer: {shared: true, pack: true},
+	// The place only, see leakedSecret.
+	vulnerability.FindingSourceSecret: {shared: true},
+
+	vulnerability.FindingSourceCSPM:     everything,
+	vulnerability.FindingSourceRASP:     everything,
+	vulnerability.FindingSourceWAF:      everything,
+	vulnerability.FindingSourceSIEM:     everything,
+	vulnerability.FindingSourceManual:   everything,
+	vulnerability.FindingSourceAudit:    everything,
+	vulnerability.FindingSourceExternal: everything,
+	vulnerability.FindingSourceVendor:   everything,
+
+	// Rules of their own (get_pentest_finding), or a closed circle.
+	vulnerability.FindingSourcePentest:   {},
+	vulnerability.FindingSourceRedTeam:   {},
+	vulnerability.FindingSourceBugBounty: {},
+	// May hold names, accounts and sources that no rule recognizes.
+	vulnerability.FindingSourceIncident:    {},
+	vulnerability.FindingSourceThreatIntel: {},
+}
+
+// Shared says whether the details of f may leave at all. A finding of a
+// campaign has source pentest; should another one ever carry a campaign, it is
+// not shared either.
+func Shared(f *vulnerability.Finding) bool {
+	return f.PentestCampaignID() == nil && kinds[f.Source()].shared
+}
+
+// leakedSecret: its lines and the texts about it hold the secret.
+func leakedSecret(f *vulnerability.Finding) bool {
+	return f.Source() == vulnerability.FindingSourceSecret || f.FindingType() == vulnerability.FindingTypeSecret || f.SecretType() != ""
 }
 
 type builder struct{ d Details }
@@ -253,7 +279,7 @@ func (b *builder) location(f *vulnerability.Finding) *Location {
 }
 
 func (b *builder) evidence(f *vulnerability.Finding, ev aievidence.Evidence) {
-	exchange, output, pack, code := texts(f.Source())
+	k := kinds[f.Source()]
 	out := Texts{}
 	for _, t := range []struct {
 		name  string
@@ -261,10 +287,10 @@ func (b *builder) evidence(f *vulnerability.Finding, ev aievidence.Evidence) {
 		on    bool
 		to    *string
 	}{
-		{"request", aipolicy.FieldFindingRequest, exchange, &out.Request},
-		{"response", aipolicy.FieldFindingResponse, exchange, &out.Response},
-		{"output", aipolicy.FieldFindingOutput, output, &out.Output},
-		{"package", aipolicy.FieldFindingPackage, pack, &out.Package},
+		{"request", aipolicy.FieldFindingRequest, k.exchange, &out.Request},
+		{"response", aipolicy.FieldFindingResponse, k.exchange, &out.Response},
+		{"output", aipolicy.FieldFindingOutput, k.output, &out.Output},
+		{"package", aipolicy.FieldFindingPackage, k.pack, &out.Package},
 	} {
 		if !t.on {
 			continue
@@ -281,7 +307,7 @@ func (b *builder) evidence(f *vulnerability.Finding, ev aievidence.Evidence) {
 			}
 		}
 	}
-	if code {
+	if k.code {
 		out.Code = b.code(f)
 	}
 	if out == (Texts{}) {

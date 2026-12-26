@@ -103,7 +103,7 @@ func (h *MCPHandler) detailsRefusal(ctx context.Context, f *vulnerability.Findin
 		return string(mcpoauthapp.DetailsOff)
 	case p.Details != mcpoauthapp.DetailsAllowed:
 		return string(p.Details)
-	case f.Source() == vulnerability.FindingSourcePentest:
+	case !findingdetails.Shared(f):
 		return detailsReasonNotShared
 	}
 	return ""
@@ -118,7 +118,7 @@ func (h *MCPHandler) addDetails(ctx context.Context, f *vulnerability.Finding, p
 	}
 	refusal := h.detailsRefusal(ctx, f)
 	out["details_available"] = refusal == ""
-	if refusal == detailsReasonNotShared {
+	if refusal == detailsReasonNotShared && f.Source() == vulnerability.FindingSourcePentest {
 		out["details_tool"] = mcpToolPentestFinding
 	}
 	if len(parts) == 0 {
