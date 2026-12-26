@@ -51,7 +51,7 @@ func TestOrganizationSettings_UseTheSessionsOrganization_DB(t *testing.T) {
 		registerOwnerConfirmationSettingsRoutes, registerRetestSettingsRoutes, registerClosureSettingsRoutes,
 		registerVulnMatchingSettingsRoutes, registerBranchStateSettingsRoutes, registerLicensePolicySettingsRoutes,
 		registerAssetReconciliationSettingsRoutes, registerCycleSettingsRoutes, registerSharedSensorsSettingsRoutes,
-		registerFindingViewSettingsRoutes, registerFindingCorrelationSettingsRoutes, registerEvidenceSettingsRoutes,
+		registerFindingViewSettingsRoutes, registerFindingCorrelationSettingsRoutes, registerEvidenceSettingsRoutes, registerLastModelChangeRoute,
 		registerEmergingThreatSettingsRoutes, registerAPIKeySettingsRoutes, registerCredentialSettingsRoutes,
 	} {
 		register(router, th, auth, nil)

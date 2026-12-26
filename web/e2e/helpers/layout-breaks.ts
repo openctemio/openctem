@@ -651,7 +651,7 @@ const ROUTE_DATA: Record<string, { url: string; body: (scen: Scenario) => unknow
   '/settings/risk-scoring': [
     { url: '**/api/v1/tenants/*/settings/risk-scoring/presets', body: riskPresets },
     { url: '**/api/v1/tenants/*/settings/risk-scoring', body: riskSettings },
-    { url: '**/api/v1/tenants/*/settings/risk-scoring/last-model-change', body: modelChange },
+    { url: '**/api/v1/organization/settings/risk-scoring/last-model-change', body: modelChange },
   ],
   '/settings/scanning/scan-approval': [
     {

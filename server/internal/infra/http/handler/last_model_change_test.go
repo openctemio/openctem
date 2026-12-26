@@ -33,7 +33,7 @@ func TestGetLastModelChange_Response(t *testing.T) {
 		`"change":null`:           nil,
 	} {
 		h := &TenantHandler{priorityPreview: oneModelChange{c: c}, scoringVersions: noVersions{}}
-		ctx := context.WithValue(t.Context(), middleware.TeamIDKey, shared.NewID())
+		ctx := context.WithValue(t.Context(), middleware.TenantIDKey, shared.NewID().String())
 		w := httptest.NewRecorder()
 		h.GetLastModelChange(w, httptest.NewRequestWithContext(ctx, http.MethodGet, "/", nil))
 		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), want) {
