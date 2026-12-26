@@ -4,13 +4,14 @@ import dynamic from 'next/dynamic'
 
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useOpenedOnce } from '@/hooks/use-opened-once'
+import { loadPart } from '@/lib/deployment-skew'
 import { AskButton } from './ask-button'
 import { useAssistant } from './assistant-provider'
 
 // The conversation (markdown, lists, dialogs) downloads when the window first
 // opens, not with every page.
 const AssistantSurface = dynamic(
-  () => import('./assistant-surface').then((m) => m.AssistantSurface),
+  () => loadPart(() => import('./assistant-surface').then((m) => m.AssistantSurface)),
   { ssr: false }
 )
 

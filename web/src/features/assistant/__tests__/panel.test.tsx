@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
 const ID = '01a12aa1-8071-74f1-999a-9de298f5b787'
@@ -101,6 +101,8 @@ async function openPanel() {
 }
 
 describe('assistant panel', () => {
+  // The window's own file loads on demand: loaded here once, so no test waits for it.
+  beforeAll(() => import('../components/assistant-surface'), 60_000)
   beforeEach(() => {
     setWidth(1440)
     granted = ['findings:read', 'assets:read']
@@ -507,7 +509,7 @@ describe('assistant panel', () => {
     })
     await waitFor(() => expect(panel.textContent).toContain('Too many answers'))
     fireEvent.click(within(panel).getByRole('button', { name: 'Do not use this page' }))
-    expect(within(panel).queryByTestId('assistant-context')).toBeNull()
+    expect(panel.textContent).not.toContain('Uses:')
     askQuestion(panel, 'b')
     await waitFor(() => expect(csrfFetch).toHaveBeenCalledTimes(2))
     expect(JSON.parse(csrfFetch.mock.calls[1][1].body)).toEqual({ question: 'b' })

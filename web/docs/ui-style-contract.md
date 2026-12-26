@@ -73,7 +73,7 @@ scripts/kit-restyle.mjs --files`); the count may only go down.
   learn otherwise (`hint-text.test.tsx` fails on `decoration-dotted`; the
   layout matrix's `dottedLink` reports a dotted underline, or a dotted bottom
   border on inline text, on the rendered page).
-- Icon-only buttons are squares at every size (`icon`, `icon-sm`, `icon-seg`, `xs`, or
+- Icon-only buttons are squares at every size (`icon`, `icon-sm`, `icon-seg`, `icon-corner`, `xs`, or
   `iconOnlyBelow` when the label shows only from a width up), in the tenant
   app and the platform console (`console/src`);
   `src/components/ui/__tests__/icon-button-guard.test.ts` and the page-rhythm
