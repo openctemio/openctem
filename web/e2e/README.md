@@ -187,6 +187,8 @@ copy of the table (`merge=union` in `.gitattributes`).
 | `75g-layout-breaks-scans-remediation.spec.ts` | The same checks on the vulnerability, attack surface, scan and remediation lists |
 | `76-list-paging.spec.ts` | Every list opens its second and last page without an error |
 | `77-scan-by-tag-or-filter.spec.ts` | A scan's targets by tag or filter: count, save, and the rule on the scan's page |
+| `sibling-holds-still.spec.ts` | Switching between the pages of a section moves nothing they share: title, main button, tabs, view switch, search row |
+| `sibling-lead-scope.spec.ts` | The numbers in the lead rows are the totals of the lists a member can open |
 
 <!-- prettier-ignore-end -->
 
