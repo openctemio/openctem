@@ -218,6 +218,9 @@ func (s *WorkflowService) Publish(ctx context.Context, in PublishInput) (*Publis
 	if s.versions == nil {
 		return nil, fmt.Errorf("%w: automation versions are not configured", shared.ErrNotImplemented)
 	}
+	if in.UserID.IsZero() {
+		return nil, errPersonNeeded
+	}
 	w, err := s.GetWorkflow(ctx, in.TenantID, in.WorkflowID)
 	if err != nil {
 		return nil, err
