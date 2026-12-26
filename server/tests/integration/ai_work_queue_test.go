@@ -127,7 +127,7 @@ func TestAIQueue_Limits(t *testing.T) {
 	a, b := g.person(), g.person()
 	f := g.findings(aitriagedom.MaxWaitingPerson + 3)
 	for _, x := range f[:2] {
-		run, err := g.q.AskAutomatic(g.ctx, g.tenant, x, g.conn, 0)
+		run, err := g.q.AskAutomatic(g.ctx, g.tenant, x, g.conn, 0, shared.ID{}, "")
 		require.NoError(t, err)
 		require.False(t, run.IsZero())
 	}
@@ -158,7 +158,7 @@ func TestAIQueue_Limits(t *testing.T) {
 	require.ErrorAs(t, err, &full)
 	require.False(t, full.Person)
 	require.Equal(t, 1000, full.Waiting)
-	run, err := g.q.AskAutomatic(g.ctx, g.tenant, x[1], g.conn, 0)
+	run, err := g.q.AskAutomatic(g.ctx, g.tenant, x[1], g.conn, 0, shared.ID{}, "")
 	require.NoError(t, err)
 	require.True(t, run.IsZero())
 	require.Equal(t, "1", g.one(`SELECT count(*) FROM ai_triage_marks WHERE tenant_id = $1 AND finding_id = $2`, g.tenant.String(), x[1].String()))
@@ -230,7 +230,7 @@ func TestAIQueue_TurnsAndPlaceInLine(t *testing.T) {
 	require.Equal(t, aitriagedom.Place{Others: 1}, place(g, fs))
 	require.Equal(t, 5, place(g, fb[5]).Ahead)
 	require.Equal(t, 2, place(other, theirs[2]).Ahead)
-	_, err = other.q.AskAutomatic(other.ctx, other.tenant, theirs[3], g.conn, 0)
+	_, err = other.q.AskAutomatic(other.ctx, other.tenant, theirs[3], g.conn, 0, shared.ID{}, "")
 	require.NoError(t, err)
 	require.Equal(t, aitriagedom.Place{Ahead: 3, Others: 6}, place(other, theirs[3]), "what waits in an earlier lane")
 	putOff := func(until string) {
@@ -332,7 +332,7 @@ func TestAIQueue_Withdraw(t *testing.T) {
 	require.Equal(t, "failed 2 canceled", g.row(run[0].Run))
 
 	// One automatic triage began goes on without the person who joined it.
-	_, err = g.q.AskAutomatic(g.ctx, g.tenant, f[1], g.conn, time.Hour)
+	_, err = g.q.AskAutomatic(g.ctx, g.tenant, f[1], g.conn, time.Hour, shared.ID{}, "")
 	require.NoError(t, err)
 	auto, err := g.ask(a, aitriagedom.LanePress, f[1])
 	require.NoError(t, err)
@@ -397,7 +397,7 @@ func TestAIQueue_Marks(t *testing.T) {
 		g.tenant.String(), g.findings(1)[0].String(), g.conn, aitriagedom.MaxWaitingOrg)
 	require.NoError(t, err)
 	for _, x := range f {
-		run, err := g.q.AskAutomatic(g.ctx, g.tenant, x, g.conn, 0)
+		run, err := g.q.AskAutomatic(g.ctx, g.tenant, x, g.conn, 0, shared.ID{}, "")
 		require.NoError(t, err)
 		require.True(t, run.IsZero())
 	}
@@ -415,7 +415,7 @@ func TestAIQueue_Marks(t *testing.T) {
 	_, err = g.db.ExecContext(g.ctx, `UPDATE ai_triage_results SET status = 'failed' WHERE id IN (SELECT id FROM ai_triage_results WHERE tenant_id = $1 LIMIT 3)`, g.tenant.String())
 	require.NoError(t, err)
 	require.Equal(t, []shared.ID{f[1], f[3], f[2]}, mine())
-	run, err := g.q.AskAutomatic(g.ctx, g.tenant, f[1], g.conn, 0)
+	run, err := g.q.AskAutomatic(g.ctx, g.tenant, f[1], g.conn, 0, shared.ID{}, "")
 	require.NoError(t, err)
 	require.False(t, run.IsZero())
 	require.NoError(t, g.q.Unmark(g.ctx, g.tenant, f[3]))
@@ -498,7 +498,7 @@ func TestAIQueue_ANewHiddenFindingIsMarked(t *testing.T) {
 		g.exec(`UPDATE findings SET asset_out_of_scope = $3 WHERE tenant_id = $1 AND id = $2`, g.tenant.String(), hidden.String(), on)
 	}
 	auto := func(f shared.ID) bool {
-		run, err := g.q.AskAutomatic(g.ctx, g.tenant, f, g.conn, 0)
+		run, err := g.q.AskAutomatic(g.ctx, g.tenant, f, g.conn, 0, shared.ID{}, "")
 		require.NoError(t, err)
 		return !run.IsZero()
 	}
@@ -655,4 +655,68 @@ func TestAIQueue_WithdrawAllLeavesTheCheck(t *testing.T) {
 	require.Equal(t, 1, n)
 	require.Equal(t, "failed 1 canceled", g.row(pressed[0].Run))
 	require.Equal(t, "pending 4 -", g.row(checked[0].Run))
+}
+
+// docs/specs/automation-ai-step.md R1 to R3: a run an automation asked for names
+// its person and cause, also after it waited as a mark; automatic triage has none.
+func TestAIQueue_AutomaticRunsNameTheirPerson(t *testing.T) {
+	g := newQueueRig(t)
+	owner, f := g.person(), g.findings(3)
+	const cause = `{"automation_cause": {"chain_depth": 1}}`
+	automation, err := g.q.AskAutomatic(g.ctx, g.tenant, f[0], g.conn, 0, owner, cause)
+	require.NoError(t, err)
+	automatic, err := g.q.AskAutomatic(g.ctx, g.tenant, f[1], g.conn, 0, shared.ID{}, "")
+	require.NoError(t, err)
+	type asked struct {
+		by    shared.ID
+		cause string
+	}
+	got := map[shared.ID]asked{}
+	for _, c := range g.claim(5) {
+		require.True(t, c.Automatic)
+		got[c.Run] = asked{c.Responsible, c.Cause}
+	}
+	require.Equal(t, map[shared.ID]asked{automation: {owner, cause}, automatic: {}}, got)
+
+	_, err = g.db.ExecContext(g.ctx, `UPDATE findings SET asset_out_of_scope = true WHERE id = $1`, f[2].String())
+	require.NoError(t, err)
+	marked, err := g.q.AskAutomatic(g.ctx, g.tenant, f[2], g.conn, 0, owner, cause)
+	require.NoError(t, err)
+	require.True(t, marked.IsZero())
+	_, err = g.db.ExecContext(g.ctx, `UPDATE findings SET asset_out_of_scope = false WHERE id = $1`, f[2].String())
+	require.NoError(t, err)
+	all, err := g.q.Marked(g.ctx, 100000)
+	require.NoError(t, err)
+	require.Contains(t, all, aitriagedom.MarkedFinding{Tenant: g.tenant, Finding: f[2], Responsible: owner, Cause: cause})
+}
+
+// R3: automations ask about one finding three times a day, however the runs
+// ended. Automatic triage, a person, another finding and another day are free.
+func TestAIQueue_AutomationsAskThreeTimesADay(t *testing.T) {
+	g := newQueueRig(t)
+	one, two, f := g.person(), g.person(), g.findings(2)
+	end := func(status string) {
+		t.Helper()
+		_, err := g.db.ExecContext(g.ctx, `UPDATE ai_triage_results SET status = $2, completed_at = now() WHERE finding_id = $1 AND status = 'pending'`, f[0].String(), status)
+		require.NoError(t, err)
+	}
+	ask := func(finding, by shared.ID) error {
+		_, err := g.q.AskAutomatic(g.ctx, g.tenant, finding, g.conn, 0, by, "")
+		return err
+	}
+	for i, status := range []string{"completed", "failed", "failed"} {
+		require.NoError(t, ask(f[0], []shared.ID{one, two, one}[i]))
+		require.NoError(t, ask(f[0], one), "one that waits is joined and not counted")
+		end(status)
+	}
+	require.ErrorIs(t, ask(f[0], two), aitriagedom.ErrAutomationLimit)
+	require.NoError(t, ask(f[1], two))
+	require.NoError(t, ask(f[0], shared.ID{}))
+	end("completed")
+	_, err := g.ask(one, aitriagedom.LanePress, f[0])
+	require.NoError(t, err)
+	end("completed")
+	_, err = g.db.ExecContext(g.ctx, `UPDATE ai_triage_results SET requested_at = requested_at - interval '1 day' WHERE finding_id = $1`, f[0].String())
+	require.NoError(t, err)
+	require.NoError(t, ask(f[0], two))
 }

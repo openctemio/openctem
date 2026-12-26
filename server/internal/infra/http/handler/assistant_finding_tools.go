@@ -8,11 +8,14 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+	"github.com/openctemio/openctem/server/pkg/filterspec"
 )
 
 const practiceCompliance = "compliance"
@@ -106,6 +109,7 @@ func (h *MCPHandler) sessionListFindings(ctx context.Context, tenantID string, r
 	if err != nil {
 		return nil, err
 	}
+	res[consoleListField] = consoleList(a)
 	return res, h.addLeftOut(ctx, tenantID, a, d, res)
 }
 
@@ -116,7 +120,68 @@ func (h *MCPHandler) sessionFindingStats(ctx context.Context, tenantID string, _
 	if err != nil {
 		return nil, err
 	}
+	out[consoleListField] = consoleList(a)
 	return out, h.addLeftOut(ctx, tenantID, a, d, out)
+}
+
+// consoleListField carries the query of the console's list for what a tool
+// counted, from the tool to the session; the model does not get it.
+const consoleListField = "console_list"
+
+// consoleList is that query, "" when the arguments use the search syntax, which
+// the list has no parameter for.
+func consoleList(a findingListArgs) string {
+	if strings.TrimSpace(a.Filter) != "" {
+		return ""
+	}
+	a.Page, a.Limit, a.Sort = 0, 0, ""
+	q, err := a.values()
+	if err != nil {
+		return ""
+	}
+	q.Del(mcpParamPage)
+	q.Del(mcpParamPerPage)
+	return q.Encode()
+}
+
+// PageFilterField reports whether a findings list field may go to the AI
+// provider as the page's filter: its value is one of a fixed set, an id, a
+// number, a date or yes/no, never text a person typed.
+func PageFilterField(f *filterspec.Field) bool {
+	switch f.Type {
+	case filterspec.TypeEnum, filterspec.TypeID, filterspec.TypeInt, filterspec.TypeNumber, filterspec.TypeBool, filterspec.TypeTime:
+		return true
+	}
+	return false
+}
+
+// pageFilter checks the open list's filter with the list's own parser and
+// returns it in words for the model.
+func pageFilter(query string) (string, error) {
+	q, err := url.ParseQuery(query)
+	if err != nil {
+		return "", &filterspec.Error{Details: []filterspec.Detail{{Param: "filter", Reason: "is not a query string"}}}
+	}
+	spec, err := filterspec.ParseValues(q, vulnerability.FindingFields, filterspec.Options{Unknown: filterspec.UnknownStrict, NoAliases: true})
+	if err != nil {
+		return "", err
+	}
+	if spec.Q != "" {
+		return "", &filterspec.Error{Details: []filterspec.Detail{{Param: "q", Reason: "is text and is not used as the page's filter"}}}
+	}
+	for _, l := range spec.Leaves() {
+		if f, ok := vulnerability.FindingFields.Field(l.Field); !ok || !PageFilterField(f) {
+			return "", &filterspec.Error{Details: []filterspec.Detail{{Param: l.Field, Reason: "holds text and is not used as the page's filter"}}}
+		}
+	}
+	parts := make([]string, 0, len(q))
+	for k, v := range q {
+		if _, sorting := map[string]bool{argSort: true, mcpParamPage: true, mcpParamPerPage: true}[k]; !sorting {
+			parts = append(parts, k+"="+strings.Join(v, ","))
+		}
+	}
+	slices.Sort(parts)
+	return strings.Join(parts, "; "), nil
 }
 
 // addLeftOut counts what the default left out: the same read, as the same

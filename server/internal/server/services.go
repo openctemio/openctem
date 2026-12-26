@@ -1077,6 +1077,7 @@ type Services struct {
 	AITriage *aitriage.AITriageService
 	// AIRequesterRights: may a person still have an AI triage of a finding.
 	AIRequesterRights aitriage.RequesterRights
+	WorkflowExecutor  *automation.WorkflowExecutor
 	// AIQueueWorker runs what waits in the AI work queue on this replica.
 	AIQueueWorker *aitriage.QueueWorker
 	// AIChecks moves the AI checks of many findings along on this replica.
@@ -2340,6 +2341,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 			aibundle.NewBuilder(aiEgress), s.Audit, log)
 		s.AIMasking.SetConnections(aiSettings, repos.TenantAISettings)
 		s.AIMasking.SetEvidence(aievidence.NewService(repos.FindingEvidence, repos.TenantAISettings), repos.TenantAISettings)
+		s.AIMasking.SetKnownExploited(repos.ThreatIntel.KEV())
 		s.AIMasking.SetOwnNames(postgres.NewOwnNamesRepository(&postgres.DB{DB: deps.DB}))
 		if s.Tenant != nil {
 			s.AIMasking.SetLooseningNotifier(s.Tenant)
@@ -3556,6 +3558,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		automation.WithExecutorEvaluator(automation.NewSimulateEvaluator(repos.Finding)),
 		automation.WithExecutorDeliveries(repos.WorkflowDelivery),
 	)
+	s.WorkflowExecutor = workflowExecutor
 
 	// Register all action handlers for the workflow executor. Use the AI-aware
 	// variant so trigger_ai_triage is actually registered (it was coded but the
@@ -4461,6 +4464,9 @@ func (s *Services) InitAuthServices(cfg *config.Config, repos *Repositories, log
 	// A widened grant notifies every administrator (RFC-052 D-5).
 	if s.SensorGrant != nil {
 		s.SensorGrant.SetNotifications(repos.MemberLifecycle, s.Notification)
+	}
+	if s.WorkflowExecutor != nil {
+		s.WorkflowExecutor.SetAdminNotice(repos.MemberLifecycle, s.Notification)
 	}
 	// A scan paused for want of an active owner tells every administrator
 	// once.
