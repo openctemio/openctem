@@ -17,7 +17,6 @@
  */
 
 import { assetRiskScan } from '@/features/shared/lib/risk-scan'
-import { useZeroRiskText } from '@/features/shared/components/risk-score-badge'
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Boxes, User, UserX, Users } from 'lucide-react'
@@ -229,7 +228,6 @@ export function InventoryTable({
     return inList ?? selectedSnapshot
   }, [selectedSnapshot, assets, deleteRequestedId])
   const { t, locale } = useTranslation()
-  const zeroRiskText = useZeroRiskText()
   const isPhone = useIsMobile()
   const { can } = usePermissions()
   const canWriteAssets = can(Permission.AssetsWrite)
@@ -796,20 +794,17 @@ export function InventoryTable({
           const context = a.groupName
           const riskState = riskScoreState(a)
           const scored = (riskState === 'scored' || riskState === 'pending') && a.riskScore > 0
-          const noScoreText =
-            riskState === 'scored' || riskState === 'pending'
-              ? zeroRiskText(assetRiskScan(a)).title
-              : t('riskScore.notScored', 'Not yet scored')
           const criticality = CARD_CRITICALITY[a.criticality as keyof typeof CARD_CRITICALITY]
           // The card has fixed slots, so every card reads the same way: the
           // name (two lines at most), one line saying what it is (the type,
           // then its group, cut with an ellipsis), one line of
           // plain facts (criticality in words, open findings, and a standing
-          // only when it is not the usual one), and the risk slot at the end,
-          // always there: the score under the word "Risk", or a dash while
-          // there is none. The whole card opens the drawer (a stretched
-          // button); the checkbox, the facts' links and the row menu sit
-          // above it.
+          // only when it is not the usual one), and the risk, always there: a
+          // score at the end under the word "Risk"; without one, a line of its
+          // own that says why in words (never scanned, or nothing found and
+          // when), as the table's column does. The whole card opens the
+          // drawer (a stretched button); the checkbox, the facts' links and
+          // the row menu sit above it.
           return (
             <div
               data-testid="asset-phone-card"
@@ -849,14 +844,14 @@ export function InventoryTable({
                     </p>
                     <MetaLine className="mt-0.5" oneLine items={[typeLabel, context]} />
                   </div>
-                  <div
-                    data-slot="asset-card-risk"
-                    className="flex w-10 shrink-0 flex-col items-end"
-                  >
-                    <span className="text-xs leading-4 text-muted-foreground">
-                      {t('components.col.risk', 'Risk')}
-                    </span>
-                    {scored ? (
+                  {scored && (
+                    <div
+                      data-slot="asset-card-risk"
+                      className="flex w-10 shrink-0 flex-col items-end"
+                    >
+                      <span className="text-xs leading-4 text-muted-foreground">
+                        {t('components.col.risk', 'Risk')}
+                      </span>
                       <RiskScoreBadge
                         score={a.riskScore}
                         scan={assetRiskScan(a)}
@@ -864,14 +859,23 @@ export function InventoryTable({
                         size="md"
                         className="font-semibold"
                       />
-                    ) : (
-                      <span className="text-sm text-muted-foreground" title={noScoreText}>
-                        <span aria-hidden>—</span>
-                        <span className="sr-only">{noScoreText}</span>
-                      </span>
-                    )}
-                  </div>
+                    </div>
+                  )}
                 </button>
+                {!scored && (
+                  <div
+                    data-slot="asset-card-risk"
+                    className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 ps-7 text-xs text-muted-foreground"
+                  >
+                    <span>{t('components.col.risk', 'Risk')}</span>
+                    <RiskScoreBadge
+                      score={a.riskScore}
+                      scan={assetRiskScan(a)}
+                      state={riskState}
+                      size="sm"
+                    />
+                  </div>
+                )}
                 <div
                   data-slot="asset-card-meta"
                   className="pointer-events-none relative z-10 mt-1.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 ps-7 text-xs text-muted-foreground [&_a]:pointer-events-auto [&_button]:pointer-events-auto"

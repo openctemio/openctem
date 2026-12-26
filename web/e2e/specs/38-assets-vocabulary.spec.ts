@@ -81,8 +81,10 @@ test.describe('phone card @phone', { tag: ['@assets'] }, () => {
 
       // A real score sits at the card's right edge under the word "Risk".
       const risk = page.locator('[data-slot="asset-card-risk"]').first()
-      // The slot is on every card: the score, or a dash while there is none.
-      await expect(risk).toHaveText(/^Risk\s*(\d+(\.\d)?|—\s*Not yet scored)$/)
+      // It is on every card: the score, or in words why there is none.
+      await expect(risk).toHaveText(
+        /^Risk\s*(\d+(\.\d)?|Not yet scored|Calculating…|Not scanned yet|None found, .+|Under 1|None known)$/
+      )
 
       const metas = page.locator('[data-slot="asset-card-meta"]')
       await expect(metas.first()).toBeVisible()
