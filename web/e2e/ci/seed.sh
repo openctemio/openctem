@@ -242,7 +242,7 @@ findings=$({
   # One web finding with the proof nuclei sends (an HTTP exchange, then its
   # curl item) for the drawer evidence spec (31-finding-drawer-evidence). The
   # Authorization value must arrive masked. The AI contributions below are on it
-  # too (78-finding-ai-contributions); no other spec reads it.
+  # too (79-finding-ai-contributions); no other spec reads it.
   jq -nc '{
     type: "vulnerability", title: "E2E evidence 01", severity: "low",
     rule_id: "e2e-evidence-01", asset_ref: "a1", description: "e2e evidence",
