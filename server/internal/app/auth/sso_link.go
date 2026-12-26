@@ -12,6 +12,8 @@ package auth
 // sign-in does not count), signs in at the organization's identity provider
 // (asked to authenticate again: max_age=0, and auth_time is checked on the
 // way back), and the verified (issuer, subject) is bound to that account.
+// Google confirms no new sign-in on request: without one, the address in its
+// verified token must be the account's own (docs/specs/link-organization-sign-in.md).
 //
 // The link reuses the sign-in round trip (GenerateAuthorizeURL, consumeState,
 // redeemFederatedIdentity: PKCE, nonce, browser binding, single-use state)
@@ -25,8 +27,9 @@ package auth
 // from the same account and the same session as the start, that session is
 // still active, the account is active and an active member of the
 // organization, the identity is not bound to another account, and the
-// account holds no other subject at that issuer. The provider's email need
-// not match the account's: the person proved both. No session is issued; the
+// account holds no other subject at that issuer. After a confirmed new sign-in
+// the provider's email need not match the account's: the person proved both.
+// No session is issued; the
 // account's other sessions are revoked, the link is audited (in the account's
 // and the organization's audit log) and the account's mailbox is told.
 
@@ -82,7 +85,19 @@ type ssoLinkRecord struct {
 	Provider    string `json:"p"`
 	RedirectURI string `json:"ru"`
 	Factor      string `json:"f"`
+	// StartedAt is when the link started (Unix seconds).
+	StartedAt int64 `json:"at"`
 }
+
+// linkClockSkew is the clock difference tolerated between this server and the
+// provider when an answer must be younger than the link.
+const linkClockSkew = 2 * time.Minute
+
+// How the provider's part of a link was accepted, in the audit entry.
+const (
+	linkSignInFresh          = "fresh"
+	linkSignInAddressMatched = "address matched, not fresh"
+)
 
 func ssoLinkKey(state string) string { return "sso_link:" + hashBinding(state) }
 
@@ -184,6 +199,7 @@ func (s *SSOService) StartSSOLink(ctx context.Context, in SSOLinkStartInput) (*S
 	rec, err := json.Marshal(ssoLinkRecord{
 		UserID: in.UserID, SessionID: in.SessionID, TenantID: t.ID().String(),
 		Provider: in.Provider, RedirectURI: in.RedirectURI, Factor: string(factor),
+		StartedAt: time.Now().Unix(),
 	})
 	if err != nil {
 		return nil, err
@@ -241,6 +257,9 @@ func (s *SSOService) CompleteSSOLink(ctx context.Context, in SSOLinkCompleteInpu
 	if err := s.requireLiveSession(ctx, in.UserID, in.SessionID); err != nil {
 		return nil, err
 	}
+	if rec.StartedAt > 0 {
+		st.linkStartedAt = time.Unix(rec.StartedAt, 0)
+	}
 	got, err := s.redeemFederatedIdentity(ctx, st, in.Provider, in.Code, rec.RedirectURI)
 	if err != nil {
 		return nil, err
@@ -253,11 +272,23 @@ func (s *SSOService) CompleteSSOLink(ctx context.Context, in SSOLinkCompleteInpu
 	if err != nil {
 		return nil, err
 	}
+	signIn := linkSignInFresh
+	if !got.fresh {
+		// The browser may still be signed in at the provider as somebody else.
+		// The address comes from the verified token, not from the user
+		// information, and is compared in the form accounts are stored in.
+		if !bool(got.claims.EmailVerified) || userdom.NormalizeEmail(got.claims.Email) != userdom.NormalizeEmail(u.Email()) {
+			s.logger.Warn("SSO link refused: no new sign-in at the provider and another address",
+				"user_id", u.ID().String(), "tenant_id", t.ID().String(), "provider", in.Provider)
+			return nil, ErrSSOLinkOtherAddress
+		}
+		signIn = linkSignInAddressMatched
+	}
 	ident, err := s.bindLinkedIdentity(ctx, u, t, got.info, in.SessionID)
 	if err != nil {
 		return nil, err
 	}
-	// The person just authenticated at the organization's identity provider:
+	// The person just came through the organization's identity provider:
 	// that is the sign-in the Require SSO precondition asks of an owner or
 	// administrator.
 	if s.signIns != nil {
@@ -267,7 +298,7 @@ func (s *SSOService) CompleteSSOLink(ctx context.Context, in SSOLinkCompleteInpu
 	}
 	label := ssoLinkLabel(t, got.rp)
 	s.auditSSOIdentity(ctx, u, t, auditdom.ActionAuthIdentityLinked,
-		"Linked "+label+" to the account", in.Provider, factor)
+		"Linked "+label+" to the account", in.Provider, factor, signIn)
 	if s.link.notifier != nil {
 		s.link.notifier.NotifyIdentityLinked(ctx, u.Email(), u.Name(), clientInfoFrom(ctx).IP, label)
 	}
@@ -354,7 +385,7 @@ func ssoLinkLabel(t *tenantdom.Tenant, rp *resolvedProvider) string {
 
 // auditSSOIdentity records an SSO link or unlink. A link is also written to
 // the organization's audit log (t set): its member's sign-in methods changed.
-func (s *SSOService) auditSSOIdentity(ctx context.Context, u *userdom.User, t *tenantdom.Tenant, action auditdom.Action, msg, provider string, factor StepUpMethod) {
+func (s *SSOService) auditSSOIdentity(ctx context.Context, u *userdom.User, t *tenantdom.Tenant, action auditdom.Action, msg, provider string, factor StepUpMethod, providerSignIn string) {
 	if s.audit == nil {
 		return
 	}
@@ -366,6 +397,9 @@ func (s *SSOService) auditSSOIdentity(ctx context.Context, u *userdom.User, t *t
 		WithMetadata("how", linkHowManual)
 	if factor != "" {
 		ev = ev.WithMetadata("factor", string(factor))
+	}
+	if providerSignIn != "" {
+		ev = ev.WithMetadata("provider_sign_in", providerSignIn)
 	}
 	actx := auditapp.AuditContext{ActorID: u.ID().String(), ActorEmail: u.Email(), ActorIP: ci.IP, UserAgent: ci.UserAgent}
 	if t != nil {
@@ -597,7 +631,7 @@ func (s *SSOService) UnlinkSSOIdentity(ctx context.Context, in SSOUnlinkInput) e
 		return fmt.Errorf("unlink identity: %w", err)
 	}
 	const label = "organization single sign-on"
-	s.auditSSOIdentity(ctx, u, nil, auditdom.ActionAuthIdentityUnlinked, "Unlinked "+label+" from the account", "oidc", factor)
+	s.auditSSOIdentity(ctx, u, nil, auditdom.ActionAuthIdentityUnlinked, "Unlinked "+label+" from the account", "oidc", factor, "")
 	if s.link.notifier != nil {
 		s.link.notifier.NotifyIdentityUnlinked(ctx, u.Email(), u.Name(), ci.IP, label)
 	}

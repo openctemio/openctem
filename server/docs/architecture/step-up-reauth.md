@@ -159,19 +159,25 @@ Proof rules (`AuthService.VerifyStepUp`, shared with sensor-pairing approval):
 
 ## Re-authentication at the identity provider
 
-The web dialog's "Sign in again" ends the session and opens
-`/login?org=<organization>&reauth=1`. The sign-in then asks the provider to
+The web dialog's "Sign in again" opens
+`/login?org=<organization>&reauth=1`. The session stays until the provider has
+confirmed the person, then the new session replaces it; for SAML it ends when
+the browser leaves for the provider. The sign-in then asks the provider to
 authenticate the user again:
 
 | Protocol | Request | Checked on the way back |
 |---|---|---|
-| OIDC (`GET /api/v1/auth/sso/{provider}/authorize?…&reauth=true`) | `prompt=login` and `max_age=0` (Google: `max_age=0` with its own `prompt`); the flag rides in the signed `state` | the id_token must carry `auth_time` no older than 5 minutes (2 minutes of skew); otherwise the sign-in is refused |
+| OIDC (`GET /api/v1/auth/sso/{provider}/authorize?…&reauth=true`) | `prompt=login` and `max_age=0` (Google: `max_age=0`, and `claims` naming `auth_time`); the flag rides in the signed `state` | the id_token must carry `auth_time` no older than 5 minutes (2 minutes of skew); otherwise the sign-in is refused (`403 SSO_SIGN_IN_NOT_FRESH`) |
 | SAML (`GET /api/v1/auth/saml/{connection}/login?reauth=1`) | `ForceAuthn="true"` in the AuthnRequest; the request-tracking cookie remembers it | the signed assertion's `AuthnInstant` must be no older than 5 minutes; otherwise the sign-in is refused |
 
 The window itself never depends on the flag: it opens only from the
 provider's signed authentication time (see Model). Entra ID includes
 `auth_time` only when the app registration adds it as an optional claim
-(`docs/how-to/configure-entraid.md`).
+(`docs/how-to/configure-entraid.md`). Google includes it only for a published
+and verified app with "Session age claims" on, and never asks the person to sign
+in again: they sign out of Google first. The time a token was issued is not
+used instead: a new token shows only that the browser is signed in there. A
+person who signs in through Google alone, without `auth_time`, cannot confirm.
 
 Errors:
 

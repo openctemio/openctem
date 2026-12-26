@@ -1049,6 +1049,17 @@ export async function localLogoutAction(redirectTo?: string): Promise<never> {
   }
 }
 
+/**
+ * Ends the live session of this browser on the API and clears its cookies,
+ * without leaving the page. False when the API did not confirm the end: the
+ * session may still be alive there, so a caller must not call it ended.
+ */
+export async function endCurrentSessionAction(): Promise<boolean> {
+  const confirmed = await endApiSession()
+  await clearSessionCookies()
+  return confirmed
+}
+
 // ============================================
 // GET CURRENT USER
 // ============================================
