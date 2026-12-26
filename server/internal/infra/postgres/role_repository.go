@@ -89,7 +89,7 @@ func (r *RoleRepository) GetByID(ctx context.Context, tenantID, id role.ID) (*ro
 	query := `
 		SELECT id, tenant_id, slug, name, description, is_system,
 		       hierarchy_level, has_full_data_access, created_at, updated_at, created_by,
-		       template_id, template_version, template_permissions, managed_group_id
+		       template_id, template_version, template_permissions, managed_group_id, ai_level
 		FROM roles
 		WHERE id = $1 AND (tenant_id = $2 OR tenant_id IS NULL)
 	`
@@ -113,7 +113,7 @@ func (r *RoleRepository) GetByID(ctx context.Context, tenantID, id role.ID) (*ro
 		&roleID, &dbTenantID, &slug, &name, &description,
 		&isSystem, &hierarchyLevel, &hasFullDataAccess,
 		&createdAt, &updatedAt, &createdBy,
-		&tpl.id, &tpl.version, &tpl.permissions, &tpl.managed,
+		&tpl.id, &tpl.version, &tpl.permissions, &tpl.managed, &tpl.aiLevel,
 	)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -201,12 +201,13 @@ func (r *RoleRepository) GetBySlug(ctx context.Context, tenantID *role.ID, slug 
 }
 
 // ListForTenant returns all roles available for a tenant, except the roles
-// teams manage for themselves (managed roles are shown on the team).
+// teams manage for themselves (managed roles are shown on the team) and those
+// behind the list of who can use AI (AIAccessRepository).
 // OPTIMIZED: Uses batch permission loading to avoid N+1 queries.
 func (r *RoleRepository) ListForTenant(ctx context.Context, tenantID role.ID) ([]*role.Role, error) {
 	return r.queryRoles(ctx, `
 		WHERE (tenant_id IS NULL OR tenant_id = $1)
-		  AND managed_group_id IS NULL
+		  AND managed_group_id IS NULL AND ai_level IS NULL
 		ORDER BY hierarchy_level DESC, name ASC
 	`, tenantID.String())
 }
@@ -295,7 +296,7 @@ func (r *RoleRepository) queryRoles(ctx context.Context, clause string, args ...
 	query := `
 		SELECT id, tenant_id, slug, name, description, is_system,
 		       hierarchy_level, has_full_data_access, created_at, updated_at, created_by,
-		       template_id, template_version, template_permissions, managed_group_id
+		       template_id, template_version, template_permissions, managed_group_id, ai_level
 		FROM roles ` + clause
 
 	rows, err := r.db.QueryContext(ctx, query, args...)
@@ -328,7 +329,7 @@ func (r *RoleRepository) queryRoles(ctx context.Context, clause string, args ...
 		if err := rows.Scan(&rd.roleID, &rd.dbTenantID, &rd.slug, &rd.name, &rd.description,
 			&rd.isSystem, &rd.hierarchyLevel, &rd.hasFullDataAccess,
 			&rd.createdAt, &rd.updatedAt, &rd.createdBy,
-			&rd.tpl.id, &rd.tpl.version, &rd.tpl.permissions, &rd.tpl.managed); err != nil {
+			&rd.tpl.id, &rd.tpl.version, &rd.tpl.permissions, &rd.tpl.managed, &rd.tpl.aiLevel); err != nil {
 			return nil, fmt.Errorf("failed to scan role: %w", err)
 		}
 		roleDataList = append(roleDataList, rd)
@@ -548,7 +549,8 @@ func (r *RoleRepository) Delete(ctx context.Context, tenantID, id role.ID) error
 	return role.ErrRoleInUse
 }
 
-// GetUserRoles returns all roles for a user in a tenant.
+// GetUserRoles returns the roles assigned to a user in a tenant, without the one
+// that puts them on the list of who can use AI (AIAccessRepository).
 // OPTIMIZED: Uses batch permission loading to avoid N+1 queries.
 func (r *RoleRepository) GetUserRoles(ctx context.Context, tenantID, userID role.ID) ([]*role.Role, error) {
 	query := `
@@ -556,7 +558,7 @@ func (r *RoleRepository) GetUserRoles(ctx context.Context, tenantID, userID role
 		       r.hierarchy_level, r.has_full_data_access, r.created_at, r.updated_at, r.created_by
 		FROM roles r
 		JOIN user_roles ur ON ur.role_id = r.id
-		WHERE ur.tenant_id = $1 AND ur.user_id = $2
+		WHERE ur.tenant_id = $1 AND ur.user_id = $2 AND r.ai_level IS NULL
 		ORDER BY r.hierarchy_level DESC
 	`
 
@@ -827,7 +829,8 @@ func (r *RoleRepository) RemoveRole(ctx context.Context, tenantID, userID, roleI
 	return nil
 }
 
-// SetUserRoles replaces all roles for a user.
+// SetUserRoles replaces all roles for a user. Whether they can use AI is not
+// decided here and stays (AIAccessRepository).
 // OPTIMIZED: Uses batch insert instead of inserting one by one.
 func (r *RoleRepository) SetUserRoles(ctx context.Context, tenantID, userID role.ID, roleIDs []role.ID, assignedBy *role.ID) error {
 	tx, err := r.db.BeginTx(ctx, nil)
@@ -838,7 +841,8 @@ func (r *RoleRepository) SetUserRoles(ctx context.Context, tenantID, userID role
 
 	// Delete existing roles
 	_, err = tx.ExecContext(ctx,
-		"DELETE FROM user_roles WHERE tenant_id = $1 AND user_id = $2",
+		`DELETE FROM user_roles WHERE tenant_id = $1 AND user_id = $2
+		   AND NOT EXISTS (SELECT 1 FROM roles r WHERE r.id = role_id AND r.ai_level IS NOT NULL)`,
 		tenantID.String(), userID.String(),
 	)
 	if err != nil {
@@ -1275,10 +1279,14 @@ type roleTemplateRow struct {
 	version     sql.NullInt32
 	permissions pq.StringArray
 	managed     sql.NullString
+	aiLevel     sql.NullString
 }
 
 // apply sets the template origin on ro when the row has one.
 func (t roleTemplateRow) apply(ro *role.Role) {
+	if t.aiLevel.Valid {
+		ro.MarkAIAccess()
+	}
 	if t.managed.Valid {
 		if g, err := role.ParseID(t.managed.String); err == nil {
 			ro.SetManagedGroup(&g)

@@ -57,6 +57,9 @@ const FalsePositiveProposalThreshold = 0.9
 // member who may ask for a triage of this finding, and may they still see it?
 type RequesterRights interface {
 	MayTriage(ctx context.Context, tenantID, person, findingID shared.ID) (bool, error)
+	// UsesAI: the person is on the organization's list of who can use AI now. An
+	// error means unknown, never yes.
+	UsesAI(ctx context.Context, tenantID, person shared.ID) (bool, error)
 }
 
 // personWaits reports whether a person asked for the run and waits for it: by how
@@ -485,6 +488,10 @@ type TriageRequest struct {
 	FindingID  string  `validate:"required,uuid"`
 	TriageType string  `validate:"required,oneof=auto manual bulk"`
 	UserID     *string `validate:"omitempty,uuid"` // nil: a workflow asks
+	// Responsible is the person a workflow's request counts by: it goes to the
+	// model only while they can use AI. Used without UserID; zero counts by
+	// whoever turned automatic triage on.
+	Responsible shared.ID
 	// Again asks the model also when nothing changed since the last result.
 	Again bool
 }
@@ -578,7 +585,7 @@ func (s *AITriageService) RequestTriage(ctx context.Context, req TriageRequest) 
 	}
 
 	if person == nil {
-		run, _, err := s.askAutomatic(ctx, tenantID, f, 0)
+		run, _, err := s.askAutomatic(ctx, tenantID, f, 0, req.Responsible)
 		if err != nil {
 			return nil, err
 		}
@@ -1726,7 +1733,7 @@ func (s *AITriageService) EnqueueAutoTriage(ctx context.Context, tenantID, findi
 	if err != nil {
 		return err
 	}
-	_, _, err = s.askAutomatic(ctx, tenantID, f, delay)
+	_, _, err = s.askAutomatic(ctx, tenantID, f, delay, shared.ID{})
 	return err
 }
 
@@ -2357,6 +2364,9 @@ type AIConfigInfo struct {
 	MonthlyTokenLimit int64 `json:"monthly_token_limit"`
 	// TokensUsedThisMonth is the platform AI tokens used this month
 	TokensUsedThisMonth int64 `json:"tokens_used_this_month"`
+	// YourRole is how far the person who asks may use AI: use, work or none.
+	// Filled in where the person is known.
+	YourRole string `json:"your_role,omitempty"`
 }
 
 // GetAIConfig returns the AI availability and configuration for a tenant.

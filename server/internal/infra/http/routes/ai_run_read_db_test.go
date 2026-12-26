@@ -74,6 +74,7 @@ func TestAIRun_ReadableLikeItsFinding_DB(t *testing.T) {
 	}
 	pass := func(next http.Handler) http.Handler { return next }
 	router := infrahttp.NewChiRouter()
+	letEverybodyUseAI(t)
 	registerAIAnalysisRoutes(router, handler.NewAIAnalysisHandler(svc, logger.NewNop()), auth, nil, pass, nil)
 	mux := router.(interface{ Handler() http.Handler }).Handler()
 	get := func(user shared.ID, path string) (int, string) {

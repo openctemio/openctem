@@ -110,6 +110,8 @@ type rightsNow struct {
 	then func(*rightsNow)
 }
 
+func (r *rightsNow) UsesAI(context.Context, shared.ID, shared.ID) (bool, error) { return r.may, r.err }
+
 func (r *rightsNow) MayTriage(_ context.Context, tenant, person, finding shared.ID) (bool, error) {
 	r.seen = []shared.ID{tenant, person, finding}
 	may, err := r.may, r.err

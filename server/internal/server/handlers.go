@@ -992,6 +992,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		APIKey: handler.NewAPIKeyHandler(svc.APIKey, v, log),
 
 		// AI Triage (always initialized - handler returns 503 if service is nil)
+		AIAccess:    handler.NewAIAccessHandler(svc.AIAccess, log),
 		AITriage:    handler.NewAITriageHandler(svc.AITriage, log),
 		AICheck:     aiCheckHandler(svc, vulnHandler, log),
 		AIAnalysis:  aiAnalysisHandler(svc.AIAnalysis, svc.AIExecutor, svc.AIKnowledge, log),
@@ -2485,9 +2486,10 @@ func bootstrapSession(cfg *config.Config, svc *Services, h routes.Handlers) hand
 		boot.SupportAccess = h.SupportAccess.ActiveResponse
 	}
 	if svc.AITriage != nil {
-		triage := svc.AITriage
+		triage := h.AITriage
+		triage.SetAccess(svc.AIAccess)
 		boot.AIConfig = func(ctx context.Context, tenantID shared.ID) (any, error) {
-			return triage.GetAIConfig(ctx, tenantID.String())
+			return triage.ConfigOf(ctx, tenantID)
 		}
 	}
 	if h.Assistant.Answering() {

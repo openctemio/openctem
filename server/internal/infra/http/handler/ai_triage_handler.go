@@ -1,11 +1,13 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
 
+	aiaccessapp "github.com/openctemio/openctem/server/internal/app/aiaccess"
 	"github.com/openctemio/openctem/server/internal/app/aitriage"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
@@ -20,7 +22,26 @@ import (
 // 2. Service availability (checks if LLM provider is configured)
 type AITriageHandler struct {
 	triageService *aitriage.AITriageService // May be nil if AI triage is not configured
+	access        *aiaccessapp.Service
 	logger        *logger.Logger
+}
+
+// SetAccess wires who can use AI, so that the setup also says it of who asks.
+func (h *AITriageHandler) SetAccess(s *aiaccessapp.Service) { h.access = s }
+
+// ConfigOf is the AI setup of the organization with how far the person of the
+// request may use it.
+func (h *AITriageHandler) ConfigOf(ctx context.Context, tenantID shared.ID) (*aitriage.AIConfigInfo, error) {
+	out, err := h.triageService.GetAIConfig(ctx, tenantID.String())
+	if err != nil || h.access == nil {
+		return out, err
+	}
+	l, err := h.access.LevelOf(ctx, tenantID, aiPerson(ctx))
+	if err != nil {
+		return nil, err
+	}
+	out.YourRole = aiRoleName(l)
+	return out, nil
 }
 
 // NewAITriageHandler creates a new AI triage handler.
@@ -554,9 +575,12 @@ func (h *AITriageHandler) GetConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	tenantID := middleware.MustGetTenantID(r.Context())
-
-	config, err := h.triageService.GetAIConfig(r.Context(), tenantID)
+	tenantID, err := shared.IDFromString(middleware.MustGetTenantID(r.Context()))
+	if err != nil {
+		h.handleServiceError(w, err)
+		return
+	}
+	config, err := h.ConfigOf(r.Context(), tenantID)
 	if err != nil {
 		h.handleServiceError(w, err)
 		return

@@ -3,6 +3,7 @@ package routes
 import (
 	"github.com/openctemio/openctem/server/internal/infra/http/handler"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
+	"github.com/openctemio/openctem/server/pkg/domain/aiaccess"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 )
 
@@ -60,7 +61,7 @@ func registerAIAnalysisRoutes(router Router, h *handler.AIAnalysisHandler, authM
 	if rateLimiter != nil {
 		analyzeChecks = append(analyzeChecks, rateLimiter.RequestMiddleware())
 	}
-	analyzeChecks = append(analyzeChecks, middleware.RequireAll(permission.FindingsRead, permission.AITriageTrigger))
+	analyzeChecks = append(analyzeChecks, middleware.RequireAll(permission.FindingsRead, permission.AITriageTrigger), requireAI(aiaccess.Use))
 	router.Group("/api/v1/findings/{id}/ai", func(r Router) {
 		r.GET("/runs", h.ListFindingRuns, middleware.Require(permission.FindingsRead))
 		r.POST("/analyze", h.AnalyzeFinding, analyzeChecks...)

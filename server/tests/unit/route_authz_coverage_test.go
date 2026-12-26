@@ -73,6 +73,7 @@ var allowlistPrefixes = []struct{ prefix, reason string }{
 	{"/api/v1/notifications", "tenant+user-scoped in handler"},
 	{"/api/v1/assistant/conversations", "self-scoped: the caller's own assistant conversations, tenant+user from the session in every query; API keys and MCP connections refused; an answer reads only through the caller's own gated requests"},
 	{"/api/v1/assistant/status", "self-scoped: whether the caller's organization has the assistant on; no organization data; API keys and MCP connections refused"},
+	{"/api/v1/ai/access", "self-scoped: whether the caller may use AI in their organization, and up to three names of owners or administrators who can give it"},
 	{"/api/v1/invitations/", "invitation token IS the authorization"},
 	{"/api/v2/sensor", "sensor protocol v2 (RFC-026): only the sensor authenticator (SensorResultsV2Handler.Authenticate); tenant from the key, user JWT/cookie/oct_ refused"},
 	{"/api/v1/platform/", "platform sensor API-key / self-scoped stats"},

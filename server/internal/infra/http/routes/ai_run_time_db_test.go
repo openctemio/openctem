@@ -82,6 +82,7 @@ func TestAIRun_OutlivesTheRequestLimit_DB(t *testing.T) {
 	ai := handler.NewAIAnalysisHandler(h.aiAgents, logger.NewNop())
 	ai.SetExecutor(h.executor)
 	router := infrahttp.NewChiRouter()
+	letEverybodyUseAI(t)
 	registerAIAnalysisRoutes(router, ai, auth, nil, func(next http.Handler) http.Handler { return next }, nil)
 	server := middleware.TimeoutWithStreams(requestLimit, handler.StreamTimeout, logger.NewNop())(
 		router.(interface{ Handler() http.Handler }).Handler())

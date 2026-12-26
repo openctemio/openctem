@@ -61,9 +61,16 @@ var ErrManagedRole = fmt.Errorf("%w: this role belongs to a team's access settin
 // privileged managed team by someone without team:members:write.
 var ErrPrivilegedTeamNeedsMembersManage = fmt.Errorf("%w: adding or removing people in a team with elevated access needs the members:write permission", ErrGrantForbidden)
 
-// refuseManaged rejects a managed role on the paths that change a role by hand
-// or hand it to a person.
+// ErrAIAccessRole refuses a hand change to a role behind the list of who can use
+// AI.
+var ErrAIAccessRole = fmt.Errorf("%w: who can use AI is chosen in the AI settings", shared.ErrValidation)
+
+// refuseManaged rejects a managed role, or one of the list of who can use AI, on
+// the paths that change a role by hand or hand it to a person or a team.
 func refuseManaged(r *roledom.Role) error {
+	if r.IsAIAccess() {
+		return ErrAIAccessRole
+	}
 	if r.IsManaged() {
 		return ErrManagedRole
 	}

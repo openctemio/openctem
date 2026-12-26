@@ -25,6 +25,23 @@ type AutoTriagePolicy struct {
 	Enabled      bool
 	Severities   []string
 	DelaySeconds int
+	// By is the person automatic triage counts by (a user id): the last who saved
+	// it and could use AI. Empty: saved before that was kept.
+	By string
+}
+
+// AutoTriageResponsible is the person automatic triage counts by: AutoTriageBy,
+// else who turned AI on. Zero: nobody, so nothing is sent.
+func (s AISettings) AutoTriageResponsible() shared.ID {
+	by := s.AutoTriageBy
+	if by == "" {
+		by = s.EnabledBy
+	}
+	id, err := shared.IDFromString(by)
+	if err != nil {
+		return shared.ID{}
+	}
+	return id
 }
 
 // AutoTriagePolicy returns the policy part of the settings.
@@ -33,6 +50,7 @@ func (s AISettings) AutoTriagePolicy() AutoTriagePolicy {
 		Enabled:      s.AutoTriageEnabled,
 		Severities:   slices.Clone(s.AutoTriageSeverities),
 		DelaySeconds: s.AutoTriageDelaySeconds,
+		By:           s.AutoTriageBy,
 	}
 }
 
@@ -47,7 +65,7 @@ func (p AutoTriagePolicy) Normalized() (AutoTriagePolicy, error) {
 		}
 		seen[sev] = true
 	}
-	out := AutoTriagePolicy{Enabled: p.Enabled, Severities: []string{}, DelaySeconds: p.DelaySeconds}
+	out := AutoTriagePolicy{Enabled: p.Enabled, Severities: []string{}, DelaySeconds: p.DelaySeconds, By: p.By}
 	for _, sev := range autoTriageSeverityOrder {
 		if seen[sev] {
 			out.Severities = append(out.Severities, sev)

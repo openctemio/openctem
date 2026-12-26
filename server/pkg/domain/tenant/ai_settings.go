@@ -117,6 +117,7 @@ type AISettings struct {
 	AutoTriageEnabled      bool     // auto-triage new findings
 	AutoTriageSeverities   []string // critical, high, ...
 	AutoTriageDelaySeconds int      // delay before auto-triage (for dedup)
+	AutoTriageBy           string   // the person it counts by (a user id)
 
 	// Consent. Finding content goes to an AI provider only after an
 	// organization administrator turned AI triage on: EnabledAt is when,

@@ -85,7 +85,9 @@ type Handlers struct {
 	APIKeyAuth      *middleware.APIKeyAuthMiddleware
 	FindingActivity *handler.FindingActivityHandler // nil if not initialized (no database)
 	// Note: Real-time updates moved to WebSocket (see WebSocket field below)
-	AICheck       *handler.AICheckHandler       // AI checks of many findings
+	AICheck *handler.AICheckHandler // AI checks of many findings
+	// AIAccess is the list of who can use AI; without it nobody can.
+	AIAccess      *handler.AIAccessHandler
 	AITriage      *handler.AITriageHandler      // Always initialized - handles nil service gracefully
 	AIAnalysis    *handler.AIAnalysisHandler    // AI agents and runs; nil = not wired
 	AIKnowledge   *handler.AIKnowledgeHandler   // knowledge for AI agents; nil = not wired
@@ -539,6 +541,7 @@ func Register(
 	authTokenExchangePerMin = cfg.RateLimit.TokenExchangePerMin
 	// Step-up re-authentication for sensitive routes. Reset on every Register
 	// so a previous router's checker cannot leak into this one.
+	aiAccess = h.AIAccess.Gate()
 	stepUpChecker = h.StepUp
 	if stepUpChecker == nil && h.LocalAuth != nil {
 		stepUpChecker = h.LocalAuth.RecentAuthChecker()
@@ -833,6 +836,7 @@ func Register(
 	registerVulnMatchingSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
 	registerEmergingThreatSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
 	registerAPIKeySettingsRoutes(router, h.Tenant, authMiddleware, userSync)
+	registerAIAccessRoutes(router, h.AIAccess, authMiddleware, userSync)
 	registerAISettingsRoutes(router, h.AISettings, h.AIMasking, authMiddleware, userSync)
 	registerEmergingThreatRoutes(router, h.EmergingThreat, authMiddleware, userSync, h.ModuleGate.RequireModule(moduledom.ModuleThreatIntel))
 	registerLicensePolicySettingsRoutes(router, h.Tenant, authMiddleware, userSync)

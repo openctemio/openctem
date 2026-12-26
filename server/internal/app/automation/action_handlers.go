@@ -590,6 +590,8 @@ func (h *AITriageActionHandler) triggerAITriage(ctx context.Context, input *Acti
 		FindingID:  findingID,
 		TriageType: triageType,
 		UserID:     nil, // System-triggered via workflow
+		// It counts by the person the step runs as.
+		Responsible: input.Principal,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to trigger AI triage: %w", err)

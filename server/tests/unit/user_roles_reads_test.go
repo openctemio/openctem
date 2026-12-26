@@ -26,6 +26,10 @@ var (
 )
 
 var directUserRolesReads = map[string]int{
+	// The lines of the list of who can use AI are direct assignments beside
+	// groups, and the level a person has of their own; whether somebody can use AI
+	// reads the view.
+	"internal/infra/postgres/ai_access_repository.go": 2,
 	// Repairs the direct owner role; logs members without a direct role.
 	"internal/infra/controller/role_sync.go": 2,
 	// The owner role is only ever assigned directly.

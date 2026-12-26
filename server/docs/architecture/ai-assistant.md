@@ -25,6 +25,9 @@ more.** This is a security floor, not a setting.
   calls refuses the next one, and a revoked session ends the answer.
 - The assistant uses the tenant session only. Platform console powers are never
   reachable from it, and an API key or MCP connection cannot call it.
+- The person must be on the [list of who can use AI](authorization-matrix.md#who-can-use-ai),
+  asked with every message and while an answer is written. Who left it still reads,
+  stops and deletes their own conversations.
 - Read tools only. A tool that changes data or files a request is not part of
   the assistant's tool set.
 

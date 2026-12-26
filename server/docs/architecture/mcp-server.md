@@ -49,6 +49,11 @@ tenant-scoped `oct_` API key (below) — never the browser JWT chain.
   discovery, [mcp-authorization.md](./mcp-authorization.md)), and a request
   from a browser page on a foreign `Origin` is `403` before authentication.
 
+After that the person the key or the connection belongs to must be on the
+[list of who can use AI](authorization-matrix.md#who-can-use-ai): otherwise every
+call, `initialize` included, is `403 AI_ACCESS_REQUIRED`. The connection stays and
+works again once they are. A key without an owning user is always refused.
+
 Mint a key with the existing JWT-gated CRUD: `POST /api/v1/api-keys` (returns the
 plaintext `oct_…` once). Pentest tools need a key with an owning user.
 

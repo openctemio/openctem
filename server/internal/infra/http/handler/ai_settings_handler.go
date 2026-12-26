@@ -213,6 +213,8 @@ func (h *AISettingsHandler) fail(w http.ResponseWriter, err error) {
 	case errors.Is(err, tenantai.ErrOwnProviderNotAllowed):
 		apierror.New(http.StatusForbidden, aiErrOwnProviderNotAllowedCode,
 			"The platform does not allow organizations to use their own AI provider.").WriteJSON(w)
+	case errors.Is(err, tenantai.ErrNeedsAI):
+		writeAIAccessRequired(w)
 	case errors.Is(err, tenantai.ErrAddressRefused):
 		apierror.New(http.StatusBadRequest, aiErrAddressRefusedCode,
 			"This address cannot be used. Check it, or ask the platform administrator to allow it.").WriteJSON(w)

@@ -3,6 +3,7 @@ package routes
 import (
 	"github.com/openctemio/openctem/server/internal/infra/http/handler"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
+	"github.com/openctemio/openctem/server/pkg/domain/aiaccess"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 )
 
@@ -47,7 +48,7 @@ func registerMCPRoutes(router Router, h *handler.MCPHandler, rateLimit, apiKeyAu
 const mcpMaxBodyBytes = 1 << 20
 
 // mcpMiddlewares is the MCP chain:
-// [body limit, Origin guard, 401 challenge, rateLimit, apiKeyAuth, IP allowlist].
+// [body limit, Origin guard, 401 challenge, rateLimit, apiKeyAuth, IP allowlist, who can use AI].
 //
 // The Origin guard runs first: a browser page on a foreign origin is refused
 // before anything else (DNS rebinding, MCP Streamable HTTP §Security). The
@@ -63,8 +64,11 @@ const mcpMaxBodyBytes = 1 << 20
 // the credential's tenant and user in the context, and reads the client IP through
 // pkg/httpsec (trusted-proxy aware), never a raw header. nil (tests without a
 // tenant repository) leaves it out, as on every other chain.
+//
+// Last, the person behind the credential must be able to use AI: the endpoint
+// exists for AI applications. The connection stays, and works once they can.
 func mcpMiddlewares(rateLimit, apiKeyAuth Middleware, d *MCPDiscovery) []Middleware {
-	mws := make([]Middleware, 0, 6)
+	mws := make([]Middleware, 0, 7)
 	mws = append(mws, middleware.BodyLimit(mcpMaxBodyBytes))
 	if d != nil {
 		origins := append([]string{d.Endpoints.Origin()}, d.AllowedOrigins...)
@@ -77,5 +81,5 @@ func mcpMiddlewares(rateLimit, apiKeyAuth Middleware, d *MCPDiscovery) []Middlew
 	if ipAllowlistMiddleware != nil {
 		mws = append(mws, ipAllowlistMiddleware)
 	}
-	return mws
+	return append(mws, requireAI(aiaccess.Use))
 }

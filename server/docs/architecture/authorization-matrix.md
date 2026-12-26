@@ -3027,6 +3027,39 @@ existing members, invitations and defaults do not change.
 
 `TestFixerRoles_AreBounded` pins both permission lists.
 
+## Who can use AI
+
+`internal/app/aiaccess`, spec `docs/specs/ai-access-list.md`. One list for each
+organization says who can use AI. Nobody stands on it until an owner or
+administrator adds them, and **owners and administrators are no exception**: the
+gate reads the role a person holds, never the permission check they pass.
+
+- Two roles of the organization, marked by `roles.ai_level`: `use` (ask, large work,
+  chat, an own AI application) and `work` (also, the AI takes what is assigned to
+  the person). A person or a group holds them (`user_roles`,
+  `group_role_bindings`); the highest of several ways counts. They carry no
+  permission, are no membership by themselves, and are never held by a service
+  account.
+- The gate is `requireAI(aiaccess.Use)` beside the permission checks of every route
+  that makes the AI work, and at the end of the chain of `/api/v1/mcp`. It fails
+  closed: an unreadable list is a 500, no role is `403 AI_ACCESS_REQUIRED`. An API key
+  and a connected application count by the person they belong to.
+  `TestAIAccess_EveryRouteIsDecided` fails when a new route under the AI's paths is
+  not decided. The assistant asks again while an answer is written.
+- Work in the background asks before each run: `aitriage.RequesterRights.UsesAI`,
+  `Holds` for a large check. It is held, not dropped.
+- The roles stand in no role list and are refused by every route that changes roles.
+  Adding a person to a group that holds one, or switching such a group on, needs an
+  owner or administrator with a recent sign-in, like the list itself.
+- The role gives no right on data. Both are asked: the list, and what the person may
+  open and do.
+
+| Route | Who |
+|---|---|
+| `GET /organization/settings/ai/access`, `GET .../access/candidates`, `GET .../access/recent-users` | owner or administrator, `settings:read` and `members:read` |
+| `PATCH /organization/settings/ai/access` | owner or administrator, `settings:write` and `members:read`, step-up |
+| `GET /ai/access` | every member, about themselves |
+
 ## Role templates
 
 The built-in roles (`permission.SystemRoles`) are deliberately few: **owner,

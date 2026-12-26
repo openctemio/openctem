@@ -29,6 +29,9 @@ const (
 	budgetRetry = 30 * time.Minute
 	// failedRetry is how long a failed run waits, times the tries so far.
 	failedRetry = 30 * time.Second
+	// noAIAccessRetry is when a run is looked at again whose people cannot use AI.
+	// Giving one of them AI wakes it at once (Queue.WakeHeld).
+	noAIAccessRetry = time.Hour
 	// behindOthersMax bounds how long a run lets others go first: that much later
 	// than the others it is answered when a provider that was away is back.
 	behindOthersMax = 2 * time.Minute
@@ -252,8 +255,11 @@ func (w *QueueWorker) run(ctx context.Context, c aitriagedom.ClaimedRun) {
 		w.log.Error("rights of the people who asked not read", "error", err, "result_id", c.Run.String())
 		put(failedRetry, "", false)
 		return
-	case !ok:
+	case ok == nobodyAsks:
 		w.svc.endRun(ctx, c, FailRequesterGone)
+		return
+	case ok == nobodyUsesAI:
+		put(noAIAccessRetry, aitriagedom.WaitNoAIAccess, false)
 		return
 	}
 	ctx = aitriagedom.WithRetried(aitriagedom.WithRetriesLeft(ctx, c.Failed+1 < aitriagedom.MaxClaims), c.Failed)
@@ -304,33 +310,81 @@ func (w *QueueWorker) renew(ctx context.Context, giveUp context.CancelFunc, c ai
 }
 
 // stillAsked takes everybody off the run who may not have its result any more,
-// and reports whether anybody is left. SECURITY: right before the call, with the
-// rights of this moment; an error stops the run, it does not let it through.
-func (w *QueueWorker) stillAsked(ctx context.Context, c aitriagedom.ClaimedRun) (bool, error) {
+// and reports whether somebody is left, and whether one of them can use AI. The
+// run of people who cannot is kept and waits: they may get AI again. SECURITY:
+// right before the call, with the rights of this moment; an error stops the run,
+// it does not let it through.
+func (w *QueueWorker) stillAsked(ctx context.Context, c aitriagedom.ClaimedRun) (asked, error) {
 	people, err := w.queue.People(ctx, c)
 	if err != nil {
-		return false, err
+		return nobodyAsks, err
 	}
 	if len(people) > 0 && w.svc.requesterRights == nil {
-		return false, errRightsUnknown
+		return nobodyAsks, errRightsUnknown
 	}
-	keep := make([]shared.ID, 0, len(people))
+	keep, uses := make([]shared.ID, 0, len(people)), false
 	for _, p := range people {
 		may, err := w.svc.requesterRights.MayTriage(ctx, c.Tenant, p, c.Finding)
 		if err != nil {
-			return false, err
+			return nobodyAsks, err
 		}
-		if may {
-			keep = append(keep, p)
+		if !may {
+			continue
+		}
+		keep = append(keep, p)
+		if !uses {
+			if uses, err = w.svc.requesterRights.UsesAI(ctx, c.Tenant, p); err != nil {
+				return nobodyAsks, err
+			}
 		}
 	}
 	if len(keep) < len(people) {
 		if err := w.queue.Keep(ctx, c, keep); err != nil {
-			return false, err
+			return nobodyAsks, err
 		}
 	}
-	return len(keep) > 0 || c.Automatic, nil
+	if c.Automatic && !uses {
+		if uses, err = w.responsibleUsesAI(ctx, c); err != nil {
+			return nobodyAsks, err
+		}
+	}
+	switch {
+	case uses:
+		return goesOn, nil
+	case len(keep) > 0 || c.Automatic:
+		return nobodyUsesAI, nil
+	}
+	return nobodyAsks, nil
 }
+
+// responsibleUsesAI reports whether the person an automatic run counts by can use
+// AI. For automatic triage that is whoever turned it on, read now: another
+// administrator who saves it takes it over with everything it holds.
+func (w *QueueWorker) responsibleUsesAI(ctx context.Context, c aitriagedom.ClaimedRun) (bool, error) {
+	if w.svc.requesterRights == nil {
+		return false, errRightsUnknown
+	}
+	person := c.Responsible
+	if person.IsZero() {
+		settings, err := w.svc.loadAISettings(ctx, c.Tenant)
+		if err != nil {
+			return false, err
+		}
+		if person = settings.AutoTriageResponsible(); person.IsZero() {
+			return false, nil
+		}
+	}
+	return w.svc.requesterRights.UsesAI(ctx, c.Tenant, person)
+}
+
+// asked says what becomes of a run by the people who wait for it.
+type asked int
+
+const (
+	nobodyAsks asked = iota
+	nobodyUsesAI
+	goesOn
+)
 
 var errRightsUnknown = errors.New("nobody can say what the people who asked may see")
 

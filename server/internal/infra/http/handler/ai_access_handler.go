@@ -1,0 +1,452 @@
+package handler
+
+// Who can use AI (docs/specs/ai-access-list.md).
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strings"
+	"time"
+
+	aiaccessapp "github.com/openctemio/openctem/server/internal/app/aiaccess"
+	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
+	"github.com/openctemio/openctem/server/pkg/apierror"
+	"github.com/openctemio/openctem/server/pkg/domain/aiaccess"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/logger"
+)
+
+const (
+	// aiErrAccessRequired: the person is not on the list of who can use AI.
+	aiErrAccessRequired apierror.Code = "AI_ACCESS_REQUIRED"
+	// aiErrAccessMoved: the search finds another number than was confirmed.
+	aiErrAccessMoved apierror.Code = "AI_ACCESS_COUNT_CHANGED"
+)
+
+const (
+	maxAIAccessPage   = 100
+	maxAIAccessSearch = 200
+	maxAIAccessBody   = 256 << 10
+)
+
+// AIAccessGate says whether a person may use AI now.
+type AIAccessGate interface {
+	Require(ctx context.Context, tenant, person shared.ID, need aiaccess.Level) error
+}
+
+// RequireAIAccess lets a request through when its person may use AI at least
+// this far. SECURITY: without a gate, or when the list cannot be read, nobody
+// passes. An API key and a connected application count by their person.
+func RequireAIAccess(gate AIAccessGate, need aiaccess.Level) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			ctx := r.Context()
+			tenant, err := shared.IDFromString(middleware.MustGetTenantID(ctx))
+			if err == nil && gate != nil {
+				err = gate.Require(ctx, tenant, aiPerson(ctx), need)
+			}
+			switch {
+			case errors.Is(err, aiaccessapp.ErrRequired):
+				writeAIAccessRequired(w)
+			case err != nil || gate == nil:
+				apierror.InternalServerError("Whether you can use AI could not be read. Try again.").WriteJSON(w)
+			default:
+				next.ServeHTTP(w, r)
+			}
+		})
+	}
+}
+
+// aiPerson is the person a request counts by: who is signed in, or the person an
+// API key or a connected application belongs to. Zero: nobody.
+func aiPerson(ctx context.Context) shared.ID {
+	if id := middleware.GetLocalUserID(ctx); !id.IsZero() {
+		return id
+	}
+	switch middleware.GetAuthProvider(ctx) {
+	case middleware.AuthProviderAPIKey, middleware.AuthProviderMCPOAuth:
+		if id, err := shared.IDFromString(middleware.GetUserID(ctx)); err == nil {
+			return id
+		}
+	}
+	return shared.ID{}
+}
+
+func writeAIAccessRequired(w http.ResponseWriter) {
+	apierror.New(http.StatusForbidden, aiErrAccessRequired, "You are not on the list of people who can use AI in this organization.").WriteJSON(w)
+}
+
+// AIAccessHandler serves the list of who can use AI.
+type AIAccessHandler struct {
+	svc    *aiaccessapp.Service
+	logger *logger.Logger
+}
+
+// NewAIAccessHandler creates the handler.
+func NewAIAccessHandler(svc *aiaccessapp.Service, log *logger.Logger) *AIAccessHandler {
+	return &AIAccessHandler{svc: svc, logger: log}
+}
+
+// Gate is what the routes ask; nil without a handler.
+func (h *AIAccessHandler) Gate() AIAccessGate {
+	if h == nil || h.svc == nil {
+		return nil
+	}
+	return h.svc
+}
+
+// AIAccessWay is a group that also gives a person AI.
+type AIAccessWay struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Role string `json:"role" enums:"use,work"`
+}
+
+// AIAccessEntry is one line of the list.
+type AIAccessEntry struct {
+	Kind   string `json:"kind" enums:"person,group"`
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Email  string `json:"email,omitempty"`
+	Avatar string `json:"avatar_url,omitempty"`
+	// Members is how many people a group gives AI.
+	Members *int `json:"members,omitempty"`
+	// Active: false for a suspended person or a group that is switched off. The
+	// line stays and gives nothing.
+	Active bool   `json:"active"`
+	Role   string `json:"role" enums:"use,work,none"`
+	// External: a person who belongs to another organization.
+	External bool `json:"external,omitempty"`
+	// Directory: the members of the group come from the company directory.
+	Directory bool `json:"directory,omitempty"`
+	// AddedBy and AddedAt say who gave the role and when, on the list only.
+	AddedBy string     `json:"added_by,omitempty"`
+	AddedAt *time.Time `json:"added_at,omitempty"`
+	// Through are the groups that give this person AI as well: taking the line
+	// away does not end those.
+	Through []AIAccessWay `json:"through,omitempty"`
+}
+
+// AIAccessList is a page of the list.
+type AIAccessList struct {
+	Data    []AIAccessEntry `json:"data"`
+	Total   int             `json:"total"`
+	Page    int             `json:"page"`
+	PerPage int             `json:"per_page"`
+	// People is how many people can use AI now, each counted once.
+	People int `json:"people"`
+}
+
+func aiAccessFilter(search, kind, role string) (aiaccess.Filter, error) {
+	f := aiaccess.Filter{Search: strings.TrimSpace(search), Kind: aiaccess.Kind(kind)}
+	if len([]rune(f.Search)) > maxAIAccessSearch {
+		return f, errors.New("The search is too long") //nolint:staticcheck // shown to people as it is
+	}
+	if kind != "" && f.Kind != aiaccess.KindPerson && f.Kind != aiaccess.KindGroup {
+		return f, errors.New("Invalid kind: use person or group") //nolint:staticcheck // shown to people as it is
+	}
+	if role != "" {
+		l, err := aiaccess.ParseLevel(role)
+		if err != nil {
+			return f, errors.New("Invalid role: use use or work") //nolint:staticcheck // shown to people as it is
+		}
+		f.Level = l
+	}
+	return f, nil
+}
+
+// List handles GET /api/v1/organization/settings/ai/access
+// @Summary      List who can use AI
+// @Description  The people and groups that can use AI, groups first, then by name. Who is not in it, directly or through a group, cannot, owners and administrators included. Role use: ask, large work, chat, an own AI application. Role work: also, the AI takes what is assigned to the person. Owners and administrators only.
+// @Tags         AI Settings
+// @Produce      json
+// @Security     BearerAuth
+// @Param        search    query  string  false  "A part of the name or e-mail address"
+// @Param        kind      query  string  false  "Only people or only groups"  Enums(person, group)
+// @Param        role      query  string  false  "Only this role"  Enums(use, work)
+// @Param        page      query  int     false  "Page"
+// @Param        per_page  query  int     false  "Entries a page, at most 100"
+// @Success      200  {object}  AIAccessList
+// @Failure      400  {object}  apierror.Error
+// @Failure      403  {object}  apierror.Error
+// @Router       /organization/settings/ai/access [get]
+func (h *AIAccessHandler) List(w http.ResponseWriter, r *http.Request) {
+	paging, ok := listPageMax(w, r, 50, maxAIAccessPage)
+	if !ok {
+		return
+	}
+	q := r.URL.Query()
+	f, err := aiAccessFilter(q.Get("search"), q.Get("kind"), q.Get("role"))
+	if err != nil {
+		apierror.BadRequest(err.Error()).WriteJSON(w)
+		return
+	}
+	f.Limit, f.Offset = paging.Limit(), paging.Offset()
+	tenant, err := shared.IDFromString(middleware.MustGetTenantID(r.Context()))
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	page, err := h.svc.List(r.Context(), tenant, f)
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	out := AIAccessList{Data: make([]AIAccessEntry, 0, len(page.Entries)), Total: page.Total, People: page.People, Page: paging.Page, PerPage: paging.PerPage}
+	for _, e := range page.Entries {
+		out.Data = append(out.Data, aiAccessEntry(e))
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// aiRoleName is the level as the API writes it.
+func aiRoleName(l aiaccess.Level) string {
+	if l == aiaccess.None {
+		return "none"
+	}
+	return string(l)
+}
+
+func aiAccessEntry(e aiaccess.Entry) AIAccessEntry {
+	it := AIAccessEntry{
+		Kind: string(e.Subject.Kind), ID: e.Subject.ID.String(), Name: e.Name, Email: e.Email, Avatar: e.Avatar,
+		Active: e.Active, Role: aiRoleName(e.Level), External: e.External, Directory: e.Directory, AddedBy: e.AddedBy,
+	}
+	if !e.AddedAt.IsZero() {
+		it.AddedAt = &e.AddedAt
+	}
+	if e.Subject.Kind == aiaccess.KindGroup {
+		it.Members = &e.Members
+	}
+	for _, w := range e.Through {
+		it.Through = append(it.Through, AIAccessWay{ID: w.Group.String(), Name: w.Name, Role: string(w.Level)})
+	}
+	return it
+}
+
+// AIAccessCandidates are people and groups to choose from.
+type AIAccessCandidates struct {
+	Data []AIAccessEntry `json:"data"`
+	// Total is how many the search finds; Data holds the first 50.
+	Total int `json:"total"`
+}
+
+// Candidates handles GET /api/v1/organization/settings/ai/access/candidates
+// @Summary      Search people and groups to give AI
+// @Description  The members and active groups of the organization that can be put on the list of who can use AI, with the role they have now (none when they are not on it). Groups first, then by name; the first 50. Owners and administrators only.
+// @Tags         AI Settings
+// @Produce      json
+// @Security     BearerAuth
+// @Param        search  query  string  false  "A part of the name or e-mail address"
+// @Success      200  {object}  AIAccessCandidates
+// @Failure      400  {object}  apierror.Error
+// @Failure      403  {object}  apierror.Error
+// @Router       /organization/settings/ai/access/candidates [get]
+func (h *AIAccessHandler) Candidates(w http.ResponseWriter, r *http.Request) {
+	f, err := aiAccessFilter(r.URL.Query().Get("search"), "", "")
+	if err != nil {
+		apierror.BadRequest(err.Error()).WriteJSON(w)
+		return
+	}
+	tenant, err := shared.IDFromString(middleware.MustGetTenantID(r.Context()))
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	found, total, err := h.svc.Candidates(r.Context(), tenant, f.Search)
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	out := AIAccessCandidates{Data: make([]AIAccessEntry, len(found)), Total: total}
+	for i, e := range found {
+		out.Data[i] = aiAccessEntry(e)
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// AIAccessRecentUsers are people who used AI and cannot use it now.
+type AIAccessRecentUsers struct {
+	Data []AIAccessRecentUser `json:"data"`
+}
+
+// AIAccessRecentUser is one of them.
+type AIAccessRecentUser struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Email  string `json:"email"`
+	Avatar string `json:"avatar_url,omitempty"`
+}
+
+// RecentUsers handles GET /api/v1/organization/settings/ai/access/recent-users
+// @Summary      List who used AI lately and cannot now
+// @Description  The members who used AI in the last 30 days and are not on the list of who can, who used it last first: the people to choose from after an upgrade. At most 1,000. Owners and administrators only.
+// @Tags         AI Settings
+// @Produce      json
+// @Security     BearerAuth
+// @Success      200  {object}  AIAccessRecentUsers
+// @Failure      403  {object}  apierror.Error
+// @Router       /organization/settings/ai/access/recent-users [get]
+func (h *AIAccessHandler) RecentUsers(w http.ResponseWriter, r *http.Request) {
+	tenant, err := shared.IDFromString(middleware.MustGetTenantID(r.Context()))
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	people, err := h.svc.Lately(r.Context(), tenant)
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	out := AIAccessRecentUsers{Data: make([]AIAccessRecentUser, len(people))}
+	for i, p := range people {
+		out.Data[i] = AIAccessRecentUser{ID: p.Subject.ID.String(), Name: p.Name, Email: p.Email, Avatar: p.Avatar}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// AIAccessSubject is a person or a group.
+type AIAccessSubject struct {
+	Kind string `json:"kind" enums:"person,group"`
+	ID   string `json:"id"`
+}
+
+// AIAccessSearch is a search of the list.
+type AIAccessSearch struct {
+	Search string `json:"search,omitempty"`
+	Kind   string `json:"kind,omitempty" enums:"person,group"`
+	Role   string `json:"role,omitempty" enums:"use,work"`
+}
+
+// AIAccessChangeRequest gives one role to the people and groups in Entries, or to
+// everything Matching finds on the list when that is still Expected many.
+type AIAccessChangeRequest struct {
+	Role     string            `json:"role" enums:"use,work,none"`
+	Entries  []AIAccessSubject `json:"entries,omitempty"`
+	Matching *AIAccessSearch   `json:"matching,omitempty"`
+	Expected int               `json:"expected,omitempty"`
+}
+
+// AIAccessChanged is how many people and groups have another role now.
+type AIAccessChanged struct {
+	Changed int `json:"changed"`
+}
+
+// AIAccessCountDetails is how many the search finds now.
+type AIAccessCountDetails struct {
+	Found int `json:"found"`
+}
+
+// Change handles PATCH /api/v1/organization/settings/ai/access
+// @Summary      Change who can use AI
+// @Description  Gives people and groups the role use or work, or takes them off the list with none: up to 1,000 at once, all or none. Name them in entries, or send matching with the search and the number the person confirmed in expected; 409 AI_ACCESS_COUNT_CHANGED when it finds another number now. Taking a person off does not end what a group gives them. Owners and administrators only, on the list or not.
+// @Tags         AI Settings
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        request  body  AIAccessChangeRequest  true  "Who, and which role"
+// @Success      200  {object}  AIAccessChanged
+// @Failure      400  {object}  apierror.Error
+// @Failure      403  {object}  apierror.Error
+// @Failure      404  {object}  apierror.Error
+// @Failure      409  {object}  apierror.Error
+// @Router       /organization/settings/ai/access [patch]
+func (h *AIAccessHandler) Change(w http.ResponseWriter, r *http.Request) {
+	var req AIAccessChangeRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxAIAccessBody)).Decode(&req); err != nil {
+		apierror.BadRequest("Invalid request body").WriteJSON(w)
+		return
+	}
+	in := aiaccessapp.ChangeInput{Expected: req.Expected}
+	if req.Role != "none" {
+		l, err := aiaccess.ParseLevel(req.Role)
+		if err != nil {
+			apierror.BadRequest("Invalid role: use use, work or none").WriteJSON(w)
+			return
+		}
+		in.Level = l
+	}
+	if req.Matching != nil {
+		f, err := aiAccessFilter(req.Matching.Search, req.Matching.Kind, req.Matching.Role)
+		if err != nil {
+			apierror.BadRequest(err.Error()).WriteJSON(w)
+			return
+		}
+		in.Matching = &f
+	}
+	for _, e := range req.Entries {
+		id, err := shared.IDFromString(e.ID)
+		k := aiaccess.Kind(e.Kind)
+		if err != nil || (k != aiaccess.KindPerson && k != aiaccess.KindGroup) {
+			apierror.BadRequest("Invalid entry: use a person or a group and its id").WriteJSON(w)
+			return
+		}
+		in.Who = append(in.Who, aiaccess.Subject{Kind: k, ID: id})
+	}
+	n, err := h.svc.Change(r.Context(), configAuditContext(r), in)
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, AIAccessChanged{Changed: n})
+}
+
+// AIAccessOwn says how far the caller may use AI.
+type AIAccessOwn struct {
+	Role string `json:"role" enums:"use,work,none"`
+	// CanChange: the caller may choose who can use AI, themselves included.
+	CanChange bool `json:"can_change"`
+	// Ask names up to three people who can give it; left out when the caller has
+	// it or can change it.
+	Ask []string `json:"ask,omitempty"`
+}
+
+// Own handles GET /api/v1/ai/access
+// @Summary      See whether you can use AI
+// @Description  How far the caller may use AI in this organization, and, when not at all, who can give it.
+// @Tags         AI Settings
+// @Produce      json
+// @Security     BearerAuth
+// @Success      200  {object}  AIAccessOwn
+// @Router       /ai/access [get]
+func (h *AIAccessHandler) Own(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	tenant, err := shared.IDFromString(middleware.MustGetTenantID(ctx))
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	l, err := h.svc.LevelOf(ctx, tenant, middleware.GetLocalUserID(ctx))
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	out := AIAccessOwn{Role: aiRoleName(l), CanChange: middleware.IsAdmin(ctx)}
+	if l == aiaccess.None {
+		if !out.CanChange {
+			if out.Ask, err = h.svc.Givers(ctx, tenant); err != nil {
+				h.fail(w, err)
+				return
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (h *AIAccessHandler) fail(w http.ResponseWriter, err error) {
+	var moved *aiaccessapp.MovedError
+	switch {
+	case errors.As(err, &moved):
+		apierror.New(http.StatusConflict, aiErrAccessMoved, "The list has changed meanwhile. Check it and choose again.").
+			WithDetails(AIAccessCountDetails{Found: moved.Now}).WriteJSON(w)
+	case errors.Is(err, shared.ErrNotFound):
+		apierror.NotFound("Person or group").WriteJSON(w)
+	case errors.Is(err, shared.ErrValidation):
+		apierror.BadRequest("Choose between 1 and 1,000 people and groups").WriteJSON(w)
+	default:
+		h.logger.Error("who can use AI", "error", err)
+		apierror.InternalServerError("Who can use AI could not be read or changed. Try again.").WriteJSON(w)
+	}
+}

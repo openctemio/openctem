@@ -133,6 +133,8 @@ func newKeyRESTHarness(t *testing.T, extra ...func(*Handlers)) *keyRESTHarness {
 		// REST and MCP). No data services: the tests only call initialize.
 		MCP:     handler.NewMCPHandler(nil, nil, nil, nil, nil, nil, nil, log),
 		MCPAuth: keyAuth.Handler,
+		// Who may use AI is tested where the list is.
+		AIAccess: everybodyUsesAI(),
 	}
 	for _, f := range extra {
 		f(&handlers)

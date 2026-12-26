@@ -34,6 +34,7 @@ type aiPolicyJSON struct {
 	AutoTriageEnabled      *bool    `json:"auto_triage_enabled,omitempty"`
 	AutoTriageSeverities   []string `json:"auto_triage_severities,omitempty"`
 	AutoTriageDelaySeconds *int     `json:"auto_triage_delay_seconds,omitempty"`
+	AutoTriageBy           string   `json:"auto_triage_by,omitempty"`
 }
 
 func sourceToMode(src string) tenant.AIMode {
@@ -118,6 +119,7 @@ func (r *TenantAISettingsRepository) Get(ctx context.Context, tenantID shared.ID
 	if pol.AutoTriageDelaySeconds != nil {
 		out.AutoTriageDelaySeconds = *pol.AutoTriageDelaySeconds
 	}
+	out.AutoTriageBy = pol.AutoTriageBy
 	return out, nil
 }
 
@@ -189,7 +191,7 @@ func (r *TenantAISettingsRepository) SaveAutoTriagePolicy(ctx context.Context, t
 		sev = []string{}
 	}
 	enabled, delay := p.Enabled, p.DelaySeconds
-	raw, err := json.Marshal(aiPolicyJSON{AutoTriageEnabled: &enabled, AutoTriageSeverities: sev, AutoTriageDelaySeconds: &delay})
+	raw, err := json.Marshal(aiPolicyJSON{AutoTriageEnabled: &enabled, AutoTriageSeverities: sev, AutoTriageDelaySeconds: &delay, AutoTriageBy: p.By})
 	if err != nil {
 		return fmt.Errorf("encode AI policy: %w", err)
 	}

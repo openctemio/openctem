@@ -121,7 +121,7 @@ func (f *fakeAISettings) Get(_ context.Context, _ shared.ID, d tenant.AISettings
 	out.SignIn, out.HeadersEnc, out.CAPEM, out.PerMinute, out.MaxParallel = f.s.SignIn, f.s.HeadersEnc, f.s.CAPEM, f.s.PerMinute, f.s.MaxParallel
 	out.EnabledAt, out.EnabledBy = f.s.EnabledAt, f.s.EnabledBy
 	out.UpdatedAt = f.s.UpdatedAt
-	out.AutoTriageEnabled, out.AutoTriageSeverities = f.s.AutoTriageEnabled, f.s.AutoTriageSeverities
+	out.AutoTriageEnabled, out.AutoTriageSeverities, out.AutoTriageBy = f.s.AutoTriageEnabled, f.s.AutoTriageSeverities, f.s.AutoTriageBy
 	return out, nil
 }
 
@@ -341,7 +341,7 @@ func newEgressHarness(t *testing.T) *egressHarness {
 	tn, err := tenant.NewTenant("Org", "org-egress", "creator")
 	require.NoError(t, err)
 	ai := &fakeAISettings{}
-	ai.s.SetOptIn(true, "admin", time.Now()) // the organization opted in
+	ai.s.SetOptIn(true, shared.NewID().String(), time.Now()) // the organization opted in
 	h := &egressHarness{
 		llm:      &fakeLLM{resp: validTriageJSON},
 		triage:   newFakeTriageRepo(),

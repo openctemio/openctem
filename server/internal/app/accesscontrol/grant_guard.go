@@ -48,6 +48,7 @@ type grantActor struct {
 	id       string // the acting user; empty for a system path
 	system   bool
 	owner    bool
+	admin    bool
 	fullData bool
 	perms    map[string]bool
 }
@@ -69,6 +70,7 @@ func (s *RoleService) loadGrantActor(ctx context.Context, tid roledom.ID, actorI
 		if r.ID() == roledom.OwnerRoleID {
 			a.owner = true
 		}
+		a.admin = a.admin || r.ID() == roledom.AdminRoleID
 	}
 	// Full data access may also come through a team's role binding.
 	if a.fullData, err = s.roleRepo.HasFullDataAccess(ctx, tid, uid); err != nil {

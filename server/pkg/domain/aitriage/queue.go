@@ -218,6 +218,9 @@ type ClaimedRun struct {
 	Failed int
 	// Automatic: a policy asked for it, so it runs without a person too.
 	Automatic bool
+	// Responsible is the person an automation's run counts by. Zero: a person
+	// asked, or automatic triage did, which counts by whoever turned it on.
+	Responsible shared.ID
 	// Check: it is a question of an AI check. Its answer changes nothing by itself.
 	Check bool
 }
@@ -248,6 +251,8 @@ const (
 	WaitProviderAway = "provider_away"
 	WaitBudget       = "budget_exhausted"
 	WaitPaused       = "paused"
+	// WaitNoAIAccess: nobody who waits for it can use AI.
+	WaitNoAIAccess = "no_ai_access"
 )
 
 // Queue is the store of the waiting runs.
@@ -257,8 +262,9 @@ type Queue interface {
 	// joined.
 	Ask(ctx context.Context, tenant, person shared.ID, requests []QueueRequest) ([]QueuedRun, error)
 	// AskAutomatic queues a finding for automatic triage, or finds the run it has.
-	// Without room it is marked, to be queued later (zero run).
-	AskAutomatic(ctx context.Context, tenant, finding shared.ID, connection string, delay time.Duration) (run shared.ID, err error)
+	// Without room it is marked, to be queued later (zero run). responsible is the
+	// person behind an automation, zero for automatic triage.
+	AskAutomatic(ctx context.Context, tenant, finding shared.ID, connection string, delay time.Duration, responsible shared.ID) (run shared.ID, err error)
 	// Marked lists marked findings of organizations with room, at most as many as
 	// each has room for: highest severity first, then oldest.
 	Marked(ctx context.Context, limit int) ([]MarkedFinding, error)
@@ -270,6 +276,8 @@ type Queue interface {
 	Renew(ctx context.Context, c ClaimedRun) (bool, error)
 	// PutBack returns a claimed run to the queue. failed counts a try in vain.
 	PutBack(ctx context.Context, c ClaimedRun, after time.Duration, reason string, failed bool) error
+	// WakeHeld lets the organization's runs that wait for this reason start now.
+	WakeHeld(ctx context.Context, tenant shared.ID, reason string) error
 	// Connections lists the connections with a run that may start now.
 	Connections(ctx context.Context) ([]QueuedConnection, error)
 	// Unassigned lists waiting runs from before the queue, Assign gives them
@@ -308,7 +316,7 @@ type Queue interface {
 }
 
 // MarkedFinding is a finding automatic triage covers that found no room.
-type MarkedFinding struct{ Tenant, Finding shared.ID }
+type MarkedFinding struct{ Tenant, Finding, Responsible shared.ID }
 
 // RunState is a run that waits or runs.
 type RunState struct {

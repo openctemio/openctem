@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/openctemio/openctem/server/internal/app/automation"
+	"github.com/openctemio/openctem/server/pkg/domain/aiaccess"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -16,6 +17,15 @@ type rightsAnswer struct {
 	campaign error
 	lacks    permission.Permission
 	broken   error
+	noAI     bool
+	noList   error
+}
+
+func (a rightsAnswer) LevelOf(context.Context, shared.ID, shared.ID) (aiaccess.Level, error) {
+	if a.noAI {
+		return aiaccess.None, a.noList
+	}
+	return aiaccess.Use, a.noList
 }
 
 func (a rightsAnswer) AuthorizeStep(ctx context.Context, req automation.StepAuthorization) (context.Context, error) {
@@ -52,7 +62,7 @@ func TestAIRequesterRights_TheCampaign(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			a := rightsAnswer{campaign: tc.campaign}
-			may, err := aiRequesterRights{auth: a, campaigns: a, findings: a}.
+			may, err := aiRequesterRights{auth: a, campaigns: a, access: a, findings: a}.
 				MayTriage(context.Background(), shared.NewID(), shared.NewID(), shared.NewID())
 			if may != tc.may || !errors.Is(err, tc.err) {
 				t.Errorf("%v, %v; want %v, %v", may, err, tc.may, tc.err)
@@ -74,9 +84,11 @@ func TestAIRequesterRights_Holds(t *testing.T) {
 		"no triage":         {a: rightsAnswer{lacks: permission.AITriageTrigger}},
 		"may not change":    {a: rightsAnswer{lacks: permission.FindingsWrite}},
 		"could not be read": {a: rightsAnswer{broken: away}, err: away},
+		"not on the list":   {a: rightsAnswer{noAI: true}},
+		"list not read":     {a: rightsAnswer{noList: away}, err: away},
 	} {
 		t.Run(name, func(t *testing.T) {
-			holds, err := aiRequesterRights{auth: tc.a, campaigns: tc.a, findings: tc.a}.Holds(context.Background(), shared.NewID(), shared.NewID())
+			holds, err := aiRequesterRights{auth: tc.a, campaigns: tc.a, access: tc.a, findings: tc.a}.Holds(context.Background(), shared.NewID(), shared.NewID())
 			if holds != tc.holds || !errors.Is(err, tc.err) {
 				t.Errorf("%v, %v; want %v, %v", holds, err, tc.holds, tc.err)
 			}

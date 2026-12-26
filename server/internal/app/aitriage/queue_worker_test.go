@@ -131,6 +131,17 @@ func (q *memQueue) PutBack(_ context.Context, c aitriagedom.ClaimedRun, after ti
 	return nil
 }
 
+func (q *memQueue) WakeHeld(_ context.Context, tenant shared.ID, reason string) error {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	for _, r := range q.runs {
+		if n := len(r.reasons); r.Tenant == tenant && n > 0 && r.reasons[n-1] == reason && r.row.Status() == aitriagedom.TriageStatusPending {
+			r.due = time.Now()
+		}
+	}
+	return nil
+}
+
 func (q *memQueue) Connections(context.Context) ([]aitriagedom.QueuedConnection, error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -208,11 +219,11 @@ func (q *memQueue) Ask(ctx context.Context, tenant, person shared.ID, in []aitri
 	return out, nil
 }
 
-func (q *memQueue) AskAutomatic(ctx context.Context, tenant, finding shared.ID, _ string, delay time.Duration) (shared.ID, error) {
+func (q *memQueue) AskAutomatic(ctx context.Context, tenant, finding shared.ID, _ string, delay time.Duration, responsible shared.ID) (shared.ID, error) {
 	if r := q.live(finding); r != nil {
 		return r.Run, nil
 	}
-	if q.full(tenant, finding) {
+	if q.full(aitriagedom.MarkedFinding{Tenant: tenant, Finding: finding, Responsible: responsible}) {
 		return shared.ID{}, nil
 	}
 	row, err := aitriagedom.NewTriageResult(tenant, finding, aitriagedom.TriageTypeAuto, nil)
@@ -222,19 +233,19 @@ func (q *memQueue) AskAutomatic(ctx context.Context, tenant, finding shared.ID, 
 	_ = q.store.Create(ctx, row)
 	r := q.add(row, aitriagedom.LaneAutomatic)
 	q.mu.Lock()
-	r.due = time.Now().Add(delay)
+	r.due, r.Responsible = time.Now().Add(delay), responsible
 	q.mu.Unlock()
 	return r.Run, q.Unmark(ctx, tenant, finding)
 }
 
 // full keeps a mark for the finding when automatic runs have no room.
-func (q *memQueue) full(tenant, finding shared.ID) bool {
+func (q *memQueue) full(m aitriagedom.MarkedFinding) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if q.room == 0 || len(q.runs) < q.room {
 		return false
 	}
-	if m := (aitriagedom.MarkedFinding{Tenant: tenant, Finding: finding}); !slices.Contains(q.marks, m) {
+	if !slices.Contains(q.marks, m) {
 		q.marks = append(q.marks, m)
 	}
 	return true
@@ -328,7 +339,21 @@ func (q *memQueue) Figures(context.Context, string, shared.ID) (*aitriagedom.Que
 type fakeRights struct {
 	mu   sync.Mutex
 	gone map[shared.ID]bool
+	// noAI are the people who are not on the list of who can use AI.
+	noAI map[shared.ID]bool
 	err  error
+}
+
+func (f *fakeRights) UsesAI(_ context.Context, _, p shared.ID) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return !f.noAI[p], f.err
+}
+
+func (f *fakeRights) giveAI(p shared.ID) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.noAI, p)
 }
 
 func (f *fakeRights) MayTriage(_ context.Context, _, p, _ shared.ID) (bool, error) {
@@ -456,6 +481,61 @@ func TestQueueWorker_RightsRightBeforeTheCall(t *testing.T) {
 		require.Equal(t, aitriagedom.TriageStatusCompleted, joined.row.Status())
 		require.Equal(t, []shared.ID{a}, joined.people)
 		require.Equal(t, aitriagedom.TriageStatusCompleted, auto.row.Status())
+		require.EqualValues(t, 2, r.model.calls.Load())
+		w.Stop()
+	})
+}
+
+// A run nobody of its people may use AI for is kept: nothing is sent, it says why
+// it waits, longer than a day too, and goes on once when one of them gets AI.
+func TestQueueWorker_WaitsForAIAccess(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newWorkerRig(t, &smallModel{size: 2, takes: time.Second})
+		a, b := shared.NewID(), shared.NewID()
+		held, joined := r.press(aitriagedom.LanePress, b), r.press(aitriagedom.LanePress, b, a)
+		r.rights.noAI = map[shared.ID]bool{b: true}
+		w := r.replica(t.Context())
+		time.Sleep(25 * time.Hour)
+		require.Equal(t, aitriagedom.TriageStatusPending, held.row.Status())
+		require.Equal(t, aitriagedom.WaitNoAIAccess, held.reasons[len(held.reasons)-1])
+		require.Equal(t, []shared.ID{b}, held.people, "they still ask for it")
+		require.Equal(t, aitriagedom.TriageStatusCompleted, joined.row.Status(), "one of two can use AI")
+		require.EqualValues(t, 1, r.model.calls.Load())
+		r.rights.giveAI(b)
+		require.NoError(t, r.q.WakeHeld(t.Context(), held.Tenant, aitriagedom.WaitNoAIAccess))
+		r.until(time.Minute, r.settled)
+		require.Equal(t, aitriagedom.TriageStatusCompleted, held.row.Status())
+		require.EqualValues(t, 2, r.model.calls.Load())
+		w.Stop()
+	})
+}
+
+// A run nobody asked for counts by the person behind it: the owner of the
+// automation, or whoever turned automatic triage on. Without AI for that person
+// nothing is sent; another administrator who takes automatic triage over frees it.
+func TestQueueWorker_AutomaticWorkCountsByItsPerson(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newWorkerRig(t, &smallModel{size: 2, takes: time.Second})
+		owner, first, second := shared.NewID(), shared.NewID(), shared.NewID()
+		r.rights.noAI = map[shared.ID]bool{owner: true, first: true}
+		automation, automatic := r.press(aitriagedom.LaneAutomatic), r.press(aitriagedom.LaneAutomatic)
+		automation.Responsible = owner
+		r.ai.s.SetOptIn(true, first.String(), time.Now())
+		w := r.replica(t.Context())
+		time.Sleep(25 * time.Hour)
+		for _, x := range []*memRun{automation, automatic} {
+			require.Equal(t, aitriagedom.TriageStatusPending, x.row.Status())
+			require.Equal(t, aitriagedom.WaitNoAIAccess, x.reasons[len(x.reasons)-1])
+		}
+		require.EqualValues(t, 0, r.model.calls.Load())
+		r.ai.mu.Lock()
+		r.ai.s.AutoTriageBy = second.String()
+		r.ai.mu.Unlock()
+		time.Sleep(2 * time.Hour)
+		require.Equal(t, aitriagedom.TriageStatusCompleted, automatic.row.Status())
+		require.Equal(t, aitriagedom.TriageStatusPending, automation.row.Status(), "it is not automatic triage")
+		r.rights.giveAI(owner)
+		r.until(2*time.Hour, r.settled)
 		require.EqualValues(t, 2, r.model.calls.Load())
 		w.Stop()
 	})

@@ -7,6 +7,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/internal/infra/http/handler"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
+	"github.com/openctemio/openctem/server/pkg/domain/aiaccess"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 )
 
@@ -624,19 +625,21 @@ func registerAICheckRoutes(router Router, h *handler.AICheckHandler, authMiddlew
 		// A dismissal also needs findings:write, a confirmation findings:status.
 		decide := middleware.RequireAll(permission.FindingsRead, permission.AITriageRead, permission.FindingsBulkUpdate)
 		r.GET("/", h.List, read)
-		r.POST("/", h.Create, ask)
+		// Work of the AI also needs its person on the list of who can use AI.
+		use := requireAI(aiaccess.Use)
+		r.POST("/", h.Create, ask, use)
 		r.GET("/{id}", h.Get, read)
-		r.PATCH("/{id}", h.Update, ask)
-		r.POST("/{id}/start", h.Start, ask)
-		r.POST("/{id}/run", h.Run, ask)
+		r.PATCH("/{id}", h.Update, ask, use)
+		r.POST("/{id}/start", h.Start, ask, use)
+		r.POST("/{id}/run", h.Run, ask, use)
 		r.POST("/{id}/suspend", h.Pause, ask)
-		r.POST("/{id}/reactivate", h.Continue, ask)
+		r.POST("/{id}/reactivate", h.Continue, ask, use)
 		r.POST("/{id}/cancel", h.Stop, ask)
 		r.POST("/{id}/visits", h.Opened, read)
-		r.POST("/{id}/claim", h.TakeOver, middleware.RequireAdmin(), ask)
+		r.POST("/{id}/claim", h.TakeOver, middleware.RequireAdmin(), ask, use)
 		r.GET("/{id}/trial", h.Trial, read)
 		r.GET("/{id}/trial/summary", h.Summary, read)
-		r.POST("/{id}/trial/additions", h.Enlarge, ask)
+		r.POST("/{id}/trial/additions", h.Enlarge, ask, use)
 		r.POST("/{id}/judgements/{finding_id}", h.Judge, ask)
 		r.GET("/{id}/unanswered", h.Unanswered, read)
 		r.GET("/{id}/answer-groups", h.Groups, read)
@@ -704,9 +707,9 @@ func registerAITriageRoutes(
 
 	with := func(checks ...Middleware) []Middleware { return append(slices.Clone(tenantMiddlewares), checks...) }
 	router.POST("/api/v1/findings/{id}/ai-triage", h.RequestTriage,
-		with(middleware.RequireAll(permission.FindingsWrite, permission.AITriageTrigger))...)
+		with(middleware.RequireAll(permission.FindingsWrite, permission.AITriageTrigger), requireAI(aiaccess.Use))...)
 	router.POST("/api/v1/findings/ai-triage", h.RequestBulkTriage,
-		with(middleware.RequireAll(permission.FindingsWrite, permission.FindingsBulkUpdate, permission.AITriageTrigger))...)
+		with(middleware.RequireAll(permission.FindingsWrite, permission.FindingsBulkUpdate, permission.AITriageTrigger), requireAI(aiaccess.Use))...)
 	router.GET("/api/v1/findings/ai-triage/requests", h.ListOwnQuestions,
 		with(middleware.Require(permission.FindingsRead))...)
 	router.DELETE("/api/v1/findings/ai-triage/requests", h.CancelRequests,
@@ -729,7 +732,7 @@ func registerAITriageRoutes(
 	})
 	router.POST("/api/v1/findings/ai-triage/bulk", h.RequestBulkTriage,
 		append([]Middleware{bulkTriageDeprecated},
-			with(middleware.RequireAll(permission.FindingsWrite, permission.FindingsBulkUpdate, permission.AITriageTrigger))...)...)
+			with(middleware.RequireAll(permission.FindingsWrite, permission.FindingsBulkUpdate, permission.AITriageTrigger), requireAI(aiaccess.Use))...)...)
 
 	// AI triage config endpoint - returns current AI mode, provider, model
 	router.GET("/api/v1/findings/ai-triage/config", h.GetConfig,

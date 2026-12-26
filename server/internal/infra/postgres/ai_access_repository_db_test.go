@@ -1,0 +1,388 @@
+package postgres
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/openctemio/openctem/server/pkg/domain/aiaccess"
+	"github.com/openctemio/openctem/server/pkg/domain/role"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
+)
+
+// Who can use AI (docs/specs/ai-access-list.md): one organization with a few
+// people and groups, and another one beside it.
+type aiAccessFixture struct {
+	t             *testing.T
+	db            *sql.DB
+	repo          *AIAccessRepository
+	tenant, other shared.ID
+}
+
+func newAIAccessFixture(t *testing.T) *aiAccessFixture {
+	t.Helper()
+	db := openSensorDB(t)
+	ctx := context.Background()
+	return &aiAccessFixture{
+		t: t, db: db, repo: NewAIAccessRepository(&DB{DB: db}),
+		tenant: seedTestTenant(ctx, t, db), other: seedTestTenant(ctx, t, db),
+	}
+}
+
+func (f *aiAccessFixture) exec(q string, args ...any) {
+	f.t.Helper()
+	if _, err := f.db.ExecContext(context.Background(), q, args...); err != nil {
+		f.t.Fatalf("%s: %v", q, err)
+	}
+}
+
+// person is a member with the built-in member role.
+func (f *aiAccessFixture) person(tenant shared.ID, name string) shared.ID {
+	f.t.Helper()
+	id := shared.NewID()
+	f.exec(`INSERT INTO users (id, email, name) VALUES ($1::uuid, $1::text || '@example.com', $2)`, id.String(), name)
+	f.exec(`INSERT INTO tenant_members (user_id, tenant_id, role) VALUES ($1, $2, 'member')`, id.String(), tenant.String())
+	f.exec(`INSERT INTO user_roles (user_id, tenant_id, role_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
+		id.String(), tenant.String(), role.MemberRoleID.String())
+	f.t.Cleanup(func() { _, _ = f.db.ExecContext(context.Background(), `DELETE FROM users WHERE id = $1`, id.String()) })
+	return id
+}
+
+func (f *aiAccessFixture) group(tenant shared.ID, name string, members ...shared.ID) shared.ID {
+	f.t.Helper()
+	id := shared.NewID()
+	f.exec(`INSERT INTO groups (id, tenant_id, name, slug, group_type) VALUES ($1::uuid, $2, $3, $1::text, 'team')`,
+		id.String(), tenant.String(), name)
+	for _, m := range members {
+		f.exec(`INSERT INTO group_members (group_id, user_id, role) VALUES ($1, $2, 'member')`, id.String(), m.String())
+	}
+	return id
+}
+
+func (f *aiAccessFixture) set(level aiaccess.Level, who ...aiaccess.Subject) {
+	f.t.Helper()
+	if _, err := f.repo.Set(context.Background(), f.tenant, nil, level, who); err != nil {
+		f.t.Fatalf("set %q: %v", level, err)
+	}
+}
+
+func (f *aiAccessFixture) want(who shared.ID, level aiaccess.Level, why string) {
+	f.t.Helper()
+	got, err := f.repo.LevelOf(context.Background(), f.tenant, who)
+	if err != nil || got != level {
+		f.t.Errorf("%s: level %q (%v), want %q", why, got, err, level)
+	}
+}
+
+func (f *aiAccessFixture) ids(q string) []shared.ID {
+	f.t.Helper()
+	rows, err := f.db.QueryContext(context.Background(), q, f.tenant.String())
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	defer rows.Close()
+	var out []shared.ID
+	for rows.Next() {
+		var s string
+		if err := rows.Scan(&s); err != nil {
+			f.t.Fatal(err)
+		}
+		out = append(out, shared.MustIDFromString(s))
+	}
+	if err := rows.Err(); err != nil {
+		f.t.Fatal(err)
+	}
+	return out
+}
+
+func TestAIAccess_Ways_DB(t *testing.T) {
+	f := newAIAccessFixture(t)
+	an, binh := f.person(f.tenant, "An"), f.person(f.tenant, "Binh")
+	security, web := f.group(f.tenant, "Security", an), f.group(f.tenant, "Web", an)
+
+	f.want(an, aiaccess.None, "nobody by default")
+	f.set(aiaccess.Use, aiaccess.Person(an), aiaccess.Group(security))
+	f.set(aiaccess.Work, aiaccess.Group(web))
+	f.want(an, aiaccess.Work, "the highest of three ways counts")
+	f.want(binh, aiaccess.None, "somebody else")
+
+	f.exec(`UPDATE groups SET is_active = false WHERE id = $1`, web.String())
+	f.want(an, aiaccess.Use, "a group switched off gives nothing")
+	f.set(aiaccess.None, aiaccess.Person(an))
+	f.want(an, aiaccess.Use, "own one removed, the group is left")
+	f.exec(`UPDATE group_members SET expires_at = now() - interval '1 minute' WHERE group_id = $1`, security.String())
+	f.want(an, aiaccess.None, "membership of the group is over")
+
+	f.set(aiaccess.Work, aiaccess.Person(binh))
+	f.set(aiaccess.Use, aiaccess.Person(binh))
+	f.want(binh, aiaccess.Use, "the later choice replaces the first")
+
+	// The account, the membership and the organization count too.
+	f.exec(`UPDATE tenant_members SET expires_at = now() - interval '1 minute' WHERE user_id = $1`, binh.String())
+	f.want(binh, aiaccess.None, "membership of the organization is over")
+	f.exec(`UPDATE tenant_members SET expires_at = NULL, status = 'suspended' WHERE user_id = $1`, binh.String())
+	f.want(binh, aiaccess.None, "suspended")
+	f.exec(`UPDATE tenant_members SET status = 'active' WHERE user_id = $1`, binh.String())
+	f.want(binh, aiaccess.Use, "active again")
+	if got, err := f.repo.LevelOf(context.Background(), f.other, binh); err != nil || got != aiaccess.None {
+		t.Errorf("another organization: %q %v", got, err)
+	}
+	f.exec(`UPDATE users SET kind = 'service', service_tenant_id = $2 WHERE id = $1`, binh.String(), f.tenant.String())
+	f.want(binh, aiaccess.None, "a service account never holds one")
+}
+
+// Every other list and change of roles leaves the AI role alone, and the AI role
+// alone makes nobody a member who may act.
+func TestAIAccess_BesideTheOtherRoles_DB(t *testing.T) {
+	f := newAIAccessFixture(t)
+	ctx := context.Background()
+	an := f.person(f.tenant, "An")
+	team := f.group(f.tenant, "Security", an)
+	f.set(aiaccess.Use, aiaccess.Person(an), aiaccess.Group(team))
+	pdb := &DB{DB: f.db}
+	roles, scope, bindings := NewRoleRepository(pdb), NewDataScopeRepository(pdb), NewGroupRoleBindingRepository(pdb)
+	tid, uid := role.MustParseID(f.tenant.String()), role.MustParseID(an.String())
+
+	var id string
+	if err := f.db.QueryRowContext(ctx, `SELECT id FROM roles WHERE tenant_id = $1 AND ai_level = 'use'`, f.tenant.String()).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	all, err := roles.ListForTenant(ctx, tid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	held, err := roles.GetUserRoles(ctx, tid, uid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, l := range map[string][]*role.Role{"role list": all, "roles of the person": held} {
+		if len(l) == 0 {
+			t.Errorf("the %s is empty", name)
+		}
+		for _, r := range l {
+			if r.ID().String() == id {
+				t.Errorf("the %s names the AI role", name)
+			}
+		}
+	}
+	if r, err := roles.GetByID(ctx, tid, role.MustParseID(id)); err != nil || !r.IsAIAccess() {
+		t.Errorf("read by its id it must say what it is, so that every change by hand refuses it: %v", err)
+	}
+	if l, err := bindings.ListGroupRoles(ctx, f.tenant, team); err != nil || len(l) != 0 {
+		t.Errorf("roles of the group: %v %v, want none", l, err)
+	}
+	if l, err := bindings.ListUserTeamGrants(ctx, f.tenant, an); err != nil || len(l) != 0 {
+		t.Errorf("roles through groups: %v %v, want none", l, err)
+	}
+
+	if err := roles.SetUserRoles(ctx, tid, uid, []role.ID{role.ViewerRoleID}, nil); err != nil {
+		t.Fatal(err)
+	}
+	f.want(an, aiaccess.Use, "other roles replaced")
+	if err := roles.SetUserRoles(ctx, tid, uid, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if may, err := scope.MayActNow(ctx, f.tenant, an); err != nil || may {
+		t.Errorf("a person with nothing but an AI role may act: %v %v", may, err)
+	}
+	f.want(an, aiaccess.None, "nothing but an AI role")
+}
+
+// All or none, and never across organizations.
+func TestAIAccess_Set_DB(t *testing.T) {
+	f := newAIAccessFixture(t)
+	ctx := context.Background()
+	an, stranger, service := f.person(f.tenant, "An"), f.person(f.other, "Stranger"), f.person(f.tenant, "robot")
+	f.exec(`UPDATE users SET kind = 'service', service_tenant_id = $2 WHERE id = $1`, service.String(), f.tenant.String())
+	for name, bad := range map[string]aiaccess.Subject{
+		"person of another organization": aiaccess.Person(stranger),
+		"group of another organization":  aiaccess.Group(f.group(f.other, "Theirs")),
+		"service account":                aiaccess.Person(service),
+		"nobody":                         aiaccess.Person(shared.NewID()),
+	} {
+		if _, err := f.repo.Set(ctx, f.tenant, nil, aiaccess.Use, []aiaccess.Subject{aiaccess.Person(an), bad}); !errors.Is(err, shared.ErrNotFound) {
+			t.Errorf("%s: %v, want not found", name, err)
+		}
+		f.want(an, aiaccess.None, name+": nothing is written")
+	}
+
+	for _, step := range []struct {
+		why     string
+		level   aiaccess.Level
+		changed int
+		before  aiaccess.Level
+	}{
+		{"first", aiaccess.Use, 1, aiaccess.None},
+		{"the same again", aiaccess.Use, 0, ""},
+		{"raised", aiaccess.Work, 1, aiaccess.Use},
+	} {
+		got, err := f.repo.Set(ctx, f.tenant, &an, step.level, []aiaccess.Subject{aiaccess.Person(an)})
+		if err != nil || len(got) != step.changed || (step.changed > 0 && got[0].Before != step.before) {
+			t.Errorf("%s: %+v %v", step.why, got, err)
+		}
+	}
+	f.exec(`UPDATE tenant_members SET status = 'suspended' WHERE user_id = $1`, an.String())
+	got, err := f.repo.Set(ctx, f.tenant, nil, aiaccess.None, []aiaccess.Subject{aiaccess.Person(an)})
+	if err != nil || len(got) != 1 {
+		t.Errorf("a suspended person can be taken off: %+v %v", got, err)
+	}
+}
+
+// 0, two and 860 rows: groups first, then people by name, 50 a page, search and
+// filters, and the other ways of a person who has several.
+func TestAIAccess_List_DB(t *testing.T) {
+	f := newAIAccessFixture(t)
+	ctx := context.Background()
+	page, err := f.repo.List(ctx, f.tenant, aiaccess.Filter{Limit: 50})
+	if err != nil || page.Total != 0 || len(page.Entries) != 0 || page.People != 0 {
+		t.Fatalf("empty: %+v %v", page, err)
+	}
+
+	an := f.person(f.tenant, "An Example")
+	team := f.group(f.tenant, "Security team", an)
+	f.set(aiaccess.Use, aiaccess.Person(an))
+	f.set(aiaccess.Work, aiaccess.Group(team))
+	page, err = f.repo.List(ctx, f.tenant, aiaccess.Filter{Limit: 50})
+	if err != nil || page.Total != 2 || page.People != 1 || len(page.Entries) != 2 {
+		t.Fatalf("two: %+v %v", page, err)
+	}
+	if g := page.Entries[0]; g.Subject != aiaccess.Group(team) || g.Level != aiaccess.Work || g.Members != 1 {
+		t.Errorf("group first: %+v", g)
+	}
+	if p := page.Entries[1]; p.Subject != aiaccess.Person(an) || p.Level != aiaccess.Use ||
+		len(p.Through) != 1 || p.Through[0].Name != "Security team" || p.Through[0].Level != aiaccess.Work {
+		t.Errorf("person with the way through the group: %+v", p)
+	}
+
+	f.exec(`WITH u AS (INSERT INTO users (id, email, name)
+			SELECT gen_random_uuid(), 'p' || g || '-' || $1::text || '@example.com', 'Person ' || lpad(g::text, 4, '0')
+			FROM generate_series(1, 800) g RETURNING id)
+		INSERT INTO tenant_members (user_id, tenant_id, role) SELECT id, $1::uuid, 'member' FROM u`, f.tenant.String())
+	t.Cleanup(func() {
+		_, _ = f.db.ExecContext(context.Background(), `DELETE FROM users WHERE email LIKE '%-' || $1::text || '@example.com'`, f.tenant.String())
+	})
+	f.exec(`INSERT INTO user_roles (user_id, tenant_id, role_id) SELECT user_id, tenant_id, $2::uuid FROM tenant_members WHERE tenant_id = $1 ON CONFLICT DO NOTHING`,
+		f.tenant.String(), role.MemberRoleID.String())
+	f.exec(`INSERT INTO groups (id, tenant_id, name, slug, group_type)
+		SELECT gen_random_uuid(), $1::uuid, 'Group ' || g, 'g' || g, 'team' FROM generate_series(1, 58) g`, f.tenant.String())
+	var who []aiaccess.Subject
+	for _, id := range f.ids(`SELECT m.user_id FROM tenant_members m JOIN users u ON u.id = m.user_id WHERE m.tenant_id = $1 AND u.name LIKE 'Person %'`) {
+		who = append(who, aiaccess.Person(id))
+	}
+	for _, id := range f.ids(`SELECT id FROM groups WHERE tenant_id = $1 AND name LIKE 'Group %'`) {
+		who = append(who, aiaccess.Group(id))
+	}
+	start := time.Now()
+	changed, err := f.repo.Set(ctx, f.tenant, nil, aiaccess.Use, who)
+	if err != nil || len(changed) != 858 {
+		t.Fatalf("858 at once: %d %v", len(changed), err)
+	}
+	t.Logf("858 at once in %s", time.Since(start))
+
+	start = time.Now()
+	page, err = f.repo.List(ctx, f.tenant, aiaccess.Filter{Limit: 50, Offset: 50})
+	if err != nil || page.Total != 860 || page.People != 801 || len(page.Entries) != 50 {
+		t.Fatalf("second page of 860: total %d people %d rows %d %v", page.Total, page.People, len(page.Entries), err)
+	}
+	t.Logf("a page of 860 in %s", time.Since(start))
+	for name, c := range map[string]struct {
+		f    aiaccess.Filter
+		want int
+	}{
+		"search a name":  {aiaccess.Filter{Search: "person 0007", Limit: 50}, 1},
+		"words, no mask": {aiaccess.Filter{Search: "%", Limit: 50}, 0},
+		"groups":         {aiaccess.Filter{Kind: aiaccess.KindGroup, Limit: 50}, 59},
+		"people":         {aiaccess.Filter{Kind: aiaccess.KindPerson, Limit: 50}, 801},
+		"take work":      {aiaccess.Filter{Level: aiaccess.Work, Limit: 50}, 1},
+	} {
+		p, err := f.repo.List(ctx, f.tenant, c.f)
+		if err != nil || p.Total != c.want {
+			t.Errorf("%s: %d %v, want %d", name, p.Total, err, c.want)
+		}
+	}
+	all, err := f.repo.Matching(ctx, f.tenant, aiaccess.Filter{Kind: aiaccess.KindPerson})
+	if err != nil || len(all) != 801 {
+		t.Errorf("everything the search finds: %d %v", len(all), err)
+	}
+	if p, err := f.repo.List(ctx, f.other, aiaccess.Filter{Limit: 50}); err != nil || p.Total != 0 {
+		t.Errorf("another organization: %+v %v", p, err)
+	}
+}
+
+// question stores one question to the AI by the person, asked that many days ago.
+func (f *aiAccessFixture) question(tenant, person shared.ID, status string, days int) {
+	f.t.Helper()
+	asset, finding, run := shared.NewID().String(), shared.NewID().String(), shared.NewID().String()
+	f.exec(`INSERT INTO assets (id, tenant_id, name, asset_type) VALUES ($1::uuid, $2, 'host-' || $1::text || '.example.com', 'domain')`, asset, tenant.String())
+	f.exec(`INSERT INTO findings (id, tenant_id, asset_id, source, tool_name, message, severity, fingerprint)
+		VALUES ($1::uuid, $2, $3, 'dast', 'tool', 'm', 'high', 'fp-' || $1::text)`, finding, tenant.String(), asset)
+	f.exec(`INSERT INTO ai_triage_results (id, tenant_id, finding_id, triage_type, status, requested_by, requested_at)
+		VALUES ($1, $2, $3, 'manual', $4, $5, now() - make_interval(days => $6))`, run, tenant.String(), finding, status, person.String(), days)
+	f.exec(`INSERT INTO ai_triage_waiters (run_id, tenant_id, user_id, lane) VALUES ($1, $2, $3, 1)`, run, tenant.String(), person.String())
+}
+
+// Taken off the list, a person or a group: the waiting questions of whoever has no
+// other way to AI are to be taken back, nobody else's.
+func TestAIAccess_WithoutAI_DB(t *testing.T) {
+	f := newAIAccessFixture(t)
+	ctx := context.Background()
+	alone, both, listed, done := f.person(f.tenant, "Alone"), f.person(f.tenant, "Both"), f.person(f.tenant, "Listed"), f.person(f.tenant, "Done")
+	team := f.group(f.tenant, "Team", alone, both, done)
+	stranger := f.person(f.other, "Stranger")
+	f.set(aiaccess.Use, aiaccess.Person(both), aiaccess.Person(listed))
+	for _, p := range []shared.ID{alone, both, listed} {
+		f.question(f.tenant, p, "pending", 0)
+	}
+	f.question(f.tenant, done, "completed", 0)
+	f.question(f.other, stranger, "pending", 0)
+	got, err := f.repo.WithoutAI(ctx, f.tenant, []aiaccess.Subject{aiaccess.Group(team), aiaccess.Person(listed), aiaccess.Person(stranger)})
+	if err != nil || len(got) != 1 || got[0] != alone {
+		t.Errorf("who waits without AI: %v %v, want only %s", got, err, alone)
+	}
+}
+
+// The upgrade tells the owners and administrators of an organization where
+// somebody used AI lately, once and with the number, and nobody else.
+func TestAIAccess_UpgradeNotice_DB(t *testing.T) {
+	f := newAIAccessFixture(t)
+	ctx := context.Background()
+	admin, an, binh, long := f.person(f.tenant, "Admin"), f.person(f.tenant, "An"), f.person(f.tenant, "Binh"), f.person(f.tenant, "Long ago")
+	quiet := f.person(f.other, "Quiet admin")
+	for _, id := range []shared.ID{admin, quiet} {
+		f.exec(`UPDATE tenant_members SET role = 'admin' WHERE user_id = $1`, id.String())
+		f.exec(`UPDATE user_roles SET role_id = $2 WHERE user_id = $1`, id.String(), role.AdminRoleID.String())
+	}
+	f.question(f.tenant, an, "completed", 2)
+	f.question(f.tenant, an, "completed", 3)
+	f.question(f.tenant, binh, "completed", 29)
+	f.question(f.tenant, long, "completed", 31)
+	f.question(f.other, quiet, "completed", 60)
+	files, err := filepath.Glob("../../../migrations/*_ai_access_notice.up.sql")
+	if err != nil || len(files) != 1 {
+		t.Fatalf("the migration: %v %v", files, err)
+	}
+	sqlText, err := os.ReadFile(files[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err := f.db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }() // other organizations of this database are told too
+	if _, err := tx.ExecContext(ctx, string(sqlText)); err != nil {
+		t.Fatal(err)
+	}
+	var told, params string
+	if err := tx.QueryRowContext(ctx, `SELECT string_agg(audience_id::text, ','), COALESCE(min(message_params::text), '') FROM notifications
+		WHERE message_code = 'ai_access.choose' AND tenant_id IN ($1, $2)`, f.tenant.String(), f.other.String()).Scan(&told, &params); err != nil {
+		t.Fatal(err)
+	}
+	if told != admin.String() || params != `{"count": 2}` {
+		t.Errorf("told %q with %s, want the administrator %s with 2 people", told, params, admin)
+	}
+}
