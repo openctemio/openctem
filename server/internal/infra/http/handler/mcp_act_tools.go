@@ -58,7 +58,12 @@ func (h *MCPHandler) SetActTools(s MCPActServices) {
 	h.tools = append(h.tools, h.buildActTools()...)
 }
 
-const maxFixNoteLen = 2000
+const (
+	maxFixNoteLen    = 2000
+	msgMalformedArgs = "invalid arguments: malformed JSON"
+	msgFindingID     = "finding_id must be a finding UUID"
+	fieldURL         = "url"
+)
 
 var commitRe = regexp.MustCompile(`^[0-9a-fA-F]{7,64}$`)
 
@@ -115,10 +120,10 @@ func (a reportFixArgs) text() string {
 func (h *MCPHandler) fixTarget(ctx context.Context, tenantID string, raw json.RawMessage) (reportFixArgs, *vulnerability.Finding, error) {
 	var a reportFixArgs
 	if err := json.Unmarshal(raw, &a); err != nil {
-		return a, nil, toolInputError{"invalid arguments: malformed JSON"}
+		return a, nil, toolInputError{msgMalformedArgs}
 	}
 	if _, err := shared.IDFromString(a.FindingID); err != nil {
-		return a, nil, toolInputError{"finding_id must be a finding UUID"}
+		return a, nil, toolInputError{msgFindingID}
 	}
 	var err error
 	if a.Note, err = draftText("note", a.Note, maxFixNoteLen); err != nil {
@@ -161,7 +166,7 @@ func (h *MCPHandler) toolReportFix(ctx context.Context, tenantID string, raw jso
 		return nil, err
 	}
 	out := map[string]any{
-		"finding_id": a.FindingID, "finding_status": vulnerability.FindingStatusFixApplied.String(), "url": h.consoleURL("/findings/"+a.FindingID, tenantID),
+		aiCheckFindingID: a.FindingID, "finding_status": vulnerability.FindingStatusFixApplied.String(), fieldURL: h.consoleURL("/findings/"+a.FindingID, tenantID),
 	}
 	if f.Status() == vulnerability.FindingStatusFixApplied {
 		out["status"] = "already_reported"
@@ -193,7 +198,7 @@ func (h *MCPHandler) withdrawTarget(ctx context.Context, tenantID string, raw js
 		ApprovalID string `json:"approval_id"`
 	}
 	if err := json.Unmarshal(raw, &a); err != nil {
-		return nil, nil, toolInputError{"invalid arguments: malformed JSON"}
+		return nil, nil, toolInputError{msgMalformedArgs}
 	}
 	if _, err := shared.IDFromString(a.ApprovalID); err != nil {
 		return nil, nil, toolInputError{"approval_id must be a request UUID"}
@@ -250,7 +255,7 @@ func (h *MCPHandler) toolWithdrawRequest(ctx context.Context, tenantID string, r
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]any{"approval_id": req.ID.String(), "finding_id": f.ID().String(), "url": h.consoleURL("/findings/"+f.ID().String(), tenantID)}
+	out := map[string]any{"approval_id": req.ID.String(), aiCheckFindingID: f.ID().String(), fieldURL: h.consoleURL("/findings/"+f.ID().String(), tenantID)}
 	if req.Status == vulnerability.ApprovalStatusCanceled {
 		out["status"] = "already_withdrawn"
 		return out, nil

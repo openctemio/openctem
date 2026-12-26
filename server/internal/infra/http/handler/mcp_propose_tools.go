@@ -400,7 +400,7 @@ func (h *MCPHandler) prepareDraftPentestFinding(ctx context.Context, tenantID st
 	a.Severity = safetext.SingleLine(a.Severity, safetext.MaxInlineRunes)
 	fields, err := json.MarshalIndent(a, "", "  ")
 	if err != nil {
-		return "", nil, toolInputError{"invalid arguments: malformed JSON"}
+		return "", nil, toolInputError{msgMalformedArgs}
 	}
 	return fmt.Sprintf("Save the pentest finding %q (%s severity) as a draft:\n\n%s", a.Title, a.Severity, fields),
 		&mcpoauthapp.SummaryMessage{Code: "mcp.draft_pentest_finding", Params: map[string]any{
