@@ -481,14 +481,14 @@ func (s *Service) Retrieve(ctx context.Context, tenantID shared.ID, aiAgent *aid
 // Preview shows a person what one of the organization's AI agents would
 // retrieve for a query.
 func (s *Service) Preview(ctx context.Context, tenantID, aiAgentID shared.ID, query string) ([]kdom.Hit, error) {
-	aiAgent, err := s.previewAgent(ctx, tenantID, aiAgentID)
+	aiAgent, err := s.previewAIAgent(ctx, tenantID, aiAgentID)
 	if err != nil {
 		return nil, err
 	}
 	return s.Retrieve(ctx, tenantID, aiAgent, query, 8)
 }
 
-func (s *Service) previewAgent(ctx context.Context, tenantID, id shared.ID) (*aidom.AIAgent, error) {
+func (s *Service) previewAIAgent(ctx context.Context, tenantID, id shared.ID) (*aidom.AIAgent, error) {
 	if s.aiAgents == nil {
 		return nil, fmt.Errorf("%w: AI agent", shared.ErrNotFound)
 	}

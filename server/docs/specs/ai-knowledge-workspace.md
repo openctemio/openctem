@@ -146,8 +146,9 @@ Page
 
 ## Interface
 
-`/api/v1/ai/knowledge`: `GET /files?q=`, `POST /files`, `GET|DELETE /files/{id}`, `GET /files/{id}/versions/{version_id}`,
-`PUT|DELETE /files/{id}/draft`, `POST /files/{id}/{send,rename,move,restore,approve,reject}`,
+`/api/v1/ai/knowledge`: `GET /files?q=`, `POST /files`, `GET|DELETE /files/{id}`, `PATCH /files/{id}` (rename or move), `GET /files/{id}/versions/{version_id}`,
+`PUT|DELETE /files/{id}/draft`, `POST /files/{id}/draft` (restore a version), `POST /files/{id}/versions` (send for
+approval), `POST /files/{id}/{approve,reject}`,
 `GET /sources/{id}/readers`; `POST /preview` takes `draft_file_ids` and works without an AI agent (organization
 folders, normal text). Existing routes keep working.
 

@@ -188,11 +188,10 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	"GET /api/v1/ai/knowledge/files/{id}/versions/{version_id}": "test: TestKnowledgeFileRoutes_DB",
 	"GET /api/v1/ai/knowledge/sources/{id}/readers":             "test: TestKnowledgeFileRoutes_DB",
 	"POST /api/v1/ai/knowledge/files/{id}/approve":              "test: TestKnowledgeFileRoutes_DB",
-	"POST /api/v1/ai/knowledge/files/{id}/move":                 "test: TestKnowledgeFileRoutes_DB",
+	"POST /api/v1/ai/knowledge/files/{id}/draft":                "test: TestKnowledgeFileRoutes_DB",
 	"POST /api/v1/ai/knowledge/files/{id}/reject":               "test: TestKnowledgeFileRoutes_DB",
-	"POST /api/v1/ai/knowledge/files/{id}/rename":               "test: TestKnowledgeFileRoutes_DB",
-	"POST /api/v1/ai/knowledge/files/{id}/restore":              "test: TestKnowledgeFileRoutes_DB",
-	"POST /api/v1/ai/knowledge/files/{id}/send":                 "test: TestKnowledgeFileRoutes_DB",
+	"POST /api/v1/ai/knowledge/files/{id}/versions":             "test: TestKnowledgeFileRoutes_DB",
+	"PATCH /api/v1/ai/knowledge/files/{id}":                     "test: TestKnowledgeFileRoutes_DB",
 	"PUT /api/v1/ai/knowledge/files/{id}/draft":                 "test: TestKnowledgeFileRoutes_DB",
 	// What a new key of a service account would read: the account is read by
 	// tenant and id first, and another organization's answers 404.

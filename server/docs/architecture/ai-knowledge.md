@@ -105,7 +105,7 @@ model call and the cited flags after.
 | `GET /api/v1/ai/knowledge/sources`, `GET .../sources/{id}` | `ai_knowledge:read` |
 | `POST .../sources`, `PATCH .../sources/{id}`, `POST .../sources/{id}/reject`, `.../disable`, `.../documents`, `DELETE .../documents/{id}`, `POST .../preview` | `ai_knowledge:manage` |
 | `GET .../files`, `GET .../files/{id}`, `GET .../files/{id}/versions/{version_id}`, `GET .../sources/{id}/readers` | `ai_knowledge:read` (without `manage`: only text in use) |
-| `POST .../files`, `PUT`, `DELETE .../files/{id}/draft`, `POST .../files/{id}/{send,rename,move,restore,reject}`, `DELETE .../files/{id}` | `ai_knowledge:manage` |
+| `POST .../files`, `PUT`, `DELETE .../files/{id}/draft`, `POST .../files/{id}/draft` (restore a version), `POST .../files/{id}/versions` (send), `POST .../files/{id}/reject`, `PATCH` (rename or move), `DELETE .../files/{id}` | `ai_knowledge:manage` |
 | `POST .../files/{id}/approve` | `ai_knowledge:manage` + re-verification when the organization requires it |
 | `DELETE .../sources/{id}`, `POST .../sources/{id}/approve` | `ai_knowledge:manage` + re-verification when the organization requires it |
 | `GET /api/v1/ai/runs/{id}` | unchanged; adds `retrieval_mode` and `knowledge[]` |

@@ -134,15 +134,12 @@ type AIKnowledgeDraftRevisionRequest struct {
 	Revision int `json:"revision"`
 }
 
-// RenameAIKnowledgeFileRequest gives a file a new name in its draft.
-type RenameAIKnowledgeFileRequest struct {
-	Title    string `json:"title"`
-	Revision int    `json:"revision"`
-}
-
-// MoveAIKnowledgeFileRequest names the folder to move to.
-type MoveAIKnowledgeFileRequest struct {
-	SourceID string `json:"source_id"`
+// UpdateAIKnowledgeFileRequest renames a file or moves it, one at a time. The
+// new name goes into the draft at the revision named (0: no draft yet).
+type UpdateAIKnowledgeFileRequest struct {
+	Title    *string `json:"title,omitempty"`
+	SourceID *string `json:"source_id,omitempty"`
+	Revision int     `json:"revision,omitempty"`
 }
 
 // RestoreAIKnowledgeFileRequest names the version to copy into the draft.
@@ -241,7 +238,7 @@ func (h *AIKnowledgeHandler) failFile(w http.ResponseWriter, r *http.Request, a 
 	f, ferr := h.svc.GetFile(r.Context(), aiknowledge.Viewer{Actor: a, Manage: true}, fileID)
 	if ferr == nil && f.Draft != nil {
 		d := toKnowledgeFile(f.File, f.Names).Draft
-		e = e.WithDetails(map[string]any{"revision": d.Revision, "updated_by": d.UpdatedBy, "updated_at": d.UpdatedAt})
+		e = e.WithDetails(map[string]any{"revision": d.Revision, "saved_by": d.UpdatedBy, "saved_at": d.UpdatedAt})
 	}
 	e.WriteJSON(w)
 }
@@ -483,7 +480,7 @@ func (h *AIKnowledgeHandler) DiscardDraft(w http.ResponseWriter, r *http.Request
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// SendFile handles POST /api/v1/ai/knowledge/files/{id}/send.
+// SendFile handles POST /api/v1/ai/knowledge/files/{id}/versions.
 //
 // @Summary      Send the draft of an AI knowledge file for approval
 // @Description  The draft becomes the next version and waits; the version in use keeps serving. A draft that holds a credential is refused.
@@ -492,9 +489,9 @@ func (h *AIKnowledgeHandler) DiscardDraft(w http.ResponseWriter, r *http.Request
 // @Produce      json
 // @Param        id path string true "File ID"
 // @Param        body body AIKnowledgeDraftRevisionRequest true "Revision"
-// @Success      200  {object}  AIKnowledgeFileDetailResponse
+// @Success      201  {object}  AIKnowledgeFileDetailResponse
 // @Security     BearerAuth
-// @Router       /ai/knowledge/files/{id}/send [post]
+// @Router       /ai/knowledge/files/{id}/versions [post]
 func (h *AIKnowledgeHandler) SendFile(w http.ResponseWriter, r *http.Request) {
 	a, actx, id, ok := h.change(w, r)
 	if !ok {
@@ -505,71 +502,54 @@ func (h *AIKnowledgeHandler) SendFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_, err := h.svc.Send(r.Context(), a, id, req.Revision, actx)
-	h.writeChanged(w, r, a, id, err)
+	h.writeChanged(w, r, a, id, http.StatusCreated, err)
 }
 
-func (h *AIKnowledgeHandler) writeChanged(w http.ResponseWriter, r *http.Request, a aiknowledge.Actor, id shared.ID, err error) {
+func (h *AIKnowledgeHandler) writeChanged(w http.ResponseWriter, r *http.Request, a aiknowledge.Actor, id shared.ID, status int, err error) {
 	if err != nil {
 		h.failFile(w, r, a, id, err)
 		return
 	}
-	h.writeFile(w, r, aiknowledge.Viewer{Actor: a, Manage: true}, id, http.StatusOK)
+	h.writeFile(w, r, aiknowledge.Viewer{Actor: a, Manage: true}, id, status)
 }
 
-// RenameFile handles POST /api/v1/ai/knowledge/files/{id}/rename.
+// UpdateFile handles PATCH /api/v1/ai/knowledge/files/{id}.
 //
-// @Summary      Rename an AI knowledge file
-// @Description  The name is part of what AI agents read: the new one goes into the draft and is approved with it.
+// @Summary      Rename or move an AI knowledge file
+// @Description  Name either title or source_id. The name is part of what AI agents read: a new one goes into the draft and is approved with it. The folder decides who may read a file: after a move its text waits for approval again, and until then no AI agent reads it.
 // @Tags         AI
 // @Accept       json
 // @Produce      json
 // @Param        id path string true "File ID"
-// @Param        body body RenameAIKnowledgeFileRequest true "Name"
-// @Success      200  {object}  AIKnowledgeSavedDraftResponse
-// @Security     BearerAuth
-// @Router       /ai/knowledge/files/{id}/rename [post]
-func (h *AIKnowledgeHandler) RenameFile(w http.ResponseWriter, r *http.Request) {
-	a, actx, id, ok := h.change(w, r)
-	if !ok {
-		return
-	}
-	var req RenameAIKnowledgeFileRequest
-	if !decodeKnowledgeBody(w, r, 4<<10, &req) {
-		return
-	}
-	d, err := h.svc.Rename(r.Context(), a, id, req.Title, req.Revision, actx)
-	h.writeSaved(w, r, a, id, d, err)
-}
-
-// MoveFile handles POST /api/v1/ai/knowledge/files/{id}/move.
-//
-// @Summary      Move an AI knowledge file to another folder
-// @Description  The folder decides who may read a file, so its text waits for approval again; until then no AI agent reads it.
-// @Tags         AI
-// @Accept       json
-// @Produce      json
-// @Param        id path string true "File ID"
-// @Param        body body MoveAIKnowledgeFileRequest true "Folder"
+// @Param        body body UpdateAIKnowledgeFileRequest true "Name or folder"
 // @Success      200  {object}  AIKnowledgeFileDetailResponse
 // @Security     BearerAuth
-// @Router       /ai/knowledge/files/{id}/move [post]
-func (h *AIKnowledgeHandler) MoveFile(w http.ResponseWriter, r *http.Request) {
+// @Router       /ai/knowledge/files/{id} [patch]
+func (h *AIKnowledgeHandler) UpdateFile(w http.ResponseWriter, r *http.Request) {
 	a, actx, id, ok := h.change(w, r)
 	if !ok {
 		return
 	}
-	var req MoveAIKnowledgeFileRequest
+	var req UpdateAIKnowledgeFileRequest
 	if !decodeKnowledgeBody(w, r, 4<<10, &req) {
 		return
 	}
-	to, ok := knowledgeBodyID(w, req.SourceID, "Invalid folder id")
-	if !ok {
-		return
+	switch {
+	case (req.Title == nil) == (req.SourceID == nil):
+		apierror.BadRequest("Name either title or source_id").WriteJSON(w)
+	case req.Title != nil:
+		_, err := h.svc.Rename(r.Context(), a, id, *req.Title, req.Revision, actx)
+		h.writeChanged(w, r, a, id, http.StatusOK, err)
+	default:
+		to, ok := knowledgeBodyID(w, *req.SourceID, "Invalid folder id")
+		if !ok {
+			return
+		}
+		h.writeChanged(w, r, a, id, http.StatusOK, h.svc.Move(r.Context(), a, id, to, actx))
 	}
-	h.writeChanged(w, r, a, id, h.svc.Move(r.Context(), a, id, to, actx))
 }
 
-// RestoreFile handles POST /api/v1/ai/knowledge/files/{id}/restore.
+// RestoreFile handles POST /api/v1/ai/knowledge/files/{id}/draft.
 //
 // @Summary      Restore an old version of an AI knowledge file as its draft
 // @Description  The version in use does not change. An open draft is replaced only when its revision is named.
@@ -580,7 +560,7 @@ func (h *AIKnowledgeHandler) MoveFile(w http.ResponseWriter, r *http.Request) {
 // @Param        body body RestoreAIKnowledgeFileRequest true "Version"
 // @Success      200  {object}  AIKnowledgeSavedDraftResponse
 // @Security     BearerAuth
-// @Router       /ai/knowledge/files/{id}/restore [post]
+// @Router       /ai/knowledge/files/{id}/draft [post]
 func (h *AIKnowledgeHandler) RestoreFile(w http.ResponseWriter, r *http.Request) {
 	a, actx, id, ok := h.change(w, r)
 	if !ok {
@@ -623,7 +603,7 @@ func (h *AIKnowledgeHandler) ApproveFile(w http.ResponseWriter, r *http.Request)
 	if !ok {
 		return
 	}
-	h.writeChanged(w, r, a, id, h.svc.ApproveFile(r.Context(), a, id, versionID, req.Digest, req.AcknowledgeQuarantine, actx))
+	h.writeChanged(w, r, a, id, http.StatusOK, h.svc.ApproveFile(r.Context(), a, id, versionID, req.Digest, req.AcknowledgeQuarantine, actx))
 }
 
 // RejectFile handles POST /api/v1/ai/knowledge/files/{id}/reject.
@@ -651,7 +631,7 @@ func (h *AIKnowledgeHandler) RejectFile(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	h.writeChanged(w, r, a, id, h.svc.RejectFile(r.Context(), a, id, versionID, req.Reason, actx))
+	h.writeChanged(w, r, a, id, http.StatusOK, h.svc.RejectFile(r.Context(), a, id, versionID, req.Reason, actx))
 }
 
 // ListReaders handles GET /api/v1/ai/knowledge/sources/{id}/readers.

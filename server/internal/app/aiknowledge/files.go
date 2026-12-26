@@ -442,7 +442,7 @@ func (s *Service) CreateFile(ctx context.Context, a Actor, sourceID shared.ID, t
 	if err != nil {
 		return nil, err
 	}
-	s.logFile(ctx, actx, audit.ActionAIKnowledgeDraftStarted, src, out.FileID, "Knowledge draft started", map[string]any{"bytes": out.Bytes})
+	s.logFile(ctx, actx, audit.ActionAIKnowledgeDraftStarted, src, out.FileID, "Knowledge draft started", map[string]any{metaBytes: out.Bytes})
 	return out, nil
 }
 
@@ -506,7 +506,7 @@ func (s *Service) replaceDraft(ctx context.Context, a Actor, file *OpenFile, src
 		return nil, err
 	}
 	if joined || action != audit.ActionAIKnowledgeDraftStarted {
-		s.logFile(ctx, actx, action, src, file.ID, msg, map[string]any{"bytes": out.Bytes})
+		s.logFile(ctx, actx, action, src, file.ID, msg, map[string]any{metaBytes: out.Bytes})
 	}
 	return out, nil
 }
@@ -621,7 +621,7 @@ func (s *Service) Send(ctx context.Context, a Actor, id shared.ID, revision int,
 }
 
 func versionMeta(d *kdom.Document) map[string]any {
-	return map[string]any{"document_id": d.ID.String(), "version": d.Version, "bytes": d.Bytes, "chunks": d.Chunks,
+	return map[string]any{"document_id": d.ID.String(), "version": d.Version, metaBytes: d.Bytes, "chunks": d.Chunks,
 		"quarantined": d.Quarantined, "content_sha256": d.ContentSHA256}
 }
 
@@ -758,6 +758,9 @@ type TryInput struct {
 	DraftFileIDs []shared.ID
 }
 
+// metaBytes is the size in an audit entry.
+const metaBytes = "bytes"
+
 // Try shows which passages an AI agent would get. Drafts the person wrote in
 // may take part; no model is called and nothing is stored.
 func (s *Service) Try(ctx context.Context, a Actor, in TryInput) ([]kdom.Hit, error) {
@@ -766,15 +769,15 @@ func (s *Service) Try(ctx context.Context, a Actor, in TryInput) ([]kdom.Hit, er
 	}
 	rt := kdom.Retriever{TenantID: a.TenantID, MaxClass: kdom.ClassInternal}
 	if in.AIAgentID != nil {
-		agent, err := s.previewAgent(ctx, a.TenantID, *in.AIAgentID)
+		aiAgent, err := s.previewAIAgent(ctx, a.TenantID, *in.AIAgentID)
 		if err != nil {
 			return nil, err
 		}
-		top, ok := MaxClassFor(agent.DataClassCeiling)
+		top, ok := MaxClassFor(aiAgent.DataClassCeiling)
 		if !ok {
 			return nil, nil
 		}
-		rt.AIAgentID, rt.MaxClass = agent.ID, top
+		rt.AIAgentID, rt.MaxClass = aiAgent.ID, top
 	}
 	if len(in.DraftFileIDs) > MaxPreviewDrafts {
 		return nil, fmt.Errorf("%w: at most %d drafts", shared.ErrValidation, MaxPreviewDrafts)

@@ -19,9 +19,9 @@ import (
 // The knowledge workspace on a real database: one test per acceptance
 // scenario of docs/specs/ai-knowledge-workspace.md. Requires DATABASE_URL.
 
-type knowledgeAgents struct{ list []*aidom.AIAgent }
+type knowledgeAIAgents struct{ list []*aidom.AIAgent }
 
-func (k knowledgeAgents) Get(_ context.Context, tenantID, id shared.ID) (*aidom.AIAgent, error) {
+func (k knowledgeAIAgents) Get(_ context.Context, tenantID, id shared.ID) (*aidom.AIAgent, error) {
 	for _, a := range k.list {
 		if a.ID == id && a.TenantID == tenantID {
 			return a, nil
@@ -40,7 +40,7 @@ func newFilesFixture(t *testing.T) *filesFixture {
 	t.Helper()
 	f := &filesFixture{knowledgeFixture: newKnowledgeFixture(t)}
 	db := &DB{DB: f.db}
-	f.svc = aiknowledge.New(f.repo, knowledgeAgents{[]*aidom.AIAgent{f.aiAgentA, f.aiAgentB}},
+	f.svc = aiknowledge.New(f.repo, knowledgeAIAgents{[]*aidom.AIAgent{f.aiAgentA, f.aiAgentB}},
 		auditapp.NewAuditService(NewAuditRepository(db), logger.NewNop()), logger.NewNop())
 	c, err := crypto.NewCipherFromHex(strings.Repeat("2e", 32))
 	if err != nil {
@@ -786,17 +786,17 @@ func TestKnowledgeFiles_Limits(t *testing.T) {
 // Who reads a folder follows the rules of retrieval.
 func TestKnowledgeFiles_Readers(t *testing.T) {
 	f := newFilesFixture(t)
-	agent := func(name, ceiling, status string) shared.ID {
+	aiAgent := func(name, ceiling, status string) shared.ID {
 		id := f.user(name, `INSERT INTO users (id, email, name, kind, service_tenant_id) VALUES ($1, $2, $3, 'service', $4)`, f.tA.String())
 		f.exec(`INSERT INTO ai_agents (user_id, tenant_id, role, status, pause_reason, data_class_ceiling, attest_due_at)
 			VALUES ($1, $2, 'analyst', $3::text, CASE WHEN $3::text = 'active' THEN NULL ELSE 'by_admin' END, $4, now() + interval '90 days')`,
 			id.String(), f.tA.String(), status, ceiling)
 		return id
 	}
-	f.join(agent("In team", "internal", "active"))
-	agent("Outside", "restricted", "active")
-	agent("Public only", "public", "active")
-	agent("Stopped", "restricted", "disabled")
+	f.join(aiAgent("In team", "internal", "active"))
+	aiAgent("Outside", "restricted", "active")
+	aiAgent("Public only", "public", "active")
+	aiAgent("Stopped", "restricted", "disabled")
 	restricted := f.source(f.tA, f.authorA, "Ledger", kdom.VisibilityOrganization, kdom.ClassRestricted)
 	for _, tc := range []struct {
 		folder *kdom.Source

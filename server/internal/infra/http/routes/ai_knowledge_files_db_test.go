@@ -57,7 +57,7 @@ func TestKnowledgeFileRoutes_DB(t *testing.T) {
 	// Scenario 3: the conflict names who saved and when.
 	do("PUT", f+"/draft", `{"revision":1,"title":"Hosts","text":"two"}`, admin2, 200, `"revision":2`)
 	c := do("PUT", f+"/draft", `{"revision":1,"title":"Hosts","text":"mine"}`, admin, 409, "AI_KNOWLEDGE_DRAFT_CHANGED")
-	if d, _ := c["details"].(map[string]any); d == nil || d["revision"] != 2.0 || d["updated_by"] == nil || d["updated_at"] == nil {
+	if d, _ := c["details"].(map[string]any); d == nil || d["revision"] != 2.0 || d["saved_by"] == nil || d["saved_at"] == nil {
 		t.Fatalf("conflict details: %v", c)
 	}
 
@@ -67,7 +67,7 @@ func TestKnowledgeFileRoutes_DB(t *testing.T) {
 	do("PUT", f+"/draft", `{"revision":2,"title":"Hosts","text":"`+strings.Repeat("a", 256*1024+1)+`"}`, admin, 400, "AI_KNOWLEDGE_TOO_LARGE")
 	do("PUT", f+"/draft", `{"revision":2,"title":"Hosts","text":"`+strings.Repeat("a", 800*1024)+`"}`, admin, 400, "AI_KNOWLEDGE_TOO_LARGE")
 
-	sent := do("POST", f+"/send", `{"revision":2}`, admin, 200, `"status":"pending"`)
+	sent := do("POST", f+"/versions", `{"revision":2}`, admin, 201, `"status":"pending"`)
 	waiting, _ := sent["waiting"].(map[string]any)
 	version := str(waiting, "id")
 	digest := str(do("GET", f+"/versions/"+version, "", admin, 200, `"text":"two"`), "digest")
@@ -80,10 +80,10 @@ func TestKnowledgeFileRoutes_DB(t *testing.T) {
 		{"GET", f + "/versions/" + version, ""},
 		{"PUT", f + "/draft", `{"revision":1,"title":"x","text":"x"}`},
 		{"DELETE", f + "/draft?revision=1", ""},
-		{"POST", f + "/send", `{"revision":1}`},
-		{"POST", f + "/rename", `{"title":"x","revision":1}`},
-		{"POST", f + "/move", `{"source_id":"` + foreign + `"}`},
-		{"POST", f + "/restore", `{"version_id":"` + version + `"}`},
+		{"POST", f + "/versions", `{"revision":1}`},
+		{"PATCH", f, `{"title":"x","revision":1}`},
+		{"PATCH", f, `{"source_id":"` + foreign + `"}`},
+		{"POST", f + "/draft", `{"version_id":"` + version + `"}`},
 		{"POST", f + "/approve", `{"version_id":"` + version + `","digest":"` + digest + `"}`},
 		{"POST", f + "/reject", `{"version_id":"` + version + `"}`},
 		{"DELETE", f, ""},
@@ -97,7 +97,10 @@ func TestKnowledgeFileRoutes_DB(t *testing.T) {
 	}
 	do("POST", "/files", `{"source_id":"`+folder+`","title":"x","text":""}`, other, 404, "")
 	do("POST", "/preview", `{"query":"one","draft_file_ids":["`+file+`"]}`, other, 404, "")
-	do("POST", f+"/move", `{"source_id":"`+foreign+`"}`, admin, 404, "")
+	do("PATCH", f, `{"source_id":"`+foreign+`"}`, admin, 404, "")
+	do("PATCH", f, `{"source_id":"`+folder+`","title":"x","revision":1}`, admin, 400, "")
+	do("PATCH", f, `{"revision":1}`, admin, 400, "")
+	do("PATCH", f, `{"title":"Hosts two","revision":1}`, admin, 200, `"title":"Hosts two"`)
 
 	// Approving needs a recent sign-in where the organization asks for it.
 	owner := h.session(o.tid, o.owner, "owner")
