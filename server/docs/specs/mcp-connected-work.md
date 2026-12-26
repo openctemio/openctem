@@ -51,6 +51,25 @@ through their application. And nobody can tell which parts of the product an app
   never shown as zero. Findings kept away from AI applications are left out.
 - **R18.** The answer carries a `cursor`; sent back as `since` it narrows the decided requests. It reaches back at most 90 days.
 
+### Tasks
+
+- **R19.** `list_tasks` gives the person's own tasks and their groups' (or every one they may see), unfinished ones by default,
+  soonest deadline first, paged. `get_task` adds its tickets and its findings. Both count what the person may not see.
+- **R20.** Tasks have their own scope, `mcp:tasks.read`. A connection made before it reads no task until its person allows it.
+- **R21.** A task's description and notes are not sent, and the answer says so.
+
+### What became of it
+
+- **R22.** `get_status` gives the state of a request or of a confirmation, and how long to wait before asking again.
+- **R23.** A request is shown only to someone who may open its finding. A confirmation is shown only to the connection that
+  asked for it. Anything else answers `not_found`. Asking changes nothing.
+
+### Protocol revisions
+
+- **R24.** The handshake ends in the revision the application asks for, among `2024-11-05`, `2025-06-18` and `2025-11-25`. An
+  application that names none, or an older one, gets the first. A newer one gets the last.
+- **R25.** A later request that names a revision the server does not speak is refused with HTTP 400 and the list it does speak.
+
 ## Acceptance scenarios
 
 1. **Fixer, Fix lead, Member** (R1, R2): given a finding they may open, when they file the same request in the console and
@@ -70,6 +89,15 @@ through their application. And nobody can tell which parts of the product an app
 12. **My work** (R16, R17): given two people with a finding and a request each, then each sees their own, the counts equal their
     Inbox, and tasks outside the connection's access are in `not_included`.
 13. **Since** (R18): given a request rejected two days ago, then it is listed by default and not with the last cursor.
+14. **Tasks** (R19, R20, R21): given two people with a task each and one task whose findings the person may not open, then
+    `list_tasks` gives theirs, `assignee=all` both visible ones, and the third is `not_found`. No description is in an answer.
+15. **Older connection** (R20): given a connection without the tasks scope whose person may read tasks, then the tool asks for
+    that scope. A person who may not read tasks is refused.
+16. **Status** (R22, R23): given a filed request, then it is pending, then rejected once someone rejects it. A person who may not
+    open the finding, and a member of another organization, get `not_found`.
+17. **Confirmation** (R23): given a comment waiting for confirmation, then its own connection sees it pending and another one of
+    the same person gets `not_found`. The comment is not written by asking.
+18. **Revisions** (R24, R25): given a real client library of each kind, then both finish the handshake, list the tools and call one.
 
 ## Permissions and isolation
 
@@ -80,6 +108,9 @@ through their application. And nobody can tell which parts of the product an app
   is marked as written by the application, allows one pending request for each finding, and a second person decides it.
 - `my_work` opens with `findings:read` or `pentest:campaigns:read`, `get_finding` with `findings:read`. Tasks also need
   `findings:remediation:read` and the remediation module, requests to decide `findings:approve`.
+- `list_tasks` and `get_task` open with `findings:remediation:read` and need the remediation module; the findings of a task also
+  need `findings:read`. A pentest finding is never the main finding of a task, so no campaign's rule is passed by.
+- `get_status` opens with `findings:read`.
 - Titles are text from outside. They stay marked as untrusted, as before.
 - Audit: each call is recorded as before (`mcp.tool_called`), refused ones too.
 
@@ -89,7 +120,8 @@ through their application. And nobody can tell which parts of the product an app
 
 ## Interface
 
-The scope `mcp:findings.propose` stands for both permissions. Its text on the consent page does not change.
+The scope `mcp:findings.propose` stands for both permissions. Its text on the consent page does not change. The scope
+`mcp:tasks.read` is new and reads as "Read remediation tasks".
 
 ## Out of scope
 
@@ -110,3 +142,6 @@ The scope `mcp:findings.propose` stands for both permissions. Its text on the co
 | R10 to R13 | `internal/infra/http/handler`: `TestGetFindingReadsNoPartOfAHiddenFinding`, `TestGetFindingNamesWhatItLeavesOut`, `TestGetFindingKeepsTheRestWhenAPartFails` |
 | R14, R15 | `internal/server`: `TestMCP_ListFindingsCountsWhatThePageLeavesOut`; `internal/infra/http/handler`: `TestListFindingsHasThePageDefaultsForAConnectedApplication` |
 | R16, R17, R18 | `internal/server`: `TestMCP_MyWorkEqualsTheInbox`; `internal/infra/http/handler`: `TestMyWorkSince` |
+| R19, R20, R21 | `internal/server`: `TestMCP_TasksStayInsideWhatTheCallerMayRead`, `TestMCP_TasksHaveTheirOwnScope`; `internal/infra/http/handler`: `TestListTasksArguments` |
+| R22, R23 | `internal/server`: `TestMCP_StatusOfARequest`, `TestMCP_StatusOfAConfirmationIsForItsConnection` |
+| R24, R25 | `internal/infra/http/handler`: `TestNegotiateProtocol`, `TestProtocolHeader` |
