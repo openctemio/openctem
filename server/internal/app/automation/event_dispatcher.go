@@ -498,6 +498,7 @@ type AITriageEvent struct {
 	TriageID   shared.ID
 	EventType  automationdom.TriggerType // ai_triage_completed or ai_triage_failed
 	TriageData map[string]any            // Triage result data
+	Cause      string                    // what the run was asked with (causeToStore); empty: no automation
 }
 
 // DispatchAITriageEvent dispatches an AI triage event to matching workflows.
@@ -520,8 +521,14 @@ func (d *WorkflowEventDispatcher) DispatchAITriageEvent(ctx context.Context, eve
 		return nil
 	}
 
+	cause, readable := storedCause(event.Cause)
+	if !readable {
+		d.logger.Warn("automations not started: the cause of an AI run was not readable", "triage_id", event.TriageID)
+		return nil
+	}
+
 	// Build trigger data from triage event
-	triggerData := d.buildAITriageTriggerData(event)
+	triggerData := withCause(d.buildAITriageTriggerData(event), cause)
 
 	// Trigger matching workflows
 	triggeredCount := 0
@@ -531,9 +538,15 @@ func (d *WorkflowEventDispatcher) DispatchAITriageEvent(ctx context.Context, eve
 			continue
 		}
 
+		if reason := aiLoopBlocked(wf, cause, event.EventType); reason != "" {
+			d.logger.Warn("automation not started: loop guard",
+				"workflow_id", wf.ID, "workflow_name", wf.Name, "event_type", event.EventType,
+				"finding_id", event.FindingID, "reason", reason)
+			continue
+		}
+
 		// Trigger the workflow: once per triage result, and at most once per
-		// finding per cooldown (an automation that requests triage on a
-		// triage result would otherwise loop).
+		// finding per cooldown.
 		subject := event.FindingID
 		err := d.triggerWorkflow(ctx, TriggerWorkflowInput{
 			TenantID:        event.TenantID,
@@ -748,6 +761,7 @@ func (d *WorkflowEventDispatcher) DispatchAITriageCompleted(
 			TriageID:   triageID,
 			EventType:  automationdom.TriggerTypeAITriageCompleted,
 			TriageData: triageData,
+			Cause:      causeOfRun(ctx),
 		}
 
 		if err := d.DispatchAITriageEvent(dispatchCtx, event); err != nil {
@@ -788,6 +802,7 @@ func (d *WorkflowEventDispatcher) DispatchAITriageFailed(
 			TriageData: map[string]any{
 				"error_message": errorMessage,
 			},
+			Cause: causeOfRun(ctx),
 		}
 
 		if err := d.DispatchAITriageEvent(dispatchCtx, event); err != nil {

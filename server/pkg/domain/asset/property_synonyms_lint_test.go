@@ -36,6 +36,8 @@ var synonymKeyAllowed = map[string][]string{
 	"internal/app/sensorpairing/instance.go":   {"os"},
 	"internal/app/ingest/identity_backfill.go": {"ip"},
 	"pkg/domain/credential/import.go":          {"ip_address"},
+	// The names of an import's extra fields that may be stored readable.
+	"pkg/domain/credential/extra.go": {"os"},
 	// The CTIS technical service and certificate blocks: objects stored
 	// under the common keys `service` and `certificate`, not top-level
 	// properties, so their field names are the CTIS ones.

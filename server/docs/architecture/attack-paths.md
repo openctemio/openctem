@@ -5,9 +5,9 @@ Three read endpoints share one in-memory graph built from the tenant's assets an
 relationships on each computation:
 
 ```
-GET /api/v1/attack-surface/attack-paths       (assets:read, module attack_surface)  ranked assets
-GET /api/v1/attack-surface/exposure-chains    (assets:read, module attack_surface)  shortest chain per dangerous asset
-GET /api/v1/attack-surface/attack-paths/{id}  (assets:read, module attack_surface)  routes to one asset, step weights, choke points
+GET /api/v1/attack-surface/attack-paths       (attack_surface:paths:read, module attack_surface)  ranked assets
+GET /api/v1/attack-surface/exposure-chains    (attack_surface:paths:read, module attack_surface)  shortest chain per dangerous asset
+GET /api/v1/attack-surface/attack-paths/{id}  (attack_surface:paths:read, module attack_surface)  routes to one asset, step weights, choke points
 ```
 
 Key code: `server/internal/app/attack/` (`path_scoring.go`, `exposure_chains.go`,
@@ -188,9 +188,11 @@ the asset graph and the open findings, and no check has shown that an
 attacker can follow it. The API says so on every result (`proof: "possible"`
 on each exposure chain and on the routes to one asset, `attack.ProofPossible`),
 the MCP tool `get_exposure_chains` describes its chains as possible and not
-proven and adds a `proof_note`, and every page that presents paths shows the
-label "Possible path, not proven" (`web/src/components/ui/possible-path-label.tsx`:
-`/exposure-chains`, `/attack-paths` and the dashboard's crown-jewel paths).
+proven and adds a `proof_note`, and every page that presents paths says so. The
+graph of one asset and the dashboard's crown-jewel paths show the label "Possible
+path, not proven" (`web/src/components/ui/possible-path-label.tsx`); the list on
+`/attack-paths` calls its column "Possible path" and explains it behind the info
+icon, with the same words.
 A path becomes proven only from a recorded verdict (a deterministic check or
 a person with evidence); verdicts are designed in
 RFC-153 (exploration) and not built, so no path is proven
@@ -198,15 +200,30 @@ today.
 
 ## Web pages
 
-- `/attack-paths` is the view of one target: a flow canvas (the graph kit in
+- There is one page, `/attack-paths`. Without a target it is the list of assets
+  the internet can reach that have a known exploited or critical finding, in the
+  order of `exposure-chains`; with `?target=` it shows every path to that asset.
+  The former page `/exposure-chains` redirects to the list and keeps its query.
+- The list (`attack-paths-list.tsx`) has three columns: the asset, the possible
+  path to it (the steps before the asset; more than three fold to the first and
+  the last), and its findings. From six assets on it offers a search (the asset
+  and every visible step, `?q=`) and one filter (`?show=kev|crown|direct`). When
+  the API cut the list, the page says "Showing the first 100 of 240" and the
+  search says that it searches those.
+- A click on a row opens the detail of the asset over the list: the finding most
+  likely to let an attacker in (from `attack-paths/{id}`, read when the detail
+  opens and only for a person who may read findings), the path step by step
+  ("Every known path uses this step" where `hops[].required` is true), and the
+  asset. The name of the asset is a link to `?target=`.
+- `?target=` opens any asset in scope: a flow canvas (the graph kit in
   `web/src/components/flow/`: `FlowCanvas`, `FlowNodeCard`, `FlowEdge`) from
   the internet through entry points and hops to the asset, the choke points
   ("Fix this to cut N of M paths", each with "View finding" and "View N
   findings", where N is the node's `open_findings` and the link opens exactly
   that list), and the score of the selected path as its step weights and
-  their product. Targets come from the exposure chains (crown jewels first);
-  `?target=` opens any asset in scope, `?paths=all` shows every route (default:
-  the shortest), `?view=list` the list view.
+  their product. The picker switches between the assets of the list (crown jewels
+  first), `?paths=shortest` narrows to one route (default: every route),
+  `?view=list` opens the list of routes.
 - Hover or focus on a node lights every shown route through it and dims the
   rest to 30 %; a choke-point row lights its node. The selected route is drawn
   in the signal colour, alternatives dotted; edge width follows the step
@@ -220,14 +237,15 @@ today.
   enables the next move) is the default on a phone.
 - The side cards sit beside the canvas from 1536 px; below that they go under
   it, so a three-step route is drawn at full size at 1440 px.
-- `/exposure-chains` lists the shortest chain per dangerous asset; each chain
-  links to the attack-path view of its target. Without relationships it lists
-  the targets directly on the internet, with a note that longer paths cannot be
-  found yet.
-- A failed read shows an error state with Retry; "No relationship data yet"
-  (no relationship and no target directly on the internet), "No path reaches a dangerous asset" and "No path from the internet reaches
-  this asset" appear only when the read succeeded.
-- A hidden step (see Data scope) renders as a dashed "Outside your access"
+- Without relationships the list holds the assets directly on the internet, with
+  a line that longer paths need relationships.
+- A failed read shows an error state with Retry, and a person without
+  `attack_surface:paths:read` sees that they have no access. "No relationships
+  yet" (no relationship and no asset directly on the internet), "Nothing urgent
+  reachable from the internet" and "No path from the internet reaches" an
+  asset appear only when the read succeeded.
+- A hidden step (see Data scope) renders in the list as "Outside your access"
+  without a link, and on the graph as a dashed "Outside your access"
   node without a link or weight, and the route's likelihood reads "Withheld".
 - All text goes through the `prioritization.*` keys in the en and vi
   dictionaries.

@@ -1,7 +1,9 @@
 import { useState } from 'react'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { watchUnsavedInput } from '@/lib/unsaved-input'
 import { I18nProvider } from '@/context/i18n-provider'
 import { FormDialog } from '../form-dialog'
 import { FormField, FormSection, FormStack } from '../form-layout'
@@ -234,5 +236,43 @@ describe('useDiscardPrompt', () => {
     await user.click(screen.getByRole('button', { name: 'Keep as draft' }))
     expect(keep).toHaveBeenCalledTimes(1)
     expect(close).not.toHaveBeenCalled()
+  })
+})
+
+describe('FormDialog without `dirty`', () => {
+  let stop = () => {}
+  beforeEach(() => {
+    stop = watchUnsavedInput()
+  })
+  afterEach(() => stop())
+
+  function Plain() {
+    const [open, setOpen] = useState(true)
+    return (
+      <FormDialog
+        open={open}
+        onOpenChange={setOpen}
+        title="Edit"
+        submitLabel="Save"
+        onSubmit={vi.fn()}
+      >
+        <input aria-label="Name" />
+      </FormDialog>
+    )
+  }
+
+  it('asks once on the close button, and not on Cancel', async () => {
+    const user = userEvent.setup()
+    const { unmount } = render(<Plain />)
+    await user.type(screen.getByLabelText('Name'), 'EU')
+    await user.click(screen.getByRole('button', { name: 'Close' }))
+    expect(await screen.findAllByText('Discard your changes?')).toHaveLength(1)
+    await user.click(screen.getByRole('button', { name: 'Discard' }))
+    await waitFor(() => expect(screen.queryByText('Edit')).toBeNull())
+    unmount()
+    render(<Plain />)
+    await user.type(screen.getByLabelText('Name'), 'EU')
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByText('Edit')).toBeNull())
   })
 })
