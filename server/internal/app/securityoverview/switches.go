@@ -50,6 +50,9 @@ const (
 	linkSignIn           = "/settings/sign-in"
 )
 
+// SwitchSourcePlatform marks a value the platform administrator sets.
+const SwitchSourcePlatform = "platform"
+
 // Switch groups, in display order.
 const (
 	SwitchGroupFindings = "findings"
@@ -67,6 +70,10 @@ type Switch struct {
 	State string `json:"state"`
 	// Tightened: the organization asks for more than the default.
 	Tightened bool `json:"tightened"`
+	// Source is "platform" when the platform administrator sets the value in
+	// force, so the organization cannot change it here. Empty: the
+	// organization's own setting or the default.
+	Source string `json:"source,omitempty"`
 	// ChangedBy and ChangedAt are the last audited change of the setting
 	// the switch lives in (empty: never changed, the default applies).
 	ChangedBy string     `json:"changed_by,omitempty"`
@@ -90,6 +97,19 @@ type ChangeReader interface {
 // command: whether one is stored and its mode.
 type ResultPolicyReader interface {
 	ResultPolicyMode(ctx context.Context, tenantID shared.ID) (stored bool, mode string, err error)
+}
+
+// ScanModeReader reads the scan approval mode in force: the organization's
+// choice under the platform's policy, and which of the two decided.
+type ScanModeReader interface {
+	EffectiveMode(ctx context.Context, tenantID shared.ID) (scangov.Mode, string, scangov.PlatformPolicy, error)
+}
+
+// ScanMode is the scan approval mode in force and who set it
+// (scangov.SourcePlatform or scangov.SourceOrganization).
+type ScanMode struct {
+	Mode   scangov.Mode
+	Source string
 }
 
 // switchSpec is one switch: how to read it from the settings and which
@@ -217,8 +237,9 @@ func itoa(n int) string {
 
 // Switches lists the tightening switches of an organization from its
 // settings, its result policy (stored, mode; resultMode "" when unknown) and
-// the last audited change of each setting (nil: none known). Pure.
-func Switches(s tenant.Settings, resultStored bool, resultMode string, changes map[string]LastChange, now time.Time) []Switch {
+// the last audited change of each setting (nil: none known). scan is the scan
+// approval mode in force (nil: no platform policy, the setting decides). Pure.
+func Switches(s tenant.Settings, scan *ScanMode, resultStored bool, resultMode string, changes map[string]LastChange, now time.Time) []Switch {
 	out := make([]Switch, 0, len(switchSpecs)+1)
 	withChange := func(sw Switch, action string) Switch {
 		if c, ok := changes[action]; ok {
@@ -229,7 +250,19 @@ func Switches(s tenant.Settings, resultStored bool, resultMode string, changes m
 	}
 	for _, sp := range switchSpecs {
 		state, tight := sp.read(s, now)
-		out = append(out, withChange(Switch{ID: sp.id, Group: sp.group, State: state, Tightened: tight, Link: sp.link}, sp.action))
+		sw := Switch{ID: sp.id, Group: sp.group, State: state, Tightened: tight, Link: sp.link}
+		if sp.id == SwitchScanApproval && scan != nil {
+			m := scan.Mode.Normalized()
+			sw.State, sw.Tightened = string(m), m != scangov.ModeOff
+			if scan.Source == scangov.SourcePlatform {
+				// Not the organization's own change: naming who last edited
+				// its setting would credit them with the platform's value.
+				sw.Source = SwitchSourcePlatform
+				out = append(out, sw)
+				continue
+			}
+		}
+		out = append(out, withChange(sw, sp.action))
 	}
 	if resultMode != "" {
 		// Without a stored policy the organization's own trusted sensors'
