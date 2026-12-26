@@ -12,7 +12,8 @@ import { findBreaks, formatBreaks } from '../helpers/text-breaks'
  * Seeded by web/e2e/ci/seed.sh on "E2E evidence 01": one change and two
  * comments through two applications, the second with a long name nobody
  * vouches for. At 1440 and 390 wide nothing overlaps, is cut or scrolls
- * sideways. Every state is attached as a screenshot. Read-only.
+ * sideways. Every state is attached as a screenshot; the layout checks are
+ * soft, so one run shows every state. Read-only.
  */
 
 const TITLE = 'E2E evidence 01'
@@ -74,10 +75,15 @@ for (const size of [
       await page.goto('/findings')
       await page.waitForLoadState('networkidle')
 
-      // The filter.
+      // The filter. The page also asks for counts with it (per_page=1), whose
+      // answers are rightly empty here.
       const filtered = page.waitForResponse(
-        (r) =>
-          isFindingsList(r.url()) && new URL(r.url()).searchParams.get('via') === 'any' && r.ok(),
+        (r) => {
+          const q = new URL(r.url()).searchParams
+          return (
+            isFindingsList(r.url()) && q.get('via') === 'any' && q.get('per_page') !== '1' && r.ok()
+          )
+        },
         { timeout: 45_000 }
       )
       if (size.name === 'desktop') {
@@ -93,9 +99,12 @@ for (const size of [
         const sheet = page.getByRole('dialog', { name: 'Finding filters' })
         await sheet.getByRole('switch', { name: 'AI took part' }).click()
         await shot(page, info, `${size.name}-1-filters`)
-        expect(await defects(page, '[role="dialog"]'), 'filter sheet').toEqual([])
+        expect.soft(await defects(page, '[role="dialog"]'), 'filter sheet').toEqual([])
         await page.keyboard.press('Escape')
         await expect(sheet).toBeHidden()
+        // The focus is back on the button; its tooltip would cover the page.
+        await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+        await expect(page.getByRole('tooltip')).toHaveCount(0)
       }
       await expect(page).toHaveURL(/[?&]via=any(&|$)/)
       const list = (await (await filtered).json()) as { data?: { id: string; title: string }[] }
@@ -105,7 +114,7 @@ for (const size of [
       ).toBeVisible()
       await expect(page.getByText(TITLE).filter({ visible: true }).first()).toBeVisible()
       await shot(page, info, `${size.name}-2-list`)
-      expect(await defects(page, 'main'), 'findings list').toEqual([])
+      expect.soft(await defects(page, 'main'), 'findings list').toEqual([])
 
       // The finding and its Activity panel.
       await page.goto(`/findings/${list.data![0].id}`)
@@ -127,8 +136,8 @@ for (const size of [
       await expect(longName).toContainText('AI application, not verified')
       await lines.first().scrollIntoViewIfNeeded()
       await shot(page, info, `${size.name}-4-activity`)
-      expect(await defects(page, '[role="dialog"]'), 'Activity panel').toEqual([])
-      expect(await markDefects(page)).toEqual([])
+      expect.soft(await defects(page, '[role="dialog"]'), 'Activity panel').toEqual([])
+      expect.soft(await markDefects(page)).toEqual([])
     }
   )
 }
