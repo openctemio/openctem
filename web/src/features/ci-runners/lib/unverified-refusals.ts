@@ -1,10 +1,12 @@
 /**
  * CI tokens refused before they verified (GET /api/v1/ci/trust-refusals/unverified,
  * api RFC-051): per issuer, reason and cause, why the job's token was refused and
- * what fixes it. The job log only says the token was not accepted; this is where
- * an administrator sees the reason. Unknown reasons and causes get a generic
+ * what fixes it. This is where an administrator sees the reason; the job's log
+ * names it only for the organization's own CI server. Unknown reasons and causes get a generic
  * explanation, so a cause the server adds later is never shown as a raw code.
  */
+
+import type { CITrustConfig, CIUnverifiedRefusal } from '../types'
 
 /** A translator shaped like the console's `t()`. */
 type Translate = (key: string, fallback: string, vars?: Record<string, string | number>) => string
@@ -50,8 +52,7 @@ const FIX: Record<string, Record<string, string>> = {
   },
   not_verified: {
     '': 'The signature, audience or validity of the token could not be confirmed.',
-    audience:
-      'The token was issued for another audience. Set the audience of the job token to {audience} (GitLab: id_tokens aud), or to the custom audience of the connection.',
+    audience: 'The job asked for another audience than the connection expects.',
     expired:
       'The token had expired when the job exchanged it. Exchange it early in the job; a GitLab ID token expires with the job timeout.',
     not_yet_valid:
@@ -79,21 +80,86 @@ const DIFFERENCE: Record<string, string> = {
 const plain: Translate = (_key, fallback, vars) =>
   Object.entries(vars ?? {}).reduce((s, [k, v]) => s.split(`{${k}}`).join(String(v)), fallback)
 
+/** The token was refused for its audience. */
+export function isWrongAudience(r: { reason?: string; cause?: string }): boolean {
+  return r.reason === 'not_verified' && r.cause === 'audience'
+}
+
+const address = (issuer?: string) => (issuer ?? '').replace(/\/+$/, '')
+
+/** The connections that use the CI address of a refusal. */
+export function connectionsOf<T extends { issuer?: string }>(
+  r: CIUnverifiedRefusal,
+  configs: T[]
+): T[] {
+  return configs.filter((c) => !!r.issuer && address(c.issuer) === address(r.issuer))
+}
+
+/** Jobs refused for their token, against the last accepted job of the connection. */
+export interface SignedRefusals {
+  /** Refused after the last accepted job: something is wrong now. */
+  now: CIUnverifiedRefusal[]
+  /** Refused before it: over. */
+  before: CIUnverifiedRefusal[]
+}
+
+/** A refusal older than this no longer counts. */
+const SIGNED_REFUSAL_DAYS = 7
+
+/**
+ * The signed refusals of the given connections (tokens a job of that CI server
+ * really sent) seen in the last 7 days. A connection that is off counts none.
+ * With several connections on one address a refusal is over only when each of
+ * them accepted a job after it.
+ */
+export function signedRefusals(
+  list: CIUnverifiedRefusal[],
+  configs: Pick<CITrustConfig, 'issuer' | 'enabled' | 'last_used_at'>[],
+  now: number
+): SignedRefusals {
+  const out: SignedRefusals = { now: [], before: [] }
+  const on = configs.filter((c) => c.enabled !== false)
+  for (const r of list) {
+    const last = Date.parse(r.last_seen ?? '')
+    if (!r.signed || !(last >= now - SIGNED_REFUSAL_DAYS * 86_400_000)) continue
+    const users = connectionsOf(r, on)
+    if (users.length === 0) continue
+    const over = users.every((c) => !!c.last_used_at && Date.parse(c.last_used_at) > last)
+    ;(over ? out.before : out.now).push(r)
+  }
+  return out
+}
+
+/** How many, and since when. */
+export function refusedSince(list: CIUnverifiedRefusal[]): { count: number; since: string } {
+  return list.reduce<{ count: number; since: string }>(
+    (a, r) => ({
+      count: a.count + (r.count ?? 0),
+      since:
+        !a.since || Date.parse(r.first_seen ?? '') < Date.parse(a.since)
+          ? (r.first_seen ?? '')
+          : a.since,
+    }),
+    { count: 0, since: '' }
+  )
+}
+
 /** The title and fix of a refusal; translated when `t` is given. */
 export function explainUnverified(
   r: { reason?: string; cause?: string; issuer?: string },
-  { audience, t = plain }: { audience: string; t?: Translate }
+  { t = plain }: { t?: Translate } = {}
 ): UnverifiedExplanation {
   const reason = r.reason ?? ''
   const cause = r.cause ?? ''
   const vars = {
     issuer: r.issuer || t('scans.ci.unverified.noIssuer', 'the issuer'),
-    audience,
   }
   const fixes = FIX[reason]
-  const title = REASON_TITLE[reason]
-    ? t(`scans.ci.unverified.reason.${reason}`, REASON_TITLE[reason])
-    : t('scans.ci.unverified.reason.unknown', UNKNOWN_REASON_TITLE)
+  const title = isWrongAudience(r)
+    ? t('scans.ci.unverified.reason.audience', 'Wrong audience')
+    : REASON_TITLE[reason]
+      ? t(`scans.ci.unverified.reason.${reason}`, REASON_TITLE[reason])
+      : t('scans.ci.unverified.reason.unknown', UNKNOWN_REASON_TITLE)
   if (!fixes) return { title, fix: t('scans.ci.unverified.fix.unknown', UNKNOWN_REASON_FIX, vars) }
   const known = cause && fixes[cause] ? cause : ''
   const key = known

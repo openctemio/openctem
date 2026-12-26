@@ -19,6 +19,7 @@ import (
 func (r *defaultRig) hostService() *integrationapp.IntegrationService {
 	svc := integrationapp.NewIntegrationService(nil, nil, nil, logger.NewNop())
 	svc.SetRepoImportRepos(postgres.NewAssetRepository(r.db), postgres.NewRepositoryExtensionRepository(r.db), postgres.NewBranchRepository(r.db))
+	svc.SetRepositoryIdentity(postgres.NewRepositoryIdentityRepository(r.db), nil)
 	return svc
 }
 
@@ -128,9 +129,10 @@ func TestDefaultBranchRenamedKeepsAPersonsChoice(t *testing.T) {
 	if err := repo.SetDefaultBranch(context.Background(), r.repo, b.ID(), branch.DefaultSourceAdmin); err != nil {
 		t.Fatal(err)
 	}
+	before := r.history(t)
 	r.hostSays(t, r.hostService(), r.tenant, "trunk")
-	if d, h := r.defaults(t), r.history(t); d != "main" || h != 0 {
-		t.Fatalf("default %q, %d history entries, want the person's main and none", d, h)
+	if d, h := r.defaults(t), r.history(t); d != "main" || h != before {
+		t.Fatalf("default %q, %d new history entries, want the person's main and none", d, h-before)
 	}
 }
 

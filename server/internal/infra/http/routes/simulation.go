@@ -24,6 +24,7 @@ func registerSimulationRoutes(
 	// Attack Simulations
 	router.Group("/api/v1/simulations", func(r Router) {
 		r.GET("/", h.ListSimulations, middleware.Require(permission.PentestRead))
+		r.GET("/techniques", h.CountSimulationTechniques, middleware.Require(permission.PentestRead))
 		r.POST("/", h.CreateSimulation, middleware.Require(permission.PentestWrite))
 		r.GET("/{id}", h.GetSimulation, middleware.Require(permission.PentestRead))
 		r.PUT("/{id}", h.UpdateSimulation, middleware.Require(permission.PentestWrite))

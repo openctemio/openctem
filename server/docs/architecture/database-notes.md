@@ -170,6 +170,17 @@ full-row write (`FindingRepository.Update`) carries
 `AND row_version = <version read>` and is refused with a conflict when the row
 moved on. See [finding-row-version.md](finding-row-version.md).
 
+### scope_targets.row_version, scope_exclusions.row_version
+
+A save of a scope entry or exclusion carries `AND row_version = <version read>`
+and is refused with 409 `SCOPE_ENTRY_CHANGED` when the row moved on. The save
+raises the version itself; trigger function `scope_bump_row_version(...)`
+(triggers `trg_scope_targets_row_version`, `trg_scope_exclusions_row_version`,
+`BEFORE UPDATE`) raises it for every other writer that changes a column. Its
+arguments name the columns that do not count: `updated_at` and what the platform
+notes for itself (`approval_reminded_at`, `attestation_requested_at`). See
+[the specification](../specs/scope-concurrent-change.md).
+
 ## Finding decision review functions
 
 - `finding_severity_rank(sev text) RETURNS integer` - severity order (critical 4 ... else 0) for comparisons in triggers.

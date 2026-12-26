@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lib/pq"
+
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/branch"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -26,8 +28,8 @@ var branchSortColumns = map[string]string{
 	"is_default":      "is_default",
 	"is_protected":    "is_protected",
 	"last_commit_at":  "last_commit_at",
-	"last_scanned_at": "last_scanned_at",
-	"scan_status":     "scan_status",
+	"last_scanned_at": "ls_at", // as it is read (branchLastScanFrom)
+	"scan_status":     "ls_status",
 	"findings_total":  "findings_total",
 	"created_at":      "created_at",
 	"updated_at":      "updated_at",
@@ -194,8 +196,16 @@ func (r *BranchRepository) Delete(ctx context.Context, id shared.ID) error {
 
 // List returns branches matching the filter.
 func (r *BranchRepository) List(ctx context.Context, filter branch.Filter, opts branch.ListOptions, page pagination.Pagination) (pagination.Result[*branch.Branch], error) {
-	baseQuery := r.selectQuery()
-	countQuery := `SELECT COUNT(*) FROM repository_branches`
+	orderColumn, sorted := branchSortColumns[opts.SortBy]
+	from := "repository_branches"
+	if filter.ScanStatus != nil {
+		from = branchLastScanFrom
+	}
+	countQuery := `SELECT COUNT(*) FROM ` + from
+	if strings.HasPrefix(orderColumn, "ls_") {
+		from = branchLastScanFrom
+	}
+	baseQuery := branchSelect + from
 
 	whereClause, args := r.buildWhereClause(filter)
 
@@ -208,17 +218,14 @@ func (r *BranchRepository) List(ctx context.Context, filter branch.Filter, opts 
 	// `sort` query param and is interpolated into ORDER BY, so it MUST be
 	// validated against a fixed column allowlist (no raw interpolation) to
 	// prevent ORDER BY SQL injection.
-	orderColumn, ok := branchSortColumns[opts.SortBy]
-	if !ok {
-		orderColumn = "" // fall back to the default sort
-	}
-	orderBy := defaultSortOrder
-	if orderColumn != "" {
+	// The name, unique in a repository, settles ties so that pages are stable.
+	orderBy := defaultSortOrder + ", name"
+	if sorted {
 		direction := sortOrderASC
 		if opts.SortOrder == sortOrderDescLower {
 			direction = sortOrderDESC
 		}
-		orderBy = fmt.Sprintf("%s %s", orderColumn, direction)
+		orderBy = fmt.Sprintf("%s %s NULLS LAST, name", orderColumn, direction)
 	}
 	baseQuery += " ORDER BY " + orderBy
 	baseQuery += fmt.Sprintf(" LIMIT %d OFFSET %d", page.Limit(), page.Offset())
@@ -246,6 +253,14 @@ func (r *BranchRepository) List(ctx context.Context, filter branch.Filter, opts 
 
 	if err := rows.Err(); err != nil {
 		return pagination.Result[*branch.Branch]{}, fmt.Errorf("failed to iterate branches: %w", err)
+	}
+
+	// Release the connection before the next read.
+	if err := rows.Close(); err != nil {
+		return pagination.Result[*branch.Branch]{}, fmt.Errorf("failed to read branches: %w", err)
+	}
+	if err := r.AttachLastScan(ctx, branches...); err != nil {
+		return pagination.Result[*branch.Branch]{}, err
 	}
 
 	return pagination.NewResult(branches, total, page), nil
@@ -311,7 +326,8 @@ func (r *BranchRepository) SetProtectedByClaim(ctx context.Context, repositoryID
 	return n > 0, err
 }
 
-// SetDefaultBranch sets a branch as the default for a repository.
+// SetDefaultBranch sets a branch as the default for a repository. A move is
+// written to the repository's history.
 func (r *BranchRepository) SetDefaultBranch(ctx context.Context, repositoryID shared.ID, branchID shared.ID, source branch.DefaultSource) error {
 	if !source.Valid() {
 		return fmt.Errorf("%w: unknown default branch source %q", shared.ErrValidation, source)
@@ -323,6 +339,20 @@ func (r *BranchRepository) SetDefaultBranch(ctx context.Context, repositoryID sh
 	defer func() { _ = tx.Rollback() }()
 	if err := lockDefaultBranch(ctx, tx, repositoryID); err != nil {
 		return err
+	}
+
+	locked, err := lockDefaultCandidates(ctx, tx, repositoryID, branchID)
+	if err != nil {
+		return err
+	}
+	was, now := "", ""
+	for _, l := range locked {
+		if l.id == branchID.String() {
+			now = l.name
+		}
+		if l.isDefault && (was == "" || l.id == branchID.String()) {
+			was = l.name
+		}
 	}
 
 	// Unset current default
@@ -350,6 +380,16 @@ func (r *BranchRepository) SetDefaultBranch(ctx context.Context, repositoryID sh
 
 	if rowsAffected == 0 {
 		return branch.ErrNotFound
+	}
+
+	if was != now {
+		kind, name := asset.SourceKindManual, "person"
+		if source != branch.DefaultSourceAdmin {
+			kind, name = asset.SourceKindIntegration, sourceCodeHost
+		}
+		if err := recordDefaultBranchChange(ctx, tx, repositoryID, was, now, kind, name); err != nil {
+			return err
+		}
 	}
 
 	return tx.Commit()
@@ -400,7 +440,11 @@ func (r *BranchRepository) SetDefaultBranchIfNone(ctx context.Context, repositor
 
 // Count returns the number of branches matching the filter.
 func (r *BranchRepository) Count(ctx context.Context, filter branch.Filter) (int64, error) {
-	query := `SELECT COUNT(*) FROM repository_branches`
+	from := "repository_branches"
+	if filter.ScanStatus != nil {
+		from = branchLastScanFrom
+	}
+	query := `SELECT COUNT(*) FROM ` + from
 
 	whereClause, args := r.buildWhereClause(filter)
 	if whereClause != "" {
@@ -431,15 +475,17 @@ func (r *BranchRepository) ExistsByName(ctx context.Context, repositoryID shared
 
 // Helper methods
 
-func (r *BranchRepository) selectQuery() string {
-	return `
+// branchSelect reads every stored column; the source of the rows follows.
+const branchSelect = `
 		SELECT id, repository_id, name, branch_type, is_default, is_protected,
 			last_commit_sha, last_commit_message, last_commit_author, last_commit_author_avatar, last_commit_at,
 			scan_on_push, scan_on_pr, last_scan_id, last_scanned_at, scan_status, quality_gate_status,
 			findings_total, findings_critical, findings_high, findings_medium, findings_low,
 			keep_when_inactive, retention_days, created_at, updated_at, default_source, protected_source
-		FROM repository_branches
-	`
+		FROM `
+
+func (r *BranchRepository) selectQuery() string {
+	return branchSelect + "repository_branches"
 }
 
 func (r *BranchRepository) scanBranch(row *sql.Row) (*branch.Branch, error) {
@@ -603,6 +649,16 @@ func lockDefaultCandidates(ctx context.Context, tx *sql.Tx, repositoryID, branch
 	return out, rows.Err()
 }
 
+// RecordHostDefault keeps the default branch the code host names, whatever
+// the default in use is.
+func (r *BranchRepository) RecordHostDefault(ctx context.Context, repositoryID shared.ID, name string) error {
+	if _, err := r.db.ExecContext(ctx, `UPDATE asset_repositories SET host_default_branch = $2
+		WHERE asset_id = $1 AND host_default_branch IS DISTINCT FROM $2`, repositoryID.String(), name); err != nil {
+		return fmt.Errorf("record the code host's default branch: %w", err)
+	}
+	return nil
+}
+
 // ReplaceDefaultBranch makes branchID the repository's default branch with
 // the given source unless an administrator chose the current default. The
 // current default row is locked first, so an administrator's choice made
@@ -671,7 +727,7 @@ func (r *BranchRepository) ReplaceDefaultBranch(ctx context.Context, repositoryI
 		WHERE id = $1 AND repository_id = $2`, branchID.String(), repositoryID.String(), string(source)); err != nil {
 		return false, fmt.Errorf("set default branch: %w", err)
 	}
-	kind, name := asset.SourceKindIntegration, "code host"
+	kind, name := asset.SourceKindIntegration, sourceCodeHost
 	if source == branch.DefaultSourceInferred {
 		kind, name = asset.SourceKindScan, "ci"
 	}
@@ -695,6 +751,16 @@ func (r *BranchRepository) buildWhereClause(filter branch.Filter) (string, []any
 		conditions = append(conditions, fmt.Sprintf("name ILIKE $%d", len(args)))
 	}
 
+	if filter.ExactName != "" {
+		args = append(args, filter.ExactName)
+		conditions = append(conditions, fmt.Sprintf("name = $%d", len(args)))
+	}
+
+	if filter.CanBeDefault {
+		args = append(args, pq.Array(branch.NotABranch))
+		conditions = append(conditions, fmt.Sprintf("NOT EXISTS (SELECT 1 FROM unnest($%d::text[]) p WHERE starts_with(name, p))", len(args)))
+	}
+
 	if len(filter.Types) > 0 {
 		placeholders := make([]string, len(filter.Types))
 		for i, t := range filter.Types {
@@ -710,8 +776,9 @@ func (r *BranchRepository) buildWhereClause(filter branch.Filter) (string, []any
 	}
 
 	if filter.ScanStatus != nil {
+		// The state as it is read (branchLastScanFrom), never the stored column.
 		args = append(args, filter.ScanStatus.String())
-		conditions = append(conditions, fmt.Sprintf("scan_status = $%d", len(args)))
+		conditions = append(conditions, fmt.Sprintf("ls_status = $%d", len(args)))
 	}
 
 	return strings.Join(conditions, " AND "), args

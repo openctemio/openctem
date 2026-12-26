@@ -28,6 +28,7 @@ version.
 | A `not_ours` exclusion in effect, or the organization marked the asset not its own | `not_ours` | yes |
 | A `retired` exclusion in effect | `retired` | yes |
 | The asset is archived | `archived` | yes |
+| Retired or archived, then proven to be in use | `retired_seen`, `archived_seen` | no |
 | A `do_not_scan` exclusion in effect | `do_not_scan` | no |
 
 Of several reasons one that hides is stored before one that does not, then the first of the table. "In effect" is active, approved and not past its end date, so a temporary
@@ -41,6 +42,39 @@ and pages say "being applied" until then. `TestOutOfScopeRuleHasOnePlace` refuse
 for NULL instead, and `TestOutOfScopeRuleIsLive_DB` refuses the function in an index, a constraint or a generated
 column, which would keep the old answer.
 
+**Seen again.** An asset a person archived or retired may turn out to be in use. When there is proof of that from more
+than a day after `hidden_since` (table below), the pass stores `archived_seen` or `retired_seen`: the asset and its findings are visible
+again, findings the retired exclusion had closed are reopened, and the audit entry says so. Findings closed before
+`scope_effects_cutover.seen_again_from` (the upgrade) wait until a person brings the asset back, so the first pass
+changes no status, moves no ticket and sends no notice. The status, the exclusion and
+every scan rule stay as the person left them. The day leaves room for the last scans before a machine was taken away.
+The asset's Findings tab asks, and the inventory's bulk actions answer for many: Bring back (activate the asset, or end the exclusion) or Keep hidden
+(`POST /api/v1/assets/bulk/keep-hidden`, `assets:write`, at most 100 assets, others than the caller's count as failed,
+audited as `asset.kept_hidden`), which sets `hidden_kept_at` so that later sightings do not ask again. Hiding the asset
+for another reason starts over. An address the platform archived as a provider's shared one is left to
+[its own way back](provider-address-move.md).
+
+Proof is evidence of use, never `assets.last_seen`, which every report that names the asset moves. The times are when the
+source saw it, so a file counts with its own scan date (a file without any date counts as seen at its import). Once
+asked, the question stays when the evidence is cleaned up. `scopeInUseSQL` is the one place that decides:
+
+| Source | Moves `last_seen` | Proof of use | Read from |
+|---|---|---|---|
+| Scan, sensor report or CI report with a finding | yes | yes | `finding_source_records.last_seen_at` |
+| Imported file with a finding | yes | yes, at the scan's date | same, and `assets.last_seen`, which carries the file's date |
+| Vulnerability scanner connected through a sensor | yes | yes, at the date the scanner last saw the finding | `va_finding_keys.source_last_seen` |
+| Web, certificate or port scan that got an answer | yes | yes | `asset_attribute_freshness` (`http`, `tls`, `ports`) |
+| Coverage check that got an answer | no | yes | `asset_liveness.last_alive_at` |
+| CI run on the repository, also without findings | with its report | yes | `ci_runs.created_at` |
+| Subdomain, DNS, registration, network and certificate log lookups | yes | no | |
+| Code host's repository list, inventory, program targets | yes | no | |
+| Sync of another platform (channel `connector`) | yes | no: it carries the time of the sync | |
+| A person's edit, the platform's own version matching | no | no | |
+
+Two limits follow. An asset known only through a sync of another platform stays hidden, because the sync does not say
+when the other platform saw it. A repository that a sensor scans outside CI without any finding stays hidden, because
+nothing records that scan as use.
+
 **Do not scan is normal work.** The rows stay in every list and figure, labeled "Do not scan" (`asset.out_of_scope_kind`),
 deadlines run, and findings are assigned, announced, reported and ticketed. Nothing scans the asset, so a run never closes
 its findings for not seeing them, even when the run mentions the asset (a scan of its parent domain).
@@ -50,9 +84,10 @@ its findings for not seeing them, even when the run mentions the asset (a scan o
 | Column | Meaning |
 |---|---|
 | `assets.out_of_scope_kind`, `assets.out_of_scope_since` | Why, and since when without a break. Both NULL when in scope. |
+| `assets.hidden_since`, `assets.hidden_kept_at` | Since when it is archived or retired for its present reason; when a person said it stays hidden although it was seen again |
 | `findings.asset_out_of_scope`, `exposure_events.asset_out_of_scope` | Whether the asset's reason hides, copied, so a list or a count needs one boolean |
 
-Never write these columns. The reconciler and two triggers are the only writers: `flag_new_out_of_scope_rows`
+Never write these columns, `hidden_kept_at` aside. The reconciler and two triggers are the only writers: `flag_new_out_of_scope_rows`
 for new rows (once per statement: it looks up the assets of all new rows together and writes only rows of a hidden
 one) and `copy_asset_out_of_scope` for a row that moves to another asset.
 

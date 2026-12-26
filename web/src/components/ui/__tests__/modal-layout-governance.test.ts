@@ -34,7 +34,13 @@ const EXEMPT = new Set([
  * Components that render a surface's Body or Footer themselves (a form whose
  * steps scroll and whose actions are pinned), placed directly in a Content.
  */
-const RENDERS_BODY = new Set(['ScanWorkflowForm', 'WizardFooter', 'RepairFlow', 'SensorDialogBody'])
+const RENDERS_BODY = new Set([
+  'ScanWorkflowForm',
+  'WizardFooter',
+  'RepairFlow',
+  'SensorDialogBody',
+  'DefaultBranchForm',
+])
 
 /** Fixed parts of the shared wizard frame, between its Header and its Body. */
 const FRAME_PARTS = new Set(['WizardSteps'])

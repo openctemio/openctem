@@ -79,3 +79,39 @@ describe('approve refused by the policy', () => {
     expect(screen.queryByText('You cannot approve this exception')).toBeNull()
   })
 })
+
+// In force, but approved by fewer people than the organization asks now.
+describe('an exception that needs another approval', () => {
+  const short = {
+    ...rule,
+    review_flagged_at: null,
+    tier: 'single',
+    needs_tier: 'peer',
+    waiting_findings: 3,
+  } as SuppressionRule
+  it('says what it has, what is asked, how many wait, and offers Approve', () => {
+    canApprove = true
+    render(<SuppressionDetailSheet rule={short} open onOpenChange={() => {}} onApprove={vi.fn()} />)
+    expect(screen.getByText('Needs another approval')).toBeInTheDocument()
+    expect(screen.getByText(/It has: One person\. .*asks for: Peer review\./)).toBeInTheDocument()
+    expect(screen.getByText('3 open findings wait for it.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Approve/ })).toBeEnabled()
+    expect(screen.queryByRole('button', { name: /^Reject/ })).toBeNull()
+  })
+
+  it('tells its requester why they cannot', () => {
+    canApprove = true
+    render(
+      <SuppressionDetailSheet
+        rule={short}
+        open
+        onOpenChange={() => {}}
+        onApprove={vi.fn()}
+        approvalRefusal={{ code: 'APPROVER_NOT_ELIGIBLE', reason: 'requester' }}
+      />
+    )
+    expect(screen.getByRole('button', { name: /^Approve/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /^Approve/ })).toHaveAccessibleDescription(/./)
+    expect(screen.queryByText('You cannot approve this exception')).toBeNull()
+  })
+})

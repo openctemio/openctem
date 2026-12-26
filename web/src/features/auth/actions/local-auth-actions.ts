@@ -1333,7 +1333,9 @@ export async function confirmAccessRequestAction(
 export async function resetPasswordAction(
   token: string,
   newPassword: string,
-  revokeApiKeys = false
+  revokeApiKeys = false,
+  /** The address the link named: the API refuses the pair when it is not the token's account. */
+  email?: string
 ): Promise<AuthSuccessResponse<null> | AuthErrorResponse> {
   try {
     await backendFetch<{ message: string }>(authEndpoints.resetPassword(), {
@@ -1342,6 +1344,7 @@ export async function resetPasswordAction(
         token,
         new_password: newPassword,
         revoke_api_keys: revokeApiKeys,
+        ...(email ? { email } : {}),
       }),
     })
 

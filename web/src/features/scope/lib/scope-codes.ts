@@ -202,6 +202,8 @@ export const SCOPE_ERROR_TEXT = {
   ENTRY_NOT_PENDING: 'This entry is not waiting for approval any more.',
   ENTRY_EXPIRED: 'This entry expired. Renew it with a new expiry instead.',
   ENTRY_REJECTED: 'This entry was rejected. Create a new one if it is still needed.',
+  CI_TRUST_MANAGED:
+    'A CI/CD connection keeps this entry in scope. Open that connection to block the repository or change its rules, or add an exclusion.',
   ENTRY_SUPERSEDED: 'This entry was replaced by a new entry. Change the new entry instead.',
   ENTRY_NOT_REPLACEABLE:
     'Only an entry in effect can have its pattern replaced. Remove this one and add a new entry instead.',
@@ -219,6 +221,8 @@ export const SCOPE_ERROR_TEXT = {
     'This wildcard cannot be a scan target: write *.example.com for a domain your organization may scan (not a public suffix or a shared provider domain), in the targets rather than the scanner settings.',
   TARGET_SELECTOR_UNAVAILABLE:
     'The *.domain or address range targets could not be read from the inventory, so the run was not started. Try again.',
+  SCOPE_ENTRY_CHANGED:
+    'Somebody else changed this in the meantime, so your change was not saved. You now see the current state. Check it and make your change again if it is still needed.',
   SCOPE_ENTRY_EXISTS:
     'Your organization already has this scope entry. Find it in the scope list instead of adding it again.',
   SCOPE_EXCLUSION_EXISTS:
@@ -299,6 +303,11 @@ export function scopeFixLabel(
   const vars = { days: fix.days ?? 7, domain: fix.domain ?? fix.pattern ?? '' }
   if (!has(SCOPE_FIX_TEXT, action)) return action.replace(/_/g, ' ')
   return t(`scope.fix.${action}`, SCOPE_FIX_TEXT[action as ScopeFixAction], vars)
+}
+
+/** Somebody else changed the entry or exclusion first; nothing was saved. */
+export function isScopeEntryChanged(err: unknown): boolean {
+  return (err as { code?: unknown } | null | undefined)?.code === 'SCOPE_ENTRY_CHANGED'
 }
 
 /**

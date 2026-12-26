@@ -118,7 +118,11 @@ func listFindings(lines []findingLine, limit int) (out []GateReason, left leftOu
 	for _, l := range lines {
 		key := l.libraryKey()
 		if key == "" {
-			ordered = append(ordered, orderedLine{r: l.r, group: lineGroup(l)})
+			r := l.r
+			if l.f.ExceptionShort && r.Code != ReasonSecretPreExisting {
+				r = r.withShortException(1)
+			}
+			ordered = append(ordered, orderedLine{r: r, group: lineGroup(l)})
 			continue
 		}
 		if _, ok := libraries[key]; !ok {
@@ -153,7 +157,7 @@ func listFindings(lines []findingLine, limit int) (out []GateReason, left leftOu
 // libraryLine is the one line of a library's findings. It opens the worst of
 // them, whose page lists what an update of the library fixes.
 func libraryLine(ls []findingLine) orderedLine {
-	worst, exploited := ls[0], 0
+	worst, exploited, short := ls[0], 0, 0
 	siblings := make([]vulnerability.PackageFixSibling, 0, len(ls))
 	files := map[string]bool{}
 	for _, l := range ls {
@@ -162,6 +166,9 @@ func libraryLine(ls []findingLine) orderedLine {
 		}
 		if l.r.Code == ReasonKEV {
 			exploited++
+		}
+		if l.f.ExceptionShort {
+			short++
 		}
 		files[l.r.File] = true
 		siblings = append(siblings, vulnerability.PackageFixSibling{ID: l.r.FindingID, Fixed: l.f.FixedVersions})
@@ -202,7 +209,7 @@ func libraryLine(ls []findingLine) orderedLine {
 	if len(files) > 1 {
 		r.Message += fmt.Sprintf("; in %d files", len(files))
 	}
-	return orderedLine{r: r, group: lineGroup(worst)}
+	return orderedLine{r: r.withShortException(short), group: lineGroup(worst)}
 }
 
 // libraryFix is the version to move to, and how many of the findings it

@@ -161,6 +161,14 @@ pending → processing → pending (a channel is due for a retry)
                       (the channels could not be resolved; entry-level retry)
 ```
 
+### Text of a pentest finding
+
+A message to a channel says that something happened to a pentest finding, and
+leaves its title, asset, reasons and notes out, whatever the channel's detail
+level: they are read in the console (`channelName` and `channelNote` in
+`internal/app/finding/pentest_access.go`, `NotificationFactsRepository.Finding`,
+`retest.ChangeAnnouncer`).
+
 ### Delivery per channel
 
 Each channel (integration) an event goes to has its own delivery state in

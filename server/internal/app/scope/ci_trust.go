@@ -362,17 +362,39 @@ func (s *Service) ciTrustManaged(ctx context.Context, t *scopedom.Target) (bool,
 	return n > 0, nil
 }
 
-// refuseCITrustManaged answers ErrCITrustManaged for an entry a trust
-// manages.
+// CITrustManagedDetails is the details of a 409 CI_TRUST_MANAGED: the CI/CD
+// connections (trust configurations) that keep the entry, where to change it.
+type CITrustManagedDetails struct {
+	Connections []CITrustManagedBy `json:"connections"`
+}
+
+// CITrustManagedBy is one connection that keeps a scope entry.
+type CITrustManagedBy struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// refuseCITrustManaged answers CI_TRUST_MANAGED (ErrCITrustManaged), with the
+// connections to open, for an entry a trust manages.
 func (s *Service) refuseCITrustManaged(ctx context.Context, t *scopedom.Target) error {
 	managed, err := s.ciTrustManaged(ctx, t)
 	if err != nil {
 		return err
 	}
-	if managed {
-		return scopedom.ErrCITrustManaged
+	if !managed {
+		return nil
 	}
-	return nil
+	links, err := s.CITrustLinksFor(ctx, t.TenantID(), []shared.ID{t.ID()})
+	if err != nil {
+		return err
+	}
+	by := links[t.ID().String()]
+	d := CITrustManagedDetails{Connections: make([]CITrustManagedBy, 0, len(by))}
+	for _, l := range by {
+		d.Connections = append(d.Connections, CITrustManagedBy{ID: l.TrustConfigID.String(), Name: l.TrustName})
+	}
+	return shared.NewDomainError(scopedom.ErrCITrustManaged.Code, scopedom.ErrCITrustManaged.Message,
+		scopedom.ErrCITrustManaged).WithDetails(d)
 }
 
 // CITrustLinksFor lists the trust links of these entries, by entry id.

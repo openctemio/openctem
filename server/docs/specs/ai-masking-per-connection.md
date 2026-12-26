@@ -46,7 +46,21 @@ let one connection have the real data, and every other connection keeps masking.
   once the assistant is part of the product.
 - **R11.** No secret value that was sent comes back out: not in an answer, a
   comment, a stored analysis, a raw response or a log line. A model that repeats
-  one gets it replaced by `[REDACTED]`. The masking preview never shows one. A log
+  one gets it replaced by `[REDACTED]`, also when it writes the value another way:
+  - in capitals or small letters, in quotes, or 6 characters or more of it;
+  - as codes (`%41`, `\u0041`, `&#65;`), in base64 or in hex;
+  - over two lines, with spaces or marks between the letters, or as a sum of texts;
+  - with its middle or its end left out ("Sup3...77x").
+
+  A value shorter than 6 characters is replaced as a word of its own, one shorter
+  than 4 only where it is named ("sid=1"). An ordinary word that is a part of a
+  value stays, and so do weakness ids, dates and addresses: a gap in their place
+  would tell more than the word does. A value with its gaps in other places is found
+  from 6 letters and digits, or from 4 when they are mixed ("48c1"); a value of
+  letters only from 8, unless they are words anyone writes ("the username"). An answer is searched whole or not used: one
+  longer than 256 KB, one whose search fails and one whose time ends during the
+  search give no conclusion. Nothing of them is kept or logged, the reason is, and
+  the finding stays as it is. The masking preview never shows one. A log
   line of a masked organization shows placeholders, never the values behind them;
   with real data on, no text of an answer is logged.
 - **R12.** Text shaped like one of our placeholders is escaped in every setting,
@@ -154,8 +168,9 @@ let one connection have the real data, and every other connection keeps masking.
   administrator: a slice of its own after this one. Real data for AI workers: the platform does not know which
   model a worker uses.
 - Own providers on a private address: the platform refuses those today.
-- A secret the model changes before repeating it (another encoding, spaces
-  between the letters) is not recognised. The confirmation of R6 is the control.
+- A value the model describes or encrypts ("the word for a dog, then two sevens"),
+  writes backwards, with look-alike letters, in base32 or compressed, or in parts of
+  fewer than 6 characters each. The confirmation of R6 is the control.
 
 ## Open questions
 
@@ -173,7 +188,7 @@ let one connection have the real data, and every other connection keeps masking.
 | R4, R7, R8, R9 | `internal/infra/http/routes`: `TestAIRealDataRoutes_DB`, `TestStepUpRoutes*` |
 | R13 | `TestReal_SecretsMaskedWhateverIsAllowed`; the assistant's own test comes with it |
 | R10 | `TestAITriage_MasksForTheConnectionInUse`, `TestAIExecutor_RealDataForTheOwnModel_DB`, `TestAIWorker_JobIsMaskedWhateverTheOwnModelMayHave_DB`, `TestRealData_BoundToTheConnectionInHand` |
-| R11 | `TestAITriage_RepeatedSecretIsRemoved`, `TestAIExecutor_RealDataForTheOwnModel_DB` |
+| R11 | `TestAITriage_RepeatedSecretIsRemoved`, `TestAIExecutor_RealDataForTheOwnModel_DB`, `TestUnmask_*`, `TestRead_KeepsNoValueThatWasSent`, `TestUnmaskTriageOutput_NoSentValueInANumberOrAName`, `TestAIAnswer_NothingIsKeptOfOneThatWasNotRead_DB`, `TestQueueWorker_TheTimeEndsWhileAnAnswerIsRead`, `TestApply_NothingOfAnUnreadAnswer` |
 | R8, scenario 19 | `TestAIRealData_TurningOffWins_DB` |
 | R11, log line | `TestAITriage_UnreadableAnswerIsLoggedMasked`, `TestAITriage_UnreadableRealAnswerIsNotLogged` |
 | R8, scenario 18 | with the assistant, whichever of the two lands second |

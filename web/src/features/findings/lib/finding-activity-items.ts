@@ -27,6 +27,7 @@ import {
   RefreshCw,
   RotateCcw,
   ShieldCheck,
+  UserCheck,
   UserMinus,
   UserPlus,
   Wrench,
@@ -45,6 +46,7 @@ import type { ApiCommentReaction, ApiFindingComment } from '../api/finding-api.t
 import { defaultLocale, getDictionary, translate, type TranslateVars } from '@/lib/i18n'
 import { appLocale } from '@/lib/app-locale'
 import { formatLocalized } from '@/lib/format-date'
+import { DISMISS_REASON_LABEL } from '@/features/closure-review/types'
 import { FINDING_STATUS_CONFIG, SEVERITY_CONFIG, type Activity } from '../types'
 
 export type ActivityT = (key: string, fallback?: string, vars?: TranslateVars) => string
@@ -169,6 +171,50 @@ interface EventText {
   detail?: string
 }
 
+/** The entries of a "Keep open": made, taken back, or overruled by a person. */
+function keptOpenEvent(m: Record<string, unknown>, t: ActivityT): EventText | null {
+  switch (m.event) {
+    case 'kept_open': {
+      const why = str(m.reason)
+      const label =
+        why && why in DISMISS_REASON_LABEL
+          ? t(
+              `findings.closureReview.reasons.${why}`,
+              DISMISS_REASON_LABEL[why as keyof typeof DISMISS_REASON_LABEL]
+            )
+          : undefined
+      return {
+        icon: UserCheck,
+        summary: t('findings.activity.event.keptOpen', 'kept it open'),
+        detail: [label, str(m.note)].filter(Boolean).join('. ') || undefined,
+      }
+    }
+    case 'kept_open_ended':
+      return {
+        icon: RotateCcw,
+        summary: t('findings.activity.event.keptOpenEnded', 'stopped keeping it open'),
+      }
+    case 'kept_open_statement_fixed':
+      return {
+        icon: UserCheck,
+        summary: t(
+          'findings.activity.event.keptOpenStatementFixed',
+          'left it open although a supplier says it is fixed: a person kept it open'
+        ),
+      }
+    case 'kept_open_out_of_scope':
+      return {
+        icon: XCircle,
+        summary: t(
+          'findings.activity.event.keptOpenOutOfScope',
+          'closed it although it was kept open: the asset was taken out of scope'
+        ),
+      }
+    default:
+      return null
+  }
+}
+
 /** The one-line wording of a finding event, without the actor. */
 export function describeFindingEvent(a: Activity, t: ActivityT = enT): EventText | null {
   const raw = str(a.metadata?.activityType) ?? a.type
@@ -232,6 +278,12 @@ export function describeFindingEvent(a: Activity, t: ActivityT = enT): EventText
             : t('findings.activity.event.reopened', 'reopened it'),
         detail: reason,
       }
+    case 'decision_review': {
+      // Other review entries keep the server's text (default below).
+      const review = keptOpenEvent(m, t)
+      if (review) return review
+      return { icon: RefreshCw, summary: str(a.content) ?? raw.replace(/_/g, ' ') }
+    }
     case 'severity_changed': {
       const sf = severityLabel(a.previousValue, t)
       const st = severityLabel(a.newValue, t)

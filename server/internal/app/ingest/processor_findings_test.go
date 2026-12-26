@@ -1612,6 +1612,8 @@ type defaultBranchStubRepo struct {
 	getErr        error
 }
 
+func (s *defaultBranchStubRepo) AttachLastScan(context.Context, ...*branch.Branch) error { return nil }
+
 func (s *defaultBranchStubRepo) GetDefaultBranch(_ context.Context, _ shared.ID) (*branch.Branch, error) {
 	if s.getErr != nil {
 		return nil, s.getErr
@@ -1627,6 +1629,10 @@ func (s *defaultBranchStubRepo) SetDefaultBranchIfNone(ctx context.Context, repo
 	}
 	return true, s.SetDefaultBranch(ctx, repositoryID, branchID, src)
 }
+func (s *defaultBranchStubRepo) RecordHostDefault(context.Context, shared.ID, string) error {
+	return nil
+}
+
 func (s *defaultBranchStubRepo) ReplaceDefaultBranch(ctx context.Context, repositoryID, branchID shared.ID, src branch.DefaultSource) (bool, error) {
 	return true, s.SetDefaultBranch(ctx, repositoryID, branchID, src)
 }

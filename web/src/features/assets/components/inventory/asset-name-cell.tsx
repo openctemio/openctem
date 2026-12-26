@@ -7,7 +7,8 @@
  * What identifies the row further follows the name on the same line, muted:
  * the type in a list of every type, or a certificate's fingerprint-style
  * asset name in mono after its subject name (its SANs, issuer and expiry are
- * in the tooltip), so a certificate is found by the site it serves.
+ * in the tooltip), so a certificate is found by the site it serves. A
+ * repository shows its path first and its code host after it.
  *
  * Every value here is discovered data: React text only, through
  * `toDisplayText`, never markup.
@@ -31,6 +32,12 @@ import { OutOfScopeBadge } from '@/features/shared/components/out-of-scope-badge
 
 /** Characters of a name before it is cut in the middle. */
 export const NAME_MAX = 48
+/** `github.com/acme/api` as its host and its path; undefined without a host. */
+export function splitRepositoryName(name: string): { host: string; path: string } | undefined {
+  const m = /^([^/\s]+\.[^/\s]+)\/([^/]+\/.+)$/.exec(name)
+  return m ? { host: m[1], path: m[2] } : undefined
+}
+
 /** SANs listed in the tooltip before "+N more". */
 const SANS_SHOWN = 6
 
@@ -57,8 +64,13 @@ export function AssetNameCell({
   const isCert = asset.type === 'certificate'
   const subject = isCert ? certSubject(asset) : undefined
   // A certificate whose name is its subject needs no second line.
-  const title = subject && subject !== asset.name ? toDisplayText(subject) : name
-  const subLine = title !== name ? name : undefined
+  const repo = asset.type === 'repository' ? splitRepositoryName(asset.name) : undefined
+  const title = repo
+    ? toDisplayText(repo.path)
+    : subject && subject !== asset.name
+      ? toDisplayText(subject)
+      : name
+  const subLine = repo ? toDisplayText(repo.host) : title !== name ? name : undefined
   const typeLine = !subLine ? subtitle : undefined
 
   const copy = async (e: MouseEvent<HTMLButtonElement>) => {
@@ -119,7 +131,7 @@ export function AssetNameCell({
         </TooltipTrigger>
         <TooltipContent className="max-w-[min(28rem,90vw)] space-y-1 text-start">
           <p className="font-medium break-words" dir="auto">
-            <BreakText>{title}</BreakText>
+            <BreakText>{repo ? name : title}</BreakText>
           </p>
           {isCert && issuer && (
             <p className="flex flex-wrap gap-x-2 text-xs opacity-80">
@@ -150,7 +162,7 @@ export function AssetNameCell({
               })}
             </p>
           )}
-          {subLine && <p className="font-mono text-xs break-all opacity-80">{subLine}</p>}
+          {subLine && !repo && <p className="font-mono text-xs break-all opacity-80">{subLine}</p>}
           {typeLine && (
             <p className="text-xs opacity-80" data-slot="asset-type-tooltip">
               {typeLine}

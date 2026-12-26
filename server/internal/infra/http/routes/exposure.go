@@ -534,6 +534,14 @@ func registerVulnerabilityRoutes(
 		r.POST("/keep", h.KeepDecision, middleware.Require(permission.FindingsApprove))
 	}, tenantMiddlewares...)
 
+	// "Kept open": who keeps the finding open against a proposed closing, read
+	// with findings:read; taken back with findings:verify, the right that made
+	// the choice. The service checks the data scope (404).
+	router.Group("/api/v1/findings/{id}/kept-open", func(r Router) {
+		r.GET("/", h.GetKeptOpen, middleware.Require(permission.FindingsRead))
+		r.DELETE("/", h.EndKeptOpen, middleware.Require(permission.FindingsVerify))
+	}, tenantMiddlewares...)
+
 	// Approval management routes - tenant from JWT token
 	router.Group("/api/v1/approvals", func(r Router) {
 		r.GET("/", h.ListApprovals, middleware.Require(permission.FindingsRead))

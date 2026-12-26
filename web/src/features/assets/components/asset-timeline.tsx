@@ -30,9 +30,9 @@ import {
   ATTRIBUTE_LABEL,
   RANKABLE_KINDS,
   TRACKED_ATTRIBUTES,
-  displayValue,
   type TrackedAttribute,
 } from '../lib/attribute-sources'
+import { useAttributeValue } from '../lib/use-attribute-value'
 import { groupByDay, type AssetChange, type ChangeFilters } from '../lib/asset-timeline'
 import { formatDate } from '@/lib/app-locale'
 
@@ -62,6 +62,7 @@ function ChangeEntry({
 }) {
   const { t } = useTranslation()
   const l = useLabels()
+  const value = useAttributeValue()
   const sameValue = change.old_value === change.new_value
   const sourceLabel = change.source.name
     ? `${change.source.name} (${l.kind(change.source.kind)})`
@@ -91,14 +92,16 @@ function ChangeEntry({
         {sameValue ? (
           <span className="text-muted-foreground">
             {t('assetTimeline.sameValue', '{value} (same value, new deciding source)', {
-              value: displayValue(change.new_value),
+              value: value(change.attribute, change.new_value),
             })}
           </span>
         ) : (
           <span className="flex items-center gap-1.5">
-            <del className="text-muted-foreground">{displayValue(change.old_value)}</del>
+            <del className="text-muted-foreground">{value(change.attribute, change.old_value)}</del>
             <ArrowRight className="h-3 w-3" aria-label={t('assetTimeline.to', 'changed to')} />
-            <ins className="font-medium no-underline">{displayValue(change.new_value)}</ins>
+            <ins className="font-medium no-underline">
+              {value(change.attribute, change.new_value)}
+            </ins>
           </span>
         )}
         {(change.added ?? []).map((v) => (

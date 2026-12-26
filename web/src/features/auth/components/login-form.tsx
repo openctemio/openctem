@@ -36,6 +36,7 @@ import { isHttpsUrl, validateRedirectUrl } from '@/lib/redirect'
 import { keepAcrossReload } from '@/lib/deployment-skew'
 import { keepSignInEmail, takeSignInEmail } from '@/features/auth/lib/old-tab-note'
 import { authErrorText, retryAfterVars } from '@/features/auth/lib/auth-error-codes'
+import { prefillEmail } from '@/features/auth/lib/prefill-email'
 import { loginErrorMessage } from '@/features/auth/lib/login-error'
 import { ResendVerification } from './resend-verification'
 import { isInvitationReturnTo } from '@/features/auth/lib/self-register'
@@ -118,18 +119,6 @@ function hardNavigate(url: string, signedIn?: string) {
 // COMPONENT
 // ============================================
 
-/**
- * The address from the page's `email` parameter, when it looks like one. It
- * only fills the field; anything else (a crafted link) leaves the field empty.
- */
-export function prefillEmail(value: string | undefined): string {
-  const email = (value ?? '').trim()
-  return email.length <= 254 && /^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/.test(email) ? email : ''
-}
-
-/** Refused passwords after which the form explains the temporary lock. */
-const LOCK_HINT_AFTER = 3
-
 export function LoginForm({
   className,
   redirectTo = '/',
@@ -161,11 +150,9 @@ export function LoginForm({
   // toast that fades) until the next attempt starts; the text is the same one
   // the page has always shown for that refusal.
   const [failure, setFailure] = useState<string | null>(null)
-  // Refused passwords in this tab. The API answers a locked account like a
-  // wrong password (it must not tell a guesser which guess was right), so
-  // after a few refusals the form says that repeated failures lock the
-  // account for a while: true for every account, it reveals nothing.
-  const [refusedPasswords, setRefusedPasswords] = useState(0)
+  // A password was refused in this tab: the field says what is unusual about
+  // the typed one (a space at an end, letters of a typing method).
+  const [passwordRefused, setPasswordRefused] = useState(false)
   // The callback error and the session-ended reason describe how the visitor
   // arrived; they give way once the visitor tries again.
   const [attempted, setAttempted] = useState(false)
@@ -369,7 +356,7 @@ export function LoginForm({
       setFailure(t('auth.login.emailNotVerified', 'Your email address is not verified yet.'))
     } else if (result.code === 'CAPTCHA_REQUIRED') {
       setCaptchaRequired(true)
-      setFailure(t('auth.login.captchaRequired'))
+      setFailure(`${t('auth.login.captchaRequired')} ${t('auth.login.lockHint')}`)
     } else {
       const text = authErrorText(
         result.code,
@@ -377,15 +364,12 @@ export function LoginForm({
         t('auth.login.failed', 'Sign-in failed'),
         retryAfterVars(result.retryAfter)
       )
-      if (result.code === 'INVALID_CREDENTIALS') {
-        const refused = refusedPasswords + 1
-        setRefusedPasswords(refused)
-        if (refused >= LOCK_HINT_AFTER) {
-          setFailure(`${text} ${t('auth.login.lockHint')}`)
-          return
-        }
-      }
-      setFailure(text)
+      if (result.code === 'INVALID_CREDENTIALS') setPasswordRefused(true)
+      // Every account's refusal says it, so it tells nobody whether this one is
+      // locked, and the person with the right password learns why it may fail.
+      setFailure(
+        result.code === 'INVALID_CREDENTIALS' ? `${text} ${t('auth.login.lockHint')}` : text
+      )
     }
   }
 
@@ -568,7 +552,7 @@ export function LoginForm({
                 <Input
                   placeholder="name@example.com"
                   type="email"
-                  autoComplete="email"
+                  autoComplete="username"
                   disabled={isLoading}
                   {...field}
                 />
@@ -589,6 +573,7 @@ export function LoginForm({
                 <PasswordInput
                   placeholder={t('auth.login.passwordPlaceholder', 'Enter your password')}
                   autoComplete="current-password"
+                  refused={passwordRefused}
                   disabled={isLoading}
                   {...field}
                 />

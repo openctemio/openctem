@@ -243,11 +243,27 @@ telling a stranger anything about the organization's configuration:
 
 | Refusal | Job (`POST /api/v1/ci/oidc/exchange`) | Organization |
 |---|---|---|
-| Token did not verify, or no enabled configuration has its issuer | `401 CI_TOKEN_NOT_TRUSTED`, generic text | Not in the audit log (an anonymous caller must not fill it). A bounded record per tenant, issuer and reason (`ci_unverified_refusals`): issuer (kept only when a plain https address of at most 255 characters and, for `no_configuration`, close to an issuer the tenant configured: same host or same path; any other issuer is stored as "" so made-up issuers share one row), reason `no_configuration` or `not_verified` (with its cause, below), first and last time, count. Written only for a tenant that has a trust configuration, at most once per 30 seconds per (tenant, issuer, reason) per server (repeats are counted), at most 20 new keys per tenant and hour per server, at most 20 rows per tenant (a full tenant takes a new row only in place of one not seen for 7 days, so an anonymous caller cannot push a real record out). No token contents |
-| Token signed by the issuer but refused for its audience, times, lifetime or claims | Self-managed issuer: `401 CI_TOKEN_AUDIENCE_MISMATCH`, `CI_TOKEN_EXPIRED`, `CI_TOKEN_CLOCK_SKEW`, `CI_TOKEN_LIFETIME_TOO_LONG` or `CI_TOKEN_CLAIMS_MISSING`, with what to change and only the token's own values (its `aud`, `iat`, `exp`) and the platform's time, never the configured audience. These classes are decided only after the signature verified (`cirun.VerifyCause`), so only the issuer's own jobs learn them. Hosted issuer, a bad signature or any other failure: the generic `CI_TOKEN_NOT_TRUSTED` | Same record, reason `not_verified` with the cause: `audience`, `expired`, `not_yet_valid`, `lifetime`, `claims`, `signature` or `unknown` |
+| Token did not verify, or no enabled configuration has its issuer | `401 CI_TOKEN_NOT_TRUSTED`, generic text | Not in the audit log (an anonymous caller must not fill it). A bounded record per tenant, issuer, reason and cause (`ci_unverified_refusals`): issuer (kept only when a plain https address of at most 255 characters and, for `no_configuration`, close to an issuer the tenant configured: same host or same path; any other issuer is stored as "" so made-up issuers share one row), reason `no_configuration` or `not_verified` (with its cause, below), first and last time, count. They describe a period: a refusal after 7 days without one starts a new period. Written only for a tenant that has a trust configuration, at most once per 30 seconds per (tenant, issuer, reason, cause) per server (repeats are counted); a signed refusal of a self-managed issuer is written at once, so its count is exact, at most 20 new keys per tenant and hour per server, at most 20 rows per tenant (a full tenant takes a new row only in place of one not seen for 7 days, so an anonymous caller cannot push a real record out). Of a signed refusal of a self-managed issuer the audience and the repository of the last token are kept as plain text of at most 255 bytes, for whoever may change CI; no other token contents |
+| Token signed by the issuer but refused for its audience, times, lifetime or claims | Self-managed issuer: `401 CI_TOKEN_AUDIENCE_MISMATCH`, `CI_TOKEN_EXPIRED`, `CI_TOKEN_CLOCK_SKEW`, `CI_TOKEN_LIFETIME_TOO_LONG` or `CI_TOKEN_CLAIMS_MISSING`, with what to change and only the token's own values (its `aud`, `iat`, `exp`) and the platform's time, never the configured audience. These classes are decided only after the signature verified (`cirun.VerifyCause`), so only the issuer's own jobs learn them. A token with a wrong audience that expired as well is told both, as `CI_TOKEN_AUDIENCE_MISMATCH`. Hosted issuer, a bad signature or any other failure: the generic `CI_TOKEN_NOT_TRUSTED` | Same record, reason `not_verified` with the cause: `audience`, `expired`, `not_yet_valid`, `lifetime`, `claims`, `signature` or `unknown` |
 | Issuer keys unavailable | `503 CI_ISSUER_UNAVAILABLE`. Self-managed issuer: `details.cause` and a message per class: `blocked_address`, `dns`, `tls`, `timeout`, `issuer_mismatch`, `discovery_invalid` (the issuer answered but its discovery document or key set is unusable: a `jwks_uri` that is not https or on another host or port, unreadable JSON, no usable key; usually GitLab's `external_url` behind a reverse proxy), `http_status`, `key_not_found`, `unreachable`. Hosted issuer (`cirun.SharedIssuer`: GitHub, gitlab.com and the other shared services): a generic retry message, no class. Never an address | Same record, reason `keys_unavailable` with the cause |
 | Verified, refused by a rule | `401 CI_TOKEN_NOT_TRUSTED`. Self-managed issuer: the rule in plain words and the token's own value that did not match (pipeline file, ref, repository, group, environment, event), `details.reasons`. Hosted issuer: the generic text only, no `details` (anyone can mint a verified token there, and the rule kinds would map the organization's trust rules). Never the configuration's name or listed values | Audit row `ci_run.token_refused` with the codes, the token's issuer, owner, environment and pipeline definition, and which configuration refused with which code (`configs`) |
 | After admission (binding, pin, cap, ...) | `401 CI_TOKEN_<reason>` | Audit row, as before |
+
+A CI server that keeps sending signed tokens the platform refuses raises the
+alert `ci.token_refusals`: one cause reaches 20 in its period and the last one
+is less than 30 minutes old. One alert per CI address (`signedRefusalAlerts`),
+held until 24 hours pass without a refusal. It names the connection, or the
+address and every connection when several use it, and never an audience.
+Tokens nobody signed never count, and shared services raise nothing, because
+anybody can send their signed tokens. Spec:
+[ci-wrong-audience](../specs/ci-wrong-audience.md).
+
+The audience is compared after the signature and the issuer verified, without
+a space, tab or line break at either end, and in the default form also around
+the organization id (`cirun.NormalizeAudience`): a pasted id often brings one,
+and the id itself is trimmed where it is read. The value still has to be equal.
+Connections are saved in the same form, and everything after the check uses the
+connection's audience, not the job's spelling of it.
 
 The cause class comes from the error chain (`cirun.IssuerCause`): the OIDC
 client wraps its fetch errors (`%w`), the outbound guard's
@@ -285,16 +301,24 @@ API for the CI/CD page (CI write, `scans:ci:write`):
   again", and admitted ones (or old records whose branch or project the
   configuration's rules already admit) under "Allowed by the current rules".
   A fix button never offers an entry the configuration's rules already hold
-  or already match (`refusalFixes` with the rules it edits).
+  or already match (`refusalFixes` with the rules it edits). `unverified`
+  holds the answer of the next address, so the notice above Pipelines needs one
+  read; its `configured_issuers` are empty when nothing was refused.
 - `GET /api/v1/ci/trust-refusals/unverified`: `{data: [{issuer, reason, cause,
-  first_seen, last_seen, count, nearest_issuer, difference}],
-  configured_issuers: [{config_id, name, provider, issuer, enabled}]}`;
+  signed, first_seen, last_seen, count, nearest_issuer, difference}],
+  configured_issuers: [{config_id, name, provider, issuer, enabled,
+  last_used_at}]}`; `last_used_at` (the last accepted job) needs
+  `scans:ci:read` as well;
   `difference` is `trailing_slash`, `case`, `scheme`, `host` or `path`.
   The console lists them under **Connections > Tokens refused before
   verification**, one row per issuer, reason and cause with a plain-words
   fix (an unknown reason or cause gets the reason's generic fix, never the raw
   code), and for `no_configuration` the nearest configured issuer and how it
-  differs. A failed load shows an error, never "nothing refused".
+  differs. For a wrong audience it shows the audience of each connection on
+  that address with a Copy button; the list itself returns none. The status
+  sentence, the connection's row and panel and the notice above Pipelines warn
+  when the last signed refusal is newer than the connection's last accepted
+  job. A failed load shows an error, never "nothing refused".
 - `PUT /api/v1/ci/trust-configs/{id}` (re-verification when the organization requires it) takes `expected_updated_at`,
   the `updated_at` the caller read. A change made from an older version is
   refused with 409 and `details: {reason: "changed", current: <the
@@ -399,6 +423,26 @@ audited and reversible:
   projects leave scope with it), and lists it as blocked; unblocking makes it
   new again (accepted again on its next run under `accept`). A block wins
   over an approved group.
+- A block names a project or a group, not only its path. A blocked project is
+  matched by its path or by its verified `project_id`; a blocked group by its
+  name, by the `namespace_id` of the namespaces seen in it, and by the
+  `project_id` of the projects seen in it. Renaming or moving either does not
+  lift the block. The ids come from the configuration's own rows, runs and
+  pipelines when those name one project, else from the next refused run
+  (`known_project_ids`, `known_namespace_ids`: at most 1000 each per group).
+  - The blocked path stays blocked for every project that uses it, also a
+    different one that takes it later: a project deleted and created again has
+    a new id, so admitting it would be a way round the block. Unblock lifts
+    both. That other project never replaces the id the block has.
+  - A project moved out of a blocked group stays blocked until an
+    administrator approves it by its new path or unblocks the group. A group
+    whose own namespace ran under a new top-level name is matched by that name
+    too (`seen_as`, shown in the list), so its new subgroups are covered. Until
+    then a subgroup never seen before is not: a token carries the id of the
+    direct namespace only.
+  - Ids belong to the configuration. Another connection that admits the
+    project is not affected, and changing the issuer drops the ids and keeps
+    the paths.
 - The one-click fix of a refused branch or pipeline file
   (`POST /trust-configs/{id}/allow`) works for a project the configuration
   would accept: approved, accepted automatically, or not seen yet while the
@@ -413,6 +457,12 @@ audited and reversible:
   subgroup never seen before (`acme/new`) is pinned on its first use and
   admitted if the top-level name has changed hands. Prefer approving single
   projects where the group's owners can change.
+- A scope entry a configuration keeps cannot be changed or removed in Scope:
+  `409 CI_TRUST_MANAGED` lists the configurations in `details.connections`
+  (`id`, `name`), and the row's action opens the configuration on New
+  repositories (`/ci-cd?tab=connections&connection=<id>&connection_tab=newRepos`;
+  its rules when it has no such tab). A block holds in one configuration
+  only; the confirmation says so when another one of the same provider is on.
 - A user allowed to create top-level groups (the self-managed default) can
   create many projects. Under `accept` they are accepted and listed (block
   the group in one decision); under `hold` they fill the pending list (500
@@ -863,6 +913,35 @@ choice afterwards).
   break-glass, owners) and the asset takes the new name when it is free.
   Repository import uses the same id first and names new assets `host/path`,
   so import and CI share one asset. Every lookup is tenant-scoped.
+  Adding a repository (`POST /assets/repository`, the sync dialog) follows the
+  same order (`pkg/domain/cirun/repository_match.go`): the id at the same
+  host, the full path at the same host, a row without a host that has the
+  full path when it is the only one, and last a row that is nothing but the
+  short name when it is the only one. A server is its host and port: two
+  code hosts on one machine are two servers, and an id counts only when their
+  kinds do not differ. An SSH address says nothing about the port, so with one
+  the path must match. New assets are named `host/path` without the port, as
+  every report names them; when another stored repository has that host and
+  path, the port tells them apart (`gitlab.example.com:8443/acme/shop`). A CI
+  report may name its repository with or without the port and lands on the
+  repository of its run. A request without an address finds the
+  only repository of that path, but never moves its default branch: it does not
+  say which server it means. Repository
+  import and CI use the same lookup (`cirun.RepositoryKey`); CI does not take a
+  row that names no server. A stored name that only leaves out the port of the
+  server stays as it is. Azure Pipelines, CircleCI and Jenkins name the
+  repository by its checkout address, often an internal port, and sign no id of
+  the code host. Their pipeline keys and trust rules leave the port out, a
+  pipeline stays on the asset it reports to, and a new one takes the only row
+  with that path on the host whatever its port. With two such rows the port
+  decides, and one that fits neither gets a new asset. Limit: two real servers
+  on one host that have the same path share one asset for these jobs until
+  both are stored. An equal short name or path end is
+  never enough. Adding does not rename the stored asset and only fills in an
+  empty id, path or address.
+  A path that comes back with another id (a repository deleted and made again
+  at the host) stays one asset: the stored id is kept and the asset's history
+  says once for each new id that it changed (attribute `repository_id`).
   The id is bound to the host that vouches for it: CI takes the host from
   the verified issuer (a self-managed GitLab's own host, `github.com` only
   for GitHub's issuer), and import records an id only for a repository whose

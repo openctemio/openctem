@@ -288,6 +288,18 @@ secrets always fail; false positives and approved suppressions are always
 honored, accepted risks until their end date; a scanner that fails to run fails the job. **Warn** mode reports what
 would fail and passes.
 
+**Exceptions and their approvals.** The gate honors an approved exception
+(suppression rule) only when as many people approved it as your organization
+asks today for a finding this serious. Otherwise the finding counts, and its
+message says that an exception matches it but a second approval is missing. Open
+the run in the console with permission to read exceptions to see which one,
+then ask somebody else to approve it. Two things to know:
+
+- A sensor that judges results on its own, without asking the platform, uses
+  the list of approved exceptions as it is and does not check the number of
+  approvals.
+- A finding an exception closed earlier stays closed and does not count.
+
 When a release cannot wait, **Break-glass** lets one commit pass for a limited
 time (at most 7 days) with a reason. It needs the full commit id (40 or 64
 hex characters) and covers exactly that commit; it is audited, and so is each run it lets through. Every
@@ -387,6 +399,7 @@ A job refused for something no rule decides (a replayed token, missing claims, a
 |---|---|
 | `CI_TOKEN_NOT_TRUSTED` (`The CI token was not accepted: the trust configuration accepts only ...`) | The token verified but a rule refused it. On a self-managed issuer the message names the rule and quotes the job's own value that did not match (for a pipeline file, the exact `ci_config_ref_uri` or `job_workflow_ref`, such as `gitlab.example.com/grp/proj//.gitlab-ci.yml@refs/heads/main`); `details.reasons` lists the rule codes. **Recent refused pipelines** shows the same value next to the configuration that refused it, and for a pipeline file or a branch offers to add it (`POST /api/v1/ci/trust-configs/{id}/allow` with the refusal's id, same permission, recent sign-in and audit as editing the configuration) |
 | `CI_TOKEN_NOT_TRUSTED` (`The CI token was not accepted. Check that ...`) | The token did not verify, or no trust configuration has its issuer: a wrong audience or tenant id, an expired token, or an issuer that differs from the configured one (a trailing slash, another host name). These never reach the audit log (anyone can send a token), but the organization keeps a short record per issuer: **Tokens refused before verification** (`GET /api/v1/ci/trust-refusals/unverified`) lists the issuer the token named, the reason, how often and when, and the configured issuer nearest to it with the difference |
+| `CI_TOKEN_AUDIENCE_MISMATCH` | The job's token was made for another audience. **Connections** says so on the connection and shows the right value with **Copy**: put it in the job (GitLab: `id_tokens`, `aud`). A space or a line break pasted together with the organization id does no harm; one inside it does. After 20 such refusals the administrators get the alert "CI jobs refused" |
 | `503 CI_ISSUER_UNAVAILABLE` | The platform could not fetch the CI provider's signing keys. For a self-managed issuer `details.cause` and the message name the class (for GitHub, gitlab.com and other hosted services the job gets a plain retry message and only the organization's record names it): `blocked_address` (the provider's host resolves to a private address the platform does not connect to: a platform administrator opens it under Settings > General > Private networks in the platform console), `dns`, `tls` (a private certificate authority or a wrong certificate), `timeout`, `issuer_mismatch` (the provider's discovery document names another issuer), `http_status`, `key_not_found` (keys just rotated) or `unreachable`. The same cause is shown under Tokens refused before verification. No address is ever named. A trust can also use pasted signing keys instead of fetching them |
 | `CI_TOKEN_UNKNOWN_KEY` | The trust uses pasted signing keys and the token is signed with another key: the provider rotated its keys. Paste its current key document in the trust (**Signing keys**) |
 | `REPORT_OUT_OF_SCOPE` | The report names an asset other than the job's repository |

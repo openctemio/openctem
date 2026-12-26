@@ -1,6 +1,7 @@
 package integration
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -94,10 +95,10 @@ func (s *IntegrationService) ImportSCMRepositories(ctx context.Context, input Im
 		}
 	}
 
-	webHost := ""
+	webHost, provider := "", assetdom.Provider("")
 	if intgID, err := shared.IDFromString(input.IntegrationID); err == nil {
 		if intg, err := s.repo.GetByTenantAndID(ctx, tenantID, intgID); err == nil && intg != nil {
-			webHost = integrationWebHost(intg.Provider(), intg.BaseURL())
+			webHost, provider = integrationWebHost(intg.Provider(), intg.BaseURL()), assetdom.ParseProvider(string(intg.Provider()))
 		}
 	}
 
@@ -116,7 +117,7 @@ func (s *IntegrationService) ImportSCMRepositories(ctx context.Context, input Im
 				"integration_id", input.IntegrationID, "full_name", r.FullName)
 			r = withoutIdentity(r)
 		}
-		created, err := s.upsertRepositoryAsset(ctx, tenantID, r)
+		id, created, err := s.upsertRepositoryAsset(ctx, tenantID, provider, r)
 		if err != nil {
 			s.logger.Warn("failed to import repository",
 				"full_name", r.FullName, "error", err)
@@ -131,10 +132,7 @@ func (s *IntegrationService) ImportSCMRepositories(ctx context.Context, input Im
 
 		// Sync branches (incl. authoritative default) for the imported repo.
 		if branchClient != nil {
-			name, _ := canonicalRepositoryName(r)
-			if ext := s.repositoryNamed(ctx, tenantID, r.FullName, name); ext != nil {
-				s.syncBranches(ctx, branchClient, tenantID, ext.AssetID(), r)
-			}
+			s.syncBranches(ctx, branchClient, tenantID, id, r)
 		}
 	}
 
@@ -206,7 +204,7 @@ func (s *IntegrationService) SyncAllConnectedSCMIntegrations(ctx context.Context
 // RepositoryIdentity finds a repository asset by the code host's immutable
 // repository id and renames it (postgres.RepositoryIdentityRepository).
 type RepositoryIdentity interface {
-	FindRepositoryByProviderID(ctx context.Context, tenantID shared.ID, host, repoID string) (shared.ID, bool, error)
+	RepositoryCandidates(ctx context.Context, tenantID shared.ID, repoIDs, names []string) ([]assetdom.RepositoryCandidate, error)
 	RenameRepositoryAsset(ctx context.Context, tenantID, assetID shared.ID, name string) (bool, error)
 }
 
@@ -246,7 +244,7 @@ func integrationWebHost(provider integrationdom.Provider, baseURL string) string
 	if err != nil || u.Hostname() == "" {
 		return ""
 	}
-	host := strings.ToLower(u.Host)
+	host := cirun.ServerOf(strings.TrimSpace(baseURL)).String()
 	switch host {
 	case "api.github.com":
 		return "github.com"
@@ -268,16 +266,19 @@ func withoutIdentity(r scm.Repository) scm.Repository {
 // A repository a code host lists on another host (a tenant's self-hosted
 // server answering with github.com addresses) is imported without its id
 // (withoutIdentity): the id would otherwise claim the public host's
-// repository of that id. An unknown integration host trusts no address.
+// repository of that id. An unknown integration host trusts no address. An
+// integration address with a port of its own is that server only; one without
+// may be the same server behind another port.
 func repositoryOnHost(r scm.Repository, host string) bool {
 	if host == "" {
 		return false
 	}
-	h, _ := cirun.RepositoryFromURL(r.HTMLURL)
-	if h == "" {
-		h, _ = cirun.RepositoryFromURL(r.CloneURL)
+	at := cirun.ServerOf(r.HTMLURL)
+	if at.Host == "" {
+		at = cirun.ServerOf(r.CloneURL)
 	}
-	return h == "" || strings.EqualFold(h, host)
+	own := cirun.ServerOf("https://" + host)
+	return at.Host == "" || (at.Host == own.Host && (own.Port == "" || !at.PortKnown || at.Port == own.Port))
 }
 
 // upsertRepositoryAsset creates (or refreshes) a repository asset + extension
@@ -285,57 +286,39 @@ func repositoryOnHost(r scm.Repository, host string) bool {
 //
 // One repository is one asset, keyed by the code host and its immutable
 // repository id: the asset is found by that id first (a renamed or
-// transferred repository, or one CI reported first), then by full name (an
-// asset imported before), then by its host/path name (created by CI). A new
-// asset is named host/path, and an existing one is renamed to it when the
-// name is free.
-func (s *IntegrationService) upsertRepositoryAsset(ctx context.Context, tenantID shared.ID, r scm.Repository) (bool, error) {
+// transferred repository, or one CI reported first), then by its full path on
+// that server, as an added repository is (cirun.RepositoryKey). A new asset is
+// named host/path, with the port of a server that has its own, and an existing
+// one is renamed to it when the name is free and more than the port differs.
+func (s *IntegrationService) upsertRepositoryAsset(ctx context.Context, tenantID shared.ID, provider assetdom.Provider, r scm.Repository) (id shared.ID, created bool, err error) {
 	visibility := assetdom.RepoVisibilityPublic
 	if r.IsPrivate {
 		visibility = assetdom.RepoVisibilityPrivate
 	}
-	canonical, host := canonicalRepositoryName(r)
-	refresh := func(ext *assetdom.RepositoryExtension) (bool, error) {
+	key := hostKey(provider, r)
+	refresh := func(ext *assetdom.RepositoryExtension) (shared.ID, bool, error) {
 		applyRepoFields(ext, r, visibility)
 		if err := s.repoExtRepo.Update(ctx, ext); err != nil {
-			return false, fmt.Errorf("update repository extension: %w", err)
+			return shared.ID{}, false, fmt.Errorf("update repository extension: %w", err)
 		}
-		s.renameToCanonical(ctx, tenantID, ext.AssetID(), canonical)
-		return false, nil
+		s.renameToCanonical(ctx, tenantID, ext.AssetID(), key)
+		return ext.AssetID(), false, nil
 	}
 
-	if s.repoIdentity != nil && canonical != "" && r.ID != "" {
-		id, found, err := s.repoIdentity.FindRepositoryByProviderID(ctx, tenantID, host, r.ID)
-		if err != nil {
-			return false, err
-		}
-		if found {
-			if ext, _ := s.repoExtRepo.GetByAssetID(ctx, id); ext != nil {
-				return refresh(ext)
-			}
-		}
+	stored, name, err := s.storedRepository(ctx, tenantID, key)
+	if err != nil {
+		return shared.ID{}, false, err
 	}
-	// Dedup by full name within the tenant — refresh metadata if it exists.
-	if existing, _ := s.repoExtRepo.GetByFullName(ctx, tenantID, r.FullName); existing != nil {
-		return refresh(existing)
-	}
-	name := r.FullName
-	if canonical != "" {
-		name = canonical
-		// A repository CI reported first is already an asset of that name.
-		if a, err := s.assetRepo.GetByName(ctx, tenantID, canonical); err == nil && a != nil && a.Type() == assetdom.AssetTypeRepository {
-			if ext, _ := s.repoExtRepo.GetByAssetID(ctx, a.ID()); ext != nil {
-				return refresh(ext)
-			}
-		}
+	if stored != nil {
+		return refresh(stored)
 	}
 
 	a, err := assetdom.NewAssetWithTenant(tenantID, name, assetdom.AssetTypeRepository, assetdom.CriticalityMedium)
 	if err != nil {
-		return false, fmt.Errorf("new repository asset: %w", err)
+		return shared.ID{}, false, fmt.Errorf("new repository asset: %w", err)
 	}
 	if err := s.assetRepo.Create(ctx, a); err != nil {
-		return false, fmt.Errorf("create repository asset: %w", err)
+		return shared.ID{}, false, fmt.Errorf("create repository asset: %w", err)
 	}
 
 	// asset Create may already have inserted a minimal asset_repositories row;
@@ -343,48 +326,86 @@ func (s *IntegrationService) upsertRepositoryAsset(ctx context.Context, tenantID
 	if cur, _ := s.repoExtRepo.GetByAssetID(ctx, a.ID()); cur != nil {
 		applyRepoFields(cur, r, visibility)
 		if err := s.repoExtRepo.Update(ctx, cur); err != nil {
-			return false, fmt.Errorf("update repository extension: %w", err)
+			return shared.ID{}, false, fmt.Errorf("update repository extension: %w", err)
 		}
-		return true, nil
+		return a.ID(), true, nil
 	}
 
 	ext, err := assetdom.NewRepositoryExtension(a.ID(), r.FullName, visibility)
 	if err != nil {
-		return false, fmt.Errorf("new repository extension: %w", err)
+		return shared.ID{}, false, fmt.Errorf("new repository extension: %w", err)
 	}
 	applyRepoFields(ext, r, visibility)
 	if err := s.repoExtRepo.Create(ctx, ext); err != nil {
-		return false, fmt.Errorf("create repository extension: %w", err)
+		return shared.ID{}, false, fmt.Errorf("create repository extension: %w", err)
 	}
-	return true, nil
+	return a.ID(), true, nil
 }
 
-// canonicalRepositoryName is a repository's asset name, its code host and
-// path from its web (else clone) address in lower case
-// ("github.com/acme/api"), and the host; ("", "") without a usable address.
-func canonicalRepositoryName(r scm.Repository) (name, host string) {
-	host, path := cirun.RepositoryFromURL(r.HTMLURL)
-	if host == "" || path == "" {
-		host, path = cirun.RepositoryFromURL(r.CloneURL)
+// hostKey is what identifies a listed repository: its server, path and id.
+func hostKey(provider assetdom.Provider, r scm.Repository) cirun.RepositoryKey {
+	return cirun.NewRepositoryKey(provider, r.ID, r.FullName, r.HTMLURL, r.CloneURL, r.SSHURL)
+}
+
+// storedRepository returns the repository of the tenant that the key names,
+// nil and the name to store it under when there is none. Without the lookup by identity it is found by name.
+func (s *IntegrationService) storedRepository(ctx context.Context, tenantID shared.ID, key cirun.RepositoryKey) (*assetdom.RepositoryExtension, string, error) {
+	if s.repoIdentity == nil {
+		return s.repositoryNamed(ctx, tenantID, key.Path, key.NewName(nil)), key.NewName(nil), nil
 	}
-	if host == "" || path == "" {
-		return "", ""
+	c, name, err := s.repositoryOfKey(ctx, tenantID, key)
+	if c == nil || err != nil {
+		return nil, name, err
 	}
-	return assetdom.NormalizeName(host+"/"+path, assetdom.AssetTypeRepository, ""), host
+	ext, err := s.repoExtRepo.GetByAssetID(ctx, c.AssetID)
+	if errors.Is(err, shared.ErrNotFound) {
+		return nil, name, nil
+	}
+	return ext, name, err
+}
+
+// repositoryOfKey looks for the id first: a sync asks for each repository, most
+// are stored with their id, and the lookup by name reads all of them.
+func (s *IntegrationService) repositoryOfKey(ctx context.Context, tenantID shared.ID, key cirun.RepositoryKey) (*assetdom.RepositoryCandidate, string, error) {
+	if ids := key.IDs(); len(ids) > 0 {
+		withID, err := s.repoIdentity.RepositoryCandidates(ctx, tenantID, ids, nil)
+		if err != nil {
+			return nil, "", err
+		}
+		if c := key.MatchID(withID); c != nil {
+			return c, key.NewName(nil), nil
+		}
+	}
+	candidates, err := s.repoIdentity.RepositoryCandidates(ctx, tenantID, key.IDs(), key.Names())
+	if err != nil {
+		return nil, "", err
+	}
+	if c, same := key.Match(candidates); same {
+		return c, key.NewName(nil), nil
+	}
+	return nil, key.NewName(candidates), nil
 }
 
 // renameToCanonical gives an existing repository asset its host/path name
 // when no other asset holds it (best effort: a name held by a duplicate is
 // settled by the duplicate merge).
-func (s *IntegrationService) renameToCanonical(ctx context.Context, tenantID, assetID shared.ID, canonical string) {
-	if s.repoIdentity == nil || canonical == "" {
+func (s *IntegrationService) renameToCanonical(ctx context.Context, tenantID, assetID shared.ID, key cirun.RepositoryKey) {
+	if s.repoIdentity == nil || key.Server.Host == "" {
 		return
 	}
+	canonical := key.NewName(nil)
 	oldName := ""
 	if a, err := s.assetRepo.GetByID(ctx, tenantID, assetID); err == nil && a != nil {
 		oldName = a.Name()
 	}
+	if key.KeepsName(oldName) {
+		return
+	}
 	renamed, err := s.repoIdentity.RenameRepositoryAsset(ctx, tenantID, assetID, canonical)
+	if err == nil && !renamed && key.Server.Port != "" {
+		canonical = key.Name() // the name without the port is taken
+		renamed, err = s.repoIdentity.RenameRepositoryAsset(ctx, tenantID, assetID, canonical)
+	}
 	if err != nil {
 		s.logger.Warn("repository asset not renamed", "asset_id", assetID.String(), "error", err)
 		return
@@ -408,9 +429,10 @@ func applyRepoFields(ext *assetdom.RepositoryExtension, r scm.Repository, visibi
 	if r.ID != "" {
 		ext.SetRepoID(r.ID)
 	}
-	ext.SetCloneURL(r.CloneURL)
-	ext.SetWebURL(r.HTMLURL)
-	ext.SetSSHURL(r.SSHURL)
+	// An address that is not given does not empty the stored one.
+	ext.SetCloneURL(cmp.Or(r.CloneURL, ext.CloneURL()))
+	ext.SetWebURL(cmp.Or(r.HTMLURL, ext.WebURL()))
+	ext.SetSSHURL(cmp.Or(r.SSHURL, ext.SSHURL()))
 	if r.DefaultBranch != "" {
 		ext.SetDefaultBranch(r.DefaultBranch)
 	}
@@ -532,6 +554,9 @@ func (s *IntegrationService) repositoryNamed(ctx context.Context, tenantID share
 func (s *IntegrationService) recordHostDefault(ctx context.Context, tenantID, repositoryID shared.ID, repository, name, from string) {
 	if name == "" || s.branchRepo == nil {
 		return
+	}
+	if err := s.branchRepo.RecordHostDefault(ctx, repositoryID, name); err != nil {
+		s.logger.Warn("default branch of the code host not kept", "repository_id", repositoryID.String(), "error", err)
 	}
 	previous := ""
 	if cur, err := s.branchRepo.GetDefaultBranch(ctx, repositoryID); err == nil && cur != nil {

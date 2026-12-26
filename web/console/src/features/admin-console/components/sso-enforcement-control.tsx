@@ -50,11 +50,12 @@ export function SSOEnforcementControl({
   const ready = !!readiness && readiness.admin_sso_signin && readiness.owner_second_factor
   const credentialCount = readiness ? readiness.api_keys + readiness.connector_grants : 0
 
-  const toggle = async (enforced: boolean) => {
+  const toggle = async (enforced: boolean, revokeNow?: boolean) => {
     setBusy(true)
     try {
-      if (enforced) await setSSOEnforcement(org.id, true, revoke)
-      else await setSSOEnforcement(org.id, false)
+      const result = enforced
+        ? await setSSOEnforcement(org.id, true, revokeNow ?? revoke)
+        : await setSSOEnforcement(org.id, false)
       void refreshState()
       toast.success(
         enforced
@@ -64,6 +65,21 @@ export function SSOEnforcementControl({
               'Password sign-in is allowed again'
             )
       )
+      if (result?.ended?.failed) {
+        toast.warning(
+          t(
+            'admin.ssoEnforcementCard.revokeFailed',
+            'The existing API keys and AI connections were not revoked.'
+          ),
+          {
+            duration: Infinity,
+            action: {
+              label: t('admin.ssoEnforcementCard.revokeAgain', 'Try again'),
+              onClick: () => void toggle(true, true),
+            },
+          }
+        )
+      }
       onChanged()
     } catch (e) {
       toast.error(

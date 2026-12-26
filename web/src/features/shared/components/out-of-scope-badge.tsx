@@ -1,13 +1,14 @@
 'use client'
 
-import { CircleSlash, ScanLine } from 'lucide-react'
+import { CircleSlash, Eye, ScanLine } from 'lucide-react'
 import { useTranslation } from '@/context/i18n-provider'
 import { SignalChip } from '@/components/ui/signal-chip'
-import { outOfScopeReasonLabel } from '@/features/shared/lib/out-of-scope'
+import { outOfScopeReasonLabel, seenAgainReason } from '@/features/shared/lib/out-of-scope'
 
 /**
  * Says how a row's asset stands to the scope: hidden and why (kept, not
- * counted), or only not to be scanned (counted like any other). Nothing when
+ * counted), hidden once but seen again (counted, and a person decides), or
+ * only not to be scanned (counted like any other). Nothing when
  * in scope.
  */
 export function OutOfScopeBadge({
@@ -37,6 +38,24 @@ export function OutOfScopeBadge({
         aria-label={why && compact ? `${label}, ${why.toLowerCase()}` : undefined}
       >
         {compact && why ? why : label}
+      </SignalChip>
+    )
+  }
+  const again = seenAgainReason(kind)
+  if (again) {
+    return (
+      <SignalChip
+        slot="seen-again"
+        icon={Eye}
+        className={className}
+        title={t(
+          'common.outOfScope.seenAgainTooltip',
+          'A source reported this asset again, so its findings count again.'
+        )}
+      >
+        {again === 'archived'
+          ? t('common.outOfScope.archivedSeen', 'Archived, seen again')
+          : t('common.outOfScope.retiredSeen', 'Retired, seen again')}
       </SignalChip>
     )
   }

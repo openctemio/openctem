@@ -55,7 +55,7 @@ func TestExchange_SignedTokenRefusalNamesTheCause(t *testing.T) {
 		mustNotBe string
 	}{
 		{"audience", func(time.Time) map[string]any { return map[string]any{"aud": "openctem"} },
-			VerifyCauseAudience, "audience_mismatch", `aud "openctem"`, ""},
+			VerifyCauseAudience, "audience_mismatch", `has "openctem"`, ""},
 		{"expired", func(n time.Time) map[string]any {
 			return map[string]any{"iat": n.Add(-2 * time.Hour).Unix(), "nbf": n.Add(-2 * time.Hour).Unix(), "exp": n.Add(-time.Hour).Unix()}
 		}, VerifyCauseExpired, "expired", "NTP", ""},
@@ -196,7 +196,7 @@ func TestQuoteClaim(t *testing.T) {
 	}
 	long := strings.Repeat("\u00e9", 200)
 	q := quoteClaim(long)
-	if !utf8.ValidString(q) || utf8.RuneCountInString(q) != 120+3+2 {
+	if !utf8.ValidString(q) || utf8.RuneCountInString(q) != maxQuotedClaim+3+2 {
 		t.Fatalf("quoteClaim long = %d runes, valid %v", utf8.RuneCountInString(q), utf8.ValidString(q))
 	}
 	if q2 := quoteClaim(string([]byte{0xff, 'a'})); q2 != `"a"` {

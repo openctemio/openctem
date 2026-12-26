@@ -175,6 +175,7 @@ func (s *AssetGroupService) CreateAssetGroup(ctx context.Context, input CreateAs
 	if err := s.repo.Create(ctx, group); err != nil {
 		return nil, err
 	}
+	written := group
 
 	if len(assetIDs) > 0 {
 		if _, err := s.repo.AddAssets(ctx, group.ID(), assetIDs); err != nil {
@@ -212,7 +213,14 @@ func (s *AssetGroupService) CreateAssetGroup(ctx context.Context, input CreateAs
 		group.HideOwnerEmail()
 		return group, nil
 	}
-	return view, err
+	if err != nil {
+		// The group is stored, so this is not a failed request. The caller
+		// gets what they wrote, without counts nobody checked for them.
+		s.logger.Error("failed to read a new asset group", "id", group.ID(), "error", err)
+		written.HideOwnerEmail()
+		return written, nil
+	}
+	return view, nil
 }
 
 // GetAssetGroup retrieves an asset group by tenant and ID, as the caller
@@ -675,9 +683,10 @@ func (s *AssetGroupService) AddAssetsToGroup(ctx context.Context, tenantID strin
 		}
 	}
 
-	// Recalculate counts
+	// The members have changed, so counts that fail do not fail the request:
+	// the next change of the group brings them up to date.
 	if err := s.repo.RecalculateCounts(ctx, tid, groupID); err != nil {
-		return err
+		s.logger.Error("failed to recalculate counts", "group_id", groupID, "error", err)
 	}
 
 	// Trigger scope rule reconciliation for asset group membership change (async)
@@ -742,9 +751,10 @@ func (s *AssetGroupService) RemoveAssetsFromGroup(ctx context.Context, tenantID 
 		return err
 	}
 
-	// Recalculate counts
+	// The members have changed, so counts that fail do not fail the request:
+	// the next change of the group brings them up to date.
 	if err := s.repo.RecalculateCounts(ctx, tid, groupID); err != nil {
-		return err
+		s.logger.Error("failed to recalculate counts", "group_id", groupID, "error", err)
 	}
 
 	// Trigger scope rule reconciliation for asset group membership change (async)

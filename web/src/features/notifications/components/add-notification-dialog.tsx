@@ -49,6 +49,7 @@ import { ChannelMessageSettings } from './channel-message-settings'
 import { ChannelGroupingSettings, DEFAULT_GROUPING } from './channel-grouping-settings'
 import { SEVERITY_TEXT_COLORS, type SeverityLevel } from '@/lib/severity-colors'
 import { getErrorMessage } from '@/lib/api/error-handler'
+import { SecretField } from '@/features/shared/components/secret-field'
 
 // Template presets for different use cases
 
@@ -457,9 +458,8 @@ export function AddNotificationDialog({
               {selectedProvider?.id !== 'email' && (
                 <div className="space-y-2">
                   <Label htmlFor="credentials">{selectedProvider?.credentialLabel}</Label>
-                  <Input
+                  <SecretField
                     id="credentials"
-                    type="password"
                     placeholder={selectedProvider?.credentialPlaceholder}
                     {...register('credentials')}
                   />
@@ -517,9 +517,8 @@ export function AddNotificationDialog({
                       <Label htmlFor="smtp_password">
                         {t('notifications.dialog.password', 'Password')}
                       </Label>
-                      <Input
+                      <SecretField
                         id="smtp_password"
-                        type="password"
                         placeholder={t('notifications.dialog.passwordPlaceholder', 'App password')}
                         {...register('smtp_password')}
                       />

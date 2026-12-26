@@ -93,9 +93,12 @@ func TestProposeRefusedForAPIKeyAndMissingPermission(t *testing.T) {
 
 func TestProposeFilesARequestInThePersonsName(t *testing.T) {
 	h, reader, req := newProposeHandler(t, makeScannerFinding(t))
-	// A smuggled tenant id is ignored: the tenant comes from the connection.
+	// A smuggled tenant id is refused: the tenant comes from the connection.
 	args := strings.Replace(proposeFPArgs, `{`, `{"tenant_id":"99999999-9999-9999-9999-999999999999",`, 1)
-	text, isErr := proposeCall(t, h, true, proposePerms, args)
+	if text, isErr := proposeCall(t, h, true, proposePerms, args); !isErr || !strings.Contains(text, "unknown argument") || len(req.got) != 0 {
+		t.Fatalf("a tenant among the arguments: %v %s, %d filed", isErr, text, len(req.got))
+	}
+	text, isErr := proposeCall(t, h, true, proposePerms, proposeFPArgs)
 	if isErr || !strings.Contains(text, `"status":"proposed"`) || !strings.Contains(text, "https://openctem.example/findings/approvals") {
 		t.Fatalf("propose: %v %s", isErr, text)
 	}

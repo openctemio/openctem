@@ -28,8 +28,9 @@ import {
   LOGIN_PATH,
   NEXT_PARAM,
   NO_ORGANIZATION_PAGES,
-  PUBLIC_ROUTES,
   ACCOUNT_HOME_PATH,
+  isPublicRoute,
+  underPrefix,
 } from './config'
 
 /** Reads one cookie's value. */
@@ -39,15 +40,7 @@ export type CookieReader = (name: string) => string | undefined
 // ROUTE CLASSES
 // ============================================
 
-/** `path` is `prefix` or below it (segment boundary). */
-function underPrefix(path: string, prefix: string): boolean {
-  return path === prefix || path.startsWith(`${prefix}/`)
-}
-
-/** A page that opens without a session. */
-export function isPublicRoute(pathname: string): boolean {
-  return PUBLIC_ROUTES.some((route) => underPrefix(pathname, route))
-}
+export { isPublicRoute }
 
 export function isApiRoute(pathname: string): boolean {
   return underPrefix(pathname, API_PREFIX)

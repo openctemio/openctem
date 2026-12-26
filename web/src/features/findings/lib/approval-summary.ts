@@ -138,20 +138,34 @@ export function acceptedRiskSummary(
   return sentences(levelSummary(t, level), tierGroupsText(t, groupTiers(tiers)))
 }
 
-/** Suppression rules: the tiers of both kinds of rule. */
-export function suppressionRuleSummary(t: Translate, { cells, defaults }: SummaryInput): string {
-  const part = (kind: ApprovalKind, label: string) => {
-    const text = tierGroupsText(t, groupTiers(kindTiers(kind, cells, defaults)))
-    return text
-      ? t('findingApprovals.summary.ruleKind', '{kind}: {tiers}', { kind: label, tiers: text })
-      : ''
+/**
+ * Suppression rules: each kind follows the organization's level for the
+ * decision it makes. Under "one person decides" only the classes the
+ * organization made stricter than the platform default are named.
+ */
+export function suppressionRuleSummary(
+  t: Translate,
+  levels: { fpLevel: LevelValue; acceptLevel: LevelValue },
+  { cells, defaults }: SummaryInput
+): string {
+  const part = (kind: ApprovalKind, level: LevelValue, label: string) => {
+    const tiers = kindTiers(kind, cells, defaults, { aboveDefault: level === 'off' })
+    const text = [levelSummary(t, level), tierGroupsText(t, groupTiers(tiers))]
+      .filter(Boolean)
+      .join('; ')
+    return t('findingApprovals.summary.ruleKind', '{kind}: {tiers}', { kind: label, tiers: text })
   }
   return sentences(
     part(
       'rule_false_positive',
+      levels.fpLevel,
       t('findingApprovals.summary.ruleFalsePositive', 'False positive rules')
     ),
-    part('rule_accepted', t('findingApprovals.summary.ruleAccepted', 'Accepted risk rules'))
+    part(
+      'rule_accepted',
+      levels.acceptLevel,
+      t('findingApprovals.summary.ruleAccepted', 'Accepted risk rules')
+    )
   )
 }
 

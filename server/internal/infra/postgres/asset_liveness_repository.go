@@ -480,7 +480,7 @@ func (r *AssetLivenessRepository) CloseGone(ctx context.Context, tenantID shared
 				FROM findings f
 				JOIN assets a ON a.id = f.asset_id AND a.tenant_id = f.tenant_id
 				JOIN asset_liveness gl ON gl.tenant_id = a.tenant_id AND gl.asset_id = a.id AND gl.state = 'gone'
-				WHERE f.tenant_id = $1 AND f.status IN `+livenessOpenStatuses+`
+				WHERE f.tenant_id = $1 AND f.status IN `+livenessOpenStatuses+` AND NOT `+keptOpenSQL("f")+`
 				ORDER BY f.id
 				LIMIT $2
 				FOR UPDATE OF f SKIP LOCKED

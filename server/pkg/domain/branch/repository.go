@@ -2,6 +2,8 @@ package branch
 
 import (
 	"context"
+	"slices"
+	"strings"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/pagination"
@@ -10,10 +12,21 @@ import (
 // Filter defines criteria for filtering branches.
 type Filter struct {
 	RepositoryID *shared.ID // Repository ID (asset_repositories.asset_id)
-	Name         string
+	Name         string     // part of the name, any case
+	ExactName    string     // the whole name, as git compares it
 	Types        []Type
 	IsDefault    *bool
 	ScanStatus   *ScanStatus
+	CanBeDefault bool // leaves out what NeverDefault names
+}
+
+// NotABranch are the prefixes under which results of a pull or merge request,
+// a fork or a tag are recorded.
+var NotABranch = []string{"pull/", "merge-requests/", "fork/", "tag:"}
+
+// NeverDefault reports whether the name cannot be a repository's default branch.
+func NeverDefault(name string) bool {
+	return slices.ContainsFunc(NotABranch, func(p string) bool { return strings.HasPrefix(name, p) })
 }
 
 // ListOptions defines sorting options.
@@ -45,6 +58,10 @@ type Repository interface {
 	// ListByRepository returns all branches for a repository.
 	ListByRepository(ctx context.Context, repositoryID shared.ID) ([]*Branch, error)
 
+	// AttachLastScan reads the last scan of each branch and attaches it
+	// (Branch.SetLastScan). List does it itself.
+	AttachLastScan(ctx context.Context, branches ...*Branch) error
+
 	// GetDefaultBranch returns the default branch for a repository.
 	GetDefaultBranch(ctx context.Context, repositoryID shared.ID) (*Branch, error)
 
@@ -60,6 +77,10 @@ type Repository interface {
 	// host: it never replaces a default an administrator chose. replaced is
 	// false then, and when the branch already is the one default.
 	ReplaceDefaultBranch(ctx context.Context, repositoryID, branchID shared.ID, source DefaultSource) (replaced bool, err error)
+
+	// RecordHostDefault keeps the default branch the code host names beside
+	// the one in use, which a person may have chosen.
+	RecordHostDefault(ctx context.Context, repositoryID shared.ID, name string) error
 
 	// Count returns the number of branches matching the filter.
 	Count(ctx context.Context, filter Filter) (int64, error)

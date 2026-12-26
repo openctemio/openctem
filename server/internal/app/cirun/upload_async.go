@@ -476,7 +476,7 @@ func (s *Service) applyExportSlots(ctx context.Context, run *cirun.Run, body []b
 		Name: "results", Body: bytes.NewReader(body),
 		// Code reports are filed on the run's repository, whatever the file
 		// names; ScopeImported then drops anything still elsewhere.
-		Repository: run.Repository, Branch: run.Branch, CommitSHA: run.CommitSHA,
+		Repository: cirun.NameWithoutPort(run.Repository), Branch: run.Branch, CommitSHA: run.CommitSHA,
 		Mapping: mp,
 		// A CI run may change its repository and nothing else: a recon
 		// directory (hosts, endpoints) is not a CI report.

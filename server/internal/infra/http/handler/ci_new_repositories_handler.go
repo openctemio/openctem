@@ -73,6 +73,9 @@ type CIBlockedRepository struct {
 	Name      string     `json:"name"`
 	BlockedBy string     `json:"blocked_by,omitempty"`
 	BlockedAt *time.Time `json:"blocked_at,omitempty"`
+	// SeenAs is the path the project (the top-level name the group) last
+	// asked under, when it was renamed or moved: the block follows it.
+	SeenAs string `json:"seen_as,omitempty"`
 }
 
 // CINewRepositoriesResponse is an all-projects configuration's new
@@ -142,7 +145,7 @@ func newRepositoriesResponse(list *cirunapp.NewRepositoryList) CINewRepositories
 	index := map[string]int{}
 	for _, row := range list.Rows {
 		if row.State == cirun.NewRepoBlocked {
-			resp.Blocked = append(resp.Blocked, CIBlockedRepository{Kind: row.Kind, Name: row.Name, BlockedBy: row.DecidedBy, BlockedAt: row.DecidedAt})
+			resp.Blocked = append(resp.Blocked, CIBlockedRepository{Kind: row.Kind, Name: row.Name, BlockedBy: row.DecidedBy, BlockedAt: row.DecidedAt, SeenAs: row.SeenAs})
 			continue
 		}
 		if row.Automatic() {
@@ -177,7 +180,7 @@ type CINewRepositoryDecisionRequest struct {
 
 // DecideNewRepositories handles POST /api/v1/ci/trust-configs/{id}/new-repositories/decisions
 // @Summary      Approve, block or unblock new repositories
-// @Description  Approve a project (it joins the configuration's repositories) or a whole group (it joins the owners: every current and future project of the group is admitted with no further approval, and its pending projects are approved at once); block a project or group (refused at once, listed under blocked, reversible; taking its entry out of scope needs access to it, else 403 SCOPE_ENTRY_NEEDS_FULL_ACCESS); unblock. Several items at once. The same permission (ci:write), recent sign-in and audit as changing the configuration, plus an audit record of the decision. Only for a configuration that admits every project.
+// @Description  Approve a project (it joins the configuration's repositories) or a whole group (it joins the owners: every current and future project of the group is admitted with no further approval, and its pending projects are approved at once); block a project or group (refused at once, also after it is renamed or moved, listed under blocked, reversible; taking its entry out of scope needs access to it, else 403 SCOPE_ENTRY_NEEDS_FULL_ACCESS); unblock. Several items at once. The same permission (ci:write), recent sign-in and audit as changing the configuration, plus an audit record of the decision. Only for a configuration that admits every project.
 // @Tags         CI
 // @Accept       json
 // @Produce      json
