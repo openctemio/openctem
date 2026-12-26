@@ -240,7 +240,7 @@ type PreviewScopeExclusionsResponse struct {
 // @Param        body  body      PreviewScopeExclusionsRequest  true  "The exclusions"
 // @Success      200   {object}  PreviewScopeExclusionsResponse
 // @Failure      400   {object}  apierror.Error
-// @Failure      503   {object}  apierror.Error  "SCOPE_EXCLUSION_MATCH_TIMEOUT: counting the matching assets ran out of time; nothing was saved"
+// @Failure      503   {object}  apierror.Error  "SCOPE_EXCLUSION_COUNT_TIMEOUT: counting the matching assets ran out of time"
 // @Security     BearerAuth
 // @Router       /scope/exclusions/bulk/preview [post]
 func (h *ScopeHandler) PreviewBulkExclusions(w http.ResponseWriter, r *http.Request) {

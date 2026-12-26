@@ -74,6 +74,7 @@ type ExclusionAssetsListResponse struct {
 // @Success      200  {object}  ExclusionAssetsListResponse
 // @Failure      400  {object}  apierror.Error
 // @Failure      403  {object}  apierror.Error
+// @Failure      503  {object}  apierror.Error  "SCOPE_EXCLUSION_COUNT_TIMEOUT: counting the matching assets ran out of time"
 // @Security     BearerAuth
 // @Router       /scope/exclusions/assets [get]
 func (h *ScopeHandler) CountExclusionAssets(w http.ResponseWriter, r *http.Request) {

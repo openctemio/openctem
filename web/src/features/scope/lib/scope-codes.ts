@@ -227,6 +227,8 @@ export const SCOPE_ERROR_TEXT = {
     'Your organization already has this scope entry. Find it in the scope list instead of adding it again.',
   SCOPE_EXCLUSION_EXISTS:
     'Your organization already has this exclusion. Find it in the Out of scope list instead of adding it again.',
+  SCOPE_EXCLUSION_COUNT_TIMEOUT:
+    'Counting the matching assets took too long. Try again, or ask for fewer exclusions at once.',
   SCOPE_EXCLUSION_MATCH_TIMEOUT:
     'Counting the matching assets took too long, so nothing was saved. Try again, or use a narrower exclusion.',
   PROVIDER_SHARED_RANGE:

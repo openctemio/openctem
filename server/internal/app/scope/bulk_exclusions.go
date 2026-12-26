@@ -17,6 +17,7 @@ package scope
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -33,6 +34,23 @@ const CodeExclusionMatchTimeout = "SCOPE_EXCLUSION_MATCH_TIMEOUT"
 // time. The count runs before anything is written, so nothing was saved.
 var ErrExclusionMatchTimeout = shared.NewDomainError(CodeExclusionMatchTimeout,
 	"Counting the matching assets took too long, so nothing was saved. Try again, or use a narrower exclusion.", shared.ErrQueryTimeout)
+
+// CodeExclusionCountTimeout is the error code of the same for a request that
+// only reads.
+const CodeExclusionCountTimeout = "SCOPE_EXCLUSION_COUNT_TIMEOUT"
+
+// ErrExclusionCountTimeout is ErrExclusionMatchTimeout where nothing was to be
+// saved: a preview, and the counts of the list.
+var ErrExclusionCountTimeout = shared.NewDomainError(CodeExclusionCountTimeout,
+	"Counting the matching assets took too long. Try again, or ask for fewer exclusions at once.", shared.ErrQueryTimeout)
+
+// readOnly names a count that ran out of time in a request that only reads.
+func readOnly(err error) error {
+	if errors.Is(err, ErrExclusionMatchTimeout) {
+		return ErrExclusionCountTimeout
+	}
+	return err
+}
 
 // MaxBulkExclusions bounds one bulk request (as a bulk add).
 const MaxBulkExclusions = MaxBulkTargets
@@ -287,7 +305,7 @@ func (s *Service) PreviewExclusions(ctx context.Context, tenantID string, items 
 	check := s.newReachCheck(tid, reach)
 	access, err := check.within(ctx, ds)
 	if err != nil {
-		return nil, err
+		return nil, readOnly(err)
 	}
 	for k, i := range at {
 		out[i].ClosingWaits = !out[i].ClosingNeedsFullAccess && access[k] != ChangeAll
@@ -295,7 +313,7 @@ func (s *Service) PreviewExclusions(ctx context.Context, tenantID string, items 
 	}
 	matches, err := s.exclusionMatches.ExclusionMatches(ctx, tid, ds, valid)
 	if err != nil {
-		return nil, err
+		return nil, readOnly(err)
 	}
 	for k, i := range at {
 		if k < len(matches) {

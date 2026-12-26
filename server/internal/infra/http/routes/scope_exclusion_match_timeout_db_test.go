@@ -19,6 +19,10 @@ func (slowMatches) ExclusionMatches(context.Context, shared.ID, *shared.DataScop
 	return nil, scopeapp.ErrExclusionMatchTimeout
 }
 
+func (slowMatches) ExclusionAssetCounts(context.Context, shared.ID, *shared.DataScope, []scopeapp.BulkExclusionItem) ([]scopeapp.ExclusionMatch, error) {
+	return nil, scopeapp.ErrExclusionMatchTimeout
+}
+
 // When counting what an exclusion matches runs out of time, the answer says
 // so (503 and a code), and nothing is saved: not the new exclusion, not one
 // of a bulk request, not the new reason of an existing one.
@@ -39,10 +43,19 @@ func TestScopeExclusionSave_MatchTimeoutSavesNothing_DB(t *testing.T) {
 		{"one", http.MethodPost, "/api/v1/scope/exclusions", `{"exclusion_type":"domain","pattern":"*.example.com","reason":"r","kind":"not_ours"}`},
 		{"many", http.MethodPost, "/api/v1/scope/exclusions/bulk", `{"reason":"r","kind":"not_ours",` + items + `}`},
 		{"change", http.MethodPut, "/api/v1/scope/exclusions/" + kept, `{"reason":"after","kind":"not_ours"}`},
-		{"preview", http.MethodPost, "/api/v1/scope/exclusions/bulk/preview", `{` + items + `}`},
 	} {
 		body := h.expect(owner, c.method, c.path, c.body, http.StatusServiceUnavailable)
 		if !strings.Contains(body, `"code":"`+scopeapp.CodeExclusionMatchTimeout+`"`) || !strings.Contains(body, "nothing was saved") {
+			t.Errorf("%s: %s", c.name, body)
+		}
+	}
+	// A request that only reads does not speak of saving.
+	for _, c := range []struct{ name, method, path, body string }{
+		{"preview", http.MethodPost, "/api/v1/scope/exclusions/bulk/preview", `{` + items + `}`},
+		{"counts", http.MethodGet, "/api/v1/scope/exclusions/assets?ids=" + kept, ""},
+	} {
+		body := h.expect(owner, c.method, c.path, c.body, http.StatusServiceUnavailable)
+		if !strings.Contains(body, `"code":"`+scopeapp.CodeExclusionCountTimeout+`"`) || strings.Contains(body, "saved") {
 			t.Errorf("%s: %s", c.name, body)
 		}
 	}

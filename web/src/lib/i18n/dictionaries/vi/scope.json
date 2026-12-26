@@ -380,6 +380,7 @@
   "scope.error.SCOPE_ENTRY_CHANGED": "Có người khác vừa thay đổi mục này nên thay đổi của bạn chưa được lưu. Bạn đang thấy trạng thái hiện tại. Hãy kiểm tra rồi thực hiện lại nếu vẫn cần.",
   "scope.error.SCOPE_ENTRY_EXISTS": "Tổ chức của bạn đã có mục phạm vi này. Hãy tìm nó trong danh sách phạm vi thay vì thêm lại.",
   "scope.error.SCOPE_ENTRY_NEEDS_FULL_ACCESS": "Muốn thay đổi mục này cần quyền xem mọi tài sản.",
+  "scope.error.SCOPE_EXCLUSION_COUNT_TIMEOUT": "Đếm tài sản khớp mất quá lâu. Hãy thử lại, hoặc xem ít loại trừ hơn mỗi lần.",
   "scope.error.SCOPE_EXCLUSION_EXISTS": "Tổ chức của bạn đã có loại trừ này. Hãy tìm nó trong danh sách Ngoài phạm vi thay vì thêm lại.",
   "scope.error.SCOPE_EXCLUSION_MATCH_TIMEOUT": "Đếm tài sản khớp mất quá lâu nên chưa lưu gì. Hãy thử lại, hoặc dùng loại trừ hẹp hơn.",
   "scope.error.SCOPE_REQUEST_DELETE_INSTEAD": "Mục này đang chờ duyệt. Hãy xóa nó để rút lại yêu cầu.",

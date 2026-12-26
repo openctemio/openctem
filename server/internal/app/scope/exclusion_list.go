@@ -147,7 +147,7 @@ func (s *Service) CountExclusionAssets(ctx context.Context, tenantID string, ids
 	}
 	matches, err := counter.ExclusionAssetCounts(ctx, tid, ds, items)
 	if err != nil {
-		return nil, err
+		return nil, readOnly(err)
 	}
 	for i, m := range matches {
 		out[i].Assets, out[i].Sample, out[i].OpenFindings, out[i].ClosedFindings = m.Matched, m.Sample, m.OpenFindings, m.ClosedFindings

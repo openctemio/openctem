@@ -57,8 +57,8 @@ an inventory of 200,000 assets.
 - **R15.** With 200,000 assets, 5,000 rules and one rule that takes out 30,000 assets, the counts of a page of 25 rules
   arrive within 5 seconds and the list itself within 500 milliseconds on the reference machine.
 
-- **R16.** When counting what an exclusion matches runs out of time (15 seconds), saving or previewing it answers that
-  the count took too long, and nothing is saved.
+- **R16.** When counting what an exclusion matches runs out of time (15 seconds), saving it answers that the count
+  took too long and nothing was saved. A preview and the counts of the list say only that it took too long.
 
 ## Acceptance scenarios
 
@@ -90,6 +90,7 @@ an inventory of 200,000 assets.
    - Given a count that does not finish in time
    - When a person adds "Not ours" for one name or for many, or changes an exclusion to "Not ours"
    - Then the answer is `503 SCOPE_EXCLUSION_MATCH_TIMEOUT`, no exclusion is added and the existing one is unchanged
+   - And a preview or the counts of the list answer `503 SCOPE_EXCLUSION_COUNT_TIMEOUT`, without a word about saving
 
 ## Permissions and isolation
 
