@@ -125,6 +125,7 @@
   "assistant.settings.invalid": "Enter whole numbers: limits from 0 to 100,000, days from 1 to 365.",
   "assistant.settings.keepPrompts": "Keep the masked text sent to the AI provider",
   "assistant.settings.limitHint": "Per person; 0 is unlimited. Conversations are private to each person, administrators included.",
+  "assistant.settings.off": "Off: nobody can ask until it is turned on here.",
   "assistant.settings.retention": "Keep conversations (days)",
   "assistant.settings.saved": "Saved",
   "assistant.settings.title": "Assistant",

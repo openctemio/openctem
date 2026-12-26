@@ -125,6 +125,7 @@
   "assistant.settings.invalid": "Nhập số nguyên: giới hạn từ 0 đến 100.000, số ngày từ 1 đến 365.",
   "assistant.settings.keepPrompts": "Giữ văn bản đã che gửi tới nhà cung cấp AI",
   "assistant.settings.limitHint": "Tính theo từng người; 0 là không giới hạn. Cuộc trò chuyện là riêng tư của từng người, kể cả với quản trị viên.",
+  "assistant.settings.off": "Đang tắt: không ai hỏi được cho đến khi bật lại ở đây.",
   "assistant.settings.retention": "Giữ cuộc trò chuyện (ngày)",
   "assistant.settings.saved": "Đã lưu",
   "assistant.settings.title": "Trợ lý",
