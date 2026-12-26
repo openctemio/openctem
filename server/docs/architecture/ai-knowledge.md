@@ -16,6 +16,8 @@ not knowledge; they reach the model through the bundle.
 | Team visibility and data class, lexical retrieval as the AI agent | shipped |
 | Retrieval in built-in single-shot runs, `kb:<n>` citations, retrieval record, `Sources:` line | shipped |
 | Console: Settings > AI > Knowledge sources | shipped |
+| Drafts, sending, approving, moving, renaming and restoring one file at a time (API) | shipped |
+| Page for writing documents ([spec](../specs/ai-knowledge-workspace.md)) | planned |
 | Retrieval tools for AI workers, decision memory, skills, platform packs, URL and Git sources | planned |
 | Vector retrieval | planned, only when measured |
 
@@ -26,13 +28,15 @@ ai_knowledge_sources        tenant, name, visibility (organization | teams), dat
                             status (pending | approved | rejected | disabled), decided_by, self_approved
 ai_knowledge_source_teams   the teams of a team source (trigger: same organization)
 ai_knowledge_documents      one version per row: lineage_id, version, status (pending | approved | rejected |
-                            superseded), quarantined + reason, content_sha256; one approved version per lineage
+                            superseded), quarantined + reason, content_sha256; one approved version per lineage;
+                            content (exact text), authors, rejected_reason, approved_digest
+ai_knowledge_drafts         at most one per lineage: folder, title, content_enc (encrypted), revision, authors
 ai_knowledge_chunks         ordinal, title (heading path), body, search tsvector ('simple'), trigram on title
 ai_run_knowledge            run, ordinal, chunk, document, source, version_digest, score, cited (no text)
 ai_runs                     + retrieval_mode, retrieval_index
 ```
 
-Migration `20261031065120_ai_knowledge`. Every table carries `tenant_id` with a cascade and the tenant RLS policy;
+Migrations `20261031065120_ai_knowledge` and `20261226082028_ai_knowledge_drafts`. Every table carries `tenant_id` with a cascade and the tenant RLS policy;
 children reference parents by `(id, tenant_id)`.
 
 ## Lifecycle
@@ -49,6 +53,27 @@ stateDiagram-v2
 
 A document version is added `pending`. Approving the source approves its pending versions and supersedes the versions
 they replace. A quarantined version needs `acknowledge_quarantine`.
+
+## Files and drafts
+
+A file is a document with all its versions (its lineage). The rules are in the
+[spec](../specs/ai-knowledge-workspace.md); what holds them:
+
+- **A draft has no chunks**, so retrieval cannot find it. Its text is encrypted (`content_enc`, in the key rotation)
+  and opened only for people who may read it: members of the folder's teams, its writers and the owner.
+- **One writer at a time.** A save names the revision it read; another one answers `409 AI_KNOWLEDGE_DRAFT_CHANGED`
+  with who saved and when.
+- **Approval names one version**, checked with its authors under the folder's lock. Everybody who wrote in it, and
+  whoever moved the file, is an author for the second-person rule.
+- **Approval is for the exact text.** `approved_digest` covers folder, name, text and chunks (`knowledgeDigestSQL`). The
+  approver sends the digest that came with the text they read; retrieval computes it again for the passages it chose
+  and serves nothing else. It is a plain hash: it catches a changed row, not somebody who can write to the database and
+  computes a matching one.
+- **Approving a whole folder** (`POST .../sources/{id}/approve`) records the digests of what waits at that moment; it
+  cannot say what the person read.
+- **Moving ends the approval.** The version in use waits again in the new folder. A new name is part of the text and
+  is approved with it.
+- A version from before the text was kept is rebuilt from its sections and says so.
 
 ## Retrieval
 
@@ -79,6 +104,9 @@ model call and the cited flags after.
 |---|---|
 | `GET /api/v1/ai/knowledge/sources`, `GET .../sources/{id}` | `ai_knowledge:read` |
 | `POST .../sources`, `PATCH .../sources/{id}`, `POST .../sources/{id}/reject`, `.../disable`, `.../documents`, `DELETE .../documents/{id}`, `POST .../preview` | `ai_knowledge:manage` |
+| `GET .../files`, `GET .../files/{id}`, `GET .../files/{id}/versions/{version_id}`, `GET .../sources/{id}/readers` | `ai_knowledge:read` (without `manage`: only text in use) |
+| `POST .../files`, `PUT`, `DELETE .../files/{id}/draft`, `POST .../files/{id}/{send,rename,move,restore,reject}`, `DELETE .../files/{id}` | `ai_knowledge:manage` |
+| `POST .../files/{id}/approve` | `ai_knowledge:manage` + re-verification when the organization requires it |
 | `DELETE .../sources/{id}`, `POST .../sources/{id}/approve` | `ai_knowledge:manage` + re-verification when the organization requires it |
 | `GET /api/v1/ai/runs/{id}` | unchanged; adds `retrieval_mode` and `knowledge[]` |
 
