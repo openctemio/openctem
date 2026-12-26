@@ -643,8 +643,15 @@ func TestAssistant_CancelAndLimits(t *testing.T) {
 		if status, body := r.call(r.tokens["admin"], http.MethodPost, "/api/v1/assistant/conversations/"+conv+"/messages", `{"question":"q"}`); status != http.StatusForbidden {
 			t.Fatalf("ask while off = %d %s", status, body)
 		}
-		if status, body := r.call(r.tokens["admin"], http.MethodGet, "/api/v1/assistant/status", nil); status != http.StatusOK || !strings.Contains(body, `"assistant_off"`) || !strings.Contains(body, `"can_configure":true`) {
+		if status, body := r.call(r.tokens["admin"], http.MethodGet, "/api/v1/assistant/status", nil); status != http.StatusOK || !strings.Contains(body, `"assistant_off"`) || !strings.Contains(body, `"can_configure":true`) || !strings.Contains(body, `"offer_setup":true`) {
 			t.Fatalf("status = %d %s", status, body)
+		}
+		if status, body := r.call(r.tokens["member"], http.MethodGet, "/api/v1/assistant/status", nil); status != http.StatusOK || strings.Contains(body, "offer_setup") {
+			t.Fatalf("setting up is offered to a member: %d %s", status, body)
+		}
+		r.exec(`UPDATE tenant_ai_settings SET assistant = '{"enabled":false,"updated_at":"2027-01-01T00:00:00Z"}' WHERE tenant_id = $1`, r.tenantA.String())
+		if status, body := r.call(r.tokens["admin"], http.MethodGet, "/api/v1/assistant/status", nil); status != http.StatusOK || strings.Contains(body, "offer_setup") {
+			t.Fatalf("setting up is offered after an administrator chose off: %d %s", status, body)
 		}
 	})
 }

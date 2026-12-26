@@ -6,4 +6,5 @@
 - Each way a question can fail has its own code, and says whether the question counted. A failure of the AI provider does not count.
 - The filter of the open findings list can be sent with a question. A text typed into the search is refused.
 - The names of sensors and scans are masked before they reach the AI provider.
+- The status tells an administrator that AI or the assistant is not set up yet (`offer_setup`), unless an administrator chose to leave it off.
 - Docs: server/docs/architecture/ai-assistant.md
