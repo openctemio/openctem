@@ -36,7 +36,7 @@ func TestNegotiateProtocol(t *testing.T) {
 func TestProtocolHeader(t *testing.T) {
 	for header, want := range map[string]bool{"": true, "2024-11-05": true, "2025-03-26": true, "2025-06-18": true, "2025-11-25": true,
 		"2031-01-01": false, "x\r\ny": false} {
-		r := httptest.NewRequest(http.MethodPost, "/api/v1/mcp", nil)
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/mcp", nil)
 		if header != "" {
 			r.Header[http.CanonicalHeaderKey(mcpProtocolHeader)] = []string{header}
 		}
