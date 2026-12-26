@@ -36,7 +36,7 @@ There is no per-exposure manual tag. To change an exposure's code, correct the i
 |---|---|---|
 | `CTEM-DOM-1` | `lookalike_domain` | `details.technique` is one of omission, repetition, transposition, replacement, insertion, hyphenation, bitflip, tld (`lookalike_technique`) |
 | `CTEM-DOM-2` | `lookalike_domain` | `details.technique` is homoglyph (`lookalike_technique`) |
-| `CTEM-CRD-1` | `credential_leaked` | `details.source_type` is a public dump (data_breach, dark_web, paste_site, underground_forum) and `details.classification` is internal (`credential_dump`) |
+| `CTEM-CRD-1` | `credential_leaked` | `details.source_type` is a public dump (data_breach, dark_web, paste_site, underground_forum, combolist) and `details.classification` is internal (`credential_dump`) |
 | `CTEM-CRD-2` | `credential_leaked` | same sources, classification vendor (`credential_dump`) |
 | `CTEM-EXP-6` | port_open, service_detected, web_interface_exposed, api_exposed, mcp_server_exposed | the linked asset is internet-facing and its scope is vendor (`asset_scope`) |
 | `CTEM-EXP-5` | same | internet-facing, scope shadow (`asset_scope`) |

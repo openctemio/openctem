@@ -134,6 +134,8 @@ type Service struct {
 	counter Counter
 	changes ChangeReader
 	results ResultPolicyReader
+	scans   ScanModeReader
+	floor   MFAFloorApplier
 	now     func() time.Time
 }
 
@@ -141,6 +143,19 @@ type Service struct {
 // policy reader of the switches (nil: listed without them).
 func (s *Service) SetSwitchSources(changes ChangeReader, results ResultPolicyReader) {
 	s.changes, s.results = changes, results
+}
+
+// MFAFloorApplier returns the settings as they apply under the platform's
+// two-factor floor (*tenant.TenantService).
+type MFAFloorApplier interface {
+	ApplyMFAFloor(ctx context.Context, in *tenant.Settings) (*tenant.Settings, tenant.MFAFloor)
+}
+
+// SetPlatformPolicies wires what the platform administrator may enforce over
+// the organization's own settings, so the overview shows the values in force
+// (nil: the settings decide).
+func (s *Service) SetPlatformPolicies(scans ScanModeReader, floor MFAFloorApplier) {
+	s.scans, s.floor = scans, floor
 }
 
 // NewService returns the service. A nil dependency omits the checks that
@@ -163,7 +178,11 @@ func (s *Service) Get(ctx context.Context, tenantID shared.ID) (*Overview, error
 			return nil, fmt.Errorf("load organization: %w", err)
 		}
 		all := t.TypedSettings()
-		settings, sec = &all, &all.Security
+		settings = &all
+		if s.floor != nil {
+			settings, _ = s.floor.ApplyMFAFloor(ctx, settings)
+		}
+		sec = &settings.Security
 	}
 	var counts *Counts
 	if s.counter != nil {
@@ -192,7 +211,16 @@ func (s *Service) Get(ctx context.Context, tenantID shared.ID) (*Overview, error
 			}
 			stored, mode = st, m
 		}
-		out.Switches = Switches(*settings, stored, mode, changes, now)
+		var scan *ScanMode
+		if s.scans != nil {
+			// An unreadable policy fails the overview: "off" would be a guess.
+			m, src, _, err := s.scans.EffectiveMode(ctx, tenantID)
+			if err != nil {
+				return nil, fmt.Errorf("read scan approval mode: %w", err)
+			}
+			scan = &ScanMode{Mode: m, Source: src}
+		}
+		out.Switches = Switches(*settings, scan, stored, mode, changes, now)
 	}
 	return out, nil
 }

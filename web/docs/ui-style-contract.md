@@ -73,7 +73,7 @@ scripts/kit-restyle.mjs --files`); the count may only go down.
   learn otherwise (`hint-text.test.tsx` fails on `decoration-dotted`; the
   layout matrix's `dottedLink` reports a dotted underline, or a dotted bottom
   border on inline text, on the rendered page).
-- Icon-only buttons are squares at every size (`icon`, `icon-sm`, `icon-seg`, `xs`, or
+- Icon-only buttons are squares at every size (`icon`, `icon-sm`, `icon-seg`, `icon-corner`, `xs`, or
   `iconOnlyBelow` when the label shows only from a width up), in the tenant
   app and the platform console (`console/src`);
   `src/components/ui/__tests__/icon-button-guard.test.ts` and the page-rhythm
@@ -449,7 +449,7 @@ tab icons, strip rules, chips, empty pagination, name column width).
 
 ### Graph pages
 
-Attack paths, Exposure chains and Exploration use `src/components/graph-page`:
+The paths to one asset (`/attack-paths?target=`) and Exploration use `src/components/graph-page`:
 
 - **Order**: the title row (`PageHeader`, with the Graph | List view switch and the page's primary action), one
   `GraphToolbar` (filters at the start; `GraphLegend`, `GraphNote` and other canvas actions at the end), then the
@@ -606,8 +606,8 @@ reference.
 - No cross-customer or industry benchmarks: a self-hosted platform has no
   honest population to compare with. Compare with the tenant's own trend or
   target.
-- Graph analytics (attack paths, exposure chains) lead with a ranked list of
-  choke points (paths × critical assets); the graph is one click away.
+- Graph analytics (attack paths) lead with a ranked list of the assets at risk;
+  the graph of one asset is one click away.
 - Colour a number only when it is a problem **and** greater than zero
   (`tone="danger"` / `text-destructive`). A zero is never coloured.
 
@@ -1326,6 +1326,13 @@ Every settings page is built from the same parts (`@/features/shared`):
   changes asks first. Never a save button per field. A setting that applies
   the moment it is switched does not use the bar: it says that it applies at
   once and confirms when it loosens protection.
+- **`SettingsSaveScope`** goes around the sections of a page that has more than
+  one save bar, or tabs: the sections keep their own `SettingsSaveBar` (with a
+  `label`) and the page shows one. Its tabs' panels take `keep`, so a tab keeps
+  its typed text. Save goes through the sections one at a time and stops at the
+  first that fails or is answered No; one wrong value saves nothing and is shown.
+  A section's `onSave` answers true once it is stored; a save that asks first uses
+  `useSaveQuestion`; `check` names what is missing.
 - **`DangerZone`** is the last section, with one `DangerZoneItem` row per
   action: a ghost button with a destructive icon, a destructive
   `ConfirmDialog`, `typeToConfirm` for what cannot be undone. The red is on
@@ -1794,8 +1801,13 @@ The shared pieces are in `src/features/shared/components/forms/`.
   `components/ui/reason-needed.tsx`). `silent-disabled-submit.test.ts` keeps new buttons on this rule. An example
   value in an empty field goes through `useExamplePlaceholder` ("e.g. semgrep"), never a bare literal
   (`placeholder-hints.test.ts`).
-- **Leaving with unsaved changes.** A dialog form asks before it closes (`dirty` on `FormDialog`, or
-  `useDiscardPrompt`): Keep editing, Discard, and Keep as draft where the form keeps a draft. A page form renders
+- **Leaving with unsaved changes.** A dialog or sheet closed by Escape, a click outside or the X asks before
+  typed text is lost (`unsaved-guard`, built into `DialogContent` and `SheetContent`), and only then. Cancel is a
+  decision: it closes at once. A form that knows of changes no field shows (chips, a step out of sight, a draft)
+  passes `dirty` to `FormDialog`, or uses `useDiscardPrompt` with `guardUnsaved={false}` on the content: Keep
+  editing, Discard, and Keep as draft where the form keeps a draft. A search field in a dialog is
+  `type="search"` or `role="searchbox"`, so a search text never asks. A dialog that saves a field and stays
+  open calls `markSaved(field, sent)` (`lib/unsaved-input`) when the save succeeded. A page form renders
   `LeaveGuard`: the browser asks on reload or close, and an in-app link is held until the person chooses. A
   settings form gets the same from `SettingsSaveBar`.
 
@@ -1819,6 +1831,15 @@ sites pass nothing for them.
 | Tooltips    | Open after 400 ms of rest, 100 ms to the next one; never the only place information lives.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | Motion      | No open or close animation under reduced motion.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | Fixed align | Only the shell's design-fixed menus pass `align` (`floating-align-guard.test.ts` lists them).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+
+**The lower right corner.** One thing floats there: the assistant's button, and
+its window once opened (`features/assistant/components/assistant-corner.tsx`).
+They lie above the page and its pinned bars, and under the top bar, dialogs,
+drawers and menus. A bar pinned to the bottom of a page (a save bar, the bar of
+selected rows) calls `useCornerBar(ref, shown)` from
+`components/ui/corner-clearance.ts`: button and window then rise above it when
+they would touch. No page sets an offset of its own. `Main` keeps room under the
+last row and the toaster stands beside the corner, both from the same module.
 
 #### Action menus: `ActionMenu`
 

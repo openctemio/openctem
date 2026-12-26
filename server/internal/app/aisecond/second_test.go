@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/openctemio/openctem/server/internal/app/aibundle"
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	"github.com/openctemio/openctem/server/internal/infra/llm"
 	"github.com/openctemio/openctem/server/pkg/aimask"
@@ -65,7 +66,7 @@ func TestPrompt_HoldsNoFreeText(t *testing.T) {
 	if strings.Contains(p, "SAID") {
 		t.Errorf("free text in the prompt:\n%s", p)
 	}
-	for _, want := range []string{"tests/fixtures/file.py", "semgrep", "x = 1", `"ok"`, "reachable from the internet: false"} {
+	for _, want := range []string{"tests/fixtures/file.py", "semgrep", "x = 1", `"ok"`, "Reachable from the internet: not known"} {
 		if !strings.Contains(p, want) {
 			t.Errorf("%q is missing in:\n%s", want, p)
 		}
@@ -211,5 +212,29 @@ func TestPrompt_CodeWithoutCredentials(t *testing.T) {
 	}))
 	if strings.Contains(p, "48151623421108") || !strings.Contains(p, "8080") {
 		t.Errorf("prompt:\n%s", p)
+	}
+}
+
+// The second question gets the facts of the finding's page, and no word of the
+// reason, which people can write.
+func TestPrompt_PlatformFacts(t *testing.T) {
+	r := request(t, func(f *vulnerability.Finding) {
+		f.SetIsInKEV(true)
+		f.SetEPSSScore(0.94)
+		f.SetPriorityClassification(vulnerability.PriorityP0, "SAID-IN-REASON")
+	})
+	r.Asset, r.Ransomware = &aibundle.Asset{Exposure: "public", Criticality: "critical"}, true
+	p := Prompt(r)
+	for _, want := range []string{"Reachable from the internet: reachable (the asset is public)", "Known to be exploited: yes", "Used by ransomware: yes",
+		"0.9400", "P0", "Criticality of the asset: critical"} {
+		if !strings.Contains(p, want) {
+			t.Errorf("%q is missing in:\n%s", want, p)
+		}
+	}
+	if strings.Contains(p, "SAID") || strings.Contains(p, "false") {
+		t.Errorf("free text or a made up no:\n%s", p)
+	}
+	if p := Prompt(request(t, nil)); strings.Contains(p, "exploited") {
+		t.Errorf("nobody said it is not exploited:\n%s", p)
 	}
 }

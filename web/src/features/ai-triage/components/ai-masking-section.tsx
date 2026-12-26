@@ -12,6 +12,7 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { useTranslation } from '@/context/i18n-provider'
 import { SettingsSaveBar } from '@/features/shared/components/settings-save-bar'
+import { useSaveQuestion } from '@/features/shared/lib/use-save-question'
 import { TruncatedText } from '@/features/shared/components/truncated-text'
 import { getErrorMessage } from '@/lib/api/error-handler'
 
@@ -94,7 +95,7 @@ export function AIMaskingSection({ canEdit }: { canEdit: boolean }) {
   const [draft, setDraft] = useState<Draft | null>(null)
   const [term, setTerm] = useState('')
   const [saving, setSaving] = useState(false)
-  const [confirm, setConfirm] = useState(false)
+  const question = useSaveQuestion()
 
   useEffect(() => {
     if (data) setDraft(draftOf(data))
@@ -134,20 +135,21 @@ export function AIMaskingSection({ canEdit }: { canEdit: boolean }) {
       const next = await updateAIMasking(bodyOf(draft))
       await mutate(next, { revalidate: false })
       toast.success(t('settings.ai.masking.saved', 'Data masking saved'))
+      return true
     } catch (err) {
       toast.error(getErrorMessage(err))
+      return false
     } finally {
       setSaving(false)
     }
   }
 
-  const onSave = () => {
-    if (!dirty || saving) return
+  const onSave = async () => {
+    if (!dirty || saving) return false
     if (masksLess(data, draft)) {
-      setConfirm(true)
-      return
+      return question.ask(save)
     }
-    void save()
+    return save()
   }
 
   const disabled = !canEdit || saving
@@ -389,6 +391,7 @@ export function AIMaskingSection({ canEdit }: { canEdit: boolean }) {
 
         {canEdit && (
           <SettingsSaveBar
+            label={t('settings.ai.masking.title', 'Data masking')}
             dirty={dirty}
             saving={saving}
             onSave={onSave}
@@ -400,18 +403,13 @@ export function AIMaskingSection({ canEdit }: { canEdit: boolean }) {
         )}
 
         <ConfirmDialog
-          open={confirm}
-          onOpenChange={setConfirm}
+          {...question.dialog}
           title={t('settings.ai.masking.confirmTitle', 'Mask less?')}
           desc={t(
             'settings.ai.masking.confirmDesc',
             'More of your findings’ real values will reach the AI provider. You may be asked to sign in again. The change is audited.'
           )}
           confirmText={t('settings.ai.masking.confirm', 'Save')}
-          handleConfirm={async () => {
-            await save()
-            setConfirm(false)
-          }}
         />
       </CardContent>
     </Card>

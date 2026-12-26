@@ -44,6 +44,9 @@ export interface DryRunRule {
   name: string
   priority_class: PriorityClass
   conditions: Condition[]
+  /** An edit of this saved rule: the preview compares with the rule in force. */
+  rule_id?: string
+  evaluation_order?: number
 }
 
 interface DryRunSample {
@@ -62,6 +65,8 @@ export interface DryRunResult {
   matched: number
   /** Matches whose class would really change (an older server omits it: then `matched`). */
   changed?: number
+  /** An edit: findings that leave the rule and whose class changes (in `changed`). */
+  released?: number
   /** Matches a platform floor (KEV / validated ⇒ at least P1) keeps above the rule's class. */
   floored: number
   capped: boolean
@@ -85,12 +90,15 @@ type FetchState =
   | { status: 'done'; result: DryRunResult }
 
 /**
- * The preview as the last step of creating a rule: the person sees what the
- * rule changes, then saves it switched off or creates it active.
+ * The preview as the last step of creating or editing a rule: the person sees
+ * what the rule changes, then saves it switched off or puts it in force.
  */
 export interface DryRunDecision {
   saving: boolean
-  onSaveInactive: () => void
+  /** `edit` changes a rule in force, `activate` switches a saved one on. */
+  kind?: 'create' | 'activate' | 'edit'
+  /** Not offered when the rule is in force: that would switch it off. */
+  onSaveInactive?: () => void
   onCreateActive: () => void
 }
 
@@ -110,7 +118,12 @@ export function DryRunDialog({ open, onOpenChange, rule, decision }: DryRunDialo
   // the serialized predicate set so re-opening the same rule doesn't refetch,
   // and an edited in-progress rule does.
   const ruleKey = rule
-    ? JSON.stringify({ conditions: rule.conditions, priority_class: rule.priority_class })
+    ? JSON.stringify({
+        conditions: rule.conditions,
+        priority_class: rule.priority_class,
+        rule_id: rule.rule_id,
+        evaluation_order: rule.evaluation_order,
+      })
     : null
 
   useEffect(() => {
@@ -126,7 +139,7 @@ export function DryRunDialog({ open, onOpenChange, rule, decision }: DryRunDialo
     // reading `rule` keeps the effect's dependencies exact — it re-runs only
     // when the dialog opens or the rule's predicates change, not on every
     // parent render that hands us a new `rule` object identity.
-    const payload = JSON.parse(ruleKey) as Pick<DryRunRule, 'conditions' | 'priority_class'>
+    const payload = JSON.parse(ruleKey) as Omit<DryRunRule, 'name'>
 
     post<DryRunResult>(DRY_RUN_ENDPOINT, payload)
       .then((result) => {
@@ -156,15 +169,20 @@ export function DryRunDialog({ open, onOpenChange, rule, decision }: DryRunDialo
             })}
           </DialogTitle>
           <DialogDescription>
-            {decision
+            {decision?.kind === 'edit'
               ? t(
-                  'prioritization.dryRun.beforeCreate',
-                  'This is what the rule changes as soon as it is active. Nothing is saved yet.'
+                  'prioritization.dryRun.beforeEdit',
+                  'This is what your edit changes. Until you apply it, the saved rule stays in force.'
                 )
-              : t(
-                  'prioritization.dryRun.description',
-                  'Preview the findings this rule would re-classify. No changes are applied.'
-                )}
+              : decision
+                ? t(
+                    'prioritization.dryRun.beforeCreate',
+                    'This is what the rule changes as soon as it is active. Nothing is saved yet.'
+                  )
+                : t(
+                    'prioritization.dryRun.description',
+                    'Preview the findings this rule would re-classify. No changes are applied.'
+                  )}
           </DialogDescription>
         </DialogHeader>
 
@@ -209,15 +227,21 @@ export function DryRunDialog({ open, onOpenChange, rule, decision }: DryRunDialo
           </Button>
           {decision && (
             <>
-              <Button
-                variant="outline"
-                disabled={decision.saving}
-                onClick={decision.onSaveInactive}
-              >
-                {t('prioritization.dryRun.saveInactive', 'Save as inactive')}
-              </Button>
+              {decision.onSaveInactive && (
+                <Button
+                  variant="outline"
+                  disabled={decision.saving}
+                  onClick={decision.onSaveInactive}
+                >
+                  {t('prioritization.dryRun.saveInactive', 'Save as inactive')}
+                </Button>
+              )}
               <Button disabled={decision.saving} onClick={decision.onCreateActive}>
-                {t('prioritization.dryRun.createActive', 'Create and activate')}
+                {decision.kind === 'edit'
+                  ? t('prioritization.dryRun.applyEdit', 'Apply changes')
+                  : decision.kind === 'activate'
+                    ? t('prioritization.dryRun.saveActive', 'Save and activate')
+                    : t('prioritization.dryRun.createActive', 'Create and activate')}
               </Button>
             </>
           )}
@@ -253,7 +277,8 @@ function ResultView({ result, targetClass }: { result: DryRunResult; targetClass
   const { evaluated, open_findings, matched, floored, capped, cap, sample, would_be_distribution } =
     result
   // Only real changes count: a match already at the rule's class moves nothing.
-  const changed = result.changed ?? matched
+  const released = result.released ?? 0
+  const changed = (result.changed ?? matched) - released
   const unchanged = Math.max(matched - changed, 0)
   // Open findings that could not be evaluated (no asset, or a class set by hand).
   const notEvaluated = Math.max(open_findings - evaluated, 0)
@@ -331,6 +356,15 @@ function ResultView({ result, targetClass }: { result: DryRunResult; targetClass
             )}
           </p>
         ) : null}
+        {released > 0 ? (
+          <p className="mt-1 text-xs" data-testid="dry-run-released">
+            {t(
+              'prioritization.dryRun.released',
+              '{count, plural, one {# finding leaves the rule and gets} other {# findings leave the rule and get}} another priority.',
+              { count: released }
+            )}
+          </p>
+        ) : null}
         {floored > 0 ? (
           <p className="text-muted-foreground mt-1 text-xs">
             {t(
@@ -343,7 +377,7 @@ function ResultView({ result, targetClass }: { result: DryRunResult; targetClass
       </div>
 
       {/* Would-be distribution */}
-      {matched > 0 ? (
+      {matched + released > 0 ? (
         <div className="rounded-md border p-4">
           <div className="text-muted-foreground mb-3 text-sm font-medium">
             {t('prioritization.dryRun.distribution', 'Would-be priority distribution')}
@@ -365,14 +399,14 @@ function ResultView({ result, targetClass }: { result: DryRunResult; targetClass
       <div className="space-y-2">
         <div className="flex items-center justify-between text-sm font-medium">
           <span>{t('prioritization.dryRun.samples', 'Sample findings')}</span>
-          {sample.length < changed ? (
+          {sample.length < changed + released ? (
             <span className="text-muted-foreground text-xs font-normal">
               {t(
                 'prioritization.dryRun.sampleShowingChanges',
                 'Showing {shown} of {count, plural, one {# change} other {# changes}}',
                 {
                   shown: sample.length,
-                  count: changed,
+                  count: changed + released,
                 }
               )}
             </span>
