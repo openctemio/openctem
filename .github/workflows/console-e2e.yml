@@ -12,9 +12,22 @@ name: Console E2E
 # and signs in with its authenticator code. Everything listens on 127.0.0.1 of
 # the job and is gone when it ends; the secrets are random per run.
 #
-# When: a pull request (into develop, next or main) or a push to next that
-# changes the console, the shared page checks or this suite; every night on develop; on demand. It is not a required check: a PR
-# that changes the console runs it, and the nightly run is the net under it.
+# The check to require is `Console E2E OK`, never the suite's own job. It always
+# reports:
+#   success  no file the console's suite tests changed, or the suite passed
+#   failure  the suite failed, was cancelled or ran out of time, or the change
+#            detection did (a detection that did not finish proves nothing)
+# A workflow skipped by `paths:` leaves a required check Pending forever, so the
+# workflow always starts and the `changes` job says whether the suite runs.
+#
+# When the suite runs
+#   pull request  into main, develop or next, when it changes something the suite
+#                 tests: output `console` of .github/scripts/scope.sh (the one
+#                 place the paths live), or a CI file this workflow uses
+#   merge queue   the same rule for the queued group
+#   next          the same rule for every push
+#   nightly       always, on develop, and on demand: the net under the rule (a
+#                 server change can break the console without touching any of these files)
 
 on:
   schedule:
@@ -22,46 +35,68 @@ on:
   workflow_dispatch:
   pull_request:
     branches: [main, develop, next]
-    paths:
-      - 'web/console/**'
-      - 'web/playwright.console.config.ts'
-      - 'web/e2e/helpers/page-anatomy.ts'
-      - 'web/e2e/helpers/axe.ts'
-      - 'web/src/features/shared/**'
-      - 'web/src/components/ui/**'
-      - 'web/src/components/layout/**'
-      - 'web/src/lib/i18n/dictionaries/**'
-      - '.github/workflows/console-e2e.yml'
-  # A merge into next runs it too, on the same paths, so a console regression
-  # that lands there is reported without waiting for the nightly run.
   push:
     branches: [next]
-    paths:
-      - 'web/console/**'
-      - 'web/playwright.console.config.ts'
-      - 'web/e2e/helpers/page-anatomy.ts'
-      - 'web/e2e/helpers/axe.ts'
-      - 'web/src/features/shared/**'
-      - 'web/src/components/ui/**'
-      - 'web/src/components/layout/**'
-      - 'web/src/lib/i18n/dictionaries/**'
-      - '.github/workflows/console-e2e.yml'
+  merge_group:
 
+# A newer push to the same PR cancels the older run. Never a queued group: a
+# cancelled required check ejects it.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.event.merge_group.head_sha || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
+  # Service containers pull the CI image mirror (ghcr.io/openctemio/mirror).
+  packages: read
 
 jobs:
+  changes:
+    name: Detect console changes
+    runs-on: ${{ (github.event_name == 'merge_group' && (vars.CI_RUNNER_MERGE || 'ubuntu-latest')) || ((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER_LIGHT) || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          # The nightly run starts from the default branch's workflow file.
+          ref: ${{ github.event_name == 'schedule' && 'develop' || '' }}
+      - id: scope
+        env:
+          EVENT_BEFORE: ${{ github.event.before }}
+          MG_BASE: ${{ github.event.merge_group.base_sha }}
+          MG_HEAD: ${{ github.event.merge_group.head_sha }}
+        run: bash .github/scripts/scope.sh
+      - id: decide
+        env:
+          CONSOLE: ${{ steps.scope.outputs.console }}
+          CI_SELF: ${{ steps.scope.outputs.ci_self }}
+        run: |
+          case "$CONSOLE,$CI_SELF" in
+            true,true | true,false | false,true) run=true ;;
+            false,false) run=false ;;
+            *) echo "::error::scope.sh gave no answer (console=$CONSOLE ci_self=$CI_SELF)"; exit 1 ;;
+          esac
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "suite runs: $run"
+
   console:
     name: Console E2E
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ${{ (github.event_name == 'merge_group' && (vars.CI_RUNNER_MERGE || 'ubuntu-latest')) || ((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER_LIGHT) || 'ubuntu-latest' }}
     timeout-minutes: 30
     services:
       postgres:
-        image: postgres:17-alpine
+        image: ghcr.io/openctemio/mirror/postgres:17-alpine
+        credentials:
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
         env:
           POSTGRES_USER: openctem
           POSTGRES_HOST_AUTH_METHOD: trust
@@ -70,7 +105,10 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U openctem" --health-interval 5s --health-timeout 5s --health-retries 10
       redis:
-        image: redis:7-alpine
+        image: ghcr.io/openctemio/mirror/redis:7-alpine
+        credentials:
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
         ports: ['127.0.0.1:6379:6379']
     env:
       CI: 'true'
@@ -79,6 +117,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ github.event_name == 'schedule' && 'develop' || '' }}
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -129,3 +168,30 @@ jobs:
           name: console-e2e-results
           path: web/test-results-console
           retention-days: 7
+
+  ok:
+    name: Console E2E OK
+    if: always()
+    needs: [changes, console]
+    runs-on: ${{ (github.event_name == 'merge_group' && (vars.CI_RUNNER_MERGE || 'ubuntu-latest')) || ((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER_LIGHT) || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    steps:
+      - name: The suite passed, or was not needed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          RUN: ${{ needs.changes.outputs.run }}
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          if echo "$NEEDS" | jq -e 'to_entries | map(.value.result) | any(. == "failure" or . == "cancelled")' >/dev/null; then
+            echo "::error::a job failed, was cancelled or ran out of time"; exit 1
+          fi
+          if [ "$(echo "$NEEDS" | jq -r '.changes.result')" != success ]; then
+            echo "::error::the change detection did not succeed"; exit 1
+          fi
+          case "$RUN" in
+            true)
+              r="$(echo "$NEEDS" | jq -r '.console.result')"
+              if [ "$r" != success ]; then echo "::error::the suite must run and pass, got: $r"; exit 1; fi ;;
+            false) echo "suite not needed for this change" ;;
+            *) echo "::error::the change detection gave no answer"; exit 1 ;;
+          esac

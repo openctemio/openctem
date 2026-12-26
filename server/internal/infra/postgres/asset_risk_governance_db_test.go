@@ -53,6 +53,18 @@ type riskFixture struct {
 	third shared.ID
 	asvc  *assetapp.AssetService
 	gov   *finding.AssetRiskGovernance
+	prio  *finding.PriorityClassificationService
+}
+
+// noAttackPaths is a tenant whose attack paths are known and empty.
+type noAttackPaths struct{}
+
+func (noAttackPaths) ReachableFromPublic(context.Context, shared.ID) (map[string]bool, error) {
+	return map[string]bool{}, nil
+}
+
+func (noAttackPaths) ReachableForPentest(context.Context, shared.ID) (map[string]bool, error) {
+	return map[string]bool{}, nil
 }
 
 // newRiskFixture wires the asset service and the governance under approval
@@ -76,6 +88,7 @@ func newRiskFixture(t *testing.T, level string) *riskFixture {
 	vsvc.SetApprovalRepository(NewFindingApprovalRepository(pdb))
 	vsvc.SetApprovalNotifier(riskApprovers{fx.other, fx.third, fx.owner, fx.analyst}, nil, nil, "")
 	classifier := finding.NewPriorityClassificationService(fx.repo, assets, fakeEPSSRepo{}, fakeKEVRepo{}, fakeRuleRepo{}, fakeAuditRepo{}, log)
+	fx.prio = classifier
 	fx.asvc = assetapp.NewAssetService(assets, log)
 	// Reads on behalf of a person need the data scope wired (an unwired one
 	// answers not found); the actor here is a tenant administrator.
@@ -198,6 +211,31 @@ func TestAssetRisk_LoweringWaitsForSecondPerson(t *testing.T) {
 	}
 	if n := fx.count(t, `SELECT COUNT(*) FROM assets WHERE id = $1 AND tenant_id = $2`, fx.asset.String(), fx.tenant.String()); n != 1 {
 		t.Fatal("asset vanished")
+	}
+}
+
+// The impact of an edit counts from the proposed exposure, not from the reachability stored with the class.
+func TestAssetRisk_ImpactOfAClassifiedFinding(t *testing.T) {
+	fx := newRiskFixture(t, tenantdom.FPApprovalAll)
+	fx.prio.SetReachabilityOracle(noAttackPaths{})
+	f := fx.create(t, "critical")
+	if _, err := fx.db.ExecContext(t.Context(), `UPDATE findings SET is_reachable = true, reachable_from_count = 1 WHERE id = $1`, f.ID().String()); err != nil {
+		t.Fatal(err)
+	}
+	prev, err := fx.gov.Preview(t.Context(), fx.tenant, fx.asset, fx.analyst, true,
+		asset.PriorityInputs{Exposure: asset.ExposurePrivate, Criticality: asset.CriticalityHigh})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if prev.Impact.P0P1Drops != 1 || prev.Approval == nil || !prev.Approval.Required {
+		t.Errorf("preview: %+v, approval %+v, want one P0/P1 drop that needs a second person", prev.Impact, prev.Approval)
+	}
+	_, held, err := fx.lower(t, fx.analyst, false, "behind the gateway", assetapp.UpdateAssetInput{Exposure: ptr("private")})
+	if err != nil || held == nil {
+		t.Fatalf("held=%v err=%v, want a request", held, err)
+	}
+	if got := fx.exposure(t); got != asset.ExposurePublic {
+		t.Fatalf("exposure %s before the approval, want public", got)
 	}
 }
 

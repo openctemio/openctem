@@ -186,6 +186,10 @@ func (m memory) ForAI(_ context.Context, _ shared.ID, ids []shared.ID) (map[shar
 	return out, nil
 }
 
+func (m memory) CountForAI(context.Context, shared.ID, shared.ID) (int, error) {
+	return len(m.rec.Items), nil
+}
+
 func (m memory) GetMasking(context.Context, shared.ID) (tenant.AIMaskingPolicy, error) {
 	return tenant.AIMaskingPolicy{Evidence: map[tenant.AIConnectionID]tenant.AIEvidenceGrant{m.conn.ID: {}}}, nil
 }

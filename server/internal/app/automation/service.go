@@ -328,6 +328,9 @@ func (s *WorkflowService) UpdateWorkflow(ctx context.Context, input UpdateWorkfl
 				if err := full.ValidateTopology(); err != nil {
 					return nil, err
 				}
+				if err := full.ValidateNoAICircle(); err != nil {
+					return nil, err
+				}
 			}
 			w.Activate()
 			activationChange = "activated"
@@ -528,6 +531,9 @@ func (s *WorkflowService) AddNode(ctx context.Context, input AddNodeInput) (*aut
 	node.SetDescription(input.Description)
 	node.SetUIPosition(input.UIPositionX, input.UIPositionY)
 	node.Config = input.Config
+	if err := s.refuseAICircle(ctx, w.ID, node); err != nil {
+		return nil, err
+	}
 
 	if err := s.nodeRepo.Create(ctx, node); err != nil {
 		return nil, fmt.Errorf("failed to create node: %w", err)
@@ -537,6 +543,21 @@ func (s *WorkflowService) AddNode(ctx context.Context, input AddNodeInput) (*aut
 	}
 
 	return node, nil
+}
+
+// refuseAICircle refuses a new or changed node that makes the automation start
+// itself (automationdom.ValidateNoAICircle).
+func (s *WorkflowService) refuseAICircle(ctx context.Context, workflowID shared.ID, node *automationdom.Node) error {
+	c := node.Config
+	if c.TriggerType != automationdom.TriggerTypeAITriageCompleted && c.TriggerType != automationdom.TriggerTypeAITriageFailed &&
+		c.ActionType != automationdom.ActionTypeTriggerAITriage {
+		return nil
+	}
+	full, err := s.workflowRepo.GetWithGraph(ctx, workflowID)
+	if err != nil {
+		return fmt.Errorf("failed to load workflow graph: %w", err)
+	}
+	return full.ValidateNoAICircle(node)
 }
 
 // UpdateNodeInput represents input for updating a node.
@@ -584,6 +605,9 @@ func (s *WorkflowService) UpdateNode(ctx context.Context, input UpdateNodeInput)
 			return nil, err
 		}
 		node.Config = *input.Config
+		if err := s.refuseAICircle(ctx, input.WorkflowID, node); err != nil {
+			return nil, err
+		}
 	}
 
 	if err := s.nodeRepo.Update(ctx, node); err != nil {
@@ -1000,6 +1024,9 @@ func validateNodeConfigs(configs ...automationdom.NodeConfig) error {
 		return err
 	}
 	if err := automationdom.ValidateRequestConfigs(configs...); err != nil {
+		return err
+	}
+	if err := automationdom.ValidateNoAICircle(configs...); err != nil {
 		return err
 	}
 	return automationdom.ValidateTriggerConfig(configs...)
