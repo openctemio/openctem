@@ -122,11 +122,11 @@ func (h *MCPHandler) addLeftOut(ctx context.Context, tenantID string, a findingL
 	left := map[string]int64{}
 	count := func(kind string, b findingListArgs) error {
 		b.Page, b.Limit = 1, 1
-		res, err := h.listFindings(ctx, tenantID, b)
+		res, _, err := h.queryFindings(ctx, tenantID, b)
 		if err != nil {
 			return err
 		}
-		left[kind], _ = res["total"].(int64)
+		left[kind] = res.Total
 		return nil
 	}
 	if d.compliance {

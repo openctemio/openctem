@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -281,7 +282,7 @@ func (h *MCPHandler) buildTools() []mcpTool {
 			Module:       moduledom.ModuleCompliance,
 			call:         h.toolCompliancePosture,
 		},
-	}, append(h.buildAssetTools(), h.buildPentestTools()...)...)
+	}, slices.Concat(h.buildAssetTools(), h.buildPentestTools(), h.buildTaskTools())...)
 }
 
 // --- tool executors ----------------------------------------------------------
@@ -460,27 +461,38 @@ func (h *MCPHandler) listFindingsAsPage(ctx context.Context, tenantID string, a 
 	return res, h.addLeftOut(ctx, tenantID, a, d, res)
 }
 
-func (h *MCPHandler) listFindings(ctx context.Context, tenantID string, a findingListArgs) (map[string]any, error) {
+// queryFindings runs the findings list as the caller, without what AI
+// applications may not read.
+func (h *MCPHandler) queryFindings(ctx context.Context, tenantID string, a findingListArgs) (pagination.Result[*vulnerability.Finding], *filterspec.Spec, error) {
+	var none pagination.Result[*vulnerability.Finding]
 	q, err := a.values()
 	if err != nil {
-		return nil, err
+		return none, nil, err
 	}
 	spec, err := filterspec.ParseValues(q, vulnerability.FindingFields, filterspec.Options{Unknown: filterspec.UnknownStrict, NoAliases: true})
 	if err != nil {
-		return nil, filterInputError(err)
+		return none, spec, filterInputError(err)
 	}
 	if spec, err = withMCPFilter(ctx, tenantID, querylang.Findings, vulnerability.FindingFields, spec, a.Filter); err != nil {
-		return nil, err
+		return none, spec, err
 	}
 	aiTLPs, err := h.aiAllowedTLPs(ctx, tenantID)
 	if err != nil {
-		return nil, err
+		return none, spec, err
 	}
 	caller := mcpFilterCaller(ctx, tenantID)
 	caller.PentestAIAllowTLP = aiTLPs
 	res, err := h.findings.ListFindingsBySpec(ctx, caller, spec)
 	if err != nil {
-		return nil, filterInputError(err)
+		return none, spec, filterInputError(err)
+	}
+	return res, spec, nil
+}
+
+func (h *MCPHandler) listFindings(ctx context.Context, tenantID string, a findingListArgs) (map[string]any, error) {
+	res, spec, err := h.queryFindings(ctx, tenantID, a)
+	if err != nil {
+		return nil, err
 	}
 	out := make([]mcpFindingDTO, 0, len(res.Data))
 	names := map[string]string{}
