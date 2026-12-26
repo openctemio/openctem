@@ -123,6 +123,30 @@ the host asked about, so it leaves out tasks about findings for a caller who may
 
 The count reads one organization's tasks by when they ended (`idx_commands_run_log_coverage`).
 
+The lookup answers several questions of one caller in one read (`runlog.Service.LookupMany`, up to 500, in their
+order, with the newest match of each kind and the number found). The times asked about may cover at most 90
+days together. This is a sum: overlapping times count once and the time between them does not count, so questions
+may be months apart. The read of the jobs still covers the whole span with the time between; when it holds more
+jobs than one lookup reads, every answer without a match is `not_recorded` with `incomplete`. The route asks one
+question with the same code, so both answer alike:
+
+1. The jobs of the whole span, from the earliest to the latest time asked about, without their targets: one read
+   of the newest 200,000 jobs, in at most 5 seconds. `runlog.WindowJob` decides for each question which of them
+   were in its window and how completely they are recorded.
+2. The recorded matches of all questions: one read by host or address, one by source address. They are read after
+   the jobs: a run log saved in between is then a match, never a recorded job without one.
+3. The targets of the jobs that a question without a match still needs, newest first. `runlog.Matcher` looks each
+   target up among all questions instead of comparing it with each.
+
+At most four lookups run at one time in one API process, two of one organization, as each may hold the jobs of its
+span in memory. One more is not queued: the route answers 429 with `Retry-After` and `details.reason`
+`lookups_running`. The page then keeps loading and asks again at that time, at most three times, before it says that
+many lookups are running and offers Retry.
+
+The limits of one lookup (200,000 targets, 10 seconds) hold for all questions together. When only targets were
+left unread, just the questions whose window has such a job become `incomplete`: without a match the answer is then
+`not_recorded`, which means "not checked in full", never `no`.
+
 - Another organization's run is not found; a lookup only ever reads the caller's organization.
 - Tasks about a finding (retests, validation) follow the runs list: they are left out of a lookup for
   a caller without `findings:read` or with a restricted data scope, and a run about a finding is
