@@ -4,7 +4,7 @@
   "features/access-control/components/group-detail-sheet/add-asset-dialog.tsx": 1,
   "features/access-control/components/group-detail-sheet/bulk-add-assets-dialog.tsx": 1,
   "features/access-control/components/group-detail-sheet/scope-rules-tab.tsx": 1,
-  "features/activity/components/activity-items.tsx": 4,
+  "features/activity/components/activity-items.tsx": 3,
   "features/components/components/component-cells.tsx": 1,
   "features/components/components/dependency-graph.tsx": 1,
   "features/components/components/sbom-import-dialog.tsx": 1,

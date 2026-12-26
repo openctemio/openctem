@@ -356,7 +356,7 @@ export function CommentCard({
         {/* One group: a long name wraps beside the avatar, not under it. */}
         <span className="flex max-w-full min-w-0 items-start gap-2">
           <Avatar className="size-6">
-            <AvatarFallback className="text-[10px] font-medium">
+            <AvatarFallback className="text-cap font-medium">
               {actorInitials(item.actor)}
             </AvatarFallback>
           </Avatar>
