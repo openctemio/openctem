@@ -104,6 +104,9 @@ describe('ClientSetup', () => {
       screen.getByText(new RegExp(`codex mcp add openctem --url ${URL_HERE}`))
     ).toBeInTheDocument()
     expect(screen.queryByText(/claude plugin/)).not.toBeInTheDocument()
+    // Adding the server opens the sign-in page already: a login command after
+    // it would ask a second time and leave two connections.
+    expect(buildSetup(URL_HERE).codex.connect).not.toContain('login')
   })
 
   it('says what was tried and what was not', async () => {

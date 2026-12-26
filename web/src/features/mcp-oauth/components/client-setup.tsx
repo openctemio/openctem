@@ -124,7 +124,7 @@ export function ClientSetup({ endpoint, deviceUrl }: ClientSetupProps) {
     ),
     codex: t(
       'mcp.setup.codex.connect',
-      'Run these in a terminal. The second command opens the sign-in page.'
+      'Run this in a terminal. Codex opens the sign-in page. To sign in again later, run codex mcp login openctem.'
     ),
     cursor: t(
       'mcp.connect.cursor.step',
@@ -143,7 +143,7 @@ export function ClientSetup({ endpoint, deviceUrl }: ClientSetupProps) {
       'Run this in a terminal. Then start gemini and type /mcp auth openctem to sign in.'
     ),
     opencode: t(
-      'mcp.setup.codex.connect',
+      'mcp.setup.opencode.connect',
       'Run these in a terminal. The second command opens the sign-in page.'
     ),
     kiro: t(
