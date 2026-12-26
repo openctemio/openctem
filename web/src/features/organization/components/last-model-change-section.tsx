@@ -25,7 +25,7 @@ export function LastModelChangeSection({ tenantId }: { tenantId: string | undefi
   const [all, setAll] = useState(false)
   if (!change) return null
   const p0Label = t('riskScore.modelChange.p0', 'New P0')
-  const p0Href = `/findings?${new URLSearchParams({ p0_by_scoring_change: String(change.id), state: 'all' })}`
+  const p0Href = `/findings?${new URLSearchParams({ p0_by_scoring_change: String(change.id), practice: 'all', state: 'all' })}`
   const counts: [label: string, n: number, href?: string][] = [
     [t('riskScore.modelChange.raised', 'Findings moved up'), change.findings_raised],
     [p0Label, change.raised_to_p0, p0Href],
@@ -65,7 +65,7 @@ export function LastModelChangeSection({ tenantId }: { tenantId: string | undefi
             <Link
               href={href}
               aria-label={`${label}: ${formatNumber(n)}`}
-              className="-my-3 -ms-6 py-3 ps-6 tabular-nums text-primary underline-offset-4 hover:underline"
+              className="-my-3 -ms-6 py-3 ps-6 tabular-nums underline underline-offset-4"
             >
               {formatNumber(n)}
             </Link>

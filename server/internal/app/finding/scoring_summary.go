@@ -97,10 +97,12 @@ func (p *OutboxScoringSummaryPublisher) PublishScoringSummaryInTx(ctx context.Co
 		s.Changed, s.Checked, s.Raised, s.RaisedToP0, s.Lowered, s.DeadlinesTightened)
 	title, link := fmt.Sprintf("Scoring changed (%s): %s changed priority", scoringSourceLabel(s.Source), countFindings(s.Changed)), "/findings?sort=-priority"
 	if s.RaisedToP0 > 0 {
-		// The list of exactly these findings, also those fixed since.
+		// The list of exactly these findings, also those fixed since and the
+		// compliance findings that the list leaves out by itself.
 		title = fmt.Sprintf("Scoring changed (%s): %s became P0", scoringSourceLabel(s.Source), countFindings(s.RaisedToP0))
 		link = "/findings?" + url.Values{
 			vulnerability.P0ByScoringChangeField: {strconv.FormatInt(s.ChangeID, 10)},
+			"practice":                           {"all"},
 			"state":                              {vulnerability.FindingLensAll},
 		}.Encode()
 	}
