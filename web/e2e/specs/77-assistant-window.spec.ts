@@ -87,8 +87,9 @@ for (const width of [1440, 1280, 768, 390]) {
     const panel = phone ? page.getByRole('dialog') : page.getByRole('region', { name: 'Ask' })
     await expect(panel).toBeVisible()
     if (!phone) {
+      // Its size once it has opened.
+      await expect.poll(async () => (await panel.boundingBox())!.width).toBe(400)
       const box = (await panel.boundingBox())!
-      expect(box.width).toBe(400)
       // The page may keep room for its scrollbar: the window ends where the button did.
       expect(Math.round(box.x + box.width)).toBe(Math.round(button.x + button.width))
       expect(box.y).toBeGreaterThanOrEqual(48 + 16)
