@@ -168,7 +168,8 @@ test(
     }
     await comeBack()
     await expect(label).toBeVisible()
-    await page.mouse.move(x - 200, y - 100)
+    // In steps, as a hand does: the label waits to see where the pointer goes.
+    await page.mouse.move(x - 200, y - 100, { steps: 8 })
     await expect(label).toHaveCount(0)
     await page.keyboard.press('Shift+Tab')
     await page.keyboard.press('Tab')
