@@ -69,6 +69,11 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
   finding, reaches a finding that is not the person's, or removes what a person did in the console. A wrong "fixed" is found by
   the check that follows it. Until then the finding counts as open everywhere and its deadline still passes; only the
   reminder e-mails before a deadline stop, as after a "fixed" in the console.
+- **What follows a "fixed".** The same as in the console: the check of that one finding on its own target, inside the scope and
+  scan rules of the organization, and the status of a linked ticket where the organization turned that on. The note is not sent
+  to the ticket. So a wrong "fixed" can start a check and move a ticket, at most as often as the limit in R12 allows. An
+  organization that does not want this sets the kind that holds comments and "fixed" to ask. A check that finds nothing left may
+  close the finding; what the AI said never does.
 - **What is not proven.** Whether a fix exists: a person can say "fixed" wrongly too. A person who muted system notices sees
   the change in the finding's history and in the activity of their applications, not as a notice.
 
