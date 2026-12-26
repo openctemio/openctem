@@ -27,6 +27,9 @@ sibling pages share moves.
   lead's info button.
 - **R6.** Headline figures and notices of a list must stand under its search row.
 - **R7.** The pages must not send more requests than their budget allows today.
+- **R8.** News that arrives while a person is on a page (a larger count, a new record)
+  must not move the title, the main button, a tab, the view switch, the lead or the
+  search row. A count has room for two digits.
 
 ## Acceptance scenarios
 
@@ -49,6 +52,10 @@ sibling pages share moves.
 5. **A person with a limited data scope** (R4)
    - Given a member who sees the assets of one team
    - Then the numbers in the lead equal the totals of the lists that member opens
+6. **News while reading** (R8)
+   - Given a person on a page of one of these sections
+   - When its answers are read again and hold a new record and larger numbers
+   - Then the title, the buttons, the tabs, the lead and the search row stay where they are
 
 ## Permissions and isolation
 
@@ -74,6 +81,8 @@ sibling pages share moves.
 
 - The remaining sections, which follow with the same parts
 - Text sizes
+- News that moves the rows below the search row: a new record on top of a list, a late
+  notice above the rows or above the page, an AI answer above the decision buttons
 - The title and the tabs in one shared layout that never redraws
 
 ## Tests
@@ -84,3 +93,4 @@ sibling pages share moves.
 | R3, R4, R5 | `web/src/features/shared/components/__tests__/page-lead.test.tsx` |
 | R4 | `web/e2e/specs/sibling-lead-scope.spec.ts` |
 | R7 | `web/e2e/specs/request-budget.spec.ts` |
+| R8 | `web/e2e/specs/news-holds-still.spec.ts` |

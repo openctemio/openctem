@@ -479,6 +479,8 @@ one without (184px and 120px on a phone).
 Checked by `e2e/specs/sibling-holds-still.spec.ts`: 0px between siblings from the
 first frame to the last answer, at 1440, 1024 and 390px, in both languages, with
 answers there, late, empty and failed, and when a notice comes late.
+`e2e/specs/news-holds-still.spec.ts` checks the same rows when the open page reads
+its answers again and finds a new record and larger numbers.
 
 **Static reading pages** (legal documents, Open-source licenses) use the
 frame in `src/components/static-page`. A page outside the app shell is one

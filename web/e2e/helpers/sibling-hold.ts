@@ -215,7 +215,7 @@ export function moved(a: Boxes, b: Boxes): Record<string, number> {
 }
 
 /** Reads that say who is signed in and what the shell shows: never held, emptied or failed. */
-const SHELL =
+export const SHELL =
   /\/api\/v1\/(me|auth|users\/me|tenants|notifications|permissions|modules|asset-types|threat-intel\/freshness|platform|ws|config|branding|settings\/risk)/
 
 export type Answers = 'full' | 'held' | 'empty' | 'failed'
