@@ -72,7 +72,7 @@ export function LeakedClearFieldsSection({ canEdit }: { canEdit: boolean }) {
       title={t('admin.leakedFields.title', 'Old leaked accounts to encrypt')}
       description={t(
         'admin.leakedFields.description',
-        '{count, plural, one {# leaked account} other {# leaked accounts}} in {orgs, plural, one {# organization} other {# organizations}} still hold extra fields in clear text in the database. An older version stored them that way. No page shows them.',
+        '{count, plural, one {# leaked account} other {# leaked accounts}} in {orgs, plural, one {# organization} other {# organizations}} hold extra fields in clear text in the database.',
         { count: data.accounts, orgs: data.organizations }
       )}
     >
@@ -128,7 +128,7 @@ export function LeakedClearFieldsSection({ canEdit }: { canEdit: boolean }) {
         title={t('admin.leakedFields.confirmTitle', 'Encrypt old leaked accounts?')}
         desc={t(
           'admin.leakedFields.confirmDesc',
-          'Applies to every organization. It cannot be undone. Recorded in the admin audit log and sent to every administrator.'
+          'Applies to every organization and cannot be undone.'
         )}
         confirmText={t('admin.leakedFields.encrypt', 'Encrypt them')}
         onConfirm={run}
