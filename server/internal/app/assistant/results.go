@@ -373,11 +373,15 @@ func asNumber(v any) (float64, bool) {
 // kind and count.
 const leftOutField = "left_out"
 
+// leftOutClosed is the kind a list of open findings never held: the model
+// reads its count, the note under the answer does not speak of it.
+const leftOutClosed = "closed"
+
 func leftOutByDefault(v any) bool {
 	root, _ := v.(map[string]any)
 	counts, _ := root[leftOutField].(map[string]any)
-	for _, c := range counts {
-		if n, ok := asNumber(c); ok && n > 0 {
+	for kind, c := range counts {
+		if n, ok := asNumber(c); ok && n > 0 && kind != leftOutClosed {
 			return true
 		}
 	}
