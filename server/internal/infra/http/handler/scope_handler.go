@@ -1438,7 +1438,7 @@ func (h *ScopeHandler) ListExclusions(w http.ResponseWriter, r *http.Request) {
 		PerPage:        paging.PerPage,
 		Kinds:          parseQueryArray(query.Get("kinds")),
 		EndsWithinDays: parseQueryInt(query.Get("ends_within_days"), 0),
-		CoveredOnly:    query.Get("covered") == "true",
+		CoveredOnly:    query.Get("covered") == queryParamTrue,
 		Sort:           query.Get("sort"),
 	}
 

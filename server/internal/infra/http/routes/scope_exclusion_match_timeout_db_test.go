@@ -34,7 +34,7 @@ func TestScopeExclusionSave_MatchTimeoutSavesNothing_DB(t *testing.T) {
 	org := h.tenant()
 	owner := h.member(org, "owner")
 	var kept string
-	if err := h.db.QueryRow(`INSERT INTO scope_exclusions (tenant_id, exclusion_type, pattern, reason, status, approved_by, approved_at, created_by, kind)
+	if err := h.db.QueryRowContext(t.Context(), `INSERT INTO scope_exclusions (tenant_id, exclusion_type, pattern, reason, status, approved_by, approved_at, created_by, kind)
 		VALUES ($1, 'domain', 'kept.example.com', 'before', 'active', 'a', now(), 'c', 'do_not_scan') RETURNING id::text`, org).Scan(&kept); err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +61,7 @@ func TestScopeExclusionSave_MatchTimeoutSavesNothing_DB(t *testing.T) {
 	}
 	var rows int
 	var reason, kind string
-	if err := h.db.QueryRow(`SELECT count(*), max(reason), max(kind) FROM scope_exclusions WHERE tenant_id = $1`, org).Scan(&rows, &reason, &kind); err != nil {
+	if err := h.db.QueryRowContext(t.Context(), `SELECT count(*), max(reason), max(kind) FROM scope_exclusions WHERE tenant_id = $1`, org).Scan(&rows, &reason, &kind); err != nil {
 		t.Fatal(err)
 	}
 	if rows != 1 || reason != "before" || kind != "do_not_scan" {

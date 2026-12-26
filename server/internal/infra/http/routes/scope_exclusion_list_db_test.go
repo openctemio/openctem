@@ -36,7 +36,7 @@ func TestScopeExclusionList_EndSortAndFilters_DB(t *testing.T) {
 		if typ == "path" {
 			prefix = pattern[strings.Index(pattern, "/"):]
 		}
-		if err := h.db.QueryRow(`INSERT INTO scope_exclusions (tenant_id, exclusion_type, pattern, reason, status, approved_by, approved_at, created_by, kind, expires_at, path_prefix)
+		if err := h.db.QueryRowContext(t.Context(), `INSERT INTO scope_exclusions (tenant_id, exclusion_type, pattern, reason, status, approved_by, approved_at, created_by, kind, expires_at, path_prefix)
 			VALUES ($1, $2, $3, 'r', $4, 'a', now(), 'c', $5, now() + NULLIF($6, '')::interval, NULLIF($7, '')) RETURNING id::text`,
 			tenant, typ, pattern, status, kind, ends, prefix).Scan(&got); err != nil {
 			t.Fatal(err)

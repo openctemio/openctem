@@ -65,10 +65,10 @@ func BenchmarkCoveredExclusions(b *testing.B) {
 	in := make([]*Exclusion, 0, 5000)
 	for i := range 5000 {
 		typ, p := ExclusionTypeDomain, fmt.Sprintf("h%d.z%d.example.com", i, i%50)
-		switch {
-		case i%5 == 0:
+		switch i % 5 {
+		case 0:
 			typ, p = ExclusionTypeCIDR, fmt.Sprintf("10.%d.%d.0/28", i/250, i%250)
-		case i%5 == 1:
+		case 1:
 			typ, p = ExclusionTypeIPAddress, fmt.Sprintf("10.%d.%d.7", i/250, i%250)
 		}
 		in = append(in, ReconstituteExclusion(shared.NewID(), tenant, typ, p, "r", StatusActive, nil, "a", &now, "c", now, now))
