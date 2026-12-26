@@ -72,7 +72,8 @@ set -euo pipefail
 
 shared=(Makefile go.work go.work.sum .github/ deploy/)
 api_paths=(server/ skills/ "${shared[@]}")
-web_paths=(web/ "${shared[@]}")
+# A web test compares the steps of the connect page with skills/README.md.
+web_paths=(web/ skills/ "${shared[@]}")
 
 out() { echo "$1=$2" >> "${GITHUB_OUTPUT:-/dev/stdout}"; echo "$1=$2${3:+ ($3)}"; }
 all() { out api true "$1"; out web true "$1"; out docs true "$1"; out migrations true "$1"; out schema true "$1"; out full true "$1"; out release false; out incremental false; exit 0; }

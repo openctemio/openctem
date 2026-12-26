@@ -11,7 +11,7 @@ Both only read. What an application may see is decided by OpenCTEM for every cal
 
 ## Install
 
-You need two things: the connection to your OpenCTEM, and this folder.
+You need two things: the connection to your OpenCTEM, and this folder. OpenCTEM shows the same steps with your own address, and has this folder as a zip file, under Settings, AI assistants (MCP). That works without internet access.
 
 - **Your address.** Wherever `https://openctem.example.com` stands below, put the address of your own OpenCTEM. Keep the ending `/api/v1/mcp`.
 - **Sign-in.** Your browser opens OpenCTEM. You sign in, choose what the application may read, and allow it. There is no key to copy. If the page says that the application is not allowed, an administrator allows it under Settings, AI assistants (MCP).
@@ -31,7 +31,7 @@ You need two things: the connection to your OpenCTEM, and this folder.
 | [Kiro](#kiro) | Not tried |
 | [goose](#goose) | 1.64.0, the skills only |
 | [Another application that reads the open format](#another-application-that-reads-the-open-format) | See there |
-| [Your own agent](#your-own-agent) | Not tried |
+| [Your own AI agent](#your-own-ai-agent) | Not tried |
 
 ### Claude Code
 
@@ -155,10 +155,11 @@ Any application that reads Agent Skills and connects to an MCP server over HTTP 
 1. Add an MCP server with the address `https://openctem.example.com/api/v1/mcp` and the transport "streamable HTTP". The application must support the OAuth sign-in of MCP; it finds the sign-in page by itself.
 2. [Copy the skills](#copy-the-skills) to the folder the application reads. Many read `~/.agents/skills` for all your work, or `.agents/skills` in a project. An application that installs plugins may take this folder as a whole: `plugin.json` follows the open [Agent Plugins](https://agent-plugins.org) format.
 3. If it wants one skill per file, pack each folder in `skills/` as a zip file.
+4. If nothing can be installed, tell the application to call the tool `get_guide` first. The connection gives it the same instructions, always of the version of your OpenCTEM. It also offers them as MCP prompts.
 
 - Update and remove: see [Copy the skills](#copy-the-skills).
 
-### Your own agent
+### Your own AI agent
 
 | Built with | Skills | Connection |
 |---|---|---|

@@ -67,8 +67,8 @@ describe('device code helpers', () => {
   })
   it('builds snippets for this instance with the terminal client id', () => {
     const s = buildSnippets('https://ctem.example/api/v1/mcp')
-    expect(s.claudeCode).toContain(
-      'claude mcp add --transport http openctem https://ctem.example/api/v1/mcp'
+    expect(s.sshForward).toContain(
+      'claude mcp add --transport http --callback-port 33418 openctem https://ctem.example/api/v1/mcp'
     )
     expect(s.deviceBridge).toContain('--device-code')
     expect(s.deviceBridge).toContain(TERMINAL_CLIENT_ID)

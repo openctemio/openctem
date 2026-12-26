@@ -162,6 +162,7 @@ platform-console:
 agent-skills:
   - skills/**
   - scripts/skills_manifest.py
+  - server/internal/app/skillpack/**
 
 # File upload, storage and download handlers.
 upload-download:

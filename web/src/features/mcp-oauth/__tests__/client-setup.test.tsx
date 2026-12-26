@@ -1,0 +1,140 @@
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import { ClientSetup } from '../components/client-setup'
+import {
+  APPLICATION_IDS,
+  APPLICATION_NAMES,
+  buildSetup,
+  SKILL_NAMES,
+  TRIED_VERSIONS,
+  type ApplicationId,
+} from '../lib/client-setup'
+
+Element.prototype.scrollIntoView ??= () => {}
+
+const URL_HERE = 'https://ctem.example/api/v1/mcp'
+const skillsDir = path.resolve(process.cwd(), '../skills')
+const readme = readFileSync(path.join(skillsDir, 'README.md'), 'utf8').replaceAll(
+  'https://openctem.example.com/api/v1/mcp',
+  URL_HERE
+)
+const headings: Record<ApplicationId, string> = {
+  'claude-code': 'Claude Code',
+  'claude-app': 'Claude on the web and desktop',
+  codex: 'Codex',
+  cursor: 'Cursor',
+  vscode: 'VS Code and Copilot CLI',
+  'copilot-cli': 'VS Code and Copilot CLI',
+  gemini: 'Gemini CLI',
+  opencode: 'OpenCode',
+  kiro: 'Kiro',
+  goose: 'goose',
+  other: 'Another application that reads the open format',
+  own: 'Your own AI agent',
+}
+const section = (title: string) => {
+  const found = readme.split(/^#{2,3} /m).find((s) => s.startsWith(`${title}\n`))
+  if (!found) throw new Error(`skills/README.md has no section ${title}`)
+  return found
+}
+
+function show() {
+  render(<ClientSetup endpoint={URL_HERE} deviceUrl="https://ctem.example/oauth/device" />)
+}
+
+async function pick(name: string) {
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('combobox'))
+  await user.click(await screen.findByRole('option', { name }))
+}
+
+describe('the steps are those of skills/README.md', () => {
+  it.each(APPLICATION_IDS)('%s', (id) => {
+    const text = section(headings[id]) + section('Copy the skills')
+    const { config, ...commands } = buildSetup(URL_HERE)[id]
+    for (const line of Object.values(commands).flatMap((c) => c.split('\n'))) {
+      expect(text).toContain(line)
+    }
+    if (config) expect(text.replace(/\s/g, '')).toContain(config.replace(/\s/g, ''))
+  })
+
+  it('shows every command block of the README', () => {
+    const shown = new Set(
+      Object.values(buildSetup(URL_HERE)).flatMap((c) =>
+        Object.values(c).flatMap((s) => s.split('\n'))
+      )
+    )
+    const blocks = [...readme.matchAll(/```sh\n([\s\S]*?)```/g)].flatMap((m) =>
+      m[1].trim().split('\n')
+    )
+    expect(blocks.length).toBeGreaterThan(10)
+    expect(blocks.filter((l) => !shown.has(l))).toEqual([])
+  })
+
+  it('calls the same versions tried', () => {
+    for (const [id, version] of Object.entries(TRIED_VERSIONS)) {
+      const name = APPLICATION_NAMES[id as keyof typeof APPLICATION_NAMES]
+      expect(readme).toMatch(new RegExp(`^\\|.*${name}.*${version.replaceAll('.', '\\.')}`, 'm'))
+    }
+  })
+
+  it('names the skills of the package', () => {
+    const manifest = JSON.parse(readFileSync(path.join(skillsDir, 'manifest.json'), 'utf8'))
+    expect(manifest.skills.map((s: { name: string }) => s.name).sort()).toEqual([...SKILL_NAMES])
+  })
+})
+
+describe('ClientSetup', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('never shows a key and never pipes a download into a shell', () => {
+    const all = JSON.stringify(buildSetup(URL_HERE))
+    expect(all).not.toMatch(/oct_|bearer|authorization|curl|wget|\| ?(ba)?sh/i)
+  })
+
+  it('shows only the steps of the picked application, with this address', async () => {
+    show()
+    expect(screen.getByText(/claude plugin install openctem@openctem/)).toBeInTheDocument()
+    await pick('Codex')
+    expect(
+      screen.getByText(new RegExp(`codex mcp add openctem --url ${URL_HERE}`))
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/claude plugin/)).not.toBeInTheDocument()
+  })
+
+  it('says what was tried and what was not', async () => {
+    show()
+    expect(screen.getByText(/with version 2\.1\.358, without the sign-in/)).toBeInTheDocument()
+    await pick('Kiro')
+    expect(screen.getByText(/We have not tried them/)).toBeInTheDocument()
+  })
+
+  it('has complete steps for an application we do not know', async () => {
+    show()
+    await pick('Another application')
+    expect(screen.getByText(URL_HERE)).toBeInTheDocument()
+    expect(screen.getByText(/cp -R skills/)).toBeInTheDocument()
+    expect(screen.getByText(/get_guide/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Download the skills' })).toBeInTheDocument()
+  })
+
+  it('downloads one file for each skill where the application wants that', async () => {
+    const fetchFn = vi.fn().mockResolvedValue(new Response('zip', { status: 200 }))
+    vi.stubGlobal('fetch', fetchFn)
+    const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:x')
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockReturnValue()
+    show()
+    await pick('Claude (web, desktop)')
+    fireEvent.click(screen.getByRole('button', { name: 'openctem-check-cve' }))
+    await waitFor(() => expect(revoke).toHaveBeenCalledWith('blob:x'))
+    expect(String(fetchFn.mock.calls[0][0])).toContain(
+      '/api/v1/mcp-access/skills?skill=openctem-check-cve'
+    )
+    create.mockRestore()
+    revoke.mockRestore()
+  })
+})

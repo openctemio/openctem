@@ -28,6 +28,15 @@ call, also when an application ignores the skill.
 - **R9.** `skills/README.md` says per application how to install, update and remove the skills and how to add the MCP server with sign-in. A command stands there only when the application's documentation or its own program confirms it; otherwise the way is to copy the folders. The README says which applications were tried. No key or token stands in a command, and nothing is piped from the internet into a shell.
 - **R10.** An application nobody has heard of can use the skills through open standards alone: the skill format, a shared folder, the MCP address with sign-in. Nothing in a skill is for one application; what one application needs stands in the generated plugin files.
 
+**Without installing, and installing without internet**
+
+- **R11.** The tool `get_guide` returns a whole skill by its fixed name, and the list of names without one. It needs no permission, holds no data of an organization, and takes no path.
+- **R12.** Only text compiled into the server passes the result guard uncut. Every other result is cut and cleaned as before.
+- **R13.** The skills are also MCP prompts of the same names. The first 512 characters of the server's instructions name `get_guide`.
+- **R14.** A signed-in member downloads the package, or one skill, as a zip file from the console. The server holds the files, so no internet access is needed.
+- **R15.** The console page asks which application the person uses and shows only its steps, with the address of this installation and copy buttons. Its commands are those of `skills/README.md`. It says which steps we have not tried.
+- **R16.** The tool `about_connection` says which organization and person a connection works for, how it signed in and the server version. No e-mail address, no ids, nothing of another organization. The names are marked as data.
+
 The subset of R2:
 
 - The folder name equals `name`: `a-z`, `0-9` and single hyphens, at most 64 characters, starting with `openctem-`.
@@ -46,12 +55,16 @@ The subset of R2:
 5. **Nothing found** (R5): given no finding of a CVE, then the skill tells the application to say that nothing was found that this connection can see, and what was never checked.
 6. **A changed skill** (R6): given a changed file without a new manifest, then CI fails and names the command.
 7. **A copy** (R6): given only the `skills/` folder, then every relative link still points to a file.
-
 8. **An unknown application** (R10): given an application that reads the open format and is not in the list, then the README has steps that name no product.
+9. **A whole guide** (R11): given an application without the skill, when it calls `get_guide` with the name, then it gets the full text; with `../LICENSE` it gets `invalid_argument`.
+10. **The guard stays** (R12): given another tool result with a long field `guide` that holds a password, then the text is cut and the password removed.
+11. **Two organizations** (R16): given a connection to one organization, when it calls `about_connection`, also with the id of another one, then it never learns the name of the other.
+12. **A failed read** (R16): given the database is away, then the application learns only that it failed.
+13. **Another application** (R15): given a person who picks another application, then the steps of the first are gone and every command holds the address of this installation and no key.
 
 ## Permissions and isolation
 
-- Who may do it: nothing new. A skill holds no credential and grants no tool.
+- Who may do it: a skill holds no credential and grants no tool. `get_guide` and `about_connection` need no permission; any member may download the skills, API keys may not.
 - Data scope and other organizations: a skill is the same for everybody and holds no data. One connection belongs to one organization; the skills say never to merge two.
 - What could be abused: a changed skill could tell an application to do harm. So the folder is reviewed as security-sensitive, it has no scripts, and the manifest carries checksums. Text of findings that gives orders stays marked as data by the server, and the skills repeat the rule.
 - Audit: the calls are audited as before.
@@ -77,3 +90,7 @@ The subset of R2:
 | R7 | `internal/infra/http/handler`: `TestSkillsPackage` |
 | R8 | `.github/scripts/changed.test.sh`, `.github/scripts/go-affected.test.sh` |
 | R9, R10 | `internal/infra/http/handler`: `TestSkillsPackage` (every application has install, update and remove; no key in a command). The commands were run by hand with the programs named in the README |
+| R11, R13, R16 | `internal/infra/http/handler`: `TestGetGuide_ReturnsTheWholeSkill`, `TestGetGuide_NamesAreFixed`, `TestGuidePrompts_AreTheSkills`, `TestInstructions_NameTheGuideFirst`, `TestAboutConnection_SaysWhoAndWhere`, `TestAboutConnection_NamesAreDataAndErrorsAreQuiet` |
+| R12 | `internal/infra/http/handler`: `TestGetGuide_TheGuardStaysForEverythingElse` |
+| R14 | `internal/infra/http/handler`: `TestSkillsDownload`; `internal/app/skillpack` |
+| R15 | `web/src/features/mcp-oauth/__tests__/client-setup.test.tsx` |

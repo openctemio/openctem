@@ -139,6 +139,7 @@
 # agent-skills
 /skills/** @0xmanhnv
 /scripts/skills_manifest.py @0xmanhnv
+/server/internal/app/skillpack/** @0xmanhnv
 # upload-download
 /server/internal/infra/storage/** @0xmanhnv
 /server/internal/infra/http/handler/attachment_handler.go @0xmanhnv

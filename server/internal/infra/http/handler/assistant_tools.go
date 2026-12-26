@@ -55,7 +55,7 @@ const (
 //     prose inside such a result are dropped below the restricted ceiling
 //     (internal/app/assistant, restrictedFields).
 //   - restricted: the pentest write-up and what surrounds it.
-//   - public: the vulnerability catalog.
+//   - public: the vulnerability catalog and the guides.
 var sessionToolClasses = map[string]aipolicy.Class{
 	toolNameListFindings:       aipolicy.ClassInternal,
 	"get_finding":              aipolicy.ClassInternal,
@@ -82,6 +82,8 @@ var sessionToolClasses = map[string]aipolicy.Class{
 	"list_sensors":             aipolicy.ClassInternal,
 	"scope_summary":            aipolicy.ClassInternal,
 	"get_vulnerability":        aipolicy.ClassPublic,
+	"get_guide":                aipolicy.ClassPublic,
+	"about_connection":         aipolicy.ClassInternal,
 }
 
 // SessionToolResult is the outcome of one call: the guarded JSON text, or a

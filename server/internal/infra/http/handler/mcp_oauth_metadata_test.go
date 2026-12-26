@@ -56,11 +56,17 @@ func TestEveryMCPToolAndPromptIsCoveredByAScope(t *testing.T) {
 		covered[p] = true
 	}
 	for _, tool := range h.tools {
+		if mcpToolTwins[tool.Name].everyone != "" {
+			continue // open to every connection, so no scope is needed
+		}
 		if tool.RequiredPerm == "" || !covered[tool.RequiredPerm] {
 			t.Errorf("tool %s: permission %q is covered by no MCP scope", tool.Name, tool.RequiredPerm)
 		}
 	}
 	for _, p := range h.prompts {
+		if mcpPromptTwins[p.Name].everyone != "" {
+			continue
+		}
 		if p.RequiredPerm == "" || !covered[p.RequiredPerm] {
 			t.Errorf("prompt %s: permission %q is covered by no MCP scope", p.Name, p.RequiredPerm)
 		}

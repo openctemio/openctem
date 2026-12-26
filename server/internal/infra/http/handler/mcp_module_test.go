@@ -102,8 +102,10 @@ func TestMCP_ModuleOffHidesAndRefuses(t *testing.T) {
 	if !tools["list_findings"] || !tools["compliance_posture"] {
 		t.Errorf("core or enabled tools missing: %v", tools)
 	}
-	if p := listed(tenantOff, "prompts/list", "prompts"); len(p) != 0 {
-		t.Errorf("pentest prompts listed with pentest off: %v", p)
+	for name := range listed(tenantOff, "prompts/list", "prompts") {
+		if mcpPromptTwins[name].everyone == "" {
+			t.Errorf("pentest prompt %s listed with pentest off", name)
+		}
 	}
 
 	// Another organization is unaffected.
