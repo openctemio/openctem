@@ -230,7 +230,10 @@ type Repository interface {
 	GetSource(ctx context.Context, tenantID, id shared.ID) (*Source, error)
 	ListSources(ctx context.Context, tenantID shared.ID) ([]*Source, error)
 	UpdateSourceText(ctx context.Context, tenantID, id shared.ID, name, description string) error
-	DeleteSource(ctx context.Context, tenantID, id shared.ID) error
+	// DeleteSource deletes a source with every document and draft. drafts are
+	// the files whose drafts the person was allowed to open; any other draft
+	// refuses it.
+	DeleteSource(ctx context.Context, tenantID, id shared.ID, drafts []shared.ID) error
 	// Decide moves a source from one of from to status, recording the decision.
 	// On approval, every pending document version becomes approved and the
 	// approved version it replaces superseded, in one transaction; quarantined
@@ -254,8 +257,6 @@ type Repository interface {
 	AddDocument(ctx context.Context, in NewDocument) error
 	ListDocuments(ctx context.Context, tenantID, sourceID shared.ID) ([]*Document, error)
 	GetDocument(ctx context.Context, tenantID, id shared.ID) (*Document, error)
-	// DeleteDocument removes every version of the document's lineage.
-	DeleteDocument(ctx context.Context, tenantID, id shared.ID) error
 
 	// Search returns the best approved chunks the retriever may see.
 	Search(ctx context.Context, r Retriever, query string, limit int) ([]Hit, error)

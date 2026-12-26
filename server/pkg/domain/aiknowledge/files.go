@@ -151,7 +151,9 @@ type FileStore interface {
 	// the approver read, and a waiting folder with it. It reports whether By approved their own work.
 	ApproveVersion(ctx context.Context, d VersionDecision) (self bool, err error)
 	RejectVersion(ctx context.Context, d VersionDecision) error
-	DeleteFile(ctx context.Context, tenantID, fileID shared.ID) error
+	// DeleteFile deletes every version and the draft. draftRevision is the
+	// draft the person was allowed to open (0: none), as for MoveFile.
+	DeleteFile(ctx context.Context, tenantID, fileID shared.ID, draftRevision int) error
 
 	// SourceReaders lists the organization's active AI agents.
 	SourceReaders(ctx context.Context, tenantID, sourceID shared.ID) ([]Reader, error)

@@ -379,7 +379,7 @@ func (h *AIKnowledgeHandler) UpdateSource(w http.ResponseWriter, r *http.Request
 // DeleteSource handles DELETE /api/v1/ai/knowledge/sources/{id}.
 //
 // @Summary      Delete an AI knowledge source
-// @Description  Deletes the source and every document; runs keep only the ids and digests of what they cited.
+// @Description  Deletes the source with every document and draft; refused while it holds a draft the caller may not open. Runs keep only the ids and digests of what they cited.
 // @Tags         AI
 // @Param        id path string true "Source ID"
 // @Success      204

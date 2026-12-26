@@ -320,7 +320,7 @@ func TestKnowledgeFiles_HiddenDraftNamesItsWriter(t *testing.T) {
 	}
 }
 
-// Scenario 28: a draft started after the check, by somebody whose drafts the
+// Scenario 27: a draft started after the check, by somebody whose drafts the
 // person may not open, is not deleted unseen.
 func TestKnowledgeFiles_DeletingSparesAnUnseenDraft(t *testing.T) {
 	f := newFilesFixture(t)
