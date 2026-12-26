@@ -154,11 +154,17 @@ func (s *Service) notifyExclusionWaits(ctx context.Context, e *scopedom.Exclusio
 }
 
 func (s *Service) tellExclusionsWait(ctx context.Context, exclusions []*scopedom.Exclusion) {
+	s.tellExclusions(ctx, exclusions, exclusionsNotice)
+}
+
+// tellExclusions tells each administrator and each approver once, about those
+// they can approve.
+func (s *Service) tellExclusions(ctx context.Context, exclusions []*scopedom.Exclusion, notice func([]*scopedom.Exclusion) waitingNotice) {
 	if len(exclusions) == 0 {
 		return
 	}
 	tid := exclusions[0].TenantID()
-	n := exclusionsNotice(exclusions)
+	n := notice(exclusions)
 	s.NotifyAdminsMsg(ctx, tid, n.title, n.body, n.msg)
 	if s.inApp == nil {
 		return
@@ -177,7 +183,7 @@ func (s *Service) tellExclusionsWait(ctx context.Context, exclusions []*scopedom
 		for k, i := range g.items {
 			theirs[k] = exclusions[i]
 		}
-		n := exclusionsNotice(theirs)
+		n := notice(theirs)
 		for _, a := range g.people {
 			if !admins[a.UserID] {
 				s.tellPerson(ctx, tid, a.UserID, n)

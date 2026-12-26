@@ -492,6 +492,8 @@
   "serverText.scope.exclusion_testing_changed.title": "Scope exclusion testing changed",
   "serverText.scope.exclusion_testing_changed_until.body": "Testing of the excluded path {path_prefix} on {host} is now {testing} until {until_at}.",
   "serverText.scope.exclusion_testing_changed_until.title": "Scope exclusion testing changed",
+  "serverText.scope.exclusions_to_confirm.body": "Approvals are off now, but these may close critical, P0 or known exploited findings: {patterns}.",
+  "serverText.scope.exclusions_to_confirm.title": "{count, plural, one {# scope exclusion} other {# scope exclusions}} to confirm",
   "serverText.scope.expiry.permanent": "permanent",
   "serverText.scope.expiry.until": "until {expires_at}",
   "serverText.scope.letter_revoked.body": "{letter}: {count, plural, one {# scope entry} other {# scope entries}} naming it no longer authorize scans",

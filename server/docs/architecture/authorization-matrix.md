@@ -567,9 +567,10 @@ In Strict:
   switch for callers without the approve permission.
 - Known gap: rows from before `created_by` was recorded have no requester, so
   the not-the-requester check cannot apply to them.
-- Leaving Strict activates nothing: exclusions still `pending` stay pending
-  (they apply nowhere) and are approved or rejected on the Approvals tab, or
-  their requester deletes them and adds them again.
+- After an organization leaves Strict, its `pending` exclusions take effect
+  within the hour when their requester sees all they match. One that would
+  close critical, P0 or known exploited findings stays pending (it applies
+  nowhere) until a person confirms it.
 - Every change to a scope target or exclusion (create, update, delete, bulk
   delete, activate, deactivate, approve, reject) is one audit entry
   (`scope_target.*`, `scope_exclusion.*`) with the caller and the state before
