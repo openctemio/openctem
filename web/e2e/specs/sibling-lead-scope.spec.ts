@@ -31,6 +31,8 @@ async function leadAndList(page: Page, path: string, api: RegExp) {
       return (
         r.request().method() === 'GET' &&
         api.test(url.pathname) &&
+        // The person's list, not the platform's own records read beside it.
+        url.searchParams.get('origin') !== 'system' &&
         Number(url.searchParams.get('per_page') ?? '25') >= 10
       )
     },
@@ -42,7 +44,9 @@ async function leadAndList(page: Page, path: string, api: RegExp) {
   const total = ((await response.json()) as { total: number }).total
   const count = page.locator('main [data-slot="page-lead"] [data-slot="list-count"]')
   await expect(count).toHaveText(/\d/, { timeout: 30_000 })
-  const shown = Number(((await count.textContent()) ?? '').replace(/\D/g, ''))
+  // The number drawn; the sentence for assistive technology repeats it.
+  const drawn = await count.locator('[aria-hidden="true"]').first().textContent()
+  const shown = Number((drawn ?? '').replace(/\D/g, ''))
   return { total, shown }
 }
 

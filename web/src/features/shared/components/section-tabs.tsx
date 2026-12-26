@@ -175,7 +175,8 @@ export function SectionTabs({
     ro?.observe(nav)
     // The labels too: they change width when the web font arrives, and a page
     // measured before it kept icons that its siblings do not have room for.
-    ro?.observe(probe)
+    // Each label, not their row: the row is 0px wide whatever it holds.
+    probe.querySelectorAll('[data-measure=tab]').forEach((el) => ro?.observe(el))
     return () => ro?.disconnect()
     // tabKey/countKey stand for tabs/counts (new arrays on every render).
   }, [tabKey, countKey, iconsAllowed, t])

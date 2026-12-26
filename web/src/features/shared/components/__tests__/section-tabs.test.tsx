@@ -87,18 +87,23 @@ describe('SectionTabs', () => {
   })
 
   it('opens where the last page of the section left the strip', () => {
+    // Tabs of its own: the place is kept per section, and this one stays kept.
+    const swiped = tabs.map((tab) => ({ ...tab, href: `/swiped${tab.href}` }))
     const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(300)
+    // The test DOM has no layout: nothing to bring into view.
+    HTMLElement.prototype.scrollBy = vi.fn()
     try {
-      const first = render(<SectionTabs tabs={tabs} label="Account sections" />)
+      const first = render(<SectionTabs tabs={swiped} label="Account sections" />)
       const strip = screen.getByRole('navigation', { name: 'Account sections' })
       strip.scrollLeft = 84
       strip.dispatchEvent(new Event('scroll'))
       first.unmount()
       // The next route draws its own copy of the strip.
-      render(<SectionTabs tabs={tabs} label="Account sections" />)
+      render(<SectionTabs tabs={swiped} label="Account sections" />)
       expect(screen.getByRole('navigation', { name: 'Account sections' }).scrollLeft).toBe(84)
     } finally {
       width.mockRestore()
+      Reflect.deleteProperty(HTMLElement.prototype, 'scrollBy')
     }
   })
 

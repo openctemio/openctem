@@ -215,6 +215,15 @@ describe('EASMDiscovery', () => {
     expect(within(header).getByRole('button', { name: 'Export CSV' })).toBeInTheDocument()
   })
 
+  it('a failed read keeps the title, the tabs and the lead; the message takes the place of the stages', async () => {
+    api.get.mockRejectedValue(new Error('boom'))
+    wrap(<EASMDiscovery />)
+    expect(await screen.findByRole('button', { name: /Retry/ })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Attack surface' })).toBeInTheDocument()
+    expect(document.querySelector('[data-slot="page-lead"]')).toHaveTextContent('Discovery')
+    expect(document.querySelector('[data-slot="metric-strip"]')).toBeNull()
+  })
+
   it('hides the actions and says why without the scan permissions', async () => {
     perms.run = false
     wrap(<EASMDiscovery />)

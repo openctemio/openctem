@@ -236,7 +236,8 @@ export async function answerAs(page: Page, answers: Answers) {
   if (answers !== 'full') {
     await page.route(/\/api\/v1\//, async (route: PlaywrightRoute) => {
       const url = new URL(route.request().url())
-      if (route.request().method() !== 'GET' || SHELL.test(url.pathname)) return route.continue()
+      // The shell's own reads go on to the handlers set before this one (the late notice).
+      if (route.request().method() !== 'GET' || SHELL.test(url.pathname)) return route.fallback()
       if (answers === 'held') {
         await held
         return route.continue().catch(() => {})

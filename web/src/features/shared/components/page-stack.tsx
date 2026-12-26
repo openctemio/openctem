@@ -86,7 +86,7 @@ export function PageStack({
         '[&>:is([data-slot=page-tabs],[data-slot=tabs])+[data-settle=list]>[data-slot=page-lead]:first-child]:mt-[calc(var(--sp-section)-var(--sp-page))]!',
         '[&>[data-slot=page-header]+[data-settle=list]>[data-slot=page-lead]:first-child]:mt-[calc(var(--sp-2)-var(--sp-page))]!',
         '[&>[data-settle=list]>[data-slot=page-lead]+*]:mt-[calc(var(--sp-section)-var(--sp-page))]!',
-        '[&>[data-slot=page-lead]+[data-settle=list]>*:first-child]:mt-[calc(var(--sp-section)-var(--sp-page))]!',
+        '[&>[data-slot=page-lead]+[data-slot=settle-group]>*:first-child]:mt-[calc(var(--sp-section)-var(--sp-page))]!',
         className
       )}
       {...props}
