@@ -86,7 +86,7 @@ const FAMILIES: readonly Family[] = [
   },
   {
     name: 'Scope',
-    tag: '@scope',
+    tag: '@attack-surface',
     lead: true,
     pages: [{ path: '/scope' }, { path: '/programs' }, { path: '/scope/letters' }],
   },
