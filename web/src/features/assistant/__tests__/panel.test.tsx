@@ -254,6 +254,21 @@ describe('assistant panel', () => {
     expect(csrfFetch).toHaveBeenCalledTimes(2)
   })
 
+  it('draws no link to a list with an answer that is hidden', () => {
+    const { container } = render(
+      <Answer
+        message={message({
+          hidden: true,
+          content: 'Some are open.',
+          steps: [{ tool: 'finding_stats', list: '/findings?state=open', total: 30 }],
+        })}
+      />
+    )
+    expect(screen.getByTestId('answer-hidden')).toBeTruthy()
+    expect(container.querySelector('a')).toBeNull()
+    expect(container.textContent).not.toContain('Some are open.')
+  })
+
   it('reopens an earlier conversation, hides what is no longer readable, and deletes one', async () => {
     show({ enabled: true, can_configure: false })
     const panel = await openPanel()
