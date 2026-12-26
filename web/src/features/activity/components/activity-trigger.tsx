@@ -175,17 +175,17 @@ export const ActivityTrigger = forwardRef<HTMLButtonElement, ActivityTriggerProp
               {t('findings.activity.loadFailed', 'Activity could not be loaded. Open to retry.')}
             </span>
           ) : preview ? (
-            <span className="mt-0.5 flex min-w-0 items-baseline gap-2 text-sm text-muted-foreground">
+            <span className="mt-0.5 block min-w-0 text-sm text-muted-foreground">
               {/* Two lines before it is cut: the event is the card's one fact. */}
-              <ClampedText
-                lines={TITLE_LINES}
-                text={previewText}
-                expandable={false}
-                className="flex-1"
-              >
+              <ClampedText lines={TITLE_LINES} text={previewText} expandable={false}>
                 {preview}
               </ClampedText>
-              {previewAt && <ActivityTime at={previewAt} className="shrink-0" />}
+              {/* Its own line: the name and the words keep the full width. */}
+              {previewAt && (
+                <span className="mt-0.5 block">
+                  <ActivityTime at={previewAt} />
+                </span>
+              )}
             </span>
           ) : (
             <span className="mt-0.5 block text-sm text-muted-foreground">{emptyText}</span>
