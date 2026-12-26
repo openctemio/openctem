@@ -45,8 +45,12 @@ async function leadAndList(page: Page, path: string, api: RegExp) {
   const count = page.locator('main [data-slot="page-lead"] [data-slot="list-count"]')
   await expect(count).toHaveText(/\d/, { timeout: 30_000 })
   // The number drawn; the sentence for assistive technology repeats it.
-  const drawn = await count.locator('[aria-hidden="true"]').first().textContent()
-  const shown = Number((drawn ?? '').replace(/\D/g, ''))
+  const drawn = await count.evaluate((el) => {
+    const copy = el.cloneNode(true) as HTMLElement
+    copy.querySelectorAll('.sr-only').forEach((said) => said.remove())
+    return copy.textContent ?? ''
+  })
+  const shown = Number(drawn.replace(/\D/g, ''))
   return { total, shown }
 }
 
