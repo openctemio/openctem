@@ -10,7 +10,6 @@ import (
 
 	assistantapp "github.com/openctemio/openctem/server/internal/app/assistant"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
-	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
 // A person who lost access to many records still opens the conversation: what
