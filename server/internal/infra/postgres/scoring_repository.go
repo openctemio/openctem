@@ -761,7 +761,8 @@ const lastModelChangeAssets = 5
 
 // LastModelChange returns what the newest priority model did to the tenant's
 // open findings, nil when it has not ranked any. The counts are the
-// organization's; only assets in scope are named and counted (nil: all).
+// organization's; only assets in scope are named and counted (nil: all), by the
+// open findings the reader may see.
 func (r *ScoringRepository) LastModelChange(ctx context.Context, tenantID shared.ID, scope *shared.DataScope) (*scoring.LastModelChange, error) {
 	c := scoring.LastModelChange{Limited: scope != nil}
 	err := r.db.QueryRowContext(ctx, `
@@ -785,6 +786,7 @@ func (r *ScoringRepository) LastModelChange(ctx context.Context, tenantID shared
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT a.id, a.name, COALESCE(min(f.priority_class), ''), count(*), a.exposure, count(*) OVER ()
 		FROM assets a JOIN findings f ON f.tenant_id = a.tenant_id AND f.asset_id = a.id AND `+vulnerability.OpenStatusSQL("f.status")+`
+			AND `+findingViewerCond(ctx, "f", "$1", scope)+`
 		WHERE a.tenant_id = $1 AND a.deleted_at IS NULL AND NOT out_of_scope_hides(a.out_of_scope_kind)
 			AND a.is_internet_accessible AND a.exposure <> 'public' AND `+cond+`
 		GROUP BY a.id, a.name, a.exposure

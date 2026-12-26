@@ -375,9 +375,12 @@ internal/infra/postgres/scope_effects_repository.go:ScopeEffectsRepository.Close
 internal/infra/postgres/scope_effects_repository.go:noteKeptOpenOutOfScope	the scope effects and previews themselves
 internal/infra/postgres/scope_flags_repository.go:countScopeFlagFindings	the scope effects and previews themselves
 internal/infra/postgres/scope_flags_repository.go:scopeInUseSQL	the scope effects and previews themselves
+internal/infra/postgres/scoring_repository.go:ScoringRepository.Claim	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/scoring_repository.go:ScoringRepository.ClaimDrainedSummaries	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/scoring_repository.go:ScoringRepository.EnqueueIntelChanges	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/scoring_repository.go:ScoringRepository.EnqueueReconcile	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/scoring_repository.go:ScoringRepository.EnqueueTenant	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/scoring_repository.go:ScoringRepository.RecordImpact	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/scoring_repository.go:ScoringRepository.RefreshFindingEPSS	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/scoring_repository.go:ScoringRepository.enqueueFeedExploitationChanges	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/secret_fingerprint_clear.go:ClearLegacySecretFingerprints	keeps records: matches or changes findings by key, shows and counts none

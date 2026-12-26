@@ -96,7 +96,7 @@ func (s *PriorityClassificationService) LastModelChange(ctx context.Context, ten
 	if err != nil {
 		return nil, err
 	}
-	return r.LastModelChange(ctx, tenantID, scope)
+	return r.LastModelChange(s.dataScope.WithFindingViewer(ctx), tenantID, scope)
 }
 
 // SetControlLookup wires the compensating control lookup for priority calculation.
