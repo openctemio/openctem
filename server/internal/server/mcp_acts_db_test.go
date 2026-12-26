@@ -205,13 +205,14 @@ func TestMCP_HostileTextCannotHideAFinding(t *testing.T) {
 		if i < mine {
 			id = ids[i]
 		}
-		if last = r.act(p, "report_fix", map[string]any{"finding_id": id, "note": "done"}); strings.Contains(last, "rate_limited") {
+		if last = r.act(p, "report_fix", map[string]any{"finding_id": id, "note": "done"}); strings.HasPrefix(last, "429 ") || strings.Contains(last, "rate_limited") {
 			limited++
 		}
 	}
 	_ = r.act(p, "withdraw_request", map[string]any{"approval_id": byHand})
-	if limited != 5 {
-		t.Errorf("%d calls were stopped at the limit, want 5; the last answer: %.600s", limited, last)
+	// The endpoint's own limit for a connection may stop it even sooner.
+	if limited < 5 {
+		t.Errorf("%d calls were stopped at a limit, want at least 5; the last answer: %.600s", limited, last)
 	}
 	if r.statusOf(foreign) != "in_progress" || r.one(`SELECT status FROM finding_status_approvals WHERE id = $1`, byHand) != "pending" {
 		t.Error("something that is not the application's changed")

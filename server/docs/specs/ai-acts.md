@@ -83,7 +83,7 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
 |---|---|
 | 1 | `TestMCP_ReportFixEqualsTheConsole` |
 | 2 | `TestMCP_ReportFixIsForOnesOwnWork`, `TestMCP_WithdrawRunsOnlyForWhatTheApplicationFiled` |
-| 3 | `TestMCP_HostileTextCannotHideAFinding` |
+| 3 | `TestMCP_HostileTextCannotHideAFinding`, `TestChangesOfOneApplicationHaveALimit` |
 | 4, 5, 8 | `TestMCP_TheOrganizationDecidesWhenAIAsks` |
 | 6 | `TestDecide`, `TestMCP_TheChoiceIsForAdministrators` |
 | 7 | `TestEveryPermissionHasOneGroup`, `TestEveryChangeCanBeAsked` |

@@ -2,10 +2,14 @@ package handler
 
 import (
 	"context"
+	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
+	"github.com/openctemio/openctem/server/internal/infra/redis"
 	"github.com/openctemio/openctem/server/pkg/domain/aiact"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
@@ -72,6 +76,35 @@ func TestMemoryActCounter(t *testing.T) {
 	c.seen["a"][0] = time.Now().Add(-2 * time.Hour)
 	if !ask("a") || ask("a") {
 		t.Error("one that is older than the window counts no more")
+	}
+}
+
+type brokenCounter struct{}
+
+func (brokenCounter) Allow(context.Context, string) (*redis.MiddlewareRateLimitResult, error) {
+	return nil, errors.New("down")
+}
+
+func TestChangesOfOneApplicationHaveALimit(t *testing.T) {
+	h, ctx := newFullMCP(), context.Background()
+	p := func(client string) *mcpoauthapp.Principal {
+		return &mcpoauthapp.Principal{TenantID: "t", UserID: "u", ClientID: client}
+	}
+	for i := range MCPActsPerHour {
+		if e := h.spendAct(ctx, p("a")); e != nil {
+			t.Fatalf("change %d: %+v", i+1, e)
+		}
+	}
+	if e := h.spendAct(ctx, p("a")); e == nil || e.Code != mcpErrRateLimited || !strings.Contains(e.Message, "nothing was changed") {
+		t.Errorf("one more than the limit: %+v", e)
+	}
+	if e := h.spendAct(ctx, p("b")); e != nil {
+		t.Errorf("another application: %+v", e)
+	}
+	// What cannot be counted does not run.
+	h.SetActLimits(brokenCounter{}, brokenCounter{})
+	if e := h.spendAct(ctx, p("c")); e == nil || e.Code != mcpErrUnavailable {
+		t.Errorf("no counter: %+v", e)
 	}
 }
 
