@@ -19,6 +19,7 @@ let result: Record<string, unknown> | null = null
 let config: Partial<AIConfig> | undefined
 let perms: string[] = []
 let lastInterval: number | undefined
+let askedFor: string | null | undefined
 let connected = false
 let onData: ((e: unknown) => void) | undefined
 const mutate = vi.fn()
@@ -49,7 +50,8 @@ vi.mock('@/context/permission-provider', () => ({
 vi.mock('../../api', () => ({
   useAIConfig: () => ({ data: config, isLoading: false, mutate: mutateConfig }),
   useRequestTriage: () => ({ trigger }),
-  useTriageResult: (_id: string, config?: { refreshInterval?: number }) => {
+  useTriageResult: (id: string | null, config?: { refreshInterval?: number }) => {
+    askedFor = id
     lastInterval = config?.refreshInterval
     return { data: result, mutate }
   },
@@ -162,6 +164,26 @@ describe('AITriageButton', () => {
     connected = true
     render(<AITriageButton findingId="f1" />)
     expect(lastInterval).toBe(30_000)
+  })
+
+  // The page came with an open status and the first read finds the run already
+  // ended: the finding on screen is still old.
+  it('says that a run ended which it only knew from the page', () => {
+    const done = vi.fn()
+    const button = () => (
+      <AITriageButton findingId="f1" currentStatus="pending" onTriageCompleted={done} />
+    )
+    const { rerender } = render(button())
+    result = { id: 'r1', status: 'completed', createdAt: new Date().toISOString() }
+    rerender(button())
+    rerender(button())
+    expect(done).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads nothing for an organization without AI triage', () => {
+    hasModule = false
+    render(<AITriageButton findingId="f1" />)
+    expect(askedFor).toBeNull()
   })
 
   it('explains a refusal by the AI data policy and refreshes availability on AI_DISABLED', async () => {

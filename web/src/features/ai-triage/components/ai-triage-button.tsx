@@ -72,7 +72,11 @@ export function AITriageButton({
 
   // How long a run waits says nothing: a waiting run is not stuck, and the
   // server ends one that started and stopped answering.
-  const { data: triageResult, mutate } = useLiveTriage(findingId, initialStatus)
+  const { data: triageResult, mutate } = useLiveTriage(
+    // Nothing is read or followed for an organization without the module.
+    forceShow || (!isCheckingModule && hasAITriageModule) ? findingId : null,
+    initialStatus
+  )
   const currentStatus = triageResult?.status ?? initialStatus
 
   const isTriageInProgress = isOpenRun(currentStatus)
@@ -85,7 +89,8 @@ export function AITriageButton({
       awaitedRef.current = id
       return
     }
-    if (awaitedRef.current !== id) return
+    // Known only from the page so far (no run read yet): any end of it counts.
+    if (awaitedRef.current !== id && awaitedRef.current !== findingId) return
     if (currentStatus !== 'completed' && currentStatus !== 'failed') return
     awaitedRef.current = null
     // One toast per run, updated in place (queued, then done or failed).

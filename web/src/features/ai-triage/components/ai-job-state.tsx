@@ -6,7 +6,7 @@
  */
 
 import type { ReactNode } from 'react'
-import { Loader2, Clock, PauseCircle, AlertCircle, Sparkles } from 'lucide-react'
+import { Loader2, Clock, PauseCircle, AlertCircle, CircleDashed } from 'lucide-react'
 import { useTranslation } from '@/context/i18n-provider'
 import { RelativeTime } from '@/features/shared/components/relative-time'
 import { cn } from '@/lib/utils'
@@ -56,7 +56,7 @@ export function AiJobState({
     ),
     provider_away: t('findings.aiTriage.job.reason.providerAway', 'The AI model does not answer.'),
   }
-  const Icon = Object.hasOwn(ICONS, state) ? ICONS[state as keyof typeof ICONS] : Sparkles
+  const Icon = Object.hasOwn(ICONS, state) ? ICONS[state as keyof typeof ICONS] : CircleDashed
   const why =
     state === 'no_answer'
       ? triageFailureMessage(t, errorCode)
