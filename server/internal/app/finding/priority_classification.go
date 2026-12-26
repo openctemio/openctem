@@ -1,9 +1,11 @@
 package finding
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/datascope"
@@ -1109,7 +1111,8 @@ type DryRunResult struct {
 	Evaluated    int            // findings actually evaluated (asset-backed, non-override)
 	OpenFindings int            // the tenant's open findings (evaluated or not)
 	Matched      int            // how many the draft rule matched
-	Changed      int            // matched findings whose class would really change
+	Changed      int            // findings whose class would really change (Released included)
+	Released     int            // an edit only: findings the saved rule matches and the draft does not, whose class changes
 	Floored      int            // matched findings a platform floor kept above the rule's class
 	Capped       bool           // true when more open findings exist than were read (a sample)
 	Cap          int            // the evaluation cap applied
@@ -1151,6 +1154,62 @@ func (s *PriorityClassificationService) DryRunRule(
 	cap int,
 	sampleSize int,
 ) (DryRunResult, error) {
+	return s.dryRun(ctx, tenantID, dryRunRules{draft: draft}, cap, sampleSize)
+}
+
+// DryRunRuleEdit is DryRunRule for a saved rule: draft carries its id, creation
+// time and rule order. The would-be class is what every active rule gives
+// together once the draft replaces the saved one, so a finding that only the
+// saved rule matched is seen falling back (Released), and a rule that comes
+// first keeps its say.
+func (s *PriorityClassificationService) DryRunRuleEdit(
+	ctx context.Context,
+	tenantID shared.ID,
+	draft *vulnerability.PriorityOverrideRule,
+	cap int,
+	sampleSize int,
+) (DryRunResult, error) {
+	active, err := s.ruleRepo.ListActiveByTenant(ctx, tenantID)
+	if err != nil {
+		return DryRunResult{}, fmt.Errorf("load priority rules: %w", err)
+	}
+	rules := dryRunRules{draft: draft, after: make([]*vulnerability.PriorityOverrideRule, 0, len(active)+1)}
+	for _, r := range active {
+		if r.ID() == draft.ID() {
+			rules.saved = r
+			continue
+		}
+		rules.after = append(rules.after, r)
+	}
+	// The order of ListActiveByTenant: highest order first, then the oldest, then the id.
+	at := slices.IndexFunc(rules.after, func(r *vulnerability.PriorityOverrideRule) bool {
+		return cmp.Or(
+			cmp.Compare(draft.EvaluationOrder(), r.EvaluationOrder()),
+			r.CreatedAt().Compare(draft.CreatedAt()),
+			cmp.Compare(r.ID().String(), draft.ID().String()),
+		) > 0
+	})
+	if at < 0 {
+		at = len(rules.after)
+	}
+	rules.after = slices.Insert(rules.after, at, draft)
+	return s.dryRun(ctx, tenantID, rules, cap, sampleSize)
+}
+
+// dryRunRules is what a dry run compares: the draft alone, or, for an edit,
+// the saved rule (nil while it is off) and every rule as it would be after.
+type dryRunRules struct {
+	draft, saved *vulnerability.PriorityOverrideRule
+	after        []*vulnerability.PriorityOverrideRule
+}
+
+func (s *PriorityClassificationService) dryRun(
+	ctx context.Context,
+	tenantID shared.ID,
+	rules dryRunRules,
+	cap int,
+	sampleSize int,
+) (DryRunResult, error) {
 	if cap <= 0 {
 		cap = DefaultDryRunCap
 	}
@@ -1161,8 +1220,6 @@ func (s *PriorityClassificationService) DryRunRule(
 		Cap:          cap,
 		Distribution: map[string]int{"P0": 0, "P1": 0, "P2": 0, "P3": 0},
 	}
-	draftClass := draft.PriorityClass()
-
 	// Only what the caller may see: the data scope and the pentest-membership
 	// rule the findings list applies (draft pentest findings are also outside
 	// the active statuses). An unwired enforcer is an error, not "all".
@@ -1195,7 +1252,7 @@ func (s *PriorityClassificationService) DryRunRule(
 		// Reuse the SAME batch enrichment the classifier uses — no reimplementation.
 		contexts, _ := s.enrichAndContextualize(ctx, tenantID, findings, pageAssets)
 		for _, fc := range contexts {
-			s.tallyDryRun(&result, fc, draft, draftClass, sampleSize)
+			s.tallyDryRun(&result, fc, rules, sampleSize)
 		}
 		if len(findings) < perPage || int64(read) >= res.Total {
 			break
@@ -1232,8 +1289,8 @@ func (s *PriorityClassificationService) dryRunAssets(ctx context.Context, tenant
 }
 
 // tallyDryRun counts one evaluated finding into a dry-run result.
-func (s *PriorityClassificationService) tallyDryRun(result *DryRunResult, fc findingContext, draft *vulnerability.PriorityOverrideRule, draftClass vulnerability.PriorityClass, sampleSize int) {
-	f := fc.finding
+func (s *PriorityClassificationService) tallyDryRun(result *DryRunResult, fc findingContext, rules dryRunRules, sampleSize int) {
+	f, draft, draftClass := fc.finding, rules.draft, rules.draft.PriorityClass()
 	result.Evaluated++
 	current := s.currentClass(f, fc.pctx)
 	wouldBe := current
@@ -1246,12 +1303,19 @@ func (s *PriorityClassificationService) tallyDryRun(result *DryRunResult, fc fin
 			result.Floored++
 		}
 	}
+	released := rules.saved != nil && !matched && rules.saved.Matches(fc.pctx)
+	if rules.after != nil && (matched || released) {
+		wouldBe = string(classifyContext(rules.after, fc.pctx).Class)
+	}
 	result.Distribution[wouldBe]++
 	// A match already at the would-be class changes nothing: it is not
 	// counted as a change nor shown as "P1 -> P1" in the sample.
-	changed := matched && wouldBe != current
+	changed := (matched || released) && wouldBe != current
 	if changed {
 		result.Changed++
+		if released {
+			result.Released++
+		}
 	}
 	if changed && len(result.Sample) < sampleSize {
 		result.Sample = append(result.Sample, DryRunSample{

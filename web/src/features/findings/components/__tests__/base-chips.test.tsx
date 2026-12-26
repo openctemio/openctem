@@ -61,8 +61,8 @@ describe('FindingsBaseChips', () => {
     expect(screen.getByRole('button', { name: 'State: Set by the view' })).toBeInTheDocument()
   })
 
-  it('hides on a phone toolbar and shows in the phone filter sheet', () => {
-    const { unmount } = render(
+  it('hides on a phone toolbar (the toolbar lends it to the filter sheet)', () => {
+    render(
       <FindingsBaseChips
         practice="all"
         onPracticeChange={() => {}}
@@ -73,12 +73,6 @@ describe('FindingsBaseChips', () => {
     expect(document.querySelector('[data-slot="filter-select-slot"]')).toHaveClass(
       'max-md:hidden',
       '@max-[42rem]/toolbar:hidden'
-    )
-    unmount()
-    setup({ inSheet: true })
-    expect(screen.getByTestId('findings-base-chips-sheet')).toHaveClass('lg:hidden')
-    expect(document.querySelector('[data-slot="filter-select-slot"]')).not.toHaveClass(
-      'max-md:hidden'
     )
   })
 })

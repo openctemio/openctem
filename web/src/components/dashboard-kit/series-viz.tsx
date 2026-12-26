@@ -364,11 +364,15 @@ export function AreaLineViz({
   )
 }
 
-/** Net change of a flow pair over the period: opened minus fixed. */
+const flowSum = (result: TimeSeriesResult, key: string) =>
+  result.series.find((s) => s.key === key)?.points.reduce((a, p) => a + p.v, 0) ?? 0
+
+/**
+ * Change of the open count over the period: the server's own figure, or opened
+ * minus fixed when the source has none.
+ */
 export function netOf(result: TimeSeriesResult): number {
-  const sum = (key: string) =>
-    result.series.find((s) => s.key === key)?.points.reduce((a, p) => a + p.v, 0) ?? 0
-  return sum('opened') - sum('fixed')
+  return result.net ?? flowSum(result, 'opened') - flowSum(result, 'fixed')
 }
 
 export function DivergingViz({
@@ -388,16 +392,42 @@ export function DivergingViz({
   const go = useDrillNavigate(drill)
   const motion = reduced ? { isAnimationActive: false } : {}
   const net = netOf(result)
+  // Findings that left the open count without a fix: accepted, false alarms, gone.
+  const otherwise = flowSum(result, 'opened') - flowSum(result, 'fixed') - net
+  const figures = {
+    n: formatCount(Math.abs(net), locale),
+    opened: formatCount(flowSum(result, 'opened'), locale),
+    fixed: formatCount(flowSum(result, 'fixed'), locale),
+    other: formatCount(otherwise, locale),
+  }
   const summary =
-    net < 0
-      ? t('dashboardKit.flow.fixingFaster', 'Fixing faster than finding: {n} fewer open', {
-          n: formatCount(-net, locale),
-        })
-      : net > 0
-        ? t('dashboardKit.flow.findingFaster', 'Finding faster than fixing: {n} more open', {
-            n: formatCount(net, locale),
-          })
-        : t('dashboardKit.flow.even', 'As many fixed as found')
+    otherwise > 0
+      ? net < 0
+        ? t(
+            'dashboardKit.flow.fewerOpen',
+            '{n} fewer open: {opened} found, {fixed} fixed, {other} closed another way',
+            figures
+          )
+        : net > 0
+          ? t(
+              'dashboardKit.flow.moreOpen',
+              '{n} more open: {opened} found, {fixed} fixed, {other} closed another way',
+              figures
+            )
+          : t(
+              'dashboardKit.flow.sameOpen',
+              'As many open as before: {opened} found, {fixed} fixed, {other} closed another way',
+              figures
+            )
+      : net < 0
+        ? t('dashboardKit.flow.fixingFaster', 'Fixing faster than finding: {n} fewer open', figures)
+        : net > 0
+          ? t(
+              'dashboardKit.flow.findingFaster',
+              'Finding faster than fixing: {n} more open',
+              figures
+            )
+          : t('dashboardKit.flow.even', 'As many fixed as found')
   const range = useSeriesSummary(result)
   return (
     <ChartOrTable

@@ -18,9 +18,10 @@ Activity is **a compact summary in the page that opens a panel**, not a tab
 and not an inline feed.
 
 - **`ActivityTrigger`** (in the page): "Activity · 3 comments", the latest
-  comment as one line of plain text (or the latest change), its time, and a dot
-  plus "N new" when something arrived since your last visit. One click, or `C`
-  on a page, opens the panel; `C` focuses the comment box.
+  comment as at most two lines of plain text (or the latest change), its time on
+  the line below, and a dot plus "N new" when something arrived since your last
+  visit. One click, or `C` on a page, opens the panel; `C` focuses the comment
+  box.
 - **`ActivityPanel`** (a sheet on the shared `DetailSheet` frame): the full
   feed, the filter, the composer pinned at the bottom, and the live indicator.
   A right-hand drawer from `md`, a full-height bottom sheet on phones (390 px

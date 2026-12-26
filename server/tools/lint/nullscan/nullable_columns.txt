@@ -111,10 +111,15 @@ ai_checks.taken_over_by
 ai_checks.try_at
 ai_connection_tries.answered
 ai_knowledge_chunks.search
+ai_knowledge_documents.approved_digest
+ai_knowledge_documents.content
 ai_knowledge_documents.created_by
 ai_knowledge_documents.decided_at
 ai_knowledge_documents.decided_by
 ai_knowledge_documents.quarantine_reason
+ai_knowledge_documents.rejected_reason
+ai_knowledge_drafts.created_by
+ai_knowledge_drafts.updated_by
 ai_knowledge_sources.created_by
 ai_knowledge_sources.decided_at
 ai_knowledge_sources.decided_by
@@ -1730,6 +1735,7 @@ risk_snapshots.mttr_critical_hours
 risk_snapshots.mttr_high_hours
 risk_snapshots.mttr_low_hours
 risk_snapshots.mttr_medium_hours
+risk_snapshots.open_rule
 risk_snapshots.p0_open
 risk_snapshots.p1_open
 risk_snapshots.p2_open

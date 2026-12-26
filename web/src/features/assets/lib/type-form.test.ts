@@ -92,6 +92,14 @@ describe('type form', () => {
     expect(update.ownerRef).toBe('')
   })
 
+  it('on edit, leaves out a field that holds what it had', () => {
+    const had = { os_name: 'Ubuntu', cpu_count: 4 }
+    expect(propertiesFromForm(host, { os_name: 'Ubuntu', cpu_count: '4' }, had)).toEqual({})
+    expect(propertiesFromForm(host, { os_name: 'Debian', cpu_count: '4' }, had)).toEqual({
+      os_name: 'Debian',
+    })
+  })
+
   it('on edit, sends the tags added and removed, never the whole list', () => {
     const update = updateInputFromForm(host, { name: 'web-1', tags: ['pci', 'prod'] }, {}, [
       'team:web',
