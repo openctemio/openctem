@@ -90,7 +90,8 @@ export async function findFieldEdges(page: Page, scope = 'main'): Promise<FieldE
         '[type=number],[type=date],[type=time],[type=month],[type=datetime-local],[type=color],[inputmode=numeric],[class*=w-field-short]'
       const NOT_A_FORM =
         'table,[role=table],[role=grid],[role=search],[role=toolbar],[data-slot=list-toolbar],[data-slot=page-header],[data-slot=pagination],.react-flow'
-      const CONTENT = `${FIELD},button,[role=switch],[role=checkbox],[role=radio],img,svg`
+      // A label counts: the field beside may hold its value as text.
+      const CONTENT = `${FIELD},label,button,[role=switch],[role=checkbox],[role=radio],img,svg`
 
       const nameOf = (f: Element) =>
         (

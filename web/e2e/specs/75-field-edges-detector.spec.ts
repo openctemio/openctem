@@ -61,6 +61,14 @@ test.describe('field edges detector', { tag: ['@shell'] }, () => {
     })
   })
 
+  test('is quiet for a field beside a value shown as text', async ({ page }) => {
+    const found = await at(
+      page,
+      `<div class="two">${field('Title')}<div><label>Campaign</label><p>Spring test</p></div></div>`
+    )
+    expect(found.endGap).toEqual([])
+  })
+
   test('takes a frame drawn round one field as the field', async ({ page }) => {
     const box = 'border:1px solid;padding:0 12px'
     const found = await at(

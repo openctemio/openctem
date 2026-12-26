@@ -49,7 +49,12 @@ const WIDTHS = [1440, 1920, 2560]
 
 const settled = async (page: Page) => {
   await page.waitForLoadState('networkidle')
-  await expect(page.locator('main [data-slot=skeleton]')).toHaveCount(0)
+  // A card below the fold loads when it comes near the window: go to it.
+  const loading = page.locator('main [data-slot=skeleton]')
+  await expect(async () => {
+    if (await loading.count()) await loading.first().scrollIntoViewIfNeeded({ timeout: 500 })
+    await expect(loading).toHaveCount(0, { timeout: 1000 })
+  }).toPass({ timeout: 15_000 })
 }
 
 function kept(route: string, found: FieldEdges): FieldEdges {
