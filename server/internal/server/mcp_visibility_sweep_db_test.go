@@ -142,6 +142,17 @@ func TestMCP_NoToolShowsWhatTheCallerMayNotSee(t *testing.T) {
 	findings := []string{r.findingIn, r.pentest, r.findingOut, r.findingB, hiddenFinding, secret["finding of the amber campaign"], secret["finding of the red campaign"]}
 	assets := []string{r.assetIn, r.assetOut, private, programStep, target, farTarget}
 	campaigns := []string{r.campaign, other, red}
+	// A task and a request on the finding they see and on one they do not.
+	request := func(finding string) string {
+		id := r.uid()
+		r.exec(`INSERT INTO finding_status_approvals (id, tenant_id, finding_id, requested_status, requested_by, justification, status)
+			VALUES ($1, $2, $3, 'false_positive', $4, 'words of a sweep request', 'pending')`, id, r.tenantA.String(), finding, r.userA.String())
+		return id
+	}
+	tasks := []string{r.seedTaskFor(r.findingIn, r.userA.String(), "task in the sweep"), r.seedTaskFor(r.findingOut, r.member.String(), "unseen-task-sweep")}
+	requests := []string{request(r.findingIn), request(r.findingOut)}
+	secret["task on a finding out of scope"], secret["title of that task"] = tasks[1], "unseen-task-sweep"
+	secret["request on a finding out of scope"], secret["words of a request"] = requests[1], "words of a sweep request"
 	sweep := func(t *testing.T, who string) {
 		check := func(what, asked, out string) {
 			for k, v := range secret {
@@ -182,6 +193,14 @@ func TestMCP_NoToolShowsWhatTheCallerMayNotSee(t *testing.T) {
 			}
 			for _, id := range campaigns {
 				ask(id, map[string]any{"campaign_id": id})
+			}
+			for _, id := range tasks {
+				ask(id, map[string]any{"task_id": id})
+			}
+			if tl.Name == "get_status" {
+				for _, id := range requests {
+					ask(id, map[string]any{"kind": "request", "id": id})
+				}
 			}
 			ok := 0
 			for _, c := range calls {
@@ -233,6 +252,7 @@ func TestMCP_NoToolShowsWhatTheCallerMayNotSee(t *testing.T) {
 	t.Run("member without a scope row", func(t *testing.T) {
 		r.exec(`DELETE FROM user_accessible_assets WHERE user_id = $1`, r.member.String())
 		secret["asset in scope before"], secret["finding in scope before"] = r.assetIn, r.findingIn
+		secret["task seen before"], secret["request seen before"] = tasks[0], requests[0]
 		secret["target in scope before"], secret["step in scope before"] = target, step
 		if got := chains(t); len(got) != 0 {
 			t.Errorf("paths without a scope row: %+v", got)
