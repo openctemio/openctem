@@ -54,6 +54,8 @@ Server
 - **R28.** AI reads a passage only from a version whose digest, computed again in the statement that chooses the
   passages, is the approved one. The file then says that its text is not the approved one. Versions approved before the
   digest was recorded have none and keep serving until their next approval.
+- **R30.** Approving a folder lets AI read its approved texts, no more. Texts that wait stay waiting, each until somebody
+  approves it by its digest.
 
 Page
 
@@ -128,6 +130,8 @@ Page
 26. **Growth** (R29). The tree and the history with 0, a few and 300 files, and with 200 versions of one file.
 27. **An unseen draft survives** (R2). Given somebody deletes a file or a folder, when a colleague starts a closed draft
     in it at that moment, then nothing is deleted and the answer says that the draft changed.
+28. **A folder is not its texts** (R30). A new folder with a waiting text is approved: the text still waits and is not
+    served. A folder that was off is approved: it serves what was approved before and nothing else.
 
 ## Permissions and isolation
 
@@ -205,4 +209,5 @@ Server, on a real database: `ai_knowledge_files_db_test.go` in `internal/infra/p
 | 25 | `TestKnowledgeFiles_ChangedRowIsNotServed` |
 | 26 (server) | `TestKnowledgeFiles_ManyFilesAndVersions` |
 | 27 | `TestKnowledgeFiles_DeletingSparesAnUnseenDraft` |
+| 28 | `TestKnowledgeFolderApprovalApprovesNoText_DB`, `TestAIKnowledge_ApproveRacingAddDocument` |
 | 16, 17, 18, 19, 22 | with the page |
