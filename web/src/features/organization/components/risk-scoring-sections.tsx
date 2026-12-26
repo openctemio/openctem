@@ -44,8 +44,17 @@ export type WeightKey = keyof Weights
 const WEIGHT_KEYS: WeightKey[] = ['exposure', 'criticality', 'findings', 'ctem']
 const WEIGHT_COLOR = WEIGHT_KEYS.map((_, i) => categoricalVar(i))
 
+/** Number fields of one group: five to a line over the whole width, two on a phone. */
 const GRID =
-  'grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,7.5rem),1fr))] items-start gap-x-4 gap-y-3'
+  'grid min-w-0 grid-cols-2 items-start gap-x-4 gap-y-3 @[34rem]:grid-cols-3 @[56rem]:grid-cols-5'
+
+/** A row whose button stands right after its text, not at the far end. */
+const BUTTON_ROW =
+  'justify-start gap-x-6 @[45rem]:flex @[45rem]:items-start @[45rem]:gap-x-6 [&>:first-child]:max-w-72'
+
+/** A row whose switch stands before its text. */
+const SWITCH_ROW =
+  'flex-nowrap justify-start gap-x-3 @[45rem]:flex @[45rem]:items-start @[45rem]:gap-x-3 [&>:last-child]:order-first'
 
 /** One cell per exposure level, wide enough for its fields and hint: five in a row at 1440 px. */
 const LEVEL_GRID =
@@ -301,6 +310,7 @@ export function CompositionSection({
       </SettingsRow>
       <SettingsSwitchRow
         id="floor-unowned-toggle"
+        className={SWITCH_ROW}
         label={t('riskScore.floor.title', 'Floor unowned findings at P2')}
         hint={t(
           'riskScore.floor.desc',
@@ -312,6 +322,7 @@ export function CompositionSection({
       {weighted && (
         <SettingsSwitchRow
           id="ctem-toggle"
+          className={SWITCH_ROW}
           label={t('riskScore.settings.ctem.title', 'CTEM bonus points')}
           hint={t(
             'riskScore.settings.ctem.switchHint',
@@ -897,6 +908,7 @@ export function RecalculateSection({
       title={t('riskScore.recalc.title', 'Recalculate scores')}
     >
       <SettingsRow
+        className={BUTTON_ROW}
         label={t('riskScore.recalc.button', 'Recalculate all scores')}
         hint={
           dirty
@@ -919,6 +931,7 @@ export function RecalculateSection({
       </SettingsRow>
       {showPriorityRules && (
         <SettingsRow
+          className={BUTTON_ROW}
           label={t('riskScore.settings.priorityRules', 'Priority rules')}
           hint={t(
             'riskScore.settings.priorityRulesHint',

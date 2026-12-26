@@ -29,8 +29,7 @@ over the page when asked for. We never squeeze a second thing in beside the firs
 The width is there to be used. A figure stands next to its label, and figures that
 belong together stand side by side, never one per row with the number at the far
 edge. A list takes the whole width of its section. Choices that need a line of
-explanation stand in a grid. Only a control, such as a switch or a button, may sit at
-the end of its row.
+explanation stand in a grid.
 
 _Ask: what can go one step away without anybody missing it? Is one side of the
 section empty while the other is squeezed?_
