@@ -102,7 +102,12 @@ export function ConversationList({
             {t('assistant.older', 'Show older')}
           </Button>
         )}
-        <Button variant="ghost" size="sm" onClick={() => setTarget('all')}>
+        <Button
+          variant="ghost"
+          size="sm"
+          className={more ? undefined : '-ms-2.5'}
+          onClick={() => setTarget('all')}
+        >
           {t('assistant.deleteAll', 'Delete all')}
         </Button>
       </div>

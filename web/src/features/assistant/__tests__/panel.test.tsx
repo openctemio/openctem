@@ -515,6 +515,15 @@ describe('assistant panel', () => {
     expect(JSON.parse(csrfFetch.mock.calls[1][1].body)).toEqual({ question: 'b' })
   })
 
+  it('does not show a failed read as a read', async () => {
+    const answer = await showAnswer({
+      steps: [{ tool: 'get_finding', error: 'invalid_argument' }, { tool: 'finding_stats' }],
+    })
+    expect(answer.textContent).toContain('Read a finding: could not be read')
+    expect(answer.textContent).toContain('Counted findings')
+    expect(answer.textContent).not.toContain('Counted findings: could not be read')
+  })
+
   it('names a missing permission and who can give it', async () => {
     const answer = render(
       <Answer
