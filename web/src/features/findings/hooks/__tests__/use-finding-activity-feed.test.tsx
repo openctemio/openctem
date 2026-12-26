@@ -19,6 +19,8 @@ vi.mock('@/context/tenant-provider', () => ({
 }))
 
 vi.mock('../../api/use-finding-activities-api', () => ({
+  firstActivitiesPageKey: (id: string) => `/api/v1/findings/${id}/activities?page=1&per_page=20`,
+  mapActivity: vi.fn(),
   useFindingActivitiesInfinite: () => ({
     activities: [],
     total: 0,

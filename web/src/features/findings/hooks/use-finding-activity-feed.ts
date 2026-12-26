@@ -19,6 +19,7 @@ import type { ActivityCommentItem, ActivityItem, ActivityReaction } from '@/feat
 import type { ActivityLiveStatus } from '@/features/activity/components/activity-panel'
 import type { ApiCommentReaction, ApiFindingComment } from '../api/finding-api.types'
 import { useFindingActivitiesInfinite } from '../api/use-finding-activities-api'
+import { useNewestActivities } from './use-newest-activities'
 import { useActivityStream } from './use-activity-stream'
 import { mergeFindingActivities } from '../lib/finding-activities'
 import { toActivityReactions, toFindingActivityItems } from '../lib/finding-activity-items'
@@ -46,10 +47,18 @@ export interface UseFindingActivityFeedOptions {
   pentest?: boolean
 }
 
-/** How often an open panel reads its first page again. */
+/** How often an open panel reads its first page when no event made it read. */
 const FEED_REFRESH_MS = 60_000
 
 const TRIAGE: ActivityType[] = ['ai_triage', 'ai_triage_failed']
+
+/** Live entries and the ones the slow read brought, each once, newest first. */
+function withNewest(live: Activity[], newest: Activity[]): Activity[] {
+  const seen = new Set(live.map((a) => a.id))
+  return [...live, ...newest.filter((a) => !seen.has(a.id))].sort((a, b) =>
+    b.createdAt.localeCompare(a.createdAt)
+  )
+}
 
 export function commentsKey(findingId: string) {
   return `/api/v1/findings/${findingId}/comments`
@@ -77,6 +86,8 @@ export function useFindingActivityFeed(
   const { t } = useTranslation()
   const id = enabled && findingId ? findingId : null
   const [open, setOpen] = useState(false)
+  // Counts the reads of the feed, so the slow read starts its wait again.
+  const [readCount, setReadCount] = useState(0)
 
   const {
     activities: fetched,
@@ -86,10 +97,20 @@ export function useFindingActivityFeed(
     isReachingEnd,
     loadMore,
     error: activitiesError,
-    mutate: mutateActivities,
-    // Many server paths (scanner, deadlines, rules) write an entry without
-    // announcing it: a slow read brings those while the panel is open.
-  } = useFindingActivitiesInfinite(id, undefined, { refreshInterval: open ? FEED_REFRESH_MS : 0 })
+    mutate: mutateFeed,
+  } = useFindingActivitiesInfinite(id)
+
+  const mutateActivities = useCallback(() => {
+    setReadCount((n) => n + 1)
+    return mutateFeed()
+  }, [mutateFeed])
+
+  // Scans, deadlines and rules write entries that no event announces.
+  const { newest, error: newestError } = useNewestActivities(id, {
+    refreshInterval: open ? FEED_REFRESH_MS : 0,
+    readCount,
+    feedError: activitiesError,
+  })
 
   const {
     data: commentList,
@@ -119,7 +140,7 @@ export function useFindingActivityFeed(
   const { activities, count } = mergeFindingActivities({
     fetched,
     fetchedTotal,
-    realtime: realtimeActivities,
+    realtime: withNewest(realtimeActivities, newest),
     fromFinding,
   })
 
@@ -224,7 +245,7 @@ export function useFindingActivityFeed(
     total: count,
     loading: isLoading || commentsLoading,
     // Either request failing is an error, never an empty history.
-    error: activitiesError ?? commentsError ?? undefined,
+    error: activitiesError ?? newestError ?? commentsError ?? undefined,
     retry: refresh,
     hasOlder: !isReachingEnd,
     loadingOlder: !!isLoadingMore,

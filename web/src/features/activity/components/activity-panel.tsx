@@ -251,6 +251,11 @@ export function ActivityPanel({
     return sortChronological(uniqueById([...withReactions, ...pending]))
   }, [items, pending, reactionOverrides])
 
+  // The view the panel opened with stays: a first comment that arrives later
+  // must not switch the list the person is reading to Comments.
+  useEffect(() => {
+    if (open && !loading && merged.length > 0) setFilter((f) => f ?? defaultFilter(merged))
+  }, [open, loading, merged])
   const effectiveFilter: ActivityFilter = filter ?? defaultFilter(merged)
   const rows = useMemo(
     () =>
@@ -280,6 +285,8 @@ export function ActivityPanel({
   }, [])
 
   // First paint with data: the first unread item, else the bottom.
+  // `contentEl`: the sheet mounts its content after `open` flips. Without it the
+  // first scroll waited for the next entry and then moved the reader.
   useLayoutEffect(() => {
     if (!open || initialScrollDone.current || loading) return
     const el = bodyRef.current
@@ -289,7 +296,7 @@ export function ActivityPanel({
     const divider = el.querySelector<HTMLElement>('[data-activity-unread]')
     stick.current = divider ? 'divider' : 'bottom'
     applyStick()
-  }, [open, loading, merged.length, error, rows])
+  }, [open, loading, merged.length, error, rows, contentEl])
 
   function applyStick() {
     const el = bodyRef.current
