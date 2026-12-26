@@ -118,7 +118,7 @@ const POPUPS: Popup[] = [
     path: '/findings',
     kind: 'sheet',
     backdrop: true,
-    surface: '[data-slot="sheet-content"]',
+    surface: '[data-slot="filter-sheet"]',
     button: (page) => page.locator('[data-slot="filter-button"]:visible').first(),
     returns: true,
   },
@@ -225,7 +225,7 @@ test.describe('on a touch screen', () => {
     const filters = page.locator('[data-slot="filter-button"]:visible').first()
     await expect(filters).toBeVisible({ timeout: 30_000 })
     await filters.tap()
-    const sheet = page.locator('[data-slot="sheet-content"]')
+    const sheet = page.locator('[data-slot="filter-sheet"]')
     await expect(sheet).toBeVisible()
     await page.waitForTimeout(500)
     await sheet.getByRole('button', { name: 'Close' }).tap()
