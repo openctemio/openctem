@@ -201,7 +201,7 @@ export function CvssCalculator({ vector, onScoreChange, onVectorChange }: CvssCa
           spellCheck={false}
         />
         {textInvalid && (
-          <p className="text-xs text-destructive @[60rem]:col-start-2">
+          <p className="text-cap text-destructive @[60rem]:col-start-2">
             {t('common.cvss.invalid', 'Not a CVSS 3.1 or 4.0 base vector.')}
           </p>
         )}
