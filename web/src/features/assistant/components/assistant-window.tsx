@@ -1,6 +1,6 @@
 'use client'
 
-import type { ReactNode, Ref } from 'react'
+import { useEffect, useRef, type ReactNode, type RefObject } from 'react'
 
 import { CORNER_EDGE, useCornerLift, useCornerRoom } from '@/components/ui/corner-clearance'
 import { useTranslation } from '@/context/i18n-provider'
@@ -23,7 +23,7 @@ export function AssistantWindow({
   onClose,
   children,
 }: {
-  ref: Ref<HTMLElement>
+  ref: RefObject<HTMLElement | null>
   large: boolean
   header: ReactNode
   footer: ReactNode
@@ -34,6 +34,16 @@ export function AssistantWindow({
   const width = large ? LARGE_WIDTH : WIDTH
   const lift = useCornerLift(width)
   useCornerRoom(width)
+  // A control that goes away when it is pressed (a suggested question, Back)
+  // would drop the focus on the page, and Escape with it: the window keeps it.
+  const focused = useRef<Element | null>(null)
+  useEffect(() => {
+    if (!focused.current || focused.current.isConnected) return
+    focused.current = null
+    if (document.activeElement !== document.body) return
+    const box = ref.current?.querySelector<HTMLElement>('textarea:enabled')
+    ;(box ?? ref.current)?.focus({ preventScroll: true })
+  })
   // Under the top bar, with the same distance above as below.
   const room = `calc(100dvh - ${TOP_BAR + 2 * CORNER_EDGE + lift}px)`
   return (
@@ -48,6 +58,9 @@ export function AssistantWindow({
         width,
         bottom: CORNER_EDGE + lift,
         height: large ? room : `min(${HEIGHT}px, ${room})`,
+      }}
+      onFocus={(e) => {
+        focused.current = e.target
       }}
       onKeyDown={(e) => {
         // Escape closes and never stops an answer: it goes on. An open menu or
