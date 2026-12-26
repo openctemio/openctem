@@ -44,7 +44,7 @@ func (c *egressTracker) CreateIssue(_ context.Context, in jira.CreateIssueInput)
 }
 func (c *egressTracker) GetIssueStatus(context.Context, string) (string, error)           { return "", nil }
 func (c *egressTracker) TransitionToStatus(context.Context, string, string, string) error { return nil }
-func (c *egressTracker) AddComment(context.Context, string, string) error                 { return nil }
+func (c *egressTracker) AddComment(context.Context, string, string) (string, error)       { return "", nil }
 func (c *egressTracker) ListProjects(context.Context) ([]jira.ProjectRef, error)          { return nil, nil }
 func (c *egressTracker) TestConnection(context.Context) error                             { return nil }
 

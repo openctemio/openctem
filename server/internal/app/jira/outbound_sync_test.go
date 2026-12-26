@@ -28,9 +28,9 @@ func (c *recordingClient) TransitionToStatus(_ context.Context, _, target, _ str
 	c.transitions = append(c.transitions, target)
 	return nil
 }
-func (c *recordingClient) AddComment(_ context.Context, _, body string) error {
+func (c *recordingClient) AddComment(_ context.Context, _, body string) (string, error) {
 	c.comments = append(c.comments, body)
-	return nil
+	return "", nil
 }
 
 func enabledMapping() MappingConfig {

@@ -295,7 +295,7 @@ func (s *SyncService) SyncTaskIssue(ctx context.Context, tenantID, taskID shared
 	}
 	if target, ok := taskStatusTargets[task.State]; ok {
 		answered := s.recordOwnMove(ctx, OwnMove{TenantID: tenantID, IntegrationID: link.IntegrationID, IssueKey: link.ExternalKey,
-			To: ticketmap.WorkflowStatus{Name: target}})
+			To: ticketmap.WorkflowStatus{Name: target}, Comment: comment})
 		terr := client.TransitionToStatus(ctx, link.ExternalKey, target, comment)
 		answered(terr)
 		switch {
@@ -304,14 +304,14 @@ func (s *SyncService) SyncTaskIssue(ctx context.Context, tenantID, taskID shared
 		case errors.Is(terr, ErrNoMatchingTransition) || isPermanent(terr):
 			// The workflow has no such move: the comment still tells the
 			// people on the issue.
-			if cerr := client.AddComment(ctx, link.ExternalKey, comment); cerr != nil && !isPermanent(cerr) {
+			if cerr := s.postComment(ctx, client, tenantID, link.IntegrationID, link.ExternalKey, comment); cerr != nil && !isPermanent(cerr) {
 				return cerr
 			}
 		default:
 			_ = s.links.RecordSync(ctx, tenantID, link.ID, link.LastStatus, linkSyncText(terr), time.Now().UTC())
 			return terr
 		}
-	} else if cerr := client.AddComment(ctx, link.ExternalKey, comment); cerr != nil && !isPermanent(cerr) {
+	} else if cerr := s.postComment(ctx, client, tenantID, link.IntegrationID, link.ExternalKey, comment); cerr != nil && !isPermanent(cerr) {
 		return cerr
 	}
 	s.logger.Info("task issue synced", "task_id", taskID.String(), "issue_key", logger.SanitizeValue(link.ExternalKey), "state", task.State)
@@ -342,7 +342,7 @@ func (s *SyncService) syncTaskFromProfile(ctx context.Context, c Client, tenantI
 	if ps.Target == nil {
 		// The state does not move the issue: the progress comment still
 		// tells the people on it, as without a profile.
-		if cerr := c.AddComment(ctx, issueKey, comment); cerr != nil && !isPermanent(cerr) {
+		if cerr := s.postComment(ctx, c, tenantID, pc.IntegrationID(), issueKey, comment); cerr != nil && !isPermanent(cerr) {
 			return true, "", cerr
 		}
 		return true, "", nil

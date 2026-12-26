@@ -3,6 +3,7 @@ package jira
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -27,6 +28,7 @@ type memChanges struct {
 	handled  map[string][]HandledChange
 	moves    []*memMove
 	own      map[string]string
+	said     []*memComment
 	links    *memLinks
 	now      func() time.Time
 	// failMark makes the n-th MarkHandled of a history entry fail (a stop
@@ -41,6 +43,56 @@ type memMove struct {
 	at        time.Time
 	confirmed bool
 	entry     string
+}
+
+// memComment is a comment of ours; id is "" until the tracker's is known.
+type memComment struct {
+	rec shared.ID
+	c   OwnComment
+	id  string
+}
+
+func (m *memChanges) RecordComment(_ context.Context, c OwnComment) (shared.ID, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	rec := shared.NewID()
+	m.said = append(m.said, &memComment{rec: rec, c: c})
+	return rec, nil
+}
+
+func (m *memChanges) ConfirmComment(_ context.Context, _, rec shared.ID, id string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, x := range m.said {
+		if x.rec == rec {
+			x.id = id
+		}
+	}
+	return nil
+}
+
+func (m *memChanges) DropComment(_ context.Context, _, rec shared.ID) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.said = slices.DeleteFunc(m.said, func(x *memComment) bool { return x.rec == rec && x.id == "" })
+	return nil
+}
+
+func (m *memChanges) MatchComment(_ context.Context, c OwnComment, id string, byText bool) (CommentMatch, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, x := range m.said {
+		if x.id == id && x.c.TenantID == c.TenantID && x.c.IntegrationID == c.IntegrationID {
+			return CommentMatch{Own: true, SameText: x.c.TextHash == c.TextHash}, nil
+		}
+	}
+	for _, x := range m.said {
+		if byText && x.id == "" && x.c == c {
+			x.id = id
+			return CommentMatch{Own: true, SameText: true}, nil
+		}
+	}
+	return CommentMatch{}, nil
 }
 
 func newMemChanges(links *memLinks) *memChanges {
