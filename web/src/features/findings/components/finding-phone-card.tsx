@@ -18,7 +18,7 @@ import { BranchOnlyBadge } from '@/features/findings/components/branch-only-badg
 import { OutOfScopeBadge } from '@/features/shared/components/out-of-scope-badge'
 import { AssetMarkers } from '@/features/findings/components/cells/asset-markers'
 import { DuplicatesChip } from '@/features/findings/components/cells/duplicates-chip'
-import { FindingRowId, findingRowId } from '@/features/findings/components/cells/finding-row-id'
+import { FindingRowId } from '@/features/findings/components/cells/finding-row-id'
 import { FindingTitleCell } from '@/features/findings/components/cells/finding-title-cell'
 
 interface FindingPhoneCardProps {
@@ -34,11 +34,12 @@ const CONTROL_SELECTOR =
   'button, a[href], input, label, [role="checkbox"], [role="menuitem"], [tabindex="0"]'
 
 /**
- * A finding on a phone (list and grouped views alike), top to bottom: the
- * priority with the row menu at the end of its line (and the checkbox in
- * select mode); the title on up to two lines; the asset and the place on it,
- * one line; the id (the CVE, else the rule) and the time left; the severity,
- * the status and the exploit mark, then the branch-only and duplicates marks
+ * A finding on a phone (list and grouped views alike), top to bottom:
+ * the three things that decide what to do first (priority, severity, time
+ * left) with the row menu at the end of their line (and the checkbox in select
+ * mode); the title on up to two lines; the asset and the place on it, one line;
+ * the id (the CVE, else the rule), the status and the exploit mark, then the
+ * branch-only and duplicates marks
  * when the finding has them. A tap anywhere on the card opens the finding; the title is
  * the link that does so from the keyboard, named by the whole title. The
  * checkbox and the menu are separate targets, so a tap on one never opens
@@ -49,7 +50,6 @@ const CONTROL_SELECTOR =
 export function FindingPhoneCard({ finding: f, selection, onOpen, menu }: FindingPhoneCardProps) {
   const { t } = useTranslation()
   const hasDue = !!f.slaDeadline && !!f.slaStatus && f.slaStatus !== 'not_applicable'
-  const hasId = !!findingRowId({ title: f.title, cve: f.cve, ruleId: f.ruleId })
   const open = (e: MouseEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement
     // A menu or sheet opened from the card is drawn outside it.
@@ -65,9 +65,9 @@ export function FindingPhoneCard({ finding: f, selection, onOpen, menu }: Findin
       onClick={open}
       className="flex w-full cursor-pointer flex-col gap-1 px-3 pt-1 pb-3 transition-colors hover:bg-muted/50 data-[state=selected]:bg-muted"
     >
-      {/* Priority is the queue order, so it leads the card. The line is as
-          tall as a touch target, which the checkbox and the menu fill. */}
-      <div data-slot="finding-card-head" className="flex h-touch-target items-center gap-2">
+      {/* The queue order, so it leads the card. The line is as tall as a touch
+          target, which the checkbox and the menu fill. */}
+      <div data-slot="finding-card-head" className="flex min-h-touch-target items-center gap-2">
         {selection.selectable && (
           <label
             data-slot="finding-card-select"
@@ -82,7 +82,21 @@ export function FindingPhoneCard({ finding: f, selection, onOpen, menu }: Findin
             />
           </label>
         )}
-        <PriorityClassBadge priorityClass={f.priorityClass} />
+        <div
+          data-slot="finding-card-urgency"
+          className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1"
+        >
+          <PriorityClassBadge priorityClass={f.priorityClass} />
+          <SeverityBadge severity={f.severity} />
+          {hasDue && (
+            <SlaDueChip
+              status={f.slaStatus}
+              deadline={f.slaDeadline}
+              kevCapped={f.slaKevCapped}
+              className="shrink-0"
+            />
+          )}
+        </div>
         <div data-slot="finding-card-menu" className="-me-1 ms-auto flex shrink-0 items-center">
           {menu}
         </div>
@@ -105,26 +119,13 @@ export function FindingPhoneCard({ finding: f, selection, onOpen, menu }: Findin
           />
         }
       />
-      {(hasId || hasDue) && (
-        <div data-slot="finding-card-meta" className="flex min-w-0 items-center gap-3">
-          <FindingRowId
-            title={f.title}
-            cve={f.cve}
-            ruleId={f.ruleId}
-            className="max-w-none min-w-0 shrink"
-          />
-          {hasDue && (
-            <SlaDueChip
-              status={f.slaStatus}
-              deadline={f.slaDeadline}
-              kevCapped={f.slaKevCapped}
-              className="shrink-0"
-            />
-          )}
-        </div>
-      )}
       <div data-slot="finding-card-state" className="mt-0.5 flex flex-wrap items-center gap-1.5">
-        <SeverityBadge severity={f.severity} />
+        <FindingRowId
+          title={f.title}
+          cve={f.cve}
+          ruleId={f.ruleId}
+          className="max-w-full min-w-0 shrink"
+        />
         <FindingStatusBadge status={f.status} />
         <FindingSubStatus subStatusId={f.subStatusId} />
         {/* At most one exploit chip on a phone row: KEV, else EPSS from 10%. */}

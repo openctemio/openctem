@@ -63,29 +63,26 @@ function card(
 }
 
 describe('FindingPhoneCard', () => {
-  it('reads top to bottom: priority and menu, title, asset, id and due, severity and status', () => {
+  it('reads top to bottom: what decides the order and the menu, title, asset, id and status', () => {
     const { container } = card()
     const root = screen.getByTestId('finding-phone-card')
     const slots = Array.from(root.children).map((c) => c.getAttribute('data-slot'))
-    expect(slots).toEqual([
-      'finding-card-head',
-      'finding-title-cell',
-      'finding-card-meta',
-      'finding-card-state',
-    ])
+    expect(slots).toEqual(['finding-card-head', 'finding-title-cell', 'finding-card-state'])
     const head = container.querySelector('[data-slot="finding-card-head"]') as HTMLElement
-    expect(head.querySelector('[data-slot="priority-badge"]')).not.toBeNull()
+    const urgency = head.querySelector('[data-slot="finding-card-urgency"]') as HTMLElement
+    expect(Array.from(urgency.children).map((c) => c.getAttribute('data-slot'))).toEqual([
+      'priority-badge',
+      'severity-badge',
+      'sla-due-chip',
+    ])
     // The row menu ends the first line.
     expect(head.lastElementChild).toHaveAttribute('data-slot', 'finding-card-menu')
     expect(head.lastElementChild?.querySelector('button')).not.toBeNull()
     expect(container.querySelector('[data-slot="finding-target"]')).toHaveTextContent(
       'shop.example.com'
     )
-    const meta = container.querySelector('[data-slot="finding-card-meta"]') as HTMLElement
-    expect(meta.querySelector('[data-slot="finding-row-id"]')).toHaveTextContent('CVE-2026-0001')
-    expect(meta.querySelector('[data-slot="sla-due-chip"]')).not.toBeNull()
     const state = container.querySelector('[data-slot="finding-card-state"]') as HTMLElement
-    expect(state.querySelector('[data-slot="severity-badge"]')).not.toBeNull()
+    expect(state.querySelector('[data-slot="finding-row-id"]')).toHaveTextContent('CVE-2026-0001')
     expect(state.querySelector('[data-slot="status-lozenge"]')).not.toBeNull()
     expect(state.querySelector('[data-slot="kev-badge"]')).not.toBeNull()
     // No separator characters between the parts.
@@ -115,7 +112,7 @@ describe('FindingPhoneCard', () => {
     expect(container.textContent).not.toMatch(/No SLA/)
   })
 
-  it('has no meta line without an id and a deadline', () => {
+  it('shows no id and no due text when the finding has neither', () => {
     const bare = {
       ...finding,
       cve: undefined,
@@ -130,7 +127,9 @@ describe('FindingPhoneCard', () => {
         menu={null}
       />
     )
-    expect(container.querySelector('[data-slot="finding-card-meta"]')).toBeNull()
+    expect(container.querySelector('[data-slot="finding-row-id"]')).toBeNull()
+    expect(container.querySelector('[data-slot="sla-due-chip"]')).toBeNull()
+    expect(container.querySelector('[data-slot="severity-badge"]')).not.toBeNull()
   })
 
   it('cuts the title at two lines and keeps the whole text in its name', () => {
