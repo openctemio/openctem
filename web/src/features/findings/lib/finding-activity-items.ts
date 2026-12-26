@@ -784,7 +784,6 @@ export function toFindingActivityItems(
       tone: text.tone,
       summary: text.summary,
       detail: text.detail,
-      aiAnswer: raw === 'ai_triage' || undefined,
     }
     out.push(ev)
   }

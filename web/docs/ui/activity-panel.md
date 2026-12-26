@@ -134,8 +134,7 @@ Every entry is a sentence in the reader's language. The server's codes are
 worded in `features/findings/lib/finding-activity-items.ts` (entry types) and
 `activity-reasons.ts` (reasons); a code without a sentence shows nothing, and
 `activity-sentences.test.ts` reads the server's sources and fails when it can
-write one that has none. The newest "finished AI triage" entry leads to the
-answer on the finding's Overview tab.
+write one that has none.
 
 New items never move what you are reading. At the bottom, the feed follows
 them; scrolled up, a floating **"N new ↓"** pill appears instead. A polite live

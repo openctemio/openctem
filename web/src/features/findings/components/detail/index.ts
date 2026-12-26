@@ -4,7 +4,6 @@
 
 export { FindingHeader } from './finding-header'
 export { FindingWhyItMatters, SignalChip } from './finding-why-it-matters'
-export { FindingAIAnswer } from './finding-ai-answer'
 export { FindingFixCard } from './finding-fix-card'
 export { FindingProofOfFix } from './finding-proof-of-fix'
 export { FindingImportHistory } from './finding-import-history'

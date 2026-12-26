@@ -210,9 +210,6 @@ export interface FindingPropertiesProps {
    * (in its menu).
    */
   hideTriage?: boolean
-  /** The AI suggests this severity instead; the line leads to its answer. */
-  aiSeverity?: string
-  onOpenAIAnswer?: () => void
   className?: string
 }
 
@@ -221,8 +218,6 @@ export function FindingProperties({
   triage,
   readOnly,
   hideTriage,
-  aiSeverity,
-  onOpenAIAnswer,
   className,
 }: FindingPropertiesProps) {
   const { t, locale } = useTranslation()
@@ -337,17 +332,6 @@ export function FindingProperties({
                 canRescore={!locked && canRescore}
                 onRestore={triage.restoreSeverity}
               />
-              {aiSeverity && onOpenAIAnswer && (
-                <button
-                  type="button"
-                  onClick={onOpenAIAnswer}
-                  className="mt-0.5 block rounded-sm text-start text-xs text-muted-foreground hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                >
-                  {t('findings.aiAnswer.suggests', 'AI suggests {severity}', {
-                    severity: t(`severity.${aiSeverity}`, aiSeverity),
-                  })}
-                </button>
-              )}
             </PropertyRow>
           </>
         )}
