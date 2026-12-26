@@ -39,6 +39,7 @@ message, a raw table in a page, a new SegmentedLens).
 
 `DataTable` and `ListCount` carry the states every list shares, so a page only says which one it is in:
 
+- On a phone, `ListToolbar` lends its tokens (`toolbarStart`) to the top of the list's `FilterSheet`. Never draw one of them in the sheet yourself: it would show twice (`filter-sheet-once-governance.test.ts`).
 - `showToolbar={false}`: no toolbar row (a first run or a refused read has nothing to search or arrange).
 - An empty list disables the header's select-all checkbox and offers no sorting.
 - `staleAt` (when the rows were read), `refreshFailed`, `onRefresh`: once the read is older than 5 minutes, or

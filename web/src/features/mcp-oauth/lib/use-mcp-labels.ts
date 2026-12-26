@@ -88,7 +88,7 @@ export function useMcpLabels() {
         case 'mcp:assets.read':
           return t('mcp.scope.assets.title', 'Read assets')
         case 'mcp:paths.read':
-          return t('mcp.scope.paths.title', 'Read attack paths and exposure chains')
+          return t('mcp.scope.paths.title', 'Read attack paths')
         case 'mcp:compliance.read':
           return t('mcp.scope.compliance.title', 'Read compliance posture')
         case 'mcp:pentest.read':

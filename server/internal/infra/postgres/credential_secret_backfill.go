@@ -16,7 +16,8 @@ const credentialSecretBackfillBatch = 200
 // BackfillLeakedCredentialSecrets seals every leaked-credential secret that is
 // still stored in plaintext: rows written before secrets were encrypted
 // (details.secret_value) and, once APP_ENCRYPTION_KEY is configured, rows
-// written without a key (details.secret_enc_scheme = 'none').
+// written without a key (details.secret_enc_scheme or extra_enc_scheme =
+// 'none').
 //
 // It is idempotent and safe to run concurrently with itself and with live
 // traffic: each batch locks its rows with FOR UPDATE SKIP LOCKED, re-checks
@@ -93,7 +94,7 @@ func selectPlaintextSecrets(ctx context.Context, tx *sql.Tx, canEncrypt bool) ([
 		SELECT id, tenant_id, details
 		FROM exposure_events
 		WHERE COALESCE(details->>'secret_value', '') <> ''
-		   OR ($1 AND details->>'secret_enc_scheme' = 'none')
+		   OR ($1 AND (details->>'secret_enc_scheme' = 'none' OR details->>'extra_enc_scheme' = 'none'))
 		ORDER BY id
 		LIMIT $2
 		FOR UPDATE SKIP LOCKED`, canEncrypt, credentialSecretBackfillBatch)
