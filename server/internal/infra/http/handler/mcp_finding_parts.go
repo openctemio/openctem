@@ -92,6 +92,8 @@ var findingParts = []string{ //nolint:gochecknoglobals // fixed list
 const (
 	fieldDescription = "description"
 	msgInvalidTenant = "invalid tenant"
+	// detailsOff is why a finding's words and proof are not sent.
+	detailsOff = "off"
 )
 
 // findingDetails are the names a client may ask for that are never sent.
@@ -255,7 +257,7 @@ func (h *MCPHandler) toolGetFinding(ctx context.Context, tenantID string, raw js
 	}
 	dto := toFindingDTO(f, h.findingAssetName(ctx, tenantID, f, nil))
 	dto.ConsoleURL = h.findingURL(ctx, tenantID, dto.ID)
-	meta := map[string]any{aiCheckFindingID: id, "details_available": false, "details_reason": "off"}
+	meta := map[string]any{aiCheckFindingID: id, "details_available": false, "details_reason": detailsOff}
 	if len(details) > 0 {
 		meta["left_out"] = details
 	}
