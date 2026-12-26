@@ -8,6 +8,732 @@ with images, checksums and upgrade commands, are on
 
 Unreleased changes are kept one file per change in [`changelog.d/`](changelog.d/README.md) and folded in here at release.
 
+## v0.36.4 (2026-12-26)
+
+### Upgrade notes
+
+#### Before you upgrade
+
+- **Security: connected applications follow password, two-factor and SSO changes more strictly**: where two-factor sign-in is already required, an AI application connected by a member who has not set it up stops within about 10 minutes of its next use after the upgrade. The member sets up two-factor and connects the application again. The same happens once to a member who has a password but signs in at your identity provider, and to members of your identity provider if you require it to prove two-factor and they have no authenticator here. Everyone else notices nothing. API keys keep working.
+- **Security: an AI application's calls are read exactly and always audited**: an application that sends arguments a tool does not list is refused, `tenant_id` included. The names are in `tools/list`.
+- **Security: clearer and stricter sign-in for connected applications**: if your installation allows a private range and an AI application publishes its document there, existing connections keep working and renewing, but nobody can connect it anew. An owner or administrator registers it under Settings, AI assistants (MCP), Applications, and gives it the client id shown there. The error page tells the person who tries.
+- **Security: a scope check names a private program to its members only**: an administrator outside the program who checks such a target before a scan reads that nothing covers it. What a scan may do is unchanged.
+- **Behaviour change: exceptions follow the approval levels of today**: this matters when your organization's approval level for false positives or accepted risks is "serious only" or "always". Exceptions approved by too few people then stop closing new findings, so the number of open findings may rise, and a pipeline that passed before may block. Findings already closed stay closed. The Exceptions page marks the ones that need a second person whatever they match; open an exception to see whether it needs one for serious findings, and how many of the open findings you can see wait for it. With both levels off nothing changes.
+- **Behaviour change: "Keep open" holds**: open findings that were kept open before and not seen since are kept open from now on. Findings that were closed in spite of it are not changed. Not covered yet: a finding reopened with "Reopen: not fixed" can still be closed again by a later scan, and approving a suppression rule can close findings a person kept open without saying how many. A script using an API key that may verify findings can still close one, like the person it acts for.
+- **Behaviour change: failed sign-ins age, and a try during a lock does not count**: change a log search that reads `actor_email` from the `audit event` line of a refused sign-in, and a script that reads the token out of a copied password link: the link now has `&` and the address after the token.
+- **Behaviour change: failed sign-ins age, and a try during a lock does not count**: migration `20261225105900` adds two empty columns to `users`. No data changes, and the API does not have to stop. Failures counted before the upgrade on an account that is not locked start again from zero.
+- **Added: See why a pipeline failed without access to the CI settings**: roles made from these templates earlier keep their permissions. To give their members the CI runs, turn on "View CI Runs Only" in the role. Nobody loses or gains access by the upgrade, and API keys and AI connections do not get the permission by themselves.
+- **Changed: automations and pentest findings**: look at the automations about pentest findings. One that sends them to a channel now shows that step as refused, and a step runs only when the owner (for a manual run, the person who starts it) is a member of the campaign or an administrator.
+- **Changed: channel messages about a pentest finding are short**: an integration that reads the title or the reason of a pentest finding from channel messages no longer finds them there.
+- **Changed: a refused CI job says more about its token**: Nothing to do. The texts in the log of a refused job changed: a script that looks for the old wording needs the new one.
+- **Changed: exposures from very old versions show on the Exposures page**: migration `copy_old_exposures` adds one exposure per old row (type "custom") and sends no alerts. The upgrade log says how many old rows it found and copied. If a row cannot be copied, the migration stops, names it and changes nothing.
+- **Changed: the content hash of a finding's evidence is that of the masked item**: A script that compares `content_sha256` of evidence items with its own hash gets another value.
+- **Fixed: an added repository is found by its id or its full path**: an API client that looks for a repository it added by its short name finds it by `full_name` or by the id in the answer. Nothing stored is changed by the upgrade.
+- **Fixed: an archived or retired asset that is seen again is no longer hidden**: Archived or retired assets that were in use in the meantime come back into lists and figures with their open findings, within a few minutes. Expect higher counts that day. No finding is reopened and no ticket moves. An installation without archived or retired assets sees no change.
+- **Fixed: a blocked CI project or group stays blocked after a rename or move**: A project that was blocked, then renamed and accepted again is refused after the upgrade. If you want its results, unblock it under CI/CD > Connections > New repositories.
+- **Fixed: the default branch given with a repository is used**: the upgrade itself changes no default branch and no finding. When somebody syncs a repository that had no default branch, or one only a report named, the code host's becomes the default. Its findings are judged on that branch from the next pipeline run: some may close and some may open again. A default branch a person chose stays. What names the default branch without anybody syncing (the GitHub webhook, the GitLab connection at a pipeline run, and the scheduled sync `SCM_SYNC_INTERVAL`, off by default) did so before this version and works as before.
+- **Fixed: names and error texts sent to AI applications are treated as data**: An AI application that reads `transitions` at the top level of `list_finding_transitions` has to read `untrusted_data.transitions`.
+- **Fixed: "Ready to close" lists the findings of repositories**: Earlier proposals to close repository findings appear in "Ready to close" at once, so the list can be longer that day. Outdated ones are withdrawn. No finding changes.
+- **Fixed: the repository page shows only what is known**: A default branch or visibility that nobody named now reads "not known" on the repository page. A script that reads `default_branch` or `visibility` from `GET /assets/{id}/full`, `GET /assets/{id}/repository` or the repository list must accept that they are absent.
+- **Fixed: a repository on a code host with its own port is stored once**: no stored name changes because of the port, and trust rules stay as they are. New repositories are named by host and path; the port is added only when another stored repository has the same host and path. Repositories that are stored twice already stay as they are.
+- **Fixed: Two changes of one scope entry at the same time**: a script that changes scope entries or exclusions can get 409 `SCOPE_ENTRY_CHANGED` when somebody changed the entry at the same time: read the entry again and repeat the change.
+- **Fixed: a scan counts for what it did, not for what its tool could do**: a project can turn red. This happens when its gate policy blocks, a scan is expected of it (CI/CD, Coverage) and no job of the shared run does that scan. Before the upgrade, look at the expected scans of your repositories: add the missing job, or take the scan off the expected ones.
+- **Changed: a leaked secret shows the lines around it, with the value hidden**: no action for the upgrade itself. The lines around a leaked secret are sent as soon as a CI job or a sensor runs a version that reads them. If they must not leave the machine, set `OPENCTEM_CODE_SNIPPETS=false` in the CI job and `SENSOR_CODE_SNIPPETS=false` on the sensor before you update those. The CI setting leaves out the lines of other code findings too.
+- **Fixed: every failed backup run is recorded as failed**: no action. A backup that fails for one of these reasons now shows as failed and can raise the alert.
+- **Fixed: several jobs of one pipeline with the same tool**: no action. In a pipeline that runs one tool in several jobs, findings that used to close too early now stay open until as many clean scans ran as when they were last reported.
+
+#### Behaviour changes, removals and deprecations
+
+- Behaviour change: exceptions follow the approval levels of today (`exception-approval-levels.md`)
+- Behaviour change: "Keep open" holds (`keep-open-holds.md`)
+- Behaviour change: failed sign-ins age, and a try during a lock does not count (`sign-in-right-password.md`)
+
+#### Database migrations
+
+- Fixed: an added repository is found by its id or its full path (`added-repository-identity.md`)
+- Changed: more ways of writing a secret are hidden in AI answers (`ai-answer-values.md`)
+- Added: undo the delete of an asset (`asset-restore.md`)
+- Fixed: an archived or retired asset that is seen again is no longer hidden (`asset-seen-again.md`)
+- Changed: channel messages about a pentest finding are short (`channel-messages-pentest-text.md`)
+- Fixed: a blocked CI project or group stays blocked after a rename or move (`ci-block-follows-project.md`)
+- Changed: a refused CI job says more about its token (`ci-refused-token-says-more.md`)
+- Added: See why a pipeline failed without access to the CI settings (`ci-runs-read-permission.md`)
+- Changed: a CI job with the wrong audience is easy to see and to fix (`ci-wrong-audience.md`)
+- Security: connected applications follow password, two-factor and SSO changes more strictly (`connections-follow-sign-in-rules.md`)
+- Changed: exposures from very old versions show on the Exposures page (`copy-old-exposures.md`)
+- Changed: a private key that was cut off is masked to the end of its value (`cut-keys.md`)
+- Changed: the content hash of a finding's evidence is that of the masked item (`evidence-content-hash.md`)
+- Changed: evidence uses the shared secret finder (`evidence-shared-finder.md`)
+- Behaviour change: exceptions follow the approval levels of today (`exception-approval-levels.md`)
+- Changed: who may approve an exception, and what the audit log records (`exception-approval-records.md`)
+- Fixed: Settings > Approvals says what really applies to suppression rules (`exception-approval-summary.md`)
+- Changed: large pages and long texts are searched for secrets faster (`finder-reads-once.md`)
+- Behaviour change: "Keep open" holds (`keep-open-holds.md`)
+- Fixed: keys are no longer mixed up with saved passwords (`key-fields-not-passwords.md`)
+- Fixed: names and error texts sent to AI applications are treated as data (`mcp-answer-texts.md`)
+- Security: an AI application's calls are read exactly and always audited (`mcp-call-arguments.md`)
+- Security: the page that confirms an AI application's change shows all of it (`mcp-confirmation-whole-text.md`)
+- Fixed: AI applications are told that the proposal tools change data (`mcp-proposal-tool-labels.md`)
+- Security: AI applications never read a value whose field is named as a secret (`mcp-secret-names.md`)
+- Security: clearer and stricter sign-in for connected applications (`mcp-sign-in-tidy.md`)
+- Changed: a GitHub push event applies to the repository on the host of its integration (`push-event-own-host.md`)
+- Fixed: "Ready to close" lists the findings of repositories (`ready-to-close-repository-findings.md`)
+- Fixed: the figures on a repository's page cover the whole repository (`repository-page-figures.md`)
+- Fixed: a repository on a code host with its own port is stored once (`repository-server-port.md`)
+- Changed: fewer and clearer interruptions (`say-it-once-and-clearly.md`)
+- Security: a scope check names a private program to its members only (`scope-check-private-programs.md`)
+- Fixed: Two changes of one scope entry at the same time (`scope-concurrent-change.md`)
+- Security: passwords behind longer names are masked (`secret-names.md`)
+- Fixed: signing in with the right password (`sign-in-right-password.md`)
+- Behaviour change: failed sign-ins age, and a try during a lock does not count (`sign-in-right-password.md`)
+- Security: an access token in a link is masked also as the user name (`token-links.md`)
+
+#### Finding identity and fingerprint changes
+
+- Changed: a leaked secret shows the lines around it, with the value hidden (`secret-finding-lines.md`)
+
+#### API contract changes
+
+- Fixed: an added repository is found by its id or its full path (`added-repository-identity.md`)
+- Changed: more ways of writing a secret are hidden in AI answers (`ai-answer-values.md`)
+- Fixed: a large AI check in a new organization no longer times out (`ai-check-new-organization.md`)
+- Fixed: A stored change of an asset group is always answered as saved (`asset-group-change-record.md`)
+- Added: undo the delete of an asset (`asset-restore.md`)
+- Fixed: an archived or retired asset that is seen again is no longer hidden (`asset-seen-again.md`)
+- Changed: automations and pentest findings (`automation-pentest-findings.md`)
+- Added: backups can be encrypted with the recovery passphrase (`backup-encryption-option.md`)
+- Fixed: every failed backup run is recorded as failed (`backup-every-failure-recorded.md`)
+- Changed: channel messages about a pentest finding are short (`channel-messages-pentest-text.md`)
+- Fixed: a blocked CI project or group stays blocked after a rename or move (`ci-block-follows-project.md`)
+- Fixed: a repository scanned on another branch is no longer listed as never scanned (`ci-lists-other-branch.md`)
+- Changed: a refused CI job says more about its token (`ci-refused-token-says-more.md`)
+- Added: See why a pipeline failed without access to the CI settings (`ci-runs-read-permission.md`)
+- Fixed: small corrections in the CI/CD lists (`ci-small-corrections.md`)
+- Changed: a CI job with the wrong audience is easy to see and to fix (`ci-wrong-audience.md`)
+- Security: connected applications follow password, two-factor and SSO changes more strictly (`connections-follow-sign-in-rules.md`)
+- Fixed: the console says what is missing before it asks for the reason and the code (`console-sign-in-says-what-is-missing.md`)
+- Changed: exposures from very old versions show on the Exposures page (`copy-old-exposures.md`)
+- Changed: a private key that was cut off is masked to the end of its value (`cut-keys.md`)
+- Changed: the content hash of a finding's evidence is that of the masked item (`evidence-content-hash.md`)
+- Changed: evidence uses the shared secret finder (`evidence-shared-finder.md`)
+- Behaviour change: exceptions follow the approval levels of today (`exception-approval-levels.md`)
+- Changed: who may approve an exception, and what the audit log records (`exception-approval-records.md`)
+- Fixed: Settings > Approvals says what really applies to suppression rules (`exception-approval-summary.md`)
+- Changed: large pages and long texts are searched for secrets faster (`finder-reads-once.md`)
+- Changed: clearer texts during the first day (`first-day-texts.md`)
+- Fixed: the default branch given with a repository is used (`given-default-branch.md`)
+- Fixed: every info match of a template scan is accounted for (`info-match-storage.md`)
+- Behaviour change: "Keep open" holds (`keep-open-holds.md`)
+- Fixed: keys are no longer mixed up with saved passwords (`key-fields-not-passwords.md`)
+- Fixed: counts cover the whole list, not the page that was loaded (`loaded-counts-as-totals.md`)
+- Fixed: names and error texts sent to AI applications are treated as data (`mcp-answer-texts.md`)
+- Security: an AI application's calls are read exactly and always audited (`mcp-call-arguments.md`)
+- Security: the page that confirms an AI application's change shows all of it (`mcp-confirmation-whole-text.md`)
+- Fixed: AI applications are told that the proposal tools change data (`mcp-proposal-tool-labels.md`)
+- Security: AI applications never read a value whose field is named as a secret (`mcp-secret-names.md`)
+- Security: clearer and stricter sign-in for connected applications (`mcp-sign-in-tidy.md`)
+- Fixed: a tab left open during an upgrade recovers by itself (`old-tab-after-upgrade.md`)
+- Fixed: a scan of a protected branch closes findings also right after a large first import (`protected-close-new-install.md`)
+- Changed: a GitHub push event applies to the repository on the host of its integration (`push-event-own-host.md`)
+- Fixed: "Ready to close" stays fast after a large import (`ready-to-close-by-id.md`)
+- Fixed: a reopened finding always gets its due date and its announcement (`reopen-note-own-step.md`)
+- Fixed: the figures on a repository's page cover the whole repository (`repository-page-figures.md`)
+- Fixed: The repository page is fully translated (`repository-page-language.md`)
+- Fixed: the repository page no longer shows protections nobody read (`repository-page-no-invented-protections.md`)
+- Fixed: a repository on a code host with its own port is stored once (`repository-server-port.md`)
+- Changed: The reasons why a finding cannot be retested are written alike (`retest-reason-texts.md`)
+- Changed: fewer and clearer interruptions (`say-it-once-and-clearly.md`)
+- Security: a scope check names a private program to its members only (`scope-check-private-programs.md`)
+- Fixed: Two changes of one scope entry at the same time (`scope-concurrent-change.md`)
+- Changed: a leaked secret shows the lines around it, with the value hidden (`secret-finding-lines.md`)
+- Security: passwords behind longer names are masked (`secret-names.md`)
+- Fixed: several jobs of one pipeline with the same tool (`several-jobs-one-tool.md`)
+- Fixed: signing in with the right password (`sign-in-right-password.md`)
+- Behaviour change: failed sign-ins age, and a try during a lock does not count (`sign-in-right-password.md`)
+- Fixed: every step of a suppression rule is in the audit log (`suppression-rule-audit-log.md`)
+- Security: an access token in a link is masked also as the user name (`token-links.md`)
+- Fixed: attack simulation and control testing count every row (`validation-lists-all-pages.md`)
+- Fixed: a scan counts for what it did, not for what its tool could do (`what-a-run-scanned.md`)
+
+### Security: connected applications follow password, two-factor and SSO changes more strictly
+
+- A password change or reset, a change of two-factor and "sign out everywhere" end the person's connected applications by themselves: the time of the change is checked on every request. The clean-up runs apart from the browser request, tries again, and a failure is in the audit log.
+- A password reset stores the new password before it signs out the other sessions.
+- Turning on two-factor for an organization ends the connected applications of the members it covers who have no second factor. The settings page shows the number first, and offers to revoke their API keys too (kept by default). The rule is also applied when an application connects or renews its access, so connections from before the upgrade end at their next renewal.
+- Turning on Require SSO reports how many API keys and connected applications ended, or that it failed and can be tried again.
+- An approval and the connection it gives are stored in one step.
+- For application developers: after a `server_error` from the token endpoint the same authorization code can be used again until it expires. A connection ended by one of these rules answers `401` at the endpoint and `invalid_grant` at the token endpoint, as before.
+- **Upgrade note:** where two-factor sign-in is already required, an AI application connected by a member who has not set it up stops within about 10 minutes of its next use after the upgrade. The member sets up two-factor and connects the application again. The same happens once to a member who has a password but signs in at your identity provider, and to members of your identity provider if you require it to prove two-factor and they have no authenticator here. Everyone else notices nothing. API keys keep working.
+- New for the settings page: `GET /api/v1/organization/settings/security/two-factor-impact` (owner) counts what a two-factor rule would end.
+- New columns `users.credentials_changed_at`, `approved_at` and `second_factor` on `mcp_oauth_requests` and `mcp_oauth_grants` (migration `connection_approval_and_credential_time`).
+- Docs: docs/architecture/mcp-authorization.md, docs/architecture/authorization-matrix.md
+
+### Security: an AI application's calls are read exactly and always audited
+
+- An MCP tool or prompt that gets an argument it does not have refuses the call (`invalid_argument`) with a text that names the argument and lists the ones it takes. Names count only as `tools/list` spells them.
+- Every call is answered and audited: also one that fails inside the server, one with a very large page number, and, a limited number per connection, calls of a tool or prompt that does not exist.
+- The audit entry of a call is bounded and holds ids and filter values only, never free text.
+- The MCP endpoint reads at most 1 MB per call and answers `413` to a larger one.
+- **Upgrade note:** an application that sends arguments a tool does not list is refused, `tenant_id` included. The names are in `tools/list`.
+
+Docs: server/docs/architecture/mcp-server.md
+
+### Security: the page that confirms an AI application's change shows all of it
+
+- A comment of 4000 characters fits on the confirmation page in every script, with the line that says whether the campaign's client will read it. A change that cannot be shown in full is refused.
+- The page offers Confirm only when it can show the application's text and the visibility as separate fields. Otherwise it offers only Refuse.
+- Migration `mcp_confirmation_summary_size` lets a pending confirmation store longer values.
+- The heading says that it is a comment; who can read it is shown as its own field.
+
+Docs: server/docs/architecture/mcp-authorization.md
+
+### Security: AI applications never read a value whose field is named as a secret
+
+- In an answer to an AI application, the value of a field such as `password`, `db_password` or `api_key` in imported metadata, and the `value` beside such a `name`, is masked by the name, whatever the value looks like.
+
+Docs: server/docs/architecture/mcp-server.md
+
+### Security: clearer and stricter sign-in for connected applications
+
+- An application's published document is fetched from public addresses only, also where the installation allows private ranges for its own integrations.
+- **Upgrade note:** if your installation allows a private range and an AI application publishes its document there, existing connections keep working and renewing, but nobody can connect it anew. An owner or administrator registers it under Settings, AI assistants (MCP), Applications, and gives it the client id shown there. The error page tells the person who tries.
+- For application developers: when an authorization request has an error, an application that is neither registered by an organization nor on the platform's list of trusted hosts gets no error at its redirect address. The person sees an error page. Once the person has seen the request, the answer goes back as before, `access_denied` included.
+- The warning that any program on the computer can receive the sign-in follows the address of the request, not the whole list of the application. Letters that show as blank are removed from application names.
+- A shorter connection life applies to the next request.
+- The audit log says why a connection ended, and records a real code or token presented without its proof (`mcp_grant.proof_refused`, one entry an hour for each; not when the server itself could not check). The person gets a notice when a used refresh token ends a connection.
+- "Require proof of possession" says that API keys are not covered and offers to turn them off.
+- Docs: docs/architecture/mcp-authorization.md, docs/rfcs/RFC-062-mcp-authorization.md
+
+### Security: a scope check names a private program to its members only
+
+- `POST /scope/check` and the `check_scope` tool of AI applications answer `no_entry` where only a private bug-bounty program the person is not in covers the target. Members and organization owners get the full answer, and so does everyone for a public program.
+- **Upgrade note:** an administrator outside the program who checks such a target before a scan reads that nothing covers it. What a scan may do is unchanged.
+
+Docs: server/docs/rfcs/RFC-065-bug-bounty-programs.md
+
+### Security: passwords behind longer names are masked
+
+- Text that leaves the platform (tickets, notifications, AI prompts, answers to AI applications) and the log have a value masked behind a plain name (`password=`, `api_key:`), behind a longer one (`DB_PASSWORD=`, `API_TOKEN=`, `aws_secret_access_key =`, `dbPassword:`, `PGPASSWORD=`), and in a list or object under such a name.
+- What is no secret stays readable: `password: required`, an empty value with the next field behind it, a reference such as `${DB_PASSWORD}`, the path of a secret file.
+- Names such as `next_page_token` and `csrf_token` count as tokens, so their values are masked.
+
+Docs: server/docs/architecture/ai-context-masking.md
+
+### Security: an access token in a link is masked also as the user name
+
+- In a link such as `https://TOKEN@git.example.com/app.git` or `https://TOKEN:x-oauth-basic@...` the token stands as the user name. It is masked now in every text that leaves the platform and in the log, like a password in a link. User names such as `git` or `oauth2` stay readable.
+
+- Docs: server/docs/architecture/ai-context-masking.md
+
+### Behaviour change: exceptions follow the approval levels of today
+
+- An approved exception closes a new finding only when as many people approved it as the organization's approval levels ask now for a finding this serious. Before, the number was checked only when the exception was approved, so raising a level had no effect on the exceptions already in force. The CI gate checks the same: a finding whose exception lacks an approval counts, and the message says so without naming the exception.
+- An exception in force can get the approval it lacks: somebody else opens it and approves. The person who requested it or changed what it matches does not count, and nobody counts twice. The last approval closes the open findings that waited for it.
+- `GET /api/v1/suppressions/{id}` returns `needs_tier`, `waiting_findings` and `waiting_capped` for such an exception, the list returns `below_level`, and `GET /api/v1/findings/{id}` returns `approval_short`.
+- A new finding an exception closes at import no longer sends a priority change or the notice about critical findings that wait for a check.
+- **Upgrade note:** this matters when your organization's approval level for false positives or accepted risks is "serious only" or "always". Exceptions approved by too few people then stop closing new findings, so the number of open findings may rise, and a pipeline that passed before may block. Findings already closed stay closed. The Exceptions page marks the ones that need a second person whatever they match; open an exception to see whether it needs one for serious findings, and how many of the open findings you can see wait for it. With both levels off nothing changes.
+- Docs: server/docs/architecture/suppression-rules.md, server/docs/how-to/connect-ci-pipelines.md
+
+### Behaviour change: "Keep open" holds
+
+- A finding a person kept open in "Ready to close" is no longer closed by the next scan, and it
+  is not offered again after each scan. This ends when a scan finds it again, when a person
+  closes it, or with "Stop keeping open" on the finding.
+- The finding shows who kept it open, when and why. The default branch counts it as open.
+- Taking an asset out of scope and retiring a source or a pipeline still close such findings;
+  the confirmation says how many were kept open by a person.
+- **Upgrade note:** open findings that were kept open before and not seen since are kept open
+  from now on. Findings that were closed in spite of it are not changed. Not covered yet: a
+  finding reopened with "Reopen: not fixed" can still be closed again by a later scan, and
+  approving a suppression rule can close findings a person kept open without saying how many.
+  A script using an API key that may verify findings can still close one, like the person it
+  acts for.
+- Docs: server/docs/architecture/finding-verification-plan.md
+
+### Behaviour change: failed sign-ins age, and a try during a lock does not count
+
+- Each 24 hours without a failure or a lock take away one run of failures (`AUTH_MAX_LOGIN_ATTEMPTS`, 5). Before, they
+  stayed until the next complete sign-in, so four old mistakes and a new one locked the account.
+- A try during a lock is still refused, but no longer makes the lock longer.
+- The console's user page shows the failures that still count, and when and why the last counted one happened.
+- The service log has a `sign-in refused` line with the reason and the account's id. The `audit event` line of a refused
+  sign-in no longer has `actor_email`; the audit entry keeps it. Change a log search that reads it.
+- `POST /api/v1/auth/reset-password` accepts an optional `email`. A script that reads the token out of a printed or
+  copied link must stop at `&`: the address follows it.
+- **Upgrade note:** change a log search that reads `actor_email` from the `audit event` line of a refused sign-in, and a
+  script that reads the token out of a copied password link: the link now has `&` and the address after the token.
+- **Upgrade note:** migration `20261225105900` adds two empty columns to `users`. No data changes, and the API does not
+  have to stop. Failures counted before the upgrade on an account that is not locked start again from zero.
+- Docs: server/docs/how-to/a-person-cannot-sign-in.md
+
+### Added: undo the delete of an asset
+
+- Deleting an asset can be undone: the message after it offers Undo, and `POST /api/v1/assets/bulk/reactivate` (`assets:delete`, at most 100 assets) works until the asset is purged after 30 days. The asset returns with its relationships, groups, owners, access, services and components. Before, all of these were lost at once.
+- Links whose other end is gone are left out and counted. People who left or are suspended do not get access back.
+- Erasing a person also removes them from what is kept of deleted assets.
+- A member with a limited data scope can restore only what they deleted themselves.
+- Assets deleted before the upgrade cannot be restored.
+- Migration `20261224193000_asset_deleted_links`: one new empty table. The API can keep running.
+- Docs: server/docs/architecture/asset-deletion.md
+
+### Added: backups can be encrypted with the recovery passphrase
+
+- New backups of the Compose deployment can be encrypted with one answer at install
+  (`--encrypt-backups` when unattended) or later with `./openctem backup-encryption on`; `off`
+  and `status` go with it. It is an option and off at first. The host needs no extra tool.
+- A restore needs the backup and the passphrase, nothing else. Without the passphrase an encrypted
+  backup cannot be restored. Backups made before a change stay readable.
+- `./backup.sh verify` and `restore` recognise both kinds, ask for the passphrase or take
+  `--passphrase-file`, and refuse a wrong passphrase or a damaged volume archive before any service
+  stops.
+- Each run and the installer's summary say in one line whether backups are encrypted, in place of
+  the warning on every run. `BACKUP_AGE_RECIPIENT` and `BACKUP_AGE_IDENTITY` work as before.
+- Docs: server/docs/deployment/backup-and-restore.md, server/docs/deployment/recovery-kit.md,
+  server/docs/deployment/docker.md, server/README.md
+
+### Added: See why a pipeline failed without access to the CI settings
+
+- The new permission "View CI Runs Only" (`scans:ci:runs:read`) opens the CI runs of the repositories a person has access to, and why each one failed. It does not open connections, trust rules, pipelines, gate policies or break-glass. Findings in a run still need the permission to view findings.
+- The role templates Security analyst and Remediation owner carry it.
+- **Upgrade note:** roles made from these templates earlier keep their permissions. To give their members the CI runs, turn on "View CI Runs Only" in the role. Nobody loses or gains access by the upgrade, and API keys and AI connections do not get the permission by themselves.
+- Docs: server/docs/architecture/authorization-matrix.md
+
+### Changed: more ways of writing a secret are hidden in AI answers
+
+- When secret values may be sent to your own AI model, an answer hides them also when the model shortens, splits or encodes them.
+- Ordinary words, paths, host names and weakness ids in an answer stay readable.
+- An answer of an AI model that is longer than 256 KB is not used: the triage or check ends with the reason "cut off".
+- Docs: server/docs/specs/ai-masking-per-connection.md
+
+### Changed: an AI connection comes back faster after a refusal
+
+- When "Requests at the same time" is empty, a connection that got late answers or a refusal uses half as many requests, comes back step by step to the number it had, and tries more 10 minutes later.
+- Docs: server/docs/architecture/ai-triage.md (Capacity)
+
+### Changed: automations and pentest findings
+
+- An automation step about a pentest finding runs for members of its campaign and for administrators. Steps of
+  event runs follow the same rule for the automation's owner.
+- A notification step does not send a pentest finding to a channel, as ticket steps already do not. The preview of a draft shows it.
+- **Upgrade note:** look at the automations about pentest findings. One that sends them to a channel now shows that step as
+  refused, and a step runs only when the owner (for a manual run, the person who starts it) is a member of the campaign or an
+  administrator.
+- Docs: server/docs/architecture/automations.md
+
+### Changed: channel messages about a pentest finding are short
+
+- A message to a chat, webhook or e-mail channel about a pentest finding says what happened. Its title, asset, reasons and notes are read in the console.
+- **Upgrade note:** an integration that reads the title or the reason of a pentest finding from channel messages no longer finds them there.
+- Docs: server/docs/architecture/notification-system.md
+
+### Changed: a refused CI job says more about its token
+
+- For jobs refused by a CI server you connected, **Connections** shows the project of the last refused job and the audience in its token, next to the right one. Tokens with a wrong signature and shared CI services show neither.
+- When the refused jobs cannot be loaded, the CI/CD page says so, with **Retry**. Before, it could show a green status.
+- Vietnamese: the CI/CD page has one word for an accepted job. On a phone, the arrow of each connection is at the right edge.
+- A token with a wrong audience that has expired as well: the job's log names both. The texts about a refused token say what is wrong, what to do and then the value, and arrive whole. Before, the end with the fix was often cut off.
+- Saving a connection whose stored audience has a space or a line break no longer ends the old audience that its pipelines may still use.
+- **Upgrade:** migration `ci_unverified_refusals_token_text` adds two columns to a small table.
+- `GET /api/v1/ci/trust-refusals/unverified` returns `token_audience` and `token_repository`.
+- **Upgrade note:** Nothing to do. The texts in the log of a refused job changed: a script that looks for the old wording needs the new one.
+- Docs: server/docs/architecture/ci-runner-identity.md, server/docs/how-to/gitlab-ci.md, server/docs/specs/ci-wrong-audience.md
+
+### Changed: a CI job with the wrong audience is easy to see and to fix
+
+- An alert "CI jobs refused" when a CI server you connected keeps sending jobs whose token is refused, for example for its audience: after 20 refusals of one cause, once, until 24 hours pass without one. It uses the event "CI token refusals". Shared CI services raise no such alert, and neither do tokens with a wrong signature.
+- The CI/CD page says it in the status sentence, on the connection, in its panel and above the pipelines, as long as no job of that connection was accepted after it. Before, the page could show a green status next to refused jobs.
+- The page shows the audience of the connection with a Copy button. Before, it always named the default audience, also for a connection with its own.
+- A space, a tab or a line break pasted together with the organization id no longer refuses the job. The audience is compared without white space at its ends; everything else about it has to be equal as before.
+- The job's log says when the token was made for another organization id than the one in `OPENCTEM_TENANT_ID`. Before, the id was cut out of the text and the audience looked empty.
+- Every cause has its own count, and the count says since when. **Upgrade:** migration `ci_unverified_refusals_per_cause`. A count from before the upgrade stays with the cause seen last. While a server of the previous version still runs, a count can be lost; the answer to the job does not change.
+- `GET /api/v1/ci/trust-refusals/unverified` returns `signed`, and `last_used_at` of each connection. `GET /api/v1/ci/trust-refusals` returns the same in `unverified`, so the CI/CD page needs no extra request for the warning.
+- Docs: server/docs/how-to/connect-ci-pipelines.md, server/docs/how-to/gitlab-ci.md, server/docs/architecture/ci-runner-identity.md, server/docs/specs/ci-wrong-audience.md
+
+### Changed: exposures from very old versions show on the Exposures page
+
+- Rows left in the old table `exposures` are copied to the table the Exposures page reads, with their dates, state and the complete original record. Nothing had written or shown the old table for many versions, so most installations have nothing to copy.
+- When two assets are merged, the old table is no longer updated. A later release removes it.
+- **Upgrade note:** migration `copy_old_exposures` adds one exposure per old row (type "custom") and sends no alerts. The upgrade log says how many old rows it found and copied. If a row cannot be copied, the migration stops, names it and changes nothing.
+- Docs: none (no page, setting or API changes)
+
+### Changed: a private key that was cut off is masked to the end of its value
+
+- This holds in tickets, notifications, AI features, logs and evidence, in plain and in JSON text. The fields behind the key stay readable.
+- No setting, no change to stored data.
+- Docs: server/docs/architecture/ai-context-masking.md
+
+### Changed: the content hash of a finding's evidence is that of the masked item
+
+- `content_sha256` of an evidence item (`GET /api/v1/findings/{id}/evidence-items`) is now the hash of the item as the answer shows it, with its values masked. The hash a tool sent with an item is no longer returned (`item.content_sha256`). A script that compared these hashes with its own gets another value.
+- The same proof reported again is still kept once, also for evidence stored before the update and after a change of the encryption key.
+- The length of a secret found on a page is shown from 16 characters on.
+- No setting, no change to stored data.
+- **Upgrade note:** A script that compares `content_sha256` of evidence items with its own hash gets another value.
+- Docs: server/docs/architecture/finding-evidence.md (ingest flow), server/docs/architecture/rule-packs.md (secrets)
+
+### Changed: evidence uses the shared secret finder
+
+- Finding evidence is masked with the finder that tickets, notifications, AI prompts and the log use.
+- Only the value is hidden. The next parameter, form field or page element stays readable.
+- Evidence is also masked when it is read. The stored item does not change.
+- The snippet of a web page, the lines and script addresses of a page change, the reason of a retest and the address of a detection are masked when they are read, too.
+- The reason of a retest is masked before it goes to a ticket, a notification or a person.
+- A value nobody can reveal says so beside it.
+- A watched page has not changed when only the way a value is hidden is different.
+- Docs: server/docs/architecture/finding-evidence.md
+
+### Changed: who may approve an exception, and what the audit log records
+
+- A person who changes what a waiting exception matches (rule id, tool or path) no longer approves it: like its requester, they need somebody else. This holds for everybody who changed one of these fields. The only active owner of an organization can still approve with a reason and a fresh code.
+- An exception in force without another person because the approval levels let its requester decide is recorded at high severity (`suppression_rule.approved` with `decided_alone`), also when an edit of a waiting exception did it.
+- The audit log records the result of a control test (`control_test.result_recorded`) with the status before and after. The evidence and the notes stay on the test.
+- Docs: server/docs/api/suppressions.md, server/docs/architecture/suppression-rules.md
+
+### Changed: large pages and long texts are searched for secrets faster
+
+- The search for secrets in tickets, notifications, AI prompts, evidence and the log reads a text once and looks closer only where one of its words stands. It finds the same as before.
+- Docs: none (same behaviour)
+
+### Changed: clearer texts during the first day
+
+- **Scan wizard:** a scanner that a sensor has but may not run now says "Allow it on the sensor" instead of "Add a sensor". Workflow readiness has a new reason code for it, `tool_not_allowed`.
+- **Sensors:** a code that is not found names the command that shows the current one. Deleting a sensor says that the program keeps running on its host, and how to remove it. Zone coverage names a zone whose only sensor is late. Adding a sensor says to use a Linux host.
+- **Email settings:** the result of a test email stays on the page. A refused address names the page where it can be allowed.
+- **Console:** an emergency access account that was never tested becomes overdue 90 days after it was created, not on the first day. The Health page says how a backup result gets there.
+- **Integrations:** a refused server address is explained without the name of a request field.
+- Docs: server/docs/architecture/scan-stages.md
+
+### Changed: a GitHub push event applies to the repository on the host of its integration
+
+- The default branch and the last commit of a push event are kept for the repository found by its full path on that host.
+- Docs: server/docs/architecture/branch-only-findings.md
+
+### Changed: The reasons why a finding cannot be retested are written alike
+
+- Each reason under Proof of fix now ends with a full stop, in English and Vietnamese.
+- Docs: web/docs/finding-detail.md
+
+### Changed: fewer and clearer interruptions
+
+- After days away the sign-in page says "Your session expired. Sign in again."
+- One failure shows one message: the same error no longer stacks several identical notices.
+- The Members page says who can grant access when the list is refused, instead of offering a Retry.
+- The page shown when the app itself fails is translated.
+- Adding a finding no longer notifies the person who added it. Others are told as before.
+- Docs: none (wording and notices only)
+
+### Changed: a leaked secret shows the lines around it, with the value hidden
+
+- **Up to 5 lines above and 5 below a leaked secret are now sent with the finding**, once the CI scanner or the sensor
+  is updated too. Secrets are hidden before anything leaves the machine, and hidden again when the platform receives
+  it. To switch it off, set `OPENCTEM_CODE_SNIPPETS=false` in the CI job or `SENSOR_CODE_SNIPPETS=false` on the sensor.
+- A random value without a name, a plain word, or something that reads as a variable may stay visible in those lines.
+- The finding page keeps the name beside a hidden value, marks a private key as `[hidden, 24 lines]` with the real line
+  numbers around it, and says why when there are no lines.
+- The Secret section shows the length, the lines of a key, whether it has a passphrase, and whether the value is a
+  placeholder, when the scanner knows. The API returns them as `secret_facts`.
+- Other code in the finding, such as data flow steps and stack frames, has its secrets hidden the same way.
+- The match and the lines never go to an AI model, the assistant, a ticket, an export, a notification or a log.
+- **Upgrade note:** no action for the upgrade itself. The lines around a leaked secret are sent as soon as a CI job or a sensor runs a version that
+  reads them. If they must not leave the machine, set `OPENCTEM_CODE_SNIPPETS=false` in the CI job and
+  `SENSOR_CODE_SNIPPETS=false` on the sensor before you update those. The CI setting leaves out the lines of other code findings too.
+- Docs: server/docs/architecture/secret-scanning.md (specification: server/docs/specs/secret-finding-lines.md)
+
+### Fixed: an added repository is found by its id or its full path
+
+- A repository that is added is the stored one only by its id or its full path at the same code host. Two repositories of the same short name are two assets.
+- Repositories added from now on are named by host and path (`github.com/acme/shop`), as CI and repository import name them. Existing ones keep their names. The inventory shows the path first and the host after it.
+- Adding a repository that is stored already keeps its name, id, path and address.
+- A repository that was deleted and made again at the code host under the same path stays one asset; its history says that the id at the host changed.
+- Several requests that add the same new repository at once share one asset. When a later step of an add fails, the stored repository stays and adding it again completes it.
+- The sync dialog marks a repository as imported by its id or full path, for every repository and not only the first 100 (`imported` in `GET /integrations/{id}/repositories`).
+- **Upgrade note:** an API client that looks for a repository it added by its short name finds it by `full_name` or by the id in the answer. Nothing stored is changed by the upgrade.
+- Docs: server/docs/architecture/ci-runner-identity.md
+
+### Fixed: a large AI check in a new organization no longer times out
+
+- The page, the results and the export of a check, and the count its worker makes before it asks more, could take very long or end with a timeout while the database had no statistics about the findings of the organization. Each answer now reads its own finding and no other.
+- Docs: server/docs/specs/ai-check-findings.md
+
+### Fixed: A stored change of an asset group is always answered as saved
+
+- When the counts of a group could not be updated, or a new group could not be read back, the request answered with an error although the change was stored, and the audit log had no entry. The change is now answered as saved and has its entry.
+- A group rule that was saved but could not be applied is in the audit log too, and the entry says so. The request still answers with the error, and the hourly recompute applies the rule.
+- Docs: server/docs/architecture/smart-asset-groups.md
+
+### Fixed: an archived or retired asset that is seen again is no longer hidden
+
+- When an archived or retired asset proves to be in use more than a day later (a scan or imported file reports a finding on it, it answers a web, certificate or port scan, or a CI run scans the repository), the asset and its findings are visible and counted again, labeled "Archived, seen again" or "Retired, seen again". Before, a machine that was still running stayed out of every list with its open findings.
+- Your decision is not undone: the archive or the exclusion stays, and so do the scan rules. The Findings tab of the asset asks whether to bring it back or keep it hidden; kept hidden, it is not asked about again.
+- A mere listing does not count: name lookups, certificate logs, a code host's repository list, inventories, syncs of another platform, and files of scans older than the archive.
+- Two limits: an asset known only through a sync of another platform, and a repository that only a sensor scans without finding anything, stay hidden.
+- Searching the exclusions for an asset also finds the wildcard or range that covers it.
+- **After the upgrade** archived or retired assets that were in use in the meantime come back into lists and figures, with their open findings, within a few minutes. Expect higher counts that day. An installation without archived or retired assets sees no change. No finding is reopened, no ticket moves and nothing is announced for it: findings that a retired exclusion closed before the upgrade reopen only when somebody ends the exclusion.
+- **To answer for many at once**, select the assets labeled "seen again" in the inventory (archived ones show with the status Archived) and choose Keep hidden or Bring back under More actions, at most 100 at a time. A retired asset is brought back by ending its exclusion on the Scope page.
+- API: `out_of_scope_kind` has two more values, `archived_seen` and `retired_seen`. New `POST /api/v1/assets/bulk/keep-hidden` (`assets:write`, at most 100 assets).
+- Migrations `20261224184500_asset_seen_again` and `20261224184501_asset_seen_again_validate`: two nullable columns on assets, one date in the one-row table `scope_effects_cutover`, a wider check constraint and one function. No rewrite; the API can keep running.
+- **Upgrade note:** Archived or retired assets that were in use in the meantime come back into lists and figures with their open findings, within a few minutes. Expect higher counts that day. No finding is reopened and no ticket moves. An installation without archived or retired assets sees no change.
+- Docs: server/docs/architecture/out-of-scope.md
+
+### Fixed: every failed backup run is recorded as failed
+
+- `./backup.sh` kept the exit code of the last good run in its status file when a run ended on an unreadable
+  database dump, a backup directory that cannot be made, an old backup that cannot be removed, or a stop from
+  outside. The Health page and the alert now learn of each of these at once.
+- **Upgrade note:** no action. A backup that fails for one of these reasons now shows as failed and can raise the alert.
+- Docs: server/docs/deployment/backup-and-restore.md
+
+### Fixed: a blocked CI project or group stays blocked after a rename or move
+
+- CI/CD > Connections > New repositories: a block now follows the project and namespace ids GitLab puts in the job token, as well as the path. The list shows the current path of a blocked project or group (`seen_as` in the API).
+- A different project that later uses a blocked path is refused too, until you unblock it.
+- Migration `ci_block_identity` adds three columns and gives existing blocks their ids where runs, pipelines or the repository asset name exactly one project. The others get theirs from the next refused job; the migration log says how many. A project that was blocked, renamed and accepted again is refused after the upgrade: unblock it if you want its results.
+- No downtime: the columns have constant defaults and older servers ignore them.
+- **Upgrade note:** A project that was blocked, then renamed and accepted again is refused after the upgrade. If you want its results, unblock it under CI/CD > Connections > New repositories.
+- Docs: server/docs/architecture/ci-runner-identity.md
+
+### Fixed: a repository scanned on another branch is no longer listed as never scanned
+
+- CI/CD, Coverage: a repository whose default branch was not scanned, but another branch was, says where ("Scanned on master 3 days ago, default branch not known", or "Scanned on master 3 days ago, not on main, the default branch"). Only what that scan really did reads "Other branch"; the others stay "Never". The figures still count the default branch only, and the tile says so. `GET /ci/coverage` rows have `other_branch`.
+- CI/CD, Pipelines: a pipeline without a result on the default branch shows the newest result of another branch or of a merge request, named as such ("Failing on master"), and its status is no longer green. `GET /ci/pipelines` rows have `other_gate`.
+- `GET /repositories/{id}/branches`: a branch whose last run, or the default branch's, has no result yet is not `comparable` (`not_judged`, `default_not_judged`).
+- Docs: server/docs/architecture/ci-runner-identity.md
+
+### Fixed: small corrections in the CI/CD lists
+
+- CI/CD, Pipelines: the tile "Failing gate" says how many pipelines fail on other branches, so a 0 no longer stands above red rows without a word. `GET /ci/pipelines` has `failing_elsewhere`.
+- CI/CD, Pipelines: a pipeline that runs on time but has no result on the default branch reads "No default-branch result", not "Fresh" in grey.
+- CI/CD, Coverage: the criticality of a repository is written in the reader's language.
+- On a phone card a label stands on the same line as the state beside it.
+- Docs: server/docs/architecture/ci-runner-identity.md, web/docs/ui-style-contract.md
+
+### Fixed: the console says what is missing before it asks for the reason and the code
+
+- **Social login and CAPTCHA.** A missing client ID, client secret, site key or secret key is said at its field and Save stays off. It was refused only after the reason and the code. A new client ID asks for its own secret.
+- **Social login** advises the test in the question when a client nobody tested is about to be offered on the sign-in page.
+- **Admin sign-in.** When the issuer has a private address that is not open, or its name does not exist, the message says so and names Settings > Private networks.
+- **Request access** and the page of people who wait for an organization promise no email on a server that cannot send any.
+- **About** in the console shows the build of the running console, not the one of the open tab.
+- API (additive): the error codes `IDP_HOST_NOT_FOUND` and `IDP_HOST_BLOCKED` of `PUT /admin/platform-idp`; the console serves `GET /api/v1/admin/web-version` to a browser with a console session cookie.
+- Docs: server/docs/rfcs/RFC-037-versioning-and-release-train.md
+
+### Fixed: Settings > Approvals says what really applies to suppression rules
+
+- The line for suppression rules now follows the two approval levels, as the approval itself does. With a level set to "one person decides" it says so, instead of listing the stricter defaults that do not apply then.
+- Exceptions shows "Needs another approval" on an exception in force that fewer people approved than the level asks now, with Approve in its menu and in its detail. An open finding says when an exception matches it but needs another approval.
+- Docs: server/docs/architecture/suppression-rules.md
+
+### Fixed: an item error names the finding it is about
+
+- When some findings of a report were held for review or stored as exposures, the item error of a finding that could not be stored, the segment's counts and the receipt now name that finding by its place in the report the sensor sent.
+- A CI job that uploads a template scanner's report with info matches is told about the decisions of its own results by the same places.
+- Docs: server/docs/architecture/ingest-receipts.md
+
+### Fixed: the default branch given with a repository is used
+
+- **A repository added from a code host has its default branch from the start.** The sync dialog, the sync of one or many repositories and the API stored the name for display only, so findings that were fixed there did not close until a scan or a person named the branch. It is now the repository's default branch, and one that was renamed at the code host is followed with the next sync.
+- A default branch a person chose stays: neither the code host nor adding the repository again replaces it. The answer names the default branch in use.
+- `POST /assets/repository` and `PUT /assets/{id}/repository` take `default_branch_source`. Send `code_host` when the name is what the code host reports; leave it out when you chose the branch. Any other value is refused.
+- Each change of the default branch, also one with "Set default branch", is in the repository's history; one made with a repository request is in the audit log too.
+- An empty `default_branch` in `PUT /assets/{id}/repository` changes nothing. It used to clear the name shown.
+- **Upgrade note:** the upgrade itself changes no default branch and no finding. When somebody syncs a repository that had no default branch, or one only a report named, the code host's becomes the default. Its findings are judged on that branch from the next pipeline run: some may close and some may open again. A default branch a person chose stays. What names the default branch without anybody syncing (the GitHub webhook, the GitLab connection at a pipeline run, and the scheduled sync `SCM_SYNC_INTERVAL`, off by default) did so before this version and works as before.
+- **For API clients:** one that passes on the code host's name should send `default_branch_source: "code_host"`; without it the name counts as a person's choice and a rename at the code host is not followed.
+- Docs: server/docs/architecture/branch-only-findings.md ("Which branch is the default")
+
+### Fixed: every info match of a template scan is accounted for
+
+- An info match that cannot be stored as an exposure stays a finding of the same report, and the receipt counts it there. The other matches of the report become exposures as before.
+- When the database is not reachable while info matches are stored, the import stops and the report runs again, as it already does for assets and findings.
+- A report that runs again counts its info matches once on the scan step, and holds content for review once.
+- Docs: server/docs/architecture/exposure-taxonomy.md
+
+### Fixed: keys are no longer mixed up with saved passwords
+
+- The fields for a SIEM token, a notification channel's credential, a webhook secret, a Tenable.sc key, a storage key, a test credential and the platform console's e-mail, CAPTCHA, social sign-in, AI and alert settings are no longer password fields for the browser. It does not fill them with a saved sign-in and does not offer to save them.
+- **Show value** hides the value again when the field or the page is left. A character that a typing method may have changed gives a warning with its position.
+- Password fields of a person's own account are unchanged.
+- Upgrade: no migration.
+- Docs: web/docs/ui/secret-field.md
+
+### Fixed: counts cover the whole list, not the page that was loaded
+
+- **Pentest campaign, Scope.** Linked assets were looked up among the first 100 assets of the inventory and linked groups among the first 20, and the others were not shown. Every link is listed now, archived and out-of-scope assets too. One that was deleted or that the reader may not see is shown by its id, with the reason. All asset groups can be picked, not the first 20.
+- **Asset groups to choose from** for a team scope rule, an asset, an API key or a filter: all of them, not the first 20.
+- **ATT&CK coverage.** The percentage, the matrix and the figures came from the first 100 pentest findings and 50 simulations. The server counts all of them now.
+- **Remediation task.** The number next to an asset counts every finding of the task on it, not only those already scrolled to.
+- **Pentest finding, Activity** shows how many entries there are and loads the older ones. **Checklists** can name and link every finding of the campaign, not the first 100.
+- **Asset, Findings.** When the asset carries no counts per severity, the server counts them, not the first 50 rows. **Members, Requests to join** says "200+" when the list is full.
+- API (additive): `GET /pentest/findings/techniques` (`pentest:findings:read`, the findings of `GET /pentest/findings` for the same caller) and `GET /simulations/techniques` (`pentest:read`); `asset_findings` on the members of a remediation task.
+- Docs: server/docs/architecture/remediation-tasks.md
+
+### Fixed: names and error texts sent to AI applications are treated as data
+
+- `list_finding_transitions` returns the moves under `untrusted_data`, like every other tool whose answer holds words people wrote; `status` and `finding_id` are beside it. An application that read `transitions` at the top level has to read `untrusted_data.transitions`.
+- The text of a refused call is cleaned of hidden characters and secrets and cut like every result.
+- `list_finding_templates` refuses a search over 200 characters, as its schema says.
+- An asset list, count or tag read that names no person returns nothing. No shipped screen or API made such a read.
+- **Upgrade note:** An AI application that reads `transitions` at the top level of `list_finding_transitions` has to read `untrusted_data.transitions`.
+
+Docs: server/docs/architecture/mcp-server.md
+
+### Fixed: AI applications are told that the proposal tools change data
+
+- `propose_finding_status` and `draft_pentest_finding` were announced as read-only and safe to repeat (`readOnlyHint`, `idempotentHint`), so an application could run them without asking its user. Both are `false` now. What the tools do, and who decides on the result, is unchanged.
+
+Docs: server/docs/architecture/mcp-server.md
+
+### Fixed: a tab left open during an upgrade recovers by itself
+
+- Signing in from a browser tab that was open during an upgrade ended on an error page. The tab now reloads once, keeps the email address and says that OpenCTEM was updated. The password is never kept.
+- On other pages the tab reloads once when nothing was typed. With unsaved input it never reloads by itself: the text stays and a notice offers Reload.
+- Parts of a page that load on demand, such as the command menu or a dialog, never take the page with them when their file cannot be loaded.
+- Tabs left open during an upgrade keep working or say what to do.
+- Signing out of the app or the console clears this browser's session also when the API cannot confirm it; the sign-in page then says so. When the sign-out cannot reach the server, the page says "You are still signed in" and offers "Try again".
+- `POST /api/v1/auth/logout` and `POST /api/v1/admin/auth/logout` answer 503 when the session could not be ended.
+- The change works from the next upgrade on: a tab that still runs an older version is not helped by it.
+- Docs: server/docs/specs/old-tab-after-upgrade.md, web/docs/security-architecture.md
+
+### Fixed: a page opened on its last tab shows that tab whole on a phone
+
+- The counts in the other tabs arrive a moment later and pushed the open tab partly out of view. It now stays in view on every page with tabs. A row you swiped yourself stays where you left it.
+- **SLA policy** on an asset: the lines have the same distance to each other on a phone.
+- **CI/CD**, **Gate**: a policy names the severity in the language of the page, and **Add a policy** fits a phone.
+- Docs: web/docs/ui-style-contract.md
+
+### Fixed: a scan of a protected branch closes findings also right after a large first import
+
+- After a first import, before the database has counted its tables, the statement that closes the findings of a protected branch could be stopped by the time limit. It now reads only the branches of each finding.
+- Docs: none (speed only, the same findings close)
+
+### Fixed: "Ready to close" stays fast after a large import
+
+- The list, its count and the number in the menu could take seconds when many closings were proposed soon after a large import, before the database had refreshed its table statistics. Each proposal now looks up its own finding.
+- Docs: server/docs/architecture/finding-verification-plan.md (Ready to close)
+
+### Fixed: "Ready to close" lists the findings of repositories
+
+- Proposed closings of repository findings were not listed until now. They were recorded, but nobody could see, confirm or refuse them, so the findings stayed open. This concerns organizations that review closings, and a CI run in which more than 100 findings and over half of a tool's vanish.
+- Only findings of the default branch are offered. One that lives only on a side branch, or that a protected branch still has open, is not. While a repository has several branches marked as default, none of its findings is offered.
+- Upgrade: earlier proposals appear in the list at once when they are still true. The others are withdrawn with the reason: closed since, seen again since, or not of the default branch any more. No finding changes. The API does not have to stop.
+- **Upgrade note:** Earlier proposals to close repository findings appear in "Ready to close" at once, so the list can be longer that day. Outdated ones are withdrawn. No finding changes.
+- Docs: server/docs/architecture/finding-verification-plan.md (Ready to close)
+
+### Fixed: the encryption key can be rotated on every installation
+
+- `rekey` refused to rotate `APP_ENCRYPTION_KEY` (nothing was written) when the database held a rule source
+  credential, a scan proxy sign-in, a bug bounty program token, an SSO change that waits for approval or an invitation
+  e-mail not sent yet. It now re-encrypts all five.
+- Docs: server/docs/deployment/encryption-key-rotation.md
+
+### Fixed: a reopened finding always gets its due date and its announcement
+
+- When the timeline note about an older commit could not be written, the findings reopened by the same report missed their new due date and their announcement. The note is now a step of its own.
+- Docs: none (internal order of steps, no change in use)
+
+### Fixed: the figures on a repository's page cover the whole repository
+
+- **Overview.** Critical and high, SLA overdue and the split by severity were counted from the first 20 findings of a repository, and the number of passed branches from the first 20 branches. The server counts them now, open findings only, also for a repository that is out of scope. Each figure opens the list it counts.
+- **Critical and high findings** are asked for as such, so one behind the first page is not missed. "No critical or high severity findings" is said only when the default branch was scanned; otherwise the page names what was not scanned.
+- **Components** shows the packages in use and how many have an open finding, counted when the page is read. Without a package list it reads "Not known".
+- **Activity** shows recorded changes of the repository, who or what made them and when. It showed the first findings as if they were events.
+- **Branches** counts all of them, lists the default branch first and up to 100. A branch that was never scanned has no count instead of 0 findings. The findings of a branch outside the list are the branch's own; the page listed the whole repository under its name.
+- A branch in the address that does not exist, and findings or branches that could not be read, are said as such. They looked like an empty list.
+- **Last scan** is the newest scan of the repository or of any branch. It said "Never" when only a branch carried the date.
+- The change timeline of an asset shows a criticality, an exposure and a data classification in the language of the reader. They stayed in English.
+- The language of a repository is shown again.
+- Docs: server/docs/specs/repository-page-figures.md
+
+### Fixed: The repository page is fully translated
+
+- The state, the visibility, the severity counts, the SLA card and badges, the finding source and the latest activity of a repository are shown in the language of the reader. They were English on every page before.
+- On a phone a finding of the repository page shows its title on a line of its own, with the badges under it. Before, the badges pushed the title out or covered it.
+- Docs: none (wording of an existing page)
+
+### Fixed: the repository page no longer shows protections nobody read
+
+- Settings on a repository showed branch protection, secret scanning, signed commits and other protections as off, and a fixed list of scanners as enabled. Nothing reads these values, so both cards are removed.
+- Docs: none (the cards were not documented)
+
+### Fixed: the repository page shows only what is known
+
+- **No invented default branch, visibility or author.** A repository that only reports through CI was shown with the default branch `main`, as private and with the author "unknown". The page now names a default branch or a visibility only when a scan, a signed CI token, the code host or a person said it; otherwise it says "Default branch not known" and offers to set it.
+- **The scan state and time of a branch come from its last CI run or scan.** Branches scanned only by CI were shown as not scanned. Nothing is migrated: existing branches are right after the upgrade.
+- **The page asks when the default branch looks wrong**: when the code host names another one than the one a person chose, or when it was never scanned while another branch was. Nothing changes by itself.
+- **The default branch can always be changed**, from the row of another branch or the menu of the page, by anybody who may change assets. A branch that was never scanned is asked about once more, so a mistyped name is seen.
+- A report of the same commit no longer removes a stored author or message, and the time shown for a commit says "reported".
+- The boxes for comparing branches are shown for two branches or more. Counts on the tabs are totals, not the number of rows loaded.
+- **"Compared with default" shows a figure only when both branches were scanned alike.** A branch whose scan covered only a part, or whose results were not all stored, looked better than the default branch. It now reads "Not comparable", with the reason.
+- A repository can be archived from its Settings tab.
+- API (additive): the branch list takes `exact_name` (the whole name, case-sensitive; `name` finds a part of it) and `can_be_default=true` (no pull or merge requests, forks or tags); `default_branch` and `visibility` are absent from `GET /assets/{id}/full`, `GET /assets/{id}/repository` and the repository list while they are not known; `host_default_branch` is present when the code host names another default branch.
+- Upgrade: migration `repository_host_default_branch` adds one empty column. The default branch a code host names is filled with the next repository sync, CI run with a GitLab connection, or GitHub webhook.
+- **Upgrade note:** A default branch or visibility that nobody named now reads "not known" on the repository page. A script that reads `default_branch` or `visibility` from `GET /assets/{id}/full`, `GET /assets/{id}/repository` or the repository list must accept that they are absent.
+- Docs: server/docs/architecture/branch-only-findings.md
+
+### Fixed: a repository on a code host with its own port is stored once
+
+- Adding, repository import and CI find a stored repository in the same way: by its id or its full path at the same server, port included. Two code hosts on one machine stay two.
+- A CI job of Azure Pipelines, CircleCI or Jenkins may check out over an internal port, so it uses the only stored repository with that path on the host whatever the port. When two are stored, the port decides.
+- An import that lists no address for a repository keeps the stored one.
+- **Upgrade note:** no stored name changes because of the port, and trust rules stay as they are. New repositories are named by host and path; the port is added only when another stored repository has the same host and path. Repositories that are stored twice already stay as they are.
+- Docs: server/docs/architecture/ci-runner-identity.md
+
+### Fixed: Two changes of one scope entry at the same time
+
+- When two people change the same scope entry or exclusion at the same time, the later save no longer puts the older status back. It is refused with 409 `SCOPE_ENTRY_CHANGED`, and the page loads the entry again and says that somebody changed it in the meantime. Removing an exclusion follows the same rule. A reminder to the approvers, or the platform asking for a confirmation, does not count as such a change.
+- Migration `scope_row_version` adds a `row_version` column to both tables. No row is rewritten.
+- **Upgrade note:** a script that changes scope entries or exclusions can get 409 `SCOPE_ENTRY_CHANGED` when somebody changed the entry at the same time: read the entry again and repeat the change.
+- Docs: server/docs/specs/scope-concurrent-change.md
+
+### Fixed: a repository kept in scope by a CI/CD connection leads to that connection
+
+- Scope: the row's action opens its own connection, on the tab where a repository is blocked, instead of the list of connections. With several connections, each has its action.
+- The row names its path and its connection once, and `/*` reads "every repository under ...".
+- `409 CI_TRUST_MANAGED` says what to do and lists the connections (`details.connections`: `id`, `name`).
+- CI/CD: the Block confirmation says when another connection may still let the repository in.
+- Docs: server/docs/architecture/ci-runner-identity.md
+
+### Fixed: several jobs of one pipeline with the same tool
+
+- **What one job reports stays open, whatever the other jobs of the pipeline report.** This is for pipelines that run a tool in several jobs, for example one per rule set or folder. A finding closes when no job reports it and as many clean scans ran as when it was last reported. With one job per tool nothing changes.
+- When fewer scans ran, the finding stays open. From the second pipeline on it is marked no longer reported, and its timeline says "Fewer scans of this kind ran than when it was last reported."
+- **Good to know:** scans are counted, not told apart. A finding fixed right after somebody ran a finished job again by hand can stay open until a person closes it. A finding can also close while its job has not ended, if another job was repeated or added; the next report reopens it. One shared run for all jobs (`--aggregate`) avoids both.
+- **Upgrade note:** no action. In a pipeline that runs one tool in several jobs, findings that used to close too early now stay open until as many clean scans ran as when they were last reported.
+- Docs: server/docs/architecture/branch-only-findings.md ("Several jobs with the same tool")
+
+### Fixed: signing in with the right password
+
+- Password links and the change password form name the account, so a password manager stores the new password under the
+  right one. The link pages show the address. A link made before the upgrade still works, without it.
+- Where a password is chosen, the form warns about accented or other non-English letters and about a space at the start
+  or end. Password fields say when Caps Lock is on.
+- After a refused password the sign-in page and the console's say the same about the one that was typed.
+- A new password is stored in one Unicode form, so the same letters typed on another device match. Existing passwords
+  keep working.
+- Every refused password on the sign-in page says that sign-in stops for a while after several failures, also with the
+  right password.
+
+### Fixed: every step of a suppression rule is in the audit log
+
+- The organization's audit log now has an entry when a suppression rule is created, edited, rejected, reaches its end date, or is approved at creation by its requester. Approval, review and deletion were there already.
+- When a rule was saved but its requester's own approval failed, creating it answers with the saved rule, waiting for approval, instead of an error.
+- A rule that still waits when the organization lets one person decide can be approved by another person. Nobody could approve it before. The console says so when the exception is saved, and says when it was approved at once.
+- The note and the rejection reason are not copied to the audit log. In names and patterns, secrets in a known format are masked.
+- Docs: docs/architecture/suppression-rules.md
+
+### Fixed: attack simulation and control testing count every row
+
+- **Attack simulation** counted, filtered and searched only the 50 newest simulations. **Control testing** did the same with the first 100 tests, and its ATT&CK coverage averaged only the 50 newest simulations. Both pages now load up to 1,000 rows and say so when there are more.
+- The tags offered while you write a pentest finding come from every finding of the campaign (up to 2,000), not from the first page.
+- Docs: none (no page names the old limits)
+
+### Fixed: a scan counts for what it did, not for what its tool could do
+
+- CI/CD, Coverage: a job that only scanned infrastructure code no longer makes dependencies read "Fresh" because the same tool can scan both. The same for scans of a sensor. When the results do not say what a tool did, the cell reads "Not known" (`state: unknown` in `GET /ci/coverage`).
+- Gate: an expected scan that no job of the pipeline did fails as "Expected scan missing", also when another scan ran with the same tool. Uploaded files that do not name the scan, and jobs that report in runs of their own get a note, never a failure.
+- Gate: a scan that failed stays failed when a later attempt only runs another scan with the same tool again. Every CI runner that can still report to the platform (0.4.0 and later) names its scan, so running the failed job again clears it. An uploaded file that does not name the scan no longer clears it when its tool can do several kinds: start a new pipeline, or run that scan with the CI runner.
+- **Upgrade note:** a project can turn red. This happens when its gate policy blocks, a scan is expected of it (CI/CD, Coverage) and no job of the shared run does that scan. Before the upgrade, look at the expected scans of your repositories: add the missing job, or take the scan off the expected ones.
+- Docs: server/docs/architecture/ci-runner-identity.md, server/docs/how-to/connect-ci-pipelines.md, server/docs/rfcs/RFC-051-ci-runner-identity-and-gate.md
+
 ## v0.36.3 (2026-12-25)
 
 ### Upgrade notes
