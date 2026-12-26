@@ -549,39 +549,46 @@
     opacity 110ms linear,
     visibility 0s linear 110ms;
 }
-/* The phone sheet is the shared drawer, whose own keyframes start anew when they
-   are turned round. This one sheet moves by a transition instead. What a finger
-   dragged is an inline style, so the way out is important; the empty animation
-   keeps the sheet mounted until it is out. */
-[data-vaul-drawer].assistant-sheet[data-state] {
+/* Phone sheets are Vaul drawers (components/ui/drawer.tsx), whose own keyframes
+   start anew when they are turned round. They move by a transition instead
+   (server/docs/specs/popup-motion.md). What a finger dragged is an inline style,
+   so the way out is important; the empty animation keeps a sheet mounted until
+   it is out. With reduced motion they only fade. */
+[data-vaul-drawer][data-vaul-snap-points][data-state] {
   animation: none !important;
-  transition: transform 320ms var(--ease-sheet);
+  transition: transform var(--dur-sheet) var(--ease-sheet);
 }
-[data-slot='drawer-overlay'][data-state]:has(+ .assistant-sheet) {
+[data-vaul-overlay][data-vaul-snap-points][data-state] {
   animation: none !important;
-  transition: opacity 320ms var(--ease-sheet);
+  transition: opacity var(--dur-sheet) var(--ease-sheet);
 }
-[data-vaul-drawer].assistant-sheet[data-state='closed'] {
-  animation: assistant-leaves 200ms !important;
-  transform: translate3d(0, 100%, 0) !important;
-  transition: transform 200ms var(--ease-sheet) !important;
+[data-vaul-drawer][data-vaul-snap-points][data-state='closed'],
+[data-vaul-overlay][data-vaul-snap-points][data-state='closed'] {
+  animation: drawer-leaves var(--dur) !important;
 }
-[data-slot='drawer-overlay'][data-state='closed']:has(+ .assistant-sheet) {
-  animation: assistant-leaves 200ms !important;
+[data-vaul-overlay][data-vaul-snap-points][data-state='closed'] {
   opacity: 0 !important;
-  transition: opacity 200ms var(--ease-sheet) !important;
+  transition: opacity var(--dur) var(--ease-sheet) !important;
 }
 @starting-style {
-  [data-vaul-drawer].assistant-sheet[data-state='open'] {
-    transform: translate3d(0, 100%, 0);
-  }
-  [data-slot='drawer-overlay'][data-state='open']:has(+ .assistant-sheet) {
+  [data-vaul-overlay][data-vaul-snap-points][data-state='open'] {
     opacity: 0;
   }
 }
-@keyframes assistant-leaves {
+@media (prefers-reduced-motion: no-preference) {
+  [data-vaul-drawer][data-vaul-snap-points][data-state='closed'] {
+    transform: translate3d(0, 100%, 0) !important;
+    transition: transform var(--dur) var(--ease-sheet) !important;
+  }
+  @starting-style {
+    [data-vaul-drawer][data-vaul-snap-points][data-state='open'] {
+      transform: translate3d(0, 100%, 0);
+    }
+  }
+}
+@keyframes drawer-leaves {
   to {
-    --assistant-leaves: 1;
+    --drawer-leaves: 1;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -593,10 +600,6 @@
   }
   @starting-style {
     [data-slot='assistant-window'][data-state='open'] {
-      transform: none;
-    }
-    [data-vaul-drawer].assistant-sheet[data-state='open'] {
-      opacity: 0;
       transform: none;
     }
   }
@@ -613,16 +616,20 @@
     animation: none !important;
     transition: none !important;
   }
-  /* The assistant's sheet fades instead. */
-  [data-vaul-drawer].assistant-sheet[data-state],
-  [data-slot='drawer-overlay'][data-state]:has(+ .assistant-sheet) {
-    transform: none !important;
+  /* A phone sheet fades instead. */
+  [data-vaul-drawer][data-vaul-snap-points][data-state],
+  [data-vaul-overlay][data-vaul-snap-points][data-state] {
     transition: opacity 100ms linear !important;
   }
-  [data-vaul-drawer].assistant-sheet[data-state='closed'],
-  [data-slot='drawer-overlay'][data-state='closed']:has(+ .assistant-sheet) {
-    animation: assistant-leaves 100ms !important;
+  [data-vaul-drawer][data-vaul-snap-points][data-state='closed'],
+  [data-vaul-overlay][data-vaul-snap-points][data-state='closed'] {
+    animation: drawer-leaves 100ms !important;
     opacity: 0;
+  }
+  @starting-style {
+    [data-vaul-drawer][data-vaul-snap-points][data-state='open'] {
+      opacity: 0;
+    }
   }
 }
 

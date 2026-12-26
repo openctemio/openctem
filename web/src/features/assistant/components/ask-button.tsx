@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react'
 
 import { CORNER_BUTTON, useCornerLift, useCornerRoom } from '@/components/ui/corner-clearance'
 import { Button } from '@/components/ui/button'
+import { returnFocusTo } from '@/components/ui/focus-return'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslation } from '@/context/i18n-provider'
 import { AskMark } from './ask-mark'
@@ -25,7 +26,7 @@ export function AskButton({ hidden }: { hidden: boolean }) {
     if (wasOpen.current && !open) {
       const at = document.activeElement
       const left = !at || at === document.body || at.closest('[data-slot="assistant-window"]')
-      if (left) button.current?.focus({ preventScroll: true })
+      if (left) returnFocusTo(button.current)
     }
     wasOpen.current = open
   }, [open])

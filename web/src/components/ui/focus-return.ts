@@ -39,6 +39,23 @@ function install() {
 
 install()
 
+/** Focus is on its way back to the button of a surface that just closed. */
+let returning = 0
+
+function markReturn() {
+  returning++
+  setTimeout(() => returning--, 0)
+}
+
+/** Whether focus arrives because a surface closed: a tooltip then stays closed. */
+const isFocusReturning = () => returning > 0
+
+/** Gives the focus back to `el` without its tooltip coming up. */
+function returnFocusTo(el: HTMLElement | null | undefined) {
+  markReturn()
+  el?.focus({ preventScroll: true })
+}
+
 /**
  * The `onCloseAutoFocus` of a surface's Content: the caller's handler first;
  * when it did not take over and focus is nowhere after Radix is done, back to
@@ -46,6 +63,8 @@ install()
  */
 function closeAutoFocus(handler?: (event: Event) => void) {
   return (event: Event) => {
+    // Radix moves the focus right after this handler.
+    markReturn()
     handler?.(event)
     if (event.defaultPrevented) return
     const opener = lastOpener
@@ -54,7 +73,7 @@ function closeAutoFocus(handler?: (event: Event) => void) {
       if (typeof document === 'undefined') return
       const active = document.activeElement
       if ((!active || active === document.body) && opener?.isConnected) {
-        opener.focus({ preventScroll: true })
+        returnFocusTo(opener)
       }
     }, 0)
   }
@@ -65,4 +84,4 @@ function resetOpenerForTests() {
   lastOpener = null
 }
 
-export { closeAutoFocus, resetOpenerForTests }
+export { closeAutoFocus, isFocusReturning, resetOpenerForTests, returnFocusTo }

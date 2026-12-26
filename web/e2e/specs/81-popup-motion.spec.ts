@@ -17,6 +17,8 @@ const KINDS = {
 }
 
 interface Motion {
+  /** The animated property, or `animation`. */
+  what: string
   slot: string
   closing: boolean
   ms: number
@@ -28,12 +30,12 @@ async function watch(page: Page) {
   await page.evaluate(() => {
     const seen: Motion[] = []
     Object.assign(window, { __seen: seen })
-    const note = (el: EventTarget | null, ms: string, ease: string) => {
+    const note = (el: EventTarget | null, what: string, ms: string, ease: string) => {
       if (!(el instanceof HTMLElement) || !el.dataset.state) return
       const time = parseFloat(ms) * (ms.trim().endsWith('ms') ? 1 : 1000)
       const slot = el.dataset.slot ?? ''
       if (/content|overlay|sheet|sidebar/.test(slot))
-        seen.push({ slot, closing: el.dataset.state === 'closed', ms: time, ease })
+        seen.push({ what, slot, closing: el.dataset.state === 'closed', ms: time, ease })
     }
     document.addEventListener(
       'animationstart',
@@ -41,7 +43,7 @@ async function watch(page: Page) {
         // The empty animation that keeps a leaving sheet mounted moves nothing.
         if (e.animationName === 'drawer-leaves') return
         const css = getComputedStyle(e.target as Element)
-        note(e.target, css.animationDuration, css.animationTimingFunction)
+        note(e.target, 'animation', css.animationDuration, css.animationTimingFunction)
       },
       true
     )
@@ -50,7 +52,7 @@ async function watch(page: Page) {
       (e) => {
         if (e.propertyName !== 'transform' && e.propertyName !== 'opacity') return
         const css = getComputedStyle(e.target as Element)
-        note(e.target, css.transitionDuration, css.transitionTimingFunction)
+        note(e.target, e.propertyName, css.transitionDuration, css.transitionTimingFunction)
       },
       true
     )
@@ -184,7 +186,8 @@ for (const p of POPUPS) {
       await page.waitForTimeout(400)
       await page.keyboard.press('Escape')
       await expect(page.locator(p.surface)).toHaveCount(0)
-      expect((await seen(page)).filter((m) => m.ms > 0)).toEqual([])
+      // A phone sheet fades.
+      expect((await seen(page)).filter((m) => m.what !== 'opacity')).toEqual([])
     })
   })
 }
