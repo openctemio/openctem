@@ -231,6 +231,7 @@ the device grant type.
 | `mcp:compliance.read` | `compliance:frameworks:read` | compliance posture |
 | `mcp:pentest.read` | `pentest:campaigns:read`, `pentest:findings:read`, `pentest:retests:read`, `pentest:templates:read` | pentest campaigns, findings, retests, templates, report prompts |
 | `mcp:scope.read` | `attack_surface:scope:read` | check_scope: may this target be tested at this intensity (§10b) |
+| `mcp:tasks.read` | `findings:remediation:read` | remediation tasks |
 | `mcp:findings.comment` (write) | `findings:comment` | add a comment, confirmed per call (§10) |
 | `mcp:findings.propose` (write) | `findings:write`, `findings:request` | propose a false positive or an accepted risk (§10a) |
 | `mcp:pentest.draft` (write) | `pentest:findings:write` | save a pentest finding as a draft (§10a) |

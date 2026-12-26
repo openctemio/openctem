@@ -26,8 +26,12 @@ Content-Type: application/json
 JSON-RPC 2.0. A single request/response per POST (`application/json`); no SSE.
 Methods: `initialize`, `notifications/*` (acknowledged, no body), `ping`,
 `tools/list`, `tools/call`, `prompts/list`, `prompts/get`. The server
-advertises protocol revision `2024-11-05`; tool annotations (below) are sent
-as well, and clients that predate them ignore them.
+speaks protocol revisions `2024-11-05`, `2025-06-18` and `2025-11-25`:
+`initialize` answers the one the client asks for, the first for a client that
+names none or an older one, the last for a newer one. A later request may name
+its revision in `MCP-Protocol-Version`; one the server does not speak is `400`.
+Tool annotations (below) are always sent, and clients that predate them ignore
+them.
 
 ## Authentication (shipped)
 
@@ -64,6 +68,9 @@ second call does it again); all `destructiveHint: false, openWorldHint: false`.
 |---|---|---|
 | `list_findings` | `findings:read` | the findings list (GET /findings) as the caller: `severity`, `status`, `state`, `source`, `search`, `asset_id`, `cve`, `kev`, `min_epss`, `priority_class`, `sla_status`, `assignee` (`me` or a user id), `created_after/before`, `updated_after/before`, `out_of_scope` (`exclude` by default, `only`, `include`), `sort`, paged; parsed by the list's own parser (unknown values refused); `status_note`. For a connected application the page's default filters apply where nothing was set, and `left_out` counts the rest (not for keys, nor with `updated_after`) |
 | `get_finding` (`finding_id`, `include`) | `findings:read` (part `task`: also `findings:remediation:read` and the remediation module) | one finding with its deadline and `console_url`; `include` adds `priority`, `moves`, `requests`, `retests`, `ticket`, `task`. Description, evidence, comments and history are never sent (`details_available: false`, `left_out`) |
+| `list_tasks` | `findings:remediation:read` (remediation module) | remediation tasks, soonest deadline first, paged: `assignee` (`me` by default with the caller's groups, or `all`), `state` (unfinished by default), `overdue`, `search`; `hidden_findings` counts what the caller may not see |
+| `get_task` (`task_id`) | `findings:remediation:read` (remediation module; its findings also `findings:read`) | one task with its tickets and its findings, paged. Description and notes are named in `left_out` |
+| `get_status` (`kind`, `id`) | `findings:read` | what became of a decision request (`request`) or of a confirmation of this connection (`confirmation`), with `poll_after_seconds` |
 | `finding_stats` | `findings:read` | totals by severity/status + KEV/EPSS/SLA rollups, over the findings list's compiled filter |
 | `list_active_cves` | `findings:read` | one row per CVE named on an open finding in scope, riskiest first (the vulnerabilities list read); `catalog_status` (`in catalog` / `not in catalog`), `open_kev_findings` per row and in total |
 | `explain_finding_priority` (`finding_id`) | `findings:read` | priority explanation (KEV/EPSS/reachability) |

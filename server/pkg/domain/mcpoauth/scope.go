@@ -30,6 +30,9 @@ const (
 	// ScopeScopeRead lets the check_scope tool ask whether a target may be
 	// tested. It reads the answer only; nothing here widens a scope.
 	ScopeScopeRead Scope = "mcp:scope.read"
+	// ScopeTasksRead reads remediation tasks. Its own scope: a connection made
+	// before it existed reads nothing more until its person allows it.
+	ScopeTasksRead Scope = "mcp:tasks.read"
 	// ScopeFindingsComment lets a write tool add comments to findings
 	// (findings:comment, never findings:severity or findings:write). Every
 	// call still needs the person's confirmation in the web UI (RFC-062 §10).
@@ -68,6 +71,10 @@ var catalog = map[Scope]scopeInfo{ //nolint:gochecknoglobals // fixed scope tabl
 	ScopeAssetsRead: {
 		perms: []permission.Permission{permission.AssetsRead},
 		title: "Read assets",
+	},
+	ScopeTasksRead: {
+		perms: []permission.Permission{permission.RemediationRead},
+		title: "Read remediation tasks",
 	},
 	ScopePathsRead: {
 		perms: []permission.Permission{permission.AttackPathsRead},

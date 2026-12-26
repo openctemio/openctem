@@ -33,7 +33,8 @@ import (
 	"github.com/openctemio/openctem/server/pkg/report"
 )
 
-// mcpProtocolVersion is the MCP revision this server advertises in `initialize`.
+// mcpProtocolVersion is the oldest MCP revision this server speaks, the one a
+// client gets that names none (mcp_protocol.go).
 const mcpProtocolVersion = "2024-11-05"
 
 // JSON-RPC 2.0 error codes (subset used here).
@@ -318,6 +319,14 @@ func (h *MCPHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if req.Method != "initialize" && !knownProtocolHeader(r) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(jsonrpcResponse{JSONRPC: "2.0", ID: req.ID,
+			Error: &jsonrpcError{Code: rpcInvalidRequest, Message: "unsupported " + mcpProtocolHeader + "; supported: " + strings.Join(mcpProtocols, ", ")}})
+		return
+	}
+
 	// JSON-RPC notifications (the `notifications/*` methods) carry no id and
 	// expect no response body — just acknowledge them.
 	if strings.HasPrefix(req.Method, "notifications/") {
@@ -327,7 +336,9 @@ func (h *MCPHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	switch req.Method {
 	case "initialize":
-		h.writeResult(w, req.ID, h.initializeResult())
+		res := h.initializeResult()
+		res["protocolVersion"] = negotiateProtocol(req.Params)
+		h.writeResult(w, req.ID, res)
 	case "ping":
 		h.writeResult(w, req.ID, struct{}{})
 	case "tools/list":

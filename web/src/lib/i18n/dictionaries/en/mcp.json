@@ -276,6 +276,8 @@
   "mcp.scope.propose.title": "Propose false positives and accepted risks, each decided by another person",
   "mcp.scope.scopeCheck.short": "Scope check",
   "mcp.scope.scopeCheck.title": "Check whether a target is inside your authorized testing scope, read only",
+  "mcp.scope.tasks.short": "Tasks",
+  "mcp.scope.tasks.title": "Read remediation tasks",
   "mcp.status.anyClient": "Unverified applications allowed",
   "mcp.status.canComment": "Read and comment",
   "mcp.status.days": "Connections last {days, plural, one {# day} other {# days}}",

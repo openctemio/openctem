@@ -63,6 +63,8 @@ export function useMcpLabels() {
           return t('mcp.scope.pentest.short', 'Pentest')
         case 'mcp:scope.read':
           return t('mcp.scope.scopeCheck.short', 'Scope check')
+        case 'mcp:tasks.read':
+          return t('mcp.scope.tasks.short', 'Tasks')
         case MCP_COMMENT_SCOPE:
           return t('mcp.scope.comment.short', 'Comments')
         case MCP_PROPOSE_SCOPE:
@@ -101,6 +103,8 @@ export function useMcpLabels() {
             'mcp.scope.scopeCheck.title',
             'Check whether a target is inside your authorized testing scope, read only'
           )
+        case 'mcp:tasks.read':
+          return t('mcp.scope.tasks.title', 'Read remediation tasks')
         case MCP_COMMENT_SCOPE:
           return t(
             'mcp.scope.comment.title',

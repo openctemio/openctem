@@ -199,6 +199,27 @@ func (s *Service) GetConfirmation(ctx context.Context, tenantID, userID, id shar
 	}, nil
 }
 
+// ConfirmationStatus is GetConfirmation for the application that asked for
+// it: another connection's confirmation, also of the same person, is not
+// found.
+func (s *Service) ConfirmationStatus(ctx context.Context, p *Principal, id string) (*ConfirmationView, error) {
+	if s.confirmations == nil {
+		return nil, ErrConfirmationsUnavailable
+	}
+	cid, err := shared.IDFromString(id)
+	if p == nil || err != nil {
+		return nil, shared.ErrNotFound
+	}
+	c, err := s.confirmations.GetConfirmation(ctx, shared.MustIDFromString(p.TenantID), shared.MustIDFromString(p.UserID), cid)
+	if err != nil {
+		return nil, err
+	}
+	if c.GrantID.String() != p.GrantID {
+		return nil, shared.ErrNotFound
+	}
+	return &ConfirmationView{ID: c.ID.String(), Tool: c.Tool, Status: c.Status, Expired: !s.now().Before(c.ExpiresAt), ExpiresAt: c.ExpiresAt}, nil
+}
+
 // DecideConfirmation records the person's approval or refusal.
 func (s *Service) DecideConfirmation(ctx context.Context, tenantID, userID, id shared.ID, approve bool, actor Actor) error {
 	if s.confirmations == nil {
