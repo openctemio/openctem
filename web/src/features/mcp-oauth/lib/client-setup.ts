@@ -1,6 +1,6 @@
 /**
  * The commands and settings that connect an AI application to this instance
- * and add the skills to it. The same steps stand in skills/README.md; a test
+ * and add the skills to it. The same steps stand in the README of the skills; a test
  * keeps the two equal. Never a key or a token in a command.
  */
 
@@ -44,7 +44,7 @@ export const TRIED_VERSIONS: Partial<Record<ApplicationId, string>> = {
   opencode: '1.19.6',
 }
 
-/** The skills of the package (skills/manifest.json). */
+/** The skills of the package (its manifest.json). */
 export const SKILL_NAMES = ['openctem-check-cve', 'openctem-my-work-today'] as const
 
 export interface SetupCode {

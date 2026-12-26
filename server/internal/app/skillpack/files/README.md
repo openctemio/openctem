@@ -193,4 +193,4 @@ Use one way per application, the plugin or the copy, or it lists every skill twi
 - `plugin.json`, `gemini-extension.json`, `.claude-plugin/`, `.agents/`: package files for the applications, generated from the same source.
 - [LICENSE](LICENSE): Apache License 2.0, for this folder only.
 
-Changes are made in the [main repository of OpenCTEM](https://github.com/openctemio/openctem), in the folder `skills`. A copy of this folder elsewhere is only a copy: please send corrections there.
+Changes are made in the [main repository of OpenCTEM](https://github.com/openctemio/openctem), in the folder `server/internal/app/skillpack/files`. A copy of this folder elsewhere is only a copy: please send corrections there.

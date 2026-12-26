@@ -19,7 +19,6 @@ them, shows how they talk to each other, and points you at the right place to wo
 |-----------|-------|------------|-------|
 | [`server/`](../../) | Go 1.27 · Chi · PostgreSQL 17 · Redis 7 | The **control plane**. Multi-tenant REST API, domain logic (DDD/clean architecture), auth & RBAC, persistence, migrations, background workers, admin CLI. Go module `github.com/openctemio/openctem/server`. | `ghcr.io/openctemio/openctem-server` (`openctem-api` up to v0.22.x; + `migrations`, `seed`) |
 | [`web/`](../../../web/) | Next.js 16 · React 19 · TypeScript · Tailwind v4 · shadcn/ui | The **web console** users work in. Talks only to the API. Its navigation is the CTEM loop (see the [User Guide](../user-guide/README.md)). | `ghcr.io/openctemio/openctem-web` |
-| [`skills/`](../../../skills/) | Markdown, Apache-2.0 | **Skills** for AI applications that connect to the MCP server. The only folder with a licence of its own. Tests of `server/` check it against the tools. | none |
 | [`deploy/allinone/`](../../../deploy/allinone/) | Dockerfile + supervisor | **All-in-one image**: API + web + the `server/deploy/gateway` Caddy gateway in one container (Postgres/Redis external). | `ghcr.io/openctemio/openctem` |
 | [`.github/`](../../../.github/) | GitHub Actions | One set of workflows for both components, path-gated per component. See [CI/CD](ci-cd.md). | — |
 | [`.githooks/`](../../../.githooks/) | sh | Repository git hooks (`make hooks`): gofmt / type-check + lint-staged on staged files, and a commit-msg guard. | — |

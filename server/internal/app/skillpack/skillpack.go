@@ -1,11 +1,7 @@
-// Package skillpack is the skills built into the server: a copy of the
-// repository's skills/ folder (server/docs/specs/agent-skills.md), embedded at
-// build time.
-//
-// skills/ lives outside the Go module, and an embed pattern cannot reach
-// outside the module. So scripts/skills_manifest.py writes a byte-for-byte
-// copy into files/, its --check fails CI while the two differ, and
-// TestEmbeddedCopyMatchesRoot fails the Go tests too.
+// Package skillpack is the skills built into the server
+// (server/docs/specs/agent-skills.md). files/ is their only source, under a
+// license of its own (files/LICENSE); after a change run
+// scripts/skills_manifest.py.
 //
 // The text is the same for every organization and holds no data of one.
 package skillpack

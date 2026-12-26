@@ -36,7 +36,7 @@ change sh -c 'echo "// x" >> server/go.mod'
 expect "go.mod runs everything" "ALL"
 change sh -c 'mkdir -p deploy && echo 1 > deploy/x'
 expect "a shared file outside api runs everything" "ALL"
-change sh -c 'mkdir -p skills/skills/x && echo 1 > skills/skills/x/SKILL.md'
+change sh -c 'mkdir -p server/internal/app/skillpack/files/skills/x && echo 1 > server/internal/app/skillpack/files/skills/x/SKILL.md'
 expect "a skill runs everything although it is Markdown" "ALL"
 change sh -c 'echo y >> server/docs/x.md; echo y >> server/changelog.d/f.md; echo y >> web/w.ts; echo y >> README.md'
 expect "docs, changelog and web only select nothing" ""

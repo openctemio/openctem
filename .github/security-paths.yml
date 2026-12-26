@@ -160,7 +160,6 @@ platform-console:
 # Instructions that other people's AI applications follow (text only), and the
 # script that writes their checksums and plugin files.
 agent-skills:
-  - skills/**
   - scripts/skills_manifest.py
   - server/internal/app/skillpack/**
 

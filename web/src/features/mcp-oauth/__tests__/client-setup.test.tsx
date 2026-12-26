@@ -17,7 +17,7 @@ import {
 Element.prototype.scrollIntoView ??= () => {}
 
 const URL_HERE = 'https://ctem.example/api/v1/mcp'
-const skillsDir = path.resolve(process.cwd(), '../skills')
+const skillsDir = path.resolve(process.cwd(), '../server/internal/app/skillpack/files')
 const readme = readFileSync(path.join(skillsDir, 'README.md'), 'utf8').replaceAll(
   'https://openctem.example.com/api/v1/mcp',
   URL_HERE
@@ -38,7 +38,7 @@ const headings: Record<ApplicationId, string> = {
 }
 const section = (title: string) => {
   const found = readme.split(/^#{2,3} /m).find((s) => s.startsWith(`${title}\n`))
-  if (!found) throw new Error(`skills/README.md has no section ${title}`)
+  if (!found) throw new Error(`the README of the skills has no section ${title}`)
   return found
 }
 
@@ -52,7 +52,7 @@ async function pick(name: string) {
   await user.click(await screen.findByRole('option', { name }))
 }
 
-describe('the steps are those of skills/README.md', () => {
+describe('the steps are those of the README of the skills', () => {
   it.each(APPLICATION_IDS)('%s', (id) => {
     const text = section(headings[id]) + section('Copy the skills')
     const { config, ...commands } = buildSetup(URL_HERE)[id]

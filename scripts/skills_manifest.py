@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Package files of skills/: the plugin files of the clients, manifest.json, and
-the copy that is built into the server.
+"""Package files of the skills that are built into the server: the plugin files
+of the clients and manifest.json.
 
   python3 scripts/skills_manifest.py          write them
   python3 scripts/skills_manifest.py --check  fail when one is stale
 
-The skills themselves (skills/skills/<name>/) are the only source. What a
+The skills themselves (files/skills/<name>/) are the only source. What a
 client needs beyond the open skill format is written here, never into a skill.
 Rules: server/docs/specs/agent-skills.md.
 """
@@ -15,9 +15,7 @@ import pathlib
 import re
 import sys
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent / "skills"
-# The server serves the skills too, and cannot embed a file outside its module.
-COPY = ROOT.parent / "server/internal/app/skillpack/files"
+ROOT = pathlib.Path(__file__).resolve().parent.parent / "server/internal/app/skillpack/files"
 
 # The version of the package: raise it with every change of a skill.
 VERSION = "1.0.0"
@@ -129,37 +127,18 @@ def stale(root):
     return out
 
 
-def stale_copy(root, copy):
-    """Files that differ between the folder and the server's copy of it."""
-    want = {name: path.read_bytes() for name, path in files_of(root).items()}
-    have = {name: path.read_bytes() for name, path in files_of(copy).items()}
-    return sorted(name for name in want.keys() | have.keys() if want.get(name) != have.get(name))
-
-
-def write_copy(root, copy):
-    want = files_of(root)
-    for name in stale_copy(root, copy):
-        path = copy / name
-        if name in want:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(want[name].read_bytes())
-        else:
-            path.unlink()
-
-
 def main(argv):
     if argv not in ([], ["--check"]):
         raise SystemExit(__doc__)
-    old = stale(ROOT) + [f"the server's copy of {name}" for name in stale_copy(ROOT, COPY)]
+    old = stale(ROOT)
     if argv:
         if old:
-            raise SystemExit("skills/: " + ", ".join(old) + " out of date. Run python3 scripts/skills_manifest.py")
+            raise SystemExit("skills: " + ", ".join(old) + " out of date. Run python3 scripts/skills_manifest.py")
         return
     for name, text in render(ROOT).items():
         path = ROOT / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
-    write_copy(ROOT, COPY)
     print("wrote " + (", ".join(old) or "nothing new"))
 
 

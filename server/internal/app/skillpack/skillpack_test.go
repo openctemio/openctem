@@ -4,44 +4,11 @@ import (
 	"archive/zip"
 	"bytes"
 	"io"
-	"io/fs"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
-
-	"github.com/openctemio/openctem/server/internal/testneed"
 )
-
-// The embedded copy is the repository's skills/ folder, byte for byte.
-func TestEmbeddedCopyMatchesRoot(t *testing.T) {
-	root := filepath.Join("..", "..", "..", "..", "skills")
-	if _, err := os.Stat(root); err != nil {
-		testneed.Skipf(t, "no repository skills/ next to this module: %v", err)
-	}
-	const again = "run python3 scripts/skills_manifest.py"
-	n := 0
-	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
-		}
-		n++
-		want, err := os.ReadFile(p)
-		rel, _ := filepath.Rel(root, p)
-		if got, ok := Default.files[filepath.ToSlash(rel)]; !ok || !bytes.Equal(got, want) {
-			t.Errorf("%s differs from its copy in files/; %s", rel, again)
-		}
-		return err
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if n != len(Default.files) {
-		t.Errorf("files/ has %d files, skills/ has %d; %s", len(Default.files), n, again)
-	}
-}
 
 func unzip(t *testing.T, b []byte) map[string]string {
 	t.Helper()

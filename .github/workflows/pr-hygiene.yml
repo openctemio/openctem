@@ -42,7 +42,7 @@ jobs:
           python3 scripts/rfc_index_test.py
           python3 scripts/rfc_index.py --check
 
-      # skills/manifest.json and the plugin files are generated from the skills.
+      # The manifest and the plugin files are generated from the skills.
       - name: Skills manifest is current
         run: |
           python3 scripts/skills_manifest_test.py

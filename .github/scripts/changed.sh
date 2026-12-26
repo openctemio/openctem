@@ -2,7 +2,7 @@
 # changed.sh
 #
 # Which areas did this event touch? Writes to $GITHUB_OUTPUT:
-#   api=true|false   the Go API (server/), the skills (skills/) or a shared file
+#   api=true|false   the Go API (server/) or a shared file
 #   web=true|false   the web app (web/) or a shared file. An API change that
 #                    changes the generated contract (spec, route manifest,
 #                    route permission map) also runs the web checks: Web CI's
@@ -48,7 +48,7 @@
 # none of the Go or web suites (Docs check, the changelog check in API CI's
 # `changes` job and the secret scan still run). Exception: Markdown that a
 # test generates and compares (server/docs/configuration/environment-variables.md,
-# TestEnvDocsUpToDate) and the skills of skills/ (Go tests check them against
+# TestEnvDocsUpToDate) and the skills built into the server (tests check them against
 # the MCP tools) count as API code.
 # The ONE place the routing rules live: every workflow's `changes` job calls
 # this and reads the output it needs, so the rules cannot drift apart.
@@ -71,9 +71,9 @@
 set -euo pipefail
 
 shared=(Makefile go.work go.work.sum .github/ deploy/)
-api_paths=(server/ skills/ "${shared[@]}")
-# A web test compares the steps of the connect page with skills/README.md.
-web_paths=(web/ skills/ "${shared[@]}")
+api_paths=(server/ "${shared[@]}")
+# A web test compares the steps of the connect page with the README of the skills.
+web_paths=(web/ server/internal/app/skillpack/files/ "${shared[@]}")
 
 out() { echo "$1=$2" >> "${GITHUB_OUTPUT:-/dev/stdout}"; echo "$1=$2${3:+ ($3)}"; }
 all() { out api true "$1"; out web true "$1"; out docs true "$1"; out migrations true "$1"; out schema true "$1"; out full true "$1"; out release false; out incremental false; exit 0; }
@@ -128,7 +128,7 @@ all_files="$(git diff --name-only "$range")"
 # is_docs <path>: documentation only, see the header.
 is_docs() {
   case "$1" in
-    server/docs/configuration/environment-variables.md | skills/*) return 1 ;;
+    server/docs/configuration/environment-variables.md | server/internal/app/skillpack/files/*) return 1 ;;
     *.md | server/docs/* | docs/* | .claude/* | */.claude/*) return 0 ;;
   esac
   return 1

@@ -17,15 +17,15 @@ call, also when an application ignores the skill.
 
 **The skills**
 
-- **R1.** Each skill is written once, in the top-level `skills/` folder, as text without scripts, secrets or links that leave the folder.
+- **R1.** Each skill is written once, in `internal/app/skillpack/files/` of the server, as text without scripts, secrets or links that leave the folder.
 - **R2.** Each skill keeps the strictest common subset of what the known clients accept (list below).
 - **R3.** Every tool, argument, fixed value and result field a skill names exists in the MCP server of the same commit.
 - **R4.** `openctem-my-work-today` lists what one person should work on now. It reads only.
 - **R5.** `openctem-check-cve` says where a CVE was found. It never says "not affected" from an empty list, and it names what was not checked. It reads only.
-- **R6.** `skills/` can be copied elsewhere and still work: its own README and LICENSE, one manifest with name, version and checksums, and plugin files. A script makes the manifest and the plugin files; a stale one fails CI.
-- **R7.** `skills/` is under Apache-2.0. The rest of the repository keeps its licence. Both are written where people look for the licence.
-- **R8.** A pull request that changes only `skills/` still runs the tests that read it, and counts as security-sensitive.
-- **R9.** `skills/README.md` says per application how to install, update and remove the skills and how to add the MCP server with sign-in. A command stands there only when the application's documentation or its own program confirms it; otherwise the way is to copy the folders. The README says which applications were tried. No key or token stands in a command, and nothing is piped from the internet into a shell.
+- **R6.** That folder can be copied elsewhere and still work: its own README and LICENSE, one manifest with name, version and checksums, and plugin files. A script makes the manifest and the plugin files; a stale one fails CI.
+- **R7.** The folder is under Apache-2.0, so that anyone may copy it into their application. Its LICENSE goes with every copy and every download. The rest of the repository keeps its licence.
+- **R8.** A pull request that changes only a skill still runs the tests that read it, and counts as security-sensitive.
+- **R9.** The README of the folder says per application how to install, update and remove the skills and how to add the MCP server with sign-in. A command stands there only when the application's documentation or its own program confirms it; otherwise the way is to copy the folders. The README says which applications were tried. No key or token stands in a command, and nothing is piped from the internet into a shell.
 - **R10.** An application nobody has heard of can use the skills through open standards alone: the skill format, a shared folder, the MCP address with sign-in. Nothing in a skill is for one application; what one application needs stands in the generated plugin files.
 
 **Without installing, and installing without internet**
@@ -34,7 +34,7 @@ call, also when an application ignores the skill.
 - **R12.** Only text compiled into the server passes the result guard uncut. Every other result is cut and cleaned as before.
 - **R13.** The skills are also MCP prompts of the same names. The first 512 characters of the server's instructions name `get_guide`.
 - **R14.** A signed-in member downloads the package, or one skill, as a zip file from the console. The server holds the files, so no internet access is needed.
-- **R15.** The console page asks which application the person uses and shows only its steps, with the address of this installation and copy buttons. Its commands are those of `skills/README.md`. It says which steps we have not tried.
+- **R15.** The console page asks which application the person uses and shows only its steps, with the address of this installation and copy buttons. Its commands are those of that README. It says which steps we have not tried.
 - **R16.** The tool `about_connection` says which organization and person a connection works for, how it signed in and the server version. No e-mail address, no ids, nothing of another organization. The names are marked as data.
 
 The subset of R2:
@@ -54,7 +54,7 @@ The subset of R2:
 4. **A format mistake** (R2): given one deliberate mistake for each rule of the subset, then each is reported.
 5. **Nothing found** (R5): given no finding of a CVE, then the skill tells the application to say that nothing was found that this connection can see, and what was never checked.
 6. **A changed skill** (R6): given a changed file without a new manifest, then CI fails and names the command.
-7. **A copy** (R6): given only the `skills/` folder, then every relative link still points to a file.
+7. **A copy** (R6): given only the folder, then every relative link still points to a file.
 8. **An unknown application** (R10): given an application that reads the open format and is not in the list, then the README has steps that name no product.
 9. **A whole guide** (R11): given an application without the skill, when it calls `get_guide` with the name, then it gets the full text; with `../LICENSE` it gets `invalid_argument`.
 10. **The guard stays** (R12): given another tool result with a long field `guide` that holds a password, then the text is cut and the password removed.

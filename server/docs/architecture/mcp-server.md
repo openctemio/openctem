@@ -323,16 +323,17 @@ cut.
 
 ## Skills for connected applications
 
-The top-level folder [`skills/`](../../../skills/README.md) holds short instructions in the open
-Agent Skills format that show an application how to use these tools together. They are text: they
-hold no credential, grant nothing, and every limit on this page applies to a call whether the
-application read a skill or not. `TestSkillsMatchTools` runs every call a skill shows through the
-argument checks of the tool, and fails when a skill names a tool, an argument, a value or a result
-field that does not exist. So a renamed tool or field changes the skill in the same pull request.
-Rules and format: [spec](../specs/agent-skills.md).
+Short instructions in the open Agent Skills format
+([`internal/app/skillpack/files`](../../internal/app/skillpack/files/README.md)) show an application
+how to use these tools together. They are text: they hold no credential, grant nothing, and every
+limit on this page applies to a call whether the application read a skill or not.
+`TestSkillsMatchTools` runs every call a skill shows through the argument checks of the tool, and
+fails when a skill names a tool, an argument, a value or a result field that does not exist. So a
+renamed tool or field changes the skill in the same pull request. Rules and format:
+[spec](../specs/agent-skills.md).
 
 An application gets them in three ways, all from the same files, which are built into the server
-(`internal/app/skillpack`, a byte copy that `scripts/skills_manifest.py` writes and CI checks):
+(`internal/app/skillpack`):
 
 - **Installed.** The page Settings, AI assistants (MCP) shows the steps for each application and
   downloads the folder as a zip file (`GET /api/v1/mcp-access/skills`, one skill with `?skill=`).

@@ -40,19 +40,6 @@ class ManifestTest(unittest.TestCase):
         (self.root / "plugin.json").write_text("{}\n")
         self.assertEqual(sm.stale(self.root), ["plugin.json"])
 
-    def test_the_copy_in_the_server_is_current(self):
-        self.assertEqual(sm.stale_copy(sm.ROOT, sm.COPY), [], "run python3 scripts/skills_manifest.py")
-
-    def test_the_copy_follows_a_changed_a_new_and_a_removed_file(self):
-        copy = self.root.parent / "copy"
-        sm.write_copy(self.root, copy)
-        (self.root / SKILL).write_text("changed")
-        (self.root / "new.md").write_text("new")
-        (self.root / "LICENSE").unlink()
-        self.assertEqual(sm.stale_copy(self.root, copy), ["LICENSE", "new.md", SKILL])
-        sm.write_copy(self.root, copy)
-        self.assertEqual(sm.stale_copy(self.root, copy), [])
-
     def test_every_plugin_file_says_the_same_version(self):
         for name in ("plugin.json", ".claude-plugin/plugin.json", "gemini-extension.json", sm.MANIFEST):
             self.assertEqual(json.loads((self.root / name).read_text())["version"], sm.VERSION, name)

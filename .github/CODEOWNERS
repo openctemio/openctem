@@ -137,7 +137,6 @@
 /server/internal/infra/http/handler/admin_*.go @0xmanhnv
 /server/internal/app/adminconsole/** @0xmanhnv
 # agent-skills
-/skills/** @0xmanhnv
 /scripts/skills_manifest.py @0xmanhnv
 /server/internal/app/skillpack/** @0xmanhnv
 # upload-download

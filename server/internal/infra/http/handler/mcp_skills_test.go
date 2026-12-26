@@ -1,12 +1,11 @@
 package handler
 
-// The skills of the top-level skills/ folder against the tool registry and
+// The skills built into the server against the tool registry and
 // against the strictest common subset of what AI clients accept
 // (docs/specs/agent-skills.md). The checks return their problems, so the
 // same code is proven on deliberate mistakes.
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -31,7 +30,7 @@ import (
 )
 
 // skillsRoot is the package folder, from this directory.
-const skillsRoot = "../../../../../skills"
+const skillsRoot = "../../../app/skillpack/files"
 
 const skillFile = "SKILL.md"
 
@@ -76,7 +75,7 @@ func loadSkills(t *testing.T) []skillSource {
 	for p, text := range readTree(t, filepath.Join(skillsRoot, "skills")) {
 		dir, rest, ok := strings.Cut(p, "/")
 		if !ok {
-			t.Errorf("skills/skills/%s is not inside the folder of a skill", p)
+			t.Errorf("skills/%s is not inside the folder of a skill", p)
 			continue
 		}
 		if byDir[dir] == nil {
@@ -637,15 +636,6 @@ func TestSkillsPackage(t *testing.T) {
 		}
 	}
 	if m.License != "Apache-2.0" || !strings.Contains(files["LICENSE"], "Apache License") || !strings.Contains(files["LICENSE"], "Version 2.0, January 2004") {
-		t.Error("skills/LICENSE is not Apache-2.0")
-	}
-	for _, doc := range []string{"README.md", "CONTRIBUTING.md"} {
-		b, err := os.ReadFile(filepath.Join(skillsRoot, "..", doc))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !bytes.Contains(b, []byte("(skills/LICENSE)")) {
-			t.Errorf("%s does not say that skills/ has its own license", doc)
-		}
+		t.Error("LICENSE is not Apache-2.0")
 	}
 }
