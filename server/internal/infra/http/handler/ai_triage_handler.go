@@ -118,6 +118,12 @@ type TriageResultResponse struct {
 	// requester_rights, rights_not_checked, pentest, or what was turned off while
 	// the model answered: ai_off, paused, switches_not_checked. The web UI translates it.
 	NotFiled string `json:"not_filed,omitempty"`
+	// SeverityNeedsPerson says why a proposed severity below the finding's own
+	// waits for a person: known_exploited, internet_reachable.
+	SeverityNeedsPerson []string `json:"severity_needs_person,omitempty"`
+	// OlderInformation: the AI was asked before it got what the finding's page
+	// shows. A new analysis uses it.
+	OlderInformation bool `json:"older_information,omitempty"`
 	// Answer is one of three, with its quotes; empty for an older result and
 	// while the analysis runs. It is made by AI.
 	Answer *aitriage.PressAnswer `json:"answer,omitempty"`
@@ -446,6 +452,8 @@ func (h *AITriageHandler) toTriageResponse(r *aitriage.TriageResultResponse) Tri
 		ErrorCode:               r.ErrorCode,
 		LLMModel:                r.LLMModel,
 		NotFiled:                r.NotFiled,
+		SeverityNeedsPerson:     r.SeverityNeedsPerson,
+		OlderInformation:        r.OlderInformation,
 		Answer:                  r.Answer,
 		Waiting:                 r.Waiting,
 	}

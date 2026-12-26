@@ -18,6 +18,7 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/limits"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -1777,7 +1778,7 @@ func (r *FindingRepository) ListAffectedAssetsByVulnerabilityID(
 		)
 		SELECT
 			a.id, a.name, a.asset_type, a.criticality, a.status, a.exposure,
-			a.risk_score, COALESCE(a.is_internet_accessible, false),
+			a.risk_score, ` + asset.InternetFacingSQL("a") + `,
 			agg.finding_count, agg.open_count,
 			(ARRAY['critical','high','medium','low','info','none']::text[])[LEAST(agg.sev_rank, 6)] AS highest_severity,
 			(ARRAY['exceeded','overdue','warning','on_track','not_applicable']::text[])[LEAST(agg.sla_rank, 5)] AS worst_sla_status,

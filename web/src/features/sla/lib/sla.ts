@@ -59,21 +59,10 @@ export function isBreach(status?: string | null): boolean {
 }
 
 /**
- * Whole days between now and an SLA deadline. Positive = days remaining,
- * negative = days past due. Returns null when the deadline is missing/invalid.
- */
-export function daysUntil(deadline?: string | null): number | null {
-  if (!deadline) return null
-  const d = new Date(deadline)
-  if (isNaN(d.getTime())) return null
-  const ms = d.getTime() - Date.now()
-  return Math.round(ms / 86_400_000)
-}
-
-/**
  * The time left to an SLA deadline, or past it: whole hours under two days
  * (a deadline this close is counted in hours), whole days beyond. Null when
- * the deadline is missing or invalid.
+ * the deadline is missing or invalid. This is the one rule for the days of a
+ * deadline: a list, a finding's page and an answer show the same number.
  */
 export interface SlaCountdown {
   overdue: boolean
@@ -112,28 +101,4 @@ export function slaCountdownText(c: SlaCountdown, t: Translate): string {
 /** The count an SLA countdown shows: the number, or "999+" above the cap. */
 export function slaCountLabel(count: number): string {
   return count > SLA_COUNT_MAX ? `${SLA_COUNT_MAX}+` : String(count)
-}
-
-export interface AgingBucket {
-  label: string
-  /** inclusive lower bound of days-overdue */
-  min: number
-  /** inclusive upper bound of days-overdue, or null for open-ended */
-  max: number | null
-}
-
-/** Aging buckets for breached findings, keyed on days past the SLA deadline. */
-export const AGING_BUCKETS: AgingBucket[] = [
-  { label: '1-7 days', min: 1, max: 7 },
-  { label: '8-30 days', min: 8, max: 30 },
-  { label: '31-90 days', min: 31, max: 90 },
-  { label: '90+ days', min: 91, max: null },
-]
-
-/** Which aging bucket a breached finding falls in, by its deadline. Null if not overdue. */
-export function agingBucketFor(deadline?: string | null): AgingBucket | null {
-  const days = daysUntil(deadline)
-  if (days === null || days >= 0) return null
-  const overdue = Math.abs(days)
-  return AGING_BUCKETS.find((b) => overdue >= b.min && (b.max === null || overdue <= b.max)) ?? null
 }
