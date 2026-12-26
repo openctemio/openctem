@@ -60,7 +60,7 @@
   "riskScore.modelChange.p0": "P0 mới",
   "riskScore.modelChange.raised": "Phát hiện tăng mức",
   "riskScore.modelChange.running": "Vẫn đang chạy, các con số còn có thể tăng.",
-  "riskScore.modelChange.seeAll": "Xem tất cả {count, plural, other {# tài sản}}",
+  "riskScore.modelChange.seeAll": "Xem tất cả {count} tài sản",
   "riskScore.modelChange.seeAllYours": "Xem tất cả",
   "riskScore.modelChange.title": "Mức ưu tiên thay đổi ngày {date}",
   "riskScore.modelChange.titlePlain": "Thay đổi mức ưu tiên",
