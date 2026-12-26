@@ -97,9 +97,9 @@ for (const vp of [
         await expect(menu).toHaveCount(0)
       } else {
         await menu.click()
-        await expect(
-          page.locator('[data-mobile="true"]').getByRole('button', { name: /^Integrations/ })
-        ).toBeVisible()
+        // The same panel by its name: only the phone's carries data-mobile.
+        const panel = page.getByRole('dialog', { name: 'Navigation' })
+        await expect(panel.getByRole('button', { name: /^Integrations/ })).toBeVisible()
         await page.keyboard.press('Escape')
         await page.keyboard.press('Escape')
       }
