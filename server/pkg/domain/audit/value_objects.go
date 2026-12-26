@@ -166,12 +166,16 @@ const (
 	ActionAssetCreated           Action = "asset.created"
 	ActionAssetUpdated           Action = "asset.updated"
 	ActionAssetDeleted           Action = "asset.deleted"
+	ActionAssetRestored          Action = "asset.restored"
 	ActionAssetStatusChanged     Action = "asset.status_changed"
 	ActionAssetBulkStatusChanged Action = "asset.bulk_status_changed"
 	// ActionAssetBulkTagsChanged: tags added to or removed from many assets
 	// at once. Metadata: the tags added and removed, the changed asset ids
 	// and the counts.
-	ActionAssetBulkTagsChanged   Action = "asset.bulk_tags_changed"
+	ActionAssetBulkTagsChanged Action = "asset.bulk_tags_changed"
+	// ActionAssetKeptHidden: a person said that archived or retired assets
+	// stay hidden although a source reported them again.
+	ActionAssetKeptHidden        Action = "asset.kept_hidden"
 	ActionAssetCrownJewelChanged Action = "asset.crown_jewel_changed"
 	ActionAssetImported          Action = "asset.imported"
 	// ActionAssetRenamed: a repository asset took its code host's current
@@ -259,6 +263,9 @@ const (
 	ActionFindingClosureConfirmed  Action = "finding.closure_confirmed"
 	ActionFindingClosureDismissed  Action = "finding.closure_dismissed"
 	ActionFindingAutoCloseReopened Action = "finding.auto_close_reopened"
+	// ActionFindingKeepOpenEnded: a person took back the choice to keep a
+	// finding open (finding.closure_dismissed records the choice).
+	ActionFindingKeepOpenEnded Action = "finding.keep_open_ended"
 	// ActionFindingEvidenceAdded records a manually-attached piece of evidence
 	// (note/file) on a generic (non-pentest) finding.
 	ActionFindingEvidenceAdded Action = "finding.evidence_added"
@@ -699,6 +706,13 @@ const (
 	ActionAssetOutOfScope  Action = "asset.out_of_scope"
 	ActionAssetBackInScope Action = "asset.back_in_scope"
 
+	// A person asked for a suppression rule, changed one that waited, or
+	// refused one; expired: the platform ended a rule at its end date.
+	ActionSuppressionRuleCreated  Action = "suppression_rule.created"
+	ActionSuppressionRuleUpdated  Action = "suppression_rule.updated"
+	ActionSuppressionRuleRejected Action = "suppression_rule.rejected"
+	ActionSuppressionRuleExpired  Action = "suppression_rule.expired"
+
 	// Suppression rule approvals. A self-approval (the owner approving their
 	// own rule because nobody else can, owner decision B16) is Critical.
 	ActionSuppressionRuleApproved     Action = "suppression_rule.approved"
@@ -940,6 +954,18 @@ const (
 	ActionAIQueuePaused           Action = "ai_triage.queue_paused"     // an administrator stopped the AI work
 	ActionAIQueueContinued        Action = "ai_triage.queue_continued"
 
+	// An AI check of many findings, and what people do with it.
+	ActionAICheckCreated   Action = "ai_check.created"
+	ActionAICheckStarted   Action = "ai_check.started" // the trial
+	ActionAICheckRun       Action = "ai_check.run"     // the rest
+	ActionAICheckChanged   Action = "ai_check.changed" // level, limit or hours
+	ActionAICheckPaused    Action = "ai_check.paused"
+	ActionAICheckContinued Action = "ai_check.continued"
+	ActionAICheckStopped   Action = "ai_check.stopped"
+	ActionAICheckTakenOver Action = "ai_check.taken_over"
+	ActionAICheckFinished  Action = "ai_check.finished" // every question has ended
+	ActionAICheckDecided   Action = "ai_check.decided"
+
 	// MCP actions — read-only Model Context Protocol tool invocations by an
 	// `oct_` API key. Every tools/call is audited (success and error alike).
 	ActionMCPToolCalled Action = "mcp.tool_called"
@@ -997,8 +1023,8 @@ func (a Action) IsValid() bool {
 		ActionScopeTargetSelfApproved, ActionScopeTargetApproversReminded,
 		ActionScopeTargetAttested, ActionScopeTargetAttestationRequested, ActionScopeTargetT2Downgraded,
 		ActionAssetCreateMerged, ActionAssetGovernedTagsChanged,
-		ActionAssetCreated, ActionAssetUpdated, ActionAssetDeleted, ActionAssetStatusChanged,
-		ActionAssetBulkStatusChanged, ActionAssetBulkTagsChanged, ActionAssetCrownJewelChanged, ActionAssetImported, ActionAssetRenamed,
+		ActionAssetCreated, ActionAssetUpdated, ActionAssetDeleted, ActionAssetRestored, ActionAssetStatusChanged,
+		ActionAssetBulkStatusChanged, ActionAssetBulkTagsChanged, ActionAssetKeptHidden, ActionAssetCrownJewelChanged, ActionAssetImported, ActionAssetRenamed,
 		ActionMemberAdded, ActionMemberRemoved, ActionMemberRoleChanged, ActionOwnerRoleDriftRemoved,
 		ActionMemberSuspended, ActionMemberReactivated, ActionMemberOffboarded, ActionMemberDataErased,
 		ActionAccountDeletionRequested, ActionAccountDeletionCanceled, ActionAccountErased, ActionMemberLeft,
@@ -1014,7 +1040,7 @@ func (a Action) IsValid() bool {
 		ActionVulnerabilityCreated, ActionVulnerabilityUpdated, ActionVulnerabilityDeleted,
 		ActionFindingCreated, ActionFindingUpdated, ActionFindingDeleted, ActionFindingStatusChanged,
 		ActionFindingTriaged, ActionFindingVerified, ActionFindingAssigned, ActionFindingUnassigned, ActionFindingCommented, ActionFindingBulkUpdated,
-		ActionFindingClosureConfirmed, ActionFindingClosureDismissed, ActionFindingAutoCloseReopened,
+		ActionFindingClosureConfirmed, ActionFindingClosureDismissed, ActionFindingAutoCloseReopened, ActionFindingKeepOpenEnded,
 		ActionFindingEvidenceAdded, ActionFindingEvidenceDeleted, ActionFindingEvidenceUpdated, ActionFindingProofOverridden, ActionFindingRemediationStepAdded,
 		ActionFindingTicketLinked, ActionFindingTicketUnlinked,
 		ActionFindingRetestRequested, ActionFindingEvidenceRevealed, ActionFindingVerificationChecklistUpdated, ActionFindingClassified,
@@ -1078,6 +1104,7 @@ func (a Action) IsValid() bool {
 		ActionScopeEffectsApplied, ActionAssetOutOfScope, ActionAssetBackInScope,
 		ActionExposureDispositionRequested, ActionExposureDispositionApproved, ActionExposureDispositionSelfApproved, ActionExposureDispositionRejected,
 		ActionExposureDispositionSelfApprovalRefused, ActionExposureDispositionDecidedAlone, ActionExposureSeverityChanged,
+		ActionSuppressionRuleCreated, ActionSuppressionRuleUpdated, ActionSuppressionRuleRejected, ActionSuppressionRuleExpired,
 		ActionSuppressionRuleApproved, ActionSuppressionRuleSelfApproved, ActionSuppressionRuleSelfApprovalRefused,
 		ActionSuppressionRuleReviewed, ActionSuppressionRuleSigned, ActionSuppressionRuleApprovalRefused, ActionSuppressionRuleDeleted,
 		ActionReportScheduleCreated, ActionReportScheduleActivated, ActionReportScheduleDeleted, ActionReportScheduleDeactivated,
@@ -1118,6 +1145,8 @@ func (a Action) IsValid() bool {
 		ActionAITriageRequested, ActionAITriageStarted, ActionAITriageCompleted, ActionAITriageFailed,
 		ActionAITriageBulk, ActionAITriageRateLimit, ActionAITriageTokenLimit, ActionAITriageNeedsReview,
 		ActionAITriageBudgetExhausted, ActionAITriageCanceled, ActionAIQueuePaused, ActionAIQueueContinued,
+		ActionAICheckCreated, ActionAICheckStarted, ActionAICheckRun, ActionAICheckChanged, ActionAICheckPaused,
+		ActionAICheckContinued, ActionAICheckStopped, ActionAICheckTakenOver, ActionAICheckFinished, ActionAICheckDecided,
 		ActionCampaignCreated, ActionCampaignUpdated, ActionCampaignStatusChanged, ActionCampaignDeleted,
 		ActionCampaignMemberAdded, ActionCampaignMemberRemoved, ActionCampaignMemberRoleChanged,
 		ActionCampaignGroupAdded, ActionCampaignGroupRemoved, ActionCampaignGroupRoleChanged,
@@ -1165,7 +1194,7 @@ func (a Action) Category() string {
 		return "vulnerability"
 	case ActionFindingCreated, ActionFindingUpdated, ActionFindingDeleted, ActionFindingStatusChanged,
 		ActionFindingTriaged, ActionFindingVerified, ActionFindingAssigned, ActionFindingUnassigned, ActionFindingCommented, ActionFindingBulkUpdated,
-		ActionFindingClosureConfirmed, ActionFindingClosureDismissed, ActionFindingAutoCloseReopened,
+		ActionFindingClosureConfirmed, ActionFindingClosureDismissed, ActionFindingAutoCloseReopened, ActionFindingKeepOpenEnded,
 		ActionFindingEvidenceAdded, ActionFindingEvidenceDeleted, ActionFindingEvidenceUpdated, ActionFindingProofOverridden, ActionFindingRemediationStepAdded,
 		ActionFindingTicketLinked, ActionFindingTicketUnlinked,
 		ActionFindingRetestRequested, ActionFindingEvidenceRevealed, ActionFindingVerificationChecklistUpdated, ActionFindingClassified, ActionFindingCommentReactionRemoved, ActionFindingCommentEdited, ActionFindingCommentDeleted, ActionFindingDuplicateMarked, ActionFindingLocationChanged, ActionFindingIssueUnlinked, ActionFindingBountyReportChanged,
@@ -1232,7 +1261,8 @@ func (a Action) Category() string {
 		ActionScopeEffectsApplied, ActionAssetOutOfScope, ActionAssetBackInScope,
 		ActionEASMSeedCreated, ActionEASMSeedUpdated, ActionEASMSeedDeleted:
 		return "scope"
-	case ActionSuppressionRuleApproved, ActionSuppressionRuleSelfApproved, ActionSuppressionRuleSelfApprovalRefused:
+	case ActionSuppressionRuleCreated, ActionSuppressionRuleUpdated, ActionSuppressionRuleRejected, ActionSuppressionRuleExpired,
+		ActionSuppressionRuleApproved, ActionSuppressionRuleSelfApproved, ActionSuppressionRuleSelfApprovalRefused:
 		return "suppression"
 	case ActionSuppressionRuleReviewed, ActionSuppressionRuleSigned, ActionSuppressionRuleApprovalRefused, ActionSuppressionRuleDeleted:
 		return "suppression"
@@ -1254,7 +1284,9 @@ func (a Action) Category() string {
 		return "ingest"
 	case ActionAITriageRequested, ActionAITriageStarted, ActionAITriageCompleted, ActionAITriageFailed,
 		ActionAITriageBulk, ActionAITriageRateLimit, ActionAITriageTokenLimit, ActionAITriageNeedsReview,
-		ActionAITriageBudgetExhausted, ActionAITriageCanceled, ActionAIQueuePaused, ActionAIQueueContinued:
+		ActionAITriageBudgetExhausted, ActionAITriageCanceled, ActionAIQueuePaused, ActionAIQueueContinued,
+		ActionAICheckCreated, ActionAICheckStarted, ActionAICheckRun, ActionAICheckChanged, ActionAICheckPaused,
+		ActionAICheckContinued, ActionAICheckStopped, ActionAICheckTakenOver, ActionAICheckFinished, ActionAICheckDecided:
 		return "ai_triage"
 	case ActionCampaignCreated, ActionCampaignUpdated, ActionCampaignStatusChanged, ActionCampaignDeleted,
 		ActionCampaignMemberAdded, ActionCampaignMemberRemoved, ActionCampaignMemberRoleChanged,
@@ -1520,7 +1552,7 @@ func SeverityForAction(a Action) Severity {
 		ActionAssetLifecycleSnoozed, ActionAssetLifecycleUnsnoozed, ActionAssetAttributionDecided,
 		ActionAssetAttributionAutoConfirmed, ActionAssetAttributionChildrenLinked,
 		ActionAssetCreateMerged, ActionAssetGovernedTagsChanged, ActionFindingsRefingerprinted, ActionFindingsReclassified, ActionAssetsMerged, ActionWebEndpointsBackfilled,
-		ActionAssetBulkStatusChanged, ActionAssetBulkTagsChanged, ActionAssetCrownJewelChanged, ActionAssetImported, ActionAssetRenamed,
+		ActionAssetBulkStatusChanged, ActionAssetBulkTagsChanged, ActionAssetKeptHidden, ActionAssetCrownJewelChanged, ActionAssetImported, ActionAssetRenamed,
 		ActionMemberAdded, ActionInvitationAccepted,
 		ActionCampaignCreated, ActionCampaignUpdated, ActionCampaignStatusChanged,
 		ActionCampaignMemberAdded, ActionCampaignGroupAdded,
@@ -1538,6 +1570,7 @@ func SeverityForAction(a Action) Severity {
 		ActionScopeTargetUpdated, ActionScopeTargetDeleted, ActionScopeTargetDeactivated,
 		ActionScopeExclusionCreated, ActionScopeExclusionUpdated, ActionScopeExclusionActivated,
 		ActionScopeExclusionApproved, ActionScopeExclusionRejected,
+		ActionSuppressionRuleCreated, ActionSuppressionRuleUpdated, ActionSuppressionRuleRejected, ActionSuppressionRuleExpired,
 		ActionSuppressionRuleApproved,
 		ActionExposureDispositionApproved, ActionExposureDispositionRejected, ActionExposureSeverityChanged,
 		ActionSuppressionRuleReviewed, ActionSuppressionRuleSigned, ActionSuppressionRuleApprovalRefused, ActionSuppressionRuleDeleted,

@@ -35,7 +35,7 @@ var Features = []Feature{
 		Registers: []string{
 			"registerVulnerabilityRoutes", "registerFindingActivityRoutes", "registerFindingEvidenceItemRoutes",
 			"registerFindingImportRoutes", "registerSourceRetirementRoutes", "registerStoryRoutes", "registerImportMappingRoutes", "registerFindingRetestRoutes", "registerFindingRetestCheckRoutes", "registerFindingSourceRoutes", "registerFindingLifecycleRoutes", "registerVerificationChecklistRoutes",
-			"registerAITriageRoutes", "registerAIAnalysisRoutes", "registerAIKnowledgeRoutes", "registerAttachmentRoutes", "registerSavedViewRoutes", "registerNavPinRoutes", "registerInboxRoutes", "registerQueryRoutes",
+			"registerAITriageRoutes", "registerAICheckRoutes", "registerAIAnalysisRoutes", "registerAIKnowledgeRoutes", "registerAttachmentRoutes", "registerSavedViewRoutes", "registerNavPinRoutes", "registerInboxRoutes", "registerQueryRoutes",
 		},
 		Prefixes: []string{"/api/v1/verification-checklists"},
 	},
@@ -184,7 +184,7 @@ var Features = []Feature{
 			"registerEvidenceSettingsRoutes", "registerCredentialSettingsRoutes", "registerRetestSettingsRoutes", "registerClosureSettingsRoutes", "registerVulnMatchingSettingsRoutes", "registerEmergingThreatSettingsRoutes", "registerAISettingsRoutes", "registerLicensePolicySettingsRoutes", "registerBranchStateSettingsRoutes",
 			"registerAssetReconciliationSettingsRoutes", "registerCycleSettingsRoutes", "registerFindingCorrelationSettingsRoutes",
 			"registerFindingViewSettingsRoutes", "registerRuleSuggestionRoutes",
-			"registerSharedSensorsSettingsRoutes", "registerOwnerConfirmationSettingsRoutes", "registerWorkEmailSettingsRoutes",
+			"registerSharedSensorsSettingsRoutes", "registerOwnerConfirmationSettingsRoutes", "registerWorkEmailSettingsRoutes", "registerTwoFactorImpactRoute",
 		},
 	},
 	{

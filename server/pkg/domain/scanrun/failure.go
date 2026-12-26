@@ -206,6 +206,10 @@ const (
 	// claim when that is the only reason its targets are refused. A fact
 	// about the names, never a scope change.
 	FailureNoResolvingTargets = "NO_RESOLVING_TARGETS"
+	// FailureNotOneTarget: no target of the job is one value (it was queued
+	// before every target was kept as one); refused at claim. A run started
+	// again builds its targets anew.
+	FailureNotOneTarget = "TARGET_NOT_ONE_VALUE"
 
 	// Infrastructure failures of a command (research/302): not about the
 	// target. A command moves to another sensor on these; they name why it
@@ -343,6 +347,7 @@ var failureClasses = map[string]FailureClass{
 	FailureCanceled:                  FailureClassCanceled,
 	FailureCoverageGaps:              FailureClassPartial,
 	FailureNoResolvingTargets:        FailureClassTarget,
+	FailureNotOneTarget:              FailureClassTarget,
 	FailureToolUnavailable:           FailureClassTool,
 	FailureToolCrashedOnInput:        FailureClassTool,
 	FailureResourceExhausted:         FailureClassTransient,

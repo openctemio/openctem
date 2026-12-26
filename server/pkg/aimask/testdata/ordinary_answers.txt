@@ -1,0 +1,60 @@
+The path /api/v1/users/123456/orders returns another customer's data.
+GET /admin/login.php answers 200 without a session.
+The file server/internal/app/auth/login.go:42 builds the query with string concatenation.
+The host db01.corp.example.com runs an old version of the service.
+shop.example.com and portal.example.com share the same certificate.
+The address 10.20.30.40 listens on port 8443.
+CVE-2024-12345 is fixed in version 2.17.1.
+CVE-2021-44228 affects log4j-core 2.14.1.
+CWE-79 and CWE-639 both apply here.
+GHSA-jfh8-c2jp-5v3q names the fixed version.
+The parameter session_id is written into the page without encoding.
+The parameter access_token stands in the link, so it reaches the log.
+The header X-Forwarded-For is trusted without a check.
+The rule generic-api-key matched a value in the configuration.
+The rule python.django.security.injection.sql.sql-injection matched this line.
+The template exposed-panels/grafana-detect.yaml found the page.
+The cookie has no HttpOnly attribute and no Secure attribute.
+Set SameSite=Lax; Path=/; Max-Age=3600 on the session cookie.
+The Authorization header is sent over plain HTTP/1.1.
+The password is stored in the source code and must be rotated.
+The secret is a real access key, not an example.
+A private key stands in the repository. Remove it from the history.
+The response shows the words Welcome admin after the injected input.
+The user name is taken from the request and reaches os.system.
+The response body differs by 1024 bytes between the two requests.
+The scanner sent sleep(5) and the answer took 5.2 seconds.
+Rotate the credential, then delete it from the file .env.production.
+The variable DATABASE_URL is read from the environment.
+The constant SECRET_KEY is set in settings.py.
+The function getUserById does not check the owner.
+The class PasswordResetTokenGenerator uses a weak random source.
+TLS 1.0 and TLS 1.1 are still accepted; use TLS 1.3.
+The certificate ended on 2024-10-21 and was not renewed.
+The value looks like a session identifier with 14 characters.
+The token is a JWT signed with HS256 and has no expiry.
+This is a test file under tests/fixtures/sample_config.yaml.
+The library lodash 4.17.15 is only used while building.
+Port 6379 answers without a password: the Redis service is open.
+The bucket is public: anyone can list its files.
+The redirect goes to https://portal.example.com/x and stays on the same host.
+The link https://docs.example.net/y?z=1 is documentation.
+The theme cookie is harmless, the session cookie is not.
+The first cookie holds the language, the second one the theme.
+The client sent the header twice, and the proxy joined both.
+The container runs as root and mounts the host file system.
+The image nginx:1.25.3-alpine is current.
+The role arn:aws:iam::123456789012:role/readonly has no write access.
+The login form sends the user name and the password in clear text.
+Nothing in the evidence shows that the input reaches the query.
+The snippet is too short to say whether the value is escaped.
+The request POST /graphql with the query __schema is answered.
+The commit 9fceb02d0ae598e95dc970b74767f19372d61af8 removed the check.
+The checksum sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 is of an empty file.
+The finding 3f2504e0-4f89-41d3-9a0c-0305e82c3301 is the same weakness.
+Tham số session_id được ghi thẳng vào trang, không được mã hóa.
+Mật khẩu nằm trong mã nguồn, cần đổi và xóa khỏi lịch sử.
+Khóa riêng nằm trong kho mã, hãy thu hồi khóa này.
+Máy chủ db01.corp.example.com vẫn chạy phiên bản cũ.
+There is more behind it: the second value is a plain word.
+End of file reached, nothing else was recorded.

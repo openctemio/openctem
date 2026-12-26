@@ -1,4 +1,5 @@
 export { AITriageButton } from './ai-triage-button'
+export { FailedTriageNotice } from './failed-triage-notice'
 export { TriageStatusBadge } from './triage-status-badge'
 export { TriageResultCard } from './triage-result-card'
 export { TriageResultSkeleton } from './triage-result-skeleton'

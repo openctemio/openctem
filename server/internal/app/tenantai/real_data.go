@@ -47,6 +47,10 @@ type ConnectionView struct {
 	// EndedAt: the organization had chosen real data for the platform's model,
 	// and the mark ended then.
 	EndedAt *time.Time
+	// MayHaveEvidence and Evidence: what scanners recorded can be, and is,
+	// sent to the connection (evidence.go).
+	MayHaveEvidence bool
+	Evidence        *tenant.AIEvidenceGrant
 }
 
 // RealDataInput names what the person confirmed.
@@ -115,6 +119,11 @@ func (s *MaskingService) view(ctx context.Context, tenantID shared.ID, p tenant.
 		MayHaveRealData: c.MayHaveRealData(), AIRealData: p.RealData(c), Mark: c.Mark}
 	if c.Mark != "" {
 		v.Connection.RunBy = internal.RunBy
+	}
+	v.Connection.MayHaveEvidence = s.evidenceStore != nil && c.MayHaveEvidence()
+	if p.SendsEvidence(c) {
+		eg := p.Evidence[c.ID]
+		v.Connection.Evidence = &eg
 	}
 	g, chosen := p.Connections[c.ID]
 	switch {

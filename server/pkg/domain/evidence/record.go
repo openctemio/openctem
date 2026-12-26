@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -107,8 +108,11 @@ type Record struct {
 	RuleID         string
 	TemplateDigest string
 	Item           Item // masked
-	// ContentSHA256 is the platform's sha256 over the normalized item before
-	// masking: what the tool sent, within the caps.
+	// ContentSHA256 tells an equal item: a keyed hash of what the tool sent,
+	// within the caps ("hmac-sha256:..."). Without a key it is the hash of the
+	// masked item. An equal item can be stored under another form too (see
+	// NewRecord.SameAs). It is never returned: a reader gets the hash of the
+	// masked item (ReadableItem).
 	ContentSHA256   string
 	SizeBytes       int
 	Truncated       bool
@@ -149,6 +153,14 @@ type StoredSecret struct {
 type NewRecord struct {
 	Record  Record
 	Secrets []StoredSecret
+	// SameAs are the hashes an equal item may be stored under: by an earlier
+	// version, or under a previous key. They are compared, never stored.
+	SameAs []string
+}
+
+// HeldIn reports whether an equal item is among the stored hashes.
+func (n NewRecord) HeldIn(stored map[string]bool) bool {
+	return stored[n.Record.ContentSHA256] || slices.ContainsFunc(n.SameAs, func(h string) bool { return stored[h] })
 }
 
 // Repository persists evidence. Every method is tenant-scoped.
@@ -219,6 +231,8 @@ type LegacyMoveResult struct {
 type LegacyConverter func(ctx context.Context, tenantID, findingID shared.ID, entries []map[string]any) []NewRecord
 
 // Hash is the platform's content hash of a normalized item.
+//
+// Only the hash of a masked item may be stored or returned.
 func Hash(it Item) string {
 	b, err := json.Marshal(it)
 	if err != nil {

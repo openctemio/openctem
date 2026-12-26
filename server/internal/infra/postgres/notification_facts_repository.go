@@ -40,7 +40,8 @@ func (r *NotificationFactsRepository) Organization(ctx context.Context, tenantID
 	return name, lang.String, nil
 }
 
-// Finding returns the facts of one finding of the tenant (nil: none).
+// Finding returns the facts of one finding of the tenant (nil: none). A
+// pentest finding has none for a channel: its readers are not the campaign's.
 func (r *NotificationFactsRepository) Finding(ctx context.Context, tenantID, findingID shared.ID) (*notifymsg.Facts, error) {
 	var (
 		title, cve, assetName, assetType sql.NullString
@@ -51,7 +52,7 @@ func (r *NotificationFactsRepository) Finding(ctx context.Context, tenantID, fin
 		SELECT f.title, f.cve_id, f.is_in_kev, f.epss_score, a.name, a.asset_type
 		FROM findings f
 		LEFT JOIN assets a ON a.id = f.asset_id AND a.tenant_id = f.tenant_id
-		WHERE f.tenant_id = $1 AND f.id = $2`, tenantID.String(), findingID.String()).
+		WHERE f.tenant_id = $1 AND f.id = $2 AND f.source <> 'pentest'`, tenantID.String(), findingID.String()).
 		Scan(&title, &cve, &kev, &epss, &assetName, &assetType)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil

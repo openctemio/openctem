@@ -373,7 +373,29 @@ func RedactDetails(details map[string]any) map[string]any {
 	delete(out, DetailSecretValue)
 	delete(out, DetailSecretCiphertext)
 	delete(out, DetailSecretScheme)
+	if isShortSecret(out[detailSecretLength]) {
+		delete(out, detailSecretLength)
+	}
 	return redactSensitiveKeys(out)
+}
+
+const (
+	detailSecretLength = "secret_length"
+	// minShownSecretLength: the exact length of a shorter secret helps to
+	// guess it.
+	minShownSecretLength = 16
+)
+
+// isShortSecret reports a stored length (a number, float64 from the database)
+// that is not shown.
+func isShortSecret(length any) bool {
+	switch n := length.(type) {
+	case int:
+		return n < minShownSecretLength
+	case float64:
+		return n < minShownSecretLength
+	}
+	return false
 }
 
 // RedactedValue replaces the value of a sensitive details key.

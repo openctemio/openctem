@@ -51,6 +51,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { loadPart } from '@/lib/deployment-skew'
 
 /** Uploads one file and resolves to the markdown that shows or links it. */
 export type MarkdownUploadHandler = (
@@ -536,7 +537,7 @@ function ToolbarButton({
 
 // Dynamic import OUTSIDE component to prevent re-creation on every render
 const MDPreview = dynamic(
-  () => import('@uiw/react-md-editor').then((mod) => mod.default.Markdown),
+  () => loadPart(() => import('@uiw/react-md-editor').then((mod) => mod.default.Markdown)),
   { ssr: false }
 )
 

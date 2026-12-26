@@ -689,7 +689,7 @@ export interface RepositoryExtension {
   webUrl?: string
   sshUrl?: string
   defaultBranch?: string
-  visibility: RepoVisibility
+  visibility?: RepoVisibility
   language?: string // Primary language
   languages?: Record<string, number> // {"Go": 45000, "TypeScript": 30000}
   topics?: string[]
@@ -745,6 +745,8 @@ export interface CreateRepositoryAssetInput {
   webUrl?: string
   sshUrl?: string
   defaultBranch?: string
+  /** Set when the code host named defaultBranch; left out, it is a person's choice */
+  defaultBranchSource?: 'code_host'
   visibility?: RepoVisibility
   language?: string
   languages?: Record<string, number>

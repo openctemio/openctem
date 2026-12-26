@@ -3,6 +3,8 @@ package outbox
 import (
 	"strings"
 	"time"
+
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
 // Per-channel delivery state of one outbox entry. Every channel (integration)
@@ -75,9 +77,12 @@ func NewChannelDelivery(integrationID, name, provider string) ChannelDelivery {
 	}
 }
 
-// Due reports whether the channel should be attempted at now.
+// Due reports whether the channel should be attempted at now. A retry time
+// stored while the clock ran ahead (the last attempt lies in the future) does
+// not count.
 func (d ChannelDelivery) Due(now time.Time) bool {
-	return d.Status == DeliveryPending && (d.NextAttemptAt == nil || !d.NextAttemptAt.After(now))
+	return d.Status == DeliveryPending && (d.NextAttemptAt == nil || !d.NextAttemptAt.After(now) ||
+		(d.LastAttemptAt != nil && shared.StampedInFuture(*d.LastAttemptAt, now)))
 }
 
 // RecordSuccess marks the channel delivered.

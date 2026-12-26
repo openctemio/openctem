@@ -48,6 +48,26 @@ var readBudgetRoutes = []string{ //nolint:gochecknoglobals // test table
 	"/api/v1/attack-surface/stats",
 	"/api/v1/notifications/unread-count",
 	"/api/v1/me/inbox/summary",
+	// An AI check before its start, and its page while it runs.
+	"/api/v1/findings/ai-checks/" + budgetCheckReady,
+	"/api/v1/findings/ai-checks/" + budgetCheckRunning,
+	"/api/v1/findings/ai-checks/" + budgetCheckRunning + "/answer-groups",
+}
+
+const (
+	budgetCheckReady   = "018f5a1e-0000-7000-8000-00000000c001"
+	budgetCheckRunning = "018f5a1e-0000-7000-8000-00000000c002"
+)
+
+// putInChecks makes every finding of the harness tenant part of both AI checks.
+func putInChecks(h *dsHarness) {
+	t := h.tenant.String()
+	h.exec(`INSERT INTO ai_checks (id, tenant_id, state, started_by)
+		VALUES ($2, $1, 'ready', $4), ($3, $1, 'running', $4) ON CONFLICT DO NOTHING`, t, budgetCheckReady, budgetCheckRunning, h.memberA.String())
+	h.exec(`INSERT INTO ai_check_findings (check_id, finding_id, tenant_id, kind, tool, check_name, verdict, why, answered_at)
+		SELECT c.id, f.id, f.tenant_id, 'code', 'tool', f.id::text, CASE WHEN c.state = 'running' THEN 'cannot_tell' END, CASE WHEN c.state = 'running' THEN 'model' END,
+		       CASE WHEN c.state = 'running' THEN now() END
+		FROM ai_checks c JOIN findings f ON f.tenant_id = c.tenant_id WHERE c.tenant_id = $1 ON CONFLICT DO NOTHING`, t)
 }
 
 type readBudget struct {
@@ -84,9 +104,11 @@ func TestReadQueryBudget(t *testing.T) {
 		return out
 	}
 
+	putInChecks(h)
 	measure() // warm the per-process caches (permissions, data scope) so both counts see them warm
 	small := measure()
 	growTenant(h, 40)
+	putInChecks(h)
 	large := measure()
 
 	keys := make([]string, 0, len(small))

@@ -12,6 +12,7 @@
  *   attaches the token from the cookie on the server side.
  */
 
+import { clearActivityDrafts } from '@/features/activity/lib/activity-storage'
 import { clearFormDrafts } from '@/lib/form-drafts'
 import { clearRecentQueries } from '@/features/query/lib/recent'
 import { create } from 'zustand'
@@ -37,6 +38,7 @@ import { validateRedirectUrl } from '@/lib/redirect'
 import { getCookie, removeCookie } from '@/lib/cookies'
 import { env } from '@/lib/env'
 import { localLogoutAction } from '@/features/auth/actions/local-auth-actions'
+import { signOutOrSay } from '@/lib/sign-out'
 import type { AuthUser, SessionSnapshot } from '@/lib/auth/session-claims'
 
 export type { AuthUser, SessionSnapshot } from '@/lib/auth/session-claims'
@@ -122,16 +124,11 @@ let sessionEnding = false
  */
 export function endSessionAndSignIn(
   returnUrl?: string,
-  options?: { reauth?: boolean; reason?: SessionEndReason }
+  options?: { reason?: SessionEndReason }
 ): void {
   if (sessionEnding || typeof window === 'undefined') return
   sessionEnding = true
-  // Read the organization before its cookie is dropped below.
-  const target = loginPageUrl(
-    returnUrl,
-    options?.reauth ? { org: currentTenantSlug() } : undefined,
-    options?.reason
-  )
+  const target = loginPageUrl(returnUrl, undefined, options?.reason)
   // The team cookies are JS-readable: drop them now, so even if the action
   // below cannot run, /login shows the form instead of sending the browser
   // back (it only skips the form when a team is selected).
@@ -142,15 +139,17 @@ export function endSessionAndSignIn(
   })
 }
 
-function redirectToLogin(returnUrl?: string): void {
-  endSessionAndSignIn(returnUrl)
+/**
+ * Sign in again at the identity provider to confirm an action. The session
+ * stays: a provider that confirms no new sign-in must not leave the person
+ * signed out. The new session replaces it (handleSSOCallback).
+ */
+export function signInAgainAtProvider(returnUrl?: string): void {
+  window.location.assign(loginPageUrl(returnUrl, { org: currentTenantSlug() }))
 }
 
-function redirectToLogout(options?: { post_logout_redirect_uri?: string }): void {
-  // There is no /auth/logout route either. Sign out the way the sign-out
-  // dialog does: the server action ends the API session, clears the httpOnly
-  // cookies and redirects.
-  void localLogoutAction(validateRedirectUrl(options?.post_logout_redirect_uri, '/login'))
+function redirectToLogin(returnUrl?: string): void {
+  endSessionAndSignIn(returnUrl)
 }
 
 // ============================================
@@ -168,21 +167,8 @@ export const useAuthStore = create<AuthState>()(
 
       // Actions
       logout: (postLogoutRedirectUri?: string) => {
-        set({
-          status: 'unauthenticated',
-          user: null,
-          expiresAt: null,
-          error: null,
-        })
-
-        clearAllStoredPermissions()
-        clearAllLogoCaches()
-        clearFormDrafts()
-        clearRecentQueries()
-
-        redirectToLogout({
-          post_logout_redirect_uri: postLogoutRedirectUri,
-        })
+        // The state goes only once this browser is signed out (src/lib/sign-out.ts).
+        void signOutOrSay(validateRedirectUrl(postLogoutRedirectUri, '/login'), get().clearAuth)
       },
 
       applySession: (session: SessionSnapshot) => {
@@ -213,6 +199,7 @@ export const useAuthStore = create<AuthState>()(
         clearAllStoredPermissions()
         clearAllLogoCaches()
         clearFormDrafts()
+        clearActivityDrafts()
         clearRecentQueries()
       },
 

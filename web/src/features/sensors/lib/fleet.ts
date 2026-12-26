@@ -224,8 +224,11 @@ export interface FleetSummary {
   unsupported: number
   jobsRunning: number
   jobSlots: number
-  /** Zones with at least one sensor that can take jobs (when zones exist). */
-  zones: { total: number; covered: number; uncovered: string[] } | null
+  /**
+   * Zones with at least one sensor that can take jobs (when zones exist).
+   * `late` names the covered ones whose sensors all missed a heartbeat.
+   */
+  zones: { total: number; covered: number; uncovered: string[]; late: string[] } | null
   /** Sensors still on the deprecated protocol v1 (RFC-029): what the v1 filter shows. */
   protocolV1: number
   /** Whether any sensor reports protocol telemetry (the API sends it). */
@@ -265,12 +268,14 @@ export function summarizeFleet(
   let hasProtocolInfo = false
   let cleanup = 0
   const ready = new Set<string>()
+  const onTime = new Set<string>()
   for (const s of sensors) {
     const state = sensorState(s, now, thresholds)
     byState[state]++
     if (canTakeJobs(s, now, thresholds)) {
       can++
       ready.add(s.id)
+      if (state !== 'late') onTime.add(s.id)
       jobsRunning += s.current_jobs ?? 0
       jobSlots += sensorCapacity(s).effective
     }
@@ -292,7 +297,19 @@ export function summarizeFleet(
           const uncovered = zones
             .filter((z) => !z.sensor_ids.some((id) => ready.has(id)))
             .map((z) => z.name)
-          return { total: zones.length, covered: zones.length - uncovered.length, uncovered }
+          const late = zones
+            .filter(
+              (z) =>
+                z.sensor_ids.some((id) => ready.has(id)) &&
+                !z.sensor_ids.some((id) => onTime.has(id))
+            )
+            .map((z) => z.name)
+          return {
+            total: zones.length,
+            covered: zones.length - uncovered.length,
+            uncovered,
+            late,
+          }
         })()
       : null
   return {

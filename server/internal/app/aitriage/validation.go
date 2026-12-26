@@ -2,6 +2,7 @@ package aitriage
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -41,6 +42,24 @@ func NewTriageOutputValidator() *TriageOutputValidator {
 	}
 }
 
+// errAnswerIncomplete: a part is missing without which an analysis is no answer.
+var errAnswerIncomplete = errors.New("the AI's answer is incomplete")
+
+// severity is the one the model gave, "" when that is none of ours.
+func (v *TriageOutputValidator) severity(raw map[string]any) string {
+	s, _ := raw["severity_assessment"].(string)
+	if s = strings.ToLower(strings.TrimSpace(s)); v.validSeverities[s] {
+		return s
+	}
+	return ""
+}
+
+// complete reports whether a stored result has all of it. An older one can hold a
+// severity that was filled in; what the model wrote tells.
+func (v *TriageOutputValidator) complete(r *aitriagedom.TriageResult) bool {
+	return r.AnalysisSummary() != "" && r.SeverityJustification() != "" && v.severity(r.RawResponse()) != ""
+}
+
 // ValidateAndSanitize validates and sanitizes the LLM output.
 // Returns a sanitized analysis or an error if validation fails.
 func (v *TriageOutputValidator) ValidateAndSanitize(content string) (*aitriagedom.TriageAnalysis, error) {
@@ -57,27 +76,9 @@ func (v *TriageOutputValidator) ValidateAndSanitize(content string) (*aitriagedo
 		analysis.ValidationWarnings = append(analysis.ValidationWarnings, suspiciousAnswerWarning)
 	}
 
-	// Validate and extract severity_assessment.
-	// SECURITY: a malicious finding title can prompt-inject the LLM
-	// into emitting an out-of-set severity (e.g. "informational" via a
-	// jailbreak). The previous behaviour silently coerced to "medium"
-	// — that hid the manipulation. We still default to medium so the
-	// existing scan workflow keeps moving, but flag a ValidationWarning so
-	// downstream logic can refuse to auto-apply this triage to the
-	// finding's persisted severity until a human reviews it.
-	if severity, ok := raw["severity_assessment"].(string); ok {
-		raw := strings.ToLower(strings.TrimSpace(severity))
-		if !v.validSeverities[raw] {
-			analysis.ValidationWarnings = append(analysis.ValidationWarnings,
-				fmt.Sprintf("severity_assessment %q is not in the validated set; defaulted to %q — flag for human review", severity, riskLevelMedium))
-			raw = riskLevelMedium
-		}
-		analysis.SeverityAssessment = raw
-	} else {
-		analysis.ValidationWarnings = append(analysis.ValidationWarnings,
-			"severity_assessment missing or non-string; defaulted to medium")
-		analysis.SeverityAssessment = riskLevelMedium
-	}
+	// SECURITY: a severity the model did not give is never filled in: a finding's
+	// own text can bring a model to leave it out or to write something else.
+	analysis.SeverityAssessment = v.severity(raw)
 
 	// Validate severity_justification (sanitize and truncate)
 	if justification, ok := raw["severity_justification"].(string); ok {
@@ -95,8 +96,7 @@ func (v *TriageOutputValidator) ValidateAndSanitize(content string) (*aitriagedo
 		analysis.RiskScore = score
 	}
 
-	// Validate exploitability — same fail-soft-with-warning pattern
-	// as severity_assessment above. Out-of-set values from the LLM
+	// Validate exploitability. Out-of-set values from the LLM
 	// are flagged so downstream code can require human review before
 	// they affect priority ranking or auto-remediation actions.
 	if exploitability, ok := raw["exploitability"].(string); ok {
@@ -152,6 +152,15 @@ func (v *TriageOutputValidator) ValidateAndSanitize(content string) (*aitriagedo
 	// Validate summary
 	if summary, ok := raw["summary"].(string); ok {
 		analysis.Summary = v.sanitizeText(summary, v.maxSummaryLength)
+	}
+
+	switch {
+	case analysis.SeverityAssessment == "":
+		return nil, fmt.Errorf("%w: severity_assessment", errAnswerIncomplete)
+	case analysis.SeverityJustification == "":
+		return nil, fmt.Errorf("%w: severity_justification", errAnswerIncomplete)
+	case analysis.Summary == "":
+		return nil, fmt.Errorf("%w: summary", errAnswerIncomplete)
 	}
 
 	// Validate remediation_steps

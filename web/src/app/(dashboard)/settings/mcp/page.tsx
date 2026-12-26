@@ -62,6 +62,12 @@ export default function MCPSettingsPage() {
   const tab: TabId = available.includes(urlTab as TabId) ? (urlTab as TabId) : 'connect'
 
   const setTab = setUrlTab
+  // The dialog and the new key (shown once, in the client configuration) are
+  // part of Connect: open that tab with it.
+  const generateKey = () => {
+    if (tab !== 'connect') setTab('connect')
+    setKeyDialogOpen(true)
+  }
 
   const pendingCount = requests.data?.data.length ?? 0
   const connect = (
@@ -95,7 +101,7 @@ export default function MCPSettingsPage() {
           )}
         >
           <Can route="POST /api/v1/api-keys">
-            <Button size="sm" variant="outline" onClick={() => setKeyDialogOpen(true)}>
+            <Button size="sm" variant="outline" onClick={generateKey}>
               <KeyRound className="h-4 w-4" aria-hidden />
               {t('mcp.key.generate', 'Generate key')}
             </Button>

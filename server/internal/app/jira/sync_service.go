@@ -39,7 +39,7 @@ import (
 // values are escaped, the description goes into a {noformat} block, and URLs
 // are defanged, so the text cannot add links, mentions, images or macros to
 // the ticket (RFC-040 §5.4).
-func ticketDescription(f *vulnerability.Finding) string {
+func ticketDescription(f *vulnerability.Finding, flow ticketing.DataFlowSection) string {
 	inline := func(s string) string {
 		return safetext.JiraWikiInline(safetext.RedactSecrets(s), safetext.MaxInlineRunes)
 	}
@@ -48,6 +48,16 @@ func ticketDescription(f *vulnerability.Finding) string {
 		inline(ticketing.OutboundTitle(f)), inline(string(f.Severity())), inline(string(f.Status())))
 	if loc := ticketing.OutboundLocation(f); loc != "" {
 		fmt.Fprintf(&b, "*Location:* %s:%d\n", inline(loc), f.StartLine())
+	}
+	if !flow.Empty() {
+		fmt.Fprintf(&b, "*%s:*\n", inline(flow.Heading))
+		for _, l := range flow.Lines {
+			b.WriteString(inline(l) + "\n")
+		}
+		if flow.Footer != "" {
+			// The link is the platform's own: sent as is.
+			b.WriteString(strings.TrimSpace(inline(flow.Footer)+" "+flow.Link) + "\n")
+		}
 	}
 
 	switch ticketing.FindingContent(f) {
@@ -65,6 +75,12 @@ func ticketDescription(f *vulnerability.Finding) string {
 		b.WriteString(safetext.JiraWikiBlock(safetext.RedactSecrets(desc), safetext.MaxDescriptionRunes))
 	}
 	return withMobilizationBrief(b.String(), f)
+}
+
+// dataFlow is the section of the ticket about the finding's data flow.
+func (s *SyncService) dataFlow(ctx context.Context, f *vulnerability.Finding) ticketing.DataFlowSection {
+	section, _ := s.dataFlows.Section(ctx, f)
+	return section
 }
 
 // ticketSummary is the Jira summary (plain text, one line, at most 255
@@ -260,6 +276,8 @@ type SyncService struct {
 	taskAccess TaskAccess
 	taskReader TaskReader
 	webBase    string
+	// dataFlows gives the ticket the data flow of a code finding.
+	dataFlows *ticketing.DataFlows
 
 	// profiles renders published ticket mapping profiles (nil → built-in
 	// fields and status sync only).
@@ -1010,7 +1028,7 @@ func (s *SyncService) CreateTicketFromFinding(ctx context.Context, input CreateT
 		result, err = jiraClient.CreateIssue(ctx, CreateIssueInput{
 			ProjectKey:  projectKey,
 			Summary:     ticketSummary(finding, s.findingAssetName(ctx, tenantID, finding)),
-			Description: ticketDescription(finding),
+			Description: ticketDescription(finding, s.dataFlow(ctx, finding)),
 			IssueType:   issueType.Name,
 			IssueTypeID: issueType.ID,
 			Priority:    priority,

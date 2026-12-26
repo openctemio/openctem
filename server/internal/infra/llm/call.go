@@ -120,7 +120,11 @@ func (c caller) once(ctx context.Context, url string, header http.Header, body [
 		if err = transportError(ctx, err); errors.Is(err, ErrTimeout) || errors.Is(err, ErrContextCanceled) {
 			return nil, &refusedCall{class: err, text: err.Error(), sent: true}
 		}
-		return nil, &refusedCall{class: ErrInvalidResponse, text: fmt.Sprintf("%v: %s: the answer broke off", ErrInvalidResponse, c.name), sent: true}
+		if errors.Is(err, httpsec.ErrBodyTooLarge) {
+			return nil, &refusedCall{class: ErrInvalidResponse, text: fmt.Sprintf("%v: %s: the answer is too long", ErrInvalidResponse, c.name), sent: true}
+		}
+		// The connection, or this one question: like an error of the server.
+		return nil, &refusedCall{class: errServer, text: fmt.Sprintf("%v: %s: the answer broke off", errServer, c.name), sent: true}
 	}
 	answer = bytes.TrimSpace(answer)
 	if !bytes.HasPrefix(answer, []byte("{")) {
@@ -185,6 +189,9 @@ var (
 	loadingTexts = []string{"loading model", "loading the model", "model is loading", "currently loading", "still loading"}
 )
 
+// errServer: the server failed while it had the question.
+var errServer = errors.New("server error")
+
 // classOf reads a status together with the code and text of the error. A code is
 // more exact than a status; a text is used only where servers have no code.
 func (c caller) classOf(status int, said serverSays) error {
@@ -227,7 +234,7 @@ func (c caller) classOf(status int, said serverSays) error {
 	switch {
 	case status == http.StatusInternalServerError, status == http.StatusNotImplemented:
 		// It may be this one question's doing.
-		return fmt.Errorf("server error")
+		return errServer
 	case status == http.StatusServiceUnavailable && said.has(loadingTexts):
 		return errModelLoading
 	case status > http.StatusInternalServerError:

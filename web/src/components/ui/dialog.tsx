@@ -7,6 +7,7 @@ import { XIcon } from 'lucide-react'
 import { useTranslation } from '@/context/i18n-provider'
 import { cn } from '@/lib/utils'
 import { ignoreToasterInteractions } from '@/components/ui/toaster-guard'
+import { closeAutoFocus } from '@/components/ui/focus-return'
 import { FloatingFocusScope, type TouchTypingSurface } from '@/components/ui/touch-focus'
 import {
   MODAL_SIZE,
@@ -98,6 +99,7 @@ function DialogContent({
   size = 'md',
   onInteractOutside,
   onOpenAutoFocus,
+  onCloseAutoFocus,
   typingSurface,
   overlayClassName,
   ref,
@@ -153,6 +155,7 @@ function DialogContent({
         )}
         onInteractOutside={ignoreToasterInteractions(onInteractOutside)}
         onOpenAutoFocus={autoFocus}
+        onCloseAutoFocus={closeAutoFocus(onCloseAutoFocus)}
         {...props}
       >
         <ModalLayoutContext.Provider value={layout}>

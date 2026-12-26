@@ -709,6 +709,32 @@ func PassiveTools() []string {
 	return out
 }
 
+// LookupTools returns every passive tool that only looks names, registrations
+// or networks up, sorted: unlike code and image analysis, its report does not
+// show that the target is in use.
+func LookupTools() []string {
+	var out []string
+	for _, t := range PassiveTools() {
+		if !slices.ContainsFunc(ForTool(t), func(s Stage) bool { return s.Findings }) {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// ToolsOf returns the tools that implement the stage, in catalog order.
+func ToolsOf(k Key) []string {
+	var out []string
+	for _, s := range catalog {
+		if s.Key == k {
+			for _, impl := range s.Implementations {
+				out = append(out, normalizeTool(impl.Tool))
+			}
+		}
+	}
+	return out
+}
+
 // OutputTypes is the union of the asset types a tool's stages produce, sorted
 // (what tools.output_types records for a platform tool). Nil for a tool the
 // catalog does not know.

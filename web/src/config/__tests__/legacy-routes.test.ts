@@ -42,6 +42,8 @@ function pageExists(path: string): boolean {
   return walk(APP, segs)
 }
 
+const SAMPLE_ID = '11111111-2222-4333-8444-555555555555'
+
 const applyRule = applyLegacyRoute
 const redirectOnce = (url: string) => resolveLegacyRoute(url)
 
@@ -50,7 +52,7 @@ function sampleSource(r: LegacyRouteRedirect): string {
   const path =
     '/' +
     splitSource(r.source.replace('/:path*', ''))
-      .map((seg) => (seg.startsWith(':') ? 'sample1' : seg))
+      .map((seg) => (!seg.startsWith(':') ? seg : seg.includes('{36}') ? SAMPLE_ID : 'sample1'))
       .join('/')
   const q = new URLSearchParams()
   for (const h of r.has ?? []) q.set(h.key, h.value ?? 'x')
@@ -90,6 +92,20 @@ function pagelessParents(): string[] {
   }
   walk(APP, '')
   return [...new Set(found)].sort()
+}
+
+/**
+ * Old paths that match only the `[id]` page beside them. The redirect runs
+ * first, and no id has such a name (ids are UUIDs), so it hides no page.
+ */
+const UNDER_ID_PAGE = new Set(['/settings/integrations/ticketing/mappings'])
+
+/** A page of its own at this path, not one that only takes it as an id. */
+function hasOwnPage(path: string): boolean {
+  return (
+    pageExists(path) &&
+    !(UNDER_ID_PAGE.has(path) && !existsSync(join(APP, '(dashboard)', path, 'page.tsx')))
+  )
 }
 
 describe('section paths', () => {
@@ -142,7 +158,7 @@ describe('legacy route redirects', () => {
 
       if (!r.has && !r.missing) {
         it('replaces a page that is gone', () => {
-          expect(pageExists(from), `${from} still has a page, so the redirect hides it`).toBe(false)
+          expect(hasOwnPage(from), `${from} still has a page, so the redirect hides it`).toBe(false)
         })
       }
     })
@@ -241,7 +257,16 @@ describe('the Ticket field mapping list moved into Ticketing', () => {
   })
 
   it('the old list is no page and no chain', () => {
-    expect(pageExists('/settings/integrations/ticketing/mappings')).toBe(false)
+    expect(hasOwnPage('/settings/integrations/ticketing/mappings')).toBe(false)
     expect(pageExists('/settings/integrations/ticketing')).toBe(true)
+  })
+
+  it('opens what stored alerts linked to at addresses without a page', () => {
+    expect(redirectOnce(`/exposures/${SAMPLE_ID}?org=o1`)).toBe(
+      `/exposures?exposure=${SAMPLE_ID}&org=o1`
+    )
+    expect(redirectOnce('/exposures/secrets')).toBeNull()
+    expect(redirectOnce('/settings/scanning/ci')).toBe('/ci-cd?tab=connections&refused=1')
+    expect(redirectOnce('/settings/closing-findings')).toBe('/settings/finding-lifecycle')
   })
 })

@@ -63,7 +63,22 @@ function StatusBadge({ k }: { k: APIKey }) {
   if (isExpired(k)) {
     return <HealthStatus state="down" label={t('settings.keys.status.expired', 'Expired')} />
   }
-  return <HealthStatus state="ok" label={t('settings.keys.status.active', 'Active')} />
+  return (
+    <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+      <HealthStatus state="ok" label={t('settings.keys.status.active', 'Active')} />
+      {k.visible_assets === 0 && (
+        <Badge
+          variant="outline"
+          title={t(
+            'settings.keys.seesNothingHint',
+            'The owner of this key has no assets, alone or through a team.'
+          )}
+        >
+          {t('settings.keys.seesNothing', 'Sees 0 assets')}
+        </Badge>
+      )}
+    </span>
+  )
 }
 
 function ExpiryCell({ k }: { k: APIKey }) {
@@ -453,6 +468,7 @@ export default function APIKeysPage() {
       {!ownKeysOnly && <APIKeyPolicySection canEdit={canSetPolicy} />}
 
       <GenerateKeyDialog
+        ownKey
         open={genOpen}
         onOpenChange={setGenOpen}
         onSubmit={(req) => createKey(req)}

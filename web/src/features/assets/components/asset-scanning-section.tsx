@@ -22,6 +22,7 @@
 import { useState } from 'react'
 import { Loader2, Play, Radar, ShieldCheck } from 'lucide-react'
 import { toast } from 'sonner'
+import Link from '@/components/link'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -186,6 +187,13 @@ export function AssetScanningSection({ asset, onShowDetails }: AssetScanningSect
               ? (scope?.text ?? t('assets.scanning.allowed', 'Scans can reach this asset.'))
               : scanStanding(t, attribution)}
           </span>
+          {!allowed && attribution.excluded_by?.pattern && (
+            <Link href="/scope?view=out" className="text-xs text-primary hover:underline">
+              {t('scans.excluded.rule', 'Exclusion {pattern}', {
+                pattern: attribution.excluded_by.pattern,
+              })}
+            </Link>
+          )}
         </div>
         {(canAddScope || canConfirm || canExclude || canScan || tenableType) && (
           <div className="flex flex-wrap items-center gap-2">

@@ -43,6 +43,7 @@ import {
   type FindingStatus,
   type FindingUser,
 } from '../types'
+import { TriageLockedNote } from './triage-locked-note'
 import { AssigneeSelect } from './assignee-select'
 import { CreateTicketDialog } from './create-ticket-dialog'
 import { useCanCreateTicket } from '../hooks/use-can-create-ticket'
@@ -52,6 +53,7 @@ import { StatusSelect } from './status-select'
 import { FindingWhyItMatters } from './detail/finding-why-it-matters'
 import { FindingApprovalBand } from './detail/finding-approval-band'
 import { FindingDecisionReviewBand } from './detail/finding-decision-review-band'
+import { FindingKeptOpenBand } from './detail/finding-kept-open-band'
 import { FindingOutOfScopeBand } from './detail/finding-out-of-scope-band'
 import { FindingFixCard } from './detail/finding-fix-card'
 import { FindingTaskBand } from '@/features/remediation-hub/components/finding-task-band'
@@ -359,6 +361,7 @@ export function FindingDetailDrawer({
                   disabled={locked || !canAssign}
                 />
                 {listNav && !taskNav && <DrawerListNav nav={listNav} />}
+                {locked && <TriageLockedNote className="basis-full" />}
               </>
             }
           />
@@ -402,6 +405,7 @@ export function FindingDetailDrawer({
             <FindingOutOfScopeBand finding={detail} />
             <FindingApprovalBand findingId={detail.id} />
             <FindingDecisionReviewBand findingId={detail.id} />
+            <FindingKeptOpenBand findingId={detail.id} />
             <FindingAssetLiveness assetId={asset?.id} />
             <FindingWhyItMatters finding={detail} compact />
             {!taskNav && <FindingTaskBand findingId={detail.id} />}

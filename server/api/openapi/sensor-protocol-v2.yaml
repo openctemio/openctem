@@ -432,6 +432,187 @@ paths:
         "413": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
         "429": { $ref: "#/components/responses/Problem" }
+  /api/v2/sensor/commands/{command_id}/egress-report:
+    parameters:
+      - $ref: "#/components/parameters/TransitionCommandID"
+    post:
+      summary: Report how the proxies of a job's pool behaved
+      description: >-
+        Sent before complete or fail, and accepted up to 15 minutes after the
+        job ended. Only the sensor that holds the command under the lease
+        epoch in the body may report, on a proxy pool of its own tenant; a
+        shared sensor never may. Everything else answers 404
+        command-not-found. The counts feed the health of each endpoint.
+      operationId: sensorV2EgressReport
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [lease_epoch, pool_id, endpoints]
+              properties:
+                lease_epoch: { type: integer, minimum: 1, description: The epoch of the lease the sensor holds. }
+                pool_id: { type: string, format: uuid }
+                endpoints:
+                  type: array
+                  maxItems: 64
+                  items:
+                    type: object
+                    properties:
+                      endpoint_id: { type: string, format: uuid }
+                      ok: { type: integer, description: Connections that worked. }
+                      proxy_down: { type: integer }
+                      proxy_auth: { type: integer }
+                      target_unreachable: { type: integer }
+                      target_refused: { type: integer }
+                      handshake_ms_p50: { type: integer }
+                      handshake_ms_p95: { type: integer }
+                      last_error: { type: string, description: The last proxy error. Never credentials. }
+      responses:
+        "204": { description: Applied. }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+  /api/v2/sensor/commands/{command_id}/secrets:
+    parameters:
+      - $ref: "#/components/parameters/TransitionCommandID"
+    post:
+      summary: Fetch the secrets one task of a claimed job needs
+      description: >-
+        The request is signed with the sensor's bound key. The answer is
+        sealed to the single-use reply key in the body, so only the sensor
+        that asked can open it. Every refusal, a body over 16 KiB included, is
+        404 command-not-found. Every answer is Cache-Control: no-store.
+      operationId: sensorV2TaskSecrets
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [lease_epoch, refs, reply_key]
+              properties:
+                lease_epoch: { type: integer, minimum: 1, description: The epoch of the lease the sensor holds. }
+                task: { type: string, description: "The task the values are for (audit only)." }
+                refs:
+                  type: array
+                  minItems: 1
+                  uniqueItems: true
+                  description: The ids of the job's secret refs this task needs.
+                  items: { type: string }
+                reply_key: { type: string, maxLength: 4096, description: "The single-use HPKE public key, base64url without padding." }
+      responses:
+        "200":
+          description: The sealed values.
+          content:
+            application/vnd.openctem.secrets+sealed:
+              schema:
+                type: object
+                required: [suite, key_id, sealed]
+                properties:
+                  suite: { type: integer, const: 1, description: "HPKE with ML-KEM-768 and X25519, HKDF-SHA256, ChaCha20-Poly1305." }
+                  key_id: { type: string, description: The id of the reply key the answer is sealed to. }
+                  sealed: { type: string, description: "The encapsulated key and the ciphertext, base64url without padding." }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+  /api/v2/sensor/content/desired:
+    get:
+      summary: The content packs this sensor should have
+      operationId: sensorV2ContentDesired
+      parameters:
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "200":
+          description: The packs of the sensor's tenant (of the platform for a shared sensor), with an ETag.
+          headers:
+            ETag: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DesiredContent" }
+        "304": { description: Unchanged since the ETag in If-None-Match. }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+  /api/v2/sensor/content/packs/{digest}:
+    parameters:
+      - $ref: "#/components/parameters/PackDigest"
+    get:
+      summary: Download a pack as one archive
+      description: Range requests are served, so a broken download can resume. The archive of a digest never changes.
+      operationId: sensorV2ContentPack
+      parameters:
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "200":
+          description: The archive.
+          content:
+            application/x-tar:
+              schema: { type: string, format: binary }
+        "206": { description: The range asked for. }
+        "304": { description: Unchanged since the ETag in If-None-Match. }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "416": { description: The range is outside the archive. }
+  /api/v2/sensor/content/packs/{digest}/index:
+    parameters:
+      - $ref: "#/components/parameters/PackDigest"
+    get:
+      summary: List the files of a pack, to fetch only the changed ones
+      operationId: sensorV2ContentPackIndex
+      parameters:
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "200":
+          description: The files.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [path, sha256, size]
+                  properties:
+                    path: { type: string }
+                    sha256: { type: string, pattern: "^[0-9a-f]{64}$" }
+                    size: { type: integer }
+        "304": { description: Unchanged since the ETag in If-None-Match. }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+  /api/v2/sensor/content/packs/{digest}/files/{sha256}:
+    parameters:
+      - $ref: "#/components/parameters/PackDigest"
+      - name: sha256
+        in: path
+        required: true
+        schema: { type: string, pattern: "^[0-9a-f]{64}$" }
+    get:
+      summary: Download one file of a pack
+      operationId: sensorV2ContentPackFile
+      parameters:
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "200":
+          description: The file.
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "206": { description: The range asked for. }
+        "304": { description: Unchanged since the ETag in If-None-Match. }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "416": { description: The range is outside the file. }
   /api/v2/sensor/suppressions:
     get:
       summary: Active suppression rules of the sensor's tenant
@@ -842,6 +1023,17 @@ components:
       scheme: bearer
       description: The sensor API key (octs_…, or a legacy rda_… key), as in protocol v1. X-API-Key is accepted too.
   parameters:
+    IfNoneMatch:
+      name: If-None-Match
+      in: header
+      required: false
+      schema: { type: string }
+    PackDigest:
+      name: digest
+      in: path
+      required: true
+      description: A pack of the desired document. Any other digest is 404 content-not-found.
+      schema: { type: string }
     PairingID:
       name: pairing_id
       in: path
@@ -902,6 +1094,25 @@ components:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
   schemas:
+    DesiredContent:
+      type: object
+      required: [packs]
+      properties:
+        packs:
+          type: array
+          items: { $ref: "#/components/schemas/DeliveredPack" }
+        revoked:
+          type: array
+          description: Digests to remove, whatever the packs list says.
+          items: { type: string }
+    DeliveredPack:
+      type: object
+      required: [digest, scope, size, signature]
+      properties:
+        digest: { type: string }
+        scope: { type: string, enum: [tenant, platform] }
+        size: { type: integer }
+        signature: { description: The pack's signature statement. The sensor verifies it before it uses the pack. }
     KeyBindResponse:
       type: object
       required: [sensor_id, tenant_id, name, key_id]

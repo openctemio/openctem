@@ -110,7 +110,7 @@ export function AIAutoTriageCard({ canEdit, aiEnabled }: { canEdit: boolean; aiE
         <CardDescription>
           {t(
             'settings.ai.autoTriage.description',
-            'Send new findings of the chosen severities to the AI provider without anyone asking. Works only while AI triage is on.'
+            'Sends findings added one by one, by hand or over the API; scanned and imported findings are not sent.'
           )}
         </CardDescription>
       </CardHeader>
@@ -224,8 +224,9 @@ export function AIAutoTriageCard({ canEdit, aiEnabled }: { canEdit: boolean; aiE
           title={t('settings.ai.autoTriage.confirmTitle', 'Send more findings automatically?')}
           desc={t(
             'settings.ai.autoTriage.confirmDesc',
-            'New findings of these severities will go to the AI provider without anyone asking. You may be asked to sign in again. Owners and administrators are told, and the change is audited.'
+            'Findings of these severities that are added one by one will go to the AI provider without anyone asking.'
           )}
+          audited
           confirmText={t('settings.ai.autoTriage.confirm', 'Save')}
           handleConfirm={async () => {
             await save()

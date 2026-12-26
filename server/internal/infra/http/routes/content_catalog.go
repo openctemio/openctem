@@ -13,8 +13,8 @@ import (
 // needs the organization settings permission and a recent sign-in;
 // publishing and revoking private packages need content:publish and a
 // recent sign-in.
-func registerContentCatalogRoutes(router Router, h *handler.ContentCatalogHandler, authMiddleware, userSyncMiddleware Middleware) {
-	tenantMiddlewares := buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware)
+func registerContentCatalogRoutes(router Router, h *handler.ContentCatalogHandler, authMiddleware, userSyncMiddleware, moduleGate Middleware) {
+	tenantMiddlewares := append(buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware), moduleGate)
 	router.Group("/api/v1/content", func(r Router) {
 		r.GET("/packages", h.List, middleware.Require(permission.ContentRead))
 		r.GET("/packages/{namespace}/{name}", h.Get, middleware.Require(permission.ContentRead))

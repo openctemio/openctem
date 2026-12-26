@@ -45,7 +45,6 @@ import type { SCMConnection } from '@/features/repositories/types/repository.typ
 import { useIntegrationRepositoriesApi } from '@/features/integrations'
 import {
   useCreateRepository,
-  useRepositories,
   useBulkSyncRepositories,
   invalidateRepositoriesCache,
 } from '@/features/repositories/hooks/use-repositories'
@@ -111,38 +110,6 @@ export function SyncRepositoriesDialog({
   // server or network failure may.
   const retryable = !(error instanceof ApiClientError) || error.statusCode >= 500
 
-  // Fetch existing repositories to check which are already imported
-  const { data: existingRepos, mutate: mutateExistingRepos } = useRepositories(
-    { perPage: 100 },
-    { revalidateOnFocus: false }
-  )
-
-  // Create a set of already imported repository full names for quick lookup
-  // Check both camelCase (frontend type) and snake_case (API response) field names
-  const importedRepoNames = useMemo(() => {
-    const names = new Set<string>()
-    if (existingRepos?.data) {
-      existingRepos.data.forEach((asset) => {
-        // Check camelCase field (frontend type definition)
-        if (asset.repository?.fullName) {
-          names.add(asset.repository.fullName.toLowerCase())
-        }
-        // Also check snake_case field (API might return this directly).
-        // Narrow to the snake_case shape instead of `any` so there's no
-        // no-explicit-any to suppress.
-        const repo = asset.repository as { full_name?: string } | undefined
-        if (repo?.full_name) {
-          names.add(repo.full_name.toLowerCase())
-        }
-        // Also check asset name as fallback (repo name without org)
-        if (asset.name) {
-          names.add(asset.name.toLowerCase())
-        }
-      })
-    }
-    return names
-  }, [existingRepos])
-
   const { trigger: createRepository } = useCreateRepository()
   const { trigger: bulkSync } = useBulkSyncRepositories()
 
@@ -163,21 +130,10 @@ export function SyncRepositoriesDialog({
     return repoData.repositories
   }, [repoData])
 
-  // Check if a repo is already imported
-  // Check both full_name (org/repo) and just repo name
-  const isRepoImported = useCallback(
-    (repo: SCMRepository) => {
-      const fullNameLower = repo.full_name.toLowerCase()
-      const nameLower = repo.name.toLowerCase()
-      return importedRepoNames.has(fullNameLower) || importedRepoNames.has(nameLower)
-    },
-    [importedRepoNames]
-  )
-
   // Count of repos available to import (not already imported)
   const availableToImport = useMemo(() => {
-    return filteredRepos.filter((repo) => !isRepoImported(repo)).length
-  }, [filteredRepos, isRepoImported])
+    return filteredRepos.filter((repo) => !repo.imported).length
+  }, [filteredRepos])
 
   // Create a map for quick lookup
   const reposMap = useMemo(() => {
@@ -187,7 +143,7 @@ export function SyncRepositoriesDialog({
   }, [filteredRepos])
 
   // Select all / deselect all logic - only consider repos that are NOT already imported
-  const selectableRepos = filteredRepos.filter((repo) => !isRepoImported(repo))
+  const selectableRepos = filteredRepos.filter((repo) => !repo.imported)
   const allSelected =
     selectableRepos.length > 0 && selectableRepos.every((repo) => selectedRepos.has(repo.id))
   const someSelected = selectableRepos.some((repo) => selectedRepos.has(repo.id))
@@ -207,7 +163,7 @@ export function SyncRepositoriesDialog({
   const handleSelectRepo = (repoId: string) => {
     // Prevent selecting already imported repos
     const repo = reposMap.get(repoId)
-    if (repo && isRepoImported(repo)) {
+    if (repo && repo.imported) {
       return
     }
 
@@ -274,6 +230,7 @@ export function SyncRepositoriesDialog({
           sshUrl: repo.ssh_url,
           // Repository settings
           defaultBranch: repo.default_branch,
+          defaultBranchSource: 'code_host',
           visibility: repo.is_private ? 'private' : 'public',
           language: repo.language,
           languages: repo.languages, // Include languages if available
@@ -360,8 +317,8 @@ export function SyncRepositoriesDialog({
 
     // Invalidate all repositories caches to refresh the main list
     await invalidateRepositoriesCache()
-    // Also refresh local existing repos data to update "Imported" badges
-    await mutateExistingRepos()
+    // The list says again which repositories are imported.
+    await refetch()
 
     if (successCount > 0) {
       onOpenChange(false)
@@ -374,7 +331,7 @@ export function SyncRepositoriesDialog({
     connection,
     onOpenChange,
     onSuccess,
-    mutateExistingRepos,
+    refetch,
     bulkSync,
     t,
   ])
@@ -555,7 +512,7 @@ export function SyncRepositoriesDialog({
               ) : (
                 <div className="divide-y">
                   {filteredRepos.map((repo) => {
-                    const alreadyImported = isRepoImported(repo)
+                    const alreadyImported = repo.imported
                     return (
                       <RepositoryItem
                         key={repo.id}

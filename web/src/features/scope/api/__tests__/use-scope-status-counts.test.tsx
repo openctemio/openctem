@@ -52,4 +52,12 @@ describe('useScopeStatusCounts', () => {
       '/api/v1/scope/exclusions?per_page=1&include=status_counts'
     )
   })
+
+  it('tells a count that is not known from one still loading', async () => {
+    api.get.mockRejectedValue(new Error('unavailable'))
+    const { result } = renderHook(() => useScopeStatusCounts(false, true), { wrapper })
+    expect(result.current.exclusionsUnknown).toBe(false)
+    await waitFor(() => expect(result.current.exclusionsUnknown).toBe(true))
+    await waitFor(() => expect(result.current.targetsUnknown).toBe(true))
+  })
 })

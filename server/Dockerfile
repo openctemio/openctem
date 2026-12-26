@@ -79,7 +79,7 @@ RUN for i in 1 2 3; do go mod download && exit 0; echo "go mod download failed (
 COPY . .
 # The published definition names keep the module's pre-rename spelling (see
 # the swagger target in the Makefile).
-RUN swag init --generalInfo internal/server/main.go --output api/openapi --outputTypes yaml --parseDependency --quiet \
+RUN swag init --generalInfo internal/server/main.go --output api/openapi --outputTypes yaml --parseDependency --exclude ./cmd/ai-check-eval --quiet \
  && sh scripts/stable-swagger-names.sh api/openapi/swagger.yaml \
  && test -s api/openapi/swagger.yaml
 

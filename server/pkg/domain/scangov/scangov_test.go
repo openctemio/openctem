@@ -83,7 +83,7 @@ func TestEvaluate(t *testing.T) {
 
 	std := Preset(PresetStandard)
 	prod := Facts{IntensityTier: 1, AssetTags: []string{"Production"}, WidestCIDRPrefix: -1}
-	if ev := Evaluate(ModeOn, std, prod); !ev.Required || ev.Matched[0].Name != "Active scans on production assets" {
+	if ev := Evaluate(ModeOn, std, prod); !ev.Required || ev.Matched[0].Name != "Active scans on assets tagged production" {
 		t.Fatalf("Standard: an active scan on a production asset: %+v", ev)
 	}
 	if ev := Evaluate(ModeOn, std, Facts{IntensityTier: 0, AssetTags: []string{"production"}}); ev.Required {

@@ -534,6 +534,14 @@ func registerVulnerabilityRoutes(
 		r.POST("/keep", h.KeepDecision, middleware.Require(permission.FindingsApprove))
 	}, tenantMiddlewares...)
 
+	// "Kept open": who keeps the finding open against a proposed closing, read
+	// with findings:read; taken back with findings:verify, the right that made
+	// the choice. The service checks the data scope (404).
+	router.Group("/api/v1/findings/{id}/kept-open", func(r Router) {
+		r.GET("/", h.GetKeptOpen, middleware.Require(permission.FindingsRead))
+		r.DELETE("/", h.EndKeptOpen, middleware.Require(permission.FindingsVerify))
+	}, tenantMiddlewares...)
+
 	// Approval management routes - tenant from JWT token
 	router.Group("/api/v1/approvals", func(r Router) {
 		r.GET("/", h.ListApprovals, middleware.Require(permission.FindingsRead))
@@ -600,6 +608,49 @@ func registerFindingActivityRoutes(
 		// Note: Activities are created automatically via service hooks, not via direct API
 		// Real-time updates are delivered via WebSocket channel: finding:{id}
 	}, tenantMiddlewares...)
+}
+
+// registerAICheckRoutes registers AI checks of many findings. Who may see or
+// change one check is decided in the service: the person it runs for, and
+// administrators.
+func registerAICheckRoutes(router Router, h *handler.AICheckHandler, authMiddleware, userSyncMiddleware, moduleGate Middleware) {
+	if h == nil {
+		return
+	}
+	chain := append(buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware), moduleGate)
+	router.Group("/api/v1/findings/ai-checks", func(r Router) {
+		read := middleware.RequireAll(permission.FindingsRead, permission.AITriageRead)
+		ask := middleware.RequireAll(permission.FindingsWrite, permission.FindingsBulkUpdate, permission.AITriageTrigger)
+		// A dismissal also needs findings:write, a confirmation findings:status.
+		decide := middleware.RequireAll(permission.FindingsRead, permission.AITriageRead, permission.FindingsBulkUpdate)
+		r.GET("/", h.List, read)
+		r.POST("/", h.Create, ask)
+		r.GET("/{id}", h.Get, read)
+		r.PATCH("/{id}", h.Update, ask)
+		r.POST("/{id}/start", h.Start, ask)
+		r.POST("/{id}/run", h.Run, ask)
+		r.POST("/{id}/suspend", h.Pause, ask)
+		r.POST("/{id}/reactivate", h.Continue, ask)
+		r.POST("/{id}/cancel", h.Stop, ask)
+		r.POST("/{id}/visits", h.Opened, read)
+		r.POST("/{id}/claim", h.TakeOver, middleware.RequireAdmin(), ask)
+		r.GET("/{id}/trial", h.Trial, read)
+		r.GET("/{id}/trial/summary", h.Summary, read)
+		r.POST("/{id}/trial/additions", h.Enlarge, ask)
+		r.POST("/{id}/judgements/{finding_id}", h.Judge, ask)
+		r.GET("/{id}/unanswered", h.Unanswered, read)
+		r.GET("/{id}/answer-groups", h.Groups, read)
+		r.GET("/{id}/answer-groups/{key}", h.Group, read)
+		r.POST("/{id}/answer-groups/{key}/preview", h.Preview, decide)
+		r.POST("/{id}/answer-groups/{key}/apply", h.Decide, decide)
+		r.GET("/{id}/answers/{finding_id}", h.Open, read)
+		r.GET("/{id}/one-by-one", h.OneByOne, read)
+		r.GET("/{id}/export", h.Export, middleware.RequireAll(permission.FindingsRead, permission.AITriageRead, permission.FindingsExport))
+	}, chain...)
+	// Everybody who may open the finding sees that the AI is at it.
+	router.Group("/api/v1/findings/{id}/ai-check", func(r Router) {
+		r.GET("/", h.AtIt, middleware.Require(permission.FindingsRead))
+	}, chain...)
 }
 
 // registerAITriageRoutes registers AI triage endpoints.

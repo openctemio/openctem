@@ -41,7 +41,7 @@ sequenceDiagram
   E->>E: settings EffectiveMode, own-provider policy, use case not off,<br/>ceiling = min(use case, agent), not tenant_only
   E->>B: BundleInput with a fresh 32-byte key, Build (aipolicy egress, mask),<br/>maps.Save(run key, snapshot), record fields sent and withheld
   E->>E: budget.Check(estimate), CreateProviderForTenant
-  E->>M: Complete (JSON mode, timeout 90 s, 2,000 tokens)
+  E->>M: Complete (JSON mode, 150 s or the connection's own time for an answer, 2,000 tokens)
   M-->>E: suggestions with evidence
   E->>E: ParseOutput, maps.Load, unmaskPayload, CheckEvidence,<br/>injection and unknown-placeholder flags
   loop each suggestion (actor.do)
@@ -195,6 +195,10 @@ the run's logical state: `queued`, `running`, `waiting_tool`, `waiting_approval`
 
 - One live run per subject and use case (partial unique index). A live run past its deadline
   (`RunDeadline`) gives the slot up when the next run starts (failed with `timeout`).
+- A built-in run is not bound to the request that started it. `POST .../ai/analyze` may stay open for
+  up to 22 minutes (`MaxRunTime`; other requests keep `SERVER_REQUEST_TIMEOUT`), and when the caller
+  leaves, the run goes on: the answer is used, its tokens are counted and the run is recorded. A proxy
+  in front of the platform can close the request sooner; the finding's runs then show the result.
 - A finished run records its `outcome` (`applied`: it changed the finding; `proposed`: a request or a
   held change waits for a person; `no_change`: it only added information; `abstained`), and an
   `action_log` of each suggestion with what became of it and why (codes only, never text). A run also

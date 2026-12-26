@@ -117,6 +117,8 @@ var adminWriteInventory = map[string]struct {
 	"POST /api/v1/admin/tenants/{tenantId}/unsuspend":                        {stepUpRoute, "restores every credential of the organization; fresh code, reason, critical audit"},
 	"POST /api/v1/admin/tenants/{tenantId}/purge":                            {stepUpRoute, "deletes the organization now; fresh code, reason, critical audit"},
 	"DELETE /api/v1/admin/tenants/{tenantId}/modules/{module_id}/deny":       {stepUpRoute, "module entitlement"},
+	"PUT /api/v1/admin/tenants/{tenantId}/ai-budget":                         {stepUpRoute, "more tokens cost money, and fewer stop the AI work"},
+	"DELETE /api/v1/admin/tenants/{tenantId}/ai-budget":                      {stepUpRoute, "the default can be more than what was set"},
 	"PUT /api/v1/admin/tenants/{tenantId}/limits/{key}":                      {stepUpRoute, "a limit of 0 freezes the organization"},
 	"DELETE /api/v1/admin/tenants/{tenantId}/limits/{key}":                   {stepUpRoute, "removing a limit lifts an abuse control"},
 	"PUT /api/v1/admin/tenants/{tenantId}/idle/policy":                       {stepUpRoute, "can put an organization in read-only mode"},

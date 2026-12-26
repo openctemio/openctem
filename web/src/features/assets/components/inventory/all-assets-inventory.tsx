@@ -108,6 +108,7 @@ import { useBusinessUnits } from '@/features/business-units/api/use-business-uni
 import {
   buildFacetGroups,
   deactivatePreset,
+  exactStarterView,
   expiryPresets,
   tabPresets,
   triagePresets,
@@ -740,9 +741,25 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
     activeLens(filters, lensCounts(registry, stats.byTypeSubType)) === 'other'
       ? t('assets.lens.other', 'Other')
       : undefined
+  // A starter view alone ("Mine", "Unowned", ...) names the list and is no
+  // change of it (server/docs/specs/starter-view-title.md).
+  // Only on the plain list: a lens or a type keeps naming the list.
+  const starter =
+    activeView || scopeLabel || otherLabel ? undefined : exactStarterView(filters, presets)
+  const starterLabel = starter
+    ? starter.labelKey
+      ? t(starter.labelKey, starter.label)
+      : starter.label
+    : undefined
   const viewTitle =
-    activeView?.name ?? scopeLabel ?? otherLabel ?? t('assets.quickView.all', 'All assets')
-  const titleModified = activeView ? viewModified : activeCount > 0 || Boolean(filters.search)
+    activeView?.name ??
+    starterLabel ??
+    scopeLabel ??
+    otherLabel ??
+    t('assets.quickView.all', 'All assets')
+  const titleModified = activeView
+    ? viewModified
+    : !starter && (activeCount > 0 || Boolean(filters.search))
   const resetView = () => (activeView ? void discardViewChanges() : clearAll())
   // Save view opens the one save dialog, which the Views menu owns (anyone
   // may save a view of their own).

@@ -167,7 +167,9 @@ func TestAIRealDataRoutes_DB(t *testing.T) {
 		mover = h.member(org, "admin") // saves of an address are limited for each person
 		h.exec(`UPDATE tenant_ai_settings SET model = 'local' WHERE tenant_id = $1`, org)
 		seen := version() // what the page of a person shows who confirms later
-		move(steps[0])
+		if saved := h.expect(mover, http.MethodPut, settings, steps[0], http.StatusOK); !strings.Contains(saved, `"permissions_ended":["real_data"]`) {
+			t.Errorf("%s changed: who saves is not told: %s", name, saved)
+		}
 		has(name+" changed", get(), false, false)
 		for _, route := range []string{real, secrets} {
 			h.expect(admin, http.MethodPost, route, `{"provider":"openai_compatible","base_url":"`+url+`","version":"`+seen+`","under_our_control":true}`, http.StatusConflict)

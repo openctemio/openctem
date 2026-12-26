@@ -35,6 +35,7 @@ import { FindingTicketLinks } from './finding-ticket-links'
 import { SeveritySelect } from '../severity-select'
 import { SeverityProvenance } from './severity-provenance'
 import { useCanMutate } from '@/lib/permissions'
+import { TriageLockedNote } from '../triage-locked-note'
 import { AssigneeSelect } from '../assignee-select'
 import { FindingPeople } from './finding-people'
 import { PriorityClassBadge } from '../priority-class-badge'
@@ -313,17 +314,7 @@ export function FindingProperties({
                 disabled={locked}
               />
               {/* A locked control says why, once (status, severity and assignee). */}
-              {locked && (
-                <span
-                  className="mt-0.5 block text-xs text-muted-foreground"
-                  data-slot="finding-triage-locked"
-                >
-                  {t(
-                    'findings.properties.lockedHint',
-                    'Set in its campaign or by the person who reported it'
-                  )}
-                </span>
-              )}
+              {locked && <TriageLockedNote className="mt-0.5 block" />}
             </PropertyRow>
             <PropertyRow label={t('findings.properties.severity', 'Severity')}>
               <SeveritySelect

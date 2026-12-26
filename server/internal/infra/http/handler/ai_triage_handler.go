@@ -118,8 +118,14 @@ type TriageResultResponse struct {
 	// requester_rights, rights_not_checked, pentest, or what was turned off while
 	// the model answered: ai_off, paused, switches_not_checked. The web UI translates it.
 	NotFiled string `json:"not_filed,omitempty"`
+	// Answer is one of three, with its quotes; empty for an older result and
+	// while the analysis runs. It is made by AI.
+	Answer *aitriage.PressAnswer `json:"answer,omitempty"`
 	// Waiting is where an analysis stands that has not ended (latest result only).
 	Waiting *aitriage.WaitingRun `json:"waiting,omitempty"`
+	// LastAnswer is the last completed result while this one, the latest, waits,
+	// runs or failed (latest result only).
+	LastAnswer *TriageResultResponse `json:"last_answer,omitempty"`
 }
 
 // =============================================================================
@@ -440,10 +446,15 @@ func (h *AITriageHandler) toTriageResponse(r *aitriage.TriageResultResponse) Tri
 		ErrorCode:               r.ErrorCode,
 		LLMModel:                r.LLMModel,
 		NotFiled:                r.NotFiled,
+		Answer:                  r.Answer,
 		Waiting:                 r.Waiting,
 	}
 	if r.CompletedAt != nil {
 		resp.CompletedAt = r.CompletedAt.Format("2006-01-02T15:04:05Z")
+	}
+	if r.LastAnswer != nil {
+		last := h.toTriageResponse(r.LastAnswer)
+		resp.LastAnswer = &last
 	}
 	return resp
 }

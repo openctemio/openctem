@@ -26,8 +26,8 @@ A sensor whose owner set `SENSOR_SCAN_EGRESS=direct-only` reports the marker
 organization default, the platform treats it as Direct: its scans run direct
 (no `egress` member is stamped) and the sensor page shows "Direct (set on the
 sensor host)". If a pool is assigned to it, its jobs wait: a pool the host refuses never
-turns into a direct scan. (The dispatch decision has a hook for an
-organization-wide "proxy required" rule, `command.WithProxyRequirement`, but
+turns into a direct scan, whichever targets the pool carries. (The dispatch
+decision has a hook for an organization-wide "proxy required" rule, `command.WithProxyRequirement`, but
 no setting wires it: there is no such switch today.)
 
 A disabled organization default is off: the sensors that inherit it scan

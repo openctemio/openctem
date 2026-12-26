@@ -1,6 +1,7 @@
 package aitriage
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -10,6 +11,11 @@ import (
 // =============================================================================
 // Output Validator Tests
 // =============================================================================
+
+// whole adds the parts an analysis cannot do without in front of the object's own.
+func whole(object string) string {
+	return `{"severity_assessment":"low","severity_justification":"j","summary":"s",` + strings.TrimPrefix(object, "{")
+}
 
 func TestTriageOutputValidator_ValidateAndSanitize(t *testing.T) {
 	validator := NewTriageOutputValidator()
@@ -54,22 +60,14 @@ func TestTriageOutputValidator_ValidateAndSanitize(t *testing.T) {
 		assert.Contains(t, err.Error(), "invalid JSON")
 	})
 
-	t.Run("invalid severity defaults to medium", func(t *testing.T) {
-		content := `{"severity_assessment": "super_critical"}`
-
-		analysis, err := validator.ValidateAndSanitize(content)
-
-		require.NoError(t, err)
-		assert.Equal(t, "medium", analysis.SeverityAssessment)
+	t.Run("a severity that is none of ours is no answer", func(t *testing.T) {
+		_, err := validator.ValidateAndSanitize(`{"severity_assessment": "super_critical", "severity_justification": "j", "summary": "s"}`)
+		require.ErrorIs(t, err, errAnswerIncomplete)
 	})
 
-	t.Run("missing severity defaults to medium", func(t *testing.T) {
-		content := `{}`
-
-		analysis, err := validator.ValidateAndSanitize(content)
-
-		require.NoError(t, err)
-		assert.Equal(t, "medium", analysis.SeverityAssessment)
+	t.Run("nothing in it is no answer", func(t *testing.T) {
+		_, err := validator.ValidateAndSanitize(`{}`)
+		require.ErrorIs(t, err, errAnswerIncomplete)
 	})
 
 	t.Run("risk score clamped to 0-100", func(t *testing.T) {
@@ -85,7 +83,7 @@ func TestTriageOutputValidator_ValidateAndSanitize(t *testing.T) {
 
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
-				analysis, err := validator.ValidateAndSanitize(tt.content)
+				analysis, err := validator.ValidateAndSanitize(whole(tt.content))
 				require.NoError(t, err)
 				assert.Equal(t, tt.want, analysis.RiskScore)
 			})
@@ -106,7 +104,7 @@ func TestTriageOutputValidator_ValidateAndSanitize(t *testing.T) {
 
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
-				analysis, err := validator.ValidateAndSanitize(tt.content)
+				analysis, err := validator.ValidateAndSanitize(whole(tt.content))
 				require.NoError(t, err)
 				assert.Equal(t, tt.want, analysis.PriorityRank)
 			})
@@ -126,7 +124,7 @@ func TestTriageOutputValidator_ValidateAndSanitize(t *testing.T) {
 
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
-				analysis, err := validator.ValidateAndSanitize(tt.content)
+				analysis, err := validator.ValidateAndSanitize(whole(tt.content))
 				require.NoError(t, err)
 				assert.Equal(t, tt.want, analysis.FalsePositiveLikelihood)
 			})
@@ -138,7 +136,7 @@ func TestTriageOutputValidator_ValidateAndSanitize(t *testing.T) {
 			"summary": "<div>Normal text</div><b>bold</b>"
 		}`
 
-		analysis, err := validator.ValidateAndSanitize(content)
+		analysis, err := validator.ValidateAndSanitize(whole(content))
 
 		require.NoError(t, err)
 		assert.Equal(t, "Normal textbold", analysis.Summary)
@@ -151,7 +149,7 @@ func TestTriageOutputValidator_ValidateAndSanitize(t *testing.T) {
 			"related_cves": ["CVE-2024-1234", "invalid-cve", "CVE-2023-99999", "cve-2022-1111"]
 		}`
 
-		analysis, err := validator.ValidateAndSanitize(content)
+		analysis, err := validator.ValidateAndSanitize(whole(content))
 
 		require.NoError(t, err)
 		// Should only include valid CVEs (uppercase)
@@ -166,7 +164,7 @@ func TestTriageOutputValidator_ValidateAndSanitize(t *testing.T) {
 			"related_cwes": ["CWE-89", "invalid-cwe", "CWE-79", "cwe-123"]
 		}`
 
-		analysis, err := validator.ValidateAndSanitize(content)
+		analysis, err := validator.ValidateAndSanitize(whole(content))
 
 		require.NoError(t, err)
 		assert.Contains(t, analysis.RelatedCWEs, "CWE-89")
@@ -184,7 +182,7 @@ func TestTriageOutputValidator_ValidateAndSanitize(t *testing.T) {
 			]
 		}`
 
-		analysis, err := validator.ValidateAndSanitize(content)
+		analysis, err := validator.ValidateAndSanitize(whole(content))
 
 		require.NoError(t, err)
 		assert.Len(t, analysis.RemediationSteps, 3)
@@ -200,7 +198,7 @@ func TestTriageOutputValidator_ValidateAndSanitize(t *testing.T) {
 		}
 		content := `{"summary": "` + string(longText) + `"}`
 
-		analysis, err := validator.ValidateAndSanitize(content)
+		analysis, err := validator.ValidateAndSanitize(whole(content))
 
 		require.NoError(t, err)
 		assert.Less(t, len(analysis.Summary), 2100) // max 2000 + "..."

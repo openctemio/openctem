@@ -18,6 +18,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/safego"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
+	sessiondom "github.com/openctemio/openctem/server/pkg/domain/session"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	signupdom "github.com/openctemio/openctem/server/pkg/domain/signup"
 	userdom "github.com/openctemio/openctem/server/pkg/domain/user"
@@ -447,6 +448,7 @@ func (h *LocalAuthHandler) writeLoginSuccess(w http.ResponseWriter, r *http.Requ
 // @Security     BearerAuth
 // @Success      200  {object}  map[string]string
 // @Failure      400  {object}  map[string]string
+// @Failure      503  {object}  map[string]string
 // @Router       /auth/logout [post]
 func (h *LocalAuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
 	sessionID := middleware.GetSessionID(r.Context())
@@ -462,11 +464,7 @@ func (h *LocalAuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.authService.Logout(r.Context(), sessionID); err != nil {
-		h.logger.Error("logout failed", "error", err)
-		// Don't return error - logout should be idempotent
-	}
-	h.writeLoggedOut(w)
+	h.finishLogout(w, h.authService.Logout(r.Context(), sessionID))
 }
 
 // logoutRequest is the optional body of POST /auth/logout.
@@ -494,11 +492,21 @@ func (h *LocalAuthHandler) LogoutWithRefreshToken(withAccessToken http.Handler) 
 			withAccessToken.ServeHTTP(w, r)
 			return
 		}
-		if err := h.authService.LogoutByRefreshToken(r.Context(), token); err != nil {
-			h.logger.Error("logout by refresh token failed", "error", err)
-		}
-		h.writeLoggedOut(w)
+		h.finishLogout(w, h.authService.LogoutByRefreshToken(r.Context(), token))
 	}
+}
+
+// finishLogout answers a sign-out. Signing out twice is fine: a session that
+// is over already counts as signed out. When the session could not be ended
+// the answer is 503 and the cookies stay, so nobody is told that they are
+// signed out while the session still works.
+func (h *LocalAuthHandler) finishLogout(w http.ResponseWriter, err error) {
+	if err != nil && !errors.Is(err, sessiondom.ErrSessionRevoked) {
+		h.logger.Error("logout failed", "error", err)
+		apierror.ServiceUnavailable("The session was not ended. Try again.").WriteJSON(w)
+		return
+	}
+	h.writeLoggedOut(w)
 }
 
 // writeLoggedOut clears the session cookies and answers the sign-out.
@@ -1228,6 +1236,9 @@ type ResetPasswordRequest struct {
 	// RevokeAPIKeys also revokes every API key the person owns. Connected
 	// applications are always revoked.
 	RevokeAPIKeys bool `json:"revoke_api_keys"`
+	// Email is the address the link named, when it named one. A pair that is
+	// not the token's account is refused like an invalid link.
+	Email string `json:"email,omitempty" validate:"omitempty,max=320"`
 }
 
 // ResetPassword handles password reset.
@@ -1257,6 +1268,7 @@ func (h *LocalAuthHandler) ResetPassword(w http.ResponseWriter, r *http.Request)
 		Token:         req.Token,
 		NewPassword:   req.NewPassword,
 		RevokeAPIKeys: req.RevokeAPIKeys,
+		Email:         req.Email,
 		IPAddress:     getClientIP(r),
 		UserAgent:     r.UserAgent(),
 	}); err != nil {

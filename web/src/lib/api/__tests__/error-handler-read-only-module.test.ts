@@ -23,7 +23,10 @@ describe('MODULE_NOT_ENABLED', () => {
         reason: 'read_only_grace',
       })
     )
-    expect(toast.error).toHaveBeenCalledWith('Read-only', { description: msg })
+    expect(toast.error).toHaveBeenCalledWith(
+      'Read-only',
+      expect.objectContaining({ description: msg })
+    )
   })
 
   it('a module that is off shows no toast', () => {

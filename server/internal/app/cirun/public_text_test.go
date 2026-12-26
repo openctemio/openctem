@@ -138,7 +138,8 @@ func TestPublicRepositoryPosts(t *testing.T) {
 	}
 }
 
-// A private repository's comment is, letter for letter, what it was.
+// A private repository's comment keeps every detail: what the change adds
+// first, then what was there before.
 func TestPrivateRepositoryCommentUnchanged(t *testing.T) {
 	v := publicTextVerdict(t, true, false, nil)
 	run := publicTextRun(t, shared.NewID(), v, "7")
@@ -151,9 +152,9 @@ Commit ` + "`merge1` compared with `main`" + `.
 
 Policy: enforce (default).
 
-- **Secret already on the default branch \(ro…**: OLD\-SECRET in ` + "`deploy/prod.env:7`" + `
 - **Secret** (high): NEW\-SECRET AKIAIOSFODNN7EXAMPLE in ` + "`deploy/new.env:7`" + `
 - **Severity** (high): NEW\-SQLI in ` + "`db/new.go:7`" + `
+- **Secret already on the default branch \(ro…**: OLD\-SECRET in ` + "`deploy/prod.env:7`" + `
 
 [Open the run in OpenCTEM](`
 	for _, visibility := range []string{"private", "internal"} {

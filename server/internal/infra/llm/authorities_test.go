@@ -89,3 +89,16 @@ func TestAuthorities_OfAnOrganization(t *testing.T) {
 		t.Errorf("%v", err)
 	}
 }
+
+// A name that does not resolve now is not a wrong setting (RFC 2606: .invalid
+// never resolves). Nothing is sent in either case.
+func TestFactory_AnAddressThatDoesNotResolveIsAway(t *testing.T) {
+	s := tenant.AISettings{Mode: tenant.AIModeBYOK, Provider: tenant.LLMProviderOpenAICompatible, ModelOverride: "m", BaseURL: "https://ai.invalid/v1"}
+	if _, err := newFactory().CreateProviderForTenant("t", s); !errors.Is(err, ErrUnavailable) || errors.Is(err, ErrAddressNotAllowed) {
+		t.Errorf("does not resolve: %v", err)
+	}
+	s.BaseURL = "https://127.0.0.1/v1"
+	if _, err := newFactory().CreateProviderForTenant("t", s); !errors.Is(err, ErrAddressNotAllowed) || errors.Is(err, ErrUnavailable) {
+		t.Errorf("a refused address: %v", err)
+	}
+}

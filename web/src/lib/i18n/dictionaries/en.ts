@@ -6,6 +6,7 @@ import { messages } from '@extension/messages'
 import { assertCompatible, mergeMessages } from '@/lib/extension/merge'
 import en_account from './en/account.json'
 import en_activity from './en/activity.json'
+import en_aiWork from './en/aiWork.json'
 import en_auditLog from './en/auditLog.json'
 import en_actor from './en/actor.json'
 import en_admin from './en/admin.json'
@@ -123,6 +124,7 @@ type Dictionary = Record<string, string>
 export const enNamespaces: Record<string, Dictionary> = {
   account: en_account,
   activity: en_activity,
+  aiWork: en_aiWork,
   auditLog: en_auditLog,
   actor: en_actor,
   admin: en_admin,

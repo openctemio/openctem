@@ -175,6 +175,7 @@ func (s *AssetGroupService) CreateAssetGroup(ctx context.Context, input CreateAs
 	if err := s.repo.Create(ctx, group); err != nil {
 		return nil, err
 	}
+	written := group
 
 	if len(assetIDs) > 0 {
 		if _, err := s.repo.AddAssets(ctx, group.ID(), assetIDs); err != nil {
@@ -212,7 +213,14 @@ func (s *AssetGroupService) CreateAssetGroup(ctx context.Context, input CreateAs
 		group.HideOwnerEmail()
 		return group, nil
 	}
-	return view, err
+	if err != nil {
+		// The group is stored, so this is not a failed request. The caller
+		// gets what they wrote, without counts nobody checked for them.
+		s.logger.Error("failed to read a new asset group", "id", group.ID(), "error", err)
+		written.HideOwnerEmail()
+		return written, nil
+	}
+	return view, nil
 }
 
 // GetAssetGroup retrieves an asset group by tenant and ID, as the caller
@@ -292,6 +300,13 @@ func (s *AssetGroupService) visibleGroup(ctx context.Context, tenantIDStr string
 	return scope, nil
 }
 
+// RequireReadable answers shared.ErrNotFound unless the caller may read the
+// group of the tenant, as GET /asset-groups/{id} does.
+func (s *AssetGroupService) RequireReadable(ctx context.Context, tenantID string, groupID shared.ID) error {
+	_, err := s.visibleGroup(ctx, tenantID, groupID)
+	return err
+}
+
 // writableGroup loads the group of the tenant for a change by the caller. A
 // restricted caller may change a group visible to them, or an empty one (a
 // group they just created holds none of their assets yet); any other group
@@ -326,6 +341,29 @@ func (s *AssetGroupService) writableGroup(ctx context.Context, tenantID, groupID
 
 // UpdateAssetGroup updates an existing asset group.
 func (s *AssetGroupService) UpdateAssetGroup(ctx context.Context, tenantIDStr string, id shared.ID, input UpdateAssetGroupInput) (*assetgroupdom.AssetGroup, error) {
+	group, _, err := s.UpdateAssetGroupWithBefore(ctx, tenantIDStr, id, input)
+	return group, err
+}
+
+// UpdateAssetGroupWithBefore is UpdateAssetGroup that also returns what
+// changed, for the audit entry. A change that was stored is returned beside
+// the error when only reading the group back for the caller failed.
+func (s *AssetGroupService) UpdateAssetGroupWithBefore(ctx context.Context, tenantIDStr string, id shared.ID, input UpdateAssetGroupInput) (*assetgroupdom.AssetGroup, *ChangedGroup, error) {
+	var change *ChangedGroup
+	group, err := s.updateAssetGroup(ctx, tenantIDStr, id, input, func(before, after *AssetGroupAuditView) {
+		change = &ChangedGroup{ID: id.String(), Name: after.Name, Before: before, After: after}
+	})
+	if err != nil {
+		return nil, change, err
+	}
+	return group, change, nil
+}
+
+// updateAssetGroup stores the change and calls saved with the stored values
+// before and after it.
+func (s *AssetGroupService) updateAssetGroup(ctx context.Context, tenantIDStr string, id shared.ID, input UpdateAssetGroupInput,
+	saved func(before, after *AssetGroupAuditView),
+) (*assetgroupdom.AssetGroup, error) {
 	tenantID, err := shared.IDFromString(tenantIDStr)
 	if err != nil {
 		return nil, fmt.Errorf("%w: invalid tenant id format", shared.ErrValidation)
@@ -334,6 +372,7 @@ func (s *AssetGroupService) UpdateAssetGroup(ctx context.Context, tenantIDStr st
 	if err != nil {
 		return nil, err
 	}
+	before, emailBefore := AssetGroupAuditViewOf(group), group.OwnerEmail()
 	if restricted {
 		// The owner email is hidden from a restricted caller, so their
 		// edit form never holds it: keep the stored value.
@@ -402,6 +441,10 @@ func (s *AssetGroupService) UpdateAssetGroup(ctx context.Context, tenantIDStr st
 	if err := s.repo.Update(ctx, tenantID, group); err != nil {
 		return nil, err
 	}
+
+	after := AssetGroupAuditViewOf(group)
+	after.OwnerEmailChanged = group.OwnerEmail() != emailBefore
+	saved(before, after)
 
 	s.logger.Info("asset group updated", "id", id)
 	view, err := s.readerView(ctx, tenantID, group)
@@ -640,9 +683,10 @@ func (s *AssetGroupService) AddAssetsToGroup(ctx context.Context, tenantID strin
 		}
 	}
 
-	// Recalculate counts
+	// The members have changed, so counts that fail do not fail the request:
+	// the next change of the group brings them up to date.
 	if err := s.repo.RecalculateCounts(ctx, tid, groupID); err != nil {
-		return err
+		s.logger.Error("failed to recalculate counts", "group_id", groupID, "error", err)
 	}
 
 	// Trigger scope rule reconciliation for asset group membership change (async)
@@ -707,9 +751,10 @@ func (s *AssetGroupService) RemoveAssetsFromGroup(ctx context.Context, tenantID 
 		return err
 	}
 
-	// Recalculate counts
+	// The members have changed, so counts that fail do not fail the request:
+	// the next change of the group brings them up to date.
 	if err := s.repo.RecalculateCounts(ctx, tid, groupID); err != nil {
-		return err
+		s.logger.Error("failed to recalculate counts", "group_id", groupID, "error", err)
 	}
 
 	// Trigger scope rule reconciliation for asset group membership change (async)
@@ -774,10 +819,13 @@ func (s *AssetGroupService) BulkUpdateAssetGroups(ctx context.Context, tenantID 
 			continue
 		}
 
-		_, err = s.UpdateAssetGroup(ctx, tenantID, id, UpdateAssetGroupInput{
+		_, change, err := s.UpdateAssetGroupWithBefore(ctx, tenantID, id, UpdateAssetGroupInput{
 			Environment: input.Environment,
 			Criticality: input.Criticality,
 		})
+		if change != nil {
+			res.Changed = append(res.Changed, *change)
+		}
 		if err != nil {
 			s.logger.Warn("bulk update failed for group", "id", idStr, "error", err)
 			res.fail(idStr, err.Error())
@@ -821,6 +869,38 @@ type BulkGroupResult struct {
 	// Deleted lists the groups a bulk delete removed (id and stored name),
 	// for the audit entries. Not part of any response.
 	Deleted []DeletedGroup `json:"-"`
+	// Changed lists the groups a bulk update stored, for the audit
+	// entries. Not part of any response.
+	Changed []ChangedGroup `json:"-"`
+}
+
+// ChangedGroup is one asset group an update changed, with its stored values
+// before and after.
+type ChangedGroup struct {
+	ID, Name      string
+	Before, After *AssetGroupAuditView
+}
+
+// AssetGroupAuditView is what an audit entry keeps of an asset group. The
+// owner's email address is not copied into the audit log, only that it
+// changed.
+type AssetGroupAuditView struct {
+	Name              string   `json:"name"`
+	Description       string   `json:"description,omitempty"`
+	Environment       string   `json:"environment"`
+	Criticality       string   `json:"criticality"`
+	BusinessUnit      string   `json:"business_unit,omitempty"`
+	Owner             string   `json:"owner,omitempty"`
+	OwnerEmailChanged bool     `json:"owner_email_changed,omitempty"`
+	Tags              []string `json:"tags,omitempty"`
+}
+
+// AssetGroupAuditViewOf is the audit view of g now.
+func AssetGroupAuditViewOf(g *assetgroupdom.AssetGroup) *AssetGroupAuditView {
+	return &AssetGroupAuditView{
+		Name: g.Name(), Description: g.Description(), Environment: g.Environment().String(), Criticality: g.Criticality().String(),
+		BusinessUnit: g.BusinessUnit(), Owner: g.Owner(), Tags: g.Tags(),
+	}
 }
 
 // DeletedGroup is one asset group a delete removed.

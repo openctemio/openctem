@@ -219,3 +219,49 @@ func TestGateway_MarkEnds(t *testing.T) {
 		}
 	}
 }
+
+// Destination changes with every part of where the questions go, so that a
+// trial made with one place does not count for another. It holds no secret.
+func TestGateway_Destination(t *testing.T) {
+	ctx := context.Background()
+	for name, change := range destinations(t) {
+		svc, _, _, _ := newSvc(t, false)
+		set, err := svc.Update(ctx, cst.SuperAdmin(t), withHeaders("x-gateway-key", gatewayKey), 0, "", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		before, err := svc.Destination(ctx)
+		if err != nil || before == "" || strings.Contains(before, gatewayKey) || strings.Contains(before, apiKey) {
+			t.Fatalf("%q %v", before, err)
+		}
+		in := withHeaders("x-gateway-key", gatewayKey)
+		change(&in)
+		if _, err := svc.Update(ctx, cst.SuperAdmin(t), in, set.Version, "", ""); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if after, err := svc.Destination(ctx); err != nil || after == before {
+			t.Errorf("%s: the same destination %v", name, err)
+		}
+	}
+	svc, _, _, _ := newSvc(t, false)
+	set, err := svc.Update(ctx, cst.SuperAdmin(t), withHeaders("x-gateway-key", gatewayKey), 0, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, _ := svc.Destination(ctx)
+	if set, err = svc.Update(ctx, cst.SuperAdmin(t), withHeaders("x-gateway-key", "another"), set.Version, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	after, _ := svc.Destination(ctx)
+	if after == before {
+		t.Error("extra headers: the same destination")
+	}
+	in := withHeaders("x-gateway-key", "another")
+	in.PerMinute, in.TenantPerMinute, in.MaxParallel, in.APIKey = 10, 5, 2, cst.Strp("sk-another-key-0123456789")
+	if _, err = svc.Update(ctx, cst.SuperAdmin(t), in, set.Version, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := svc.Destination(ctx); again != after {
+		t.Error("speed or another key: another destination")
+	}
+}

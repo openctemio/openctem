@@ -9,6 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
 import { ErrorState, SettingsBlock, SettingsSection, SettingsSwitchRow } from '@/features/shared'
 import { AdminApiError } from '@console/lib/admin-api/client'
+import { isSecondApprovalNeeded } from '@console/lib/admin-api/second-approval'
 import { saveConsoleMfaPolicy, useConsoleMfaPolicy } from '../api/use-console-factors'
 import { formatDateTime } from '@/lib/app-locale'
 
@@ -52,6 +53,8 @@ export function ConsoleMfaPolicyCard() {
       await mutate()
     } catch (err) {
       setPending(null)
+      // The approval dialog is open and says what happens next.
+      if (isSecondApprovalNeeded(err)) return
       if (err instanceof AdminApiError && err.code === 'MFA_POLICY_ACTOR_NOT_COMPLIANT') {
         setProblem('not_compliant')
       } else if (err instanceof AdminApiError && err.status === 409) {

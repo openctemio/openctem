@@ -50,6 +50,10 @@ type Store interface {
 	Bury(ctx context.Context, j Claimed, reason string) error
 }
 
+// MaxDelay is the longest time a job waits: no retry and no delayed job is
+// due later than this after it was written.
+const MaxDelay = time.Hour
+
 type ctxKey struct{}
 
 // WithEnqueue returns a context that asks the repository write it is passed

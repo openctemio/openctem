@@ -13,7 +13,6 @@
   "src/app/(dashboard)/(discovery)/scans/workflows/page.tsx": 1,
   "src/app/(dashboard)/(mobilization)/automations/page.tsx": 1,
   "src/app/(dashboard)/findings/page.tsx": 1,
-  "src/app/(dashboard)/settings/integrations/ticketing/page.tsx": 1,
   "src/app/(dashboard)/settings/pentest/report-templates/page.tsx": 1,
   "src/components/security/step-up-dialog.tsx": 1,
   "src/features/access-control/components/create-role-sheet.tsx": 1,

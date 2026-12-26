@@ -34,12 +34,15 @@ export function CINewRepositories({
   config,
   canWrite,
   onChanged,
+  otherConnections = false,
   ask: asked,
 }: {
   config: CITrustConfig
   canWrite: boolean
   /** The configuration's owners or repositories changed. */
   onChanged: () => void
+  /** Another connection of this provider is on: a block here does not reach it. */
+  otherConnections?: boolean
   /**
    * A decision a refusal's one-click fix asks for: its confirmation opens
    * at once (nothing is decided until it is confirmed).
@@ -291,6 +294,15 @@ export function CINewRepositories({
                       ? t('scans.ci.newRepos.groupName', 'Group {name}', { name: b.name ?? '' })
                       : (b.name ?? '')}
                   </BreakText>
+                  {b.seen_as && (
+                    <span className="block text-muted-foreground">
+                      <BreakText>
+                        {t('scans.ci.newRepos.blockedSeenAs', 'Now {name}, still blocked', {
+                          name: b.seen_as,
+                        })}
+                      </BreakText>
+                    </span>
+                  )}
                 </span>
                 <GatedButton
                   allowed={canWrite}
@@ -387,6 +399,14 @@ export function CINewRepositories({
                                 .find((p) => p.name === confirm.name)?.count ??
                               0,
                           }
+                        )}
+                      </span>
+                    )}
+                    {confirm.decision === 'block' && otherConnections && (
+                      <span className="block font-normal text-muted-foreground">
+                        {t(
+                          'scans.ci.newRepos.blockOnlyHere',
+                          'This blocks it in this connection only. Another connection that accepts it still lets it in.'
                         )}
                       </span>
                     )}

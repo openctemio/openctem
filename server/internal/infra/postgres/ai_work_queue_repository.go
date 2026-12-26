@@ -32,7 +32,8 @@ const (
 	// that waits.
 	aiQueueWaits = `(r.status = 'pending') IS TRUE AND r.connection IS NOT NULL`
 	// aiQueueTypeOfLane names the kind of run of each lane in the history.
-	aiQueueTypeOfLane = `CASE $4::smallint WHEN 1 THEN 'manual' WHEN 2 THEN 'bulk' ELSE 'auto' END`
+	aiQueueTypeOfLane = `CASE $4::smallint WHEN 1 THEN 'manual' WHEN 3 THEN 'auto' ELSE 'bulk' END`
+	aiQueueOfChecks   = `4`
 	aiQueueEnd        = `UPDATE ai_triage_results SET status = 'failed', completed_at = now(), updated_at = now(),
 		claimed_until = NULL, wait_reason = NULL, error_message = $3 WHERE tenant_id = $1 AND id = $2`
 )
@@ -160,11 +161,13 @@ func joinAIRun(ctx context.Context, tx *sql.Tx, tenant shared.ID, run string, pe
 	return err
 }
 
+// waiting counts what waits for the limits. The questions of a check have a
+// limit of their own.
 func (q *AIWorkQueue) waiting(ctx context.Context, tx *sql.Tx, tenant, person shared.ID) (mine, all int, err error) {
 	err = tx.QueryRowContext(ctx, `
 		SELECT (SELECT count(*) FROM ai_triage_waiters w JOIN ai_triage_results r ON r.id = w.run_id
-		        WHERE w.tenant_id = $1 AND w.user_id = $2 AND r.tenant_id = $1 AND r.status = 'pending'),
-		       (SELECT count(*) FROM ai_triage_results r WHERE r.tenant_id = $1 AND r.status = 'pending')`,
+		        WHERE w.tenant_id = $1 AND w.user_id = $2 AND r.tenant_id = $1 AND r.status = 'pending' AND r.lane IS DISTINCT FROM `+aiQueueOfChecks+`),
+		       (SELECT count(*) FROM ai_triage_results r WHERE r.tenant_id = $1 AND r.status = 'pending' AND r.lane IS DISTINCT FROM `+aiQueueOfChecks+`)`,
 		tenant.String(), person.String()).Scan(&mine, &all)
 	return mine, all, err
 }
@@ -204,7 +207,13 @@ func (q *AIWorkQueue) AskAutomatic(ctx context.Context, tenant, finding shared.I
 			if err != nil {
 				return err
 			}
-			if all >= aitriage.MaxWaitingOrg {
+			var hidden bool
+			if err := tx.QueryRowContext(ctx, `SELECT asset_out_of_scope FROM findings WHERE tenant_id = $1 AND id = $2`,
+				tenant.String(), finding.String()).Scan(&hidden); err != nil {
+				return err
+			}
+			// Nobody sees a finding whose asset is out of scope: it waits as a mark.
+			if hidden || all >= aitriage.MaxWaitingOrg {
 				_, err := tx.ExecContext(ctx, `INSERT INTO ai_triage_marks (tenant_id, finding_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
 					tenant.String(), finding.String())
 				return err
@@ -245,7 +254,7 @@ func (q *AIWorkQueue) Unmark(ctx context.Context, tenant, finding shared.ID) err
 func (q *AIWorkQueue) Marked(ctx context.Context, limit int) (out []aitriage.MarkedFinding, err error) {
 	rows, err := q.db.QueryContext(ctx, `
 		WITH room AS (
-			SELECT t.tenant_id, $2 - (SELECT count(*) FROM ai_triage_results r WHERE r.tenant_id = t.tenant_id AND r.status = 'pending') AS free
+			SELECT t.tenant_id, $2 - (SELECT count(*) FROM ai_triage_results r WHERE r.tenant_id = t.tenant_id AND r.status = 'pending' AND r.lane IS DISTINCT FROM `+aiQueueOfChecks+`) AS free
 			FROM (SELECT DISTINCT k.tenant_id FROM ai_triage_marks k) t),
 		ranked AS (
 			SELECT m.tenant_id, m.finding_id, room.free,
@@ -540,6 +549,7 @@ func claimAIRun(ctx context.Context, tx *sql.Tx, connection string, w aitriage.W
 		return c, err
 	}
 	c.Claim, c.Failed, c.Automatic = int(claim.Int64), int(failed.Int64), automatic.Bool
+	c.Check = w.Lane == aitriage.LaneCheck
 	c.Tenant = w.Tenant
 	if c.Run, err = shared.IDFromString(id); err != nil {
 		return c, err
@@ -677,7 +687,7 @@ func (q *AIWorkQueue) WithdrawAll(ctx context.Context, tenant, person shared.ID)
 		if err := tx.QueryRowContext(ctx, `
 			WITH mine AS (
 				SELECT r.id FROM ai_triage_results r JOIN ai_triage_waiters w ON w.tenant_id = r.tenant_id AND w.run_id = r.id AND w.user_id = $2
-				WHERE r.tenant_id = $1 AND r.status = 'pending' ORDER BY r.id FOR UPDATE OF r)
+				WHERE r.tenant_id = $1 AND r.status = 'pending' AND w.lane <> `+aiQueueOfChecks+` ORDER BY r.id FOR UPDATE OF r)
 			SELECT array_agg(mine.id::text) FROM mine`, tenant.String(), person.String()).Scan(pq.Array(&runs)); err != nil {
 			return err
 		}
@@ -751,7 +761,7 @@ func (q *AIWorkQueue) Place(ctx context.Context, tenant, finding shared.ID, most
 	if err != nil {
 		return place, fmt.Errorf("AI queue: %w", err)
 	}
-	waiting, turns, err := aiQueuePeople(ctx, q.db, connection, tenant, started, aitriage.LanePress, aitriage.LaneChosen, aitriage.LaneAutomatic)
+	waiting, turns, err := aiQueuePeople(ctx, q.db, connection, tenant, started, aitriage.LanePress, aitriage.LaneChosen, aitriage.LaneAutomatic, aitriage.LaneCheck)
 	if err != nil {
 		return place, fmt.Errorf("AI queue: %w", err)
 	}

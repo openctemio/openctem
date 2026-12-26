@@ -184,6 +184,8 @@ export function saveCaptcha(input: {
   secret?: string
   reason: string
   version: number
+  /** Save a new secret although the CAPTCHA service could not be asked about it. */
+  save_unchecked?: true
 }) {
   return adminFetch<CaptchaSettings>(CAPTCHA, { method: 'PUT', body: input })
 }

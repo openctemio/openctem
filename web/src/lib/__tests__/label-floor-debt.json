@@ -12,7 +12,7 @@
   "features/content-catalog/components/package-sheet.tsx": 1,
   "features/findings/components/finding-detail-drawer.tsx": 1,
   "features/organization/components/member-badges.tsx": 1,
-  "features/repositories/components/repository-workspace.tsx": 2,
+  "features/repositories/components/repository-workspace.tsx": 1,
   "features/scan-profiles/components/add-preset-dialog.tsx": 1,
   "features/shared/components/activity-timeline.tsx": 1,
   "features/shared/components/actor-chip.tsx": 1,

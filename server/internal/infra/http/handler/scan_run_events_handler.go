@@ -31,7 +31,7 @@ type RunEvent struct {
 	SensorID string `json:"sensor_id,omitempty"`
 	Code     string `json:"code,omitempty"`
 	Message  string `json:"message,omitempty"`
-	// LeftOut and Total: for code narrowed.scope (event changed), how many
+	// LeftOut and Total: for codes narrowed.scope and narrowed.one_target (event changed), how many
 	// of the task's targets were left out at claim because the scope
 	// changed, of how many.
 	LeftOut int    `json:"left_out,omitempty"`
@@ -118,7 +118,7 @@ func toRunEvent(e command.Event) RunEvent {
 	if e.SensorID != nil && !e.Platform {
 		out.SensorID = e.SensorID.String()
 	}
-	if e.Code == command.NarrowedScopeCode {
+	if e.Code == command.NarrowedScopeCode || e.Code == command.NarrowedOneTargetCode {
 		// The platform writes this message itself (scope re-check at
 		// claim): "<left> of <total> targets left out: ...".
 		var left, total int

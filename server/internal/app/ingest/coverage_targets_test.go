@@ -191,7 +191,8 @@ func TestEvaluateCommandCoverage_UncoveredHostUnderCoveredTarget(t *testing.T) {
 	})
 	t.Run("an untouched candidate must be the target's own host", func(t *testing.T) {
 		svc, repo, ids := perTargetRun(t, `["a.example.com"]`, `{"exit_code":0,
-			"target_outcomes":[{"target":"a.example.com","state":"done"}]}`, "sub.a.example.com")
+			"target_outcomes":[{"target":"a.example.com","state":"done"}],
+			"metadata":{"coverage_gaps":[{"host":"z.example.com","reason":"breaker_open"}],"coverage_gaps_total":1}}`, "sub.a.example.com")
 		repo.cov.Reports[0].TouchedAssetIDs = nil
 		repo.candidates = []shared.ID{ids["sub.a.example.com"], ids["a.example.com"]}
 		svc.EvaluateCommandCoverage(context.Background(), shared.NewID(), shared.NewID())

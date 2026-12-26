@@ -9,6 +9,7 @@ import { ConfirmDialog } from '@/components/confirm-dialog'
 import { ShortcutKeys } from '@/components/layout/shortcut-keys'
 import { useTranslation } from '@/context/i18n-provider'
 import { useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes-guard'
+import { followSaveBar } from '@/features/shared/lib/toast-inset'
 import { cn } from '@/lib/utils'
 
 export interface SettingsSaveBarProps {
@@ -82,6 +83,8 @@ export function SettingsSaveBar({
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [dirty, save])
+
+  useEffect(() => (dirty ? followSaveBar() : undefined), [dirty])
 
   const count = changes?.length ?? 0
   const text =

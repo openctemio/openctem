@@ -343,14 +343,58 @@ describe('remote images are click-to-load (no tracking pixel)', () => {
 
   it.each([
     ['/api/v1/attachments/abc'],
-    ['./a.png'],
-    ['../a.png'],
-    [`${window.location.origin}/a.png`],
+    [`${window.location.origin}/api/v1/attachments/0b7c2f1e-1111-4222-8333-444455556666`],
+    ['#uploading-1'],
   ])('keeps %s as an image', (src) => {
     const node = element('img', { src })
     sanitiseNode(node)
     expect(node.tagName).toBe('img')
     expect(node.properties?.src).toBe(src)
+  })
+
+  it.each([
+    ['./a.png'],
+    ['../a.png'],
+    ['/logo.png'],
+    [`${window.location.origin}/a.png`],
+    ['/api/v1/findings'],
+    ['/api/v1/attachments'],
+    ['/api/v1/attachments/abc/signed-url'],
+    ['/api/v1/attachments/abc?next=/x'],
+    ['/api/v1/attachments/../findings/abc'],
+    ['/api/v1/attachments/%2e%2e/findings'],
+    ['/api/v1/attachments/..%2Ffindings'],
+  ])('shows %s as a link: only an attachment is loaded', (src) => {
+    const node = element('img', { src })
+    sanitiseNode(node)
+    expect(node.tagName).toBe('a')
+    expect(node.properties?.href).toBe(src)
+    expect(node.children).toEqual([{ type: 'text', value: src }])
+  })
+
+  it.each([['video'], ['audio'], ['source'], ['track']])(
+    'loads only an attachment on <%s>',
+    (tag) => {
+      const other = element(tag, { src: '/api/v1/findings' })
+      sanitiseNode(other)
+      expect(other.properties?.src).toBe('#')
+      const own = element(tag, { src: '/api/v1/attachments/abc' })
+      sanitiseNode(own)
+      expect(own.properties?.src).toBe('/api/v1/attachments/abc')
+    }
+  )
+
+  it.each([
+    ['img', 'srcSet'],
+    ['source', 'srcSet'],
+    ['video', 'poster'],
+    ['td', 'background'],
+    ['p', 'style'],
+  ])('<%s %s> loads nothing: the attribute is dropped', (tag, attr) => {
+    const url = 'https://tracker.example.net/p.gif'
+    const node = element(tag, { [attr]: attr === 'style' ? `background-image:url(${url})` : url })
+    sanitiseNode(node)
+    expect(JSON.stringify(node)).not.toContain(url)
   })
 
   it('is idempotent', () => {

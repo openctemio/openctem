@@ -60,6 +60,8 @@ export interface AISettings {
   providers: AIProviderKind[]
   updated_at?: string
   updated_by?: string
+  /** What this save turned off: the connection is another one now. */
+  permissions_ended?: string[]
 }
 
 /** A partial change: omitted fields keep their value. api_key: omit to keep, "" to remove. */

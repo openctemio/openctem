@@ -6,6 +6,7 @@
  */
 
 import { csrfFetch } from '@/lib/api/client'
+import { isStepUpRequired, requestStepUp, stepUpPromptOf } from '@/lib/api/step-up'
 import type { components } from '@/lib/api/generated/api.types'
 
 export type FindingImportResponse =
@@ -74,7 +75,10 @@ async function waitForResult(accepted: FindingImportResponse): Promise<FindingIm
   throw new FindingImportError('timeout', 504, undefined, 'timeout')
 }
 
-export async function importFindings(opts: FindingImportOptions): Promise<FindingImportResponse> {
+export async function importFindings(
+  opts: FindingImportOptions,
+  confirmed = false
+): Promise<FindingImportResponse> {
   const form = new FormData()
   if (opts.knowledgeBase) form.append('knowledge_base', opts.knowledgeBase)
   form.append('file', opts.file)
@@ -92,7 +96,13 @@ export async function importFindings(opts: FindingImportOptions): Promise<Findin
     body = null
   }
   if (!res.ok) {
-    const err = (body ?? {}) as { message?: string; details?: ImportFileResponse }
+    const err = (body ?? {}) as { code?: string; message?: string; details?: ImportFileResponse }
+    // An import that can close findings asks the person to confirm who they
+    // are; confirmed, the same upload is sent once more.
+    if (!confirmed && isStepUpRequired({ statusCode: res.status, code: err.code })) {
+      const prompt = stepUpPromptOf(err.details as Record<string, unknown> | undefined)
+      if (await requestStepUp(prompt)) return importFindings(opts, true)
+    }
     const message =
       typeof err.message === 'string' && err.message
         ? err.message

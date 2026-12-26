@@ -156,6 +156,8 @@ export interface ScanApprovalRequest {
   reminded_at?: string
   emergency: boolean
   can_approve: boolean
+  /** The caller may only reject: the scan has targets they cannot see. */
+  approve_blocked?: 'targets_hidden'
   self_approval_available: boolean
   eligible_approver_count: number
   eligible_approvers?: ActorRef[]

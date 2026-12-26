@@ -129,10 +129,7 @@ func RenderOutbound(kind ObjectKind, s Spec, values Values, meta *ProjectMeta, o
 				continue
 			}
 			if str, isStr := out.(string); isStr {
-				for sentinel, url := range links {
-					str = strings.ReplaceAll(str, sentinel, url)
-				}
-				out = str
+				out = putLinks(str, links)
 			}
 			res.Fields[r.Target.FieldID] = out
 			continue
@@ -151,6 +148,12 @@ func RenderOutbound(kind ObjectKind, s Spec, values Values, meta *ProjectMeta, o
 				// A platform-built link (configured base URL + object id):
 				// sent as is so the tracker links it.
 				res.Fields[r.Target.FieldID] = *v.Str
+				continue
+			}
+			if a.Path == attrDataFlow && shapeOf(schema) == shapeText && r.Target.FieldID != summaryField && !v.IsEmpty() {
+				// A layout of the platform, line by line like a template.
+				withLinks, links := linkSentinels(kind, visible)
+				res.Fields[r.Target.FieldID] = putLinks(truncateRunes(textLines(redact(withLinks[attrDataFlow].String()), opt), maxTextRunes), links)
 				continue
 			}
 		}
@@ -412,7 +415,23 @@ func linkSentinels(kind ObjectKind, values Values) (Values, map[string]string) {
 		}
 		out[path] = v
 	}
+	// The data flow ends with the link to its finding: that one is ours too.
+	if v, ok := out[attrDataFlow]; ok && kind == ObjectFinding && v.Str != nil {
+		for token, url := range links {
+			if rest, ends := strings.CutSuffix(*v.Str, " "+url); ends {
+				out[attrDataFlow] = Text(rest + " " + token)
+			}
+		}
+	}
 	return out, links
+}
+
+// putLinks puts the links of linkSentinels back.
+func putLinks(s string, links map[string]string) string {
+	for sentinel, url := range links {
+		s = strings.ReplaceAll(s, sentinel, url)
+	}
+	return s
 }
 
 // labelSafe makes a tracker label: no whitespace, bounded.

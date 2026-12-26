@@ -324,7 +324,9 @@ defaults (`default_mode`, `default_trusted_mode`). The output-type binding
 (out-of-contract items of a bound report) still follows the stored mode
 only. An administrator switches
 with `PUT /api/v1/sensors/result-policy` (`sensors:write`, audited as
-`sensor.result_policy_updated`). RFC-040 §7: the switch is forced to
+`sensor.result_policy_updated`). Switching to `warn` or accepting advisory
+evidence also needs a recent re-authentication when the organization asks for
+one on sensitive actions (step-up-reauth.md); switching back does not. RFC-040 §7: the switch is forced to
 quarantine at the bearer-key sunset.
 
 ## The quarantine

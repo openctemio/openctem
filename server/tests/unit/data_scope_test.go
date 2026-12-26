@@ -484,7 +484,7 @@ func TestListAssets_NonAdmin_WithUserID(t *testing.T) {
 	}
 }
 
-func TestListAssets_NonAdmin_EmptyUserID_NoScope(t *testing.T) {
+func TestListAssets_NonAdmin_EmptyUserID(t *testing.T) {
 	svc, _ := newTestService()
 	tenantID := shared.NewID().String()
 
@@ -495,7 +495,7 @@ func TestListAssets_NonAdmin_EmptyUserID_NoScope(t *testing.T) {
 		Page:         1,
 		PerPage:      10,
 		IsAdmin:      false,
-		ActingUserID: "", // empty → no scope
+		ActingUserID: "", // no person: the repository is asked for nobody's assets
 	}
 
 	_, err := svc.ListAssets(context.Background(), input)

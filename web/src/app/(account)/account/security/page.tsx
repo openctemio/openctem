@@ -26,6 +26,7 @@ export default function SecurityPage() {
       <SignInMethodsCard
         leading={
           <PasswordCard
+            email={profile?.email}
             isLocalAccount={profile ? profile.auth_provider === 'local' : true}
             onChanged={() => mutateSessions()}
             activeApiKeys={activeApiKeys}

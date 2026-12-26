@@ -12,7 +12,7 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import { useTranslation } from '@/context/i18n-provider'
-import { classifyError } from '@/lib/client-errors'
+import { isOldTabError, recoverFromError } from '@/lib/deployment-skew'
 import { reportRouteError } from '@/lib/error-reporting'
 import { ReportProblem } from './report-problem'
 
@@ -33,15 +33,16 @@ interface RouteErrorCardProps {
  * The one section error screen of the route boundaries (`error.tsx` of a
  * route group): plain words in the viewer's language, no internal route
  * name, the same buttons everywhere. A request that failed is shown by the
- * page itself with its own Retry; this card only sees a render error or a
- * code chunk that did not load (a new version was deployed under an open
- * tab), and says which.
+ * page itself with its own Retry; this card only sees a render error or what
+ * a tab left open during an upgrade runs into, and says which. Such a tab
+ * reloads by itself once (src/lib/deployment-skew.ts).
  */
 export function RouteErrorCard({ error, reset, route, back, children }: RouteErrorCardProps) {
   const { t } = useTranslation()
-  const staleCode = classifyError(error, 'render') === 'chunk_load'
+  const staleCode = isOldTabError(error)
   useEffect(() => {
     reportRouteError(error, route, { section: route.replace(/^\//, '') })
+    void recoverFromError(error)
   }, [error, route])
 
   return (

@@ -396,6 +396,11 @@ func (e *BuiltinExecutor) Analyze(ctx context.Context, req AnalyzeRequest) (*Run
 	default:
 		return nil, ErrKindNotBuiltin
 	}
+	// From here on the run does not depend on who waits for it: a question is paid
+	// for once it is sent, so its answer is used, counted and recorded also when
+	// the person has left. Rights are read again before anything is applied.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), aidom.RunDeadline)
+	defer cancel()
 	run, err := e.svc.StartRun(ctx, StartRunInput{
 		Principal: p, UseCase: useCase, Kind: kind.Name, SubjectType: aidom.SubjectFinding, SubjectID: req.FindingID,
 		Executor: aidom.ExecutorBuiltin, DataClass: p.AIAgent.DataClassCeiling, Trigger: req.Trigger, TriggeredBy: req.TriggeredBy,
@@ -492,7 +497,7 @@ func (e *BuiltinExecutor) execute(ctx context.Context, p *Principal, run *aidom.
 		return nil, stop
 	}
 	in := applyInput{content: []byte(strings.TrimSpace(resp.Content)), injection: bundle.InjectionSuspected,
-		knowledgeRefs: bundle.KnowledgeRefs, ret: prep.ret, unmasker: bundle.Masker.Unmasker(), findQuote: bundle.FindQuote,
+		knowledgeRefs: bundle.KnowledgeRefs, ret: prep.ret, unmasker: bundle.Masker.Unmasker().Until(ctx), findQuote: bundle.FindQuote,
 		second: func(ctx context.Context, falsePositive bool, severity vulnerability.Severity) string {
 			again, err := e.maskerNow(ctx, run.TenantID, finding, prep)
 			if err != nil {
@@ -522,8 +527,16 @@ func (e *BuiltinExecutor) execute(ctx context.Context, p *Principal, run *aidom.
 // callTime is how long a run waits for its answer: its own limit, or the time the
 // connection has for an answer when that is longer, with room for the way there.
 func (e *BuiltinExecutor) callTime(p llm.Provider) time.Duration {
-	return max(e.cfg.Timeout, llm.AnswerTime(p)+30*time.Second)
+	return max(e.cfg.Timeout, llm.AnswerTime(p)+answerWay)
 }
+
+// answerWay is the time around an answer: the way there and back.
+const answerWay = 30 * time.Second
+
+// MaxRunTime is the longest a run a person asked for takes: two questions to a
+// connection with the longest time for an answer, and the reads and writes around
+// them. Each question has the time of its own connection (callTime).
+const MaxRunTime = 2*(llm.MaxAnswerTime+answerWay) + time.Minute
 
 // asking is how a run asks the model, every question alike: a run nobody asked for
 // leaves the last free place at the model to people, and can wait for one longer.
@@ -561,7 +574,7 @@ func (e *BuiltinExecutor) spend(ctx context.Context, run *aidom.Run, resp *llm.C
 	if e.budget == nil || resp.TotalTokens <= 0 {
 		return
 	}
-	if err := e.budget.Record(ctx, run.TenantID, resp.TotalTokens); err != nil {
+	if err := e.budget.Record(context.WithoutCancel(ctx), run.TenantID, resp.TotalTokens); err != nil {
 		e.logger.Warn("failed to record AI token usage", "run_id", run.ID.String(), "error", logger.SanitizeError(err))
 	}
 }
@@ -730,6 +743,28 @@ func unmaskPayload(u *aimask.Unmasker, raw json.RawMessage) (json.RawMessage, bo
 	return b, unknown, err
 }
 
+// readSuggestion is a suggestion with the real values back in it.
+type readSuggestion struct {
+	payload json.RawMessage
+	quotes  []string
+	unknown bool // a placeholder the run did not issue
+	err     error
+}
+
+// readAll reads every suggestion before anything is done with one of them.
+func readAll(u *aimask.Unmasker, in []analyze.Suggestion) []readSuggestion {
+	out := make([]readSuggestion, len(in))
+	for i, sg := range in {
+		r := &out[i]
+		r.payload, r.unknown, r.err = unmaskPayload(u, sg.Payload)
+		for _, x := range sg.Evidence {
+			q, unknown := u.Unmask(x.Quote)
+			r.quotes, r.unknown = append(r.quotes, q), r.unknown || len(unknown) > 0
+		}
+	}
+	return out
+}
+
 // applyInput is what apply needs about a run's output, from either
 // executor: the output document (a model's answer, or the suggestions of a
 // worker's result), the bundle's injection flag, the evidence references
@@ -809,9 +844,16 @@ func (e *BuiltinExecutor) apply(ctx context.Context, p *Principal, run *aidom.Ru
 	if in.seenVersion != nil {
 		ac.version, ac.versioned = *in.seenVersion, true
 	}
+	reads := readAll(unm, out.Suggestions)
+	if ctx.Err() != nil { // the time ended during the search
+		return nil, nil, ctx.Err()
+	}
+	if unm.Unread() {
+		return nil, nil, failed(RunErrAnswerCut)
+	}
 	actions := make([]Action, 0, len(out.Suggestions))
-	for _, sg := range out.Suggestions {
-		payload, unknown, err := unmaskPayload(unm, sg.Payload)
+	for i, sg := range out.Suggestions {
+		payload, unknown, err := reads[i].payload, reads[i].unknown, reads[i].err
 		if err != nil {
 			actions = append(actions, Action{Kind: sg.Kind, Outcome: ActionSkipped, Reason: "invalid_payload"})
 			continue
@@ -828,15 +870,13 @@ func (e *BuiltinExecutor) apply(ctx context.Context, p *Principal, run *aidom.Ru
 		}
 		ev := make([]aidom.Evidence, 0, len(sg.Evidence))
 		invented := false
-		for _, x := range sg.Evidence {
+		for j, x := range sg.Evidence {
 			if known[x.Ref] && strings.TrimSpace(x.Quote) != "" {
 				if _, ok := in.findQuote(x.Ref, x.Quote); !ok {
 					invented = true
 				}
 			}
-			q, u := unm.Unmask(x.Quote)
-			unknown = unknown || len(u) > 0
-			ev = append(ev, aidom.Evidence{Ref: x.Ref, Quote: q})
+			ev = append(ev, aidom.Evidence{Ref: x.Ref, Quote: reads[i].quotes[j]})
 		}
 		clean, reasons := aidom.CheckEvidence(ev, known)
 		if invented {
