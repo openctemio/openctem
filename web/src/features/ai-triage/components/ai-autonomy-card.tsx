@@ -14,6 +14,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
 import { RelativeTime } from '@/features/shared'
 import { SettingsSaveBar } from '@/features/shared/components/settings-save-bar'
+import { useSaveQuestion } from '@/features/shared/lib/use-save-question'
 import { getErrorMessage } from '@/lib/api/error-handler'
 
 import {
@@ -47,7 +48,7 @@ export function AIAutonomyCard({ canEdit }: { canEdit: boolean }) {
   const { data, error, isLoading, mutate } = useAIAutonomy(true)
   const [draft, setDraft] = useState<AIAutonomyInput | null>(null)
   const [saving, setSaving] = useState(false)
-  const [confirm, setConfirm] = useState<AIAutonomyInput | null>(null)
+  const question = useSaveQuestion()
 
   useEffect(() => {
     if (data) setDraft(toInput(data))
@@ -64,18 +65,18 @@ export function AIAutonomyCard({ canEdit }: { canEdit: boolean }) {
           ? t('settings.ai.autonomy.pausedToast', 'Changes without a person are paused')
           : t('settings.ai.autonomy.saved', 'Saved')
       )
+      return true
     } catch (err) {
       toast.error(getErrorMessage(err))
+      return false
     } finally {
       setSaving(false)
     }
   }
 
   // A loosening asks first; a tightening applies at once.
-  const submit = (next: AIAutonomyInput) => {
-    if (data && loosensAutonomy(toInput(data), next)) setConfirm(next)
-    else void save(next)
-  }
+  const submit = (next: AIAutonomyInput) =>
+    data && loosensAutonomy(toInput(data), next) ? question.ask(() => save(next)) : save(next)
 
   if (isLoading || (!data && !error)) {
     return (
@@ -175,7 +176,7 @@ export function AIAutonomyCard({ canEdit }: { canEdit: boolean }) {
             <Button
               variant={data.paused ? 'default' : 'outline'}
               disabled={saving}
-              onClick={() => submit({ ...toInput(data), paused: !data.paused })}
+              onClick={() => void submit({ ...toInput(data), paused: !data.paused })}
             >
               {data.paused
                 ? t('settings.ai.autonomy.resume', 'Resume')
@@ -205,6 +206,7 @@ export function AIAutonomyCard({ canEdit }: { canEdit: boolean }) {
 
         {canEdit && (
           <SettingsSaveBar
+            label={t('settings.ai.autonomy.title', 'Changes without a person')}
             dirty={dirty}
             saving={saving}
             saveDisabled={!valid}
@@ -214,8 +216,7 @@ export function AIAutonomyCard({ canEdit }: { canEdit: boolean }) {
         )}
 
         <ConfirmDialog
-          open={confirm !== null}
-          onOpenChange={(open) => !open && setConfirm(null)}
+          {...question.dialog}
           title={t(
             'settings.ai.autonomy.confirmTitle',
             'Let AI agents change more without a person?'
@@ -225,10 +226,6 @@ export function AIAutonomyCard({ canEdit }: { canEdit: boolean }) {
             'You may be asked to sign in again. Owners and administrators are told, and the change is recorded in the audit log.'
           )}
           confirmText={t('settings.ai.autonomy.confirm', 'Save')}
-          handleConfirm={async () => {
-            if (confirm) await save(confirm)
-            setConfirm(null)
-          }}
         />
       </CardContent>
     </Card>
