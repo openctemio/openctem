@@ -352,6 +352,43 @@ func TestProcessQueue_ScoringChangeSendsOneSummary(t *testing.T) {
 	}
 }
 
+// ctxClassifier records which passes ran as part of a model change.
+type ctxClassifier struct {
+	fakeClassifier
+	model []bool
+}
+
+func (c *ctxClassifier) EnrichAndClassifyBatch(ctx context.Context, tid shared.ID, fs []*vulnerability.Finding, as map[shared.ID]*asset.Asset) error {
+	_, ok := scoring.ModelChangeFrom(ctx)
+	c.model = append(c.model, ok)
+	return c.fakeClassifier.EnrichAndClassifyBatch(ctx, tid, fs, as)
+}
+
+// An asset that waited for another reason when the model changed is part of the change.
+func TestProcessQueue_ModelChangeWinsOverTheReason(t *testing.T) {
+	tid, a1, a2 := shared.NewID(), shared.NewID(), shared.NewID()
+	f1, f2 := newFinding(t, a1), newFinding(t, a2)
+	f1.SetPriorityClassification(vulnerability.PriorityP3, "before")
+	f2.SetPriorityClassification(vulnerability.PriorityP3, "before")
+	q := &fakeQueue{items: []scoring.QueueItem{
+		{TenantID: tid, AssetID: a1, Reason: scoring.ReasonAssetChange, Model: &scoring.ModelChange{ID: 7, At: time.Now()}},
+		{TenantID: tid, AssetID: a2, Reason: scoring.ReasonAssetChange},
+	}}
+	cls, sum := &ctxClassifier{}, &captureSummaries{}
+	r := NewReclassifier(&perAssetRepo{byAsset: map[shared.ID][]*vulnerability.Finding{a1: {f1}, a2: {f2}}}, &fakeAssetRepo{a: newAsset(t)}, cls, logger.NewNop())
+	r.SetQueue(q, fakeVersions{v: 9})
+	r.SetSummaryPublisher(sum)
+	if _, err := r.ProcessQueue(t.Context(), 10, 10, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(cls.model) != 2 || !cls.model[0] || cls.model[1] {
+		t.Errorf("passes of the model change: %v, want the first only", cls.model)
+	}
+	if len(sum.got) != 1 || sum.got[0].ChangeID != 7 || sum.got[0].Changed != 1 {
+		t.Errorf("summaries %+v, want one of change 7", sum.got)
+	}
+}
+
 // perAssetRepo serves each asset its own findings.
 type perAssetRepo struct {
 	fakeFindingRepo

@@ -37,6 +37,7 @@ Model history:
 |---|---|---|
 | finding priority | 1 | P0 to P3 classification |
 | finding priority | 2 | Exploitation floor: a KEV or validated (reproduced) finding is at least P1 after controls and tenant rules; an AI triage verdict never changes the class; KEV no longer rewrites severity ([priority explainability](priority-explainability.md#platform-floors-priority-model-v2)) |
+| finding priority | 3 | An asset that was reached from the internet counts as reachable, whatever its exposure says: the rule lists, filters and pages use ([spec](../specs/priority-reached-from-internet.md)) |
 
 Bumping a constant needs no migration: the start-up registration records the
 new platform row and every open finding is recomputed once, in the
@@ -88,7 +89,7 @@ Rows are written by:
   change of a finding's CVE, catalog link, CVSS score, internet or network
   accessibility, exposure vector, data exposure risk or compliance impact (an
   open finding only; a write that leaves the value as it was queues nothing),
-  an asset's criticality, exposure, crown-jewel flag (or restore) or CIA impact
+  an asset's criticality, exposure, internet flag, crown-jewel flag (or restore) or CIA impact
   ratings, an owner added to, removed from or moved between assets (any owner
   row; the worker re-reads owner presence, so the ownership floor follows at
   once), business unit and business service membership and criticality, and
@@ -155,6 +156,7 @@ automatic recomputes only tighten:
 | Change | Deadline |
 |---|---|
 | priority rises (rule, model, KEV, EPSS, asset context) | `min(old, now + SLA(new class))`: the new SLA counts from the change, never a deadline already in the past |
+| a new priority model, the finding is older than it and has no deadline | `now + SLA(class)`, the known exploited cap from now too: the model never hands out a deadline that has passed |
 | priority drops | kept; an overdue finding stays overdue |
 | SLA policy shortened | `min(old, now + new days)` |
 | SLA policy lengthened | kept; new findings use the new policy |
@@ -282,6 +284,24 @@ too (`assets_queued`) instead of rescoring in the request.
 
 Priority rules keep their own dry run (`POST /priority-rules/dry-run`).
 
+## Counted before the upgrade
+
+`openctem-migrate up` says what a new priority model will do before it changes
+anything: how many open findings move from which class to which, in how many
+organizations, how many deadlines move earlier and how many findings get their
+first one. The count reads only, on the schema of the release before, names
+nobody and stops after 30 seconds; when it cannot count it says so and the
+upgrade goes on. It is silent on a new installation and once the model runs.
+Findings whose class comes from an organization's rule are reported apart. The
+query is `cmd/openctem-migrate/priority_model_3.sql`; the next model replaces
+or removes it (a test refuses to forget it).
+
+After the upgrade, Settings, Risk scoring shows an administrator what the model
+did (`GET /tenants/{tenant}/settings/risk-scoring/last-model-change`,
+`settings:read`): the counts of `scoring_change_impacts` and up to 20 assets
+behind it, most urgent first. Assets outside the reader's data scope are
+neither named nor counted.
+
 ## History
 
 Snapshots, trends, MTTR and SLA compliance of past periods are history: they
@@ -306,9 +326,10 @@ A recompute caused by a scoring change (a queue row with a
 whose version is stale, such as after a new platform model) does not send one
 `finding_priority_escalated` notification per finding. The classification
 and its audit entry are unchanged; only the per-finding event is held back.
-A move **into P0** is the exception: it still sends its own event, so the
-ticket and the workflow a P0 needs start at once (the priority flood guard
-still bounds them); the summary counts it too. A P1 move has no separate
+After a change of the organization's own settings a move **into P0** is the
+exception: it still sends its own event (the priority flood guard bounds
+them); the summary counts it too. A new platform model has no exception: 200
+new P0 are one critical summary per organization. A P1 move has no separate
 escalation setting today, so it is in the summary only.
 The worker adds the pass's counts to `scoring_change_impacts` (per tenant and
 change: findings checked, changed, raised, raised to P0, lowered, deadlines
@@ -324,6 +345,13 @@ The summary's outbox row is written in the same transaction that marks the
 summary notified (`ClaimDrainedSummaries`, one savepoint per summary, rows
 locked with `FOR UPDATE SKIP LOCKED`): an enqueue that fails leaves it
 pending and the next pass sends it, so a failure never loses a summary.
+
+For a new priority model the summary waits for every finding, not only for the
+queue: an asset that waited for another reason, or that another worker holds,
+belongs to the change as long as it has an open finding from before the model
+that the model has not ranked (`Claim` marks it). When a finding cannot be
+ranked, the summary goes out an hour after the last count. A later pass opens
+it again only when it moved something.
 
 Recomputes for other reasons (new findings, intel, asset context, controls)
 keep their per-finding events and the priority flood guard.

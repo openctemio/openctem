@@ -1879,6 +1879,7 @@
   "findings.priorityReason.raisedByControlPlane": "Mức quan trọng được nâng lên {criticality}: nó điều khiển {name}",
   "findings.priorityReason.raisedByService": "Mức quan trọng được nâng lên {criticality} bởi dịch vụ {name}",
   "findings.priorityReason.raisedByUnit": "Mức quan trọng được nâng lên {criticality} bởi bộ phận {name}",
+  "findings.priorityReason.reachedFromInternet": "Tài sản đã được truy cập từ internet",
   "findings.priorityReason.severityInternalOnly": "Mức {severity}; chỉ tiếp cận được từ mạng nội bộ, không từ Internet",
   "findings.priorityReason.severityNotReachable": "Mức {severity}, nhưng kẻ tấn công không tiếp cận được",
   "findings.priorityReason.severityOpportunistic": "Mức {severity}; khắc phục khi thuận tiện",

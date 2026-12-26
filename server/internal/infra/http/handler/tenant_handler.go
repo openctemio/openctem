@@ -228,6 +228,7 @@ func (h *TenantHandler) SetAssetService(svc *assetapp.AssetService) {
 // PriorityImpactPreviewer previews a change of the settings that feed finding
 // priority over the tenant's open findings (read-only).
 type PriorityImpactPreviewer interface {
+	LastModelChange(ctx context.Context, tenantID shared.ID, r findingapp.ModelChangeReader) (*scoring.LastModelChange, error)
 	PreviewOwnershipFloor(ctx context.Context, tenantID shared.ID, enabled bool, deadline findingapp.DeadlineFor) (*findingapp.PriorityImpact, error)
 }
 
@@ -236,8 +237,10 @@ type SLADeadlineSource interface {
 	SLADeadlineFunc(ctx context.Context, tenantID string) (slaapp.DeadlineFunc, error)
 }
 
-// ScoringVersionReader reads a tenant's current scoring version.
+// ScoringVersionReader reads a tenant's current scoring version and what the
+// newest priority model changed.
 type ScoringVersionReader interface {
+	findingapp.ModelChangeReader
 	CurrentVersion(ctx context.Context, tenantID shared.ID, kind scoring.Kind) (int64, error)
 }
 
@@ -3677,6 +3680,52 @@ func (h *TenantHandler) RecalculateRiskScores(w http.ResponseWriter, r *http.Req
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"assets_queued": queued,
 	})
+}
+
+// GetLastModelChange handles GET /api/v1/tenants/{tenant}/settings/risk-scoring/last-model-change
+func (h *TenantHandler) GetLastModelChange(w http.ResponseWriter, r *http.Request) {
+	tenantID := middleware.GetTeamID(r.Context())
+	if tenantID.IsZero() {
+		apierror.BadRequest("Tenant context required").WriteJSON(w)
+		return
+	}
+	type changeAsset struct {
+		ID           string `json:"id"`
+		Name         string `json:"name"`
+		Class        string `json:"priority_class"`
+		OpenFindings int    `json:"open_findings"`
+	}
+	type change struct {
+		At                 time.Time     `json:"at"`
+		Finished           bool          `json:"finished"`
+		Checked            int           `json:"findings_checked"`
+		Raised             int           `json:"findings_raised"`
+		RaisedToP0         int           `json:"raised_to_p0"`
+		Lowered            int           `json:"findings_lowered"`
+		DeadlinesTightened int           `json:"deadlines_tightened"`
+		Assets             []changeAsset `json:"assets"`
+		AssetsTotal        int           `json:"assets_total"`
+	}
+	resp := struct {
+		Change *change `json:"change"`
+	}{}
+	if h.priorityPreview != nil && h.scoringVersions != nil {
+		c, err := h.priorityPreview.LastModelChange(r.Context(), tenantID, h.scoringVersions)
+		if err != nil {
+			h.handleServiceError(w, err)
+			return
+		}
+		if c != nil {
+			resp.Change = &change{At: c.At.UTC(), Finished: c.Finished, Checked: c.Checked, Raised: c.Raised,
+				RaisedToP0: c.RaisedToP0, Lowered: c.Lowered, DeadlinesTightened: c.DeadlinesTightened,
+				Assets: make([]changeAsset, 0, len(c.Assets)), AssetsTotal: c.AssetsTotal}
+			for _, a := range c.Assets {
+				resp.Change.Assets = append(resp.Change.Assets, changeAsset{ID: a.ID.String(), Name: a.Name, Class: a.Class, OpenFindings: a.OpenFindings})
+			}
+		}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(resp)
 }
 
 // GetRiskScoringPresets handles GET /api/v1/tenants/{tenant}/settings/risk-scoring/presets

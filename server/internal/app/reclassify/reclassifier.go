@@ -185,6 +185,10 @@ func (r *Reclassifier) ProcessQueue(ctx context.Context, limit, perTenant int, s
 			}
 			break
 		}
+		if it.Model != nil {
+			// Whatever queued it, the new model is what this pass applies first.
+			it.ScoringChangeID = &it.Model.ID
+		}
 		impact, err := r.processItem(ctx, it, versions)
 		res.Checked += impact.Checked
 		res.Changed += impact.Changed
@@ -246,6 +250,9 @@ func (r *Reclassifier) processItem(ctx context.Context, it scoring.QueueItem, ve
 	}
 	if it.ScoringChangeID != nil && *it.ScoringChangeID > 0 {
 		ctx = finding.WithCoalescedChangeEvents(ctx)
+	}
+	if it.Model != nil {
+		ctx = scoring.WithModelChange(ctx, *it.Model)
 	}
 	return r.reclassifyAndStamp(ctx, it.TenantID, it.AssetID, version)
 }

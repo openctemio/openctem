@@ -1,0 +1,69 @@
+# Priorities count an asset that was reached from the internet
+
+- Status: Building
+- Design: none
+
+## Problem
+
+An asset is internet-facing when its exposure is public or a source reached it from the internet. Lists,
+filters, the page of a finding and the AI use this rule. The priority class used only the first half, so a
+finding could read "reachable from the internet" and still be ranked as not reachable. Solved when the class
+follows the same rule, and the change of rule is fair to the people who get the work.
+
+## Requirements
+
+- **R1.** A finding on an internet-facing asset is reachable for its priority class, whatever the exposure says.
+  Attack paths and threat paths count as before. A class can only become more urgent by this rule.
+- **R2.** When only the second half of the rule decides, the reason of the class says so in words.
+- **R3.** An asset that is reached, or no longer reached, from the internet has its open findings ranked again
+  at once, like any other input of the class.
+- **R4.** This is version 3 of the priority model. Every open finding is ranked again once, in the background.
+  Closed findings, classes set by hand and past reports do not change.
+- **R5.** A finding that has a due date keeps the earlier of that date and the day of the change plus the days
+  of its new class. A due date that has passed stays.
+- **R6.** A finding that was recorded before the change and has no due date gets one counted from the day of the
+  change, not from its first detection, so a new model never hands out a date that has passed. The known
+  exploited cap counts from the same day. A finding recorded after the change counts from its detection, as before.
+- **R7.** A new model sends one summary per organization and no message per finding, moves to P0 included.
+  A summary with a new P0 is critical. It is sent when every open finding of the organization has been
+  ranked by the new model, or one hour after the last one when some cannot be ranked.
+- **R8.** An asset that waited in the queue for another reason when the model changed is part of the change:
+  R5 to R7 hold for it too.
+- **R9.** The upgrade says before it changes anything how many open findings will move from which class to
+  which, in how many organizations. It reads only, names nobody, has a time limit, and never stops the
+  upgrade: when it cannot count, it says that.
+- **R10.** The risk scoring settings page shows an administrator what the last change of the model did: when, how
+  many findings moved up, to P0 and down, how many due dates moved, and up to 20 assets that caused it, most urgent
+  first, with their total. The moves are counted for the whole organization; an asset outside the reader's data scope
+  is neither named nor counted.
+
+## Acceptance scenarios
+
+1. **Reached, marked private** (R1, R2): critical finding, private asset with the reached flag. P1, and the
+   reason adds "the asset was reached from the internet". Without the flag it stays P2.
+2. **Known exploited, reached** (R1): P0. The same finding with a tested control goes one level lower, as before.
+3. **Flag changes** (R3): setting or clearing the flag queues the asset; writing the same value does not.
+4. **Due date ahead** (R5): 20 days left, moves to P1 (5 days): due in 5 days. 3 days left: stays.
+5. **No due date, detected 60 days ago** (R6): moves to P1 by the new model: due 5 days from now. The same finding
+   in a run that is not a model change: counted from detection. Recorded after the change: from detection.
+6. **200 findings become P0** (R7): one message, critical, with the number 200.
+7. **Two workers, or a queue that was not empty** (R7, R8): still one message, with all counts.
+8. **An asset that cannot be ranked** (R7): the summary goes out after an hour.
+9. **Old schema, no rights or timeout** (R9): the upgrade says that it could not count and goes on.
+10. **Reader with a narrow scope, reader of another organization** (R10): only their assets; nothing.
+
+## Test map
+
+| Requirement | Test |
+|---|---|
+| R1, R2 | `TestClassify_ReachedFromInternet` |
+| R3 | `TestPriorityQueue_InternetFlagQueuesAsset` |
+| R4, R8 | `TestScoringModelChange_ClaimMarksOldFindings` |
+| R5, R6 | `TestApplyBatch_ModelChange` |
+| R7 | `TestModelChange_OneSummary`, `TestScoringModelChange_SummaryWaitsForAll` |
+| R9 | `TestUpgradeNotice` |
+| R10 | `TestScoringChangeAssets`, `last-model-change-section.test.tsx` |
+
+## Not in this change
+
+A preview period before the new model applies. The grade of the attack surface.

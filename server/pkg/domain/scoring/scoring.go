@@ -34,7 +34,7 @@ const (
 // background. No migration is needed.
 const (
 	RiskModelVersion     = 2
-	PriorityModelVersion = 2
+	PriorityModelVersion = 3
 )
 
 // ModelVersion returns this build's model version for a kind.
@@ -50,7 +50,7 @@ func ModelSummary(k Kind) string {
 	if k == KindAssetRisk {
 		return "Likelihood and impact asset risk model"
 	}
-	return "Priority classification P0 to P3 with the exploitation floor: a known-exploited (KEV) or validated finding is at least P1 after controls, AI triage and tenant rules"
+	return "An asset that was reached from the internet counts as reachable for the priority of its findings, whatever its exposure says"
 }
 
 // Kinds lists every kind.
@@ -86,6 +86,29 @@ type QueueItem struct {
 	ScoringChangeID *int64
 	// EnqueuedAt is when the asset was queued: its place in the queue.
 	EnqueuedAt time.Time
+	// Model is set when the asset has an open finding from before this
+	// build's model that the model has not ranked yet, whatever queued it.
+	Model *ModelChange
+}
+
+// ModelChange is a platform model version: its scoring change and when it
+// was registered.
+type ModelChange struct {
+	ID int64
+	At time.Time
+}
+
+type modelChangeKey struct{}
+
+// WithModelChange marks a recompute caused by a new platform model.
+func WithModelChange(ctx context.Context, c ModelChange) context.Context {
+	return context.WithValue(ctx, modelChangeKey{}, c)
+}
+
+// ModelChangeFrom returns the platform model change behind a recompute.
+func ModelChangeFrom(ctx context.Context) (ModelChange, bool) {
+	c, ok := ctx.Value(modelChangeKey{}).(ModelChange)
+	return c, ok
 }
 
 // QueueStats is the depth of the queue and the age of its oldest due row.
@@ -166,3 +189,25 @@ type PriorityQueue interface {
 // SummarySender sends one scoring change summary inside tx (the transaction
 // that marks it notified), typically by writing a notification outbox row.
 type SummarySender func(ctx context.Context, tx *sql.Tx, s ChangeSummary) error
+
+// LastModelChange is what the newest priority model did to an organization's
+// open findings.
+type LastModelChange struct {
+	At time.Time
+	// Finished: every finding is ranked and the summary is out.
+	Finished bool
+	ChangeImpact
+	// Assets caused it, most urgent first: reached from the internet, not
+	// public, with open findings. AssetsTotal counts those past the list too.
+	// Both hold only what the caller may see.
+	Assets      []ModelChangeAsset
+	AssetsTotal int
+}
+
+// ModelChangeAsset is one asset behind a model change.
+type ModelChangeAsset struct {
+	ID           shared.ID
+	Name         string
+	Class        string // the most urgent class of its open findings
+	OpenFindings int
+}

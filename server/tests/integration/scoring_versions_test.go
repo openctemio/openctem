@@ -501,3 +501,190 @@ func TestScoringVersions_SavePrioritiesBatch(t *testing.T) {
 		t.Fatalf("cross-tenant batch wrote %d rows (err %v)", n, err)
 	}
 }
+
+// newModel registers this build's platform model and returns its change.
+func (fx scoringFixture) newModel(t *testing.T) int64 {
+	t.Helper()
+	if err := fx.scoring.RegisterModels(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	var id int64
+	if err := fx.db.QueryRow(`SELECT id FROM scoring_changes WHERE kind = 'finding_priority' AND source = 'platform_model' AND model_version = $1`,
+		scoring.PriorityModelVersion).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+// before makes the findings older than the model and not ranked by it.
+func (fx scoringFixture) before(t *testing.T, tid shared.ID, ids ...shared.ID) {
+	t.Helper()
+	for _, id := range ids {
+		if _, err := fx.db.Exec(`UPDATE findings SET created_at = now() - interval '60 days', priority_version = 0 WHERE tenant_id = $1 AND id = $2`, tid.String(), id.String()); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// Whatever queued the asset: a finding from before the model that the model
+// has not ranked makes the pass part of the change.
+func TestScoringModelChange_ClaimMarksOldFindings(t *testing.T) {
+	fx := newScoringFixture(t)
+	id := fx.newModel(t)
+	tid := fx.newTenant(t)
+	old, ranked, fresh := fx.newAsset(t, tid, "old"), fx.newAsset(t, tid, "ranked"), fx.newAsset(t, tid, "fresh")
+	fOld := fx.newFinding(t, tid, old, vulnerability.SeverityHigh, "old")
+	fRanked := fx.newFinding(t, tid, ranked, vulnerability.SeverityHigh, "ranked")
+	fx.newFinding(t, tid, fresh, vulnerability.SeverityHigh, "fresh")
+	fx.before(t, tid, fOld, fRanked)
+	if _, err := fx.db.Exec(`UPDATE findings SET priority_version = $2 WHERE id = $1`, fRanked.String(), id); err != nil {
+		t.Fatal(err)
+	}
+	if err := fx.scoring.EnqueueAssets(t.Context(), tid, []shared.ID{old, ranked, fresh}, scoring.ReasonAssetChange); err != nil {
+		t.Fatal(err)
+	}
+	got := map[shared.ID]*scoring.ModelChange{}
+	for range 50 {
+		items, err := fx.scoring.Claim(t.Context(), 200, 200)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(items) == 0 {
+			break
+		}
+		for _, it := range items {
+			got[it.AssetID] = it.Model
+		}
+	}
+	if got[old] == nil || got[old].ID != id || got[old].At.IsZero() {
+		t.Errorf("old finding: %+v, want change %d", got[old], id)
+	}
+	if got[ranked] != nil || got[fresh] != nil {
+		t.Errorf("already ranked %+v, recorded after %+v, want neither", got[ranked], got[fresh])
+	}
+}
+
+// One summary: it waits for every open finding, not only for the queue, which is
+// empty while another worker still holds the last assets.
+func TestScoringModelChange_SummaryWaitsForAll(t *testing.T) {
+	fx := newScoringFixture(t)
+	id := fx.newModel(t)
+	tid := fx.newTenant(t)
+	a, b := fx.newAsset(t, tid, "a"), fx.newAsset(t, tid, "b")
+	fa := fx.newFinding(t, tid, a, vulnerability.SeverityHigh, "a")
+	fb := fx.newFinding(t, tid, b, vulnerability.SeverityHigh, "b")
+	fx.before(t, tid, fa, fb)
+	if _, err := fx.db.Exec(`DELETE FROM finding_priority_queue WHERE tenant_id = $1`, tid.String()); err != nil {
+		t.Fatal(err)
+	}
+	sent := func() (out []scoring.ChangeSummary) {
+		t.Helper()
+		if _, err := fx.scoring.ClaimDrainedSummaries(t.Context(), 500, func(_ context.Context, _ *sql.Tx, s scoring.ChangeSummary) error {
+			if s.TenantID == tid {
+				out = append(out, s)
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	rank := func(f shared.ID) {
+		t.Helper()
+		if err := fx.scoring.RecordImpact(t.Context(), tid, id, scoring.ChangeImpact{Checked: 1, Changed: 1, Raised: 1, RaisedToP0: 1}); err != nil {
+			t.Fatal(err)
+		}
+		if err := fx.scoring.StampVersion(t.Context(), tid, []shared.ID{f}, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rank(fa)
+	if got := sent(); len(got) != 0 {
+		t.Fatalf("sent %+v while a finding waits", got)
+	}
+	rank(fb)
+	if got := sent(); len(got) != 1 || got[0].RaisedToP0 != 2 {
+		t.Fatalf("sent %+v, want one with 2 new P0", got)
+	}
+	// A finding that cannot be ranked holds the summary for an hour, not for ever.
+	fx.before(t, tid, fa)
+	if err := fx.scoring.RecordImpact(t.Context(), tid, id, scoring.ChangeImpact{Checked: 1, Changed: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if got := sent(); len(got) != 0 {
+		t.Fatalf("sent %+v at once", got)
+	}
+	if _, err := fx.db.Exec(`UPDATE scoring_change_impacts SET updated_at = now() - interval '61 minutes' WHERE tenant_id = $1`, tid.String()); err != nil {
+		t.Fatal(err)
+	}
+	if got := sent(); len(got) != 1 {
+		t.Fatalf("sent %+v after an hour, want one", got)
+	}
+}
+
+func TestPriorityQueue_InternetFlagQueuesAsset(t *testing.T) {
+	fx := newScoringFixture(t)
+	tid := fx.newTenant(t)
+	a := fx.newAsset(t, tid, "flag")
+	fx.newFinding(t, tid, a, vulnerability.SeverityHigh, "flag")
+	for _, step := range []struct {
+		value, queued bool
+	}{{true, true}, {true, false}, {false, true}} {
+		if _, err := fx.db.Exec(`DELETE FROM finding_priority_queue WHERE asset_id = $1`, a.String()); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := fx.db.Exec(`UPDATE assets SET is_internet_accessible = $2 WHERE id = $1`, a.String(), step.value); err != nil {
+			t.Fatal(err)
+		}
+		if got := fx.queued(t, a); got != step.queued {
+			t.Errorf("set to %v: queued %v, want %v", step.value, got, step.queued)
+		}
+	}
+}
+
+// What the last model change did, with the assets behind it: only live ones
+// that were reached and are not public, and only those the reader may see.
+func TestScoringChangeAssets(t *testing.T) {
+	fx := newScoringFixture(t)
+	id := fx.newModel(t)
+	tid, other := fx.newTenant(t), fx.newTenant(t)
+	if c, err := fx.scoring.LastModelChange(t.Context(), tid, nil); err != nil || c != nil {
+		t.Fatalf("before any change: %+v, %v", c, err)
+	}
+	set := func(name, exposure string, reached bool, classes ...string) shared.ID {
+		t.Helper()
+		a := fx.newAsset(t, tid, name)
+		for i, class := range classes {
+			f := fx.newFinding(t, tid, a, vulnerability.SeverityHigh, fmt.Sprint(name, i))
+			if _, err := fx.db.Exec(`UPDATE findings SET priority_class = $2 WHERE id = $1`, f.String(), class); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := fx.db.Exec(`UPDATE assets SET exposure = $2, is_internet_accessible = $3 WHERE id = $1`, a.String(), exposure, reached); err != nil {
+			t.Fatal(err)
+		}
+		return a
+	}
+	p1, p0 := set("late", "private", true, "P1", "P2"), set("urgent", "isolated", true, "P0")
+	set("public", "public", true, "P0")
+	set("unreached", "private", false, "P0")
+	set("clean", "private", true)
+	if err := fx.scoring.RecordImpact(t.Context(), tid, id, scoring.ChangeImpact{Checked: 9, Changed: 2, Raised: 2, RaisedToP0: 1}); err != nil {
+		t.Fatal(err)
+	}
+	c, err := fx.scoring.LastModelChange(t.Context(), tid, nil)
+	if err != nil || c == nil {
+		t.Fatal(c, err)
+	}
+	if c.Finished || c.Raised != 2 || c.RaisedToP0 != 1 || c.AssetsTotal != 2 || len(c.Assets) != 2 ||
+		c.Assets[0].ID != p0 || c.Assets[0].Class != "P0" || c.Assets[1].ID != p1 || c.Assets[1].OpenFindings != 2 {
+		t.Errorf("change %+v", c)
+	}
+	narrow := &shared.DataScope{TenantID: tid, UserID: shared.NewID()} // no asset is theirs
+	if c, err = fx.scoring.LastModelChange(t.Context(), tid, narrow); err != nil || c == nil || c.Raised != 2 || c.AssetsTotal != 0 || len(c.Assets) != 0 {
+		t.Errorf("a reader without assets gets %+v, %v", c, err)
+	}
+	if c, err := fx.scoring.LastModelChange(t.Context(), other, nil); err != nil || c != nil {
+		t.Errorf("another organization gets %+v, %v", c, err)
+	}
+}

@@ -1879,6 +1879,7 @@
   "findings.priorityReason.raisedByControlPlane": "Criticality raised to {criticality}: it controls {name}",
   "findings.priorityReason.raisedByService": "Criticality raised to {criticality} by the business service {name}",
   "findings.priorityReason.raisedByUnit": "Criticality raised to {criticality} by the business unit {name}",
+  "findings.priorityReason.reachedFromInternet": "The asset was reached from the internet",
   "findings.priorityReason.severityInternalOnly": "{severity} severity; reachable on internal networks only, not from the internet",
   "findings.priorityReason.severityNotReachable": "{severity} severity, but not reachable by an attacker",
   "findings.priorityReason.severityOpportunistic": "{severity} severity; fix when convenient",

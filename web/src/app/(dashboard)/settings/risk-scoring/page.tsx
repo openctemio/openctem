@@ -20,6 +20,7 @@ import type {
   RiskScoringPreviewResponse,
   RiskScoringSettings,
 } from '@/features/organization/types/settings.types'
+import { LastModelChangeSection } from '@/features/organization/components/last-model-change-section'
 import { ScoringImpactDialog } from '@/features/organization/components/scoring-impact-dialog'
 import {
   CompositionSection,
@@ -205,6 +206,7 @@ export default function ScoringConfigurationPage() {
 
   return (
     <SettingsPage title={title} description={description}>
+      <LastModelChangeSection tenantId={tenantId} />
       {presets && presets.length > 0 && (
         <PresetsSection presets={presets} current={config.preset} onSelect={onPreset} />
       )}
