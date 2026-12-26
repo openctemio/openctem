@@ -144,6 +144,8 @@
   "serverText.coverage.readiness.tool_not_allowed": "chính sách của các sensor không cho phép công cụ này",
   "serverText.coverage.unreachable.body": "{count} tài sản không phản hồi {capability} từ các sensor của bạn; chúng sẽ được kiểm tra lại với khoảng cách giãn dần. {action}",
   "serverText.coverage.unreachable.title": "Độ phủ: không kết nối được mục tiêu của {capability}",
+  "serverText.credentials.reveal_limit.body": "Một người đã mở xem {limit} mật khẩu bị lộ trong {minutes} phút và bị dừng lại. Nhật ký kiểm toán ghi rõ ai và tài khoản nào.",
+  "serverText.credentials.reveal_limit.title": "Nhiều mật khẩu bị lộ đã được mở xem",
   "serverText.easm.digest.body": "{lines}",
   "serverText.easm.digest.change.cert_changed": "- chứng chỉ mới: {name}",
   "serverText.easm.digest.change.cert_expiring": "- chứng chỉ sắp hết hạn: {name}",

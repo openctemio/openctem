@@ -1272,6 +1272,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	// are read (list / by-id / related / by-identity).
 	if handlers.CredentialImport != nil {
 		handlers.CredentialImport.SetAuditService(svc.Audit)
+		handlers.CredentialImport.SetRevealLimit(svc.CredentialReveals, svc.CredentialRevealNotices, svc.Tenant)
 	}
 
 	if svc.AccessRequest != nil {

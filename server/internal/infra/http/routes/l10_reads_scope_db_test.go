@@ -23,6 +23,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/accesscontrol"
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	"github.com/openctemio/openctem/server/internal/app/auth/domainverify"
 	"github.com/openctemio/openctem/server/internal/app/datascope"
 	"github.com/openctemio/openctem/server/internal/app/finding"
 	"github.com/openctemio/openctem/server/internal/app/integration"
@@ -110,6 +111,8 @@ func newL10Harness(t *testing.T) *l10Harness {
 	pass := Middleware(func(next http.Handler) http.Handler { return next })
 	credH := handler.NewCredentialImportHandler(credSvc, validator.New(), log)
 	credH.SetAuditService(auditapp.NewAuditService(postgres.NewAuditRepository(db), log))
+	credH.SetRevealLimit(domainverify.NewWindowLimiter(integration.MaxRevealsPerPerson, integration.RevealWindow),
+		domainverify.NewWindowLimiter(1, integration.RevealWindow), nil)
 	// Not about step-up (reveal needs it): every session is fresh.
 	withStepUpChecker(t, alwaysSteppedUp{})
 	registerCredentialRoutes(router, credH, auth, nil, pass)

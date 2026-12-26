@@ -828,6 +828,10 @@ type Services struct {
 	DomainExpiry     *domainexpiry.Service
 	EASMSweep        *easmapp.SweepService
 	CredentialImport *integration.CredentialImportService
+	// How many leaked values one person may show, and how often the
+	// administrators are told about it.
+	CredentialReveals       *redisPersonLimiter
+	CredentialRevealNotices *redisPersonLimiter
 
 	// Components & Branches
 	Component      *asset.ComponentService
@@ -1866,6 +1870,8 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// kept (fail closed).
 	secretStorage := leakedsecretpolicy.NewResolver(s.LeakedSecretPolicy, repos.Tenant, log)
 	s.CredentialImport.SetStoragePolicy(secretStorage)
+	s.CredentialReveals = newPersonLimiter(deps.RedisClient, "credential_reveal", integration.MaxRevealsPerPerson, integration.RevealWindow, log)
+	s.CredentialRevealNotices = newPersonLimiter(deps.RedisClient, "credential_reveal_notice", 1, integration.RevealWindow, log)
 	s.Exposure.SetStoragePolicy(secretStorage)
 
 	// Initialize dashboard service
@@ -4802,6 +4808,32 @@ func (l *redisVerifyLimiter) Allow(ctx context.Context, tenantID shared.ID) (boo
 		return l.fallback.Allow(ctx, tenantID)
 	}
 	return res.Allowed, nil
+}
+
+// redisPersonLimiter counts what one person does in Redis, and in-process when
+// there is no Redis or it fails (never unlimited).
+type redisPersonLimiter struct {
+	rl       *redis.RateLimiter
+	fallback *domainverify.WindowLimiter
+}
+
+func newPersonLimiter(client *redis.Client, name string, limit int, window time.Duration, log *logger.Logger) *redisPersonLimiter {
+	l := &redisPersonLimiter{fallback: domainverify.NewWindowLimiter(limit, window)}
+	if client != nil {
+		if rl, err := redis.NewRateLimiter(client, name, limit, window, log); err == nil {
+			l.rl = rl
+		}
+	}
+	return l
+}
+
+func (l *redisPersonLimiter) Allow(ctx context.Context, userID shared.ID) (bool, error) {
+	if l.rl != nil {
+		if res, err := l.rl.Allow(ctx, "user:"+userID.String()); err == nil && res != nil {
+			return res.Allowed, nil
+		}
+	}
+	return l.fallback.Allow(ctx, userID)
 }
 
 // easmRecheck is the default re-check window of the EASM sweeps for an
