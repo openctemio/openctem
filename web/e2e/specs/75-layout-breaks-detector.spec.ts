@@ -104,6 +104,25 @@ test.describe('layout-break detector: phone title row', { tag: ['@phone', '@shel
     )
   })
 
+  test('looks at the end of a lead row, not at the info button beside its name', async ({
+    page: p,
+  }) => {
+    const lead = (end: string) => `<!doctype html><html><body><main style="width:358px">
+  <div data-slot="page-lead" style="display:flex;justify-content:space-between;width:358px">
+    <div data-slot="page-lead-start" style="display:flex"><h2 style="margin:0">Overview</h2>
+      <button aria-label="About this page" style="width:36px;height:36px"></button></div>
+    ${end}</div></main></body></html>`
+    await p.setViewportSize({ width: 390, height: 844 })
+    await p.setContent(lead(''))
+    expect((await findBreaks(p)).lopsided).toEqual([])
+    await p.setContent(
+      lead(
+        '<div data-slot="page-lead-end"><button aria-label="Refresh" style="width:36px;height:36px"></button></div>'
+      )
+    )
+    expect((await findBreaks(p)).lopsided.join('\n')).toMatch(/one icon control alone: "Refresh"/)
+  })
+
   test('is quiet for a labelled main action', async ({ page: p }) => {
     await p.setViewportSize({ width: 390, height: 844 })
     await p.setContent(row('<button style="height:36px">Add asset</button>'))

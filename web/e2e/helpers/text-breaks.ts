@@ -763,7 +763,13 @@ export async function findBreaks(
           // A phone title row whose one control is an icon (Refresh) standing
           // alone at its end: it belongs in the toolbar's end (a list's "..." menu included).
           if (innerWidth < 768) {
-            const ctrls = Array.from(row.querySelectorAll('button,a[href],[role=button]')).filter(
+            // A lead row's info button stands beside the name, not at the end.
+            const end = row.matches('[data-slot="page-lead"]')
+              ? row.querySelector('[data-slot="page-lead-end"]')
+              : row
+            const ctrls = Array.from(
+              end?.querySelectorAll('button,a[href],[role=button]') ?? []
+            ).filter(
               (c) =>
                 shown(c) &&
                 !hiddenByAncestor(c) &&
