@@ -21,6 +21,9 @@ import (
 	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
+// answerNext is the field of a tool answer that says what happens next.
+const answerNext = "next"
+
 const (
 	maxFixFindings   = 200
 	maxFixNoteLen    = 2000
@@ -168,7 +171,7 @@ func (h *MCPHandler) prepareReportFix(ctx context.Context, tenantID string, raw 
 			if len(examples) == fixExamples {
 				break
 			}
-			examples = append(examples, map[string]any{"id": id, "title": safetext.SingleLine(byID[id].Title(), maxFixTitleRunes), summaryParamSeverity: s.String()})
+			examples = append(examples, map[string]any{"id": id, recordTitleField: safetext.SingleLine(byID[id].Title(), maxFixTitleRunes), summaryParamSeverity: s.String()})
 		}
 	}
 	return fmt.Sprintf("Say that %d finding(s) are fixed:\n\n%s", len(a.FindingIDs), a.text()),
@@ -194,12 +197,12 @@ func (h *MCPHandler) toolReportFix(ctx context.Context, tenantID string, raw jso
 	}
 	h.tellPerson(ctx, res.Updated, 0)
 	out := map[string]any{
-		"status": "done", "reported": res.Updated, "finding_status": vulnerability.FindingStatusFixApplied.String(),
-		"next": "The findings stay open until a check or a person confirms the fix.",
+		argStatus: "done", "reported": res.Updated, "finding_status": vulnerability.FindingStatusFixApplied.String(),
+		answerNext: "The findings stay open until a check or a person confirms the fix.",
 	}
 	if left := len(a.FindingIDs) - res.Updated; left > 0 {
 		out["not_reported"] = left
-		out["next"] = "Some findings changed while this ran and were not reported; read them again."
+		out[answerNext] = "Some findings changed while this ran and were not reported; read them again."
 	}
 	if len(a.FindingIDs) == 1 {
 		out[fieldURL] = h.consoleURL("/findings/"+a.FindingIDs[0], tenantID)

@@ -321,7 +321,7 @@ func TestMCP_AReportedFixWaitsForThePerson(t *testing.T) {
 	args := map[string]any{"finding_ids": []string{one, two}, "note": "patched", "commit": "abcdef1"}
 	untouched := func(when string) {
 		t.Helper()
-		if r.statusOf(one)+r.statusOf(two) != "in_progressin_progress" || len(checks.ids) != 0 || r.ticketJobs(one) != "0" {
+		if r.statusOf(one) != "in_progress" || r.statusOf(two) != "in_progress" || len(checks.ids) != 0 || r.ticketJobs(one) != "0" {
 			t.Fatalf("%s: %s, %s, %d checks, %s ticket updates", when, r.statusOf(one), r.statusOf(two), len(checks.ids), r.ticketJobs(one))
 		}
 	}

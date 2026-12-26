@@ -305,9 +305,9 @@ func (h *MCPHandler) confirmationStatus(ctx context.Context, id string) (any, er
 	switch status {
 	case string(mcpoauth.ConfirmationPending):
 		out["poll_after_seconds"] = pollConfirmationSeconds
-		out["next"] = "The user has not decided yet. Nothing has changed."
+		out[answerNext] = "The user has not decided yet. Nothing has changed."
 	case string(mcpoauth.ConfirmationApproved):
-		out["next"] = "Call " + c.Tool + " again with the same arguments and confirmation_id. Nothing has changed yet."
+		out[answerNext] = "Call " + c.Tool + " again with the same arguments and confirmation_id. Nothing has changed yet."
 	}
 	return out, nil
 }
