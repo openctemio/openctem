@@ -88,6 +88,8 @@ func TestFederatedHandlersUseTheTable(t *testing.T) {
 		"unverified at idp":   {auth.ErrEmailUnverifiedAtIDP, "EMAIL_UNVERIFIED_AT_IDP"},
 		"invalid id token":    {auth.ErrSSOInvalidIDToken, "SSO_INVALID_ID_TOKEN"},
 		"no email":            {auth.ErrSSONoEmail, "SSO_NO_EMAIL"},
+		"not fresh":           {errors.Join(auth.ErrSSONotFresh, auth.ErrSSOInvalidIDToken), "SSO_SIGN_IN_NOT_FRESH"},
+		"link, other address": {auth.ErrSSOLinkOtherAddress, "SSO_LINK_OTHER_ADDRESS"},
 		"registration closed": {auth.ErrSSORegistrationDisabled, "SSO_REGISTRATION_DISABLED"},
 	} {
 		t.Run(name, func(t *testing.T) {

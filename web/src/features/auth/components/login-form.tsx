@@ -52,6 +52,7 @@ import {
   type LoginResult,
   type LoginTenant,
   type MfaPurpose,
+  endCurrentSessionAction,
 } from '../actions/local-auth-actions'
 import { PendingDeletionDialog } from './pending-deletion-dialog'
 import { MfaStep } from './mfa-step'
@@ -421,9 +422,12 @@ export function LoginForm({
    * address (the SAML service redirects on to the identity provider and,
    * after the assertion, back into the app).
    */
-  function handleSAMLLogin(connection: string) {
+  async function handleSAMLLogin(connection: string) {
     startAttempt()
     setLoadingSSOProvider('saml')
+    // The answer goes to the API, past this app: the session that is being
+    // confirmed ends here, before leaving.
+    if (reauth) await endCurrentSessionAction().catch(() => undefined)
     // A backend address (not a Next.js page): a full-page visit is required.
     const query = [reauth && 'reauth=1', viaInvitation && 'return=invitation']
       .filter(Boolean)
