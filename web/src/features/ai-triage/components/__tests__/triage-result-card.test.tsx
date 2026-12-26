@@ -45,6 +45,25 @@ describe('TriageResultCard', () => {
     expect(vi).toHaveProperty([key])
   })
 
+  it('says that the AI was asked with older information, in both languages', () => {
+    const { rerender } = render(<TriageResultCard result={result} />)
+    expect(screen.queryByText(/older information/)).toBeNull()
+    rerender(<TriageResultCard result={{ ...result, olderInformation: true }} />)
+    expect(screen.getByText(en['findings.aiTriage.olderInformation'])).toBeInTheDocument()
+    expect(vi).toHaveProperty(['findings.aiTriage.olderInformation'])
+  })
+
+  it.each([
+    [['known_exploited'], 'known_exploited'],
+    [['internet_reachable'], 'internet_reachable'],
+    [['known_exploited', 'internet_reachable'], 'both'],
+  ])('says why a lower severity waits for a person (%s)', (why, name) => {
+    const key = `findings.aiTriage.lowerSeverity.${name}`
+    render(<TriageResultCard result={{ ...result, severityNeedsPerson: why }} />)
+    expect(screen.getByText((en as Record<string, string>)[key])).toBeInTheDocument()
+    expect(vi).toHaveProperty([key])
+  })
+
   it('shows the one answer with its evidence, and no second figure beside it', () => {
     render(
       <TriageResultCard

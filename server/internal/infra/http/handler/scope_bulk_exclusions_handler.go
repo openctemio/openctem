@@ -56,6 +56,9 @@ type BulkScopeExclusionResult struct {
 	// NeedsFullAccess: the exclusion waits for approval by somebody with
 	// access to all assets.
 	NeedsFullAccess bool `json:"needs_full_access,omitempty"`
+	// HiddenAddress: it waits because it also covers an asset on an address of
+	// the name that the caller cannot see.
+	HiddenAddress bool `json:"hidden_address,omitempty"`
 }
 
 // BulkCreateScopeExclusionsResponse lists every item's result and the counts.
@@ -106,7 +109,7 @@ func (h *ScopeHandler) BulkCreateExclusions(w http.ResponseWriter, r *http.Reque
 		case o.Err == nil:
 			res.Result, res.ID, res.Status = BulkScopeResultCreated, o.Exclusion.ID().String(), o.Exclusion.Status().String()
 			res.ExclusionType, res.Pattern = o.Exclusion.ExclusionType().String(), o.Exclusion.Pattern()
-			res.NeedsFullAccess = waits[res.ID]
+			res.NeedsFullAccess, res.HiddenAddress = waits[res.ID].Waits, waits[res.ID].HiddenAddress
 			h.auditExclusion(r, audit.ActionScopeExclusionCreated, res.ID, nil, o.Exclusion)
 			out.Created++
 		default:
@@ -131,7 +134,7 @@ func (h *ScopeHandler) BulkCreateExclusions(w http.ResponseWriter, r *http.Reque
 
 // bulkExclusionsWait answers, by id, which added exclusions wait for somebody
 // with access to all assets.
-func (h *ScopeHandler) bulkExclusionsWait(r *http.Request, outcomes []scope.BulkExclusionOutcome) map[string]bool {
+func (h *ScopeHandler) bulkExclusionsWait(r *http.Request, outcomes []scope.BulkExclusionOutcome) map[string]scope.ExclusionWait {
 	added := make([]*scopedom.Exclusion, 0, len(outcomes))
 	for _, o := range outcomes {
 		if o.Err == nil {
@@ -143,7 +146,7 @@ func (h *ScopeHandler) bulkExclusionsWait(r *http.Request, outcomes []scope.Bulk
 		h.logger.Warn("scope exclusion approval", "error", logger.SanitizeError(err))
 		return nil
 	}
-	out := make(map[string]bool, len(added))
+	out := make(map[string]scope.ExclusionWait, len(added))
 	for i, e := range added {
 		out[e.ID().String()] = waits[i]
 	}
@@ -180,6 +183,9 @@ type ScopeExclusionPreviewItem struct {
 	// for approval by somebody with access to all assets, because the caller
 	// does not see every asset it matches, or it matches none.
 	ClosingWaits bool `json:"closing_waits,omitempty"`
+	// HiddenAddress: it would wait because it also covers an asset on an
+	// address of the name that the caller cannot see.
+	HiddenAddress bool `json:"hidden_address,omitempty"`
 	// ResolvingNames is, for an address, range or CIDR, how many of the
 	// caller's visible names resolve to a dedicated address inside it: the
 	// exclusion stops scanning them too. ResolvingSample lists up to ten.
@@ -254,7 +260,7 @@ func previewItem(p scope.ExclusionPreview) ScopeExclusionPreviewItem {
 		Matched: p.Match.Matched, Sample: p.Match.Sample, OpenFindings: p.Match.OpenFindings,
 		CriticalFindings:       p.Match.CriticalFindings,
 		KeptOpenFindings:       p.Match.KeptOpenFindings,
-		ClosingNeedsFullAccess: p.ClosingNeedsFullAccess, ClosingWaits: p.ClosingWaits}
+		ClosingNeedsFullAccess: p.ClosingNeedsFullAccess, ClosingWaits: p.ClosingWaits, HiddenAddress: p.HiddenAddress}
 	if item.Sample == nil {
 		item.Sample = []string{}
 	}

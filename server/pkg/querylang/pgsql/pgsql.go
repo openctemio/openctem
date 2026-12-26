@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
 	"github.com/openctemio/openctem/server/pkg/querylang"
 )
@@ -30,8 +31,11 @@ type binding struct {
 	exprs map[string]string
 }
 
-func findingAsset(col string) string {
-	return "(SELECT a." + col + " FROM assets a WHERE a.tenant_id = {tenant} AND a.id = findings.asset_id)"
+func findingAsset(col string) string { return findingAssetExpr("a." + col) }
+
+// findingAssetExpr is an expression on the finding's assets row, aliased a.
+func findingAssetExpr(expr string) string {
+	return "(SELECT " + expr + " FROM assets a WHERE a.tenant_id = {tenant} AND a.id = findings.asset_id)"
 }
 
 var bindings = map[string]binding{
@@ -40,13 +44,13 @@ var bindings = map[string]binding{
 		"asset.criticality":     findingAsset("criticality"),
 		"asset.environment":     findingAsset("environment"),
 		"asset.exposure":        findingAsset("exposure"),
-		"asset.internet_facing": "COALESCE(" + findingAsset("is_internet_accessible") + ", FALSE)",
+		"asset.internet_facing": "COALESCE(" + findingAssetExpr(asset.InternetFacingSQL("a")) + ", FALSE)",
 		"asset.crown_jewel":     "COALESCE(" + findingAsset("is_crown_jewel") + ", FALSE)",
 		"observation":           "findings.observation_state",
 		"validation":            "findings.validation_outcome",
 	}},
 	"assets": {table: "assets", exprs: map[string]string{
-		"internet_facing": "COALESCE(assets.is_internet_accessible, FALSE)",
+		"internet_facing": asset.InternetFacingSQL("assets"),
 		"crown_jewel":     "COALESCE(assets.is_crown_jewel, FALSE)",
 	}},
 }

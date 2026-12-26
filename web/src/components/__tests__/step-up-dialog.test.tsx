@@ -3,9 +3,11 @@ import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 const endSession = vi.hoisted(() => vi.fn())
+const signInAgain = vi.hoisted(() => vi.fn())
 vi.mock('@/stores/auth-store', async (orig) => ({
   ...(await orig<typeof import('@/stores/auth-store')>()),
   endSessionAndSignIn: endSession,
+  signInAgainAtProvider: signInAgain,
 }))
 
 import { StepUpDialogHost } from '../step-up-dialog'
@@ -23,6 +25,7 @@ describe('StepUpDialogHost', () => {
   beforeEach(() => {
     vi.stubGlobal('fetch', fetchMock)
     endSession.mockReset()
+    signInAgain.mockReset()
   })
   afterEach(() => {
     vi.unstubAllGlobals()
@@ -190,9 +193,9 @@ describe('StepUpDialogHost', () => {
       void requestStepUp()
     })
     await user.click(await screen.findByRole('button', { name: 'Sign in again' }))
-    await waitFor(() => expect(endSession).toHaveBeenCalledTimes(1))
-    // The identity provider must authenticate the user again, not reuse its session.
-    expect(endSession).toHaveBeenCalledWith(expect.any(String), { reauth: true })
+    await waitFor(() => expect(signInAgain).toHaveBeenCalledTimes(1))
+    // The session stays until the identity provider has confirmed the person.
+    expect(endSession).not.toHaveBeenCalled()
     expect(stepUpCalls()).toHaveLength(0)
   })
 })
