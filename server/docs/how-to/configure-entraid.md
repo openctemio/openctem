@@ -19,6 +19,10 @@ platform holds only Entra's public signing certificate(s), no Entra secret.
 **OIDC** (Path B) needs a client secret, stored encrypted. Both admit people
 into one organization; neither can open the platform admin console.
 
+> **People who already have a password here cannot use SAML yet.** New people can.
+> If people of the organization already sign in with a password, choose OIDC: they
+> sign in with it once and link Entra ID under Account > Security.
+
 ### Setup: who does what, where (SAML)
 
 The SP metadata's `validUntil` is the document's freshness (it is regenerated on each download), not an expiry of the integration: Entra copies the entity ID and ACS URL once. The date to watch is the Entra signing certificate, which OpenCTEM warns about.
@@ -679,7 +683,7 @@ Without it the re-sign-in is refused and the user cannot run those actions
 SAML is an alternative to Path B (OIDC) for organization SSO. Setup is an
 exchange of two metadata files; nothing is typed by hand. In the admin console,
 open Organizations > the organization > **Single sign-on** and choose
-**Microsoft Entra ID** (recommended: SAML, no secret to store). The tab shows
+**Microsoft Entra ID** (recommended: SAML, no secret to store; not for people who already have a password). The tab shows
 these steps with their state (a tick when the record shows the step done):
 
 1. **Create the sign-in address.** One click, elevated as **Platform owner**

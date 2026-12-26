@@ -630,8 +630,11 @@ This is how an organization's first owner, created by local sign-up, gets
 the organization's sign-in, and so how "Require single sign-on" becomes
 possible for them (the link counts as their sign-in through the organization's
 identity provider). OIDC providers only (Entra ID, Okta, Google Workspace):
-a SAML connection is listed on the sign-in page but has no link row, because a
-SAML identity binds on its first SAML sign-in.
+a SAML connection is listed on the sign-in page but has no link row. A SAML
+identity binds on its first SAML sign-in only for an account without a
+password; an account with one is refused and cannot link SAML yet, which the
+console's SAML setup says. Plan:
+[link-organization-sign-in.md](../specs/link-organization-sign-in.md).
 
 | Route | Gate |
 |---|---|
@@ -648,10 +651,12 @@ Flow:
    the account is not an active member of (`403 SSO_NOT_A_MEMBER`, also for an
    unknown organization) before the proof is checked.
 2. The start reuses the sign-in authorize step with a fresh authentication
-   (`max_age=0`, `prompt=login` except Google): the same server-side state
+   (`max_age=0`; `prompt=login`, for Google the `claims` parameter naming
+   `auth_time`): the same server-side state
    record (PKCE verifier, nonce, browser-binding hash), plus a link record
    stored next to it under the hash of the state: account, session,
-   organization, provider, redirect URI and the factor that proved the start.
+   organization, provider, redirect URI, the time of the start and the factor
+   that proved it.
 3. The identity provider returns to `/auth/sso/callback/{provider}`, the
    redirect URI the organization already registered. The web sees its link
    intent cookie and hands the code to `/auth/sso/link/{provider}`, which spends
@@ -674,8 +679,17 @@ Flow:
    completion refuses one that has none: a link round trip never signs anyone
    in, and a sign-in round trip never links.
 
-The provider's email does not have to match the account's: the person proved
-both. A password account keeps its own address afterwards: a later sign-in
+After a confirmed new sign-in the provider's email does not have to match the
+account's: the person proved both. **Google** documents no way to ask for a new
+sign-in and returns `auth_time` only to a published and verified app with
+"Session age claims" on. Without a recent `auth_time`, a Google link is
+accepted only when the token was issued after the link started and its verified
+address is the account's own (trimmed and lower case, nothing else folded);
+otherwise `403 SSO_LINK_OTHER_ADDRESS`. The browser may still be signed in at
+Google as somebody else. The audit entry says which it was
+(`provider_sign_in`: `fresh`, or `address matched, not fresh`). A link never
+counts as a confirmation. Every other provider without a recent `auth_time` is
+refused with `403 SSO_SIGN_IN_NOT_FRESH`. A password account keeps its own address afterwards: a later sign-in
 through the organization never rewrites it (`returningFederatedUser`), since
 the address is how the account signs in and recovers its password in every
 organization.

@@ -160,6 +160,14 @@ export function SSOGuidedSetup({ org, canManage, onChanged }: SSOGuidedSetupProp
             </CardTitle>
           </CardHeader>
           <CardContent>
+            {isSamlMethod(method) && (
+              <p className="mb-4 text-body text-muted-foreground">
+                {t(
+                  'admin.ssoSetup.samlPasswords',
+                  'People who already have a password here cannot use SAML yet. New people can. For people with a password, choose OIDC.'
+                )}
+              </p>
+            )}
             <GuidedSteps>
               {isSamlMethod(method) ? (
                 <SamlConfigForm

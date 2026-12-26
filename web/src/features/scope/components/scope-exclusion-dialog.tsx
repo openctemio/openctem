@@ -46,6 +46,7 @@ import {
   useScopeSettingsApi,
 } from '../api/use-scope-api'
 import { scopeDuplicateOf, scopeErrorMessage, type ScopeDuplicate } from '../lib/scope-codes'
+import { exclusionWaitText } from '../lib/change-access'
 import { criticalClosuresOf, previewExclusions } from '@/features/assets/api/triage-api'
 import { SCOPE_EXCLUSION_KINDS, scopeExclusionKindLabel } from '../lib/exclusion-kind'
 import type { ScopeExclusionKind } from '../api/scope-api.types'
@@ -240,10 +241,7 @@ export function ScopeExclusionDialog({
           ? undefined
           : {
               description: ex?.needs_full_access
-                ? t(
-                    'scope.exclusion.waitsFullAccess',
-                    'Waits for approval by someone with access to all assets. Scans still reach it until then.'
-                  )
+                ? exclusionWaitText(t, ex)
                 : t(
                     'scope.exclusion.toastPendingHint',
                     'Scans keep reaching it until the exclusion is approved.'

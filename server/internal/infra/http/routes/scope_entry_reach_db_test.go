@@ -384,11 +384,54 @@ func TestScopeEntryChange_OwnPendingRequest_DB(t *testing.T) {
 			t.Fatalf("it no longer waits for its approval: %s", w.row("scope_targets", id))
 		}
 	})
-	t.Run("never an exclusion", func(t *testing.T) {
+	// An exclusion they requested they take back while it waits: never one that
+	// is or was in effect, never another person's.
+	for _, c := range exclusionCalls() {
+		c.status = "pending"
+		own := func(by policyUser) string {
+			id := w.exclusion("domain", pattern, "pending")
+			w.exec(`UPDATE scope_exclusions SET created_by = $1 WHERE id = $2`, by.id, id)
+			return id
+		}
+		t.Run("exclusion/"+c.name, func(t *testing.T) {
+			defer w.clear()
+			id := own(w.limited)
+			if got := w.onlyAccess(t, exclusionsPath); got != "own_pending" {
+				t.Errorf("change_access %q, want own_pending", got)
+			}
+			if c.name != "delete" && c.name != "bulk delete" {
+				w.refused(t, w.limited, c, "scope_exclusions", id)
+				return
+			}
+			waiting := exclusionsPath + "?status=pending"
+			if body := w.expect(w.full, http.MethodGet, waiting, "", http.StatusOK); !strings.Contains(body, id) {
+				t.Fatalf("the approver does not see the request: %s", body)
+			}
+			if code, body := w.send(w.limited, c, id); code >= 300 || w.row("scope_exclusions", id) != "" {
+				t.Fatalf("not taken back: %d %s", code, body)
+			}
+			if body := w.expect(w.full, http.MethodGet, waiting, "", http.StatusOK); strings.Contains(body, id) {
+				t.Errorf("the approver still sees it: %s", body)
+			}
+			if n := w.count(`SELECT count(*) FROM audit_logs WHERE tenant_id = $1 AND action = 'scope_exclusion.deleted'
+				AND resource_id = $2 AND actor_id = $3`, w.org, id, w.limited.id); n != 1 {
+				t.Errorf("%d audit entries for the withdrawal, want 1", n)
+			}
+		})
+		t.Run("exclusion/"+c.name+"/another person's request", func(t *testing.T) {
+			defer w.clear()
+			w.refused(t, w.limited, c, "scope_exclusions", own(w.full))
+		})
+	}
+	t.Run("exclusion/once it was in effect", func(t *testing.T) {
 		defer w.clear()
-		id := w.exclusion("domain", pattern, "pending")
-		w.exec(`UPDATE scope_exclusions SET created_by = $1 WHERE id = $2`, w.limited.id, id)
-		w.refused(t, w.limited, reachCall{name: "delete", method: http.MethodDelete, path: "/api/v1/scope/exclusions/ID"}, "scope_exclusions", id)
+		remove := reachCall{name: "delete", method: http.MethodDelete, path: exclusionsPath + "/ID"}
+		for _, status := range []string{"active", "inactive", "pending"} {
+			id := w.exclusion("domain", pattern, "active")
+			w.exec(`UPDATE scope_exclusions SET created_by = $1, status = $3 WHERE id = $2`, w.limited.id, id, status)
+			w.refused(t, w.limited, remove, "scope_exclusions", id)
+			w.clear()
+		}
 	})
 }
 
