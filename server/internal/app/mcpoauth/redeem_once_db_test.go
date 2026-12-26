@@ -5,10 +5,12 @@ package mcpoauth_test
 // presentation always finds the connection it has to end.
 
 import (
+	"context"
 	"sync"
 	"testing"
 
 	"github.com/openctemio/openctem/server/internal/app/mcpoauth"
+	"github.com/openctemio/openctem/server/internal/testdb"
 )
 
 // A code presented twice at the same moment gives at most one connection,
@@ -93,9 +95,16 @@ func TestFailedStoreLeavesTheApproval(t *testing.T) {
 	h := newHarness(t)
 	user := h.member(h.tenant, "owner")
 	code := h.approve(user, h.tenant, authorizeQuery(nil))
-	// Only this test's organization is refused.
-	h.exec(`ALTER TABLE mcp_oauth_grants ADD CONSTRAINT test_no_grant CHECK (tenant_id <> '` + h.tenant + `') NOT VALID`)
-	drop := func() { h.exec(`ALTER TABLE mcp_oauth_grants DROP CONSTRAINT IF EXISTS test_no_grant`) }
+	// Only this test's organization is refused. The app role cannot alter a table.
+	owner := testdb.OpenMigrator(t)
+	alter := func(change string) {
+		t.Helper()
+		if _, err := owner.ExecContext(context.Background(), `ALTER TABLE mcp_oauth_grants `+change); err != nil {
+			t.Fatal(err)
+		}
+	}
+	alter(`ADD CONSTRAINT test_no_grant CHECK (tenant_id <> '` + h.tenant + `') NOT VALID`)
+	drop := func() { alter(`DROP CONSTRAINT IF EXISTS test_no_grant`) }
 	t.Cleanup(drop)
 	if _, oerr := h.exchange(code, verifier, nil); oerr == nil || oerr.Code != "server_error" {
 		t.Fatalf("exchange with a failing store: %v, want server_error", oerr)

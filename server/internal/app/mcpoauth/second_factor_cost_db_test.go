@@ -120,10 +120,19 @@ func (h *factorHarness) teamRole(user shared.ID, permission string) {
 func (h *factorHarness) catalogWithout(permission string) string {
 	h.t.Helper()
 	schema := "catalog_" + uuid.NewString()[:8]
-	h.exec(`CREATE SCHEMA ` + schema)
-	h.t.Cleanup(func() { _, _ = h.db.ExecContext(context.Background(), `DROP SCHEMA `+schema+` CASCADE`) })
-	h.exec(`CREATE TABLE ` + schema + `.permissions AS SELECT * FROM public.permissions`)
-	h.exec(`UPDATE `+schema+`.permissions SET is_active = false WHERE id = $1`, permission)
+	owner := testdb.OpenMigrator(h.t) // the app role cannot create a schema
+	h.t.Cleanup(func() { _, _ = owner.ExecContext(context.Background(), `DROP SCHEMA IF EXISTS `+schema+` CASCADE`) })
+	for _, q := range []string{
+		`CREATE SCHEMA ` + schema,
+		`CREATE TABLE ` + schema + `.permissions AS SELECT * FROM public.permissions`,
+		`UPDATE ` + schema + `.permissions SET is_active = false WHERE id = '` + permission + `'`,
+		`GRANT USAGE ON SCHEMA ` + schema + ` TO PUBLIC`,
+		`GRANT SELECT ON ` + schema + `.permissions TO PUBLIC`,
+	} {
+		if _, err := owner.ExecContext(context.Background(), q); err != nil {
+			h.t.Fatal(err)
+		}
+	}
 	return schema
 }
 
