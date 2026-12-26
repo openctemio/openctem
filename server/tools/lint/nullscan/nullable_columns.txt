@@ -61,6 +61,7 @@ ai_agent_owners.user_id
 ai_agents.attested_by
 ai_agents.created_by
 ai_agents.pause_reason
+ai_answer_looks.person_id
 ai_assistant_messages.sent_prompt
 ai_budget_limits.set_by
 ai_check_decisions.bulk_id
@@ -179,6 +180,7 @@ ai_triage_results.severity_justification
 ai_triage_results.started_at
 ai_triage_results.wait_reason
 ai_triage_verdicts.answered_by
+ai_triage_verdicts.asked_as
 ai_triage_verdicts.first_verdict
 ai_triage_verdicts.question_version
 ai_triage_verdicts.second
