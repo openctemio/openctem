@@ -3,10 +3,10 @@
  *
  * `ListToolbar` lends its filter tokens (`toolbarStart`) to the top of the
  * list's `FilterSheet`. A page that also draws one of them among the sheet's
- * own contents shows it twice on a phone (owner report 2026-12-26: Practice
- * and State doubled on Findings). So nothing a list passes to its toolbar's
- * start may appear again in the children of its `FilterSheet`: not the same
- * component, and not a filter with the same label.
+ * own contents shows it twice on a phone (Practice and State were doubled on
+ * Findings). So nothing a list passes to its toolbar's start may appear again
+ * in the children of its `FilterSheet`: not the same component, and not a
+ * filter with the same label.
  *
  * "Add filter" is not lent content: it opens the same facets from 768 px, and
  * a phone has no Add filter.
