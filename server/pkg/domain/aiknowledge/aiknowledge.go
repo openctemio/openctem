@@ -123,6 +123,10 @@ type Document struct {
 	DecidedBy        *shared.ID
 	DecidedAt        *time.Time
 	CreatedAt        time.Time
+	// RejectedReason is why this version was refused.
+	RejectedReason string
+	// Authors is everybody who wrote in the version (empty: CreatedBy alone).
+	Authors []shared.ID
 }
 
 // Chunk is a section of a document version.
@@ -136,7 +140,9 @@ type Chunk struct {
 // transaction.
 type NewDocument struct {
 	Document *Document
-	Chunks   []Chunk
+	// Content is the text as written.
+	Content string
+	Chunks  []Chunk
 }
 
 // Usage is what an organization stores.
@@ -172,6 +178,8 @@ type Hit struct {
 	VersionDigest string
 	UpdatedAt     time.Time
 	Score         float64
+	// Draft: the passage is from unsent text (a person's own question only).
+	Draft bool
 }
 
 // RetrievalMode is how a run retrieved knowledge.
@@ -216,6 +224,8 @@ type Citation struct {
 
 // Repository stores knowledge. Every method is tenant-scoped.
 type Repository interface {
+	FileStore
+
 	CreateSource(ctx context.Context, s *Source) error
 	GetSource(ctx context.Context, tenantID, id shared.ID) (*Source, error)
 	ListSources(ctx context.Context, tenantID shared.ID) ([]*Source, error)
@@ -235,7 +245,7 @@ type Repository interface {
 		selfApproved bool, reason string, ackQuarantine bool, seen []shared.ID) error
 	// RejectPending rejects the pending versions of a source that stays as it
 	// is (an approved source keeps serving its approved versions).
-	RejectPending(ctx context.Context, tenantID, id, by shared.ID) error
+	RejectPending(ctx context.Context, tenantID, id, by shared.ID, reason string) error
 	Usage(ctx context.Context, tenantID shared.ID) (Usage, error)
 
 	// AddDocument stores a pending version with its chunks; a nil LineageID
