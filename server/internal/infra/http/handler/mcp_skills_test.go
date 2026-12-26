@@ -473,7 +473,7 @@ func TestSkillFormatCheck_FindsEachMistake(t *testing.T) {
 		"angle bracket":       {"description: Lists", "description: Lists <b>", "< or >"},
 		"long first sentence": {"description: Lists", "description: " + strings.Repeat("Lists ", 40), "first sentence"},
 		"long description":    {"description: Lists", "description: " + strings.Repeat("Lists. ", 160), "allowed are 1 to 1024"},
-		"another licence":     {"license: Apache-2.0", "license: MIT", "license is"},
+		"another license":     {"license: Apache-2.0", "license: MIT", "license is"},
 		"no version":          {`version: "1.0.0"`, `version: "one"`, "is not x.y.z"},
 		"not ASCII":           {"# What needs me today", "# What needs me today \u2026", "plain ASCII"},
 		"placeholder":         {"# What needs me today", "# What needs $1 today", "placeholder"},
@@ -579,7 +579,7 @@ func checkSkillsReadme(t *testing.T, readme string) {
 }
 
 // The folder stands alone: complete checksums, plugin files that agree with
-// the manifest, no link that leaves it, its own licence.
+// the manifest, no link that leaves it, its own license.
 func TestSkillsPackage(t *testing.T) {
 	const again = "run python3 scripts/skills_manifest.py"
 	files := readTree(t, skillsRoot)
@@ -645,7 +645,7 @@ func TestSkillsPackage(t *testing.T) {
 			t.Fatal(err)
 		}
 		if !bytes.Contains(b, []byte("(skills/LICENSE)")) {
-			t.Errorf("%s does not say that skills/ has its own licence", doc)
+			t.Errorf("%s does not say that skills/ has its own license", doc)
 		}
 	}
 }
