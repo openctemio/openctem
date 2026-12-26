@@ -566,6 +566,7 @@
   "scope.kind.repository": "Repository",
   "scope.kind.url": "URL",
   "scope.kindPlaceholder": "Kind",
+  "scope.lead.waiting": "{n} waiting for approval",
   "scope.list.backToRest": "Back to the values not sent",
   "scope.list.coverName": "Each domain only",
   "scope.list.coverSub": "Each domain and every name below it",

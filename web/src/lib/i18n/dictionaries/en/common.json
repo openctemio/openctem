@@ -156,6 +156,8 @@
   "common.idCopied": "ID copied",
   "common.justNow": "just now",
   "common.language": "Language",
+  "common.lead.about": "About this page",
+  "common.lead.viewOnly": "View only. An administrator can change this.",
   "common.learnMore": "Learn more",
   "common.leaveGuard.keepDesc": "Keep it as a draft to finish later in this tab, or discard it.",
   "common.leaveGuard.keepDraft": "Keep as draft",

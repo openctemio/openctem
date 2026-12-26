@@ -211,6 +211,7 @@
   "assetGroups.filterActions.unsupported": "Các bộ lọc này không thuộc quy tắc nhóm nên bị bỏ qua: {names}",
   "assetGroups.filtersLabel": "Bộ lọc nhóm tài sản",
   "assetGroups.idCopied": "Đã sao chép ID nhóm",
+  "assetGroups.lead.critical": "{n} rất quan trọng",
   "assetGroups.linkCopied": "Đã sao chép liên kết",
   "assetGroups.manage.add": "Thêm {count} tài sản",
   "assetGroups.manage.allLoaded": "Đã tải hết tài sản",

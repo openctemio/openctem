@@ -566,6 +566,7 @@
   "scope.kind.repository": "Kho mã",
   "scope.kind.url": "URL",
   "scope.kindPlaceholder": "Loại",
+  "scope.lead.waiting": "{n} chờ duyệt",
   "scope.list.backToRest": "Quay lại các giá trị chưa gửi",
   "scope.list.coverName": "Chỉ từng tên miền",
   "scope.list.coverSub": "Từng tên miền và mọi tên bên dưới",

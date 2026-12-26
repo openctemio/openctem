@@ -1,7 +1,8 @@
 'use client'
 
 import { EmptyCell } from '@/features/shared/components/empty-cell'
-import { ListCount, ListTitleRow } from '@/features/shared/components/list-title-row'
+import { PageLead } from '@/features/shared/components/page-lead'
+import { ListCount } from '@/features/shared/components/list-title-row'
 import { IntensityBadge } from '@/features/scans/components/intensity-badge'
 import * as React from 'react'
 import { useState, useMemo, useCallback, useEffect } from 'react'
@@ -156,16 +157,13 @@ type ConfigScheduleFilter = ScheduleType | 'all'
 export default function ScansPage() {
   return (
     <Main>
-      {/* PageStack owns every gap (research/244): an optional banner that
-          renders nothing leaves no gap, so the strip sits 20px under the tabs
-          on every Scans tab. */}
+      {/* PageStack owns every gap: the lead sits under the tabs and the search
+          row under it, at one height on every Scans tab. */}
       <PageStack>
         <ScansPageHeader>
           <ScanCreateActions />
         </ScansPageHeader>
         <ScansSectionTabs />
-        <ScanWindowsBanner />
-        <SensorOptInBanner />
         <ConfigurationsTab />
       </PageStack>
     </Main>
@@ -1119,28 +1117,11 @@ function ConfigurationsTab() {
 
   return (
     <>
-      {statsError && !stats ? (
-        // On a phone the counts follow the list, like the strip they replace.
-        <div className="max-md:order-last">
-          <ErrorState
-            title={t('scans.configs.statsErrorTitle', 'scan counts')}
-            error={statsError}
-            onRetry={() => void retryStats()}
-          />
-        </div>
-      ) : (
-        <MetricStrip
-          loading={isLoadingStats}
-          error={statsError && !stats ? statsError : undefined}
-          items={metrics}
-          listFirst
-        />
-      )}
-
-      <ListTitleRow
+      <PageLead
         title={t('scans.configs.viewAll', 'All scan configurations')}
         count={
           <ListCount
+            failed={configsError && !configsResponse && 'said-below'}
             total={configsResponse?.total ?? 0}
             loading={!configsResponse}
             label={t(
@@ -1150,6 +1131,7 @@ function ConfigurationsTab() {
             )}
           />
         }
+        help={t('scans.header.description')}
       />
 
       {noAccess ? (
@@ -1191,6 +1173,29 @@ function ConfigurationsTab() {
           // Refresh ends the toolbar: never an icon alone on the title row.
           toolbarEnd={refreshButton}
           toolbarBelow={chipsRow}
+          // Notices come with the rows, so the search row above never moves.
+          beforeRows={
+            <>
+              <ScanWindowsBanner />
+              <SensorOptInBanner />
+            </>
+          }
+          figures={
+            statsError && !stats ? (
+              <ErrorState
+                title={t('scans.configs.statsErrorTitle', 'scan counts')}
+                error={statsError}
+                onRetry={() => void retryStats()}
+              />
+            ) : (
+              <MetricStrip
+                loading={isLoadingStats}
+                error={statsError && !stats ? statsError : undefined}
+                items={metrics}
+                listFirst
+              />
+            )
+          }
           manualPagination
           rowCount={configsResponse?.total ?? 0}
           pagination={{ pageIndex: pageParam - 1, pageSize: perPage }}

@@ -739,7 +739,9 @@ export async function findBreaks(
         // A list title row (300 px and wider) with a line whose start is empty
         // (more than a quarter of the width and 80 px): controls pushed to the
         // end of a line of their own. A line always starts with its content.
-        for (const row of Array.from(root.querySelectorAll('[data-slot="list-title-row"]'))) {
+        for (const row of Array.from(
+          root.querySelectorAll('[data-slot="list-title-row"], [data-slot="page-lead"]')
+        )) {
           if (!shown(row) || hiddenByAncestor(row)) continue
           const r = row.getBoundingClientRect()
           if (r.width < 300) continue

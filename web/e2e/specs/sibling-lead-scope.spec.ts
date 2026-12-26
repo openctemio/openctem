@@ -18,14 +18,22 @@ const LISTS: { page: string; api: RegExp }[] = [
   { page: '/assets', api: /^\/api\/v1\/assets$/ },
   { page: '/assets/groups', api: /^\/api\/v1\/asset-groups$/ },
   { page: '/scans', api: /^\/api\/v1\/scans$/ },
-  { page: '/scans/runs', api: /^\/api\/v1\/scans\/runs$/ },
+  { page: '/scans/runs', api: /^\/api\/v1\/scan-runs$/ },
   { page: '/remediation/tasks', api: /^\/api\/v1\/remediation\/tasks$/ },
 ]
 
 /** The total of the page's own list answer, and the number its lead shows. */
 async function leadAndList(page: Page, path: string, api: RegExp) {
   const answer = page.waitForResponse(
-    (r) => r.request().method() === 'GET' && api.test(new URL(r.url()).pathname),
+    (r) => {
+      const url = new URL(r.url())
+      // The list itself, not a one-row read made for a count elsewhere.
+      return (
+        r.request().method() === 'GET' &&
+        api.test(url.pathname) &&
+        Number(url.searchParams.get('per_page') ?? '25') >= 10
+      )
+    },
     { timeout: 45_000 }
   )
   await page.goto(path)

@@ -13,6 +13,7 @@ import type { ColumnDef } from '@tanstack/react-table'
 import { CircleAlert, CircleCheck, CircleSlash, Search } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
+import { PageLead } from '@/features/shared/components/page-lead'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -303,6 +304,10 @@ export function TrafficLookup() {
   const matches = data?.matches ?? []
   return (
     <PageStack>
+      <PageLead
+        state={t('scans.lookup.lead', 'Find which scan sent the traffic')}
+        help={t('scans.header.description')}
+      />
       {/* Keyed by the URL, so Back and a shared link fill the fields too. */}
       <LookupForm key={`${q} ${from} ${to}`} q={q} from={from} to={to} />
       <div aria-live="polite" className="space-y-4">

@@ -69,9 +69,37 @@ describe('SectionTabs', () => {
     expect(link.querySelector('[data-slot=tabs-count]')).toHaveTextContent('3')
     expect(link.querySelector('.sr-only')).toHaveTextContent('sessions open')
     rerender(<SectionTabs tabs={tabs} counts={{ '/account/security': 0 }} countUnits={units} />)
-    const plain = screen.getByRole('link', { name: 'Security' })
-    expect(plain.querySelector('[data-slot=tabs-count]')).toBeNull()
-    expect(plain.querySelector('.sr-only')).toBeNull()
+    // None is said, not hidden: the tabs after it stay where they are.
+    const none = screen.getByRole('link', { name: /^Security\s*0\s*sessions open$/ })
+    expect(none.querySelector('[data-slot=tabs-count]')).toHaveTextContent('0')
+  })
+
+  it('holds the place of a count while it loads, and has none for a tab without one', () => {
+    render(<SectionTabs tabs={tabs} counts={{ '/account/security': undefined }} />)
+    const place = screen
+      .getByRole('link', { name: /^Security/ })
+      .querySelector('[data-slot=tabs-count]')
+    expect(place).toHaveTextContent('…')
+    expect(place).toHaveClass('min-w-7')
+    expect(
+      screen.getByRole('link', { name: 'Activity' }).querySelector('[data-slot=tabs-count]')
+    ).toBeNull()
+  })
+
+  it('opens where the last page of the section left the strip', () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(300)
+    try {
+      const first = render(<SectionTabs tabs={tabs} label="Account sections" />)
+      const strip = screen.getByRole('navigation', { name: 'Account sections' })
+      strip.scrollLeft = 84
+      strip.dispatchEvent(new Event('scroll'))
+      first.unmount()
+      // The next route draws its own copy of the strip.
+      render(<SectionTabs tabs={tabs} label="Account sections" />)
+      expect(screen.getByRole('navigation', { name: 'Account sections' }).scrollLeft).toBe(84)
+    } finally {
+      width.mockRestore()
+    }
   })
 
   it('draws icons only when every tab has its own', () => {

@@ -21,10 +21,12 @@ import { cn } from '@/lib/utils'
  *   tooltip says so too.
  * - `label`: the full sentence for assistive technology ("26 findings"); the
  *   region is polite and atomic, so a new count is announced once.
- * - While the count is not known yet the slot stays, empty.
+ * - While the count is not known yet the slot holds a grey bar.
  * - `failed`: the list answered but its total is not known. The slot says
  *   "Could not count" ("Not counted" on a phone, the full sentence in its
- *   tooltip) with Retry (`onRetry`) after it.
+ *   tooltip) with Retry (`onRetry`) after it. `'said-below'`: the read failed
+ *   and the message with its Retry stands in place of the rows, so the list's
+ *   name keeps no number and says it no second time.
  */
 export function ListCount({
   total,
@@ -38,7 +40,7 @@ export function ListCount({
   total: number
   capped?: boolean
   loading?: boolean
-  failed?: boolean
+  failed?: boolean | 'said-below'
   onRetry?: () => void
   /** "26 findings": read instead of the bare number. */
   label?: string
@@ -54,6 +56,7 @@ export function ListCount({
         second: t('common.listCount.cappedHint', 'Counted up to this number'),
       })
     : scopeHint
+  if (failed === 'said-below') return null
   if (failed && !loading) {
     const reason = t('common.listCount.failed', 'Could not count')
     return (
@@ -94,7 +97,9 @@ export function ListCount({
         className
       )}
     >
-      {loading ? null : label ? (
+      {loading ? (
+        <span aria-hidden="true" className="h-3 w-8 rounded-sm bg-muted" />
+      ) : label ? (
         <>
           <span aria-hidden="true">{text}</span>
           <span className="sr-only">{label}</span>

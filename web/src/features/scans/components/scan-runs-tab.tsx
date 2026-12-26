@@ -13,8 +13,9 @@
  */
 
 import { EmptyCell } from '@/features/shared/components/empty-cell'
+import { PageLead } from '@/features/shared/components/page-lead'
 import { IntensityBadge } from './intensity-badge'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from '@/context/i18n-provider'
 import { useSWRConfig } from 'swr'
 import Link from '@/components/link'
@@ -35,7 +36,7 @@ import {
 import { AddFilterPanel } from '@/features/shared/components/add-filter-panel'
 import { FilterChipsRow } from '@/features/shared/components/filter-chips-row'
 import { FilterSelect } from '@/features/shared/components/filter-select'
-import { ListCount, ListTitleRow } from '@/features/shared/components/list-title-row'
+import { ListCount } from '@/features/shared/components/list-title-row'
 import { NoAccessState } from '@/features/shared/components/no-access-state'
 import { RemovableFilterChip } from '@/features/shared/components/removable-filter-chip'
 import { ActionMenu, type ActionMenuEntry } from '@/components/ui/action-menu'
@@ -112,7 +113,7 @@ export const RUNS_PAGE_SIZE = DEFAULT_SCAN_PAGE_SIZE
 const getRunId = (r: ScanRun) => r.id
 const NO_RUNS: ScanRun[] = []
 
-export function ScanRunsTab() {
+export function ScanRunsTab({ notices }: { notices?: ReactNode }) {
   const { t } = useTranslation()
   return (
     <Can
@@ -124,7 +125,7 @@ export function ScanRunsTab() {
         />
       }
     >
-      <ScanRunsTable />
+      <ScanRunsTable notices={notices} />
     </Can>
   )
 }
@@ -141,7 +142,7 @@ function CountedLabel({ label, count }: { label: string; count?: number }) {
   )
 }
 
-function ScanRunsTable() {
+function ScanRunsTable({ notices }: { notices?: ReactNode }) {
   const { t } = useTranslation()
   // One list per route (/scans/runs), so plain page / per_page / sort and
   // field-named filters: `status`, and `scan_id` from a scan's "View all runs".
@@ -751,18 +752,14 @@ function ScanRunsTable() {
   const total = data?.total ?? 0
 
   return (
-    // Fragment: the strip, the title row and the table are blocks of the
+    // Fragment: the lead row and the table are blocks of the
     // page's PageStack, which owns the gaps between them (research/244).
     <>
-      {/* On a phone the list comes first: the strip follows it (CSS order,
-          so it never jumps after hydration), and the same counts are beside
-          each Status value in the filter sheet. */}
-      {strip}
-
-      <ListTitleRow
+      <PageLead
         title={viewTitle}
         count={
           <ListCount
+            failed={error && !data && 'said-below'}
             total={total}
             loading={!data}
             label={t('scans.runs.total', '{count, plural, one {# run} other {# runs}}', {
@@ -770,6 +767,7 @@ function ScanRunsTable() {
             })}
           />
         }
+        help={t('scans.header.description')}
       >
         <div className="flex items-center gap-2 max-md:hidden">
           <Tooltip>
@@ -803,7 +801,7 @@ function ScanRunsTable() {
             {exportLabel}
           </Button>
         </div>
-      </ListTitleRow>
+      </PageLead>
 
       {noAccess ? (
         <NoAccessState title={t('scans.runs.listName', 'the run list')} />
@@ -838,6 +836,9 @@ function ScanRunsTable() {
               sheetOnly: true,
             }}
             toolbarStart={toolbarStart}
+            figures={strip}
+            // Notices come with the rows, so the search row above never moves.
+            beforeRows={notices}
             // Phone: Refresh and Export are one More beside Filters, so the
             // title row keeps the view name and the count only.
             toolbarEnd={
