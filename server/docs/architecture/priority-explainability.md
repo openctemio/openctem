@@ -222,7 +222,8 @@ Beyond the classic inputs, the explanation now also surfaces:
   "nobody said"; `internet_reach.state` keeps the two apart.
 
 > Reachability inputs are populated from the asset's exposure level and
-> attack-path membership. `reachable` follows the engine formula
+> attack-path membership, anew on every run: the stored `is_reachable` is the
+> result of the last run and is used only when the attack paths cannot be read. `reachable` follows the engine formula
 > `is_reachable || is_internet_accessible || on_open_threat_path` (the
 > threat-path term was added so a finding on an open path counts as reachable
 > even when the asset is not directly internet-facing).
