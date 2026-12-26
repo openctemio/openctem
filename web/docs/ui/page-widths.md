@@ -20,6 +20,16 @@
 > A row's control is therefore up to one row away from its label (the hairlines above and below lead
 > the eye); the 52rem text column named in the revision below is gone.
 > `e2e/specs/75h-field-edges.spec.ts` keeps it so.
+>
+> Still open, seen when 93 form, settings and detail pages were measured again (the check does not
+> visit these pages):
+>
+> - the tool search of the workflow editor (`/scans/workflows/[id]`) ends 46 px before its area;
+> - in an import mapping (`/settings/integrations/import-mappings/[id]`) the list that says what a
+>   rule creates is short in its header row, and at 2560 px the column lists are 66 px longer than
+>   the 70rem limit;
+> - on a phone, one button of a ticketing mapping (`/settings/integrations/ticketing/mappings/[id]`)
+>   ends 201 px before its row.
 
 > **Revised 2026-12-20: one page frame.** On a 1920 px screen a settings page in a centred column
 > (left edge about 394 px, right edge about 1738 px) sat beside a full-width one (left edge about
