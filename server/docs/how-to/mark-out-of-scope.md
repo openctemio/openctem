@@ -275,6 +275,13 @@ does not refuse them by itself.
 - **After it ran**: the run page shows "N targets left out by exclusions",
   each target (a range shows how many addresses it lost) and the rule that
   matched, linked to Scoping > Out of scope.
+- **What one exclusion takes out**: `GET /scope/exclusions/assets?ids=` counts the
+  assets you may see that it matches, with their findings;
+  `GET /assets?excluded_by=<id>&out_of_scope=include` lists them. A path
+  exclusion takes out no asset, so it has no count.
+- **What a wider exclusion already covers**: `GET /scope/exclusions?covered=true`.
+  Removing these changes nothing that is out of scope now. If you remove the
+  wider one later, what the narrower one named comes back too.
 - **Any target, any time**: the inventory's scope column and the scan
   dialog's check (`POST /scope/check`) say whether a target may be scanned,
   and why not.

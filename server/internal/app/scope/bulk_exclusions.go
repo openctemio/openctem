@@ -154,7 +154,10 @@ type ExclusionMatch struct {
 	CriticalFindings int
 	// KeptOpenFindings is how many of those a person decided to keep open.
 	KeptOpenFindings int
-	Sample           []string
+	// ClosedFindings is how many findings of those assets are closed as out
+	// of scope (ExclusionAssetCounts only).
+	ClosedFindings int
+	Sample         []string
 	// Names is how many of the caller's visible names (assets that are not
 	// addresses) an address, range or CIDR pattern also excludes because
 	// they resolve to an address inside it (AssetExclusionValues); shared
