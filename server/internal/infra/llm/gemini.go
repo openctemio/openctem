@@ -203,6 +203,7 @@ func (p *GeminiProvider) send(ctx context.Context, body geminiRequest, req Compl
 		res.PromptTokens = u.PromptTokenCount
 		res.CompletionTokens = max(u.TotalTokenCount-u.PromptTokenCount, u.CandidatesTokenCount)
 		res.TotalTokens = res.PromptTokens + res.CompletionTokens
+		res.cached(u.CachedContent, count{})
 	}
 
 	// Check for blocked content
@@ -297,9 +298,11 @@ type geminiSafetyRating struct {
 }
 
 type geminiUsageMetadata struct {
-	PromptTokenCount     int `json:"promptTokenCount"`
-	CandidatesTokenCount int `json:"candidatesTokenCount"`
-	TotalTokenCount      int `json:"totalTokenCount"`
+	PromptTokenCount int `json:"promptTokenCount"`
+	// CachedContent is inside PromptTokenCount.
+	CachedContent        count `json:"cachedContentTokenCount"`
+	CandidatesTokenCount int   `json:"candidatesTokenCount"`
+	TotalTokenCount      int   `json:"totalTokenCount"`
 }
 
 // call is what every request of the connection goes with.

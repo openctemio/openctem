@@ -383,7 +383,7 @@ func (r *CompletionResponse) countTokens(req CompletionRequest) {
 		return
 	}
 	estimate := func(s string) int { return (len(s) + 2) / 3 }
-	r.UsageEstimated = true
+	r.UsageEstimated, r.CacheRead, r.CacheWritten = true, nil, nil
 	r.PromptTokens = max(estimate(req.SystemPrompt)+estimate(req.UserPrompt), 1)
 	r.CompletionTokens = estimate(r.Content) + (r.thinking+2)/3
 	r.TotalTokens = r.PromptTokens + r.CompletionTokens
