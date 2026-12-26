@@ -94,6 +94,8 @@ const PROTECTIONS = [
  * a "Gap:" entry when its fix lands.
  */
 const REVIEWED: Record<string, string> = {
+  'src/features/ai-triage/components/finding-ai-job.tsx':
+    'Takes back your own question to the AI while it waits; it can be asked again.',
   'src/features/scope/components/scope-entries-bulk.tsx':
     'bulkDeleteScopeTargets runs only from the bulk dialog\'s confirm button, which names the count ("Delete 12 entries") under the destructive variant; the dialog is the confirmation.',
   'src/features/sensors/components/sensor-repair-dialog.tsx':
