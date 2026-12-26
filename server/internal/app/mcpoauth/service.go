@@ -503,12 +503,11 @@ func (s *Service) ApproveChoice(ctx context.Context, requestID, userID, tenantID
 	if device && fullData {
 		return "", ErrDeviceFullData
 	}
-	allowed := mcpoauth.Allowed{FullData: fullData}
-	if choice.FindingDetails {
-		if allowed.FindingDetails = s.detailsUnder(pol, req.Client, tenantID, req.Flow); allowed.FindingDetails.IsZero() {
-			return "", ErrDetailsNotAvailable
-		}
+	detailsUnder, err := s.chosenDetails(choice, pol, req, tenantID)
+	if err != nil {
+		return "", err
 	}
+	allowed := mcpoauth.Allowed{FullData: fullData, FindingDetails: detailsUnder}
 	all, held, err := s.permissions.HeldPermissions(ctx, tenantID, userID)
 	if err != nil {
 		return "", fmt.Errorf("read permissions: %w", err)
@@ -583,14 +582,7 @@ func (s *Service) ApproveChoice(ctx context.Context, requestID, userID, tenantID
 				WithMetadata("redirect_host", mcpoauth.RedirectHost(req.RedirectURI)).
 				WithMetadata("full_data", true))
 	}
-	if choice.FindingDetails {
-		s.logAudit(ctx, tenantID.String(), userID.String(), actor,
-			auditapp.NewSuccessEvent(auditdom.ActionMCPDetailsAllowed, auditdom.ResourceTypeMCPGrant, req.ID.String()).
-				WithResourceName(req.Client.Name).
-				WithMessage("Details and evidence of findings allowed for "+req.Client.Name).
-				WithMetadata("client_id", req.Client.ClientID).
-				WithMetadata("client_host", clientHost(req.Client)))
-	}
+	s.auditDetailsChoice(ctx, choice, req, tenantID, userID, actor)
 	if device {
 		// Nothing to send the browser to: the terminal picks the grant up.
 		return "", nil

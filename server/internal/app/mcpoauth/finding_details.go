@@ -48,6 +48,32 @@ func (s *Service) detailsUnder(pol tenantdom.MCPSettings, c mcpoauth.Client, ten
 	return pol.FindingDetails.At
 }
 
+// chosenDetails is detailsUnder for a person who asked for the details, an
+// error when they cannot be given; zero for one who did not ask.
+func (s *Service) chosenDetails(choice Choice, pol tenantdom.MCPSettings, req *mcpoauth.AuthRequest, tenantID shared.ID) (time.Time, error) {
+	if !choice.FindingDetails {
+		return time.Time{}, nil
+	}
+	under := s.detailsUnder(pol, req.Client, tenantID, req.Flow)
+	if under.IsZero() {
+		return time.Time{}, ErrDetailsNotAvailable
+	}
+	return under, nil
+}
+
+// auditDetailsChoice records that the person let the application read details.
+func (s *Service) auditDetailsChoice(ctx context.Context, choice Choice, req *mcpoauth.AuthRequest, tenantID, userID shared.ID, actor Actor) {
+	if !choice.FindingDetails {
+		return
+	}
+	s.logAudit(ctx, tenantID.String(), userID.String(), actor,
+		auditapp.NewSuccessEvent(auditdom.ActionMCPDetailsAllowed, auditdom.ResourceTypeMCPGrant, req.ID.String()).
+			WithResourceName(req.Client.Name).
+			WithMessage("Details and evidence of findings allowed for "+req.Client.Name).
+			WithMetadata("client_id", req.Client.ClientID).
+			WithMetadata("client_host", clientHost(req.Client)))
+}
+
 // detailsAccess decides from the policy as it is now. under is the switch the
 // person agreed under: another one, turned on later, asks again. A terminal
 // says itself what it is, so it is never verified.

@@ -39,6 +39,9 @@ const (
 	detailsReasonUnavailable = mcpErrUnavailable
 )
 
+// mcpToolPentestFinding reads a pentest finding with its own rights and rules.
+const mcpToolPentestFinding = "get_pentest_finding"
+
 // SetFindingDetails lets get_finding answer details. perHour counts for a
 // connection, perDay for a person; 0 is the default. Without a reader no
 // details are answered.
@@ -116,7 +119,7 @@ func (h *MCPHandler) addDetails(ctx context.Context, f *vulnerability.Finding, p
 	refusal := h.detailsRefusal(ctx, f)
 	out["details_available"] = refusal == ""
 	if refusal == detailsReasonNotShared {
-		out["details_tool"] = "get_pentest_finding"
+		out["details_tool"] = mcpToolPentestFinding
 	}
 	if len(parts) == 0 {
 		return nil

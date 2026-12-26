@@ -60,7 +60,7 @@ func detailsHandler(t *testing.T, source vulnerability.FindingSource) (*MCPHandl
 func callAs(t *testing.T, h *MCPHandler, a mcpoauthapp.DetailsAccess, tool, args string) (map[string]any, bool) {
 	t.Helper()
 	body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"` + tool + `","arguments":` + args + `}}`
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/mcp", bytes.NewBufferString(body))
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/mcp", bytes.NewBufferString(body))
 	ctx := context.WithValue(req.Context(), middleware.TenantIDKey, detailsTenant)
 	ctx = context.WithValue(ctx, middleware.UserIDKey, "018f5a1e-0000-7000-8000-0000000000aa")
 	ctx = context.WithValue(ctx, middleware.PermissionsKey, allReadScopes)
@@ -239,7 +239,7 @@ func TestListFindings_CarriesNoDetails(t *testing.T) {
 // to a model connection with its own switch.
 func TestSessionTools_RefuseDetails(t *testing.T) {
 	h, _, d := detailsHandler(t, vulnerability.FindingSourceDAST)
-	req := httptest.NewRequest(http.MethodPost, "/", nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", nil)
 	ctx := context.WithValue(req.Context(), middleware.TenantIDKey, detailsTenant)
 	ctx = context.WithValue(ctx, middleware.UserIDKey, "018f5a1e-0000-7000-8000-0000000000aa")
 	ctx = context.WithValue(ctx, middleware.PermissionsKey, allReadScopes)
