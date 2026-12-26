@@ -376,29 +376,27 @@ export function CommentCard({
             </span>
           )}
           {item.visibility === 'client' && (
-            <span
-              data-testid="comment-visibility-client"
-              className="inline-flex shrink-0 items-center gap-1 rounded-full bg-info/15 px-2 py-0.5 text-[11px] font-medium text-info"
-              title={t(
-                'findings.commentVisibility.clientHint',
-                'The campaign client reads this comment.'
-              )}
-            >
-              <Eye className="h-3 w-3" aria-hidden />
-              {t('findings.commentVisibility.client', 'Client can see')}
+            <span data-testid="comment-visibility-client" className="inline-flex shrink-0">
+              <Tag
+                icon={Eye}
+                label={t('findings.commentVisibility.client', 'Client can see')}
+                title={t(
+                  'findings.commentVisibility.clientHint',
+                  'The campaign client reads this comment.'
+                )}
+              />
             </span>
           )}
           {item.visibility === 'team' && (
-            <span
-              data-testid="comment-visibility-team"
-              className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
-              title={t(
-                'findings.commentVisibility.teamHint',
-                'Only the campaign team reads this comment; the client does not.'
-              )}
-            >
-              <Users className="h-3 w-3" aria-hidden />
-              {t('findings.commentVisibility.team', 'Team only')}
+            <span data-testid="comment-visibility-team" className="inline-flex shrink-0">
+              <Tag
+                icon={Users}
+                label={t('findings.commentVisibility.team', 'Team only')}
+                title={t(
+                  'findings.commentVisibility.teamHint',
+                  'Only the campaign team reads this comment; the client does not.'
+                )}
+              />
             </span>
           )}
           {item.fromTracker && (
@@ -417,16 +415,14 @@ export function CommentCard({
             </span>
           )}
           {item.internal && (
-            <span
-              className="inline-flex shrink-0 items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-[11px] font-medium text-warning"
+            <Tag
+              icon={Lock}
+              label={t('activity.item.internal', 'Internal')}
               title={t(
                 'activity.item.internalTitle',
                 'Internal: only people in your organization see it. Never sent to Jira or other integrations.'
               )}
-            >
-              <Lock className="h-3 w-3" aria-hidden />
-              {t('activity.item.internal', 'Internal')}
-            </span>
+            />
           )}
         </div>
       </header>

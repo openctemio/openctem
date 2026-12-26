@@ -151,9 +151,11 @@ for (const size of [
       expect.soft(await defects(page, '[role="dialog"]'), 'Activity panel').toEqual([])
       expect.soft(await strayTimes(page)).toEqual([])
       // The reaction buttons, as a person with a mouse sees them.
-      await panel.getByRole('article').last().hover()
+      for (const comment of await panel.getByRole('article').all()) {
+        await comment.hover()
+        expect.soft(await defects(page, '[role="dialog"]'), 'comment actions').toEqual([])
+      }
       await shot(page, info, `${size.name}-5-actions`)
-      expect.soft(await defects(page, '[role="dialog"]'), 'comment actions').toEqual([])
       expect.soft(await markDefects(page)).toEqual([])
     }
   )

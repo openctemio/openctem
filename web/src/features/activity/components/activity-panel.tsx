@@ -650,7 +650,8 @@ export function ActivityPanel({
             const mine = !!viewer?.id && item.actor.id === viewer.id
             const p = item.pending ? pending.find((x) => x.id === item.id) : undefined
             return (
-              <li key={row.key} style={style} className="pt-2">
+              // The gap above a card holds its action bar, clear of the line before.
+              <li key={row.key} style={style} className="pt-3">
                 <CommentCard
                   item={item}
                   viewer={viewer}
