@@ -107,6 +107,17 @@ func TestGolden(t *testing.T) {
 	}
 }
 
+// Grouping by "internet facing" answers by the same rule as filtering by it: a
+// public asset is one, whatever the stored flag says.
+func TestGroupByInternetFacing_SameRuleAsFilter(t *testing.T) {
+	for _, src := range []string{"assets | count by internet_facing", "findings | count by asset.internet_facing"} {
+		_, st := render(t, src, adminOf(tenantA))
+		if !strings.Contains(st.SQL, "exposure = 'public'") {
+			t.Errorf("%s reads the stored flag alone: %s", src, st.SQL)
+		}
+	}
+}
+
 // Every statement carries the tenant predicate, the caller's scope, the
 // member rule (non-administrators) and the mandatory exclusions.
 func TestInjectedPredicates(t *testing.T) {

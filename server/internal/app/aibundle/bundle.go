@@ -381,7 +381,9 @@ func candidates(in Input, words aievidence.Words) []candidate {
 	add(aipolicy.FieldFindingSnippet, codesecret.Mask(f.Snippet(), f.FilePath()), true, true)
 	add(aipolicy.FieldFindingMessage, words.Message, true, true)
 	add(aipolicy.FieldFindingAdvice, words.Advice, true, true)
-	add(aipolicy.FieldFindingDataExposure, string(f.DataExposureRisk()), false, false)
+	if risk := f.DataExposureRisk(); risk.Stated() {
+		add(aipolicy.FieldFindingDataExposure, risk.String(), false, false)
+	}
 	add(aipolicy.FieldFindingCompliance, strings.Join(f.ComplianceImpact(), ", "), true, false)
 	for _, known := range Facts(f, in.Asset, in.Ransomware) {
 		add(known.Field, known.Value, known.Written, known.Written)
