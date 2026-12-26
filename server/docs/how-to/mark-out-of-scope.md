@@ -68,6 +68,11 @@ with full data access for those.
 Every action in the inventory answers with an Undo toast. Undoing an
 exclusion widens scope, so it asks you to re-authenticate.
 
+Where an exclusion needs approval, the notice says "Not in effect yet": scans
+can still reach the target until somebody approves, and the notice says who
+can. An asset you marked "Not ours" one by one is left out by new active scans at
+once, also while its exclusion waits.
+
 ## 2. Exclusion kinds
 
 | Kind | Pattern | Matches |
@@ -250,8 +255,8 @@ does not refuse them by itself.
 - **Add to out of scope:** with scope write, click the label on an address.
   A confirm dialog explains why, then adds a *Do not scan* exclusion of that
   address (audited; in the Strict scan approval mode it waits for an
-  exclusion approver). From then on no scan, retest or coverage run reaches
-  it.
+  exclusion approver). From then on no new scan, retest or coverage run starts
+  on it; one that is already running may still finish.
 - **Names behind the address:** excluding a shared edge address excludes
   only that address. Names served through it keep being scanned (web ports
   only), because a scan of the name reaches your origin through the

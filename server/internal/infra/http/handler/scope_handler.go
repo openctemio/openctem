@@ -207,6 +207,7 @@ func (h *ScopeHandler) exclusionOut(r *http.Request, e *scopedom.Exclusion) Scop
 	out := toScopeExclusionResponse(e)
 	resolveActors(r.Context(), h.actors, h.logger, middleware.MustGetTenantID(r.Context()), exclusionActorRefs(&out))
 	h.addExclusionAccess(r, []*ScopeExclusionResponse{&out}, []*scopedom.Exclusion{e})
+	out.Approval = h.exclusionApproval(r, []*scopedom.Exclusion{e})
 	return out
 }
 
@@ -659,6 +660,9 @@ type ScopeExclusionResponse struct {
 	// HiddenAddress: it waits because it also covers an asset on an address of
 	// the name that its requester cannot see. Told to the requester only.
 	HiddenAddress bool `json:"hidden_address,omitempty"`
+	// Approval: who can approve it while it waits. Set in the answer to a
+	// change of this one exclusion, not in the list.
+	Approval *ExclusionApprovalResponse `json:"approval,omitempty"`
 }
 
 // CreateTargetResponseWithWarnings wraps a target response with overlap warnings.
