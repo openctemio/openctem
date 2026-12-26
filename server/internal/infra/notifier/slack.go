@@ -160,7 +160,7 @@ func (c *SlackClient) buildMessage(msg Message) slackMessage {
 			Type: "header",
 			Text: &slackTextBlock{
 				Type:  "plain_text",
-				Text:  fmt.Sprintf("%s %s", emoji, msg.Title),
+				Text:  fmt.Sprintf("%s %s", emoji, chatValue(msg.Title)),
 				Emoji: true,
 			},
 		})
@@ -172,7 +172,7 @@ func (c *SlackClient) buildMessage(msg Message) slackMessage {
 			Type: "section",
 			Text: &slackTextBlock{
 				Type: "mrkdwn",
-				Text: slackEscape(msg.Body),
+				Text: slackEscape(chatValue(msg.Body)),
 			},
 		})
 	}
@@ -183,7 +183,7 @@ func (c *SlackClient) buildMessage(msg Message) slackMessage {
 		for key, value := range msg.Fields {
 			fields = append(fields, slackField{
 				Type: "mrkdwn",
-				Text: fmt.Sprintf("*%s:*\n%s", slackEscape(key), slackEscape(value)),
+				Text: fmt.Sprintf("*%s:*\n%s", slackEscape(chatValue(key)), slackEscape(chatValue(value))),
 			})
 		}
 		blocks = append(blocks, slackBlock{
