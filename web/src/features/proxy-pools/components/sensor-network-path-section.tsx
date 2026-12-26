@@ -33,6 +33,10 @@ import {
   pathWarning,
   type PathWarning,
 } from '../lib/path-warning'
+import { needsReachAnswer } from '../lib/reach'
+import type { ProxyPool } from '../types'
+import { AssignPoolDialog } from './assign-pool-dialog'
+import { ReachQuestion } from './reach-question'
 
 export { pathRequest, pathValue, pathWarning, type PathWarning }
 
@@ -58,6 +62,8 @@ export function SensorNetworkPathSection({
   const [confirmDirect, setConfirmDirect] = useState(false)
   // A pool choice that would leave this sensor without jobs, asked first.
   const [confirmPool, setConfirmPool] = useState<string | null>(null)
+  // A pool nobody said where it leads: the question comes before the choice.
+  const [asking, setAsking] = useState<ProxyPool | null>(null)
   if (!canRead) return null
 
   const failed = !!pools.error || !!assignments.error
@@ -68,6 +74,7 @@ export function SensorNetworkPathSection({
   // A pool the list no longer holds would show a blank select.
   const known =
     value === 'inherit' || value === 'direct' || list.some((p) => `${POOL_PREFIX}${p.id}` === value)
+  const own = list.find((p) => `${POOL_PREFIX}${p.id}` === value)
   const defaultOn = list.some((p) => p.is_default && p.enabled)
   // A host direct-only sensor takes no pool: its scans run direct (set on
   // the host) unless a pool is chosen for it, which holds its jobs.
@@ -101,6 +108,13 @@ export function SensorNetworkPathSection({
     // organization's proxies: ask first while they are on.
     if (next === 'direct' && defaultOn) setConfirmDirect(true)
     else if (pathWarning(next, list, capabilities) === 'unsupported') setConfirmPool(next)
+    else pick(next)
+  }
+
+  /** Saves the choice, after the question when the pool has no answer yet. */
+  function pick(next: string) {
+    const unanswered = list.find((p) => `${POOL_PREFIX}${p.id}` === next && !p.carries_confirmed)
+    if (unanswered) setAsking(unanswered)
     else void change(next)
   }
 
@@ -157,6 +171,7 @@ export function SensorNetworkPathSection({
             </Select>
           </>
         )}
+        {own && needsReachAnswer(own) && <ReachQuestion pool={own} canWrite={canWrite} />}
         {hostState === 'direct-host' && (
           <DetailCallout
             tone="info"
@@ -224,12 +239,26 @@ export function SensorNetworkPathSection({
           summary={t('proxyPools.sensor.howItWorks', 'How network paths work')}
           className="text-xs"
         >
-          <p className="mt-1 text-muted-foreground">
-            {t(
-              'proxyPools.sensor.help',
-              "A pool chosen here carries all of this sensor's scan and validation traffic. The organization default only carries public targets. A sensor without proxy support (a recent version with network confinement) receives no scan or validation jobs while a pool applies to it. Traffic never falls back to a direct connection: while the chosen pool is disabled, this sensor's scans fail."
-            )}
-          </p>
+          <ul className="mt-1 list-disc space-y-1 ps-4 text-muted-foreground">
+            <li>
+              {t(
+                'proxyPools.sensor.help.internet',
+                'A pool that goes out to the internet carries public addresses only.'
+              )}
+            </li>
+            <li>
+              {t(
+                'proxyPools.sensor.help.support',
+                'A sensor without proxy support gets no scans while a pool applies.'
+              )}
+            </li>
+            <li>
+              {t(
+                'proxyPools.sensor.help.closed',
+                'What a pool carries never falls back to a direct connection.'
+              )}
+            </li>
+          </ul>
         </DetailDisclosure>
       </div>
       <ConfirmDialog
@@ -260,9 +289,21 @@ export function SensorNetworkPathSection({
         handleConfirm={() => {
           const next = confirmPool
           setConfirmPool(null)
-          return next ? change(next) : undefined
+          if (next) pick(next)
         }}
       />
+      {asking && (
+        <AssignPoolDialog
+          pool={asking}
+          sensorId={sensorId}
+          onCancel={() => setAsking(null)}
+          onAssign={async () => {
+            await setProxyAssignment(sensorId, pathRequest(`${POOL_PREFIX}${asking.id}`))
+            await invalidateProxyPools()
+            setAsking(null)
+          }}
+        />
+      )}
     </DetailSection>
   )
 }

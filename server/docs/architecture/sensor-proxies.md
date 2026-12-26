@@ -47,7 +47,9 @@ targets only and the sensor dials internal ones itself. Pools that were already
 named for a sensor when this was installed keep carrying every target and show
 as not confirmed. The default pool carries public targets only, whatever the
 answer. An answer that lets internal targets through is in the audit log with
-severity high. Spec:
+severity high. The console asks for a new pool, when a sensor first uses an
+unanswered one, and on the pool and the sensor while one is in use; it never
+chooses an answer. Spec:
 [proxy-pool-destination.md](../specs/proxy-pool-destination.md).
 
 ## Data model (migration `sensor_proxy_pools`)

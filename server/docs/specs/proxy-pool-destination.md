@@ -43,6 +43,14 @@ once, and jobs should follow the answer.
   never had a proxy pool. When that closes a finding on an internal target, or
   proposes it, the timeline says so. In any other organization the path is not
   known and the finding stays open.
+- **R11.** The console asks "Where does this proxy lead?" when a pool is created,
+  when a sensor first uses a pool nobody answered for, and on the pool and the
+  sensor page while sensors use such a pool. No answer is chosen beforehand.
+  It may suggest "Out to the internet" for a proxy at a public address, and
+  never suggests the other answer.
+- **R12.** Before a sensor uses an unanswered pool, the console shows the proxy
+  addresses, where they were seen to go out, and where the sensor goes out. What
+  is not known is shown as not known.
 - **R16.** A change to another field never sets back an answer given meanwhile.
   Of two answers at once the later one stands, both are in the audit log, and
   the revision of the pool never goes back.
@@ -86,6 +94,13 @@ once, and jobs should follow the answer.
 16. **Old job, never a pool** (R10): Then the finding closes and its timeline says
     that the earlier path was taken as direct.
 17. **Old job, once a pool** (R10): Then the finding stays open.
+18. **First use** (R11, R12): Given a pool nobody answered for, when a person
+    chooses it for a sensor, then nothing is chosen in the question, nothing is
+    saved without an answer, and the answer is saved before the assignment. When
+    only the assignment is refused, the dialog stays and says so, and a second
+    press repeats only the assignment.
+19. **Other change** (R11): Given an unanswered pool in use, when its name
+    changes, then no answer is sent.
 25. **Two people** (R16): Given one person opened the pool before another
     answered, when the first saves a new name, then the answer stays. When both
     answer, then the later answer stands with a new revision.
@@ -122,8 +137,7 @@ once, and jobs should follow the answer.
 
 ## Out of scope
 
-- The question in the console, and the refusal to name an unanswered pool for a
-  sensor: the next changes.
+- The refusal to name an unanswered pool for a sensor in the API: the next change.
 - Showing the recorded path of a job.
 
 ## Known limits
@@ -149,4 +163,5 @@ once, and jobs should follow the answer.
 | R7 | `TestProxyEgress_JobRecordsItsNetworkPath` |
 | R8 | `TestProxyPoolCarriesMigration_DB`, `TestTenantsWithProxyPools_DB` |
 | R9, R10 | `TestCoverage_ClosesOnlyOnTheSameNetworkPath`, `TestInternalRoute`, `TestNetworkPath_AsksForAddressesOnlyWhereTheyDecide_DB` |
+| R11, R12 | `web/src/features/proxy-pools/__tests__/pool-reach.test.tsx` |
 | R16 | `TestProxyPools_AnswerSurvivesAnotherChange_DB`, `TestProxyPools_TwoPeopleAtOnce`, `TestProxyPools_RevisionNeverGoesBack_DB` |

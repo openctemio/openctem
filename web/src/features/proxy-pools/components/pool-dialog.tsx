@@ -38,8 +38,10 @@ import {
 import { describeProxyError, isInvalidEndpointError } from '../lib/errors'
 import { hasNoProxyLines } from '../lib/endpoints-text'
 import { maskPasteText } from '../lib/mask'
-import type { ProxyPool, ProxyStrategy } from '../types'
+import { suggestsInternet } from '../lib/reach'
+import type { ProxyPool, ProxyReach, ProxyStrategy } from '../types'
 import { PasteListField } from './paste-list-field'
+import { ReachField } from './reach-field'
 import { FieldError, fieldErrorProps } from '@/features/shared/components/forms/field-error'
 
 interface PoolDialogProps {
@@ -66,6 +68,8 @@ export function PoolDialog({ open, onOpenChange, pool, asDefault = false }: Pool
   const [description, setDescription] = useState('')
   const [enabled, setEnabled] = useState(true)
   const [strategy, setStrategy] = useState<ProxyStrategy>('sticky')
+  const [reach, setReach] = useState<ProxyReach | null>(null)
+  const [reachError, setReachError] = useState<string | null>(null)
   const [text, setText] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -79,6 +83,8 @@ export function PoolDialog({ open, onOpenChange, pool, asDefault = false }: Pool
     setEnabled(pool?.enabled ?? true)
     setStrategy(pool?.strategy ?? 'sticky')
     setText(maskPasteText(pool?.endpoints_text ?? ''))
+    setReach(pool?.carries_confirmed ? pool.carries : null)
+    setReachError(null)
     setError(null)
     setListError(null)
   }, [open, pool, asDefault, defaultName])
@@ -106,10 +112,18 @@ export function PoolDialog({ open, onOpenChange, pool, asDefault = false }: Pool
     // Every missing field is marked on the first press, and the focus goes
     // to the first one from the top (the name, then the list).
     const needsName = name.trim() === ''
+    // A new pool says where it leads. One from before the question keeps
+    // working without an answer, so another change to it is not held up.
+    const needsReach = !asDefault && !pool && !reach
     if (needsName) setNameError(t('proxyPools.error.name'))
+    if (needsReach) setReachError(t('proxyPools.reach.required', 'Choose where this proxy leads'))
     if (needsProxy) setListError(needsProxyText)
     if (needsName) {
       document.getElementById('pool-name')?.focus()
+      return
+    }
+    if (needsReach) {
+      document.querySelector<HTMLElement>('[data-testid="reach-field"] [role="radio"]')?.focus()
       return
     }
     if (needsProxy) {
@@ -125,7 +139,7 @@ export function PoolDialog({ open, onOpenChange, pool, asDefault = false }: Pool
           description: description.trim(),
           strategy,
           enabled: asDefault ? false : enabled,
-          ...(asDefault ? { is_default: true } : {}),
+          ...(asDefault ? { is_default: true } : reach ? { carries: reach } : {}),
           endpoints_text: text,
         })
       } else {
@@ -135,6 +149,10 @@ export function PoolDialog({ open, onOpenChange, pool, asDefault = false }: Pool
           description: description.trim(),
           strategy,
           ...(asDefault ? {} : { enabled }),
+          // Sent only when answered here: sending it records who said so.
+          ...(!asDefault && reach && (reach !== pool.carries || !pool.carries_confirmed)
+            ? { carries: reach }
+            : {}),
         }
         if (pool.enabled && !willBeEnabled) {
           // Turn the pool off before emptying its list: the API refuses an
@@ -182,7 +200,7 @@ export function PoolDialog({ open, onOpenChange, pool, asDefault = false }: Pool
                 )
               : t(
                   'proxyPools.dialog.description',
-                  'A pool is a list of proxies. Assign it to sensors on their pages: a sensor assigned a pool sends all its scan traffic through it, private targets included.'
+                  'A list of proxies that you choose for a sensor on its page.'
                 )}
           </DialogDescription>
         </DialogHeader>
@@ -230,6 +248,18 @@ export function PoolDialog({ open, onOpenChange, pool, asDefault = false }: Pool
                 />
                 <Label htmlFor="pool-enabled">{t('proxyPools.field.enabled', 'Enabled')}</Label>
               </div>
+            )}
+            {!asDefault && (
+              <ReachField
+                value={reach}
+                onChange={(v) => {
+                  setReach(v)
+                  setReachError(null)
+                }}
+                error={reachError}
+                suggestInternet={suggestsInternet(pool?.endpoints ?? [])}
+                disabled={saving}
+              />
             )}
             {needsProxy && !listError && (
               <p className="text-sm text-muted-foreground" data-testid="pool-needs-proxy">

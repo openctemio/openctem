@@ -16,7 +16,10 @@ export function isInvalidEndpointError(err: unknown): boolean {
 
 /** A pool that sensors still use cannot be deleted. */
 export function isPoolInUseError(err: unknown): boolean {
-  if (proxyErrorCode(err) === 'PROXY_POOL_IN_USE') return true
+  const code = proxyErrorCode(err)
+  if (code === 'PROXY_POOL_IN_USE') return true
+  // Another refusal with its own code says what is wrong itself.
+  if (code?.startsWith('PROXY_POOL_')) return false
   return err instanceof ApiClientError && err.statusCode === 409
 }
 
