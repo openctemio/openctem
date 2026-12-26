@@ -242,7 +242,7 @@ Codes: `internal_error`, `ai_policy_restricted`, `ai_disabled`, `provider_not_co
 The last five say that the connection itself is not right: nothing is tried again
 until somebody changes it.
 
-An answer that stopped at the token limit (`answer_cut`) or that the provider
+An answer that stopped at the token limit or is longer than 256 KB (`answer_cut`), or that the provider
 declined (`content_blocked`) is no verdict: nothing of its text is stored or
 applied, also when it reads as whole. Its tokens count toward the monthly limit.
 

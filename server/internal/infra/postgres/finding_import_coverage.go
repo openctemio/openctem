@@ -17,13 +17,19 @@ import (
 )
 
 // importCoverageScope is the WHERE clause of a full-coverage upload's scope
-// ($1 tenant, $2 assets, $3 tool, $4 the upload's receipt id).
-var importCoverageScope = `
+// ($1 tenant, $2 assets, $3 tool, $4 the upload's receipt id): what it may
+// close.
+var importCoverageScope = importOpenScope + `
+	AND ` + autoCloseableSQL("f")
+
+// importOpenScope is that scope with the findings a person keeps open, which
+// count as untouched.
+var importOpenScope = `
 	f.tenant_id = $1
 	AND f.asset_id = ANY($2::uuid[])
 	AND COALESCE(f.last_seen_tool, f.tool_name) = $3
 	AND f.branch_id IS NULL
-	AND f.status IN ` + autoResolveFromSQL + `
+	AND f.status IN ` + stillOpenSQL + `
 	AND f.source NOT IN ` + coverageProtectedSources
 
 // importNotReportedSQL is true for a finding of the scope the upload did not
@@ -115,7 +121,7 @@ func (r *FindingRepository) ResolveImportCoverage(ctx context.Context, tenantID 
 func (r *FindingRepository) ImportCoverageUntouched(ctx context.Context, tenantID shared.ID, assets []shared.ID, tool string,
 	receiptID shared.ID) (int, error) {
 	var n int
-	err := r.db.QueryRowContext(ctx, `SELECT count(*) FROM findings f WHERE `+importCoverageScope+`
+	err := r.db.QueryRowContext(ctx, `SELECT count(*) FROM findings f WHERE `+importOpenScope+`
 		AND `+importNotReportedSQL,
 		tenantID.String(), pq.Array(importScopeIDs(assets)), tool, receiptID.String()).Scan(&n)
 	if err != nil {

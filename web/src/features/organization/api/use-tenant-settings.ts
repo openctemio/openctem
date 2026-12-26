@@ -13,6 +13,7 @@ import { usePermissions, Permission } from '@/lib/permissions'
 import type {
   SettingsSectionKey,
   TenantSettings,
+  TwoFactorImpactCounts,
   UpdateGeneralSettingsInput,
   UpdateSecuritySettingsInput,
   UpdateBrandingSettingsInput,
@@ -192,6 +193,27 @@ export function useUpdateSecuritySettings(tenantIdOrSlug: string | undefined) {
     isUpdating: isMutating,
     error,
   }
+}
+
+/** What the two-factor rule in `rule` would end if it were saved now. */
+export function useTwoFactorImpact(
+  tenantIdOrSlug: string | undefined,
+  rule: {
+    mfa_required: boolean
+    mfa_required_for_admins: boolean
+    sso_require_mfa_evidence: boolean
+  }
+) {
+  const query = new URLSearchParams({
+    mfa_required: String(rule.mfa_required),
+    mfa_required_for_admins: String(rule.mfa_required_for_admins),
+    sso_require_mfa_evidence: String(rule.sso_require_mfa_evidence),
+  }).toString()
+  const { data, error } = useSWR<TwoFactorImpactCounts>(
+    tenantIdOrSlug ? tenantEndpoints.twoFactorImpact(query) : null,
+    fetcher
+  )
+  return { impact: data, isError: !!error }
 }
 
 // ============================================

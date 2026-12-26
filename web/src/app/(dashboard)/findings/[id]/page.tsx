@@ -80,6 +80,7 @@ import {
   FindingApprovalBand,
   FindingDecisionReviewBand,
   FindingExceptionBand,
+  FindingKeptOpenBand,
   FindingOutOfScopeBand,
   FindingFixCard,
   FindingHeader,
@@ -372,6 +373,7 @@ export default function FindingDetailPage() {
                 <FindingExceptionBand finding={finding} />
                 <FindingApprovalBand findingId={finding.id} onDecided={() => mutateFinding()} />
                 <FindingDecisionReviewBand findingId={finding.id} onKept={() => mutateFinding()} />
+                <FindingKeptOpenBand findingId={finding.id} onEnded={() => mutateFinding()} />
                 {slaLate && (
                   <DetailCallout
                     tone="destructive"

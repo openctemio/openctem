@@ -10,4 +10,5 @@
 - A repository can be archived from its Settings tab.
 - API (additive): the branch list takes `exact_name` (the whole name, case-sensitive; `name` finds a part of it) and `can_be_default=true` (no pull or merge requests, forks or tags); `default_branch` and `visibility` are absent from `GET /assets/{id}/full`, `GET /assets/{id}/repository` and the repository list while they are not known; `host_default_branch` is present when the code host names another default branch.
 - Upgrade: migration `repository_host_default_branch` adds one empty column. The default branch a code host names is filled with the next repository sync, CI run with a GitLab connection, or GitHub webhook.
+- **Upgrade note:** A default branch or visibility that nobody named now reads "not known" on the repository page. A script that reads `default_branch` or `visibility` from `GET /assets/{id}/full`, `GET /assets/{id}/repository` or the repository list must accept that they are absent.
 - Docs: server/docs/architecture/branch-only-findings.md

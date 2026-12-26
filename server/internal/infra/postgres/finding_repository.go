@@ -4836,7 +4836,7 @@ func (r *FindingRepository) CountAutoResolveCandidates(ctx context.Context, tena
 			AND f.asset_id = ANY($2)
 			AND f.tool_name = $3
 			AND rb.is_default = true
-			AND f.status IN `+autoResolveFromSQL+`
+			AND `+autoCloseableSQL("f")+`
 			AND f.source NOT IN `+vulnerability.PersonOwnedSourcesSQL,
 		tenantID.String(), pq.Array(ids), toolName, currentScanID).Scan(&stale, &open)
 	if err != nil {

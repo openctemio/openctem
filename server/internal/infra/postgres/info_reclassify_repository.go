@@ -66,7 +66,7 @@ var infoFindingSQL = `
 	JOIN assets a ON a.id = f.asset_id AND a.tenant_id = f.tenant_id AND a.deleted_at IS NULL
 	WHERE f.tenant_id = $1
 		AND f.severity IN ('info', 'none')
-		AND f.status IN ` + autoResolveFromSQL + `
+		AND ` + autoCloseableSQL("f") + `
 		AND f.branch_id IS NULL
 		AND f.pentest_campaign_id IS NULL
 		AND f.tool_name = ANY($2)`
@@ -75,7 +75,7 @@ var infoFindingSQL = `
 // finding of one of tools.
 func (r *InfoReclassifyRepository) TenantsWithInfoFindings(ctx context.Context, tools []string) ([]shared.ID, error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT DISTINCT f.tenant_id::text FROM findings f
-		WHERE f.severity IN ('info', 'none') AND f.status IN `+autoResolveFromSQL+`
+		WHERE f.severity IN ('info', 'none') AND `+autoCloseableSQL("f")+`
 			AND f.branch_id IS NULL AND f.pentest_campaign_id IS NULL AND f.tool_name = ANY($1)
 		ORDER BY 1`, pq.Array(tools))
 	if err != nil {
@@ -169,7 +169,7 @@ func (r *InfoReclassifyRepository) Reclassify(ctx context.Context, tenantID shar
 			err = tx.QueryRowContext(ctx, `UPDATE findings f SET status = 'resolved', resolution = 'reclassified_exposure',
 				closure_reason = 'reclassified_exposure', verification = 'none', resolved_at = NOW(), resolved_by = NULL,
 				severity = CASE WHEN f.severity = 'none' THEN 'info' ELSE f.severity END, updated_at = NOW()
-				WHERE f.tenant_id = $1 AND f.id = $2 AND f.severity IN ('info', 'none') AND f.status IN `+autoResolveFromSQL+`
+				WHERE f.tenant_id = $1 AND f.id = $2 AND f.severity IN ('info', 'none') AND `+autoCloseableSQL("f")+`
 				RETURNING f.id::text`, tenantID.String(), m.Finding.ID.String()).Scan(&id)
 			if errors.Is(err, sql.ErrNoRows) {
 				// Moved by someone meanwhile: the event stays (the match is real).

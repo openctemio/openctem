@@ -83,11 +83,11 @@ func NewApprovedRepositoryGate(st cirun.NewRepositoryStore) AllowRepositoryGate 
 			return false, nil
 		}
 		group, _, _ := strings.Cut(repository, "/")
-		blocked, err := st.NewRepositoryBlocked(ctx, tenantID, cur.ID, group, repository)
+		blocked, err := st.NewRepositoryBlocked(ctx, tenantID, cur.ID, cirun.Sighting{Group: group, Project: repository}, false)
 		if err != nil {
 			return false, fmt.Errorf("check blocked repository: %w", err)
 		}
-		if blocked {
+		if blocked.Blocked() {
 			return false, nil
 		}
 		if ok, err := ApprovedRepositoryGate(ctx, tenantID, cur, repository); err != nil || ok {

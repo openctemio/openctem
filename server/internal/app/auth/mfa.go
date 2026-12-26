@@ -1226,6 +1226,8 @@ func (s *AuthService) revocationTTL() time.Duration {
 // `except` (zero ID = revoke all), with their refresh tokens, and records the
 // ids for immediate access-token rejection.
 func (s *AuthService) revokeUserSessions(ctx context.Context, userID, except shared.ID) {
+	ctx, cancel := endAccessContext(ctx)
+	defer cancel()
 	revokeUserSessions(ctx, s.sessionRepo, s.refreshTokenRepo, s.revocations, s.revocationTTL(), userID, except, s.logger.Error)
 	s.runSessionsRevokedHook(ctx, userID)
 }

@@ -115,6 +115,7 @@ func registerCIRoutes(
 
 		r.GET("/pipelines", admin.ListPipelines, middleware.Require(permission.CIRead))
 		r.GET("/pipelines/{id}", admin.GetPipeline, middleware.Require(permission.CIRead))
+		r.GET("/pipelines/{id}/retire-preview", admin.RetirePreview, middleware.Require(permission.CIWrite))
 		r.POST("/pipelines/{id}/retire", admin.RetirePipeline, middleware.Require(permission.CIWrite))
 
 		// Refused pipelines name repositories that may not be assets yet:

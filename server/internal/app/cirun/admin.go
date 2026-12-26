@@ -190,6 +190,12 @@ func (s *Service) UpdateTrustConfig(ctx context.Context, tenantID, id shared.ID,
 			return nil, fmt.Errorf("drop owner pins: %w", err)
 		}
 	}
+	// The ids of its blocks name other projects on another host.
+	if cur.Issuer != next.Issuer && s.newRepos != nil {
+		if err := s.newRepos.ForgetBlockedIDs(ctx, tenantID, id); err != nil {
+			return nil, err
+		}
+	}
 	// Disabling a configuration, or pointing it at another issuer or
 	// audience, withdraws the trust its pipelines were admitted under.
 	if (cur.Enabled && !next.Enabled) || cur.Issuer != next.Issuer || cur.Audience != next.Audience {

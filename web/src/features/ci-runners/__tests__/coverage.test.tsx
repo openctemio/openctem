@@ -25,6 +25,7 @@ vi.mock('../api/use-ci', async (importOriginal) => ({
     mutate: vi.fn(),
   }),
   useCIPipeline: () => ({ data: undefined, mutate: vi.fn() }),
+  useRetirePipelinePreview: () => ({ data: { findings: 3, kept_open: 1 } }),
   useCIRuns: () => ({ data: { data: [], total_pages: 1 }, isLoading: false, mutate: vi.fn() }),
   useCIRun: () => ({ data: undefined }),
   useCICoverage: (f: Record<string, unknown>) => {

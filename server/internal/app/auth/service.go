@@ -125,6 +125,8 @@ type AuthService struct {
 	// sessionsRevoked runs after the account's sessions were revoked for a
 	// credential change (sessions_revoked_hook.go).
 	sessionsRevoked SessionsRevokedHooks
+	// mfaAccess finds access that does not meet a two-factor rule.
+	mfaAccess mfa.AccessRepository
 	// signupPolicy decides who may create an organization (the console
 	// sign-up setting). Nil: SIGNUP_MODE from the config.
 	signupPolicy signupdom.PolicySource
@@ -2183,13 +2185,14 @@ func (s *AuthService) ResetPassword(ctx context.Context, input ResetPasswordInpu
 		return fmt.Errorf("failed to set password hash: %w", err)
 	}
 
-	// Revoke all sessions (and their refresh tokens) for security
-	s.revokeUserSessions(ctx, u.ID(), shared.ID{})
-	s.sessionsRevoked.RevokeAPIKeysIf(ctx, input.RevokeAPIKeys, u.ID())
-
 	if err := s.userRepo.UpdatePasswordHash(ctx, u.ID(), passwordHash); err != nil {
 		return fmt.Errorf("failed to update user: %w", err)
 	}
+
+	// Revoke all sessions (and their refresh tokens), after the old password
+	// stopped working: a sign-in with it in between would keep its session.
+	s.revokeUserSessions(ctx, u.ID(), shared.ID{})
+	s.sessionsRevoked.RevokeAPIKeysIf(ctx, input.RevokeAPIKeys, u.ID())
 
 	via, message := "reset", "Password reset by emailed link; all sessions signed out"
 	if firstPassword {

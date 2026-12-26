@@ -452,6 +452,23 @@ func (r *CIRunRepository) MarkStaleSourceFindings(ctx context.Context, tenantID 
 	return ids, err
 }
 
+// RetirePreview counts what RetirePipeline would close now, and how many of
+// those a person decided to keep open.
+func (r *CIRunRepository) RetirePreview(ctx context.Context, tenantID shared.ID, p *cirun.Pipeline) (closes, keptOpen int, err error) {
+	//nolint:gosec // G202: fixed SQL fragments (lifecycle lists) and numbered placeholders only
+	err = r.db.QueryRowContext(ctx, `SELECT count(*), count(*) FILTER (WHERE `+keptOpenSQL("f")+`)
+		FROM findings f WHERE `+retireClosesSQL, tenantID.String(), p.ID.String(), p.RepositoryAssetID.String(), p.LastRunAt).
+		Scan(&closes, &keptOpen)
+	if err != nil {
+		return 0, 0, fmt.Errorf("preview pipeline retirement: %w", err)
+	}
+	return closes, keptOpen, nil
+}
+
+// retireClosesSQL selects the findings that close when a pipeline retires.
+var retireClosesSQL = soleSourceFindings + ` AND f.status IN ` + sourceRetiredFromSQL + `
+		AND NOT ` + secretFindingSQL("f")
+
 // RetirePipeline retires a pipeline and closes the open findings only it
 // reported as "source_retired", in one transaction. Secret findings stay
 // open: a pipeline that no longer reports a secret has not rotated it. Returns the pipeline as
@@ -493,8 +510,7 @@ func (r *CIRunRepository) RetirePipeline(ctx context.Context, tenantID, pipeline
 	}
 	rows, err := tx.QueryContext(ctx, `UPDATE findings f SET status = 'resolved', resolution = 'source_retired',
 		closure_reason = 'obsolete_source', verification = 'none', resolved_at = $5, resolved_by = $6, updated_at = NOW()
-		WHERE `+soleSourceFindings+` AND f.status IN `+sourceRetiredFromSQL+`
-		AND NOT `+secretFindingSQL("f")+`
+		WHERE `+retireClosesSQL+`
 		RETURNING f.id::text`, tenantID.String(), pipelineID.String(), p.RepositoryAssetID.String(), p.LastRunAt, at, nullID(by))
 	if err != nil {
 		return nil, nil, fmt.Errorf("close retired-source findings: %w", err)

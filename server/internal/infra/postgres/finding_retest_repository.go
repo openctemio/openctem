@@ -251,11 +251,11 @@ func (r *FindingRetestRepository) Settle(ctx context.Context, in retest.SettleIn
 
 		var current, severity, priorityClass string
 		var lastSeen sql.NullTime
-		var kev bool
+		var kev, keptOpen bool
 		err = tx.QueryRowContext(ctx, `SELECT status, GREATEST(last_seen_at, last_reopened_at), LOWER(severity::text),
-				COALESCE(priority_class, ''), COALESCE(is_in_kev, false)
+				COALESCE(priority_class, ''), COALESCE(is_in_kev, false), `+keptOpenSQL("findings")+`
 			FROM findings WHERE tenant_id = $1 AND id = $2 FOR UPDATE`,
-			in.TenantID.String(), in.FindingID.String()).Scan(&current, &lastSeen, &severity, &priorityClass, &kev)
+			in.TenantID.String(), in.FindingID.String()).Scan(&current, &lastSeen, &severity, &priorityClass, &kev, &keptOpen)
 		findingGone := errors.Is(err, sql.ErrNoRows)
 		if err != nil && !findingGone {
 			return fmt.Errorf("lock finding: %w", err)
@@ -297,7 +297,9 @@ func (r *FindingRetestRepository) Settle(ctx context.Context, in retest.SettleIn
 
 		if !findingGone && in.Decide != nil {
 			d := in.Decide(res.PriorStatus)
-			if d.Change && d.Next != res.PriorStatus {
+			// A person's "Keep open" stands against a check nobody asked for.
+			keep := keptOpen && in.Trigger.IsSystem() && !vulnerability.IsOpenStatus(d.Next)
+			if d.Change && d.Next != res.PriorStatus && !keep {
 				if err := moveFindingInTx(ctx, tx, in, res.PriorStatus, d.Next); err != nil {
 					return err
 				}

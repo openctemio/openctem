@@ -339,7 +339,8 @@ For each target, in order:
    scope. The dry run (`POST /scope/check`) answers the same codes for typed
    targets and for inventory assets (`asset_ids`, checked by name); an asset
    the caller may not see, or that is not the tenant's, answers
-   `out_of_data_scope` by its id only, whichever it is. A caller who may read
+   `out_of_data_scope` by its id only, whichever it is. A target only a private
+   bug-bounty program covers is `no_entry` for a caller outside that program. A caller who may read
    scope but holds neither `scans:write` nor `scans:execute` gets the scope
    decision alone: the dry run skips scan-zone routing for them, so nothing
    is resolved on their behalf and no answer depends on DNS. The route has a

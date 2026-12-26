@@ -192,6 +192,7 @@ func newDSHarness(t *testing.T) *dsHarness {
 	assetSvc.SetDataScope(enforcer)
 	assetSvc.SetHiddenKeeper(postgres.NewScopeEffectsRepository(db))
 	assetSvc.SetRepositoryExtensionRepository(postgres.NewRepositoryExtensionRepository(db))
+	assetSvc.SetRepositoryIdentity(postgres.NewRepositoryIdentityRepository(db))
 	assetSvc.SetAttributeSources(postgres.NewAssetAttributeSourceRepository(db), tenantRepo)
 	assetSvc.SetChangeTimeline(postgres.NewAssetChangeEventRepository(db))
 	assetSvc.SetTechnologyFacets(postgres.NewAssetTechnologyRepository(db))

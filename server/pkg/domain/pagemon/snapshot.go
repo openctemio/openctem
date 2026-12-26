@@ -168,6 +168,25 @@ func (s Snapshot) hash() string {
 	}
 }
 
+// SameContent reports whether nothing a person can see changed since prev. Two
+// texts that differ only in how their secrets were hidden are the same: prev may
+// have been stored by an earlier version of the masking.
+func (s Snapshot) SameContent(prev Snapshot) bool {
+	if s.ContentHash == prev.ContentHash {
+		return true
+	}
+	return s.Kind == KindHTML && prev.Kind == KindHTML && s.toCompare().hash() == prev.toCompare().hash()
+}
+
+func (s Snapshot) toCompare() Snapshot {
+	text := make([]string, len(s.Text))
+	for i, l := range s.Text {
+		text[i] = evidence.CompareText(l)
+	}
+	s.Text = text
+	return s
+}
+
 // Severity of a change.
 type Severity string
 
@@ -321,34 +340,42 @@ func Compare(prev, next Snapshot) (Diff, Summary, Severity) {
 	sum.NewThirdPartyHosts = len(d.NewThirdPartyHosts)
 	// URLs (scripts).
 	var cut bool
-	d.URLsAdded, sum.URLsAdded, cut = setDiff(next.URLs, prev.URLs, MaxDiffItems)
+	d.URLsAdded, sum.URLsAdded, cut = setDiff(next.URLs, prev.URLs, MaxDiffItems, nil)
 	d.Truncated = d.Truncated || cut
-	d.URLsRemoved, sum.URLsRemoved, cut = setDiff(prev.URLs, next.URLs, MaxDiffItems)
+	d.URLsRemoved, sum.URLsRemoved, cut = setDiff(prev.URLs, next.URLs, MaxDiffItems, nil)
 	d.Truncated = d.Truncated || cut
 	if sum.URLsAdded > 0 {
 		sev = maxSev(sev, SeverityLow)
 	}
 	// Text (full mode).
-	d.LinesAdded, sum.LinesAdded, cut = setDiff(next.Text, prev.Text, MaxDiffLines)
+	d.LinesAdded, sum.LinesAdded, cut = setDiff(next.Text, prev.Text, MaxDiffLines, evidence.CompareText)
 	d.Truncated = d.Truncated || cut
-	d.LinesRemoved, sum.LinesRemoved, cut = setDiff(prev.Text, next.Text, MaxDiffLines)
+	d.LinesRemoved, sum.LinesRemoved, cut = setDiff(prev.Text, next.Text, MaxDiffLines, evidence.CompareText)
 	d.Truncated = d.Truncated || cut
+	// prev may hold a value an earlier version did not hide; the diff is a new
+	// row and does not take it along.
+	for i, l := range d.LinesRemoved {
+		d.LinesRemoved[i] = evidence.ShownText(l)
+	}
 	return d, sum, sev
 }
 
 // setDiff returns the items of a not in b (in a's order, as a multiset so a
 // repeated line counts), at most limit of them, the full count, and whether
-// it was cut.
-func setDiff(a, b []string, limit int) ([]string, int, bool) {
+// it was cut. Two items are the same when key says so; nil compares them as they are.
+func setDiff(a, b []string, limit int, key func(string) string) ([]string, int, bool) {
+	if key == nil {
+		key = func(s string) string { return s }
+	}
 	inB := make(map[string]int, len(b))
 	for _, s := range b {
-		inB[s]++
+		inB[key(s)]++
 	}
 	var out []string
 	n := 0
 	for _, s := range a {
-		if inB[s] > 0 {
-			inB[s]--
+		if k := key(s); inB[k] > 0 {
+			inB[k]--
 			continue
 		}
 		n++

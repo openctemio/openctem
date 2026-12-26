@@ -78,7 +78,7 @@ func (r *FindingRepository) repoCoverageStale(ctx context.Context, tenantID shar
 				-- Only the tool that saw the finding last may close it
 				-- (interim guard).
 				AND COALESCE(f.last_seen_tool, f.tool_name) = $3
-				AND f.status IN `+autoResolveFromSQL+`
+				AND `+autoCloseableSQL("f")+`
 				AND f.source NOT IN `+coverageProtectedSources+`
 				AND `+secretFindingSQL("f")+` = $6
 		), candidates AS (
@@ -166,7 +166,7 @@ var resolveRepoCoverageStaleSQL = `
 		AND rb.is_default = true
 		AND rb.repository_id = ANY(` + withOneDefaultSQL(`SELECT DISTINCT dfb.repository_id FROM findings df
 			JOIN repository_branches dfb ON dfb.id = df.branch_id WHERE df.tenant_id = $1 AND df.id = ANY($2)`) + `)
-		AND f.status IN ` + autoResolveFromSQL + `
+		AND ` + autoCloseableSQL("f") + `
 		AND f.source NOT IN ` + coverageProtectedSources + `
 		AND NOT ` + secretFindingSQL("f") + `
 		AND NOT ` + openOnOtherCountingBranchSQL("f") + `

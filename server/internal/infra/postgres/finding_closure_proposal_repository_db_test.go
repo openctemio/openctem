@@ -219,7 +219,7 @@ func TestClosureProposals_ConfirmDismiss_DB(t *testing.T) {
 	}
 
 	// Dismiss: the finding stays open, the reason is stored.
-	dis, err := repo.DismissClosureProposals(ctx, f.tenant, nil, []shared.ID{props[keep]}, reviewer, vulnerability.ClosureDismissScanNotTrustworthy, "")
+	dis, err := repo.DismissClosureProposals(ctx, f.tenant, nil, []shared.ID{props[keep]}, reviewer, "closure reviewer", vulnerability.ClosureDismissScanNotTrustworthy, "")
 	if err != nil || len(dis.Applied) != 1 {
 		t.Fatalf("dismiss = %+v, %v", dis, err)
 	}

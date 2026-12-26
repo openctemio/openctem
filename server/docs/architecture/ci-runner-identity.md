@@ -423,6 +423,26 @@ audited and reversible:
   projects leave scope with it), and lists it as blocked; unblocking makes it
   new again (accepted again on its next run under `accept`). A block wins
   over an approved group.
+- A block names a project or a group, not only its path. A blocked project is
+  matched by its path or by its verified `project_id`; a blocked group by its
+  name, by the `namespace_id` of the namespaces seen in it, and by the
+  `project_id` of the projects seen in it. Renaming or moving either does not
+  lift the block. The ids come from the configuration's own rows, runs and
+  pipelines when those name one project, else from the next refused run
+  (`known_project_ids`, `known_namespace_ids`: at most 1000 each per group).
+  - The blocked path stays blocked for every project that uses it, also a
+    different one that takes it later: a project deleted and created again has
+    a new id, so admitting it would be a way round the block. Unblock lifts
+    both. That other project never replaces the id the block has.
+  - A project moved out of a blocked group stays blocked until an
+    administrator approves it by its new path or unblocks the group. A group
+    whose own namespace ran under a new top-level name is matched by that name
+    too (`seen_as`, shown in the list), so its new subgroups are covered. Until
+    then a subgroup never seen before is not: a token carries the id of the
+    direct namespace only.
+  - Ids belong to the configuration. Another connection that admits the
+    project is not affected, and changing the issuer drops the ids and keeps
+    the paths.
 - The one-click fix of a refused branch or pipeline file
   (`POST /trust-configs/{id}/allow`) works for a project the configuration
   would accept: approved, accepted automatically, or not seen yet while the
@@ -893,6 +913,35 @@ choice afterwards).
   break-glass, owners) and the asset takes the new name when it is free.
   Repository import uses the same id first and names new assets `host/path`,
   so import and CI share one asset. Every lookup is tenant-scoped.
+  Adding a repository (`POST /assets/repository`, the sync dialog) follows the
+  same order (`pkg/domain/cirun/repository_match.go`): the id at the same
+  host, the full path at the same host, a row without a host that has the
+  full path when it is the only one, and last a row that is nothing but the
+  short name when it is the only one. A server is its host and port: two
+  code hosts on one machine are two servers, and an id counts only when their
+  kinds do not differ. An SSH address says nothing about the port, so with one
+  the path must match. New assets are named `host/path` without the port, as
+  every report names them; when another stored repository has that host and
+  path, the port tells them apart (`gitlab.example.com:8443/acme/shop`). A CI
+  report may name its repository with or without the port and lands on the
+  repository of its run. A request without an address finds the
+  only repository of that path, but never moves its default branch: it does not
+  say which server it means. Repository
+  import and CI use the same lookup (`cirun.RepositoryKey`); CI does not take a
+  row that names no server. A stored name that only leaves out the port of the
+  server stays as it is. Azure Pipelines, CircleCI and Jenkins name the
+  repository by its checkout address, often an internal port, and sign no id of
+  the code host. Their pipeline keys and trust rules leave the port out, a
+  pipeline stays on the asset it reports to, and a new one takes the only row
+  with that path on the host whatever its port. With two such rows the port
+  decides, and one that fits neither gets a new asset. Limit: two real servers
+  on one host that have the same path share one asset for these jobs until
+  both are stored. An equal short name or path end is
+  never enough. Adding does not rename the stored asset and only fills in an
+  empty id, path or address.
+  A path that comes back with another id (a repository deleted and made again
+  at the host) stays one asset: the stored id is kept and the asset's history
+  says once for each new id that it changed (attribute `repository_id`).
   The id is bound to the host that vouches for it: CI takes the host from
   the verified issuer (a self-managed GitLab's own host, `github.com` only
   for GitHub's issuer), and import records an id only for a repository whose

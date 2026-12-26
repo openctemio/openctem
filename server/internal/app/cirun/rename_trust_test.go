@@ -14,8 +14,8 @@ import (
 
 type renameIdentity struct{ assetID shared.ID }
 
-func (r renameIdentity) FindRepositoryByProviderID(context.Context, shared.ID, string, string) (shared.ID, bool, error) {
-	return shared.ID{}, false, nil
+func (r renameIdentity) RepositoryCandidates(context.Context, shared.ID, []string, []string) ([]asset.RepositoryCandidate, error) {
+	return nil, nil
 }
 func (r renameIdentity) StampRepositoryIdentity(context.Context, shared.ID, shared.ID, string, string, string) error {
 	return nil
@@ -28,6 +28,14 @@ func (r renameIdentity) RepositoryAssetOfPipelineRepo(_ context.Context, _ share
 		return r.assetID, true, nil
 	}
 	return shared.ID{}, false, nil
+}
+
+func (r renameIdentity) RepositoryAssetOfPipeline(context.Context, shared.ID, cirun.PipelineKey) (shared.ID, bool, error) {
+	return shared.ID{}, false, nil
+}
+
+func (r renameIdentity) RepositoryCandidatesAnyPort(context.Context, shared.ID, string, string) ([]asset.RepositoryCandidate, error) {
+	return nil, nil
 }
 
 type renameAssets struct{ a *asset.Asset }

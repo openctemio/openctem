@@ -216,6 +216,9 @@ type CoverageRepository interface {
 	// id).
 	TokenRefusal(ctx context.Context, tenantID, id shared.ID) (*TokenRefusal, error)
 	MarkStaleSourceFindings(ctx context.Context, tenantID shared.ID, p *Pipeline) ([]shared.ID, error)
+	// RetirePreview counts what RetirePipeline would close now, and how many
+	// of those a person decided to keep open.
+	RetirePreview(ctx context.Context, tenantID shared.ID, p *Pipeline) (closes, keptOpen int, err error)
 	RetirePipeline(ctx context.Context, tenantID, pipelineID shared.ID, by *shared.ID, reason string, at time.Time) (*Pipeline, []shared.ID, error)
 }
 

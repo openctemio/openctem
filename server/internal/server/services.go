@@ -1418,6 +1418,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.Asset = asset.NewAssetService(repos.Asset, log)
 	s.Asset.SetRepositoryExtensionRepository(repos.RepoExt)
 	s.Asset.SetBranchRepository(repos.Branch)
+	s.Asset.SetRepositoryIdentity(repos.RepoIdentity)
 	// Wire owner_ref→user auto-resolution (was dead: SetUserMatcher never called,
 	// so an email owner_ref never resolved to a real user_id). Membership-checked.
 	s.Asset.SetUserMatcher(assetOwnerMatcher{users: repos.User, tenants: repos.Tenant})
@@ -4148,6 +4149,8 @@ func (s *Services) InitAuthServices(cfg *config.Config, repos *Repositories, log
 	// labeled with the product name and this installation's host.
 	s.Auth.SetMFA(repos.UserMFA, s.Encryptor, auth.MFAIssuer(cfg.Brand.DisplayName(), cfg.App.URL))
 	s.Session.SetMFAChallengeCleanup(repos.UserMFA)
+	// What ends when an organization starts to require two-factor sign-in.
+	s.Auth.SetMFAAccess(repos.MFAAccess)
 	// The platform two-factor floor (setting auth.mfa) and the lookup that
 	// tells an administrator by effective grants. Without the settings store
 	// only the organizations' own requirements apply.
@@ -4298,6 +4301,7 @@ func (s *Services) InitAuthServices(cfg *config.Config, repos *Repositories, log
 	s.SSO.SetLinkProofVerifier(s.Auth)
 	s.SSO.SetSessionRevoker(s.Session)
 	s.Tenant.SetSSOEnforcementStore(ssoEnforcement)
+	s.Tenant.SetFactorAccess(s.Auth)
 	s.Role.SetPrivilegeNotifier(s.Tenant)
 	s.Auth.SetInvitationAcceptor(s.Tenant)
 
