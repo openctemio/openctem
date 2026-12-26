@@ -1326,6 +1326,11 @@ Every settings page is built from the same parts (`@/features/shared`):
   changes asks first. Never a save button per field. A setting that applies
   the moment it is switched does not use the bar: it says that it applies at
   once and confirms when it loosens protection.
+- **`SettingsSaveScope`** goes around the sections of a page that has more than
+  one save bar, or tabs: the sections keep their own `SettingsSaveBar` (with a
+  `label`) and the page shows one. Its tabs' panels take `keep`, so a tab keeps
+  its typed text. Save goes through the sections one at a time and stops at the
+  first that fails or is answered No; one wrong value saves nothing and is shown.
 - **`DangerZone`** is the last section, with one `DangerZoneItem` row per
   action: a ghost button with a destructive icon, a destructive
   `ConfirmDialog`, `typeToConfirm` for what cannot be undone. The red is on

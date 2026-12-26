@@ -37,7 +37,7 @@ interface ClosingModeFormProps {
   /** Only the organization owner may let scans close critical findings. */
   isOwner: boolean
   formId: string
-  onSaved?: (saved: ClosureSettings) => void
+  onSaved?: (saved: ClosureSettings) => unknown
   onStatusChange?: (status: ClosingModeFormStatus) => void
 }
 
@@ -102,7 +102,7 @@ export function ClosingModeForm({
             )
           : t('settings.closing.saved', 'Closing mode saved')
       )
-      onSaved?.(saved)
+      await onSaved?.(saved)
     } catch (err) {
       if (isConflict(err)) {
         toast.error(

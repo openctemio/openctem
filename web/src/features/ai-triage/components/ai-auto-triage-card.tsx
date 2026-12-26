@@ -211,8 +211,10 @@ export function AIAutoTriageCard({ canEdit, aiEnabled }: { canEdit: boolean; aiE
 
         {canEdit && (
           <SettingsSaveBar
+            label={t('settings.ai.autoTriage.title', 'Automatic triage')}
             dirty={dirty}
             saving={saving}
+            saveDisabled={!delayValid || !severitiesValid}
             onSave={onSave}
             onDiscard={() => data && setDraft({ ...data, severities: [...data.severities] })}
           />

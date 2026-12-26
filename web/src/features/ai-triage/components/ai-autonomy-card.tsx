@@ -205,6 +205,7 @@ export function AIAutonomyCard({ canEdit }: { canEdit: boolean }) {
 
         {canEdit && (
           <SettingsSaveBar
+            label={t('settings.ai.autonomy.title', 'Changes without a person')}
             dirty={dirty}
             saving={saving}
             saveDisabled={!valid}

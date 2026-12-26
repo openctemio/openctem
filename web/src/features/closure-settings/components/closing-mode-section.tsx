@@ -31,10 +31,11 @@ export function ClosingModeSection() {
   const [status, setStatus] = useState<ClosingModeFormStatus>({ dirty: false, submitting: false })
   const [resetKey, setResetKey] = useState(0)
   const onStatusChange = useCallback((s: ClosingModeFormStatus) => setStatus(s), [])
-  const onSaved = useCallback(() => {
-    void mutate()
-    void mutateSettings()
-  }, [mutate, mutateSettings])
+  const onSaved = useCallback(
+    // The form is saving until it shows the saved values.
+    () => Promise.all([mutate(), mutateSettings()]),
+    [mutate, mutateSettings]
+  )
 
   if (!canManage) return null
 
@@ -69,6 +70,7 @@ export function ClosingModeSection() {
       )}
       {data && !error && (
         <SettingsSaveBar
+          label={t('settings.closing.title', 'Closing findings')}
           dirty={status.dirty}
           saving={status.submitting}
           form={FORM_ID}

@@ -188,6 +188,7 @@ export function RetestSettingsSection() {
       )}
       {data && !error && (
         <SettingsSaveBar
+          label={t('settings.retest.title')}
           dirty={dirty}
           saving={saving}
           saveDisabled={interval === null || cap === null}

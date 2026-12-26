@@ -22,6 +22,7 @@ let platformConfigured = true
 let limit = 0
 let used = 0
 const update = vi.fn()
+const autonomy = { per_hour: 20, per_day: 100, paused: false }
 const mutateSettings = vi.fn()
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
@@ -55,6 +56,10 @@ vi.mock('@/features/ai-triage/components/ai-auto-triage-card', () => ({
 }))
 vi.mock('@/features/ai-triage/components/ai-use-cases-section', () => ({
   AIUseCasesSection: () => <p>use-cases-section</p>,
+}))
+vi.mock('@/features/ai-triage/api/use-ai-autonomy', async (orig) => ({
+  ...(await orig<Record<string, unknown>>()),
+  useAIAutonomy: () => ({ data: autonomy, isLoading: false, mutate: vi.fn() }),
 }))
 vi.mock('@/features/ai-triage/components/ai-agents-section', () => ({
   AIAgentsSection: () => null,
@@ -217,5 +222,17 @@ describe('Settings > AI', () => {
     expect(screen.queryByText(/file path, CVE/)).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'What is sent' }))
     expect(screen.getByText(/file path, CVE/)).toBeInTheDocument()
+  })
+
+  it('keeps a typed limit when another tab is opened', async () => {
+    window.history.replaceState(null, '', '/settings/ai?tab=use-cases')
+    render(<AISettingsPage />)
+    const field = await screen.findByLabelText('At most per hour')
+    await userEvent.clear(field)
+    await userEvent.type(field, '7')
+    await userEvent.click(screen.getByRole('tab', { name: 'Provider' }))
+    expect(screen.getAllByRole('region', { name: 'Unsaved changes' })).toHaveLength(1)
+    await userEvent.click(screen.getByRole('tab', { name: 'Use cases' }))
+    expect(screen.getByLabelText('At most per hour')).toHaveValue(7)
   })
 })

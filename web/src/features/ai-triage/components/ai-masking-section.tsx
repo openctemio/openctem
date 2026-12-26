@@ -389,6 +389,7 @@ export function AIMaskingSection({ canEdit }: { canEdit: boolean }) {
 
         {canEdit && (
           <SettingsSaveBar
+            label={t('settings.ai.masking.title', 'Data masking')}
             dirty={dirty}
             saving={saving}
             onSave={onSave}

@@ -596,6 +596,7 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
         )}
         {canEdit && (
           <SettingsSaveBar
+            label={t('settings.ai.source.title', 'AI source')}
             dirty={dirty}
             saving={saving}
             saveDisabled={own && !validDraft(advanced)}

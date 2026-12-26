@@ -356,8 +356,10 @@ export function AIUseCasesSection({
 
         {canEdit && (
           <SettingsSaveBar
+            label={t('settings.ai.useCases.title', 'Use cases')}
             dirty={dirty}
             saving={saving}
+            saveDisabled={!valid}
             onSave={onSave}
             onDiscard={() => {
               const next: Drafts = {}
