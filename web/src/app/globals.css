@@ -552,7 +552,7 @@
 /* The phone sheet is the shared drawer, whose own keyframes start anew when they
    are turned round. This one sheet moves by a transition instead. What a finger
    dragged is an inline style, so the way out is important; the empty animation
-   keeps the sheet mounted until it is out. */
+   keeps the sheet mounted until it is out. With reduced motion it only fades. */
 [data-vaul-drawer].assistant-sheet[data-state] {
   animation: none !important;
   transition: transform 320ms var(--ease-sheet);
@@ -561,22 +561,28 @@
   animation: none !important;
   transition: opacity 320ms var(--ease-sheet);
 }
-[data-vaul-drawer].assistant-sheet[data-state='closed'] {
-  animation: assistant-leaves 200ms !important;
-  transform: translate3d(0, 100%, 0) !important;
-  transition: transform 200ms var(--ease-sheet) !important;
-}
+[data-vaul-drawer].assistant-sheet[data-state='closed'],
 [data-slot='drawer-overlay'][data-state='closed']:has(+ .assistant-sheet) {
   animation: assistant-leaves 200ms !important;
+}
+[data-slot='drawer-overlay'][data-state='closed']:has(+ .assistant-sheet) {
   opacity: 0 !important;
   transition: opacity 200ms var(--ease-sheet) !important;
 }
 @starting-style {
-  [data-vaul-drawer].assistant-sheet[data-state='open'] {
-    transform: translate3d(0, 100%, 0);
-  }
   [data-slot='drawer-overlay'][data-state='open']:has(+ .assistant-sheet) {
     opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-vaul-drawer].assistant-sheet[data-state='closed'] {
+    transform: translate3d(0, 100%, 0) !important;
+    transition: transform 200ms var(--ease-sheet) !important;
+  }
+  @starting-style {
+    [data-vaul-drawer].assistant-sheet[data-state='open'] {
+      transform: translate3d(0, 100%, 0);
+    }
   }
 }
 @keyframes assistant-leaves {
@@ -593,10 +599,6 @@
   }
   @starting-style {
     [data-slot='assistant-window'][data-state='open'] {
-      transform: none;
-    }
-    [data-vaul-drawer].assistant-sheet[data-state='open'] {
-      opacity: 0;
       transform: none;
     }
   }
@@ -616,13 +618,17 @@
   /* The assistant's sheet fades instead. */
   [data-vaul-drawer].assistant-sheet[data-state],
   [data-slot='drawer-overlay'][data-state]:has(+ .assistant-sheet) {
-    transform: none !important;
     transition: opacity 100ms linear !important;
   }
   [data-vaul-drawer].assistant-sheet[data-state='closed'],
   [data-slot='drawer-overlay'][data-state='closed']:has(+ .assistant-sheet) {
     animation: assistant-leaves 100ms !important;
     opacity: 0;
+  }
+  @starting-style {
+    [data-vaul-drawer].assistant-sheet[data-state='open'] {
+      opacity: 0;
+    }
   }
 }
 
