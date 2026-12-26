@@ -123,8 +123,11 @@ func (s *AITriageService) rightsNow(ctx context.Context, tenantID shared.ID, f *
 			s.logger.Error("AI triage: people who asked not read", "finding_id", f.ID().String(), "error", err)
 			return aitriagedom.NotFiledUnchecked
 		}
-		if c.Automatic {
+		switch {
+		case c.Automatic && c.Responsible.IsZero():
 			people = nil // a policy asked for it, with or without them
+		case c.Automatic:
+			people = append(people, c.Responsible) // an automation did, as this person
 		}
 	}
 	if len(people) == 0 {
@@ -485,6 +488,10 @@ type TriageRequest struct {
 	FindingID  string  `validate:"required,uuid"`
 	TriageType string  `validate:"required,oneof=auto manual bulk"`
 	UserID     *string `validate:"omitempty,uuid"` // nil: a workflow asks
+	// Responsible is the person a workflow's request counts by, and Cause the step
+	// that asks (aitriagedom.ClaimedRun). Both are used without UserID.
+	Responsible shared.ID
+	Cause       string
 	// Again asks the model also when nothing changed since the last result.
 	Again bool
 }
@@ -571,7 +578,16 @@ func (s *AITriageService) RequestTriage(ctx context.Context, req TriageRequest) 
 	}
 
 	if person == nil {
-		run, _, err := s.askAutomatic(ctx, tenantID, f, 0)
+		if !req.Responsible.IsZero() {
+			may, err := s.responsibleMayTriage(ctx, tenantID, req.Responsible, findingID)
+			if err != nil {
+				return nil, err
+			}
+			if !may {
+				return nil, fmt.Errorf("%w: the owner of the automation may not ask the AI about this finding", shared.ErrForbidden)
+			}
+		}
+		run, _, err := s.askAutomatic(ctx, tenantID, f, 0, req.Responsible, req.Cause)
 		if err != nil {
 			return nil, err
 		}
@@ -1702,7 +1718,7 @@ func (s *AITriageService) EnqueueAutoTriage(ctx context.Context, tenantID, findi
 	if err != nil {
 		return err
 	}
-	_, _, err = s.askAutomatic(ctx, tenantID, f, delay)
+	_, _, err = s.askAutomatic(ctx, tenantID, f, delay, shared.ID{}, "")
 	return err
 }
 
@@ -1964,8 +1980,8 @@ func writeContext(b *strings.Builder, f *vulnerability.Finding, k known, allow f
 		}
 		fmt.Fprintf(b, "- **%s**: %s\n", fact.Name, v)
 	}
-	if allow(aipolicy.FieldFindingDataExposure) {
-		fmt.Fprintf(b, "- **Data Exposure Risk**: %s\n", f.DataExposureRisk())
+	if risk := f.DataExposureRisk(); risk.Stated() && allow(aipolicy.FieldFindingDataExposure) {
+		fmt.Fprintf(b, "- **Data Exposure Risk**: %s\n", risk)
 	}
 	if v := strings.Join(f.ComplianceImpact(), ", "); v != "" && allowID(aipolicy.FieldFindingCompliance, v) {
 		fmt.Fprintf(b, "- **Compliance Frameworks**: %s\n", field(v))
@@ -2355,6 +2371,8 @@ type AIConfigInfo struct {
 	MonthlyTokenLimit int64 `json:"monthly_token_limit"`
 	// TokensUsedThisMonth is the platform AI tokens used this month
 	TokensUsedThisMonth int64 `json:"tokens_used_this_month"`
+	// BudgetResetsAt is when the monthly budget starts again (nil: none).
+	BudgetResetsAt *time.Time `json:"budget_resets_at,omitempty"`
 }
 
 // GetAIConfig returns the AI availability and configuration for a tenant.
@@ -2423,6 +2441,9 @@ func (s *AITriageService) GetAIConfig(ctx context.Context, tenantID string) (*AI
 	if mode != tenant.AIModeDisabled && info.Reason == "" && s.budget != nil && s.budget.Enabled() {
 		if st, err := s.budget.Status(ctx, tid); err == nil {
 			info.MonthlyTokenLimit, info.TokensUsedThisMonth = st.Limit, st.Used
+			if st.Limit > 0 && !st.PeriodEnd.IsZero() {
+				info.BudgetResetsAt = &st.PeriodEnd
+			}
 			if st.Limit > 0 && st.Used >= st.Limit {
 				info.Reason = ConfigReasonBudgetExhausted
 			}

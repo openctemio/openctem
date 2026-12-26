@@ -87,6 +87,8 @@ type WorkflowDetail struct {
 	RiskClass automationdom.RiskClass
 	// Names of the people who published or approved Published and Pending.
 	Names map[shared.ID]string
+	// OwnerProblem says why a step of the live version is refused (nil: none is).
+	OwnerProblem *OwnerProblem
 }
 
 // GetWorkflowDetail returns the automation, its draft graph, its published and
@@ -116,6 +118,12 @@ func (s *WorkflowService) GetWorkflowDetail(ctx context.Context, tenantID, workf
 	}
 	d.DraftChanged = d.Published == nil || d.Published.Definition.Digest() != def.Digest()
 	d.Names = s.VersionNames(ctx, d.Published, d.Pending)
+	if w.Mode == automationdom.ModeLive && d.Published != nil && s.authorizer != nil {
+		d.OwnerProblem, err = ownerProblem(ctx, s.authorizer, d.Published.Definition.Materialize(w))
+		if err != nil { // the page still opens; the run checks again
+			s.logger.Warn("check the owner of an automation", "workflow_id", w.ID, "error", err)
+		}
+	}
 	return d, nil
 }
 

@@ -261,6 +261,55 @@ func TestEnrichAndClassifyBatch_PersistsAttackPathReachable(t *testing.T) {
 	}
 }
 
+// The class follows the asset: a finding classified on a public asset is not reachable any more once the
+// asset is private and on no attack path. The classifier must not read its own last answer as evidence.
+func TestClassify_ReachabilityFollowsTheAsset(t *testing.T) {
+	tenant := shared.NewID()
+	classify := map[string]func(*testing.T, *PriorityClassificationService, *vulnerability.Finding, *asset.Asset){
+		"one finding": func(t *testing.T, svc *PriorityClassificationService, f *vulnerability.Finding, a *asset.Asset) {
+			if err := svc.ClassifyFinding(t.Context(), tenant, f, a); err != nil {
+				t.Fatalf("ClassifyFinding: %v", err)
+			}
+		},
+		"batch": func(t *testing.T, svc *PriorityClassificationService, f *vulnerability.Finding, a *asset.Asset) {
+			if err := svc.EnrichAndClassifyBatch(t.Context(), tenant, []*vulnerability.Finding{f}, map[shared.ID]*asset.Asset{a.ID(): a}); err != nil {
+				t.Fatalf("EnrichAndClassifyBatch: %v", err)
+			}
+		},
+	}
+	for name, run := range classify {
+		t.Run(name, func(t *testing.T) {
+			svc := newClassifySvc()
+			svc.epssRepo, svc.kevRepo = emptyEPSS{}, emptyKEV{}
+			oracle := &fakeReachOracle{set: map[string]bool{}}
+			svc.SetReachabilityOracle(oracle)
+			a := newTestAsset(t, asset.ExposurePublic)
+			f, err := vulnerability.NewFinding(tenant, a.ID(), vulnerability.FindingSourceSCA, "trivy", vulnerability.SeverityHigh, "x")
+			if err != nil {
+				t.Fatalf("NewFinding: %v", err)
+			}
+			want := func(step string, class vulnerability.PriorityClass, reachable bool) {
+				t.Helper()
+				run(t, svc, f, a)
+				if got := *f.PriorityClass(); got != class || f.IsReachable() != reachable || (f.ReachableFromCount() > 0) != reachable {
+					t.Errorf("%s: %s (%s), reachable %v from %d, want %s, reachable %v",
+						step, got, f.PriorityClassReason(), f.IsReachable(), f.ReachableFromCount(), class, reachable)
+				}
+			}
+			want("public", vulnerability.PriorityP1, true)
+			if err := a.UpdateExposure(asset.ExposurePrivate); err != nil {
+				t.Fatal(err)
+			}
+			want("private, the first run", vulnerability.PriorityP2, false)
+			want("private, the next run", vulnerability.PriorityP2, false)
+			oracle.set[a.ID().String()] = true
+			want("on an attack path", vulnerability.PriorityP1, true)
+			delete(oracle.set, a.ID().String())
+			want("no longer on it", vulnerability.PriorityP2, false)
+		})
+	}
+}
+
 // Fail-safe: reachability oracle unavailable → is_reachable is left untouched
 // (NOT forced to false), even for a public asset.
 func TestEnrichAndClassifyBatch_OracleUnavailableLeavesReachabilityUntouched(t *testing.T) {

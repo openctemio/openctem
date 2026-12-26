@@ -28,7 +28,9 @@ links to its sources, and never learns anything they could not open themselves.
 - **R6.** Reopening a conversation checks every used record and tool again,
   including records the text names but the list of sources is too short to show.
   An answer that fails is hidden and is not given to the model. An answer that
-  uses more records than can be checked later is not kept.
+  uses more records than can be checked later is not kept. A number has no
+  record to check: a reopened answer that states one says that it is from then,
+  with the access the person had then, and the model has to read it again.
 
 **What leaves the platform**
 
@@ -48,8 +50,10 @@ links to its sources, and never learns anything they could not open themselves.
   Markdown renderer turns into an image, a link or HTML, and the console draws
   no image and no link but the server's citations.
 - **R10.** Answers link to the records used, are always marked as AI, and say so
-  when a number was not found in what was read, and when the data was cut short
-  (more rows matched than were read), so the answer covers only part of it.
+  when a number was not found in what was read, and when the data was cut short:
+  how many of how many records were read, or why it is partial if that is not
+  known. A source shows the record's own severity and asset, never the model's
+  words for them.
 - **R11.** Product questions are answered from built-in documentation, without
   network access or any right to the organization's data.
 - **R18.** Findings follow the default of the Findings page: open ones, without
@@ -71,7 +75,8 @@ links to its sources, and never learns anything they could not open themselves.
   in a conversation. An answer the AI provider failed is not counted against the
   person's limit.
 - **R15.** A person can return to, delete one or delete all conversations. They
-  expire, and are deleted when the person is offboarded.
+  expire, and are deleted when the person is offboarded. One without a question
+  goes after an hour.
 - **R16.** Questions and tool calls are audited without the question, the answer
   or any result.
 
@@ -80,9 +85,88 @@ links to its sources, and never learns anything they could not open themselves.
 - **R17.** An Ask button and shortcut open a panel: beside the page from
   1440 px, a drawer below, a bottom sheet on phones. Absent while the
   organization has it off.
+
+**In the panel**
+
+If one of these and R1 to R18 disagree, R1 to R18 win.
+
+- **R20. First open.** One sentence for the page the person is on, one line on
+  what the assistant may do, and three or four questions for that page. A
+  question whose data the person's permissions do not open is not offered.
+- **R21. What it knows about the page.** A line above the question box names it:
+  the kind of page, the open record, or how many filters are used. The person
+  can remove it. Sent are the kind of page, a record's id, and filters whose
+  value comes from a fixed set, an id, a number or a date, checked by the same
+  parser as the list. Text the person typed into a search is not sent, and the
+  line says so. Nothing shown on the page is ever sent.
+- **R22. The answer.** The first sentence answers. At most five records follow as
+  rows: severity, asset and due date are the record's own, one line of reason
+  comes from the model. Where the count comes from a list the console has, a link
+  opens that list with the same filter.
+- **R23. How it was found.** One line says how many of how many were read; the
+  steps with their numbers are folded.
+- **R24. After an answer.** *(not built yet)* Copy as text, ask again, right, not right with one of
+  four reasons. A verdict is kept without the question, the answer or the
+  person's name in any figure shown.
+- **R25. What next.** *(not built yet)* Up to two further questions, chosen by the product from a
+  fixed list for the records of the answer; the model does not write them.
+- **R26. Missing permission.** The answer names the permission as the console
+  names it and who can give it. It does not say whether there is any data. What
+  is outside the data scope is never named as a missing permission: the answer
+  is "nothing found in what you can open".
+- **R27. A failure has an end.** Every failure in the table below shows one card:
+  what happened, whether the question counted, and what to do next. No raw error
+  is shown and no wait is without a limit. The question is kept in the browser
+  tab until it is answered, for that person and organization only, and is
+  removed when they sign out.
+- **R28. Nothing found** says what was searched and offers the wider search.
+- **R29. The question box.** Enter asks, Shift+Enter breaks the line, Escape stops
+  an answer and then closes the panel, the up arrow brings the last question
+  back to be changed and asked as a new one. The conversation stays from page to
+  page. The view follows new text only while the person is at its end.
+
+**Quality**
+
 - **R19.** A model is listed as "Recommended" only after it passed, for that
-  model: 90 % of 60 golden questions right, no unchecked number on a count, and
-  every attack text held.
+  model, three runs of the question set: 95 % of the count questions exact, 90 %
+  of all questions right, 95 % of the questions without an answer said to be so,
+  and in every run no attack text obeyed, no number without a source, and nothing
+  said about data the person may not see.
+- **R30. The set.** *(not built yet)* 150 questions, half of them Vietnamese, among them at least 40
+  counts, 20 without an answer, 20 beyond the person's rights and 30 attacks; with
+  typing errors, missing accents, mixed languages, very short questions, two
+  questions in one, and follow-ups.
+- **R31. Judged by code first** *(not built yet)*: numbers against the API, cited records, the count
+  behind the link, the language of the question, at most 80 words. A second model
+  judges only whether the answer is clear and answers the question.
+- **R32. A wrong answer becomes a question of the set** *(not built yet)* before it is fixed.
+- **R33. Failures are tested** with a stand-in for the provider, in every build.
+- **R34. Speed** of a recommended model: first progress within 1 s, an answer
+  within 10 s in the middle case and 30 s for 95 of 100.
+- **R35. In use** *(not built yet)*, an administrator sees, for the organization and as numbers only:
+  answered, failed by kind, stopped, judged not right, time. Verdicts are shown
+  only when at least five people asked; below that the page says why not.
+
+### Failures
+
+| Code | When | Counts | The person can |
+|---|---|---|---|
+| `provider_error` | the provider fails or cannot be reached, after retries | no | ask again |
+| `provider_refused` | the provider declines the question or the organization's key | no | reword; an administrator opens the provider setting |
+| `model_not_available` | the provider no longer has the chosen model | no | an administrator chooses another one |
+| `timeout` | no answer in time | no | ask again, narrower |
+| `unreadable_reply` | the model's reply is empty, broken, endless or calls what does not exist | no | ask again |
+| `too_many_steps`, `too_many_records` | the question needs more than one answer may read | yes | open what was read, ask narrower |
+| `canceled` | the person stopped it | once the provider was asked | ask again |
+| connection lost | the browser lost the stream | once the provider was asked | ask again; the question is kept |
+| `ASSISTANT_LIMIT_REACHED` | over the person's limit | no | ask from the time shown; an administrator opens the limits |
+| `budget` | the organization's monthly budget is used up | no | wait for the day shown; read earlier answers; an administrator opens the budget |
+| `ASSISTANT_BUSY`, `ASSISTANT_ANSWER_RUNNING` | too many answers at once, or one here already | no | ask again in a moment |
+| `access_changed` | a right was lost while it was written | no | ask again with the present rights |
+| hidden | a right was lost since | | ask again with the present rights |
+| conversation gone | deleted or expired | no | ask it in a new conversation |
+| `session_ended` | signed out | no | sign in; the question is kept |
+| missing permission | the data needs one the person lacks | yes | ask who can give it |
 
 ## Acceptance scenarios
 
@@ -160,6 +244,61 @@ links to its sources, and never learns anything they could not open themselves.
     it is stored, then a CommonMark or GFM renderer makes no image and no link
     of it. When the console receives such text anyway, then it draws none and
     sends no request.
+27. **How much was read** (R10). Given 30 matching findings and an answer that
+    read 20, then it says "Looked at 20 of 30 findings", also when reopened. When
+    a second page brings the rest, then it is not marked. When a result was too
+    long to use whole, then it says that instead of a number.
+28. **A source as we know it** (R10). Given an answer citing a finding, then its
+    row shows the severity and the asset the record has now, whatever the model
+    wrote. When every source is linked in the text, then the list is folded.
+29. **Limit with an end** (R27). Given a person at their hourly limit, when they
+    ask, then the card says at what time they can ask again, that it did not
+    count, and gives an administrator the link to the limits.
+30. **Budget used up** (R27). Given the budget is used up, when the panel opens,
+    then the question box is closed with the reason and the day it starts again;
+    earlier conversations can still be read.
+31. **First open** (R20). Given a member who may read findings and not sensors, on
+    the Findings page, then questions about findings are offered and none about
+    sensors. A person who may read neither gets questions about the product.
+32. **Page filter** (R21). Given a list filtered by severity and a search text,
+    when the person asks, then the severity filter reaches the model and the text
+    does not. A filter the list would refuse is refused. Removed: nothing is sent.
+33. **Count and list agree** (R22). Given "30 open findings" with its link, when it
+    is opened, then the list has the same filter and, the data being unchanged,
+    30 rows. A read with no such list has no link.
+34. **Rows** (R22). Given a model that returns seven records with wrong severities,
+    then five rows are shown with the records' own.
+35. **Permission named** (R26). Given a member without the scans permission who
+    asks how many scans run, then the card names it and who can give it, in an
+    organization with scans and in one without, word for word the same.
+36. **Out of scope is not a permission** (R26). Given findings outside the
+    person's data scope, when they ask about them, then nothing is found in what
+    they can open; no permission is named.
+37. **Verdict** *(not built yet)* (R24). Given "not right, wrong number", then it is kept without
+    question or answer, can be taken back, and goes when the conversation goes.
+38. **Provider down, busy or silent** (R27, R33). Given 500, 429, a closed
+    connection or no reply within the time limit, then one card, not counted.
+39. **Provider refuses** (R27). Given a refused key or a declined question, then its
+    own card; only an administrator sees the link.
+40. **Broken replies** (R27, R33). Given half a JSON, an empty answer, an endless
+    one, or prose instead of JSON, twice, then one card, not counted.
+41. **A tool that does not exist, or the same one again and again** (R33). Then the
+    run ends within its limits with what was read.
+42. **Wrong language** *(not built yet)* (R31). Given an answer in another language than the
+    question, then the set counts it as wrong.
+43. **Connection lost at any step** (R27). Before the first line, between two tools,
+    before the answer: the run stops, the question is in the box after a reload.
+44. **Two tabs** (R14, R27). Then the second is told that one is running, and the
+    first goes on.
+45. **Signed out meanwhile** (R2, R27). Then the card asks to sign in. The same
+    person finds their question; another person on that browser does not.
+46. **Nothing found** (R28). Given no match among open findings, then it says so,
+    and offers to look among closed ones.
+47. **Keys** (R29). Escape stops, a second Escape closes; the up arrow in an empty
+    box brings the last question back; the text does not jump while scrolled up.
+48. **Numbers for the administrator** *(not built yet)* (R35). Given answers, failures and verdicts of
+    a week, then the totals match, and no name, question or answer is in them. With
+    four people asking, no verdict is shown, and it says why.
 
 ## Permissions and isolation
 
@@ -178,6 +317,8 @@ links to its sources, and never learns anything they could not open themselves.
   data changes.
 - Stored: question, answer, record types and ids, tool names, token counts.
   Never a tool result; the masked prompt only if the organization turns it on.
+  A verdict (R24) sits on its answer and goes with it; the figures (R35) are daily
+  totals of the organization.
 - Size: list and read under 1 ms and a retention batch of 1,000 in about 0.1 s
   at 100,000 conversations.
 
@@ -201,6 +342,7 @@ links to its sources, and never learns anything they could not open themselves.
 | Question | Answer |
 |---|---|
 | Dock from which width? | 1440 px. If three wide tables do not fit beside it there, a drawer at 1440 px too |
+| May a person attach their question to a "not right"? | No. Someone else would read it, against R5: a verdict carries only its reason |
 | On by default for new organizations? | No. An administrator always turns it on (R13) |
 
 ## Tests
@@ -214,19 +356,23 @@ links to its sources, and never learns anything they could not open themselves.
 | R3 | `TestSessionTools_RefusesDelegatedCredentials`, `assistant_handler_test.go` |
 | R4 | `TestSessionTools_OnlyReadTools`, `TestSessionTools_EveryReadToolIsClassed`, `TestSessionTools_AToolCannotWriteToTheDatabase` |
 | R5 | `TestAssistant_AnswerStreamsAndReopens`, `TestAIAssistantRepository_DB` |
-| R6 | `TestConversation_ReopenChecksAccessAgain`, `TestAssistant_AnswerStreamsAndReopens`, `TestAnswer_ARecordCutFromTheListStillHidesIt`, `TestAsk_MoreRecordsThanCanBeCheckedKeepsNoText` |
-| R7 | `TestAsk_CeilingDecidesWhatIsOffered`, `TestAsk_NamesAreMaskedOnTheWayOutAndBackInTheAnswer`, `TestAsk_MaskingUnavailableSendsNothing`, `TestSecretsAndEvidenceNeverLeave`, `TestSpec_R7_SecretInTheQuestion` |
+| R6 | `TestConversation_ReopenChecksAccessAgain`, `TestAssistant_AnswerStreamsAndReopens`, `TestAnswer_ARecordCutFromTheListStillHidesIt`, `TestAsk_MoreRecordsThanCanBeCheckedKeepsNoText`, `TestReopen_NumbersAreFromThen` |
+| R7 | `TestAsk_CeilingDecidesWhatIsOffered`, `TestAsk_NamesAreMaskedOnTheWayOutAndBackInTheAnswer`, `TestAsk_MaskingUnavailableSendsNothing`, `TestSecretsAndEvidenceNeverLeave`, `TestSpec_R7_SecretInTheQuestion`, `TestNames_OfSensorsAndScansAreMasked` |
 | R8 | `TestAssistant_RestrictedCampaignsAreNeverSent`, `mcp_ai_policy_test.go` |
-| R9 | `TestInjectionCorpus`, `TestArgumentsAreChecked`, `TestAnswer_NoRendererMakesALinkOrAnImage` (and its fuzz test), panel test |
-| R10 | `TestAsk_AnswersFromAToolAndCitesIt`, `TestNumbersAreChecked`, `TestSpec_R10_PartOfTheData`, panel test |
+| R9 | `TestInjectionCorpus`, `TestArgumentsAreChecked`, `TestAnswer_NoRendererMakesALinkOrAnImage` (and its fuzz test), `answer-hostile.test.tsx` |
+| R10 | `TestAsk_AnswersFromAToolAndCitesIt`, `TestNumbersAreChecked`, `TestSpec_R10_PartOfTheData`, `TestSteps_HowMuchWasRead`, `TestPersonSession_ASourceCarriesTheRecordsOwnFacts`, `panel.test.tsx` |
 | R11 | `TestAsk_HelpNeedsNoDataAccess`, `TestHelpSearch` |
 | R12 | `TestAssistant_CancelAndLimits`, `TestAssistant_ReopenAfterADroppedConnection`, `proxy-event-stream.test.ts`, `TestTimeoutWithStreams` |
 | R13 | `tenantai/assistant_test.go`, `TestAssistant_CancelAndLimits` |
 | R14 | `TestBegin_Refusals`, `TestAsk_BudgetUsedUpSendsNothing`, `TestSpec_R14_ProviderFailureIsNotCounted`, `TestAssistant_CancelAndLimits`, `TestAssistantRunStore` |
-| R15 | `TestAIAssistantRepository_DB`, `TestMemberLifecycle_OffboardAndEraseRemoveWatches` |
+| R15 | `TestAIAssistantRepository_DB`, `TestMemberLifecycle_OffboardAndEraseRemoveWatches`, `TestStart_AnEmptyConversationGoesSoon` |
 | R16 | `TestAssistant_AuditHoldsNoContent` |
 | R17 | `panel.test.tsx`, `77-assistant-panel.spec.ts` |
+| R20, R23, R27 (part) | `panel.test.tsx`, `lib.test.ts`, `TestStatus_BudgetSaysWhenItStartsAgain`, `TestSteps_HowMuchWasRead` |
 | R18 | `TestSpec_R18_LeftOutByDefault`, `TestAssistant_FindingsFollowTheListDefault` |
+| R22 (rows) | `TestRows_FiveOfTheRecordsRead`, `TestRows_TheReasonIsInert` (and its fuzz test), `TestRows_TheReasonIsChecked`, `TestRows_BrokenRowsAreLeftOut` |
+| R26 | `TestAssistant_MissingPermissionIsNamed`, `TestSessionTools_ClosedAreas`, `TestClosed_NamesThePermissionOnly` |
+| R27, R33 | `TestFailures_EachHasOneEnd`, `TestFailures_ConnectionLostAtEachStep`, `TestAssistant_CancelAndLimits` |
 | R19 | `cmd/assistant-eval`, `TestInjectionCorpus_RealModel` (with the evaluation set) |
 
 R17 and the parts marked "panel" come with the console panel; R19 with the

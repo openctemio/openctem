@@ -3494,9 +3494,6 @@ function FindingsContent() {
                 { count: total }
               )}
             >
-              {/* On a phone the toolbar has no room for the fixed scopes: they
-                  open this sheet. */}
-              {urlSettled && !verifyView && <FindingsBaseChips {...baseChipProps} inSheet />}
               {facetPanel}
             </FilterSheet>
           </>
