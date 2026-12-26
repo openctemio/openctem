@@ -322,7 +322,7 @@ func TestProxyPools_PermissionsAndInUse(t *testing.T) {
 		t.Fatalf("assign with read only = %d", status)
 	}
 
-	status, body := h.do(admin, http.MethodPost, "/api/v1/proxy-pools/", map[string]any{"name": "seg", "endpoints_text": "socks5://10.9.0.1:1080"})
+	status, body := h.do(admin, http.MethodPost, "/api/v1/proxy-pools/", map[string]any{"name": "seg", "endpoints_text": "socks5://10.9.0.1:1080", "carries": "all"})
 	if status != http.StatusCreated {
 		t.Fatalf("create = %d %s", status, body)
 	}

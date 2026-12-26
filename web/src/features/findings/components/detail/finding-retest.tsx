@@ -77,6 +77,7 @@ const INCONCLUSIVE_TEXT: Record<string, string> = {
   no_endpoint_proof: "no proof the finding's endpoint was requested",
   template_changed: 'template changed',
   seen_after_check: 'seen again after the check',
+  network_path: 'another or unknown network path',
   no_result: 'no result',
   error: 'error',
   template_not_found: 'check not installed on the sensor',
@@ -93,6 +94,10 @@ const INCONCLUSIVE_HELP: Record<string, { text: string; fix: string }> = {
   seen_after_check: {
     text: 'A scan sighted the finding again after the check ran, so the check does not show the current state.',
     fix: 'The finding stays open. Retest again once the fix is deployed.',
+  },
+  network_path: {
+    text: 'An internal address reached another way may be another machine. Finding nothing there does not mean it is fixed.',
+    fix: 'The finding is unchanged. Retest from a sensor that uses the same network path, or verify it by hand.',
   },
   endpoint_mismatch: {
     text: "The check ran but did not request this finding's own endpoint, so it proves nothing about it.",

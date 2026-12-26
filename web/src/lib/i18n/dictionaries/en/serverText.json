@@ -576,6 +576,8 @@
   "serverText.sensor.profile.legacy_broad": "legacy broad",
   "serverText.sensor.profile.other": "custom",
   "serverText.sensor.profile.scan_connector": "scan connector",
+  "serverText.sensor.proxy_reach.body": "{count, plural, one {# sensor uses} other {# sensors use}} the proxy pool \"{pool}\". Say whether it goes out to the internet or into your network. Until then it carries every target, as before.",
+  "serverText.sensor.proxy_reach.title": "Where does \"{pool}\" lead?",
   "serverText.sensor.repaired.body": "Sensor \"{sensor}\" re-paired by {by} from {from}; fingerprint {sas} ({key_fingerprint}), grant profile {profile}.",
   "serverText.sensor.repaired.title": "Sensor re-paired: {sensor}",
   "serverText.sensor.unknown_address": "an unknown address",

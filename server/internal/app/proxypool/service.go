@@ -42,6 +42,10 @@ type Service struct {
 	exits pooldom.ExitStore
 	// platformEgress is the shared sensors' published egress; nil: none.
 	platformEgress PlatformEgressSource
+	// reach and inApp send the notice about pools nobody answered for
+	// (EnableReachNotices); nil: no notice.
+	reach ReachNoticeStore
+	inApp InAppNotifier
 }
 
 // NewService creates the proxy pool service. enc encrypts credentials; a
@@ -139,6 +143,9 @@ type CreatePoolInput struct {
 	Strategy    string
 	Enabled     *bool
 	IsDefault   bool
+	// Carries, when set, is where the pool leads (proxypool.AppliesPublic,
+	// AppliesAll); nil: nobody has said it, public targets only.
+	Carries *string
 	// EndpointsText, when set, is a pasted endpoint list stored with the pool.
 	EndpointsText *string
 }
@@ -153,6 +160,11 @@ func (s *Service) CreatePool(ctx context.Context, in CreatePoolInput, actx audit
 	p, err := pooldom.NewPool(tid, in.Name, in.Description, in.Strategy, enabled, in.IsDefault, actorID(actx))
 	if err != nil {
 		return nil, err
+	}
+	if in.Carries != nil {
+		if err := p.SetCarries(*in.Carries, actorID(actx)); err != nil {
+			return nil, err
+		}
 	}
 	var entries []pooldom.ListEntry
 	if in.EndpointsText != nil {
@@ -175,13 +187,19 @@ func (s *Service) CreatePool(ctx context.Context, in CreatePoolInput, actx audit
 	if err := s.repo.CreatePool(ctx, p); err != nil {
 		return nil, err
 	}
+	severity := auditdom.SeverityMedium
+	if in.Carries != nil {
+		severity = carriesSeverity(p)
+	}
 	s.logAudit(ctx, actx, auditapp.NewSuccessEvent(auditdom.ActionProxyPoolCreated, auditdom.ResourceTypeProxyPool, p.ID.String()).
 		WithResourceName(p.Name).
 		WithMessage(fmt.Sprintf("Proxy pool '%s' created", p.Name)).
 		WithMetadata("is_default", p.IsDefault).
 		WithMetadata("enabled", p.Enabled).
 		WithMetadata("strategy", p.Strategy).
-		WithSeverity(auditdom.SeverityMedium))
+		WithMetadata("carries", p.Carries).
+		WithMetadata("carries_confirmed", p.CarriesSetAt != nil).
+		WithSeverity(severity))
 	if len(entries) > 0 {
 		if err := s.replace(ctx, p, entries, actx); err != nil {
 			return nil, err
@@ -199,6 +217,18 @@ type UpdatePoolInput struct {
 	Strategy    *string
 	Enabled     *bool
 	IsDefault   *bool
+	// Carries is where the pool leads; setting it is an answer, also when
+	// it is what the pool carries already.
+	Carries *string
+}
+
+// carriesSeverity is the audit severity of saying where a pool leads: high
+// when internal targets go through it.
+func carriesSeverity(p *pooldom.Pool) auditdom.Severity {
+	if p.Carries == pooldom.AppliesAll {
+		return auditdom.SeverityHigh
+	}
+	return auditdom.SeverityMedium
 }
 
 // UpdatePool changes a pool's own fields.
@@ -210,6 +240,11 @@ func (s *Service) UpdatePool(ctx context.Context, in UpdatePoolInput, actx audit
 	before := *p
 	if err := p.Update(in.Name, in.Description, in.Strategy, in.Enabled, in.IsDefault); err != nil {
 		return nil, err
+	}
+	if in.Carries != nil {
+		if err := p.SetCarries(*in.Carries, actorID(actx)); err != nil {
+			return nil, err
+		}
 	}
 	if p.Enabled && !before.Enabled && len(p.Endpoints) == 0 {
 		return nil, pooldom.ErrEnabledNeedsEndpoint
@@ -230,11 +265,27 @@ func (s *Service) UpdatePool(ctx context.Context, in UpdatePoolInput, actx audit
 	if before.Strategy != p.Strategy {
 		changes.Set("strategy", before.Strategy, p.Strategy)
 	}
-	s.logAudit(ctx, actx, auditapp.NewSuccessEvent(auditdom.ActionProxyPoolUpdated, auditdom.ResourceTypeProxyPool, p.ID.String()).
+	severity := auditdom.SeverityMedium
+	if in.Carries != nil {
+		severity = carriesSeverity(p)
+		if before.Carries != p.Carries {
+			changes.Set("carries", before.Carries, p.Carries)
+		}
+		if before.CarriesSetAt == nil {
+			changes.Set("carries_confirmed", false, true)
+		}
+	}
+	ev := auditapp.NewSuccessEvent(auditdom.ActionProxyPoolUpdated, auditdom.ResourceTypeProxyPool, p.ID.String()).
 		WithResourceName(p.Name).
 		WithChanges(changes).
 		WithMessage(fmt.Sprintf("Proxy pool '%s' updated", p.Name)).
-		WithSeverity(auditdom.SeverityMedium))
+		WithSeverity(severity)
+	if in.Carries != nil {
+		// The answer itself, also when the pool was read with the same one:
+		// it may replace another answer given meanwhile.
+		ev = ev.WithMetadata("carries", p.Carries)
+	}
+	s.logAudit(ctx, actx, ev)
 	return s.repo.GetPool(ctx, p.TenantID, p.ID)
 }
 
@@ -255,8 +306,11 @@ func (s *Service) DeletePool(ctx context.Context, tenantID, poolID string, actx 
 	return nil
 }
 
-// ReplaceEndpoints makes a pasted list the pool's endpoints.
-func (s *Service) ReplaceEndpoints(ctx context.Context, tenantID, poolID, text string, actx auditapp.AuditContext) (*pooldom.Pool, error) {
+// ReplaceEndpoints makes a pasted list the pool's endpoints. carries, when
+// set, is where the pool leads with this list; a list that adds a proxy that
+// may be outside to a pool that carries every target needs it
+// (ErrReachConfirm), and nothing is stored without it.
+func (s *Service) ReplaceEndpoints(ctx context.Context, tenantID, poolID, text string, carries *string, actx auditapp.AuditContext) (*pooldom.Pool, error) {
 	p, err := s.GetPool(ctx, tenantID, poolID)
 	if err != nil {
 		return nil, err
@@ -268,6 +322,13 @@ func (s *Service) ReplaceEndpoints(ctx context.Context, tenantID, poolID, text s
 	// Emptying an enabled pool would leave its sensors without scan jobs.
 	if p.Enabled && len(entries) == 0 && len(p.Endpoints) > 0 {
 		return nil, pooldom.ErrEnabledNeedsEndpoint
+	}
+	if carries != nil {
+		if err := p.SetCarries(*carries, actorID(actx)); err != nil {
+			return nil, err
+		}
+	} else if p.NeedsReachConfirm(entries) {
+		return nil, pooldom.ErrReachConfirm
 	}
 	if err := s.replace(ctx, p, entries, actx); err != nil {
 		return nil, err
@@ -340,7 +401,7 @@ func (s *Service) replace(ctx context.Context, p *pooldom.Pool, entries []pooldo
 			removed = append(removed, e.Address())
 		}
 	}
-	if !listChanged && len(removed) == 0 {
+	if !listChanged && len(removed) == 0 && !p.CarriesAnswered() {
 		return nil
 	}
 	p.Revision++
@@ -348,13 +409,19 @@ func (s *Service) replace(ctx context.Context, p *pooldom.Pool, entries []pooldo
 	if err := s.repo.ReplaceEndpoints(ctx, p, out); err != nil {
 		return err
 	}
+	severity := auditdom.SeverityMedium
+	if p.CarriesAnswered() {
+		severity = carriesSeverity(p)
+	}
 	s.logAudit(ctx, actx, auditapp.NewSuccessEvent(auditdom.ActionProxyPoolEndpointsChanged, auditdom.ResourceTypeProxyPool, p.ID.String()).
 		WithResourceName(p.Name).
 		WithMessage(fmt.Sprintf("Proxy pool '%s': %d endpoint(s), %d added, %d removed", p.Name, len(out), len(added), len(removed))).
 		WithMetadata("added", added).
 		WithMetadata("removed", removed).
 		WithMetadata("revision", p.Revision).
-		WithSeverity(auditdom.SeverityMedium))
+		WithMetadata("carries", p.Carries).
+		WithMetadata("carries_confirmed", p.CarriesSetAt != nil).
+		WithSeverity(severity))
 	if len(credsChanged) > 0 {
 		// The addresses only: a credential never enters the audit log.
 		s.logAudit(ctx, actx, auditapp.NewSuccessEvent(auditdom.ActionProxyPoolCredentialsChanged, auditdom.ResourceTypeProxyPool, p.ID.String()).
@@ -474,7 +541,7 @@ func (s *Service) ListAssignments(ctx context.Context, tenantID string) ([]poold
 }
 
 // AssignSensor sets a sensor's network path: inherit (the organization
-// default), direct, or a pool of the tenant.
+// default), direct, or a pool of the tenant that a person said where it leads.
 func (s *Service) AssignSensor(ctx context.Context, tenantID, sensorID, mode, poolID string, actx auditapp.AuditContext) error {
 	tid, err := parseTenant(tenantID)
 	if err != nil {
@@ -486,6 +553,7 @@ func (s *Service) AssignSensor(ctx context.Context, tenantID, sensorID, mode, po
 	}
 	a := pooldom.Assignment{SensorID: sid, Mode: mode}
 	var poolName string
+	answered := true // Direct and the organization default need no answer
 	switch mode {
 	case pooldom.ModeInherit:
 		if poolID != "" {
@@ -500,13 +568,17 @@ func (s *Service) AssignSensor(ctx context.Context, tenantID, sensorID, mode, po
 		if err != nil {
 			return err
 		}
-		a.PoolID, poolName = &p.ID, p.Name
+		a.PoolID, poolName, answered = &p.ID, p.Name, p.CarriesSetAt != nil
 	default:
 		return shared.NewDomainError("INVALID_PROXY_POOL", "mode must be inherit, direct or pool", shared.ErrValidation)
 	}
 	before, err := s.repo.GetAssignment(ctx, tid, sid)
 	if err != nil {
 		return err
+	}
+	// A sensor that already uses the pool keeps it; the console asks.
+	if !answered && (before == nil || before.PoolID == nil || *before.PoolID != *a.PoolID) {
+		return pooldom.ErrReachUnanswered
 	}
 	if mode == pooldom.ModeInherit {
 		err = s.repo.DeleteAssignment(ctx, tid, sid)
@@ -552,8 +624,9 @@ type Path struct {
 
 // Effective is the pool a sensor's scan jobs use now, and which target
 // addresses it carries; a Path without a pool when the sensor scans
-// directly. A sensor's own assignment wins over the organization default;
-// the default carries public targets only. A disabled default is off (its
+// directly. A sensor's own assignment wins over the organization default and
+// carries what a person said the pool carries (public targets only until
+// then); the default carries public targets only, whatever was said. A disabled default is off (its
 // sensors scan directly: that is the organization's "use proxies" switch).
 // A disabled pool a sensor is assigned to is still its path, with no
 // endpoint: its jobs fail closed and never go direct, until the pool is enabled or the
@@ -571,7 +644,7 @@ func (s *Service) Effective(ctx context.Context, tenantID, sensorID shared.ID) (
 		if err != nil {
 			return Path{}, err
 		}
-		return Path{Pool: p, AppliesTo: pooldom.AppliesAll, Assigned: true}, nil
+		return Path{Pool: p, AppliesTo: p.Carries, Assigned: true}, nil
 	}
 	p, err := s.repo.DefaultPool(ctx, tenantID)
 	if err != nil || p == nil || !p.Enabled {

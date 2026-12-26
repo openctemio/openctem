@@ -331,6 +331,7 @@ func (s *Service) egressLedger() EgressLedger {
 // failure is logged and never fails the delivery: the job's proxy faults
 // then go uncharged, the job itself is unaffected.
 func (s *Service) recordEgress(ctx context.Context, cmds []*commanddom.Command) {
+	s.recordNetworkPaths(ctx, cmds)
 	ledger := s.egressLedger()
 	if ledger == nil {
 		return
@@ -346,6 +347,42 @@ func (s *Service) recordEgress(ctx context.Context, cmds []*commanddom.Command) 
 		if err := ledger.RecordJobEgress(ctx, c.TenantID, c.ID, *c.SensorID, c.LeaseEpoch, eg); err != nil {
 			s.logger.Error("failed to record the proxy path of a job", "command_id", c.ID.String(), "error", err)
 		}
+	}
+}
+
+// NetworkPathRecorder writes down how the holder of a claimed job reaches its
+// targets (docs/specs/proxy-pool-destination.md). Satisfied by the command
+// repository.
+type NetworkPathRecorder interface {
+	RecordNetworkPaths(ctx context.Context, paths []commanddom.NetworkPath) error
+}
+
+// recordNetworkPaths records the path of each claimed job that reaches
+// targets, a direct one included. It reads what stamp put on the job, never
+// what a sensor says. A failure is logged and never fails the delivery: the
+// path of those jobs is then not known, which nothing reads as direct.
+func (s *Service) recordNetworkPaths(ctx context.Context, cmds []*commanddom.Command) {
+	rec, ok := s.repo.(NetworkPathRecorder)
+	if !ok {
+		return
+	}
+	paths := make([]commanddom.NetworkPath, 0, len(cmds))
+	for _, c := range cmds {
+		if c == nil || c.SensorID == nil || !egressBound(c.Type) {
+			continue
+		}
+		p := commanddom.NetworkPath{TenantID: c.TenantID, CommandID: c.ID, SensorID: *c.SensorID, LeaseEpoch: c.LeaseEpoch,
+			Path: commanddom.NetworkPathDirect}
+		if eg, pooled := stampedEgress(c.Payload); pooled {
+			p.Path = eg.AppliesTo + ":" + eg.PoolID
+		}
+		paths = append(paths, p)
+	}
+	if len(paths) == 0 {
+		return
+	}
+	if err := rec.RecordNetworkPaths(ctx, paths); err != nil {
+		s.logger.Error("failed to record the network path of claimed jobs", "jobs", len(paths), "error", err)
 	}
 }
 

@@ -75,8 +75,14 @@ type ProxyPoolResponse struct {
 	AssignedSensors int                     `json:"assigned_sensors"`
 	EndpointsText   string                  `json:"endpoints_text"`
 	Endpoints       []ProxyEndpointResponse `json:"endpoints"`
-	CreatedAt       time.Time               `json:"created_at"`
-	UpdatedAt       time.Time               `json:"updated_at"`
+	// Carries is which targets the pool carries for a sensor it is named
+	// for: public only, or all (the pool leads into the organization's
+	// network). CarriesConfirmed: a person said it.
+	Carries            string     `json:"carries" enums:"public,all"`
+	CarriesConfirmed   bool       `json:"carries_confirmed"`
+	CarriesConfirmedAt *time.Time `json:"carries_confirmed_at"`
+	CreatedAt          time.Time  `json:"created_at"`
+	UpdatedAt          time.Time  `json:"updated_at"`
 	// RecentJobs is the pool's jobs that ended in the last WindowHours,
 	// and how many of them lost hosts to proxy faults. Absent when it
 	// could not be read.
@@ -103,6 +109,9 @@ type CreateProxyPoolRequest struct {
 	Enabled       *bool   `json:"enabled"`
 	IsDefault     bool    `json:"is_default"`
 	EndpointsText *string `json:"endpoints_text"`
+	// Carries is where the pool leads: public (out to the internet) or all
+	// (also into your network). Omitted: public, not confirmed.
+	Carries *string `json:"carries" enums:"public,all"`
 }
 
 // UpdateProxyPoolRequest changes a pool; omitted fields are unchanged.
@@ -112,11 +121,17 @@ type UpdateProxyPoolRequest struct {
 	Strategy    *string `json:"strategy"`
 	Enabled     *bool   `json:"enabled"`
 	IsDefault   *bool   `json:"is_default"`
+	// Carries is where the pool leads: public or all. Sending it confirms it.
+	Carries *string `json:"carries" enums:"public,all"`
 }
 
 // ReplaceProxyEndpointsRequest is a pasted endpoint list.
 type ReplaceProxyEndpointsRequest struct {
 	Text string `json:"text"`
+	// Carries is where the pool leads with this list: public or all. Needed
+	// when the list adds a proxy that may be outside to a pool that also
+	// carries internal targets.
+	Carries *string `json:"carries" enums:"public,all"`
 }
 
 // UpdateProxyEndpointRequest enables, disables or resets an endpoint.
@@ -147,6 +162,7 @@ func toProxyPoolResponse(p *proxypool.Pool) ProxyPoolResponse {
 	out := ProxyPoolResponse{ID: p.ID.String(), Name: p.Name, Description: p.Description, Enabled: p.Enabled,
 		IsDefault: p.IsDefault, Strategy: p.Strategy, Revision: p.Revision, AssignedSensors: p.AssignedSensors,
 		EndpointsText: proxypool.RenderList(p.Endpoints), Endpoints: make([]ProxyEndpointResponse, 0, len(p.Endpoints)),
+		Carries: p.Carries, CarriesConfirmed: p.CarriesSetAt != nil, CarriesConfirmedAt: p.CarriesSetAt,
 		CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt}
 	for _, e := range p.Endpoints {
 		h := e.Health
@@ -231,7 +247,7 @@ func withRecentJobs(out ProxyPoolResponse, id shared.ID, jobs map[shared.ID]prox
 
 // Create handles POST /api/v1/proxy-pools
 // @Summary      Create a proxy pool
-// @Description  endpoints_text is a pasted list, one scheme://[user:pass@]host:port[#label] per line. Credentials are stored encrypted and never returned.
+// @Description  endpoints_text is a pasted list, one scheme://[user:pass@]host:port[#label] per line. Credentials are stored encrypted and never returned. carries says where the pool leads: public (out to the internet) or all (also into the organization's network); omitted, the pool carries public targets only and is not confirmed.
 // @Tags         Proxy Pools
 // @Accept       json
 // @Produce      json
@@ -251,7 +267,7 @@ func (h *ProxyPoolHandler) Create(w http.ResponseWriter, r *http.Request) {
 	actx := buildScanZoneAuditContext(r)
 	p, err := h.service.CreatePool(r.Context(), proxypoolapp.CreatePoolInput{TenantID: actx.TenantID, Name: req.Name,
 		Description: req.Description, Strategy: req.Strategy, Enabled: req.Enabled, IsDefault: req.IsDefault,
-		EndpointsText: req.EndpointsText}, actx)
+		EndpointsText: req.EndpointsText, Carries: req.Carries}, actx)
 	if err != nil {
 		h.handleError(w, err)
 		return
@@ -261,6 +277,7 @@ func (h *ProxyPoolHandler) Create(w http.ResponseWriter, r *http.Request) {
 
 // Update handles PATCH /api/v1/proxy-pools/{id}
 // @Summary      Update a proxy pool
+// @Description  carries says where the pool leads (public or all); sending it confirms the answer.
 // @Tags         Proxy Pools
 // @Accept       json
 // @Produce      json
@@ -281,7 +298,8 @@ func (h *ProxyPoolHandler) Update(w http.ResponseWriter, r *http.Request) {
 	}
 	actx := buildScanZoneAuditContext(r)
 	p, err := h.service.UpdatePool(r.Context(), proxypoolapp.UpdatePoolInput{TenantID: actx.TenantID, PoolID: chi.URLParam(r, "id"),
-		Name: req.Name, Description: req.Description, Strategy: req.Strategy, Enabled: req.Enabled, IsDefault: req.IsDefault}, actx)
+		Name: req.Name, Description: req.Description, Strategy: req.Strategy, Enabled: req.Enabled, IsDefault: req.IsDefault,
+		Carries: req.Carries}, actx)
 	if err != nil {
 		h.handleError(w, err)
 		return
@@ -312,7 +330,7 @@ func (h *ProxyPoolHandler) Delete(w http.ResponseWriter, r *http.Request) {
 
 // ReplaceEndpoints handles PUT /api/v1/proxy-pools/{id}/endpoints
 // @Summary      Replace a proxy pool's endpoints
-// @Description  A pasted list, one per line; line order is priority. A line whose user information is •••• keeps the stored credentials of the same endpoint.
+// @Description  A pasted list, one per line; line order is priority. A line whose user information is •••• keeps the stored credentials of the same endpoint. PROXY_POOL_REACH_CONFIRM: the list adds a proxy at a public address, or one given by name, to a pool that also carries internal targets; send carries with it.
 // @Tags         Proxy Pools
 // @Accept       json
 // @Produce      json
@@ -323,6 +341,7 @@ func (h *ProxyPoolHandler) Delete(w http.ResponseWriter, r *http.Request) {
 // @Failure      401   {object}  apierror.Error
 // @Failure      403   {object}  apierror.Error
 // @Failure      404   {object}  apierror.Error
+// @Failure      409   {object}  apierror.Error
 // @Security     BearerAuth
 // @Router       /proxy-pools/{id}/endpoints [put]
 func (h *ProxyPoolHandler) ReplaceEndpoints(w http.ResponseWriter, r *http.Request) {
@@ -331,7 +350,7 @@ func (h *ProxyPoolHandler) ReplaceEndpoints(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	actx := buildScanZoneAuditContext(r)
-	p, err := h.service.ReplaceEndpoints(r.Context(), actx.TenantID, chi.URLParam(r, "id"), req.Text, actx)
+	p, err := h.service.ReplaceEndpoints(r.Context(), actx.TenantID, chi.URLParam(r, "id"), req.Text, req.Carries, actx)
 	if err != nil {
 		h.handleError(w, err)
 		return
@@ -402,7 +421,7 @@ func (h *ProxyPoolHandler) ListAssignments(w http.ResponseWriter, r *http.Reques
 
 // SetAssignment handles PUT /api/v1/proxy-pools/assignments/{sensor_id}
 // @Summary      Set a sensor's network path
-// @Description  inherit (the organization default pool, public targets only), direct, or pool (a pool of the organization, all targets). Shared sensors cannot be assigned.
+// @Description  inherit (the organization default pool, public targets only), direct, or pool (a pool of the organization; the targets its carries value names). Shared sensors cannot be assigned. PROXY_POOL_REACH_UNANSWERED: nobody said yet where the pool leads; a sensor that uses it already keeps it.
 // @Tags         Proxy Pools
 // @Accept       json
 // @Produce      json
@@ -413,6 +432,7 @@ func (h *ProxyPoolHandler) ListAssignments(w http.ResponseWriter, r *http.Reques
 // @Failure      401       {object}  apierror.Error
 // @Failure      403       {object}  apierror.Error
 // @Failure      404       {object}  apierror.Error
+// @Failure      409       {object}  apierror.Error
 // @Security     BearerAuth
 // @Router       /proxy-pools/assignments/{sensor_id} [put]
 func (h *ProxyPoolHandler) SetAssignment(w http.ResponseWriter, r *http.Request) {

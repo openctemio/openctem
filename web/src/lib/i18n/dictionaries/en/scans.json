@@ -2433,6 +2433,8 @@
   "scans.result.inconclusive": "Inconclusive result",
   "scans.result.matched_elsewhere.fix": "The finding stays as it is. The other paths are listed in the retest reason; consider reporting them as their own finding.",
   "scans.result.matched_elsewhere.text": "The finding's own endpoint no longer matches, but the check matched at another path of the same target.",
+  "scans.result.network_path.fix": "The finding is unchanged. Retest from a sensor that uses the same network path, or verify it by hand.",
+  "scans.result.network_path.text": "An internal address reached another way may be another machine. Finding nothing there does not mean it is fixed.",
   "scans.result.no_endpoint_proof.fix": "Add a retest check pinned to the exact URL of the finding, then retest.",
   "scans.result.no_endpoint_proof.text": "The check ran, but nothing shows it requested this finding's endpoint, so a missing match proves nothing.",
   "scans.result.no_result.fix": "Retest again. If it repeats, check the sensor and the run log.",

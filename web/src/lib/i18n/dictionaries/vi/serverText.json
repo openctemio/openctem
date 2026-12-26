@@ -576,6 +576,8 @@
   "serverText.sensor.profile.legacy_broad": "quyền rộng cũ",
   "serverText.sensor.profile.other": "tùy chỉnh",
   "serverText.sensor.profile.scan_connector": "kết nối quét",
+  "serverText.sensor.proxy_reach.body": "{count} sensor đang dùng nhóm proxy \"{pool}\". Hãy cho biết nhóm này dẫn ra Internet hay vào mạng của bạn. Khi chưa trả lời, nhóm vẫn mang mọi mục tiêu như trước.",
+  "serverText.sensor.proxy_reach.title": "Nhóm proxy \"{pool}\" dẫn đi đâu?",
   "serverText.sensor.repaired.body": "{by} đã ghép nối lại sensor \"{sensor}\" từ {from}; dấu vân tay {sas} ({key_fingerprint}), hồ sơ quyền {profile}.",
   "serverText.sensor.repaired.title": "Đã ghép nối lại sensor: {sensor}",
   "serverText.sensor.unknown_address": "một địa chỉ không rõ",

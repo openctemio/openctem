@@ -86,13 +86,24 @@ that last saw the finding with the job of this run
   as internal when any address known for it is, or when none is known. A renamed
   zone is the same zone; a deleted one is not comparable any more. For a public
   address the zone does not matter. Another sensor alone never matters.
+- **The same network path, for an internal address.** An internal address reached
+  through a proxy pool and the same address reached directly may be two machines, so
+  both jobs must have gone directly or through the same pool
+  (`commands.network_path`). Which names count as internal is decided as for the
+  zone. A job without a recorded path is taken as direct when the organization never
+  had a proxy pool, and the timeline of a finding on an internal address then says so.
+  Otherwise its path is not known.
+
+  Known limit, for the zone and the path: a name that is public outside and internal
+  inside, of which only the public address is known here, counts as public.
 - A partial run counts only when its result names what it left out.
 
 Unknown on either side counts as different. The finding keeps its status and
 its "last seen" state, nothing is proposed, and its timeline says why, at most once
 in 30 days for each reason: `checks_changed`, `checks_unknown`, `place_not_covered`,
 `rules_changed` or `rules_unknown`. A retest of the finding, or a scan with the
-settings that found it, settles it. Finished reports are deleted after 30 days,
+settings that found it, settles it; an automatic retest on another network path
+does not ([continuous-retest.md](continuous-retest.md)). Finished reports are deleted after 30 days,
 so a finding last seen longer ago than that has no job to compare
 (`checks_unknown`): a scan that runs less than once a month does not close it.
 Its timeline says so only when the run reported the asset; without that, nothing links the

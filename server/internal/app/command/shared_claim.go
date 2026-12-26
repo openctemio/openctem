@@ -208,6 +208,7 @@ func (s *Service) ClaimShared(ctx context.Context, in SharedClaimInput) ([]*comm
 	if err != nil {
 		return handBack(err)
 	}
+	s.recordNetworkPaths(ctx, got)
 	// The job's secret refs (task_secrets.go), before the signature.
 	if delivered, err = s.stampSecrets(ctx, sensorID.String(), delivered); err != nil {
 		return handBack(err)
