@@ -12,6 +12,7 @@ package jira
 //   never copied (finding viewers are not that audience). Its text is masked (secrets, e-mail addresses) before
 //   it is stored and it is marked as coming from Jira. It never changes the
 //   finding.
+// - A comment the platform posted itself is not copied (own_comments.go).
 // - A status change of the issue is always recorded (it is history, not a
 //   decision); moving the finding stays with the inbound status rules.
 // - Each entry is stored once per finding, keyed by the tracker's own id, so
@@ -58,6 +59,8 @@ type WebhookComment struct {
 	Body    json.RawMessage `json:"body"`
 	Created string          `json:"created"`
 	Updated string          `json:"updated"`
+	// UpdateAuthor made the latest edit.
+	UpdateAuthor WebhookUser `json:"updateAuthor"`
 	// Visibility is set when the comment is restricted to a role or group.
 	Visibility *WebhookCommentVisibility `json:"visibility,omitempty"`
 	// JSDPublic is false on an internal service-desk note.
@@ -226,6 +229,20 @@ func (s *SyncService) importComment(ctx context.Context, in inboundRef, key stri
 	body := MaskTrackerText(commentText(c.Body))
 	if strings.TrimSpace(body) == "" {
 		return 0, 1, nil
+	}
+	own, err := s.ownComment(ctx, in, key, c)
+	if err != nil {
+		return 0, 0, fmt.Errorf("compare with our own comments: %w", err)
+	}
+	if own.Own {
+		// The timeline has what we posted. What somebody made of it in
+		// the tracker is their text.
+		if !edited || own.SameText {
+			return 0, 1, nil
+		}
+		if c.UpdateAuthor.ID() != "" {
+			c.Author = c.UpdateAuthor
+		}
 	}
 	// The comment as created is one entry; every later edit shares one
 	// "edited" entry that shows the latest text (a newer edit replaces it).

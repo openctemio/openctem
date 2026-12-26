@@ -593,6 +593,8 @@ Entra ID are not supported yet. Such a key can expire: runs then stop with
 - **JSON in a code fence** is read when the fence is the whole answer.
 - **Tokens not reported** are estimated from what was sent and received, so the
   monthly limit still holds.
+- **Cached tokens** are part of the input tokens in every format, also in the Claude format, where the provider
+  reports them beside the input ([ai-cached-tokens.md](../specs/ai-cached-tokens.md)).
 - **An answer counts only whole.** An error inside a 200, a finish reason we do not
   know and a body that breaks off are not answers.
 - **Certificate authority** (`ca_pem`, in both settings pages): PEM certificates
