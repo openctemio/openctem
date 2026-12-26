@@ -58,16 +58,16 @@ func TestRequestByAnAITellsChannelsNothingItWrote(t *testing.T) {
 	}
 
 	delete(request, "requested_status")
-	byApp, byAgent := seed(), seed()
+	byApp, byAIAgent := seed(), seed()
 	request["status"], request["finding_id"] = "false_positive", byApp
 	if _, out := r.appCall(p, "propose_finding_status", request); !strings.Contains(out, "approval_id") {
 		t.Fatalf("propose: %.400s", out)
 	}
 	if err := (finding.AIAgentCommands{Findings: r.services.Vulnerability}).RequestFalsePositive(context.Background(), r.tenantA,
-		shared.MustIDFromString(byAgent), p.id, "WORDS-OF-THE-REQUEST"); err != nil {
+		shared.MustIDFromString(byAIAgent), p.id, "WORDS-OF-THE-REQUEST"); err != nil {
 		t.Fatal(err)
 	}
-	for who, id := range map[string]string{"an application": byApp, "the platform's own AI": byAgent} {
+	for who, id := range map[string]string{"an application": byApp, "the platform's own AI": byAIAgent} {
 		got := r.channelRows(id)
 		if len(got) != 1 {
 			t.Fatalf("%s: %d messages, want 1", who, len(got))
@@ -87,10 +87,10 @@ func TestRequestByAnAITellsChannelsNothingItWrote(t *testing.T) {
 	if code, body := r.call(owner, http.MethodPost, "/api/v1/approvals/"+r.approvalOf(byApp)+"/approve", nil); code != http.StatusOK {
 		t.Fatalf("approve: %d %.300s", code, body)
 	}
-	if code, body := r.call(owner, http.MethodPost, "/api/v1/approvals/"+r.approvalOf(byAgent)+"/reject", map[string]any{"reason": "not this one"}); code != http.StatusOK {
+	if code, body := r.call(owner, http.MethodPost, "/api/v1/approvals/"+r.approvalOf(byAIAgent)+"/reject", map[string]any{"reason": "not this one"}); code != http.StatusOK {
 		t.Fatalf("reject: %d %.300s", code, body)
 	}
-	for _, id := range []string{byApp, byAgent} {
+	for _, id := range []string{byApp, byAIAgent} {
 		got := r.channelRows(id)
 		if len(got) != 2 || strings.Contains(strings.Join(got, ""), "WORDS-OF") || strings.Contains(strings.Join(got, ""), "TITLE-OF") {
 			t.Errorf("after the decision: %s", got)
