@@ -93,6 +93,14 @@ func registerMCPConnectionRoutes(router Router, h *handler.MCPConnectionsHandler
 	}, tenantMiddlewares...)
 }
 
+// registerMCPSkillRoutes mounts the skills for AI applications as a file. Any
+// member may read it: it is part of the server, the same for everybody.
+func registerMCPSkillRoutes(router Router, h *handler.MCPSkillsHandler, authMiddleware, userSyncMiddleware Middleware) {
+	router.Group("/api/v1/mcp-access/skills", func(r Router) {
+		r.GET("/", h.Download)
+	}, buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware)...)
+}
+
 // registerMCPClientRoutes mounts client registration (RFC-062 §5): the
 // organization's own clients (settings permissions, step-up for changes)
 // and RFC 7591 dynamic registration, which answers only when the operator

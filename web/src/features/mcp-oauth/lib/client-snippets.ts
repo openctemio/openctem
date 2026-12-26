@@ -1,31 +1,8 @@
 /**
- * Copy-paste setup for the MCP clients people use, built for this
- * instance's endpoint. Client and command names are what each client's own
- * documentation uses; they are not translated.
+ * Settings for the special sign-in cases (an application on another machine,
+ * Gemini CLI with a registered id), built for this instance's endpoint. The
+ * usual steps per application are in client-setup.ts.
  */
-
-export type ClientId =
-  'claude-code' | 'codex' | 'gemini' | 'vscode' | 'cursor' | 'claude-desktop' | 'remote'
-
-export const CLIENT_IDS: ClientId[] = [
-  'claude-code',
-  'codex',
-  'gemini',
-  'vscode',
-  'cursor',
-  'claude-desktop',
-  'remote',
-]
-
-/** Display names of the clients (proper names, never translated). */
-export const CLIENT_NAMES: Record<Exclude<ClientId, 'remote'>, string> = {
-  'claude-code': 'Claude Code',
-  codex: 'Codex CLI',
-  gemini: 'Gemini CLI',
-  vscode: 'VS Code',
-  cursor: 'Cursor',
-  'claude-desktop': 'Claude Desktop',
-}
 
 /** The platform's terminal client id for the device code sign-in. */
 export const TERMINAL_CLIENT_ID = 'octc_terminal'
@@ -36,13 +13,8 @@ export const CALLBACK_PORT = 33418
 const SERVER = 'openctem'
 
 export interface Snippets {
-  claudeCode: string
   claudeCodeRemote: string
-  codexCli: string
-  codexToml: string
   geminiJson: string
-  vscodeJson: string
-  cursorJson: string
   deviceBridge: string
   deviceBridgeJson: string
   sshForward: string
@@ -60,13 +32,7 @@ export function buildSnippets(url: string): Snippets {
     JSON.stringify({ client_id: TERMINAL_CLIENT_ID }),
   ]
   return {
-    claudeCode: [
-      `claude mcp add --transport http ${SERVER} ${url}`,
-      `claude mcp login ${SERVER}`,
-    ].join('\n'),
     claudeCodeRemote: `claude mcp login ${SERVER} --no-browser`,
-    codexCli: [`codex mcp add ${SERVER} --url ${url}`, `codex mcp login ${SERVER}`].join('\n'),
-    codexToml: [`[mcp_servers.${SERVER}]`, `url = "${url}"`].join('\n'),
     geminiJson: json({
       mcpServers: {
         [SERVER]: {
@@ -79,8 +45,6 @@ export function buildSnippets(url: string): Snippets {
         },
       },
     }),
-    vscodeJson: json({ servers: { [SERVER]: { type: 'http', url } } }),
-    cursorJson: json({ mcpServers: { [SERVER]: { url } } }),
     deviceBridge: `npx ${bridgeArgs.slice(0, 5).join(' ')} '${bridgeArgs[5]}'`,
     deviceBridgeJson: json({ mcpServers: { [SERVER]: { command: 'npx', args: bridgeArgs } } }),
     sshForward: [

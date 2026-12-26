@@ -905,7 +905,8 @@ func TestMCP_PromptsList(t *testing.T) {
 	}
 }
 
-// prompts/list is scope-filtered: a key without pentest scopes sees no prompts.
+// prompts/list is scope-filtered: a key without pentest scopes sees only the
+// guides, which hold no data.
 func TestMCP_PromptsListFilteredByScope(t *testing.T) {
 	h := newTestMCPWithPentest(&fakeFindingReader{}, &fakePentestReader{})
 	_, resp := doRPCScoped(t, h, testTenantUUID, "user-1", []string{"findings:read"},
@@ -918,8 +919,10 @@ func TestMCP_PromptsListFilteredByScope(t *testing.T) {
 	if err := json.Unmarshal(resp.Result, &r); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	if len(r.Prompts) != 0 {
-		t.Errorf("expected no prompts for a key lacking pentest scopes, got %d", len(r.Prompts))
+	for _, p := range r.Prompts {
+		if mcpPromptTwins[p.Name].everyone == "" {
+			t.Errorf("prompt %s listed for a key lacking pentest scopes", p.Name)
+		}
 	}
 }
 

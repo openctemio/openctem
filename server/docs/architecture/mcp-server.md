@@ -85,6 +85,8 @@ second call does it again); all `destructiveHint: false, openWorldHint: false`.
 | `campaign_report_stats` | `pentest:campaigns:read` | working counts (drafts and findings under review included) |
 | `add_finding_comment` (write) | `findings:comment` | a comment, after the person confirms it ([RFC-062 §10](../rfcs/RFC-062-mcp-authorization.md)) |
 | `draft_pentest_finding` (proposal) | `pentest:findings:write` | a pentest finding saved as a draft in a campaign the person may add to; another campaign member confirms it ([RFC-062 §10a](../rfcs/RFC-062-mcp-authorization.md)) |
+| `get_guide` (`name`) | none | the guides (the skills below), or one whole guide; text built into the server, the same for every organization |
+| `about_connection` | none | the organization's and the person's name, how the connection signed in, the server version; no e-mail address, no ids, never another organization |
 | `propose_finding_status` (proposal) | `findings:write` | a false-positive or accepted-risk request in the person's name, which another person decides ([RFC-062 §10a](../rfcs/RFC-062-mcp-authorization.md)) |
 
 Tools that took `id` take `campaign_id` or `finding_id` like the others; `id`
@@ -319,6 +321,31 @@ statistics are counted from the same set, so the AI-drafted summary and the
 report agree. `attack_narrative` carries at most 100 findings and says when it
 cut.
 
+## Skills for connected applications
+
+Short instructions in the open Agent Skills format
+([`internal/app/skillpack/files`](../../internal/app/skillpack/files/README.md)) show an application
+how to use these tools together. They are text: they hold no credential, grant nothing, and every
+limit on this page applies to a call whether the application read a skill or not.
+`TestSkillsMatchTools` runs every call a skill shows through the argument checks of the tool, and
+fails when a skill names a tool, an argument, a value or a result field that does not exist. So a
+renamed tool or field changes the skill in the same pull request. Rules and format:
+[spec](../specs/agent-skills.md).
+
+An application gets them in three ways, all from the same files, which are built into the server
+(`internal/app/skillpack`):
+
+- **Installed.** The page Settings, AI assistants (MCP) shows the steps for each application and
+  downloads the folder as a zip file (`GET /api/v1/mcp-access/skills`, one skill with `?skill=`).
+- **Read when needed.** The tool `get_guide`. The server's `instructions` name it first, because
+  some applications show the model only the first 512 characters.
+- **As prompts** with the names of the skills, for applications that show prompts to the person.
+
+A guide is longer than the 1,024 characters the result guard leaves of a text. It is the one
+result that skips the guard, and it can only be a value of the embedded package: `skillpack.Text`
+has no exported field, and `trustedGuide` compares the result with the package. Everything else,
+also a field with the same name, is cut and cleaned as before.
+
 ## Security model (the key invariants)
 
 - **MCP requests, never decides**: no tool approves, rejects, accepts a risk,
@@ -393,6 +420,7 @@ bearer token:
 | Results envelope, typed errors | `internal/infra/http/handler/mcp_results.go` |
 | TLP limit for AI applications | `internal/infra/http/handler/mcp_ai_policy.go`, `pkg/domain/tenant/mcp_settings.go` (`MaxTLP`), `pentest_campaigns.ai_assistants_disabled` (migration 002074) |
 | Prompts | `internal/infra/http/handler/mcp_prompts.go` |
+| Guides, `about_connection`, download | `internal/infra/http/handler/mcp_guide.go`, `mcp_skills_handler.go`, `internal/app/skillpack` |
 | Write tools | `internal/infra/http/handler/mcp_write_tools.go` |
 | Pentest queries (member-scoped paging, report selection, member campaigns) | `internal/app/compliance/pentest_queries.go`, `internal/infra/postgres/pentest_campaign_stats.go` (`GetWorkCountsByIDs`) |
 

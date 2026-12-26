@@ -74,6 +74,12 @@
       "reason": "The web UI's /api/v1 proxy refuses the protocol v1 routes (first segment 'agent', a frozen wire name) with 421, so a sensor pointed at the UI is told to use the API address."
     },
     {
+      "id": "ai-application-names",
+      "files": "^src/(features/mcp-oauth|lib/i18n/dictionaries)/",
+      "pattern": "Claude Agent SDK|Microsoft Agent Framework|Agent Skills|\\.agents/skills",
+      "reason": "Names on the page that connects an AI application: two products, the open Agent Skills format and the folder it is read from. Not sensors."
+    },
+    {
       "id": "ai-agent-routes-and-notes",
       "files": "^src/config/(api-route-permissions|authz-matrix)\\.json$",
       "pattern": "/ai/agents|AI agents?",

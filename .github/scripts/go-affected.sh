@@ -15,7 +15,9 @@
 #   - is inside server/ but not in a Go package's directory tree: go.mod, go.sum,
 #     migrations/, configs/, deploy/, scripts/, Makefile. Tests read these
 #     files, so every test may depend on them,
-#   - is server/docs/configuration/environment-variables.md (a test compares it).
+#   - is server/docs/configuration/environment-variables.md (a test compares it),
+#   - is a skill built into the server, Markdown too: tests check the skills
+#     against the MCP tools.
 # Ignored: Markdown, server/docs/, server/changelog.d/, web/, .claude/.
 # A file inside a package's directory tree (code, testdata, embedded files)
 # belongs to its nearest enclosing package.
@@ -65,7 +67,7 @@ hit = set()
 for path in os.environ["CHANGED"].splitlines():
     if not path:
         continue
-    if path == prefix + "/docs/configuration/environment-variables.md":
+    if path == prefix + "/docs/configuration/environment-variables.md" or path.startswith(prefix + "/internal/app/skillpack/files/"):
         print("ALL"); sys.exit(0)
     if ignored(path):
         continue

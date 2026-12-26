@@ -9,6 +9,12 @@
   core: true
   user_facing: true
   permission: "settings:read"
+  mcp:
+    # Open to every connection: how to use the server, and what it is connected to.
+    - get_guide
+    - about_connection
+    - openctem-check-cve
+    - openctem-my-work-today
   jobs:
     - AIUseCaseDowngradeController
     - AssistantRetentionController
