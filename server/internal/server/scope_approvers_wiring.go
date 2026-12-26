@@ -182,6 +182,7 @@ func wireScanGovernance(svc *Services, repos *Repositories, log *logger.Logger) 
 	}
 	svc.ScanGovernance = scangovapp.NewService(svc.ScanPolicy, svc.Tenant, log)
 	svc.ScanGovernance.SetTierCeilings(svc.Scope)
+	svc.ScanGovernance.SetScopeLeftovers(svc.Scope)
 	if repos.ScanApproval != nil {
 		svc.ScanGovernance.SetRequests(repos.ScanApproval)
 		var totp scangovapp.TOTPVerifier

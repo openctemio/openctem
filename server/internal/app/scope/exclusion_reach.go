@@ -110,6 +110,9 @@ type ExclusionWait struct {
 	// HiddenAddress: all its requester does not see of it is an asset on an
 	// address of its name. Told to the requester only.
 	HiddenAddress bool
+	// Confirm: nobody has to approve it any more, but it would close findings
+	// and waits until a person confirms the critical ones.
+	Confirm bool
 }
 
 // ExclusionsNeedFullAccess reports for each exclusion whether it waits for
@@ -131,8 +134,9 @@ func (s *Service) ExclusionsNeedFullAccess(ctx context.Context, tenantID string,
 	}
 	// Another number for a requester who sees more than the caller would tell
 	// the caller that there is an asset.
+	confirm := len(at) > 0 && !s.entriesNeedApproval(ctx, tid)
 	for k, missing := range s.callerMissesSome(ctx, tid, reach) {
-		out[at[k]].Waits = missing
+		out[at[k]].Waits, out[at[k]].Confirm = missing, confirm && !missing
 	}
 	return out, nil
 }

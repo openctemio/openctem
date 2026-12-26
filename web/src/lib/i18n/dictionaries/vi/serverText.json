@@ -500,6 +500,8 @@
   "serverText.scope.exclusion_testing_changed.title": "Chế độ kiểm thử của mục loại trừ đã đổi",
   "serverText.scope.exclusion_testing_changed_until.body": "Việc kiểm thử đường dẫn bị loại trừ {path_prefix} trên {host} nay là {testing} đến {until_at}.",
   "serverText.scope.exclusion_testing_changed_until.title": "Chế độ kiểm thử của mục loại trừ đã đổi",
+  "serverText.scope.exclusions_to_confirm.body": "Tổ chức không còn yêu cầu phê duyệt, nhưng các mục này có thể đóng lỗ hổng nghiêm trọng, P0 hoặc đang bị khai thác: {patterns}.",
+  "serverText.scope.exclusions_to_confirm.title": "{count} loại trừ phạm vi cần xác nhận",
   "serverText.scope.expiry.permanent": "vĩnh viễn",
   "serverText.scope.expiry.until": "đến {expires_at}",
   "serverText.scope.letter_revoked.body": "{letter}: {count} mục phạm vi nêu thư này không còn cho phép quét",
