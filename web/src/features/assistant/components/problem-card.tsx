@@ -21,34 +21,22 @@ const PROBLEMS: Record<string, readonly [key: string, title: string, hint: strin
     'An owner or administrator chooses another one.',
   ],
   timeout: ['timeout', 'The answer took too long', 'Ask again, or ask for less at once.'],
-  unreadable_reply: ['unreadable', 'The AI service gave no usable answer', 'Ask again.'],
+  unreadable_reply: ['unreadable', 'The AI answer was not usable', 'Ask again.'],
   too_many_steps: ['steps', 'This question needs too many steps', 'Ask for less at once.'],
   too_many_records: ['records', 'This question uses too many records', 'Ask for less at once.'],
   canceled: ['stopped', 'Stopped', ''],
-  offline: [
-    'offline',
-    'The connection was lost',
-    'Your question is kept. Ask again when you are online.',
-  ],
+  offline: ['offline', 'The connection was lost', 'Your question is kept until you are online.'],
   ASSISTANT_LIMIT_REACHED: ['limit', 'You have reached your question limit', ''],
-  ASSISTANT_BUDGET_USED: ['budget', 'The AI budget of your organization is used up', ''],
-  budget: ['budget', 'The AI budget of your organization is used up', ''],
+  ASSISTANT_BUDGET_USED: ['budget', 'The AI budget is used up', ''],
+  budget: ['budget', 'The AI budget is used up', ''],
   ASSISTANT_BUSY: ['busy', 'Too many answers are being written', 'Ask again in a moment.'],
   ASSISTANT_ANSWER_RUNNING: [
     'running',
-    'An answer is already being written here',
+    'An answer is still being written',
     'Wait for it, or stop it.',
   ],
-  access_changed: [
-    'access',
-    'Your access changed while the answer was written',
-    'Ask again to use your present access.',
-  ],
-  masking_changed: [
-    'masking',
-    'The masking setting changed while the answer was written',
-    'Ask again.',
-  ],
+  access_changed: ['access', 'Your access changed', 'Ask again to use your present access.'],
+  masking_changed: ['masking', 'The masking setting changed', 'Ask again.'],
   hidden: [
     'hidden',
     'This answer is hidden',
@@ -57,7 +45,7 @@ const PROBLEMS: Record<string, readonly [key: string, title: string, hint: strin
   gone: [
     'gone',
     'This conversation no longer exists',
-    'Your question is kept. Ask it in a new one.',
+    'Your question is kept for a new conversation.',
   ],
   session_ended: ['session', 'You are signed out', 'Your question is kept.'],
   HTTP_401: ['session', 'You are signed out', 'Your question is kept.'],
@@ -68,7 +56,7 @@ const PROBLEMS: Record<string, readonly [key: string, title: string, hint: strin
   setup_assistant: [
     'setupAssistant',
     'Nobody can ask yet',
-    'Turn the assistant on in the settings. Only administrators see this button until then.',
+    'Only administrators see this button until the assistant is on.',
   ],
 }
 const OTHER = ['other', 'Something went wrong', 'Ask again.'] as const
