@@ -150,8 +150,11 @@ func TestRunPlaces_WorkGrowsWithTheSum(t *testing.T) {
 			for i := range list {
 				list[i] = name(i)
 			}
-			run := NewRunPlaces(map[string][]string{"s": list}, list, nil)
+			run, most := NewRunPlaces(map[string][]string{"s": list}, list, nil), 3*(findings+targets)
 			for i := range findings {
+				if run.steps > most {
+					t.Fatalf("%s: %d steps for the first %d findings and %d targets, want at most %d for %d findings", shape, run.steps, i, targets, most, findings)
+				}
 				host := fmt.Sprintf("n%05d.example.com", i%targets)
 				switch shape {
 				case "addresses", "single ranges":
@@ -162,9 +165,6 @@ func TestRunPlaces_WorkGrowsWithTheSum(t *testing.T) {
 				if !run.Covered(FindingPlace{Location: "https://" + host + "/a"}, "s") {
 					t.Fatalf("%s: %s is not covered", shape, host)
 				}
-			}
-			if most := 3 * (findings + targets); run.steps > most {
-				t.Errorf("%s: %d steps for %d findings and %d targets, want at most %d", shape, run.steps, findings, targets, most)
 			}
 		}
 	}
