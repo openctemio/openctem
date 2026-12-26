@@ -73,6 +73,12 @@ before inventory, CI scope proof, custom templates, local policy for private
 targets, sensor results without a command, AI assistant scopes, API key
 lifetime, SSO join approval, end of external access, a second person for
 high-risk automations and AI knowledge, re-verification of sensitive actions. Switches are informational: they never change the score.
+The overview shows what is in force, not only what is stored: when the platform
+administrator enforces a scan approval mode, the switch carries that mode and
+`source: "platform"` (no last change of the organization is named, the console
+says "Set by the platform"), and the two-factor check applies the platform's
+two-factor floor. A mode that cannot be read fails the request instead of
+reading as off.
 Security floors (authentication, permissions, isolation, signatures) are not
 switches. The console lists them under "Rules you can tighten" on Settings >
 Security overview.
