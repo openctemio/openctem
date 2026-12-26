@@ -14,7 +14,7 @@ vi.mock('@/lib/api/client', async (orig) => ({
 }))
 vi.mock('@/features/assets/hooks/use-asset-tags', () => ({ useAssetTags: () => ({ tags: [] }) }))
 vi.mock('@/features/asset-groups/hooks/use-asset-groups', () => ({
-  useAssetGroups: () => ({ data: [] }),
+  useAllAssetGroups: () => ({ data: [] }),
 }))
 vi.mock('@/lib/permissions', async (orig) => ({
   ...(await orig<typeof import('@/lib/permissions')>()),

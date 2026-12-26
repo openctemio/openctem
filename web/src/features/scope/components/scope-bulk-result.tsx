@@ -10,6 +10,7 @@ import { AlertTriangle, Clock } from 'lucide-react'
 import { CheckCircleGlyph, SlashedCircleGlyph } from '@/components/ui/status-glyphs'
 import { StatusLozenge } from '@/components/ui/status-lozenge'
 import { useTranslation } from '@/context/i18n-provider'
+import { noFurtherNamesText } from '../lib/change-access'
 import { scopeErrorText } from '../lib/scope-codes'
 import type { BulkItemResult } from '../lib/scope-list'
 
@@ -51,6 +52,17 @@ export function ScopeBulkResult({
               <ResultLozenge result={r} />
               <span className="min-w-0 break-all font-mono text-xs">{r.pattern}</span>
             </div>
+            {r.needs_full_access && (
+              <p className="text-xs text-muted-foreground">
+                {t(
+                  'scope.entry.pendingFullAccessHint',
+                  'Someone with access to all assets approves it before scans may use it.'
+                )}
+              </p>
+            )}
+            {r.discovery_left_off && (
+              <p className="text-xs text-muted-foreground">{noFurtherNamesText(t, false)}</p>
+            )}
             {r.result === 'refused' && (
               <p className="text-xs text-muted-foreground break-words">
                 {scopeErrorText(t, r.code) ?? r.message}

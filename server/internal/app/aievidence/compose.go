@@ -330,11 +330,11 @@ func (c *composer) body(field aipolicy.Field, m message, contentType string, at,
 		before, _ := safetext.CleanForModel(m.body[:at])
 		match, _ := safetext.CleanForModel(m.body[at:end])
 		at, end = len(before), len(before)+len(match)
+		if whole, _ := safetext.CleanForModel(m.body); end > len(whole) || whole[at:end] != match {
+			at, end = find(whole, []string{match})
+		}
 	}
 	text := c.seen(m.body)
-	if end > len(text) {
-		at, end = -1, -1
-	}
 	edits, reason := c.bodies.edits(text, contentType)
 	if reason != "" {
 		c.miss(field, reason)

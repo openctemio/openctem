@@ -373,7 +373,7 @@ function VulnerabilitiesListBody() {
     ],
     has_fix: [
       t('vulnPage.list.chip.hasFix', 'Fix available'),
-      t('vulnPage.list.chip.noFix', 'No fix yet'),
+      t('vulnPage.list.chip.noFix', 'Fix not known'),
     ],
   }
   for (const f of ['kev', 'exploit', 'emerging', 'past_sla', 'has_fix'] as VulnListFlag[]) {
@@ -555,7 +555,7 @@ function VulnerabilitiesListBody() {
           onCheckedChange={(on) => patchUrl({ has_fix: on ? 'true' : null })}
         />
         <FacetOption
-          label={t('vulnPage.list.facet.noFix', 'No fix yet')}
+          label={t('vulnPage.list.facet.noFix', 'Fix not known')}
           checked={flag('has_fix') === false}
           onCheckedChange={(on) => patchUrl({ has_fix: on ? 'false' : null })}
         />

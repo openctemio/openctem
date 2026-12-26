@@ -13,6 +13,7 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/cirun"
 	"github.com/openctemio/openctem/server/pkg/domain/limits"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -78,6 +79,8 @@ func scanCITrust(row ciScanner) (cirun.TrustConfig, error) {
 		return c, err
 	}
 	c.LegacyAudienceUntil = optTime(legacyUntil)
+	// Every reader compares the same form, whatever a row holds.
+	c.Audience, c.LegacyAudience = cirun.NormalizeAudience(c.Audience), cirun.NormalizeAudience(c.LegacyAudience)
 	c.KeySource = cirun.KeySource(keySource)
 	c.SigningKeysUpdatedAt = optTime(keysUpdated)
 	c.ID, _ = shared.IDFromString(id)
@@ -119,6 +122,11 @@ func (r *CIRunRepository) CreateTrustConfig(ctx context.Context, c *cirun.TrustC
 	return err
 }
 
+// normalizedAudienceSQL is cirun.NormalizeAudience of the stored audience: one
+// saved before audiences were normalised may hold white space, and an edit
+// that changes nothing else keeps the audience.
+const normalizedAudienceSQL = `regexp_replace(btrim(audience, E' \t\r\n'), '^(` + cirun.DefaultAudiencePrefix + `)[ \t\r\n]+', '\1')`
+
 // UpdateTrustConfig changes a configuration of the tenant, only while it is
 // still at the version c was read at (c.UpdatedAt): a read-modify-write that
 // raced another change (an administrator's edit, a new-repository approval,
@@ -135,8 +143,8 @@ func (r *CIRunRepository) UpdateTrustConfig(ctx context.Context, c *cirun.TrustC
 			updated_at = GREATEST(clock_timestamp(), updated_at + interval '1 microsecond'),
 			key_source = $10, signing_keys = $11, signing_keys_updated_at = $12,
 			-- A changed audience withdraws the trust: no legacy audience survives it.
-			legacy_audience = CASE WHEN audience = $5::text THEN legacy_audience END,
-			legacy_audience_until = CASE WHEN audience = $5::text THEN legacy_audience_until END
+			legacy_audience = CASE WHEN `+normalizedAudienceSQL+` = $5::text THEN legacy_audience END,
+			legacy_audience_until = CASE WHEN `+normalizedAudienceSQL+` = $5::text THEN legacy_audience_until END
 		WHERE tenant_id = $1 AND id = $2 AND updated_at = $13
 		RETURNING updated_at`,
 		c.TenantID.String(), c.ID.String(), c.Name, c.Issuer, c.Audience, rules, c.DefaultBranch, c.Enabled, c.ManageScope,
@@ -519,16 +527,25 @@ func (r *CIRunRepository) OpenAggregateRun(ctx context.Context, run *cirun.Run) 
 }
 
 // ClearCarriedCapabilities drops the carried failed capabilities that the
-// named tool provides: the report's tool name is matched against the tool
-// registry (the platform's tools and the tenant's own), whose capabilities
-// decide what is cleared.
-func (r *CIRunRepository) ClearCarriedCapabilities(ctx context.Context, tenantID, runID shared.ID, tool string) error {
-	_, err := r.db.ExecContext(ctx, `UPDATE ci_runs r SET carried_failed_capabilities = ARRAY(
-			SELECT c FROM unnest(r.carried_failed_capabilities) AS c
-			WHERE NOT EXISTS (SELECT 1 FROM tools tt WHERE lower(tt.name) = lower($3)
-				AND (tt.tenant_id IS NULL OR tt.tenant_id = r.tenant_id) AND c = ANY(tt.capabilities)))
+// report behind the label did (ci_scan_evidence.go). A tool that could do one
+// and did not say so clears nothing: the scan that failed is still missing.
+func (r *CIRunRepository) ClearCarriedCapabilities(ctx context.Context, tenantID, runID shared.ID, label cirun.ToolLabel) error {
+	clean := cirun.SanitizeTools([]cirun.ToolLabel{label})
+	if len(clean) == 0 {
+		return nil
+	}
+	raw, err := json.Marshal(clean[0])
+	if err != nil {
+		return err
+	}
+	_, err = r.db.ExecContext(ctx, `WITH `+ciToolKindsCTE+`, label AS (
+			SELECT $3::jsonb AS label, (SELECT kinds FROM tool_kinds WHERE name = lower($3::jsonb->>'name')) AS kinds
+		)
+		UPDATE ci_runs r SET carried_failed_capabilities = ARRAY(
+			SELECT c.kind FROM unnest(r.carried_failed_capabilities) AS c(kind) CROSS JOIN label l
+			WHERE NOT (`+ciKindDoneSQL("l.label", "l.kinds", "c.kind")+`))
 		WHERE r.tenant_id = $1 AND r.id = $2 AND cardinality(r.carried_failed_capabilities) > 0`,
-		tenantID.String(), runID.String(), tool)
+		tenantID.String(), runID.String(), string(raw))
 	return err
 }
 
@@ -836,7 +853,8 @@ func (r *CIRunRepository) RunCoverageGaps(ctx context.Context, tenantID, runID s
 	return n, err
 }
 
-// runFindingColumns are the columns scanRunFindings reads, from findings f.
+// runFindingColumns are the columns scanRunFindings reads, from findings f and
+// what runFindingJoins joins.
 var runFindingColumns = `f.id, f.fingerprint, COALESCE(f.title, ''), COALESCE(f.rule_id, ''),
 			f.severity, f.status, COALESCE(f.finding_type, ''), COALESCE(f.source, ''), COALESCE(f.tool_name, ''),
 			COALESCE(f.file_path, ''), COALESCE(f.start_line, 0),
@@ -850,16 +868,19 @@ var runFindingColumns = `f.id, f.fingerprint, COALESCE(f.title, ''), COALESCE(f.
 			NULL::boolean, COALESCE(f.secret_type, ''), COALESCE(f.type_details->'secret'->>'fingerprint', ''),
 			COALESCE(p.name, ''), COALESCE(sv.raw, ''), COALESCE(p.purl_type, ''),
 			COALESCE(f.metadata->'fixed_versions', '[]'::jsonb), COALESCE(vu.fixed_versions, '{}'),
-			CASE WHEN f.remediation->>'from_rule' = 'true' THEN '' ELSE COALESCE(f.remediation->>'recommendation', '') END`
+			CASE WHEN f.remediation->>'from_rule' = 'true' THEN '' ELSE COALESCE(f.remediation->>'recommendation', '') END,
+			COALESCE(f.priority_class, ''), COALESCE(f.validation_outcome = 'reproducible', FALSE),
+			COALESCE(a.is_crown_jewel, FALSE), COALESCE(` + asset.InternetFacingSQL("a") + `, FALSE)`
 
 // runFindingJoins joins what runFindingColumns reads besides f: the
 // vulnerable package (a shared catalog row or the tenant's own, never
-// another tenant's) and the shared CVE entry.
+// another tenant's), the shared CVE entry and the asset.
 const runFindingJoins = `
 		LEFT JOIN software_versions sv ON sv.id = f.component_id AND (sv.tenant_id IS NULL OR sv.tenant_id = f.tenant_id)
 		LEFT JOIN software_products p ON p.id = sv.product_id AND p.purl_type IS NOT NULL
 			AND (p.tenant_id IS NULL OR p.tenant_id = f.tenant_id)
-		LEFT JOIN vulnerabilities vu ON vu.id = f.vulnerability_id`
+		LEFT JOIN vulnerabilities vu ON vu.id = f.vulnerability_id
+		LEFT JOIN assets a ON a.tenant_id = f.tenant_id AND a.id = f.asset_id`
 
 // RunFindings returns the findings on the run's asset that the run recorded.
 //
@@ -920,7 +941,8 @@ func scanRunFindings(rows *sql.Rows) ([]cirun.RunFinding, error) {
 		if err := rows.Scan(&id, &f.Fingerprint, &f.Title, &f.RuleID, &f.Severity, &f.Status, &f.FindingType, &f.Source, &f.ToolName,
 			&f.FilePath, &f.StartLine, &f.IsInKEV, &epss, &f.FixAvailable, &f.Suppressed, &accExp, &firstDet, &reopened,
 			&secretValid, &f.SecretType, &f.SecretFingerprint,
-			&f.Package, &f.PackageVersion, &f.PackageType, &ownFixed, pq.Array(&catalogFixed), &advice); err != nil {
+			&f.Package, &f.PackageVersion, &f.PackageType, &ownFixed, pq.Array(&catalogFixed), &advice,
+			&f.PriorityClass, &f.ExploitValidated, &f.CrownJewel, &f.InternetExposed); err != nil {
 			return nil, err
 		}
 		var own []string
@@ -1416,25 +1438,29 @@ func (r *CIRunRepository) RequestRepoExceptions(ctx context.Context, tenantID, a
 			desc = "Requested by the repository's scanner ignore file: " + e.Reason
 		}
 		id := shared.NewID().String()
-		res, err := r.db.ExecContext(ctx, `INSERT INTO suppression_rules (id, tenant_id, rule_id, path_pattern, asset_id,
+		details, err := json.Marshal(map[string]string{"requested_by_actor": actor, auditKeySource: nonEmptyOr(e.Source, "repo_file"), "repository": repository})
+		if err != nil {
+			return created, fmt.Errorf("exception request details: %w", err)
+		}
+		// One statement: a rule is never stored without the first row of its
+		// own trail.
+		res, err := r.db.ExecContext(ctx, `WITH rule AS (
+			INSERT INTO suppression_rules (id, tenant_id, rule_id, path_pattern, asset_id,
 				name, description, suppression_type, status, expires_at, requested_by_actor, reason_code)
 			SELECT $1::uuid, $2::uuid, $3::varchar, $4::varchar, $5::uuid, $6::varchar, $7::text, 'accepted_risk', 'pending', $8::timestamptz, $9::varchar,
 			       'risk_accepted'
 			WHERE NOT EXISTS (SELECT 1 FROM suppression_rules
 				WHERE tenant_id = $2::uuid AND asset_id = $5::uuid AND rule_id IS NOT DISTINCT FROM $3::varchar
-				  AND path_pattern IS NOT DISTINCT FROM $4::varchar AND status IN ('pending', 'approved'))`,
-			id, tenantID.String(), rule, path, assetID.String(), name, desc, expires.Add(24*time.Hour-time.Second), requester)
+				  AND path_pattern IS NOT DISTINCT FROM $4::varchar AND status IN ('pending', 'approved'))
+			RETURNING id)
+			INSERT INTO suppression_rule_audit (suppression_rule_id, action, details)
+			SELECT id, 'created', $10::jsonb FROM rule`,
+			id, tenantID.String(), rule, path, assetID.String(), name, desc, expires.Add(24*time.Hour-time.Second), requester, string(details))
 		if err != nil {
-			return created, err
+			return created, fmt.Errorf("request exception: %w", err)
 		}
-		if n, _ := res.RowsAffected(); n != 1 {
-			continue
-		}
-		created++
-		details, _ := json.Marshal(map[string]string{"requested_by_actor": actor, "source": nonEmptyOr(e.Source, "repo_file"), "repository": repository})
-		if _, err := r.db.ExecContext(ctx, `INSERT INTO suppression_rule_audit (suppression_rule_id, action, details)
-			VALUES ($1, 'created', $2::jsonb)`, id, string(details)); err != nil {
-			return created, fmt.Errorf("audit exception request: %w", err)
+		if n, _ := res.RowsAffected(); n == 1 {
+			created++
 		}
 	}
 	return created, nil

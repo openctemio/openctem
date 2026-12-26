@@ -281,6 +281,7 @@ organization turns the sensitive tier on, and an API key is refused either way.
 | `POST /api/v1/integrations/{id}/signing-secret/rotate` | sensitive | Whoever holds the outbound signing secret can forge deliveries the organization's receiver trusts (RFC-124). |
 | `PUT /api/v1/integrations/ticket-routes` | sensitive | Decides which tracker project receives a finding's ticket and its content, like the routing of a connection ([ticket routing](ticket-routing.md)). |
 | `POST /api/v1/integrations/{id}/coverage/reactivate` | sensitive | Resuming a paused Tenable.sc licence rotation lets the next batch remove data from the customer's Tenable.sc. |
+| `POST /api/v1/integrations/{id}/scope/approve` | sensitive | From then on the names and addresses the connector syncs are added to scope, so scans may reach them. |
 | `POST /api/v1/integrations/edge-links`, `POST …/edge-links/{id}/approve`, `POST …/edge-links/{id}/revoke` | sensitive | Pairing an edge sensor hands out link keys, approving pins a key whose pages become the organization's findings, revoking ends the link ([external attack-surface sync](external-asm-sync.md)). |
 | `PATCH /api/v1/attachments/storage-config` | sensitive | Decides where evidence files are written and with which credentials. |
 | `POST /api/v1/sensors`, `POST /api/v1/sensors/{id}/regenerate-key` | sensitive | Mints a persistent sensor key, a credential that outlives the session (the same reason as an API key). Revoking and disabling stay one click. |

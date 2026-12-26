@@ -238,7 +238,7 @@ func mcpNamesInSource(t *testing.T) []string {
 			if !ok {
 				return true
 			}
-			if isMCPDef(lit.Type) {
+			if isMCPDef(lit.Type) && !isUnknownNameEntry(lit) {
 				names = append(names, literalName(t, n, lit))
 			}
 			if arr, ok := lit.Type.(*ast.ArrayType); ok && isMCPDef(arr.Elt) {
@@ -256,6 +256,20 @@ func mcpNamesInSource(t *testing.T) []string {
 	}
 	slices.Sort(names)
 	return names
+}
+
+// isUnknownNameEntry reports the stand-in the audit log gets for a call of a
+// name that does not exist; it defines no tool.
+func isUnknownNameEntry(lit *ast.CompositeLit) bool {
+	if len(lit.Elts) != 1 {
+		return false
+	}
+	kv, ok := lit.Elts[0].(*ast.KeyValueExpr)
+	if !ok {
+		return false
+	}
+	v, ok := kv.Value.(*ast.Ident)
+	return ok && v.Name == "mcpUnknownName"
 }
 
 func isMCPDef(e ast.Expr) bool {

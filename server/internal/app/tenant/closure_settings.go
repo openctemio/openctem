@@ -102,7 +102,7 @@ func (s *TenantService) UpdateClosureSettings(
 		s.notifyPolicyLoosenedWith(ctx, tenantID, actx, "settings.closing_mode_loosened", "Closing mode loosened",
 			fmt.Sprintf("how findings close (mode %s, critical findings without review: %s), taking effect at %s unless an owner or administrator cancels it",
 				notifymsg.Words(string(next.EffectiveMode())), yesNo(next.CriticalAutoClose), view.PendingAt.UTC().Format("2 Jan 2006 15:04 UTC")),
-			"/settings/closing-findings", closureLoosenedParams(next, at)...)
+			"/settings/finding-lifecycle", closureLoosenedParams(next, at)...)
 	}
 	s.logAudit(ctx, actx, event)
 	return &view, nil

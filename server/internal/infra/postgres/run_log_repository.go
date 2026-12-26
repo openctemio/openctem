@@ -7,6 +7,8 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"net/netip"
 	"strings"
@@ -303,9 +305,9 @@ func (r *RunLogRepository) Lookup(ctx context.Context, tenantID shared.ID, q run
 		 ORDER BY h.last_at DESC, h.command_id
 		 LIMIT $7`, tenantID.String(), target, addr, q.From, q.To, q.IncludeFindingTasks, limit)
 	if err != nil {
-		return nil, fmt.Errorf("run log lookup by target: %w", err)
+		return nil, lookupError(ctx, fmt.Errorf("run log lookup by target: %w", err))
 	}
-	if out, err = appendMatches(out, rows, runlog.MatchTarget); err != nil {
+	if out, err = appendMatches(ctx, out, rows, runlog.MatchTarget); err != nil {
 		return nil, err
 	}
 	if addr == nil {
@@ -329,12 +331,12 @@ func (r *RunLogRepository) Lookup(ctx context.Context, tenantID shared.ID, q run
 		 ORDER BY l.completed_at DESC, l.command_id
 		 LIMIT $6`, tenantID.String(), addr, q.From, q.To, q.IncludeFindingTasks, limit)
 	if err != nil {
-		return nil, fmt.Errorf("run log lookup by source: %w", err)
+		return nil, lookupError(ctx, fmt.Errorf("run log lookup by source: %w", err))
 	}
-	return appendMatches(out, rows, runlog.MatchSource)
+	return appendMatches(ctx, out, rows, runlog.MatchSource)
 }
 
-func appendMatches(out []runlog.Match, rows *sql.Rows, kind string) ([]runlog.Match, error) {
+func appendMatches(ctx context.Context, out []runlog.Match, rows *sql.Rows, kind string) ([]runlog.Match, error) {
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		m := runlog.Match{Kind: kind}
@@ -348,22 +350,243 @@ func appendMatches(out []runlog.Match, rows *sql.Rows, kind string) ([]runlog.Ma
 		out = append(out, m)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("run log lookup: %w", err)
+		return nil, lookupError(ctx, fmt.Errorf("run log lookup: %w", err))
 	}
 	return out, nil
+}
+
+// Bounds of one lookup over job targets. Jobs are read newest first, in
+// batches of at most lookupBatchJobs jobs and lookupBatchBytes stored bytes
+// (a batch of long lists is short), until maxLookupTargets were read.
+const (
+	lookupBatchJobs  = 500
+	lookupBatchBytes = 512 << 10
+	maxLookupTargets = 200_000
+)
+
+// lookupError marks a read that was stopped for time: by the database's limit
+// or by ctx's deadline. A caller that went away is an ordinary error, though
+// the database reports both as query_canceled.
+func lookupError(ctx context.Context, err error) error {
+	if isStatementTimeout(err) && !errors.Is(ctx.Err(), context.Canceled) {
+		return errors.Join(runlog.ErrTooSlow, err)
+	}
+	return err
+}
+
+// Jobs finds the jobs a sensor took in the window whose targets hold the
+// looked up host or address, or may hold it. A job counts from when a sensor
+// took it to its end; one that has not ended counts to now, and one that ended
+// without an end time for three days (as Coverage reads it). A job given back
+// to the queue keeps no times of the sensor that had it: when that may have been
+// in the window, the job may hold the host (earlierClaimSQL). The route of a
+// job without a run log is told as direct only in an organization without
+// proxy pools: a missing egress row does not prove a direct route.
+func (r *RunLogRepository) Jobs(ctx context.Context, tenantID shared.ID, q runlog.Query) ([]runlog.JobMatch, int, error) {
+	known, err := r.lookupAliases(ctx, tenantID, q)
+	if err != nil {
+		return nil, 0, lookupError(ctx, err)
+	}
+	ids, sizes, err := r.pickJobs(ctx, tenantID, q)
+	if err != nil {
+		return nil, 0, err
+	}
+	return r.readJobs(ctx, tenantID, q, known, ids, sizes)
+}
+
+// pickJobs are the jobs one lookup reads, newest first, with the size of each
+// stored payload: reading that opens no list.
+func (r *RunLogRepository) pickJobs(ctx context.Context, tenantID shared.ID, q runlog.Query) (ids pq.StringArray, sizes pq.Int64Array, err error) {
+	if err = r.db.QueryRowContext(ctx, `
+		SELECT COALESCE(array_agg(j.id ORDER BY j.at DESC, j.id), '{}'), COALESCE(array_agg(j.size ORDER BY j.at DESC, j.id), '{}')
+		  FROM (SELECT c.id, COALESCE(c.acknowledged_at, c.created_at) AS at, pg_column_size(c.payload) AS size
+		          FROM commands c
+		         WHERE c.tenant_id = $1 AND c.type IN ('scan', 'validate', 'retest', 'connector_scan')
+		           AND (`+lookupHeldSQL+` OR `+earlierClaimSQL("$2", "$3")+`)) j`, tenantID.String(), q.From, q.To).Scan(&ids, &sizes); err != nil {
+		return nil, nil, lookupError(ctx, fmt.Errorf("jobs of a run log lookup: %w", err))
+	}
+	return ids, sizes, nil
+}
+
+// readJobs reads the picked jobs within the bounds above. A job that changed
+// hands since it was picked is still told; one whose row is gone counts as
+// unread.
+func (r *RunLogRepository) readJobs(ctx context.Context, tenantID shared.ID, q runlog.Query, known, ids []string, sizes []int64) ([]runlog.JobMatch, int, error) {
+	out, read, targets, gone := []runlog.JobMatch{}, 0, 0, 0
+	for read < len(ids) && targets < maxLookupTargets {
+		end := nextLookupBatch(sizes, read)
+		n, missing, err := r.lookupJobs(ctx, tenantID, q, known, ids[read:end], &out)
+		if errors.Is(lookupError(ctx, err), runlog.ErrTooSlow) {
+			break // what was found so far still counts, the rest is unread
+		}
+		if err != nil {
+			return nil, 0, err
+		}
+		read, targets, gone = end, targets+n, gone+missing
+	}
+	return out, len(ids) - read + gone, nil
+}
+
+// nextLookupBatch is the end of the batch that starts at from: at least one
+// job, within the bounds above.
+func nextLookupBatch(sizes []int64, from int) int {
+	end, bytes := from, int64(0)
+	for end < len(sizes) && end-from < lookupBatchJobs && (end == from || bytes+sizes[end] <= lookupBatchBytes) {
+		bytes += sizes[end]
+		end++
+	}
+	return end
+}
+
+// lookupJobEndSQL is when job c could last send requests.
+const lookupJobEndSQL = `COALESCE(c.completed_at, CASE WHEN c.status IN ('acknowledged', 'running') THEN now()
+		ELSE LEAST(now(), c.acknowledged_at + interval '3 days') END)`
+
+// lookupHeldSQL: the claim job c shows was in the window ($2 to $3).
+const lookupHeldSQL = `COALESCE(c.acknowledged_at <= $3 AND ` + lookupJobEndSQL + ` >= $2, false)`
+
+// earlierClaimSQL: a sensor had job c before the claim it shows, or it shows
+// none, that may have been between from and to, and it may have sent requests.
+// Every claim raises lease_epoch and nothing lowers it, while a job that goes
+// back to the queue loses its times. A sensor that refused the job did not
+// start it, so claims that ended so are left out: all but one stopped by its
+// owner while it ran (kill_switch) or for a rule the platform does not know. A
+// refusal that failed the job belongs to the claim it shows.
+func earlierClaimSQL(from, to string) string {
+	return `(c.created_at <= ` + to + ` AND COALESCE(c.acknowledged_at, c.completed_at, now()) >= ` + from + `
+		AND GREATEST(c.lease_epoch - CASE WHEN c.acknowledged_at IS NULL THEN 0 ELSE 1 END, c.requeue_count) >
+			GREATEST(0, jsonb_array_length(jsonb_path_query_array(c.refusals, '$[*] ? (@.rule != "kill_switch" && @.rule != "unknown")'))
+				- CASE WHEN c.acknowledged_at IS NOT NULL AND c.status = 'failed' THEN 1 ELSE 0 END))`
+}
+
+// lookupJobs adds to out the jobs of ids that hold, or may hold, the looked up
+// host. It returns how many targets it read, and how many of ids are gone.
+func (r *RunLogRepository) lookupJobs(ctx context.Context, tenantID shared.ID, q runlog.Query, known, ids []string, out *[]runlog.JobMatch) (read, missing int, err error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT c.id, c.payload->>'scan_run_id', COALESCE(c.payload->>'step_key', ''), s.id, COALESCE(s.name, ''),
+		       COALESCE(NULLIF(l.tool, ''), NULLIF(c.payload->>'scanner', ''), NULLIF(c.payload->>'preferred_tool', ''), ''),
+		       COALESCE(l.tool_version, ''),
+		       CASE WHEN s.id IS NULL THEN 'shared' WHEN l.command_id IS NOT NULL THEN l.egress_via
+		            WHEN px.eps IS NOT NULL THEN 'proxy' WHEN pools.found THEN 'unknown' ELSE 'direct' END,
+		       CASE WHEN l.command_id IS NOT NULL THEN COALESCE(host(l.seen_ip), '')
+		            WHEN px.eps IS NULL AND NOT pools.found THEN COALESCE(host(s.ip_address), '') ELSE '' END,
+		       ARRAY(SELECT DISTINCT host(x.address) FROM proxy_endpoint_exits x
+		              WHERE x.tenant_id = $1 AND x.endpoint_id = ANY(COALESCE(l.endpoint_ids, px.eps)) ORDER BY 1),
+		       COALESCE(c.status, ''), COALESCE(c.acknowledged_at, c.created_at), `+lookupJobEndSQL+`, c.payload->'targets', COALESCE(c.payload->>'target', ''),
+		       CASE WHEN $5 THEN ARRAY(SELECT h.host FROM scan_run_log_hosts h
+		              WHERE h.tenant_id = $1 AND h.command_id = c.id AND cardinality(h.addrs) BETWEEN 1 AND 15) ELSE '{}' END,
+		       `+lookupHeldSQL+`
+		  FROM commands c
+		 CROSS JOIN (SELECT EXISTS (SELECT 1 FROM proxy_pools WHERE tenant_id = $1) AS found) pools
+		  LEFT JOIN sensors s ON s.id = c.sensor_id AND s.tenant_id = $1
+		  LEFT JOIN scan_run_logs l ON l.tenant_id = $1 AND l.command_id = c.id
+		  LEFT JOIN LATERAL (SELECT e.endpoint_ids AS eps FROM proxy_command_egress e
+		              WHERE e.tenant_id = $1 AND e.command_id = c.id ORDER BY e.lease_epoch DESC LIMIT 1) px ON true
+		 WHERE c.tenant_id = $1 AND c.id = ANY($4::uuid[])
+		 ORDER BY COALESCE(c.acknowledged_at, c.created_at) DESC, c.id`, tenantID.String(), q.From, q.To, pq.Array(ids), q.Addr.IsValid())
+	if err != nil {
+		return 0, 0, fmt.Errorf("jobs of a run log lookup: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	missing = len(ids)
+	for rows.Next() {
+		var (
+			row    runLogTaskRow
+			held   bool
+			j      runlog.JobMatch
+			list   []byte
+			target string
+			logged pq.StringArray
+		)
+		if err := rows.Scan(&row.cmd, &row.run, &row.t.StepKey, &row.sensor, &row.t.SensorName, &row.t.Tool, &row.t.ToolVersion,
+			&row.t.Via, &row.t.SeenIP, &row.exits, &j.Status, &j.From, &j.To, &list, &target, &logged, &held); err != nil {
+			return 0, 0, fmt.Errorf("scan a job of a run log lookup: %w", err)
+		}
+		targets := jobTargetList(list, target)
+		read += len(targets)
+		missing--
+		if j.Held = runlog.TargetsHold(runlog.JobTargets{Targets: targets, Logged: logged}, q, known); j.Held == runlog.HeldNo {
+			continue
+		}
+		if !held {
+			// Only an earlier claim, at an unknown time, may have been in the window.
+			j.Held = runlog.HeldUnknown
+		}
+		if _, err := shared.IDFromString(row.run.String); err != nil {
+			row.run.Valid = false
+		}
+		j.Task = row.task()
+		*out = append(*out, j)
+	}
+	if err := rows.Err(); err != nil {
+		return 0, 0, fmt.Errorf("jobs of a run log lookup: %w", err)
+	}
+	return read, missing, nil
+}
+
+// jobTargetList is a job's targets; empty when its list cannot be read.
+func jobTargetList(list []byte, target string) []string {
+	var targets []string
+	if len(list) > 0 && json.Unmarshal(list, &targets) != nil {
+		return nil
+	}
+	if target != "" {
+		targets = append(targets, target)
+	}
+	return targets
+}
+
+// maxLookupAliases bounds the addresses of a name, or names of an address.
+const maxLookupAliases = 1000
+
+// lookupAliases are the addresses the inventory holds for the looked up name,
+// or the names it holds for the looked up address (resolves_to).
+func (r *RunLogRepository) lookupAliases(ctx context.Context, tenantID shared.ID, q runlog.Query) ([]string, error) {
+	subject, mine, other := q.Host, "n", "a"
+	if q.Addr.IsValid() {
+		subject, mine, other = q.Addr.String(), "a", "n"
+	}
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT DISTINCT `+other+`.name
+		  FROM asset_relationships e
+		  JOIN assets n ON n.tenant_id = $1 AND n.id = e.source_asset_id
+		  JOIN assets a ON a.tenant_id = $1 AND a.id = e.target_asset_id
+		 WHERE e.tenant_id = $1 AND e.relationship_type = 'resolves_to' AND `+mine+`.name = $2
+		 LIMIT $3`, tenantID.String(), subject, maxLookupAliases)
+	if err != nil {
+		return nil, fmt.Errorf("addresses of the looked up host: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []string
+	for rows.Next() {
+		var s string
+		if err := rows.Scan(&s); err != nil {
+			return nil, fmt.Errorf("scan an address of the looked up host: %w", err)
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
 }
 
 // coverageTasksSQL are the tasks a sensor took whose type can contact targets
 // ($1 the organization); idx_commands_run_log_coverage.
 const coverageTasksSQL = `
-	SELECT c.id, c.tenant_id, c.payload FROM commands c
+	SELECT c.id, c.payload, false AS earlier FROM commands c
 	 WHERE c.tenant_id = $1 AND c.type IN ('scan', 'validate', 'retest', 'connector_scan')
 	   AND c.acknowledged_at IS NOT NULL`
+
+// coverageEarlierSQL are the tasks a sensor had before and gave back; the
+// condition (earlierClaimSQL) follows.
+const coverageEarlierSQL = `
+	SELECT c.id, c.payload, true AS earlier FROM commands c
+	 WHERE c.tenant_id = $1 AND c.type IN ('scan', 'validate', 'retest', 'connector_scan')
+	   AND `
 
 // Coverage counts the tasks of a run, or those that ran in a window, by
 // tool, with how many have no full run log. A task that ended without an end
 // time is read as ended within three days of its start (a scan runs for at
-// most one).
+// most one). In a window, a task that a sensor had before and gave back has no
+// full run log: nothing says what that sensor sent (earlierClaimSQL).
 func (r *RunLogRepository) Coverage(ctx context.Context, tenantID shared.ID, q runlog.CoverageQuery) ([]runlog.ToolCoverage, error) {
 	args := []any{tenantID.String(), q.Addr, runlog.MaxHosts}
 	var tasks, join string
@@ -376,14 +599,15 @@ func (r *RunLogRepository) Coverage(ctx context.Context, tenantID shared.ID, q r
 		tasks = coverageTasksSQL + ` AND c.completed_at >= $4 AND COALESCE(c.started_at, c.acknowledged_at) <= $5
 			UNION ALL` + coverageTasksSQL + ` AND c.completed_at IS NULL AND COALESCE(c.started_at, c.acknowledged_at) <= $5
 			   AND (c.status IN ('acknowledged', 'running')
-			        OR COALESCE(c.started_at, c.acknowledged_at) >= $4::timestamptz - interval '3 days')`
+			        OR COALESCE(c.started_at, c.acknowledged_at) >= $4::timestamptz - interval '3 days')
+			UNION ALL` + coverageEarlierSQL + earlierClaimSQL("$4", "$5")
 	}
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT t.tool, count(*), count(*) FILTER (WHERE t.unrecorded),
-		       count(*) FILTER (WHERE NOT t.unrecorded AND t.unknown_source)
+		SELECT t.tool, count(DISTINCT t.id), count(DISTINCT t.id) FILTER (WHERE t.unrecorded),
+		       count(DISTINCT t.id) FILTER (WHERE NOT t.unrecorded AND t.unknown_source)
 		  FROM (
-		       SELECT COALESCE(NULLIF(c.payload->>'scanner', ''), NULLIF(c.payload->>'preferred_tool', ''), '') AS tool,
-		              (l.command_id IS NULL OR l.hosts_total = 0 OR l.hosts_total > $3
+		       SELECT COALESCE(NULLIF(c.payload->>'scanner', ''), NULLIF(c.payload->>'preferred_tool', ''), '') AS tool, c.id,
+		              (c.earlier OR l.command_id IS NULL OR l.hosts_total = 0 OR l.hosts_total > $3
 		               OR ($2 AND l.addrs_partial)) AS unrecorded,
 		              ($2 AND CASE l.egress_via
 		                  WHEN 'direct' THEN l.seen_ip IS NULL
@@ -393,10 +617,10 @@ func (r *RunLogRepository) Coverage(ctx context.Context, tenantID shared.ID, q r
 		                                          WHERE x.tenant_id = l.tenant_id AND x.endpoint_id = e.id))
 		                  ELSE true END) AS unknown_source
 		         FROM (`+tasks+`) c
-		         LEFT JOIN scan_run_logs l ON l.tenant_id = c.tenant_id AND l.command_id = c.id`+join+`) t
+		         LEFT JOIN scan_run_logs l ON l.tenant_id = $1 AND l.command_id = c.id`+join+`) t
 		 GROUP BY t.tool`, args...)
 	if err != nil {
-		return nil, fmt.Errorf("run log coverage: %w", err)
+		return nil, lookupError(ctx, fmt.Errorf("run log coverage: %w", err))
 	}
 	defer func() { _ = rows.Close() }()
 	out := []runlog.ToolCoverage{}
@@ -408,7 +632,7 @@ func (r *RunLogRepository) Coverage(ctx context.Context, tenantID shared.ID, q r
 		out = append(out, c)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("run log coverage: %w", err)
+		return nil, lookupError(ctx, fmt.Errorf("run log coverage: %w", err))
 	}
 	return out, nil
 }

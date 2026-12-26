@@ -83,7 +83,8 @@ Every component reports the same triple wherever it reports a version:
 Where it is reported:
 
 - API: `GET /api/v1/version` and `/api/v1/admin/version` (signed-in only).
-- Web: `GET /api/version` (signed-in only); Help > About shows both.
+- Web: `GET /api/version` (signed-in only); the console: `GET /api/v1/admin/web-version` (a browser with a console session
+  cookie). Help > About shows both.
 - Sensor: `-version`, the heartbeat `version`, the User-Agent.
 - SDK: the User-Agent and the heartbeat `sdk` member (from the Go build info).
 

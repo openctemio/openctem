@@ -21,7 +21,7 @@ const MaxBriefRunes = 8000
 // truncated description): from the header to the end of its base64 run.
 var (
 	pemBlockRE = regexp.MustCompile(`(?s)-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----.*?-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----`)
-	pemOpenRE  = regexp.MustCompile(`-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----(?:[ \t]*\r?\n?(?:[A-Za-z0-9+/=:\- \t,]*\r?\n)*[A-Za-z0-9+/=]*)?`)
+	pemOpenRE  = regexp.MustCompile(`-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----(?:[ \t]*(?:` + pemBreak + `|\r?\n?)(?:[A-Za-z0-9+/=:\- \t,]*` + pemBreak + `)*[A-Za-z0-9+/=]*)?`)
 )
 
 // secretShapes match credential formats by shape alone. Conservative: high
@@ -44,12 +44,12 @@ var secretShapes = []*regexp.Regexp{
 	regexp.MustCompile(`\bya29\.[0-9A-Za-z\-_]{20,}`),
 }
 
-// secretKeyRE matches the `key =` / `key:` in front of a value, where the key
-// names a secret. A quoted key (a JSON body: `"password": "x"`), one in a JSON
-// text inside another (`\"password\": \"x\"`) and a query parameter
-// (`access_token=x`) count too.
-var secretKeyRE = regexp.MustCompile(
-	`(?i)\b(?:api[_-]?key|access[_-]?key|secret[_-]?key|client[_-]?secret|private[_-]?key|(?:access|refresh|id|auth)[_-]?token|secret|password|passwd|pwd|token|auth)\b\\?["']?\s*[:=]\s*`,
+// nextFieldRE matches what stands where the value of a name would be when the
+// value is empty: the next field, on the same line (password=&next=/home) or, for
+// nextLineRE, on a line below.
+var (
+	nextFieldRE = regexp.MustCompile(`^[&;,][A-Za-z0-9_.\-]{1,64}=`)
+	nextLineRE  = regexp.MustCompile(`^(?:["']?[A-Za-z_][A-Za-z0-9_.\-]{0,64}["']?[ \t]*(?::\s|=[^=\s])|\[[A-Za-z][A-Za-z0-9_.\-]{0,64}\]\s)`)
 )
 
 // minAssigned is the length from which the value of a secret key is masked.
@@ -64,11 +64,54 @@ const maxQuoted = 4096
 // token too, so a second pass leaves masked text as it is.
 var bearerRE = regexp.MustCompile(`(?i)\b(authorization["']?\s*[:=]\s*["']?(?:bearer|basic|token|negotiate|ntlm)?\s*|bearer\s+)((?:\[REDACTED\])?[A-Za-z0-9\-._~+/]{8,}=*|\[REDACTED\])`)
 
-// linkPasswordRE matches the password in the user part of a link,
-// scheme://user:password@host, also with the slashes escaped as in JSON (:\/\/).
-// The user name stays, and so does a link without a password: a port, or an "@"
-// in a path or query, is behind the user part.
-var linkPasswordRE = regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.\-]*:(?:\\?/){2}[^\s/\\?#"'<>@:]*:([^\s/?#"'<>]+)@`)
+// linkUserRE matches the user part of a link, scheme://user:password@host, also
+// with the slashes escaped as in JSON (:\/\/). A port, or an "@" in a path or
+// query, is behind the user part. The password is always a secret, the user name
+// only when LinkUserIsSecret says so.
+var linkUserRE = regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.\-]*:(?:\\?/){2}([^\s/\\?#"'<>@:]*)(?::([^\s/?#"'<>]*))?@`)
+
+// hostRE is a host name. One in front of the "@" of a link is there to deceive,
+// and a reader has to see it.
+var hostRE = regexp.MustCompile(`^(?:[A-Za-z0-9\-]+\.)+[A-Za-z]{2,24}$`)
+
+// minLinkToken is the length from which a user name in a link can be a token.
+const minLinkToken = 20
+
+// LinkUserIsSecret reports whether the user name of a link is an access token:
+// beside a password that is empty or a word the git hosts know for it, or by its
+// look, long and with letters and digits. An e-mail address and a host are none.
+func LinkUserIsSecret(user, password string, hasPassword bool) bool {
+	switch strings.ToLower(password) {
+	case "x-oauth-basic", "x-token-auth":
+		return true
+	case "":
+		if hasPassword {
+			return true
+		}
+	}
+	return len(user) >= minLinkToken && strings.ContainsAny(user, "0123456789") &&
+		strings.ContainsFunc(user, func(r rune) bool { return r|0x20 >= 'a' && r|0x20 <= 'z' }) &&
+		!strings.Contains(user, "%40") && !strings.Contains(user, "@") && !hostRE.MatchString(user)
+}
+
+// linkSecrets returns the secrets in the user parts of links; links are the
+// matches of linkUserRE.
+func linkSecrets(text string, links [][]int) []SecretSpan {
+	var out []SecretSpan
+	for _, m := range links {
+		password := ""
+		if m[4] >= 0 {
+			password = text[m[4]:m[5]]
+		}
+		if m[3] > m[2] && LinkUserIsSecret(text[m[2]:m[3]], password, m[4] >= 0) {
+			out = append(out, SecretSpan{Start: m[2], End: m[3], Kind: kindCredential})
+		}
+		if password != "" {
+			out = append(out, SecretSpan{Start: m[4], End: m[5], Kind: kindCredential})
+		}
+	}
+	return out
+}
 
 // SecretSpan is one secret value FindSecrets found: text[Start:End] is the
 // value (a header name or assignment key around it is not part of the span),
@@ -115,13 +158,11 @@ func RedactSecrets(text string) string {
 // text is searched as written and without them; the positions are always those
 // of text, and a span includes the hidden characters inside the value.
 func FindSecrets(text string) []SecretSpan {
-	if !mayHoldSecret(text) {
-		return nil
-	}
-	spans := find(text)
-	if strings.ContainsFunc(text, isHidden) {
+	spans, mayHide := find(text)
+	if mayHide && strings.ContainsFunc(text, isHidden) {
 		seen, back := withoutHidden(text)
-		for _, s := range find(seen) {
+		unhidden, _ := find(seen)
+		for _, s := range unhidden {
 			spans = append(spans, SecretSpan{Start: back.position(s.Start), End: back.position(s.End-1) + 1, Kind: s.Kind})
 		}
 	}
@@ -141,58 +182,294 @@ func notHiddenYet(text string, spans []SecretSpan) []SecretSpan {
 	return kept
 }
 
-// find searches text as it is written.
-func find(text string) []SecretSpan {
+// The kinds of a secret that more than one rule gives.
+const (
+	kindAuthorization = "authorization"
+	kindCredential    = "credential"
+	kindPrivateKey    = "private_key"
+)
+
+// keyStart is in front of every private key.
+const keyStart = "-----BEGIN "
+
+// pemBreak ends a line of a key, also where the key stands in a JSON string.
+const pemBreak = `(?:\r?\n|(?:\\+r)?\\+n)`
+
+// find searches text as it is written. mayHide reports whether text can hold a
+// character nobody sees.
+func find(text string) (out []SecretSpan, mayHide bool) {
+	found, mayHide := secretFinder.find(text)
+	return spansOf(text, found), mayHide
+}
+
+// spansOf returns the secrets in text; found are the matches of secretRules.
+func spansOf(text string, found [][][]int) []SecretSpan {
 	var out []SecretSpan
-	add := func(re *regexp.Regexp, kind string, group int) {
-		for _, m := range re.FindAllStringSubmatchIndex(text, -1) {
-			if s, e := m[2*group], m[2*group+1]; s >= 0 && e > s {
-				out = append(out, SecretSpan{Start: s, End: e, Kind: kind})
-			}
+	add := func(matches [][]int, kind string) {
+		for _, m := range matches {
+			out = append(out, SecretSpan{Start: m[0], End: m[1], Kind: kind})
 		}
 	}
-	add(pemBlockRE, "private_key", 0)
-	// An open block is one without a footer: behind a footer it would take the
-	// text that follows.
-	blocks := len(out)
-	add(pemOpenRE, "private_key", 0)
-	out = append(out[:blocks:blocks], notStartingIn(out[blocks:], out[:blocks])...)
-	cookies := findCookies(text)
+	if strings.Contains(text, keyStart) {
+		add(pemBlockRE.FindAllStringIndex(text, -1), kindPrivateKey)
+		// An open block is one without a footer: behind a footer it would take the
+		// text that follows.
+		blocks := len(out)
+		add(pemOpenRE.FindAllStringIndex(text, -1), kindPrivateKey)
+		out = append(out[:blocks:blocks], notStartingIn(out[blocks:], out[:blocks])...)
+	}
+	if found == nil {
+		return append(out, findAssigned(text)...)
+	}
+	cookies, _ := readCookieHeaders(text, found[ruleCookie])
 	out = append(out, cookies...)
-	add(bearerRE, "authorization", 2)
+	for _, m := range found[ruleBearer] {
+		// "token_type: bearer" ends its line: the next one is another field.
+		if !strings.Contains(text[m[2]:m[3]], "\n") || !nextLineRE.MatchString(text[m[4]:min(len(text), m[4]+128)]) {
+			out = append(out, SecretSpan{Start: m[4], End: m[5], Kind: secretRules[ruleBearer].kind})
+		}
+	}
 	// The cookie reader knows where the value of a cookie named "token" ends;
 	// an assignment would take the ";" behind it too.
 	out = append(out, notStartingIn(findAssigned(text), cookies)...)
-	add(linkPasswordRE, "credential", 1)
-	for i, re := range secretShapes {
-		add(re, shapeKinds[i], 0)
+	out = append(out, linkSecrets(text, found[ruleLink])...)
+	for i := ruleShapes; i < len(secretRules); i++ {
+		add(found[i], secretRules[i].kind)
 	}
 	return out
 }
 
-// findAssigned finds the values of keys that name a secret. A quoted value
-// reaches to the same quote on its line, spaces included; without a closing
-// quote, or without quotes, it ends at the first space or quote.
+// findAssigned finds the values of names that name a secret, `name =` or
+// `name:` in front of them. A quoted name (a JSON body: `"password": "x"`), one
+// in a JSON text inside another (`\"password\": \"x\"`) and a query parameter
+// (`access_token=x`) count too. It looks back from every ":" and "=", which are
+// few, so ordinary text costs little.
 func findAssigned(text string) []SecretSpan {
+	r := newReading(text)
+	out := r.findAssigned(text)
+	if r.again > maxAgain {
+		r = newReading(text)
+		r.whole = true
+		out = r.findAssigned(text)
+	}
+	return out
+}
+
+func (r *reading) findAssigned(text string) []SecretSpan {
 	var out []SecretSpan
-	for _, m := range secretKeyRE.FindAllStringIndex(text, -1) {
-		start := m[1]
-		end := -1
-		if q, size := quoteAt(text, start); size > 0 {
-			start += size
-			end = closingQuote(text, start, lineEnd(text, start, min(len(text), start+maxQuoted)), q)
-		}
-		if end < 0 || utf8.RuneCountInString(text[start:end]) < minAssigned {
-			end = len(text)
-			if i := strings.IndexFunc(text[start:], endsWord); i >= 0 {
-				end = start + i
-			}
-		}
-		if utf8.RuneCountInString(text[start:end]) >= minAssigned {
-			out = append(out, SecretSpan{Start: start, End: end, Kind: "credential"})
+	for i := 0; i < len(text) && (r.whole || r.again <= maxAgain); i++ {
+		if c := text[i]; c == ':' || c == '=' {
+			out = append(out, assignedAt(text, i, r)...)
 		}
 	}
 	return out
+}
+
+// assignedAt finds the values behind the ":" or "=" at pos when the name in
+// front of it names a secret.
+func assignedAt(text string, pos int, r *reading) []SecretSpan {
+	if !secretNameEnds(text, nameBefore(text, pos)) {
+		return nil
+	}
+	start := skipSpace(text, pos+1)
+	rest := text[start:min(len(text), start+128)]
+	if nextFieldRE.MatchString(rest) || strings.Contains(text[pos:start], "\n") && nextLineRE.MatchString(rest) {
+		return nil // the value is empty
+	}
+	if holdsQuoted(text, start) {
+		return r.list(text, start)
+	}
+	if s, e := assignedValue(text, start, &r.word); isAssigned(text[s:e]) {
+		return []SecretSpan{{Start: s, End: e, Kind: kindCredential}}
+	}
+	return nil
+}
+
+// isAssigned reports whether the value beside the name of a secret is one.
+func isAssigned(value string) bool { return longEnough(value) && !saysNoSecret(value) }
+
+// longEnough reports whether value has minAssigned characters. It does not read
+// a long value to its end.
+func longEnough(value string) bool {
+	return len(value) >= minAssigned*utf8.UTFMax || utf8.RuneCountInString(value) >= minAssigned
+}
+
+// assignedValue is the value that begins at start, text[from:to]. A quoted value
+// reaches to the same quote on its line, spaces included; without a closing
+// quote, or without quotes, it ends at the first space or quote.
+func assignedValue(text string, start int, word *wordEnd) (from, to int) {
+	if q, size := quoteAt(text, start); size > 0 {
+		start += size
+		end := closingQuote(text, start, lineEnd(text, start, min(len(text), start+maxQuoted)), q)
+		if end >= 0 && longEnough(text[start:end]) {
+			return start, end
+		}
+	}
+	return start, word.from(start)
+}
+
+// maxAgain is how many lists and objects in a text may begin inside one that was
+// read already. Each of them is read once more, up to maxQuoted, so a text full
+// of open ones would be read many times over.
+const maxAgain = 200
+
+// reading is what findAssigned keeps while it reads one text.
+type reading struct {
+	word  wordEnd
+	read  int  // up to here a list or object was read
+	again int  // how many began before that
+	whole bool // SECURITY: there were more than maxAgain; each is hidden unread
+}
+
+func newReading(text string) *reading { return &reading{word: wordEnd{text: text}} }
+
+// list finds the values in the list or object at start. In a text with too many
+// it hides maxQuoted bytes from there, and the word that ends behind them.
+func (r *reading) list(text string, start int) []SecretSpan {
+	if r.whole {
+		return []SecretSpan{{Start: start, End: r.word.from(runeEnd(text, min(len(text), start+maxQuoted))), Kind: kindCredential}}
+	}
+	if start < r.read {
+		if r.again++; r.again > maxAgain {
+			return nil // findAssigned begins anew
+		}
+	}
+	spans, end := findInside(text, start, &r.word)
+	r.read = max(r.read, end)
+	return spans
+}
+
+// wordEnd finds where a word of text ends. It keeps two answers, one near and one
+// far: many names can stand in one long word or in front of it, and each would
+// read it to its end.
+type wordEnd struct {
+	text string
+	kept [2]struct{ start, end int } // no word ends between start and end
+}
+
+func (w *wordEnd) from(pos int) int {
+	stop, end, next := len(w.text), len(w.text), -1
+	for i, k := range w.kept {
+		if k.start <= pos && pos < k.end {
+			return k.end
+		}
+		if pos < k.start && k.start < stop { // read up to there at most
+			stop, end, next = k.start, k.end, i
+		}
+	}
+	if i := strings.IndexFunc(w.text[pos:stop], endsWord); i >= 0 {
+		end, next = pos+i, -1
+	}
+	if next < 0 { // the farther one stays
+		next = 0
+		if w.kept[1].end < w.kept[0].end {
+			next = 1
+		}
+	}
+	w.kept[next].start, w.kept[next].end = pos, end
+	return end
+}
+
+// nameBefore is the end of the name in front of the ":" or "=" at pos.
+func nameBefore(text string, pos int) int {
+	for pos > 0 && isSpaceByte(text[pos-1]) {
+		pos--
+	}
+	if pos > 0 && (text[pos-1] == '"' || text[pos-1] == '\'') {
+		pos--
+	}
+	if pos > 0 && text[pos-1] == '\\' {
+		pos--
+	}
+	return pos
+}
+
+func isSpaceByte(c byte) bool { return c == ' ' || c >= '\t' && c <= '\r' && c != '\v' }
+
+func skipSpace(text string, pos int) int {
+	for pos < len(text) && isSpaceByte(text[pos]) {
+		pos++
+	}
+	return pos
+}
+
+// holdsQuoted reports whether a list or object of JSON begins at pos: brackets
+// and then a quote. Text in brackets is a word like any other.
+func holdsQuoted(text string, pos int) bool {
+	open := pos
+	for pos < len(text) && pos < open+16 && (text[pos] == '[' || text[pos] == '{') {
+		pos = skipSpace(text, pos+1)
+	}
+	_, size := quoteAt(text, pos)
+	return pos > open && size > 0
+}
+
+// findInside finds the values in the list or object that begins at pos, under
+// the name of a secret. The names in it stay, and so do the values that describe
+// a field (schemaWords). It ends with its closing bracket, or after maxQuoted; end
+// is that place.
+func findInside(text string, pos int, word *wordEnd) (out []SecretSpan, end int) {
+	var open []byte
+	name := ""
+	limit := min(len(text), pos+maxQuoted)
+	add := func(from, to int) {
+		if isAssigned(text[from:to]) && (len(open) == 0 || open[len(open)-1] == '[' || !schemaWords[name]) {
+			out = append(out, SecretSpan{Start: from, End: to, Kind: kindCredential})
+		}
+	}
+	for pos < limit {
+		c := text[pos]
+		switch {
+		case c == '[' || c == '{':
+			open = append(open, c)
+			pos++
+		case c == ']' || c == '}':
+			open = open[:len(open)-1]
+			pos++
+			if len(open) == 0 {
+				return out, pos
+			}
+		case isSpaceByte(c) || c == ',' || c == ':':
+			pos++
+		default:
+			from := pos
+			q, size := quoteAt(text, pos)
+			if size == 0 { // a number, a word or a stray mark
+				for pos++; pos < limit && !isSpaceByte(text[pos]) && strings.IndexByte(",[]{}\"'", text[pos]) < 0; pos++ {
+				}
+				pos = runeEnd(text, pos)
+				if open[len(open)-1] == '{' && text[pos-1] == ':' { // a name without quotes
+					name = text[from : pos-1]
+					continue
+				}
+				add(from, pos)
+				continue
+			}
+			from += size
+			closing := closingQuote(text, from, limit, q)
+			if closing < 0 { // cut: what is left of the value
+				_, to := assignedValue(text, from, word)
+				add(from, to)
+				return out, limit
+			}
+			pos = closing + size
+			if next := skipSpace(text, pos); open[len(open)-1] == '{' && next < len(text) && text[next] == ':' {
+				name = text[from:closing]
+				pos = next + 1
+				continue
+			}
+			add(from, closing)
+		}
+	}
+	return out, pos
+}
+
+// runeEnd is pos, or the end of the character pos lies in.
+func runeEnd(text string, pos int) int {
+	for pos < len(text) && !utf8.RuneStart(text[pos]) {
+		pos++
+	}
+	return pos
 }
 
 func endsWord(r rune) bool {
@@ -228,7 +505,7 @@ func joinSpans(spans []SecretSpan) []SecretSpan {
 			continue
 		}
 		out[last].End = max(out[last].End, s.End)
-		if s.Kind == "private_key" {
+		if s.Kind == kindPrivateKey {
 			out[last].Kind = s.Kind
 		}
 	}

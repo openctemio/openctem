@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render } from '@testing-library/react'
 import { cornerLift, useCornerBar, useCornerRoom } from '../corner-clearance'
 
-const BUTTON = 44
+const BUTTON = 48
 
 /** A bar at a place on the screen, as a page pins one. */
 function Bar({ left, right, top, bottom }: Record<'left' | 'right' | 'top' | 'bottom', number>) {
@@ -69,7 +69,7 @@ describe('corner clearance', () => {
     const view = render(<Room width={400} />)
     expect(css('--toast-corner-inset')).toBe('408px')
     expect(css('--toast-corner-lift')).toBe('0px')
-    expect(css('--corner-space')).toBe('60px')
+    expect(css('--corner-space')).toBe('64px')
     vi.stubGlobal('innerWidth', 768)
     view.rerender(<Room width={720} />)
     expect(css('--toast-corner-inset')).toBe('0px')

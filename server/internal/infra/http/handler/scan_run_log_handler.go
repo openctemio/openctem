@@ -114,22 +114,28 @@ func (h runLogHosts) walkNames(keep func(string) bool) {
 // RunLogMatch is one task that matches a lookup.
 type RunLogMatch struct {
 	// Match: target (the task sent requests to the host or address) or
-	// source (the task's traffic left from the address).
-	Match    string     `json:"match" enums:"target,source"`
+	// source (the task's traffic left from the address), or job (the host was
+	// among the task's targets; no connection to it was recorded, and first_at
+	// and last_at are when the task could send requests).
+	Match    string     `json:"match" enums:"target,source,job"`
 	Task     RunLogTask `json:"task"`
 	Host     string     `json:"host,omitempty"`
 	Requests int64      `json:"requests"`
 	Hosts    int        `json:"hosts"`
 	FirstAt  time.Time  `json:"first_at,omitzero"`
 	LastAt   time.Time  `json:"last_at,omitzero"`
+	// JobStatus is the task's status (match job only).
+	JobStatus string `json:"job_status,omitempty"`
 }
 
 // RunLogLookupResponse answers "was this us?" with the matching tasks,
 // newest first, at most 100 of each kind.
 type RunLogLookupResponse struct {
-	// Answer: yes, no, or not_recorded (no match, but a task that ran in the
-	// window has no full run log, or the caller may not see every task).
-	Answer  string        `json:"answer" enums:"yes,no,not_recorded"`
+	// Answer: yes; likely (a scan task for this host ran at that time, no
+	// connection was recorded); no; or not_recorded (no match, but a task that
+	// ran in the window has no full run log or may have had the host among its
+	// targets, or the caller may not see every task).
+	Answer  string        `json:"answer" enums:"yes,likely,no,not_recorded"`
 	Matches []RunLogMatch `json:"matches"`
 	// From and To are the window that was searched.
 	From time.Time `json:"from"`
@@ -141,6 +147,14 @@ type RunLogLookupResponse struct {
 	// UnknownSourceTasks of them do not say which address they left from
 	// (counted for a lookup by address).
 	UnknownSourceTasks int `json:"unknown_source_tasks"`
+	// Incomplete: the window holds more tasks than one lookup reads; a shorter
+	// one is read in full. Without a match the answer is then not_recorded.
+	Incomplete bool `json:"incomplete"`
+	// UnplacedTasks may have had the host among their targets (tasks about
+	// findings not counted for a caller who may not see them): the list names a
+	// parent domain, or it names addresses where the question names a host, or the reverse,
+	// and nothing links the two.
+	UnplacedTasks int `json:"unplaced_tasks"`
 	// Limited: the caller may not see every task: tasks about findings are
 	// left out, or the host is outside their data scope (then not_recorded).
 	Limited bool `json:"limited"`
@@ -231,7 +245,7 @@ func (h *ScanWorkflowHandler) GetRunLog(w http.ResponseWriter, r *http.Request) 
 
 // LookupRunLog handles GET /api/v1/scan-runs/lookup
 // @Summary      Was this us?
-// @Description  The scan tasks of the organization that sent requests to one host or IP address, or whose traffic left from that address, in a time window (default the last 7 days, at most 90). At most 100 matches of each kind, newest first. The answer is yes, no, or not_recorded: never no when a task that ran in the window has no full run log. Tasks about a finding are left out for a caller who may not list runs about findings; the answer is then never no. A caller with a limited data scope is answered only for hosts in their scope, otherwise not_recorded.
+// @Description  The scan tasks of the organization that sent requests to one host or IP address, or whose traffic left from that address, in a time window (default the last 7 days, at most 90). At most 100 matches of each kind, newest first. The answer is yes, likely, no, or not_recorded. It also answers for hosts that did not respond: likely means a scan task for this host ran at that time and no connection was recorded. Never no when a task that ran in the window has no full run log, or had or may have had the host among its targets. Tasks about a finding are left out for a caller who may not list runs about findings; the answer is then never no. A caller with a limited data scope is answered only for hosts in their scope, otherwise not_recorded.
 // @Tags         Scan workflows
 // @Produce      json
 // @Param        q     query  string  true   "One host name or IP address"
@@ -295,12 +309,13 @@ func (h *ScanWorkflowHandler) LookupRunLog(w http.ResponseWriter, r *http.Reques
 		}
 		resp.Answer, resp.From, resp.To = res.Answer, res.From, res.To
 		resp.Tasks, resp.UnrecordedTasks, resp.UnknownSourceTasks, resp.Limited = res.Tasks, res.Unrecorded, res.UnknownSource, res.Limited
+		resp.UnplacedTasks, resp.Incomplete = res.Unplaced, res.Incomplete
 		for _, m := range res.Matches {
 			if m.Host != "" && !inScope(m.Host) {
 				m.Host = "" // another host at a looked-up address
 			}
 			resp.Matches = append(resp.Matches, RunLogMatch{Match: m.Kind, Task: toRunLogTask(m.Task), Host: m.Host,
-				Requests: m.Requests, Hosts: m.Hosts, FirstAt: m.FirstAt, LastAt: m.LastAt})
+				Requests: m.Requests, Hosts: m.Hosts, FirstAt: m.FirstAt, LastAt: m.LastAt, JobStatus: m.JobStatus})
 		}
 	}
 	writeRunLogJSON(w, resp)

@@ -80,6 +80,7 @@ ai_check_findings.run_id
 ai_check_findings.tool
 ai_check_findings.verdict
 ai_check_findings.why
+ai_check_judgements.blind
 ai_check_judgements.person
 ai_check_mails.closed_at
 ai_check_mails.sent_at
@@ -177,7 +178,11 @@ ai_triage_results.severity_assessment
 ai_triage_results.severity_justification
 ai_triage_results.started_at
 ai_triage_results.wait_reason
+ai_triage_verdicts.answered_by
+ai_triage_verdicts.first_verdict
+ai_triage_verdicts.question_version
 ai_triage_verdicts.second
+ai_triage_verdicts.second_answered_by
 ai_triage_verdicts.why
 api_keys.created_by
 api_keys.description
@@ -278,6 +283,7 @@ asset_relationships.tags
 asset_repositories.clone_url
 asset_repositories.default_branch
 asset_repositories.full_name
+asset_repositories.host_default_branch
 asset_repositories.language
 asset_repositories.languages
 asset_repositories.last_scanned_at
@@ -374,6 +380,8 @@ assets.discovery_tool
 assets.environment
 assets.exposure_changed_at
 assets.external_id
+assets.hidden_kept_at
+assets.hidden_since
 assets.impact_availability
 assets.impact_confidentiality
 assets.impact_integrity
@@ -1165,6 +1173,7 @@ findings.is_internet_accessible
 findings.is_network_accessible
 findings.is_reachable
 findings.is_regression
+findings.kept_open_evidence_at
 findings.kev_due_date
 findings.kind
 findings.last_reopened_at
@@ -1380,6 +1389,7 @@ integrations.description
 integrations.last_sync_at
 integrations.metadata
 integrations.next_sync_at
+integrations.scope_held_at
 integrations.stats
 integrations.status
 integrations.status_message
@@ -1435,11 +1445,13 @@ mcp_oauth_clients.blocked_at
 mcp_oauth_clients.metadata_expires_at
 mcp_oauth_clients.metadata_fetched_at
 mcp_oauth_clients.tenant_id
+mcp_oauth_grants.approved_at
 mcp_oauth_grants.dpop_jkt
 mcp_oauth_grants.last_used_at
 mcp_oauth_grants.last_used_ip
 mcp_oauth_grants.revoked_at
 mcp_oauth_grants.revoked_reason
+mcp_oauth_requests.approved_at
 mcp_oauth_requests.client_ref
 mcp_oauth_requests.code_expires_at
 mcp_oauth_requests.code_hash
@@ -1702,6 +1714,7 @@ repository_branches.last_full_scan_at
 repository_branches.last_full_scan_trigger
 repository_branches.last_scan_id
 repository_branches.last_scanned_at
+repository_branches.protected_source
 repository_branches.retention_days
 risk_snapshots.asset_ownership_pct
 risk_snapshots.exposures_active
@@ -2235,6 +2248,7 @@ tenant_idle_lifecycle.policy_set_by
 tenant_invitations.accepted_at
 tenant_invitations.access_expires_at
 tenant_invitations.access_expiry_reason
+tenant_invitations.email_accepted_at
 tenant_invitations.invitee_kind
 tenant_invitations.last_sent_at
 tenant_invitations.revoked_at
@@ -2425,10 +2439,13 @@ users.avatar_url
 users.blocked_at
 users.blocked_by
 users.blocked_reason
+users.credentials_changed_at
 users.email_verification_expires_at
 users.email_verification_token
 users.erased_at
 users.keycloak_id
+users.last_failed_login_at
+users.last_failed_login_reason
 users.last_login_at
 users.locked_until
 users.password_hash

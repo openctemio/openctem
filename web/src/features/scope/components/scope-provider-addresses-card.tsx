@@ -31,6 +31,7 @@ import {
   useScopeProviderAddresses,
 } from '../api/use-scope-api'
 import type { ApiScopeProviderGroup } from '../api/scope-api.types'
+import { changeBlocked } from '../lib/change-access'
 import { scopeErrorMessage } from '../lib/scope-codes'
 
 /** Entries listed under "Show entries" before "and N more". */
@@ -111,6 +112,7 @@ function ProviderRow({
   const [preview, setPreview] = useState<ConfirmPreview | undefined>(undefined)
   const [previewing, setPreviewing] = useState(false)
   const provider = group.provider
+  const blocked = changeBlocked(t, group)
   const count = group.entry_count
 
   const openMove = async () => {
@@ -199,7 +201,10 @@ function ProviderRow({
                   }
                 )}
           </p>
-          {canWrite && (
+          {canWrite && blocked && (
+            <p className="text-xs text-muted-foreground sm:max-w-56">{blocked}</p>
+          )}
+          {canWrite && !blocked && (
             <div className="flex shrink-0 flex-wrap gap-2">
               <Button size="sm" onClick={() => void openMove()} disabled={previewing}>
                 {t('scope.providers.move', 'Move to out of scope')}

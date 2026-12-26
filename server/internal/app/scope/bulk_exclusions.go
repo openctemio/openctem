@@ -119,6 +119,8 @@ func (s *Service) CreateExclusions(ctx context.Context, in BulkExclusionsInput) 
 	if err := s.checkBulkCriticalClosures(ctx, in); err != nil {
 		return nil, err
 	}
+	ctx, tellWaiting := s.GatherWaitingNotices(ctx)
+	defer tellWaiting()
 	out := make([]BulkExclusionOutcome, 0, len(in.Items))
 	for _, it := range in.Items {
 		o := BulkExclusionOutcome{Item: it}
@@ -150,6 +152,8 @@ type ExclusionMatch struct {
 	// (critical severity, P0 or KEV): closing them needs a confirm
 	// (critical_closures.go).
 	CriticalFindings int
+	// KeptOpenFindings is how many of those a person decided to keep open.
+	KeptOpenFindings int
 	Sample           []string
 	// Names is how many of the caller's visible names (assets that are not
 	// addresses) an address, range or CIDR pattern also excludes because
@@ -158,6 +162,18 @@ type ExclusionMatch struct {
 	// ten of them.
 	Names      int
 	NameSample []string
+	// OtherNames is how many more assets a name or repository pattern leaves
+	// out because they had the name before, were merged with an asset that
+	// had it, or record it as their host name (other_names.go).
+	// OtherNameSample lists up to ten of their present names.
+	OtherNames      int
+	OtherNameSample []string
+	// WholeSite: a URL pattern that covers a whole site. Web tools then leave
+	// out every asset of its host (WebTargets): SiteTargets of them besides
+	// Matched, SiteTargetSample up to ten.
+	WholeSite        bool
+	SiteTargets      int
+	SiteTargetSample []string
 }
 
 // ExclusionMatchCounter counts the matches of patterns in the database
@@ -180,6 +196,9 @@ type ExclusionPreview struct {
 	// pattern is not exact, so as a not_ours or retired rule it would be
 	// refused (ErrClosingRuleNeedsFullAccess).
 	ClosingNeedsFullAccess bool
+	// ClosingWaits: as such a rule it would wait for somebody with access to
+	// all assets (checkClosingReach).
+	ClosingWaits bool
 	// Edge is set when the pattern is a shared front end (an address, or a
 	// range wholly inside, a provider's published shared range): the
 	// exclusion stays on those addresses and no name behind them is
@@ -246,6 +265,17 @@ func (s *Service) PreviewExclusions(ctx context.Context, tenantID string, items 
 	}
 	if len(valid) == 0 {
 		return out, nil
+	}
+	reach := make([]entryReach, len(valid))
+	for k, it := range valid {
+		reach[k] = entryReach{kind: scopedom.ExclusionType(it.ExclusionType), pattern: it.Pattern, exclusion: true}
+	}
+	access, err := s.accessWithin(ctx, tid, ds, reach)
+	if err != nil {
+		return nil, err
+	}
+	for k, i := range at {
+		out[i].ClosingWaits = !out[i].ClosingNeedsFullAccess && access[k] != ChangeAll
 	}
 	matches, err := s.exclusionMatches.ExclusionMatches(ctx, tid, ds, valid)
 	if err != nil {

@@ -47,8 +47,9 @@ import {
   writeFindingAssignee,
   writeFindingStatus,
 } from '../../api/triage-api'
-import { isRetestable } from '../../api/use-finding-retests'
+import { isRetestable, useFindingRetests } from '../../api/use-finding-retests'
 import { useModuleEnabled } from '@/features/integrations/api/use-tenant-modules'
+import { toDisplayText } from '@/lib/untrusted-text'
 import { AddFindingsToTaskDialog } from '@/features/remediation-hub/components/add-findings-to-task-dialog'
 import { mutate as mutateCache } from '@/lib/swr-mutate'
 import { findingDetailKey, useFindingApi } from '../../api/use-findings-api'
@@ -58,9 +59,9 @@ import type { TransitionDecision } from '../../api/use-finding-transitions'
 import { useTriageSession } from '../../hooks/use-triage-session'
 import { isFindingChanged } from '../../lib/finding-conflict'
 import { isTriageLocked } from '../../lib/finding-detail'
+import { methodReason } from '../detail/verification-plan-text'
 import { firstReason } from '../../lib/transition-reasons'
 import { hasWayBack } from '../../lib/way-back'
-import { toDisplayText } from '@/lib/untrusted-text'
 import { triageActionFor, type TriageAction } from '../../lib/triage-keys'
 import {
   QUICK_VIEW_KEYS,
@@ -85,6 +86,7 @@ import { AssigneeSelect, type AssigneeUser } from '../assignee-select'
 import { LifecycleMoveDialog, type LifecycleMoveInput } from '../lifecycle/lifecycle-move-dialog'
 import { TriageDecisionPanel, TriagePhoneBar } from './triage-decision-panel'
 import { TriageFindingSkeleton, TriageFindingView } from './triage-finding-view'
+import { RetestConfirmDialog } from '../detail/retest-confirm-dialog'
 import { TriageKeysDialog } from './triage-keys-dialog'
 import { OUTCOME_LABELS, TriageQueuePanel } from './triage-queue-panel'
 import { TriageHeaderActions, TriageStatusLine } from './triage-top-bar'
@@ -208,11 +210,22 @@ export function TriageMode() {
   const remediationEnabled = useModuleEnabled('remediation')
   const canTask = canTaskPermission && remediationEnabled
   const canVerify = useCanMutate('POST /api/v1/findings/{id}/retests')
-  const canRetest =
+  const locked = shown ? isTriageLocked(shown.source) : false
+  // The server says whether a retest would run now. Asked only for a finding
+  // this person could retest.
+  const mayRetest =
     !!shown &&
+    !locked &&
     canVerify &&
     isRetestable({ toolName: shown.tool_name, ruleId: shown.rule_id, status: shown.status })
-  const locked = shown ? isTriageLocked(shown.source) : false
+  const { data: retests } = useFindingRetests(mayRetest ? shown.id : null)
+  const canRetest = mayRetest && retests?.can_retest === true
+  const retestOffReason =
+    mayRetest && retests && !canRetest
+      ? methodReason(t, toDisplayText(retests.reason, 160))
+      : undefined
+  // The finding the question is about.
+  const [retestId, setRetestId] = useState<string | null>(null)
 
   const outcome = current && session ? session.outcomes[current.id] : undefined
   const isChanged = !!(current && shown && changedElsewhere(current, shown, outcome))
@@ -413,13 +426,18 @@ export function TriageMode() {
     [shown, record, cacheFinding, reportWriteError, t]
   )
 
+  const askRetest = useCallback(() => {
+    if (shown && !busy && canRetest) setRetestId(shown.id)
+  }, [shown, busy, canRetest])
+
   const retest = useCallback(async () => {
-    if (!shown || busy || locked || !canRetest) return
+    if (!retestId) return
+    setRetestId(null)
     setBusy(true)
     try {
-      await requestRetest(shown.id)
-      record(shown.id, 'retest_requested', {
-        id: shown.id,
+      await requestRetest(retestId)
+      record(retestId, 'retest_requested', {
+        id: retestId,
         outcome: 'retest_requested',
         final: true,
       })
@@ -431,7 +449,7 @@ export function TriageMode() {
     } finally {
       setBusy(false)
     }
-  }, [shown, busy, locked, canRetest, record, say, t])
+  }, [retestId, record, say, t])
 
   // Writes an inverse status move of an Undo on the finding's current version.
   const writeUndoMove = useCallback(
@@ -611,7 +629,7 @@ export function TriageMode() {
           if (shown && !locked && canTask && !busy) setTaskOpen(true)
           return
         case 'retest':
-          void retest()
+          askRetest()
           return
         case 'confirm':
           void confirm()
@@ -640,7 +658,7 @@ export function TriageMode() {
       canTask,
       confirm,
       request,
-      retest,
+      askRetest,
       undo,
       record,
       router,
@@ -775,6 +793,7 @@ export function TriageMode() {
     canAssign: canAssign && !!shown,
     canTask: canTask && !!shown,
     canRetest,
+    retestOffReason,
     busy,
     canPrev: !!session && session.index > 0,
     canNext: !!session && session.index < session.items.length,
@@ -938,6 +957,13 @@ export function TriageMode() {
           }
         />
       )}
+      <RetestConfirmDialog
+        open={retestId !== null}
+        onOpenChange={(open) => {
+          if (!open) setRetestId(null)
+        }}
+        onConfirm={retest}
+      />
       {session && (
         <TriageReceiptDialog
           open={receiptOpen}

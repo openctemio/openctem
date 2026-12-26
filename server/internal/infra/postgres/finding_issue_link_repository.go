@@ -828,7 +828,7 @@ var carryAliasSightingSQL = `
 		last_seen_at = GREATEST(o.last_seen_at, c.last_seen_at)
 	FROM findings c
 	WHERE o.tenant_id = $1 AND o.id = $2 AND c.tenant_id = $1 AND c.id = $3
-	  AND o.status IN ` + autoResolveFromSQL
+	  AND o.status IN ` + stillOpenSQL
 
 // LinkAliasCollisions links, as the same issue, each finding still stored
 // under an advisory key (Former) to the live finding of the same asset that

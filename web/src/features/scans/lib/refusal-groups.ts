@@ -52,6 +52,7 @@ const KIND_OF_CODE: Record<string, RefusalGroupKind> = {
   out_of_data_scope: 'access',
   not_an_asset: 'access',
   invalid_target: 'invalid',
+  not_one_target: 'invalid',
   deny_list: 'invalid',
 }
 

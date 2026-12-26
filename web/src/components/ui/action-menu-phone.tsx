@@ -20,8 +20,9 @@ import {
   measurePhoneFit,
   type PhoneMenuModel,
 } from '@/components/ui/action-menu-fit'
+import { loadPart } from '@/lib/deployment-skew'
 
-const ActionSheet = React.lazy(() => import('./action-sheet'))
+const ActionSheet = React.lazy(() => loadPart(() => import('./action-sheet')))
 
 /** Starts loading the sheet as soon as a finger lands on the trigger. */
 function preloadSheet() {

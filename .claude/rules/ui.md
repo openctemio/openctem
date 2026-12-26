@@ -5,7 +5,8 @@ paths:
 
 # UI rules (tenant app and platform console)
 
-The maintainers judge the UI by what they see on a real screen. The written
+The maintainers judge the UI by what they see on a real screen. What it should
+feel like, and why, is in `web/docs/ui/design-principles.md`. The written
 contract is `web/docs/ui-style-contract.md` (sizes, type roles, page anatomy,
 lists, overlays, responsiveness) and `web/docs/ui/shared-kit.md` (which shared
 component serves which pattern). These rules are the short form; the

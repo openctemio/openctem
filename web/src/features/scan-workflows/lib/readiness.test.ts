@@ -117,6 +117,7 @@ describe('workflow readiness', () => {
       'no_tool',
       'tool_disabled',
       'tool_not_installed',
+      'tool_not_allowed',
       'no_sensor',
     ]
     for (const code of codes) {
@@ -137,5 +138,10 @@ describe('workflow readiness', () => {
     expect(stepFix(step, tr(vi))).toBe('Bật httpx')
     expect(stepFixHref(step)).toBe('/settings/scanning/tools')
     expect(readinessLabel(r('blocked'), tr(vi))).toBe('Chạy một phần')
+    // A tool a sensor has but may not run: allow it, no second sensor.
+    const denied = { ...step, state: 'waiting' as const, code: 'tool_not_allowed' }
+    expect(stepReason(denied, tr(en))).toBe('A sensor has httpx but may not run it')
+    expect(stepFix(denied, tr(en))).toMatch(/^Allow httpx/)
+    expect(stepFixHref(denied)).toBe('/sensors')
   })
 })

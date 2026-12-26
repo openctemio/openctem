@@ -74,7 +74,7 @@ function OwnedSurface({ owner }: { owner: string | null }) {
   const { t } = useTranslation()
   const pathname = usePathname()
   const phone = useIsMobile()
-  const { status, open, setOpen, setNews } = useAssistant()
+  const { status, open, setOpen, subject, setNews } = useAssistant()
   const { can } = usePermissions()
   const chat = useAsk(owner)
   const [large, toggleLarge] = useLargeWindow()
@@ -86,14 +86,23 @@ function OwnedSurface({ owner }: { owner: string | null }) {
   const here = aboutOf(pathname, new URLSearchParams(search?.toString()))
   // The page the window was opened on, until the person takes another one or
   // none. The state is set during render, so no frame shows the page before.
-  const [pinned, setPinned] = useState<About | null>(here)
+  const [pinned, setPinned] = useState<About | null>(subject ?? here)
   const [wasOpen, setWasOpen] = useState(open)
   if (open !== wasOpen) {
     setWasOpen(open)
     if (open) setPinned(here)
   }
+  // "Ask about this" on a record: the window is about that one.
+  const [asked, setAsked] = useState(subject)
+  if (subject !== asked) {
+    setAsked(subject)
+    if (subject) {
+      setPinned(subject)
+      setView('chat')
+    }
+  }
   // The filter of the same list is followed.
-  const about = pinned?.place === here.place ? here : pinned
+  const about = pinned?.place === here.place ? { ...here, name: pinned.name } : pinned
 
   // What was open and unanswered before a reload.
   const { restore } = chat
@@ -121,7 +130,7 @@ function OwnedSurface({ owner }: { owner: string | null }) {
     if (phone || !open) return
     const box = input.current
     ;(box && !box.disabled ? box : frame.current)?.focus({ preventScroll: true })
-  }, [open, phone])
+  }, [open, phone, subject])
 
   // An answer that ends while the window is closed shows on the button.
   const { running, problem } = chat

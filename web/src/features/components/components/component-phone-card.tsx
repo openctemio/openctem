@@ -6,7 +6,7 @@ import { RowNameLink } from '@/features/shared/components/row-name-link'
 import { toDisplayText } from '@/lib/untrusted-text'
 import type { ComponentPackage } from '../api/types'
 import { componentHref } from '../lib/links'
-import { componentVulnWords } from './component-cells'
+import { VulnChips, componentVulnWords } from './component-cells'
 
 /**
  * A package on a phone. Fixed slots, plain text, one fact per element:
@@ -53,16 +53,17 @@ export function ComponentPhoneCard({
         <p className="font-mono text-meta text-muted-foreground [overflow-wrap:anywhere]">
           {toDisplayText(item.purl, 200)}
         </p>
-        <p className="text-meta">
-          {vulns.length > 0 ? (
-            vulns.join(', ')
-          ) : (
+        {vulns.length > 0 ? (
+          <VulnChips item={item} />
+        ) : (
+          <p className="text-meta">
             <span className="text-muted-foreground">
               {t('components.cell.noVulns', 'No open vulnerabilities')}
             </span>
-          )}
-        </p>
+          </p>
+        )}
         <MetaLine
+          className="items-center"
           items={[
             <span key="versions" className="tabular-nums">
               {t(

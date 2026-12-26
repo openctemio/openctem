@@ -15,14 +15,18 @@ import {
 import { useTranslation } from '@/context/i18n-provider'
 import { useAdminOverview } from '@console/features/admin-console/api/use-admin-overview'
 import { useAdminAuditLogs } from '@console/features/admin-console/api/use-admin-audit'
+import { useFeedFreshness } from '@console/features/admin-console/components/feed-freshness-banner'
 import { useAdmin } from '@console/features/admin-console/components/admin-console-shell'
 import { AdminActivityTable } from '@console/features/admin-console/components/admin-activity-table'
 import { AttentionQueue } from '@console/features/admin-console/components/attention-queue'
 import { InstallationHealthStrip } from '@console/features/admin-console/components/installation-health-strip'
 import { buildHealthTiles } from '@console/features/admin-console/lib/installation-health'
+import { useAdminOperations } from '@console/features/admin-console/api/use-admin-operations'
 import { useAdminSystem } from '@console/features/admin-console/api/use-admin-system'
 import {
   buildAttention,
+  buildFeedAttention,
+  buildJobAttention,
   buildSystemAttention,
   mergeAttention,
 } from '@console/features/admin-console/lib/attention'
@@ -35,18 +39,26 @@ export default function AdminOverviewPage() {
   // The installation's own state (disk, backup, certificates, services,
   // updates) belongs in the attention queue too.
   const system = useAdminSystem()
+  const freshness = useFeedFreshness()
+  const operations = useAdminOperations()
   const o = overview.data
   const sys = system.data
 
   const attention = useMemo(
-    () => mergeAttention(o ? buildAttention(o, admin) : [], sys ? buildSystemAttention(sys) : []),
-    [o, sys, admin]
+    () =>
+      mergeAttention(
+        o ? buildAttention(o, admin) : [],
+        sys ? buildSystemAttention(sys) : [],
+        buildFeedAttention(freshness.data),
+        buildJobAttention(operations.data?.controllers)
+      ),
+    [o, sys, admin, freshness.data, operations.data]
   )
 
   const health = useMemo(() => (o && sys ? buildHealthTiles(o, sys) : []), [o, sys])
 
-  // Customers and administrator numbers; the installation's own state is in
-  // the health strip above the attention list.
+  // Customer numbers. The installation's own state is in the health strip, and
+  // refused administrator actions are an attention item: each is said once.
   const metrics: MetricStripItem[] = o
     ? [
         {
@@ -64,13 +76,6 @@ export default function AdminOverviewPage() {
           href: '/requests',
           label: t('admin.overview.accessRequests', 'Access requests waiting'),
           value: o.requests?.access_pending ?? 0,
-        },
-        {
-          key: 'failed',
-          href: '/security/activity?kind=all&outcome=failure',
-          label: t('admin.overview.failedActions', 'Refused admin actions (24 h)'),
-          value: o.security.failed_admin_actions_24h,
-          tone: o.security.failed_admin_actions_24h > 0 ? 'danger' : 'default',
         },
       ]
     : []
@@ -118,7 +123,7 @@ export default function AdminOverviewPage() {
             </section>
             <section className="space-y-3" aria-labelledby="customers-heading">
               <h2 id="customers-heading" className="text-section">
-                {t('admin.overview.customersHeading', 'Customers and administrators')}
+                {t('admin.overview.customersHeading', 'Customers')}
               </h2>
               <MetricStrip items={metrics} loading={overview.isLoading && !o} />
             </section>

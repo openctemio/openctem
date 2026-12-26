@@ -10,18 +10,18 @@ package asset
 // RegistryVersion.
 
 // Recommended field names: the closed set a type may recommend. Each has a
-// "missing" predicate in the health reconciler.
+// "missing" predicate in the health reconciler, and each can be filled in the
+// product: the environment is not here because nothing sets it on an asset.
 const (
 	HealthFieldOwner              = "owner"
 	HealthFieldCriticality        = "criticality"
-	HealthFieldEnvironment        = "environment"
 	HealthFieldDataClassification = "data_classification"
 )
 
 // HealthFields lists every recommended field name (the generator's
 // vocabulary; a test keeps the two equal).
 func HealthFields() []string {
-	return []string{HealthFieldOwner, HealthFieldCriticality, HealthFieldEnvironment, HealthFieldDataClassification}
+	return []string{HealthFieldOwner, HealthFieldCriticality, HealthFieldDataClassification}
 }
 
 // Directions of an expected link alternative, seen from the asset.

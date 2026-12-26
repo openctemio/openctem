@@ -152,6 +152,9 @@ type RuleChange struct {
 	State  *assetgroupdom.RuleState
 	Result assetgroupdom.ApplyResult
 	Impact RuleImpact
+	// NotApplied: the rule was saved, but its members were not brought in or
+	// taken out. The periodic recompute applies it.
+	NotApplied bool
 }
 
 // callerUser returns the signed-in person of the request, or a zero ID.
@@ -622,7 +625,7 @@ func (s *AssetGroupService) ChangeGroupRule(ctx context.Context, tenantIDStr str
 	res, err := s.ruleStore.ApplyRule(ctx, assetgroupdom.ApplyInput{
 		TenantID: tenantID, GroupID: groupID, AssetIDs: ids, Cap: s.memberCap()})
 	if err != nil {
-		return nil, err
+		return &RuleChange{Impact: *impact, NotApplied: true}, err
 	}
 	if res.OverCap {
 		if err := s.ruleStore.SetRuleStatus(ctx, tenantID, groupID, assetgroupdom.RuleStatusOverCap); err != nil {
@@ -631,10 +634,7 @@ func (s *AssetGroupService) ChangeGroupRule(ctx context.Context, tenantIDStr str
 	}
 	s.afterMembershipChange(ctx, tenantID, groupID, res.Joined+res.Left)
 	st, err := s.ruleStore.GetRuleState(ctx, tenantID, groupID)
-	if err != nil {
-		return nil, err
-	}
-	return &RuleChange{State: st, Result: res, Impact: *impact}, nil
+	return &RuleChange{State: st, Result: res, Impact: *impact}, err
 }
 
 // afterMembershipChange refreshes the group's counters and the access it

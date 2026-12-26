@@ -76,7 +76,7 @@ reused for a minute; a change to its rules drops it at once. Parsed platform pac
 ## Secrets
 
 An exposure holds, in `details`: `url`, `rule_id`, `rule_scope`, `field`, `line`, `column`, `secret_kind`,
-`secret_masked` (at most four characters at each end), `secret_length`, `secret_fingerprint` (HMAC-SHA256
+`secret_masked` (at most four characters at each end), `secret_length` (returned from 16 characters on), `secret_fingerprint` (HMAC-SHA256
 under a per-tenant key derived from the server secret; empty without one) and, for a platform rule,
 `pack`, `pack_version`, `pack_digest`. Its identity is the tenant, type, rule, asset, URL and fingerprint
 (or the location without a key). Type `credential_leaked` for `credential`, `token`, `private_key`;

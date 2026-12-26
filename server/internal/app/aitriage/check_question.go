@@ -83,6 +83,9 @@ func (s *AITriageService) questionOf(ctx context.Context, f *vulnerability.Findi
 	}
 	q, err := aiquestion.New(aiquestion.Input{Finding: f, Ceiling: ceiling, Masker: m, Evidence: e.Texts, Notes: e.Notes,
 		Suspicious: e.Suspicious, Parameter: e.Parameter, Enough: e.Enough})
+	if err == nil {
+		q.Until(ctx)
+	}
 	return q, e, err
 }
 
@@ -114,12 +117,18 @@ func (s *AITriageService) answerCheck(ctx context.Context, run *aitriagedom.Tria
 		}
 	}
 	a := q.Read(first.Content)
+	if ctx.Err() != nil { // the time ended during the search: nothing is kept
+		return ctx.Err()
+	}
 	if a.Why == aicheck.WhyNoAnswer {
 		// Nobody has checked it: asked once more, and then a person looks.
 		return s.failTriage(ctx, run, FailInvalidResponse)
 	}
 	in, out := first.PromptTokens, first.CompletionTokens
 	kept := keptOf(q, a)
+	if !q.ValueHidden {
+		kept.First, kept.Question, kept.Model = a.Verdict, aiquestion.Version, aicheck.ModelName(first.Model)
+	}
 	if a.Verdict != aicheck.CannotTell && aicheck.AskTwice(string(f.Severity()), f.IsInKEV()) {
 		// The same question again: nothing in it tells of the first answer. It is
 		// built anew, so that it is masked by the setting as it is now.
@@ -143,6 +152,9 @@ func (s *AITriageService) answerCheck(ctx context.Context, run *aitriagedom.Tria
 		}
 		in, out = in+second.PromptTokens, out+second.CompletionTokens
 		kept.Decided, kept.Second = aicheck.Second(a.Decided, b.Decided), b.Verdict
+		if name := aicheck.ModelName(second.Model); name != kept.Model {
+			kept.SecondModel = name
+		}
 	}
 	if err := s.verdicts.KeepVerdict(ctx, run.TenantID(), run.ID(), kept); err != nil {
 		s.logger.Error("AI check: answer not stored", "error", err, "result_id", run.ID().String())

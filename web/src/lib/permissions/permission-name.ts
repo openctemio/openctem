@@ -70,6 +70,7 @@ const RESOURCE_NAMES: Record<string, string> = {
   'integrations:api_keys': 'API keys',
   'integrations:notifications': 'notification channels',
   'scans:ci': 'CI scanning',
+  'scans:ci:runs': 'CI runs',
   'scans:secret_store': 'stored scan secrets',
   'findings:exposures': 'exposures',
   'findings:vulnerabilities': 'vulnerabilities',

@@ -247,8 +247,7 @@ decisions B5, B6). These are hidden in the web console, and
 - the personal time zone, date format and time format on Preferences (saved
   in the browser only; no date formatter read them). They come back when one
   shared date formatter honours them;
-- the e-mail digest and desktop notifications (no sender yet);
-- the asset-lifecycle "manual reactivation grace".
+- the e-mail digest and desktop notifications (no sender yet).
 
 **Organization time zone** (`general.timezone`, Settings > General): the
 organization's clock. Emerging-threat quiet hours and the digest hour

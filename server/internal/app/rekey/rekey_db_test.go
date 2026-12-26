@@ -164,6 +164,28 @@ func seedAll(t *testing.T, db *sql.DB, key string) map[string]string {
 		VALUES ('88888888-8888-7888-8888-888888888888', $1, 'gitlab.example.com', 'acme', 1, $2)`, tenantID,
 		put("scm_gitlab_connections.token_encrypted", "glpat-rekey"))
 
+	// The credential of a rule source.
+	exec(`INSERT INTO content_sources (scope, tenant_id, slug, rule_namespace, name, kind, origin, url, ref, credential_encrypted, credential_updated_at)
+		VALUES ('tenant', $1, 'rules', 'rekey/rules', 'rules', 'semgrep-rules', 'git', 'https://git.example.com/rules', 'main', $2, NOW())`, tenantID,
+		put("content_sources.credential_encrypted", `{"token":"rules-pass"}`))
+	// The client secret of an identity provider that waits for an owner's yes.
+	exec(`INSERT INTO sso_pending_changes (id, tenant_id, kind, secret_encrypted, expires_at)
+		VALUES (gen_random_uuid(), $1, 'idp_create', $2, NOW() + interval '1 day')`, tenantID,
+		put("sso_pending_changes.secret_encrypted", "pending-idp-secret"))
+	// The sign-in of a scan proxy.
+	exec(`INSERT INTO proxy_pools (id, tenant_id, name) VALUES ('aaaaaaaa-aaaa-7aaa-8aaa-aaaaaaaaaaaa', $1, 'pool')`, tenantID)
+	exec(`INSERT INTO proxy_endpoints (tenant_id, pool_id, scheme, host, port, credentials_encrypted, credentials_updated_at)
+		VALUES ($1, 'aaaaaaaa-aaaa-7aaa-8aaa-aaaaaaaaaaaa', 'http', 'proxy.example.com', 8080, $2, NOW())`, tenantID,
+		put("proxy_endpoints.credentials_encrypted", `{"u":"scan","p":"proxy-pass"}`))
+	// The API token of a bug bounty program.
+	exec(`INSERT INTO bounty_programs (tenant_id, name, program_url, terms_sha256, scope_source, sync_token_encrypted)
+		VALUES ($1, 'program', 'https://bounty.example.com', repeat('a', 64), 'program_api', $2)`, tenantID,
+		put("bounty_programs.sync_token_encrypted", "bounty-api-token"))
+	// An invitation e-mail that waits to be sent, and a job that holds no secret.
+	exec(`INSERT INTO durable_jobs (tenant_id, kind, subject_id, payload) VALUES ($1, 'invitation_email', gen_random_uuid(), $2),
+		($1, 'jira_status_sync', gen_random_uuid(), 'plain')`, tenantID,
+		put("durable_jobs.payload@invitation_email", `{"token":"invitation-link"}`))
+
 	// Leaked credential, sealed by the production protector.
 	details := map[string]any{credential.DetailSecretValue: "hunter2-leaked", "credential_type": "password"}
 	if err := credential.NewSecretProtector(c, []byte(key)).Seal(shared.MustIDFromString(tenantID), details, true); err != nil {
@@ -249,6 +271,11 @@ func readAll(t *testing.T, db *sql.DB, key string) map[string]string {
 		"platform_settings.value.google.secret_encrypted":                `SELECT value->'google'->>'secret_encrypted' FROM platform_settings WHERE key = 'auth.social_login'`,
 		"platform_settings.value.github.secret_encrypted":                `SELECT value->'github'->>'secret_encrypted' FROM platform_settings WHERE key = 'auth.social_login'`,
 		"platform_settings.value.microsoft.secret_encrypted":             `SELECT value->'microsoft'->>'secret_encrypted' FROM platform_settings WHERE key = 'auth.social_login'`,
+		"content_sources.credential_encrypted":                           `SELECT credential_encrypted FROM content_sources WHERE tenant_id IS NOT NULL`,
+		"sso_pending_changes.secret_encrypted":                           `SELECT secret_encrypted FROM sso_pending_changes`,
+		"proxy_endpoints.credentials_encrypted":                          `SELECT credentials_encrypted FROM proxy_endpoints`,
+		"bounty_programs.sync_token_encrypted":                           `SELECT sync_token_encrypted FROM bounty_programs`,
+		"durable_jobs.payload@invitation_email":                          `SELECT payload FROM durable_jobs WHERE kind = 'invitation_email'`,
 		"exposure_events.details.secret_value_enc":                       `SELECT details->>'secret_value_enc' FROM exposure_events`,
 	} {
 		out[loc] = dec(one(q))
@@ -524,5 +551,45 @@ func TestRekey_SweepReportsUnreadableTables(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("hidden.t not reported: %v", got)
+	}
+}
+
+// A column that is named as holding a value sealed with the application key
+// is in the registry. A new one fails here, not on the day of a rotation.
+func TestRegistryCoversEveryEncryptedColumn(t *testing.T) {
+	db := freshDB(t)
+	covered := map[string]bool{}
+	for _, loc := range registry {
+		if c, ok := loc.(textCol); ok {
+			covered[c.table+"."+c.col] = true
+		}
+	}
+	rows, err := db.QueryContext(context.Background(), `SELECT c.table_name || '.' || c.column_name
+		FROM information_schema.columns c
+		JOIN information_schema.tables t ON t.table_schema = c.table_schema AND t.table_name = c.table_name
+		WHERE c.table_schema = 'public' AND t.table_type = 'BASE TABLE'
+		  AND c.data_type IN ('text', 'character varying', 'bytea')
+		  AND c.column_name ~ '(_encrypted|_enc|^ciphertext)$'
+		ORDER BY 1`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	found := 0
+	for rows.Next() {
+		var col string
+		if err := rows.Scan(&col); err != nil {
+			t.Fatal(err)
+		}
+		found++
+		if !covered[col] {
+			t.Errorf("%s holds an encrypted value but is not in the rekey registry: a rotation of the key is refused", col)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if found < 15 {
+		t.Fatalf("found %d encrypted columns, expected at least 15: the search is broken", found)
 	}
 }

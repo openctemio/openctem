@@ -29,7 +29,7 @@ func TestJudgeSnapshot_RoundTripSameVerdict(t *testing.T) {
 			BaselineBranch: "main", BaselineSetAt: &setAt, Now: now},
 		"no baseline, everything new": {Policy: all, PolicySource: ScopeTenant, Findings: []RunFinding{old}, Now: now},
 		"scan failure and missing capability": {Policy: def, PolicySource: ScopeDefault, Findings: nil, ScanFailures: 2,
-			NoResults: true, MissingCapabilities: []string{"secrets"}, Now: now},
+			NoResults: true, ScanGaps: []ScanGap{{Capability: "secrets", State: ScanGapMissing}}, Now: now},
 		"clean": {Policy: def, PolicySource: ScopeDefault, Findings: []RunFinding{old},
 			NewFingerprints: map[string]bool{}, BaselineKnown: true, BaselineBranch: "main", Now: now},
 	}

@@ -1,5 +1,8 @@
 /** Words for four-eyes approval actions and targets (Security > Approvals). */
 
+/** Security > Approvals. */
+export const APPROVALS_PATH = '/security/approvals'
+
 type Translate = (key: string, fallback: string, vars?: Record<string, string | number>) => string
 
 const ACTION_FALLBACK: Record<string, string> = {

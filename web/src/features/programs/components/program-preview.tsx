@@ -67,6 +67,14 @@ export function ProgramEntriesTable({ entries }: { entries: PlannedEntry[] }) {
                 {t(`programs.preview.status.${e.status}`, ENTRY_STATUS[e.status].label)}
               </Badge>
               {e.code && <span className="text-muted-foreground ml-2 text-xs">{e.code}</span>}
+              {e.needs_full_access && (
+                <p className="text-muted-foreground mt-1 text-xs">
+                  {t(
+                    'programs.ownScopeWaits',
+                    "This overlaps your organization's own scope, somebody with access to all assets has to approve it."
+                  )}
+                </p>
+              )}
               {e.source && (
                 <span className="text-muted-foreground ml-2 text-xs">
                   {t('programs.preview.source', 'source: {source}', { source: e.source })}

@@ -158,15 +158,15 @@ func (m *mockExclusionRepo) Update(_ context.Context, exclusion *scopedom.Exclus
 	return nil
 }
 
-func (m *mockExclusionRepo) Delete(_ context.Context, tenantID, id shared.ID) error {
+func (m *mockExclusionRepo) Delete(_ context.Context, exclusion *scopedom.Exclusion) error {
 	if m.deleteErr != nil {
 		return m.deleteErr
 	}
-	e, ok := m.exclusions[id.String()]
-	if !ok || e.TenantID() != tenantID {
+	id := exclusion.ID().String()
+	if e, ok := m.exclusions[id]; !ok || e.TenantID() != exclusion.TenantID() {
 		return scopedom.ErrExclusionNotFound
 	}
-	delete(m.exclusions, id.String())
+	delete(m.exclusions, id)
 	return nil
 }
 
@@ -327,6 +327,7 @@ func newTestScopeService() (*scope.Service, *mockTargetRepo, *mockExclusionRepo,
 	log := logger.NewDevelopment()
 	svc := scope.NewService(tr, er, ar, log)
 	// No user in the test context: a real gate passes system calls too.
+	svc.SetCoverage(nil, fixedScope{})
 	svc.SetStepUpGate(passGate{})
 	return svc, tr, er, ar
 }

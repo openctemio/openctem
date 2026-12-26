@@ -32,6 +32,7 @@ import { ChevronDown, ChevronUp } from 'lucide-react'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { DisabledReason } from '@/components/ui/disabled-reason'
 import type { ActionMenuEntry } from '@/components/ui/action-menu'
 import { useTranslation } from '@/context/i18n-provider'
 import type { EASMSuggestionAddress, EASMSuggestionGroup } from '@/lib/api/generated'
@@ -68,6 +69,8 @@ export interface NetworkQuestionActions {
   canAdd: boolean
   /** Assets write: Not ours and Mark only these addresses not ours. */
   canDecide: boolean
+  /** Access to all assets: Ours and Not ours answer for the organization. */
+  canAnswer: boolean
   onOurs: (groups: EASMSuggestionGroup[]) => void
   onNotOurs: (groups: EASMSuggestionGroup[]) => void
   onAddOnly: (g: EASMSuggestionGroup) => void
@@ -91,7 +94,13 @@ export function NetworkQuestionTable({
   const { error, mutate } = useEASMSuggestions()
   const heading = t(`${K}.askedHeading`, 'Is this network yours?')
 
-  const { canAdd, canDecide, onOurs, onNotOurs, onAddOnly, onRejectOnly } = act
+  const { canAdd, canDecide, canAnswer, onOurs, onNotOurs, onAddOnly, onRejectOnly } = act
+  const answerOff = canAnswer
+    ? undefined
+    : t(
+        'errors.NETWORK_NEEDS_FULL_ACCESS',
+        'Saying whether a network is yours needs access to all assets.'
+      )
   const decisions = useCallback(
     (g: EASMSuggestionGroup, layout: 'row' | 'compact') => {
       const name = networkLabel(g)
@@ -101,12 +110,18 @@ export function NetworkQuestionTable({
       // make only one of them finds it in More (the API refuses the other).
       const menu: ActionMenuEntry[] = []
       if (!both && canAdd)
-        menu.push({ id: 'ours', label: t(`${K}.ours`, 'Ours'), onSelect: () => onOurs([g]) })
+        menu.push({
+          id: 'ours',
+          label: t(`${K}.ours`, 'Ours'),
+          onSelect: () => onOurs([g]),
+          disabledReason: answerOff,
+        })
       if (!both && canDecide)
         menu.push({
           id: 'not-ours',
           label: t(`${K}.notOursNetwork`, 'Not ours'),
           onSelect: () => onNotOurs([g]),
+          disabledReason: answerOff,
         })
       if (canAdd)
         menu.push({
@@ -140,6 +155,7 @@ export function NetworkQuestionTable({
           itemId={g.key}
           layout={layout}
           canDecide={both}
+          disabledReason={answerOff}
           onApprove={() => onOurs([g])}
           onReject={() => onNotOurs([g])}
           approveLabel={t(`${K}.ours`, 'Ours')}
@@ -152,7 +168,7 @@ export function NetworkQuestionTable({
         />
       )
     },
-    [canAdd, canDecide, onOurs, onNotOurs, onAddOnly, onRejectOnly, t]
+    [canAdd, canDecide, answerOff, onOurs, onNotOurs, onAddOnly, onRejectOnly, t]
   )
 
   const columns = useMemo<ColumnDef<EASMSuggestionGroup>[]>(() => {
@@ -211,14 +227,28 @@ export function NetworkQuestionTable({
           actions: (
             <>
               {canAdd && (
-                <Button variant="ghost" size="sm" onClick={runBulk(onOurs)}>
-                  {t(`${K}.markOurs`, 'Mark as ours')}
-                </Button>
+                <DisabledReason reason={answerOff}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={!!answerOff}
+                    onClick={runBulk(onOurs)}
+                  >
+                    {t(`${K}.markOurs`, 'Mark as ours')}
+                  </Button>
+                </DisabledReason>
               )}
               {canDecide && (
-                <Button variant="ghost" size="sm" onClick={runBulk(onNotOurs)}>
-                  {t(`${K}.markNotOurs`, 'Mark as not ours')}
-                </Button>
+                <DisabledReason reason={answerOff}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={!!answerOff}
+                    onClick={runBulk(onNotOurs)}
+                  >
+                    {t(`${K}.markNotOurs`, 'Mark as not ours')}
+                  </Button>
+                </DisabledReason>
               )}
             </>
           ),

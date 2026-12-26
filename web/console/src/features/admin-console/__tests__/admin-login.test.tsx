@@ -101,6 +101,15 @@ describe('Admin console sign-in (its own, no tenant session)', () => {
     expect(nav.href).not.toHaveBeenCalled()
   })
 
+  it('says after a refusal that the password typed again ends with a space', async () => {
+    stubLocation('')
+    signIn.mockRejectedValueOnce(new AdminApiError('Wrong email or password', 401))
+    const user = await signInWith('ops@acme.io', 'nope ')
+    expect(await screen.findByText('Wrong email or password.')).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Password'), 'nope ')
+    expect(screen.getByText(/starts or ends with a space/)).toBeInTheDocument()
+  })
+
   it('shows the security check when the API asks for it and sends its token', async () => {
     stubLocation('')
     signIn.mockRejectedValueOnce(new AdminApiError('check', 403, 'CAPTCHA_REQUIRED'))
@@ -122,6 +131,25 @@ describe('Admin console sign-in (its own, no tenant session)', () => {
       await screen.findByText('This account is not a platform administrator')
     ).toBeInTheDocument()
     expect(screen.queryByLabelText('Verification code')).not.toBeInTheDocument()
+  })
+
+  it('says how long to wait after too many attempts, on both steps', async () => {
+    stubLocation('')
+    const tooMany = (retryAfter?: string) =>
+      new AdminApiError('slow down', 429, 'RATE_LIMIT_EXCEEDED', undefined, retryAfter)
+    signIn.mockRejectedValueOnce(tooMany('17')).mockResolvedValueOnce({ status: 'mfa_required' })
+    const user = await signInWith('ops@acme.io', 'Secret-pass-1')
+    expect(
+      await screen.findByText('Too many attempts. Try again in 17 seconds.')
+    ).toBeInTheDocument()
+
+    await user.type(screen.getByLabelText('Password'), 'Secret-pass-1')
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    verify.mockRejectedValueOnce(tooMany('120'))
+    await user.type(await screen.findByLabelText('Code from your authenticator app'), '123456')
+    expect(
+      await screen.findByText('Too many attempts. Try again in 2 minutes.')
+    ).toBeInTheDocument()
   })
 
   it('shows the API error for a wrong code and lets the admin retry or start over', async () => {

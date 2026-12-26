@@ -407,7 +407,7 @@ func (s *Service) bindOutputTypesFlagged(ctx context.Context, agt *sensor.Sensor
 		return report, 0, 0, nil, flagged
 	}
 
-	quarantineID := ""
+	quarantineID, again := "", false
 	if s.results != nil {
 		payload, err := json.Marshal(sp.held)
 		if err == nil {
@@ -418,7 +418,7 @@ func (s *Service) bindOutputTypesFlagged(ctx context.Context, agt *sensor.Sensor
 				AssetsCount: len(sp.held.Assets), FindingsCount: len(sp.held.Findings), ToolName: tool,
 			}
 			if err = s.results.Create(ctx, item, s.resultLimits); err == nil {
-				quarantineID = item.ID.String()
+				quarantineID, again = item.ID.String(), item.Again
 			}
 		}
 		if err != nil {
@@ -430,10 +430,14 @@ func (s *Service) bindOutputTypesFlagged(ctx context.Context, agt *sensor.Sensor
 	s.logger.Info("sensor report: output types its tool does not produce were held for review",
 		"sensor_id", agt.ID.String(), "tenant_id", tenantID.String(), "tool", sanitizeIngestLogField(tool),
 		"assets", sp.heldCount(), "findings", sp.heldFindings, "dependencies", sp.heldDependencies, "quarantine_id", quarantineID)
-	s.auditAsync(auditapp.AuditContext{TenantID: tenantID.String()},
-		event.WithMetadata("quarantine_id", quarantineID).
-			WithMessage(fmt.Sprintf("%d asset(s), %d finding(s) and %d dependency(ies) of types the tool does not produce were held for review, not applied",
-				sp.heldCount(), sp.heldFindings, sp.heldDependencies)))
+	// A report that ran again wrote its entry the first time. The entry follows
+	// the item, so a process that stops between the two leaves an item without one.
+	if !again {
+		s.auditAsync(auditapp.AuditContext{TenantID: tenantID.String()},
+			event.WithMetadata("quarantine_id", quarantineID).
+				WithMessage(fmt.Sprintf("%d asset(s), %d finding(s) and %d dependency(ies) of types the tool does not produce were held for review, not applied",
+					sp.heldCount(), sp.heldFindings, sp.heldDependencies)))
+	}
 	holds = &contractHolds{assetRefs: sp.heldAssetRefs, findings: sp.heldFindingIdx, lost: quarantineID == ""}
 	if quarantineID == "" {
 		return sp.kept, 0, sp.heldFindings, holds, flagged

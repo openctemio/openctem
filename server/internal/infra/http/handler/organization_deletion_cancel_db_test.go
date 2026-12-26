@@ -16,6 +16,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/auth"
 	"github.com/openctemio/openctem/server/internal/app/orgdeletion"
 	"github.com/openctemio/openctem/server/internal/app/suspension"
+	tenantapp "github.com/openctemio/openctem/server/internal/app/tenant"
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/internal/testdb"
@@ -229,6 +230,33 @@ func TestCancelOrganizationDeletion_OwnerIsNeverLockedOut_DB(t *testing.T) {
 		exec(t, `UPDATE tenants SET settings = jsonb_set(settings, '{security,mfa_required}', 'true') WHERE id = $1`, org.String())
 		if code, body := stop(t, org, res.RefreshToken); code != http.StatusForbidden || !strings.Contains(body, "MFA_ENROLLMENT_REQUIRED") {
 			t.Fatalf("%d %s, want 403 MFA_ENROLLMENT_REQUIRED", code, body)
+		}
+	})
+
+	t.Run("the account's own list tells an owner only, and only while it waits", func(t *testing.T) {
+		own := NewUserHandler(nil, tenantapp.NewTenantService(tenants, log), nil, log)
+		told := func(u *userdom.User, org shared.ID) bool {
+			t.Helper()
+			rows, err := own.MyTenantsResponse(ctx, u.ID())
+			if err != nil || len(rows) != 1 || rows[0].ID != org.String() {
+				t.Fatalf("own organizations: %+v %v", rows, err)
+			}
+			raw, _ := json.Marshal(rows[0])
+			return strings.Contains(string(raw), `"deletion_due_at"`)
+		}
+		u, org := closed(t, func(*tenantdom.SecuritySettings) {})
+		if !told(u, org) {
+			t.Fatal("the owner is not told that the organization waits for its deletion")
+		}
+		stopped(t, org, signIn(t, u).RefreshToken)
+		if told(u, org) {
+			t.Fatal("a canceled deletion is still listed")
+		}
+		member, theirs := closed(t, func(*tenantdom.SecuritySettings) {})
+		exec(t, `UPDATE tenant_members SET role = 'member' WHERE user_id = $1 AND tenant_id = $2`, member.ID().String(), theirs.String())
+		exec(t, `DELETE FROM user_roles WHERE user_id = $1 AND tenant_id = $2`, member.ID().String(), theirs.String())
+		if told(member, theirs) {
+			t.Fatal("a member who cannot cancel is given the deletion date")
 		}
 	})
 

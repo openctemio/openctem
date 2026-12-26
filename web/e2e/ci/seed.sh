@@ -69,7 +69,7 @@ setup=$(DATABASE_URL="$DATABASE_URL" docker run --rm --network "$NETWORK" -e DAT
 }
 # The link carries the token in the URL fragment (set-password#token=...), so it
 # never reaches a server log or a Referer header.
-TOKEN=$({ grep -o 'set-password#token=[^[:space:]]*' <<<"$setup" || true; } | head -1 | sed 's/.*token=//')
+TOKEN=$({ grep -o 'set-password#token=[^&[:space:]]*' <<<"$setup" || true; } | head -1 | sed 's/.*token=//')
 if [[ -z "$TOKEN" ]]; then
   log "bootstrap-admin printed no set-password link:"
   echo "$setup" >&2
@@ -374,7 +374,7 @@ for which in A B; do
     exit 1
   }
   if [[ "$which" == A ]]; then
-    SWITCH_TOKEN=$({ grep -o 'set-password#token=[^[:space:]]*' <<<"$out" || true; } | head -1 | sed 's/.*token=//')
+    SWITCH_TOKEN=$({ grep -o 'set-password#token=[^&[:space:]]*' <<<"$out" || true; } | head -1 | sed 's/.*token=//')
     [[ -n "$SWITCH_TOKEN" ]] || { log "no set-password link for $SWITCH_EMAIL:"; echo "$out" >&2; exit 1; }
   fi
 done
@@ -443,7 +443,7 @@ out=$(DATABASE_URL="$DATABASE_URL" docker run --rm --network "$NETWORK" -e DATAB
   echo "$out" >&2
   exit 1
 }
-INVITEE_SET_TOKEN=$({ grep -o 'set-password#token=[^[:space:]]*' <<<"$out" || true; } | head -1 | sed 's/.*token=//')
+INVITEE_SET_TOKEN=$({ grep -o 'set-password#token=[^&[:space:]]*' <<<"$out" || true; } | head -1 | sed 's/.*token=//')
 [[ -n "$INVITEE_SET_TOKEN" ]] || { log "no set-password link for $INVITEE_EMAIL:"; echo "$out" >&2; exit 1; }
 docker run --rm -i --network "$NETWORK" -e PGCONNECT_TIMEOUT=10 "${PSQL_IMAGE:-postgres:17-alpine}" \
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -qtA -v slug="$SLUG-invitee-home" >/dev/null <<'SQL'
@@ -474,7 +474,7 @@ if [[ -n "${E2E_FAKE_GOOGLE:-}" ]]; then
     echo "$out" >&2
     exit 1
   }
-  MFA_SET_TOKEN=$({ grep -o 'set-password#token=[^[:space:]]*' <<<"$out" || true; } | head -1 | sed 's/.*token=//')
+  MFA_SET_TOKEN=$({ grep -o 'set-password#token=[^&[:space:]]*' <<<"$out" || true; } | head -1 | sed 's/.*token=//')
   [[ -n "$MFA_SET_TOKEN" ]] || { log "no set-password link for $MFA_OWNER_EMAIL"; exit 1; }
   docker run --rm -i --network "$NETWORK" -e PGCONNECT_TIMEOUT=10 "${PSQL_IMAGE:-postgres:17-alpine}" \
     psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -qtA -v slug="$SLUG-2fa" >/dev/null <<'SQL'
@@ -525,7 +525,7 @@ out=$(DATABASE_URL="$DATABASE_URL" docker run --rm --network "$NETWORK" -e DATAB
   echo "$out" >&2
   exit 1
 }
-JOURNEY_SET_TOKEN=$({ grep -o 'set-password#token=[^[:space:]]*' <<<"$out" || true; } | head -1 | sed 's/.*token=//')
+JOURNEY_SET_TOKEN=$({ grep -o 'set-password#token=[^&[:space:]]*' <<<"$out" || true; } | head -1 | sed 's/.*token=//')
 [[ -n "$JOURNEY_SET_TOKEN" ]] || { log "no set-password link for $JOURNEY_OWNER_EMAIL:"; echo "$out" >&2; exit 1; }
 docker run --rm -i --network "$NETWORK" -e PGCONNECT_TIMEOUT=10 "${PSQL_IMAGE:-postgres:17-alpine}" \
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -qtA -v slug="$JOURNEY_SLUG" >/dev/null <<'SQL'

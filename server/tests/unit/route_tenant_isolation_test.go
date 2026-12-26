@@ -188,6 +188,9 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	// (data-scope guard), tested for both the saved table and draft routes.
 	"GET /api/v1/findings/{id}/ticket-options": "test: TestTicketOptions_ScopeAndPermission_DB",
 	"GET /api/v1/findings/{id}/ticket-route":   "test: TestTicketRoutes_FindingRouteScopeAndCreate",
+	// What became of an invitation's e-mail: another organization's invitation
+	// answers like an unknown one.
+	"GET /api/v1/organization/invitations/{invitation_id}/email": "test: TestGetInvitationEmail_OtherOrganizationLikeUnknown",
 	// The kind of a campaign id: each kind's service reads by tenant and id, and
 	// another organization's id answers the one 404 of every refusal.
 	"GET /api/v1/campaigns/{id}": "scope: the tenant comes from the token and each kind reads by tenant and id; every refusal is one identical 404 (TestResolveCampaign_EveryRefusalIsTheSame404)",
@@ -211,6 +214,7 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	"POST /api/v1/integrations/edge-links/{id}/revoke":                   "test: TestEdgeLink_OtherTenantGetsNotFound",
 	"GET /api/v1/integrations/{id}/scope-objects":                        "test: TestCrossOrg_Matrix_Untraced",
 	"GET /api/v1/integrations/{id}/scope-objects/{object_id}":            "test: TestCrossOrg_Matrix_Untraced",
+	"POST /api/v1/integrations/{id}/scope/approve":                       "test: TestConnectorScopeHold_DB",
 	"POST /api/v1/integrations/{id}/disconnect":                          "test: TestDisconnectKeepHistory_KeepsLinksDropsCredentials_DB",
 	"PUT /api/v2/sensor/commands/{command_id}/sync-objects/{kind}/{seq}": "test: TestEdgeSyncUpload_OnlyTheAssignedSensorOfTheTenant",
 	"GET /api/v1/auth/saml/{connection}/login":                           "test: TestSAMLConnection_LegacyKeyIsFrozenAgainstSlugTakeover",
@@ -223,9 +227,12 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	"POST /api/v1/admin/tenants/{tenantId}/sso/saml-tests":               "scope: platform console route under the console's tenant scope middleware; it reads that organization's SAML address and values only",
 	"GET /api/v1/admin/tenants/{tenantId}/sso/saml-tests/{test_id}":      "test: TestSAMLTest_ResultOnlyForRequesterInOrganization",
 	"GET /api/v1/assets/{id}/addresses":                                  "test: TestNameAddresses_DataScopeAndTenant",
+	"GET /api/v1/ci/pipelines/{id}/retire-preview":                       "test: TestCICoverageHandlerIsolation",
 	"POST /api/v1/ci/trust-configs/{id}/allow":                           "test: TestCIRefusal_WorkflowValueAndAllow",
 	"POST /api/v1/findings/bulk-dismissals/{id}/reopen":                  "test: TestBulkDismiss_Undo_DB",
 	"GET /api/v1/findings/{id}/decision-reviews/":                        "test: TestKeepDecision_DB",
+	"GET /api/v1/findings/{id}/kept-open/":                               "test: TestKeptOpen_WhoMayDoWhat_DB",
+	"DELETE /api/v1/findings/{id}/kept-open/":                            "test: TestKeptOpen_WhoMayDoWhat_DB",
 	"POST /api/v1/findings/{id}/decision-reviews/keep":                   "test: TestKeepDecision_DB",
 	"DELETE /api/v1/findings/{id}/ai-triage/request":                     "test: TestAIQueueRoutes_WhoMayDoWhat_DB",
 	"GET /api/v1/findings/ai-checks/{id}":                                "test: TestAICheckRoutes_WhoMayDoWhat_DB",

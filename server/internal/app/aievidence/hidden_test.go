@@ -55,12 +55,12 @@ func TestCompose_ALoginValueWithoutItsName(t *testing.T) {
 			it.HTTP.Response.Headers = append(it.HTTP.Response.Headers, evidencedom.Header{Name: "X-Trace", Value: "a-" + code})
 			return ""
 		}},
-		"a parameter that comes back in the page": {code, true, func(it *evidencedom.Item) string {
+		"a parameter that comes back in the page": {code, false, func(it *evidencedom.Item) string {
 			it.HTTP.Request.URL += "?reset_token=" + code
 			it.HTTP.Response.Body = "<p>hello, " + code + "</p>"
 			return ""
 		}},
-		"encoded in the address, plain in the page": {"hunter/2+x", true, func(it *evidencedom.Item) string {
+		"encoded in the address, plain in the page": {"hunter/2+x", false, func(it *evidencedom.Item) string {
 			it.HTTP.Request.URL += "?db_token=hunter%2F2%2Bx"
 			it.HTTP.Response.Body = "<p>hello, hunter/2+x</p>"
 			return ""

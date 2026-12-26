@@ -114,6 +114,9 @@ type PermissionReader interface {
 // ScopeChecker answers data-scope questions for a user outside a request.
 type ScopeChecker interface {
 	AssertFindingForUser(ctx context.Context, tenantID, userID, findingID shared.ID) error
+	// AssertFindingCampaignForUser refuses a pentest finding of a campaign
+	// the user is not a member of (administrators excepted).
+	AssertFindingCampaignForUser(ctx context.Context, tenantID, userID, findingID shared.ID) error
 	ForUser(ctx context.Context, tenantID, userID shared.ID) (*shared.DataScope, error)
 	Filter(ctx context.Context, scope *shared.DataScope, assetIDs []shared.ID) (func(shared.ID) bool, error)
 }
@@ -172,6 +175,9 @@ func (a *PrincipalAuthorizer) AuthorizeStep(ctx context.Context, req StepAuthori
 	}
 	for _, fid := range req.FindingIDs {
 		if err := a.scope.AssertFindingForUser(ctx, req.TenantID, req.PrincipalID, fid); err != nil {
+			return ctx, errSubjectNotFound
+		}
+		if err := a.scope.AssertFindingCampaignForUser(ctx, req.TenantID, req.PrincipalID, fid); err != nil {
 			return ctx, errSubjectNotFound
 		}
 	}

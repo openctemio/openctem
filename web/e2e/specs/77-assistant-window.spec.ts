@@ -123,6 +123,42 @@ test('nothing of it is asked for before it is opened', { tag: ['@shell'] }, asyn
 })
 
 for (const width of [1440, 390]) {
+  test(
+    `a finding offers a question about itself at ${width}`,
+    { tag: ['@findings'] },
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 })
+      await withAssistant(page)
+      await page.goto('/findings')
+      await page.waitForLoadState('networkidle')
+      await page
+        .getByRole('link', { name: /E2E finding.*, view details$/ })
+        .first()
+        .click()
+      const drawer = page.getByRole('dialog')
+      await expect(drawer).toBeVisible()
+      await drawer
+        .getByRole('button', { name: /more|actions/i })
+        .first()
+        .click()
+      await page
+        .getByRole('menuitem', { name: 'Ask about this' })
+        .or(page.getByRole('button', { name: 'Ask about this' }))
+        .first()
+        .click()
+      const panel =
+        width < 768
+          ? page.getByRole('dialog', { name: 'Ask' })
+          : page.getByRole('region', { name: 'Ask' })
+      await expect(panel).toBeVisible()
+      await expect(panel.getByTestId('assistant-context')).toContainText('E2E finding')
+      if (width >= 768) {
+        await expect(drawer).toBeHidden()
+        await expect(panel.getByRole('textbox')).toBeFocused()
+      }
+    }
+  )
+
   test(`the button covers no save bar at ${width}`, { tag: ['@shell'] }, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     await withAssistant(page)

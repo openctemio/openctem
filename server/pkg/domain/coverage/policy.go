@@ -26,7 +26,8 @@ const (
 	// port on record). A name whose port scan found no web port is not
 	// probed until one appears.
 	RequiresWebPortOrUnscanned = "web_port_or_unscanned"
-	// RequiresScopeEntry: an active scope entry covers the name.
+	// RequiresScopeEntry: an active scope entry with discovery on covers the
+	// name.
 	RequiresScopeEntry = "scope_entry"
 	// RequiresNoNamedTwin: a web service is not only the address form of a
 	// named one: its URL host is an IP address, and no active web service

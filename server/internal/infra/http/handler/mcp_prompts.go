@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 
@@ -195,6 +196,9 @@ func (h *MCPHandler) handlePromptsGet(w http.ResponseWriter, r *http.Request, re
 		}
 	}
 	if prompt == nil {
+		if name, ok := h.auditUnknownName(ctx, tenantID, "prompt", p.Name); ok {
+			h.auditPromptGet(r, tenantID, &mcpPrompt{Name: mcpUnknownName}, nil, auditdom.ResultDenied, true, auditRequestedName, name)
+		}
 		h.writeError(w, req.ID, rpcInvalidParams, "unknown prompt")
 		return
 	}
@@ -204,14 +208,14 @@ func (h *MCPHandler) handlePromptsGet(w http.ResponseWriter, r *http.Request, re
 	// A prompt of a module the organization has off answers as the REST
 	// routes of that module do.
 	if !h.moduleEnabled(ctx, tenantID, prompt.Module, false) {
-		h.auditPromptGet(r, tenantID, prompt.Name, rawArgs, auditdom.ResultDenied, true)
+		h.auditPromptGet(r, tenantID, prompt, rawArgs, auditdom.ResultDenied, true)
 		h.writeError(w, req.ID, rpcInvalidParams, promptErrorText(mcpError{Code: mcpErrModuleDisabled, Message: mcpModuleNotEnabled}))
 		return
 	}
 
 	// Enforce the key's scope — same gate as tools. API keys are never admin.
 	if missing := prompt.missingPerm(ctx); missing != "" {
-		h.auditPromptGet(r, tenantID, prompt.Name, rawArgs, auditdom.ResultDenied, true)
+		h.auditPromptGet(r, tenantID, prompt, rawArgs, auditdom.ResultDenied, true)
 		if h.writeScopeChallenge(w, r, req.ID, missing) {
 			return
 		}
@@ -220,10 +224,10 @@ func (h *MCPHandler) handlePromptsGet(w http.ResponseWriter, r *http.Request, re
 		return
 	}
 
-	result, err := prompt.build(ctx, tenantID, p.Arguments)
+	result, err := h.buildPrompt(ctx, tenantID, prompt, p.Arguments)
 	if err != nil {
 		h.logger.Warn("mcp prompt error", "prompt", prompt.Name, "error", logger.SanitizeError(err))
-		h.auditPromptGet(r, tenantID, prompt.Name, rawArgs, auditdom.ResultFailure, true)
+		h.auditPromptGet(r, tenantID, prompt, rawArgs, auditdom.ResultFailure, true)
 		e := classifyMCPError(err)
 		code := rpcInvalidParams
 		if e.Code == mcpErrInternal || e.Code == mcpErrUnavailable {
@@ -232,8 +236,24 @@ func (h *MCPHandler) handlePromptsGet(w http.ResponseWriter, r *http.Request, re
 		h.writeError(w, req.ID, code, promptErrorText(e))
 		return
 	}
-	h.auditPromptGet(r, tenantID, prompt.Name, rawArgs, auditdom.ResultSuccess, false)
+	h.auditPromptGet(r, tenantID, prompt, rawArgs, auditdom.ResultSuccess, false)
 	h.writeResult(w, req.ID, result)
+}
+
+// buildPrompt runs a prompt with the arguments it takes. A panic is an
+// internal error, so the caller still records and answers the call.
+func (h *MCPHandler) buildPrompt(ctx context.Context, tenantID string, prompt *mcpPrompt, args map[string]string) (result mcpPromptResult, err error) {
+	if err := prompt.checkArgs(args); err != nil {
+		return mcpPromptResult{}, err
+	}
+	var terr *mcpError
+	defer func() {
+		if terr != nil {
+			err = errors.New(terr.Message)
+		}
+	}()
+	defer h.recoverCall(prompt.Name, &terr)
+	return prompt.build(ctx, tenantID, args)
 }
 
 // --- prompt builders ---------------------------------------------------------

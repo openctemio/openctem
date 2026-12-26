@@ -99,6 +99,7 @@ func newApproverHarness(t *testing.T, admins int, approvers []scopedom.Approver)
 	t.Helper()
 	repo := &remindRepo{mockTargetRepo: newMockTargetRepo(), last: map[string]time.Time{}}
 	svc := scope.NewService(repo, newMockExclusionRepo(), newMockAssetRepo(), logger.NewNop())
+	svc.SetCoverage(nil, fixedScope{})
 	svc.SetStepUpGate(passGate{})
 	h := approverHarness{svc: svc, repo: repo, totp: &fakeTOTP{}, mail: &mailLog{}, channels: &channelLog{}, notes: &userNotes{}}
 	svc.SetEntryPolicy(fixedSettings{tenant.ScopeSettings{}}, adminDir{admins}, h.notes)

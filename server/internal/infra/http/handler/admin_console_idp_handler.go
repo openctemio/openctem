@@ -240,7 +240,7 @@ func (h *AdminConsoleHandler) GetPlatformIdP(w http.ResponseWriter, r *http.Requ
 // @Produce json
 // @Param request body PlatformIdPRequest true "Configuration"
 // @Success 200 {object} PlatformIdPResponse
-// @Failure 400 {object} apierror.Error "Invalid configuration or discovery failed"
+// @Failure 400 {object} apierror.Error "Invalid configuration or discovery failed (IDP_HOST_NOT_FOUND, IDP_HOST_BLOCKED: the issuer's host)"
 // @Failure 409 {object} apierror.Error "require_idp without a break-glass super admin"
 // @Failure 428 {object} apierror.Error "Another platform owner must approve this change first"
 // @Security BearerAuth
@@ -305,6 +305,10 @@ func (h *AdminConsoleHandler) PutPlatformIdP(w http.ResponseWriter, r *http.Requ
 	if err != nil {
 		release()
 		switch {
+		case errors.Is(err, adminconsole.ErrIdPHostNotFound): //errmap:ok its own code: the page names the next step for it
+			apierror.New(http.StatusBadRequest, CodeIdPHostNotFound, "The issuer's host name was not found.").WriteJSON(w)
+		case errors.Is(err, adminconsole.ErrIdPHostBlocked): //errmap:ok its own code: the page names the next step for it
+			apierror.New(http.StatusBadRequest, CodeIdPHostBlocked, "The issuer's host has a private or reserved address that is not open.").WriteJSON(w)
 		case shared.IsValidation(err):
 			apierror.BadRequest(sanitizeLogField(validationMessage(err))).WriteJSON(w)
 		case errors.Is(err, admin.ErrLastLocalAdmin):

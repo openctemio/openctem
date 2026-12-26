@@ -111,6 +111,11 @@ func TestSecrets_LongText(t *testing.T) {
 		"hidden characters":  "a\u200bb pass\u200bword=hunter77 ",
 		"blank then cookie":  "        cookie: ",
 		"equals after blank": "cookie: a = = = ",
+		"open lists":         `password:["a`,
+		"nested objects":     `"password":{"a":{`,
+		"a name in each":     `"password":{`,
+		"blanks and equals":  "password       =       ",
+		"long names":         "a_b_c_d_token_",
 	} {
 		t.Run(name, func(t *testing.T) {
 			text := strings.Repeat(part, size/len(part))
@@ -129,9 +134,9 @@ func TestSecrets_LongText(t *testing.T) {
 // the two functions agree.
 func TestSecrets_AnyOrderOfPieces(t *testing.T) {
 	pieces := []string{
-		"Cookie: ", "Set-Cookie:", "cookie", ":", "=", ";", ",", " ", "\n", "\r\n", `\r\n`, `"`, "'", `\"`, "`", "[", "]", "\\",
+		"Cookie: ", "Set-Cookie:", "cookie", ":", "=", ";", ",", " ", "\n", "\r\n", `\r\n`, `"`, "'", `\"`, "`", "[", "]", "{", "}", `["`, `{"`, "\\",
 		"a=", "sid=abcdef77", "Path=/", "; Path=/x", "Expires=Wed, 21 Oct 2026 07:28:00 GMT", "Secure", "HttpOnly", "Domain=a.example",
-		"password", "token: ", "secret=", "hunter77", "two words", "\u200b", "\u00ad", "é", "日本", "\xff", "> ", "(", ").", RedactionPlaceholder,
+		"password", "DB_PASSWORD=", "dbToken", "required", "${DB}", "/run/x", "token: ", "secret=", "hunter77", "two words", "\u200b", "\u00ad", "é", "日本", "\xff", "> ", "(", ").", RedactionPlaceholder,
 		"Authorization: Bearer ", "AKIAABCDEFGHIJKLMNOP", "-----BEGIN PRIVATE KEY-----", "-----END PRIVATE KEY-----",
 	}
 	rnd := rand.New(rand.NewPCG(1, 2)) //nolint:gosec // repeatable test input

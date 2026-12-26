@@ -20,6 +20,7 @@ import { LOCALE_COOKIE } from '@/lib/middleware/i18n'
 import { validateRedirectUrl } from '@/lib/redirect'
 import { setServerCookie, removeServerCookie } from '@/lib/cookies-server'
 import { devLog } from '@/lib/logger'
+import { clearSessionCookies, endApiSession } from '@/features/auth/lib/end-session'
 import { authEndpoints } from '@/lib/api/endpoints'
 import { browserContextHeaders } from '@/lib/api/browser-context-headers'
 import {
@@ -194,6 +195,7 @@ export interface MfaEnrollmentStart {
   otpauthUri?: string
   error?: string
   code?: string
+  retryAfter?: string
 }
 
 // ============================================
@@ -406,6 +408,7 @@ export async function loginAction(input: LoginInput): Promise<LoginResult> {
       success: false,
       error: error instanceof Error ? error.message : 'Login failed',
       code: (error as { code?: unknown } | null)?.code as string | undefined,
+      retryAfter: errorRetryAfter(error),
     }
   }
 }
@@ -661,6 +664,12 @@ function errorCode(error: unknown): string | undefined {
   return typeof code === 'string' ? code : undefined
 }
 
+/** The Retry-After carried on a thrown backend error. */
+function errorRetryAfter(error: unknown): string | undefined {
+  const value = (error as { retryAfter?: unknown } | null)?.retryAfter
+  return typeof value === 'string' ? value : undefined
+}
+
 /** When a lockout the person already knows about ends (ACCOUNT_LOCKED only). */
 function errorLockedUntil(error: unknown): string | undefined {
   const until = (error as { lockedUntil?: unknown } | null)?.lockedUntil
@@ -708,6 +717,7 @@ export async function verifyMfaAction(input: {
       error: error instanceof Error ? error.message : 'Verification failed',
       code: errorCode(error),
       lockedUntil: errorLockedUntil(error),
+      retryAfter: errorRetryAfter(error),
     }
   }
 }
@@ -788,6 +798,7 @@ export async function startMfaEnrollmentAction(): Promise<MfaEnrollmentStart> {
       success: false,
       error: error instanceof Error ? error.message : 'Could not start two-factor setup',
       code: errorCode(error),
+      retryAfter: errorRetryAfter(error),
     }
   }
 }
@@ -858,6 +869,7 @@ export async function confirmMfaEnrollmentAction(code: string): Promise<LoginRes
       success: false,
       error: error instanceof Error ? error.message : 'Verification failed',
       code: errorCode(error),
+      retryAfter: errorRetryAfter(error),
     }
   }
 }
@@ -1011,47 +1023,15 @@ export async function selectTenantAction(tenantId: string): Promise<LoginResult>
 // ============================================
 
 /**
- * Logout user and clean up session
- *
- * IMPORTANT: This clears ALL auth-related cookies including:
- * - access_token (auth_token)
- * - refresh_token (set by both backend and frontend)
- * - tenant cookie (current tenant info)
- * - user_info cookie (user info for Create Team page)
- * - pending_tenants cookie (for tenant selection)
+ * Clears a session that is over already (expired, revoked) and opens the
+ * sign-in page. A person who presses "Sign out" goes through
+ * src/lib/sign-out.ts, which says so when the session was not ended.
  */
 export async function localLogoutAction(redirectTo?: string): Promise<never> {
   try {
-    const cookieStore = await cookies()
-    const accessToken = cookieStore.get(env.auth.cookieName)?.value
-    const refreshToken = cookieStore.get(env.auth.refreshCookieName)?.value
-
-    // End the session on the API. The refresh token goes in the body: it
-    // outlives the 15-minute access token, so a user who idled past that
-    // still has their server session ended (with only the access token the
-    // call was skipped and the session stayed valid for days).
-    if (accessToken || refreshToken) {
-      try {
-        await backendFetch(authEndpoints.logout(), {
-          method: 'POST',
-          headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
-          body: JSON.stringify(refreshToken ? { refresh_token: refreshToken } : {}),
-        })
-        devLog.log('[Logout] Backend logout successful')
-      } catch (error) {
-        devLog.error('[Logout] Backend logout error (continuing with local cleanup):', error)
-      }
-    }
-
-    // Clear all auth cookies (frontend-set)
-    // Using env.auth.refreshCookieName which should be 'refresh_token' to match backend
-    await removeServerCookie(env.auth.cookieName) // Access token
-    await removeServerCookie(env.auth.refreshCookieName) // Refresh token (matches backend)
-    await removeServerCookie(env.cookies.tenant) // Current tenant info
-    await removeServerCookie(env.cookies.userInfo) // User info for Create Team
-    await removeServerCookie(env.cookies.pendingTenants) // Pending tenant selection
-    await clearAccountOnlyMarker() // Account-only routing hint
-    await removeServerCookie('app_permissions') // Legacy permissions cookie (cleanup)
+    // The session is over already: one attempt is enough.
+    await endApiSession(1)
+    await clearSessionCookies()
 
     // A Server Action's argument comes from the client: only a same-origin
     // path is followed after sign-out, anything else goes to /login.
@@ -1342,7 +1322,9 @@ export async function confirmAccessRequestAction(
 export async function resetPasswordAction(
   token: string,
   newPassword: string,
-  revokeApiKeys = false
+  revokeApiKeys = false,
+  /** The address the link named: the API refuses the pair when it is not the token's account. */
+  email?: string
 ): Promise<AuthSuccessResponse<null> | AuthErrorResponse> {
   try {
     await backendFetch<{ message: string }>(authEndpoints.resetPassword(), {
@@ -1351,6 +1333,7 @@ export async function resetPasswordAction(
         token,
         new_password: newPassword,
         revoke_api_keys: revokeApiKeys,
+        ...(email ? { email } : {}),
       }),
     })
 
@@ -1495,12 +1478,16 @@ export async function onboardingAcceptAction(ref: string): Promise<OnboardingAcc
  */
 export async function cancelOrganizationDeletionAction(
   tenantId: string
-): Promise<{ success: boolean; error?: string }> {
+): Promise<{ success: boolean; code?: string; error?: string }> {
   try {
     const cookieStore = await cookies()
     const refreshToken = cookieStore.get(env.auth.refreshCookieName)?.value
     if (!refreshToken) {
-      return { success: false, error: 'Session expired. Please login again.' }
+      return {
+        success: false,
+        code: 'REAUTH_REQUIRED',
+        error: 'Session expired. Please login again.',
+      }
     }
     const response = await fetch(`${env.api.url}${authEndpoints.cancelOrganizationDeletion()}`, {
       method: 'POST',
@@ -1511,7 +1498,11 @@ export async function cancelOrganizationDeletionAction(
     })
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({ message: response.statusText }))
-      return { success: false, error: errorData.message || `HTTP ${response.status}` }
+      return {
+        success: false,
+        code: errorData.code,
+        error: errorData.message || `HTTP ${response.status}`,
+      }
     }
     return { success: true }
   } catch (error) {

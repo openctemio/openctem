@@ -4,7 +4,8 @@ package finding
 // (server/docs/rfcs/RFC-111-approval-policy.md): a rule is evaluated over the
 // worst open finding it matches, with the organization's policy and security
 // pool; the approver pool is the members who may approve rules, minus the
-// requester and the owners of the matched findings' assets.
+// requester, whoever changed what the rule matches, and the owners of the
+// matched findings' assets.
 
 import (
 	"context"
@@ -18,6 +19,7 @@ import (
 // (*postgres.SuppressionRepository).
 type rulePolicyInputs interface {
 	RulePolicyInputs(ctx context.Context, rule *suppression.Rule, limit int) ([]approvalpolicy.Facts, []shared.ID, []shared.ID, error)
+	RuleEditors(ctx context.Context, tenantID, ruleID shared.ID) ([]shared.ID, error)
 }
 
 // RulePolicyEvaluator evaluates suppression rules (suppression.PolicySource).
@@ -43,6 +45,13 @@ func (e *RulePolicyEvaluator) EvaluateRule(ctx context.Context, rule *suppressio
 	if err != nil {
 		return approvalpolicy.Result{}, err
 	}
+	editors, err := e.rules.RuleEditors(ctx, rule.TenantID(), rule.ID())
+	if err != nil {
+		return approvalpolicy.Result{}, err
+	}
+	if id := rule.NewEditor(); !id.IsZero() {
+		editors = append(editors, id)
+	}
 	inPool, err := e.svc.securityPoolMembers(ctx, rule.TenantID(), op)
 	if err != nil {
 		return approvalpolicy.Result{}, err
@@ -59,12 +68,21 @@ func (e *RulePolicyEvaluator) EvaluateRule(ctx context.Context, rule *suppressio
 	requester := rule.RequestedBy()
 	return approvalpolicy.Evaluate(op.policy, approvalpolicy.Request{
 		Kind: suppression.KindOf(rule.SuppressionType()), Facts: approvalpolicy.WorstFacts(facts),
-		RequesterID: requester, AssetOwners: owners, Approvers: cands,
+		RequesterID: requester, AssetOwners: owners, Approvers: cands, Editors: editors,
 		SecurityPoolConfigured: op.poolConfigured,
 		FPLevel:                op.fpLevel, AcceptLevel: op.acceptLevel,
 		RequesterCanApprove: !requester.IsZero() && containsApprover(approvers, requester),
 		AutomationMade:      requester.IsZero() || rule.RequestedByActor() != "",
 	}), nil
+}
+
+// RuleNeeds is what the organization asks of the approval of a rule now.
+func (e *RulePolicyEvaluator) RuleNeeds(ctx context.Context, tenantID shared.ID) (*approvalpolicy.RuleNeeds, error) {
+	op, err := e.svc.orgApprovalPolicy(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	return &approvalpolicy.RuleNeeds{Policy: op.policy, FPLevel: op.fpLevel, AcceptLevel: op.acceptLevel}, nil
 }
 
 // containsApprover reports whether id is among the members who may approve

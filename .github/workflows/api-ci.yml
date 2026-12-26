@@ -8,7 +8,8 @@ name: API CI
 #
 # Two tiers (`changes` decides; the `full` output of .github/scripts/changed.sh):
 #   fast            pull_request. `API static checks` (one job: every short gate
-#                   and the linters as steps) + `Unit tests (changed packages)`:
+#                   as steps) + `API lint` (vet, staticcheck, golangci-lint)
+#                   + `Unit tests (changed packages)`:
 #                   the packages the PR changed and everything that imports
 #                   them, without a database (.github/scripts/go-affected.sh).
 #                   The Postgres-backed suite does NOT run on a PR: the merge
@@ -202,13 +203,13 @@ jobs:
     needs: changes
     if: needs.changes.outputs.api == 'true'
     runs-on: ${{ (github.event_name == 'merge_group' && (vars.CI_RUNNER_MERGE || needs.changes.outputs.pool || 'ubuntu-latest')) || ((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (vars.CI_RUNNER_HEAVY || needs.changes.outputs.pool)) || 'ubuntu-latest' }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0 # base branch for the migration diff and golangci --new-from-rev
+          fetch-depth: 0 # base branch for the migration diff
 
       # security-lint.sh expects <root>/{server,agent,sdk-go}. The monorepo root
       # already has server/; the two siblings are checked out next to it.
@@ -235,22 +236,6 @@ jobs:
       - name: Go caches
         id: gocache
         uses: ./.github/actions/go-cache
-
-      # The analysis caches of golangci-lint, and the installed staticcheck
-      # binary (its version is in the key), so a run only re-analyses what
-      # changed. A cache is a speed-up only: a miss runs the same checks.
-      - name: Cache lint tools
-        # A self-hosted runner keeps these on its own disk between jobs.
-        if: runner.environment == 'github-hosted'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cache/golangci-lint
-            ~/go/bin/staticcheck
-          key: lint-${{ runner.os }}-${{ hashFiles('server/go.sum', 'server/.golangci.yml', 'server/Makefile') }}-${{ github.sha }}
-          restore-keys: |
-            lint-${{ runner.os }}-${{ hashFiles('server/go.sum', 'server/.golangci.yml', 'server/Makefile') }}-
-            lint-${{ runner.os }}-
 
       - name: Fetch base branch
         if: github.event_name == 'pull_request'
@@ -500,9 +485,67 @@ jobs:
           bash ../.github/scripts/go-shard.test.sh
           bash ../.github/scripts/go-affected.test.sh
 
-      # vet, staticcheck and golangci-lint: steps of this job (one runner, one
-      # checkout, one setup-go) rather than a job of their own. The test shards
-      # take longer, so this adds no wall time.
+      - name: Fail fast
+        if: failure()
+        uses: ./.github/actions/fail-fast
+
+  # go vet, staticcheck and golangci-lint. A job of their own, next to
+  # `API static checks`: they took 6 to 10 minutes of its 19 to 23.
+  # `API CI OK` requires both.
+  lint:
+    name: API lint
+    # Read rights only, and on purpose no fail-fast step: cancelling runs needs
+    # actions: write, and this job runs the pull request's code. A lint failure
+    # is rare in the merge queue, so the group's other jobs may run to their end.
+    permissions:
+      contents: read
+      packages: read
+    needs: changes
+    if: needs.changes.outputs.api == 'true'
+    runs-on: ${{ (github.event_name == 'merge_group' && (vars.CI_RUNNER_MERGE || needs.changes.outputs.pool || 'ubuntu-latest')) || ((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (vars.CI_RUNNER_HEAVY || needs.changes.outputs.pool)) || 'ubuntu-latest' }}
+    timeout-minutes: 45
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # base branch for golangci --new-from-rev
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: server/go.mod
+          cache: false # ./.github/actions/go-cache restores; only warm-cache saves
+      - name: Go caches
+        id: gocache
+        uses: ./.github/actions/go-cache
+
+      # The analysis caches of golangci-lint, and the installed staticcheck
+      # binary (its version is in the key), so a run only re-analyses what
+      # changed. A cache is a speed-up only: a miss runs the same checks.
+      - name: Cache lint tools
+        # A self-hosted runner keeps these on its own disk between jobs.
+        if: runner.environment == 'github-hosted'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/golangci-lint
+            ~/go/bin/staticcheck
+          key: lint-${{ runner.os }}-${{ hashFiles('server/go.sum', 'server/.golangci.yml', 'server/Makefile') }}-${{ github.sha }}
+          restore-keys: |
+            lint-${{ runner.os }}-${{ hashFiles('server/go.sum', 'server/.golangci.yml', 'server/Makefile') }}-
+            lint-${{ runner.os }}-
+
+      - name: Fetch base branch
+        if: github.event_name == 'pull_request'
+        run: git fetch --no-tags origin "${GITHUB_BASE_REF}"
+
+      # The linters read the same tree as the other jobs of this run.
+      - name: Renumber this PR's clashing migrations (this run only)
+        if: github.event_name == 'pull_request'
+        working-directory: .
+        run: bash .github/scripts/pr-migration-renumber.sh
+
       - name: Lint (go vet)
         run: go vet ./...
 
@@ -531,9 +574,6 @@ jobs:
           base="$(bash ../.github/scripts/pr-base-commit.sh "origin/${GITHUB_BASE_REF}")"
           base="$(bash ../.github/scripts/effective-base.sh api "$base")"
           make lint-new BASE_REF="$base"
-      - name: Fail fast
-        if: failure()
-        uses: ./.github/actions/fail-fast
 
   # The OpenAPI spec, generated once and handed to the test shards (each shard
   # generated it: ~2 runner-minutes per shard, and in the queue nothing is
@@ -1388,7 +1428,7 @@ jobs:
   api-ok:
     name: API CI OK
     if: always()
-    needs: [changes, static, unit, webreads, test, pg18, schema, dbtests, binaries]
+    needs: [changes, static, lint, unit, webreads, test, pg18, schema, dbtests, binaries]
     runs-on: ${{ (github.event_name == 'merge_group' && (vars.CI_RUNNER_MERGE || 'ubuntu-latest')) || ((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER_LIGHT) || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
@@ -1429,7 +1469,7 @@ jobs:
           if [ "$API" = true ]; then
             # Fast tier (a pull request): the unit tests of the changed packages.
             # Full tier: the Postgres suite. The merge queue is authoritative.
-            if [ "$FULL" = true ]; then required="changes static test"; else required="changes static unit"; fi
+            if [ "$FULL" = true ]; then required="changes static lint test"; else required="changes static lint unit"; fi
             if [ "$FULL" = true ] || [ "$MIGRATIONS" = true ]; then required="$required pg18"; fi
             if [ "$FULL" != true ] && [ "$SCHEMA" = true ] && [ "$EVENT" = pull_request ]; then required="$required schema"; fi
             if [ "$FULL" != true ] && [ "$DB" = true ] && [ "$EVENT" = pull_request ]; then required="$required dbtests"; fi

@@ -61,6 +61,10 @@ type ToolLabel struct {
 	// run proves fixed only what it scanned (coverage_close.go). Empty for a
 	// run recorded before sources were kept: such a tool closes nothing.
 	Sources []string `json:"sources,omitempty"`
+	// Stated: every report of the tool named the one technique it ran, so
+	// Sources is all the tool did. Without it Sources is a guess from the
+	// tool's name, and a capability that is not in it is not known.
+	Stated bool `json:"stated,omitempty"`
 	// Content are the content releases the tool ran with (rule packs), as
 	// its reports declared them. A run whose rules are not those of the
 	// finding's last sighting does not close it.
@@ -378,6 +382,7 @@ func SanitizeTools(in []ToolLabel) []ToolLabel {
 	byName := map[string]string{}
 	sources := map[string]map[string]bool{}
 	content := map[string][]ToolContent{}
+	stated := map[string]bool{}
 	for _, t := range in {
 		name := sanitizeToolName(t.Name)
 		if name == "" {
@@ -385,6 +390,11 @@ func SanitizeTools(in []ToolLabel) []ToolLabel {
 		}
 		if _, seen := byName[name]; !seen && len(byName) >= MaxToolsPerRun {
 			continue
+		}
+		if _, seen := byName[name]; seen {
+			stated[name] = stated[name] && t.Stated // one silent report is enough not to know
+		} else {
+			stated[name] = t.Stated
 		}
 		byName[name] = sensor.NormalizeVersion(t.Version)
 		// Sources are a union: every report of the tool adds what it scanned.
@@ -410,7 +420,7 @@ func SanitizeTools(in []ToolLabel) []ToolLabel {
 	}
 	out := make([]ToolLabel, 0, len(byName))
 	for n, v := range byName {
-		l := ToolLabel{Name: n, Version: v, Content: content[n]}
+		l := ToolLabel{Name: n, Version: v, Content: content[n], Stated: stated[n]}
 		for src := range sources[n] {
 			l.Sources = append(l.Sources, src)
 		}

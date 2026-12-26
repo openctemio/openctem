@@ -313,7 +313,7 @@ export function FindingApprovalsForm({
         <SettingsSummaryRow
           id="suppression-rules"
           {...row('suppression-rules')}
-          summary={suppressionRuleSummary(t, summaryInput)}
+          summary={suppressionRuleSummary(t, savedLevels, summaryInput)}
         />
         {after}
         <SettingsBlock>

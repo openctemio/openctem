@@ -34,7 +34,7 @@ type InvitationMailer interface {
 	// CanDeliver reports whether mail can be sent at all.
 	CanDeliver(ctx context.Context) bool
 	// SetupURL is the page where the token is used to choose a password.
-	SetupURL(token string) string
+	SetupURL(token, email string) string
 	// SendAdminInvitation emails the link to the new administrator.
 	SendAdminInvitation(ctx context.Context, email, name, token string, expiresIn time.Duration) error
 }

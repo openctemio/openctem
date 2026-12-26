@@ -18,6 +18,7 @@ const base = {
 }
 let settings: Record<string, unknown> = { ...base }
 let reason: string | undefined
+let platformConfigured = true
 let limit = 0
 let used = 0
 const update = vi.fn()
@@ -63,6 +64,7 @@ vi.mock('@/features/ai-triage/api/use-ai-triage-api', () => ({
     data: {
       isEnabled: !reason,
       reason,
+      platformConfigured,
       provider: 'claude',
       model: 'm',
       monthlyTokenLimit: limit,
@@ -79,7 +81,8 @@ describe('Settings > AI', () => {
     canEdit = true
     settings = { ...base }
     reason = 'not_enabled'
-    perms = ['ai_knowledge:read', 'audit:read']
+    platformConfigured = true
+    perms = ['ai_knowledge:read', 'audit:read', 'ai_triage:trigger']
     limit = 0
     used = 0
     window.history.replaceState(null, '', '/settings/ai')
@@ -120,10 +123,61 @@ describe('Settings > AI', () => {
     expect(screen.getByText(/Only owners and administrators/)).toBeInTheDocument()
   })
 
-  it('warns when no AI provider is set up', () => {
-    reason = 'platform_not_configured'
-    render(<AISettingsPage />)
-    expect(screen.getByText('No AI provider is set up yet')).toBeInTheDocument()
+  describe('says why the AI triage button is missing', () => {
+    const title = 'AI triage button is not shown'
+    const on = { ...base, enabled: true, enabled_at: '2026-10-19T00:00:00Z' }
+
+    it('names both reasons when AI is off and no provider is set up', () => {
+      platformConfigured = false
+      render(<AISettingsPage />)
+      const notice = screen.getByRole('status', { name: title })
+      expect(notice).toHaveTextContent('AI triage is off. Turn it on below.')
+      expect(notice).toHaveTextContent('No AI provider is set up.')
+      expect(screen.getByRole('button', { name: /Source/ })).toHaveTextContent('Not set up')
+      expect(screen.getByRole('button', { name: /Source/ })).not.toHaveTextContent('Platform AI')
+    })
+
+    it.each([
+      ['platform_not_configured', { ...on }, /No AI provider is set up\./],
+      ['own_provider_not_allowed', { ...on, source: 'own' }, /does not allow own providers/],
+      ['own_provider_not_configured', { ...on, source: 'own' }, /not set up completely/],
+      ['budget_exhausted', { ...on }, /allowance is used up/],
+      ['not_enabled', { ...on, source: 'off' }, /AI source is Off/],
+    ])('%s', (why, saved, text) => {
+      reason = why
+      platformConfigured = why !== 'platform_not_configured'
+      settings = saved
+      render(<AISettingsPage />)
+      const notice = screen.getByRole('status', { name: title })
+      expect(notice).toHaveTextContent(text)
+      expect(notice).not.toHaveTextContent('AI triage is off.')
+    })
+
+    it('tells a reader who turns it on', () => {
+      canEdit = false
+      render(<AISettingsPage />)
+      expect(screen.getByRole('status', { name: title })).toHaveTextContent(
+        'AI triage is off. An owner or administrator turns it on.'
+      )
+    })
+
+    it('says so when only the own role is missing it', () => {
+      settings = on
+      reason = undefined
+      perms = []
+      render(<AISettingsPage />)
+      expect(screen.getByRole('status', { name: title })).toHaveTextContent(
+        'Your role does not include starting AI triage.'
+      )
+    })
+
+    it('is silent when the button is there', () => {
+      settings = on
+      reason = undefined
+      render(<AISettingsPage />)
+      expect(screen.queryByText(title)).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /Source/ })).toHaveTextContent('Platform AI')
+    })
   })
 
   it('sums the state up in a strip whose tiles open the tab that changes it', async () => {

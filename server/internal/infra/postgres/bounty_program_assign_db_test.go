@@ -124,7 +124,7 @@ func TestProgramAssignment_DataScope(t *testing.T) {
 
 	// Pausing the program takes access away on the next pass.
 	acme.Status = bountyprogram.StatusPaused
-	if err := repo.SetStatus(ctx, acme, scope.StatusInactive); err != nil {
+	if err := repo.SetStatus(ctx, acme, scope.StatusInactive, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := repo.AssignProgramAssets(ctx, tenant, acme.ID); err != nil {

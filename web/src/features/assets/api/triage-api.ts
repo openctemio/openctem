@@ -8,7 +8,7 @@
 import { post } from '@/lib/api/client'
 
 export interface ExclusionItem {
-  exclusion_type: 'domain' | 'subdomain' | 'ip_address' | 'ip_range' | 'cidr'
+  exclusion_type: 'domain' | 'subdomain' | 'ip_address' | 'ip_range' | 'cidr' | 'url'
   pattern: string
 }
 
@@ -18,13 +18,24 @@ export interface ExclusionPreviewItem extends ExclusionItem {
   sample: string[]
   /** Open findings on those assets: what a permanent not_ours or retired exclusion closes. */
   open_findings?: number
-  /** Of those, critical, P0 or KEV: closing them needs `confirmCritical`. */
+  /** Of those, kept open by a person. */
+  kept_open_findings?: number
+  /** Of the open findings, critical, P0 or KEV: closing them needs `confirmCritical`. */
   critical_findings?: number
   /** Limited data access and not an exact hostname or IP: a closing rule needs full data access. */
   closing_needs_full_access?: boolean
+  /** As such a rule it waits for approval by somebody with access to all assets. */
+  closing_waits?: boolean
   /** Address, range or CIDR: names resolving to a dedicated address inside it that it also stops scanning. */
   resolving_names?: number
   resolving_sample?: string[]
+  /** Name or repository: more assets it leaves out, renamed from it, merged with it or recording it. Not in `matched`. */
+  other_names?: number
+  other_names_sample?: string[]
+  /** A URL of a whole site: web tools leave out everything on its host, `site_targets` more assets than `matched`. */
+  whole_site?: boolean
+  site_targets?: number
+  site_targets_sample?: string[]
   /** A provider's shared front end: only the address is excluded and names served through it keep being scanned. */
   edge?: { class: string; provider: string; address?: string }
   names_unaffected?: boolean
@@ -37,6 +48,8 @@ export interface ExclusionResult extends ExclusionItem {
   result: 'created' | 'exists' | 'refused'
   id?: string
   status?: string
+  /** It waits for approval by somebody with access to all assets. */
+  needs_full_access?: boolean
   code?: string
   message?: string
 }
@@ -121,6 +134,13 @@ export function decideAttribution(assetIds: string[], state: 'rejected' | 'autom
 
 /** Most assets one status change takes. */
 export const MAX_BULK_STATUS = 100
+
+/** Archived or retired assets that were seen again stay hidden (at most 100). */
+export function keepAssetsHidden(assetIds: string[]) {
+  return post<{ updated: number; failed: number }>('/api/v1/assets/bulk/keep-hidden', {
+    asset_ids: assetIds.slice(0, MAX_BULK_STATUS),
+  })
+}
 
 export function setAssetsStatus(assetIds: string[], status: 'active' | 'archived') {
   return post<{ updated: number; failed: number }>('/api/v1/assets/bulk/status', {

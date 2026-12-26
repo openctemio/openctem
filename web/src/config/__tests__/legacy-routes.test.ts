@@ -42,6 +42,8 @@ function pageExists(path: string): boolean {
   return walk(APP, segs)
 }
 
+const SAMPLE_ID = '11111111-2222-4333-8444-555555555555'
+
 const applyRule = applyLegacyRoute
 const redirectOnce = (url: string) => resolveLegacyRoute(url)
 
@@ -50,7 +52,7 @@ function sampleSource(r: LegacyRouteRedirect): string {
   const path =
     '/' +
     splitSource(r.source.replace('/:path*', ''))
-      .map((seg) => (seg.startsWith(':') ? 'sample1' : seg))
+      .map((seg) => (!seg.startsWith(':') ? seg : seg.includes('{36}') ? SAMPLE_ID : 'sample1'))
       .join('/')
   const q = new URLSearchParams()
   for (const h of r.has ?? []) q.set(h.key, h.value ?? 'x')
@@ -257,5 +259,14 @@ describe('the Ticket field mapping list moved into Ticketing', () => {
   it('the old list is no page and no chain', () => {
     expect(hasOwnPage('/settings/integrations/ticketing/mappings')).toBe(false)
     expect(pageExists('/settings/integrations/ticketing')).toBe(true)
+  })
+
+  it('opens what stored alerts linked to at addresses without a page', () => {
+    expect(redirectOnce(`/exposures/${SAMPLE_ID}?org=o1`)).toBe(
+      `/exposures?exposure=${SAMPLE_ID}&org=o1`
+    )
+    expect(redirectOnce('/exposures/secrets')).toBeNull()
+    expect(redirectOnce('/settings/scanning/ci')).toBe('/ci-cd?tab=connections&refused=1')
+    expect(redirectOnce('/settings/closing-findings')).toBe('/settings/finding-lifecycle')
   })
 })

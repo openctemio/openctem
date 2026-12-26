@@ -12,6 +12,9 @@ import (
 	"github.com/openctemio/openctem/server/pkg/crypto"
 	"github.com/openctemio/openctem/server/pkg/domain/durablejob"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	tenantdom "github.com/openctemio/openctem/server/pkg/domain/tenant"
+	"github.com/openctemio/openctem/server/pkg/email"
+	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 // Handlers of the durable jobs (server/docs/architecture/durable-jobs.md). The
@@ -116,10 +119,45 @@ type InvitationSender interface {
 	SendTeamInvitationEmail(ctx context.Context, recipientEmail, inviterName, teamName, token string, expiresIn time.Duration, tenantID ...string) error
 }
 
+// InvitationMailRecorder records that the mail server accepted the e-mail of
+// an invitation, only while the invitation still has the token that was mailed.
+type InvitationMailRecorder interface {
+	RecordInvitationMailAccepted(ctx context.Context, tenantID, invitationID shared.ID, tokenHash string) error
+}
+
+// reasonedError puts the reason an organization may see in front of the error
+// text, which is stored with the job (docs/specs/invitation-mail-result.md).
+type reasonedError struct {
+	reason tenantdom.InvitationMailReason
+	err    error
+}
+
+func (e reasonedError) Error() string { return e.reason.Tag(e.err.Error()) }
+func (e reasonedError) Unwrap() error { return e.err }
+
+// invitationMailReason collapses why a send failed. An unknown server name and
+// an address the platform may not connect to are one answer on purpose: the
+// organization chooses the server and could otherwise explore the network.
+func invitationMailReason(err error) tenantdom.InvitationMailReason {
+	switch email.ClassifySendError(err) {
+	case email.ReasonHostNotFound, email.ReasonHostRejected, email.ReasonConnectFailed, email.ReasonTimeout:
+		return tenantdom.InvitationMailUnreachable
+	case email.ReasonAuthFailed, email.ReasonAuthRequired, email.ReasonAuthNeedsTLS, email.ReasonAuthNotOffered, email.ReasonAuthMethod:
+		return tenantdom.InvitationMailSignInRefused
+	case email.ReasonUnknownAuthority, email.ReasonHostnameMismatch, email.ReasonCertInvalid, email.ReasonTLSFailed:
+		return tenantdom.InvitationMailCertificate
+	case email.ReasonSenderRejected, email.ReasonRelayDenied:
+		return tenantdom.InvitationMailMessageRefused
+	}
+	return tenantdom.InvitationMailFailed
+}
+
 // InvitationEmailHandler runs an invitation_email job: it opens the sealed
-// payload and sends the e-mail through the tenant's SMTP (or the platform's).
-// An expired invitation or an unreadable payload is not retried.
-func InvitationEmailHandler(sender InvitationSender, enc crypto.Encryptor) func(context.Context, durablejob.Claimed) error {
+// payload, sends the e-mail through the tenant's SMTP (or the platform's) and
+// records that the mail server accepted it. An expired invitation or an
+// unreadable payload is not retried; without a mail server nothing is sent and
+// nothing is recorded.
+func InvitationEmailHandler(sender InvitationSender, enc crypto.Encryptor, rec InvitationMailRecorder, log *logger.Logger) func(context.Context, durablejob.Claimed) error {
 	return func(ctx context.Context, j durablejob.Claimed) error {
 		plain, err := enc.DecryptString(j.Payload)
 		if err != nil {
@@ -133,6 +171,18 @@ func InvitationEmailHandler(sender InvitationSender, enc crypto.Encryptor) func(
 		if left <= 0 {
 			return permanentError{errors.New("invitation expired before its e-mail was sent")}
 		}
-		return sender.SendTeamInvitationEmail(ctx, p.RecipientEmail, p.InviterName, p.TeamName, p.Token, left, j.TenantID.String())
+		err = sender.SendTeamInvitationEmail(ctx, p.RecipientEmail, p.InviterName, p.TeamName, p.Token, left, j.TenantID.String())
+		if errors.Is(err, email.ErrNotConfigured) {
+			return nil
+		}
+		if err != nil {
+			return reasonedError{reason: invitationMailReason(err), err: err}
+		}
+		if err := rec.RecordInvitationMailAccepted(ctx, j.TenantID, j.SubjectID, crypto.HashToken(p.Token)); err != nil {
+			// The mail left. A retry would mail it twice, so the result stays
+			// "not known".
+			log.Error("invitation e-mail was accepted but not recorded", "invitation_id", j.SubjectID.String(), "error", err)
+		}
+		return nil
 	}
 }

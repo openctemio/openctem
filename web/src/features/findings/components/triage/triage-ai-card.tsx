@@ -12,6 +12,7 @@
 import { Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
+import { AnswerBody } from '@/features/ai-checks/components/answer-panel'
 import { useTriageResult } from '@/features/ai-triage/api'
 import { FailedTriageNotice } from '@/features/ai-triage/components/failed-triage-notice'
 import { shownTriage } from '@/features/ai-triage/lib/last-answer'
@@ -51,7 +52,10 @@ export function TriageAiCard({
     ) : null
   }
   const fpLikelihood = data.falsePositiveLikelihood ?? 0
-  const suggestsFp = fpLikelihood >= AI_FP_SUGGESTION_MIN
+  // The answer decides where there is one; older results have only a likelihood.
+  const suggestsFp = data.answer
+    ? data.answer.verdict === 'likely_false_positive'
+    : fpLikelihood >= AI_FP_SUGGESTION_MIN
   const note = toDisplayText(data.falsePositiveReason || data.summary || '', 2000)
   return (
     <section
@@ -77,18 +81,22 @@ export function TriageAiCard({
           {toDisplayText(data.summary, 1000)}
         </p>
       )}
-      <p className="text-sm font-medium">
-        {suggestsFp
-          ? t(
-              'findings.triageMode.ai.suggestsFp',
-              'Suggests: request false positive ({likelihood}% likely).',
-              { likelihood: Math.round(fpLikelihood * 100) }
-            )
-          : t(
-              'findings.triageMode.ai.suggestsReal',
-              'Suggests: likely real. Confirm if you agree.'
-            )}
-      </p>
+      {data.answer ? (
+        <AnswerBody answer={data.answer} />
+      ) : (
+        <p className="text-sm font-medium">
+          {suggestsFp
+            ? t(
+                'findings.triageMode.ai.suggestsFp',
+                'Suggests: request false positive ({likelihood}% likely).',
+                { likelihood: Math.round(fpLikelihood * 100) }
+              )
+            : t(
+                'findings.triageMode.ai.suggestsReal',
+                'Suggests: likely real. Confirm if you agree.'
+              )}
+        </p>
+      )}
       {data.notFiled && (
         <p className="text-sm text-muted-foreground">{notFiledMessage(t, data.notFiled)}</p>
       )}

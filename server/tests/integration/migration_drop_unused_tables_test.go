@@ -31,8 +31,8 @@ func TestMigrationDropUnusedTables(t *testing.T) {
 				t.Errorf("%s: %s exists = %v, want %v", when, table, !there, there)
 			}
 		}
-		// The previous server version still moves the rows of this table when it
-		// merges assets, so it must outlive this migration.
+		// Servers up to v0.36.3 still move the rows of this table when they
+		// merge assets, so it must outlive this migration.
 		if !exists("exposures") {
 			t.Errorf("%s: exposures is gone", when)
 		}
