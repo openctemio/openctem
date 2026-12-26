@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -42,6 +43,28 @@ func TestGetGuide_ReturnsTheWholeSkill(t *testing.T) {
 		if got.Name != s.Name || got.Version != s.Version || got.Guide != s.Guide.String() || len(got.Guide) < 3000 {
 			t.Errorf("%s: got %q %q with %d of %d characters", s.Name, got.Name, got.Version, len(got.Guide), len(s.Guide.String()))
 		}
+	}
+}
+
+func TestGetGuide_Schema(t *testing.T) {
+	names := []any{}
+	for _, s := range skillpack.Default.Skills {
+		names = append(names, s.Name)
+	}
+	want := map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"name": map[string]any{
+				"type": "string", "enum": names, "description": "the guide to read; leave it out for the list",
+			},
+		},
+	}
+	var got map[string]any
+	if err := json.Unmarshal(guideSchema(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(names) == 0 || !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v, want %v", got, want)
 	}
 }
 
