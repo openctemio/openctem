@@ -1,4 +1,6 @@
 {
+  "serverText.ai_access.choose.body": "{count} người đã dùng AI trong 30 ngày qua. Bây giờ chưa ai dùng được cho đến khi bạn chọn.",
+  "serverText.ai_access.choose.title": "Chọn ai được dùng AI",
   "serverText.ai_check.finished.body": "Xem các nhóm kết quả và quyết định.",
   "serverText.ai_check.finished.title": "AI đã kiểm tra xong",
   "serverText.ai_check.goes_on.body": "Kết nối tới mô hình đã hoạt động trở lại.",

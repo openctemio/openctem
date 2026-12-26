@@ -89,7 +89,7 @@ export function AITriageButton({
 
   // Check if AI is actually configured (LLM provider set up)
   const { data: aiConfig, isLoading: isLoadingConfig, mutate: mutateConfig } = useAIConfig()
-  const isAIAvailable = aiConfig?.isEnabled === true
+  const isAIAvailable = aiConfig?.isEnabled === true && aiConfig.yourRole !== 'none'
 
   const { trigger: requestTriage } = useRequestTriage(findingId)
 
@@ -285,7 +285,11 @@ export function AITriageButton({
     } catch (error) {
       const code = error instanceof ApiClientError ? error.code : undefined
       // AI became unavailable since the page loaded: show the new state.
-      if (code === 'AI_DISABLED' || code === 'AI_PLATFORM_NOT_CONFIGURED') {
+      if (
+        code === 'AI_DISABLED' ||
+        code === 'AI_PLATFORM_NOT_CONFIGURED' ||
+        code === 'AI_ACCESS_REQUIRED'
+      ) {
         void mutateConfig()
       }
       toast.error(t('findings.aiTriage.toast.notStarted', 'AI analysis did not start'), {

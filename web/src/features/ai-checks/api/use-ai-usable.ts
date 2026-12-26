@@ -1,7 +1,8 @@
 'use client'
 
 /**
- * Whether this organization can use AI now, for the places that offer it.
+ * Whether this person can use AI now (the organization has it set up and they
+ * are on the list of who can), for the places that offer it.
  * The server decides again when the work is given. The answer comes with the
  * session bootstrap, so a page that offers AI sends no request for it.
  */
@@ -15,7 +16,13 @@ const usable = (c?: AIConfig) => c?.isEnabled === true || c?.reason === 'budget_
 export function useAIUsable(): boolean {
   const moduleOn = useModuleEnabled('ai_triage')
   const { data } = useAIConfig(undefined, moduleOn)
-  return moduleOn && usable(data)
+  return moduleOn && usable(data) && data?.yourRole !== 'none'
+}
+
+/** AI is set up, and this person is not on the list of who can use it. */
+export function useNoAIAccess(): boolean {
+  const { data } = useAIConfig()
+  return usable(data) && data?.yourRole === 'none'
 }
 
 /** The setup was read, and AI cannot be used with it. */

@@ -139,18 +139,18 @@ type AIAccessList struct {
 	People int `json:"people"`
 }
 
-func aiAccessFilter(search, kind, role string) (aiaccess.Filter, error) {
+func aiAccessFilter(search, kind, role string) (aiaccess.Filter, *apierror.Error) {
 	f := aiaccess.Filter{Search: strings.TrimSpace(search), Kind: aiaccess.Kind(kind)}
 	if len([]rune(f.Search)) > maxAIAccessSearch {
-		return f, errors.New("The search is too long") //nolint:staticcheck // shown to people as it is
+		return f, apierror.BadRequest("The search is too long")
 	}
 	if kind != "" && f.Kind != aiaccess.KindPerson && f.Kind != aiaccess.KindGroup {
-		return f, errors.New("Invalid kind: use person or group") //nolint:staticcheck // shown to people as it is
+		return f, apierror.BadRequest("Invalid kind: use person or group")
 	}
 	if role != "" {
 		l, err := aiaccess.ParseLevel(role)
 		if err != nil {
-			return f, errors.New("Invalid role: use use or work") //nolint:staticcheck // shown to people as it is
+			return f, apierror.BadRequest("Invalid role: use use or work")
 		}
 		f.Level = l
 	}
@@ -178,9 +178,9 @@ func (h *AIAccessHandler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	f, err := aiAccessFilter(q.Get("search"), q.Get("kind"), q.Get("role"))
-	if err != nil {
-		apierror.BadRequest(err.Error()).WriteJSON(w)
+	f, bad := aiAccessFilter(q.Get("search"), q.Get("kind"), q.Get("role"))
+	if bad != nil {
+		bad.WriteJSON(w)
 		return
 	}
 	f.Limit, f.Offset = paging.Limit(), paging.Offset()
@@ -245,9 +245,9 @@ type AIAccessCandidates struct {
 // @Failure      403  {object}  apierror.Error
 // @Router       /organization/settings/ai/access/candidates [get]
 func (h *AIAccessHandler) Candidates(w http.ResponseWriter, r *http.Request) {
-	f, err := aiAccessFilter(r.URL.Query().Get("search"), "", "")
-	if err != nil {
-		apierror.BadRequest(err.Error()).WriteJSON(w)
+	f, bad := aiAccessFilter(r.URL.Query().Get("search"), "", "")
+	if bad != nil {
+		bad.WriteJSON(w)
 		return
 	}
 	tenant, err := shared.IDFromString(middleware.MustGetTenantID(r.Context()))
@@ -369,9 +369,9 @@ func (h *AIAccessHandler) Change(w http.ResponseWriter, r *http.Request) {
 		in.Level = l
 	}
 	if req.Matching != nil {
-		f, err := aiAccessFilter(req.Matching.Search, req.Matching.Kind, req.Matching.Role)
-		if err != nil {
-			apierror.BadRequest(err.Error()).WriteJSON(w)
+		f, bad := aiAccessFilter(req.Matching.Search, req.Matching.Kind, req.Matching.Role)
+		if bad != nil {
+			bad.WriteJSON(w)
 			return
 		}
 		in.Matching = &f
@@ -403,14 +403,14 @@ type AIAccessOwn struct {
 	Ask []string `json:"ask,omitempty"`
 }
 
-// Own handles GET /api/v1/ai/access
+// Own handles GET /api/v1/me/ai-access
 // @Summary      See whether you can use AI
 // @Description  How far the caller may use AI in this organization, and, when not at all, who can give it.
 // @Tags         AI Settings
 // @Produce      json
 // @Security     BearerAuth
 // @Success      200  {object}  AIAccessOwn
-// @Router       /ai/access [get]
+// @Router       /me/ai-access [get]
 func (h *AIAccessHandler) Own(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	tenant, err := shared.IDFromString(middleware.MustGetTenantID(ctx))
@@ -437,16 +437,10 @@ func (h *AIAccessHandler) Own(w http.ResponseWriter, r *http.Request) {
 
 func (h *AIAccessHandler) fail(w http.ResponseWriter, err error) {
 	var moved *aiaccessapp.MovedError
-	switch {
-	case errors.As(err, &moved):
+	if errors.As(err, &moved) {
 		apierror.New(http.StatusConflict, aiErrAccessMoved, "The list has changed meanwhile. Check it and choose again.").
 			WithDetails(AIAccessCountDetails{Found: moved.Now}).WriteJSON(w)
-	case errors.Is(err, shared.ErrNotFound):
-		apierror.NotFound("Person or group").WriteJSON(w)
-	case errors.Is(err, shared.ErrValidation):
-		apierror.BadRequest("Choose between 1 and 1,000 people and groups").WriteJSON(w)
-	default:
-		h.logger.Error("who can use AI", "error", err)
-		apierror.InternalServerError("Who can use AI could not be read or changed. Try again.").WriteJSON(w)
+		return
 	}
+	apierror.WriteServiceError(w, h.logger, err, "Person or group")
 }

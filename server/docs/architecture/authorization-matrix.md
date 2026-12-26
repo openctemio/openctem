@@ -3058,7 +3058,7 @@ gate reads the role a person holds, never the permission check they pass.
 |---|---|
 | `GET /organization/settings/ai/access`, `GET .../access/candidates`, `GET .../access/recent-users` | owner or administrator, `settings:read` and `members:read` |
 | `PATCH /organization/settings/ai/access` | owner or administrator, `settings:write` and `members:read`, step-up |
-| `GET /ai/access` | every member, about themselves |
+| `GET /me/ai-access` | every member, about themselves |
 
 ## Role templates
 

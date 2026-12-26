@@ -1,4 +1,6 @@
 {
+  "errors.AI_ACCESS_COUNT_CHANGED": "Danh sách vừa thay đổi nên chưa đổi gì. Hãy xem lại rồi chọn lại.",
+  "errors.AI_ACCESS_REQUIRED": "Bạn không có trong danh sách được dùng AI. Hãy hỏi quản trị viên của tổ chức.",
   "errors.AI_CHECK_NOT_AVAILABLE": "Tổ chức này chưa cài đặt hoặc đã tắt AI phân loại, nên lượt kiểm tra không hỏi được gì.",
   "errors.AI_CHECK_SETTINGS_CHANGED": "Cài đặt AI đã thay đổi. Ước tính đang được làm lại, hãy xem trước khi bắt đầu.",
   "errors.APPROVAL_REQUIRED": "Thay đổi này cần người phê duyệt. Hãy gửi yêu cầu phê duyệt.",

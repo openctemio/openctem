@@ -496,6 +496,7 @@ func TestQueueWorker_WaitsForAIAccess(t *testing.T) {
 		r.rights.noAI = map[shared.ID]bool{b: true}
 		w := r.replica(t.Context())
 		time.Sleep(25 * time.Hour)
+		synctest.Wait()
 		require.Equal(t, aitriagedom.TriageStatusPending, held.row.Status())
 		require.Equal(t, aitriagedom.WaitNoAIAccess, held.reasons[len(held.reasons)-1])
 		require.Equal(t, []shared.ID{b}, held.people, "they still ask for it")
@@ -523,6 +524,7 @@ func TestQueueWorker_AutomaticWorkCountsByItsPerson(t *testing.T) {
 		r.ai.s.SetOptIn(true, first.String(), time.Now())
 		w := r.replica(t.Context())
 		time.Sleep(25 * time.Hour)
+		synctest.Wait()
 		for _, x := range []*memRun{automation, automatic} {
 			require.Equal(t, aitriagedom.TriageStatusPending, x.row.Status())
 			require.Equal(t, aitriagedom.WaitNoAIAccess, x.reasons[len(x.reasons)-1])
@@ -532,6 +534,7 @@ func TestQueueWorker_AutomaticWorkCountsByItsPerson(t *testing.T) {
 		r.ai.s.AutoTriageBy = second.String()
 		r.ai.mu.Unlock()
 		time.Sleep(2 * time.Hour)
+		synctest.Wait()
 		require.Equal(t, aitriagedom.TriageStatusCompleted, automatic.row.Status())
 		require.Equal(t, aitriagedom.TriageStatusPending, automation.row.Status(), "it is not automatic triage")
 		r.rights.giveAI(owner)

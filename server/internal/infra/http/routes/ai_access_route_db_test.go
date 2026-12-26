@@ -123,7 +123,7 @@ func TestAIAccessRoutes_DB(t *testing.T) {
 	h := newChangeAuditHarness(t)
 	org, other := h.tenant(), h.tenant()
 	owner, admin, member, stranger := h.member(org, "owner"), h.member(org, "admin"), h.member(org, "member"), h.member(other, "admin")
-	const settings, own = "/api/v1/organization/settings/ai/access", "/api/v1/ai/access"
+	const settings, own = "/api/v1/organization/settings/ai/access", "/api/v1/me/ai-access"
 	finding, _ := h.scopedFinding(org)
 
 	// Nobody yet: owners and administrators are refused as everybody else, on

@@ -79,6 +79,8 @@ const REQUEST_ERRORS: Record<string, string> = {
     'AI is not set up on this installation. A platform administrator sets up the AI provider in the console.',
   AI_OWN_PROVIDER_NOT_ALLOWED:
     'The platform does not allow organizations to use their own AI provider. An organization administrator switches the AI source to the platform in Settings > AI.',
+  AI_ACCESS_REQUIRED:
+    'You are no longer on the list of people who can use AI. Ask an administrator of your organization.',
   AI_POLICY_RESTRICTED: FAILURES.ai_policy_restricted,
   AI_USE_CASE_OFF:
     'AI triage is turned off for this organization. An owner or administrator turns it on in Settings > AI > Use cases.',

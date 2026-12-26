@@ -159,6 +159,8 @@ export interface AIConfig {
   autoTriageSeverities?: string[]
   monthlyTokenLimit: number
   tokensUsedThisMonth: number
+  /** How far the caller may use AI: only people on the organization's list can. */
+  yourRole?: 'use' | 'work' | 'none'
 }
 
 /**

@@ -234,6 +234,7 @@ const (
 	noViewsPreset    = "a fixed preset of the Needs attention list (assets.attention holds its views)"
 	noViewsEntry     = "entry or account step outside the lists"
 	noViewsNoState   = "a list without filter, sort or search: a view would hold nothing"
+	noViewsOwners    = "for owners and administrators only: a view is gated by a permission, and none says that"
 	noViewsAccount   = "the member's own account page"
 	// noViewsPersonal: every view is gated by the read permission of its
 	// page's list, and these pages have none (any member opens them).
@@ -307,6 +308,7 @@ var PagesWithoutViews = map[string]string{
 
 	"/settings":                                  noViewsDashboard,
 	"/settings/ai":                               noViewsForm,
+	"/settings/ai/access":                        noViewsOwners,
 	"/settings/approvals":                        noViewsForm,
 	"/settings/asset-lifecycle":                  noViewsForm,
 	"/settings/branch-status":                    noViewsForm,

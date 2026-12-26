@@ -49,7 +49,7 @@ func registerAIAccessRoutes(router Router, h *handler.AIAccessHandler, authMiddl
 		r.GET("/recent-users", h.RecentUsers, middleware.RequireAdmin(), middleware.RequireAll(permission.SettingsRead, permission.MembersRead))
 		r.PATCH("/", h.Change, middleware.RequireAdmin(), middleware.RequireAll(permission.SettingsWrite, permission.MembersRead), requireStepUpSensitive())
 	}, tenant...)
-	router.Group("/api/v1/ai/access", func(r Router) {
+	router.Group("/api/v1/me/ai-access", func(r Router) {
 		r.GET("/", h.Own)
 	}, tenant...)
 }

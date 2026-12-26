@@ -20,6 +20,7 @@ import (
 	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	userdom "github.com/openctemio/openctem/server/pkg/domain/user"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -69,9 +70,14 @@ func TestAIRun_OutlivesTheRequestLimit_DB(t *testing.T) {
 	h.executor.SetBudget(tokens)
 	a := h.aiAgent("suggest")
 
+	owner, err := userdom.NewLocalUserWithID(shared.MustIDFromString(h.owner.id), "owner@example.com", "An")
+	if err != nil {
+		t.Fatal(err)
+	}
 	auth := func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			ctx := context.WithValue(r.Context(), middleware.UserIDKey, h.owner.id)
+			ctx = context.WithValue(ctx, middleware.LocalUserKey, owner)
 			ctx = context.WithValue(ctx, middleware.TenantIDKey, h.org)
 			ctx = context.WithValue(ctx, middleware.IsAdminKey, true)
 			ctx = context.WithValue(ctx, middleware.PermissionsKey,
@@ -110,6 +116,9 @@ func TestAIRun_OutlivesTheRequestLimit_DB(t *testing.T) {
 		tokens.used.Store(0)
 		f := h.findingFor(a, "medium")
 		rec := ask(context.Background(), f)
+		if len(model.asked) == 0 {
+			t.Fatalf("the model was not asked: %d %s", rec.Code, rec.Body)
+		}
 		<-model.asked
 		if status, used := ended(f); status != string(aidom.RunCompleted) || used != 120 {
 			t.Errorf("the run ended %s with %d tokens, want completed with 120", status, used)

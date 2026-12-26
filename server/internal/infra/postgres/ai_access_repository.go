@@ -260,7 +260,7 @@ func (r *AIAccessRepository) addWays(ctx context.Context, tenant shared.ID, entr
 		ids = append(ids, id.String())
 	}
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT v.user_id, g.id, g.name, ro.ai_level
+		SELECT v.user_id, g.id, g.name, COALESCE(ro.ai_level, '')
 		FROM v_user_role_grants v
 		JOIN roles ro ON ro.id = v.role_id AND ro.tenant_id = v.tenant_id AND ro.ai_level IS NOT NULL
 		JOIN groups g ON g.id = v.group_id AND g.tenant_id = v.tenant_id

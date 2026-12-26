@@ -144,7 +144,7 @@ func (s *Service) Change(ctx context.Context, actx auditapp.AuditContext, in Cha
 		}
 	}
 	if len(who) > aiaccess.MaxAtOnce {
-		return 0, fmt.Errorf("%w: at most %d at once", shared.ErrValidation, aiaccess.MaxAtOnce)
+		return 0, fmt.Errorf("%w: choose at most %d people and groups at once", shared.ErrValidation, aiaccess.MaxAtOnce)
 	}
 	if in.Matching != nil && len(who) != in.Expected {
 		return 0, &MovedError{Now: len(who)}

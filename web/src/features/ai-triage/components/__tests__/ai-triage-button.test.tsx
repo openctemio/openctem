@@ -68,6 +68,7 @@ describe('AITriageButton', () => {
     ['not opted in', { isEnabled: false, reason: 'not_enabled' as const }],
     ['no platform provider', { isEnabled: false, reason: 'platform_not_configured' as const }],
     ['allowance used up', { isEnabled: false, reason: 'budget_exhausted' as const }],
+    ['not on the list of who can use it', { isEnabled: true, yourRole: 'none' as const }],
   ])('renders nothing when the organization cannot use AI triage (%s)', (_n, cfg) => {
     config = cfg
     const { container } = render(<AITriageButton findingId="f1" />)

@@ -20,7 +20,8 @@ import { formatDateTime } from '@/lib/app-locale'
 import { Permission, useCanMutate, usePermissions } from '@/lib/permissions'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { useAIChecks } from '../api/use-ai-checks'
-import { useAINotSetUp } from '../api/use-ai-usable'
+import { useAINotSetUp, useNoAIAccess } from '../api/use-ai-usable'
+import { NoAIAccess } from '@/features/ai-access'
 import type { CheckListItem } from '../types'
 
 const STATE: Record<CheckListItem['state'], { tone: PillTone; text: string }> = {
@@ -49,6 +50,7 @@ function NoWork() {
   const { t } = useTranslation()
   const { can } = usePermissions()
   const notSetUp = useAINotSetUp()
+  const noAccess = useNoAIAccess()
   const mayChange = useCanMutate('PUT /api/v1/organization/settings/ai')
   // What the findings page asks for before it offers "Give to AI".
   const mayGive =
@@ -56,6 +58,7 @@ function NoWork() {
     can(Permission.FindingsWrite) &&
     can(Permission.FindingsBulkUpdate)
 
+  if (noAccess) return <NoAIAccess />
   if (notSetUp) {
     return (
       <QueueEmpty

@@ -61,6 +61,7 @@ ai_agent_owners.user_id
 ai_agents.attested_by
 ai_agents.created_by
 ai_agents.pause_reason
+ai_answer_looks.person_id
 ai_assistant_messages.sent_prompt
 ai_budget_limits.set_by
 ai_check_decisions.bulk_id
@@ -152,6 +153,7 @@ ai_runs.subject_row_version
 ai_runs.triggered_by
 ai_triage_budgets.block_threshold_pct
 ai_triage_budgets.warn_threshold_pct
+ai_triage_marks.responsible
 ai_triage_results.analysis_summary
 ai_triage_results.business_impact
 ai_triage_results.claimed_until
@@ -173,12 +175,14 @@ ai_triage_results.related_cves
 ai_triage_results.related_cwes
 ai_triage_results.remediation_steps
 ai_triage_results.requested_by
+ai_triage_results.responsible
 ai_triage_results.risk_score
 ai_triage_results.severity_assessment
 ai_triage_results.severity_justification
 ai_triage_results.started_at
 ai_triage_results.wait_reason
 ai_triage_verdicts.answered_by
+ai_triage_verdicts.asked_as
 ai_triage_verdicts.first_verdict
 ai_triage_verdicts.question_version
 ai_triage_verdicts.second
@@ -1733,6 +1737,7 @@ risk_snapshots.risk_score_avg
 risk_snapshots.risk_score_max
 risk_snapshots.risk_version
 risk_snapshots.sla_compliance_pct
+roles.ai_level
 roles.created_by
 roles.description
 roles.managed_group_id

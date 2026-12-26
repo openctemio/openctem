@@ -704,6 +704,11 @@ export const routePermissions: Record<string, RoutePermissionConfig> = {
     permission: Permission.TeamUpdate,
     module: Module.AITriage,
   },
+  // Who can use AI: the same people as above, whether they are on the list or not.
+  '/settings/ai/access': {
+    permission: Permission.TeamUpdate,
+    module: Module.AITriage,
+  },
   // MCP access is issued as API keys (oct_ keys).
   '/settings/mcp': {
     permission: Permission.ApiKeysRead,
