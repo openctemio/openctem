@@ -69,8 +69,8 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
 
 ## Data
 
-- `agent_ways`: organization, person (empty for the organization's own), kind of work or "all", way, who and when. Without a row
-  the default holds. No other migration.
+- Migration: none. The choice is part of the organization's settings, beside its policy for AI applications. An organization that
+  chose nothing stores nothing and has the default.
 
 ## Out of scope
 
