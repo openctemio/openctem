@@ -108,7 +108,7 @@ func groupFindingCounts(ctx context.Context, scope *shared.DataScope, scopeAt in
 	LEFT JOIN LATERAL (
 		SELECT COUNT(f.id) AS finding_count
 		FROM asset_group_members agm
-		INNER JOIN findings f ON f.asset_id = agm.asset_id AND f.tenant_id = ag.tenant_id AND NOT f.branch_only
+		INNER JOIN findings f ON f.asset_id = agm.asset_id AND f.tenant_id = ag.tenant_id AND NOT f.branch_only AND NOT f.asset_out_of_scope
 			AND ` + vulnerability.OpenStatusSQL("f.status") + ` AND ` + vulnerability.NotHeldSQL("f.verification_state") + `
 		WHERE agm.asset_group_id = ag.id AND ` + inScope("f.asset_id") + ` AND ` + findingViewerCond(ctx, "f", "$1", scope) + `
 	) fc ON TRUE`

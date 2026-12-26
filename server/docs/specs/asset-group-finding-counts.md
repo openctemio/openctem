@@ -64,7 +64,7 @@ shows "Findings counted 10 minutes ago" under the list's title.
 
 ## Out of scope
 
-- The number of members never scanned, which stays a live read.
+- The number of members never scanned, which the page reads in a request of its own.
 
 ## Tests
 

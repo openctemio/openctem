@@ -54,7 +54,8 @@ func (f *groupFactsFixture) asset(tenant shared.ID, name string) shared.ID {
 
 // newGroupFactsFixture: a group of two assets. `seen` has two scanner
 // findings, one held finding and one pentest finding; `unseen` has three
-// scanner findings. Another organization has findings of its own.
+// scanner findings. A third member is marked out of scope and has one finding.
+// Another organization has findings of its own.
 func newGroupFactsFixture(t *testing.T) *groupFactsFixture {
 	t.Helper()
 	db, ctx := openRegistryDB(t)
@@ -88,6 +89,11 @@ func newGroupFactsFixture(t *testing.T) *groupFactsFixture {
 		f.tenant.String(), camp.String(), f.member.String())
 	pentest := f.finding(f.tenant, f.seen, "pentest", "confirmed")
 	f.exec(`UPDATE findings SET pentest_campaign_id = $2 WHERE id = $1`, pentest.String(), camp.String())
+
+	hidden := f.asset(f.tenant, "hidden.example.com")
+	f.exec(`INSERT INTO asset_group_members (asset_group_id, asset_id) VALUES ($1, $2)`, f.group.String(), hidden.String())
+	f.exec(`UPDATE assets SET out_of_scope_kind = 'retired', out_of_scope_since = now() WHERE id = $1`, hidden.String())
+	f.exec(`UPDATE findings SET asset_out_of_scope = true WHERE id = $1`, f.finding(f.tenant, hidden, "sast", "new").String())
 
 	other := seedTestTenant(ctx, t, db)
 	f.finding(other, f.asset(other, "other.example.com"), "sast", "new")
@@ -245,7 +251,7 @@ func TestAssetGroupFindings_HoldAndRelease_DB(t *testing.T) {
 	}
 
 	// Linked with a held finding as the same issue, a real one still counts.
-	f.exec(`INSERT INTO finding_issue_links (tenant_id, member_id, primary_id, rule) VALUES ($1, $2, $3, sast_overlap)`,
+	f.exec(`INSERT INTO finding_issue_links (tenant_id, member_id, primary_id, rule) VALUES ($1, $2, $3, 'sast_overlap')`,
 		f.tenant.String(), found.String(), f.heldFinding.String())
 	f.buildFacts()
 	if got := f.count(admin, nil); got != 7 {
