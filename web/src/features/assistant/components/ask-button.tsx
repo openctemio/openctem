@@ -11,7 +11,8 @@ import { useAssistant } from './assistant-provider'
 
 /**
  * The round button in the lower right corner that opens the assistant. The
- * window takes its place; on a phone it stays under the sheet.
+ * window takes its place, and the button fades; on a phone it stays under the
+ * sheet.
  */
 export function AskButton({ hidden }: { hidden: boolean }) {
   const { t } = useTranslation()
@@ -23,7 +24,8 @@ export function AskButton({ hidden }: { hidden: boolean }) {
   useEffect(() => {
     if (wasOpen.current && !open) {
       const at = document.activeElement
-      if (!at || at === document.body) button.current?.focus({ preventScroll: true })
+      const left = !at || at === document.body || at.closest('[data-slot="assistant-window"]')
+      if (left) button.current?.focus({ preventScroll: true })
     }
     wasOpen.current = open
   }, [open])
@@ -40,20 +42,26 @@ export function AskButton({ hidden }: { hidden: boolean }) {
       <span role="status" className="sr-only">
         {news ? label : ''}
       </span>
-      {!hidden && (
-        <Corner button={button} label={label} news={!!news} onOpen={() => setOpen(true)} />
-      )}
+      <Corner
+        button={button}
+        hidden={hidden}
+        label={label}
+        news={!!news}
+        onOpen={() => setOpen(true)}
+      />
     </>
   )
 }
 
 function Corner({
   button,
+  hidden,
   label,
   news,
   onOpen,
 }: {
   button: React.RefObject<HTMLButtonElement | null>
+  hidden: boolean
   label: string
   news: boolean
   onOpen: () => void
@@ -67,11 +75,15 @@ function Corner({
           ref={button}
           size="icon-corner"
           className="fixed right-4 z-40 shadow-overlay print:hidden"
-          style={{ bottom: `calc(max(1rem, env(safe-area-inset-bottom)) + ${lift}px)` }}
+          style={{
+            bottom: `calc(max(1rem, env(safe-area-inset-bottom)) + ${lift}px)`,
+            visibility: hidden ? 'hidden' : undefined,
+          }}
           aria-label={label}
           aria-haspopup="dialog"
           aria-keyshortcuts="Meta+J Control+J"
           data-slot="ask-button"
+          data-covered={hidden || undefined}
           onClick={onOpen}
         >
           <AskMark className="size-7" />

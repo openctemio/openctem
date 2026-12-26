@@ -1840,6 +1840,8 @@ selected rows) calls `useCornerBar(ref, shown)` from
 `components/ui/corner-clearance.ts`: button and window then rise above it when
 they would touch. No page sets an offset of its own. `Main` keeps room under the
 last row and the toaster stands beside the corner, both from the same module.
+The window grows out of its button and goes back into it; on a phone its sheet
+rises from the lower edge (`server/docs/specs/assistant-window-motion.md`).
 
 #### Action menus: `ActionMenu`
 

@@ -190,6 +190,9 @@
   --dur-fast: 120ms;
   --dur: 200ms;
   --ease: cubic-bezier(0.2, 0, 0, 1);
+  /* A surface that arrives (quick start, soft landing) and one that leaves. */
+  --ease-enter: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
 
   /* State washes and edges, mixed from the palette (beside --hov above, and
      repeated under .dark so a .dark subtree mixes its own colours): the

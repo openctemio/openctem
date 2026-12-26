@@ -518,6 +518,90 @@
   }
 }
 
+/* The assistant's window (server/docs/specs/assistant-window-motion.md): it
+   grows out of its button, on a phone it rises from the lower edge. Transitions,
+   not keyframes: pressing on the way turns them round from where they are. */
+[data-slot='assistant-window'] {
+  transition:
+    opacity 90ms linear,
+    transform 260ms var(--ease-enter);
+}
+[data-slot='assistant-window'][data-state='closed'] {
+  opacity: 0;
+  transform: translateY(10px) scale(0.86);
+  transition-duration: 140ms;
+  transition-timing-function: var(--ease-exit);
+}
+@starting-style {
+  [data-slot='assistant-window'][data-state='open'] {
+    opacity: 0;
+    transform: translateY(10px) scale(0.86);
+  }
+}
+[data-slot='ask-button'] {
+  transition:
+    opacity 110ms linear,
+    background-color var(--dur-fast);
+}
+[data-slot='ask-button'][data-covered] {
+  opacity: 0;
+  transition:
+    opacity 110ms linear,
+    visibility 0s linear 110ms;
+}
+/* The phone sheet is the shared drawer, whose own keyframes start anew when they
+   are turned round. This one sheet moves by a transition instead. What a finger
+   dragged is an inline style, so the way out is important; the empty animation
+   keeps the sheet mounted until it is out. */
+[data-vaul-drawer].assistant-sheet[data-state] {
+  animation: none !important;
+  transition: transform 320ms var(--ease-enter);
+}
+[data-slot='drawer-overlay'][data-state]:has(+ .assistant-sheet) {
+  animation: none !important;
+  transition: opacity 320ms var(--ease-enter);
+}
+[data-vaul-drawer].assistant-sheet[data-state='closed'] {
+  animation: assistant-leaves 200ms !important;
+  transform: translate3d(0, 100%, 0) !important;
+  transition: transform 200ms var(--ease-exit) !important;
+}
+[data-slot='drawer-overlay'][data-state='closed']:has(+ .assistant-sheet) {
+  animation: assistant-leaves 200ms !important;
+  opacity: 0 !important;
+  transition: opacity 200ms var(--ease-exit) !important;
+}
+@starting-style {
+  [data-vaul-drawer].assistant-sheet[data-state='open'] {
+    transform: translate3d(0, 100%, 0);
+  }
+  [data-slot='drawer-overlay'][data-state='open']:has(+ .assistant-sheet) {
+    opacity: 0;
+  }
+}
+@keyframes assistant-leaves {
+  to {
+    --assistant-leaves: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-slot='assistant-window'],
+  [data-slot='assistant-window'][data-state='closed'],
+  [data-slot='ask-button'] {
+    transform: none;
+    transition: opacity 100ms linear;
+  }
+  @starting-style {
+    [data-slot='assistant-window'][data-state='open'] {
+      transform: none;
+    }
+    [data-vaul-drawer].assistant-sheet[data-state='open'] {
+      opacity: 0;
+      transform: none;
+    }
+  }
+}
+
 /* Sheets and drawers appear and go without sliding under reduced motion
    (a drawer let go short of closing snaps back at once). With no
    animation, Radix unmounts a closing sheet at once. */
@@ -528,6 +612,17 @@
   [data-slot='sheet-overlay'] {
     animation: none !important;
     transition: none !important;
+  }
+  /* The assistant's sheet fades instead. */
+  [data-vaul-drawer].assistant-sheet[data-state],
+  [data-slot='drawer-overlay'][data-state]:has(+ .assistant-sheet) {
+    transform: none !important;
+    transition: opacity 100ms linear !important;
+  }
+  [data-vaul-drawer].assistant-sheet[data-state='closed'],
+  [data-slot='drawer-overlay'][data-state='closed']:has(+ .assistant-sheet) {
+    animation: assistant-leaves 100ms !important;
+    opacity: 0;
   }
 }
 
