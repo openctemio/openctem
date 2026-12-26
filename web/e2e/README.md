@@ -188,6 +188,7 @@ copy of the table (`merge=union` in `.gitattributes`).
 | `76-list-paging.spec.ts` | Every list opens its second and last page without an error |
 | `77-scan-by-tag-or-filter.spec.ts` | A scan's targets by tag or filter: count, save, and the rule on the scan's page |
 | `78-ai-work-start.spec.ts` | AI work from the browser: choose findings, set the limit on the estimate screen, start the trial |
+| `84-focus-return.spec.ts` | After Escape the focus is back on what opened a menu, popover, dialog or sheet, also from a menu item and from a dialog |
 
 <!-- prettier-ignore-end -->
 
