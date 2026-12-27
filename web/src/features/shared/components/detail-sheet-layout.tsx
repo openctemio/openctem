@@ -80,6 +80,7 @@ import { TITLE_LINES, useClamp } from './clamped-text'
 import { keepIdsWhole } from './keep-ids-whole'
 import { isBlankName, NameOrUntitled, useUntitledLabel } from './name-or-untitled'
 import { MetaLine } from './text-layout'
+import { loadPart } from '@/lib/deployment-skew'
 
 // ============================================================================
 // DetailSheet — the drawer itself
@@ -151,9 +152,12 @@ function assignRef<T>(ref: React.Ref<T> | undefined, node: T | null) {
 // The phone sheet is a Vaul drawer (detail-sheet-phone.tsx). Vaul is about 9 KB
 // gzipped and only a phone needs it, so it downloads when a phone mounts a sheet
 // (below), not with every list page. The desktop drawer is a Radix sheet.
-const PhoneDrawer = dynamic(() => import('./detail-sheet-phone').then((m) => m.PhoneDrawer), {
-  ssr: false,
-})
+const PhoneDrawer = dynamic(
+  () => loadPart(() => import('./detail-sheet-phone').then((m) => m.PhoneDrawer)),
+  {
+    ssr: false,
+  }
+)
 
 // The footer's mount point, owned by the sheet. A tab component renders its
 // "View all" through <DetailSheetFooter>, which portals into it.

@@ -82,7 +82,8 @@ type CollectorAssetStore interface {
 	// MarkUnseen marks the assets the source created that are not in
 	// listed, that it last reported before observedAt and that no source saw
 	// at or after observedAt, as missing, and demotes the active ones to
-	// stale (never a manual status override, never deleted). guard decides
+	// stale (never a manual status override, never deleted, a paused one when
+	// its pause has ended). guard decides
 	// whether the share is too large: then nothing changes and Held is set.
 	MarkUnseen(ctx context.Context, src CollectorSource, observedAt time.Time, listed []shared.ID, guard BlindingGuard) (UnseenResult, error)
 }
@@ -257,7 +258,7 @@ func (s *Service) sweepCollectorReport(ctx context.Context, rep *ingestreport.Re
 		return
 	}
 	s.recordCollectorDisappeared(ctx, tenantID, src.Tool, res.Demoted)
-	if res.Unseen > 0 {
+	if res.Unseen > 0 || len(res.Demoted) > 0 {
 		s.logger.Info("collector sweep: assets no longer listed", "report_ref", rep.ID.String(),
 			"tool", sanitizeIngestLogField(src.Tool), "unseen", res.Unseen, "demoted", len(res.Demoted))
 	}

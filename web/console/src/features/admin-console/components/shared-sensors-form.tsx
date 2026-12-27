@@ -24,6 +24,7 @@ import { SettingsSaveBar } from '@/features/shared/components/settings-save-bar'
 import { AdminApiError } from '@console/lib/admin-api/client'
 import { ReasonAndCodeFields, useReasonAndCode } from './step-up-code-hint'
 import { RoleRequiredNotice } from './role-required-notice'
+import { MailText } from './mail-text'
 
 export interface SharedSensorsFormProps {
   enabled: boolean
@@ -178,7 +179,9 @@ export function SharedSensorsForm({
                 )}
               </p>
             )}
-            <p>{t('admin.sharedSensors.confirmDesc')}</p>
+            <p>
+              <MailText k="admin.sharedSensors.confirmDesc" />
+            </p>
           </>
         }
         disabled={!rc.codeOk || !rc.reasonOk || needsChoice}

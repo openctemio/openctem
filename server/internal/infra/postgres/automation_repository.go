@@ -135,7 +135,173 @@ func (r *AutomationRepository) List(ctx context.Context, filter automation.Workf
 		return result, err
 	}
 
+	if err := r.attachSummaries(ctx, filter.TenantID, workflows); err != nil {
+		return result, err
+	}
+
 	return pagination.NewResult(workflows, total, page), nil
+}
+
+// attachSummaries sets the Summary of each listed workflow: the kinds of its
+// trigger and steps, never a configuration value, read inside the tenant (each
+// read joins automations on tenant_id). A simulate automation runs its draft,
+// so its draft is shown. A running automation executes its published version:
+// when that version differs from the draft, the version's kinds are shown and
+// DraftChanged is set, so the list never shows a step that does not run.
+//
+// Cost: one read of the draft nodes for the page; when the page holds running
+// automations, one more for their draft edges and one for their published
+// versions. All three are by id list, never one per row.
+func (r *AutomationRepository) attachSummaries(ctx context.Context, tenantID *shared.ID, workflows []*automation.Workflow) error {
+	if tenantID == nil || len(workflows) == 0 {
+		return nil
+	}
+	ids := make([]string, len(workflows))
+	for i, w := range workflows {
+		ids[i] = w.ID.String()
+	}
+	tid := tenantID.String()
+
+	nodes, err := r.summaryNodes(ctx, tid, ids)
+	if err != nil {
+		return err
+	}
+
+	// Running automations with a published version: compare it with the draft.
+	var runningIDs, versionIDs []string
+	for _, w := range workflows {
+		if w.Mode == automation.ModeLive && w.PublishedVersionID != nil {
+			runningIDs = append(runningIDs, w.ID.String())
+			versionIDs = append(versionIDs, w.PublishedVersionID.String())
+		}
+	}
+	edges := map[string][]*automation.Edge{}
+	published := map[string]automation.Definition{}
+	if len(runningIDs) > 0 {
+		if edges, err = r.summaryEdges(ctx, tid, runningIDs); err != nil {
+			return err
+		}
+		if published, err = r.summaryVersions(ctx, tid, versionIDs); err != nil {
+			return err
+		}
+	}
+
+	for _, w := range workflows {
+		draft := nodes[w.ID.String()]
+		w.Summary = summarizeNodes(draft)
+		if w.Mode != automation.ModeLive || w.PublishedVersionID == nil {
+			continue
+		}
+		def, ok := published[w.PublishedVersionID.String()]
+		if !ok {
+			continue
+		}
+		cur := automation.DefinitionOf(&automation.Workflow{
+			Nodes: draft, Edges: edges[w.ID.String()], MaxChangesPerRun: w.MaxChangesPerRun,
+		})
+		if cur.Digest() == def.Digest() {
+			continue
+		}
+		stored := make([]*automation.Node, 0, len(def.Nodes))
+		for _, n := range def.Nodes {
+			stored = append(stored, &automation.Node{NodeKey: n.NodeKey, NodeType: n.NodeType, Config: n.Config})
+		}
+		w.Summary = summarizeNodes(stored)
+		w.Summary.DraftChanged = true
+	}
+	return nil
+}
+
+// summaryNodes reads the draft nodes of the given automations in builder order.
+func (r *AutomationRepository) summaryNodes(ctx context.Context, tid string, ids []string) (map[string][]*automation.Node, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT n.id, n.automation_id, n.node_key, n.node_type, n.name, n.description,
+		       n.ui_position_x, n.ui_position_y, n.config, n.created_at
+		FROM automation_nodes n
+		JOIN automations a ON a.id = n.automation_id
+		WHERE a.tenant_id = $1 AND n.automation_id = ANY($2)
+		ORDER BY n.automation_id, n.created_at ASC, n.node_key ASC`, tid, pq.Array(ids))
+	if err != nil {
+		return nil, fmt.Errorf("failed to summarize workflows: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	nodes := make(map[string][]*automation.Node, len(ids))
+	for rows.Next() {
+		n, err := scanNode(rows)
+		if err != nil {
+			return nil, err
+		}
+		nodes[n.WorkflowID.String()] = append(nodes[n.WorkflowID.String()], n)
+	}
+	return nodes, rows.Err()
+}
+
+// summaryEdges reads the draft links of the given automations.
+func (r *AutomationRepository) summaryEdges(ctx context.Context, tid string, ids []string) (map[string][]*automation.Edge, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT e.id, e.automation_id, e.source_node_key, e.target_node_key, e.source_handle, e.label, e.created_at
+		FROM automation_edges e
+		JOIN automations a ON a.id = e.automation_id
+		WHERE a.tenant_id = $1 AND e.automation_id = ANY($2)`, tid, pq.Array(ids))
+	if err != nil {
+		return nil, fmt.Errorf("failed to summarize workflow edges: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	edges := map[string][]*automation.Edge{}
+	for rows.Next() {
+		e, err := scanEdge(rows)
+		if err != nil {
+			return nil, err
+		}
+		edges[e.WorkflowID.String()] = append(edges[e.WorkflowID.String()], e)
+	}
+	return edges, rows.Err()
+}
+
+// summaryVersions reads the published definitions with the given version ids.
+func (r *AutomationRepository) summaryVersions(ctx context.Context, tid string, versionIDs []string) (map[string]automation.Definition, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT v.id, v.definition
+		FROM automation_versions v
+		WHERE v.tenant_id = $1 AND v.id = ANY($2)`, tid, pq.Array(versionIDs))
+	if err != nil {
+		return nil, fmt.Errorf("failed to summarize workflow versions: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	published := map[string]automation.Definition{}
+	for rows.Next() {
+		var vid string
+		var raw []byte
+		if err := rows.Scan(&vid, &raw); err != nil {
+			return nil, fmt.Errorf("failed to scan workflow version: %w", err)
+		}
+		var def automation.Definition
+		if json.Unmarshal(raw, &def) == nil {
+			published[vid] = def
+		}
+	}
+	return published, rows.Err()
+}
+
+// summarizeNodes reduces nodes, in the order given, to the kinds of the first
+// trigger and of each other step.
+func summarizeNodes(nodes []*automation.Node) *automation.WorkflowSummary {
+	sum := &automation.WorkflowSummary{}
+	for _, n := range nodes {
+		switch n.NodeType {
+		case automation.NodeTypeTrigger:
+			if sum.TriggerType == "" {
+				sum.TriggerType = string(n.Config.TriggerType)
+			}
+		case automation.NodeTypeAction:
+			sum.Steps = append(sum.Steps, automation.StepKind{NodeType: string(n.NodeType), Kind: string(n.Config.ActionType)})
+		case automation.NodeTypeNotification:
+			sum.Steps = append(sum.Steps, automation.StepKind{NodeType: string(n.NodeType), Kind: string(n.Config.NotificationType)})
+		default:
+			sum.Steps = append(sum.Steps, automation.StepKind{NodeType: string(n.NodeType)})
+		}
+	}
+	return sum
 }
 
 // Update updates a workflow.
@@ -303,14 +469,14 @@ const automationColumns = `id, tenant_id, name, description, is_active, tags,
 		       total_runs, successful_runs, failed_runs,
 		       last_run_id, last_run_at, last_run_status,
 		       created_by, created_at, updated_at, disabled_reason,
-		       mode, published_version_id, max_changes_per_run`
+		       mode, published_version_id, max_changes_per_run, owner_refused_at`
 
 // automationColumnsW is automationColumns qualified with the alias w.
 const automationColumnsW = `w.id, w.tenant_id, w.name, w.description, w.is_active, w.tags,
 		       w.total_runs, w.successful_runs, w.failed_runs,
 		       w.last_run_id, w.last_run_at, w.last_run_status,
 		       w.created_by, w.created_at, w.updated_at, w.disabled_reason,
-		       w.mode, w.published_version_id, w.max_changes_per_run`
+		       w.mode, w.published_version_id, w.max_changes_per_run, w.owner_refused_at`
 
 func (r *AutomationRepository) scanWorkflow(row *sql.Row) (*automation.Workflow, error) {
 	w, err := scanAutomation(row)
@@ -370,6 +536,7 @@ func scanAutomationWith(row interface{ Scan(dest ...any) error }, extra ...any) 
 		&mode,
 		&publishedVer,
 		&w.MaxChangesPerRun,
+		&w.OwnerRefusedAt,
 	}
 	if err := scanNullAsZero(row, append(dest, extra...)...); err != nil {
 		return nil, err
@@ -631,10 +798,62 @@ func modeOrSimulate(m automation.Mode) automation.Mode {
 	return automation.ModeSimulate
 }
 
+// MarkOwnerRefused implements automation.OwnerRefusalMarker.
+func (r *AutomationRepository) MarkOwnerRefused(ctx context.Context, tenantID, id shared.ID) (bool, error) {
+	res, err := r.db.ExecContext(ctx,
+		`UPDATE automations SET owner_refused_at = NOW() WHERE tenant_id = $1 AND id = $2 AND owner_refused_at IS NULL`,
+		tenantID.String(), id.String())
+	if err != nil {
+		return false, fmt.Errorf("mark the owner of an automation as refused: %w", err)
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+// ClearOwnerRefused implements automation.OwnerRefusalMarker.
+func (r *AutomationRepository) ClearOwnerRefused(ctx context.Context, tenantID, id shared.ID) error {
+	if _, err := r.db.ExecContext(ctx,
+		`UPDATE automations SET owner_refused_at = NULL WHERE tenant_id = $1 AND id = $2`,
+		tenantID.String(), id.String()); err != nil {
+		return fmt.Errorf("clear the refused owner of an automation: %w", err)
+	}
+	return nil
+}
+
+// CountAIAutomationsRefused counts the live automations of the whole installation that
+// ask the AI and whose owner may not: no active member, or without findings:write or
+// ai_triage:trigger. For the operator's checks; it returns a number and no names.
+func CountAIAutomationsRefused(ctx context.Context, q interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}) (int, error) {
+	var n int
+	err := q.QueryRowContext(ctx, `
+		SELECT count(*)
+		FROM automations a
+		JOIN automation_versions v ON v.id = a.published_version_id AND v.tenant_id = a.tenant_id
+		WHERE a.is_active AND a.mode = 'live'
+		  AND v.definition @> '{"nodes":[{"config":{"action_type":"trigger_ai_triage"}}]}'
+		  AND NOT EXISTS (
+		      SELECT 1 FROM tenant_members m
+		      JOIN v_user_effective_role ver ON ver.user_id = m.user_id AND ver.tenant_id = m.tenant_id
+		      WHERE m.tenant_id = a.tenant_id AND m.user_id = a.created_by AND m.status = 'active'
+		        AND (ver.role IN ('owner', 'admin') OR 2 = (
+		            SELECT count(DISTINCT rp.permission_id)
+		            FROM v_user_role_grants ur
+		            JOIN role_permissions rp ON rp.role_id = ur.role_id
+		            JOIN permissions p ON p.id = rp.permission_id AND p.is_active
+		            WHERE ur.tenant_id = a.tenant_id AND ur.user_id = a.created_by
+		              AND rp.permission_id IN ('findings:write', 'ai_triage:trigger'))))`).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("count automations whose owner may not ask the AI: %w", err)
+	}
+	return n, nil
+}
+
 // SetOwner implements automation.OwnerSetter.
 func (r *AutomationRepository) SetOwner(ctx context.Context, tenantID, id, ownerID shared.ID) error {
 	res, err := r.db.ExecContext(ctx,
-		`UPDATE automations SET created_by = $3, updated_at = NOW() WHERE tenant_id = $1 AND id = $2`,
+		`UPDATE automations SET created_by = $3, owner_refused_at = NULL, updated_at = NOW() WHERE tenant_id = $1 AND id = $2`,
 		tenantID.String(), id.String(), ownerID.String())
 	if err != nil {
 		return fmt.Errorf("failed to set workflow owner: %w", err)

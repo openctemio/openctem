@@ -96,6 +96,14 @@ func TestScopesFor(t *testing.T) {
 	if got := ScopesFor(string(permission.FindingsWrite)); len(got) != 1 || got[0] != ScopeFindingsPropose || !IsWrite(got[0]) {
 		t.Fatalf("ScopesFor(findings:write) = %v, want the proposal write scope only", got)
 	}
+	// Whoever may only ask for a decision gets the same scope, as the REST
+	// request route takes either permission.
+	if got := ScopesFor(string(permission.FindingsRequest)); len(got) != 1 || got[0] != ScopeFindingsPropose {
+		t.Fatalf("ScopesFor(findings:request) = %v, want the proposal write scope only", got)
+	}
+	if got := Permissions([]Scope{ScopeFindingsPropose}); !reflect.DeepEqual(got, []string{"findings:request", "findings:write"}) {
+		t.Fatalf("the proposal scope stands for %v", got)
+	}
 	if got := ScopesFor(string(permission.PentestFindingsWrite)); len(got) != 1 || got[0] != ScopePentestDraft || !IsWrite(got[0]) {
 		t.Fatalf("ScopesFor(pentest:findings:write) = %v, want the draft write scope only", got)
 	}

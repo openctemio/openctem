@@ -108,11 +108,18 @@ export default function ExceptionsPage() {
 
   // Selection + dialog state
   const [selectedRule, setSelectedRule] = useState<SuppressionRule | null>(null)
-  // The read of the open pending rule says whether the policy refuses this
-  // approver (requester, asset owner, already signed): Approve is disabled
-  // with that reason instead of failing after the confirmation.
-  const { data: selectedDetail, error: selectedDetailError } = useSuppression(
-    selectedRule?.status === 'pending' ? selectedRule.id : undefined
+  // The read of the open rule says whether the policy refuses this approver
+  // (requester, asset owner, already signed): Approve is disabled with that
+  // reason instead of failing after the confirmation. For a rule in force it
+  // says whether another approval is needed now.
+  const {
+    data: selectedDetail,
+    error: selectedDetailError,
+    mutate: mutateDetail,
+  } = useSuppression(
+    selectedRule?.status === 'pending' || selectedRule?.status === 'approved'
+      ? selectedRule.id
+      : undefined
   )
   const [detailOpen, setDetailOpen] = useState(false)
   const [formOpen, setFormOpen] = useState(false)
@@ -205,6 +212,16 @@ export default function ExceptionsPage() {
   // matched asset, already signed) is told why and gets no Approve to press.
   // A read that fails does not block: the approve call checks everything.
   const approveDetail = selectedDetail?.id === selectedRule?.id ? selectedDetail : undefined
+  const sheetRule =
+    selectedRule && approveDetail
+      ? {
+          ...selectedRule,
+          tier: approveDetail.tier,
+          needs_tier: approveDetail.needs_tier,
+          waiting_findings: approveDetail.waiting_findings,
+          waiting_capped: approveDetail.waiting_capped,
+        }
+      : selectedRule
   const approveChecking = approveAsked && !approveDetail && !selectedDetailError
   const approveRefusal = approveDetail?.viewer_approval_refusal
   const approveRefusalText = approveRefusal ? approvalRefusalText(t, approveRefusal) : null
@@ -220,7 +237,7 @@ export default function ExceptionsPage() {
     })
     toast.success(t('confirm.suppression.approved', 'Exception approved.'))
     setDetailOpen(false)
-    await mutate()
+    await Promise.all([mutate(), mutateDetail()])
   }
 
   const openReject = useCallback((rule: SuppressionRule) => {
@@ -257,7 +274,7 @@ export default function ExceptionsPage() {
           : t('confirm.suppression.approved', 'Exception approved.')
       )
       setDetailOpen(false)
-      await mutate()
+      await Promise.all([mutate(), mutateDetail()])
     } catch (err) {
       toast.error(
         getErrorMessage(
@@ -365,7 +382,7 @@ export default function ExceptionsPage() {
     (rule: SuppressionRule) => {
       const label = t('common.actionMenu.label', 'Actions for {name}', { name: rule.name })
       const items: ActionMenuEntry[] = [
-        ...(rule.status === 'pending' && can(Permission.SuppressionsApprove)
+        ...((rule.status === 'pending' || rule.below_level) && can(Permission.SuppressionsApprove)
           ? [
               {
                 id: 'approve',
@@ -374,6 +391,10 @@ export default function ExceptionsPage() {
                 icon: Check,
                 onSelect: () => openApprove(rule),
               },
+            ]
+          : []),
+        ...(rule.status === 'pending' && can(Permission.SuppressionsApprove)
+          ? [
               {
                 id: 'reject',
                 section: 'review',
@@ -440,6 +461,11 @@ export default function ExceptionsPage() {
               {row.original.review_flagged_at && (
                 <Badge variant="outline" className="shrink-0">
                   {t('exceptions.page.reviewBadge', 'Review')}
+                </Badge>
+              )}
+              {row.original.below_level && (
+                <Badge variant="outline" className="shrink-0">
+                  {t('exceptions.page.shortBadge', 'Needs another approval')}
                 </Badge>
               )}
             </p>
@@ -729,6 +755,11 @@ export default function ExceptionsPage() {
                     {r.review_flagged_at && (
                       <Badge variant="outline">{t('exceptions.page.reviewBadge', 'Review')}</Badge>
                     )}
+                    {r.below_level && (
+                      <Badge variant="outline">
+                        {t('exceptions.page.shortBadge', 'Needs another approval')}
+                      </Badge>
+                    )}
                     <MetaLine
                       items={[
                         suppressionTypeLabel(r.suppression_type, t),
@@ -751,7 +782,7 @@ export default function ExceptionsPage() {
 
       {/* Detail sheet */}
       <SuppressionDetailSheet
-        rule={selectedRule}
+        rule={sheetRule}
         open={detailOpen}
         onOpenChange={setDetailOpen}
         onEdit={openEdit}

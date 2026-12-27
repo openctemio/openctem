@@ -306,6 +306,60 @@ describe('ExposureFlowViz on a phone (narrow band)', () => {
   })
 })
 
+describe('stages: the flag floats, it never adds height', () => {
+  const inFlow = (li: Element) =>
+    Array.from(li.children).filter(
+      (c) => !/\babsolute\b/.test(c.getAttribute('class') ?? '') && !c.hasAttribute('aria-hidden')
+    )
+
+  let restore: () => void
+  beforeEach(() => {
+    // The wide stage row (a card of 660 px or more); the phone band draws a list.
+    restore = atWidth(1200)
+  })
+  afterEach(() => restore())
+
+  it('takes no room in the row: every stage has the same flow children with and without it', () => {
+    render(<ExposureFlowViz result={flow} />)
+    const items = Array.from(screen.getByTestId('flow-stages').children)
+    const withFlag = items.find((li) => li.hasAttribute('aria-current'))!
+    const without = items.find((li) => !li.hasAttribute('aria-current'))!
+    expect(inFlow(withFlag).map((c) => c.tagName)).toEqual(inFlow(without).map((c) => c.tagName))
+    const flag = within(withFlag as HTMLElement).getByTestId('stage-act-here')
+    expect(flag.className).toMatch(/\babsolute\b/)
+    expect(flag.className).toMatch(/whitespace-nowrap/)
+    expect(flag.className).not.toMatch(/max-w-full/)
+  })
+
+  it('reads after the figure, and the focused stage sits on a quiet surface', () => {
+    render(<ExposureFlowViz result={flow} />)
+    const li = screen.getByTestId('flow-stages').querySelector('[aria-current="step"]')!
+    const link = li.querySelector('a')!
+    const flag = within(li as HTMLElement).getByTestId('stage-act-here')
+    expect(link.compareDocumentPosition(flag) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const surface = li.querySelector('[data-testid="stage-surface"]')!
+    expect(surface).toHaveAttribute('aria-hidden', 'true')
+    expect(surface.className).toMatch(/rounded/)
+    expect(surface.className).not.toMatch(/border-(l|t)-/)
+  })
+
+  it('keeps room above the row for the flag, with or without one, and keeps it inside the card at both ends', () => {
+    for (const [focus, side] of [
+      [0, 'left-0'],
+      [4, 'right-0'],
+    ] as const) {
+      const { unmount } = render(
+        <ExposureFlowViz result={{ ...flow, stages: { ...flow.stages!, focus } }} />
+      )
+      const stages = screen.getByTestId('flow-stages')
+      expect(stages.className).toMatch(/\bpt-4\b/)
+      const flag = within(stages).getByTestId('stage-act-here')
+      expect(flag.className).toContain(side)
+      unmount()
+    }
+  })
+})
+
 describe('stages: one icon set, state in words, act-here apart', () => {
   it('keeps the focus stage icon in its own state colour and marks "Act here" separately', () => {
     render(<ExposureFlowViz result={flow} />)

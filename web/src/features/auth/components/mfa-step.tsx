@@ -30,7 +30,11 @@ import {
   VerificationCodeInput,
 } from '@/components/security'
 import { useTranslation } from '@/context/i18n-provider'
-import { authErrorText, lockedUntilVars } from '@/features/auth/lib/auth-error-codes'
+import {
+  authErrorText,
+  lockedUntilVars,
+  retryAfterVars,
+} from '@/features/auth/lib/auth-error-codes'
 import type { Translate } from '@/lib/api/error-message'
 
 import {
@@ -79,7 +83,7 @@ const RESTART_CODES: ReadonlySet<string> = new Set([
 
 /** The words for a failed step, from the API's code. */
 function stepError(
-  result: { code?: string; lockedUntil?: string },
+  result: { code?: string; lockedUntil?: string; retryAfter?: string },
   t: Translate,
   fallbackKey: string,
   fallback: string
@@ -89,7 +93,7 @@ function stepError(
       result.code,
       t,
       t(fallbackKey, fallback),
-      lockedUntilVars(result.lockedUntil)
+      lockedUntilVars(result.lockedUntil) ?? retryAfterVars(result.retryAfter)
     ),
     restart: !!result.code && RESTART_CODES.has(result.code),
   }
@@ -313,7 +317,14 @@ function EnrollStep({
       if (res.success && res.secret && res.otpauthUri) {
         setSetup({ secret: res.secret, uri: res.otpauthUri })
       } else {
-        onCancelRef.current(authErrorText(res.code, tRef.current, startFailedRef.current))
+        onCancelRef.current(
+          authErrorText(
+            res.code,
+            tRef.current,
+            startFailedRef.current,
+            retryAfterVars(res.retryAfter)
+          )
+        )
       }
     })
   }, [])
@@ -383,7 +394,12 @@ function EnrollStep({
                 onDone(result)
               } else {
                 onCancel(
-                  authErrorText(result.code, t, t('auth.mfa.verifyFailed', 'Verification failed'))
+                  authErrorText(
+                    result.code,
+                    t,
+                    t('auth.mfa.verifyFailed', 'Verification failed'),
+                    retryAfterVars(result.retryAfter)
+                  )
                 )
               }
             })

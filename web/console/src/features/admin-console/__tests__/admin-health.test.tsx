@@ -134,7 +134,7 @@ describe('Health page', () => {
   it('says so when no backup status is reported', () => {
     state.data = system({ backup: { reported: false, level: 0 } })
     render(<AdminHealthPage />)
-    expect(screen.getByText(/No backup status is reported/)).toBeInTheDocument()
+    expect(screen.getByText(/No backup has reported yet/)).toBeInTheDocument()
   })
 
   it('offers no action: no button changes the host', () => {

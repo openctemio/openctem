@@ -17,6 +17,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/dashboard"
 	"github.com/openctemio/openctem/server/pkg/domain/ingestreceipt"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+	"github.com/openctemio/openctem/server/pkg/weblink"
 )
 
 // Intake reasons and health states.
@@ -170,7 +171,7 @@ func intakeInstances(rows []dashboard.IntakeInstanceRow, now time.Time) ([]Intak
 		in := IntakeInstance{ID: r.ID, Kind: r.Kind, Name: r.Name, Received: r.Received, Assets: r.Assets,
 			Health: h, LastAt: r.LastAt.UTC(), Released: r.Released}
 		if r.Kind == "sensor" && r.Owned {
-			in.SensorHref = "/sensors/" + url.PathEscape(r.ID)
+			in.SensorHref = weblink.Sensor(r.ID)
 		}
 		out = append(out, in)
 	}
@@ -460,6 +461,8 @@ func noiseOf(t IntakeSource) IntakeNoise {
 		case ingestreceipt.OutcomeSplit:
 			n.Outcomes[code] = v
 			n.Unaccounted += v
+		case ingestreceipt.OutcomeAddressShortened, ingestreceipt.OutcomeValueShortened, ingestreceipt.OutcomeCompleteNotKept:
+			n.Outcomes[code] = v // a note on findings counted elsewhere
 		default:
 			n.Outcomes[code] = v
 			n.Unaccounted -= v

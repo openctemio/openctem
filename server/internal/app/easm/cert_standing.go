@@ -268,7 +268,7 @@ func standingOf(eps []CertEndpoint) (j certJudgement, covered bool) {
 		j.standing.Standing = CertStandingInScope
 		j.standing.ServedBy = &scopeauth.Via{
 			Kind: scopeauth.KindServedBy, ID: cov.CoveredBy.ID, Pattern: cov.CoveredBy.Pattern,
-			Proof: cov.CoveredBy.Proof, Endpoint: cov.AssetID, Name: cov.Name,
+			Proof: cov.CoveredBy.Proof, Endpoint: cov.AssetID, Name: cov.Name, Program: cov.CoveredBy.Program,
 		}
 	case passing != nil:
 		j.standing.Standing = CertStandingLowImpact

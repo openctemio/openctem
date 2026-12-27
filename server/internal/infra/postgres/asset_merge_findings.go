@@ -45,6 +45,10 @@ var findingMergeRefs = []mergeRef{
 	// Automatic triage still has to look at the loser: it looks at the survivor.
 	{table: "ai_triage_marks", column: "finding_id", tenantCol: "tenant_id", idCol: "ctid", //nolint:goconst // the system column, as in the merge plan
 		keys: []mergeKey{{}}},
+	// In an AI check the survivor stands where the loser did, with the answer and
+	// what people judged and opened; its own place in the same check wins.
+	{table: "ai_check_findings", column: "finding_id", tenantCol: "tenant_id", idCol: "ctid",
+		keys: []mergeKey{{cols: []string{"check_id"}}}},
 	// Evidence follows its finding (its secrets hang off the evidence row).
 	{table: "finding_evidence", column: "finding_id", tenantCol: "tenant_id"},
 	{table: "iocs", column: "source_finding_id", tenantCol: "tenant_id"},
@@ -404,6 +408,8 @@ func mergeFindingInto(ctx context.Context, tx *sql.Tx, tenantID, survivorID, los
 				WHERE NOT t = ANY(COALESCE(s.tags, '{}'))),
 			first_detected_at = LEAST(s.first_detected_at, l.first_detected_at),
 			last_seen_at = GREATEST(s.last_seen_at, l.last_seen_at),
+			-- a person's "Keep open" of either holds for the merged finding
+			kept_open_evidence_at = GREATEST(s.kept_open_evidence_at, l.kept_open_evidence_at),
 			sla_deadline = LEAST(s.sla_deadline, l.sla_deadline),
 			sla_status = CASE WHEN l.sla_deadline IS NOT NULL
 				AND (s.sla_deadline IS NULL OR l.sla_deadline < s.sla_deadline)

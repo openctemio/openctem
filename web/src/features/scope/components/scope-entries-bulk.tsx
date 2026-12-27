@@ -69,6 +69,7 @@ import type {
   ScopeTargetFilters,
 } from '../api/scope-api.types'
 import { noLongerOursPattern } from '../lib/exclusion-kind'
+import { exclusionNotice } from '../lib/exclusion-outcome'
 import { scopeErrorMessage, scopeErrorText } from '../lib/scope-codes'
 import { authorizedByText, ciTrustManaged, entryStatus, TIER_LABEL } from '../lib/scope-entry'
 
@@ -265,7 +266,7 @@ export function useScopeEntriesBulk({
       noun: t('scope.entryBulk.noun', 'entries selected'),
       notSelectable: (e) =>
         ciTrustManaged(e)
-          ? t('scope.entryBulk.ciManaged', 'A CI trust manages this entry: change it there.')
+          ? t('scope.entryBulk.ciManaged', 'A CI/CD connection keeps this entry: change it there.')
           : undefined,
       matching: { total, max: MAX_BULK_ENTRIES },
       onSelectionChange: setSelection,
@@ -457,7 +458,14 @@ export function ScopeBulkDialog({ pending, needsApproval, onClose, onDone }: Sco
           if (pattern && type) items.push({ exclusion_type: type, pattern })
         }
         if (items.length > 0) {
-          await createExclusions(items, { kind: 'do_not_scan', reason: reason.trim() || undefined })
+          const added = await createExclusions(items, {
+            kind: 'do_not_scan',
+            reason: reason.trim() || undefined,
+          })
+          // The entries leave effect below either way; say when an exclusion does not hold yet.
+          const notice = exclusionNotice(t, added)
+          if (notice.tone !== 'success')
+            toast[notice.tone](notice.message, { description: notice.description })
         }
         const res = await bulkScopeTargetAction({ action: 'deactivate', target_ids: ids })
         report(res?.results, res?.affected ?? 0)

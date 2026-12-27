@@ -207,27 +207,27 @@ func (s *Service) SetMFAResetter(m MFAResetter) { s.mfa = m }
 // mailbox is the way). The token is a bearer secret: only its hash is stored,
 // the caller shows it once and nothing here logs it. Following the link does
 // not bypass the account's second factor.
-func (s *Service) IssueResetLink(ctx context.Context, id shared.ID) (string, time.Time, error) {
+func (s *Service) IssueResetLink(ctx context.Context, id shared.ID) (token, email string, expires time.Time, err error) {
 	u, err := s.target(ctx, id)
 	if err != nil {
-		return "", time.Time{}, err
+		return "", "", time.Time{}, err
 	}
 	if !u.IsLocalUser() {
-		return "", time.Time{}, ErrNotLocal
+		return "", "", time.Time{}, ErrNotLocal
 	}
 	if s.mailer != nil && s.mailer.IsConfigured() {
-		return "", time.Time{}, ErrEmailAvailable
+		return "", "", time.Time{}, ErrEmailAvailable
 	}
-	token, err := password.GenerateResetToken()
+	token, err = password.GenerateResetToken()
 	if err != nil {
-		return "", time.Time{}, fmt.Errorf("generate token: %w", err)
+		return "", "", time.Time{}, fmt.Errorf("generate token: %w", err)
 	}
-	expires := time.Now().Add(ResetLinkTTL)
+	expires = time.Now().Add(ResetLinkTTL)
 	u.SetPasswordResetToken(crypto.HashToken(token), expires)
 	if err := s.users.Update(ctx, u); err != nil {
-		return "", time.Time{}, fmt.Errorf("store token: %w", err)
+		return "", "", time.Time{}, fmt.Errorf("store token: %w", err)
 	}
-	return token, expires, nil
+	return token, u.Email(), expires, nil
 }
 
 // MarkVerified marks an unverified local account's email verified, for an

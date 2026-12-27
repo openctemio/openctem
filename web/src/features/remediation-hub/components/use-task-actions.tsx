@@ -4,13 +4,13 @@
  * The changes a person can make to one task, shared by the task page and the
  * task's quick-view sheet so both offer the same actions under the same gates:
  * Mark fixed (the one main action), and Put on hold / Resume and Cancel task in
- * the more menu. Every change needs findings remediation write on a task that
+ * the more menu, and Edit task (title, owner, deadline). Every change needs findings remediation write on a task that
  * is not finished and whose findings are all in the person's data scope; Mark
  * fixed also needs the fix-apply permission. The API is the only authority.
  */
 
 import { useCallback, useState } from 'react'
-import { CheckCheck, PauseCircle, PlayCircle, XCircle } from 'lucide-react'
+import { CheckCheck, PauseCircle, PencilLine, PlayCircle, XCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { useTranslation } from '@/context/i18n-provider'
 import { usePermissions } from '@/context/permission-provider'
@@ -20,7 +20,12 @@ import type { DetailMenuItem } from '@/features/shared/components/detail-sheet-l
 import { TERMINAL_TASK_STATES, type MarkFixedResult, type RemediationTask } from '../api/types'
 import { hubApi } from '../api/use-remediation-hub'
 import { apiMessage } from './suggestions-inbox'
-import { CancelTaskDialog, MarkFixedDialog } from './task-dialogs'
+import {
+  CancelTaskDialog,
+  EditTaskDialog,
+  MarkFixedDialog,
+  type EditTaskChanges,
+} from './task-dialogs'
 
 /** Whether the person may change this task (the page's and the sheet's one gate). */
 export function useTaskWritable(task: RemediationTask | undefined) {
@@ -41,6 +46,7 @@ export function useTaskActions(
   const [fixOpen, setFixOpen] = useState(false)
   const [fixResult, setFixResult] = useState<MarkFixedResult | null>(null)
   const [cancelOpen, setCancelOpen] = useState(false)
+  const [editOpen, setEditOpen] = useState(false)
 
   const openFix = useCallback(() => {
     setFixResult(null)
@@ -93,9 +99,32 @@ export function useTaskActions(
     [onChanged, t, task]
   )
 
+  const saveEdit = useCallback(
+    async (changes: EditTaskChanges) => {
+      if (!task) return
+      setBusy(true)
+      try {
+        await hubApi.updateTask(task.id, { version: task.version, ...changes })
+        setEditOpen(false)
+        await onChanged()
+        toast.success(t('remediationHub.toast.saved'))
+      } catch (err) {
+        toast.error(apiMessage(err, t('remediationHub.toast.failed')))
+      } finally {
+        setBusy(false)
+      }
+    },
+    [onChanged, t, task]
+  )
+
   const menu: DetailMenuItem[] =
     writable && task
       ? [
+          {
+            label: t('remediationHub.detail.edit'),
+            icon: PencilLine,
+            onSelect: () => setEditOpen(true),
+          },
           task.state === 'on_hold'
             ? {
                 label: t('remediationHub.detail.resume'),
@@ -138,6 +167,13 @@ export function useTaskActions(
         busy={busy}
         result={fixResult}
       />
+      <EditTaskDialog
+        task={task}
+        open={editOpen}
+        onOpenChange={setEditOpen}
+        onSave={(changes) => void saveEdit(changes)}
+        busy={busy}
+      />
       <CancelTaskDialog
         open={cancelOpen}
         onOpenChange={setCancelOpen}
@@ -152,7 +188,7 @@ export function useTaskActions(
     canFix,
     busy,
     /** A dialog of these actions is open (keys wait). */
-    dialogOpen: fixOpen || cancelOpen,
+    dialogOpen: fixOpen || cancelOpen || editOpen,
     openFix,
     menu,
     primary,

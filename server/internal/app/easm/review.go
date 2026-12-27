@@ -142,7 +142,11 @@ type ReviewService struct {
 	seeded    SeededNetworks
 	confirm   *ConfirmScope
 	assets    ReviewAssets
+	names     EntryNames
 }
+
+// SetEntryNames says which entries the queue and the rules may name.
+func (s *ReviewService) SetEntryNames(n EntryNames) { s.names = n }
 
 // SetDecisionEffects runs reclassification and rejection hygiene after each
 // decision (research/22 P0-9). Nil: none.
@@ -218,9 +222,10 @@ func (s *ReviewService) Queue(ctx context.Context, tenantID shared.ID, q ReviewQ
 	if err != nil {
 		return nil, fmt.Errorf("review coverage: %w", err)
 	}
+	sees := s.names.For(ctx, tenantID, q.Caller.UserID)
 	for i := range page.Items {
 		if v, ok := cover[page.Items[i].Name]; ok {
-			v := v
+			v = namedVia(v, sees)
 			page.Items[i].CoveredBy = &v
 		}
 	}

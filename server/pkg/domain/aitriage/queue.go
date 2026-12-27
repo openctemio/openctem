@@ -21,6 +21,8 @@ const (
 	LaneChosen Lane = 2
 	// LaneAutomatic: nobody asked, a policy did.
 	LaneAutomatic Lane = 3
+	// LaneCheck: a question of an AI check of many findings.
+	LaneCheck Lane = 4
 )
 
 const (
@@ -31,9 +33,19 @@ const (
 	// it goes back to the queue, MaxClaims how often it is run in all.
 	ClaimLease = 2 * time.Minute
 	MaxClaims  = 3
+	// MaxClaimTime ends a claimed run whose worker lives and whose model does not
+	// answer. It holds four questions of ten minutes and what is around them.
+	MaxClaimTime = 45 * time.Minute
 	// lowerLaneEvery: every fifth run comes from a lower lane.
 	lowerLaneEvery = 5
 )
+
+// MaxAutomationAsks is how often a day automations may ask about one finding. A
+// person can always ask.
+const MaxAutomationAsks = 3
+
+// ErrAutomationLimit: automations have asked often enough about a finding today.
+var ErrAutomationLimit = fmt.Errorf("%w: automations have asked the AI about this finding %d times today", shared.ErrConflict, MaxAutomationAsks)
 
 // QueueFullError refuses a request that would pass a limit. Nothing of it was
 // queued.
@@ -85,7 +97,8 @@ func (t *Turns) ServedPerson(tenant, person shared.ID, at int64) {
 
 // Next picks whose run comes next and takes it off w; -1 when nothing waits.
 // The first lane goes first, except that every fifth run comes from the lower
-// lane whose oldest run waited longest. In a lane the organization that was
+// lane whose oldest run waited longest; from the lane of the checks only when no
+// person waits. In a lane the organization that was
 // served longest ago is next, and in it the person.
 func (t *Turns) Next(w []Waiting) int {
 	lane := Lane(0)
@@ -102,6 +115,9 @@ func (t *Turns) Next(w []Waiting) int {
 		var oldest time.Time
 		top := lane
 		for _, g := range w {
+			if g.Lane == LaneCheck && top < LaneAutomatic {
+				continue
+			}
 			if g.Count > 0 && g.Lane > top && (oldest.IsZero() || g.Oldest.Before(oldest)) {
 				lane, oldest = g.Lane, g.Oldest
 			}
@@ -209,6 +225,14 @@ type ClaimedRun struct {
 	Failed int
 	// Automatic: a policy asked for it, so it runs without a person too.
 	Automatic bool
+	// Responsible is the person an automation's run counts by. Zero: a person
+	// asked, or automatic triage did, which counts by whoever turned it on.
+	Responsible shared.ID
+	// Cause is the automation step that asked, as the automations wrote it. Its
+	// event carries it, so that no automation starts itself. Empty: none did.
+	Cause string
+	// Check: it is a question of an AI check. Its answer changes nothing by itself.
+	Check bool
 }
 
 type claimKey struct{}
@@ -246,8 +270,11 @@ type Queue interface {
 	// joined.
 	Ask(ctx context.Context, tenant, person shared.ID, requests []QueueRequest) ([]QueuedRun, error)
 	// AskAutomatic queues a finding for automatic triage, or finds the run it has.
-	// Without room it is marked, to be queued later (zero run).
-	AskAutomatic(ctx context.Context, tenant, finding shared.ID, connection string, delay time.Duration) (run shared.ID, err error)
+	// Without room it is marked, to be queued later (zero run). responsible is the
+	// person behind an automation, zero for automatic triage; cause is the step of
+	// it (ClaimedRun.Cause). ErrAutomationLimit: automations have asked about the
+	// finding MaxAutomationAsks times today.
+	AskAutomatic(ctx context.Context, tenant, finding shared.ID, connection string, delay time.Duration, responsible shared.ID, cause string) (run shared.ID, err error)
 	// Marked lists marked findings of organizations with room, at most as many as
 	// each has room for: highest severity first, then oldest.
 	Marked(ctx context.Context, limit int) ([]MarkedFinding, error)
@@ -297,7 +324,11 @@ type Queue interface {
 }
 
 // MarkedFinding is a finding automatic triage covers that found no room.
-type MarkedFinding struct{ Tenant, Finding shared.ID }
+type MarkedFinding struct {
+	Tenant, Finding, Responsible shared.ID
+	// Cause: see ClaimedRun.
+	Cause string
+}
 
 // RunState is a run that waits or runs.
 type RunState struct {
@@ -323,6 +354,8 @@ func (l Lane) String() string {
 		return "one"
 	case LaneChosen:
 		return "chosen"
+	case LaneCheck:
+		return "check"
 	default:
 		return "automatic"
 	}

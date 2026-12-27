@@ -265,7 +265,24 @@ describe('summarizeFleet', () => {
       { id: 'z3', name: 'empty', sensor_ids: [] },
     ] as ScanZone[]
     const s = summarizeFleet(f, NOW, undefined, channel, zones)
-    expect(s.zones).toEqual({ total: 3, covered: 1, uncovered: ['branch-hanoi', 'empty'] })
+    expect(s.zones).toEqual({
+      total: 3,
+      covered: 1,
+      uncovered: ['branch-hanoi', 'empty'],
+      late: [],
+    })
+  })
+
+  it('names a zone whose only sensors are late', () => {
+    const online = sensor()
+    const late = sensor({ state: 'late' })
+    const zones = [
+      { id: 'z1', name: 'dmz', sensor_ids: [online.id, late.id] },
+      { id: 'z2', name: 'branch-hanoi', sensor_ids: [late.id] },
+    ] as ScanZone[]
+    const s = summarizeFleet([online, late], NOW, undefined, channel, zones)
+    // It still takes work, so the zone counts as covered.
+    expect(s.zones).toEqual({ total: 2, covered: 2, uncovered: [], late: ['branch-hanoi'] })
   })
 })
 

@@ -317,6 +317,9 @@ session, no permission). `public`: a sign-in step before a session exists.
 | `GET /api/v1/admin/tenants/` | `platform.tenants.read` |
 | `POST /api/v1/admin/tenants/` | `platform.tenants.create` |
 | `GET /api/v1/admin/tenants/{tenantId}` | `platform.tenants.read` |
+| `DELETE /api/v1/admin/tenants/{tenantId}/ai-budget` | `platform.tenants.limits.write` |
+| `GET /api/v1/admin/tenants/{tenantId}/ai-budget` | `platform.tenants.read` |
+| `PUT /api/v1/admin/tenants/{tenantId}/ai-budget` | `platform.tenants.limits.write` |
 | `GET /api/v1/admin/tenants/{tenantId}/audit-chain` | `platform.tenants.read` |
 | `POST /api/v1/admin/tenants/{tenantId}/audit-chain/rebaseline` | `platform.tenants.audit_chain.write` |
 | `GET /api/v1/admin/tenants/{tenantId}/dashboard-data` | `platform.tenants.read` |

@@ -116,6 +116,8 @@ let denied = new Set<string>()
 vi.mock('@/context/permission-provider', () => ({
   usePermissions: () => ({ hasPermission: (p: string) => !denied.has(p) }),
 }))
+let mayUseAI = true
+vi.mock('@/features/ai-checks/api/use-ai-usable', () => ({ useAIUsable: () => mayUseAI }))
 vi.mock('@/features/integrations/api/use-tenant-modules', () => ({
   useModuleEnabled: () => true,
 }))
@@ -398,5 +400,57 @@ describe('Findings bulk resolve', () => {
     } finally {
       mockTotal.value = 2
     }
+  })
+})
+
+describe('Give to AI', () => {
+  const sent = () =>
+    post.mock.calls.filter(([url]) => url === '/api/v1/findings/ai-checks').map(([, body]) => body)
+
+  beforeEach(() => {
+    denied = new Set()
+    post.mockReset()
+    post.mockResolvedValue({ id: 'c1', not_found: 0 })
+    window.history.replaceState(null, '', '/findings')
+  })
+
+  it('gives every finding that matches the filter, not only this page', async () => {
+    mockTotal.value = 40
+    render(<FindingsPage />)
+    await user.click(screen.getByRole('button', { name: 'Give to AI' }))
+    await user.click(await screen.findByRole('button', { name: /Next/ }))
+    await waitFor(() => expect(sent()).toHaveLength(1))
+    expect(sent()[0]).toMatchObject({ level: 'prepare', filter: expect.any(Object) })
+    expect(sent()[0]).not.toHaveProperty('finding_ids')
+    await waitFor(() => expect(routerPush).toHaveBeenCalledWith('/ai-work/c1'))
+    mockTotal.value = 2
+  })
+
+  it('gives exactly the selected rows', async () => {
+    render(<FindingsPage />)
+    await user.click(screen.getAllByRole('checkbox', { name: /select all/i })[0])
+    const bar = screen.getByRole('toolbar', { name: 'Actions for selected rows' })
+    await user.click(within(bar).getByRole('button', { name: /more/i }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Give to AI' }))
+    await user.click(await screen.findByRole('button', { name: /Next/ }))
+    await waitFor(() => expect(sent()).toHaveLength(1))
+    expect(sent()[0]).toMatchObject({ finding_ids: ['f1', 'f2'] })
+    expect(sent()[0]).not.toHaveProperty('filter')
+  })
+
+  it.each(['ai_triage:trigger', 'ai_triage:read', 'findings:write', 'findings:bulk_update'])(
+    'is not offered without %s',
+    (permission) => {
+      denied = new Set([permission])
+      render(<FindingsPage />)
+      expect(screen.queryByRole('button', { name: 'Give to AI' })).toBeNull()
+    }
+  )
+
+  it('is not offered while the organization cannot use AI', () => {
+    mayUseAI = false
+    render(<FindingsPage />)
+    expect(screen.queryByRole('button', { name: 'Give to AI' })).toBeNull()
+    mayUseAI = true
   })
 })

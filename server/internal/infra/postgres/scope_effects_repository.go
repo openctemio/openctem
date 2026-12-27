@@ -60,6 +60,13 @@ const scopeEffectsOpenStatuses = `('new', 'confirmed', 'in_progress', 'fix_appli
 // stop scanning, as before the feature; a missing row closes nothing.
 const scopeEffectsCutoverSQL = `(SELECT effective_at FROM scope_effects_cutover)`
 
+// scopeSeenAgainFromSQL is when a retired asset that is seen again started to
+// reopen its closed findings. What was closed before waits for a person to
+// bring the asset back: the first pass after the upgrade would otherwise
+// reopen years of work in one go, with a ticket move and a missed-deadline
+// notice for each finding.
+const scopeSeenAgainFromSQL = `(SELECT seen_again_from FROM scope_effects_cutover)`
+
 // scopeRejectedDecisionSQL is "the organization marked the asset (alias a)
 // not its own" at or after the cut-over.
 func scopeRejectedDecisionSQL(a string) string {
@@ -70,12 +77,15 @@ func scopeRejectedDecisionSQL(a string) string {
 
 // scopeClosingExclusionsSQL is the FROM/WHERE of the permanent, approved,
 // active exclusions of a closing kind that match the asset (alias a), with
-// its host in sh.host / sh.ip (see assetScopeSQL).
+// its host in sh.host / sh.ip (see assetScopeSQL). A retired asset that was
+// seen again is not retired for good: its findings are open work until a
+// person answers.
 func scopeClosingExclusionsSQL(a string) string {
 	h, i, n := scopeHostCol, scopeIPCol, "lower("+a+".name)"
 	return `scope_exclusions se
 		             WHERE se.tenant_id = ` + a + `.tenant_id AND se.status = 'active' AND se.approved_at IS NOT NULL
 		               AND se.expires_at IS NULL AND se.kind IN ('not_ours', 'retired')
+		               AND (se.kind <> 'retired' OR ` + a + `.out_of_scope_kind IS DISTINCT FROM 'retired_seen')
 		               AND se.updated_at >= ` + scopeEffectsCutoverSQL + `
 		               AND se.exclusion_type NOT IN ('finding_type', 'scanner', 'path')
 		               AND ` + scopePatternMatchSQL("se.exclusion_type", "se.pattern", h, i, n)
@@ -274,6 +284,9 @@ func (r *ScopeEffectsRepository) CloseOutOfScope(ctx context.Context, tenantID s
 		if moves, err = scanScopeMoves(rows); err != nil {
 			return err
 		}
+		if err := noteKeptOpenOutOfScope(ctx, tx, tenantID, moves); err != nil {
+			return err
+		}
 		if err := auditScopeMoves(ctx, tx, tenantID, "out_of_scope", moves); err != nil {
 			return err
 		}
@@ -283,6 +296,50 @@ func (r *ScopeEffectsRepository) CloseOutOfScope(ctx context.Context, tenantID s
 		return nil, fmt.Errorf("close out-of-scope findings: %w", err)
 	}
 	return moveIDs(moves), nil
+}
+
+// noteKeptOpenOutOfScope names, on the timeline of every moved finding a
+// person kept open, who took its asset out of scope: the pass closes it for
+// that person, not on its own. The choice stays on the finding and holds again
+// when the asset comes back (trigger trg_findings_clear_kept_open).
+func noteKeptOpenOutOfScope(ctx context.Context, tx *sql.Tx, tenantID shared.ID, moves []scopeMove) error {
+	if len(moves) == 0 {
+		return nil
+	}
+	ids := make([]string, len(moves))
+	for i, m := range moves {
+		ids[i] = m.id.String()
+	}
+	//nolint:gosec // G202: fixed SQL fragments with numbered placeholders
+	_, err := tx.ExecContext(ctx, `
+		INSERT INTO finding_activities (tenant_id, finding_id, activity_type, actor_type, actor_id, actor_name, changes, source, message)
+		SELECT f.tenant_id, f.id, '`+string(vulnerability.ActivityDecisionReview)+`',
+			CASE WHEN u.id IS NULL THEN 'system' ELSE 'user' END, u.id, COALESCE(u.name, '`+scopeEffectsActor+`'),
+			jsonb_build_object('event', 'kept_open_out_of_scope'), '`+scopeEffectsSource+`',
+			'Closed although it was kept open: its asset was taken out of scope'
+		FROM findings f
+		JOIN assets a ON a.id = f.asset_id AND a.tenant_id = f.tenant_id
+		LEFT JOIN LATERAL (
+			SELECT w.who FROM (
+				SELECT rj.decided_by::text AS who, rj.decided_at AS at FROM asset_attributions rj
+				WHERE rj.tenant_id = a.tenant_id AND rj.asset_id = a.id AND rj.state = 'rejected'
+				UNION ALL
+				SELECT * FROM `+assetScopeExcluderSQL("a")+`
+			) w WHERE w.who IS NOT NULL ORDER BY w.at DESC NULLS LAST LIMIT 1) by_person ON true
+		LEFT JOIN users u ON u.id::text = by_person.who
+		WHERE f.tenant_id = $1 AND f.id = ANY($2::uuid[]) AND `+keptOpenSQL("f"), tenantID.String(), pq.Array(ids))
+	if err != nil {
+		return fmt.Errorf("note kept open findings out of scope: %w", err)
+	}
+	return nil
+}
+
+// assetScopeExcluderSQL lists who set the closing exclusions that match the
+// asset (alias a), and when.
+func assetScopeExcluderSQL(a string) string {
+	return `(SELECT se.created_by AS who, se.updated_at AS at
+		FROM (SELECT hh.host, CASE WHEN pg_input_is_valid(hh.host, 'inet') THEN hh.host::inet END AS ip
+			FROM (SELECT ` + assetHostSQL(a) + ` AS host) hh) sh, ` + scopeClosingExclusionsSQL(a) + `) ex`
 }
 
 // moveIDs is the finding ids of moves.
@@ -300,6 +357,9 @@ func moveIDs(moves []scopeMove) []shared.ID {
 // returns their ids. A reopen is not a regression: nothing failed a fix.
 // The SLA deadline is kept, so excluding and re-including never resets a
 // clock. Every reopen has its timeline entry and its audit row.
+//
+// An asset that is only seen again (retired_seen) reopens what was closed since
+// seen_again_from; older closes wait until a person brings it back.
 func (r *ScopeEffectsRepository) ReopenBackInScope(ctx context.Context, tenantID shared.ID, limit int) ([]shared.ID, error) {
 	if limit <= 0 {
 		return nil, nil
@@ -307,7 +367,7 @@ func (r *ScopeEffectsRepository) ReopenBackInScope(ctx context.Context, tenantID
 	t := vulnerability.StatusTransition{
 		ActivityType: string(vulnerability.ActivityAutoReopened), Source: scopeEffectsSource, Reason: "back_in_scope",
 		ActorType: string(vulnerability.ActorTypeSystem), ActorName: scopeEffectsActor,
-		Message: "Its asset is no longer marked out of scope",
+		Message: "Its asset is no longer out of scope, or was seen again after it was retired",
 	}
 	var moves []scopeMove
 	err := r.db.withFindingTransition(ctx, t, func(tx *sql.Tx) error {
@@ -325,6 +385,7 @@ func (r *ScopeEffectsRepository) ReopenBackInScope(ctx context.Context, tenantID
 				JOIN assets a ON a.id = f.asset_id AND a.tenant_id = f.tenant_id
 				WHERE f.tenant_id = $1 AND f.status = 'resolved' AND f.closure_reason = 'out_of_scope'
 				  AND NOT `+assetOutOfScopeForGoodSQL("a")+`
+				  AND (a.out_of_scope_kind IS DISTINCT FROM 'retired_seen' OR f.resolved_at >= `+scopeSeenAgainFromSQL+`)
 				ORDER BY f.id
 				LIMIT $2
 				FOR UPDATE OF f SKIP LOCKED

@@ -26,7 +26,7 @@ const summary: FleetSummary = {
   unsupported: 1,
   jobsRunning: 4,
   jobSlots: 23,
-  zones: { total: 4, covered: 3, uncovered: ['branch-hanoi'] },
+  zones: { total: 4, covered: 3, uncovered: ['branch-hanoi'], late: [] },
   protocolV1: 0,
   hasProtocolInfo: false,
   cleanup: 0,
@@ -142,6 +142,14 @@ describe('FleetHealthStrip', () => {
     expect(screen.getByText('branch-hanoi has no online sensor')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /Zone coverage/ }))
     expect(p.onToggleZoneGrouping).toHaveBeenCalled()
+  })
+
+  it('does not say every zone has an online sensor while a zone has only a late one', () => {
+    renderStrip({
+      summary: { ...summary, zones: { total: 4, covered: 4, uncovered: [], late: ['dmz'] } },
+    })
+    expect(screen.queryByText('every zone has an online sensor')).toBeNull()
+    expect(screen.getByText('dmz has only a late sensor')).toBeInTheDocument()
   })
 
   it('shows "Still on protocol v1" only while some sensor is, and it filters', () => {

@@ -9,10 +9,12 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/openctemio/openctem/server/internal/app/outbox"
+	"github.com/openctemio/openctem/server/internal/app/ticketing"
 	"github.com/openctemio/openctem/server/pkg/brand"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 // ChangeKind is what happened to a finding that people should hear about
@@ -100,16 +102,22 @@ func (a *ChangeAnnouncer) Announce(ctx context.Context, c Change) {
 		a.logger.Warn("announce: finding lookup failed", "finding_id", c.FindingID.String(), "error", err)
 		return
 	}
-	title := strings.TrimSpace(f.Title())
-	if title == "" {
-		title = f.ID().String()
-	}
 	detail := cleanDetail(c.Detail)
-	headline, eventType := changeHeadline(c, title)
+	headline, eventType := changeHeadline(c, titleOrID(f, f.Title()))
+	channelDetail := detail
+	if f.Source() == vulnerability.FindingSourcePentest {
+		// The organization's channels are read by people off the campaign:
+		// they get that something changed, not the finding.
+		headline, eventType = changeHeadline(c, "Pentest finding")
+		channelDetail = ""
+	}
 
 	if a.tickets != nil {
-		body := headline
-		if detail != "" {
+		// The ticket gets the text a tracker may receive: the same title as
+		// the ticket itself, and the free-text reason (a match, a response
+		// line) only for a finding whose full content may leave.
+		body, _ := changeHeadline(c, titleOrID(f, ticketing.OutboundTitle(f)))
+		if detail != "" && ticketing.FindingContent(f) == ticketing.ContentFull {
 			body += "\n\n" + detail
 		}
 		body += fmt.Sprintf("\n\nObserved by %s (%s) at %s.", brand.Name(), c.Source, time.Now().UTC().Format(time.RFC3339))
@@ -131,7 +139,7 @@ func (a *ChangeAnnouncer) Announce(ctx context.Context, c Change) {
 			AggregateType: "finding",
 			AggregateID:   &fid,
 			Title:         headline,
-			Body:          detail,
+			Body:          channelDetail,
 			Severity:      string(f.Severity()),
 			Metadata: map[string]any{
 				"finding_id": c.FindingID.String(),
@@ -148,8 +156,10 @@ func (a *ChangeAnnouncer) Announce(ctx context.Context, c Change) {
 // cleanDetail bounds and flattens free text before it reaches a ticket or a
 // notification. Part of it can come from a sensor's summary (the retest
 // reason), so control characters and line breaks are dropped and the length is
-// capped: one line of plain text, never a payload.
+// capped: one line of plain text, never a payload. Secrets go first: the shared
+// finder needs the line breaks and the text behind the cut.
 func cleanDetail(s string) string {
+	s = safetext.RedactSecrets(s)
 	s = strings.Map(func(r rune) rune {
 		if r < 0x20 || r == 0x7f {
 			return ' '
@@ -174,6 +184,14 @@ func changeHeadline(c Change, title string) (string, string) {
 	default:
 		return fmt.Sprintf("Regression: %q was detected again and reopened", title), eventFindingReopened
 	}
+}
+
+// titleOrID is title, or the finding's id when it has none.
+func titleOrID(f *vulnerability.Finding, title string) string {
+	if title = strings.TrimSpace(title); title != "" {
+		return title
+	}
+	return f.ID().String()
 }
 
 // RegressionSLA restarts the SLA of reopened findings (*sla.RegressionRestarter).

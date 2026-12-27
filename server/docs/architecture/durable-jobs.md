@@ -38,6 +38,11 @@ durable-jobs controller (every 5 s, every replica)
   status changes queues one push, and a resend replaces the unsent e-mail of
   the old token. A retry that finds a newer pending job for its subject is
   dropped in its favour.
+- **The server clock ran ahead and was set back.** A new job whose creation
+  time lies more than 5 minutes in the future is due at once, and so is a retry
+  due later than the longest delay (1 hour, `durablejob.MaxDelay`) plus 5
+  minutes. A running job whose lease lies too far ahead gets a new lease from
+  now, because its worker may be alive.
 - **Idempotent handlers.** A status push reads the finding's current status
   and skips when the ticket already has it; a push for a finding whose status
   did not move, or that is not linked to that provider, does nothing. An
@@ -63,6 +68,12 @@ durable-jobs controller (every 5 s, every replica)
   only as a hash, is in the payload sealed with the application encryption key
   (`APP_ENCRYPTION_KEY`, AES-256-GCM) together with the recipient. It is
   deleted with the row after sending, and cleared when the job is given up.
+- **Result of an invitation e-mail:** after the mail server accepted it the
+  worker writes `tenant_invitations.email_accepted_at`, only while the
+  invitation still has the mailed token. A completed row is deleted, so a
+  missing row is not a success. A refusal stores one of five reasons in front of
+  `last_error`; `GET /organization/invitations/{invitation_id}/email` returns that
+  reason and never the text ([spec](../specs/invitation-mail-result.md)).
 - **No echo loop:** only OpenCTEM-initiated status changes queue a push; the
   inbound ticket webhooks update findings through another path.
 

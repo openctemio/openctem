@@ -89,9 +89,38 @@ func (f *knowledgeFixture) doc(tenant, author, source shared.ID, title, text str
 
 func (f *knowledgeFixture) approve(tenant, by, source shared.ID) {
 	f.t.Helper()
-	if _, err := f.svc.Approve(context.Background(), aiknowledge.Actor{TenantID: tenant, UserID: by}, source, false, auditapp.AuditContext{}); err != nil {
-		f.t.Fatalf("approve: %v", err)
+	ctx := context.Background()
+	a := aiknowledge.Actor{TenantID: tenant, UserID: by}
+	src, err := f.repo.GetSource(ctx, tenant, source)
+	if err != nil {
+		f.t.Fatal(err)
 	}
+	if src.Status != kdom.SourceApproved {
+		if _, err := f.svc.Approve(ctx, a, source, auditapp.AuditContext{}); err != nil {
+			f.t.Fatalf("approve folder: %v", err)
+		}
+	}
+	docs, err := f.repo.ListDocuments(ctx, tenant, source)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	for _, d := range docs {
+		if d.Status == kdom.DocumentPending {
+			if err := f.approveText(a, d, false); err != nil {
+				f.t.Fatalf("approve %s: %v", d.Title, err)
+			}
+		}
+	}
+}
+
+// approveText reads a waiting version and approves what was read.
+func (f *knowledgeFixture) approveText(a aiknowledge.Actor, d *kdom.Document, ack bool) error {
+	f.t.Helper()
+	v, err := f.svc.ReadVersion(context.Background(), aiknowledge.Viewer{Actor: a, Manage: true}, d.LineageID, d.ID)
+	if err != nil {
+		f.t.Fatalf("read version: %v", err)
+	}
+	return f.svc.ApproveFile(context.Background(), a, d.LineageID, d.ID, v.Digest, ack, auditapp.AuditContext{})
 }
 
 func bodies(hits []kdom.Hit) string {
@@ -123,13 +152,14 @@ func TestAIKnowledge_RetrievalIsolationScopeAndVersions(t *testing.T) {
 	}
 
 	// The author cannot approve their own source.
-	if _, err := f.svc.Approve(ctx, aiknowledge.Actor{TenantID: f.tA, UserID: f.authorA}, org.ID, false, auditapp.AuditContext{}); !errors.Is(err, aiknowledge.ErrSelfApproval) {
+	if _, err := f.svc.Approve(ctx, aiknowledge.Actor{TenantID: f.tA, UserID: f.authorA}, org.ID, auditapp.AuditContext{}); !errors.Is(err, aiknowledge.ErrSelfApproval) {
 		t.Fatalf("self approval: %v", err)
 	}
 	// An owner may, recorded as such.
-	if s, err := f.svc.Approve(ctx, aiknowledge.Actor{TenantID: f.tA, UserID: f.authorA, Owner: true}, org.ID, false, auditapp.AuditContext{}); err != nil || !s.SelfApproved {
+	if s, err := f.svc.Approve(ctx, aiknowledge.Actor{TenantID: f.tA, UserID: f.authorA, Owner: true}, org.ID, auditapp.AuditContext{}); err != nil || !s.SelfApproved {
 		t.Fatalf("owner self approval: %v %+v", err, s)
 	}
+	f.approve(f.tA, f.approver, org.ID)
 	f.approve(f.tA, f.approver, team.ID)
 	f.approve(f.tA, f.approver, restr.ID)
 	f.approve(f.tB, f.approver, orgB.ID)
@@ -177,13 +207,13 @@ func TestAIKnowledge_RetrievalIsolationScopeAndVersions(t *testing.T) {
 	}
 
 	// An edit waits for approval; the approved version keeps serving.
-	f.doc(f.tA, f.approver, org.ID, "Staging", "# Hosts\n\nStaging hosts are named stg-beta now.", &runbook.ID)
+	edit := f.doc(f.tA, f.approver, org.ID, "Staging", "# Hosts\n\nStaging hosts are named stg-beta now.", &runbook.ID)
 	hits, _ = f.svc.Retrieve(ctx, f.tA, f.aiAgentA, "stg-alpha stg-beta", 8)
 	if !strings.Contains(bodies(hits), "stg-alpha") || strings.Contains(bodies(hits), "stg-beta") {
 		t.Fatalf("pending edit served: %s", bodies(hits))
 	}
 	// The editor cannot approve their edit; the original author can.
-	if _, err := f.svc.Approve(ctx, aiknowledge.Actor{TenantID: f.tA, UserID: f.approver}, org.ID, false, auditapp.AuditContext{}); !errors.Is(err, aiknowledge.ErrSelfApproval) {
+	if err := f.approveText(aiknowledge.Actor{TenantID: f.tA, UserID: f.approver}, edit, false); !errors.Is(err, aiknowledge.ErrSelfApproval) {
 		t.Fatalf("editor approved own edit: %v", err)
 	}
 	f.approve(f.tA, f.authorA, org.ID)
@@ -246,10 +276,10 @@ func TestAIKnowledge_IngestQuarantineCitationsAndErasure(t *testing.T) {
 	if !doc.Quarantined || doc.QuarantineReason != kdom.QuarantinePromptInjection {
 		t.Fatalf("injection not quarantined: %+v", doc)
 	}
-	if _, err := f.svc.Approve(ctx, aiknowledge.Actor{TenantID: f.tA, UserID: f.approver}, src.ID, false, auditapp.AuditContext{}); !errors.Is(err, aiknowledge.ErrQuarantineAck) {
+	if err := f.approveText(aiknowledge.Actor{TenantID: f.tA, UserID: f.approver}, doc, false); !errors.Is(err, aiknowledge.ErrQuarantineAck) {
 		t.Fatalf("quarantine approved silently: %v", err)
 	}
-	if _, err := f.svc.Approve(ctx, aiknowledge.Actor{TenantID: f.tA, UserID: f.approver}, src.ID, true, auditapp.AuditContext{}); err != nil {
+	if err := f.approveText(aiknowledge.Actor{TenantID: f.tA, UserID: f.approver}, doc, true); err != nil {
 		t.Fatalf("acknowledged approval: %v", err)
 	}
 	hits, err := f.svc.Retrieve(ctx, f.tA, f.aiAgentA, "false positive finding", 8)

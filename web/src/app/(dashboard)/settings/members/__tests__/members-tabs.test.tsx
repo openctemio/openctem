@@ -22,6 +22,7 @@ const st = vi.hoisted(() => ({
   requests: [] as unknown[],
   lastLogin: undefined as string | undefined,
   hasVerifiedDomain: undefined as boolean | undefined,
+  error: undefined as unknown,
 }))
 
 const invitation = (id: string) => ({
@@ -109,7 +110,8 @@ vi.mock('@/features/organization', async (orig) => ({
     ],
     total: 1,
     isLoading: false,
-    isError: false,
+    isError: !!st.error,
+    error: st.error,
     mutate: vi.fn(),
   }),
   useMemberStats: () => ({ stats: st.stats, mutate: vi.fn() }),
@@ -146,6 +148,7 @@ function tabs() {
 }
 
 afterEach(() => {
+  st.error = undefined
   st.search = ''
   st.canInvite = true
   st.admin = true
@@ -210,6 +213,20 @@ describe('Members page tabs and counts', () => {
     renderPage()
     expect(tabs().find((t) => t.selected)?.name).toBe('Current members')
     expect(screen.getByRole('searchbox', { name: 'Search members' })).toBeInTheDocument()
+  })
+
+  it('says who can grant access when the list is refused, without a useless Retry', () => {
+    st.error = Object.assign(new Error('forbidden'), { statusCode: 403, code: 'FORBIDDEN' })
+    renderPage()
+    expect(screen.getByText('You do not have access to the member list')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument()
+  })
+
+  it('offers Retry when the list failed to load', () => {
+    st.error = Object.assign(new Error('internal'), { statusCode: 500, code: 'INTERNAL_ERROR' })
+    renderPage()
+    expect(screen.getByText("Couldn't load the member list")).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
   })
 
   it('says "1 hour ago", not "1 hours ago"', () => {

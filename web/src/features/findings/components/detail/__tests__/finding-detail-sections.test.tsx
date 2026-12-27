@@ -220,7 +220,7 @@ describe('FindingWhyItMatters', () => {
       <FindingWhyItMatters
         finding={finding({
           priorityClassReason:
-            "high severity, reachable · criticality raised to critical by business unit 'Card payments'",
+            "In CISA KEV (known exploited) on crown jewel asset · criticality raised to critical by business unit 'Card payments'",
           assets: [{ ...finding().assets[0], isCrownJewel: true }],
         })}
       />
@@ -234,6 +234,18 @@ describe('FindingWhyItMatters', () => {
       'href',
       '/business-units?q=Card%20payments'
     )
+  })
+
+  it('does not say "Raised by Crown jewel" when the crown jewel changed nothing', () => {
+    render(
+      <FindingWhyItMatters
+        finding={finding({
+          priorityClassReason: 'high severity; reachability unknown',
+          assets: [{ ...finding().assets[0], isCrownJewel: true }],
+        })}
+      />
+    )
+    expect(document.querySelector('[data-slot="priority-source"]')).toBeNull()
   })
 
   it('shows no source row when nothing on the business side raised it', () => {

@@ -110,7 +110,7 @@ func TestBootstrapAdminCreatesFirstOrganization(t *testing.T) {
 	if !strings.Contains(out.String(), "=== Organization created ===") {
 		t.Fatalf("no organization reported:\n%s", out.String())
 	}
-	m := regexp.MustCompile(`https://ctem\.example\.com/set-password#token=(\S+)`).FindStringSubmatch(out.String())
+	m := regexp.MustCompile(`https://ctem\.example\.com/set-password#token=([^&\s]+)&email=\S+`).FindStringSubmatch(out.String())
 	if m == nil {
 		t.Fatalf("set-password link not printed:\n%s", out.String())
 	}
@@ -216,7 +216,7 @@ func TestBootstrapAdminPrintsOwnerLinkWhenEmailFails(t *testing.T) {
 	if !strings.Contains(text, "could not be sent") || !strings.Contains(text, "is a secret") {
 		t.Fatalf("no failed-send warning:\n%s", text)
 	}
-	links := regexp.MustCompile(`https://ctem\.example\.com/set-password#token=(\S*)`).FindAllStringSubmatch(text, -1)
+	links := regexp.MustCompile(`https://ctem\.example\.com/set-password#token=([^&\s]*)&email=\S+`).FindAllStringSubmatch(text, -1)
 	if len(links) != 1 || links[0][1] == "" {
 		t.Fatalf("want the link printed once with a token, got %q:\n%s", links, text)
 	}

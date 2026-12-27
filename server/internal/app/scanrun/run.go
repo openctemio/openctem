@@ -610,7 +610,11 @@ func (s *Service) dispatchStep(ctx context.Context, run *scanrun.Run, step *scan
 	// A large step is cut into chunks of the capability's size, so every
 	// eligible sensor takes a share; the step settles with its last chunk
 	// (checkStepBatches). A step that fits one chunk stays one command.
-	chunks := stepChunksSized(resolved, stepTargets, s.hostAliases(ctx, run.TenantID, resolved, stepTargets), splitForStream)
+	aliases := s.hostAliases(ctx, run.TenantID, resolved, stepTargets)
+	var chunks []*scanapp.StepTargets
+	for _, part := range splitNoRedirect(stepTargets) {
+		chunks = append(chunks, stepChunksSized(resolved, part, aliases, splitForStream)...)
+	}
 	// Admission: a step is not started when its run's deadline would cut it
 	// before it can do anything useful; its targets roll over instead.
 	if tooClose := deadlineTooClose(run, resolved.Name, time.Now()); tooClose != nil {

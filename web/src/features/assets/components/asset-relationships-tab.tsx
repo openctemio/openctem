@@ -65,10 +65,14 @@ import {
   revalidateRelatedAssets,
 } from './relationships/related-assets-list'
 import { AddRelationshipDialog, type AssetOption } from './relationships/add-relationship-dialog'
+import { loadPart } from '@/lib/deployment-skew'
 
 // The graph pulls in the flow-chart library; load it only when the graph view is opened.
 const NeighborhoodGraphView = dynamic(
-  () => import('./relationships/neighborhood-graph').then((m) => m.NeighborhoodGraphView),
+  () =>
+    loadPart(() =>
+      import('./relationships/neighborhood-graph').then((m) => m.NeighborhoodGraphView)
+    ),
   { ssr: false, loading: () => <Skeleton className="h-96 w-full" /> }
 )
 

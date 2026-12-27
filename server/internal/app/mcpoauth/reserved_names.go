@@ -16,6 +16,12 @@ var lookalikes = map[rune]rune{ //nolint:gochecknoglobals // fixed table
 	'\u03bf': 'o', '\u03c1': 'p', '\u03b5': 'e', '\u03c4': 't', '\u03bc': 'm', '\u03bd': 'n', '\u03b1': 'a', '\u03b9': 'i', '0': 'o',
 }
 
+// showsBlank reports a character that counts as a letter, mark or symbol but
+// shows nothing (Hangul fillers, variation selectors, the empty Braille cell).
+func showsBlank(r rune) bool {
+	return r == '\u2800' || unicode.In(r, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector)
+}
+
 // foldName reduces a name to what a reader sees: lower case, letters and
 // digits only, full-width and look-alike letters as Latin ones.
 func foldName(s string) string {
@@ -23,6 +29,9 @@ func foldName(s string) string {
 	for _, r := range s {
 		if r >= 0xFF01 && r <= 0xFF5E { // full-width ASCII
 			r -= 0xFEE0
+		}
+		if showsBlank(r) {
+			continue
 		}
 		r = unicode.ToLower(r)
 		if l, ok := lookalikes[r]; ok {

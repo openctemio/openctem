@@ -69,12 +69,23 @@ func (s *Service) applyTargetEdit(ctx context.Context, sc *scan.Scan, in UpdateS
 
 	groupID, groupIDs := sc.AssetGroupID, sc.AssetGroupIDs
 	if in.AssetGroupIDs != nil {
-		var err error
-		groupID, groupIDs, err = s.validateScanAssetGroups(ctx, tenantID, CreateScanInput{
-			TenantID: tenantID.String(), AssetGroupIDs: *in.AssetGroupIDs,
-		})
-		if err != nil {
+		// Groups the scan already has stay as they are; the new ones must
+		// be readable by the editor.
+		if _, _, err := s.validateScanAssetGroups(ctx, tenantID, CreateScanInput{
+			TenantID: tenantID.String(), AssetGroupIDs: newGroups(sc, *in.AssetGroupIDs),
+		}); err != nil {
 			return err
+		}
+		groupID, groupIDs = shared.ID{}, nil
+		for _, raw := range *in.AssetGroupIDs {
+			id, err := shared.IDFromString(raw)
+			if err != nil {
+				return fmt.Errorf("%w: invalid asset_group_id", shared.ErrValidation)
+			}
+			groupIDs = append(groupIDs, id)
+		}
+		if len(groupIDs) > 0 {
+			groupID = groupIDs[0]
 		}
 		if err := s.refuseForeignScanOutOfScope(ctx, sc, nil, groupIDs); err != nil {
 			return err

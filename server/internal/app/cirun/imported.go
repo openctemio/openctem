@@ -44,7 +44,8 @@ func inRunRepository(a *ctis.Asset, run *cirun.Run) bool {
 	}
 	want := asset.NormalizeName(run.Repository, asset.AssetTypeRepository, "")
 	got := asset.NormalizeName(v, asset.AssetTypeRepository, "")
-	return got == want || strings.HasPrefix(got, want+"/")
+	reported := cirun.NameWithoutPort(want)
+	return got == want || strings.HasPrefix(got, want+"/") || got == reported || strings.HasPrefix(got, reported+"/")
 }
 
 // ScopeImported cuts a converted report to the run's repository and scopes
@@ -67,7 +68,7 @@ func ScopeImported(report *ctis.Report, run *cirun.Run) (dropped int, err error)
 	}
 	report.Findings = findings
 	// The run's repository is the only asset; every kept finding is on it.
-	repo, err := ctis.CanonicalRepository(run.Repository)
+	repo, err := ctis.CanonicalRepository(cirun.NameWithoutPort(run.Repository))
 	if err != nil {
 		return dropped, ErrReportOutOfScope
 	}

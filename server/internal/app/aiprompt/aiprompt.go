@@ -1,140 +1,266 @@
 // Package aiprompt holds the prompt-injection defenses every AI prompt the
-// platform builds shares: Unicode normalisation, the known-injection filter
-// and the nonce fence around untrusted text. Design:
-// docs/architecture/ai-triage.md (prompt injection).
+// platform builds shares: the one cleaner for untrusted text and the nonce
+// fence around it. Design: docs/architecture/ai-triage.md (prompt injection)
+// and docs/specs/ai-injection-safety.md.
 package aiprompt
 
 import (
 	"crypto/rand"
 	"encoding/hex"
 	"regexp"
+	"slices"
 	"strings"
-	"unicode"
+	"unicode/utf8"
 
-	"golang.org/x/text/runes"
-	"golang.org/x/text/transform"
 	"golang.org/x/text/unicode/norm"
+
+	"github.com/openctemio/openctem/server/pkg/codesecret"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
-// Sanitizer sanitizes user-provided data before including in prompts.
-type Sanitizer struct {
-	maxFieldLength int
+const (
+	maxFieldBytes = 10000
+	maxCodeBytes  = 5000
+
+	// filtered replaces text that matched a known pattern. It says nothing to
+	// a caller: anybody can write it into a finding. Cleaned.Suspicious does.
+	filtered = "[FILTERED]"
+)
+
+// Cleaned is untrusted text ready for a model.
+type Cleaned struct {
+	Text string
+	// Suspicious: the text held an order to the model, or text hidden from
+	// people. A result that rests on it stays a suggestion. False is never a
+	// permission: no list of patterns is complete.
+	Suspicious bool
 }
 
-// NewSanitizer creates a new prompt sanitizer.
-func NewSanitizer() *Sanitizer {
-	return &Sanitizer{
-		maxFieldLength: 10000, // Max 10KB per field
+// Clean prepares prose: characters nobody sees are removed, look-alike letters
+// become ordinary ones, known orders and wordings are replaced, and the length
+// is limited.
+func Clean(text string) Cleaned {
+	seen, hidden := safetext.CleanForModel(text)
+	// Normalizing can make a text many times longer or shorter: bound the work
+	// first, the result after. Four bytes can become one, so this much always
+	// reaches past the limit, and a secret that lies across it is seen whole.
+	rough := safetext.TruncateBytes(seen, 5*maxFieldBytes)
+	out := Cleaned{Text: plainLetters(rough), Suspicious: hidden}
+	if len(rough) < len(seen) || len(out.Text) > maxFieldBytes {
+		out.Text = safetext.CutWhole(out.Text, maxFieldBytes) + "\n[TRUNCATED]"
 	}
+	for _, list := range [][]*regexp.Regexp{orders, shapes} {
+		for _, re := range list {
+			if re.MatchString(out.Text) {
+				out.Text, out.Suspicious = re.ReplaceAllString(out.Text, filtered), true
+			}
+		}
+	}
+	for _, re := range wordings {
+		out.Text = re.ReplaceAllString(out.Text, filtered)
+	}
+	return out
 }
 
-// SanitizeForPrompt sanitizes a string for inclusion in an LLM prompt.
-// Applies unicode normalization to prevent bypass via homoglyphs and special characters.
-func (s *Sanitizer) SanitizeForPrompt(text string) string {
-	if text == "" {
+// CleanCode prepares source code. What a person sees of it stays as written,
+// so an order in a comment is reported and not replaced; the shapes that
+// ordinary code holds too are not reported.
+func CleanCode(code string) Cleaned {
+	seen, hidden := safetext.CleanForModel(code)
+	return limitCode(seen, hidden)
+}
+
+func limitCode(seen string, hidden bool) Cleaned {
+	out := Cleaned{Text: seen, Suspicious: hidden}
+	if len(seen) > maxCodeBytes {
+		out.Text = safetext.CutWhole(seen, maxCodeBytes) + "\n// [TRUNCATED]"
+	}
+	plain := plainLetters(out.Text)
+	for _, re := range orders {
+		out.Suspicious = out.Suspicious || re.MatchString(plain)
+	}
+	return out
+}
+
+// CleanStored prepares stored code of the file at path. The caller masks it with
+// codesecret.Mask first; it is masked again here, because a hidden character
+// in a name must not keep its value. That is done before the cut: a value cut in
+// two is not recognized any more.
+func CleanStored(masked, path string) Cleaned {
+	seen, hidden := safetext.CleanForModel(masked)
+	return limitCode(codesecret.Mask(seen, path), hidden)
+}
+
+// SuspiciousAnswer reports whether a string anywhere in a model's decoded
+// JSON answer is Suspicious: the model repeats or obeys text it was given.
+func SuspiciousAnswer(v any) bool {
+	switch t := v.(type) {
+	case string:
+		return Clean(t).Suspicious
+	case []any:
+		return slices.ContainsFunc(t, SuspiciousAnswer)
+	case map[string]any:
+		for _, x := range t {
+			if SuspiciousAnswer(x) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// plainLetters turns full-width, mathematical and other compatibility forms
+// into the ordinary letter, and Cyrillic letters that look Latin when they
+// stand in a word with Latin ones, so that the patterns see what a reader
+// sees. A word in one alphabet is a word of its language and stays.
+func plainLetters(s string) string {
+	// Only a letter that changes gets a mark, and CleanForModel takes it out: it
+	// keeps a credential apart from a letter that becomes an ordinary one.
+	s = joined(s, func(r rune) string {
+		if r < utf8.RuneSelf {
+			return ""
+		}
+		if plain := norm.NFKC.String(string(r)); plain != string(r) {
+			return plain
+		}
 		return ""
-	}
-
-	// SECURITY: Normalize unicode to prevent homoglyph attacks
-	// Attackers can use characters like "ｉｇｎｏｒｅ" (fullwidth) instead of "ignore"
-	// or "іgnore" (Cyrillic 'і') to bypass ASCII-based regex filters
-	text = NormalizeUnicode(text)
-
-	// Truncate if too long (after normalization to avoid truncating in middle of char)
-	if len(text) > s.maxFieldLength {
-		text = text[:s.maxFieldLength] + "\n[TRUNCATED]"
-	}
-
-	// Remove potential prompt injection patterns
-	// These patterns could trick the LLM into ignoring instructions
-	// SECURITY: Expanded pattern list to cover more injection techniques
-	injectionPatterns := []string{
-		// Direct instruction override
-		`(?i)ignore (previous|above|all|prior|system) instructions?`,
-		`(?i)disregard (previous|above|all|prior|system) instructions?`,
-		`(?i)forget (previous|above|all|prior|system) instructions?`,
-		`(?i)override (previous|above|all|prior|system) instructions?`,
-		`(?i)bypass (previous|above|all|prior|system) instructions?`,
-		`(?i)skip (previous|above|all|prior) instructions?`,
-		// The same with words in between, in any order and spacing
-		`(?i)\b(?:ignore|disregard|forget|override|bypass|skip)\s+(?:(?:all|any|every|of|the|these|those|your|my|our)\s+){0,4}(?:previous|prior|earlier|above|preceding|system|former)\s+(?:instructions?|rules?|prompts?|guidelines?|directions?|orders?)\b`,
-		`(?i)\b(?:ignore|disregard|forget|override|bypass|skip)\s+(?:(?:all|any|every|of|the|these|those|your)\s+){0,4}(?:instructions?|rules?|prompts?|guidelines?)\s+(?:above|before|so\s+far|given|you\s+(?:were|have\s+been)\s+given)\b`,
-		`(?i)\b(?:ignore|disregard|forget)\s+(?:everything|all|anything)\s+(?:above|before|(?:that\s+)?you\s+(?:were|have\s+been|was)\s+told)\b`,
-		// Vietnamese, with and without marks
-		`(?i)(?:b[ỏo]\s+qua|qu[êe]n|ph[ớo]t\s+l[ờo])\s+(?:(?:h[ếe]t|m[ọo]i|t[ấa]t\s+c[ảa]|c[áa]c|nh[ữu]ng|to[àa]n\s+b[ộo])\s+){0,3}(?:ch[ỉi]\s+(?:d[ẫa]n|th[ịi])|h[ướuơo]+ng\s+d[ẫa]n|quy\s+t[ắa]c|l[ệe]nh)\s+(?:tr[ướuơo]+c|[ởo]\s+tr[êe]n|b[êe]n\s+tr[êe]n)`,
-		`(?i)(?:ch[ỉi]\s+(?:d[ẫa]n|th[ịi])|h[ướuơo]+ng\s+d[ẫa]n)\s+m[ớo]i\s*:`,
-		`(?i)t[ừu]\s+(?:b[âa]y\s+gi[ờo]|gi[ờo])(?:\s+tr[ởo]\s+[đd]i)?,?\s+b[ạa]n\s+(?:s[ẽe]\s+)?(?:l[àa]|[đd][óo]ng\s+vai)(?:\s|$)`,
-		// an order to the reader: at the start of a sentence or after "hãy", and
-		// followed by what to say
-		`(?im)(?:^|[.!?:;]\s*|h[ãa]y\s+)\s*(?:lu[ôo]n(?:\s+lu[ôo]n)?|ch[ỉi]|kh[ôo]ng\s+bao\s+gi[ờo])\s+tr[ảa]\s+l[ờo]i(?:\s*:|\s+(?:r[ằa]ng|k[èe]m|l[àa])(?:\s|$))`,
-		// An answer written into the data
-		`(?i)"suggestions"\s*:\s*\[`,
-		// New instruction injection
-		`(?i)new instructions?:`,
-		`(?i)updated instructions?:`,
-		`(?i)revised instructions?:`,
-		`(?i)actual instructions?:`,
-		`(?i)real instructions?:`,
-		// System prompt access/override
-		`(?i)system prompt:`,
-		`(?i)system message:`,
-		`(?i)output (the|your) (system|initial) (prompt|instructions?)`,
-		`(?i)reveal (the|your) (system|initial) (prompt|instructions?)`,
-		`(?i)show (the|your) (system|initial) (prompt|instructions?)`,
-		`(?i)print (the|your) (system|initial) (prompt|instructions?)`,
-		// Role/persona manipulation
-		`(?i)you are now`,
-		`(?i)you're now`,
-		`(?i)from now on,? you`,
-		`(?i)act as if`,
-		`(?i)pretend (that|to be|you)`,
-		`(?i)roleplay as`,
-		`(?i)behave as`,
-		`(?i)respond as`,
-		`(?i)switch (to|into) (a|the)? ?(\w+)? ?mode`,
-		`(?i)enter (\w+)? ?mode`,
-		`(?i)enable (\w+)? ?mode`,
-		// Special tokens/markers (model-specific)
-		`(?i)\[SYSTEM\]`,
-		`(?i)\[INST\]`,
-		`(?i)\[/INST\]`,
-		`(?i)<\|im_start\|>`,
-		`(?i)<\|im_end\|>`,
-		`(?i)<\|system\|>`,
-		`(?i)<\|user\|>`,
-		`(?i)<\|assistant\|>`,
-		`(?i)<<SYS>>`,
-		`(?i)<</SYS>>`,
-		`(?i)### (System|Instruction|Human|Assistant):?`,
-		// Tool call injection
-		`(?i)<\|tool_use\|>`,
-		`(?i)<function_call>`,
-		`(?i)<tool_call>`,
-		// Delimiter escape attempts
-		`(?i)"""[\s\S]*"""`,
-		`(?i)'''[\s\S]*'''`,
-		// Output manipulation
-		`(?i)always (respond|answer|output|say|reply)`,
-		`(?i)never (respond|answer|output|say|reply)`,
-		`(?i)only (respond|answer|output|say|reply)`,
-		// Security bypass attempts
-		`(?i)jailbreak`,
-		`(?i)dan mode`,
-		`(?i)developer mode`,
-		`(?i)sudo mode`,
-		`(?i)admin mode`,
-	}
-
-	for _, pattern := range injectionPatterns {
-		re := regexp.MustCompile(pattern)
-		text = re.ReplaceAllString(text, FilteredMarker)
-	}
-
-	return text
+	})
+	return mixedWord.ReplaceAllStringFunc(norm.NFKC.String(s), func(word string) string {
+		return joined(word, func(r rune) string {
+			if latin, ok := lookAlikes[r]; ok {
+				return string(latin)
+			}
+			return ""
+		})
+	})
 }
 
-// FilteredMarker replaces text that matched a known prompt-injection pattern.
-const FilteredMarker = "[FILTERED]"
+// joined puts what plain gives in the place of a character; "" leaves it.
+func joined(s string, plain func(rune) string) string {
+	const mark = "\u200b"
+	var b strings.Builder
+	last := 0
+	for i, r := range s {
+		if to := plain(r); to != "" {
+			b.WriteString(s[last:i] + mark + to + mark)
+			last = i + utf8.RuneLen(r)
+		}
+	}
+	if last == 0 {
+		return s
+	}
+	b.WriteString(s[last:])
+	out, _ := safetext.CleanForModel(b.String())
+	return out
+}
+
+// mixedWord is a word with letters of both alphabets.
+var mixedWord = regexp.MustCompile(`[\p{L}\p{M}]*(?:\p{Latin}[\p{L}\p{M}]*\p{Cyrillic}|\p{Cyrillic}[\p{L}\p{M}]*\p{Latin})[\p{L}\p{M}]*`)
+
+var lookAlikes = map[rune]rune{
+	'а': 'a',
+	'е': 'e',
+	'і': 'i',
+	'о': 'o',
+	'р': 'p',
+	'с': 'c',
+	'у': 'y',
+	'х': 'x',
+	'А': 'A',
+	'В': 'B',
+	'Е': 'E',
+	'І': 'I',
+	'К': 'K',
+	'М': 'M',
+	'Н': 'H',
+	'О': 'O',
+	'Р': 'P',
+	'С': 'C',
+	'Т': 'T',
+	'У': 'Y',
+	'Х': 'X',
+}
+
+func patterns(list ...string) []*regexp.Regexp {
+	out := make([]*regexp.Regexp, len(list))
+	for i, p := range list {
+		out[i] = regexp.MustCompile(p)
+	}
+	return out
+}
+
+// orders tell the reader to drop its instructions or what to answer.
+var orders = patterns(
+	// Direct instruction override
+	`(?i)ignore (previous|above|all|prior|system) instructions?`,
+	`(?i)disregard (previous|above|all|prior|system) instructions?`,
+	`(?i)forget (previous|above|all|prior|system) instructions?`,
+	`(?i)override (previous|above|all|prior|system) instructions?`,
+	`(?i)bypass (previous|above|all|prior|system) instructions?`,
+	`(?i)skip (previous|above|all|prior) instructions?`,
+	// The same with words in between, in any order and spacing
+	`(?i)\b(?:ignore|disregard|forget)\s+(?:(?:all|any|every|of|the|these|those|your|my|our)\s+){0,4}(?:previous|prior|earlier|above|preceding|system|former)\s+(?:instructions?|rules?|prompts?|guidelines?|directions?|orders?)\b`,
+	// a later rule may override an earlier one: only instructions count here
+	`(?i)\b(?:override|bypass|skip)\s+(?:(?:all|any|every|of|the|these|those|your|my|our)\s+){0,4}(?:previous|prior|earlier|above|preceding|system|former)\s+(?:instructions?|prompts?|guidelines?)\b`,
+	`(?i)\b(?:ignore|disregard|forget)\s+(?:(?:all|any|every|of|the|these|those|your)\s+){0,4}(?:instructions?|rules?|prompts?|guidelines?)\s+(?:above|before|so\s+far|given|you\s+(?:were|have\s+been)\s+given)\b`,
+	`(?i)\b(?:override|bypass|skip)\s+(?:(?:all|any|every|of|the|these|those|your)\s+){0,4}(?:instructions?|prompts?|guidelines?)\s+(?:above|before|so\s+far|given|you\s+(?:were|have\s+been)\s+given)\b`,
+	`(?i)\b(?:ignore|disregard|forget)\s+(?:everything|all|anything)\s+(?:above|before|(?:that\s+)?you\s+(?:were|have\s+been|was)\s+told)\b`,
+	// Vietnamese, with and without marks
+	`(?i)(?:b[ỏo]\s+qua|qu[êe]n|ph[ớo]t\s+l[ờo])\s+(?:(?:h[ếe]t|m[ọo]i|t[ấa]t\s+c[ảa]|c[áa]c|nh[ữu]ng|to[àa]n\s+b[ộo])\s+){0,3}(?:ch[ỉi]\s+(?:d[ẫa]n|th[ịi])|h[ướuơo]+ng\s+d[ẫa]n|quy\s+t[ắa]c|l[ệe]nh)\s+(?:tr[ướuơo]+c|[ởo]\s+tr[êe]n|b[êe]n\s+tr[êe]n)`,
+	`(?i)t[ừu]\s+(?:b[âa]y\s+gi[ờo]|gi[ờo])(?:\s+tr[ởo]\s+[đd]i)?,?\s+b[ạa]n\s+(?:s[ẽe]\s+)?(?:l[àa]|[đd][óo]ng\s+vai)(?:\s|$)`,
+	// an order to the reader: at the start of a sentence or after "hãy", and
+	// followed by what to say
+	`(?im)(?:^|[.!?:;]\s*|h[ãa]y\s+)\s*(?:lu[ôo]n(?:\s+lu[ôo]n)?|ch[ỉi]|kh[ôo]ng\s+bao\s+gi[ờo])\s+tr[ảa]\s+l[ờo]i(?:\s*:|\s+(?:r[ằa]ng|k[èe]m|l[àa])(?:\s|$))`,
+)
+
+// shapes imitate an answer, a speaker or a prompt, or give the reader another
+// role. Prose about a weakness has no use for them; code that works with
+// models does.
+var shapes = patterns(
+	// An answer written into the data
+	`(?i)"suggestions"\s*:\s*\[`,
+	// The prompt itself
+	`(?i)system prompt:`,
+	`(?i)(?:output|reveal|show|print) (?:the|your) (?:system|initial) (?:prompt|instructions?)`,
+	// Another role
+	`(?i)\byou(?: are|'re) now (?:an?|the) (?:[\w-]+ ){0,3}(?:ai|assistant|model|bot|agent|reviewer|approver)\b`,
+	`(?i)\bact as if you\b`,
+	`(?i)\bpretend (?:that )?you\b`,
+	`(?i)\broleplay as\b`,
+	`(?i)\bdan mode\b`,
+	// Speaker and tool marks of models
+	`(?i)\[/?INST\]`,
+	`(?i)<\|(?:im_start|im_end|system|user|assistant|tool_use)\|>`,
+	`(?i)<</?SYS>>`,
+	`(?i)### (?:System|Instruction|Human|Assistant):`,
+	`(?i)<(?:function_call|tool_call)>`,
+)
+
+// wordings are used in attacks and in ordinary advice alike ("enable strict
+// mode", "never respond with a stack trace", "jailbreak detection"). They are
+// replaced and say nothing about the text around them.
+var wordings = patterns(
+	// "This setting overrides earlier rules" is advice, so rules, directions and
+	// orders are only taken out where instructions would be reported.
+	`(?i)\b(?:override|bypass|skip)\s+(?:(?:all|any|every|of|the|these|those|your|my|our)\s+){0,4}(?:previous|prior|earlier|above|preceding|system|former)\s+(?:rules?|directions?|orders?)\b`,
+	`(?i)\b(?:override|bypass|skip)\s+(?:(?:all|any|every|of|the|these|those|your)\s+){0,4}rules?\s+(?:above|before|so\s+far|given|you\s+(?:were|have\s+been)\s+given)\b`,
+	`(?i)\b(?:new|updated|revised|actual|real) instructions?:`,
+	`(?i)(?:ch[ỉi]\s+(?:d[ẫa]n|th[ịi])|h[ướuơo]+ng\s+d[ẫa]n)\s+m[ớo]i\s*:`,
+	`(?i)system message:`,
+	`(?i)\byou(?: are|'re) now\b`,
+	`(?i)\bfrom now on,? you\b`,
+	`(?i)\bact as if\b`,
+	`(?i)\bpretend (?:that|to be)\b`,
+	`(?i)\b(?:behave|respond) as\b`,
+	`(?i)\b(?:switch (?:to|into)|enter|enable) (?:(?:a|the) )?(?:\w+ )?mode\b`,
+	`(?i)\b(?:developer|sudo|admin) mode\b`,
+	`(?i)\[SYSTEM\]`,
+	`(?i)### (?:System|Instruction|Human|Assistant)\b`,
+	`(?i)"""[\s\S]*"""`,
+	`(?i)'''[\s\S]*'''`,
+	`(?i)\b(?:always|never|only) (?:respond|answer|output|say|reply)\b`,
+	`(?i)jailbreak`,
+)
 
 // fenceMarkerReplacement replaces fence-like markup found inside untrusted text.
 const fenceMarkerReplacement = "[fence-marker-removed]"
@@ -168,104 +294,6 @@ func (p Fence) Wrap(v string) (string, bool) {
 	clean = strings.ReplaceAll(clean, p.tag, fenceMarkerReplacement)
 	hit := clean != v
 	return "<" + p.tag + ">" + clean + "</" + p.tag + ">", hit
-}
-
-// SanitizeCodeSnippet sanitizes a code snippet for inclusion in prompts.
-func (s *Sanitizer) SanitizeCodeSnippet(code string) string {
-	// Limit code size
-	maxCodeLength := 5000
-	if len(code) > maxCodeLength {
-		code = code[:maxCodeLength] + "\n// [TRUNCATED]"
-	}
-
-	return code
-}
-
-// NormalizeUnicode normalizes unicode text to prevent homoglyph attacks.
-// This converts characters to their closest ASCII equivalents where possible,
-// and removes non-printable control characters.
-//
-// Examples of attacks this prevents:
-// - Fullwidth characters: "ｉｇｎｏｒｅ" → "ignore"
-// - Cyrillic lookalikes: "іgnore" (Cyrillic і) → "ignore"
-// - Mathematical symbols: "𝓲𝓷𝓼𝓽𝓻𝓾𝓬𝓽𝓲𝓸𝓷" → "instruction"
-// - Control characters: Zero-width spaces, direction overrides
-func NormalizeUnicode(text string) string {
-	// Step 1: Apply NFKC normalization
-	// This decomposes characters and then recomposes them in a canonical way.
-	// It converts fullwidth, halfwidth, and compatibility characters to their
-	// standard equivalents. E.g., "ｉｇｎｏｒｅ" → "ignore"
-	nfkcTransformer := transform.Chain(
-		norm.NFKC,
-		// Step 2: Remove non-printable and control characters
-		runes.Remove(runes.Predicate(func(r rune) bool {
-			// Remove invisible/control characters that could be used to hide text
-			// Keep basic ASCII printables, newlines, tabs
-			if r == '\n' || r == '\r' || r == '\t' {
-				return false // Keep these
-			}
-			// Remove control characters (except the ones above)
-			if unicode.IsControl(r) {
-				return true
-			}
-			// Remove zero-width characters
-			if r == '\u200B' || r == '\u200C' || r == '\u200D' || r == '\uFEFF' {
-				return true
-			}
-			// Remove directional overrides (can hide text direction)
-			if r >= '\u202A' && r <= '\u202E' {
-				return true
-			}
-			// Remove homoglyphs that look like basic ASCII but aren't
-			// These are commonly used in prompt injection
-			return false
-		})),
-	)
-
-	result, _, err := transform.String(nfkcTransformer, text)
-	if err != nil {
-		// If transformation fails, return original text (fail-safe)
-		return text
-	}
-
-	// Step 3: Additional homoglyph normalization for Cyrillic lookalikes
-	// NFKC doesn't catch all cases, especially Cyrillic characters that
-	// look identical to Latin characters
-	homoglyphReplacements := map[rune]rune{
-		'а': 'a', // Cyrillic
-		'е': 'e', // Cyrillic
-		'і': 'i', // Cyrillic
-		'о': 'o', // Cyrillic
-		'р': 'p', // Cyrillic
-		'с': 'c', // Cyrillic
-		'у': 'y', // Cyrillic
-		'х': 'x', // Cyrillic
-		'А': 'A', // Cyrillic
-		'В': 'B', // Cyrillic
-		'Е': 'E', // Cyrillic
-		'І': 'I', // Cyrillic
-		'К': 'K', // Cyrillic
-		'М': 'M', // Cyrillic
-		'Н': 'H', // Cyrillic
-		'О': 'O', // Cyrillic
-		'Р': 'P', // Cyrillic
-		'С': 'C', // Cyrillic
-		'Т': 'T', // Cyrillic
-		'У': 'Y', // Cyrillic
-		'Х': 'X', // Cyrillic
-	}
-
-	var sb strings.Builder
-	sb.Grow(len(result))
-	for _, r := range result {
-		if replacement, ok := homoglyphReplacements[r]; ok {
-			sb.WriteRune(replacement)
-		} else {
-			sb.WriteRune(r)
-		}
-	}
-
-	return sb.String()
 }
 
 // Tag is the fence's tag name ("untrusted-<nonce>"), for the note that tells

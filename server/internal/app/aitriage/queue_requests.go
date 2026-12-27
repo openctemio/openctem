@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"slices"
 	"strings"
 	"time"
 
@@ -87,14 +86,14 @@ func personOf(userID *string) (*shared.ID, error) {
 // for it has changed since: the finding's fields, the masking, the data class,
 // the model, the prompt. nil: a new call would say something new.
 func (s *AITriageService) lastAnswer(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, a *asking) *TriageResultResponse {
-	const recent = 20
-	results, _, err := s.triageRepo.ListByFindingID(ctx, tenantID, f.ID(), recent, 0)
+	last, err := s.triageRepo.LastAnswer(ctx, tenantID, f.ID())
 	if err != nil {
-		s.logger.Warn("AI triage: last result not read; asking again", "error", err)
+		if !errors.Is(err, shared.ErrNotFound) {
+			s.logger.Warn("AI triage: last result not read; asking again", "error", err)
+		}
 		return nil
 	}
-	i := slices.IndexFunc(results, func(r *aitriagedom.TriageResult) bool { return r.Status() == aitriagedom.TriageStatusCompleted })
-	if i < 0 || results[i].Input() == "" {
+	if last.Input() == "" || !s.outputValidator.complete(last) {
 		return nil
 	}
 	useCase, err := s.triageSetting(ctx, tenantID)
@@ -105,32 +104,48 @@ func (s *AITriageService) lastAnswer(ctx context.Context, tenantID shared.ID, f 
 	if err != nil {
 		return nil
 	}
-	if in, err := s.inputHash(ctx, tenantID, f, useCase, provider, a.settings.Connection()); err != nil || in != results[i].Input() {
+	ceiling, err := aipolicy.ParseClass(string(useCase.Ceiling))
+	if err != nil {
 		return nil
 	}
-	return s.toTriageResultResponse(results[i])
+	rec := s.readRecorded(ctx, f, ceiling, a.settings.Connection())
+	if in, err := s.inputHash(ctx, tenantID, f, useCase, provider, a.settings.Connection(), rec); err != nil || in != last.Input() {
+		return nil
+	}
+	return s.toTriageResultResponse(last)
 }
 
 // fenceTag is the random part of a prompt.
 var fenceTag = regexp.MustCompile(`untrusted-[0-9a-f]+`)
 
+// factsVersion begins the input of an analysis that was asked with the facts of the
+// finding's page and with the recorded evidence. Raise it when an answer from before
+// a change must be marked as asked with older information.
+const factsVersion = "facts2:"
+
+// olderInformation reports an analysis that was asked before that. The question of
+// a check has its own version.
+func olderInformation(r *aitriagedom.TriageResult) bool {
+	return r.Status() == aitriagedom.TriageStatusCompleted && !strings.HasPrefix(r.Input(), checkInput) && !strings.HasPrefix(r.Input(), factsVersion)
+}
+
 // inputHash identifies what a call sends, and to which model. The prompt is
 // built as for a call, with a fixed key: the placeholders are then the same for
 // the same values. SECURITY: this prompt is hashed only, never sent.
-func (s *AITriageService) inputHash(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, useCase aidom.UseCaseSetting, provider llm.Provider, conn tenant.AIConnection) (string, error) {
+func (s *AITriageService) inputHash(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, useCase aidom.UseCaseSetting, provider llm.Provider, conn tenant.AIConnection, rec recorded) (string, error) {
 	ceiling, err := aipolicy.ParseClass(string(useCase.Ceiling))
 	if err != nil {
 		return "", err
 	}
-	masker, err := s.maskerWithKey(ctx, tenantID, f, ceiling, conn, make([]byte, aimask.KeySize))
+	masker, in, err := s.maskerWithKey(ctx, tenantID, f, ceiling, conn, make([]byte, aimask.KeySize))
 	if err != nil {
 		return "", err
 	}
-	prompt, _, _ := s.buildTriagePromptSafe(f, ceiling, masker)
+	prompt, _, _ := s.buildTriagePromptSafe(f, ceiling, masker, knownOf(in, rec))
 	sum := sha256.Sum256([]byte(strings.Join([]string{
 		provider.Name(), provider.Model(), string(useCase.Ceiling), triageSystemPrompt, fenceTag.ReplaceAllString(prompt, ""),
 	}, "\x00")))
-	return hex.EncodeToString(sum[:]), nil
+	return factsVersion + hex.EncodeToString(sum[:]), nil
 }
 
 // Field names of the messages to the finding's page and of the audit entries.
@@ -222,8 +237,9 @@ func (s *AITriageService) waitingRun(ctx context.Context, tenantID, person, find
 }
 
 // askAutomatic queues a finding nobody asked about. covered = false: the
-// organization's policy keeps it from the model, now.
-func (s *AITriageService) askAutomatic(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, delay time.Duration) (run shared.ID, covered bool, err error) {
+// organization's policy keeps it from the model, now. responsible, cause:
+// Queue.AskAutomatic.
+func (s *AITriageService) askAutomatic(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, delay time.Duration, responsible shared.ID, cause string) (run shared.ID, covered bool, err error) {
 	if s.queue == nil {
 		return shared.ID{}, false, errNoQueue
 	}
@@ -237,7 +253,7 @@ func (s *AITriageService) askAutomatic(ctx context.Context, tenantID shared.ID, 
 	if err != nil {
 		return shared.ID{}, false, err
 	}
-	run, err = s.queue.AskAutomatic(ctx, tenantID, f.ID(), connection, delay)
+	run, err = s.queue.AskAutomatic(ctx, tenantID, f.ID(), connection, delay, responsible, cause)
 	if err == nil && !run.IsZero() {
 		s.wake()
 	}
@@ -274,14 +290,17 @@ func (s *AITriageService) fillOne(ctx context.Context, m aitriagedom.MarkedFindi
 		return err
 	}
 	covered := !f.Status().IsClosed()
-	if covered {
+	if covered && m.Responsible.IsZero() { // an automation asked for the other ones
 		if covered, err = s.ShouldAutoTriage(ctx, m.Tenant, f.Severity().String()); err != nil {
 			return err
 		}
 	}
 	if covered {
-		if _, covered, err = s.askAutomatic(ctx, m.Tenant, f, 0); err != nil {
-			return err
+		if _, covered, err = s.askAutomatic(ctx, m.Tenant, f, 0, m.Responsible, m.Cause); err != nil {
+			if !errors.Is(err, aitriagedom.ErrAutomationLimit) {
+				return err
+			}
+			covered = false // asked often enough since it was marked
 		}
 	}
 	if !covered {
@@ -379,7 +398,8 @@ type QueueOverview struct {
 	Paused   bool                      `json:"paused"`
 	PausedAt *time.Time                `json:"paused_at,omitempty"`
 	Lanes    []aitriagedom.LaneFigures `json:"lanes"`
-	// Marked: findings of automatic triage that wait for room in the queue.
+	// Marked: findings of automatic triage that wait for room in the queue,
+	// including hidden ones.
 	Marked int `json:"marked"`
 	// PlacesUsed is only told for a connection the reader has alone.
 	PlacesUsed *int `json:"places_used,omitempty"`

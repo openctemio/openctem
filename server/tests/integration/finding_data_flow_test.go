@@ -194,3 +194,43 @@ func TestFindingDataFlows_ReplacedOnlyWhenChanged(t *testing.T) {
 		t.Fatalf("own read: %d flows, %v", len(got), err)
 	}
 }
+
+// What runs for a new finding (ticket rules, notifications) can read its data
+// flow: the trace is stored before the finding is announced.
+func TestFindingDataFlows_StoredBeforeTheFindingIsAnnounced(t *testing.T) {
+	r := newV2Rig(t, ingest.DefaultBlindingGuard())
+	db := &postgres.DB{DB: r.db}
+	flows := postgres.NewDataFlowRepository(db)
+	svc := ingest.NewService(
+		postgres.NewAssetRepository(db), postgres.NewFindingRepository(db),
+		postgres.NewVulnerabilityRepository(db), postgres.NewComponentRepository(db),
+		postgres.NewSensorRepository(db), postgres.NewBranchRepository(db), postgres.NewTenantRepository(db),
+		postgres.NewAuditRepository(db), logger.NewNop())
+	svc.SetDataFlowRepository(flows)
+	tn := r.newTenant("semgrep")
+	announced, steps := 0, 0
+	svc.SetFindingCreatedCallback(func(ctx context.Context, tenantID shared.ID, fs []*vulnerability.Finding) {
+		for _, f := range fs {
+			announced++
+			_, locations, err := flows.GetDataFlowsWithLocations(ctx, tenantID, f.ID())
+			if err != nil {
+				t.Error(err)
+			}
+			for _, l := range locations {
+				steps += len(l)
+			}
+		}
+	})
+	tid := tn.tenant
+	agt := &sensor.Sensor{ID: tn.sensor, TenantID: &tid, Type: sensor.SensorTypeWorker, Status: sensor.SensorStatusActive}
+	rep := flowReport("github.com/acme/"+tid.String()[:8], flowOf("src/routes.js", 4))
+	if _, err := svc.Ingest(context.Background(), agt, ingest.Input{Report: rep}); err != nil {
+		t.Fatal(err)
+	}
+	if announced != 1 || steps != 5 {
+		t.Fatalf("%d findings announced with %d steps, want 1 with 5", announced, steps)
+	}
+	if stored := storedFlowOf(t, r, tid); stored.steps != 5 {
+		t.Fatalf("stored trace %+v", stored)
+	}
+}

@@ -30,6 +30,10 @@ see one notice with a button; only what happens after turning it on is emailed. 
 page, so `GET /me/bootstrap` says whether it is due (`work_email_notice`), to those who may decide and
 without the setting itself. Only the notification settings page asks for the setting.
 
+The person of an AI check gets e-mail of its own when the check waits for them or is done, by the same
+switches and with counts only. It is no part of the queue and the limits below; see R35 of
+[AI check of findings](../specs/ai-check-findings.md). The `ai-check-email` controller sends it.
+
 ## Limits
 
 Events wait 5 minutes and go out together. One person gets at most one email every 30 minutes and 8

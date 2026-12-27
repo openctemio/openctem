@@ -15,6 +15,7 @@ package safetext
 import (
 	"regexp"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -57,17 +58,58 @@ func isInvisibleControl(r rune) bool {
 // Clean returns s as valid UTF-8 without NUL, control, bidi-control or
 // zero-width characters. CR and CRLF become LF.
 func Clean(s string) string {
-	s = strings.ReplaceAll(s, "\r\n", "\n")
-	s = strings.ReplaceAll(s, "\r", "\n")
-	if !utf8.ValidString(s) {
-		s = strings.ToValidUTF8(s, "�")
-	}
 	return strings.Map(func(r rune) rune {
 		if isInvisibleControl(r) {
 			return -1
 		}
 		return r
-	}, s)
+	}, normalizeLines(s))
+}
+
+// normalizeLines returns s as valid UTF-8 with LF line ends.
+func normalizeLines(s string) string {
+	s = strings.ReplaceAll(s, "\r\n", "\n")
+	s = strings.ReplaceAll(s, "\r", "\n")
+	return strings.ToValidUTF8(s, "�")
+}
+
+// hiddenRun is how many invisible characters in a row are text and not
+// typography. A flag emoji holds at most seven, a joiner stands alone.
+const hiddenRun = 8
+
+// CleanForModel is Clean for text an AI model reads. A model reads characters
+// that no person sees, so all of them go, also the joiners and variation
+// selectors that Clean keeps for display. Run it before looking for secrets:
+// an invisible character in the middle would hide one. hidden reports a run
+// long enough to carry a message.
+//
+// A credential stays apart from the word next to it, so that it is still found
+// in the text that is returned.
+func CleanForModel(s string) (text string, hidden bool) {
+	s = normalizeLines(s)
+	if !strings.ContainsFunc(s, unseenByPerson) {
+		return s, false
+	}
+	run := 0
+	for _, r := range s {
+		switch {
+		case !unseenByPerson(r):
+			run = 0
+		case !unicode.IsControl(r):
+			run++
+			hidden = hidden || run >= hiddenRun
+		}
+	}
+	text, _ = without(s, unseenByPerson)
+	return text, hidden
+}
+
+// unseenByPerson reports a character that CleanForModel removes.
+func unseenByPerson(r rune) bool {
+	if r == '\n' || r == '\t' || r >= ' ' && r < 0x7f {
+		return false
+	}
+	return unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Variation_Selector, unicode.Other_Default_Ignorable_Code_Point)
 }
 
 // Truncate cuts s to at most maxRunes runes, ending in "…" when it cut.

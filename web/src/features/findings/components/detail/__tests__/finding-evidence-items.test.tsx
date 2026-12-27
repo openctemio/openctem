@@ -134,6 +134,19 @@ describe('FindingEvidenceItems', () => {
     expect(screen.queryByRole('button', { name: /reveal/i })).not.toBeInTheDocument()
   })
 
+  it('says beside a value that was not kept why nobody can reveal it', () => {
+    const rec = record({
+      kind: 'raw_text',
+      curl: undefined,
+      item: { kind: 'raw_text', text: 'password=«secret:redacted#0» ok' },
+    })
+    render(<FindingEvidenceItems findingId="f1" items={[rec]} />)
+    const chip = screen.getByTestId('evidence-secret-hidden')
+    expect(chip).toHaveTextContent('Hidden, not saved for Reveal')
+    expect(chip).toHaveAttribute('title', expect.stringContaining('nobody can show it'))
+    expect(screen.queryByRole('button', { name: /^reveal/i })).not.toBeInTheDocument()
+  })
+
   it('copies curl masked by default, and with secrets only through a reveal', async () => {
     mockReveal.mockResolvedValue({ [PH]: "tok'en" })
     render(<FindingEvidenceItems findingId="f1" items={[record()]} />)

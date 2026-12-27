@@ -120,7 +120,8 @@ function crumbsFromUrl(
     if (!isLast && !hasPage && !isIdSegment(segment) && !breadcrumbIsNamed(path, segment)) return []
     const label = isIdSegment(segment)
       ? (titles.get(path) ?? record(filteredSegments[index - 1]))
-      : crumb(path, segment)
+      : // A page may name itself too ("Answers of the AI" under a record).
+        (titles.get(path) ?? crumb(path, segment))
     return [{ path, label, isLast, hasPage }]
   })
   if (detailPageLabel) {
@@ -228,8 +229,10 @@ export function BreadcrumbNav({
               className={cn(
                 isCurrent
                   ? 'min-w-0 shrink max-w-[32ch]'
-                  : // an ancestor shrinks first, but keeps a few letters and its ellipsis
-                    'min-w-8 shrink-[100]',
+                  : // An ancestor shrinks first. Until the trail is measured it may be
+                    // cut, and keeps a few letters and its ellipsis; a measured trail
+                    // shows whole names, so a short one ("AI") is as wide as its text.
+                    cn('shrink-[100]', folded ? 'min-w-0' : 'min-w-8'),
                 show
               )}
             >

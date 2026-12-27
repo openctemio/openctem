@@ -1,6 +1,7 @@
 package aimask
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strconv"
@@ -26,7 +27,7 @@ type Unmasker struct {
 	tokens      map[string]string
 	secretCount int
 	// sent are the secret values the model was given; none leaves Unmask.
-	sent []string
+	sent *sentValues
 }
 
 // NewUnmasker builds an unmasker from a stored snapshot.
@@ -44,15 +45,24 @@ func NewUnmasker(s Snapshot) *Unmasker {
 // never in a snapshot, so output of such a run must go through it.
 func (m *Masker) Unmasker() *Unmasker {
 	u := NewUnmasker(m.Snapshot())
-	u.sent = append([]string(nil), m.sent...)
+	u.sent = newSentValues(m.sent)
+	return u
+}
+
+// Until lets the search for sent values end with ctx. A text it was reading then
+// is hidden whole, and Unread reports it.
+func (u *Unmasker) Until(ctx context.Context) *Unmasker {
+	if u.sent != nil {
+		u.sent.ctx = ctx
+	}
 	return u
 }
 
 // Unmask replaces every issued token in text with its value. SECRET_n stays
 // as it is (secrets are never resolved). A token the run never issued stays
 // visible as text and is reported, so the caller can mark the result for a
-// person's review and never act on it. A secret value the model was given is
-// replaced by safetext.RedactionPlaceholder.
+// person's review and never act on it. A secret value the model was given, or a
+// part of it, is replaced by safetext.RedactionPlaceholder.
 func (u *Unmasker) Unmask(text string) (string, []UnknownToken) {
 	var unknown []UnknownToken
 	seen := map[string]bool{}
@@ -72,8 +82,17 @@ func (u *Unmasker) Unmask(text string) (string, []UnknownToken) {
 		}
 		return tok
 	})
-	return removeSecrets(out, u.sent), unknown
+	return u.sent.remove(out), unknown
 }
+
+// WithoutSent is text without the secret values the model was given. For text
+// that did not come from the model but is kept with its answer.
+func (u *Unmasker) WithoutSent(text string) string { return u.sent.remove(text) }
+
+// Unread reports that the texts so far were more than is read of one answer, or
+// that the time ended (Until), so some are hidden whole. The answer must not be used then: what is missing could
+// change what it says.
+func (u *Unmasker) Unread() bool { return u.sent != nil && (u.sent.seen > maxRead || u.sent.stopped) }
 
 // UnmaskStrict is Unmask for a typed field that must hold real values: any
 // unknown token is an error and nothing is returned.

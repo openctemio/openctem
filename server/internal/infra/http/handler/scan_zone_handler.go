@@ -523,6 +523,7 @@ var scanZoneErrorCodes = map[string]bool{
 	"TIER_EXCEEDS":                  true,
 	"INTERNAL_TARGET_OUTSIDE_ZONES": true,
 	"NO_RESOLVING_TARGETS":          true,
+	"TARGET_NOT_ONE_VALUE":          true,
 	"INTENSITY_EXCEEDED":            true,
 	"LIVENESS_NEEDS_HOST_DISCOVERY": true,
 	// Large range targets (docs/rfcs/RFC-151-large-range-targets.md): the

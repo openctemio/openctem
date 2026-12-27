@@ -3,6 +3,8 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -78,6 +80,61 @@ func TestProposeToolListedOnlyForAPersonWithFindingsWrite(t *testing.T) {
 	}
 }
 
+// findings:request alone (the built-in Fixer and Fix lead) files the same
+// request the web files for them, and opens nothing else.
+func TestProposeForAPersonWhoMayOnlyAskForADecision(t *testing.T) {
+	h, _, req := newProposeHandler(t, makeScannerFinding(t))
+	perms := []string{"findings:read", "findings:request"}
+	list := toolNames(wtRequest(t, h, true, perms, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
+	if !list["propose_finding_status"] || list["draft_pentest_finding"] || list["add_finding_comment"] {
+		t.Fatalf("tools for findings:request: %v", list)
+	}
+	text, isErr := proposeCall(t, h, true, perms, proposeFPArgs)
+	if isErr || !strings.Contains(text, `"status":"proposed"`) || len(req.got) != 1 {
+		t.Fatalf("propose with findings:request: %v %s, %d filed", isErr, text, len(req.got))
+	}
+	if in := req.got[0]; in.CanApprove || in.RequestedVia == "" || in.RequestedBy != wtUser {
+		t.Fatalf("request input: %+v", in)
+	}
+	if text, isErr := proposeCall(t, h, false, perms, proposeFPArgs); !isErr || !strings.Contains(text, "API keys cannot propose") {
+		t.Fatalf("api key: %v %s", isErr, text)
+	}
+	// A viewer holds neither: refused, and the answer names both.
+	text, isErr = proposeCall(t, h, true, []string{"findings:read"}, proposeFPArgs)
+	if !isErr || !strings.Contains(text, "permission_denied") || !strings.Contains(text, "findings:write or findings:request") {
+		t.Fatalf("viewer: %v %s", isErr, text)
+	}
+	if len(req.got) != 1 {
+		t.Fatalf("%d requests filed, want 1", len(req.got))
+	}
+}
+
+// A connection without the proposal scope is asked to get it when its person
+// holds either permission; for a viewer no scope would help.
+func TestProposeAsksForTheScopeOfWhoeverMayRequest(t *testing.T) {
+	h, _, _ := newProposeHandler(t, makeScannerFinding(t))
+	h.SetResourceMetadataURL("https://openctem.example/.well-known/oauth-protected-resource/api/v1/mcp")
+	call := func(held ...string) *httptest.ResponseRecorder {
+		perms := []string{"findings:read"}
+		ctx := context.WithValue(context.Background(), middleware.TenantIDKey, wtTenant)
+		ctx = context.WithValue(ctx, middleware.UserIDKey, wtUser)
+		ctx = context.WithValue(ctx, middleware.PermissionsKey, perms)
+		ctx = context.WithValue(ctx, middleware.MCPPrincipalKey, &mcpoauthapp.Principal{GrantID: "g1", TenantID: wtTenant, UserID: wtUser, Permissions: perms, Held: held})
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/mcp",
+			strings.NewReader(`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"propose_finding_status","arguments":`+proposeFPArgs+`}}`)))
+		return rec
+	}
+	for _, p := range []string{"findings:request", "findings:write"} {
+		if rec := call("findings:read", p); rec.Code != http.StatusForbidden || !strings.Contains(rec.Header().Get("WWW-Authenticate"), `scope="mcp:findings.propose"`) {
+			t.Errorf("%s: %d %s", p, rec.Code, rec.Header().Get("WWW-Authenticate"))
+		}
+	}
+	if rec := call("findings:read"); rec.Code != http.StatusOK || rec.Header().Get("WWW-Authenticate") != "" || !strings.Contains(rec.Body.String(), "permission_denied") {
+		t.Errorf("viewer: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
 func TestProposeRefusedForAPIKeyAndMissingPermission(t *testing.T) {
 	h, _, req := newProposeHandler(t, makeScannerFinding(t))
 	if text, isErr := proposeCall(t, h, false, proposePerms, proposeFPArgs); !isErr || !strings.Contains(text, "API keys cannot propose") {
@@ -93,9 +150,12 @@ func TestProposeRefusedForAPIKeyAndMissingPermission(t *testing.T) {
 
 func TestProposeFilesARequestInThePersonsName(t *testing.T) {
 	h, reader, req := newProposeHandler(t, makeScannerFinding(t))
-	// A smuggled tenant id is ignored: the tenant comes from the connection.
+	// A smuggled tenant id is refused: the tenant comes from the connection.
 	args := strings.Replace(proposeFPArgs, `{`, `{"tenant_id":"99999999-9999-9999-9999-999999999999",`, 1)
-	text, isErr := proposeCall(t, h, true, proposePerms, args)
+	if text, isErr := proposeCall(t, h, true, proposePerms, args); !isErr || !strings.Contains(text, "unknown argument") || len(req.got) != 0 {
+		t.Fatalf("a tenant among the arguments: %v %s, %d filed", isErr, text, len(req.got))
+	}
+	text, isErr := proposeCall(t, h, true, proposePerms, proposeFPArgs)
 	if isErr || !strings.Contains(text, `"status":"proposed"`) || !strings.Contains(text, "https://openctem.example/findings/approvals") {
 		t.Fatalf("propose: %v %s", isErr, text)
 	}

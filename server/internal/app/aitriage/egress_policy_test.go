@@ -1,6 +1,7 @@
 package aitriage
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -33,17 +34,45 @@ type fakeLLM struct {
 	last  llm.CompletionRequest
 	// second answers the question asked again without the finding's own text.
 	second string
+	// during, when set, runs while the model answers.
+	during func()
+	// duringSecond is the same for the second question.
+	duringSecond func()
+	// ground answers what in the evidence shows it; empty: a quote that was sent.
+	// It is no part of calls and last, and costs nothing.
+	ground string
 }
+
+// The questions are told apart by their orders.
+func asksForGround(r llm.CompletionRequest) bool {
+	return strings.Contains(r.SystemPrompt, "You check findings of security scanners")
+}
+
+func asksAgain(r llm.CompletionRequest) bool {
+	return strings.Contains(r.SystemPrompt, "lists facts about one finding")
+}
+
+const agrees = `{"false_positive":true,"severity":"info"}`
 
 func (f *fakeLLM) Complete(_ context.Context, req llm.CompletionRequest) (*llm.CompletionResponse, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if asksForGround(req) {
+		return &llm.CompletionResponse{Content: cmp.Or(f.ground, says("likely_false_positive", notThere))}, f.err
+	}
 	f.calls++
 	f.last = req
+	again := asksAgain(req)
+	if run := f.during; run != nil && !again {
+		run()
+	}
+	if run := f.duringSecond; run != nil && again {
+		run()
+	}
 	if f.err != nil {
 		return nil, f.err
 	}
-	if strings.Contains(req.SystemPrompt, "lists facts about one finding") {
+	if again {
 		return &llm.CompletionResponse{Content: f.second, PromptTokens: 5, CompletionTokens: 5, TotalTokens: 10}, nil
 	}
 	return &llm.CompletionResponse{Content: f.resp, PromptTokens: 10, CompletionTokens: 10, TotalTokens: 20}, nil
@@ -52,10 +81,18 @@ func (f *fakeLLM) Name() string    { return "fake" }
 func (f *fakeLLM) Model() string   { return "fake-model" }
 func (f *fakeLLM) Validate() error { return nil }
 
-type fakeFactory struct{ p llm.Provider }
+// changesOn lets changes without a person through.
+type changesOn struct{}
+
+func (changesOn) AutomaticChangesPaused(context.Context, shared.ID) (bool, error) { return false, nil }
+
+type fakeFactory struct {
+	p   llm.Provider
+	err error
+}
 
 func (f fakeFactory) CreateProviderForTenant(string, tenant.AISettings) (llm.Provider, error) {
-	return f.p, nil
+	return f.p, f.err
 }
 
 type fakeTenants struct {
@@ -81,7 +118,9 @@ func (f *fakeAISettings) Get(_ context.Context, _ shared.ID, d tenant.AISettings
 	defer f.mu.Unlock()
 	out := d
 	out.Mode, out.Provider, out.BaseURL, out.ModelOverride, out.APIKey = f.s.Mode, f.s.Provider, f.s.BaseURL, f.s.ModelOverride, f.s.APIKey
+	out.SignIn, out.HeadersEnc, out.CAPEM, out.PerMinute, out.MaxParallel = f.s.SignIn, f.s.HeadersEnc, f.s.CAPEM, f.s.PerMinute, f.s.MaxParallel
 	out.EnabledAt, out.EnabledBy = f.s.EnabledAt, f.s.EnabledBy
+	out.UpdatedAt = f.s.UpdatedAt
 	out.AutoTriageEnabled, out.AutoTriageSeverities = f.s.AutoTriageEnabled, f.s.AutoTriageSeverities
 	return out, nil
 }
@@ -220,6 +259,37 @@ func (f *fakeTriageRepo) ListByFindingID(_ context.Context, tenantID, findingID 
 	return out, len(out), nil
 }
 
+// FailedAnswers is AnswerCounter.
+func (f *fakeTriageRepo) FailedAnswers(_ context.Context, tenantID shared.ID, model string, codes []string, last int, since time.Time) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var ended []*aitriagedom.TriageResult
+	for _, r := range f.rows {
+		bad := r.Status() == aitriagedom.TriageStatusFailed && slices.Contains(codes, r.ErrorMessage())
+		if r.TenantID() == tenantID && r.LLMModel() == model && (bad || r.Status() == aitriagedom.TriageStatusCompleted) && r.CompletedAt().After(since) {
+			ended = append(ended, r)
+		}
+	}
+	slices.SortFunc(ended, func(a, b *aitriagedom.TriageResult) int { return b.CompletedAt().Compare(*a.CompletedAt()) })
+	n := 0
+	for _, r := range ended[:min(last, len(ended))] {
+		if r.Status() == aitriagedom.TriageStatusFailed {
+			n++
+		}
+	}
+	return n, nil
+}
+
+func (f *fakeTriageRepo) LastAnswer(ctx context.Context, tenantID, findingID shared.ID) (*aitriagedom.TriageResult, error) {
+	rows, _, _ := f.ListByFindingID(ctx, tenantID, findingID, 0, 0)
+	for _, r := range rows {
+		if r.Status() == aitriagedom.TriageStatusCompleted {
+			return r, nil
+		}
+	}
+	return nil, shared.ErrNotFound
+}
+
 func (f *fakeTriageRepo) GetByFindingID(ctx context.Context, tenantID, findingID shared.ID) (*aitriagedom.TriageResult, error) {
 	rows, _, _ := f.ListByFindingID(ctx, tenantID, findingID, 1, 0)
 	if len(rows) == 0 {
@@ -289,6 +359,10 @@ func newEgressHarness(t *testing.T) *egressHarness {
 	h.queue = &memQueue{turns: aitriagedom.NewTurns(0), store: h.triage}
 	h.svc.SetQueue(h.queue, func() {})
 	h.svc.SetEgressPolicy(aipolicy.New(fakeOrgPolicy{}, fakeCampaignRepo{byID: h.camps}))
+	h.svc.SetAutonomy(changesOn{})
+	shown := webEvidence(true)
+	shown.e.Texts[0].Field = aipolicy.FieldFindingTitle // whatever data class the test allows
+	h.svc.SetCheckQuestions(nil, shown)
 	return h
 }
 

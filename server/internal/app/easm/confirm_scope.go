@@ -93,7 +93,11 @@ type ConfirmScope struct {
 	settings ConfirmScopeSettings
 	assets   ActiveGateAssets
 	coverage ReviewCoverage
+	names    EntryNames
 }
+
+// SetEntryNames says which entries the answer may name.
+func (c *ConfirmScope) SetEntryNames(n EntryNames) { c.names = n }
 
 // NewConfirmScope creates it. Every dependency is required; a nil one makes
 // Add add nothing (ownership only, as before).
@@ -195,10 +199,11 @@ func (c *ConfirmScope) Add(ctx context.Context, tenantID shared.ID, assetIDs []s
 	items := make([]scope.BulkTargetItem, 0, len(plan))
 	pending := make([]int, 0, len(plan)) // plan index of each item
 	seen := map[string]int{}
+	sees := c.names.For(ctx, tenantID, actor.UserID)
 	for i := range plan {
 		p := &plan[i]
 		if via, ok := cover[p.entry.Pattern]; ok {
-			p.entry.Outcome, p.entry.TargetID = EntryCovered, via.ID
+			p.entry.Outcome, p.entry.TargetID = EntryCovered, namedVia(via, sees).ID
 			continue
 		}
 		if _, dup := seen[p.entry.Pattern]; dup {
@@ -228,9 +233,7 @@ func (c *ConfirmScope) Add(ctx context.Context, tenantID shared.ID, assetIDs []s
 				e.Outcome, e.TargetID, e.Status = EntryAdded, o.Target.ID().String(), string(o.Target.Status())
 			case errors.As(o.Err, &dup):
 				e.Outcome = EntryExists
-				if !dup.Existing.ID.IsZero() {
-					e.TargetID = dup.Existing.ID.String()
-				}
+				e.TargetID, _ = namedExisting(dup.Existing, sees)
 			case errors.As(o.Err, &de):
 				e.Outcome, e.Code = EntryRefused, de.Code
 			default:

@@ -183,8 +183,10 @@ func (s *Service) Schedule(ctx context.Context, actx auditapp.AuditContext, tena
 }
 
 // Cancel lifts a scheduled deletion; everything works again as before. Any
-// active owner may cancel (not only the one who asked).
-func (s *Service) Cancel(ctx context.Context, actx auditapp.AuditContext, tenantID, userID shared.ID) error {
+// active owner may cancel (not only the one who asked). passedRules are the
+// codes of the organization's sign-in rules the owner could not meet while it
+// is closed; the audit entry names them.
+func (s *Service) Cancel(ctx context.Context, actx auditapp.AuditContext, tenantID, userID shared.ID, passedRules ...string) error {
 	if err := s.owner(ctx, tenantID, userID); err != nil {
 		return err
 	}
@@ -203,10 +205,14 @@ func (s *Service) Cancel(ctx context.Context, actx auditapp.AuditContext, tenant
 		return ErrPurgeStarted
 	}
 	s.remember(ctx, tenantID, tenantdom.OrganizationActive)
-	s.logEvent(ctx, actx, tenantID, auditapp.NewSuccessEvent(auditdom.ActionTenantDeletionCancelled, auditdom.ResourceTypeTenant, tenantID.String()).
+	ev := auditapp.NewSuccessEvent(auditdom.ActionTenantDeletionCancelled, auditdom.ResourceTypeTenant, tenantID.String()).
 		WithResourceName(name).
 		WithSeverity(auditdom.SeverityHigh).
-		WithMessage("The scheduled deletion of the organization was canceled"))
+		WithMessage("The scheduled deletion of the organization was canceled")
+	if len(passedRules) > 0 {
+		ev = ev.WithMetadata("sign_in_rules_not_met", passedRules)
+	}
+	s.logEvent(ctx, actx, tenantID, ev)
 	return nil
 }
 

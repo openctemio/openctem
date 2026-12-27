@@ -77,6 +77,7 @@ import {
   invalidateWorkflowsCache,
   invalidateWorkflowRunsCache,
 } from '@/lib/api/workflow-hooks'
+import { AutomationOwnerProblemOf } from '@/features/workflows/components/automation-owner-problem'
 import { AutomationWorkbench } from '@/features/workflows/components/automation-workbench'
 import {
   AutomationRunSheet,
@@ -125,6 +126,10 @@ function getTriggerDisplay(
   triggerLabel: (type: string) => string
 ): string {
   const none = t('automations.trigger.none', 'No trigger configured')
+  // A list answer carries the kind of the trigger, not the nodes.
+  if (workflow.summary && !workflow.nodes) {
+    return workflow.summary.trigger_type ? triggerLabel(workflow.summary.trigger_type) : none
+  }
   if (!workflow.nodes || workflow.nodes.length === 0) return none
   const triggerNode = workflow.nodes.find((n) => n.node_type === 'trigger')
   if (!triggerNode) return none
@@ -152,9 +157,24 @@ function UnsupportedBadge({ features }: { features: string[] }) {
   )
 }
 
-// Helper to get action names from workflow
-function getActionNames(workflow: Workflow): string[] {
-  if (!workflow.nodes) return []
+// The names of a workflow's steps: from its nodes when it has them, else from
+// the kinds a list answer carries.
+function getActionNames(
+  workflow: Workflow,
+  labels: ReturnType<typeof useAutomationLabels>,
+  conditionLabel: string
+): string[] {
+  if (!workflow.nodes) {
+    return (workflow.summary?.steps ?? []).map((s) =>
+      s.node_type === 'action' && s.kind
+        ? labels.action(s.kind)
+        : s.node_type === 'notification' && s.kind
+          ? labels.notification(s.kind)
+          : s.node_type === 'condition'
+            ? conditionLabel
+            : (s.kind ?? s.node_type)
+    )
+  }
   return workflow.nodes
     .filter((n) => n.node_type === 'action' || n.node_type === 'notification')
     .map((n) => n.name)
@@ -510,6 +530,7 @@ export default function WorkflowsPage() {
       return
     }
 
+    let created: Workflow | undefined
     try {
       // Create workflow with a default manual trigger node
       const request: CreateWorkflowRequest = {
@@ -531,7 +552,7 @@ export default function WorkflowsPage() {
         edges: [],
       }
 
-      await createWorkflow(request)
+      created = await createWorkflow(request)
       toast.success(
         t('automations.toast.created', 'Workflow "{name}" created successfully', {
           name: newWorkflowName,
@@ -545,6 +566,22 @@ export default function WorkflowsPage() {
       toast.error(
         getErrorMessage(err, t('automations.toast.createFailed', 'Could not create workflow'))
       )
+      return
+    }
+    // The dialog promised the builder: open it on the new automation. The
+    // automation exists by now, so a failure here is not a failed create.
+    if (created?.id) {
+      try {
+        await handleEditInBuilder(created)
+      } catch (err) {
+        console.error('Failed to open the new workflow in the builder:', err)
+        toast.error(
+          t(
+            'automations.toast.openFailed',
+            'The automation was created, but the builder could not open it.'
+          )
+        )
+      }
     }
   }
 
@@ -572,6 +609,11 @@ export default function WorkflowsPage() {
               />
             </p>
             <UnsupportedBadge features={row.original.unsupported_features ?? []} />
+            {row.original.draft_changed && (
+              <Badge variant="outline" className="shrink-0">
+                {t('automations.version.unpublished', 'Unpublished changes')}
+              </Badge>
+            )}
           </div>
           {row.original.description && (
             <p className="truncate text-xs text-muted-foreground">{row.original.description}</p>
@@ -611,7 +653,11 @@ export default function WorkflowsPage() {
       enableSorting: false,
       header: t('automations.columns.steps', 'Steps'),
       cell: ({ row }) => {
-        const actions = getActionNames(row.original)
+        const actions = getActionNames(
+          row.original,
+          labels,
+          t('automations.canvas.kindCondition', 'Condition')
+        )
         if (actions.length === 0) return <EmptyCell />
         return (
           <ChipList
@@ -961,9 +1007,9 @@ export default function WorkflowsPage() {
             <TabsContent value="builder">
               <Card>
                 <CardHeader>
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <CardTitle className="flex items-center gap-2">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0">
+                      <CardTitle className="flex flex-wrap items-center gap-2">
                         {t('automations.builder.title', 'Visual workflow builder')}
                         {editingWorkflow && (
                           <Badge variant="secondary" className="font-normal">
@@ -1089,7 +1135,11 @@ export default function WorkflowsPage() {
         (() => {
           const wf = selectedWorkflow
           const successRate = rateOf(wf.successful_runs, wf.total_runs)
-          const actions = getActionNames(wf)
+          const actions = getActionNames(
+            wf,
+            labels,
+            t('automations.canvas.kindCondition', 'Condition')
+          )
           const unsupported = wf.unsupported_features ?? []
           return (
             <DetailSheet
@@ -1135,6 +1185,7 @@ export default function WorkflowsPage() {
               }
             >
               <div className="space-y-5">
+                <AutomationOwnerProblemOf workflowId={wf.id} />
                 {wf.disabled_reason === 'uses_removed_type' && (
                   <Alert>
                     <AlertTitle>

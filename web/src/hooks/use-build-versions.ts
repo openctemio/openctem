@@ -32,6 +32,8 @@ export function currentShell(): ShortcutShell {
 }
 
 export const WEB_VERSION_PATH = '/api/version'
+/** The console serves its own build under the path its session cookie reaches. */
+export const CONSOLE_VERSION_PATH = '/api/v1/admin/web-version'
 
 export interface BuildVersions {
   /** undefined while loading; null when it could not be determined. */
@@ -45,9 +47,10 @@ function bakedWebBuild(): BuildInfo | null {
   return version ? { version, commit: shortCommit(commit), channel: channelOf(version) } : null
 }
 
-async function fetchWebBuild(): Promise<BuildInfo | null> {
+async function fetchWebBuild(shell: ShortcutShell): Promise<BuildInfo | null> {
   try {
-    const res = await fetch(WEB_VERSION_PATH, { credentials: 'same-origin', cache: 'no-store' })
+    const path = shell === 'admin' ? CONSOLE_VERSION_PATH : WEB_VERSION_PATH
+    const res = await fetch(path, { credentials: 'same-origin', cache: 'no-store' })
     if (res.ok) {
       const info = parseBuildInfo(await res.json())
       if (info) return info
@@ -83,7 +86,11 @@ const swrOptions = {
  * is open). Failures resolve to null, never throw: About must always render.
  */
 export function useBuildVersions(shell: ShortcutShell, enabled: boolean): BuildVersions {
-  const web = useSWR(enabled ? ['build-version', 'web'] : null, fetchWebBuild, swrOptions)
+  const web = useSWR(
+    enabled ? ['build-version', 'web', shell] : null,
+    () => fetchWebBuild(shell),
+    swrOptions
+  )
   const api = useSWR(
     enabled ? ['build-version', 'api', shell] : null,
     () => fetchApiBuild(shell),

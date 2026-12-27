@@ -445,7 +445,7 @@ func reassignOwnedWork(ctx context.Context, tx *sql.Tx, tid, uid string, actorAr
 		for _, q := range []string{
 			`UPDATE scans SET created_by = $3, updated_at = NOW() WHERE tenant_id = $1 AND created_by = $2`,
 			`UPDATE report_schedules SET created_by = $3, updated_at = NOW() WHERE tenant_id = $1 AND created_by = $2`,
-			`UPDATE automations SET created_by = $3, updated_at = NOW() WHERE tenant_id = $1 AND created_by = $2`,
+			`UPDATE automations SET created_by = $3, owner_refused_at = NULL, updated_at = NOW() WHERE tenant_id = $1 AND created_by = $2`,
 		} {
 			n, err := execCount(ctx, tx, q, tid, uid, to)
 			if err != nil {
@@ -752,6 +752,12 @@ func ErasedEmail(userID shared.ID) string {
 
 // ErasePersonalData anonymises the account. The row and every foreign key
 // to it stay; history then shows the label instead of the person.
+//
+// The account is one row for every organization and erasing cannot be
+// undone, so it is refused while any other organization has the person, had
+// them before, or waits for them (open invitation, join request or owner
+// invitation). The locked account row keeps a membership or a request from
+// being added between the check and the erase.
 func (r *MemberLifecycleRepository) ErasePersonalData(ctx context.Context, tenantID, userID shared.ID, label string) (err error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -762,12 +768,23 @@ func (r *MemberLifecycleRepository) ErasePersonalData(ctx context.Context, tenan
 			_ = tx.Rollback()
 		}
 	}()
+	if _, err = tx.ExecContext(ctx, `SELECT 1 FROM users WHERE id = $1 FOR UPDATE`, userID.String()); err != nil {
+		return fmt.Errorf("lock account: %w", err)
+	}
 	var allowed bool
 	if err = tx.QueryRowContext(ctx, `
 		SELECT EXISTS (SELECT 1 FROM tenant_members
 		               WHERE tenant_id = $1 AND user_id = $2 AND status = 'offboarded')
 		   AND NOT EXISTS (SELECT 1 FROM tenant_members
-		                   WHERE user_id = $2 AND status <> 'offboarded')
+		                   WHERE user_id = $2 AND tenant_id <> $1)
+		   AND NOT EXISTS (SELECT 1 FROM tenant_invitations i
+		                   JOIN users u ON lower(u.email) = lower(i.email)
+		                   WHERE u.id = $2 AND i.tenant_id <> $1 AND i.accepted_at IS NULL
+		                     AND i.revoked_at IS NULL AND i.expires_at > NOW())
+		   AND NOT EXISTS (SELECT 1 FROM organization_join_requests
+		                   WHERE user_id = $2 AND tenant_id <> $1 AND status = 'pending' AND expires_at > NOW())
+		   AND NOT EXISTS (SELECT 1 FROM organization_owner_invitations
+		                   WHERE invitee_user_id = $2 AND tenant_id <> $1 AND status = 'pending' AND expires_at > NOW())
 		   AND NOT EXISTS (SELECT 1 FROM admin_users WHERE user_id = $2)`,
 		tenantID.String(), userID.String()).Scan(&allowed); err != nil {
 		return fmt.Errorf("check erase: %w", err)
@@ -778,7 +795,7 @@ func (r *MemberLifecycleRepository) ErasePersonalData(ctx context.Context, tenan
 	if _, err = tx.ExecContext(ctx, `
 		UPDATE users
 		SET name = $2, email = $3, avatar_url = NULL, phone = NULL, preferences = '{}'::jsonb,
-		    password_hash = NULL, keycloak_id = NULL,
+		    password_hash = NULL, credentials_changed_at = clock_timestamp(), keycloak_id = NULL,
 		    email_verification_token = NULL, email_verification_expires_at = NULL,
 		    password_reset_token = NULL, password_reset_expires_at = NULL,
 		    status = 'inactive', erased_at = NOW(), updated_at = NOW()
@@ -793,6 +810,9 @@ func (r *MemberLifecycleRepository) ErasePersonalData(ctx context.Context, tenan
 	// for the tenant they were offboarded from; this covers any left over).
 	if _, err = tx.ExecContext(ctx, `DELETE FROM work_item_subscriptions WHERE user_id = $1`, userID.String()); err != nil {
 		return fmt.Errorf("remove watched items: %w", err)
+	}
+	if err := forgetPersonInDeletedLinks(ctx, tx, userID); err != nil {
+		return err
 	}
 	// The IdP's ids for the person: personal data, and a later sign-in must
 	// not find the anonymised account.

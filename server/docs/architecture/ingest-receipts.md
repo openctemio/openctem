@@ -61,7 +61,7 @@ stores it once the cause is gone. The API log names the CVE and the reason.
 - `Received` (what the producer sent), `Skipped` (not stored for a reason:
   scope, exclusion, invalid), `Failed` (storing failed), `Suppressed`,
   `Outcomes` (below), assets created and updated;
-- errors as `{index, code}` with the code `store_failed`.
+- errors as `{index, code}` with the code `store_failed`; the index is the finding's place in the report as it was sent, whatever left the report before it. They are in that order.
 
 `IngestReceiptRepository.Record` applies it in one transaction:
 
@@ -124,7 +124,7 @@ where a received finding went when it is none of the action counts:
 | Outcome | Meaning |
 |---|---|
 | `merged` | a repeat of a finding the same report named, or one an earlier report of the receipt already acted on (another segment, another task of the run): one observation |
-| `exposure` | a template scanner's info match, filed as an exposure |
+| `exposure` | a template scanner's info match, stored as an exposure or an asset fact ([when it cannot be stored](exposure-taxonomy.md#when-a-match-cannot-be-stored) it stays a finding and counts there) |
 | `source_mitigated` | the source said it is mitigated: it resolves a finding instead of sighting one |
 | `source_fixed_not_allowed` | the source said it is fixed and may not close findings: no sighting, and the statement closes nothing. A complete scan treats the finding as one it did not report |
 | `unresolved_ref` | it named no asset of its segment (refused before ingest) |
@@ -134,6 +134,15 @@ where a received finding went when it is none of the action counts:
 | `quarantined` | the report came without a command and waits in the results quarantine. The hold and the release are one receipt (both name the quarantine item's report id); the release takes the findings off `quarantined` and off `findings_received` and counts them again with their real outcomes, so the report is received once (see Released reports below) |
 | `split` | the extra findings a finding naming several CVEs became (adds to received) |
 | `source_retired` | the report came from a source the organization stopped using ([source retirement](source-retirement.md)); nothing of it is applied |
+
+Two codes are notes on findings that are stored and counted above. They are no
+part of the sum:
+
+| Note | Meaning |
+|---|---|
+| `address_shortened` | stored with the first 16 KB of its address ([Long values](deduplication.md#long-values)) |
+| `value_shortened` | another value was longer than its column (rule id, correlation id, resource name, link); the complete one is in the source data, up to 4,096 characters |
+| `complete_value_not_kept` | findings of the two above whose complete value was too long to keep |
 
 Every other path a received finding takes lands in a count:
 
@@ -245,7 +254,7 @@ has partial coverage and closes nothing.
 upload a complete scan of those assets by the tool of each of its files.
 It is a bulk close, so it is gated like `POST /findings/bulk/status` closing
 findings: the route asks for step-up when `coverage=full`
-(`requireStepUpWhenFullCoverage`), and the handler for `findings:status` and
+(`requireStepUpWhenImportCloses`), and the handler for `findings:status` and
 `findings:bulk_update` (403). `min_severity` is refused with it (400): a
 finding dropped below the threshold would read as fixed.
 `findingimport.Service.CheckCoverage` then refuses it before anything is read
@@ -385,8 +394,8 @@ and vi).
   outside the uploader's scope, a private program asset hidden from an
   administrator) close nothing; a full-coverage subset upload (one asset
   named twice) closes the finding it left out, with `closed 1`, `untouched 0`.
-- `internal/infra/http/routes/finding_import_stepup_test.go`: step-up only
-  for `coverage=full`.
+- `internal/infra/http/routes/finding_import_stepup_test.go`: step-up for
+  `coverage=full`, and for a person with `findings:verify` (a file can carry its own coverage).
 - `internal/app/findingimport/coverage_test.go`: a failed file, a finding not
   stored, a skipped record, a file naming no tool, the blinding guard, a
   request cut short and a scope that changed close nothing.

@@ -57,9 +57,9 @@ func (r *IntegrationRepository) createWithExecutor(ctx context.Context, exec exe
 			id, tenant_id, name, description, category, provider,
 			status, status_message, status_code, auth_type, base_url, credentials_encrypted,
 			last_sync_at, next_sync_at, sync_interval_minutes, sync_error,
-			config, metadata, stats, created_at, updated_at, created_by
+			config, metadata, stats, created_at, updated_at, created_by, scope_held_at
 		) VALUES (
-			$1, $2, $3, $4, $5, $6, $7, $8, $22, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21
+			$1, $2, $3, $4, $5, $6, $7, $8, $22, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $23
 		)
 	`
 
@@ -92,6 +92,7 @@ func (r *IntegrationRepository) createWithExecutor(ctx context.Context, exec exe
 		i.UpdatedAt(),
 		createdBy,
 		i.StatusCode(),
+		i.ScopeHeldAt(),
 	)
 	if err != nil {
 		if isUniqueViolation(err) {
@@ -109,7 +110,7 @@ func (r *IntegrationRepository) GetByID(ctx context.Context, id integration.ID) 
 		SELECT id, tenant_id, name, description, category, provider,
 			   status, status_message, status_code, auth_type, base_url, credentials_encrypted,
 			   last_sync_at, next_sync_at, sync_interval_minutes, sync_error,
-			   config, metadata, stats, created_at, updated_at, created_by
+			   config, metadata, stats, created_at, updated_at, created_by, scope_held_at
 		FROM integrations
 		WHERE id = $1
 	`
@@ -124,7 +125,7 @@ func (r *IntegrationRepository) GetByTenantAndName(ctx context.Context, tenantID
 		SELECT id, tenant_id, name, description, category, provider,
 			   status, status_message, status_code, auth_type, base_url, credentials_encrypted,
 			   last_sync_at, next_sync_at, sync_interval_minutes, sync_error,
-			   config, metadata, stats, created_at, updated_at, created_by
+			   config, metadata, stats, created_at, updated_at, created_by, scope_held_at
 		FROM integrations
 		WHERE tenant_id = $1 AND name = $2
 	`
@@ -142,7 +143,7 @@ func (r *IntegrationRepository) GetByTenantAndID(ctx context.Context, tenantID i
 		SELECT id, tenant_id, name, description, category, provider,
 			   status, status_message, status_code, auth_type, base_url, credentials_encrypted,
 			   last_sync_at, next_sync_at, sync_interval_minutes, sync_error,
-			   config, metadata, stats, created_at, updated_at, created_by
+			   config, metadata, stats, created_at, updated_at, created_by, scope_held_at
 		FROM integrations
 		WHERE tenant_id = $1 AND id = $2
 	`
@@ -369,7 +370,7 @@ func (r *IntegrationRepository) List(ctx context.Context, filter integration.Fil
 		SELECT id, tenant_id, name, description, category, provider,
 			   status, status_message, status_code, auth_type, base_url, credentials_encrypted,
 			   last_sync_at, next_sync_at, sync_interval_minutes, sync_error,
-			   config, metadata, stats, created_at, updated_at, created_by
+			   config, metadata, stats, created_at, updated_at, created_by, scope_held_at
 		FROM integrations
 		%s
 		ORDER BY %s
@@ -449,7 +450,7 @@ func (r *IntegrationRepository) ListByTenant(ctx context.Context, tenantID integ
 		SELECT id, tenant_id, name, description, category, provider,
 			   status, status_message, status_code, auth_type, base_url, credentials_encrypted,
 			   last_sync_at, next_sync_at, sync_interval_minutes, sync_error,
-			   config, metadata, stats, created_at, updated_at, created_by
+			   config, metadata, stats, created_at, updated_at, created_by, scope_held_at
 		FROM integrations
 		WHERE tenant_id = $1
 		ORDER BY created_at DESC
@@ -483,7 +484,7 @@ func (r *IntegrationRepository) ListByCategory(ctx context.Context, tenantID int
 		SELECT id, tenant_id, name, description, category, provider,
 			   status, status_message, status_code, auth_type, base_url, credentials_encrypted,
 			   last_sync_at, next_sync_at, sync_interval_minutes, sync_error,
-			   config, metadata, stats, created_at, updated_at, created_by
+			   config, metadata, stats, created_at, updated_at, created_by, scope_held_at
 		FROM integrations
 		WHERE tenant_id = $1 AND category = $2
 		ORDER BY created_at DESC
@@ -517,7 +518,7 @@ func (r *IntegrationRepository) ListByProvider(ctx context.Context, tenantID int
 		SELECT id, tenant_id, name, description, category, provider,
 			   status, status_message, status_code, auth_type, base_url, credentials_encrypted,
 			   last_sync_at, next_sync_at, sync_interval_minutes, sync_error,
-			   config, metadata, stats, created_at, updated_at, created_by
+			   config, metadata, stats, created_at, updated_at, created_by, scope_held_at
 		FROM integrations
 		WHERE tenant_id = $1 AND provider = $2
 		ORDER BY created_at DESC
@@ -558,7 +559,7 @@ func (r *IntegrationRepository) ListDueForSync(ctx context.Context, provider int
 		SELECT id, tenant_id, name, description, category, provider,
 			   status, status_message, status_code, auth_type, base_url, credentials_encrypted,
 			   last_sync_at, next_sync_at, sync_interval_minutes, sync_error,
-			   config, metadata, stats, created_at, updated_at, created_by
+			   config, metadata, stats, created_at, updated_at, created_by, scope_held_at
 		FROM integrations
 		WHERE provider = $1
 		  AND status = 'connected'
@@ -596,7 +597,7 @@ func (r *IntegrationRepository) ListConnectionRetries(ctx context.Context, now t
 		SELECT id, tenant_id, name, description, category, provider,
 			   status, status_message, status_code, auth_type, base_url, credentials_encrypted,
 			   last_sync_at, next_sync_at, sync_interval_minutes, sync_error,
-			   config, metadata, stats, created_at, updated_at, created_by
+			   config, metadata, stats, created_at, updated_at, created_by, scope_held_at
 		FROM integrations
 		WHERE provider = 'jira' AND status IN ('pending', 'error') AND next_sync_at <= $1
 		  AND `+organizationActiveSQL("integrations.tenant_id")+`
@@ -694,13 +695,14 @@ func (r *IntegrationRepository) scanIntegration(row *sql.Row) (*integration.Inte
 		createdAt            time.Time
 		updatedAt            time.Time
 		createdBy            sql.NullString
+		scopeHeldAt          sql.NullTime
 	)
 
 	err := scanNullAsZero(row,
 		&id, &tenantID, &name, &description, &category, &provider,
 		&status, &statusMessage, &statusCode, &authType, &baseURL, &credentialsEncrypted,
 		&lastSyncAt, &nextSyncAt, &syncIntervalMinutes, &syncError,
-		&configJSON, &metadataJSON, &statsJSON, &createdAt, &updatedAt, &createdBy,
+		&configJSON, &metadataJSON, &statsJSON, &createdAt, &updatedAt, &createdBy, &scopeHeldAt,
 	)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -713,7 +715,7 @@ func (r *IntegrationRepository) scanIntegration(row *sql.Row) (*integration.Inte
 		id, tenantID, name, description.String, category, provider,
 		status, statusMessage.String, statusCode.String, authType, baseURL.String, credentialsEncrypted.String,
 		lastSyncAt, nextSyncAt, syncIntervalMinutes, syncError.String,
-		configJSON, metadataJSON, statsJSON, createdAt, updatedAt, createdBy,
+		configJSON, metadataJSON, statsJSON, createdAt, updatedAt, createdBy, scopeHeldAt,
 	)
 }
 
@@ -742,13 +744,14 @@ func (r *IntegrationRepository) scanIntegrationRow(rows *sql.Rows) (*integration
 		createdAt            time.Time
 		updatedAt            time.Time
 		createdBy            sql.NullString
+		scopeHeldAt          sql.NullTime
 	)
 
 	err := scanNullAsZero(rows,
 		&id, &tenantID, &name, &description, &category, &provider,
 		&status, &statusMessage, &statusCode, &authType, &baseURL, &credentialsEncrypted,
 		&lastSyncAt, &nextSyncAt, &syncIntervalMinutes, &syncError,
-		&configJSON, &metadataJSON, &statsJSON, &createdAt, &updatedAt, &createdBy,
+		&configJSON, &metadataJSON, &statsJSON, &createdAt, &updatedAt, &createdBy, &scopeHeldAt,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("scan integration row: %w", err)
@@ -758,7 +761,7 @@ func (r *IntegrationRepository) scanIntegrationRow(rows *sql.Rows) (*integration
 		id, tenantID, name, description.String, category, provider,
 		status, statusMessage.String, statusCode.String, authType, baseURL.String, credentialsEncrypted.String,
 		lastSyncAt, nextSyncAt, syncIntervalMinutes, syncError.String,
-		configJSON, metadataJSON, statsJSON, createdAt, updatedAt, createdBy,
+		configJSON, metadataJSON, statsJSON, createdAt, updatedAt, createdBy, scopeHeldAt,
 	)
 }
 
@@ -768,7 +771,7 @@ func (r *IntegrationRepository) reconstructIntegration(
 	status, statusMessage, statusCode, authType, baseURL, credentialsEncrypted string,
 	lastSyncAt, nextSyncAt sql.NullTime, syncIntervalMinutes int, syncError string,
 	configJSON, metadataJSON, statsJSON []byte,
-	createdAt, updatedAt time.Time, createdBy sql.NullString,
+	createdAt, updatedAt time.Time, createdBy sql.NullString, scopeHeldAt sql.NullTime,
 ) (*integration.Integration, error) {
 	var config map[string]any
 	if len(configJSON) > 0 {
@@ -836,5 +839,136 @@ func (r *IntegrationRepository) reconstructIntegration(
 		createdByID,
 	)
 	intg.RestoreStatusCode(statusCode)
+	if scopeHeldAt.Valid {
+		intg.SetScopeHeldAt(&scopeHeldAt.Time)
+	}
 	return intg, nil
+}
+
+// RecordSync stores what a connector's sync changed and nothing else of the
+// row: when it ran, its outcome, the counts and its own state in metadata
+// (stateKey). A sync works on the row it read when it started, so it never
+// writes the settings or the scope hold, which a person may have changed
+// since. A connector turned off or on meanwhile stays as the person left it.
+func (r *IntegrationRepository) RecordSync(ctx context.Context, i *integration.Integration, stateKey string) error {
+	stats, err := json.Marshal(i.Stats())
+	if err != nil {
+		return fmt.Errorf("marshal stats: %w", err)
+	}
+	patch := map[string]any{}
+	if v, ok := i.Metadata()[stateKey]; ok {
+		patch[stateKey] = v
+	}
+	state, err := json.Marshal(patch)
+	if err != nil {
+		return fmt.Errorf("marshal sync state: %w", err)
+	}
+	res, err := r.db.ExecContext(ctx, `
+		UPDATE integrations SET
+			status = CASE WHEN status = 'disabled' OR $3::text = 'disabled' THEN status ELSE $3::text END,
+			status_message = CASE WHEN status = 'disabled' OR $3::text = 'disabled' THEN status_message ELSE $4::text END,
+			status_code = CASE WHEN status = 'disabled' OR $3::text = 'disabled' THEN status_code ELSE $5::text END,
+			last_sync_at = $6, next_sync_at = $7, sync_error = $8, stats = $9::jsonb,
+			metadata = COALESCE(metadata, '{}'::jsonb) || $10::jsonb,
+			updated_at = $11
+		WHERE tenant_id = $1 AND id = $2`,
+		i.TenantID().String(), i.ID().String(), i.Status().String(), i.StatusMessage(), i.StatusCode(),
+		i.LastSyncAt(), i.NextSyncAt(), i.SyncError(), string(stats), string(state), i.UpdatedAt())
+	if err != nil {
+		return fmt.Errorf("record connector sync: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("record connector sync: %w", err)
+	}
+	if n == 0 {
+		return integration.ErrIntegrationNotFound
+	}
+	return nil
+}
+
+// SaveConnectorSettings stores a person's change of a connector and the scope
+// hold in one statement, and nothing the sync owns. It stores nothing (false)
+// when the settings or the hold are no longer the ones in before: the change
+// was decided on settings somebody has replaced since.
+func (r *IntegrationRepository) SaveConnectorSettings(ctx context.Context, i *integration.Integration,
+	before integration.ConnectorSettings, hold integration.ScopeHoldChange) (*time.Time, bool, error) {
+	config, err := json.Marshal(i.Config())
+	if err != nil {
+		return nil, false, fmt.Errorf("marshal config: %w", err)
+	}
+	old := []byte("{}")
+	if before.Config != nil {
+		if old, err = json.Marshal(before.Config); err != nil {
+			return nil, false, fmt.Errorf("marshal config: %w", err)
+		}
+	}
+	var held sql.NullTime
+	err = r.db.QueryRowContext(ctx, `
+		UPDATE integrations SET
+			name = $3, description = $4, base_url = $5, credentials_encrypted = $6, config = $7::jsonb, updated_at = $8,
+			scope_held_at = CASE $9::text WHEN 'hold' THEN clock_timestamp() WHEN 'release' THEN NULL ELSE scope_held_at END
+		WHERE tenant_id = $1 AND id = $2
+		  AND COALESCE(config, '{}'::jsonb) = $10::jsonb
+		  AND COALESCE(base_url, '') = $11 AND COALESCE(credentials_encrypted, '') = $12
+		  AND scope_held_at IS NOT DISTINCT FROM $13::timestamptz
+		RETURNING scope_held_at`,
+		i.TenantID().String(), i.ID().String(), i.Name(), i.Description(), i.BaseURL(), i.CredentialsEncrypted(),
+		string(config), i.UpdatedAt(), string(hold),
+		string(old), before.BaseURL, before.CredentialsEncrypted, before.ScopeHeldAt).Scan(&held)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return nil, false, nil
+	case isUniqueViolation(err):
+		return nil, false, integration.ErrIntegrationNameExists
+	case err != nil:
+		return nil, false, fmt.Errorf("save connector settings: %w", err)
+	}
+	if !held.Valid {
+		return nil, true, nil
+	}
+	return &held.Time, true, nil
+}
+
+// SaveStatus stores a connector being turned on or off, and nothing else.
+func (r *IntegrationRepository) SaveStatus(ctx context.Context, i *integration.Integration) error {
+	res, err := r.db.ExecContext(ctx, `
+		UPDATE integrations SET status = $3, status_message = $4, status_code = $5, updated_at = $6
+		WHERE tenant_id = $1 AND id = $2`,
+		i.TenantID().String(), i.ID().String(), i.Status().String(), i.StatusMessage(), i.StatusCode(), i.UpdatedAt())
+	if err != nil {
+		return fmt.Errorf("save integration status: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("save integration status: %w", err)
+	}
+	if n == 0 {
+		return integration.ErrIntegrationNotFound
+	}
+	return nil
+}
+
+// ReleaseScope clears the mark while it still is held; false: it changed.
+func (r *IntegrationRepository) ReleaseScope(ctx context.Context, tenantID, id shared.ID, held time.Time) (bool, error) {
+	res, err := r.db.ExecContext(ctx,
+		`UPDATE integrations SET scope_held_at = NULL WHERE tenant_id = $1 AND id = $2 AND scope_held_at = $3`,
+		tenantID.String(), id.String(), held)
+	if err != nil {
+		return false, fmt.Errorf("release connector scope: %w", err)
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
+}
+
+// ScopeHeld reads whether a connector may add to the scope now.
+func (r *IntegrationRepository) ScopeHeld(ctx context.Context, tenantID, id shared.ID) (bool, error) {
+	var held bool
+	err := r.db.QueryRowContext(ctx,
+		`SELECT scope_held_at IS NOT NULL FROM integrations WHERE tenant_id = $1 AND id = $2`,
+		tenantID.String(), id.String()).Scan(&held)
+	if err != nil {
+		return true, fmt.Errorf("read connector scope hold: %w", err)
+	}
+	return held, nil
 }

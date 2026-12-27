@@ -92,7 +92,7 @@ var roleTemplates = []RoleTemplate{
 	},
 	{
 		ID:      "security-analyst",
-		Version: 5,
+		Version: 6,
 		Name:    "Security analyst",
 		Description: "Triages findings and exposures in their scope: severity, status, duplicates, assignment, " +
 			"comments and evidence; verifies fixes and requests retests. May request risk acceptance but " +
@@ -106,7 +106,7 @@ var roleTemplates = []RoleTemplate{
 			ScansRead, ScanProfilesRead,
 			ThreatIntelRead, AITriageRead, AITriageTrigger,
 			CTEMCyclesRead, BusinessServicesRead, CompensatingControlsRead, VerificationChecklistsRead,
-			VerificationChecklistsWrite, SLARead, ScopeRead, AttackPathsRead, ReportsRead,
+			VerificationChecklistsWrite, SLARead, ScopeRead, AttackPathsRead, CIRunsRead, ReportsRead,
 		}),
 	},
 	{
@@ -133,7 +133,7 @@ var roleTemplates = []RoleTemplate{
 	},
 	{
 		ID:      "remediation-owner",
-		Version: 2,
+		Version: 3,
 		Name:    "Remediation owner",
 		Description: "Fixes what is assigned to their team: comments, remediation steps, tickets and " +
 			"marking a fix applied. Requests risk acceptance with a justification. Follows the pentest " +
@@ -142,7 +142,7 @@ var roleTemplates = []RoleTemplate{
 		Personas: []string{"Asset or system owner", "IT and infrastructure engineer", "Developer", "Engineering manager"},
 		Permissions: join(readCore, []Permission{
 			FindingsWrite, FindingsComment, FindingsStatus, FindingsFixApply,
-			VerificationChecklistsRead, SLARead, ScansRead,
+			VerificationChecklistsRead, SLARead, ScansRead, CIRunsRead,
 			// A campaign's client: published findings, comments and retest
 			// requests of the campaigns they are a member of (membership
 			// is checked on every campaign route).

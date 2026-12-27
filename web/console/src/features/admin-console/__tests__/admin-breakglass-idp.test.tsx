@@ -160,6 +160,20 @@ describe('admin sign-in (platform IdP) form', () => {
       await screen.findByText("could not read the issuer's OpenID configuration")
     ).toBeInTheDocument()
   })
+
+  it.each([
+    ['IDP_HOST_BLOCKED', /Settings > Private networks/],
+    ['IDP_HOST_NOT_FOUND', /was not found\. Check its spelling/],
+  ])('names the next step when the issuer cannot be read (%s)', async (code, text) => {
+    const { AdminApiError } = await import('@console/lib/admin-api/client')
+    save.mockRejectedValueOnce(new AdminApiError('server words', 400, code))
+    const user = userEvent.setup()
+    render(<PlatformIdPForm idp={configured} hasBreakGlass onSaved={vi.fn()} />)
+    await user.type(screen.getByLabelText('Client secret'), 'new-secret')
+    await user.click(screen.getByRole('button', { name: /Save changes/ }))
+    expect(await screen.findByText(text)).toBeInTheDocument()
+    expect(screen.queryByText('server words')).toBeNull()
+  })
 })
 
 describe('console navigation helpers', () => {

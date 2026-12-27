@@ -13,6 +13,7 @@ import {
   ATTRIBUTION_FILTER_VALUES,
   DISCOVERED_BY_VALUES,
   SCOPE_STATUS_VALUES,
+  countActiveFilters,
   type InventoryFilters,
 } from './inventory-url'
 import { ASSET_SCOPE_LABELS, EXPOSURE_LEVEL_LABELS } from '../types/asset.types'
@@ -420,6 +421,16 @@ export const QUICK_PRESETS: QuickPreset[] = [
     isActive: (f) => f.hasOwner === false,
   },
   {
+    // The signed-in person's own assets (primary or secondary owner by name).
+    // It stores only owned_by=me, so a saved or shared view means whoever
+    // opens it.
+    id: 'mine',
+    labelKey: 'assets.views.mine',
+    label: 'Mine',
+    apply: { ownedBy: 'me' },
+    isActive: (f) => f.ownedBy === 'me',
+  },
+  {
     id: 'control-planes',
     labelKey: 'assets.views.controlPlanes',
     label: 'Control planes',
@@ -544,6 +555,22 @@ export function deactivatePreset(filters: InventoryFilters, preset: QuickPreset)
     }
   }
   return next
+}
+
+/**
+ * The starter view the list shows, when the filters are exactly one starter
+ * view's and nothing else that filters (sort, page, page size and the open
+ * tab are not filters). The list's title then reads that view's name, with no
+ * "Modified" (server/docs/specs/starter-view-title.md).
+ */
+export function exactStarterView(
+  filters: InventoryFilters,
+  presets: readonly QuickPreset[]
+): QuickPreset | undefined {
+  const on = presets.filter(
+    (p) => p.isActive(filters) && countActiveFilters(deactivatePreset(filters, p)) === 0
+  )
+  return on.length === 1 ? on[0] : undefined
 }
 
 /**

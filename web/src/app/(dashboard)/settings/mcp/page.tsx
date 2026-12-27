@@ -15,6 +15,7 @@ import {
   revokeOrgConnection,
   scopeOrgConnection,
   useMcpPolicy,
+  useMcpStatus,
   useOrgConnections,
 } from '@/features/mcp-oauth/api/connections'
 import { AccessRequestsCard } from '@/features/mcp-oauth/components/access-requests-card'
@@ -50,6 +51,9 @@ export default function MCPSettingsPage() {
   const canReadPolicy = isOrgAdmin && hasSettingsRead
   const canWritePolicy = useCanMutate('PUT /api/v1/mcp-access/settings')
   const policy = useMcpPolicy(canReadPolicy)
+  // Whoever may not read the policy still learns whether connecting works now.
+  const status = useMcpStatus(!canReadPolicy)
+  const mcpOff = (policy.data ?? status.data)?.enabled === false
   const requests = useAccessRequests(canReadPolicy)
   const orgConnections = useOrgConnections(isOrgAdmin)
 
@@ -62,6 +66,12 @@ export default function MCPSettingsPage() {
   const tab: TabId = available.includes(urlTab as TabId) ? (urlTab as TabId) : 'connect'
 
   const setTab = setUrlTab
+  // The dialog and the new key (shown once, in the client configuration) are
+  // part of Connect: open that tab with it.
+  const generateKey = () => {
+    if (tab !== 'connect') setTab('connect')
+    setKeyDialogOpen(true)
+  }
 
   const pendingCount = requests.data?.data.length ?? 0
   const connect = (
@@ -69,7 +79,7 @@ export default function MCPSettingsPage() {
       keyDialogOpen={keyDialogOpen}
       onKeyDialogOpenChange={setKeyDialogOpen}
       canWriteKeys={canWriteKeys}
-      mcpOff={!!policy.data && !policy.data.enabled}
+      mcpOff={mcpOff}
     />
   )
   const policyLoading = (
@@ -95,7 +105,7 @@ export default function MCPSettingsPage() {
           )}
         >
           <Can route="POST /api/v1/api-keys">
-            <Button size="sm" variant="outline" onClick={() => setKeyDialogOpen(true)}>
+            <Button size="sm" variant="outline" onClick={generateKey}>
               <KeyRound className="h-4 w-4" aria-hidden />
               {t('mcp.key.generate', 'Generate key')}
             </Button>
@@ -103,7 +113,7 @@ export default function MCPSettingsPage() {
         </PageHeader>
 
         {policy.data && <McpStatusStrip policy={policy.data} />}
-        {policy.data && !policy.data.enabled && (
+        {mcpOff && (
           <McpOffNotice canTurnOn={canWritePolicy} onOpenPolicy={() => setTab('policy')} />
         )}
 

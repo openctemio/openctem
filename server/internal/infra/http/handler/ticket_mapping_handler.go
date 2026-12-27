@@ -84,6 +84,9 @@ const (
 )
 
 func (h *TicketMappingHandler) fail(w http.ResponseWriter, err error) {
+	if writeFindingsChanged(w, err) {
+		return
+	}
 	var ve *appticketmap.ValidationError
 	var fe *ticketmap.FieldError
 	switch {

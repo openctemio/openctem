@@ -4,11 +4,21 @@ import { describe, it, expect } from 'vitest'
 import en from '@/lib/i18n/dictionaries/en/ticketingIntegration.json'
 import vi from '@/lib/i18n/dictionaries/vi/ticketingIntegration.json'
 
-const source = readFileSync(join(__dirname, '..', 'page.tsx'), 'utf8')
+// The list, the page of one connection, and the row menu and dialogs they share.
+const components = join(process.cwd(), 'src/features/integrations/components')
+const source = [
+  join(__dirname, '..', 'page.tsx'),
+  join(components, 'ticketing-row-actions.tsx'),
+  join(components, 'ticketing-connection-page.tsx'),
+]
+  .map((f) => readFileSync(f, 'utf8'))
+  .join('\n')
 const used = new Set(
   [...source.matchAll(/['`](ticketingIntegration\.[A-Za-z0-9_.${}]+)['`]/g)].map((m) => m[1])
 )
-const keys = (used.size ? [...used] : []).filter((k) => !k.includes('${'))
+// A constant that only starts keys (`${P}.checkNow`) is no key itself.
+const starts = (k: string) => Object.keys(en).some((key) => key.startsWith(`${k}.`))
+const keys = (used.size ? [...used] : []).filter((k) => !k.includes('${') && !starts(k))
 
 describe('ticketing page i18n', () => {
   it('uses ticketingIntegration keys', () => {

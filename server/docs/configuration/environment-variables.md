@@ -61,7 +61,7 @@ Prefixes the API owns: `APP_`, `BRAND_`, `SERVER_`, `DB_`, `REDIS_`, `LOG_`, `AU
 | `SERVER_PORT` | int | `8080` |  |  | Listen port of the API (REST, WebSocket, `/health`, `/ready`, `/metrics`). |
 | `SERVER_READ_TIMEOUT` | duration | `15s` |  |  | HTTP server read timeout (Go duration). |
 | `SERVER_REQUEST_TIMEOUT` | duration | `30s` |  |  | Per-request handler timeout. |
-| `SERVER_SHUTDOWN_TIMEOUT` | duration | `30s` |  |  | Grace period for in-flight requests on shutdown. |
+| `SERVER_SHUTDOWN_TIMEOUT` | duration | `30s` |  |  | Grace period on shutdown for requests in flight, and for the audit events and sensor totals of the last results. |
 | `SERVER_TRUSTED_PROXIES` | list | empty |  |  | Comma-separated CIDRs or IPs of proxies whose `X-Real-IP` / `X-Forwarded-For` the API believes (audit log, rate limits, IP allowlists). Empty: the API treats every peer as the client. The Compose stack lists the gateway and the web console. List the web console server only when a proxy that sets `X-Forwarded-For` sits in front of it; with no such proxy, its forwarded header is the caller's own and must not be believed. |
 | `SERVER_WRITE_TIMEOUT` | duration | `SERVER_REQUEST_TIMEOUT + 5s (35s)` |  |  | HTTP server write timeout. Keep it above `SERVER_REQUEST_TIMEOUT`: at or below it the connection closes before the `503` timeout answer is written and the client sees EOF. The API logs a warning at startup when it is not. |
 | `SESSION_TIMEOUT_MINUTES` | int | `30` |  |  | Maximum age, in minutes, of an access token (from its issued-at time) before the API answers `401 Session has expired`. `0` turns the check off. |
@@ -146,10 +146,10 @@ Prefixes the API owns: `APP_`, `BRAND_`, `SERVER_`, `DB_`, `REDIS_`, `LOG_`, `AU
 | `AUTH_EMAIL_VERIFICATION_DURATION` | duration | `24h` |  |  | Lifetime of an email verification link. |
 | `AUTH_JWT_ISSUER` | string | `api` |  |  | `iss` claim of issued tokens. |
 | `AUTH_JWT_SECRET` | string | empty |  | yes | HMAC secret that signs session tokens. Unset: derived from `APP_ENCRYPTION_KEY` (HKDF, 64 bytes), so rotating the encryption key also signs every user out; set it (at least 64 characters in production: `openssl rand -hex 64`) to rotate the two independently. Changing it signs every user out. |
-| `AUTH_LOCKOUT_DURATION` | duration | `15m` |  |  | How long a locked account stays locked. |
+| `AUTH_LOCKOUT_DURATION` | duration | `15m` |  |  | How long the first lock of an account lasts. Each further run of `AUTH_MAX_LOGIN_ATTEMPTS` failures doubles it, up to 24 hours. |
 | `AUTH_MAX_ACTIVE_SESSIONS` | int | `10` |  |  | Concurrent sessions per user. |
 | `AUTH_MFA_FLOOR` | string | empty |  |  | Default of the console setting auth.mfa (the lowest two-factor requirement of every organization, which an organization may only raise) until a super admin stores a value: `none`, `admins` (owners, administrators and members holding a privileged role) or `everyone`. Unset: `admins`. An installation that already had users when this setting shipped keeps `none` until its operator raises it (a seeded row); a managed service (`MANAGED_SERVICE=true`) ignores that seed. People get 14 days (existing members) or 7 days (new accounts) before sign-in is gated; creating API keys, sensor tokens and integration secrets needs a second factor from the start. |
-| `AUTH_MAX_LOGIN_ATTEMPTS` | int | `5` |  |  | Failed sign-ins before the account is locked. |
+| `AUTH_MAX_LOGIN_ATTEMPTS` | int | `5` |  |  | Failed sign-ins before the account is locked. This many failures age away for each 24 hours without a failure or a lock. |
 | `AUTH_PASSWORD_MIN_LENGTH` | int | `12` |  |  | Minimum password length. At least 6; at least 8 in production. |
 | `AUTH_PASSWORD_REQUIRE_LOWERCASE` | bool | `true` |  |  | Require a lowercase letter. |
 | `AUTH_PASSWORD_REQUIRE_NUMBER` | bool | `true` |  |  | Require a digit. |
@@ -463,14 +463,14 @@ Prefixes the API owns: `APP_`, `BRAND_`, `SERVER_`, `DB_`, `REDIS_`, `LOG_`, `AU
 | `AI_MAX_TOKENS` | int | `4096` |  |  | Maximum tokens per request. |
 | `AI_PLATFORM_MAX_PARALLEL` | int | `0` |  |  | Requests the platform provider gets at the same time, over every organization and API replica, when its key comes from the environment. `0`: 5 (2 for an OpenAI-compatible server). |
 | `AI_PLATFORM_MODEL` | string | `claude-sonnet-5-6` |  |  | Model name passed to the provider. Unset: a current model of AI_PLATFORM_PROVIDER (the default shown is for claude). |
-| `AI_PLATFORM_PROVIDER` | string | `claude` |  |  | Provider used for organizations in platform mode: `claude`, `openai` or `gemini`. A self-hosted or gateway model (`openai_compatible`, with a base URL) is set in the console, not here. |
-| `AI_RATE_LIMIT_RPM` | int | `60` |  |  | Completions per minute per API key. `0` or less turns the cap off. |
-| `AI_RATE_LIMIT_TENANT_RPM` | int | `20` |  |  | Each organization's share of the platform key's completions per minute (a bucket per organization in front of `AI_RATE_LIMIT_RPM`), so one organization cannot starve the others. `0` turns it off. Organizations with their own key have their own allowance. |
+| `AI_PLATFORM_PROVIDER` | string | `claude` |  |  | Provider used for organizations in platform mode: `claude`, `openai` or `gemini`. A self-hosted or gateway model (any provider at your own address) is set in the console, not here. |
+| `AI_RATE_LIMIT_RPM` | int | `60` |  |  | Completions per minute per API key. `0` or less turns the cap off. The default does not hold back the triage queue at a server of one's own; a value set here does. |
+| `AI_RATE_LIMIT_TENANT_RPM` | int | `20` |  |  | Each organization's share of the platform key's completions per minute (a bucket per organization in front of `AI_RATE_LIMIT_RPM`), so one organization cannot starve the others. The default does not hold back the triage queue at a server of one's own, where organizations take turns; a value set here does. `0` turns it off. Organizations with their own key have their own allowance. |
 | `AI_TEMPERATURE` | float | `0.1` |  |  | Sampling temperature (0.0 to 1.0). |
 | `AI_TIMEOUT_SECONDS` | int | `60` |  |  | Timeout of one provider call. |
 | `AI_TRIAGE_BUDGET_DEFAULT_TOKENS` | int | `2000000` |  |  | Monthly platform AI token budget of an organization, set on its month's budget row when the row is created. `0` means unlimited. |
 | `AI_TRIAGE_BUDGET_ENABLED` | bool | `true` |  |  | Enforce the per-organization monthly token budget (the tokens of an organization count whichever key pays for them, so an organization on its own provider is stopped at the cap too). |
-| `AI_TRIAGE_BUDGET_STRICT` | bool | `false` |  |  | With the budget on: refuse triage when the budget store cannot be read (otherwise log and continue). |
+| `AI_TRIAGE_BUDGET_STRICT` | bool | `false` |  |  | With the budget on: refuse a person's AI request too when the budget store cannot be read (otherwise it goes on and is logged). AI work that nobody asked for is always refused then. |
 | `AI_TRIAGE_RECOVERY_BATCH_SIZE` | int | `50` |  |  | Jobs recovered per run. |
 | `AI_TRIAGE_RECOVERY_ENABLED` | bool | `true` |  |  | Mark triage jobs stuck in pending or processing as failed (stuck_timeout). Transient provider errors are retried by the job queue before that. |
 | `AI_TRIAGE_RECOVERY_INTERVAL` | duration | `5m` |  |  | How often stuck jobs are looked for. |
@@ -603,7 +603,7 @@ Read by `server/deploy/docker-compose.yml` from its `.env` file.
 | `MIGRATIONS_IMAGE` | string | `ghcr.io/openctemio/migrations` |  |  | Image repository of the migrations job. |
 | `GATEWAY_IMAGE` | string | `ghcr.io/openctemio/openctem-gateway` |  |  | Image repository of the gateway (Caddy with the layer4 module). |
 | `GATEWAY_VERSION` | string | `OPENCTEM_VERSION` |  |  | Tag of the gateway image. Leave unset to use the release tag. |
-| `OPENCTEM_ADMIN_PUBLIC_URL` | string | empty |  |  | Public origin of the platform console (for example `https://console.example.com`), the origin security keys are registered for in the console. Empty uses the application's public URL. |
+| `OPENCTEM_ADMIN_PUBLIC_URL` | string | empty |  |  | Public origin of the platform console (for example `https://console.example.com`), the origin security keys are registered for in the console. Empty uses the application's public URL. In TLS mode `http` the gateway also answers the console under this name. |
 | `BACKUP_STATUS_DIR` | string | `./backup-status` |  |  | Host directory the backup script writes its status file to; the Health page reads it from there. |
 | `PG_SHARED_BUFFERS` | string | `1GB` |  |  | PostgreSQL `shared_buffers` of the bundled database: about 25% of the host's RAM. |
 | `PG_EFFECTIVE_CACHE_SIZE` | string | `3GB` |  |  | PostgreSQL `effective_cache_size` of the bundled database: about 70% of the host's RAM. |
@@ -617,7 +617,7 @@ Read by `server/deploy/docker-compose.yml` from its `.env` file.
 | `UI_VERSION` | string | `OPENCTEM_VERSION` |  |  | Per-image tag override. Leave unset. |
 | `CONSOLE_VERSION` | string | `OPENCTEM_VERSION` |  |  | Per-image tag override. Leave unset. |
 | `GATEWAY_BIND` | string | `0.0.0.0` |  |  | Host interface the gateway port is published on. |
-| `OPENCTEM_ADMIN_BIND` | string | `127.0.0.1` |  |  | Host address the console port is published on, with `OPENCTEM_ADMIN_SITE=port`. Default loopback: reach the console with an SSH tunnel. A private or VPN IPv4 address of the host publishes it on that network (`setup.sh --admin-bind`); a published container port is not filtered by the host firewall. The plain-HTTP overlay (`docker-compose.plain-http.yml`) publishes the console port with the same bind and port. IPv6 and `0.0.0.0` are not recommended: an IPv6 publish reaches the gateway through Docker's port proxy, which the console refuses. |
+| `OPENCTEM_ADMIN_BIND` | string | `127.0.0.1` |  |  | Host address the console port is published on, with `OPENCTEM_ADMIN_SITE=port`. Default loopback: reach the console with an SSH tunnel, at `https://localhost:<OPENCTEM_ADMIN_PORT>`. A private or VPN IPv4 address of the host publishes it on that network (`setup.sh --admin-bind`); a published container port is not filtered by the host firewall. The plain-HTTP overlay (`docker-compose.plain-http.yml`) publishes the console port with the same bind and port. IPv6 and `0.0.0.0` are not recommended: an IPv6 publish reaches the gateway through Docker's port proxy, which the console refuses. |
 | `GATEWAY_HTTPS_PORT` | string | `443` |  |  | Published HTTPS port. |
 | `GATEWAY_HTTP_PORT` | string | `80` |  |  | Port published by the overlays. |
 | `TLS_CERT_DIR` | string | `./certs` |  |  | Host directory mounted at `/certs` (mode `files`). |

@@ -93,6 +93,8 @@ function ProviderCard({ settings, provider: p, canEdit, onSaved }: CardProps) {
   const [scopes, setScopes] = useState(p.scopes.join(' '))
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [checking, setChecking] = useState(false)
+  // The client and secret the provider accepted, as typed.
+  const [accepted, setAccepted] = useState('')
 
   // The saved values: on load, after a save and on Discard.
   const reset = useCallback(() => {
@@ -112,6 +114,16 @@ function ProviderCard({ settings, provider: p, canEdit, onSaved }: CardProps) {
     clearSecret ||
     scopeList.join(' ') !== p.scopes.join(' ')
   const turningOn = enabled && !p.enabled
+  // What the server refuses is said at the field, before the reason and the
+  // code are asked.
+  const newClient = clientId.trim() !== p.client_id
+  const keepsSecret = p.secret_set && !clearSecret
+  const needsPair = enabled || clientId.trim() !== '' || secret !== '' || keepsSecret
+  const clientMissing = dirty && needsPair && clientId.trim() === ''
+  const secretMissing =
+    dirty && needsPair && secret.trim() === '' && (!keepsSecret || (newClient && !clientMissing))
+  const tested = `${clientId.trim()}\n${secret.trim()}`
+  const untested = enabled && (turningOn || newClient || secret !== '') && accepted !== tested
 
   const pill = locked
     ? {
@@ -159,8 +171,10 @@ function ProviderCard({ settings, provider: p, canEdit, onSaved }: CardProps) {
       }
       const [key, fallback] = msg[result] ?? msg.unknown
       const text = t(key, fallback, { name })
-      if (result === 'valid') toast.success(text)
-      else if (result === 'invalid' || result === 'redirect_mismatch') toast.error(text)
+      if (result === 'valid') {
+        setAccepted(tested)
+        toast.success(text)
+      } else if (result === 'invalid' || result === 'redirect_mismatch') toast.error(text)
       else toast.warning(text)
     } catch (e) {
       toast.error(
@@ -263,6 +277,11 @@ function ProviderCard({ settings, provider: p, canEdit, onSaved }: CardProps) {
               <SettingsField
                 id={`${id}-client`}
                 label={t('admin.socialLogin.clientId', 'Client ID')}
+                error={
+                  clientMissing
+                    ? t('admin.socialLogin.clientMissing', 'Enter the client ID.')
+                    : undefined
+                }
               >
                 {(control) => (
                   <Input
@@ -279,6 +298,16 @@ function ProviderCard({ settings, provider: p, canEdit, onSaved }: CardProps) {
                 label={t('admin.socialLogin.clientSecret', 'Client secret')}
                 isSet={p.secret_set}
                 value={secret}
+                error={
+                  secretMissing
+                    ? keepsSecret
+                      ? t(
+                          'admin.socialLogin.secretForNewClient',
+                          'Enter the client secret that goes with the new client ID.'
+                        )
+                      : t('admin.socialLogin.secretMissing', 'Enter the client secret.')
+                    : undefined
+                }
                 onChange={setSecret}
                 clear={clearSecret}
                 onClear={setClearSecret}
@@ -328,7 +357,12 @@ function ProviderCard({ settings, provider: p, canEdit, onSaved }: CardProps) {
           )}
         </SettingsSection>
         {canEdit && !locked && (
-          <SettingsSaveBar dirty={dirty} onSave={() => setConfirmOpen(true)} onDiscard={reset} />
+          <SettingsSaveBar
+            dirty={dirty}
+            saveDisabled={clientMissing || secretMissing}
+            onSave={() => setConfirmOpen(true)}
+            onDiscard={reset}
+          />
         )}
       </div>
       <ReasonConfirmDialog
@@ -337,12 +371,21 @@ function ProviderCard({ settings, provider: p, canEdit, onSaved }: CardProps) {
         destructive={clearSecret}
         title={t('admin.socialLogin.confirmTitle', 'Change {name} sign-in?', { name })}
         desc={
-          turningOn
-            ? `${impact} ${t('admin.socialLogin.confirmDesc', 'Applies at once on every server. Recorded in the admin audit log (never the secret) and sent to every administrator.')}`
-            : t(
-                'admin.socialLogin.confirmDesc',
-                'Applies at once on every server. Recorded in the admin audit log (never the secret) and sent to every administrator.'
-              )
+          <>
+            {untested && (
+              <span className="mb-2 block font-medium text-foreground">
+                {t(
+                  'admin.socialLogin.untested',
+                  'This client ID and secret have not been tested. Close this and use Test configuration first: if they are wrong, the button on the sign-in page does not work.'
+                )}
+              </span>
+            )}
+            {turningOn && `${impact} `}
+            {t(
+              'admin.socialLogin.confirmDesc',
+              'Applies at once on every server. Recorded in the admin audit log (never the secret) and sent to every administrator.'
+            )}
+          </>
         }
         confirmText={t('admin.socialLogin.confirmButton', 'Change {name} sign-in', { name })}
         onConfirm={save}

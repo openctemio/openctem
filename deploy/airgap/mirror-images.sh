@@ -179,7 +179,7 @@ online)
 bundle)
 	dir="$src"
 	[ -d "$dir" ] || die "bundle directory $dir does not exist"
-	list="$(find "$dir" -maxdepth 1 -name 'openctem-images-v*.txt' | head -n 1)"
+	list="$(find "$dir" -maxdepth 1 -name 'openctem-images-v*.txt' | sed -n 1p)"
 	[ -n "$list" ] || die "no openctem-images-<version>.txt in $dir"
 	version="$(basename "$list" .txt)"
 	version="${version#openctem-images-}"

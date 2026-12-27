@@ -20,6 +20,22 @@ func TestAIMaskingPolicy_RealDataPerConnection(t *testing.T) {
 	if got := grant(own, true).RealData(own); !got.Allowed || !got.Secrets {
 		t.Errorf("real data and secrets: %+v", got)
 	}
+	// The Anthropic format at an own address: the same rules.
+	messages := own
+	messages.Provider = LLMProviderAnthropicCompatible
+	if got := grant(messages, true).RealData(messages); !got.Allowed || !got.Secrets {
+		t.Errorf("Anthropic format: %+v", got)
+	}
+	// One model of a gateway; a permission from before models counted has none.
+	named := own
+	named.Model = "local"
+	p := AIMaskingPolicy{Connections: map[AIConnectionID]AIRealDataGrant{AIConnectionOwn: {Provider: own.Provider, BaseURL: own.BaseURL, Model: "local"}}}
+	if !p.RealData(named).Allowed || p.RealData(own).Allowed {
+		t.Error("a permission for one model must count for that model only")
+	}
+	if !grant(own, false).RealData(named).Allowed {
+		t.Error("a permission from before models counted must stay")
+	}
 	other := own
 	other.BaseURL = "https://other.example.com/v1"
 	hosted := AIConnection{ID: AIConnectionOwn, Provider: LLMProviderClaude}
@@ -46,7 +62,7 @@ func TestAIMaskingPolicy_RealDataPerConnection(t *testing.T) {
 		}
 	}
 	// The organization's classes still apply where data is masked.
-	p := grant(own, false)
+	p = grant(own, false)
 	p.Off = []AIMaskClass{AIMaskIPs}
 	if mp := p.MaskerPolicyFor(AIConnection{ID: AIConnectionPlatform}); mp.IPs || !mp.Hosts || mp.Real {
 		t.Errorf("platform masker policy = %+v, want today's", mp)

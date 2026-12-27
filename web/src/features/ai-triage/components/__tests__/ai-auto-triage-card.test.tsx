@@ -39,6 +39,15 @@ describe('AIAutoTriageCard', () => {
     )
   })
 
+  it('says which findings are sent', async () => {
+    render(<AIAutoTriageCard canEdit aiEnabled />)
+    expect(screen.getByText(/scanned and imported findings are not sent/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('switch', { name: /Triage new findings automatically/ }))
+    await userEvent.click(screen.getByRole('button', { name: /^Save/ }))
+    expect(await screen.findByText(/that are added one by one will go/)).toBeInTheDocument()
+    expect(screen.getByTestId('confirm-audited')).toBeInTheDocument()
+  })
+
   it('turns it off without a confirmation', async () => {
     policy = { enabled: true, severities: ['critical'], delay_seconds: 60 }
     update.mockResolvedValue({ ...policy, enabled: false })

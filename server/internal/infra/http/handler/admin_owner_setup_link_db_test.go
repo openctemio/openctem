@@ -17,6 +17,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -104,7 +105,7 @@ func TestAdminOwnerSetupLink_NoEmail_DB(t *testing.T) {
 		if rec.Code != http.StatusCreated || out.SetupToken == "" {
 			t.Fatalf("first owner: %d %s", rec.Code, rec.Body.String())
 		}
-		if out.SetupURL != base+"/set-password#token="+out.SetupToken {
+		if out.SetupURL != base+"/set-password#token="+out.SetupToken+"&email="+url.QueryEscape(addr) {
 			t.Fatalf("setup_url %q: want the web app's address of the token", out.SetupURL)
 		}
 		return out.User.ID, out.SetupToken
@@ -140,7 +141,7 @@ func TestAdminOwnerSetupLink_NoEmail_DB(t *testing.T) {
 		if out.SetupToken == "" || out.SetupToken == first || out.EmailSent {
 			t.Fatalf("answer %+v: want a new token, not emailed", out)
 		}
-		if out.SetupURL != base+"/set-password#token="+out.SetupToken {
+		if out.SetupURL != base+"/set-password#token="+out.SetupToken+"&email="+url.QueryEscape(out.User.Email) {
 			t.Fatalf("setup_url %q", out.SetupURL)
 		}
 		if err := setPassword(first); !errors.Is(err, auth.ErrInvalidResetToken) {

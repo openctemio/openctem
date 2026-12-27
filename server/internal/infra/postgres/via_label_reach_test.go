@@ -162,7 +162,7 @@ var checkedDynamicSQL = map[string]string{
 	"dash_asset_day_maintain":               "creates and drops date partitions",
 	"flag_new_out_of_scope_rows": "sets asset_out_of_scope on the findings or exposures its own statement inserted; " +
 		"no trigger of that column's update writes a labeled row",
-	"refresh_growing_table_stats": "runs ANALYZE on a fixed table; ANALYZE writes no row and fires no trigger",
+	"refresh_growing_table_stats": "runs ANALYZE on two fixed tables; ANALYZE writes no row and fires no trigger",
 }
 
 const uncheckedDynamicSQL = "%s (%s) runs SQL built at run time, which this test cannot read. Check that it writes no labeled row " +

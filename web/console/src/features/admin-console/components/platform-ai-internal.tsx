@@ -132,7 +132,7 @@ export function PlatformAIInternal({
           })}
           hint={t(
             'admin.ai.internal.ends',
-            'Another address or provider ends the mark and every organization’s choice.'
+            'Another address, sign-in or model ends the mark and every organization’s choice.'
           )}
         >
           {canEdit && (

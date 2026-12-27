@@ -347,7 +347,15 @@ export function ScanApprovalsInbox() {
         <QueueDecisionActions
           name={scanName(req)}
           itemId={req.id}
-          canDecide={pending && (req.can_approve || mine)}
+          canDecide={pending && (req.can_approve || mine || !!req.approve_blocked)}
+          approveBlocked={
+            req.approve_blocked
+              ? t(
+                  'errors.SCAN_APPROVAL_TARGETS_HIDDEN',
+                  'This scan has targets you cannot see. Somebody with full access has to approve it.'
+                )
+              : undefined
+          }
           own={pending && mine && !req.can_approve}
           ownReason={t(
             'scans.approval.ownReason',

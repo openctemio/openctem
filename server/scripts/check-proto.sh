@@ -24,7 +24,7 @@ tools="${PROTO_TOOLS_DIR:-$api_dir/.proto-tools}"
 mkdir -p "$tools"
 export PATH="$tools:$PATH"
 
-if ! "$tools/buf" --version 2>/dev/null | grep -qx "$BUF_VERSION"; then
+if ! "$tools/buf" --version 2>/dev/null | grep -x "$BUF_VERSION" >/dev/null; then
   case "$(uname -s)-$(uname -m)" in
     Linux-x86_64)
       curl -fsSL -o "$tools/buf.tmp" "https://github.com/bufbuild/buf/releases/download/v${BUF_VERSION}/buf-Linux-x86_64"

@@ -109,7 +109,7 @@ path: '/'
 
 ### 1.6 Logout
 
-`logoutAction()` clears ALL auth cookies (`auth_token`, `refresh_token`, `app_tenant`, `app_user_info`, `app_pending_tenants`) and redirects to `/login`.
+A sign-out button sends `POST /api/auth/logout` to the web server (CSRF checked; the address is the same in every release, so it also works from a tab left open during an upgrade). The route asks the API to end the session, up to three times within about five seconds, and clears ALL auth cookies (`auth_token`, `refresh_token`, `app_tenant`, `app_user_info`, `app_pending_tenants`) either way. When the API did not confirm it, the sign-in page says so (`?reason=sign_out_unconfirmed`). When the request does not reach the web server, the cookies stay and the page says "You are still signed in" with "Try again" (`src/lib/sign-out.ts`). The console does the same on `POST /api/v1/admin/auth/logout`. Specification: `server/docs/specs/old-tab-after-upgrade.md`.
 
 ### 1.7 OAuth (Social Login)
 

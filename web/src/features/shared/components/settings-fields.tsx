@@ -8,6 +8,7 @@ import { Switch } from '@/components/ui/switch'
 import { useTranslation } from '@/context/i18n-provider'
 import { cn } from '@/lib/utils'
 import { FieldError, fieldErrorProps } from './forms/field-error'
+import { FIELD_CONTROL, FIELD_LAYOUT } from './forms/field-layout'
 
 /**
  * The parts inside a framed `SettingsSection` (web/docs/ui-style-contract.md,
@@ -23,7 +24,11 @@ import { FieldError, fieldErrorProps } from './forms/field-error'
  *   opens on demand (a dialog; a bottom sheet on a phone) from its button.
  * - `SettingsBlock`: a padded block for anything else (a field grid, a note).
  * - `SettingsFieldGrid` + `SettingsField`: text fields with the label above,
- *   as many columns as fit at 16.25rem each.
+ *   two equal halves of the row; a field alone on its line takes the line.
+ *
+ * The section owns the edges ("Page widths"): every field ends where
+ * the section ends. A value that is short on purpose (a port, a
+ * number of days) says so with `w-field-short`.
  *
  * Controls are the kit's (`Input`, `SelectTrigger`, `Button`) at the kit's
  * sizes: 32px, and 36px with 16px text below 768px.
@@ -103,17 +108,15 @@ export function SettingsRow({
       data-slot="settings-row"
       className={cn(
         DIVIDER,
-        'min-w-0 py-3.5 @[45rem]:grid @[45rem]:items-center @[45rem]:gap-x-8',
+        'min-w-0 py-3.5 @[45rem]:grid @[45rem]:items-center',
         besideOnPhone ? SETTINGS_ROW_BESIDE : 'flex flex-col gap-3',
+        // A field or select takes the second half of the row, the same half a
+        // `SettingsFieldGrid` gives it. Beside any other control the text
+        // stops at 52rem on a very wide row (80rem) and the control stands
+        // right after it, so a switch stays near its label.
         wide
-          ? '@[45rem]:grid-cols-[minmax(0,1fr)_minmax(20rem,40%)]'
-          : '@[45rem]:grid-cols-[minmax(0,1fr)_auto]',
-        // A very wide row (a 2560 px screen): the text column stops at
-        // 52rem and the control stands right after it, so a switch stays
-        // near its label; the row's hairline still runs the page's width.
-        wide
-          ? '@[80rem]:grid-cols-[minmax(0,52rem)_minmax(20rem,40rem)] @[80rem]:justify-start'
-          : '@[80rem]:grid-cols-[minmax(0,52rem)_auto] @[80rem]:justify-start',
+          ? '@[45rem]:grid-cols-2 @[45rem]:gap-x-4'
+          : '@[45rem]:grid-cols-[minmax(0,1fr)_auto] @[45rem]:gap-x-8 @[80rem]:grid-cols-[minmax(0,52rem)_auto] @[80rem]:justify-start',
         className
       )}
     >
@@ -140,7 +143,9 @@ export function SettingsRow({
             'flex min-w-0 flex-wrap items-center gap-2',
             besideOnPhone && 'max-w-full shrink-0',
             'has-[>[data-slot=switch]]:min-h-5 @[45rem]:has-[>[data-slot=switch]]:self-start',
-            wide ? '@[45rem]:justify-self-stretch' : '@[45rem]:justify-self-end'
+            wide
+              ? '*:data-[slot=select-trigger]:w-full @[45rem]:justify-self-stretch'
+              : '@[45rem]:justify-self-end'
           )}
         >
           {children}
@@ -260,17 +265,20 @@ export function SettingsBlock({
   children,
   className,
   id,
+  testId,
   divider = true,
 }: {
   children: ReactNode
   className?: string
   id?: string
+  testId?: string
   /** False when the block continues the row above it (no line, no top padding). */
   divider?: boolean
 }) {
   return (
     <div
       id={id}
+      data-testid={testId}
       data-slot="settings-block"
       className={cn('flex min-w-0 flex-col gap-3 pb-4', divider && cn(DIVIDER, 'pt-4'), className)}
     >
@@ -279,7 +287,12 @@ export function SettingsBlock({
   )
 }
 
-/** Fields side by side: as many columns as fit at 16.25rem, one below that. */
+/**
+ * Fields side by side in two equal halves; one below the other when a half
+ * would be under 16.25rem. A field alone on its line (an odd last one, or one
+ * with `col-span-full`) takes the whole line, so the row never ends in an
+ * empty column.
+ */
 export function SettingsFieldGrid({
   children,
   className,
@@ -290,7 +303,8 @@ export function SettingsFieldGrid({
   return (
     <div
       className={cn(
-        'grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,16.25rem),1fr))] items-start gap-x-4 gap-y-3',
+        'flex min-w-0 flex-wrap items-start gap-x-4 gap-y-3',
+        '*:min-w-0 *:flex-[1_1_min(100%,max(16.25rem,50%_-_0.5rem))] [&>.col-span-full]:basis-full',
         className
       )}
     >
@@ -341,33 +355,37 @@ export function SettingsField({
   const errorId = `${controlId}-error`
   const describedBy = [error ? errorId : null, hint ? hintId : null].filter(Boolean).join(' ')
   return (
-    <div data-slot="settings-field" className={cn('flex min-w-0 flex-col gap-1.5', className)}>
-      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-        <label htmlFor={controlId} className="text-dense font-medium">
-          {label}
-        </label>
-        {lock && (
-          <span className="inline-flex items-center gap-1 text-cap text-muted-foreground">
-            <Lock className="size-3 shrink-0" aria-hidden />
-            {lock}
-          </span>
+    <div data-slot="settings-field" className={cn('@container/field min-w-0', className)}>
+      <div className={FIELD_LAYOUT}>
+        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+          <label htmlFor={controlId} className="text-dense font-medium">
+            {label}
+          </label>
+          {lock && (
+            <span className="inline-flex items-center gap-1 text-cap text-muted-foreground">
+              <Lock className="size-3 shrink-0" aria-hidden />
+              {lock}
+            </span>
+          )}
+        </div>
+        <div className={FIELD_CONTROL}>
+          {children({
+            id: controlId,
+            'aria-describedby': describedBy || undefined,
+            'aria-invalid': error ? true : undefined,
+          })}
+        </div>
+        {error && (
+          <p id={errorId} role="alert" className="text-cap font-medium text-destructive">
+            {error}
+          </p>
+        )}
+        {hint && (
+          <p id={hintId} className="text-cap text-muted-foreground text-pretty">
+            {hint}
+          </p>
         )}
       </div>
-      {children({
-        id: controlId,
-        'aria-describedby': describedBy || undefined,
-        'aria-invalid': error ? true : undefined,
-      })}
-      {error && (
-        <p id={errorId} role="alert" className="text-cap font-medium text-destructive">
-          {error}
-        </p>
-      )}
-      {hint && (
-        <p id={hintId} className="text-cap text-muted-foreground text-pretty">
-          {hint}
-        </p>
-      )}
     </div>
   )
 }

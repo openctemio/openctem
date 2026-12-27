@@ -32,6 +32,8 @@ const sdkVersionUnknown = "unknown"
 
 // SensorHandler handles HTTP requests for sensors.
 type SensorHandler struct {
+	// readerNames limits target names to the reader's data scope.
+	readerNames     *ReaderNames
 	service         *sensorapp.SensorService
 	templateService *sensorapp.SensorConfigTemplateService
 	publicAPIURL    string // Public URL sensors will connect to (defaults to SENSOR_API_URL env var)

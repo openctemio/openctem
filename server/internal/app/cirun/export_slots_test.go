@@ -34,7 +34,7 @@ func (r *slotRepo) RecordRunReport(context.Context, shared.ID, shared.ID, []stri
 func (r *slotRepo) RecordRunTools(context.Context, shared.ID, shared.ID, []cirun.ToolLabel) error {
 	return nil
 }
-func (r *slotRepo) ClearCarriedCapabilities(context.Context, shared.ID, shared.ID, string) error {
+func (r *slotRepo) ClearCarriedCapabilities(context.Context, shared.ID, shared.ID, cirun.ToolLabel) error {
 	return nil
 }
 func (r *slotRepo) RecordRunCoverageGap(context.Context, shared.ID, shared.ID) error { return nil }

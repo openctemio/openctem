@@ -9,7 +9,7 @@ import type { Page } from '@playwright/test'
  *                 not in a heading, a dialog, sheet or drawer title, a figure
  *                 or KPI role (text-page, text-dialog, text-section,
  *                 text-figure, text-figure-lead, text-hero, text-wall,
- *                 text-kpi, text-title), a chart (svg, canvas), a
+ *                 text-kpi, text-title), long text to read (text-read), a chart (svg, canvas), a
  *                 `data-raw-ok` area, or a field on iOS (16px there keeps
  *                 Safari from zooming). The usual cause is text with no size
  *                 class falling back to the browser's 16px, or a raw
@@ -71,9 +71,9 @@ export async function findTextSizes(
 
       // A role class on the element or above it says the size is meant.
       const ROLE =
-        /(^|\s)(max-md:|md:|lg:|sm:)?text-(page|dialog|section|card-title|figure|figure-lead|hero|wall|kpi|title|cap|cap-m|dense|code|meta|data|body)(\s|$)/
+        /(^|\s)(max-md:|md:|lg:|sm:)?text-(page|dialog|section|card-title|figure|figure-lead|hero|wall|kpi|title|cap|cap-m|dense|code|meta|data|body|read)(\s|$)/
       const BIG_ROLE =
-        /(^|\s)(max-md:|md:|lg:|sm:)?text-(page|dialog|section|figure|figure-lead|hero|wall|kpi|title)(\s|$)/
+        /(^|\s)(max-md:|md:|lg:|sm:)?text-(page|dialog|section|figure|figure-lead|hero|wall|kpi|title|read)(\s|$)/
       const roleOf = (el: Element, re: RegExp, stop?: Element | null) => {
         for (let a: Element | null = el; a && a !== stop; a = a.parentElement)
           if (re.test(a.getAttribute('class') ?? '')) return true

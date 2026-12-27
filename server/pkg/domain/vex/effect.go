@@ -29,6 +29,9 @@ type FindingRef struct {
 	StatementID *shared.ID
 	// VEXAt is when the carried statement was last updated, as recorded.
 	VEXAt *time.Time
+	// KeptOpen: a person decided to keep the finding open, so a statement
+	// does not close it.
+	KeptOpen bool
 }
 
 // HasVuln reports whether id is one of the finding's vulnerability ids.
@@ -78,6 +81,9 @@ type Effect struct {
 	// ClosureReason and Resolution carry the request's reason and
 	// justification; NewStatus stays empty.
 	RequestFalsePositive bool
+	// HeldByKeepOpen: the statement says fixed and would close the finding,
+	// but a person keeps it open; the timeline says so once per choice.
+	HeldByKeepOpen bool
 }
 
 // Changes reports whether the effect moves the status.
@@ -96,6 +102,8 @@ func (e *Effect) Changes() bool { return e.NewStatus != "" && e.NewStatus != e.O
 //   - not_affected: an open, non-human finding gets a pending false positive
 //     request (RequestFalsePositive) and is annotated; the status never
 //     moves without a person's approval.
+//   - a finding a person keeps open is never closed (HeldByKeepOpen); a false positive request
+//     is still made, since a person answers it.
 //   - affected / under_investigation: annotate; a finding closed by a
 //     statement reopens.
 func Decide(f *FindingRef, w *Statement) *Effect {
@@ -112,6 +120,7 @@ func Decide(f *FindingRef, w *Statement) *Effect {
 	}
 	if w.Status.Closes() && !IsHumanSource(f.Source) {
 		target, reason := closure(w)
+		open := canAutoClose(f.Status) && !f.KeptOpen
 		isFP := target == string(vulnerability.FindingStatusFalsePositive)
 		switch {
 		case isFP && canAutoClose(f.Status):
@@ -120,9 +129,11 @@ func Decide(f *FindingRef, w *Statement) *Effect {
 		case isFP:
 			// A false positive is never written by a statement; a finding
 			// that is not open work is annotated only.
-		case canAutoClose(f.Status), byStatement && (f.Status != target || f.ClosureReason != reason):
+		case open, byStatement && (f.Status != target || f.ClosureReason != reason):
 			e.NewStatus, e.ClosureReason, e.Resolution = target, reason, ResolutionText(w)
 			e.Verification = string(vulnerability.VerificationVEXStatement)
+		case f.KeptOpen && canAutoClose(f.Status):
+			e.HeldByKeepOpen = true
 		}
 	} else if byStatement {
 		e.NewStatus = reopenStatus(f.Status)

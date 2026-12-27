@@ -55,11 +55,14 @@ import { describedWithLabels, taskTitleFromQuery } from '../lib/task-title'
 import { readBareCondition } from '@/features/query/lib/bare-condition'
 import { QueryPreviewPanel } from './query-preview-panel'
 import { apiMessage } from './suggestions-inbox'
+import { loadPart } from '@/lib/deployment-skew'
 
 // The query editor (completion, field descriptions) loads when the dialog
 // opens, not with the pages that offer the dialog.
 const QueryInput = lazy(() =>
-  import('@/features/query/components/query-input').then((m) => ({ default: m.QueryInput }))
+  loadPart(() =>
+    import('@/features/query/components/query-input').then((m) => ({ default: m.QueryInput }))
+  )
 )
 
 const NONE = '__none__'

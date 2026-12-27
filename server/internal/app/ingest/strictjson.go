@@ -370,6 +370,16 @@ type causeError struct {
 func (e *causeError) Error() string   { return e.sentinel.Error() }
 func (e *causeError) Unwrap() []error { return []error{e.sentinel, e.cause} }
 
+// ErrorCause is what a validator said about a refused report, for server logs
+// only: it can quote the document. Empty when err carries no such cause.
+func ErrorCause(err error) string {
+	var c *causeError
+	if errors.As(err, &c) {
+		return c.cause.Error()
+	}
+	return ""
+}
+
 // withCause returns sentinel carrying cause without exposing its text.
 func withCause(sentinel, cause error) error { return &causeError{sentinel: sentinel, cause: cause} }
 

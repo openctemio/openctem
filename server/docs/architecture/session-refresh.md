@@ -158,7 +158,14 @@ deleted an hour after use (`DeleteExpired`).
 
 The Next.js server refreshes through one single-flight function
 (`web/src/lib/server-refresh.ts`): concurrent and recent (20 s) calls with the same
-refresh token share one API call and its result, keyed by a SHA-256 of the token.
+refresh token from the same browser share one API call and its result, keyed by a
+SHA-256 of the organization, the token and the client binding. A caller with the
+token but another binding, or none, is sent to the API, so the rules above decide.
+A signed-in browser gets its binding before the page: a page load without the cookie is
+answered once with the same address and the cookie (`bindingFirst` in
+`web/src/lib/refresh-binding.ts`), so pages opened together use one binding before
+their first call. A client navigation never sets it, since the open page may have a
+refresh running without one. If the cookie does not come back, the page loads anyway.
 In the browser, refreshes share one in-tab promise and a cross-tab Web Lock, and a
 refresh another tab finished moments ago is reused instead of repeated. When a
 session ends, the sign-in page says why (signed out elsewhere or for safety,

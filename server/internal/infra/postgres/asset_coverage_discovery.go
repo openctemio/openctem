@@ -258,7 +258,7 @@ func (l *DiscoveryRunLimiter) AvailableAt(ctx context.Context, keys []string) (m
 		return out, nil
 	}
 	rows, err := l.db.QueryContext(ctx, `SELECT name, expires_at FROM controller_leases
-		WHERE name = ANY($1::text[]) AND expires_at > now()`, pq.Array(keys))
+		WHERE name = ANY($1::text[]) AND expires_at > now() AND NOT `+impossibleLeaseSQL, pq.Array(keys))
 	if err != nil {
 		return nil, fmt.Errorf("read discovery run leases: %w", err)
 	}

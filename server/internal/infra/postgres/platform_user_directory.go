@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -19,20 +20,25 @@ import (
 
 // PlatformUserSummary is one account in a directory search.
 type PlatformUserSummary struct {
-	ID              string
-	Email           string
-	Name            string
-	Status          string
-	AuthProvider    string
-	EmailVerified   bool
-	LockedUntil     *time.Time
-	FailedLogins    int
-	LastLoginAt     *time.Time
-	CreatedAt       time.Time
-	Memberships     int
-	MFAEnabled      bool
-	IsPlatformAdmin bool
-	Erased          bool
+	ID            string
+	Email         string
+	Name          string
+	Status        string
+	AuthProvider  string
+	EmailVerified bool
+	LockedUntil   *time.Time
+	// FailedLogins are the failures that still count towards a lock;
+	// LastFailedLogin is when the last counted one happened and
+	// LastFailedLoginReason why (user.FailedLogin*, or empty).
+	FailedLogins          int
+	LastFailedLoginAt     *time.Time
+	LastFailedLoginReason string
+	LastLoginAt           *time.Time
+	CreatedAt             time.Time
+	Memberships           int
+	MFAEnabled            bool
+	IsPlatformAdmin       bool
+	Erased                bool
 	// Blocked platform-wide by an administrator (users.status 'suspended'),
 	// when and why (docs/architecture/organization-suspension.md).
 	BlockedAt     *time.Time
@@ -79,33 +85,50 @@ type PlatformUserDetail struct {
 }
 
 // PlatformUserDirectory reads the directory.
-type PlatformUserDirectory struct{ db *DB }
+type PlatformUserDirectory struct {
+	db *DB
+	// maxLoginAttempts is the run of failures that locks an account; one run
+	// ages away at a time.
+	maxLoginAttempts int
+}
 
 // NewPlatformUserDirectory creates the directory.
-func NewPlatformUserDirectory(db *DB) *PlatformUserDirectory { return &PlatformUserDirectory{db: db} }
+func NewPlatformUserDirectory(db *DB) *PlatformUserDirectory {
+	return &PlatformUserDirectory{db: db, maxLoginAttempts: 5}
+}
+
+// WithMaxLoginAttempts sets the configured AUTH_MAX_LOGIN_ATTEMPTS.
+func (d *PlatformUserDirectory) WithMaxLoginAttempts(n int) *PlatformUserDirectory {
+	d.maxLoginAttempts = max(n, 1)
+	return d
+}
 
 // platformUserSessionLimit caps the sessions returned for one account.
 const platformUserSessionLimit = 50
 
-const platformUserSelect = `
+func (d *PlatformUserDirectory) selectSQL() string {
+	return `
 	SELECT u.id::text, u.email, u.name, u.status::text, u.auth_provider, u.email_verified,
-	       u.locked_until, u.failed_login_attempts, u.last_login_at, u.created_at,
+	       u.locked_until, ` + agedFailuresSQL(strconv.Itoa(d.maxLoginAttempts)) + `,
+	       u.last_failed_login_at, COALESCE(u.last_failed_login_reason, ''), u.last_login_at, u.created_at,
 	       (SELECT count(*) FROM tenant_members m WHERE m.user_id = u.id),
 	       COALESCE((SELECT f.enabled FROM user_mfa f WHERE f.user_id = u.id), FALSE),
 	       EXISTS (SELECT 1 FROM admin_users a WHERE a.user_id = u.id),
 	       u.erased_at IS NOT NULL,
 	       u.blocked_at, COALESCE(u.blocked_reason, '')
 	FROM users u`
+}
 
 func scanPlatformUser(sc interface{ Scan(...any) error }) (PlatformUserSummary, error) {
 	var (
 		s                 PlatformUserSummary
 		locked, lastLogin sql.NullTime
+		lastFailed        sql.NullTime
 		blockedAt         sql.NullTime
 		memberships       int64
 	)
 	if err := sc.Scan(&s.ID, &s.Email, &s.Name, &s.Status, &s.AuthProvider, &s.EmailVerified,
-		&locked, &s.FailedLogins, &lastLogin, &s.CreatedAt, &memberships, &s.MFAEnabled,
+		&locked, &s.FailedLogins, &lastFailed, &s.LastFailedLoginReason, &lastLogin, &s.CreatedAt, &memberships, &s.MFAEnabled,
 		&s.IsPlatformAdmin, &s.Erased, &blockedAt, &s.BlockedReason); err != nil {
 		return s, err
 	}
@@ -116,6 +139,10 @@ func scanPlatformUser(sc interface{ Scan(...any) error }) (PlatformUserSummary, 
 	if locked.Valid {
 		t := locked.Time
 		s.LockedUntil = &t
+	}
+	if lastFailed.Valid {
+		t := lastFailed.Time
+		s.LastFailedLoginAt = &t
 	}
 	if lastLogin.Valid {
 		t := lastLogin.Time
@@ -225,7 +252,7 @@ func (d *PlatformUserDirectory) List(ctx context.Context, f PlatformUserFilter, 
 		limit = 25
 	}
 	//nolint:gosec // as above
-	listSQL := platformUserSelect + ` WHERE ` + search + ` AND ` + cond +
+	listSQL := d.selectSQL() + ` WHERE ` + search + ` AND ` + cond +
 		fmt.Sprintf(" ORDER BY u.created_at DESC, u.id LIMIT $%d OFFSET $%d", len(args)+1, len(args)+2)
 	rows, err := d.db.QueryContext(ctx, listSQL, append(args, limit, max(offset, 0))...)
 	if err != nil {
@@ -246,7 +273,7 @@ func (d *PlatformUserDirectory) List(ctx context.Context, f PlatformUserFilter, 
 // Get returns one account with its memberships, identities and active
 // sessions, or shared.ErrNotFound.
 func (d *PlatformUserDirectory) Get(ctx context.Context, id shared.ID) (*PlatformUserDetail, error) {
-	s, err := scanPlatformUser(d.db.QueryRowContext(ctx, platformUserSelect+` WHERE u.id = $1`, id.String()))
+	s, err := scanPlatformUser(d.db.QueryRowContext(ctx, d.selectSQL()+` WHERE u.id = $1`, id.String()))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("%w: user", shared.ErrNotFound)
 	}
