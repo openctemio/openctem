@@ -68,6 +68,13 @@ func (f *fakeFindingReader) ListFindingsBySpec(_ context.Context, c findingapp.F
 	}
 	return pagination.NewResult([]*vulnerability.Finding{}, f.listTotal, pagination.Pagination{Page: spec.Page, PerPage: spec.PerPage}), nil
 }
+func (f *fakeFindingReader) FindingTurns(_ context.Context, _ string, findings []*vulnerability.Finding) (map[shared.ID]vulnerability.FindingTurn, error) {
+	out := map[shared.ID]vulnerability.FindingTurn{}
+	for _, x := range findings {
+		out[x.ID()] = x.Turn(vulnerability.FindingTurnSignals{})
+	}
+	return out, nil
+}
 func (f *fakeFindingReader) GetFindingWithScope(_ context.Context, tenantID, _, actingUserID string, _ bool) (*vulnerability.Finding, error) {
 	f.gotTenant = tenantID
 	f.gotScopeUser = actingUserID

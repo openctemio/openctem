@@ -89,9 +89,11 @@ type mcpFindingDTO struct {
 	DisplayTitle string `json:"display_title,omitempty"`
 	Severity     string `json:"severity"`
 	Status       string `json:"status"`
-	CVE          string `json:"cve,omitempty"`
-	AssetID      string `json:"asset_id,omitempty"`
-	Source       string `json:"source,omitempty"`
+	// Turn is who the finding waits for (check, fix, approver, platform, none).
+	Turn    string `json:"turn,omitempty"`
+	CVE     string `json:"cve,omitempty"`
+	AssetID string `json:"asset_id,omitempty"`
+	Source  string `json:"source,omitempty"`
 	// Priority, KEV, EPSS and SLA as the findings list shows them.
 	PriorityClass   string     `json:"priority_class,omitempty"`
 	KEV             bool       `json:"kev"`
@@ -298,6 +300,7 @@ const mcpFindingListSchema = `{"type":"object","properties":{` +
 	`"severity":{"type":"string","description":"comma list of critical|high|medium|low|info|none"},` +
 	`"status":{"type":"string","description":"comma list of new|confirmed|in_progress|fix_applied|resolved|false_positive|accepted|duplicate"},` +
 	`"state":{"type":"string","description":"open|fixed|dispositioned|closed (status groups)"},` +
+	`"turn":{"type":"string","description":"who the finding waits for: comma list of check (decide whether it is real or whether the fix holds), fix, approver (a status request waits), platform (a retest runs)"},` +
 	`"source":{"type":"string","description":"comma list, e.g. sca,sast,dast,secret,iac,container,pentest"},` +
 	`"practice":{"type":"string","description":"comma list of aspm|infra|external|cloud|compliance|offensive|identity|runtime|other (the program that triages it); compliance = benchmark check results"},` +
 	`"exclude_practice":{"type":"string","description":"comma list of practices to leave out, e.g. compliance for vulnerabilities only"},` +
@@ -328,6 +331,7 @@ type findingListArgs struct {
 	Severity      string   `json:"severity"`
 	Status        string   `json:"status"`
 	State         string   `json:"state"`
+	Turn          string   `json:"turn"`
 	Source        string   `json:"source"`
 	Practice      string   `json:"practice"`
 	ExclPractice  string   `json:"exclude_practice"`
@@ -367,6 +371,7 @@ func (a findingListArgs) values() (url.Values, error) {
 	set("severity", strings.ToLower(a.Severity))
 	set("status", strings.ToLower(a.Status))
 	set("state", strings.ToLower(a.State))
+	set("turn", strings.ToLower(a.Turn))
 	set("source", strings.ToLower(a.Source))
 	set("practice", strings.ToLower(a.Practice))
 	set("practice_not", strings.ToLower(a.ExclPractice))
@@ -493,10 +498,15 @@ func (h *MCPHandler) listFindings(ctx context.Context, tenantID string, a findin
 	if err != nil {
 		return nil, err
 	}
+	turns, err := h.findings.FindingTurns(ctx, tenantID, res.Data)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]mcpFindingDTO, 0, len(res.Data))
 	names := map[string]string{}
 	for _, f := range res.Data {
 		dto := toFindingDTO(f, h.findingAssetName(ctx, tenantID, f, names))
+		dto.Turn = string(turns[f.ID()])
 		dto.ConsoleURL = h.findingURL(ctx, tenantID, dto.ID)
 		out = append(out, dto)
 	}

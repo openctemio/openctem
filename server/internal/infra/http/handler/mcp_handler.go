@@ -74,6 +74,9 @@ type mcpFindingReader interface {
 	// ListFindingsBySpec is the findings list (GET /findings) for a decoded
 	// filter, as the caller: list_findings reads it.
 	ListFindingsBySpec(ctx context.Context, c finding.FilterCaller, spec *filterspec.Spec) (pagination.Result[*vulnerability.Finding], error)
+	// FindingTurns says whose turn each finding is; the findings come from a
+	// read as the caller.
+	FindingTurns(ctx context.Context, tenantID string, findings []*vulnerability.Finding) (map[shared.ID]vulnerability.FindingTurn, error)
 	// GetFindingWithScope enforces the caller's data-scope + pentest membership
 	// (never the admin-bypass GetFinding).
 	GetFindingWithScope(ctx context.Context, tenantID, findingID, actingUserID string, isAdmin bool) (*vulnerability.Finding, error)

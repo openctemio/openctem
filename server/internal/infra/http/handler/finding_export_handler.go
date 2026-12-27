@@ -359,6 +359,7 @@ func (h *VulnerabilityHandler) ExportFindingsDocument(w http.ResponseWriter, r *
 // @Param  no_owner  query  boolean  false  "no owner equals"
 // @Param  exploit_available  query  boolean  false  "exploit available equals"
 // @Param  pending_approval  query  boolean  false  "pending approval equals"
+// @Param  turn  query  []string  false  "turn: any of (comma list)"  collectionFormat(csv)  Enums(check, fix, approver, platform)
 // @Param  decided_alone  query  boolean  false  "decided alone equals"
 // @Param  via  query  string  false  "AI agent (any: any AI agent; a label id: that AI agent or API key) equals"
 // @Param  acceptance_expires_at_gte  query  string  false  "acceptance expires at at least (RFC 3339, YYYY-MM-DD, -P30D ago or P30D ahead)"

@@ -270,7 +270,12 @@ func (h *MCPHandler) toolGetFinding(ctx context.Context, tenantID string, raw js
 	if asset != nil {
 		name = asset.Name()
 	}
+	turns, err := h.findings.FindingTurns(ctx, tenantID, []*vulnerability.Finding{f})
+	if err != nil {
+		return nil, err
+	}
 	dto := mcpFindingDetail{toFindingDTO(f, name), toFindingTarget(f, asset)}
+	dto.Turn = string(turns[f.ID()])
 	dto.ConsoleURL = h.findingURL(ctx, tenantID, dto.ID)
 	meta := map[string]any{aiCheckFindingID: id, "details_available": false, "details_reason": detailsOff}
 	if len(details) > 0 {

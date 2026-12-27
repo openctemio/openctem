@@ -106,9 +106,10 @@ func (h *VulnerabilityHandler) writeFindingList(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	data := make([]FindingResponse, len(result.Data))
-	for i, f := range result.Data {
-		data[i] = toFindingResponse(f)
+	data, err := h.toFindingRows(r.Context(), middleware.MustGetTenantID(r.Context()), result.Data)
+	if err != nil {
+		h.handleServiceError(w, err, "Finding")
+		return
 	}
 	// Show the asset name instead of an opaque UUID.
 	h.enrichFindingsWithAssetInfo(r.Context(), middleware.MustGetTenantID(r.Context()), data)
