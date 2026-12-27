@@ -24,7 +24,7 @@ exactly that.
   free to take. Their name stays until then, marked as not able to check.
 - **R5.** The place is a responsibility, not a lock: whoever may decide today still may. When the place is empty, the first
   decision of a person who holds `findings:verify` fills it. A decision is: confirmed; false positive, accepted risk or duplicate,
-  asked for or made; fix accepted or rejected; "Keep open". Starting work, reporting a fix, a comment, a new severity or a
+  asked for or made; the answer of an AI accepted or refused; fix accepted or rejected; "Keep open". Starting work, reporting a fix, a comment, a new severity or a
   look at an AI answer is none. Nothing the platform does by itself fills it.
 - **R6.** A checker who is also the fixer is allowed. The rule about checking one's own fix stays as it is
   ([fix-verified-by-another-person.md](fix-verified-by-another-person.md)).
@@ -51,9 +51,10 @@ exactly that.
 
 - **R10.** The checker may let an AI do the checking: the built-in one or an agent they connected. It is shown under the checker
   as "AI of <person>", never as a person of its own. The decision and the responsibility stay with the person.
-- **R11.** Who asks the AI about a finding without a checker, or starts an AI check that asks about it, becomes the checker when they
-  hold `findings:verify`. Otherwise the place stays empty. Automatic triage and an automation fill nothing. An existing checker is
-  never replaced, and the AI of somebody else is not shown under them.
+- **R11.** Asking an AI takes nothing: the place stays free, for one finding or many, the built-in AI or an outside agent, a person,
+  an automation or automatic triage. While the AI of a person works on a free finding, the place shows "AI of <person>", and
+  somebody else who asks joins that question instead of paying for a second one ([ai-work-queue.md](ai-work-queue.md) R8). The
+  place is filled when a person decides, by R5. Accepting or refusing the answer is such a decision.
 
 **Lists, many at once, history**
 
@@ -62,8 +63,8 @@ exactly that.
 - **R13.** One act takes, gives or frees the place of up to 10,000 findings: chosen ones, or all that match a filter. Findings that do
   not allow it are left out and counted with a reason. The new checker gets one notice for the whole act, none for their own.
 - **R14.** Two people who take one finding at the same time: one gets it, the other reads who has it. In a bulk act it is left out.
-- **R15.** Every change is on the timeline and in the audit log: who, when, before, after, and why the platform filled it (first
-  decision, question to the AI). Entries about the assignee are not renamed.
+- **R15.** Every change is on the timeline and in the audit log: who, when, before, after, and why the platform filled it (the first
+  decision). Entries about the assignee are not renamed.
 - **R16.** When two findings become one, the one that stays keeps its checker, else it takes the other's.
 
 ## Acceptance scenarios
@@ -85,9 +86,9 @@ exactly that.
    with a running retest: platform; the retest passed its time without an answer: check. Closed: none. Asset out of scope: none; back
    in scope: as before.
 9. **What does not turn** (R9): a confirmed finding with an open proposal to close it, then "Keep open": fix, all the time.
-10. **AI of a person** (R10, R11): A holds `findings:verify`, asks the AI about a free finding: A is checker, "AI of A" stands under
-    the name. B asks about it too: A stays, B's AI is not under A's name. C without `findings:verify` asks about a free one: nobody.
-    An automation asks: nobody.
+10. **AI of a person** (R5, R10, R11): A holds `findings:verify` and asks the AI about 13,000 free findings: all stay free, those it
+    works on show "AI of A", and B can take any of them. A accepts one answer: A is the checker of that finding only. An outside
+    agent of A comments on a finding: still free; A confirms the finding: A is the checker. An automation asks: nobody.
 11. **An agent asks what to check** (R12): through MCP, `checker: me, turn: check` gives the rows of the web list with the same filter,
     and nothing the person cannot open.
 12. **5,000 at once** (R13): of 5,000 matching findings 10 are outside the new checker's data: 4,990 change, 10 are counted with the
@@ -104,7 +105,7 @@ exactly that.
   - choosing a friend, or oneself, to check one's own fix: R3, and the rule named in R6;
   - using the place to see more: R2. No visibility rule reads the column; a test pins that;
   - learning about somebody's access from a refusal: scenario 5, one sentence for all cases;
-  - filling thousands of places by pressing the AI: it fills only free ones, for the person who pressed, each with its entry;
+  - taking thousands of findings by pressing the AI: asking takes nothing (R11);
   - an agent with more rights than its person: it acts with the person's rights of that moment, and its name is on the entry.
 - Audit: `finding.checker_set`, `finding.checker_cleared`.
 
