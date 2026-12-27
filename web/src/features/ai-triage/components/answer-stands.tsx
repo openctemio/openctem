@@ -16,26 +16,32 @@ import { KeepAnswerButton } from './keep-answer-button'
 
 export function AnswerStands({
   findingId,
-  answerId,
+  answer,
   result,
 }: {
   findingId: string
-  /** The answer that is shown. */
-  answerId: string
+  /** The answer that is shown: after a newer try failed not the latest run. */
+  answer: AITriageResult
   /** The finding's latest run, which says where the finding stands. */
   result: AITriageResult
 }) {
   const { t } = useTranslation()
   const { mutate } = useSWRConfig()
-  const giver = toDisplayText(result.givenBy?.name ?? '', 80)
+  const giver = toDisplayText(answer.givenBy?.name ?? '', 80)
+  const rule = toDisplayText(answer.rule?.name ?? '', 80)
   const { look, needsLook } = result
-  if (!giver && !look && !needsLook) return null
+  const whose = giver
+    ? t('aiWork.stands.giver', "{name}'s AI", { name: giver })
+    : rule
+      ? t('aiWork.stands.byRule', 'Automatic, by rule {name}', { name: rule })
+      : answer.automatic && t('aiWork.stands.automatic', 'Automatic')
+  if (!whose && !look && !needsLook) return null
   const who = toDisplayText(look?.name ?? '', 80)
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm" data-testid="ai-stands">
-      {giver && (
+      {whose && (
         <span className="text-muted-foreground" dir="auto">
-          {t('aiWork.stands.giver', "{name}'s AI", { name: giver })}
+          {whose}
         </span>
       )}
       {look && (
@@ -49,7 +55,7 @@ export function AnswerStands({
       {needsLook && (
         <KeepAnswerButton
           findingId={findingId}
-          answerId={answerId}
+          answerId={answer.id}
           onDone={() => mutate(getTriageCacheKey(findingId))}
         />
       )}
