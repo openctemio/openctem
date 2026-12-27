@@ -132,7 +132,7 @@ export function useMcpLabels() {
             'Propose false positives and accepted risks, each decided by another person'
           )
         case MCP_WORK_SCOPE:
-          return t('mcp.scope.work.title', 'Comment, report fixes, handle your requests')
+          return t('mcp.scope.work.title', 'Comment, report fixes, send requests')
         case MCP_WRITE_SCOPE:
           return t('mcp.scope.write.title', 'Make changes you may make yourself')
         case MCP_PENTEST_DRAFT_SCOPE:
@@ -153,6 +153,8 @@ export function useMcpLabels() {
       switch (scope) {
         case MCP_READ_SCOPE:
           return [t('mcp.scope.read.limitDesc', 'Not administration or secrets.')]
+        case MCP_WORK_SCOPE:
+          return [t('mcp.scope.work.hint', 'It can also take back your own requests.')]
         case MCP_WRITE_SCOPE:
           return [
             t(
