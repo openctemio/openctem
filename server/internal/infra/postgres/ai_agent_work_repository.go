@@ -835,6 +835,15 @@ func (r *AIAgentWorkRepository) EndWork(ctx context.Context, tenant, person, cli
 // auditPart is how many ends are recorded in one transaction.
 const auditPart = 200
 
+// firstToSweep tells whether no other server writes this part of the sweep now,
+// and keeps the others out until tx ends. The sweep holds no row while it hands
+// work over: what it calls takes a connection of its own, and somebody who has
+// one could be waiting for that row.
+func firstToSweep(ctx context.Context, tx *sql.Tx, part string) (first bool, err error) {
+	err = tx.QueryRowContext(ctx, `SELECT pg_try_advisory_xact_lock(hashtextextended('agent-work-sweep:' || $1, 0))`, part).Scan(&first)
+	return first, err
+}
+
 // WriteEnded implements aiagentwork.Repository. It reads every organization on
 // purpose. An entry is written before its row is marked, so a server that stops
 // in between writes it again rather than never.
@@ -856,6 +865,9 @@ func (r *AIAgentWorkRepository) WriteEnded(ctx context.Context, write func(aiage
 // last piece it read, and how many.
 func (r *AIAgentWorkRepository) writeEndedPart(ctx context.Context, after shared.ID, write func(aiagentwork.Ended) error) (last shared.ID, read int, err error) {
 	err = r.inTx(ctx, func(tx *sql.Tx) error {
+		if first, err := firstToSweep(ctx, tx, "entries"); err != nil || !first {
+			return err
+		}
 		list, err := endedAIAgentWork(ctx, tx, after)
 		if err != nil || len(list) == 0 {
 			return err
@@ -868,7 +880,7 @@ func (r *AIAgentWorkRepository) writeEndedPart(ctx context.Context, after shared
 			}
 		}
 		if len(done) > 0 {
-			// The rows are held since they were read, each of its own organization.
+			// Each row was read here, whatever organization it is of.
 			if _, err := tx.ExecContext(ctx, `UPDATE ai_run_handoffs SET audit_due = false WHERE run_id = ANY($1::uuid[]) AND audit_due`, pq.Array(done)); err != nil {
 				return err
 			}
@@ -886,7 +898,7 @@ func endedAIAgentWork(ctx context.Context, tx *sql.Tx, after shared.ID) ([]aiage
 		       COALESCE(h.stopped_by::text, ''), COALESCE(r.completed_at, now())
 		FROM ai_run_handoffs h JOIN ai_runs r ON r.id = h.run_id AND r.tenant_id = h.tenant_id
 		WHERE h.audit_due AND h.run_id > $1 AND (h.stop_reason IS DISTINCT FROM 'by_person' OR r.completed_at < now() - interval '1 minute')
-		ORDER BY h.run_id LIMIT $2 FOR UPDATE OF h SKIP LOCKED`, after.String(), auditPart)
+		ORDER BY h.run_id LIMIT $2`, after.String(), auditPart)
 	if err != nil {
 		return nil, err
 	}
@@ -976,6 +988,9 @@ func peopleSources() any {
 // purpose. A notice that cannot be sent is tried for a day.
 func (r *AIAgentWorkRepository) TellGivers(ctx context.Context, tell func(aiagentwork.Told) error) error {
 	err := r.inTx(ctx, func(tx *sql.Tx) error {
+		if first, err := firstToSweep(ctx, tx, "notices"); err != nil || !first {
+			return err
+		}
 		list, works, err := toldAIAgentWork(ctx, tx)
 		if err != nil {
 			return err
@@ -998,13 +1013,12 @@ func (r *AIAgentWorkRepository) TellGivers(ctx context.Context, tell func(aiagen
 	return nil
 }
 
-// toldAIAgentWork reads the givers to tell, with the work each notice is about,
-// and holds its rows.
+// toldAIAgentWork reads the givers to tell, with the work each notice is about.
 func toldAIAgentWork(ctx context.Context, tx *sql.Tx) (list []aiagentwork.Told, works [][]string, err error) {
 	rows, err := tx.QueryContext(ctx, `
 		WITH due AS (
 			SELECT h.run_id, h.tenant_id, h.person_id, h.ai_agent_name, h.finding_id FROM ai_run_handoffs h
-			WHERE h.tell_giver AND h.person_id IS NOT NULL FOR UPDATE SKIP LOCKED)
+			WHERE h.tell_giver AND h.person_id IS NOT NULL)
 		SELECT tenant_id::text, person_id::text, ai_agent_name, count(*), min(finding_id::text), array_agg(run_id::text) FROM due
 		GROUP BY tenant_id, person_id, ai_agent_name`)
 	if err != nil {
