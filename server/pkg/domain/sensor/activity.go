@@ -91,7 +91,10 @@ type ActivityQuery struct {
 	// IncludeAudit admits audit-log items; false for callers without
 	// audit:read.
 	IncludeAudit bool
-	After        *ActivityCursor
+	// CampaignReader, when set, leaves out the jobs about a pentest finding
+	// this person may not see.
+	CampaignReader *shared.ID
+	After          *ActivityCursor
 	// Limit is the page size; the reader returns up to Limit+1 items so the
 	// caller can tell whether there is more.
 	Limit int

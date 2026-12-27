@@ -43,7 +43,7 @@ beforeEach(() => {
   groupsEnabled.length = 0
 })
 
-describe('Settings > Approvals: one row per approval type', () => {
+describe('Settings > Approval rules: one row per approval type', () => {
   it('says what is set in plain words, with no control and no save bar at rest', () => {
     render(<FindingApprovalsForm settings={settingsOf()} canEdit />)
     const row = (id: string) => document.getElementById(id) as HTMLElement
@@ -162,7 +162,7 @@ describe('Settings > Approvals: one row per approval type', () => {
   })
 })
 
-describe('Settings > Approvals: lowered protections waiting', () => {
+describe('Settings > Approval rules: lowered protections waiting', () => {
   const waiting = settingsOf({
     fp_approval: 'all',
     pending_fp_approval: 'off',

@@ -11,10 +11,10 @@ Both only read. What an application may see is decided by OpenCTEM for every cal
 
 ## Install
 
-You need two things: the connection to your OpenCTEM, and this folder. OpenCTEM shows the same steps with your own address, and has this folder as a zip file, under Settings, AI assistants (MCP). That works without internet access.
+You need two things: the connection to your OpenCTEM, and this folder. OpenCTEM shows the same steps with your own address, and has this folder as a zip file, under Settings, Outside AI apps (MCP). That works without internet access.
 
 - **Your address.** Wherever `https://openctem.example.com` stands below, put the address of your own OpenCTEM. Keep the ending `/api/v1/mcp`.
-- **Sign-in.** Your browser opens OpenCTEM. You sign in, choose what the application may read, and allow it. There is no key to copy. If the page says that the application is not allowed, an administrator allows it under Settings, AI assistants (MCP).
+- **Sign-in.** Your browser opens OpenCTEM. You sign in, choose what the application may read, and allow it. There is no key to copy. If the page says that the application is not allowed, an administrator allows it under Settings, Outside AI apps (MCP).
 - **This folder.** The commands below run in this folder, the one with `manifest.json`. Keep it: some applications read the skills from here.
 
 "Tried" means that we ran the commands for the skills and for adding the address with that version. "Not tried" means that they follow the documentation of the application. The sign-in was not part of the trial.
@@ -113,7 +113,7 @@ gemini mcp add --transport http --scope user openctem https://openctem.example.c
 gemini extensions install .
 ```
 
-Then start `gemini` and type `/mcp auth openctem` to sign in. If the sign-in is refused, ask an administrator to register Gemini CLI under Settings, AI assistants (MCP), and put the id into the settings as OpenCTEM shows it.
+Then start `gemini` and type `/mcp auth openctem` to sign in. If the sign-in is refused, ask an administrator to register Gemini CLI under Settings, Outside AI apps (MCP), and put the id into the settings as OpenCTEM shows it.
 
 - Update: replace this folder with the new one, then `gemini extensions update openctem`.
 - Remove the skills: `gemini extensions uninstall openctem`.
