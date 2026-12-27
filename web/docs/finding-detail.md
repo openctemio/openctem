@@ -117,7 +117,7 @@ Findings > CVE-2024-21538                          (top bar breadcrumb)
 cross-spawn ReDoS vulnerability          [...] [Re-verify] [AI triage] [main action]
 Overview | Evidence 4 | Validation 2 | Remediation | Related | Details
 ------------------------------------------------------------------------------
-[!] SLA breached: 143 days overdue                        Status     [New v]
+[!] SLA breached: 143 days overdue                   Status     [New v]
                                                      Severity   [High (7.5) v]
 Why it matters                                       Priority   P1
   P1 Urgent, fix within 30 days                      SLA due    May 12, 2026
