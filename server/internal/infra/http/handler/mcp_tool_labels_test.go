@@ -8,8 +8,10 @@ import "testing"
 // for a tool that does.
 func TestMCPToolLabelsSayWhatChangesData(t *testing.T) {
 	h := newFullMCP()
+	h.ListEveryTool()
 	resp := wtRequest(t, h, true, allToolPerms(h), `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
-	changes := map[string]bool{"propose_finding_status": false, "add_finding_comment": false, "report_fix": false, toolChangeWith: false}
+	changes := map[string]bool{"propose_finding_status": false, "draft_pentest_finding": false, "add_finding_comment": false, "report_fix": false,
+		"withdraw_request": false, toolChangeWith: false}
 	for _, tl := range resp["result"].(map[string]any)["tools"].([]any) {
 		m := tl.(map[string]any)
 		name, _ := m["name"].(string)

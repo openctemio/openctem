@@ -133,6 +133,7 @@ func TestMCP_NoToolShowsWhatTheCallerMayNotSee(t *testing.T) {
 			}
 		}
 	}
+	r.handlers.MCP.ListEveryTool()
 	if err := json.Unmarshal([]byte(r.rpc("tools/list", map[string]any{}, mcpSweepReads...)), &list); err != nil {
 		t.Fatal(err)
 	}

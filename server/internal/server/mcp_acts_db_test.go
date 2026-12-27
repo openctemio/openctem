@@ -771,6 +771,7 @@ func TestMCP_TheOrganizationDecidesWhenAIAsks(t *testing.T) {
 	if out := r.act(p, "list_findings", map[string]any{}); !strings.Contains(out, r.findingIn) {
 		t.Errorf("read only stops reading: %.600s", out)
 	}
+	r.handlers.MCP.ListEveryTool()
 	_, tools := r.call(p.app, http.MethodPost, "/api/v1/mcp", map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
 	if strings.Contains(tools, "report_fix") || !strings.Contains(tools, "list_findings") {
 		t.Error("the tool list still offers changes")

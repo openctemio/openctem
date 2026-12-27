@@ -144,6 +144,7 @@ func TestFindTools_NamesOnlyWhatMayRun(t *testing.T) {
 // A runner is the named tool: its rights, its confirmation, its audit entry.
 func TestRunners_AreTheNamedTool(t *testing.T) {
 	h := newFullMCP()
+	h.groups = fakeGroups{}
 	repo := withAuditRepo(h)
 	direct, _ := guideCall(t, h, true, []string{"findings:read"}, "list_remediation_groups", `{}`)
 	run, isErr := guideCall(t, h, true, []string{"findings:read"}, toolReadWith, `{"tool":"list_remediation_groups","arguments":{}}`)

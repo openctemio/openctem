@@ -41,20 +41,20 @@ func (h *MCPHandler) buildFinderTools() []mcpTool {
 	}
 	return []mcpTool{
 		{
-			Name: toolFind,
+			Name: "find_tools",
 			Description: "Find a tool that is not in this list: scans, tickets, tasks, reports, scope, pentest, compliance, imports, deleting " +
 				"and more. Describe the job in a few words, in English or Vietnamese. Use it before saying that something cannot be done.",
 			InputSchema: json.RawMessage(`{"type":"object","properties":{"job":{"type":"string","description":"what the user wants, e.g. stop a scan"}},"required":["job"]}`),
 			call:        h.toolFindTools,
 		},
 		{
-			Name:        toolReadWith,
+			Name:        "read_with",
 			Description: "Run a tool from find_tools that reads. Its answer is the answer of that tool.",
 			InputSchema: json.RawMessage(runner),
 			call:        notDirect,
 		},
 		{
-			Name: toolChangeWith,
+			Name: "change_with",
 			Description: "Run a tool from find_tools that changes something. The user may have to confirm it on a page first; " +
 				"then the answer says so and nothing has changed yet.",
 			InputSchema: json.RawMessage(runner),
@@ -100,6 +100,11 @@ func (h *MCPHandler) unwrapRunner(name string, args json.RawMessage) (string, js
 	}
 	return a.Tool, a.Arguments, nil
 }
+
+// ListEveryTool puts the tools that find_tools brings in the tool list as
+// well. The tests that look at every tool use it, so a tool that leaves the
+// list never leaves their sight.
+func (h *MCPHandler) ListEveryTool() { h.wholeList = true }
 
 // notRunnable is the one answer of a runner for a name that does not exist
 // and for a tool this connection may not run, so it tells nobody which.

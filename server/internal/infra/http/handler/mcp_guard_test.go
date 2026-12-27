@@ -160,8 +160,8 @@ func TestMCP_EveryToolResultIsGuarded(t *testing.T) {
 	}
 	for i := range h.tools {
 		tool := h.tools[i]
-		if tool.Write {
-			continue
+		if tool.Write || tool.Name == toolReadWith || tool.Name == toolChangeWith {
+			continue // a runner answers what the named tool answers
 		}
 		body := fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":%q,"arguments":{}}}`, tool.Name)
 		ctx := context.WithValue(context.Background(), middleware.TenantIDKey, wtTenant)

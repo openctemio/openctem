@@ -31,7 +31,7 @@ var earlierTools = map[string]toolWords{ //nolint:gochecknoglobals // fixed tabl
 	"list_active_cves":         {found: true, find: []string{"cve", "exploited vulnerabilities", "kev", "cve đang bị khai thác", "lỗ hổng nguy hiểm"}},
 	"explain_finding_priority": {found: true, find: []string{"why this priority", "explain priority", "vì sao ưu tiên", "giải thích ưu tiên"}},
 	"list_finding_transitions": {found: true, find: []string{"possible status", "next status", "chuyển trạng thái", "trạng thái có thể"}},
-	"list_remediation_groups":  {found: true, find: []string{"one fix solves many", "group by solution", "một bản vá", "nhóm theo cách sửa"}},
+	"list_remediation_groups":  {found: true, find: []string{"one fix solves many", "group by solution", "một bản vá sửa được nhiều", "nhóm theo cách sửa"}},
 	"get_exposure_chains":      {found: true, find: []string{"attack path", "attack chain", "đường tấn công", "chuỗi tấn công"}},
 	"compliance_posture":       {found: true, find: []string{"compliance", "framework", "iso 27001", "tuân thủ", "tiêu chuẩn"}},
 	"check_scope":              {found: true, find: []string{"may i test", "in scope", "allowed target", "trong phạm vi", "được phép kiểm thử"}},

@@ -216,7 +216,9 @@ type MCPHandler struct {
 	pentest    mcpPentestReader
 	logger     *logger.Logger
 	tools      []mcpTool
-	prompts    []mcpPrompt
+	// wholeList lists the found tools too (ListEveryTool).
+	wholeList bool
+	prompts   []mcpPrompt
 	// audit records every tools/call (success and error). Optional: when nil the
 	// handler behaves identically minus the audit trail, so tests and stub builds
 	// need not provide one.
@@ -454,7 +456,7 @@ func (h *MCPHandler) toolsListResult(ctx context.Context) map[string]any {
 	tenantID := middleware.GetTenantID(ctx)
 	for i := range h.tools {
 		t := &h.tools[i]
-		if !t.inList() || !h.offered(ctx, tenantID, t) {
+		if (!t.inList() && !h.wholeList) || !h.offered(ctx, tenantID, t) {
 			continue
 		}
 		entry := map[string]any{
