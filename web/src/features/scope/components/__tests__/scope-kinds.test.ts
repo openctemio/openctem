@@ -8,6 +8,8 @@ import {
 } from '../scope-target-type'
 import { defaultCoverage } from '../scope-entry-dialog'
 
+const english = (_key: string, fallback: string) => fallback
+
 // research/53 SC4: six kinds, detected from the pattern; no "subdomain".
 describe('scope kinds', () => {
   it('has six kinds and no subdomain', () => {
@@ -41,9 +43,19 @@ describe('scope kinds', () => {
     expect(detectScopeKind(pattern)).toBeUndefined()
   })
 
+  it('asks the translator for the kind name, never shows its own English', () => {
+    const asked: string[] = []
+    const t = (key: string) => {
+      asked.push(key)
+      return `<${key}>`
+    }
+    expect(scopeTargetTypeLabel('cidr', t)).toBe('<scope.kind.ip_range>')
+    expect(asked).toEqual(['scope.kind.ip_range'])
+  })
+
   it('reads older stored types as their kind, so *.x is never "Subdomain"', () => {
-    expect(scopeTargetTypeLabel('subdomain')).toBe('Domain')
-    expect(scopeTargetTypeLabel('cidr')).toBe('IP range')
+    expect(scopeTargetTypeLabel('subdomain', english)).toBe('Domain')
+    expect(scopeTargetTypeLabel('cidr', english)).toBe('IP range')
     expect(scopeKindOf('website')).toBe('url')
     expect(storedTypesFor('domain').split(',')).toContain('subdomain')
     expect(storedTypesFor('domain', 'exclusions')).toBe('domain,subdomain')

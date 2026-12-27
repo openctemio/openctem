@@ -354,6 +354,7 @@ func run() int {
 	// Warn about connected Jira integrations without their own webhook
 	// secret: their inbound deliveries are refused until one is set.
 	warnJiraIntegrationsWithoutSecret(ctx, db.DB, log)
+	warnAIAutomationsRefused(ctx, db.DB, log)
 	// Warn when the API connects as the owner of the audit tables: the
 	// database then cannot keep its credentials from changing audit history.
 	warnAPIRoleOwnsAuditLog(ctx, db.DB, log)
@@ -401,11 +402,20 @@ func run() int {
 		}
 	}
 
+	// The organization's other administrators are told in-app when an
+	// integration's destination changes.
+	if services.Integration != nil && services.Tenant != nil {
+		services.Integration.SetDestinationNotifier(services.Tenant)
+	}
+
 	// Owners are emailed about an SSO change that waits for their approval.
 	if services.SSOChange != nil && services.Email != nil {
 		services.SSOChange.SetMailer(services.Email)
 		if services.SAML != nil {
 			services.SAML.SetCertExpiryMailer(services.Email)
+		}
+		if services.SSO != nil {
+			services.SSO.SetSecretExpiryMailer(services.Email)
 		}
 	}
 
@@ -461,6 +471,7 @@ func run() int {
 	services.Tenant.SetEmailEnqueuer(jobs.NewInvitationEmailJobs(services.Encryptor))
 	// Suspend/reactivate emails need the email service, built above.
 	if services.Email != nil {
+		services.Tenant.SetInvitationMail(repos.Tenant, services.Email)
 		services.Tenant.SetMemberStatusEmailNotifier(services.Email)
 		services.Tenant.SetOwnershipTransferNotifier(services.Email)
 		services.Tenant.SetOwnerInvitationNotifier(services.Email)
@@ -493,13 +504,6 @@ func run() int {
 		services.AccessRequest.SetIPHashKey(cfg.Encryption.Key)
 	}
 	wireSignupEvents(services, repos, redisClient, cfg, log)
-
-	// Wire AI triage job enqueuer if service is enabled
-	if services.AITriage != nil {
-		aiTriageEnqueuer := jobs.NewAITriageEnqueuerAdapter(jobClient)
-		services.AITriage.SetJobEnqueuer(aiTriageEnqueuer)
-		log.Info("AI triage job enqueuer wired")
-	}
 
 	// ==========================================================================
 	// Handlers
@@ -562,11 +566,7 @@ func run() int {
 		bridge := websocket.NewRedisBridge(redisClient.Client(), services.WebSocketHub, &websocket.BridgeConfig{
 			Logger: log,
 		})
-		go func() {
-			if err := bridge.Start(wsCtx); err != nil && !errors.Is(err, context.Canceled) {
-				log.Error("websocket bridge stopped with error", "error", err)
-			}
-		}()
+		go bridge.Run(wsCtx, 0)
 		log.Info("websocket redis bridge started")
 	}
 	if services.ModuleChangeBus != nil {
@@ -657,11 +657,12 @@ func run() int {
 	var workers *Workers
 	if servesTenant {
 		w, err := NewWorkers(&WorkerDeps{
-			Config:   cfg,
-			Log:      log,
-			DB:       db.DB,
-			Repos:    repos,
-			Services: services,
+			Config:    cfg,
+			Log:       log,
+			DB:        db.DB,
+			Repos:     repos,
+			Services:  services,
+			PingRedis: redisClient.Ping,
 		})
 		if err != nil {
 			log.Error("failed to initialize workers", "error", err)
@@ -843,7 +844,11 @@ func run() int {
 		}
 	}
 	stopInternalAPI(internalAPI, log)
-	if err := server.Shutdown(shutdownCtx); err != nil {
+	err = server.Shutdown(shutdownCtx)
+	// Nothing sends results any more: let their audit events and totals reach the
+	// database, which closes when this function returns.
+	services.Ingest.StopBackground(shutdownCtx)
+	if err != nil {
 		log.Error("shutdown error", "error", err)
 		return 1
 	}

@@ -85,10 +85,9 @@ export function installStepIndex(step: InstallStep): number {
   return step === 'name' ? 0 : step === 'connected' ? 2 : 1
 }
 
-export function installStepLabel(step: InstallStep, tr?: Tr): string {
+export function installStepLabel(step: InstallStep, tr: Tr): string {
   const i = installStepIndex(step)
-  if (!tr) return `Step ${i + 1} of ${STEPS.length}: ${STEPS[i].title}`
-  return tr('sensors.installFlow.stepOf', undefined, {
+  return tr('sensors.installFlow.stepOf', 'Step {n} of {total}: {title}', {
     n: i + 1,
     total: STEPS.length,
     title: tr(`sensors.installFlow.step.${STEPS[i].key}.title`, STEPS[i].title),
@@ -375,7 +374,7 @@ export function SensorInstallFlow({
               <RadioTower className="h-5 w-5" />
             </span>
             <div className="space-y-2">
-              <h2 className="text-xl font-semibold">{heading}</h2>
+              <h2 className="text-section">{heading}</h2>
               {intro}
             </div>
           </>

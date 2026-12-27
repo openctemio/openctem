@@ -8,6 +8,7 @@ import (
 	"context"
 
 	"github.com/openctemio/openctem/server/pkg/domain/scanworkflow"
+	"github.com/openctemio/openctem/server/pkg/domain/vialabel"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
 	"github.com/openctemio/openctem/server/pkg/pagination"
 )
@@ -95,6 +96,10 @@ var RunFields = filterspec.MustRegistry(filterspec.Registry{
 			string(RunOriginUser):   "NOT " + managedScanSQL,
 			string(RunOriginSystem): managedScanSQL,
 		}},
+	// Started by an AI agent, or by the API key of the given label.
+	filterspec.Field{Name: "via", Type: filterspec.TypeString, Ops: []filterspec.Op{filterspec.OpEq}, SQL: "scan_runs.via_id",
+		Doc: vialabel.FilterDoc, Normalize: vialabel.NormalizeFilter,
+		Templates: map[filterspec.Op]string{filterspec.OpEq: vialabel.MatchSQL("scan_runs.via_id", filterspec.TenantToken, filterspec.ArgToken)}},
 	filterspec.Field{Name: runFieldCreatedAt, Type: filterspec.TypeTime, Ops: runTimeOps, SQL: "scan_runs.created_at", Sortable: true, Indexed: true},
 	filterspec.Field{Name: runFieldStartedAt, Type: filterspec.TypeTime, Ops: runTimeOps, SQL: "scan_runs.started_at", Nullable: true, Sortable: true},
 	filterspec.Field{Name: runFieldCompletedAt, Type: filterspec.TypeTime, Ops: runTimeOps, SQL: "scan_runs.completed_at", Nullable: true, Sortable: true},

@@ -11,10 +11,10 @@ import "strings"
 const MultiKitGuideURL = "https://github.com/openctemio/sensor/tree/main/deploy/multi"
 
 // MultiKitCommand renders the kit's "add" command for one sensor: the
-// platform URL, the console's pairing code (empty: the sensor prints one)
-// and the platform CA pin (empty: a publicly trusted certificate). Every
+// platform URL, the console's pairing code (empty: the sensor prints one),
+// the join value (empty: the release does not read one) and the platform CA pin (empty: a publicly trusted certificate). Every
 // value is shell-quoted; pins must already be validated hex (CAPins).
-func MultiKitCommand(name, apiURL, pairingCode, caPins string) string {
+func MultiKitCommand(name, apiURL, pairingCode, join, caPins string) string {
 	var b strings.Builder
 	b.WriteString("# Several sensors on one host: set up the multi-sensor kit (sensors.sh) once,\n")
 	b.WriteString("# as its guide says: " + MultiKitGuideURL + "\n")
@@ -23,6 +23,11 @@ func MultiKitCommand(name, apiURL, pairingCode, caPins string) string {
 	b.WriteString("./sensors.sh add " + shellQuote(name) + " --api-url " + shellQuote(apiURL))
 	if pairingCode != "" {
 		b.WriteString(" --pairing-code " + shellQuote(pairingCode))
+	}
+	if join != "" {
+		// It carries the CA pins as well.
+		b.WriteString(" --join " + shellQuote(join) + "\n")
+		return b.String()
 	}
 	if caPins != "" && caPinsRE.MatchString(caPins) {
 		b.WriteString(" --ca-sha256 " + caPins)

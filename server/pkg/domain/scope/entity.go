@@ -58,6 +58,8 @@ type Target struct {
 	// Pattern replacement links (replace.go).
 	supersedes   *shared.ID
 	supersededBy *shared.ID
+
+	rowVersion int64 // stored_version.go
 }
 
 // NewTarget creates a new scope target: active, permanent, t1.
@@ -245,6 +247,10 @@ type Exclusion struct {
 	origin Origin
 	// kind is why it is out of scope (exclusion_kind.go).
 	kind ExclusionKind
+	// url is the parsed pattern of a URL exclusion (exclusion_url.go).
+	url *urlRule
+
+	rowVersion int64 // stored_version.go
 }
 
 // NewExclusion creates a new scope exclusion awaiting approval (TakeEffect
@@ -280,6 +286,7 @@ func NewExclusion(
 		tenantID:      tenantID,
 		exclusionType: exclusionType,
 		pattern:       pattern,
+		url:           parsedURLRule(exclusionType, pattern),
 		reason:        reason,
 		status:        StatusPending,
 		expiresAt:     expiresAt,
@@ -309,6 +316,7 @@ func ReconstituteExclusion(
 		tenantID:      tenantID,
 		exclusionType: exclusionType,
 		pattern:       pattern,
+		url:           parsedURLRule(exclusionType, pattern),
 		reason:        reason,
 		status:        status,
 		expiresAt:     expiresAt,
@@ -368,6 +376,9 @@ func (e *Exclusion) IsPending() bool {
 func (e *Exclusion) Matches(value string) bool {
 	if e.exclusionType == ExclusionTypePath {
 		return e.matchesWebURL(value)
+	}
+	if e.exclusionType == ExclusionTypeURL {
+		return e.MatchesValue(ParseExclusionValue(value))
 	}
 	return MatchesExclusionPattern(e.exclusionType, e.pattern, value)
 }

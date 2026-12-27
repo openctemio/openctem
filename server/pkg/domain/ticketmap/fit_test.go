@@ -156,7 +156,7 @@ func TestSuggestRows_EnglishNamesAndOptionMaps(t *testing.T) {
 	}
 	checks := map[string]string{
 		"customfield_10": "finding.severity",
-		"priority":       "finding.severity",
+		"priority":       "finding.priority_class",
 		"customfield_11": "finding.asset_name",
 		"customfield_12": "finding.location",
 		"customfield_13": "finding.tool",
@@ -176,7 +176,7 @@ func TestSuggestRows_EnglishNamesAndOptionMaps(t *testing.T) {
 		t.Errorf("all five levels match by name: %+v", sev)
 	}
 	pr := by["priority"].Transform
-	if pr.Map["critical"] != "Highest" || pr.Map["info"] != "Lowest" || pr.Map["high"] != "High" {
+	if pr.Map["P0"] != "Highest" || pr.Map["P1"] != "High" || pr.Map["P3"] != "Low" {
 		t.Errorf("priority map: %+v", pr)
 	}
 }

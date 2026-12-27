@@ -19,6 +19,8 @@ func TestTicketOptions_PreviewIsWhatTheMappingSends(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The Priority row reads the priority class a triaged finding carries.
+	fd.SetPriorityClassification(vulnerability.PriorityP1, "reachable")
 	f.objects.findings[fd.ID()] = fd
 	v := f.create(t, f.tenantA, f.intgA, "security_bug")
 	id := v.Profile.ID

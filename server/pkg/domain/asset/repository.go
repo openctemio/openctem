@@ -27,6 +27,10 @@ type LifecycleRepository interface {
 	// same UPDATE — manual snooze expresses operator intent to
 	// treat the asset as alive.
 	SnoozeLifecycle(ctx context.Context, tenantID, assetID shared.ID, pausedUntil *time.Time, reactivate bool) error
+	// PauseReactivated pauses the worker until then on those of the tenant's
+	// assets that are not active now. It runs before a person's change to
+	// active and never shortens a pause.
+	PauseReactivated(ctx context.Context, tenantID shared.ID, assetIDs []shared.ID, until time.Time) error
 }
 
 // DisplayInfo is the minimal projection of an asset used to label other
@@ -40,6 +44,11 @@ type DisplayInfo struct {
 	// shows beside the asset name.
 	CrownJewel     bool
 	InternetFacing bool
+	// OutOfScopeKind is why the asset is out of scope (a
+	// scope.OutOfScopeKind, hiding or not); empty while it is in scope.
+	OutOfScopeKind string
+	// OutOfScope: that reason hides the asset from default lists and figures.
+	OutOfScope bool
 }
 
 // Repository defines the interface for asset persistence.
@@ -159,7 +168,7 @@ type Repository interface {
 	// attributionValues are the list's ?attribution= values, applied through
 	// the list's own field, so a count matches the list it opens (none = every
 	// attribution state).
-	GetAggregateStats(ctx context.Context, tenantID shared.ID, access AccessScope, types, lenses, tags []string, subType string, attributionValues []string, countByFields ...string) (*AggregateStats, error)
+	GetAggregateStats(ctx context.Context, tenantID shared.ID, access AccessScope, types, lenses, tags []string, subType string, attributionValues []string, outOfScope string, countByFields ...string) (*AggregateStats, error)
 
 	// GetInventoryOverview counts the caller's assets per (lens, type,
 	// sub-type) for the inventory overview, in one aggregate query.
@@ -194,7 +203,10 @@ type AssetNode struct {
 	Criticality  string
 	RiskScore    int
 	IsCrownJewel bool
-	FindingCount int
+	// FindingCount is every open finding of the asset; SharedFindingCount
+	// leaves out pentest findings (for members of their campaign only).
+	FindingCount       int
+	SharedFindingCount int
 }
 
 // PropertyFacet represents a property key with its distinct values for filtering UI.
@@ -281,6 +293,21 @@ type RepositoryExtensionRepository interface {
 	// GetByAssetIDs retrieves repository extensions for multiple asset IDs in a single query.
 	// Returns a map keyed by asset ID. Missing entries indicate no extension exists for that asset.
 	GetByAssetIDs(ctx context.Context, assetIDs []shared.ID) (map[shared.ID]*RepositoryExtension, error)
+
+	// KnownFacts reads what is known about the tenant's repositories, without
+	// the values the platform fills in when nobody said them.
+	KnownFacts(ctx context.Context, tenantID shared.ID, assetIDs []shared.ID) (map[shared.ID]RepositoryFacts, error)
+}
+
+// RepositoryFacts is what is known about a repository: each value came from
+// the code host, a signed token, a scan or a person. Empty means not known.
+type RepositoryFacts struct {
+	DefaultBranch string
+	// HostDefaultBranch is the default branch the code host names; a person
+	// may have chosen another one.
+	HostDefaultBranch string
+	Visibility        string
+	LastScannedAt     *time.Time
 }
 
 // DomainName is one domain condition of a Filter.
@@ -297,6 +324,7 @@ type Filter struct {
 	Lenses        []Lens        // Filter by registry lens (the stored asset_lens)
 	Criticalities []Criticality // Filter by criticality levels
 	Statuses      []Status      // Filter by statuses
+	InScope       bool          // Leave out hidden assets (out_of_scope_hides)
 	Scopes        []Scope       // Filter by scopes
 	Exposures     []Exposure    // Filter by exposure levels
 	Providers     []Provider    // Filter by providers
@@ -702,6 +730,13 @@ func (f Filter) WithDataClassifications(classifications ...string) Filter {
 // WithIsControlPlane filters assets that are (true) or are not (false) a control-plane dependency.
 func (f Filter) WithIsControlPlane(isControlPlane bool) Filter {
 	f.IsControlPlane = &isControlPlane
+	return f
+}
+
+// WithInScope leaves out assets that are not ours, retired or archived, as every figure and
+// overview does (docs/architecture/out-of-scope.md).
+func (f Filter) WithInScope() Filter {
+	f.InScope = true
 	return f
 }
 

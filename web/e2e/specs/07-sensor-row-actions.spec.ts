@@ -108,12 +108,11 @@ test.describe('Sensor row actions', { tag: ['@sensors'] }, () => {
   test('the new sensor key is labelled, and so are its show and copy buttons', async ({ page }) => {
     const name = `e2e-key-a11y-${Date.now()}`
     await openSensors(page)
-    // The key install sits inside Add sensor, below pairing.
+    // The key install sits inside Add sensor, under the other ways to install.
     await page.getByRole('button', { name: 'Add sensor' }).first().click()
-    await page
-      .getByRole('dialog', { name: 'Add sensor' })
-      .getByRole('button', { name: 'Install with an API key instead' })
-      .click()
+    const add = page.getByRole('dialog', { name: 'Add sensor' })
+    await add.getByRole('button', { name: 'Other ways to install' }).click()
+    await add.getByRole('button', { name: 'Install with an API key (old way)' }).click()
     const dialog = page.getByRole('dialog', { name: 'Install a sensor' })
     await dialog.getByRole('textbox', { name: 'Name' }).fill(name)
     await dialog.getByRole('button', { name: 'Create and show the command' }).click()

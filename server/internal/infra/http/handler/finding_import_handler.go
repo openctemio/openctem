@@ -898,16 +898,16 @@ func (h *FindingImportHandler) callerOf(r *http.Request) findingimport.Caller {
 	if h.ds != nil {
 		c := h.ds.CallerOf(r.Context())
 		return withImportKey(r, findingimport.Caller{UserID: c.UserID, IsAdmin: c.IsAdmin, IsOwner: c.IsOwner, APIKey: c.APIKey,
-			APIKeyID: middleware.GetAPIKeyID(r.Context())})
+			KeyRef: middleware.GetAPIKeyID(r.Context())})
 	}
 	keyID := middleware.GetAPIKeyID(r.Context())
-	return withImportKey(r, findingimport.Caller{UserID: middleware.GetUserID(r.Context()), APIKey: keyID != "", APIKeyID: keyID})
+	return withImportKey(r, findingimport.Caller{UserID: middleware.GetUserID(r.Context()), APIKey: keyID != "", KeyRef: keyID})
 }
 
 // withImportKey records the key's name and, for an import-only key, its
 // access and asset group limit (the worker re-reads both from the key).
 func withImportKey(r *http.Request, c findingimport.Caller) findingimport.Caller {
-	c.APIKeyName = middleware.GetAPIKeyName(r.Context())
+	c.KeyLabel = middleware.GetAPIKeyName(r.Context())
 	if k := middleware.GetAPIKeyImport(r.Context()); k != nil {
 		c.ImportOnly, c.ImportGroupID = true, k.AssetGroupID
 	}

@@ -2,6 +2,7 @@ package scan
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -36,58 +37,20 @@ func TestIsMisfire(t *testing.T) {
 		{occ.Add(59 * time.Minute), false}, // late, but the next is not due
 		{occ.Add(61 * time.Minute), true},  // the 11:00 occurrence is due too
 	} {
-		if got := isMisfire(sc, occ, tc.now); got != tc.want {
+		// The scheduler came up after the occurrence.
+		if got := isMisfire(sc, occ, occ.Add(time.Second), tc.now); got != tc.want {
 			t.Errorf("isMisfire at %s = %v, want %v", tc.now.Format("15:04"), got, tc.want)
+		}
+		// It was running when the occurrence came due: only a backlog.
+		if isMisfire(sc, occ, occ.Add(-time.Second), tc.now) {
+			t.Errorf("at %s an occurrence that waited for a busy scheduler counted as missed", tc.now.Format("15:04"))
 		}
 	}
 	// A legacy every-minute crontab is spaced to 15 minutes: a scheduler a
 	// few minutes late is not a misfire.
 	sc.ScheduleCron = "* * * * *"
-	if isMisfire(sc, occ, occ.Add(5*time.Minute)) {
+	if isMisfire(sc, occ, occ.Add(5*time.Minute), occ.Add(5*time.Minute)) {
 		t.Error("a 5-minute delay of an every-minute crontab counted as a misfire")
-	}
-}
-
-// claimingScanRepo grants every claim and counts them.
-type claimingScanRepo struct {
-	scan.Repository
-	claims int
-}
-
-func (r *claimingScanRepo) ClaimScheduledRun(context.Context, shared.ID, shared.ID, time.Time, *time.Time) (bool, error) {
-	r.claims++
-	return true, nil
-}
-
-// The scheduler's misfire path end to end: the occurrence is claimed and
-// skipped (never triggered), and counted as skipped_misfire. Runs the real
-// metric call, so a label-count mismatch panics here, not in production.
-func TestScheduler_MisfiredOccurrenceIsSkippedAndCounted(t *testing.T) {
-	sc, err := scan.NewScan(shared.NewID(), "misfire e2e", shared.NewID(), scan.ScanTypeSingle)
-	if err != nil {
-		t.Fatal(err)
-	}
-	sc.Status = scan.StatusActive
-	if err := sc.SetSchedule(scan.ScheduleCrontab, "0 * * * *", nil, nil, "UTC"); err != nil {
-		t.Fatal(err)
-	}
-	// Due three hours ago: the next two occurrences are due too.
-	occ := time.Now().UTC().Truncate(time.Hour).Add(-3 * time.Hour)
-	sc.NextRunAt = &occ
-
-	repo := &claimingScanRepo{}
-	// A nil-dependency Service: reaching TriggerScan would panic, so the
-	// test also proves the misfire is never triggered.
-	s := &ScanScheduler{scanRepo: repo, scanService: &Service{logger: logger.NewNop()}, logger: logger.NewNop()}
-
-	c := metrics.ScanScheduleOutcomes.WithLabelValues("skipped_misfire")
-	before := testutil.ToFloat64(c)
-	s.triggerScan(sc)
-	if repo.claims != 1 {
-		t.Fatalf("claims = %d, want the occurrence claimed once", repo.claims)
-	}
-	if got := testutil.ToFloat64(c) - before; got != 1 {
-		t.Fatalf("skipped_misfire counted %v, want 1", got)
 	}
 }
 
@@ -103,29 +66,42 @@ func TestIsMisfire_Once(t *testing.T) {
 	if err := sc.SetOnceSchedule(&runAt, "UTC", time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if isMisfire(sc, runAt, runAt.Add(5*time.Minute)) {
+	if isMisfire(sc, runAt, runAt.Add(time.Minute), runAt.Add(5*time.Minute)) {
 		t.Error("5 minutes late: skipped, want run")
 	}
-	if !isMisfire(sc, runAt, runAt.Add(scan.OnceMisfireGrace+time.Minute)) {
+	if !isMisfire(sc, runAt, runAt.Add(-time.Hour), runAt.Add(scan.OnceMisfireGrace+time.Minute)) {
 		t.Error("past the grace: run, want skipped")
 	}
 }
 
-// misfireRepo grants claims and keeps the misfire notes, per tenant and scan.
+// misfireRepo holds one scan and keeps the misfire notes, per tenant and scan.
 type misfireRepo struct {
-	claimingScanRepo
+	scan.ScheduleStore
+	sc     *scan.Scan
+	next   *time.Time
 	notes  map[string]string // tenant/scan -> reason
 	clears int
 	missed []time.Time
 }
 
-func (r *misfireRepo) RecordScheduleMisfire(_ context.Context, tenantID, id shared.ID, at time.Time, reason string) error {
+func (r *misfireRepo) GetByTenantAndID(context.Context, shared.ID, shared.ID) (*scan.Scan, error) {
+	return r.sc, nil
+}
+
+func (r *misfireRepo) MissOccurrence(_ context.Context, c scan.ScheduleClaim, next *time.Time, reason string) (bool, error) {
 	if r.notes == nil {
 		r.notes = map[string]string{}
 	}
-	r.notes[tenantID.String()+"/"+id.String()] = reason
-	r.missed = append(r.missed, at)
-	return nil
+	r.notes[c.TenantID.String()+"/"+c.ScanID.String()] = reason
+	r.missed = append(r.missed, c.Occurrence)
+	r.next = next
+	return true, nil
+}
+
+// misfireScheduler has a service without dependencies: reaching TriggerScan
+// panics, so the tests also prove a missed occurrence is never started.
+func misfireScheduler(repo *misfireRepo, ev ScheduleMissEvents) *ScanScheduler {
+	return NewScanScheduler(repo, &Service{logger: logger.NewNop(), misfireEvents: ev}, ScanSchedulerConfig{}, logger.NewNop())
 }
 
 func (r *misfireRepo) ClearScheduleMisfire(context.Context, shared.ID, shared.ID) error {
@@ -159,11 +135,19 @@ func newMisfiredScan(t *testing.T) (*scan.Scan, time.Time) {
 // scan.schedule_missed event is enqueued, tenant-scoped, without secrets.
 func TestScheduler_MisfireIsRecordedAndAnnouncedOnce(t *testing.T) {
 	sc, occ := newMisfiredScan(t)
-	repo := &misfireRepo{}
+	repo := &misfireRepo{sc: sc}
 	ev := &fakeMissEvents{}
-	s := &ScanScheduler{scanRepo: repo, scanService: &Service{logger: logger.NewNop(), misfireEvents: ev}, logger: logger.NewNop()}
+	counter := metrics.ScanScheduleOutcomes.WithLabelValues("skipped_misfire")
+	before := testutil.ToFloat64(counter)
 
-	s.triggerScan(sc)
+	misfireScheduler(repo, ev).startOccurrence(scan.ScheduleClaim{ScanID: sc.ID, TenantID: sc.TenantID, Occurrence: occ, Attempt: 1})
+
+	if got := testutil.ToFloat64(counter) - before; got != 1 {
+		t.Fatalf("skipped_misfire counted %v, want 1", got)
+	}
+	if repo.next == nil || !repo.next.After(time.Now()) {
+		t.Fatalf("next run = %v, want the next occurrence", repo.next)
+	}
 
 	key := sc.TenantID.String() + "/" + sc.ID.String()
 	if repo.notes[key] != scan.MissReasonPlatformUnavailable || len(repo.notes) != 1 {
@@ -193,12 +177,12 @@ func TestScheduler_MisfireIsRecordedAndAnnouncedOnce(t *testing.T) {
 func TestScheduler_OnTimeOccurrenceRecordsNoMisfire(t *testing.T) {
 	sc, _ := newMisfiredScan(t)
 	onTime := time.Now().UTC().Truncate(time.Hour)
-	if isMisfire(sc, onTime, onTime.Add(20*time.Second)) {
+	if isMisfire(sc, onTime, onTime.Add(time.Second), onTime.Add(20*time.Second)) {
 		t.Fatal("an on-time occurrence counted as a misfire")
 	}
 	repo := &misfireRepo{}
 	ev := &fakeMissEvents{}
-	s := &ScanScheduler{scanRepo: repo, scanService: &Service{logger: logger.NewNop(), misfireEvents: ev}, logger: logger.NewNop()}
+	s := misfireScheduler(repo, ev)
 	s.clearMisfire(context.Background(), sc) // no note on the scan: nothing to clear
 	if repo.clears != 0 || len(repo.notes) != 0 || len(ev.got) != 0 {
 		t.Fatalf("on-time path wrote: clears=%d notes=%v events=%d", repo.clears, repo.notes, len(ev.got))
@@ -208,5 +192,42 @@ func TestScheduler_OnTimeOccurrenceRecordsNoMisfire(t *testing.T) {
 	s.clearMisfire(context.Background(), sc)
 	if repo.clears != 1 {
 		t.Fatalf("clears = %d, want 1 once a run started after a misfire", repo.clears)
+	}
+}
+
+// retryDelay: 1, 2, 4 and 8 minutes, then it stays at 8.
+func TestRetryDelay(t *testing.T) {
+	for attempt, want := range map[int]time.Duration{
+		0: time.Minute, 1: time.Minute, 2: 2 * time.Minute, 3: 4 * time.Minute,
+		4: 8 * time.Minute, 5: 8 * time.Minute, 20: 8 * time.Minute,
+	} {
+		if got := retryDelay(attempt); got != want {
+			t.Errorf("retryDelay(%d) = %v, want %v", attempt, got, want)
+		}
+	}
+}
+
+// limitStore records the limit of every claim.
+type limitStore struct {
+	scan.ScheduleStore
+	limits []int
+}
+
+func (s *limitStore) ClaimDueScans(_ context.Context, req scan.ScheduleClaimRequest) ([]scan.ScheduleClaim, error) {
+	s.limits = append(s.limits, req.Limit)
+	return nil, nil
+}
+
+// Without a configured worker count a replica has 8 workers, and claims for
+// the free ones only.
+func TestScheduler_ClaimsForFreeWorkersOnly(t *testing.T) {
+	store := &limitStore{}
+	s := NewScanScheduler(store, &Service{logger: logger.NewNop()}, ScanSchedulerConfig{}, logger.NewNop())
+	s.ticker = time.NewTicker(time.Hour)
+	defer s.ticker.Stop()
+
+	s.drainDue()
+	if !slices.Equal(store.limits, []int{8}) {
+		t.Fatalf("claim limits = %v, want one claim of 8", store.limits)
 	}
 }

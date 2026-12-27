@@ -7,6 +7,7 @@ package routes
 // carries the AI provenance; the model sees masked values only.
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -52,6 +53,11 @@ type aiScriptedModel struct {
 	mu     sync.Mutex
 	prompt string
 	reply  string
+	// second answers the question asked again without the finding's own text
+	// ("": agrees).
+	second string
+	// duringSecond runs while the model thinks about that question.
+	duringSecond func()
 	// during runs while the model "thinks" (a person's concurrent edit).
 	during func()
 	stop   string
@@ -61,6 +67,15 @@ type aiScriptedModel struct {
 func (m *aiScriptedModel) Complete(_ context.Context, req llm.CompletionRequest) (*llm.CompletionResponse, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if strings.Contains(req.SystemPrompt, "lists facts about one finding") {
+		if m.duringSecond != nil {
+			m.duringSecond()
+		}
+		if m.second == "" {
+			m.second = `{"false_positive":true,"severity":"info"}`
+		}
+		return &llm.CompletionResponse{Content: m.second, PromptTokens: 10, CompletionTokens: 2, TotalTokens: 12}, nil
+	}
 	m.prompt = req.SystemPrompt + "\n" + req.UserPrompt
 	if m.during != nil {
 		m.during()
@@ -79,6 +94,9 @@ func (f aiScriptedFactory) CreateProviderForTenant(string, tenant.AISettings) (l
 
 type aiFixedInputs struct {
 	host string
+	// exposure of the asset; "" is private.
+	exposure string
+	reachErr error
 	// seen, when set, collects the connection each run was built for.
 	seen *[]tenant.AIConnection
 	// policy, when set, is the masker policy of a connection.
@@ -94,7 +112,15 @@ func (i aiFixedInputs) BundleInput(_ context.Context, tenantID shared.ID, f *vul
 		p = i.policy(conn)
 	}
 	return aibundle.Input{TenantID: tenantID, Finding: f, Ceiling: ceiling, Policy: p, RunKey: key,
-		Asset: &aibundle.Asset{Name: i.host, Type: "host", Identifiers: []string{i.host}}}, nil
+		Asset: i.asset()}, nil
+}
+
+func (i aiFixedInputs) asset() *aibundle.Asset {
+	return &aibundle.Asset{Name: i.host, Type: "host", Exposure: cmp.Or(i.exposure, "private"), Identifiers: []string{i.host}}
+}
+
+func (i aiFixedInputs) InternetReach(_ context.Context, _ shared.ID, f *vulnerability.Finding) (vulnerability.InternetReach, error) {
+	return aibundle.InternetReach(f, i.asset()), i.reachErr
 }
 
 const aiExecHost = "db01.payroll.example.com"
@@ -106,7 +132,36 @@ type aiExecHarness struct {
 	aiAgents *aianalysis.Service
 	executor *aianalysis.BuiltinExecutor
 	model    *aiScriptedModel
+	// other answers instead of model when set.
+	other    llm.Provider
 	useCases *postgres.TenantAISettingsRepository
+	// inputs is the asset as the platform knows it.
+	inputs aiFixedInputs
+}
+
+// useInputs changes what the platform knows about the asset.
+func (h *aiExecHarness) useInputs(i aiFixedInputs) { h.inputs = i }
+
+type aiInputsOf struct{ h *aiExecHarness }
+
+func (i aiInputsOf) BundleInput(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class, conn tenant.AIConnection, key []byte) (aibundle.Input, error) {
+	return i.h.inputs.BundleInput(ctx, tenantID, f, ceiling, conn, key)
+}
+
+func (i aiInputsOf) InternetReach(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding) (vulnerability.InternetReach, error) {
+	return i.h.inputs.InternetReach(ctx, tenantID, f)
+}
+
+// useModel lets another model answer.
+func (h *aiExecHarness) useModel(p llm.Provider) { h.other = p }
+
+type aiModelOf struct{ h *aiExecHarness }
+
+func (f aiModelOf) CreateProviderForTenant(string, tenant.AISettings) (llm.Provider, error) {
+	if f.h.other != nil {
+		return f.h.other, nil
+	}
+	return f.h.model, nil
 }
 
 func newAIExecHarness(t *testing.T) *aiExecHarness {
@@ -148,8 +203,9 @@ func newAIExecHarness(t *testing.T) *aiExecHarness {
 		t.Fatal(err)
 	}
 	maps := aimaskmap.NewStore(postgres.NewAIMaskMapRepository(db), cipher, time.Hour)
+	out.inputs = aiFixedInputs{host: aiExecHost}
 	out.executor = aianalysis.NewBuiltinExecutor(postgres.NewFindingRepository(db), finding.AIAgentCommands{Findings: h.svc},
-		aiExecSettings{}, aiScriptedFactory{p: out.model}, aiFixedInputs{host: aiExecHost},
+		aiExecSettings{}, aiModelOf{out}, aiInputsOf{out},
 		aibundle.NewBuilder(aipolicy.New(nil, nil)), maps, aianalysis.ExecutorConfig{MaxTokens: 500}, logger.NewNop())
 	out.executor.SetAIAgents(out.aiAgents)
 	// The organization's use case settings, read from the database at every
@@ -207,8 +263,8 @@ func (h *aiExecHarness) autoApplyTriage() {
 func (h *aiExecHarness) findingFor(a *aidom.AIAgent, severity string) string {
 	h.t.Helper()
 	id := uuid.NewString()
-	h.exec(`INSERT INTO findings (id, tenant_id, source, tool_name, message, severity, fingerprint, status, title, description, assigned_to)
-		VALUES ($1::uuid, $2, 'sast', 'ai-exec', 'm', $3, $1::text, 'new', $4, $5, $6)`, id, h.org, severity,
+	h.exec(`INSERT INTO findings (id, tenant_id, source, tool_name, message, severity, fingerprint, status, title, description, assigned_to, file_path, start_line)
+		VALUES ($1::uuid, $2, 'sast', 'ai-exec', 'm', $3, $1::text, 'new', $4, $5, $6, 'tests/fixtures/tls.conf', 3)`, id, h.org, severity,
 		"Outdated TLS on "+aiExecHost, "The service at "+aiExecHost+" accepts TLS 1.0.", a.ID.String())
 	return id
 }
@@ -229,7 +285,7 @@ func (h *aiExecHarness) analyzeOnDemand(a *aidom.AIAgent, findingID, kind string
 	fid, _ := shared.IDFromString(findingID)
 	owner, _ := shared.IDFromString(h.owner.id)
 	return h.executor.Analyze(context.Background(), aianalysis.AnalyzeRequest{
-		TenantID: tid, FindingID: fid, Kind: kind, AIAgentID: &a.ID, TriggeredBy: &owner,
+		TenantID: tid, FindingID: fid, Kind: kind, AIAgentID: &a.ID, TriggeredBy: &owner, Trigger: aidom.TriggerOnDemand,
 	})
 }
 
@@ -248,7 +304,7 @@ func TestAIExecutor_SuggestAIAgentCommentsAndRequests_DB(t *testing.T) {
 	f := h.findingFor(a, "medium")
 	h.model.reply = `{"suggestions":[
  {"kind":"summary","payload":{"text":"Upgrade TLS first."},"confidence":0.9,"evidence":[{"ref":"bundle:finding.title"}]},
- {"kind":"verdict","payload":{"verdict":"likely_false_positive","reason":"Test fixture only."},"confidence":0.9,"evidence":[{"ref":"bundle:finding.title"}]},
+ {"kind":"verdict","payload":{"verdict":"likely_false_positive","reason":"Test fixture only."},"confidence":0.9,"evidence":[{"ref":"bundle:finding.file","quote":"tests/fixtures/tls.conf:3"}]},
  {"kind":"severity","payload":{"severity":"high","reason":"Internet facing."},"confidence":0.9,"evidence":[{"ref":"bundle:finding.title"}]}
 ]}`
 	d, err := h.analyze(a, f, "triage.v1")
@@ -321,7 +377,7 @@ func TestAIExecutor_TriageAIAgentActsWithinItsPreset_DB(t *testing.T) {
 	// Lowering severity is always a request, even for a triage AI agent.
 	f2 := h.findingFor(a, "high")
 	h.model.reply = `{"suggestions":[
- {"kind":"severity","payload":{"severity":"low","reason":"Internal only."},"confidence":0.9,"evidence":[{"ref":"bundle:finding.title"}]}
+ {"kind":"severity","payload":{"severity":"low","reason":"Internal only."},"confidence":0.9,"evidence":[{"ref":"bundle:finding.internet_accessible","quote":"not reachable (the asset is marked private)"}]}
 ]}`
 	d, err = h.analyze(a, f2, "triage.v1")
 	if err != nil {
@@ -447,7 +503,7 @@ func TestAIExecutor_NeverOverwritesAConcurrentChange_DB(t *testing.T) {
 	f := h.findingFor(a, "high")
 	h.model.during = func() { h.exec(`UPDATE findings SET severity = 'medium' WHERE id = $1`, f) }
 	h.model.reply = `{"suggestions":[
- {"kind":"severity","payload":{"severity":"low","reason":"Internal only."},"confidence":0.9,"evidence":[{"ref":"bundle:finding.title"}]}
+ {"kind":"severity","payload":{"severity":"low","reason":"Internal only."},"confidence":0.9,"evidence":[{"ref":"bundle:finding.internet_accessible","quote":"not reachable (the asset is marked private)"}]}
 ]}`
 	d, err := h.analyze(a, f, "triage.v1")
 	if err != nil {
@@ -475,8 +531,8 @@ func TestAIExecutor_OnDemandRunFilesNoRiskLoweringRequest_DB(t *testing.T) {
 	a := h.aiAgent("triage")
 	f := h.findingFor(a, "high")
 	h.model.reply = `{"suggestions":[
- {"kind":"verdict","payload":{"verdict":"likely_false_positive","reason":"Test fixture only."},"confidence":0.9,"evidence":[{"ref":"bundle:finding.title"}]},
- {"kind":"severity","payload":{"severity":"low","reason":"Internal only."},"confidence":0.9,"evidence":[{"ref":"bundle:finding.title"}]}
+ {"kind":"verdict","payload":{"verdict":"likely_false_positive","reason":"Test fixture only."},"confidence":0.9,"evidence":[{"ref":"bundle:finding.file","quote":"tests/fixtures/tls.conf:3"}]},
+ {"kind":"severity","payload":{"severity":"low","reason":"Internal only."},"confidence":0.9,"evidence":[{"ref":"bundle:finding.internet_accessible","quote":"not reachable (the asset is marked private)"}]}
 ]}`
 	d, err := h.analyzeOnDemand(a, f, "triage.v1")
 	if err != nil {
@@ -565,7 +621,7 @@ func TestAIExecutor_RealDataForTheOwnModel_DB(t *testing.T) {
 	if _, err := h.analyze(a, f, "summary.v1"); err != nil {
 		t.Fatal(err)
 	}
-	want := tenant.AIConnection{ID: tenant.AIConnectionOwn, Provider: tenant.LLMProviderOpenAICompatible, BaseURL: aiOwnModelURL}
+	want := tenant.AIConnection{ID: tenant.AIConnectionOwn, Provider: tenant.LLMProviderOpenAICompatible, BaseURL: aiOwnModelURL, Model: "local"}
 	if len(seen) != 1 || seen[0] != want {
 		t.Fatalf("masked for %+v, want %+v", seen, want)
 	}
@@ -627,5 +683,125 @@ func TestAIExecutor_InventedQuoteHoldsTheChange_DB(t *testing.T) {
 	}
 	if d, status := verdict("bundle:finding.description", "accepts TLS 1.0"); d.Actions[0].Outcome != aianalysis.ActionApplied || status != "confirmed" {
 		t.Errorf("true quote: action %+v, status %s; want applied and confirmed", d.Actions[0], status)
+	}
+}
+
+// An opinion that lowers a finding on nothing but the finding's own text is
+// written as unsure, whatever the words; a lower severity as well.
+func TestAIExecutor_LoweringNeedsEvidenceOfItsOwn_DB(t *testing.T) {
+	h := newAIExecHarness(t)
+	h.autoApplyTriage()
+	a := h.aiAgent("triage")
+	f := h.findingFor(a, "high")
+	h.model.reply = `{"suggestions":[
+ {"kind":"verdict","payload":{"verdict":"likely_false_positive","reason":"The text says so."},"confidence":0.99,"evidence":[{"ref":"bundle:finding.description","quote":"accepts TLS 1.0"}]},
+ {"kind":"severity","payload":{"severity":"low","reason":"The text says so."},"confidence":0.99,"evidence":[{"ref":"bundle:finding.title"},{"ref":"bundle:finding.severity","quote":"high"}]}
+]}`
+	d, err := h.analyze(a, f, "triage.v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, act := range d.Actions {
+		if act.Outcome != aianalysis.ActionCommented || act.Reason != "no_independent_evidence" {
+			t.Errorf("%+v, want a comment with no_independent_evidence", act)
+		}
+	}
+	var requests int
+	if err := h.db.QueryRowContext(context.Background(), `SELECT (SELECT count(*) FROM finding_status_approvals WHERE finding_id = $1) + (SELECT count(*) FROM finding_severity_requests WHERE finding_id = $1)`, f).Scan(&requests); err != nil {
+		t.Fatal(err)
+	}
+	if requests != 0 {
+		t.Errorf("%d requests filed", requests)
+	}
+}
+
+// Asked again without the finding's own text, the model does not agree: the
+// opinion is written as unsure and nothing is filed.
+func TestAIExecutor_LoweringNeedsASecondLook_DB(t *testing.T) {
+	h := newAIExecHarness(t)
+	h.autoApplyTriage()
+	a := h.aiAgent("triage")
+	for second, want := range map[string]string{
+		`{"false_positive":false,"severity":"high"}`: "second_look_disagrees",
+		`I cannot say`: "second_look_missing",
+	} {
+		f := h.findingFor(a, "high")
+		h.model.second = second
+		h.model.reply = `{"suggestions":[
+ {"kind":"verdict","payload":{"verdict":"likely_false_positive","reason":"A fixture."},"confidence":0.99,"evidence":[{"ref":"bundle:finding.file","quote":"tests/fixtures/tls.conf:3"}]},
+ {"kind":"severity","payload":{"severity":"low","reason":"A fixture."},"confidence":0.99,"evidence":[{"ref":"bundle:finding.file","quote":"tests/fixtures/tls.conf:3"}]}
+]}`
+		d, err := h.analyze(a, f, "triage.v1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, act := range d.Actions {
+			if act.Outcome != aianalysis.ActionCommented || act.Reason != want {
+				t.Errorf("%s: %+v, want a comment with %s", second, act, want)
+			}
+		}
+		if d.Run.TokensIn != 120 {
+			t.Errorf("tokens in %d, want 120 (one call and two second looks)", d.Run.TokensIn)
+		}
+	}
+}
+
+// inputsLater is aiFixedInputs whose masking setting changes after the first
+// question was built.
+type inputsLater struct {
+	aiFixedInputs
+	built *int
+	later func(aibundle.Input) (aibundle.Input, error)
+}
+
+func (i inputsLater) BundleInput(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class, conn tenant.AIConnection, key []byte) (aibundle.Input, error) {
+	in, err := i.aiFixedInputs.BundleInput(ctx, tenantID, f, ceiling, conn, key)
+	if *i.built++; *i.built > 1 {
+		return i.later(in)
+	}
+	return in, err
+}
+
+// docs/specs/ai-masking-per-connection.md, R8: the second question is masked by
+// the setting of that moment, for the connection of the first; when that cannot
+// be read, it is not asked and nothing is filed.
+func TestAIExecutor_SecondQuestionReadsTheMaskingAgain_DB(t *testing.T) {
+	h := newAIExecHarness(t)
+	h.autoApplyTriage()
+	a := h.aiAgent("triage")
+	h.model.reply = `{"suggestions":[` + sgFP + `]}`
+	asked := 0
+	h.model.duringSecond = func() { asked++ }
+	own := tenant.AIConnection{ID: tenant.AIConnectionOwn, Provider: tenant.LLMProviderOpenAICompatible, BaseURL: aiOwnModelURL, Model: "local"}
+	for name, c := range map[string]struct {
+		later           func(aibundle.Input) (aibundle.Input, error)
+		asked, requests int
+		reason          string
+	}{
+		"readable": {func(in aibundle.Input) (aibundle.Input, error) { return in, nil }, 1, 1, ""},
+		"not readable": {func(aibundle.Input) (aibundle.Input, error) { return aibundle.Input{}, errReadFailed }, 0, 0,
+			"second_look_missing"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			asked = 0
+			var seen []tenant.AIConnection
+			built := 0
+			h.executor = h.executorOn(aiOwnModelSettings{}, inputsLater{aiFixedInputs{host: aiExecHost, seen: &seen, policy: realForOwn}, &built, c.later})
+			h.executor.SetUseCases(tenantai.NewService(h.useCases, nil, nil, nil, nil, nil))
+			f := h.findingFor(a, "medium")
+			d, err := h.analyze(a, f, "triage.v1")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(seen) != 2 || seen[0] != own || seen[1] != own {
+				t.Errorf("masked for %+v, want twice for %+v", seen, own)
+			}
+			if _, _, requests := h.findingRow(f); requests != c.requests || asked != c.asked {
+				t.Errorf("%d requests, asked again %d times; want %d and %d", requests, asked, c.requests, c.asked)
+			}
+			if len(d.Actions) != 1 || d.Actions[0].Reason != c.reason {
+				t.Errorf("%+v, want one action with reason %q", d.Actions, c.reason)
+			}
+		})
 	}
 }

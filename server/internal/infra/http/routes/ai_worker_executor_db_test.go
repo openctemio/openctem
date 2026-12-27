@@ -38,13 +38,18 @@ import (
 	"github.com/openctemio/openctem/server/pkg/sensorproto/analyze"
 )
 
-// aiSwitchSettings is the organization's AI settings with AI on or off.
+// aiSwitchSettings is the organization's AI settings with AI on or off, or
+// (err) not readable.
 type aiSwitchSettings struct {
 	tenant.AISettingsRepository
 	off *bool
+	err *error
 }
 
 func (s aiSwitchSettings) Get(_ context.Context, _ shared.ID, d tenant.AISettings) (tenant.AISettings, error) {
+	if *s.err != nil {
+		return tenant.AISettings{}, *s.err
+	}
 	d.SetOptIn(!*s.off, "admin", time.Now())
 	d.Mode = tenant.AIModePlatform
 	return d, nil
@@ -81,6 +86,7 @@ type aiWorkerHarness struct {
 	worker *aianalysis.WorkerExecutor
 	cmds   *command.Service
 	aiOff  bool
+	aiErr  error
 }
 
 func newAIWorkerHarness(t *testing.T) *aiWorkerHarness {
@@ -111,7 +117,7 @@ func newAIWorkerHarness(t *testing.T) *aiWorkerHarness {
 	}
 	maps := aimaskmap.NewStore(postgres.NewAIMaskMapRepository(db), cipher, time.Hour)
 	h.wexec = aianalysis.NewBuiltinExecutor(postgres.NewFindingRepository(db), finding.AIAgentCommands{Findings: base.svc},
-		aiSwitchSettings{off: &h.aiOff}, aiScriptedFactory{p: base.model}, aiFixedInputs{host: aiExecHost},
+		aiSwitchSettings{off: &h.aiOff, err: &h.aiErr}, aiScriptedFactory{p: base.model}, aiFixedInputs{host: aiExecHost},
 		aibundle.NewBuilder(aipolicy.New(nil, nil)), maps, aianalysis.ExecutorConfig{MaxTokens: 500}, log)
 	h.wexec.SetAIAgents(h.svc)
 	h.wexec.SetUseCases(tenantai.NewService(base.useCases, nil, nil, nil, nil, nil))
@@ -147,7 +153,7 @@ func (h *aiWorkerHarness) ask(a *aidom.AIAgent, org, findingID string) (*aianaly
 	fid, _ := shared.IDFromString(findingID)
 	owner, _ := shared.IDFromString(h.owner.id)
 	return h.wexec.Analyze(context.Background(), aianalysis.AnalyzeRequest{
-		TenantID: tid, FindingID: fid, Kind: "triage.v1", AIAgentID: &a.ID, TriggeredBy: &owner,
+		TenantID: tid, FindingID: fid, Kind: "triage.v1", AIAgentID: &a.ID, TriggeredBy: &owner, Trigger: aidom.TriggerOnDemand,
 	})
 }
 
@@ -316,12 +322,12 @@ func TestAIWorker_OversizeBundleIsFittedNotSentOversize_DB(t *testing.T) {
 	a := h.aiAgentOnWorkers("triage")
 	f := h.findingFor(a, "high")
 	// Free-text fields are capped at 10 KB in the bundle, but '<' takes six
-	// bytes once encoded; with a long priority reason the bundle passes the
-	// job's limit.
+	// bytes once encoded: with enough long fields the bundle passes the job's
+	// limit.
 	h.exec(`UPDATE findings SET description = repeat('<', 10000), snippet = repeat('<', 5000),
 		cwe_ids = ARRAY[repeat('<', 10000)], owasp_ids = ARRAY[repeat('<', 10000)],
 		compliance_impact = ARRAY[repeat('<', 10000)], priority_class = 'P1',
-		priority_class_reason = repeat('reachable from the internet; ', 12000) WHERE id = $1`, f)
+		priority_class_reason = repeat('<', 10000) WHERE id = $1`, f)
 	d, err := h.ask(a, h.org, f)
 	if err != nil {
 		t.Fatal(err)

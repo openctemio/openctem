@@ -27,6 +27,7 @@ import {
   RefreshCw,
   RotateCcw,
   ShieldCheck,
+  UserCheck,
   UserMinus,
   UserPlus,
   Wrench,
@@ -42,9 +43,12 @@ import type {
   ActivityTone,
 } from '@/features/activity/types'
 import type { ApiCommentReaction, ApiFindingComment } from '../api/finding-api.types'
+import { readVia, type ApiVia } from '@/features/shared/lib/via'
 import { defaultLocale, getDictionary, translate, type TranslateVars } from '@/lib/i18n'
 import { appLocale } from '@/lib/app-locale'
 import { formatLocalized } from '@/lib/format-date'
+import { activityReasonText } from './activity-reasons'
+import { DISMISS_REASON_LABEL } from '@/features/closure-review/types'
 import { FINDING_STATUS_CONFIG, SEVERITY_CONFIG, type Activity } from '../types'
 
 export type ActivityT = (key: string, fallback?: string, vars?: TranslateVars) => string
@@ -58,10 +62,29 @@ function statusLabel(v: unknown, t: ActivityT): string | undefined {
   return known ? t(`findings.status.${v}`, known.label) : v.replace(/_/g, ' ')
 }
 
+/** Only a status this version knows: an unknown code is not shown. */
+function knownStatusLabel(v: unknown, t: ActivityT): string | undefined {
+  return typeof v === 'string' && v in FINDING_STATUS_CONFIG ? statusLabel(v, t) : undefined
+}
+
 function severityLabel(v: unknown, t: ActivityT): string | undefined {
   if (typeof v !== 'string' || !v) return undefined
   const known = SEVERITY_CONFIG[v as keyof typeof SEVERITY_CONFIG]
   return known ? t(`severity.${v}`, known.label) : v
+}
+
+const UNSURE: Record<string, string> = {
+  no_independent_evidence:
+    'Nothing besides the finding’s own text speaks for a false positive, so the AI is unsure.',
+  second_look_disagrees:
+    'Asked again without the finding’s own text, the AI did not call it a false positive, so it is unsure.',
+  second_look_missing:
+    'The AI could not be asked a second time, so it is unsure about a false positive.',
+}
+
+/** Why an AI's false-positive opinion does not count (a code from the API). */
+function unsureText(code: string | undefined, t: ActivityT): string | undefined {
+  return code && code in UNSURE ? t(`findings.activity.aiUnsure.${code}`, UNSURE[code]) : undefined
 }
 
 function str(v: unknown): string | undefined {
@@ -83,6 +106,17 @@ function aiAgentOf(a: Activity): { name: string; accountable: string[] } | undef
   return { name, accountable }
 }
 
+/** Who answers for what an AI or an API key did, and the label of it. */
+function labeledActor(
+  via: ApiVia,
+  known: { id?: string; name?: string },
+  t: ActivityT
+): ActivityActor {
+  const name =
+    known.name || via.person?.name || (via.former_member ? t('actor.former', 'Former member') : '')
+  return { id: known.id, name, kind: 'user', via }
+}
+
 export function findingActor(a: Activity, tr: ActivityT = enT): ActivityActor {
   const t = str(a.metadata?.actorType)
   // Scanners and integrations come through as actor_type with no person
@@ -98,10 +132,21 @@ export function findingActor(a: Activity, tr: ActivityT = enT): ActivityActor {
     return { name, kind: t === 'integration' ? 'integration' : 'system' }
   }
   if (a.actor === 'ai' || t === 'ai') {
+    // The person who gave it the work comes first; without one, the AI agent.
+    if (a.via?.person?.name) return labeledActor(a.via, {}, tr)
     const ai = aiAgentOf(a)
     if (ai) return { name: ai.name, kind: 'ai', ai }
     // Rows written before AI agents carried their provenance.
     return { name: tr('activity.aiAssistant', 'AI assistant'), kind: 'ai' }
+  }
+  if (a.via) {
+    // The API mapper names an entry without a person "Unknown User".
+    const known = a.actor.id !== 'unknown'
+    return labeledActor(
+      a.via,
+      known ? { id: a.actor.id, name: a.actor.name || a.actor.email } : {},
+      tr
+    )
   }
   return {
     id: a.actor.id,
@@ -153,15 +198,73 @@ interface EventText {
   tone?: ActivityTone
   summary: string
   detail?: string
+  /** The summary is a whole sentence: no actor in front of it. */
+  noActor?: boolean
 }
 
-/** The one-line wording of a finding event, without the actor. */
+/** The entries of a "Keep open": made, taken back, or overruled by a person. */
+function keptOpenEvent(m: Record<string, unknown>, t: ActivityT): EventText | null {
+  // A person looked again at a flagged decision and let it stand.
+  if (m.action === 'kept') {
+    return {
+      icon: UserCheck,
+      summary: t(
+        'findings.activity.event.decisionKept',
+        'looked at the decision again and kept it'
+      ),
+      detail: str(m.note),
+    }
+  }
+  switch (m.event) {
+    case 'kept_open': {
+      const why = str(m.reason)
+      const label =
+        why && why in DISMISS_REASON_LABEL
+          ? t(
+              `findings.closureReview.reasons.${why}`,
+              DISMISS_REASON_LABEL[why as keyof typeof DISMISS_REASON_LABEL]
+            )
+          : undefined
+      return {
+        icon: UserCheck,
+        summary: t('findings.activity.event.keptOpen', 'kept it open'),
+        detail: [label, str(m.note)].filter(Boolean).join('. ') || undefined,
+      }
+    }
+    case 'kept_open_ended':
+      return {
+        icon: RotateCcw,
+        summary: t('findings.activity.event.keptOpenEnded', 'stopped keeping it open'),
+      }
+    case 'kept_open_statement_fixed':
+      return {
+        icon: UserCheck,
+        summary: t(
+          'findings.activity.event.keptOpenStatementFixed',
+          'left it open although a supplier says it is fixed: a person kept it open'
+        ),
+      }
+    case 'kept_open_out_of_scope':
+      return {
+        icon: XCircle,
+        summary: t(
+          'findings.activity.event.keptOpenOutOfScope',
+          'closed it although it was kept open: the asset was taken out of scope'
+        ),
+      }
+    default:
+      return null
+  }
+}
+
+/** The one-line wording of a finding event, without the actor. Null only for an
+ * edited comment, which says so itself. */
 export function describeFindingEvent(a: Activity, t: ActivityT = enT): EventText | null {
   const raw = str(a.metadata?.activityType) ?? a.type
   const m = a.metadata ?? {}
   const from = statusLabel(a.previousValue, t)
   const to = statusLabel(a.newValue, t)
-  const reason = str(a.reason)
+  const reason = activityReasonText(a.reason, t)
 
   switch (raw) {
     case 'created':
@@ -218,6 +321,18 @@ export function describeFindingEvent(a: Activity, t: ActivityT = enT): EventText
             : t('findings.activity.event.reopened', 'reopened it'),
         detail: reason,
       }
+    case 'decision_review': {
+      const review = keptOpenEvent(m, t)
+      if (review) return review
+      return {
+        icon: RefreshCw,
+        summary: t(
+          'findings.activity.event.decisionReview',
+          'asked a person to look at the decision again'
+        ),
+        detail: reason,
+      }
+    }
     case 'severity_changed': {
       const sf = severityLabel(a.previousValue, t)
       const st = severityLabel(a.newValue, t)
@@ -347,7 +462,10 @@ export function describeFindingEvent(a: Activity, t: ActivityT = enT): EventText
               { severity: sev }
             )
           : t('findings.activity.event.aiTriage', 'finished AI triage'),
-        detail: str(m.ai_recommendation),
+        detail:
+          [unsureText(str(m.false_positive_unsure), t), str(m.ai_recommendation)]
+            .filter(Boolean)
+            .join(' ') || undefined,
       }
     }
     case 'ai_triage_failed':
@@ -387,8 +505,161 @@ export function describeFindingEvent(a: Activity, t: ActivityT = enT): EventText
         icon: MessageSquare,
         summary: t('findings.activity.event.commentDeleted', 'deleted a comment'),
       }
-    default:
-      return { icon: RefreshCw, summary: str(a.content) ?? raw.replace(/_/g, ' ') }
+    case 'sla_restarted':
+      return {
+        icon: Clock,
+        summary: t('findings.activity.event.slaRestarted', 'The deadline starts again'),
+        detail: t('findings.activity.reason.regression_detected_again'),
+        noActor: true,
+      }
+    case 'sla_deadline_tightened':
+      return {
+        icon: Clock,
+        summary: t('findings.activity.event.slaDeadlineTightened', 'moved the deadline earlier'),
+        detail: reason,
+      }
+    case 'sla_rebaselined':
+      return {
+        icon: Clock,
+        summary: t('findings.activity.event.slaRebaselined', 'set the deadline again'),
+        detail: reason,
+      }
+    case 'acceptance_expired':
+      return {
+        icon: Clock,
+        summary: t('findings.activity.event.acceptanceExpired', 'ended the risk acceptance'),
+        detail: reason,
+      }
+    case 'duplicate_unmarked':
+      return {
+        icon: Copy,
+        summary: t('findings.activity.event.duplicateUnmarked', 'took back the duplicate mark'),
+        detail: reason,
+      }
+    case 'detected_by_another_source':
+      return {
+        icon: Radar,
+        summary: t(
+          'findings.activity.event.detectedByAnotherSource',
+          'recorded that another source found it too'
+        ),
+        detail: reason,
+      }
+    case 'location_changed':
+      return {
+        icon: RefreshCw,
+        summary: t(
+          'findings.activity.event.locationChanged',
+          'recorded a new place for it on the asset'
+        ),
+        detail: reason,
+      }
+    case 'metadata_updated':
+      return {
+        icon: RefreshCw,
+        summary: t('findings.activity.event.metadataUpdated', 'updated its details'),
+        detail: reason,
+      }
+    case 'severity_source_changed':
+      return {
+        icon: Gauge,
+        summary: t(
+          'findings.activity.event.severitySourceChanged',
+          'reported another severity; the one a person set stays'
+        ),
+        detail: reason,
+      }
+    case 'severity_change_rejected':
+      return {
+        icon: Gauge,
+        summary: t(
+          'findings.activity.event.severityChangeRejected',
+          'rejected the severity change'
+        ),
+        detail: reason,
+      }
+    case 'severity_change_canceled':
+      return {
+        icon: Gauge,
+        summary: t(
+          'findings.activity.event.severityChangeCanceled',
+          'withdrew the severity change'
+        ),
+        detail: reason,
+      }
+    case 'approval_approved':
+      return {
+        icon: ShieldCheck,
+        summary: t('findings.activity.event.approvalApproved', 'approved the request'),
+        detail: reason,
+      }
+    case 'approval_rejected':
+      return {
+        icon: XCircle,
+        summary: t('findings.activity.event.approvalRejected', 'rejected the request'),
+        detail: reason,
+      }
+    case 'approval_signed':
+      return {
+        icon: ShieldCheck,
+        summary: t('findings.activity.event.approvalSigned', 'signed off on the request'),
+        detail: reason,
+      }
+    case 'severity_change_requested': {
+      const wanted = severityLabel(m.requested_severity, t)
+      return {
+        icon: Gauge,
+        summary: wanted
+          ? t(
+              'findings.activity.event.severityChangeRequestedTo',
+              'asked to change the severity to {to}',
+              { to: wanted }
+            )
+          : t('findings.activity.event.severityChangeRequested', 'asked to change the severity'),
+        detail: reason,
+      }
+    }
+    case 'approval_requested': {
+      const wanted = knownStatusLabel(m.requested_status, t)
+      return {
+        icon: UserCheck,
+        summary: wanted
+          ? t('findings.activity.event.approvalRequestedTo', 'asked for approval: {to}', {
+              to: wanted,
+            })
+          : t('findings.activity.event.approvalRequested', 'asked for approval'),
+        detail: reason ?? activityReasonText(str(m.closure_reason), t),
+      }
+    }
+    case 'approval_canceled':
+      return {
+        icon: XCircle,
+        summary:
+          m.approval_status === 'expired'
+            ? t('findings.activity.event.approvalExpired', 'ended the request: its time was up')
+            : t('findings.activity.event.approvalCanceled', 'withdrew the request'),
+        detail: reason,
+      }
+    case 'remediation_task_changed': {
+      const task = str(m.task_title)
+      const left = m.operation === 'left'
+      return {
+        icon: Wrench,
+        summary: task
+          ? left
+            ? t('findings.activity.event.taskLeft', 'took it out of the task {task}', { task })
+            : t('findings.activity.event.taskJoined', 'put it in the task {task}', { task })
+          : t('findings.activity.event.taskChanged', 'changed its remediation task'),
+        detail: reason,
+      }
+    }
+    default: {
+      // Retest and evidence entries bring their text (retest-activity.ts). A type
+      // without one is still history: it gets a neutral sentence, never the code.
+      const summary =
+        str(a.content) ?? t('findings.activity.event.changedFinding', 'changed this finding')
+      return { icon: RefreshCw, summary }
+    }
   }
 }
 
@@ -401,7 +672,11 @@ export function toActivityReactions(list: ApiCommentReaction[] | undefined): Act
   }))
 }
 
-export function commentToItem(c: ApiFindingComment, t: ActivityT = enT): ActivityCommentItem {
+export function commentToItem(
+  c: ApiFindingComment,
+  t: ActivityT = enT,
+  via: ApiVia | undefined = readVia(c.via)
+): ActivityCommentItem {
   const edited =
     c.edited ??
     (!!c.updated_at && new Date(c.updated_at).getTime() - new Date(c.created_at).getTime() > 1000)
@@ -410,11 +685,13 @@ export function commentToItem(c: ApiFindingComment, t: ActivityT = enT): Activit
     id: `comment-${c.id}`,
     commentId: c.id,
     at: c.created_at,
-    actor: {
-      id: c.author_id,
-      name: c.author_name || c.author_email || t('findings.activity.actor.someone', 'Someone'),
-      kind: 'user',
-    },
+    actor: via
+      ? labeledActor(via, { id: c.author_id, name: c.author_name || c.author_email }, t)
+      : {
+          id: c.author_id,
+          name: c.author_name || c.author_email || t('findings.activity.actor.someone', 'Someone'),
+          kind: 'user',
+        },
     body: c.content,
     internal: !!c.is_internal,
     editedAt: edited ? c.updated_at : undefined,
@@ -465,7 +742,6 @@ function activityToComment(a: Activity, opts: FindingActivityItemOptions): Activ
         ? 'client'
         : 'team'
       : undefined,
-    via: str(a.metadata?.client_name),
     // The API stores a 100-character preview when it has no full text.
     truncated: !a.metadata?.content && !!a.metadata?.preview,
   }
@@ -485,12 +761,11 @@ export function toFindingActivityItems(
 ): ActivityItem[] {
   const out: ActivityItem[] = []
   const haveComments = Array.isArray(comments)
-  // The AI client that wrote a comment (MCP) is on its activity row only.
-  const via = new Map<string, string>()
+  // A comment older than labels has one on its activity row only.
+  const via = new Map<string, ApiVia>()
   for (const a of activities) {
     const id = str(a.metadata?.comment_id)
-    const client = str(a.metadata?.client_name)
-    if (id && client) via.set(id, client)
+    if (id && a.via) via.set(id, a.via)
   }
   for (const a of activities) {
     const raw = str(a.metadata?.activityType)
@@ -513,19 +788,21 @@ export function toFindingActivityItems(
       kind: 'event',
       id: a.id,
       at: a.createdAt,
-      actor: recordedBy
-        ? { name: recordedBy[1], kind: 'system' }
-        : raw === 'tracker_status_changed' && a.metadata?.own_move === true
-          ? { name: (opts.t ?? enT)('findings.activity.actor.platform'), kind: 'system' }
-          : raw === 'tracker_status_changed'
-            ? {
-                name:
-                  str(a.metadata?.tracker_user) ??
-                  (trackerName(a.metadata ?? {}) ||
-                    (opts.t ?? enT)('findings.activity.actor.integration', 'Integration')),
-                kind: 'integration',
-              }
-            : findingActor(a, opts.t),
+      actor: text.noActor
+        ? { name: '', kind: 'system' }
+        : recordedBy
+          ? { name: recordedBy[1], kind: 'system' }
+          : raw === 'tracker_status_changed' && a.metadata?.own_move === true
+            ? { name: (opts.t ?? enT)('findings.activity.actor.platform'), kind: 'system' }
+            : raw === 'tracker_status_changed'
+              ? {
+                  name:
+                    str(a.metadata?.tracker_user) ??
+                    (trackerName(a.metadata ?? {}) ||
+                      (opts.t ?? enT)('findings.activity.actor.integration', 'Integration')),
+                  kind: 'integration',
+                }
+              : findingActor(a, opts.t),
       icon: text.icon ?? MessageSquare,
       tone: text.tone,
       summary: text.summary,
@@ -537,10 +814,8 @@ export function toFindingActivityItems(
     // A status change also writes a comment row; its note is the event's detail.
     for (const c of comments!) {
       if (c.is_status_change) continue
-      const item = commentToItem(c, opts.t)
+      const item = commentToItem(c, opts.t, readVia(c.via) ?? via.get(c.id))
       if (opts.visibility) item.visibility = c.visibility === 'client' ? 'client' : 'team'
-      const client = via.get(c.id)
-      if (client) item.via = client
       out.push(item)
     }
   }

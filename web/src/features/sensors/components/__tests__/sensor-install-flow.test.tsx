@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { translate } from '@/lib/i18n'
 
 globalThis.ResizeObserver ??= class {
   observe() {}
@@ -58,6 +59,9 @@ const created = {
   sensor: { id: 'new-1', name: 'dmz-scanner-01', last_seen_at: undefined },
   api_key: TEST_SENSOR_KEY,
 }
+
+const english = (key: string, fallback?: string, vars?: Record<string, string | number>) =>
+  translate({}, key, fallback ?? key, vars)
 
 describe('SensorInstallFlow', () => {
   beforeEach(() => {
@@ -210,7 +214,7 @@ describe('SensorInstallFlow', () => {
     const onStepChange = vi.fn()
     await connect({ onOpen, onStepChange })
     await waitFor(() => expect(onStepChange).toHaveBeenLastCalledWith('connected'))
-    expect(installStepLabel('connected')).toBe('Step 3 of 3: Review what it reported')
+    expect(installStepLabel('connected', english)).toBe('Step 3 of 3: Review what it reported')
     // The key and the commands are gone once it is connected.
     expect(screen.queryByText(/Copy the key now./)).toBeNull()
     expect(screen.getByText('dmz-host-7')).toBeInTheDocument()
@@ -280,6 +284,6 @@ describe('SensorInstallFlow', () => {
     await userEvent.type(screen.getByLabelText('Name'), 'dmz-scanner-01')
     await userEvent.click(screen.getByRole('button', { name: /Create and show the command/ }))
     await waitFor(() => expect(onStepChange).toHaveBeenCalledWith('install'))
-    expect(installStepLabel('install')).toBe('Step 2 of 3: Run the command on the host')
+    expect(installStepLabel('install', english)).toBe('Step 2 of 3: Run the command on the host')
   })
 })

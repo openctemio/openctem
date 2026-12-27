@@ -313,9 +313,33 @@ func (r *AIAnalysisRepository) PeopleOf(ctx context.Context, tenantID shared.ID,
 }
 
 // Delete removes the AI agent's service account (the profile, owners, roles,
-// team memberships and keys go with it; runs keep their rows).
+// team memberships and keys go with it). Its runs keep their rows; one still
+// running ends as refused, and nothing it answers later is applied.
 func (r *AIAnalysisRepository) Delete(ctx context.Context, tenantID, id shared.ID) error {
-	res, err := r.db.ExecContext(ctx, `
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	// The lock keeps new runs out until the AI agent is gone.
+	var locked string
+	err = tx.QueryRowContext(ctx, `SELECT user_id::text FROM ai_agents WHERE tenant_id = $1 AND user_id = $2 FOR UPDATE`,
+		tenantID, id).Scan(&locked)
+	if errors.Is(err, sql.ErrNoRows) {
+		return aianalysis.ErrAIAgentNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("lock ai agent: %w", err)
+	}
+	// Only a run that ended may lose its AI agent (chk_ai_runs_ai_agent).
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE ai_runs SET status = 'refused', error_code = $3, completed_at = now(), updated_at = now()
+		WHERE tenant_id = $1 AND ai_agent_id = $2 AND status IN ('queued', 'running', 'waiting_tool', 'waiting_approval')`,
+		tenantID, id, aianalysis.ErrorAIAgentUnavailable); err != nil {
+		return fmt.Errorf("end the ai agent's runs: %w", err)
+	}
+	res, err := tx.ExecContext(ctx, `
 		DELETE FROM users u USING ai_agents a
 		WHERE a.user_id = u.id AND a.tenant_id = $1 AND u.id = $2 AND u.kind = 'service' AND u.service_tenant_id = $1`,
 		tenantID, id)
@@ -325,7 +349,7 @@ func (r *AIAnalysisRepository) Delete(ctx context.Context, tenantID, id shared.I
 	if n, _ := res.RowsAffected(); n == 0 {
 		return aianalysis.ErrAIAgentNotFound
 	}
-	return nil
+	return tx.Commit()
 }
 
 // IsAgent reports whether the user is one of the tenant's AI agents.

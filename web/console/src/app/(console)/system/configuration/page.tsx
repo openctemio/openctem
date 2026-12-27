@@ -77,7 +77,7 @@ export default function ConfigurationPage() {
             return (
               <Card key={group}>
                 <CardHeader>
-                  <CardTitle className="text-base">
+                  <CardTitle>
                     {t(`admin.config.group.${group}`, CONFIG_GROUP_LABELS[group])}
                   </CardTitle>
                 </CardHeader>

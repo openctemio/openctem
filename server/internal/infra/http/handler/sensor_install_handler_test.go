@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -11,7 +12,9 @@ import (
 	"testing"
 
 	sensorapp "github.com/openctemio/openctem/server/internal/app/sensor"
+	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/sensorproto/pairing"
 )
 
 func installHandler(t *testing.T) *SensorHandler {
@@ -247,5 +250,86 @@ func TestInstallTemplates_PurposeRefused(t *testing.T) {
 	h.InstallTemplatesRead(get, req)
 	if get.Code != http.StatusBadRequest {
 		t.Errorf("GET unknown purpose: status %d", get.Code)
+	}
+}
+
+const testImageDigest = "ghcr.io/openctemio/sensor:v0.45.0@sha256:" + "abababababababababababababababababababababababababababababababab"
+
+func joinInstallHandler(t *testing.T, version, image string) *SensorHandler {
+	t.Helper()
+	h := installHandler(t)
+	h.SetJobSigningRoot(func(context.Context) string { return "SHA256:" + strings.Repeat("02", 32) })
+	h.SetProducts([]SensorInstallProduct{{ID: "openctemio-sensor", Latest: version, Image: image, Install: "sensor"}})
+	h.SetJoinSource(JoinSource{PlatformKey: pairing.Encode(bytes.Repeat([]byte{1}, 32)),
+		Slug: func(_ context.Context, tenantID string) (string, error) {
+			return map[string]string{"t-1": "acme", "t-2": "other"}[tenantID], nil
+		}})
+	return h
+}
+
+func readInstall(t *testing.T, h *SensorHandler, tenant string) SensorConfigTemplatesResponse {
+	t.Helper()
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v1/sensors/install-templates", nil)
+	req = req.WithContext(context.WithValue(req.Context(), middleware.TenantIDKey, tenant))
+	rec := httptest.NewRecorder()
+	h.InstallTemplatesRead(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+	}
+	var resp SensorConfigTemplatesResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	return resp
+}
+
+// The short command names the session's organization and the platform's
+// public fingerprints, and holds no code and no key.
+func TestInstallTemplates_ShortCommand(t *testing.T) {
+	h := joinInstallHandler(t, "v0.45.0", testImageDigest)
+	resp := readInstall(t, h, "t-1")
+	want := "docker run --rm " + testImageDigest + " install https://ctem.example.test --join " + resp.Join + " | sh"
+	if resp.Command != want || strings.ContainsAny(resp.Command, "\n'\"$`") {
+		t.Fatalf("command:\n%s\nwant\n%s", resp.Command, want)
+	}
+	j, err := pairing.ParseJoin(resp.Join)
+	if err != nil || j.Organization != "acme" || j.PlatformKey != pairing.Encode(bytes.Repeat([]byte{1}, 32)) ||
+		j.JobSigningRoot != "SHA256:"+strings.Repeat("02", 32) || len(j.CASHA256) != 0 {
+		t.Fatalf("join %+v, %v", j, err)
+	}
+	for name, text := range map[string]string{"docker": resp.Docker, "compose": resp.Compose, "kubernetes": resp.Kubernetes, "cli": resp.CLI, "multi": resp.Multi} {
+		if !strings.Contains(text, resp.Join) || strings.Contains(text, "SENSOR_PAIRING_CODE") || strings.Contains(text, "SENSOR_API_KEY") {
+			t.Errorf("%s lacks the join value, or holds a credential:\n%s", name, text)
+		}
+	}
+	if other := readInstall(t, h, "t-2"); !strings.HasPrefix(other.Join, "other.") {
+		t.Errorf("the join value of another session names %q", other.Join)
+	}
+}
+
+// Without everything the short command needs, the console starts from a
+// pairing code as before.
+func TestInstallTemplates_NoShortCommand(t *testing.T) {
+	for name, c := range map[string]struct {
+		version, image string
+		join           bool
+	}{
+		"older sensor":            {"v0.44.0", strings.Replace(testImageDigest, "v0.45.0", "v0.44.0", 1), false},
+		"no digest":               {"v0.45.0", "ghcr.io/openctemio/sensor:v0.45.0", true},
+		"an operator's own build": {"nightly", testImageDigest, false},
+	} {
+		resp := readInstall(t, joinInstallHandler(t, c.version, c.image), "t-1")
+		if resp.Command != "" || (resp.Join != "") != c.join || strings.Contains(resp.Docker, "SENSOR_JOIN") != c.join {
+			t.Errorf("%s: command %q join %q", name, resp.Command, resp.Join)
+		}
+	}
+	h := joinInstallHandler(t, "v0.45.0", testImageDigest)
+	rec := postInstall(h, `{"pairing_code":"k7qm4ztd"}`)
+	if strings.Contains(rec.Body.String(), "SENSOR_JOIN") || strings.Contains(rec.Body.String(), `"command"`) {
+		t.Error("a command with a pairing code also names an organization")
+	}
+	h.SetJobSigningRoot(func(context.Context) string { return "root-2026a" }) // not a key id
+	if resp := readInstall(t, h, "t-1"); resp.Join != "" || resp.Command != "" || resp.Docker == "" {
+		t.Errorf("a root the join value cannot hold: %q", resp.Join)
 	}
 }

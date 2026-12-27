@@ -155,6 +155,8 @@ func (denyScopeRepo) FindingAssetID(context.Context, shared.ID, shared.ID) (shar
 func (denyScopeRepo) FindingIDsInScope(context.Context, shared.ID, shared.ID, []shared.ID) ([]shared.ID, error) {
 	return nil, nil
 }
+func (denyScopeRepo) MayActNow(context.Context, shared.ID, shared.ID) (bool, error) { return true, nil }
+
 func (denyScopeRepo) HasFullDataRole(context.Context, shared.ID, shared.ID) (bool, error) {
 	return false, nil
 }

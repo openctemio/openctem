@@ -16,6 +16,7 @@ export type Severity = 'critical' | 'high' | 'medium' | 'low' | 'info' | 'none'
  * Workflow: new → confirmed → in_progress → resolved
  * Terminal states: false_positive, accepted, duplicate (can reopen to confirmed)
  */
+import type { ApiVia } from '@/features/shared/lib/via'
 import type { FindingStatus } from '../types/finding.types'
 export type { FindingStatus }
 
@@ -144,7 +145,7 @@ export interface ApiFindingBranch {
   last_commit?: string
 }
 
-/** A CI run that reported a finding (only for callers with scans:ci:read). */
+/** A CI run that reported a finding (only for callers who may see CI runs). */
 export interface ApiFindingRun {
   id: string
   provider: string
@@ -256,6 +257,8 @@ export interface ApiFinding {
     is_internet_accessible?: boolean
     /** Crown jewel (list rows and the single finding). */
     is_crown_jewel?: boolean
+    /** Why the asset is out of scope; do_not_scan hides nothing. Absent in scope. */
+    out_of_scope_kind?: string
   }
   branch_id?: string
   component_id?: string
@@ -469,6 +472,10 @@ export interface ApiFinding {
   has_data_flow?: boolean // Lightweight flag for list views
   /** Seen only on a branch that does not count as exposure (feature / MR branch). */
   branch_only?: boolean
+  /** Its asset is not ours, retired or archived: left out of lists and counts by default. */
+  asset_out_of_scope?: boolean
+  /** Single finding: an exception matches it, but too few people approved it. */
+  approval_short?: { rule_id?: string; rule_name?: string; has: string; needs: string }
   data_flow?: ApiDataFlow // Full data when fetching single finding
 
   // Secret-specific fields
@@ -485,6 +492,15 @@ export interface ApiFinding {
   secret_commit_count?: number
   secret_in_history_only?: boolean
   secret_verified_at?: string
+  secret_facts?: {
+    length?: number
+    short_length?: boolean
+    key_lines?: number
+    passphrase?: boolean
+    placeholder?: boolean
+    lines?: string // around, whole_file, off, not_in_files, unreadable
+    lines_commit?: string
+  }
 
   // Compliance-specific fields
   compliance_framework?: string
@@ -642,6 +658,8 @@ export interface ApiFindingListResponse {
   links?: PaginationLinks
   /** Present with include=practice_counts (use-practice-counts.ts). */
   practice_counts?: ApiPracticeCounts
+  /** With out_of_scope=only: how many findings each reason hides. */
+  out_of_scope_reasons?: Record<string, number>
 }
 
 /** practice_counts of GET /findings: the list's filter without its practice condition, per practice. */
@@ -746,6 +764,8 @@ export interface ApiFindingComment {
   visibility?: 'team' | 'client'
   /** Edited after it was posted. */
   edited?: boolean
+  /** The AI or API key that wrote it, and for whom. */
+  via?: ApiVia
   /** Aggregated reactions, ordered by first use. */
   reactions?: ApiCommentReaction[]
 }
@@ -825,6 +845,8 @@ export interface FindingApiFilters {
   pending_approval?: boolean
   /** Informational findings (info and none) only, or (false) none of them. Sent as `informational`. */
   informational?: boolean
+  /** Findings on out-of-scope assets: left out unless `only` or `include`. */
+  out_of_scope?: 'only' | 'include'
   /** Accepted risks that lapse by then (`P30D` = 30 days ahead). Sent as `acceptance_expires_at_lte`. */
   acceptance_expires_at_lte?: string
   /** The state lens: open | fixed | dispositioned | closed | all (research 24, C2). Sent as `state`. */

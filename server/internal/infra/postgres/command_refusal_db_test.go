@@ -424,3 +424,43 @@ func TestRefusal_PolicyFlipDoesNotHandTheJobBack(t *testing.T) {
 		t.Fatalf("another tenant lifted %d exclusions (err %v)", n, err)
 	}
 }
+
+// Once the host allows private networks, the sensor gets back exactly the
+// jobs it refused for that: not one it refused for another reason, not one
+// it refused for both, and nothing of another organization.
+func TestRefusal_PrivateNetworksAllowedOffersOnlyThoseJobs(t *testing.T) {
+	f, ids := newRefusalFixture(t, 1)
+	a := ids[0]
+	private := &sensor.DispatchRefusal{Layer: "local", Rule: "targets.allow_private", Detail: "10.60.0.5 is a private address"}
+	policy := &sensor.DispatchRefusal{Layer: "local", Rule: "targets.allow", Detail: "outside"}
+	onlyPrivate, onlyPolicy, both := f.routedJob(true), f.routedJob(true), f.routedJob(true)
+	// The sensor gets one job at a time and refuses each for its reason.
+	refuseAll := func(reasons map[shared.ID]*sensor.DispatchRefusal) {
+		t.Helper()
+		for range reasons {
+			got := f.claim(a)
+			if len(got) == 0 {
+				t.Fatal("no job offered")
+			}
+			for id := range got {
+				f.refuse(a, id, reasons[id], "")
+			}
+		}
+	}
+	refuseAll(map[shared.ID]*sensor.DispatchRefusal{onlyPrivate: private, onlyPolicy: policy, both: policy})
+	if n, err := f.cmds.ForgetRefusalsOf(f.ctx, f.tenant, a, "sha256:other"); err != nil || n != 3 {
+		t.Fatalf("set-up: lifted %d, %v", n, err)
+	}
+	refuseAll(map[shared.ID]*sensor.DispatchRefusal{onlyPrivate: private, onlyPolicy: policy, both: private})
+
+	other := seedTestTenant(f.ctx, t, openSensorDB(t))
+	if n, err := f.cmds.ForgetPrivateRefusalsOf(f.ctx, other, a); err != nil || n != 0 {
+		t.Fatalf("another tenant lifted %d exclusions (err %v)", n, err)
+	}
+	if n, err := f.cmds.ForgetPrivateRefusalsOf(f.ctx, f.tenant, a); err != nil || n != 1 {
+		t.Fatalf("lifted %d exclusions (err %v), want 1", n, err)
+	}
+	if got := f.claim(a); len(got) != 1 || !got[onlyPrivate] {
+		t.Fatalf("offered again: %v, want only %s", got, onlyPrivate)
+	}
+}

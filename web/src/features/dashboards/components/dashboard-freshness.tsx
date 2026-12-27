@@ -56,7 +56,7 @@ export function ScopeBadge({ data, kind }: { data?: DashboardData; kind: Dashboa
     <Tooltip>
       <TooltipTrigger asChild>
         <span
-          className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-sm font-medium text-foreground/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex w-fit min-w-0 max-w-full items-center gap-1 rounded-sm font-medium text-foreground/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           tabIndex={0}
           data-scope={org ? 'organization' : 'personal'}
         >
@@ -121,7 +121,7 @@ export function DashboardFreshness({ kind, data }: DashboardFreshnessProps) {
           header keeps its height when the minute tick lengthens a time. */}
       <MetaLine
         data-testid="dashboard-meta"
-        className="max-sm:flex-nowrap max-sm:[&>span:not(:first-child)]:shrink-0 max-sm:[&>span:not(:first-child)]:whitespace-nowrap"
+        className="items-center max-sm:flex-nowrap max-sm:[&>span:not(:first-child)]:shrink-0 max-sm:[&>span:not(:first-child)]:whitespace-nowrap"
         items={[
           <ScopeBadge key="scope" data={data} kind={kind} />,
           computed && (

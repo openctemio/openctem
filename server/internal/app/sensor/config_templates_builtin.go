@@ -556,6 +556,9 @@ SENSOR_API_URL={{.BaseURL}}
 {{- if .PairingCode}}
 SENSOR_PAIRING_CODE={{.PairingCode}}
 {{- end}}
+{{- if .Join}}
+SENSOR_JOIN={{.Join}}
+{{- end}}
 {{- if .JobSigningRoot}}
 SENSOR_JOB_SIGNING_ROOT={{.JobSigningRoot}}
 {{- end}}
@@ -719,6 +722,9 @@ services:
 {{- if .PairingCode}}
       SENSOR_PAIRING_CODE: {{yamlQuote .PairingCode}}
 {{- end}}
+{{- if .Join}}
+      SENSOR_JOIN: {{yamlQuote .Join}}
+{{- end}}
 {{- if .JobSigningRoot}}
       SENSOR_JOB_SIGNING_ROOT: {{yamlQuote .JobSigningRoot}}
 {{- end}}
@@ -879,6 +885,9 @@ docker run -d --name {{$slug}} --restart unless-stopped \
 {{- if eq .Auth "pair"}}
 {{- if .PairingCode}}
   -e SENSOR_PAIRING_CODE={{shellQuote .PairingCode}} \
+{{- end}}
+{{- if .Join}}
+  -e SENSOR_JOIN={{shellQuote .Join}} \
 {{- end}}
 {{- if .JobSigningRoot}}
   -e SENSOR_JOB_SIGNING_ROOT={{shellQuote .JobSigningRoot}} \
@@ -1163,6 +1172,10 @@ spec:
 {{- if .PairingCode}}
             - name: SENSOR_PAIRING_CODE
               value: {{yamlQuote .PairingCode}}
+{{- end}}
+{{- if .Join}}
+            - name: SENSOR_JOIN
+              value: {{yamlQuote .Join}}
 {{- end}}
 {{- if .JobSigningRoot}}
             - name: SENSOR_JOB_SIGNING_ROOT

@@ -36,9 +36,13 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { ConfirmDialog } from '@/components/confirm-dialog'
+import { LearnMoreLink } from '@/components/learn-more-link'
 import { confirmName } from '@/lib/confirm-name'
+import { useBrand } from '@/context/brand-provider'
 import { useTranslation } from '@/context/i18n-provider'
+import { useSeverityLabel } from '@/hooks/use-scale-labels'
 import { getErrorMessage } from '@/lib/api/error-handler'
+import { normalizeSeverity } from '@/lib/severity'
 import { Permission, usePermissions } from '@/lib/permissions'
 import { useAssetNameMap } from '@/features/threat-model/hooks/use-threat-model-refs'
 import { useDeleteGatePolicy, useGatePolicies, useSaveGatePolicy } from '../api/use-ci'
@@ -212,10 +216,13 @@ function GatePolicySection({ canWrite }: { canWrite: boolean }) {
               reason={t('scans.ci.noWrite', NO_WRITE)}
               size="sm"
               variant="outline"
+              aria-label={t(
+                'scans.ci.gatePolicy.addScoped',
+                'Add a policy for a business unit or a repository'
+              )}
               onClick={() => setAdding(true)}
             >
-              <Plus className="size-4" aria-hidden />{' '}
-              {t('scans.ci.gatePolicy.addScoped', 'Add a business unit or repository policy')}
+              <Plus className="size-4" aria-hidden /> {t('scans.ci.gatePolicy.add', 'Add a policy')}
             </GatedButton>
           </div>
         </>
@@ -301,6 +308,8 @@ function GatePolicySection({ canWrite }: { canWrite: boolean }) {
 
 function PolicySummary({ p }: { p: CIGatePolicy }) {
   const { t } = useTranslation()
+  const severityLabel = useSeverityLabel()
+  const severity = normalizeSeverity(p.fail_on_severity)
   return (
     <ul className="grid gap-1 text-muted-foreground sm:grid-cols-2">
       <li>
@@ -312,7 +321,7 @@ function PolicySummary({ p }: { p: CIGatePolicy }) {
         {p.fail_on_severity === 'none'
           ? t('scans.ci.gatePolicy.failsOnNone', 'Fails on: no severity')
           : t('scans.ci.gatePolicy.failsOn', 'Fails on: {severity} and above', {
-              severity: p.fail_on_severity ?? '',
+              severity: severity ? severityLabel(severity) : (p.fail_on_severity ?? ''),
             })}
       </li>
       <li>
@@ -397,6 +406,8 @@ export function PolicyDialog({
   onSaved: () => void
 }) {
   const { t } = useTranslation()
+  const severityLabel = useSeverityLabel()
+  const brand = useBrand()
   const { trigger: save, isMutating } = useSaveGatePolicy()
   const isNew = !policy?.id
   const [scopeType, setScopeType] = useState(policy?.scope_type ?? 'repository')
@@ -416,6 +427,7 @@ export function PolicyDialog({
     typeof policy?.baseline_grace_days === 'number' ? String(policy.baseline_grace_days) : ''
   )
   const [secretsBlock, setSecretsBlock] = useState(policy?.baseline_secrets_block ?? true)
+  const [failOnOutage, setFailOnOutage] = useState(policy?.fail_on_outage ?? false)
   const [locked, setLocked] = useState<string[]>(policy?.locked_fields ?? [])
   const [reason, setReason] = useState(policy?.reason ?? '')
   // Locks apply to the layers below: the organization and business units.
@@ -447,6 +459,7 @@ export function PolicyDialog({
           // Replaced on every write (empty = no end), like epss_threshold.
           baseline_grace_days: graceValue,
           baseline_secrets_block: secretsBlock,
+          fail_on_outage: failOnOutage,
           locked_fields: canLock ? GATE_FIELDS.filter((f) => locked.includes(f)) : undefined,
           // reason and expires_at are replaced on every write: keep them.
           reason: scopeType === 'tenant' ? undefined : reason.trim() || undefined,
@@ -546,6 +559,29 @@ export function PolicyDialog({
                 </SelectContent>
               </Select>
             </Field>
+            {/* It counts only where the policy blocks; a value set before is
+                kept when the mode only warns. */}
+            {mode === 'enforce' && (
+              <div className="space-y-1">
+                <SwitchRow
+                  id="gp-fail-on-outage"
+                  label={t(
+                    'scans.ci.gateField.fail_on_outage',
+                    'Fail the job when the platform cannot be reached'
+                  )}
+                  checked={failOnOutage}
+                  onChange={setFailOnOutage}
+                />
+                <p className="text-xs text-muted-foreground">
+                  {t(
+                    'scans.ci.gatePolicy.failOnOutageHelp',
+                    'An outage of {product} stops merges instead of only warning.',
+                    { product: brand.name }
+                  )}{' '}
+                  <LearnMoreLink topic="ci.gatePolicySettings" />
+                </p>
+              </div>
+            )}
             <Field label={t('scans.ci.gatePolicy.failOnSeverity', 'Fail on severity')} id="gp-sev">
               <Select value={severity} onValueChange={setSeverity}>
                 <SelectTrigger id="gp-sev">
@@ -557,7 +593,7 @@ export function PolicyDialog({
                       {s === 'none'
                         ? t('scans.ci.gatePolicy.severityNone', 'None')
                         : t('scans.ci.gatePolicy.severityAndAbove', '{severity} and above', {
-                            severity: s,
+                            severity: severityLabel(s),
                           })}
                     </SelectItem>
                   ))}

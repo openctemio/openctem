@@ -25,6 +25,7 @@ package findingimport
 import (
 	"context"
 	"errors"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -32,6 +33,7 @@ import (
 	"github.com/openctemio/ctis/v2/importer"
 
 	"github.com/openctemio/openctem/server/internal/app/ingest"
+	"github.com/openctemio/openctem/server/pkg/domain/compliancecheck"
 	"github.com/openctemio/openctem/server/pkg/domain/ingestreceipt"
 	"github.com/openctemio/openctem/server/pkg/domain/ingestreport"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -42,7 +44,7 @@ import (
 type fileCoverageRepo interface {
 	FileCoverageCandidates(ctx context.Context, tenantID shared.ID, assets []shared.ID, tool string, receiptID shared.ID) ([]vulnerability.FileCoverageCandidate, int, error)
 	ResolveFileCoverage(ctx context.Context, tenantID shared.ID, assets []shared.ID, tool string, receiptID shared.ID, closes []vulnerability.TimedClose) ([]shared.ID, error)
-	CompliancePassCandidates(ctx context.Context, tenantID shared.ID, assets []shared.ID, tool string, fingerprints []string) ([]vulnerability.FileCoverageCandidate, error)
+	CompliancePassCandidates(ctx context.Context, tenantID shared.ID, assets []shared.ID, tool string, receiptID shared.ID, fingerprints []string) ([]vulnerability.FileCoverageCandidate, error)
 	ResolveCompliancePassed(ctx context.Context, tenantID shared.ID, assets []shared.ID, tool string, closes []vulnerability.TimedClose) ([]shared.ID, error)
 }
 
@@ -261,21 +263,67 @@ func classifyAbsent(cov *importer.ImportCoverage, hosts []importer.HostCoverage,
 	return fileOutcome{reason: ingestreceipt.ClosedNotInScan, close: true, at: at}
 }
 
+// passKey is a check of one benchmark: the finding key holds the control
+// only, and two benchmarks number their controls alike.
+type passKey struct{ fingerprint, benchmark string }
+
+// passOf returns when the check of cand passed. A pass counts when it is of
+// the benchmark cand is stored with, or of one with a recorded result for
+// cand. ok is false when the file has no such pass (another benchmark's, or a
+// benchmark that is not named, proves nothing), when no result of the stored
+// benchmark is recorded (what else failed is then not known either), or when
+// any benchmark still fails on cand.
+func passOf(cand vulnerability.FileCoverageCandidate, at map[passKey]time.Time) (time.Time, bool) {
+	stored := compliancecheck.BenchmarkKey(cand.BenchmarkName)
+	if stored == "" {
+		return time.Time{}, false
+	}
+	passed := map[string]bool{}
+	var when time.Time
+	for _, b := range append([]string{stored}, cand.Benchmarks...) {
+		t, ok := at[passKey{cand.Fingerprint, b}]
+		if !ok {
+			continue
+		}
+		passed[b] = true
+		if when.IsZero() || t.Before(when) {
+			when = t
+		}
+	}
+	if len(passed) == 0 || !slices.Contains(cand.Benchmarks, stored) {
+		return time.Time{}, false
+	}
+	for _, b := range cand.FailingBenchmarks {
+		if !passed[b] {
+			return time.Time{}, false
+		}
+	}
+	return when, true
+}
+
 // classifyPassed decides the open compliance failures whose check the file
-// reports as passed.
+// reports as passed. A failure the upload reports too stays open: a failed
+// result wins over a passed one. One without a pass of its own benchmark
+// keeps the outcome of a finding the file did not report.
 func (s *Service) classifyPassed(ctx context.Context, req Request, fr FileResult, repo fileCoverageRepo, incomplete bool,
 	outcomes map[shared.ID]fileOutcome) error {
 	passes := fr.Ingest.CompliancePassed
 	if len(passes) == 0 {
 		return nil
 	}
-	at := map[string]time.Time{}
+	at := map[passKey]time.Time{}
+	fpSet := map[string]bool{}
 	ids := make([]shared.ID, 0, len(passes))
 	seenAsset := map[shared.ID]bool{}
 	for _, p := range passes {
-		if prev, ok := at[p.Fingerprint]; !ok || p.ObservedAt.After(prev) {
-			at[p.Fingerprint] = p.ObservedAt
+		if p.BenchmarkKey == "" {
+			continue
 		}
+		k := passKey{p.Fingerprint, p.BenchmarkKey}
+		if prev, ok := at[k]; !ok || p.ObservedAt.After(prev) {
+			at[k] = p.ObservedAt
+		}
+		fpSet[p.Fingerprint] = true
 		if !p.AssetID.IsZero() && !seenAsset[p.AssetID] {
 			seenAsset[p.AssetID] = true
 			ids = append(ids, p.AssetID)
@@ -288,18 +336,21 @@ func (s *Service) classifyPassed(ctx context.Context, req Request, fr FileResult
 		}
 		ids = in
 	}
-	fps := make([]string, 0, len(at))
-	for fp := range at {
+	fps := make([]string, 0, len(fpSet))
+	for fp := range fpSet {
 		fps = append(fps, fp)
 	}
 	sort.Strings(fps)
-	cands, err := repo.CompliancePassCandidates(ctx, req.TenantID, ids, fr.Tool, fps)
+	cands, err := repo.CompliancePassCandidates(ctx, req.TenantID, ids, fr.Tool, req.ReceiptID, fps)
 	if err != nil {
 		return err
 	}
 	for _, cand := range cands {
+		t, ok := passOf(cand, at)
+		if !ok {
+			continue
+		}
 		o := fileOutcome{tool: fr.Tool, asset: cand.AssetID}
-		t := at[cand.Fingerprint]
 		switch {
 		case incomplete:
 			o.reason = ingestreceipt.KeptFileIncomplete

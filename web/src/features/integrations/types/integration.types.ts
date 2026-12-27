@@ -183,12 +183,26 @@ export interface Integration {
    * fallback.
    */
   status_code?: string
+  /** Notification channels: what it did not get since its last successful delivery (7 days). */
+  undelivered?: { count: number; error?: string; last_at?: string }
+  /** The delivery queue could not be read, so nothing is known about failed sends. */
+  delivery_unknown?: boolean
   /**
    * False when the backend has no client for this provider (e.g. a Linear or
    * Asana row created before the API began refusing them). Such an
    * integration never runs; show it as not supported.
    */
   supported?: boolean
+  /**
+   * Since when what this connector syncs is not added to scope: a member
+   * without access to all assets set it up or changed what it syncs. Absent:
+   * it may be added.
+   */
+  scope_held_at?: string
+  /** The viewer has access to all assets, so may end that. */
+  scope_can_confirm?: boolean
+  /** Up to five people who can, for a viewer who manages connectors. */
+  scope_confirmers?: string[]
 
   // Connection details
   auth_type: AuthType
@@ -348,6 +362,8 @@ export interface SCMRepository {
   created_at: string
   updated_at: string
   pushed_at: string
+  /** In the inventory already */
+  imported?: boolean
 }
 
 /**

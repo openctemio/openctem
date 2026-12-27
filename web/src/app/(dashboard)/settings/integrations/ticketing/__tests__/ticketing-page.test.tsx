@@ -335,5 +335,7 @@ describe('TicketingIntegrationPage', () => {
     withRows([row({ name: 'Jira SEC', status: 'connected' })])
     const { container } = render(<TicketingIntegrationPage />)
     expect(container.querySelector('#field-mapping')).not.toBeNull()
+    // The figures and the table are two blocks: the stack keeps the gap between them.
+    expect(container.querySelector('#field-mapping')).toHaveAttribute('data-slot', 'page-stack')
   })
 })

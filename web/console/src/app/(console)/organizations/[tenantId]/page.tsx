@@ -24,6 +24,7 @@ import {
 } from '@console/features/admin-console/components/organization-suspension'
 import { useOrganization } from '@console/features/admin-console/api/use-admin-organizations'
 import { useAdmin } from '@console/features/admin-console/components/admin-console-shell'
+import { OrganizationAIBudgetPanel } from '@console/features/admin-console/components/organization-ai-budget-panel'
 import { OrganizationAuditChainPanel } from '@console/features/admin-console/components/organization-audit-chain-panel'
 import { OrganizationDashboardDataPanel } from '@console/features/admin-console/components/organization-dashboard-data-panel'
 import { OrganizationLimitsPanel } from '@console/features/admin-console/components/organization-limits-panel'
@@ -164,6 +165,10 @@ export default function AdminOrganizationPage({
               <TabsContent value="limits">
                 <PageStack>
                   <OrganizationLimitsPanel tenantId={org.id} canManage={canManageUsers} />
+                  <OrganizationAIBudgetPanel
+                    tenantId={org.id}
+                    canManage={adminHas(admin, 'platform.tenants.limits.write')}
+                  />
                   <OrganizationModulesPanel tenantId={org.id} canManage={canManageUsers} />
                 </PageStack>
               </TabsContent>

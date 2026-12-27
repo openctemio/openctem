@@ -82,7 +82,7 @@ export function ScoreBreakdown({
             <span
               data-slot="score-total"
               aria-label={t('findings.priorityCard.score', 'Priority score')}
-              className="text-3xl leading-none font-semibold tabular-nums" // anatomy-ok: score total inside an explanation card, not a page metric (MetricStrip tiles are links)
+              className="text-figure-lead tabular-nums" // anatomy-ok: score total inside an explanation card, not a page metric (MetricStrip tiles are links)
             >
               {breakdown.score.toFixed(1)}
             </span>

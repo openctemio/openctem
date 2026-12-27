@@ -9,6 +9,7 @@ package scope
 
 import (
 	"strings"
+	"time"
 
 	"golang.org/x/net/publicsuffix"
 )
@@ -16,14 +17,16 @@ import (
 // Refusal codes.
 const (
 	RefusalInvalidTarget = "invalid_target"
-	RefusalDenyList      = "deny_list"
-	RefusalExcluded      = "excluded"
-	RefusalRejected      = "rejected"
-	RefusalNeedsReview   = "needs_review"
-	RefusalCandidate     = "candidate"
-	RefusalDependency    = "dependency"
-	RefusalMonitorOnly   = "monitor_only"
-	RefusalWildcardOnly  = "wildcard_only"
+	// RefusalNotOneTarget: the text is not one target (onetarget.Of).
+	RefusalNotOneTarget = "not_one_target"
+	RefusalDenyList     = "deny_list"
+	RefusalExcluded     = "excluded"
+	RefusalRejected     = "rejected"
+	RefusalNeedsReview  = "needs_review"
+	RefusalCandidate    = "candidate"
+	RefusalDependency   = "dependency"
+	RefusalMonitorOnly  = "monitor_only"
+	RefusalWildcardOnly = "wildcard_only"
 	// RefusalProviderAddress: only scope entries on a provider's shared
 	// addresses cover the target, and the organization holds them until a
 	// person answers them on the Scope page (research/531 D3).
@@ -134,7 +137,73 @@ type RuleRef struct {
 	Kind    string `json:"kind"`
 	ID      string `json:"id,omitempty"`
 	Pattern string `json:"pattern,omitempty"`
+	// PathUnreadable: the target is a URL on the host of this URL exclusion,
+	// excluded because its path cannot be read, not because the entry names it.
+	PathUnreadable bool `json:"path_unreadable,omitempty"`
+	// ResolvedName: the target is an address, left out because an excluded
+	// name resolves to it: the exclusion's own name, or its wildcard (never a
+	// name under it, which the reader may not be allowed to see). ResolvedAt
+	// is when the link was last seen.
+	ResolvedName string     `json:"resolved_name,omitempty"`
+	ResolvedAt   *time.Time `json:"resolved_at,omitempty"`
+	// OtherName: the exclusion holds another name of the asset. With
+	// ResolvedName, of an asset that has the address.
+	OtherName OtherNameKind `json:"other_name,omitempty"`
+	// KnownAs is that other name, only for a target that names the asset.
+	// Pattern, ID and KnownAs are for a reader who may see the exclusion and
+	// the asset; for anyone else, WithoutNames.
+	KnownAs string `json:"known_as,omitempty"`
+	// OtherSite: the exclusion covers another site (scheme and port) of the
+	// target's host, and the tool cannot be kept to the target's own site.
+	OtherSite bool `json:"other_site,omitempty"`
 }
+
+// HidesNames reports whether the exclusion does not name the target itself, so
+// that its id and pattern are only for a reader who may see exclusions.
+func (r RuleRef) HidesNames() bool { return r.OtherName != "" || r.OtherSite }
+
+// WithoutNames is the rule for a reader who may not see the exclusion or the
+// asset it is about: that another name or another site is excluded, and no name.
+func (r RuleRef) WithoutNames() RuleRef {
+	return RuleRef{Kind: r.Kind, OtherName: r.OtherName, OtherSite: r.OtherSite}
+}
+
+// otherSiteText is why a target is left out by the exclusion of another site
+// of its host.
+const otherSiteText = "part of its host is excluded, and this tool cannot be kept out of that part"
+
+// ResolvedText says why a target is left out by an exclusion that does not
+// name it: an address by the exclusion of a name, an asset by the exclusion of
+// another name it has, or a site by the exclusion of another site of its host
+// ("" for any other rule). It goes into texts whose
+// reader is not known, so it does not say which other name.
+func (r RuleRef) ResolvedText() string {
+	if r.OtherSite {
+		return otherSiteText
+	}
+	if r.ResolvedName == "" {
+		if r.OtherName == "" {
+			return ""
+		}
+		return "another name of this asset is excluded"
+	}
+	seen := ""
+	if r.ResolvedAt != nil {
+		seen = " (last seen on " + r.ResolvedAt.UTC().Format(time.DateOnly) + ")"
+	}
+	if r.OtherName != "" {
+		return "another name of an asset with this address is excluded" + seen
+	}
+	name := r.ResolvedName
+	if strings.HasPrefix(name, "*") {
+		name = "a name under " + name
+	}
+	return name + " is excluded and resolves to this address" + seen
+}
+
+// messageUnreadablePath replaces the message of RefusalExcluded for a rule
+// with PathUnreadable.
+const messageUnreadablePath = "The path of this URL cannot be read (a broken % code), and its host has a URL exclusion, so it is not scanned. Correct the URL."
 
 // Rule kinds.
 const (
@@ -148,6 +217,7 @@ const (
 // RefusalMessages are the messages shown with each code.
 var RefusalMessages = map[string]string{
 	RefusalInvalidTarget:       "Not a valid scan target here (malformed, loopback, link-local or metadata address).",
+	RefusalNotOneTarget:        "Write one target per entry: an address, range, name or URL, without a comma or a space in its host or port.",
 	RefusalDenyList:            "The platform does not allow this target.",
 	RefusalExcluded:            "An active scope exclusion covers this target.",
 	RefusalRejected:            "Your organization marked this name, or a name above it, as not yours.",
@@ -191,7 +261,19 @@ type Refusal struct {
 
 // NewRefusal builds the refusal for a code, with its message and fixes.
 func NewRefusal(target, code string, rule *RuleRef, oneOffDays int) Refusal {
-	return Refusal{Target: target, Code: code, Message: RefusalMessages[code], Rule: rule, Fixes: FixesFor(code, target, rule, oneOffDays)}
+	r := Refusal{Target: target, Code: code, Message: RefusalMessages[code], Rule: rule, Fixes: FixesFor(code, target, rule, oneOffDays)}
+	if code == RefusalExcluded && rule != nil && rule.PathUnreadable {
+		r.Message, r.Fixes = messageUnreadablePath, nil // removing the entry is not the fix
+	}
+	if code == RefusalExcluded && rule != nil && rule.ResolvedText() != "" {
+		r.Message = "Not scanned: " + rule.ResolvedText() + "."
+	}
+	if rule != nil && rule.HidesNames() {
+		// Who reads a refusal is not known here.
+		general := rule.WithoutNames()
+		r.Rule, r.Fixes = &general, FixesFor(code, target, &general, oneOffDays)
+	}
+	return r
 }
 
 // NewTierRefusal refuses a target whose covering entries allow a lower tier

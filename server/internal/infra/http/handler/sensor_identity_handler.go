@@ -27,6 +27,9 @@ type SensorIdentityPolicy struct {
 	// signing key; an administrator re-pairs it. False
 	// (default): self-binding allowed, audited.
 	KeyBindRequiresApproval bool `json:"key_bind_requires_approval"`
+	// ShortInstallAllowed: Add sensor offers the one-line install command,
+	// which pipes a script to a shell (default). False: it shows every step.
+	ShortInstallAllowed bool `json:"short_install_allowed"`
 }
 
 // SensorIdentityPolicyUpdate changes the fields it carries; an omitted
@@ -34,6 +37,7 @@ type SensorIdentityPolicy struct {
 type SensorIdentityPolicyUpdate struct {
 	BearerKeysAllowed       *bool `json:"bearer_keys_allowed,omitempty"`
 	KeyBindRequiresApproval *bool `json:"key_bind_requires_approval,omitempty"`
+	ShortInstallAllowed     *bool `json:"short_install_allowed,omitempty"`
 }
 
 // GetIdentityPolicy godoc
@@ -66,12 +70,16 @@ func (h *SensorHandler) identityPolicy(r *http.Request, tid shared.ID) (SensorId
 	if err != nil {
 		return SensorIdentityPolicy{}, err
 	}
-	return SensorIdentityPolicy{BearerKeysAllowed: allowed, KeyBindRequiresApproval: approval}, nil
+	short, err := h.service.ShortInstallAllowed(r.Context(), tid)
+	if err != nil {
+		return SensorIdentityPolicy{}, err
+	}
+	return SensorIdentityPolicy{BearerKeysAllowed: allowed, KeyBindRequiresApproval: approval, ShortInstallAllowed: short}, nil
 }
 
 // SetIdentityPolicy godoc
 // @Summary      Set the sensor identity policy
-// @Description  Requiring key-bound identity or approval of sensor key binds narrows (sensors:grant:narrow); allowing bearer keys or self-binding again widens (sensors:grant:widen, with a recent re-authentication). Omitted fields are unchanged. Audited at high severity.
+// @Description  Requiring key-bound identity or approval of sensor key binds narrows (sensors:grant:narrow); allowing bearer keys or self-binding again widens (sensors:grant:widen, with a recent re-authentication). Withholding the one-line install command narrows, offering it again widens. Omitted fields are unchanged. Audited at high severity.
 // @Tags         Sensors
 // @Accept       json
 // @Produce      json
@@ -92,13 +100,14 @@ func (h *SensorHandler) SetIdentityPolicy(w http.ResponseWriter, r *http.Request
 		return
 	}
 	widens := (req.BearerKeysAllowed != nil && *req.BearerKeysAllowed) ||
-		(req.KeyBindRequiresApproval != nil && !*req.KeyBindRequiresApproval)
+		(req.KeyBindRequiresApproval != nil && !*req.KeyBindRequiresApproval) ||
+		(req.ShortInstallAllowed != nil && *req.ShortInstallAllowed)
 	need := permission.SensorsGrantNarrow
 	if widens {
 		need = permission.SensorsGrantWiden
 	}
 	if !middleware.HasPermission(r.Context(), string(need)) {
-		apierror.Forbidden("Allowing bearer-key sensors or self-bound sensor keys needs the permission to widen sensor grants").WriteJSON(w)
+		apierror.Forbidden("Allowing bearer-key sensors, self-bound sensor keys or the one-line install command needs the permission to widen sensor grants").WriteJSON(w)
 		return
 	}
 	actx := *h.buildAuditContext(r)
@@ -107,6 +116,9 @@ func (h *SensorHandler) SetIdentityPolicy(w http.ResponseWriter, r *http.Request
 	}
 	if err == nil && req.KeyBindRequiresApproval != nil {
 		err = h.service.SetKeyBindRequiresApproval(r.Context(), actx, tid, *req.KeyBindRequiresApproval)
+	}
+	if err == nil && req.ShortInstallAllowed != nil {
+		err = h.service.SetShortInstallAllowed(r.Context(), actx, tid, *req.ShortInstallAllowed)
 	}
 	if err != nil {
 		if writeStepUpError(w, err) {

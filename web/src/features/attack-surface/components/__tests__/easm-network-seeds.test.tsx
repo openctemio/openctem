@@ -9,6 +9,13 @@ import userEvent from '@testing-library/user-event'
 import { SWRConfig } from 'swr'
 import type { ReactNode } from 'react'
 
+// The tooltip of a switched-off button measures itself; jsdom has no ResizeObserver.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as unknown as typeof ResizeObserver
+
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), del: vi.fn() }))
 vi.mock('@/lib/api/client', () => api)
 const perms = vi.hoisted(() => ({ write: true }))
@@ -126,6 +133,23 @@ describe('EASMNetworkSeedsPanel', () => {
       value: 'AS64501',
       label: undefined,
     })
+  })
+
+  it('without access to all assets, adding and removing are off and say why', async () => {
+    api.get.mockResolvedValue({ ...list, can_answer_networks: false })
+    wrap(<EASMNetworkSeedsPanel />)
+    await screen.findByText('AS3333')
+    for (const name of ['Add starting point', 'Remove AS3333', 'Add as AS number'])
+      expect(screen.getByRole('button', { name })).toBeDisabled()
+    await userEvent.hover(
+      screen.getByRole('button', { name: 'Remove AS3333' }).parentElement as HTMLElement
+    )
+    expect(
+      (await screen.findAllByText('Saying whether a network is yours needs access to all assets.'))
+        .length
+    ).toBeGreaterThan(0)
+    // A range is still added to scope by its own rules.
+    expect(screen.getByRole('button', { name: 'add 193.0.10.0/23' })).toBeEnabled()
   })
 
   it('offers no changes without scope:write', async () => {

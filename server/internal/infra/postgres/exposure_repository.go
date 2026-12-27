@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lib/pq"
+
 	"github.com/openctemio/openctem/server/pkg/domain/exposure"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/pagination"
@@ -160,7 +162,7 @@ func (r *ExposureRepository) Update(ctx context.Context, event *exposure.Exposur
 }
 
 func (r *ExposureRepository) updateWith(ctx context.Context, db execer, event *exposure.ExposureEvent) error {
-	details, err := json.Marshal(event.Details())
+	details, err := json.Marshal(event.StoredDetails())
 	if err != nil {
 		return fmt.Errorf("failed to marshal details: %w", err)
 	}
@@ -179,7 +181,7 @@ func (r *ExposureRepository) updateWith(ctx context.Context, db execer, event *e
 		nullIDPtr(event.AssetID()),
 		event.Severity().String(),
 		event.State().String(),
-		nullString(event.Description()),
+		nullString(event.StoredDescription()),
 		details,
 		event.Fingerprint(),
 		event.LastSeenAt(),
@@ -816,6 +818,16 @@ func (r *ExposureRepository) buildWhereClause(filter exposure.Filter) (string, [
 		conditions = append(conditions, fmt.Sprintf("event_type IN (%s)", strings.Join(placeholders, ", ")))
 	}
 
+	if len(filter.ExcludeEventTypes) > 0 {
+		types := make([]string, len(filter.ExcludeEventTypes))
+		for i, t := range filter.ExcludeEventTypes {
+			types[i] = t.String()
+		}
+		conditions = append(conditions, fmt.Sprintf("event_type <> ALL($%d)", argIndex))
+		args = append(args, pq.Array(types))
+		argIndex++
+	}
+
 	if len(filter.Severities) > 0 {
 		placeholders := make([]string, len(filter.Severities))
 		for i, s := range filter.Severities {
@@ -846,9 +858,15 @@ func (r *ExposureRepository) buildWhereClause(filter exposure.Filter) (string, [
 		conditions = append(conditions, fmt.Sprintf("source IN (%s)", strings.Join(placeholders, ", ")))
 	}
 
+	if len(filter.SourceKinds) > 0 {
+		conditions = append(conditions, fmt.Sprintf("(source = ANY($%d) OR details->>'source_type' = ANY($%d))", argIndex, argIndex))
+		args = append(args, pq.Array(filter.SourceKinds))
+		argIndex++
+	}
+
 	if filter.Search != nil && *filter.Search != "" {
 		searchPattern := wrapLikePattern(*filter.Search)
-		conditions = append(conditions, fmt.Sprintf("(title ILIKE $%d OR description ILIKE $%d)", argIndex, argIndex+1))
+		conditions = append(conditions, fmt.Sprintf("(title ILIKE $%d OR "+exposure.SearchDescriptionSQL+" ILIKE $%d)", argIndex, argIndex+1))
 		args = append(args, searchPattern, searchPattern)
 		argIndex += 2
 	}

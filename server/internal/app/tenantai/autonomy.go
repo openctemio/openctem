@@ -153,7 +153,7 @@ func (s *Service) SaveAutonomy(ctx context.Context, tenantID string, in Autonomy
 	}
 	if len(loosened) > 0 && s.notifier != nil {
 		s.notifier.NotifyPolicyLoosenedWith(ctx, tenantID, actx, "settings.ai_autonomy_widened", "AI agents may change more without a person",
-			strings.Join(autonomyLoosenedText(loosened, next), "; "), "/settings/ai?tab=autonomy",
+			strings.Join(autonomyLoosenedText(loosened, next), "; "), "/settings/ai?tab=use-cases",
 			"changes", autonomyLoosenedMessage(loosened, next))
 	}
 	return AutonomyView{Autonomy: next, Loosened: loosened}, nil
@@ -211,6 +211,17 @@ func autonomyLoosenedText(reasons []string, next aidom.Autonomy) []string {
 		}
 	}
 	return out
+}
+
+// AutomaticChangesPaused reports whether changes by AI without a person are held
+// now: paused, or a limit of 0. It counts nothing.
+func (s *Service) AutomaticChangesPaused(ctx context.Context, tenantID shared.ID) (bool, error) {
+	a, err := s.autonomy(ctx, tenantID)
+	if err != nil {
+		return true, err
+	}
+	none := func(limit *int) bool { return limit != nil && *limit == 0 }
+	return a.Paused || none(a.PerHour) || none(a.PerDay), nil
 }
 
 // AllowAutomaticChange is asked by the AI executors right before an AI

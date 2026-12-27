@@ -29,6 +29,8 @@ type WebSocketBroadcaster interface {
 
 // UpdatePreferencesInput represents input for updating notification preferences.
 type UpdatePreferencesInput struct {
+	// WorkEmail switches e-mail about the person's own work.
+	WorkEmail    *bool
 	InAppEnabled *bool    `json:"in_app_enabled"`
 	EmailDigest  *string  `json:"email_digest"` // "none", "daily", "weekly"
 	MutedTypes   []string `json:"muted_types"`
@@ -220,6 +222,7 @@ func (s *NotificationService) UpdatePreferences(
 		params.MinSeverity = *input.MinSeverity
 	}
 	params.AutoWatch = input.AutoWatch
+	params.WorkEmail = input.WorkEmail
 
 	prefs, err := s.repo.UpsertPreferences(ctx, tenantID, userID, params)
 	if err != nil {
@@ -245,18 +248,8 @@ func (s *NotificationService) Notify(ctx context.Context, params notificationdom
 
 	// Sanitize URL to prevent open redirects and path traversal.
 	// Only allow clean relative paths (e.g., "/findings/123").
-	if params.URL != "" {
-		if !strings.HasPrefix(params.URL, "/") ||
-			strings.HasPrefix(params.URL, "//") ||
-			strings.Contains(params.URL, "..") {
-			params.URL = ""
-		}
-	}
-	// The link names its organization, so a member of several organizations
-	// who opens it while another one is selected lands on it (pkg/weblink).
-	if params.URL != "" && !params.TenantID.IsZero() {
-		params.URL = weblink.WithOrg(params.URL, params.TenantID.String())
-	}
+	params.URL = noticeURL(params.URL, params.TenantID)
+	params.MergedURL = noticeURL(params.MergedURL, params.TenantID)
 
 	// A message the store would refuse never costs the notice: it is sent
 	// with its English title and body only, which the web shows as before.
@@ -286,15 +279,39 @@ func (s *NotificationService) Notify(ctx context.Context, params notificationdom
 	return nil
 }
 
+// noticeURL keeps a clean relative path ("" for anything else) and names its
+// organization in it, so a member of several organizations who opens it while
+// another one is selected lands on it (pkg/weblink).
+func noticeURL(url string, tenantID shared.ID) string {
+	if !strings.HasPrefix(url, "/") || strings.HasPrefix(url, "//") || strings.Contains(url, "..") {
+		return ""
+	}
+	if tenantID.IsZero() {
+		return url
+	}
+	return weblink.WithOrg(url, tenantID.String())
+}
+
 // coalescingStore folds a notice into the unread one it repeats
 // (postgres.NotificationRepository).
 type coalescingStore interface {
 	CreateCoalesced(ctx context.Context, n *notificationdom.Notification) (bool, error)
 }
 
+// listMergingStore keeps a list across the notices of one person and
+// resource (postgres.NotificationRepository).
+type listMergingStore interface {
+	CreateListMerged(ctx context.Context, n *notificationdom.Notification, merge notificationdom.ListMerge) error
+}
+
 // store saves the notification, folding it into the person's unread notice of
 // the same type and resource when the caller asked for it and the store can.
 func (s *NotificationService) store(ctx context.Context, n *notificationdom.Notification) error {
+	if n.ListMerge() != nil {
+		if c, ok := s.repo.(listMergingStore); ok {
+			return c.CreateListMerged(ctx, n, n.ListMerge())
+		}
+	}
 	if n.Coalesce() {
 		if c, ok := s.repo.(coalescingStore); ok {
 			_, err := c.CreateCoalesced(ctx, n)

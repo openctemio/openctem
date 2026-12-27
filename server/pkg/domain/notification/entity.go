@@ -125,6 +125,9 @@ type Notification struct {
 	reason           string
 	count            int // events this notice stands for (1 unless coalesced)
 	coalesce         bool
+	listMerge        ListMerge
+	mergeWindow      time.Duration
+	mergedURL        string
 	message          *Message // code + values of title and body; nil on older rows
 }
 
@@ -152,7 +155,24 @@ type NotificationParams struct {
 	// type and resource sent within CoalesceWindow, instead of adding a row.
 	// Only for an audience of one user.
 	Coalesce bool
+	// ListMerge, for an audience of one user with a ResourceID, folds the
+	// notice into the person's unread notice of the same type and resource
+	// sent within CoalesceWindow by merging the two messages (a list of
+	// entries) instead of replacing the older one; otherwise the notice is
+	// stored as it is. It must be a pure function: the store may call it
+	// while it holds a lock.
+	ListMerge ListMerge
+	// MergeWindow is how old the unread notice of a ListMerge may be; 0 is
+	// CoalesceWindow.
+	MergeWindow time.Duration
+	// MergedURL is where a merged notice leads, when that is not URL.
+	MergedURL string
 }
+
+// ListMerge merges the message of a new notice (incoming) into the stored
+// one (existing) and returns the merged message with its English title and
+// body.
+type ListMerge func(existing, incoming *Message) (merged *Message, title, body string, err error)
 
 // Reasons a person gets a notification about a work item (RFC-120).
 const (
@@ -192,6 +212,9 @@ func NewNotification(params NotificationParams) *Notification {
 		reason:           params.Reason,
 		count:            1,
 		coalesce:         params.Coalesce && params.Audience == AudienceUser,
+		listMerge:        listMergeFor(params),
+		mergeWindow:      params.MergeWindow,
+		mergedURL:        params.MergedURL,
 		message:          params.Message,
 	}
 }
@@ -264,6 +287,35 @@ func (n *Notification) Message() *Message { return n.message }
 // SetMessage sets the message read from persistence.
 func (n *Notification) SetMessage(m *Message) { n.message = m }
 
+// listMergeFor keeps ListMerge only where it can apply: one person and a
+// resource to key on.
+func listMergeFor(p NotificationParams) ListMerge {
+	if p.Audience != AudienceUser || p.AudienceID == nil || p.ResourceID == nil {
+		return nil
+	}
+	return p.ListMerge
+}
+
+// ListMerge is the merge function of a notice that keeps a list (nil: none).
+func (n *Notification) ListMerge() ListMerge { return n.listMerge }
+
+// ApplyMerge sets the text of the stored notice the new one was merged into,
+// so the live push shows what the person sees.
+func (n *Notification) ApplyMerge(title, body string, m *Message) {
+	n.title, n.body, n.message = title, body, m
+	if n.mergedURL != "" {
+		n.url = n.mergedURL
+	}
+}
+
+// MergeWindow is how old an unread notice may be to take this one in.
+func (n *Notification) MergeWindow() time.Duration {
+	if n.mergeWindow > 0 {
+		return n.mergeWindow
+	}
+	return CoalesceWindow
+}
+
 // Coalesce reports whether the notice is folded into an unread one.
 func (n *Notification) Coalesce() bool { return n.coalesce }
 
@@ -286,6 +338,7 @@ type Preferences struct {
 	minSeverity  string
 	updatedAt    time.Time
 	autoWatch    bool
+	workEmailOff bool
 }
 
 // PreferencesParams contains parameters for creating/updating preferences.
@@ -296,6 +349,8 @@ type PreferencesParams struct {
 	MinSeverity  string
 	// AutoWatch switches "watch what I take part in" (nil keeps the value).
 	AutoWatch *bool
+	// WorkEmail switches e-mail about their own work (nil keeps the value).
+	WorkEmail *bool
 }
 
 // DefaultPreferences returns default preferences.
@@ -343,6 +398,15 @@ func (p *Preferences) WithAutoWatch(v bool) *Preferences {
 // they take part in (default on).
 func (p *Preferences) AutoWatch() bool { return p.autoWatch }
 
+// WorkEmail reports whether the person wants e-mail about their own work.
+func (p *Preferences) WorkEmail() bool { return !p.workEmailOff }
+
+// WithWorkEmail sets the switch read from persistence.
+func (p *Preferences) WithWorkEmail(v bool) *Preferences {
+	p.workEmailOff = !v
+	return p
+}
+
 // Getters
 func (p *Preferences) TenantID() shared.ID  { return p.tenantID }
 func (p *Preferences) UserID() shared.ID    { return p.userID }
@@ -388,7 +452,7 @@ func IsValidType(t string) bool {
 		TypeMemberLifecycle, TypeCISecurity, TypeSensorSecurity, TypeScopeChange,
 		TypeScanWindowOverride, TypeScanApproval, TypeAttackSurfaceDigest, TypeCoverageGap,
 		TypeFindingApproval, TypeFindingApprovalDigest, TypeMCPAccessRequest,
-		TypeEmergingThreat, TypeEmergingThreatDigest, TypeOwnerConfirmation:
+		TypeEmergingThreat, TypeEmergingThreatDigest, TypeOwnerConfirmation, TypeRemediationTask:
 		return true
 	}
 	return false

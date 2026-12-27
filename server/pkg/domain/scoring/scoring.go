@@ -84,6 +84,8 @@ type QueueItem struct {
 	AssetID         shared.ID
 	Reason          string
 	ScoringChangeID *int64
+	// EnqueuedAt is when the asset was queued: its place in the queue.
+	EnqueuedAt time.Time
 }
 
 // QueueStats is the depth of the queue and the age of its oldest due row.
@@ -139,6 +141,10 @@ type PriorityQueue interface {
 	EnqueueTenant(ctx context.Context, tenantID shared.ID, reason string) error
 	// Claim removes up to limit due rows, at most perTenant per tenant.
 	Claim(ctx context.Context, limit, perTenant int) ([]QueueItem, error)
+	// Requeue puts claimed items of the tenant back with the reason, scoring
+	// change and place they had (a zero EnqueuedAt: the back of the queue).
+	// An asset queued again meanwhile keeps one row, with the earlier place.
+	Requeue(ctx context.Context, tenantID shared.ID, items []QueueItem) error
 	// Stats returns the queue depth and the oldest due row's age.
 	Stats(ctx context.Context) (QueueStats, error)
 	// EnqueueReconcile queues, for every tenant, the assets with open

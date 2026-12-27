@@ -2,10 +2,12 @@ package exploration
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
 	scanapp "github.com/openctemio/openctem/server/internal/app/scan"
+	"github.com/openctemio/openctem/server/internal/app/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/exploration"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -214,6 +216,22 @@ func TestController_GateErrorBlocks(t *testing.T) {
 	h.c.RunTenant(context.Background(), h.tenant) //nolint:errcheck // state is checked below
 	if got := h.state(t, l.ID); got.State != exploration.StateBlocked || got.BlockedReason != "SCOPE_NO_ENTRY" {
 		t.Fatalf("state %s reason %q", got.State, got.BlockedReason)
+	}
+}
+
+// A scope check that could not be made leaves the lead open for the next pass.
+func TestController_WaitsForTheScopeCheck(t *testing.T) {
+	h := newHarness(t, true)
+	h.starter.err = fmt.Errorf("targets not checked: %w", scope.ErrDerivedUnavailable)
+	l, _ := h.lead(t, "asset.gone_with_findings", "resolve.dns", asset.AssetTypeSubdomain, true)
+	h.c.RunTenant(context.Background(), h.tenant) //nolint:errcheck // state is checked below
+	if got := h.state(t, l.ID); got.State != exploration.StateOpen || got.Attempts != 0 {
+		t.Fatalf("state %s reason %q attempts %d", got.State, got.BlockedReason, got.Attempts)
+	}
+	h.starter.err = nil
+	h.c.RunTenant(context.Background(), h.tenant) //nolint:errcheck // state is checked below
+	if got := h.state(t, l.ID); got.State != exploration.StateRunning {
+		t.Fatalf("next pass: %s", got.State)
 	}
 }
 

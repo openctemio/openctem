@@ -202,7 +202,7 @@ func ComputeToolAvailability(catalog []CatalogTool, sensors []SensorInventory, z
 			continue
 		}
 		online := a.CanTakeJobs(now)
-		state := a.AssessHealth(now, DefaultHealthPolicy()).State
+		state := a.AssessHealth(now, DefaultHealthPolicy()).State.Published()
 		for _, rt := range a.Reported.Tools {
 			if !rt.Installed || rt.Name == "" {
 				continue

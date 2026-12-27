@@ -37,7 +37,7 @@ func TestBuildExposureChains_MultiHop(t *testing.T) {
 	kev := map[string]int{"db": 2}
 	critical := map[string]int{"db": 1}
 
-	res := buildExposureChains(nodes, edges, kev, critical)
+	res := buildExposureChains(nodes, edges, riskCounts(kev, critical))
 
 	if len(res.Chains) != 1 {
 		t.Fatalf("expected 1 chain, got %d", len(res.Chains))
@@ -88,7 +88,7 @@ func TestBuildExposureChains_DirectlyExposedRanksHighest(t *testing.T) {
 	kev := map[string]int{"edge": 1, "app": 1}
 	critical := map[string]int{}
 
-	res := buildExposureChains(nodes, edges, kev, critical)
+	res := buildExposureChains(nodes, edges, riskCounts(kev, critical))
 
 	if len(res.Chains) != 2 {
 		t.Fatalf("expected 2 chains, got %d", len(res.Chains))
@@ -121,7 +121,7 @@ func TestBuildExposureChains_ShortestPath(t *testing.T) {
 	kev := map[string]int{}
 	critical := map[string]int{"target": 1}
 
-	res := buildExposureChains(nodes, edges, kev, critical)
+	res := buildExposureChains(nodes, edges, riskCounts(kev, critical))
 
 	if len(res.Chains) != 1 {
 		t.Fatalf("expected 1 chain to the single target, got %d", len(res.Chains))
@@ -146,7 +146,7 @@ func TestBuildExposureChains_IgnoresNonAttackEdgesAndUnreachable(t *testing.T) {
 	kev := map[string]int{"isolated": 3}
 	critical := map[string]int{}
 
-	res := buildExposureChains(nodes, edges, kev, critical)
+	res := buildExposureChains(nodes, edges, riskCounts(kev, critical))
 
 	if len(res.Chains) != 0 {
 		t.Fatalf("expected 0 chains (no attack-path edge, target unreachable), got %d", len(res.Chains))
@@ -164,7 +164,7 @@ func TestBuildExposureChains_NoTargets(t *testing.T) {
 	}
 	edges := []asset.RelationshipEdge{edge("web", "app", asset.RelTypeExposes)}
 
-	res := buildExposureChains(nodes, edges, nil, nil)
+	res := buildExposureChains(nodes, edges, riskCounts(nil, nil))
 
 	if len(res.Chains) != 0 {
 		t.Fatalf("expected 0 chains with no KEV/critical data, got %d", len(res.Chains))
@@ -187,7 +187,7 @@ func TestBuildExposureChains_SkipsDanglingHop(t *testing.T) {
 		edge("web", "ghost", asset.RelTypeExposes),
 		edge("ghost", "db", asset.RelTypeDependsOn),
 	}
-	res := buildExposureChains(nodes, edges, map[string]int{}, map[string]int{"db": 1})
+	res := buildExposureChains(nodes, edges, riskCounts(map[string]int{}, map[string]int{"db": 1}))
 	if len(res.Chains) != 0 {
 		t.Fatalf("expected 0 chains (target only reachable via a dangling hop), got %d", len(res.Chains))
 	}

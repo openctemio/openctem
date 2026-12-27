@@ -50,7 +50,7 @@ func keyWith(t *testing.T, tid shared.ID, revoked bool, scopes ...string) *apike
 func TestCurrentCaller_ChecksTheAPIKeyNow(t *testing.T) {
 	ctx := context.Background()
 	tid := shared.NewID()
-	caller := Caller{APIKey: true, APIKeyID: shared.NewID().String()}
+	caller := Caller{APIKey: true, KeyRef: shared.NewID().String()}
 	expired := keyWith(t, tid, false, "findings:approve")
 	past := time.Now().Add(-time.Hour)
 	expired.SetExpiresAt(&past)

@@ -319,6 +319,7 @@ const GROUP_OF: Record<string, FieldGroup> = {
   related_to: 'work',
   pending_approval: 'work',
   decided_alone: 'work',
+  via: 'work',
 }
 
 /** Fields that are not asked for in the picker: the page owns them or they are plumbing. */
@@ -341,9 +342,17 @@ const NOT_PICKABLE: ReadonlySet<string> = new Set([
   'notification_group_id',
 ])
 
-/** Whether a person can edit a filter on the field (Add filter offers it). */
+/**
+ * The value of a field that offers one choice only: picking the field applies
+ * it. `via` also takes the id of one label, which has no picker yet.
+ */
+export function onlyChoice(field: Pick<FieldContract, 'name'>): string[] | undefined {
+  return field.name === 'via' ? ['any'] : undefined
+}
+
+/** Whether a person can edit a filter on the field. */
 export function isEditableField(field: FieldContract): boolean {
-  return !NOT_PICKABLE.has(field.name) && editableOps(field).length > 0
+  return !NOT_PICKABLE.has(field.name) && !onlyChoice(field) && editableOps(field).length > 0
 }
 
 /** Fields derived from the asset: reading them needs permission to read assets. */

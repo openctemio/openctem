@@ -56,7 +56,7 @@ const (
 	AlertConditionFailed = "round_failed"
 )
 
-// Notifier tells the platform administrators (systemstatus.Notifier: the
+// Notifier tells the platform administrators (consolesetting.Notifier: the
 // e-mail and the alert webhook).
 type Notifier interface {
 	NotifyAdmins(ctx context.Context, subject, htmlBody string) error
@@ -207,7 +207,7 @@ func (s *Service) conditions(ctx context.Context, now time.Time) ([]alert, bool,
 	out := make([]alert, 0, 1+len(st.Feeds))
 	var lastSeen time.Time
 	for _, rs := range st.Sensors {
-		if rs.CanRelay && rs.Sensor != nil && rs.Sensor.LastSeenAt != nil && rs.Sensor.LastSeenAt.After(lastSeen) {
+		if rs.CanRelay && rs.Sensor != nil && !rs.Sensor.WorkRefused() && rs.Sensor.LastSeenAt != nil && rs.Sensor.LastSeenAt.After(lastSeen) {
 			lastSeen = *rs.Sensor.LastSeenAt
 		}
 	}

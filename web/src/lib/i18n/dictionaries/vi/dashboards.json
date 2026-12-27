@@ -313,7 +313,7 @@
   "dashboards.metric.flow_new_vs_fixed.name": "Mới so với đã khắc phục",
   "dashboards.metric.ingest_intake.definition": "Mỗi nguồn đã gửi gì trong kỳ và {product} đã xử lý ra sao: mới hoặc mở lại, gộp vào phát hiện đã có, bị loại bởi quy tắc đã duyệt, hoặc không lưu. Số liệu toàn tổ chức, lấy từ biên nhận nhập và lần chạy; mỗi số liệu mở các biên nhận đó.",
   "dashboards.metric.ingest_intake.name": "Tiếp nhận và giảm nhiễu",
-  "dashboards.metric.intel_emerging_threats.definition": "Các cảnh báo mối đe dọa mới nổi đang mở (mới, đã ghi nhận hoặc đang khắc phục) có ít nhất một tài sản bị ảnh hưởng trong phạm vi, theo mức: khẩn cấp, bản tin tổng hợp hoặc liệt kê. Mỗi mức mở các cảnh báo đó.",
+  "dashboards.metric.intel_emerging_threats.definition": "Mối đe dọa mới nổi đang mở trong phạm vi: có máy chủ bị ảnh hưởng, theo mức khẩn cấp, và chưa rõ phiên bản. Mỗi dòng mở các mối đe dọa đó.",
   "dashboards.metric.intel_emerging_threats.name": "Mối đe dọa mới nổi ảnh hưởng đến bạn",
   "dashboards.metric.intel_kev_open.definition": "Các phát hiện đang mở có lỗ hổng nằm trong danh mục lỗ hổng đã bị khai thác (KEV).",
   "dashboards.metric.intel_kev_open.name": "KEV trên tài sản của bạn",

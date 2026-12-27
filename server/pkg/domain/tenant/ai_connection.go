@@ -29,6 +29,12 @@ type AIConnection struct {
 	ID       AIConnectionID
 	Provider LLMProvider
 	BaseURL  string
+	// Model is the model asked for at an own address. Behind one address of a
+	// gateway another model can run elsewhere.
+	Model string
+	// Mark is the platform's mark of its model as internal
+	// (AIInternalModel.Mark); only on the platform's connection.
+	Mark string
 }
 
 // AIWorkerConnection is the connection of a run on an AI worker.
@@ -38,25 +44,37 @@ func AIWorkerConnection() AIConnection { return AIConnection{ID: AIConnectionWor
 func (s AISettings) Connection() AIConnection {
 	switch s.EffectiveMode() {
 	case AIModeBYOK:
-		return AIConnection{ID: AIConnectionOwn, Provider: s.Provider, BaseURL: s.BaseURL}
+		return AIConnection{ID: AIConnectionOwn, Provider: s.Provider, BaseURL: s.BaseURL, Model: s.ModelOverride}
 	case AIModePlatform:
-		return AIConnection{ID: AIConnectionPlatform}
+		return AIConnection{ID: AIConnectionPlatform, Mark: s.Internal.Mark}
 	}
 	return AIConnection{}
 }
 
 // MayHaveRealData reports whether the connection can be allowed to get real
-// data: only an address the organization entered itself. The platform's model
-// and the named hosted providers never can.
+// data: an address the organization entered itself, or the platform's model
+// while the platform administrator's mark as internal is in force. The named
+// hosted providers never can.
 func (c AIConnection) MayHaveRealData() bool {
-	return c.ID == AIConnectionOwn && c.Provider == LLMProviderOpenAICompatible && c.BaseURL != ""
+	switch c.ID {
+	case AIConnectionOwn:
+		return c.Provider.OwnAddress() && c.BaseURL != ""
+	case AIConnectionPlatform:
+		return c.Mark != ""
+	}
+	return false
 }
 
 // AIRealDataGrant is the permission to send one connection real data. It
-// counts for exactly this provider and address.
+// counts for exactly this provider, address and model, or for the platform's model for
+// exactly this mark; the organization never holds the platform's address.
 type AIRealDataGrant struct {
-	Provider LLMProvider `json:"provider"`
-	BaseURL  string      `json:"base_url"`
+	Provider LLMProvider `json:"provider,omitempty"`
+	BaseURL  string      `json:"base_url,omitempty"`
+	// Model is empty in a permission from before models counted. It then counts
+	// until the model changes: that write ends it.
+	Model string `json:"model,omitempty"`
+	Mark  string `json:"mark,omitempty"`
 	// Secrets: secret values may be sent too.
 	Secrets   bool       `json:"secrets,omitempty"`
 	UpdatedAt *time.Time `json:"updated_at,omitempty"`
@@ -70,10 +88,10 @@ type AIRealData struct {
 }
 
 // RealData is what the policy allows the connection. The permission counts
-// only for the provider and address it was given for.
+// only for the provider, address and model, or the mark, it was given for.
 func (p AIMaskingPolicy) RealData(c AIConnection) AIRealData {
 	g, ok := p.Connections[c.ID]
-	if !ok || !c.MayHaveRealData() || g.Provider != c.Provider || g.BaseURL != c.BaseURL {
+	if !ok || !c.MayHaveRealData() || g.Provider != c.Provider || g.BaseURL != c.BaseURL || g.Mark != c.Mark || (g.Model != "" && g.Model != c.Model) {
 		return AIRealData{}
 	}
 	return AIRealData{Allowed: true, Secrets: g.Secrets}
@@ -96,15 +114,18 @@ var ErrAIConnectionChanged = fmt.Errorf("%w: the AI connection changed; reload a
 type AIRealDataRepository interface {
 	// AllowRealData writes the permission of the organization's own
 	// connection, only while that connection is in use with the provider and
-	// address g names; otherwise ErrAIConnectionChanged. It never changes the
+	// address g names, in the settings the caller read (read is their
+	// UpdatedAt); otherwise ErrAIConnectionChanged. It never changes the
 	// choice about secret values: a permission already stored for the same
 	// provider and address keeps its own, a new one starts without. g.Secrets
 	// is not read.
-	AllowRealData(ctx context.Context, tenantID shared.ID, g AIRealDataGrant) error
+	AllowRealData(ctx context.Context, tenantID shared.ID, g AIRealDataGrant, read *time.Time) error
 	// SetRealSecrets changes only whether secret values may be sent, in a
 	// stored permission for exactly this provider and address. false: there is
-	// none (ended in the meantime), and nothing was changed.
-	SetRealSecrets(ctx context.Context, tenantID shared.ID, c AIConnection, on bool) (bool, error)
+	// none (ended in the meantime), or it is turned on and the settings are not
+	// the ones that were read any more. Nothing was changed then. Turning off
+	// does not look at read.
+	SetRealSecrets(ctx context.Context, tenantID shared.ID, c AIConnection, on bool, read *time.Time) (bool, error)
 	// StopRealData ends the permission, whatever the connection.
 	StopRealData(ctx context.Context, tenantID shared.ID) error
 }

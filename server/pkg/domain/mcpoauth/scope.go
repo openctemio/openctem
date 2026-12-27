@@ -37,8 +37,9 @@ const (
 	// and only when the organization allows it.
 	ScopeFindingsComment Scope = "mcp:findings.comment"
 	// ScopeFindingsPropose lets a proposal tool file a false-positive or
-	// accepted-risk request in the person's name (findings:write, the
-	// permission of the REST request route). The request decides nothing:
+	// accepted-risk request in the person's name (findings:write or
+	// findings:request, as the REST request route; the token carries only
+	// what the person holds). The request decides nothing:
 	// another person approves it, never the person it was filed for. Like
 	// every write scope it is only granted through an insufficient_scope
 	// challenge, and only when the organization allows it.
@@ -70,7 +71,7 @@ var catalog = map[Scope]scopeInfo{ //nolint:gochecknoglobals // fixed scope tabl
 	},
 	ScopePathsRead: {
 		perms: []permission.Permission{permission.AttackPathsRead},
-		title: "Read attack paths and exposure chains",
+		title: "Read attack paths",
 	},
 	ScopeComplianceRead: {
 		perms: []permission.Permission{permission.ComplianceFrameworksRead},
@@ -82,7 +83,7 @@ var catalog = map[Scope]scopeInfo{ //nolint:gochecknoglobals // fixed scope tabl
 		write: true,
 	},
 	ScopeFindingsPropose: {
-		perms: []permission.Permission{permission.FindingsWrite},
+		perms: []permission.Permission{permission.FindingsWrite, permission.FindingsRequest},
 		title: "Propose false positives and accepted risks, each decided by another person",
 		write: true,
 	},
@@ -177,13 +178,14 @@ func Join(scopes []Scope) string {
 }
 
 // Permissions returns the permissions the scopes stand for, sorted and
-// without duplicates. Unknown scopes contribute nothing.
+// without duplicates. Unknown scopes contribute nothing, and what a connection
+// may never carry (NeverOverMCP) is left out whatever a scope lists.
 func Permissions(scopes []Scope) []string {
 	seen := map[string]bool{}
 	out := []string{}
 	for _, s := range scopes {
 		for _, p := range catalog[s].perms {
-			if !seen[string(p)] {
+			if !seen[string(p)] && !NeverOverMCP(string(p)) {
 				seen[string(p)] = true
 				out = append(out, string(p))
 			}

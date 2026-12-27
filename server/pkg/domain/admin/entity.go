@@ -232,13 +232,17 @@ func (a *AdminUser) SetBreakGlass(on bool) error {
 func (a *AdminUser) RequirePasswordChange() { a.signIn.PasswordChangeRequired = true }
 
 // BreakGlassTestOverdue reports whether a break-glass account has not been
-// tested within BreakGlassTestInterval.
+// tested within BreakGlassTestInterval. An account that was never tested
+// counts from its creation, so a new installation has the interval to test it.
 func (a *AdminUser) BreakGlassTestOverdue(now time.Time) bool {
 	if !a.signIn.BreakGlass {
 		return false
 	}
-	t := a.signIn.BreakGlassTestedAt
-	return t == nil || now.Sub(*t) > BreakGlassTestInterval
+	since := a.createdAt
+	if t := a.signIn.BreakGlassTestedAt; t != nil {
+		since = *t
+	}
+	return now.Sub(since) > BreakGlassTestInterval
 }
 
 // =============================================================================

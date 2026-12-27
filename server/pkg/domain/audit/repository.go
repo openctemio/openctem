@@ -184,6 +184,9 @@ type Filter struct {
 	SortBy        string
 	SortOrder     string // "asc" or "desc"
 	ExcludeSystem bool   // Exclude system events
+	// Via is a parsed via filter (vialabel.ParseFilter): the entries an AI
+	// agent or an API key made. It needs TenantID.
+	Via string
 }
 
 // NewFilter creates a new empty filter.

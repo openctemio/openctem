@@ -6,6 +6,7 @@ import Link from '@/components/link'
 import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
 import { useDashboardStats } from '@/features/dashboard/hooks/use-dashboard-stats'
+import { isPartUnavailable } from '@/features/dashboard/lib/stats-parts'
 import { useFindingTypeStats } from '@/features/exposures/hooks'
 import {
   ChartCard,
@@ -35,7 +36,7 @@ function OverviewTab() {
   const { currentTenant } = useTenant()
   const tenantId = currentTenant?.id || null
   // Org-wide finding trend has no per-type variant.
-  const { stats, isLoading: dashboardLoading } = useDashboardStats(tenantId)
+  const { stats, isLoading: dashboardLoading, mutate: retryStats } = useDashboardStats(tenantId)
   const {
     stats: typeStats,
     isLoading: typeLoading,
@@ -104,6 +105,8 @@ function OverviewTab() {
 
         <ChartCard
           className={OVERVIEW_TREND_CELL}
+          unavailable={isPartUnavailable(stats, 'finding_trend')}
+          onRetry={() => void retryStats()}
           title={t('exposures.type.findingTrend', 'Finding trend')}
           description={t(
             'exposures.type.trendDescription',

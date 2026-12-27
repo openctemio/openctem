@@ -18,6 +18,7 @@ import (
 	samldom "github.com/openctemio/openctem/server/pkg/domain/samlprovider"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/ssochange"
+	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 // samlCertNoticeDays are the days-before-expiry at which owners are alerted;
@@ -35,10 +36,25 @@ type SAMLCertExpiryMailer interface {
 }
 
 type samlCertExpiryNotifier struct {
-	store  samldom.CertificateExpiryStore
+	store samldom.CertificateExpiryStore
+	ownerExpiryNotifier
+}
+
+// ownerExpiryNotifier tells an organization's active owners, in the app and by
+// e-mail, that something their sign-in depends on expires: a SAML certificate
+// or a client secret.
+type ownerExpiryNotifier struct {
 	owners SAMLCertOwners
 	inApp  SSOChangeInAppNotifier
 	mailer SAMLCertExpiryMailer
+}
+
+// expiryNotice is one notice: msg for the app, title and body in English for
+// the e-mail.
+type expiryNotice struct {
+	msg          *notificationdom.Message
+	title, body  string
+	resourceType string
 }
 
 // SetCertExpiryAlerts wires the certificate-expiry sweep: the store it reads
@@ -124,13 +140,16 @@ func (s *SAMLService) sweepCertificate(ctx context.Context, rec samldom.Certific
 	return true
 }
 
+// unnamedOrganization stands in a notice when the name cannot be read.
+const unnamedOrganization = "your organization"
+
 func (s *SAMLService) alertCertificateExpiry(ctx context.Context, tenantID shared.ID, cert *x509.Certificate, level int, now time.Time) {
 	owners, err := s.expiry.owners.ListActiveOwners(ctx, tenantID)
 	if err != nil {
 		s.logger.Error("list owners for saml certificate notice", "tenant_id", tenantID.String(), "error", err)
 		return
 	}
-	orgName := "your organization"
+	orgName := unnamedOrganization
 	if s.tenantRepo != nil {
 		if t, terr := s.tenantRepo.GetByID(ctx, tenantID); terr == nil && t != nil {
 			orgName = t.Name()
@@ -152,26 +171,32 @@ func (s *SAMLService) alertCertificateExpiry(ctx context.Context, tenantID share
 			"SAML sign-in stops working when it expires: ask the identity provider's administrator for the new certificate "+
 			"and upload it in the SAML settings before then.", orgName, date)
 	}
+	s.expiry.tell(ctx, tenantID, owners, expiryNotice{msg: msg, title: title, body: body, resourceType: "saml_provider"}, s.logger)
+}
+
+// tell sends the notice to every owner. A delivery failure is logged: the
+// next notice level comes anyway.
+func (n ownerExpiryNotifier) tell(ctx context.Context, tenantID shared.ID, owners []ssochange.OwnerContact, notice expiryNotice, log *logger.Logger) {
 	for _, o := range owners {
 		uid := o.UserID
-		if s.expiry.inApp != nil {
-			if err := s.expiry.inApp.Notify(ctx, notificationdom.NotificationParams{
+		if n.inApp != nil {
+			if err := n.inApp.Notify(ctx, notificationdom.NotificationParams{
 				TenantID:         tenantID,
 				Audience:         notificationdom.AudienceUser,
 				AudienceID:       &uid,
 				NotificationType: notificationdom.TypeSystemAlert,
-				Title:            title,
-				Body:             body,
-				Message:          msg,
+				Title:            notice.title,
+				Body:             notice.body,
+				Message:          notice.msg,
 				Severity:         notificationdom.SeverityHigh,
-				ResourceType:     "saml_provider",
+				ResourceType:     notice.resourceType,
 				URL:              weblink.SignInSingleSignOn,
 			}); err != nil {
-				s.logger.Error("notify owner of saml certificate expiry", "tenant_id", tenantID.String(), "error", err)
+				log.Error("notify owner of an expiry", "resource", notice.resourceType, "tenant_id", tenantID.String(), "error", err)
 			}
 		}
-		if s.expiry.mailer != nil && o.Email != "" {
-			s.expiry.mailer.NotifySAMLCertificateExpiry(ctx, o.Email, o.Name, title, body)
+		if n.mailer != nil && o.Email != "" {
+			n.mailer.NotifySAMLCertificateExpiry(ctx, o.Email, o.Name, notice.title, notice.body)
 		}
 	}
 }

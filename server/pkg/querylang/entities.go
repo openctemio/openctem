@@ -6,6 +6,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/assetlist"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
+	"github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
 )
@@ -138,6 +139,8 @@ var Findings = MustEntity(EntityDef{
 			Why: "findings seen only on branches that do not count as exposure are left out"},
 		{Leaf: &filterspec.Leaf{Field: "program_asset", Op: filterspec.OpEq, Values: []any{false}},
 			Why: "findings on bug-bounty program assets are left out"},
+		{Leaf: &filterspec.Leaf{Field: scope.OutOfScopeFilter, Op: filterspec.OpEq, Values: []any{scope.OutOfScopeExclude}},
+			Why: "findings of assets that are not ours, retired or archived are left out", Default: true},
 	},
 })
 
@@ -184,6 +187,8 @@ var Assets = MustEntity(EntityDef{
 			Why: "deleted assets are left out"},
 		{Leaf: &filterspec.Leaf{Field: "program_only", Op: filterspec.OpEq, Values: []any{false}},
 			Why: "bug-bounty program assets are left out"},
+		{Leaf: &filterspec.Leaf{Field: scope.OutOfScopeFilter, Op: filterspec.OpEq, Values: []any{scope.OutOfScopeExclude}},
+			Why: "assets that are not ours, retired or archived are left out", Default: true},
 	},
 })
 

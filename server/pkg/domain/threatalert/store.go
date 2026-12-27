@@ -175,6 +175,9 @@ type PlannerStore interface {
 	// eventsSince, or added to KEV since kevSince, that affect the
 	// organization.
 	ActiveWindowVulns(ctx context.Context, tenantID shared.ID, eventsSince, kevSince time.Time) ([]string, error)
+	// ImmediateInScope returns those of the alerts that are immediate within
+	// scope, with the facts of that scope, highest score first.
+	ImmediateInScope(ctx context.Context, tenantID shared.ID, scope *shared.DataScope, ids []shared.ID) ([]*Alert, error)
 	// DigestTenants lists organizations with something for the digest.
 	DigestTenants(ctx context.Context) ([]shared.ID, error)
 	// DigestSummary summarizes the alerts that changed since, counted
@@ -187,8 +190,31 @@ type PlannerStore interface {
 	DigestRecipients(ctx context.Context, tenantID shared.ID) ([]Recipient, error)
 }
 
+// View is a tab of the alert list. A viewer finds each alert they see in
+// exactly one of them.
+type View string
+
+// Views.
+const (
+	// ViewAffected: open, with a confirmed or likely host in scope.
+	ViewAffected View = "affected"
+	// ViewUnsure: open, with hosts in scope that run the product, none of a
+	// known version.
+	ViewUnsure View = "unsure"
+	// ViewClosed: resolved or not affected.
+	ViewClosed View = "closed"
+)
+
+// IsValid reports whether v is a view.
+func (v View) IsValid() bool { return v == ViewAffected || v == ViewUnsure || v == ViewClosed }
+
+// Holds reports whether an alert in state s can be in the view.
+func (v View) Holds(s State) bool { return s.IsValid() && s.IsOpen() == (v != ViewClosed) }
+
 // ListFilter narrows the alert list.
 type ListFilter struct {
+	// View keeps the alerts of one tab ("": every alert).
+	View         View
 	Level        Level
 	States       []State
 	Tier         Tier
@@ -200,8 +226,14 @@ type ListFilter struct {
 	PerPage int
 }
 
-// Summary counts the open alerts a viewer sees.
+// Summary counts the alerts a viewer sees. Affected, Unsure and Closed are the
+// tabs, whatever tab is open; the other counts are the open alerts of the open
+// view asked for (every open alert without one).
 type Summary struct {
+	Affected int `json:"affected"`
+	Unsure   int `json:"unsure"`
+	Closed   int `json:"closed"`
+
 	Open int `json:"open"`
 	// New counts the open alerts nobody triaged yet (state new).
 	New            int `json:"new"`

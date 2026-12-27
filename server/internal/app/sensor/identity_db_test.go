@@ -452,7 +452,7 @@ func TestSensorKeyUse_DoesNotChangeHealth_DB(t *testing.T) {
 	id := h.sensorWithKey(tid, crypto.HashTokenPeppered("rda_"+strings.Repeat("5c", 32), testEncryptionKey))
 	repo := postgres.NewSensorRepository(&postgres.DB{DB: h.db})
 
-	for _, health := range []string{"stale", "offline"} {
+	for _, health := range []string{"stale", "offline", "error"} {
 		h.exec(`UPDATE sensors SET health = $2, last_seen_at = NOW() - interval '1 hour' WHERE id = $1`, id.String(), health)
 		if _, err := repo.RecordKeyUse(ctx, id, net.ParseIP("198.51.100.20"), time.Now()); err != nil {
 			t.Fatal(err)

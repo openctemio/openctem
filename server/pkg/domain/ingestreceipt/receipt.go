@@ -416,12 +416,29 @@ const (
 	// stopped using (docs/architecture/source-retirement.md); nothing of
 	// it is applied.
 	OutcomeSourceRetired = "source_retired"
+	// OutcomeAddressShortened: findings stored with a shortened address (over
+	// vulnerability.MaxStoredPathBytes). A note on a stored finding, not a
+	// place it went: it is no part of the reconciliation.
+	OutcomeAddressShortened = "address_shortened"
+	// OutcomeValueShortened: findings with another value too long for its
+	// column (a rule id, a link). A note, as above.
+	OutcomeValueShortened = "value_shortened"
+	// OutcomeCompleteNotKept: findings of the two above whose complete value
+	// was too long for the source data as well. A note, as above.
+	OutcomeCompleteNotKept = "complete_value_not_kept"
 )
+
+// IsNote reports whether an outcome code only says something about findings
+// other counts hold already.
+func IsNote(code string) bool {
+	return code == OutcomeAddressShortened || code == OutcomeValueShortened || code == OutcomeCompleteNotKept
+}
 
 // AllOutcomes lists the outcome codes, in display order.
 func AllOutcomes() []string {
 	return []string{OutcomeMerged, OutcomeExposure, OutcomeSourceMitigated, OutcomeUnresolvedRef,
-		OutcomeOutOfContract, OutcomeReservedTool, OutcomeCompliancePassed, OutcomeComplianceState, OutcomeQuarantined, OutcomeSourceRetired, OutcomeSplit}
+		OutcomeOutOfContract, OutcomeReservedTool, OutcomeCompliancePassed, OutcomeComplianceState, OutcomeQuarantined, OutcomeSourceRetired, OutcomeSplit,
+		OutcomeAddressShortened, OutcomeValueShortened, OutcomeCompleteNotKept}
 }
 
 // Unaccounted is how many received findings no count and no outcome
@@ -432,6 +449,9 @@ func AllOutcomes() []string {
 func Unaccounted(received int, c Counts, outcomes map[string]int) int {
 	n := received - c.Created - c.StillDetected - c.Reopened - c.Suppressed - c.Failed - c.Skipped
 	for code, v := range outcomes {
+		if IsNote(code) {
+			continue
+		}
 		if code == OutcomeSplit {
 			n += v
 			continue

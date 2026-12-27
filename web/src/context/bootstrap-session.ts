@@ -23,6 +23,8 @@ import type { UserProfile } from '@/features/account/types/account.types'
 import type { NavPinsResponse } from '@/features/nav-pins/api/use-nav-pins'
 import type { SupportActiveList } from '@/lib/api/generated'
 import { AI_CONFIG_ENDPOINT, transformAIConfig } from '@/features/ai-triage/lib/ai-config'
+import { ASSISTANT_STATUS_URL } from '@/features/assistant/lib/status-key'
+import type { AssistantStatus } from '@/features/assistant/types'
 import type { ApiAIConfigResponse } from '@/features/ai-triage/api/ai-triage-api.types'
 import type { SlaPolicy } from '@/features/sla/api/use-sla-policies-api'
 import type { OwnershipInvitationList } from '@/features/account/api/use-ownership-invitations'
@@ -55,12 +57,16 @@ export interface BootstrapSessionData {
   announcements?: PlatformAnnouncement[]
   /** A limit or module deny applies to the organization (owners and admins). */
   limits_apply?: boolean
+  /** An administrator still has to decide about personal email (those who may). */
+  work_email_notice?: boolean
   /** The caller's sidebar pins with their live counts (GET /me/pins). */
   pins?: NavPinsResponse
   /** The active platform support grants (GET /organization/support-access/active). */
   support_access?: SupportActiveList
   /** The AI setup summary (GET /findings/ai-triage/config). */
   ai_config?: ApiAIConfigResponse
+  /** Whether the assistant can be asked (GET /assistant/status). */
+  assistant?: AssistantStatus
   /** The windows that govern the organization's assets. */
   sla?: BootstrapSla
 }
@@ -91,6 +97,12 @@ export function invalidateBootstrapSla(): Promise<unknown> {
  * without a call on every page.
  */
 export const LIMITS_APPLY_KEY = 'bootstrap:limits_apply'
+
+/**
+ * SWR key of the bootstrap's work_email_notice: read from the cache only, so
+ * the shell's personal email notice costs no request on any page.
+ */
+export const WORK_EMAIL_NOTICE_KEY = 'bootstrap:work_email_notice'
 
 /** The platform notices the announcement banner reads. */
 export const ANNOUNCEMENTS_URL = '/api/v1/announcements'
@@ -163,9 +175,11 @@ export async function seedSessionCache(data: BootstrapSessionData): Promise<void
     seed(OWNERSHIP_INVITATIONS_URL, data.ownership_invitations)
   if (Array.isArray(data.pins?.data)) seed(NAV_PINS_URL, data.pins)
   seed(LIMITS_APPLY_KEY, data.limits_apply === true)
+  seed(WORK_EMAIL_NOTICE_KEY, data.work_email_notice === true)
   if (data.support_access && Array.isArray(data.support_access.data))
     seed(tenantEndpoints.supportAccessActive(), data.support_access)
   if (data.ai_config) seed(AI_CONFIG_ENDPOINT, transformAIConfig(data.ai_config))
+  if (data.assistant) seed(ASSISTANT_STATUS_URL, data.assistant)
   seed(SLA_BOOTSTRAP_KEY, data.sla ?? null)
 
   await Promise.all(writes)

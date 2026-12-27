@@ -1,0 +1,1 @@
+DROP INDEX CONCURRENTLY IF EXISTS idx_exposure_events_tenant_out_of_scope;

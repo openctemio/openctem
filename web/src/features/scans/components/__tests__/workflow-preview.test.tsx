@@ -140,22 +140,81 @@ describe('WorkflowPreviewBody', () => {
           ...base,
           targets: {
             ...base.targets,
-            excluded_targets: 1,
+            excluded_targets: 5,
             excluded_detail: [
               {
                 target: 'old.acme.io',
                 rules: [{ kind: 'exclusion', id: 'x1', pattern: 'old.acme.io' }],
               },
+              {
+                target: 'https://app.acme.io/x/%zz',
+                rules: [
+                  {
+                    kind: 'exclusion',
+                    id: 'x2',
+                    pattern: 'https://app.acme.io/admin',
+                    path_unreadable: true,
+                  },
+                ],
+              },
+              {
+                target: '198.51.100.20',
+                rules: [
+                  {
+                    kind: 'exclusion',
+                    id: 'x3',
+                    pattern: 'vpn.acme.io',
+                    resolved_name: 'vpn.acme.io',
+                  },
+                ],
+              },
+              {
+                target: 'new.acme.io',
+                rules: [
+                  {
+                    kind: 'exclusion',
+                    id: 'x4',
+                    pattern: '*.was.acme.io',
+                    other_name: 'former',
+                    known_as: 'a.was.acme.io',
+                  },
+                ],
+              },
+              // For a reader who may not see the exclusion.
+              { target: 'newer.acme.io', rules: [{ kind: 'exclusion', other_name: 'merged' }] },
               { target: '198.51.100.0/29', cut: true, removed_addresses: 1 },
+              {
+                target: 'shop.acme.io',
+                web_only: true,
+                rules: [
+                  {
+                    kind: 'exclusion',
+                    id: 'x5',
+                    pattern: 'https://shop.acme.io:8443',
+                    other_site: true,
+                  },
+                ],
+              },
             ],
           },
         }}
       />
     )
     const list = screen.getByTestId('excluded-targets')
-    expect(list).toHaveTextContent('2 targets left out by exclusions')
+    expect(list).toHaveTextContent('6 targets left out by exclusions')
+    expect(list).toHaveTextContent('Not scanned: the path of this URL cannot be read')
+    expect(list).toHaveTextContent('Not scanned: an excluded name resolves to this address')
+    expect(list).toHaveTextContent(
+      'Not scanned: it was named a.was.acme.io before, and *.was.acme.io is excluded'
+    )
+    expect(list).toHaveTextContent('Not scanned: another name of this asset is excluded')
     expect(list).toHaveTextContent('Range scanned without 1 excluded address(es)')
     expect(list).toHaveTextContent('Matching rule not recorded')
+    expect(list).not.toHaveTextContent('shop.acme.io')
+    const web = screen.getByTestId('web-excluded-targets')
+    expect(web).toHaveTextContent('1 target left out by web tools only')
+    expect(web).toHaveTextContent('Not scanned: part of its host is excluded')
+    expect(web).toHaveTextContent('Exclusion https://shop.acme.io:8443')
     expect(screen.getByRole('link', { name: 'Exclusion old.acme.io' })).toHaveAttribute(
       'href',
       '/scope?view=out'

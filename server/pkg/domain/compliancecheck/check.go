@@ -117,6 +117,11 @@ func BenchmarkKey(name string) string {
 	return k
 }
 
+// BenchmarkNameKeys are the source-extra keys a result's benchmark name is
+// read from, first match first (the Nessus importer writes the first; other
+// producers any of them).
+var BenchmarkNameKeys = []string{"compliance-benchmark-name", "benchmark_name", "benchmark"}
+
 // Evidence is what the check saw: the actual and the expected value, the
 // scanner's message (the error of a check that could not run) and the audit
 // file it came from. Each value is bounded to MaxEvidenceValueLen characters.

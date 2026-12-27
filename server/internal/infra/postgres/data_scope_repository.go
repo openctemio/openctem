@@ -23,6 +23,31 @@ type DataScopeRepository struct {
 	db *DB
 }
 
+// personMayActSQL is the one rule for who may act without a session (a
+// schedule, a digest, a stored owner): an active member with an active
+// account, before the end of the membership, who holds a role, directly or
+// through a team. A service account may hold none by design (an AI agent
+// never does); its data scope and the platform's checks limit it. $1 is the
+// tenant, $2 the user.
+const personMayActSQL = `principal_is_active($1, $2)
+		  AND EXISTS (SELECT 1 FROM tenant_members m
+		              WHERE m.tenant_id = $1 AND m.user_id = $2 AND (m.expires_at IS NULL OR m.expires_at > now()))
+		  AND (EXISTS (SELECT 1 FROM v_user_role_grants ur WHERE ur.tenant_id = $1 AND ur.user_id = $2)
+		       OR EXISTS (SELECT 1 FROM users u WHERE u.id = $2 AND u.kind = 'service'))`
+
+// MayActNow reports whether the user may act now (personMayActSQL).
+func (r *DataScopeRepository) MayActNow(ctx context.Context, tenantID, userID shared.ID) (bool, error) {
+	return mayActNow(ctx, r.db, tenantID, userID)
+}
+
+func mayActNow(ctx context.Context, db *DB, tenantID, userID shared.ID) (bool, error) {
+	var may bool
+	if err := db.QueryRowContext(ctx, `SELECT `+personMayActSQL, tenantID.String(), userID.String()).Scan(&may); err != nil {
+		return false, fmt.Errorf("check who may act: %w", err)
+	}
+	return may, nil
+}
+
 // NewDataScopeRepository creates a DataScopeRepository.
 func NewDataScopeRepository(db *DB) *DataScopeRepository {
 	return &DataScopeRepository{db: db}
@@ -47,15 +72,54 @@ func (r *DataScopeRepository) HasFullDataRole(ctx context.Context, tenantID, use
 	return full, nil
 }
 
+// CountKeyAssets counts, per user, the live assets an API key of that user
+// reads: the user's scope rows without the assets hidden from them, which is
+// ScopeSQL for a restricted caller, and without those out of scope, which its
+// lists leave out. A user without any has no entry.
+func (r *DataScopeRepository) CountKeyAssets(ctx context.Context, tenantID shared.ID, userIDs []shared.ID) (map[shared.ID]int, error) {
+	out := make(map[shared.ID]int, len(userIDs))
+	if len(userIDs) == 0 {
+		return out, nil
+	}
+	ids := make([]string, len(userIDs))
+	for i, u := range userIDs {
+		ids[i] = u.String()
+	}
+	//nolint:gosec // G202: fixed SQL, values bound
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT uaa.user_id, count(*)
+		FROM user_accessible_assets uaa
+		JOIN assets a ON a.id = uaa.asset_id AND a.tenant_id = $1 AND a.deleted_at IS NULL
+		  AND NOT out_of_scope_hides(a.out_of_scope_kind)
+		WHERE uaa.tenant_id = $1 AND uaa.user_id = ANY($2::uuid[])
+		  AND NOT EXISTS (SELECT 1 FROM assets ph WHERE ph.id = uaa.asset_id AND `+filterspec.HiddenAssetWhereExpr("uaa.user_id", "$1")+`)
+		GROUP BY uaa.user_id`, tenantID.String(), pq.Array(ids))
+	if err != nil {
+		return nil, fmt.Errorf("count key assets: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var id string
+		var n int
+		if err := rows.Scan(&id, &n); err != nil {
+			return nil, fmt.Errorf("scan key assets: %w", err)
+		}
+		uid, err := shared.IDFromString(id)
+		if err != nil {
+			return nil, fmt.Errorf("scan key assets: %w", err)
+		}
+		out[uid] = n
+	}
+	return out, rows.Err()
+}
+
 // MayReadAssets reports whether the user is an active member with an active
 // account, before the end of their membership, and holds a role of the tenant
 // (directly or through a team) with the permission assets:read.
 func (r *DataScopeRepository) MayReadAssets(ctx context.Context, tenantID, userID shared.ID) (bool, error) {
 	var may bool
 	err := r.db.QueryRowContext(ctx, `
-		SELECT principal_is_active($1, $2)
-		  AND EXISTS (SELECT 1 FROM tenant_members m
-		              WHERE m.tenant_id = $1 AND m.user_id = $2 AND (m.expires_at IS NULL OR m.expires_at > now()))
+		SELECT `+personMayActSQL+`
 		  AND EXISTS (SELECT 1 FROM v_user_role_grants ur
 		              JOIN roles ro ON ro.id = ur.role_id AND (ro.tenant_id IS NULL OR ro.tenant_id = ur.tenant_id)
 		              JOIN role_permissions rp ON rp.role_id = ro.id
@@ -94,6 +158,85 @@ func (r *DataScopeRepository) AssetIDsInScope(ctx context.Context, tenantID, use
 			return nil, fmt.Errorf("scan in-scope asset: %w", err)
 		}
 		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+// AssetNamesInScope returns those of names that are live assets of the tenant
+// the user has a scope row for, in one query.
+func (r *DataScopeRepository) AssetNamesInScope(ctx context.Context, tenantID, userID shared.ID, names []string) ([]string, error) {
+	if len(names) == 0 {
+		return nil, nil
+	}
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT DISTINCT a.name FROM assets a
+		   JOIN user_accessible_assets ON user_accessible_assets.asset_id = a.id AND user_accessible_assets.tenant_id = a.tenant_id
+		 WHERE user_accessible_assets.user_id = $1 AND a.tenant_id = $2 AND a.deleted_at IS NULL AND a.name = ANY($3::text[])
+		   AND `+notHiddenCond("a.id", 1, 2),
+		userID.String(), tenantID.String(), pq.Array(names))
+	if err != nil {
+		return nil, fmt.Errorf("list in-scope asset names: %w", err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, fmt.Errorf("scan in-scope asset name: %w", err)
+		}
+		out = append(out, name)
+	}
+	return out, rows.Err()
+}
+
+// GroupsInScope reports whether the user has a scope row for every live asset
+// of the groups of the tenant, archived ones included.
+func (r *DataScopeRepository) GroupsInScope(ctx context.Context, tenantID, userID shared.ID, groups []string) (bool, error) {
+	var outside bool
+	err := r.db.QueryRowContext(ctx,
+		`SELECT EXISTS (
+		   SELECT 1 FROM asset_group_members m
+		     JOIN assets a ON a.id = m.asset_id AND a.tenant_id = $2 AND a.deleted_at IS NULL
+		   WHERE m.asset_group_id = ANY($3::uuid[]) AND NOT (EXISTS (
+		       SELECT 1 FROM user_accessible_assets
+		        WHERE user_accessible_assets.asset_id = a.id AND user_accessible_assets.tenant_id = a.tenant_id
+		          AND user_accessible_assets.user_id = $1)
+		     AND `+notHiddenCond("a.id", 1, 2)+`))`,
+		userID.String(), tenantID.String(), pq.Array(groups)).Scan(&outside)
+	if err != nil {
+		return false, fmt.Errorf("check group assets: %w", err)
+	}
+	return !outside, nil
+}
+
+// RunTargets returns the distinct targets of the tasks of a run of the tenant
+// (of one task, when task is set), at most limit. A task belongs to the run
+// through the scan_run_id in its payload, as in ListRunTasks.
+func (r *DataScopeRepository) RunTargets(ctx context.Context, tenantID, runID shared.ID, task *shared.ID, limit int) ([]string, error) {
+	args := []any{tenantID.String(), runID.String(), limit}
+	one := ""
+	if task != nil {
+		one = ` AND c.id = $4::uuid`
+		args = append(args, task.String())
+	}
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT DISTINCT t.target FROM commands c
+		   CROSS JOIN LATERAL jsonb_array_elements_text(CASE
+		     WHEN jsonb_typeof(c.payload->'targets') = 'array' THEN c.payload->'targets'
+		     WHEN COALESCE(c.payload->>'target', '') <> '' THEN jsonb_build_array(c.payload->>'target')
+		     ELSE '[]'::jsonb END) AS t(target)
+		 WHERE c.tenant_id = $1 AND (c.payload->>'scan_run_id') = $2::text`+one+` LIMIT $3`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list run targets: %w", err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var t string
+		if err := rows.Scan(&t); err != nil {
+			return nil, fmt.Errorf("scan run target: %w", err)
+		}
+		out = append(out, t)
 	}
 	return out, rows.Err()
 }

@@ -25,6 +25,7 @@ type ctemFacts struct {
 	// The exposure flow and intake reads.
 	byClass, bySev []dashboard.CountRow
 	outcomes       dashboard.OutcomeCounts
+	outOfScope     dashboard.OutOfScopeCounts
 	intake         []dashboard.IntakeRow
 	intakeTenants  []shared.ID
 	since          time.Time
@@ -70,6 +71,10 @@ func (f *ctemFacts) CountOpen(_ context.Context, s dashboard.ReadScope, w dashbo
 		return f.bySev, nil
 	}
 	return nil, nil
+}
+
+func (f *ctemFacts) OutOfScopeOpen(context.Context, dashboard.ReadScope) (dashboard.OutOfScopeCounts, error) {
+	return f.outOfScope, nil
 }
 
 func (f *ctemFacts) SLAWithin(_ context.Context, s dashboard.ReadScope, _ dashboard.WidgetFilter) (int64, int64, error) {

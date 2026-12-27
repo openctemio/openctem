@@ -3,6 +3,8 @@ package jira
 import (
 	"context"
 	"errors"
+	"io"
+	"net/http"
 	"testing"
 	"time"
 
@@ -126,7 +128,7 @@ func TestTestTicketingConnection_RejectsNonJiraProvider(t *testing.T) {
 		nil, nil, 60, "", nil, nil, integration.Stats{},
 		time.Now(), time.Now(), nil,
 	)
-	err := r.TestTicketingConnection(context.Background(), intg)
+	_, err := r.TestTicketingConnection(context.Background(), intg)
 	if !errors.Is(err, integration.ErrProviderNotSupported) {
 		t.Fatalf("want ErrProviderNotSupported for a non-Jira provider, got %v", err)
 	}
@@ -136,7 +138,7 @@ func TestTestTicketingConnection_MissingEmailFails(t *testing.T) {
 	r := newResolver(&stubIntegrationRepo{})
 	intg := newJiraIntegration(t, integration.StatusPending,
 		"https://acme.atlassian.net", "rawtoken", nil)
-	if err := r.TestTicketingConnection(context.Background(), intg); err == nil {
+	if _, err := r.TestTicketingConnection(context.Background(), intg); err == nil {
 		t.Fatal("an integration without an account email must not test as connected")
 	}
 }
@@ -145,7 +147,7 @@ func TestTestTicketingConnection_NoBaseURLFails(t *testing.T) {
 	r := newResolver(&stubIntegrationRepo{})
 	intg := newJiraIntegration(t, integration.StatusPending,
 		"", `{"email":"a@b.com","api_token":"t"}`, nil)
-	if err := r.TestTicketingConnection(context.Background(), intg); err == nil {
+	if _, err := r.TestTicketingConnection(context.Background(), intg); err == nil {
 		t.Fatal("an integration without a base URL must not test as connected")
 	}
 }
@@ -169,5 +171,75 @@ func TestResolveMapping_SameIntegrationAsTheClient(t *testing.T) {
 	}
 	if m.DefaultProjectKey != "GOOD" {
 		t.Fatalf("mapping came from another integration than the client: %q", m.DefaultProjectKey)
+	}
+}
+
+func TestTestTicketingConnection_ChecksLoginThenProjectRights(t *testing.T) {
+	site := jiraSite(t, func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"accountId":"5b10"}`)
+	}, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/rest/api/2/mypermissions" || r.URL.Query().Get("projectKey") != "SEC" {
+			t.Errorf("unexpected request %s", r.URL.String())
+		}
+		_, _ = io.WriteString(w, `{"permissions":{"BROWSE_PROJECTS":{"havePermission":true},"CREATE_ISSUES":{"havePermission":false},"ADD_COMMENTS":{"havePermission":true},"TRANSITION_ISSUES":{"havePermission":true}}}`)
+	})
+	defer site.Close()
+
+	r := newResolver(&stubIntegrationRepo{})
+	r.newClient = func(baseURL, email, token string) (*Client, error) {
+		return newTestClient(site.URL, site.Client()), nil
+	}
+	creds := `{"email":"a@b.com","api_token":"tok"}`
+
+	withProject := newJiraIntegration(t, integration.StatusPending, "https://acme.atlassian.net", creds,
+		map[string]any{"ticketing": map[string]any{"project_key": "SEC"}})
+	res, err := r.TestTicketingConnection(context.Background(), withProject)
+	if err != nil || len(res.MissingRights) != 1 || res.MissingRights[0] != appjira.RightCreateIssues {
+		t.Fatalf("with project: %+v err=%v", res, err)
+	}
+
+	// Jira does not answer about the rights: the login is good, the rights
+	// are not known.
+	down := jiraSite(t, func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"accountId":"5b10"}`)
+	}, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusBadGateway) })
+	defer down.Close()
+	up := r.newClient
+	r.newClient = func(string, string, string) (*Client, error) { return newTestClient(down.URL, down.Client()), nil }
+	if res, err = r.TestTicketingConnection(context.Background(), withProject); err != nil || !res.RightsNotChecked || len(res.MissingRights) != 0 {
+		t.Fatalf("rights not answered: %+v err=%v", res, err)
+	}
+	r.newClient = up
+
+	// No default project: nothing to check, no warning.
+	noProject := newJiraIntegration(t, integration.StatusPending, "https://acme.atlassian.net", creds, nil)
+	res, err = r.TestTicketingConnection(context.Background(), noProject)
+	if err != nil || len(res.MissingRights) != 0 || res.RightsNotChecked {
+		t.Fatalf("no project: %+v err=%v", res, err)
+	}
+}
+
+// A connection that waits for Jira is told apart from one that does not work,
+// and a working one is used before it.
+func TestResolve_WaitingConnection(t *testing.T) {
+	creds := `{"email":"a@b.com","api_token":"tok"}`
+	next := time.Now().Add(time.Minute)
+	waits := newJiraIntegration(t, integration.StatusPending, "https://a.atlassian.net", creds, nil)
+	waits.SetNextSyncAt(&next)
+	refused := newJiraIntegration(t, integration.StatusError, "https://b.atlassian.net", creds, nil)
+	works := newJiraIntegration(t, integration.StatusConnected, "https://c.atlassian.net", creds, nil)
+	resolve := func(list ...*integration.Integration) error {
+		_, err := newResolver(&stubIntegrationRepo{byProvider: list}).Resolve(context.Background(), shared.NewID())
+		return err
+	}
+	var w *appjira.ConnectionWaitingError
+	if err := resolve(refused, waits); !errors.As(err, &w) || w.IntegrationID != waits.ID() {
+		t.Fatalf("waiting: %v", err)
+	}
+	if err := resolve(waits, works); err != nil {
+		t.Fatalf("a working connection was not used: %v", err)
+	}
+	if err := resolve(refused); errors.As(err, &w) || !errors.Is(err, appjira.ErrNoTicketingIntegration) {
+		t.Fatalf("refused: %v", err)
 	}
 }

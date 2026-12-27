@@ -26,6 +26,13 @@ type FindingSeverityCounts struct {
 	LowExploitable      int
 }
 
+// rename is a change of the name that is not stored yet.
+type rename struct {
+	from   string
+	source ChangeSource
+	reason string
+}
+
 // Asset represents an asset entity in the domain.
 type Asset struct {
 	id                    shared.ID
@@ -33,6 +40,7 @@ type Asset struct {
 	parentID              *shared.ID // For hierarchical assets (e.g., subdomain -> domain)
 	ownerRef              string     // Raw owner hint (email, username, team); a member's email becomes a primary owner in asset_owners
 	name                  string
+	rename                rename // UpdateName since load: kept in the state history by the write
 	assetType             AssetType
 	subType               string
 	criticality           Criticality
@@ -46,8 +54,11 @@ type Asset struct {
 	findingSeverityCounts *FindingSeverityCounts
 	description           string
 	tags                  []string
-	tagChange             *tag.Change    // ChangeTags since load: written against the stored list
-	properties            map[string]any // All asset properties (merged metadata + properties)
+	tagChange             *tag.Change // ChangeTags since load: written against the stored list
+	// expected is what the stored row must still hold when this copy is
+	// written (ExpectStored).
+	expected   map[string]string
+	properties map[string]any // All asset properties (merged metadata + properties)
 
 	// External provider info
 	provider       Provider
@@ -105,6 +116,11 @@ type Asset struct {
 	// (e.g. "known to be offline for rack migration this month").
 	lifecyclePausedUntil *time.Time
 	manualStatusOverride bool
+
+	// Why the asset is out of scope (a scope.OutOfScopeKind, empty in scope)
+	// and whether that hides it, as read from storage; a save never writes them.
+	outOfScopeKind string
+	outOfScope     bool
 }
 
 // MaxNameLength is the longest asset name, in characters, that can be stored:
@@ -421,6 +437,17 @@ func (a *Asset) SetRiskFreshness(scoredAt *time.Time, pending bool) {
 	a.riskScorePending = pending
 }
 
+// OutOfScope returns why the asset is out of scope (a scope.OutOfScopeKind,
+// empty in scope) and whether that hides it from default lists and figures.
+func (a *Asset) OutOfScope() (kind string, hidden bool) {
+	return a.outOfScopeKind, a.outOfScope
+}
+
+// SetOutOfScope sets the stored out-of-scope flag as read from storage.
+func (a *Asset) SetOutOfScope(kind string, hidden bool) {
+	a.outOfScopeKind, a.outOfScope = kind, hidden
+}
+
 // FindingCount returns the number of findings for this asset.
 func (a *Asset) FindingCount() int {
 	return a.findingCount
@@ -482,9 +509,28 @@ func (a *Asset) UpdateName(name string) error {
 	}
 	// Store old name as alias
 	a.addAlias(a.name)
+	if a.rename.from == "" {
+		a.rename.from = a.name
+	}
 	a.name = name
 	a.updatedAt = time.Now().UTC()
 	return nil
+}
+
+// SetRenameCause says who renamed the asset and why, for the state history row
+// that is written with the new name.
+func (a *Asset) SetRenameCause(source ChangeSource, reason string) {
+	a.rename.source, a.rename.reason = source, reason
+}
+
+// Renamed returns the name the asset had when it was loaded, empty when
+// UpdateName did not change it, with the cause (system when none was set).
+func (a *Asset) Renamed() (from string, source ChangeSource, reason string) {
+	source = a.rename.source
+	if source == "" {
+		source = ChangeSourceSystem
+	}
+	return a.rename.from, source, a.rename.reason
 }
 
 // addAlias stores an old name for search compatibility.

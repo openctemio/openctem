@@ -27,6 +27,8 @@ type ApprovalQueueInput struct {
 	PerPage int
 	// CanApprove: the caller holds findings:approve.
 	CanApprove bool
+	// Via is a parsed via filter (vialabel.ParseFilter).
+	Via string
 }
 
 // ListApprovalQueue lists one personal queue of the caller, in their data
@@ -43,7 +45,7 @@ func (s *VulnerabilityService) ListApprovalQueue(ctx context.Context, in Approva
 		return vulnerability.ApprovalPage{}, fmt.Errorf("%w: a personal queue needs a signed-in person", shared.ErrValidation)
 	}
 	return s.listApprovals(ctx, in.TenantID, in.Status, in.Page, in.PerPage, vulnerability.ApprovalFilter{
-		Queue: q, CallerID: &caller, CallerCanApprove: in.CanApprove,
+		Queue: q, CallerID: &caller, CallerCanApprove: in.CanApprove, Via: in.Via,
 	})
 }
 

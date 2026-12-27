@@ -556,6 +556,7 @@ export function AddRelationshipDialog({
                 <>
                   <div className="flex items-center gap-2">
                     <Input
+                      role="searchbox"
                       placeholder={t(
                         'assets.relationshipAdd.searchPlaceholder',
                         'Search assets by name…'

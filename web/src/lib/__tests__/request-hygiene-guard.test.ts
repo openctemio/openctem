@@ -85,7 +85,15 @@ const POLLING_BASELINE: Record<string, number> = {
   // refreshes every 2 s only while a feed runs or right after a sync request,
   // otherwise once a minute.
   'console/features/admin-console/api/use-system.ts': 1,
+  // An AI check runs in the background for hours and no event announces its
+  // steps: one check is asked every 5 s only while it works, every 30 s while
+  // it waits, never once it has ended; the list every 30 s.
+  'features/ai-checks/api/use-ai-checks.ts': 2,
   'features/ai-triage/hooks/use-ai-triage.ts': 1,
+  // Scans, deadlines and rules write entries that no event announces: the
+  // first page is read once a minute, only while the panel is open, the tab is
+  // visible and no event made it read; a refused answer ends it.
+  'features/findings/hooks/use-finding-activity-feed.ts': 1,
   // Data freshness is judged by a server check every 10 minutes that no event
   // announces: an open page asks again every 5 minutes, one shared request.
   'console/features/admin-console/components/feed-freshness-banner.tsx': 1,
@@ -94,6 +102,9 @@ const POLLING_BASELINE: Record<string, number> = {
   // announces: one read when the next snapshot is due (at least 30 s apart),
   // every 15 s only while the first build runs.
   'features/dashboards/api/widget-data.ts': 1,
+  // A scope change is applied in the background and no event announces its
+  // end: asked every 3 s only while one is being applied (about a minute).
+  'features/scope/components/scope-change-chip.tsx': 1,
   'features/ci-runners/api/use-ci.ts': 1,
   // Runs and refused exchanges are polled only while the CI setup dialog
   // waits for a first run (10 s, the dialog open): neither is pushed as an
@@ -128,7 +139,7 @@ const POLLING_BASELINE: Record<string, number> = {
   'features/sensors/components/sensor-detail-sheet.tsx': 1,
   'features/sensors/components/sensor-install-flow.tsx': 1,
   // Add sensor: the approved sensor's first heartbeat, stops once it is seen.
-  'features/sensors/components/sensor-onboarding-panel.tsx': 1,
+  'features/sensors/components/sensor-install-result.tsx': 1,
   'lib/api/hooks.ts': 1,
   'lib/api/scan-workflow-hooks.ts': 1,
   'lib/api/security-hooks.ts': 1,

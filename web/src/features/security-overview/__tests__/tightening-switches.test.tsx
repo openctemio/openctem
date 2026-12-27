@@ -33,7 +33,7 @@ describe('TighteningSwitches', () => {
     )
     expect(screen.getByText('1 is tightened.', { exact: false })).toBeInTheDocument()
     expect(screen.getByTestId('switch-state-findings.fp_level')).toHaveTextContent(
-      'Tightened: always'
+      'Tightened: for every finding'
     )
     expect(screen.getByTestId('switch-state-scanning.scan_approval')).toHaveTextContent(
       'Default: off'
@@ -43,6 +43,56 @@ describe('TighteningSwitches', () => {
     expect(
       screen.getByRole('link', { name: 'Change: False positives need a second person' })
     ).toHaveAttribute('href', '/settings/approvals')
+  })
+
+  it('recommends proof for critical findings only while a note is enough', () => {
+    const proof = (state: string, tightened: boolean) => (
+      <TighteningSwitches
+        switches={[
+          { id: 'findings.proof_to_close', group: 'findings', state, tightened, link: '/settings' },
+          { id: 'findings.fp_level', group: 'findings', state: 'off', tightened: false, link: '/' },
+        ]}
+      />
+    )
+    const { rerender } = render(proof('none', false))
+    expect(screen.getAllByText(/We recommend/)).toHaveLength(1)
+    rerender(proof('every', true))
+    expect(screen.queryByText(/We recommend/)).toBeNull()
+    expect(screen.getByTestId('switch-state-findings.proof_to_close')).toHaveTextContent(
+      'Tightened: for every finding'
+    )
+  })
+
+  it('says when the platform sets the value, and offers no change', () => {
+    render(
+      <TighteningSwitches
+        switches={[
+          {
+            id: 'scanning.scan_approval',
+            group: 'scanning',
+            state: 'strict',
+            tightened: true,
+            source: 'platform',
+            link: '/settings/scanning/scan-approval',
+          },
+          {
+            id: 'sensors.results_quarantine',
+            group: 'sensors',
+            state: 'default',
+            tightened: false,
+            link: '/sensors',
+          },
+        ]}
+      />
+    )
+    expect(screen.getByTestId('switch-state-scanning.scan_approval')).toHaveTextContent(
+      'Set by the platform: strict'
+    )
+    expect(screen.getByRole('link', { name: 'View: Scan approval' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Change: Scan approval' })).toBeNull()
+    expect(screen.getByTestId('switch-state-sensors.results_quarantine')).not.toHaveTextContent(
+      'default'
+    )
   })
 
   it('renders nothing without switches', () => {

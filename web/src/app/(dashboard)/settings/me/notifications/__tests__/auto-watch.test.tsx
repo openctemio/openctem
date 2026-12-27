@@ -52,3 +52,21 @@ describe('notification preferences: watching', () => {
     expect(screen.getByRole('switch', { name: 'Watch what I take part in' })).toBeChecked()
   })
 })
+
+describe('notification preferences: email about my work', () => {
+  const name = 'Email me about my work'
+  it('is on by default and saves off', async () => {
+    render(<NotificationsSettingsPage />)
+    const sw = screen.getByRole('switch', { name })
+    expect(sw).toBeChecked()
+    await userEvent.click(sw)
+    await userEvent.click(screen.getByRole('button', { name: /save changes/i }))
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ work_email: false }))
+  })
+
+  it('shows a saved off', () => {
+    prefs.work_email = false
+    render(<NotificationsSettingsPage />)
+    expect(screen.getByRole('switch', { name })).not.toBeChecked()
+  })
+})

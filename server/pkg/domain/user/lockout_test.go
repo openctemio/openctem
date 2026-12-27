@@ -5,9 +5,8 @@ import (
 	"time"
 )
 
-// Every failed attempt counts, including those made while the account is
-// already locked, and each further run of maxAttempts failures doubles the
-// lock, up to MaxLockoutDuration (research/189 B1a-1).
+// Each further run of maxAttempts failures doubles the lock, up to
+// MaxLockoutDuration.
 func TestLockoutAfter_BacksOff(t *testing.T) {
 	const base = 15 * time.Minute
 	cases := []struct {
@@ -33,25 +32,26 @@ func TestLockoutAfter_BacksOff(t *testing.T) {
 	}
 }
 
-func TestRecordFailedLogin_CountsDuringLockAndBacksOff(t *testing.T) {
+func TestRecordFailedLogin_BacksOffAndIgnoresTriesDuringALock(t *testing.T) {
 	u := &User{}
+	failure := FailedLogin{MaxAttempts: 5, Lockout: 15 * time.Minute}
 	for range 5 {
-		u.RecordFailedLogin(5, 15*time.Minute)
+		u.RecordFailedLogin(failure)
 	}
 	if !u.IsLocked() {
 		t.Fatal("not locked after 5 failures")
 	}
 	first := *u.LockedUntil()
-	for range 4 {
-		u.RecordFailedLogin(5, 15*time.Minute)
+	for range 10 {
+		u.RecordFailedLogin(FailedLogin{MaxAttempts: 5, Lockout: 15 * time.Minute, DuringLock: true})
 	}
-	if u.FailedLoginAttempts() != 9 {
-		t.Fatalf("attempts during the lock not counted: %d", u.FailedLoginAttempts())
+	if u.FailedLoginAttempts() != 5 || !u.LockedUntil().Equal(first) {
+		t.Fatalf("tries during the lock changed it: %d, %v", u.FailedLoginAttempts(), u.LockedUntil())
 	}
-	if !u.LockedUntil().Equal(first) {
-		t.Fatal("the lock moved before the next run of failures")
+	// Parallel tries that were checked while the account was open.
+	for range 5 {
+		u.RecordFailedLogin(failure)
 	}
-	u.RecordFailedLogin(5, 15*time.Minute)
 	if d := time.Until(*u.LockedUntil()); d < 29*time.Minute || d > 31*time.Minute {
 		t.Fatalf("after 10 failures the lock is %v, want about 30m", d)
 	}

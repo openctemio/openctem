@@ -62,6 +62,7 @@ type Repositories struct {
 	SeverityRequest  *postgres.SeverityRequestRepository
 	AssetRiskRequest *postgres.AssetRiskRequestRepository
 	FindingActivity  *postgres.FindingActivityRepository
+	ViaLabel         *postgres.ViaLabelRepository
 	AITriage         *postgres.AITriageRepository              // AI-powered vulnerability triage
 	AITriageBudget   *postgres.AITriageBudgetRepository        // Per-tenant LLM token budget (RFC-008)
 	TenantAISettings *postgres.TenantAISettingsRepository      // Organizations' AI settings (consent, source, own provider)
@@ -125,6 +126,7 @@ type Repositories struct {
 	ImportMapping             *postgres.ImportMappingRepository
 	TicketCreatePolicy        *postgres.TicketCreatePolicyRepository
 	TicketingSyncSettings     *postgres.TicketingSyncSettingsRepository
+	ConnectionStatus          *postgres.ConnectionStatusRepository
 	JiraChanges               *postgres.JiraChangeRepository
 	TicketRoute               *postgres.TicketRouteRepository
 	FindingRemediationKey     *postgres.FindingRemediationKeyRepository
@@ -140,6 +142,8 @@ type Repositories struct {
 	Outbox                     *postgres.OutboxRepository
 	OutboxEvent                *postgres.OutboxEventRepository
 	Notification               *postgres.NotificationRepository
+	// WorkMail queues e-mail about people's own work.
+	WorkMail *postgres.WorkMailRepository
 
 	// Sensors & Commands
 	Sensor       *postgres.SensorRepository
@@ -272,6 +276,8 @@ type Repositories struct {
 	// UserMFA holds user two-factor state (TOTP secret, recovery codes,
 	// login challenges).
 	UserMFA *postgres.UserMFARepository
+	// MFAAccess finds and ends access that does not meet a two-factor rule.
+	MFAAccess *postgres.MFAAccessRepository
 
 	// Admin (Platform Admin)
 	Admin        *postgres.AdminRepository
@@ -482,6 +488,7 @@ func newRepositories(db *postgres.DB) *Repositories {
 		SeverityRequest:  postgres.NewSeverityRequestRepository(db),
 		AssetRiskRequest: postgres.NewAssetRiskRequestRepository(db),
 		FindingActivity:  postgres.NewFindingActivityRepository(db),
+		ViaLabel:         postgres.NewViaLabelRepository(db),
 		AITriage:         postgres.NewAITriageRepository(db),       // AI-powered vulnerability triage
 		AITriageBudget:   postgres.NewAITriageBudgetRepository(db), // RFC-008 monthly LLM token budget
 		TenantAISettings: postgres.NewTenantAISettingsRepository(db),
@@ -546,6 +553,7 @@ func newRepositories(db *postgres.DB) *Repositories {
 		ImportMapping:             postgres.NewImportMappingRepository(db),
 		TicketCreatePolicy:        postgres.NewTicketCreatePolicyRepository(db),
 		TicketingSyncSettings:     postgres.NewTicketingSyncSettingsRepository(db),
+		ConnectionStatus:          postgres.NewConnectionStatusRepository(db),
 		JiraChanges:               postgres.NewJiraChangeRepository(db),
 		TicketRoute:               postgres.NewTicketRouteRepository(db),
 		FindingRemediationKey:     postgres.NewFindingRemediationKeyRepository(db),
@@ -560,6 +568,7 @@ func newRepositories(db *postgres.DB) *Repositories {
 		Outbox:       postgres.NewOutboxRepository(db),
 		OutboxEvent:  postgres.NewOutboxEventRepository(db),
 		Notification: postgres.NewNotificationRepository(db),
+		WorkMail:     postgres.NewWorkMailRepository(db),
 
 		// Sensors & Commands
 		Sensor:                 postgres.NewSensorRepository(db),
@@ -655,6 +664,7 @@ func newRepositories(db *postgres.DB) *Repositories {
 		Session:      postgres.NewSessionRepository(db.DB),
 		RefreshToken: postgres.NewRefreshTokenRepository(db.DB),
 		UserMFA:      postgres.NewUserMFARepository(db),
+		MFAAccess:    postgres.NewMFAAccessRepository(db),
 
 		// Admin (Platform Admin)
 		Admin:              postgres.NewAdminRepository(db),

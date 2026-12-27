@@ -110,12 +110,12 @@ func TestInventoryHealth_FactsFiguresScopeAndIsolation(t *testing.T) {
 		tenant, asset string
 		fields, links []string
 	}{
-		{tenant, h1, []string{"owner", "environment", "criticality"}, nil},
+		{tenant, h1, []string{"owner", "criticality"}, nil},
 		{tenant, h2, []string{"owner"}, nil},
 		{tenant, inactive, nil, nil},
 		{tenant, p1, nil, []string{"address"}},
 		{tenant, p2, nil, nil},
-		{other, oh, []string{"owner", "environment", "criticality"}, nil},
+		{other, oh, []string{"owner", "criticality"}, nil},
 		{other, op, nil, []string{"address"}},
 	} {
 		f, l, err := repo.FactsOf(context.Background(), c.tenant, c.asset)
@@ -174,7 +174,7 @@ func TestInventoryHealth_FactsFiguresScopeAndIsolation(t *testing.T) {
 	}
 
 	// A fixed asset leaves the list at once, before the next refresh.
-	h.exec(`UPDATE assets SET environment = 'production', criticality = 'high' WHERE id = $1`, h1)
+	h.exec(`UPDATE assets SET criticality = 'high' WHERE id = $1`, h1)
 	h.exec(`INSERT INTO asset_owners (asset_id, user_id, ownership_type) VALUES ($1, $2, 'primary')`, h1, h.owner.String())
 	if got := h.listIDs(h.owner, true, details); slices.Contains(got, h1) {
 		t.Errorf("fixed asset still listed before the refresh: %v", got)

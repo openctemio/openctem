@@ -30,13 +30,17 @@ import (
 
 const testSecret = "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"
 
-type fakeStepUp struct{ ok bool }
+type fakeStepUp struct {
+	ok     bool
+	opened int // step-up windows opened by an accepted proof
+}
 
-func (f *fakeStepUp) VerifyStepUp(context.Context, string, string, authapp.StepUpProof) error {
+func (f *fakeStepUp) VerifySessionStepUp(context.Context, string, string, authapp.StepUpProof) (bool, error) {
 	if f.ok {
-		return nil
+		f.opened++
+		return true, nil
 	}
-	return authapp.ErrStepUpFailed
+	return false, authapp.ErrStepUpFailed
 }
 
 func (f *fakeStepUp) StepUpMethodFor(context.Context, string) (authapp.StepUpMethod, error) {

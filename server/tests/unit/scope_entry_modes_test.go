@@ -129,6 +129,7 @@ func exclusionService(t *testing.T, m scangov.Mode) (*scope.Service, *mockExclus
 	t.Helper()
 	tr, er := newMockTargetRepo(), newMockExclusionRepo()
 	svc := scope.NewService(tr, er, newMockAssetRepo(), logger.NewNop())
+	svc.SetCoverage(nil, fixedScope{})
 	svc.SetStepUpGate(passGate{})
 	svc.SetGovernance(fixedMode{m})
 	return svc, er
@@ -175,7 +176,7 @@ func TestScopeModes_ExclusionsWithoutReview(t *testing.T) {
 			if _, err := svc.DeactivateExclusion(ctx, e.ID().String(), tid.String(), creator); err != nil {
 				t.Fatalf("creator deactivating: %v", err)
 			}
-			if _, err := svc.ActivateExclusion(ctx, e.ID().String(), tid.String(), ""); err != nil {
+			if _, err := svc.ActivateExclusion(ctx, e.ID().String(), tid.String(), "", false); err != nil {
 				t.Fatalf("activating again: %v", err)
 			}
 			if err := svc.DeleteExclusion(ctx, e.ID().String(), tid.String(), creator); err != nil {
@@ -199,10 +200,10 @@ func TestScopeModes_ExclusionsStrictKeepsReview(t *testing.T) {
 			if !e.IsPending() || e.IsApproved() {
 				t.Fatalf("strict new exclusion: status %s approved %v, want pending", e.Status(), e.IsApproved())
 			}
-			if _, err := svc.ApproveExclusion(ctx, e.ID().String(), tid.String(), "member1"); !errors.Is(err, scopedom.ErrExclusionSelfApproval) {
+			if _, err := svc.ApproveExclusion(ctx, e.ID().String(), tid.String(), "member1", false); !errors.Is(err, scopedom.ErrExclusionSelfApproval) {
 				t.Fatalf("self approval: %v", err)
 			}
-			if _, err := svc.ApproveExclusion(ctx, e.ID().String(), tid.String(), "approver2"); err != nil {
+			if _, err := svc.ApproveExclusion(ctx, e.ID().String(), tid.String(), "approver2", false); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := svc.DeactivateExclusion(ctx, e.ID().String(), tid.String(), scopedom.Reviewer{UserID: "member1"}); !errors.Is(err, scopedom.ErrExclusionReduceNeedsApprover) {
@@ -235,7 +236,7 @@ func TestScopeModes_PendingExclusionFromStrictStaysReviewable(t *testing.T) {
 	if err != nil || !got.IsPending() {
 		t.Fatalf("after the switch: %v pending %v", err, got != nil && got.IsPending())
 	}
-	if _, err := svc.ApproveExclusion(ctx, e.ID().String(), tid.String(), "approver2"); err != nil {
+	if _, err := svc.ApproveExclusion(ctx, e.ID().String(), tid.String(), "approver2", false); err != nil {
 		t.Fatalf("approving a left-over pending exclusion: %v", err)
 	}
 }

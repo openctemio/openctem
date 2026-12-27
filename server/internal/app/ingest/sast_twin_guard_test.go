@@ -70,11 +70,14 @@ func storedCopy(t *testing.T, asset shared.ID, ordinal int, s vulnerability.Stor
 func runTwinGuard(t *testing.T, repo *twinStateRepo, coverage ctis.CoverageType, items []twinItem) []int {
 	t.Helper()
 	p := NewFindingProcessor(repo, nil, nil, logger.NewNop())
-	guardSASTTwinsOf(context.Background(), p, shared.NewID(), coverage, items,
+	_, err := guardSASTTwinsOf(context.Background(), p, shared.NewID(), coverage, items,
 		func(it *twinItem) (shared.ID, *ctis.Finding, *vulnerability.IdentityKey) {
 			return it.asset, &it.f, it.key
 		},
 		func(it *twinItem, k vulnerability.IdentityKey, _ []string) { it.key = &k })
+	if err != nil {
+		t.Fatal(err)
+	}
 	out := make([]int, len(items))
 	for i, it := range items {
 		out[i], _ = strconv.Atoi(it.key.Field("occurrence"))
@@ -133,11 +136,16 @@ func TestGuardSASTTwins(t *testing.T) {
 	}
 }
 
-func TestGuardSASTTwins_LookupFailureKeepsNaturalKeys(t *testing.T) {
-	asset := shared.NewID()
-	got := runTwinGuard(t, &twinStateRepo{err: errors.New("db down")}, ctis.CoverageIncremental, twinItems(t, asset, 4, 8))
-	if got[0] != 0 || got[1] != 1 {
-		t.Fatalf("occurrences = %v, want the natural 0, 1", got)
+func TestGuardSASTTwins_LookupFailureIsAnError(t *testing.T) {
+	asset, down := shared.NewID(), errors.New("db down")
+	p := NewFindingProcessor(&twinStateRepo{err: down}, nil, nil, logger.NewNop())
+	_, err := guardSASTTwinsOf(context.Background(), p, shared.NewID(), ctis.CoverageIncremental, twinItems(t, asset, 4, 8),
+		func(it *twinItem) (shared.ID, *ctis.Finding, *vulnerability.IdentityKey) {
+			return it.asset, &it.f, it.key
+		},
+		func(*twinItem, vulnerability.IdentityKey, []string) { t.Error("a key was changed") })
+	if !errors.Is(err, down) {
+		t.Errorf("err = %v, want the lookup's", err)
 	}
 }
 

@@ -137,6 +137,12 @@ func (c *AzureClient) GetUser(ctx context.Context) (*User, error) {
 		return nil, fmt.Errorf("failed to decode response: %w", err)
 	}
 
+	// A public organization answers 200 to anyone. An empty identity or the
+	// all-zero anonymous id means nobody is signed in: not a working login.
+	if id := strings.TrimSpace(connData.AuthenticatedUser.ID); id == "" || strings.Trim(id, "0-") == "" {
+		return nil, ErrAuthFailed.Wrap(fmt.Errorf("the answer names no signed-in user"))
+	}
+
 	return &User{
 		ID:       connData.AuthenticatedUser.ID,
 		Username: connData.AuthenticatedUser.UniqueName,
@@ -358,6 +364,9 @@ func (c *AzureClient) GetRepository(ctx context.Context, fullName string) (*Repo
 }
 
 func (c *AzureClient) getRepositoryInProject(ctx context.Context, org, project, repoName string) (*Repository, error) {
+	if _, err := repoRef(project, repoName); err != nil {
+		return nil, err
+	}
 	apiURL := fmt.Sprintf("%s/%s/%s/_apis/git/repositories/%s?api-version=7.0",
 		c.baseURL, url.PathEscape(org), url.PathEscape(project), url.PathEscape(repoName))
 

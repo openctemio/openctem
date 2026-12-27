@@ -82,13 +82,14 @@ log. A row is about 250 bytes per host and up to about 30 KB per task with a ful
 | `GET /api/v1/scan-runs/{id}/log` | `scans:read`, scans module | The run's tasks and a page of host rows, most requests first (`limit` at most 1000, `offset`). |
 | `GET /api/v1/scan-runs/lookup?q=&from=&to=` | `scans:read`, scans module | "Was this us?": the tasks that sent requests to one host or address, or whose traffic left from that address, in the window (default 7 days, at most 90; at most 100 matches of each kind). |
 
-A lookup answers one of three things (`answer`):
+A lookup answers one of four things (`answer`), and also answers for hosts that did not respond:
 
 | `answer` | When |
 |---|---|
 | `yes` | At least one task matches. |
-| `no` | No task matches, and every task that could contact a target and ran in the window is fully recorded and visible to the caller. |
-| `not_recorded` | No task matches, but one could have. |
+| `likely` | "Probably us": a scan job for this host ran at that time, and no connection was recorded. The job, its sensor and the sensor's address are listed. |
+| `no` | No task matches, every task that could contact a target and ran in the window is fully recorded and visible to the caller, and none had the host among its targets. |
+| `not_recorded` | No task matches, but one could have; or the host is outside the caller's data scope (`limited`). |
 
 A task "has no full run log" (`unrecorded_tasks`) when a sensor took it and it has none (a run from
 before this feature, an older sensor, a task still running, failed or timed out), when its log names
@@ -100,12 +101,58 @@ own address is not known (a platform sensor, a proxy without a verified exit). T
 catalog does not know does. `limited` says tasks about findings were left out for this caller. A
 run's own read carries the same `unrecorded_tasks`.
 
+A run log names the hosts a connection reached. A host that did not respond is known from the job's own
+target list: the host, an address, a range, a wildcard, or a name the inventory resolves to the address. A
+job counts from when a sensor took it to its end, or to now while it runs; failed and canceled jobs count
+too, a job no sensor took does not. `unplaced_tasks` counts jobs whose list cannot be read, names a parent domain of the host, or names only
+addresses where the question names a host (or the reverse) with nothing that links the two; the answer is
+then never `no`. A job without a run log shows the sensor's address only when the organization has no proxy
+pools; otherwise the route is `unknown`, never guessed.
+
+A job that a sensor took and gave back to the queue (a lost lease, a restart, a closed scan window) keeps no
+times of that sensor and no record of what it sent. If it may have been taken in the window it counts in
+`unrecorded_tasks`, and in `unplaced_tasks` when its targets may hold the host, so the answer is
+`not_recorded` until a match is found. A sensor that refused the job did not start it, so a refusal does not
+count, except for one that its owner stopped while it ran (`kill_switch`) or whose rule is not known. A run's
+own read does not count jobs given back.
+
+One lookup reads the targets of the newest jobs first and stops after 200,000 targets or 10 seconds. Then
+`incomplete` is true and the answer is never `no`; a shorter time is read in full. It is also true when a job was
+removed during the lookup. `unplaced_tasks` depends on
+the host asked about, so it leaves out tasks about findings for a caller who may not see them.
+
 The count reads one organization's tasks by when they ended (`idx_commands_run_log_coverage`).
+
+The lookup answers several questions of one caller in one read (`runlog.Service.LookupMany`, up to 500, in their
+order, with the newest match of each kind and the number found). The times asked about may cover at most 90
+days together. This is a sum: overlapping times count once and the time between them does not count, so questions
+may be months apart. The read of the jobs still covers the whole span with the time between; when it holds more
+jobs than one lookup reads, every answer without a match is `not_recorded` with `incomplete`. The route asks one
+question with the same code, so both answer alike:
+
+1. The jobs of the whole span, from the earliest to the latest time asked about, without their targets: one read
+   of the newest 200,000 jobs, in at most 5 seconds. `runlog.WindowJob` decides for each question which of them
+   were in its window and how completely they are recorded.
+2. The recorded matches of all questions: one read by host or address, one by source address. They are read after
+   the jobs: a run log saved in between is then a match, never a recorded job without one.
+3. The targets of the jobs that a question without a match still needs, newest first. `runlog.Matcher` looks each
+   target up among all questions instead of comparing it with each.
+
+At most four lookups run at one time in one API process, two of one organization, as each may hold the jobs of its
+span in memory. One more is not queued: the route answers 429 with `Retry-After` and `details.reason`
+`lookups_running`. The page then keeps loading and asks again at that time, at most three times, before it says that
+many lookups are running and offers Retry.
+
+The limits of one lookup (200,000 targets, 10 seconds) hold for all questions together. When only targets were
+left unread, just the questions whose window has such a job become `incomplete`: without a match the answer is then
+`not_recorded`, which means "not checked in full", never `no`.
 
 - Another organization's run is not found; a lookup only ever reads the caller's organization.
 - Tasks about a finding (retests, validation) follow the runs list: they are left out of a lookup for
   a caller without `findings:read` or with a restricted data scope, and a run about a finding is
-  read under the finding's rules.
+  read under the finding's rules, its pentest campaign included.
+- A caller with a limited data scope sees host rows and lookups only for hosts in their scope
+  ([target names in scans and runs](scan-run-names.md)).
 - The lookup takes one host name or one IP address; no wildcard, prefix or pattern search.
 - Every sensor-reported value is shown as text.
 

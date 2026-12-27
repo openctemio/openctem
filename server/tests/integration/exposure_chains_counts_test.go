@@ -49,21 +49,19 @@ func TestKEVCriticalCountsByAsset(t *testing.T) {
 	insert(assetB, "low", "new", false, "b-low-1")
 
 	repo := postgres.NewFindingRepository(&postgres.DB{DB: db})
-	kev, critical, err := repo.KEVCriticalCountsByAsset(ctx, tenant)
+	counts, err := repo.KEVCriticalCountsByAsset(ctx, tenant)
 	if err != nil {
 		t.Fatalf("KEVCriticalCountsByAsset: %v", err)
 	}
 
-	if kev[assetA.String()] != 2 {
-		t.Errorf("asset A KEV: expected 2 (new + fix_applied), got %d", kev[assetA.String()])
+	a := counts[assetA.String()]
+	if a.KEV != 2 || a.SharedKEV != 2 {
+		t.Errorf("asset A KEV: expected 2 (new + fix_applied), got %d (shared %d)", a.KEV, a.SharedKEV)
 	}
-	if critical[assetA.String()] != 1 {
-		t.Errorf("asset A critical (open only): expected 1, got %d", critical[assetA.String()])
+	if a.Critical != 1 || a.SharedCritical != 1 {
+		t.Errorf("asset A critical (open only): expected 1, got %d (shared %d)", a.Critical, a.SharedCritical)
 	}
-	if _, ok := kev[assetB.String()]; ok {
-		t.Errorf("asset B should not appear in KEV map (no KEV findings)")
-	}
-	if _, ok := critical[assetB.String()]; ok {
-		t.Errorf("asset B should not appear in critical map (only a low finding)")
+	if n, ok := counts[assetB.String()]; ok {
+		t.Errorf("asset B should not appear (only a low finding): %+v", n)
 	}
 }

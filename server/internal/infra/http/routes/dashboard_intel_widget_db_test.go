@@ -70,16 +70,21 @@ func newIntelEnv(t *testing.T) *intelEnv {
 	registerEmergingThreatRoutes(h.router, et, Middleware(h.dsAuth), nil, e.gate.RequireModule(module.ModuleThreatIntel))
 
 	ten := h.tenant.String()
-	alert := func(tenant, asset, vuln, level, state string) {
+	alertOf := func(tenant, asset, vuln, level, state, kind string) {
 		id := shared.NewID().String()
 		h.exec(`INSERT INTO threat_alerts (id, tenant_id, vuln_id, level, tier, ets, state) VALUES ($1, $2, $3, $4, 'confirmed', 70, $5)`,
 			id, tenant, vuln, level, state)
-		h.exec(`INSERT INTO threat_alert_assets (tenant_id, alert_id, asset_id, match_kind) VALUES ($1, $2, $3, 'confirmed')`, tenant, id, asset)
+		h.exec(`INSERT INTO threat_alert_assets (tenant_id, alert_id, asset_id, match_kind) VALUES ($1, $2, $3, $4)`, tenant, id, asset, kind)
+	}
+	alert := func(tenant, asset, vuln, level, state string) {
+		alertOf(tenant, asset, vuln, level, state, "confirmed")
 	}
 	alert(ten, h.assetA.String(), "CVE-2026-0001", "immediate", "new")
 	alert(ten, h.assetA.String(), "CVE-2026-0002", "listed", "resolved")
 	alert(ten, h.assetB.String(), "CVE-2026-0003", "digest", "acknowledged")
 	alert(ten, h.assetB.String(), "CVE-2026-0004", "immediate", "remediating")
+	// Only a host of unknown version: counted as "can't tell", not by level.
+	alertOf(ten, h.assetB.String(), "CVE-2026-0005", "digest", "new", "possible")
 	otherAsset := shared.NewID().String()
 	h.exec(`INSERT INTO assets (id, tenant_id, name, asset_type, exposure, criticality) VALUES ($1, $2, 'intel other', 'host', 'public', 'high')`,
 		otherAsset, e.otherTenant.String())
@@ -132,10 +137,11 @@ func TestDashboardIntelWidget_ScopeAndParity_DB(t *testing.T) {
 		admin                     bool
 		measured                  bool
 		immediate, digest, listed float64
+		unsure                    float64
 	}{
-		{"scoped member", h.memberA, false, true, 1, 0, 0},
-		{"member without scope rows", h.memberFree, false, false, 0, 0, 0},
-		{"administrator", h.owner, true, true, 2, 1, 0},
+		{"scoped member", h.memberA, false, true, 1, 0, 0, 0},
+		{"member without scope rows", h.memberFree, false, false, 0, 0, 0, 0},
+		{"administrator", h.owner, true, true, 2, 1, 0, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			id := e.createPersonal(t, tc.user, tc.admin, intelLayout)
@@ -154,7 +160,7 @@ func TestDashboardIntelWidget_ScopeAndParity_DB(t *testing.T) {
 				return
 			}
 			rows := category(t, w)
-			if rows["immediate"].Value != tc.immediate || rows["digest"].Value != tc.digest || rows["listed"].Value != tc.listed {
+			if rows["immediate"].Value != tc.immediate || rows["digest"].Value != tc.digest || rows["listed"].Value != tc.listed || rows["unsure"].Value != tc.unsure {
 				t.Errorf("levels %+v", rows)
 			}
 			for k, r := range rows {

@@ -209,6 +209,13 @@ export function inventoryChips(filters: InventoryFilters, ctx: ChipContext): Inv
       clear: without('ownerConfirmation'),
     })
   }
+  if (filters.ownedBy) {
+    chips.push({
+      key: 'ownedBy',
+      text: t('assets.views.mine', 'Mine'),
+      clear: without('ownedBy'),
+    })
+  }
   if (filters.freshness) {
     chips.push({
       key: 'freshness',

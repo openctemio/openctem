@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 	"unicode/utf8"
 
@@ -72,7 +73,9 @@ func (h *MCPHandler) buildProposalTools() []mcpTool {
 			`"justification":{"type":"string","description":"the evidence and reasoning the approver reads (plain text, at most 2000 characters)"},` +
 			`"expires_at":{"type":"string","format":"date-time","description":"accepted only: when the accepted risk ends (RFC 3339); the organization's policy caps it"}},` +
 			`"required":["finding_id","status","closure_reason","justification"]}`),
+		// Either permission, as the REST request route.
 		RequiredPerm: string(permission.FindingsWrite),
+		OrPerm:       string(permission.FindingsRequest),
 		Propose:      true,
 		call:         h.toolProposeFindingStatus,
 	}}
@@ -144,7 +147,7 @@ func (h *MCPHandler) toolProposeFindingStatus(ctx context.Context, tenantID stri
 		TenantID: tenantID, FindingID: a.FindingID, RequestedStatus: a.Status,
 		Justification: a.Justification, RequestedBy: actingUser(ctx), ExpiresAt: a.ExpiresAt,
 		ClosureReason: a.ClosureReason,
-		RequestedVia:  proposalClientName(p.ClientName),
+		RequestedVia:  proposalClientName(p.ClientName, p.ClientID),
 		Source:        string(vulnerability.SourceMCP),
 	})
 	if err != nil {
@@ -163,13 +166,27 @@ func (h *MCPHandler) toolProposeFindingStatus(ctx context.Context, tenantID stri
 	}, nil
 }
 
-// proposalClientName is the AI application name stored on a proposal.
-func proposalClientName(name string) string {
+// proposalClientName is the AI application stored on a proposal: its name,
+// which it chose itself, and the host that publishes it when its id is the
+// address of its metadata document. The host is what the approver can trust.
+func proposalClientName(name, clientID string) string {
 	n := safetext.SingleLine(name, vulnerability.MaxRequestedViaLength)
 	if n == "" {
-		return "AI application"
+		n = "AI application"
 	}
-	return n
+	u, err := url.Parse(clientID)
+	if err != nil || u.Scheme != schemeHTTPS || u.Hostname() == "" {
+		return n
+	}
+	host := " (" + safetext.SingleLine(u.Hostname(), vulnerability.MaxRequestedViaLength) + ")"
+	room := vulnerability.MaxRequestedViaLength - utf8.RuneCountInString(host)
+	if room < 1 {
+		return n
+	}
+	if r := []rune(n); len(r) > room {
+		n = string(r[:room])
+	}
+	return n + host
 }
 
 // mcpPentestDrafter creates pentest findings (*compliance.PentestService).
@@ -370,7 +387,7 @@ func (h *MCPHandler) toolDraftPentestFinding(ctx context.Context, tenantID strin
 		RequestResponses: exchanges, BusinessImpact: a.BusinessImpact, TechnicalImpact: a.TechnicalImpact,
 		RemediationGuidance: a.RemediationGuidance, ReferenceURLs: a.ReferenceURLs,
 		ActorID: user, ActorIsAdmin: false,
-		DraftedVia: proposalClientName(p.ClientName),
+		DraftedVia: proposalClientName(p.ClientName, p.ClientID),
 	})
 	if err != nil {
 		if errors.Is(err, shared.ErrAlreadyExists) {

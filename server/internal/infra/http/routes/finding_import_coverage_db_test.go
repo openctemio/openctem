@@ -8,6 +8,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 
@@ -47,12 +48,14 @@ func (o onlyScope) AssetsInScope(_ context.Context, ids []shared.ID) ([]shared.I
 	return out, nil
 }
 
-func (ih *importHarness) uploadAs(t *testing.T, query string, perms []string, doc string) (*httptest.ResponseRecorder, handler.FindingImportResponse) {
+func (ih *importHarness) uploadAs(t *testing.T, query string, perms []string, docs ...string) (*httptest.ResponseRecorder, handler.FindingImportResponse) {
 	t.Helper()
 	var buf bytes.Buffer
 	mw := multipart.NewWriter(&buf)
-	w, _ := mw.CreateFormFile("file", "scan.nessus")
-	_, _ = w.Write([]byte(doc))
+	for i, doc := range docs {
+		w, _ := mw.CreateFormFile("file", strings.Repeat("next-", i)+"scan.nessus")
+		_, _ = w.Write([]byte(doc))
+	}
 	_ = mw.Close()
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/findings/imports"+query, &buf)
 	req.Header.Set("Content-Type", mw.FormDataContentType())

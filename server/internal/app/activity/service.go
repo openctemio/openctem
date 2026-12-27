@@ -8,11 +8,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"sync"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/domain/evidence"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/user"
+	"github.com/openctemio/openctem/server/pkg/domain/vialabel"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/pagination"
@@ -605,6 +608,8 @@ type ListActivitiesInput struct {
 	// ClientView: the caller is a pentest campaign client (see
 	// vulnerability.FindingActivityFilter.ClientView).
 	ClientView bool
+	// Via: any (any AI agent) or the id of a label (that agent or key).
+	Via string `validate:"omitempty,max=36"`
 }
 
 // ListActivities retrieves activities for a finding with pagination.
@@ -630,6 +635,9 @@ func (s *FindingActivityService) ListActivities(ctx context.Context, input ListA
 	}
 
 	filter.ClientView = input.ClientView
+	if filter.Via, err = vialabel.ParseFilter(input.Via); err != nil {
+		return pagination.Result[*vulnerability.FindingActivity]{}, err
+	}
 	page := pagination.New(input.Page, input.PageSize)
 
 	// Security: Pass tenantID to ensure tenant isolation at repository level
@@ -695,6 +703,20 @@ func (s *FindingActivityService) BroadcastCommentReactionsUpdated(tenantID, find
 	s.broadcaster.BroadcastActivity(fmt.Sprintf("finding:%s", findingID.String()), event, tenantID.String())
 }
 
+// ShownChanges are the details of an activity as they may be shown, in an answer
+// and in a live event. The reason of a retest quotes what a tool reported, so it
+// is masked like evidence; the stored one stays.
+func ShownChanges(a *vulnerability.FindingActivity) map[string]any {
+	changes := a.Changes()
+	reason, ok := changes["reason"].(string)
+	if !ok || a.ActivityType() != vulnerability.ActivityRetestCompleted {
+		return changes
+	}
+	changes = maps.Clone(changes)
+	changes["reason"] = evidence.ShownText(reason)
+	return changes
+}
+
 // broadcastActivityEvent sends a real-time WebSocket event for a finding activity.
 func (s *FindingActivityService) broadcastActivityEvent(ctx context.Context, activity *vulnerability.FindingActivity) {
 	actorIDStr, actorName, actorEmail := s.resolveActorInfo(ctx, activity.ActorID())
@@ -710,7 +732,8 @@ func (s *FindingActivityService) broadcastActivityEvent(ctx context.Context, act
 			"actor_type":    string(activity.ActorType()),
 			"actor_name":    actorName,
 			"actor_email":   actorEmail,
-			"changes":       activity.Changes(),
+			"changes":       ShownChanges(activity),
+			"source":        string(activity.Source()),
 			"created_at":    activity.CreatedAt().Format("2006-01-02T15:04:05.000Z"),
 		},
 	}

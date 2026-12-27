@@ -43,6 +43,7 @@ export const OWNED_FILTER_PARAMS: ReadonlySet<string> = new Set([
   'pending_approval',
   'acceptance_expires_at_lte',
   'informational',
+  'out_of_scope',
   // The practice switch (lib/practice.ts).
   'practice',
 ])
@@ -65,11 +66,12 @@ export const CONTEXT_FILTER_PARAMS: ReadonlySet<string> = new Set([
 
 /**
  * Params the filter bar does not draw as chips: the context chips, and
- * `informational`, which has its own "Informational hidden" chip.
+ * `informational` and `out_of_scope`, which have their own "hidden" chips.
  */
 export const FILTER_BAR_SKIP_PARAMS: ReadonlySet<string> = new Set([
   ...CONTEXT_FILTER_PARAMS,
   'informational',
+  'out_of_scope',
   // Shown by the practice switch above the list, not as a chip.
   'practice',
 ])

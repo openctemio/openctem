@@ -173,19 +173,34 @@ func (r *AdminConsoleRepository) MarkSessionStepUp(ctx context.Context, id share
 	return nil
 }
 
-// ConsumeSessionStepUp clears the session's step-up mark and reports whether
-// it was set no earlier than notBefore. One statement, so two concurrent
-// fresh actions cannot both spend the same confirmation.
-func (r *AdminConsoleRepository) ConsumeSessionStepUp(ctx context.Context, id shared.ID, notBefore time.Time) (bool, error) {
+// MarkSessionFreshStepUp records a security-key confirmation given for one
+// action on a verified session, in place of an earlier one.
+func (r *AdminConsoleRepository) MarkSessionFreshStepUp(ctx context.Context, id shared.ID, action string, at time.Time) error {
 	res, err := r.db.ExecContext(ctx,
-		`UPDATE admin_sessions SET step_up_at = NULL
-		  WHERE id = $1 AND mfa_verified AND step_up_at IS NOT NULL AND step_up_at >= $2`, id.String(), notBefore)
+		`UPDATE admin_sessions SET fresh_step_up_at = $2, fresh_step_up_action = $3
+		  WHERE id = $1 AND mfa_verified`, id.String(), at, action)
 	if err != nil {
-		return false, fmt.Errorf("consume admin session step-up: %w", err)
+		return fmt.Errorf("mark admin session fresh step-up: %w", err)
+	}
+	if n, err := res.RowsAffected(); err == nil && n == 0 {
+		return admin.ErrSessionNotFound
+	}
+	return nil
+}
+
+// ConsumeSessionFreshStepUp clears the session's fresh confirmation and
+// reports whether it was given for action no earlier than notBefore. One
+// statement, so two concurrent requests cannot both spend it.
+func (r *AdminConsoleRepository) ConsumeSessionFreshStepUp(ctx context.Context, id shared.ID, action string, notBefore time.Time) (bool, error) {
+	res, err := r.db.ExecContext(ctx,
+		`UPDATE admin_sessions SET fresh_step_up_at = NULL, fresh_step_up_action = NULL
+		  WHERE id = $1 AND mfa_verified AND fresh_step_up_action = $2 AND fresh_step_up_at >= $3`, id.String(), action, notBefore)
+	if err != nil {
+		return false, fmt.Errorf("consume admin session fresh step-up: %w", err)
 	}
 	n, err := res.RowsAffected()
 	if err != nil {
-		return false, fmt.Errorf("consume admin session step-up: %w", err)
+		return false, fmt.Errorf("consume admin session fresh step-up: %w", err)
 	}
 	return n == 1, nil
 }

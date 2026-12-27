@@ -33,6 +33,12 @@ export const LEGACY_SETTINGS_ROUTE_REDIRECTS: LegacyRouteRedirect[] = [
     destination: '/settings/sign-in',
     permanent: true,
   },
+  // The address in notices about a loosened closing mode.
+  {
+    source: '/settings/closing-findings',
+    destination: '/settings/finding-lifecycle',
+    permanent: true,
+  },
   // Personal notification settings moved to the user's own area.
   { source: '/settings/notifications', destination: '/settings/me/notifications', permanent: true },
   // Access group: identity and machine access, out of Integrations.
@@ -156,14 +162,14 @@ export const LEGACY_VALIDATION_ROUTE_REDIRECTS: LegacyRouteRedirect[] = [
   {
     source: '/pentest/findings',
     has: [{ type: 'query', key: 'campaign' }],
-    destination: '/pentest/campaigns/:campaign?view=findings',
+    destination: '/campaigns/:campaign?view=findings',
     permanent: true,
   },
   { source: '/pentest/findings', destination: '/findings?source=pentest', permanent: true },
   {
     source: '/pentest/reports',
     has: [{ type: 'query', key: 'campaign' }],
-    destination: '/pentest/campaigns/:campaign?view=report',
+    destination: '/campaigns/:campaign?view=report',
     permanent: true,
   },
   { source: '/pentest/reports', destination: '/reports?tab=pentest', permanent: true },
@@ -175,11 +181,14 @@ export const LEGACY_VALIDATION_ROUTE_REDIRECTS: LegacyRouteRedirect[] = [
   {
     source: '/pentest/campaigns',
     has: [{ type: 'query', key: 'id' }],
-    destination: '/pentest/campaigns/:id',
+    destination: '/campaigns/:id',
     permanent: true,
   },
   // One Campaigns page lists every kind: the old list pages land on it,
-  // filtered to their kind (the campaign pages keep their URLs).
+  // filtered to their kind. One address per campaign, /campaigns/<id>: the old
+  // detail addresses of each kind land on it, keeping the tab and the query.
+  { source: '/pentest/campaigns/:id', destination: '/campaigns/:id', permanent: true },
+  { source: '/remediation/campaigns/:id', destination: '/campaigns/:id', permanent: true },
   { source: '/pentest/campaigns', destination: '/campaigns?kind=test', permanent: true },
   { source: '/remediation/campaigns', destination: '/campaigns?kind=fix', permanent: true },
   {
@@ -217,6 +226,14 @@ export const LEGACY_DISCOVERY_ROUTE_REDIRECTS: LegacyRouteRedirect[] = [
   // section of Attack surface > Discovery.
   { source: '/scope/domain-proof', destination: '/settings/scope', permanent: true },
   { source: '/scope/networks', destination: '/attack-surface/discovery', permanent: true },
+  // Exposure alerts linked to /exposures/<id>, which never had a page: the
+  // exposure opens over the list. An id only, so the pages beside it
+  // (/exposures/secrets) are not caught.
+  {
+    source: '/exposures/:id([0-9a-fA-F-]{36})',
+    destination: '/exposures?exposure=:id',
+    permanent: true,
+  },
 ]
 
 /**
@@ -250,6 +267,12 @@ export const LEGACY_CI_ROUTE_REDIRECTS: LegacyRouteRedirect[] = [
     permanent: true,
   },
   { source: '/ci-runners', destination: '/ci-cd', permanent: true },
+  // The address in alerts about refused CI jobs.
+  {
+    source: '/settings/scanning/ci',
+    destination: '/ci-cd?tab=connections&refused=1',
+    permanent: true,
+  },
   { source: '/runners', destination: '/ci-cd', permanent: true },
   {
     source: '/sensors',
@@ -276,6 +299,13 @@ export const LEGACY_ACCOUNT_ROUTE_REDIRECTS: LegacyRouteRedirect[] = [
   },
 ]
 
+/** Prioritization pages that were merged. */
+export const LEGACY_PRIORITIZATION_ROUTE_REDIRECTS: LegacyRouteRedirect[] = [
+  // Exposure chains and Attack paths became one page: the chains are its first
+  // page, the graph is the detail of one asset (?target=).
+  { source: '/exposure-chains', destination: '/attack-paths', permanent: true },
+]
+
 /**
  * A section whose pages all live one level down has no page of its own, and
  * its bare path (typed, or the address trimmed by hand) answered 404. It lands
@@ -297,6 +327,7 @@ export const LEGACY_ROUTE_REDIRECTS: LegacyRouteRedirect[] = [
   ...LEGACY_DISCOVERY_ROUTE_REDIRECTS,
   ...LEGACY_ORPHAN_ROUTE_REDIRECTS,
   ...LEGACY_CI_ROUTE_REDIRECTS,
+  ...LEGACY_PRIORITIZATION_ROUTE_REDIRECTS,
   ...SECTION_PARENT_REDIRECTS,
 ]
 

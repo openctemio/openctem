@@ -6,6 +6,7 @@ import (
 	"errors"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/finding"
 	"github.com/openctemio/openctem/server/pkg/domain/scoring"
@@ -218,7 +219,7 @@ func TestScoringSummary_FailedEnqueueIsRetried(t *testing.T) {
 	}
 
 	// The next pass retries.
-	if _, err := fx.recl.ProcessQueue(context.Background(), 500, 500); err != nil {
+	if _, err := fx.recl.ProcessQueue(context.Background(), 500, 500, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	got := summaries.forTenant(tid)

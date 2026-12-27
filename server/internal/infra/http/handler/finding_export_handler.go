@@ -26,6 +26,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/savedview"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
 )
@@ -89,6 +90,9 @@ type FindingExportRow struct {
 	ResolvedAt        *time.Time `json:"resolved_at"`
 	CreatedAt         time.Time  `json:"created_at"`
 	UpdatedAt         time.Time  `json:"updated_at"`
+	// Via names the AI agents that worked on the finding
+	// (docs/architecture/via-label.md), the last one first.
+	Via []string `json:"via"`
 }
 
 // findingExportColumns are FindingExportRow's json names in field order: the
@@ -185,6 +189,7 @@ func (row FindingExportRow) csvCells() []string {
 		row.NetworkService, row.Family, row.AssignedTo, row.Observation, row.Validation,
 		row.VerificationState, strings.Join(row.HoldReasons, ";"),
 		ts(row.FirstDetectedAt), ts(row.LastSeenAt), tsp(row.ResolvedAt), ts(row.CreatedAt), ts(row.UpdatedAt),
+		strings.Join(row.Via, ";"),
 	}
 	for i := range cells {
 		cells[i] = csvSafe(cells[i])
@@ -235,6 +240,7 @@ func (h *VulnerabilityHandler) ExportFindingsDocument(w http.ResponseWriter, r *
 // @Param  fixed_on_branch_id  query  []string  false  "fixed on branch id: any of (comma list)"  collectionFormat(csv)
 // @Param  fixed_on_default_open_on_protected  query  boolean  false  "fixed on default open on protected equals"
 // @Param  branch_only  query  boolean  false  "branch only equals"
+// @Param  out_of_scope  query  string  false  "findings hidden because their asset is not ours, retired or archived: exclude (the default), only or include equals"  Enums(exclude, only, include)
 // @Param  component_id  query  []string  false  "component id: any of (comma list)"  collectionFormat(csv)
 // @Param  component_id_not  query  []string  false  "component id: none of (comma list)"  collectionFormat(csv)
 // @Param  vulnerability_id  query  []string  false  "vulnerability id: any of (comma list)"  collectionFormat(csv)
@@ -354,6 +360,7 @@ func (h *VulnerabilityHandler) ExportFindingsDocument(w http.ResponseWriter, r *
 // @Param  exploit_available  query  boolean  false  "exploit available equals"
 // @Param  pending_approval  query  boolean  false  "pending approval equals"
 // @Param  decided_alone  query  boolean  false  "decided alone equals"
+// @Param  via  query  string  false  "AI agent (any: any AI agent; a label id: that AI agent or API key) equals"
 // @Param  acceptance_expires_at_gte  query  string  false  "acceptance expires at at least (RFC 3339, YYYY-MM-DD, -P30D ago or P30D ahead)"
 // @Param  acceptance_expires_at_lte  query  string  false  "acceptance expires at at most (RFC 3339, YYYY-MM-DD, -P30D ago or P30D ahead)"
 // @Param  acceptance_expires_at_gt  query  string  false  "acceptance expires at greater than (RFC 3339, YYYY-MM-DD, -P30D ago or P30D ahead)"
@@ -445,16 +452,22 @@ func (h *VulnerabilityHandler) streamFindingsExport(w http.ResponseWriter, r *ht
 		}
 	}
 	emit := func(batch []*vulnerability.Finding) error {
+		data := make([]FindingResponse, len(batch))
+		ids := make([]shared.ID, len(batch))
+		for i, f := range batch {
+			data[i], ids[i] = toFindingResponse(f), f.ID()
+		}
+		workedOn, err := aiAgentNames(ctx, h.labels, tenantID, ids)
+		if err != nil {
+			return err
+		}
+		h.enrichFindingsWithAssetInfo(ctx, tenantID, data)
 		if !started {
 			start()
 		}
-		data := make([]FindingResponse, len(batch))
-		for i, f := range batch {
-			data[i] = toFindingResponse(f)
-		}
-		h.enrichFindingsWithAssetInfo(ctx, tenantID, data)
-		for _, f := range data {
+		for i, f := range data {
 			row := toFindingExportRow(f)
+			row.Via = workedOn[ids[i]]
 			var err error
 			if format == exportFormatCSV {
 				err = csvw.Write(row.csvCells())
@@ -481,6 +494,10 @@ func (h *VulnerabilityHandler) streamFindingsExport(w http.ResponseWriter, r *ht
 	if err != nil && !started {
 		if _, isFilter := filterspec.AsError(err); isFilter {
 			filterquery.WriteError(w, err)
+			return
+		}
+		if errors.Is(err, errViaLabelsUnread) {
+			writeLabelsUnavailable(w, h.logger, err)
 			return
 		}
 		if errors.Is(err, vulnerability.ErrExportInProgress) {

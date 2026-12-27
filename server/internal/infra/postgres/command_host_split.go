@@ -29,16 +29,25 @@ var hostBusyPredicate = `commands.status = 'pending'
 		AND NOT ` + hostFreePredicate
 
 // HostSplitCandidates lists the tenant's pending scan commands of run steps
-// that sensorID may take and that wait for their hosts, oldest first.
+// that sensorID may take and that wait for their hosts, oldest first. It reads
+// the head of each stream of the queue, as the poll does
+// (command_bounded_claim.go): a command deeper than that is not split and
+// waits for its hosts whole.
 func (r *CommandRepository) HostSplitCandidates(ctx context.Context, tenantID shared.ID, sensorID *shared.ID, capabilities []string, limit int) ([]*command.Command, error) {
 	if limit <= 0 {
 		return nil, nil
 	}
+	limit = min(limit, 100)
 	where, args := sensorWhere(hostBusyPredicate, tenantID, sensorID, capabilities)
-	args = append(args, min(limit, 100))
-	rows, err := r.db.QueryContext(ctx, r.selectQuery()+` WHERE `+where+`
+	ctes, args := claimRead{where: where, args: args, withSensor: sensorID != nil, passLimit: limit, allHosts: true}.ctes()
+	rows, err := r.db.QueryContext(ctx, `
+		WITH RECURSIVE `+noLaneCTEs+`,
+		`+ctes+`
+		`+r.selectQuery()+`
+		JOIN cand ON cand.c_id = commands.id
+		WHERE commands.tenant_id = $1
 		ORDER BY COALESCE(commands.queued_at, commands.created_at), commands.id
-		LIMIT $`+strconv.Itoa(len(args)), args...)
+		LIMIT `+strconv.Itoa(limit), args...)
 	if err != nil {
 		return nil, fmt.Errorf("list commands waiting for hosts: %w", err)
 	}

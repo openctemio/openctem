@@ -67,6 +67,7 @@ import {
 } from '@/lib/api/scan-approval-hooks'
 import type { ScanIntensity } from '@/lib/api/scan-types'
 import { toDisplayText } from '@/lib/untrusted-text'
+import { NamesHidden } from '../names-hidden'
 import { IntensityBadge } from '../intensity-badge'
 import { approversText } from './approval-requirement'
 
@@ -114,7 +115,7 @@ function RequestDetails({ req }: { req: ScanApprovalRequest }) {
         <p className="font-medium">{t('scans.approval.targets', 'Targets')}</p>
         <p className="text-muted-foreground">
           {t('scans.approval.targetsCount', '{targets} targets, {groups} asset groups', {
-            targets: targets.length,
+            targets: req.targets_total ?? targets.length,
             groups: groups.length,
           })}
         </p>
@@ -130,6 +131,10 @@ function RequestDetails({ req }: { req: ScanApprovalRequest }) {
             </li>
           )}
         </ul>
+        <NamesHidden
+          count={req.names_hidden}
+          rule={[req.definition.asset_selection, req.changes]}
+        />
       </div>
       <div className="space-y-1">
         <p className="font-medium">{t('scans.approval.what', 'What runs')}</p>
@@ -342,7 +347,15 @@ export function ScanApprovalsInbox() {
         <QueueDecisionActions
           name={scanName(req)}
           itemId={req.id}
-          canDecide={pending && (req.can_approve || mine)}
+          canDecide={pending && (req.can_approve || mine || !!req.approve_blocked)}
+          approveBlocked={
+            req.approve_blocked
+              ? t(
+                  'errors.SCAN_APPROVAL_TARGETS_HIDDEN',
+                  'This scan has targets you cannot see. Somebody with full access has to approve it.'
+                )
+              : undefined
+          }
           own={pending && mine && !req.can_approve}
           ownReason={t(
             'scans.approval.ownReason',

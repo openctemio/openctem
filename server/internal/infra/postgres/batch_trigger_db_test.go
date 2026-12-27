@@ -90,15 +90,21 @@ func TestBatchTriggersCostAfterASmallUpdate_DB(t *testing.T) {
 	const rows = 5000
 	db := batchTriggerDB(t, "batch_trig", rows)
 	plans := watchPlans(t, db)
+	// Autovacuum between the two updates below makes PostgreSQL plan again, for
+	// all rows: a trigger that compares pairs would not be seen in that run.
+	for _, table := range []string{"findings", "finding_branch_occurrences", "finding_evidence"} {
+		mustExec(t, db, `ALTER TABLE `+table+` SET (autovacuum_enabled = false)`)
+	}
 	// Each writes one column nothing else reacts to, so the work is the triggers'.
-	updates := map[string]string{
-		"findings":                   `UPDATE findings SET sla_status = CASE sla_status WHEN 'overdue' THEN 'on_track' ELSE 'overdue' END`,
-		"finding_branch_occurrences": `UPDATE finding_branch_occurrences SET status = 'open'`,
-		"finding_evidence":           `UPDATE finding_evidence SET captured_at = now()`,
+	updates := []struct{ table, update string }{
+		{"findings", `UPDATE findings SET sla_status = CASE sla_status WHEN 'overdue' THEN 'on_track' ELSE 'overdue' END`},
+		{"finding_branch_occurrences", `UPDATE finding_branch_occurrences SET status = 'open'`},
+		{"finding_evidence", `UPDATE finding_evidence SET captured_at = now()`},
 	}
 	// most is the largest number of rows one step of a plan handled in the
 	// update of the whole table, after a one-row update in the same transaction.
-	most := func(t *testing.T, table, functions string) (int64, string) {
+	// setup runs first in that transaction.
+	most := func(t *testing.T, table, update, setup string) (int64, string) {
 		t.Helper()
 		ctx := context.Background()
 		mustExec(t, db, `DISCARD PLANS`)
@@ -107,16 +113,16 @@ func TestBatchTriggersCostAfterASmallUpdate_DB(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer func() { _ = tx.Rollback() }()
-		if functions != "" {
-			if _, err := tx.ExecContext(ctx, functions); err != nil {
+		if setup != "" {
+			if _, err := tx.ExecContext(ctx, setup); err != nil {
 				t.Fatal(err)
 			}
 		}
-		if _, err := tx.ExecContext(ctx, updates[table]+` WHERE id = (SELECT min(id::text)::uuid FROM `+table+`)`); err != nil {
+		if _, err := tx.ExecContext(ctx, update+` WHERE id = (SELECT min(id::text)::uuid FROM `+table+`)`); err != nil {
 			t.Fatal(err)
 		}
 		plans.reset()
-		if _, err := tx.ExecContext(ctx, updates[table]); err != nil {
+		if _, err := tx.ExecContext(ctx, update); err != nil {
 			t.Fatal(err)
 		}
 		return plans.most(t)
@@ -124,9 +130,9 @@ func TestBatchTriggersCostAfterASmallUpdate_DB(t *testing.T) {
 	// Every step handles each old and new row a few times at most. Comparing
 	// every pair is rows*rows, 5,000 times rows.
 	const limit = 20 * rows
-	for table := range updates {
-		t.Run(table, func(t *testing.T) {
-			n, step := most(t, table, "")
+	for _, u := range updates {
+		t.Run(u.table, func(t *testing.T) {
+			n, step := most(t, u.table, u.update, "")
 			t.Logf("at most %d rows in one step: %s", n, step)
 			if n > limit {
 				t.Errorf("one step of a trigger's plan handled %d rows for an update of %d (limit %d): %s", n, rows, limit, step)
@@ -134,8 +140,11 @@ func TestBatchTriggersCostAfterASmallUpdate_DB(t *testing.T) {
 		})
 	}
 	// The former functions joined old rows to new ones: the measure sees it.
+	// Only this step takes the merge and hash joins from the planner: a merge
+	// join of all rows compares no pairs.
 	t.Run("sees every pair compared", func(t *testing.T) {
-		n, step := most(t, "finding_branch_occurrences", batchTriggerFunctions(t, "down"))
+		n, step := most(t, updates[1].table, updates[1].update, batchTriggerFunctions(t, "down")+`
+			; SET LOCAL enable_mergejoin = off; SET LOCAL enable_hashjoin = off`)
 		t.Logf("at most %d rows in one step: %s", n, step)
 		if n <= limit {
 			t.Errorf("the former functions handled only %d rows in one step: the test no longer sees pairs being compared", n)

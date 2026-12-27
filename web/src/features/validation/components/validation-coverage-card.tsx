@@ -9,6 +9,7 @@ import { useTranslation } from '@/context/i18n-provider'
 import { useValidationCoverage, type SeverityCoverage } from '../api/use-validation-coverage'
 import { SEVERITY_LEVELS } from '@/lib/severity'
 import { SEVERITY_LABELS as SHARED_SEVERITY_LABELS } from '@/lib/severity'
+import { ErrorState } from '@/features/shared/components/error-state'
 import { EmptyState } from '@/features/shared/components/empty-state'
 
 // Severity display order + accent (most-critical first).
@@ -35,12 +36,12 @@ function pctColor(pct: number): string {
  */
 export function ValidationCoverageCard({ className }: { className?: string }) {
   const { t } = useTranslation()
-  const { data, isLoading } = useValidationCoverage()
+  const { data, error, isLoading, mutate } = useValidationCoverage()
 
   return (
     <Card className={cn(className)}>
       <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-base">
+        <CardTitle className="flex items-center gap-2">
           <ShieldCheck className="text-muted-foreground h-4 w-4" />
           {t('validation.coverageCard.title', 'Validation coverage')}
         </CardTitle>
@@ -52,7 +53,13 @@ export function ValidationCoverageCard({ className }: { className?: string }) {
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        {isLoading ? (
+        {error && !data ? (
+          <ErrorState
+            title={t('validation.coverageCard.errorTitle', 'validation coverage')}
+            error={error}
+            onRetry={() => void mutate()}
+          />
+        ) : isLoading ? (
           <Skeleton className="h-24 w-full" />
         ) : !data || data.total === 0 ? (
           <EmptyState

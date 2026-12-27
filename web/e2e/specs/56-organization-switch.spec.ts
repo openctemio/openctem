@@ -1,5 +1,6 @@
 import { test, expect, type Page, type Request } from '@playwright/test'
 import { submitSignIn } from '../helpers/auth'
+import { isFindingsList } from '../helpers/findings-list'
 
 /**
  * Switching organization leaves nothing of the previous one
@@ -90,7 +91,7 @@ test.describe('organization switch', () => {
       expect(idsOfA.length).toBeGreaterThanOrEqual(41)
 
       await test.step('Findings, page 5, filtered, in A -> switch to B', async () => {
-        const list = page.waitForResponse((r) => /\/api\/v1\/findings\?/.test(r.url()) && r.ok())
+        const list = page.waitForResponse((r) => isFindingsList(r.url()) && r.ok())
         // Page 4, then page 5: the back button returns to page 4 later.
         await page.goto('/findings?page=4&per_page=10')
         await expect(rowsOf(page, 'A').first()).toBeVisible({ timeout: 30_000 })
@@ -161,6 +162,49 @@ test.describe('organization switch', () => {
         const switchedAt = after.findIndex((r) => r.includes('/api/auth/switch-team'))
         expect(carryingAny(after.slice(switchedAt + 1), idsOfB)).toEqual([])
       })
+    }
+  )
+
+  test(
+    'a session that names another organization than the page is put right by itself',
+    { tag: ['@shell', '@findings'] },
+    async ({ page, context }) => {
+      test.setTimeout(120_000)
+      await signInToA(page)
+      const tokenOfA = (await context.cookies()).find((c) => c.name === 'auth_token')
+      expect(tokenOfA).toBeDefined()
+
+      await page.goto('/findings')
+      await expect(rowsOf(page, 'A').first()).toBeVisible({ timeout: 30_000 })
+      await switchTo(page, ORG_B!)
+      await expect(rowsOf(page, 'B').first()).toBeVisible({ timeout: 30_000 })
+
+      // The page and the organization cookie say B, the access token is A's.
+      await context.addCookies([tokenOfA!])
+      const refused: string[] = []
+      let renewals = 0
+      page.on('response', (r) => {
+        const url = new URL(r.url())
+        if (url.pathname === '/api/auth/refresh') renewals++
+        if (url.pathname.startsWith('/api/v1/') && r.status() === 409) refused.push(r.url())
+      })
+      // The repeated list read, as the server answered it (rows on the page
+      // could still be the ones from before).
+      const repeated = page.waitForResponse((r) => isFindingsList(r.url()) && r.ok(), {
+        timeout: 30_000,
+      })
+      await page.getByRole('button', { name: 'Refresh', exact: true }).click()
+
+      await expect
+        .poll(() => refused.some((url) => isFindingsList(url)), { timeout: 15_000 })
+        .toBe(true)
+      const list = (await (await repeated).json()) as { data?: { message?: string }[] }
+      expect(list.data?.length).toBeGreaterThan(0)
+      expect((list.data ?? []).filter((f) => !f.message?.startsWith('Switch B '))).toEqual([])
+      await expect(rowsOf(page, 'B').first()).toBeVisible({ timeout: 30_000 })
+      await expect(rowsOf(page, 'A')).toHaveCount(0)
+      expect(renewals).toBe(1)
+      await expect(page).not.toHaveURL(/\/login/)
     }
   )
 })

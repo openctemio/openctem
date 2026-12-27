@@ -251,9 +251,7 @@ export function ReportSchedulesSection() {
     <section className="space-y-3">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
-          <h2 className="text-base font-semibold">
-            {t('reports.schedules.title', 'Scheduled reports')}
-          </h2>
+          <h2 className="text-section">{t('reports.schedules.title', 'Scheduled reports')}</h2>
           <p className="text-sm text-muted-foreground">
             {t('reports.schedulesHint', 'Finding summaries emailed to recipients on a schedule.')}
           </p>

@@ -77,6 +77,8 @@ func (r *scopeRepo) FindingIDsInScope(context.Context, shared.ID, shared.ID, []s
 	return nil, nil
 }
 
+func (*scopeRepo) MayActNow(context.Context, shared.ID, shared.ID) (bool, error) { return true, nil }
+
 func (r *scopeRepo) HasFullDataRole(context.Context, shared.ID, shared.ID) (bool, error) {
 	return false, r.err
 }

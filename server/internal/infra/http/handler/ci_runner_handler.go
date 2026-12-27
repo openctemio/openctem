@@ -130,6 +130,10 @@ type CIExchangeResponse struct {
 	// so a secret finding keeps its identity without the raw value leaving
 	// the job. Derived per organization and repository.
 	SecretKey string `json:"secret_key,omitempty"`
+	// FailOnOutage: the repository's gate policy wants the job to fail when
+	// the platform cannot be reached from here on, instead of passing with a
+	// warning. Left out when it does not apply.
+	FailOnOutage bool `json:"fail_on_outage,omitempty"`
 }
 
 // SecretKeys derives the per-repository key a CI job hashes secrets with.
@@ -191,10 +195,14 @@ const ciIssuerUnavailableMessage = "The CI provider's signing keys cannot be fet
 // failed: a token from anyone on a shared issuer reaches this point, and the
 // organization's configuration is not theirs to learn. An administrator
 // sees the exact reason in the audit log.
-const ciNotTrustedMessage = "The CI token was not accepted. Check that OPENCTEM_TENANT_ID is your organization's id, " +
-	"that the job's id_token audience is openctem:tenant:<that id>, that the token is not expired, and that a CI trust " +
-	"configuration of the organization admits this issuer, repository and ref (an administrator sees the exact reason " +
-	"under CI/CD, Recent refused tokens, and in the audit log). " + ciRefusalHelp
+const ciNotTrustedMessage = "The CI token was not accepted. Check OPENCTEM_TENANT_ID, the token's audience " +
+	"(openctem:tenant:<that id>) and that a connection under CI/CD admits this repository and branch. " +
+	"An administrator sees the reason there. " + ciRefusalHelp
+
+// ciRefusedText is the text of a refusal a job is told the reason of.
+func ciRefusedText(reason string) string {
+	return "The CI token was not accepted: " + reason + " " + ciRefusalHelp
+}
 
 func (h *CIRunnerHandler) Exchange(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
@@ -215,7 +223,7 @@ func (h *CIRunnerHandler) Exchange(w http.ResponseWriter, r *http.Request) {
 			// The token was admitted by the organization's trust
 			// configuration: the job is told why it was refused.
 			e := apierror.New(http.StatusUnauthorized, apierror.Code("CI_TOKEN_"+strings.ToUpper(refused.Code)),
-				"The CI token was not accepted: "+refused.Message+" "+ciRefusalHelp)
+				ciRefusedText(refused.Message))
 			switch {
 			case refused.RunID != "":
 				e = e.WithDetails(map[string]string{"run_id": refused.RunID})
@@ -265,7 +273,7 @@ func (h *CIRunnerHandler) Exchange(w http.ResponseWriter, r *http.Request) {
 		ExpiresIn: int(time.Until(out.ExpiresAt).Seconds()), Repository: run.Repository,
 		RepositoryAssetID: run.RepositoryAssetID.String(), Branch: run.Branch, CommitSHA: run.CommitSHA,
 		PullRequest: run.PullRequest, DefaultBranch: run.DefaultBranch, IsDefaultBranch: run.IsDefaultBranch,
-		Aggregate: run.Aggregate}
+		Aggregate: run.Aggregate, FailOnOutage: out.FailOnOutage}
 	if h.secretKeys != nil {
 		if k := h.secretKeys.ProducerKey(run.TenantID, run.RepositoryAssetID); len(k) > 0 {
 			resp.SecretKey = base64.StdEncoding.EncodeToString(k)
@@ -453,7 +461,7 @@ type CIUploadStatus struct {
 	// Status: queued, processing, applied or failed.
 	Status string `json:"status"`
 	// ErrorCode says why a failed upload was not applied (a fixed code:
-	// unreadable, too_large, report_out_of_scope, run_evaluated,
+	// unreadable, not_storable, too_large, report_out_of_scope, run_evaluated,
 	// apply_failed, ...).
 	ErrorCode string `json:"error_code,omitempty"`
 	*cirunapp.UploadResult

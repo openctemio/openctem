@@ -140,6 +140,10 @@ type IdentityPolicyRepository interface {
 	// signing key; it must be re-paired.
 	KeyBindRequiresApproval(ctx context.Context, tenantID shared.ID) (bool, error)
 	SetKeyBindRequiresApproval(ctx context.Context, tenantID shared.ID, required bool) (changed bool, err error)
+	// ShortInstallAllowed: the one-line install command (piped to a shell)
+	// is offered to this organization.
+	ShortInstallAllowed(ctx context.Context, tenantID shared.ID) (bool, error)
+	SetShortInstallAllowed(ctx context.Context, tenantID shared.ID, allowed bool) (changed bool, err error)
 }
 
 // ErrBearerKeysDisabled refuses a bearer-key sensor in an organization that

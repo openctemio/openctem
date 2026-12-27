@@ -30,11 +30,17 @@ func seedKnowledge(t *testing.T, svc *aiknowledge.Service, tenant, author, appro
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.AddDocument(ctx, aiknowledge.Actor{TenantID: tenant, UserID: author}, src.ID,
-		aiknowledge.AddDocumentInput{Title: title, Text: text}, auditapp.AuditContext{}); err != nil {
+	doc, err := svc.AddDocument(ctx, aiknowledge.Actor{TenantID: tenant, UserID: author}, src.ID,
+		aiknowledge.AddDocumentInput{Title: title, Text: text}, auditapp.AuditContext{})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.Approve(ctx, aiknowledge.Actor{TenantID: tenant, UserID: approver, Owner: true}, src.ID, false, auditapp.AuditContext{}); err != nil {
+	a := aiknowledge.Actor{TenantID: tenant, UserID: approver, Owner: true}
+	read, err := svc.ReadVersion(ctx, aiknowledge.Viewer{Actor: a, Manage: true}, doc.LineageID, doc.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.ApproveFile(ctx, a, doc.LineageID, doc.ID, read.Digest, false, auditapp.AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -113,7 +119,7 @@ func TestAIExecutor_KnowledgeCitedNeverDecides_DB(t *testing.T) {
 	// With evidence about the finding too, the request is filed as usual.
 	f2 := h.findingFor(a, "medium")
 	h.model.reply = `{"suggestions":[
- {"kind":"verdict","payload":{"verdict":"likely_false_positive","reason":"Lab fixture."},"confidence":0.95,"evidence":[{"ref":"bundle:finding.title"},{"ref":"kb:1"}]}
+ {"kind":"verdict","payload":{"verdict":"likely_false_positive","reason":"Lab fixture."},"confidence":0.95,"evidence":[{"ref":"bundle:finding.file","quote":"tests/fixtures/tls.conf:3"},{"ref":"kb:1"}]}
 ]}`
 	d2, err := h.analyze(a, f2, "triage.v1")
 	if err != nil {
@@ -126,7 +132,7 @@ func TestAIExecutor_KnowledgeCitedNeverDecides_DB(t *testing.T) {
 	// A citation of an excerpt the run never had does not resolve.
 	f3 := h.findingFor(a, "medium")
 	h.model.reply = `{"suggestions":[
- {"kind":"verdict","payload":{"verdict":"likely_false_positive","reason":"x"},"confidence":0.95,"evidence":[{"ref":"bundle:finding.title"},{"ref":"kb:9"}]}
+ {"kind":"verdict","payload":{"verdict":"likely_false_positive","reason":"x"},"confidence":0.95,"evidence":[{"ref":"bundle:finding.file","quote":"tests/fixtures/tls.conf:3"},{"ref":"kb:9"}]}
 ]}`
 	d3, err := h.analyze(a, f3, "triage.v1")
 	if err != nil {

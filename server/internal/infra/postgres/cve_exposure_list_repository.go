@@ -118,7 +118,7 @@ func (r *FindingRepository) ListCVEExposures(ctx context.Context, q vulnerabilit
 		return nil, findingTimeout(ctx, fmt.Errorf("list cve exposures: %w", err))
 	}
 	defer rows.Close()
-	return r.scanCVEList(ctx, tx, q.Where, rows, page)
+	return r.scanCVEList(ctx, tx, q, rows, page)
 }
 
 // cveListStatement builds the list statement: page rows, total and summary
@@ -283,13 +283,13 @@ func cveListStatement(q vulnerability.CVEListQuery) (string, []any, pagination.P
 			COALESCE(v.exploit_maturity, 'none') AS maturity,
 			` + hasFix + ` AS has_fix,
 			COALESCE(v.fixed_versions, '{}'::text[]) AS catalog_fixed,
-			al.id AS em_id, al.level AS em_level, al.state AS em_state
+			al.id AS em_id, al.state AS em_state
 		FROM agg
 		LEFT JOIN vulnerabilities v ON v.cve_id = agg.cve_id
 		LEFT JOIN cve_records cr ON cr.cve_id = agg.cve_id
 		LEFT JOIN kev_catalog k ON k.cve_id = agg.cve_id
 		LEFT JOIN LATERAL (
-			SELECT ta.id::text AS id, ta.level, ta.state FROM threat_alerts ta
+			SELECT ta.id::text AS id, ta.state FROM threat_alerts ta
 			WHERE ta.tenant_id = ` + tenantArg + ` AND ta.vuln_id = agg.cve_id
 			  AND ta.state IN ('new', 'acknowledged', 'remediating')
 			  AND EXISTS (SELECT 1 FROM threat_alert_assets taa
@@ -342,7 +342,7 @@ func cveListStatement(q vulnerability.CVEListQuery) (string, []any, pagination.P
 	SELECT sm.total, sm.kev, sm.exploit, sm.emerging, sm.past_sla, sm.kev_open, sm.matched,
 		p.cve_id, p.in_catalog, p.title, p.severity, p.cvss, p.cvss_version, p.epss, p.epss_pct,
 		p.kev, p.kev_due, p.ransomware, p.exploit, p.maturity, (cardinality(p.catalog_fixed) > 0 OR d.f_fix), p.catalog_fixed,
-		p.em_id, p.em_level, p.em_state,
+		p.em_id, p.em_state,
 		COALESCE((ARRAY['P0','P1','P2','P3']::text[])[p.prio_rank + 1], ''),
 		p.total, p.open_count, p.kev_open, sp.assets, sp.internet, sp.crown, p.past_sla, d.next_due, d.in_task,
 		p.first_seen, p.last_seen
@@ -355,12 +355,12 @@ func cveListStatement(q vulnerability.CVEListQuery) (string, []any, pagination.P
 }
 
 // scanCVEList reads the list statement's rows and fills each row's details.
-func (r *FindingRepository) scanCVEList(ctx context.Context, tx *sql.Tx, w *filterspec.Where, rows *sql.Rows, page pagination.Pagination) (*vulnerability.CVEList, error) {
+func (r *FindingRepository) scanCVEList(ctx context.Context, tx *sql.Tx, q vulnerability.CVEListQuery, rows *sql.Rows, page pagination.Pagination) (*vulnerability.CVEList, error) {
 	out := &vulnerability.CVEList{Data: make([]vulnerability.CVEListItem, 0, capHint(page.Limit()))}
 	for rows.Next() {
 		var (
 			cve, title, severity, cvssVersion, maturity, prio  sql.NullString
-			emID, emLevel, emState                             sql.NullString
+			emID, emState                                      sql.NullString
 			inCatalog, kev, ransomware, exploit, hasFix        sql.NullBool
 			cvss, epss, epssPct                                sql.NullFloat64
 			kevDue, nextDue, firstSeen, lastSeen               sql.NullTime
@@ -372,7 +372,7 @@ func (r *FindingRepository) scanCVEList(ctx context.Context, tx *sql.Tx, w *filt
 			&out.Summary.PastSLA, &out.Summary.OpenKEVFindings, &out.Total,
 			&cve, &inCatalog, &title, &severity, &cvss, &cvssVersion, &epss, &epssPct,
 			&kev, &kevDue, &ransomware, &exploit, &maturity, &hasFix, &catalogFixed,
-			&emID, &emLevel, &emState, &prio,
+			&emID, &emState, &prio,
 			&total, &open, &kevOpen, &assets, &internet, &crown, &past, &nextDue, &inTask,
 			&firstSeen, &lastSeen); err != nil {
 			return nil, fmt.Errorf("scan cve exposure row: %w", err)
@@ -398,7 +398,7 @@ func (r *FindingRepository) scanCVEList(ctx context.Context, tx *sql.Tx, w *filt
 		it.EPSSScore = cveListFloat(epss)
 		it.EPSSPercentile = cveListFloat(epssPct)
 		if emID.Valid {
-			it.Emerging = &vulnerability.CVEListEmerging{ID: emID.String, Level: emLevel.String, State: emState.String}
+			it.Emerging = &vulnerability.CVEListEmerging{ID: emID.String, State: emState.String}
 		}
 		out.Data = append(out.Data, it)
 	}
@@ -407,13 +407,54 @@ func (r *FindingRepository) scanCVEList(ctx context.Context, tx *sql.Tx, w *filt
 	}
 	rows.Close()
 
-	if err := r.cveListDetails(ctx, tx, w, out.Data); err != nil {
+	if err := r.cveListDetails(ctx, tx, q.Where, out.Data); err != nil {
+		return nil, findingTimeout(ctx, err)
+	}
+	if err := r.cveListLevels(ctx, tx, q, out.Data); err != nil {
 		return nil, findingTimeout(ctx, err)
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, fmt.Errorf("commit cve exposure list: %w", err)
 	}
 	return out, nil
+}
+
+// cveListLevels fills the level of the page's emerging threats: the one the
+// hosts in the caller's scope give (threat_alert_view.go), as on the page of
+// the threat. One statement for the page; a row's rank and filters do not
+// depend on it.
+func (r *FindingRepository) cveListLevels(ctx context.Context, tx *sql.Tx, q vulnerability.CVEListQuery, items []vulnerability.CVEListItem) error {
+	byID := map[string]*vulnerability.CVEListEmerging{}
+	ids := make([]string, 0, len(items))
+	for i := range items {
+		if e := items[i].Emerging; e != nil {
+			byID[e.ID], ids = e, append(ids, e.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	cond, scopeArgs := q.AssetScope("taa.asset_id", 3)
+	facts, args, err := scopedFactsSQL(ctx, r.db, q.TenantID, cond, scopeArgs, oneAlert, 3)
+	if err != nil {
+		return err
+	}
+	//nolint:gosec // G202: fixed SQL, the scope predicate binds its values
+	rows, err := tx.QueryContext(ctx, `SELECT a.id::text, vs.level FROM threat_alerts a `+facts+`
+		WHERE a.tenant_id = $1 AND a.id = ANY($2::uuid[]) AND vc.n > 0`,
+		append([]any{q.TenantID.String(), pq.Array(ids)}, args...)...)
+	if err != nil {
+		return fmt.Errorf("cve list threat levels: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, level string
+		if err := rows.Scan(&id, &level); err != nil {
+			return fmt.Errorf("scan cve list threat level: %w", err)
+		}
+		byID[id].Level = level
+	}
+	return rows.Err()
 }
 
 func cveListFloat(v sql.NullFloat64) *float64 {

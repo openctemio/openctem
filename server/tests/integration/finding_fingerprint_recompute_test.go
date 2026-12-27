@@ -355,6 +355,36 @@ func TestApproveAndMerge_OnePendingApprovalSurvives(t *testing.T) {
 	}
 }
 
+// A finding that automatic triage still has to look at is not forgotten when it
+// is merged: the survivor is looked at, once.
+func TestFindingMerge_AITriageMarkFollowsSurvivor(t *testing.T) {
+	f := newMergeFixture(t, "merge-ai-mark")
+	old := time.Now().Add(-48 * time.Hour)
+	mark := func(id shared.ID) {
+		t.Helper()
+		if _, err := f.db.ExecContext(context.Background(), `INSERT INTO ai_triage_marks (tenant_id, finding_id) VALUES ($1, $2)`,
+			f.tenant.String(), id.String()); err != nil {
+			t.Fatalf("seed mark: %v", err)
+		}
+	}
+	oneKeep := f.composite(f.keep, "base-m1", "confirmed", old)
+	oneAway := f.composite(f.away, "base-m1", "confirmed", old.Add(time.Hour))
+	bothKeep := f.composite(f.keep, "base-m2", "confirmed", old)
+	bothAway := f.composite(f.away, "base-m2", "confirmed", old.Add(time.Hour))
+	mark(oneAway)
+	mark(bothKeep)
+	mark(bothAway)
+	f.merge()
+	for _, id := range []shared.ID{oneKeep, bothKeep} {
+		if n := f.count(`SELECT count(*) FROM ai_triage_marks WHERE tenant_id=$1 AND finding_id=$2`, f.tenant.String(), id.String()); n != 1 {
+			t.Errorf("%d marks on a survivor, want 1", n)
+		}
+	}
+	if n := f.count(`SELECT count(*) FROM ai_triage_marks WHERE tenant_id=$1`, f.tenant.String()); n != 2 {
+		t.Errorf("%d marks, want 2", n)
+	}
+}
+
 // A control's state points at its failed finding; when that finding is merged
 // into a survivor the state points at the survivor, and the history row keeps
 // the loser's id (the tombstone still resolves).

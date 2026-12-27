@@ -14,6 +14,8 @@
 import { useEffect, useMemo, useState, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
+import { ConfirmDialog } from '@/components/confirm-dialog'
+import { useSelectionPreview } from '@/features/assets/hooks/use-selection-preview'
 import { toast } from 'sonner'
 import { Clock, Loader2, Play, RotateCcw, ShieldCheck } from 'lucide-react'
 import { useMyUserId } from '@/hooks/use-my-user-id'
@@ -128,12 +130,22 @@ async function contextNames(ctx: NewScanContext): Promise<{
 
 const STEPS: ScanWizardStep[] = ['basic', 'targets', 'options', 'schedule', 'review']
 
+/** Above this many matches of a rule, the form asks before it starts or schedules. */
+export const LARGE_SELECTION = 500
+
+interface SubmitOptions {
+  waitForScope?: boolean
+  skipRefused?: boolean
+  largeConfirmed?: boolean
+}
+
 /** What the approval preview is asked about this scan. */
 function approvalRequestOf(form: NewScanFormData) {
   const req = formDataToCreateRequest(form)
   return {
     targets: directTargets(form),
     asset_group_ids: req.asset_group_ids ?? [],
+    asset_selection: req.asset_selection,
     scan_type: req.scan_type,
     scanner_name: req.scanner_name,
     scan_workflow_id: req.scan_workflow_id,
@@ -253,10 +265,17 @@ export function NewScanDialog({ open, onOpenChange, onSubmit, context }: NewScan
       scan_workflow_id: formData.workflowId ?? '',
       targets: previewRequest.targets,
       asset_group_ids: previewRequest.asset_group_ids,
+      asset_selection: formData.targets.selection ?? undefined,
       scan_zone_id: formData.scanZoneId ?? undefined,
       depth: formData.depth,
     }),
-    [formData.workflowId, formData.scanZoneId, formData.depth, previewRequest]
+    [
+      formData.workflowId,
+      formData.targets.selection,
+      formData.scanZoneId,
+      formData.depth,
+      previewRequest,
+    ]
   )
 
   // Every step's problems, from the same checks the API repeats on create.
@@ -299,10 +318,11 @@ export function NewScanDialog({ open, onOpenChange, onSubmit, context }: NewScan
   const [approvalJustification, setApprovalJustification] = useState('')
   const [approvalTicket, setApprovalTicket] = useState('')
   const hasTargets =
+    !!formData.targets.selection ||
     formData.targets.customTargets.length +
       formData.targets.assetIds.length +
       formData.targets.assetGroupIds.length >
-    0
+      0
   const approvalJSON = useDebounce(
     open && hasTargets ? JSON.stringify(approvalRequestOf(formData)) : '',
     600
@@ -366,7 +386,13 @@ export function NewScanDialog({ open, onOpenChange, onSubmit, context }: NewScan
     createdConfigIdRef.current = null
   }
 
-  const handleSubmit = async (opts: { waitForScope?: boolean; skipRefused?: boolean } = {}) => {
+  // A rule can match far more than anyone types: starting or scheduling such
+  // a scan asks once, with the number on the button.
+  const { preview: matches } = useSelectionPreview(open ? formData.targets.selection : null)
+  const [askLarge, setAskLarge] = useState<SubmitOptions | null>(null)
+  const large = !!matches && matches.matched > LARGE_SELECTION
+
+  const handleSubmit = async (opts: SubmitOptions = {}) => {
     nav.setAttempted(true)
     if (stepProblems > 0) return
     if (opts.skipRefused ? !canSkipRefused : opts.waitForScope ? waitBlocked : blocked) {
@@ -375,6 +401,11 @@ export function NewScanDialog({ open, onOpenChange, onSubmit, context }: NewScan
     }
     if (approvalLack) {
       setCurrentStep('review')
+      return
+    }
+
+    if (large && !opts.largeConfirmed && !formData.schedule.saveOnly) {
+      setAskLarge(opts)
       return
     }
 
@@ -702,7 +733,29 @@ export function NewScanDialog({ open, onOpenChange, onSubmit, context }: NewScan
       note={reviewNote}
       noteTone={!awaitingApproval && (blocked || approvalLack) ? 'destructive' : 'muted'}
       isLoading={isLoading}
-      after={discardPrompt}
+      after={
+        <>
+          {discardPrompt}
+          <ConfirmDialog
+            open={askLarge !== null}
+            onOpenChange={(o) => !o && setAskLarge(null)}
+            title={t('scans.selection.large.title', undefined, {
+              count: matches?.matched ?? 0,
+            })}
+            desc={t('scans.selection.large.text', undefined, {
+              count: matches?.matched ?? 0,
+            })}
+            confirmText={t('scans.selection.large.confirm', undefined, {
+              count: matches?.matched ?? 0,
+            })}
+            handleConfirm={() => {
+              const opts = askLarge ?? {}
+              setAskLarge(null)
+              void handleSubmit({ ...opts, largeConfirmed: true })
+            }}
+          />
+        </>
+      }
       primary={
         <>
           {!awaitingApproval && blocked && canSkipRefused && stepProblems === 0 && (

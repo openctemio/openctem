@@ -77,13 +77,15 @@ type AssetHealthBatch struct {
 
 // DueTenants returns up to limit tenants whose facts are older than maxAge
 // (or never computed, or a refresh in progress), refreshes in progress
-// first, then the oldest. Tenants without assets are left out.
+// first, then the oldest. Facts stamped in the future are due. Tenants without
+// assets are left out.
 func (r *AssetHealthRepository) DueTenants(ctx context.Context, maxAge time.Duration, limit int) ([]string, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT t.id::text FROM tenants t
 		LEFT JOIN asset_health_runs hr ON hr.tenant_id = t.id
 		WHERE (hr.tenant_id IS NULL OR hr.cursor_id IS NOT NULL OR hr.refreshed_at IS NULL
-				OR hr.refreshed_at < now() - make_interval(secs => $1))
+				OR hr.refreshed_at < now() - make_interval(secs => $1)
+				OR `+stampedInFutureSQL("hr.refreshed_at")+`)
 			AND EXISTS (SELECT 1 FROM assets a WHERE a.tenant_id = t.id)
 		ORDER BY (hr.cursor_id IS NULL), hr.refreshed_at NULLS FIRST, t.id
 		LIMIT $2`, maxAge.Seconds(), limit)

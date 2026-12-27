@@ -177,6 +177,40 @@ func (m MappingConfig) PriorityForSeverity(severity string) string {
 	return "Medium"
 }
 
+// priorityByClass is the Jira priority a priority class (P0 to P3) is sent as
+// by the built-in ticket. A class says how soon to act, which is what Jira's
+// Priority means; severity says how bad the weakness is.
+//
+//nolint:gochecknoglobals // static table
+var priorityByClass = map[string]string{"P0": "Highest", "P1": "High", "P2": "Medium", "P3": "Low"}
+
+// PriorityForFinding returns the Jira priority of a new ticket: the finding's
+// priority class on the default table, the severity table when the finding has
+// no class yet or when the organization edited the table (the values it
+// chose stay). The ticket carries it from creation.
+func (m MappingConfig) PriorityForFinding(severity, class string) string {
+	if p, ok := priorityByClass[strings.ToUpper(strings.TrimSpace(class))]; ok && !m.severityTableEdited() {
+		return p
+	}
+	return m.PriorityForSeverity(severity)
+}
+
+// severityTableEdited reports whether the severity table or the default
+// priority differs from the platform's own values. A stored table equal to the
+// defaults counts as not edited.
+func (m MappingConfig) severityTableEdited() bool {
+	d := DefaultMappingConfig()
+	if len(m.SeverityToPriority) != len(d.SeverityToPriority) || m.DefaultPriority != d.DefaultPriority {
+		return true
+	}
+	for k, v := range d.SeverityToPriority {
+		if m.SeverityToPriority[k] != v {
+			return true
+		}
+	}
+	return false
+}
+
 // FindingStatusForJira maps a Jira status name to a finding status. Returns
 // (status, true) when a mapping exists and resolves to a valid finding status,
 // (_, false) otherwise (the inbound webhook then ignores the transition).
@@ -466,4 +500,12 @@ func (m MappingConfig) RouteFor(rc RouteContext) (RoutingRule, bool) {
 		}
 	}
 	return RoutingRule{}, false
+}
+
+// findingClass is the finding's priority class as text, "" when it has none.
+func findingClass(f *vulnerability.Finding) string {
+	if pc := f.PriorityClass(); pc != nil {
+		return string(*pc)
+	}
+	return ""
 }

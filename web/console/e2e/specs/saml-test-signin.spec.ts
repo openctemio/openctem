@@ -60,12 +60,6 @@ test('the test sign-in opens the identity provider, cut off from the console', a
       posted.push(r.postData() ?? '')
     }
   })
-  let token = ''
-  page.on('response', async (res) => {
-    if (/\/sso\/saml-tests$/.test(res.url()) && res.ok()) {
-      token = ((await res.json()) as { token: string }).token
-    }
-  })
 
   await page.goto('/')
   const id = await page.evaluate(async () => {
@@ -103,7 +97,12 @@ test('the test sign-in opens the identity provider, cut off from the console', a
     window.open = (window as unknown as { realOpen: typeof window.open }).realOpen
   })
 
-  const [popup] = await Promise.all([page.waitForEvent('popup'), run.click()])
+  const [popup, answer] = await Promise.all([
+    page.waitForEvent('popup'),
+    page.waitForResponse((res) => /\/sso\/saml-tests$/.test(res.url()) && res.ok()),
+    run.click(),
+  ])
+  const { token } = (await answer.json()) as { token: string }
   await popup.waitForURL((u) => u.origin === base && u.searchParams.has('SAMLRequest'))
   await expect(popup.getByText('Sign in here')).toBeVisible()
   expect(await popup.evaluate(() => window.opener)).toBeNull()

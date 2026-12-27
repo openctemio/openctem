@@ -46,12 +46,12 @@ func TestCurrentKey_ImportKeyLimitsComeFromTheKey(t *testing.T) {
 	env := &Envelope{
 		CanApprove: true, CoverageAll: true, CoverageVerify: true, CoverageIDs: []string{shared.NewID().String()},
 		// A forged envelope claiming no limit is overwritten.
-		Caller: Caller{APIKey: true, APIKeyID: key.ID().String(), ImportOnly: false, ImportGroupID: ""},
+		Caller: Caller{APIKey: true, KeyRef: key.ID().String(), ImportOnly: false, ImportGroupID: ""},
 	}
 	if err := s.currentKey(ctx, tid, env); err != nil {
 		t.Fatal(err)
 	}
-	if !env.Caller.ImportOnly || env.Caller.ImportGroupID != gid.String() || env.Caller.APIKeyName != "ci" {
+	if !env.Caller.ImportOnly || env.Caller.ImportGroupID != gid.String() || env.Caller.KeyLabel != "ci" {
 		t.Fatalf("caller = %+v, want the key's import access, group and name", env.Caller)
 	}
 	if env.CanApprove || env.CoverageAll || env.CoverageVerify || len(env.CoverageIDs) != 0 {
@@ -61,7 +61,7 @@ func TestCurrentKey_ImportKeyLimitsComeFromTheKey(t *testing.T) {
 	// A read key's envelope claiming import access is reset.
 	read := keyWith(t, tid, false, "findings:read")
 	s.SetRights(fakeKeys{key: read}, fakePerms{held: true})
-	env = &Envelope{Caller: Caller{APIKey: true, APIKeyID: read.ID().String(), ImportOnly: true, ImportGroupID: gid.String()}}
+	env = &Envelope{Caller: Caller{APIKey: true, KeyRef: read.ID().String(), ImportOnly: true, ImportGroupID: gid.String()}}
 	if err := s.currentKey(ctx, tid, env); err != nil {
 		t.Fatal(err)
 	}

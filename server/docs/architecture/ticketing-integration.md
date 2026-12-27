@@ -308,11 +308,20 @@ SyncService.SyncFindingStatus(tenantID, findingID)
    │      (no Jira integration → no-op)
    └─ SyncFindingStatusToTicket(…, mapping)
         ├─ mapping.SyncEnabled == false           → no-op (opt-in gate)
+        ├─ finding closed or claimed fixed, another finding still needs the issue
+        │                                         → no move, one comment (sharedTicket)
         ├─ status_outbound[findingStatus] unset   → no-op (don't move the card)
         ├─ GetIssueStatus == target               → skip (echo-guard / idempotent)
         ├─ TransitionToStatus(issueKey, target)   → move the Jira card
         └─ no workflow transition to target       → AddComment (never hard-fail)
 ```
+
+**A shared issue closes with its last finding** ([spec](../specs/shared-ticket.md)).
+`sharedTicket` (`internal/app/jira/shared_ticket.go`) reads every finding on the issue: by its
+address, by link record, and the open members of the task it belongs to. While one still asks for
+work, the end of another moves nothing. The comment left instead does not name or count the
+others. When the last one ends, the issue shows a claimed fix first, then a fix, then the last
+verdict. A read that fails moves nothing and the job tries again.
 
 **Echo-safe by construction:** the inbound webhook applies its change through
 the finding service (`VulnerabilityService.ApplyTicketStatus`) with the context
@@ -333,6 +342,30 @@ action, so it is a durable job (`durable_jobs`, see
 [durable jobs](durable-jobs.md)) written in the status write's transaction and run
 with retry/backoff. A status change can no longer lose its push to a Redis outage,
 and a Jira failure never fails the originating status change.
+
+### The data flow of a code finding
+
+A ticket of a finding with a data flow has a "Data flow" section right after
+the location ([spec](../specs/ticket-data-flow.md)): one line per step with its
+number, role (source, passes through, cleaned, sink), file, line and message.
+
+- `ticketing.DataFlows` reads the flow and `ticketing.NewDataFlowSection` lays
+  it out, for every writer: `ticketDescription` (Jira without a mapping),
+  `buildIssueBody` (GitHub, in a closed code block) and the mapping attribute
+  `finding.data_flow`. `finding.data_flow_code` (code of the same steps) has the
+  Full data level and is in no preset.
+- Limits: 8 steps (first, last, cleaning steps, then by the scanner's
+  importance), 200 characters a message, 3,000 characters in all. What is left
+  out is counted in the last line, with the link to the finding, which is
+  never cut.
+- Steps are scanner text: paths go through `DisplayPath`, everything through
+  secret removal and the encoder of the ticket system. A secret or data
+  exposure finding has neither value.
+- The template filter `prefix:"text"` writes its text only before a value, so
+  the preset leaves no empty line for a finding without a flow.
+- Ingest stores the flow of a new finding before it announces the finding, so
+  a ticket opened by a rule has the section. A flow that cannot be read leaves
+  the section out; the ticket is still created.
 
 ## Outbound gate
 
@@ -365,6 +398,10 @@ alike:
   `tlp_red`, `tlp_above_tracker_limit`). A refused background push is skipped
   and logged (a task issue records "not sent: refused by the outbound gate" as
   its sync error); a read error is retried.
+- A task is checked against all of its findings (`ticketing.LoadFindings`).
+  When one cannot be loaded, for example because it was deleted meanwhile,
+  nothing is sent. A person gets 409 `TICKET_FINDINGS_CHANGED` and can try
+  again; a status push stays due, and the next pass lists the findings again.
 - Content (`ticketing.FindingContent`), applied by the Jira description, the
   GitHub body and mapping profile values:
   - secret findings: title (redacted) and location only. No preview (masked
@@ -373,7 +410,37 @@ alike:
     location only. The title becomes "Data exposure finding"; no description
     or fix guidance (they may quote the exposed records);
   - every other finding: title, description and fix guidance, redacted and
-    encoded as below.
+    encoded as below;
+  - the location has one rule (`ticketing.OutboundLocation`) in the
+    description, the mapped fields `finding.file_path` and `finding.location`,
+    the findings table of a task and the GitHub body. A secret or a data
+    exposure finding sends the place only: no query, fragment, path parameters
+    or user part, e-mail addresses masked. Any other finding sends the path as
+    the console shows it;
+  - the name of the asset (`finding.asset_name`, the target in the title)
+    follows the rule of the location. A data exposure finding sends no tags;
+    a secret one, and the tags of the asset, have e-mail addresses masked;
+  - in the path of a data exposure finding's location, a segment that holds an
+    e-mail address or a phone, identity or card number is masked
+    (`/users/***/orders`); the rest stays, so the place can be found;
+  - a remediation task's title, fix and description
+    (`ticketing.OutboundTaskText`) follow the findings of the task, all of
+    them and not only those the person sees. With a secret or a data exposure
+    finding among them, secrets, e-mail addresses and phone, identity and card
+    numbers are masked, and a title that is a copy of a data exposure
+    finding's title becomes "Data exposure finding". The comments on a task
+    move follow the same rule. Any other task is sent as it is written;
+  - the numbers come from one set of patterns (`safetext.MaskPersonal`). It
+    cannot recognise names, postal addresses, dates of birth, user names,
+    numbers of fewer than 9 digits, identity numbers with letters, or a phone
+    number in groups without "+" or 0 in front. Other numbers of 9 digits or
+    more are masked too;
+  - the rule applies when a ticket or a comment is written. Existing tickets
+    are not changed: the platform never rewrites the text of a ticket, and it
+    finds an existing ticket by its marker, not by its text;
+  - a check result comment (a fix confirmed or refused, a finding seen again)
+    uses the title of the ticket, and carries the reason only for a finding
+    whose full content may leave. Every comment is redacted as a whole.
 - Data scope comes first: by-id routes are behind the data scope guard
   (out-of-scope and other-tenant findings answer 404), and task issues need
   every member in the caller's scope (`TaskForChange`).
@@ -389,8 +456,11 @@ alike:
   `openctem-ref-<object id>`. Before creating, the platform searches the label
   on the integration (`labels = "openctem-ref-<id>" OR text ~ "\"openctem-ref-<id>\""`, with the property returned)
   and adopts an issue only when its **property** names exactly this object,
-  kind and integration, and the issue is in the target project (a finding) or a
-  configured project (a task). A create whose response was lost (Jira created
+  kind and integration, and the issue is in a configured project (the target
+  project, or, when the caller named none, any project still used for tickets,
+  so a change of the default project does not open a second ticket for a
+  finding that has one; a project named by the caller counts alone). An issue
+  in the target project is taken first, otherwise the oldest of the others. A create whose response was lost (Jira created
   the issue, the call timed out) or whose link was not recorded is recovered by
   the next attempt instead of opening a second issue. A copied label, or a
   marker of another object, kind, integration or tenant, is never adopted; if
@@ -457,6 +527,20 @@ alike:
 - **Outbound opt-in**: every switch defaults to off, so connecting an integration never
   silently writes to existing Jira issues.
 
+### Whether a connection works
+
+`GET /api/v1/integrations/ticketing-status` (all connections, one query) and
+`GET /api/v1/integrations/{id}/ticketing-status` word what is already stored; they ask no
+tracker ([spec](../specs/ticketing-connection-page.md)). The login is proven by the newest of
+a good connection test, a ticket the platform created and an answer to reading changes, for
+24 hours. A login refused while reading counts against it, whatever the last test said. Lines
+behind a login that does not work say so instead of showing an old result. The answer holds
+codes and times, never an account, a credential or the tracker's own error text.
+
+In the console, `/settings/integrations/ticketing/{id}` shows these lines, each with at most one
+button, its fix, and the projects tickets go to. **Check now** runs the connection test. A login that
+is not proven any more is tested once when a person who may manage opens the page.
+
 ### What is written to existing tickets
 
 Stored per connection in `ticketing_sync_settings` ([spec](../specs/ticket-sync-switches.md)),
@@ -466,7 +550,7 @@ read and changed with `GET`/`PUT /api/v1/integrations/{id}/ticket-sync`. No row 
 |---|---|---|
 | `ticket_follows_finding` | no move of a finding's ticket and no comment about one | the published field mapping of the project and issue type decides |
 | `ticket_follows_unmapped` | tickets of projects without a published finding mapping stay | they move by `status_outbound`; counts only with the switch above |
-| `check_result_comments` | no comment about a retest or scan result | they are posted; the note on a finding closed because its asset left the scope needs both |
+| `check_result_comments` | no comment about a retest or scan result | they are posted; the note on a finding closed because its asset left the scope, and the note that a shared issue stays open, need both |
 
 A request that names only `ticket_follows_finding` and changes it takes
 `ticket_follows_unmapped` with it. Switches that cannot be read stop the write and the job
@@ -521,7 +605,7 @@ own names via `config.ticketing`.
 | `routing` | create | Ordered rules selecting the destination project (+ optional `issue_type`) by finding/asset attributes — **first match wins**, falls through to `project_key`. See below. |
 | `status_outbound` | outbound | finding status → Jira status NAME. Unset finding status = no push; unreachable target = comment. Defaults cover stock Jira (To Do/In Progress/Done). |
 | `status_inbound` | inbound | Jira status name → finding status (overlays defaults; case-insensitive). |
-| `severity_to_priority` | create | finding severity → Jira priority. |
+| `severity_to_priority` | create | finding severity → Jira priority. A new ticket without a field mapping sends the finding's priority class instead (P0 Highest, P1 High, P2 Medium, P3 Low) while this table and `default_priority` are the defaults; an organization that edited either keeps its values, and a finding without a class uses this table. Written when the ticket is created. |
 | `issue_types` | create | The issue type of each kind of issue (`finding`, `task`, `epic`), by id and name. See "Issue types" below. |
 | `default_priority` | create | priority when a severity has no mapping. |
 
@@ -817,8 +901,23 @@ when Jira is no longer used.
 - The Jira webhook must send the comment events too: subscribe it to
   **Issue updated**, **Comment created** and **Comment updated**.
 
-Known limit: comments the integration itself posts to the issue come back as
-copied comments under the integration account's name.
+#### Our own comments
+
+A comment OpenCTEM posts (a check result, a note with a move) is not copied back:
+the timeline already has what it reports. Before a comment is sent, a hash of its
+text is stored in `jira_own_comments`; Jira's answer adds the comment's id, and a
+clear refusal removes the record (`internal/app/jira/own_comments.go`).
+
+- A comment that comes in with a known id is ours. When somebody has changed its
+  text in Jira, the changed text is copied as an edit, with the person who made it.
+- Without an id (Jira's message came before its answer, the answer was lost, or the
+  comment went out with a move, for which Jira names no id) it is ours when the text
+  equals one that was sent to the same ticket and has no id yet, and the connection's
+  account wrote it. A record is used once.
+- A record with an id stays as long as the connection; one without is kept 30 days.
+- Any other comment by the connection's account is a person's and is copied.
+- Copies made before this existed stay stored. The timeline leaves out those that
+  are word for word one of our check results (`notOurCheckComment`).
 
 Planned: a final import of each linked issue's comments and status history
 when a connection is disconnected.

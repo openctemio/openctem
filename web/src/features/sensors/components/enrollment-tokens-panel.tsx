@@ -74,8 +74,9 @@ import {
   validUses,
 } from '../lib/enrollment'
 import { agoShort, exactTime } from '../lib/format'
-import { GRANT_PROFILES, pairingErrorMessage } from '../lib/pairing'
+import { GRANT_PROFILES, pairingErrorMessage, repeatsRequest } from '../lib/pairing'
 import { useOneTimeSecretGuard } from '@/features/shared/components/one-time-secret-guard'
+import { SensorDialogBody } from './sensor-dialog-body'
 import { PairingReview } from './sensor-pairing-steps'
 import { Snippet } from './sensor-install-snippets'
 import { ToggleChip } from './toggle-chip'
@@ -93,7 +94,7 @@ export function EnrollmentTokensPanel() {
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 space-y-0">
           <div className="min-w-0 space-y-1">
-            <CardTitle className="text-base">{t('sensors.tokens.title')}</CardTitle>
+            <CardTitle>{t('sensors.tokens.title')}</CardTitle>
             <p className="text-sm text-muted-foreground">{t('sensors.tokens.intro')}</p>
           </div>
           {canApprove && (
@@ -496,6 +497,7 @@ function CreateTokenForm({
               id={ids.labels}
               rows={3}
               value={labelText}
+              // i18n-ok: a label example, key=value
               placeholder="env=prod"
               aria-invalid={labels === null}
               onChange={(e) => setLabelText(e.target.value)}
@@ -542,11 +544,18 @@ function PendingApprovals() {
   const { data } = usePendingPairings()
   const [reviewing, setReviewing] = useState<SensorPairingView | null>(null)
   const items = data?.items ?? []
+  // A sensor whose answer was lost asks again, and its new request replaces
+  // the one under review: the review moves to it.
+  const newer =
+    reviewing && !items.some((p) => p.id === reviewing.id)
+      ? items.find((p) => repeatsRequest(p, reviewing))
+      : undefined
+  const shown = newer ?? reviewing
   if (items.length === 0) return null
   return (
     <Card data-testid="pending-approvals">
       <CardHeader>
-        <CardTitle className="text-base">
+        <CardTitle>
           {t('sensors.tokens.pending.title', undefined, { count: items.length })}
         </CardTitle>
       </CardHeader>
@@ -578,10 +587,12 @@ function PendingApprovals() {
             <DialogTitle>{t('sensors.tokens.pending.reviewTitle')}</DialogTitle>
             <DialogDescription>{t('sensors.tokens.pending.reviewBody')}</DialogDescription>
           </DialogHeader>
-          <DialogBody className="py-4">
-            {reviewing && (
+          <SensorDialogBody className="py-4">
+            {shown && (
               <PairingReview
-                view={reviewing}
+                view={shown}
+                askedAgain={!!newer}
+                onReplaced={() => void refreshPendingPairings()}
                 onApproved={() => {
                   setReviewing(null)
                   void refreshPendingPairings()
@@ -592,7 +603,7 @@ function PendingApprovals() {
                 }}
               />
             )}
-          </DialogBody>
+          </SensorDialogBody>
         </DialogContent>
       </Dialog>
     </Card>

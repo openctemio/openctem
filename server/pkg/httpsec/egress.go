@@ -81,6 +81,15 @@ type clientOptions struct {
 	routes *Routes
 	// fixed: routes is set, even to nil (every class direct).
 	fixed bool
+	// trust, when set, is all this client trusts for the destination.
+	trust *x509.CertPool
+}
+
+// TrustOnly makes the client accept a destination only when its certificate
+// leads to an authority in pool, directly and through a proxy alike. For one
+// connection whose administrator gave its own authority; nothing else changes.
+func TrustOnly(pool *x509.CertPool) ClientOption {
+	return func(o *clientOptions) { o.trust = pool }
 }
 
 // ForClass sets the destination class the client's route is chosen for.

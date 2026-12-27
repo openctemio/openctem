@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/openctemio/openctem/server/internal/app/auth"
+	"github.com/openctemio/openctem/server/internal/app/workmail"
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/internal/infra/http/routes"
 	"github.com/openctemio/openctem/server/pkg/email"
@@ -36,5 +37,17 @@ func TestBootstrapEmailDeliveryDoesNotDependOnHandlerOrder(t *testing.T) {
 	}
 	if bootstrapSession(&config.Config{}, &Services{}, routes.Handlers{}).EmailDelivery() {
 		t.Fatal("no local auth, no e-mail delivery")
+	}
+}
+
+// The shell's personal email notice comes with the bootstrap, so the console
+// asks for the setting on its own page only.
+func TestBootstrapCarriesThePersonalEmailNotice(t *testing.T) {
+	svc := &Services{WorkMail: workmail.NewService(nil, nil, nil, nil)}
+	if bootstrapSession(&config.Config{}, svc, routes.Handlers{}).WorkEmailNotice == nil {
+		t.Fatal("the notice is not wired to the bootstrap")
+	}
+	if bootstrapSession(&config.Config{}, &Services{}, routes.Handlers{}).WorkEmailNotice != nil {
+		t.Fatal("without personal email there is nothing to ask")
 	}
 }

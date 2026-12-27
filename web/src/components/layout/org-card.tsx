@@ -306,7 +306,10 @@ export function OrgCard({
                 const suspended = !active && !!org.organizationSuspended
                 const blocked = !active && (!!org.blockedReason || suspended)
                 const reason = suspended
-                  ? t('org.organizationSuspended', 'Suspended. Contact support.')
+                  ? t(
+                      'org.organizationSuspended',
+                      'Suspended. Ask one of its owners; if you own it, contact support.'
+                    )
                   : blocked
                     ? blockedReasonText(org.blockedReason)
                     : ''

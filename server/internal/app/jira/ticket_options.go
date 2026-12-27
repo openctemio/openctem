@@ -16,6 +16,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/integration"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/ticketlink"
+	"github.com/openctemio/openctem/server/pkg/domain/ticketmap"
 	"github.com/openctemio/openctem/server/pkg/domain/ticketpolicy"
 	"github.com/openctemio/openctem/server/pkg/domain/ticketroute"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -322,11 +323,11 @@ func (o *OptionsService) preview(ctx context.Context, tenantID, integrationID sh
 	if err != nil {
 		return nil, err
 	}
-	plain := strings.NewReplacer("{noformat}", "", "*", "").Replace(ticketDescription(f))
-	return &TicketPreview{Level: "full", Fields: []TicketField{
+	plain := strings.NewReplacer("{noformat}", "", "*", "").Replace(ticketDescription(f, o.sync.dataFlow(ctx, f)))
+	return &TicketPreview{Level: string(ticketmap.MinFull), Fields: []TicketField{
 		{Name: "Summary", Value: ticketSummary(f, o.sync.findingAssetName(ctx, tenantID, f))},
 		{Name: "Description", Value: PreviewText(plain)},
-		{Name: "Priority", Value: mapping.PriorityForSeverity(string(f.Severity()))},
+		{Name: "Priority", Value: mapping.PriorityForFinding(string(f.Severity()), findingClass(f))},
 		{Name: "Labels", Value: strings.Join(findingLabels(f), ", ")},
 	}}, nil
 }

@@ -16,6 +16,8 @@
  * the type's actions (lib/type-actions), Edit and Delete.
  */
 
+import { assetRiskScan } from '@/features/shared/lib/risk-scan'
+import { useZeroRiskText } from '@/features/shared/components/risk-score-badge'
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Boxes, User, UserX, Users } from 'lucide-react'
@@ -46,6 +48,7 @@ import {
   type FilterPanelToggleProps,
   CellText,
 } from '@/features/shared'
+import { OutOfScopeBadge } from '@/features/shared/components/out-of-scope-badge'
 import { AssetRowMenu } from './asset-row-menu'
 import { CrownJewelToggleDialogs } from '@/features/crown-jewels/components/crown-jewel-dialogs'
 import { AssetLivenessBadge, AssetStatusBadge } from '@/features/asset-lifecycle'
@@ -226,6 +229,7 @@ export function InventoryTable({
     return inList ?? selectedSnapshot
   }, [selectedSnapshot, assets, deleteRequestedId])
   const { t, locale } = useTranslation()
+  const zeroRiskText = useZeroRiskText()
   const isPhone = useIsMobile()
   const { can } = usePermissions()
   const canWriteAssets = can(Permission.AssetsWrite)
@@ -395,6 +399,7 @@ export function InventoryTable({
         cell: ({ row }) => (
           <RiskScoreBadge
             score={row.original.riskScore}
+            scan={assetRiskScan(row.original)}
             state={riskScoreState(row.original)}
             size="sm"
           />
@@ -791,6 +796,10 @@ export function InventoryTable({
           const context = a.groupName
           const riskState = riskScoreState(a)
           const scored = (riskState === 'scored' || riskState === 'pending') && a.riskScore > 0
+          const noScoreText =
+            riskState === 'scored' || riskState === 'pending'
+              ? zeroRiskText(assetRiskScan(a)).title
+              : t('riskScore.notScored', 'Not yet scored')
           const criticality = CARD_CRITICALITY[a.criticality as keyof typeof CARD_CRITICALITY]
           // The card has fixed slots, so every card reads the same way: the
           // name (two lines at most), one line saying what it is (the type,
@@ -850,19 +859,15 @@ export function InventoryTable({
                     {scored ? (
                       <RiskScoreBadge
                         score={a.riskScore}
+                        scan={assetRiskScan(a)}
                         state={riskState}
                         size="md"
                         className="font-semibold"
                       />
                     ) : (
-                      <span
-                        className="text-sm text-muted-foreground"
-                        title={t('riskScore.notScored', 'Not yet scored')}
-                      >
+                      <span className="text-sm text-muted-foreground" title={noScoreText}>
                         <span aria-hidden>—</span>
-                        <span className="sr-only">
-                          {t('riskScore.notScored', 'Not yet scored')}
-                        </span>
+                        <span className="sr-only">{noScoreText}</span>
                       </span>
                     )}
                   </div>
@@ -877,6 +882,7 @@ export function InventoryTable({
                     </span>
                   )}
                   <OpenFindingsLink assetId={a.id} count={a.findingCount} />
+                  <OutOfScopeBadge hidden={a.outOfScope} kind={a.outOfScopeKind} compact />
                   {/* Scope standing only when a scan may not reach it. */}
                   {a.triage && !a.triage.scanAllowed && <ScopeTriageBadge triage={a.triage} />}
                   {/* Most assets are active; say so only when one is not. */}

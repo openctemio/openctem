@@ -52,8 +52,17 @@ var (
 	ErrSSOProviderUnsupported = errors.New("unsupported SSO provider type")
 	ErrSSOInvalidRedirectURI  = errors.New("invalid redirect URI")
 	ErrSSOInvalidDefaultRole  = errors.New("invalid default role")
+	// ErrSSOSecretNeededForMove: a provider pointed at another issuer or
+	// directory keeps no client secret; it is entered again.
+	ErrSSOSecretNeededForMove = fmt.Errorf("%w: changing the issuer requires entering the client secret again", shared.ErrValidation)
 	ErrSSONoEmail             = errors.New("SSO provider did not return an email address")
 	ErrSSOInvalidIDToken      = errors.New("SSO id_token failed validation")
+	// ErrSSONotFresh: a new sign-in at the provider was asked for and the
+	// provider did not confirm one.
+	ErrSSONotFresh = errors.New("the identity provider did not confirm a new sign-in")
+	// ErrSSOLinkOtherAddress: a link without a confirmed new sign-in, for an
+	// identity whose address is not the account's.
+	ErrSSOLinkOtherAddress = errors.New("the identity's address is not the account's")
 	// ErrSSOProviderMisconfigured: an organization's Entra ID provider names
 	// no single directory (empty, common, organizations, consumers or a
 	// domain name instead of the directory id). Such a provider would accept
@@ -167,6 +176,11 @@ type SSOService struct {
 	// needs (sso_link.go).
 	link ssoLinkDeps
 
+	// secretExpiry tells owners about expiring client secrets
+	// (sso_secret_expiry.go).
+	secretExpiry      ownerExpiryNotifier
+	secretExpiryStore identityproviderdom.SecretExpiryStore
+
 	// stateStore holds the single-use SSO state records (nil: in-process).
 	stateStore   PKCEVerifierStore
 	memStateOnce sync.Once
@@ -182,7 +196,7 @@ func (s *SSOService) SetIdentityRepo(repo useridentity.Repository) {
 }
 
 func (s *SSOService) accounts() federatedAccounts {
-	return federatedAccounts{identities: s.identities, users: s.userRepo, logger: s.logger, source: useridentity.SourceSSO}
+	return federatedAccounts{identities: s.identities, users: s.userRepo, logger: s.logger, source: useridentity.SourceSSO, domainOwner: s.domainOwner}
 }
 
 // SetSessionRevocationStore wires immediate revocation for sessions ended by
@@ -594,10 +608,13 @@ func providerAuthorizationURL(rp *resolvedProvider, redirectURI, state, nonce, c
 	}
 	if forceReauth {
 		// OIDC Core 3.1.2.1: max_age=0 makes the provider authenticate the
-		// user again and return auth_time. Google keeps its own prompt
-		// (it does not accept "login"); the others get prompt=login too.
+		// user again and return auth_time. Google documents neither max_age
+		// nor prompt=login: it returns auth_time, when the app may have it,
+		// to a request that names it in the claims parameter.
 		params.Set("max_age", "0")
-		if rp.provider != identityproviderdom.ProviderGoogleWorkspace {
+		if rp.provider == identityproviderdom.ProviderGoogleWorkspace {
+			params.Set("claims", `{"id_token":{"auth_time":{"essential":true}}}`)
+		} else {
 			params.Set("prompt", "login")
 		}
 	}
@@ -729,6 +746,8 @@ type redeemedIdentity struct {
 	rp     *resolvedProvider
 	info   *SSOUserInfo
 	claims *oidc.Claims
+	// fresh: a new authentication was asked for and the provider confirmed it.
+	fresh bool
 }
 
 // redeemFederatedIdentity is the identity half of an OIDC callback, shared by
@@ -791,9 +810,21 @@ func (s *SSOService) redeemWithProvider(ctx context.Context, t *tenantdom.Tenant
 		maxAuthAge = freshAuthMaxAge
 	}
 	claims, err := s.verifyIDToken(ctx, rp, tokens.IDToken, st.nonce, maxAuthAge)
+	fresh := st.reauth && err == nil
+	if errors.Is(err, oidc.ErrNotFresh) && !st.linkStartedAt.IsZero() && rp.provider == identityproviderdom.ProviderGoogleWorkspace {
+		// Google confirms no new sign-in on request. A link (only) goes on
+		// without one: the caller then compares the addresses.
+		if claims, err = s.verifyIDToken(ctx, rp, tokens.IDToken, st.nonce, 0); err == nil &&
+			claims.IssuedAt.Before(st.linkStartedAt.Add(-linkClockSkew)) {
+			err = oidc.ErrNotFresh
+		}
+	}
 	if err != nil {
 		s.logger.Warn("SSO id_token validation failed",
 			"provider", providerName, "source", rp.source, "error", err)
+		if errors.Is(err, oidc.ErrNotFresh) {
+			return nil, &federatedRefusal{is: ErrSSONotFresh, cause: &federatedRefusal{is: ErrSSOInvalidIDToken, cause: err}}
+		}
 		return nil, &federatedRefusal{is: ErrSSOInvalidIDToken, cause: err}
 	}
 
@@ -860,7 +891,7 @@ func (s *SSOService) redeemWithProvider(ctx context.Context, t *tenantdom.Tenant
 	if len(parts) == 2 && !rp.isDomainAllowed(parts[1]) {
 		return nil, ErrSSODomainNotAllowed
 	}
-	return &redeemedIdentity{tenant: t, rp: rp, info: userInfo, claims: claims}, nil
+	return &redeemedIdentity{tenant: t, rp: rp, info: userInfo, claims: claims, fresh: fresh}, nil
 }
 
 // ensureTenantMembership enforces that a federated login lands on a real
@@ -1241,6 +1272,8 @@ func (s *SSOService) signState(data string) string {
 type ssoState struct {
 	org, provider, nonce, codeVerifier, redirectURI string
 	reauth                                          bool
+	// linkStartedAt is set by CompleteSSOLink alone: when the link started.
+	linkStartedAt time.Time
 }
 
 // consumeState verifies the handle's signature, takes its record exactly once
@@ -2193,11 +2226,16 @@ type CreateProviderInput struct {
 	ClientSecret     string // Plaintext - will be encrypted
 	IssuerURL        string
 	TenantIdentifier string
-	Scopes           []string
-	AllowedDomains   []string
-	AutoProvision    bool
-	DefaultRole      string
-	CreatedBy        string
+	// DirectoryDomain is the domain the Entra directory was found by,
+	// already checked (CheckDirectoryDomain). Empty: the GUID was entered.
+	DirectoryDomain string
+	// ClientSecretExpiresOn is a day (2006-01-02) or empty.
+	ClientSecretExpiresOn string
+	Scopes                []string
+	AllowedDomains        []string
+	AutoProvision         bool
+	DefaultRole           string
+	CreatedBy             string
 }
 
 // validateDefaultRole checks that the default role is one just-in-time
@@ -2386,6 +2424,11 @@ func (s *SSOService) BuildProvider(input CreateProviderInput) (*identityprovider
 		return nil, err
 	}
 
+	secretExpiresOn, err := parseSecretExpiry(input.ClientSecretExpiresOn)
+	if err != nil {
+		return nil, err
+	}
+
 	// Encrypt client secret
 	encryptedSecret, err := s.encryptor.EncryptString(input.ClientSecret)
 	if err != nil {
@@ -2407,12 +2450,16 @@ func (s *SSOService) BuildProvider(input CreateProviderInput) (*identityprovider
 	if input.TenantIdentifier != "" {
 		ip.SetTenantIdentifier(input.TenantIdentifier)
 	}
+	if input.DirectoryDomain != "" {
+		ip.SetMetadata(withDirectoryDomain(ip.Metadata(), input.DirectoryDomain))
+	}
 	if len(input.Scopes) > 0 {
 		ip.SetScopes(input.Scopes)
 	}
 	if len(input.AllowedDomains) > 0 {
 		ip.SetAllowedDomains(input.AllowedDomains)
 	}
+	ip.SetClientSecretExpiresOn(secretExpiresOn)
 	ip.SetAutoProvision(input.AutoProvision)
 	if input.DefaultRole != "" {
 		ip.SetDefaultRole(input.DefaultRole)
@@ -2432,11 +2479,17 @@ type UpdateProviderInput struct {
 	ClientSecret     *string // Plaintext - will be encrypted if provided
 	IssuerURL        *string
 	TenantIdentifier *string
-	Scopes           []string
-	AllowedDomains   []string
-	AutoProvision    *bool
-	DefaultRole      *string
-	IsActive         *bool
+	// DirectoryDomain: see CreateProviderInput. Nil with another
+	// TenantIdentifier clears it.
+	DirectoryDomain *string
+	// ClientSecretExpiresOn is a day (2006-01-02), empty to clear it. Nil with
+	// a new client secret clears it too: the old day was the old secret's.
+	ClientSecretExpiresOn *string
+	Scopes                []string
+	AllowedDomains        []string
+	AutoProvision         *bool
+	DefaultRole           *string
+	IsActive              *bool
 }
 
 // UpdateProvider updates an identity provider configuration.
@@ -2505,7 +2558,7 @@ func (s *SSOService) BuildProviderUpdate(ctx context.Context, input UpdateProvid
 			moved = true
 		}
 		if moved {
-			return nil, fmt.Errorf("%w: changing the issuer requires entering the client secret again", shared.ErrValidation)
+			return nil, ErrSSOSecretNeededForMove
 		}
 	}
 
@@ -2515,15 +2568,30 @@ func (s *SSOService) BuildProviderUpdate(ctx context.Context, input UpdateProvid
 	if input.ClientID != nil {
 		ip.SetClientID(*input.ClientID)
 	}
-	if input.ClientSecret != nil {
+	// An empty secret field keeps the stored one.
+	if input.ClientSecret != nil && *input.ClientSecret != "" {
 		encryptedSecret, encErr := s.encryptor.EncryptString(*input.ClientSecret)
 		if encErr != nil {
 			return nil, fmt.Errorf("encrypt client secret: %w", encErr)
 		}
 		ip.SetClientSecretEncrypted(encryptedSecret)
 	}
+	if input.ClientSecretExpiresOn != nil {
+		day, derr := parseSecretExpiry(*input.ClientSecretExpiresOn)
+		if derr != nil {
+			return nil, derr
+		}
+		ip.SetClientSecretExpiresOn(day)
+	} else if input.ClientSecret != nil && *input.ClientSecret != "" {
+		ip.SetClientSecretExpiresOn(nil)
+	}
 	if input.IssuerURL != nil {
 		ip.SetIssuerURL(*input.IssuerURL)
+	}
+	if input.DirectoryDomain != nil {
+		ip.SetMetadata(withDirectoryDomain(ip.Metadata(), *input.DirectoryDomain))
+	} else if input.TenantIdentifier != nil && !strings.EqualFold(*input.TenantIdentifier, ip.TenantIdentifier()) {
+		ip.SetMetadata(withDirectoryDomain(ip.Metadata(), ""))
 	}
 	if input.TenantIdentifier != nil {
 		ip.SetTenantIdentifier(*input.TenantIdentifier)

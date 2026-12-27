@@ -7,7 +7,6 @@
 internal/app/sensor TestHeartbeatWriteCost | a measurement (OPENCTEM_HEARTBEAT_BENCH)
 internal/infra/http/routes TestBulkDismiss_Perf_DB | a measurement (BULK_DISMISS_PERF)
 internal/infra/postgres TestCreateBatch_Timing | a measurement (OPENCTEM_MEASURE)
-internal/infra/postgres TestFairPollScale | a measurement (LANE_POLL_BENCH)
 
 # Run by another job or need a service of their own.
 internal/infra/malware TestClamd_RealDaemon | needs a ClamAV daemon (OPENCTEM_TEST_CLAMD)

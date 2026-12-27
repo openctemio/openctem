@@ -128,13 +128,24 @@ func TestCheckDangling_LamePrivateServerNotJudged(t *testing.T) {
 	s.recursive[key("a.provider.net", dnsprobe.TypeA)] = aRec("a.provider.net", "10.0.0.53")
 	s.recursive[key("b.provider.net", dnsprobe.TypeA)] = aRec("b.provider.net", "169.254.169.254")
 	d, _ := checkDangling(context.Background(), s, "dev.example.com")
-	if d.Outcome != OutcomeUnknown {
-		t.Fatalf("private name servers judged: %+v", d)
+	if d.Outcome != OutcomePrivateServer || d.Reason != "a.provider.net, b.provider.net" {
+		t.Fatalf("private name servers judged, or no reason given: %+v", d)
 	}
 	for _, q := range s.asked {
 		if strings.HasPrefix(q, "10.") || strings.HasPrefix(q, "169.254.") {
 			t.Fatalf("a private address was queried: %v", s.asked)
 		}
+	}
+}
+
+// A split zone: the name servers of the parent zone are private, so nobody can
+// be asked where the name is delegated to. That is said too.
+func TestCheckDangling_LamePrivateParent(t *testing.T) {
+	s := world(map[string]authReply{}, nil)
+	s.recursive[key("ns1.example.com", dnsprobe.TypeA)] = aRec("ns1.example.com", "10.0.0.2")
+	d, _ := checkDangling(context.Background(), s, "dev.example.com")
+	if d.Outcome != OutcomePrivateServer || d.Reason != "ns1.example.com" {
+		t.Fatalf("%+v", d)
 	}
 }
 
@@ -169,9 +180,9 @@ func (r recursiveOnly) Query(ctx context.Context, name string, t dnsprobe.Type) 
 
 // A lame delegation becomes a dangling_ns exposure naming the lame servers.
 func TestCheckDanglingTarget_LameEvent(t *testing.T) {
-	svc := &Service{dns: world(map[string]authReply{}, map[string]authReply{})}
+	svc := &Service{}
 	tenant, asset := shared.NewID(), shared.NewID()
-	outcome, found, clear, err := svc.checkDanglingTarget(context.Background(), tenant, Target{AssetID: asset, Name: "dev.example.com"})
+	outcome, found, clear, err := svc.checkDanglingTarget(context.Background(), world(map[string]authReply{}, map[string]authReply{}), tenant, Target{AssetID: asset, Name: "dev.example.com"})
 	// A delegation finding clears the name's dangling_cname and any confirmed
 	// subdomain_takeover (a CNAME and a delegation cannot share a name).
 	if err != nil || outcome != OutcomeDanglingNS || len(found) != 1 || len(clear) != 2 {

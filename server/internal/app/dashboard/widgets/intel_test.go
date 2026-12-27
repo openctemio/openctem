@@ -24,7 +24,7 @@ func (m *fakeModules) IsReadable(_ context.Context, tenantID, moduleID string) b
 }
 
 func TestEmergingThreats_LevelsAndLists(t *testing.T) {
-	facts := &ctemFacts{threats: dashboard.EmergingThreatCounts{Seen: 9, Open: 5, Immediate: 2, Digest: 0, Listed: 3}}
+	facts := &ctemFacts{threats: dashboard.EmergingThreatCounts{Seen: 9, Immediate: 2, Digest: 0, Listed: 3, Unsure: 4}}
 	s := NewService(nil, nil, facts, nil)
 	scope := restrictedScope()
 	v := s.widget(context.Background(), 0, surfaceWidget("intel.emerging_threats", "", ""), true, scope)
@@ -33,22 +33,25 @@ func TestEmergingThreats_LevelsAndLists(t *testing.T) {
 	}
 	sameScope(t, facts, scope)
 	rows := v.Category.Rows
-	if len(rows) != 3 || rows[0].Key != "immediate" || rows[1].Key != "digest" || rows[2].Key != "listed" {
+	if len(rows) != 4 || rows[0].Key != "immediate" || rows[1].Key != "digest" || rows[2].Key != "listed" || rows[3].Key != "unsure" {
 		t.Fatalf("rows %+v", rows)
 	}
-	if v.Category.Total != 5 {
+	if v.Category.Total != 9 {
 		t.Errorf("total %v", v.Category.Total)
 	}
-	// An empty level opens nothing; the others open the open alerts of that
-	// level with the list's own parameters.
+	// An empty row opens nothing; the others open the tab with the same alerts,
+	// with the list's own parameters.
 	if rows[1].Drill != "" {
 		t.Errorf("empty level links %s", rows[1].Drill)
 	}
 	q := query(t, rows[0].Drill)
-	if !strings.HasPrefix(rows[0].Drill, "/emerging-threats?") || q.Get("level") != "immediate" || q.Get("state") != "open" || len(q) != 2 {
+	if !strings.HasPrefix(rows[0].Drill, "/emerging-threats?") || q.Get("level") != "immediate" || q.Get("view") != "affected" || len(q) != 2 {
 		t.Errorf("immediate list %s", rows[0].Drill)
 	}
-	if q := query(t, v.Drill); q.Get("level") != "" || q.Get("state") != "open" {
+	if q := query(t, rows[3].Drill); q.Get("view") != "unsure" || len(q) != 1 {
+		t.Errorf("can't tell list %s", rows[3].Drill)
+	}
+	if v.Drill != "/emerging-threats" {
 		t.Errorf("widget list %s", v.Drill)
 	}
 
@@ -73,7 +76,7 @@ func TestEmergingThreats_LevelsAndLists(t *testing.T) {
 }
 
 func TestEmergingThreats_Permission(t *testing.T) {
-	facts := &ctemFacts{threats: dashboard.EmergingThreatCounts{Seen: 1, Open: 1, Immediate: 1}}
+	facts := &ctemFacts{threats: dashboard.EmergingThreatCounts{Seen: 1, Immediate: 1}}
 	s := NewService(nil, nil, facts, nil)
 	scope := restrictedScope()
 	read := func() *DashboardData {
@@ -96,7 +99,7 @@ func TestEmergingThreats_Permission(t *testing.T) {
 // computed, and a figure stored while the module was on is masked on the way
 // out; other organizations and metrics without a module are not affected.
 func TestModuleOff_ComputeMaskAndCatalog(t *testing.T) {
-	facts := &ctemFacts{threats: dashboard.EmergingThreatCounts{Seen: 3, Open: 3, Immediate: 3}}
+	facts := &ctemFacts{threats: dashboard.EmergingThreatCounts{Seen: 3, Immediate: 3}}
 	s := NewService(nil, nil, facts, nil)
 	scope := restrictedScope()
 	mods := &fakeModules{off: map[string]bool{}}

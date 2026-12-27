@@ -100,6 +100,17 @@ func TestAIFalsePositiveProposal(t *testing.T) {
 		t.Fatal("proposed below the threshold")
 	}
 
+	// Never on a pentest finding: it is decided in its campaign, and the request
+	// could not be approved.
+	pentest := newFinding("medium")
+	exec(`UPDATE findings SET source = 'pentest' WHERE id = $1`, pentest.String())
+	if ok, err := svc.ProposeFalsePositiveFromAI(ctx, tenant, pentest, 0.99, "x"); err != nil || ok {
+		t.Fatalf("pentest proposed: %v %v", ok, err)
+	}
+	if n, _, _ := count(pentest); n != 0 {
+		t.Fatalf("a pentest finding has %d proposals", n)
+	}
+
 	// Another tenant cannot propose on, or approve, this tenant's finding.
 	if ok, err := svc.ProposeFalsePositiveFromAI(ctx, other, low, 0.99, "x"); err == nil || ok {
 		t.Fatalf("cross-tenant proposal: %v %v", ok, err)

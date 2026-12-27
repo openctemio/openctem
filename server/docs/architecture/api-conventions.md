@@ -314,6 +314,10 @@ neither tagged `max=` nor passed through `requestIDs`.
   (`api/openapi/route-style-baseline.txt`) only shrinks.
 - **The web calls only routes that exist.** The phantom-call test checks
   `endpoints.ts` against the generated spec (RFC-041 §7).
+- **The route list is complete.** It is read from the source of the `routes`
+  package; `TestRouteListMatchesStartedRouter` compares it with a router that
+  has every part switched on. If it fails, a registration is written in a way
+  the reader does not follow.
 
 ## 9. Adopted additions (RFC-041 §11)
 
@@ -380,6 +384,8 @@ everything else is **Planned**. The decision numbers are RFC-041 §11 D1–D16.
 - **Shared reads come with the session bootstrap.** `GET /me/bootstrap` carries
   what every page needs and the caller may see: profile, memberships,
   permissions, modules, badge counts, pins, `support_access` (`team:read`),
+  `work_email_notice` (administrators with `settings:write`; whether the notice
+  is due, not the setting),
   `ai_config` (`findings:read`, `ai_triage:read` and the `ai_triage` module on)
   and `sla` (`assets:read`; the organization's windows and whether any asset
   has a policy of its own). Each part uses the gate of the endpoint it

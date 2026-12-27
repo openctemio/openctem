@@ -41,7 +41,8 @@ export function useTargetsCheck(data: NewScanFormData, enabled = true) {
     tier: scopeCheckTier(data),
     scan_zone_id: data.scanZoneId || undefined,
   })
-  const groupCount = data.targets.assetGroupIds.length
+  // Sources whose assets are known only at the run: groups and a rule.
+  const groupCount = data.targets.assetGroupIds.length + (data.targets.selection ? 1 : 0)
   // Keyed on the current target text: an answer about an older selection
   // (the check is debounced) reads as unknown and never blocks.
   const sentKey = sent.join('\n')

@@ -67,7 +67,7 @@ export function TemplatePicker({
       {cards.map(({ tpl, shown, hidden }) => (
         <Card key={tpl.key} className="flex flex-col" data-testid={`template-${tpl.key}`}>
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">{t(templateNameKey(tpl.key), tpl.key)}</CardTitle>
+            <CardTitle>{t(templateNameKey(tpl.key), tpl.key)}</CardTitle>
             <CardDescription>{t(templateDescriptionKey(tpl.key), '')}</CardDescription>
           </CardHeader>
           <CardContent className="mt-auto flex items-center justify-between gap-2">

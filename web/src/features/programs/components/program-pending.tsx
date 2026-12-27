@@ -52,7 +52,7 @@ export function ProgramPendingTerms({ program: p, canWrite, onChanged }: Program
 
   return (
     <section className="space-y-3 rounded-md border border-warning/50 p-4">
-      <h3 className="text-base font-semibold">
+      <h3 className="text-section">
         {t('programs.pending.title', 'New scope found by the last sync')}
       </h3>
       <p className="text-muted-foreground text-sm">

@@ -1,23 +1,13 @@
 import { headers } from 'next/headers'
 
 import type { StaticPageLabels } from '@/components/static-page'
-import { loadDictionary, translate, type Dictionary, type TranslateVars } from '@/lib/i18n'
+import type { TranslateVars } from '@/lib/i18n'
+import { serverTranslator } from '@/lib/server-translator'
 
 export type LegalT = (key: string, fallback: string, vars?: TranslateVars) => string
 
-/**
- * The translator of a legal page, on the server: the request's locale
- * (`x-locale`, set by the proxy), English outside a request.
- */
-export async function legalTranslator(): Promise<LegalT> {
-  let dict: Dictionary = {}
-  try {
-    dict = await loadDictionary((await headers()).get('x-locale') ?? undefined)
-  } catch {
-    // No request (a unit test, a static render): the English fallbacks.
-  }
-  return (key, fallback, vars) => translate(dict, key, fallback, vars)
-}
+/** The translator of a legal page, on the server: see serverTranslator. */
+export const legalTranslator: () => Promise<LegalT> = serverTranslator
 
 /**
  * The legal text is published in English only (whether to translate it is

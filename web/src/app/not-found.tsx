@@ -12,9 +12,7 @@ export default function NotFound() {
       <div className="max-w-md space-y-4 text-center">
         <FileQuestion className="text-muted-foreground mx-auto h-16 w-16" />
         <h1 className="text-hero tabular-nums">404</h1>
-        <h2 className="text-xl font-semibold">
-          {t('common.pageNotFound.title', 'Page not found')}
-        </h2>
+        <h2 className="text-section">{t('common.pageNotFound.title', 'Page not found')}</h2>
         <p className="text-muted-foreground">
           {t(
             'common.pageNotFound.description',

@@ -323,7 +323,7 @@ export function EASMRuleSuggestions({
   return (
     <section aria-labelledby="rule-suggestions" className="space-y-3">
       <div>
-        <h2 id="rule-suggestions" className="text-base font-semibold">
+        <h2 id="rule-suggestions" className="text-section">
           {t('easmReview.suggestions.title', 'Suggested rules')}
         </h2>
         <p className="text-sm text-muted-foreground">

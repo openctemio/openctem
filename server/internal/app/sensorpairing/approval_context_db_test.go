@@ -97,6 +97,13 @@ func TestPairing_ReviewNamesAndBindsTheOrganization_DB(t *testing.T) {
 	if st := f.status(s); st.Identity == nil || st.Identity.TenantID != a.TenantID.String() {
 		t.Fatalf("approved into the wrong organization: %+v", st.Identity)
 	}
+	// The audit entry says the approval's proof opened the approver's
+	// re-authentication window.
+	var opened bool
+	if err := f.db.QueryRowContext(ctx, `SELECT (metadata->>'step_up_window_opened')::boolean FROM audit_logs
+		WHERE tenant_id = $1 AND action = 'sensor.pairing_approved' AND result = 'success'`, a.TenantID.String()).Scan(&opened); err != nil || !opened {
+		t.Fatalf("audit entry: step_up_window_opened = %t, %v", opened, err)
+	}
 }
 
 func TestPairing_RejectOfAnUnclaimedRequestNeedsTheCode_DB(t *testing.T) {

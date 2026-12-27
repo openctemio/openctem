@@ -159,19 +159,25 @@ Proof rules (`AuthService.VerifyStepUp`, shared with sensor-pairing approval):
 
 ## Re-authentication at the identity provider
 
-The web dialog's "Sign in again" ends the session and opens
-`/login?org=<organization>&reauth=1`. The sign-in then asks the provider to
+The web dialog's "Sign in again" opens
+`/login?org=<organization>&reauth=1`. The session stays until the provider has
+confirmed the person, then the new session replaces it; for SAML it ends when
+the browser leaves for the provider. The sign-in then asks the provider to
 authenticate the user again:
 
 | Protocol | Request | Checked on the way back |
 |---|---|---|
-| OIDC (`GET /api/v1/auth/sso/{provider}/authorize?…&reauth=true`) | `prompt=login` and `max_age=0` (Google: `max_age=0` with its own `prompt`); the flag rides in the signed `state` | the id_token must carry `auth_time` no older than 5 minutes (2 minutes of skew); otherwise the sign-in is refused |
+| OIDC (`GET /api/v1/auth/sso/{provider}/authorize?…&reauth=true`) | `prompt=login` and `max_age=0` (Google: `max_age=0`, and `claims` naming `auth_time`); the flag rides in the signed `state` | the id_token must carry `auth_time` no older than 5 minutes (2 minutes of skew); otherwise the sign-in is refused (`403 SSO_SIGN_IN_NOT_FRESH`) |
 | SAML (`GET /api/v1/auth/saml/{connection}/login?reauth=1`) | `ForceAuthn="true"` in the AuthnRequest; the request-tracking cookie remembers it | the signed assertion's `AuthnInstant` must be no older than 5 minutes; otherwise the sign-in is refused |
 
 The window itself never depends on the flag: it opens only from the
 provider's signed authentication time (see Model). Entra ID includes
 `auth_time` only when the app registration adds it as an optional claim
-(`docs/how-to/configure-entraid.md`).
+(`docs/how-to/configure-entraid.md`). Google includes it only for a published
+and verified app with "Session age claims" on, and never asks the person to sign
+in again: they sign out of Google first. The time a token was issued is not
+used instead: a new token shows only that the browser is signed in there. A
+person who signs in through Google alone, without `auth_time`, cannot confirm.
 
 Errors:
 
@@ -281,6 +287,7 @@ organization turns the sensitive tier on, and an API key is refused either way.
 | `POST /api/v1/integrations/{id}/signing-secret/rotate` | sensitive | Whoever holds the outbound signing secret can forge deliveries the organization's receiver trusts (RFC-124). |
 | `PUT /api/v1/integrations/ticket-routes` | sensitive | Decides which tracker project receives a finding's ticket and its content, like the routing of a connection ([ticket routing](ticket-routing.md)). |
 | `POST /api/v1/integrations/{id}/coverage/reactivate` | sensitive | Resuming a paused Tenable.sc licence rotation lets the next batch remove data from the customer's Tenable.sc. |
+| `POST /api/v1/integrations/{id}/scope/approve` | sensitive | From then on the names and addresses the connector syncs are added to scope, so scans may reach them. |
 | `POST /api/v1/integrations/edge-links`, `POST …/edge-links/{id}/approve`, `POST …/edge-links/{id}/revoke` | sensitive | Pairing an edge sensor hands out link keys, approving pins a key whose pages become the organization's findings, revoking ends the link ([external attack-surface sync](external-asm-sync.md)). |
 | `PATCH /api/v1/attachments/storage-config` | sensitive | Decides where evidence files are written and with which credentials. |
 | `POST /api/v1/sensors`, `POST /api/v1/sensors/{id}/regenerate-key` | sensitive | Mints a persistent sensor key, a credential that outlives the session (the same reason as an API key). Revoking and disabling stay one click. |
@@ -299,6 +306,7 @@ organization turns the sensitive tier on, and an API key is refused either way.
 | `PUT /api/v1/organization/settings/scan-governance/mode` (owner), `PUT …/scan-governance/rules`, `PATCH /api/v1/organization/settings/finding-approvals` | sensitive | Who must approve a scan or a finding decision. Lowering the scan approval mode (strict, on, off), loosening the rules (an enforcing rule removed, turned off, set to monitor or edited), or scheduling a lower false-positive or risk acceptance level (two people to one), second-look share or policy is audited critical and every owner and administrator is told (`TenantService.UpdateScanGovernanceSettings`, `UpdateFindingApprovalSettings`). |
 | `POST /api/v1/findings/{id}/evidence-items/{item_id}/reveal` | critical | Returns a stored evidence secret in clear text. |
 | `POST /api/v1/organization/settings/ai/masking/real-data`, `.../real-data/secrets` | critical | Lets unmasked finding data, or secret values, leave for the organization's own AI model. |
+| `POST /api/v1/organization/settings/ai/masking/evidence` | critical | Lets what scanners recorded about findings leave for the AI model in use. |
 | `POST /api/v1/me/ownership-invitations/{id}/accept`, `POST /api/v1/organization/ownership-transfer`, `…/approve` | critical | Makes the caller an owner, or starts handing the organization over. |
 | `PUT /api/v1/organization/settings/domains/{domain_id}/signup-policy` | critical | Decides who may join and who must use SSO. |
 | `DELETE /api/v1/me/account` | critical | Deletes one's own account. |
@@ -332,6 +340,7 @@ without the check; the AI settings loosenings below do so.
 | Loosening an organization policy: `PUT /api/v1/tenants/{tenant}/settings/asset-lifecycle` (turning it on, a shorter stale threshold or grace period, running while an integration is unhealthy, fewer excluded source types), `PUT /api/v1/organization/settings/cycles` (coverage requirement off), `PUT /api/v1/easm/settings` (a monitor, enrichment or the digest off, a longer interval or reappear window, web screenshots on). Tightening never prompts. | sensitive: `TenantService.UpdateAssetLifecycleSettings`, `UpdateCycleSettings`, `UpdateEASMSettings` (`settings_loosening.go`); high-severity audit and an owner/admin notice |
 | Renaming the organization's slug: `PATCH /api/v1/tenants/{tenant}` with a new `slug` | critical: `TenantService.UpdateTenant` |
 | Allowing bearer-key sensors again: `PUT /api/v1/sensors/identity-policy` with `bearer_keys_allowed: true` while the organization requires key-bound identity | sensitive: `SensorService.SetBearerKeysAllowed` (requiring key-bound identity, and re-sending the current value, stay one click) |
+| Applying sensor results without a job: `PUT /api/v1/sensors/result-policy` from `quarantine` to `warn`, or with `allow_advisory_evidence` newly on | sensitive: `ingest.Service.UpdateResultPolicy` (`sensorresult.Loosens`; holding results and re-sending the current policy stay one click; refused when no gate is wired) |
 | Widening automatic AI triage: `PUT /api/v1/organization/settings/ai/auto-triage` turning it on, or adding a severity while it is on (more finding content goes to the AI provider without a person asking). Turning it off, fewer severities and the delay never prompt. | sensitive: `tenantai.Service.SaveAutoTriage` (`tenant.AutoTriageLoosened`); high-severity audit `ai_settings.auto_triage_updated` and an owner/admin notice |
 | Loosening an AI use case or the AI autonomy limits: `PUT /api/v1/organization/settings/ai/use-cases/{use_case}` (auto-apply on, a higher data ceiling), `PUT /api/v1/organization/settings/ai/autonomy` (unpausing, a higher or no hourly/daily limit) | `tenantai.Service.SaveUseCase`, `SaveAutonomy` (`requireLooseningStepUp`, fail closed) |
 | Raising the organization's maximum API key lifetime: `PUT /api/v1/organization/settings/api-keys` with a longer `max_lifetime_days` (a shorter one never prompts) | critical: `TenantService.UpdateAPIKeySettings`; high-severity audit `tenant.api_key_policy_updated` and an owner/admin notice |
@@ -346,7 +355,9 @@ action behind `requireStepUp()` on its routes; so are
 
 Sensor pairing approval (`POST /api/v1/sensor-pairings/{id}/approve`, RFC-052)
 checks a step-up proof inside the request body with the same
-`VerifyStepUp`. Changing a sensor's grant (`PUT /api/v1/sensors/{id}/grant`)
+`VerifyStepUp`. An accepted code or password also opens the session's window
+(`VerifySessionStepUp`), as `POST /auth/step-up` does with the same proof, so
+allowing active scanning right after the approval does not ask again. Changing a sensor's grant (`PUT /api/v1/sensors/{id}/grant`)
 asks for step-up only when the change widens the grant or promotes the
 sensor: the grant service knows that, so the check runs there
 (`handler.StepUpWideningApprover`, the sensitive tier, like applying a

@@ -5,6 +5,7 @@ import { AlertTriangle } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -185,7 +186,7 @@ export function McpPolicyCard({ policy, canEdit }: McpPolicyCardProps) {
         <CardContent className="space-y-6">
           <section className="flex items-start justify-between gap-4">
             <div>
-              <Label htmlFor="mcp-enabled" className="text-base">
+              <Label htmlFor="mcp-enabled" className="text-body">
                 {t('mcp.policy.enabled', 'AI assistants')}
               </Label>
               <p className="text-muted-foreground text-sm">
@@ -207,7 +208,7 @@ export function McpPolicyCard({ policy, canEdit }: McpPolicyCardProps) {
 
           <section aria-labelledby="mcp-capabilities" className="space-y-4">
             <div>
-              <h3 id="mcp-capabilities" className="text-base font-medium">
+              <h3 id="mcp-capabilities" className="text-section">
                 {t('mcp.policy.capabilities', 'What assistants may do')}
               </h3>
               <p className="text-muted-foreground text-sm">
@@ -275,7 +276,7 @@ export function McpPolicyCard({ policy, canEdit }: McpPolicyCardProps) {
           <Separator />
 
           <section aria-labelledby="mcp-limits" className="space-y-5">
-            <h3 id="mcp-limits" className="text-base font-medium">
+            <h3 id="mcp-limits" className="text-section">
               {t('mcp.policy.limits', 'Limits')}
             </h3>
             <div className="grid gap-5 sm:grid-cols-2">
@@ -339,6 +340,21 @@ export function McpPolicyCard({ policy, canEdit }: McpPolicyCardProps) {
                     'Applications must sign every request with their own key, so a copied token is useless. Applications without DPoP support can no longer connect.'
                   )}
                 </p>
+                {draft.require_dpop && draft.api_keys_allowed && (
+                  <p className="text-sm" data-testid="mcp-dpop-keys">
+                    {t('mcp.policy.dpopKeys', 'API keys are not covered.')}{' '}
+                    {!disabled && (
+                      <Button
+                        type="button"
+                        variant="link"
+                        size="inline"
+                        onClick={() => set({ api_keys_allowed: false })}
+                      >
+                        {t('mcp.policy.dpopKeysOff', 'Turn off API keys')}
+                      </Button>
+                    )}
+                  </p>
+                )}
               </div>
               <Switch
                 id="mcp-dpop"

@@ -35,6 +35,7 @@ type TicketMappingHandler struct {
 	routes *jira.RouteService
 	// sync and readStates serve the connection's switches (nil: not served).
 	sync       ticketsync.Repository
+	status     *jira.StatusService
 	readStates jiraReadStates
 }
 
@@ -83,6 +84,9 @@ const (
 )
 
 func (h *TicketMappingHandler) fail(w http.ResponseWriter, err error) {
+	if writeFindingsChanged(w, err) {
+		return
+	}
 	var ve *appticketmap.ValidationError
 	var fe *ticketmap.FieldError
 	switch {

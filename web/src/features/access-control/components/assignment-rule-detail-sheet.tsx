@@ -272,7 +272,7 @@ export function AssignmentRuleDetailSheet({
                   aria-label={t('org.ruleDetail.ruleName', 'Rule name')}
                   value={editForm.name}
                   onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
-                  className="text-base font-semibold"
+                  className="text-section"
                 />
               ) : (
                 (rule?.name ?? t('org.ruleDetail.fallbackTitle', 'Assignment rule'))

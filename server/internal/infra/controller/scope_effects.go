@@ -2,7 +2,8 @@ package controller
 
 // Scope effects (research/320): closes the open findings of assets out of
 // scope for good and reopens the findings of assets back in scope, for every
-// organization that may have one. Exclusion and "not ours" changes kick a
+// organization that may have one, and keeps the out-of-scope flags of assets,
+// findings and exposures in line. Exclusion and "not ours" changes kick a
 // pass at once (scope.Effects.Kick); this catches expiries, findings that
 // arrived meanwhile and kicks lost to a restart.
 
@@ -44,10 +45,10 @@ func (c *ScopeEffectsController) Interval() time.Duration { return c.interval }
 func (c *ScopeEffectsController) Reconcile(ctx context.Context) (int, error) {
 	n, err := c.svc.ReconcileAll(ctx)
 	if err != nil {
-		return 0, err
+		return n, err
 	}
 	if n > 0 && c.logger != nil {
-		c.logger.Info("findings moved by scope effects", "findings", n)
+		c.logger.Info("findings and assets moved by scope effects", "moved", n)
 	}
 	return n, nil
 }

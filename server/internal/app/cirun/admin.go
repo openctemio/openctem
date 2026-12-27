@@ -18,6 +18,7 @@ import (
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/stepup"
+	"github.com/openctemio/openctem/server/pkg/weblink"
 )
 
 // ---------------------------------------------------------- trust configs --
@@ -130,7 +131,8 @@ func (s *Service) CreateTrustConfig(ctx context.Context, tenantID shared.ID, in 
 }
 
 // UpdateTrustConfig changes a trust configuration (audited). The provider
-// cannot change.
+// cannot change. A change that takes entries it added out of scope needs
+// access to all of them, as deleting it does.
 func (s *Service) UpdateTrustConfig(ctx context.Context, tenantID, id shared.ID, in TrustConfigInput, a Actor) (*cirun.TrustConfig, error) {
 	cur, err := s.repo.GetTrustConfig(ctx, tenantID, id)
 	if err != nil {
@@ -165,6 +167,9 @@ func (s *Service) UpdateTrustConfig(ctx context.Context, tenantID, id shared.ID,
 	if !a.ScopeWrite && widensScope(cur, &next) {
 		return nil, ErrManageScopeForbidden
 	}
+	if err := s.mayRetireScope(ctx, tenantID, &next, nil); err != nil {
+		return nil, err
+	}
 	if err := s.repo.UpdateTrustConfig(ctx, &next); err != nil {
 		return nil, err
 	}
@@ -183,6 +188,12 @@ func (s *Service) UpdateTrustConfig(ctx context.Context, tenantID, id shared.ID,
 		}
 		if _, err := s.repo.DropOwnerPins(ctx, tenantID, id, keep); err != nil {
 			return nil, fmt.Errorf("drop owner pins: %w", err)
+		}
+	}
+	// The ids of its blocks name other projects on another host.
+	if cur.Issuer != next.Issuer && s.newRepos != nil {
+		if err := s.newRepos.ForgetBlockedIDs(ctx, tenantID, id); err != nil {
+			return nil, err
 		}
 	}
 	// Disabling a configuration, or pointing it at another issuer or
@@ -232,11 +243,17 @@ func acceptsIntoScope(c *cirun.TrustConfig) bool {
 
 // DeleteTrustConfig removes a trust configuration (audited). Runs it
 // admitted stay as history; its pipelines are revoked and the upload tokens
-// of its runs still running stop working at once.
+// of its runs still running stop working at once. The scope entries it added
+// go with it, so the caller needs access to all of them.
 func (s *Service) DeleteTrustConfig(ctx context.Context, tenantID, id shared.ID, a Actor) error {
 	cur, err := s.repo.GetTrustConfig(ctx, tenantID, id)
 	if err != nil {
 		return err
+	}
+	if s.scope != nil {
+		if err := s.scope.CITrustRetireAccess(ctx, tenantID, id, nil); err != nil {
+			return err
+		}
 	}
 	if err := s.revokePipelines(ctx, tenantID, cur, a, "the trust configuration was deleted"); err != nil {
 		return err
@@ -312,6 +329,9 @@ type GatePolicyInput struct {
 	BaselineOnFirstRun   *bool
 	BaselineSecretsBlock *bool
 	BaselineGraceDays    *int
+	// FailOnOutage, when set: a job fails when the platform cannot be
+	// reached after it signed in.
+	FailOnOutage *bool
 	// Fields, when set, replaces the fields the policy sets (the others are
 	// inherited). Nil on create: every field.
 	Fields *[]string
@@ -505,6 +525,9 @@ func applyPolicyInput(p *cirun.GatePolicy, in GatePolicyInput) {
 		p.BaselineSecretsBlock = *in.BaselineSecretsBlock
 	}
 	p.BaselineGraceDays = in.BaselineGraceDays
+	if in.FailOnOutage != nil {
+		p.FailOnOutage = *in.FailOnOutage
+	}
 	if in.Fields != nil {
 		p.Fields = slices.Clone(*in.Fields)
 	}
@@ -643,7 +666,7 @@ func (s *Service) announceLoosened(ctx context.Context, tenantID shared.ID, a Ac
 		Title:   "CI gate policy loosened: " + policyName(p),
 		Body: fmt.Sprintf("%s changed the CI gate policy for %s so that more findings pass (%s).",
 			nonEmpty(a.Email, "an administrator"), policyName(p), what),
-		URL: "/ci-cd?tab=setup", Aggregate: "ci_gate_policy", AggregateID: &pid,
+		URL: weblink.CIGate, Aggregate: "ci_gate_policy", AggregateID: &pid,
 		Metadata: map[string]any{"action": "policy_loosened", "scope": policyName(p), "loosened": loosened},
 	}))
 }
@@ -688,7 +711,8 @@ func policySnapshot(p *cirun.GatePolicy) map[string]any {
 		"epss_threshold": p.EPSSThreshold, "modes": p.Modes, "allow_repo_policy": p.AllowRepoPolicy,
 		"fixable_only": p.FixableOnly, "fields": p.Fields, "locked_fields": p.LockedFields, "reason": p.Reason,
 		"expires_at": p.ExpiresAt, "baseline_on_first_run": p.BaselineOnFirstRun,
-		"baseline_grace_days": p.BaselineGraceDays, "baseline_secrets_block": p.BaselineSecretsBlock}
+		"baseline_grace_days": p.BaselineGraceDays, "baseline_secrets_block": p.BaselineSecretsBlock,
+		"fail_on_outage": p.FailOnOutage}
 }
 
 // ---------------------------------------------------------------- overrides --
@@ -742,7 +766,7 @@ func (s *Service) CreateOverride(ctx context.Context, tenantID shared.ID, in Ove
 		Title: "CI break-glass created: " + repo.Name(),
 		Body: fmt.Sprintf("%s let commit %s of %s pass the CI gate until %s. Reason: %s",
 			nonEmpty(a.Email, "an administrator"), shortSHA(o.CommitSHA), repo.Name(), notifymsg.Time(o.ExpiresAt), o.Reason),
-		URL: "/ci-cd?tab=setup", Aggregate: "ci_gate_override", AggregateID: &oid,
+		URL: weblink.CIBreakGlass, Aggregate: "ci_gate_override", AggregateID: &oid,
 		Metadata: map[string]any{"action": "created", "repository": repo.Name(), "commit_sha": o.CommitSHA,
 			"expires_at": o.ExpiresAt.Format(time.RFC3339)},
 	}))
@@ -792,6 +816,7 @@ var loosenedLabels = map[string]string{
 	"baseline_on_first_run":  "the first run sets a baseline",
 	"baseline_grace_days":    "how long a baseline is kept",
 	"baseline_secrets_block": "secrets in the baseline no longer block",
+	"fail_on_outage":         "a job passes when OpenCTEM cannot be reached",
 	"allow_repo_policy":      "the repository's own policy file may apply",
 	"modes":                  "what each check does",
 	"locked_fields":          "locked settings",

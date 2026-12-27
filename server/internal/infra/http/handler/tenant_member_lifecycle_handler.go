@@ -54,6 +54,11 @@ func (h *TenantHandler) writeLifecycleError(w http.ResponseWriter, err error) {
 			WriteJSON(w)
 		return
 	}
+	if errors.Is(err, tenant.ErrEraseNotAllowed) {
+		apierror.New(http.StatusConflict, apierror.CodeMemberEraseNotAllowed,
+			"The personal data was not erased. Your organization can erase it only after offboarding the person, and only when no other organization has, had or invited this account. The person can delete the account themselves in their account settings.").WriteJSON(w)
+		return
+	}
 	if errors.Is(err, tenant.ErrInvalidReassignTarget) {
 		apierror.BadRequest("The new owner must be another active member of the organization").WriteJSON(w)
 		return
@@ -141,7 +146,7 @@ func (h *TenantHandler) OffboardMember(w http.ResponseWriter, r *http.Request) {
 
 // EraseMemberPersonalData anonymises an offboarded person.
 // @Summary      Erase an offboarded member's personal data
-// @Description  Owner only, after offboarding, and only when the person belongs to no other organization: the name becomes "Deleted user #<hash>", the email a non-deliverable placeholder, and credentials, second factor and federated identity are cleared. Rows and foreign keys stay, so history shows the placeholder.
+// @Description  Owner only, after offboarding, and only when no other organization has, had or invited the account (409 MEMBER_ERASE_NOT_ALLOWED otherwise): the name becomes "Deleted user #<hash>", the email a non-deliverable placeholder, and credentials, second factor and federated identity are cleared. Rows and foreign keys stay, so history shows the placeholder.
 // @Tags         Tenants
 // @Param        member_id  path  string  true  "Membership ID"
 // @Success      204

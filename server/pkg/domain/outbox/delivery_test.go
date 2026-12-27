@@ -85,3 +85,19 @@ func TestResetForRetry_RevivesOnlyDeadChannels(t *testing.T) {
 		t.Fatalf("dead channel not revived: %+v", ds[1])
 	}
 }
+
+// A retry time stored while the clock ran ahead does not hold the channel
+// back once the clock is set back; a real delay does.
+func TestChannelDelivery_DueAfterTheClockWasSetBack(t *testing.T) {
+	now := time.Date(2026, 10, 22, 0, 0, 0, 0, time.UTC)
+	d := NewChannelDelivery("i1", "ops", "webhook")
+	d.RecordFailure(now.Add(3*time.Hour), "boom")
+	if !d.Due(now) {
+		t.Fatal("the channel waits until the clock reaches the stored time")
+	}
+	d.Attempts = len(DeliveryBackoff) - 1
+	d.RecordFailure(now, "boom")
+	if d.Due(now.Add(24*time.Hour - time.Minute)) {
+		t.Fatal("the longest delay was cut short")
+	}
+}

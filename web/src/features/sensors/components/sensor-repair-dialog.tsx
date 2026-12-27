@@ -53,6 +53,7 @@ import {
   secondsUntil,
 } from '../lib/pairing'
 import { InstallCommands, OnboardingStatus } from './sensor-onboarding-panel'
+import { SensorDialogBody } from './sensor-dialog-body'
 import { PairingReview } from './sensor-pairing-steps'
 
 export interface RepairSensorDialogProps {
@@ -208,100 +209,8 @@ function RepairFlow({ sensor, onClose }: { sensor: Sensor; onClose: () => void }
   const left = secondsUntil(view?.expires_at, now)
 
   return (
-    <>
-      <DialogBody>
-        <div className="min-w-0 space-y-4">
-          {(stage === 'waiting' || stage === 'ended') && (
-            <>
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-                <span>
-                  {t('sensors.repair.codeLabel')}{' '}
-                  <code className="rounded bg-muted px-1.5 py-0.5 font-mono font-semibold">
-                    {code}
-                  </code>
-                </span>
-                {stage === 'waiting' && (
-                  <span className="text-muted-foreground tabular-nums">
-                    {t('sensors.onboard.code.expiresIn', undefined, {
-                      time: formatCountdown(left),
-                    })}
-                  </span>
-                )}
-              </div>
-              <p className="text-sm text-muted-foreground">{t('sensors.repair.run.text')}</p>
-              <RadioGroup
-                value={platform}
-                onValueChange={(v) => setPlatform(v as OnboardingPlatform)}
-                aria-label={t('sensors.onboard.where.title')}
-                className="grid grid-cols-2 gap-2 sm:grid-cols-4"
-              >
-                {ONBOARDING_PLATFORMS.map((p) => (
-                  <label
-                    key={p.key}
-                    htmlFor={`${ids.where}-${p.key}`}
-                    className={cn(
-                      'flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition-colors',
-                      platform === p.key ? 'border-primary bg-primary/5' : 'hover:bg-muted/40'
-                    )}
-                  >
-                    <RadioGroupItem id={`${ids.where}-${p.key}`} value={p.key} />
-                    {t(p.labelKey)}
-                  </label>
-                ))}
-              </RadioGroup>
-              <p className="text-sm text-muted-foreground">
-                {t(`sensors.repair.wipe.${platform}`)}
-              </p>
-              <InstallCommands platform={platform} code={code} />
-            </>
-          )}
-
-          <OnboardingStatus stage={stage === 'online' ? 'approved' : stage} />
-
-          {stage === 'waiting' && (
-            <p className="text-sm text-muted-foreground" aria-live="polite">
-              {revoked
-                ? t('sensors.repair.waiting.revoked', undefined, { name: sensor.name })
-                : t('sensors.repair.waiting.working', undefined, { name: sensor.name })}
-            </p>
-          )}
-
-          {stage === 'compare' && view && (
-            <PairingReview
-              view={view}
-              onApproved={setApproved}
-              onDone={onClose}
-              onRefresh={async () => {
-                await mutate()
-              }}
-            />
-          )}
-
-          {stage === 'ended' && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 text-sm">
-              <span role="alert">
-                {view?.status === 'denied' ? t('sensors.pair.rejected') : t('sensors.repair.ended')}
-              </span>
-              <Button variant="outline" size="sm" onClick={() => void start()} disabled={busy}>
-                {t('sensors.pair.getNewCode')}
-              </Button>
-            </div>
-          )}
-
-          {(stage === 'approved' || stage === 'online') && (
-            <p className="rounded-lg border p-3 text-sm" aria-live="polite">
-              {t('sensors.repair.approved', undefined, { name: sensor.name })}
-            </p>
-          )}
-
-          {error && (
-            <p role="alert" className="text-sm text-destructive">
-              {error}
-            </p>
-          )}
-        </div>
-      </DialogBody>
-      <DialogFooter>
+    <SensorDialogBody
+      footer={
         <Button
           variant={stage === 'approved' || stage === 'online' ? 'default' : 'outline'}
           onClick={onClose}
@@ -310,7 +219,96 @@ function RepairFlow({ sensor, onClose }: { sensor: Sensor; onClose: () => void }
             ? t('sensors.pair.done')
             : t('sensors.repair.close')}
         </Button>
-      </DialogFooter>
-    </>
+      }
+    >
+      <div className="min-w-0 space-y-4">
+        {(stage === 'waiting' || stage === 'ended') && (
+          <>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+              <span>
+                {t('sensors.repair.codeLabel')}{' '}
+                <code className="rounded bg-muted px-1.5 py-0.5 font-mono font-semibold">
+                  {code}
+                </code>
+              </span>
+              {stage === 'waiting' && (
+                <span className="text-muted-foreground tabular-nums">
+                  {t('sensors.onboard.code.expiresIn', undefined, {
+                    time: formatCountdown(left),
+                  })}
+                </span>
+              )}
+            </div>
+            <p className="text-sm text-muted-foreground">{t('sensors.repair.run.text')}</p>
+            <RadioGroup
+              value={platform}
+              onValueChange={(v) => setPlatform(v as OnboardingPlatform)}
+              aria-label={t('sensors.onboard.where.title')}
+              className="grid grid-cols-2 gap-2 sm:grid-cols-4"
+            >
+              {ONBOARDING_PLATFORMS.map((p) => (
+                <label
+                  key={p.key}
+                  htmlFor={`${ids.where}-${p.key}`}
+                  className={cn(
+                    'flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition-colors',
+                    platform === p.key ? 'border-primary bg-primary/5' : 'hover:bg-muted/40'
+                  )}
+                >
+                  <RadioGroupItem id={`${ids.where}-${p.key}`} value={p.key} />
+                  {t(p.labelKey)}
+                </label>
+              ))}
+            </RadioGroup>
+            <p className="text-sm text-muted-foreground">{t(`sensors.repair.wipe.${platform}`)}</p>
+            <InstallCommands platform={platform} code={code} />
+          </>
+        )}
+
+        <OnboardingStatus stage={stage === 'online' ? 'approved' : stage} />
+
+        {stage === 'waiting' && (
+          <p className="text-sm text-muted-foreground" aria-live="polite">
+            {revoked
+              ? t('sensors.repair.waiting.revoked', undefined, { name: sensor.name })
+              : t('sensors.repair.waiting.working', undefined, { name: sensor.name })}
+          </p>
+        )}
+
+        {stage === 'compare' && view && (
+          <PairingReview
+            view={view}
+            onApproved={setApproved}
+            onDone={onClose}
+            onRefresh={async () => {
+              await mutate()
+            }}
+          />
+        )}
+
+        {stage === 'ended' && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 text-sm">
+            <span role="alert">
+              {view?.status === 'denied' ? t('sensors.pair.rejected') : t('sensors.repair.ended')}
+            </span>
+            <Button variant="outline" size="sm" onClick={() => void start()} disabled={busy}>
+              {t('sensors.pair.getNewCode')}
+            </Button>
+          </div>
+        )}
+
+        {(stage === 'approved' || stage === 'online') && (
+          <p className="rounded-lg border p-3 text-sm" aria-live="polite">
+            {t('sensors.repair.approved', undefined, { name: sensor.name })}
+          </p>
+        )}
+
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
+      </div>
+    </SensorDialogBody>
   )
 }

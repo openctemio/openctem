@@ -1,0 +1,11 @@
+{
+  "workEmail.hint": "Gửi email khi có việc được giao, được trả lời hoặc sắp đến hạn.",
+  "workEmail.notNow": "Để sau",
+  "workEmail.notice": "Mọi người giờ có thể nhận email về việc của mình. Tổ chức của bạn chưa bật tính năng này.",
+  "workEmail.saveFailed": "Không lưu được cài đặt",
+  "workEmail.section": "Mọi người",
+  "workEmail.title": "Email cá nhân",
+  "workEmail.turnOn": "Bật",
+  "workEmail.turnedOff": "Đã tắt email cá nhân",
+  "workEmail.turnedOn": "Đã bật email cá nhân"
+}

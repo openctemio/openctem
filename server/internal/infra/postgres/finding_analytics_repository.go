@@ -24,7 +24,7 @@ func (r *FindingRepository) SourceBreakdown(ctx context.Context, tenantID shared
 				WHERE ` + vulnerability.OpenStatusSQL("status") + `
 			)                                            AS open
 		FROM findings
-		WHERE tenant_id = $1 AND source != 'pentest' AND NOT branch_only
+		WHERE tenant_id = $1 AND source != 'pentest' AND NOT branch_only AND NOT asset_out_of_scope
 		GROUP BY source, tool_name
 		ORDER BY total DESC, tool_name ASC
 	`

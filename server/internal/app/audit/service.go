@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/aianalysis"
+	"github.com/openctemio/openctem/server/pkg/domain/vialabel"
 
 	"github.com/openctemio/openctem/server/internal/app/audit/chainclassify"
 	cryptopkg "github.com/openctemio/openctem/server/pkg/crypto"
@@ -155,7 +156,7 @@ func (s *AuditService) LogEvent(ctx context.Context, actx AuditContext, event Au
 		log.WithResourceName(event.ResourceName)
 	}
 	if event.Changes != nil {
-		log.WithChanges(event.Changes)
+		log.WithChanges(MaskChanges(event.Changes))
 	}
 	if event.Message != "" {
 		log.WithMessage(event.Message)
@@ -219,14 +220,19 @@ func (s *AuditService) LogEvent(ctx context.Context, actx AuditContext, event Au
 	}
 
 	// Log to structured logger as well for immediate visibility
-	s.logger.Info("audit event",
+	fields := []any{
 		"action", event.Action.String(),
 		"resource_type", event.ResourceType.String(),
 		"resource_id", event.ResourceID,
 		"result", event.Result.String(),
-		"actor_email", actx.ActorEmail,
 		"tenant_id", actx.TenantID,
-	)
+	}
+	// A refused sign-in is typed by anybody: its address stays in the audit
+	// entry. The auth service logs the account's id and the reason.
+	if event.Action != auditdom.ActionAuthFailed {
+		fields = append(fields, "actor_email", actx.ActorEmail)
+	}
+	s.logger.Info("audit event", fields...)
 
 	return nil
 }
@@ -826,6 +832,8 @@ type ListAuditLogsInput struct {
 	SortBy        string `validate:"omitempty,oneof=logged_at action resource_type result severity"`
 	SortOrder     string `validate:"omitempty,oneof=asc desc"`
 	ExcludeSystem bool
+	// Via: any (any AI agent) or the id of a label (that agent or key).
+	Via string `validate:"omitempty,max=36"`
 }
 
 // filter converts the input into the repository filter.
@@ -907,6 +915,11 @@ func (input ListAuditLogsInput) filter() (auditdom.Filter, error) {
 	if input.ExcludeSystem {
 		filter = filter.WithExcludeSystem(true)
 	}
+	via, err := vialabel.ParseFilter(input.Via)
+	if err != nil {
+		return filter, err
+	}
+	filter.Via = via
 	return filter, nil
 }
 

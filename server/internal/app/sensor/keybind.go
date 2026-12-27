@@ -197,3 +197,44 @@ func (s *SensorService) auditKeyBind(ctx context.Context, a *sensordom.Sensor, i
 		WithMessage(fmt.Sprintf("Sensor '%s' bound its own signing key %s from %s; its API keys are retired", a.Name, pairing.KeyFingerprint(thumb), ip)).
 		WithMetadata("key_fingerprint", pairing.KeyFingerprint(thumb)).WithMetadata("source_ip", ip))
 }
+
+// ShortInstallAllowed reports whether tenantID is offered the one-line
+// install command (true without a policy store).
+func (s *SensorService) ShortInstallAllowed(ctx context.Context, tenantID shared.ID) (bool, error) {
+	if s.identityPolicy == nil {
+		return true, nil
+	}
+	return s.identityPolicy.ShortInstallAllowed(ctx, tenantID)
+}
+
+// SetShortInstallAllowed offers or withholds the one-line install command
+// and audits a change. Offering it again needs a recent re-authentication
+// (step-up); withholding it stays one click. The caller checked the
+// permission (narrow to withhold, widen to offer).
+func (s *SensorService) SetShortInstallAllowed(ctx context.Context, actx auditapp.AuditContext, tenantID shared.ID, allowed bool) error {
+	if s.identityPolicy == nil {
+		return shared.NewDomainError("UNAVAILABLE", "identity policy not available", shared.ErrValidation)
+	}
+	if allowed && s.stepUp != nil {
+		current, err := s.identityPolicy.ShortInstallAllowed(ctx, tenantID)
+		if err != nil {
+			return err
+		}
+		if !current {
+			if err := stepup.Require(ctx, s.stepUp, actx.ActorID, stepup.TierSensitive); err != nil {
+				return err
+			}
+		}
+	}
+	changed, err := s.identityPolicy.SetShortInstallAllowed(ctx, tenantID, allowed)
+	if err != nil || !changed {
+		return err
+	}
+	msg := "The one-line sensor install command is no longer offered; Add sensor shows every step"
+	if allowed {
+		msg = "The one-line sensor install command is offered again"
+	}
+	s.logAudit(ctx, actx, auditapp.NewSuccessEvent(audit.ActionSensorIdentityPolicySet, audit.ResourceTypeSensor, tenantID.String()).
+		WithMessage(msg).WithSeverity(audit.SeverityHigh).WithMetadata("short_install_allowed", allowed))
+	return nil
+}

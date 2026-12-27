@@ -144,7 +144,7 @@ function OverviewTab({ session, onEnded }: { session: SupportSessionState; onEnd
         {data.asset_count !== undefined && (
           <div className="rounded-md border p-3">
             <dt className="text-xs text-muted-foreground">{t('admin.support.assets', 'Assets')}</dt>
-            <dd className="text-xl font-semibold tabular-nums">{data.asset_count}</dd>
+            <dd className="tabular-nums text-figure">{data.asset_count}</dd>
           </div>
         )}
         {data.open_finding_count !== undefined && (
@@ -152,7 +152,7 @@ function OverviewTab({ session, onEnded }: { session: SupportSessionState; onEnd
             <dt className="text-xs text-muted-foreground">
               {t('admin.support.openFindings', 'Open findings')}
             </dt>
-            <dd className="text-xl font-semibold tabular-nums">{data.open_finding_count}</dd>
+            <dd className="tabular-nums text-figure">{data.open_finding_count}</dd>
           </div>
         )}
       </dl>

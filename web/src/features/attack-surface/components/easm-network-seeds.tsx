@@ -17,6 +17,7 @@ import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { DisabledReason } from '@/components/ui/disabled-reason'
 import { Input } from '@/components/ui/input'
 import {
   Select,
@@ -56,6 +57,7 @@ function SeedCard({
   seed,
   canWrite,
   canDelete,
+  answerOff,
   onRemove,
   onChanged,
   onAddSeed,
@@ -63,6 +65,8 @@ function SeedCard({
   seed: EASMNetworkSeed
   canWrite: boolean
   canDelete: boolean
+  /** Why adding and removing a network is off (no access to all assets). */
+  answerOff?: string
   onRemove: (s: EASMNetworkSeed) => void
   onChanged: () => void
   onAddSeed: (asn: string) => void
@@ -117,14 +121,17 @@ function SeedCard({
             </Button>
           )}
           {canDelete && (
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              onClick={() => onRemove(seed)}
-              aria-label={t('networkSeeds.remove', 'Remove {value}', { value: seed.value ?? '' })}
-            >
-              <Trash2 className="h-4 w-4" aria-hidden />
-            </Button>
+            <DisabledReason reason={answerOff}>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                disabled={!!answerOff}
+                onClick={() => onRemove(seed)}
+                aria-label={t('networkSeeds.remove', 'Remove {value}', { value: seed.value ?? '' })}
+              >
+                <Trash2 className="h-4 w-4" aria-hidden />
+              </Button>
+            </DisabledReason>
           )}
         </span>
       </div>
@@ -212,14 +219,19 @@ function SeedCard({
                 <span className="font-mono">{s.asn}</span>
                 <span className="break-words text-muted-foreground">{s.description}</span>
                 {canWrite && s.asn && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="ms-auto h-7 px-2 text-xs"
-                    onClick={() => onAddSeed(s.asn!)}
-                  >
-                    {t('networkSeeds.addAsn', 'Add as AS seed')}
-                  </Button>
+                  <span className="ms-auto">
+                    <DisabledReason reason={answerOff}>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7 px-2 text-xs"
+                        disabled={!!answerOff}
+                        onClick={() => onAddSeed(s.asn!)}
+                      >
+                        {t('networkSeeds.addAsn', 'Add as AS seed')}
+                      </Button>
+                    </DisabledReason>
+                  </span>
                 )}
               </li>
             ))}
@@ -325,8 +337,14 @@ export function EASMNetworkSeedsPanel() {
   const { can } = usePermissions()
   const canWrite = can(Permission.ScopeWrite)
   const canDelete = can(Permission.ScopeDelete)
-  const { seeds, max, error, isLoading, mutate } = useEASMNetworkSeeds()
+  const { seeds, max, canAnswer, error, isLoading, mutate } = useEASMNetworkSeeds()
   const { settings } = useEASMSettings()
+  const answerOff = canAnswer
+    ? undefined
+    : t(
+        'errors.NETWORK_NEEDS_FULL_ACCESS',
+        'Saying whether a network is yours needs access to all assets.'
+      )
   const lookupsOff = settings?.network_lookups_enabled === false
   const [adding, setAdding] = useState(false)
   const [removing, setRemoving] = useState<EASMNetworkSeed | null>(null)
@@ -402,13 +420,15 @@ export function EASMNetworkSeedsPanel() {
         title={<ListToolbarTitle title={t('networkSeeds.listTitle', 'Network starting points')} />}
         end={
           canWrite ? (
-            <ToolbarAction
-              primary
-              icon={Plus}
-              label={t('networkSeeds.add', 'Add seed')}
-              disabled={seeds.length >= max}
-              onClick={() => setAdding(true)}
-            />
+            <DisabledReason reason={answerOff}>
+              <ToolbarAction
+                primary
+                icon={Plus}
+                label={t('networkSeeds.add', 'Add seed')}
+                disabled={!!answerOff || seeds.length >= max}
+                onClick={() => setAdding(true)}
+              />
+            </DisabledReason>
           ) : undefined
         }
       />
@@ -429,6 +449,7 @@ export function EASMNetworkSeedsPanel() {
               seed={s}
               canWrite={canWrite}
               canDelete={canDelete}
+              answerOff={answerOff}
               onRemove={setRemoving}
               onChanged={() => void mutate()}
               onAddSeed={(asn) => void add('asn', asn)}

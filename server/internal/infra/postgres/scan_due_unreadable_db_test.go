@@ -10,12 +10,11 @@ import (
 	"github.com/openctemio/openctem/server/pkg/pagination"
 )
 
-// One scan whose stored step settings this release cannot read used to stop
-// ListDueForExecution, so no scheduled scan of any tenant ran. Now the
-// other tenant's due scan is listed, and the unreadable one is taken out of
-// the schedule with a reason instead of running with guessed settings. The
-// tenant's own scan list still shows it.
-func TestListDueForExecution_UnreadableScanIsParked(t *testing.T) {
+// One scan whose stored step settings this release cannot read is claimed
+// like any other (the scheduler then parks it, scheduler_db_test.go) and does
+// not stop another organization's claim. The tenant's own scan list still
+// shows it.
+func TestUnreadableScan_ListsAndOpens(t *testing.T) {
 	ctx := context.Background()
 	db := openScanRecDB(t)
 	repo := NewScanRepository(&DB{DB: db})
@@ -43,31 +42,8 @@ func TestListDueForExecution_UnreadableScanIsParked(t *testing.T) {
 	// of parameters belongs).
 	mustExec(t, db, `UPDATE scans SET step_params = '{"*:vuln.templates": [1, 2]}' WHERE id = $1`, bad.ID.String())
 
-	got, err := repo.ListDueForExecution(ctx, time.Now())
-	if err != nil {
-		t.Fatalf("one unreadable scan stopped the scheduler: %v", err)
-	}
-	var sawGood, sawBad bool
-	for _, s := range got {
-		sawGood = sawGood || s.ID == good.ID
-		sawBad = sawBad || s.ID == bad.ID
-	}
-	if !sawGood || sawBad {
-		t.Fatalf("due list: good %v, unreadable %v", sawGood, sawBad)
-	}
-
-	var next *time.Time
-	var reason string
-	if err := db.QueryRowContext(ctx, `SELECT next_run_at, COALESCE(last_missed_reason, '') FROM scans WHERE id = $1`,
-		bad.ID.String()).Scan(&next, &reason); err != nil {
-		t.Fatal(err)
-	}
-	if next != nil || reason != scan.MissReasonSettingsUnreadable {
-		t.Fatalf("unreadable scan: next_run_at %v reason %q", next, reason)
-	}
-	// The healthy tenant's scan was not touched.
-	if err := db.QueryRowContext(ctx, `SELECT next_run_at FROM scans WHERE id = $1`, good.ID.String()).Scan(&next); err != nil || next == nil {
-		t.Fatalf("healthy scan lost its next run: %v %v", next, err)
+	if c := claimTenant(ctx, t, repo, healthy, time.Now()); c == nil || c.ScanID != good.ID {
+		t.Fatalf("healthy organization's claim = %+v", c)
 	}
 
 	// The tenant's list and the scan itself open (settings empty, flagged)

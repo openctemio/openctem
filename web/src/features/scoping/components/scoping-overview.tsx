@@ -29,9 +29,7 @@ function ReadinessList({ rows }: { rows: ReadinessRow[] }) {
     <Card className="gap-0">
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-4">
         <div className="space-y-1">
-          <CardTitle className="text-base">
-            {t('scoping.overview.readiness', 'Readiness')}
-          </CardTitle>
+          <CardTitle>{t('scoping.overview.readiness', 'Readiness')}</CardTitle>
           <CardDescription>
             {t(
               'scoping.overview.readinessHint',

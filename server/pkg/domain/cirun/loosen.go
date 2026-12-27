@@ -40,6 +40,9 @@ func Loosens(before, after GatePolicy) []string {
 	if before.BaselineSecretsBlock && !after.BaselineSecretsBlock {
 		out = append(out, "baseline_secrets_block")
 	}
+	if before.FailOnOutage && !after.FailOnOutage {
+		out = append(out, FieldFailOnOutage)
+	}
 	// Letting the repository's .openctem.yml apply is looser: the file can
 	// only tighten, but it is written by anyone who can push.
 	if !before.AllowRepoPolicy && after.AllowRepoPolicy {

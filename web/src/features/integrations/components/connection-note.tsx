@@ -25,7 +25,9 @@ export function ConnectionNote({
       title={note.text}
       className={cn(
         'line-clamp-2 block text-xs [overflow-wrap:anywhere]',
-        note.tone === 'error' ? 'text-destructive' : 'text-muted-foreground',
+        note.tone === 'error' && 'text-destructive',
+        note.tone === 'warning' && 'text-warning',
+        note.tone === 'muted' && 'text-muted-foreground',
         className
       )}
     >

@@ -139,6 +139,10 @@ spec:
             - name: SENSOR_PAIRING_CODE
               value: {{yamlQuote .PairingCode}}
 {{- end}}
+{{- if .Join}}
+            - name: SENSOR_JOIN
+              value: {{yamlQuote .Join}}
+{{- end}}
 {{- if .JobSigningRoot}}
             - name: SENSOR_JOB_SIGNING_ROOT
               value: {{yamlQuote .JobSigningRoot}}

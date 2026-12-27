@@ -19,6 +19,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"sort"
 	"strconv"
 	"sync"
@@ -27,6 +28,7 @@ import (
 	dashboardapp "github.com/openctemio/openctem/server/internal/app/dashboard"
 	"github.com/openctemio/openctem/server/internal/app/datascope"
 	"github.com/openctemio/openctem/server/pkg/domain/dashboard"
+	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -128,6 +130,18 @@ type DashboardData struct {
 	Stale            bool          `json:"stale"`
 	LastRefreshError string        `json:"last_refresh_error,omitempty"`
 	Widgets          []WidgetValue `json:"widgets"`
+	// OutOfScope is what the figures leave out because the asset is out of
+	// scope; absent when there is nothing, while the facts are being built,
+	// and for a reader who may not read findings.
+	OutOfScope *OutOfScopeValue `json:"out_of_scope,omitempty"`
+}
+
+// OutOfScopeValue is the open findings on out-of-scope assets in the read's
+// scope, with the list that shows them.
+type OutOfScopeValue struct {
+	Open     int64  `json:"open"`
+	Critical int64  `json:"critical"`
+	Drill    string `json:"drill"`
 }
 
 // WidgetValue is one widget's result. Exactly one of the shape payloads is
@@ -389,7 +403,24 @@ func (s *Service) compute(ctx context.Context, tenantID, userID shared.ID, dashI
 	for i, w := range ws {
 		out.Widgets = append(out.Widgets, s.widget(ctx, i, w, builtAt != nil, scope))
 	}
+	if builtAt != nil {
+		// Like one failed widget, a failed count does not take the dashboard down.
+		if out.OutOfScope, err = s.outOfScope(ctx, scope); err != nil {
+			s.logger.Warn("out-of-scope findings not counted", "tenant_id", tenantID.String(), "error", logger.SanitizeError(err))
+		}
+	}
 	return out, nil
+}
+
+// outOfScope is the dashboard's "out of scope" line: nil when nothing is
+// hidden.
+func (s *Service) outOfScope(ctx context.Context, scope dashboard.ReadScope) (*OutOfScopeValue, error) {
+	n, err := s.facts.OutOfScopeOpen(ctx, scope)
+	if err != nil || n.Open == 0 {
+		return nil, err
+	}
+	q := url.Values{scopedom.OutOfScopeFilter: {scopedom.OutOfScopeOnly}, "state": {"open"}, "informational": {strconv.FormatBool(true)}}
+	return &OutOfScopeValue{Open: n.Open, Critical: n.Critical, Drill: "/findings?" + q.Encode()}, nil
 }
 
 // personalForViewer is the one exit of every personal read (data, refresh,
@@ -773,6 +804,13 @@ func (s *Service) duration(ctx context.Context, v *WidgetValue, f dashboard.Widg
 	return nil
 }
 
+// Keys of the flow figures, in a series, its totals and the weekly brief.
+const (
+	flowOpened = "opened"
+	flowFixed  = "fixed"
+	flowNet    = "net"
+)
+
 func (s *Service) flow(ctx context.Context, v *WidgetValue, f dashboard.WidgetFilter, win Window, compare bool, scope dashboard.ReadScope) error {
 	from := win.from
 	if compare {
@@ -784,19 +822,23 @@ func (s *Service) flow(ctx context.Context, v *WidgetValue, f dashboard.WidgetFi
 	}
 	ends := bucketEnds(win.from, win.to, win.Bucket)
 	opened, fixed := flows(days, win.from, ends)
-	sv := &SeriesValue{Bucket: win.Bucket, Series: []SeriesLine{{Key: "opened", Points: opened}, {Key: "fixed", Points: fixed}},
-		Totals: map[string]int64{"opened": 0, "fixed": 0}}
+	sv := &SeriesValue{Bucket: win.Bucket, Series: []SeriesLine{{Key: flowOpened, Points: opened}, {Key: flowFixed, Points: fixed}},
+		Totals: map[string]int64{flowOpened: 0, flowFixed: 0, flowNet: 0}}
 	if compare {
-		sv.PreviousTotals = map[string]int64{"opened": 0, "fixed": 0}
+		sv.PreviousTotals = map[string]int64{flowOpened: 0, flowFixed: 0, flowNet: 0}
 	}
 	for _, d := range days {
 		day := dayOf(d.Day)
 		if !day.Before(win.from) {
-			sv.Totals["opened"] += d.Opened
-			sv.Totals["fixed"] += d.Fixed
+			sv.Totals[flowOpened] += d.Opened
+			sv.Totals[flowFixed] += d.Fixed
+			// The change of the open count: a finding accepted or marked as a
+			// false alarm leaves it too, so it is not opened minus fixed.
+			sv.Totals[flowNet] += d.NetDelta
 		} else if compare {
-			sv.PreviousTotals["opened"] += d.Opened
-			sv.PreviousTotals["fixed"] += d.Fixed
+			sv.PreviousTotals[flowOpened] += d.Opened
+			sv.PreviousTotals[flowFixed] += d.Fixed
+			sv.PreviousTotals[flowNet] += d.NetDelta
 		}
 	}
 	v.Series = sv

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 
-import type { ScanZonePreview } from '@/lib/api/scan-zone-types'
+import type { ScanZone, ScanZonePreview } from '@/lib/api/scan-zone-types'
 
 const perms = vi.hoisted(() => ({ granted: new Set<string>(['sensors:zones:read']) }))
 const api = vi.hoisted(() => ({ previewScanZoneRouting: vi.fn() }))
@@ -61,6 +61,25 @@ describe('ScanRoutingSection', () => {
     const section = screen.getByTestId('new-scan-routing')
     expect(within(section).queryByText(/zone/i)).not.toBeInTheDocument()
     expect(section.querySelector('.text-destructive')).toBeNull()
+  })
+
+  it('when the targets are found at every run: no preview, only the zone choice if there are zones', () => {
+    const props = { value: null, onChange: () => {}, request: { ...request, targets: [] } }
+    const { rerender } = render(<ScanRoutingSection zones={[]} {...props} foundAtRun />)
+    expect(screen.queryByTestId('new-scan-routing')).not.toBeInTheDocument()
+    const zone = {
+      id: 'z1',
+      tenant_id: 't',
+      name: 'HQ',
+      description: '',
+      is_default: false,
+      ranges: [],
+      sensor_ids: [],
+    } as unknown as ScanZone
+    rerender(<ScanRoutingSection zones={[zone]} {...props} foundAtRun />)
+    expect(screen.getByTestId('new-scan-routing')).toBeInTheDocument()
+    expect(screen.queryByText(/Add targets to see/)).not.toBeInTheDocument()
+    expect(api.previewScanZoneRouting).not.toHaveBeenCalled()
   })
 
   it('with zones that take a share: the picker and the zone table', async () => {

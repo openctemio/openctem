@@ -62,7 +62,7 @@ export function ScanWindowsPanel() {
     <PageStack data-testid="scan-windows-panel">
       <section aria-labelledby="policies-heading" className="space-y-3">
         <div className="flex flex-wrap items-end justify-between gap-2">
-          <h2 id="policies-heading" className="text-base font-semibold">
+          <h2 id="policies-heading" className="text-section">
             {t('scanWindows.policies', 'Policies')}
           </h2>
           <GatedButton
@@ -100,7 +100,7 @@ export function ScanWindowsPanel() {
                 <Card key={p.id} data-testid="policy-row">
                   <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-2 space-y-0">
                     <div className="min-w-0 space-y-1.5">
-                      <CardTitle className="flex flex-wrap items-center gap-2 text-base">
+                      <CardTitle className="flex flex-wrap items-center gap-2">
                         <ClampedText lines={TITLE_LINES} className="leading-snug">
                           {p.name}
                         </ClampedText>

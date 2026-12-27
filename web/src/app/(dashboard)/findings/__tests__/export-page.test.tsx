@@ -89,6 +89,7 @@ vi.mock('@/features/findings/api/export-findings', async (orig) => ({
 }))
 const toasts = vi.hoisted(() => ({ success: vi.fn(), warning: vi.fn(), error: vi.fn() }))
 vi.mock('sonner', () => ({ toast: toasts }))
+vi.mock('@/features/ai-checks/api/use-ai-usable', () => ({ useAIUsable: () => true }))
 vi.mock('@/features/integrations/api/use-tenant-modules', () => ({
   useModuleEnabled: () => true,
 }))

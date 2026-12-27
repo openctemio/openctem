@@ -101,6 +101,8 @@ func (s *Service) vantageScopeRefusals(ctx context.Context, tenantID shared.ID, 
 		byID[id] = a
 		cands = append(cands, scope.ExclusionCandidate{ID: id, Values: []string{a}})
 	}
+	// Address exclusions only: the target is a name, and a name stays in scope
+	// when only another name on its address is excluded.
 	excluded, err := s.scopeExclusions.ExcludedTargets(ctx, tenantID.String(), cands)
 	if err != nil {
 		return nil, fmt.Errorf("exclusion check of the sensors' answers failed: %w", err)

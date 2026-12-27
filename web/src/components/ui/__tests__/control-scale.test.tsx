@@ -8,7 +8,7 @@ import { Input } from '../input'
  * The control scale lives in the kit (web/docs/ui-style-contract.md): 32 by
  * default, the small sizes 28 only in a dense place (CSS reads
  * data-control-density), 36 on entry pages. Below 768px the live UI's
- * heights (36, sm 32, lg 40; fields 36 with 16px text), compact button
+ * heights (36, sm 32, lg 40; fields 36), compact button
  * content and a 44px-tall invisible touch target.
  */
 describe('control scale', () => {

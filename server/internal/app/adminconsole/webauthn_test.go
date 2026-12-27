@@ -589,7 +589,7 @@ func TestWebAuthnStepUpOpensWindow(t *testing.T) {
 	if err := w.svc.ConfirmProtected(ctx, w.admin, sess, "", "admin.provision", client); !errors.Is(err, admin.ErrStepUpRequired) {
 		t.Fatalf("before: %v", err)
 	}
-	opts, err := w.svc.BeginWebAuthnStepUp(ctx, w.admin, sess)
+	opts, err := w.svc.BeginWebAuthnStepUp(ctx, w.admin, sess, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -603,7 +603,7 @@ func TestWebAuthnStepUpOpensWindow(t *testing.T) {
 	// A pending session cannot step up.
 	pending := *sess
 	pending.MFAVerified = false
-	if _, err := w.svc.BeginWebAuthnStepUp(ctx, w.admin, &pending); !errors.Is(err, admin.ErrStepUpRequired) {
+	if _, err := w.svc.BeginWebAuthnStepUp(ctx, w.admin, &pending, ""); !errors.Is(err, admin.ErrStepUpRequired) {
 		t.Fatalf("pending: %v", err)
 	}
 }

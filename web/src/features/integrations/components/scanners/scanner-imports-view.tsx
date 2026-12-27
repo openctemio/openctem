@@ -223,7 +223,7 @@ export function ScannerImportsView() {
             />
           ) : (
             <>
-              <h2 className="mb-1 text-lg font-semibold">Paused connectors</h2>
+              <h2 className="mb-1 text-section">Paused connectors</h2>
               <p className="text-muted-foreground mb-4 text-sm">
                 Created before the pause. They do not scan; remove them or keep them for when the
                 connector returns.

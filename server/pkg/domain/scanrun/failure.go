@@ -3,6 +3,7 @@ package scanrun
 import (
 	"sort"
 	"strings"
+	"time"
 )
 
 // Step failure codes. The four permanent ones name failures that a retry
@@ -23,6 +24,14 @@ const (
 	// and never finished (a poison command). Transient by nature.
 	FailureCommandExhausted = "COMMAND_EXHAUSTED"
 )
+
+// RefusalScopeCheckUnavailable is the refusal code of a run whose scope check
+// could not be made: nothing was sent, and nothing is wrong with the scan.
+const RefusalScopeCheckUnavailable = "SCOPE_CHECK_UNAVAILABLE"
+
+// ScopeCheckRetry is how long work the platform starts waits after such a
+// refusal: a scheduled run is moved, and an automatic retry is not offered.
+const ScopeCheckRetry = 5 * time.Minute
 
 // PermanentFailureCodes are the step error codes that are never retried,
 // neither as a step retry nor as a scan-level retry of the run: every code
@@ -197,6 +206,10 @@ const (
 	// claim when that is the only reason its targets are refused. A fact
 	// about the names, never a scope change.
 	FailureNoResolvingTargets = "NO_RESOLVING_TARGETS"
+	// FailureNotOneTarget: no target of the job is one value (it was queued
+	// before every target was kept as one); refused at claim. A run started
+	// again builds its targets anew.
+	FailureNotOneTarget = "TARGET_NOT_ONE_VALUE"
 
 	// Infrastructure failures of a command (research/302): not about the
 	// target. A command moves to another sensor on these; they name why it
@@ -334,6 +347,7 @@ var failureClasses = map[string]FailureClass{
 	FailureCanceled:                  FailureClassCanceled,
 	FailureCoverageGaps:              FailureClassPartial,
 	FailureNoResolvingTargets:        FailureClassTarget,
+	FailureNotOneTarget:              FailureClassTarget,
 	FailureToolUnavailable:           FailureClassTool,
 	FailureToolCrashedOnInput:        FailureClassTool,
 	FailureResourceExhausted:         FailureClassTransient,

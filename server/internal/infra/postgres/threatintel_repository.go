@@ -444,6 +444,7 @@ func (r *EPSSRepository) CountTenantOpenAboveScores(ctx context.Context, tenantI
 		JOIN epss_scores es ON es.cve_id = f.cve_id
 		WHERE f.tenant_id = $1
 			AND es.epss_score >= $` + strconv.Itoa(minIdx) + `
+			AND NOT f.asset_out_of_scope
 			AND ` + openFindingStatusClause + pentestVisibilityExcl(ctx, "f") + `
 			AND ` + inScope
 
@@ -843,6 +844,7 @@ func (r *KEVRepository) CountTenantOpenKEV(ctx context.Context, tenantID shared.
 		LEFT JOIN kev_catalog kc ON kc.cve_id = f.cve_id
 		WHERE f.tenant_id = $1
 			AND f.is_in_kev
+			AND NOT f.asset_out_of_scope
 			AND ` + openFindingStatusClause + pentestVisibilityExcl(ctx, "f") + `
 			AND ` + inScope
 	var c threatintel.TenantKEVCounts

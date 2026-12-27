@@ -30,6 +30,12 @@ const (
 	// TemplateSecurityNotice tells a user about a security change to their
 	// own account (2FA turned off, a recovery code used).
 	TemplateSecurityNotice Template = "security_notice"
+	// TemplateWorkUpdate tells a person what happened to their work: counts
+	// and links, nothing about the items themselves.
+	TemplateWorkUpdate Template = "work_update"
+	// TemplateAICheck tells a person that their AI check waits for them or is
+	// done: counts, the reason and a link, nothing about the findings.
+	TemplateAICheck Template = "ai_check"
 	// TemplateAccountSetup carries the one-time set-password link for an account
 	// an administrator created.
 	TemplateAccountSetup Template = "account_setup"
@@ -174,6 +180,55 @@ type MemberStatusChangeData struct {
 	Lang
 }
 
+// AICheckData holds data for the e-mail about an AI check. Event and Reason are
+// the platform's own words. It has no field for a finding or an asset.
+type AICheckData struct {
+	Lang
+	Organization     string
+	Event, Reason    string
+	Answered, Total  int
+	URL, SettingsURL string
+	AppName          string
+	Branding         Branding
+}
+
+// Said is the key of the sentences for this event.
+func (d AICheckData) Said() string {
+	if d.Event == "stands_still" {
+		return "aiCheck.stands_still." + d.Reason
+	}
+	return "aiCheck." + d.Event
+}
+
+// WorkUpdateGroup is one kind of event in a work update.
+type WorkUpdateGroup struct {
+	// Kind is a workmail.Kind; its words are workUpdate.<kind>.one / .many.
+	Kind  string
+	Count int
+	Links []WorkUpdateLink
+}
+
+// WorkUpdateLink is one item; Number counts the links of the e-mail.
+type WorkUpdateLink struct {
+	Task   bool
+	Number int
+	URL    string
+}
+
+// WorkUpdateData holds data for the work update. It has no field for a title,
+// a CVE, an asset, a severity or any text a person wrote.
+type WorkUpdateData struct {
+	Organization string
+	Total        int
+	Groups       []WorkUpdateGroup
+	More         int
+	MyWorkURL    string
+	SettingsURL  string
+	AppName      string
+	Branding
+	Lang
+}
+
 // TemplateEngine handles email template rendering.
 type TemplateEngine struct {
 	templates map[Template]*templateDef
@@ -237,6 +292,24 @@ func (e *TemplateEngine) registerTemplates() {
 			return Text(l, "welcome.subject", w.AppName)
 		},
 		bodyTmpl: bodyTemplate("welcome", welcomeTemplate, template.FuncMap{"docsURL": func() string { return brand.Instance().Docs() + "/" }}),
+	}
+	e.templates[TemplateWorkUpdate] = &templateDef{
+		subject: func(l string, d any) string {
+			w, _ := d.(WorkUpdateData)
+			if w.Total == 1 {
+				return Text(l, "workUpdate.subject.one", w.Organization)
+			}
+			return Text(l, "workUpdate.subject.many", w.Organization, w.Total)
+		},
+		bodyTmpl: bodyTemplate("work_update", workUpdateTemplate, template.FuncMap{"workLine": workUpdateLine}),
+	}
+	e.templates[TemplateAICheck] = &templateDef{
+		subject: func(l string, d any) string {
+			c, _ := d.(AICheckData)
+			key := "aiCheck.subject." + c.Event
+			return Text(l, key, c.Organization)
+		},
+		bodyTmpl: bodyTemplate("ai_check", aiCheckTemplate),
 	}
 	e.templates[TemplateTeamInvitation] = &templateDef{
 		subject: func(l string, d any) string {
@@ -755,6 +828,96 @@ const memberReactivatedTemplate = `<!DOCTYPE html>
         <p>{{t .Locale "reactivated.help"}}</p>
 
         <div class="footer">
+            <p>{{t .Locale "common.copyright" .AppName}}</p>
+            {{footer .Locale .Branding}}
+        </div>
+    </div>
+</body>
+</html>`
+
+// workUpdateLine is the sentence of one group: "3 items were assigned to you".
+func workUpdateLine(locale string, g WorkUpdateGroup) string {
+	form := ".many"
+	if g.Count == 1 {
+		form = ".one"
+	}
+	return Text(locale, "workUpdate."+g.Kind+form, g.Count)
+}
+
+const workUpdateTemplate = `<!DOCTYPE html>
+<html lang="{{lang .Locale}}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{t .Locale "workUpdate.button"}}</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; }
+        .container { background: #ffffff; border-radius: 8px; padding: 40px; border: 1px solid #e0e0e0; }
+        .header { text-align: center; margin-bottom: 30px; }
+        .button { display: inline-block; background: #0A1628; color: #ffffff; padding: 14px 28px; text-decoration: none; border-radius: 6px; font-weight: 600; margin: 20px 0; }
+        .group { margin: 16px 0; }
+        .group a { color: #0A1628; margin-right: 12px; }
+        .footer { margin-top: 30px; padding-top: 20px; border-top: 1px solid #e0e0e0; font-size: 12px; color: #666; text-align: center; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            {{template "brandHeader" .AppName}}
+        </div>
+
+        <p>{{th .Locale "workUpdate.intro" .Organization}}</p>
+        {{range .Groups}}
+        <div class="group">
+            <strong>{{workLine $.Locale .}}</strong><br>
+            {{range .Links}}<a href="{{.URL}}">{{if .Task}}{{t $.Locale "workUpdate.task" .Number}}{{else}}{{t $.Locale "workUpdate.finding" .Number}}{{end}}</a> {{end}}
+        </div>
+        {{end}}
+        {{if .More}}<p>{{t .Locale "workUpdate.more" .More}}</p>{{end}}
+
+        <div style="text-align: center;">
+            <a href="{{.MyWorkURL}}" class="button">{{t .Locale "workUpdate.button"}}</a>
+        </div>
+
+        <div class="footer">
+            <p><a href="{{.SettingsURL}}">{{t .Locale "workUpdate.settings"}}</a></p>
+            <p>{{t .Locale "common.copyright" .AppName}}</p>
+            {{footer .Locale .Branding}}
+        </div>
+    </div>
+</body>
+</html>`
+
+const aiCheckTemplate = `<!DOCTYPE html>
+<html lang="{{lang .Locale}}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{t .Locale "aiCheck.button"}}</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; }
+        .container { background: #ffffff; border-radius: 8px; padding: 40px; border: 1px solid #e0e0e0; }
+        .header { text-align: center; margin-bottom: 30px; }
+        .button { display: inline-block; background: #0A1628; color: #ffffff; padding: 14px 28px; text-decoration: none; border-radius: 6px; font-weight: 600; margin: 20px 0; }
+        .footer { margin-top: 30px; padding-top: 20px; border-top: 1px solid #e0e0e0; font-size: 12px; color: #666; text-align: center; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            {{template "brandHeader" .AppName}}
+        </div>
+
+        <p>{{th .Locale "aiCheck.intro" .Organization}}</p>
+        <p>{{t .Locale .Said}}</p>
+        <p>{{t .Locale "aiCheck.counts" .Answered .Total}}</p>
+
+        <div style="text-align: center;">
+            <a href="{{.URL}}" class="button">{{t .Locale "aiCheck.button"}}</a>
+        </div>
+
+        <div class="footer">
+            <p><a href="{{.SettingsURL}}">{{t .Locale "workUpdate.settings"}}</a></p>
             <p>{{t .Locale "common.copyright" .AppName}}</p>
             {{footer .Locale .Branding}}
         </div>

@@ -46,6 +46,10 @@ type PendingWork struct {
 	// Count is how many pending commands the sensor could claim right now,
 	// capped at the limit the query was given.
 	Count int
+	// Incomplete: Count is 0, but the read reached its limits before it had
+	// looked at every waiting command. The next read goes on from there, so
+	// the sensor must ask again soon enough.
+	Incomplete bool
 	// ZoneFingerprint identifies the sensor's zone assignments and each
 	// zone's last change; it feeds the config version.
 	ZoneFingerprint string

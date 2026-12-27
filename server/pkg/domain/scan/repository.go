@@ -98,13 +98,10 @@ type Repository interface {
 
 	// Scheduling
 
-	// ListDueForExecution lists scans that are due for scheduled execution.
-	ListDueForExecution(ctx context.Context, now time.Time) ([]*Scan, error)
-
 	// CountScheduledWithoutNextRun counts active scans that carry a real
 	// schedule but no next_run_at.
 	//
-	// ListDueForExecution requires next_run_at IS NOT NULL, so such a scan is
+	// ClaimDueScans requires next_run_at IS NOT NULL, so such a scan is
 	// invisible to the scheduler forever while still presenting itself as
 	// "daily" or "weekly" everywhere a human looks. Counting them is what turns
 	// that from a silent state into a reportable one.
@@ -136,13 +133,6 @@ type Repository interface {
 
 	// UpdateStatusByAssetGroupID updates status for all scans in an asset group.
 	UpdateStatusByAssetGroupID(ctx context.Context, assetGroupID shared.ID, status Status) error
-
-	// Distributed Locking (for multi-instance schedulers)
-
-	// ClaimScheduledRun atomically moves next_run_at from dueAt to next if it
-	// still equals dueAt and the scan is active. It returns true for exactly
-	// one caller per due occurrence, across replicas.
-	ClaimScheduledRun(ctx context.Context, tenantID, id shared.ID, dueAt time.Time, next *time.Time) (bool, error)
 }
 
 // ArchivedScan is a one-off scan the archive job archived.

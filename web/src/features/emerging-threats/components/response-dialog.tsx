@@ -205,7 +205,7 @@ function ResponseLink({
   const { t } = useTranslation()
   if (existing.campaign_id) {
     return (
-      <Link href={`/remediation/campaigns/${existing.campaign_id}`} className="underline">
+      <Link href={`/campaigns/${existing.campaign_id}`} className="underline">
         {t('emergingThreats.response.openCampaign')}
       </Link>
     )

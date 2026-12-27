@@ -28,6 +28,7 @@ import type { RunLog, RunLogHost, RunLogTask } from '@/lib/api/generated'
 import { formatNumber } from '@/lib/app-locale'
 import { DEFAULT_TABLE_PAGE_SIZE } from '@/lib/page-size-options'
 import { toDisplayText } from '@/lib/untrusted-text'
+import { NamesHidden } from './names-hidden'
 import {
   LogCount,
   LOG_TIME_SIZE,
@@ -229,6 +230,7 @@ export function RunLogTab({ runId, refreshInterval }: { runId: string; refreshIn
       <LogTimeZone from={starts.sort()[0]} to={ends.sort().at(-1)} />
       <DetailSections>
         <DetailSection title={t('scans.runLog.hosts')} count={data?.hosts_total}>
+          <NamesHidden count={data?.names_hidden} />
           <DataTable
             columns={hostColumns}
             data={data?.hosts ?? []}

@@ -110,7 +110,7 @@ func TestFindingImport_ImportOnlyKey(t *testing.T) {
 		if err := json.Unmarshal(rig.queue.jobs[0].Payload(), &env); err != nil {
 			t.Fatal(err)
 		}
-		if !env.Caller.ImportOnly || env.Caller.APIKeyName != "ci import" || rig.queue.jobs[0].TenantID() != tid {
+		if !env.Caller.ImportOnly || env.Caller.KeyLabel != "ci import" || rig.queue.jobs[0].TenantID() != tid {
 			t.Fatalf("envelope caller %+v tenant %s", env.Caller, rig.queue.jobs[0].TenantID())
 		}
 		rig.process(t)

@@ -64,6 +64,10 @@ const RISK: Record<string, [string, string]> = {
 const SKIP_REASON: Record<string, [string, string]> = {
   condition_false: ['automations.skip.conditionFalse', 'condition false'],
   branch_not_taken: ['automations.skip.branchNotTaken', 'branch not taken'],
+  both_answers: [
+    'automations.skip.bothAnswers',
+    'never run: Yes and No of one condition both lead here',
+  ],
   no_change: ['automations.skip.noChange', 'nothing to change'],
   no_subject: ['automations.skip.noSubject', 'no subject'],
   'refused:not_authorized': ['automations.skip.notAuthorized', 'refused: owner not authorized'],
@@ -71,13 +75,22 @@ const SKIP_REASON: Record<string, [string, string]> = {
     'automations.skip.statusNotAllowed',
     'refused: status target not allowed',
   ],
+  'refused:pentest_message': [
+    'automations.skip.pentestMessage',
+    'refused: pentest findings are not sent as messages',
+  ],
   'held:below_threshold': ['automations.skip.heldBelowPolicy', 'below the create policy'],
   'held:daily_cap': ['automations.skip.heldDailyCap', 'over the daily issue limit'],
   'held:finding_held': ['automations.skip.heldFinding', 'waiting for verification'],
   'held:waiting_status': ['automations.skip.heldWaitingStatus', 'waiting for its status'],
+  'held:ai_daily_limit': ['automations.skip.heldAILimit', 'asked the AI often enough today'],
 }
 
 const VALIDATION: Record<string, [string, string]> = {
+  AI_ASKS_ITSELF: [
+    'automations.validate.code.AI_ASKS_ITSELF',
+    'The end of an AI run starts this automation and it asks the AI again. Remove one of the two.',
+  ],
   UNSUPPORTED_TYPE: [
     'automations.validate.code.UNSUPPORTED_TYPE',
     'This step uses a type the platform no longer runs.',
@@ -106,6 +119,10 @@ const VALIDATION: Record<string, [string, string]> = {
   CONFIG_MISSING: [
     'automations.validate.code.CONFIG_MISSING',
     'A required setting of this step is empty.',
+  ],
+  PLACEHOLDER_UNKNOWN: [
+    'automations.validate.code.PLACEHOLDER_UNKNOWN',
+    'A name in double braces is not known. It is sent as written.',
   ],
   NO_SIMULATION_SINCE_EDIT: [
     'automations.validate.code.NO_SIMULATION_SINCE_EDIT',

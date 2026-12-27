@@ -197,9 +197,15 @@ export function BriefViz({ result }: { result: BriefResult }) {
           switch (it.kind) {
             case 'change':
               text = t(
-                `dashboardKit.brief.change.${it.variant ?? 'flat'}`,
+                n('closed_otherwise', it) > 0
+                  ? `dashboardKit.brief.changeOther.${it.variant ?? 'flat'}`
+                  : `dashboardKit.brief.change.${it.variant ?? 'flat'}`,
                 'Open exposure this week: {opened} new, {fixed} fixed.',
-                { opened: n('opened', it), fixed: n('fixed', it) }
+                {
+                  opened: n('opened', it),
+                  fixed: n('fixed', it),
+                  other: n('closed_otherwise', it),
+                }
               )
               break
             case 'lever':

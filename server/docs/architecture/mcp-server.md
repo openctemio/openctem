@@ -56,24 +56,27 @@ plaintext `oct_…` once). Pentest tools need a key with an owning user.
 
 Every tool requires a permission matched against the credential's scopes and
 is listed only to credentials that hold it. Every tool carries annotations:
-read tools `readOnlyHint: true, idempotentHint: true`, the write tool
-`readOnlyHint: false`; all `destructiveHint: false, openWorldHint: false`.
+read tools `readOnlyHint: true, idempotentHint: true`, the write tool and the
+two proposal tools both `false` (they file a request or save a draft, and a
+second call does it again); all `destructiveHint: false, openWorldHint: false`.
 
 | Tool | Permission | Returns |
 |---|---|---|
-| `list_findings` | `findings:read` | the findings list (GET /findings) as the caller: `severity`, `status`, `state`, `source`, `search`, `asset_id`, `cve`, `kev`, `min_epss`, `priority_class`, `sla_status`, `assignee` (`me` or a user id), `created_after/before`, `updated_after/before`, `sort`, paged; parsed by the list's own parser (unknown values refused); `status_note` |
-| `get_finding` (`finding_id`) | `findings:read` | one finding |
+| `list_findings` | `findings:read` | the findings list (GET /findings) as the caller: `severity`, `status`, `state`, `source`, `search`, `asset_id`, `cve`, `kev`, `min_epss`, `priority_class`, `sla_status`, `assignee` (`me` or a user id), `created_after/before`, `updated_after/before`, `out_of_scope` (`exclude` by default, `only`, `include`), `sort`, paged; parsed by the list's own parser (unknown values refused); `status_note`. For a connected application the page's default filters apply where nothing was set, and `left_out` counts the rest (not for keys, nor with `updated_after`) |
+| `get_finding` (`finding_id`, `include`) | `findings:read` (part `task`: also `findings:remediation:read` and the remediation module) | one finding with its deadline and `console_url`; `include` adds `priority`, `moves`, `requests`, `retests`, `ticket`, `task`. Description, evidence, comments and history are never sent (`details_available: false`, `left_out`) |
 | `finding_stats` | `findings:read` | totals by severity/status + KEV/EPSS/SLA rollups, over the findings list's compiled filter |
 | `list_active_cves` | `findings:read` | one row per CVE named on an open finding in scope, riskiest first (the vulnerabilities list read); `catalog_status` (`in catalog` / `not in catalog`), `open_kev_findings` per row and in total |
 | `explain_finding_priority` (`finding_id`) | `findings:read` | priority explanation (KEV/EPSS/reachability) |
-| `get_exposure_chains` | `assets:read` | shortest attack paths to KEV/crown-jewel assets; summary with directly exposed (length 0) and multi-hop counts, `relationship_note` when no asset relationships can build a longer path |
+| `list_finding_transitions` (`finding_id`) | `findings:read` | the status moves this connection may make on the finding: allowed or not, how (direct, an approval request), the inputs it needs or the reason codes; `status` and `finding_id` beside it |
+| `check_scope` (`target`, `intensity`, `program_id`) | `attack_surface:scope:read` | whether the target may be tested at that intensity: `allowed`, `passive_only` or `refused` with reason codes ([RFC-062 §10b](../rfcs/RFC-062-mcp-authorization.md)) |
+| `get_exposure_chains` | `attack_surface:paths:read` | shortest attack paths to KEV/crown-jewel assets; summary with directly exposed (length 0) and multi-hop counts, `relationship_note` when no asset relationships can build a longer path |
 | `list_remediation_groups` | `findings:read` | solution families, most findings first, paged |
 | `list_assets` | `assets:read` | assets, riskiest first (exposure/criticality/search), paged; `risk_score` 0..100 from open findings, `risk_scored_at` |
 | `search_assets` | `assets:read` | the inventory list as the caller: free text, an IP or CIDR (assets inside it), a CVE (assets with an open finding of it), `type`, `exposure`, `criticality`, `internet_facing`, `monitoring_state`, `scope_status`, `owner_id`, `technology`, `has_findings`; riskiest first, paged, with `console_url` |
 | `get_asset` (`asset_id` or exact `name`) | `assets:read` | the asset page: `sections` overview, findings (open by severity, top 10 by priority), coverage, ports, lineage, changes; each section is its REST endpoint's own response, and a section the caller may not read carries only an error code |
 | `compliance_posture` | `compliance:frameworks:read` | framework/control posture |
 | `list_campaigns` | `pentest:campaigns:read` | the person's campaigns, newest first: role, phase, TLP, dates, counts, next action; `phase`, `role`, `search`, `include_archived` filters, paged |
-| `my_work` | `pentest:campaigns:read` | the person's active campaigns with something to do (drafts, assigned findings, reviews, retests; for a client, open published findings), with the next action, paged |
+| `my_work` (`since`) | `findings:read` or `pentest:campaigns:read`; each part checks its own | what waits for the person: the Inbox counts (`waiting`), findings by deadline, open and decided requests, requests to decide, tasks, active pentest campaigns with the next action (paged). `not_included` names parts the connection may not read; `cursor` goes back as `since` |
 | `get_campaign` (`campaign_id`) | `pentest:campaigns:read` | campaign context: scope, rules of engagement, methodology, objectives, team (names and roles), TLP, phase |
 | `list_campaign_findings` | `pentest:findings:read` | a campaign's findings with report fields; `severity`, `status`, `search` filters and `page`/`limit` paging |
 | `get_pentest_finding` (`finding_id`) | `pentest:findings:read` | one pentest finding; evidence as counts only |
@@ -82,10 +85,31 @@ read tools `readOnlyHint: true, idempotentHint: true`, the write tool
 | `campaign_report_stats` | `pentest:campaigns:read` | working counts (drafts and findings under review included) |
 | `add_finding_comment` (write) | `findings:comment` | a comment, after the person confirms it ([RFC-062 §10](../rfcs/RFC-062-mcp-authorization.md)) |
 | `draft_pentest_finding` (proposal) | `pentest:findings:write` | a pentest finding saved as a draft in a campaign the person may add to; another campaign member confirms it ([RFC-062 §10a](../rfcs/RFC-062-mcp-authorization.md)) |
-| `propose_finding_status` (proposal) | `findings:write` | a false-positive or accepted-risk request in the person's name, which another person decides ([RFC-062 §10a](../rfcs/RFC-062-mcp-authorization.md)) |
+| `get_guide` (`name`) | none | the guides (the skills below), or one whole guide; text built into the server, the same for every organization |
+| `about_connection` | none | the organization's and the person's name, how the connection signed in, the server version; no e-mail address, no ids, never another organization |
+| `propose_finding_status` (proposal) | `findings:write` or `findings:request` | a false-positive or accepted-risk request in the person's name, which another person decides ([RFC-062 §10a](../rfcs/RFC-062-mcp-authorization.md)) |
 
 Tools that took `id` take `campaign_id` or `finding_id` like the others; `id`
 is still accepted.
+
+### Every REST route has a decision
+
+`internal/infra/http/handler/testdata/agent_routes.txt` has one line for each
+REST route: the tool that does the same, or the reason why there is none (the
+file's head lists the reasons). `TestEveryRouteHasAnAIAgentDecision` fails for a
+new route without a line, and for a line whose tool or route is gone. The list
+grants nothing: rights are checked when a tool is called.
+
+### Arguments
+
+The arguments are a JSON object with exactly the names of the tool's input
+schema, each at most once, in the same case. Anything else is
+`invalid_argument` and the tool does not run: a filter left out silently would
+answer more than was asked. The message names the argument and lists the ones
+the tool takes, so an AI client corrects itself. Prompts refuse an argument
+they do not have in the same way. No arguments, or `null`, is an empty object.
+
+A call is at most 1 MB; a larger one is answered `413` (`REQUEST_TOO_LARGE`).
 
 ### Asset tools
 
@@ -107,7 +131,17 @@ and remediation tasks of an asset are not sections yet.
 Every generic list tool (`list_findings`, `list_active_cves`, `list_assets`,
 `list_remediation_groups`) takes `page` (from 1) and `limit` (default 25, at
 most 100) and returns `total`, `page`, `limit`, `has_more` and, when there is
-one, `next_page`, the same shape as the pentest list tools.
+one, `next_page`, the same shape as the pentest list tools. `page` ends at
+100,000: a larger number is read as that.
+
+### Polling for changes
+
+A client that polls `list_findings` with `updated_after` (or `GET /findings` with `updated_at_gte`) must send
+`out_of_scope=include`. By default findings hidden because their asset is out of scope (not the organization's, retired
+or archived; not "do not scan") are left out, and neither hiding an asset nor bringing it back changes `updated_at`. **A
+default poll therefore misses a finding that arrived while its asset was hidden, also after the asset is back.** With
+`include` it is returned when it arrives, marked `asset_out_of_scope`. The change of scope itself is no update of the
+finding; it is in the audit log (`asset.out_of_scope`, `asset.back_in_scope`).
 
 ### Counts that agree
 
@@ -249,7 +283,10 @@ and every prompt DATA message, so a new tool cannot forget it:
   Unicode tag characters (invisible ASCII), invisible math operators and C0/C1
   controls (`safetext.Clean`), so the model reads what a person would read;
 - secrets are redacted (`safetext.RedactSecrets`: cloud keys, tokens, JWTs,
-  private key blocks, `password=` values);
+  private key blocks, `password=` values, also behind a longer name such as
+  `DB_PASSWORD=`), and the value of a field whose name says it holds one
+  (`password`, `db_password`, `api_key`, `tokens`: `safetext.SecretField`) is
+  redacted whatever it looks like, except a setting such as `required`;
 - each string is capped by field kind (titles and names 240 characters,
   narrative fields such as descriptions, steps, impact and notes 16,000, all
   others 1,024); a cut field ends with `…`;
@@ -263,7 +300,8 @@ organization) is wrapped like every other tool that carries free text.
 
 A failed call is a normal result with `isError: true` and JSON text
 `{"error": {"code", "message", "retryable"}}`; a failed `prompts/get` is a
-JSON-RPC error whose message starts with the code.
+JSON-RPC error whose message starts with the code. The message passes the
+result guard too, since it can quote a name people wrote.
 
 | Code | When |
 |---|---|
@@ -278,7 +316,8 @@ JSON-RPC error whose message starts with the code.
 
 ## Prompts (shipped)
 
-`exec_summary` and `attack_narrative` (`campaign_id`, `pentest:campaigns:read`),
+`exec_summary` and `attack_narrative` (`campaign_id`, `pentest:campaigns:read`
+and `pentest:findings:read`),
 `finding_writeup` and `remediation_guidance` (`finding_id`,
 `pentest:findings:read`). Each returns an instruction message and a separate
 DATA message holding the context as fenced JSON, marked untrusted.
@@ -289,6 +328,31 @@ findings under review, false positives or duplicates, most severe first; the
 statistics are counted from the same set, so the AI-drafted summary and the
 report agree. `attack_narrative` carries at most 100 findings and says when it
 cut.
+
+## Skills for connected applications
+
+Short instructions in the open Agent Skills format
+([`internal/app/skillpack/files`](../../internal/app/skillpack/files/README.md)) show an application
+how to use these tools together. They are text: they hold no credential, grant nothing, and every
+limit on this page applies to a call whether the application read a skill or not.
+`TestSkillsMatchTools` runs every call a skill shows through the argument checks of the tool, and
+fails when a skill names a tool, an argument, a value or a result field that does not exist. So a
+renamed tool or field changes the skill in the same pull request. Rules and format:
+[spec](../specs/agent-skills.md).
+
+An application gets them in three ways, all from the same files, which are built into the server
+(`internal/app/skillpack`):
+
+- **Installed.** The page Settings, AI assistants (MCP) shows the steps for each application and
+  downloads the folder as a zip file (`GET /api/v1/mcp-access/skills`, one skill with `?skill=`).
+- **Read when needed.** The tool `get_guide`. The server's `instructions` name it first, because
+  some applications show the model only the first 512 characters.
+- **As prompts** with the names of the skills, for applications that show prompts to the person.
+
+A guide is longer than the 1,024 characters the result guard leaves of a text. It is the one
+result that skips the guard, and it can only be a value of the embedded package: `skillpack.Text`
+has no exported field, and `trustedGuide` compares the result with the package. Everything else,
+also a field with the same name, is cut and cleaned as before.
 
 ## Security model (the key invariants)
 
@@ -314,6 +378,13 @@ cut.
   can call nothing.
 - **Offboarding**: a user-scoped key stops authenticating the moment its owner's
   membership is suspended or removed.
+- **Every call is in the audit log**, also one that fails inside the server or
+  names a tool or prompt that does not exist (resource `unknown`, with
+  `requested_name`; a connection that keeps inventing names gets 10 such
+  entries and then two a minute). The entry keeps the tool's own argument
+  names, the value of ids and filters only when it is one word (at most 64
+  characters) or a number, and the number of arguments the tool does not have;
+  every other value is `<redacted>`.
 - **Network policy**: the organization IP allowlist (`security.ip_whitelist`)
   runs right after credential auth, for both MCP credentials (an `oct_` key
   and an OAuth access token) exactly as on the REST API: a credential used from
@@ -357,6 +428,7 @@ bearer token:
 | Results envelope, typed errors | `internal/infra/http/handler/mcp_results.go` |
 | TLP limit for AI applications | `internal/infra/http/handler/mcp_ai_policy.go`, `pkg/domain/tenant/mcp_settings.go` (`MaxTLP`), `pentest_campaigns.ai_assistants_disabled` (migration 002074) |
 | Prompts | `internal/infra/http/handler/mcp_prompts.go` |
+| Guides, `about_connection`, download | `internal/infra/http/handler/mcp_guide.go`, `mcp_skills_handler.go`, `internal/app/skillpack` |
 | Write tools | `internal/infra/http/handler/mcp_write_tools.go` |
 | Pentest queries (member-scoped paging, report selection, member campaigns) | `internal/app/compliance/pentest_queries.go`, `internal/infra/postgres/pentest_campaign_stats.go` (`GetWorkCountsByIDs`) |
 

@@ -92,12 +92,14 @@ export function adminSignInWithRecoveryCode(code: string) {
   return adminFetch<AdminIdentity>('/auth/recovery', { method: 'POST', body: { code } })
 }
 
-// Step-up with a key: opens this session's five-minute step-up window.
-
-export async function adminStepUpWithKey(): Promise<void> {
+/**
+ * Step-up with a key: confirms the one action the API's refusal named, else
+ * opens this session's five-minute step-up window.
+ */
+export async function adminStepUpWithKey(action?: string): Promise<void> {
   const opts = await adminFetch<PublicKeyEnvelope<RequestOptionsJSON>>(
     '/auth/step-up/webauthn/options',
-    { method: 'POST' }
+    { method: 'POST', body: action ? { action } : undefined }
   )
   const credential = await getAssertion(opts.publicKey)
   await adminFetch<void>('/auth/step-up/webauthn', { method: 'POST', body: credential })

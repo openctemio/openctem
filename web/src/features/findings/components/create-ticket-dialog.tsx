@@ -26,6 +26,7 @@ import {
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
+import { campaignHref } from '@/features/pentest/lib/campaign-links'
 import { EmptyState } from '@/features/shared/components/empty-state'
 import { KeyValueList } from '@/features/shared/components/text-layout'
 import { ApiClientError, getErrorMessage } from '@/lib/api/error-handler'
@@ -221,7 +222,7 @@ export function CreateTicketDialog({
           )}
         </p>
         {data.campaign_id && (
-          <Link href={`/pentest/campaigns/${data.campaign_id}`} className="font-medium underline">
+          <Link href={campaignHref(data.campaign_id)} className="font-medium underline">
             {t('findings.createTicket.openCampaign')}
           </Link>
         )}

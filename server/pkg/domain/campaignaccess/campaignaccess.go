@@ -95,6 +95,15 @@ func MemberCampaignsWithRolesSQL(tenantExpr, userExpr, rolesExpr string) string 
 	return MemberCampaignsSQL(tenantExpr, userExpr) + " AND " + alias + ".role = ANY(" + rolesExpr + ")"
 }
 
+// ClientFindingSQL is the condition "the user reads this finding as the
+// campaign's client": a pentest finding of a campaign where client is their
+// role. findingAlias names the findings row (never caller text). It is never
+// NULL, so its negation keeps every other row.
+func ClientFindingSQL(findingAlias, tenantExpr, userExpr string) string {
+	return fmt.Sprintf("(%[1]s.source = 'pentest' AND COALESCE(%[1]s.pentest_campaign_id = ANY(ARRAY(%[2]s AND %[3]s.role = '%[4]s')), FALSE))",
+		findingAlias, MemberCampaignsSQL(tenantExpr, userExpr), alias, ClientRole)
+}
+
 // RoleSQL is a scalar subquery giving the user's effective role in the
 // campaign, NULL when they are not on the team.
 func RoleSQL(tenantExpr, campaignExpr, userExpr string) string {

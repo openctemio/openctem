@@ -38,6 +38,7 @@ export type Verification =
   | 'vex_statement'
   | 'security_review'
   | 'attested'
+  | 'closed_by_fixer'
   | 'none'
   | 'unknown'
 
@@ -91,6 +92,7 @@ const VERIFICATION_FALLBACK: Record<Verification, string> = {
   vex_statement: 'VEX statement',
   security_review: 'Security review',
   attested: 'Closed without proof',
+  closed_by_fixer: 'Closed by the person who fixed it',
   none: 'Nothing to verify',
   unknown: 'Not recorded',
 }

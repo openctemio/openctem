@@ -4,6 +4,8 @@ import { grantUpdateRequest, type SensorGrant } from '@/lib/api/sensor-grant-hoo
 
 import { formatGrantList, parseListInput, profileLabel, widenedDimensions } from '../grant'
 
+const english = (_key: string, fallback?: string) => fallback ?? _key
+
 const base: SensorGrant = {
   sensor_id: 's1',
   profile: 'easm-external',
@@ -25,9 +27,9 @@ const base: SensorGrant = {
 
 describe('grant helpers', () => {
   it('reads null as Any and [] as None', () => {
-    expect(formatGrantList(null)).toBe('Any')
-    expect(formatGrantList([])).toBe('None')
-    expect(formatGrantList(['a', 'b'])).toBe('a, b')
+    expect(formatGrantList(null, undefined, english)).toBe('Any')
+    expect(formatGrantList([], undefined, english)).toBe('None')
+    expect(formatGrantList(['a', 'b'], undefined, english)).toBe('a, b')
   })
 
   it('narrowing is not widening', () => {
@@ -67,7 +69,7 @@ describe('grant helpers', () => {
 
   it('parses lists and labels profiles', () => {
     expect(parseListInput(' b, a\na ')).toEqual(['a', 'b'])
-    expect(profileLabel('collector:github')).toBe('Collector (github)')
-    expect(profileLabel('legacy-broad')).toBe('Legacy broad grant')
+    expect(profileLabel('collector:github', english)).toBe('Collector (github)')
+    expect(profileLabel('legacy-broad', english)).toBe('Legacy broad grant')
   })
 })

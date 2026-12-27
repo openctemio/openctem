@@ -131,7 +131,7 @@ type RuleStore interface {
 	RelatedAssetIDs(ctx context.Context, tenantID shared.ID, hostIDs []shared.ID) ([]shared.ID, error)
 	// EditorActive reports whether the user is still an active member of the
 	// tenant (a rule evaluates as its editor, who may have left).
-	EditorActive(ctx context.Context, tenantID, userID shared.ID) (bool, error)
+	EditorActive(ctx context.Context, tenantID, userID shared.ID) (bool, error) // the one rule of datascope.Enforcer.AssertMayAct
 	// ScanUses lists the scans that target the group.
 	ScanUses(ctx context.Context, tenantID, groupID shared.ID) ([]Use, error)
 	// TeamUses lists the teams whose scope rules name the group.

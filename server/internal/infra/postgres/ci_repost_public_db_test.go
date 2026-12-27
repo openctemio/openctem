@@ -57,15 +57,8 @@ func TestCIRepostAsPublic(t *testing.T) {
 	if n, err := repo.RepostAsPublic(ctx, tenant, asset, now); err != nil || n != 0 {
 		t.Fatalf("queued again: %d (%v)", n, err)
 	}
-	claimed, err := repo.ClaimDecorations(ctx, 200)
-	if err != nil {
-		t.Fatal(err)
-	}
 	got := map[shared.ID]bool{}
-	for _, r := range claimed {
-		if r.TenantID != tenant && r.TenantID != other {
-			continue
-		}
+	for _, r := range claimAllDecorations(t, repo, tenant, other) {
 		if !r.Repost || r.Visibility != "public" {
 			t.Fatalf("claimed %+v, want a repost of a public repository", r.ID)
 		}

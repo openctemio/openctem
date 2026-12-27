@@ -34,6 +34,8 @@ type AdminOverviewCounts struct {
 	BreakGlassSignIns7d int64
 	// Refused or failed administrator actions since now - 24 hours.
 	FailedAdminActions24h int64
+	// Sign-up burst alerts since now - 24 hours.
+	SignupBursts24h int64
 
 	// Access requests waiting for a decision (confirmed by email, neither
 	// approved nor rejected), and the age of the oldest in seconds.
@@ -87,11 +89,12 @@ func ReadAdminOverview(ctx context.Context, db opsQuerier, now time.Time) (Admin
 
 	if err := db.QueryRowContext(ctx, `
 		SELECT count(*) FILTER (WHERE action = $1 AND created_at >= $2),
-		       count(*) FILTER (WHERE NOT success AND created_at >= $3)
+		       count(*) FILTER (WHERE NOT success AND created_at >= $3),
+		       count(*) FILTER (WHERE action = $4 AND created_at >= $3)
 		FROM admin_audit_logs
 		WHERE created_at >= LEAST($2, $3)`,
-		adminOverviewBreakGlassAction, now.Add(-7*24*time.Hour), now.Add(-24*time.Hour),
-	).Scan(&c.BreakGlassSignIns7d, &c.FailedAdminActions24h); err != nil {
+		adminOverviewBreakGlassAction, now.Add(-7*24*time.Hour), now.Add(-24*time.Hour), adminOverviewSignupBurstAction,
+	).Scan(&c.BreakGlassSignIns7d, &c.FailedAdminActions24h, &c.SignupBursts24h); err != nil {
 		return c, fmt.Errorf("admin activity: %w", err)
 	}
 
@@ -109,3 +112,6 @@ func ReadAdminOverview(ctx context.Context, db opsQuerier, now time.Time) (Admin
 // adminOverviewBreakGlassAction is adminconsole.ActionBreakGlassSignIn
 // (postgres cannot import the app layer; a test pins the two together).
 const adminOverviewBreakGlassAction = "console.break_glass_sign_in"
+
+// adminOverviewSignupBurstAction is signupevent.ActionBurst (pinned likewise).
+const adminOverviewSignupBurstAction = "platform.signup_burst"

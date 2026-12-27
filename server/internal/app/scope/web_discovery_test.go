@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -320,5 +321,31 @@ func TestWebJobGuard_DiscoveryWithoutTargetsIsRefused(t *testing.T) {
 		if gate.calls != 0 {
 			t.Errorf("%s: the gate was called %d times", name, gate.calls)
 		}
+	}
+}
+
+// A path discovery job is held to the URL exclusions of its origin too.
+func TestBuildDiscoveryWebScope_URLExclusions(t *testing.T) {
+	tenantID := shared.NewID()
+	excl := func(pattern string) *scopedom.Exclusion {
+		e, err := scopedom.NewExclusion(tenantID, scopedom.ExclusionTypeURL, pattern, "test", nil, "requester")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := e.Approve("approver"); err != nil {
+			t.Fatal(err)
+		}
+		return e
+	}
+	svc := newFilterService(&fakeExclusionRepo{active: []*scopedom.Exclusion{excl("https://app.example.com/admin/*"), excl("https://old.example.com/*")}})
+	ws, err := svc.BuildDiscoveryWebScope(context.Background(), tenantID, []string{"https://app.example.com"}, 300)
+	if err != nil || !slices.Equal(ws.DenyPaths, []string{"/admin"}) {
+		t.Fatalf("scope %+v, %v", ws, err)
+	}
+	// A job that still names an excluded site is refused, with the exclusion.
+	var de *shared.DomainError
+	if _, err := svc.BuildWebScope(context.Background(), tenantID, []string{"https://old.example.com"}); !errors.As(err, &de) ||
+		de.Code != scanrundom.FailureTargetRefused || !strings.Contains(err.Error(), "https://old.example.com/*") {
+		t.Fatalf("excluded site: %v", err)
 	}
 }

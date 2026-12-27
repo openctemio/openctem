@@ -174,3 +174,65 @@ func TestResolve_RepositoryBlockingStaysInItsRepository(t *testing.T) {
 		t.Fatal("built-in default is not warn")
 	}
 }
+
+// FieldFailOnOutage (docs/specs/ci-fail-on-outage.md): off by default, and it
+// counts only where the policy blocks.
+func TestFailOnOutage_DefaultAndMode(t *testing.T) {
+	for _, p := range []GatePolicy{DefaultGatePolicy(), BuiltinGatePolicy(true), BuiltinGatePolicy(false), Resolve(nil, time.Now()).Policy} {
+		if p.FailOnOutage || p.FailsOnOutage() {
+			t.Fatalf("on by default: %+v", p)
+		}
+	}
+	on := layer(ScopeTenant, PolicyFields, func(p *GatePolicy) { p.Mode = ModeEnforce; p.FailOnOutage = true })
+	if !Resolve([]GatePolicy{on}, time.Now()).Policy.FailsOnOutage() {
+		t.Fatal("enforce and on: want a job to fail")
+	}
+	on.Mode = ModeWarn
+	if Resolve([]GatePolicy{on}, time.Now()).Policy.FailsOnOutage() {
+		t.Fatal("a policy that does not block never fails a job for an outage")
+	}
+}
+
+func TestFailOnOutage_Layers(t *testing.T) {
+	now := time.Now()
+	only := []string{FieldFailOnOutage}
+	org := layer(ScopeTenant, PolicyFields, func(p *GatePolicy) { p.FailOnOutage = true })
+	off := layer(ScopeRepository, only, nil)
+	if res := Resolve([]GatePolicy{org, off}, now); res.Policy.FailOnOutage || res.Field(FieldFailOnOutage).Source != ScopeRepository {
+		t.Fatalf("a repository may turn it off without a lock: %+v", res.Field(FieldFailOnOutage))
+	}
+	org.LockedFields = only
+	if res := Resolve([]GatePolicy{org, off}, now); !res.Policy.FailOnOutage || !res.Field(FieldFailOnOutage).Ignored {
+		t.Fatalf("a locked setting was turned off: %+v", res.Field(FieldFailOnOutage))
+	}
+	// Two business units: the stricter one wins.
+	a := layer(ScopeBusinessUnit, only, nil)
+	b := layer(ScopeBusinessUnit, only, func(p *GatePolicy) { p.FailOnOutage = true })
+	if !Resolve([]GatePolicy{a, b}, now).Policy.FailOnOutage {
+		t.Fatal("strictest business unit")
+	}
+	before, after := DefaultGatePolicy(), DefaultGatePolicy()
+	before.FailOnOutage = true
+	if l := Loosens(before, after); !slices.Equal(l, only) {
+		t.Fatalf("turning it off loosens: %v", l)
+	}
+	if l := Loosens(after, before); len(l) != 0 {
+		t.Fatalf("turning it on loosens nothing: %v", l)
+	}
+}
+
+// An organization policy saved before the setting existed names every other
+// field. It stays valid, with the setting off, and can be saved again.
+func TestFailOnOutage_OrganizationPolicyOfAnEarlierRelease(t *testing.T) {
+	earlier := slices.DeleteFunc(slices.Clone(PolicyFields), func(f string) bool { return f == FieldFailOnOutage })
+	org := layer(ScopeTenant, earlier, nil)
+	if res := Resolve([]GatePolicy{org}, time.Now()); res.Policy.FailOnOutage {
+		t.Fatal("an earlier policy turned the setting on")
+	}
+	if err := org.ValidateLayer(time.Now()); err != nil {
+		t.Fatalf("saving an earlier policy: %v", err)
+	}
+	if !slices.Equal(org.Fields, PolicyFields) {
+		t.Fatalf("fields: %v", org.Fields)
+	}
+}

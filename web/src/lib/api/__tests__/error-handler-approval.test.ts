@@ -22,7 +22,10 @@ describe('APPROVAL_REQUIRED', () => {
     handleApiError(
       new ApiClientError(msg, 'APPROVAL_REQUIRED', 403, { required_permission: 'findings:approve' })
     )
-    expect(toast.error).toHaveBeenCalledWith('Approval required', { description: msg })
+    expect(toast.error).toHaveBeenCalledWith(
+      'Approval required',
+      expect.objectContaining({ description: msg })
+    )
   })
 
   it('getErrorMessage returns the server message', () => {
@@ -31,8 +34,9 @@ describe('APPROVAL_REQUIRED', () => {
 
   it('a plain FORBIDDEN keeps the generic permission message', () => {
     handleApiError(new ApiClientError('Access denied', 'FORBIDDEN', 403))
-    expect(toast.error).toHaveBeenCalledWith('Error', {
-      description: 'You do not have permission to do this.',
-    })
+    expect(toast.error).toHaveBeenCalledWith(
+      'Error',
+      expect.objectContaining({ description: 'You do not have permission to do this.' })
+    )
   })
 })

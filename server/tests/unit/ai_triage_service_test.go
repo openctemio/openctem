@@ -24,20 +24,18 @@ import (
 // =============================================================================
 
 type mockAITriageRepo struct {
-	results          map[string]*aitriage.TriageResult
-	createErr        error
-	updateErr        error
-	getByIDErr       error
-	getByFindingErr  error
-	listErr          error
-	hasPendingErr    error
-	hasPendingResult bool
-	findStuckErr     error
-	findStuckResult  []*aitriage.TriageResult
-	markStuckErr     error
-	markStuckResult  bool
-	acquireErr       error
-	acquireResult    *aitriage.TriageContext
+	results         map[string]*aitriage.TriageResult
+	createErr       error
+	updateErr       error
+	getByIDErr      error
+	getByFindingErr error
+	listErr         error
+	findStuckErr    error
+	findStuckResult []*aitriage.TriageResult
+	markStuckErr    error
+	markStuckResult bool
+	acquireErr      error
+	acquireResult   *aitriage.TriageContext
 
 	createCalls int
 	updateCalls int
@@ -88,6 +86,15 @@ func (m *mockAITriageRepo) GetByFindingID(_ context.Context, _, _ shared.ID) (*a
 	return nil, fmt.Errorf("no triage results found")
 }
 
+func (m *mockAITriageRepo) LastAnswer(_ context.Context, _, _ shared.ID) (*aitriage.TriageResult, error) {
+	for _, r := range m.results {
+		if r.Status() == aitriage.TriageStatusCompleted {
+			return r, nil
+		}
+	}
+	return nil, shared.ErrNotFound
+}
+
 func (m *mockAITriageRepo) ListByFindingID(_ context.Context, _, _ shared.ID, _, _ int) ([]*aitriage.TriageResult, int, error) {
 	if m.listErr != nil {
 		return nil, 0, m.listErr
@@ -133,18 +140,15 @@ func (m *mockAITriageRepo) AcquireTriageSlot(_ context.Context, _, _ shared.ID) 
 	return m.acquireResult, nil
 }
 
-func (m *mockAITriageRepo) HasPendingOrProcessing(_ context.Context, _, _ shared.ID) (bool, error) {
-	if m.hasPendingErr != nil {
-		return false, m.hasPendingErr
-	}
-	return m.hasPendingResult, nil
-}
-
 func (m *mockAITriageRepo) FindStuckJobs(_ context.Context, _ time.Duration, _ int) ([]*aitriage.TriageResult, error) {
 	if m.findStuckErr != nil {
 		return nil, m.findStuckErr
 	}
 	return m.findStuckResult, nil
+}
+
+func (m *mockAITriageRepo) FindExpiredWaiting(_ context.Context, _ time.Duration, _ int) ([]*aitriage.TriageResult, error) {
+	return nil, nil
 }
 
 func (m *mockAITriageRepo) MarkStuckAsFailed(_ context.Context, _, _ shared.ID, _ string) (bool, error) {
@@ -871,7 +875,7 @@ func TestAITriage_GetLatestTriageByFinding_InvalidTenantID(t *testing.T) {
 		log,
 	)
 
-	_, err := svc.GetLatestTriageByFinding(context.Background(), "bad", "550e8400-e29b-41d4-a716-446655440000")
+	_, err := svc.GetLatestTriageByFinding(context.Background(), "bad", "550e8400-e29b-41d4-a716-446655440000", shared.ID{})
 	if err == nil {
 		t.Fatal("expected error for invalid tenant ID")
 	}
@@ -888,7 +892,7 @@ func TestAITriage_GetLatestTriageByFinding_InvalidFindingID(t *testing.T) {
 		log,
 	)
 
-	_, err := svc.GetLatestTriageByFinding(context.Background(), "550e8400-e29b-41d4-a716-446655440000", "bad")
+	_, err := svc.GetLatestTriageByFinding(context.Background(), "550e8400-e29b-41d4-a716-446655440000", "bad", shared.ID{})
 	if err == nil {
 		t.Fatal("expected error for invalid finding ID")
 	}
@@ -1236,6 +1240,34 @@ func TestAITriage_GetAIConfig_InvalidTenantID(t *testing.T) {
 	}
 	if !errors.Is(err, shared.ErrValidation) {
 		t.Errorf("expected ErrValidation, got %v", err)
+	}
+}
+
+// While AI triage is off, the settings page still has to know whether turning it
+// on would be enough.
+func TestAITriage_GetAIConfig_SaysWhetherThePlatformHasAProvider(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name string
+		cfg  config.AITriageConfig
+		want bool
+	}{
+		{"no provider", config.AITriageConfig{}, false},
+		{"provider", config.AITriageConfig{PlatformProvider: "claude", AnthropicAPIKey: "test-only"}, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			tenantID, now := shared.NewID(), time.Now().UTC()
+			tenantRepo := newMockAITriageTenantRepo()
+			tenantRepo.tenants[tenantID.String()] = tenant.Reconstitute(tenantID, "test", "test", "", "", map[string]any{}, "creator", now, now)
+			svc := newAITriageService(newMockAITriageRepo(), nil, tenantRepo, nil, nil, c.cfg, logger.NewNop())
+			info, err := svc.GetAIConfig(context.Background(), tenantID.String())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if info.Reason != "not_enabled" || info.PlatformConfigured != c.want {
+				t.Fatalf("reason %q, platform configured %v; want not_enabled, %v", info.Reason, info.PlatformConfigured, c.want)
+			}
+		})
 	}
 }
 

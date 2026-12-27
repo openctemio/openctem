@@ -24,17 +24,10 @@ func (s *TenantService) notifyPolicyLoosenedWith(ctx context.Context, tenantID s
 	if err != nil {
 		return
 	}
-	who, named := someAdministrator, ""
-	if actx.ActorID != "" && s.userInfoProvider != nil {
-		if uid, err := shared.IDFromString(actx.ActorID); err == nil {
-			if name, err := s.userInfoProvider.GetUserNameByID(ctx, uid); err == nil && name != "" {
-				who, named = name, name
-			}
-		}
-	}
+	who, named := s.actorName(ctx, actx.ActorID)
 	s.notifyAdminsAboutMsg(ctx, tid, adminNotice{
 		Type: notificationdom.TypeSystemAlert, ResourceType: resourceTenantSettings, URL: url,
-	}, notificationdom.Msg(code, append([]any{"who", actorParam(named)}, kv...)...),
+	}, notificationdom.Msg(code, append([]any{paramWho, actorParam(named)}, kv...)...),
 		title, fmt.Sprintf("%s changed %s.", who, what), notificationdom.SeverityHigh)
 }
 
@@ -76,4 +69,18 @@ func scanModeParam(m scangov.Mode) *notificationdom.Message {
 		return notificationdom.Msg("settings.scan_approval_mode.strict")
 	}
 	return notificationdom.Msg("settings.scan_approval_mode.off")
+}
+
+// actorName is the display name of the person who acted: (text, name) where
+// the text reads "An administrator" and name is empty when it is unknown.
+func (s *TenantService) actorName(ctx context.Context, actorID string) (who, named string) {
+	who = someAdministrator
+	if actorID != "" && s.userInfoProvider != nil {
+		if uid, err := shared.IDFromString(actorID); err == nil {
+			if name, err := s.userInfoProvider.GetUserNameByID(ctx, uid); err == nil && name != "" {
+				return name, name
+			}
+		}
+	}
+	return who, ""
 }

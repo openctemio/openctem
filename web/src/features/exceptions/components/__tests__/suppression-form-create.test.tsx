@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEventLib from '@testing-library/user-event'
+import { toast } from 'sonner'
 
 import { PERSON_CLOSURE_REASONS } from '@/features/findings/lib/closure'
 import type { SuppressionType } from '../../types'
@@ -14,6 +15,12 @@ vi.mock('../../api/use-suppressions-api', () => ({
   useUpdateSuppression: () => ({ trigger: vi.fn(), isMutating: false }),
 }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+
+const can = vi.fn((_permission: string) => true)
+vi.mock('@/lib/permissions', async (original) => ({
+  ...(await original<typeof import('@/lib/permissions')>()),
+  useHasPermission: (permission: string) => can(permission),
+}))
 
 const TYPE_LABEL: Record<SuppressionType, string> = {
   false_positive: 'False positive',
@@ -62,6 +69,50 @@ describe('SuppressionFormDialog create', () => {
       expect(body.description).toBe('Only test fixtures match.')
     }
   )
+
+  it.each([
+    [
+      'its own approval failed',
+      { status: 'pending', tier: 'single' },
+      true,
+      'Exception submitted for approval',
+      'It is saved, but your own approval failed. Another person can approve it, or you can delete it and create it again.',
+    ],
+    [
+      'its own approval failed and the person may not delete',
+      { status: 'pending', tier: 'single' },
+      false,
+      'Exception submitted for approval',
+      'Another person can approve it.',
+    ],
+    [
+      'another person decides',
+      { status: 'pending', tier: 'peer' },
+      true,
+      'Exception submitted for approval',
+      'Another person can approve it.',
+    ],
+    [
+      'approved at once',
+      { status: 'approved', tier: 'single' },
+      true,
+      'Exception created and approved',
+      undefined,
+    ],
+  ])('says what happens next: %s', async (_case, answer, mayDelete, title, description) => {
+    can.mockReturnValue(mayDelete)
+    vi.mocked(toast.success).mockClear()
+    create.mockResolvedValue(answer)
+    await fill('false_positive')
+    await userEvent.click(screen.getByLabelText(/^Reason/))
+    await userEvent.click((await screen.findAllByRole('option'))[0])
+    await userEvent.type(screen.getByLabelText(/^Description/), 'Only test fixtures match.')
+    await userEvent.click(screen.getByRole('button', { name: /create exception/i }))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1))
+    const [shown, options] = vi.mocked(toast.success).mock.calls[0]
+    expect(shown).toBe(title)
+    expect(options?.description).toBe(description)
+  })
 
   it('asks for the reason and the note under their fields instead of sending', async () => {
     await fill('false_positive')

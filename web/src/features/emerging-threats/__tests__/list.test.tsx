@@ -52,7 +52,18 @@ const page = {
   page: 1,
   per_page: 25,
   total_pages: 1,
-  summary: { open: 2, new: 1, immediate: 1, digest: 1, listed: 0, kev: 1, internet_facing: 1 },
+  summary: {
+    affected: 2,
+    unsure: 3,
+    closed: 4,
+    open: 2,
+    new: 1,
+    immediate: 1,
+    digest: 1,
+    listed: 0,
+    kev: 1,
+    internet_facing: 1,
+  },
 }
 
 const renderList = () =>
@@ -70,15 +81,15 @@ beforeEach(() => {
 })
 
 describe('listUrl', () => {
-  it('defaults to open alerts, page 1', () => {
-    expect(listUrl({})).toBe('/api/v1/emerging-threats?state=open&page=1&per_page=25')
+  it('defaults to the threats that affect you, page 1', () => {
+    expect(listUrl({})).toBe('/api/v1/emerging-threats?view=affected&page=1&per_page=25')
   })
   it('sends every filter', () => {
     const u = new URL(
       listUrl({
+        view: 'unsure',
         level: 'immediate',
-        state: 'all',
-        tier: 'possible',
+        state: 'new',
         internetOnly: true,
         search: ' CVE-2026 ',
         page: 3,
@@ -86,9 +97,9 @@ describe('listUrl', () => {
       'http://x'
     )
     expect(Object.fromEntries(u.searchParams)).toEqual({
+      view: 'unsure',
       level: 'immediate',
-      state: 'all',
-      tier: 'possible',
+      state: 'new',
       exposure: 'internet',
       search: 'CVE-2026',
       page: '3',
@@ -102,15 +113,15 @@ describe('EmergingThreatsList', () => {
     window.history.replaceState(
       null,
       '',
-      '/emerging-threats?level=immediate&state=open&tier=confirmed&kev=true'
+      '/emerging-threats?view=affected&level=immediate&kev=true'
     )
     renderList()
     await screen.findByText('CVE-2026-1000')
     expect(api.get).toHaveBeenCalledWith(
-      '/api/v1/emerging-threats?level=immediate&state=open&tier=confirmed&kev=true&page=1&per_page=25'
+      '/api/v1/emerging-threats?view=affected&level=immediate&kev=true&page=1&per_page=25'
     )
     expect(api.get).not.toHaveBeenCalledWith(
-      '/api/v1/emerging-threats?state=open&page=1&per_page=25'
+      '/api/v1/emerging-threats?view=affected&page=1&per_page=25'
     )
     // Active filters show as removable chips under the toolbar.
     expect(screen.getByText('Priority is Act now')).toBeInTheDocument()
@@ -140,23 +151,23 @@ describe('EmergingThreatsList', () => {
     expect(screen.getByRole('columnheader', { name: 'Priority' })).toBeInTheDocument()
   })
 
-  it('exploit: KEV hides the EPSS figure; without KEV it reads "Exploit chance"', async () => {
+  it('exploit: KEV hides the EPSS figure; without KEV it reads "EPSS" in whole percent', async () => {
     renderList()
     await screen.findByText('CVE-2026-1000')
     expect(screen.getAllByText('Exploited').length).toBeGreaterThan(0)
-    expect(screen.queryByText('Exploit chance 50.0%')).not.toBeInTheDocument()
-    expect(screen.getByText('Exploit chance 0.6%')).toBeInTheDocument()
+    expect(screen.queryByText('EPSS 50%')).not.toBeInTheDocument()
+    expect(screen.getByText('EPSS <1%')).toBeInTheDocument()
   })
 
-  it('the affected column counts hosts in words, likely on its own, zeros left out', async () => {
+  it('the affected column says the surest hosts in words and the rest as one figure', async () => {
     renderList()
     await screen.findByText('CVE-2026-1000')
     const cells = document.querySelectorAll('[data-slot="affected-cell"]')
     expect(cells).toHaveLength(2)
     // 3 confirmed, 1 likely, 2 possible, 1 internet-facing, 1 crown jewel.
-    expect(cells[0].textContent).toBe('3 hosts confirmed+1 likely+2 possibly affected11')
+    expect(cells[0].textContent).toBe('3 confirmed+3 not certain')
     // The second row: 0 confirmed, 4 possible, nothing else.
-    expect(cells[1].textContent).toBe('4 hosts possibly affected')
+    expect(cells[1].textContent).toBe('4 version unknown')
     const label = cells[1].getAttribute('aria-label') ?? ''
     expect(label).toContain('Affected hosts: 0 confirmed, 0 likely, 4 possibly affected')
     expect(label).not.toMatch(/assets/i)
@@ -173,15 +184,149 @@ describe('EmergingThreatsList', () => {
     await userEvent.click(within(strip).getByRole('button', { name: /Known exploited/ }))
     await waitFor(() =>
       expect(api.get).toHaveBeenCalledWith(
-        '/api/v1/emerging-threats?state=new&kev=true&page=1&per_page=25'
+        '/api/v1/emerging-threats?view=affected&state=new&kev=true&page=1&per_page=25'
       )
     )
     await userEvent.click(within(strip).getByRole('button', { name: /Act now/ }))
     await waitFor(() =>
       expect(api.get).toHaveBeenCalledWith(
-        '/api/v1/emerging-threats?level=immediate&state=new&kev=true&page=1&per_page=25'
+        '/api/v1/emerging-threats?view=affected&level=immediate&state=new&kev=true&page=1&per_page=25'
       )
     )
+  })
+
+  it('has one row of tabs with the count of each, and opens the one asked for', async () => {
+    renderList()
+    await screen.findByText('CVE-2026-1000')
+    expect(screen.getAllByRole('tablist')).toHaveLength(1)
+    expect(screen.getAllByRole('tab').map((el) => el.textContent)).toEqual([
+      'Affects you2',
+      "Can't tell3",
+      'Closed4',
+    ])
+    expect(screen.getByRole('tab', { name: /Affects you/ })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    )
+    await userEvent.click(screen.getByRole('tab', { name: /Can't tell/ }))
+    await waitFor(() =>
+      expect(api.get).toHaveBeenCalledWith(
+        '/api/v1/emerging-threats?view=unsure&page=1&per_page=25'
+      )
+    )
+    expect(window.location.search).toBe('?view=unsure')
+  })
+
+  it('another tab drops the filters, so its count is the length of its list', async () => {
+    window.history.replaceState(null, '', '/emerging-threats?level=immediate&kev=true&page=2')
+    renderList()
+    await screen.findByText('CVE-2026-1000')
+    await userEvent.click(screen.getByRole('tab', { name: /Closed/ }))
+    await waitFor(() => expect(window.location.search).toBe('?view=closed'))
+  })
+
+  it('every row says since when the threat is known', async () => {
+    renderList()
+    const row = (await screen.findByText('CVE-2026-1000')).closest('tr') as HTMLElement
+    expect(screen.getByRole('columnheader', { name: 'Known since' })).toBeInTheDocument()
+    expect(row.textContent).toContain('Oct 17')
+    expect(within(row).getByTitle(/Oct 17, 2026/)).toBeInTheDocument()
+  })
+
+  it('a closed threat says why and when it closed, without an urgency', async () => {
+    window.history.replaceState(null, '', '/emerging-threats?view=closed')
+    api.get.mockResolvedValue({
+      ...page,
+      data: [
+        summary({
+          state: 'resolved',
+          state_reason: 'asset_gone',
+          closed_at: '2026-10-20T10:00:00Z',
+        }),
+        summary({
+          id: 'a2',
+          vuln_id: 'CVE-2026-2000',
+          state: 'not_affected',
+          state_reason: 'wrong_product',
+          closed_at: '2026-10-21T10:00:00Z',
+        }),
+      ],
+    })
+    renderList()
+    expect(await screen.findByText('Closed: the hosts were removed')).toBeInTheDocument()
+    expect(screen.getByText(/^Not affected: /)).toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: 'Priority' })).toBeNull()
+    expect(document.querySelector('[data-slot="metric-strip"]')).toBeNull()
+  })
+
+  it('an empty tab says what is empty; filters that match nothing say that', async () => {
+    api.get.mockResolvedValue({ ...page, data: [], total: 0 })
+    const { unmount } = renderList()
+    expect(await screen.findByText('No open threat affects you')).toBeInTheDocument()
+    unmount()
+    window.history.replaceState(null, '', '/emerging-threats?level=listed')
+    renderList()
+    expect(await screen.findByText('No threats match these filters')).toBeInTheDocument()
+    expect(screen.queryByText('No open threat affects you')).toBeNull()
+  })
+
+  it('says once how many threats the open list has, with its filters', async () => {
+    api.get.mockResolvedValue({ ...page, total: 1, data: [page.data[0]] })
+    window.history.replaceState(null, '', '/emerging-threats?level=immediate')
+    renderList()
+    await screen.findByText('CVE-2026-1000')
+    const counts = document.querySelectorAll('[data-slot="list-count"]')
+    expect(counts).toHaveLength(1)
+    expect(counts[0]).toHaveTextContent('1 threat')
+  })
+
+  it('a list that could not be read has no count, never a zero', async () => {
+    api.get.mockRejectedValue(new Error('down'))
+    renderList()
+    await waitFor(() =>
+      expect(document.querySelector('[data-slot="list-count"]')).toHaveAttribute(
+        'data-state',
+        'failed'
+      )
+    )
+  })
+
+  it('a filter never adds the strip above the toolbar when the tab counts nothing', async () => {
+    const none = { new: 0, immediate: 0, digest: 0, listed: 0, kev: 0, internet_facing: 0 }
+    api.get.mockResolvedValue({
+      ...page,
+      data: [],
+      total: 0,
+      summary: { ...page.summary, ...none, affected: 0, open: 0 },
+    })
+    const { unmount } = renderList()
+    expect(await screen.findByText('No open threat affects you')).toBeInTheDocument()
+    expect(document.querySelector('[data-slot="metric-strip"]')).toBeNull()
+    unmount()
+    window.history.replaceState(null, '', '/emerging-threats?level=immediate')
+    renderList()
+    expect(await screen.findByText('No threats match these filters')).toBeInTheDocument()
+    expect(document.querySelector('[data-slot="metric-strip"]')).toBeNull()
+    // The chip is the way back.
+    expect(screen.getByText('Priority is Act now')).toBeInTheDocument()
+  })
+
+  it('every tab has the same columns, whatever its rows hold', async () => {
+    renderList()
+    await screen.findByText('CVE-2026-1000')
+    const heads = () =>
+      screen
+        .getAllByRole('columnheader')
+        .map((el) => el.textContent)
+        .filter(Boolean)
+    const affected = heads()
+    expect(affected).toEqual(
+      expect.arrayContaining(['Priority', 'Exploit', 'Hosts', 'State', 'Known since'])
+    )
+    expect(affected).not.toContain('Score')
+    await userEvent.click(screen.getByRole('tab', { name: /Can't tell/ }))
+    await waitFor(() => expect(window.location.search).toBe('?view=unsure'))
+    expect(heads()).toEqual(affected)
   })
 
   it('writes a filter to the URL and back to page 1', async () => {
@@ -203,7 +348,7 @@ describe('EmergingThreatsList', () => {
     await userEvent.type(screen.getByLabelText('Search'), 'CVE-2026-1000')
     await waitFor(() =>
       expect(api.get).toHaveBeenCalledWith(
-        '/api/v1/emerging-threats?state=open&search=CVE-2026-1000&page=1&per_page=25'
+        '/api/v1/emerging-threats?view=affected&search=CVE-2026-1000&page=1&per_page=25'
       )
     )
   })

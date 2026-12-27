@@ -527,7 +527,7 @@ function DashboardEditForm({
         <div className="space-y-6">
           {/* General */}
           <section className="space-y-4">
-            <h2 className="text-base font-medium">{t('dashboards.manage.general', 'General')}</h2>
+            <h2 className="text-section">{t('dashboards.manage.general', 'General')}</h2>
             <div className="space-y-1.5">
               <label htmlFor="dash-name" className="text-sm font-medium">
                 {t('dashboards.manage.name', 'Name')} <span className="text-destructive">*</span>
@@ -565,7 +565,7 @@ function DashboardEditForm({
           {/* Layout */}
           <section className="space-y-3 border-t pt-6">
             <div>
-              <h2 className="text-base font-medium">{t('dashboards.manage.layout', 'Layout')}</h2>
+              <h2 className="text-section">{t('dashboards.manage.layout', 'Layout')}</h2>
               <p className="text-sm text-muted-foreground">
                 {t(
                   'dashboards.manage.layoutHint',

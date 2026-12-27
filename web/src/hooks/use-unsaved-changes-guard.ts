@@ -2,6 +2,9 @@
 
 import * as React from 'react'
 
+import { validateRedirectUrl } from '@/lib/redirect'
+import { holdUnsaved } from '@/lib/unsaved-input'
+
 /**
  * Warns before leaving a page with unsaved changes.
  *
@@ -19,6 +22,8 @@ export function useUnsavedChangesGuard(dirty: boolean, onBlocked: (href: string)
 
   React.useEffect(() => {
     if (!dirty) return
+    // An automatic reload after an upgrade waits too (src/lib/deployment-skew.ts).
+    const release = holdUnsaved()
     const beforeUnload = (e: BeforeUnloadEvent) => {
       e.preventDefault()
       // Some browsers still need a return value to show the prompt.
@@ -35,11 +40,12 @@ export function useUnsavedChangesGuard(dirty: boolean, onBlocked: (href: string)
       if (url.pathname === window.location.pathname && url.search === window.location.search) return
       e.preventDefault()
       e.stopPropagation()
-      onBlockedRef.current(url.pathname + url.search + url.hash)
+      onBlockedRef.current(validateRedirectUrl(url.pathname + url.search + url.hash))
     }
     window.addEventListener('beforeunload', beforeUnload)
     document.addEventListener('click', onClick, true)
     return () => {
+      release()
       window.removeEventListener('beforeunload', beforeUnload)
       document.removeEventListener('click', onClick, true)
     }

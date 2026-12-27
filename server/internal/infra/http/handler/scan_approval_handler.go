@@ -25,6 +25,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/scan"
 	"github.com/openctemio/openctem/server/pkg/domain/scangov"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vialabel"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -35,10 +36,86 @@ type ScanApprovalHandler struct {
 	// actors names the requester, the decider and the approvers (current
 	// members of the tenant only). Nil leaves them unnamed.
 	actors MemberNamer
+	// readerNames limits target names to the reader's data scope.
+	readerNames *ReaderNames
+	labels      vialabel.Reader
+	// groups says which asset groups the caller can read.
+	groups ReadableGroups
+}
+
+// SetReaderNames limits the targets of approvals to the reader's data scope.
+func (h *ScanApprovalHandler) SetReaderNames(n *ReaderNames) { h.readerNames = n }
+
+// limitNames shows the reader only target names in their data scope. If the
+// check fails no target is named.
+func (h *ScanApprovalHandler) limitNames(r *http.Request, status *ScanApprovalStatusResponse, requests ...*ScanApprovalRequestResponse) {
+	err := h.readerNames.forApprovals(r.Context(), middleware.GetTenantID(r.Context()), status, requests...)
+	if err == nil {
+		return
+	}
+	h.logger.Error("failed to limit approvals to the reader's data scope", "error", logger.SanitizeError(err))
+	for _, q := range requests {
+		q.NamesHidden, q.TargetsTotal = max(len(q.Definition.Targets), 1), len(q.Definition.Targets)
+		q.Definition.Targets, q.Changes = []string{}, []scangov.Change{}
+		for _, rule := range approvalRules(&q.Definition, nil) {
+			dropNames(rule, nothing)
+		}
+	}
+	if status != nil {
+		status.NamesHidden, status.Changes = max(len(status.Changes), 1), []scangov.Change{}
+	}
+}
+
+// SetViaLabels wires the labels of requests AI agents and API keys made.
+func (h *ScanApprovalHandler) SetViaLabels(r vialabel.Reader) { h.labels = r }
+
+// labelOf reads the label of one request. A decision reads it before it
+// changes anything, so an unreadable label refuses the decision instead of
+// hiding that it was made.
+func (h *ScanApprovalHandler) labelOf(w http.ResponseWriter, r *http.Request, id shared.ID) (*ViaResponse, bool) {
+	page := []*ScanApprovalRequestResponse{{ID: id.String()}}
+	ok := h.attachVias(w, r, page)
+	return page[0].Via, ok
+}
+
+func (h *ScanApprovalHandler) attachVias(w http.ResponseWriter, r *http.Request, page []*ScanApprovalRequestResponse) bool {
+	return attachVias(w, r, h.logger, h.labels, middleware.GetTenantID(r.Context()), vialabel.RecordScanApprovalRequest, page,
+		func(q **ScanApprovalRequestResponse) (string, **ViaResponse) { return (*q).ID, &(*q).Via })
 }
 
 // SetActorNamer wires the names of the people on an approval request.
 func (h *ScanApprovalHandler) SetActorNamer(n MemberNamer) { h.actors = n }
+
+// ReadableGroups refuses an asset group the caller cannot read with
+// shared.ErrNotFound (*scansvc.Service).
+type ReadableGroups interface {
+	RequireReadableGroup(ctx context.Context, tenantID, groupID shared.ID) error
+}
+
+// SetGroups limits the asset groups an approval preview reads to those the
+// caller can read. Without it a preview ignores every group.
+func (h *ScanApprovalHandler) SetGroups(g ReadableGroups) { h.groups = g }
+
+// readableGroups returns the ids of raw the caller can read. An unreadable
+// id is left out exactly like one that does not exist.
+func (h *ScanApprovalHandler) readableGroups(ctx context.Context, tenantID shared.ID, raw []string) ([]shared.ID, error) {
+	var out []shared.ID
+	for _, g := range raw {
+		id, err := shared.IDFromString(g)
+		if err != nil || h.groups == nil {
+			continue
+		}
+		switch err := h.groups.RequireReadableGroup(ctx, tenantID, id); {
+		//errmap:ok not an answer: an unreadable group is left out like one that does not exist
+		case errors.Is(err, shared.ErrNotFound):
+		case err != nil:
+			return nil, err
+		default:
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}
 
 // nameRequests fills the names of every person the responses refer to, with
 // one tenant-scoped lookup: a member of another organization or a former
@@ -86,13 +163,24 @@ type ScanApprovalRequestResponse struct {
 	DecisionNote  string                 `json:"decision_note,omitempty"`
 	RemindedAt    *time.Time             `json:"reminded_at,omitempty"`
 	Emergency     bool                   `json:"emergency"`
+	// Via names the AI agent or API key that asked; absent for a person.
+	Via *ViaResponse `json:"via,omitempty"`
 	// Viewer: what the caller may do with the request.
-	CanApprove            bool `json:"can_approve"`
-	SelfApprovalAvailable bool `json:"self_approval_available"`
-	// EligibleApprovers names who may still approve (only for a caller who
-	// may see the organization's members); EligibleApproverCount always.
+	CanApprove bool `json:"can_approve"`
+	// ApproveBlocked: the caller is an approver of this request who may only
+	// reject it, because it has targets they cannot see.
+	ApproveBlocked        string `json:"approve_blocked,omitempty" enums:"targets_hidden"`
+	SelfApprovalAvailable bool   `json:"self_approval_available"`
+	// EligibleApprovers names who may still approve: the rule allows them and
+	// they see every target (only for a caller who may see the organization's
+	// members); EligibleApproverCount always.
 	EligibleApproverCount int        `json:"eligible_approver_count"`
 	EligibleApprovers     []ActorRef `json:"eligible_approvers,omitempty"`
+	// NamesHidden counts the targets left out of the definition and its
+	// changes because they are outside the reader's data scope; TargetsTotal
+	// is then the number of all targets of the definition.
+	NamesHidden  int `json:"names_hidden,omitempty"`
+	TargetsTotal int `json:"targets_total,omitempty"`
 }
 
 // ScanApprovalResponse is one approval.
@@ -112,6 +200,9 @@ type ScanApprovalStatusResponse struct {
 	Approved   bool                         `json:"approved"`
 	Current    *ScanApprovalRequestResponse `json:"current,omitempty"`
 	Changes    []scangov.Change             `json:"changes"`
+	// NamesHidden counts the changed targets left out because they are
+	// outside the reader's data scope.
+	NamesHidden int `json:"names_hidden,omitempty"`
 }
 
 // ScanApprovalPreviewRequest is the part of a New Scan form the rules read.
@@ -214,10 +305,9 @@ func (h *ScanApprovalHandler) Preview(w http.ResponseWriter, r *http.Request) {
 			sc.SetCreatedBy(uid)
 		}
 	}
-	for _, g := range req.AssetGroupIDs {
-		if id, err := shared.IDFromString(g); err == nil {
-			sc.AssetGroupIDs = append(sc.AssetGroupIDs, id)
-		}
+	if sc.AssetGroupIDs, err = h.readableGroups(r.Context(), tid, req.AssetGroupIDs); err != nil {
+		h.writeErr(w, err)
+		return
 	}
 	if id, err := shared.IDFromString(req.ScanWorkflowID); err == nil {
 		sc.ScanWorkflowID = &id
@@ -259,7 +349,16 @@ func (h *ScanApprovalHandler) ScanStatus(w http.ResponseWriter, r *http.Request)
 		resp.Changes = []scangov.Change{}
 	}
 	if st.Current != nil {
-		resp.Current = h.requestResponse(r, st.Current)
+		via, ok := h.labelOf(w, r, st.Current.ID)
+		if !ok {
+			return
+		}
+		resp.Current = h.buildRequestResponse(r, st.Current)
+		resp.Current.Via = via
+		h.nameRequests(r, resp.Current)
+		h.limitNames(r, &resp, resp.Current)
+	} else {
+		h.limitNames(r, &resp)
 	}
 	writeJSON(w, http.StatusOK, resp)
 }
@@ -293,7 +392,7 @@ func (h *ScanApprovalHandler) Submit(w http.ResponseWriter, r *http.Request) {
 		h.writeErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, h.requestResponse(r, q))
+	writeJSON(w, http.StatusCreated, h.requestResponse(r, q, ownVia(r)))
 }
 
 // Emergency handles POST /api/v1/scans/{id}/emergency-run.
@@ -327,7 +426,7 @@ func (h *ScanApprovalHandler) Emergency(w http.ResponseWriter, r *http.Request) 
 		// The window is open; the run itself was refused by another gate.
 		h.logger.Warn("emergency run refused by a gate", "error", logger.SanitizeError(err))
 	}
-	writeJSON(w, http.StatusCreated, h.requestResponse(r, q))
+	writeJSON(w, http.StatusCreated, h.requestResponse(r, q, ownVia(r)))
 }
 
 // List handles GET /api/v1/scan-approvals.
@@ -337,6 +436,7 @@ func (h *ScanApprovalHandler) Emergency(w http.ResponseWriter, r *http.Request) 
 // @Produce      json
 // @Param        status    query  string  false  "Statuses"
 // @Param        scan_id   query  string  false  "Scan ID"
+// @Param        via       query  string  false  "any: requests of any AI agent; a label id: requests of that AI agent or API key"
 // @Param        page      query  int     false  "Page (1-based)"
 // @Param        per_page  query  int     false  "Page size (max 100)"
 // @Success      200  {object}  map[string]any
@@ -358,6 +458,10 @@ func (h *ScanApprovalHandler) List(w http.ResponseWriter, r *http.Request) {
 	if id, err := shared.IDFromString(q.Get("scan_id")); err == nil {
 		f.ScanID = &id
 	}
+	var ok bool
+	if f.Via, ok = viaFilter(w, r); !ok {
+		return
+	}
 	pg, ok := listPage(w, r, 50)
 	if !ok {
 		return
@@ -373,7 +477,12 @@ func (h *ScanApprovalHandler) List(w http.ResponseWriter, r *http.Request) {
 	for _, it := range items {
 		out = append(out, h.buildRequestResponse(r, it))
 	}
+	h.viewerRights(r, items, out)
+	if !h.attachVias(w, r, out) {
+		return
+	}
 	h.nameRequests(r, out...)
+	h.limitNames(r, nil, out...)
 	writeJSON(w, http.StatusOK, map[string]any{"data": out, "total": total, "page": page, "per_page": per})
 }
 
@@ -391,17 +500,21 @@ func (h *ScanApprovalHandler) Get(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	via, ok := h.labelOf(w, r, id)
+	if !ok {
+		return
+	}
 	q, err := h.svc.Get(r.Context(), tid, id)
 	if err != nil {
 		h.writeErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, h.requestResponse(r, q))
+	writeJSON(w, http.StatusOK, h.requestResponse(r, q, via))
 }
 
 // Approve handles POST /api/v1/scan-approvals/{id}/approve.
 // @Summary      Approve a scan approval request
-// @Description  Needs scans:approve; the requester never approves their own request (403 SCAN_APPROVAL_OWN_REQUEST), and the rule may name the approvers (403 SCAN_APPROVAL_NOT_ELIGIBLE). Audited.
+// @Description  Needs scans:approve; the requester never approves their own request (403 SCAN_APPROVAL_OWN_REQUEST), and the rule may name the approvers (403 SCAN_APPROVAL_NOT_ELIGIBLE). The approver must see every target of the scan at that moment (403 SCAN_APPROVAL_TARGETS_HIDDEN); without that they may only reject. Audited.
 // @Tags         Scans
 // @Accept       json
 // @Produce      json
@@ -444,12 +557,16 @@ func (h *ScanApprovalHandler) decide(w http.ResponseWriter, r *http.Request,
 	if !decodeGovernanceBody(w, r, &req) {
 		return
 	}
+	via, ok := h.labelOf(w, r, id)
+	if !ok {
+		return
+	}
 	q, err := fn(r.Context(), tid, id, req.Note, h.actor(r))
 	if err != nil {
 		h.writeErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, h.requestResponse(r, q))
+	writeJSON(w, http.StatusOK, h.requestResponse(r, q, via))
 }
 
 // SelfApprove handles POST /api/v1/scan-approvals/{id}/self-approve.
@@ -473,12 +590,16 @@ func (h *ScanApprovalHandler) SelfApprove(w http.ResponseWriter, r *http.Request
 	if !decodeGovernanceBody(w, r, &req) {
 		return
 	}
+	via, ok := h.labelOf(w, r, id)
+	if !ok {
+		return
+	}
 	q, err := h.svc.SelfApprove(r.Context(), tid, id, req.Reason, req.TOTPCode, h.actor(r))
 	if err != nil {
 		h.writeErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, h.requestResponse(r, q))
+	writeJSON(w, http.StatusOK, h.requestResponse(r, q, via))
 }
 
 // Remind handles POST /api/v1/scan-approvals/{id}/remind.
@@ -496,12 +617,16 @@ func (h *ScanApprovalHandler) Remind(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	via, ok := h.labelOf(w, r, id)
+	if !ok {
+		return
+	}
 	q, _, err := h.svc.Remind(r.Context(), tid, id, h.actor(r))
 	if err != nil {
 		h.writeErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, h.requestResponse(r, q))
+	writeJSON(w, http.StatusOK, h.requestResponse(r, q, via))
 }
 
 // Cancel handles POST /api/v1/scan-approvals/{id}/cancel.
@@ -518,12 +643,16 @@ func (h *ScanApprovalHandler) Cancel(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	via, ok := h.labelOf(w, r, id)
+	if !ok {
+		return
+	}
 	q, err := h.svc.Cancel(r.Context(), tid, id, h.actor(r))
 	if err != nil {
 		h.writeErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, h.requestResponse(r, q))
+	writeJSON(w, http.StatusOK, h.requestResponse(r, q, via))
 }
 
 func userActor(id string) *ActorRef {
@@ -557,14 +686,16 @@ func redactChangeValue(v any) any {
 }
 
 // requestResponse is one request as answered, with its people named.
-func (h *ScanApprovalHandler) requestResponse(r *http.Request, q *scangov.Request) *ScanApprovalRequestResponse {
+func (h *ScanApprovalHandler) requestResponse(r *http.Request, q *scangov.Request, via *ViaResponse) *ScanApprovalRequestResponse {
 	out := h.buildRequestResponse(r, q)
+	h.viewerRights(r, []*scangov.Request{q}, []*ScanApprovalRequestResponse{out})
+	out.Via = via
 	h.nameRequests(r, out)
+	h.limitNames(r, nil, out)
 	return out
 }
 
 func (h *ScanApprovalHandler) buildRequestResponse(r *http.Request, q *scangov.Request) *ScanApprovalRequestResponse {
-	viewer := middleware.GetUserID(r.Context())
 	out := &ScanApprovalRequestResponse{
 		ID: q.ID.String(), ScanID: q.ScanID.String(), ScanName: q.ScanName, Status: string(q.Status), Digest: q.Digest,
 		Definition: q.Definition, Changes: q.Changes, Evaluation: q.Evaluation, Justification: q.Justification,
@@ -583,26 +714,50 @@ func (h *ScanApprovalHandler) buildRequestResponse(r *http.Request, q *scangov.R
 		out.Approvals = append(out.Approvals, ScanApprovalResponse{Approver: userActor(a.UserID), ApprovedAt: a.ApprovedAt,
 			Note: a.Note, Self: a.Self, Emergency: a.Emergency})
 	}
-	if q.Status != scangov.StatusPending {
-		return out
+	return out
+}
+
+// approveBlockedTargets is approve_blocked for a caller who cannot see every
+// target of the request.
+const approveBlockedTargets = "targets_hidden"
+
+// viewerRights says on every pending request who may still approve it and what
+// the caller may do. resps[i] answers reqs[i]. When the approvers cannot be
+// read nothing is offered.
+func (h *ScanApprovalHandler) viewerRights(r *http.Request, reqs []*scangov.Request, resps []*ScanApprovalRequestResponse) {
+	ctx, viewer := r.Context(), middleware.GetUserID(r.Context())
+	var pending []*scangov.Request
+	var outs []*ScanApprovalRequestResponse
+	for i, q := range reqs {
+		if q.Status == scangov.StatusPending {
+			pending, outs = append(pending, q), append(outs, resps[i])
+		}
 	}
-	eligible, self, err := h.svc.Approvers(r.Context(), q, viewer)
+	if len(pending) == 0 {
+		return
+	}
+	approvers, err := h.svc.ApproversOf(ctx, pending[0].TenantID, pending, viewer)
 	if err != nil {
 		h.logger.Warn("scan approvers", "error", logger.SanitizeError(err))
-		return out
+		return
 	}
-	out.EligibleApproverCount, out.SelfApprovalAvailable = len(eligible), self
-	canApprove := middleware.HasPermission(r.Context(), permission.ScansApprove.String())
-	showNames := middleware.HasPermission(r.Context(), permission.MembersRead.String())
-	for _, a := range eligible {
-		if a.UserID == viewer && canApprove {
-			out.CanApprove = true
+	canApprove := middleware.HasPermission(ctx, permission.ScansApprove.String())
+	showNames := middleware.HasPermission(ctx, permission.MembersRead.String())
+	for i, a := range approvers {
+		out := outs[i]
+		out.EligibleApproverCount, out.SelfApprovalAvailable = len(a.Eligible), a.Self
+		if a.TargetsHidden && canApprove {
+			out.ApproveBlocked = approveBlockedTargets
 		}
-		if showNames {
-			out.EligibleApprovers = append(out.EligibleApprovers, ActorRef{Kind: ActorKindUser, ID: a.UserID, Name: a.Name})
+		for _, e := range a.Eligible {
+			if e.UserID == viewer && canApprove {
+				out.CanApprove = true
+			}
+			if showNames {
+				out.EligibleApprovers = append(out.EligibleApprovers, ActorRef{Kind: ActorKindUser, ID: e.UserID, Name: e.Name})
+			}
 		}
 	}
-	return out
 }
 
 func (h *ScanApprovalHandler) writeErr(w http.ResponseWriter, err error) {

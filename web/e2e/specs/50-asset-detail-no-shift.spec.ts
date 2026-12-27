@@ -1,5 +1,6 @@
 import { test, expect } from '../fixtures/authenticated-page'
 import { layoutShift, trackLayoutShift } from '../helpers/layout-shift'
+import { isAssetsList } from '../helpers/assets-list'
 
 /**
  * The asset page shows its panels together once they answered, so a panel
@@ -18,7 +19,7 @@ test.describe('Asset page layout stability', { tag: ['@assets', '@phone'] }, () 
     { width: 1440, height: 900 },
   ]) {
     test(`no layout shift while the panels load at ${viewport.width}px`, async ({ page }) => {
-      const res = page.waitForResponse((r) => /\/api\/v1\/assets\?/.test(r.url()) && r.ok(), {
+      const res = page.waitForResponse((r) => isAssetsList(r.url()) && r.ok(), {
         timeout: 60_000,
       })
       await page.goto('/assets')

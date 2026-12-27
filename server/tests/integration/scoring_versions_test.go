@@ -158,7 +158,7 @@ func (fx scoringFixture) drain(t *testing.T, ids ...shared.ID) {
 		if !pending {
 			return
 		}
-		if _, err := fx.recl.ProcessQueue(context.Background(), 500, 500); err != nil {
+		if _, err := fx.recl.ProcessQueue(context.Background(), 500, 500, time.Time{}); err != nil {
 			t.Fatalf("process queue: %v", err)
 		}
 	}

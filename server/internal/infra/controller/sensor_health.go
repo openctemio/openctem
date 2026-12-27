@@ -244,6 +244,10 @@ func (c *SensorHealthController) judge(now time.Time, candidates []sensor.Livene
 			// itself); the controller only moves sensors down the ladder.
 			continue
 		}
+		if cand.Health == sensor.SensorHealthError && next != sensor.SensorHealthOffline {
+			// Its work is refused: late would let it take work again.
+			continue
+		}
 		moves[next] = append(moves[next], cand)
 	}
 	if held > 0 {

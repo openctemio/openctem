@@ -167,3 +167,16 @@ func TestSanitizeLocalPolicySummaryMode(t *testing.T) {
 		t.Fatalf("allow_all refused a job: %+v", ref)
 	}
 }
+
+// Whether the sensor sees the host's consent file survives cleaning and a
+// slim heartbeat: the readiness list picks the host's fix from it.
+func TestLocalPolicyReport_KeepsAllowPrivateFile(t *testing.T) {
+	no := false
+	got := SanitizeLocalPolicyReport(&LocalPolicyReport{State: LocalPolicyAbsent, AllowPrivate: &no, AllowPrivateFile: true})
+	if got == nil || !got.AllowPrivateFile {
+		t.Fatalf("cleaned report %+v", got)
+	}
+	if m := MergeLocalPolicyReport(got, &LocalPolicyReport{State: LocalPolicyAbsent, AllowPrivate: &no}); m.AllowPrivateFile {
+		t.Fatal("the merged report keeps an answer the sensor took back")
+	}
+}

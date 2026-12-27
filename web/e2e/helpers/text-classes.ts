@@ -379,3 +379,6 @@ export async function findTextClasses(
     { scope, keys: lowerCaseCatalogKeys(), minPx: MIN_TEXT_PX }
   )
 }
+
+/** The size detectors (oversizeText, mixedSizes) live in ./text-size. */
+export { findTextSizes, type TextSizeBreaks } from './text-size'

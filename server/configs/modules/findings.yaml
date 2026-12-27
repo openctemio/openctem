@@ -17,6 +17,7 @@
     - explain_finding_priority
     - list_finding_transitions
     - list_remediation_groups
+    - my_work
   jobs:
     - ApprovalExpirationController
     # Ends AI worker runs past their deadline whatever the ai_triage
@@ -26,6 +27,7 @@
     - ApprovalMaterialChangeController
     - VEXRequestNoticeController
     - ApprovalDigestController
+    - WorkEmailController
     - FindingPriorityController
     - FindingPriorityReconcileController
     - PriorityAuditRetentionController

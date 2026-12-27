@@ -234,17 +234,33 @@ Rules:
   the transaction that inserts the request, so concurrent starts never
   exceed the cap, and a sensor that asks again with the same key (its
   request expired while waiting) spends nothing.
+- **The first step can be repeated.** When the answer to a start got lost,
+  the sensor starts again with the same token and key (the key is on disk
+  before the first start, so a restarted container counts too as long as its
+  volume is kept). While its request is open and no sensor was created, the
+  repeat replaces the request: a fresh signed answer, a new fingerprint, no
+  second use, the same end (never later than 10 minutes after the first
+  start), at most 10 times (`sensor_pairings.repeats`; the start budget
+  usually stops it earlier). The replaced request is closed; approving or
+  denying it answers `409 PAIRING_REPLACED`, "The sensor asked again. Check
+  the new code." The same rule holds for a shared sensor's single-use token.
+  Another key with a used token is refused as before.
 - **Refused uniformly.** Unknown, expired, used up, revoked, outside the
   allowed source CIDRs, or created by someone who is no longer an active
   member: the sensor gets the same `401` as for a bad instance token; the
   reason is logged and, for a known token, audited in its organization
-  (`sensor.enrollment_refused`).
+  (`sensor.enrollment_refused`), or for an instance token in the console log
+  (`sensor.instance_enrollment_token.refused`). Per token and 10 minutes
+  there is one entry for each of the first 10 keys and one for all others;
+  further tries are counted in one closing entry each, written at the next
+  start of any sensor. With several API processes the limit is per process.
 - **Checked again at approval.** A request already started is approved only
   while its token still authorizes it: the approval transaction share-locks
   the token row and refuses a token that has been revoked or has expired
   since, and an automatic approval (made in the creator's name) whose
   creator is no longer an active member or whose account is no longer
-  active. Such a request leaves the pending
+  active. Revoking also closes the requests the token opened that nobody
+  approved, so the sensor stops waiting at once. Such a request leaves the pending
   list, an administrator's approval of it answers `404`, and the sensor's
   reveal gets the uniform refusal.
 - **Tenant from the token only.** The request's tenant comes from the token
@@ -390,6 +406,30 @@ the same ranges (Kubernetes reads the policy file). A pin is refused with
 `both` (it would refuse the public targets) and without `internal`. The
 validation is `sensorapp.InstallIntent.Apply`; nothing is rendered for a
 refused intent. Shared and platform sensors never install from this route.
+
+**The short command.** `GET /api/v1/sensors/install-templates` also answers
+`join` and `command` (`internal/app/sensor/install_join.go`):
+
+- `join` is the join value of the session's organization, passed as
+  `SENSOR_JOIN` in every format: the organization's slug, the platform pairing
+  key's thumbprint, the job-signing root and the private CA's fingerprints
+  (`pkg/sensorproto/pairing/join.go`, shared test vectors with sdk-go). It is
+  public. The sensor names the organization in its start request and refuses a
+  platform that differs from the value. The organization comes from the
+  session, never from the request.
+- `command` is `docker run --rm <image>@sha256:… install <url> --join <join> |
+  sh`: the image checks from a container that the host reaches the platform,
+  then prints the script that starts it. The script runs on the host with the
+  Docker rights of the person who runs it.
+- `join` is absent when the sensor release the platform installs is older than
+  `sensorapp.MinJoinSensor` (it does not read one); the console then starts
+  from a pairing code as above. `command` is also absent when the image has no
+  digest, or when the organization turned the short command off
+  (`short_install_allowed` in `PUT /api/v1/sensors/identity-policy`, column
+  `tenants.sensor_short_install_off`; turning it off needs
+  `sensors:grant:narrow`, on again `sensors:grant:widen` with step-up; audited).
+- The review says when the host runs a release below the product's minimum
+  (`min_sensor_version`).
 
 A start with a code attaches to the open expectation of the organization
 that made the code (one compare-and-set on the row: open, unexpired, no other

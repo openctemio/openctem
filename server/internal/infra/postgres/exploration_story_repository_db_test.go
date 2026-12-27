@@ -144,6 +144,13 @@ func TestStoryRepository_AssetRunsAndReceipt_DB(t *testing.T) {
 func TestStoryRepository_ReadsUseIndexes_DB(t *testing.T) {
 	f := newReceiptFixture(t)
 	_, run, step := f.storyRun(f.tenant)
+	t.Cleanup(func() {
+		// The runs first: with their 40,000 targets there, every asset takes longer.
+		if _, err := f.db.ExecContext(f.ctx, `DELETE FROM scan_runs WHERE tenant_id = $1`, f.tenant.String()); err != nil {
+			t.Errorf("remove the runs: %v", err)
+		}
+		removeManyAssets(t, f.db, f.tenant)
+	})
 	if _, err := f.db.ExecContext(f.ctx, `
 		WITH a AS (
 			INSERT INTO assets (id, tenant_id, name, asset_type, import_id)

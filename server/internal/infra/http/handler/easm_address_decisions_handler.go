@@ -108,6 +108,8 @@ func (h *EASMHandler) decisionError(w http.ResponseWriter, what string, err erro
 		apierror.New(http.StatusBadRequest, apierror.Code(de.Code), de.Message).WriteJSON(w)
 	case errors.Is(err, shared.ErrValidation):
 		apierror.BadRequest(easmValidationMessage(err)).WriteJSON(w)
+	case errors.Is(err, easmapp.ErrNetworkNeedsFullAccess):
+		networkNeedsFullAccess(w)
 	case errors.Is(err, shared.ErrNotFound):
 		apierror.NotFound(what).WriteJSON(w)
 	case errors.Is(err, shared.ErrConflict):
@@ -116,6 +118,11 @@ func (h *EASMHandler) decisionError(w http.ResponseWriter, what string, err erro
 		h.logger.Error("address decision failed", "error", logger.SanitizeError(err))
 		apierror.InternalServerError("failed to save the decision").WriteJSON(w)
 	}
+}
+
+func networkNeedsFullAccess(w http.ResponseWriter) {
+	e := easmapp.ErrNetworkNeedsFullAccess
+	apierror.New(http.StatusForbidden, apierror.Code(e.Code), e.Message).WriteJSON(w)
 }
 
 func (h *EASMHandler) decisionAudit(r *http.Request, event auditapp.AuditEvent) {
@@ -269,7 +276,7 @@ func (h *EASMHandler) networkAnswer(w http.ResponseWriter, r *http.Request) (sha
 
 // NetworkIsOurs handles POST /api/v1/easm/suggestions/networks/ours
 // @Summary      Answer "this network is ours"
-// @Description  Records the network of one group of the caller's addresses card (its AS, or its holder's name when it has no AS) as a network seed of the organization. The group must ask the question on the card (400 NETWORK_NOT_ASKED). With the address setting on, the addresses the seed makes strong are added at once through the approval policy (auto_added); the others stay on the card with their evidence. Needs a recent re-authentication. Audited; undo by removing the seed.
+// @Description  Records the network of one group of the caller's addresses card (its AS, or its holder's name when it has no AS) as a network seed of the organization. The group must ask the question on the card (400 NETWORK_NOT_ASKED). With the address setting on, the addresses the seed makes strong are added at once through the approval policy (auto_added); the others stay on the card with their evidence. Needs access to all assets (403 NETWORK_NEEDS_FULL_ACCESS) and a recent re-authentication. Audited; undo by removing the seed.
 // @Tags         Attack Surface
 // @Accept       json
 // @Produce      json
@@ -277,6 +284,7 @@ func (h *EASMHandler) networkAnswer(w http.ResponseWriter, r *http.Request) (sha
 // @Param        body  body      EASMNetworkAnswerRequest  true  "The group"
 // @Success      200   {object}  easmapp.NetworkAnswerResult
 // @Failure      400   {object}  apierror.Error
+// @Failure      403   {object}  apierror.Error
 // @Failure      409   {object}  apierror.Error
 // @Router       /easm/suggestions/networks/ours [post]
 func (h *EASMHandler) NetworkIsOurs(w http.ResponseWriter, r *http.Request) {
@@ -300,7 +308,7 @@ func (h *EASMHandler) NetworkIsOurs(w http.ResponseWriter, r *http.Request) {
 
 // NetworkNotOurs handles POST /api/v1/easm/suggestions/networks/not-ours
 // @Summary      Answer "this network is not ours"
-// @Description  Records the network of one group of the caller's addresses card as not the organization's and marks the group's addresses not its own; addresses in that network are no longer offered and the question is not asked again. The group must ask the question (400 NETWORK_NOT_ASKED). Audited; undo with DELETE /easm/suggestions/declined-networks/{id} and the rejection's undo.
+// @Description  Records the network of one group of the caller's addresses card as not the organization's and marks the group's addresses not its own; addresses in that network are no longer offered and the question is not asked again. The group must ask the question (400 NETWORK_NOT_ASKED). Needs access to all assets (403 NETWORK_NEEDS_FULL_ACCESS). Audited; undo with DELETE /easm/suggestions/declined-networks/{id} and the rejection's undo.
 // @Tags         Attack Surface
 // @Accept       json
 // @Produce      json
@@ -308,6 +316,7 @@ func (h *EASMHandler) NetworkIsOurs(w http.ResponseWriter, r *http.Request) {
 // @Param        body  body      EASMNetworkAnswerRequest  true  "The group"
 // @Success      200   {object}  easmapp.NetworkAnswerResult
 // @Failure      400   {object}  apierror.Error
+// @Failure      403   {object}  apierror.Error
 // @Router       /easm/suggestions/networks/not-ours [post]
 func (h *EASMHandler) NetworkNotOurs(w http.ResponseWriter, r *http.Request) {
 	tenantID, key, ok := h.networkAnswer(w, r)
@@ -333,11 +342,12 @@ func (h *EASMHandler) NetworkNotOurs(w http.ResponseWriter, r *http.Request) {
 
 // UndeclineNetwork handles DELETE /api/v1/easm/suggestions/declined-networks/{id}
 // @Summary      Undo "this network is not ours"
-// @Description  Removes one of the organization's "not ours" network answers: the question is asked again. The addresses it marked stay rejected until undone on their own. Audited.
+// @Description  Removes one of the organization's "not ours" network answers: the question is asked again. The addresses it marked stay rejected until undone on their own. Needs access to all assets (403 NETWORK_NEEDS_FULL_ACCESS). Audited.
 // @Tags         Attack Surface
 // @Security     BearerAuth
 // @Param        id   path  string  true  "Declined network ID"
 // @Success      204
+// @Failure      403  {object}  apierror.Error
 // @Failure      404  {object}  apierror.Error
 // @Router       /easm/suggestions/declined-networks/{id} [delete]
 func (h *EASMHandler) UndeclineNetwork(w http.ResponseWriter, r *http.Request) {

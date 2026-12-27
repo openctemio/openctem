@@ -17,7 +17,14 @@ export function FindingWhyCell({ reason }: { reason: string | null | undefined }
   if (!first) return <EmptyCell title={t('findings.why.none', 'No reason given')} />
   const full = priorityReasonText(reason, t)
   return (
-    <span data-slot="finding-why-cell" title={full} className="block min-w-0 truncate text-sm">
+    // `relative`: the whole reason kept for screen readers (placed at the end
+    // of the long line) is then clipped by this cell's box. Without it, it is
+    // placed against the table frame and reaches past the frame's edge.
+    <span
+      data-slot="finding-why-cell"
+      title={full}
+      className="relative block min-w-0 truncate text-sm"
+    >
       <span data-slot="finding-why-first" aria-hidden="true">
         {first}
       </span>

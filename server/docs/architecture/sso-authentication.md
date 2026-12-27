@@ -270,6 +270,33 @@ is encrypted and the token and the state are stored as hashes. Code:
 `internal/app/auth/sso_test_signin.go`,
 `internal/infra/http/handler/sso_test_handler.go`.
 
+## Entra ID directory by domain
+
+An Entra ID provider is pinned to one directory by its GUID. In the console an
+administrator may type a domain instead:
+`POST /api/v1/admin/tenants/{tenantId}/sso/entra-directory` asks Microsoft's
+public discovery document of that domain and returns the directory id, which the
+person sees before saving. Only a plain DNS name is accepted, the host is fixed,
+and the request goes through the outbound guard. A domain without one directory
+is refused.
+
+The GUID is what is saved, approved and checked at sign-in. The domain is kept
+beside it (`directory_domain`) and is refused when it belongs to another
+directory. The console looks it up again when the provider is opened and says so
+when it now names another directory; the stored GUID never changes by itself. A
+server without outbound access still takes the GUID.
+
+## Client secret expiry
+
+An OIDC provider ends a client secret on a day only it knows, so the
+administrator enters that day with the secret (`client_secret_expires_on`,
+optional). The `sso-secret-expiry` controller (every 6 h, one replica) tells the
+owners of an organization with an active provider at 30, 7 and 1 days before and
+once the day is over, in the app and by e-mail, once per level: the level sent
+is kept in `client_secret_notice_days` and is reset when the secret or the day
+changes. A new secret without a day clears the old day. The day never blocks a
+sign-in. Code: `internal/app/auth/sso_secret_expiry.go`.
+
 ## Changing an identity provider's issuer
 
 The client secret is sent to the issuer's token endpoint at every sign-in, so
@@ -517,8 +544,10 @@ Every federated login:
    no second account is created and the login is not refused. The new address
    is stored only when no other account holds it, and, for organization SSO,
    only when the organization DNS-verified its domain (social logins rely on
-   the provider's verified email). Otherwise the account keeps its email and
-   the reason is logged.
+   the provider's verified email). An address on a domain an organization proved
+   moves only to another domain of the same organization, whichever provider
+   sends the change. Otherwise the account keeps its email and the reason is
+   logged; the sign-in goes on.
 2. **Otherwise falls back to the email**, under the existing guards
    (proof-before-link, cross-IdP Case 3, DNS-verified domain for an unbound
    account of the same provider type, SAML membership + domain proof). An
@@ -601,8 +630,11 @@ This is how an organization's first owner, created by local sign-up, gets
 the organization's sign-in, and so how "Require single sign-on" becomes
 possible for them (the link counts as their sign-in through the organization's
 identity provider). OIDC providers only (Entra ID, Okta, Google Workspace):
-a SAML connection is listed on the sign-in page but has no link row, because a
-SAML identity binds on its first SAML sign-in.
+a SAML connection is listed on the sign-in page but has no link row. A SAML
+identity binds on its first SAML sign-in only for an account without a
+password; an account with one is refused and cannot link SAML yet, which the
+console's SAML setup says. Plan:
+[link-organization-sign-in.md](../specs/link-organization-sign-in.md).
 
 | Route | Gate |
 |---|---|
@@ -619,10 +651,12 @@ Flow:
    the account is not an active member of (`403 SSO_NOT_A_MEMBER`, also for an
    unknown organization) before the proof is checked.
 2. The start reuses the sign-in authorize step with a fresh authentication
-   (`max_age=0`, `prompt=login` except Google): the same server-side state
+   (`max_age=0`; `prompt=login`, for Google the `claims` parameter naming
+   `auth_time`): the same server-side state
    record (PKCE verifier, nonce, browser-binding hash), plus a link record
    stored next to it under the hash of the state: account, session,
-   organization, provider, redirect URI and the factor that proved the start.
+   organization, provider, redirect URI, the time of the start and the factor
+   that proved it.
 3. The identity provider returns to `/auth/sso/callback/{provider}`, the
    redirect URI the organization already registered. The web sees its link
    intent cookie and hands the code to `/auth/sso/link/{provider}`, which spends
@@ -645,8 +679,17 @@ Flow:
    completion refuses one that has none: a link round trip never signs anyone
    in, and a sign-in round trip never links.
 
-The provider's email does not have to match the account's: the person proved
-both. A password account keeps its own address afterwards: a later sign-in
+After a confirmed new sign-in the provider's email does not have to match the
+account's: the person proved both. **Google** documents no way to ask for a new
+sign-in and returns `auth_time` only to a published and verified app with
+"Session age claims" on. Without a recent `auth_time`, a Google link is
+accepted only when the token was issued after the link started and its verified
+address is the account's own (trimmed and lower case, nothing else folded);
+otherwise `403 SSO_LINK_OTHER_ADDRESS`. The browser may still be signed in at
+Google as somebody else. The audit entry says which it was
+(`provider_sign_in`: `fresh`, or `address matched, not fresh`). A link never
+counts as a confirmation. Every other provider without a recent `auth_time` is
+refused with `403 SSO_SIGN_IN_NOT_FRESH`. A password account keeps its own address afterwards: a later sign-in
 through the organization never rewrites it (`returningFederatedUser`), since
 the address is how the account signs in and recovers its password in every
 organization.

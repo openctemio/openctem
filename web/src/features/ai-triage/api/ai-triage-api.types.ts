@@ -2,6 +2,8 @@
  * API types for AI Triage endpoints (snake_case matching backend)
  */
 
+import type { CheckAnswer } from '@/features/ai-checks/types'
+
 /**
  * API response for triage result
  */
@@ -29,6 +31,18 @@ export interface ApiTriageResult {
   completed_at?: string
   /** Failure code of a failed triage (never raw error text). */
   error_code?: string
+  /** Why no request was filed from the result. */
+  not_filed?: string
+  /** Why a proposed lower severity waits for a person. */
+  severity_needs_person?: string[]
+  /** The AI was asked before it got what the finding's page shows. */
+  older_information?: boolean
+  /** One of three answers with its quotes; absent for older results. */
+  answer?: CheckAnswer
+  /** Where a run stands that has not ended; the time is in seconds. */
+  waiting?: { about_seconds?: number }
+  /** The last completed result while this one, the latest, is not completed. */
+  last_answer?: ApiTriageResult
 }
 
 /**
@@ -46,6 +60,8 @@ export interface ApiRemediationStep {
 export interface ApiRequestTriageResponse {
   job_id: string
   status: string
+  /** The last result, when nothing changed since it; no new analysis started. */
+  result?: ApiTriageResult
 }
 
 /**
@@ -63,6 +79,7 @@ export interface ApiTriageHistoryResponse {
  */
 export interface ApiRequestTriageInput {
   mode?: 'quick' | 'detailed'
+  again?: boolean
 }
 
 /**
@@ -75,6 +92,8 @@ export interface ApiAIConfigResponse {
   is_enabled: boolean
   /** Why is_enabled is false: not_enabled, platform_not_configured, own_provider_not_allowed, own_provider_not_configured, budget_exhausted. */
   reason?: string
+  /** The platform has an AI provider, also said while AI triage is off. */
+  platform_configured?: boolean
   auto_triage_enabled: boolean
   auto_triage_severities?: string[]
   monthly_token_limit: number

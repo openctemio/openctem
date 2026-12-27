@@ -186,7 +186,7 @@ vars:
     group: "HTTP server"
     type: duration
     default: "30s"
-    description: "Grace period for in-flight requests on shutdown."
+    description: "Grace period on shutdown for requests in flight, and for the audit events and sensor totals of the last results."
   - name: SERVER_TRUSTED_PROXIES
     component: api
     group: "HTTP server"
@@ -550,7 +550,7 @@ vars:
     group: "Authentication"
     type: duration
     default: "15m"
-    description: "How long a locked account stays locked."
+    description: "How long the first lock of an account lasts. Each further run of `AUTH_MAX_LOGIN_ATTEMPTS` failures doubles it, up to 24 hours."
   - name: AUTH_MAX_ACTIVE_SESSIONS
     component: api
     group: "Authentication"
@@ -567,7 +567,7 @@ vars:
     group: "Authentication"
     type: int
     default: "5"
-    description: "Failed sign-ins before the account is locked."
+    description: "Failed sign-ins before the account is locked. This many failures age away for each 24 hours without a failure or a lock."
   - name: AUTH_PASSWORD_MIN_LENGTH
     component: api
     group: "Authentication"
@@ -645,6 +645,12 @@ vars:
     group: "Organizations and scope guardrails"
     type: list
     description: "Comma-separated code hosts shared by many organizations, in addition to the built-in list (github.com, gitlab.com, bitbucket.org and others). A repository scope entry on such a host must name a namespace (host/namespace/*), never the whole host."
+  - name: SCOPE_HIDE_OUT_OF_SCOPE
+    component: api
+    group: "Organizations and scope guardrails"
+    type: bool
+    default: "true"
+    description: "Safety switch for the whole installation. true: assets that are not yours, retired or archived and their findings are left out of the inventory, the findings list, exports, dashboards and attack paths. Exposure lists, approval queues, other work queues, alerts and deadlines do not use this yet. false, after a restart: background passes clear the state, so everything hidden is back; nothing was deleted. Scanning is not affected either way."
   - name: SCOPE_MAX_PUBLIC_CIDR_V4
     component: api
     group: "Organizations and scope guardrails"
@@ -1809,6 +1815,12 @@ vars:
     type: int
     default: "4096"
     description: "Maximum tokens per request."
+  - name: AI_PLATFORM_MAX_PARALLEL
+    component: api
+    group: "AI triage"
+    type: int
+    default: "0"
+    description: "Requests the platform provider gets at the same time, over every organization and API replica, when its key comes from the environment. `0`: 5 (2 for an OpenAI-compatible server)."
   - name: AI_PLATFORM_MODEL
     component: api
     group: "AI triage"
@@ -1820,19 +1832,19 @@ vars:
     group: "AI triage"
     type: string
     default: "claude"
-    description: "Provider used for organizations in platform mode: `claude`, `openai` or `gemini`. A self-hosted or gateway model (`openai_compatible`, with a base URL) is set in the console, not here."
+    description: "Provider used for organizations in platform mode: `claude`, `openai` or `gemini`. A self-hosted or gateway model (any provider at your own address) is set in the console, not here."
   - name: AI_RATE_LIMIT_RPM
     component: api
     group: "AI triage"
     type: int
     default: "60"
-    description: "Completions per minute per API key. `0` or less turns the cap off."
+    description: "Completions per minute per API key. `0` or less turns the cap off. The default does not hold back the triage queue at a server of one's own; a value set here does."
   - name: AI_RATE_LIMIT_TENANT_RPM
     component: api
     group: "AI triage"
     type: int
     default: "20"
-    description: "Each organization's share of the platform key's completions per minute (a bucket per organization in front of `AI_RATE_LIMIT_RPM`), so one organization cannot starve the others. `0` turns it off. Organizations with their own key have their own allowance."
+    description: "Each organization's share of the platform key's completions per minute (a bucket per organization in front of `AI_RATE_LIMIT_RPM`), so one organization cannot starve the others. The default does not hold back the triage queue at a server of one's own, where organizations take turns; a value set here does. `0` turns it off. Organizations with their own key have their own allowance."
   - name: AI_TEMPERATURE
     component: api
     group: "AI triage"
@@ -1843,7 +1855,7 @@ vars:
     component: api
     group: "AI triage"
     type: int
-    default: "30"
+    default: "60"
     description: "Timeout of one provider call."
   - name: AI_TRIAGE_BUDGET_DEFAULT_TOKENS
     component: api
@@ -1862,7 +1874,7 @@ vars:
     group: "AI triage"
     type: bool
     default: "false"
-    description: "With the budget on: refuse triage when the budget store cannot be read (otherwise log and continue)."
+    description: "With the budget on: refuse a person's AI request too when the budget store cannot be read (otherwise it goes on and is logged). AI work that nobody asked for is always refused then."
   - name: AI_TRIAGE_RECOVERY_BATCH_SIZE
     component: api
     group: "AI triage"
@@ -2461,7 +2473,7 @@ vars:
     group: "Docker Compose stack"
     type: string
     default: ""
-    description: "Public origin of the platform console (for example `https://console.example.com`), the origin security keys are registered for in the console. Empty uses the application's public URL."
+    description: "Public origin of the platform console (for example `https://console.example.com`), the origin security keys are registered for in the console. Empty uses the application's public URL. In TLS mode `http` the gateway also answers the console under this name."
   - name: BACKUP_STATUS_DIR
     component: compose
     group: "Docker Compose stack"
@@ -2545,7 +2557,7 @@ vars:
     group: "Docker Compose stack"
     type: string
     default: "127.0.0.1"
-    description: "Host address the console port is published on, with `OPENCTEM_ADMIN_SITE=port`. Default loopback: reach the console with an SSH tunnel. A private or VPN IPv4 address of the host publishes it on that network (`setup.sh --admin-bind`); a published container port is not filtered by the host firewall. The plain-HTTP overlay (`docker-compose.plain-http.yml`) publishes the console port with the same bind and port. IPv6 and `0.0.0.0` are not recommended: an IPv6 publish reaches the gateway through Docker's port proxy, which the console refuses."
+    description: "Host address the console port is published on, with `OPENCTEM_ADMIN_SITE=port`. Default loopback: reach the console with an SSH tunnel, at `https://localhost:<OPENCTEM_ADMIN_PORT>`. A private or VPN IPv4 address of the host publishes it on that network (`setup.sh --admin-bind`); a published container port is not filtered by the host firewall. The plain-HTTP overlay (`docker-compose.plain-http.yml`) publishes the console port with the same bind and port. IPv6 and `0.0.0.0` are not recommended: an IPv6 publish reaches the gateway through Docker's port proxy, which the console refuses."
   - name: GATEWAY_HTTPS_PORT
     component: compose
     group: "Docker Compose stack"

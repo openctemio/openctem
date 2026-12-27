@@ -258,3 +258,58 @@ describe('serverText catalog', () => {
     expect(serverText(viT, 'vi', approved(1, 0), 'x', 'title')).not.toBe('x')
   })
 })
+
+describe('integration destination notice', () => {
+  const m = {
+    code: 'integration.destination.changed',
+    params: { who: 'Ann', integration: 'Ops alerts', host: 'hooks.example.com' },
+  }
+  const noHost = {
+    code: 'integration.destination.added_nohost',
+    params: { who: 'Ann', integration: 'Chat' },
+  }
+
+  it('names who, the integration and the host in English and Vietnamese', () => {
+    expect(serverText(tr(en, 'en'), 'en', m, 'fallback', 'body')).toBe(
+      'Ann changed where Ops alerts sends data: hooks.example.com'
+    )
+    const vn = serverText(tr(vi, 'vi'), 'vi', m, 'fallback', 'body')
+    expect(vn).toContain('Ann')
+    expect(vn).toContain('hooks.example.com')
+    expect(vn).not.toBe('fallback')
+  })
+
+  it('has a form without a host', () => {
+    expect(serverText(tr(en, 'en'), 'en', noHost, 'fallback', 'body')).toBe('Ann added Chat.')
+    expect(serverText(tr(vi, 'vi'), 'vi', noHost, 'fallback', 'title')).not.toBe('fallback')
+  })
+
+  it('renders a digest of several integrations, one line each, and how many more', () => {
+    const line = (id: string, name: string, host?: string, added?: boolean) => ({
+      code: `integration.destination.line.${added ? 'added' : 'changed'}${host ? '' : '_nohost'}`,
+      params: { integration_id: id, integration: name, ...(host ? { host } : {}) },
+    })
+    const digest = {
+      code: 'integration.destination.digest_more',
+      params: {
+        who: 'Ann',
+        more: 5,
+        more_ids: 'a,b,c,d,e',
+        lines: [
+          line('1', 'Alerts', 'a.example.com'),
+          line('2', 'Chat'),
+          line('3', 'SIEM', 's.example.com', true),
+        ],
+      },
+    }
+    const body = serverText(tr(en, 'en'), 'en', digest, 'fallback', 'body')
+    expect(body).toBe(
+      'Ann changed where these send data:\n- Alerts: a.example.com\n- Chat\n- SIEM (added): s.example.com\nand 5 more'
+    )
+    const vn = serverText(tr(vi, 'vi'), 'vi', digest, 'fallback', 'body')
+    expect(vn).toContain('Alerts: a.example.com')
+    expect(vn).toContain('5')
+    expect(vn).not.toBe('fallback')
+    expect(serverText(tr(en, 'en'), 'en', digest, 'fallback', 'title')).toBe('Destinations changed')
+  })
+})

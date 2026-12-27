@@ -44,6 +44,9 @@ const (
 	// (RFC-035 §5.6); details carry the gap and the step it reached. A
 	// sensor back from offline gets EventOnline instead.
 	EventHeartbeatRecovered EventType = "heartbeat_recovered"
+	// EventWorkRefused: the platform began to refuse the sensor's work
+	// (Sensor.WorkRefused); EventOnline follows when it no longer does.
+	EventWorkRefused EventType = "work_refused"
 	// EventLocalPolicyChanged: the sensor-local policy the sensor reports
 	// (RFC-040 §5.7) changed state or digest, or its kill switch moved. An
 	// update: identical transitions fold, different ones each get a row.
@@ -102,7 +105,7 @@ func (c ActivityCategory) IsValid() bool {
 func (t EventType) Category() ActivityCategory {
 	switch t {
 	case EventOnline, EventOffline, EventRestarted, EventKeyIPChanged, EventIdentityCloned, EventHeartbeatRecovered,
-		EventPairingCompleted, EventCertificateIssued, EventKeyBound, EventRepairStarted, EventRepaired:
+		EventWorkRefused, EventPairingCompleted, EventCertificateIssued, EventKeyBound, EventRepairStarted, EventRepaired:
 		return CategoryStatus
 	case EventJobRefusedByLocalPolicy, EventJobRefusedByGrant, EventPushRefusedByGrant:
 		return CategoryJobs
@@ -115,7 +118,7 @@ func (t EventType) Category() ActivityCategory {
 func EventTypesIn(cats []ActivityCategory) []EventType {
 	all := []EventType{EventOnline, EventOffline, EventRestarted, EventVersionChanged, EventSDKVersionChanged,
 		EventProtocolChanged, EventToolsChanged, EventCapacityChanged, EventContentUpdated, EventContentRefreshFailed,
-		EventKeyIPChanged, EventIdentityCloned, EventManifestChanged, EventHeartbeatRecovered,
+		EventKeyIPChanged, EventIdentityCloned, EventManifestChanged, EventHeartbeatRecovered, EventWorkRefused,
 		EventLocalPolicyChanged, EventJobRefusedByLocalPolicy, EventPairingCompleted, EventJobRefusedByGrant,
 		EventPushRefusedByGrant, EventCertificateIssued, EventKeyBound, EventRepairStarted, EventRepaired}
 	var out []EventType
@@ -448,6 +451,16 @@ func OnlineEvent(s *Sensor, at time.Time) (Event, bool) {
 		summary = fmt.Sprintf("Came back online after %s", humanDuration(gap))
 	}
 	return NewEvent(*s.TenantID, s.ID, EventOnline, at, summary, details), true
+}
+
+// WorkRefusedEvent is the event for the heartbeat that first says that the
+// platform refuses the sensor's work.
+func WorkRefusedEvent(s *Sensor, at time.Time) (Event, bool) {
+	if s == nil || s.TenantID == nil {
+		return Event{}, false
+	}
+	return NewEvent(*s.TenantID, s.ID, EventWorkRefused, at,
+		"The platform refuses this sensor's work: it heartbeats but takes no jobs. Update the sensor.", nil), true
 }
 
 // RecoveredEvent is the event for a sensor whose heartbeat arrives at at

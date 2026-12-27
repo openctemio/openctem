@@ -75,6 +75,19 @@ func TestEnrichmentRequests_IdempotentCooldownAndTenantIsolation(t *testing.T) {
 	if err != nil || len(ids) != 1 || ids[0] != a1 {
 		t.Fatalf("claim = %v %v", ids, err)
 	}
+	// A claimed request that no run took is pending again, for its tenant only.
+	if err := repo.Reopen(ctx, tenantB, ids); err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := repo.Claim(ctx, tenantA, 10); len(again) != 0 {
+		t.Fatalf("reopened by another tenant: %v", again)
+	}
+	if err := repo.Reopen(ctx, tenantA, ids); err != nil {
+		t.Fatal(err)
+	}
+	if again, err := repo.Claim(ctx, tenantA, 10); err != nil || len(again) != 1 {
+		t.Fatalf("reopened request claimed: %v %v", again, err)
+	}
 	run := shared.NewID()
 	if err := repo.Settle(ctx, tenantA, ids, assetfreshness.OutcomeDispatched, &run); err != nil {
 		t.Fatal(err)

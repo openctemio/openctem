@@ -1,13 +1,10 @@
-### Added: ask the in-product assistant
+### Changed: the assistant's API says more about an answer
 
-- `POST /api/v1/assistant/conversations/{id}/messages` answers a question from the data the person can read, or from the product documentation, as a stream of server-sent events with links to the records used. `POST /conversations` starts a conversation, `GET /conversations/{id}` reopens one, `POST /conversations/{id}/cancel` stops the answer, `GET /assistant/status` says whether it can be asked.
-- It reads with exactly the asking person's current access, checked again before every read, and changes nothing. An answer whose records the person can no longer open is hidden when the conversation is reopened.
-- The organization's assistant settings, AI provider, masking policy and monthly AI budget apply. Off by default.
-- Counts and lists follow the Findings page default (open, without compliance checks and, by the page's rule, informational ones), and the answer says when some were left out or when it covers only part of the data.
-- A secret pasted into a question is masked before it is sent or stored. A question the AI provider fails does not count against the person's limit.
-- The findings list tool takes an `informational` filter.
-- Product questions are answered from the documentation built into the API, without network access.
-- Offboarding a member deletes their assistant conversations.
-- New audit action `assistant.question_asked`; new metrics `openctem_assistant_questions_total` and `openctem_assistant_unchecked_numbers_total`.
-- A reverse proxy in front of the console must not buffer responses of type `text/event-stream`; the bundled gateway does not.
+- An answer can list up to five of the records it read. Their severity, asset and due date come from the record, never from the AI model.
+- An answer says how much was read ("20 of 30"), and links to the findings list with the same filter when that list has the same total.
+- When a question needs a permission the person lacks, the answer names it. It does not say whether there is any data.
+- Each way a question can fail has its own code, and says whether the question counted. A failure of the AI provider does not count.
+- The filter of the open findings list can be sent with a question. A text typed into the search is refused.
+- The names of sensors and scans are masked before they reach the AI provider.
+- The status tells an administrator that AI or the assistant is not set up yet (`offer_setup`), unless an administrator chose to leave it off.
 - Docs: server/docs/architecture/ai-assistant.md

@@ -57,7 +57,7 @@ export function ProgramSuggestions({ program: p, canWrite, onChanged }: ProgramS
 
   return (
     <section className="space-y-3 rounded-md border p-4">
-      <h3 className="text-base font-semibold">
+      <h3 className="text-section">
         {t('programs.suggestions.title', 'Suggested targets ({count})', {
           count: suggestions.length,
         })}

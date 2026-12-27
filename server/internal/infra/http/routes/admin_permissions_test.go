@@ -40,6 +40,8 @@ var legacyMinimumTier = map[string]admin.AdminRole{
 	"DELETE /api/v1/admin/instance-scan-zones/{zone_id}":                     admin.AdminRoleSuperAdmin,
 	"DELETE /api/v1/admin/platform-idp/":                                     admin.AdminRoleSuperAdmin,
 	"DELETE /api/v1/admin/target-mappings/{id}":                              admin.AdminRoleSuperAdmin,
+	"DELETE /api/v1/admin/tenants/{tenantId}/ai-budget":                      admin.AdminRoleOpsAdmin,
+	"PUT /api/v1/admin/tenants/{tenantId}/ai-budget":                         admin.AdminRoleOpsAdmin,
 	"DELETE /api/v1/admin/tenants/{tenantId}/limits/{key}":                   admin.AdminRoleOpsAdmin,
 	"DELETE /api/v1/admin/tenants/{tenantId}/modules/{module_id}/deny":       admin.AdminRoleOpsAdmin,
 	"DELETE /api/v1/admin/tenants/{tenantId}/sso/identity-providers/{id}":    admin.AdminRoleSuperAdmin,
@@ -122,6 +124,8 @@ var legacyMinimumTier = map[string]admin.AdminRole{
 	"PUT /api/v1/admin/instance-scan-zones/{zone_id}/sensors":                admin.AdminRoleSuperAdmin,
 	"PUT /api/v1/admin/platform-idp/":                                        admin.AdminRoleSuperAdmin,
 	"PUT /api/v1/admin/settings/ai/":                                         admin.AdminRoleSuperAdmin,
+	"DELETE /api/v1/admin/settings/ai/internal":                              admin.AdminRoleSuperAdmin,
+	"PUT /api/v1/admin/settings/ai/internal":                                 admin.AdminRoleSuperAdmin,
 	"PUT /api/v1/admin/settings/ai/org-policy":                               admin.AdminRoleSuperAdmin,
 	"PUT /api/v1/admin/settings/alerts/":                                     admin.AdminRoleSuperAdmin,
 	"PUT /api/v1/admin/settings/captcha/":                                    admin.AdminRoleSuperAdmin,
@@ -177,6 +181,7 @@ var legacyMinimumTier = map[string]admin.AdminRole{
 	"GET /api/v1/admin/tenants/{tenantId}/sso/saml-tests/{test_id}":              admin.AdminRoleSuperAdmin,
 	"POST /api/v1/admin/tenants/{tenantId}/sso/identity-provider-tests":          admin.AdminRoleSuperAdmin,
 	"GET /api/v1/admin/tenants/{tenantId}/sso/identity-provider-tests/{test_id}": admin.AdminRoleSuperAdmin,
+	"POST /api/v1/admin/tenants/{tenantId}/sso/entra-directory":                  admin.AdminRoleSuperAdmin,
 	"PUT /api/v1/admin/version-check/enabled":                                    admin.AdminRoleSuperAdmin,
 }
 

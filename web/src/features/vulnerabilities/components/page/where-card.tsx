@@ -58,7 +58,7 @@ export function WhereCard({ cve, impacted }: { cve: string; impacted: number }) 
   return (
     <Card data-slot="where-card" className="min-w-0">
       <CardHeader className="pb-3">
-        <CardTitle className="text-base">
+        <CardTitle>
           {t('vulnPage.where.title', 'Where')}{' '}
           <span className="ms-1 rounded border px-1.5 py-0.5 text-xs font-medium tabular-nums text-muted-foreground">
             {formatNumber(total)}

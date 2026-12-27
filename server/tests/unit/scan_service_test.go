@@ -43,7 +43,6 @@ type mockScanRepo struct {
 	updateErr            error
 	deleteErr            error
 	listErr              error
-	listDueErr           error
 	statsErr             error
 	listByScanWorkflowID []*scan.Scan
 	listByScanWorkflowE  error
@@ -147,20 +146,6 @@ func (m *mockScanRepo) CountScheduledWithoutNextRun(_ context.Context) (int, []s
 	return 0, nil, nil
 }
 
-func (m *mockScanRepo) ListDueForExecution(_ context.Context, _ time.Time) ([]*scan.Scan, error) {
-	if m.listDueErr != nil {
-		return nil, m.listDueErr
-	}
-	var result []*scan.Scan
-	now := time.Now()
-	for _, s := range m.scans {
-		if s.IsDueForExecution(now) {
-			result = append(result, s)
-		}
-	}
-	return result, nil
-}
-
 func (m *mockScanRepo) UpdateNextRunAt(_ context.Context, _ shared.ID, _ shared.ID, _ *time.Time) error {
 	return nil
 }
@@ -197,10 +182,6 @@ func (m *mockScanRepo) ListByScanWorkflowID(_ context.Context, _ shared.ID) ([]*
 
 func (m *mockScanRepo) UpdateStatusByAssetGroupID(_ context.Context, _ shared.ID, _ scan.Status) error {
 	return nil
-}
-
-func (m *mockScanRepo) ClaimScheduledRun(_ context.Context, _ shared.ID, _ shared.ID, _ time.Time, _ *time.Time) (bool, error) {
-	return true, nil
 }
 
 // addScan is a helper to insert a scan into the mock.
@@ -466,6 +447,7 @@ func (m *mockRunRepo) ListPendingRetries(_ context.Context, _ int) ([]scanrundom
 func (m *mockRunRepo) ReleaseFailedRetryDispatch(_ context.Context, _, _ shared.ID) error {
 	return nil
 }
+func (m *mockRunRepo) ReleaseRetryClaim(_ context.Context, _, _ shared.ID) error { return nil }
 
 // =============================================================================
 // Mock: scanrun.StepRepository

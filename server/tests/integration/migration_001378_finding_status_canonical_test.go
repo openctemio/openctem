@@ -20,6 +20,9 @@ func TestMigration001378FoldsStatusAliases(t *testing.T) {
 	// the table 001378 works on. Looked up by name: the queue renumbers it.
 	single := testdb.MigrationVersion(t, dir, "pentest_findings_single_store")
 	testdb.Migrate(t, db, dir, single, single, true)
+	// The trigger that ends "Keep open" reads closure_reason too.
+	kept := testdb.MigrationVersion(t, dir, "findings_kept_open")
+	testdb.Migrate(t, db, dir, kept, kept, true)
 	// The out-of-scope SLA trigger reads closure_reason; roll it back before
 	// the finding_closure_* downs drop that column.
 	oos := testdb.MigrationVersion(t, dir, "out_of_scope_sla_not_applicable")

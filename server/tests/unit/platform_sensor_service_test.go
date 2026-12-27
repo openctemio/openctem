@@ -873,56 +873,6 @@ func TestAuthenticateByAPIKey_DisabledSensor(t *testing.T) {
 }
 
 // =============================================================================
-// Tests for Heartbeat
-// =============================================================================
-
-func TestHeartbeat_Success(t *testing.T) {
-	repo := newMockSensorRepo()
-	svc := newTestSensorService(repo)
-	tenantID := shared.NewID()
-
-	a := createTestSensor(t, tenantID, "Heartbeat Sensor")
-	repo.sensors[a.ID] = a
-
-	input := sensorapp.SensorHeartbeatInput{
-		SensorID: a.ID,
-		Version:  "1.0.0",
-		Hostname: "test-host",
-	}
-
-	err := svc.Heartbeat(context.Background(), input)
-	if err != nil {
-		t.Fatalf("Heartbeat failed: %v", err)
-	}
-
-	// Verify sensor was updated
-	updated := repo.sensors[a.ID]
-	if updated.Version != "1.0.0" {
-		t.Errorf("Expected version '1.0.0', got '%s'", updated.Version)
-	}
-	if updated.Hostname != "test-host" {
-		t.Errorf("Expected hostname 'test-host', got '%s'", updated.Hostname)
-	}
-	if updated.Health != sensor.SensorHealthOnline {
-		t.Errorf("Expected health 'online', got '%s'", updated.Health)
-	}
-}
-
-func TestHeartbeat_SensorNotFound(t *testing.T) {
-	repo := newMockSensorRepo()
-	svc := newTestSensorService(repo)
-
-	input := sensorapp.SensorHeartbeatInput{
-		SensorID: shared.NewID(),
-	}
-
-	err := svc.Heartbeat(context.Background(), input)
-	if err == nil {
-		t.Fatal("Expected error for non-existent sensor")
-	}
-}
-
-// =============================================================================
 // Tests for FindAvailableSensors
 // =============================================================================
 

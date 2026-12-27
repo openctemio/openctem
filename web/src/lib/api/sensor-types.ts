@@ -45,6 +45,7 @@ export type ExecutionMode = 'standalone' | 'daemon'
 export type SensorState =
   | 'online'
   | 'degraded'
+  | 'refused'
   | 'late'
   | 'stale'
   | 'offline'
@@ -106,6 +107,7 @@ export interface SensorHealthReason {
     | 'config_check_warning'
     | 'config_report_stale'
     | 'stopped_claiming'
+    | 'work_refused'
     | (string & {})
   severity: 'warning' | 'critical'
   message: string
@@ -352,6 +354,8 @@ export interface Sensor {
   outbox_warning?: boolean
   // Computed fleet health (newer APIs; see sensorState()).
   state?: SensorState
+  /** Heartbeating, but the platform refuses its other requests; state is then stale. */
+  work_refused?: boolean
   health_reasons?: SensorHealthReason[]
   version_status?: SensorVersionStatus
   /** Protocol telemetry (RFC-029); absent on APIs without it. */
@@ -558,6 +562,10 @@ export interface SensorCommand {
     | (string & {})
   payload?: Record<string, unknown> | null
   error_message?: string
+  /** Targets left out because the caller cannot see them. */
+  names_hidden?: number
+  /** Settings, result and error are left out for the same reason. */
+  text_hidden?: boolean
   created_at: string
   acknowledged_at?: string | null
   started_at?: string | null
@@ -775,6 +783,7 @@ export type SensorActivityType =
   | 'offline'
   | 'restarted'
   | 'heartbeat_recovered'
+  | 'work_refused'
   // updates
   | 'version_changed'
   | 'sdk_version_changed'
@@ -839,6 +848,8 @@ export interface SensorActivityDetails {
   status?: string
   error?: string
   duration_seconds?: number
+  /** The error is left out: the reader has a limited data scope. */
+  text_hidden?: boolean
   // audit
   action?: string
   changes?: Record<string, { old?: unknown; new?: unknown }>

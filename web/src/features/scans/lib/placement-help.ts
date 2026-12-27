@@ -73,6 +73,7 @@ export const FAILURE_FIX: Record<string, FixTarget | null> = {
   DEADLINE_TOO_CLOSE: null,
   COVERAGE_GAPS: null,
   NO_RESOLVING_TARGETS: null,
+  TARGET_NOT_ONE_VALUE: null,
   // The tool is retired as a source on the sensor (refused at claim; the
   // step is skipped and the run goes on).
   SOURCE_RETIRED: 'sources',

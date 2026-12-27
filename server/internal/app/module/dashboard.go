@@ -36,7 +36,21 @@ type DashboardStats struct {
 
 	// Finding trend (monthly breakdown by severity)
 	FindingTrend []FindingTrendPoint
+
+	// Unavailable names the parts whose read failed (see the Part constants).
+	// The figures of such a part are zero values and must not be shown; the
+	// list is never nil.
+	Unavailable []string
 }
+
+// The parts of the dashboard statistics that are read apart and can fail apart.
+const (
+	PartAssets         = "assets"
+	PartFindings       = "findings"
+	PartRepositories   = "repositories"
+	PartRecentActivity = "recent_activity"
+	PartFindingTrend   = "finding_trend"
+)
 
 // FindingTrendPoint represents one month's finding counts by severity.
 type FindingTrendPoint struct {
@@ -222,10 +236,13 @@ func (s *DashboardService) GetStats(ctx context.Context, tenantID shared.ID) (*D
 		return nil, fmt.Errorf("resolve data scope: %w", err)
 	}
 	// Batched query: all counts + activity in 2 queries
+	unavailable := []string{}
 	all, err := s.repo.GetAllStats(ctx, tenantID, countScope)
 	if err != nil {
 		s.logger.Error("failed to get dashboard stats", "error", err, "tenant_id", tenantID)
-		// Fallback to empty
+		// The figures stay zero values so the shape holds, and the parts are
+		// named: a caller must not show them as real counts.
+		unavailable = append(unavailable, PartAssets, PartFindings, PartRepositories, PartRecentActivity)
 		all = &DashboardAllStats{
 			Assets:   AssetStatsData{ByType: make(map[string]int), ByStatus: make(map[string]int)},
 			Findings: FindingStatsData{BySeverity: make(map[string]int), ByStatus: make(map[string]int)},
@@ -245,6 +262,7 @@ func (s *DashboardService) GetStats(ctx context.Context, tenantID shared.ID) (*D
 		if aerr != nil {
 			s.logger.Error("failed to get scoped recent activity", "error", aerr, "tenant_id", tenantID)
 			activity = []ActivityItem{}
+			unavailable = appendPart(unavailable, PartRecentActivity)
 		}
 		all.Activity = activity
 	}
@@ -254,6 +272,7 @@ func (s *DashboardService) GetStats(ctx context.Context, tenantID shared.ID) (*D
 	if err != nil {
 		s.logger.Error("failed to get finding trend", "error", err, "tenant_id", tenantID)
 		trend = []FindingTrendPoint{}
+		unavailable = append(unavailable, PartFindingTrend)
 	}
 	if aggregated {
 		all.Assets.ByType = kFloor(all.Assets.ByType)
@@ -278,7 +297,18 @@ func (s *DashboardService) GetStats(ctx context.Context, tenantID shared.ID) (*D
 		RepositoriesWithFindings: all.Repos.WithFindings,
 		RecentActivity:           all.Activity,
 		FindingTrend:             trend,
+		Unavailable:              unavailable,
 	}, nil
+}
+
+// appendPart adds a part name once.
+func appendPart(parts []string, part string) []string {
+	for _, p := range parts {
+		if p == part {
+			return parts
+		}
+	}
+	return append(parts, part)
 }
 
 // GetMTTRMetrics returns MTTR (Mean Time To Remediate) in hours by severity.
@@ -363,6 +393,10 @@ type RiskTrendPoint struct {
 	// point): a step in the trend at this date may come from the change,
 	// not from a change in risk.
 	ScoringChanges []ScoringChangeMarker `json:"scoring_changes,omitempty"`
+	// OpenRuleChanged is true on the first day counted with the current rule
+	// after days counted with an older one: a step here comes from the
+	// counting, not from the findings (docs/specs/figures-agree.md).
+	OpenRuleChanged bool `json:"open_rule_changed,omitempty"`
 }
 
 // ScoringChangeMarker is a scoring model or settings change shown on a trend
@@ -381,17 +415,26 @@ type ExecutiveSummary struct {
 	RiskScoreChange  float64 `json:"risk_score_change"`
 	// FindingsTotal is the open findings (the open lens), the same population
 	// as the other figures of the summary.
-	FindingsTotal    int `json:"findings_total"`
-	FindingsResolved int `json:"findings_resolved_period"`
-	FindingsNew      int `json:"findings_new_period"`
-	P0Open           int `json:"p0_open"`
-	P0Resolved       int `json:"p0_resolved_period"`
-	P1Open           int `json:"p1_open"`
-	P1Resolved       int `json:"p1_resolved_period"`
+	FindingsTotal int `json:"findings_total"`
+	// OpenChange is how many more (or, negative, fewer) findings are open now
+	// than when the period began, from the daily facts the dashboard's own net
+	// change is read from. Nil when the facts are not built yet, or when the
+	// read includes program assets (the facts leave them out).
+	OpenChange       *int `json:"open_change"`
+	FindingsResolved int  `json:"findings_resolved_period"`
+	FindingsNew      int  `json:"findings_new_period"`
+	P0Open           int  `json:"p0_open"`
+	P0Resolved       int  `json:"p0_resolved_period"`
+	P1Open           int  `json:"p1_open"`
+	P1Resolved       int  `json:"p1_resolved_period"`
 	// P2Open and P3Open complete the live open counts by priority class
 	// (P0Open..P3Open), over the same population as FindingsTotal.
 	P2Open int `json:"p2_open"`
 	P3Open int `json:"p3_open"`
+	// OutOfScopeOpen and OutOfScopeCritical are the open findings on
+	// out-of-scope assets, which no other figure of the summary includes.
+	OutOfScopeOpen     int `json:"out_of_scope_open"`
+	OutOfScopeCritical int `json:"out_of_scope_critical"`
 	// Scoped is true when the figures are counted over the viewer's data
 	// scope rather than the whole organization. The stored trend history is
 	// organization-wide, so a scoped viewer has no trend to compare with.
@@ -405,15 +448,18 @@ type ExecutiveSummary struct {
 	// MTTR of the findings remediated in the period, by severity: the mean,
 	// the median and the 90th percentile in hours, and the sample size. All
 	// three are nil when nothing was remediated (never 0 h).
-	MTTRCriticalHrs       *float64  `json:"mttr_critical_hours"`
-	MTTRCriticalMedianHrs *float64  `json:"mttr_critical_median_hours"`
-	MTTRCriticalP90Hrs    *float64  `json:"mttr_critical_p90_hours"`
-	MTTRCriticalSample    int       `json:"mttr_critical_sample"`
-	MTTRHighHrs           *float64  `json:"mttr_high_hours"`
-	MTTRHighMedianHrs     *float64  `json:"mttr_high_median_hours"`
-	MTTRHighP90Hrs        *float64  `json:"mttr_high_p90_hours"`
-	MTTRHighSample        int       `json:"mttr_high_sample"`
-	CrownJewelsAtRisk     int       `json:"crown_jewels_at_risk"`
+	MTTRCriticalHrs       *float64 `json:"mttr_critical_hours"`
+	MTTRCriticalMedianHrs *float64 `json:"mttr_critical_median_hours"`
+	MTTRCriticalP90Hrs    *float64 `json:"mttr_critical_p90_hours"`
+	MTTRCriticalSample    int      `json:"mttr_critical_sample"`
+	MTTRHighHrs           *float64 `json:"mttr_high_hours"`
+	MTTRHighMedianHrs     *float64 `json:"mttr_high_median_hours"`
+	MTTRHighP90Hrs        *float64 `json:"mttr_high_p90_hours"`
+	MTTRHighSample        int      `json:"mttr_high_sample"`
+	CrownJewelsAtRisk     int      `json:"crown_jewels_at_risk"`
+	// CrownJewelsDesignated is the assets marked as crown jewels in the
+	// viewer's scope. With none, CrownJewelsAtRisk 0 is not an all-clear.
+	CrownJewelsDesignated int       `json:"crown_jewels_designated"`
 	RegressionCount       int       `json:"regression_count"`
 	RegressionRatePct     float64   `json:"regression_rate_pct"`
 	TopRisks              []TopRisk `json:"top_risks"`

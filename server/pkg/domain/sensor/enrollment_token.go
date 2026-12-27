@@ -106,6 +106,13 @@ const (
 	EnrollmentSourceRefused EnrollmentRefusal = "source_not_allowed"
 	EnrollmentCreatorGone   EnrollmentRefusal = "creator_not_a_member"
 	EnrollmentKeyBusy       EnrollmentRefusal = "key_has_an_open_request"
+	// EnrollmentUsed: a single-use token was used, and this start is not a
+	// repeat of the one that used it.
+	EnrollmentUsed EnrollmentRefusal = "already_used"
+	// EnrollmentRepeatLimit: the sensor repeated its start too often.
+	EnrollmentRepeatLimit EnrollmentRefusal = "too_many_repeats"
+	// EnrollmentKeyRegistered: a sensor was already created for this key.
+	EnrollmentKeyRegistered EnrollmentRefusal = "key_already_registered"
 )
 
 // EnrollmentTokenRepository stores organization enrollment tokens. Every
@@ -113,7 +120,11 @@ const (
 type EnrollmentTokenRepository interface {
 	CreateEnrollmentToken(ctx context.Context, t *EnrollmentToken) error
 	ListEnrollmentTokens(ctx context.Context, tenantID shared.ID, limit int) ([]*EnrollmentToken, error)
-	// RevokeEnrollmentToken revokes an unrevoked token of the tenant;
+	// ReplacedByRepeat reports whether the tenant's request id was closed
+	// because its sensor repeated its start, and the newer request is open.
+	ReplacedByRepeat(ctx context.Context, tenantID, id shared.ID, now time.Time) (bool, error)
+	// RevokeEnrollmentToken revokes an unrevoked token of the tenant and
+	// closes the requests it opened that nobody approved yet;
 	// ErrPairingNotFound when there is none.
 	RevokeEnrollmentToken(ctx context.Context, tenantID, id, by shared.ID, now time.Time) (*EnrollmentToken, error)
 	// ZonesInTenant reports whether every id is a scan zone of the tenant.
@@ -122,7 +133,10 @@ type EnrollmentTokenRepository interface {
 	// it may be used (not revoked, not expired, a use left or the same key
 	// used it before, the source allowed, its creator still an active
 	// member), counts the use and inserts p bound to the token's tenant
-	// with its presets, in one transaction. It returns the token (nil when
+	// with its presets, in one transaction. A repeat (the same key while its
+	// request is still open) replaces that request: same end, no use
+	// counted, at most MaxStartRepeats times; p.Replaces, p.Repeats and
+	// p.ExpiresAt then say so. It returns the token (nil when
 	// unknown) and why it was refused (EnrollmentOK when p was inserted).
 	StartWithEnrollmentTokenUnscoped(ctx context.Context, tokenHash string, p *Pairing, now time.Time) (*EnrollmentToken, EnrollmentRefusal, error)
 	// GetEnrollmentTokenByHash returns the tenant's token with that keyed

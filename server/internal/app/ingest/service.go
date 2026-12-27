@@ -13,7 +13,6 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/assetdiscovery"
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
-	"github.com/openctemio/openctem/server/internal/safego"
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/assetfreshness"
 	"github.com/openctemio/openctem/server/pkg/domain/assetresolution"
@@ -62,6 +61,8 @@ func normalizeDiscoverySource(s string) string {
 // This is the unified service that uses CTIS as the internal format.
 // Supported input formats: CTIS (native), SARIF (via SDK converter), Recon (via SDK converter).
 type Service struct {
+	// inBackground is what still runs after an ingest returned (background.go).
+	inBackground backgroundWork
 	// vaStore: network scanner evidence (va_evidence.go).
 	vaStore VAEvidenceStore
 	// scopeStage: the configured scope of connectors (source_scope.go).
@@ -95,6 +96,10 @@ type Service struct {
 	// attribution. The database chains every stored row itself (trigger
 	// audit_log_chain_append), whichever path wrote it.
 	auditSvc *auditapp.AuditService
+
+	// stepUp asks for a recent re-authentication before the policy for
+	// unsolicited results is loosened (quarantine.go).
+	stepUp shared.RecentAuthGate
 
 	// assetExposureProjector promotes recon-discovered assets (open ports,
 	// exposed services, TLS certificates) into the Exposure Register. Runs
@@ -469,6 +474,7 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 		return nil, shared.NewDomainError("INVALID_INPUT", "the report is not a valid CTIS 2.0 document",
 			withCause(shared.ErrValidation, err))
 	}
+	nameRunRepository(report, input.Options.Binding)
 	// properties carry no meaning in CTIS 2.0: the keys the stored model
 	// keeps come from typed members and the io.openctem extension.
 	adoptCTIS2Members(report, keepsOwnProperties(agt, input.Options))
@@ -505,6 +511,9 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 			"sensor_id", agt.ID.String(), "tenant_id", tenantID.String(),
 			"report_id", reportID, "values_capped", n)
 	}
+	// Then what is longer than its column: stored shortened, kept complete in
+	// the source data, counted on the receipt (long_values.go).
+	shortened := shortenLongValues(report)
 
 	// Result binding (RFC-040 §5.3). A server-side ingest (synthetic sensor,
 	// zero id) is trusted. A sensor report without a command passes the
@@ -593,8 +602,12 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 	}
 	output.addOutcome(ingestreceipt.OutcomeUnresolvedRef, opts.FindingsRefusedBeforeIngest)
 	output.addOutcome(ingestreceipt.OutcomeOutOfContract, outOfContract)
+	for code, n := range shortened {
+		output.addOutcome(code, n)
+	}
 	if holds != nil {
 		output.HeldAssetRefs, output.HeldFindings, output.HoldLost = holds.assetRefs, holds.findings, holds.lost
+		output.findingsLeft(sentFindings, holds.findings)
 	}
 	addRefusedItems(output, sent, holds, opts.RefusedItems)
 	if mismatched != nil {
@@ -789,7 +802,11 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 
 	// Step 2b: info matches of template scanners become exposures, not
 	// findings (info_matches.go).
-	s.routeInfoMatches(ctx, tenantID, report, assetMap, output, binding, factsMap, scope)
+	if err := s.routeInfoMatches(ctx, tenantID, report, assetMap, output, binding, factsMap, scope); err != nil {
+		s.logger.Warn("filing info matches hit a transient store error; the report is retried",
+			"report_id", reportID, "error", logger.SanitizeError(err))
+		return nil, retryLater("exposures", err)
+	}
 
 	s.stageSourceScope(ctx, tenantID, report, scope)
 
@@ -804,6 +821,7 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 			s.logger.Error("failed to process findings batch", "error", err)
 			// Continue with partial results
 		}
+		output.failedAsSent()
 		if output.retryErr != nil {
 			// A finding write failed for a transient reason: the findings
 			// it kept out are not rejected, the report runs again (the
@@ -903,6 +921,7 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 
 	// Step 5b: the receipt of the upload or run this report belongs to.
 	s.recordReceipt(ctx, agt, tenantID, binding, opts, report, output)
+	s.recordStepInfo(ctx, tenantID, binding, output)
 
 	// Step 6: Create audit log for ingestion
 	s.createIngestAuditLog(ctx, agt, tenantID, report, output)
@@ -1111,7 +1130,7 @@ func (s *Service) updateSensorStatsAsync(sensorID shared.ID, output *Output) {
 	if sensorID.IsZero() {
 		return
 	}
-	safego.Go(s.logger, "ingest:sensor-stats", func() {
+	s.background("ingest:sensor-stats", func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 
@@ -1277,7 +1296,7 @@ func (s *Service) createIngestAuditLog(ctx context.Context, agt *sensor.Sensor, 
 	// events. Detached from the request's deadline — the audit must outlive
 	// the request, and keeps its values (the label of an API key) — but
 	// capped so a stalled DB cannot pin the goroutine.
-	safego.Go(s.logger, "ingest:audit-log", func() {
+	s.background("ingest:audit-log", func() {
 		auditCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
 

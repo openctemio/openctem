@@ -26,7 +26,8 @@ and every page has a **request budget** that the e2e gate enforces.
 3. The other parts (`FindingViewParts`) are dispatched in parallel, at most eight at a time per tenant.
    They include the finding's AI agent runs (`/findings/{id}/ai/runs`), which the AI review on the
    finding page reads, so that panel costs no request of its own. The same holds for the open review flags of the finding's
-   decision (`/findings/{id}/decision-reviews`, the "Needs a second look" band).
+   decision (`/findings/{id}/decision-reviews`, the "Needs a second look" band), and who keeps
+   it open (`/findings/{id}/kept-open`, the "Kept open" band).
 4. The response is `{"parts": {"<url>": {"status": 200, "body": {...}}}}`, `Cache-Control: private,
    no-store`.
 
@@ -85,6 +86,10 @@ To give another page a view:
 budget, sends one request twice, sends `/me/bootstrap` other than once, or asks for a session read that
 `/me/bootstrap` carries. Raising a budget needs a reviewer to agree that the new request cannot come
 from the bootstrap, the cache, an event or the page's view.
+
+A notice can be pushed to the open page while it loads. The bell then reads its count again, which is
+right and is not the page's request: the test leaves out one such read per notice that reached the
+page, only after the notice (`web/e2e/helpers/live-notices.ts`).
 
 ## Read limit
 

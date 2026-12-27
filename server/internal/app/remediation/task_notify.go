@@ -10,8 +10,10 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/openctemio/openctem/server/internal/app/workmail"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
+	"github.com/openctemio/openctem/server/pkg/domain/participation"
 	remediationdom "github.com/openctemio/openctem/server/pkg/domain/remediation"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -20,6 +22,14 @@ import (
 
 // SetNotifier wires the in-app notices to task owners (*notification service).
 func (s *TaskService) SetNotifier(n QueryTaskNotifier) { s.notifier = n }
+
+// WorkMailer queues e-mails about people's own work (*workmail.Service).
+type WorkMailer interface {
+	Tell(ctx context.Context, ev workmail.Event)
+}
+
+// SetWorkMail wires the e-mail to a task's new owner (nil: none).
+func (s *TaskService) SetWorkMail(m WorkMailer) { s.workMail = m }
 
 // notifyOwners sends one notice to the owner user and one to the owner team
 // of t, none to the actor themself. Best effort: a failure is logged.
@@ -48,6 +58,14 @@ func (s *TaskService) notifyOwners(ctx context.Context, tenantID shared.ID, task
 
 // notifyNewOwner tells the person (or the team) a task was given to.
 func (s *TaskService) notifyNewOwner(ctx context.Context, t *remediationdom.Task, user, group, actor *shared.ID) {
+	if s.workMail != nil {
+		ev := workmail.Event{TenantID: t.TenantID, Kind: workmail.KindAssigned, Item: participation.ItemTask, ItemIDs: []shared.ID{t.ID},
+			GroupID: group, ActorID: actor, Type: notificationdom.TypeRemediationTask, Severity: notificationdom.SeverityInfo}
+		if user != nil {
+			ev.UserIDs = []shared.ID{*user}
+		}
+		s.workMail.Tell(ctx, ev)
+	}
 	s.notifyOwners(ctx, t.TenantID, t.ID, user, group, actor,
 		"A remediation task was assigned to you", t.Title,
 		notificationdom.Msg("remediation.task_assigned", "task", t.Title))

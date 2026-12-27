@@ -265,7 +265,7 @@ func (r *AssetTechnologyRepository) Facets(ctx context.Context, tenantID shared.
 	if limit <= 0 || limit > assettech.MaxFacets {
 		limit = assettech.MaxFacets
 	}
-	where := "t.tenant_id = $1 AND a.deleted_at IS NULL"
+	where := "t.tenant_id = $1 AND a.deleted_at IS NULL AND NOT out_of_scope_hides(a.out_of_scope_kind)"
 	args := []any{tenantID.String()}
 	idx := 2
 	if k := assettech.Key(q); k != "" {

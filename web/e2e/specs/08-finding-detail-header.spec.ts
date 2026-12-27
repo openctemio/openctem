@@ -1,4 +1,5 @@
 import { test, expect } from '../fixtures/authenticated-page'
+import { isFindingsList } from '../helpers/findings-list'
 
 /**
  * Finding detail page header and the findings list's title buttons.
@@ -25,7 +26,7 @@ type ListedFinding = {
 const TARGET_SOURCES = new Set(['pentest', 'bug_bounty', 'red_team', 'manual'])
 
 async function listFindings(page: import('@playwright/test').Page): Promise<ListedFinding[]> {
-  const res = page.waitForResponse((r) => /\/api\/v1\/findings\?/.test(r.url()) && r.ok(), {
+  const res = page.waitForResponse((r) => isFindingsList(r.url()) && r.ok(), {
     timeout: 60_000,
   })
   await page.goto('/findings')
@@ -84,6 +85,33 @@ test.describe('Finding detail header', { tag: ['@findings', '@smoke'] }, () => {
     await expect(page.getByRole('dialog', { name: /Activity/ })).toBeVisible({ timeout: 30_000 })
     await expect(page).toHaveURL(/[?&]activity=open/)
     await expect(page).not.toHaveURL(/tab=activity/)
+  })
+})
+
+test.describe('Finding deadline', { tag: ['@findings'] }, () => {
+  test('its page and the list tell the same time left', async ({ page }) => {
+    await page.goto('/findings')
+    const row = page
+      .locator('tbody tr')
+      .filter({ has: page.locator('[data-slot="sla-countdown"]') })
+      .first()
+    await expect(row).toBeVisible({ timeout: 30_000 })
+    const words = await row
+      .locator('[data-slot="sla-countdown"]')
+      .evaluate((e) => e.lastChild?.textContent ?? '')
+    expect(words).toMatch(/\d/)
+    const link = row.getByRole('link', { name: /, view details$/ })
+    const id = /[0-9a-f-]{36}/.exec((await link.getAttribute('href')) ?? '')![0]
+    await link.click()
+    const drawer = page.getByRole('dialog')
+    await expect(drawer.getByText(words, { exact: true }).first()).toBeVisible()
+    await page.goto(`/findings/${id}`)
+    await expect(
+      page
+        .getByRole('complementary', { name: 'Finding properties' })
+        .getByText(words, { exact: true })
+        .first()
+    ).toBeAttached({ timeout: 30_000 })
   })
 })
 

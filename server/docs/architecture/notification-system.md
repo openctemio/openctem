@@ -161,6 +161,14 @@ pending → processing → pending (a channel is due for a retry)
                       (the channels could not be resolved; entry-level retry)
 ```
 
+### Text of a pentest finding
+
+A message to a channel says that something happened to a pentest finding, and
+leaves its title, asset, reasons and notes out, whatever the channel's detail
+level: they are read in the console (`channelName` and `channelNote` in
+`internal/app/finding/pentest_access.go`, `NotificationFactsRepository.Finding`,
+`retest.ChangeAnnouncer`).
+
 ### Delivery per channel
 
 Each channel (integration) an event goes to has its own delivery state in
@@ -201,6 +209,18 @@ next_attempt_at, last_attempt_at, last_error, message_id}` with status
   channel dead-lettered after exhausting retries"). `alertIfDeadLettered`
   checks for an entry in status `dead`, which the per-channel path never
   sets, so it does not fire.
+
+**What a channel did not get.** A connection test says that the address and the
+credentials worked once, not that messages arrive. `GET /api/v1/integrations` and
+`GET /api/v1/integrations/notifications` therefore carry `undelivered` on a
+channel whose last delivery failed: `count` (messages it did not get since its
+last success, within the last 7 days, tried again or given up), `error` (worded
+as in the queue) and `last_at`. The next successful delivery clears it. Only
+callers who may read the queue get it (`integrations:manage` and
+`notifications:read`); when the queue cannot be read they get
+`delivery_unknown: true` instead. The console then shows "Messages not
+delivered" and counts the channel under "Needs attention". The queue's
+statistics have `retrying`: the pending entries whose last attempt failed.
 
 ### 2. Notification Events (Archive)
 
@@ -506,7 +526,7 @@ Mail classes:
 |---|---|---|---|
 | Account security | account setup and set-password links (account setup, first owner, owner recovery), verification, password reset, password changed, welcome, MFA turned off, recovery code used, sign-in and security notices, domain managed, SSO change pending, SAML certificate expiry, support access, ownership transfer, notice that an e-mail channel was stopped | platform relay only, always (a test lists every mail method and pins its class) | not applicable |
 | Organization, no credential and no exposure data | invitation notice, member suspended or reactivated | organization relay when active | falls back to the platform relay |
-| Organization content | scheduled reports | organization relay when active | does not fall back: the error is returned (the organization may have chosen its relay for data-handling reasons) |
+| Organization content | scheduled reports, e-mail about a person's own work | organization relay when active | does not fall back: the error is returned (the organization may have chosen its relay for data-handling reasons) |
 
 Because verification mail is account security mail, an organization relay never counts as "e-mail is
 available" for the sign-up verification decision.
@@ -688,6 +708,48 @@ entered for the destination it goes to. Webhook, Slack and Teams channels
 keep the destination itself as the secret, and Telegram sends its token only to
 the Telegram API. Destination changes are audited at high severity.
 
+### Destination change notice
+
+When an integration that sends an organization's data out is added, or its
+destination changes, every other active owner and administrator of the
+organization gets an in-app notice (type `system_alert`, high severity, link
+to Settings > Integrations). This covers notification channels (Slack, Teams,
+Telegram, e-mail, generic webhook), event forwarding (Splunk HEC) and
+ticketing integrations.
+
+- **What counts.** Another webhook URL (on the same host too), another Splunk
+  `hec_url`, another Telegram chat, another e-mail relay host or recipient
+  list, another ticketing base URL host. A name, severity, template or
+  channel-label edit sends nothing.
+- **What it says.** Who, which integration, and the new host only (for a
+  channel without a host, such as a chat, that the destination changed). The
+  service decides after the save succeeded, from the old and the new value;
+  the old value is read, compared as a digest and dropped inside that
+  function. A Slack, Teams or generic webhook URL is itself the secret, so
+  the host is extracted on the server and the URL, path, query, token, chat id
+  and recipient addresses never reach the notice, the message values or the
+  logs (`pkg/safetext.PlainHost` shows a plain host name or nothing).
+- **Delivery.** In-app to each person (`TenantService.NotifyIntegrationDestination`),
+  never through the organization's own channels, so a broken or redirected
+  channel cannot hide the notice. The person who made the change is not told;
+  neither are members, suspended or disabled administrators or other
+  organizations. It is best effort: a failure is logged and never fails the
+  save. No e-mail is sent. Message codes: `integration.destination.changed`,
+  `.added` and their `_nohost` forms (`serverText` catalog).
+- **One notice per person who changed things.** Changes by the same person
+  within ten minutes (`notification.CoalesceWindow`) are one notice for each
+  recipient: it lists each integration with its last host (the same integration
+  again keeps one line with the last host; one added and then changed stays
+  "added"). At most 20 are listed, then it says how many more there are, and
+  none is dropped without being counted. A notice the recipient has read, or one
+  older than the window, is never extended; another person's change is its own
+  notice. It is keyed by recipient, type and the acting person's id and merged
+  in the database (`NotificationRepository.CreateListMerged`: one transaction
+  under an advisory lock, so changes at the same moment on two API replicas
+  cannot lose an entry or create two notices), so it needs no timer and
+  survives a restart. The list is the notice's `lines` message value.
+- No permission or step-up rule changes; the change is audited as before.
+
 ### Credentials Encryption
 
 All notification credentials are encrypted at rest using AES-256-GCM:
@@ -717,8 +779,10 @@ Titles, bodies and fields often carry finding text that a scan target controls.
 Every client returned by `ClientFactory.CreateClient` sends `Message.Cleaned()`
 (`internal/infra/notifier/client.go`). That removes control, bidi-control and
 zero-width characters (Trojan Source: an RLO override would make a message
-display something other than what it says) and caps lengths: 300 characters
-for a title, 2,000 for a field and 20,000 for a body. Each provider then
+display something other than what it says), masks secrets
+(`safetext.RedactSecrets`, the redactor tickets use) and then caps lengths: 300
+characters for a title, 2,000 for a field and 20,000 for a body. The message's
+own link is left as it is. Each provider then
 escapes its own markup: Slack mrkdwn (`&`, `<`, `>`, so no `<!channel>` or
 disguised links), Telegram HTML, Teams markdown links, and `html/template`
 for e-mail (see "Channel messages"). The
@@ -810,7 +874,10 @@ Organization: Example Corp
 Each channel then escapes for its target, labels and the template's literal
 text included: Telegram HTML (`html.EscapeString`, URLs inside values
 defanged), Slack mrkdwn (`&`, `<`, `>`), Teams markdown links (`[`, `]`,
-`\`), `html/template` for e-mail. Golden files per provider
+`\`), `html/template` for e-mail. A message without a card (a test message, or
+the message step of an automation) is escaped the same way, and the addresses in
+its title, body and fields are defanged in chat and e-mail; the link field of the
+step is a button. Golden files per provider
 (`internal/infra/notifier/testdata/golden`) and an injection corpus
 (markup, mentions, disguised links, bidi overrides, braces inside values)
 cover every renderer.
@@ -1157,6 +1224,9 @@ the owner team:
   of both tasks are told, with counts and task titles only (never finding
   titles).
 
+A person switches them off with **My remediation tasks** in Account >
+Notifications.
+
 `email_digest` (`none` / `daily` / `weekly`) is stored but no digest sender
 exists yet, and no in-app notification is emailed individually, so the in-app
 filters above have no email path to apply to.
@@ -1270,3 +1340,12 @@ notices, domain managed) renders in one language per message. Supported:
   locales or a template refers to a missing key.
 - **Adding a language.** Add `locales/<code>.json` with every key, register the
   code in `mustLoadCatalog`, and add it to the tests' locale lists.
+
+## Addresses in notices, e-mails and job logs
+
+An address the server sends must open a page of the console. Two tests keep it so:
+
+- `server/pkg/weblink/addresses_test.go` reads every console address in the server's code. The page must exist under `web/src/app`, and each query parameter with its value must be in `server/pkg/weblink/query_values.json`.
+- `web/src/config/__tests__/server-addresses.test.ts` checks that file against the pages: the page reads the parameter, and the tab or view exists.
+
+A page or tab that moves therefore needs three steps: the server's address (`pkg/weblink`), the list of known values, and a redirect in `web/src/config/legacy-routes.ts` for notices that are already stored.

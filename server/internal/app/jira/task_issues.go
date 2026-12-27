@@ -55,6 +55,9 @@ func (s *SyncService) SetTaskSources(access TaskAccess, reader TaskReader) {
 // SetWebBaseURL sets the console's base URL for links back to OpenCTEM.
 func (s *SyncService) SetWebBaseURL(u string) { s.webBase = strings.TrimRight(u, "/") }
 
+// SetDataFlows adds the data flow of a code finding to its ticket (optional).
+func (s *SyncService) SetDataFlows(d *ticketing.DataFlows) { s.dataFlows = d }
+
 // ErrTaskHasIssue: the task already has its issue (one issue per task).
 var ErrTaskHasIssue = fmt.Errorf("%w: the task already has an issue", shared.ErrConflict)
 
@@ -145,7 +148,7 @@ func (s *SyncService) CreateTaskIssue(ctx context.Context, in CreateTaskIssueInp
 	// or failed to record the link: adopt that issue (in a configured
 	// project) instead of creating a second one.
 	marker := markerFor(client, MarkerKindTask, in.TaskID)
-	res, err := s.findMarked(ctx, client, marker, func(key string) bool { return allowed[ticketlink.ProjectOf(key)] })
+	res, err := s.findMarked(ctx, client, marker, project, func() (map[string]bool, error) { return allowed, nil })
 	if err != nil {
 		return nil, err
 	}
@@ -159,10 +162,11 @@ func (s *SyncService) CreateTaskIssue(ctx context.Context, in CreateTaskIssueInp
 			return nil, err
 		}
 		if !handled {
+			text := ticketing.OutboundTaskText(task, members)
 			res, err = client.CreateIssue(ctx, CreateIssueInput{
 				ProjectKey:  project,
-				Summary:     taskIssueSummary(task),
-				Description: s.taskIssueDescription(task),
+				Summary:     taskIssueSummary(text),
+				Description: s.taskIssueDescription(task, text),
 				IssueType:   issueType.Name,
 				IssueTypeID: issueType.ID,
 				Labels:      []string{"openctem", "openctem-task"},
@@ -291,7 +295,7 @@ func (s *SyncService) SyncTaskIssue(ctx context.Context, tenantID, taskID shared
 	}
 	if target, ok := taskStatusTargets[task.State]; ok {
 		answered := s.recordOwnMove(ctx, OwnMove{TenantID: tenantID, IntegrationID: link.IntegrationID, IssueKey: link.ExternalKey,
-			To: ticketmap.WorkflowStatus{Name: target}})
+			To: ticketmap.WorkflowStatus{Name: target}, Comment: comment})
 		terr := client.TransitionToStatus(ctx, link.ExternalKey, target, comment)
 		answered(terr)
 		switch {
@@ -300,14 +304,14 @@ func (s *SyncService) SyncTaskIssue(ctx context.Context, tenantID, taskID shared
 		case errors.Is(terr, ErrNoMatchingTransition) || isPermanent(terr):
 			// The workflow has no such move: the comment still tells the
 			// people on the issue.
-			if cerr := client.AddComment(ctx, link.ExternalKey, comment); cerr != nil && !isPermanent(cerr) {
+			if cerr := s.postComment(ctx, client, tenantID, link.IntegrationID, link.ExternalKey, comment); cerr != nil && !isPermanent(cerr) {
 				return cerr
 			}
 		default:
 			_ = s.links.RecordSync(ctx, tenantID, link.ID, link.LastStatus, linkSyncText(terr), time.Now().UTC())
 			return terr
 		}
-	} else if cerr := client.AddComment(ctx, link.ExternalKey, comment); cerr != nil && !isPermanent(cerr) {
+	} else if cerr := s.postComment(ctx, client, tenantID, link.IntegrationID, link.ExternalKey, comment); cerr != nil && !isPermanent(cerr) {
 		return cerr
 	}
 	s.logger.Info("task issue synced", "task_id", taskID.String(), "issue_key", logger.SanitizeValue(link.ExternalKey), "state", task.State)
@@ -338,7 +342,7 @@ func (s *SyncService) syncTaskFromProfile(ctx context.Context, c Client, tenantI
 	if ps.Target == nil {
 		// The state does not move the issue: the progress comment still
 		// tells the people on it, as without a profile.
-		if cerr := c.AddComment(ctx, issueKey, comment); cerr != nil && !isPermanent(cerr) {
+		if cerr := s.postComment(ctx, c, tenantID, pc.IntegrationID(), issueKey, comment); cerr != nil && !isPermanent(cerr) {
 			return true, "", cerr
 		}
 		return true, "", nil
@@ -369,27 +373,27 @@ func isPermanent(err error) bool {
 }
 
 // taskIssueSummary is the issue summary: the task title, one line, capped.
-func taskIssueSummary(t *remediation.Task) string {
-	return safetext.SingleLine(safetext.RedactSecrets(t.Title), safetext.MaxTitleRunes)
+func taskIssueSummary(text ticketing.TaskText) string {
+	return safetext.SingleLine(safetext.RedactSecrets(text.Title), safetext.MaxTitleRunes)
 }
 
 // taskIssueDescription is the issue description: what the task fixes, how
 // many findings, the deadline and a link back. It names no finding (the data
 // level is a summary): the findings are in OpenCTEM, behind its data scope.
-func (s *SyncService) taskIssueDescription(t *remediation.Task) string {
+func (s *SyncService) taskIssueDescription(t *remediation.Task, text ticketing.TaskText) string {
 	inline := func(v string) string {
 		return safetext.JiraWikiInline(safetext.RedactSecrets(v), safetext.MaxInlineRunes)
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "*Remediation task:* %s\n", inline(t.Title))
-	if t.ActionTitle != "" {
-		fmt.Fprintf(&b, "*Fix:* %s\n", inline(t.ActionTitle))
+	fmt.Fprintf(&b, "*Remediation task:* %s\n", inline(text.Title))
+	if text.Action != "" {
+		fmt.Fprintf(&b, "*Fix:* %s\n", inline(text.Action))
 	}
 	fmt.Fprintf(&b, "*Findings:* %d\n", t.Counts.Total)
 	if t.Deadline != nil {
 		fmt.Fprintf(&b, "*Due:* %s\n", t.Deadline.UTC().Format("2006-01-02"))
 	}
-	if desc := strings.TrimSpace(t.Description); desc != "" {
+	if desc := strings.TrimSpace(text.Description); desc != "" {
 		b.WriteString("\n")
 		b.WriteString(safetext.JiraWikiBlock(safetext.RedactSecrets(desc), safetext.MaxDescriptionRunes))
 		b.WriteString("\n")

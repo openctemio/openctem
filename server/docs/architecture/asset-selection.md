@@ -2,8 +2,8 @@
 
 Spec: [scan-asset-selection.md](../specs/scan-asset-selection.md). A rule chooses assets by tag, type and other
 inventory fields. It is stored as written and resolved again each time it is used, so the result follows the
-inventory. A scan holds one (`scans.asset_selection`), next to its direct targets and groups. The form of the console
-does not offer it yet; the API does.
+inventory. A scan holds one (`scans.asset_selection`), next to its direct targets and groups. In the
+console it is "By tag or filter" on the Targets step.
 
 ## The rule
 
@@ -55,6 +55,10 @@ once instead of once per asset (`buildSelectionCountsSQL`); a test compares the 
   Once it has a rule, only the owner or someone who sees the whole organization edits it (`403
   SELECTION_EDIT_REFUSED`), and the same goes for giving a rule to someone else's scan: the rule runs with the owner's
   data scope. Anyone who may write scans can clone it; the copy runs with theirs.
+- **Names in the rule.** The values of `name`, `domain` and `ip` conditions can name one asset. For a reader with a limited
+  data scope who does not own the scan they are left out like typed targets, and the condition says so with
+  `value_hidden` ([scan-run-names.md](scan-run-names.md)). Such a rule is a view: sent back, it is refused. A scan with a
+  value left out cannot be cloned by that reader (`403 SCAN_CLONE_NAMES_HIDDEN`).
 - **The answer** of a create, update, clone and import has `asset_selection_matched`: the matches now, archived ones
   included, as in the preview. A rule sent back unchanged with another edit is not refused for what became of it since.
 - **A run** resolves the rule once, before the approval rules read the scan, and every later step uses that list
@@ -74,6 +78,14 @@ once instead of once per asset (`buildSelectionCountsSQL`); a test compares the 
 - **Going back to an older version** drops the rules. The down migration writes a lost rule into the scan's description; a scan
   that had only a rule stays, and its runs are refused with `NO_TARGETS` and a text that says so.
 
+## In the console
+
+`AssetSelectionEditor` (`web/src/features/assets/components/selection`) writes a rule: conditions that must all hold, and
+exceptions. It is shared: a form that takes a rule gives it the document and gets the next one. It knows one shape,
+`all` of conditions and negated conditions, one per field. A rule of another shape, written through the API, is shown as
+such and kept until the person starts over. The number of matches comes from the preview, half a second after the last
+change. A new scan of more than 500 matches asks once before it starts or is scheduled.
+
 ## Key files
 
 | Area | Files |
@@ -81,6 +93,7 @@ once instead of once per asset (`buildSelectionCountsSQL`); a test compares the 
 | Rule | `pkg/domain/assetselection/selection.go`, read with `assetlist.ParseSelection` |
 | Service | `internal/app/assetselection/service.go`; `datascope.StoredListActor` |
 | On a scan | `internal/app/scan/asset_selection.go` (runs), `asset_selection_edit.go` (saving) |
+| Editor | `web/src/features/assets/lib/asset-selection.ts`, `web/src/features/assets/components/selection/` |
 | Governed tags | `taggov.ScanSelectionSource` |
 | Reads | `internal/infra/postgres/asset_selection.go`, `ScanRepository.ListSelections` |
 | API | `internal/infra/http/handler/asset_selection_handler.go` |

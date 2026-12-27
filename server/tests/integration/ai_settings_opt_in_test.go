@@ -93,6 +93,27 @@ func TestAISettingsOptIn(t *testing.T) {
 	if b, _ := svc.Get(ctx, orgB.String()); b.KeySet || b.Provider != "" {
 		t.Fatalf("organization B must not see A's provider: %+v", b)
 	}
+	// How many requests it gets at once: the default of its kind, a number, and
+	// back; nothing outside 1 to 100. Another organization keeps its own.
+	if v.MaxParallel != 0 || v.Parallel != llm.DefaultCloudPlaces {
+		t.Fatalf("places by default: %+v", v)
+	}
+	for _, n := range []int{-1, llm.MaxPlaces + 1} {
+		if _, err := svc.Save(ctx, orgB.String(), tenantai.Update{MaxParallel: &n}, actx); !errors.Is(err, shared.ErrValidation) {
+			t.Fatalf("%d places: %v, want a validation error", n, err)
+		}
+	}
+	for _, n := range []int{7, 0} {
+		if _, err := svc.Save(ctx, orgB.String(), tenantai.Update{MaxParallel: &n}, actx); err != nil {
+			t.Fatal(err)
+		}
+		if b, err := svc.Get(ctx, orgB.String()); err != nil || b.MaxParallel != n {
+			t.Fatalf("places stored: %+v %v, want %d", b, err, n)
+		}
+		if a, err := svc.Get(ctx, orgA.String()); err != nil || a.MaxParallel != 0 {
+			t.Fatalf("organization A got B's places: %+v %v", a, err)
+		}
+	}
 	model2 := "gpt-4o-mini"
 	if v, err = svc.Save(ctx, orgA.String(), tenantai.Update{Model: &model2}, actx); err != nil || !v.KeySet {
 		t.Fatalf("a model change keeps the key: %+v %v", v, err)

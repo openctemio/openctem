@@ -35,7 +35,7 @@ func TestApprovalResponse_MasksConfigSecretsForReaders(t *testing.T) {
 	for _, c := range redactCallers {
 		t.Run(c.name, func(t *testing.T) {
 			r := withCaller(httptest.NewRequest(http.MethodGet, "/api/v1/scan-approvals", nil), tenant, c, nil)
-			raw, err := json.Marshal(h.requestResponse(r, q))
+			raw, err := json.Marshal(h.requestResponse(r, q, nil))
 			if err != nil {
 				t.Fatal(err)
 			}

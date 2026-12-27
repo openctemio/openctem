@@ -125,6 +125,11 @@ export interface SensorIdentityPolicy {
    * administrator re-pairs it. False (default): self-binding, audited.
    */
   key_bind_requires_approval?: boolean
+  /**
+   * False: Add sensor shows every install step instead of the one line that
+   * pipes a script to a shell. Absent on an older API (offered).
+   */
+  short_install_allowed?: boolean
 }
 
 export const SENSOR_PAIRINGS_PATH = '/api/v1/sensor-pairings'

@@ -1,5 +1,7 @@
 'use client'
 
+import { assetRiskScan, groupRiskScan } from '@/features/shared/lib/risk-scan'
+import { useNeverScanned } from '@/features/shared/api/use-never-scanned'
 import { AssetStatusBadge } from '@/features/asset-lifecycle/components/asset-status-badge'
 import { ClampedText, DESCRIPTION_LINES } from '@/features/shared/components/clamped-text'
 import { SEVERITY_PROGRESS_COLORS } from '@/lib/severity-colors'
@@ -142,11 +144,18 @@ function AssetGroupDetailContent({ params }: PageProps) {
 
   // Data fetching with hooks
   const {
-    data: group,
+    data: loadedGroup,
     isLoading: groupLoading,
     error: groupError,
-    mutate: refreshGroup,
+    mutate: refreshLoadedGroup,
   } = useAssetGroup(id)
+  const loadedRows = useMemo(() => (loadedGroup ? [loadedGroup] : []), [loadedGroup])
+  const scans = useNeverScanned('asset-groups', loadedRows, id)
+  const group = scans.rows[0] ?? null
+  const refreshGroup = () => {
+    refreshLoadedGroup()
+    scans.refresh()
+  }
   useBreadcrumbTitle(group?.name)
   // One page of 100 (the API default is 20). A larger group is said to be
   // partial wherever its rows are counted (see `partialNote`).
@@ -335,7 +344,13 @@ function AssetGroupDetailContent({ params }: PageProps) {
             title={t('assetGroups.detail.col.riskScore', 'Risk score')}
           />
         ),
-        cell: ({ row }) => <RiskScoreBadge score={row.original.riskScore} size="sm" />,
+        cell: ({ row }) => (
+          <RiskScoreBadge
+            score={row.original.riskScore}
+            scan={assetRiskScan(row.original)}
+            size="sm"
+          />
+        ),
       },
       {
         accessorKey: 'findingCount',
@@ -564,7 +579,7 @@ function AssetGroupDetailContent({ params }: PageProps) {
         <Main>
           <div className="flex flex-col items-center justify-center py-20">
             <FolderKanban className="h-16 w-16 text-muted-foreground/50 mb-4" />
-            <h2 className="text-xl font-semibold mb-2">
+            <h2 className="mb-2 text-section">
               {t('assetGroups.detail.notFound', 'Group not found')}
             </h2>
             <p className="text-muted-foreground mb-4">
@@ -800,7 +815,7 @@ function AssetGroupDetailContent({ params }: PageProps) {
           <MetaLine
             items={[
               <MetaItem key="risk" label={t('assetGroups.detail.stat.riskScore', 'Risk score')}>
-                <RiskScoreBadge score={group.riskScore} />
+                <RiskScoreBadge score={group.riskScore} scan={groupRiskScan(group)} />
               </MetaItem>,
               <MetaItem
                 key="updated"
@@ -838,9 +853,7 @@ function AssetGroupDetailContent({ params }: PageProps) {
                 {/* Asset Distribution */}
                 <Card>
                   <CardHeader>
-                    <CardTitle className="text-lg">
-                      {t('assets.groups.detail.typesTitle', 'Assets by type')}
-                    </CardTitle>
+                    <CardTitle>{t('assets.groups.detail.typesTitle', 'Assets by type')}</CardTitle>
                     <CardDescription>
                       {assetsPartial
                         ? partialNote(safeAssets.length, group.assetCount)
@@ -883,7 +896,7 @@ function AssetGroupDetailContent({ params }: PageProps) {
                 {/* Finding Severity */}
                 <Card>
                   <CardHeader>
-                    <CardTitle className="text-lg">
+                    <CardTitle>
                       {t('assets.groups.detail.severityTitle', 'Open findings by severity')}
                     </CardTitle>
                     <CardDescription>
@@ -921,7 +934,7 @@ function AssetGroupDetailContent({ params }: PageProps) {
                 {/* Risk Score */}
                 <Card>
                   <CardHeader>
-                    <CardTitle className="text-lg">
+                    <CardTitle>
                       {t('assetGroups.detail.riskAssessment', 'Risk assessment')}
                     </CardTitle>
                     <CardDescription>
@@ -930,7 +943,11 @@ function AssetGroupDetailContent({ params }: PageProps) {
                   </CardHeader>
                   <CardContent>
                     <div className="flex items-center gap-4">
-                      <RiskScoreBadge score={group.riskScore} size="lg" />
+                      <RiskScoreBadge
+                        score={group.riskScore}
+                        scan={groupRiskScan(group)}
+                        size="lg"
+                      />
                       <div className="flex-1">
                         <Progress
                           value={group.riskScore}
@@ -959,9 +976,7 @@ function AssetGroupDetailContent({ params }: PageProps) {
                 {/* Group Info */}
                 <Card>
                   <CardHeader>
-                    <CardTitle className="text-lg">
-                      {t('assetGroups.detail.info.title', 'Group information')}
-                    </CardTitle>
+                    <CardTitle>{t('assetGroups.detail.info.title', 'Group information')}</CardTitle>
                     <CardDescription>
                       {t('assetGroups.detail.info.desc', 'Metadata and details')}
                     </CardDescription>
@@ -1018,7 +1033,7 @@ function AssetGroupDetailContent({ params }: PageProps) {
                 {(group.owner || group.ownerEmail) && (
                   <Card>
                     <CardHeader>
-                      <CardTitle className="text-lg flex items-center gap-2">
+                      <CardTitle className="flex items-center gap-2">
                         <User className="h-4 w-4" />
                         {t('assetGroups.detail.owner', 'Owner')}
                       </CardTitle>
@@ -1048,7 +1063,7 @@ function AssetGroupDetailContent({ params }: PageProps) {
                 {group.tags && group.tags.length > 0 && (
                   <Card>
                     <CardHeader>
-                      <CardTitle className="text-lg flex items-center gap-2">
+                      <CardTitle className="flex items-center gap-2">
                         <Tags className="h-4 w-4" />
                         {t('assetGroups.detail.tags', 'Tags')}
                       </CardTitle>

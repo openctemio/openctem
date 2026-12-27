@@ -9,7 +9,15 @@ import type { SensorState } from '@/lib/api/sensor-types'
 import { stateDescription, stateLabel } from '../lib/sensor-state'
 
 /** The states a running fleet shows, in ladder order. */
-const LEGEND_STATES: SensorState[] = ['online', 'degraded', 'late', 'stale', 'offline', 'idle']
+const LEGEND_STATES: SensorState[] = [
+  'online',
+  'degraded',
+  'refused',
+  'late',
+  'stale',
+  'offline',
+  'idle',
+]
 
 /**
  * What the sensor states mean, on demand: one line under the list that opens

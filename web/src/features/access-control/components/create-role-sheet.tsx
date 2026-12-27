@@ -43,6 +43,10 @@ import {
   Database,
   Eraser,
 } from 'lucide-react'
+import {
+  permissionDisplayDescription,
+  permissionDisplayName,
+} from '@/features/access-control/lib/permission-text'
 import { cn } from '@/lib/utils'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import {
@@ -391,7 +395,7 @@ export function CreateRoleSheet({ open, onOpenChange, onSuccess }: CreateRoleShe
                 {/* Permissions Section */}
                 <div className="space-y-4">
                   <div className="flex items-center justify-between">
-                    <Label className="text-base font-semibold">
+                    <Label className="font-semibold text-body">
                       {t('org.roleSheet.permissions', 'Permissions')}
                     </Label>
                     <Badge variant="secondary" className="font-mono">
@@ -405,6 +409,7 @@ export function CreateRoleSheet({ open, onOpenChange, onSuccess }: CreateRoleShe
                   <div className="relative">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                     <Input
+                      role="searchbox"
                       placeholder={t('org.roleSheet.searchPlaceholder', 'Search permissions...')}
                       aria-label={t('org.roleSheet.searchLabel', 'Search permissions')}
                       value={searchQuery}
@@ -546,14 +551,14 @@ export function CreateRoleSheet({ open, onOpenChange, onSuccess }: CreateRoleShe
                                                 ) : (
                                                   <Icon className="h-3 w-3" />
                                                 )}
-                                                {permission.name}
+                                                {permissionDisplayName(t, permission)}
                                               </button>
                                             </TooltipTrigger>
                                             <TooltipContent side="top" className="max-w-xs">
                                               <p className="font-mono text-xs">{permission.id}</p>
                                               {permission.description && (
                                                 <p className="text-xs mt-1">
-                                                  {permission.description}
+                                                  {permissionDisplayDescription(t, permission)}
                                                 </p>
                                               )}
                                             </TooltipContent>

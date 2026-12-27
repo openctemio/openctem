@@ -20,10 +20,15 @@ export interface TighteningSwitch {
   group: string
   state: string
   tightened: boolean
+  /** "platform": the platform administrator sets it; not changed here. */
+  source?: string
   changed_by?: string
   changed_at?: string
   link: string
 }
+
+/** Switches we advise on while they are at their default; the organization decides. */
+const ADVISED = new Set(['findings.proof_to_close'])
 
 export function TighteningSwitches({ switches }: { switches: TighteningSwitch[] }) {
   const { t, locale } = useTranslation()
@@ -39,9 +44,16 @@ export function TighteningSwitches({ switches }: { switches: TighteningSwitch[] 
       {switches.map((s) => {
         const href = safeInternalHref(s.link)
         const title = t(`securityOverview.switch.${s.id}`, s.id)
-        const state = t(`securityOverview.switchState.${s.state}`, s.state)
-        const changed =
-          s.changed_by && s.changed_at
+        const platform = s.source === 'platform'
+        // A value may need its own words for one switch ("all" findings, "all"
+        // rights); else the shared word.
+        const state = t(
+          `securityOverview.switchState.${s.id}.${s.state}`,
+          t(`securityOverview.switchState.${s.state}`, s.state)
+        )
+        const changed = platform
+          ? t('securityOverview.switches.platformHint')
+          : s.changed_by && s.changed_at
             ? t('securityOverview.switches.changed', undefined, {
                 who: s.changed_by,
                 when: formatRelative(s.changed_at, locale),
@@ -58,24 +70,40 @@ export function TighteningSwitches({ switches }: { switches: TighteningSwitch[] 
                   className="text-dense text-muted-foreground"
                   data-testid={`switch-state-${s.id}`}
                 >
-                  {s.tightened
-                    ? t('securityOverview.switches.tightened', undefined, { state })
-                    : t('securityOverview.switches.default', undefined, { state })}
+                  {platform
+                    ? t('securityOverview.switches.platform', undefined, { state })
+                    : s.tightened
+                      ? t('securityOverview.switches.tightened', undefined, { state })
+                      : t('securityOverview.switches.default', undefined, { state })}
                 </span>
                 {href && (
                   <TextLink
                     href={href}
                     className="text-dense font-medium text-signal-text"
-                    aria-label={t('securityOverview.switches.changeNamed', undefined, {
-                      name: title,
-                    })}
+                    aria-label={t(
+                      platform
+                        ? 'securityOverview.switches.viewNamed'
+                        : 'securityOverview.switches.changeNamed',
+                      undefined,
+                      {
+                        name: title,
+                      }
+                    )}
                   >
-                    {t('securityOverview.switches.change')}
+                    {t(
+                      platform
+                        ? 'securityOverview.switches.view'
+                        : 'securityOverview.switches.change'
+                    )}
                   </TextLink>
                 )}
               </span>
             }
-            hint={changed}
+            hint={
+              ADVISED.has(s.id) && !s.tightened
+                ? `${changed} ${t(`securityOverview.switchAdvice.${s.id}`)}`
+                : changed
+            }
           />
         )
       })}

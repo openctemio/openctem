@@ -6,7 +6,10 @@
  */
 import { installCsrfFetch } from '@/lib/csrf-client'
 import { installPrimedFetch } from '@/lib/api/view-prime'
+import { installPageOrganizationFetch } from '@/lib/page-organization'
 
 installCsrfFetch()
+// Every API call states the organization its page renders (src/lib/page-organization.ts).
+installPageOrganizationFetch()
 // A page view's answers serve the page's own reads (src/lib/api/view-prime.ts).
 installPrimedFetch()

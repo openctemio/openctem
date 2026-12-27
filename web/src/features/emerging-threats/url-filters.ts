@@ -1,32 +1,46 @@
 /**
- * The emerging-threat list's filters in the page URL, so a view can be linked
- * to (a dashboard level opens `/emerging-threats?level=immediate&state=open`)
- * and survives a reload. The parameter names are the list API's own (`level`,
- * `state`, `tier`, `exposure=internet`, `kev=true`, `search`, `page`, `per_page`), so the
- * address bar and the request agree. A value the API would refuse (an unknown
- * level, a page that is not a positive number) falls back to the default, and
- * a default value is left out of the URL.
+ * The emerging-threat list's tab and filters in the page URL, so a view can be
+ * linked to (a dashboard row opens `/emerging-threats?view=affected&level=immediate`)
+ * and survives a reload. The parameter names are the list API's own (`view`,
+ * `level`, `state`, `exposure=internet`, `kev=true`, `search`, `page`,
+ * `per_page`), so the address bar and the request agree. A value the API would
+ * refuse (an unknown level, a state the tab does not hold, a page that is not a
+ * positive number) falls back to the default, and a default value is left out
+ * of the URL.
+ *
+ * Links from before the tabs keep working: `state=resolved` and
+ * `state=not_affected` open Closed, `tier=possible` opens Can't tell.
  */
 
 import { DEFAULT_PER_PAGE } from './api'
 import {
   LEVELS,
-  STATE_FILTERS,
+  THREAT_VIEWS,
+  VIEW_STATES,
   type AlertLevel,
-  type AlertTier,
+  type AlertState,
   type ListFilters,
-  type StateFilter,
+  type ThreatView,
 } from './types'
 
-export const DEFAULT_STATE: StateFilter = 'open'
+export const DEFAULT_VIEW: ThreatView = 'affected'
 const MAX_PER_PAGE = 100
-const TIERS: AlertTier[] = ['confirmed', 'possible']
-const KEYS = ['level', 'state', 'tier', 'exposure', 'kev', 'search', 'page', 'per_page'] as const
+const KEYS = [
+  'view',
+  'level',
+  'state',
+  'tier',
+  'exposure',
+  'kev',
+  'search',
+  'page',
+  'per_page',
+] as const
 const DIGITS = /^\d+$/
 
 /** Every filter of the list, defaults filled in. */
-export type ListQuery = Required<Omit<ListFilters, 'level' | 'tier'>> &
-  Pick<ListFilters, 'level' | 'tier'>
+export type ListQuery = Required<Omit<ListFilters, 'level' | 'state'>> &
+  Pick<ListFilters, 'level' | 'state'>
 
 function positive(raw: string | null, max: number, fallback: number): number {
   if (!raw || !DIGITS.test(raw)) return fallback
@@ -34,15 +48,22 @@ function positive(raw: string | null, max: number, fallback: number): number {
   return n >= 1 && n <= max ? n : fallback
 }
 
+function viewOf(params: URLSearchParams): ThreatView {
+  const view = params.get('view') as ThreatView | null
+  if (view && THREAT_VIEWS.includes(view)) return view
+  if (VIEW_STATES.closed.includes(params.get('state') as AlertState)) return 'closed'
+  return params.get('tier') === 'possible' ? 'unsure' : DEFAULT_VIEW
+}
+
 /** The list filters a URL query carries. */
 export function parseListQuery(params: URLSearchParams): ListQuery {
+  const view = viewOf(params)
   const level = params.get('level') as AlertLevel | null
-  const state = params.get('state') as StateFilter | null
-  const tier = params.get('tier') as AlertTier | null
+  const state = params.get('state') as AlertState | null
   return {
+    view,
     level: level && LEVELS.includes(level) ? level : undefined,
-    state: state && STATE_FILTERS.includes(state) ? state : DEFAULT_STATE,
-    tier: tier && TIERS.includes(tier) ? tier : undefined,
+    state: state && VIEW_STATES[view].includes(state) ? state : undefined,
     internetOnly: params.get('exposure') === 'internet',
     kevOnly: params.get('kev') === 'true',
     search: params.get('search') ?? '',
@@ -58,9 +79,9 @@ export function parseListQuery(params: URLSearchParams): ListQuery {
 export function writeListQuery(base: URLSearchParams, q: ListQuery): URLSearchParams {
   const next = new URLSearchParams(base)
   for (const k of KEYS) next.delete(k)
+  if (q.view !== DEFAULT_VIEW) next.set('view', q.view)
   if (q.level) next.set('level', q.level)
-  if (q.state !== DEFAULT_STATE) next.set('state', q.state)
-  if (q.tier) next.set('tier', q.tier)
+  if (q.state) next.set('state', q.state)
   if (q.internetOnly) next.set('exposure', 'internet')
   if (q.kevOnly) next.set('kev', 'true')
   if (q.search) next.set('search', q.search)

@@ -69,7 +69,7 @@ function PolicyForm({
     ...POLICY_CONTENT.map(
       (name) =>
         JSON.stringify(form.content[name]) !== JSON.stringify(initial.content[name]) &&
-        contentLabel(name)
+        contentLabel(name, t)
     ),
   ].filter((c): c is string => typeof c === 'string')
   const dirty = changes.length > 0
@@ -174,7 +174,7 @@ function PolicyForm({
           return (
             <SettingsBlock key={name} className="@container">
               <div data-content={name} className="flex min-w-0 flex-col gap-3">
-                <h3 className="text-body font-medium">{contentLabel(name)}</h3>
+                <h3 className="text-body font-medium">{contentLabel(name, t)}</h3>
                 <SettingsFieldGrid>
                   <SettingsField
                     id={`${name}-max-age`}

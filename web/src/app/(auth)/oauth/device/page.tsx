@@ -2,10 +2,14 @@ import type { Metadata } from 'next'
 
 import { TenantProvider } from '@/context/tenant-provider'
 import { DeviceCodeView } from '@/features/mcp-oauth/components/device-code-view'
+import { serverTranslator } from '@/lib/server-translator'
 
-export const metadata: Metadata = {
-  title: 'Connect a terminal',
-  robots: { index: false, follow: false },
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await serverTranslator()
+  return {
+    title: t('mcp.page.deviceTitle', 'Connect a terminal'),
+    robots: { index: false, follow: false },
+  }
 }
 
 /**

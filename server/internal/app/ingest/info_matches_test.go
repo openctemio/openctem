@@ -1,9 +1,11 @@
 package ingest
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/openctemio/ctis/v2"
@@ -12,6 +14,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/exposure"
 	"github.com/openctemio/openctem/server/pkg/domain/ingestreceipt"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/templatefact"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -41,23 +44,41 @@ func TestInfoMatchesAsFindingsSetting(t *testing.T) {
 	proj := &fakeTemplateMatches{}
 	s := &Service{logger: logger.NewNop(), templateMatches: proj, tenantRepo: settingsTenantRepo{t: tn}}
 	out := &Output{}
-	s.routeInfoMatches(context.Background(), shared.NewID(), report, assetMap, out, Binding{}, nil, nil)
+	routeInfo(t, s, context.Background(), shared.NewID(), report, assetMap, out, Binding{}, nil, nil)
 	if len(report.Findings) != 14 || len(proj.got) != 0 {
 		t.Fatalf("findings %d, filed %d", len(report.Findings), len(proj.got))
 	}
 }
 
 type fakeTemplateMatches struct {
-	got []exposure.TemplateMatch
-	err error
+	got    []exposure.TemplateMatch
+	refuse map[int]bool
+	err    error
 }
 
-func (f *fakeTemplateMatches) ProjectTemplateMatches(_ context.Context, _ shared.ID, m []exposure.TemplateMatch) (int, error) {
+func (f *fakeTemplateMatches) ProjectTemplateMatches(_ context.Context, _ shared.ID, m []exposure.TemplateMatch) ([]exposure.UnstoredMatch, error) {
 	if f.err != nil {
-		return 0, f.err
+		return nil, f.err
 	}
-	f.got = append(f.got, m...)
-	return len(m), nil
+	var unstored []exposure.UnstoredMatch
+	for i := range m {
+		if f.refuse[i] {
+			unstored = append(unstored, exposure.UnstoredMatch{Index: i, Err: errors.New("refused")})
+			continue
+		}
+		f.got = append(f.got, m[i])
+	}
+	return unstored, nil
+}
+
+// routeInfo runs what Ingest does with info matches: routes them and counts
+// them on the step run.
+func routeInfo(t *testing.T, s *Service, ctx context.Context, tenantID shared.ID, report *ctis.Report, assetMap map[string]shared.ID, out *Output, binding Binding, facts *templatefact.Map, scope *alterScope) { //nolint:revive // t first, as every test helper
+	t.Helper()
+	if err := s.routeInfoMatches(ctx, tenantID, report, assetMap, out, binding, facts, scope); err != nil {
+		t.Fatal(err)
+	}
+	s.recordStepInfo(ctx, tenantID, binding, out)
 }
 
 type fakeStepInfo struct {
@@ -102,7 +123,7 @@ func TestInfoMatchesBecomeExposuresNotFindings(t *testing.T) {
 	s := &Service{logger: logger.NewNop(), templateMatches: proj, stepInfo: rec}
 	tenant, step := shared.NewID(), shared.NewID()
 	out := &Output{}
-	s.routeInfoMatches(context.Background(), tenant, report, assetMap, out, Binding{Kind: BindingCommand, StepRunID: &step}, nil, nil)
+	routeInfo(t, s, context.Background(), tenant, report, assetMap, out, Binding{Kind: BindingCommand, StepRunID: &step}, nil, nil)
 
 	if len(report.Findings) != 2 {
 		t.Fatalf("findings left = %d, want the medium and the high", len(report.Findings))
@@ -155,7 +176,7 @@ func TestInfoMatchesOnlyFromAcceptedAssetsOfTemplateScanners(t *testing.T) {
 			mutate(report, out, assetMap)
 			proj := &fakeTemplateMatches{}
 			s := &Service{logger: logger.NewNop(), templateMatches: proj}
-			s.routeInfoMatches(context.Background(), shared.NewID(), report, assetMap, out, Binding{}, nil, nil)
+			routeInfo(t, s, context.Background(), shared.NewID(), report, assetMap, out, Binding{}, nil, nil)
 			if len(report.Findings) != 14 || len(proj.got) != 0 {
 				t.Fatalf("findings %d, filed %d", len(report.Findings), len(proj.got))
 			}
@@ -169,9 +190,38 @@ func TestInfoMatchesKeptWhenNotFiled(t *testing.T) {
 	report, assetMap, _ := infoReport(t)
 	s := &Service{logger: logger.NewNop(), templateMatches: &fakeTemplateMatches{err: errors.New("down")}}
 	out := &Output{}
-	s.routeInfoMatches(context.Background(), shared.NewID(), report, assetMap, out, Binding{}, nil, nil)
+	routeInfo(t, s, context.Background(), shared.NewID(), report, assetMap, out, Binding{}, nil, nil)
 	if len(report.Findings) != 14 || out.InfoObservations != 0 {
 		t.Fatalf("findings %d, counted %d", len(report.Findings), out.InfoObservations)
+	}
+}
+
+// The matches that were not filed stay findings, in the report's order, and
+// one line names how many, a few of their rules and the first cause.
+func TestInfoMatchesNotFiledAreLoggedOnce(t *testing.T) {
+	report, assetMap, _ := infoReport(t)
+	order := map[string]int{}
+	for i := range report.Findings {
+		order[report.Findings[i].ID] = i
+	}
+	proj := &fakeTemplateMatches{refuse: map[int]bool{0: true, 3: true, 7: true}}
+	var buf bytes.Buffer
+	s := &Service{logger: logger.New(logger.Config{Level: "debug", Format: "json", Output: &buf}), templateMatches: proj}
+	out := &Output{}
+	routeInfo(t, s, context.Background(), shared.NewID(), report, assetMap, out, Binding{}, nil, nil)
+	if len(report.Findings) != 5 || len(proj.got) != 9 || out.InfoObservations != 9 || out.InfoUnmapped != 9 {
+		t.Fatalf("findings %d, filed %d, counted %d, unmapped %d", len(report.Findings), len(proj.got), out.InfoObservations, out.InfoUnmapped)
+	}
+	for i := 1; i < len(report.Findings); i++ {
+		if order[report.Findings[i-1].ID] > order[report.Findings[i].ID] {
+			t.Fatal("the findings left the report's order")
+		}
+	}
+	if n := strings.Count(buf.String(), "kept as findings"); n != 1 {
+		t.Fatalf("log lines = %d, want 1:\n%s", n, buf.String())
+	}
+	if !strings.Contains(buf.String(), `"count":3`) || !strings.Contains(buf.String(), "http-missing-security-headers") {
+		t.Fatalf("log line: %s", buf.String())
 	}
 }
 

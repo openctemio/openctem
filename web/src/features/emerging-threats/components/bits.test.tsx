@@ -54,9 +54,8 @@ describe('emerging alert labels', () => {
       <AffectedCell confirmed={1} likely={2} possible={0} internet={0} critical={0} />
     )
     const cell = container.querySelector('[data-slot="affected-cell"]') as HTMLElement
-    expect(cell.querySelector('[data-tier="confirmed"]')?.textContent).toBe('1 host confirmed')
-    expect(cell.querySelector('[data-tier="likely"]')?.textContent).toBe('+2 likely')
-    expect(cell.querySelector('[data-tier="possible"]')).toBeNull()
+    expect(cell.querySelector('[data-tier="confirmed"]')?.textContent).toBe('1 confirmed')
+    expect(cell.querySelector('[data-tier="rest"]')?.textContent).toBe('+2 not certain')
     expect(cell.getAttribute('aria-label')).toMatch(/^Affected hosts: 1 confirmed, 2 likely/)
     expect(`${cell.textContent} ${cell.getAttribute('aria-label')}`).not.toMatch(/assets/i)
   })
@@ -96,16 +95,19 @@ describe('the score and its parts', () => {
   })
 
   it('shows a total equal to the score and says how the points make it', () => {
-    const { container, getByText } = render(<EtsBreakdownBars ets={90} breakdown={parts} />)
+    const { container } = render(<EtsBreakdownBars ets={90} breakdown={parts} />)
     const total = container.querySelector(
       '[data-slot=ets-breakdown] p span:last-child span:last-child'
     )
     expect(total?.textContent).toBe('90')
-    expect(getByText(/every point counts: 90 points make a score of 90/)).toBeInTheDocument()
+    // A confirmed match counts in full: nothing to explain.
+    expect(container.querySelector('[data-slot=ets-sentence]')).toBeNull()
+    expect(container.textContent).not.toMatch(/Confidence/)
     const scaled = render(
       <EtsBreakdownBars ets={45} breakdown={{ ...parts, confidence: 0.5, total: 45 }} />
     )
     expect(scaled.getByText(/50% of the points count: 90 × 0.5 = 45/)).toBeInTheDocument()
+    expect(scaled.getByText('Confidence')).toBeInTheDocument()
   })
 
   it('never shows zeroed parts beside a score they do not give', () => {

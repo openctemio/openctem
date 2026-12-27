@@ -53,7 +53,8 @@ keeps the error, so an error is never folded into not applicable
   receipt counts them as `compliance_passed` and `compliance_state`. A failure
   and a warning go through the finding pipeline as before and their state
   links the finding.
-- A pass resolves the open failure of the same host and check on an upload
+- A pass resolves the open failure of the same host, benchmark and check on an
+  upload that does not report the check as failed too
   (the file's own coverage, the organization's closing mode and the guards
   of [finding import](finding-import.md)); the state keeps the link to the
   resolved finding and its history keeps the failure's evidence. A platform

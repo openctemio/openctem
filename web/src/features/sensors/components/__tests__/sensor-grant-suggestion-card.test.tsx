@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
+import { I18nProvider } from '@/context/i18n-provider'
 import type { SensorGrantSuggestion } from '@/lib/api/sensor-grant-hooks'
 
 const api = vi.hoisted(() => ({
@@ -72,6 +73,18 @@ describe('SensorGrantSuggestionCard', () => {
       expect(api.apply).toHaveBeenCalledWith('s1', { version: 3, profile: 'easm-external' })
     )
     expect(onApplied).toHaveBeenCalledWith({ profile: 'easm-external', version: 4 })
+  })
+
+  it('names the profile and the tier in Vietnamese', () => {
+    api.suggestion = suggestion()
+    render(
+      <I18nProvider locale="vi">
+        <SensorGrantSuggestionCard sensorId="s1" legacyBroad onApplied={vi.fn()} />
+      </I18nProvider>
+    )
+    expect(screen.getAllByText(/Bề mặt tấn công bên ngoài/).length).toBeGreaterThan(0)
+    expect(screen.getByText(/T1: chủ động, không xâm lấn/)).toBeInTheDocument()
+    expect(screen.queryByText(/External attack surface|non-intrusive/)).toBeNull()
   })
 
   it('reloads on a changed suggestion (409) and keeps the grant as it was', async () => {

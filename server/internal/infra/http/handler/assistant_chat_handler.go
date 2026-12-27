@@ -15,12 +15,16 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/app/aianalysis"
 	assistantapp "github.com/openctemio/openctem/server/internal/app/assistant"
+	"github.com/openctemio/openctem/server/internal/infra/http/filterquery"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
+	"github.com/openctemio/openctem/server/internal/infra/llm"
 	"github.com/openctemio/openctem/server/internal/safego"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	assistantdom "github.com/openctemio/openctem/server/pkg/domain/assistant"
@@ -67,11 +71,30 @@ const (
 
 var assistantAskPath = regexp.MustCompile(`^/api/v1/assistant/conversations/[0-9a-fA-F-]{36}/messages/?$`)
 
-// StreamTimeout is the request time limit of the streamed answers; 0 for
-// every other request, which keeps the server's own limit.
+// aiTestPaths are the connection tests: a server's first answer can take long.
+var aiTestPaths = []string{"/api/v1/organization/settings/ai/test", "/api/v1/admin/settings/ai/test"}
+
+// aiRunPath is a run a person asks an AI agent for: the answer is the finished run.
+var aiRunPath = regexp.MustCompile(`^/api/v1/findings/[0-9a-fA-F-]{36}/ai/analyze/?$`)
+
+// extendWriteTime keeps the connection of a request that waits for a model open
+// for its answer, which comes after limit at the latest.
+func extendWriteTime(w http.ResponseWriter, limit time.Duration) {
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(limit + 10*time.Second))
+}
+
+// StreamTimeout is the request time limit of the streamed answers, of the
+// connection tests and of a run of an AI agent; 0 for every other request, which
+// keeps the server's own limit.
 func StreamTimeout(r *http.Request) time.Duration {
+	if r.Method == http.MethodPost && slices.Contains(aiTestPaths, r.URL.Path) {
+		return llm.MaxCheckTime + 5*time.Second
+	}
 	if r.Method == http.MethodPost && assistantAskPath.MatchString(r.URL.Path) {
-		return assistantapp.RunTimeout + assistantStreamMargin
+		return assistantapp.MaxRunTimeout + assistantStreamMargin
+	}
+	if r.Method == http.MethodPost && aiRunPath.MatchString(r.URL.Path) {
+		return aianalysis.MaxRunTime + 5*time.Second
 	}
 	return 0
 }
@@ -83,6 +106,11 @@ type AssistantStatusResponse struct {
 	Reason string `json:"reason,omitempty"`
 	// CanConfigure: the person may change the organization's AI settings.
 	CanConfigure bool `json:"can_configure"`
+	// OfferSetup: AI or the assistant is not set up, nobody chose to leave it
+	// off, and the person may set it up.
+	OfferSetup bool `json:"offer_setup,omitempty"`
+	// ResetsAt is when the used up monthly AI budget starts again.
+	ResetsAt *time.Time `json:"resets_at,omitempty"`
 }
 
 // AssistantStartRequest starts a conversation; its title comes from the
@@ -101,6 +129,9 @@ type AssistantPage struct {
 type AssistantAskRequest struct {
 	Question string         `json:"question"`
 	Page     *AssistantPage `json:"page,omitempty"`
+	// Filter is the query string of the findings list the person has open: only
+	// fields whose value is one of a fixed set, an id, a number or a date.
+	Filter string `json:"filter,omitempty"`
 }
 
 // AssistantCitationResponse is a record an answer uses, by its current name.
@@ -110,11 +141,21 @@ type AssistantCitationResponse struct {
 	Label string `json:"label"`
 	// Href opens it: a console path, or a documentation page (type help).
 	Href string `json:"href"`
+	// Severity and Asset (its name) of a finding, as the record has them now.
+	Severity string `json:"severity,omitempty"`
+	Asset    string `json:"asset,omitempty"`
+	// Due is when the finding must be fixed.
+	Due *time.Time `json:"due,omitempty"`
+	// Row: the answer lists the record, Why is the model's one line on it.
+	Row bool   `json:"row,omitempty"`
+	Why string `json:"why,omitempty"`
 }
 
 // assistantEndResponse says why an answer ended early.
 type assistantEndResponse struct {
 	Code string `json:"code"`
+	// Counted: the question counts against the person's limit.
+	Counted bool `json:"counted"`
 }
 
 // AssistantStepResponse is one tool the answer read.
@@ -122,6 +163,20 @@ type AssistantStepResponse struct {
 	Tool  string `json:"tool"`
 	Rows  int    `json:"rows,omitempty"`
 	Error string `json:"error,omitempty"`
+	// Needs is the permission the person lacks (error permission_denied).
+	Needs string `json:"needs,omitempty"`
+	// Part: only part of what matches was used: Read of Total rows (at least
+	// Total when Capped), a result Cut because it was too long, or, without a
+	// number, a longer list inside a record.
+	Part   bool `json:"part,omitempty"`
+	Read   int  `json:"read,omitempty"`
+	Total  int  `json:"total,omitempty"`
+	Capped bool `json:"capped,omitempty"`
+	Cut    bool `json:"cut,omitempty"`
+	// Empty: nothing matched. List is the console page that lists exactly what
+	// was counted, when there is one.
+	Empty bool   `json:"empty,omitempty"`
+	List  string `json:"list,omitempty"`
 }
 
 // AssistantMessageResponse is a question or an AI answer. In an answer,
@@ -140,6 +195,9 @@ type AssistantMessageResponse struct {
 	PartOfData bool `json:"part_of_data"`
 	// LeftOut: findings the lists leave out by default were left out.
 	LeftOut bool `json:"left_out"`
+	// EarlierNumbers: a reopened answer states numbers that are from then, with
+	// the access the person had then.
+	EarlierNumbers bool `json:"earlier_numbers,omitempty"`
 	// Hidden: the answer used something the person can no longer open.
 	Hidden bool `json:"hidden"`
 	// AI marks text written by a model; always true for an answer.
@@ -158,16 +216,25 @@ type AssistantConversationDetailResponse struct {
 func toAssistantMessage(m assistantapp.Message) AssistantMessageResponse {
 	out := AssistantMessageResponse{
 		ID: m.ID, Role: string(m.Role), Content: m.Content, Status: string(m.Status), UncheckedNumbers: m.UncheckedNumbers,
-		PartOfData: m.PartOfData, LeftOut: m.LeftOut, Hidden: m.Hidden, AI: m.Role == assistantdom.RoleAssistant, Model: m.Model, CreatedAt: m.CreatedAt,
+		PartOfData: m.PartOfData, LeftOut: m.LeftOut, EarlierNumbers: m.EarlierNumbers, Hidden: m.Hidden, AI: m.Role == assistantdom.RoleAssistant, Model: m.Model, CreatedAt: m.CreatedAt,
 		Citations: make([]AssistantCitationResponse, 0, len(m.Citations)), Steps: make([]AssistantStepResponse, 0, len(m.Steps)),
 	}
 	for _, c := range m.Citations {
-		out.Citations = append(out.Citations, AssistantCitationResponse{Type: c.Type, ID: c.ID, Label: c.Label, Href: c.Href})
+		out.Citations = append(out.Citations, AssistantCitationResponse{Type: c.Type, ID: c.ID, Label: c.Label, Href: c.Href, Severity: c.Severity, Asset: c.Asset,
+			Due: dueOf(c.Due), Row: c.Row, Why: c.Why})
 	}
 	for _, s := range m.Steps {
-		out.Steps = append(out.Steps, AssistantStepResponse{Tool: s.Tool, Error: s.Error})
+		out.Steps = append(out.Steps, AssistantStepResponse{Tool: s.Tool, Error: s.Error, Needs: s.Needs,
+			Part: s.Part, Read: s.Read, Total: s.Total, Capped: s.Capped, Cut: s.Cut, Empty: s.Empty, List: s.List})
 	}
 	return out
+}
+
+func dueOf(t time.Time) *time.Time {
+	if t.IsZero() {
+		return nil
+	}
+	return &t
 }
 
 func toAssistantConversation(c *assistantdom.Conversation) AssistantConversationResponse {
@@ -232,8 +299,9 @@ func (h *AssistantHandler) StatusOf(ctx context.Context, tenantID string) (Assis
 	if err != nil {
 		return AssistantStatusResponse{}, err
 	}
-	return AssistantStatusResponse{Enabled: st.Enabled, Reason: st.Reason,
-		CanConfigure: middleware.IsAdmin(ctx) && middleware.HasPermission(ctx, string(permission.SettingsWrite))}, nil
+	can := middleware.IsAdmin(ctx) && middleware.HasPermission(ctx, string(permission.SettingsWrite))
+	return AssistantStatusResponse{Enabled: st.Enabled, Reason: st.Reason, ResetsAt: st.ResetsAt, CanConfigure: can,
+		OfferSetup: can && !st.Enabled && !st.Declined && st.Reason != assistantapp.ReasonBudget}, nil
 }
 
 // Answering reports whether questions can be answered at all (SetAnswers).
@@ -344,6 +412,13 @@ func (h *AssistantHandler) Ask(w http.ResponseWriter, r *http.Request) {
 	in := assistantapp.AskInput{Caller: c, ConversationID: r.PathValue("id"), Question: req.Question, Audit: h.actx(r)}
 	if req.Page != nil {
 		in.Page = assistantapp.Page{Type: req.Page.Type, ID: req.Page.ID}
+	} else if req.Filter != "" {
+		filter, ferr := pageFilter(req.Filter)
+		if ferr != nil {
+			filterquery.WriteError(w, ferr)
+			return
+		}
+		in.Page.Filter = filter
 	}
 	sess := h.session(r)
 	defer sess.Close()
@@ -353,7 +428,7 @@ func (h *AssistantHandler) Ask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s := openStream(w, h.logger)
+	s := openStream(w, run.Limit(), h.logger)
 	defer s.close()
 	s.send("step", struct{}{})
 	msg, reason, err := run.Execute(r.Context(), func(p assistantapp.Progress) {
@@ -367,7 +442,7 @@ func (h *AssistantHandler) Ask(w http.ResponseWriter, r *http.Request) {
 		s.send("error", assistantEndResponse{Code: reason})
 	default:
 		if reason != "" {
-			s.send("error", assistantEndResponse{Code: reason})
+			s.send("error", assistantEndResponse{Code: reason, Counted: msg.Counted})
 		}
 		s.send("answer", toAssistantMessage(msg))
 	}
@@ -393,14 +468,14 @@ type eventStream struct {
 	gone sync.WaitGroup
 }
 
-func openStream(w http.ResponseWriter, log *logger.Logger) *eventStream {
+func openStream(w http.ResponseWriter, limit time.Duration, log *logger.Logger) *eventStream {
 	hd := w.Header()
 	hd.Set("Content-Type", "text/event-stream")
 	hd.Set("Cache-Control", "no-store, no-transform")
 	hd.Set("X-Accel-Buffering", "no")
 	s := &eventStream{w: w, rc: http.NewResponseController(w), stop: make(chan struct{})}
 	// The server's write limit is for ordinary answers.
-	_ = s.rc.SetWriteDeadline(time.Now().Add(assistantapp.RunTimeout + 2*assistantStreamMargin))
+	_ = s.rc.SetWriteDeadline(time.Now().Add(limit + 2*assistantStreamMargin))
 	w.WriteHeader(http.StatusOK)
 	s.gone.Add(1)
 	safego.Go(log, "assistant:stream-heartbeat", func() {

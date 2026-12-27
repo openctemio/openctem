@@ -74,8 +74,8 @@ describe('offered types', () => {
 
 describe('campaign links', () => {
   it('opens each kind on its own page, with the id encoded', () => {
-    expect(campaignDetailHref('test', 'c1')).toBe('/pentest/campaigns/c1')
-    expect(campaignDetailHref('fix', 'c/../x')).toBe('/remediation/campaigns/c%2F..%2Fx')
+    expect(campaignDetailHref('test', 'c1')).toBe('/campaigns/c1')
+    expect(campaignDetailHref('fix', 'c/../x')).toBe('/campaigns/c%2F..%2Fx')
   })
 })
 

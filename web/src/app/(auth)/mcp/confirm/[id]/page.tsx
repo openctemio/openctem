@@ -2,10 +2,14 @@ import type { Metadata } from 'next'
 
 import { TenantProvider } from '@/context/tenant-provider'
 import { ConfirmView } from '@/features/mcp-oauth/components/confirm-view'
+import { serverTranslator } from '@/lib/server-translator'
 
-export const metadata: Metadata = {
-  title: 'Confirm a change',
-  robots: { index: false, follow: false },
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await serverTranslator()
+  return {
+    title: t('mcp.page.confirmTitle', 'Confirm a change'),
+    robots: { index: false, follow: false },
+  }
 }
 
 interface ConfirmPageProps {

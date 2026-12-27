@@ -76,6 +76,8 @@ import (
 //	                                            in the body
 //	/admin/tenants/{id}/limits
 //	                          any admin         ops_admin+ + step-up (audited)
+//	/admin/tenants/{id}/ai-budget
+//	                          any admin         ops_admin+ + step-up (audited)
 //	/admin/tenants/{id}/modules
 //	                          any admin         ops_admin+ + step-up + fresh code
 //	                                            in the body (deny; audited)
@@ -727,6 +729,8 @@ func registerAdminRoutes(
 				// readable only by the administrator who started it.
 				r.POST("/{tenantId}/sso/identity-provider-tests", h.SSO.StartTest, with(read, audit("organization.idp_test"))...)
 				r.GET("/{tenantId}/sso/identity-provider-tests/{test_id}", h.SSO.TestResult, read...)
+				// The Entra ID directory of a domain, from a public document.
+				r.POST("/{tenantId}/sso/entra-directory", h.SSO.LookupDirectory, with(read, audit("organization.idp_directory_lookup"))...)
 			}
 			// The organization's audit hash-chain: classify (any admin) and
 			// rebaseline (super_admin). The rebaseline handler also demands a
@@ -754,6 +758,14 @@ func registerAdminRoutes(
 			if h.IdleWorkspace != nil {
 				r.GET("/{tenantId}/idle", h.IdleWorkspace.Get, read...)
 				r.PUT("/{tenantId}/idle/policy", h.IdleWorkspace.SetPolicy, with([]Middleware{stepUp("organization.idle_policy"), scope})...)
+			}
+
+			// The monthly AI tokens of one organization: any admin reads,
+			// ops_admin+ changes them (audited by the handler).
+			if h.AdminAIBudget != nil {
+				r.GET("/{tenantId}/ai-budget", h.AdminAIBudget.Get, read...)
+				r.PUT("/{tenantId}/ai-budget", h.AdminAIBudget.Set, with([]Middleware{stepUp("organization.limit"), scope})...)
+				r.DELETE("/{tenantId}/ai-budget", h.AdminAIBudget.Remove, with([]Middleware{stepUp("organization.limit"), scope})...)
 			}
 
 			// Limits of one organization: any admin reads (with usage and the

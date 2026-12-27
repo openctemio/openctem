@@ -33,6 +33,8 @@ func (s sizedStore) SelectionReferencesExist(context.Context, shared.ID, selecti
 // fullData is a data scope repository in which everybody sees everything.
 type fullData struct{ datascope.Repository }
 
+func (fullData) MayActNow(context.Context, shared.ID, shared.ID) (bool, error) { return true, nil }
+
 func (fullData) HasFullDataRole(context.Context, shared.ID, shared.ID) (bool, error) {
 	return true, nil
 }

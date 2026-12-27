@@ -43,7 +43,7 @@ export function SummaryCard({ vuln, exposure }: { vuln?: Vulnerability; exposure
   return (
     <Card data-slot="summary-card">
       <CardHeader className="pb-3">
-        <CardTitle className="text-base">{t('vulnPage.summary.title', 'Summary')}</CardTitle>
+        <CardTitle>{t('vulnPage.summary.title', 'Summary')}</CardTitle>
         <CardAction className="self-center">
           {vuln?.modified_at && (
             <span className="text-xs text-muted-foreground">
@@ -216,7 +216,7 @@ export function ExposureTimeline({
   return (
     <Card data-slot="timeline-card">
       <CardHeader className="pb-3">
-        <CardTitle className="text-base">{t('vulnPage.timeline.title', 'Timeline')}</CardTitle>
+        <CardTitle>{t('vulnPage.timeline.title', 'Timeline')}</CardTitle>
       </CardHeader>
       <CardContent>
         {present.length === 0 ? (

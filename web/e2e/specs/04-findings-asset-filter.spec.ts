@@ -1,4 +1,5 @@
 import { test, expect } from '../fixtures/authenticated-page'
+import { isFindingsList } from '../helpers/findings-list'
 
 /**
  * Critical Flow #4: Findings filtered by asset
@@ -59,9 +60,7 @@ test.describe('Findings asset-id filter', { tag: ['@findings'] }, () => {
       const findingsRes = page.waitForResponse(
         (r) => {
           const u = new URL(r.url())
-          return (
-            u.pathname === '/api/v1/findings' && u.searchParams.get('asset_id') === candidate.id
-          )
+          return isFindingsList(u) && u.searchParams.get('asset_id') === candidate.id
         },
         { timeout: 30_000 }
       )

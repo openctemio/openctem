@@ -14,7 +14,10 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vialabel"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 // SeverityOverrideResponse is an analyst's override of a finding's severity.
@@ -38,6 +41,8 @@ type SeverityRequestResponse struct {
 	ApprovalsCollected int    `json:"approvals_collected"`
 	DecideBy           string `json:"decide_by"`
 	CreatedAt          string `json:"created_at"`
+	// Via names the AI agent or API key that asked; absent for a person.
+	Via *ViaResponse `json:"via,omitempty"`
 }
 
 // RejectSeverityRequestRequest carries the reason of a rejection.
@@ -84,6 +89,24 @@ func (h *VulnerabilityHandler) enrichFindingWithSeverityRequest(ctx context.Cont
 	resp.PendingSeverityRequest = toSeverityRequestResponse(req)
 }
 
+// labelSeverityRequest names the agent that asked for a finding's pending
+// severity change.
+func labelSeverityRequest(ctx context.Context, labels vialabel.Reader, tenantID string, req *SeverityRequestResponse) error {
+	if req == nil {
+		return nil
+	}
+	id, err := shared.IDFromString(req.ID)
+	if err != nil {
+		return err
+	}
+	vias, err := viasOf(ctx, labels, tenantID, vialabel.RecordSeverityRequest, []shared.ID{id})
+	if err != nil {
+		return err
+	}
+	req.Via = vias[id]
+	return nil
+}
+
 // writeSeverityResult answers a severity change: 200 with the finding (its
 // recomputed priority, SLA deadline and reason) when it applied, 202 with the
 // finding and its pending request when it waits for approval.
@@ -97,6 +120,12 @@ func (h *VulnerabilityHandler) writeSeverityResult(w http.ResponseWriter, r *htt
 	status := http.StatusOK
 	if !res.Applied && resp.PendingSeverityRequest != nil {
 		status = http.StatusAccepted
+	}
+	// The change is made, so an unreadable label cannot refuse it: the
+	// request is left out rather than shown as a person's.
+	if err := labelSeverityRequest(r.Context(), h.labels, res.Finding.TenantID().String(), resp.PendingSeverityRequest); err != nil {
+		h.logger.Error("failed to read the label of a severity request", "error", logger.SanitizeError(err))
+		resp.PendingSeverityRequest = nil
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)

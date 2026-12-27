@@ -19,8 +19,10 @@ import (
 	"time"
 
 	sensorapp "github.com/openctemio/openctem/server/internal/app/sensor"
+	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/sensor"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/sensorproto/pairing"
 )
@@ -68,6 +70,54 @@ type SensorInstallTemplatesRequest struct {
 // root from (signerclient.Client.RootKeyID). Optional.
 func (h *SensorHandler) SetJobSigningRoot(f func(ctx context.Context) string) { h.jobRoot = f }
 
+// JoinSource names what an organization's join value holds besides the
+// signing root and the CA: its slug and the platform pairing key.
+type JoinSource struct {
+	// PlatformKey is the thumbprint of the platform pairing key.
+	PlatformKey string
+	// Slug returns the slug of an organization.
+	Slug func(ctx context.Context, tenantID string) (string, error)
+}
+
+// SetJoinSource wires the join value of the install commands. Optional:
+// without it the commands start from a pairing code.
+func (h *SensorHandler) SetJoinSource(s JoinSource) { h.joinSource = s }
+
+// joinValue is the join value for the session's organization, or "" when
+// the installed release does not read one or something it needs is missing
+// (the console then starts from a pairing code).
+func (h *SensorHandler) joinValue(ctx context.Context, version, root, caPins string) string {
+	if h.joinSource.Slug == nil || h.joinSource.PlatformKey == "" || !sensorapp.SupportsJoin(version) {
+		return ""
+	}
+	slug, err := h.joinSource.Slug(ctx, middleware.GetTenantID(ctx))
+	if err == nil {
+		var v string
+		if v, err = sensorapp.JoinValue(slug, h.joinSource.PlatformKey, root, caPins); err == nil {
+			return v
+		}
+	}
+	h.logger.Warn("sensor install commands without a join value", "error", logger.SanitizeError(err))
+	return ""
+}
+
+// shortInstallAllowed reports the organization's choice; a choice that
+// cannot be read counts as "not allowed".
+func (h *SensorHandler) shortInstallAllowed(ctx context.Context) bool {
+	if h.service == nil {
+		return true
+	}
+	tid, err := shared.IDFromString(middleware.GetTenantID(ctx))
+	if err != nil {
+		return false
+	}
+	ok, err := h.service.ShortInstallAllowed(ctx, tid)
+	if err != nil {
+		h.logger.Warn("read the sensor install policy", "error", logger.SanitizeError(err))
+	}
+	return err == nil && ok
+}
+
 // InstallTemplates handles POST /api/v1/sensors/install-templates.
 //
 // @Summary Install commands for a new sensor that pairs
@@ -103,7 +153,7 @@ func (h *SensorHandler) InstallTemplates(w http.ResponseWriter, r *http.Request)
 // code is never in a URL, and is only asked after the user created a code.
 //
 // @Summary Install commands for a new sensor that pairs (no code)
-// @Description Same answer as POST /sensors/install-templates without a pairing code. Reads only; nothing is stored.
+// @Description Same answer as POST /sensors/install-templates without a pairing code. join is the organization's join value (SENSOR_JOIN) when the installed sensor release reads it, and command the one-line install command for Docker; both hold no secret. command is absent when the organization does not allow it. Reads only; nothing is stored.
 // @Tags Sensors
 // @Produce json
 // @Param product query string false "Sensor product id"
@@ -160,6 +210,9 @@ func (h *SensorHandler) renderInstallTemplates(w http.ResponseWriter, r *http.Re
 		return
 	}
 	data.SetPlatformCA(ca, time.Now())
+	if code == "" {
+		data.Join = h.joinValue(r.Context(), product.Latest, root, data.CAPins)
+	}
 	rendered, err := h.templateService.Render(data)
 	if err != nil {
 		h.logger.Error("failed to render sensor install templates", "error", logger.SanitizeError(err))
@@ -169,7 +222,7 @@ func (h *SensorHandler) renderInstallTemplates(w http.ResponseWriter, r *http.Re
 	// A pairing install has no Helm variant (the chart's bundled sensor is
 	// installed with the platform), no config file and no env file: the
 	// panel shows the four ways a remote sensor runs, and the policy.
-	multi := sensorapp.MultiKitCommand(installSensorName, baseURL, code, data.CAPins)
+	multi := sensorapp.MultiKitCommand(installSensorName, baseURL, code, data.Join, data.CAPins)
 	if data.Policy.AllowPrivate {
 		multi += sensorapp.MultiKitPrivateNote
 	}
@@ -182,7 +235,10 @@ func (h *SensorHandler) renderInstallTemplates(w http.ResponseWriter, r *http.Re
 		Docker: rendered.Docker, Compose: rendered.Compose, Kubernetes: rendered.Kubernetes, CLI: rendered.CLI,
 		Policy: rendered.Policy, Image: product.Image, Product: product.ID, APIURL: baseURL,
 		CACertificate: data.CACert, CAFingerprintSHA256: ca.Fingerprint(), PlatformCA: platformCAInfo(ca),
-		Multi: multi,
+		Multi: multi, Join: data.Join,
+	}
+	if data.Join != "" && h.shortInstallAllowed(r.Context()) {
+		resp.Command = sensorapp.ShortInstallCommand(product.Image, baseURL, data.Join)
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "application/json")

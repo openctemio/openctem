@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/aianalysis"
+	"github.com/openctemio/openctem/server/pkg/domain/vialabel"
 
 	"github.com/lib/pq"
 
@@ -454,6 +455,16 @@ func (r *FindingActivityRepository) doScan(scan func(dest ...any) error) (*vulne
 	), nil
 }
 
+// notOurCheckComment leaves out the copies of our own check comments that came
+// back from the tracker before they were recognized (jira_own_comments): the
+// timeline has the check itself. Such a copy is told by our whole sentence,
+// from its first word to the time at its end; the escapes of the tracker's
+// markup are dropped first. A comment that somebody edited, or that only
+// quotes ours, stays. The rows are kept.
+const notOurCheckComment = `NOT (fa.activity_type = 'tracker_comment'
+	AND COALESCE(fa.changes->>'edited', 'false') <> 'true'
+	AND replace(COALESCE(fa.changes->>'content', ''), '\', '') ~ '^\s*(Fixed: ".*" is no longer detected|Verified fix regressed: ".*" was fixed and verified, and is detected again|Fix did not hold: ".*" is still detected|Regression: ".*" was detected again and reopened)\s.*Observed by [^\n]{1,100} \((retest|scan)\) at [0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z\.\s*$')`
+
 func (r *FindingActivityRepository) buildWhereClause(filter vulnerability.FindingActivityFilter, findingID shared.ID, tenantID shared.ID) (string, []any) {
 	var conditions []string
 	var args []any
@@ -465,6 +476,8 @@ func (r *FindingActivityRepository) buildWhereClause(filter vulnerability.Findin
 	// Always filter by finding_id
 	args = append(args, findingID.String())
 	conditions = append(conditions, fmt.Sprintf("fa.finding_id = $%d", len(args)))
+
+	conditions = append(conditions, notOurCheckComment)
 
 	// Filter by activity types
 	if len(filter.ActivityTypes) > 0 {
@@ -531,6 +544,15 @@ func (r *FindingActivityRepository) buildWhereClause(filter vulnerability.Findin
 			"(fa.activity_type NOT IN ('comment_added', 'comment_updated', 'comment_deleted') OR fa.changes->>'visibility' = 'client')")
 	}
 
+	if filter.Via != "" {
+		if filter.ClientView {
+			conditions = append(conditions, sqlFalse)
+		} else {
+			args = append(args, filter.Via)
+			conditions = append(conditions, vialabel.MatchSQL("fa.via_id", "$1", fmt.Sprintf("$%d", len(args))))
+		}
+	}
+
 	return strings.Join(conditions, " AND "), args
 }
 
@@ -591,6 +613,11 @@ func (r *FindingActivityRepository) buildTenantWhereClause(filter vulnerability.
 	if filter.Until != nil {
 		args = append(args, *filter.Until)
 		conditions = append(conditions, fmt.Sprintf("fa.created_at <= $%d", len(args)))
+	}
+
+	if filter.Via != "" {
+		args = append(args, filter.Via)
+		conditions = append(conditions, vialabel.MatchSQL("fa.via_id", "$1", fmt.Sprintf("$%d", len(args))))
 	}
 
 	return strings.Join(conditions, " AND "), args

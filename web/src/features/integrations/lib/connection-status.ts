@@ -97,6 +97,45 @@ export function disconnectedAt(
   return Number.isNaN(d.getTime()) ? new Date(NaN) : d
 }
 
+/** The status code of a connected tracker whose account lacks a right in the default project. */
+export const MISSING_RIGHTS_CODE = 'INTEGRATION_MISSING_RIGHTS'
+
+/** The login is good, but the tracker did not say which rights the account has. */
+export const RIGHTS_NOT_CHECKED_CODE = 'INTEGRATION_RIGHTS_NOT_CHECKED'
+
+/** Failures that say nothing about the login: the tracker did not answer. */
+const NO_ANSWER_CODES = new Set([
+  'INTEGRATION_UNREACHABLE',
+  'INTEGRATION_UPSTREAM_ERROR',
+  'INTEGRATION_RATE_LIMITED',
+])
+
+/** The rights the server names (comma separated in status_message), as words. */
+const RIGHT_KEYS = ['see_project', 'create_issues', 'add_comments', 'move_issues']
+
+/**
+ * The warning of a connected tracker whose account lacks rights in the
+ * default project, or null. Only the known right tokens are used; the stored
+ * text itself is never shown.
+ */
+function missingRightsNote(
+  i: { status?: string; status_code?: string; status_message?: string },
+  t: Translate
+): string | null {
+  if (i.status !== 'connected' || i.status_code !== MISSING_RIGHTS_CODE) return null
+  const rights = (i.status_message ?? '')
+    .split(',')
+    .map((r) => r.trim())
+    .filter((r) => RIGHT_KEYS.includes(r))
+  if (rights.length === 0) return null
+  const names = rights.map((r) => t(`ticketingIntegration.right.${r}`))
+  return t(
+    'ticketingIntegration.warning.missingRights',
+    'Connected, but the account cannot {rights} in the default project.',
+    { rights: names.join(', ') }
+  )
+}
+
 /**
  * The one line under a connection's name or status in a list (hub, SCM,
  * notifications, SIEM, ticketing): why it failed, in the reader's language,
@@ -114,7 +153,7 @@ export function connectionNote(
     | undefined,
   t: Translate,
   locale: string
-): { text: string; tone: 'error' | 'muted' } | null {
+): { text: string; tone: 'error' | 'muted' | 'warning' } | null {
   if (!i) return null
   const gone = disconnectedAt(i)
   if (gone) {
@@ -140,6 +179,13 @@ export function connectionNote(
       tone: 'muted',
     }
   }
+  // Only a tracker connection keeps "pending" with a code: it is tested again.
+  if (i.status === 'pending' && NO_ANSWER_CODES.has(i.status_code ?? ''))
+    return { text: t('ticketingIntegration.warning.noAnswer'), tone: 'warning' }
+  if (i.status === 'connected' && i.status_code === RIGHTS_NOT_CHECKED_CODE)
+    return { text: t('ticketingIntegration.warning.rightsNotChecked'), tone: 'warning' }
+  const warn = missingRightsNote(i, t)
+  if (warn) return { text: warn, tone: 'warning' }
   if (i.status !== 'error' && !i.sync_error) return null
   const p = connectionProblem(
     { status_code: i.status_code, status_message: i.status_message || i.sync_error },

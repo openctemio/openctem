@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/domain/scan"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	tenantdom "github.com/openctemio/openctem/server/pkg/domain/tenant"
 	userdom "github.com/openctemio/openctem/server/pkg/domain/user"
@@ -89,7 +90,8 @@ func TestOrganizationSuspension_DB(t *testing.T) {
 			exec(`INSERT INTO report_schedules (id, tenant_id, name, report_type, cron_expression, is_active, next_run_at)
 			      VALUES ($1, $2, 'due', 'executive', '0 * * * *', true, $3)`, shared.NewID().String(), tid.String(), past)
 		}
-		due, err := NewScanRepository(db).ListDueForExecution(ctx, time.Now())
+		due, err := NewScanRepository(db).ClaimDueScans(ctx,
+			scan.ScheduleClaimRequest{Now: time.Now(), Limit: 100000, Lease: time.Second})
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -22,7 +22,9 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/notifymsg"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 
+	"github.com/openctemio/openctem/server/internal/app/workmail"
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -497,7 +499,7 @@ func (s *VulnerabilityService) NotifyVEXRequests(ctx context.Context, tenantID s
 	titles := make(map[shared.ID]string, len(findings))
 	for _, f := range findings {
 		if f.TenantID() == tenantID {
-			titles[f.ID()] = f.Title()
+			titles[f.ID()] = findingNameText(f)
 		}
 	}
 	for _, ap := range approvers {
@@ -671,6 +673,7 @@ func (s *VulnerabilityService) notifyRequesterDecided(ctx context.Context, tenan
 		return
 	}
 	finding := s.noticeTitleMax(ctx, f, noticeTitleRunes)
+	s.mailAbout(ctx, tenantID, workmail.KindRequestDecided, notificationdom.TypeFindingApproval, f.Severity(), requester, &actor, findingID)
 	s.sendDecisionNotice(ctx, tenantID, findingID, requester,
 		fmt.Sprintf("Your %s request was %s", subject, outcome), finding.text(), "/findings/"+findingID.String(),
 		notificationdom.Msg("finding.approval.decided", "subject", approvalSubject(subject), "outcome", decisionOutcomeMsg(outcome), "finding", finding.value()))
@@ -694,11 +697,16 @@ func (s *VulnerabilityService) notifyBatchRequesterDecided(ctx context.Context, 
 	if s.approvalInApp == nil || b == nil || b.RequestedBy.IsZero() || b.RequestedBy == actor || len(members) == 0 {
 		return
 	}
+	severity := make(map[shared.ID]vulnerability.Severity, len(members))
 	for _, m := range members {
 		f, err := s.findingRepo.GetByID(ctx, tenantID, m.FindingID)
 		if err != nil || !s.requesterMayHear(ctx, tenantID, f, b.RequestedBy) {
 			return
 		}
+		severity[m.FindingID] = f.Severity()
+	}
+	for _, m := range members {
+		s.mailAbout(ctx, tenantID, workmail.KindRequestDecided, notificationdom.TypeFindingApproval, severity[m.FindingID], b.RequestedBy, &actor, m.FindingID)
 	}
 	title, body, msg := batchDecidedNotice(b.RequestedStatus, members, outcome)
 	s.sendDecisionNotice(ctx, tenantID, members[0].FindingID, b.RequestedBy, title, body, "/findings/approvals", msg)
@@ -749,4 +757,13 @@ func awaitVerb(n int) string {
 		return "awaits"
 	}
 	return "await"
+}
+
+// findingNameText is the name of a finding as text that leaves the server
+// (the approvals API, the bell, mail): the name the finding page uses, with
+// secrets and e-mail addresses masked by the platform's one masker, then one
+// line and cut. Masking comes before the cut, so a cut cannot leave half a
+// secret that no pattern matches.
+func findingNameText(f *vulnerability.Finding) string {
+	return oneLineTitle(safetext.MaskEmails(safetext.RedactSecrets(f.DisplayName())))
 }

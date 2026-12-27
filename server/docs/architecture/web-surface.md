@@ -142,6 +142,48 @@ with step-up. It is enforced in three places:
 | Job (`scope.WebJobGuard`, the command repository's create guard) | every job whose tool requests web paths (crawl, template or web application tool, or a step whose capability names one), whatever path created it (quick scan, workflow step, scheduled or retried scan, zone batch, automation, `POST /api/v1/commands`), carries `web_scope` of its own tenant's rules: `deny_paths` for rules that block GET or HEAD (a `*` segment is cut to the path before it, `/tenants/*/admin` as `/tenants/`, which every sensor holds; a sensor that reads `*` segments, v0.38.2 or v0.37.2 and later, is sent the written form at claim, from the platform-only `deny_paths_wildcard` that never leaves the platform), `methods: [GET, HEAD]` when a rule there blocks only other methods; nothing when no rule applies. A caller's own `web_scope` is replaced. A failed lookup refuses the job; a nuclei validation or retest with a rule on its host carries it and requires `net.confined@1` (refused with `NO_CONFINED_SENSOR` when no sensor of the organization reports it); a validation or retest of another web tool there is refused (`WEB_SCOPE_UNSUPPORTED`) |
 | Ingest (`markExcluded`) | an endpoint whose method a rule blocks is stored `in_scope = false` with `exclusion_id`: excluded-untested, visible, never targeted |
 
+**URL exclusions** apply to web tools in the same three places
+(`scope.Service.WebTargets`, `scopedom.Exclusion.WebDenyPath`, `CoversSite`):
+
+- An exclusion of a path (`https://app.example.com/admin/*`) is a deny path of
+  every crawl, path discovery, template and web application job on that host, on
+  any port. The path is cut before the first `*`.
+  The confinement rule for nuclei is the same as for a path rule. A refusal
+  names the exclusion.
+- An exclusion of a whole site (`https://app.example.com/*`, `https://app.example.com`,
+  or a pattern with nothing before its first `*`, such as `/*.pdf`) leaves that
+  scheme and port out of the targets of the tools that open sites (HTTP probe,
+  screenshot, web content, crawl, path discovery, templates, web application
+  scan). Without a port it is 80 or 443. Path discovery keeps to the site it is
+  given, so it still gets the other sites of the host. The other tools in the
+  list cannot be kept to one site of a host, so they are not given the host at
+  all. A port scan keeps the host.
+- An HTTP probe takes no deny path. When a path of a target's host is excluded, by
+  a URL or a path exclusion, its job says `follow_redirects: false`. The other
+  hosts of a workflow step get jobs of their own and follow redirects. A pattern
+  without a fixed start is treated the same way by the probe when it covers none
+  of the paths the probe asks for (`/`, `/favicon.ico`, the path of its target);
+  otherwise, or when the pattern cannot be read, the host is left out.
+- No web stage takes a range (`stage.AcceptsKind`). The create guard refuses a job
+  that has one holding an address a URL or path exclusion names
+  (`scopedom.Exclusion.WebHostIn`).
+- An endpoint under a URL exclusion is stored `in_scope = false` with
+  `exclusion_id`, like one under a path rule.
+
+A deny path has no host: it holds for every host of the job. The run's notes
+name the excluded sites that were left out, and the paths that other hosts of
+the run are not asked for either.
+
+The sensor compares deny paths as text: a path is denied when it starts with one,
+and `*` stands only for one whole segment. `/*.pdf` has no form there, so it
+leaves the site out; the run names the exclusion and what to write instead.
+
+The create guard (`scope.WebJobGuard`) refuses a job of any of these tools that
+names a site it must not be given, and sets `follow_redirects` whatever the
+caller sent. The run lists the targets with the exclusion (`other_site`;
+`web_only` for a workflow, whose other steps keep the target). Someone who may
+not see exclusions reads only that part of the host is excluded.
+
 `GET /web-endpoints/stats` counts `excluded_untested`, so "0 findings" on an
 origin with excluded paths is not read as "safe".
 

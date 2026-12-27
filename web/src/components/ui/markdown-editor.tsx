@@ -51,6 +51,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { loadPart } from '@/lib/deployment-skew'
 
 /** Uploads one file and resolves to the markdown that shows or links it. */
 export type MarkdownUploadHandler = (
@@ -443,7 +444,7 @@ export function MarkdownEditor({
             autoFocus={autoFocus}
             spellCheck
             style={{ minHeight: height }}
-            className="block w-full resize-none bg-transparent px-3 py-2 text-base leading-relaxed outline-none sm:text-sm placeholder:text-muted-foreground"
+            className="block w-full resize-none bg-transparent px-3 py-2 text-body leading-relaxed outline-none placeholder:text-muted-foreground"
           />
         ) : (
           <div className="overflow-y-auto px-3 py-2" style={{ minHeight: height, maxHeight }}>
@@ -536,7 +537,7 @@ function ToolbarButton({
 
 // Dynamic import OUTSIDE component to prevent re-creation on every render
 const MDPreview = dynamic(
-  () => import('@uiw/react-md-editor').then((mod) => mod.default.Markdown),
+  () => loadPart(() => import('@uiw/react-md-editor').then((mod) => mod.default.Markdown)),
   { ssr: false }
 )
 
@@ -545,12 +546,23 @@ interface MarkdownPreviewProps {
   className?: string
 }
 
+/**
+ * The renderer's stylesheet names the system's fonts for words and for code.
+ * It is in no cascade layer, so only `!` gets past it. The reset takes the
+ * marks of lists away; they come back without `!`, so the renderer's own rules
+ * for nested and task lists stand.
+ */
+const PREVIEW_LOOK = cn(
+  '[&_.wmde-markdown]:font-sans! [&_.wmde-markdown_:is(code,kbd,pre,samp,tt)]:font-mono!',
+  '[&_.wmde-markdown_ol]:list-decimal [&_.wmde-markdown_ul]:list-disc'
+)
+
 export function MarkdownPreview({ content, className }: MarkdownPreviewProps) {
   const { resolvedTheme } = useTheme()
 
   return (
     <div
-      className={cn('prose prose-sm dark:prose-invert max-w-none', className)}
+      className={cn('prose prose-sm dark:prose-invert max-w-none', PREVIEW_LOOK, className)}
       data-color-mode={resolvedTheme}
     >
       {/* Sanitised before and after rehype-attr. See @/lib/sanitize-markdown. */}

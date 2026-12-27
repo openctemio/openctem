@@ -244,6 +244,12 @@ end of it. Either add the drop migration in the same change, or add the table to
 date passes the test fails again until the drop migration exists. Temporary
 tables (`CREATE TEMP TABLE`) are not counted.
 
+`tests/unit/table_usage_test.go` asks the same of every table: something in the
+product must write it and something must read it. It looks in the SQL of the Go
+code (not tests, the demo seed or tools) and of the functions and views the
+migrations leave. A table that misses one is dropped, put to use, or listed in
+`tableUsageAllowlist` with a reason and an end date.
+
 ## The migration runner: openctem-migrate
 
 [RFC-130](../rfcs/RFC-130-migration-applied-set.md). The migrations image, the

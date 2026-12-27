@@ -44,8 +44,10 @@ import {
   useScopeTargetsApi,
 } from '../api/use-scope-api'
 import type { ApiScopeExclusion, ApiScopeTarget } from '../api/scope-api.types'
+import { changeBlocked, exclusionWaitText } from '../lib/change-access'
 import { scopeErrorMessage } from '../lib/scope-codes'
 import { canApproveEntry, coversText, expiryText, TIER_LABEL } from '../lib/scope-entry'
+import { useCriticalConfirm } from './critical-closures'
 import { scopeTargetTypeLabel } from './scope-target-type'
 import { ScopeSelfApproveDialog } from './scope-self-approve-dialog'
 import { ScopeAttestations } from './scope-attestations'
@@ -61,10 +63,13 @@ export function approversText(entry: ApiScopeTarget, t: Translate = english): st
   const a = entry.approval
   if (!a) return null
   const left = a.remaining ?? 0
-  const needs =
+  const missing =
     left === 1
       ? t('scope.approvers.needs1', 'Needs 1 more approval')
       : t('scope.approvers.needsN', 'Needs {n} more approvals', { n: left })
+  const needs = a.needs_full_access
+    ? `${missing}. ${t('scope.approvers.fullAccess', 'The approver needs access to all assets')}`
+    : missing
   const count = a.eligible_approver_count ?? 0
   if (count === 0) {
     return `${needs}. ${t('scope.approvers.nobody', 'Nobody else in your organization can approve it.')}`
@@ -132,6 +137,9 @@ export function approveBlocker(
   perms: { entries: boolean; exclusions: boolean },
   t: Translate = english
 ): string | null {
+  const reach = changeBlocked(t, c.item)
+  const mayDecide = c.kind === 'entry' ? perms.entries : perms.exclusions
+  if (mayDecide && reach && c.item.created_by?.id !== userId) return reach
   const own = () =>
     t('scope.approvals.blocker.own', 'You requested this; another approver must approve it.')
   if (c.kind === 'entry') {
@@ -216,17 +224,26 @@ export function ScopeApprovals() {
   const [pendingReject, setPendingReject] = useState<PendingChange[] | null>(null)
   // An approval widens (or narrows) what scans may reach, so it asks first.
   const [pendingApprove, setPendingApprove] = useState<PendingChange[] | null>(null)
+  const critical = useCriticalConfirm()
   const meId = user?.id
 
   const decide = async (list: PendingChange[], approve: boolean) => {
     setBusy(true)
+    // One question at a time: an approval may ask about critical findings.
+    setPendingApprove(null)
     let done = 0
     for (const c of list) {
       try {
         if (c.kind === 'entry') {
           await (approve ? approveScopeTarget(c.id) : rejectScopeTarget(c.id))
-        } else {
-          await decideScopeExclusion(c.id, approve)
+        } else if (!approve) {
+          await decideScopeExclusion(c.id, false)
+        } else if (
+          !(await critical.ask(c.item.pattern ?? '', (confirm) =>
+            decideScopeExclusion(c.id, true, confirm)
+          ))
+        ) {
+          continue // it stays in the queue
         }
         done += 1
       } catch (err) {
@@ -238,7 +255,6 @@ export function ScopeApprovals() {
     await invalidateScopeCache()
     setDecided((n) => n + 1)
     setPendingReject(null)
-    setPendingApprove(null)
     setBusy(false)
     if (done > 0)
       toast.success(
@@ -289,7 +305,7 @@ export function ScopeApprovals() {
       const menu: ActionMenuEntry[] = []
       // Already approved by this viewer: the approve waits for someone else,
       // and a rejection stays possible.
-      if (mayDecide && blocker && !mine)
+      if (mayDecide && blocker && !mine && !changeBlocked(t, c.item))
         menu.push({
           id: 'reject',
           label: t('scope.approvals.reject', 'Reject'),
@@ -316,9 +332,11 @@ export function ScopeApprovals() {
         // where it stands instead of showing dead buttons.
         return (
           <span className="text-meta" data-slot="approval-waiting">
-            {mine
-              ? t('scope.approvals.youAsked', 'You asked for this. It waits for an approver.')
-              : t('scope.approvals.waiting', 'Waiting for an approver.')}
+            {!isEntry && c.item.needs_confirm
+              ? exclusionWaitText(t, c.item)
+              : mine
+                ? t('scope.approvals.youAsked', 'You asked for this. It waits for an approver.')
+                : t('scope.approvals.waiting', 'Waiting for an approver.')}
           </span>
         )
       return (
@@ -570,6 +588,7 @@ export function ScopeApprovals() {
           />
         )}
       </ConfirmDialog>
+      {critical.dialog}
       <ConfirmDialog
         open={pendingReject !== null}
         onOpenChange={(o) => !o && setPendingReject(null)}

@@ -42,6 +42,9 @@ const (
 	// ProofHigh: as ProofCritical, and high or P1 findings need the
 	// checklist (or such a retest).
 	ProofHigh ProofToClose = "high"
+	// ProofEvery: as high, and whoever marked a fix applied closes no finding
+	// alone, whatever its severity: another person verifies every fix.
+	ProofEvery ProofToClose = "every"
 )
 
 // ClosureSettings is the organization's closing policy. The platform env
@@ -78,9 +81,9 @@ const ClosureRelaxationDelay = 24 * time.Hour
 // Validate checks the mode and the proof level.
 func (s ClosureSettings) Validate() error {
 	switch s.ProofToClose {
-	case "", ProofNone, ProofCritical, ProofHigh:
+	case "", ProofNone, ProofCritical, ProofHigh, ProofEvery:
 	default:
-		return fmt.Errorf("%w: proof_to_close must be none, critical or high", shared.ErrValidation)
+		return fmt.Errorf("%w: proof_to_close must be none, critical, high or every", shared.ErrValidation)
 	}
 	switch s.Mode {
 	case "", ClosingModeAuto, ClosingModeReview, ClosingModeOff:
@@ -100,6 +103,8 @@ func (s ClosureSettings) EffectiveProofToClose() ProofToClose {
 // proofRank orders the proof levels by how much they ask.
 func proofRank(p ProofToClose) int {
 	switch p {
+	case ProofEvery:
+		return 3
 	case ProofHigh:
 		return 2
 	case ProofCritical:

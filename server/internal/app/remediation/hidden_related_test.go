@@ -15,6 +15,8 @@ import (
 
 type scopeRepoStub struct{ datascope.Repository }
 
+func (scopeRepoStub) MayActNow(context.Context, shared.ID, shared.ID) (bool, error) { return true, nil }
+
 func (scopeRepoStub) HasFullDataRole(context.Context, shared.ID, shared.ID) (bool, error) {
 	return false, nil
 }

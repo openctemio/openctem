@@ -139,6 +139,22 @@ type IdentityProvider struct {
 	createdAt             time.Time
 	updatedAt             time.Time
 	createdBy             string
+	// secretExpiresOn is the day (UTC midnight) the client secret stops
+	// working at the provider, as an administrator entered it; nil: unknown.
+	secretExpiresOn *time.Time
+}
+
+// ClientSecretExpiresOn is the day the client secret expires (nil: unknown).
+// It informs and warns; sign-in never depends on it.
+func (ip *IdentityProvider) ClientSecretExpiresOn() *time.Time { return ip.secretExpiresOn }
+
+// RestoreClientSecretExpiresOn sets the stored day while loading a row.
+func (ip *IdentityProvider) RestoreClientSecretExpiresOn(day time.Time) { ip.secretExpiresOn = &day }
+
+// SetClientSecretExpiresOn sets or clears the day the client secret expires.
+func (ip *IdentityProvider) SetClientSecretExpiresOn(day *time.Time) {
+	ip.secretExpiresOn = day
+	ip.updatedAt = time.Now()
 }
 
 // New creates a new IdentityProvider.

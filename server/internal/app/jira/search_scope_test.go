@@ -118,7 +118,7 @@ func TestFindMarked_TrackerRefusalIsAPlainSentenceNotAnInternalError(t *testing.
 	cause := &httpsec.UpstreamStatusError{Provider: "jira", Status: http.StatusGone}
 	s := NewSyncService(nil, nil, logger.NewNop())
 	m := &IssueMarker{Object: shared.NewID().String(), Kind: MarkerKindFinding, Integration: shared.NewID().String()}
-	_, err := s.findMarked(context.Background(), &failingFinder{err: cause}, m, nil)
+	_, err := s.findMarked(context.Background(), &failingFinder{err: cause}, m, "SEC", nil)
 	var refused *TrackerRefusedError
 	if !errors.As(err, &refused) || errors.Is(err, shared.ErrValidation) || errors.Is(err, shared.ErrInternal) {
 		t.Fatalf("err = %v, want the tracker's refusal, which is neither the person's mistake nor an internal error", err)
@@ -133,7 +133,7 @@ func TestFindMarked_TrackerRefusalIsAPlainSentenceNotAnInternalError(t *testing.
 
 	// A failure that is not the tracker's answer is left as it was.
 	plain := errors.New("database down")
-	_, err = s.findMarked(context.Background(), &failingFinder{err: plain}, m, nil)
+	_, err = s.findMarked(context.Background(), &failingFinder{err: plain}, m, "SEC", nil)
 	var refused2 *TrackerRefusedError
 	if errors.As(err, &refused2) || !errors.Is(err, plain) {
 		t.Fatalf("a non-tracker failure must not be reworded: %v", err)

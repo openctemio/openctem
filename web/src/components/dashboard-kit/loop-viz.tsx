@@ -55,7 +55,7 @@ export function LoopViz({ result }: { result: StagesResult }) {
                 to={s.drill}
                 label={`${name}: ${value}`}
                 className={cn(
-                  'w-fit text-2xl font-semibold leading-none tabular-nums hover:underline',
+                  'w-fit text-figure tabular-nums hover:underline',
                   s.value == null && 'text-muted-foreground'
                 )}
               >

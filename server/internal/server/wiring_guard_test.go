@@ -298,11 +298,15 @@ func TestServices_EachServiceConstructedOnce(t *testing.T) {
 // setter is a feature that silently never runs.
 var optionalServiceSetters = map[string]string{
 	"Module.SetPlatformModules":             "no module is platform-scoped yet; unwired, a platform-scoped module is off for every organization (fail closed) until the installation switch is wired with the first such module",
+	"aiQueue.SetPaused":                     "stores a pause, no collaborator; the AI triage service calls it for an administrator",
+	"AIChecks.SetClock":                     "test seam: replaces the clock; production uses time.Now",
+	"AIChecks.SetSpawn":                     "test seam: runs the small question in step; production uses a goroutine",
 	"VEX.SetClock":                          "test seam: replaces the clock; production uses time.Now",
 	"Outbox.SetClientFactory":               "test seam: replaces the provider client constructor; production uses the client factory",
 	"FeedWatch.SetClock":                    "test seam: replaces the clock; production uses time.Now",
 	"PrivateDestinations.SetApplier":        "test seam: replaces the guard hook; production applies through httpsec.SetConsolePrivateCIDRs",
 	"OutboundProxy.SetApplier":              "test seam: replaces the guard hook; production applies through httpsec.SetRoutes",
+	"PlatformCaptcha.SetSecretChecker":      "test seam: replaces the question to the CAPTCHA service; production asks Turnstile over the guarded client",
 	"OutboundProxy.SetProber":               "test seam: replaces the connection test; production uses httpsec.ProbeRoute",
 	"ScopeNames.SetClock":                   "test seam: replaces the clock; production uses time.Now",
 	"AIAnalysis.SetClock":                   "test seam: replaces the clock; production uses time.Now",
@@ -340,6 +344,7 @@ var optionalServiceSetters = map[string]string{
 	"Vulnerability.SetFindingTags":      "request operation, called by the finding handler",
 	"Sensor.SetBearerKeysAllowed":       "request operation, called by the sensor identity-policy handler",
 	"Sensor.SetKeyBindRequiresApproval": "request operation, called by the sensor identity-policy handler",
+	"Sensor.SetShortInstallAllowed":     "request operation, called by the sensor identity-policy handler",
 	// Real seams left at their defaults on purpose.
 	"ScannerTemplate.SetQuota":            "default quota applies; the override exists for tests and future config",
 	"SensorPairing.SetClock":              "test hook; the service uses time.Now",

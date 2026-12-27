@@ -123,7 +123,7 @@ func serveDocsPage(w http.ResponseWriter, specPath, cacheControl string) {
 		"frame-ancestors 'none'"
 
 	w.Header().Set("Content-Security-Policy", csp)
-	w.Header().Set("Content-Type", "text/page; charset=utf-8")
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", cacheControl)
 	_, _ = w.Write([]byte(page))
 }

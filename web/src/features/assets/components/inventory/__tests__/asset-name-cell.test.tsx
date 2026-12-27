@@ -38,6 +38,13 @@ function cell(a: Asset, onOpen = vi.fn()) {
 }
 
 describe('AssetNameCell', () => {
+  it('says why an asset is out of scope', () => {
+    cell(asset({ name: 'shop.example.com', outOfScope: true, outOfScopeKind: 'archived' }))
+    expect(screen.getByLabelText('Out of scope, archived')).toHaveTextContent('Archived')
+    cell(asset({ name: 'plc.example.com', outOfScopeKind: 'do_not_scan' }))
+    expect(screen.getByText('Do not scan')).toBeInTheDocument()
+  })
+
   it('cuts a long name in the middle, keeping both ends, with the full name as its label', () => {
     const name = 'sha256:9f2c4e1a7b3d8e0f5a6c2b9d4e7f1a3c8b5d0e2f6a9c4b7d1e3f8a5c0b2d6e9f'
     cell(asset({ name, type: 'service' }))
@@ -63,6 +70,21 @@ describe('AssetNameCell', () => {
     await screen.findByRole('button', { name: 'Copied' })
     expect(copied).toContain('api.example.com:443')
     expect(onOpen).not.toHaveBeenCalled()
+  })
+
+  it('a repository shows its path, then its host, and copies both', () => {
+    cell(asset({ name: 'git.example.com/group/acme/shop', type: 'repository' }))
+    const link = screen.getByRole('link', { name: 'git.example.com/group/acme/shop' })
+    expect(link).toHaveTextContent(/^group\/acme\/shop$/)
+    expect(screen.getByText('git.example.com')).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Copy git.example.com/group/acme/shop' })
+    ).toBeInTheDocument()
+  })
+
+  it.each(['shop', 'acme/shop'])('a repository without a host is shown as it is: %s', (name) => {
+    cell(asset({ name, type: 'repository' }))
+    expect(screen.getByRole('link', { name })).toHaveTextContent(name)
   })
 
   it('a certificate shows its subject name, with the asset name below', () => {

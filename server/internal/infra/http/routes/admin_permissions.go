@@ -36,6 +36,9 @@ var adminRoutePermissions = map[string]platformauthz.Permission{
 	"DELETE /api/v1/admin/support/sessions/{session_id}":                     platformauthz.SupportAccess,
 	"DELETE /api/v1/admin/target-mappings/{id}":                              platformauthz.ContentManage,
 	"DELETE /api/v1/admin/tenants/{tenantId}/owner-invitation":               platformauthz.TenantsOwnerBootstrap,
+	"DELETE /api/v1/admin/tenants/{tenantId}/ai-budget":                      platformauthz.TenantsLimitsWrite,
+	"PUT /api/v1/admin/tenants/{tenantId}/ai-budget":                         platformauthz.TenantsLimitsWrite,
+	"GET /api/v1/admin/tenants/{tenantId}/ai-budget":                         platformauthz.TenantsRead,
 	"DELETE /api/v1/admin/tenants/{tenantId}/limits/{key}":                   platformauthz.TenantsLimitsWrite,
 	"DELETE /api/v1/admin/tenants/{tenantId}/modules/{module_id}/deny":       platformauthz.TenantsLimitsWrite,
 	"DELETE /api/v1/admin/tenants/{tenantId}/sso/identity-providers/{id}":    platformauthz.TenantsSSOWrite,
@@ -228,6 +231,8 @@ var adminRoutePermissions = map[string]platformauthz.Permission{
 	"PUT /api/v1/admin/instance-scan-zones/{zone_id}/sensors":                platformauthz.SensorsManage,
 	"PUT /api/v1/admin/platform-idp/":                                        platformauthz.IdentityManage,
 	"PUT /api/v1/admin/settings/ai/":                                         platformauthz.SettingsAIWrite,
+	"DELETE /api/v1/admin/settings/ai/internal":                              platformauthz.SettingsAIWrite,
+	"PUT /api/v1/admin/settings/ai/internal":                                 platformauthz.SettingsAIWrite,
 	"PUT /api/v1/admin/settings/ai/org-policy":                               platformauthz.SettingsAIWrite,
 	"PUT /api/v1/admin/settings/alerts/":                                     platformauthz.SettingsGeneralWrite,
 	"PUT /api/v1/admin/settings/captcha/":                                    platformauthz.SettingsGeneralWrite,
@@ -282,6 +287,7 @@ var adminRoutePermissions = map[string]platformauthz.Permission{
 	// Identity provider sign-in test and set-up.
 	"POST /api/v1/admin/tenants/{tenantId}/sso/identity-provider-tests":          platformauthz.TenantsSSOWrite,
 	"GET /api/v1/admin/tenants/{tenantId}/sso/identity-provider-tests/{test_id}": platformauthz.TenantsSSOWrite,
+	"POST /api/v1/admin/tenants/{tenantId}/sso/entra-directory":                  platformauthz.TenantsSSOWrite,
 }
 
 // consolePermRouter registers console routes with their permission guard.

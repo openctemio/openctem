@@ -54,11 +54,14 @@ import { RunTasksTable } from './run-tasks-table'
 import { RunZoneSplitPanel } from './run-zone-split'
 import { WindowWaits } from '@/features/scan-windows'
 import { RunStageLanes } from './run-stage-lanes'
+import { NamesHidden } from './names-hidden'
+import { RunSelectionFacts } from './selection-notes'
 import { RunTimeline } from './run-timeline'
 import { formatDateTime, formatNumber } from '@/lib/app-locale'
+import { loadPart } from '@/lib/deployment-skew'
 
 // Lazy: the run flow loads only when a workflow run is opened.
-const RunMap = dynamic(() => import('./run-map').then((m) => m.RunMap), {
+const RunMap = dynamic(() => loadPart(() => import('./run-map').then((m) => m.RunMap)), {
   ssr: false,
 })
 
@@ -291,6 +294,11 @@ export function RunDetailSheet({ runId, onOpenChange }: RunDetailSheetProps) {
           <RunLogTab key={run.id} runId={run.id} refreshInterval={runRefreshInterval(run)} />
         ) : (
           <div className="space-y-5">
+            <NamesHidden
+              count={run.names_hidden}
+              text={run.text_hidden}
+              rule={run.selection?.rule}
+            />
             {(run.error_message || (run.status === 'blocked' && blockedReason)) && (
               <DetailCallout
                 tone={runOutcomeCallout(run.status, t).tone}
@@ -394,6 +402,11 @@ export function RunDetailSheet({ runId, onOpenChange }: RunDetailSheetProps) {
                     waiting={run.window_waits?.waiting}
                     nextOpenAt={run.window_waits?.next_open_at}
                   />
+                </DetailSection>
+              )}
+              {run.selection && (
+                <DetailSection title={t('scans.runDetail.targetsChosen')}>
+                  <RunSelectionFacts run={run} />
                 </DetailSection>
               )}
               <DetailSection title={t('scans.runDetail.timeline')}>

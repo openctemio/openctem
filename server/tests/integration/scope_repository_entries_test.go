@@ -23,6 +23,7 @@ func TestScopeRepositoryEntries_DB(t *testing.T) {
 	pdb := &postgres.DB{DB: db}
 	svc := scopeapp.NewService(postgres.NewScopeTargetRepository(pdb), postgres.NewScopeExclusionRepository(pdb),
 		postgres.NewAssetRepository(pdb), logger.NewNop())
+	svc.SetCoverage(nil, unrestrictedScope{})
 	create := func(tenant, pattern string) (*scopedom.Target, error) {
 		return svc.CreateTarget(ctx, scopeapp.CreateTargetInput{TenantID: tenant, TargetType: "repository", Pattern: pattern})
 	}

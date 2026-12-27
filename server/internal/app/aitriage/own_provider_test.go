@@ -91,8 +91,8 @@ func TestAITriage_MonthlyCapAppliesToOwnProvider(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			h := newEgressHarness(t)
 			h.ai.s.Mode, h.ai.s.Provider, h.ai.s.APIKey = mode, tenant.LLMProviderOpenAI, "ciphertext"
-			mem := &memBudget{limit: 1000, used: map[shared.ID]int64{}}
-			h.svc.SetBudgetService(NewBudgetService(mem, BudgetServiceConfig{Enabled: true, DefaultTokensPerMonth: 1000}, logger.NewNop()))
+			mem := &memBudget{limit: 2000, used: map[shared.ID]int64{}}
+			h.svc.SetBudgetService(NewBudgetService(mem, BudgetServiceConfig{Enabled: true, DefaultTokensPerMonth: 2000}, logger.NewNop()))
 			f := h.finding(t, vulnerability.FindingSourceDAST, nil)
 
 			resp, err := h.svc.RequestTriage(ctx, TriageRequest{TenantID: h.tenantID.String(), FindingID: f.ID().String(), TriageType: "manual"})
@@ -112,3 +112,5 @@ func TestAITriage_MonthlyCapAppliesToOwnProvider(t *testing.T) {
 		})
 	}
 }
+
+func (m *memBudget) SetLimit(context.Context, shared.ID, *int64, shared.ID) error { return nil }

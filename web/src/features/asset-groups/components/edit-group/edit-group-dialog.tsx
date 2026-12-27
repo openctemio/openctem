@@ -200,9 +200,7 @@ export function EditGroupDialog({
                 <Pencil className="h-5 w-5 text-primary" />
               </div>
               <div>
-                <DialogTitle className="text-lg">
-                  {t('assetGroups.edit.title', 'Edit asset group')}
-                </DialogTitle>
+                <DialogTitle>{t('assetGroups.edit.title', 'Edit asset group')}</DialogTitle>
                 <DialogDescription className="text-sm">
                   {t('assetGroups.edit.description', 'Update group details and business context')}
                 </DialogDescription>

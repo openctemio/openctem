@@ -119,7 +119,7 @@ function CurrentManifest({ v, now }: { v: SensorManifestVersion; now: number }) 
             <span className="text-xs text-muted-foreground" title={exactTime(v.current_since)}>
               {t('sensors.manifest.currentSince', '{source}, current since {ago}', {
                 source: manifestSourceLabel(v.source, t),
-                ago: agoShort(v.current_since, now),
+                ago: agoShort(v.current_since, now, t),
               })}
             </span>
           </span>
@@ -263,7 +263,7 @@ function History({ versions, now }: { versions: SensorManifestVersion[]; now: nu
           return (
             <li key={v.digest} className="space-y-1 border-s-2 ps-3 text-sm">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <span title={exactTime(v.current_since)}>{agoShort(v.current_since, now)}</span>
+                <span title={exactTime(v.current_since)}>{agoShort(v.current_since, now, t)}</span>
                 <Digest digest={v.digest} />
                 <SensorTag>
                   {v.source === 'sensor'

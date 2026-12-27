@@ -6,7 +6,8 @@ import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
+import { AccountNameField } from '@/components/account-name-field'
+import { PasswordInput } from '@/components/password-input'
 import { Label } from '@/components/ui/label'
 import { useTranslation } from '@/context/i18n-provider'
 import { usePasswordPolicy } from '@/features/auth/api/use-auth-providers'
@@ -65,7 +66,7 @@ export function ChangePasswordGate({ admin }: { admin: AdminIdentity }) {
         adminErrorMessage(
           err,
           t('admin.changePassword.failed', 'The password could not be changed'),
-          t('admin.login.tooMany', 'Too many attempts. Wait a minute and try again.')
+          t
         )
       )
       setBusy(false)
@@ -76,7 +77,7 @@ export function ChangePasswordGate({ admin }: { admin: AdminIdentity }) {
     <div className="flex min-h-svh items-center justify-center px-4 py-8">
       <Card className="w-full max-w-md">
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-xl">
+          <CardTitle className="flex items-center gap-2">
             <KeyRound className="size-5 text-muted-foreground" />
             {t('admin.changePassword.title', 'Change your temporary password')}
           </CardTitle>
@@ -95,13 +96,13 @@ export function ChangePasswordGate({ admin }: { admin: AdminIdentity }) {
                 <AlertDescription>{error}</AlertDescription>
               </Alert>
             )}
+            <AccountNameField email={admin.email} />
             <div className="space-y-2">
               <Label htmlFor="pw-current">
                 {t('admin.changePassword.current', 'Temporary password')}
               </Label>
-              <Input
+              <PasswordInput
                 id="pw-current"
-                type="password"
                 autoComplete="current-password"
                 required
                 value={current}
@@ -110,10 +111,10 @@ export function ChangePasswordGate({ admin }: { admin: AdminIdentity }) {
             </div>
             <div className="space-y-2">
               <Label htmlFor="pw-new">{t('admin.changePassword.new', 'New password')}</Label>
-              <Input
+              <PasswordInput
                 id="pw-new"
-                type="password"
                 autoComplete="new-password"
+                choosing
                 required
                 aria-describedby="pw-new-policy"
                 value={next}
@@ -125,9 +126,8 @@ export function ChangePasswordGate({ admin }: { admin: AdminIdentity }) {
               <Label htmlFor="pw-confirm">
                 {t('admin.changePassword.confirm', 'Confirm new password')}
               </Label>
-              <Input
+              <PasswordInput
                 id="pw-confirm"
-                type="password"
                 autoComplete="new-password"
                 required
                 value={confirm}

@@ -45,11 +45,19 @@ type RunTaskLogLine struct {
 type RunTaskLogsResponse struct {
 	Lines     []RunTaskLogLine `json:"lines"`
 	Truncated bool             `json:"truncated"`
+	// ClosedReason says why a log is not shown: targets_outside_scope, the
+	// task has targets outside the reader's data scope. A log is free text, so
+	// it is shown whole or not at all.
+	ClosedReason string `json:"closed_reason,omitempty" enums:"targets_outside_scope"`
 }
+
+// logClosedOutsideScope is the closed_reason of a task with targets outside
+// the reader's data scope.
+const logClosedOutsideScope = "targets_outside_scope"
 
 // GetRunTaskLogs handles GET /api/v1/scan-runs/{id}/tasks/{task_id}/logs
 // @Summary      A run task's logs
-// @Description  The log lines the sensor sent for one task of the run, oldest first, at most 5000. Kept 14 days. A task that is not in the run (or the run is another organization's) is not found.
+// @Description  The log lines the sensor sent for one task of the run, oldest first, at most 5000. Kept 14 days. A caller with a limited data scope reads it only when every target of the task is in their scope (else closed_reason). A task that is not in the run (or the run is another organization's) is not found.
 // @Tags         Scan workflows
 // @Produce      json
 // @Param        id       path      string  true  "Run ID"
@@ -90,7 +98,20 @@ func (h *ScanWorkflowHandler) GetRunTaskLogs(w http.ResponseWriter, r *http.Requ
 			apierror.InternalServerError("failed to read the task's logs").WriteJSON(w)
 			return
 		}
-		resp.Truncated = page.Truncated
+		reader, err := h.readerNames.limited(r.Context(), tenantID.String())
+		open := true
+		if err == nil && reader != nil {
+			open, err = reader.textOpen(r.Context(), runID.String(), &taskID)
+		}
+		if err != nil {
+			h.logger.Error("failed to check the task's targets", "error", err)
+			apierror.InternalServerError("failed to read the task's logs").WriteJSON(w)
+			return
+		}
+		if !open {
+			page.Lines, resp.ClosedReason = nil, logClosedOutsideScope
+		}
+		resp.Truncated = page.Truncated && open
 		for _, l := range page.Lines {
 			resp.Lines = append(resp.Lines, RunTaskLogLine{TS: l.TS, Level: l.Level, Msg: l.Msg, Source: l.Source, Fields: l.Fields, Attempt: l.Attempt})
 		}

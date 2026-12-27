@@ -7,7 +7,7 @@
  * endpoint, and its count is the total of the list it opens.
  */
 
-import { useCallback, useMemo, type ReactNode } from 'react'
+import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { ArrowRight, CheckCircle2, Info, ListChecks, MoreHorizontal, Timer } from 'lucide-react'
 import Link from '@/components/link'
@@ -28,6 +28,7 @@ import { quickViewHref } from '@/features/findings/lib/quick-views'
 import { startSession, triageHref } from '@/features/findings/lib/triage-session'
 import { MyTasksQueue, useMyTaskCount } from '@/features/remediation-hub/components/my-tasks-queue'
 import { useApprovalQueue, useFindingQueue } from '../api/use-my-work'
+import { OwnedAssetsLinkButton, useOwnedAssetCount } from './owned-assets-link'
 import {
   DUE_SOON_VIEW,
   FINDING_QUEUE_SORT,
@@ -122,6 +123,15 @@ export function MyWorkPage() {
   const approvalTab = isApprovalQueueTab(tab) ? tab : 'requested'
   const approvals = useApprovalQueue(approvalTab, isApprovalQueueTab(tab) ? APPROVAL_PAGE : 1)
   const taskCount = useMyTaskCount(canSeeTasks)
+  // "Assets I own" reads its count only after the page's own content (the
+  // counts and the open queue's rows) has arrived, and stays on after that.
+  const pageSettled =
+    (views.data !== undefined || views.error !== undefined) &&
+    (approvals.data !== undefined || approvals.error !== undefined) &&
+    (!isFindingQueueTab(tab) || findingRows.data !== undefined || findingRows.error !== undefined)
+  const [ownedReady, setOwnedReady] = useState(false)
+  if (pageSettled && !ownedReady) setOwnedReady(true)
+  const ownedCount = useOwnedAssetCount(ownedReady)
 
   const count = (key: string) => viewOf(viewList, key)?.count
   const counts: Record<MyWorkTab, number | undefined> = {
@@ -423,10 +433,13 @@ export function MyWorkPage() {
   return (
     <Main>
       <PageStack>
-        {/* The title alone: what each tab holds is behind the info mark in
-            its toolbar, and the one triage entry is the open queue's
-            "Triage these" (everything new is under its More). */}
-        <PageHeader title={t('myWork.title')} />
+        {/* The title and one link, to the assets the person owns: what each
+            tab holds is behind the info mark in its toolbar, and the one
+            triage entry is the open queue's "Triage these" (everything new
+            is under its More). */}
+        <PageHeader title={t('myWork.title')}>
+          {ownedCount ? <OwnedAssetsLinkButton count={ownedCount} /> : undefined}
+        </PageHeader>
 
         <Tabs value={tab} onValueChange={(v) => setQuery({ tab: v as MyWorkTab })}>
           <TabsList aria-label={t('myWork.tabs.label')}>

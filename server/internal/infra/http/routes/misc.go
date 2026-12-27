@@ -355,6 +355,13 @@ func registerIntegrationRoutes(
 			r.PUT("/ticket-routes", ticketMapping.PutTicketRoutes, middleware.Require(permission.IntegrationsManage), requireStepUpSensitive())
 		}
 
+		// Whether each Jira connection works (static path; must be before
+		// /{id} routes). Without integrations:manage the organization-wide
+		// count and the name of the last ticket are left out.
+		if ticketMapping.HasConnectionStatus() {
+			r.GET("/ticketing-status", ticketMapping.ListTicketingStatus, middleware.Require(permission.IntegrationsRead))
+		}
+
 		// Ticket field and status mapping profiles (static paths; must be
 		// before /{id} routes). Reading is integrations:read; every change is
 		// integrations:manage, and publishing also needs a fresh step-up. A
@@ -411,6 +418,8 @@ func registerIntegrationRoutes(
 		r.POST("/{id}/sync", h.Sync, middleware.Require(permission.IntegrationsManage))
 		r.GET("/{id}/scope-objects", h.ListSourceScope, middleware.Require(permission.IntegrationsRead))
 		r.GET("/{id}/scope-objects/{object_id}", h.GetSourceScopeObject, middleware.Require(permission.IntegrationsRead))
+		// What a held connector syncs may be added to scope from now on.
+		r.POST("/{id}/scope/approve", h.ConfirmConnectorScope, middleware.Require(permission.IntegrationsManage), requireStepUpSensitive())
 		r.POST("/{id}/coverage/reactivate", h.ResumeCoverageRotation, middleware.Require(permission.IntegrationsManage), requireStepUpSensitive())
 		// Scan chosen assets now with a Tenable.sc connector: a scan run, so
 		// scans:write and the scans module, like starting any scan.
@@ -492,6 +501,10 @@ func registerIntegrationRoutes(
 			r.GET("/{id}/ticket-create-policy", ticketMapping.GetCreatePolicy, manage)
 			r.PUT("/{id}/ticket-create-policy", ticketMapping.PutCreatePolicy, manage)
 			r.POST("/{id}/ticket-create-policy/preview", ticketMapping.PreviewCreatePolicy, manage)
+		}
+		// Whether one Jira connection works, line by line.
+		if ticketMapping.HasConnectionStatus() {
+			r.GET("/{id}/ticketing-status", ticketMapping.GetTicketingStatus, middleware.Require(permission.IntegrationsRead))
 		}
 		// Whether findings follow their tickets on this connection, and how
 		// changes arrive from Jira. Turning it on lets ticket moves change
@@ -612,6 +625,7 @@ func registerAPIKeyRoutes(
 	router.Group("/api/v1/api-keys", func(r Router) {
 		r.GET("/", h.List, middleware.Require(permission.APIKeysRead))
 		r.POST("/", h.Create, middleware.Require(permission.APIKeysWrite), requireStepUp(), requireCredentialFactor())
+		r.GET("/reach", h.Reach, middleware.Require(permission.APIKeysWrite))
 		r.GET("/{id}", h.Get, middleware.Require(permission.APIKeysRead))
 		r.DELETE("/{id}", h.Delete, middleware.Require(permission.APIKeysDelete), requireStepUpSensitive())
 		r.POST("/{id}/revoke", h.Revoke, middleware.Require(permission.APIKeysWrite))

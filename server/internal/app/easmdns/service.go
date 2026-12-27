@@ -1,9 +1,14 @@
 // Package easmdns runs EASM's DNS-only checks (RFC-036 P1) for each tenant:
 // dangling DNS (a CNAME or delegation pointing at something that does not
 // exist — the subdomain-takeover precondition) and, in email.go, email
-// security posture. They are passive (tier T0): the platform asks its
-// configured recursive resolver about the tenant's own names and never sends a
+// security posture. They are passive (tier T0): a Collector asks a recursive
+// resolver about the tenant's own names and never sends a
 // packet to the tenant's hosts or to the CNAME targets.
+//
+// Answers first, rules second: a run collects the answers for the due names
+// of one domain at a time (package contract/dnsposture says what is asked),
+// and the checks read them (collected.go). A question that is not among the
+// answers decides nothing.
 //
 // Which names: the tenant's active domain and subdomain assets whose
 // attribution is not "rejected". A name awaiting review is still checked: a
@@ -21,9 +26,12 @@ package easmdns
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/openctemio/contract/dnsposture"
 
 	exposuredom "github.com/openctemio/openctem/server/pkg/domain/exposure"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -77,7 +85,7 @@ type ExposureUpserter interface {
 
 // Service runs the checks.
 type Service struct {
-	dns       Querier
+	dns       Collector
 	store     Store
 	exposures ExposureUpserter
 	logger    *logger.Logger
@@ -91,7 +99,7 @@ type Service struct {
 }
 
 // NewService builds the checks.
-func NewService(dns Querier, store Store, exposures ExposureUpserter, log *logger.Logger) *Service {
+func NewService(dns Collector, store Store, exposures ExposureUpserter, log *logger.Logger) *Service {
 	return &Service{
 		dns: dns, store: store, exposures: exposures,
 		logger:       log.With("service", "easm_dns"),
@@ -119,14 +127,14 @@ type RunResult struct {
 
 // MonitorTenant runs the dangling-DNS check for one tenant.
 func (s *Service) MonitorTenant(ctx context.Context, tenantID shared.ID) (RunResult, error) {
-	return s.run(ctx, tenantID, KindDangling, s.checkDanglingTarget)
+	return s.run(ctx, tenantID, KindDangling, dnsposture.SetDelegation, s.checkDanglingTarget)
 }
 
-// checkFunc checks one target. found are the events to raise; clear are the
+// checkFunc checks one target against the answers of q. found are the events to raise; clear are the
 // fingerprints of events that must not be open for this target any more.
-type checkFunc func(ctx context.Context, tenantID shared.ID, t Target) (outcome string, found []*exposuredom.ExposureEvent, clear []string, err error)
+type checkFunc func(ctx context.Context, q Querier, tenantID shared.ID, t Target) (outcome string, found []*exposuredom.ExposureEvent, clear []string, err error)
 
-func (s *Service) run(ctx context.Context, tenantID shared.ID, kind string, check checkFunc) (RunResult, error) {
+func (s *Service) run(ctx context.Context, tenantID shared.ID, kind string, set dnsposture.Set, check checkFunc) (RunResult, error) {
 	var res RunResult
 	if s == nil || s.dns == nil || s.store == nil || s.exposures == nil {
 		return res, nil
@@ -154,9 +162,10 @@ func (s *Service) run(ctx context.Context, tenantID shared.ID, kind string, chec
 		return res, fmt.Errorf("list %s targets: %w", kind, err)
 	}
 
-	var raise []*exposuredom.ExposureEvent
-	var raisedFPs, clearFPs []string
-	for _, t := range targets {
+	var v verdicts
+	left, silent := 0, 0
+jobs:
+	for _, j := range jobsOf(targets, set) {
 		if err := ctx.Err(); err != nil {
 			return res, err
 		}
@@ -165,46 +174,41 @@ func (s *Service) run(ctx context.Context, tenantID shared.ID, kind string, chec
 				"tenant_id", tenantID.String(), "check", kind)
 			break
 		}
-		outcome, found, clear, err := check(ctx, tenantID, t)
-		res.Checked++
-		errText := ""
+		n, err := s.runJob(ctx, tenantID, kind, set, j, check, &res, &v)
+		switch {
+		case waitsFor(err, WaitNoAnswer) && silent == 0:
+			silent++ // this domain only, or the sensor: the next one tells
+			continue
+		case IsWaiting(err):
+			s.logger.Warn("easm dns: the checks wait; the names that are left stay due",
+				"tenant_id", tenantID.String(), "check", kind, "error", err)
+		case err != nil:
+			return res, err
+		}
 		if err != nil {
-			errText = truncate(err.Error(), 300)
+			break jobs
 		}
-		if outcome == OutcomeUnknown {
-			// Nothing concluded: neither raise nor resolve.
-			res.Unknown++
-		} else {
-			for _, ev := range found {
-				raise = append(raise, ev)
-				raisedFPs = append(raisedFPs, ev.Fingerprint())
-			}
-			clearFPs = append(clearFPs, clear...)
-		}
-		var saveErr error
-		if t.AssetID.IsZero() {
-			saveErr = s.store.SaveNameState(ctx, tenantID, t.Name, kind, outcome, errText, s.now())
-		} else {
-			saveErr = s.store.SaveState(ctx, tenantID, t.AssetID, kind, outcome, errText, s.now())
-		}
-		if err := saveErr; err != nil {
-			s.logger.Warn("easm dns: failed to save state", "tenant_id", tenantID.String(), "error", err)
-		}
+		silent = 0
+		left += n
+	}
+	if left > 0 {
+		s.logger.Warn("easm dns: names a collection did not reach go first next run",
+			"tenant_id", tenantID.String(), "check", kind, "names", left)
 	}
 
-	if len(raise) > 0 {
-		if err := s.exposures.BulkUpsert(ctx, raise); err != nil {
+	if len(v.raise) > 0 {
+		if err := s.exposures.BulkUpsert(ctx, v.raise); err != nil {
 			return res, fmt.Errorf("upsert %s exposures: %w", kind, err)
 		}
-		res.Found = len(raise)
-		n, err := s.store.ReopenAuto(ctx, tenantID, Source, raisedFPs, AutoResolveNote)
+		res.Found = len(v.raise)
+		n, err := s.store.ReopenAuto(ctx, tenantID, Source, v.raised, AutoResolveNote)
 		if err != nil {
 			return res, err
 		}
 		res.Reopened = n
 	}
-	if len(clearFPs) > 0 {
-		n, err := s.store.ResolveAuto(ctx, tenantID, Source, clearFPs, AutoResolveNote)
+	if len(v.clear) > 0 {
+		n, err := s.store.ResolveAuto(ctx, tenantID, Source, v.clear, AutoResolveNote)
 		if err != nil {
 			return res, err
 		}
@@ -215,10 +219,99 @@ func (s *Service) run(ctx context.Context, tenantID shared.ID, kind string, chec
 	return res, nil
 }
 
-func (s *Service) checkDanglingTarget(ctx context.Context, tenantID shared.ID, t Target) (string, []*exposuredom.ExposureEvent, []string, error) {
-	d, err := checkDangling(ctx, s.dns, t.Name)
+// verdicts are the exposures one run raises and clears.
+type verdicts struct {
+	raise         []*exposuredom.ExposureEvent
+	raised, clear []string
+}
+
+// runJob collects the answers of one job, judges its targets and saves what
+// became of each. It returns how many targets the collection did not reach:
+// they are not marked as checked. A WaitingError means nothing was collected;
+// the targets are marked only when the sensor gave no answer in time, so that
+// one domain cannot stand at the head of the line for ever.
+func (s *Service) runJob(ctx context.Context, tenantID shared.ID, kind string, set dnsposture.Set, j job, check checkFunc,
+	res *RunResult, v *verdicts,
+) (int, error) {
+	var out dnsposture.Output
+	var failed error
+	if j.domain != "" {
+		out, failed = s.dns.Collect(ctx, tenantID, j.input(set))
+		if err := ctx.Err(); err != nil {
+			return 0, err
+		}
+		if IsWaiting(failed) && !waitsFor(failed, WaitNoAnswer) {
+			return 0, failed
+		}
+	}
+	whole := j.domain == "" || failed != nil || out.Complete(set)
+	answers := newCollectedAnswers(out)
+	left := 0
+	for _, t := range j.targets {
+		if !whole && !answers.reached(askedName(t.Name)) {
+			left++
+			continue
+		}
+		answers.missed = false
+		outcome, found, clear, err := check(ctx, answers, tenantID, t)
+		if !whole && answers.missed {
+			// The collection ended in the middle of this name.
+			outcome, found, clear = OutcomeUnknown, nil, nil
+			if err == nil {
+				err = errNotCollected
+			}
+		}
+		if failed != nil && Undecided(outcome) {
+			err = failed
+			if errors.Is(failed, ErrInternalDomain) {
+				outcome, err = OutcomeInternalDomain, nil // the outcome says it
+			}
+		}
+		res.Checked++
+		if Undecided(outcome) {
+			// Nothing concluded: neither raise nor resolve.
+			res.Unknown++
+		} else {
+			for _, ev := range found {
+				v.raise = append(v.raise, ev)
+				v.raised = append(v.raised, ev.Fingerprint())
+			}
+			v.clear = append(v.clear, clear...)
+		}
+		s.saveState(ctx, tenantID, kind, t, outcome, err)
+	}
+	if IsWaiting(failed) {
+		return left, failed
+	}
+	return left, nil
+}
+
+func (s *Service) saveState(ctx context.Context, tenantID shared.ID, kind string, t Target, outcome string, checkErr error) {
+	errText := ""
+	if checkErr != nil {
+		errText = truncate(checkErr.Error(), 300)
+	}
+	var err error
+	if t.AssetID.IsZero() {
+		err = s.store.SaveNameState(ctx, tenantID, t.Name, kind, outcome, errText, s.now())
+	} else {
+		err = s.store.SaveState(ctx, tenantID, t.AssetID, kind, outcome, errText, s.now())
+	}
+	if err != nil {
+		s.logger.Warn("easm dns: failed to save state", "tenant_id", tenantID.String(), "error", err)
+	}
+}
+
+func (s *Service) checkDanglingTarget(ctx context.Context, q Querier, tenantID shared.ID, t Target) (string, []*exposuredom.ExposureEvent, []string, error) {
+	d, err := checkDangling(ctx, q, askedName(t.Name))
 	if err != nil || d.Outcome == OutcomeUnknown {
 		return OutcomeUnknown, nil, nil, err
+	}
+	if d.Outcome == OutcomePrivateServer || d.Outcome == OutcomeExcluded {
+		if d.Reason != "" { // the name servers it is about
+			err = errors.New(d.Reason)
+		}
+		return d.Outcome, nil, nil, err
 	}
 	if d.Outcome == OutcomeDanglingCNAME {
 		d.ResponseClass = ClassNXDomainTarget

@@ -36,6 +36,8 @@ export interface RetirePreview {
   archive_by_severity: Record<string, number>
   critical_or_kev: number
   with_sla: number
+  /** Of `archive`: kept open by a person. */
+  kept_open?: number
   corroborated: number
   kept_engaged: number
   kept_in_progress: number

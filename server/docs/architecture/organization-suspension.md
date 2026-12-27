@@ -66,7 +66,8 @@ suspended" (`organization_status_repository.go`).
 - **Status probing.** The gate runs after the credential is verified: an
   unauthenticated caller, a bad webhook signature or an unverified CI token
   learns nothing about an organization's status. Members see only the fixed
-  message "This organization is suspended — contact support"; the reason is
+  message (`tenant.MessageOrganizationSuspended`: ask an owner; an owner asks
+  support); the reason is
   for platform administrators.
 - **A stale save lifts a block.** The user repository's `Update` keeps
   `status = 'suspended'` whatever the entity says (a sign-in stamp or profile
@@ -121,7 +122,9 @@ A suspended organization's scheduled work is skipped, not deleted:
   or offline, no `sensor.disconnected` entry); it watches them again once the
   suspension is lifted. Shared sensors are always watched.
 
-After the suspension is lifted, overdue schedules run on their next tick.
+After the suspension is lifted (`tenants.active_since`), a scheduled scan that is
+less than one interval late runs on the next tick; older occurrences are recorded
+as missed.
 
 ## Account block
 

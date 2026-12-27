@@ -3,10 +3,12 @@ package assetfreshness
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/scan"
+	"github.com/openctemio/openctem/server/internal/app/scope"
 	assetdom "github.com/openctemio/openctem/server/pkg/domain/asset"
 	freshdom "github.com/openctemio/openctem/server/pkg/domain/assetfreshness"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -51,6 +53,10 @@ func (f *fakeRequests) Settle(_ context.Context, _ shared.ID, ids []shared.ID, o
 			f.runs[id] = *run
 		}
 	}
+	return nil
+}
+func (f *fakeRequests) Reopen(_ context.Context, _ shared.ID, ids []shared.ID) error {
+	f.pending = append(f.pending, ids...)
 	return nil
 }
 func (f *fakeRequests) Get(context.Context, shared.ID, shared.ID) (*freshdom.Request, error) {
@@ -216,5 +222,24 @@ func TestEnricher_RequestAssetsOnlyProfiledTypes(t *testing.T) {
 	e.RequestAssets(context.Background(), shared.NewID(), []*assetdom.Asset{sub, repo, nil}, freshdom.ReasonNewAsset)
 	if len(reqs.requested) != 1 || reqs.requested[0] != sub.ID() {
 		t.Fatalf("requested %v", reqs.requested)
+	}
+}
+
+// A scope check that could not be made says nothing about the assets: their
+// requests wait for the next tick, and are served then.
+func TestEnricher_WaitsForTheScopeCheck(t *testing.T) {
+	as := fakeAssets{}
+	id := seed(t, as, "a.example.com", assetdom.AssetTypeSubdomain)
+	reqs := &fakeRequests{pending: []shared.ID{id}}
+	st := &fakeStarter{err: fmt.Errorf("targets not checked: %w", scope.ErrDerivedUnavailable)}
+	e := NewEnricher(reqs, as, fakeSettings{}, st, EnricherConfig{}, logger.NewNop())
+	_, _ = e.Run(context.Background())
+	if len(reqs.settled) != 0 || len(reqs.pending) != 1 {
+		t.Fatalf("settled %v, pending %v", reqs.settled, reqs.pending)
+	}
+	st.err = nil
+	_, _ = e.Run(context.Background())
+	if got := reqs.settled[freshdom.OutcomeDispatched]; len(got) != 1 || got[0] != id {
+		t.Fatalf("dispatched = %v", got)
 	}
 }

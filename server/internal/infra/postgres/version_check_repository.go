@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/versioncheck"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/releasefeed"
 )
 
@@ -68,7 +69,8 @@ func scannedTime(t sql.NullTime) *time.Time {
 }
 
 // ClaimDue creates the row when absent (first check at first), then moves a
-// due check to next. Exactly one caller wins a due check.
+// due check to next. Exactly one caller wins a due check. After a check stamped
+// in the future (the clock ran ahead and was set back) the next one is due.
 func (r *VersionCheckRepository) ClaimDue(ctx context.Context, now, first, next time.Time) (bool, error) {
 	if _, err := r.db.ExecContext(ctx,
 		`INSERT INTO version_check_state (id, next_check_at) VALUES (1, $1) ON CONFLICT (id) DO NOTHING`, first); err != nil {
@@ -76,7 +78,7 @@ func (r *VersionCheckRepository) ClaimDue(ctx context.Context, now, first, next 
 	}
 	res, err := r.db.ExecContext(ctx, `
 		UPDATE version_check_state SET next_check_at = $2, last_attempt_at = $1
-		WHERE id = 1 AND next_check_at <= $1`, now, next)
+		WHERE id = 1 AND (next_check_at <= $1 OR last_attempt_at > $1 + $3::interval)`, now, next, pgSeconds(shared.ClockTolerance))
 	if err != nil {
 		return false, fmt.Errorf("claim version check: %w", err)
 	}

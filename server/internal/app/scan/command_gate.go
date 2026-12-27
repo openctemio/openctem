@@ -15,6 +15,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/attribution"
 	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/onetarget"
 	"github.com/openctemio/openctem/server/pkg/validator"
 )
 
@@ -222,10 +223,14 @@ func commandTargets(payload json.RawMessage) (map[string]any, []string, error) {
 	seen := make(map[string]bool, len(raw))
 	targets := make([]string, 0, len(raw))
 	for _, t := range raw {
-		t = strings.TrimSpace(t)
-		if t == "" {
+		if t = strings.TrimSpace(t); t == "" {
 			return nil, nil, refused("empty target")
 		}
+		one, err := onetarget.Of(t)
+		if err != nil {
+			return nil, nil, refused(err.Error())
+		}
+		t = one
 		if seen[strings.ToLower(t)] {
 			continue
 		}
@@ -253,10 +258,18 @@ func (s *Service) refuseExcluded(ctx context.Context, tenantID shared.ID, target
 	if err != nil {
 		return fmt.Errorf("scope exclusion check failed, scan command not created: %w", err)
 	}
+	byName, err := s.excludedByName(ctx, tenantID, targets)
+	if err != nil {
+		return err
+	}
 	var names []string
 	for _, c := range candidates {
-		if excluded[c.ID] {
-			names = append(names, c.Values[0])
+		t := c.Values[0]
+		switch refs := byName[t]; {
+		case excluded[c.ID]:
+			names = append(names, t)
+		case len(refs) > 0:
+			names = append(names, fmt.Sprintf("%s (%s)", t, refs[0].ResolvedText()))
 		}
 	}
 	if len(names) > 0 {

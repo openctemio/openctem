@@ -372,7 +372,7 @@ func (m *sensorSvcMockRepo) ListLivenessCandidates(_ context.Context) (time.Time
 	}
 	var out []sensor.LivenessCandidate
 	for _, a := range m.sensors {
-		if a.Health.IsLive() {
+		if a.Health.IsLive() || a.Health == sensor.SensorHealthError {
 			out = append(out, sensor.LivenessCandidate{ID: a.ID, TenantID: a.TenantID, Health: a.Health, Deadline: a.HeartbeatDeadline()})
 		}
 	}
@@ -387,7 +387,8 @@ func (m *sensorSvcMockRepo) ApplyLiveness(_ context.Context, h sensor.SensorHeal
 	var moved []shared.ID
 	for _, c := range cands {
 		a, ok := m.sensors[c.ID.String()]
-		if !ok || !a.Health.IsLive() || a.Health == h {
+		watched := ok && (a.Health.IsLive() || a.Health == sensor.SensorHealthError)
+		if !watched || a.Health == h {
 			continue
 		}
 		if (a.LastSeenAt == nil) != (c.Deadline.LastSeenAt == nil) ||
@@ -1748,96 +1749,6 @@ func TestSensorService_RevokeSensor_RepoError(t *testing.T) {
 	repo.updateErr = errors.New("update failed")
 
 	_, err := svc.RevokeSensor(context.Background(), tenantID.String(), a.ID.String(), "test", nil)
-	if err == nil {
-		t.Fatal("expected error when repo.Update fails")
-	}
-}
-
-// ============================================================================
-// Tests: Heartbeat
-// ============================================================================
-
-func TestSensorService_Heartbeat_Success(t *testing.T) {
-	repo := newSensorSvcMockRepo()
-	svc := newSensorSvcTestService(repo)
-	tenantID := shared.NewID()
-	a := repo.seedSensor(tenantID, "sensor-1", sensor.SensorTypeWorker)
-
-	err := svc.Heartbeat(context.Background(), sensorapp.SensorHeartbeatInput{
-		SensorID:  a.ID,
-		Status:    "online",
-		Message:   "all good",
-		Version:   "2.0.0",
-		Hostname:  "node-42",
-		IPAddress: "192.168.1.100",
-	})
-	if err != nil {
-		t.Fatalf("expected no error, got %v", err)
-	}
-
-	updated := repo.sensors[a.ID.String()]
-	if updated.Health != sensor.SensorHealthOnline {
-		t.Errorf("expected health 'online', got %q", updated.Health)
-	}
-	if updated.Version != "2.0.0" {
-		t.Errorf("expected version '2.0.0', got %q", updated.Version)
-	}
-	if updated.Hostname != "node-42" {
-		t.Errorf("expected hostname 'node-42', got %q", updated.Hostname)
-	}
-	if updated.IPAddress.String() != "192.168.1.100" {
-		t.Errorf("expected IP '192.168.1.100', got %q", updated.IPAddress)
-	}
-	if updated.StatusMessage != "all good" {
-		t.Errorf("expected status message 'all good', got %q", updated.StatusMessage)
-	}
-	if updated.LastSeenAt == nil {
-		t.Error("expected LastSeenAt to be set")
-	}
-}
-
-func TestSensorService_Heartbeat_MinimalInput(t *testing.T) {
-	repo := newSensorSvcMockRepo()
-	svc := newSensorSvcTestService(repo)
-	tenantID := shared.NewID()
-	a := repo.seedSensor(tenantID, "sensor-1", sensor.SensorTypeWorker)
-
-	err := svc.Heartbeat(context.Background(), sensorapp.SensorHeartbeatInput{
-		SensorID: a.ID,
-	})
-	if err != nil {
-		t.Fatalf("expected no error, got %v", err)
-	}
-
-	updated := repo.sensors[a.ID.String()]
-	if updated.Health != sensor.SensorHealthOnline {
-		t.Errorf("expected health 'online' after heartbeat, got %q", updated.Health)
-	}
-}
-
-func TestSensorService_Heartbeat_NotFound(t *testing.T) {
-	repo := newSensorSvcMockRepo()
-	svc := newSensorSvcTestService(repo)
-
-	err := svc.Heartbeat(context.Background(), sensorapp.SensorHeartbeatInput{
-		SensorID: shared.NewID(),
-	})
-	if err == nil {
-		t.Fatal("expected error for non-existent sensor")
-	}
-}
-
-func TestSensorService_Heartbeat_UpdateError(t *testing.T) {
-	repo := newSensorSvcMockRepo()
-	svc := newSensorSvcTestService(repo)
-	tenantID := shared.NewID()
-	a := repo.seedSensor(tenantID, "sensor-1", sensor.SensorTypeWorker)
-	repo.updateErr = errors.New("update failed")
-
-	err := svc.Heartbeat(context.Background(), sensorapp.SensorHeartbeatInput{
-		SensorID: a.ID,
-		Version:  "1.0.0",
-	})
 	if err == nil {
 		t.Fatal("expected error when repo.Update fails")
 	}

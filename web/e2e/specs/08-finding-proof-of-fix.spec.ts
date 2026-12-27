@@ -1,5 +1,6 @@
 import type { Page, Route } from '@playwright/test'
 import { test, expect } from '../fixtures/authenticated-page'
+import { isFindingsList } from '../helpers/findings-list'
 
 /**
  * The finding page's Proof of fix block: one row per way to prove the fix,
@@ -131,7 +132,7 @@ async function answer(
 }
 
 async function openFinding(page: Page): Promise<string | null> {
-  const res = page.waitForResponse((r) => /\/api\/v1\/findings\?/.test(r.url()) && r.ok(), {
+  const res = page.waitForResponse((r) => isFindingsList(r.url()) && r.ok(), {
     timeout: 60_000,
   })
   await page.goto('/findings')

@@ -22,7 +22,7 @@ import { isRequestId } from '../api/consent'
  * application run it once within five minutes.
  */
 export function ConfirmView({ id }: { id: string | null }) {
-  const { t } = useTranslation()
+  const { t, locale } = useTranslation()
   const { currentTenant } = useTenant()
   const [item, setItem] = useState<McpConfirmation | null | undefined>(undefined)
   const [busy, setBusy] = useState(false)
@@ -116,6 +116,7 @@ export function ConfirmView({ id }: { id: string | null }) {
     )
   }
   const open = item.status === 'pending' && !item.expired
+  const action = commentAction(item, t, locale)
 
   return (
     <EntryCard>
@@ -132,13 +133,22 @@ export function ConfirmView({ id }: { id: string | null }) {
           }
         )}
       />
-      <ConfirmSummary item={item} />
-      <EntryBanner tone="warn">
-        {t(
-          'mcp.confirm.warning',
-          'Only confirm if you asked the application to do this. An application can be tricked by content it reads.'
-        )}
-      </EntryBanner>
+      {action ? <CommentSummary {...action} /> : <pre className={PRE}>{item.summary}</pre>}
+      {action || !open ? (
+        <EntryBanner tone="warn">
+          {t(
+            'mcp.confirm.warning',
+            'Only confirm if you asked the application to do this. An application can be tricked by content it reads.'
+          )}
+        </EntryBanner>
+      ) : (
+        <EntryBanner tone="danger" role="alert">
+          {t(
+            'mcp.confirm.notShown',
+            'This page cannot show the change in full, so it cannot be confirmed here. Refuse it, or let it expire.'
+          )}
+        </EntryBanner>
+      )}
       {!open && (
         <EntryBanner tone="danger" role="alert">
           {item.expired
@@ -155,10 +165,12 @@ export function ConfirmView({ id }: { id: string | null }) {
         <Button variant="outline" disabled={busy || !open} onClick={() => void decide(false)}>
           {t('mcp.confirm.refuse', 'Refuse')}
         </Button>
-        <Button variant="signal" disabled={busy || !open} onClick={() => void decide(true)}>
-          {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}
-          {t('mcp.confirm.confirm', 'Confirm')}
-        </Button>
+        {action && (
+          <Button variant="signal" disabled={busy || !open} onClick={() => void decide(true)}>
+            {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}
+            {t('mcp.confirm.confirm', 'Confirm')}
+          </Button>
+        )}
       </EntryActions>
     </EntryCard>
   )
@@ -199,40 +211,56 @@ const MAX_COMMENT_DISPLAY_CHARS = 8000
 const PRE =
   'bg-surface-sunken text-dense max-h-96 overflow-auto rounded-md p-3 break-words whitespace-pre-wrap'
 
+interface CommentAction {
+  lead: string
+  content: string
+  clientVisible?: boolean
+}
+
+type Translate = ReturnType<typeof useTranslation>['t']
+
+const COMMENT_FIELDS = ['finding', 'severity', 'content', 'client_visible']
+
 /**
- * What the application asks to do. A summary with a known code is worded in
- * the reader's language, with the application's own text and the client
- * visibility as separate fields: text the application wrote can never pass
- * for the visibility line. The comment keeps its line breaks, and bidi,
- * zero-width and other control characters are shown as visible escapes, never
- * applied (toDisplayBlock), so it reads exactly as it is stored. Otherwise the
- * server's English summary is shown.
+ * What the application asks to do, in the reader's language, or null when the
+ * page does not know the code or one of its values. Then only the server's
+ * English text can be shown, in which a line the application wrote looks like
+ * a line of the server, so the page does not offer Confirm.
  */
-function ConfirmSummary({ item }: { item: McpConfirmation }) {
-  const { t, locale } = useTranslation()
+function commentAction(item: McpConfirmation, t: Translate, locale: string): CommentAction | null {
   const p = item.summary_params ?? {}
-  const known =
-    item.summary_code === 'mcp.add_finding_comment' &&
-    typeof p.content === 'string' &&
-    typeof p.finding === 'string' &&
-    typeof p.severity === 'string' &&
-    (p.client_visible === undefined || typeof p.client_visible === 'boolean')
-  const msg = known
-    ? messageOf(item.summary_code, { finding: p.finding, severity: p.severity })
-    : undefined
+  if (
+    item.summary_code !== 'mcp.add_finding_comment' ||
+    typeof p.content !== 'string' ||
+    typeof p.finding !== 'string' ||
+    typeof p.severity !== 'string' ||
+    (p.client_visible !== undefined && typeof p.client_visible !== 'boolean') ||
+    Object.keys(p).some((k) => !COMMENT_FIELDS.includes(k))
+  )
+    return null
+  const msg = messageOf(item.summary_code, { finding: p.finding, severity: p.severity })
   const lead = msg && hasServerText(t, locale, msg) ? serverText(t, locale, msg, '') : ''
-  if (!known || !lead) {
-    return <pre className={PRE}>{item.summary}</pre>
-  }
+  return lead ? { lead, content: p.content, clientVisible: p.client_visible } : null
+}
+
+/**
+ * The application's own text and the client visibility are separate fields:
+ * text the application wrote can never pass for the visibility line. The
+ * comment keeps its line breaks, and bidi, zero-width and other control
+ * characters are shown as visible escapes, never applied (toDisplayBlock), so
+ * it reads exactly as it is stored.
+ */
+function CommentSummary({ lead, content, clientVisible }: CommentAction) {
+  const { t } = useTranslation()
   return (
     <div className="space-y-2" data-slot="mcp-confirm-summary">
       <p className="text-sm break-words">{lead}</p>
       <pre className={PRE} translate="no" aria-label={t('serverText.mcp.comment_label', 'Comment')}>
-        {toDisplayBlock(p.content, MAX_COMMENT_DISPLAY_CHARS)}
+        {toDisplayBlock(content, MAX_COMMENT_DISPLAY_CHARS)}
       </pre>
-      {typeof p.client_visible === 'boolean' && (
+      {clientVisible !== undefined && (
         <p className="text-sm font-medium" data-slot="mcp-confirm-visibility">
-          {p.client_visible
+          {clientVisible
             ? t('serverText.mcp.client_visible.yes', "Visible to the campaign's client: yes")
             : t(
                 'serverText.mcp.client_visible.no',

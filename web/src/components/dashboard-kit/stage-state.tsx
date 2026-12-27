@@ -71,10 +71,17 @@ export function ActHere({
   label,
   className,
   inline = false,
+  floating,
 }: {
   label?: string
   className?: string
   inline?: boolean
+  /**
+   * Out of the flow: a one-line pill centred on the top edge of its stage
+   * (the value says where it aligns, so it stays inside the card). It adds no
+   * height to the row, with or without a label.
+   */
+  floating?: string
 }) {
   const { t } = useTranslation()
   return (
@@ -82,6 +89,8 @@ export function ActHere({
       className={cn(
         'inline-flex w-fit max-w-full items-center gap-1.5 text-xs font-medium',
         !inline && 'rounded-full border px-2 py-0.5',
+        floating &&
+          `absolute top-0 -translate-y-1/2 max-w-none whitespace-nowrap bg-card ${floating}`,
         className
       )}
       data-testid="stage-act-here"

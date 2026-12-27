@@ -87,7 +87,7 @@ func TestExposureFlow_OrganizationRead(t *testing.T) {
 	if !f.Since.Equal(since) || !facts.since.Equal(since) {
 		t.Errorf("since %v (facts %v), want %v", f.Since, facts.since, since)
 	}
-	if f.Fixed.Drill != "/findings?resolved_at_gte="+url.QueryEscape("2026-09-26T00:00:00Z")+"&status=resolved" {
+	if f.Fixed.Drill != "/findings?resolved_at_gte="+url.QueryEscape("2026-09-26T00:00:00Z")+"&state=fixed" {
 		t.Errorf("fixed drill %s", f.Fixed.Drill)
 	}
 	if f.InProgress.Drill != "/findings?status=in_progress" {
@@ -313,7 +313,7 @@ func TestIntake_KindsInstancesAndWorstHealth(t *testing.T) {
 	if sub.Health != HealthStale || sub.Assets != 50 {
 		t.Errorf("subfinder health %s assets %d, want stale 50", sub.Health, sub.Assets)
 	}
-	if len(nuc.Instances) != 2 || nuc.Instances[0].SensorHref != "/sensors/11111111-1111-1111-1111-111111111111" ||
+	if len(nuc.Instances) != 2 || nuc.Instances[0].SensorHref != "/sensors?sensor=11111111-1111-1111-1111-111111111111" ||
 		nuc.Instances[1].SensorHref != "" || nuc.Instances[1].Health != HealthFailed {
 		t.Errorf("nuclei instances %+v", nuc.Instances)
 	}

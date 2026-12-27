@@ -45,13 +45,13 @@ export function keyExpiry(expiresAt: string | null | undefined, now: number): Ke
 export { formatBytes }
 
 /** "5m ago", "just now"; "—" for an unreadable time. */
-export function agoShort(iso: string, now: number, tr?: Tr): string {
+export function agoShort(iso: string, now: number, tr: Tr): string {
   const at = new Date(iso).getTime()
   // A time before the product existed is bad data, not a long age.
   if (Number.isNaN(at) || at < Date.UTC(2000, 0, 1)) return '—'
-  if (at >= now - 1000) return tr ? tr('sensors.time.justNow') : 'just now'
+  if (at >= now - 1000) return tr('sensors.time.justNow', 'just now')
   const duration = formatDurationShort((now - at) / 1000)
-  return tr ? tr('sensors.time.ago', undefined, { duration }) : `${duration} ago`
+  return tr('sensors.time.ago', '{duration} ago', { duration })
 }
 
 /** The local date and time of an RFC 3339 time, for a tooltip. */

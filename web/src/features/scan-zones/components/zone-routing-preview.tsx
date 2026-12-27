@@ -14,6 +14,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
 import { SCAN_WINDOW_NEVER_OPENS, WindowWaits } from '@/features/scan-windows'
+import { NamesHidden } from '@/features/scans/components/names-hidden'
 import { TargetOutcomes } from '@/features/scans/components/target-outcomes'
 import {
   isSkipWarning,
@@ -211,7 +212,8 @@ export function ZoneRoutingPreview({
             <AlertCircle className="h-4 w-4" />
             <AlertTitle>{t('scans.targetOutcome.wouldNotStart')}</AlertTitle>
             <AlertDescription>
-              <p>{data.error.message}</p>
+              {/* With texts hidden the skip groups below say why. */}
+              {!data.text_hidden && <p>{data.error.message}</p>}
               {scanZoneErrorHint(data.error.code) && <p>{scanZoneErrorHint(data.error.code)}</p>}
             </AlertDescription>
           </Alert>
@@ -223,6 +225,7 @@ export function ZoneRoutingPreview({
         removable={removable}
         onRemove={onRemove}
       />
+      <NamesHidden count={data.names_hidden} text={data.text_hidden} />
 
       {data.zones_enabled && !data.routed && (
         <p className="flex items-start gap-2 text-sm text-muted-foreground">
@@ -269,6 +272,8 @@ interface ScanRoutingSectionProps {
   removable?: (target: string) => boolean
   onRemove?: (targets: string[]) => void
   refusalsListed?: boolean
+  /** Every target is found when the scan runs: there is nothing to preview. */
+  foundAtRun?: boolean
 }
 
 /**
@@ -283,8 +288,10 @@ export function ScanRoutingSection({
   removable,
   onRemove,
   refusalsListed,
+  foundAtRun,
 }: ScanRoutingSectionProps) {
   const { t } = useTranslation()
+  if (foundAtRun && zones.length === 0) return null
   return (
     <section
       aria-labelledby="scan-routing-heading"
@@ -295,15 +302,19 @@ export function ScanRoutingSection({
         <h3 id="scan-routing-heading" className="text-sm font-semibold">
           {t('scans.targetOutcome.title')}
         </h3>
-        <p className="text-xs text-muted-foreground">{t('scans.targetOutcome.subtitle')}</p>
+        {!foundAtRun && (
+          <p className="text-xs text-muted-foreground">{t('scans.targetOutcome.subtitle')}</p>
+        )}
       </div>
       {zones.length > 0 && <ScanZonePicker zones={zones} value={value} onChange={onChange} />}
-      <ZoneRoutingPreview
-        request={request}
-        removable={removable}
-        onRemove={onRemove}
-        refusalsListed={refusalsListed}
-      />
+      {!foundAtRun && (
+        <ZoneRoutingPreview
+          request={request}
+          removable={removable}
+          onRemove={onRemove}
+          refusalsListed={refusalsListed}
+        />
+      )}
     </section>
   )
 }

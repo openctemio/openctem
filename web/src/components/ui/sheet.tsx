@@ -5,6 +5,8 @@ import * as SheetPrimitive from '@radix-ui/react-dialog'
 import { XIcon } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
+import { useHeldClose, useModalUnsavedGuard } from '@/components/ui/unsaved-guard'
+import { closeAutoFocus } from '@/components/ui/focus-return'
 import { useTranslation } from '@/context/i18n-provider'
 import { ignoreToasterInteractions } from '@/components/ui/toaster-guard'
 import { FloatingFocusScope, type TouchTypingSurface } from '@/components/ui/touch-focus'
@@ -57,8 +59,13 @@ const sheetCloseClassName =
 
 function SheetCloseButton({ className }: { className?: string }) {
   const { t } = useTranslation()
+  const close = useHeldClose()
   return (
-    <SheetPrimitive.Close data-slot="sheet-close" className={cn(sheetCloseClassName, className)}>
+    <SheetPrimitive.Close
+      data-slot="sheet-close"
+      onClick={close}
+      className={cn(sheetCloseClassName, className)}
+    >
       <XIcon className="size-5" aria-hidden />
       <span className="sr-only">{t('common.close', 'Close')}</span>
     </SheetPrimitive.Close>
@@ -84,14 +91,22 @@ function SheetContent({
   children,
   side = 'right',
   showCloseButton = true,
+  guardUnsaved = true,
+  onEscapeKeyDown,
   onInteractOutside,
   onOpenAutoFocus,
+  onCloseAutoFocus,
   typingSurface,
   ref,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
   side?: 'top' | 'right' | 'bottom' | 'left'
   showCloseButton?: boolean
+  /**
+   * Closing asks first while a field holds unsaved text (`unsaved-guard`).
+   * false only for a form that asks by itself with `useDiscardPrompt`.
+   */
+  guardUnsaved?: boolean
   /**
    * Its one purpose is typing (`TOUCH_TYPING_SURFACES`): its first field gets
    * focus on open on a touch screen too.
@@ -115,6 +130,7 @@ function SheetContent({
   )
   const layout = useModalLayoutState(closeButton)
   useKeyboardInset(node)
+  const guard = useModalUnsavedGuard(contentRef, guardUnsaved)
   const autoFocus = useOpenAutoFocus(contentRef, 'sheet-body', onOpenAutoFocus, typingSurface)
   return (
     <SheetPortal>
@@ -143,15 +159,27 @@ function SheetContent({
             'data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom inset-x-0 bottom-[var(--modal-kb,0px)] h-auto max-h-[min(calc(100dvh_-_var(--modal-kb,0px)_-_env(safe-area-inset-top)_-_2.5rem),calc(var(--modal-vvh,100dvh)_-_0.5rem))] rounded-t-xl border-t',
           className
         )}
-        onInteractOutside={ignoreToasterInteractions(onInteractOutside)}
+        onEscapeKeyDown={(e) => {
+          onEscapeKeyDown?.(e)
+          guard.hold(e)
+        }}
+        onInteractOutside={(e) => {
+          ignoreToasterInteractions(onInteractOutside)(e)
+          guard.hold(e)
+        }}
         onOpenAutoFocus={autoFocus}
+        onCloseAutoFocus={closeAutoFocus(onCloseAutoFocus)}
         {...props}
       >
-        <ModalLayoutContext.Provider value={layout}>
-          <FloatingFocusScope typingSurface={typingSurface}>{children}</FloatingFocusScope>
-        </ModalLayoutContext.Provider>
-        {showCloseButton && !layout.sections && (
-          <SheetCloseButton className="absolute top-3 right-3" />
+        {guard.wrap(
+          <>
+            <ModalLayoutContext.Provider value={layout}>
+              <FloatingFocusScope typingSurface={typingSurface}>{children}</FloatingFocusScope>
+            </ModalLayoutContext.Provider>
+            {showCloseButton && !layout.sections && (
+              <SheetCloseButton className="absolute top-3 right-3" />
+            )}
+          </>
         )}
       </SheetPrimitive.Content>
     </SheetPortal>
@@ -212,7 +240,7 @@ function SheetTitle({ className, ...props }: React.ComponentProps<typeof SheetPr
   return (
     <SheetPrimitive.Title
       data-slot="sheet-title"
-      className={cn('text-foreground font-semibold', className)}
+      className={cn('text-foreground text-section', className)}
       {...props}
     />
   )

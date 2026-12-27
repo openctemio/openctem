@@ -563,7 +563,7 @@ function FlowChart({ result, scope }: { result: FlowResult; scope?: 'organizatio
               />
               {c.key}
             </span>{' '}
-            <span className="text-base font-semibold tabular-nums leading-tight">{n(c.value)}</span>
+            <span className="tabular-nums text-section">{n(c.value)}</span>
           </FlowLink>
         )
       })}
@@ -650,10 +650,7 @@ function FlowChart({ result, scope }: { result: FlowResult; scope?: 'organizatio
             <span className="text-xs font-medium text-muted-foreground">
               {t('dashboardKit.flow.funnel.actionable', 'Actionable now')}
             </span>{' '}
-            <span
-              className="text-4xl font-semibold leading-none tracking-tight tabular-nums"
-              data-testid="flow-centre"
-            >
+            <span className="text-figure-lead tabular-nums" data-testid="flow-centre">
               {n(actionableTotal)}
             </span>
           </FlowLink>
@@ -965,9 +962,26 @@ function FunnelFigure({
         <RingKey index={ring} />
         {label}
       </span>{' '}
-      <span className="text-2xl font-semibold leading-tight tabular-nums">{value}</span>
+      <span className="tabular-nums text-figure">{value}</span>
     </FlowLink>
   )
+}
+
+/**
+ * Where the floating flag sits on its stage so it stays inside the card: a
+ * stage in the first column of a row aligns it to the left, one in the last
+ * column to the right, the others centre it. The columns are three below 420 px
+ * (two rows) and five from there.
+ */
+function flagSide(i: number): string {
+  const three = i % 3 === 0 ? 'left-0' : i % 3 === 2 ? 'right-0' : 'left-1/2 -translate-x-1/2'
+  const five =
+    i === 0
+      ? '@min-[420px]:left-0 @min-[420px]:right-auto @min-[420px]:translate-x-0'
+      : i === 4
+        ? '@min-[420px]:left-auto @min-[420px]:right-0 @min-[420px]:translate-x-0'
+        : '@min-[420px]:left-1/2 @min-[420px]:right-auto @min-[420px]:-translate-x-1/2'
+  return `${three} ${five}`
 }
 
 /**
@@ -1036,7 +1050,7 @@ function StageRow({
                 <span className="text-right">
                   <span
                     className={cn(
-                      'block text-base font-semibold tabular-nums leading-tight',
+                      'block text-section tabular-nums',
                       x.s.value == null && 'text-muted-foreground'
                     )}
                   >
@@ -1060,7 +1074,7 @@ function StageRow({
     <ol
       // Five steps in one row from 420 px; three then two rows below (no
       // connecting line then, it would cross the second row).
-      className="relative grid w-full max-w-[34rem] grid-cols-3 gap-y-3 before:absolute before:inset-x-[10%] before:top-[11px] before:hidden before:h-px before:bg-border @min-[420px]:grid-cols-5 @min-[420px]:before:block"
+      className="relative isolate grid w-full max-w-[34rem] grid-cols-3 gap-y-3 pt-4 before:absolute before:inset-x-[10%] before:top-[39px] before:hidden before:h-px before:bg-border @min-[420px]:grid-cols-5 @min-[420px]:before:block"
       aria-label={t('dashboardKit.flow.stagesLabel', 'CTEM stage health')}
       data-testid="flow-stages"
     >
@@ -1070,12 +1084,24 @@ function StageRow({
           // min-w-0: a grid item is otherwise as wide as its longest word
           // run, and a long stage name (vi "Xác định phạm vi" at 1024px) ran
           // over its neighbour. The name wraps between words instead.
-          className="relative grid min-w-0 content-start justify-items-center gap-0.5 text-center text-xs"
+          className="relative isolate grid min-w-0 content-start justify-items-center gap-0.5 pt-3 text-center text-xs"
           aria-current={x.act ? 'step' : undefined}
           data-state={x.s.state}
         >
+          {/* The focused stage: a quiet surface behind icon, name and figure.
+              Decorative and out of the flow, so every stage keeps its height. */}
+          {x.act && (
+            <span
+              aria-hidden
+              data-testid="stage-surface"
+              className="absolute inset-x-1 -bottom-1 top-0 -z-10 rounded-lg border bg-muted"
+            />
+          )}
           <span
-            className="grid size-[22px] place-items-center rounded-full bg-card"
+            className={cn(
+              'grid size-[22px] place-items-center rounded-full',
+              x.act ? 'bg-muted' : 'bg-card'
+            )}
             title={x.state}
           >
             <StageStateIcon state={x.s.state} className="size-4" />
@@ -1098,7 +1124,7 @@ function StageRow({
             )}
             <span className="sr-only">{x.after}</span>
           </FlowLink>
-          {x.act && <ActHere label={x.act} />}
+          {x.act && <ActHere label={x.act} floating={flagSide(x.i)} />}
         </li>
       ))}
     </ol>

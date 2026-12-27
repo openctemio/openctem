@@ -60,13 +60,27 @@ var (
 // Scan metrics
 var (
 	// ScanScheduleOutcomes counts what each due scheduled occurrence became:
-	// triggered, skipped_overlap (previous run still active), failed.
+	// triggered, skipped_overlap (previous run still active),
+	// skipped_misfire (missed while nothing could start it),
+	// deferred_window, duplicate_occurrence (it had a run already), failed
+	// (a blocked or failed run says why), and retry, counted per attempt
+	// that failed for an internal reason and is tried again.
 	ScanScheduleOutcomes = promauto.NewCounterVec(
 		prometheus.CounterOpts{
 			Name: "scan_schedule_outcomes_total",
-			Help: "Scheduled scan occurrences by outcome (triggered, skipped_overlap, failed)",
+			Help: "Scheduled scan occurrences by outcome (triggered, skipped_overlap, skipped_misfire, deferred_window, deferred_scope_check, duplicate_occurrence, failed, retry)",
 		},
 		[]string{"outcome"},
+	)
+
+	// ScanScheduleStartDelay is how long after its scheduled time a
+	// scheduled run started: it grows when the scheduler has a backlog.
+	ScanScheduleStartDelay = promauto.NewHistogram(
+		prometheus.HistogramOpts{
+			Name:    "scan_schedule_start_delay_seconds",
+			Help:    "Seconds between the scheduled time of a run and its start",
+			Buckets: []float64{15, 60, 120, 300, 900, 1800, 3600, 7200, 21600, 86400},
+		},
 	)
 
 	// ScansScheduled tracks scheduled scan triggers

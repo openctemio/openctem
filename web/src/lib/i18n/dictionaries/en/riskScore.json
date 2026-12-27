@@ -176,6 +176,7 @@
   "riskScore.why.exposure": "Exposure: {value} ({factor}%)",
   "riskScore.why.formula": "Findings {findings} × exposure {exposure}% × criticality {criticality}%",
   "riskScore.why.formulaControls": "Findings {findings} × exposure {exposure}% × criticality {criticality}% × (1 − {reduction}% controls)",
+  "riskScore.why.hiddenFindings": "The score also counts findings you may not open",
   "riskScore.why.hide": "Hide explanation",
   "riskScore.why.howItWorks": "The worst severity sets the findings score; more findings of the same severity add less each time. Known-exploited findings count one severity higher.",
   "riskScore.why.kev": "KEV",
@@ -190,5 +191,19 @@
   "riskScore.why.tiers": "Findings by severity",
   "riskScore.why.title": "Why this score",
   "riskScore.why.topFindings": "Findings that drive it",
-  "riskScore.why.weighted": "Weighted model: findings {findings}, exposure {exposure}, criticality {criticality}"
+  "riskScore.why.weighted": "Weighted model: findings {findings}, exposure {exposure}, criticality {criticality}",
+  "riskScore.zero.allScanned": "None found",
+  "riskScore.zero.allScannedHint": "Every asset was scanned and no open risk was found.",
+  "riskScore.zero.never": "Not scanned yet",
+  "riskScore.zero.neverHint": "No scan ran here yet, so the risk is not known.",
+  "riskScore.zero.open": "Under 1",
+  "riskScore.zero.openHint": "There are open findings; the score is under 1.",
+  "riskScore.zero.partly": "{count} not scanned yet",
+  "riskScore.zero.partlyHint": "No open risk found on the scanned assets, {count} not scanned yet.",
+  "riskScore.zero.pending": "Not known yet",
+  "riskScore.zero.pendingHint": "Checking which assets were scanned.",
+  "riskScore.zero.scanned": "None found, {date}",
+  "riskScore.zero.scannedHint": "The last scan on {date} left no open risk.",
+  "riskScore.zero.unknown": "None known",
+  "riskScore.zero.unknownHint": "No open risk is known, but not whether everything was scanned."
 }

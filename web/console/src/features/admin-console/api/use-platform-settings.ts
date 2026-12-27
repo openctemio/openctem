@@ -2,6 +2,7 @@
 
 import useSWR from 'swr'
 import { adminFetch, adminFetcher } from '@console/lib/admin-api/client'
+import type { AITestFindings } from '@/lib/ai-connection'
 import type {
   AlertWebhookSettings,
   CaptchaSettings,
@@ -183,6 +184,8 @@ export function saveCaptcha(input: {
   secret?: string
   reason: string
   version: number
+  /** Save a new secret although the CAPTCHA service could not be asked about it. */
+  save_unchecked?: true
 }) {
   return adminFetch<CaptchaSettings>(CAPTCHA, { method: 'PUT', body: input })
 }
@@ -229,18 +232,42 @@ export function sendTestAlert() {
 }
 
 /** Omit `api_key` to keep the stored key; "" removes it. */
-export function savePlatformAI(input: {
-  enabled: boolean
+export interface PlatformAIConnection {
   provider: string
   model: string
   base_url: string
   allow_private: boolean
   allowed_models: string[]
+  max_parallel: number
+  sign_in: string
+  /** Replaces every extra header; {} removes them, left out they stay. */
+  headers?: Record<string, string>
+  calls_per_minute: number
+  tenant_calls_per_minute: number
+  answer_seconds: number
+  ca_pem: string
   api_key?: string
+}
+
+export function savePlatformAI(
+  input: PlatformAIConnection & { enabled: boolean; reason: string; version: number }
+) {
+  return adminFetch<PlatformAISettings>(AI, { method: 'PUT', body: input })
+}
+
+/** Super admin, fresh step-up and a reason: organizations may then choose to send it real data. */
+export function markPlatformAIInternal(input: {
+  run_by: string
+  passes_nothing_on: boolean
   reason: string
   version: number
 }) {
-  return adminFetch<PlatformAISettings>(AI, { method: 'PUT', body: input })
+  return adminFetch<PlatformAISettings>(`${AI}/internal`, { method: 'PUT', body: input })
+}
+
+/** Ends the mark and every organization's choice. */
+export function unmarkPlatformAIInternal(input: { reason: string; version: number }) {
+  return adminFetch<PlatformAISettings>(`${AI}/internal`, { method: 'DELETE', body: input })
 }
 
 export function saveOrgAIPolicy(input: {
@@ -254,8 +281,15 @@ export function saveOrgAIPolicy(input: {
   })
 }
 
-export function testPlatformAI() {
-  return adminFetch<void>(`${AI}/test`, { method: 'POST' })
+/**
+ * Tests the values of the page; nothing is saved. `models_only` reads the names
+ * of the models and asks no model a question.
+ */
+export function testPlatformAI(input: PlatformAIConnection & { models_only?: boolean }) {
+  return adminFetch<AITestFindings & { choose_model?: boolean }>(`${AI}/test`, {
+    method: 'POST',
+    body: input,
+  })
 }
 
 /** Omit `secret` to keep the stored one; "" removes it. Empty `scopes` use the defaults. */

@@ -3,16 +3,20 @@
 import { permissionName } from '@/lib/permissions/permission-name'
 import { ClampedText } from '@/features/shared/components/clamped-text'
 import type { ReactNode } from 'react'
-import { Pencil, Trash2 } from 'lucide-react'
+import { Globe, Network, Pencil, Trash2 } from 'lucide-react'
 
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { useTranslation } from '@/context/i18n-provider'
 import { GatedButton } from '@/features/shared'
 
+import { formatDate } from '@/lib/app-locale'
+
 import { summarizeEndpoints } from '../lib/health-summary'
+import { needsReachAnswer } from '../lib/reach'
 import type { ProxyPool } from '../types'
 import { EndpointTable } from './endpoint-table'
+import { ReachQuestion } from './reach-question'
 import { ReliabilityNotes } from './reliability-notes'
 import { TestPoolButton } from './test-pool-button'
 
@@ -67,6 +71,10 @@ export function PoolCard({
     s.disabled > 0 && t('proxyPools.summary.disabled', '{count} disabled', { count: s.disabled }),
   ].filter(Boolean)
 
+  const ReachIcon = pool.carries === 'all' ? Network : Globe
+  const showReach = !pool.is_default && pool.carries_confirmed
+  const asks = needsReachAnswer(pool)
+
   const strategy =
     pool.strategy === 'priority'
       ? t('proxyPools.summary.priority', 'Priority order')
@@ -77,7 +85,7 @@ export function PoolCard({
       <CardHeader className="space-y-1">
         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
           <div className="min-w-0 flex-[1_1_16rem] space-y-1">
-            <CardTitle className="flex flex-wrap items-center gap-2 text-base">
+            <CardTitle className="flex flex-wrap items-center gap-2">
               <span className="break-words">{pool.name}</span>
               {stateBadge && (
                 <Badge variant="secondary" className="font-normal">
@@ -140,8 +148,24 @@ export function PoolCard({
           </div>
         </div>
       </CardHeader>
-      {(children || pool.endpoints.length > 0) && (
+      {(children || pool.endpoints.length > 0 || showReach || asks) && (
         <CardContent className="space-y-4">
+          {asks && <ReachQuestion pool={pool} canWrite={canWrite} />}
+          {showReach && (
+            <div className="flex items-start gap-2.5" data-testid="pool-reach">
+              <ReachIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+              <div className="min-w-0">
+                <p className="text-sm font-medium">{t(`proxyPools.reach.${pool.carries}.line`)}</p>
+                <p className="text-xs text-muted-foreground">
+                  {t(`proxyPools.reach.${pool.carries}.detail`)}
+                  {pool.carries_confirmed_at &&
+                    ` ${t('proxyPools.reach.saidOn', 'Set on {date}.', {
+                      date: formatDate(new Date(pool.carries_confirmed_at)),
+                    })}`}
+                </p>
+              </div>
+            </div>
+          )}
           <ReliabilityNotes pool={pool} />
           {children}
           {pool.endpoints.length > 0 && (

@@ -62,6 +62,7 @@ type TaskService struct {
 	owners        QueryOwnerDirectory
 	queryNotifier QueryTaskNotifier
 	notifier      QueryTaskNotifier // owner notices (SetNotifier)
+	workMail      WorkMailer
 	modules       ModuleGuard
 }
 

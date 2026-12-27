@@ -1,0 +1,5 @@
+# Web paths that Go tests read (server/tests/unit/web_reads_ci_filter_test.go keeps
+# this list true). API CI runs ./tests/unit when a changed file starts with one
+# of these prefixes, also when no Go file changed.
+web/src/
+web/console/src/

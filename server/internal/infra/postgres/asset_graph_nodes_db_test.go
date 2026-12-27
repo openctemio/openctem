@@ -73,7 +73,7 @@ func TestListAllNodes_FindingCounts_DB(t *testing.T) {
 }
 
 // The tenant rollups (dashboard stats, finding groups, graph node counts)
-// read only columns of idx_findings_tenant_rollup_cover, so they can run as
+// read only columns of idx_findings_tenant_rollup, so they can run as
 // index-only scans. Dropping a column from it silently turns them back into
 // scans of the wide findings rows.
 func TestFindingsRollupCoverIndex_Columns_DB(t *testing.T) {
@@ -88,13 +88,13 @@ func TestFindingsRollupCoverIndex_Columns_DB(t *testing.T) {
 	defer func() { _ = db.Close() }()
 	var def string
 	err = db.QueryRowContext(context.Background(),
-		`SELECT pg_get_indexdef('idx_findings_tenant_rollup_cover'::regclass)`).Scan(&def)
+		`SELECT pg_get_indexdef('idx_findings_tenant_rollup'::regclass)`).Scan(&def)
 	if err != nil {
 		t.Fatalf("index missing: %v", err)
 	}
 	for _, col := range []string{"tenant_id", "asset_id", "branch_only", "status", "severity", "priority_class", "created_at", "resolved_at", "cve_id", "cvss_score", "vulnerability_id", "source"} {
 		if !strings.Contains(def, col) {
-			t.Errorf("idx_findings_tenant_rollup_cover lacks %s: %s", col, def)
+			t.Errorf("idx_findings_tenant_rollup lacks %s: %s", col, def)
 		}
 	}
 }

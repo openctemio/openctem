@@ -826,8 +826,8 @@ func (g *ActiveGate) ActiveCheckBlocked(ctx context.Context, tenantID shared.ID,
 }
 
 // BlockedTargets returns the typed targets that may not be probed: a target
-// that names one of the tenant's assets (as typed, lower-cased, or the host
-// of a URL or host:port) is decided as that asset; any other target is
+// that names one of the tenant's assets (as typed, lower-cased, as a URL
+// asset is stored, or the host of a URL or host:port) is decided as that asset; any other target is
 // refused when it, or a parent domain of it, is a name the tenant rejected,
 // and otherwise (an internet host or address) when the scope authority does
 // not cover it (unattributed): the same answer an inventory asset gets.
@@ -846,6 +846,9 @@ func (g *ActiveGate) BlockedTargets(ctx context.Context, tenantID shared.ID, tar
 	names := make([]string, 0, len(targets)*2)
 	for _, t := range targets {
 		f := actscope.MatchForms(t)
+		if strings.Contains(t, "://") { // the name a URL asset is stored under
+			f = append([]string{asset.NormalizeName(t, asset.AssetTypeApplication, "")}, f...)
+		}
 		forms[t] = f
 		names = append(names, f...)
 	}

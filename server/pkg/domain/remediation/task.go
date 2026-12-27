@@ -333,6 +333,9 @@ type TaskMember struct {
 	PriorityClass string
 	AssetID       *shared.ID
 	AssetName     string
+	// AssetFindings is how many findings of the read are on the same asset,
+	// on every page.
+	AssetFindings int
 	SLADeadline   *time.Time
 	Verified      bool
 }
@@ -456,7 +459,10 @@ type TaskFilter struct {
 	// to count the open ones; a task without a deadline is never overdue.
 	Overdue bool
 	Search  string
-	Sort    TaskSort
+	// Via is a parsed via filter (vialabel.ParseFilter): the tasks an AI agent
+	// or an API key made or worked on.
+	Via  string
+	Sort TaskSort
 	// Scope limits the list to tasks with at least one active primary
 	// member in the caller's data scope (nil = unrestricted).
 	Scope *shared.DataScope

@@ -22,9 +22,11 @@ import {
   LazyFeedFreshnessBanner,
   LazyPendingLinkPrompt,
 } from '@/components/layout/lazy-shell-branches'
+import { AssistantCorner } from '@/features/assistant/components/assistant-corner'
 import { ShellBannerSlot } from '@/components/layout/shell-banner-slot'
 import { pendingLinkCookieName } from '@/features/auth/lib/oauth-cookies'
 import { OwnershipInvitationBanner } from '@/features/account/components/ownership-invitation-banner'
+import { WorkEmailBanner } from '@/features/work-email/components/work-email-banner'
 import { AdminPromotionBanner } from '@/features/account/components/admin-promotion-banner'
 
 type SiteLayoutProps = {
@@ -95,6 +97,8 @@ export default async function SiteLayout({ children }: SiteLayoutProps) {
                         {/* An organization created for this account waits for it to accept ownership. */}
                         <OwnershipInvitationBanner className="mt-2" />
                         <AdminPromotionBanner className="mt-2" />
+                        {/* Personal e-mail is off after an upgrade: an administrator decides. */}
+                        <WorkEmailBanner className="mt-2" />
                       </ShellBannerSlot>
                       {children}
                       {/* The platform's vulnerability data is out of date: every user is
@@ -105,6 +109,8 @@ export default async function SiteLayout({ children }: SiteLayoutProps) {
                   </RouteGuard>
                 </OrgLinkGate>
               </SidebarInset>
+              {/* Above the page, under its dialogs and drawers. */}
+              <AssistantCorner />
             </SidebarProvider>
           </TenantGate>
           {/* Re-authentication prompt for sensitive actions (STEP_UP_REQUIRED). */}

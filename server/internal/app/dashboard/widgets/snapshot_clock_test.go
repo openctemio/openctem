@@ -66,3 +66,7 @@ func TestRead_SnapshotFromTheFutureIsRecomputed(t *testing.T) {
 		t.Errorf("snapshot within the clock tolerance: puts = %d, computed_at = %v, want 0 and %v", snaps.puts, out.ComputedAt, near)
 	}
 }
+
+func (f *builtFacts) OutOfScopeOpen(context.Context, dashboard.ReadScope) (dashboard.OutOfScopeCounts, error) {
+	return dashboard.OutOfScopeCounts{}, nil
+}
