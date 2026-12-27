@@ -51,6 +51,7 @@ import {
   LifeBuoy,
   Activity,
   Bell,
+  BookOpen,
   Bot,
   Boxes,
   Bug,
@@ -259,7 +260,7 @@ const coreSettingsNav: SettingsNavGroup[] = [
         // needs a recent sign-in). Nothing goes to an AI provider until it is on.
         id: 'ai',
         title: 'AI',
-        description: 'Whether findings may be sent to an AI provider for triage.',
+        description: 'What may be sent to an AI provider.',
         url: '/settings/ai',
         icon: Sparkles,
         permission: Permission.TeamUpdate,
@@ -283,11 +284,6 @@ const coreSettingsNav: SettingsNavGroup[] = [
             keywords: ['auto', 'severity', 'delay'],
           },
           {
-            id: 'ai-knowledge',
-            title: 'Knowledge sources',
-            keywords: ['knowledge', 'documents', 'runbook', 'cite'],
-          },
-          {
             id: 'ai-usage',
             title: 'AI use and limits',
             keywords: ['tokens', 'budget', 'limit', 'tlp'],
@@ -298,11 +294,27 @@ const coreSettingsNav: SettingsNavGroup[] = [
             keywords: ['service account', 'owner', 'attest', 'pause', 'preset', 'triage'],
           },
           {
+            id: 'ai-assistant',
+            title: 'Assistant',
+            keywords: ['ask', 'question', 'chat', 'help', 'conversation'],
+          },
+          {
             id: 'ai-masking',
             title: 'AI data masking',
             keywords: ['mask', 'placeholder', 'pseudonymise', 'redact', 'terms', 'preview'],
           },
         ],
+      },
+      {
+        // Folders and files AI agents may cite (api: /ai/knowledge).
+        id: 'ai-knowledge',
+        title: 'Knowledge',
+        description: 'Documents AI agents may read, written and approved here.',
+        url: '/settings/ai/knowledge',
+        icon: BookOpen,
+        permission: Permission.AIKnowledgeRead,
+        module: 'ai_triage',
+        keywords: ['ai', 'knowledge', 'documents', 'markdown', 'runbook', 'cite', 'draft'],
       },
     ],
   },

@@ -965,6 +965,8 @@ type Principal struct {
 	// RunsAtOnce: a write the organization lets run at once does not ask the
 	// user first. False: it asks.
 	RunsAtOnce bool
+	// Flow is how the person signed in when they allowed the connection.
+	Flow mcpoauth.Flow
 }
 
 // ErrInvalidToken is every access-token failure (unknown, expired, revoked,
@@ -1052,6 +1054,7 @@ func (s *Service) AuthenticateAccessToken(ctx context.Context, raw, ip string, d
 		Held:        held,
 		FullData:    fullData,
 		RunsAtOnce:  !grant.AsksFirst(),
+		Flow:        grant.Flow,
 	}, nil
 }
 

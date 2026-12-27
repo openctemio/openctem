@@ -79,7 +79,9 @@ export function PageHeader({
           stays beside it. */}
       <div
         className={cn(
-          'flex-1 sm:min-w-0 sm:basis-60',
+          // One control high with or without a button beside it, so the tabs
+          // start at the same height on every page of a family.
+          'flex min-h-control flex-1 flex-col justify-center max-md:min-h-control-touch sm:min-w-0 sm:basis-60',
           viewSwitcher ? 'min-w-0 basis-32' : 'basis-24'
         )}
       >

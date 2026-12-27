@@ -230,6 +230,7 @@ type MCPHandler struct {
 	// assetCtx backs get_asset's page sections (SetAssetContext);
 	// assetWebBase is the web origin of its console links.
 	assetCtx     mcpAssetContext
+	assetFacts   MCPAssetFacts
 	assetWebBase string
 	// policies is the organization's policy for AI (SetAIPolicy); actHour and
 	// actDay count what an application changes; acts backs report_fix and
