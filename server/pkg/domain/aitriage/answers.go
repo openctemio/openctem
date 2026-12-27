@@ -109,8 +109,10 @@ type Question struct {
 	Title, Location string
 	// Severity is the finding's, Suggested the answer's.
 	Severity, Suggested string
-	AskedAt             time.Time
-	EndedAt             *time.Time
+	// Written is the answer as stored with the run; "" while a run is open.
+	Written string
+	AskedAt time.Time
+	EndedAt *time.Time
 	// Failure is the code of the last try, when that one failed.
 	Failure string
 }

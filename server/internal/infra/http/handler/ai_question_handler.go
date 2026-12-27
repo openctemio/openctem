@@ -37,6 +37,10 @@ type AIWorkItem struct {
 	// Findings is how many findings the work is about.
 	Findings int            `json:"findings"`
 	Finding  *AIWorkFinding `json:"finding,omitempty"`
+	// Verdict is the answer, Reason the first of its reasons in one line, written
+	// by the AI: show it as plain text. Left out while there is no answer.
+	Verdict string `json:"verdict,omitempty" enums:"real,likely_false_positive,cannot_tell"`
+	Reason  string `json:"reason,omitempty"`
 	// SuggestedSeverity is what the AI said; made by AI.
 	SuggestedSeverity string     `json:"suggested_severity,omitempty"`
 	AskedAt           time.Time  `json:"asked_at"`
@@ -128,8 +132,8 @@ func (h *AITriageHandler) ListOwnQuestions(w http.ResponseWriter, r *http.Reques
 func aiWorkItem(q aitriage.OwnQuestion) AIWorkItem {
 	it := AIWorkItem{
 		Kind: aiWorkQuestion, ID: q.Run.String(), State: string(q.State), NeedsLook: q.NeedsLook, Findings: 1,
-		Finding:           &AIWorkFinding{ID: q.Finding.String(), Title: q.Title, Severity: q.Severity, Location: q.Location},
-		SuggestedSeverity: q.Suggested, AskedAt: q.AskedAt, EndedAt: q.EndedAt, ErrorCode: aitriage.PublicFailureCode(q.Failure),
+		Finding: &AIWorkFinding{ID: q.Finding.String(), Title: q.Title, Severity: q.Severity, Location: q.Location},
+		Verdict: q.Verdict, Reason: q.Reason, SuggestedSeverity: q.Suggested, AskedAt: q.AskedAt, EndedAt: q.EndedAt, ErrorCode: aitriage.PublicFailureCode(q.Failure),
 		Look: aitriage.LookViewOf(q.Look), GivenBy: aitriage.GiverViewOf(q.GivenBy),
 	}
 	if q.Waiting != nil {
