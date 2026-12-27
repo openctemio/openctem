@@ -288,7 +288,7 @@ export function RoleDetailSheet({
       if (membershipsTotal > memberships.length) {
         return t(
           'org.roles.changeBeyondLoaded',
-          'Only the first {count} people load here. Change this role on the Members page',
+          'This list stops at {count}. Change this role on the Members page',
           { count: memberships.length }
         )
       }
@@ -734,7 +734,9 @@ export function RoleDetailSheet({
                         {member.name && (
                           <p className="flex items-center gap-1 text-xs break-words text-muted-foreground">
                             <Mail className="h-3 w-3 shrink-0" />
-                            <BreakText>{member.email}</BreakText>
+                            <span className="min-w-0">
+                              <BreakText>{member.email}</BreakText>
+                            </span>
                           </p>
                         )}
                       </div>

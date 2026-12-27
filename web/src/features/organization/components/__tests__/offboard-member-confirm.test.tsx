@@ -71,9 +71,9 @@ describe('OffboardMemberDialog', () => {
     )
     state.total = 1
     const { rerender } = render(dialog())
-    expect(screen.queryByText(/The lists show the first/)).toBeNull()
+    expect(screen.queryByText(/The lists stop at/)).toBeNull()
     state.total = 640
     rerender(dialog())
-    expect(screen.getByText('The lists show the first 1 of 640 members, by name.')).toBeVisible()
+    expect(screen.getByText('The lists stop at 1 of 640, by name.')).toBeVisible()
   })
 })

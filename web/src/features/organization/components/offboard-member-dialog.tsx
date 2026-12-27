@@ -197,7 +197,7 @@ export function OffboardMemberDialog({
                 <p className="text-xs text-muted-foreground">
                   {t(
                     'org.lifecycle.firstMembersOnly',
-                    'The lists show the first {count} of {total} members, by name.',
+                    'The lists stop at {count} of {total}, by name.',
                     { count: members.length, total }
                   )}
                 </p>

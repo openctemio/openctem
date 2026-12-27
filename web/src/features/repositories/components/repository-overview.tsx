@@ -222,7 +222,9 @@ export function RepositoryOverview({
                 {gap && (
                   <p className="text-muted-foreground flex items-center gap-1.5 text-xs">
                     <GitBranch className="h-3.5 w-3.5 shrink-0" />
-                    <BreakText>{gap}</BreakText>
+                    <span className="min-w-0">
+                      <BreakText>{gap}</BreakText>
+                    </span>
                   </p>
                 )}
               </div>

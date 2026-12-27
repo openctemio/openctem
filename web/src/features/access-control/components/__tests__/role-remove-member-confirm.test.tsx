@@ -113,6 +113,14 @@ describe('Role detail: remove a member', () => {
     expect(api.del).not.toHaveBeenCalled()
   })
 
+  it('keeps the address in one piece beside its icon', async () => {
+    render(<RoleDetailSheet role={role} open onOpenChange={vi.fn()} />)
+    await userEvent.click(screen.getByRole('tab', { name: /Members/ }))
+    const line = screen.getByText('@acme.example').closest('p')
+    expect(line?.children).toHaveLength(2)
+    expect(line?.children[1]).toHaveTextContent('lan@acme.example')
+  })
+
   it('offers no way to remove the owner role', async () => {
     const owner = { ...role, name: 'Owner', slug: 'owner', is_system: true } as unknown as Role
     render(<RoleDetailSheet role={owner} open onOpenChange={vi.fn()} />)
@@ -189,7 +197,7 @@ describe('Role detail: remove a member', () => {
     await openAdmin()
     await userEvent.click(actions())
     expect(await screen.findByRole('menuitem', { name: /Change to Member/ })).toHaveTextContent(
-      'Only the first 1 people load here. Change this role on the Members page'
+      'This list stops at 1. Change this role on the Members page'
     )
   })
 

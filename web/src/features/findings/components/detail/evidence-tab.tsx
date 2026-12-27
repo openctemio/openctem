@@ -437,7 +437,9 @@ export function EvidenceTab({ evidence, finding, validation = true }: EvidenceTa
                     href={repositoryCodeUrl}
                     className="text-sm font-mono text-primary hover:text-primary/80 hover:underline break-words inline-flex items-center gap-1"
                   >
-                    <BreakText>{finding.filePath}</BreakText>
+                    <span className="min-w-0">
+                      <BreakText>{finding.filePath}</BreakText>
+                    </span>
                     {finding.startLine && (
                       <span className="text-muted-foreground">
                         :{finding.startLine}
