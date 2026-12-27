@@ -39,6 +39,10 @@ import {
   UserPlus,
   Users,
 } from 'lucide-react'
+import {
+  permissionDisplayDescription,
+  permissionDisplayName,
+} from '@/features/access-control/lib/permission-text'
 import { cn } from '@/lib/utils'
 import {
   DetailHeader,
@@ -559,13 +563,15 @@ export function RoleDetailSheet({
                                           )}
                                         >
                                           <cfg.icon className="h-3 w-3" />
-                                          {permission.name}
+                                          {permissionDisplayName(t, permission)}
                                         </span>
                                       </TooltipTrigger>
                                       <TooltipContent side="top" className="max-w-xs">
                                         <p className="font-mono text-xs">{permission.id}</p>
                                         {permission.description && (
-                                          <p className="mt-1 text-xs">{permission.description}</p>
+                                          <p className="mt-1 text-xs">
+                                            {permissionDisplayDescription(t, permission)}
+                                          </p>
                                         )}
                                       </TooltipContent>
                                     </Tooltip>

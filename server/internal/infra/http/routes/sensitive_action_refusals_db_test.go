@@ -18,6 +18,7 @@ import (
 	"github.com/google/uuid"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	"github.com/openctemio/openctem/server/internal/app/auth/domainverify"
 	"github.com/openctemio/openctem/server/internal/app/ingest"
 	"github.com/openctemio/openctem/server/internal/app/integration"
 	sensorapp "github.com/openctemio/openctem/server/internal/app/sensor"
@@ -108,6 +109,8 @@ func newSensitiveHarness(t *testing.T, more ...func(*Handlers, *postgres.DB)) *s
 		}
 	})
 	out.keyRESTHarness = h
+	out.creds.SetRevealLimit(domainverify.NewWindowLimiter(integration.MaxRevealsPerPerson, integration.RevealWindow),
+		domainverify.NewWindowLimiter(1, integration.RevealWindow), nil)
 	out.creds.SetAuditService(h.audit) // reveal is refused unless audited
 	return out
 }

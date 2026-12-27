@@ -828,6 +828,10 @@ type Services struct {
 	DomainExpiry     *domainexpiry.Service
 	EASMSweep        *easmapp.SweepService
 	CredentialImport *integration.CredentialImportService
+	// How many leaked values one person may show, and how often the
+	// administrators are told about it.
+	CredentialReveals       *redisPersonLimiter
+	CredentialRevealNotices *redisPersonLimiter
 
 	// Components & Branches
 	Component      *asset.ComponentService
@@ -1471,6 +1475,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 
 	s.AssetGroup = asset.NewAssetGroupService(repos.AssetGroup, log)
 	s.AssetGroup.SetDataScope(s.DataScope)
+	s.AssetGroup.SetNeverScanned(postgres.NewAssetLastScanRepository(&postgres.DB{DB: deps.DB}))
 	// Groups that fill themselves: rules, member sources and history. Asset
 	// changes ask for the tenant's rule groups to be evaluated again
 	// (debounced); the periodic controller is the safety net.
@@ -1727,6 +1732,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 
 	s.Exposure = exposure.NewExposureService(repos.Exposure, repos.ExposureStateHistory, log)
 	s.Exposure.SetDataScope(s.DataScope)
+	s.Exposure.SetAnyScan(postgres.NewAssetLastScanRepository(&postgres.DB{DB: deps.DB}))
 	// Analyst severity override: stored on the exposure, audited.
 	s.Exposure.SetSeverityStore(repos.Exposure)
 	s.Exposure.SetItemReader(repos.Exposure)
@@ -1866,6 +1872,8 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// kept (fail closed).
 	secretStorage := leakedsecretpolicy.NewResolver(s.LeakedSecretPolicy, repos.Tenant, log)
 	s.CredentialImport.SetStoragePolicy(secretStorage)
+	s.CredentialReveals = newPersonLimiter(deps.RedisClient, "credential_reveal", integration.MaxRevealsPerPerson, integration.RevealWindow, log)
+	s.CredentialRevealNotices = newPersonLimiter(deps.RedisClient, "credential_reveal_notice", 1, integration.RevealWindow, log)
 	s.Exposure.SetStoragePolicy(secretStorage)
 
 	// Initialize dashboard service
@@ -2229,12 +2237,14 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// Creates, edits, task adds and removals, status changes and deletes go
 	// to audit_logs.
 	s.RemediationCampaign.SetAuditLogger(s.Audit)
-	s.RemediationCampaign.SetAssigneeChecker(repos.AccessControl) // a campaign owner must be an active member (21b C2)
+	// An AI helps the person who holds the work and never holds it.
+	people := assignablePeople{members: repos.AccessControl, ai: repos.AIAnalysis}
+	s.RemediationCampaign.SetAssigneeChecker(people) // a campaign owner must be an active member (21b C2)
 	// Remediation tasks (RFC-098): who fixes an action and by when; state,
 	// deadline and counters derived from the member findings.
 	s.RemediationTask = remediation.NewTaskService(repos.RemediationTask, log)
 	s.RemediationTask.SetDataScope(s.DataScope)
-	s.RemediationTask.SetAssigneeChecker(repos.AccessControl)
+	s.RemediationTask.SetAssigneeChecker(people)
 	// An owner who cannot see the task's findings: the picker explains it and naming one needs findings:assign.
 	s.RemediationTask.SetOwnerAccess(repos.RemediationOwnerAccess)
 	s.RemediationTask.SetAuditLogger(s.Audit)
@@ -2270,6 +2280,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.RemediationSuggest.SetKeyRederiver(remediationKeys)
 	s.BusinessUnit = asset.NewBusinessUnitService(repos.BusinessUnit, repos.Asset, log)
 	s.BusinessUnit.SetDataScope(s.DataScope)
+	s.BusinessUnit.SetNeverScanned(postgres.NewAssetLastScanRepository(&postgres.DB{DB: deps.DB}))
 
 	s.Compliance = compliance.NewComplianceService(
 		repos.ComplianceFramework, repos.ComplianceControl,
@@ -3520,6 +3531,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		s.AITriage.SetRequesterRights(s.AIRequesterRights)
 		s.AIQueueWorker = aitriage.NewQueueWorker(s.AITriage, s.aiQueue, log)
 		s.AITriage.SetQueue(s.aiQueue, s.AIQueueWorker.Wake)
+		s.AITriage.SetAnswers(postgres.NewAIAnswers(&postgres.DB{DB: deps.DB}))
 		checks := postgres.NewAIChecks(&postgres.DB{DB: deps.DB})
 		evidence := aievidence.NewService(repos.FindingEvidence, repos.TenantAISettings)
 		s.AITriage.SetCheckQuestions(checks, checkEvidence{allowed: evidence, evidence: evidence, parameter: checks})
@@ -3991,6 +4003,9 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		log,
 	)
 	s.Notification.SetDataScope(s.DataScope)
+	if s.AITriage != nil {
+		s.AITriage.SetBell(s.Notification)
+	}
 	if s.AIChecks != nil {
 		db := &postgres.DB{DB: deps.DB}
 		bell := aicheckapp.NewBell(postgres.NewAIChecks(db), s.Notification, postgres.NewMemberLifecycleRepository(db), log)
@@ -4442,6 +4457,9 @@ func (s *Services) InitAuthServices(cfg *config.Config, repos *Repositories, log
 	if s.APIKey != nil {
 		s.APIKey.SetExpiryNotifier(s.Notification)
 	}
+	if s.ProxyPool != nil {
+		s.ProxyPool.EnableReachNotices(repos.ProxyPool, s.Notification)
+	}
 	// Teams on invitations: checked for the inviter, applied at acceptance.
 	s.Tenant.SetInvitationTeams(s.Group)
 	// Ownership transfer: owner asks, the member accepts with step-up.
@@ -4799,6 +4817,32 @@ func (l *redisVerifyLimiter) Allow(ctx context.Context, tenantID shared.ID) (boo
 		return l.fallback.Allow(ctx, tenantID)
 	}
 	return res.Allowed, nil
+}
+
+// redisPersonLimiter counts what one person does in Redis, and in-process when
+// there is no Redis or it fails (never unlimited).
+type redisPersonLimiter struct {
+	rl       *redis.RateLimiter
+	fallback *domainverify.WindowLimiter
+}
+
+func newPersonLimiter(client *redis.Client, name string, limit int, window time.Duration, log *logger.Logger) *redisPersonLimiter {
+	l := &redisPersonLimiter{fallback: domainverify.NewWindowLimiter(limit, window)}
+	if client != nil {
+		if rl, err := redis.NewRateLimiter(client, name, limit, window, log); err == nil {
+			l.rl = rl
+		}
+	}
+	return l
+}
+
+func (l *redisPersonLimiter) Allow(ctx context.Context, userID shared.ID) (bool, error) {
+	if l.rl != nil {
+		if res, err := l.rl.Allow(ctx, "user:"+userID.String()); err == nil && res != nil {
+			return res.Allowed, nil
+		}
+	}
+	return l.fallback.Allow(ctx, userID)
 }
 
 // easmRecheck is the default re-check window of the EASM sweeps for an

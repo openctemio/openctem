@@ -66,6 +66,9 @@ describe('scanRunCounts', () => {
       successful: 3,
       partial: 0,
       failed: 1,
+      blocked: 0,
+      canceled: 0,
+      other: 0,
       successRate: 75,
     })
   })
@@ -78,6 +81,38 @@ describe('scanRunCounts', () => {
     )
     expect(c.partial).toBe(2)
     expect(c.successRate).toBe(88) // (5 + 2) / (5 + 2 + 1), not 5 / 10
+  })
+
+  const sum = (c: ReturnType<typeof scanRunCounts>) =>
+    c.successful + c.partial + c.failed + c.blocked + c.canceled + c.inProgress + c.other
+
+  it('names every kind of run, so the parts add up to the total', () => {
+    const c = scanRunCounts(
+      { total_runs: 20, successful_runs: 5, failed_runs: 3, partial_runs: 2, blocked_runs: 6 },
+      [{ status: 'running' }, { status: 'canceled' }]
+    )
+    expect(c).toMatchObject({ blocked: 6, inProgress: 1, canceled: 1, other: 2 })
+    expect(sum(c)).toBe(c.total)
+  })
+
+  it('never calls a run canceled that is not on the latest page', () => {
+    // An older run still goes on behind a page of finished ones.
+    const c = scanRunCounts(
+      { total_runs: 26, successful_runs: 25, failed_runs: 0 },
+      Array.from({ length: 25 }, () => ({ status: 'completed' }))
+    )
+    expect(c).toMatchObject({ canceled: 0, inProgress: 0, other: 1 })
+    expect(sum(c)).toBe(26)
+  })
+
+  it('counts the runs themselves when all of them are at hand', () => {
+    // Counters behind the runs: the last run failed, the counters say none did.
+    const c = scanRunCounts({ total_runs: 2, successful_runs: 1, failed_runs: 0 }, [
+      { status: 'timeout' },
+      { status: 'completed' },
+    ])
+    expect(c).toMatchObject({ total: 2, successful: 1, failed: 1, canceled: 0 })
+    expect(sum(c)).toBe(2)
   })
 
   it('knows which statuses are in progress', () => {

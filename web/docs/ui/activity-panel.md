@@ -50,6 +50,10 @@ visible from every tab.
 - **Comments are the feed;** a property change is one muted line
   ("Jamie changed status from Todo to In Progress · 2h"), and long runs of
   system events fold into "N hidden items · Load more".
+- **What an AI did for a person reads as the person first:** "Le Ha, via
+  Claude" and one mark, through the shared `ViaLine`. The label is `via` of the
+  API record, never guessed from other fields. A folded run and the summary say
+  it in words (`actorText`). An API key is named and has no AI mark.
 - **A filter over the activity** (All · Comments · Changes); what people read
   most is the comments.
 - **The composer sits at the bottom of the feed;** edited comments say
@@ -91,6 +95,9 @@ cross-spawn ReDoS · 3 comments
 
 - A person's comment is a **card**: avatar, name, time, "edited", the
   Internal badge, the body, attachments, reactions.
+  Whatever wraps in the header starts under the name, not under the avatar. With
+  a mouse the action bar stands in the space above the text and never covers it;
+  on touch only "⋯" stands on the card's edge, and the header keeps room for it.
 - Everything else (status, severity and assignee changes, scan detections, SLA
   warnings, AI triage, ticket links) is **one line** with a small icon, worded
   without jargon: "Status Confirmed → In progress", "Trivy recorded this

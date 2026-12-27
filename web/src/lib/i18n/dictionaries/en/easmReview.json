@@ -37,6 +37,8 @@
   "easmReview.overview.noRisks": "No open external risks",
   "easmReview.overview.noRisksHint": "Nothing of medium severity or above is open on the external surface.",
   "easmReview.overview.notChecked": "not checked yet",
+  "easmReview.overview.nothingKnown": "No external assets yet",
+  "easmReview.overview.nothingKnownHint": "Add your domains to the scope to find external risks.",
   "easmReview.overview.oldest": "oldest",
   "easmReview.overview.risksHint": "Open external exposures, most severe first",
   "easmReview.overview.waiting": "Found, not yet decided",

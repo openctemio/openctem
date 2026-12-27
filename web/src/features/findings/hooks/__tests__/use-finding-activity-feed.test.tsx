@@ -18,9 +18,10 @@ vi.mock('@/context/tenant-provider', () => ({
   useTenant: () => ({ currentTenant: { id: 't1' } }),
 }))
 
+const feed = vi.hoisted(() => ({ fetched: [] as unknown[], live: [] as unknown[] }))
 vi.mock('../../api/use-finding-activities-api', () => ({
   useFindingActivitiesInfinite: () => ({
-    activities: [],
+    activities: feed.fetched,
     total: 0,
     isLoading: false,
     isLoadingMore: false,
@@ -32,7 +33,11 @@ vi.mock('../../api/use-finding-activities-api', () => ({
 }))
 
 vi.mock('../use-activity-stream', () => ({
-  useActivityStream: () => ({ realtimeActivities: [], status: 'idle', clearActivities: vi.fn() }),
+  useActivityStream: () => ({
+    realtimeActivities: feed.live,
+    status: 'idle',
+    clearActivities: vi.fn(),
+  }),
 }))
 
 import { useFindingActivityFeed } from '../use-finding-activity-feed'
@@ -93,5 +98,36 @@ describe('useFindingActivityFeed comment routes', () => {
     expect(mockDel).toHaveBeenCalledWith(
       `/api/v1/comments/c1/reactions/${encodeURIComponent('👍')}`
     )
+  })
+})
+
+describe('a live entry', () => {
+  const entry = (id: string, actor: unknown, over = {}) => ({
+    id,
+    type: 'status_changed',
+    actor,
+    newValue: 'in_progress',
+    metadata: { activityType: 'status_changed' },
+    createdAt: '2026-05-11T10:00:00Z',
+    ...over,
+  })
+  const person = { id: 'u1', name: 'Le Ha', email: 'ha@example.com', role: 'analyst' }
+  const shown = async () => {
+    const { result } = renderHook(() => useFindingActivityFeed('f1'), { wrapper })
+    await act(async () => {})
+    return result.current
+  }
+
+  // The live event does not say whether an AI made the change for the person.
+  it('of a person waits for the read that carries its label', async () => {
+    feed.live = [entry('a1', person), entry('a2', 'system')]
+    feed.fetched = []
+    const before = await shown()
+    expect(before.items.map((i) => i.id)).toEqual(['a2'])
+    expect(before.total).toBe(1)
+    feed.fetched = [entry('a1', person, { via: { kind: 'connected', name: 'Claude' } })]
+    const after = await shown()
+    expect(after.items.map((i) => i.id).sort()).toEqual(['a1', 'a2'])
+    expect(after.items.find((i) => i.id === 'a1')?.actor.via?.name).toBe('Claude')
   })
 })

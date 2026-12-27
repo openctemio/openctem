@@ -96,7 +96,7 @@ func TestUpdatePoolRefusesEnablingAnEmptyPool(t *testing.T) {
 	if _, err := svc.UpdatePool(ctx, in, actx); !errors.Is(err, pooldom.ErrEnabledNeedsEndpoint) {
 		t.Fatalf("enable empty pool: got %v", err)
 	}
-	if _, err := svc.ReplaceEndpoints(ctx, tenant, p.ID.String(), oneProxy, actx); err != nil {
+	if _, err := svc.ReplaceEndpoints(ctx, tenant, p.ID.String(), oneProxy, nil, actx); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := svc.UpdatePool(ctx, in, actx); err != nil {
@@ -112,7 +112,7 @@ func TestReplaceEndpointsRefusesEmptyingAnEnabledPool(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.ReplaceEndpoints(ctx, tenant, p.ID.String(), "", actx); !errors.Is(err, pooldom.ErrEnabledNeedsEndpoint) {
+	if _, err := svc.ReplaceEndpoints(ctx, tenant, p.ID.String(), "", nil, actx); !errors.Is(err, pooldom.ErrEnabledNeedsEndpoint) {
 		t.Fatalf("empty an enabled pool: got %v", err)
 	}
 	if got := repo.pools[key(p.TenantID, p.ID)]; len(got.Endpoints) != 1 {
@@ -122,7 +122,7 @@ func TestReplaceEndpointsRefusesEmptyingAnEnabledPool(t *testing.T) {
 	if _, err := svc.UpdatePool(ctx, UpdatePoolInput{TenantID: tenant, PoolID: p.ID.String(), Enabled: b(false)}, actx); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.ReplaceEndpoints(ctx, tenant, p.ID.String(), "", actx); err != nil {
+	if _, err := svc.ReplaceEndpoints(ctx, tenant, p.ID.String(), "", nil, actx); err != nil {
 		t.Fatalf("empty a disabled pool: %v", err)
 	}
 }
@@ -136,7 +136,7 @@ func TestPoolRulesStayInsideTheTenant(t *testing.T) {
 		t.Fatal(err)
 	}
 	other := shared.NewID().String()
-	_, err = svc.ReplaceEndpoints(ctx, other, p.ID.String(), "", auditapp.AuditContext{TenantID: other})
+	_, err = svc.ReplaceEndpoints(ctx, other, p.ID.String(), "", nil, auditapp.AuditContext{TenantID: other})
 	if !errors.Is(err, shared.ErrNotFound) {
 		t.Fatalf("another tenant must see not found, got %v", err)
 	}
