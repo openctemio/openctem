@@ -835,13 +835,32 @@ func (r *AIAgentWorkRepository) EndWork(ctx context.Context, tenant, person, cli
 // auditPart is how many ends are recorded in one transaction.
 const auditPart = 200
 
-// firstToSweep tells whether no other server writes this part of the sweep now,
-// and keeps the others out until tx ends. The sweep holds no row while it hands
-// work over: what it calls takes a connection of its own, and somebody who has
-// one could be waiting for that row.
-func firstToSweep(ctx context.Context, tx *sql.Tx, part string) (first bool, err error) {
-	err = tx.QueryRowContext(ctx, `SELECT pg_try_advisory_xact_lock(hashtextextended('agent-work-sweep:' || $1, 0))`, part).Scan(&first)
-	return first, err
+// handOverTime bounds one part of the sweep in the database. It is longer than the
+// caller hands work over for, and the last call after that.
+const handOverTime = time.Minute
+
+// handOver runs one part of the sweep that hands work to somebody who writes
+// about it. One server at a time does that, and it holds no row meanwhile: who
+// writes takes a connection of their own, and somebody who has one could be
+// waiting for that row. ctx says how long f may hand work over; what f does in
+// the database has its own time, so what was written is always marked.
+func (r *AIAgentWorkRepository) handOver(ctx context.Context, part string, f func(ctx context.Context, tx *sql.Tx) error) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	own, cancel := context.WithTimeout(context.WithoutCancel(ctx), handOverTime)
+	defer cancel()
+	return r.inTx(own, func(tx *sql.Tx) error {
+		// The lock of a server that vanished does not outlive this.
+		if _, err := tx.ExecContext(own, `SET LOCAL idle_in_transaction_session_timeout = '2min'`); err != nil {
+			return err
+		}
+		var first bool
+		if err := tx.QueryRowContext(own, `SELECT pg_try_advisory_xact_lock(hashtextextended('agent-work-sweep:' || $1, 0))`, part).Scan(&first); err != nil || !first {
+			return err
+		}
+		return f(own, tx)
+	})
 }
 
 // WriteEnded implements aiagentwork.Repository. It reads every organization on
@@ -861,33 +880,30 @@ func (r *AIAgentWorkRepository) WriteEnded(ctx context.Context, write func(aiage
 	}
 }
 
-// writeEndedPart hands the ends after one piece of work to write. It returns the
-// last piece it read, and how many.
+// writeEndedPart hands the ends after one piece of work to write until ctx ends.
+// It returns the last piece it read, and how many.
 func (r *AIAgentWorkRepository) writeEndedPart(ctx context.Context, after shared.ID, write func(aiagentwork.Ended) error) (last shared.ID, read int, err error) {
-	err = r.inTx(ctx, func(tx *sql.Tx) error {
-		if first, err := firstToSweep(ctx, tx, "entries"); err != nil || !first {
-			return err
-		}
-		list, err := endedAIAgentWork(ctx, tx, after)
+	var over error
+	err = r.handOver(ctx, "entries", func(own context.Context, tx *sql.Tx) error {
+		list, err := endedAIAgentWork(own, tx, after)
 		if err != nil || len(list) == 0 {
 			return err
 		}
 		last, read = list[len(list)-1].Work, len(list)
 		done := make([]string, 0, len(list))
 		for _, e := range list {
+			if over = ctx.Err(); over != nil {
+				break
+			}
 			if write(e) == nil {
 				done = append(done, e.Work.String())
 			}
 		}
-		if len(done) > 0 {
-			// Each row was read here, whatever organization it is of.
-			if _, err := tx.ExecContext(ctx, `UPDATE ai_run_handoffs SET audit_due = false WHERE run_id = ANY($1::uuid[]) AND audit_due`, pq.Array(done)); err != nil {
-				return err
-			}
-		}
-		return nil
+		// Each row was read here, whatever organization it is of.
+		_, err = tx.ExecContext(own, `UPDATE ai_run_handoffs SET audit_due = false WHERE run_id = ANY($1::uuid[]) AND audit_due`, pq.Array(done))
+		return err
 	})
-	return last, read, err
+	return last, read, errors.Join(err, over)
 }
 
 // endedAIAgentWork reads ends without an entry. A person's stop is written by
@@ -987,27 +1003,28 @@ func peopleSources() any {
 // TellGivers implements aiagentwork.Repository. It reads every organization on
 // purpose. A notice that cannot be sent is tried for a day.
 func (r *AIAgentWorkRepository) TellGivers(ctx context.Context, tell func(aiagentwork.Told) error) error {
-	err := r.inTx(ctx, func(tx *sql.Tx) error {
-		if first, err := firstToSweep(ctx, tx, "notices"); err != nil || !first {
-			return err
-		}
-		list, works, err := toldAIAgentWork(ctx, tx)
+	var over error
+	err := r.handOver(ctx, "notices", func(own context.Context, tx *sql.Tx) error {
+		list, works, err := toldAIAgentWork(own, tx)
 		if err != nil {
 			return err
 		}
 		var done []string
 		for i, t := range list {
+			if over = ctx.Err(); over != nil {
+				break
+			}
 			if tell(t) == nil {
 				done = append(done, works[i]...)
 			}
 		}
-		_, err = tx.ExecContext(ctx, `
+		_, err = tx.ExecContext(own, `
 			UPDATE ai_run_handoffs h SET tell_giver = false FROM ai_runs r
 			WHERE h.tell_giver AND r.id = h.run_id AND r.tenant_id = h.tenant_id
 			  AND (h.run_id = ANY($1::uuid[]) OR h.person_id IS NULL OR r.completed_at < now() - interval '1 day')`, pq.Array(done))
 		return err
 	})
-	if err != nil {
+	if err = errors.Join(err, over); err != nil {
 		return fmt.Errorf("tell the givers of agent work: %w", err)
 	}
 	return nil

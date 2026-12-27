@@ -208,3 +208,23 @@ func TestAIAgentWorkRace_TheTimeOfTheSweepIsOver(t *testing.T) {
 		})
 	}
 }
+
+// A server that vanished in the middle does not keep the others out for hours.
+func TestAIAgentWorkRace_TheLockOfTheSweepIsShort(t *testing.T) {
+	r := newAIAgentWorkRaceRig(t)
+	runs := 0
+	err := r.repo.handOver(t.Context(), "x", func(ctx context.Context, tx *sql.Tx) error {
+		runs++
+		var limit string
+		if err := tx.QueryRowContext(ctx, `SHOW idle_in_transaction_session_timeout`).Scan(&limit); err != nil {
+			return err
+		}
+		if limit != "2min" {
+			t.Errorf("an idle transaction ends after %q", limit)
+		}
+		return r.repo.handOver(t.Context(), "x", func(context.Context, *sql.Tx) error { runs++; return nil })
+	})
+	if err != nil || runs != 1 {
+		t.Errorf("%d servers wrote at once, %v", runs, err)
+	}
+}

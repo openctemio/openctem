@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/app/aiagentwork"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -39,6 +40,9 @@ func (c *AIAgentWorkSweepController) Name() string { return "agent-work-sweep" }
 
 // Interval returns the reconciliation interval.
 func (c *AIAgentWorkSweepController) Interval() time.Duration { return c.interval }
+
+// ReconcileTimeout gives each step of the sweep its own time, whatever the interval.
+func (c *AIAgentWorkSweepController) ReconcileTimeout() time.Duration { return aiagentwork.SweepTime }
 
 // Reconcile runs one sweep.
 func (c *AIAgentWorkSweepController) Reconcile(ctx context.Context) (int, error) {

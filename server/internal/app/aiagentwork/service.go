@@ -394,14 +394,16 @@ func (s *Service) Stop(ctx context.Context, tenant, person, work shared.ID, admi
 		return err
 	}
 	// The work is stopped whatever happens now, and its entry does not depend on
-	// a caller who waits. The time is shorter than the minute the sweep leaves.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), auditTime)
-	defer cancel()
-	err = s.writeAudit(ctx, tenant, person, actor, auditapp.NewSuccessEvent(auditdom.ActionAIWorkStopped, auditdom.ResourceTypeAIWork, work.String()).
+	// a caller who waits.
+	own, cancel := context.WithTimeout(context.WithoutCancel(ctx), entryTime)
+	err = s.writeAudit(own, tenant, person, actor, auditapp.NewSuccessEvent(auditdom.ActionAIWorkStopped, auditdom.ResourceTypeAIWork, work.String()).
 		WithMessage("Work of an AI agent stopped").
 		WithMetadata("reason", string(aiagentwork.StoppedByPerson)))
+	cancel()
 	if err == nil {
-		err = s.repo.StopRecorded(ctx, tenant, work)
+		own, cancel = context.WithTimeout(context.WithoutCancel(ctx), markTime)
+		err = s.repo.StopRecorded(own, tenant, work)
+		cancel()
 	}
 	if err != nil {
 		s.log.Warn("agent work: audit", "error", logger.SanitizeError(err))
@@ -409,8 +411,12 @@ func (s *Service) Stop(ctx context.Context, tenant, person, work shared.ID, admi
 	return nil
 }
 
-// auditTime bounds writing the entry about a stop.
-const auditTime = 30 * time.Second
+// Writing the entry about a stop and marking it take less together than the
+// minute the sweep leaves for them.
+const (
+	entryTime = 30 * time.Second
+	markTime  = 10 * time.Second
+)
 
 // EnforcePolicy ends the open work of applications the organization gives none
 // any more. It runs after a change of the policy and in the sweep.
@@ -487,10 +493,36 @@ func (s *Service) endUnseen(ctx context.Context, o aiagentwork.OpenWork) (int, e
 	return s.repo.EndWork(ctx, o.Tenant, o.Person, o.Client, gone, aiagentwork.StoppedNoAccess)
 }
 
+// The sweep is three steps. Each has its own time, so a long one takes none from
+// the next. SweepTime is enough for all of them.
+const (
+	checkTime = time.Minute
+	writeTime = 30 * time.Second
+	SweepTime = 4 * time.Minute
+)
+
+// within runs one step of the sweep with a time of its own.
+func within(ctx context.Context, d time.Duration, step func(context.Context) error) error {
+	ctx, cancel := context.WithTimeout(ctx, d)
+	defer cancel()
+	return step(ctx)
+}
+
 // Sweep ends open work nobody can do any more, puts every end into the audit
-// log, and tells the givers whose work went to another AI agent. One failing part
-// does not hold back the others.
-func (s *Service) Sweep(ctx context.Context) (int, error) {
+// log, and tells givers what became of their work. One failing part does not hold
+// back the others.
+func (s *Service) Sweep(ctx context.Context) (n int, err error) {
+	err = within(ctx, checkTime, func(ctx context.Context) (err error) {
+		n, err = s.endHopeless(ctx)
+		return err
+	})
+	err = errors.Join(err, within(ctx, writeTime, s.auditEnds))
+	s.tellGivers(ctx)
+	return n, err
+}
+
+// endHopeless ends open work nobody can do any more.
+func (s *Service) endHopeless(ctx context.Context) (int, error) {
 	n, err := s.repo.EndOverdue(ctx)
 	open, oerr := s.repo.OpenClients(ctx)
 	err = errors.Join(err, oerr)
@@ -502,12 +534,13 @@ func (s *Service) Sweep(ctx context.Context) (int, error) {
 	left, lerr := s.repo.OpenWork(ctx)
 	err = errors.Join(err, lerr)
 	for _, o := range left {
+		if ctx.Err() != nil {
+			return n, errors.Join(err, ctx.Err()) // the next sweep goes on
+		}
 		m, uerr := s.endUnseen(ctx, o)
 		n += m
 		err = errors.Join(err, uerr)
 	}
-	err = errors.Join(err, s.auditEnds(ctx))
-	s.tellGivers(ctx)
 	return n, err
 }
 
@@ -557,26 +590,33 @@ func (s *Service) tellGivers(ctx context.Context) {
 	if s.notifier == nil {
 		return
 	}
-	err := s.repo.TellGivers(ctx, func(t aiagentwork.Told) error {
-		link := "/findings/" + t.Finding.String()
-		if t.Findings > 1 {
-			link = "/findings"
-		}
-		body := fmt.Sprintf("%s did not take the findings you gave it (%d) for over an hour, so another AI agent is on it now.", t.AIAgentName, t.Findings)
-		msg := notificationdom.Msg("agent_work.given_to_other", "agent", t.AIAgentName, "count", t.Findings)
-		to := t.Person
-		err := s.notifier.Notify(ctx, notificationdom.NotificationParams{
-			TenantID: t.Tenant, Audience: notificationdom.AudienceUser, AudienceID: &to, NotificationType: notificationdom.TypeAIAgentWork,
-			Title: "Given to another AI agent", Body: body, Message: msg, Severity: notificationdom.SeverityLow, URL: link,
-		})
-		if err != nil {
-			s.log.Warn("work given to another AI agent: giver not told", "error", logger.SanitizeError(err))
-		}
-		return err
+	err := within(ctx, writeTime, func(ctx context.Context) error {
+		return s.repo.TellGivers(ctx, func(t aiagentwork.Told) error { return s.tellGiver(ctx, t) })
 	})
 	if err != nil {
 		s.log.Warn("work given to another AI agent: givers not read", "error", logger.SanitizeError(err))
 	}
+}
+
+func (s *Service) tellGiver(ctx context.Context, t aiagentwork.Told) error {
+	link := "/findings/" + t.Finding.String()
+	if t.Findings > 1 {
+		link = "/findings"
+	}
+	body := fmt.Sprintf("%s did not take the findings you gave it (%d) for over an hour, so another AI agent is on it now.", t.AIAgentName, t.Findings)
+	msg := notificationdom.Msg("agent_work.given_to_other", "agent", t.AIAgentName, "count", t.Findings)
+	to := t.Person
+	// A notice that was begun is finished: who marks it has to know.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), markTime)
+	defer cancel()
+	err := s.notifier.Notify(ctx, notificationdom.NotificationParams{
+		TenantID: t.Tenant, Audience: notificationdom.AudienceUser, AudienceID: &to, NotificationType: notificationdom.TypeAIAgentWork,
+		Title: "Given to another AI agent", Body: body, Message: msg, Severity: notificationdom.SeverityLow, URL: link,
+	})
+	if err != nil {
+		s.log.Warn("work given to another AI agent: giver not told", "error", logger.SanitizeError(err))
+	}
+	return err
 }
 
 // writeAudit writes an entry about what a person did.
