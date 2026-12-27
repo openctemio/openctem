@@ -1057,7 +1057,9 @@ What is stored, exactly:
   again leaves the open count on the day it was closed or held and is back on the
   day it was reopened or released (`reopened`, `held` and `released` are counted
   apart). Each such period is a row of
-  `finding_open_gaps` (`kind` `closed` or `held`), written by a trigger with the change itself; periods from
+  `finding_open_gaps` (`kind` `closed` or `held`), written by a trigger with the change itself. When two findings
+  are merged, each row keeps its own periods and days; `kind` `merged` keeps the day the survivor was found itself
+  when it takes over an earlier first-seen date (docs/specs/figures-agree.md). Periods from
   before that table existed are not known, so a change that reaches back further carries
   `change_known_since` and the page says from which date it is complete
   (`dash_fact_status.change_known_since`, empty for an organization created later). A closed finding without `resolved_at` is

@@ -81,6 +81,21 @@ describe('finding activity in Vietnamese', () => {
     })
   })
 
+  it('says that a merge ended a hold or brought one along', () => {
+    const merged = (hold?: string) =>
+      act('duplicate_marked', {
+        metadata: { activityType: 'duplicate_marked', merged_from: 'f-2', reason: 'manual', hold },
+      })
+    expect(describeFindingEvent(merged('ended'))).toMatchObject({
+      summary: 'merged a duplicate into it',
+      detail: 'No longer held for a check: the duplicate already counted as open.',
+    })
+    expect(describeFindingEvent(merged('taken_over'), tVi)?.detail).toBe(
+      'Giữ lại để kiểm tra vì phát hiện trùng lặp đang được giữ.'
+    )
+    expect(describeFindingEvent(merged())?.detail).toBe('manual')
+  })
+
   it('stays English without a translator', () => {
     expect(describeFindingEvent(act('created'))?.summary).toBe('recorded this finding')
   })

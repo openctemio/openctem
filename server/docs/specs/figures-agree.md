@@ -44,6 +44,42 @@ It is solved when one fixed set of findings gives one number on the three pages.
 - **R7.** A change over a period that began before reopened and held findings were
   recorded says from which date it is complete. A period that began later, or an
   organization created later, says nothing.
+- **R8.** Merging two findings leaves every past day as it was counted and never
+  fails because of the recorded periods. An undo gives back what was there.
+
+## When two findings become one
+
+One finding remains (the survivor), the other is retired as its duplicate. Both
+rows stay in the daily facts, each with its own days:
+
+- **The periods stay with the row they belong to.** The survivor and the retired row
+  together count as open on a day exactly when one of the two did. Moving the
+  retired row's periods to the survivor would say that the survivor was not open
+  while it was, and two holds that last would collide. Giving the survivor the time
+  in which neither was open would count the retired row's days a second time, or
+  redraw days that are already stored (R4).
+- **The merge is a change of today.** When both count as open, one leaves the open
+  count today, as "closed another way". When only one does, the count stays as it is.
+- **First-seen date.** The survivor takes over the earlier date, for its age and its
+  deadline. The day it was found itself is kept (`kind` `merged`), so the days
+  before it count the retired row alone.
+- **A closed survivor.** An open survivor that takes over an acceptance or a false
+  alarm leaves the open count today, not on the older date of that decision. One
+  that was already closed as fixed keeps its own close date. The acceptance keeps its
+  end date, its approver and the approval with its own date. This close is not a fix:
+  neither the time to fix nor the deadline figures count it.
+- **Holds.** The survivor is held only when neither of the two counted as open. When
+  the reason of its hold still stands and the other finding is open only because
+  nobody has looked yet, the survivor is shown, not held. A hold means that this
+  match may be the target's block page; the other finding was reported without that
+  doubt, and it was already counted, in the risk score and announced. Holding the
+  survivor would take a finding away that a person already saw, and nobody would
+  notice. Shown wrongly, it costs one look. The survivor's timeline says that it is
+  no longer held and why, or that it took a hold over; any other end of a hold has
+  no entry there. A held survivor that takes over an acceptance or a false alarm is
+  closed, and its hold ends with it.
+- **Undo of a location merge.** Both get back the periods they had. What happened to
+  the survivor in between stays, unless it goes back to closed.
 
 ## Acceptance scenarios
 
@@ -86,6 +122,20 @@ It is solved when one fixed set of findings gives one number on the three pages.
     - When a person opens the last 30 days, 10 days after it
     - Then the change says from which date it is complete
     - And 40 days after it, nothing is said
+12. **Two findings are merged** (R8)
+    - Given one was open while the other was closed, or both are held, or the
+      retired one was found and closed before the survivor was found
+    - When they become one
+    - Then every past day has the open count it had, and only today can change
+13. **A held finding is merged with an open one** (R8)
+    - Given a finding held for a reason that still stands, and one nobody looked at
+    - When they become one
+    - Then it counts as open, and its timeline says that the merge ended the hold
+14. **An accepted finding is merged into an open one** (R8)
+    - Then the open count falls today, the acceptance keeps its end date and its
+      approver, and no figure counts a fix
+15. **A location merge is undone** (R8)
+    - Then the periods and the days of both are what they were
 
 ## Permissions and isolation
 
@@ -157,4 +207,5 @@ It is solved when one fixed set of findings gives one number on the three pages.
 | R3 | `internal/app/dashboard/widgets` `TestNetChange_IsNotFoundMinusFixed`, `TestNetChange_TellsReopenedAndHeldApart`, web `viz.test.tsx` |
 | R2, R4, R6 | web `program-health-view.test.tsx`, `trend-points.test.ts` |
 | R7 | `TestChangeKnownSince`, `TestFiguresAgree_DB`, web `widget-view-items.test.tsx`, `program-health-view.test.tsx` |
+| R8 | `internal/infra/postgres` `TestMergedFindingsKeepTheirDays_DB`, `TestMergeTakesOverAnAcceptance_DB`, web `finding-activity-vi.test.ts`, `tests/integration` `TestLocationMerge_SkipsAndReopen` (`-down gives back the periods`), `TestFindingMergeCoversEveryFindingReference` |
 | R5 | web `insights/executive/__tests__/page.test.tsx` |

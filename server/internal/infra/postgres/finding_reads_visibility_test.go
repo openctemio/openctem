@@ -594,6 +594,8 @@ var findingReadsReviewed = map[string]string{
 	"findingPracticeConflictSQL":       "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"findingStatusDigest":              "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"findingsByFingerprint":            "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
+	"keepOwnFirstDay":                  "writer: the merge of two findings, both ids given by the merge; returns nothing",
+	"tellHold":                         "by-id read inside the merge, for the note of the survivor; returns no finding",
 	"foldLoser":                        "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"groupReadSource":                  "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"insertDecided":                    "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",

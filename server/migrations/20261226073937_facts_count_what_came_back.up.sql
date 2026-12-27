@@ -157,7 +157,8 @@ BEGIN
     -- has none.
     gaps AS MATERIALIZED (
         SELECT s.id, g.kind,
-               (GREATEST(g.gap_from, s.first_detected) AT TIME ZONE 'UTC')::date AS from_day,
+               ((CASE WHEN g.kind = 'merged' THEN s.first_detected
+                      ELSE GREATEST(g.gap_from, s.first_detected) END) AT TIME ZONE 'UTC')::date AS from_day,
                CASE WHEN g.gap_until IS NOT NULL
                     THEN (GREATEST(g.gap_until, s.first_detected) AT TIME ZONE 'UTC')::date END AS until_day
         FROM src s
@@ -189,12 +190,19 @@ BEGIN
         -- it lasts, back on the day it ended. Within one day there is none.
         SELECT g.from_day, severity, priority_class, campaign, 0, 0, 0, 0, CASE WHEN g.kind = 'held' THEN 1 ELSE 0 END, 0, -1, 0, NULL
         FROM gaps g JOIN src USING (id)
-        WHERE g.until_day IS NULL OR g.until_day > g.from_day
+        WHERE g.kind <> 'merged' AND (g.until_day IS NULL OR g.until_day > g.from_day)
         UNION ALL
         SELECT g.until_day, severity, priority_class, campaign, 0, 0, 0,
                CASE WHEN g.kind = 'closed' THEN 1 ELSE 0 END, 0, CASE WHEN g.kind = 'held' THEN 1 ELSE 0 END, 1, 0, NULL
         FROM gaps g JOIN src USING (id)
-        WHERE g.until_day > g.from_day
+        WHERE g.kind <> 'merged' AND g.until_day > g.from_day
+        UNION ALL
+        -- A finding that took over the first-seen date of one merged into it
+        -- was found on its own day: the retired row counts for the days before.
+        SELECT CASE WHEN side = -1 THEN g.from_day ELSE g.until_day END, severity, priority_class, campaign,
+               side, 0, 0, 0, 0, 0, side, 0, NULL
+        FROM gaps g JOIN src USING (id) CROSS JOIN (VALUES (-1), (1)) AS v (side)
+        WHERE g.kind = 'merged' AND g.until_day > g.from_day
     ), d_new AS (
         SELECT day, severity, priority_class, campaign,
                sum(opened)::integer AS opened, sum(fixed)::integer AS fixed, sum(disp)::integer AS disp,

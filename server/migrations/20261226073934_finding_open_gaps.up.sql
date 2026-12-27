@@ -29,19 +29,21 @@ CREATE TABLE IF NOT EXISTS finding_open_gaps (
     tenant_id  uuid        NOT NULL,
     finding_id uuid        NOT NULL,
     -- closed: it ended by reopening. held: by releasing or closing the finding.
+    -- merged: the finding took over the earlier first-seen date of one merged
+    -- into it, and was itself not found before gap_until.
     kind       text        NOT NULL,
     gap_from   timestamptz NOT NULL,
     gap_until  timestamptz,
     CONSTRAINT fk_finding_open_gaps_tenant FOREIGN KEY (tenant_id) REFERENCES tenants (id) ON DELETE CASCADE,
     CONSTRAINT fk_finding_open_gaps_finding FOREIGN KEY (tenant_id, finding_id) REFERENCES findings (tenant_id, id) ON DELETE CASCADE,
-    CONSTRAINT chk_finding_open_gaps_kind CHECK (kind IN ('closed', 'held')),
+    CONSTRAINT chk_finding_open_gaps_kind CHECK (kind IN ('closed', 'held', 'merged')),
     CONSTRAINT chk_finding_open_gaps_order CHECK (gap_until IS NULL OR gap_until >= gap_from)
 );
 CREATE INDEX IF NOT EXISTS idx_finding_open_gaps_finding ON finding_open_gaps (tenant_id, finding_id);
 CREATE UNIQUE INDEX IF NOT EXISTS uq_finding_open_gaps_lasting ON finding_open_gaps (tenant_id, finding_id) WHERE gap_until IS NULL;
 
 COMMENT ON TABLE finding_open_gaps IS
-    'Periods in which a finding did not count as open: closed until reopened, held until released or closed (gap_until NULL while it lasts). Written by record_finding_open_gap.';
+    'Periods in which a finding did not count as open: closed until reopened, held until released or closed (gap_until NULL while it lasts), or not found yet itself when a merge gave it an earlier first-seen date (merged). Written by record_finding_open_gap and the finding merge.';
 
 CREATE OR REPLACE FUNCTION record_finding_open_gap()
 RETURNS trigger
