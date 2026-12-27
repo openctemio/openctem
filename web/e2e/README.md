@@ -39,6 +39,7 @@ copy of the table (`merge=union` in `.gitattributes`).
 | `07-sensor-row-actions.spec.ts` | Sensor list row actions |
 | `08-finding-detail-header.spec.ts` | Finding detail page header |
 | `08-finding-proof-of-fix.spec.ts` | Finding page, Proof of fix: one row per way to prove the fix, each with its own state and actions |
+| `08-finding-property-rows-phone.spec.ts` | Label and value rows on a phone: a value too long for its line stands under its label, from the left |
 | `09-landmarks-and-names.spec.ts` | Page landmarks and accessible names |
 | `10-scan-detail-runs.spec.ts` | Scan detail and its runs |
 | `11-settings-access.spec.ts` | Settings pages respect permissions |
