@@ -460,6 +460,24 @@ describe('LoginForm two-factor step', () => {
     loginAction.mockReset()
   })
 
+  it('sends the password once when Enter is pressed again while the next page loads', async () => {
+    loginAction.mockReset()
+    loginAction.mockResolvedValue({ success: true, tenants: [{ id: 't1' }] })
+    const user = await signIn()
+    await waitFor(() => expect(href).toHaveBeenCalledWith('/findings'))
+    const password = screen.getByLabelText('Password')
+    await user.click(password)
+    await user.keyboard('{Enter}{Enter}')
+    fireEvent.submit(password.closest('form')!)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(loginAction).toHaveBeenCalledTimes(1)
+    expect(password).toHaveAttribute('readonly')
+    // Back in the browser may show the page as it was left: it is open again.
+    fireEvent(window, Object.assign(new Event('pageshow'), { persisted: true }))
+    expect(password).not.toHaveAttribute('readonly')
+    loginAction.mockReset()
+  })
+
   it.each(['CAPTCHA_REQUIRED', 'ACCOUNT_LOCKED', 'RATE_LIMITED', 'ORGANIZATION_SUSPENDED'])(
     'after %s the person can type on as well',
     async (code) => {

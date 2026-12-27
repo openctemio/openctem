@@ -136,6 +136,17 @@ export function LoginForm({
   // The same, readable at once: a second Enter comes before the next render.
   const sendingNow = useRef(false)
   const [refusals, setRefusals] = useState(0)
+  // Signed in: the next page is on its way and the form stays closed to a
+  // further Enter. The browser's Back may bring this page back as it was left.
+  useEffect(() => {
+    const reopen = (event: PageTransitionEvent) => {
+      if (!event.persisted) return
+      sendingNow.current = false
+      setSending(false)
+    }
+    window.addEventListener('pageshow', reopen)
+    return () => window.removeEventListener('pageshow', reopen)
+  }, [])
   const [loadingProvider, setLoadingProvider] = useState<SocialProvider | null>(null)
   const [loadingSSOProvider, setLoadingSSOProvider] = useState<SSOLoginProviderType | null>(null)
   // Set when the password was right but a second factor is needed.
@@ -283,6 +294,7 @@ export function LoginForm({
     setSending(true)
     startAttempt()
     startTransition(async () => {
+      let leaving = false
       try {
         const result = await loginAction({
           email: data.email,
@@ -299,10 +311,14 @@ export function LoginForm({
         }
 
         handleLoginResult(result)
-        if (!result.success && !result.pendingDeletion?.length) setRefusals((n) => n + 1)
+        if (result.pendingDeletion?.length) return
+        if (result.success) leaving = true
+        else setRefusals((n) => n + 1)
       } finally {
-        sendingNow.current = false
-        setSending(false)
+        if (!leaving) {
+          sendingNow.current = false
+          setSending(false)
+        }
       }
     })
   }
