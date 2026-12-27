@@ -31,7 +31,7 @@ describe('What an answer was made with', () => {
   it('explains the data class where it stands, by pointer, keyboard or tap', async () => {
     render(<AnswerMadeWith settings={settings} />)
     await userEvent.click(screen.getByText('What it was answered with'))
-    const hint = screen.getByRole('button', { name: /^Internal Public ids and the finding/ })
+    const hint = screen.getByRole('button', { name: /^Internal ?Public ids and the finding/ })
     await userEvent.click(hint)
     expect(await screen.findByRole('tooltip')).toHaveTextContent(/asset facts/)
   })
