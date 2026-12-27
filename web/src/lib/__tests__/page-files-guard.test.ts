@@ -328,6 +328,27 @@ describe('pageFilesGuard', () => {
     expect(part).not.toHaveBeenCalled()
   })
 
+  it('a refusal reported late takes the file and the message away', async () => {
+    const src = '/_next/static/chunks/put-in.js'
+    load()
+    const put = file(src, '')
+    pageStarted()
+    await wait(11_000)
+    expect(reload).toHaveBeenCalledTimes(1)
+    load()
+    pageStarted()
+    await wait(6000)
+    expect(message()).not.toBeNull()
+    put.dispatchEvent(
+      Object.assign(new Event('securitypolicyviolation', { bubbles: true }), {
+        blockedURI: new URL(src, location.href).href,
+      })
+    )
+    await wait(1000)
+    expect(message()).toBeNull()
+    expect(document.documentElement).toHaveAttribute('data-page-started')
+  })
+
   it('a refused tag that names a real file does not hide the real one', async () => {
     answers = ['ok']
     load()
