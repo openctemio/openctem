@@ -82,6 +82,7 @@ var allowlistPrefixes = []struct{ prefix, reason string }{
 	{"/api/v1/mcp", "MCP oct_ API-key auth"},
 	{"/api/v1/mcp-access/my-connections", "self: a browser-session user lists and ends only their own MCP connections (the handler filters by the caller); API keys refused"},
 	{"/api/v1/mcp-access/my-agents", "self: a browser-session user lists only the applications they connected and chooses which work each may be given (person and organization bound in SQL); it grants no permission; API keys and MCP tokens refused"},
+	{"/api/v1/mcp-access/status", "auth-only self read: whether AI applications can connect to the caller's own organization, on or off, nothing else of the policy; API keys refused"},
 	{"/api/v1/mcp-access/skills", "auth-only static file: the skills for AI applications built into the server, the same for every organization, no tenant data; API keys refused"},
 	{"/api/v1/mcp-access/confirmations", "self: the connection's own user approves or denies a write action in their browser session (the handler checks the owner); API keys refused"},
 	{"/.well-known/oauth-protected-resource", "public OAuth Protected Resource Metadata of the MCP endpoint (RFC 9728, RFC-062): static, no tenant data"},

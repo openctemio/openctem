@@ -94,7 +94,7 @@ describe('BriefViz', () => {
   it('builds each sentence from its figures and links only exact lists', () => {
     render(<BriefViz result={brief} />)
     const items = screen.getAllByRole('listitem')
-    expect(items[0]).toHaveTextContent('Open exposure fell this week: 13 fixed against 8 new.')
+    expect(items[0]).toHaveTextContent('Open exposure fell this week: 8 found, 13 fixed.')
     expect(within(items[0]).queryByRole('link')).toBeNull()
     expect(items[1]).toHaveTextContent('4 P0–P2 findings reach the SLA soon, and 10 are past it.')
     const links = within(items[1]).getAllByRole('link')

@@ -200,7 +200,7 @@ func TestMCPSchemasNameEveryArgument(t *testing.T) {
 	args := map[string]any{
 		"list_findings": findingListArgs{}, "list_active_cves": activeCVEArgs{}, "list_assets": assetListArgs{},
 		"search_assets": assetSearchArgs{}, "get_asset": getAssetArgs{}, "list_campaigns": listCampaignsArgs{},
-		"list_campaign_findings": campaignFindingsArgs{}, "my_work": pageArgs{}, "list_retests": pageArgs{},
+		"list_campaign_findings": campaignFindingsArgs{}, "my_work": myWorkArgs{}, "list_retests": pageArgs{},
 		"list_finding_templates": templateListArgs{}, "draft_pentest_finding": draftPentestArgs{}, "add_finding_comment": addCommentArgs{},
 	}
 	for _, tool := range h.tools {

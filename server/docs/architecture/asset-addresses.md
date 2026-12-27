@@ -85,7 +85,7 @@ takes at most 20 values (10 in a group rule).
 ...)`, a semi join the planner sizes from the table's statistics:
 
 - a wide range (`10.0.0.0/8`) walks the list's sort index (`idx_assets_created_at`,
-  `idx_findings_tenant_priority_sort`) and probes the primary key `(tenant_id, asset_id, addr)` per row,
+  `idx_findings_tenant_priority_due`) and probes the primary key `(tenant_id, asset_id, addr)` per row,
   stopping at the page;
 - a narrow range (`/24`, one address) reads its few ids from `idx_asset_ip_addresses_range` first;
 - several ranges (ORed by the filter compiler) become hashed subplans.

@@ -637,7 +637,7 @@ func (q *AIWorkQueue) PutBack(ctx context.Context, c aitriage.ClaimedRun, after 
 }
 
 // ReturnDead implements aitriage.Queue.
-func (q *AIWorkQueue) ReturnDead(ctx context.Context) (ended []aitriage.ClaimedRun, err error) {
+func (q *AIWorkQueue) ReturnDead(ctx context.Context) (ended, back []aitriage.ClaimedRun, err error) {
 	rows, err := q.db.QueryContext(ctx, `
 		WITH dead AS (
 			SELECT d.id FROM ai_triage_results d WHERE d.status = 'processing' AND d.claimed_until < now()
@@ -652,7 +652,7 @@ func (q *AIWorkQueue) ReturnDead(ctx context.Context) (ended []aitriage.ClaimedR
 		FROM dead WHERE r.id = dead.id
 		RETURNING r.id::text, r.tenant_id::text, r.finding_id::text, r.claims, r.status = 'failed'`, aitriage.MaxClaims)
 	if err != nil {
-		return nil, fmt.Errorf("AI queue: %w", err)
+		return nil, nil, fmt.Errorf("AI queue: %w", err)
 	}
 	defer rows.Close()
 	for rows.Next() {
@@ -662,19 +662,20 @@ func (q *AIWorkQueue) ReturnDead(ctx context.Context) (ended []aitriage.ClaimedR
 			over                 bool
 		)
 		if err := rows.Scan(&run, &tenant, &finding, &c.Claim, &over); err != nil {
-			return nil, err
-		}
-		if !over {
-			continue
+			return nil, nil, err
 		}
 		for s, to := range map[string]*shared.ID{run: &c.Run, tenant: &c.Tenant, finding: &c.Finding} {
 			if *to, err = shared.IDFromString(s); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 		}
-		ended = append(ended, c)
+		if over {
+			ended = append(ended, c)
+		} else {
+			back = append(back, c)
+		}
 	}
-	return ended, rows.Err()
+	return ended, back, rows.Err()
 }
 
 // Withdraw implements aitriage.Queue.

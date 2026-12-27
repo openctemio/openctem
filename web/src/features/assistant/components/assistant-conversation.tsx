@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
@@ -103,8 +103,9 @@ export function AssistantConversation({
     return () => box.removeEventListener('scroll', see)
   }, [loading, messages.length === 0]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Before the frame is drawn: a conversation that opens stands at its end at once.
   const asked = messages.at(-1)?.role === 'user'
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (asked && running) follows.current = true // one's own question is always shown
     const box = scrollerOf(end.current)
     // The box itself, so the page behind it never moves.
@@ -168,7 +169,7 @@ export function AssistantConversation({
   const last = messages.at(-1)
   // An unfinished answer says itself what it read; the card says why it ended.
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 duration-(--dur-fast) motion-safe:animate-in motion-safe:fade-in-0">
       {messages.map((m) =>
         m.role === 'user' ? (
           <div key={m.id} className="space-y-6">

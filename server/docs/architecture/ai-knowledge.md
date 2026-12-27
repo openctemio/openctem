@@ -15,11 +15,18 @@ not knowledge; they reach the model through the bundle.
 | Credential refusal, prompt-injection quarantine, second-person approval, pending edits | shipped |
 | Team visibility and data class, lexical retrieval as the AI agent | shipped |
 | Retrieval in built-in single-shot runs, `kb:<n>` citations, retrieval record, `Sources:` line | shipped |
-| Console: Settings > AI > Knowledge sources | shipped |
 | Drafts, sending, approving, moving, renaming and restoring one file at a time (API) | shipped |
-| Page for writing documents ([spec](../specs/ai-knowledge-workspace.md)) | planned |
+| Page for writing documents, Settings > AI > Knowledge ([spec](../specs/ai-knowledge-workspace.md)) | shipped |
+| Find in a file, outline of headings, next file waiting for me | planned |
 | Retrieval tools for AI workers, decision memory, skills, platform packs, URL and Git sources | planned |
 | Vector retrieval | planned, only when measured |
+
+## Console
+
+`/settings/ai/knowledge` (`web/src/features/ai-knowledge`) needs `ai_knowledge:read`; every change needs
+`ai_knowledge:manage`, checked by the server. The folder tree, the editor (CodeMirror, loaded only on this page), the
+comparison and the saving of drafts are in `web/src/components/document-workspace` and know nothing about knowledge.
+Text that could not be saved is kept in the browser per organization and person (`unsaved-copy.ts`).
 
 ## Data
 
@@ -48,11 +55,11 @@ stateDiagram-v2
   pending --> rejected: reject
   approved --> disabled: disable (at once)
   disabled --> approved: approve
-  approved --> approved: approve pending versions
 ```
 
-A document version is added `pending`. Approving the source approves its pending versions and supersedes the versions
-they replace. A quarantined version needs `acknowledge_quarantine`.
+A document version is added `pending`. Approving a source only lets AI agents read its approved texts; it approves no
+text. Each version is approved on its own by the digest of what was read, which supersedes the version it replaces. A
+quarantined version needs `acknowledge_quarantine`.
 
 ## Files and drafts
 
@@ -69,8 +76,8 @@ A file is a document with all its versions (its lineage). The rules are in the
   approver sends the digest that came with the text they read; retrieval computes it again for the passages it chose
   and serves nothing else. It is a plain hash: it catches a changed row, not somebody who can write to the database and
   computes a matching one.
-- **Approving a whole folder** (`POST .../sources/{id}/approve`) records the digests of what waits at that moment; it
-  cannot say what the person read.
+- **Approving a folder approves no text** (`POST .../sources/{id}/approve`): its waiting versions stay waiting. A folder
+  that was off serves again what was approved before, still compared by digest.
 - **Moving ends the approval.** The version in use waits again in the new folder. A new name is part of the text and
   is approved with it.
 - A version from before the text was kept is rebuilt from its sections and says so.

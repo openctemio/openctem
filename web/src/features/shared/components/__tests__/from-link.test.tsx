@@ -11,6 +11,7 @@ vi.mock('@/hooks/use-url-param', () => ({ useUrlParam: () => from }))
 vi.mock('@/context/tenant-provider', () => ({ useTenant: () => ({ currentTenant: { id: 't' } }) }))
 vi.mock('@/lib/api/client', () => ({ get: (url: string) => get(url) }))
 
+import { APP_BAR_FROM_ID } from '@/components/layout/header-controls'
 import { FromLink } from '../from-link'
 
 const A = '11111111-1111-4111-8111-111111111111'
@@ -43,6 +44,21 @@ describe('FromLink', () => {
     await waitFor(() => expect(screen.getByTestId('from-link')).toHaveTextContent('Payments'))
     expect(get).toHaveBeenCalledWith(`/api/v1/asset-groups/${A}`)
     expect(screen.getByTestId('from-link')).toHaveAttribute('href', `/assets/groups/${A}`)
+  })
+
+  it('is drawn in the app bar, so it takes no row of the page', async () => {
+    from = `asset_group:${A}`
+    get.mockResolvedValue({ name: 'Payments' })
+    const bar = document.createElement('div')
+    bar.id = APP_BAR_FROM_ID
+    document.body.append(bar)
+    try {
+      const { container } = renderLink()
+      await waitFor(() => expect(bar).toHaveTextContent('Payments'))
+      expect(container).toBeEmptyDOMElement()
+    } finally {
+      bar.remove()
+    }
   })
 
   it('shows only the kind when the API gives no name', async () => {

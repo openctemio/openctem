@@ -279,6 +279,9 @@ organization settings (`tenant.MCPSettings`), audited as
 | `no_work_clients` | none | applications (`client_ref`) people may connect but not give work to; open work ends at once. A `PUT` without the field keeps the stored value |
 | `no_work_unverified` | off | on: the same for every application that is not verified, however often one registers. A `PUT` without the field keeps the stored value |
 
+`GET /api/v1/mcp-access/status` tells every member only whether `enabled` is on, so the connect page can say before the steps
+that connecting does not work now.
+
 The policy is read on every use: at consent (the page shows why an
 application is blocked), at code redemption, at refresh (a connection older
 than `refresh_days` or now outside the policy is revoked) and on every MCP

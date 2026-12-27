@@ -299,8 +299,8 @@ type Queue interface {
 	People(ctx context.Context, c ClaimedRun) ([]shared.ID, error)
 	Keep(ctx context.Context, c ClaimedRun, people []shared.ID) error
 	// ReturnDead puts runs whose worker died back, and ends those that were run
-	// MaxClaims times. It returns the ended ones.
-	ReturnDead(ctx context.Context) (ended []ClaimedRun, err error)
+	// MaxClaims times. It returns both.
+	ReturnDead(ctx context.Context) (ended, back []ClaimedRun, err error)
 	// Withdraw takes the person's request back while the run waits. Without
 	// anybody left the run ends. shared.ErrNotFound: they have no request;
 	// ErrRunStarted: too late.

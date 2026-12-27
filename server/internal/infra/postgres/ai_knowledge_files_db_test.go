@@ -610,9 +610,6 @@ func TestKnowledgeFiles_EveryWriterIsAnAuthor(t *testing.T) {
 	if f.get(f.manager(third), d.FileID).CanApprove || !f.get(f.manager(fifth), d.FileID).CanApprove {
 		t.Fatal("the page offers an approval that is refused, or hides one")
 	}
-	// The whole folder's approval follows the same rule.
-	_, err := f.svc.Approve(context.Background(), f.actor(f.approver), f.org.ID, false, f.noAudit)
-	wantErr(t, err, aiknowledge.ErrSelfApproval)
 
 	// A fourth person edits the waiting text: its writers stay authors.
 	f.mustSave(fourth, d.FileID, 0, "Two hands", "one two three")

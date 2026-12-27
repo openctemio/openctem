@@ -205,9 +205,7 @@ describe('Approvals inbox', () => {
     listState.status = 'all'
     const { unmount } = render(<ScanApprovalsInbox />)
     expect(api.read).toHaveBeenLastCalledWith('', 2, 25)
-    expect(document.querySelector('[data-slot=list-title-row]')).toHaveTextContent(
-      'All scan requests'
-    )
+    expect(document.querySelector('[data-slot=page-lead]')).toHaveTextContent('All scan requests')
     unmount()
     listState.status = 'expired'
     render(<ScanApprovalsInbox />)
