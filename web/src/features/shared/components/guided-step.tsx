@@ -77,6 +77,8 @@ export function GuidedStep({
         aria-hidden
         className={cn(
           'grid size-7 place-items-center rounded-full border text-xs font-semibold',
+          // The middle of the taller heading button on a phone.
+          folds && 'max-md:mt-1',
           state === 'done'
             ? 'border-foreground bg-foreground text-background'
             : open
