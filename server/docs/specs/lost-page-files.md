@@ -72,7 +72,8 @@ files that never answer.
 9. **A script tag put into the page** (R9): without the nonce it is refused by the
    policy, and it is neither fetched nor run, whatever its address is. It causes no
    reload and no message either: the browser says that the policy refused it, and
-   refused is not lost.
+   refused is not lost. A policy that only reports refuses nothing and changes
+   nothing here.
 
 ## Permissions and isolation
 

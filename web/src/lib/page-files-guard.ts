@@ -368,6 +368,8 @@ export function pageFilesGuard(options: PageFilesGuardOptions): void {
   // A script tag that got into the page is refused here. Whatever its address is,
   // it causes no reload and no message.
   document.addEventListener('securitypolicyviolation', (event) => {
+    // A policy that only reports lets the file run: it can still get lost.
+    if (event.disposition !== 'enforce') return
     const address = ownFile(event.blockedURI)
     if (!address) return
     refused.add(address)

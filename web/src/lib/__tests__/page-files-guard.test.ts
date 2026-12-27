@@ -93,6 +93,13 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+/** What the browser tells about a file that a content security policy names. */
+const policyReport = (src: string, disposition: 'enforce' | 'report' = 'enforce') =>
+  Object.assign(new Event('securitypolicyviolation', { bubbles: true }), {
+    blockedURI: new URL(src, location.href).href,
+    disposition,
+  })
+
 describe('pageFilesGuard', () => {
   it('fetches a lost file again and runs it under its own address', async () => {
     answers = ['ok']
@@ -301,12 +308,7 @@ describe('pageFilesGuard', () => {
     const src = '/_next/static/chunks/put-in.js'
     const refuse = (order: 'before' | 'after') => {
       const el = file(src, '')
-      const refusal = () =>
-        el.dispatchEvent(
-          Object.assign(new Event('securitypolicyviolation', { bubbles: true }), {
-            blockedURI: new URL(src, location.href).href,
-          })
-        )
+      const refusal = () => el.dispatchEvent(policyReport(src))
       if (order === 'before') refusal()
       fail(el)
       if (order === 'after') refusal()
@@ -344,11 +346,11 @@ describe('pageFilesGuard', () => {
     pageStarted()
     await wait(6000)
     expect(message()).not.toBeNull()
-    put.dispatchEvent(
-      Object.assign(new Event('securitypolicyviolation', { bubbles: true }), {
-        blockedURI: new URL(src, location.href).href,
-      })
-    )
+    // A policy that only reports has not refused the file: it stays counted.
+    put.dispatchEvent(policyReport(src, 'report'))
+    await wait(1000)
+    expect(message()).not.toBeNull()
+    put.dispatchEvent(policyReport(src))
     await wait(1000)
     expect(message()).toBeNull()
     expect(document.documentElement).toHaveAttribute('data-page-started')
@@ -358,11 +360,7 @@ describe('pageFilesGuard', () => {
     answers = ['ok']
     load()
     const put = file(FILE, '')
-    put.dispatchEvent(
-      Object.assign(new Event('securitypolicyviolation', { bubbles: true }), {
-        blockedURI: new URL(FILE, location.href).href,
-      })
-    )
+    put.dispatchEvent(policyReport(FILE))
     fail(put)
     fail(file())
     await wait(3000)
