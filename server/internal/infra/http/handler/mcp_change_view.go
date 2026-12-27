@@ -155,6 +155,9 @@ var changeFieldNames = strings.Fields(`status severity assignee group reviewer t
 	description asset owner criticality environment not_ours lifecycle merge_into target targets profile schedule checks
 	sensor campaign answer evidence file format recipients every connection name note work until`)
 
+// changeKindFinding is the kind whose records the card can load by id.
+const changeKindFinding = "finding"
+
 // changeKinds is every kind of record.
 var changeKinds = strings.Fields(`finding task asset scan ticket request retest report schedule file plan answer check ai_run record`)
 
@@ -251,7 +254,7 @@ func (v ChangeView) check() error {
 	}
 	// Everything must be readable by the person: all records as examples, or
 	// the rest of them by their ids, which the card loads for findings.
-	if v.Count > len(v.Examples) && (len(v.IDs) == 0 || v.Kind != "finding") {
+	if v.Count > len(v.Examples) && (len(v.IDs) == 0 || v.Kind != changeKindFinding) {
 		return bad("not every record can be opened")
 	}
 	// Values that differ from record to record are all on the card.
