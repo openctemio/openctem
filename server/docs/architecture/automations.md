@@ -120,6 +120,12 @@ whoever runs the automation and whatever its text says: like a ticket step it is
 (`internal/app/automation/message_gate.go`), in `simulate` and in the preview of a draft too. This also keeps the campaign's TLP. A finding
 that cannot be read is not sent.
 
+**What a webhook receives.** `event_type` `workflow_notification`, the title, body, severity and link of the
+step, `finding_id` when the run is about one finding, and an `idempotency_key` (also the `webhook-id` header) that
+belongs to this step of this run: a receiver that has seen it drops the copy. The finding is the one the check above
+has read in the automation's organization; the receiver reads the rest of it with rights of its own. Payload and signature:
+[Notification system](notification-system.md#generic-webhook-payload).
+
 ## Versions and mode
 
 The nodes and edges of an automation are its **draft**. `POST
