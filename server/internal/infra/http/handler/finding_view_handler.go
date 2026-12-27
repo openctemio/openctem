@@ -34,6 +34,9 @@ func FindingViewParts(id string) []string {
 		// The AI review: the finding's AI agent runs (findings:read,
 		// the finding in the caller's scope).
 		f + "/ai/runs",
+		// Where the finding stands inside a large AI work (findings:read, the
+		// finding in the caller's scope).
+		f + "/ai-check",
 		f + "/participants",
 		f + "/ticket-links",
 		f + "/ticket-holds",

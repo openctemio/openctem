@@ -368,3 +368,15 @@ func TestFindingViewParts_IncludesDecisionReviews(t *testing.T) {
 		t.Fatalf("part %s missing from the finding view", want)
 	}
 }
+
+// The finding page says where the finding stands inside a large AI work, so
+// the view carries that read: the page never asks for it on its own on load.
+func TestFindingViewParts_CarriesTheAIWorkState(t *testing.T) {
+	want := "/api/v1/findings/" + fvID + "/ai-check"
+	for _, part := range FindingViewParts(fvID) {
+		if part == want {
+			return
+		}
+	}
+	t.Fatalf("part %s is not in the finding view", want)
+}
