@@ -6,6 +6,7 @@
  * scan output as text only.
  */
 
+import type { ReactNode } from 'react'
 import { HintText } from '@/components/ui/hint-text'
 import { SeverityBadge } from '@/features/shared'
 import { useTranslation } from '@/context/i18n-provider'
@@ -48,13 +49,17 @@ export function ExposureSummaryLine({
 export function ExposureSeverityCell({
   exposure,
   inline = false,
+  control = (badge) => badge,
 }: {
   exposure: ExposureEvent
   inline?: boolean
+  /** Makes the badge a button; the hint under it is a button of its own. */
+  control?: (badge: ReactNode) => ReactNode
 }) {
   const { t } = useTranslation()
   const o = exposure.severity_override
-  if (!o) return <SeverityBadge severity={exposure.severity} />
+  const badge = control(<SeverityBadge severity={exposure.severity} />)
+  if (!o) return badge
   const reported = t(`severity.${o.reported_severity}`, SEVERITY_LABELS[o.reported_severity])
   const changed = t('exposures.severity.changedFrom', 'Changed from {severity}', {
     severity: reported,
@@ -62,7 +67,7 @@ export function ExposureSeverityCell({
   if (inline) {
     return (
       <span className="flex items-center gap-1.5 whitespace-nowrap">
-        <SeverityBadge severity={exposure.severity} />
+        {badge}
         <HintText
           className="text-xs text-muted-foreground"
           aria-label={`${changed}. ${o.reason}`}
@@ -80,7 +85,7 @@ export function ExposureSeverityCell({
   }
   return (
     <div className="flex flex-col items-start gap-0.5">
-      <SeverityBadge severity={exposure.severity} />
+      {badge}
       <HintText className="text-xs text-muted-foreground" hint={o.reason} srHint={o.reason}>
         {changed}
       </HintText>

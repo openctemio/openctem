@@ -19,8 +19,7 @@ export default function ScanRunsPage() {
           <ScanCreateActions />
         </ScansPageHeader>
         <ScansSectionTabs />
-        <ScanWindowsBanner />
-        <ScanRunsTab />
+        <ScanRunsTab notices={<ScanWindowsBanner />} />
       </PageStack>
     </Main>
   )

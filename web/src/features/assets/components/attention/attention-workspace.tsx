@@ -17,7 +17,8 @@
 
 import { useMemo } from 'react'
 import { Main } from '@/components/layout'
-import { NoAccessState, PageHeader, PageStack } from '@/features/shared'
+import { NoAccessState, PageHeader, PageLead, PageStack } from '@/features/shared'
+import { ListCount } from '@/features/shared/components/list-title-row'
 import { DecisionQueue, type DecisionQueueReason } from '@/features/shared/components/queue'
 import { useTranslation } from '@/context/i18n-provider'
 import { ASSET_ATTENTION_REASONS, type AttentionReasonDef } from '@/config/section-tabs'
@@ -38,7 +39,7 @@ export function AttentionWorkspace({ reason }: { reason?: AttentionReasonDef['id
   const canRead = can(Permission.AssetsRead)
   const visible = useVisibleSectionTabs(ASSET_ATTENTION_REASONS)
   const visibleIds = useMemo(() => new Set(visible.map((r) => r.id as string)), [visible])
-  const { counts, withWork } = useAttentionSummary(visibleIds, canRead)
+  const { counts, withWork, failed } = useAttentionSummary(visibleIds, canRead)
 
   const reasons = useMemo<DecisionQueueReason[]>(
     () =>
@@ -79,20 +80,32 @@ export function AttentionWorkspace({ reason }: { reason?: AttentionReasonDef['id
       <PageStack>
         <PageHeader title={title} />
         <AssetsSectionTabs />
+        {withWork === 0 ? (
+          <PageLead state={t('assets.attention.summaryNone', 'Nothing needs attention')} />
+        ) : (
+          <PageLead
+            title={t('assets.attention.back', 'Needs attention')}
+            count={
+              <ListCount
+                failed={!!failed && 'said-below'}
+                total={withWork ?? 0}
+                loading={withWork === undefined}
+                label={t(
+                  'assets.attention.summary',
+                  '{count, plural, one {1 reason needs work} other {# reasons need work}}',
+                  { count: withWork ?? 0 }
+                )}
+              />
+            }
+            help={t(
+              'assets.lead.attentionHelp',
+              'Each reason lists its assets, and the number counts the reasons that have work.'
+            )}
+          />
+        )}
         <DecisionQueue
           data-testid="attention-queue"
           listLabel={t('assets.attention.reasons', 'Reasons')}
-          summary={
-            withWork === undefined
-              ? undefined
-              : withWork === 0
-                ? t('assets.attention.summaryNone', 'Nothing needs attention')
-                : t(
-                    'assets.attention.summary',
-                    '{count, plural, one {1 reason needs work} other {# reasons need work}}',
-                    { count: withWork }
-                  )
-          }
           reasons={reasons}
           selectedId={reason}
           backHref={ATTENTION_HREF}

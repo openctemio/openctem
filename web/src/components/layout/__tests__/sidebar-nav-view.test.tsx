@@ -18,10 +18,11 @@ vi.mock('@/hooks/use-mobile', async (orig) => ({
 
 // The settings rail's groups come from permissions and modules; one group here.
 vi.mock('@/hooks/use-settings-nav', () => ({
+  useSettingsHome: () => '/settings/general',
   useSettingsNav: () => [
     {
       id: 'membership',
-      label: 'Your membership',
+      label: 'You in this organization',
       items: [{ id: 'membership', label: 'Membership', url: '/settings/me', icon: User }],
     },
   ],
@@ -117,14 +118,14 @@ describe('sidebar navigation sets', () => {
       expect(document.activeElement).toBe(within(drawer()!).getByRole('link', { name: 'Findings' }))
     })
 
-    it('Organization settings shows the settings rail and keeps the drawer open', async () => {
+    it('Settings shows the settings rail and keeps the drawer open', async () => {
       vi.mocked(usePathname).mockReturnValue('/findings')
       const user = userEvent.setup()
       render(<Shell />)
       await openDrawer(user)
       expect(navView()).toBe('app')
 
-      await user.click(within(drawer()!).getByRole('button', { name: 'Organization settings' }))
+      await user.click(within(drawer()!).getByRole('button', { name: 'Settings' }))
 
       expect(drawer()).toBeTruthy()
       expect(navView()).toBe('settings')
@@ -187,39 +188,39 @@ describe('sidebar navigation sets', () => {
       expect(navView()).toBe('settings')
     })
 
-    it('Organization settings is the overview link when the settings rail is already shown', async () => {
+    it('Settings is the link to the first settings page when the settings rail is already shown', async () => {
       vi.mocked(usePathname).mockReturnValue('/settings/me')
       const user = userEvent.setup()
       render(<Shell />)
       await openDrawer(user)
-      expect(
-        within(drawer()!).getByRole('link', { name: 'Organization settings' })
-      ).toHaveAttribute('href', '/settings')
+      expect(within(drawer()!).getByRole('link', { name: 'Settings' })).toHaveAttribute(
+        'href',
+        '/settings/general'
+      )
     })
   })
 
   describe('on desktop (rail)', () => {
-    it('Back to app is the link to the last app page, and Organization settings the overview link', () => {
+    it('Back to app is the link to the last app page, and Settings the first settings page', () => {
       viewport.mobile = false
       vi.mocked(usePathname).mockReturnValue('/settings/me')
       render(<Shell />)
       expect(navView()).toBe('settings')
       expect(screen.getByRole('link', { name: 'Back to app' })).toHaveAttribute('href', '/')
-      expect(screen.getByRole('link', { name: 'Organization settings' })).toHaveAttribute(
+      expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute(
         'href',
-        '/settings'
+        '/settings/general'
       )
     })
 
-    it('the settings rail starts with Back to app, then All settings (current on the overview)', () => {
+    it('the settings rail starts with Back to app and has no link to an overview', () => {
       viewport.mobile = false
-      vi.mocked(usePathname).mockReturnValue('/settings')
+      vi.mocked(usePathname).mockReturnValue('/settings/me')
       render(<Shell />)
-      const all = screen.getByRole('link', { name: 'All settings' })
-      expect(all).toHaveAttribute('href', '/settings')
-      expect(all).toHaveAttribute('aria-current', 'page')
-      const back = screen.getByRole('link', { name: 'Back to app' })
-      expect(back.compareDocumentPosition(all) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      const rail = screen.getByRole('navigation', { name: 'Settings' })
+      const links = within(rail).getAllByRole('link')
+      expect(links[0]).toHaveAccessibleName('Back to app')
+      expect(links.map((l) => l.getAttribute('href'))).not.toContain('/settings')
     })
 
     it('shows the app navigation on app routes', () => {

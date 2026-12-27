@@ -31,6 +31,8 @@ type WindowJob struct {
 	// AddrsPartial: the log lacks addresses of a host. UnknownSource: it does not
 	// say which address the task left from.
 	Unrecorded, AddrsPartial, UnknownSource bool
+	// Hidden: the reader may not see it; only its times are filled in.
+	Hidden bool
 }
 
 // Held reports whether the claim the job shows was between from and to.

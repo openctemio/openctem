@@ -15,13 +15,7 @@ export default function AttackSurfaceTechnologiesPage() {
   return (
     <Main>
       <PageStack>
-        <PageHeader
-          title={t('attackSurface.title', 'Attack surface')}
-          description={t(
-            'attackSurface.technologies.pageDescription',
-            'The technologies your external assets run, by version, with the CVEs known for each version and the assets that run it.'
-          )}
-        />
+        <PageHeader title={t('attackSurface.title', 'Attack surface')} />
         <AttackSurfaceSectionTabs />
         <EASMTechnologies />
       </PageStack>

@@ -18,7 +18,7 @@ const SCAN_APPROVAL = {
 }
 
 /**
- * Settings > Approvals: who decides false positives and accepted risks, and
+ * Settings > Approval rules: who decides false positives and accepted risks, and
  * who is told. Reading needs settings:read (the route) and findings:read (the
  * API); saving needs an owner or administrator with settings:write and a
  * recent sign-in. Each approval type is one row with what is set, opening
@@ -32,7 +32,7 @@ export default function ApprovalsSettingsPage() {
   const { data, error, isLoading, mutate } = useFindingApprovalSettings()
   const canEdit = can(Permission.SettingsWrite)
 
-  const title = t('settings.item.approvals', 'Approvals')
+  const title = t('settings.item.approvals', 'Approval rules')
   const description = t(
     'settings.desc.approvals',
     'Who decides false positives and accepted risks, and who is told.'

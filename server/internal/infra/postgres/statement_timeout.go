@@ -112,6 +112,7 @@ const (
 	readExposureItems  = "exposure_items"
 	readCVEExposures   = "cve_exposures"
 	readAssetIPContext = "asset_ip_context"
+	readScopeMatches   = "scope_matches"
 )
 
 // readTimeouts counts the interactive reads stopped by their statement
@@ -197,11 +198,16 @@ func isStatementTimeout(err error) bool {
 // the handler answers 503 QUERY_TIMEOUT. sentinel wraps
 // shared.ErrQueryTimeout.
 func readTimeout(ctx context.Context, read string, sentinel, err error) error {
+	return readTimeoutAfter(ctx, read, interactiveReadTimeout, sentinel, err)
+}
+
+// readTimeoutAfter is readTimeout for a read with its own bound d.
+func readTimeoutAfter(ctx context.Context, read string, d time.Duration, sentinel, err error) error {
 	if err == nil || !isStatementTimeout(err) {
 		return err
 	}
 	readTimeouts.WithLabelValues(read).Inc()
 	slog.WarnContext(ctx, "interactive read stopped at its statement timeout", "read", read,
-		"timeout_ms", interactiveReadTimeout.Milliseconds())
+		"timeout_ms", d.Milliseconds())
 	return sentinel
 }
