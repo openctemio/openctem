@@ -184,7 +184,8 @@ func TestMCP_NoToolShowsWhatTheCallerMayNotSee(t *testing.T) {
 					calls = append(calls, call{asked, args})
 				}
 			}
-			for _, one := range []map[string]any{{"cve": r.cve}, {"query": "sweep"}, {"search": "sweep"}, {"name": "hidden-sweep.example.com"}, {"target": "hidden-sweep.example.com"}} {
+			for _, one := range []map[string]any{{"cve": r.cve}, {"query": "sweep"}, {"search": "sweep"}, {"name": "hidden-sweep.example.com"}, {"target": "hidden-sweep.example.com"},
+				{"job": "hidden sweep findings"}, {"tool": "search_assets", "arguments": map[string]any{"query": "sweep"}}} {
 				ask("", one)
 			}
 			for _, id := range findings {
