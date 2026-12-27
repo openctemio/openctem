@@ -423,6 +423,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	commandHandler.SetFindingScope(svc.DataScope)
 	commandHandler.SetReaderNames(readerNames(svc.DataScope, repos))
 	sensorHandler.SetReaderNames(readerNames(svc.DataScope, repos))
+	sensorHandler.SetCampaignLimits(svc.DataScope)
 	commandHandler.SetCoverageEvaluator(svc.Ingest)
 
 	// Sensor authentication and the services the protocol v2 control handler

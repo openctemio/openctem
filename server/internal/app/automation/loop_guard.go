@@ -230,7 +230,7 @@ func withCause(data map[string]any, cause *AutomationCause) map[string]any {
 	if cause == nil {
 		return data
 	}
-	out := make(map[string]any, len(data)+1)
+	out := make(map[string]any, len(data))
 	for k, v := range data {
 		out[k] = v
 	}
