@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/openctemio/openctem/server/internal/app/finding"
+	"github.com/openctemio/openctem/server/internal/app/findingdetails"
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/brand"
@@ -148,7 +149,7 @@ func (h *MCPHandler) prepareAddFindingComment(ctx context.Context, tenantID stri
 		}
 		return "", nil, err
 	}
-	title := safetext.SingleLine(f.Title(), safetext.MaxTitleRunes)
+	title := safetext.SingleLine(findingdetails.InText(f.Title(), false), safetext.MaxTitleRunes)
 	summary := fmt.Sprintf("Add a comment to the finding %q (%s severity):\n\n%s", title, f.Severity(), a.Content)
 	// The same action as a code and values: the web shows the AI-written
 	// content and the client visibility as separate fields, so a comment that

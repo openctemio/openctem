@@ -12,6 +12,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/asset"
 	"github.com/openctemio/openctem/server/internal/app/attack"
 	"github.com/openctemio/openctem/server/internal/app/finding"
+	"github.com/openctemio/openctem/server/internal/app/findingdetails"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	assetdom "github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/findinglifecycle"
@@ -106,11 +107,12 @@ type mcpFindingDTO struct {
 	AssetOutOfScope bool `json:"asset_out_of_scope,omitempty"`
 }
 
-func toFindingDTO(f *vulnerability.Finding, assetName string) mcpFindingDTO {
+// toFindingDTO is one finding of a list. whole: see wholeAddresses.
+func toFindingDTO(f *vulnerability.Finding, assetName string, whole bool) mcpFindingDTO {
 	return mcpFindingDTO{
 		ID:           f.ID().String(),
-		Title:        f.Title(),
-		DisplayTitle: vulnerability.FindingDisplayTitle(f, assetName),
+		Title:        findingdetails.InText(f.Title(), whole),
+		DisplayTitle: shownDisplayTitle(f, assetName, whole),
 		Severity:     string(f.Severity()),
 		Status:       string(f.Status()),
 		CVE:          f.CVEID(),
@@ -496,7 +498,7 @@ func (h *MCPHandler) listFindings(ctx context.Context, tenantID string, a findin
 	out := make([]mcpFindingDTO, 0, len(res.Data))
 	names := map[string]string{}
 	for _, f := range res.Data {
-		dto := toFindingDTO(f, h.findingAssetName(ctx, tenantID, f, names))
+		dto := toFindingDTO(f, h.findingAssetName(ctx, tenantID, f, names), h.wholeAddresses(ctx, f))
 		dto.ConsoleURL = h.findingURL(ctx, tenantID, dto.ID)
 		out = append(out, dto)
 	}

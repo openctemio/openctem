@@ -496,6 +496,9 @@ it and before anything is refused.
 The entry `mcp.tool_called` in the audit log names the parts that went
 (`details_sent`), those that did not (`details_left_out`) and those that give orders (`details_suspicious`), never a text.
 
+An address in `target`, `display_title` and `title` follows the same conditions in every tool (`shownTarget`): user and password never,
+query values and fragment only for a connection that may read the details of that finding, `target_incomplete` when something is missing.
+
 When details cannot be had, `details_help` says who can allow them. One finding is at most 64 KB; longer texts are shortened and
 named in `left_out` with `cut`.
 

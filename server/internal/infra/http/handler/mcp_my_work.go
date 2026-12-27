@@ -238,7 +238,7 @@ func (h *MCPHandler) requestRows(ctx context.Context, tenantID, user string, lis
 			return nil, err
 		}
 		rows = append(rows, myRequestDTO{findingRequestDTO: toFindingRequest(ap, user), FindingID: id,
-			DisplayTitle: vulnerability.FindingDisplayTitle(f, h.findingAssetName(ctx, tenantID, f, names)),
+			DisplayTitle: shownDisplayTitle(f, h.findingAssetName(ctx, tenantID, f, names), h.wholeAddresses(ctx, f)),
 			Severity:     string(f.Severity()), ConsoleURL: h.findingURL(ctx, tenantID, id)})
 	}
 	return rows, nil

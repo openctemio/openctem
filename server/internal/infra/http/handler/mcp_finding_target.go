@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"net"
 	"net/url"
 	"slices"
@@ -8,6 +9,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/openctemio/openctem/server/internal/app/findingdetails"
+	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	assetdom "github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/stage"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -23,6 +26,9 @@ type mcpFindingTarget struct {
 	// TargetProtocol is the scheme of an address or the protocol the scanner
 	// named, else mcpProtocolUnknown. It is never read from the port number.
 	TargetProtocol string `json:"target_protocol,omitempty"`
+	// TargetIncomplete: a user, query values or a fragment were left out of the
+	// address (shownTarget), so it is not the whole one.
+	TargetIncomplete bool `json:"target_incomplete,omitempty"`
 }
 
 const (
@@ -32,8 +38,8 @@ const (
 )
 
 // toFindingTarget is the target of f's display title on a (nil when its asset
-// could not be read).
-func toFindingTarget(f *vulnerability.Finding, a *assetdom.Asset) mcpFindingTarget {
+// could not be read), its address whole or not as shownTarget says.
+func toFindingTarget(f *vulnerability.Finding, a *assetdom.Asset, whole bool) mcpFindingTarget {
 	name := ""
 	var kind assetdom.TypeRef
 	if a != nil {
@@ -45,7 +51,8 @@ func toFindingTarget(f *vulnerability.Finding, a *assetdom.Asset) mcpFindingTarg
 	if findingInCode(f, kind) {
 		return mcpFindingTarget{}
 	}
-	target := safetext.SingleLine(vulnerability.FindingTarget(name, f.Network().Port, f.FilePath()), mcpMaxTargetRunes+1)
+	shown, incomplete := shownTarget(f, name, whole)
+	target := safetext.SingleLine(shown, mcpMaxTargetRunes+1)
 	if target == "" || utf8.RuneCountInString(target) > mcpMaxTargetRunes {
 		return mcpFindingTarget{}
 	}
@@ -55,7 +62,7 @@ func toFindingTarget(f *vulnerability.Finding, a *assetdom.Asset) mcpFindingTarg
 		if err != nil {
 			return mcpFindingTarget{}
 		}
-		return mcpFindingTarget{Target: target, TargetProtocol: u.Scheme}
+		return mcpFindingTarget{Target: target, TargetProtocol: u.Scheme, TargetIncomplete: incomplete}
 	case stage.KindService:
 	case stage.KindName, stage.KindAddr:
 		// Without a port only the asset's type tells a host from any other
@@ -71,6 +78,29 @@ func toFindingTarget(f *vulnerability.Finding, a *assetdom.Asset) mcpFindingTarg
 		protocol = mcpProtocolUnknown
 	}
 	return mcpFindingTarget{Target: target, TargetProtocol: protocol}
+}
+
+// wholeAddresses says whether this answer may carry the address of f with its
+// query values: under the same conditions as the details of f. The assistant of
+// the console sees what its person sees.
+func (h *MCPHandler) wholeAddresses(ctx context.Context, f *vulnerability.Finding) bool {
+	return !middleware.IsDelegatedCredential(ctx) || h.detailsRefusal(ctx, f) == ""
+}
+
+// shownTarget is where f is, for an answer over MCP: an address by the rule of
+// findingdetails.Address. incomplete says that something was left out of it.
+func shownTarget(f *vulnerability.Finding, assetName string, whole bool) (target string, incomplete bool) {
+	target = vulnerability.FindingTarget(assetName, f.Network().Port, f.FilePath())
+	if !strings.Contains(target, "://") {
+		return target, false
+	}
+	return findingdetails.Address(target, whole)
+}
+
+// shownDisplayTitle is the display title of f with shownTarget.
+func shownDisplayTitle(f *vulnerability.Finding, assetName string, whole bool) string {
+	target, _ := shownTarget(f, assetName, whole)
+	return vulnerability.DisplayTitle(findingdetails.InText(vulnerability.FindingTitle(f), whole), target)
 }
 
 // findingInCode reports whether f is in code, a dependency or an image: its

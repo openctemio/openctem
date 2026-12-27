@@ -271,11 +271,7 @@ func (b *builder) prose(name, s string) string {
 func (b *builder) cleaned(name, s string) string {
 	b.suspect(name, aiprompt.Clean(s).Suspicious)
 	seen, _ := safetext.CleanForModel(s)
-	return strings.TrimSpace(clean(addressRE.ReplaceAllStringFunc(seen, func(a string) string {
-		// A bracket or a full stop after an address belongs to the sentence.
-		end := strings.TrimRight(a, ".,;:!?)]}>'\"")
-		return address(end) + a[len(end):]
-	})))
+	return strings.TrimSpace(clean(InText(seen, false)))
 }
 
 // short cuts a text at limit characters and says so.
@@ -297,23 +293,42 @@ func clean(s string) string {
 
 var addressRE = regexp.MustCompile(`(?i)\bhttps?://[^\s<>"'` + "`" + `]+`)
 
-// address is an address without user, password, query values and fragment.
-func address(raw string) string {
+// Address is an address as an application may see it: never with user and
+// password, and without query values and fragment (the names of the query stay)
+// unless whole. removed says that something is missing.
+func Address(raw string, whole bool) (shown string, removed bool) {
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" {
-		return safetext.RedactionPlaceholder
+		return safetext.RedactionPlaceholder, true
 	}
-	u.User, u.Fragment, u.RawFragment = nil, "", ""
-	if u.RawQuery != "" {
+	query, fragment := u.RawQuery, u.Fragment
+	if !whole {
 		names := []string{}
-		for _, pair := range strings.FieldsFunc(u.RawQuery, func(r rune) bool { return r == '&' || r == ';' }) {
+		for _, pair := range strings.FieldsFunc(query, func(r rune) bool { return r == '&' || r == ';' }) {
 			if name, _, hasValue := strings.Cut(pair, "="); hasValue {
 				names = append(names, name+"=")
 			}
 		}
-		u.RawQuery = strings.Join(names, "&")
+		query, fragment = strings.Join(names, "&"), ""
 	}
-	return u.String()
+	if u.User == nil && query == u.RawQuery && fragment == u.Fragment {
+		return raw, false
+	}
+	u.User, u.RawQuery = nil, query
+	if fragment == "" {
+		u.Fragment, u.RawFragment = "", ""
+	}
+	return u.String(), true
+}
+
+// InText shows every address of a text as Address does.
+func InText(s string, whole bool) string {
+	return addressRE.ReplaceAllStringFunc(s, func(a string) string {
+		// A bracket or a full stop after an address belongs to the sentence.
+		end := strings.TrimRight(a, ".,;:!?)]}>'\"")
+		shown, _ := Address(end, whole)
+		return shown + a[len(end):]
+	})
 }
 
 func (b *builder) location(f *vulnerability.Finding) *Location {
@@ -324,7 +339,8 @@ func (b *builder) location(f *vulnerability.Finding) *Location {
 		return nil
 	}
 	if addressRE.MatchString(path) {
-		return &Location{Address: b.short(string(PartLocation), clean(address(path)), maxPlace)}
+		shown, _ := Address(path, false)
+		return &Location{Address: b.short(string(PartLocation), clean(shown), maxPlace)}
 	}
 	return &Location{File: b.short(string(PartLocation), clean(path), maxPlace), Line: f.StartLine()}
 }

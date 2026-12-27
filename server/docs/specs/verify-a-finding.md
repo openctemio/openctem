@@ -28,7 +28,7 @@ sends the target on its own, under `untrusted_data`, to whoever gets `display_ti
 
 | Finding | `target` | `target_protocol` |
 |---|---|---|
-| Seen at a web address | the address as stored | its scheme |
+| Seen at a web address | the address, whole or without its values (below) | its scheme |
 | On a host with a port, and the scanner named the protocol | `host:port`, `[address]:port` for IPv6 | that name, for example `ssh` |
 | On a host with a port, protocol not named | `host:port` | `unknown`; the port number is never read as a protocol |
 | On a host without a port | the host | `unknown`, or the name the scanner gave |
@@ -37,6 +37,13 @@ sends the target on its own, under `untrusted_data`, to whoever gets `display_ti
 | Longer than 250 characters | absent, never cut | absent |
 
 Secrets are masked as in `display_title`. A target with a masked part is not the whole address, and the agent asks the person.
+
+An address in an answer to an AI application follows the same rule everywhere: in `target`, `display_title` and `title`, of one
+finding, a list, an asset and the person's work. User and password (`name:password@`) are never there. Query values and the
+fragment are there only when the application may read the details of the finding
+([details and evidence](mcp-finding-details.md) R5 to R9); the names of the query stay. `target_incomplete` is true when
+something was left out: a target without its values is not the whole address, and the agent asks the person for it instead of
+testing another one. The place in `location` never has the values.
 
 ## Acceptance scenarios
 
@@ -53,6 +60,8 @@ Secrets are masked as in `display_title`. A target with a masked part is not the
 10. **No target** (R3): given a finding in code, a range, or an address of 251 characters, then neither field is there.
 11. **A secret in the address** (R3): then it is masked in `target` as it is in `display_title`.
 
+12. **An address with a login and values** (R3): given `https://name:password@shop.example.com/cart?view=1#top`, then without the right to details every answer has `https://shop.example.com/cart?view=` and `target_incomplete`; with it `https://shop.example.com/cart?view=1#top`, also `target_incomplete`; name and password are in no answer.
+
 ## Permissions and isolation
 
 - The agent needs `findings:read`, `scope:read`, `findings:comment` and `findings:request` or `findings:write`, each held by the person now and allowed on the consent page. Fixer and Fix lead do not hold `scope:read`: they can read findings and comment, `check_scope` is not offered, and the agent does not test for them. No role gets a new right.
@@ -68,6 +77,7 @@ Evidence files, many findings at once, retests, orders sent by the platform.
 | Scenarios | Test |
 |---|---|
 | 1 to 8, over HTTP with a plain OAuth client | `internal/server`: `TestVerifyAFindingWithAnApplication` |
+| 12, every tool | `internal/server`: `TestMCP_AnAddressFollowsTheSwitchInEveryAnswer`; `internal/infra/http/handler`: `TestMCP_AddressOfAFinding` |
 | 9 to 11, each kind of target | `internal/infra/http/handler`: `TestMCP_FindingTarget` |
 | Scope decisions one by one | `internal/infra/http/handler`: `TestCheckScope_*` |
 | Same request as in the console, each role; two people | `internal/server`: `TestMCP_RequestThroughAnApplicationEqualsTheWeb`, `TestMCP_RequestKeepsTwoPeopleAndDataScope` |

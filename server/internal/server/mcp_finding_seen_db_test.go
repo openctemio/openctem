@@ -6,6 +6,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -123,5 +124,74 @@ func TestFindingsWithScope_ASetSeesWhatOneReadSees(t *testing.T) {
 	}
 	if seen["member"] != 3 || seen["stranger"] != 0 || seen["administrator"] != 5 {
 		t.Errorf("findings seen: %v", seen)
+	}
+}
+
+// Every read tool, asked for a finding whose address holds a login, a value
+// and a fragment. A new tool is in it by being registered.
+func TestMCP_AnAddressFollowsTheSwitchInEveryAnswer(t *testing.T) {
+	r := newMCPRequestRig(t)
+	p := r.person(r.tenantA, r.slugA, "member", mcpoauth.ScopeFindingsRead, mcpoauth.ScopeAssetsRead, mcpoauth.ScopePathsRead,
+		mcpoauth.ScopeComplianceRead, mcpoauth.ScopePentestRead, mcpoauth.ScopeScopeRead, mcpoauth.ScopeFindingsPropose)
+	const address = "https://webuser:pw77horse@shop.example.com/cart?view=zq81value#frag9top"
+	r.exec(`UPDATE findings SET source = 'dast', severity = 'critical', file_path = $2::text, title = 'Open cart at ' || $2::text, message = 'Open cart at ' || $2::text,
+		assigned_to = $3 WHERE id = $1`, r.findingIn, address, p.id.String())
+	r.exec(`INSERT INTO finding_status_approvals (id, tenant_id, finding_id, requested_status, requested_by, justification, status)
+		VALUES ($1, $2, $3, 'false_positive', $4, 'a test page', 'pending')`, r.uid(), r.tenantA.String(), r.findingIn, p.id.String())
+	_, body := r.call(p.app, http.MethodPost, "/api/v1/mcp", map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": map[string]any{}})
+	var list struct {
+		Result struct {
+			Tools []struct {
+				Name        string
+				Annotations struct{ ReadOnlyHint bool }
+				InputSchema struct{ Properties map[string]any }
+			}
+		}
+	}
+	if err := json.Unmarshal([]byte(body), &list); err != nil {
+		t.Fatal(err)
+	}
+	carries := map[string]bool{} // the tools whose answer has the address
+	walk := func(when string, never ...string) (withValue map[string]bool) {
+		withValue = map[string]bool{}
+		read := 0
+		for _, tool := range list.Result.Tools {
+			if !tool.Annotations.ReadOnlyHint {
+				continue
+			}
+			read++
+			calls := []map[string]any{{}}
+			for k, v := range map[string]any{"finding_id": r.findingIn, "asset_id": r.assetIn, "cve": r.cve, "search": "cart", "query": "cart"} {
+				if _, takes := tool.InputSchema.Properties[k]; takes {
+					calls = append(calls, map[string]any{k: v})
+				}
+			}
+			if tool.Name == "get_finding" {
+				calls = append(calls, map[string]any{"finding_id": r.findingIn, "include": []string{"priority", "moves", "requests", "retests", "ticket", "task",
+					"description", "location", "evidence", "comments", "history"}})
+			}
+			for _, args := range calls {
+				_, out := r.appCall(p, tool.Name, args)
+				for _, s := range never {
+					if strings.Contains(out, s) {
+						t.Errorf("%s, %s %v: %s is in the answer: %.1500s", when, tool.Name, args, s, out)
+					}
+				}
+				carries[tool.Name] = carries[tool.Name] || strings.Contains(out, "shop.example.com/cart?view=")
+				withValue[tool.Name] = withValue[tool.Name] || strings.Contains(out, "shop.example.com/cart?view=zq81value")
+			}
+		}
+		if read < 15 {
+			t.Fatalf("%s: only %d read tools", when, read)
+		}
+		return withValue
+	}
+	walk("off", "webuser", "pw77horse", "zq81value", "frag9top")
+	r.allowDetails(r.tenantA, p)
+	whole := walk("on", "webuser", "pw77horse")
+	for _, tool := range []string{"get_finding", "list_findings", "get_asset", "my_work"} {
+		if !carries[tool] || !whole[tool] {
+			t.Errorf("%s: has the address %v, whole with the switch on %v", tool, carries[tool], whole[tool])
+		}
 	}
 }

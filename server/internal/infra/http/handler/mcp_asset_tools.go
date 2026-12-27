@@ -546,7 +546,7 @@ func (h *MCPHandler) assetFindingsSection(ctx context.Context, tenantID, assetID
 	}
 	top := make([]mcpFindingDTO, 0, len(list.Data))
 	for _, f := range list.Data {
-		dto := toFindingDTO(f, "")
+		dto := toFindingDTO(f, "", h.wholeAddresses(ctx, f))
 		dto.ConsoleURL = h.findingURL(ctx, tenantID, dto.ID)
 		top = append(top, dto)
 	}

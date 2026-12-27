@@ -291,7 +291,8 @@ func (h *MCPHandler) findingFacts(ctx context.Context, tenantID string, f *vulne
 	if a != nil {
 		name = a.Name()
 	}
-	dto := mcpFindingDetail{toFindingDTO(f, name), toFindingTarget(f, a), toFindingFacts(f)}
+	whole := h.wholeAddresses(ctx, f)
+	dto := mcpFindingDetail{toFindingDTO(f, name, whole), toFindingTarget(f, a, whole), toFindingFacts(f)}
 	dto.ConsoleURL = h.findingURL(ctx, tenantID, dto.ID)
 	return dto
 }
