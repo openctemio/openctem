@@ -8,10 +8,13 @@ package server
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/lib/pq"
 
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -75,6 +78,7 @@ func TestAIAgentWork_EndsWithTheRightItStandsOn(t *testing.T) {
 		}},
 		{"no more right to have an agent take work", func(a workAIAgent) { r.onlyRights(a, "findings:read", "ai_triage:trigger") }},
 		{"no more right to read findings", func(a workAIAgent) { r.onlyRights(a, "ai_work:take", "ai_triage:trigger") }},
+		{"no more right to start an AI check", func(a workAIAgent) { r.onlyRights(a, "findings:read", "ai_work:take") }},
 		{"no role left", func(a workAIAgent) { r.onlyRights(a) }},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -207,6 +211,115 @@ func TestAIAgentWork_EveryEndIsInTheAuditLog(t *testing.T) {
 				t.Error("the note is in the audit log")
 			}
 		})
+	}
+}
+
+// refuse makes the database refuse new rows of table that meet when, until the
+// returned function is called.
+func (r *workRig) refuse(table, when string) (allow func()) {
+	r.t.Helper()
+	name := "zz_refuse_" + strings.ReplaceAll(r.uid(), "-", "")
+	r.exec(`CREATE FUNCTION ` + name + `() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused by the test'; END $$`)
+	r.exec(`CREATE TRIGGER ` + name + ` BEFORE INSERT ON ` + table + ` FOR EACH ROW WHEN (` + when + `) EXECUTE FUNCTION ` + name + `()`)
+	gone := false
+	allow = func() {
+		if gone {
+			return
+		}
+		gone = true
+		if _, err := r.db.ExecContext(context.Background(), `DROP FUNCTION IF EXISTS `+name+`() CASCADE`); err != nil {
+			r.t.Error(err)
+		}
+	}
+	r.t.Cleanup(allow)
+	return allow
+}
+
+// An entry the audit log refuses is not lost, and holds back no other.
+func TestAIAgentWork_ARefusedAuditEntryComesLater(t *testing.T) {
+	r := newWorkRig(t)
+	a := r.ready("member")
+
+	t.Run("of a person who stops work", func(t *testing.T) {
+		work := r.give1(a, kindCheck, nil, r.finding()).WorkID
+		allow := r.refuse("audit_logs", `NEW.resource_id = '`+work+`'`)
+		if code, out := r.call(a.web, http.MethodPost, aiAgentStopPath+work+"/cancel", nil); code != http.StatusOK {
+			t.Fatalf("stop: %d %.200s", code, out)
+		}
+		r.wantStopped(work, "by_person")
+		allow()
+		r.mustSweep()
+		r.mustSweep()
+		r.wantAudit(work, "by_person")
+	})
+
+	t.Run("of the sweep, with others behind it", func(t *testing.T) {
+		// More than one part of the sweep is refused, all of it before the last.
+		first := "00000000-0000-4000-8000-"
+		r.exec(`WITH runs AS (
+				INSERT INTO ai_runs (id, tenant_id, use_case, kind, subject_type, subject_id, executor, status, data_class, trigger, accountable)
+				SELECT ($2::text || lpad(i::text, 12, '0'))::uuid, $1::uuid, 'triage', 'handoff_check.v1', 'finding', gen_random_uuid(), 'external', 'canceled', 'internal', 'on_demand', '[]'
+				FROM generate_series(1, 230) i RETURNING id, subject_id)
+			INSERT INTO ai_run_handoffs (run_id, tenant_id, person_id, client_ref, ai_agent_name, finding_id, kind, batch_id, open, stop_reason, audit_due)
+			SELECT id, $1::uuid, $3::uuid, $4::uuid, 'x', subject_id, 'check', gen_random_uuid(), false, 'no_access', true FROM runs`,
+			r.tenantA.String(), first, a.id.String(), a.client)
+		t.Cleanup(func() { r.exec(`DELETE FROM ai_runs WHERE id::text LIKE $1`, first+"%") })
+		allow := r.refuse("audit_logs", `NEW.resource_id LIKE '`+first+`%'`)
+		f := r.finding()
+		work := r.give1(a, kindCheck, nil, f).WorkID
+		r.exec(`UPDATE findings SET status = 'resolved' WHERE id = $1`, f)
+		if err := r.sweepAIAgentWork(); err == nil {
+			t.Error("the sweep says nothing about entries it could not write")
+		}
+		r.wantAudit(work, "finding_closed")
+		allow()
+		r.mustSweep()
+		if n := r.count(`SELECT count(*) FROM audit_logs WHERE action = 'ai_work.stopped' AND resource_id LIKE $1`, first+"%"); n != 230 {
+			t.Errorf("%d of 230 entries after the refusal ended", n)
+		}
+	})
+}
+
+// One entry for each giving names the findings, twenty at most.
+func TestAIAgentWork_TheEntryOfAGivingNamesTheFindings(t *testing.T) {
+	r := newWorkRig(t)
+	a := r.ready("member")
+	findings := make([]string, 23)
+	for i := range findings {
+		findings[i] = r.finding()
+	}
+	r.give(a, kindCheck, nil, findings...)
+	var named []string
+	var count int
+	r.scan(`SELECT ARRAY(SELECT jsonb_array_elements_text(metadata->'finding_ids')), (metadata->>'findings')::int FROM audit_logs
+		WHERE tenant_id = $1 AND actor_id = $2 AND action = 'ai_work.given'`, []any{r.tenantA.String(), a.id.String()}, pq.Array(&named), &count)
+	if count != 23 || !slices.Equal(named, findings[:20]) {
+		t.Errorf("%d findings, names %v; want 23 and the first 20", count, named)
+	}
+}
+
+// The notice about work that went to another agent is sent by the sweep, and
+// again when it could not be sent.
+func TestAIAgentWork_TheNoticeOfTheSweepIsNotLost(t *testing.T) {
+	r := newWorkRig(t)
+	a, b, f := r.ready("member"), r.ready("member"), r.finding()
+	r.exec(`UPDATE ai_runs SET created_at = now() - interval '61 minutes' WHERE id = $1`, r.give1(a, kindCheck, nil, f).WorkID)
+	notices := func() int {
+		return r.count(`SELECT count(*) FROM notifications WHERE audience_id = $1 AND notification_type = 'agent_work'`, a.id.String())
+	}
+	if g := r.give1(b, kindCheck, nil, f); g.Outcome != outcomeMade {
+		t.Fatalf("%+v", g)
+	}
+	if n := notices(); n != 0 {
+		t.Errorf("%d notices sent in the request of somebody else", n)
+	}
+	allow := r.refuse("notifications", `NEW.audience_id = '`+a.id.String()+`'`)
+	_ = r.sweepAIAgentWork()
+	allow()
+	r.mustSweep()
+	r.mustSweep()
+	if n := notices(); n != 1 {
+		t.Errorf("%d notices after one that could not be sent, want 1", n)
 	}
 }
 

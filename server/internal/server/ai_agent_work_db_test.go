@@ -500,6 +500,7 @@ func TestAIAgentWork_OneAtATime(t *testing.T) {
 			t.Errorf("two at once: %s", s)
 		}
 		r.wantStopped(old.WorkID, "given_to_other")
+		r.mustSweep()
 		if n := r.count(`SELECT count(*) FROM ai_run_handoffs h JOIN ai_run_handoffs n ON n.run_id = h.replaced_by WHERE h.run_id = $1 AND n.open`, old.WorkID); n != 1 {
 			t.Error("the old record does not name the new one")
 		}
