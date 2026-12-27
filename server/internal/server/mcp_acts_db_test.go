@@ -8,6 +8,7 @@ import (
 	"maps"
 	"net/http"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -408,11 +409,25 @@ func TestMCP_ThePageNamesTheTicketsOfEachProvider(t *testing.T) {
 	const issue, ticket = "https://github.com/example/app/issues/7", "https://tracker.example.com/browse/X-1"
 	for name, c := range map[string]struct {
 		link            string
+		also            string
 		github          bool
 		moves, comments bool
 		asset           string
-		want            bool
+		// task: the finding's remediation task has a ticket; taskSQL changes it.
+		task    bool
+		taskSQL string
+		want    bool
 	}{
+		"both, GitHub not connected, the other moves":        {link: issue, also: ticket, moves: true, want: true},
+		"both, GitHub connected, the other stays":            {link: ticket, also: issue, github: true, want: true},
+		"both, GitHub not connected, the other gets results": {link: issue, also: ticket, comments: true, want: true},
+		"ticket of its task, both switches off":              {task: true, want: true},
+		"ticket of a task it left":                           {task: true, taskSQL: `UPDATE remediation_task_members SET left_at = now(), left_reason = 'removed' WHERE task_id = $1`},
+		"ticket of a task it is only related to":             {task: true, taskSQL: `UPDATE remediation_task_members SET role = 'related' WHERE task_id = $1`},
+		"ticket unlinked from its task":                      {task: true, taskSQL: `UPDATE ticket_links SET state = 'unlinked' WHERE task_id = $1`},
+		"ticket of its task, tracker not connected":          {task: true, taskSQL: `UPDATE integrations SET status = 'disconnected' WHERE id = (SELECT integration_id FROM ticket_links WHERE task_id = $1)`},
+		"ticket of its task, remediation is off": {task: true, taskSQL: `INSERT INTO tenant_modules (tenant_id, module_id, is_enabled)
+			SELECT tenant_id, 'remediation', false FROM remediation_tasks WHERE id = $1 ON CONFLICT (tenant_id, module_id) DO UPDATE SET is_enabled = false`},
 		"GitHub issue":                                  {link: issue, github: true, want: true},
 		"GitHub issue, no connection":                   {link: issue},
 		"GitHub issue, only the other tracker follows":  {link: issue, moves: true, comments: true},
@@ -429,7 +444,16 @@ func TestMCP_ThePageNamesTheTicketsOfEachProvider(t *testing.T) {
 			r.follows()
 			r.exec(`UPDATE ticketing_sync_settings SET ticket_follows_finding = $2, check_result_comments = $3 WHERE tenant_id = $1`, r.tenantA.String(), c.moves, c.comments)
 			if c.link != "" {
-				r.exec(`UPDATE findings SET work_item_uris = ARRAY[$2] WHERE id = $1`, id, c.link)
+				r.exec(`UPDATE findings SET work_item_uris = array_remove(ARRAY[$2, $3], '') WHERE id = $1`, id, c.link, c.also)
+			}
+			if c.task {
+				task := r.seedTaskFor(id, p.id.String(), "patch the server")
+				r.exec(`INSERT INTO ticket_links (tenant_id, integration_id, task_id, external_key, url, source, last_pushed_state)
+					SELECT tenant_id, id, $2, 'X-9', 'https://tracker.example.com/browse/X-9', 'platform', 'open' FROM integrations WHERE tenant_id = $1 AND provider = 'jira'`, r.tenantA.String(), task)
+				if c.taskSQL != "" {
+					r.exec(c.taskSQL, task)
+					r.handlers.ModuleGate.Invalidate(r.tenantA.String())
+				}
 			}
 			if c.github {
 				r.github(r.tenantA)
@@ -807,12 +831,18 @@ func TestMCP_TheChoiceIsForAdministrators(t *testing.T) {
 	if code != http.StatusOK || !strings.Contains(body, `"mode":"normal"`) || !strings.Contains(body, `"group":"comment"`) || strings.Contains(body, `"group":"scans"`) {
 		t.Fatalf("read: %d %.900s", code, body)
 	}
+	// A save that says no mode must not end "Read only".
+	r.setActs("read_only", "{}")
 	for name, bad := range map[string]map[string]any{
+		"no mode": {}, "groups without a mode": {"groups": map[string]string{"comment": "ask"}}, "empty mode": {"mode": ""},
 		"mode": {"mode": "anything"}, "floor": {"mode": "normal", "groups": map[string]string{"scans": "run"}}, "never settable": {"mode": "normal", "groups": map[string]string{"decide": "ask"}},
 	} {
 		if code, body := r.call(admin.web, http.MethodPut, url, bad); code != http.StatusBadRequest {
 			t.Errorf("%s: %d %.300s", name, code, body)
 		}
+	}
+	if got := r.one(`SELECT settings->'mcp'->>'acts_mode' FROM tenants WHERE id = $1`, r.tenantA.String()); got != "read_only" {
+		t.Errorf("after refused saves the mode is %s", got)
 	}
 	if code, body := r.call(admin.web, http.MethodPut, url, map[string]any{"mode": "ask_all", "groups": map[string]string{"comment": "run"}}); code != http.StatusOK || !strings.Contains(body, `"set":"run"`) {
 		t.Fatalf("write: %d %.900s", code, body)
@@ -822,6 +852,56 @@ func TestMCP_TheChoiceIsForAdministrators(t *testing.T) {
 	}
 	if got := r.one(`SELECT COALESCE(settings->'mcp'->>'acts_mode', '') FROM tenants WHERE id = $1`, r.tenantB.String()); got != "" {
 		t.Errorf("another organization changed: %s", got)
+	}
+}
+
+// An application that did not hear the answer calls again. The comment is
+// there once, also when the calls cross.
+func TestMCP_ARepeatedCommentIsStoredOnce(t *testing.T) {
+	r := newMCPRequestRig(t)
+	p := r.person(r.tenantA, r.slugA, "fixer", workScopes...)
+	args := map[string]any{"finding_id": r.findingIn, "content": "seen"}
+	stored := func() string {
+		return r.one(`SELECT concat((SELECT count(*) FROM finding_comments WHERE finding_id = $1), '|',
+			(SELECT count(*) FROM finding_activities WHERE finding_id = $1 AND activity_type = 'comment_added'))`, r.findingIn)
+	}
+	first := r.act(p, "add_finding_comment", args)
+	if !strings.Contains(first, `"status":"done"`) || stored() != "1|1" {
+		t.Fatalf("the first: %.600s, stored %s", first, stored())
+	}
+	answers := make([]string, 6)
+	var wg sync.WaitGroup
+	for i := range answers {
+		wg.Go(func() { _, answers[i] = r.appCall(p, "add_finding_comment", args) })
+	}
+	wg.Wait()
+	for _, a := range answers {
+		if got := toolText(t, a); got != first {
+			t.Errorf("again: %.600s, first %.600s", got, first)
+		}
+	}
+	if stored() != "1|1" {
+		t.Errorf("stored after six more: %s", stored())
+	}
+
+	// Another text, the same person's other application, another person and
+	// the console each add their own.
+	r.act(p, "add_finding_comment", map[string]any{"finding_id": r.findingIn, "content": "seen again"})
+	other := p
+	other.app = r.connect(r.tenantA, p.id, workScopes...)
+	r.act(other, "add_finding_comment", args)
+	r.act(r.person(r.tenantA, r.slugA, "fixer", workScopes...), "add_finding_comment", args)
+	if code, body := r.call(p.web, http.MethodPost, "/api/v1/findings/"+r.findingIn+"/comments", map[string]any{"content": "seen"}); code != http.StatusCreated {
+		t.Fatalf("console: %d %.300s", code, body)
+	}
+	if stored() != "5|5" {
+		t.Errorf("stored with the others: %s", stored())
+	}
+	// Later it is a new comment.
+	r.exec(`UPDATE finding_comments SET created_at = created_at - interval '1 hour' WHERE finding_id = $1`, r.findingIn)
+	r.act(p, "add_finding_comment", args)
+	if stored() != "6|6" {
+		t.Errorf("stored an hour later: %s", stored())
 	}
 }
 
