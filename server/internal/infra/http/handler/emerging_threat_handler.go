@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -299,6 +300,35 @@ func (h *EmergingThreatHandler) writeErr(w http.ResponseWriter, err error) {
 	}
 }
 
+// emergingFilter reads the filters of the list; problem says what is wrong
+// with them. The page and list_threats read them here.
+func emergingFilter(q url.Values) (f threatalert.ListFilter, problem string) {
+	f = threatalert.ListFilter{View: threatalert.View(q.Get("view")), Level: threatalert.Level(q.Get("level")), Tier: threatalert.Tier(q.Get("tier")),
+		InternetOnly: q.Get("exposure") == "internet", KEVOnly: q.Get("kev") == queryParamTrue, Search: truncateQuery(q.Get("search"), 100)}
+	switch {
+	case f.Level != "" && !f.Level.IsValid():
+		return f, "level must be immediate, digest or listed"
+	case f.Tier != "" && !f.Tier.IsValid():
+		return f, "tier must be confirmed or possible"
+	case f.View != "" && !f.View.IsValid():
+		return f, "view must be affected, unsure or closed"
+	}
+	switch st := q.Get("state"); {
+	case f.View != "" && (st == "" || (st == stateFilterOpen && f.View != threatalert.ViewClosed)):
+		// The view names its states.
+	case f.View != "" && !f.View.Holds(threatalert.State(st)):
+		return f, "the view " + string(f.View) + " has no alert in that state"
+	case st == "" || st == stateFilterOpen:
+		f.States = []threatalert.State{threatalert.StateNew, threatalert.StateAcknowledged, threatalert.StateRemediating}
+	case st == sectionAll:
+	case !threatalert.State(st).IsValid():
+		return f, "state must be open, all, new, acknowledged, remediating, not_affected or resolved"
+	default:
+		f.States = []threatalert.State{threatalert.State(st)}
+	}
+	return f, ""
+}
+
 // List handles GET /api/v1/emerging-threats.
 // @Summary      List emerging-threat alerts
 // @Description  One alert per vulnerability that newly affects the organization (new CVE, KEV addition, EPSS jump), with the Emerging Threat Score and the level that decided delivery. Only alerts with at least one asset in the caller's data scope; the counts are hosts in scope (confirmed_hosts, likely_hosts, possible_hosts: a host that serves several ports is one). state=open (default) is new, acknowledged and remediating; state=all lists every state. view picks one tab instead; a state outside it answers 400. For a caller with a limited data scope the level, score, tier and product are those the hosts in scope give. The summary counts the three views (affected, unsure, closed) and, within the open view asked for, the levels and the other figures.
@@ -322,36 +352,10 @@ func (h *EmergingThreatHandler) List(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	q := r.URL.Query()
-	f := threatalert.ListFilter{View: threatalert.View(q.Get("view")), Level: threatalert.Level(q.Get("level")), Tier: threatalert.Tier(q.Get("tier")),
-		InternetOnly: q.Get("exposure") == "internet", KEVOnly: q.Get("kev") == queryParamTrue, Search: truncateQuery(q.Get("search"), 100)}
-	if f.Level != "" && !f.Level.IsValid() {
-		apierror.BadRequest("level must be immediate, digest or listed").WriteJSON(w)
+	f, problem := emergingFilter(r.URL.Query())
+	if problem != "" {
+		apierror.BadRequest(problem).WriteJSON(w)
 		return
-	}
-	if f.Tier != "" && !f.Tier.IsValid() {
-		apierror.BadRequest("tier must be confirmed or possible").WriteJSON(w)
-		return
-	}
-	if f.View != "" && !f.View.IsValid() {
-		apierror.BadRequest("view must be affected, unsure or closed").WriteJSON(w)
-		return
-	}
-	switch st := q.Get("state"); {
-	case f.View != "" && (st == "" || (st == stateFilterOpen && f.View != threatalert.ViewClosed)):
-		// The view names its states.
-	case f.View != "" && !f.View.Holds(threatalert.State(st)):
-		apierror.BadRequest("the view " + string(f.View) + " has no alert in that state").WriteJSON(w)
-		return
-	case st == "" || st == stateFilterOpen:
-		f.States = []threatalert.State{threatalert.StateNew, threatalert.StateAcknowledged, threatalert.StateRemediating}
-	case st == sectionAll:
-	default:
-		if !threatalert.State(st).IsValid() {
-			apierror.BadRequest("state must be open, all, new, acknowledged, remediating, not_affected or resolved").WriteJSON(w)
-			return
-		}
-		f.States = []threatalert.State{threatalert.State(st)}
 	}
 	paging, ok := listPageMax(w, r, 25, 100)
 	if !ok {

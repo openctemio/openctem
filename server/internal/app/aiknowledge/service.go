@@ -479,6 +479,27 @@ func (s *Service) previewAIAgent(ctx context.Context, tenantID, id shared.ID) (*
 	return aiAgent, err
 }
 
+// MaxPersonQuery bounds a person's search, in characters.
+const MaxPersonQuery = 200
+
+// maxPersonHits is how many passages one search answers.
+const maxPersonHits = 8
+
+// SearchForPerson finds passages for the AI application of a person: from
+// folders of the whole organization and of teams the person is in. SECURITY:
+// the search takes the person where it takes an AI agent, so the teams are
+// theirs, and folders marked restricted are never searched, whoever asks.
+func (s *Service) SearchForPerson(ctx context.Context, tenantID, person shared.ID, query string) ([]kdom.Hit, error) {
+	query = strings.TrimSpace(query)
+	if len(kdom.Terms(query)) == 0 || utf8.RuneCountInString(query) > MaxPersonQuery {
+		return nil, fmt.Errorf("%w: query needs 1 to %d characters with at least one word", shared.ErrValidation, MaxPersonQuery)
+	}
+	if person.IsZero() {
+		return nil, fmt.Errorf("%w: a person is needed", shared.ErrForbidden)
+	}
+	return s.repo.Search(ctx, kdom.Retriever{TenantID: tenantID, AIAgentID: person, MaxClass: kdom.ClassInternal}, query, maxPersonHits)
+}
+
 // Record stores what a run retrieved.
 func (s *Service) Record(ctx context.Context, tenantID, runID shared.ID, mode kdom.RetrievalMode, ex []kdom.RunExcerpt) error {
 	index := ""

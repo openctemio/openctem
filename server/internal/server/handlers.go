@@ -719,6 +719,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		mcpHandler.SetAssetContext(svc.Asset, webBase)
 		mcpHandler.SetAssetFacts(handler.MCPAssetFacts{Technologies: repos.AssetTechnology, Owners: repos.AccessControl})
 		mcpHandler.SetWorkReaders(newMCPWorkReaders(svc), webBase)
+		mcpHandler.SetReads(newMCPReads(svc, repos))
 	}
 	// OAuth for MCP clients (RFC-062): with an authorization server the MCP
 	// endpoint also accepts its access tokens, and a refused call that

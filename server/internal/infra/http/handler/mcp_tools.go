@@ -637,47 +637,14 @@ func (h *MCPHandler) toolListActiveCVEs(ctx context.Context, tenantID string, ra
 	if err := parseToolArgs(raw, &a); err != nil {
 		return nil, err
 	}
-	if a.MinEPSS != nil && (*a.MinEPSS < 0 || *a.MinEPSS > 1) {
-		return nil, toolInputError{"min_epss must be between 0 and 1"}
-	}
-	q := url.Values{"state": {"open"}}
-	if a.Severity != "" {
-		q.Set("severity", strings.ToLower(strings.TrimSpace(a.Severity)))
-	}
-	spec, err := filterspec.ParseValues(q, vulnerability.FindingFields, filterspec.Options{Unknown: filterspec.UnknownStrict})
-	if err != nil {
-		return nil, toolInputError{"severity must be one of critical, high, medium, low, info, none"}
-	}
-	page, limit := pageOf(a.Page, a.Limit)
-	opts := vulnerability.CVEListOptions{EPSSGte: a.MinEPSS, Page: page, PerPage: limit,
-		Sort: vulnerability.CVEListSort{Key: vulnerability.CVEListSortRisk}}
+	args := cveListArgs{Severity: a.Severity, MinEPSS: a.MinEPSS, Page: a.Page, Limit: a.Limit}
 	if a.KEVOnly {
-		kev := true
-		opts.KEV = &kev
+		args.KEV = &a.KEVOnly
 	}
-	aiTLPs, err := h.aiAllowedTLPs(ctx, tenantID)
+	rows, meta, err := h.listCVEs(ctx, tenantID, args)
 	if err != nil {
 		return nil, err
 	}
-	caller := mcpFilterCaller(ctx, tenantID)
-	caller.PentestAIAllowTLP = aiTLPs
-	res, err := h.findings.ListCVEExposures(ctx, caller, spec, opts)
-	if err != nil {
-		return nil, err
-	}
-	rows := make([]mcpCVERow, 0, len(res.Data))
-	for _, it := range res.Data {
-		st := "in catalog"
-		if !it.InCatalog {
-			st = "not in catalog"
-		}
-		rows = append(rows, mcpCVERow{CVEListItem: it, CatalogStatus: st})
-	}
-	meta := pageMeta(pagination.Pagination{Page: page, PerPage: limit}, res.Total)
-	meta["open_kev_findings"] = res.Summary.OpenKEVFindings
-	meta["kev_cves"] = res.Summary.KEV
-	meta["status_note"] = mcpStatusNote
-	h.noteScope(ctx, tenantID, meta)
 	return untrustedResult(map[string]any{"cves": rows}, meta), nil
 }
 
