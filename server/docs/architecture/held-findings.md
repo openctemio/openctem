@@ -96,6 +96,17 @@ tickets (`announceReleased`, through the same side-effect queue as new findings;
 branch-only or already reported meanwhile sends none). The release re-enters it in risk inputs and SLA escalation
 (the queries filter on the state), and the asset risk trigger queues its asset for a rescore.
 
+## After a close
+
+Closing a finding leaves the mark in place: a finding opened again was still never checked, so it is held again.
+A closed finding waits for nothing, though, so everything that says "held" asks for held **and** open
+(`Finding.HeldNow`, `vulnerability.HeldNowSQL`): the API answer, the export, the `verification_state` filter and
+the preview of a ticket rule. A finding closed while held reads `unchecked` there, which is true, and keeps its
+`hold_reasons`, so what happened is not lost.
+
+What decides whether a message or a ticket goes out (`IsHeld`: the automation ticket step, priority notices, work
+e-mail) still reads the mark alone: a finding that was never announced stays silent after its close.
+
 ## What a held finding is kept out of
 
 | area | where |

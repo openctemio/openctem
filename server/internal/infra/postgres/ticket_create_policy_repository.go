@@ -134,7 +134,7 @@ func (r *TicketCreatePolicyRepository) Preview(ctx context.Context, tenantID, in
 	sev, cls := pq.Array(p.AllowedSeverities()), pq.Array(nonNil(p.AllowedClasses()))
 	st := pq.Array(nonNil(p.AllowedStatuses()))
 	err := r.db.QueryRowContext(ctx, `
-		SELECT count(*), count(*) FILTER (WHERE `+passSQL(2, 3, 4, 5)+` AND `+vulnerability.NotHeldSQL("f.verification_state")+`)
+		SELECT count(*), count(*) FILTER (WHERE `+passSQL(2, 3, 4, 5)+` AND NOT `+vulnerability.HeldNowSQL("f.verification_state", "f.status")+`)
 		FROM findings f WHERE f.tenant_id = $1 AND f.created_at >= now() - interval '30 days'`,
 		tenantID.String(), sev, cls, p.AlwaysKEV, st).Scan(&out.Last30DaysTotal, &out.Last30DaysPass)
 	if err != nil {
@@ -229,7 +229,7 @@ func candidateSelect() string {
 	return `
 		SELECT h.tenant_id, h.integration_id, h.finding_id, h.reason, h.detail, h.held_at, h.checked_at,
 			f.severity, COALESCE(f.priority_class, ''), f.is_in_kev, (` + vulnerability.OpenStatusSQL("f.status") + `),
-			(f.verification_state = 'held'), f.status,
+			` + vulnerability.HeldNowSQL("f.verification_state", "f.status") + `, f.status,
 			EXISTS (SELECT 1 FROM ticket_links l WHERE l.tenant_id = h.tenant_id AND l.integration_id = h.integration_id
 				AND l.finding_id = h.finding_id AND l.state = 'active'),
 			p.min_severity, p.min_priority_class, p.always_kev, p.daily_cap, p.create_from_status, p.updated_at
