@@ -87,6 +87,8 @@ const CLASSIFIED: Record<string, Reason> = {
   'src/hooks/use-display-user.ts': 'not-org-data',
   'src/lib/auth-refresh-lock.ts': 'not-org-data',
   'src/lib/deployment-skew.ts': 'not-org-data',
+  // Which page this tab reloaded for lost files, so it reloads once and never loops.
+  'src/lib/page-files-guard.ts': 'not-org-data',
   // A one-time message shown on the next page (its text, no ids).
   'src/lib/session-navigation.ts': 'not-org-data',
   // Removes the signed-in account's entry of an older version at sign-out.
