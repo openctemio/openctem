@@ -144,7 +144,12 @@ function AddAccess({ recent, onClose }: { recent: boolean; onClose: () => void }
                 : t('aiAccess.add.found', '{count} found', { count: total })}
             </span>
             {free.length > 1 && (
-              <Button variant="link" size="sm" className="px-0" onClick={() => tick(free, !allChosen)}>
+              <Button
+                variant="link"
+                size="sm"
+                className="px-0"
+                onClick={() => tick(free, !allChosen)}
+              >
                 {allChosen
                   ? t('aiAccess.add.clear', 'Clear these')
                   : t('aiAccess.add.all', 'Choose these {count}', { count: free.length })}
