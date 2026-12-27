@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -9,6 +10,8 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aitriage"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
+	aitriagedom "github.com/openctemio/openctem/server/pkg/domain/aitriage"
+	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -141,6 +144,9 @@ type TriageResultResponse struct {
 	Look *aitriage.LookView `json:"look,omitempty"`
 	// GivenBy is the person whose AI this is; left out when nobody asked.
 	GivenBy *aitriage.GiverView `json:"given_by,omitempty"`
+	// Settings is what the question was asked with: left out without ai_triage:read
+	// and for an answer from before it was kept.
+	Settings *aitriagedom.Settings `json:"settings,omitempty"`
 }
 
 // =============================================================================
@@ -208,7 +214,7 @@ func (h *AITriageHandler) RequestTriage(w http.ResponseWriter, r *http.Request) 
 	w.Header().Set("Content-Type", "application/json")
 	resp := RequestTriageResponse{JobID: result.JobID, Status: result.Status, Joined: result.Joined, Waiting: result.Waiting}
 	if result.Result != nil { // nothing was queued
-		last := h.toTriageResponse(result.Result)
+		last := h.toTriageResponse(r.Context(), result.Result)
 		resp.Result = &last
 		w.WriteHeader(http.StatusOK)
 	} else {
@@ -248,7 +254,7 @@ func (h *AITriageHandler) GetTriageResult(w http.ResponseWriter, r *http.Request
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	_ = json.NewEncoder(w).Encode(h.toTriageResponse(result))
+	_ = json.NewEncoder(w).Encode(h.toTriageResponse(r.Context(), result))
 }
 
 // GetTriageResultByID handles GET /api/v1/findings/{id}/ai-triage/{triage_id}
@@ -275,7 +281,7 @@ func (h *AITriageHandler) GetTriageResultByID(w http.ResponseWriter, r *http.Req
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	_ = json.NewEncoder(w).Encode(h.toTriageResponse(result))
+	_ = json.NewEncoder(w).Encode(h.toTriageResponse(r.Context(), result))
 }
 
 // ListTriageHistory handles GET /api/v1/findings/{id}/ai-triage/history
@@ -306,8 +312,8 @@ func (h *AITriageHandler) ListTriageHistory(w http.ResponseWriter, r *http.Reque
 	}
 
 	data := make([]TriageResultResponse, len(results))
-	for i, r := range results {
-		data[i] = h.toTriageResponse(r)
+	for i, res := range results {
+		data[i] = h.toTriageResponse(r.Context(), res)
 	}
 
 	response := struct {
@@ -443,7 +449,7 @@ func (h *AITriageHandler) RequestBulkTriage(w http.ResponseWriter, r *http.Reque
 // Helpers
 // =============================================================================
 
-func (h *AITriageHandler) toTriageResponse(r *aitriage.TriageResultResponse) TriageResultResponse {
+func (h *AITriageHandler) toTriageResponse(ctx context.Context, r *aitriage.TriageResultResponse) TriageResultResponse {
 	resp := TriageResultResponse{
 		ID:                      r.ID,
 		Status:                  r.Status,
@@ -470,11 +476,15 @@ func (h *AITriageHandler) toTriageResponse(r *aitriage.TriageResultResponse) Tri
 		Look:                    r.Look,
 		GivenBy:                 r.GivenBy,
 	}
+	// Like what was sent and what it cost.
+	if middleware.HasPermission(ctx, string(permission.AITriageRead)) {
+		resp.Settings = r.Settings
+	}
 	if r.CompletedAt != nil {
 		resp.CompletedAt = r.CompletedAt.Format("2006-01-02T15:04:05Z")
 	}
 	if r.LastAnswer != nil {
-		last := h.toTriageResponse(r.LastAnswer)
+		last := h.toTriageResponse(ctx, r.LastAnswer)
 		resp.LastAnswer = &last
 	}
 	return resp

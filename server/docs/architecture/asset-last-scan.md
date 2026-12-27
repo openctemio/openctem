@@ -58,3 +58,6 @@ behind it:
 | Open findings, score below 1 | "Under 1" |
 | The counts of a group are still being read | "Not known yet" |
 | The answer could not be read, or the page does not ask for it (Business impact) | "None known" |
+
+The phone cards of the asset and asset group lists show the same words as the
+tables, never a dash.

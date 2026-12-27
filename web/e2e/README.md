@@ -362,6 +362,10 @@ renders one full-width "No ... yet" row, which is visible and is not data.
 `dataRows()` / `firstDataRow()` in `helpers/table.ts` match rows with at
 least two cells.
 
+For data `e2e/ci/seed.sh` always creates, use `needsSeeded(!!row, 'an asset')`
+from `helpers/seed.ts` instead: it skips locally and fails in CI, where a
+missing row means the test looked at the wrong thing.
+
 This keeps the suite useful as a smoke test on a fresh tenant while
 giving teams with seed data the full coverage.
 
