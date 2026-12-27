@@ -326,9 +326,9 @@ async function snap(page: Page): Promise<Snap> {
       // A changed view's own buttons come and go with the change.
       if (b.closest('[data-slot="list-view-actions"]')) continue
       // The shared title row names its groups; elsewhere, by the half it is in.
-      const atEnd = b.closest('[data-slot="list-title-end"]')
+      const atEnd = b.closest('[data-slot="list-title-end"], [data-slot="page-lead-end"]')
         ? true
-        : b.closest('[data-slot="list-title-start"]')
+        : b.closest('[data-slot="list-title-start"], [data-slot="page-lead-start"]')
           ? false
           : b.getBoundingClientRect().left >= mid
       if (atEnd) titleEnd[name(b)] = box(b)
@@ -338,7 +338,12 @@ async function snap(page: Page): Promise<Snap> {
     let listTop: number | null = null
     let el: Element | null = region
     while (el && listTop === null) {
-      for (let n = el.nextElementSibling; n; n = n.nextElementSibling) {
+      const after: Element[] = []
+      for (let n = el.nextElementSibling; n; n = n.nextElementSibling) after.push(n)
+      // As a person sees them: on a phone the figures stand after the rows
+      // (CSS order), whatever their place in the document.
+      after.sort((m, n) => Number(getComputedStyle(m).order) - Number(getComputedStyle(n).order))
+      for (const n of after) {
         const r = n.getBoundingClientRect()
         if (r.height > 0 && getComputedStyle(n).display !== 'none') {
           listTop = Math.round(r.top + scrolled)
@@ -522,10 +527,16 @@ async function firstPaint(page: Page, shownSelector: string): Promise<FirstPaint
         h: Math.round(r.height),
       }
     }
-    const row = document.querySelector('main [data-slot="list-title-row"]')
+    const row = document.querySelector(
+      'main [data-slot="list-title-row"], main [data-slot="page-lead"]'
+    )
     return {
       title: row && row.getClientRects().length > 0 ? box(row) : null,
-      titleEnd: Array.from(row?.querySelectorAll('[data-slot="list-title-end"] button') ?? [])
+      titleEnd: Array.from(
+        row?.querySelectorAll(
+          '[data-slot="list-title-end"] button, [data-slot="page-lead-end"] button'
+        ) ?? []
+      )
         .filter((b) => b.getClientRects().length > 0)
         .map(box),
     }
@@ -655,7 +666,8 @@ export function headerHoldsStill(route: Route) {
           // The first load: what is painted before the rows arrive stays put.
           const release = await holdBack(page, list.data)
           await page.goto(route)
-          const head = 'main [data-slot="list-title-row"], main [data-slot="list-toolbar-region"]'
+          const head =
+            'main [data-slot="list-title-row"], main [data-slot="page-lead"], main [data-slot="list-toolbar-region"]'
           if (list.optional) await shownOrEmpty(page, head, 45_000)
           else
             await page
@@ -1140,7 +1152,7 @@ export function changedViewSaysSo() {
       const overlap = await row.evaluate((el) => {
         const kids = Array.from(
           el.querySelectorAll(
-            '[data-slot="list-title-start"] > *, [data-slot="list-title-end"] > *'
+            '[data-slot="list-title-start"] > *, [data-slot="list-title-end"] > *, [data-slot="page-lead-start"] > *, [data-slot="page-lead-end"] > *'
           )
         )
           .filter((n) => n.getClientRects().length > 0)
@@ -1460,7 +1472,8 @@ async function headerFrame(page: Page): Promise<HeaderFrame> {
       const r = el.getBoundingClientRect()
       return [r.x, r.y, r.width, r.height].map(Math.round).join(',')
     }
-    const title = main?.querySelector('[data-slot="list-title-row"]') ?? null
+    const title =
+      main?.querySelector('[data-slot="list-title-row"], [data-slot="page-lead"]') ?? null
     const toolbar =
       main?.querySelector('[data-slot="list-toolbar-region"], [data-slot="list-toolbar"]') ?? null
     const edges = [title, toolbar].filter(shown).map((el) => el.getBoundingClientRect().bottom)
@@ -1511,7 +1524,9 @@ export function firstLoadHoldsStill(route: string, opts: { optional?: boolean } 
       const release = await holdBack(page, /^\/api\/v1\//)
       await page.goto(route)
       const head = page
-        .locator('main [data-slot="list-title-row"], main [data-slot="list-toolbar-region"]')
+        .locator(
+          'main [data-slot="list-title-row"], main [data-slot="page-lead"], main [data-slot="list-toolbar-region"]'
+        )
         .first()
       const drawn = await head.waitFor({ state: 'visible', timeout: 45_000 }).then(
         () => true,

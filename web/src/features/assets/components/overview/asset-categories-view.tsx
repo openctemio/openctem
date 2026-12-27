@@ -33,13 +33,17 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { Main } from '@/components/layout'
-import { CARD_GRID, EmptyState, PageHeader, PageStack } from '@/features/shared'
+import { CARD_GRID, EmptyState, PageHeader, PageLead, PageStack } from '@/features/shared'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { useAssetTypeRegistry } from '@/features/asset-types/api/use-asset-type-registry'
+import { ListCount } from '@/features/shared/components/list-title-row'
+import { Permission, usePermissions } from '@/lib/permissions'
+import { InventoryAddButton } from '../inventory/inventory-add-button'
+import { useInventoryAssetForms } from '../inventory/inventory-asset-forms'
 import { useDedupReviews } from '../../api/use-asset-dedup'
 import { useInventoryOverview } from '../../api/use-inventory-overview'
 import { buildOverview, type OverviewLens } from '../../lib/inventory-overview'
@@ -228,7 +232,10 @@ export function AssetCategoriesView({ viewSwitcher }: { viewSwitcher?: ReactNode
 
   const lenses = useMemo(() => buildOverview(registry, rows), [registry, rows])
   const total = lenses.reduce((n, l) => n + l.total, 0)
+  const unowned = lenses.reduce((n, l) => n + l.unowned, 0)
   const loading = isLoading || registryLoading
+  const { can } = usePermissions()
+  const forms = useInventoryAssetForms(registry, () => void mutate())
   // Lenses with assets first, in registry order; empty ones after, as hints.
   const ordered = [
     ...lenses.filter((l) => l.total + l.needsReview > 0),
@@ -238,15 +245,38 @@ export function AssetCategoriesView({ viewSwitcher }: { viewSwitcher?: ReactNode
   return (
     <Main>
       <PageStack>
-        <PageHeader
-          title={t('assets.overview.title', 'Assets')}
-          description={t(
+        <PageHeader title={t('assets.overview.title', 'Assets')}>
+          {can(Permission.AssetsWrite) && (
+            <InventoryAddButton compact registry={registry} view={null} onAdd={forms.openCreate} />
+          )}
+        </PageHeader>
+        <AssetsSectionTabs />
+        <PageLead
+          title={t('assets.lead.byType', 'Assets by type')}
+          count={
+            <ListCount
+              failed={!!error && 'said-below'}
+              total={total}
+              loading={loading}
+              label={t(
+                'assets.filters.results',
+                '{count, plural, one {# asset} other {# assets}}',
+                { count: total }
+              )}
+            />
+          }
+          state={
+            loading || error
+              ? undefined
+              : t('assets.lead.noOwner', '{n} without an owner', { n: formatNumber(unowned) })
+          }
+          help={t(
             'assets.overview.description',
             'Everything your organization owns that can be attacked, by area.'
           )}
-          viewSwitcher={viewSwitcher}
-        />
-        <AssetsSectionTabs />
+        >
+          {viewSwitcher}
+        </PageLead>
 
         {dedupCount > 0 && (
           <Alert>
@@ -326,6 +356,7 @@ export function AssetCategoriesView({ viewSwitcher }: { viewSwitcher?: ReactNode
           </>
         )}
       </PageStack>
+      {forms.dialogs}
     </Main>
   )
 }

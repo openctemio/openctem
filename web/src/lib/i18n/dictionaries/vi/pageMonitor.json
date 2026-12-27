@@ -6,7 +6,7 @@
   "pageMonitor.cadence": "Kiểm tra mỗi (giờ, 6 đến 168)",
   "pageMonitor.changeCount": "{count} thay đổi",
   "pageMonitor.changes.count": "{shown} trên {total}",
-  "pageMonitor.changes.description": "Mới nhất trước. Script từ máy chủ bên thứ ba mới cũng được nêu thành một điểm phơi nhiễm.",
+  "pageMonitor.changes.description": "Script từ máy chủ bên thứ ba mới cũng được nêu thành một điểm phơi nhiễm.",
   "pageMonitor.changes.empty": "Lần kiểm tra đầu tiên của một trang là mốc so sánh. Thay đổi xuất hiện ở đây từ lần kiểm tra kế tiếp.",
   "pageMonitor.changes.emptyTitle": "Chưa có thay đổi",
   "pageMonitor.changes.more": "Xem thêm",

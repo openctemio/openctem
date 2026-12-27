@@ -2,6 +2,7 @@ package scope
 
 import (
 	"context"
+	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/pagination"
@@ -109,6 +110,35 @@ type ExclusionFilter struct {
 	Statuses       []Status
 	IsApproved     *bool
 	Search         *string
+	Kinds          []ExclusionKind
+	// EndsBy keeps the ones that have not ended yet and end by then.
+	EndsBy *time.Time
+	// IDs keeps only these; an empty non-nil list matches nothing.
+	IDs []string
+	// Sort is the order of List (default: newest first).
+	Sort ExclusionSort
+}
+
+// ExclusionSort is an order of the exclusion list. One without an end date
+// always comes after those that end.
+type ExclusionSort string
+
+const (
+	ExclusionSortNewest      ExclusionSort = "-created_at"
+	ExclusionSortOldest      ExclusionSort = "created_at"
+	ExclusionSortEndsFirst   ExclusionSort = "expires_at"
+	ExclusionSortEndsLast    ExclusionSort = "-expires_at"
+	ExclusionSortPattern     ExclusionSort = "pattern"
+	ExclusionSortPatternDesc ExclusionSort = "-pattern"
+)
+
+// Valid reports whether s is a known order ("" is the default).
+func (s ExclusionSort) Valid() bool {
+	switch s {
+	case "", ExclusionSortNewest, ExclusionSortOldest, ExclusionSortEndsFirst, ExclusionSortEndsLast, ExclusionSortPattern, ExclusionSortPatternDesc:
+		return true
+	}
+	return false
 }
 
 // =============================================================================
