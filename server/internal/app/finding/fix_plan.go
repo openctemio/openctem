@@ -18,8 +18,9 @@ import (
 // MoveFollowers says what an organization made follow the move of a finding,
 // beyond the platform itself.
 type MoveFollowers interface {
-	// TicketsFollow: a linked ticket moves with its finding.
-	TicketsFollow(ctx context.Context, tenantID shared.ID) (bool, error)
+	// TicketsFollow: the ticket of one of the moved findings changes with it,
+	// or the ticket of one of the checked ones gets the result of the check.
+	TicketsFollow(ctx context.Context, tenantID shared.ID, moved, checked []*vulnerability.Finding) (bool, error)
 	// AutomationsFollow: a change of the status of one of the findings
 	// starts a live automation; without findings, of any.
 	AutomationsFollow(ctx context.Context, tenantID shared.ID, findings []*vulnerability.Finding) (bool, error)
@@ -87,25 +88,25 @@ func (s *FindingActionsService) planEffects(ctx context.Context, tid shared.ID, 
 		return nil
 	}
 	assets := make([]shared.ID, 0, len(plan.Findings))
-	linked := false
 	for _, f := range plan.Findings {
 		assets = append(assets, f.AssetID())
-		linked = linked || len(f.WorkItemURIs()) > 0
 	}
+	var checked []*vulnerability.Finding
 	if s.autoValidator != nil {
 		info, err := s.assetRepo.GetDisplayInfoByIDs(ctx, tid, assets)
 		if err != nil {
 			return fmt.Errorf("read the assets of a fix: %w", err)
 		}
-		for _, a := range info {
-			plan.Checks = plan.Checks || validation.IsNetworkAddressable(a.Type)
+		for _, f := range plan.Findings {
+			if a, ok := info[f.AssetID()]; ok && validation.IsNetworkAddressable(a.Type) {
+				checked = append(checked, f)
+			}
 		}
+		plan.Checks = len(checked) > 0
 	}
 	var err error
-	if linked {
-		if plan.Tickets, err = s.followers.TicketsFollow(ctx, tid); err != nil {
-			return err
-		}
+	if plan.Tickets, err = s.followers.TicketsFollow(ctx, tid, plan.Findings, checked); err != nil {
+		return err
 	}
 	plan.Automations, err = s.followers.AutomationsFollow(ctx, tid, plan.Findings)
 	return err

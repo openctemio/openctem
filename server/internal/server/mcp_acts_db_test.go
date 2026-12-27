@@ -131,6 +131,12 @@ func (r *mcpPermRig) fixNeedsNote(n int) {
 	r.exec(`UPDATE lifecycle_schemes SET published_version_id = $2 WHERE id = $1`, scheme, version)
 }
 
+// github stores a connected GitHub connection.
+func (r *mcpPermRig) github(tenant shared.ID) {
+	r.t.Helper()
+	r.exec(`INSERT INTO integrations (id, tenant_id, name, category, provider, auth_type, status) VALUES ($1::uuid, $2, $1::text, 'scm', 'github', 'token', 'connected')`, r.uid(), tenant.String())
+}
+
 func (r *mcpPermRig) ticketJobs(finding string) string {
 	return r.one(`SELECT count(*)::text FROM durable_jobs WHERE subject_id = $1 AND kind = 'jira_status_sync'`, finding)
 }
@@ -385,6 +391,51 @@ func TestMCP_AReportedFixWaitsForThePerson(t *testing.T) {
 	}
 }
 
+// Each linked provider follows in its own way, and the page says so: a GitHub
+// issue always, a ticket of another tracker where its connection moves it or
+// writes the result of the check on it.
+func TestMCP_ThePageNamesTheTicketsOfEachProvider(t *testing.T) {
+	const issue, ticket = "https://github.com/example/app/issues/7", "https://tracker.example.com/browse/X-1"
+	for name, c := range map[string]struct {
+		link            string
+		github          bool
+		moves, comments bool
+		asset           string
+		want            bool
+	}{
+		"GitHub issue":                                  {link: issue, github: true, want: true},
+		"GitHub issue, no connection":                   {link: issue},
+		"GitHub issue, only the other tracker follows":  {link: issue, moves: true, comments: true},
+		"ticket, everything off":                        {link: ticket, github: true},
+		"ticket moves":                                  {link: ticket, moves: true, want: true},
+		"ticket gets the result of the check":           {link: ticket, comments: true, want: true},
+		"ticket gets results, but nothing checks these": {link: ticket, comments: true, asset: "repository"},
+		"no ticket":                                     {github: true, moves: true, comments: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newMCPRequestRig(t)
+			p := r.person(r.tenantA, r.slugA, "fixer", workScopes...)
+			id := r.inProgress(r.assetIn, p.id.String())
+			r.follows()
+			r.exec(`UPDATE ticketing_sync_settings SET ticket_follows_finding = $2, check_result_comments = $3 WHERE tenant_id = $1`, r.tenantA.String(), c.moves, c.comments)
+			if c.link != "" {
+				r.exec(`UPDATE findings SET work_item_uris = ARRAY[$2] WHERE id = $1`, id, c.link)
+			}
+			if c.github {
+				r.github(r.tenantA)
+			}
+			if c.asset != "" {
+				r.exec(`UPDATE assets SET asset_type = $2 WHERE id = $1`, r.assetIn, c.asset)
+			}
+			asked := confirmationID(r.act(p, "report_fix", map[string]any{"finding_ids": []string{id}, "note": "patched"}))
+			_, page := r.call(p.web, http.MethodGet, "/api/v1/mcp-access/confirmations/"+asked, nil)
+			if !strings.Contains(page, fmt.Sprintf(`"tickets":%t`, c.want)) {
+				t.Errorf("want tickets %t: %.900s", c.want, page)
+			}
+		})
+	}
+}
+
 // What the rules of the organization refuse is refused with that reason, before
 // anybody is asked to confirm it.
 func TestMCP_AFixTheRulesRefuseIsNotAsked(t *testing.T) {
@@ -621,6 +672,11 @@ func TestAIUseCasesSayWhatFollows(t *testing.T) {
 	says(true, "an automation starts")
 	r.exec(`UPDATE automations SET is_active = false WHERE id = $1`, id)
 	says(false, "it is off")
+
+	r.github(r.tenantB)
+	says(false, "a GitHub connection of another organization")
+	r.github(r.tenantA)
+	says(true, "GitHub issues change with their findings")
 }
 
 // The person of a connection decides whether it asks before each comment.

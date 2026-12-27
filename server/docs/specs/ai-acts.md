@@ -35,6 +35,8 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
 - **R8a.** The person always confirms it first, on one page: how many, their severities, ten examples, "See all", the note, and
   what follows, only where it applies: "Checks these findings on their targets", "Updates the linked tickets", "Starts your
   automations". Until then nothing changes: no status, no check, no ticket.
+  Tickets are named for each linked provider: a GitHub issue changes with its finding wherever GitHub is connected; a ticket of
+  another tracker where its connection moves tickets, or writes the result of a check on them and one of these findings is checked.
 - **R8b.** The set is fixed when the application asks. If a finding has another status or severity since, is no longer the
   person's, is no longer allowed by the rules, or something more would follow, then confirming is refused and the page says what changed. The same is checked
   once more when the application carries it out.
@@ -84,6 +86,8 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
    person confirms, then nothing changes and the page names that finding and what is different.
 3c. **Refused by the rules** (R8): given an organization that asks for a note of 20 characters, when the application reports a fix with a
    shorter one, then it reads that reason and no page waits for the person.
+3d. **Every linked ticket** (R8a): given a finding linked to a GitHub issue, or to a tracker that only gets the results of checks, then
+   the page says "Updates the linked tickets". Given a tracker that does neither, it does not.
 4. **Read only** (R3): when the organization chooses it, then the next call that changes something is refused, also in a running
    conversation. Reading goes on.
 5. **Ask before every change** (R3): then a comment returns a page to confirm, and nothing is written before that.
@@ -136,6 +140,7 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
 | 3a | `TestMCP_AReportedFixWaitsForThePerson` |
 | 3b | `TestMCP_AFixIsConfirmedOnlyAsShown` |
 | 3c | `TestMCP_AFixTheRulesRefuseIsNotAsked` |
+| 3d | `TestMCP_ThePageNamesTheTicketsOfEachProvider` |
 | R16 | `TestAIUseCasesSayWhatFollows` |
 | 4, 5, 8 | `TestMCP_TheOrganizationDecidesWhenAIAsks` |
 | 8a | `TestMCP_ACommentForTheClientIsNeverSilent`, `TestAddFindingComment_PentestVisibility` |

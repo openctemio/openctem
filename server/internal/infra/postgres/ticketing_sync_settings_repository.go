@@ -34,15 +34,29 @@ func (r *TicketingSyncSettingsRepository) Get(ctx context.Context, tenantID, int
 	return st, nil
 }
 
-// AnyTicketFollows reports whether a connection of the organization moves
-// tickets with their findings.
-func (r *TicketingSyncSettingsRepository) AnyTicketFollows(ctx context.Context, tenantID shared.ID) (bool, error) {
-	var on bool
+// TicketFollowers says what the organization's connections do to linked
+// tickets when a finding changes.
+type TicketFollowers struct {
+	// Moves: a connection moves tickets with their findings.
+	Moves bool
+	// Comments: a connection writes the result of a check on the ticket.
+	Comments bool
+	// GitHub: a GitHub connection is there; it opens and closes linked
+	// issues with their findings without a switch of its own.
+	GitHub bool
+}
+
+// TicketFollowers reads them.
+func (r *TicketingSyncSettingsRepository) TicketFollowers(ctx context.Context, tenantID shared.ID) (TicketFollowers, error) {
+	var f TicketFollowers
 	if err := r.db.QueryRowContext(ctx, `
-		SELECT EXISTS (SELECT 1 FROM ticketing_sync_settings WHERE tenant_id = $1 AND ticket_follows_finding)`, tenantID.String()).Scan(&on); err != nil {
-		return false, fmt.Errorf("read ticketing sync settings: %w", err)
+		SELECT EXISTS (SELECT 1 FROM ticketing_sync_settings WHERE tenant_id = $1 AND ticket_follows_finding),
+		       EXISTS (SELECT 1 FROM ticketing_sync_settings WHERE tenant_id = $1 AND check_result_comments),
+		       EXISTS (SELECT 1 FROM integrations WHERE tenant_id = $1 AND provider = 'github' AND status = 'connected')`,
+		tenantID.String()).Scan(&f.Moves, &f.Comments, &f.GitHub); err != nil {
+		return f, fmt.Errorf("read what linked tickets follow: %w", err)
 	}
-	return on, nil
+	return f, nil
 }
 
 // AnyIssueAt reports whether a connection of the organization files the issue
