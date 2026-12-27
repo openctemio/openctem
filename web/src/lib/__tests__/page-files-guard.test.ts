@@ -295,6 +295,58 @@ describe('pageFilesGuard', () => {
     expect(part).not.toHaveBeenCalled()
   })
 
+  it('a script the policy refused is not a lost file, whatever its address is', async () => {
+    const part = vi.fn()
+    window.addEventListener(PART_LOST_EVENT, part)
+    const src = '/_next/static/chunks/put-in.js'
+    const refuse = (order: 'before' | 'after') => {
+      const el = file(src, '')
+      const refusal = () =>
+        el.dispatchEvent(
+          Object.assign(new Event('securitypolicyviolation', { bubbles: true }), {
+            blockedURI: new URL(src, location.href).href,
+          })
+        )
+      if (order === 'before') refusal()
+      fail(el)
+      if (order === 'after') refusal()
+    }
+    load()
+    refuse('after')
+    // The page draws itself anew and the tag stands there again.
+    file(src, '')
+    await wait(30_000)
+    pageStarted()
+    await wait(3000)
+    expect(document.documentElement).toHaveAttribute('data-page-started')
+    refuse('before')
+    await wait(30_000)
+    window.removeEventListener(PART_LOST_EVENT, part)
+    expect(fetched).not.toHaveBeenCalled()
+    expect(reload).not.toHaveBeenCalled()
+    expect(message()).toBeNull()
+    expect(part).not.toHaveBeenCalled()
+  })
+
+  it('a refused tag that names a real file does not hide the real one', async () => {
+    answers = ['ok']
+    load()
+    const put = file(FILE, '')
+    put.dispatchEvent(
+      Object.assign(new Event('securitypolicyviolation', { bubbles: true }), {
+        blockedURI: new URL(FILE, location.href).href,
+      })
+    )
+    fail(put)
+    fail(file())
+    await wait(3000)
+    expect(fetched).toHaveBeenCalledTimes(1)
+    pageStarted()
+    await wait(3000)
+    expect(document.documentElement).toHaveAttribute('data-page-started')
+    expect(reload).not.toHaveBeenCalled()
+  })
+
   it('takes a style file by the same rule', async () => {
     answers = ['ok']
     load()

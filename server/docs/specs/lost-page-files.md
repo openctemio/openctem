@@ -70,7 +70,9 @@ files that never answer.
 8. **Later file** (R7): a file asked for after the start never answers; no reload, the
    page stays and the notice shows.
 9. **A script tag put into the page** (R9): without the nonce it is refused by the
-   policy, and it is neither fetched nor run, whatever its address is.
+   policy, and it is neither fetched nor run, whatever its address is. It causes no
+   reload and no message either: the browser says that the policy refused it, and
+   refused is not lost.
 
 ## Permissions and isolation
 

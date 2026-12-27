@@ -66,6 +66,8 @@ export function pageFilesGuard(options: PageFilesGuardOptions): void {
   const w = window as Window & { __ocPageStarted?: () => void }
   const nonce = (document.currentScript as HTMLScriptElement | null)?.nonce || ''
   const files = new Map<string, Known>()
+  /** Files the content security policy refused: refused is not lost. */
+  const refused = new Set<string>()
   const mark = `${options.build}|${location.pathname}`
   let last = Date.now()
   let running = false
@@ -102,7 +104,9 @@ export function pageFilesGuard(options: PageFilesGuardOptions): void {
     if (!el || (el.tagName !== 'SCRIPT' && el.tagName !== 'LINK')) return null
     if (el.tagName === 'LINK' && (el as HTMLLinkElement).rel !== 'stylesheet') return null
     if (el.tagName === 'SCRIPT' && (el as HTMLScriptElement).noModule) return null
-    return ownFile(addressOf(el)) ? el : null
+    const address = ownFile(addressOf(el))
+    // A refused tag may name a real file: the page's own tag for it still counts.
+    return address && (mayRun(el) || !refused.has(address)) ? el : null
   }
   const arrived = () => {
     last = Date.now()
@@ -361,6 +365,16 @@ export function pageFilesGuard(options: PageFilesGuardOptions): void {
     },
     true
   )
+  // A script tag that got into the page is refused here. Whatever its address is,
+  // it causes no reload and no message.
+  document.addEventListener('securitypolicyviolation', (event) => {
+    const address = ownFile(event.blockedURI)
+    if (!address) return
+    refused.add(address)
+    files.forEach((file, key) => {
+      if (ownFile(key) === address && !file.ours) files.delete(key)
+    })
+  })
   window.addEventListener('unhandledrejection', afterError)
   document.addEventListener(
     'input',
