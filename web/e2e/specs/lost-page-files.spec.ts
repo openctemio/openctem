@@ -183,7 +183,7 @@ signedOut.describe('Lost files of the sign-in page', { tag: '@auth' }, () => {
             if (node instanceof HTMLScriptElement)
               w.__scripts!.push({
                 src: node.getAttribute('src') ?? '',
-                nonce: node.nonce,
+                nonce: node.nonce ?? '',
               })
         }).observe(document, { childList: true, subtree: true })
       })
