@@ -127,7 +127,7 @@ export function McpKeyDialog({
           <DialogDescription>
             {t(
               'mcp.key.dialogDesc',
-              'For a job without a person. The key only reads and stops when you are no longer a member.'
+              'For a job without a person; the key only reads and stops when you are no longer a member.'
             )}
           </DialogDescription>
         </DialogHeader>

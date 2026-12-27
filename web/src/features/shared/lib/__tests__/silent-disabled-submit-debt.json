@@ -55,7 +55,6 @@
   "src/features/findings/components/lifecycle/transition-dialog.tsx": 1,
   "src/features/findings/components/verify-group-actions.tsx": 1,
   "src/features/mcp-oauth/components/approved-publishers-card.tsx": 1,
-  "src/features/mcp-oauth/components/org-clients-card.tsx": 1,
   "src/features/organization/components/invite-user-dialog.tsx": 1,
   "src/features/organization/components/personal-accounts-card.tsx": 1,
   "src/features/organization/components/transfer-ownership-dialog.tsx": 1,

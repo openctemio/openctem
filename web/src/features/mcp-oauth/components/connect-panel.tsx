@@ -93,7 +93,10 @@ export function ConnectPanel({
                 {
                   key: 'app',
                   label: t('mcp.way.app', 'In a ready-made AI application'),
-                  hint: t('mcp.way.appHint', 'Claude, Codex, Cursor, VS Code and others'),
+                  hint: t(
+                    'mcp.way.appHint',
+                    'Claude, Codex, Cursor, VS Code and other applications'
+                  ),
                 },
                 {
                   key: 'own',
@@ -164,7 +167,7 @@ export function ConnectPanel({
         <Card className="gap-0 py-0">
           <CollapsibleTrigger className="flex w-full items-center justify-between gap-3 px-6 py-4 text-start">
             <span className="text-sm font-medium">
-              {t('mcp.guide.title', 'Write pentest reports with an AI application')}
+              {t('mcp.guide.title', 'Write pentest reports with AI')}
             </span>
             <ChevronDown
               className={cn('h-4 w-4 transition-transform', guideOpen && 'rotate-180')}

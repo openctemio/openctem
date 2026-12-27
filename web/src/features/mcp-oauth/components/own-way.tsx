@@ -169,7 +169,7 @@ export function OwnWay({
                 code={[
                   t(
                     'mcp.own.messageText',
-                    'Please register an AI agent under Settings, AI assistants (MCP), Applications.\nReturn addresses:'
+                    'Could you register an AI agent under Settings, AI assistants (MCP), Applications?\nReturn addresses:'
                   ),
                   ...returnAddresses,
                 ].join('\n')}

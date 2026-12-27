@@ -100,7 +100,7 @@ export default function MCPSettingsPage() {
           title={t('mcp.page.title', 'AI assistants (MCP)')}
           description={t(
             'mcp.page.description',
-            'Let AI applications and AI agents work with this organization’s data, as the person who connects them and never beyond what that person can see.'
+            'Connect an AI that never sees more than the person connecting it.'
           )}
         />
 

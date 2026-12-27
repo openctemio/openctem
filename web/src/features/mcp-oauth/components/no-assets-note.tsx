@@ -72,7 +72,7 @@ export function NoAssetsNote({ of, fullData, canJoin, onSignIn }: NoAssetsNotePr
         <p className="text-muted-foreground ps-6 text-xs">
           {t(
             'mcp.reach.browserHint',
-            'When you sign in with the browser you can allow all organization data, for up to 7 days at a time.'
+            'Signing in with the browser can allow all organization data, for up to 7 days.'
           )}
         </p>
       )}
