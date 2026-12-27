@@ -21,7 +21,7 @@ vi.mock('@/features/shared', () => ({
 
 import MembershipLayout from '../layout'
 
-describe('Your membership', () => {
+describe('You in this organization', () => {
   it('points back to Account for the profile, security and preferences', () => {
     render(
       <MembershipLayout>
