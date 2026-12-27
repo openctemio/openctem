@@ -1472,6 +1472,7 @@ mcp_oauth_grants.last_used_at
 mcp_oauth_grants.last_used_ip
 mcp_oauth_grants.revoked_at
 mcp_oauth_grants.revoked_reason
+mcp_oauth_grants.wide_read
 mcp_oauth_requests.approved_at
 mcp_oauth_requests.client_ref
 mcp_oauth_requests.code_expires_at
@@ -1485,6 +1486,7 @@ mcp_oauth_requests.pending_client
 mcp_oauth_requests.tenant_id
 mcp_oauth_requests.user_code_hash
 mcp_oauth_requests.user_id
+mcp_oauth_requests.wide_read
 mcp_oauth_tokens.used_at
 modules.created_at
 modules.description

@@ -44,6 +44,13 @@ it happens, and what keeps it that way. The tools of each area come with their o
 - **R10.** The permissions of both scopes are pinned in a file that a test compares. Giving a role another permission widens neither scope.
 - **R11.** No existing connection gains them: the person allows them on the consent page. That page says in plain words what always waits for
   the person: deleting, scanning, sending data out and changing many at once. An organization can leave the scope out, or allow reading only.
+- **R11a.** An application that follows the 401 of the MCP endpoint asks for every read scope, "Read for you" with it. When it asks for
+  narrower reading too, that line comes first on the consent page and is a choice, on at the start: without it the application reads
+  only the parts listed below it. The connection and the token answer then name only what was given. An approval that does not say
+  "yes" to an offered choice, as from an older page, gives the narrower reading. The scopes are those of the one request, answered
+  once, so no call widens them. The next sign-in of the same application starts from this person's last answer. Nothing else is
+  asked: the scopes that change something keep their own rules.
+- **R11b.** An organization that leaves "Read for you" out gives less, and the sign-in goes on with the rest.
 - **R12.** Deleting, scanning, sending data out and changing many always ask. No setting lowers that.
 - **R13.** Three permissions that also stand for a decision or a secret are carried for one narrower act each: asking for a retest
   (`findings:verify`), asking to change what may be tested (`attack_surface:scope:write`), and the names and counts of leaked accounts
@@ -70,6 +77,9 @@ it happens, and what keeps it that way. The tools of each area come with their o
    `list_campaigns` as it answers a name that does not exist.
 3. **No way around** (R6). `read_with` with `withdraw_request` changes nothing and says to use `change_with`, which then asks as always.
 4. **Old connection** (R11). A connection allowed "Read findings" lists its tools as before and gets no change tool.
+4a. **The person takes "Read for you" away** (R11a). The application asked for findings, assets and "Read for you". The token answer names
+   findings and assets, tools of other areas are not listed, and signing in again starts without it.
+4b. **The organization allows findings only** (R11b). The page shows "Read for you" as not allowed, and the sign-in succeeds with findings.
 5. **Hidden value** (R18). A stored change with a field the page has no words for has no Confirm button, only Refuse.
 6. **New route** (R3). A developer adds a route for ordinary people without a way: the build fails and names the three.
 
@@ -107,6 +117,9 @@ it happens, and what keeps it that way. The tools of each area come with their o
 | R5 | handler `TestFindTools_BringsTheRightToolFirst`, `TestFindTools_NamesOnlyWhatMayRun`, `TestEveryFoundToolIsAskedFor` |
 | R6, R7 | handler `TestRunners_AreTheNamedTool`, `TestMCPToolLabelsSayWhatChangesData` |
 | R9, R10 | mcpoauth `TestWideScopesFollowTheKindsOfWork`, `TestWideScopesArePinned` |
+| R5, R6 | server `TestMCP_FindToolsNamesOnlyWhatTheCallerMayUse`, `TestMCP_NoToolShowsWhatTheCallerMayNotSee` (each call by name and through `read_with`) |
+| R11a | mcpoauth `TestWideRead_IsGrantedOnlyWhenChosen`, `TestWideRead_AnswerCannotBeChanged`, `TestWideRead_StartsFromTheLastAnswer`, `TestWideRead_TerminalSignIn`; web `consent-view.test.tsx` |
+| R11b | mcpoauth `TestPolicyWithoutTheBroadReadingStillSignsIn`, `TestWideRead_NotOfferedWhereItWouldGiveNothing` |
 | R12, R14 | aiact `TestDecideAct`, handler `TestMCPCanRequestButNeverApprove` |
 | R13 | mcpoauth `TestOnlyTheseAreCarriedForANarrowerAct`; the hostile calls come with the tools that use the three |
 | R15 to R19 | handler `TestChangeView_Message`, `TestChangeView_RefusesWhatCannotBeShown`, `TestChangeActsHaveWords`; web `change-card.test.tsx` |

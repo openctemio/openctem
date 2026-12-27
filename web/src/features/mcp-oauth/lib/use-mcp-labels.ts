@@ -36,6 +36,8 @@ export const MCP_COMMENT_SCOPE = 'mcp:findings.comment'
 export const MCP_PROPOSE_SCOPE = 'mcp:findings.propose'
 
 /** Comments, fixes and requests, without asking each time. */
+/** Reads whatever its person may read; covers every narrower read scope. */
+export const MCP_READ_SCOPE = 'mcp:read'
 export const MCP_WORK_SCOPE = 'mcp:work'
 
 /** Works for the person: whatever they may change. */
@@ -71,7 +73,7 @@ export function useMcpLabels() {
           return t('mcp.scope.scopeCheck.short', 'Scope check')
         case 'mcp:tasks.read':
           return t('mcp.scope.tasks.short', 'Tasks')
-        case 'mcp:read':
+        case MCP_READ_SCOPE:
           return t('mcp.scope.read.short', 'Read for you')
         case MCP_COMMENT_SCOPE:
           return t('mcp.scope.comment.short', 'Comments')
@@ -117,7 +119,7 @@ export function useMcpLabels() {
           )
         case 'mcp:tasks.read':
           return t('mcp.scope.tasks.title', 'Read remediation tasks')
-        case 'mcp:read':
+        case MCP_READ_SCOPE:
           return t(
             'mcp.scope.read.title',
             'Read what you may read yourself, apart from administration and secrets'

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/openctemio/openctem/server/internal/app/mcpoauth"
+	mcpdom "github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	tenantdom "github.com/openctemio/openctem/server/pkg/domain/tenant"
 )
@@ -91,6 +92,59 @@ func TestPolicyScopesCapGrantsAndTokens(t *testing.T) {
 	p, err := h.principal(tok.AccessToken)
 	if err != nil || len(p.Permissions) != 0 {
 		t.Fatalf("permissions under the narrower policy: %v %v", p, err)
+	}
+}
+
+// An application that asks for everything the 401 names, "Read for you" with
+// it, signs in under an organization that allows less, and gets less.
+func TestPolicyWithoutTheBroadReadingStillSignsIn(t *testing.T) {
+	h := newHarness(t)
+	user := h.member(h.tenant, "owner")
+	asks := authorizeQuery(map[string]string{"scope": mcpdom.Join(mcpdom.ReadScopes())})
+	tenant := shared.MustIDFromString(h.tenant)
+
+	h.policies[h.tenant] = tenantdom.MCPSettings{Scopes: []string{"mcp:findings.read", "mcp:assets.read"}}
+	id, aerr := h.svc.StartAuthorization(t.Context(), asks)
+	if aerr != nil {
+		t.Fatal(aerr)
+	}
+	view, err := h.svc.ConsentRequest(t.Context(), id, user, tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shown := false
+	for _, sc := range view.Scopes {
+		if sc.Scope == mcpdom.ScopeRead {
+			shown = true
+			if sc.Granted || !sc.NotAllowed {
+				t.Errorf("the page shows the broad reading as given: %+v", sc)
+			}
+		}
+	}
+	if !shown {
+		t.Error("the page does not show that the broad reading was asked for")
+	}
+	tok, texErr := h.exchange(h.approve(user, h.tenant, asks), verifier, nil)
+	if texErr != nil {
+		t.Fatalf("the sign-in fails: %v", texErr)
+	}
+	if tok.Scope != "mcp:assets.read mcp:findings.read" {
+		t.Errorf("granted %q", tok.Scope)
+	}
+	p, err := h.principal(tok.AccessToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, perm := range p.Permissions {
+		if perm != "findings:read" && perm != "assets:read" {
+			t.Errorf("the token carries %s", perm)
+		}
+	}
+	if len(p.Permissions) != 2 {
+		t.Errorf("permissions %v", p.Permissions)
+	}
+	if _, oerr := h.refresh(tok.RefreshToken, nil); oerr != nil {
+		t.Errorf("the connection does not renew: %v", oerr)
 	}
 }
 
