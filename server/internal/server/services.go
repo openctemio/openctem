@@ -3537,6 +3537,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		s.AITriage.SetAnswers(postgres.NewAIAnswers(&postgres.DB{DB: deps.DB}))
 		checks := postgres.NewAIChecks(&postgres.DB{DB: deps.DB})
 		evidence := aievidence.NewService(repos.FindingEvidence, repos.TenantAISettings)
+		s.AITriage.SetDataFlows(repos.DataFlow)
 		s.AITriage.SetCheckQuestions(checks, checkEvidence{allowed: evidence, evidence: evidence, parameter: checks})
 		s.AIChecks = aicheckapp.NewEngine(checks, requesterRights, checkQuestions{s.AITriage}, checkQuestions{s.AITriage}, log)
 		s.AIChecks.SetGroups(checks)
@@ -4105,6 +4106,8 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// auto-resolve when the page drops it. Dispatch is wired with the workers.
 	s.PageMonitor = pagemonapp.NewService(repos.PageMonitor, s.DataScope, log.With("service", "page-monitoring"))
 	s.PageMonitor.SetAlerts(easmExposures, repos.EASMDNS)
+	// The detection rules read each fetched page and script while it is raw.
+	s.PageMonitor.SetContentScanner(s.DetectionRules)
 	s.Ingest.SetWebContentRecorder(s.PageMonitor)
 
 	// A successful scan run fires the `scan_completed` workflow trigger.

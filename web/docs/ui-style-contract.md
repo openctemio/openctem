@@ -500,7 +500,7 @@ one without (184px and 120px on a phone).
   too (`beforeRows`).
 - **The main button belongs to the section**: a view of the same list keeps it.
 
-Checked by `e2e/specs/sibling-holds-still.spec.ts`: 0px between siblings from the
+Checked by `e2e/specs/sibling-holds-still-*.spec.ts`: 0px between siblings from the
 first frame to the last answer, at 1440, 1024 and 390px, in both languages, with
 answers there, late, empty and failed, and when a notice comes late.
 `e2e/specs/news-holds-still.spec.ts` checks the same rows when the open page reads
@@ -565,7 +565,9 @@ reference.
    assignee picker). The list follows its own width: one column in a rail,
    two columns when it sits under the header on a narrower page. Below
    768 px every row is a 44 px line with the value at its end (a 36 px
-   control in it keeps the line at 44 px), and
+   control in it keeps the line at 44 px); a value that does not fit there
+   on one line stands under its label, from the left. The rule stands between
+   rows, never after the last one, and
    `PropertyFold` keeps the rows after the first group one tap away. A row
    with an empty value renders nothing.
    Read-only facts inside a panel (a source record, a score table) keep

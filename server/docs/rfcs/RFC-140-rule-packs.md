@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Accepted (2026-10-31). Rule kinds, engine, built-in packs, ingest wiring, run record and organization rules API shipped; the console page and the page monitoring hook follow |
+| Status | Accepted (2026-10-31). Rule kinds, engine, built-in packs, ingest wiring, run record and organization rules API shipped; page monitoring runs them on each fetched page and script (2026-12-27) |
 | Scope | api (content packs, detection rule engine, ingest, exposures, technologies, organization rules API), docs |
 | Architecture | [rule-packs.md](../architecture/rule-packs.md) |
 | Related | RFC-061 (content packs), RFC-112 (asset technologies), RFC-138 (web page monitoring), [wordlists.md](../architecture/wordlists.md) (pinning and run record), [web-content-pipeline.md](../architecture/web-content-pipeline.md) |
@@ -92,6 +92,7 @@ curated list holds.
 
 - Shipped: kinds, lint, engine, built-in packs, ingest wiring, exposures, technologies, run record,
   `/api/v1/content-rules` (list with the platform packs in use, create, read, update, delete, test).
-- Next: the console page (Scanning > Detection rules: list, editor, test panel) and the run page's rule
-  sets; the page monitoring hook (`ScanDocument` on each raw capture); a fingerprint-only header
+- Shipped since: the console page (Settings > Scanning > Detection rules) and page monitoring
+  (`ScanDocument` on each raw fetch of a watched URL; secrets only).
+- Next: the run page's rule sets; technologies from watched pages; a fingerprint-only header
   allow-list (`x-powered-by`, `x-generator`) in sensor reports; per-profile pack pins.
