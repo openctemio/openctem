@@ -438,7 +438,8 @@ Specification: [mcp-finding-details.md](../specs/mcp-finding-details.md). Withou
 severity and the state of a finding. With it, `get_finding` can add three parts, only those the call names:
 `include: ["description", "location", "evidence"]`.
 
-All of this must be true at the time of the call; `details_available` says whether it is:
+All of this must be true at the time of the call; `details_available` says whether it is, and `details_reason` why not. `left_out`
+has one entry for each part that was asked for and did not come: `[{"part": "evidence", "reason": "off"}]`.
 
 | Condition | Else `left_out` says |
 |---|---|
