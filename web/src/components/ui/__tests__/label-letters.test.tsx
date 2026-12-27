@@ -9,6 +9,15 @@ import { StatusLozenge } from '../status-lozenge'
 import { Tag } from '../tag'
 import { ToneChip } from '../tone-chip'
 
+/** Classes that cut a text, and lines no higher than the font size. */
+const CUTS =
+  /(?:^|[\s:])(?:truncate|text-ellipsis|line-clamp-\S+|overflow-(?:y-)?(?:hidden|clip))(?=\s|$)/
+const LOW_LINE = /(?:^|[\s:])leading-(?:none|3|\[1\])(?=\s|$)/
+/** A size or a line of its own: the line height of the parent does not count. */
+const OWN_LINE =
+  /(?:^|\s)(?:leading-\S+|text-(?:xs|sm|base|lg|xl|\dxl|body|meta|cap|cap-m|dense|code|data|section|title|page))(?=\s|$)/
+const OWN_ROOM = /(?:^|\s)py-(?:0\.5|[1-9]\S*)(?=\s|$)/
+
 /**
  * A label that ends a long text in an ellipsis hides what is drawn outside its
  * own box. With a line only as high as the font size that box is lower than the
@@ -21,10 +30,12 @@ function roomForLetters(root: HTMLElement): boolean {
   if (!box) throw new Error('the label has no box that cuts its text')
   if (/(^|\s)py-(0\.5|1)(\s|$)/.test(box.className)) return true
   for (let el: Element | null = box; el && el !== root; el = el.parentElement) {
-    const line = /(?:^|\s)leading-(\S+)/.exec(el.getAttribute('class') ?? '')
-    if (line) return line[1] !== 'none'
+    const cls = el.getAttribute('class') ?? ''
+    // An explicit line wins over the one a text role brings (theme.css).
+    if (LOW_LINE.test(cls)) return false
+    if (OWN_LINE.test(cls)) return true
   }
-  return true
+  throw new Error('the label names no line height')
 }
 
 const LABELS: [string, ReactElement][] = [
@@ -42,15 +53,6 @@ describe('labels show whole letters', () => {
     expect(roomForLetters(container)).toBe(true)
   })
 })
-
-/** Classes that cut a text, and lines no higher than the font size. */
-const CUTS =
-  /(?:^|[\s:])(?:truncate|text-ellipsis|line-clamp-\S+|overflow-(?:y-)?(?:hidden|clip))(?=\s|$)/
-const LOW_LINE = /(?:^|[\s:])leading-(?:none|3|\[1\])(?=\s|$)/
-/** A size or a line of its own: the line height of the parent does not count. */
-const OWN_LINE =
-  /(?:^|\s)(?:leading-\S+|text-(?:xs|sm|base|lg|xl|\dxl|body|meta|cap|cap-m|dense|code|data|section|title|page))(?=\s|$)/
-const OWN_ROOM = /(?:^|\s)py-(?:0\.5|[1-9]\S*)(?=\s|$)/
 
 /** Every string in an expression: a class list behind cn() or a condition. */
 function strings(node: ts.Node): string {
