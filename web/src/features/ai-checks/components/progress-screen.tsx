@@ -118,9 +118,9 @@ export function ProgressScreen({
   return (
     <PageStack>
       <div className="bg-card space-y-3 rounded-lg border p-4">
-        <div data-slot="ai-work-head" className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm">{doneOf}</p>
-          {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+        <div data-slot="ai-work-head" className="flex items-center justify-between gap-3">
+          <p className="min-w-0 text-sm">{doneOf}</p>
+          {actions && <div className="flex flex-wrap justify-end gap-2">{actions}</div>}
         </div>
         <Meter value={done} max={asked} label={doneOf} />
         {isWorking(check) && !check.hours_open_at && (
