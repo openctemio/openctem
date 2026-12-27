@@ -44,6 +44,7 @@ type MCPWorkReaders struct {
 	Tickets   mcpTicketReader
 	Tasks     mcpTaskReader
 	Inbox     mcpInboxReader
+	Changes   mcpChangeReader
 }
 
 type mcpApprovalReader interface {

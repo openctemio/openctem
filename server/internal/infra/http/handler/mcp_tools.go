@@ -298,6 +298,7 @@ const mcpPageSchema = `{"type":"object","properties":{` +
 // mcpFindingListSchema is list_findings' input: the findings list's
 // filters under plain names.
 const mcpFindingListSchema = `{"type":"object","properties":{` +
+	`"view":{"type":"string","description":"id or exact name of a saved view (list_saved_views); the other params replace its filters field by field"},` +
 	`"filter":{"type":"string","description":"` + mcpFilterHint + `, e.g. severity>=high kev=true -status:accepted"},` +
 	`"severity":{"type":"string","description":"comma list of critical|high|medium|low|info|none"},` +
 	`"status":{"type":"string","description":"comma list of new|confirmed|in_progress|fix_applied|resolved|false_positive|accepted|duplicate"},` +
@@ -328,6 +329,7 @@ const mcpFindingListSchema = `{"type":"object","properties":{` +
 	`"limit":{"type":"integer","description":"rows per page (default 25, max 100)"}}}`
 
 type findingListArgs struct {
+	View          string   `json:"view"`
 	Filter        string   `json:"filter"`
 	Severity      string   `json:"severity"`
 	Status        string   `json:"status"`
@@ -454,6 +456,10 @@ func (h *MCPHandler) toolListFindings(ctx context.Context, tenantID string, raw 
 // default filters where the arguments leave them open, and in left_out how
 // many findings those leave out. a holds the filters it used afterwards.
 func (h *MCPHandler) listFindingsAsPage(ctx context.Context, tenantID string, a *findingListArgs) (map[string]any, error) {
+	if strings.TrimSpace(a.View) != "" {
+		// A saved view says itself what it shows, as on the page.
+		return h.listFindings(ctx, tenantID, *a)
+	}
 	anyState := a.State == ""
 	d := applyListDefault(a, h.includesInformational(ctx, tenantID))
 	d.closed = anyState && a.State != ""
@@ -476,7 +482,13 @@ func (h *MCPHandler) queryFindings(ctx context.Context, tenantID string, a findi
 	if err != nil {
 		return none, spec, filterInputError(err)
 	}
+	if spec, err = h.withSavedView(ctx, tenantID, spec, a.View); err != nil {
+		return none, spec, err
+	}
 	if spec, err = withMCPFilter(ctx, tenantID, querylang.Findings, vulnerability.FindingFields, spec, a.Filter); err != nil {
+		return none, spec, err
+	}
+	if err = tooManyConditions(spec); err != nil {
 		return none, spec, err
 	}
 	aiTLPs, err := h.aiAllowedTLPs(ctx, tenantID)

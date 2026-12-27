@@ -44,11 +44,13 @@ const (
 const mcpMyWorkDescription = "What is waiting for the user, in one answer: counts (findings related to them, due within three days, decisions " +
 	"to make, their own requests, accepted risks that end soon, remediation tasks), the first findings by deadline, their " +
 	"requests that are open or were decided since the given time, requests they may decide, their tasks, and their active " +
-	"pentest campaigns with the next action. Each row has a link. Send the cursor of the last answer as since to see " +
+	"pentest campaigns with the next action, and changes: the findings related to them on which something happened since then, " +
+	"oldest first (what names the kinds, where history may be read). With changes_more call again with changes_after. Each row has a link. Send the cursor of the last answer as since to see " +
 	"what was decided in between. not_included names parts this connection may not read. page and limit apply to campaigns." + mcpUntrustedHint
 
 const mcpMyWorkSchema = `{"type":"object","properties":{` +
 	`"since":{"type":"string","description":"RFC 3339 time, e.g. the cursor of the last answer: requests decided since then (default 7 days, at most 90)"},` +
+	`"changes_after":{"type":"string","description":"changes_cursor of the last answer: changes after it, none missed or repeated"},` +
 	mcpPagingSchema + `}}`
 
 func myWorkTool(h *MCPHandler) mcpTool {
@@ -66,7 +68,8 @@ func myWorkTool(h *MCPHandler) mcpTool {
 
 type myWorkArgs struct {
 	pageArgs
-	Since string `json:"since"`
+	Since        string `json:"since"`
+	ChangesAfter string `json:"changes_after"`
 }
 
 func (a myWorkArgs) since(now time.Time) (time.Time, error) {
@@ -114,12 +117,19 @@ func (h *MCPHandler) toolMyWork(ctx context.Context, tenantID string, raw json.R
 	if err != nil {
 		return nil, err
 	}
+	after, err := a.changesAfter(since, now)
+	if err != nil {
+		return nil, err
+	}
 	user, err := requireActingUser(ctx)
 	if err != nil {
 		return nil, err
 	}
 	out := &myWorkAnswer{meta: map[string]any{argCursor: now.Format(time.RFC3339)}, data: map[string]any{}}
 	if err := h.workFindings(ctx, tenantID, user, since, out); err != nil {
+		return nil, err
+	}
+	if err := h.workChanges(ctx, tenantID, user, after, now, out); err != nil {
 		return nil, err
 	}
 	if err := h.workTasks(ctx, tenantID, out); err != nil {

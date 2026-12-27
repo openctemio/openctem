@@ -235,6 +235,8 @@ type MCPHandler struct {
 	// confirmer and comments back the write tools (SetWriteTools).
 	confirmer mcpConfirmer
 	comments  mcpFindingCommenter
+	// views are the saved views of the person (SetSavedViews).
+	views mcpSavedViews
 	// work backs the parts of get_finding and my_work (SetWorkReaders).
 	work MCPWorkReaders
 	// approvals backs the proposal tools (SetProposalTools); webBase is the

@@ -3,6 +3,7 @@ package findingdetails
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -68,6 +69,12 @@ var stepTypes = []vulnerability.ActivityType{
 	vulnerability.ActivityApprovalRequested, vulnerability.ActivityApprovalApproved, vulnerability.ActivityApprovalRejected, vulnerability.ActivityApprovalCanceled,
 	vulnerability.ActivityRetestRequested, vulnerability.ActivityRetestCompleted,
 	vulnerability.ActivityAITriage, vulnerability.ActivitySLABreach,
+}
+
+// ChangeTypes are the kinds of change an application may be told of: the steps
+// and a new comment.
+func ChangeTypes() []vulnerability.ActivityType {
+	return append(slices.Clone(stepTypes), vulnerability.ActivityCommentAdded)
 }
 
 // talk is what was read of the comments and the history of a set.

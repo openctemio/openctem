@@ -130,9 +130,9 @@ func (h *MCPHandler) sessionFindingStats(ctx context.Context, tenantID string, _
 const consoleListField = "console_list"
 
 // consoleList is that query, "" when the arguments use the search syntax, which
-// the list has no parameter for.
+// the list has no parameter for, or a saved view, which may be named.
 func consoleList(a findingListArgs) string {
-	if strings.TrimSpace(a.Filter) != "" {
+	if strings.TrimSpace(a.Filter) != "" || strings.TrimSpace(a.View) != "" {
 		return ""
 	}
 	a.Page, a.Limit, a.Sort = 0, 0, ""

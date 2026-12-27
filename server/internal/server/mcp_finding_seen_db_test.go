@@ -155,6 +155,7 @@ func TestMCP_AnAddressFollowsTheSwitchInEveryAnswer(t *testing.T) {
 	r.exec(`INSERT INTO finding_status_approvals (id, tenant_id, finding_id, requested_status, requested_by, justification, status)
 		VALUES ($1, $2, $3, 'false_positive', $4, 'a test page', 'pending')`, r.uid(), r.tenantA.String(), r.findingIn, p.id.String())
 	task := r.seedTaskFor(r.findingIn, p.id.String(), "Fix the open cart")
+	r.handlers.MCP.ListEveryTool()
 	_, body := r.call(p.app, http.MethodPost, "/api/v1/mcp", map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": map[string]any{}})
 	var list struct {
 		Result struct {
