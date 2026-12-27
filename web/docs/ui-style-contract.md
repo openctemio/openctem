@@ -1918,6 +1918,13 @@ sites pass nothing for them.
 | Motion      | No open or close animation under reduced motion.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | Fixed align | Only the shell's design-fixed menus pass `align` (`floating-align-guard.test.ts` lists them).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 
+**How popups move.** The shared parts set it, a page never does
+(`server/docs/specs/popup-motion.md`): menus, popovers, selects and tooltips 150 ms
+in and 100 ms out, dialogs 200 and 140, a side panel from 768 px 280 and 180, any
+other sheet 320 and 200. A backdrop goes with its surface. A closed popup gives the
+focus back without the button's tooltip; code that moves the focus back itself uses
+`returnFocusTo` from `components/ui/focus-return.ts`.
+
 **The lower right corner.** One thing floats there: the assistant's button, and
 its window once opened (`features/assistant/components/assistant-corner.tsx`).
 They lie above the page and its pinned bars, and under the top bar, dialogs,

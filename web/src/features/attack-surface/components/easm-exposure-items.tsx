@@ -178,7 +178,7 @@ function AssetCell({
   }
   return (
     <div className="flex min-w-0 flex-col items-start gap-1">
-      <span className="flex min-w-0 items-center gap-1.5">
+      <span className="flex max-w-full min-w-0 items-center gap-1.5">
         {primary && <PrimaryAssetMarker />}
         <Link
           href={`/assets/${id}`}
@@ -234,7 +234,8 @@ function useItemColumns(h: RowHandlers): ColumnDef<ExposureItemRow>[] {
           />
         ),
         cell: ({ row }) => (
-          <div className="min-w-40 max-w-[260px]">
+          // The header holds the column's width; a phone card is narrower.
+          <div className="min-w-0 max-w-[260px]">
             <AssetCell
               id={row.original.asset_id}
               name={row.original.asset_name}
@@ -250,23 +251,30 @@ function useItemColumns(h: RowHandlers): ColumnDef<ExposureItemRow>[] {
         header: t('attackSurface.exposures.col.severity', 'Severity'),
         cell: ({ row }) =>
           h.onSeverity ? (
-            <button
-              type="button"
-              className="rounded-sm text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              aria-label={t(
-                'attackSurface.exposures.changeSeverityOf',
-                'Change severity of {title}',
-                {
-                  title: row.original.title,
-                }
+            <ExposureSeverityCell
+              exposure={row.original}
+              control={(badge) => (
+                <button
+                  type="button"
+                  className="rounded-sm text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  // The name starts with the text on the badge.
+                  aria-label={t(
+                    'attackSurface.exposures.changeSeverityOf',
+                    '{severity}, change severity of {title}',
+                    {
+                      severity: labels.severity(row.original.severity),
+                      title: row.original.title,
+                    }
+                  )}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    h.onSeverity?.(row.original)
+                  }}
+                >
+                  {badge}
+                </button>
               )}
-              onClick={(e) => {
-                e.stopPropagation()
-                h.onSeverity?.(row.original)
-              }}
-            >
-              <ExposureSeverityCell exposure={row.original} />
-            </button>
+            />
           ) : (
             <ExposureSeverityCell exposure={row.original} />
           ),

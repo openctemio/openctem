@@ -5,13 +5,15 @@
  * (https://vaul.emilkowal.ski), which is Radix Dialog underneath (focus trap,
  * Esc, return focus, title and description as for `Dialog` and `Sheet`).
  *
- * Vaul animates with its own transform keyframes and inline transforms while
- * dragging, so the overlay and content here carry no `animate-in` classes.
+ * Vaul moves it with inline transforms while dragging. Its way in and out is a
+ * transition in globals.css ("Phone sheets"), so the overlay and content here
+ * carry no `animate-in` classes.
  */
 
 import * as React from 'react'
 import { Drawer as DrawerPrimitive } from 'vaul'
 
+import { closeAutoFocus } from '@/components/ui/focus-return'
 import { ignoreToasterInteractions } from '@/components/ui/toaster-guard'
 import { cn } from '@/lib/utils'
 
@@ -50,6 +52,7 @@ function DrawerContent({
   className,
   children,
   onInteractOutside,
+  onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof DrawerPrimitive.Content>) {
   return (
@@ -64,6 +67,7 @@ function DrawerContent({
           className
         )}
         onInteractOutside={ignoreToasterInteractions(onInteractOutside)}
+        onCloseAutoFocus={closeAutoFocus(onCloseAutoFocus)}
         {...props}
       >
         {children}
