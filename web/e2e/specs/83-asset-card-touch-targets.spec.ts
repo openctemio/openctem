@@ -98,3 +98,45 @@ for (const locale of ['en', 'vi'] as const) {
     )
   }
 }
+
+/**
+ * The external attack surface lists the same facts in a table. Its phone card
+ * holds two fields, risk and open findings, and no facts line; if it draws the
+ * line one day, the line's targets must not lie over the findings link or the
+ * row menu.
+ */
+for (const locale of ['en', 'vi'] as const) {
+  test(
+    `controls on an external attack surface card are 44 px high at 390px (${locale})`,
+    { tag: ['@assets', '@phone'] },
+    async ({ page, baseURL }) => {
+      await page.context().addCookies([{ name: 'locale', value: locale, url: baseURL! }])
+      await page.setViewportSize({ width: 390, height: 844 })
+      // No seeded service faces the internet: the list is answered with the one
+      // that has facts.
+      await page.route(
+        (url) => url.pathname === '/api/v1/assets',
+        async (route) => {
+          const url = new URL(route.request().url())
+          url.search = '?page=1&per_page=5&search=e2e-edge&with_triage=true'
+          const res = await route.fetch({ url: url.toString() })
+          const body = (await res.json()) as { data: { finding_count: number }[] }
+          for (const row of body.data) row.finding_count = 126
+          await route.fulfill({ response: res, json: body })
+        }
+      )
+      await page.goto('/attack-surface/external')
+      const card = page.locator('main [data-phone-card]').filter({ hasText: SERVICE }).first()
+      await expect(card.locator('[data-slot="open-findings-link"]')).toBeVisible()
+      const controls = await card.locator('a:visible, button:visible').all()
+      expect(controls.length).toBeGreaterThanOrEqual(2)
+      for (const control of controls) {
+        const { height } = await touchReach(control)
+        expect(
+          height,
+          await control.evaluate((el) => el.outerHTML.slice(0, 120))
+        ).toBeGreaterThanOrEqual(44)
+      }
+    }
+  )
+}
