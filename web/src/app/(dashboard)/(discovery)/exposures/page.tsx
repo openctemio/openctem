@@ -552,28 +552,13 @@ export default function ExposuresPage() {
       />
     ) : undefined
 
-  // `withState`: the phone sheet also holds the lifecycle view (the toolbar's
-  // select), so every filter is in one place there.
-  const facetPanel = (withState: boolean) => (
+  // `inSheet`: Clear all of the phone sheet also resets the state, which the toolbar
+  // lends to the sheet's top (never drawn here as well: it would show twice).
+  const facetPanel = (inSheet: boolean) => (
     <FacetPanel
-      activeCount={chipCount + (withState && activeView !== 'needs_attention' ? 1 : 0)}
-      onClearAll={withState ? clearFilters : clearChipFilters}
+      activeCount={chipCount + (inSheet && activeView !== 'needs_attention' ? 1 : 0)}
+      onClearAll={inSheet ? clearFilters : clearChipFilters}
     >
-      {withState && (
-        <FacetSection
-          title={t('exposures.filter.state', 'State')}
-          selectedCount={activeView !== 'needs_attention' ? 1 : 0}
-        >
-          {STATE_VIEWS.map((v) => (
-            <FacetOption
-              key={v.value}
-              label={t(v.labelKey, v.fallback)}
-              checked={activeView === v.value}
-              onCheckedChange={(on) => setView(on ? v.value : 'needs_attention')}
-            />
-          ))}
-        </FacetSection>
-      )}
       <FacetSection
         title={t('exposures.filter.severity', 'Severity')}
         selectedCount={selectedSeverities.length}
@@ -866,11 +851,27 @@ export default function ExposuresPage() {
                       nothingYet: (
                         <EmptyState
                           icon={Radar}
-                          title={t('exposures.list.empty', 'No exposures')}
-                          description={t(
-                            'exposures.list.emptyHint',
-                            'Your attack surface has no open exposure events.'
-                          )}
+                          title={
+                            stats?.scanned === false
+                              ? t('exposures.list.neverScanned', 'Nothing scanned yet')
+                              : t('exposures.list.empty', 'No exposures')
+                          }
+                          description={
+                            stats?.scanned === false
+                              ? t(
+                                  'exposures.list.neverScannedHint',
+                                  'Exposures appear here after the first scan of your scope.'
+                                )
+                              : stats?.scanned
+                                ? t(
+                                    'exposures.list.emptyHint',
+                                    'Your attack surface has no open exposure events.'
+                                  )
+                                : t(
+                                    'exposures.list.emptyUnknownHint',
+                                    'No exposure is recorded, and the last scan could not be read.'
+                                  )
+                          }
                         />
                       ),
                       noMatch: {

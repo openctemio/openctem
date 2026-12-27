@@ -175,7 +175,7 @@ func TestGetFinding_DetailsOfAPentestFindingAreElsewhere(t *testing.T) {
 
 func TestGetFinding_DetailsUnknownPartIsRefused(t *testing.T) {
 	h, _, d := detailsHandler(t, vulnerability.FindingSourceDAST)
-	for _, bad := range []string{`["comments"]`, `["evidence","x"]`, `"evidence"`} {
+	for _, bad := range []string{`["x"]`, `["evidence","x"]`, `7`} {
 		if _, failed := callAs(t, h, mcpoauthapp.DetailsAllowed, "get_finding", `{`+findingArg+`,"include":`+bad+`}`); !failed || len(d.parts) != 0 {
 			t.Errorf("include %s was accepted", bad)
 		}
@@ -271,6 +271,35 @@ type typedReason struct{}
 func (typedReason) ExplainFinding(_ context.Context, _, fid shared.ID) (*findingapp.PriorityExplanation, error) {
 	return &findingapp.PriorityExplanation{FindingID: fid.String(), Source: "manual", Reason: "the board asked", StoredReason: "the board asked",
 		ComputedReason: "in KEV", Override: &findingapp.PriorityOverride{}}, nil
+}
+
+// Parts and details come from one include, and neither changes the other:
+// without the switch the parts still come, with it both do.
+func TestGetFinding_PartsAndDetailsTogether(t *testing.T) {
+	args := `{` + findingArg + `,"include":["evidence","priority","comments","description","evidence"]}`
+	for a, sent := range map[mcpoauthapp.DetailsAccess]bool{mcpoauthapp.DetailsAllowed: true, mcpoauthapp.DetailsOff: false} {
+		h, _, d := detailsHandler(t, vulnerability.FindingSourceDAST)
+		h.priority = typedReason{}
+		out, failed := callAs(t, h, a, "get_finding", args)
+		u, _ := out["untrusted_data"].(map[string]any)
+		parts, _ := u["parts"].(map[string]any)
+		if failed || parts["priority"] == nil || (detailsOf(out) != nil) != sent || out["details_available"] != sent {
+			t.Errorf("%q: %v", a, out)
+		}
+		if strings.Contains(out["text"].(string), "the board asked") {
+			t.Errorf("%q: the priority part carries what a person typed", a)
+		}
+		if sent && (len(d.parts) != 1 || !slices.Equal(d.parts[0], []findingdetails.Part{findingdetails.PartDescription, findingdetails.PartEvidence})) {
+			t.Errorf("read %v", d.parts)
+		}
+		want := `[{"part":"comments","reason":"not_sent"}]`
+		if !sent {
+			want = `[{"part":"description","reason":"off"},{"part":"evidence","reason":"off"},{"part":"comments","reason":"not_sent"}]`
+		}
+		if left, _ := json.Marshal(out["left_out"]); string(left) != want {
+			t.Errorf("%q left out: %s", a, left)
+		}
+	}
 }
 
 func TestExplainPriority_TypedReasonFollowsTheDetails(t *testing.T) {

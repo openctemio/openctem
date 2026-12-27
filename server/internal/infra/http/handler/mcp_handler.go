@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/openctemio/openctem/server/pkg/domain/findinglifecycle"
@@ -141,6 +142,9 @@ type mcpTool struct {
 	// this tool. Enforced by handleToolsCall via the same HasPermission check the
 	// REST routes use — so an MCP key can do exactly what its scopes allow.
 	RequiredPerm string
+	// OrPerm opens the tool too, where the REST route takes either of two
+	// permissions. Empty for a tool with one.
+	OrPerm string
 	// Module is the module the tool belongs to ("" = core): the same module
 	// that gates the tool's REST route. A tool of a module the organization
 	// has off is neither listed nor run.
@@ -185,6 +189,8 @@ type MCPHandler struct {
 	// confirmer and comments back the write tools (SetWriteTools).
 	confirmer mcpConfirmer
 	comments  mcpFindingCommenter
+	// work backs the parts of get_finding and my_work (SetWorkReaders).
+	work MCPWorkReaders
 	// approvals backs the proposal tools (SetProposalTools); webBase is the
 	// public web origin their review links point to.
 	approvals mcpApprovalRequester
@@ -377,7 +383,7 @@ func (h *MCPHandler) toolsListResult(ctx context.Context) map[string]any {
 	list := make([]map[string]any, 0, len(h.tools))
 	tenantID := middleware.GetTenantID(ctx)
 	for _, t := range h.tools {
-		if t.RequiredPerm != "" && !middleware.HasPermission(ctx, t.RequiredPerm) {
+		if !t.permitted(ctx) {
 			continue
 		}
 		if !h.moduleEnabled(ctx, tenantID, t.Module, t.Write || t.Propose) {
@@ -435,7 +441,7 @@ func (h *MCPHandler) handleToolsCall(w http.ResponseWriter, r *http.Request, req
 	// caller of the registry runs (toolGate); MCP adds the scope challenge.
 	if terr := h.toolGate(ctx, tenantID, tool); terr != nil {
 		h.auditToolCall(r, tenantID, tool, p.Arguments, auditdom.ResultDenied, true, 0)
-		if terr.Code == mcpErrPermissionDenied && h.writeScopeChallenge(w, r, req.ID, tool.RequiredPerm) {
+		if terr.Code == mcpErrPermissionDenied && h.writeScopeChallenge(w, r, req.ID, tool.perms()...) {
 			return
 		}
 		h.writeResult(w, req.ID, toolErrorResult(*terr))
@@ -480,6 +486,23 @@ func (h *MCPHandler) handleToolsCall(w http.ResponseWriter, r *http.Request, req
 	h.writeResult(w, req.ID, toolResult(string(text), false))
 }
 
+// perms are the permissions that open the tool, any one of them.
+func (t *mcpTool) perms() []string {
+	out := []string{}
+	for _, p := range []string{t.RequiredPerm, t.OrPerm} {
+		if p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// permitted reports whether the caller holds a permission that opens the tool.
+func (t *mcpTool) permitted(ctx context.Context) bool {
+	perms := t.perms()
+	return len(perms) == 0 || slices.ContainsFunc(perms, func(p string) bool { return middleware.HasPermission(ctx, p) })
+}
+
 // toolGate is the authorization every caller of the tool registry runs before
 // a tool executes, at call time: the module gate (a tool of a module the
 // organization has off answers as the module's REST route does, and that gate
@@ -491,9 +514,9 @@ func (h *MCPHandler) toolGate(ctx context.Context, tenantID string, tool *mcpToo
 	if !h.moduleEnabled(ctx, tenantID, tool.Module, tool.Write || tool.Propose) {
 		return &mcpError{Code: mcpErrModuleDisabled, Message: mcpModuleNotEnabled}
 	}
-	if tool.RequiredPerm != "" && !middleware.HasPermission(ctx, tool.RequiredPerm) {
+	if !tool.permitted(ctx) {
 		return &mcpError{Code: mcpErrPermissionDenied,
-			Message: "this connection lacks the permission this tool needs (" + tool.RequiredPerm + "); reconnect with that access or ask an administrator." + mcpPolicyDecision()}
+			Message: "this connection lacks the permission this tool needs (" + strings.Join(tool.perms(), " or ") + "); reconnect with that access or ask an administrator." + mcpPolicyDecision()}
 	}
 	return nil
 }

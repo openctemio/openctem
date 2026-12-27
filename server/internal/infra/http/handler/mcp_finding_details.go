@@ -2,9 +2,7 @@ package handler
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
@@ -37,6 +35,8 @@ const (
 	detailsReasonAPIKey      = "api_key"
 	detailsReasonNotShared   = string(findingdetails.ReasonNotShared)
 	detailsReasonUnavailable = mcpErrUnavailable
+	// detailsReasonNotSent: comments and history, for every connection.
+	detailsReasonNotSent = "not_sent"
 )
 
 // mcpToolPentestFinding reads a pentest finding with its own rights and rules.
@@ -61,42 +61,17 @@ func (h *MCPHandler) SetFindingDetails(r mcpDetailsReader, perHour, perDay int) 
 type mcpLimitedError struct{ seconds int }
 
 func (e mcpLimitedError) Error() string {
-	return fmt.Sprintf("too many findings read with details; try again in %d seconds, or call without include", e.seconds)
-}
-
-// detailsAsked reads include. A person's own session is refused: its answers go
-// to a model connection that has its own switch and masking.
-func detailsAsked(ctx context.Context, raw json.RawMessage) ([]findingdetails.Part, error) {
-	var a struct {
-		Include []findingdetails.Part `json:"include"`
-	}
-	if len(raw) > 0 {
-		if err := json.Unmarshal(raw, &a); err != nil {
-			return nil, toolInputError{"include must be a list of description, location, evidence"}
-		}
-	}
-	for _, p := range a.Include {
-		if !slices.Contains(findingdetails.Parts, p) {
-			return nil, toolInputError{"include takes only description, location, evidence"}
-		}
-	}
-	if len(a.Include) > 0 && !middleware.IsDelegatedCredential(ctx) {
-		return nil, toolInputError{"include is for connected applications"}
-	}
-	// In our order and each once.
-	var parts []findingdetails.Part
-	for _, p := range findingdetails.Parts {
-		if slices.Contains(a.Include, p) {
-			parts = append(parts, p)
-		}
-	}
-	return parts, nil
+	return fmt.Sprintf("too many findings read with details; try again in %d seconds, or call without description, location and evidence", e.seconds)
 }
 
 // detailsRefusal is why this call gets no details of f, "" when it gets them.
 func (h *MCPHandler) detailsRefusal(ctx context.Context, f *vulnerability.Finding) string {
 	p := middleware.GetMCPPrincipal(ctx)
 	switch {
+	case !middleware.IsDelegatedCredential(ctx):
+		// The assistant of the console: its answers go to a model connection
+		// that has its own switch and masking.
+		return string(mcpoauthapp.DetailsOff)
 	case p == nil:
 		return detailsReasonAPIKey
 	case h.details == nil || p.Details == "":
@@ -109,54 +84,67 @@ func (h *MCPHandler) detailsRefusal(ctx context.Context, f *vulnerability.Findin
 	return ""
 }
 
-// addDetails puts the parts that were asked for into out, the result of
-// get_finding. f was read with the person's scope and passed the campaign
-// rules.
-func (h *MCPHandler) addDetails(ctx context.Context, f *vulnerability.Finding, parts []findingdetails.Part, out map[string]any) error {
-	if !middleware.IsDelegatedCredential(ctx) {
-		return nil
-	}
+// withDetails completes out, the result of get_finding: whether details can be
+// had, those that were asked for, and what did not come. f was read with the
+// person's scope and passed the campaign rules. never are the names asked for
+// that no connection gets.
+func (h *MCPHandler) withDetails(ctx context.Context, f *vulnerability.Finding, parts []findingdetails.Part, never []string, out map[string]any) (map[string]any, error) {
 	refusal := h.detailsRefusal(ctx, f)
 	out["details_available"] = refusal == ""
+	if refusal != "" {
+		out["details_reason"] = refusal
+	}
 	if refusal == detailsReasonNotShared && f.Source() == vulnerability.FindingSourcePentest {
 		out["details_tool"] = mcpToolPentestFinding
 	}
-	if len(parts) == 0 {
-		return nil
-	}
-	note := detailsNoteFrom(ctx)
-	leaveAll := func(reason string) {
-		left := make([]findingdetails.LeftOut, 0, len(parts))
-		for _, p := range parts {
-			left = append(left, findingdetails.LeftOut{Part: string(p), Reason: findingdetails.Reason(reason)})
-		}
-		out["left_out"] = left
-		note.set(findingdetails.Details{LeftOut: left})
-	}
-	if refusal != "" {
-		leaveAll(refusal)
-		return nil
-	}
-	if err := h.countDetails(middleware.GetMCPPrincipal(ctx)); err != nil {
-		return err
-	}
-	d, err := h.details.Read(ctx, f, parts)
+	d, err := h.readDetails(ctx, f, parts, refusal)
 	if err != nil {
-		h.logger.Error("mcp: details of a finding", "finding_id", f.ID().String(), "error", err)
-		leaveAll(detailsReasonUnavailable)
-		return nil
+		return nil, err
 	}
-	note.set(d)
-	if len(d.LeftOut) > 0 {
-		out["left_out"] = d.LeftOut
+	left := d.LeftOut
+	for _, name := range never {
+		left = append(left, findingdetails.LeftOut{Part: name, Reason: detailsReasonNotSent})
+	}
+	if len(left) > 0 {
+		out["left_out"] = left
 	}
 	if len(d.Suspicious) > 0 {
 		out["suspicious"] = d.Suspicious
 	}
-	if data, ok := out["untrusted_data"].(map[string]any); ok {
+	if data, ok := out["untrusted_data"].(map[string]any); ok && len(d.Sent()) > 0 {
 		data["details"] = guardDetails(d)
 	}
-	return nil
+	return out, nil
+}
+
+// readDetails reads the parts of f, or leaves all of them out for the reason
+// given.
+func (h *MCPHandler) readDetails(ctx context.Context, f *vulnerability.Finding, parts []findingdetails.Part, refusal string) (findingdetails.Details, error) {
+	if len(parts) == 0 {
+		return findingdetails.Details{}, nil
+	}
+	note := detailsNoteFrom(ctx)
+	leaveAll := func(reason string) findingdetails.Details {
+		d := findingdetails.Details{}
+		for _, p := range parts {
+			d.LeftOut = append(d.LeftOut, findingdetails.LeftOut{Part: string(p), Reason: findingdetails.Reason(reason)})
+		}
+		note.set(d)
+		return d
+	}
+	if refusal != "" {
+		return leaveAll(refusal), nil
+	}
+	if err := h.countDetails(middleware.GetMCPPrincipal(ctx)); err != nil {
+		return findingdetails.Details{}, err
+	}
+	d, err := h.details.Read(ctx, f, parts)
+	if err != nil {
+		h.logger.Error("mcp: details of a finding", "finding_id", f.ID().String(), "error", err)
+		return leaveAll(detailsReasonUnavailable), nil
+	}
+	note.set(d)
+	return d, nil
 }
 
 // withoutTypedReason takes the words a person typed for a priority out of an

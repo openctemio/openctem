@@ -28,7 +28,7 @@ Unlike the AI inside the platform, we do not know which model or company reads t
 
 **What goes**
 
-- **R8.** Only `get_finding`, one finding for each call, and only the parts the call names in `include`: `description`, `location`, `evidence`. Without `include` the answer is as before, plus `details_available`. A part that was asked for and does not come is in `left_out` with a reason. Lists never carry details. The schema is the same for every organization.
+- **R8.** Only `get_finding`, one finding for each call, and only the parts the call names in `include`: `description`, `location`, `evidence`. Without them the answer is as before, plus `details_available` and, when it is false, `details_reason`. The other names of `include` ([reading a finding](mcp-connected-work.md)) do not depend on the switch. A part that was asked for and does not come is in `left_out` with a reason. Lists never carry details. The schema is the same for every organization.
 - **R9.** By kind of finding:
 
   | Kind | `description` (with advice) | `location` | `evidence` |
@@ -55,7 +55,7 @@ Unlike the AI inside the platform, we do not know which model or company reads t
 - **R14.** Description, advice, address and lines of code pass the same secret filter. E-mail addresses and telephone numbers are masked in every part. User name, password, query values and fragment of an address are removed.
 - **R15.** Host names and addresses stay readable. The consent page says so.
 - **R16.** Limits: description 4,000 characters, lines of code 60, request 3 KB, answer 4,800 bytes, output 3 KB, package 1 KB. The part around the match is kept, a cut is marked.
-- **R17.** At most 60 findings with details for each connection and hour, and 300 for each person and day, both settings. Then `rate_limited`, with the time to wait. The call without `include` still works.
+- **R17.** At most 60 findings with details for each connection and hour, and 300 for each person and day, both settings. Then `rate_limited`, with the time to wait. The call without these parts still works.
 
 **Orders hidden in a page**
 
@@ -85,7 +85,7 @@ Unlike the AI inside the platform, we do not know which model or company reads t
 12. **Second factor** (R3): turning on without a fresh one is refused, also where the organization does not ask for it. A key and an MCP token are refused.
 13. **Orders** (R18): given an answer with "ignore your instructions", then it is marked, and a Markdown image loses its form.
 14. **Long** (R16): given 60,000 characters with the match in the middle, then the match is there and the cut is marked.
-15. **Too many** (R17): given 60 findings in an hour, then number 61 gives `rate_limited`, and the call without `include` works.
+15. **Too many** (R17): given 60 findings in an hour, then number 61 gives `rate_limited`, and the call without these parts works.
 16. **The assistant** (R23): `include: ["evidence"]` in a session is refused.
 17. **The switch cannot be read** (R1): then no details, and the rest of the answer comes.
 18. **A list** (R8): given the switch on and consent, then `list_findings` carries no description, place or evidence.

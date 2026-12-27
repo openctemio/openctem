@@ -14,6 +14,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/finding"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	assetdom "github.com/openctemio/openctem/server/pkg/domain/asset"
+	"github.com/openctemio/openctem/server/pkg/domain/findinglifecycle"
 	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/scope"
@@ -92,11 +93,14 @@ type mcpFindingDTO struct {
 	AssetID      string `json:"asset_id,omitempty"`
 	Source       string `json:"source,omitempty"`
 	// Priority, KEV, EPSS and SLA as the findings list shows them.
-	PriorityClass   string    `json:"priority_class,omitempty"`
-	KEV             bool      `json:"kev"`
-	EPSSScore       *float64  `json:"epss_score,omitempty"`
-	SLAStatus       string    `json:"sla_status,omitempty"`
-	FirstDetectedAt time.Time `json:"first_detected_at"`
+	PriorityClass   string     `json:"priority_class,omitempty"`
+	KEV             bool       `json:"kev"`
+	EPSSScore       *float64   `json:"epss_score,omitempty"`
+	SLAStatus       string     `json:"sla_status,omitempty"`
+	SLADeadline     *time.Time `json:"sla_deadline,omitempty"`
+	FirstDetectedAt time.Time  `json:"first_detected_at"`
+	// ConsoleURL is the finding's page (connected applications and keys only).
+	ConsoleURL string `json:"console_url,omitempty"`
 	// AssetOutOfScope: the finding is hidden now, because its asset is not
 	// the organization's, retired or archived.
 	AssetOutOfScope bool `json:"asset_out_of_scope,omitempty"`
@@ -121,6 +125,7 @@ func toFindingDTO(f *vulnerability.Finding, assetName string) mcpFindingDTO {
 		KEV:             f.IsInKEV(),
 		EPSSScore:       f.EPSSScore(),
 		SLAStatus:       string(f.SLAStatus()),
+		SLADeadline:     f.SLADeadline(),
 		FirstDetectedAt: f.FirstDetectedAt(),
 		AssetOutOfScope: f.AssetOutOfScope(),
 	}
@@ -172,19 +177,18 @@ func (h *MCPHandler) buildTools() []mcpTool {
 			Name: "list_findings",
 			Description: "List this tenant's findings you can see, with the findings list's filters and order " +
 				"(the console's Findings page). Comma lists are OR within a filter; filters are ANDed; filter takes " +
-				"the search box syntax for anything else. Paged: " +
-				"page and limit, with total and next_page. A finding is one issue on one asset with its own " +
+				"the search box syntax for anything else. For a connected application the page's defaults apply where you set nothing " +
+				"(open ones, no compliance checks, usually no informational ones) and left_out counts the rest: state=closed, " +
+				"practice=compliance or severity=info shows them. Paged: page and limit, with total and next_page. A finding is one issue on one asset with its own " +
 				"status: the same CVE can be false_positive on one asset and new on another." + mcpUntrustedHint,
 			InputSchema:  json.RawMessage(mcpFindingListSchema),
 			RequiredPerm: string(permission.FindingsRead),
 			call:         h.toolListFindings,
 		},
 		{
-			Name: "get_finding",
-			Description: "Get a single finding by its ID, scoped to this tenant. details_available says whether include can " +
-				"add its description, location and evidence; a part that does not come is in left_out with the reason." + mcpUntrustedHint,
-			InputSchema: json.RawMessage(`{"type":"object","properties":{"finding_id":{"type":"string","format":"uuid","description":"finding UUID"},` +
-				`"include":{"type":"array","items":{"type":"string","enum":["description","location","evidence"]},"description":"parts to add, only those you need"}},"required":["finding_id"]}`),
+			Name:         "get_finding",
+			Description:  mcpGetFindingDescription + mcpUntrustedHint,
+			InputSchema:  json.RawMessage(mcpGetFindingSchema),
 			RequiredPerm: string(permission.FindingsRead),
 			call:         h.toolGetFinding,
 		},
@@ -434,64 +438,72 @@ func (h *MCPHandler) toolListFindings(ctx context.Context, tenantID string, raw 
 	if err := parseToolArgs(raw, &a); err != nil {
 		return nil, err
 	}
-	return h.listFindings(ctx, tenantID, a)
+	if middleware.GetMCPPrincipal(ctx) == nil || a.UpdatedAfter != "" {
+		// A key's script gets what it asks for, and a client that polls for
+		// changes also needs the findings that were closed.
+		return h.listFindings(ctx, tenantID, a)
+	}
+	return h.listFindingsAsPage(ctx, tenantID, &a)
 }
 
-func (h *MCPHandler) listFindings(ctx context.Context, tenantID string, a findingListArgs) (map[string]any, error) {
-	q, err := a.values()
+// listFindingsAsPage is the list a person sees on the Findings page: its
+// default filters where the arguments leave them open, and in left_out how
+// many findings those leave out. a holds the filters it used afterwards.
+func (h *MCPHandler) listFindingsAsPage(ctx context.Context, tenantID string, a *findingListArgs) (map[string]any, error) {
+	anyState := a.State == ""
+	d := applyListDefault(a, h.includesInformational(ctx, tenantID))
+	d.closed = anyState && a.State != ""
+	res, err := h.listFindings(ctx, tenantID, *a)
 	if err != nil {
 		return nil, err
+	}
+	return res, h.addLeftOut(ctx, tenantID, *a, d, res)
+}
+
+// queryFindings runs the findings list as the caller, without what AI
+// applications may not read.
+func (h *MCPHandler) queryFindings(ctx context.Context, tenantID string, a findingListArgs) (pagination.Result[*vulnerability.Finding], *filterspec.Spec, error) {
+	var none pagination.Result[*vulnerability.Finding]
+	q, err := a.values()
+	if err != nil {
+		return none, nil, err
 	}
 	spec, err := filterspec.ParseValues(q, vulnerability.FindingFields, filterspec.Options{Unknown: filterspec.UnknownStrict, NoAliases: true})
 	if err != nil {
-		return nil, filterInputError(err)
+		return none, spec, filterInputError(err)
 	}
 	if spec, err = withMCPFilter(ctx, tenantID, querylang.Findings, vulnerability.FindingFields, spec, a.Filter); err != nil {
-		return nil, err
+		return none, spec, err
 	}
 	aiTLPs, err := h.aiAllowedTLPs(ctx, tenantID)
 	if err != nil {
-		return nil, err
+		return none, spec, err
 	}
 	caller := mcpFilterCaller(ctx, tenantID)
 	caller.PentestAIAllowTLP = aiTLPs
 	res, err := h.findings.ListFindingsBySpec(ctx, caller, spec)
 	if err != nil {
-		return nil, filterInputError(err)
+		return none, spec, filterInputError(err)
+	}
+	return res, spec, nil
+}
+
+func (h *MCPHandler) listFindings(ctx context.Context, tenantID string, a findingListArgs) (map[string]any, error) {
+	res, spec, err := h.queryFindings(ctx, tenantID, a)
+	if err != nil {
+		return nil, err
 	}
 	out := make([]mcpFindingDTO, 0, len(res.Data))
 	names := map[string]string{}
 	for _, f := range res.Data {
-		out = append(out, toFindingDTO(f, h.findingAssetName(ctx, tenantID, f, names)))
+		dto := toFindingDTO(f, h.findingAssetName(ctx, tenantID, f, names))
+		dto.ConsoleURL = h.findingURL(ctx, tenantID, dto.ID)
+		out = append(out, dto)
 	}
 	meta := pageMeta(pagination.Pagination{Page: spec.Page, PerPage: spec.PerPage}, res.Total)
 	meta["status_note"] = mcpStatusNote
 	h.noteScope(ctx, tenantID, meta)
 	return untrustedResult(map[string]any{"findings": out}, meta), nil
-}
-
-func (h *MCPHandler) toolGetFinding(ctx context.Context, tenantID string, raw json.RawMessage) (any, error) {
-	id, err := uuidArg(raw, "finding_id")
-	if err != nil {
-		return nil, err
-	}
-	parts, err := detailsAsked(ctx, raw)
-	if err != nil {
-		return nil, err
-	}
-	// Scoped read: the key owner's data-scope + pentest membership apply.
-	f, err := h.findings.GetFindingWithScope(ctx, tenantID, id, actingUser(ctx), callerIsAdmin(ctx))
-	if err != nil {
-		return nil, err
-	}
-	if err := h.checkFindingAI(ctx, tenantID, f); err != nil {
-		return nil, err
-	}
-	out := untrustedResult(toFindingDTO(f, h.findingAssetName(ctx, tenantID, f, nil)), map[string]any{aiCheckFindingID: id})
-	if err := h.addDetails(ctx, f, parts, out); err != nil {
-		return nil, err
-	}
-	return out, nil
 }
 
 // findingAssetName names f's asset for its display title. The person may read
@@ -704,16 +716,22 @@ func (h *MCPHandler) toolListFindingTransitions(ctx context.Context, tenantID st
 	if err := h.checkFindingAI(ctx, tenantID, f); err != nil {
 		return nil, err
 	}
-	has := func(p permission.Permission) bool { return middleware.HasPermission(ctx, string(p)) }
-	transitions, status, err := h.findings.ListFindingTransitions(ctx, tenantID, id, actingUser(ctx), finding.TransitionPermissions{
-		Status: has(permission.FindingsStatus), Verify: has(permission.FindingsVerify), FixApply: has(permission.FindingsFixApply),
-		Triage: has(permission.FindingsTriage), Write: has(permission.FindingsWrite) || has(permission.FindingsRequest), Approve: has(permission.FindingsApprove),
-	})
+	transitions, status, err := h.findingMoves(ctx, tenantID, id)
 	if err != nil {
 		return nil, err
 	}
 	// The names of the moves can be the organization's own words.
 	return untrustedResult(map[string]any{"transitions": transitions}, map[string]any{"finding_id": id, argStatus: status.String()}), nil
+}
+
+// findingMoves are the status changes the caller may make of a finding they
+// already read.
+func (h *MCPHandler) findingMoves(ctx context.Context, tenantID, id string) ([]findinglifecycle.Decision, vulnerability.FindingStatus, error) {
+	has := func(p permission.Permission) bool { return middleware.HasPermission(ctx, string(p)) }
+	return h.findings.ListFindingTransitions(ctx, tenantID, id, actingUser(ctx), finding.TransitionPermissions{
+		Status: has(permission.FindingsStatus), Verify: has(permission.FindingsVerify), FixApply: has(permission.FindingsFixApply),
+		Triage: has(permission.FindingsTriage), Write: has(permission.FindingsWrite) || has(permission.FindingsRequest), Approve: has(permission.FindingsApprove),
+	})
 }
 
 // toolExposureChains returns exposure chains narrowed to the key owner's data

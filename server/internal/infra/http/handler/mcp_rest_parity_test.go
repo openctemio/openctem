@@ -24,6 +24,10 @@ type mcpTwin struct {
 	// notRequired are permissions of a route that the tool leaves out on
 	// purpose, each with the decision.
 	notRequired map[string]string
+	// byPart marks a tool that answers part by part: each part checks the
+	// permission and module of its own route and is refused alone. partial
+	// lists the permissions its parts check, beside the ones that open it.
+	byPart bool
 	// everyone says why a tool or prompt asks for no permission: it returns
 	// nothing of the organization that its own connection does not know.
 	everyone string
@@ -53,8 +57,10 @@ var mcpAssetSectionTwins = map[string]string{
 }
 
 var mcpToolTwins = map[string]mcpTwin{
-	"list_findings":            {routes: []string{rFindings}},
-	"get_finding":              {routes: []string{rFinding}},
+	"list_findings": {routes: []string{rFindings}},
+	"get_finding": {routes: []string{rFinding, rFinding + "/priority-explanation", rFinding + "/transitions", rFinding + "/approvals",
+		rFinding + "/retests", rFinding + "/ticket-links", "GET /api/v1/remediation/tasks"},
+		partial: []string{"findings:remediation:read"}, byPart: true},
 	"finding_stats":            {routes: []string{"GET /api/v1/findings/stats"}},
 	"explain_finding_priority": {routes: []string{"GET /api/v1/findings/{id}/priority-explanation"}},
 	"list_finding_transitions": {routes: []string{"GET /api/v1/findings/{id}/transitions"}},
@@ -64,14 +70,15 @@ var mcpToolTwins = map[string]mcpTwin{
 			"would refuse every connected AI application. The tool returns only the caller's own findings, grouped by CVE, " +
 			"with public catalog facts.",
 	}},
-	"get_exposure_chains":    {routes: []string{"GET /api/v1/attack-surface/exposure-chains"}},
-	"compliance_posture":     {routes: []string{"GET /api/v1/compliance/stats", "GET /api/v1/compliance/frameworks"}},
-	"list_assets":            {routes: []string{"GET /api/v1/assets"}},
-	"search_assets":          {routes: []string{"GET /api/v1/assets", rFindings}, partial: []string{pFindings}},
-	"get_asset":              {routes: assetSectionRoutes(), partial: []string{pFindings}},
-	"check_scope":            {routes: []string{"POST /api/v1/scope/check"}},
-	"list_campaigns":         {routes: []string{"GET /api/v1/pentest/campaigns", rCampaign + "/stats"}},
-	"my_work":                {routes: []string{"GET /api/v1/pentest/campaigns", rCampaign + "/stats"}},
+	"get_exposure_chains": {routes: []string{"GET /api/v1/attack-surface/exposure-chains"}},
+	"compliance_posture":  {routes: []string{"GET /api/v1/compliance/stats", "GET /api/v1/compliance/frameworks"}},
+	"list_assets":         {routes: []string{"GET /api/v1/assets"}},
+	"search_assets":       {routes: []string{"GET /api/v1/assets", rFindings}, partial: []string{pFindings}},
+	"get_asset":           {routes: assetSectionRoutes(), partial: []string{pFindings}},
+	"check_scope":         {routes: []string{"POST /api/v1/scope/check"}},
+	"list_campaigns":      {routes: []string{"GET /api/v1/pentest/campaigns", rCampaign + "/stats"}},
+	"my_work": {routes: []string{"GET /api/v1/pentest/campaigns", rCampaign + "/stats", rFindings, "GET /api/v1/approvals", "GET /api/v1/remediation/tasks"},
+		partial: []string{"findings:remediation:read"}, byPart: true},
 	"get_campaign":           {routes: []string{rCampaign, rCampaign + "/members"}},
 	"campaign_report_stats":  {routes: []string{rCampaign + "/stats"}},
 	"list_campaign_findings": {routes: []string{rCampFinds}},
@@ -131,7 +138,21 @@ func TestMCPToolsAndPromptsMatchTheirRESTRoutes(t *testing.T) {
 	tools, prompts := map[string]bool{}, map[string]bool{}
 	for _, tool := range h.tools {
 		tools[tool.Name] = true
-		checkTwin(t, "tool "+tool.Name, tool.RequiredPerm, tool.Module, mcpToolTwins[tool.Name], gates)
+		twin := mcpToolTwins[tool.Name]
+		if tool.OrPerm != "" {
+			twin.partial = append(slices.Clone(twin.partial), tool.OrPerm)
+			// Either opens the tool, so a route that needs one of them always
+			// would be stricter than its tool.
+			for _, key := range twin.routes {
+				if twin.byPart {
+					break
+				}
+				if need := gates[key].Permissions; slices.Contains(need, tool.OrPerm) || slices.Contains(need, tool.RequiredPerm) {
+					t.Errorf("tool %s takes %s or %s, its route %s needs %v", tool.Name, tool.RequiredPerm, tool.OrPerm, key, need)
+				}
+			}
+		}
+		checkTwin(t, "tool "+tool.Name, tool.RequiredPerm, tool.Module, twin, gates)
 	}
 	for _, p := range h.prompts {
 		prompts[p.Name] = true
@@ -167,8 +188,8 @@ func TestMCPToolsAndPromptsMatchTheirRESTRoutes(t *testing.T) {
 func checkTwin(t *testing.T, what, perm, module string, twin mcpTwin, gates map[string]authzdoc.Gate) {
 	t.Helper()
 	if twin.everyone != "" {
-		if perm != "" || module != "" || len(twin.routes) > 0 {
-			t.Errorf("%s is recorded as open to every connection, but asks for %q in module %q", what, perm, module)
+		if perm != "" || module != "" || len(twin.routes) > 0 || len(twin.partial) > 0 {
+			t.Errorf("%s is recorded as open to every connection, but asks for %q or %v in module %q", what, perm, twin.partial, module)
 		}
 		return
 	}
@@ -212,6 +233,10 @@ func checkTwin(t *testing.T, what, perm, module string, twin mcpTwin, gates map[
 			t.Errorf("%s asks for none of %v, one of which its REST routes %v need", what, group, twin.routes)
 		}
 		for _, p := range group {
+			// Whoever the route lets in, the tool lets in.
+			if !has[p] && twin.notRequired[p] == "" {
+				t.Errorf("%s refuses %s, which its REST routes %v accept", what, p, twin.routes)
+			}
 			inGroup[p] = true
 		}
 	}
@@ -225,7 +250,7 @@ func checkTwin(t *testing.T, what, perm, module string, twin mcpTwin, gates map[
 			t.Errorf("%s: %s is recorded as left out on purpose, which no longer matches: %s", what, p, why)
 		}
 	}
-	if module != "" && !modules[module] || module == "" && len(modules) > 0 {
+	if !twin.byPart && (module != "" && !modules[module] || module == "" && len(modules) > 0) {
 		t.Errorf("%s is in module %q, its REST routes in %v", what, module, modules)
 	}
 }

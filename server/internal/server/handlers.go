@@ -712,6 +712,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 			webBase = mcpDiscovery.Endpoints.Issuer
 		}
 		mcpHandler.SetAssetContext(svc.Asset, webBase)
+		mcpHandler.SetWorkReaders(newMCPWorkReaders(svc), webBase)
 	}
 	// OAuth for MCP clients (RFC-062): with an authorization server the MCP
 	// endpoint also accepts its access tokens, and a refused call that
@@ -778,7 +779,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		// Assets & Components
 		Component:        handler.NewComponentHandler(svc.Component, svc.SBOMImport, v, log),
 		VEXStatement:     handler.NewVEXStatementHandler(svc.VEX, log),
-		AssetGroup:       handler.NewAssetGroupHandler(svc.AssetGroup, v, log).SetAuditService(svc.Audit),
+		AssetGroup:       handler.NewAssetGroupHandler(svc.AssetGroup, v, log).SetAuditService(svc.Audit).SetLastScans(postgres.NewAssetLastScanRepository(deps.DB)),
 		AssetType:        handler.NewAssetTypeHandler(svc.AssetType, v, log),
 		Scope:            handler.NewScopeHandler(svc.Scope, v, log),
 		BountyProgram:    handler.NewBountyProgramHandler(svc.BountyProgram, svc.Audit, log),
@@ -879,6 +880,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 			h.SetStoredRepositories(svc.Asset)
 			// "This platform": the installation's own connector.
 			h.SetBundledConnector(svc.BundledConnector)
+			h.SetUndelivered(postgres.NewOutboxRepository(deps.DB))
 			return h
 		}(),
 		DefectDojo: handler.NewDefectDojoHandler(svc.DefectDojoSync, log),
@@ -1155,6 +1157,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	// Program asset flags on asset responses (RFC-065 §16.5).
 	handlers.Asset.SetProgramFlags(postgres.NewProgramAssetFlagRepository(deps.DB))
 	handlers.Asset.SetLiveness(postgres.NewAssetLivenessRepository(deps.DB))
+	handlers.Asset.SetLastScans(postgres.NewAssetLastScanRepository(deps.DB))
 	if svc.ActiveGate != nil {
 		// Triage fields on list rows: the dispatcher's own gate (research/124).
 		handlers.Asset.SetTriage(svc.ActiveGate, repos.Attribution, svc.Scope, svc.ActiveGate)
@@ -1274,6 +1277,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	// are read (list / by-id / related / by-identity).
 	if handlers.CredentialImport != nil {
 		handlers.CredentialImport.SetAuditService(svc.Audit)
+		handlers.CredentialImport.SetRevealLimit(svc.CredentialReveals, svc.CredentialRevealNotices, svc.Tenant)
 	}
 
 	if svc.AccessRequest != nil {
@@ -1304,6 +1308,15 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		if repos.SecurityOverview != nil {
 			overview.SetSwitchSources(repos.SecurityOverview, repos.SecurityOverview)
 		}
+		var scans securityoverview.ScanModeReader
+		if svc.ScanPolicy != nil {
+			scans = svc.ScanPolicy
+		}
+		var floor securityoverview.MFAFloorApplier
+		if svc.Tenant != nil {
+			floor = svc.Tenant
+		}
+		overview.SetPlatformPolicies(scans, floor)
 		handlers.SecurityOverview = handler.NewSecurityOverviewHandler(overview, log)
 	}
 	if svc.IdleWorkspaces != nil {
@@ -2780,6 +2793,11 @@ func newInboxHandler(svc *Services, log *logger.Logger) *handler.InboxHandler {
 	if svc.Vulnerability == nil {
 		return nil
 	}
+	return handler.NewInboxHandler(newInboxService(svc), log)
+}
+
+// newInboxService counts the Inbox queues, for the console and my_work alike.
+func newInboxService(svc *Services) *inboxapp.Service {
 	var tasks inboxapp.TaskCounter
 	if svc.RemediationTask != nil {
 		tasks = svc.RemediationTask
@@ -2788,7 +2806,23 @@ func newInboxHandler(svc *Services, log *logger.Logger) *handler.InboxHandler {
 	if svc.ModuleGate != nil {
 		modules = svc.ModuleGate
 	}
-	return handler.NewInboxHandler(inboxapp.NewService(svc.Vulnerability, tasks, modules), log)
+	return inboxapp.NewService(svc.Vulnerability, tasks, modules)
+}
+
+// newMCPWorkReaders are the services behind the parts of a finding and
+// my_work. A service this server does not run stays nil.
+func newMCPWorkReaders(svc *Services) handler.MCPWorkReaders {
+	r := handler.MCPWorkReaders{Approvals: svc.Vulnerability, Inbox: newInboxService(svc)}
+	if svc.Retest != nil {
+		r.Retests = svc.Retest
+	}
+	if svc.JiraSync != nil {
+		r.Tickets = svc.JiraSync
+	}
+	if svc.RemediationTask != nil {
+		r.Tasks = svc.RemediationTask
+	}
+	return r
 }
 
 func newWorkEmailSettingsHandler(svc *Services, log *logger.Logger) *handler.WorkEmailSettingsHandler {

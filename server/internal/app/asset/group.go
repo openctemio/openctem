@@ -28,6 +28,8 @@ type AssetGroupService struct {
 
 	// Layer 2 data scope for group contents (nil = unrestricted).
 	dataScope *datascope.Enforcer
+	// scans counts members never scanned (nil: not reported).
+	scans NeverScannedReader
 
 	// Smart groups (group_rule.go); all nil in a service without rules.
 	ruleStore   assetgroupdom.RuleStore

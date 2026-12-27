@@ -238,7 +238,10 @@ func (h *WorkflowHandler) ownerPermissionProblems(r *http.Request, in automation
 	}
 	out := []WorkflowProblem{}
 	for _, s := range steps {
-		if perm, required := automationsvc.NodePermission(s.cfg); required && !middleware.HasPermission(r.Context(), string(perm)) {
+		for _, perm := range automationsvc.NodePermissions(s.cfg) {
+			if middleware.HasPermission(r.Context(), string(perm)) {
+				continue
+			}
 			out = append(out, WorkflowProblem{Code: "OWNER_LACKS_PERMISSION", NodeKey: s.key,
 				Message: "you would own this automation when you publish it, and you lack " + string(perm)})
 		}

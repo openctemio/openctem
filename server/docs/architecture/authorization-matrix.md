@@ -568,9 +568,10 @@ In Strict:
   switch for callers without the approve permission.
 - Known gap: rows from before `created_by` was recorded have no requester, so
   the not-the-requester check cannot apply to them.
-- Leaving Strict activates nothing: exclusions still `pending` stay pending
-  (they apply nowhere) and are approved or rejected on the Approvals tab, or
-  their requester deletes them and adds them again.
+- After an organization leaves Strict, its `pending` exclusions take effect
+  within the hour when their requester sees all they match. One that would
+  close critical, P0 or known exploited findings stays pending (it applies
+  nowhere) until a person confirms it.
 - Every change to a scope target or exclusion (create, update, delete, bulk
   delete, activate, deactivate, approve, reject) is one audit entry
   (`scope_target.*`, `scope_exclusion.*`) with the caller and the state before
@@ -836,13 +837,15 @@ the billing page in the UI.
 | `GET /api/v1/credentials` · `/{id}` · `/{id}/related` · `/identities` · `/identities/{identity}/exposures` · `/stats` | `findings:credentials:read` |
 | `POST /api/v1/credentials/import` · `/import/csv` · `/{id}/resolve` · `/reactivate` | `findings:credentials:write` |
 | `POST /api/v1/credentials/{id}/accept` · `/{id}/false-positive` · `/{id}/disposition/reject` | `findings:credentials:write` **and** `findings:approve` (same dispositions and the same four-eyes rule as the exposure routes) |
-| `POST /api/v1/credentials/{id}/reveal` | `findings:credentials:reveal` + **step-up**; audited |
+| `POST /api/v1/credentials/{id}/reveal` | `findings:credentials:reveal` + **step-up**; audited; 20 per person in 10 minutes |
 
 > **The leaked secret is reveal-only.** Read endpoints (here and under
 > `/api/v1/exposures`) return `secret_masked` and `secret_fingerprint` (a
 > keyed HMAC), never the plaintext. `findings:credentials:reveal` is held by
-> owner and admin only (migration `000232`); viewer and member read the
-> masked value. Every reveal writes `credential.revealed` to the audit log
+> owner and admin by default (migration `000232`) and can be given to custom
+> roles. Member and Viewer hold none of the three. The exposure register leaves
+> leaked accounts out without `findings:credentials:read` and does not change
+> them without `findings:credentials:write`. Every reveal writes `credential.revealed` to the audit log
 > before the secret is returned, and the call answers 503 if the audit event
 > cannot be written. At rest the secret is AES-256-GCM encrypted with
 > `APP_ENCRYPTION_KEY` (`details.secret_value_enc`); the server seals legacy
@@ -2314,6 +2317,7 @@ a personal address, or be a work domain nobody has verified.
 | `POST /assets/bulk/status`, `/assets/bulk/sync`, `/assets/bulk/tags`, `/assets/bulk/keep-hidden` | bypass | out-of-scope ids skipped (counted as failed) |
 | `POST /assets/bulk/reactivate` | new | a deleted asset has no scope rows: a restricted member restores only what they deleted themselves; any other id is `not_found` |
 | `POST /approvals/{id}/{approve,reject,cancel}`; `GET /approvals` | bypass | 404 / list, total and status counts filtered in SQL |
+| `GET /findings/ai-triage/requests` | n/a | only the caller's own questions, and of these only findings in scope and in campaigns open to them, decided in the query for rows and counts |
 | `POST /findings/ai-triage/bulk`; `GET /findings/{id}/ai-triage/{triageId}` | bypass | out-of-scope ids reported as not found; a result is checked against its own finding |
 | `GET /exploration/leads`, `/{id}`, open, approve, reject | new | a lead is seen and changed only when its subject asset is in scope (list filtered in SQL; by id 404; per-lead `not_found` in bulk results) |
 | `GET /exposures`, `/exposures/{id}`, `/{id}/history`, state changes, delete | **bypass** | list filtered; by-id 404. An exposure with no asset is hidden from restricted members |
@@ -3125,7 +3129,7 @@ from a custom role to deny that one action.
 | `assets:import` | `POST /assets/import/csv`, `POST /findings/imports` (with `findings:write`) | `assets:write` |
 | `scans:execute` | `POST /scans/{id}/trigger`, `POST /scans/quick` | `scans:write` / `assets:write` |
 | `scans:workflows:execute` | `POST /scan-workflows/{id}/runs` | `scans:workflows:write` |
-| `ai_triage:read` | `GET /findings/{id}/ai-triage*`, `GET /findings/ai-triage/config` | `findings:read` |
+| `ai_triage:read` | `GET /findings/ai-triage/config`, `GET /ai/runs/{id}`, `GET /ai/agents*`, reading AI checks (`GET /findings/ai-checks*`). **Not** for an AI's answer on a finding: whoever may open the finding reads it, as a colleague's comment (`GET /findings/{id}/ai-triage*`, `GET /findings/{id}/ai/runs` without what was sent and what it cost, `GET /findings/ai-triage/requests` with `findings:read`; `PUT /findings/{id}/ai-triage/look` with `findings:write`, a signed-in person). A pentest campaign's client gets none of it, as of the team's comments | `findings:read` |
 | `ai_triage:trigger` | `POST /findings/{id}/ai-triage`, `POST /findings/ai-triage/bulk` (deprecated, sunset 2027-01-15; also `findings:bulk_update`). Both work only once an organization administrator turned AI triage on (`PUT /tenants/{tenant}/settings/ai`, team admin, `settings:write`, step-up) | `findings:write` |
 | `findings:exposures:read` | `GET /exposures`, `/{id}`, `/stats`, `/{id}/history` | `findings:read` |
 | `findings:exposures:write` | `POST /exposures`, `/ingest` | `findings:write` |

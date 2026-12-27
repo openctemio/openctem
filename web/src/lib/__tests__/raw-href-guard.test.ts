@@ -63,6 +63,9 @@ const SAFE_CALLS = new Set([
   // features/assets/components/service-cells/issues-chip.tsx: `/findings?…`
   // with the asset id and fixed statuses in the query.
   'assetFindingsHref',
+  // features/attack-surface/lib/attack-path-model.ts: `/attack-paths?` with
+  // the asset id only as a URLSearchParams value.
+  'attackPathHref',
   // features/assets/components/service-cells/open-findings-link.tsx: the same
   // fixed `/findings?` path, the component ids URLSearchParams-encoded.
   'technologyFindingsHref',
@@ -187,7 +190,6 @@ const REVIEWED = new Set([
   'features/auth/components/legal-notice.tsx|a|href={privacyUrl}',
   // Same-origin paths built in the component from route builders/literals.
   'features/assets/components/linked-assets-panel.tsx|Link|href={viewAllHref}',
-  'features/attack-surface/components/path-graph.tsx|Link|href={node.href}',
   'features/auth/components/password-token-form.tsx|Link|href={copy.newLink.href}',
   // dataUri() wraps our own generated brand SVG constants (src/assets/brand-data.generated.ts) as a
   // base64 image/svg+xml data URI for the icon routes; no request data reaches it.

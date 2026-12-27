@@ -372,6 +372,8 @@ export function GeneralSettings() {
       >
         <SettingsRow
           wide
+          // The picture and its buttons under their label, like the fields below.
+          className="@[45rem]:flex @[45rem]:items-start"
           label={t('org.general.logo', 'Logo')}
           hint={
             <>

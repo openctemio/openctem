@@ -151,7 +151,7 @@ describe('ProgramHealthView', () => {
   })
 
   it('reads a fall in open findings as words, never "-922 open"', () => {
-    summary = { ...idle, data: { ...data, findings_total: 100 } }
+    summary = { ...idle, data: { ...data, findings_total: 100, open_change: -922 } }
     trendHook = {
       ...idle,
       data: [
@@ -162,5 +162,38 @@ describe('ProgramHealthView', () => {
     render(<ProgramHealthView />)
     expect(screen.queryByText(/-922 open/)).toBeNull()
     expect(screen.getByText(/922 fewer open than at the start/)).toBeTruthy()
+  })
+
+  it('takes the change from the summary, never from days counted with an older rule', () => {
+    // The first stored day counted 7 by the old rule; 1 more is open today.
+    summary = { ...idle, data: { ...data, findings_total: 4, open_change: 1 } }
+    trendHook = {
+      ...idle,
+      data: [
+        { date: '2026-12-01', findings_open: 7 },
+        { date: '2026-12-02', findings_open: 4, open_rule_changed: true },
+      ],
+    }
+    render(<ProgramHealthView />)
+    expect(screen.getAllByText(/1 more open than at the start/).length).toBeGreaterThan(0)
+    expect(screen.queryByText(/fewer open than at the start/)).toBeNull()
+    // The day of the change is said under the chart.
+    expect(
+      screen.getByText(/Counted differently from .*Earlier days keep their count/)
+    ).toBeTruthy()
+  })
+
+  it('claims no change when the summary has none', () => {
+    summary = { ...idle, data: { ...data, findings_total: 4, open_change: null } }
+    trendHook = {
+      ...idle,
+      data: [
+        { date: '2026-12-01', findings_open: 7 },
+        { date: '2026-12-02', findings_open: 4 },
+      ],
+    }
+    render(<ProgramHealthView />)
+    expect(screen.queryByText(/than at the start/)).toBeNull()
+    expect(screen.queryByText(/Counted differently/)).toBeNull()
   })
 })

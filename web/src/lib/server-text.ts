@@ -17,7 +17,7 @@
  *
  * Well-known values are worded from existing catalogs: `capability`
  * (assetCoverage.capability.*), `severity` and `*_severity`, `role` (org.role.*),
- * `finding_status` and `*_finding_status` (findings.status.*); a name ending in `_at` is a time
+ * `permission` (its shared name), `finding_status` and `*_finding_status` (findings.status.*); a name ending in `_at` is a time
  * shown in the reader's locale. A nested `{ code, params }` value is a
  * message of its own (a reason, an action); `lines` is a list of messages,
  * one per line (a digest; inside a sentence one item reads on undashed and
@@ -28,6 +28,7 @@
 import { formatAbsoluteTime } from '@/lib/format-metric'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { capabilityLabel } from '@/lib/capability-label'
+import { permissionName } from '@/lib/permissions/permission-name'
 
 export type TranslateVars = Record<string, string | number>
 export type Translate = (key: string, fallback?: string, vars?: TranslateVars) => string
@@ -78,6 +79,7 @@ function valueText(
   if (name === 'severity' || name.endsWith('_severity'))
     return t(`severity.${raw.toLowerCase()}`, toDisplayText(raw, MAX_VALUE_CHARS))
   if (name === 'role') return t(`org.role.${raw}`, toDisplayText(raw, MAX_VALUE_CHARS))
+  if (name === 'permission') return permissionName(raw, t)
   if (name === 'finding_status' || name.endsWith('_finding_status'))
     return t(`findings.status.${raw}`, toDisplayText(raw, MAX_VALUE_CHARS))
   if (name.endsWith('_at')) {

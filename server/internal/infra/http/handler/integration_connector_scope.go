@@ -84,7 +84,8 @@ func (h *IntegrationHandler) auditConnectorScope(r *http.Request, after Integrat
 // withConfirmAccess says on held connectors whether the caller may confirm
 // them, permissions aside, and tells those who manage connectors who can.
 func (h *IntegrationHandler) withConfirmAccess(r *http.Request, items ...*IntegrationResponse) {
-	items = slices.DeleteFunc(items, func(it *IntegrationResponse) bool { return it.ScopeHeldAt == nil })
+	// A copy: `items` is the caller's own slice, and DeleteFunc clears its tail.
+	items = slices.DeleteFunc(slices.Clone(items), func(it *IntegrationResponse) bool { return it.ScopeHeldAt == nil })
 	if len(items) == 0 {
 		return
 	}
