@@ -499,7 +499,7 @@
   "mcp.scope.work.short": "Everyday work",
   "mcp.scope.work.title": "Comment, report fixes, file and withdraw your requests",
   "mcp.scope.write.short": "Work for you",
-  "mcp.scope.write.title": "Work for you: whatever you may change yourself. Deleting, scanning, sending data out and changing many at once always wait for you",
+  "mcp.scope.write.title": "Work for you: the changes you may make yourself, apart from administration, approvals and starting your organization's AI. Deleting, scanning, sending data out and changing many at once always wait for you",
   "mcp.setup.application": "Which application do you use?",
   "mcp.setup.claudeApp.connect": "Open Customize, Connectors, choose Add custom connector and paste this address. Then choose Connect. Claude calls the address from the internet, so it must be reachable from there.",
   "mcp.setup.claudeApp.remove": "Remove the skills and the connector under Customize.",

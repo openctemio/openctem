@@ -499,7 +499,7 @@
   "mcp.scope.work.short": "Việc hằng ngày",
   "mcp.scope.work.title": "Bình luận, báo đã sửa, gửi và rút yêu cầu của bạn",
   "mcp.scope.write.short": "Làm việc thay bạn",
-  "mcp.scope.write.title": "Làm việc thay bạn: mọi thứ chính bạn được thay đổi. Xóa, quét, gửi dữ liệu ra ngoài và đổi nhiều mục một lúc luôn chờ bạn xác nhận",
+  "mcp.scope.write.title": "Làm việc thay bạn: những thay đổi chính bạn được làm, trừ phần quản trị, phê duyệt và việc chạy AI của tổ chức. Xóa, quét, gửi dữ liệu ra ngoài và đổi nhiều mục một lúc luôn chờ bạn xác nhận",
   "mcp.setup.application": "Bạn dùng ứng dụng nào?",
   "mcp.setup.claudeApp.connect": "Mở Customize, Connectors, chọn Add custom connector rồi dán địa chỉ này. Sau đó chọn Connect. Claude gọi địa chỉ này từ internet, nên nó phải truy cập được từ đó.",
   "mcp.setup.claudeApp.remove": "Gỡ các kỹ năng và kết nối trong Customize.",
