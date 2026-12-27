@@ -53,7 +53,9 @@ disagree. Change both together.
   dense on a desktop only (`DensityScope touch="default"`): below 768 px it is
   a full-width bottom row of two lines with every control 36 (the count is a
   menu: select the page, select all that match, clear), and the page keeps
-  room for it under the last row (`--bulk-bar-space`).
+  room for it under the last row (`--bulk-bar-space`). The fixed save bar of a
+  phone does the same (`--save-bar-space`): never a spacer where the bar's
+  section stands.
 - Pages do not restyle kit controls: add a variant to the kit instead. Page
   and feature code (`src/app`, `src/features`, `console/src`) composes
   `Button`, `Input`, `SelectTrigger`, `ListSearch`, `TabsTrigger` and `Badge`

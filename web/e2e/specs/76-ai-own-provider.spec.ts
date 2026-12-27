@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from '../fixtures/authenticated-page'
 import { checkAt, open } from '../helpers/page-anatomy'
+import { measureScrollEnd } from '../helpers/scroll-end'
 
 /**
  * Settings > AI with "Own provider" chosen: the form that 31-page-rhythm does not
@@ -27,6 +28,34 @@ test('page anatomy of the own provider form', { tag: ['@settings'] }, async ({ p
   for (const width of [1440, 390])
     await checkAt(page, '/settings/ai', width, [], { rowMix: true, scrollEnd: true })
 })
+
+test(
+  'the phone save bar takes its own height at the end of the page, no more',
+  { tag: ['@settings'] },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await ownProvider(page)
+    const bar = page.locator('[data-slot="settings-save-bar"]')
+    await expect(bar).toBeVisible()
+    const end = async () => {
+      await page.evaluate(() => {
+        const main = document.querySelector('main#content')!
+        main.scrollTo(0, main.scrollHeight)
+      })
+      return measureScrollEnd(page)
+    }
+    const m = await end()
+    expect(m.covered).toBe(Math.round((await bar.boundingBox())!.height))
+    expect(Math.abs(m.excess)).toBeLessThanOrEqual(1)
+    // The bar is not a way out of the check: an empty band above it still counts.
+    await page.evaluate(() => {
+      const band = document.createElement('div')
+      band.style.height = '40px'
+      document.querySelector('main#content > :last-child')!.append(band)
+    })
+    expect((await end()).excess).toBeGreaterThanOrEqual(40)
+  }
+)
 
 for (const by of ['mouse', 'finger'] as const) {
   test(

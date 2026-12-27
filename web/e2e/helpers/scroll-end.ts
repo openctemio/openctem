@@ -10,7 +10,11 @@ import { expect } from '@playwright/test'
  * padding plus 8px, and the document itself never scrolls (the shell's page
  * scroller is the one scroller). Visible content is text, media, controls and
  * painted boxes; content inside a box that clips it (overflow, `sr-only`)
- * counts only as far as the clip shows it.
+ * counts only as far as the clip shows it. A phone's save bar is fixed over
+ * the bottom of the scroller while there are unsaved changes: the scroll has
+ * to make room for what it covers, so that much is allowed too. The room the
+ * page says it keeps for the bar (`--save-bar-space`) is not taken on trust:
+ * without a bar over it, it is an empty band.
  *
  * It caught a box nobody sees keeping the scroll going: Program health's
  * screen-reader table (`sr-only` does not shrink a table) added a screen or
@@ -28,6 +32,8 @@ export type ScrollEnd = {
   clientHeight: number
   contentBottom: number
   padding: number
+  /** How much of the scroller's bottom a fixed save bar covers (0 without one). */
+  covered: number
   /** The element whose box reaches furthest down in the scroller, when that is not visible content. */
   deepest: string
   /** How far the document scrolls on its own (0 in the shell). */
@@ -92,19 +98,32 @@ export async function measureScrollEnd(page: Page): Promise<ScrollEnd> {
     const first = Array.from(main.children).find(
       (c) => (c as HTMLElement).dataset?.slot !== 'shell-banners'
     ) as HTMLElement | undefined
+    const kept =
+      parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--save-bar-space')) ||
+      0
     const padding =
       parseFloat(getComputedStyle(main).paddingBottom) +
-      (first ? parseFloat(getComputedStyle(first).paddingBottom) : 0)
+      (first ? parseFloat(getComputedStyle(first).paddingBottom) : 0) -
+      kept
+    // A fixed bar is not scroll content, yet the room under it is not empty.
+    let covered = 0
+    for (const bar of document.querySelectorAll('[data-slot="settings-save-bar"]')) {
+      const s = getComputedStyle(bar)
+      const r = bar.getBoundingClientRect()
+      if (s.position === 'fixed' && visible(s, r) && r.bottom >= box.bottom - 1)
+        covered = Math.max(covered, box.bottom - r.top)
+    }
     const scrollHeight = main.scrollHeight
     const clientHeight = main.clientHeight
     const scrolls = scrollHeight > clientHeight + 1
     const doc = document.scrollingElement!
     return {
-      excess: scrolls ? Math.round(scrollHeight - contentBottom - padding) : 0,
+      excess: scrolls ? Math.round(scrollHeight - contentBottom - padding - covered) : 0,
       scrollHeight,
       clientHeight,
       contentBottom: Math.round(contentBottom),
       padding,
+      covered: Math.round(covered),
       deepest:
         deepestBottom > contentBottom + 1 ? `${deepest} (bottom ${Math.round(deepestBottom)})` : '',
       documentExcess: Math.max(0, doc.scrollHeight - window.innerHeight),
@@ -124,7 +143,7 @@ export async function checkScrollEnd(page: Page, at: string) {
   expect
     .soft(
       m.excess,
-      `${at}: scrolls ${m.excess}px past its last content (scroll height ${m.scrollHeight}, content ends at ${m.contentBottom}, padding ${m.padding}; deepest box ${m.deepest || 'content'})`
+      `${at}: scrolls ${m.excess}px past its last content (scroll height ${m.scrollHeight}, content ends at ${m.contentBottom}, padding ${m.padding}, under the save bar ${m.covered}; deepest box ${m.deepest || 'content'})`
     )
     .toBeLessThanOrEqual(SLACK_PX)
   expect.soft(m.documentExcess, `${at}: the document itself scrolls`).toBe(0)

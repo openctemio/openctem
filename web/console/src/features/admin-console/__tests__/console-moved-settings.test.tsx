@@ -316,12 +316,10 @@ describe('Platform AI provider', () => {
     expect(await screen.findByLabelText('Reason')).toBeInTheDocument()
   })
 
-  it('has the save bar, and its room on a phone, after everything else on the page', async () => {
+  it('has the save bar after everything else on the page', async () => {
     const { container } = render(<PlatformAIForm settings={ai} canEdit onSaved={() => {}} />)
     await userEvent.type(screen.getByLabelText('Model'), 'claude-sonnet-4')
-    expect(container.querySelector('[data-slot="settings-save-bar-space"]')).toBe(
-      container.lastElementChild
-    )
+    expect(screen.getByRole('region', { name: 'Unsaved changes' })).toBe(container.lastElementChild)
   })
 
   it('asks for the key again when the address, the sign-in or the authority changes', async () => {
