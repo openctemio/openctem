@@ -211,3 +211,53 @@ func TestFindingDetails_OfAnApplicationWithoutARequest(t *testing.T) {
 	h.policies[h.tenant] = tenantdom.MCPSettings{}
 	want("turned off", tenant, user, client, false)
 }
+
+// A connection made anew goes on asking, which is the stricter of the two
+// choices, and does not take over the right to read details.
+func TestFindingDetails_AreNotTakenOverByANewConnection(t *testing.T) {
+	ctx := context.Background()
+	h := newFullDataEnv(t)
+	tenant, user := shared.MustIDFromString(h.tenant), h.member(h.tenant, "owner")
+	h.policies[h.tenant] = detailsOn(time.Now().Add(-time.Minute))
+	first, err := h.choose(user, mcpoauth.Choice{FindingDetails: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := h.principal(first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := shared.MustIDFromString(p.GrantID)
+	if err := h.svc.SetAskFirst(ctx, tenant, old, user, true, mcpoauth.Actor{}); err != nil {
+		t.Fatal(err)
+	}
+	h.wantDetails(first, mcpoauth.DetailsAllowed) // Asking changes nothing about the details.
+
+	for _, ended := range []bool{false, true} {
+		if ended {
+			if err := h.svc.RevokeConnection(ctx, tenant, old, user, false, mcpoauth.Actor{}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		again, err := h.choose(user, mcpoauth.Choice{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.wantDetails(again, mcpoauth.DetailsNotConsented)
+		p, err := h.principal(again)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.RunsAtOnce {
+			t.Errorf("old connection ended %v: the new one no longer asks", ended)
+		}
+		var asks *bool
+		var details *time.Time
+		if err := h.db.QueryRowContext(ctx, `SELECT ask_first, finding_details FROM mcp_oauth_grants WHERE id = $1`, p.GrantID).Scan(&asks, &details); err != nil {
+			t.Fatal(err)
+		}
+		if asks == nil || !*asks || details != nil {
+			t.Errorf("old connection ended %v: ask_first %v, finding_details %v", ended, asks, details)
+		}
+	}
+}

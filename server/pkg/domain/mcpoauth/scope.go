@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/openctemio/openctem/server/pkg/domain/aiact"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
@@ -30,6 +31,9 @@ const (
 	// ScopeScopeRead lets the check_scope tool ask whether a target may be
 	// tested. It reads the answer only; nothing here widens a scope.
 	ScopeScopeRead Scope = "mcp:scope.read"
+	// ScopeTasksRead reads remediation tasks. Its own scope: a connection made
+	// before it existed reads nothing more until its person allows it.
+	ScopeTasksRead Scope = "mcp:tasks.read"
 	// ScopeFindingsComment lets a write tool add comments to findings
 	// (findings:comment, never findings:severity or findings:write). Every
 	// call still needs the person's confirmation in the web UI (RFC-062 §10).
@@ -48,6 +52,22 @@ const (
 	// in campaigns the person may add to (pentest:findings:write). Another
 	// campaign member confirms an AI draft, never its creator.
 	ScopePentestDraft Scope = "mcp:pentest.draft"
+	// ScopeRead reads whatever the person may read, and nothing is kept in a
+	// second list: it follows their role. Administration and secrets are left
+	// out (aiact.Carried).
+	ScopeRead Scope = "mcp:read"
+	// ScopeWork lets an application comment, report a fix, file and withdraw
+	// their requests without asking each time. The organization decides which
+	// of these still ask (docs/specs/ai-acts.md). A connection made before it
+	// goes on asking until its person allows it once.
+	ScopeWork Scope = "mcp:work"
+	// ScopeWrite lets an application work for the person: whatever they may
+	// change, apart from administration, approvals and secrets
+	// (testdata/carried.txt pins the list). Whether an act runs at once or the
+	// person confirms it first is decided for each act (aiact); scans, many at
+	// once, deleting and sending data out always ask. Its own scope, so what a
+	// person allowed under a narrower one never grows by itself.
+	ScopeWrite Scope = "mcp:write"
 )
 
 // scopeInfo describes one scope.
@@ -65,9 +85,17 @@ var catalog = map[Scope]scopeInfo{ //nolint:gochecknoglobals // fixed scope tabl
 		perms: []permission.Permission{permission.FindingsRead},
 		title: "Read findings, vulnerabilities, priorities and remediation groups",
 	},
+	ScopeRead: {
+		perms: carried(true),
+		title: "Read what you may read yourself, apart from administration and secrets",
+	},
 	ScopeAssetsRead: {
 		perms: []permission.Permission{permission.AssetsRead},
 		title: "Read assets",
+	},
+	ScopeTasksRead: {
+		perms: []permission.Permission{permission.RemediationRead},
+		title: "Read remediation tasks",
 	},
 	ScopePathsRead: {
 		perms: []permission.Permission{permission.AttackPathsRead},
@@ -92,6 +120,16 @@ var catalog = map[Scope]scopeInfo{ //nolint:gochecknoglobals // fixed scope tabl
 		title: "Save pentest findings as drafts, each confirmed by another campaign member",
 		write: true,
 	},
+	ScopeWork: {
+		perms: []permission.Permission{permission.FindingsComment, permission.FindingsFixApply, permission.FindingsRequest, permission.FindingsWrite},
+		title: "Comment, report fixes, file and withdraw your requests",
+		write: true,
+	},
+	ScopeWrite: {
+		perms: carried(false),
+		title: "Work for you: whatever you may change yourself. Deleting, scanning, sending data out and changing many at once always wait for you",
+		write: true,
+	},
 	ScopeScopeRead: {
 		perms: []permission.Permission{permission.ScopeRead},
 		title: "Check whether a target is inside your authorized testing scope, read only",
@@ -105,6 +143,15 @@ var catalog = map[Scope]scopeInfo{ //nolint:gochecknoglobals // fixed scope tabl
 		},
 		title: "Read pentest campaigns, findings, retests and templates",
 	},
+}
+
+func carried(reads bool) []permission.Permission {
+	perms := aiact.Carried(reads)
+	out := make([]permission.Permission, len(perms))
+	for i, p := range perms {
+		out[i] = permission.Permission(p)
+	}
+	return out
 }
 
 // ReadScopes returns the read scopes in a fixed order. They are the scopes a

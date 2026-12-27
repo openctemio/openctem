@@ -379,6 +379,13 @@ func (s *GitHubTicketService) sharedIssue(ctx context.Context, tenantID shared.I
 
 // firstGitHubIssue returns the owner/repo/number of the first GitHub issue URL
 // among a finding's work-item URIs, or ok=false when none is a GitHub issue.
+// LinksGitHubIssue reports whether a change of a finding with these links is
+// pushed to a GitHub issue.
+func LinksGitHubIssue(uris []string) bool {
+	_, _, _, _, ok := firstGitHubIssue(uris)
+	return ok
+}
+
 func firstGitHubIssue(uris []string) (owner, repo string, number int, url string, ok bool) {
 	for _, u := range uris {
 		m := githubIssueURLRe.FindStringSubmatch(u)

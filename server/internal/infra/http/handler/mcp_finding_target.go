@@ -103,6 +103,13 @@ func shownDisplayTitle(f *vulnerability.Finding, assetName string, whole bool) s
 	return vulnerability.DisplayTitle(findingdetails.InText(vulnerability.FindingTitle(f), whole), target)
 }
 
+// shownTitle is the title of f in the words of a change, on one line. The
+// person who confirms and the application read the same, so an address is never
+// whole.
+func shownTitle(f *vulnerability.Finding, maxRunes int) string {
+	return safetext.SingleLine(findingdetails.InText(f.Title(), false), maxRunes)
+}
+
 // findingInCode reports whether f is in code, a dependency or an image: its
 // address, if any, is a link to the code and nothing to test.
 func findingInCode(f *vulnerability.Finding, kind assetdom.TypeRef) bool {

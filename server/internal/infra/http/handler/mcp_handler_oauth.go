@@ -24,10 +24,12 @@ func (h *MCPHandler) SetResourceMetadataURL(u string) {
 // token, the user holds one of perms, and a scope the token lacks covers it. The
 // client can then ask the person for that scope (MCP authorization, scope
 // challenge handling: 403 with WWW-Authenticate error="insufficient_scope").
+// write says that the call changes something itself, so that the scope for
+// work without asking is the one to ask for.
 // It reports whether it wrote the response; otherwise the caller answers
 // with the ordinary permission error, because no new scope would change the
 // outcome.
-func (h *MCPHandler) writeScopeChallenge(w http.ResponseWriter, r *http.Request, id json.RawMessage, perms ...string) bool {
+func (h *MCPHandler) writeScopeChallenge(w http.ResponseWriter, r *http.Request, id json.RawMessage, write bool, perms ...string) bool {
 	p := middleware.GetMCPPrincipal(r.Context())
 	if p == nil || h.resourceMetadata == "" {
 		return false
@@ -38,7 +40,7 @@ func (h *MCPHandler) writeScopeChallenge(w http.ResponseWriter, r *http.Request,
 		if !p.HeldAll && !slices.Contains(p.Held, perm) {
 			continue
 		}
-		for _, s := range mcpoauth.ScopesFor(perm) {
+		for _, s := range scopesToAskFor(mcpPolicyOf(r.Context()).Scopes, perm, write) {
 			if !slices.Contains(needed, s) {
 				needed = append(needed, s)
 			}

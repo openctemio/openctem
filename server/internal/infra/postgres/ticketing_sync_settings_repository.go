@@ -34,6 +34,42 @@ func (r *TicketingSyncSettingsRepository) Get(ctx context.Context, tenantID, int
 	return st, nil
 }
 
+// TicketFollowers says what the organization's connections do to linked
+// tickets when a finding changes.
+type TicketFollowers struct {
+	// Moves: a connection moves tickets with their findings.
+	Moves bool
+	// Comments: a connection writes the result of a check on the ticket.
+	Comments bool
+	// GitHub: a GitHub connection is there; it opens and closes linked
+	// issues with their findings without a switch of its own.
+	GitHub bool
+}
+
+// TicketFollowers reads them.
+func (r *TicketingSyncSettingsRepository) TicketFollowers(ctx context.Context, tenantID shared.ID) (TicketFollowers, error) {
+	var f TicketFollowers
+	if err := r.db.QueryRowContext(ctx, `
+		SELECT EXISTS (SELECT 1 FROM ticketing_sync_settings WHERE tenant_id = $1 AND ticket_follows_finding),
+		       EXISTS (SELECT 1 FROM ticketing_sync_settings WHERE tenant_id = $1 AND check_result_comments),
+		       EXISTS (SELECT 1 FROM integrations WHERE tenant_id = $1 AND provider = 'github' AND status = 'connected')`,
+		tenantID.String()).Scan(&f.Moves, &f.Comments, &f.GitHub); err != nil {
+		return f, fmt.Errorf("read what linked tickets follow: %w", err)
+	}
+	return f, nil
+}
+
+// AnyIssueAt reports whether a connection of the organization files the issue
+// of a finding that waited for it when the finding reaches the status.
+func (r *TicketingSyncSettingsRepository) AnyIssueAt(ctx context.Context, tenantID shared.ID, status string) (bool, error) {
+	var on bool
+	if err := r.db.QueryRowContext(ctx, `
+		SELECT EXISTS (SELECT 1 FROM ticket_create_policies WHERE tenant_id = $1 AND create_from_status = $2)`, tenantID.String(), status).Scan(&on); err != nil {
+		return false, fmt.Errorf("read ticket create policies: %w", err)
+	}
+	return on, nil
+}
+
 // SetFindingFollowsTicket stores the switch. When it goes from off to on, the
 // reading state starts over from now in the same transaction (and a round
 // still running for the time before loses its lease).

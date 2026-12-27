@@ -125,6 +125,21 @@ func (r *ViaLabelRepository) LabelsOf(ctx context.Context, tenantID shared.ID, v
 	return out, rows.Err()
 }
 
+// RequestFiledBy reports whether a finding request was filed for the person
+// through this very application. A request without a label was filed by hand.
+func (r *ViaLabelRepository) RequestFiledBy(ctx context.Context, tenantID, approvalID, person shared.ID, clientID string) (bool, error) {
+	var own bool
+	err := r.db.QueryRowContext(ctx, `
+		SELECT EXISTS (SELECT 1 FROM finding_status_approvals a
+		  JOIN via_labels l ON l.id = a.via_id AND l.tenant_id = a.tenant_id
+		 WHERE a.tenant_id = $1 AND a.id = $2 AND l.kind = 'connected' AND l.person_id = $3 AND l.ref = $4)`,
+		tenantID.String(), approvalID.String(), person.String(), clientID).Scan(&own)
+	if err != nil {
+		return false, fmt.Errorf("read who filed the request: %w", err)
+	}
+	return own, nil
+}
+
 // ContributorsOf implements vialabel.Reader.
 func (r *ViaLabelRepository) ContributorsOf(ctx context.Context, tenantID shared.ID, viewer shared.FindingViewer, findingIDs []shared.ID) (map[shared.ID][]vialabel.Contributor, error) {
 	out := map[shared.ID][]vialabel.Contributor{}

@@ -238,6 +238,7 @@ func TestMCPExposureChains_DescribedAsPossible(t *testing.T) {
 // calls it anyway.
 func TestMCP_ExposureChainsNeedPathsRead(t *testing.T) {
 	h := NewMCPHandler(&fakeFindingReader{}, nil, fakeSurface{}, nil, nil, nil, nil, logger.NewNop())
+	h.ListEveryTool()
 	assetsOnly := []string{"findings:read", "assets:read"}
 	resp := doRPCAs(t, h, middleware.AuthProviderAPIKey, false, assetsOnly,
 		`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}`)

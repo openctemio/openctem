@@ -2,12 +2,15 @@ package handler
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/openctemio/openctem/server/internal/authzdoc"
+	"github.com/openctemio/openctem/server/pkg/domain/permission"
+	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 )
 
 // aiAgentRoutesFile records, for every REST route, the MCP tool that does the
@@ -19,7 +22,9 @@ const aiAgentRoutesFile = "testdata/agent_routes.txt"
 var aiAgentRouteReasons = []string{"account", "admin", "browser", "machine", "open", "page", "platform", "public"}
 
 type aiAgentRoute struct {
-	tools  []string
+	tools []string
+	// page: the tool prepares the case, and the person does it on the page.
+	page   bool
 	reason string
 }
 
@@ -57,13 +62,20 @@ func parseAIAgentRoutes(text string, toolExists func(string) bool) (map[string]a
 					bad("%s names the tool %q, which does not exist", key, name)
 				}
 			}
+		case "page:":
+			r.tools, r.page = f[3:], true
+			for _, name := range r.tools {
+				if !toolExists(name) {
+					bad("%s names the tool %q, which does not exist", key, name)
+				}
+			}
 		case "none:":
 			r.reason = f[3]
 			if len(f) != 4 || !slices.Contains(aiAgentRouteReasons, r.reason) {
 				bad("%s: %q is no known reason (%s)", key, strings.Join(f[3:], " "), strings.Join(aiAgentRouteReasons, ", "))
 			}
 		default:
-			bad("%s: want tool: or none:, got %q", key, f[2])
+			bad("%s: want tool:, page: or none:, got %q", key, f[2])
 		}
 		out[key] = r
 	}
@@ -112,6 +124,9 @@ func TestEveryRouteHasAnAIAgentDecision(t *testing.T) {
 		// The parity table is the other half: both name the same tools.
 		want := slices.Clone(twins[key])
 		slices.Sort(want)
+		if d.page {
+			continue // a page is no twin: the tool itself changes nothing there
+		}
 		if !slices.Equal(want, d.tools) {
 			t.Errorf("%s: %s says %v, mcpToolTwins says %v", key, aiAgentRoutesFile, d.tools, want)
 		}
@@ -132,7 +147,7 @@ func TestAIAgentRouteListRefusesMistakes(t *testing.T) {
 		"unknown tool":     {"/a GET tool: nothing", "does not exist"},
 		"unknown reason":   {"/a GET none: because", "no known reason"},
 		"no decision":      {"/a GET", "want <path>"},
-		"other word":       {"/a GET maybe: later", "want tool: or none:"},
+		"other word":       {"/a GET maybe: later", "want tool:, page: or none:"},
 		"two lines":        {"/a GET none: admin\n/a GET none: page", "two lines"},
 		"not in order":     {"/b GET none: admin\n/a GET none: admin", "not in order"},
 		"reason and words": {"/a GET none: admin really", "no known reason"},
@@ -141,4 +156,78 @@ func TestAIAgentRouteListRefusesMistakes(t *testing.T) {
 			t.Errorf("%s: %v, want %q", name, p, c.want)
 		}
 	}
+}
+
+// aiAgentWebOnlyFile lists the routes an ordinary person uses that no
+// application can do for them yet.
+const aiAgentWebOnlyFile = "testdata/agent_routes_web_only.txt"
+
+// What an ordinary person can do, an application can do for them: at once,
+// after they confirmed it, or by preparing the page where they do it (tool:
+// or page: in aiAgentRoutesFile). The routes without one are in
+// aiAgentWebOnlyFile. That list only gets shorter: a new route needs one of
+// the three ways, or a reason a maintainer agreed to.
+func TestOrdinaryWorkHasAWayThroughAnApplication(t *testing.T) {
+	raw, err := os.ReadFile(aiAgentRoutesFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decided, _ := parseAIAgentRoutes(string(raw), func(string) bool { return true })
+	listRaw, err := os.ReadFile(aiAgentWebOnlyFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed := map[string]bool{}
+	for _, line := range strings.Split(string(listRaw), "\n") {
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		f := strings.Fields(line)
+		if len(f) < 3 || (f[2] != "not-yet" && (f[2] != "because" || len(f) < 6)) {
+			t.Errorf("%s: want `<path> <METHOD> not-yet` or `<path> <METHOD> because <reason>`, got %q", aiAgentWebOnlyFile, line)
+			continue
+		}
+		listed[f[1]+" "+f[0]] = true
+	}
+	routes, err := authzdoc.ParseRoutes("../../../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	webOnly := map[string]bool{}
+	for _, r := range routes {
+		if reason := decided[r.Key()].reason; reason == "open" || reason == "browser" || (reason == "admin" && ordinaryPersonMay(r.Gate)) {
+			webOnly[r.Key()] = true
+		}
+	}
+	for _, key := range slices.Sorted(maps.Keys(webOnly)) {
+		if !listed[key] {
+			method, path, _ := strings.Cut(key, " ")
+			t.Errorf("%s: an ordinary person can do this and no application can do it for them. Give it a tool (tool:), let a tool prepare its page "+
+				"(page:), or, where a maintainer agrees, add `%s %s because <reason>` to %s", key, path, method, aiAgentWebOnlyFile)
+		}
+	}
+	for _, key := range slices.Sorted(maps.Keys(listed)) {
+		if !webOnly[key] {
+			t.Errorf("%s has a way now, or is gone: delete its line from %s", key, aiAgentWebOnlyFile)
+		}
+	}
+}
+
+// ordinaryPersonMay reports whether the role "member" passes the gate.
+func ordinaryPersonMay(g authzdoc.Gate) bool {
+	if !g.Gated() || g.MinRole != "" || len(g.Other) > 0 {
+		return false
+	}
+	has := func(p string) bool { return permission.HasPermission(tenant.RoleMember, permission.Permission(p)) }
+	for _, p := range g.Permissions {
+		if !has(p) {
+			return false
+		}
+	}
+	for _, group := range g.AnyOf {
+		if !slices.ContainsFunc(group, has) {
+			return false
+		}
+	}
+	return true
 }

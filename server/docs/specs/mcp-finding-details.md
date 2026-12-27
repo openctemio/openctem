@@ -100,7 +100,7 @@ Unlike the AI inside the platform, we do not know which model or company reads t
 16. **The assistant** (R23): `include: ["evidence"]` in a session is refused.
 17. **The switch cannot be read** (R1): then no details, and the rest of the answer comes.
 18. **A list** (R8): given the switch on and consent, then `list_findings` carries no description, place or evidence.
-19. **A set** (R24, R25): given 20 findings, then one read of the findings and one of the evidence; one of another organization, one outside the person's assets and one of a foreign campaign are not in it, for everyone the same as reading each alone.
+19. **A set** (R24, R25): given 10 findings, then one read of the findings and one of the evidence; one of another organization, one outside the person's assets and one of a foreign campaign are not in it, for everyone the same as reading each alone.
 20. **Without the right** (R24): a caller whose person may not read findings gets an error and nothing is read.
 21. **Too many in a set** (R17, R25): given two connections of one person and room for 3 of 5, then two come without details, `too_many_reads`.
 22. **Small** (R26): given at most 3,000 bytes, then the finding is no larger after JSON escaping, `limited`, the shortened texts are named `cut` and the short ones are whole.

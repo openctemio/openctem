@@ -6,6 +6,9 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/openctemio/openctem/server/pkg/domain/aiact"
+	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 )
 
 // mcpWriteToolAllowlist is the complete set of tools that change data. Adding
@@ -17,12 +20,19 @@ import (
 //     scope), never an admin path;
 //   - returns tenant text only through untrustedResult;
 //   - any fetch goes through pkg/httpsec;
-//   - it must NEVER approve, accept a risk, approve a false positive, delete,
-//     launch a scan or change integration configuration. MCP may create an
-//     approval request through the transition engine; it never decides one.
+//   - deleting, scanning, sending data out and changing many always wait for
+//     the person, whatever anybody set (aiact, the floor of a kind);
+//   - it must NEVER approve, accept a risk, approve a false positive or change
+//     integration configuration. MCP may create an approval request through
+//     the transition engine; it never decides one.
 var mcpWriteToolAllowlist = map[string]string{
 	"add_finding_comment": "findings:comment; OAuth person only; exact text confirmed in the web page; " +
-		"hidden characters rejected; client visibility needs lead or reviewer",
+		"hidden characters rejected; client visibility needs lead or reviewer; runs at once with mcp:work, except for the client",
+	"report_fix": "findings:fix_apply; OAuth person only; 1 to 200 findings, in progress, the person's own (BulkFixApplied checks assignee, group, owner); " +
+		"always confirmed in the web page, and only while it is as shown; " +
+		"never closes: fix_applied stays open until verified; the person is told; hidden characters rejected",
+	"withdraw_request": "findings:write or findings:request, as the REST route; OAuth person only; the requester's own request (CancelApproval); " +
+		"at once only when this application filed it, else confirmed; the finding does not change; the person is told",
 }
 
 // mcpProposalToolAllowlist is the complete set of proposal tools: they file
@@ -39,10 +49,7 @@ var mcpProposalToolAllowlist = map[string]string{
 }
 
 func TestMCPProposalToolAllowlist(t *testing.T) {
-	h := newTestMCPWithPentest(&fakeFindingReader{}, &fakePentestReader{})
-	h.SetWriteTools(&fakeConfirmer{approved: map[string]string{}}, &fakeCommenter{})
-	h.SetProposalTools(&fakeApprovalRequester{}, "https://openctem.example")
-	h.SetPentestDraftTool(&fakeDrafter{}, "https://openctem.example")
+	h := newFullMCP()
 	n := 0
 	for _, tool := range h.tools {
 		if tool.Propose {
@@ -54,12 +61,12 @@ func TestMCPProposalToolAllowlist(t *testing.T) {
 				t.Errorf("tool %q is both a proposal and a confirmed write", tool.Name)
 			}
 		}
-		// findings:write reaches an MCP token only through the proposal
-		// scope: a tool needing it must be a proposal tool.
+		// findings:write reaches an MCP token only through the scopes for
+		// requests: a tool needing it files one, or withdraws one.
 		if slices.ContainsFunc(tool.perms(), func(p string) bool {
 			return p == "findings:write" || p == "findings:request" || p == "pentest:findings:write"
-		}) && !tool.Propose {
-			t.Errorf("tool %q needs a write permission but is not a proposal tool", tool.Name)
+		}) && !tool.Propose && tool.Name != "withdraw_request" && aiact.DecideAct(aiact.Settings{}, tool.actPerm(), tool.Acts...) == aiact.WayRun {
+			t.Errorf("tool %q needs a wide write permission, files no request and never asks: name its kind of work (Acts)", tool.Name)
 		}
 	}
 	if n != len(mcpProposalToolAllowlist) {
@@ -68,8 +75,7 @@ func TestMCPProposalToolAllowlist(t *testing.T) {
 }
 
 func TestMCPWriteToolAllowlist(t *testing.T) {
-	h := newTestMCPWithPentest(&fakeFindingReader{}, &fakePentestReader{})
-	h.SetWriteTools(&fakeConfirmer{approved: map[string]string{}}, &fakeCommenter{})
+	h := newFullMCP()
 	var got []string
 	for _, tool := range h.tools {
 		if tool.Write {
@@ -77,7 +83,7 @@ func TestMCPWriteToolAllowlist(t *testing.T) {
 			if note := mcpWriteToolAllowlist[tool.Name]; strings.TrimSpace(note) == "" {
 				t.Errorf("write tool %q is not in mcpWriteToolAllowlist: add it with its security review note (see the rules above it)", tool.Name)
 			}
-			if tool.prepare == nil {
+			if tool.prepare == nil && tool.plan == nil {
 				t.Errorf("write tool %q has no confirmation step (prepare)", tool.Name)
 			}
 		}
@@ -92,11 +98,15 @@ func TestMCPWriteToolAllowlist(t *testing.T) {
 // approval, accept a risk or perform another privileged decision. Approving
 // stays in the web console.
 func TestMCPCanRequestButNeverApprove(t *testing.T) {
-	h := newTestMCPWithPentest(&fakeFindingReader{}, &fakePentestReader{})
-	h.SetWriteTools(&fakeConfirmer{approved: map[string]string{}}, &fakeCommenter{})
-	h.SetProposalTools(&fakeApprovalRequester{}, "https://openctem.example")
-	banned := []string{"approve", "reject", "decide", "accept", "false_positive", "fp_", "delete", "remove",
-		"launch", "scan_start", "run_scan", "integration", "confirm", "grant", "revoke", "role"}
+	h := newFullMCP()
+	banned := []string{"approve", "reject", "decide", "accept", "false_positive", "fp_", "integration", "confirm", "grant", "revoke", "role"}
+	// What these words say always waits for the person on a page.
+	asks := map[string]aiact.Group{"delete": aiact.GroupDelete, "remove": aiact.GroupDelete, "launch": aiact.GroupScans,
+		"scan_start": aiact.GroupScans, "run_scan": aiact.GroupScans, "retest": aiact.GroupScans, "export": aiact.GroupExport}
+	everything := aiact.Settings{Groups: map[aiact.Group]aiact.Way{}, PersonGroups: map[aiact.Group]bool{}}
+	for _, c := range aiact.Choices(h.ActGroups()) {
+		everything.Groups[c.Group], everything.PersonGroups[c.Group] = aiact.WayRun, true
+	}
 	for _, tool := range h.tools {
 		name := strings.ToLower(tool.Name)
 		for _, b := range banned {
@@ -104,8 +114,22 @@ func TestMCPCanRequestButNeverApprove(t *testing.T) {
 				t.Errorf("tool %q looks like a privileged decision (%q); MCP never decides approvals", tool.Name, b)
 			}
 		}
-		if tool.Write && tool.RequiredPerm != "findings:comment" {
-			t.Errorf("write tool %q needs a reviewed permission list", tool.Name)
+		if !tool.changes() {
+			continue
+		}
+		for word, kind := range asks {
+			if strings.Contains(name, word) && !slices.Contains(aiact.KindsOf(tool.actPerm(), tool.Acts...), kind) {
+				t.Errorf("tool %q must have the kind of work %s", tool.Name, kind)
+			}
+		}
+		for _, p := range slices.Concat(tool.perms(), tool.Also) {
+			if mcpoauth.NeverOverMCP(p) {
+				t.Errorf("tool %q uses %s, which no connection carries", tool.Name, p)
+			}
+		}
+		if g, _ := aiact.GroupOf(tool.RequiredPerm); g != aiact.GroupComment && g != aiact.GroupRequest && g != aiact.GroupPentestDraft && g != aiact.GroupAssign &&
+			aiact.DecideAct(everything, tool.actPerm(), tool.Acts...) == aiact.WayRun {
+			t.Errorf("tool %q can run without its person", tool.Name)
 		}
 	}
 	for _, p := range h.prompts {
@@ -121,6 +145,7 @@ func TestMCPCanRequestButNeverApprove(t *testing.T) {
 func TestMCPToolsListStatic(t *testing.T) {
 	list := func(tenant string, fr *fakeFindingReader) string {
 		h := newTestMCPWithPentest(fr, &fakePentestReader{})
+		h.ListEveryTool()
 		h.SetWriteTools(&fakeConfirmer{approved: map[string]string{}}, &fakeCommenter{})
 		out := wtRequest(t, h, true, allToolPerms(h), `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
 		b, _ := json.Marshal(out["result"])

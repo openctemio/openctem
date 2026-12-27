@@ -12,8 +12,17 @@ import { useTenant } from '@/context/tenant-provider'
 import { hasServerText, messageOf, serverText } from '@/lib/server-text'
 import { toDisplayBlock } from '@/lib/untrusted-text'
 
-import { decideConfirmation, fetchConfirmation, type McpConfirmation } from '../api/confirmations'
+import {
+  type ConfirmationChange,
+  type Decision,
+  decideConfirmation,
+  fetchConfirmation,
+  type McpConfirmation,
+} from '../api/confirmations'
 import { isRequestId } from '../api/consent'
+import { parseChange } from '../lib/change-view'
+import { ChangeCard } from './change-card'
+import { describeFix, FixChanged, FixSummary } from './confirm-fix'
 
 /**
  * Confirms a change an AI application asked to make (RFC-062 §10). The
@@ -27,14 +36,22 @@ export function ConfirmView({ id }: { id: string | null }) {
   const [item, setItem] = useState<McpConfirmation | null | undefined>(undefined)
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState<'approved' | 'denied' | null>(null)
-  const [error, setError] = useState<'load' | 'notOpen' | null>(null)
+  const [error, setError] = useState<'load' | Exclude<Decision, 'done' | object> | null>(null)
+  const [changed, setChanged] = useState<ConfirmationChange | null>(null)
   const valid = isRequestId(id)
   const errorText =
     error === 'load'
       ? t('mcp.confirm.loadFailed', 'Could not load the request.')
-      : error === 'notOpen'
+      : error === 'not_open'
         ? t('mcp.confirm.notOpen', 'This request is no longer open (expired or already answered).')
-        : null
+        : error === 'restricted'
+          ? t(
+              'mcp.confirm.restricted',
+              'This belongs to a pentest campaign that is closed to AI applications, so nothing was done.'
+            )
+          : error === 'failed'
+            ? t('mcp.confirm.failed', 'Your answer was not saved. Try again.')
+            : null
   const tenantId = currentTenant?.id
   const orgName = currentTenant?.name ?? t('mcp.confirm.thisOrganization', 'this organization')
 
@@ -56,10 +73,11 @@ export function ConfirmView({ id }: { id: string | null }) {
     if (!valid) return
     setBusy(true)
     setError(null)
-    const ok = await decideConfirmation(id, approve)
+    const answer = await decideConfirmation(id, approve)
     setBusy(false)
-    if (ok) setDone(approve ? 'approved' : 'denied')
-    else setError('notOpen')
+    if (answer === 'done') setDone(approve ? 'approved' : 'denied')
+    else if (typeof answer === 'string') setError(answer)
+    else setChanged(answer)
   }
 
   if (!valid)
@@ -116,15 +134,26 @@ export function ConfirmView({ id }: { id: string | null }) {
     )
   }
   const open = item.status === 'pending' && !item.expired
-  const action = commentAction(item, t, locale)
+  const fix = describeFix(item)
+  const change = parseChange(item, t)
+  const action = fix || change ? null : describeAction(item, t, locale)
+  const whole = fix !== null || change !== null || action !== null
 
   return (
     <EntryCard>
       <EntryHeader
         className="break-words"
-        title={t('mcp.confirm.title', '{client} wants to make a change', {
-          client: item.client_name,
-        })}
+        title={
+          fix
+            ? t(
+                'mcp.confirm.fix.title',
+                '{count, plural, one {{client} wants to report # finding as fixed} other {{client} wants to report # findings as fixed}}',
+                { client: item.client_name, count: fix.ids.length }
+              )
+            : t('mcp.confirm.title', '{client} wants to make a change', {
+                client: item.client_name,
+              })
+        }
         description={t(
           'mcp.confirm.description',
           'Check exactly what it will do. It acts as you, in {org}.',
@@ -133,8 +162,16 @@ export function ConfirmView({ id }: { id: string | null }) {
           }
         )}
       />
-      {action ? <CommentSummary {...action} /> : <pre className={PRE}>{item.summary}</pre>}
-      {action || !open ? (
+      {fix ? (
+        <FixSummary fix={fix} />
+      ) : change ? (
+        <ChangeCard view={change} />
+      ) : action ? (
+        <ActionSummary {...action} />
+      ) : (
+        <pre className={PRE}>{item.summary}</pre>
+      )}
+      {changed ? null : whole || !open ? (
         <EntryBanner tone="warn">
           {t(
             'mcp.confirm.warning',
@@ -156,6 +193,7 @@ export function ConfirmView({ id }: { id: string | null }) {
             : t('mcp.confirm.alreadyDecided', 'This request was already answered.')}
         </EntryBanner>
       )}
+      {changed && <FixChanged change={changed} />}
       {error && (
         <EntryBanner tone="danger" role="alert">
           {errorText}
@@ -165,7 +203,7 @@ export function ConfirmView({ id }: { id: string | null }) {
         <Button variant="outline" disabled={busy || !open} onClick={() => void decide(false)}>
           {t('mcp.confirm.refuse', 'Refuse')}
         </Button>
-        {action && (
+        {whole && !changed && (!error || error === 'failed') && (
           <Button variant="signal" disabled={busy || !open} onClick={() => void decide(true)}>
             {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}
             {t('mcp.confirm.confirm', 'Confirm')}
@@ -203,15 +241,15 @@ function Message({ title, text, icon }: { title: string; text: string; icon?: 'o
 }
 
 /**
- * The comment is shown whole: the server allows 4000 characters, and a
+ * The text is shown whole: the server stores at most 28 KiB of it, and a
  * character outside the basic plane counts twice in a JS string.
  */
-const MAX_COMMENT_DISPLAY_CHARS = 8000
+const MAX_TEXT_DISPLAY_CHARS = 60000
 
 const PRE =
   'bg-surface-sunken text-dense max-h-96 overflow-auto rounded-md p-3 break-words whitespace-pre-wrap'
 
-interface CommentAction {
+interface DescribedAction {
   lead: string
   content: string
   clientVisible?: boolean
@@ -219,7 +257,17 @@ interface CommentAction {
 
 type Translate = ReturnType<typeof useTranslation>['t']
 
-const COMMENT_FIELDS = ['finding', 'severity', 'content', 'client_visible']
+const FIELDS = ['finding_id', 'finding', 'severity', 'content', 'client_visible']
+
+/** The changes this page can show whole; each names what it does in its text. */
+const CODES = new Set([
+  'mcp.add_finding_comment',
+  'mcp.propose_finding_status.false_positive',
+  'mcp.propose_finding_status.accepted',
+  'mcp.withdraw_request.false_positive',
+  'mcp.withdraw_request.accepted',
+  'mcp.draft_pentest_finding',
+])
 
 /**
  * What the application asks to do, in the reader's language, or null when the
@@ -227,15 +275,21 @@ const COMMENT_FIELDS = ['finding', 'severity', 'content', 'client_visible']
  * English text can be shown, in which a line the application wrote looks like
  * a line of the server, so the page does not offer Confirm.
  */
-function commentAction(item: McpConfirmation, t: Translate, locale: string): CommentAction | null {
+function describeAction(
+  item: McpConfirmation,
+  t: Translate,
+  locale: string
+): DescribedAction | null {
   const p = item.summary_params ?? {}
   if (
-    item.summary_code !== 'mcp.add_finding_comment' ||
+    !item.summary_code ||
+    !CODES.has(item.summary_code) ||
     typeof p.content !== 'string' ||
     typeof p.finding !== 'string' ||
     typeof p.severity !== 'string' ||
+    (p.finding_id !== undefined && typeof p.finding_id !== 'string') ||
     (p.client_visible !== undefined && typeof p.client_visible !== 'boolean') ||
-    Object.keys(p).some((k) => !COMMENT_FIELDS.includes(k))
+    Object.keys(p).some((k) => !FIELDS.includes(k))
   )
     return null
   const msg = messageOf(item.summary_code, { finding: p.finding, severity: p.severity })
@@ -250,13 +304,13 @@ function commentAction(item: McpConfirmation, t: Translate, locale: string): Com
  * characters are shown as visible escapes, never applied (toDisplayBlock), so
  * it reads exactly as it is stored.
  */
-function CommentSummary({ lead, content, clientVisible }: CommentAction) {
+function ActionSummary({ lead, content, clientVisible }: DescribedAction) {
   const { t } = useTranslation()
   return (
     <div className="space-y-2" data-slot="mcp-confirm-summary">
       <p className="text-sm break-words">{lead}</p>
-      <pre className={PRE} translate="no" aria-label={t('serverText.mcp.comment_label', 'Comment')}>
-        {toDisplayBlock(content, MAX_COMMENT_DISPLAY_CHARS)}
+      <pre className={PRE} translate="no" aria-label={t('serverText.mcp.text_label', 'Text')}>
+        {toDisplayBlock(content, MAX_TEXT_DISPLAY_CHARS)}
       </pre>
       {clientVisible !== undefined && (
         <p className="text-sm font-medium" data-slot="mcp-confirm-visibility">

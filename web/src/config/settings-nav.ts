@@ -189,7 +189,7 @@ const coreSettingsNav: SettingsNavGroup[] = [
       {
         id: 'connected-apps',
         title: 'Connected applications',
-        description: 'AI applications you allowed to read your data.',
+        description: 'AI applications you let work with your data.',
         url: '/settings/me/connected-apps',
         icon: Bot,
         keywords: ['mcp', 'oauth', 'ai', 'assistant', 'claude', 'disconnect'],
@@ -393,6 +393,15 @@ const coreSettingsNav: SettingsNavGroup[] = [
         icon: Bot,
         permission: Permission.ApiKeysRead,
         keywords: ['mcp', 'claude', 'llm', 'assistant', 'publisher', 'approve', 'request'],
+      },
+      {
+        id: 'ai-actions',
+        title: 'When AI has to ask',
+        description: 'What AI may do at once, what a person confirms and what it may not do.',
+        url: '/settings/ai/actions',
+        icon: ListChecks,
+        permission: Permission.TeamUpdate,
+        keywords: ['ai', 'confirm', 'ask', 'read only', 'mcp', 'rights'],
       },
       {
         id: 'scim',

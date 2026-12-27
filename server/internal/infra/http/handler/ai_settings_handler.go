@@ -32,6 +32,8 @@ type AISettingsHandler struct {
 	store     AISettingsStore
 	validator *validator.Validator
 	logger    *logger.Logger
+	// followed is SetConfirmFollowers.
+	followed func(ctx context.Context, tenantID shared.ID) (bool, error)
 }
 
 // NewAISettingsHandler builds the handler.

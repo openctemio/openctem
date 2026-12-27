@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -234,7 +235,8 @@ func (h *MCPHandler) buildTools() []mcpTool {
 			Name: "list_finding_transitions",
 			Description: "The status moves of a finding this key may make, from the one transition engine every " +
 				"status change uses: each move with allowed, how (direct, an approval request, the duplicate picker), " +
-				"the inputs it needs, or the reason codes why not. Read-only." + mcpUntrustedHint,
+				"the inputs it needs, or the reason codes why not. pending_request is a request that waits for its decision; " +
+				"until then no other can be made. Read-only." + mcpUntrustedHint,
 			InputSchema:  json.RawMessage(`{"type":"object","properties":{"finding_id":{"type":"string","format":"uuid","description":"finding UUID"}},"required":["finding_id"]}`),
 			RequiredPerm: string(permission.FindingsRead),
 			call:         h.toolListFindingTransitions,
@@ -283,7 +285,7 @@ func (h *MCPHandler) buildTools() []mcpTool {
 			Module:       moduledom.ModuleCompliance,
 			call:         h.toolCompliancePosture,
 		},
-	}, append(h.buildAssetTools(), h.buildPentestTools()...)...)
+	}, slices.Concat(h.buildAssetTools(), h.buildPentestTools(), h.buildTaskTools())...)
 }
 
 // --- tool executors ----------------------------------------------------------
@@ -733,18 +735,65 @@ func (h *MCPHandler) toolListFindingTransitions(ctx context.Context, tenantID st
 	if err != nil {
 		return nil, err
 	}
+	meta := map[string]any{"finding_id": id, argStatus: status.String()}
+	pending, err := h.pendingRequest(ctx, tenantID, id)
+	if err != nil {
+		return nil, err
+	}
+	if pending != nil {
+		meta["pending_request"] = toFindingRequest(pending, actingUser(ctx))
+	}
 	// The names of the moves can be the organization's own words.
-	return untrustedResult(map[string]any{"transitions": transitions}, map[string]any{"finding_id": id, argStatus: status.String()}), nil
+	return untrustedResult(map[string]any{"transitions": transitions}, meta), nil
+}
+
+// blockRequestPending is why a request is not possible now: one waits for its
+// decision already.
+const blockRequestPending = "request_pending"
+
+// pendingRequest is the request of a finding that waits for its decision, or
+// nil. The caller has read the finding.
+func (h *MCPHandler) pendingRequest(ctx context.Context, tenantID, id string) (*vulnerability.Approval, error) {
+	if h.work.Approvals == nil {
+		return nil, nil //nolint:nilnil // no requests on this server
+	}
+	list, err := h.work.Approvals.ListFindingApprovals(ctx, tenantID, id)
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range list {
+		if a.Status == vulnerability.ApprovalStatusPending {
+			return a, nil
+		}
+	}
+	return nil, nil //nolint:nilnil // none waits
 }
 
 // findingMoves are the status changes the caller may make of a finding they
 // already read.
 func (h *MCPHandler) findingMoves(ctx context.Context, tenantID, id string) ([]findinglifecycle.Decision, vulnerability.FindingStatus, error) {
 	has := func(p permission.Permission) bool { return middleware.HasPermission(ctx, string(p)) }
-	return h.findings.ListFindingTransitions(ctx, tenantID, id, actingUser(ctx), finding.TransitionPermissions{
+	moves, status, err := h.findings.ListFindingTransitions(ctx, tenantID, id, actingUser(ctx), finding.TransitionPermissions{
 		Status: has(permission.FindingsStatus), Verify: has(permission.FindingsVerify), FixApply: has(permission.FindingsFixApply),
 		Triage: has(permission.FindingsTriage), Write: has(permission.FindingsWrite) || has(permission.FindingsRequest), Approve: has(permission.FindingsApprove),
 	})
+	if err != nil {
+		return nil, "", err
+	}
+	pending, err := h.pendingRequest(ctx, tenantID, id)
+	if err != nil {
+		return nil, "", err
+	}
+	if pending != nil {
+		// One request at a time: the others wait for its decision.
+		for i := range moves {
+			if m := &moves[i]; m.Mode == vulnerability.TransitionRequest {
+				m.Allowed = false
+				m.Blocked = append(m.Blocked, vulnerability.TransitionBlock{Code: blockRequestPending})
+			}
+		}
+	}
+	return moves, status, nil
 }
 
 // toolExposureChains returns exposure chains narrowed to the key owner's data

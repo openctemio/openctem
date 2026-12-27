@@ -1,0 +1,112 @@
+# An AI application can do what its person can do
+
+- Status: Building
+- Design: [mcp-server.md](../architecture/mcp-server.md), [mcp-authorization.md](../architecture/mcp-authorization.md)
+- Related: [ai-acts.md](ai-acts.md), [mcp-connected-work.md](mcp-connected-work.md)
+
+## Problem
+
+A connected AI application reads findings, comments and reports a fix. For the rest of an ordinary day (scans, tickets, tasks,
+reports, scope, assets) it sends its person to the console. Giving it a tool for each task would make every conversation carry
+the description of some ninety tools. This spec says how an application reaches all of that work, how a change is shown before
+it happens, and what keeps it that way. The tools of each area come with their own specs.
+
+## Requirements
+
+### Three ways
+
+- **R1.** Every task an ordinary person has in the console has one of three ways: the application does it at once; it does it after
+  the person confirmed it on our page; or it prepares the case and gives the page where the person does it. Administration stays
+  in the console.
+- **R2.** Approving, revealing a secret and accepting a fix are always the third way. The tool changes nothing, and its answer says
+  that the person still has to act.
+- **R3.** The build refuses a new route an ordinary person can use when it has none of the three ways. The routes without one today are
+  in a list that only gets shorter. An exception needs a reason in that list.
+
+### Few tools in the list
+
+- **R4.** The tool list holds the tools of a normal day, at most 20 and 26,000 bytes. A test measures both.
+- **R5.** `find_tools` takes a job in a few words, in English or Vietnamese, with or without accents, and answers up to five tools
+  with their description and arguments, the best first. It names only what this connection can run now: the rule is the one of the
+  tool list.
+- **R6.** `read_with` runs a found tool that reads, `change_with` one that changes something. A runner is replaced by the named tool before
+  any check: permission, module, kind of work, confirmation and audit entry are those of the named tool with its own arguments.
+  `read_with` refuses a tool that changes something. `change_with` is announced as able to delete, so no application shows it as harmless.
+- **R7.** Through a runner, a name that does not exist and a tool that this connection may not run get the same answer. The one other
+  answer is the request for a wider scope, given only when the person holds the permission.
+- **R8.** A tool that is not in the list still answers under its own name.
+
+### What a connection may carry
+
+- **R9.** "Read for you" (`mcp:read`) and "Work for you" (`mcp:write`) are new scopes. They stand for what the person may read or change,
+  apart from administration, approvals and secrets. What counts is the person's permissions at the moment of each call, never those
+  of the day they allowed it.
+- **R10.** The permissions of both scopes are pinned in a file that a test compares. Giving a role another permission widens neither scope.
+- **R11.** No existing connection gains them: the person allows them on the consent page. That page says in plain words what always waits for
+  the person: deleting, scanning, sending data out and changing many at once. An organization can leave the scope out, or allow reading only.
+- **R12.** Deleting, scanning, sending data out and changing many always ask. No setting lowers that.
+- **R13.** Three permissions that also stand for a decision or a secret are carried for one narrower act each: asking for a retest
+  (`findings:verify`), asking to change what may be tested (`attack_surface:scope:write`), and the names and counts of leaked accounts
+  (`findings:credentials:read`). A tool that does not name that act is refused. For each of the three a test calls the tools
+  with hostile arguments: none closes a finding, changes the scope or returns a password.
+- **R14.** A tool can belong to several kinds of work; the strictest counts. It can need several permissions, and more of them for some
+  arguments.
+
+### One card for every change
+
+- **R15.** A change that waits is described by the server in one form: what is done, how many records and which, their severities, each value
+  before and after, what stays as it is and why, what follows, what is lost for good, who receives data and whether they belong to
+  the organization, whether it can be undone, whether another person decides, and whether the person signs in again.
+- **R16.** A record the person may not open is counted as "not found, or not yours to open", never named.
+- **R17.** What the AI wrote is a value of its own, shown as the AI's. A name from outside stays on one line and is never applied as markup.
+- **R18.** The card shows everything or offers no Confirm: an act, value or consequence it has no words for, numbers that do not add up, and
+  records that cannot be opened all count as not shown. The server refuses such a change before anybody is asked.
+- **R19.** One change covers at most 200 records.
+
+## Acceptance scenarios
+
+1. **Found** (R5, R8). A person asks to withdraw a request. `find_tools` answers `withdraw_request` first with `run_with: change_with`.
+2. **Not hinted at** (R5, R7). Someone who may not read pentests looks for campaigns: `find_tools` names none, and `read_with` answers
+   `list_campaigns` as it answers a name that does not exist.
+3. **No way around** (R6). `read_with` with `withdraw_request` changes nothing and says to use `change_with`, which then asks as always.
+4. **Old connection** (R11). A connection allowed "Read findings" lists its tools as before and gets no change tool.
+5. **Hidden value** (R18). A stored change with a field the page has no words for has no Confirm button, only Refuse.
+6. **New route** (R3). A developer adds a route for ordinary people without a way: the build fails and names the three.
+
+## Permissions and isolation
+
+- Who may do it: the person's permissions at the moment of the call, narrowed by the scopes and by the organization's choice of when AI asks.
+- Data scope and another organization: those of the named tool. The tenant comes from the connection, never from an argument.
+- What could be abused, and what stops it: text in a finding that tells an application to run another tool. Finding a tool grants nothing,
+  a change that is hard to take back waits on our page, and the page shows what the server worked out. `find_tools` answers text
+  compiled into the server only.
+- Audit: the named tool, as if it had been called directly.
+
+## Data
+
+- Migration: none.
+- Existing data: unchanged.
+- Size: a described change is at most 28 KiB.
+
+## Interface
+
+`find_tools {job}`, `read_with {tool, arguments}`, `change_with {tool, arguments}`. A change is stored as `mcp.change` with one value, `view`
+(`internal/infra/http/handler/mcp_change_view.go`).
+
+## Out of scope
+
+- Correcting a value on the card before the press, and carrying a change out on the press itself.
+
+## Tests
+
+| Requirement | Test |
+|---|---|
+| R1, R3 | handler `TestOrdinaryWorkHasAWayThroughAnApplication`, `TestEveryRouteHasAnAIAgentDecision` |
+| R2 | handler `TestMCPCanRequestButNeverApprove` |
+| R4, R8 | handler `TestToolList_IsTheNormalDay` |
+| R5 | handler `TestFindTools_BringsTheRightToolFirst`, `TestFindTools_NamesOnlyWhatMayRun`, `TestEveryFoundToolIsAskedFor` |
+| R6, R7 | handler `TestRunners_AreTheNamedTool`, `TestMCPToolLabelsSayWhatChangesData` |
+| R9, R10 | mcpoauth `TestWideScopesFollowTheKindsOfWork`, `TestWideScopesArePinned` |
+| R12, R14 | aiact `TestDecideAct`, handler `TestMCPCanRequestButNeverApprove` |
+| R13 | mcpoauth `TestOnlyTheseAreCarriedForANarrowerAct`; the hostile calls come with the tools that use the three |
+| R15 to R19 | handler `TestChangeView_Message`, `TestChangeView_RefusesWhatCannotBeShown`, `TestChangeActsHaveWords`; web `change-card.test.tsx` |

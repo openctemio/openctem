@@ -680,6 +680,9 @@ func (h *RequestActionHandler) Execute(ctx context.Context, input *ActionInput) 
 		req.ExpiresAt = &end
 	}
 	a, err := h.requests.RequestApproval(ctx, req)
+	if errors.Is(err, vulnerability.ErrAlreadyFalsePositive) {
+		return map[string]any{"finding_id": findingID, "requested": false, "action": string(input.ActionType)}, nil
+	}
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", input.ActionType, err)
 	}

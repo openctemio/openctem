@@ -16,6 +16,9 @@
     - /api/v1/remediation/suggestions
     - /api/v1/remediation/actions
     - /api/v1/remediation/moves
+  mcp:
+    - list_tasks
+    - get_task
   jobs:
     - RemediationProgressController
     - RemediationTaskController

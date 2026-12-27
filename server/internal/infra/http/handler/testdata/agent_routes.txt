@@ -2,6 +2,7 @@
 #
 # One line for each route, sorted by path, then method:
 #   <path> <METHOD> tool: <name>...    the MCP tools that return or do the same
+#   <path> <METHOD> page: <name>...    the tool prepares the case and gives the page where the person does it
 #   <path> <METHOD> none: <reason>     no tool, because
 #     account    it is about the person's own account, sign-in or connections
 #     admin      it is administration, done in the web console
@@ -12,6 +13,7 @@
 #     platform   it belongs to the platform console
 #     public     nobody has to be signed in, or it is the protocol itself
 #
+# What an ordinary person can do needs a way (tool: or page:); the ones without are in agent_routes_web_only.txt.
 # TestEveryRouteHasAnAIAgentDecision keeps this list complete. It grants nothing.
 
 /.well-known/oauth-authorization-server GET none: public
@@ -336,7 +338,7 @@
 /api/v1/approvals/bulk/approve POST none: browser
 /api/v1/approvals/bulk/reject POST none: browser
 /api/v1/approvals/{id}/approve POST none: browser
-/api/v1/approvals/{id}/cancel POST none: open
+/api/v1/approvals/{id}/cancel POST tool: withdraw_request
 /api/v1/approvals/{id}/reject POST none: browser
 /api/v1/approvals/{id}/remind POST none: open
 /api/v1/approvals/{id}/self-approve POST none: browser
@@ -812,7 +814,7 @@
 /api/v1/findings GET tool: get_asset list_findings my_work search_assets
 /api/v1/findings POST none: open
 /api/v1/findings/actions/assign-to-owners POST none: open
-/api/v1/findings/actions/fix-applied POST none: open
+/api/v1/findings/actions/fix-applied POST tool: report_fix
 /api/v1/findings/actions/reject-fix POST none: browser
 /api/v1/findings/actions/verify POST none: browser
 /api/v1/findings/ai-checks GET none: open
@@ -890,7 +892,7 @@
 /api/v1/findings/{id}/ai-triage/{triageId} GET none: open
 /api/v1/findings/{id}/ai/analyze POST none: open
 /api/v1/findings/{id}/ai/runs GET none: open
-/api/v1/findings/{id}/approvals GET tool: get_finding
+/api/v1/findings/{id}/approvals GET tool: get_finding get_status
 /api/v1/findings/{id}/approvals POST tool: propose_finding_status
 /api/v1/findings/{id}/approvals/policy GET none: open
 /api/v1/findings/{id}/assign POST none: open
@@ -1109,6 +1111,8 @@
 /api/v1/lifecycles/{id}/versions/{version_id}/publish POST none: admin
 /api/v1/lifecycles/{id}/versions/{version_id}/test POST none: admin
 /api/v1/mcp POST none: public
+/api/v1/mcp-access/acts GET none: admin
+/api/v1/mcp-access/acts PUT none: admin
 /api/v1/mcp-access/clients GET none: admin
 /api/v1/mcp-access/clients POST none: admin
 /api/v1/mcp-access/clients/{id} DELETE none: admin
@@ -1121,6 +1125,8 @@
 /api/v1/mcp-access/connections/{id}/without-details POST none: admin
 /api/v1/mcp-access/my-connections GET none: account
 /api/v1/mcp-access/my-connections/{id} DELETE none: account
+/api/v1/mcp-access/my-connections/{id}/ask-first DELETE none: account
+/api/v1/mcp-access/my-connections/{id}/ask-first POST none: account
 /api/v1/mcp-access/my-connections/{id}/scoped POST none: account
 /api/v1/mcp-access/my-connections/{id}/without-details POST none: account
 /api/v1/mcp-access/requests GET none: admin
@@ -1475,16 +1481,16 @@
 /api/v1/remediation/suggestions/{id}/members GET none: open
 /api/v1/remediation/suggestions/{id}/reject POST none: browser
 /api/v1/remediation/suggestions/{id}/reopen POST none: open
-/api/v1/remediation/tasks GET tool: get_finding my_work
+/api/v1/remediation/tasks GET tool: get_finding list_tasks my_work
 /api/v1/remediation/tasks POST none: open
 /api/v1/remediation/tasks/owner-candidates GET none: open
 /api/v1/remediation/tasks/query POST none: open
 /api/v1/remediation/tasks/query/preview POST none: open
-/api/v1/remediation/tasks/{task_id} GET none: open
+/api/v1/remediation/tasks/{task_id} GET tool: get_task
 /api/v1/remediation/tasks/{task_id} PATCH none: open
 /api/v1/remediation/tasks/{task_id}/exception POST none: open
 /api/v1/remediation/tasks/{task_id}/exception/preview POST none: open
-/api/v1/remediation/tasks/{task_id}/members GET none: open
+/api/v1/remediation/tasks/{task_id}/members GET tool: get_task
 /api/v1/remediation/tasks/{task_id}/members POST none: open
 /api/v1/remediation/tasks/{task_id}/merges POST none: open
 /api/v1/remediation/tasks/{task_id}/owner-candidates GET none: open
@@ -1496,7 +1502,7 @@
 /api/v1/remediation/tasks/{task_id}/resolve POST none: open
 /api/v1/remediation/tasks/{task_id}/splits POST none: open
 /api/v1/remediation/tasks/{task_id}/subscription PUT none: open
-/api/v1/remediation/tasks/{task_id}/ticket-links GET none: open
+/api/v1/remediation/tasks/{task_id}/ticket-links GET tool: get_task
 /api/v1/remediation/tasks/{task_id}/ticket-links POST none: open
 /api/v1/remediation/tasks/{task_id}/timeline GET none: open
 /api/v1/remediation/tasks/{task_id}/watchers POST none: open

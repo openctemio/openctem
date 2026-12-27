@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"time"
 
 	lc "github.com/openctemio/openctem/server/pkg/domain/findinglifecycle"
 
@@ -44,6 +45,7 @@ type FindingActionsService struct {
 	logger          *logger.Logger
 	lifecycles      LifecycleSchemes // organization lifecycles (RFC-110); nil = the platform alone
 	statusEffects   StatusEffects    // side effects of applied status moves; nil = proof-of-fix only
+	followers       MoveFollowers    // what the organization made follow a move (fix_plan.go)
 }
 
 // SetStatusEffects wires the shared side effects of a status change
@@ -384,6 +386,9 @@ type BulkFixAppliedResult struct {
 	ValidationsQueued int            `json:"validations_queued"` // proof-of-fix safe-check re-checks auto-dispatched
 }
 
+// afterFixTimeout bounds what follows a stored claim.
+const afterFixTimeout = 2 * time.Minute
+
 // BulkFixApplied marks findings as fix_applied.
 // Authorization: user must be assignee, group member, or asset owner for each finding.
 func (s *FindingActionsService) BulkFixApplied(
@@ -444,17 +449,6 @@ func (s *FindingActionsService) BulkFixApplied(
 		return &BulkFixAppliedResult{}, nil
 	}
 
-	// Preload user's group IDs (1 query — avoid N+1)
-	userGroupIDs, err := s.groupRepo.ListGroupIDsByUser(ctx, tid, uid)
-	if err != nil {
-		s.logger.Warn("failed to load user groups", "error", err)
-		userGroupIDs = nil
-	}
-	groupIDSet := make(map[shared.ID]bool, len(userGroupIDs))
-	for _, gid := range userGroupIDs {
-		groupIDSet[gid] = true
-	}
-
 	// Fetch all findings first to preload related data
 	result := &BulkFixAppliedResult{ByCVE: make(map[string]int)}
 	assetSet := make(map[shared.ID]bool)
@@ -462,7 +456,7 @@ func (s *FindingActionsService) BulkFixApplied(
 
 	// Collect all findings (cap already checked at 1000)
 	allFindings := make([]*vulnerability.Finding, 0, int(count))
-	const batchSize = 100
+	const batchSize = fixPageSize
 	// pagination.New is (page, perPage) — page is 1-based. Walk pages, not
 	// offsets (an earlier version passed (batchSize, offset), which clamped
 	// perPage and skewed OFFSET, fetching the wrong rows).
@@ -475,36 +469,17 @@ func (s *FindingActionsService) BulkFixApplied(
 		allFindings = append(allFindings, findings.Data...)
 	}
 
-	// Preload finding→group assignments (1 batch query, not N+1)
-	findingIDs := make([]shared.ID, len(allFindings))
-	for i, f := range allFindings {
-		findingIDs[i] = f.ID()
-	}
-	findingGroupMap, err := s.accessCtrlRepo.BatchListFindingGroupIDs(ctx, tid, findingIDs)
-	if err != nil {
-		s.logger.Warn("failed to batch load finding groups", "error", err)
-		findingGroupMap = make(map[shared.ID][]shared.ID)
-	}
+	// Whose findings they are, in three queries for all of them.
+	mine := s.fixableBy(ctx, tid, uid, allFindings)
 
-	// Preload the assets this user owns (1 query). asset_owners is the only
-	// owner store: a primary or secondary user owner of the asset is "the
-	// asset owner" for this check.
-	ownedAssets := s.assetsOwnedBy(ctx, tid, uid, allFindings)
-
-	// Process findings with preloaded data (all auth checks in-memory). The
-	// transition engine decides each claim, with whose finding it is as a
-	// fact (the route requires findings:fix_apply).
-	actor := personActor(uid, TransitionPermissions{FixApply: true})
-	cands, err := s.lifecycleCandidates(ctx, tid)
+	refused, err := s.fixRefusals(ctx, tid, uid, allFindings, mine, input.Note)
 	if err != nil {
 		return nil, err
 	}
 	byID := make(map[shared.ID]*vulnerability.Finding, len(allFindings))
 	claimIDs := make([]shared.ID, 0, len(allFindings))
 	for _, f := range allFindings {
-		facts := transitionFactsOf(f)
-		facts.CanClaimFix = s.canMarkFixApplied(uid, groupIDSet, findingGroupMap, ownedAssets, f)
-		if actionAllowed(ctx, cands, f, facts, actor, vulnerability.FindingStatusFixApplied, input.Note) != nil {
+		if refused[f.ID()] != nil {
 			result.Skipped++
 			continue
 		}
@@ -534,7 +509,10 @@ func (s *FindingActionsService) BulkFixApplied(
 	// The side effects of each claim, once: workflow event, assignee
 	// notification, ticket sync and a proof-of-fix re-check (a fix claim is
 	// verified, not trusted). Best effort; never affects the result above.
-	result.ValidationsQueued = s.afterMoves(ctx, tid, uid.String(),
+	// The claim is stored, so they do not end with the request that made it.
+	after, cancel := context.WithTimeout(context.WithoutCancel(ctx), afterFixTimeout)
+	defer cancel()
+	result.ValidationsQueued = s.afterMoves(after, tid, uid.String(),
 		movesOf(fixedIDs, func(shared.ID) vulnerability.FindingStatus { return vulnerability.FindingStatusInProgress }, vulnerability.FindingStatusFixApplied))
 
 	return result, nil

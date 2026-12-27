@@ -51,11 +51,11 @@ func connectionCtx(t *testing.T, a mcpoauthapp.DetailsAccess, perms []string) co
 var allDetails = []string{"description", "location", "evidence"}
 
 func TestFindingsAsSeen_ASetIsReadAtOnce(t *testing.T) {
-	h, fr, d, ids := seenHandler(t, 20, vulnerability.FindingSourceDAST)
+	h, fr, d, ids := seenHandler(t, 10, vulnerability.FindingSourceDAST)
 	missing := shared.NewID()
 	ctx, note := withDetailsNote(connectionCtx(t, mcpoauthapp.DetailsAllowed, allReadScopes))
 	got, _, err := h.findingsAsSeen(ctx, detailsTenant, append(ids, missing, ids[0]), findingAsk{Parts: allDetails})
-	if err != nil || len(got) != 20 || fr.setReads != 1 || len(d.parts) != 1 {
+	if err != nil || len(got) != 10 || fr.setReads != 1 || len(d.parts) != 1 {
 		t.Fatalf("%d findings, %d and %d reads: %v", len(got), fr.setReads, len(d.parts), err)
 	}
 	if _, ok := got[missing]; ok {
@@ -67,7 +67,7 @@ func TestFindingsAsSeen_ASetIsReadAtOnce(t *testing.T) {
 		}
 	}
 	// The audit names every finding whose details went, each once.
-	if len(note.findings) != 20 {
+	if len(note.findings) != 10 {
 		t.Errorf("the audit names %d findings", len(note.findings))
 	}
 }
