@@ -220,21 +220,25 @@ test('a dialog, its backdrop and a tooltip', { tag: ['@shell'] }, async ({ page 
 test.describe('on a touch screen', () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
 
-  test('Close gives the focus back and no tooltip', { tag: ['@phone'] }, async ({ page }) => {
-    await page.goto('/findings')
-    const filters = page.locator('[data-slot="filter-button"]:visible').first()
-    await expect(filters).toBeVisible({ timeout: 30_000 })
-    await filters.tap()
-    const sheet = page.locator('[data-slot="filter-sheet"]')
-    await expect(sheet).toBeVisible()
-    await page.waitForTimeout(500)
-    await sheet.getByRole('button', { name: 'Close' }).tap()
-    await expect(sheet).toHaveCount(0)
-    await page.waitForTimeout(700)
-    await expect(page.getByRole('tooltip')).toHaveCount(0)
-  })
+  test(
+    'Close gives the focus back and no tooltip',
+    { tag: ['@shell', '@phone'] },
+    async ({ page }) => {
+      await page.goto('/findings')
+      const filters = page.locator('[data-slot="filter-button"]:visible').first()
+      await expect(filters).toBeVisible({ timeout: 30_000 })
+      await filters.tap()
+      const sheet = page.locator('[data-slot="filter-sheet"]')
+      await expect(sheet).toBeVisible()
+      await page.waitForTimeout(500)
+      await sheet.getByRole('button', { name: 'Close' }).tap()
+      await expect(sheet).toHaveCount(0)
+      await page.waitForTimeout(700)
+      await expect(page.getByRole('tooltip')).toHaveCount(0)
+    }
+  )
 
-  test('the action sheet follows the finger', { tag: ['@phone'] }, async ({ page }) => {
+  test('the action sheet follows the finger', { tag: ['@shell', '@phone'] }, async ({ page }) => {
     await page.goto('/findings')
     const card = page.getByTestId('finding-phone-card').first()
     await expect(card).toBeVisible({ timeout: 30_000 })
