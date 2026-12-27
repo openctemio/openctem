@@ -56,6 +56,9 @@ it happens, and what keeps it that way. The tools of each area come with their o
   (`findings:verify`), asking to change what may be tested (`attack_surface:scope:write`), and the names and counts of leaked accounts
   (`findings:credentials:read`). A tool that does not name that act is refused. For each of the three a test calls the tools
   with hostile arguments: none closes a finding, changes the scope or returns a password.
+- **R13a.** Starting the organization's own AI (`ai_triage:trigger`) is carried by no scope: it spends the organization's AI budget, so only a
+  signed-in person starts it. A tool for it needs its own change, with the page that shows the estimate and checks the budget, and a new
+  consent for every connection made before.
 - **R14.** A tool can belong to several kinds of work; the strictest counts. It can need several permissions, and more of them for some
   arguments.
 

@@ -250,12 +250,21 @@ var carriedFor = map[string]Group{ //nolint:gochecknoglobals // fixed table
 	"findings:credentials:read":  GroupReadFindings,
 }
 
+// notCarried are permissions of a kind an AI may do, which no connection
+// carries.
+//
+//   - ai_triage:trigger starts the organization's own AI, which spends its
+//     budget. Only a signed-in person does that.
+var notCarried = map[string]bool{ //nolint:gochecknoglobals // fixed table
+	"ai_triage:trigger": true,
+}
+
 // MayCarry reports whether an AI application's connection may hold perm at
 // all. It grants nothing: the person must hold it, and Decide speaks for each
 // act.
 func MayCarry(perm string) bool {
 	g, ok := GroupOf(perm)
-	if !ok {
+	if !ok || notCarried[perm] {
 		return false
 	}
 	_, narrow := carriedFor[perm]
