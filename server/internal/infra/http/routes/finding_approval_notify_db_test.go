@@ -62,10 +62,13 @@ func (r *approvalNoticeRecorder) recipients() []string {
 // withDataScope wires the data-scope enforcer as in internal/server (the caller
 // from the request context).
 func withDataScope(svc *finding.VulnerabilityService, _ *handler.VulnerabilityHandler, db *postgres.DB) {
-	svc.SetDataScope(datascope.New(postgres.NewDataScopeRepository(db),
+	enforcer := datascope.New(postgres.NewDataScopeRepository(db),
 		func(ctx context.Context) datascope.Caller {
 			return datascope.Caller{UserID: middleware.GetUserID(ctx), IsAdmin: middleware.IsAdmin(ctx)}
-		}, logger.NewNop()))
+		}, logger.NewNop())
+	// As in production: an administrator is recognized when they are not the caller.
+	enforcer.SetAdminLookup(datascope.MembershipAdminLookup(postgres.NewTenantRepository(db)))
+	svc.SetDataScope(enforcer)
 }
 
 func emailOf(u policyUser) string { return "authzpol-" + u.id[:8] + "@it.test" }

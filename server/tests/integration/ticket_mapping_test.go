@@ -78,6 +78,8 @@ func (s *tmScope) FilterFindings(_ context.Context, _ shared.ID, ids []shared.ID
 	return func(id shared.ID) bool { return !s.hidden[id] }, s.restricted, nil
 }
 
+func (s *tmScope) AsReader(ctx context.Context) context.Context { return ctx }
+
 func (s *tmScope) AssertFinding(_ context.Context, _ shared.ID, id shared.ID) error {
 	if s.hidden[id] {
 		return shared.ErrNotFound
