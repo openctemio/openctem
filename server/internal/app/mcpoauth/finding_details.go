@@ -37,6 +37,8 @@ var ErrDetailsNotAvailable = fmt.Errorf("%w: details of findings cannot be given
 type Choice struct {
 	FullData       bool
 	FindingDetails bool
+	// WideRead answers "Read for you"; nil when the page did not ask.
+	WideRead *bool
 }
 
 // detailsUnder is when the switch was turned on under which a person may let

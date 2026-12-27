@@ -1,0 +1,84 @@
+'use client'
+
+import { Check, X } from 'lucide-react'
+
+import { Badge } from '@/components/ui/badge'
+import { Checkbox } from '@/components/ui/checkbox'
+import { useTranslation } from '@/context/i18n-provider'
+
+import type { ConsentRequest } from '../api/consent'
+import { MCP_READ_SCOPE, useMcpLabels } from '../lib/use-mcp-labels'
+
+interface ConsentScopesProps {
+  request: ConsentRequest
+  /** The answer to "Read for you", when it is a choice. */
+  wideRead: boolean
+  onWideRead: (on: boolean) => void
+  disabled?: boolean
+}
+
+/**
+ * What the application will be able to do, one line each. "Read for you"
+ * comes first, and is a choice when narrower reading is asked for too.
+ */
+export function ConsentScopes({ request, wideRead, onWideRead, disabled }: ConsentScopesProps) {
+  const { t } = useTranslation()
+  const { scopeTitle } = useMcpLabels()
+  const asks = request.wide_read_available === true
+  const wide = request.scopes.filter((s) => s.scope === MCP_READ_SCOPE)
+  const rest = request.scopes.filter((s) => s.scope !== MCP_READ_SCOPE)
+  return (
+    <ul className="space-y-1.5">
+      {[...wide, ...rest].map((s) =>
+        asks && s.scope === MCP_READ_SCOPE ? (
+          <li key={s.scope} className="flex items-start gap-2 text-sm">
+            <Checkbox
+              id="consent-wide-read"
+              checked={wideRead}
+              onCheckedChange={(v) => onWideRead(v === true)}
+              disabled={disabled}
+              className="mt-0.5"
+              aria-describedby="consent-wide-read-desc"
+            />
+            <div className="space-y-0.5">
+              <label htmlFor="consent-wide-read">{scopeTitle(s.scope, s.title)}</label>
+              <p id="consent-wide-read-desc" className="text-muted-foreground text-xs">
+                {t(
+                  'mcp.consent.wideReadDesc',
+                  'Without this, the application reads only the parts listed below.'
+                )}
+              </p>
+            </div>
+          </li>
+        ) : (
+          <li key={s.scope} className="flex items-start gap-2 text-sm">
+            {s.granted ? (
+              <Check className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden />
+            ) : (
+              <X className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+            )}
+            <span className={s.granted ? undefined : 'text-muted-foreground line-through'}>
+              {scopeTitle(s.scope, s.title)}
+              {s.not_allowed && (
+                <span className="ml-2 text-xs no-underline">
+                  {t('mcp.consent.notAllowed', '(not allowed by your organization)')}
+                </span>
+              )}
+              {s.write && s.granted && (
+                <Badge variant="destructive" className="ml-2">
+                  {t('mcp.consent.changesData', 'Changes data')}
+                </Badge>
+              )}
+              {!s.granted && (
+                <span className="sr-only">
+                  {' '}
+                  {t('mcp.consent.notGranted', '(not granted: you do not have this access here)')}
+                </span>
+              )}
+            </span>
+          </li>
+        )
+      )}
+    </ul>
+  )
+}

@@ -90,13 +90,13 @@ and is neither the public origin nor one of `CORS_ALLOWED_ORIGINS`
 | `mcp:findings.comment` (write) | `findings:comment`; not in the default scopes: an application asks for it by name or after an `insufficient_scope` challenge. Allowed unless the organization policy narrows the scopes, and every call is confirmed by the person unless the connection also has `mcp:work` (below) |
 | `mcp:findings.propose` (write) | `findings:write`, `findings:request`; obtained like the comment scope; its tools file requests another person decides (below) |
 | `mcp:work` (write) | `findings:comment`, `findings:fix_apply`, `findings:write`, `findings:request`; obtained like the comment scope; the person's everyday work without asking each time, within the limits below. A reported fix is always confirmed by the person |
-| `mcp:read` | whatever the person may read, apart from administration and secrets; the list is pinned in `pkg/domain/mcpoauth/testdata/carried.txt` |
+| `mcp:read` | whatever the person may read, apart from administration and secrets; the list is pinned in `pkg/domain/mcpoauth/testdata/carried.txt`. Beside a narrower read scope the person may leave it out at consent (`wide_read` in the approve body, [agent-tools.md](../specs/agent-tools.md) R11a) |
 | `mcp:write` (write) | whatever the person may change, apart from administration, approvals and secrets; same list; obtained like the comment scope. Deleting, scanning, sending data out and changing many at once always ask ([agent-tools.md](../specs/agent-tools.md)). An existing connection has it only after its person allows it |
 | `mcp:pentest.draft` (write) | `pentest:findings:write`; obtained like the comment scope; saves pentest drafts another campaign member confirms (below) |
 
 A test fails when an MCP tool or prompt needs a permission no scope covers.
 
-**Never over MCP.** `mcpoauth.NeverOverMCP` is a fixed list of what no scope can carry: settings, members, teams and roles, service accounts, integrations and API keys, sensors, audit, scan profiles, stored secrets, suppressions, leaked credentials, scope changes, and any delete, reveal, approve or manage permission. `Permissions` drops such a permission even if a scope listed it, and a test checks the catalogue.
+**Never over MCP.** `mcpoauth.NeverOverMCP` is a fixed list of what no scope can carry: settings, members, teams and roles, service accounts, integrations and API keys, sensors, audit, scan profiles, stored secrets, suppressions, the values of leaked credentials, scope changes, and any delete, reveal, approve or manage permission. `Permissions` drops such a permission even if a scope listed it, and a test checks the catalogue.
 
 ## Authorization server (shipped)
 

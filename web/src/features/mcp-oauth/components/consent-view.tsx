@@ -5,7 +5,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   AlertTriangle,
   Building2,
-  Check,
   CheckCircle2,
   Loader2,
   ShieldCheck,
@@ -46,6 +45,7 @@ import { TERMINAL_CLIENT_ID } from '../lib/client-snippets'
 import { useMcpLabels } from '../lib/use-mcp-labels'
 import { formatDateTime } from '@/lib/app-locale'
 import { BreakText } from '@/features/shared/components/break-text'
+import { ConsentScopes } from './consent-scopes'
 
 interface ConsentViewProps {
   requestId: string | null
@@ -62,7 +62,7 @@ interface ConsentViewProps {
  */
 export function ConsentView({ requestId }: ConsentViewProps) {
   const { t } = useTranslation()
-  const { scopeTitle, clientKind, blockedMessage } = useMcpLabels()
+  const { clientKind, blockedMessage } = useMcpLabels()
   const { currentTenant, tenants, loadTenants, switchTeam, isSwitching } = useTenant()
   const [request, setRequest] = useState<ConsentRequest | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -75,6 +75,7 @@ export function ConsentView({ requestId }: ConsentViewProps) {
   const [reload, setReload] = useState(0)
   const [fullData, setFullData] = useState(false)
   const [findingDetails, setDetails] = useState(false)
+  const [wideRead, setWideRead] = useState(false)
   // A terminal sign-in has nowhere to send the browser: the page says so.
   const [done, setDone] = useState<'approved' | 'denied' | null>(null)
 
@@ -101,7 +102,9 @@ export function ConsentView({ requestId }: ConsentViewProps) {
     setDetails(false)
     fetchConsentRequest(requestId)
       .then((r) => {
-        if (!cancelled) setRequest(r)
+        if (cancelled) return
+        setRequest(r)
+        setWideRead(r.wide_read === true)
       })
       .catch((e: unknown) => {
         if (!cancelled) setError(e instanceof ConsentError && e.message ? e.message : unavailable)
@@ -114,6 +117,8 @@ export function ConsentView({ requestId }: ConsentViewProps) {
     }
   }, [requestId, validId, tenantId, reload, unavailable])
 
+  const asksWideRead = request?.wide_read_available === true
+
   const decide = useCallback(
     async (decision: 'approve' | 'deny') => {
       if (!validId) return
@@ -122,7 +127,11 @@ export function ConsentView({ requestId }: ConsentViewProps) {
       try {
         const to =
           decision === 'approve'
-            ? await approveConsent(requestId, { fullData, findingDetails })
+            ? await approveConsent(requestId, {
+                fullData,
+                findingDetails,
+                ...(asksWideRead ? { wideRead } : {}),
+              })
             : await denyConsent(requestId)
         if (to === '') {
           setDone(decision === 'approve' ? 'approved' : 'denied')
@@ -139,7 +148,7 @@ export function ConsentView({ requestId }: ConsentViewProps) {
         setDeciding(null)
       }
     },
-    [requestId, validId, fullData, findingDetails, t]
+    [requestId, validId, fullData, findingDetails, asksWideRead, wideRead, t]
   )
 
   const ask = async () => {
@@ -295,39 +304,12 @@ export function ConsentView({ requestId }: ConsentViewProps) {
           <h2 id="consent-scopes" className="text-sm font-medium">
             {t('mcp.consent.scopesHeading', 'It will be able to, as you:')}
           </h2>
-          <ul className="space-y-1.5">
-            {request.scopes.map((s) => (
-              <li key={s.scope} className="flex items-start gap-2 text-sm">
-                {s.granted ? (
-                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden />
-                ) : (
-                  <X className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
-                )}
-                <span className={s.granted ? undefined : 'text-muted-foreground line-through'}>
-                  {scopeTitle(s.scope, s.title)}
-                  {s.not_allowed && (
-                    <span className="ml-2 text-xs no-underline">
-                      {t('mcp.consent.notAllowed', '(not allowed by your organization)')}
-                    </span>
-                  )}
-                  {s.write && s.granted && (
-                    <Badge variant="destructive" className="ml-2">
-                      {t('mcp.consent.changesData', 'Changes data')}
-                    </Badge>
-                  )}
-                  {!s.granted && (
-                    <span className="sr-only">
-                      {' '}
-                      {t(
-                        'mcp.consent.notGranted',
-                        '(not granted: you do not have this access here)'
-                      )}
-                    </span>
-                  )}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <ConsentScopes
+            request={request}
+            wideRead={wideRead}
+            onWideRead={setWideRead}
+            disabled={deciding !== null}
+          />
           <p className="text-xs text-muted-foreground">
             {t(
               'mcp.consent.seesWhatYouSee',

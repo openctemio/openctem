@@ -158,6 +158,63 @@ describe('ConsentView', () => {
     expect(screen.queryByLabelText('Allow details and evidence of findings')).toBeNull()
   })
 
+  describe('"Read for you" beside narrower reading', () => {
+    const wide = {
+      scope: 'mcp:read',
+      title: 'Read for you',
+      write: false,
+      granted: true,
+      not_allowed: false,
+    }
+    const NAME = 'Read what you may read yourself, apart from administration and secrets'
+    const open = async (over: object) => {
+      fetchFn.mockImplementationOnce(
+        async () =>
+          new Response(JSON.stringify({ ...consent, scopes: [...consent.scopes, wide], ...over }), {
+            status: 200,
+          })
+      )
+      render(<ConsentView requestId={REQUEST_ID} />)
+      await screen.findByRole('button', { name: 'Allow' })
+    }
+    const sent = async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Allow' }))
+      await waitFor(() => expect(assign).toHaveBeenCalled())
+      const [, init] = fetchFn.mock.calls[1] as [string, RequestInit]
+      return init.body === undefined ? undefined : JSON.parse(String(init.body))
+    }
+
+    it('is the first line, starts ticked and says what taking it away means', async () => {
+      await open({ wide_read_available: true, wide_read: true })
+      const box = screen.getByRole('checkbox', { name: NAME })
+      expect(box).toBeChecked()
+      expect(box).toHaveAccessibleDescription(
+        'Without this, the application reads only the parts listed below.'
+      )
+      expect(screen.getAllByRole('listitem')[0]).toContainElement(box)
+      expect(await sent()).toEqual({ wide_read: true })
+    })
+
+    it('sends the answer when it is taken away', async () => {
+      await open({ wide_read_available: true, wide_read: true })
+      fireEvent.click(screen.getByRole('checkbox', { name: NAME }))
+      expect(await sent()).toEqual({ wide_read: false })
+    })
+
+    it('starts from the last answer', async () => {
+      await open({ wide_read_available: true, wide_read: false })
+      expect(screen.getByRole('checkbox', { name: NAME })).not.toBeChecked()
+      expect(await sent()).toEqual({ wide_read: false })
+    })
+
+    it('is a plain line when there is nothing to choose', async () => {
+      await open({ wide_read_available: false, wide_read: false })
+      expect(screen.getByText(NAME)).toBeInTheDocument()
+      expect(screen.queryByRole('checkbox', { name: NAME })).toBeNull()
+      expect(await sent()).toBeUndefined()
+    })
+  })
+
   it('sends no body when the option is left off', async () => {
     fetchFn.mockImplementationOnce(
       async () =>

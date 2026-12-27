@@ -27,7 +27,7 @@ import { getErrorMessage } from '@/lib/api/error-handler'
 import { formatDateSafe, formatRelative } from '@/lib/format-date'
 
 import { type McpConnection } from '../api/connections'
-import { useMcpLabels } from '../lib/use-mcp-labels'
+import { MCP_READ_SCOPE, useMcpLabels } from '../lib/use-mcp-labels'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useTranslation } from '@/context/i18n-provider'
 
@@ -79,7 +79,6 @@ export function ConnectionsList({
   emptyDescription,
 }: ConnectionsListProps) {
   const { t } = useTranslation()
-  const { scopeShort } = useMcpLabels()
   const [pending, setPending] = useState<McpConnection | null>(null)
   const [busy, setBusy] = useState(false)
   const [scoping, setScoping] = useState<string | null>(null)
@@ -285,13 +284,7 @@ export function ConnectionsList({
                   {c.user_name || c.user_email}
                 </p>
               )}
-              <div className="flex flex-wrap gap-1">
-                {c.scopes.map((s) => (
-                  <Badge key={s} variant="secondary" className="text-xs">
-                    {scopeShort(s)}
-                  </Badge>
-                ))}
-              </div>
+              <ScopeBadges scopes={c.scopes} />
               {comments(c)}
               <p className="text-muted-foreground text-xs">
                 {[
@@ -363,5 +356,37 @@ export function ConnectionsList({
         handleConfirm={() => confirm()}
       />
     </>
+  )
+}
+
+/**
+ * What the connection may do. "Read for you" covers the narrower reading, so
+ * those are left out beside it; without it the row says what it reads only.
+ */
+function ScopeBadges({ scopes }: { scopes: string[] }) {
+  const { t } = useTranslation()
+  const { scopeShort } = useMcpLabels()
+  const wide = scopes.includes(MCP_READ_SCOPE)
+  const reads = wide ? [MCP_READ_SCOPE] : scopes.filter((s) => s.endsWith('.read'))
+  const acts = scopes.filter((s) => s !== MCP_READ_SCOPE && !s.endsWith('.read'))
+  const badge = (s: string) => (
+    <Badge key={s} variant="secondary" className="text-xs">
+      {scopeShort(s)}
+    </Badge>
+  )
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      {reads.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1">
+          {!wide && (
+            <span className="text-muted-foreground text-xs">
+              {t('mcp.connections.readsOnly', 'Reads only:')}
+            </span>
+          )}
+          {reads.map(badge)}
+        </div>
+      )}
+      {acts.length > 0 && <div className="flex flex-wrap gap-1">{acts.map(badge)}</div>}
+    </div>
   )
 }

@@ -112,6 +112,8 @@ type AuthRequest struct {
 	FullData bool
 	// FindingDetails is the choice of the same name (Grant.FindingDetails).
 	FindingDetails time.Time
+	// WideRead is the choice of the same name (Grant.WideRead).
+	WideRead *bool
 	// Device flow only: the hashes of the device code (polled by the client)
 	// and of the user code (typed by the person), the polling interval, and
 	// the address and user agent the request came from.
@@ -155,6 +157,9 @@ type Grant struct {
 	// which the person let the connection read the details of findings; zero
 	// when they did not. The switch is checked on every request.
 	FindingDetails time.Time
+	// WideRead is what the person answered about "Read for you" when it was
+	// a choice; nil when it was not. Scopes says what the grant carries.
+	WideRead *bool
 	// Flow is how the grant was obtained (FlowCode or FlowDevice).
 	Flow Flow
 	// AskFirst is what the person decided about being asked before each
@@ -265,6 +270,7 @@ const (
 type Allowed struct {
 	FullData       bool
 	FindingDetails time.Time
+	WideRead       *bool
 }
 
 // Repository persists clients, authorization requests, grants and tokens.
@@ -300,6 +306,9 @@ type Repository interface {
 	// stays approved until RedeemRequest. The request is returned with every outcome. A code
 	// unknown, or issued to another client than clientID, is ErrNotFound.
 	PollDeviceCode(ctx context.Context, deviceCodeHash, clientID string, now time.Time) (*AuthRequest, DevicePoll, error)
+	// LastWideRead is the last answer of the person about "Read for you" for
+	// the application, over ended connections too; nil without one.
+	LastWideRead(ctx context.Context, tenantID, userID shared.ID, clientID string) (*bool, error)
 	// DenyRequest moves a pending request claimed by userID to denied.
 	DenyRequest(ctx context.Context, id, userID shared.ID, now time.Time) error
 	// GetApprovedCode returns the approved request holding codeHash while
