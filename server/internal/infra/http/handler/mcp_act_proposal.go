@@ -63,11 +63,11 @@ func (h *MCPHandler) askOnPage(r *http.Request, p *mcpoauthapp.Principal, a *act
 		return toolErrorResult(classifyMCPError(err))
 	}
 	text, _ := json.Marshal(map[string]any{
-		"status":             statusConfirmationRequired,
+		argStatus:            statusConfirmationRequired,
 		"confirmation_url":   pending.URL,
 		"confirmation_id":    pending.ID,
 		"expires_in_seconds": int(mcpoauth.ConfirmationTTL.Seconds()),
-		"next": "Ask the user to open confirmation_url and confirm. Then call " + a.Tool.Name +
+		answerNext: "Ask the user to open confirmation_url and confirm. Then call " + a.Tool.Name +
 			" again with the same arguments and confirmation_id. Nothing has changed yet.",
 	})
 	return toolResult(string(text), false)
