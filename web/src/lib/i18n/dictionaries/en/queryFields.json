@@ -131,6 +131,7 @@
   "queryFields.findings.state": "Open, fixed, dismissed (dispositioned), closed or all",
   "queryFields.findings.status": "Workflow status: new, confirmed, in progress (in_progress), resolved…",
   "queryFields.findings.tool_name": "Tool that reported it, e.g. nuclei",
+  "queryFields.findings.turn": "Who it waits for: check, fix, approver or platform",
   "queryFields.findings.updated_at": "When the record last changed",
   "queryFields.findings.validation": "Reproduced or not when checked by hand",
   "queryFields.findings.verification_state": "Retest result: verified, not_reproduced, held…",
