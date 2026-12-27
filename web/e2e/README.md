@@ -190,6 +190,7 @@ copy of the table (`merge=union` in `.gitattributes`).
 | `76-list-paging.spec.ts` | Every list opens its second and last page without an error |
 | `80-assistant-motion.spec.ts` | How the assistant's window opens and closes, frame by frame, at 1440px and 390px, in English and Vietnamese |
 | `77-assistant-window.spec.ts` | The assistant's button and window: ask, larger, no request before opening, clear of bars and pager |
+| `79-assistant-settings.spec.ts` | Settings of the assistant: it says that it is off, and a limit is saved and read back |
 | `77-scan-by-tag-or-filter.spec.ts` | A scan's targets by tag or filter: count, save, and the rule on the scan's page |
 | `sibling-holds-still.spec.ts` | Switching between the pages of a section moves nothing they share: title, main button, tabs, view switch, search row |
 | `news-holds-still.spec.ts` | A new record and larger numbers, arriving on an open page, move no title, button, tab, lead or search row |
