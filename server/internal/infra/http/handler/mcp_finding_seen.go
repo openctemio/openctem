@@ -40,9 +40,12 @@ const (
 	// is for what the tool adds.
 	maxSetBytes = mcpMaxResultBytes * 3 / 4
 
-	// Two of the texts of the evidence.
-	detailFieldCode   = "code"
-	detailFieldOutput = "output"
+	// Texts of the evidence that are named in more than one place.
+	detailFieldCode     = "code"
+	detailFieldOutput   = "output"
+	detailFieldPackage  = "package"
+	detailFieldRequest  = "request"
+	detailFieldResponse = "response"
 
 	seenFull    = "full"
 	seenLimited = "limited"
@@ -103,7 +106,7 @@ func (s findingSeen) leftOutNames() []string {
 		switch name {
 		case "advice", "closing_note":
 			name = string(findingdetails.PartDescription)
-		case "request", "response", detailFieldOutput, "package", detailFieldCode:
+		case detailFieldRequest, detailFieldResponse, detailFieldOutput, detailFieldPackage, detailFieldCode:
 			name = string(findingdetails.PartEvidence)
 		}
 		if !slices.Contains(out, name) {
@@ -416,8 +419,8 @@ func eachText(d findingdetails.Details, f func(name, s string) string) findingde
 	d.LeftOut = slices.Clone(d.LeftOut)
 	d.Description, d.Advice, d.ClosingNote = f("description", d.Description), f("advice", d.Advice), f("closing_note", d.ClosingNote)
 	if d.Evidence != nil {
-		e := findingdetails.Texts{Request: f("request", d.Evidence.Request), Response: f("response", d.Evidence.Response),
-			Output: f(detailFieldOutput, d.Evidence.Output), Package: f("package", d.Evidence.Package), Code: f(detailFieldCode, d.Evidence.Code)}
+		e := findingdetails.Texts{Request: f(detailFieldRequest, d.Evidence.Request), Response: f(detailFieldResponse, d.Evidence.Response),
+			Output: f(detailFieldOutput, d.Evidence.Output), Package: f(detailFieldPackage, d.Evidence.Package), Code: f(detailFieldCode, d.Evidence.Code)}
 		d.Evidence = &e
 		if e == (findingdetails.Texts{}) {
 			d.Evidence = nil

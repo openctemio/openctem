@@ -32,6 +32,8 @@ const (
 
 	// metaMore says beside a list that there is more than it holds.
 	metaMore = "more"
+	// metaTotal is how many there are.
+	metaTotal = "total"
 )
 
 // SetSavedViews enables list_saved_views and the view of list_findings.
@@ -79,7 +81,7 @@ func (h *MCPHandler) toolListSavedViews(ctx context.Context, tenantID string, _ 
 		}
 		rows = append(rows, row)
 	}
-	return untrustedResult(map[string]any{"views": rows}, map[string]any{"total": len(list), metaMore: len(list) > len(rows)}), nil
+	return untrustedResult(map[string]any{"views": rows}, map[string]any{metaTotal: len(list), metaMore: len(list) > len(rows)}), nil
 }
 
 func (h *MCPHandler) viewCaller(ctx context.Context, tenantID string) (savedviewapp.Caller, error) {
