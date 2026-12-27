@@ -193,10 +193,10 @@ that reached it), `out_count` (acted on, or would act on) and `skipped`, per
 reason (`condition_false`, `branch_not_taken`, `both_answers`, `no_change`, `no_subject`,
 `refused:not_authorized`, `refused:pentest_message` in a preview, and for a ticket step that filed nothing
 `held:below_threshold`, `held:daily_cap` or `held:waiting_status` (the connection's create policy; the last waits for its create-from status) or
-`held:finding_held` (the finding waits for verification)). The run view shows
+`held:finding_held` (the finding waits for verification)), and for a message `held:severity_off` (the channel does not want its severity). The run view shows
 such a step as Held with the reason, not as completed. Every notification and ticket step records a
 delivery in `automation_deliveries`: channel, target, mode, status
-(`simulated`, never sent; `sent`, `failed`, `held` by a create policy or because the finding waits for verification),
+(`simulated`, never sent; `sent`, `failed`, `held` by a create policy, because the finding waits for verification, or because the channel does not want the severity),
 attempts, external reference, and a payload limited to an allow-list
 (title, severity, subject, provider, project, issue type, repository, body
 length): never a body, headers or a secret.
