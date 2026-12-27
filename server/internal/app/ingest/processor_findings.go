@@ -1,10 +1,12 @@
 package ingest
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"sort"
 	"strconv"
 	"strings"
@@ -1783,6 +1785,71 @@ func (p *FindingProcessor) setFindingTypeAndSpecializedFields(f *vulnerability.F
 	case vulnerability.FindingTypeMisconfiguration:
 		p.setMisconfigFields(f, ctisFinding)
 	}
+	keepOtherDetails(f, findingType, ctisFinding)
+}
+
+// Metadata keys of a details block that belongs to another type than the
+// finding's own. The block never changes the type: the type decides the
+// practice, and with it the time to fix, the CI gate and the rules that apply.
+const (
+	metaReportedCompliance       = "reported_compliance"
+	metaReportedWeb3             = "reported_web3"
+	metaReportedMisconfiguration = "reported_misconfiguration"
+)
+
+// keepOtherDetails keeps the details blocks findingType has no columns for: a
+// weakness reported with the control it breaks, a misconfiguration with its
+// benchmark control, a vulnerability of a contract. A finding stored without
+// them gets them on its next sighting, which merges the metadata.
+func keepOtherDetails(f *vulnerability.Finding, findingType vulnerability.FindingType, ctisFinding *ctis.Finding) {
+	keep := func(own vulnerability.FindingType, key string, set bool, block any) {
+		if set && own != findingType {
+			keepDetail(f, key, block)
+		}
+	}
+	keep(vulnerability.FindingTypeCompliance, metaReportedCompliance, hasDetails(ctisFinding.Compliance), ctisFinding.Compliance)
+	keep(vulnerability.FindingTypeWeb3, metaReportedWeb3, hasDetails(ctisFinding.Web3), ctisFinding.Web3)
+	keep(vulnerability.FindingTypeMisconfiguration, metaReportedMisconfiguration, hasDetails(ctisFinding.Misconfiguration), ctisFinding.Misconfiguration)
+}
+
+// keepDetail stores one detail in the finding's metadata. NUL characters are
+// removed: PostgreSQL refuses them in jsonb, and the finding would be lost.
+func keepDetail(f *vulnerability.Finding, key string, detail any) {
+	data, err := json.Marshal(detail)
+	if err != nil {
+		return
+	}
+	if !bytes.Contains(data, []byte(`\u0000`)) {
+		f.SetMetadata(key, json.RawMessage(data))
+		return
+	}
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
+	var v any
+	if dec.Decode(&v) == nil {
+		f.SetMetadata(key, withoutNUL(v))
+	}
+}
+
+func withoutNUL(v any) any {
+	switch t := v.(type) {
+	case string:
+		return strings.ReplaceAll(t, "\x00", "")
+	case []any:
+		for i := range t {
+			t[i] = withoutNUL(t[i])
+		}
+	case map[string]any: // the keys are the format's own
+		for k := range t {
+			t[k] = withoutNUL(t[k])
+		}
+	}
+	return v
+}
+
+// hasDetails reports whether a details block carries any value.
+func hasDetails[T any](block *T) bool {
+	return block != nil && !reflect.ValueOf(*block).IsZero()
 }
 
 // secretSnippetPlaceholder is what a secret finding shows when its match
@@ -2030,6 +2097,22 @@ func (p *FindingProcessor) setWeb3Fields(f *vulnerability.Finding, ctisFinding *
 			f.SetMetadata("web3_reentrancy", json.RawMessage(data))
 		}
 	}
+	if ctisFinding.Web3.OracleManipulation != nil {
+		keepDetail(f, "web3_oracle_manipulation", ctisFinding.Web3.OracleManipulation)
+	}
+	if ctisFinding.Web3.FlashLoan != nil {
+		keepDetail(f, "web3_flash_loan", ctisFinding.Web3.FlashLoan)
+	}
+	if ctisFinding.Web3.POC != nil {
+		keepDetail(f, "web3_poc", ctisFinding.Web3.POC)
+	}
+	if ctisFinding.Web3.VulnerabilityClass != "" {
+		keepDetail(f, "web3_vulnerability_class", ctisFinding.Web3.VulnerabilityClass)
+	}
+	// What the tool said, never a decision of the platform.
+	if ctisFinding.Web3.IsFalsePositive {
+		f.SetMetadata("web3_reported_false_positive", true)
+	}
 }
 
 // setMisconfigFields sets misconfiguration-specific fields on a finding.
@@ -2062,6 +2145,17 @@ func (p *FindingProcessor) setMisconfigFields(f *vulnerability.Finding, ctisFind
 	}
 	if ctisFinding.Misconfiguration.Cause != "" {
 		f.SetMisconfigCause(ctisFinding.Misconfiguration.Cause)
+	}
+	// No column of their own: kept in metadata.
+	for key, v := range map[string]string{
+		"misconfig_provider":  ctisFinding.Misconfiguration.Provider,
+		"misconfig_service":   ctisFinding.Misconfiguration.Service,
+		"misconfig_namespace": ctisFinding.Misconfiguration.Namespace,
+		"misconfig_query":     ctisFinding.Misconfiguration.Query,
+	} {
+		if v != "" {
+			keepDetail(f, key, v)
+		}
 	}
 }
 

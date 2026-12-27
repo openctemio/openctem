@@ -219,6 +219,13 @@ Typed members that replaced properties:
 - Removed (receiver-derived or gone from the format): impact, likelihood,
   business impact, the remediation context (merged into `remediation`),
   web3 as a finding type, `asset_value`/`asset_type` on a finding.
+- A `web3`, `misconfiguration` or `compliance` block that does not match the
+  finding's type is kept whole in the finding's metadata (`reported_web3`,
+  `reported_misconfiguration`, `reported_compliance`). It never changes the
+  type, so the practice, deadline, priority and gates of the finding stay as
+  they are. A stored finding gets the block when it is reported again. The
+  metadata is read with the finding; exports and the tools for AI
+  applications leave it out.
 
 ## Stored data
 
