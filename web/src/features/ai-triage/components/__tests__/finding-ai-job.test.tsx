@@ -5,14 +5,17 @@ import userEvent from '@testing-library/user-event'
 let latest: Record<string, unknown> | null = null
 const mutate = vi.fn()
 const del = vi.fn()
+let inCheck: Record<string, unknown> | undefined
+let mayOpenWork = true
 
 vi.mock('@/features/ai-triage/api', () => ({
   useTriageResult: () => ({ data: latest, mutate }),
 }))
 vi.mock('@/hooks/use-websocket', () => ({ useTriageChannel: () => ({ isSubscribed: true }) }))
+vi.mock('../../hooks/use-finding-in-check', () => ({ useFindingInCheck: () => inCheck }))
 vi.mock('@/lib/api/client', () => ({ del: (...a: unknown[]) => del(...a) }))
 vi.mock('@/context/permission-provider', () => ({
-  usePermissionsSafe: () => ({ hasPermission: () => true }),
+  usePermissionsSafe: () => ({ hasPermission: (p: string) => mayOpenWork || p !== 'ai_triage:read' }),
 }))
 
 const { FindingAiJob } = await import('../finding-ai-job')
@@ -29,6 +32,8 @@ describe('FindingAiJob', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     latest = null
+    inCheck = undefined
+    mayOpenWork = true
   })
 
   it('shows nothing without a run that waits or runs', () => {
@@ -83,5 +88,40 @@ describe('FindingAiJob', () => {
     render(<FindingAiJob findingId="f1" />)
     expect(screen.getByText('Working')).toBeVisible()
     expect(screen.queryByRole('button', { name: 'Take back' })).toBeNull()
+  })
+
+  it.each([
+    [{ state: 'waiting' }, 'Waiting its turn', ''],
+    [{ state: 'working' }, 'Working', ''],
+    [{ state: 'on_hold', reason: 'person' }, 'On hold', 'AI work is paused.'],
+    [{ state: 'on_hold', reason: 'budget' }, 'On hold', 'The tokens for this month are used up.'],
+    [{ state: 'on_hold', reason: 'model_away' }, 'On hold', 'The AI model does not answer.'],
+  ])('says where it stands inside a large work (%o)', (at, word, why) => {
+    inCheck = { at_it: false, ...at }
+    render(<FindingAiJob findingId="f1" />)
+    expect(screen.getByText(word)).toBeVisible()
+    if (why) expect(screen.getByText(why)).toBeVisible()
+    expect(screen.getByText('Part of a large AI work.')).toBeVisible()
+    expect(screen.queryByRole('link')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Take back' })).toBeNull()
+  })
+
+  it('links the large work only for who may open it', () => {
+    inCheck = { at_it: false, state: 'waiting', check_id: 'c1' }
+    const view = render(<FindingAiJob findingId="f1" />)
+    expect(screen.getByRole('link', { name: 'Open the work' })).toHaveAttribute(
+      'href',
+      '/ai-work/c1'
+    )
+    view.unmount()
+    mayOpenWork = false
+    render(<FindingAiJob findingId="f1" />)
+    expect(screen.queryByRole('link')).toBeNull()
+  })
+
+  it('is not inside a large work when the server names no state', () => {
+    inCheck = { at_it: false }
+    const { container } = render(<FindingAiJob findingId="f1" />)
+    expect(container).toBeEmptyDOMElement()
   })
 })

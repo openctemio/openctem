@@ -98,6 +98,10 @@ const POLLING_BASELINE: Record<string, number> = {
   // first page is read once a minute, only while the panel is open, the tab is
   // visible and no event made it read; a refused answer ends it.
   'features/findings/hooks/use-finding-activity-feed.ts': 1,
+  // One finding inside a large AI work: the work sends no event for a finding it
+  // has not asked yet, so it is read every 30 s, only while such a work is to
+  // ask about the finding.
+  'features/ai-triage/hooks/use-finding-in-check.ts': 1,
   // Data freshness is judged by a server check every 10 minutes that no event
   // announces: an open page asks again every 5 minutes, one shared request.
   'console/features/admin-console/components/feed-freshness-banner.tsx': 1,
