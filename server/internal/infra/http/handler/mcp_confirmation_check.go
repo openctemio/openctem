@@ -32,10 +32,7 @@ type ConfirmationCheck func(ctx context.Context, tenantID, tool string, shown ma
 func (h *MCPHandler) ConfirmationChanged(ctx context.Context, tenantID, tool string, shown map[string]any) (*ConfirmationChange, error) {
 	for i := range h.tools {
 		if t := &h.tools[i]; t.Name == tool {
-			if t.changed == nil {
-				return nil, nil //nolint:nilnil // nothing to compare
-			}
-			return t.changed(ctx, tenantID, shown)
+			return t.actChange(ctx, tenantID, shown)
 		}
 	}
 	return nil, fmt.Errorf("%w: no such tool", shared.ErrNotFound)
@@ -102,7 +99,7 @@ func (h *MCPHandler) stillAsShown(ctx context.Context, p *mcpoauthapp.Principal,
 	if err != nil {
 		return err
 	}
-	c, err := tool.changed(ctx, p.TenantID, v.SummaryParams)
+	c, err := tool.actChange(ctx, p.TenantID, v.SummaryParams)
 	if err != nil || c == nil {
 		return err
 	}

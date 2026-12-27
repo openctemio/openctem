@@ -3,7 +3,6 @@ package handler
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -13,7 +12,6 @@ import (
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/brand"
-	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -280,41 +278,16 @@ func (h *MCPHandler) confirmAct(r *http.Request, p *mcpoauthapp.Principal, tool 
 	if h.confirmer == nil || tool.prepare == nil {
 		return toolErrorResult(mcpError{Code: mcpErrPermissionDenied, Message: "this change needs the user's confirmation, which is not available here; do it in " + brand.Name() + "."}), nil, true
 	}
-	digest := mcpoauthapp.ArgsDigest(tool.Name, args)
 	if id, _ := args["confirmation_id"].(string); id != "" {
-		if err := h.confirmer.UseConfirmation(ctx, p, id, tool.Name, digest); err != nil {
-			if errors.Is(err, mcpoauth.ErrConfirmationRequired) {
-				return toolErrorResult(mcpError{Code: "not_confirmed", Message: "the confirmation is missing, refused, expired, already used, or for " +
-					"other arguments. Call again without confirmation_id to get a new confirmation link."}), nil, true
-			}
-			h.logger.Warn("mcp confirmation use failed", "error", logger.SanitizeError(err))
-			return toolErrorResult(classifyMCPError(err)), nil, true
-		}
-		if err := h.stillAsShown(ctx, p, tool, id); err != nil {
-			h.actStopped(r, p, id, err)
-			return toolErrorResult(classifyMCPError(err)), nil, true
+		if refused := h.takeConfirmed(r, p, tool, mcpoauthapp.ArgsDigest(tool.Name, args), id); refused != nil {
+			return refused, nil, true
 		}
 		return nil, canonical, false
 	}
-	summary, msg, err := tool.prepare(ctx, tenantID, canonical)
+	proposal, err := h.prepareAct(ctx, tenantID, tool, args, canonical)
 	if err != nil {
 		h.logger.Warn("mcp write tool prepare failed", "tool", tool.Name, "error", logger.SanitizeError(err))
 		return toolErrorResult(classifyMCPError(err)), nil, true
 	}
-	pending, err := h.confirmer.RequestConfirmationWith(ctx, p, tool.Name, digest, summary, msg, mcpoauthapp.Actor{
-		IP: auditClientIP(r), UserAgent: r.UserAgent(), RequestID: middleware.GetRequestID(r.Context()),
-	})
-	if err != nil {
-		h.logger.Warn("mcp confirmation request failed", "error", logger.SanitizeError(err))
-		return toolErrorResult(classifyMCPError(err)), nil, true
-	}
-	text, _ := json.Marshal(map[string]any{
-		"status":             statusConfirmationRequired,
-		"confirmation_url":   pending.URL,
-		"confirmation_id":    pending.ID,
-		"expires_in_seconds": int(mcpoauth.ConfirmationTTL.Seconds()),
-		"next": "Ask the user to open confirmation_url and confirm. Then call " + tool.Name +
-			" again with the same arguments and confirmation_id. Nothing has changed yet.",
-	})
-	return toolResult(string(text), false), nil, true
+	return h.askOnPage(r, p, proposal), nil, true
 }
