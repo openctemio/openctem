@@ -19,10 +19,17 @@ vi.mock('@/lib/api/client', () => ({
   get: (...a: unknown[]) => get(...a),
   post: (...a: unknown[]) => post(...a),
 }))
-vi.mock('@/hooks/use-websocket', () => ({ useTriageChannel: () => ({ isSubscribed: false }) }))
+const listen = vi.fn()
+let aiModule = true
+vi.mock('@/hooks/use-websocket', () => ({
+  useTriageChannel: () => {
+    listen()
+    return { isSubscribed: false }
+  },
+}))
 vi.mock('@/features/integrations/api/use-tenant-modules', () => ({
   useHasModule: () => ({ hasModule: true, isLoading: false }),
-  useModuleEnabled: () => true,
+  useModuleEnabled: () => aiModule,
 }))
 vi.mock('@/context/tenant-provider', () => ({
   useTenant: () => ({ currentTenant: { id: 't1', slug: 'acme', role: 'member' } }),
@@ -201,5 +208,19 @@ describe('Overview AI analysis', () => {
       expect(await screen.findByText(answer)).toBeVisible()
       expect(screen.queryByText(/failed/)).toBeNull()
     })
+  })
+})
+
+describe('OverviewTab without the AI triage module', () => {
+  it('follows no AI run', () => {
+    listen.mockClear()
+    aiModule = false
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <OverviewTab finding={finding()} />
+      </SWRConfig>
+    )
+    expect(listen).not.toHaveBeenCalled()
+    aiModule = true
   })
 })

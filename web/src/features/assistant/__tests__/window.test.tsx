@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 
 // The assistant's window and its button in the shell
 // (server/docs/specs/in-product-assistant.md, R17, R21, R29).
@@ -145,6 +146,60 @@ describe('assistant window', () => {
     expect(box(again).value).toBe('half a questi')
     fireEvent.click(within(again).getByRole('button', { name: 'Close' }))
     expect(await screen.findByRole('button', { name: 'Ask' })).toBeTruthy()
+  })
+
+  it('its label stays away when it closes, until the button is reached again', async () => {
+    const user = userEvent.setup()
+    render(<Shell />)
+    fireEvent.keyDown(box(await openWindow()), { key: 'Escape' })
+    const button = screen.getByRole('button', { name: 'Ask' })
+    expect(document.activeElement).toBe(button)
+    await act(() => new Promise((done) => setTimeout(done, 20)))
+    expect(screen.queryByRole('tooltip')).toBeNull()
+
+    await user.tab({ shift: true })
+    await user.tab()
+    expect(document.activeElement).toBe(button)
+    expect((await screen.findByRole('tooltip')).textContent).toBe('Ask')
+  })
+
+  describe('while it closes', () => {
+    /** The motion on its way out; it ends when the test says so. */
+    let end = () => {}
+    beforeEach(() => {
+      const finished = new Promise<void>((done) => (end = done))
+      HTMLElement.prototype.getAnimations = () => [{ finished }] as unknown as Animation[]
+    })
+    afterEach(() => {
+      Reflect.deleteProperty(HTMLElement.prototype, 'getAnimations')
+    })
+    const leaving = () => document.querySelector<HTMLElement>('[data-slot="assistant-window"]')
+
+    it('stays to be seen but takes no press and no focus, then it is gone', async () => {
+      render(<Shell />)
+      const w = await openWindow()
+      fireEvent.keyDown(box(w), { key: 'Escape' })
+      expect(leaving()).toBe(w)
+      expect(w.dataset.state).toBe('closed')
+      expect(w.hasAttribute('inert')).toBe(true)
+      expect(theWindow()).toBeNull()
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Ask' }))
+      await act(async () => end())
+      expect(leaving()).toBeNull()
+    })
+
+    it('comes back as the same window, with the text being typed', async () => {
+      render(<Shell />)
+      const w = await openWindow()
+      fireEvent.change(box(w), { target: { value: 'half a questi' } })
+      fireEvent.keyDown(box(w), { key: 'Escape' })
+      fireEvent.click(screen.getByRole('button', { name: 'Ask' }))
+      await act(async () => end())
+      expect(theWindow()).toBe(w)
+      expect(w.hasAttribute('inert')).toBe(false)
+      expect(box(w).value).toBe('half a questi')
+      expect(document.activeElement).toBe(box(w))
+    })
   })
 
   it('says on the button when the question got no answer', async () => {

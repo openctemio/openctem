@@ -137,7 +137,7 @@ sequenceDiagram
   S->>S: findingRepo.GetByID(tenant, id), checkEgress (aipolicy),<br/>refuseUnrequested (bug bounty needs a person)
   S->>DB: nothing changed since the last result: 200 with it, end
   S->>DB: join the finding's live run, or add a waiting row (429 past the limits)
-  S-->>H: 202 run id, place in line, WebSocket triage_pending, activity, audit
+  S-->>H: 202 run id, place in line, WebSocket ai.changed, activity, audit
   W->>W: llm.Reserve: a place at the model, else nothing is claimed
   W->>DB: Claim: the run whose turn it is, FOR UPDATE SKIP LOCKED
   W->>W: rights of everybody who asked; nobody left: requester_gone
@@ -371,6 +371,14 @@ claims a run, so nothing is claimed that cannot be sent.
 - **Upgrade**: rows that waited before the queue are taken up once. A task the
   older version left in the job queue only wakes the worker; the row decides.
 
+### What a finding's page is told
+
+The channel `triage:{finding}` carries one message, `{"type":"ai.changed","id":"<finding>"}`,
+when a run is queued, begins, ends, is taken back, goes back to the queue or is
+taken from a dead worker. It has no state, model or error: the page reads
+`GET /findings/{id}/ai-triage`, which checks the reader's rights at that moment.
+While a run is open the page also reads every 30 seconds.
+
 ## What becomes of a question
 
 Spec: [ai-question-results.md](../specs/ai-question-results.md).
@@ -381,6 +389,10 @@ Spec: [ai-question-results.md](../specs/ai-question-results.md).
   cost needs `ai_triage:read`.
 - **Whose AI**: the person who asked first is responsible for the run. The answer
   (`given_by`), the list and the audit entry name them. An AI is never an assignee.
+- **What it was made with**: just before each call the run keeps that person and their name
+  (`giver_id`, `giver_name`) and the settings of the question (`metadata.settings`). Cannot
+  be stored: nothing is sent. The name outlives the account and is replaced when the person
+  is erased ([ai-answer-settings.md](../specs/ai-answer-settings.md)).
 - **One state**: where a finding stands with the AI is decided in one piece of SQL
   (`aiAnswerState`), for the finding, the list and the notice.
 - **One's own questions**: `GET /findings/ai-triage/requests`, the last 30 days, only
