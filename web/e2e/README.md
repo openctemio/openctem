@@ -143,6 +143,7 @@ copy of the table (`merge=union` in `.gitattributes`).
 | `57-invitation-accept.spec.ts` | Accept lands in the joined organization (own one, none, 390px); accepted link offers Open |
 | `58-phone-bar.spec.ts` | Phone bar and drawer: sizes, order and contrast |
 | `58-sign-in-journeys.spec.ts` | Sign-in journeys: method x rule x first-time/returning, while signed in; no logout loop, every stop explained (known failures in `sign-in-journeys.known-failures.txt`) |
+| `sign-in-keeps-typing.spec.ts` | A refused sign-in keeps the focus and selects the password: typing on loses no letter, Enter pressed three times sends one request |
 | `59-table-sticky-header.spec.ts` | Every shared table keeps its column header in view |
 | `60-popup-edge-gutter.spec.ts` | /findings popups at 375-1440px: 16px gutter, by trigger; header More = sheet below 768px |
 | `61-picker-touch-keyboard.spec.ts` | A picker does not open the on-screen keyboard by itself |
@@ -190,6 +191,7 @@ copy of the table (`merge=union` in `.gitattributes`).
 | `76-list-paging.spec.ts` | Every list opens its second and last page without an error |
 | `80-assistant-motion.spec.ts` | How the assistant's window opens and closes, frame by frame, at 1440px and 390px, in English and Vietnamese |
 | `77-assistant-window.spec.ts` | The assistant's button and window: ask, larger, no request before opening, clear of bars and pager |
+| `79-assistant-settings.spec.ts` | Settings of the assistant: it says that it is off, and a limit is saved and read back |
 | `77-scan-by-tag-or-filter.spec.ts` | A scan's targets by tag or filter: count, save, and the rule on the scan's page |
 | `sibling-holds-still.spec.ts` | Switching between the pages of a section moves nothing they share: title, main button, tabs, view switch, search row |
 | `news-holds-still.spec.ts` | A new record and larger numbers, arriving on an open page, move no title, button, tab, lead or search row |
