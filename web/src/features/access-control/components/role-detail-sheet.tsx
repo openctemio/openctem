@@ -5,7 +5,7 @@ import Link from '@/components/link'
 import { del, patch } from '@/lib/api/client'
 import { tenantEndpoints } from '@/lib/api/endpoints'
 import { useTenant } from '@/context/tenant-provider'
-import { useMembers } from '@/features/organization'
+import { useMembers, type MemberRole } from '@/features/organization'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { RoleRiskBadge, RoleSummaryLine } from './role-risk'
@@ -53,6 +53,7 @@ import {
   DetailStatGrid,
   DetailTabs,
   EmptyState,
+  ErrorState,
   type DetailMenuItem,
   type DetailTab,
 } from '@/features/shared'
@@ -139,6 +140,7 @@ export function RoleDetailSheet({
   const {
     members: roleMembers,
     isLoading: isLoadingMembers,
+    error: membersError,
     mutate: mutateMembers,
   } = useRoleMembers(role?.id || null)
   // People holding the role only through a team: not on the member list, but
@@ -161,9 +163,19 @@ export function RoleDetailSheet({
   const { t } = useTranslation()
   const { currentTenant } = useTenant()
   const isTeamRole = !!role && role.is_system && TEAM_ROLE_SLUGS.includes(role.slug)
-  // Only taking a team role away needs the person's membership.
-  const { members: tenantMembers } = useMembers(isTeamRole ? currentTenant?.slug : undefined)
   const demoteTo = role && isTeamRole ? TEAM_ROLE_DEMOTION[role.slug] : undefined
+  // Taking a team role away goes through the person's membership, so it waits
+  // for the memberships with this role. Nothing else here needs them.
+  const {
+    members: memberships,
+    isLoading: isLoadingMemberships,
+    error: membershipsError,
+    mutate: reloadMemberships,
+  } = useMembers(demoteTo ? currentTenant?.slug : undefined, {
+    role: role?.slug as MemberRole | undefined,
+    status: 'current',
+    limit: 500,
+  })
   const demoteLabel =
     demoteTo === 'member'
       ? t('org.role.member', 'Member')
@@ -213,10 +225,10 @@ export function RoleDetailSheet({
         // is retried, instead of failing with a bare 403.
         if (isTeamRole) {
           // A team role changes through the membership, not the roles API.
-          const membership = tenantMembers.find((m) => m.user_id === member.user_id)
+          const membership = memberships.find((m) => m.user_id === member.user_id)
           if (!demoteTo || !currentTenant?.slug || !membership) {
             throw new Error(
-              t('org.roles.teamRoleUnavailable', 'This team role cannot be changed here')
+              t('org.roles.changeOnMembersPage', 'Change this role on the Members page')
             )
           }
           await patch(tenantEndpoints.updateMember(currentTenant.slug, membership.id), {
@@ -238,6 +250,7 @@ export function RoleDetailSheet({
         )
         setPendingRemove(null)
         mutateMembers()
+        if (isTeamRole) reloadMemberships()
       } catch (error) {
         toast.error(
           t('org.roleDetail.removeFailed', 'Could not remove member: {error}', {
@@ -251,8 +264,30 @@ export function RoleDetailSheet({
         setRemovingMemberId(null)
       }
     },
-    [role, mutateMembers, isTeamRole, demoteTo, demoteLabel, tenantMembers, currentTenant, t]
+    [
+      role,
+      mutateMembers,
+      reloadMemberships,
+      isTeamRole,
+      demoteTo,
+      demoteLabel,
+      memberships,
+      currentTenant,
+      t,
+    ]
   )
+
+  // Why the action of a row cannot run yet, if so.
+  const removeBlocked = (member: RoleMember): string | undefined => {
+    if (removingMemberId === member.id) return t('org.roleDetail.removing', 'Removing...')
+    if (!isTeamRole) return undefined
+    if (isLoadingMemberships) return t('org.roleDetail.membersLoading', 'Loading members…')
+    if (membershipsError) return t('org.roleAddMember.loadFailed', 'Could not load members')
+    if (!memberships.some((m) => m.user_id === member.user_id)) {
+      return t('org.roles.changeOnMembersPage', 'Change this role on the Members page')
+    }
+    return undefined
+  }
 
   // Group permissions by module
   const groupedPermissions = useMemo(() => {
@@ -369,7 +404,9 @@ export function RoleDetailSheet({
       label: (
         <>
           {t('org.roleDetail.tabMembers', 'Members')}
-          {!isLoadingMembers && <TabsCount value={roleMembers.length + teamOnlyMembers} />}
+          {!isLoadingMembers && !membersError && (
+            <TabsCount value={roleMembers.length + teamOnlyMembers} />
+          )}
         </>
       ),
     },
@@ -607,7 +644,9 @@ export function RoleDetailSheet({
         {activeTab === 'members' && (
           <DetailSection
             title={t('org.roleDetail.membersTitle', 'Members')}
-            count={isLoadingMembers ? undefined : roleMembers.length + teamOnlyMembers}
+            count={
+              isLoadingMembers || membersError ? undefined : roleMembers.length + teamOnlyMembers
+            }
             actions={
               isTeamRole ? undefined : (
                 <Button size="sm" onClick={() => setAddMemberDialogOpen(true)}>
@@ -653,6 +692,12 @@ export function RoleDetailSheet({
                   <Skeleton key={i} className="h-14 w-full" />
                 ))}
               </div>
+            ) : membersError ? (
+              <ErrorState
+                title={t('org.roleDetail.membersTitle', 'Members')}
+                error={membersError}
+                onRetry={() => mutateMembers()}
+              />
             ) : filteredMembers.length === 0 ? (
               <EmptyState
                 icon={Users}
@@ -707,10 +752,7 @@ export function RoleDetailSheet({
                                 : t('org.roleDetail.removeFromRole', 'Remove from role'),
                               icon: UserMinus,
                               destructive: true,
-                              disabledReason:
-                                removingMemberId === member.id
-                                  ? t('org.roleDetail.removing', 'Removing...')
-                                  : undefined,
+                              disabledReason: removeBlocked(member),
                               onSelect: () => setPendingRemove(member),
                             },
                           ]}
@@ -736,6 +778,14 @@ export function RoleDetailSheet({
                   )
                 })}
               </ul>
+            )}
+            {/* Below the list: it comes later and must not move the rows. */}
+            {membershipsError && !membersError && (
+              <ErrorState
+                title={t('org.roleDetail.membersTitle', 'Members')}
+                error={membershipsError}
+                onRetry={() => reloadMemberships()}
+              />
             )}
           </DetailSection>
         )}
