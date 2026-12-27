@@ -414,6 +414,47 @@ func TestMCP_AFixIsConfirmedOnlyAsShown(t *testing.T) {
 	}
 }
 
+// A campaign's client writes for the client also without saying so. Through an
+// application that is never silent, whatever the connection may do at once.
+func TestMCP_ACommentForTheClientIsNeverSilent(t *testing.T) {
+	r := newMCPRequestRig(t)
+	p := r.person(r.tenantA, r.slugA, "fixer", workScopes...)
+	role := func(role string) {
+		r.exec(`INSERT INTO pentest_campaign_members (tenant_id, campaign_id, user_id, role) VALUES ($1, $2, $3, $4)
+			ON CONFLICT (campaign_id, user_id) DO UPDATE SET role = EXCLUDED.role`, r.tenantA.String(), r.campaign, p.id.String(), role)
+	}
+	stored := func() string {
+		return r.one(`SELECT COALESCE(string_agg(visibility, ',' ORDER BY created_at), '') FROM finding_comments WHERE finding_id = $1`, r.pentest)
+	}
+	args := map[string]any{"finding_id": r.pentest, "content": "seen"}
+	toClient := map[string]any{"finding_id": r.pentest, "content": "seen", "visibility": "client"}
+
+	role("client")
+	if out := r.act(p, "add_finding_comment", args); !strings.Contains(out, "visibility client") || stored() != "" {
+		t.Fatalf("not said, as the client: %.600s; stored %q", out, stored())
+	}
+	if out := r.act(p, "add_finding_comment", toClient); !strings.Contains(out, "confirmation_required") || stored() != "" {
+		t.Fatalf("said, as the client: %.600s; stored %q", out, stored())
+	}
+	if out := r.confirmed(p, "add_finding_comment", toClient); !strings.Contains(out, `"status":"done"`) || stored() != "client" {
+		t.Errorf("confirmed: %.600s; stored %q", out, stored())
+	}
+	role("tester")
+	if out := r.act(p, "add_finding_comment", args); !strings.Contains(out, `"status":"done"`) || stored() != "client,team" {
+		t.Errorf("a team comment: %.600s; stored %q", out, stored())
+	}
+	// Confirmed for the team, and then the person's role changed.
+	r.setActs("ask_all", `{}`)
+	id := confirmationID(r.act(p, "add_finding_comment", args))
+	if code, body := r.decide(p, id, "approve"); code >= 300 {
+		t.Fatalf("confirm: %d %s", code, body)
+	}
+	role("client")
+	if out := r.act(p, "add_finding_comment", withConfirmation(args, id)); !strings.Contains(out, "visibility client") || stored() != "client,team" {
+		t.Errorf("the role changed after confirming: %.600s; stored %q", out, stored())
+	}
+}
+
 func TestMCP_TheOrganizationDecidesWhenAIAsks(t *testing.T) {
 	r := newMCPRequestRig(t)
 	p := r.person(r.tenantA, r.slugA, "fixer", workScopes...)

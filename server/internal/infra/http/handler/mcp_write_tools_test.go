@@ -46,6 +46,7 @@ type fakeCommenter struct {
 	added []finding.AddFindingCommentInput
 	// pentest and visErr drive CommentVisibilityFor.
 	pentest bool
+	client  bool // the caller is the campaign's client
 	visErr  error
 }
 
@@ -53,7 +54,11 @@ func (f *fakeCommenter) CommentVisibilityFor(_ context.Context, _, _, _ string, 
 	if f.visErr != nil {
 		return f.pentest, "", f.visErr
 	}
-	if requested == "client" {
+	// As pentestViewer.commentVisibility: a client's comment is the client's.
+	if f.client && requested == "team" {
+		return f.pentest, "", shared.ErrValidation
+	}
+	if f.client || requested == "client" {
 		return f.pentest, vulnerability.CommentVisibilityClient, nil
 	}
 	return f.pentest, vulnerability.CommentVisibilityTeam, nil
@@ -246,9 +251,17 @@ func TestAddFindingComment_PentestVisibility(t *testing.T) {
 		t.Fatalf("approved team comment: %v %s", isErr, text)
 	}
 	got := comments.added[0]
-	if got.Visibility != "" || got.Source != "mcp" || got.ActingUserID != wtUser || got.IsAdmin {
+	if got.Visibility != "team" || got.Source != "mcp" || got.ActingUserID != wtUser || got.IsAdmin {
 		t.Fatalf("comment written as %+v", got)
 	}
+
+	// Confirmed as a team comment, and then the caller became the client.
+	conf.approved["c1"] = mcpoauthapp.ArgsDigest("add_finding_comment", team)
+	comments.client = true
+	if text, isErr := call(`{"finding_id":"` + wtFinding + `","content":"triage note","confirmation_id":"c1"}`); !isErr || len(comments.added) != 1 {
+		t.Fatalf("a team confirmation wrote for the client: %v %s", isErr, text)
+	}
+	comments.client = false
 
 	// A role that may not share with the client (tester): refused before a
 	// confirmation is created.

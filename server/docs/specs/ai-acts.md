@@ -41,7 +41,9 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
 - **R9.** It never closes a finding. The finding stays open as "fix applied" until a check or a person confirms the fix.
 - **R10.** `withdraw_request` withdraws a pending request. One filed by this same application runs at once. One the person filed
   in the console, or through another application, asks first.
-- **R11.** A comment runs at once. One that a pentest campaign's client will read asks first.
+- **R11.** A comment runs at once. One that a pentest campaign's client will read asks first. Who reads it is decided from the
+  person's role in the campaign at that moment, not only from what the application sent: where the client would read a comment and
+  the application did not say so, it is refused with that reason, also when the role changed after the person confirmed.
 - **R11a.** A person decides for each application they connected whether it asks before each comment, in both directions, on their
   page "Connected applications". Nobody else can change it, and an AI cannot either. Allowing it to comment without asking needs the
   same recent sign-in as connecting an application; asking again needs none. It is audited and holds from the next call. What the
@@ -86,6 +88,9 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
 7. **New permission** (R5): given one without a kind, then the build fails and names the file.
 8. **Existing connections** (R11): given one made before this change, then its comments go on asking until its person allows it once.
 
+8a. **The client reads it** (R11): given a person who is the client of a campaign and a connection that comments at once, when the
+   application comments without naming who reads it, then nothing is written and the answer says that the client would read it. Named,
+   it asks first. A comment confirmed for the team is not written when the person has become the client since.
 9. **One application asks** (R11a, R11c): given a connection that comments at once, when its person switches "Ask before each comment"
    on, then the next comment and the next withdrawal return a page to confirm and nothing is written. Switched off, a comment is
    written at once, also on a connection made before this change. A comment that a pentest client reads still asks.
@@ -129,6 +134,7 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
 | 3b | `TestMCP_AFixIsConfirmedOnlyAsShown` |
 | R16 | `TestAIUseCasesSayWhatFollows` |
 | 4, 5, 8 | `TestMCP_TheOrganizationDecidesWhenAIAsks` |
+| 8a | `TestMCP_ACommentForTheClientIsNeverSilent`, `TestAddFindingComment_PentestVisibility` |
 | 9, 10, 11 | `TestMCP_APersonDecidesWhenAnApplicationAsks`, `TestAskFirstIsForThePersonOfTheConnection` |
 | 6 | `TestDecide`, `TestMCP_TheChoiceIsForAdministrators` |
 | 7 | `TestEveryPermissionHasOneGroup`, `TestEveryChangeCanBeAsked` |

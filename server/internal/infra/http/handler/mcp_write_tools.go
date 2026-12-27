@@ -79,7 +79,8 @@ func (h *MCPHandler) buildWriteTools() []mcpTool {
 		Name: "add_finding_comment",
 		Description: "Add an internal comment to a finding (visible to the organization's members, never sent to " +
 			"integrations). On a pentest finding the comment is team-only unless visibility is \"client\", which only " +
-			"the campaign lead or a reviewer may set; the client then reads it, so the user confirms it first.",
+			"the campaign lead or a reviewer may set; the client then reads it, so the user confirms it first. A user who is " +
+			"the campaign's client writes for the client only, so set \"client\" for them.",
 		InputSchema: json.RawMessage(`{"type":"object","properties":{` +
 			`"finding_id":{"type":"string","description":"finding UUID"},` +
 			`"content":{"type":"string","description":"comment text (plain text, at most 4000 characters)"},` +
@@ -126,10 +127,28 @@ func parseAddCommentArgs(raw json.RawMessage) (addCommentArgs, error) {
 	return a, nil
 }
 
+// commentVisibility is who will read the comment. The caller's role in the
+// campaign can make it the client's where the application did not say so; then
+// it is refused, so nobody writes to a client without having asked for it.
+func (h *MCPHandler) commentVisibility(ctx context.Context, tenantID string, a addCommentArgs) (pentestFinding bool, vis vulnerability.CommentVisibility, err error) {
+	pentestFinding, vis, err = h.comments.CommentVisibilityFor(ctx, tenantID, a.FindingID, actingUser(ctx), false, a.Visibility)
+	if errors.Is(err, shared.ErrForbidden) || errors.Is(err, shared.ErrValidation) {
+		return pentestFinding, "", toolInputError{commentVisibilityRefusal(err)}
+	}
+	if err == nil && vis == vulnerability.CommentVisibilityClient && a.Visibility != string(vulnerability.CommentVisibilityClient) {
+		return pentestFinding, "", toolInputError{"the campaign's client would read this comment; tell the user, and call again with visibility client: the user then confirms it"}
+	}
+	return pentestFinding, vis, err
+}
+
 // commentAsks: what a pentest campaign's client will read, the person confirms.
-func (h *MCPHandler) commentAsks(_ context.Context, _ string, raw json.RawMessage) (bool, error) {
+func (h *MCPHandler) commentAsks(ctx context.Context, tenantID string, raw json.RawMessage) (bool, error) {
 	a, err := parseAddCommentArgs(raw)
-	return a.Visibility == string(vulnerability.CommentVisibilityClient), err
+	if err != nil {
+		return true, err
+	}
+	_, vis, err := h.commentVisibility(ctx, tenantID, a)
+	return vis != vulnerability.CommentVisibilityTeam, err
 }
 
 // prepareAddFindingComment checks the action and describes it for the
@@ -150,11 +169,8 @@ func (h *MCPHandler) prepareAddFindingComment(ctx context.Context, tenantID stri
 	if err := h.checkFindingAI(ctx, tenantID, f); err != nil {
 		return "", nil, err
 	}
-	pentestFinding, vis, err := h.comments.CommentVisibilityFor(ctx, tenantID, a.FindingID, actingUser(ctx), false, a.Visibility)
+	pentestFinding, vis, err := h.commentVisibility(ctx, tenantID, a)
 	if err != nil {
-		if errors.Is(err, shared.ErrForbidden) || errors.Is(err, shared.ErrValidation) {
-			return "", nil, toolInputError{commentVisibilityRefusal(err)}
-		}
 		return "", nil, err
 	}
 	title := safetext.SingleLine(f.Title(), safetext.MaxTitleRunes)
@@ -199,13 +215,18 @@ func (h *MCPHandler) toolAddFindingComment(ctx context.Context, tenantID string,
 	if err := h.checkFindingAI(ctx, tenantID, f); err != nil {
 		return nil, err
 	}
+	_, vis, err := h.commentVisibility(ctx, tenantID, a)
+	if err != nil {
+		return nil, err
+	}
 	clientName := ""
 	if p := middleware.GetMCPPrincipal(ctx); p != nil {
 		clientName = p.ClientName
 	}
 	c, err := h.comments.AddFindingCommentWithInput(ctx, finding.AddFindingCommentInput{
 		TenantID: tenantID, FindingID: a.FindingID, AuthorID: actingUser(ctx), Content: a.Content, IsInternal: true,
-		ActingUserID: actingUser(ctx), Visibility: a.Visibility,
+		// Said outright, so a role that changes this moment cannot widen it.
+		ActingUserID: actingUser(ctx), Visibility: string(vis),
 		Source: string(vulnerability.SourceMCP), ClientName: clientName,
 	})
 	if err != nil {
