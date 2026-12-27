@@ -278,7 +278,7 @@ func (h *MCPHandler) requestStatus(ctx context.Context, tenantID, id string) (an
 		return nil, err
 	}
 	out := map[string]any{fieldKind: statusKindRequest, statusKindRequest: toFindingRequest(ap, actingUser(ctx)), aiCheckFindingID: ap.FindingID.String(),
-		"finding_status": string(f.Status())}
+		fieldFindingStatus: string(f.Status())}
 	if u := h.findingURL(ctx, tenantID, ap.FindingID.String()); u != "" {
 		out["console_url"] = u
 	}

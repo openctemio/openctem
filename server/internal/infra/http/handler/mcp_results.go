@@ -77,6 +77,13 @@ type mcpError struct {
 	Retryable bool   `json:"retryable"`
 }
 
+// Fields that several answers have.
+const (
+	fieldTools         = "tools"
+	fieldName          = "name"
+	fieldFindingStatus = "finding_status"
+)
+
 // classifyMCPError maps an executor error to a safe, typed error. Only
 // messages written for people (input checks, domain validation and role
 // refusals) are passed on; anything else is a generic internal error,

@@ -143,44 +143,33 @@ const (
 
 // changeActs is every act a card can show. The web has a sentence for each
 // (TestChangeActsHaveWords); a card with another act cannot be confirmed.
-var changeActs = []string{
-	"finding.status", "finding.assign", "finding.tags", "finding.duplicate", "finding.reopen", "finding.dismiss", "finding.update",
-	"finding.create", "finding.delete", "finding.reviewer", "finding.undo", "finding.retest", "finding.import",
-	"task.create", "task.update", "task.split", "task.merge", "task.campaign", "ticket.create",
-	"asset.update", "asset.not_ours", "asset.retire", "asset.merge", "asset.delete", "asset.import", "asset.discovered",
-	"scope.request", "plan.save", "threat.answer",
-	"scan.run", "scan.create", "scan.update", "scan.stop", "scan.delete", "validation.run",
-	"pentest.retest", "pentest.checklist", "pentest.submit", "pentest.attach",
-	"report.create", "report.schedule", "export.create", "ai.work",
-}
+var changeActs = strings.Fields(`finding.status finding.assign finding.tags finding.duplicate finding.reopen finding.dismiss finding.update finding.create
+	finding.delete finding.reviewer finding.undo finding.retest finding.import task.create task.update task.split task.merge
+	task.campaign ticket.create asset.update asset.not_ours asset.retire asset.merge asset.delete asset.import
+	asset.discovered scope.request plan.save threat.answer scan.run scan.create scan.update scan.stop scan.delete
+	validation.run pentest.retest pentest.checklist pentest.submit pentest.attach report.create report.schedule export.create
+	ai.work`)
 
 // changeFieldNames is every value a card can say is set.
-var changeFieldNames = []string{
-	"status", "severity", "assignee", "group", "reviewer", "tags", "tags_added", "tags_removed", "duplicate_of", "reason", "due_date", "priority", "title", "description",
-	"asset", "owner", "criticality", "environment", "not_ours", "lifecycle", "merge_into",
-	"target", "targets", "profile", "schedule", "checks", "sensor", "campaign", "answer", "evidence", "file",
-	"format", "recipients", "every", "connection", "name", "note", "work", "until",
-}
+var changeFieldNames = strings.Fields(`status severity assignee group reviewer tags tags_added tags_removed duplicate_of reason due_date priority title
+	description asset owner criticality environment not_ours lifecycle merge_into target targets profile schedule checks
+	sensor campaign answer evidence file format recipients every connection name note work until`)
 
 // changeKinds is every kind of record.
-var changeKinds = []string{
-	"finding", "task", "asset", "scan", "ticket", "request", "retest", "report", "schedule", "file", "plan", "answer", "check", "ai_run", "record",
-}
+var changeKinds = strings.Fields(`finding task asset scan ticket request retest report schedule file plan answer check ai_run record`)
 
 // changeCounts is everything a card can count as left out or lost.
-var changeCounts = []string{
-	"not_found", "no_change", "not_allowed", "not_yours", "closed", "campaign", "too_many", "duplicate", "pending_request", "no_target",
-	"findings", "comments", "evidence", "history", "results", "assets", "tasks", "tickets", "files", "schedules",
-}
+var changeCounts = strings.Fields(`not_found no_change not_allowed not_yours closed campaign too_many duplicate pending_request no_target findings comments
+	evidence history results assets tasks tickets files schedules`)
 
 // changeSeverities are the severities a card counts.
-var changeSeverities = []string{"critical", "high", "medium", "low", "info", "none"}
+var changeSeverities = strings.Fields(`critical high medium low info none`)
 
 // changeFieldTypes say how a value is shown and corrected.
-var changeFieldTypes = []string{"text", "person", "group", "status", "severity", "date", "tags", "reason", "choice", "number"}
+var changeFieldTypes = strings.Fields(`text person group status severity date tags reason choice number`)
 
 // changeFollows is every consequence a card can name.
-var changeFollows = []string{"checks", "tickets", "automations", "scan", "notifies", "ai_budget"}
+var changeFollows = strings.Fields(`checks tickets automations scan notifies ai_budget`)
 
 // message is what the record of a proposal keeps: the English text and the
 // view. A view that says too little for a person to decide is refused.
@@ -257,6 +246,23 @@ func (v ChangeView) check() error {
 			return bad("the severities do not add up")
 		}
 	}
+	if err := v.checkWords(bad); err != nil {
+		return err
+	}
+	// Everything must be readable by the person: all records as examples, or
+	// the rest of them by their ids, which the card loads for findings.
+	if v.Count > len(v.Examples) && (len(v.IDs) == 0 || v.Kind != "finding") {
+		return bad("not every record can be opened")
+	}
+	// Values that differ from record to record are all on the card.
+	if v.Count > len(v.Examples) && slices.ContainsFunc(v.Examples, func(e ChangeRecord) bool { return len(e.Fields) > 0 }) {
+		return bad("the records get different values, and not all of them are shown")
+	}
+	return nil
+}
+
+// checkWords: the card has words for every consequence, count and value.
+func (v ChangeView) checkWords(bad func(string) error) error {
 	for _, f := range v.Follows {
 		if !slices.Contains(changeFollows, f) {
 			return bad("unknown consequence")
@@ -275,15 +281,6 @@ func (v ChangeView) check() error {
 		if !slices.Contains(changeFieldNames, f.Name) || !slices.Contains(changeFieldTypes, f.Type) {
 			return bad("unknown value " + f.Name)
 		}
-	}
-	// Everything must be readable by the person: all records as examples, or
-	// the rest of them by their ids, which the card loads for findings.
-	if v.Count > len(v.Examples) && (len(v.IDs) == 0 || v.Kind != "finding") {
-		return bad("not every record can be opened")
-	}
-	// Values that differ from record to record are all on the card.
-	if v.Count > len(v.Examples) && slices.ContainsFunc(v.Examples, func(e ChangeRecord) bool { return len(e.Fields) > 0 }) {
-		return bad("the records get different values, and not all of them are shown")
 	}
 	return nil
 }

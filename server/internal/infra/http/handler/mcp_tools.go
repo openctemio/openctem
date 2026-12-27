@@ -747,7 +747,7 @@ func (h *MCPHandler) toolListFindingTransitions(ctx context.Context, tenantID st
 	if err != nil {
 		return nil, err
 	}
-	meta := map[string]any{"finding_id": id, argStatus: status.String()}
+	meta := map[string]any{aiCheckFindingID: id, argStatus: status.String()}
 	pending, err := h.pendingRequest(ctx, tenantID, id)
 	if err != nil {
 		return nil, err

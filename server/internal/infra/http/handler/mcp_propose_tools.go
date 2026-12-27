@@ -186,7 +186,7 @@ func (h *MCPHandler) toolProposeFindingStatus(ctx context.Context, tenantID stri
 		Source:        string(vulnerability.SourceMCP),
 	})
 	if errors.Is(err, vulnerability.ErrAlreadyFalsePositive) {
-		return map[string]any{argStatus: "already_so", aiCheckFindingID: a.FindingID, "finding_status": a.Status,
+		return map[string]any{argStatus: "already_so", aiCheckFindingID: a.FindingID, fieldFindingStatus: a.Status,
 			answerNext: "The finding already is a false positive. No request was made."}, nil
 	}
 	if err != nil {
