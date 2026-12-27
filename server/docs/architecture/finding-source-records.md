@@ -82,7 +82,10 @@ re-sighting).
 5. The linked package version (`component_id`) follows the primary tool's
    latest sighting that names a version. A report that names several versions
    of the package, the linked one among them, leaves the link as it is. The
-   version is never part of the finding's identity.
+   version is never part of the finding's identity. Known limit: a large
+   report arrives in segments, and each segment is applied on its own. When
+   two versions of one package on one asset fall into different segments, the
+   link follows the segment applied last and can move on every import.
 
 Rules 1 and 2 cover title, description, snippet, recommendation, message,
 `native_vuln_id`, `native_scheme`, `source_meta`, `scores`,
