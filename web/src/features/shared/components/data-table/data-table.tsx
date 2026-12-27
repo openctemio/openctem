@@ -969,7 +969,8 @@ const PHONE_CARD_FOCUS_CLASS =
  *   under it, on the whole line too; a lone field takes the whole line.
  *   Chosen on one fixed line each; once shown, a label and its value wrap
  *   (the value under the label when both do not fit), a value at most three
- *   lines, then clamped with its whole text as its title.
+ *   lines, then clamped with its whole text as its title;
+ * - the column marked `cardLine`, when there is one, on a line of its own.
  * The subtitle and a status line of their own stay one line high.
  */
 function AutoMobileCard<TData>({
@@ -1010,7 +1011,13 @@ function AutoMobileCard<TData>({
     const kind = (c.column.columnDef.meta as DataTableColumnMeta | undefined)?.kind
     return c !== status && !!kind && CARD_SUBTITLE_KINDS.has(kind)
   })
-  const candidates = rest.filter((c) => c !== status && c !== subtitle)
+  const line = rest.find(
+    (c) =>
+      c !== status &&
+      c !== subtitle &&
+      (c.column.columnDef.meta as DataTableColumnMeta | undefined)?.cardLine
+  )
+  const candidates = rest.filter((c) => c !== status && c !== subtitle && c !== line)
 
   const titleRef = React.useRef<HTMLDivElement>(null)
   // The card's title (the row's name) may end in an ellipsis or a clamp: its
@@ -1279,6 +1286,16 @@ function AutoMobileCard<TData>({
               </CardFieldValue>
             </div>
           ))}
+        </dl>
+      )}
+      {line && (
+        <dl data-slot="mobile-card-line" className={cn('mt-1', select && 'ps-7')}>
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 has-[[data-slot=health-status]]:items-center">
+            <dt className={CARD_LABEL_CLASS}>{labels.get(line.column.id)}</dt>
+            <CardFieldValue>
+              {flexRender(line.column.columnDef.cell, line.getContext())}
+            </CardFieldValue>
+          </div>
         </dl>
       )}
       {actions && pick?.actionsLine && (
