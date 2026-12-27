@@ -3,15 +3,19 @@ package handler
 import (
 	"context"
 	"fmt"
+	"maps"
+	"math"
+	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
-	"golang.org/x/time/rate"
-
+	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/app/findingdetails"
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
+	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
@@ -25,11 +29,9 @@ type mcpDetailsReader interface {
 	Read(ctx context.Context, findings []*vulnerability.Finding, parts []findingdetails.Part) (map[shared.ID]findingdetails.Details, error)
 }
 
-// Limits of findings read with details, when the settings name none.
-const (
-	defaultDetailsPerHour = 60
-	defaultDetailsPerDay  = 300
-)
+// defaultDetailsPerHour is how many findings a person may read with details in
+// an hour when the settings name no number.
+const defaultDetailsPerHour = 3600
 
 // Reasons why no part is answered, besides those of mcpoauthapp.DetailsAccess.
 const (
@@ -45,19 +47,51 @@ const (
 // mcpToolPentestFinding reads a pentest finding with its own rights and rules.
 const mcpToolPentestFinding = "get_pentest_finding"
 
-// SetFindingDetails lets get_finding answer details. perHour counts for a
-// connection, perDay for a person; 0 is the default. Without a reader no
-// details are answered.
-func (h *MCPHandler) SetFindingDetails(r mcpDetailsReader, perHour, perDay int) {
-	limit := func(n, def int, per time.Duration) *tenantRateLimiter {
-		if n <= 0 {
-			n = def
-		}
-		return &tenantRateLimiter{limiters: map[string]*rate.Limiter{}, every: rate.Limit(float64(n) / per.Seconds()), burst: n}
+// SetFindingDetails lets findingsAsSeen answer details, at most perHour
+// findings for each person; 0 is the default. Without a reader no details are
+// answered.
+func (h *MCPHandler) SetFindingDetails(r mcpDetailsReader, perHour int) {
+	if perHour <= 0 {
+		perHour = defaultDetailsPerHour
 	}
 	h.details = r
-	h.detailsPerHour = limit(perHour, defaultDetailsPerHour, time.Hour)
-	h.detailsPerDay = limit(perDay, defaultDetailsPerDay, 24*time.Hour)
+	h.detailsReads = &hourWindow{limit: perHour, open: map[string]windowCount{}}
+}
+
+// hourWindow counts for each key at most limit in an hour, which begins with
+// the first one counted.
+type hourWindow struct {
+	mu    sync.Mutex
+	limit int
+	open  map[string]windowCount
+}
+
+type windowCount struct {
+	ends time.Time
+	n    int
+	over bool // add refused already in this hour
+}
+
+// add counts one. It returns 0, or over the limit the seconds until the hour
+// ends; first is true for the first refusal of the hour only.
+func (w *hourWindow) add(key string, now time.Time) (wait int, first bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	c, ok := w.open[key]
+	if !ok || !now.Before(c.ends) {
+		// The hours that ended go when a new one begins, so the map stays small.
+		maps.DeleteFunc(w.open, func(_ string, c windowCount) bool { return !now.Before(c.ends) })
+		c = windowCount{ends: now.Add(time.Hour)}
+	}
+	if c.n >= w.limit {
+		first = !c.over
+		c.over = true
+		w.open[key] = c
+		return max(1, int(math.Ceil(c.ends.Sub(now).Seconds()))), first
+	}
+	c.n++
+	w.open[key] = c
+	return 0, false
 }
 
 // mcpLimitedError is a call over a limit.
@@ -89,7 +123,11 @@ func (h *MCPHandler) detailsRefusal(ctx context.Context, f *vulnerability.Findin
 
 // detailsNote collects, for the audit entry of a call, which parts went and
 // which did not. It never holds a text.
-type detailsNote struct{ sent, leftOut, suspicious, findings []string }
+type detailsNote struct {
+	sent, leftOut, suspicious, findings []string
+	// limitReached: the person reached the limit of the hour with this call.
+	limitReached bool
+}
 
 type detailsNoteKey struct{}
 
@@ -142,15 +180,37 @@ func (n *detailsNote) pairs() []string {
 	return out
 }
 
-// countDetails counts one finding read with details. It returns 0, or over a
-// limit the seconds to wait.
-func (h *MCPHandler) countDetails(p *mcpoauthapp.Principal) int {
-	now := time.Now()
-	if ok, wait := h.detailsPerHour.allow(p.TenantID+"/"+p.GrantID, now); !ok {
-		return max(wait, 1)
+// countDetails is the one place that counts a finding read with details, for
+// the person in the organization, whatever tool or connection reads it. It
+// returns 0, or over the limit the seconds to wait. Reading the same finding
+// again counts again.
+func (h *MCPHandler) countDetails(ctx context.Context, _ shared.ID) int {
+	p := middleware.GetMCPPrincipal(ctx)
+	wait, first := h.detailsReads.add(p.TenantID+"/"+p.UserID, time.Now())
+	if n := detailsNoteFrom(ctx); first && n != nil {
+		n.limitReached = true
 	}
-	if ok, wait := h.detailsPerDay.allow(p.TenantID+"/"+p.UserID, now); !ok {
-		return max(wait, 1)
+	return wait
+}
+
+// auditDetailsLimit records that the person reached the limit of the hour. It
+// is an entry of its own, once an hour, so that it is found among thousands of
+// reads.
+func (h *MCPHandler) auditDetailsLimit(r *http.Request, tenantID string, n *detailsNote) {
+	p := middleware.GetMCPPrincipal(r.Context())
+	if h.audit == nil || !n.limitReached || p == nil {
+		return
 	}
-	return 0
+	event := auditapp.AuditEvent{
+		Action:       auditdom.ActionMCPDetailsLimitReached,
+		ResourceType: auditdom.ResourceTypeMCPGrant,
+		ResourceID:   p.GrantID,
+		ResourceName: p.ClientName,
+		Result:       auditdom.ResultDenied,
+		Severity:     auditdom.SeverityMedium,
+		Message:      "Limit of findings read with details in an hour reached",
+		Metadata:     map[string]any{"limit": h.detailsReads.limit},
+	}
+	oauthAuditMetadata(r, event.Metadata)
+	auditapp.RecordOrWarn(r.Context(), h.logger, h.audit, mcpAuditContext(r, tenantID), event)
 }

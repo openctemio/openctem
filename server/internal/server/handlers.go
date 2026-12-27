@@ -665,7 +665,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		// The scope notice names the organization's asset total only to a
 		// person whose role reads all of it in the web console.
 		mcpHandler.SetFullDataRoles(svc.DataScope)
-		mcpHandler.SetFindingDetails(findingdetails.NewService(repos.FindingEvidence), cfg.MCP.DetailsPerHour, cfg.MCP.DetailsPerDay)
+		mcpHandler.SetFindingDetails(findingdetails.NewService(repos.FindingEvidence), cfg.MCP.DetailsPerHour)
 		mcpAuth = apiKeyAuth.Handler
 	}
 	// The organization MCP policy applies to oct_ keys on the MCP endpoint

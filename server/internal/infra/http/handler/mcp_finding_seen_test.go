@@ -4,14 +4,19 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"strings"
 	"testing"
+	"time"
 
+	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/app/findingdetails"
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
+	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 // seenHandler knows n findings of the kind and gives their ids in order.
@@ -103,10 +108,17 @@ func TestFindingsAsSeen_NeedsTheRight(t *testing.T) {
 
 func TestFindingsAsSeen_TheLimitLeavesTheRestOut(t *testing.T) {
 	h, _, d, ids := seenHandler(t, 5, vulnerability.FindingSourceDAST)
-	h.SetFindingDetails(d, 3, 100)
-	got, err := h.findingsAsSeen(connectionCtx(t, mcpoauthapp.DetailsAllowed, allReadScopes), detailsTenant, ids, findingAsk{Parts: allDetails})
-	if err != nil || len(got) != 5 {
-		t.Fatalf("%d findings: %v", len(got), err)
+	h.SetFindingDetails(d, 3)
+	// Two connections of one person share the hour.
+	got := map[shared.ID]findingSeen{}
+	for i, set := range [][]shared.ID{ids[:2], ids[2:]} {
+		ctx := connectionCtx(t, mcpoauthapp.DetailsAllowed, allReadScopes)
+		middleware.GetMCPPrincipal(ctx).GrantID = []string{"g1", "g2"}[i]
+		part, err := h.findingsAsSeen(ctx, detailsTenant, set, findingAsk{Parts: allDetails})
+		if err != nil || len(part) != len(set) {
+			t.Fatalf("%d findings: %v", len(part), err)
+		}
+		maps.Copy(got, part)
 	}
 	for i, id := range ids {
 		s := got[id]
@@ -147,7 +159,7 @@ func TestFindingsAsSeen_Size(t *testing.T) {
 		Evidence:    &findingdetails.Texts{Request: "GET /admin HTTP/1.1", Response: strings.Repeat("<a>&</a>", 600)},
 	}
 	for _, limit := range []int{0, 6000, 3000, 1500, 1} {
-		h.SetFindingDetails(d, 0, 0)
+		h.SetFindingDetails(d, 0)
 		got, err := h.findingsAsSeen(connectionCtx(t, mcpoauthapp.DetailsAllowed, allReadScopes), detailsTenant, ids, findingAsk{Parts: allDetails, MaxBytes: limit})
 		if err != nil {
 			t.Fatal(err)
@@ -206,5 +218,66 @@ func TestGetFinding_SaysWhoCanAllowDetails(t *testing.T) {
 	}
 	if out, _ := callAs(t, h, mcpoauthapp.DetailsAllowed, "get_finding", withAll); out["details_help"] != nil {
 		t.Errorf("allowed: %v", out["details_help"])
+	}
+}
+
+func TestHourWindow(t *testing.T) {
+	h, _, d, _ := seenHandler(t, 0, vulnerability.FindingSourceDAST)
+	h.SetFindingDetails(d, 0)
+	w, start := h.detailsReads, time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	for i := range 3600 {
+		if wait, _ := w.add("org/person", start.Add(time.Duration(i)*time.Second/2)); wait != 0 {
+			t.Fatalf("finding %d waits %d seconds", i+1, wait)
+		}
+	}
+	for i, wantFirst := range []bool{true, false, false} {
+		if wait, first := w.add("org/person", start.Add(50*time.Minute)); wait != 600 || first != wantFirst {
+			t.Errorf("finding %d waits %d seconds, first %v", 3601+i, wait, first)
+		}
+	}
+	for _, key := range []string{"org/other", "other/person"} {
+		if wait, _ := w.add(key, start.Add(50*time.Minute)); wait != 0 {
+			t.Errorf("%s waits for somebody else", key)
+		}
+	}
+	for i := range 3601 {
+		if _, first := w.add("org/person", start.Add(time.Hour)); first != (i == 3600) {
+			t.Fatalf("the next hour, finding %d: first %v", i+1, first)
+		}
+	}
+	if len(w.open) != 3 {
+		t.Errorf("%d hours are kept", len(w.open))
+	}
+}
+
+// Reaching the limit is one entry of its own in an hour, however many calls
+// follow.
+func TestGetFinding_TheLimitIsAuditedOnceAnHour(t *testing.T) {
+	h, _, d := detailsHandler(t, vulnerability.FindingSourceDAST)
+	h.SetFindingDetails(d, 2)
+	rec := &fakeAuditRepo{}
+	h.SetAuditService(auditapp.NewAuditService(rec, logger.NewNop()))
+	reached := func() (out []*auditdom.AuditLog) {
+		for _, l := range rec.logs {
+			if l.Action() == auditdom.ActionMCPDetailsLimitReached {
+				out = append(out, l)
+			}
+		}
+		return out
+	}
+	for range 2 {
+		callAs(t, h, mcpoauthapp.DetailsAllowed, "get_finding", withAll)
+	}
+	if n := len(reached()); n != 0 {
+		t.Fatalf("%d entries below the limit", n)
+	}
+	for range 3 {
+		if out, failed := callAs(t, h, mcpoauthapp.DetailsAllowed, "get_finding", withAll); !failed {
+			t.Fatalf("over the limit: %v", out)
+		}
+	}
+	got := reached()
+	if len(got) != 1 || got[0].ResourceID() != "g1" || got[0].Metadata()["limit"] != 2 || got[0].Result() != auditdom.ResultDenied {
+		t.Fatalf("%d entries: %+v", len(got), got)
 	}
 }

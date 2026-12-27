@@ -484,6 +484,7 @@
   "auditLog.action.mcp_grant.code_reused": "Mã cấp quyền MCP bị dùng lại",
   "auditLog.action.mcp_grant.denied": "Đã từ chối cấp quyền cho ứng dụng MCP",
   "auditLog.action.mcp_grant.details_allowed": "Đã cho một ứng dụng AI đọc chi tiết phát hiện",
+  "auditLog.action.mcp_grant.details_limit_reached": "Ứng dụng AI đã đọc hết số phát hiện được phép trong một giờ",
   "auditLog.action.mcp_grant.details_removed": "Đã ngừng cho một ứng dụng AI đọc chi tiết phát hiện",
   "auditLog.action.mcp_grant.full_data_allowed": "Đã cho ứng dụng MCP xem toàn bộ dữ liệu",
   "auditLog.action.mcp_grant.full_data_removed": "Đã thôi cho ứng dụng MCP xem toàn bộ dữ liệu",

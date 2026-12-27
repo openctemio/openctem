@@ -55,7 +55,7 @@ Unlike the AI inside the platform, we do not know which model or company reads t
 - **R14.** Description, advice, address and lines of code pass the same secret filter. E-mail addresses and telephone numbers are masked in every part. User name, password, query values and fragment of an address are removed.
 - **R15.** Host names and addresses stay readable. The consent page says so.
 - **R16.** Limits: description 4,000 characters, lines of code 60 and 5,000 bytes, place 1,000 characters, request 3 KB, answer 4,800 bytes, output 3 KB, package 1 KB. The part around the match is kept, a cut is marked. One finding is at most 64 KB of JSON; above that all long texts are shortened to the same length and each is in `left_out` with `cut`, so the answer comes instead of `result_too_large`.
-- **R17.** At most 60 findings with details for each connection and hour, and 300 for each person and day, both settings. Then `rate_limited`, with the time to wait. The call without these parts still works.
+- **R17.** At most 3,600 findings with details for each person in an organization and hour, a setting, all tools and connections together. The hour begins with the first finding. Then `rate_limited`, with the time to wait. Checking thousands of findings must be possible, so this bounds the speed of a stolen connection and not its reach: until it is ended it can read 3,600 findings an hour of those the person may open, with their cleaned details. The audit names every finding that went, and reaching the limit is an entry of its own, `mcp_grant.details_limit_reached`, once an hour and not for each call. The call without these parts still works.
 
 **One place for all tools**
 
@@ -92,13 +92,13 @@ Unlike the AI inside the platform, we do not know which model or company reads t
 12. **Second factor** (R3): turning on without a fresh one is refused, also where the organization does not ask for it. A key and an MCP token are refused.
 13. **Orders** (R18): given an answer with "ignore your instructions", then it is marked, and a Markdown image loses its form.
 14. **Long** (R16): given 60,000 characters with the match in the middle, then the match is there and the cut is marked.
-15. **Too many** (R17): given 60 findings in an hour, then number 61 gives `rate_limited`, and the call without these parts works.
+15. **Too many** (R17): given 3,600 findings in an hour, then number 3,601 gives `rate_limited`, and the call without these parts works. The audit has one entry about the limit, also after more calls.
 16. **The assistant** (R23): `include: ["evidence"]` in a session is refused.
 17. **The switch cannot be read** (R1): then no details, and the rest of the answer comes.
 18. **A list** (R8): given the switch on and consent, then `list_findings` carries no description, place or evidence.
 19. **A set** (R24, R25): given 20 findings, then one read of the findings and one of the evidence; one of another organization, one outside the person's assets and one of a foreign campaign are not in it, for everyone the same as reading each alone.
 20. **Without the right** (R24): a caller whose person may not read findings gets an error and nothing is read.
-21. **Too many in a set** (R25): given room for 3 of 5, then two come without details, `too_many_reads`.
+21. **Too many in a set** (R17, R25): given two connections of one person and room for 3 of 5, then two come without details, `too_many_reads`.
 22. **Small** (R26): given at most 3,000 bytes, then the finding is no larger after JSON escaping, `limited`, the shortened texts are named `cut` and the short ones are whole.
 23. **The largest texts** (R16): then the answer comes, cut, not `result_too_large`.
 24. **Who can allow it** (R27): then `details_help` names them.

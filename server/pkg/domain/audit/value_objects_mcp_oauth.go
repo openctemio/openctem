@@ -33,6 +33,9 @@ const (
 	// details of findings; ActionMCPDetailsRemoved its end.
 	ActionMCPDetailsAllowed Action = "mcp_grant.details_allowed"
 	ActionMCPDetailsRemoved Action = "mcp_grant.details_removed"
+	// ActionMCPDetailsLimitReached records a person's connections reaching the
+	// limit of findings read with details, once an hour.
+	ActionMCPDetailsLimitReached Action = "mcp_grant.details_limit_reached"
 	// ActionMCPDetailsSwitchedOn records the organization letting verified
 	// AI applications read the details of findings; ActionMCPDetailsSwitchedOff
 	// its end.
@@ -85,6 +88,8 @@ var _ = registerActions("mcp", map[Action]Severity{
 	ActionMCPSettingsUpdated:  SeverityHigh,
 	ActionMCPDetailsAllowed:   SeverityHigh,
 	ActionMCPDetailsRemoved:   SeverityMedium,
+
+	ActionMCPDetailsLimitReached: SeverityMedium,
 
 	ActionMCPDetailsSwitchedOn:  SeverityCritical,
 	ActionMCPDetailsSwitchedOff: SeverityMedium,

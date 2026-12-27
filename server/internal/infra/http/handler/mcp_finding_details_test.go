@@ -55,7 +55,7 @@ func detailsHandler(t *testing.T, source vulnerability.FindingSource) (*MCPHandl
 	}
 	fr, d := &fakeFindingReader{finding: f}, &detailsFake{out: someDetails()}
 	h := newTestMCP(fr)
-	h.SetFindingDetails(d, 0, 0)
+	h.SetFindingDetails(d, 0)
 	return h, fr, d
 }
 
@@ -188,7 +188,7 @@ func TestGetFinding_DetailsUnknownPartIsRefused(t *testing.T) {
 
 func TestGetFinding_DetailsAreCounted(t *testing.T) {
 	h, _, d := detailsHandler(t, vulnerability.FindingSourceDAST)
-	h.SetFindingDetails(d, 3, 100)
+	h.SetFindingDetails(d, 3)
 	for i := range 3 {
 		if _, failed := callAs(t, h, mcpoauthapp.DetailsAllowed, "get_finding", withAll); failed {
 			t.Fatalf("call %d refused", i+1)

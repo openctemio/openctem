@@ -203,8 +203,7 @@ Prefixes the API owns: `APP_`, `BRAND_`, `SERVER_`, `DB_`, `REDIS_`, `LOG_`, `AU
 | `OAUTH_STATE_DURATION` | duration | `10m` |  |  | Lifetime of an OAuth `state` token. |
 | `OAUTH_STATE_SECRET` | string | empty |  | yes | Secret that signs the OAuth `state` parameter. Unset: derived from the session secret under its own label. A bootstrap secret that is never a console setting, so a console change cannot weaken the CSRF binding of a sign-in. |
 | `SSO_ALLOWED_REDIRECT_URIS` | list | `derived` |  |  | Comma-separated exact-match allow-list for the `redirect_uri` of the per-organization SSO flow: origins (`https://ctem.example.com`) or origin-plus-path prefixes ending in `/`. Unset: derived from `CORS_ALLOWED_ORIGINS`, `OAUTH_FRONTEND_CALLBACK_URL` and `SMTP_BASE_URL`. |
-| `MCP_FINDING_DETAILS_PER_DAY` | int | `300` |  |  | Findings one person may read with details (description, place, evidence) through connected AI applications in a day. Counted by each API process. 0 or less is the default. |
-| `MCP_FINDING_DETAILS_PER_HOUR` | int | `60` |  |  | Findings one connected AI application may read with details in an hour. Counted by each API process. 0 or less is the default. |
+| `MCP_FINDING_DETAILS_PER_HOUR` | int | `3600` |  |  | Findings one person may read with details (description, place, evidence) through connected AI applications in an hour, all connections together. Counted by each API process. 0 or less is the default. |
 | `MCP_OAUTH_DCR_ENABLED` | bool | `false` |  |  | Turns on OAuth dynamic client registration (`POST /oauth/register`, RFC 7591) for MCP clients. Such clients are always shown as unverified. |
 | `MCP_OAUTH_TRUSTED_CLIENT_HOSTS` | list | empty |  |  | Comma-separated hosts whose MCP client ID metadata documents every organization treats as verified. Organizations add their own on top. |
 

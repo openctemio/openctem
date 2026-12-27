@@ -227,8 +227,8 @@ type MCPHandler struct {
 	organizations mcpOrganizationReader
 	people        mcpPersonReader
 	// details backs include of get_finding (SetFindingDetails).
-	details                       mcpDetailsReader
-	detailsPerHour, detailsPerDay *tenantRateLimiter
+	details      mcpDetailsReader
+	detailsReads *hourWindow
 }
 
 // mcpFullDataRoles is the data-scope enforcer's person-level role fact
@@ -482,6 +482,7 @@ func (h *MCPHandler) handleToolsCall(w http.ResponseWriter, r *http.Request, req
 
 	ctx, details := withDetailsNote(ctx)
 	text, terr := h.callTool(ctx, tenantID, tool, callArgs)
+	h.auditDetailsLimit(r, tenantID, details)
 	if terr != nil {
 		h.auditToolCall(r, tenantID, tool, p.Arguments, auditdom.ResultFailure, true, len(text), details.pairs()...)
 		h.writeResult(w, req.ID, toolErrorResult(*terr))
@@ -586,15 +587,20 @@ func (h *MCPHandler) auditToolCall(r *http.Request, tenantID string, tool *mcpTo
 	}
 	addAuditMetadata(event.Metadata, extra)
 	oauthAuditMetadata(r, event.Metadata)
-	actx := auditapp.AuditContext{
+	auditapp.RecordOrWarn(ctx, h.logger, h.audit, mcpAuditContext(r, tenantID), event)
+}
+
+// mcpAuditContext is who called, for an audit entry.
+func mcpAuditContext(r *http.Request, tenantID string) auditapp.AuditContext {
+	ctx := r.Context()
+	return auditapp.AuditContext{
 		TenantID:   tenantID,
 		ActorID:    middleware.GetUserID(ctx),
 		ActorEmail: auditActorEmail(ctx),
 		ActorIP:    auditClientIP(r),
 		UserAgent:  r.UserAgent(),
-		RequestID:  middleware.GetRequestID(r.Context()),
+		RequestID:  middleware.GetRequestID(ctx),
 	}
-	auditapp.RecordOrWarn(ctx, h.logger, h.audit, actx, event)
 }
 
 // Metadata keys of the tool and prompt audit rows (MCP and the assistant).
@@ -630,15 +636,7 @@ func (h *MCPHandler) auditPromptGet(r *http.Request, tenantID string, prompt *mc
 	}
 	addAuditMetadata(event.Metadata, extra)
 	oauthAuditMetadata(r, event.Metadata)
-	actx := auditapp.AuditContext{
-		TenantID:   tenantID,
-		ActorID:    middleware.GetUserID(ctx),
-		ActorEmail: auditActorEmail(ctx),
-		ActorIP:    auditClientIP(r),
-		UserAgent:  r.UserAgent(),
-		RequestID:  middleware.GetRequestID(r.Context()),
-	}
-	auditapp.RecordOrWarn(ctx, h.logger, h.audit, actx, event)
+	auditapp.RecordOrWarn(ctx, h.logger, h.audit, mcpAuditContext(r, tenantID), event)
 }
 
 // auditClientIP resolves the caller IP. Forwarding headers count only from a

@@ -484,6 +484,7 @@
   "auditLog.action.mcp_grant.code_reused": "MCP grant code reused",
   "auditLog.action.mcp_grant.denied": "MCP grant denied",
   "auditLog.action.mcp_grant.details_allowed": "Details of findings allowed for an AI application",
+  "auditLog.action.mcp_grant.details_limit_reached": "AI applications read as many findings as allowed in an hour",
   "auditLog.action.mcp_grant.details_removed": "Details of findings taken from an AI application",
   "auditLog.action.mcp_grant.full_data_allowed": "MCP grant full data allowed",
   "auditLog.action.mcp_grant.full_data_removed": "MCP grant full data removed",

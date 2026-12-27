@@ -8,7 +8,7 @@
 - Login data, secrets, e-mail addresses and telephone numbers are removed first. What cannot be cleaned is left out, and the
   application is told why and who can allow it. A leaked secret gives only its place.
   Pentest, red team, bug bounty, incident and threat intelligence findings give no details here.
-- At most 60 findings with details for each connection and hour, and 300 for each person and day
-  (`MCP_FINDING_DETAILS_PER_HOUR`, `MCP_FINDING_DETAILS_PER_DAY`).
+- At most 3,600 findings with details for each person and hour (`MCP_FINDING_DETAILS_PER_HOUR`), all their
+  connections together. Reaching it is in the audit log once an hour.
 - Migration `20261226190000` adds one empty column to two small tables.
 - Docs: server/docs/architecture/mcp-server.md

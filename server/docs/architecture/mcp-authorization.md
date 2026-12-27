@@ -249,7 +249,7 @@ tool error.
 (with `reason`, also when a refresh finds that the policy, the membership, the credentials or the two-factor rule ended it),
 `mcp_grant.proof_refused` (a real code or token without its PKCE verifier or DPoP key; one entry an hour for each, none for a code or token that does not exist),
 `mcp_grant.full_data_allowed`, `mcp_grant.full_data_removed`,
-`mcp_grant.details_allowed`, `mcp_grant.details_removed`, `mcp_settings.details_on`, `mcp_settings.details_off`, and
+`mcp_grant.details_allowed`, `mcp_grant.details_removed`, `mcp_grant.details_limit_reached` (once an hour for each person), `mcp_settings.details_on`, `mcp_settings.details_off`, and
 every `mcp.tool_called` carries `full_data` and `auth_method`, `grant_id`, `client_id` and
 `client_name` for token requests.
 

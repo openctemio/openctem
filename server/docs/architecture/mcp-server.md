@@ -482,8 +482,11 @@ the form of Markdown links, and addresses lose user, password, query values and 
 Pentest, red team, bug bounty, incident and threat intelligence findings give nothing here, and neither does a kind that has no line in the table `kinds`. Host names stay readable, and no rule finds everything: that is why
 the switch is off by default.
 
-A connection reads at most 60 findings with details in an hour and a person 300 in a day (`MCP_FINDING_DETAILS_PER_HOUR`,
-`MCP_FINDING_DETAILS_PER_DAY`), counted by each API process. The entry `mcp.tool_called` in the audit log names the parts that went
+A person reads at most 3,600 findings with details in an hour, all connections together (`MCP_FINDING_DETAILS_PER_HOUR`), counted
+by each API process. Someone with a stolen connection can read as much: 3,600 findings an hour, only those the person may open and only
+their cleaned details, until the connection is ended or the switch is off. Lower the setting if nobody checks that many. Reaching the
+limit writes `mcp_grant.details_limit_reached` to the audit log, with the person and the application, once an hour (for each API process).
+The entry `mcp.tool_called` in the audit log names the parts that went
 (`details_sent`), those that did not (`details_left_out`) and those that give orders (`details_suspicious`), never a text.
 
 When details cannot be had, `details_help` says who can allow them. One finding is at most 64 KB; longer texts are shortened and

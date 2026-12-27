@@ -191,7 +191,7 @@ func (h *MCPHandler) seeFindings(ctx context.Context, tenantID string, ids []sha
 		if s.refused == nil {
 			s.refusal = h.detailsRefusal(ctx, f)
 			if s.refusal == "" && len(parts) > 0 {
-				if s.wait = h.countDetails(middleware.GetMCPPrincipal(ctx)); s.wait == 0 {
+				if s.wait = h.countDetails(ctx, f.ID()); s.wait == 0 {
 					open = append(open, f)
 				}
 			}
