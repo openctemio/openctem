@@ -118,10 +118,7 @@ export function ManageWatchersDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        size="sm"
-        onCloseAutoFocus={(e) => giveFocusBack(e, returnFocusRef?.current)}
-      >
+      <DialogContent size="sm" onCloseAutoFocus={(e) => giveFocusBack(e, returnFocusRef?.current)}>
         <DialogHeader>
           <DialogTitle>
             {t('findings.people.sheetTitle', 'Watchers ({count})', {
