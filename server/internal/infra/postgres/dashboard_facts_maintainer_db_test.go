@@ -496,7 +496,7 @@ func TestDashboardFactsMaintainerMigration_DB(t *testing.T) {
 	v := testdb.MigrationVersion(t, dir, "dashboard_facts_maintainer")
 	funcs := func() int {
 		var n int
-		_ = db.QueryRow(`SELECT count(DISTINCT proname) FROM pg_proc WHERE proname IN ('dash_process_dirty', 'dash_reconcile_asset',
+		_ = db.QueryRowContext(t.Context(), `SELECT count(DISTINCT proname) FROM pg_proc WHERE proname IN ('dash_process_dirty', 'dash_reconcile_asset',
 			'dash_fact_run_step', 'dash_asset_day_maintain') AND pronamespace = 'public'::regnamespace`).Scan(&n)
 		return n
 	}
