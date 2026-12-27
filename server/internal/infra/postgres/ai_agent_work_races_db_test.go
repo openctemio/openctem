@@ -165,3 +165,46 @@ func TestAIAgentWorkRace_TheSweepHoldsNoWorkWhileItWrites(t *testing.T) {
 		t.Errorf("%d pieces are still marked", n)
 	}
 }
+
+// When the time of a sweep is over, what it wrote is marked and the rest waits
+// for the next one: nothing is written twice.
+func TestAIAgentWorkRace_TheTimeOfTheSweepIsOver(t *testing.T) {
+	r := newAIAgentWorkRaceRig(t)
+	r.exec(`WITH ten AS (SELECT run_id, row_number() OVER (ORDER BY run_id) AS n FROM ai_run_handoffs ORDER BY run_id LIMIT 10)
+		UPDATE ai_run_handoffs h SET open = false, stop_reason = 'given_to_other', audit_due = true, tell_giver = true, ai_agent_name = 'agent ' || n
+		FROM ten WHERE ten.run_id = h.run_id`)
+	for _, part := range []struct {
+		name, mark string
+		sweep      func(ctx context.Context, wrote func()) error
+	}{
+		{"entries", "audit_due", func(ctx context.Context, wrote func()) error {
+			return r.repo.WriteEnded(ctx, func(aiagentwork.Ended) error { wrote(); return nil })
+		}},
+		{"notices", "tell_giver", func(ctx context.Context, wrote func()) error {
+			return r.repo.TellGivers(ctx, func(aiagentwork.Told) error { wrote(); return nil })
+		}},
+	} {
+		t.Run(part.name, func(t *testing.T) {
+			left := func() int { return r.count(`SELECT count(*) FROM ai_run_handoffs WHERE ` + part.mark) }
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			n := 0
+			if err := part.sweep(ctx, func() {
+				if n++; n == 3 {
+					cancel()
+				}
+			}); err == nil {
+				t.Error("a sweep that did not finish says nothing")
+			}
+			if n != 3 || left() != 7 {
+				t.Errorf("%d written and %d left, want 3 and 7", n, left())
+			}
+			if err := part.sweep(t.Context(), func() { n++ }); err != nil {
+				t.Error(err)
+			}
+			if n != 10 || left() != 0 {
+				t.Errorf("%d written in all and %d left, want 10 and 0", n, left())
+			}
+		})
+	}
+}
