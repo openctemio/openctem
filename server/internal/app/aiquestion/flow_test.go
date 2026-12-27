@@ -238,6 +238,47 @@ func TestFlow_SeveralWays(t *testing.T) {
 	require.Equal(t, aicheck.Real, q.Read(said("real", "return String(v).trim()")).Verdict)
 }
 
+// A step the scanner reported without code hides as much as one that is left out,
+// unless its line is in the question by another way.
+func TestFlow_SeveralWaysStepWithoutCode(t *testing.T) {
+	const quote = "return String(v).trim()"
+	source, sink := step("source", "src/job.js", 2, "", 2, "const name = takeNext()"), step("sink", "src/orders.js", 14, "q", 0)
+	for name, tc := range map[string]struct {
+		bare vulnerability.DataFlowStep
+		sent bool
+	}{
+		"no lines":                  {step("intermediate", "src/names.js", 9, "", 0), false},
+		"a placeholder":             {step("intermediate", "src/names.js", 9, "requires login", 0), false},
+		"no place":                  {vulnerability.DataFlowStep{LocationType: "intermediate", Message: "a call"}, false},
+		"no line number":            {step("intermediate", "lib/input.js", 0, "", 0), false},
+		"a line of another step":    {step("intermediate", "lib/input.js", 5, "", 0), true},
+		"beside such a line":        {step("intermediate", "lib/input.js", 40, "", 0), false},
+		"a line around the finding": {step("intermediate", "src/a.go", 11, "", 0), true},
+		"that number, another file": {step("intermediate", "src/b.go", 11, "", 0), false},
+		"past the lines around it":  {step("intermediate", "src/a.go", 90, "", 0), false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			second := []vulnerability.DataFlowStep{source, tc.bare, sink}
+			in := withFlow(t, scanned, helper(), second)
+			in.Finding.SetLocation("src/a.go", 11, 11, 0, 0)
+			in.Finding.SetSnippet("open(name)")
+			in.Finding.SetContextSnippet("func a() {\nbefore()\nopen(name)\nafter_it()\nb()\n}")
+			in.Finding.SetContextStartLine(9)
+			q := ask(t, in)
+			require.Contains(t, q.User, quote)
+			require.Equal(t, tc.sent, q.FalsePositivePossible)
+			require.Equal(t, !tc.sent, strings.Contains(q.User, "reported some steps of the data flow without their code"))
+			if !tc.sent {
+				require.Equal(t, aicheck.WhyTooFewLines, q.Read(said("likely_false_positive", quote)).Why)
+				require.Equal(t, aicheck.Real, q.Read(said("real", quote)).Verdict)
+			}
+			// One data flow alone is asked as before.
+			in.Finding.SetDataFlows([]vulnerability.DataFlow{{CommitSHA: scanned, Steps: append(helper(), tc.bare)}})
+			require.True(t, ask(t, in).FalsePositivePossible)
+		})
+	}
+}
+
 // Lines that stand around the finding already are not sent twice.
 func TestFlow_LinesOfTheFindingOnce(t *testing.T) {
 	in := withFlow(t, scanned, []vulnerability.DataFlowStep{step("sink", "src/a.go", 11, "x", 10, "before()", "open(name)", "after_it()")})

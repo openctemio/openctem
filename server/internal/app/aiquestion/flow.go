@@ -63,8 +63,9 @@ type Flow struct {
 	Code  []FlowCode
 	// Notes are the platform's own words.
 	Notes []string
-	// WayLeftOut: there are several data flows and a step of them is not shown. The
-	// value may arrive uncleaned there, so nothing can show that the finding is false.
+	// WayLeftOut: there are several data flows and a step of them, or its code, is not
+	// shown, also when the scanner gave none. The value may arrive uncleaned there, so
+	// nothing can show that the finding is false.
 	WayLeftOut bool
 	// Cut: a part of what is stored is left out.
 	Cut bool
@@ -107,7 +108,8 @@ func flowOf(f *vulnerability.Finding, beside bool) Flow {
 	out.Steps = steps
 	p.pick(maxFlow - len(steps))
 	out.Code = p.code()
-	out.WayLeftOut = len(flows) > 1 && (missing > 0 || p.unseen)
+	bare := len(flows) > 1 && slices.ContainsFunc(p.steps, p.withoutCode)
+	out.WayLeftOut = bare || len(flows) > 1 && (missing > 0 || p.unseen)
 	out.Cut = missing > 0 || p.cut
 	if unknown {
 		out.Notes = append(out.Notes, flowUnknown)
@@ -117,6 +119,9 @@ func flowOf(f *vulnerability.Finding, beside bool) Flow {
 	}
 	if p.cut {
 		out.Notes = append(out.Notes, "The code of some steps of the data flow is not shown, or only a part of it.")
+	}
+	if bare {
+		out.Notes = append(out.Notes, "The scanner reported some steps of the data flow without their code.")
 	}
 	if missing > 0 {
 		out.Notes = append(out.Notes, fmt.Sprintf("Steps of the data flow that are stored and not shown: %d.", missing))
@@ -395,6 +400,27 @@ func (p *flowPicker) inQuestion(s *flowStep) bool {
 		}
 	}
 	return true
+}
+
+// withoutCode reports that no line is stored for a step and that its line is not in
+// the question by another way: around the finding, or at another step.
+func (p *flowPicker) withoutCode(s *flowStep) bool {
+	if len(s.lines) > 0 {
+		return false
+	}
+	l := s.Location
+	if l == nil || l.StartLine <= 0 {
+		return true
+	}
+	if p.beside && l.Path == p.ownFile && l.StartLine >= p.ownFrom && l.StartLine < p.ownFrom+len(p.own) {
+		return false
+	}
+	f := p.files[l.Path]
+	if f == nil {
+		return true
+	}
+	_, ok := f.lines[l.StartLine]
+	return !ok
 }
 
 // file is where the lines of a step go. Lines without a number are by themselves.

@@ -24,10 +24,10 @@ Solved when the stored steps are part of the question.
   first, then the rest from the end. Each step gives its own lines first, then what surrounds them; the own lines of many steps
   never take the room of what surrounds the first ones. What is left out is said, and
   the field is named as sent in part.
-- **R6.** The code is evidence. What the scanner says about a step is not. The lines do not count for the 5 that "likely false
-  positive" needs around the reported place. When there are several data flows and a step, or the code of one, is left out,
-  the answer cannot be "likely false positive", also not with a quote from the lines of the finding: on what is not shown the
-  value can arrive uncleaned.
+- **R6.** The code is evidence. What the scanner says about a step is not. The lines do not count for the 5 that "likely
+  false positive" needs around the reported place. When there are several data flows and a step, or the code of one, is left
+  out or was reported without code, and its line is not in the question otherwise, the answer cannot be "likely false
+  positive", also not with a quote from the lines of the finding: on what is not shown the value can arrive uncleaned.
 - **R7.** The field is `finding.data_flow`, class restricted. When the class does not allow it, nothing of it is sent, also not that
   there is one, and it is named as withheld.
 - **R8.** It is masked as code is: known secrets first, over the whole stored text, then the names of the organization. A
