@@ -22,6 +22,8 @@ func TestMCPFindingTurn_DB(t *testing.T) {
 	}, logger.NewNop()))
 	asset, check, fix := shared.NewID().String(), shared.NewID().String(), shared.NewID().String()
 	fx.exec(`INSERT INTO assets (id, tenant_id, name, asset_type, status) VALUES ($1, $2, 'turn.example.com', 'subdomain', 'active')`, asset, fx.tenant)
+	fx.exec(`INSERT INTO user_accessible_assets (user_id, tenant_id, asset_id, ownership_type) VALUES ($1, $2, $3, 'secondary')`,
+		fx.users["tester"], fx.tenant, asset)
 	for _, f := range []struct{ id, title, status string }{{check, "WAITS FOR A CHECK", "fix_applied"}, {fix, "WAITS FOR A FIX", "confirmed"}} {
 		fx.exec(`INSERT INTO findings (id, tenant_id, asset_id, source, tool_name, message, title, severity, status, fingerprint)
 			VALUES ($1, $2, $3, 'dast', 'tool', 'msg', $4, 'high', $5, $6)`, f.id, fx.tenant, asset, f.title, f.status, "fp-"+f.id)
