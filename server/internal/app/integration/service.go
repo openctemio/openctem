@@ -2912,8 +2912,21 @@ type SendNotificationInput struct {
 type SendNotificationResult struct {
 	Success   bool
 	MessageID string
-	Error     string
+	// Error can hold what the channel answered; Reason is safe to store and show.
+	Error  string
+	Reason SendReason
 }
+
+// SendReason is why nothing was sent; empty when it was.
+type SendReason string
+
+const (
+	SendNotConnected  SendReason = "not_connected"
+	SendNotConfigured SendReason = "not_configured"
+	SendNotDelivered  SendReason = "not_delivered"
+	// SendSeverityOff: the channel does not want messages of this severity.
+	SendSeverityOff SendReason = "severity_off"
+)
 
 // SendNotification sends a notification through a specific integration.
 func (s *IntegrationService) SendNotification(ctx context.Context, input SendNotificationInput) (*SendNotificationResult, error) {

@@ -240,10 +240,15 @@ func (e *DefaultConditionEvaluator) parseNumbers(left any, right string) (float6
 // Default Notification Handler
 // ----------------------------------------------------------------------------
 
+// channelSender sends to one channel of an organization.
+type channelSender interface {
+	SendNotification(ctx context.Context, input integration.SendNotificationInput) (*integration.SendNotificationResult, error)
+}
+
 // DefaultNotificationHandler handles notification actions using the notification service.
 type DefaultNotificationHandler struct {
 	notificationService *outbox.Service
-	integrationService  *integration.IntegrationService
+	integrationService  channelSender
 	logger              *logger.Logger
 }
 

@@ -203,11 +203,11 @@ func NewWorkflowExecutor(
 func (e *WorkflowExecutor) registerDefaultHandlers() {
 	// Notification-based actions will use the notification service
 	if e.notificationService != nil {
-		e.notificationHandler = &DefaultNotificationHandler{
-			notificationService: e.notificationService,
-			integrationService:  e.integrationService,
-			logger:              e.logger,
+		h := &DefaultNotificationHandler{notificationService: e.notificationService, logger: e.logger}
+		if e.integrationService != nil { // a nil pointer in the interface would not read as none
+			h.integrationService = e.integrationService
 		}
+		e.notificationHandler = h
 	}
 }
 
