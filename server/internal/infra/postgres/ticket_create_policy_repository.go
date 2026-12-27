@@ -128,13 +128,14 @@ func passSQL(sev, cls, kev, st int) string {
 }
 
 // Preview counts what a policy would let through: findings first seen in
-// the last 30 days, and the integration's current holds.
+// the last 30 days, and the integration's current holds. A finding closed
+// while held got no ticket, so the 30 days read the mark alone.
 func (r *TicketCreatePolicyRepository) Preview(ctx context.Context, tenantID, integrationID shared.ID, p ticketpolicy.Policy) (ticketpolicy.Preview, error) {
 	var out ticketpolicy.Preview
 	sev, cls := pq.Array(p.AllowedSeverities()), pq.Array(nonNil(p.AllowedClasses()))
 	st := pq.Array(nonNil(p.AllowedStatuses()))
 	err := r.db.QueryRowContext(ctx, `
-		SELECT count(*), count(*) FILTER (WHERE `+passSQL(2, 3, 4, 5)+` AND NOT `+vulnerability.HeldNowSQL("f.verification_state", "f.status")+`)
+		SELECT count(*), count(*) FILTER (WHERE `+passSQL(2, 3, 4, 5)+` AND `+vulnerability.NotHeldSQL("f.verification_state")+`)
 		FROM findings f WHERE f.tenant_id = $1 AND f.created_at >= now() - interval '30 days'`,
 		tenantID.String(), sev, cls, p.AlwaysKEV, st).Scan(&out.Last30DaysTotal, &out.Last30DaysPass)
 	if err != nil {

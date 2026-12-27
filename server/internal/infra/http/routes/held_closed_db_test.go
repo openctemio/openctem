@@ -1,8 +1,9 @@
 package routes
 
 // A finding closed while it was held keeps the mark, and nothing says "held"
-// about it: the list, the filter, the export and the preview of a ticket rule
-// ask for held and open (docs/architecture/held-findings.md, "After a close").
+// about it: the list, the filter and the export ask for held and open. The
+// preview of a ticket rule still leaves it out: it never got a ticket
+// (docs/architecture/held-findings.md, "After a close").
 
 import (
 	"context"
@@ -76,11 +77,11 @@ func TestClosedFindingIsNotHeld(t *testing.T) {
 		}
 	}
 
-	// The rule's preview: of the three, only the open held one waits.
+	// The rule's preview: neither held finding got a ticket, closed or not.
 	repo := postgres.NewTicketCreatePolicyRepository(&postgres.DB{DB: h.db})
 	h.exec(`UPDATE findings SET created_at = now() - interval '60 days' WHERE tenant_id = $1 AND tool_name <> 'held-tool'`, h.tenant.String())
 	p, err := repo.Preview(ctx, h.tenant, shared.NewID(), ticketpolicy.Default())
-	if err != nil || p.Last30DaysTotal != 3 || p.Last30DaysPass != 2 {
-		t.Errorf("preview %+v (%v), want 2 of 3 through", p, err)
+	if err != nil || p.Last30DaysTotal != 3 || p.Last30DaysPass != 1 {
+		t.Errorf("preview %+v (%v), want 1 of 3 through", p, err)
 	}
 }
