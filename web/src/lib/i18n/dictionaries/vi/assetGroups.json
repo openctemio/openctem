@@ -225,6 +225,7 @@
   "assetGroups.manage.noneAvailable": "Không có tài sản nào để thêm",
   "assetGroups.manage.risk": "Rủi ro: {score}",
   "assetGroups.manage.summary": "\"{name}\" - {inGroup} trong nhóm, tổng {total}",
+  "assetGroups.manage.summaryNoTotal": "\"{name}\" - {inGroup} trong nhóm",
   "assetGroups.manage.title": "Quản lý tài sản của nhóm",
   "assetGroups.manage.toAdd": "{count} tài sản sẽ được thêm",
   "assetGroups.manage.tryOtherSearch": "Hãy thử từ khóa khác",

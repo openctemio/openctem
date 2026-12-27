@@ -44,7 +44,8 @@ scope; stored snapshots are only the history behind a trend line.
   (`net_open_delta`): the net change of `flow.new_vs_fixed`, the weekly brief
   and `open_change` of the executive summary, which Program health shows. It is
   not opened minus fixed: an accepted finding and a false alarm leave the open
-  count too.
+  count too, a finding that is held leaves it that day, and one that is reopened
+  or released comes back that day. The text names each of these.
 - "Open findings" has one definition, the open lens (the findings list's
   `state=open`): `GET /findings/stats` returns `open_count` equal to
   `by_state.open`, and the scheduled report uses it.
@@ -557,8 +558,8 @@ total). Code: `internal/app/dashboard/widgets/levers.go`, `brief.go`,
   Cards carry kind and numbers only (plus a one-fix suggestion title); the web
   words them from translated templates. No asset names are shown.
 - **`brief.weekly`** (shape `brief`): up to three deterministic sentences:
-  the last seven days' new against fixed findings and those closed another way
-  (accepted, false alarm, gone), worded by the net change (F2, chips without a link,
+  the last seven days' new against fixed findings, those reopened, held or
+  released, and those closed another way (accepted, false alarm, gone), worded by the net change (F2, chips without a link,
   daily flows are not a list), the first lever, and the P0-P2 findings due soon
   and past their SLA (or the KEV open count when there are none); `quiet` when
   nothing applies. No generated text.
@@ -1052,8 +1053,16 @@ What is stored, exactly:
   31, 61 or 91-day boundary since its last run.
 - **F2 is derived from finding timestamps**: opened on the day of
   `first_detected_at`, fixed and dispositioned on the day of `resolved_at`,
-  reopened on the day of `last_reopened_at`, each with the finding's
-  current severity and priority. A closed finding without `resolved_at` is
+  each with the finding's current severity and priority. A finding that was closed or held and counts
+  again leaves the open count on the day it was closed or held and is back on the
+  day it was reopened or released (`reopened`, `held` and `released` are counted
+  apart). Each such period is a row of
+  `finding_open_gaps` (`kind` `closed` or `held`), written by a trigger with the change itself. When two findings
+  are merged, each row keeps its own periods and days; `kind` `merged` keeps the day the survivor was found itself
+  when it takes over an earlier first-seen date (docs/specs/figures-agree.md). Periods from
+  before that table existed are not known, so a change that reaches back further carries
+  `change_known_since` and the page says from which date it is complete
+  (`dash_fact_status.change_known_since`, empty for an organization created later). A closed finding without `resolved_at` is
   counted neither as fixed nor as dispositioned, and leaves the open count on
   the day it was opened, so it never counts as open. With that rule, for
   any scope and day D: open findings at D = open findings now (F1) minus the

@@ -348,7 +348,7 @@
   "attackSurface.exposures.assetCount": "{count} tài sản",
   "attackSurface.exposures.byType": "Theo loại",
   "attackSurface.exposures.changeSeverity": "Đổi mức độ nghiêm trọng",
-  "attackSurface.exposures.changeSeverityOf": "Đổi mức độ nghiêm trọng của {title}",
+  "attackSurface.exposures.changeSeverityOf": "{severity}, đổi mức độ nghiêm trọng của {title}",
   "attackSurface.exposures.chip.asset": "Một tài sản",
   "attackSurface.exposures.chip.primary": "Chỉ tài sản chính",
   "attackSurface.exposures.chip.remove": "Bỏ bộ lọc {filter}",

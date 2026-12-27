@@ -52,7 +52,7 @@ func TestFiguresAgree_DB(t *testing.T) {
 		status, practice, verify string
 		detected, left           string // days ago; left "" = still there
 	}
-	add := func(of shared.ID, r row) {
+	add := func(of shared.ID, r row) string {
 		t.Helper()
 		id := shared.NewID().String()
 		var left any
@@ -64,6 +64,7 @@ func TestFiguresAgree_DB(t *testing.T) {
 			VALUES ($1, $2, $3, 'dast', 'test', 'msg', 'high', $4, $5, 'P1', 'on_track', $6, $7,
 				now() - $8::interval, now() - $8::interval, now() - $9::interval)`,
 			id, of.String(), r.asset, id, r.status, r.practice, r.verify, r.detected, left)
+		return id
 	}
 	for _, r := range []row{
 		{jewel, "confirmed", "other", "unchecked", "60 days", ""},
@@ -173,6 +174,24 @@ func TestFiguresAgree_DB(t *testing.T) {
 		}
 	})
 
+	t.Run("a change that reaches back before the record says since when it is complete", func(t *testing.T) {
+		for _, tc := range []struct {
+			age  string
+			said bool
+		}{{"3 days", true}, {"90 days", false}} {
+			exec(`UPDATE dash_fact_status SET change_known_since = now() - $2::interval WHERE tenant_id = $1`, tenant.String(), tc.age)
+			s, err := dash.GetExecutiveSummary(ctx, tenant, nil, nil, days)
+			if err != nil || (s.OpenChangeKnownSince != nil) != tc.said {
+				t.Errorf("recorded for %s: since %v, %v", tc.age, s.OpenChangeKnownSince, err)
+			}
+		}
+		// An organization created later has every change, and another one's date is not its own.
+		s, err := dash.GetExecutiveSummary(ctx, other, nil, nil, days)
+		if err != nil || s.OpenChangeKnownSince != nil {
+			t.Errorf("another organization: since %v, %v", s.OpenChangeKnownSince, err)
+		}
+	})
+
 	t.Run("a released finding counts everywhere", func(t *testing.T) {
 		exec(`UPDATE findings SET verification_state = 'verified' WHERE tenant_id = $1 AND verification_state = 'held'`, tenant.String())
 		exec(`SELECT * FROM dash_process_dirty($1, 100)`, tenant.String())
@@ -186,6 +205,139 @@ func TestFiguresAgree_DB(t *testing.T) {
 		}
 		if s.FindingsTotal != 5 || rows[0].Count != 5 || s.OpenChange == nil || *s.OpenChange != -1 {
 			t.Errorf("released: summary %d (%s), dashboard %d", s.FindingsTotal, change(s.OpenChange), rows[0].Count)
+		}
+	})
+
+	// What happens to an old finding during the period: it moves the open count
+	// and the net change by the same amount, on the day it happens.
+	openBegan := func() int {
+		s, err := dash.GetExecutiveSummary(ctx, tenant, nil, nil, days)
+		if err != nil || s.OpenChange == nil {
+			t.Fatalf("summary: open change %s, %v", change(s.OpenChange), err)
+		}
+		return s.FindingsTotal - *s.OpenChange
+	}()
+	reopen := `UPDATE findings SET status = 'confirmed', resolved_at = NULL WHERE id = $1`
+	fix := `UPDATE findings SET status = 'resolved', resolved_at = now() WHERE id = $1`
+	hold := `UPDATE findings SET verification_state = 'held' WHERE id = $1`
+	release := `UPDATE findings SET verification_state = 'verified' WHERE id = $1`
+	// The rest of the test happens in one day; this makes what is recorded so
+	// far two days older.
+	twoDaysLater := `UPDATE finding_open_gaps SET gap_from = gap_from - interval '2 days', gap_until = gap_until - interval '2 days' WHERE finding_id = $1`
+	closedTwoDaysAgo := `UPDATE findings SET resolved_at = resolved_at - interval '2 days' WHERE id = $1`
+	for _, tc := range []struct {
+		name   string
+		seed   row
+		do     []string
+		change int
+		moves  [3]int // reopened, held, released
+	}{
+		{"an old closed finding is reopened", row{critical, "resolved", "other", "unchecked", "60 days", "40 days"}, []string{reopen}, 1, [3]int{1, 0, 0}},
+		{"an old accepted finding is reopened", row{critical, "accepted", "other", "unchecked", "60 days", "40 days"}, []string{reopen}, 1, [3]int{1, 0, 0}},
+		{"closed and reopened in the period", row{critical, "resolved", "other", "unchecked", "60 days", "3 days"}, []string{reopen}, 0, [3]int{1, 0, 0}},
+		{"closed and reopened twice in the period", row{critical, "resolved", "other", "unchecked", "60 days", "9 days"},
+			[]string{reopen, twoDaysLater, twoDaysLater, fix, closedTwoDaysAgo, reopen}, 0, [3]int{2, 0, 0}},
+		{"reopened and closed again", row{critical, "resolved", "other", "unchecked", "60 days", "40 days"},
+			[]string{reopen, twoDaysLater, fix}, 0, [3]int{1, 0, 0}},
+		{"closed by mistake and reopened the same day", row{critical, "new", "other", "unchecked", "60 days", ""}, []string{fix, reopen}, 0, [3]int{}},
+		{"an old held finding is released", row{critical, "new", "other", "held", "60 days", ""}, []string{release}, 1, [3]int{0, 0, 1}},
+		{"an old open finding is held", row{critical, "new", "other", "unchecked", "60 days", ""}, []string{hold}, -1, [3]int{0, 1, 0}},
+		{"held, then released", row{critical, "new", "other", "unchecked", "60 days", ""}, []string{hold, twoDaysLater, release}, 0, [3]int{0, 1, 1}},
+		{"held, then closed", row{critical, "new", "other", "unchecked", "60 days", ""}, []string{hold, twoDaysLater, fix}, -1, [3]int{0, 1, 1}},
+		{"held from the start, then closed", row{critical, "new", "other", "held", "60 days", ""}, []string{fix}, 0, [3]int{0, 0, 1}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			id := add(tenant, tc.seed)
+			read := func() (open, net int, moves [3]int) {
+				t.Helper()
+				exec(`SELECT * FROM dash_process_dirty($1, 100)`, tenant.String())
+				s, err := dash.GetExecutiveSummary(ctx, tenant, nil, nil, days)
+				if err != nil || s.OpenChange == nil {
+					t.Fatalf("summary: open change %s, %v", change(s.OpenChange), err)
+				}
+				rows, err := facts.CountOpen(ctx, dashboard.ReadScope{TenantID: tenant}, dashboard.WidgetFilter{}, nil)
+				if err != nil || int(rows[0].Count) != s.FindingsTotal {
+					t.Fatalf("open: dashboard %+v, summary %d, %v", rows, s.FindingsTotal, err)
+				}
+				flow, err := facts.Days(ctx, dashboard.ReadScope{TenantID: tenant}, dashboard.WidgetFilter{}, "", now.AddDate(0, 0, -(days-1)), now)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, d := range flow {
+					net += int(d.NetDelta)
+					moves[0] += int(d.Reopened)
+					moves[1] += int(d.Held)
+					moves[2] += int(d.Released)
+				}
+				if net != *s.OpenChange {
+					t.Errorf("net change: dashboard %d, summary %d", net, *s.OpenChange)
+				}
+				return s.FindingsTotal, net, moves
+			}
+			_, _, back0 := read()
+			for _, q := range tc.do {
+				exec(q, id)
+			}
+			open1, net1, back1 := read()
+			// Open when the period began: the seed is older than the period.
+			began := 0
+			if tc.seed.left != "40 days" && tc.seed.verify != "held" {
+				began = 1
+			}
+			if got := open1 - net1 - openBegan; got != began {
+				t.Errorf("open when the period began: %d more, want %d", got, began)
+			}
+			openBegan = open1 - net1
+			nowOpen := 0
+			if err := db.QueryRowContext(ctx, `SELECT count(*) FROM findings WHERE id = $1 AND is_open_finding_status(status) AND verification_state <> 'held'`, id).Scan(&nowOpen); err != nil {
+				t.Fatal(err)
+			}
+			if moved := [3]int{back1[0] - back0[0], back1[1] - back0[1], back1[2] - back0[2]}; nowOpen-began != tc.change || moved != tc.moves {
+				t.Errorf("change %+d, reopened, held, released %v; want %+d, %v", nowOpen-began, moved, tc.change, tc.moves)
+			}
+		})
+	}
+
+	t.Run("every way to come back is recorded, and goes with the finding", func(t *testing.T) {
+		periods := func(id string) (n int) {
+			t.Helper()
+			if err := db.QueryRowContext(ctx, `SELECT count(*) FROM finding_open_gaps WHERE tenant_id = $1 AND finding_id = $2`, tenant.String(), id).Scan(&n); err != nil {
+				t.Fatal(err)
+			}
+			return n
+		}
+		// A duplicate whose original is deleted is open again: another trigger
+		// sets its status, no statement names it.
+		original := add(tenant, row{critical, "new", "other", "unchecked", "60 days", ""})
+		copied := add(tenant, row{critical, "new", "other", "unchecked", "60 days", ""})
+		exec(`UPDATE findings SET status = 'duplicate', duplicate_of = $2, resolved_at = now() WHERE id = $1`, copied, original)
+		exec(`DELETE FROM findings WHERE id = $1`, original)
+		if n := periods(copied); n != 1 {
+			t.Errorf("the original was deleted: %d periods, want 1", n)
+		}
+		// An import that updates on conflict writes it like any other update.
+		exec(`INSERT INTO findings (id, tenant_id, source, tool_name, message, severity, fingerprint, status)
+			SELECT id, tenant_id, source, tool_name, message, severity, fingerprint, status FROM findings WHERE id = $1
+			ON CONFLICT (id) DO UPDATE SET verification_state = 'held'`, copied)
+		if n := periods(copied); n != 2 {
+			t.Errorf("held by an import: %d periods, want 2", n)
+		}
+		// A lasting period left behind (a restore with triggers off) does not
+		// refuse the hold.
+		stale := add(tenant, row{critical, "new", "other", "unchecked", "60 days", ""})
+		exec(`INSERT INTO finding_open_gaps (tenant_id, finding_id, kind, gap_from) VALUES ($1, $2, 'held', now() - interval '9 days')`, tenant.String(), stale)
+		exec(`UPDATE findings SET verification_state = 'held' WHERE id = $1`, stale)
+		var state string
+		if err := db.QueryRowContext(ctx, `SELECT verification_state FROM findings WHERE id = $1`, stale).Scan(&state); err != nil || state != "held" || periods(stale) != 1 {
+			t.Errorf("held with a period left behind: %q with %d periods, %v; want held with 1", state, periods(stale), err)
+		}
+		exec(`DELETE FROM findings WHERE id = $1`, copied)
+		if n := periods(copied); n != 0 {
+			t.Errorf("the finding is deleted, %d periods stay", n)
+		}
+		if _, err := db.ExecContext(ctx, `INSERT INTO finding_open_gaps (tenant_id, finding_id, kind, gap_from)
+			SELECT $2, id, 'closed', now() FROM findings WHERE tenant_id = $1 LIMIT 1`, tenant.String(), other.String()); err == nil {
+			t.Error("a period of another organization's finding was stored")
 		}
 	})
 
