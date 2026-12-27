@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { renderTypedEarly, typeInto } from '@/test/typed-early'
+import { renderTypedEarly, typeInto } from '@/test/__tests__/typed-early'
 
 const signIn = vi.fn()
 const verify = vi.fn()

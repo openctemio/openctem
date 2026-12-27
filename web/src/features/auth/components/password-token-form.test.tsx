@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { renderTypedEarly, typeInto } from '@/test/typed-early'
+import { renderTypedEarly, typeInto } from '@/test/__tests__/typed-early'
 import { toast } from 'sonner'
 
 import { resetPasswordAction } from '../actions/local-auth-actions'

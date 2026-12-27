@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
-import { renderTypedEarly, typeInto } from '@/test/typed-early'
+import { renderTypedEarly, typeInto } from '@/test/__tests__/typed-early'
 import { en, vi as vi_ } from '@/lib/i18n/dictionaries'
 import { PUBLIC_ROUTES } from '@/lib/middleware/config'
 import {
