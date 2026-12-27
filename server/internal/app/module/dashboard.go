@@ -420,13 +420,16 @@ type ExecutiveSummary struct {
 	// than when the period began, from the daily facts the dashboard's own net
 	// change is read from. Nil when the facts are not built yet, or when the
 	// read includes program assets (the facts leave them out).
-	OpenChange       *int `json:"open_change"`
-	FindingsResolved int  `json:"findings_resolved_period"`
-	FindingsNew      int  `json:"findings_new_period"`
-	P0Open           int  `json:"p0_open"`
-	P0Resolved       int  `json:"p0_resolved_period"`
-	P1Open           int  `json:"p1_open"`
-	P1Resolved       int  `json:"p1_resolved_period"`
+	OpenChange *int `json:"open_change"`
+	// OpenChangeKnownSince is set when the period began before reopened and
+	// held findings were recorded: the change is complete from this time on.
+	OpenChangeKnownSince *time.Time `json:"open_change_known_since,omitempty"`
+	FindingsResolved     int        `json:"findings_resolved_period"`
+	FindingsNew          int        `json:"findings_new_period"`
+	P0Open               int        `json:"p0_open"`
+	P0Resolved           int        `json:"p0_resolved_period"`
+	P1Open               int        `json:"p1_open"`
+	P1Resolved           int        `json:"p1_resolved_period"`
 	// P2Open and P3Open complete the live open counts by priority class
 	// (P0Open..P3Open), over the same population as FindingsTotal.
 	P2Open int `json:"p2_open"`
