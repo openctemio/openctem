@@ -140,7 +140,7 @@
   "src/features/integrations/components/scanners/scanner-imports-view.tsx": 4,
   "src/features/integrations/components/scanners/tenable-connector-card.tsx": 2,
   "src/features/mcp-oauth/components/access-requests-card.tsx": 1,
-  "src/features/mcp-oauth/components/connect-panel.tsx": 3,
+  "src/features/mcp-oauth/components/connect-panel.tsx": 1,
   "src/features/mcp-oauth/components/connections-list.tsx": 1,
   "src/features/mcp-oauth/components/mcp-policy-card.tsx": 1,
   "src/features/notifications/components/add-notification-dialog.tsx": 1,
