@@ -96,7 +96,7 @@ function Corner({
   const { open, setOpen } = useAssistant()
   const tip = useLabel(open, button)
   const phone = useIsMobile()
-  const aside = useSteppedAside(phone && !news)
+  const aside = useSteppedAside(phone && !news && !open)
   return (
     <Tooltip open={tip.shown} onOpenChange={tip.onOpenChange}>
       <TooltipTrigger asChild>

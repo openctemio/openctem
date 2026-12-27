@@ -358,7 +358,9 @@ If one of these and R1 to R18 disagree, R1 to R18 win.
 60. **Reading on a phone** (R17). Given a control under the button, when the person
     scrolls down, then the button is gone and the control can be pressed. It is
     back when they scroll up, at the end of the page, on another page and with an
-    answer. The keyboard finds it at any time.
+    answer. The keyboard and a screen reader find it at any time. It does not step
+    aside on a wide screen or while the window is open. At the end of a page the
+    last control is clear of it.
 
 ## Permissions and isolation
 

@@ -393,6 +393,50 @@ for (const width of [1440, 390]) {
 }
 
 // Scenario 60.
+const questions = Array.from({ length: 8 }, (_, i) => ({
+  kind: 'triage',
+  id: `01a12aa1-8071-74f1-999a-9de298f5b7a${i}`,
+  state: 'completed',
+  needs_look: true,
+  findings: 1,
+  finding: { id: FINDING, title: `Outdated TLS ${i}`, severity: 'high', location: 'web-01' },
+  asked_at: '2026-12-27T08:00:00Z',
+}))
+
+for (const [name, path, tag, control] of [
+  ['the menu of a row', '/findings', '@findings', /^Actions for/],
+  ['the button of an AI question', '/ai-work', '@findings', 'Keep it as it is'],
+  ['adding files', '/settings/ai/knowledge', '@settings', 'Add .md or .txt files'],
+] as const) {
+  test(`on a phone the button leaves ${name} free`, { tag: [tag] }, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await withAssistant(page)
+    await page.route('**/api/v1/findings/ai-triage/requests*', (route) =>
+      route.fulfill({
+        json: {
+          data: questions,
+          counts: { needs_look: 8, working: 0, finished: 0 },
+          total: 8,
+          page: 1,
+          per_page: 20,
+        },
+      })
+    )
+    await page.goto(path)
+    await page.waitForLoadState('networkidle')
+    const button = page.locator('[data-slot="ask-button"]')
+    await expect(button).toBeVisible()
+    const last = page.locator('main').getByRole('button', { name: control }).last()
+    await expect(last).toBeAttached()
+    const content = page.locator('#content')
+    await content.evaluate((m) => m.scrollTo(0, m.scrollHeight))
+    // At the end the button is there, and beside the last control.
+    await expect(button).not.toHaveAttribute('data-aside')
+    await expect(last).toBeInViewport({ ratio: 1 })
+    await expectApart(button, last)
+  })
+}
+
 test(
   'on a phone the button steps aside while the page is read',
   { tag: ['@findings'] },
@@ -405,17 +449,38 @@ test(
     await expect(button).toBeVisible()
     const at = (await button.boundingBox())!
     const content = page.locator('#content')
-    await content.evaluate((m) => m.scrollBy(0, 120))
-    await expect(button).toHaveAttribute('data-aside', 'true')
-    // What lies there is the page's own again.
     const under = () =>
       page.evaluate(
         ([x, y]) => !!document.elementFromPoint(x, y)?.closest('[data-slot="ask-button"]'),
         [at.x + at.width / 2, at.y + at.height / 2]
       )
+    await content.evaluate((m) => m.scrollBy(0, 120))
+    await expect(button).toHaveAttribute('data-aside', 'true')
+    // What lies there is the page's own again.
     expect(await under()).toBe(false)
+    // A screen reader and the keyboard still find it.
+    await expect(askButton(page)).toBeAttached()
+    await page.keyboard.press('Tab')
+    await button.focus()
+    await expect(button).toHaveCSS('opacity', '1')
+    await button.blur()
     await content.evaluate((m) => m.scrollBy(0, -60))
     await expect(button).not.toHaveAttribute('data-aside')
     await expect.poll(under).toBe(true)
   }
 )
+
+test('on a wide screen the button holds still', { tag: ['@findings'] }, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 700 })
+  await withAssistant(page)
+  await page.goto('/findings')
+  await page.waitForLoadState('networkidle')
+  const button = page.locator('[data-slot="ask-button"]')
+  await expect(button).toBeVisible()
+  const content = page.locator('#content')
+  await content.evaluate((m) => m.scrollBy(0, 120))
+  expect(await content.evaluate((m) => m.scrollTop), 'the page scrolled').toBeGreaterThan(0)
+  await page.waitForTimeout(300)
+  await expect(button).not.toHaveAttribute('data-aside')
+  await expect(button).toHaveCSS('opacity', '1')
+})
