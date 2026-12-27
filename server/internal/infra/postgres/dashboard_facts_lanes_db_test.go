@@ -143,11 +143,11 @@ func TestDashboardRecompute_TwoAtOnceForOneAsset_DB(t *testing.T) {
 	drainFacts(ctx, t, repo, tenant)
 	var asset, finding string
 	if err := db.QueryRowContext(ctx, `SELECT asset_id, id FROM findings WHERE tenant_id = $1 AND asset_id IS NOT NULL
-		AND status = 'new' AND severity = 'low' AND NOT branch_only AND NOT asset_out_of_scope ORDER BY id LIMIT 1`, tenant.String()).Scan(&asset, &finding); err != nil {
+		AND status = 'new' AND severity = 'critical' AND NOT branch_only AND NOT asset_out_of_scope ORDER BY id LIMIT 1`, tenant.String()).Scan(&asset, &finding); err != nil {
 		t.Fatal(err)
 	}
 	const recount = `SELECT dash_recompute_asset($1, $2)`
-	mustExec(t, db, `UPDATE findings SET severity = 'critical' WHERE id = $1`, finding)
+	mustExec(t, db, `UPDATE findings SET severity = 'low' WHERE id = $1`, finding)
 	first, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -158,7 +158,7 @@ func TestDashboardRecompute_TwoAtOnceForOneAsset_DB(t *testing.T) {
 		t.Fatalf("the first recount wrote %d rows (%v), the test measures nothing", changed, err)
 	}
 
-	mustExec(t, db, `UPDATE findings SET severity = 'low' WHERE id = $1`, finding)
+	mustExec(t, db, `UPDATE findings SET severity = 'critical' WHERE id = $1`, finding)
 	second, err := db.Conn(ctx)
 	if err != nil {
 		t.Fatal(err)
