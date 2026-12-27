@@ -15,6 +15,9 @@ export const PENTEST_FINDING_DRAFT_KEY = 'pentest-finding-draft'
 /** New pentest template form (settings > pentest > templates > new). */
 export const PENTEST_TEMPLATE_DRAFT_KEY = 'pentest-template-draft'
 
+/** Text of a document that could not be saved (components/document-workspace). */
+export const UNSAVED_TEXT_PREFIX = 'openctem:unsaved-text:'
+
 const DRAFT_KEYS = [PENTEST_FINDING_DRAFT_KEY, PENTEST_TEMPLATE_DRAFT_KEY] as const
 
 /** Removes every autosaved form draft. Never throws. */
@@ -26,5 +29,12 @@ export function clearFormDrafts(): void {
     } catch {
       // Storage unavailable: nothing was saved either.
     }
+  }
+  try {
+    const store = window.localStorage
+    const keys = Array.from({ length: store.length }, (_, i) => store.key(i) ?? '')
+    for (const key of keys) if (key.startsWith(UNSAVED_TEXT_PREFIX)) store.removeItem(key)
+  } catch {
+    // As above.
   }
 }

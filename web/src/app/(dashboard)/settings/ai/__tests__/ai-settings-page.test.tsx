@@ -5,6 +5,8 @@ import { toast } from 'sonner'
 
 import AISettingsPage from '../page'
 
+const { router } = vi.hoisted(() => ({ router: { replace: vi.fn(), push: vi.fn() } }))
+
 let canEdit = true
 let perms: string[] = ['ai_knowledge:read', 'audit:read']
 const base = {
@@ -46,8 +48,9 @@ vi.mock('@/lib/permissions', async (importOriginal) => ({
   useCanMutate: () => canEdit,
   useHasPermission: (p: string) => perms.includes(p),
 }))
-vi.mock('@/features/ai-triage/components/ai-knowledge-section', () => ({
-  AIKnowledgeSection: () => <p>knowledge-section</p>,
+vi.mock('next/navigation', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/navigation')>()),
+  useRouter: () => router,
 }))
 vi.mock('@/features/integrations/api/use-tenant-modules', () => ({
   useTenantModules: () => ({ moduleIds: ['audit', 'ai_triage'], isLoading: false }),
@@ -219,18 +222,29 @@ describe('Settings > AI', () => {
     expect(screen.getByRole('meter')).toHaveAttribute('aria-valuenow', '250')
   })
 
-  it('shows the Knowledge and Activity tabs only to those who may read them', () => {
+  it('shows Knowledge and Activity only to those who may read them', () => {
     perms = []
     render(<AISettingsPage />)
     expect(screen.getByRole('tab', { name: 'Provider' })).toBeInTheDocument()
-    expect(screen.queryByRole('tab', { name: 'Knowledge' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Knowledge' })).not.toBeInTheDocument()
     expect(screen.queryByRole('tab', { name: 'Activity' })).not.toBeInTheDocument()
   })
 
-  it('opens the tab named by a settings search anchor', async () => {
-    window.history.replaceState(null, '', '/settings/ai#ai-knowledge')
+  it.each(['/settings/ai?tab=knowledge', '/settings/ai#ai-knowledge'])(
+    'the old address %s leads to the page of knowledge',
+    async (address) => {
+      window.history.replaceState(null, '', address)
+      render(<AISettingsPage />)
+      await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/settings/ai/knowledge'))
+    }
+  )
+
+  it('links to the page of knowledge', () => {
     render(<AISettingsPage />)
-    expect(await screen.findByText('knowledge-section')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Knowledge' })).toHaveAttribute(
+      'href',
+      '/settings/ai/knowledge'
+    )
   })
 
   it('has a Use cases tab, opened by its settings search anchor', async () => {
