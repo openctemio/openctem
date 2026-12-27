@@ -67,6 +67,17 @@ exactly that.
   decision). Entries about the assignee are not renamed.
 - **R16.** When two findings become one, the one that stays keeps its checker, else it takes the other's.
 
+**What was decided, reported and checked**
+
+- **R17.** A finding says its **last triage decision**: who, when, what, and "AI of <person>" where an AI made it for them. A
+  triage decision is: confirmed; false positive, accepted risk or duplicate, asked for or made; the answer of an AI accepted or
+  refused; "Keep open". It can be another person than the checker (R5). The list filters by who made it.
+- **R18.** A finding says its **last reported fix**: who, when, their note, and two optional facts the person may add: the version or
+  commit, and the environment it is fixed in. Text, up to 200 characters each, shown as text.
+- **R19.** A finding says how many retests found it still there.
+- **R20.** An administrator may map the checker to a person field of the connected tracker. It is off until then and goes one way,
+  from here to the tracker: a change in the tracker never changes the checker here.
+
 ## Acceptance scenarios
 
 1. **Upgrade** (R1): given findings with an assignee, then after the upgrade each has the same assignee, the same rights, and no
@@ -95,7 +106,12 @@ exactly that.
     reason, one notice, one timeline entry and one audit entry for each changed finding.
 13. **At the same time** (R14): two take one finding: one 200, one 409, one checker.
 14. **Merged** (R16): only the duplicate has a checker: the finding that stays has them.
-15. **Another organization** (all): its finding, its person or its checker: 404 or nothing, in every read, write and count.
+15. **Who triaged** (R17): A is the checker, B confirms, and later B's AI refuses a false positive for B: the last decision is B's, with
+    "AI of B"; the checker is still A. The filter for B lists the finding, the filter for A does not.
+16. **Reported fix** (R18): reported with a version, rejected, reported again without: the second report stands, without a version.
+17. **One way** (R20): mapped, the checker changes here: the field of the ticket changes. The field changes in the ticket: nothing
+    changes here. Not mapped: nothing is sent.
+18. **Another organization** (all): its finding, its person or its checker: 404 or nothing, in every read, write and count.
 
 ## Permissions and isolation
 
@@ -115,15 +131,19 @@ exactly that.
   account goes, checked without blocking) and one index for findings with a checker, built without blocking. No row is written.
   Undo: drop them.
 - The turn: no column. A page reads waiting requests and retests for its own rows only.
+- The last decision and the last reported fix are read from the timeline, for the rows of a page only, so they also stand for what
+  was decided before the upgrade. The version and the environment are kept with the timeline entry of the report. Failed retests are
+  counted from the retests. No columns.
 - Measured on 450,000 findings before and after: the default list and its count, and each new filter. The default list gets no slower.
 
 ## Interface
 
 | | |
 |---|---|
-| Finding | `checker` (`id`, `name`, `avatar_url`, `since`, `set_by`, `able`, `ai`) or null; `turn` or null |
-| Filters | `checker=me` or `nobody`, `checker_id=<uuid,...>`, `turn=check,fix,approver,platform` |
-| MCP | `checker` (me, nobody, a person's id), `turn` |
+| Finding | `checker` (`id`, `name`, `avatar_url`, `since`, `set_by`, `able`, `ai`) or null; `turn`: `check`, `fix`, `approver`, `platform` or `none` |
+| | `last_triage` (`by`, `at`, `decision`, `via`) or null; `fix_report` (`by`, `at`, `note`, `version`, `environment`) or null; `failed_checks` |
+| Filters | `checker=me` or `nobody`, `checker_id=<uuid,...>`, `turn=check,fix,approver,platform`, `triaged_by=me` or `<uuid,...>` |
+| MCP | `checker` (me, nobody, a person's id), `turn`, `triaged_by` (me, a person's id) |
 | One | `PUT /findings/{id}/checker` `{"user_id", "replace"}`, `DELETE /findings/{id}/checker` |
 | Who can be chosen | `GET /findings/{id}/possible-checkers?q=` |
 | Many | `POST /findings/bulk/checker`, `POST /findings/bulk/by-filter/checker` |
@@ -132,7 +152,10 @@ exactly that.
 
 ## Out of scope
 
-- The fixer who is known only in a ticket system, a ticket that waits for information, comments of developers in the list.
+- Waiting for information, with who is asked: a later step. It becomes one more value of `turn`, so a client must accept a value it
+  does not know.
+- The environment of a finding (its asset has one), a reviewer (the approver stands in the request) and a second priority.
+- The fixer who is known only in a ticket system, comments of developers in the list.
 - Sharing free findings out automatically, moving today's assignees to the checking side, figures for each side, and notices when
   the turn changes.
 - The pages. They follow in the web change.
@@ -145,4 +168,8 @@ exactly that.
 
 ## Tests
 
-Filled in with the pull requests: whose turn (R8, R9, R12), then the checker (the rest).
+- Whose turn (R8, R9, R12; scenarios 8, 9, 11, 18): `internal/infra/http/routes/finding_turn_db_test.go`,
+  `internal/infra/http/handler/mcp_finding_turn_db_test.go`.
+- One notice for one act, for assigning too (R13): `internal/infra/http/routes/bulk_assign_one_notice_db_test.go`.
+- Then the checker and the last decision (R1 to R7, R10, R11, R13 to R17), then the reported fix, the failed checks and the tracker
+  (R18 to R20).

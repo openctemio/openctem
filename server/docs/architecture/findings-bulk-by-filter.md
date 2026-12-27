@@ -4,7 +4,7 @@
 finding the list's filter selects, on the server. Selected ids stay per page
 (at most 100, `POST /findings/bulk/{status,assign}`).
 
-Status: shipped (API). Verbs: status and assign. Add to task, retest and
+Status: shipped (API). Verbs: status and assign. Whoever findings are assigned to gets one notice for the whole change, with the number that was assigned, also when it stops early. Add to task, retest and
 export by filter are planned. Dismiss (false positive or accepted risk, by ids
 or by filter, at most 500) has its own flow: [Bulk dismiss](#bulk-dismiss).
 

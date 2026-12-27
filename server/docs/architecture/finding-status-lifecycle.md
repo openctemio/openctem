@@ -147,6 +147,25 @@ validate population) are allow-listed there with their reason, and
 status. The API refuses an unknown status with a 400, in a status change and in
 a list filter; it never maps one to another.
 
+## Whose turn it is
+
+`turn` on the rows of a list, on a single finding and in the MCP tools says who a finding waits for. It is computed when it is
+read (`Finding.Turn`, `pkg/domain/vulnerability/finding_turn.go`); nothing stores or sets it. The first row that matches counts:
+
+| The finding | `turn` |
+|---|---|
+| is closed, a draft, or its asset is out of scope | `none` |
+| has a status request waiting for a decision | `approver` |
+| is `new` or `in_review` | `check` |
+| is `confirmed` or `in_progress` | `fix` |
+| is `fix_applied` and a retest waits or runs within its time | `platform` |
+| is `fix_applied` | `check` |
+
+A comment, a question to an AI, a severity request, a held finding, a closure proposal and "Keep open" do not change it; an asset
+that only must not be scanned is in scope here. The filter `turn=check,fix,approver,platform` selects the same findings, in the
+list, its filter language, the exports and `list_findings`. No list filters by it on its own.
+Spec: [checker-and-fixer.md](../specs/checker-and-fixer.md).
+
 ## Flow
 
 Checked against the code of v0.19.1 and develop on 2026-11-05. Person moves
