@@ -30,7 +30,7 @@ import (
 type oneQuestion struct{ *RunLogRepository }
 
 func (r oneQuestion) Lookup(ctx context.Context, tenantID shared.ID, q runlog.Query) ([]runlog.Match, error) {
-	found, err := r.RunLogRepository.Lookup(ctx, tenantID, []runlog.Query{q})
+	found, err := r.RunLogRepository.Lookup(ctx, tenantID, nil, []runlog.Query{q})
 	if err != nil {
 		return nil, err
 	}
@@ -38,7 +38,7 @@ func (r oneQuestion) Lookup(ctx context.Context, tenantID shared.ID, q runlog.Qu
 }
 
 func (r oneQuestion) Jobs(ctx context.Context, tenantID shared.ID, q runlog.Query) ([]runlog.JobMatch, int, error) {
-	jobs, _, err := r.Window(ctx, tenantID, q.From, q.To)
+	jobs, _, err := r.Window(ctx, tenantID, nil, q.From, q.To)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -206,7 +206,7 @@ func TestRunLog_Coverage_DB(t *testing.T) {
 			}
 			return out
 		}
-		jobs, _, err := repo.Window(f.ctx, tenant, q.From, q.To)
+		jobs, _, err := repo.Window(f.ctx, tenant, nil, q.From, q.To)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -496,7 +496,7 @@ func TestRunLog_LookupPastItsTime_DB(t *testing.T) {
 	if _, err := repo.Lookup(ctx, f.tenant, q); !errors.Is(err, runlog.ErrTooSlow) {
 		t.Errorf("lookup: %v", err)
 	}
-	if _, _, err := repo.Window(ctx, f.tenant, q.From, q.To); !errors.Is(err, runlog.ErrTooSlow) {
+	if _, _, err := repo.Window(ctx, f.tenant, nil, q.From, q.To); !errors.Is(err, runlog.ErrTooSlow) {
 		t.Errorf("window: %v", err)
 	}
 }
@@ -515,14 +515,14 @@ func TestRunLog_LookupStoppedWhileReading_DB(t *testing.T) {
 	}
 	from, to := time.Now().Add(-time.Hour), time.Now().Add(time.Hour)
 	start := time.Now()
-	if jobs, _, err := repo.Window(f.ctx, f.tenant, from, to); err != nil || len(jobs) != 20000 {
+	if jobs, _, err := repo.Window(f.ctx, f.tenant, nil, from, to); err != nil || len(jobs) != 20000 {
 		t.Fatal(len(jobs), err)
 	}
 	const tries = 50
 	step, stopped, wrong := time.Since(start)/tries, 0, map[string]int{}
 	for i := range tries {
 		ctx, cancel := context.WithTimeout(f.ctx, time.Duration(i+1)*step)
-		_, _, err := repo.Window(ctx, f.tenant, from, to)
+		_, _, err := repo.Window(ctx, f.tenant, nil, from, to)
 		cancel()
 		if err != nil {
 			stopped++
@@ -650,7 +650,7 @@ func TestRunLog_LookupOverManyJobs_DB(t *testing.T) {
 		want string
 	}{4: {4, apprunlog.AnswerNo}, 3: {3, apprunlog.AnswerNotRecorded}} {
 		repo.windowJobs = limit
-		read, more, err := repo.Window(f.ctx, f.tenant, to.Add(-time.Hour), to)
+		read, more, err := repo.Window(f.ctx, f.tenant, nil, to.Add(-time.Hour), to)
 		if err != nil || len(read) != c.read || more != (limit < len(jobs)) {
 			t.Fatalf("limit %d: %d jobs, more %v, %v", limit, len(read), more, err)
 		}

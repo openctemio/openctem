@@ -99,7 +99,10 @@ const (
 // findingDetails are the names a client may ask for that are never sent.
 var findingDetails = []string{fieldDescription, "location", "evidence", "comments", "history"} //nolint:gochecknoglobals // fixed list
 
-const mcpGetFindingDescription = "Get one finding by its ID: title, severity, status, priority, deadline and a link to its page. include adds " +
+const mcpGetFindingDescription = "Get one finding by its ID: title, severity, status, priority, deadline and a link to its page. " +
+	"target is where it can be tested (target_protocol: the scheme or the protocol the scanner named, unknown when it named " +
+	"none); no target when it is in code, not one place on the network, or too long to send whole: ask the person, do not " +
+	"guess. include adds " +
 	"parts: priority (why it has its priority), moves (the status changes the user may make), requests (decisions asked " +
 	"for and their state), retests, ticket, task (the remediation task). Description, evidence, comments and history are not " +
 	"sent: details_available is false, and console_url opens them for the user."
@@ -232,6 +235,13 @@ func (a getFindingArgs) parts() (want map[string]bool, details []string, err err
 	return want, details, nil
 }
 
+// mcpFindingDetail is what get_finding always sends, whatever parts were asked
+// for.
+type mcpFindingDetail struct {
+	mcpFindingDTO
+	mcpFindingTarget
+}
+
 func (h *MCPHandler) toolGetFinding(ctx context.Context, tenantID string, raw json.RawMessage) (any, error) {
 	id, err := uuidArg(raw, "finding_id")
 	if err != nil {
@@ -255,7 +265,12 @@ func (h *MCPHandler) toolGetFinding(ctx context.Context, tenantID string, raw js
 	if err := h.checkFindingAI(ctx, tenantID, f); err != nil {
 		return nil, err
 	}
-	dto := toFindingDTO(f, h.findingAssetName(ctx, tenantID, f, nil))
+	asset := h.findingAsset(ctx, tenantID, f)
+	name := ""
+	if asset != nil {
+		name = asset.Name()
+	}
+	dto := mcpFindingDetail{toFindingDTO(f, name), toFindingTarget(f, asset)}
 	dto.ConsoleURL = h.findingURL(ctx, tenantID, dto.ID)
 	meta := map[string]any{aiCheckFindingID: id, "details_available": false, "details_reason": detailsOff}
 	if len(details) > 0 {
@@ -278,7 +293,7 @@ func (h *MCPHandler) toolGetFinding(ctx context.Context, tenantID string, raw js
 		parts[name] = v
 	}
 	return untrustedResult(struct {
-		mcpFindingDTO
+		mcpFindingDetail
 		Parts map[string]any `json:"parts"`
 	}{dto, parts}, meta), nil
 }
