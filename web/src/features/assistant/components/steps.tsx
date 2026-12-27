@@ -36,6 +36,9 @@ export const TOOL_LABELS: Record<string, string> = {
   list_sensors: 'Read sensors',
 }
 
+/** Errors of a step that read nothing because it may not, or does not exist. */
+const NOT_POSSIBLE = new Set(['unknown_tool', 'permission_denied', 'forbidden', 'ai_act_off'])
+
 /** What a tool lists, for "Looked at 20 of 30 findings". */
 const THINGS: Record<string, readonly [key: string, text: string]> = {
   list_findings: ['findings', 'findings'],
@@ -78,7 +81,9 @@ export function Steps({ steps, running = false }: { steps: AssistantStep[]; runn
         const known = TOOL_LABELS[s.tool]
         const label = known
           ? t(`assistant.tool.${s.tool}`, known)
-          : t('assistant.tool.other', 'Tried something it cannot do')
+          : s.error && NOT_POSSIBLE.has(s.error)
+            ? t('assistant.tool.other', 'Tried something it cannot do')
+            : t('assistant.tool.read', 'Read data')
         const refused = s.error === 'permission_denied' || s.error === 'forbidden'
         return (
           <li key={i}>
