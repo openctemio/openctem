@@ -56,22 +56,27 @@ function pageOf<T>(rows: T[], url: string) {
   return { data: rows.slice((page - 1) * 100, page * 100), total: rows.length, page, per_page: 100 }
 }
 
+// Over all frameworks, of which this list holds one.
+const ALL_CONTROLS = 233
 let assessmentsFail = false
+let assessmentsHang = false
 let failFromPage = 1
 beforeEach(() => {
   assessmentsFail = false
+  assessmentsHang = false
   failFromPage = 1
   exportToCsv.mockClear()
   get.mockReset()
   get.mockImplementation(async (url: string) => {
     if (url.includes('/controls')) return pageOf(controls, url)
     if (url.includes('/assessments')) {
+      if (assessmentsHang) return new Promise(() => {})
       const page = Number(new URL(url, 'http://x').searchParams.get('page') ?? 1)
       if (assessmentsFail && page >= failFromPage)
         throw Object.assign(new Error('boom'), { statusCode: 400 })
       return pageOf(assessments, url)
     }
-    if (url.includes('/stats')) return { total_frameworks: 1, total_controls: COUNT }
+    if (url.includes('/stats')) return { total_frameworks: 8, total_controls: ALL_CONTROLS }
     return {
       data: [
         {
@@ -121,9 +126,34 @@ describe('compliance, a framework with 130 controls', () => {
     expect(rows.filter((r) => r.status !== 'implemented')).toEqual([])
   })
 
-  it("shows the server's count of implemented controls", async () => {
+  it('counts the chosen framework in both figures', async () => {
+    window.history.replaceState(null, '', '/compliance?tab=controls&framework=fw1')
     renderPage()
-    expect(await screen.findByText('130 implemented')).toBeInTheDocument()
+    const implemented = await screen.findByText('130 implemented')
+    const tile = implemented.closest('a')
+    expect(tile).toHaveTextContent(/130.*130 implemented/)
+    expect(screen.queryByText(String(ALL_CONTROLS))).not.toBeInTheDocument()
+  })
+
+  it('counts every framework when none is chosen, with no figure of a single one', async () => {
+    renderPage()
+    await screen.findByText('Example control 1')
+    expect(screen.getByText(String(ALL_CONTROLS))).toBeInTheDocument()
+    expect(screen.queryByText(/\d+ implemented/)).not.toBeInTheDocument()
+  })
+
+  it.each(['loading', 'failed'])('exports nothing while the assessments are %s', async (state) => {
+    assessmentsHang = state === 'loading'
+    assessmentsFail = state === 'failed'
+    renderPage()
+    if (state === 'failed') await screen.findByText(/Couldn't load controls/i)
+    else await waitFor(() => expect(get.mock.calls.flat().join()).toMatch(/assessments/))
+    // The controls are there, only their states are not.
+    await waitFor(() => expect(get.mock.calls.flat().join()).toMatch(/controls.*page=2/))
+    const button = screen.getByRole('button', { name: 'Export' })
+    await userEvent.click(button)
+    expect(exportToCsv).not.toHaveBeenCalled()
+    expect(button).toBeDisabled()
   })
 
   it('shows a failed read of the assessments as an error', async () => {

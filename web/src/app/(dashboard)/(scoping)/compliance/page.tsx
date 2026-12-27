@@ -384,10 +384,16 @@ export default function CompliancePage() {
     return {
       totalFrameworks: apiStats?.total_frameworks ?? frameworks.length,
       totalControls: apiStats?.total_controls ?? 0,
-      // Counted by the server over every control of the listed framework.
-      implemented: frameworks.find((f) => f.id === activeFrameworkId)?.stats?.Implemented,
     }
-  }, [apiStats, frameworks, activeFrameworkId])
+  }, [apiStats, frameworks])
+
+  // With a framework chosen both figures are about that framework, counted by
+  // the server over every control of it. With none chosen the total is over
+  // all frameworks, and the API has no such count of implemented controls.
+  const frameworkChosen = activeTab === 'controls' && selectedFrameworkId !== 'all'
+  const chosenFramework = frameworkChosen
+    ? frameworks.find((f) => f.id === selectedFrameworkId)
+    : undefined
 
   // Update assessment mutation (keyed per control)
   const { trigger: updateAssessment, isMutating: isSaving } = useUpdateAssessment(
@@ -417,7 +423,12 @@ export default function CompliancePage() {
     }
   }
 
+  // Without the assessments every row would be written as "Not implemented".
+  const exportReady =
+    activeTab === 'frameworks' ? !!frameworksData : !!controlsData && !!assessmentsData
+
   const handleExport = () => {
+    if (!exportReady) return
     // The Frameworks tab exports what it shows: one row per framework with
     // its counts. The Controls tab exports the controls of the framework it
     // lists, as filtered.
@@ -499,14 +510,17 @@ export default function CompliancePage() {
     {
       key: 'controls',
       label: t('scoping.compliance.metric.controls', 'Controls'),
-      value: apiStats?.total_controls ?? stats.totalControls,
-      // The listed framework's own figure, so only on the Controls tab.
-      hint:
-        activeTab === 'controls' && stats.implemented !== undefined
-          ? t('scoping.compliance.metric.implemented', '{count} implemented', {
-              count: stats.implemented,
-            })
-          : undefined,
+      value: frameworkChosen
+        ? (chosenFramework?.stats?.TotalControls ??
+          chosenFramework?.total_controls ??
+          controlsData?.total ??
+          '—')
+        : stats.totalControls,
+      hint: chosenFramework?.stats
+        ? t('scoping.compliance.metric.implemented', '{count} implemented', {
+            count: chosenFramework.stats.Implemented,
+          })
+        : undefined,
       href: '/compliance?tab=controls',
     },
   ]
@@ -623,7 +637,13 @@ export default function CompliancePage() {
               "How far each compliance framework's controls are implemented."
             )}
           >
-            <Button iconOnlyBelow="sm" variant="outline" size="sm" onClick={handleExport}>
+            <Button
+              iconOnlyBelow="sm"
+              variant="outline"
+              size="sm"
+              onClick={handleExport}
+              disabled={!exportReady}
+            >
               <Download className="h-4 w-4 sm:me-2" />
               <span className="sr-only sm:not-sr-only">
                 {t('scoping.compliance.export.button', 'Export')}
