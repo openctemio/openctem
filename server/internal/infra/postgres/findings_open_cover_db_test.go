@@ -76,7 +76,7 @@ func TestOpenFindingCountsPerAssetReadNoFindings_DB(t *testing.T) {
 		"asset list of an administrator": countList(true),
 		"asset list of a member":         countList(false),
 		"asset figures": func() (int, error) {
-			s, err := repo.GetAggregateStats(ctx, tenant, asset.AccessScope{}, nil, nil, nil, "", nil)
+			s, err := repo.GetAggregateStats(ctx, tenant, asset.AccessScope{}, nil, nil, nil, "", nil, "")
 			if err != nil {
 				return 0, err
 			}
