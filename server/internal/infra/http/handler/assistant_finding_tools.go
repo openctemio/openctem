@@ -146,8 +146,12 @@ func consoleList(a findingListArgs) string {
 
 // PageFilterField reports whether a findings list field may go to the AI
 // provider as the page's filter: its value is one of a fixed set, an id, a
-// number, a date or yes/no, never text a person typed.
+// number, a date or yes/no, never text a person typed. A field that only sorts
+// has no operator and is no filter.
 func PageFilterField(f *filterspec.Field) bool {
+	if len(f.Ops) == 0 {
+		return false
+	}
 	switch f.Type {
 	case filterspec.TypeEnum, filterspec.TypeID, filterspec.TypeInt, filterspec.TypeNumber, filterspec.TypeBool, filterspec.TypeTime:
 		return true
