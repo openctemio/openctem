@@ -134,15 +134,15 @@ func TestMemberSearch_RoleHoldersBeyondTheDefaultPage(t *testing.T) {
 	pattern := fmt.Sprintf("holder-%d-%%", stamp)
 	defer func() {
 		const mine = "(SELECT id FROM users WHERE email LIKE $1)"
-		_, _ = db.Exec("DELETE FROM user_roles WHERE user_id IN "+mine, pattern)
-		_, _ = db.Exec("DELETE FROM tenant_members WHERE user_id IN "+mine, pattern)
-		_, _ = db.Exec("DELETE FROM users WHERE email LIKE $1", pattern)
+		_, _ = db.ExecContext(ctx, "DELETE FROM user_roles WHERE user_id IN "+mine, pattern)
+		_, _ = db.ExecContext(ctx, "DELETE FROM tenant_members WHERE user_id IN "+mine, pattern)
+		_, _ = db.ExecContext(ctx, "DELETE FROM users WHERE email LIKE $1", pattern)
 	}()
 	var last shared.ID
 	for i := 0; i < admins; i++ {
 		last = createTestUser(t, db, fmt.Sprintf("holder-%d-%03d@example.com", stamp, i), fmt.Sprintf("Holder %03d", i))
 		createTestMembership(t, db, tenantID, last, "member")
-		if _, err := db.Exec(`INSERT INTO user_roles (user_id, tenant_id, role_id) VALUES ($1, $2, $3)`,
+		if _, err := db.ExecContext(ctx, `INSERT INTO user_roles (user_id, tenant_id, role_id) VALUES ($1, $2, $3)`,
 			last.String(), tenantID.String(), role.AdminRoleID.String()); err != nil {
 			t.Fatalf("grant admin: %v", err)
 		}
