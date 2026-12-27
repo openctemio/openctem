@@ -585,6 +585,58 @@ func TestReviewer_FiltersAndLastDecision_DB(t *testing.T) {
 	}
 }
 
+// Scenario 15: a decision counts while the finding is not new again.
+func TestReviewer_ADecisionTakenBack_DB(t *testing.T) {
+	h := newReviewerHarness(t)
+	ann := h.member("Ann", rvVerify, rvStatus, string(permission.FindingsExport))
+	bob := h.member("Bob", rvVerify, rvStatus)
+	f := h.addFindingOnA("false_positive", "back")
+	h.exec(`UPDATE findings SET tool_name = 'rvback' WHERE id = $1`, f.String())
+	h.exec(`INSERT INTO finding_activities (tenant_id, finding_id, activity_type, actor_type, actor_id, changes, source, created_at)
+		VALUES ($1, $2, 'status_changed', 'user', $3, '{"old_status": "new", "new_status": "false_positive"}', 'api', now() - interval '1 hour')`,
+		h.tenant.String(), f.String(), ann.String())
+	want := func(what string, who shared.ID, decision string) {
+		t.Helper()
+		p := h.people(f)
+		_, listed := h.as(ann, http.MethodGet, "?per_page=100&tool_name=rvback", nil)
+		_, exported := h.as(ann, http.MethodGet, "export?format=csv&tool_name=rvback", nil)
+		_, line, _ := strings.Cut(strings.TrimSpace(exported), "\n")
+		if who.IsZero() {
+			if p.TriagedBy != nil || p.TriageDecision != "" || strings.Contains(listed, "triage") || strings.Contains(line, "Ann") || strings.Contains(line, "Bob") {
+				t.Errorf("%s: decided by %+v %q, list %s, export %s", what, p.TriagedBy, p.TriageDecision, listed, line)
+			}
+		} else if p.TriagedBy == nil || p.TriagedBy.ID != who.String() || p.TriageDecision != decision ||
+			!strings.Contains(listed, `"triage_decision":"`+decision+`"`) || !strings.Contains(line, decision) {
+			t.Errorf("%s: decided by %+v %q, list %s, export %s", what, p.TriagedBy, p.TriageDecision, listed, line)
+		}
+		for _, x := range []shared.ID{ann, bob} {
+			for _, q := range []string{"triaged_by=me", "triaged_by_id=" + x.String()} {
+				if got := slices.Contains(h.list(x, q), f.String()); got != (x == who) {
+					t.Errorf("%s: %s lists it: %v", what, q, got)
+				}
+			}
+			var n struct {
+				TriagedByMe int `json:"triaged_by_me"`
+			}
+			if _, raw := h.as(x, http.MethodGet, "reviewer-counts", nil); json.Unmarshal([]byte(raw), &n) != nil || (n.TriagedByMe == 1) != (x == who) {
+				t.Errorf("%s: the count is %d", what, n.TriagedByMe)
+			}
+		}
+	}
+	want("decided", ann, "false_positive")
+	h.exec(`UPDATE findings SET status = 'new' WHERE id = $1`, f.String())
+	want("new again", shared.ID{}, "")
+	if h.entries(f, "status_changed") == 0 {
+		t.Error("the timeline lost the decision")
+	}
+	if code, raw := h.as(bob, http.MethodPatch, f.String()+"/status", map[string]any{"status": "confirmed"}); code != http.StatusOK {
+		t.Fatalf("confirm = %d %s", code, raw)
+	}
+	want("decided again by somebody else", bob, "confirmed")
+	h.exec(`UPDATE findings SET status = 'fix_applied' WHERE id = $1`, f.String())
+	want("a fix is reported", bob, "confirmed")
+}
+
 // Scenario 12: many at once, chosen and by filter.
 func TestReviewer_ManyAtOnce_DB(t *testing.T) {
 	h := newReviewerHarness(t)

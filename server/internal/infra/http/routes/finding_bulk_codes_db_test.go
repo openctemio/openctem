@@ -70,7 +70,7 @@ func TestBulkCodes_EveryRowSaysWhy_DB(t *testing.T) {
 		taken: "missing_permission", free: "nothing_to_change"})
 	want("somebody who cannot open them", lead, "bulk/reviewer", map[string]any{"user_id": noAsset.String()}, map[shared.ID]string{
 		free: "person_not_possible"})
-	want("a status", bob, "bulk/status", map[string]any{"status": "new"}, map[shared.ID]string{
+	want("a status", bob, "bulk/status", map[string]any{"status": "in_progress"}, map[shared.ID]string{
 		free: "not_allowed", unknown: "not_found", outside: "not_found", pentest: "pentest_managed"})
 	want("an assignee", lead, "bulk/assign", map[string]any{"user_id": ann.String()}, map[shared.ID]string{
 		unknown: "not_found", outside: "not_found"})
