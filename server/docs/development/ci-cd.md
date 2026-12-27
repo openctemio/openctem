@@ -1848,8 +1848,8 @@ gives each run its own `TMPDIR`, so parallel lint runs do not share a lock file
 (`.github/scripts/pre-push-worktree.test.sh` is the self-test).
 
 `make precheck` runs every step on its own (gofmt, `lint-ci`, and for web prettier,
-eslint, `tsc`, the separator and copy gates, the sorted catalogs) and records its exit
-status: one failing step prints `precheck: FAILED: <step>`, the other steps still run,
+eslint, `tsc`, the separator and copy gates, the sorted catalogs and, when a file under
+`web/e2e/` changed, the area tags of the browser tests) and records its exit status: one failing step prints `precheck: FAILED: <step>`, the other steps still run,
 and the run ends with `precheck: failed` and a non-zero exit, never `precheck: ok`
 (`.github/scripts/precheck.test.sh` is the self-test). A step skipped on purpose, such
 as web checks for a change with no web files, still skips quietly.
