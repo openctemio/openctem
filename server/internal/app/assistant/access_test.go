@@ -61,7 +61,7 @@ func TestAccess_TakenAwayWhileWriting(t *testing.T) {
 	if reason != EndNoAccess || msg.Content != "" {
 		t.Fatalf("reason %q, answer %q", reason, msg.Content)
 	}
-	if len(r.model.turns) != 1 {
-		t.Fatalf("%d turns left: the model was asked again", len(r.model.turns))
+	if len(r.model.sent) != 1 {
+		t.Fatalf("the model was asked %d times", len(r.model.sent))
 	}
 }
