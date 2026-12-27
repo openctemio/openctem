@@ -102,7 +102,7 @@ func StreamTimeout(r *http.Request) time.Duration {
 // AssistantStatusResponse says whether the person can ask.
 type AssistantStatusResponse struct {
 	Enabled bool `json:"enabled"`
-	// Reason is why not: assistant_off, ai_off, no_model, budget.
+	// Reason is why not: assistant_off, ai_off, no_model, no_ai_access, budget.
 	Reason string `json:"reason,omitempty"`
 	// CanConfigure: the person may change the organization's AI settings.
 	CanConfigure bool `json:"can_configure"`
@@ -261,6 +261,8 @@ func (h *AssistantHandler) failAsk(w http.ResponseWriter, err error) {
 		apierror.New(http.StatusForbidden, codeAssistantOff, "The assistant is turned off for your organization.").WriteJSON(w)
 	case errors.Is(err, assistantapp.ErrNoModel):
 		apierror.New(http.StatusConflict, codeAssistantNoModel, "No AI model is set up for your organization.").WriteJSON(w)
+	case errors.Is(err, assistantapp.ErrNoAccess):
+		apierror.New(http.StatusForbidden, aiErrAccessRequired, "You are not on the list of people who can use AI in this organization.").WriteJSON(w)
 	case errors.Is(err, assistantapp.ErrBudget):
 		apierror.New(http.StatusConflict, codeAssistantBudget, "Your organization's monthly AI budget is used up.").WriteJSON(w)
 	case errors.Is(err, assistantapp.ErrStoreDown):
@@ -274,7 +276,7 @@ func (h *AssistantHandler) failAsk(w http.ResponseWriter, err error) {
 
 // Status handles GET /api/v1/assistant/status
 // @Summary      Whether I can ask the assistant
-// @Description  Whether the in-product assistant can answer in this organization, and why not (assistant_off, ai_off, no_model, budget).
+// @Description  Whether the in-product assistant can answer in this organization, and why not (assistant_off, ai_off, no_model, no_ai_access, budget).
 // @Tags         Assistant
 // @Produce      json
 // @Security     BearerAuth
@@ -293,15 +295,15 @@ func (h *AssistantHandler) Status(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, st)
 }
 
-// StatusOf is the status body, shared with the session bootstrap.
+// StatusOf is the status body of the person who asks, shared with the session bootstrap.
 func (h *AssistantHandler) StatusOf(ctx context.Context, tenantID string) (AssistantStatusResponse, error) {
-	st, err := h.answers.Status(ctx, tenantID)
+	st, err := h.answers.Status(ctx, assistantapp.Caller{TenantID: tenantID, UserID: middleware.GetUserID(ctx)})
 	if err != nil {
 		return AssistantStatusResponse{}, err
 	}
 	can := middleware.IsAdmin(ctx) && middleware.HasPermission(ctx, string(permission.SettingsWrite))
 	return AssistantStatusResponse{Enabled: st.Enabled, Reason: st.Reason, ResetsAt: st.ResetsAt, CanConfigure: can,
-		OfferSetup: can && !st.Enabled && !st.Declined && st.Reason != assistantapp.ReasonBudget}, nil
+		OfferSetup: can && !st.Enabled && !st.Declined && st.Reason != assistantapp.ReasonBudget && st.Reason != assistantapp.ReasonNoAccess}, nil
 }
 
 // Answering reports whether questions can be answered at all (SetAnswers).

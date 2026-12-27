@@ -315,6 +315,7 @@
   "findings.aiTriage.job.onHold": "Đang chờ",
   "findings.aiTriage.job.other": "Việc của AI",
   "findings.aiTriage.job.reason.budget": "Đã dùng hết token của tháng này.",
+  "findings.aiTriage.job.reason.noAccess": "Chưa ai trong những người hỏi được dùng AI.",
   "findings.aiTriage.job.reason.paused": "Việc của AI đang tạm dừng.",
   "findings.aiTriage.job.reason.providerAway": "Mô hình AI không trả lời.",
   "findings.aiTriage.job.takeBack": "Rút lại",

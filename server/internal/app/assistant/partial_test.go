@@ -89,12 +89,12 @@ func TestStatus_BudgetSaysWhenItStartsAgain(t *testing.T) {
 	r := newRig(t)
 	at := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
 	r.org.reason, r.org.resets = aitriage.ConfigReasonBudgetExhausted, &at
-	st, err := r.svc.Status(context.Background(), r.caller.TenantID)
+	st, err := r.svc.Status(context.Background(), r.caller)
 	if err != nil || st.Enabled || st.Reason != ReasonBudget || st.ResetsAt == nil || !st.ResetsAt.Equal(at) {
 		t.Fatalf("status %+v, %v", st, err)
 	}
 	r.org.reason = ""
-	if st, _ := r.svc.Status(context.Background(), r.caller.TenantID); !st.Enabled || st.ResetsAt != nil {
+	if st, _ := r.svc.Status(context.Background(), r.caller); !st.Enabled || st.ResetsAt != nil {
 		t.Fatalf("status %+v", st)
 	}
 }
@@ -105,12 +105,12 @@ func TestStatus_DeclinedOnlyWhenChosen(t *testing.T) {
 	for _, reason := range []string{"", aitriage.ConfigReasonNotEnabled} {
 		r := newRig(t)
 		r.org.reason, r.org.set.Enabled, r.org.set.UpdatedAt = reason, false, nil
-		if st, err := r.svc.Status(context.Background(), r.caller.TenantID); err != nil || st.Enabled || st.Declined {
+		if st, err := r.svc.Status(context.Background(), r.caller); err != nil || st.Enabled || st.Declined {
 			t.Fatalf("nobody chose: %+v, %v", st, err)
 		}
 		at := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
 		r.org.set.UpdatedAt = &at
-		if st, err := r.svc.Status(context.Background(), r.caller.TenantID); err != nil || !st.Declined {
+		if st, err := r.svc.Status(context.Background(), r.caller); err != nil || !st.Declined {
 			t.Fatalf("chosen off: %+v, %v", st, err)
 		}
 	}

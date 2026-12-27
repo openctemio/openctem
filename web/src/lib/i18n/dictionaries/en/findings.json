@@ -315,6 +315,7 @@
   "findings.aiTriage.job.onHold": "On hold",
   "findings.aiTriage.job.other": "AI work",
   "findings.aiTriage.job.reason.budget": "The tokens for this month are used up.",
+  "findings.aiTriage.job.reason.noAccess": "Nobody who asked for it can use AI now.",
   "findings.aiTriage.job.reason.paused": "AI work is paused.",
   "findings.aiTriage.job.reason.providerAway": "The AI model does not answer.",
   "findings.aiTriage.job.takeBack": "Take back",

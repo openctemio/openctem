@@ -19,7 +19,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/app/aiaccess"
+	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/infra/llm"
+	aiaccessdom "github.com/openctemio/openctem/server/pkg/domain/aiaccess"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/jwt"
@@ -114,7 +117,23 @@ func newAssistantRig(t *testing.T) *assistantRig {
 	}
 	r.addPerson("member", "findings:read", "assets:read", "scans:read", "sensors:read", "findings:vulnerabilities:read")
 	r.addPerson("narrow", "assets:read")
+	r.useAI(h.tenantA, h.userA, aiaccessdom.Use, r.users["admin"], r.users["member"], r.users["narrow"])
+	r.useAI(h.tenantB, h.userB, aiaccessdom.Use, r.users["foreign"])
 	return r
+}
+
+// useAI puts people on the list of who can use AI, or takes them off it.
+func (r *assistantRig) useAI(tenant, by shared.ID, level aiaccessdom.Level, people ...shared.ID) {
+	r.t.Helper()
+	who := make([]aiaccessdom.Subject, len(people))
+	for i, p := range people {
+		who[i] = aiaccessdom.Person(p)
+	}
+	_, err := r.services.AIAccess.Change(context.Background(), auditapp.AuditContext{TenantID: tenant.String(), ActorID: by.String()},
+		aiaccess.ChangeInput{Level: level, Who: who})
+	if err != nil {
+		r.t.Fatalf("who can use AI: %v", err)
+	}
 }
 
 func (r *assistantRig) addPerson(name string, perms ...string) {
@@ -669,6 +688,29 @@ func TestAssistant_CancelAndLimits(t *testing.T) {
 		status, body := r.call(r.tokens["member"], http.MethodPost, "/api/v1/assistant/conversations/"+r.start("member")+"/messages", `{"question":"2"}`)
 		if status != http.StatusTooManyRequests || !strings.Contains(body, "ASSISTANT_LIMIT_REACHED") {
 			t.Fatalf("over the limit = %d %s", status, body)
+		}
+	})
+	t.Run("not on the list of who can use AI", func(t *testing.T) {
+		r.t = t
+		for _, who := range []string{"admin", "member"} {
+			conv := r.start(who)
+			r.useAI(r.tenantA, r.userA, aiaccessdom.None, r.users[who])
+			for _, path := range []string{"/api/v1/assistant/conversations/" + conv + "/messages", "/api/v1/assistant/conversations"} {
+				if status, body := r.call(r.tokens[who], http.MethodPost, path, `{"question":"q"}`); status != http.StatusForbidden || !strings.Contains(body, "AI_ACCESS_REQUIRED") {
+					t.Errorf("%s asks at %s = %d %s", who, path, status, body)
+				}
+			}
+			for _, path := range []string{"/api/v1/assistant/status", "/api/v1/me/bootstrap"} {
+				status, body := r.call(r.tokens[who], http.MethodGet, path, nil)
+				if status != http.StatusOK || !strings.Contains(body, `"no_ai_access"`) || strings.Contains(body, "offer_setup") {
+					t.Errorf("%s %s = %d %s", who, path, status, body)
+				}
+			}
+			// What was written before stays readable.
+			if status, body := r.call(r.tokens[who], http.MethodGet, "/api/v1/assistant/conversations/"+conv, nil); status != http.StatusOK {
+				t.Errorf("%s reads an earlier conversation = %d %s", who, status, body)
+			}
+			r.useAI(r.tenantA, r.userA, aiaccessdom.Use, r.users[who])
 		}
 	})
 	t.Run("turned off", func(t *testing.T) {

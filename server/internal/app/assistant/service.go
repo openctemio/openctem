@@ -9,10 +9,12 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/openctemio/openctem/server/internal/app/aiaccess"
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	"github.com/openctemio/openctem/server/internal/app/aitriage"
 	"github.com/openctemio/openctem/server/internal/infra/llm"
 	"github.com/openctemio/openctem/server/pkg/aimask"
+	aiaccessdom "github.com/openctemio/openctem/server/pkg/domain/aiaccess"
 	assistantdom "github.com/openctemio/openctem/server/pkg/domain/assistant"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -63,6 +65,7 @@ var (
 	ErrOff       = errors.New("assistant: turned off for the organization")
 	ErrAIOff     = errors.New("assistant: AI is off for the organization")
 	ErrNoModel   = errors.New("assistant: no AI model is set up")
+	ErrNoAccess  = errors.New("assistant: the person is not on the list of who can use AI")
 	ErrBudget    = errors.New("assistant: the organization's monthly AI budget is used up")
 	ErrRunning   = errors.New("assistant: an answer is already being written in this conversation")
 	ErrBusy      = errors.New("assistant: too many answers are being written")
@@ -103,6 +106,11 @@ type Budget interface {
 	Record(ctx context.Context, tenantID shared.ID, tokens int) error
 }
 
+// Access is the list of who can use AI (*aiaccess.Service).
+type Access interface {
+	Require(ctx context.Context, tenant, person shared.ID, need aiaccessdom.Level) error
+}
+
 // RunStore counts questions and tracks running answers across instances.
 type RunStore interface {
 	// Take counts question id of the person against both limits (0 =
@@ -126,6 +134,7 @@ type Deps struct {
 	Repo      assistantdom.Repository
 	Settings  SettingsReader
 	Config    AIConfigReader
+	Access    Access
 	Providers ProviderSource
 	Maskers   MaskerSource
 	Budget    Budget
@@ -163,7 +172,8 @@ func NewService(d Deps) *Service {
 // Status says whether the person can ask, and why not.
 type Status struct {
 	Enabled bool
-	// Reason is empty when enabled: assistant_off, ai_off, no_model, budget.
+	// Reason is empty when enabled: assistant_off, ai_off, no_model,
+	// no_ai_access, budget.
 	Reason string
 	// ResetsAt is when the used up budget starts again (reason budget).
 	ResetsAt *time.Time
@@ -174,15 +184,17 @@ type Status struct {
 
 // Reasons of a status.
 const (
-	ReasonOff     = "assistant_off"
-	ReasonAIOff   = "ai_off"
-	ReasonNoModel = "no_model"
-	ReasonBudget  = "budget"
+	ReasonOff      = "assistant_off"
+	ReasonAIOff    = "ai_off"
+	ReasonNoModel  = "no_model"
+	ReasonNoAccess = "no_ai_access"
+	ReasonBudget   = "budget"
 )
 
-// Status reports whether the assistant can answer for the organization.
-func (s *Service) Status(ctx context.Context, tenantID string) (Status, error) {
-	_, err := s.ready(ctx, tenantID)
+// Status reports whether the assistant can answer the person.
+func (s *Service) Status(ctx context.Context, c Caller) (Status, error) {
+	tenantID := c.TenantID
+	_, err := s.ready(ctx, c)
 	switch {
 	case err == nil:
 		return Status{Enabled: true}, nil
@@ -192,6 +204,8 @@ func (s *Service) Status(ctx context.Context, tenantID string) (Status, error) {
 		return s.declined(ctx, tenantID, Status{Reason: ReasonAIOff})
 	case errors.Is(err, ErrNoModel):
 		return Status{Reason: ReasonNoModel}, nil
+	case errors.Is(err, ErrNoAccess):
+		return Status{Reason: ReasonNoAccess}, nil
 	case errors.Is(err, ErrBudget):
 		st := Status{Reason: ReasonBudget}
 		if cfg, cerr := s.d.Config.GetAIConfig(ctx, tenantID); cerr == nil {
@@ -212,8 +226,29 @@ func (s *Service) declined(ctx context.Context, tenantID string, st Status) (Sta
 	return st, nil
 }
 
-// ready reads the settings and refuses when the assistant cannot answer.
-func (s *Service) ready(ctx context.Context, tenantID string) (assistantdom.Settings, error) {
+// allowed refuses who is not on the list of who can use AI now (ErrNoAccess).
+// SECURITY: a list that is not there or cannot be read refuses as well.
+func (s *Service) allowed(ctx context.Context, c Caller) error {
+	if s.d.Access == nil {
+		return errNoList
+	}
+	tenant, person, err := c.ids()
+	if err != nil {
+		return err
+	}
+	err = s.d.Access.Require(ctx, tenant, person, aiaccessdom.Use)
+	if errors.Is(err, aiaccess.ErrRequired) {
+		return ErrNoAccess
+	}
+	return err
+}
+
+var errNoList = errors.New("assistant: the list of who can use AI is not available")
+
+// ready reads the settings and refuses when the assistant cannot answer the
+// person.
+func (s *Service) ready(ctx context.Context, c Caller) (assistantdom.Settings, error) {
+	tenantID := c.TenantID
 	cfg, err := s.d.Config.GetAIConfig(ctx, tenantID)
 	if err != nil {
 		return assistantdom.Settings{}, err
@@ -228,14 +263,16 @@ func (s *Service) ready(ctx context.Context, tenantID string) (assistantdom.Sett
 	if !set.Enabled {
 		return assistantdom.Settings{}, ErrOff
 	}
-	switch cfg.Reason {
-	case "":
-		return set, nil
-	case aitriage.ConfigReasonBudgetExhausted:
-		return assistantdom.Settings{}, ErrBudget
-	default:
+	if cfg.Reason != "" && cfg.Reason != aitriage.ConfigReasonBudgetExhausted {
 		return assistantdom.Settings{}, ErrNoModel
 	}
+	if err := s.allowed(ctx, c); err != nil {
+		return assistantdom.Settings{}, err
+	}
+	if cfg.Reason != "" {
+		return assistantdom.Settings{}, ErrBudget
+	}
+	return set, nil
 }
 
 // ceiling is the most sensitive class this run may send. Restricted data goes
@@ -290,7 +327,7 @@ func (s *Service) StartConversation(ctx context.Context, c Caller, question stri
 	if err != nil {
 		return nil, err
 	}
-	if _, err := s.ready(ctx, c.TenantID); err != nil {
+	if _, err := s.ready(ctx, c); err != nil {
 		return nil, err
 	}
 	now := s.now().UTC()

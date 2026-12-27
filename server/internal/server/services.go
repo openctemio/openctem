@@ -2409,7 +2409,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 			log.Error("assistant: product help unavailable", "error", helpErr)
 		}
 		s.Assistant = assistantapp.NewService(assistantapp.Deps{
-			Repo: repos.AIAssistant, Settings: s.TenantAI, Config: s.AITriage, Providers: s.TenantAI, Maskers: s.AIMasking,
+			Repo: repos.AIAssistant, Settings: s.TenantAI, Config: s.AITriage, Access: s.AIAccess, Providers: s.TenantAI, Maskers: s.AIMasking,
 			Budget: budgetSvc, Runs: assistantRuns, Help: help, Product: brand.Name(), Audit: s.Audit, Log: log,
 		})
 		// Per-use-case settings: off refuses, suggest never applies, the data

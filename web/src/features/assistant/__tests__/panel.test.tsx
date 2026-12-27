@@ -605,6 +605,7 @@ describe('assistant panel', () => {
     ['too_many_steps', true, 'needs too many steps', 'counts against'],
     ['too_many_records', true, 'uses too many records', 'counts against'],
     ['access_changed', false, 'Your access changed', 'does not count'],
+    ['no_ai_access', false, 'You cannot use AI yet', 'does not count'],
     ['session_ended', false, 'You are signed out', 'does not count'],
     ['nobody_knows_this', false, 'Something went wrong', 'does not count'],
   ])('has one card for %s', async (code, counted, title, counts) => {
@@ -626,6 +627,29 @@ describe('assistant panel', () => {
     // Kept until it has an answer.
     expect(sessionStorage.getItem('assistant')).toContain('my question')
   })
+
+  it.each([
+    [false, 'Ask one of them for it: An Example.', null],
+    [true, 'You cannot use AI yet', '/settings/ai/access'],
+  ])(
+    'taken off the list while the window is open (administrator: %s)',
+    async (admin, says, href) => {
+      show({ enabled: true, can_configure: admin })
+      const panel = await openPanel()
+      get.mockImplementation(async (url: string) => {
+        if (url.endsWith('/me/ai-access')) return { role: 'none', ask: ['An Example'] }
+        return { enabled: false, reason: 'no_ai_access', can_configure: admin }
+      })
+      post.mockRejectedValue(
+        Object.assign(new Error('no'), { code: 'AI_ACCESS_REQUIRED', statusCode: 403 })
+      )
+      askQuestion(panel, 'my question')
+      await waitFor(() => expect(panel.textContent).toContain(says))
+      expect(within(panel).getAllByTestId('assistant-card')).toHaveLength(1)
+      const link = within(panel).queryByRole('link', { name: 'Who can use AI' })
+      expect(link?.getAttribute('href') ?? null).toBe(href)
+    }
+  )
 
   it('keeps the question when the connection is lost, and asks it again', async () => {
     csrfFetch.mockRejectedValueOnce(new TypeError('Failed to fetch'))

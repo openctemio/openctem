@@ -60,6 +60,7 @@ const SETUP: Record<string, string> = {
   no_model: 'ASSISTANT_NO_MODEL',
   ai_off: 'setup_ai',
   assistant_off: 'setup_assistant',
+  no_ai_access: 'no_ai_access',
 }
 
 const IS_END_VISIBLE = 48 // px: this close to the end still counts as being there

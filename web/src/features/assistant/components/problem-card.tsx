@@ -7,6 +7,8 @@ import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
 import { safeInternalHref } from '@/lib/safe-href'
 import { formatDate, formatDateTime, formatTime } from '@/lib/app-locale'
+import { useOwnAccess } from '@/features/ai-access'
+import { toDisplayText } from '@/lib/untrusted-text'
 import type { Problem } from '../lib/use-ask'
 
 type T = ReturnType<typeof useTranslation>['t']
@@ -51,6 +53,8 @@ const PROBLEMS: Record<string, readonly [key: string, title: string, hint: strin
   HTTP_401: ['session', 'You are signed out', 'Your question is kept.'],
   ASSISTANT_OFF: ['off', 'Your organization has turned this off', ''],
   assistant_off: ['off', 'Your organization has turned this off', ''],
+  AI_ACCESS_REQUIRED: ['noAccess', 'You cannot use AI yet', ''],
+  no_ai_access: ['noAccess', 'You cannot use AI yet', ''],
   ASSISTANT_NO_MODEL: ['noModel', 'No AI model is set up', ''],
   setup_ai: ['setupAI', 'AI is not set up yet', 'Only administrators see this button until it is.'],
   setup_assistant: [
@@ -82,6 +86,7 @@ const SETTINGS: Record<string, readonly [key: string, label: string, href: strin
   budget: ['openLimits', 'AI limits', '/settings/ai?tab=limits'],
   model: ['openProvider', 'AI provider', '/settings/ai?tab=provider'],
   refused: ['openProvider', 'AI provider', '/settings/ai?tab=provider'],
+  noAccess: ['openAccess', 'Who can use AI', '/settings/ai/access'],
   noModel: ['setUp', 'Set up AI', '/settings/ai'],
   setupAI: ['setUp', 'Set up AI', '/settings/ai'],
   setupAssistant: ['openSettings', 'Open the settings', '/settings/ai?tab=assistant'],
@@ -128,11 +133,21 @@ export function ProblemCard({
 }) {
   const { t } = useTranslation()
   const [key, title, hint] = PROBLEMS[problem.code] ?? OTHER
+  const noAccess = key === 'noAccess'
+  const { data: own } = useOwnAccess(noAccess && !canConfigure)
+  const names = (own?.ask ?? []).map((n) => toDisplayText(n, 100)).filter(Boolean)
+  const whom =
+    noAccess &&
+    !canConfigure &&
+    (names.length > 0
+      ? t('aiAccess.you.ask', 'Ask one of them for it: {names}.', { names: names.join(', ') })
+      : t('aiAccess.you.askAdmin', 'Ask an administrator of your organization for it.'))
   const when = reopens(t, {
     retryAt: problem.retryAt,
     resetsAt: key === 'budget' ? resetsAt : undefined,
   })
   const text = [
+    whom,
     hint && t(`assistant.card.${key}.hint`, hint),
     when,
     problem.counted === true && t('assistant.counted', 'This question counts against your limit.'),

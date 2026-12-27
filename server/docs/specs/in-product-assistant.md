@@ -176,6 +176,7 @@ If one of these and R1 to R18 disagree, R1 to R18 win.
 | `budget` | the organization's monthly budget is used up | no | wait for the day shown; read earlier answers; an administrator opens the budget |
 | `ASSISTANT_BUSY`, `ASSISTANT_ANSWER_RUNNING` | too many answers at once, or one here already | no | ask again in a moment |
 | `access_changed` | a right was lost while it was written | no | ask again with the present rights |
+| `AI_ACCESS_REQUIRED`, `no_ai_access` | the person is not on the list of who can use AI, or was taken off it while it was written | no | ask one of the people named; an administrator opens the list |
 | hidden | a right was lost since | | ask again with the present rights |
 | conversation gone | deleted or expired | no | ask it in a new conversation |
 | `session_ended` | signed out | no | sign in; the question is kept |

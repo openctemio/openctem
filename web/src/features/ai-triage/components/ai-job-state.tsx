@@ -54,6 +54,10 @@ export function AiJobState({
       'findings.aiTriage.job.reason.budget',
       'The tokens for this month are used up.'
     ),
+    no_ai_access: t(
+      'findings.aiTriage.job.reason.noAccess',
+      'Nobody who asked for it can use AI now.'
+    ),
     provider_away: t('findings.aiTriage.job.reason.providerAway', 'The AI model does not answer.'),
   }
   const Icon = Object.hasOwn(ICONS, state) ? ICONS[state as keyof typeof ICONS] : CircleDashed
