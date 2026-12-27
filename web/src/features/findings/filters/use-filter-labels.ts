@@ -112,6 +112,11 @@ export function useFilterLabels() {
       if (field.name === 'related_to' && value === 'me') {
         return t('findings.filter.value.me', 'Me')
       }
+      if (field.name === 'via') {
+        return value === 'any'
+          ? t('common.yes', 'Yes')
+          : t('findings.filter.value.viaOne', 'one AI or API key')
+      }
       if (field.name === 'asset_type') {
         return t(`assets.typeLabel.${value}`, humanize(value))
       }

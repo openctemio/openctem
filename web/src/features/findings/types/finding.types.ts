@@ -4,6 +4,7 @@
  * Type definitions for security findings/vulnerabilities
  */
 
+import type { ApiVia } from '@/features/shared/lib/via'
 import type { FindingLocation } from '@/features/findings/lib/finding-location'
 import type { ApiSlaBasis } from '@/features/findings/api/finding-api.types'
 
@@ -462,6 +463,8 @@ export interface Activity {
   actor: FindingUser | 'system' | 'ai'
   content?: string
   metadata?: Record<string, unknown>
+  /** The AI or API key that did it, from the server; absent for a person's own act. */
+  via?: ApiVia
 
   // For status/severity changes
   previousValue?: string

@@ -523,7 +523,8 @@ export interface ScanRunListFilters {
   kind?: string
   /** `system` lists only runs of platform-managed scans (continuous coverage), `user` leaves them out. */
   origin?: 'user' | 'system'
-  status?: ScanRunStatus
+  /** One status, or failed and timed out together. */
+  status?: ScanRunStatus | 'failed,timeout'
   trigger_type?: ScanWorkflowTriggerType
   /** One sort key, `-` for descending (created_at, started_at, completed_at, total_findings). */
   sort?: string

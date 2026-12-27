@@ -490,7 +490,7 @@
   "confirm.savedView.unsaved": "Unsaved changes to “{name}”: {changes}",
   "confirm.savedView.updated": "Updated view \"{name}\"",
   "confirm.savedView.visibleTo": "Visible to",
-  "confirm.scan.activateBtn": "Turn on schedule",
+  "confirm.scan.activateBtn": "Turn schedule on",
   "confirm.scan.activateDesc": "The scan starts running at each scheduled time and sends scan traffic to its targets. You can turn the schedule off again at any time.",
   "confirm.scan.activateTitle": "Turn on the schedule of \"{name}\"?",
   "confirm.scan.bulkActivateBtn": "Activate {count, plural, one {# scan} other {# scans}}",

@@ -209,6 +209,7 @@ func newDSHarness(t *testing.T) *dsHarness {
 	vulnSvc.SetAuditService(auditapp.NewAuditService(postgres.NewAuditRepository(db), log))
 
 	groupSvc := asset.NewAssetGroupService(postgres.NewAssetGroupRepository(db), log)
+	groupSvc.SetNeverScanned(postgres.NewAssetLastScanRepository(db))
 	groupSvc.SetDataScope(enforcer)
 
 	surfaceSvc := attack.NewSurfaceService(assetRepo, postgres.NewAssetRelationshipRepository(db), log)
@@ -237,6 +238,7 @@ func newDSHarness(t *testing.T) *dsHarness {
 	assetHandler := handler.NewAssetHandler(assetSvc, v, log)
 	assetHandler.SetAuditService(auditapp.NewAuditService(postgres.NewAuditRepository(db), log))
 	assetHandler.SetSelections(selectionapp.NewService(assetRepo, enforcer))
+	assetHandler.SetLastScans(postgres.NewAssetLastScanRepository(db))
 	registerAssetRoutes(router, assetHandler, auth, nil)
 	importHandler := handler.NewAssetImportHandler(asset.NewAssetImportService(assetRepo, log), log)
 	importHandler.SetAuditService(auditapp.NewAuditService(postgres.NewAuditRepository(db), log))
@@ -1167,6 +1169,8 @@ func TestDataScope_AssetGroupCounts_FollowReaderScope(t *testing.T) {
 	if err := postgres.NewAssetGroupRepository(&postgres.DB{DB: h.db}).RecalculateCounts(context.Background(), h.tenant, h.group); err != nil {
 		t.Fatal(err)
 	}
+	// Findings a person wrote: nothing scanned the two assets.
+	h.exec(`UPDATE findings SET source = 'manual' WHERE tenant_id = $1`, h.tenant.String())
 	g := h.group.String()
 	for _, c := range []struct {
 		path        string
@@ -1178,6 +1182,8 @@ func TestDataScope_AssetGroupCounts_FollowReaderScope(t *testing.T) {
 		{"/api/v1/asset-groups", `"asset_count":1`, `"finding_count":1`, `"asset_count":2`, `"finding_count":2`},
 		{"/api/v1/asset-groups/" + g, `"asset_count":1`, `"finding_count":1`, `"asset_count":2`, `"finding_count":2`},
 		{"/api/v1/asset-groups/stats", `"total_assets":1`, `"total_findings":1`, `"total_assets":2`, `"total_findings":2`},
+		{"/api/v1/asset-groups/never-scanned", `"counts"`, `"` + g + `":1`, `"counts"`, `"` + g + `":2`},
+		{"/api/v1/asset-groups/never-scanned?id=" + g, `"counts"`, `"` + g + `":1`, `"counts"`, `"` + g + `":2`},
 	} {
 		status, body := h.do(h.memberA, false, http.MethodGet, c.path, nil)
 		if status != http.StatusOK || !strings.Contains(body, c.assets) || !strings.Contains(body, c.findings) {
@@ -1197,6 +1203,12 @@ func TestDataScope_AssetGroupCounts_FollowReaderScope(t *testing.T) {
 	// A member with no scope row does not see the group (research/233 D4).
 	if status, body := h.do(h.memberStrict, false, http.MethodGet, "/api/v1/asset-groups/"+g, nil); status != http.StatusNotFound {
 		t.Errorf("scopeless member GET group = %d, want 404 (body %.400s)", status, body)
+	}
+	if status, body := h.do(h.memberStrict, false, http.MethodGet, "/api/v1/asset-groups/never-scanned", nil); status != http.StatusOK || strings.Contains(body, g) {
+		t.Errorf("scopeless member GET never-scanned = %d (body %.400s), want 200 without the group", status, body)
+	}
+	if status, _ := h.do(h.owner, true, http.MethodGet, "/api/v1/asset-groups/never-scanned?id=x", nil); status != http.StatusBadRequest {
+		t.Errorf("GET never-scanned with a malformed id = %d, want 400", status)
 	}
 }
 

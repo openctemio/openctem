@@ -79,7 +79,7 @@ func richFacts() *storyFacts {
 		brByClass: []dashboard.CountRow{{Keys: []string{"P0", "high"}, Count: 1}, {Keys: []string{"P1", "high"}, Count: 9}},
 		fix:       &dashboard.FixLever{SuggestionID: shared.NewID(), Title: "Upgrade openssl to 3.0.15", Findings: 27, Assets: 14, PriorityOpen: 12, Points: 70},
 		due:       4, past: 10, kevOpen: 9,
-		days: []dashboard.DayRow{{Opened: 5, Fixed: 12}, {Opened: 3, Fixed: 1}},
+		days: []dashboard.DayRow{{Opened: 5, Fixed: 12, NetDelta: -9}, {Opened: 3, Fixed: 1, NetDelta: 2}},
 	}
 }
 
@@ -146,6 +146,25 @@ func TestLevers_NothingToDo(t *testing.T) {
 	}
 }
 
+// More found than fixed, and still fewer open: findings accepted or marked as
+// false alarms leave the open count too.
+func TestNetChange_IsNotFoundMinusFixed(t *testing.T) {
+	facts := richFacts()
+	facts.days = []dashboard.DayRow{{Day: time.Now().UTC(), Opened: 6, Fixed: 2, NetDelta: -3}}
+	s := NewService(nil, nil, facts, nil)
+	b, err := s.brief(context.Background(), orgScope(shared.NewID()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.Items[0].Kind != BriefChange || b.Items[0].Variant != VariantDown || b.Items[0].Chips[2].Value != 7 {
+		t.Errorf("brief %+v", b.Items[0])
+	}
+	v := s.widget(context.Background(), 0, ctemWidget("flow.new_vs_fixed", "diverging", 0), true, orgScope(shared.NewID()))
+	if v.Series == nil || v.Series.Totals["net"] != -3 || v.Series.Totals["opened"] != 6 {
+		t.Errorf("flow %s %+v", v.Reason, v.Series)
+	}
+}
+
 func TestBrief_DeterministicSentences(t *testing.T) {
 	facts := richFacts()
 	s := NewService(nil, nil, facts, nil)
@@ -166,6 +185,10 @@ func TestBrief_DeterministicSentences(t *testing.T) {
 	}
 	if items[0].Variant != VariantDown || items[0].Chips[0].Value != 8 || items[0].Chips[1].Value != 13 {
 		t.Errorf("change %+v", items[0])
+	}
+	// 8 found, 13 fixed, 7 fewer open: 2 left without a fix.
+	if c := items[0].Chips; len(c) != 3 || c[2].Key != "closed_otherwise" || c[2].Value != 2 {
+		t.Errorf("chips %+v", c)
 	}
 	for _, c := range items[0].Chips {
 		if c.Drill != "" {
