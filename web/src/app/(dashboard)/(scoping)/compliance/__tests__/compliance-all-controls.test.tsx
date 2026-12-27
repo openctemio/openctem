@@ -27,6 +27,7 @@ vi.mock('@/hooks/use-csv-export', () => ({
   exportToCsv: (...args: unknown[]) => exportToCsv(...args),
 }))
 
+import { I18nProvider } from '@/context/i18n-provider'
 import CompliancePage from '../page'
 
 const COUNT = 130
@@ -126,19 +127,25 @@ describe('compliance, a framework with 130 controls', () => {
     expect(rows.filter((r) => r.status !== 'implemented')).toEqual([])
   })
 
-  it('counts the chosen framework in both figures', async () => {
-    window.history.replaceState(null, '', '/compliance?tab=controls&framework=fw1')
-    renderPage()
-    const implemented = await screen.findByText('130 implemented')
-    const tile = implemented.closest('a')
-    expect(tile).toHaveTextContent(/130.*130 implemented/)
-    expect(screen.queryByText(String(ALL_CONTROLS))).not.toBeInTheDocument()
-  })
+  it.each(['', '&framework=fw1', '&framework=all'])(
+    'counts the listed framework in both figures and names it in the filter (%s)',
+    async (param) => {
+      window.history.replaceState(null, '', `/compliance?tab=controls${param}`)
+      renderPage()
+      const implemented = await screen.findByText('130 implemented')
+      expect(implemented.closest('a')).toHaveTextContent(/130.*130 implemented/)
+      expect(screen.queryByText(String(ALL_CONTROLS))).not.toBeInTheDocument()
+      const filter = await screen.findByRole('button', { name: 'Framework: Example framework' })
+      expect(screen.queryByRole('button', { name: 'Clear Framework' })).not.toBeInTheDocument()
+      // A filter, not an action: the phone keeps it in the Filters sheet.
+      expect(filter.closest('[data-slot="list-toolbar-tokens"]')).not.toBeNull()
+    }
+  )
 
-  it('counts every framework when none is chosen, with no figure of a single one', async () => {
+  it('counts every framework on the Frameworks tab, with no figure of a single one', async () => {
+    window.history.replaceState(null, '', '/compliance')
     renderPage()
-    await screen.findByText('Example control 1')
-    expect(screen.getByText(String(ALL_CONTROLS))).toBeInTheDocument()
+    expect(await screen.findByText(String(ALL_CONTROLS))).toBeInTheDocument()
     expect(screen.queryByText(/\d+ implemented/)).not.toBeInTheDocument()
   })
 
@@ -164,5 +171,21 @@ describe('compliance, a framework with 130 controls', () => {
     expect(screen.queryByText('Example control 1')).not.toBeInTheDocument()
     expect(screen.queryByText('0 implemented')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Actions for/ })).not.toBeInTheDocument()
+  })
+
+  it('shows column names, states and priorities in Vietnamese', async () => {
+    window.history.replaceState(null, '', '/compliance?tab=controls')
+    render(
+      <I18nProvider locale="vi">
+        <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+          <CompliancePage />
+        </SWRConfig>
+      </I18nProvider>
+    )
+    await screen.findByText('Example control 1')
+    const table = screen.getByRole('table')
+    expect(table).toHaveTextContent(/Biện pháp kiểm soát.*Khung tuân thủ.*Trạng thái.*Ưu tiên/)
+    expect(table).toHaveTextContent(/Đã triển khai.*Trung bình/)
+    expect(table).not.toHaveTextContent(/Status|Priority|Evidence|Implemented|Medium/)
   })
 })
