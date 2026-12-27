@@ -226,13 +226,13 @@ func TestHourWindow(t *testing.T) {
 	h.SetFindingDetails(d, 0)
 	w, start := h.detailsReads, time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	for i := range 3600 {
-		if wait, _ := w.add("org/person", start.Add(time.Duration(i)*time.Second/2)); wait != 0 {
-			t.Fatalf("finding %d waits %d seconds", i+1, wait)
+		if wait, last := w.add("org/person", start.Add(time.Duration(i)*time.Second/2)); wait != 0 || last != (i == 3599) {
+			t.Fatalf("finding %d waits %d seconds, last %v", i+1, wait, last)
 		}
 	}
-	for i, wantFirst := range []bool{true, false, false} {
-		if wait, first := w.add("org/person", start.Add(50*time.Minute)); wait != 600 || first != wantFirst {
-			t.Errorf("finding %d waits %d seconds, first %v", 3601+i, wait, first)
+	for i := range 3 {
+		if wait, last := w.add("org/person", start.Add(50*time.Minute)); wait != 600 || last {
+			t.Errorf("finding %d waits %d seconds, last %v", 3601+i, wait, last)
 		}
 	}
 	for _, key := range []string{"org/other", "other/person"} {
@@ -241,8 +241,8 @@ func TestHourWindow(t *testing.T) {
 		}
 	}
 	for i := range 3601 {
-		if _, first := w.add("org/person", start.Add(time.Hour)); first != (i == 3600) {
-			t.Fatalf("the next hour, finding %d: first %v", i+1, first)
+		if _, last := w.add("org/person", start.Add(time.Hour)); last != (i == 3599) {
+			t.Fatalf("the next hour, finding %d: last %v", i+1, last)
 		}
 	}
 	if len(w.open) != 3 {
@@ -250,8 +250,8 @@ func TestHourWindow(t *testing.T) {
 	}
 }
 
-// Reaching the limit is one entry of its own in an hour, however many calls
-// follow.
+// Reaching the limit is one entry of its own in an hour, also when nothing is
+// refused and however many calls follow.
 func TestGetFinding_TheLimitIsAuditedOnceAnHour(t *testing.T) {
 	h, _, d := detailsHandler(t, vulnerability.FindingSourceDAST)
 	h.SetFindingDetails(d, 2)
@@ -265,11 +265,11 @@ func TestGetFinding_TheLimitIsAuditedOnceAnHour(t *testing.T) {
 		}
 		return out
 	}
-	for range 2 {
+	for i := range 2 {
 		callAs(t, h, mcpoauthapp.DetailsAllowed, "get_finding", withAll)
-	}
-	if n := len(reached()); n != 0 {
-		t.Fatalf("%d entries below the limit", n)
+		if n := len(reached()); n != i {
+			t.Fatalf("%d entries after finding %d of 2", n, i+1)
+		}
 	}
 	for range 3 {
 		if out, failed := callAs(t, h, mcpoauthapp.DetailsAllowed, "get_finding", withAll); !failed {
@@ -277,7 +277,7 @@ func TestGetFinding_TheLimitIsAuditedOnceAnHour(t *testing.T) {
 		}
 	}
 	got := reached()
-	if len(got) != 1 || got[0].ResourceID() != "g1" || got[0].Metadata()["limit"] != 2 || got[0].Result() != auditdom.ResultDenied {
+	if len(got) != 1 || got[0].ResourceID() != "g1" || got[0].Metadata()["limit"] != 2 || got[0].Result() != auditdom.ResultSuccess {
 		t.Fatalf("%d entries: %+v", len(got), got)
 	}
 }

@@ -488,9 +488,11 @@ the switch is off by default.
 
 A person reads at most 3,600 findings with details in an hour, all connections together (`MCP_FINDING_DETAILS_PER_HOUR`).
 Each API process counts for itself: with several processes the limit, and the audit entry about it, apply to each one, so set the number
-with that in mind. Someone with a stolen connection can read as much: 3,600 findings an hour, only those the person may open and only
+with that in mind. The hour begins with the first finding and does not slide: 3,600 at its end and 3,600 at the start of the next can
+follow each other within minutes, and a restart begins a new hour. Someone with a stolen connection can read as much: 3,600 findings an hour, only those the person may open and only
 their cleaned details, until the connection is ended or the switch is off. Lower the setting if nobody checks that many. Reaching the
-limit writes `mcp_grant.details_limit_reached` to the audit log, with the person and the application, once an hour.
+limit writes `mcp_grant.details_limit_reached` to the audit log, with the person and the application, once an hour, with the finding that reaches
+it and before anything is refused.
 The entry `mcp.tool_called` in the audit log names the parts that went
 (`details_sent`), those that did not (`details_left_out`) and those that give orders (`details_suspicious`), never a text.
 

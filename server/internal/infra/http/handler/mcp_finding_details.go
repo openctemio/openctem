@@ -67,12 +67,11 @@ type hourWindow struct {
 type windowCount struct {
 	ends time.Time
 	n    int
-	over bool // add refused already in this hour
 }
 
 // add counts one. It returns 0, or over the limit the seconds until the hour
-// ends; first is true for the first refusal of the hour only.
-func (w *hourWindow) add(key string, now time.Time) (wait int, first bool) {
+// ends; last is true for the one that reaches the limit, once an hour.
+func (w *hourWindow) add(key string, now time.Time) (wait int, last bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	c, ok := w.open[key]
@@ -82,14 +81,11 @@ func (w *hourWindow) add(key string, now time.Time) (wait int, first bool) {
 		c = windowCount{ends: now.Add(time.Hour)}
 	}
 	if c.n >= w.limit {
-		first = !c.over
-		c.over = true
-		w.open[key] = c
-		return max(1, int(math.Ceil(c.ends.Sub(now).Seconds()))), first
+		return max(1, int(math.Ceil(c.ends.Sub(now).Seconds()))), false
 	}
 	c.n++
 	w.open[key] = c
-	return 0, false
+	return 0, c.n == w.limit
 }
 
 // mcpLimitedError is a call over a limit.
@@ -184,16 +180,17 @@ func (n *detailsNote) pairs() []string {
 // again counts again.
 func (h *MCPHandler) countDetails(ctx context.Context, _ shared.ID) int {
 	p := middleware.GetMCPPrincipal(ctx)
-	wait, first := h.detailsReads.add(p.TenantID+"/"+p.UserID, time.Now())
-	if n := detailsNoteFrom(ctx); first && n != nil {
+	wait, last := h.detailsReads.add(p.TenantID+"/"+p.UserID, time.Now())
+	if n := detailsNoteFrom(ctx); last && n != nil {
 		n.limitReached = true
 	}
 	return wait
 }
 
-// auditDetailsLimit records that the person reached the limit of the hour. It
-// is an entry of its own, once an hour, so that it is found among thousands of
-// reads.
+// auditDetailsLimit records that the person read as many findings as allowed
+// in the hour. It comes with the last one that went and not with the first
+// refusal, so a connection that stops exactly there is seen too, and once an
+// hour, so that it is found among thousands of reads.
 func (h *MCPHandler) auditDetailsLimit(r *http.Request, tenantID string, n *detailsNote) {
 	p := middleware.GetMCPPrincipal(r.Context())
 	if h.audit == nil || !n.limitReached || p == nil {
@@ -204,7 +201,7 @@ func (h *MCPHandler) auditDetailsLimit(r *http.Request, tenantID string, n *deta
 		ResourceType: auditdom.ResourceTypeMCPGrant,
 		ResourceID:   p.GrantID,
 		ResourceName: p.ClientName,
-		Result:       auditdom.ResultDenied,
+		Result:       auditdom.ResultSuccess,
 		Severity:     auditdom.SeverityMedium,
 		Message:      "Limit of findings read with details in an hour reached",
 		Metadata:     map[string]any{"limit": h.detailsReads.limit},
