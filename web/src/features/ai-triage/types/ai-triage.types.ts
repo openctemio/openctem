@@ -26,6 +26,14 @@ export interface RemediationStep {
   effort: RemediationEffort
 }
 
+/** One person's look at an answer; it counts for everybody. */
+export interface AnswerLook {
+  by?: string
+  /** Empty when the account is gone. */
+  name: string
+  at: string
+}
+
 /**
  * AI Triage result from the API
  */
@@ -70,8 +78,23 @@ export interface AITriageResult {
   olderInformation?: boolean
   /** One of three answers with its quotes; absent for older results. */
   answer?: CheckAnswer
-  /** Rough seconds until the answer of a waiting run, once they are known. */
-  waitSeconds?: number
+  /** Where a run stands that has not ended, as far as the server knows. */
+  waiting?: {
+    /** The reader waits for it, and can take their request back. */
+    mine?: boolean
+    /** Runs of the organization that go before it. */
+    ahead?: number
+    /** Rough seconds until the answer. */
+    aboutSeconds?: number
+    /** Why it stands still: paused, budget_exhausted, provider_away. */
+    reason?: string
+  }
+  /** The answer differs, and nobody has decided or kept the finding since. */
+  needsLook?: boolean
+  /** Who kept the finding as it is after this answer. */
+  look?: AnswerLook
+  /** Whose AI this is: who asked first. */
+  givenBy?: { id: string; name: string }
   /** The last completed analysis while this one, the latest, is not completed. */
   lastAnswer?: AITriageResult
 }

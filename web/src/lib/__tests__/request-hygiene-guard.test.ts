@@ -89,7 +89,14 @@ const POLLING_BASELINE: Record<string, number> = {
   // steps: one check is asked every 5 s only while it works, every 30 s while
   // it waits, never once it has ended; the list every 30 s.
   'features/ai-checks/api/use-ai-checks.ts': 2,
+  // A person's own questions to the AI: places in the queue move without an
+  // event, so the list is asked every 30 s only while one of them is open.
+  'features/ai-checks/api/use-ai-questions.ts': 1,
   'features/ai-triage/hooks/use-ai-triage.ts': 1,
+  // One finding's open AI run: the socket event is lost when the connection
+  // drops, so an open run is also read every 30 s (docs/specs/ai-work-queue.md,
+  // R23); sooner without the socket, never once the run has ended.
+  'features/ai-triage/hooks/use-live-triage.ts': 1,
   // Data freshness is judged by a server check every 10 minutes that no event
   // announces: an open page asks again every 5 minutes, one shared request.
   'console/features/admin-console/components/feed-freshness-banner.tsx': 1,

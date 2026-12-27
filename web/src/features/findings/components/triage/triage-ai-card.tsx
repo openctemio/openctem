@@ -4,32 +4,25 @@
  * The finding's last AI triage as an advisory card; above it why a newer one
  * failed. AI never decides:
  * when the model thinks the finding is a false positive, "Apply" only opens
- * the false positive request with the model's reason in the note, and a
- * person reviews and sends it. The text is the model's output: untrusted,
- * rendered as text.
+ * the false positive request; the person writes the reason and sends it. The
+ * text is the model's output: untrusted, rendered as text.
  */
 
 import { Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
 import { AnswerBody } from '@/features/ai-checks/components/answer-panel'
-import { useTriageResult } from '@/features/ai-triage/api'
 import { FailedTriageNotice } from '@/features/ai-triage/components/failed-triage-notice'
+import { FindingAiJob } from '@/features/ai-triage/components/finding-ai-job'
+import { useLiveTriage } from '@/features/ai-triage/hooks/use-live-triage'
 import { shownTriage } from '@/features/ai-triage/lib/last-answer'
+import { AnswerStands } from '@/features/ai-triage/components/answer-stands'
 import { AnswerNotes } from '@/features/ai-triage/components/answer-notes'
-import { triagePollInterval } from '@/features/ai-triage/lib/poll-interval'
-import type { AITriageResult } from '@/features/ai-triage/types'
 import { useModuleEnabled } from '@/features/integrations/api/use-tenant-modules'
 import { toDisplayText } from '@/lib/untrusted-text'
 
 /** From this likelihood the card suggests a false positive request. */
 export const AI_FP_SUGGESTION_MIN = 0.6
-
-/** Nothing else on this page looks again while a run waits or runs. */
-function refreshInterval(latest: AITriageResult | null | undefined): number {
-  const going = latest?.status === 'pending' || latest?.status === 'processing'
-  return going ? triagePollInterval(4, latest.waitSeconds) : 0
-}
 
 export function TriageAiCard({
   findingId,
@@ -38,25 +31,25 @@ export function TriageAiCard({
 }: {
   findingId: string
   canRequest: boolean
-  /** Opens the false positive request with this note filled in. */
-  onApplyFalsePositive: (note: string) => void
+  /** Opens the false positive request. The person writes the reason. */
+  onApplyFalsePositive: () => void
 }) {
   const { t } = useTranslation()
   // No request without the module (and the hook sends none without ai_triage:read).
   const enabled = useModuleEnabled('ai_triage')
-  const { data: latest } = useTriageResult(enabled ? findingId : null, { refreshInterval })
+  const { data: latest } = useLiveTriage(enabled ? findingId : null)
   const { answer: data, failedTry } = shownTriage(latest)
   if (!data) {
-    return failedTry ? (
-      <FailedTriageNotice findingId={findingId} run={failedTry} earlierAnswer={false} />
-    ) : null
+    if (failedTry) {
+      return <FailedTriageNotice findingId={findingId} run={failedTry} earlierAnswer={false} />
+    }
+    return enabled ? <FindingAiJob findingId={findingId} /> : null
   }
   const fpLikelihood = data.falsePositiveLikelihood ?? 0
   // The answer decides where there is one; older results have only a likelihood.
   const suggestsFp = data.answer
     ? data.answer.verdict === 'likely_false_positive'
     : fpLikelihood >= AI_FP_SUGGESTION_MIN
-  const note = toDisplayText(data.falsePositiveReason || data.summary || '', 2000)
   return (
     <section
       aria-labelledby="triage-ai-title"
@@ -75,6 +68,7 @@ export function TriageAiCard({
           )}
         </span>
       </div>
+      <FindingAiJob findingId={findingId} />
       {failedTry && <FailedTriageNotice findingId={findingId} run={failedTry} earlierAnswer />}
       {data.summary && (
         <p dir="auto" className="line-clamp-4 text-sm [unicode-bidi:isolate]">
@@ -98,6 +92,7 @@ export function TriageAiCard({
         </p>
       )}
       <AnswerNotes result={data} />
+      {latest && <AnswerStands findingId={findingId} answerId={data.id} result={latest} />}
       {suggestsFp && (
         <div className="flex flex-wrap items-center gap-2">
           <Button
@@ -105,15 +100,12 @@ export function TriageAiCard({
             size="sm"
             variant="outline"
             disabled={!canRequest}
-            onClick={() => onApplyFalsePositive(note)}
+            onClick={() => onApplyFalsePositive()}
           >
             {t('findings.triageMode.ai.apply', 'Apply suggestion')}
           </Button>
           <span className="text-xs text-muted-foreground">
-            {t(
-              'findings.triageMode.ai.applyHint',
-              'Fills the request form. Nothing changes until you send it.'
-            )}
+            {t('findings.triageMode.ai.applyHint', 'You write the reason in the request form.')}
           </span>
         </div>
       )}
