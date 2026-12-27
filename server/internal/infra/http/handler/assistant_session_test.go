@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -71,5 +72,63 @@ func TestPageFilter_RefusesText(t *testing.T) {
 	got, err := pageFilter("state=open&severity=high,critical&sort=-severity&page=3")
 	if err != nil || got != "severity=high,critical; state=open" {
 		t.Errorf("%q %v", got, err)
+	}
+}
+
+// Scenario 33: the page fills in its own defaults, so the link says what the
+// counted list left open. Without it, "3 resolved" opened a list of open ones.
+func TestFindingsPage_SaysWhatThePageWouldAssume(t *testing.T) {
+	for _, tc := range []struct{ list, want string }{
+		{"informational=false&practice_not=compliance&state=open", "informational=false&practice_not=compliance&state=open"},
+		{"practice_not=compliance&severity=high&state=open", "practice_not=compliance&severity=high&state=open"},
+		{"practice_not=compliance&status=resolved", "informational=true&practice_not=compliance&state=all&status=resolved"},
+		{"compliance_result=fail&state=open", "compliance_result=fail&informational=true&practice=all&state=open"},
+		{"practice=compliance&severity=high&state=open", "practice=compliance&severity=high&state=open"},
+		{"informational=true&practice_not=compliance&state=open", "practice_not=compliance&severity=info&state=open"},
+		{"informational=false&practice_not=compliance&severity=high&state=open", "practice_not=compliance&severity=high&state=open"},
+		// The page has no such list.
+		{"informational=false&practice_not=compliance&severity=high,info&state=open", ""},
+		{"informational=true&practice_not=compliance&severity=high&state=open", ""},
+		{"practice=aspm,infra&severity=high&state=open", ""},
+		{"practice_not=cloud&severity=high&state=open", ""},
+	} {
+		q, err := url.ParseQuery(tc.list)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := url.QueryUnescape(findingsPage(q).Encode()); got != tc.want {
+			t.Errorf("%s:\n got %q\nwant %q", tc.list, got, tc.want)
+		}
+		if got := q.Encode(); strings.Contains(got, "all") {
+			t.Errorf("%s was changed to %s", tc.list, got)
+		}
+	}
+}
+
+// The page hides pentest findings still being written, so a count with them has
+// no link.
+func TestPersonSession_TheListIsCountedAsThePageShowsIt(t *testing.T) {
+	for _, tc := range []struct {
+		name, query, extra string
+		total              int
+		want               string
+	}{
+		{"same number", "practice_not=compliance&severity=high&state=open", "&status_not=draft,in_review", 3, "/findings?practice_not=compliance&severity=high&state=open"},
+		{"another number", "practice_not=compliance&severity=high&state=open", "&status_not=draft,in_review", 2, ""},
+		{"a status is named", "practice_not=compliance&severity=high&state=all&status=draft", "", 3, "/findings?practice_not=compliance&severity=high&state=all&status=draft"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var asked string
+			s := &personSession{read: func(_ context.Context, target string) (json.RawMessage, error) {
+				asked, _ = url.QueryUnescape(target)
+				return json.RawMessage(fmt.Sprintf(`{"total":%d}`, tc.total)), nil
+			}}
+			if got := s.sameList(context.Background(), `{"total":3,"console_list":"`+tc.query+`"}`); got != tc.want {
+				t.Errorf("link %q, want %q", got, tc.want)
+			}
+			if (tc.extra != "") != strings.Contains(asked, "status_not=draft,in_review") {
+				t.Errorf("asked %s", asked)
+			}
+		})
 	}
 }

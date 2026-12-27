@@ -12,7 +12,7 @@ import { openFindingsPhoneSelect } from '../helpers/table'
 const CONVERSATION = '01a12aa1-8071-74f1-999a-9de298f5b787'
 const FINDING = '01a12aa1-8071-74f1-999a-9de298f5b788'
 
-async function withAssistant(page: Page) {
+async function withAssistant(page: Page, step: object = {}) {
   await page.route('**/api/v1/me/bootstrap*', async (route) => {
     const res = await route.fetch()
     const body = await res.json()
@@ -33,7 +33,7 @@ async function withAssistant(page: Page) {
         citations: [
           { type: 'finding', id: FINDING, label: 'Outdated TLS', href: `/findings/${FINDING}` },
         ],
-        steps: [{ tool: 'list_findings' }],
+        steps: [{ tool: 'list_findings', ...step }],
         status: 'complete',
         unchecked_numbers: false,
         part_of_data: false,
@@ -339,3 +339,83 @@ for (const width of [1440, 768, 390]) {
     }
   )
 }
+
+// Scenarios 55 to 57: the answer is a stand-in, the list and its numbers are real.
+for (const width of [1440, 390]) {
+  test(
+    `the filter behind an answer opens the same list at ${width}`,
+    { tag: ['@findings'] },
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 })
+      const total = async (query: string) =>
+        (
+          (await (await page.request.get(`/api/v1/findings?per_page=1&${query}`)).json()) as {
+            total: number
+          }
+        ).total
+      const base = 'practice_not=compliance&state=open'
+      await withAssistant(page, {
+        list: `/findings?informational=false&${base}&severity=critical`,
+        total: await total(`${base}&severity=critical`),
+        empty: false,
+      })
+      const models: string[] = []
+      page.on('request', (r) => {
+        if (r.method() === 'POST' && r.url().endsWith('/messages')) models.push(r.url())
+      })
+      await page.goto('/findings')
+      await askButton(page).click()
+      const panel =
+        width < 768 ? page.getByRole('dialog') : page.getByRole('region', { name: 'Ask' })
+      await panel.getByRole('button', { name: 'What should I fix first?' }).click()
+      const filter = panel.getByTestId('assistant-filter')
+      await expect(filter).toContainText('Severity: Critical')
+      await expect(filter).toContainText('State: Open')
+      expect(await sideways(page), 'nothing scrolls sideways').toBeLessThanOrEqual(0)
+
+      await filter.getByRole('button', { name: 'Remove filter Severity: Critical' }).click()
+      const found = panel.getByTestId('assistant-found')
+      await expect(found.getByRole('status')).toHaveText(/^[\d,.]+ findings? now$/)
+      const said = (await found.getByRole('status').textContent())!.replace(/\D/g, '')
+      expect(Number(said)).toBeGreaterThan(0)
+      await expect(found.getByRole('button', { name: 'Put back' })).toBeFocused()
+      expect(models, 'questions to the model').toHaveLength(1)
+
+      await found.getByRole('link', { name: /in the list/ }).click()
+      await expect(page).toHaveURL(/\/findings\?/)
+      await expect
+        .poll(async () =>
+          (await page.locator('[data-slot="list-count"]').first().textContent())?.replace(/\D/g, '')
+        )
+        .toBe(said)
+    }
+  )
+}
+
+// Scenario 60.
+test(
+  'on a phone the button steps aside while the page is read',
+  { tag: ['@findings'] },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await withAssistant(page)
+    await page.goto('/findings')
+    await page.waitForLoadState('networkidle')
+    const button = page.locator('[data-slot="ask-button"]')
+    await expect(button).toBeVisible()
+    const at = (await button.boundingBox())!
+    const content = page.locator('#content')
+    await content.evaluate((m) => m.scrollBy(0, 120))
+    await expect(button).toHaveAttribute('data-aside', 'true')
+    // What lies there is the page's own again.
+    const under = () =>
+      page.evaluate(
+        ([x, y]) => !!document.elementFromPoint(x, y)?.closest('[data-slot="ask-button"]'),
+        [at.x + at.width / 2, at.y + at.height / 2]
+      )
+    expect(await under()).toBe(false)
+    await content.evaluate((m) => m.scrollBy(0, -60))
+    await expect(button).not.toHaveAttribute('data-aside')
+    await expect.poll(under).toBe(true)
+  }
+)

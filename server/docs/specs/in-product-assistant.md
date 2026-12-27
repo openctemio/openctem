@@ -90,7 +90,8 @@ links to its sources, and never learns anything they could not open themselves.
   above it. Closing it keeps the conversation, the text being typed and an answer
   being written; the button shows when that answer is there. It stays open from
   page to page. Button and window rise above a bar at the bottom of the page that
-  they would touch, and toasts stand beside them. While AI or the assistant is
+  they would touch, and toasts stand beside them. On a phone the button steps
+  aside while the page is read downwards. While AI or the assistant is
   not set up, only an administrator who may set it up sees the button; it opens
   the way to the settings. Everybody else, and everybody once an administrator
   chose to leave it off, has no button, and nothing is loaded.
@@ -115,7 +116,7 @@ If one of these and R1 to R18 disagree, R1 to R18 win.
 - **R22. The answer.** The first sentence answers. At most five records follow as
   rows: severity, asset and due date are the record's own, one line of reason
   comes from the model. Where the count comes from a list the console has, a link
-  opens that list with the same filter.
+  opens that list with the same filter (R36).
 - **R23. How it was found.** One line says how many of how many were read; the
   steps with their numbers are folded.
 - **R24. After an answer.** Copy as text, ask again. *Not built yet:* right, not
@@ -137,6 +138,13 @@ If one of these and R1 to R18 disagree, R1 to R18 win.
   closes the window and never stops an answer: only Stop does. The up arrow brings the last question
   back to be changed and asked as a new one. The conversation stays from page to
   page. The view follows new text only while the person is at its end.
+- **R36. The filter behind an answer.** Where a link opens a list, its filter
+  stands above it as chips, in the words of that page and read by its own parser;
+  there is no second query language. Each chip can be taken away. The browser
+  then asks the list again as the person, with what the page adds by itself: no
+  model runs and no question is counted. Number, records and link change
+  together, and one button puts the filter back. What the page leaves out by
+  default is no chip.
 
 **Quality**
 
@@ -330,6 +338,28 @@ If one of these and R1 to R18 disagree, R1 to R18 win.
     person presses "Ask about this", then the drawer closes and the window names
     the finding; only its type and id are sent.
 
+55. **The filter is shown** (R36). Given an answer that counted open critical
+    findings, then the chips say "Severity: Critical" and "State: Open", and
+    nothing is asked to draw them. A search text is a chip too.
+56. **A condition taken away** (R36). When the severity is taken away, then number,
+    records and link are those of all open findings, no model ran and no question
+    was counted. "Put back" shows the answer's own again. The same widens an
+    answer that found nothing.
+57. **The same number on the page** (R22, R36). Given resolved findings, failed
+    checks or informational ones were counted, when the link is opened, then the
+    page shows the same number, although it starts with open ones, without
+    checks. Without such a list there is no link and no chip.
+58. **The list is refused** (R1, R27, R36). Given the findings permission was lost,
+    when a condition is taken away, then one line says that the list could not be
+    read, without a number or a record.
+59. **Names in the filter** (R1, R9, R36). An asset the person may not open is
+    "Unknown asset", as on the page. A value with markup or hidden characters is
+    drawn as text.
+60. **Reading on a phone** (R17). Given a control under the button, when the person
+    scrolls down, then the button is gone and the control can be pressed. It is
+    back when they scroll up, at the end of the page, on another page and with an
+    answer. The keyboard finds it at any time.
+
 ## Permissions and isolation
 
 - Who: any member, on their own session; each read has its own permission.
@@ -397,10 +427,11 @@ If one of these and R1 to R18 disagree, R1 to R18 win.
 | R14 | `TestBegin_Refusals`, `TestAsk_BudgetUsedUpSendsNothing`, `TestSpec_R14_ProviderFailureIsNotCounted`, `TestAssistant_CancelAndLimits`, `TestAssistantRunStore` |
 | R15 | `TestAIAssistantRepository_DB`, `TestMemberLifecycle_OffboardAndEraseRemoveWatches`, `TestStart_AnEmptyConversationGoesSoon` |
 | R16 | `TestAssistant_AuditHoldsNoContent` |
-| R17, R21, R29 | `window.test.tsx`, `corner-clearance.test.tsx`, `panel.test.tsx`, `77-assistant-window.spec.ts` |
+| R17, R21, R29 | `window.test.tsx`, `stepped-aside.test.tsx`, `corner-clearance.test.tsx`, `panel.test.tsx`, `77-assistant-window.spec.ts` |
 | R20, R23, R27 (part) | `panel.test.tsx`, `lib.test.ts`, `TestStatus_BudgetSaysWhenItStartsAgain`, `TestSteps_HowMuchWasRead` |
 | R18 | `TestSpec_R18_LeftOutByDefault`, `TestAssistant_FindingsFollowTheListDefault` |
 | R22 (rows) | `TestRows_FiveOfTheRecordsRead`, `TestRows_TheReasonIsInert` (and its fuzz test), `TestRows_TheReasonIsChecked`, `TestRows_BrokenRowsAreLeftOut` |
+| R22 (link), R36 | `TestAssistant_TheListLinkShowsWhatWasCounted`, `TestFindingsPage_SaysWhatThePageWouldAssume`, `TestPersonSession_TheListIsCountedAsThePageShowsIt`, `found.test.tsx`, `77-assistant-window.spec.ts` |
 | R26 | `TestAssistant_MissingPermissionIsNamed`, `TestSessionTools_ClosedAreas`, `TestClosed_NamesThePermissionOnly` |
 | R27, R33 | `TestFailures_EachHasOneEnd`, `TestFailures_ConnectionLostAtEachStep`, `TestAssistant_CancelAndLimits` |
 | R19 | `cmd/assistant-eval`, `TestInjectionCorpus_RealModel` (with the evaluation set) |
