@@ -22,7 +22,7 @@ export async function filesOf(page: Page, path: string, ready: (page: Page) => P
 
 /**
  * Every sixth file, a few minutes less for each run. LOST_FILES=all tries every
- * one: do that when the guard, the framework or the root layout changes.
+ * one: the nightly run does, and do it when the guard, the framework or the root layout changes.
  */
 export const sample = (files: string[]) =>
   process.env.LOST_FILES === 'all' ? files : files.filter((_, i) => i % 6 === 0)
