@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"slices"
 
 	"github.com/openctemio/openctem/server/internal/app/datascope"
 	remediationapp "github.com/openctemio/openctem/server/internal/app/remediation"
@@ -88,7 +89,14 @@ type ticketMappingScope struct{ e *datascope.Enforcer }
 var _ appticketmap.ScopeChecker = ticketMappingScope{}
 
 func (s ticketMappingScope) AssertFinding(ctx context.Context, tenantID, findingID shared.ID) error {
+	if err := s.e.AssertFindingCampaign(ctx, tenantID, findingID); err != nil {
+		return err
+	}
 	return s.e.AssertFinding(ctx, tenantID, findingID)
+}
+
+func (s ticketMappingScope) AsReader(ctx context.Context) context.Context {
+	return s.e.WithFindingViewer(ctx)
 }
 
 func (s ticketMappingScope) FilterFindings(ctx context.Context, tenantID shared.ID, ids []shared.ID) (func(shared.ID) bool, bool, error) {
@@ -100,5 +108,10 @@ func (s ticketMappingScope) FilterFindings(ctx context.Context, tenantID shared.
 	if err != nil {
 		return nil, false, err
 	}
-	return keep, scope.Restricted(), nil
+	member, err := s.e.FilterFindingCampaigns(ctx, tenantID, ids)
+	if err != nil {
+		return nil, false, err
+	}
+	both := func(id shared.ID) bool { return keep(id) && member(id) }
+	return both, scope.Restricted() || slices.ContainsFunc(ids, func(id shared.ID) bool { return !both(id) }), nil
 }

@@ -50,7 +50,7 @@ interface TenantGateProps {
 
 function LoadingScreen({ message = 'Loading...' }: { message?: string }) {
   return (
-    <div className="flex h-screen w-full items-center justify-center">
+    <div data-page-loading className="flex h-screen w-full items-center justify-center">
       <div className="flex flex-col items-center gap-4">
         <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
         <p className="text-sm text-muted-foreground">{message}</p>
