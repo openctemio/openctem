@@ -60,6 +60,7 @@
   "mcp.confirm.alreadyDecided": "This request was already answered.",
   "mcp.confirm.changed.follows": "New:",
   "mcp.confirm.changed.gone": "Is no longer there for you",
+  "mcp.confirm.changed.notAllowed": "Is no longer allowed by your lifecycle rules",
   "mcp.confirm.changed.notYours": "Is no longer yours to report",
   "mcp.confirm.changed.one": "One of the findings",
   "mcp.confirm.changed.rest": "And {count} more",

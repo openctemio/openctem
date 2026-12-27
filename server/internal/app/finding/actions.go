@@ -468,20 +468,14 @@ func (s *FindingActionsService) BulkFixApplied(
 	// Whose findings they are, in three queries for all of them.
 	mine := s.fixableBy(ctx, tid, uid, allFindings)
 
-	// Process findings with preloaded data (all auth checks in-memory). The
-	// transition engine decides each claim, with whose finding it is as a
-	// fact (the route requires findings:fix_apply).
-	actor := personActor(uid, TransitionPermissions{FixApply: true})
-	cands, err := s.lifecycleCandidates(ctx, tid)
+	refused, err := s.fixRefusals(ctx, tid, uid, allFindings, mine, input.Note)
 	if err != nil {
 		return nil, err
 	}
 	byID := make(map[shared.ID]*vulnerability.Finding, len(allFindings))
 	claimIDs := make([]shared.ID, 0, len(allFindings))
 	for _, f := range allFindings {
-		facts := transitionFactsOf(f)
-		facts.CanClaimFix = mine[f.ID()]
-		if actionAllowed(ctx, cands, f, facts, actor, vulnerability.FindingStatusFixApplied, input.Note) != nil {
+		if refused[f.ID()] != nil {
 			result.Skipped++
 			continue
 		}

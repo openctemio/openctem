@@ -31,7 +31,7 @@ import (
 // those of the console's own routes.
 type MCPActServices struct {
 	Fixes interface {
-		PlanFix(ctx context.Context, tenantID, userID string, ids []string) (*finding.FixPlan, error)
+		PlanFix(ctx context.Context, tenantID, userID, note string, ids []string) (*finding.FixPlan, error)
 		BulkFixApplied(ctx context.Context, tenantID, userID string, in finding.BulkFixAppliedInput) (*finding.BulkFixAppliedResult, error)
 	}
 	Requests interface {

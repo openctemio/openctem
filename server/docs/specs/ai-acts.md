@@ -30,12 +30,13 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
 
 - **R8.** `report_fix` says that 1 to 200 findings are fixed, with a note and optionally a commit. The rules are those of the
   console: each is in progress, and is assigned to the person or their group, or is on an asset they own. One that is not refuses
-  the whole call.
+  the whole call. What the platform's rules or the organization's lifecycle refuse, for example a note that is too short, is refused
+  with that reason before the person is asked.
 - **R8a.** The person always confirms it first, on one page: how many, their severities, ten examples, "See all", the note, and
   what follows, only where it applies: "Checks these findings on their targets", "Updates the linked tickets", "Starts your
   automations". Until then nothing changes: no status, no check, no ticket.
 - **R8b.** The set is fixed when the application asks. If a finding has another status or severity since, is no longer the
-  person's, or something more would follow, then confirming is refused and the page says what changed. The same is checked
+  person's, is no longer allowed by the rules, or something more would follow, then confirming is refused and the page says what changed. The same is checked
   once more when the application carries it out.
 - **R8c.** After the confirmation it is the same act as in the console, in the person's name, once.
 - **R9.** It never closes a finding. The finding stays open as "fix applied" until a check or a person confirms the fix.
@@ -81,6 +82,8 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
    person confirms and start once after it. A refused or expired confirmation starts nothing. Confirming twice starts them once.
 3b. **Changed meanwhile** (R8b): given 3 findings of which one was reopened or got another severity after the page opened, when the
    person confirms, then nothing changes and the page names that finding and what is different.
+3c. **Refused by the rules** (R8): given an organization that asks for a note of 20 characters, when the application reports a fix with a
+   shorter one, then it reads that reason and no page waits for the person.
 4. **Read only** (R3): when the organization chooses it, then the next call that changes something is refused, also in a running
    conversation. Reading goes on.
 5. **Ask before every change** (R3): then a comment returns a page to confirm, and nothing is written before that.
@@ -132,6 +135,7 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
 | 3 | `TestMCP_HostileTextCannotHideAFinding`, `TestChangesOfOneApplicationHaveALimit` |
 | 3a | `TestMCP_AReportedFixWaitsForThePerson` |
 | 3b | `TestMCP_AFixIsConfirmedOnlyAsShown` |
+| 3c | `TestMCP_AFixTheRulesRefuseIsNotAsked` |
 | R16 | `TestAIUseCasesSayWhatFollows` |
 | 4, 5, 8 | `TestMCP_TheOrganizationDecidesWhenAIAsks` |
 | 8a | `TestMCP_ACommentForTheClientIsNeverSilent`, `TestAddFindingComment_PentestVisibility` |

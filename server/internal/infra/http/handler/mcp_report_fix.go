@@ -114,8 +114,8 @@ func parseReportFixArgs(raw json.RawMessage) (reportFixArgs, error) {
 
 // fixPlan reads the findings as they are now, by id. One the caller may not
 // see is left out, like one that does not exist.
-func (h *MCPHandler) fixPlan(ctx context.Context, tenantID string, ids []string) (*finding.FixPlan, map[string]*vulnerability.Finding, error) {
-	plan, err := h.acts.Fixes.PlanFix(ctx, tenantID, actingUser(ctx), ids)
+func (h *MCPHandler) fixPlan(ctx context.Context, tenantID, note string, ids []string) (*finding.FixPlan, map[string]*vulnerability.Finding, error) {
+	plan, err := h.acts.Fixes.PlanFix(ctx, tenantID, actingUser(ctx), note, ids)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -136,7 +136,7 @@ func (h *MCPHandler) fixTargets(ctx context.Context, tenantID string, raw json.R
 	if err != nil {
 		return a, nil, nil, err
 	}
-	plan, byID, err := h.fixPlan(ctx, tenantID, a.FindingIDs)
+	plan, byID, err := h.fixPlan(ctx, tenantID, a.text(), a.FindingIDs)
 	if err != nil {
 		return a, nil, nil, err
 	}
@@ -149,6 +149,9 @@ func (h *MCPHandler) fixTargets(ctx context.Context, tenantID string, raw json.R
 			return a, nil, nil, fmt.Errorf("%w: finding number %d of the call is not assigned to the user or their group and is not on an asset they own", shared.ErrForbidden, a.place[id])
 		case f.Status() != vulnerability.FindingStatusInProgress:
 			return a, nil, nil, toolInputError{fmt.Sprintf("finding %s is %s; only one in progress can be reported as fixed", id, f.Status())}
+		case plan.Refused[f.ID()] != nil:
+			return a, nil, nil, toolInputError{fmt.Sprintf("finding number %d of the call cannot be reported as fixed: %s",
+				a.place[id], domainMessage(plan.Refused[f.ID()], "the rules of the organization do not allow it"))}
 		}
 	}
 	return a, plan, byID, nil
@@ -216,6 +219,7 @@ const (
 	changeSeverity = "severity"
 	changeNotYours = "not_yours"
 	changeGone     = "gone"
+	changeRules    = "not_allowed"
 )
 
 // ConfirmationChange says what changed between the page that asked for a
@@ -234,7 +238,8 @@ type ConfirmationChanged struct {
 	ID string `json:"id"`
 	// Title is empty for a finding the person can no longer open.
 	Title string `json:"title,omitempty"`
-	// Reason is status, severity, not_yours or gone; Now is the new status or
+	// Reason is status, severity, not_yours, not_allowed (the lifecycle rules
+	// of the organization) or gone; Now is the new status or
 	// severity.
 	Reason string `json:"reason"`
 	Now    string `json:"now,omitempty"`
@@ -248,6 +253,7 @@ func (h *MCPHandler) fixChanged(ctx context.Context, tenantID string, shown map[
 	}
 	var was struct {
 		BySeverity  map[string][]string `json:"by_severity"`
+		Note        string              `json:"content"`
 		Checks      bool                `json:"checks"`
 		Tickets     bool                `json:"tickets"`
 		Automations bool                `json:"automations"`
@@ -269,7 +275,7 @@ func (h *MCPHandler) fixChanged(ctx context.Context, tenantID string, shown map[
 		ids = append(ids, id)
 	}
 	slices.Sort(ids)
-	plan, byID, err := h.fixPlan(ctx, tenantID, ids)
+	plan, byID, err := h.fixPlan(ctx, tenantID, was.Note, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -284,6 +290,8 @@ func (h *MCPHandler) fixChanged(ctx context.Context, tenantID string, shown map[
 			c.Reason, c.Now = changeStatus, f.Status().String()
 		case !plan.Mine[f.ID()]:
 			c.Reason = changeNotYours
+		case plan.Refused[f.ID()] != nil:
+			c.Reason = changeRules
 		case f.Severity().String() != severity[id]:
 			c.Reason, c.Now = changeSeverity, f.Severity().String()
 		default:

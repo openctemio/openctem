@@ -60,6 +60,7 @@
   "mcp.confirm.alreadyDecided": "Yêu cầu này đã được trả lời.",
   "mcp.confirm.changed.follows": "Mới:",
   "mcp.confirm.changed.gone": "Bạn không còn thấy phát hiện này",
+  "mcp.confirm.changed.notAllowed": "Quy trình của tổ chức không còn cho phép",
   "mcp.confirm.changed.notYours": "Bạn không còn được báo phát hiện này",
   "mcp.confirm.changed.one": "Một trong các phát hiện",
   "mcp.confirm.changed.rest": "Và {count} phát hiện khác",

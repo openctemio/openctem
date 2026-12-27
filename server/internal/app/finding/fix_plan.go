@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/openctemio/openctem/server/internal/app/validation"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -34,13 +35,17 @@ type FixPlan struct {
 	// Mine are the ones the caller may report as fixed by who they are:
 	// assignee, member of the assigned group or owner of the asset.
 	Mine map[shared.ID]bool
+	// Refused says why the platform or the organization's lifecycle refuses
+	// the move, for the findings in progress it refuses.
+	Refused map[shared.ID]error
 	// What follows, beyond the change itself.
 	Checks, Tickets, Automations bool
 }
 
-// PlanFix reads ids as BulkFixApplied would, and changes nothing. A finding
-// that is missing, or out of the caller's sight, is not in the answer.
-func (s *FindingActionsService) PlanFix(ctx context.Context, tenantID, userID string, ids []string) (*FixPlan, error) {
+// PlanFix reads ids as BulkFixApplied would with this note, and changes
+// nothing. A finding that is missing, or out of the caller's sight, is not in
+// the answer.
+func (s *FindingActionsService) PlanFix(ctx context.Context, tenantID, userID, note string, ids []string) (*FixPlan, error) {
 	tid, err := shared.IDFromString(tenantID)
 	if err != nil {
 		return nil, fmt.Errorf("%w: invalid tenant id", shared.ErrValidation)
@@ -68,6 +73,12 @@ func (s *FindingActionsService) PlanFix(ctx context.Context, tenantID, userID st
 		}
 	}
 	plan.Mine = s.fixableBy(ctx, tid, uid, plan.Findings)
+	inProgress := slices.DeleteFunc(slices.Clone(plan.Findings), func(f *vulnerability.Finding) bool {
+		return f.Status() != vulnerability.FindingStatusInProgress
+	})
+	if plan.Refused, err = s.fixRefusals(ctx, tid, uid, inProgress, plan.Mine, note); err != nil {
+		return nil, err
+	}
 	return plan, s.planEffects(ctx, tid, plan)
 }
 
@@ -98,6 +109,26 @@ func (s *FindingActionsService) planEffects(ctx context.Context, tid shared.ID, 
 	}
 	plan.Automations, err = s.followers.AutomationsFollow(ctx, tid, plan.Findings)
 	return err
+}
+
+// fixRefusals decides the claim for each finding, with whose finding it is as
+// a fact, and returns the ones refused with the reason. The caller holds
+// findings:fix_apply: the routes and the tool require it.
+func (s *FindingActionsService) fixRefusals(ctx context.Context, tid, uid shared.ID, findings []*vulnerability.Finding, mine map[shared.ID]bool, note string) (map[shared.ID]error, error) {
+	cands, err := s.lifecycleCandidates(ctx, tid)
+	if err != nil {
+		return nil, err
+	}
+	actor := personActor(uid, TransitionPermissions{FixApply: true})
+	out := map[shared.ID]error{}
+	for _, f := range findings {
+		facts := transitionFactsOf(f)
+		facts.CanClaimFix = mine[f.ID()]
+		if err := actionAllowed(ctx, cands, f, facts, actor, vulnerability.FindingStatusFixApplied, note); err != nil {
+			out[f.ID()] = err
+		}
+	}
+	return out, nil
 }
 
 // fixPageSize is how many findings a fix reads at once.

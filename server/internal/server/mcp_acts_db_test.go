@@ -119,6 +119,18 @@ func (r *mcpPermRig) liveAutomation(tenant shared.ID, trigger string) string {
 	return id
 }
 
+// fixNeedsNote publishes a lifecycle in which saying "fixed" needs a note of
+// at least n characters.
+func (r *mcpPermRig) fixNeedsNote(n int) {
+	r.t.Helper()
+	scheme, version := r.uid(), r.uid()
+	r.exec(`INSERT INTO lifecycle_schemes (id, tenant_id, key, name) VALUES ($1, $2, 'default', 'Default')`, scheme, r.tenantA.String())
+	r.exec(`INSERT INTO lifecycle_scheme_versions (id, tenant_id, scheme_id, version, spec, spec_hash) VALUES ($1, $2, $3, 1, $4, 'h')`, version, r.tenantA.String(), scheme,
+		fmt.Sprintf(`{"sub_statuses":[],"transitions":[{"id":"claim","name":"Claim","from":["status:in_progress"],"to":"status:fix_applied","guards":[{"kind":"require_note","min_len":%d}]}]}`, n))
+	r.exec(`UPDATE lifecycle_scheme_versions SET state = 'published', published_at = now() WHERE id = $1`, version)
+	r.exec(`UPDATE lifecycle_schemes SET published_version_id = $2 WHERE id = $1`, scheme, version)
+}
+
 func (r *mcpPermRig) ticketJobs(finding string) string {
 	return r.one(`SELECT count(*)::text FROM durable_jobs WHERE subject_id = $1 AND kind = 'jira_status_sync'`, finding)
 }
@@ -373,6 +385,26 @@ func TestMCP_AReportedFixWaitsForThePerson(t *testing.T) {
 	}
 }
 
+// What the rules of the organization refuse is refused with that reason, before
+// anybody is asked to confirm it.
+func TestMCP_AFixTheRulesRefuseIsNotAsked(t *testing.T) {
+	r := newMCPRequestRig(t)
+	p := r.person(r.tenantA, r.slugA, "fixer", workScopes...)
+	r.fixNeedsNote(20)
+	id := r.inProgress(r.assetIn, p.id.String())
+	out := r.act(p, "report_fix", map[string]any{"finding_ids": []string{id}, "note": "short"})
+	if strings.Contains(out, "confirmation_required") || !strings.Contains(out, "at least 20 characters") || !strings.Contains(out, "finding number 1") {
+		t.Errorf("a note that is too short: %.600s", out)
+	}
+	if n := r.one(`SELECT count(*)::text FROM mcp_action_confirmations WHERE user_id = $1`, p.id.String()); n != "0" {
+		t.Errorf("%s confirmations wait for the person", n)
+	}
+	out = r.confirmed(p, "report_fix", map[string]any{"finding_ids": []string{id}, "note": "upgraded the library to 2.4.1"})
+	if !strings.Contains(out, `"reported":1`) || r.statusOf(id) != "fix_applied" {
+		t.Errorf("a note long enough: %.600s", out)
+	}
+}
+
 // The person confirms what the page shows. When that is no longer true,
 // nothing runs, neither at the press nor when the application comes back.
 func TestMCP_AFixIsConfirmedOnlyAsShown(t *testing.T) {
@@ -386,6 +418,7 @@ func TestMCP_AFixIsConfirmedOnlyAsShown(t *testing.T) {
 		"status":     {set(`UPDATE findings SET status = 'confirmed' WHERE id = $1`), "status"},
 		"severity":   {set(`UPDATE findings SET severity = 'critical' WHERE id = $1`), "severity"},
 		"person":     {func(id string) { r.exec(`UPDATE findings SET assigned_to = $2 WHERE id = $1`, id, r.userA.String()) }, "not_yours"},
+		"rules":      {func(string) { r.fixNeedsNote(100) }, "not_allowed"},
 		"ticket":     {func(id string) { r.follows(id) }, "follows"},
 		"automation": {func(string) { r.liveAutomation(r.tenantA, "finding_status_changed") }, "follows"},
 	} {
@@ -397,11 +430,12 @@ func TestMCP_AFixIsConfirmedOnlyAsShown(t *testing.T) {
 				t.Fatalf("confirm: %d %s", code, body)
 			}
 			c.change(ids[1])
+			defer r.exec(`UPDATE lifecycle_schemes SET archived_at = now() WHERE tenant_id = $1`, r.tenantA.String())
 			code, body := r.decide(p, early, "approve")
 			if code != http.StatusConflict || !strings.Contains(body, "CONFIRMATION_CHANGED") || !strings.Contains(body, `"`+c.reason+`"`) {
 				t.Errorf("confirmed after the change: %d %.600s", code, body)
 			}
-			if c.reason != "follows" && !strings.Contains(body, ids[1]) {
+			if c.reason != "follows" && c.reason != "not_allowed" && !strings.Contains(body, ids[1]) {
 				t.Errorf("the answer does not name the finding: %.600s", body)
 			}
 			if out := r.act(p, "report_fix", withConfirmation(args, late)); !strings.Contains(out, "error") {

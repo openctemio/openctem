@@ -254,7 +254,10 @@ describe('ConfirmView', () => {
   it('says what changed when the findings are no longer as shown', async () => {
     const details = {
       count: 12,
-      findings: [{ id: 'id-1', title: 'Finding 1', reason: 'severity', now: 'critical' }],
+      findings: [
+        { id: 'id-1', title: 'Finding 1', reason: 'severity', now: 'critical' },
+        { id: 'id-2', title: 'Finding 2', reason: 'not_allowed' },
+      ],
       follows: ['tickets'],
     }
     answers(
@@ -266,7 +269,8 @@ describe('ConfirmView', () => {
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('nothing was done')
     expect(alert).toHaveTextContent('Finding 1: Has another severity')
-    expect(alert).toHaveTextContent('And 11 more')
+    expect(alert).toHaveTextContent('Finding 2: Is no longer allowed by your lifecycle rules')
+    expect(alert).toHaveTextContent('And 10 more')
     expect(alert).toHaveTextContent('New: Updates the linked tickets')
     expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull()
     expect(screen.queryByText('Confirmed')).toBeNull()
