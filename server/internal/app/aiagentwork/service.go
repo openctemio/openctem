@@ -290,10 +290,12 @@ func (s *Service) Give(ctx context.Context, in GiveInput) (batch shared.ID, out 
 	}
 	if made > 0 {
 		s.auditGiven(ctx, in, a, batch, made, out)
-		s.tellGivers(ctx)
 	}
 	return batch, out, nil
 }
+
+// auditFindings is how many findings the entry about one giving names.
+const auditFindings = 20
 
 func (s *Service) auditGiven(ctx context.Context, in GiveInput, a AIAgent, batch shared.ID, made int, out []aiagentwork.Given) {
 	e := auditapp.NewSuccessEvent(auditdom.ActionAIWorkGiven, auditdom.ResourceTypeAIWork, batch.String()).
@@ -301,12 +303,16 @@ func (s *Service) auditGiven(ctx context.Context, in GiveInput, a AIAgent, batch
 		WithMessage(fmt.Sprintf("Work given to the AI agent %s: %d", a.Client.Name, made)).
 		WithMetadata("kind", string(in.Kind)).WithMetadata("findings", made).
 		WithMetadata("independent", in.Independent).WithMetadata("client_id", a.Client.ClientID)
-	if made == 1 {
-		for _, g := range out {
-			if g.Outcome == aiagentwork.OutcomeMade {
-				e = e.WithMetadata("finding_id", g.Finding.String()).WithMetadata("work_id", g.Work.String())
-			}
+	var findings, works []string
+	for _, g := range out {
+		if g.Outcome == aiagentwork.OutcomeMade && len(findings) < auditFindings {
+			findings, works = append(findings, g.Finding.String()), append(works, g.Work.String())
 		}
+	}
+	if made == 1 {
+		e = e.WithMetadata("finding_id", findings[0]).WithMetadata("work_id", works[0])
+	} else {
+		e = e.WithMetadata("finding_ids", findings)
 	}
 	s.logAudit(ctx, in.Tenant, in.Person, in.Actor, e)
 }
@@ -387,14 +393,16 @@ func (s *Service) Stop(ctx context.Context, tenant, person, work shared.ID, admi
 	if admin {
 		only = nil
 	}
-	stopped, err := s.repo.Stop(ctx, tenant, work, only)
-	if err != nil || !stopped {
+	_, err := s.repo.Stop(ctx, tenant, work, only, func() error {
+		err := s.writeAudit(ctx, tenant, person, actor, auditapp.NewSuccessEvent(auditdom.ActionAIWorkStopped, auditdom.ResourceTypeAIWork, work.String()).
+			WithMessage("Work of an AI agent stopped").
+			WithMetadata("reason", string(aiagentwork.StoppedByPerson)))
+		if err != nil {
+			s.log.Warn("agent work: audit", "error", logger.SanitizeError(err))
+		}
 		return err
-	}
-	s.logAudit(ctx, tenant, person, actor, auditapp.NewSuccessEvent(auditdom.ActionAIWorkStopped, auditdom.ResourceTypeAIWork, work.String()).
-		WithMessage("Work of an AI agent stopped").
-		WithMetadata("reason", string(aiagentwork.StoppedByPerson)))
-	return nil
+	})
+	return err
 }
 
 // EnforcePolicy ends the open work of applications the organization gives none
@@ -496,46 +504,49 @@ func (s *Service) Sweep(ctx context.Context) (int, error) {
 	return n, err
 }
 
-// auditPart is how many ends are recorded in one transaction.
-const auditPart = 200
-
 // auditEnds puts work that ended into the audit log. It runs in the sweep only:
 // what ends work is often a request about something else, or no request at all,
-// and an entry carries whose request it was written in.
+// and an entry carries whose request it was written in. An entry that cannot be
+// written holds back no other; the next sweep tries it again.
 func (s *Service) auditEnds(ctx context.Context) error {
 	if s.audit == nil {
 		return nil
 	}
-	for {
-		n, err := s.repo.WriteEnded(ctx, auditPart, func(e aiagentwork.Ended) error {
-			ev := auditapp.NewSuccessEvent(auditdom.ActionAIWorkStopped, auditdom.ResourceTypeAIWork, e.Work.String()).
-				WithResourceName(e.AIAgentName).
-				WithMessage("Work of an AI agent ended").
-				WithMetadata("reason", string(e.Reason)).WithMetadata("kind", string(e.Kind)).
-				WithMetadata("finding_id", e.Finding.String()).WithMetadata("ended_at", e.At.UTC().Format(time.RFC3339))
-			if !e.ReplacedBy.IsZero() {
-				ev = ev.WithMetadata("replaced_by", e.ReplacedBy.String())
-			}
-			return s.audit.LogEvent(ctx, auditapp.AuditContext{TenantID: e.Tenant.String()}, ev)
-		})
-		if err != nil || n < auditPart {
-			return err
+	var (
+		failed int
+		first  error
+	)
+	err := s.repo.WriteEnded(ctx, func(e aiagentwork.Ended) error {
+		ev := auditapp.NewSuccessEvent(auditdom.ActionAIWorkStopped, auditdom.ResourceTypeAIWork, e.Work.String()).
+			WithResourceName(e.AIAgentName).
+			WithMessage("Work of an AI agent ended").
+			WithMetadata("reason", string(e.Reason)).WithMetadata("kind", string(e.Kind)).
+			WithMetadata("finding_id", e.Finding.String()).WithMetadata("ended_at", e.At.UTC().Format(time.RFC3339))
+		if !e.ReplacedBy.IsZero() {
+			ev = ev.WithMetadata("replaced_by", e.ReplacedBy.String())
 		}
+		err := s.audit.LogEvent(ctx, auditapp.AuditContext{TenantID: e.Tenant.String()}, ev)
+		if err != nil {
+			if failed++; first == nil {
+				first = fmt.Errorf("work %s: %w", e.Work, err)
+			}
+		}
+		return err
+	})
+	if failed > 0 {
+		err = errors.Join(err, fmt.Errorf("%d ends of agent work are not in the audit log yet, the first: %w", failed, first))
 	}
+	return err
 }
 
 // tellGivers sends one notice to each person whose silent work was given to
-// another AI agent.
+// another AI agent. It runs in the sweep only: the request that took the work over
+// is of somebody else.
 func (s *Service) tellGivers(ctx context.Context) {
 	if s.notifier == nil {
 		return
 	}
-	told, err := s.repo.TakeTold(ctx)
-	if err != nil {
-		s.log.Warn("work given to another AI agent: givers not read", "error", logger.SanitizeError(err))
-		return
-	}
-	for _, t := range told {
+	err := s.repo.TellGivers(ctx, func(t aiagentwork.Told) error {
 		link := "/findings/" + t.Finding.String()
 		if t.Findings > 1 {
 			link = "/findings"
@@ -543,21 +554,31 @@ func (s *Service) tellGivers(ctx context.Context) {
 		body := fmt.Sprintf("%s did not take the findings you gave it (%d) for over an hour, so another AI agent is on it now.", t.AIAgentName, t.Findings)
 		msg := notificationdom.Msg("agent_work.given_to_other", "agent", t.AIAgentName, "count", t.Findings)
 		to := t.Person
-		if err := s.notifier.Notify(ctx, notificationdom.NotificationParams{
+		err := s.notifier.Notify(ctx, notificationdom.NotificationParams{
 			TenantID: t.Tenant, Audience: notificationdom.AudienceUser, AudienceID: &to, NotificationType: notificationdom.TypeAIAgentWork,
 			Title: "Given to another AI agent", Body: body, Message: msg, Severity: notificationdom.SeverityLow, URL: link,
-		}); err != nil {
+		})
+		if err != nil {
 			s.log.Warn("work given to another AI agent: giver not told", "error", logger.SanitizeError(err))
 		}
+		return err
+	})
+	if err != nil {
+		s.log.Warn("work given to another AI agent: givers not read", "error", logger.SanitizeError(err))
 	}
 }
 
-func (s *Service) logAudit(ctx context.Context, tenant, person shared.ID, actor mcpoauth.Actor, e auditapp.AuditEvent) {
+// writeAudit writes an entry about what a person did.
+func (s *Service) writeAudit(ctx context.Context, tenant, person shared.ID, actor mcpoauth.Actor, e auditapp.AuditEvent) error {
 	if s.audit == nil {
-		return
+		return nil
 	}
-	if err := s.audit.LogEvent(ctx, auditapp.AuditContext{TenantID: tenant.String(), ActorID: person.String(), ActorIP: actor.IP,
-		UserAgent: actor.UserAgent, RequestID: actor.RequestID}, e); err != nil {
+	return s.audit.LogEvent(ctx, auditapp.AuditContext{TenantID: tenant.String(), ActorID: person.String(), ActorIP: actor.IP,
+		UserAgent: actor.UserAgent, RequestID: actor.RequestID}, e)
+}
+
+func (s *Service) logAudit(ctx context.Context, tenant, person shared.ID, actor mcpoauth.Actor, e auditapp.AuditEvent) {
+	if err := s.writeAudit(ctx, tenant, person, actor, e); err != nil {
 		s.log.Warn("agent work: audit", "error", logger.SanitizeError(err))
 	}
 }

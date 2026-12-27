@@ -373,18 +373,43 @@ const aiRunColumns = `id, tenant_id, ai_agent_id, use_case, kind, subject_type, 
 	subject_row_version, COALESCE(model_family, ''), COALESCE(outcome, ''), action_log`
 
 // CreateRun inserts a run. A second live run for the same use case and
-// subject is ErrRunInFlight.
+// subject is ErrRunInFlight, or ErrAIAgentOnIt when the first is work of an AI
+// agent somebody connected. That work makes room once its agent went silent.
 func (r *AIAnalysisRepository) CreateRun(ctx context.Context, run *aianalysis.Run) error {
 	if run.ID.IsZero() {
 		run.ID = shared.NewID()
 	}
+	err := insertAIRun(ctx, r.db, run)
+	if !errors.Is(err, aianalysis.ErrRunInFlight) || run.SubjectType != aianalysis.SubjectFinding {
+		return err
+	}
+	return r.db.Transaction(ctx, func(tx *sql.Tx) error {
+		// Whoever starts work on a finding, or ends silent work for it, does so
+		// under this lock.
+		if err := lockAIQueueOf(ctx, tx, run.TenantID); err != nil {
+			return fmt.Errorf("start ai run: %w", err)
+		}
+		finding := run.SubjectID.String()
+		taken, err := makeRoomForAIRun(ctx, tx, run.TenantID, string(run.UseCase), []string{finding}, run.ID.String())
+		if err != nil {
+			return fmt.Errorf("start ai run: %w", err)
+		}
+		if taken[finding] {
+			return aianalysis.ErrAIAgentOnIt
+		}
+		// Refused again: the silent work was not in the way, and stays.
+		return insertAIRun(ctx, tx, run)
+	})
+}
+
+func insertAIRun(ctx context.Context, db rowQuerier, run *aianalysis.Run) error {
 	acc, err := json.Marshal(nonNilOwners(run.Accountable))
 	if err != nil {
 		return fmt.Errorf("encode accountable: %w", err)
 	}
 	// A live run of this subject and use case past its deadline (its
 	// executor died) gives up the slot first, in the same statement.
-	err = r.db.QueryRowContext(ctx, `
+	err = db.QueryRowContext(ctx, `
 		WITH expired AS (
 		    UPDATE ai_runs SET status = 'failed', error_code = '`+aianalysis.ErrorTimeout+`', completed_at = now(), updated_at = now()
 		    WHERE tenant_id = $2 AND use_case = $4 AND subject_id = $7 AND NOT shadow
@@ -541,9 +566,14 @@ func (r *AIAnalysisRepository) SettleWorkerRuns(ctx context.Context, limit int) 
 	return out, rows.Err()
 }
 
-// GetRun reads one run of the tenant.
+// notGivenWork leaves out work a person gave to an agent of their own.
+const notGivenWork = `(executor <> 'external' OR ai_agent_id IS NOT NULL)`
+
+// GetRun reads one run of the tenant. Work a person gave to an agent of their
+// own is not among them: it says why it ended, and that can be about the rights
+// of its giver (AIAgentWorkRepository.OfFinding leaves that out).
 func (r *AIAnalysisRepository) GetRun(ctx context.Context, tenantID, id shared.ID) (*aianalysis.Run, error) {
-	run, err := scanAIRun(r.db.QueryRowContext(ctx, `SELECT `+aiRunColumns+` FROM ai_runs WHERE tenant_id = $1 AND id = $2`, tenantID, id))
+	run, err := scanAIRun(r.db.QueryRowContext(ctx, `SELECT `+aiRunColumns+` FROM ai_runs WHERE tenant_id = $1 AND id = $2 AND `+notGivenWork, tenantID, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, aianalysis.ErrRunNotFound
 	}
@@ -561,7 +591,7 @@ func (r *AIAnalysisRepository) ListRunsBySubject(ctx context.Context, tenantID s
 	}
 	rows, err := r.db.QueryContext(ctx, `SELECT `+aiRunColumns+` FROM ai_runs
 		WHERE tenant_id = $1 AND subject_type = $2 AND subject_id = $3 AND NOT shadow
-		  AND (executor <> 'external' OR ai_agent_id IS NOT NULL)
+		  AND `+notGivenWork+`
 		ORDER BY created_at DESC, id DESC LIMIT $4`, tenantID, subjectType, subjectID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("list ai runs: %w", err)

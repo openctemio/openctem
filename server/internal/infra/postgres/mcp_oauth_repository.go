@@ -319,6 +319,9 @@ func (r *MCPOAuthRepository) RedeemRequest(ctx context.Context, requestID shared
 		if n, _ := res.RowsAffected(); n == 0 {
 			return mcpoauth.ErrCodeReused
 		}
+		if g.Scopes, err = storeAIAgentWorkScope(ctx, tx, g.TenantID, g.ID.String()); err != nil {
+			return err
+		}
 		return insertMCPTokens(ctx, tx, g.CreatedAt, tokens)
 	})
 }
@@ -408,8 +411,8 @@ func scanMCPGrantWithUse(row rowScanner) (*mcpoauth.Grant, bool, error) {
 }
 
 // RotateRefresh implements mcpoauth.Repository.
-func (r *MCPOAuthRepository) RotateRefresh(ctx context.Context, tenantID shared.ID, oldHash string, scopes []mcpoauth.Scope, now time.Time, tokens ...mcpoauth.Token) error {
-	return r.db.Transaction(ctx, func(tx *sql.Tx) error {
+func (r *MCPOAuthRepository) RotateRefresh(ctx context.Context, tenantID shared.ID, oldHash string, scopes []mcpoauth.Scope, now time.Time, tokens ...mcpoauth.Token) (stored []mcpoauth.Scope, err error) {
+	err = r.db.Transaction(ctx, func(tx *sql.Tx) error {
 		var grantID string
 		err := tx.QueryRowContext(ctx, `
 			UPDATE mcp_oauth_tokens SET used_at = $2
@@ -426,9 +429,13 @@ func (r *MCPOAuthRepository) RotateRefresh(ctx context.Context, tenantID shared.
 				grantID, pq.Array(scopeStrings(scopes)), tenantID.String()); err != nil {
 				return fmt.Errorf("narrow mcp grant: %w", err)
 			}
+			if stored, err = storeAIAgentWorkScope(ctx, tx, tenantID, grantID); err != nil {
+				return err
+			}
 		}
 		return insertMCPTokens(ctx, tx, now, tokens)
 	})
+	return stored, err
 }
 
 // RevokeGrant implements mcpoauth.Repository.

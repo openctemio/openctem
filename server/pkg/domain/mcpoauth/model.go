@@ -282,7 +282,8 @@ type Repository interface {
 	// RedeemRequest marks the approved request redeemed and stores the grant
 	// it gives with its first tokens, in one transaction. A request that is
 	// no longer approved, or was approved before the person's credentials
-	// last changed, is ErrCodeReused, and nothing is stored.
+	// last changed, is ErrCodeReused, and nothing is stored. The scope for
+	// work follows what the person agrees to now; g.Scopes is what was stored.
 	RedeemRequest(ctx context.Context, requestID shared.ID, g *Grant, tokens ...Token) error
 	// SpendRequest marks an approved request redeemed without a grant: a
 	// refused exchange uses the code up.
@@ -294,8 +295,9 @@ type Repository interface {
 	GetGrantByToken(ctx context.Context, tokenHash string, kind TokenKind, now time.Time) (*Grant, error)
 	// RotateRefresh marks the refresh token used and stores the new tokens,
 	// in one transaction; the token must be unused (else ErrRefreshReused).
-	// scopes, when non-nil, narrows the grant.
-	RotateRefresh(ctx context.Context, tenantID shared.ID, oldHash string, scopes []Scope, now time.Time, tokens ...Token) error
+	// scopes, when non-nil, narrows the grant; the scope for work follows what
+	// the person agrees to now, and stored is the outcome.
+	RotateRefresh(ctx context.Context, tenantID shared.ID, oldHash string, scopes []Scope, now time.Time, tokens ...Token) (stored []Scope, err error)
 	// RevokeGrant revokes the grant and deletes its tokens.
 	RevokeGrant(ctx context.Context, tenantID, grantID shared.ID, reason string, now time.Time) error
 	// RevokeGrantsByUser revokes every live grant of the user in EVERY

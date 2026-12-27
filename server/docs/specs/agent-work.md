@@ -20,7 +20,7 @@ to 34).
 - **R1.** Every live connection of a person is an agent of that person, without a registration or an approval of its own. Several sign-ins of one application are one agent. Nobody, an administrator included, sees or gives work to another person's agent.
 - **R2.** Work has a kind from a closed list: `check` (is the finding real) and `fix_steps` (how to fix it).
 - **R3.** An agent gets a kind only after its person agreed to it, on the page where they allow the connection or later on the page of the connection. What a client asks for in the sign-in never agrees for them.
-- **R4.** The scope `mcp:work.take` is on a connection exactly as long as at least one kind is agreed to. Asking for the scope does not grant it.
+- **R4.** The scope `mcp:work.take` is on a connection exactly as long as at least one kind is agreed to. Asking for the scope does not grant it. A sign-in or a refresh that is finished after the person changed their mind follows their last word.
 - **R5.** An agent may say which kinds it can do (`describe_agent`). That switches nothing on. On the page the declared kinds are ticked in advance until the person decided for the first time; a kind declared later is shown without a tick. A kind the agent left out is not offered.
 - **R6.** Whether work may send requests to the target counts as yes when the agent does not say. Nothing in the server relies on a "no".
 - **R7.** An application may describe itself 10 times in an hour. The next call answers `too_often` and changes nothing. The same words again write nothing.
@@ -38,15 +38,15 @@ to 34).
 
 - **R14.** One agent at a time works on a finding for one kind. The next person hears which agent it is, who gave it and since when. This holds also when many ask in the same moment, and between agents of people and the built-in check.
 - **R15.** A person may ask on purpose for one independent look beside it, by another application. When nobody is on the finding, that is a normal gift.
-- **R16.** Work nobody took for an hour, of an agent that did not ask for work either, gives way to the next agent or the built-in check. Its giver is told once.
+- **R16.** Work nobody took for an hour, of an agent that did not ask for work either, gives way to the next agent, the built-in check or an AI analysis of the platform. Its giver is told once, within a minute. While an agent is on the finding, the built-in check and the analysis answer `AI_AGENT_ON_IT`.
 
 **Ending**
 
 - **R17.** The giver, or an administrator of the organization, can stop work. For everybody else it does not exist. Stopping twice changes nothing.
 - **R18.** Work ends at once when the last live sign-in of the agent is disconnected, when the person leaves the organization, and when they take the tick away. A sign-in that ran out does not end work: the person may sign in again.
-- **R19.** Within a minute work ends when its finding was closed, deleted, left scope or became one that stays with people (R10); when the person can no longer open the finding, or the agent's connection cannot; and when the person may no longer read findings or have an agent take work. It ends whether or not the agent ever asks. After 7 days without a sign of the agent it ends without an answer.
-- **R20.** Whoever may open a finding sees which agents were given it and how that stands. A reason that says something about the giver's rights is shown to the giver only.
-- **R32.** Every end is in the audit log once, with its cause, whoever or whatever ended it.
+- **R19.** Within a minute work ends when its finding was closed, deleted, left scope or became one that stays with people (R10); when the person can no longer open the finding, or the agent's connection cannot; and when the person lost one of the three permissions giving needs (`findings:read`, `ai_triage:trigger`, `ai_work:take`). It ends whether or not the agent ever asks. After 7 days without a sign of the agent it ends without an answer.
+- **R20.** Whoever may open a finding sees which agents were given it and how that stands. A reason that says something about the giver's rights is shown to the giver only. The work is not among the AI runs that are read by their id or listed on the finding.
+- **R32.** Every end is in the audit log once, with its cause, whoever or whatever ended it. An entry that cannot be written is tried again every minute and holds back no other. The entry about a giving names the findings, twenty at most, and how many there were.
 - **R33.** With the AI triage module off, nothing is given and an agent describes nothing. What was given can still be read and stopped.
 
 ## Acceptance scenarios
@@ -70,13 +70,17 @@ to 34).
 17. **Stop** (R17): a colleague and another organization get 404, the giver and an administrator can.
 18. **Disconnect** (R18): with a second sign-in of the same application the work stays; when that one ends too, so does the work, and the agreement is gone.
 19. **The sweep** (R19): work on a finding that was closed, deleted, or left scope, and of a person who left, ends with its reason. After 7 days without a sign of the agent it failed with no answer; work of an agent that showed up two hours ago stays, however old it is.
-35. **A right is gone** (R19): the asset is taken from the person, or their role loses `ai_work:take` or `findings:read`. The agent never asks. Within a minute the work ends with `no_access`, and a colleague can give the finding to their agent.
+35. **A right is gone** (R19): the asset is taken from the person, or their role loses `ai_work:take`, `ai_triage:trigger` or `findings:read`. The agent never asks. Within a minute the work ends with `no_access`, and a colleague can give the finding to their agent.
 36. **It became a pentest finding** (R19): the work ends.
 37. **Blocked for the platform** (R8): the open work of the application ends in the same moment, that of other applications stays.
 38. **Every end is recorded** (R32): stopping, unticking, disconnecting, leaving, closing, leaving scope, deleting, giving way and switching off leave one entry each, with the cause and without the note.
 39. **A sign of life in the same moment** (R16, R19): work whose agent shows up while it is being ended for silence stays.
 40. **A thousand** (R13): with 995 open, twelve gifts in one moment make five.
 41. **The module is off** (R33).
+42. **The last word counts** (R4): the person takes the tick away while a sign-in they allowed, or a refresh, is not finished yet. The connection comes out without the scope.
+43. **Beside an analysis** (R14, R16): somebody starts an AI analysis of the finding. While the agent is there the answer is `AI_AGENT_ON_IT`; after an hour of silence the analysis starts and the old record names it.
+44. **By its id** (R20): a colleague and an administrator read the run of ended work by its id. 404.
+45. **A refused entry** (R32): the audit log refuses one entry. The others are written, and that one is there once when it is accepted again.
 
 ## Permissions and isolation
 
@@ -120,12 +124,12 @@ All in `internal/server` unless named otherwise.
 | Requirement | Test |
 |---|---|
 | R1, R2, R9 to R13 | `TestAIAgentWork_Give`; limits also in `pkg/domain/aiagentwork` |
-| R3 to R7 | `TestAIAgentWork_KindsAreAgreedByThePerson`; `pkg/domain/aiagentwork` |
+| R3 to R7 | `TestAIAgentWork_KindsAreAgreedByThePerson`, `TestAIAgentWork_TheScopeFollowsTheAgreement`; `pkg/domain/aiagentwork` |
 | R8 | `TestAIAgentWork_SwitchedOffByTheAdministrator`, `TestAIAgentWork_EndsWithTheRightItStandsOn` |
 | R13 | `TestAIAgentWork_AThousandAtMost` |
-| R14 to R16 | `TestAIAgentWork_OneAtATime` |
+| R14 to R16 | `TestAIAgentWork_OneAtATime`, `TestAIAgentWork_BesideThePlatformsAnalysis`, `TestAIAgentWork_TheNoticeOfTheSweepIsNotLost`; `TestAICheck_EvidenceDecidesWhatIsPossible_DB` |
 | R16, R19 | `TestAIAgentWorkRace_*` in `internal/infra/postgres` |
-| R17 to R20 | `TestAIAgentWork_Stops`, `TestAIAgentWork_EndsWithTheRightItStandsOn`, `TestAIAgentWork_AgeCountsFromTheLastSign` |
-| R32 | `TestAIAgentWork_EveryEndIsInTheAuditLog` |
+| R17 to R20 | `TestAIAgentWork_Stops`, `TestAIAgentWork_EndsWithTheRightItStandsOn`, `TestAIAgentWork_AgeCountsFromTheLastSign`, `TestAIAgentWork_ARunIsNotReadByItsID` |
+| R32 | `TestAIAgentWork_EveryEndIsInTheAuditLog`, `TestAIAgentWork_ARefusedAuditEntryComesLater`, `TestAIAgentWork_TheEntryOfAGivingNamesTheFindings` |
 | R33 | `TestAIAgentWork_FollowsTheModuleSwitch` |
 | Migrations | `TestMigrationAIAgentWork_*` in `tests/integration` |

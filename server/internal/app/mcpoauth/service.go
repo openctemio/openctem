@@ -801,6 +801,7 @@ func (s *Service) issueGrant(ctx context.Context, req *mcpoauth.AuthRequest, jkt
 		s.log.Error("mcp oauth: create grant", "error", err.Error())
 		return nil, oauthErr("server_error", "try again")
 	}
+	resp.Scope = mcpoauth.Join(allowedScopes(pol, grant.Scopes))
 	s.logAudit(ctx, grant.TenantID.String(), grant.UserID.String(), actor,
 		auditapp.NewSuccessEvent(auditdom.ActionMCPTokenIssued, auditdom.ResourceTypeMCPGrant, grant.ID.String()).
 			WithResourceName(grant.Client.Name).
@@ -896,7 +897,8 @@ func (s *Service) refresh(ctx context.Context, form url.Values, dpopProof string
 	if err != nil {
 		return nil, oauthErr("server_error", "try again")
 	}
-	if err := s.repo.RotateRefresh(ctx, grant.TenantID, hash, narrowed, now, tokens...); err != nil {
+	stored, err := s.repo.RotateRefresh(ctx, grant.TenantID, hash, narrowed, now, tokens...)
+	if err != nil {
 		if errors.Is(err, mcpoauth.ErrRefreshReused) {
 			// Lost a race with another use of the same token: someone else
 			// holds a copy.
@@ -905,6 +907,9 @@ func (s *Service) refresh(ctx context.Context, form url.Values, dpopProof string
 		}
 		s.log.Error("mcp oauth: rotate refresh token", "error", err.Error())
 		return nil, oauthErr("server_error", "try again")
+	}
+	if stored != nil {
+		resp.Scope = mcpoauth.Join(allowedScopes(pol, stored))
 	}
 	return resp, nil
 }

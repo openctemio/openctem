@@ -75,14 +75,18 @@ func (s *Service) WorkOff(ctx context.Context, tenantID shared.ID, c mcpoauth.Cl
 }
 
 // MayHaveWorkTaken reports whether the person holds, right now, what an agent
-// needs to work for them: the permission to have work taken, and the one to read
-// findings.
+// needs to work for them: everything giving it work needs.
 func (s *Service) MayHaveWorkTaken(ctx context.Context, tenantID, userID shared.ID) (bool, error) {
 	all, held, err := s.permissions.HeldPermissions(ctx, tenantID, userID)
 	if err != nil {
 		return false, fmt.Errorf("read permissions: %w", err)
 	}
-	return all || slices.Contains(held, string(permission.AIWorkTake)) && slices.Contains(held, string(permission.FindingsRead)), nil
+	for _, p := range []permission.Permission{permission.FindingsRead, permission.AITriageTrigger, permission.AIWorkTake} {
+		if !all && !slices.Contains(held, string(p)) {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 // WorkAIAgents lists the applications the person has connected in the

@@ -392,9 +392,9 @@ type Repository interface {
 	Give(ctx context.Context, g Gift) ([]Given, error)
 	// OfFinding lists the work on a finding, the newest first.
 	OfFinding(ctx context.Context, tenant, finding shared.ID) ([]Work, error)
-	// Stop ends one piece of work, of person only when it is set. Work that
-	// ended already is left as it is.
-	Stop(ctx context.Context, tenant, work shared.ID, person *shared.ID) (stopped bool, err error)
+	// Stop ends one piece of work, of person only when it is set, and has write
+	// record who did. Work that ended already is left as it is.
+	Stop(ctx context.Context, tenant, work shared.ID, person *shared.ID, write func() error) (stopped bool, err error)
 
 	// OpenClients are the applications with open work, by organization.
 	OpenClients(ctx context.Context) (map[shared.ID][]mcpoauth.Client, error)
@@ -404,12 +404,12 @@ type Repository interface {
 	OpenWork(ctx context.Context) ([]OpenWork, error)
 	// EndWork ends open work of one person and application.
 	EndWork(ctx context.Context, tenant, person, client shared.ID, works []shared.ID, why StopReason) (int, error)
-	// WriteEnded hands work that ended to write, which records it, each piece
-	// until write succeeds once. It returns how many were recorded.
-	WriteEnded(ctx context.Context, limit int, write func(Ended) error) (int, error)
+	// WriteEnded hands all work that ended to write, which records it. A piece
+	// write fails for holds back no other and is handed over again next time.
+	WriteEnded(ctx context.Context, write func(Ended) error) error
 	// EndOverdue ends open work nobody can do any more.
 	EndOverdue(ctx context.Context) (int, error)
-	// TakeTold returns the givers who have to hear that their work went to
-	// another agent, each once.
-	TakeTold(ctx context.Context) ([]Told, error)
+	// TellGivers hands the givers who have to hear that their work went to
+	// another agent to tell, each until tell succeeds once.
+	TellGivers(ctx context.Context, tell func(Told) error) error
 }

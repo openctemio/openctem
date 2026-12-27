@@ -251,17 +251,20 @@ A piece of work is a row of `ai_runs` (`executor = external`) with one row of
 `ai_run_handoffs`. The unique index on runs in flight and the queue lock of the
 organization keep one agent at a time on a finding for each kind, the built-in
 check included. The built-in check answers `AI_AGENT_ON_IT` meanwhile; automatic
-triage waits as a mark. Work of an agent that was silent for an hour gives way.
+triage waits as a mark. An AI analysis of the platform answers the same. Work of
+an agent that was silent for an hour gives way to each of them.
 
 A trigger on `mcp_oauth_grants` ends the work in the transaction that ends the
 last live sign-in, whichever way that happens. `agent-work-sweep` runs every
 minute for the rest: findings that were closed, deleted, left scope or became
-pentest findings, people who left or lost the right to the finding, to findings
-or to `ai_work:take`, applications the policy switched off, and work whose agent
+pentest findings, people who left or lost the right to the finding,
+`findings:read`, `ai_triage:trigger` or `ai_work:take`, applications the policy switched off, and work whose agent
 gave no sign for 7 days. It has no signed-in caller, so it asks the data scope
 and the permissions for each person by name. Blocking an application for the
 whole platform ends its work in the same transaction. The sweep writes
-`ai_work.stopped` with the cause for every end no person made with "stop".
+`ai_work.stopped` with the cause for every end no person made with "stop", tries
+an entry that could not be written again the next minute, and tells the givers
+whose work went to somebody else.
 
 `describe_agent` and giving follow the AI triage module; reading and stopping
 what was given stay possible when it is off.
