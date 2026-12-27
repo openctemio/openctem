@@ -213,12 +213,6 @@ export function AIAccessPage() {
     },
   ]
 
-  const addButton = (
-    <Button onClick={() => setAdding('all')}>
-      <Plus aria-hidden />
-      {t('aiAccess.add.title', 'Add people or groups')}
-    </Button>
-  )
   const count = !pending
     ? 0
     : 'id' in pending.who
@@ -234,7 +228,14 @@ export function AIAccessPage() {
       title={t('aiAccess.title', 'Who can use AI')}
       description={t('aiAccess.description', 'Only these people and groups can use AI.')}
       readOnly={!canChange}
-      actions={canChange && !nobody ? addButton : undefined}
+      actions={
+        canChange && (
+          <Button onClick={() => setAdding('all')}>
+            <Plus aria-hidden />
+            {t('aiAccess.add.title', 'Add people or groups')}
+          </Button>
+        )
+      }
     >
       <DataTable
         columns={columns}
@@ -243,7 +244,8 @@ export function AIAccessPage() {
         error={error}
         onRetry={() => void mutate()}
         errorTitle={t('aiAccess.subject', 'who can use AI')}
-        isLoading={isLoading && !data}
+        // What an empty list offers is known once both are read.
+        isLoading={(isLoading && !data) || (nobody && recent.isLoading)}
         isRefreshing={isValidating && !!data}
         manualPagination
         rowCount={total}
@@ -343,7 +345,14 @@ export function AIAccessPage() {
             <EmptyState
               icon={UserCheck}
               card={false}
-              title={t('aiAccess.empty.title', 'Nobody can use AI yet')}
+              title={
+                usedLately > 0
+                  ? t('aiAccess.empty.title', 'Nobody can use AI yet')
+                  : t(
+                      'aiAccess.empty.nobody',
+                      'Nobody can use AI yet, owners and administrators included'
+                    )
+              }
               description={
                 usedLately > 0
                   ? t(
@@ -351,24 +360,14 @@ export function AIAccessPage() {
                       '{count} people used AI in the last 30 days. Choose who can go on. Work they gave waits until then.',
                       { count: usedLately }
                     )
-                  : t(
-                      'aiAccess.empty.hint',
-                      'You decide who can, owners and administrators included.'
-                    )
+                  : undefined
               }
               action={
-                !canChange ? undefined : usedLately > 0 ? (
-                  <div className="flex flex-wrap items-center justify-center gap-2">
-                    <Button onClick={() => setAdding('recent')}>
-                      {t('aiAccess.empty.choose', 'Choose from these people')}
-                    </Button>
-                    <Button variant="outline" onClick={() => setAdding('all')}>
-                      {t('aiAccess.empty.others', 'Add others')}
-                    </Button>
-                  </div>
-                ) : (
-                  addButton
-                )
+                usedLately > 0 ? (
+                  <Button variant="outline" onClick={() => setAdding('recent')}>
+                    {t('aiAccess.empty.choose', 'Choose from these people')}
+                  </Button>
+                ) : undefined
               }
             />
           ),

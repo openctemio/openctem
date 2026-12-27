@@ -61,7 +61,7 @@ Not here: which agent, how far an AI may act by itself, limits of money.
 **What a person sees**
 
 - **R18.** Without a role there is no AI button anywhere. The AI pages say "You cannot use AI yet" and name at most three people who can change it. An administrator gets "Assign to me" there. The AI setup that comes with the session carries the person's own role (`your_role`), so no page asks for it again.
-- **R19.** The page holds with 0, a few and 860 entries: search and filter in the server, pages of 50, choosing several. With 0: "Nobody can use AI yet", what that means, and one button.
+- **R19.** The page holds with 0, a few and 860 entries: search and filter in the server, pages of 50, choosing several. With 0 it says in one sentence that nobody can use AI yet, and after an upgrade offers the people who used it lately. The button to add somebody stands in the head of the page in every state, also while the list is read.
 
 ## Security
 

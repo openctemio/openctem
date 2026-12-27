@@ -87,11 +87,33 @@ const press = async (name: RegExp | string, within_: HTMLElement = document.body
   userEvent.click(await within(within_).findByRole('button', { name }))
 
 describe('who can use AI', () => {
-  it('nobody yet: says so and offers one thing to do', async () => {
+  it('nobody yet: one sentence, and the button stays in the head', async () => {
     list([])
     show()
-    expect(await screen.findByText('Nobody can use AI yet')).toBeInTheDocument()
+    expect(
+      await screen.findByText('Nobody can use AI yet, owners and administrators included')
+    ).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: 'Add people or groups' })).toHaveLength(1)
+  })
+
+  it('the button works while the list is read and does not move when it is empty', async () => {
+    list([])
+    let answer = () => {}
+    const read = get.getMockImplementation()!
+    get.mockImplementation(async (url: string) => {
+      if (url.startsWith(`${LIST}?`)) await new Promise<void>((done) => (answer = done))
+      return read(url)
+    })
+    show()
+    const button = await screen.findByRole('button', { name: 'Add people or groups' })
+    await userEvent.click(button)
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    answer()
+    expect(
+      await screen.findByText('Nobody can use AI yet, owners and administrators included')
+    ).toBeInTheDocument()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(button).toBeInTheDocument()
   })
 
   it('after an upgrade: offers who used AI lately, none of them ticked', async () => {
@@ -207,7 +229,6 @@ describe('who can use AI', () => {
     candidates = [person('p'), group('g'), group('h')].map((e) => ({ ...e, role: 'none' }))
     patch.mockResolvedValue({ changed: ids.length })
     show()
-    await screen.findByText('Nobody can use AI yet')
     await press('Add people or groups')
     const dialog = await screen.findByRole('dialog')
     for (const id of ids) {
