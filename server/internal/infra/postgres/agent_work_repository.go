@@ -106,9 +106,12 @@ func kindStrings(kinds []agentwork.Kind) []string {
 	return out
 }
 
-const connectionWorkColumns = `w.client_ref::text, w.agreed_kinds, w.agreed_at, w.declared`
+// connectionWorkColumns are what scanConnectionWork reads; the last one counts
+// the open work of the connection.
+const connectionWorkColumns = `w.client_ref::text, w.agreed_kinds, w.agreed_at, w.declared,
+	(SELECT count(*) FROM ai_run_handoffs h WHERE h.tenant_id = w.tenant_id AND h.person_id = w.person_id AND h.client_ref = w.client_ref AND h.open)`
 
-func scanConnectionWork(row rowScanner, extra ...any) (agentwork.Connection, error) {
+func scanConnectionWork(row rowScanner) (agentwork.Connection, error) {
 	var (
 		c        agentwork.Connection
 		client   string
@@ -116,7 +119,7 @@ func scanConnectionWork(row rowScanner, extra ...any) (agentwork.Connection, err
 		at       sql.NullTime
 		declared []byte
 	)
-	if err := row.Scan(append([]any{&client, pq.Array(&agreed), &at, &declared}, extra...)...); err != nil {
+	if err := row.Scan(&client, pq.Array(&agreed), &at, &declared, &c.Open); err != nil {
 		return c, err
 	}
 	var err error
@@ -136,8 +139,7 @@ func scanConnectionWork(row rowScanner, extra ...any) (agentwork.Connection, err
 // Connections implements agentwork.Repository.
 func (r *AgentWorkRepository) Connections(ctx context.Context, tenant, person shared.ID) (map[shared.ID]agentwork.Connection, error) {
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT `+connectionWorkColumns+`,
-		       (SELECT count(*) FROM ai_run_handoffs h WHERE h.tenant_id = w.tenant_id AND h.person_id = w.person_id AND h.client_ref = w.client_ref AND h.open)
+		SELECT `+connectionWorkColumns+`
 		FROM mcp_connection_work w WHERE w.tenant_id = $1 AND w.person_id = $2`, tenant.String(), person.String())
 	if err != nil {
 		return nil, fmt.Errorf("agent work: %w", err)
@@ -145,12 +147,10 @@ func (r *AgentWorkRepository) Connections(ctx context.Context, tenant, person sh
 	defer rows.Close()
 	out := map[shared.ID]agentwork.Connection{}
 	for rows.Next() {
-		var open int
-		c, err := scanConnectionWork(rows, &open)
+		c, err := scanConnectionWork(rows)
 		if err != nil {
 			return nil, fmt.Errorf("agent work: %w", err)
 		}
-		c.Open = open
 		out[c.Client] = c
 	}
 	return out, rows.Err()
@@ -441,14 +441,15 @@ func (r *AgentWorkRepository) mayGive(ctx context.Context, tx *sql.Tx, g agentwo
 	// Held until the end: blocking the application waits for this giving, and
 	// then ends what it gave.
 	var there bool
-	err = tx.QueryRowContext(ctx, `SELECT true FROM mcp_oauth_clients WHERE id = $1 AND blocked_at IS NULL FOR SHARE`, g.Client.String()).Scan(&there)
+	err = tx.QueryRowContext(ctx, `SELECT true FROM mcp_oauth_clients WHERE id = $1 AND blocked_at IS NULL AND (tenant_id IS NULL OR tenant_id = $2) FOR SHARE`,
+		g.Client.String(), g.Tenant.String()).Scan(&there)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, agentwork.ErrNotConnected
 	}
 	if err != nil {
 		return 0, err
 	}
-	key := []any{g.Tenant.String(), g.Person.String(), g.Client.String()}
+	key := append(make([]any, 0, 4), g.Tenant.String(), g.Person.String(), g.Client.String())
 	var live, agreed bool
 	err = tx.QueryRowContext(ctx, `
 		SELECT EXISTS (SELECT 1`+workSignIns+` AND NOT `+approvedBeforeChange("g")+`),
@@ -531,7 +532,7 @@ func (r *AgentWorkRepository) giveRound(ctx context.Context, tx *sql.Tx, g agent
 	return again, nil
 }
 
-// replaceSilentWork ends silent work in favour of other work. A row somebody
+// replaceSilentWork ends silent work for other work. A row somebody
 // holds right now shows a sign of life: it is passed over, and so is one that
 // got a sign of life since the caller looked.
 func replaceSilentWork(ctx context.Context, tx *sql.Tx, tenant shared.ID, old, by []string) (map[string]bool, error) {
@@ -665,36 +666,41 @@ func (r *AgentWorkRepository) Stop(ctx context.Context, tenant, work shared.ID, 
 // OpenClients implements agentwork.Repository. It reads every organization on
 // purpose: the sweep asks the policy of each about its own applications.
 func (r *AgentWorkRepository) OpenClients(ctx context.Context) (map[shared.ID][]mcpoauth.Client, error) {
-	rows, err := r.db.QueryContext(ctx, `
-		SELECT o.tenant_id::text, `+mcpClientColumns+`
-		FROM (SELECT DISTINCT h.tenant_id, h.client_ref FROM ai_run_handoffs h WHERE h.open) o
-		JOIN mcp_oauth_clients c ON c.id = o.client_ref`)
+	rows, err := r.db.QueryContext(ctx, `SELECT DISTINCT h.tenant_id::text FROM ai_run_handoffs h WHERE h.open AND h.client_ref IS NOT NULL`)
 	if err != nil {
 		return nil, fmt.Errorf("agent work: %w", err)
 	}
-	defer rows.Close()
-	out := map[shared.ID][]mcpoauth.Client{}
-	for rows.Next() {
-		var (
-			tenant string
-			c      mcpoauth.Client
-		)
-		if err := scanMCPClient(firstColumn{rows, &tenant}, &c); err != nil {
+	tenants, err := scanStrings(rows)
+	if err != nil {
+		return nil, fmt.Errorf("agent work: %w", err)
+	}
+	out := make(map[shared.ID][]mcpoauth.Client, len(tenants))
+	for _, t := range tenants {
+		if out[shared.MustIDFromString(t)], err = r.openClientsOf(ctx, t); err != nil {
 			return nil, fmt.Errorf("agent work: %w", err)
 		}
-		id := shared.MustIDFromString(tenant)
-		out[id] = append(out[id], c)
+	}
+	return out, nil
+}
+
+func (r *AgentWorkRepository) openClientsOf(ctx context.Context, tenant string) ([]mcpoauth.Client, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT `+mcpClientColumns+` FROM mcp_oauth_clients c
+		WHERE c.id IN (SELECT h.client_ref FROM ai_run_handoffs h WHERE h.tenant_id = $1 AND h.open)`, tenant)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []mcpoauth.Client
+	for rows.Next() {
+		var c mcpoauth.Client
+		if err := scanMCPClient(rows, &c); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
 	}
 	return out, rows.Err()
 }
-
-// firstColumn scans one column before those of the scanner it is given to.
-type firstColumn struct {
-	row   rowScanner
-	first any
-}
-
-func (p firstColumn) Scan(dest ...any) error { return p.row.Scan(append([]any{p.first}, dest...)...) }
 
 // EndOfClient implements agentwork.Repository.
 func (r *AgentWorkRepository) EndOfClient(ctx context.Context, tenant, client shared.ID, why agentwork.StopReason) (int, error) {

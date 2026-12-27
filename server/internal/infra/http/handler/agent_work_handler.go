@@ -17,6 +17,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/agentwork"
+	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -292,22 +293,23 @@ func toGiven(g agentwork.Given) GivenAgentWork {
 	return out
 }
 
-func (req GiveAgentWorkRequest) input() (in agentworkapp.GiveInput, err error) {
+func (req GiveAgentWorkRequest) input() (in agentworkapp.GiveInput, bad *apierror.Error) {
+	var err error
 	if in.Client, err = shared.IDFromString(req.ClientRef); err != nil {
-		return in, errors.New("client_ref is not a valid id")
+		return in, apierror.BadRequest("client_ref is not a valid id")
 	}
 	in.Kind, in.Note, in.Independent = agentwork.Kind(req.Kind), req.Note, req.Independent
 	for _, s := range req.FindingIDs {
 		id, err := shared.IDFromString(s)
 		if err != nil {
-			return in, errors.New("finding_ids holds something that is not a valid id")
+			return in, apierror.BadRequest("finding_ids holds something that is not a valid id")
 		}
 		in.Findings = append(in.Findings, id)
 	}
 	if req.DueOn != "" {
 		day, err := time.Parse(time.DateOnly, req.DueOn)
 		if err != nil {
-			return in, errors.New("due_on is a day, YYYY-MM-DD")
+			return in, apierror.BadRequest("due_on is a day, YYYY-MM-DD")
 		}
 		in.DueOn = &day
 	}
@@ -342,10 +344,9 @@ func (h *AgentWorkHandler) Give(w http.ResponseWriter, r *http.Request) {
 	if !requestIDs(w, "finding_ids", &req.FindingIDs, agentwork.MaxFindings) {
 		return
 	}
-	in, err := req.input()
-	if err != nil {
-		//errmap:ok a sentence of input() that names the field to correct
-		apierror.BadRequest(err.Error()).WriteJSON(w)
+	in, bad := req.input()
+	if bad != nil {
+		bad.WriteJSON(w)
 		return
 	}
 	in.Tenant, in.Person, in.Actor = tenant, person, oauthActor(r)
@@ -365,7 +366,7 @@ func (h *AgentWorkHandler) Give(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-// Stop serves POST /api/v1/mcp-access/agent-work/{id}/stop.
+// Stop serves POST /api/v1/mcp-access/work-items/{id}/cancel.
 // @Summary      Stop work of an AI agent
 // @Description  Ends a piece of work the caller gave, or anybody's for an administrator of the organization. Work that ended already stays as it is. Audited.
 // @Tags         MCP
@@ -373,7 +374,7 @@ func (h *AgentWorkHandler) Give(w http.ResponseWriter, r *http.Request) {
 // @Param        id   path  string  true  "Work id"
 // @Success      200  {object}  StopAgentWorkResponse
 // @Failure      404  {object}  apierror.Error
-// @Router       /mcp-access/agent-work/{id}/stop [post]
+// @Router       /mcp-access/work-items/{id}/cancel [post]
 func (h *AgentWorkHandler) Stop(w http.ResponseWriter, r *http.Request) {
 	tenant, person, ok := h.caller(w, r)
 	if !ok {
@@ -422,14 +423,14 @@ type FindingAgentWorkList struct {
 }
 
 func agentWorkState(status string) string {
-	switch status {
-	case "queued":
+	switch aidom.RunStatus(status) {
+	case aidom.RunQueued:
 		return "waiting"
-	case "running", "waiting_tool", "waiting_approval":
+	case aidom.RunRunning, aidom.RunWaitingTool, aidom.RunWaitingApproval:
 		return "working"
-	case "completed":
+	case aidom.RunCompleted:
 		return "done"
-	case "canceled":
+	case aidom.RunCanceled:
 		return "stopped"
 	}
 	return "no_answer"

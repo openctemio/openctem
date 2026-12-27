@@ -485,6 +485,37 @@ func (s *Service) ApproveAccess(ctx context.Context, requestID, userID, tenantID
 	return s.ApproveWork(ctx, requestID, userID, tenantID, fullData, nil, actor)
 }
 
+// grantable returns the scopes the person can give, sorted: those that stand on
+// a permission they hold, and taking work when they agreed to a kind of it.
+func grantable(asked []mcpoauth.Scope, takesWork, all bool, held []string) []mcpoauth.Scope {
+	granted := make([]mcpoauth.Scope, 0, len(asked)+1)
+	if takesWork {
+		granted = append(granted, mcpoauth.ScopeWorkTake)
+	}
+	for _, sc := range asked {
+		if sc == mcpoauth.ScopeWorkTake {
+			continue // granted by the kinds of work, never by asking for it
+		}
+		if all || len(intersect(mcpoauth.Permissions([]mcpoauth.Scope{sc}), held)) > 0 {
+			granted = append(granted, sc)
+		}
+	}
+	slices.Sort(granted)
+	return granted
+}
+
+// mayAllowFullData asks what allowing access to all organization data needs: a
+// full-data role now and a fresh step-up.
+func (s *Service) mayAllowFullData(ctx context.Context, tenantID, userID shared.ID, all bool) error {
+	if !s.holdsFullData(ctx, tenantID, userID, all) {
+		return ErrFullDataNotAllowed
+	}
+	if s.stepUp == nil {
+		return ErrFullDataStepUp
+	}
+	return s.stepUp.RequireRecentAuth(ctx, userID.String())
+}
+
 // ApproveWork is ApproveAccess with the kinds of work the person ticked. nil
 // means that the page said nothing about work: what they agreed to before stays.
 func (s *Service) ApproveWork(ctx context.Context, requestID, userID, tenantID shared.ID, fullData bool, ticked []agentwork.Kind, actor Actor) (string, error) {
@@ -515,34 +546,16 @@ func (s *Service) ApproveWork(ctx context.Context, requestID, userID, tenantID s
 	if err != nil {
 		return "", fmt.Errorf("read permissions: %w", err)
 	}
-	granted := make([]mcpoauth.Scope, 0, len(req.Scopes))
 	takesWork, err := s.approvedWork(ctx, pol, req.Client, userID, tenantID, ticked, all, held)
 	if err != nil {
 		return "", err
 	}
-	if takesWork {
-		granted = append(granted, mcpoauth.ScopeWorkTake)
-	}
-	for _, sc := range allowedScopes(pol, req.Scopes) {
-		if sc == mcpoauth.ScopeWorkTake {
-			continue // granted by the kinds of work, never by asking for it
-		}
-		if all || len(intersect(mcpoauth.Permissions([]mcpoauth.Scope{sc}), held)) > 0 {
-			granted = append(granted, sc)
-		}
-	}
+	granted := grantable(allowedScopes(pol, req.Scopes), takesWork, all, held)
 	if len(granted) == 0 {
 		return "", ErrNothingToGrant
 	}
-	slices.Sort(granted)
 	if fullData {
-		if !s.holdsFullData(ctx, tenantID, userID, all) {
-			return "", ErrFullDataNotAllowed
-		}
-		if s.stepUp == nil {
-			return "", ErrFullDataStepUp
-		}
-		if err := s.stepUp.RequireRecentAuth(ctx, userID.String()); err != nil {
+		if err := s.mayAllowFullData(ctx, tenantID, userID, all); err != nil {
 			return "", err
 		}
 	}

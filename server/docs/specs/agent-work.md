@@ -102,7 +102,7 @@ to 34).
 ## Interface
 
 - `GET /api/v1/mcp-access/my-agents`, `PUT /api/v1/mcp-access/my-agents/{client_ref}/kinds`
-- `POST /api/v1/agent-work`, `POST /api/v1/mcp-access/agent-work/{id}/stop`, `GET /api/v1/findings/{id}/agent-work`
+- `POST /api/v1/agent-work`, `POST /api/v1/mcp-access/work-items/{id}/cancel`, `GET /api/v1/findings/{id}/agent-work`
 - Consent: `work.kinds` of the request, `kinds` in the approval. Absent: what was agreed to before stays.
 - Settings, AI assistants (MCP): `no_work_clients` (none) and `no_work_unverified` (off).
 - MCP tool `describe_agent`: only on a connection a person made.

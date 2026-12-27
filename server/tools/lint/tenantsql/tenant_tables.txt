@@ -21,6 +21,7 @@ ai_knowledge_sources
 ai_mask_maps
 ai_queue_pauses
 ai_queue_turns
+ai_run_handoffs
 ai_run_knowledge
 ai_runs
 ai_triage_budgets
@@ -248,6 +249,7 @@ lifecycle_schemes
 lifecycle_sub_statuses
 mcp_access_requests
 mcp_action_confirmations
+mcp_connection_work
 mcp_oauth_clients
 mcp_oauth_grants
 mcp_oauth_requests

@@ -110,7 +110,7 @@ func registerAgentWorkRoutes(router Router, h *handler.AgentWorkHandler, authMid
 	// Taking it back needs no more than the right to see findings: the giver,
 	// who may have lost the others, or an administrator. It is not of the module:
 	// work can be stopped while AI triage is off.
-	router.POST("/api/v1/mcp-access/agent-work/{id}/stop", h.Stop, append(tenantMiddlewares, middleware.Require(permission.FindingsRead))...)
+	router.POST("/api/v1/mcp-access/work-items/{id}/cancel", h.Stop, append(tenantMiddlewares, middleware.Require(permission.FindingsRead))...)
 	router.GET("/api/v1/findings/{id}/agent-work", h.OfFinding, append(tenantMiddlewares, middleware.Require(permission.FindingsRead))...)
 }
 

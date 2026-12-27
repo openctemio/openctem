@@ -92,7 +92,7 @@ var roleTemplates = []RoleTemplate{
 	},
 	{
 		ID:      "security-analyst",
-		Version: 6,
+		Version: 7,
 		Name:    "Security analyst",
 		Description: "Triages findings and exposures in their scope: severity, status, duplicates, assignment, " +
 			"comments and evidence; verifies fixes and requests retests. May request risk acceptance but " +
@@ -166,7 +166,7 @@ var roleTemplates = []RoleTemplate{
 	},
 	{
 		ID:      "appsec-engineer",
-		Version: 3,
+		Version: 4,
 		Name:    "AppSec engineer",
 		Description: "Runs code and dependency scanning for their repositories, triages application " +
 			"findings, and runs the CI gate: gate policies, expected scans and break-glass.",

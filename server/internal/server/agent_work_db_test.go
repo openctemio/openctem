@@ -26,7 +26,7 @@ import (
 const (
 	myAgentsPath   = "/api/v1/mcp-access/my-agents"
 	agentWorkPath  = "/api/v1/agent-work"
-	agentStopPath  = "/api/v1/mcp-access/agent-work/"
+	agentStopPath  = "/api/v1/mcp-access/work-items/"
 	workScope      = "mcp:work.take"
 	kindCheck      = "check"
 	kindFixSteps   = "fix_steps"
@@ -401,7 +401,7 @@ func TestAgentWork_Give(t *testing.T) {
 		for name, code := range map[string]int{
 			"give":  first(r.giveRaw(app, a.client, kindFixSteps, nil, f)),
 			"agree": first(r.setKinds(app, kindCheck)),
-			"stop":  first(r.call(a.app, http.MethodPost, agentStopPath+g.WorkID+"/stop", nil)),
+			"stop":  first(r.call(a.app, http.MethodPost, agentStopPath+g.WorkID+"/cancel", nil)),
 			"list":  first(r.call(a.app, http.MethodGet, myAgentsPath, nil)),
 		} {
 			if code != http.StatusUnauthorized && code != http.StatusForbidden {
@@ -823,7 +823,7 @@ func TestAgentWork_SwitchedOffByTheAdministrator(t *testing.T) {
 func TestAgentWork_Stops(t *testing.T) {
 	r := newWorkRig(t)
 	stop := func(web, work string) (int, string) {
-		return r.call(web, http.MethodPost, agentStopPath+work+"/stop", nil)
+		return r.call(web, http.MethodPost, agentStopPath+work+"/cancel", nil)
 	}
 	workOf := func(web, finding string) (int, string) {
 		return r.call(web, http.MethodGet, "/api/v1/findings/"+finding+"/agent-work", nil)
