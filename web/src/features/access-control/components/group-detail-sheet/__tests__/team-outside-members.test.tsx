@@ -155,6 +155,26 @@ describe('team with members outside the organization', () => {
     expect(screen.getByText('Pat Contractor')).toBeInTheDocument()
   })
 
+  it('keeps the name and the address on one line each, and shows an address used as a name once', () => {
+    render(
+      <MembersTab
+        members={
+          [
+            { user_id: 'u1', name: 'Ana Inside', email: 'ana@example.com', role: 'member' },
+            { user_id: 'u2', name: 'lee@example.com', email: 'lee@example.com', role: 'member' },
+          ] as GroupMember[]
+        }
+        totalCount={2}
+        isLoading={false}
+        limit={20}
+        offset={0}
+        onPageChange={vi.fn()}
+      />
+    )
+    for (const text of ['Ana Inside', 'ana@example.com', 'lee@example.com'])
+      expect(screen.getByText(text)).toHaveClass('line-clamp-1')
+  })
+
   it('does not let an outside person be picked for a full-data team', async () => {
     render(
       <AddMemberDialog
