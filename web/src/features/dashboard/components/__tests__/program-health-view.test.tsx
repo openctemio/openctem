@@ -183,6 +183,24 @@ describe('ProgramHealthView', () => {
     ).toBeTruthy()
   })
 
+  it('says from when the change is complete, only when the period began earlier', () => {
+    summary = { ...idle, data: { ...data, findings_total: 4, open_change: 1 } }
+    const { unmount } = render(<ProgramHealthView />)
+    expect(screen.queryByText(/Complete from/)).toBeNull()
+    unmount()
+    summary = {
+      ...idle,
+      data: {
+        ...data,
+        findings_total: 4,
+        open_change: 1,
+        open_change_known_since: '2026-12-26T12:00:00Z',
+      },
+    }
+    render(<ProgramHealthView />)
+    expect(screen.getByText(/Complete from Dec 26, 2026/)).toBeInTheDocument()
+  })
+
   it('claims no change when the summary has none', () => {
     summary = { ...idle, data: { ...data, findings_total: 4, open_change: null } }
     trendHook = {

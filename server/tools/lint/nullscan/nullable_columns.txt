@@ -814,6 +814,7 @@ cve_records.published_at
 cve_records.severity
 dash_asset_rank.sort_at
 dash_fact_status.aged_marked_at
+dash_fact_status.change_known_since
 dash_fact_status.last_drift
 dash_fact_status.rebuild_requested_at
 dash_fact_status.rebuilt_at
@@ -1015,6 +1016,7 @@ finding_link_keys.start_line
 finding_location_merges.reverted_at
 finding_locations.product_id
 finding_locations.version_id
+finding_open_gaps.gap_until
 finding_priority_queue.scoring_change_id
 finding_rekey_runs.cursor_id
 finding_rekey_runs.finished_at

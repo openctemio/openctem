@@ -143,8 +143,10 @@ copy of the table (`merge=union` in `.gitattributes`).
 | `57-invitation-accept.spec.ts` | Accept lands in the joined organization (own one, none, 390px); accepted link offers Open |
 | `58-phone-bar.spec.ts` | Phone bar and drawer: sizes, order and contrast |
 | `58-sign-in-journeys.spec.ts` | Sign-in journeys: method x rule x first-time/returning, while signed in; no logout loop, every stop explained (known failures in `sign-in-journeys.known-failures.txt`) |
+| `sign-in-keeps-typing.spec.ts` | A refused sign-in keeps the focus and selects the password: typing on loses no letter, Enter pressed three times sends one request |
 | `59-table-sticky-header.spec.ts` | Every shared table keeps its column header in view |
 | `60-popup-edge-gutter.spec.ts` | /findings popups at 375-1440px: 16px gutter, by trigger; header More = sheet below 768px |
+| `81-popup-motion.spec.ts` | Time and curve of every kind of popup and its backdrop, no tooltip after closing, reduced motion, a sheet under the finger |
 | `61-picker-touch-keyboard.spec.ts` | A picker does not open the on-screen keyboard by itself |
 | `61-row-and-bulk-menus.spec.ts` | Row menus and the bulk bar's More: a bottom sheet on a phone when long |
 | `62-list-toolbar-stability.spec.ts` | List header holds still: Findings |
