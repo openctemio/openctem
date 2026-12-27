@@ -192,7 +192,8 @@ they could not see before.
 `triaged_by`, `triaged_at` and `triage_decision` say who made the last triage decision, which can be another person than the reviewer;
 `triage_via` names the AI or API key that made it for them. They are read from the timeline, so decisions from before the upgrade count
 where the history names a person and the decision. Two limits: an AI answer refused before the upgrade is not recognised as a
-decision, and the upgrade makes nobody a reviewer.
+decision, and the upgrade makes nobody a reviewer. A finding with the status New sends none of them, also when it was decided before
+and came back: the timeline keeps the old decision. The filters and the count follow the same rule.
 
 ## Flow
 

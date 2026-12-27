@@ -77,6 +77,7 @@ exactly that.
 - **R17.** A finding says its **last triage decision**: who, when, what, and "AI of <person>" where an AI made it for them. A
   triage decision is: confirmed; false positive, accepted risk or duplicate, asked for or made; the answer of an AI accepted or
   refused; "Keep open". It can be another person than the reviewer (R5). The list filters by who made it.
+  A finding whose status is New has none: a decision that was taken back is told by the timeline only, until somebody decides again.
 - **R18.** A finding says its **last reported fix**: who, when, their note, and two optional facts the person may add: the version
   or
   commit (the reference the action takes today, which is dropped), and the environment it is fixed in. Text, up to 200 characters

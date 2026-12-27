@@ -132,12 +132,15 @@ func (r *FindingRepository) readReviewerAI(ctx context.Context, tenantID shared.
 	return rows.Err()
 }
 
+// readLastTriage reads who made the last triage decision. A finding that is new
+// (again) has none: the timeline keeps the old one. triagedBySQL is the same
+// rule for the filter.
 func (r *FindingRepository) readLastTriage(ctx context.Context, tenantID shared.ID, ids []shared.ID, out map[shared.ID]vulnerability.FindingPeople) error {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT DISTINCT ON (d.finding_id) d.finding_id, d.id, d.actor_id, COALESCE(u.name, ''), d.created_at, d.decision
 		FROM (SELECT a.finding_id, a.id, a.actor_id, a.created_at, `+vulnerability.TriageDecisionSQL("a")+` AS decision
 			FROM finding_activities a WHERE a.tenant_id = $1 AND a.finding_id = ANY($2::uuid[])) d
-		JOIN findings f ON f.tenant_id = $1 AND f.id = d.finding_id AND f.source <> 'pentest'
+		JOIN findings f ON f.tenant_id = $1 AND f.id = d.finding_id AND f.source <> 'pentest' AND f.status <> 'new'
 		LEFT JOIN users u ON u.id = d.actor_id
 		WHERE d.decision IS NOT NULL
 		ORDER BY d.finding_id, d.created_at DESC, d.id DESC`,
