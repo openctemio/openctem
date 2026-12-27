@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useId, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { KeyRound, Loader2, ShieldAlert } from 'lucide-react'
 import { toast } from 'sonner'
 
@@ -87,6 +87,22 @@ const TEST_MESSAGE: Record<AITestCode, string> = {
     'The connection test failed for a reason we do not know. Check the provider, the base URL and the model.',
 }
 
+/** The saved values this card shows, without the consent switch and who saved last. */
+const shownValues = (s: AISettings) =>
+  JSON.stringify([
+    s.source,
+    s.provider,
+    s.base_url,
+    s.model,
+    s.max_parallel,
+    s.sign_in,
+    s.header_names,
+    s.calls_per_minute,
+    s.answer_seconds,
+    s.ca_pem,
+    s.key,
+  ])
+
 export interface AISourceCardProps {
   settings: AISettings
   canEdit: boolean
@@ -126,20 +142,29 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
   const errors = useShownErrors()
   const hideErrors = errors.reset
 
-  // The saved values: on load, after a save and on Discard.
-  const reset = useCallback(() => {
-    setSource(settings.source)
-    setProvider(settings.provider)
-    setBaseUrl(settings.base_url)
-    setModel(settings.model)
-    setAdvanced(connectionDraft(settings))
-    setKey('')
-    setRemoveKey(false)
-    setTested(undefined)
-    showSavedChoice()
-    hideErrors()
-  }, [settings, showSavedChoice, hideErrors])
-  useEffect(reset, [reset])
+  // The saved values: when they changed, after a save and on Discard. Turning AI
+  // triage on or off changes none of them, so what is typed stays.
+  const reset = useCallback(
+    (to: AISettings) => {
+      setSource(to.source)
+      setProvider(to.provider)
+      setBaseUrl(to.base_url)
+      setModel(to.model)
+      setAdvanced(connectionDraft(to))
+      setKey('')
+      setRemoveKey(false)
+      setTested(undefined)
+      showSavedChoice()
+      hideErrors()
+    },
+    [showSavedChoice, hideErrors]
+  )
+  const saved = useRef(settings)
+  useEffect(() => {
+    saved.current = settings
+  }, [settings])
+  const shown = shownValues(settings)
+  useEffect(() => reset(saved.current), [shown, reset])
 
   const own = source === 'own'
   const compat = isOwnAddress(provider)
@@ -227,15 +252,16 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
     try {
       const next = await updateAISettings(values())
       await onSaved(next)
-      const saved = t('settings.ai.source.saved', 'AI source saved')
+      reset(next)
+      const done = t('settings.ai.source.saved', 'AI source saved')
       if (next.permissions_ended?.length)
-        toast.success(saved, {
+        toast.success(done, {
           description: t(
             'settings.ai.source.permissions_ended',
             'Real data and scanner evidence are off for the changed connection.'
           ),
         })
-      else toast.success(saved)
+      else toast.success(done)
       return true
     } catch (err) {
       toast.error(
@@ -594,7 +620,7 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
             saveDisabled={own && !validDraft(advanced)}
             check={check}
             onSave={save}
-            onDiscard={reset}
+            onDiscard={() => reset(settings)}
           />
         )}
       </CardContent>

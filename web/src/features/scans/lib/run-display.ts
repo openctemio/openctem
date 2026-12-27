@@ -382,6 +382,7 @@ const RESULT_CODES = new Set([
   'server_error',
   'template_changed',
   'seen_after_check',
+  'network_path',
   'no_result',
   'error',
   'template_not_found',

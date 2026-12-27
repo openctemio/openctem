@@ -33,7 +33,6 @@ type gateChange struct {
 var granularGateChanges = []gateChange{
 	{"POST /assets/import/*", []permission.Permission{permission.AssetsWrite}, []permission.Permission{permission.AssetsWrite, permission.AssetsImport}},
 	{"POST /scans/{id}/trigger, /scans/quick", []permission.Permission{permission.ScansWrite}, []permission.Permission{permission.ScansWrite, permission.ScansExecute}},
-	{"GET /findings/{id}/ai-triage*", []permission.Permission{permission.FindingsRead}, []permission.Permission{permission.FindingsRead, permission.AITriageRead}},
 	{"POST /findings/{id}/ai-triage", []permission.Permission{permission.FindingsWrite}, []permission.Permission{permission.FindingsWrite, permission.AITriageTrigger}},
 	{"GET /exposures*", []permission.Permission{permission.FindingsRead}, []permission.Permission{permission.FindingsRead, permission.ExposuresRead}},
 	{"POST /exposures, /ingest", []permission.Permission{permission.FindingsWrite}, []permission.Permission{permission.FindingsWrite, permission.ExposuresWrite}},

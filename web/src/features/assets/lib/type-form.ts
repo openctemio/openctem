@@ -155,7 +155,8 @@ export function attributeFromForm(a: TypeAttribute, raw: unknown): unknown {
 /**
  * The properties a form sends. On create, empty fields are left out; on
  * edit, a field emptied from a value it had is sent as null, so the value
- * goes.
+ * goes, and a field that holds what it had is left out, so it does not put an
+ * old value back over a newer one.
  */
 export function propertiesFromForm(
   view: TypeView,
@@ -166,6 +167,8 @@ export function propertiesFromForm(
   for (const a of view.attributes) {
     if (a.kind === 'object' || a.derived || !(a.key in data)) continue
     const v = attributeFromForm(a, data[a.key])
+    const had = previous && attributeFromForm(a, previous[a.key])
+    if (v !== undefined && JSON.stringify(v) === JSON.stringify(had)) continue
     if (v !== undefined) out[a.key] = v
     else if (previous && !blank(previous[a.key])) out[a.key] = null
   }

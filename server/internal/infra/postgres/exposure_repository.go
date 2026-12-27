@@ -818,6 +818,16 @@ func (r *ExposureRepository) buildWhereClause(filter exposure.Filter) (string, [
 		conditions = append(conditions, fmt.Sprintf("event_type IN (%s)", strings.Join(placeholders, ", ")))
 	}
 
+	if len(filter.ExcludeEventTypes) > 0 {
+		types := make([]string, len(filter.ExcludeEventTypes))
+		for i, t := range filter.ExcludeEventTypes {
+			types[i] = t.String()
+		}
+		conditions = append(conditions, fmt.Sprintf("event_type <> ALL($%d)", argIndex))
+		args = append(args, pq.Array(types))
+		argIndex++
+	}
+
 	if len(filter.Severities) > 0 {
 		placeholders := make([]string, len(filter.Severities))
 		for i, s := range filter.Severities {
