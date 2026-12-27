@@ -17,10 +17,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/openctemio/openctem/server/internal/app/activity"
 	"github.com/openctemio/openctem/server/internal/app/compliance"
 	"github.com/openctemio/openctem/server/internal/app/integration"
 	infrahttp "github.com/openctemio/openctem/server/internal/infra/http"
 	"github.com/openctemio/openctem/server/internal/infra/http/handler"
+	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/internal/infra/storage"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
@@ -48,8 +50,20 @@ func newAttachmentHarness(t *testing.T) *attachmentHarness {
 	h.SetAccessChecker(pentestSvc)
 	h.SetFindingFiles(gs.vuln)
 	// The attachment routes on their own server, behind the harness's sign-in.
+	gs.vuln.SetActivityService(activity.NewFindingActivityService(
+		postgres.NewFindingActivityRepository(db), postgres.NewFindingRepository(db), log))
 	router := infrahttp.NewChiRouter()
-	registerAttachmentRoutes(router, h, Middleware(gs.dsAuth), nil)
+	// X-Test-Key plays a request authenticated by an organization API key.
+	signIn := func(next http.Handler) http.Handler {
+		return gs.dsAuth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if key := r.Header.Get("X-Test-Key"); key != "" {
+				ctx := context.WithValue(r.Context(), middleware.APIKeyIDKey, key)
+				r = r.WithContext(ctx)
+			}
+			next.ServeHTTP(w, r)
+		}))
+	}
+	registerAttachmentRoutes(router, h, Middleware(signIn), nil)
 	gs.srv.Close()
 	gs.srv = httptest.NewServer(router.(interface{ Handler() http.Handler }).Handler())
 	t.Cleanup(gs.srv.Close)
@@ -281,5 +295,216 @@ func TestAttachments_ListLeavesEvidenceNotesOut(t *testing.T) {
 	st, body := h.get(h.memberA, false, findingRO, listPath(f))
 	if st != http.StatusOK || strings.Contains(body, "evidence-note-") {
 		t.Errorf("list = %d %.200s, want 200 without the note", st, body)
+	}
+}
+
+// note stores an evidence note of a finding as the evidence route does.
+func (h *attachmentHarness) note(finding shared.ID) string {
+	h.t.Helper()
+	body := []byte(`{"description":"seen by hand"}`)
+	att, err := h.files.Upload(context.Background(), integration.UploadInput{
+		TenantID: h.tenant.String(), Filename: "evidence-note-1.json", ContentType: "application/json",
+		Size: int64(len(body)), Reader: bytes.NewReader(body), UploadedBy: h.memberA.String(),
+		ContextType: "finding", ContextID: finding.String(),
+	})
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return att.ID().String()
+}
+
+// uploadNamed uploads a JSON file under a name the caller chooses.
+func (h *attachmentHarness) uploadNamed(user shared.ID, perms []permission.Permission, name string, finding shared.ID) (int, string) {
+	h.t.Helper()
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	if !finding.IsZero() {
+		_ = mw.WriteField("context_type", "finding")
+		_ = mw.WriteField("context_id", finding.String())
+	}
+	fw, err := mw.CreateFormFile("file", name)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	_, _ = fw.Write([]byte(`{"description":"written around the evidence route"}`))
+	_ = mw.Close()
+	status, body := h.send(user, false, perms, http.MethodPost, "/api/v1/attachments", mw.FormDataContentType(), &buf)
+	var out struct {
+		ID string `json:"id"`
+	}
+	_ = json.Unmarshal([]byte(body), &out)
+	if status == http.StatusCreated {
+		return status, out.ID
+	}
+	return status, body
+}
+
+func (h *attachmentHarness) count(query string, args ...any) int {
+	h.t.Helper()
+	var n int
+	if err := h.db.QueryRowContext(context.Background(), query, args...).Scan(&n); err != nil {
+		h.t.Fatal(err)
+	}
+	return n
+}
+
+func linkBody(id string, finding shared.ID) io.Reader {
+	return strings.NewReader(`{"attachment_ids":["` + id + `"],"context_type":"finding","context_id":"` + finding.String() + `"}`)
+}
+
+// A note is read and removed through the evidence routes only: they keep its
+// rules, its audit entry and its masking.
+func TestAttachments_EvidenceNotesStayOnEvidenceRoutes(t *testing.T) {
+	for _, source := range []string{"manual", "bug_bounty", "red_team"} {
+		t.Run(source, func(t *testing.T) {
+			h := newAttachmentHarness(t)
+			f := h.finding(source, h.assetA)
+			note := h.note(f)
+
+			for name, who := range map[string]struct {
+				user  shared.ID
+				admin bool
+				perms []permission.Permission
+			}{
+				"editor": {h.memberA, false, findingRW},
+				"reader": {h.memberA, false, findingRO},
+				"admin":  {h.owner, true, allRW},
+			} {
+				for _, path := range []string{"/api/v1/attachments/" + note, "/api/v1/attachments/" + note + "/signed-url"} {
+					if st, body := h.get(who.user, who.admin, who.perms, path); st != http.StatusNotFound {
+						t.Errorf("%s GET %s = %d %.200s, want 404", name, path, st, body)
+					}
+				}
+				// Without findings:write the route itself refuses, for any id.
+				want := http.StatusNotFound
+				if name == "reader" {
+					want = http.StatusForbidden
+				}
+				if st, _ := h.send(who.user, who.admin, who.perms, http.MethodDelete, "/api/v1/attachments/"+note, "", nil); st != want {
+					t.Errorf("%s delete of a note = %d, want %d", name, st, want)
+				}
+			}
+			if st, _ := h.send(h.memberA, false, findingRW, http.MethodPost, "/api/v1/attachments/link", "application/json", linkBody(note, f)); st != http.StatusNotFound {
+				t.Errorf("link of a note = %d, want 404", st)
+			}
+			if n := h.count(`SELECT count(*) FROM attachments WHERE id = $1`, note); n != 1 {
+				t.Errorf("the note is gone")
+			}
+
+			// Nor can a note be written around the evidence route: the type of
+			// an upload comes from its bytes, never JSON, so it stays a file.
+			st, id := h.uploadNamed(h.memberA, findingRW, "evidence-note-2.json", f)
+			if st != http.StatusCreated {
+				t.Fatalf("upload under a note's name = %d %.200s", st, id)
+			}
+			if n := h.count(`SELECT count(*) FROM attachments WHERE id = $1 AND content_type <> 'application/json'`, id); n != 1 {
+				t.Errorf("an upload was stored as a note")
+			}
+		})
+	}
+}
+
+// The files of a bug bounty finding on a private program's asset are seen by
+// the program's team, as the finding is.
+func TestAttachments_PrivateProgramBugBounty(t *testing.T) {
+	h := newAttachmentHarness(t)
+	program, team, asset := shared.NewID(), shared.NewID(), shared.NewID()
+	h.exec(`INSERT INTO groups (id, tenant_id, name, slug) VALUES ($1, $2, 'att-program', $3)`, team.String(), h.tenant.String(), "att-"+team.String())
+	h.exec(`INSERT INTO bounty_programs (id, tenant_id, name, terms_sha256, visibility, group_id) VALUES ($1, $2, 'att-p', repeat('a', 64), 'private', $3)`,
+		program.String(), h.tenant.String(), team.String())
+	h.exec(`INSERT INTO assets (id, tenant_id, name, asset_type, program_only) VALUES ($1, $2, $3, 'domain', true)`,
+		asset.String(), h.tenant.String(), "att-"+asset.String()[:8]+".example.com")
+	h.exec(`INSERT INTO asset_program_links (tenant_id, asset_id, program_id, source) VALUES ($1, $2, $3, 'program_manual')`,
+		h.tenant.String(), asset.String(), program.String())
+	h.exec(`INSERT INTO user_accessible_assets (user_id, tenant_id, asset_id, ownership_type) VALUES ($1, $2, $3, 'secondary')`,
+		h.memberA.String(), h.tenant.String(), asset.String())
+	f := h.finding("bug_bounty", asset)
+	note := []byte("made-up proof for a test")
+	att, err := h.files.Upload(context.Background(), integration.UploadInput{
+		TenantID: h.tenant.String(), Filename: "proof.txt", ContentType: "text/plain",
+		Size: int64(len(note)), Reader: bytes.NewReader(note), UploadedBy: h.owner.String(),
+		ContextType: "finding", ContextID: f.String(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := att.ID().String()
+	paths := []string{listPath(f), "/api/v1/attachments/" + id, "/api/v1/attachments/" + id + "/signed-url"}
+
+	// Outside the team: an administrator, and a member whose scope rows name
+	// the asset.
+	for name, who := range map[string]struct {
+		user  shared.ID
+		admin bool
+	}{"admin": {h.owner, true}, "scoped member": {h.memberA, false}} {
+		for _, path := range paths {
+			if st, body := h.get(who.user, who.admin, allRW, path); st != http.StatusNotFound {
+				t.Errorf("%s outside the team GET %s = %d %.200s, want 404", name, path, st, body)
+			}
+		}
+		if st, _ := h.upload(who.user, who.admin, allRW, f); st != http.StatusNotFound {
+			t.Errorf("%s outside the team upload = %d, want 404", name, st)
+		}
+		if st, _ := h.send(who.user, who.admin, allRW, http.MethodDelete, "/api/v1/attachments/"+id, "", nil); st != http.StatusNotFound {
+			t.Errorf("%s outside the team delete = %d, want 404", name, st)
+		}
+	}
+	h.exec(`INSERT INTO group_members (group_id, user_id) VALUES ($1, $2)`, team.String(), h.memberA.String())
+	if st, body := h.get(h.memberA, false, findingRO, "/api/v1/attachments/"+id); st != http.StatusOK {
+		t.Errorf("team member download = %d %.200s, want 200", st, body)
+	}
+}
+
+// An API key acts with its person's permissions, but these files do not leave
+// through it.
+func TestAttachments_APIKeyReachesNoFindingFile(t *testing.T) {
+	h := newAttachmentHarness(t)
+	f := h.finding("manual", h.assetA)
+	st, id := h.upload(h.memberA, false, findingRW, f)
+	if st != http.StatusCreated {
+		t.Fatalf("upload = %d %.200s", st, id)
+	}
+	asKey := func(method, path string) (int, string) {
+		req, err := http.NewRequestWithContext(context.Background(), method, h.srv.URL+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("X-Test-User", h.memberA.String())
+		req.Header.Set("X-Test-Key", shared.NewID().String())
+		req.Header.Set("X-Test-Perms", strings.Join(permission.ToStrings(allRW), ","))
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		out, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(out)
+	}
+	for _, path := range []string{listPath(f), "/api/v1/attachments/" + id, "/api/v1/attachments/" + id + "/signed-url"} {
+		if st, body := asKey(http.MethodGet, path); st != http.StatusNotFound {
+			t.Errorf("API key GET %s = %d %.200s, want 404", path, st, body)
+		}
+	}
+	if st, _ := asKey(http.MethodDelete, "/api/v1/attachments/"+id); st != http.StatusForbidden {
+		t.Errorf("API key delete = %d, want 403", st)
+	}
+}
+
+// Removing a file is on the finding's timeline with the person who did it.
+func TestAttachments_DeleteIsOnTheFindingHistory(t *testing.T) {
+	h := newAttachmentHarness(t)
+	f := h.finding("red_team", h.assetA)
+	st, id := h.upload(h.memberA, false, findingRW, f)
+	if st != http.StatusCreated {
+		t.Fatalf("upload = %d %.200s", st, id)
+	}
+	if st, body := h.send(h.memberA, false, findingRW, http.MethodDelete, "/api/v1/attachments/"+id, "", nil); st != http.StatusNoContent {
+		t.Fatalf("delete = %d %.200s", st, body)
+	}
+	n := h.count(`SELECT count(*) FROM finding_activities WHERE tenant_id = $1 AND finding_id = $2
+		AND activity_type = 'metadata_updated' AND actor_id = $3 AND changes->>'removed_file' = 'proof.txt'`,
+		h.tenant.String(), f.String(), h.memberA.String())
+	if n != 1 {
+		t.Errorf("history entries for the removed file = %d, want 1", n)
 	}
 }
