@@ -310,7 +310,7 @@ func TestAIAgentWork_ARefusedAuditEntryComesLater(t *testing.T) {
 		r.wantAudit(work, "finding_closed")
 		allow()
 		r.mustSweep()
-		if n := r.count(`SELECT count(*) FROM audit_logs WHERE action = 'ai_work.stopped' AND resource_id LIKE $1`, first+"%"); n != 230 {
+		if n := r.count(`SELECT count(*) FROM audit_logs WHERE tenant_id = $2 AND action = 'ai_work.stopped' AND resource_id LIKE $1`, first+"%", r.tenantA.String()); n != 230 {
 			t.Errorf("%d of 230 entries after the refusal ended", n)
 		}
 	})
