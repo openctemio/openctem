@@ -40,6 +40,18 @@ func TestNotificationFacts_TenantScoped(t *testing.T) {
 		t.Fatalf("another tenant read the exposure: %+v, %v", f, err)
 	}
 
+	// A leaked account is told without its name: a channel is read by people
+	// who may not see leaked accounts.
+	leakID := shared.NewID()
+	if _, err := sqlDB.ExecContext(ctx, `INSERT INTO exposure_events (id, tenant_id, event_type, severity, title, fingerprint, source)
+		VALUES ($1, $2, 'credential_leaked', 'high', 'planted-leak@example.com', $3, 'test')`,
+		leakID.String(), tenant.String(), "fp-"+leakID.String()); err != nil {
+		t.Fatal(err)
+	}
+	if f, err := facts.Exposure(ctx, tenant, leakID); err != nil || f == nil || f.Title != "Leaked credential" || f.Class != "credential_leaked" {
+		t.Fatalf("leaked account: %+v, %v", f, err)
+	}
+
 	// A channel gets the facts of a finding, never of a pentest one.
 	for source, want := range map[string]bool{"manual": true, "pentest": false} {
 		fid := shared.NewID()

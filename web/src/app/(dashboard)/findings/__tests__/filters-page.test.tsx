@@ -236,6 +236,21 @@ describe('Findings list filters', () => {
     expect(params().has('epss_score_gte')).toBe(false)
   })
 
+  it('"AI took part" is in the filters a phone opens, on and off', () => {
+    openAt('?severity=high&page=2')
+    render(<FindingsPage />)
+    fireEvent.click(screen.getByRole('button', { name: /^filters/i }))
+    const toggle = () => screen.getByRole('switch', { name: 'AI took part' })
+    fireEvent.click(toggle())
+    expect(params().get('via')).toBe('any')
+    expect(params().get('severity')).toBe('high')
+    expect(params().has('page')).toBe(false)
+    expect(lastListFilters().extra).toEqual({ via: 'any' })
+    expect(toggle()).toBeChecked()
+    fireEvent.click(toggle())
+    expect(params().has('via')).toBe(false)
+  })
+
   it('the filter sheet of a phone shows Practice and State once, at the top', () => {
     openAt('')
     render(<FindingsPage />)

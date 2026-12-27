@@ -45,7 +45,7 @@ function QueueHealthStatus({
   isLoading,
   onViewFailed,
 }: {
-  stats: { pending: number; processing: number; failed: number; dead: number }
+  stats: { pending: number; processing: number; failed: number; dead: number; retrying?: number }
   isLoading: boolean
   onViewFailed: () => void
 }) {
@@ -54,7 +54,8 @@ function QueueHealthStatus({
     return <Skeleton className="h-16 w-full rounded-lg" />
   }
 
-  const hasIssues = stats.failed > 0 || stats.dead > 0
+  const retrying = stats.retrying ?? 0
+  const hasIssues = stats.failed > 0 || stats.dead > 0 || retrying > 0
   // Only a problem earns a banner above the list: a healthy or busy queue is
   // read from the table itself (its rows carry their status), so a box of its
   // own there was a wasted row.
@@ -62,9 +63,17 @@ function QueueHealthStatus({
 
   // Build status parts
   const parts: string[] = []
-  if (stats.pending > 0)
+  if (retrying > 0)
     parts.push(
-      t('notificationChannels.outbox.count.pending', '{count} pending', { count: stats.pending })
+      t('notificationChannels.outbox.count.retrying', '{count} not delivered, trying again', {
+        count: retrying,
+      })
+    )
+  if (stats.pending - retrying > 0)
+    parts.push(
+      t('notificationChannels.outbox.count.pending', '{count} pending', {
+        count: stats.pending - retrying,
+      })
     )
   if (stats.processing > 0)
     parts.push(
@@ -152,7 +161,9 @@ export default function NotificationOutboxPage() {
   }
 
   const handleViewFailed = () => {
-    setStatusFilter('failed')
+    // Show the entries the banner is about: given up on first, else the ones
+    // still tried again (they wait as pending).
+    setStatusFilter(stats.failed > 0 ? 'failed' : stats.dead > 0 ? 'dead' : 'pending')
     setPage(1)
   }
 
@@ -263,13 +274,19 @@ export default function NotificationOutboxPage() {
       meta: { kind: 'status' },
       cell: ({ row }) => {
         const entry = row.original
-        const health = OUTBOX_HEALTH[entry.status]
+        // Waiting after a failed send is not the calm "Pending" of a new entry.
+        const retrying = entry.status === 'pending' && !!entry.last_error
+        const health = OUTBOX_HEALTH[retrying ? 'failed' : entry.status]
         return (
           <>
             <HealthStatus
               state={health.state}
               value={entry.status}
-              label={statusLabel(entry.status)}
+              label={
+                retrying
+                  ? t('notificationChannels.outbox.retrying', 'Not delivered, trying again')
+                  : statusLabel(entry.status)
+              }
               detail={
                 entry.status === 'dead'
                   ? t('notificationChannels.outbox.deadLetter', 'dead letter')

@@ -94,6 +94,9 @@ func (p *pvStore) Settle(_ context.Context, in retestdom.SettleInput) (retestdom
 	p.settled = append(p.settled, in)
 	return retestdom.SettleResult{Applied: true}, nil
 }
+func (p *pvStore) NetworkPath(context.Context, *retestdom.Retest) (retestdom.PathMatch, error) {
+	return retestdom.PathSame, nil
+}
 func (p *pvStore) RecordRequested(context.Context, *retestdom.Retest, vulnerability.ActivitySource) error {
 	return nil
 }

@@ -27,6 +27,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/openctemio/contract/outcome"
@@ -399,6 +400,24 @@ func (s *Service) keptNotRechecked(ctx context.Context, tenantID, commandID shar
 	return n
 }
 
+// assumedPathRepo is implemented by the postgres finding repository.
+type assumedPathRepo interface {
+	NoteAssumedPath(ctx context.Context, tenantID, commandID shared.ID, ids []shared.ID) error
+}
+
+// noteAssumedPath says on the timelines of the findings the run closed or
+// proposed that an unrecorded network path was taken as direct.
+func (s *Service) noteAssumedPath(ctx context.Context, tenantID, commandID shared.ID, out CoverageOutcome) {
+	repo, ok := s.findingRepo.(assumedPathRepo)
+	if !ok {
+		return
+	}
+	if err := repo.NoteAssumedPath(ctx, tenantID, commandID, slices.Concat(out.Resolved, out.Proposed)); err != nil {
+		s.logger.Warn("coverage auto-resolve: an assumed network path could not be noted",
+			"command_id", commandID.String(), "error", logger.SanitizeError(err))
+	}
+}
+
 // templateDriftRepo is implemented by the postgres finding repository.
 type templateDriftRepo interface {
 	TemplateDriftedFindings(ctx context.Context, tenantID shared.ID, ids []shared.ID, runDigest string) ([]shared.ID, error)
@@ -645,6 +664,7 @@ func (s *Service) EvaluateCommandCoverage(ctx context.Context, tenantID, command
 		metrics.FindingsCoverageAutoResolve.WithLabelValues(string(mode), "resolved").Add(float64(len(resolved)))
 		s.logger.Info("coverage auto-resolve: resolved findings", append(logArgs, "resolved", len(resolved), "proposed", len(out.Proposed))...)
 	}
+	s.noteAssumedPath(ctx, tenantID, commandID, out)
 	s.auditCoverageAutoResolve(ctx, tenantID, commandID, d.query, out, open)
 	s.recordCoverageReceipt(ctx, tenantID, commandID, d.query, out, false)
 	return out

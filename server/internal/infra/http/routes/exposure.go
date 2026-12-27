@@ -1,9 +1,11 @@
 package routes
 
 import (
+	"net/http"
 	"slices"
 	"time"
 
+	exposuresvc "github.com/openctemio/openctem/server/internal/app/exposure"
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/internal/infra/http/handler"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
@@ -12,6 +14,18 @@ import (
 
 // commentReactionsPerMinute caps reaction add/remove requests per user.
 const commentReactionsPerMinute = 60
+
+// leakedAccountRights tells the exposure register what the caller may do with
+// leaked accounts. It runs after the caller's permissions are known.
+func leakedAccountRights(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx := r.Context()
+		next.ServeHTTP(w, r.WithContext(exposuresvc.WithLeakedAccounts(ctx, exposuresvc.LeakedAccounts{
+			Read:  middleware.HasPermission(ctx, permission.CredentialsRead.String()),
+			Write: middleware.HasPermission(ctx, permission.CredentialsWrite.String()),
+		})))
+	})
+}
 
 // registerExposureRoutes registers exposure event management endpoints.
 // Exposures are tenant-scoped attack surface changes.
@@ -24,7 +38,7 @@ func registerExposureRoutes(
 ) {
 	// Build tenant middleware chain from JWT token.
 	// Append the module gate after tenant extraction so it can read the tenant.
-	tenantMiddlewares := append(buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware), moduleGate)
+	tenantMiddlewares := append(buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware), moduleGate, leakedAccountRights)
 
 	// Exposure routes - tenant from JWT token
 	router.Group("/api/v1/exposures", func(r Router) {
@@ -76,7 +90,7 @@ func registerExposureRoutes(
 // data scope. Writes stay the typed /exposures commands.
 func registerExposureItemRoutes(router Router, h *handler.ExposureHandler, authMiddleware Middleware, userSyncMiddleware Middleware, moduleGate Middleware) {
 	// The module gate runs after tenant extraction so it can read the tenant.
-	tenantMiddlewares := append(buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware), moduleGate)
+	tenantMiddlewares := append(buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware), moduleGate, leakedAccountRights)
 	router.Group("/api/v1/attack-surface/exposures", func(r Router) {
 		r.GET("/", h.ListItems, middleware.RequireAll(permission.FindingsRead, permission.ExposuresRead))
 		r.GET("/stats", h.ItemStats, middleware.RequireAll(permission.FindingsRead, permission.ExposuresRead))
@@ -663,6 +677,8 @@ func registerAICheckRoutes(router Router, h *handler.AICheckHandler, authMiddlew
 // - POST /api/v1/findings/ai-triage - Request AI triage for several findings, all or none
 // - POST /api/v1/findings/ai-triage/bulk - the same under its retired path
 // - DELETE /api/v1/findings/{id}/ai-triage/request - Take one's own request back
+// - GET /api/v1/findings/ai-triage/requests - One's own questions of the last 30 days
+// - PUT /api/v1/findings/{id}/ai-triage/look - Looked at an answer, the finding stays as it is
 // - DELETE /api/v1/findings/ai-triage/requests - Take all of one's own back
 // - DELETE /api/v1/findings/{id}/ai-triage/waiting - Cancel a waiting run (administrators)
 // - GET, PUT /api/v1/organization/settings/ai/queue - Figures and pause (administrators)
@@ -681,16 +697,20 @@ func registerAITriageRoutes(
 	// runs after tenant extraction so it can read the tenant.
 	tenantMiddlewares := append(buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware), moduleGate)
 
-	// AI triage routes - tenant from JWT token
+	// AI triage routes - tenant from JWT token. Whoever may open the finding reads
+	// what an AI wrote about it, as a colleague's comment.
 	router.Group("/api/v1/findings/{id}/ai-triage", func(r Router) {
 		// Get latest triage result (must be before /{triageId} to avoid conflicts)
-		r.GET("/", h.GetTriageResult, middleware.RequireAll(permission.FindingsRead, permission.AITriageRead))
+		r.GET("/", h.GetTriageResult, middleware.Require(permission.FindingsRead))
 
 		// Get triage history (must be before /{triageId} to avoid conflicts)
-		r.GET("/history", h.ListTriageHistory, middleware.RequireAll(permission.FindingsRead, permission.AITriageRead))
+		r.GET("/history", h.ListTriageHistory, middleware.Require(permission.FindingsRead))
 
 		// Get specific triage result by ID
-		r.GET("/{triageId}", h.GetTriageResultByID, middleware.RequireAll(permission.FindingsRead, permission.AITriageRead))
+		r.GET("/{triageId}", h.GetTriageResultByID, middleware.Require(permission.FindingsRead))
+
+		// A person looked at an answer and leaves the finding as it is.
+		r.PUT("/look", h.LookAtAnswer, middleware.Require(permission.FindingsWrite))
 
 		r.DELETE("/request", h.CancelRequest, middleware.RequireAll(permission.FindingsWrite, permission.AITriageTrigger))
 		r.DELETE("/waiting", h.CancelRun, middleware.RequireAdmin(), middleware.Require(permission.SettingsWrite))
@@ -701,6 +721,8 @@ func registerAITriageRoutes(
 		with(middleware.RequireAll(permission.FindingsWrite, permission.AITriageTrigger))...)
 	router.POST("/api/v1/findings/ai-triage", h.RequestBulkTriage,
 		with(middleware.RequireAll(permission.FindingsWrite, permission.FindingsBulkUpdate, permission.AITriageTrigger))...)
+	router.GET("/api/v1/findings/ai-triage/requests", h.ListOwnQuestions,
+		with(middleware.Require(permission.FindingsRead))...)
 	router.DELETE("/api/v1/findings/ai-triage/requests", h.CancelRequests,
 		with(middleware.RequireAll(permission.FindingsWrite, permission.AITriageTrigger))...)
 

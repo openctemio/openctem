@@ -1,6 +1,10 @@
 'use client'
 
-import { IntegrationHealth } from '@/features/integrations/components/integration-health'
+import {
+  ChannelHealth,
+  UndeliveredNote,
+  channelStatusGroup,
+} from '@/features/integrations/components/channel-delivery'
 import { ConnectionNote } from '@/features/integrations/components/connection-note'
 import { useCallback, useMemo, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
@@ -39,10 +43,7 @@ import {
   PageStack,
   SecretField,
 } from '@/features/shared'
-import {
-  IntegrationList,
-  integrationStatusGroup,
-} from '@/features/integrations/components/integration-list'
+import { IntegrationList } from '@/features/integrations/components/integration-list'
 import { useTranslation } from '@/context/i18n-provider'
 
 const META = (i: Integration, k: string): string => {
@@ -50,8 +51,13 @@ const META = (i: Integration, k: string): string => {
   return typeof v === 'string' ? v : ''
 }
 
-function StatusBadge({ status }: { status: string }) {
-  return <IntegrationHealth status={status} />
+function StatusBadge({ channel }: { channel: Integration }) {
+  return (
+    <div className="space-y-1">
+      <ChannelHealth channel={channel} />
+      <UndeliveredNote channel={channel} />
+    </div>
+  )
 }
 
 export default function SIEMIntegrationPage() {
@@ -181,7 +187,7 @@ export default function SIEMIntegrationPage() {
       // The row's state: a phone card shows it on its title line.
       meta: { kind: 'status' },
       header: t('siemIntegration.columns.status', 'Status'),
-      cell: ({ row }) => <StatusBadge status={row.original.status} />,
+      cell: ({ row }) => <StatusBadge channel={row.original} />,
     },
     {
       id: 'actions',
@@ -251,7 +257,7 @@ export default function SIEMIntegrationPage() {
           error={error}
           onRetry={() => void mutate()}
           errorTitle={t('siemIntegration.errorTitle', 'event forwarding')}
-          groupOf={(i) => integrationStatusGroup(i.status)}
+          groupOf={channelStatusGroup}
           empty={{
             icon: Shield,
             title: t('siemIntegration.empty.title', 'No event forwarding yet'),

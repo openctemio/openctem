@@ -22,6 +22,7 @@ import en_assets from './en/assets.json'
 import en_assetDetail from './en/assetDetail.json'
 import en_assetGroups from './en/assetGroups.json'
 import en_assetTimeline from './en/assetTimeline.json'
+import en_assistant from './en/assistant.json'
 import en_attackSurface from './en/attackSurface.json'
 import en_brand from './en/brand.json'
 import en_businessContext from './en/businessContext.json'
@@ -140,6 +141,7 @@ export const enNamespaces: Record<string, Dictionary> = {
   assetDetail: en_assetDetail,
   assetGroups: en_assetGroups,
   assetTimeline: en_assetTimeline,
+  assistant: en_assistant,
   attackSurface: en_attackSurface,
   brand: en_brand,
   businessContext: en_businessContext,

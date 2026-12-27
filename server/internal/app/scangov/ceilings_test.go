@@ -83,3 +83,36 @@ func TestSetMode_TierCeilingsFollowStrict(t *testing.T) {
 		t.Fatalf("an unchanged mode told the ledger: %v", rec.calls)
 	}
 }
+
+type leftStrict struct {
+	n     int
+	err   error
+	calls int
+}
+
+func (l *leftStrict) LeftStrict(context.Context, shared.ID) (int, error) {
+	l.calls++
+	return l.n, l.err
+}
+
+// Whoever leaves Strict reads how many scope exclusions stay waiting. The mode
+// is saved even when that cannot be read.
+func TestSetMode_LeavingStrictSaysWhatStaysWaiting(t *testing.T) {
+	r := newRig(t, scangov.ModeOff, nil)
+	left := &leftStrict{n: 3}
+	r.svc.SetScopeLeftovers(left)
+	set := func(m scangov.Mode, waiting, calls int) {
+		t.Helper()
+		v, err := r.svc.SetMode(context.Background(), r.tid, m, "x", auditapp.AuditContext{})
+		if err != nil || v.ExclusionsWaiting != waiting || left.calls != calls {
+			t.Fatalf("%s: %+v %v, asked %d times", m, v, err, left.calls)
+		}
+		r.modes.m = m // in force from now on
+	}
+	set(scangov.ModeStrict, 0, 0)
+	set(scangov.ModeOn, 3, 1)
+	set(scangov.ModeOff, 0, 1)
+	left.n, left.err = 0, errors.New("down")
+	set(scangov.ModeStrict, 0, 1)
+	set(scangov.ModeOff, 0, 2)
+}
