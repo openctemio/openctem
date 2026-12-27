@@ -265,6 +265,9 @@ and can decide a group of equal findings in one step.
 - **R61.** A check that waits for its hours says so and when it goes on by itself.
 - **R62.** A finding inside a check says whether it waits, is being worked on or is on hold and why. The link to the
   check is given only to who may open the check.
+  Whoever may read the finding sees this state; the link to the work only who may open it. It says whether
+  somebody has to act. While a check is to ask about a finding, the finding's page does not offer to ask AI
+  again: it leads to the check, or says that the AI has it.
 
 ## Acceptance scenarios
 
