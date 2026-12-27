@@ -122,11 +122,11 @@ export function FixSummary({ fix }: { fix: DescribedFix }) {
   return (
     <div className="space-y-4" data-slot="mcp-confirm-summary">
       <ul
-        className="flex flex-wrap gap-x-6 gap-y-2"
+        className="flex flex-wrap gap-x-3.5 gap-y-2"
         aria-label={t('mcp.confirm.fix.severities', 'Severities')}
       >
         {fix.severities.map((s) => (
-          <li key={s.severity} className="flex items-center gap-1.5 text-sm tabular-nums">
+          <li key={s.severity} className="flex items-center gap-1 text-sm tabular-nums">
             {s.count} <SeverityBadge severity={s.severity} />
           </li>
         ))}

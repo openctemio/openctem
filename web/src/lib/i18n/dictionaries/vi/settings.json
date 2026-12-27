@@ -754,7 +754,7 @@
   "settings.desc.branch-status": "Khi nào phát hiện trên một nhánh hiện là chưa quét kể từ ngày nào.",
   "settings.desc.capabilities": "Phân loại năng lực dùng để khớp công cụ.",
   "settings.desc.ci-pipelines": "Pipeline CI/CD nào được gửi kết quả và điều gì làm pipeline thất bại.",
-  "settings.desc.connected-apps": "Các ứng dụng AI bạn đã cho phép đọc dữ liệu của bạn.",
+  "settings.desc.connected-apps": "Các ứng dụng AI bạn cho phép làm việc với dữ liệu của bạn.",
   "settings.desc.content": "Quy tắc, mẫu và các gói đã ký khác: cài đặt, cập nhật và phê duyệt.",
   "settings.desc.detectionRules": "Quy tắc nhận diện công nghệ và tìm bí mật bị lộ trong kết quả quét.",
   "settings.desc.emerging-threats": "Khi nào và bằng cách nào các CVE mới hoặc mới bị khai thác sẽ cảnh báo bạn.",

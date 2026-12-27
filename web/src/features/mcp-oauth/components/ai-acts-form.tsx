@@ -13,7 +13,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { Switch } from '@/components/ui/switch'
 import { useTranslation } from '@/context/i18n-provider'
 import { PAGE_TITLE_ID } from '@/features/shared/components/page-header'
 import { SettingsSaveBar } from '@/features/shared/components/settings-save-bar'
@@ -163,10 +162,18 @@ export function AIActsForm({ acts, canEdit }: { acts: AIActs; canEdit: boolean }
     }
   }
 
-  const wayText: Record<ActWay, string> = {
-    run: t('mcp.acts.way.run', 'At once'),
-    ask: t('mcp.acts.way.ask', 'Asks first'),
-    never: t('mcp.acts.way.never', 'Not through AI'),
+  const wayText = (g: ActGroup, way: ActWay): string => {
+    switch (way) {
+      case 'run':
+        return t('mcp.acts.way.run', 'At once')
+      case 'never':
+        return t('mcp.acts.way.never', 'Not allowed')
+      case 'ask':
+        // No setting switches the question off for this kind.
+        return g.allowed.includes('run')
+          ? t('mcp.acts.way.ask', 'Asks first')
+          : t('mcp.acts.way.alwaysAsk', 'Always asks')
+    }
   }
   const list = (reads: boolean) => (
     <ul className="divide-y">
@@ -174,6 +181,7 @@ export function AIActsForm({ acts, canEdit }: { acts: AIActs; canEdit: boolean }
         .filter((g) => g.reads === reads)
         .map((g) => {
           const { name, hint } = groupText(g.group)
+          const way = sets[g.group] ?? g.by_mode[mode]
           return (
             <li
               key={g.group}
@@ -183,9 +191,11 @@ export function AIActsForm({ acts, canEdit }: { acts: AIActs; canEdit: boolean }
                 <p className="text-body font-medium">{name}</p>
                 {hint && <p className="text-muted-foreground text-cap">{hint}</p>}
               </div>
-              {g.reads || g.allowed.includes('run') ? (
+              {g.allowed.length < 2 ? (
+                <p className="text-body sm:w-44">{wayText(g, way)}</p>
+              ) : (
                 <Select
-                  value={sets[g.group] ?? g.by_mode[mode]}
+                  value={way}
                   onValueChange={(v) => choose(g, v as ActWay)}
                   disabled={!canEdit || saving}
                 >
@@ -195,27 +205,11 @@ export function AIActsForm({ acts, canEdit }: { acts: AIActs; canEdit: boolean }
                   <SelectContent>
                     {g.allowed.map((w) => (
                       <SelectItem key={w} value={w}>
-                        {wayText[w]}
+                        {wayText(g, w)}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
-              ) : (
-                // No setting switches the question off: only whether AI may
-                // do it at all is left to choose.
-                <label className="flex min-h-9 items-center justify-between gap-3 sm:justify-end">
-                  <span className="text-body">
-                    {(sets[g.group] ?? g.by_mode[mode]) === 'never'
-                      ? wayText.never
-                      : t('mcp.acts.way.alwaysAsk', 'Always asks')}
-                  </span>
-                  <Switch
-                    aria-label={name}
-                    checked={(sets[g.group] ?? g.by_mode[mode]) !== 'never'}
-                    disabled={!canEdit || saving}
-                    onCheckedChange={(on) => choose(g, on ? 'ask' : 'never')}
-                  />
-                </label>
               )}
             </li>
           )

@@ -3,6 +3,7 @@ import { join } from 'node:path'
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { I18nProvider } from '@/context/i18n-provider'
 
 import type { AIActs } from '../api/ai-acts'
@@ -59,7 +60,7 @@ describe('When AI has to ask', () => {
     expect(screen.getByRole('combobox', { name: 'Comment' })).toHaveTextContent('Asks first')
     expect(screen.getByRole('combobox', { name: /Findings/ })).toHaveTextContent('At once')
     // A kind this page has no words for is still there to be set.
-    expect(screen.getByRole('switch', { name: 'a new kind' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'a new kind' })).toBeInTheDocument()
   })
 
   it('cannot be changed by somebody who may only look', () => {
@@ -81,18 +82,28 @@ describe('When AI has to ask', () => {
     ],
   }
 
-  it('says "Always asks" where no setting can switch the question off', async () => {
+  it('offers "Always asks" and "Not allowed" where no setting ends the question', async () => {
     show(asks)
     fireEvent.click(screen.getByRole('button', { name: /Kinds of work/ }))
-    expect(screen.queryByRole('combobox')).toBeNull()
-    expect(screen.getByText('Always asks')).toBeInTheDocument()
-    // It can still be kept from AI altogether.
-    fireEvent.click(screen.getByRole('switch', { name: 'Report fixes' }))
-    expect(screen.getByText('Not through AI')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /^Save/ }))
+    const select = screen.getByRole('combobox', { name: 'Report fixes' })
+    expect(select).toHaveTextContent('Always asks')
+    await userEvent.click(select)
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'Always asks',
+      'Not allowed',
+    ])
+    await userEvent.click(screen.getByRole('option', { name: 'Not allowed' }))
+    await userEvent.click(screen.getByRole('button', { name: /^Save/ }))
     await waitFor(() =>
       expect(update).toHaveBeenCalledWith({ mode: 'normal', groups: { fix: 'never' } })
     )
+  })
+
+  it('has no select where nothing can be chosen', () => {
+    show({ ...asks, groups: [{ ...asks.groups[0], allowed: ['ask'] }] })
+    fireEvent.click(screen.getByRole('button', { name: /Kinds of work/ }))
+    expect(screen.queryByRole('combobox')).toBeNull()
+    expect(screen.getByText('Always asks')).toBeInTheDocument()
   })
 
   it.each(['en', 'vi'])('has words for every kind of work (%s)', (locale) => {

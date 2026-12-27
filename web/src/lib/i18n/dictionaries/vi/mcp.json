@@ -49,7 +49,7 @@
   "mcp.acts.title": "Khi nào AI phải hỏi",
   "mcp.acts.way.alwaysAsk": "Luôn hỏi",
   "mcp.acts.way.ask": "Phải xác nhận",
-  "mcp.acts.way.never": "Không qua AI",
+  "mcp.acts.way.never": "Không cho phép",
   "mcp.acts.way.run": "Làm luôn",
   "mcp.client.publishedBy": "Phát hành bởi {host}",
   "mcp.client.publishedByProvider": "Phát hành bởi nhà cung cấp",

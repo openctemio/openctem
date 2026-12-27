@@ -49,7 +49,7 @@
   "mcp.acts.title": "When AI has to ask",
   "mcp.acts.way.alwaysAsk": "Always asks",
   "mcp.acts.way.ask": "Asks first",
-  "mcp.acts.way.never": "Not through AI",
+  "mcp.acts.way.never": "Not allowed",
   "mcp.acts.way.run": "At once",
   "mcp.client.publishedBy": "Published by {host}",
   "mcp.client.publishedByProvider": "Published by its provider",

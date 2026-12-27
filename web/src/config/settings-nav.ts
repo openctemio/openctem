@@ -188,7 +188,7 @@ const coreSettingsNav: SettingsNavGroup[] = [
       {
         id: 'connected-apps',
         title: 'Connected applications',
-        description: 'AI applications you allowed to read your data.',
+        description: 'AI applications you let work with your data.',
         url: '/settings/me/connected-apps',
         icon: Bot,
         keywords: ['mcp', 'oauth', 'ai', 'assistant', 'claude', 'disconnect'],

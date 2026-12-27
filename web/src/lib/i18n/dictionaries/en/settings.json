@@ -754,7 +754,7 @@
   "settings.desc.branch-status": "When a branch's finding state reads not scanned since.",
   "settings.desc.capabilities": "The capability taxonomy that tools are matched on.",
   "settings.desc.ci-pipelines": "Which CI/CD pipelines may send results, and what fails them.",
-  "settings.desc.connected-apps": "AI applications you allowed to read your data.",
+  "settings.desc.connected-apps": "AI applications you let work with your data.",
   "settings.desc.content": "Signed rules, templates and other packages: install, update and approve.",
   "settings.desc.detectionRules": "Rules that name technologies and find exposed secrets in scan results.",
   "settings.desc.emerging-threats": "When new or newly exploited CVEs alert you, and how.",

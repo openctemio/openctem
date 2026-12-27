@@ -582,6 +582,13 @@ func TestMCP_APersonDecidesWhenAnApplicationAsks(t *testing.T) {
 	}
 	request := r.one(`SELECT id::text FROM finding_status_approvals WHERE finding_id = $1 AND status = 'pending'`, r.findingIn)
 
+	// Somebody of another organization, with the id of this one.
+	foreign := r.person(r.tenantB, r.slugB, "admin", workScopes...)
+	for _, method := range []string{http.MethodPost, http.MethodDelete} {
+		if code := set(foreign.web, method); code != http.StatusNotFound {
+			t.Errorf("another organization, %s: %d", method, code)
+		}
+	}
 	// Somebody else, also an administrator, and the application itself.
 	if code := set(other.web, http.MethodPost); code != http.StatusNotFound {
 		t.Errorf("an administrator changed it: %d", code)
