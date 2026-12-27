@@ -86,7 +86,7 @@ second call does it again); all `destructiveHint: false, openWorldHint: false`.
 | `add_finding_comment` (write) | `findings:comment` | a comment, after the person confirms it ([RFC-062 §10](../rfcs/RFC-062-mcp-authorization.md)) |
 | `draft_pentest_finding` (proposal) | `pentest:findings:write` | a pentest finding saved as a draft in a campaign the person may add to; another campaign member confirms it ([RFC-062 §10a](../rfcs/RFC-062-mcp-authorization.md)) |
 | `get_guide` (`name`) | none | the guides (the skills below), or one whole guide; text built into the server, the same for every organization |
-| `about_connection` | none | the organization's and the person's name, how the connection signed in, the server version; no e-mail address, no ids, never another organization |
+| `about_connection` | none | the organization's and the person's name, how the connection signed in, whose data it reads ([fields](#what-about_connection-says)), the server version; no e-mail address, no ids, never another organization |
 | `propose_finding_status` (proposal) | `findings:write` or `findings:request` | a false-positive or accepted-risk request in the person's name, which another person decides ([RFC-062 §10a](../rfcs/RFC-062-mcp-authorization.md)) |
 
 Tools that took `id` take `campaign_id` or `finding_id` like the others; `id`
@@ -202,6 +202,27 @@ add one `scope_notice` line:
   organization's total;
 - no notice when the connection reads all organization data, or the scope
   covers every asset.
+
+### What about_connection says
+
+These fields are for a program; `scope_notice` stays for the reader. They
+stand beside `untrusted_data`, because the server wrote them. A field that is
+missing means "unknown", never "everything".
+
+| Field | Values | When |
+|---|---|---|
+| `sign_in` | `application`, `api_key`, `session` | always |
+| `sign_in_flow` | `browser`, or `device` for a code the person typed in on another device | only for an application |
+| `data_scope` | `all_organization`: the reads are not narrowed to groups; `own_groups`: only the assets that groups of the person or scope rules grant | left out when the role could not be read |
+| `visible_assets` | how many assets the connection sees, counted as the caller; never the organization's total | only with `assets:read`, and when the count succeeded |
+
+`data_scope` follows the rule of the reads. An application is
+`all_organization` only when its person allowed that and still holds a
+full-data role. An API key is always `own_groups`, also for an administrator.
+A session is `all_organization` for an administrator or a full-data role.
+
+`visible_assets: 0` does not mean "no findings": findings assigned to the
+person still show.
 
 ### Pentest tools
 
