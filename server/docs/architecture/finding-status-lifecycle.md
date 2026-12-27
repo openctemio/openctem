@@ -179,7 +179,8 @@ they could not see before.
   one sentence for all these cases.
 - An empty place is filled by the first decision of a person who holds `findings:verify`: confirming, asking for or making a false
   positive, an accepted risk or a duplicate, accepting or refusing the answer of an AI, accepting or rejecting a fix, "Keep open".
-  Asking an AI fills nothing; `reviewer_ai` names the person whose AI works on the finding now.
+  What an application or API key decides by a standing permission is its person's decision and fills nothing, because nobody looked; a
+  press by the person does. Asking an AI fills nothing; `reviewer_ai` names the person whose AI works on the finding now.
 - `able: false` marks a reviewer who left or may no longer verify; on the single finding also one who can no longer open it. Their
   place is free to take.
 - Pentest findings have their tester and reviewer in the campaign and take none here.

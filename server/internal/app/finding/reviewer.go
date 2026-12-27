@@ -12,6 +12,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/notification"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	tenantdom "github.com/openctemio/openctem/server/pkg/domain/tenant"
+	"github.com/openctemio/openctem/server/pkg/domain/vialabel"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -462,12 +463,30 @@ func (s *VulnerabilityService) tellReviewer(ctx context.Context, c ReviewerChang
 func (s *VulnerabilityService) firstDecision(ctx context.Context, tenantID shared.ID, actorID string, findings []*vulnerability.Finding) {
 	repo, ok := s.findingRepo.(reviewerRepo)
 	by := person(actorID)
-	if !ok || by == nil || by.IsZero() || len(findings) == 0 {
+	if !ok || by == nil || by.IsZero() || len(findings) == 0 || !personLooked(ctx) {
 		return
 	}
 	if err := s.fillReviewer(ctx, repo, tenantID, *by, findings); err != nil {
 		s.logger.Warn("reviewer: first decision not kept", "count", len(findings), "error", logger.SanitizeError(err))
 	}
+}
+
+type withoutAskingKey struct{}
+
+// WithoutAsking marks changes an application makes by its person's standing
+// permission, without a press for these findings. They are the person's
+// decisions, but nobody looked, so they fill no reviewer's place.
+func WithoutAsking(ctx context.Context) context.Context {
+	return context.WithValue(ctx, withoutAskingKey{}, true)
+}
+
+// personLooked reports whether a person decided about these findings: in the
+// console, or by a press for what their application prepared. An API key acts
+// by itself too.
+func personLooked(ctx context.Context) bool {
+	unasked, _ := ctx.Value(withoutAskingKey{}).(bool)
+	l, _ := vialabel.From(ctx)
+	return !unasked && l.Kind != vialabel.KindAPIKey
 }
 
 func (s *VulnerabilityService) fillReviewer(ctx context.Context, repo reviewerRepo, tenantID, by shared.ID, findings []*vulnerability.Finding) error {

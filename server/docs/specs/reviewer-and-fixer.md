@@ -27,6 +27,8 @@ exactly that.
   asked for or made; the answer of an AI accepted or refused; fix accepted or rejected; "Keep open". Starting work, reporting a
   fix, a comment, a new severity or a
   look at an AI answer is none. Nothing the platform does by itself fills it.
+  Neither does what a person's application or API key decides by a standing permission: it is the person's decision (R17), but
+  nobody looked at this finding. A press by the person for this finding counts as looking, and fills it.
 - **R6.** A reviewer who is also the fixer is allowed. The rule about checking one's own fix stays as it is
   ([fix-verified-by-another-person.md](fix-verified-by-another-person.md)).
 - **R7.** A pentest finding has its tester and reviewer in the campaign. It gets no second pair: setting a reviewer is refused
@@ -108,6 +110,8 @@ exactly that.
 10. **AI of a person** (R5, R10, R11): A holds `findings:verify` and asks the AI about 13,000 free findings: all stay free, those it
     works on show "AI of A", and B can take any of them. A accepts one answer: A is the reviewer of that finding only. An outside
     agent of A comments on a finding: still free; A confirms the finding: A is the reviewer. An automation asks: nobody.
+    A's application confirms by a standing permission: A triaged, through the application, and the place is free. A presses for the
+    change it prepared: A is the reviewer.
 11. **An agent asks what to check** (R12): through MCP, `reviewer: me, turn: check` gives the rows of the web list with the same
     filter,
     and nothing the person cannot open.
