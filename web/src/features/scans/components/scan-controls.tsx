@@ -26,7 +26,7 @@ import { ScheduleOnConfirm } from './schedule-on-confirm'
  * - Run now: any enabled scan, paused or not (pausing turns the schedule
  *   off; it does not stop a person running the scan). Needs scans:write and
  *   scans:execute, as the API does.
- * - Schedule on / off: only a scan with a schedule. A manual scan has no
+ * - Turn schedule on / off: only a scan with a schedule. A manual scan has no
  *   schedule to switch.
  * - Enable: a disabled scan, which runs for nobody.
  * - A managed scan (a platform policy owns it) has none of them.
@@ -147,7 +147,7 @@ export function useScanControls(
           ) : (
             <Play className="h-4 w-4" />
           )}
-          {on ? t('scans.state.scheduleOff') : t('scans.state.scheduleOn')}
+          {on ? t('scans.controls.turnScheduleOff') : t('scans.controls.turnScheduleOn')}
         </Button>
       </Can>
     ) : null,

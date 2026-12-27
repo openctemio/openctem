@@ -28,6 +28,7 @@ type AssetGroupHandler struct {
 	validator    *validator.Validator
 	logger       *logger.Logger
 	auditService *auditapp.AuditService
+	lastScans    AssetLastScanReader
 }
 
 // SetAuditService wires the audit log for rule changes that widen a group and
@@ -154,6 +155,8 @@ type GroupAssetResponse struct {
 	RiskScore    int    `json:"risk_score"`
 	FindingCount int    `json:"finding_count"`
 	LastSeen     string `json:"last_seen"`
+	// LastScan is when a scan last reached the asset (see AssetResponse).
+	LastScan *AssetLastScan `json:"last_scan,omitempty"`
 	// Source says how the asset joined the group: rule, manual or paste.
 	Source  string    `json:"source,omitempty" enums:"rule,manual,paste"`
 	AddedAt time.Time `json:"added_at,omitzero"`
@@ -192,6 +195,52 @@ func toAssetGroupResponse(g *assetgroup.AssetGroup) AssetGroupResponse {
 		CreatedAt:       g.CreatedAt(),
 		UpdatedAt:       g.UpdatedAt(),
 	}
+}
+
+// NeverScannedResponse is how many assets no scan reached yet.
+type NeverScannedResponse struct {
+	// Counts is by the id of the asset group or business unit, over the
+	// assets the caller may see. One without such an asset is left out.
+	Counts map[string]int `json:"counts"`
+}
+
+func writeNeverScanned(w http.ResponseWriter, counts map[shared.ID]int) {
+	resp := NeverScannedResponse{Counts: make(map[string]int, len(counts))}
+	for id, n := range counts {
+		resp.Counts[id.String()] = n
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+// GetNeverScanned handles GET /api/v1/asset-groups/never-scanned. It is a
+// request of its own because it looks at every member: the list does not wait.
+// @Summary      Count assets never scanned per group
+// @Description  How many of each group's assets no scan reached yet, over the assets the caller may see. It tells a risk score of 0 that a scan found from one nobody looked at.
+// @Tags         Asset Groups
+// @Produce      json
+// @Param        id  query  string  false  "Only this group"
+// @Success      200  {object}  NeverScannedResponse
+// @Failure      400  {object}  apierror.Error
+// @Failure      401  {object}  apierror.Error
+// @Failure      500  {object}  apierror.Error
+// @Security     BearerAuth
+// @Router       /asset-groups/never-scanned [get]
+func (h *AssetGroupHandler) GetNeverScanned(w http.ResponseWriter, r *http.Request) {
+	var ids []shared.ID
+	if raw := r.URL.Query().Get("id"); raw != "" {
+		id, err := shared.IDFromString(raw)
+		if err != nil {
+			apierror.BadRequest("invalid group id").WriteJSON(w)
+			return
+		}
+		ids = append(ids, id)
+	}
+	counts, err := h.service.NeverScanned(r.Context(), middleware.MustGetTenantID(r.Context()), ids...)
+	if err != nil {
+		h.handleServiceError(w, err)
+		return
+	}
+	writeNeverScanned(w, counts)
 }
 
 func toGroupAssetResponse(a *assetgroup.GroupAsset) GroupAssetResponse {
@@ -605,6 +654,14 @@ func (h *AssetGroupHandler) GetAssets(w http.ResponseWriter, r *http.Request) {
 	assets := make([]GroupAssetResponse, len(result.Data))
 	for i, a := range result.Data {
 		assets[i] = toGroupAssetResponse(a)
+	}
+	assetIDs := make([]string, len(assets))
+	for i := range assets {
+		assetIDs[i] = assets[i].ID
+	}
+	scans := readLastScans(r.Context(), h.lastScans, middleware.MustGetTenantID(r.Context()), assetIDs, h.logger.Warn)
+	for i := range assets {
+		assets[i].LastScan = scans[assets[i].ID]
 	}
 
 	w.Header().Set("Content-Type", "application/json")

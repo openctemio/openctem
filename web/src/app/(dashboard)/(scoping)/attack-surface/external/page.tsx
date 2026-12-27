@@ -11,6 +11,7 @@
  * coverage card.
  */
 
+import { assetRiskScan } from '@/features/shared/lib/risk-scan'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { ColumnDef } from '@tanstack/react-table'
@@ -68,7 +69,11 @@ import {
 import { useAssetEdit } from '@/features/assets/hooks/use-asset-edit'
 import { fetchAllAssets } from '@/features/assets/hooks/use-assets'
 import { ipAddresses } from '@/features/assets/lib/service-facts'
-import { propertyValue } from '@/features/asset-types/lib/property-schema'
+import {
+  IP_ADDRESSES_KEY,
+  propertyStrings,
+  propertyValue,
+} from '@/features/asset-types/lib/property-schema'
 import type { AssetMetadata } from '@/features/assets/types'
 import { toastIfDuplicateAsset } from '@/features/assets/lib/duplicate-asset'
 import {
@@ -177,7 +182,8 @@ interface FormState {
   name: string
   type: (typeof CREATE_TYPES)[number]
   parentDomain: string
-  ipAddress: string
+  /** Every stored address, comma-separated: a saved list replaces the stored one. */
+  ipAddresses: string
   port: string
   notes: string
 }
@@ -186,14 +192,14 @@ const EMPTY_FORM: FormState = {
   name: '',
   type: 'subdomain',
   parentDomain: '',
-  ipAddress: '',
+  ipAddresses: '',
   port: '',
   notes: '',
 }
 
 /** The fields of the form that are properties of the asset. */
 const PROPERTY_FIELDS = [
-  ['ipAddress', 'ip_addresses'],
+  ['ipAddresses', IP_ADDRESSES_KEY],
   ['port', 'port'],
   ['parentDomain', 'parent_domain'],
 ] as const
@@ -208,7 +214,7 @@ function formOf(a: Asset): FormState {
       ? (a.type as FormState['type'])
       : 'subdomain',
     parentDomain: typeof parentDomain === 'string' ? parentDomain : '',
-    ipAddress: ipOf(a) || '',
+    ipAddresses: propertyStrings(a.metadata, IP_ADDRESSES_KEY).join(', '),
     port: port != null ? String(port) : '',
     notes: a.description || '',
   }
@@ -364,8 +370,12 @@ export default function ExternalSurfacePage() {
   const [scanCandidates, setScanCandidates] = useState<ScanCandidate[]>([])
   const [scanDialogOpen, setScanDialogOpen] = useState(false)
 
+  const addresses = formData.ipAddresses
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
   const metadataFromForm = (): AssetMetadata => ({
-    ...(formData.ipAddress ? { ip_addresses: [formData.ipAddress] } : {}),
+    ...(addresses.length > 0 ? { ip_addresses: addresses } : {}),
     ...(formData.port ? { port: Number(formData.port) } : {}),
     ...(formData.parentDomain ? { parent_domain: formData.parentDomain } : {}),
   })
@@ -610,7 +620,13 @@ export default function ExternalSurfacePage() {
         meta: { kind: 'risk' },
         header: t('attackSurface.external.col.risk', 'Risk'),
         enableSorting: false,
-        cell: ({ row }) => <RiskScoreBadge score={row.original.riskScore} size="sm" />,
+        cell: ({ row }) => (
+          <RiskScoreBadge
+            score={row.original.riskScore}
+            scan={assetRiskScan(row.original)}
+            size="sm"
+          />
+        ),
       },
       {
         id: 'findings',
@@ -849,12 +865,12 @@ export default function ExternalSurfacePage() {
           />
         </div>
         <div className="space-y-2">
-          <Label htmlFor="ext-ip">{t('attackSurface.external.form.ip', 'IP address')}</Label>
+          <Label htmlFor="ext-ip">{t('attackSurface.external.form.ip', 'IP addresses')}</Label>
           <Input
             id="ext-ip"
-            placeholder="203.0.113.10"
-            value={formData.ipAddress}
-            onChange={(e) => setFormData({ ...formData, ipAddress: e.target.value })}
+            placeholder="203.0.113.10, 203.0.113.11"
+            value={formData.ipAddresses}
+            onChange={(e) => setFormData({ ...formData, ipAddresses: e.target.value })}
           />
         </div>
         <div className="space-y-2">
