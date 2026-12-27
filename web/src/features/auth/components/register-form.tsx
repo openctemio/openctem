@@ -16,7 +16,7 @@ import {
   isSignupNotAvailable,
 } from '@/features/auth/lib/signup-outcome'
 import { useTranslation } from '@/context/i18n-provider'
-import { useEffect, useMemo, useState, useTransition } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -25,7 +25,7 @@ import { toast } from 'sonner'
 
 import { cn } from '@/lib/utils'
 import { TextLink } from '@/components/ui/text-link'
-import { Button } from '@/components/ui/button'
+import { EntrySubmit } from '@/components/entry'
 import {
   Form,
   FormControl,
@@ -50,6 +50,8 @@ import { isHttpsUrl } from '@/lib/redirect'
 import { useAuthProviders } from '../api/use-auth-providers'
 import { invitationTokenFromReturnTo } from '../lib/self-register'
 import { identityProviderLabel } from '@/lib/identity-provider-label'
+import { useAttempt } from '../hooks/use-attempt'
+import { useTypedEarly } from '../hooks/use-typed-early'
 import { useRetryCountdown } from '../hooks/use-retry-countdown'
 
 // ============================================
@@ -87,7 +89,7 @@ export function RegisterForm({
   showSocialLogin = true,
   ...props
 }: RegisterFormProps) {
-  const [isPending, startTransition] = useTransition()
+  const { sending, attempt, whenIdle } = useAttempt()
   const [loadingProvider, setLoadingProvider] = useState<SocialProvider | null>(null)
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -143,6 +145,12 @@ export function RegisterForm({
     },
   })
 
+  // Typed or filled by a password manager before the page was live.
+  const formRef = useTypedEarly((el) => {
+    if (el.name in form.getValues())
+      form.setValue(el.name as keyof RegisterInput, el.value, { shouldDirty: true })
+  })
+
   /**
    * Handle form submission for local auth
    */
@@ -158,7 +166,7 @@ export function RegisterForm({
       toast.error(t('auth.captcha.required', 'Complete the security check first.'))
       return
     }
-    startTransition(async () => {
+    attempt(async () => {
       const result = await registerAction({
         email: data.email,
         password: data.password,
@@ -187,14 +195,17 @@ export function RegisterForm({
             ? `/login?returnTo=${encodeURIComponent(returnTo)}&email=${encodeURIComponent(data.email)}&registered=1`
             : redirectTo
         )
+        return 'leaving'
       } else if (isSignupNotAvailable(result.code)) {
         // The sign-up policy refused: the one "not set up" page.
         router.push(NOT_SET_UP_PATH)
+        return 'leaving'
       } else if (result.code === SSO_REQUIRED) {
         // The organization that owns this domain requires its SSO: email-first
         // sign-in sends the person to it.
         toast.info(t('auth.register.ssoRequired'))
         router.push(`/login?email=${encodeURIComponent(data.email)}`)
+        return 'leaving'
       } else if (result.code === 'RATE_LIMIT_EXCEEDED' && result.retryAfter) {
         // Too many tries: the button waits for the time the server named.
         retryCountdown.start(result.retryAfter)
@@ -229,7 +240,7 @@ export function RegisterForm({
     }
   }
 
-  const isLoading = isPending || loadingProvider !== null
+  const isLoading = sending || loadingProvider !== null
   const waiting = retryCountdown.secondsLeft > 0
 
   // Vietnamese writes the family name first (Họ, then Tên): the fields follow
@@ -246,7 +257,7 @@ export function RegisterForm({
             <Input
               placeholder={t('auth.register.firstNamePlaceholder', 'John')}
               autoComplete="given-name"
-              disabled={isLoading}
+              readOnly={isLoading}
               {...field}
             />
           </FormControl>
@@ -267,7 +278,7 @@ export function RegisterForm({
             <Input
               placeholder={t('auth.register.lastNamePlaceholder', 'Doe')}
               autoComplete="family-name"
-              disabled={isLoading}
+              readOnly={isLoading}
               {...field}
             />
           </FormControl>
@@ -282,8 +293,10 @@ export function RegisterForm({
   return (
     <Form {...form}>
       <form
+        ref={formRef}
         method="post"
-        onSubmit={form.handleSubmit(onSubmit)}
+        onSubmit={whenIdle(form.handleSubmit(onSubmit))}
+        aria-busy={sending || undefined}
         className={cn('flex flex-col gap-3.5', className)}
         noValidate
         {...props}
@@ -303,9 +316,8 @@ export function RegisterForm({
                   placeholder="name@example.com"
                   type="email"
                   autoComplete="email"
-                  disabled={isLoading}
                   // An invitation is bound to its address: shown, not editable.
-                  readOnly={invitedEmail}
+                  readOnly={isLoading || invitedEmail}
                   {...field}
                 />
               </FormControl>
@@ -334,7 +346,7 @@ export function RegisterForm({
                   placeholder={t('auth.register.passwordPlaceholder', 'Create a password')}
                   autoComplete="new-password"
                   choosing
-                  disabled={isLoading}
+                  readOnly={isLoading}
                   {...field}
                 />
               </FormControl>
@@ -355,7 +367,7 @@ export function RegisterForm({
                 <PasswordInput
                   placeholder={t('auth.register.confirmPlaceholder', 'Confirm your password')}
                   autoComplete="new-password"
-                  disabled={isLoading}
+                  readOnly={isLoading}
                   {...field}
                 />
               </FormControl>
@@ -373,14 +385,14 @@ export function RegisterForm({
         )}
 
         {/* Submit Button */}
-        <Button variant="signal" disabled={isLoading || waiting} type="submit">
-          {isPending ? <Loader2 aria-hidden className="size-4 animate-spin" /> : null}
+        <EntrySubmit disabled={isLoading || waiting}>
+          {sending ? <Loader2 aria-hidden className="size-4 animate-spin" /> : null}
           {waiting
             ? t('auth.register.retryIn', 'Try again in {seconds} s', {
                 seconds: retryCountdown.secondsLeft,
               })
             : t('auth.register.submit', 'Create account')}
-        </Button>
+        </EntrySubmit>
 
         {/* Social sign-up after the form, as on sign-in; the block keeps its
             place while the providers answer loads. */}

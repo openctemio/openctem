@@ -3537,6 +3537,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		s.AITriage.SetAnswers(postgres.NewAIAnswers(&postgres.DB{DB: deps.DB}))
 		checks := postgres.NewAIChecks(&postgres.DB{DB: deps.DB})
 		evidence := aievidence.NewService(repos.FindingEvidence, repos.TenantAISettings)
+		s.AITriage.SetDataFlows(repos.DataFlow)
 		s.AITriage.SetCheckQuestions(checks, checkEvidence{allowed: evidence, evidence: evidence, parameter: checks})
 		s.AIChecks = aicheckapp.NewEngine(checks, requesterRights, checkQuestions{s.AITriage}, checkQuestions{s.AITriage}, log)
 		s.AIChecks.SetGroups(checks)

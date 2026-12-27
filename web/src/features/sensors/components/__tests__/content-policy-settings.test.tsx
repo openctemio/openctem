@@ -121,7 +121,7 @@ describe('ContentPolicySettings', () => {
   it('draws two framed sections and no Save button until something changes', async () => {
     perms.granted.add('sensors:write')
     render(<ContentPolicySettings />)
-    expect(screen.getByRole('heading', { level: 1, name: 'Scanner content' })).toBeVisible()
+    expect(screen.getByRole('heading', { level: 1, name: 'Content freshness' })).toBeVisible()
     const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
     expect(headings).toEqual(['Refresh schedule', 'Content'])
     expect(screen.queryByRole('button', { name: /save changes/i })).toBeNull()
@@ -149,12 +149,12 @@ describe('ContentPolicySettings', () => {
     api.data = undefined
     api.isLoading = true
     const { unmount } = render(<ContentPolicySettings />)
-    expect(screen.getByLabelText('Loading Scanner content')).toBeInTheDocument()
+    expect(screen.getByLabelText('Loading Content freshness')).toBeInTheDocument()
     unmount()
     api.isLoading = false
     api.error = new Error('down')
     render(<ContentPolicySettings />)
-    expect(screen.getByText("Couldn't load Scanner content")).toBeInTheDocument()
+    expect(screen.getByText("Couldn't load Content freshness")).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
     expect(api.mutate).toHaveBeenCalled()
   })

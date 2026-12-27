@@ -2195,7 +2195,7 @@
   "admin.pendingPromotions.withdrawTitle": "Withdraw the request?",
   "admin.pendingPromotions.withdrawn": "Request withdrawn",
   "admin.pendingSsoChangesNotice.expires": "(expires {date})",
-  "admin.pendingSsoChangesNotice.theseChangesDoNotTake": "These changes do not take effect until an owner of the organization approves them under Settings › Sign-in and oversight › Sign-in › Joining › SSO changes.",
+  "admin.pendingSsoChangesNotice.theseChangesDoNotTake": "These changes do not take effect until an owner of the organization approves them under Settings › Sign-in and security › Sign-in › Joining › SSO changes.",
   "admin.pendingSsoChangesNotice.waitingForAnOwnerS": "Waiting for an owner's approval",
   "admin.platformDefault.notEnforced": "Not enforced yet",
   "admin.platformDefault.notEnforcedHint": "Saved only: nothing reads this setting yet. Shared sensors scan public targets only until instance scan zones and their signed ranges are available.",

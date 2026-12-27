@@ -278,16 +278,12 @@ func (m *mockAssetGroupRepo) Create(_ context.Context, g *assetgroup.AssetGroup)
 	return nil
 }
 
-func (m *mockAssetGroupRepo) GetByID(_ context.Context, id shared.ID) (*assetgroup.AssetGroup, error) {
+func (m *mockAssetGroupRepo) GetByTenantAndID(_ context.Context, tenantID, id shared.ID) (*assetgroup.AssetGroup, error) {
 	g, ok := m.groups[id.String()]
-	if !ok {
+	if !ok || g.TenantID() != tenantID {
 		return nil, shared.ErrNotFound
 	}
 	return g, nil
-}
-
-func (m *mockAssetGroupRepo) GetByTenantAndID(ctx context.Context, _, id shared.ID) (*assetgroup.AssetGroup, error) {
-	return m.GetByID(ctx, id)
 }
 
 func (m *mockAssetGroupRepo) Update(_ context.Context, _ shared.ID, _ *assetgroup.AssetGroup) error {
