@@ -11,6 +11,7 @@ import {
   formatPercent,
   formatRate,
   formatRelativeTime,
+  relativeText,
   formatTimeAgo,
   rateOf,
 } from './format-metric'
@@ -109,6 +110,23 @@ describe('format-metric', () => {
     expect(formatRelativeTime('2026-10-21T09:55:00Z', 'en', now)).toBe('5 minutes ago')
     expect(formatRelativeTime('2026-10-21T08:00:00Z', 'en', now)).toBe('2 hours ago')
     expect(formatRelativeTime('not a date', 'en', now)).toBe('—')
+  })
+
+  // The language data writes some of these words with a capital in Vietnamese
+  // ("Ngày kia"), which is wrong after "hạn" and beside "5 phút trước".
+  it.each([
+    ['vi', ['hôm kia', 'hôm qua', 'hôm nay', 'ngày mai', 'ngày kia']],
+    ['en', ['2 days ago', 'yesterday', 'today', 'tomorrow', 'in 2 days']],
+  ])('writes the day words in lower case: %s', (locale, words) => {
+    const now = new Date('2026-10-21T10:00:00Z')
+    const at = (days: number) => new Date(now.getTime() + days * 86_400_000)
+    for (const style of ['long', 'short'] as const) {
+      const got = [-2, -1, 1, 2].map((d) => formatRelativeTime(at(d), locale, now, style))
+      expect(got).toEqual(words.filter((_, i) => i !== 2))
+    }
+    expect(relativeText(new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }), 0, 'day')).toBe(
+      words[2]
+    )
   })
 
   it('never puts a past event in the future', () => {
