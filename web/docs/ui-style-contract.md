@@ -563,7 +563,10 @@ reference.
    `PropertyRow` label and value pairs (a `dl`), separated by a rule, no
    card. The value takes text, links, chips or a control (a status or
    assignee picker). The list follows its own width: one column in a rail,
-   two columns when it sits under the header on a narrower page. Below
+   two columns when it sits under the header on a narrower page. From
+   768 px a label stands on the first line of its value and every value
+   starts at the same edge; a ghost control pulls its own side padding out
+   (`-ms-*`) so its content starts there too. Below
    768 px every row is a 44 px line with the value at its end (a 36 px
    control in it keeps the line at 44 px), and
    `PropertyFold` keeps the rows after the first group one tap away. A row
@@ -575,8 +578,9 @@ reference.
    panel: a section named by its `<h2>` (`text-section`), an optional count
    and mark after the title, controls at the end of the title row, one rule
    between blocks. The same title row heads a table or list inside the
-   panel. `DetailFold` is a closed-by-default line ("Show output", "How
-   this was scored") with a short note saying what it holds.
+   panel, and holds the control that opens a long body ("Show output" on
+   Scanner output). `DetailFold` is a closed-by-default line ("How this was
+   scored") with a short note saying what it holds.
 5. A detail opens over its list as a drawer (`DetailSheet`); a page never
    keeps a permanent side panel beside a list. The drawer and the page
    render the same section components.
