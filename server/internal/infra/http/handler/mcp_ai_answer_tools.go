@@ -135,7 +135,7 @@ func toAIAnswer(r *aitriage.TriageResultResponse, clean func(string) string) *mc
 }
 
 func (h *MCPHandler) toolGetAIAnswer(ctx context.Context, tenantID string, raw json.RawMessage) (any, error) {
-	id, err := uuidArg(raw, "finding_id")
+	id, err := uuidArg(raw, aiCheckFindingID)
 	if err != nil {
 		return nil, err
 	}
@@ -146,7 +146,7 @@ func (h *MCPHandler) toolGetAIAnswer(ctx context.Context, tenantID string, raw j
 	if err := h.checkFindingAI(ctx, tenantID, f); err != nil {
 		return nil, err
 	}
-	meta := map[string]any{"finding_id": id, "has_answer": false}
+	meta := map[string]any{aiCheckFindingID: id, "has_answer": false}
 	calculatedAt(meta)
 	if u := h.findingURL(ctx, tenantID, id); u != "" {
 		meta["console_url"] = u
@@ -185,7 +185,7 @@ func (h *MCPHandler) toolGetAIAnswer(ctx context.Context, tenantID string, raw j
 	} else {
 		meta["words_reason"] = refusal
 	}
-	meta["has_answer"], meta["words_available"], meta["left_out"] = true, refusal == "", notSent("quotes", "people")
+	meta["has_answer"], meta["words_available"], meta[fieldLeftOut] = true, refusal == "", notSent("quotes", "people")
 	return untrustedResult(map[string]any{"answer": toAIAnswer(r, clean)}, meta), nil
 }
 
@@ -226,7 +226,7 @@ func (h *MCPHandler) toolListAIQuestions(ctx context.Context, tenantID string, r
 	if err != nil {
 		return nil, err
 	}
-	meta := map[string]any{"page": page, "limit": limit, "days": aitriagedom.QuestionDays}
+	meta := map[string]any{"page": page, fieldLimit: limit, "days": aitriagedom.QuestionDays}
 	calculatedAt(meta)
 	if u := h.consoleURL("/ai-work", tenantID); u != "" {
 		meta["console_url"] = u

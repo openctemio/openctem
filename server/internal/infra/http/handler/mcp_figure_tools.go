@@ -127,9 +127,9 @@ func (h *MCPHandler) toolProgramFigures(ctx context.Context, tenantID string, ra
 	}
 	covers := "what_the_person_sees"
 	if whole {
-		covers = "organization"
+		covers = summaryScopeOrganization
 	}
-	meta := map[string]any{"period_days": a.Days, "covers": covers, "left_out": notSent("top_risks")}
+	meta := map[string]any{"period_days": a.Days, "covers": covers, fieldLeftOut: notSent("top_risks")}
 	calculatedAt(meta)
 	pages := map[string]string{}
 	for page, path := range map[string]string{"executive": "/insights/executive", "program_health": "/insights/program-health", "data_quality": "/insights/data-quality"} {

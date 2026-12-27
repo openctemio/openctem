@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"time"
 
@@ -21,6 +22,9 @@ import (
 type mcpLeakedAccountReader interface {
 	ListByIdentity(ctx context.Context, tenantID string, opts integration.CredentialListOptions, page, pageSize int) (*integration.IdentityListResult, error)
 }
+
+// leakStates are the states a leak can be asked for by.
+var leakStates = strings.Fields("active in_progress resolved accepted false_positive")
 
 type mcpLeakedAccount struct {
 	Account         string         `json:"account"`
@@ -62,12 +66,11 @@ func (h *MCPHandler) toolListLeakedAccounts(ctx context.Context, tenantID string
 		return nil, err
 	}
 	var opts integration.CredentialListOptions
-	switch a.State {
-	case "":
-	case "active", "in_progress", "resolved", "accepted", "false_positive":
+	if a.State != "" {
+		if !slices.Contains(leakStates, a.State) {
+			return nil, toolInputError{"state must be one of " + strings.Join(leakStates, ", ")}
+		}
 		opts.States = []string{a.State}
-	default:
-		return nil, toolInputError{"state must be active, in_progress, resolved, accepted or false_positive"}
 	}
 	opts.Search = truncateQuery(strings.TrimSpace(a.Search), 100)
 	page, limit := pageOf(a.Page, a.Limit)
@@ -81,7 +84,7 @@ func (h *MCPHandler) toolListLeakedAccounts(ctx context.Context, tenantID string
 			FirstSeenAt: x.FirstSeenAt, LastSeenAt: x.LastSeenAt})
 	}
 	meta := pageMeta(pagination.Pagination{Page: page, PerPage: limit}, res.Total)
-	meta["left_out"] = notSent("secret", "secret_type", "source")
+	meta[fieldLeftOut] = notSent("secret", "secret_type", "source")
 	calculatedAt(meta)
 	if u := h.consoleURL("/credentials", tenantID); u != "" {
 		meta["console_url"] = u

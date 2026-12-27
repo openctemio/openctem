@@ -15,6 +15,15 @@ import (
 // indicators, knowledge, figures, the internal AI's answers and leaked
 // accounts. Each asks the service its page asks, as the person.
 
+// Words these tools share.
+const (
+	fieldCVE     = "cve"
+	fieldItems   = "items"
+	fieldLimit   = neighborhoodLimitParam
+	fieldThreat  = "threat"
+	findStandard = "standard"
+)
+
 // MCPReads are the services behind them. One that is nil has no tool.
 type MCPReads struct {
 	Vulnerabilities mcpVulnerabilityReader
@@ -131,7 +140,7 @@ func (h *MCPHandler) readableFindings(ctx context.Context, tenantID string, ids 
 func mcpTenant(tenantID string) (shared.ID, error) {
 	id, err := shared.IDFromString(tenantID)
 	if err != nil {
-		return id, toolInputError{"invalid tenant"}
+		return id, toolInputError{msgInvalidTenant}
 	}
 	return id, nil
 }

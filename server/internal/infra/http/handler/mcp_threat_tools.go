@@ -57,7 +57,7 @@ func (h *MCPHandler) buildThreatTools() []mcpTool {
 			RequiredPerm: string(permission.VulnerabilitiesRead),
 			Module:       moduledom.ModuleThreatIntel,
 			Found:        true,
-			Find: []string{"threat", "emerging threat", "zero-day", "new vulnerability", "what is new",
+			Find: []string{fieldThreat, "emerging threat", "zero-day", "new vulnerability", "what is new",
 				"mối đe dọa", "mối đe dọa mới", "lỗ hổng mới", "có gì mới"},
 			call: h.toolListThreats,
 		},
@@ -71,7 +71,7 @@ func (h *MCPHandler) buildThreatTools() []mcpTool {
 			RequiredPerm: string(permission.VulnerabilitiesRead),
 			Module:       moduledom.ModuleThreatIntel,
 			Found:        true,
-			Find:         []string{"threat", "emerging threat", "what should we do", "chi tiết mối đe dọa", "cần làm gì"},
+			Find:         []string{fieldThreat, "emerging threat", "what should we do", "chi tiết mối đe dọa", "cần làm gì"},
 			call:         h.toolGetThreat,
 		},
 	}
@@ -94,8 +94,8 @@ func (h *MCPHandler) toolListThreats(ctx context.Context, tenantID string, raw j
 	if err := parseToolArgs(raw, &a); err != nil {
 		return nil, err
 	}
-	q := url.Values{"view": {a.View}, "state": {a.State}, "level": {a.Level}, "tier": {a.Tier},
-		"kev": {strconv.FormatBool(a.KEV)}, "search": {strings.TrimSpace(a.Search)}}
+	q := url.Values{"view": {a.View}, argState: {a.State}, "level": {a.Level}, "tier": {a.Tier},
+		"kev": {strconv.FormatBool(a.KEV)}, argSearch: {strings.TrimSpace(a.Search)}}
 	if a.Internet {
 		q.Set("exposure", "internet")
 	}
@@ -205,10 +205,10 @@ func (h *MCPHandler) toolGetThreat(ctx context.Context, tenantID string, raw jso
 		card.Review, card.History = advisory.Review{State: card.Review.State}, nil
 		out.Card = &card
 	}
-	meta := map[string]any{"left_out": notSent("state_note", "findings", "tasks")}
+	meta := map[string]any{fieldLeftOut: notSent("state_note", "findings", "tasks")}
 	calculatedAt(meta)
 	h.noteScope(ctx, tenantID, meta)
-	return untrustedResult(map[string]any{"threat": out}, meta), nil
+	return untrustedResult(map[string]any{fieldThreat: out}, meta), nil
 }
 
 func (h *MCPHandler) buildIndicatorTool() mcpTool {
@@ -268,7 +268,7 @@ func (h *MCPHandler) toolListIndicators(ctx context.Context, tenantID string, ra
 		return nil, err
 	}
 	page, limit := min(max(a.Page, 1), pagination.MaxPage), insideLimit(a.Limit)
-	meta := map[string]any{"page": page, "limit": limit}
+	meta := map[string]any{"page": page, fieldLimit: limit}
 	calculatedAt(meta)
 	if u := h.consoleURL("/threat-intel/iocs", tenantID); u != "" {
 		meta["console_url"] = u

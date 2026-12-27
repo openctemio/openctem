@@ -33,7 +33,7 @@ func (h *MCPHandler) buildKnowledgeTool() mcpTool {
 		RequiredPerm: string(permission.AIKnowledgeRead),
 		Module:       moduledom.ModuleAITriage,
 		Found:        true,
-		Find: []string{"knowledge", "policy", "procedure", "runbook", "how do we patch", "how is it done here", "standard",
+		Find: []string{"knowledge", "policy", "procedure", "runbook", "how do we patch", "how is it done here", findStandard,
 			"tri thức", "kiến thức", "quy định", "quy trình", "hướng dẫn nội bộ"},
 		call: h.toolSearchKnowledge,
 	}
