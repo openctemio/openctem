@@ -372,10 +372,10 @@ func TestWriteToolArgumentsCannotDivergeFromConfirmation(t *testing.T) {
 	}
 
 	// The plain spelling still works end to end.
-	plain := `{"finding_id":"` + wtFinding + `","content":"triage note","confirmation_id":"c2"}`
+	plain := `{"finding_id":"` + wtFinding + `","content":"triage note","confirmation_id":"` + wtConfirmation + `"}`
 	var b map[string]any
 	_ = json.Unmarshal([]byte(plain), &b)
-	conf.approved["c2"] = mcpoauthapp.ArgsDigest("add_finding_comment", b)
+	conf.approved[wtConfirmation] = mcpoauthapp.ArgsDigest("add_finding_comment", b)
 	if text, isErr := call(plain); isErr || len(comments.added) != 1 || comments.added[0].Content != "triage note" {
 		t.Fatalf("plain call: %v %s", isErr, text)
 	}
