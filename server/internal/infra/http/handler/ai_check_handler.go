@@ -161,7 +161,7 @@ type AICheckView struct {
 	LastAnswerAt *time.Time `json:"last_answer_at,omitempty"`
 	// HoursOpenAt is when it asks again while it waits for its hours.
 	HoursOpenAt *time.Time `json:"hours_open_at,omitempty"`
-	// Now names at most 5 findings you may open that are at the model.
+	// Now names at most 8 findings you may open that are at the model.
 	Now []AICheckNow `json:"now,omitempty"`
 	// OneByOne is how many findings wait that you dismiss one by one.
 	OneByOne int `json:"one_by_one_waiting"`
