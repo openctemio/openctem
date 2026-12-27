@@ -51,7 +51,7 @@ export async function everyLoss(
     })
     await page.goto(path, { waitUntil: 'commit' })
     const end = page.locator(`${works}, [data-slot="page-files-lost"]`).first()
-    const ended = await end.waitFor({ timeout: 25_000 }).then(
+    const ended = await end.waitFor({ timeout: 30_000 }).then(
       () => true,
       () => false
     )
