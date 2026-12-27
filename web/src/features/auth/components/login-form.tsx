@@ -8,7 +8,7 @@
 
 'use client'
 
-import { useEffect, useId, useState, useTransition } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, useTransition } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -128,7 +128,14 @@ export function LoginForm({
   defaultEmail,
   ...props
 }: LoginFormProps) {
-  const [isPending, startTransition] = useTransition()
+  const [, startTransition] = useTransition()
+  // An attempt is on its way. Its own state, not the transition's: that one
+  // also waits for the look-up of the typed address (useEmailDiscovery), which
+  // a refused sign-in does not need.
+  const [sending, setSending] = useState(false)
+  // The same, readable at once: a second Enter comes before the next render.
+  const sendingNow = useRef(false)
+  const [refusals, setRefusals] = useState(0)
   const [loadingProvider, setLoadingProvider] = useState<SocialProvider | null>(null)
   const [loadingSSOProvider, setLoadingSSOProvider] = useState<SSOLoginProviderType | null>(null)
   // Set when the password was right but a second factor is needed.
@@ -271,25 +278,40 @@ export function LoginForm({
    * Handle form submission for local auth
    */
   function onSubmit(data: LoginInput) {
+    if (sendingNow.current) return
+    sendingNow.current = true
+    setSending(true)
     startAttempt()
     startTransition(async () => {
-      const result = await loginAction({
-        email: data.email,
-        password: data.password,
-        captchaToken: captchaRequired ? captchaToken : undefined,
-      })
-      if (captchaRequired) setCaptchaReset((n) => n + 1)
+      try {
+        const result = await loginAction({
+          email: data.email,
+          password: data.password,
+          captchaToken: captchaRequired ? captchaToken : undefined,
+        })
+        if (captchaRequired) setCaptchaReset((n) => n + 1)
 
-      if (result.success && result.mfaRequired && result.mfaPurpose) {
-        form.resetField('password')
-        setMfaOrgs(result.mfaOrgs)
-        setMfaPurpose(result.mfaPurpose)
-        return
+        if (result.success && result.mfaRequired && result.mfaPurpose) {
+          form.resetField('password')
+          setMfaOrgs(result.mfaOrgs)
+          setMfaPurpose(result.mfaPurpose)
+          return
+        }
+
+        handleLoginResult(result)
+        if (!result.success && !result.pendingDeletion?.length) setRefusals((n) => n + 1)
+      } finally {
+        sendingNow.current = false
+        setSending(false)
       }
-
-      handleLoginResult(result)
     })
   }
+
+  // The refused password is selected in the same frame that shows the refusal:
+  // what the person types next replaces it, and no letter is lost.
+  useLayoutEffect(() => {
+    if (refusals > 0) form.setFocus('password', { shouldSelect: true })
+  }, [refusals, form])
 
   /**
    * Route a finished login (password only, or after the second factor).
@@ -438,7 +460,7 @@ export function LoginForm({
     )
   }
 
-  const isLoading = isPending || loadingProvider !== null || loadingSSOProvider !== null
+  const isLoading = sending || loadingProvider !== null || loadingSSOProvider !== null
 
   const pendingDeletionDialog = pendingDeletion && (
     <PendingDeletionDialog
@@ -490,6 +512,7 @@ export function LoginForm({
         onSubmit={form.handleSubmit(onSubmit)}
         className={cn('flex flex-col gap-3.5', className)}
         aria-describedby={notice ? noticeId : undefined}
+        aria-busy={sending || undefined}
         noValidate
         {...props}
       >
@@ -553,7 +576,8 @@ export function LoginForm({
                   placeholder="name@example.com"
                   type="email"
                   autoComplete="username"
-                  disabled={isLoading}
+                  // Read-only, not disabled: a disabled field drops the focus.
+                  readOnly={isLoading}
                   {...field}
                 />
               </FormControl>
@@ -574,7 +598,7 @@ export function LoginForm({
                   placeholder={t('auth.login.passwordPlaceholder', 'Enter your password')}
                   autoComplete="current-password"
                   refused={passwordRefused}
-                  disabled={isLoading}
+                  readOnly={isLoading}
                   {...field}
                 />
               </FormControl>
@@ -620,7 +644,7 @@ export function LoginForm({
 
         {/* Submit Button */}
         <Button variant="signal" disabled={isLoading} type="submit">
-          {isPending ? <Loader2 aria-hidden className="size-4 animate-spin" /> : null}
+          {sending ? <Loader2 aria-hidden className="size-4 animate-spin" /> : null}
           {t('auth.login.submit', 'Sign in')}
         </Button>
 

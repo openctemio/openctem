@@ -6,7 +6,7 @@
  * the "or continue with" divider never appears orphaned.
  */
 
-import { configure, render, screen, waitFor } from '@testing-library/react'
+import { configure, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { formatLockedUntil } from '@/lib/api/locked-until'
@@ -418,6 +418,59 @@ describe('LoginForm two-factor step', () => {
     expect(screen.getByText(/accented or other non-English letters/)).toBeInTheDocument()
     loginAction.mockReset()
   })
+
+  it('a refused password is selected, so typing on replaces it and loses nothing', async () => {
+    loginAction.mockResolvedValue({ success: false, code: 'INVALID_CREDENTIALS', error: 'x' })
+    const user = await signIn()
+    await screen.findByTestId('login-notice')
+    const password = screen.getByLabelText<HTMLInputElement>('Password')
+    expect(password).toHaveFocus()
+    expect([password.selectionStart, password.selectionEnd]).toEqual([0, 'Correct-Horse-9'.length])
+    await user.keyboard('Next-Horse-10')
+    expect(password).toHaveValue('Next-Horse-10')
+    // Said once: one alert, which the field does not repeat.
+    expect(screen.getAllByRole('alert')).toHaveLength(1)
+    loginAction.mockReset()
+  })
+
+  it('keeps the focus while it waits, and three presses of Enter send one request', async () => {
+    let answer: (r: unknown) => void = () => {}
+    loginAction.mockReset()
+    loginAction.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    setAuthProviders({ google: true, github: false, microsoft: false })
+    const user = userEvent.setup()
+    render(<LoginForm />)
+    await user.type(screen.getByLabelText('Email'), 'qa@acme.io')
+    await user.type(screen.getByLabelText('Password'), 'Correct-Horse-9{Enter}{Enter}{Enter}')
+    await waitFor(() => expect(loginAction).toHaveBeenCalled())
+    const password = screen.getByLabelText('Password')
+    // A script or an extension that submits the form again is refused too.
+    fireEvent.submit(password.closest('form')!)
+    fireEvent.submit(password.closest('form')!)
+    expect(password).toHaveFocus()
+    expect(password).toBeEnabled()
+    expect(password).toHaveAttribute('readonly')
+    expect(password.closest('form')).toHaveAttribute('aria-busy', 'true')
+    expect(screen.getByRole('button', { name: /^sign in$/i })).toBeDisabled()
+    answer({ success: false, code: 'INVALID_CREDENTIALS', error: 'x' })
+    await screen.findByTestId('login-notice')
+    expect(password).not.toHaveAttribute('readonly')
+    expect(password.closest('form')).not.toHaveAttribute('aria-busy')
+    expect(loginAction).toHaveBeenCalledTimes(1)
+    loginAction.mockReset()
+  })
+
+  it.each(['CAPTCHA_REQUIRED', 'ACCOUNT_LOCKED', 'RATE_LIMITED', 'ORGANIZATION_SUSPENDED'])(
+    'after %s the person can type on as well',
+    async (code) => {
+      loginAction.mockResolvedValue({ success: false, code, error: 'x' })
+      const user = await signIn()
+      await screen.findByTestId('login-notice')
+      await user.keyboard('abc')
+      expect(screen.getByLabelText('Password')).toHaveValue('abc')
+      loginAction.mockReset()
+    }
+  )
 
   it('says nothing about the typed password before a refusal', async () => {
     setAuthProviders({ google: false, github: false, microsoft: false })
