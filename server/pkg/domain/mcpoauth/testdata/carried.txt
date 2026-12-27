@@ -33,7 +33,6 @@ mcp:read scans:read
 mcp:read sensors:read
 mcp:read threat_intel:read
 mcp:read validation:read
-mcp:write ai_triage:trigger
 mcp:write assets:components:write
 mcp:write assets:delete
 mcp:write assets:export
