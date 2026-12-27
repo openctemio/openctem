@@ -275,6 +275,9 @@ type ListInput struct {
 	Priority string `json:"priority" validate:"omitempty,oneof=low normal high critical"`
 	Page     int    `json:"page"`
 	PerPage  int    `json:"per_page"`
+	// CampaignReader, when set, leaves out the commands about a pentest
+	// finding this person may not see. Set by the handler, never by a client.
+	CampaignReader *shared.ID `json:"-"`
 }
 
 // List lists commands with filters.
@@ -285,7 +288,8 @@ func (s *Service) List(ctx context.Context, input ListInput) (pagination.Result[
 	}
 
 	filter := commanddom.Filter{
-		TenantID: &tenantID,
+		TenantID:       &tenantID,
+		CampaignReader: input.CampaignReader,
 	}
 
 	if input.SensorID != "" {

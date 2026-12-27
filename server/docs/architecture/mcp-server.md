@@ -233,7 +233,8 @@ missing means "unknown", never "everything".
 full-data role. An API key is always `own_groups`, also for an administrator.
 A session is `all_organization` for an administrator or a full-data role.
 
-`visible_assets: 0` does not mean "no findings": findings assigned to the
+`visible_assets` is a count at the moment of the call, not a promise that the
+organization has no other assets. `visible_assets: 0` does not mean "no findings": findings assigned to the
 person still show.
 
 ### Pentest tools
