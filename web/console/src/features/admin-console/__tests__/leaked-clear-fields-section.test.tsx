@@ -31,7 +31,7 @@ describe('old leaked accounts with fields in clear text', () => {
     expect(container).toBeEmptyDOMElement()
     count(undefined, new Error('x'))
     rerender(<LeakedClearFieldsSection canEdit />)
-    expect(screen.getByRole('alert')).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't load old leaked accounts")
   })
 
   it('encrypts only after the backup is confirmed and a reason is given', async () => {

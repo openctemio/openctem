@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { useTranslation } from '@/context/i18n-provider'
-import { RelativeTime, SettingsBlock, SettingsSection } from '@/features/shared'
+import { ErrorState, RelativeTime, SettingsBlock, SettingsSection } from '@/features/shared'
 import { useAdminSystem } from '../api/use-admin-system'
 import { encryptLeakedClearFields, useLeakedClearFields } from '../api/use-platform-settings'
 import { ReasonConfirmDialog } from './console-setting-parts'
@@ -27,12 +27,11 @@ export function LeakedClearFieldsSection({ canEdit }: { canEdit: boolean }) {
 
   if (error) {
     return (
-      <p role="alert" className="text-body text-destructive">
-        {t(
-          'admin.leakedFields.countFailed',
-          'Could not check old leaked accounts for readable fields. Reload the page to try again.'
-        )}
-      </p>
+      <ErrorState
+        title={t('admin.leakedFields.subject', 'old leaked accounts')}
+        error={error}
+        onRetry={() => void mutate()}
+      />
     )
   }
   if (!data || data.accounts === 0) return null
@@ -95,6 +94,7 @@ export function LeakedClearFieldsSection({ canEdit }: { canEdit: boolean }) {
             )}
           </p>
           {!data.can_encrypt ? (
+            // empty-state-ok: what to set before the button can be used
             <p className="text-body">
               {t(
                 'admin.leakedFields.noKey',
