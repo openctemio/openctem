@@ -354,6 +354,54 @@ func TestReviewer_TwoTakeAtOnce_DB(t *testing.T) {
 	}
 }
 
+// The place changes between the reading and the writing: one that is free by
+// then is still given, one that somebody else got is not.
+func TestReviewer_LetGoWhileItIsGiven_DB(t *testing.T) {
+	h := newReviewerHarness(t)
+	ann, bob, cam := h.member("Ann", rvVerify), h.member("Bob", rvVerify), h.member("Cam", rvVerify)
+	lead := h.member("Lead", rvVerify, rvAssign)
+	for name, c := range map[string]struct {
+		meanwhile any
+		code      int
+		want      shared.ID
+	}{"let go": {nil, http.StatusOK, bob}, "somebody else": {cam.String(), http.StatusConflict, cam}} {
+		f := h.addFindingOnA("new", "rv")
+		if code, raw := h.give(ann, f, ann, false); code != http.StatusOK {
+			t.Fatalf("take = %d %s", code, raw)
+		}
+		tx, err := h.db.BeginTx(context.Background(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(`UPDATE findings SET reviewer_id = $2::uuid, reviewer_at = now() WHERE id = $1`, f.String(), c.meanwhile); err != nil {
+			t.Fatal(err)
+		}
+		var code int
+		var raw string
+		done := make(chan struct{})
+		go func() { defer close(done); code, raw = h.give(lead, f, bob, true) }()
+		blocked := false
+		for end := time.Now().Add(20 * time.Second); !blocked && time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+			blocked = h.count(`SELECT COUNT(*) FROM pg_stat_activity WHERE datname = current_database()
+				AND wait_event_type = 'Lock' AND query LIKE '%unnest($2::uuid[], $3::uuid[]) AS w(id, old)%'`) > 0
+		}
+		if err := tx.Commit(); err != nil {
+			t.Fatal(err)
+		}
+		<-done
+		if !blocked {
+			t.Fatalf("%s: the write never waited for the other one", name)
+		}
+		if code != c.code {
+			t.Errorf("%s: %d %s, want %d", name, code, raw, c.code)
+		}
+		h.wantReviewer(name, f, c.want)
+		if n := h.audits(f, "finding.reviewer_set"); c.code == http.StatusOK && n != 2 {
+			t.Errorf("%s: %d audit entries, want 2", name, n)
+		}
+	}
+}
+
 // Scenario 7: what counts as a decision, and whose.
 func TestReviewer_FirstDecision_DB(t *testing.T) {
 	h := newReviewerHarness(t)
