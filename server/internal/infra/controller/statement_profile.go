@@ -56,7 +56,7 @@ var sqlProfiles = map[string]SQLProfile{
 	"EASMPostureController":               SQLLong,    // per-organization posture rebuild: SET LOCAL statement_timeout 2 min in Rebuild
 	"AssetIdentityBackfillController":     SQLBatched,
 	"PriorityAuditRetentionController":    SQLBatched,
-	"AgentWorkSweepController":            SQLBatched, // open work only; rows somebody holds are left out
+	"AIAgentWorkSweepController":          SQLBatched, // open work only; rows somebody holds are left out
 	"TicketHoldReleaseController":         SQLBatched,
 	"ScannerOutputRetentionController":    SQLBatched,
 	"CommandLogRetentionController":       SQLBatched,

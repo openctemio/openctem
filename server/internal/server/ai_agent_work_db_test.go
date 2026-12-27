@@ -24,29 +24,29 @@ import (
 )
 
 const (
-	myAgentsPath   = "/api/v1/mcp-access/my-agents"
-	agentWorkPath  = "/api/v1/agent-work"
-	agentStopPath  = "/api/v1/mcp-access/work-items/"
-	workScope      = "mcp:work.take"
-	kindCheck      = "check"
-	kindFixSteps   = "fix_steps"
-	outcomeMade    = "made"
-	outcomeOpen    = "already_open"
-	outcomeBusy    = "busy"
-	outcomeRefused = "refused"
+	myAIAgentsPath  = "/api/v1/mcp-access/my-agents"
+	aiAgentWorkPath = "/api/v1/agent-work"
+	aiAgentStopPath = "/api/v1/mcp-access/work-items/"
+	workScope       = "mcp:work.take"
+	kindCheck       = "check"
+	kindFixSteps    = "fix_steps"
+	outcomeMade     = "made"
+	outcomeOpen     = "already_open"
+	outcomeBusy     = "busy"
+	outcomeRefused  = "refused"
 )
 
 type workRig struct{ *mcpPermRig }
 
 func newWorkRig(t *testing.T) *workRig { return &workRig{newMCPRequestRig(t)} }
 
-// workAgent is a person with a connected application.
-type workAgent struct {
+// workAIAgent is a person with a connected application.
+type workAIAgent struct {
 	mcpPerson
 	client, grant string
 }
 
-func (r *workRig) agent(role string, scopes ...mcpoauth.Scope) workAgent {
+func (r *workRig) aiAgent(role string, scopes ...mcpoauth.Scope) workAIAgent {
 	r.t.Helper()
 	if len(scopes) == 0 {
 		scopes = []mcpoauth.Scope{mcpoauth.ScopeFindingsRead}
@@ -54,9 +54,9 @@ func (r *workRig) agent(role string, scopes ...mcpoauth.Scope) workAgent {
 	return r.lastConnection(r.person(r.tenantA, r.slugA, role, scopes...))
 }
 
-func (r *workRig) lastConnection(p mcpPerson) workAgent {
+func (r *workRig) lastConnection(p mcpPerson) workAIAgent {
 	r.t.Helper()
-	a := workAgent{mcpPerson: p}
+	a := workAIAgent{mcpPerson: p}
 	r.scan(`SELECT client_ref::text, id::text FROM mcp_oauth_grants WHERE user_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1`,
 		[]any{p.id.String()}, &a.client, &a.grant)
 	return a
@@ -76,24 +76,24 @@ func (r *workRig) count(q string, args ...any) (n int) {
 }
 
 // agree ticks kinds on the page of the person's connection.
-func (r *workRig) agree(a workAgent, kinds ...string) {
+func (r *workRig) agree(a workAIAgent, kinds ...string) {
 	r.t.Helper()
 	if code, out := r.setKinds(a, kinds...); code != http.StatusOK {
 		r.t.Fatalf("agree to %v: %d %.400s", kinds, code, out)
 	}
 }
 
-func (r *workRig) setKinds(a workAgent, kinds ...string) (int, string) {
+func (r *workRig) setKinds(a workAIAgent, kinds ...string) (int, string) {
 	if kinds == nil {
 		kinds = []string{}
 	}
-	return r.call(a.web, http.MethodPut, myAgentsPath+"/"+a.client+"/kinds", map[string]any{"kinds": kinds})
+	return r.call(a.web, http.MethodPut, myAIAgentsPath+"/"+a.client+"/kinds", map[string]any{"kinds": kinds})
 }
 
 // ready is a person whose agent may take both kinds.
-func (r *workRig) ready(role string) workAgent {
+func (r *workRig) ready(role string) workAIAgent {
 	r.t.Helper()
-	a := r.agent(role)
+	a := r.aiAgent(role)
 	r.agree(a, kindCheck, kindFixSteps)
 	return a
 }
@@ -103,7 +103,7 @@ type gave struct {
 	Outcome   string `json:"outcome"`
 	Code      string `json:"code"`
 	WorkID    string `json:"work_id"`
-	Agent     *struct {
+	AIAgent   *struct {
 		Name    string `json:"name"`
 		BuiltIn bool   `json:"built_in"`
 	} `json:"agent"`
@@ -115,15 +115,15 @@ type gave struct {
 	IndependentPossible bool   `json:"independent_possible"`
 }
 
-func (r *workRig) giveRaw(a workAgent, client, kind string, extra map[string]any, findings ...string) (int, string) {
+func (r *workRig) giveRaw(a workAIAgent, client, kind string, extra map[string]any, findings ...string) (int, string) {
 	body := map[string]any{"client_ref": client, "kind": kind, "finding_ids": findings}
 	for k, v := range extra {
 		body[k] = v
 	}
-	return r.call(a.web, http.MethodPost, agentWorkPath, body)
+	return r.call(a.web, http.MethodPost, aiAgentWorkPath, body)
 }
 
-func (r *workRig) give(a workAgent, kind string, extra map[string]any, findings ...string) []gave {
+func (r *workRig) give(a workAIAgent, kind string, extra map[string]any, findings ...string) []gave {
 	r.t.Helper()
 	code, out := r.giveRaw(a, a.client, kind, extra, findings...)
 	var ans struct {
@@ -135,7 +135,7 @@ func (r *workRig) give(a workAgent, kind string, extra map[string]any, findings 
 	return ans.Items
 }
 
-func (r *workRig) give1(a workAgent, kind string, extra map[string]any, finding string) gave {
+func (r *workRig) give1(a workAIAgent, kind string, extra map[string]any, finding string) gave {
 	r.t.Helper()
 	return r.give(a, kind, extra, finding)[0]
 }
@@ -163,7 +163,7 @@ func (r *workRig) wantWaiting(work string) {
 	}
 }
 
-type agentRow struct {
+type aiAgentRow struct {
 	ClientRef    string `json:"client_ref"`
 	Name         string `json:"name"`
 	NeedsConsent bool   `json:"needs_consent"`
@@ -179,11 +179,11 @@ type agentRow struct {
 	} `json:"kinds"`
 }
 
-func (r *workRig) myAgents(p mcpPerson) []agentRow {
+func (r *workRig) myAIAgents(p mcpPerson) []aiAgentRow {
 	r.t.Helper()
-	code, out := r.call(p.web, http.MethodGet, myAgentsPath, nil)
+	code, out := r.call(p.web, http.MethodGet, myAIAgentsPath, nil)
 	var ans struct {
-		Items []agentRow `json:"items"`
+		Items []aiAgentRow `json:"items"`
 	}
 	if err := json.Unmarshal([]byte(out), &ans); code != http.StatusOK || err != nil {
 		r.t.Fatalf("my agents: %d %.400s", code, out)
@@ -192,10 +192,10 @@ func (r *workRig) myAgents(p mcpPerson) []agentRow {
 }
 
 // may lists the kinds the person can give the agent now.
-func (r *workRig) may(a workAgent) string {
+func (r *workRig) may(a workAIAgent) string {
 	r.t.Helper()
 	var out []string
-	for _, x := range r.myAgents(a.mcpPerson) {
+	for _, x := range r.myAIAgents(a.mcpPerson) {
 		for _, k := range x.Kinds {
 			if x.ClientRef == a.client && k.May {
 				out = append(out, k.Kind)
@@ -206,7 +206,7 @@ func (r *workRig) may(a workAgent) string {
 	return strings.Join(out, " ")
 }
 
-func (r *workRig) scopes(a workAgent) string {
+func (r *workRig) scopes(a workAIAgent) string {
 	r.t.Helper()
 	var s []string
 	r.scan(`SELECT scopes FROM mcp_oauth_grants WHERE id = $1`, []any{a.grant}, pq.Array(&s))
@@ -214,7 +214,7 @@ func (r *workRig) scopes(a workAgent) string {
 }
 
 // describe is the agent saying what it can do.
-func (r *workRig) describe(a workAgent, skills ...map[string]any) string {
+func (r *workRig) describe(a workAIAgent, skills ...map[string]any) string {
 	r.t.Helper()
 	if skills == nil {
 		skills = []map[string]any{}
@@ -240,9 +240,9 @@ func (r *workRig) mcpSettings(change map[string]any) {
 	}
 }
 
-func TestAgentWork_Give(t *testing.T) {
+func TestAIAgentWork_Give(t *testing.T) {
 	r := newWorkRig(t)
-	a, b := r.ready("member"), r.agent("member")
+	a, b := r.ready("member"), r.aiAgent("member")
 
 	t.Run("one record, and the finding stays with its person", func(t *testing.T) {
 		f := r.finding()
@@ -286,11 +286,11 @@ func TestAgentWork_Give(t *testing.T) {
 
 	t.Run("nobody else's agent", func(t *testing.T) {
 		f := r.finding()
-		if out := fmt.Sprint(r.myAgents(b.mcpPerson)); strings.Contains(out, a.client) {
+		if out := fmt.Sprint(r.myAIAgents(b.mcpPerson)); strings.Contains(out, a.client) {
 			t.Error("another person's agent is in the list")
 		}
-		admin := workAgent{mcpPerson: mcpPerson{id: r.userA, web: r.tokenA}}
-		for name, p := range map[string]workAgent{"a colleague": b, "the administrator": admin} {
+		admin := workAIAgent{mcpPerson: mcpPerson{id: r.userA, web: r.tokenA}}
+		for name, p := range map[string]workAIAgent{"a colleague": b, "the administrator": admin} {
 			if code, out := r.giveRaw(p, a.client, kindCheck, nil, f); code != http.StatusConflict || !strings.Contains(out, "AGENT_NOT_CONNECTED") {
 				t.Errorf("%s: %d %.300s", name, code, out)
 			}
@@ -387,7 +387,7 @@ func TestAgentWork_Give(t *testing.T) {
 	})
 
 	t.Run("without the right to ask AI", func(t *testing.T) {
-		v := r.agent("viewer")
+		v := r.aiAgent("viewer")
 		if code, out := r.giveRaw(v, v.client, kindCheck, nil, r.finding()); code != http.StatusForbidden {
 			t.Errorf("a viewer gives work: %d %.300s", code, out)
 		}
@@ -401,8 +401,8 @@ func TestAgentWork_Give(t *testing.T) {
 		for name, code := range map[string]int{
 			"give":  first(r.giveRaw(app, a.client, kindFixSteps, nil, f)),
 			"agree": first(r.setKinds(app, kindCheck)),
-			"stop":  first(r.call(a.app, http.MethodPost, agentStopPath+g.WorkID+"/cancel", nil)),
-			"list":  first(r.call(a.app, http.MethodGet, myAgentsPath, nil)),
+			"stop":  first(r.call(a.app, http.MethodPost, aiAgentStopPath+g.WorkID+"/cancel", nil)),
+			"list":  first(r.call(a.app, http.MethodGet, myAIAgentsPath, nil)),
 		} {
 			if code != http.StatusUnauthorized && code != http.StatusForbidden {
 				t.Errorf("%s with the token of the agent: %d", name, code)
@@ -414,7 +414,7 @@ func TestAgentWork_Give(t *testing.T) {
 
 func first(code int, _ string) int { return code }
 
-func TestAgentWork_OneAtATime(t *testing.T) {
+func TestAIAgentWork_OneAtATime(t *testing.T) {
 	r := newWorkRig(t)
 	a, b, c := r.ready("member"), r.ready("member"), r.ready("member")
 	longAgo := func(work string) {
@@ -425,7 +425,7 @@ func TestAgentWork_OneAtATime(t *testing.T) {
 		f := r.finding()
 		mine := r.give1(a, kindCheck, nil, f)
 		g := r.give1(b, kindCheck, nil, f)
-		if g.Outcome != outcomeBusy || g.Agent == nil || g.Agent.Name != "xo client" || g.Agent.BuiltIn || g.GivenBy == nil || g.GivenBy.ID != a.id.String() || g.Since == "" || !g.IndependentPossible {
+		if g.Outcome != outcomeBusy || g.AIAgent == nil || g.AIAgent.Name != "xo client" || g.AIAgent.BuiltIn || g.GivenBy == nil || g.GivenBy.ID != a.id.String() || g.Since == "" || !g.IndependentPossible {
 			t.Errorf("%+v", g)
 		}
 		if g := r.give1(b, kindFixSteps, nil, f); g.Outcome != outcomeMade {
@@ -460,7 +460,7 @@ func TestAgentWork_OneAtATime(t *testing.T) {
 
 	t.Run("20 people at the same moment", func(t *testing.T) {
 		f := r.finding()
-		people := []workAgent{a, b, c}
+		people := []workAIAgent{a, b, c}
 		for len(people) < 20 {
 			people = append(people, r.ready("member"))
 		}
@@ -492,7 +492,7 @@ func TestAgentWork_OneAtATime(t *testing.T) {
 		r.exec(`UPDATE mcp_connection_work SET last_work_call_at = now() - interval '61 minutes' WHERE person_id = $1`, a.id.String())
 		out := make([]string, 2)
 		var wg sync.WaitGroup
-		for i, p := range []workAgent{b, c} {
+		for i, p := range []workAIAgent{b, c} {
 			wg.Go(func() { _, out[i] = r.giveRaw(p, p.client, kindCheck, nil, f) })
 		}
 		wg.Wait()
@@ -515,7 +515,7 @@ func TestAgentWork_OneAtATime(t *testing.T) {
 		if _, err := q.Ask(t.Context(), r.tenantA, r.member, []aitriage.QueueRequest{{Finding: id, Lane: aitriage.LanePress, Connection: "x"}}); err != nil {
 			t.Fatal(err)
 		}
-		if g := r.give1(a, kindCheck, nil, f); g.Outcome != outcomeBusy || g.Agent == nil || !g.Agent.BuiltIn || !g.IndependentPossible {
+		if g := r.give1(a, kindCheck, nil, f); g.Outcome != outcomeBusy || g.AIAgent == nil || !g.AIAgent.BuiltIn || !g.IndependentPossible {
 			t.Errorf("%+v", g)
 		}
 		if g := r.give1(a, kindFixSteps, nil, f); g.Outcome != outcomeMade {
@@ -557,7 +557,7 @@ func TestAgentWork_OneAtATime(t *testing.T) {
 
 // consentRequest stores a request of a's application, as GET /oauth/authorize
 // does, and returns its id.
-func (r *workRig) consentRequest(a workAgent, scopes ...string) string {
+func (r *workRig) consentRequest(a workAIAgent, scopes ...string) string {
 	r.t.Helper()
 	id := r.uid()
 	e, err := mcpoauth.NewEndpoints(r.cfg.App.URL)
@@ -570,7 +570,7 @@ func (r *workRig) consentRequest(a workAgent, scopes ...string) string {
 }
 
 // ticked lists the kinds the consent page shows with a tick.
-func (r *workRig) ticked(a workAgent, request string) string {
+func (r *workRig) ticked(a workAIAgent, request string) string {
 	r.t.Helper()
 	code, out := r.call(a.web, http.MethodGet, "/api/v1/oauth/requests/"+request, nil)
 	var ans struct {
@@ -594,7 +594,7 @@ func (r *workRig) ticked(a workAgent, request string) string {
 	return strings.Join(got, " ")
 }
 
-func (r *workRig) allow(a workAgent, request string, body map[string]any) string {
+func (r *workRig) allow(a workAIAgent, request string, body map[string]any) string {
 	r.t.Helper()
 	if code, out := r.call(a.web, http.MethodPost, "/api/v1/oauth/requests/"+request+"/approve", body); code != http.StatusOK {
 		r.t.Fatalf("allow: %d %.300s", code, out)
@@ -604,12 +604,12 @@ func (r *workRig) allow(a workAgent, request string, body map[string]any) string
 	return strings.Join(s, " ")
 }
 
-func TestAgentWork_KindsAreAgreedByThePerson(t *testing.T) {
+func TestAIAgentWork_KindsAreAgreedByThePerson(t *testing.T) {
 	r := newWorkRig(t)
 	const read = "mcp:findings.read"
 
 	t.Run("declaring switches nothing on", func(t *testing.T) {
-		a := r.agent("member")
+		a := r.aiAgent("member")
 		if out := r.describe(a, skill(kindCheck), skill("write_code")); !strings.Contains(out, `{"kind":"check","state":"needs_consent"}`) || !strings.Contains(out, `{"kind":"write_code","state":"unknown_kind"}`) {
 			t.Fatalf("describe_agent: %.500s", out)
 		}
@@ -629,7 +629,7 @@ func TestAgentWork_KindsAreAgreedByThePerson(t *testing.T) {
 	})
 
 	t.Run("a tick on the consent page is the agreement", func(t *testing.T) {
-		a := r.agent("member")
+		a := r.aiAgent("member")
 		r.describe(a, skill(kindCheck), skill(kindFixSteps))
 		if got := r.allow(a, r.consentRequest(a, read), map[string]any{"kinds": []string{kindCheck}}); got != read+" "+workScope {
 			t.Errorf("granted %q", got)
@@ -647,7 +647,7 @@ func TestAgentWork_KindsAreAgreedByThePerson(t *testing.T) {
 	})
 
 	t.Run("a page that says nothing about work changes nothing", func(t *testing.T) {
-		a := r.agent("member")
+		a := r.aiAgent("member")
 		r.describe(a, skill(kindCheck))
 		if got := r.allow(a, r.consentRequest(a, read, workScope), nil); got != read || r.may(a) != "" {
 			t.Errorf("granted %q, may take %q", got, r.may(a))
@@ -659,23 +659,23 @@ func TestAgentWork_KindsAreAgreedByThePerson(t *testing.T) {
 	})
 
 	t.Run("a connection from before", func(t *testing.T) {
-		a := r.agent("member")
-		if x := r.myAgents(a.mcpPerson); len(x) != 1 || !x[0].NeedsConsent || x[0].OffReason != "" {
+		a := r.aiAgent("member")
+		if x := r.myAIAgents(a.mcpPerson); len(x) != 1 || !x[0].NeedsConsent || x[0].OffReason != "" {
 			t.Fatalf("%+v", x)
 		}
 		r.agree(a, kindFixSteps)
-		if x := r.myAgents(a.mcpPerson); x[0].NeedsConsent || r.may(a) != kindFixSteps || r.scopes(a) != read+" "+workScope {
+		if x := r.myAIAgents(a.mcpPerson); x[0].NeedsConsent || r.may(a) != kindFixSteps || r.scopes(a) != read+" "+workScope {
 			t.Errorf("%+v, scopes %q", x, r.scopes(a))
 		}
-		if g := r.give1(a, kindFixSteps, nil, r.finding()); g.Outcome != outcomeMade || r.myAgents(a.mcpPerson)[0].OpenWork != 1 {
+		if g := r.give1(a, kindFixSteps, nil, r.finding()); g.Outcome != outcomeMade || r.myAIAgents(a.mcpPerson)[0].OpenWork != 1 {
 			t.Errorf("%+v", g)
 		}
 		if code, _ := r.setKinds(a, "scan"); code != http.StatusBadRequest {
 			t.Errorf("a kind that does not exist: %d", code)
 		}
-		colleague := r.agent("member")
+		colleague := r.aiAgent("member")
 		for name, web := range map[string]string{"a colleague": colleague.web, "the administrator": r.tokenA, "another organization": r.tokenB} {
-			if code, _ := r.call(web, http.MethodPut, myAgentsPath+"/"+a.client+"/kinds", map[string]any{"kinds": []string{kindCheck}}); code != http.StatusNotFound {
+			if code, _ := r.call(web, http.MethodPut, myAIAgentsPath+"/"+a.client+"/kinds", map[string]any{"kinds": []string{kindCheck}}); code != http.StatusNotFound {
 				t.Errorf("%s agrees for somebody else: %d, want 404", name, code)
 			}
 		}
@@ -685,7 +685,7 @@ func TestAgentWork_KindsAreAgreedByThePerson(t *testing.T) {
 	})
 
 	t.Run("a kind declared later waits for a tick", func(t *testing.T) {
-		a := r.agent("member")
+		a := r.aiAgent("member")
 		r.describe(a, skill(kindCheck))
 		r.agree(a, kindCheck)
 		for range 3 {
@@ -711,7 +711,7 @@ func TestAgentWork_KindsAreAgreedByThePerson(t *testing.T) {
 	})
 
 	t.Run("the eleventh call of an hour", func(t *testing.T) {
-		a := r.agent("member")
+		a := r.aiAgent("member")
 		for i := range 10 {
 			if out := r.describe(a, skill(kindCheck)); strings.Contains(out, "too_often") {
 				t.Fatalf("call %d: %.300s", i+1, out)
@@ -726,9 +726,9 @@ func TestAgentWork_KindsAreAgreedByThePerson(t *testing.T) {
 	})
 
 	t.Run("not declared counts as yes", func(t *testing.T) {
-		a := r.agent("member")
+		a := r.aiAgent("member")
 		r.describe(a, skill(kindCheck), map[string]any{"kind": kindFixSteps, "touches_target": false, "cwe_ids": []string{"CWE-79"}})
-		for _, k := range r.myAgents(a.mcpPerson)[0].Kinds {
+		for _, k := range r.myAIAgents(a.mcpPerson)[0].Kinds {
 			if want := k.Kind == kindCheck; k.TouchesTarget != want || !k.Declared || k.Agreed || k.May {
 				t.Errorf("%+v", k)
 			}
@@ -751,10 +751,10 @@ func TestAgentWork_KindsAreAgreedByThePerson(t *testing.T) {
 	})
 }
 
-func TestAgentWork_SwitchedOffByTheAdministrator(t *testing.T) {
+func TestAIAgentWork_SwitchedOffByTheAdministrator(t *testing.T) {
 	r := newWorkRig(t)
 	r.exec(`INSERT INTO user_mfa (user_id, secret_encrypted, enabled, enabled_at) VALUES ($1, 'x', true, NOW()) ON CONFLICT DO NOTHING`, r.userA.String())
-	refused := func(t *testing.T, a workAgent, want bool) {
+	refused := func(t *testing.T, a workAIAgent, want bool) {
 		t.Helper()
 		code, out := r.giveRaw(a, a.client, kindCheck, nil, r.finding())
 		if got := code == http.StatusForbidden && strings.Contains(out, "AGENT_WORK_OFF"); got != want {
@@ -772,7 +772,7 @@ func TestAgentWork_SwitchedOffByTheAdministrator(t *testing.T) {
 		r.wantStopped(open.WorkID, "not_allowed")
 		refused(t, a, true)
 		refused(t, b, false)
-		if x := r.myAgents(a.mcpPerson); x[0].OffReason != "application_off" {
+		if x := r.myAIAgents(a.mcpPerson); x[0].OffReason != "application_off" {
 			t.Errorf("%+v", x)
 		}
 		// A page that does not know the switch leaves it alone.
@@ -789,12 +789,12 @@ func TestAgentWork_SwitchedOffByTheAdministrator(t *testing.T) {
 		r.mcpSettings(map[string]any{"any_client": true, "no_work_unverified": true})
 		verified := r.ready("member")
 		// The same application, registered twice.
-		a := r.agent("member")
+		a := r.aiAgent("member")
 		b := r.lastConnection(mcpPerson{id: a.id, web: a.web, app: r.connect(r.tenantA, a.id, mcpoauth.ScopeFindingsRead)})
-		for _, x := range []workAgent{a, b} {
+		for _, x := range []workAIAgent{a, b} {
 			r.exec(`UPDATE mcp_oauth_clients SET kind = 'dynamic', tenant_id = NULL WHERE id = $1`, x.client)
 		}
-		for _, x := range []workAgent{a, b} {
+		for _, x := range []workAIAgent{a, b} {
 			if code, out := r.setKinds(x, kindCheck); code != http.StatusForbidden || !strings.Contains(out, "AGENT_WORK_OFF") {
 				t.Errorf("agree: %d %.300s", code, out)
 			}
@@ -802,7 +802,7 @@ func TestAgentWork_SwitchedOffByTheAdministrator(t *testing.T) {
 		}
 		refused(t, verified, false)
 		r.mcpSettings(map[string]any{"no_work_unverified": false})
-		for _, x := range []workAgent{a, b} {
+		for _, x := range []workAIAgent{a, b} {
 			r.agree(x, kindCheck)
 			refused(t, x, false)
 		}
@@ -820,17 +820,17 @@ func TestAgentWork_SwitchedOffByTheAdministrator(t *testing.T) {
 	})
 }
 
-func TestAgentWork_Stops(t *testing.T) {
+func TestAIAgentWork_Stops(t *testing.T) {
 	r := newWorkRig(t)
 	stop := func(web, work string) (int, string) {
-		return r.call(web, http.MethodPost, agentStopPath+work+"/cancel", nil)
+		return r.call(web, http.MethodPost, aiAgentStopPath+work+"/cancel", nil)
 	}
 	workOf := func(web, finding string) (int, string) {
 		return r.call(web, http.MethodGet, "/api/v1/findings/"+finding+"/agent-work", nil)
 	}
 
 	t.Run("by the giver or an administrator, by nobody else", func(t *testing.T) {
-		a, b := r.ready("member"), r.agent("member")
+		a, b := r.ready("member"), r.aiAgent("member")
 		x, y := r.give1(a, kindCheck, nil, r.finding()), r.give1(a, kindCheck, nil, r.finding())
 		if code, out := stop(b.web, x.WorkID); code != http.StatusNotFound {
 			t.Errorf("a colleague: %d %.200s", code, out)
@@ -855,7 +855,7 @@ func TestAgentWork_Stops(t *testing.T) {
 	})
 
 	t.Run("the finding shows it to who may open it", func(t *testing.T) {
-		a, b := r.ready("member"), r.agent("member")
+		a, b := r.ready("member"), r.aiAgent("member")
 		f := r.finding()
 		g := r.give1(a, kindCheck, map[string]any{"note": "only for the agent"}, f)
 		for name, web := range map[string]string{"giver": a.web, "colleague": b.web} {
@@ -927,7 +927,7 @@ func TestAgentWork_Stops(t *testing.T) {
 
 	t.Run("what the sweep finds", func(t *testing.T) {
 		a, gone := r.ready("member"), r.ready("member")
-		give := func(p workAgent) (finding, work string) {
+		give := func(p workAIAgent) (finding, work string) {
 			f := r.finding()
 			return f, r.give1(p, kindCheck, nil, f).WorkID
 		}
@@ -942,7 +942,7 @@ func TestAgentWork_Stops(t *testing.T) {
 		r.exec(`DELETE FROM findings WHERE id = $1`, deleted)
 		r.exec(`UPDATE ai_runs SET created_at = now() - interval '8 days' WHERE id = $1`, oldWork)
 		r.exec(`DELETE FROM tenant_members WHERE user_id = $1`, gone.id.String())
-		if err := r.sweepAgentWork(); err != nil {
+		if err := r.sweepAIAgentWork(); err != nil {
 			t.Fatal(err)
 		}
 		r.wantStopped(closedWork, "finding_closed")
@@ -956,8 +956,8 @@ func TestAgentWork_Stops(t *testing.T) {
 	})
 }
 
-// sweepAgentWork runs the job that ends work nobody can do any more.
-func (r *workRig) sweepAgentWork() error {
-	_, err := r.services.AgentWork.Sweep(context.Background())
+// sweepAIAgentWork runs the job that ends work nobody can do any more.
+func (r *workRig) sweepAIAgentWork() error {
+	_, err := r.services.AIAgentWork.Sweep(context.Background())
 	return err
 }

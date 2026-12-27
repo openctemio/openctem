@@ -100,13 +100,13 @@ func (q *AIWorkQueue) Ask(ctx context.Context, tenant, person shared.ID, request
 			return err
 		}
 		// One agent at a time: what a connected agent checks gets no run.
-		agents, err := openAgentChecks(ctx, tx, tenant, findings)
+		aiAgents, err := openAIAgentChecks(ctx, tx, tenant, findings)
 		if err != nil {
 			return err
 		}
 		added := map[string]bool{}
 		for _, f := range findings {
-			if live[f] == "" && !agents[f] {
+			if live[f] == "" && !aiAgents[f] {
 				added[f] = true
 			}
 		}
@@ -122,8 +122,8 @@ func (q *AIWorkQueue) Ask(ctx context.Context, tenant, person shared.ID, request
 			f := r.Finding.String()
 			id := live[f]
 			joined := id != ""
-			if !joined && agents[f] {
-				out = append(out, aitriage.QueuedRun{Finding: r.Finding, AgentOnIt: true})
+			if !joined && aiAgents[f] {
+				out = append(out, aitriage.QueuedRun{Finding: r.Finding, AIAgentOnIt: true})
 				continue
 			}
 			if !joined {
@@ -224,13 +224,13 @@ func (q *AIWorkQueue) AskAutomatic(ctx context.Context, tenant, finding shared.I
 				tenant.String(), finding.String()).Scan(&hidden); err != nil {
 				return err
 			}
-			agents, err := openAgentChecks(ctx, tx, tenant, []string{finding.String()})
+			aiAgents, err := openAIAgentChecks(ctx, tx, tenant, []string{finding.String()})
 			if err != nil {
 				return err
 			}
 			// Nobody sees a finding whose asset is out of scope, and a connected
 			// agent may be checking this one: it waits as a mark.
-			if hidden || agents[finding.String()] || all >= aitriage.MaxWaitingOrg {
+			if hidden || aiAgents[finding.String()] || all >= aitriage.MaxWaitingOrg {
 				_, err := tx.ExecContext(ctx, `INSERT INTO ai_triage_marks (tenant_id, finding_id, responsible, automation_cause) VALUES ($1, $2, NULLIF($3, '`+aiQueueNobody+`')::uuid, $4) ON CONFLICT DO NOTHING`,
 					tenant.String(), finding.String(), aiQueuePerson(responsible), aiQueueCause(cause))
 				return err
@@ -305,7 +305,7 @@ func (q *AIWorkQueue) Marked(ctx context.Context, limit int) (out []aitriage.Mar
 			FROM room JOIN ai_triage_marks m ON m.tenant_id = room.tenant_id
 			JOIN findings f ON f.tenant_id = m.tenant_id AND f.id = m.finding_id AND NOT f.asset_out_of_scope
 			WHERE room.free > 0 AND NOT EXISTS (
-				SELECT 1 FROM ai_runs r`+agentWorkOf+` WHERE r.tenant_id = m.tenant_id AND r.subject_id = m.finding_id AND `+agentChecks+`))
+				SELECT 1 FROM ai_runs r`+aiAgentWorkOf+` WHERE r.tenant_id = m.tenant_id AND r.subject_id = m.finding_id AND `+aiAgentChecks+`))
 		SELECT ranked.tenant_id::text, ranked.finding_id::text, COALESCE(ranked.responsible, '`+aiQueueNobody+`')::text, COALESCE(ranked.automation_cause::text, '') FROM ranked WHERE ranked.n <= ranked.free ORDER BY ranked.n, ranked.tenant_id LIMIT $1`, limit, aitriage.MaxWaitingOrg)
 	if err != nil {
 		return nil, fmt.Errorf("AI queue: %w", err)

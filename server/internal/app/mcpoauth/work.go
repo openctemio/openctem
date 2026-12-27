@@ -6,7 +6,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/openctemio/openctem/server/pkg/domain/agentwork"
+	"github.com/openctemio/openctem/server/pkg/domain/aiagentwork"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -18,10 +18,10 @@ import (
 // the work service.
 
 // WorkAgreements is what a person agreed to with an application
-// (*agentwork.Service).
+// (*aiagentwork.Service).
 type WorkAgreements interface {
-	Agreement(ctx context.Context, tenantID, userID, client shared.ID) (agentwork.Connection, error)
-	Agree(ctx context.Context, tenantID, userID, client shared.ID, clientName string, kinds []agentwork.Kind, actor Actor) error
+	Agreement(ctx context.Context, tenantID, userID, client shared.ID) (aiagentwork.Connection, error)
+	Agree(ctx context.Context, tenantID, userID, client shared.ID, clientName string, kinds []aiagentwork.Kind, actor Actor) error
 }
 
 // SetWork lets the consent page ask about work. Without it no connection takes
@@ -35,8 +35,8 @@ const (
 	WorkOffScope       = "scope_not_allowed"
 )
 
-// WorkAgent is an application a person connected.
-type WorkAgent struct {
+// WorkAIAgent is an application a person connected.
+type WorkAIAgent struct {
 	Client      mcpoauth.Client
 	Host        string
 	Verified    bool
@@ -85,10 +85,10 @@ func (s *Service) MayHaveWorkTaken(ctx context.Context, tenantID, userID shared.
 	return all || slices.Contains(held, string(permission.AIWorkTake)) && slices.Contains(held, string(permission.FindingsRead)), nil
 }
 
-// WorkAgents lists the applications the person has connected in the
+// WorkAIAgents lists the applications the person has connected in the
 // organization, the newest connection first. Several sign-ins of one
 // application are one agent.
-func (s *Service) WorkAgents(ctx context.Context, tenantID, userID shared.ID) ([]WorkAgent, error) {
+func (s *Service) WorkAIAgents(ctx context.Context, tenantID, userID shared.ID) ([]WorkAIAgent, error) {
 	store, err := s.connectionStore()
 	if err != nil {
 		return nil, err
@@ -101,7 +101,7 @@ func (s *Service) WorkAgents(ctx context.Context, tenantID, userID shared.ID) ([
 	if err != nil {
 		return nil, err
 	}
-	out := []WorkAgent{}
+	out := []WorkAIAgent{}
 	at := map[shared.ID]int{}
 	for _, c := range list {
 		g := c.Grant
@@ -117,7 +117,7 @@ func (s *Service) WorkAgents(ctx context.Context, tenantID, userID shared.ID) ([
 			continue
 		}
 		at[g.Client.ID] = len(out)
-		out = append(out, WorkAgent{Client: g.Client, Host: clientHost(g.Client), Verified: s.verifiedClient(pol, g.Client, tenantID),
+		out = append(out, WorkAIAgent{Client: g.Client, Host: clientHost(g.Client), Verified: s.verifiedClient(pol, g.Client, tenantID),
 			ConnectedAt: g.CreatedAt, ExpiresAt: g.ExpiresAt, FullData: g.FullData, Off: s.workOff(pol, g.Client, tenantID)})
 	}
 	return out, nil
@@ -143,10 +143,10 @@ func (s *Service) consentWork(ctx context.Context, view *ConsentView, pol tenant
 }
 
 // approvedWork reports whether the approved connection takes work.
-func (s *Service) approvedWork(ctx context.Context, pol tenantdom.MCPSettings, c mcpoauth.Client, userID, tenantID shared.ID, ticked []agentwork.Kind, all bool, held []string) (bool, error) {
+func (s *Service) approvedWork(ctx context.Context, pol tenantdom.MCPSettings, c mcpoauth.Client, userID, tenantID shared.ID, ticked []aiagentwork.Kind, all bool, held []string) (bool, error) {
 	if !s.mayTakeWork(pol, c, tenantID, all, held) {
 		if len(ticked) > 0 {
-			return false, agentwork.ErrOff
+			return false, aiagentwork.ErrOff
 		}
 		return false, nil
 	}

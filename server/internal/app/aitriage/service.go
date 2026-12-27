@@ -634,8 +634,8 @@ func (s *AITriageService) RequestTriage(ctx context.Context, req TriageRequest) 
 		return nil, err
 	}
 	run := runs[0]
-	if run.AgentOnIt {
-		return nil, ErrAgentOnIt
+	if run.AIAgentOnIt {
+		return nil, ErrAIAgentOnIt
 	}
 	s.wake()
 	out := &TriageResponse{JobID: run.Run.String(), Status: string(aitriagedom.TriageStatusPending), Joined: run.Joined}
@@ -1697,8 +1697,8 @@ func (s *AITriageService) RequestBulkTriage(ctx context.Context, req BulkTriageR
 		}
 		s.wake()
 		for _, r := range runs {
-			if r.AgentOnIt {
-				refuse(r.Finding.String(), FailAgentOnIt)
+			if r.AIAgentOnIt {
+				refuse(r.Finding.String(), FailAIAgentOnIt)
 				continue
 			}
 			job := BulkTriageJob{FindingID: r.Finding.String(), JobID: r.Run.String(), Status: bulkQueued}

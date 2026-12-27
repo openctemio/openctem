@@ -459,7 +459,7 @@ bearer token:
 | TLP limit for AI applications | `internal/infra/http/handler/mcp_ai_policy.go`, `pkg/domain/tenant/mcp_settings.go` (`MaxTLP`), `pentest_campaigns.ai_assistants_disabled` (migration 002074) |
 | Prompts | `internal/infra/http/handler/mcp_prompts.go` |
 | Guides, `about_connection`, download | `internal/infra/http/handler/mcp_guide.go`, `mcp_skills_handler.go`, `internal/app/skillpack` |
-| `describe_agent`, work for connected agents | `internal/infra/http/handler/mcp_agent_tools.go`, `agent_work_handler.go`, `internal/app/agentwork`, `internal/infra/postgres/agent_work_repository.go` |
+| `describe_agent`, work for connected agents | `internal/infra/http/handler/mcp_ai_agent_tools.go`, `ai_agent_work_handler.go`, `internal/app/aiagentwork`, `internal/infra/postgres/ai_agent_work_repository.go` |
 | Write tools | `internal/infra/http/handler/mcp_write_tools.go` |
 | Pentest queries (member-scoped paging, report selection, member campaigns) | `internal/app/compliance/pentest_queries.go`, `internal/infra/postgres/pentest_campaign_stats.go` (`GetWorkCountsByIDs`) |
 

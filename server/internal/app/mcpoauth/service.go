@@ -22,7 +22,7 @@ import (
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/pkg/crypto"
-	"github.com/openctemio/openctem/server/pkg/domain/agentwork"
+	"github.com/openctemio/openctem/server/pkg/domain/aiagentwork"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
@@ -350,7 +350,7 @@ type ConsentView struct {
 	FullDataAvailable bool
 	// Work is the work the person could give the application, with what is
 	// ticked; nil when they cannot give it any.
-	Work      *agentwork.Connection
+	Work      *aiagentwork.Connection
 	ExpiresAt time.Time
 	// Device flow: a terminal asked with a user code. The page shows where
 	// the request came from and when, and never calls the client verified.
@@ -518,7 +518,7 @@ func (s *Service) mayAllowFullData(ctx context.Context, tenantID, userID shared.
 
 // ApproveWork is ApproveAccess with the kinds of work the person ticked. nil
 // means that the page said nothing about work: what they agreed to before stays.
-func (s *Service) ApproveWork(ctx context.Context, requestID, userID, tenantID shared.ID, fullData bool, ticked []agentwork.Kind, actor Actor) (string, error) {
+func (s *Service) ApproveWork(ctx context.Context, requestID, userID, tenantID shared.ID, fullData bool, ticked []aiagentwork.Kind, actor Actor) (string, error) {
 	now := s.now()
 	req, err := s.repo.ClaimRequest(ctx, requestID, userID, now)
 	if err != nil || req.Client.BlockedAt != nil {

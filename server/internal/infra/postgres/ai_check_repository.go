@@ -755,11 +755,11 @@ func (r *AIChecks) Ask(ctx context.Context, tenant, check shared.ID, connection 
 				}
 				continue
 			}
-			agents, err := openAgentChecks(ctx, tx, tenant, []string{finding})
+			aiAgents, err := openAIAgentChecks(ctx, tx, tenant, []string{finding})
 			if err != nil {
 				return err
 			}
-			if agents[finding] { // the next round looks again
+			if aiAgents[finding] { // the next round looks again
 				return nil
 			}
 			if err := askAIQuestion(ctx, tx, s, question, finding, connection); err != nil {
@@ -780,10 +780,10 @@ func (r *AIChecks) Ask(ctx context.Context, tenant, check shared.ID, connection 
 func nextAIQuestion(ctx context.Context, tx *sql.Tx, s *aicheck.Stored) (question, finding string, members int, err error) {
 	err = tx.QueryRowContext(ctx, `
 		WITH taken AS (
-			SELECT c.question_id FROM ai_runs r`+agentWorkOf+`
+			SELECT c.question_id FROM ai_runs r`+aiAgentWorkOf+`
 			JOIN ai_check_findings c ON c.tenant_id = r.tenant_id AND c.finding_id = r.subject_id AND c.left_out IS NULL AND c.verdict IS NULL
 			JOIN ai_check_questions o ON o.tenant_id = c.tenant_id AND o.id = c.question_id AND o.check_id = $2
-			WHERE r.tenant_id = $1 AND `+agentChecks+`
+			WHERE r.tenant_id = $1 AND `+aiAgentChecks+`
 			GROUP BY c.question_id
 			HAVING count(*) = (SELECT count(*) FROM ai_check_findings a WHERE a.tenant_id = $1 AND a.question_id = c.question_id AND a.left_out IS NULL AND a.verdict IS NULL))
 		SELECT q.id::text FROM ai_check_questions q
@@ -806,7 +806,7 @@ func nextAIQuestion(ctx context.Context, tx *sql.Tx, s *aicheck.Stored) (questio
 	var first sql.NullString
 	err = tx.QueryRowContext(ctx, `
 		SELECT count(*), min(c.finding_id::text) FILTER (WHERE NOT EXISTS (
-			SELECT 1 FROM ai_runs r`+agentWorkOf+` WHERE r.tenant_id = c.tenant_id AND r.subject_id = c.finding_id AND `+agentChecks+`)) FROM ai_check_findings c
+			SELECT 1 FROM ai_runs r`+aiAgentWorkOf+` WHERE r.tenant_id = c.tenant_id AND r.subject_id = c.finding_id AND `+aiAgentChecks+`)) FROM ai_check_findings c
 		WHERE c.tenant_id = $1 AND c.question_id = $2 AND c.left_out IS NULL AND c.verdict IS NULL`, s.Tenant.String(), question).Scan(&members, &first)
 	return question, first.String, members, err
 }

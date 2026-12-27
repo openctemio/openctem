@@ -162,7 +162,7 @@ type mcpTool struct {
 	// made, never for an oct_ key.
 	Propose bool
 	// OwnConnection marks a tool about the connection itself
-	// (mcp_agent_tools.go): only a connection a person made has it. It changes
+	// (mcp_ai_agent_tools.go): only a connection a person made has it. It changes
 	// what the application says about itself, never the organization's data.
 	OwnConnection bool
 }
@@ -223,8 +223,8 @@ type MCPHandler struct {
 	// organizations and people back about_connection (SetIdentity).
 	organizations mcpOrganizationReader
 	people        mcpPersonReader
-	// agentWork backs the tools of a connected agent (SetAgentWork).
-	agentWork mcpAgentWork
+	// aiAgentWork backs the tools of a connected agent (SetAIAgentWork).
+	aiAgentWork mcpAIAgentWork
 }
 
 // mcpFullDataRoles is the data-scope enforcer's person-level role fact

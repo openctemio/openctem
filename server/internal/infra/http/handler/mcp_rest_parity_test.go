@@ -116,7 +116,7 @@ func newFullMCP() *MCPHandler {
 	h.SetWriteTools(&fakeConfirmer{approved: map[string]string{}}, &fakeCommenter{})
 	h.SetProposalTools(&fakeApprovalRequester{}, "https://openctem.example")
 	h.SetPentestDraftTool(&fakeDrafter{}, "https://openctem.example")
-	h.SetAgentWork(nil)
+	h.SetAIAgentWork(nil)
 	return h
 }
 

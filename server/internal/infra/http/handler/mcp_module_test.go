@@ -35,7 +35,7 @@ func TestMCP_EveryToolAndPromptFollowsTheRegistry(t *testing.T) {
 		}
 	}
 	h := newTestMCPWithPentest(&fakeFindingReader{}, &fakePentestReader{})
-	h.SetAgentWork(nil)
+	h.SetAIAgentWork(nil)
 	seen := map[string]bool{}
 	check := func(name, module string) {
 		seen[name] = true

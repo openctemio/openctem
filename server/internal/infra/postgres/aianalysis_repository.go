@@ -554,7 +554,7 @@ func (r *AIAnalysisRepository) GetRun(ctx context.Context, tenantID, id shared.I
 }
 
 // ListRunsBySubject lists a subject's runs, newest first. Work a person gave to
-// an agent of their own has a list of its own (AgentWorkRepository.OfFinding).
+// an agent of their own has a list of its own (AIAgentWorkRepository.OfFinding).
 func (r *AIAnalysisRepository) ListRunsBySubject(ctx context.Context, tenantID shared.ID, subjectType aianalysis.SubjectType, subjectID shared.ID, limit int) ([]*aianalysis.Run, error) {
 	if limit <= 0 || limit > 100 {
 		limit = 20

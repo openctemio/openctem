@@ -18,7 +18,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/testdb"
 )
 
-const agentWorkMigrations = "../../migrations"
+const aiAgentWorkMigrations = "../../migrations"
 
 // migrateUntilError runs the files from version on, as the migration command
 // does, and returns the first error.
@@ -28,7 +28,7 @@ func migrateUntilError(t *testing.T, db *sql.DB, from int, down bool) error {
 	if down {
 		suffix = ".down.sql"
 	}
-	files, err := filepath.Glob(filepath.Join(agentWorkMigrations, "2026122[7-9]*"+suffix))
+	files, err := filepath.Glob(filepath.Join(aiAgentWorkMigrations, "2026122[7-9]*"+suffix))
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no migrations: %v", err)
 	}
@@ -56,8 +56,8 @@ func migrateUntilError(t *testing.T, db *sql.DB, from int, down bool) error {
 	return nil
 }
 
-func TestMigrationAgentWork_DownWithWorkOpen(t *testing.T) {
-	db := testdb.PrivateDatabase(t, "migagentwork", agentWorkMigrations)
+func TestMigrationAIAgentWork_DownWithWorkOpen(t *testing.T) {
+	db := testdb.PrivateDatabase(t, "migagentwork", aiAgentWorkMigrations)
 	exec := func(q string, args ...any) {
 		t.Helper()
 		if _, err := db.ExecContext(t.Context(), q, args...); err != nil {
@@ -79,7 +79,7 @@ func TestMigrationAgentWork_DownWithWorkOpen(t *testing.T) {
 			SELECT $1::uuid, 'triage', 'handoff_check.v1', 'finding', $2::uuid, 'external', 'queued', second FROM unnest(ARRAY[false, true]) second RETURNING id)
 		INSERT INTO ai_run_handoffs (run_id, tenant_id, ai_agent_name, finding_id, kind, batch_id)
 		SELECT id, $1::uuid, 'x', $2::uuid, 'check', gen_random_uuid() FROM runs`, tenant, finding)
-	from := testdb.MigrationVersion(t, agentWorkMigrations, "agent_work")
+	from := testdb.MigrationVersion(t, aiAgentWorkMigrations, "agent_work")
 	tables := count(`SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public'`)
 
 	if err := migrateUntilError(t, db, from, true); err == nil || !strings.Contains(err.Error(), "still open") {
@@ -111,9 +111,9 @@ func TestMigrationAgentWork_DownWithWorkOpen(t *testing.T) {
 	}
 }
 
-func TestMigrationAgentWork_AnIndexThatFailedToBuild(t *testing.T) {
-	db := testdb.PrivateDatabase(t, "migagentindex", agentWorkMigrations)
-	old := testdb.MigrationVersion(t, agentWorkMigrations, "ai_runs_in_flight_old_index")
+func TestMigrationAIAgentWork_AnIndexThatFailedToBuild(t *testing.T) {
+	db := testdb.PrivateDatabase(t, "migagentindex", aiAgentWorkMigrations)
+	old := testdb.MigrationVersion(t, aiAgentWorkMigrations, "ai_runs_in_flight_old_index")
 	if err := migrateUntilError(t, db, old, true); err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +121,7 @@ func TestMigrationAgentWork_AnIndexThatFailedToBuild(t *testing.T) {
 	if _, err := db.ExecContext(t.Context(), `UPDATE pg_index SET indisvalid = false WHERE indexrelid = 'uq_ai_runs_one_in_flight'::regclass`); err != nil {
 		t.Fatal(err)
 	}
-	if err := migrateUntilError(t, db, testdb.MigrationVersion(t, agentWorkMigrations, "ai_runs_in_flight_without_independent"), false); err == nil {
+	if err := migrateUntilError(t, db, testdb.MigrationVersion(t, aiAgentWorkMigrations, "ai_runs_in_flight_without_independent"), false); err == nil {
 		t.Error("the unfinished index passed for a finished one")
 	}
 	var valid bool

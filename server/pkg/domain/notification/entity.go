@@ -104,9 +104,9 @@ const (
 	// still own it, and tells owners and administrators when a person says
 	// an asset is not theirs (docs/architecture/owner-confirmation.md).
 	TypeOwnerConfirmation = "owner_confirmation"
-	// TypeAgentWork tells a person what became of the findings they gave to an
+	// TypeAIAgentWork tells a person what became of the findings they gave to an
 	// AI agent (docs/specs/agent-work.md).
-	TypeAgentWork = "agent_work"
+	TypeAIAgentWork = "agent_work"
 )
 
 // Notification represents an in-app notification.
@@ -455,7 +455,7 @@ func IsValidType(t string) bool {
 		TypeMemberLifecycle, TypeCISecurity, TypeSensorSecurity, TypeScopeChange,
 		TypeScanWindowOverride, TypeScanApproval, TypeAttackSurfaceDigest, TypeCoverageGap,
 		TypeFindingApproval, TypeFindingApprovalDigest, TypeMCPAccessRequest,
-		TypeEmergingThreat, TypeEmergingThreatDigest, TypeOwnerConfirmation, TypeRemediationTask, TypeAgentWork:
+		TypeEmergingThreat, TypeEmergingThreatDigest, TypeOwnerConfirmation, TypeRemediationTask, TypeAIAgentWork:
 		return true
 	}
 	return false

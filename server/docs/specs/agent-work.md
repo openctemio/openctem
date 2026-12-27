@@ -119,13 +119,13 @@ All in `internal/server` unless named otherwise.
 
 | Requirement | Test |
 |---|---|
-| R1, R2, R9 to R13 | `TestAgentWork_Give`; limits also in `pkg/domain/agentwork` |
-| R3 to R7 | `TestAgentWork_KindsAreAgreedByThePerson`; `pkg/domain/agentwork` |
-| R8 | `TestAgentWork_SwitchedOffByTheAdministrator`, `TestAgentWork_EndsWithTheRightItStandsOn` |
-| R13 | `TestAgentWork_AThousandAtMost` |
-| R14 to R16 | `TestAgentWork_OneAtATime` |
-| R16, R19 | `TestAgentWorkRace_*` in `internal/infra/postgres` |
-| R17 to R20 | `TestAgentWork_Stops`, `TestAgentWork_EndsWithTheRightItStandsOn`, `TestAgentWork_AgeCountsFromTheLastSign` |
-| R32 | `TestAgentWork_EveryEndIsInTheAuditLog` |
-| R33 | `TestAgentWork_FollowsTheModuleSwitch` |
-| Migrations | `TestMigrationAgentWork_*` in `tests/integration` |
+| R1, R2, R9 to R13 | `TestAIAgentWork_Give`; limits also in `pkg/domain/aiagentwork` |
+| R3 to R7 | `TestAIAgentWork_KindsAreAgreedByThePerson`; `pkg/domain/aiagentwork` |
+| R8 | `TestAIAgentWork_SwitchedOffByTheAdministrator`, `TestAIAgentWork_EndsWithTheRightItStandsOn` |
+| R13 | `TestAIAgentWork_AThousandAtMost` |
+| R14 to R16 | `TestAIAgentWork_OneAtATime` |
+| R16, R19 | `TestAIAgentWorkRace_*` in `internal/infra/postgres` |
+| R17 to R20 | `TestAIAgentWork_Stops`, `TestAIAgentWork_EndsWithTheRightItStandsOn`, `TestAIAgentWork_AgeCountsFromTheLastSign` |
+| R32 | `TestAIAgentWork_EveryEndIsInTheAuditLog` |
+| R33 | `TestAIAgentWork_FollowsTheModuleSwitch` |
+| Migrations | `TestMigrationAIAgentWork_*` in `tests/integration` |

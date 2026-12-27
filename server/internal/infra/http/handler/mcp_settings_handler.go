@@ -33,7 +33,7 @@ type MCPSettingsHandler struct {
 }
 
 // MCPWorkPolicy ends the open work of applications the policy gives none any
-// more (*agentwork.Service).
+// more (*aiagentwork.Service).
 type MCPWorkPolicy interface {
 	EnforcePolicy(ctx context.Context, tenant shared.ID) error
 }

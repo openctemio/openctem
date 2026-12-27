@@ -8,11 +8,11 @@ import (
 	"encoding/json"
 	"errors"
 
-	agentworkapp "github.com/openctemio/openctem/server/internal/app/agentwork"
+	aiagentworkapp "github.com/openctemio/openctem/server/internal/app/aiagentwork"
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/brand"
-	"github.com/openctemio/openctem/server/pkg/domain/agentwork"
+	"github.com/openctemio/openctem/server/pkg/domain/aiagentwork"
 	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
 )
 
@@ -21,18 +21,18 @@ const (
 	mcpErrTooOften           = "too_often"
 )
 
-// mcpAgentWork is the work service as the tools need it (*agentwork.Service).
-type mcpAgentWork interface {
-	Describe(ctx context.Context, p *mcpoauthapp.Principal, version string, skills []agentwork.DeclaredSkill, actor mcpoauthapp.Actor) ([]agentworkapp.Described, error)
+// mcpAIAgentWork is the work service as the tools need it (*aiagentwork.Service).
+type mcpAIAgentWork interface {
+	Describe(ctx context.Context, p *mcpoauthapp.Principal, version string, skills []aiagentwork.DeclaredSkill, actor mcpoauthapp.Actor) ([]aiagentworkapp.Described, error)
 }
 
-// SetAgentWork adds the tools with which a connected agent says what it can do.
-func (h *MCPHandler) SetAgentWork(s mcpAgentWork) {
-	h.agentWork = s
-	h.tools = append(h.tools, h.buildAgentTools()...)
+// SetAIAgentWork adds the tools with which a connected agent says what it can do.
+func (h *MCPHandler) SetAIAgentWork(s mcpAIAgentWork) {
+	h.aiAgentWork = s
+	h.tools = append(h.tools, h.buildAIAgentTools()...)
 }
 
-func (h *MCPHandler) buildAgentTools() []mcpTool {
+func (h *MCPHandler) buildAIAgentTools() []mcpTool {
 	return []mcpTool{{
 		Name: "describe_agent",
 		Description: "Tell " + brand.Name() + " which kinds of work you can do: check (is a finding real) and fix_steps (how to fix " +
@@ -48,18 +48,18 @@ func (h *MCPHandler) buildAgentTools() []mcpTool {
 			`"required":["kind"]}}},"required":["skills"]}`),
 		Module:        moduledom.ModuleAITriage, // as POST /agent-work
 		OwnConnection: true,
-		call:          h.toolDescribeAgent,
+		call:          h.toolDescribeAIAgent,
 	}}
 }
 
-func (h *MCPHandler) toolDescribeAgent(ctx context.Context, _ string, raw json.RawMessage) (any, error) {
+func (h *MCPHandler) toolDescribeAIAgent(ctx context.Context, _ string, raw json.RawMessage) (any, error) {
 	p := middleware.GetMCPPrincipal(ctx)
-	if h.agentWork == nil || p == nil {
+	if h.aiAgentWork == nil || p == nil {
 		return nil, errors.New("describe_agent: no connection")
 	}
 	var a struct {
-		Version string                    `json:"version"`
-		Skills  []agentwork.DeclaredSkill `json:"skills"`
+		Version string                      `json:"version"`
+		Skills  []aiagentwork.DeclaredSkill `json:"skills"`
 	}
 	if err := parseToolArgs(raw, &a); err != nil {
 		return nil, err
@@ -67,7 +67,7 @@ func (h *MCPHandler) toolDescribeAgent(ctx context.Context, _ string, raw json.R
 	if a.Skills == nil {
 		return nil, toolInputError{"skills is required; an empty list says that you do no work"}
 	}
-	out, err := h.agentWork.Describe(ctx, p, a.Version, a.Skills, mcpoauthapp.Actor{RequestID: middleware.GetRequestID(ctx)})
+	out, err := h.aiAgentWork.Describe(ctx, p, a.Version, a.Skills, mcpoauthapp.Actor{RequestID: middleware.GetRequestID(ctx)})
 	if err != nil {
 		return nil, err
 	}

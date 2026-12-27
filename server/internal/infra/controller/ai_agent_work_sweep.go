@@ -7,41 +7,41 @@ import (
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
-// AgentWorkSweeper ends the open work of connected AI agents that nobody can do
-// any more (agentwork.Service.Sweep).
-type AgentWorkSweeper interface {
+// AIAgentWorkSweeper ends the open work of connected AI agents that nobody can do
+// any more (aiagentwork.Service.Sweep).
+type AIAgentWorkSweeper interface {
 	Sweep(ctx context.Context) (int, error)
 }
 
-// AgentWorkSweepController runs the sweep (docs/specs/agent-work.md). A
+// AIAgentWorkSweepController runs the sweep (docs/specs/agent-work.md). A
 // disconnect and a change of the organization's policy end work at once; the
 // sweep finds the rest: findings that were closed, hidden or deleted, people who
 // left, and work nobody took for a week.
-type AgentWorkSweepController struct {
-	service  AgentWorkSweeper
+type AIAgentWorkSweepController struct {
+	service  AIAgentWorkSweeper
 	interval time.Duration
 	logger   *logger.Logger
 }
 
-// NewAgentWorkSweepController creates the controller.
-func NewAgentWorkSweepController(service AgentWorkSweeper, interval time.Duration, log *logger.Logger) *AgentWorkSweepController {
+// NewAIAgentWorkSweepController creates the controller.
+func NewAIAgentWorkSweepController(service AIAgentWorkSweeper, interval time.Duration, log *logger.Logger) *AIAgentWorkSweepController {
 	if interval <= 0 {
 		interval = time.Minute
 	}
 	if log == nil {
 		log = logger.NewNop()
 	}
-	return &AgentWorkSweepController{service: service, interval: interval, logger: log}
+	return &AIAgentWorkSweepController{service: service, interval: interval, logger: log}
 }
 
 // Name returns the controller name.
-func (c *AgentWorkSweepController) Name() string { return "agent-work-sweep" }
+func (c *AIAgentWorkSweepController) Name() string { return "agent-work-sweep" }
 
 // Interval returns the reconciliation interval.
-func (c *AgentWorkSweepController) Interval() time.Duration { return c.interval }
+func (c *AIAgentWorkSweepController) Interval() time.Duration { return c.interval }
 
 // Reconcile runs one sweep.
-func (c *AgentWorkSweepController) Reconcile(ctx context.Context) (int, error) {
+func (c *AIAgentWorkSweepController) Reconcile(ctx context.Context) (int, error) {
 	if c.service == nil {
 		return 0, nil
 	}

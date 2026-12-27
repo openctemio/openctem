@@ -17,7 +17,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/brand"
-	"github.com/openctemio/openctem/server/pkg/domain/agentwork"
+	"github.com/openctemio/openctem/server/pkg/domain/aiagentwork"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -334,12 +334,12 @@ type consentKindResponse struct {
 	TouchesTarget bool `json:"touches_target"`
 }
 
-func toConsentWork(c *agentwork.Connection) *consentWorkResponse {
+func toConsentWork(c *aiagentwork.Connection) *consentWorkResponse {
 	if c == nil {
 		return nil
 	}
 	out := &consentWorkResponse{}
-	for _, k := range agentwork.Kinds() {
+	for _, k := range aiagentwork.Kinds() {
 		out.Kinds = append(out.Kinds, consentKindResponse{Kind: string(k), Ticked: c.Ticked(k), Declared: c.Declares(k), TouchesTarget: c.Skill(k).TouchesTarget})
 	}
 	return out
@@ -456,10 +456,10 @@ func (h *MCPOAuthHandler) ApproveConsent(w http.ResponseWriter, r *http.Request)
 			return
 		}
 	}
-	var kinds []agentwork.Kind
+	var kinds []aiagentwork.Kind
 	if body.Kinds != nil {
 		var err error
-		if kinds, err = agentwork.ParseKinds(body.Kinds); err != nil {
+		if kinds, err = aiagentwork.ParseKinds(body.Kinds); err != nil {
 			h.consentError(w, err)
 			return
 		}
@@ -580,7 +580,7 @@ func (h *MCPOAuthHandler) EnterDeviceCode(w http.ResponseWriter, r *http.Request
 }
 
 func (h *MCPOAuthHandler) consentError(w http.ResponseWriter, err error) {
-	if writeStepUpError(w, err) || writeAgentWorkError(w, err) {
+	if writeStepUpError(w, err) || writeAIAgentWorkError(w, err) {
 		return
 	}
 	switch {

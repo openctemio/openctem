@@ -1432,7 +1432,7 @@ func (r ResourceType) IsValid() bool {
 		ResourceTypeScopeTarget, ResourceTypeScopeExclusion, ResourceTypeBountyProgram, ResourceTypeAuthorizationLetter, ResourceTypeSuppressionRule, ResourceTypeScannerTemplate, ResourceTypeIntegration,
 		ResourceTypeRemediationCampaign, ResourceTypeRemediationTask, ResourceTypeVulnerabilitySelection, ResourceTypeRemediationSuggestion, ResourceTypeRemediationAction, ResourceTypeReportSchedule, ResourceTypeEASMSeed,
 		ResourceTypeFindingApproval, ResourceTypeSupportGrant,
-		ResourceTypeAIWork, ResourceTypeMCPAgent:
+		ResourceTypeAIWork, ResourceTypeMCPAIAgent:
 		return true
 	}
 	return isConfigResourceType(r)

@@ -1,4 +1,4 @@
-package agentwork
+package aiagentwork
 
 import (
 	"errors"

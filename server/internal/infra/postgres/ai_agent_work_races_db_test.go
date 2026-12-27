@@ -16,17 +16,17 @@ import (
 
 const racePieces = 400
 
-type agentWorkRaceRig struct {
+type aiAgentWorkRaceRig struct {
 	t                      *testing.T
 	db                     *sql.DB
-	repo                   *AgentWorkRepository
+	repo                   *AIAgentWorkRepository
 	tenant, person, client string
 }
 
-func newAgentWorkRaceRig(t *testing.T) *agentWorkRaceRig {
+func newAIAgentWorkRaceRig(t *testing.T) *aiAgentWorkRaceRig {
 	t.Helper()
 	db := testdb.PrivateDatabase(t, "agentrace", "../../../migrations")
-	r := &agentWorkRaceRig{t: t, db: db, repo: NewAgentWorkRepository(&DB{DB: db}),
+	r := &aiAgentWorkRaceRig{t: t, db: db, repo: NewAIAgentWorkRepository(&DB{DB: db}),
 		tenant: shared.NewID().String(), person: shared.NewID().String(), client: shared.NewID().String()}
 	asset := shared.NewID().String()
 	r.exec(`INSERT INTO tenants (id, name, slug) VALUES ($1::uuid, 'race', $1::text)`, r.tenant)
@@ -44,14 +44,14 @@ func newAgentWorkRaceRig(t *testing.T) *agentWorkRaceRig {
 	return r
 }
 
-func (r *agentWorkRaceRig) exec(q string, args ...any) {
+func (r *aiAgentWorkRaceRig) exec(q string, args ...any) {
 	r.t.Helper()
 	if _, err := r.db.ExecContext(context.Background(), q, args...); err != nil {
 		r.t.Fatalf("%v\n%s", err, q)
 	}
 }
 
-func (r *agentWorkRaceRig) count(q string) (n int) {
+func (r *aiAgentWorkRaceRig) count(q string) (n int) {
 	r.t.Helper()
 	if err := r.db.QueryRowContext(context.Background(), q).Scan(&n); err != nil {
 		r.t.Fatalf("%v\n%s", err, q)
@@ -60,21 +60,21 @@ func (r *agentWorkRaceRig) count(q string) (n int) {
 }
 
 // old makes every piece open again, given days ago and without a sign since.
-func (r *agentWorkRaceRig) old(days int) {
+func (r *aiAgentWorkRaceRig) old(days int) {
 	r.t.Helper()
 	r.exec(`UPDATE ai_runs SET status = 'queued', error_code = NULL, completed_at = NULL, created_at = now() - make_interval(days => $1)`, days)
 	r.exec(`UPDATE ai_run_handoffs SET open = true, stop_reason = NULL, replaced_by = NULL, tell_giver = false, last_seen_at = NULL`)
 }
 
 // seen is each agent showing a sign of life on work that is still open.
-func (r *agentWorkRaceRig) seen() {
+func (r *aiAgentWorkRaceRig) seen() {
 	if _, err := r.db.ExecContext(context.Background(), `UPDATE ai_run_handoffs SET last_seen_at = now() WHERE open`); err != nil {
 		r.t.Error(err)
 	}
 }
 
-func TestAgentWorkRace_TheSweepAgainstASignOfLife(t *testing.T) {
-	r := newAgentWorkRaceRig(t)
+func TestAIAgentWorkRace_TheSweepAgainstASignOfLife(t *testing.T) {
+	r := newAIAgentWorkRaceRig(t)
 	for range 40 {
 		r.old(8)
 		var wg sync.WaitGroup
@@ -91,8 +91,8 @@ func TestAgentWorkRace_TheSweepAgainstASignOfLife(t *testing.T) {
 	}
 }
 
-func TestAgentWorkRace_MakingRoomAgainstASignOfLife(t *testing.T) {
-	r := newAgentWorkRaceRig(t)
+func TestAIAgentWorkRace_MakingRoomAgainstASignOfLife(t *testing.T) {
+	r := newAIAgentWorkRaceRig(t)
 	r.old(1)
 	var ids, by []string
 	rows, err := r.db.QueryContext(t.Context(), `SELECT run_id::text FROM ai_run_handoffs ORDER BY run_id LIMIT 2`)

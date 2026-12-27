@@ -93,14 +93,14 @@ func registerMCPConnectionRoutes(router Router, h *handler.MCPConnectionsHandler
 	}, tenantMiddlewares...)
 }
 
-// registerAgentWorkRoutes mounts the work people give to the AI agents they
+// registerAIAgentWorkRoutes mounts the work people give to the AI agents they
 // connected (docs/specs/agent-work.md). Only a person in a browser session:
 // API keys and MCP tokens are refused (APIKeyRouteDenied, and the handler). With
 // AI triage off nothing more is given; what was given can be read and stopped.
-func registerAgentWorkRoutes(router Router, h *handler.AgentWorkHandler, authMiddleware, userSyncMiddleware, moduleGate Middleware) {
+func registerAIAgentWorkRoutes(router Router, h *handler.AIAgentWorkHandler, authMiddleware, userSyncMiddleware, moduleGate Middleware) {
 	tenantMiddlewares := buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware)
 	router.Group("/api/v1/mcp-access/my-agents", func(r Router) {
-		r.GET("/", h.MyAgents)
+		r.GET("/", h.MyAIAgents)
 		r.PUT("/{client_ref}/kinds", h.SetKinds, requireStepUpSensitive())
 	}, tenantMiddlewares...)
 	give := middleware.RequireAll(permission.FindingsRead, permission.AITriageTrigger, permission.AIWorkTake)

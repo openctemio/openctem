@@ -737,8 +737,8 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 			log.With("controller", "ai-worker-run-sweep")))
 	}
 	// Work given to connected AI agents ends when nobody can do it any more.
-	if svc.AgentWork != nil {
-		w.ControllerManager.Register(controller.NewAgentWorkSweepController(svc.AgentWork, time.Minute,
+	if svc.AIAgentWork != nil {
+		w.ControllerManager.Register(controller.NewAIAgentWorkSweepController(svc.AIAgentWork, time.Minute,
 			log.With("controller", "agent-work-sweep")))
 	}
 	// AI use cases whose automatic results people keep overriding fall back

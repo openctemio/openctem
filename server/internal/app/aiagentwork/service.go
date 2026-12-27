@@ -1,7 +1,7 @@
-// Package agentwork lets a person give findings to an AI agent they connected
+// Package aiagentwork lets a person give findings to an AI agent they connected
 // themselves, and ends that work when a right it stands on ends
 // (docs/specs/agent-work.md).
-package agentwork
+package aiagentwork
 
 import (
 	"context"
@@ -14,7 +14,7 @@ import (
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/app/datascope"
 	"github.com/openctemio/openctem/server/internal/app/mcpoauth"
-	"github.com/openctemio/openctem/server/pkg/domain/agentwork"
+	"github.com/openctemio/openctem/server/pkg/domain/aiagentwork"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	mcpoauthdom "github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
@@ -24,7 +24,7 @@ import (
 
 // Connections are the applications people connected (*mcpoauth.Service).
 type Connections interface {
-	WorkAgents(ctx context.Context, tenantID, userID shared.ID) ([]mcpoauth.WorkAgent, error)
+	WorkAIAgents(ctx context.Context, tenantID, userID shared.ID) ([]mcpoauth.WorkAIAgent, error)
 	WorkOff(ctx context.Context, tenantID shared.ID, c mcpoauthdom.Client) (string, error)
 	MayHaveWorkTaken(ctx context.Context, tenantID, userID shared.ID) (bool, error)
 }
@@ -41,7 +41,7 @@ type Scope interface {
 
 // Service is the work people give to their own agents.
 type Service struct {
-	repo        agentwork.Repository
+	repo        aiagentwork.Repository
 	connections Connections
 	scope       Scope
 	notifier    mcpoauth.InAppNotifier
@@ -51,7 +51,7 @@ type Service struct {
 }
 
 // NewService returns the service. notifier and audit may be nil.
-func NewService(repo agentwork.Repository, connections Connections, scope Scope, notifier mcpoauth.InAppNotifier, audit mcpoauth.AuditLogger, log *logger.Logger) (*Service, error) {
+func NewService(repo aiagentwork.Repository, connections Connections, scope Scope, notifier mcpoauth.InAppNotifier, audit mcpoauth.AuditLogger, log *logger.Logger) (*Service, error) {
 	if repo == nil || connections == nil || scope == nil {
 		return nil, errors.New("agent work: repository, connections and data scope are required")
 	}
@@ -64,18 +64,18 @@ func NewService(repo agentwork.Repository, connections Connections, scope Scope,
 
 var _ mcpoauth.WorkAgreements = (*Service)(nil)
 
-// Agent is an application the caller connected, with the work it may be given.
-type Agent struct {
-	mcpoauth.WorkAgent
-	Work agentwork.Connection
+// AIAgent is an application the caller connected, with the work it may be given.
+type AIAgent struct {
+	mcpoauth.WorkAIAgent
+	Work aiagentwork.Connection
 }
 
 // May reports whether the person can give k to the agent now.
-func (a Agent) May(k agentwork.Kind) bool { return a.Off == "" && a.Work.May(k) }
+func (a AIAgent) May(k aiagentwork.Kind) bool { return a.Off == "" && a.Work.May(k) }
 
-// Agents lists the caller's own agents.
-func (s *Service) Agents(ctx context.Context, tenant, person shared.ID) ([]Agent, error) {
-	apps, err := s.connections.WorkAgents(ctx, tenant, person)
+// AIAgents lists the caller's own agents.
+func (s *Service) AIAgents(ctx context.Context, tenant, person shared.ID) ([]AIAgent, error) {
+	apps, err := s.connections.WorkAIAgents(ctx, tenant, person)
 	if err != nil {
 		return nil, err
 	}
@@ -83,33 +83,33 @@ func (s *Service) Agents(ctx context.Context, tenant, person shared.ID) ([]Agent
 	if err != nil {
 		return nil, err
 	}
-	out := make([]Agent, len(apps))
+	out := make([]AIAgent, len(apps))
 	for i, a := range apps {
 		w := work[a.Client.ID]
 		w.Client = a.Client.ID
-		out[i] = Agent{WorkAgent: a, Work: w}
+		out[i] = AIAgent{WorkAIAgent: a, Work: w}
 	}
 	return out, nil
 }
 
-func (s *Service) agent(ctx context.Context, tenant, person, client shared.ID) (Agent, error) {
-	list, err := s.Agents(ctx, tenant, person)
+func (s *Service) aiAgent(ctx context.Context, tenant, person, client shared.ID) (AIAgent, error) {
+	list, err := s.AIAgents(ctx, tenant, person)
 	if err != nil {
-		return Agent{}, err
+		return AIAgent{}, err
 	}
 	for _, a := range list {
 		if a.Client.ID == client {
 			return a, nil
 		}
 	}
-	return Agent{}, agentwork.ErrNotConnected
+	return AIAgent{}, aiagentwork.ErrNotConnected
 }
 
 // Agreement implements mcpoauth.WorkAgreements.
-func (s *Service) Agreement(ctx context.Context, tenant, person, client shared.ID) (agentwork.Connection, error) {
+func (s *Service) Agreement(ctx context.Context, tenant, person, client shared.ID) (aiagentwork.Connection, error) {
 	work, err := s.repo.Connections(ctx, tenant, person)
 	if err != nil {
-		return agentwork.Connection{}, err
+		return aiagentwork.Connection{}, err
 	}
 	w := work[client]
 	w.Client = client
@@ -118,27 +118,27 @@ func (s *Service) Agreement(ctx context.Context, tenant, person, client shared.I
 
 // Agree implements mcpoauth.WorkAgreements: the ticks of the consent page. The
 // sign-in it belongs to does not exist yet.
-func (s *Service) Agree(ctx context.Context, tenant, person, client shared.ID, name string, kinds []agentwork.Kind, actor mcpoauth.Actor) error {
+func (s *Service) Agree(ctx context.Context, tenant, person, client shared.ID, name string, kinds []aiagentwork.Kind, actor mcpoauth.Actor) error {
 	return s.agree(ctx, tenant, person, client, name, kinds, false, actor)
 }
 
 // ChooseKinds stores which kinds of work the caller agrees to give to an agent of
 // theirs. Agreeing to none is always possible.
-func (s *Service) ChooseKinds(ctx context.Context, tenant, person, client shared.ID, kinds []agentwork.Kind, actor mcpoauth.Actor) (Agent, error) {
-	a, err := s.agent(ctx, tenant, person, client)
+func (s *Service) ChooseKinds(ctx context.Context, tenant, person, client shared.ID, kinds []aiagentwork.Kind, actor mcpoauth.Actor) (AIAgent, error) {
+	a, err := s.aiAgent(ctx, tenant, person, client)
 	if err != nil {
-		return Agent{}, err
+		return AIAgent{}, err
 	}
 	if a.Off != "" && len(kinds) > 0 {
-		return Agent{}, agentwork.ErrOff
+		return AIAgent{}, aiagentwork.ErrOff
 	}
 	if err := s.agree(ctx, tenant, person, client, a.Client.Name, kinds, true, actor); err != nil {
-		return Agent{}, err
+		return AIAgent{}, err
 	}
-	return s.agent(ctx, tenant, person, client)
+	return s.aiAgent(ctx, tenant, person, client)
 }
 
-func (s *Service) agree(ctx context.Context, tenant, person, client shared.ID, name string, kinds []agentwork.Kind, live bool, actor mcpoauth.Actor) error {
+func (s *Service) agree(ctx context.Context, tenant, person, client shared.ID, name string, kinds []aiagentwork.Kind, live bool, actor mcpoauth.Actor) error {
 	changed, err := s.repo.Agree(ctx, tenant, person, client, kinds, live)
 	if err != nil || !changed {
 		return err
@@ -147,7 +147,7 @@ func (s *Service) agree(ctx context.Context, tenant, person, client shared.ID, n
 	for i, k := range kinds {
 		names[i] = string(k)
 	}
-	s.logAudit(ctx, tenant, person, actor, auditapp.NewSuccessEvent(auditdom.ActionMCPAgentKindsAgreed, auditdom.ResourceTypeMCPAgent, client.String()).
+	s.logAudit(ctx, tenant, person, actor, auditapp.NewSuccessEvent(auditdom.ActionMCPAIAgentKindsAgreed, auditdom.ResourceTypeMCPAIAgent, client.String()).
 		WithResourceName(name).
 		WithMessage("Kinds of work for the AI agent "+name+" changed").
 		WithMetadata("kinds", names))
@@ -169,13 +169,13 @@ const (
 
 // Describe stores what the calling connection says it can do. It gives nothing:
 // a kind is on only when the person agreed to it.
-func (s *Service) Describe(ctx context.Context, p *mcpoauth.Principal, version string, skills []agentwork.DeclaredSkill, actor mcpoauth.Actor) ([]Described, error) {
+func (s *Service) Describe(ctx context.Context, p *mcpoauth.Principal, version string, skills []aiagentwork.DeclaredSkill, actor mcpoauth.Actor) ([]Described, error) {
 	tenant, err1 := shared.IDFromString(p.TenantID)
 	person, err2 := shared.IDFromString(p.UserID)
 	if err := errors.Join(err1, err2); err != nil {
 		return nil, err
 	}
-	declared, err := agentwork.ParseSkills(version, skills)
+	declared, err := aiagentwork.ParseSkills(version, skills)
 	if err != nil {
 		return nil, err
 	}
@@ -186,7 +186,7 @@ func (s *Service) Describe(ctx context.Context, p *mcpoauth.Principal, version s
 	out := make([]Described, len(skills))
 	for i, d := range skills {
 		out[i] = Described{Kind: d.Kind, State: SkillNeedsConsent}
-		switch k := agentwork.Kind(d.Kind); {
+		switch k := aiagentwork.Kind(d.Kind); {
 		case !k.Valid():
 			out[i].State = SkillUnknown
 		case c.May(k):
@@ -195,12 +195,12 @@ func (s *Service) Describe(ctx context.Context, p *mcpoauth.Principal, version s
 	}
 	if changed {
 		names := make([]string, 0, len(declared))
-		for _, k := range agentwork.Kinds() {
+		for _, k := range aiagentwork.Kinds() {
 			if _, ok := declared[k]; ok {
 				names = append(names, string(k))
 			}
 		}
-		s.logAudit(ctx, tenant, person, actor, auditapp.NewSuccessEvent(auditdom.ActionMCPAgentDescribed, auditdom.ResourceTypeMCPAgent, p.ClientRef.String()).
+		s.logAudit(ctx, tenant, person, actor, auditapp.NewSuccessEvent(auditdom.ActionMCPAIAgentDescribed, auditdom.ResourceTypeMCPAIAgent, p.ClientRef.String()).
 			WithResourceName(p.ClientName).
 			WithMessage("The AI agent "+p.ClientName+" says what it can do").
 			WithMetadata("kinds", names).WithMetadata("client_id", p.ClientID).WithMetadata("grant_id", p.GrantID))
@@ -211,7 +211,7 @@ func (s *Service) Describe(ctx context.Context, p *mcpoauth.Principal, version s
 // GiveInput is what a person gives to an agent of theirs.
 type GiveInput struct {
 	Tenant, Person, Client shared.ID
-	Kind                   agentwork.Kind
+	Kind                   aiagentwork.Kind
 	Findings               []shared.ID
 	Note                   string
 	DueOn                  *time.Time
@@ -231,30 +231,30 @@ func (s *Service) checkGive(in *GiveInput) error {
 	switch {
 	case !in.Kind.Valid():
 		return fmt.Errorf("%w: unknown kind of work", shared.ErrValidation)
-	case len(in.Findings) == 0 || len(in.Findings) > agentwork.MaxFindings:
-		return fmt.Errorf("%w: give between 1 and %d findings", shared.ErrValidation, agentwork.MaxFindings)
+	case len(in.Findings) == 0 || len(in.Findings) > aiagentwork.MaxFindings:
+		return fmt.Errorf("%w: give between 1 and %d findings", shared.ErrValidation, aiagentwork.MaxFindings)
 	case in.DueOn != nil && in.DueOn.Before(s.now().UTC().Truncate(24*time.Hour)):
 		return fmt.Errorf("%w: the day it is due has passed", shared.ErrValidation)
 	}
-	return agentwork.CheckNote(in.Note)
+	return aiagentwork.CheckNote(in.Note)
 }
 
 // Give gives findings to an agent of the caller. The finding is asked about
 // first: who cannot open it hears nothing else about it. It returns the batch
 // and what became of each finding, in the order of the request.
-func (s *Service) Give(ctx context.Context, in GiveInput) (batch shared.ID, out []agentwork.Given, err error) {
+func (s *Service) Give(ctx context.Context, in GiveInput) (batch shared.ID, out []aiagentwork.Given, err error) {
 	if err := s.checkGive(&in); err != nil {
 		return batch, nil, err
 	}
-	a, err := s.agent(ctx, in.Tenant, in.Person, in.Client)
+	a, err := s.aiAgent(ctx, in.Tenant, in.Person, in.Client)
 	if err != nil {
 		return batch, nil, err
 	}
 	if a.Off != "" {
-		return batch, nil, agentwork.ErrOff
+		return batch, nil, aiagentwork.ErrOff
 	}
 	if !a.Work.May(in.Kind) {
-		return batch, nil, agentwork.ErrKindNotAgreed
+		return batch, nil, aiagentwork.ErrKindNotAgreed
 	}
 	refused, err := s.refused(ctx, in, a)
 	if err != nil {
@@ -267,23 +267,23 @@ func (s *Service) Give(ctx context.Context, in GiveInput) (batch shared.ID, out 
 		}
 	}
 	batch = shared.NewID()
-	given, err := s.repo.Give(ctx, agentwork.Gift{Tenant: in.Tenant, Person: in.Person, Client: in.Client, AgentName: a.Client.Name,
+	given, err := s.repo.Give(ctx, aiagentwork.Gift{Tenant: in.Tenant, Person: in.Person, Client: in.Client, AIAgentName: a.Client.Name,
 		Kind: in.Kind, Batch: batch, Note: in.Note, DueOn: in.DueOn, Independent: in.Independent, Findings: free})
 	if err != nil {
 		return batch, nil, err
 	}
-	byID := make(map[shared.ID]agentwork.Given, len(given))
+	byID := make(map[shared.ID]aiagentwork.Given, len(given))
 	made := 0
 	for _, g := range given {
 		byID[g.Finding] = g
-		if g.Outcome == agentwork.OutcomeMade {
+		if g.Outcome == aiagentwork.OutcomeMade {
 			made++
 		}
 	}
-	out = make([]agentwork.Given, len(in.Findings))
+	out = make([]aiagentwork.Given, len(in.Findings))
 	for i, f := range in.Findings {
 		if code := refused[f]; code != "" {
-			out[i] = agentwork.Given{Finding: f, Outcome: agentwork.OutcomeRefused, Code: code}
+			out[i] = aiagentwork.Given{Finding: f, Outcome: aiagentwork.OutcomeRefused, Code: code}
 			continue
 		}
 		out[i] = byID[f]
@@ -295,7 +295,7 @@ func (s *Service) Give(ctx context.Context, in GiveInput) (batch shared.ID, out 
 	return batch, out, nil
 }
 
-func (s *Service) auditGiven(ctx context.Context, in GiveInput, a Agent, batch shared.ID, made int, out []agentwork.Given) {
+func (s *Service) auditGiven(ctx context.Context, in GiveInput, a AIAgent, batch shared.ID, made int, out []aiagentwork.Given) {
 	e := auditapp.NewSuccessEvent(auditdom.ActionAIWorkGiven, auditdom.ResourceTypeAIWork, batch.String()).
 		WithResourceName(a.Client.Name).
 		WithMessage(fmt.Sprintf("Work given to the AI agent %s: %d", a.Client.Name, made)).
@@ -303,7 +303,7 @@ func (s *Service) auditGiven(ctx context.Context, in GiveInput, a Agent, batch s
 		WithMetadata("independent", in.Independent).WithMetadata("client_id", a.Client.ClientID)
 	if made == 1 {
 		for _, g := range out {
-			if g.Outcome == agentwork.OutcomeMade {
+			if g.Outcome == aiagentwork.OutcomeMade {
 				e = e.WithMetadata("finding_id", g.Finding.String()).WithMetadata("work_id", g.Work.String())
 			}
 		}
@@ -312,7 +312,7 @@ func (s *Service) auditGiven(ctx context.Context, in GiveInput, a Agent, batch s
 }
 
 // refused says which findings are not given, and why.
-func (s *Service) refused(ctx context.Context, in GiveInput, a Agent) (map[shared.ID]string, error) {
+func (s *Service) refused(ctx context.Context, in GiveInput, a AIAgent) (map[shared.ID]string, error) {
 	facts, err := s.repo.Facts(ctx, in.Tenant, in.Findings)
 	if err != nil {
 		return nil, err
@@ -325,7 +325,7 @@ func (s *Service) refused(ctx context.Context, in GiveInput, a Agent) (map[share
 	if err != nil {
 		return nil, err
 	}
-	agentMay, err := s.agentSees(ctx, in.Tenant, in.Person, a, in.Findings)
+	aiAgentMay, err := s.aiAgentSees(ctx, in.Tenant, in.Person, a, in.Findings)
 	if err != nil {
 		return nil, err
 	}
@@ -334,20 +334,20 @@ func (s *Service) refused(ctx context.Context, in GiveInput, a Agent) (map[share
 		f, there := facts[id]
 		switch {
 		case !there || !may(id) || f.StaysWithPeople() && s.scope.AssertFindingCampaign(ctx, in.Tenant, id) != nil:
-			out[id] = agentwork.RefusedNotFound
+			out[id] = aiagentwork.RefusedNotFound
 		case f.Refused() != "":
 			out[id] = f.Refused()
-		case !agentMay(id):
-			out[id] = agentwork.RefusedAgentCannot
+		case !aiAgentMay(id):
+			out[id] = aiagentwork.RefusedAIAgentCannot
 		}
 	}
 	return out, nil
 }
 
-// agentSees tells which findings the connection may read: what its person's own
+// aiAgentSees tells which findings the connection may read: what its person's own
 // assets allow, also when the person reads everything, unless they opened all
 // their data to it.
-func (s *Service) agentSees(ctx context.Context, tenant, person shared.ID, a Agent, findings []shared.ID) (func(shared.ID) bool, error) {
+func (s *Service) aiAgentSees(ctx context.Context, tenant, person shared.ID, a AIAgent, findings []shared.ID) (func(shared.ID) bool, error) {
 	its, err := s.scope.ResolveForStrict(ctx, tenant, datascope.Caller{UserID: person.String(), APIKey: !a.FullData})
 	if err != nil {
 		return nil, err
@@ -358,7 +358,7 @@ func (s *Service) agentSees(ctx context.Context, tenant, person shared.ID, a Age
 // OfFinding lists the work on a finding. The caller has to have checked that the
 // person may open it. The note is for its giver, and what a reason says about
 // another person is left out.
-func (s *Service) OfFinding(ctx context.Context, tenant, person, finding shared.ID) ([]agentwork.Work, error) {
+func (s *Service) OfFinding(ctx context.Context, tenant, person, finding shared.ID) ([]aiagentwork.Work, error) {
 	// Somebody who sees every asset passes the data scope for any id, so the
 	// finding itself is looked up in the organization.
 	facts, err := s.repo.Facts(ctx, tenant, []shared.ID{finding})
@@ -366,7 +366,7 @@ func (s *Service) OfFinding(ctx context.Context, tenant, person, finding shared.
 		return nil, err
 	}
 	if _, ok := facts[finding]; !ok {
-		return nil, agentwork.ErrNotFound
+		return nil, aiagentwork.ErrNotFound
 	}
 	list, err := s.repo.OfFinding(ctx, tenant, finding)
 	for i := range list {
@@ -393,7 +393,7 @@ func (s *Service) Stop(ctx context.Context, tenant, person, work shared.ID, admi
 	}
 	s.logAudit(ctx, tenant, person, actor, auditapp.NewSuccessEvent(auditdom.ActionAIWorkStopped, auditdom.ResourceTypeAIWork, work.String()).
 		WithMessage("Work of an AI agent stopped").
-		WithMetadata("reason", string(agentwork.StoppedByPerson)))
+		WithMetadata("reason", string(aiagentwork.StoppedByPerson)))
 	return nil
 }
 
@@ -418,7 +418,7 @@ func (s *Service) endRefused(ctx context.Context, tenant shared.ID, clients []mc
 		if off == "" {
 			continue
 		}
-		n, eerr := s.repo.EndOfClient(ctx, tenant, c.ID, agentwork.StoppedNotAllowed)
+		n, eerr := s.repo.EndOfClient(ctx, tenant, c.ID, aiagentwork.StoppedNotAllowed)
 		ended += n
 		err = errors.Join(err, eerr)
 	}
@@ -430,13 +430,13 @@ func (s *Service) endRefused(ctx context.Context, tenant shared.ID, clients []mc
 //
 // SECURITY: the sweep has no signed-in caller, and a context without one reads
 // everything. So the person is always named here, never taken from the context.
-func (s *Service) endUnseen(ctx context.Context, o agentwork.OpenWork) (int, error) {
+func (s *Service) endUnseen(ctx context.Context, o aiagentwork.OpenWork) (int, error) {
 	may, err := s.connections.MayHaveWorkTaken(ctx, o.Tenant, o.Person)
 	if err != nil {
 		return 0, err
 	}
 	if !may {
-		return s.repo.EndWork(ctx, o.Tenant, o.Person, o.Client, o.Works, agentwork.StoppedNoAccess)
+		return s.repo.EndWork(ctx, o.Tenant, o.Person, o.Client, o.Works, aiagentwork.StoppedNoAccess)
 	}
 	caller, err := s.scope.StoredCaller(ctx, o.Tenant, o.Person)
 	if errors.Is(err, datascope.ErrInactivePrincipal) {
@@ -453,23 +453,23 @@ func (s *Service) endUnseen(ctx context.Context, o agentwork.OpenWork) (int, err
 	if err != nil {
 		return 0, err
 	}
-	agentSees := sees
+	aiAgentSees := sees
 	// Without a live sign-in nobody reads for the agent, and the person may sign
 	// in again.
-	if a, err := s.agent(ctx, o.Tenant, o.Person, o.Client); err == nil {
-		if agentSees, err = s.agentSees(ctx, o.Tenant, o.Person, a, o.Findings); err != nil {
+	if a, err := s.aiAgent(ctx, o.Tenant, o.Person, o.Client); err == nil {
+		if aiAgentSees, err = s.aiAgentSees(ctx, o.Tenant, o.Person, a, o.Findings); err != nil {
 			return 0, err
 		}
-	} else if !errors.Is(err, agentwork.ErrNotConnected) {
+	} else if !errors.Is(err, aiagentwork.ErrNotConnected) {
 		return 0, err
 	}
 	var gone []shared.ID
 	for i, f := range o.Findings {
-		if !sees(f) || !agentSees(f) {
+		if !sees(f) || !aiAgentSees(f) {
 			gone = append(gone, o.Works[i])
 		}
 	}
-	return s.repo.EndWork(ctx, o.Tenant, o.Person, o.Client, gone, agentwork.StoppedNoAccess)
+	return s.repo.EndWork(ctx, o.Tenant, o.Person, o.Client, gone, aiagentwork.StoppedNoAccess)
 }
 
 // Sweep ends open work nobody can do any more, puts every end into the audit
@@ -507,9 +507,9 @@ func (s *Service) auditEnds(ctx context.Context) error {
 		return nil
 	}
 	for {
-		n, err := s.repo.WriteEnded(ctx, auditPart, func(e agentwork.Ended) error {
+		n, err := s.repo.WriteEnded(ctx, auditPart, func(e aiagentwork.Ended) error {
 			ev := auditapp.NewSuccessEvent(auditdom.ActionAIWorkStopped, auditdom.ResourceTypeAIWork, e.Work.String()).
-				WithResourceName(e.AgentName).
+				WithResourceName(e.AIAgentName).
 				WithMessage("Work of an AI agent ended").
 				WithMetadata("reason", string(e.Reason)).WithMetadata("kind", string(e.Kind)).
 				WithMetadata("finding_id", e.Finding.String()).WithMetadata("ended_at", e.At.UTC().Format(time.RFC3339))
@@ -540,11 +540,11 @@ func (s *Service) tellGivers(ctx context.Context) {
 		if t.Findings > 1 {
 			link = "/findings"
 		}
-		body := fmt.Sprintf("%s did not take the findings you gave it (%d) for over an hour, so another AI agent is on it now.", t.AgentName, t.Findings)
-		msg := notificationdom.Msg("agent_work.given_to_other", "agent", t.AgentName, "count", t.Findings)
+		body := fmt.Sprintf("%s did not take the findings you gave it (%d) for over an hour, so another AI agent is on it now.", t.AIAgentName, t.Findings)
+		msg := notificationdom.Msg("agent_work.given_to_other", "agent", t.AIAgentName, "count", t.Findings)
 		to := t.Person
 		if err := s.notifier.Notify(ctx, notificationdom.NotificationParams{
-			TenantID: t.Tenant, Audience: notificationdom.AudienceUser, AudienceID: &to, NotificationType: notificationdom.TypeAgentWork,
+			TenantID: t.Tenant, Audience: notificationdom.AudienceUser, AudienceID: &to, NotificationType: notificationdom.TypeAIAgentWork,
 			Title: "Given to another AI agent", Body: body, Message: msg, Severity: notificationdom.SeverityLow, URL: link,
 		}); err != nil {
 			s.log.Warn("work given to another AI agent: giver not told", "error", logger.SanitizeError(err))

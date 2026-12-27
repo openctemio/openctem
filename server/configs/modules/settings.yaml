@@ -16,7 +16,7 @@
     - openctem-check-cve
     - openctem-my-work-today
   jobs:
-    - AgentWorkSweepController
+    - AIAgentWorkSweepController
     - AIUseCaseDowngradeController
     - AssistantRetentionController
     - AutomationRunReaper

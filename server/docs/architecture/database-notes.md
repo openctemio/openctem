@@ -294,7 +294,7 @@ Migration `agent_work`; see [the spec](../specs/agent-work.md).
   `AFTER UPDATE OF revoked_at`, only when a grant is revoked): when no live grant of the same person and application is
   left, ends its open rows of `ai_run_handoffs` and their `ai_runs`, and drops the agreement in `mcp_connection_work`
   after a disconnect by a person or the end of a membership. It takes the advisory lock of giving work
-  (`agent-work:<tenant>:<user>:<client>`; Go: `lockAgentWorkOf`), so nothing is given to a connection that is ending.
+  (`agent-work:<tenant>:<user>:<client>`; Go: `lockAIAgentWorkOf`), so nothing is given to a connection that is ending.
 
 ## Best Practices
 

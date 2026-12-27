@@ -501,7 +501,7 @@ var Registry = []Definition{
 		UserFacing: true,
 		Permission: "settings:read",
 		MCP:        []string{"get_guide", "about_connection", "openctem-check-cve", "openctem-my-work-today"},
-		Jobs:       []string{"AgentWorkSweepController", "AIUseCaseDowngradeController", "AssistantRetentionController", "AutomationRunReaper", "AutomationRunRetention"},
+		Jobs:       []string{"AIAgentWorkSweepController", "AIUseCaseDowngradeController", "AssistantRetentionController", "AutomationRunReaper", "AutomationRunRetention"},
 	},
 	{
 		ID: ModuleAPIKeys, Slug: "api_keys", Name: "API Keys",

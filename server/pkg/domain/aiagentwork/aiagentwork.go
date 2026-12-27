@@ -1,7 +1,7 @@
-// Package agentwork is the work a person gives to an AI agent they connected
+// Package aiagentwork is the work a person gives to an AI agent they connected
 // themselves (docs/specs/agent-work.md). The platform keeps the record and the
 // agent asks for it: nothing here runs a model, reads a target or gives a right.
-package agentwork
+package aiagentwork
 
 import (
 	"context"
@@ -84,16 +84,16 @@ const (
 
 // Codes of a refused finding.
 const (
-	RefusedNotFound     = "NOT_FOUND"
-	RefusedKind         = "FINDING_KIND_NOT_ALLOWED"
-	RefusedClosed       = "FINDING_CLOSED"
-	RefusedOutOfScope   = "FINDING_OUT_OF_SCOPE"
-	RefusedAgentCannot  = "AGENT_CANNOT_OPEN"
-	maxVersion          = 64
-	maxCWEs             = 100
-	maxDeclaredSkills   = 20
-	maxSkillName        = 64
-	describeCallsWindow = time.Hour
+	RefusedNotFound      = "NOT_FOUND"
+	RefusedKind          = "FINDING_KIND_NOT_ALLOWED"
+	RefusedClosed        = "FINDING_CLOSED"
+	RefusedOutOfScope    = "FINDING_OUT_OF_SCOPE"
+	RefusedAIAgentCannot = "AGENT_CANNOT_OPEN"
+	maxVersion           = 64
+	maxCWEs              = 100
+	maxDeclaredSkills    = 20
+	maxSkillName         = 64
+	describeCallsWindow  = time.Hour
 )
 
 const (
@@ -297,7 +297,7 @@ func (f FindingFacts) Refused() string {
 // Gift is findings a person gives to one of their applications.
 type Gift struct {
 	Tenant, Person, Client shared.ID
-	AgentName              string
+	AIAgentName            string
 	Kind                   Kind
 	Batch                  shared.ID
 	Note                   string
@@ -309,8 +309,8 @@ type Gift struct {
 
 // Taker is the agent that is on a finding.
 type Taker struct {
-	Work      shared.ID
-	AgentName string
+	Work        shared.ID
+	AIAgentName string
 	// BuiltIn: an agent of the platform, given by nobody in particular.
 	BuiltIn     bool
 	GivenBy     shared.ID
@@ -337,7 +337,7 @@ type Work struct {
 	Kind               Kind
 	Status             string
 	StopReason         StopReason
-	AgentName          string
+	AIAgentName        string
 	GivenBy            shared.ID
 	GivenByName        string
 	Note               string
@@ -352,7 +352,7 @@ type Work struct {
 // Told is a giver whose silent work went to another agent.
 type Told struct {
 	Tenant, Person shared.ID
-	AgentName      string
+	AIAgentName    string
 	Findings       int
 	Finding        shared.ID
 }
@@ -368,7 +368,7 @@ type OpenWork struct {
 type Ended struct {
 	Tenant, Work, Finding shared.ID
 	Kind                  Kind
-	AgentName             string
+	AIAgentName           string
 	Reason                StopReason
 	ReplacedBy            shared.ID
 	At                    time.Time
