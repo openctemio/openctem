@@ -97,7 +97,8 @@ export function useTriageSession(query: string | null) {
         for (const w of windows)
           next = mergeWindow(next, w.items, w.total, w.lastPage, w.totalCapped).session
         // Every page read held only findings already seen: stop asking.
-        if (stalled) next = { ...next, exhausted: true, total: next.items.length, totalCapped: false }
+        if (stalled)
+          next = { ...next, exhausted: true, total: next.items.length, totalCapped: false }
         return next
       })
     } catch (error) {

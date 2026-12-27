@@ -29,15 +29,15 @@ const countCapped = "capped"
 // findingListCount takes the count param out of q and reports whether the
 // caller asks for a capped total. Any other value is 400 INVALID_FILTER.
 func findingListCount(w http.ResponseWriter, q url.Values) (capped, ok bool) {
-	raw, present := q["count"]
+	raw, present := q[paramCount]
 	if !present {
 		return false, true
 	}
-	q.Del("count")
+	q.Del(paramCount)
 	for _, v := range raw {
 		if v != countCapped {
 			filterquery.WriteError(w, &filterspec.Error{Details: []filterspec.Detail{{
-				Param: "count", Reason: "must be: " + countCapped, Value: v,
+				Param: paramCount, Reason: "must be: " + countCapped, Value: v,
 			}}})
 			return false, false
 		}
