@@ -230,6 +230,8 @@ export function FixChanged({ change }: { change: ConfirmationChange }) {
         return t('mcp.confirm.changed.notYours', 'Is no longer yours to report')
       case 'not_allowed':
         return t('mcp.confirm.changed.notAllowed', 'Is no longer allowed by your lifecycle rules')
+      case 'audience':
+        return t('mcp.confirm.changed.audience', 'Other people would read the comment now')
       default:
         return t('mcp.confirm.changed.gone', 'Is no longer there for you')
     }

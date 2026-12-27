@@ -227,6 +227,7 @@ const (
 	changeNotYours = "not_yours"
 	changeGone     = "gone"
 	changeRules    = "not_allowed"
+	changeAudience = "audience"
 )
 
 // ConfirmationChange says what changed between the page that asked for a
@@ -246,8 +247,8 @@ type ConfirmationChanged struct {
 	// Title is empty for a finding the person can no longer open.
 	Title string `json:"title,omitempty"`
 	// Reason is status, severity, not_yours, not_allowed (the lifecycle rules
-	// of the organization) or gone; Now is the new status or
-	// severity.
+	// of the organization), gone, or audience (other people would read the
+	// comment); Now is the new status, severity or audience.
 	Reason string `json:"reason"`
 	Now    string `json:"now,omitempty"`
 }

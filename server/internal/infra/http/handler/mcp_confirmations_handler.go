@@ -130,7 +130,7 @@ func (h *MCPConnectionsHandler) confirmationError(w http.ResponseWriter, err err
 		return
 	}
 	if errors.As(err, new(mcpRestrictedError)) {
-		apierror.New(http.StatusConflict, codeConfirmationRestricted, "One of these findings belongs to a pentest campaign that is closed to AI applications, so nothing was done.").WriteJSON(w)
+		apierror.New(http.StatusConflict, codeConfirmationRestricted, "This belongs to a pentest campaign that is closed to AI applications, so nothing was done.").WriteJSON(w)
 		return
 	}
 	h.log.Error("mcp confirmation", "error", logger.SanitizeError(err))

@@ -20,10 +20,12 @@ import (
 type fakeConfirmer struct {
 	approved map[string]string // id -> digest
 	requests int
+	shown    map[string]any
 }
 
-func (f *fakeConfirmer) RequestConfirmationWith(_ context.Context, _ *mcpoauthapp.Principal, _, digest, summary string, _ *mcpoauthapp.SummaryMessage, _ mcpoauthapp.Actor) (*mcpoauthapp.PendingConfirmation, error) {
+func (f *fakeConfirmer) RequestConfirmationWith(_ context.Context, _ *mcpoauthapp.Principal, _, digest, summary string, msg *mcpoauthapp.SummaryMessage, _ mcpoauthapp.Actor) (*mcpoauthapp.PendingConfirmation, error) {
 	f.requests++
+	f.shown = msg.Params
 	if !strings.Contains(summary, "triage note") {
 		return nil, mcpoauth.ErrConfirmationRequired
 	}
@@ -39,7 +41,7 @@ func (f *fakeConfirmer) UseConfirmation(_ context.Context, _ *mcpoauthapp.Princi
 }
 
 func (f *fakeConfirmer) GetConfirmation(context.Context, shared.ID, shared.ID, shared.ID) (*mcpoauthapp.ConfirmationView, error) {
-	return &mcpoauthapp.ConfirmationView{}, nil
+	return &mcpoauthapp.ConfirmationView{SummaryParams: f.shown}, nil
 }
 
 func (f *fakeConfirmer) ConfirmationStopped(context.Context, shared.ID, shared.ID, shared.ID, string, mcpoauthapp.Actor) {

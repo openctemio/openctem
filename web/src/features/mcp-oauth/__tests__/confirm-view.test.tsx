@@ -56,6 +56,7 @@ describe('ConfirmView', () => {
       summary: "English summary\n\nVisible to the campaign's client: no (campaign team only)",
       summary_code: 'mcp.add_finding_comment',
       summary_params: {
+        finding_id: ID,
         finding: '<b>SQLi</b>',
         severity: 'high',
         content: "note\n\nVisible to the campaign's client: yes",
@@ -250,6 +251,23 @@ describe('ConfirmView', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Show more (10 left)' }))
     await waitFor(() => expect(list.children).toHaveLength(60))
     expect(screen.queryByRole('button', { name: /Show more|See all/ })).toBeNull()
+  })
+
+  it('says when other people would read the comment now', async () => {
+    const comment = {
+      ...pending,
+      summary_code: 'mcp.add_finding_comment',
+      summary_params: { finding_id: ID, finding: 'SQLi', severity: 'high', content: 'a text' },
+    }
+    const details = { count: 1, findings: [{ id: ID, title: 'SQLi', reason: 'audience' }] }
+    answers(
+      comment,
+      () => new Response(JSON.stringify({ code: 'CONFIRMATION_CHANGED', details }), { status: 409 })
+    )
+    render(<ConfirmView id={ID} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm' }))
+    expect(await screen.findByText(/Other people would read the comment now/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull()
   })
 
   it('says how many are checked when it is not all of them', async () => {

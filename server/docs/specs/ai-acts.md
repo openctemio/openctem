@@ -52,6 +52,8 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
 - **R11.** A comment runs at once. One that a pentest campaign's client will read asks first. Who reads it is decided from the
   person's role in the campaign at that moment, not only from what the application sent: where the client would read a comment and
   the application did not say so, it is refused with that reason, also when the role changed after the person confirmed.
+  A confirmed comment keeps the audience shown on the page: when the person's role would give it another one by then, in either
+  direction, confirming or carrying it out is refused and the application has to ask again.
 - **R11a.** A person decides for each application they connected whether it asks before each comment, in both directions, on their
   page "Connected applications". Nobody else can change it, and an AI cannot either. Allowing it to comment without asking is
   protected as connecting an application is: it asks for a recent sign-in only where the installation or the organization turned
@@ -108,7 +110,8 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
 
 8a. **The client reads it** (R11): given a person who is the client of a campaign and a connection that comments at once, when the
    application comments without naming who reads it, then nothing is written and the answer says that the client would read it. Named,
-   it asks first. A comment confirmed for the team is not written when the person has become the client since.
+   it asks first. A comment confirmed for the team is not written when the person has become the client since, and one
+   confirmed for the client is not written when the person may no longer write to them.
 9. **One application asks** (R11a, R11c): given a connection that comments at once, when its person switches "Ask before each comment"
    on, then the next comment and the next withdrawal return a page to confirm and nothing is written. Switched off, a comment is
    written at once, also on a connection made before this change. A comment that a pentest client reads still asks.
@@ -151,7 +154,7 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
 | 3a | `TestMCP_AReportedFixWaitsForThePerson` |
 | 3b | `TestMCP_AFixIsConfirmedOnlyAsShown` |
 | 3b | `TestMCP_AnAnsweredRequestIsNotCompared` |
-| 3b | `TestMCP_ACampaignClosedToAIStopsAFix`, `confirm-view.test.tsx` |
+| 3b | `TestMCP_ACampaignClosedToAIStopsAConfirmation`, `confirm-view.test.tsx` |
 | 3c | `TestMCP_AFixTheRulesRefuseIsNotAsked` |
 | 3d | `TestMCP_ThePageNamesTheTicketsOfEachProvider` |
 | R8c | `TestMCP_WhatFollowsAFixDoesNotEndWithTheCall` |
@@ -159,7 +162,7 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
 | R13a | `TestMCP_TheTrailOfAFixIsWhole` |
 | R16 | `TestAIUseCasesSayWhatFollows` |
 | 4, 5, 8 | `TestMCP_TheOrganizationDecidesWhenAIAsks` |
-| 8a | `TestMCP_ACommentForTheClientIsNeverSilent`, `TestAddFindingComment_PentestVisibility` |
+| 8a | `TestMCP_ACommentForTheClientIsNeverSilent`, `TestMCP_AConfirmedCommentKeepsItsAudience`, `TestAddFindingComment_PentestVisibility` |
 | 9, 10, 11 | `TestMCP_APersonDecidesWhenAnApplicationAsks`, `TestAskFirstIsForThePersonOfTheConnection` |
 | 6 | `TestDecide`, `TestMCP_TheChoiceIsForAdministrators` |
 | 7 | `TestEveryPermissionHasOneGroup`, `TestEveryChangeCanBeAsked` |

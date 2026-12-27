@@ -644,15 +644,52 @@ func TestMCP_ACommentForTheClientIsNeverSilent(t *testing.T) {
 	if out := r.act(p, "add_finding_comment", args); !strings.Contains(out, `"status":"done"`) || stored() != "client,team" {
 		t.Errorf("a team comment: %.600s; stored %q", out, stored())
 	}
-	// Confirmed for the team, and then the person's role changed.
+}
+
+// A confirmed comment keeps the audience shown on the page. When the
+// person's role in the campaign changed since, nothing is written, neither at
+// the press nor when the application comes back, in both directions.
+func TestMCP_AConfirmedCommentKeepsItsAudience(t *testing.T) {
+	r := newMCPRequestRig(t)
+	p := r.person(r.tenantA, r.slugA, "fixer", workScopes...)
 	r.setActs("ask_all", `{}`)
-	id := confirmationID(r.act(p, "add_finding_comment", args))
-	if code, body := r.decide(p, id, "approve"); code >= 300 {
-		t.Fatalf("confirm: %d %s", code, body)
+	role := func(role string) {
+		r.exec(`INSERT INTO pentest_campaign_members (tenant_id, campaign_id, user_id, role) VALUES ($1, $2, $3, $4)
+			ON CONFLICT (campaign_id, user_id) DO UPDATE SET role = EXCLUDED.role`, r.tenantA.String(), r.campaign, p.id.String(), role)
 	}
-	role("client")
-	if out := r.act(p, "add_finding_comment", withConfirmation(args, id)); !strings.Contains(out, "visibility client") || stored() != "client,team" {
-		t.Errorf("the role changed after confirming: %.600s; stored %q", out, stored())
+	for _, tc := range []struct{ name, before, after, visibility, now string }{
+		{"the team, and the person is the client now", "tester", "client", "", "client"},
+		{"the team said outright, and the person is the client now", "tester", "client", "team", "client"},
+		{"the client, and the person may not write to them now", "reviewer", "tester", "client", "team"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := map[string]any{"finding_id": r.pentest, "content": "seen"}
+			if tc.visibility != "" {
+				args["visibility"] = tc.visibility
+			}
+			role(tc.before)
+			early, late := confirmationID(r.act(p, "add_finding_comment", args)), confirmationID(r.act(p, "add_finding_comment", args))
+			if code, body := r.decide(p, early, "approve"); code >= 300 {
+				t.Fatalf("confirm: %d %s", code, body)
+			}
+			role(tc.after)
+			if code, body := r.decide(p, late, "approve"); code != http.StatusConflict || !strings.Contains(body, `"reason":"audience","now":"`+tc.now+`"`) {
+				t.Errorf("confirmed after the change: %d %.600s", code, body)
+			}
+			if out := r.act(p, "add_finding_comment", withConfirmation(args, early)); !strings.Contains(out, "no longer true") {
+				t.Errorf("called after the change: %.600s", out)
+			}
+			if n := r.one(`SELECT count(*)::text FROM finding_comments WHERE finding_id = $1`, r.pentest); n != "0" {
+				t.Errorf("%s comments were written", n)
+			}
+		})
+	}
+	// Unchanged, it is written as shown.
+	role("reviewer")
+	r.confirmed(p, "add_finding_comment", map[string]any{"finding_id": r.pentest, "content": "seen", "visibility": "client"})
+	r.confirmed(p, "add_finding_comment", map[string]any{"finding_id": r.pentest, "content": "seen"})
+	if got := r.one(`SELECT COALESCE(string_agg(visibility, ',' ORDER BY created_at), '') FROM finding_comments WHERE finding_id = $1`, r.pentest); got != "client,team" {
+		t.Errorf("stored %q", got)
 	}
 }
 
@@ -678,22 +715,21 @@ func TestMCP_AnAnsweredRequestIsNotCompared(t *testing.T) {
 
 // A campaign that was closed to AI applications after the page opened is the
 // reason the person reads, not an error of the platform.
-func TestMCP_ACampaignClosedToAIStopsAFix(t *testing.T) {
+func TestMCP_ACampaignClosedToAIStopsAConfirmation(t *testing.T) {
 	r := newMCPRequestRig(t)
 	p := r.person(r.tenantA, r.slugA, "fixer", workScopes...)
+	r.setActs("ask_all", `{}`)
 	r.exec(`INSERT INTO pentest_campaign_members (tenant_id, campaign_id, user_id, role) VALUES ($1, $2, $3, 'tester')`, r.tenantA.String(), r.campaign, p.id.String())
-	r.exec(`UPDATE findings SET status = 'in_progress', assigned_to = $2 WHERE id = $1`, r.pentest, p.id.String())
-	out := r.act(p, "report_fix", map[string]any{"finding_ids": []string{r.pentest}, "note": "patched"})
-	id := confirmationID(out)
+	id := confirmationID(r.act(p, "add_finding_comment", map[string]any{"finding_id": r.pentest, "content": "seen"}))
 	if id == "" {
-		t.Fatalf("it did not ask: %.600s", out)
+		t.Fatal("it did not ask")
 	}
 	r.exec(`UPDATE pentest_campaigns SET tlp = 'red' WHERE id = $1`, r.campaign)
 	if code, body := r.decide(p, id, "approve"); code != http.StatusConflict || !strings.Contains(body, "CONFIRMATION_RESTRICTED") {
 		t.Errorf("confirmed: %d %.600s", code, body)
 	}
-	if r.statusOf(r.pentest) != "in_progress" {
-		t.Error("the finding was changed")
+	if n := r.one(`SELECT count(*)::text FROM audit_logs WHERE actor_id = $1 AND action = 'mcp_action.confirmed' AND result = 'denied' AND metadata->>'reason' = 'campaign_restricted'`, p.id.String()); n != "1" {
+		t.Errorf("%s entries say so, want 1", n)
 	}
 }
 

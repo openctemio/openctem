@@ -74,6 +74,13 @@ const mcpConfirmationArg = `"confirmation_id":{"type":"string","description":"on
 // summaryParamContent names the AI-written text in a confirmation summary's values.
 const summaryParamContent = "content"
 
+// summaryParamFindingID and summaryParamClientVisible name the finding and
+// whether the campaign's client reads the comment.
+const (
+	summaryParamFindingID     = "finding_id"
+	summaryParamClientVisible = "client_visible"
+)
+
 // summaryParamFinding names the finding title in a confirmation summary's values.
 const summaryParamFinding = "finding"
 
@@ -96,6 +103,7 @@ func (h *MCPHandler) buildWriteTools() []mcpTool {
 		Write:        true,
 		asks:         h.commentAsks,
 		prepare:      h.prepareAddFindingComment,
+		changed:      h.commentChanged,
 		call:         h.toolAddFindingComment,
 	}}
 }
@@ -185,10 +193,11 @@ func (h *MCPHandler) prepareAddFindingComment(ctx context.Context, tenantID stri
 	// content and the client visibility as separate fields, so a comment that
 	// imitates the visibility line cannot pass for it.
 	msg := &mcpoauthapp.SummaryMessage{Code: "mcp.add_finding_comment", Params: map[string]any{
-		summaryParamFinding: title, summaryParamSeverity: f.Severity().String(), summaryParamContent: a.Content,
+		summaryParamFindingID: a.FindingID,
+		summaryParamFinding:   title, summaryParamSeverity: f.Severity().String(), summaryParamContent: a.Content,
 	}}
 	if pentestFinding {
-		msg.Params["client_visible"] = vis == vulnerability.CommentVisibilityClient
+		msg.Params[summaryParamClientVisible] = vis == vulnerability.CommentVisibilityClient
 		visibleToClient := "no (campaign team only)"
 		if vis == vulnerability.CommentVisibilityClient {
 			visibleToClient = "yes"
@@ -196,6 +205,43 @@ func (h *MCPHandler) prepareAddFindingComment(ctx context.Context, tenantID stri
 		summary += "\n\nVisible to the campaign's client: " + visibleToClient
 	}
 	return summary, msg, nil
+}
+
+// commentChanged compares who the page said will read the comment with who
+// would read it now: a confirmed comment has the audience the person saw.
+func (h *MCPHandler) commentChanged(ctx context.Context, tenantID string, shown map[string]any) (*ConfirmationChange, error) {
+	id, _ := shown[summaryParamFindingID].(string)
+	toClient, _ := shown[summaryParamClientVisible].(bool)
+	change := func(reason, now, title string) *ConfirmationChange {
+		return &ConfirmationChange{Count: 1, Follows: []string{}, Findings: []ConfirmationChanged{{ID: id, Title: title, Reason: reason, Now: now}}}
+	}
+	f, err := h.findings.GetFindingWithScope(ctx, tenantID, id, actingUser(ctx), false)
+	if errors.Is(err, shared.ErrNotFound) || errors.Is(err, shared.ErrForbidden) || errors.Is(err, shared.ErrValidation) {
+		return change(changeGone, "", ""), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := h.checkFindingAI(ctx, tenantID, f); err != nil {
+		return nil, err
+	}
+	want, requested := vulnerability.CommentVisibilityTeam, ""
+	if toClient {
+		want = vulnerability.CommentVisibilityClient
+		requested = string(want)
+	}
+	title := safetext.SingleLine(f.Title(), maxFixTitleRunes)
+	_, vis, err := h.comments.CommentVisibilityFor(ctx, tenantID, id, actingUser(ctx), false, requested)
+	switch {
+	case errors.Is(err, shared.ErrForbidden) || errors.Is(err, shared.ErrValidation):
+		// The person may not write to the client any more.
+		return change(changeAudience, string(vulnerability.CommentVisibilityTeam), title), nil
+	case err != nil:
+		return nil, err
+	case vis != want:
+		return change(changeAudience, string(vis), title), nil
+	}
+	return nil, nil //nolint:nilnil // nothing changed
 }
 
 // commentVisibilityRefusal is the reason an AI client reads when the

@@ -45,7 +45,7 @@ export function ConfirmView({ id }: { id: string | null }) {
         : error === 'restricted'
           ? t(
               'mcp.confirm.restricted',
-              'One of these findings belongs to a pentest campaign that is closed to AI applications, so nothing was done.'
+              'This belongs to a pentest campaign that is closed to AI applications, so nothing was done.'
             )
           : error === 'failed'
             ? t('mcp.confirm.failed', 'Your answer was not saved. Try again.')
@@ -252,7 +252,7 @@ interface DescribedAction {
 
 type Translate = ReturnType<typeof useTranslation>['t']
 
-const FIELDS = ['finding', 'severity', 'content', 'client_visible']
+const FIELDS = ['finding_id', 'finding', 'severity', 'content', 'client_visible']
 
 /** The changes this page can show whole; each names what it does in its text. */
 const CODES = new Set([
@@ -282,6 +282,7 @@ function describeAction(
     typeof p.content !== 'string' ||
     typeof p.finding !== 'string' ||
     typeof p.severity !== 'string' ||
+    (p.finding_id !== undefined && typeof p.finding_id !== 'string') ||
     (p.client_visible !== undefined && typeof p.client_visible !== 'boolean') ||
     Object.keys(p).some((k) => !FIELDS.includes(k))
   )
