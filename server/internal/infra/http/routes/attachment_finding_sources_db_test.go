@@ -508,3 +508,38 @@ func TestAttachments_DeleteIsOnTheFindingHistory(t *testing.T) {
 		t.Errorf("history entries for the removed file = %d, want 1", n)
 	}
 }
+
+// Being the assignee opens a finding, not its files for change: that takes the
+// asset, as for an evidence note.
+func TestAttachments_AssigneeWithoutTheAssetReadsOnly(t *testing.T) {
+	for _, source := range []string{"manual", "bug_bounty", "red_team"} {
+		t.Run(source, func(t *testing.T) {
+			h := newAttachmentHarness(t)
+			f := h.finding(source, h.assetB)
+			h.exec(`UPDATE findings SET assigned_to = $2 WHERE id = $1`, f.String(), h.memberA.String())
+			st, id := h.upload(h.owner, true, nil, f)
+			if st != http.StatusCreated {
+				t.Fatalf("owner upload = %d %.200s", st, id)
+			}
+			if st, body := h.get(h.memberA, false, findingRO, listPath(f)); st != http.StatusOK || !strings.Contains(body, id) {
+				t.Errorf("list by the assignee = %d %.200s, want the file", st, body)
+			}
+			if st, _ := h.upload(h.memberA, false, findingRW, f); st != http.StatusNotFound {
+				t.Errorf("upload by the assignee = %d, want 404", st)
+			}
+			if st, _ := h.send(h.memberA, false, findingRW, http.MethodDelete, "/api/v1/attachments/"+id, "", nil); st != http.StatusNotFound {
+				t.Errorf("delete by the assignee = %d, want 404", st)
+			}
+			st, orphan := h.upload(h.memberA, false, allRW, shared.ID{})
+			if st != http.StatusCreated {
+				t.Fatalf("orphan upload = %d %.200s", st, orphan)
+			}
+			if st, _ := h.send(h.memberA, false, allRW, http.MethodPost, "/api/v1/attachments/link", "application/json", linkBody(orphan, f)); st != http.StatusNotFound {
+				t.Errorf("link by the assignee = %d, want 404", st)
+			}
+			if n := h.count(`SELECT count(*) FROM attachments WHERE context_id = $1`, f.String()); n != 1 {
+				t.Errorf("files on the finding = %d, want the owner's one", n)
+			}
+		})
+	}
+}
