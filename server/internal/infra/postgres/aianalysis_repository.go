@@ -491,7 +491,8 @@ func (r *AIAnalysisRepository) BindRunCommand(ctx context.Context, tenantID, run
 
 // SettleWorkerRuns ends live worker runs that can no longer get a result:
 // past their deadline, or whose analysis job (same tenant) failed, expired,
-// was canceled or is gone. A system job across organizations; each run is
+// was canceled or is gone. A run in this server past its deadline, which its
+// process left behind, ends too. A system job across organizations; each run is
 // matched on its own tenant and id, and a run a worker completed in the
 // meantime is left alone (the status is checked again in the update).
 func (r *AIAnalysisRepository) SettleWorkerRuns(ctx context.Context, limit int) ([]aianalysis.SettledRun, error) {
@@ -502,13 +503,14 @@ func (r *AIAnalysisRepository) SettleWorkerRuns(ctx context.Context, limit int) 
 		WITH due AS (
 		    SELECT r.id, r.tenant_id,
 		           CASE WHEN c.status = 'canceled' AND (r.deadline_at IS NULL OR r.deadline_at >= now()) THEN 'canceled' ELSE 'failed' END AS status,
-		           CASE WHEN r.deadline_at < now() OR c.status = 'expired' THEN '`+aianalysis.ErrorDeadlineExceeded+`'
+		           CASE WHEN r.executor = 'builtin' THEN '`+aianalysis.ErrorTimeout+`'
+		                WHEN r.deadline_at < now() OR c.status = 'expired' THEN '`+aianalysis.ErrorDeadlineExceeded+`'
 		                WHEN c.status = 'failed' THEN '`+aianalysis.ErrorWorkerError+`'
 		                WHEN c.status = 'canceled' THEN '`+aianalysis.ErrorJobCanceled+`'
 		                ELSE '`+aianalysis.ErrorWorkerUnavailable+`' END AS code
 		    FROM ai_runs r
 		    LEFT JOIN commands c ON c.tenant_id = r.tenant_id AND c.id = r.command_id
-		    WHERE r.executor IN ('platform_worker', 'tenant_worker')
+		    WHERE (r.executor IN ('platform_worker', 'tenant_worker') OR r.executor = 'builtin' AND r.deadline_at < now())
 		      AND r.status IN ('queued', 'running', 'waiting_tool', 'waiting_approval')
 		      AND (r.deadline_at < now()
 		           OR c.status IN ('failed', 'expired', 'canceled')
