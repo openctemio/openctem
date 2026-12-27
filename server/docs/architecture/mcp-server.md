@@ -248,7 +248,7 @@ add one `scope_notice` line:
 Sending campaign content to an AI application hands it to the model provider
 behind that application, which a TLP:RED engagement typically does not allow.
 
-- **Organization policy** `max_tlp` (Settings, AI assistants (MCP), Policy tab, organization
+- **Organization policy** `max_tlp` (Settings, Outside AI apps (MCP), Policy tab, organization
   policy; `GET/PUT /api/v1/mcp-access/settings`, `settings:write` and a
   recent sign-in to change; audited with the before/after values, high): the most restrictive TLP of a campaign AI applications may read,
   `clear`, `green`, `amber` (default), `amber_strict` or `red`.
@@ -348,7 +348,7 @@ renamed tool or field changes the skill in the same pull request. Rules and form
 An application gets them in three ways, all from the same files, which are built into the server
 (`internal/app/skillpack`):
 
-- **Installed.** The page Settings, AI assistants (MCP) shows the steps for each application and
+- **Installed.** The page Settings, Outside AI apps (MCP) shows the steps for each application and
   downloads the folder as a zip file (`GET /api/v1/mcp-access/skills`, one skill with `?skill=`).
 - **Read when needed.** The tool `get_guide`. The server's `instructions` name it first, because
   some applications show the model only the first 512 characters.

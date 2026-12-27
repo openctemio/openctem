@@ -1,47 +1,47 @@
 /**
- * Settings navigation: the one source of truth for the settings rail, the
- * /settings landing page and the Settings section of the command palette (⌘K).
+ * Settings navigation: the one source of truth for the settings rail, where
+ * /settings lands (settingsHome) and the Settings section of the command
+ * palette (⌘K).
  *
  * Routes under /settings (plus every item's own URL) render the
  * settings shell: the left sidebar swaps its content for this list, two levels
  * deep (group, then item), with a way back to the app. The main sidebar keeps a
- * single "Organization settings" link. The person's own account (profile,
+ * single "Settings" link. The person's own account (profile,
  * security, preferences, organizations) is not here: it is the account area,
  * src/config/account-nav.ts, outside the organization shell.
  *
- * Nine groups (settings IA decided 2026-10-01, regrouped by the redesign's
- * boards: each group is the task a person comes with):
- * - Your membership: the signed-in person inside this organization (role,
- *   leaving, notifications, activity, connected applications); no role needed;
- * - Organization: what the organization is, its modules, usage and AI;
- * - People and access: members, teams, roles, service accounts, API keys,
- *   AI assistants and directory sync;
- * - Sign-in and oversight: sign-in rules, security overview, audit log and
+ * Nine groups, each the task a person comes with:
+ * - You in this organization: the signed-in person here (role, leaving,
+ *   notifications, activity, the AI apps they connected); no role needed;
+ * - Organization: what the organization is, its modules and usage, and who
+ *   approves decisions;
+ * - AI: what the platform's AI may do, and AI apps from outside;
+ * - People and access: members, teams, roles, service accounts, API keys and
+ *   directory sync;
+ * - Sign-in and security: sign-in rules, security overview, audit log and
  *   support access;
- * - Approvals: who approves findings decisions (one page; the boards give it
- *   a group of its own so it is found without knowing it is about findings);
  * - Findings and assets: how findings are handled, then Risk and threats
  *   (scoring, matching, alerts, licenses), then Assets;
  * - Scanning: what scans may do and when, and which need approval;
  * - Tools and sensors: the tools, their defaults and capabilities, sensor
- *   builds and proxies, then Detection content (the catalog and the rules,
- *   templates and wordlists drawn from it) and Scanner content;
+ *   releases and proxies, then Detection content (the catalog and the rules,
+ *   templates and wordlists drawn from it), then Freshness and keys;
  * - Integrations.
  * A long group is split by `section` sub-headings. URLs never move with the
- * grouping, so a regrouping needs no redirect.
+ * grouping, so a regrouping needs no redirect. The rail opens one group at a
+ * time (src/components/layout/settings-sidebar-nav.tsx).
  *
  * Rules (src/config/__tests__/settings-nav.test.ts):
  * - every url has a page; no page is a scaffold;
  * - `permission` / `module` equal what the route guard enforces for the url,
  *   and membership items (/settings/me) carry neither;
  * - a "Soon" badge if and only if the page is a ComingSoonPage;
- * - 2 to 10 items per group (Approvals alone has one, as on the boards), or
- *   per section in a group with sections (a
+ * - 2 to 10 items per group, or per section in a group with sections (a
  *   group's first section is untitled; items of a section are contiguous);
  *   titles in sentence case;
  * - every title, group, description and anchor has en and vi strings.
  *
- * Search (rail filter, /settings and ⌘K) matches titles, descriptions,
+ * Search (rail filter and ⌘K) matches titles, descriptions,
  * keywords and `anchors`: the settings inside a page, which link to
  * `<url>#<anchor id>` (src/config/settings-search.ts).
  */
@@ -123,7 +123,7 @@ export interface SettingsNavItem {
   id: string
   /** English title, sentence case. */
   title: string
-  /** One line: what this page configures. Shown on the landing page, searched by the filter. */
+  /** One line: what this page configures. Searched and shown by the rail's search. */
   description: string
   url: string
   icon: LucideIcon
@@ -161,7 +161,7 @@ export interface SettingsNavGroup {
 const coreSettingsNav: SettingsNavGroup[] = [
   {
     id: 'membership',
-    title: 'Your membership',
+    title: 'You in this organization',
     items: [
       {
         id: 'membership',
@@ -189,11 +189,19 @@ const coreSettingsNav: SettingsNavGroup[] = [
       },
       {
         id: 'connected-apps',
-        title: 'Connected applications',
+        title: 'My connected AI apps',
         description: 'AI applications you allowed to read your data.',
         url: '/settings/me/connected-apps',
         icon: Bot,
-        keywords: ['mcp', 'oauth', 'ai', 'assistant', 'claude', 'disconnect'],
+        keywords: [
+          'connected applications',
+          'mcp',
+          'oauth',
+          'ai',
+          'assistant',
+          'claude',
+          'disconnect',
+        ],
       },
     ],
   },
@@ -256,11 +264,66 @@ const coreSettingsNav: SettingsNavGroup[] = [
         onlyWhenLimitsApply: true,
       },
       {
+        id: 'approvals',
+        title: 'Approval rules',
+        description: 'Who decides false positives and accepted risks, and who is told.',
+        url: '/settings/approvals',
+        icon: ClipboardCheck,
+        permission: Permission.SettingsRead,
+        keywords: [
+          'approval',
+          'approvals',
+          'approval policy',
+          'finding approvals',
+          'four-eyes',
+          'false positive',
+          'accepted risk',
+          'risk acceptance',
+          'backup contact',
+          'second look',
+        ],
+        anchors: [
+          {
+            id: 'false-positives',
+            title: 'False positives',
+            keywords: ['four-eyes', 'false positive', 'second look', 'tier'],
+          },
+          {
+            id: 'accepted-risks',
+            title: 'Accepted risks',
+            keywords: ['risk acceptance', 'longest acceptance', 'tier'],
+          },
+          {
+            id: 'suppression-rules',
+            title: 'Suppression rules',
+            keywords: ['suppression', 'rule', 'tier'],
+          },
+          {
+            id: 'security-pool',
+            title: 'Approvers',
+            keywords: ['security pool', 'assignee', 're-authentication'],
+          },
+          {
+            id: 'approval-limits',
+            title: 'Deadline and high risk',
+            keywords: ['decision deadline', 'epss'],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    // What AI may do here and who may bring one. Pages that leave the AI
+    // settings page (who may use AI) are added here.
+    id: 'ai',
+    title: 'AI',
+    items: [
+      {
         // The organization's consent to AI triage (api: GET/PUT
         // /organization/settings/ai, owners and administrators; the PUT
         // needs a recent sign-in). Nothing goes to an AI provider until it is on.
         id: 'ai',
-        title: 'AI',
+        title: 'AI settings',
         description: 'What may be sent to an AI provider.',
         url: '/settings/ai',
         icon: Sparkles,
@@ -327,6 +390,15 @@ const coreSettingsNav: SettingsNavGroup[] = [
         permission: Permission.AIKnowledgeRead,
         module: 'ai_triage',
         keywords: ['ai', 'knowledge', 'documents', 'markdown', 'runbook', 'cite', 'draft'],
+      },
+      {
+        id: 'mcp',
+        title: 'Outside AI apps (MCP)',
+        description: 'Let AI assistants work with your data over MCP; approve applications.',
+        url: '/settings/mcp',
+        icon: Bot,
+        permission: Permission.ApiKeysRead,
+        keywords: ['mcp', 'claude', 'llm', 'assistant', 'publisher', 'approve', 'request'],
       },
     ],
   },
@@ -398,15 +470,6 @@ const coreSettingsNav: SettingsNavGroup[] = [
         keywords: ['token', 'programmatic', 'automation'],
       },
       {
-        id: 'mcp',
-        title: 'AI assistants (MCP)',
-        description: 'Let AI assistants work with your data over MCP; approve applications.',
-        url: '/settings/mcp',
-        icon: Bot,
-        permission: Permission.ApiKeysRead,
-        keywords: ['mcp', 'claude', 'llm', 'assistant', 'publisher', 'approve', 'request'],
-      },
-      {
         id: 'scim',
         title: 'Directory sync (SCIM)',
         description: 'Provision members from your identity provider.',
@@ -419,7 +482,7 @@ const coreSettingsNav: SettingsNavGroup[] = [
   },
   {
     id: 'oversight',
-    title: 'Sign-in and oversight',
+    title: 'Sign-in and security',
     items: [
       {
         // One page, two tabs: Sign-in (two-factor, re-verification, email
@@ -529,59 +592,6 @@ const coreSettingsNav: SettingsNavGroup[] = [
         icon: LifeBuoy,
         permission: Permission.TeamUpdate,
         keywords: ['support', 'help', 'troubleshoot', 'grant', 'revoke', 'case'],
-      },
-    ],
-  },
-  {
-    id: 'approvals',
-    title: 'Approvals',
-    items: [
-      {
-        id: 'approvals',
-        title: 'Approvals',
-        description: 'Who decides false positives and accepted risks, and who is told.',
-        url: '/settings/approvals',
-        icon: ClipboardCheck,
-        permission: Permission.SettingsRead,
-        keywords: [
-          'approval',
-          'approvals',
-          'approval policy',
-          'finding approvals',
-          'four-eyes',
-          'false positive',
-          'accepted risk',
-          'risk acceptance',
-          'backup contact',
-          'second look',
-        ],
-        anchors: [
-          {
-            id: 'false-positives',
-            title: 'False positives',
-            keywords: ['four-eyes', 'false positive', 'second look', 'tier'],
-          },
-          {
-            id: 'accepted-risks',
-            title: 'Accepted risks',
-            keywords: ['risk acceptance', 'longest acceptance', 'tier'],
-          },
-          {
-            id: 'suppression-rules',
-            title: 'Suppression rules',
-            keywords: ['suppression', 'rule', 'tier'],
-          },
-          {
-            id: 'security-pool',
-            title: 'Approvers',
-            keywords: ['security pool', 'assignee', 're-authentication'],
-          },
-          {
-            id: 'approval-limits',
-            title: 'Deadline and high risk',
-            keywords: ['decision deadline', 'epss'],
-          },
-        ],
       },
     ],
   },
@@ -930,7 +940,7 @@ const coreSettingsNav: SettingsNavGroup[] = [
       },
       {
         id: 'capabilities',
-        title: 'Capabilities',
+        title: 'Tool capabilities',
         description: 'The capability taxonomy that tools are matched on.',
         url: '/settings/scanning/capabilities',
         icon: Zap,
@@ -940,7 +950,7 @@ const coreSettingsNav: SettingsNavGroup[] = [
       },
       {
         id: 'sensor-products',
-        title: 'Sensor products',
+        title: 'Sensor releases',
         description: 'Latest and minimum release of the sensors your organization builds.',
         url: '/settings/scanning/sensor-products',
         icon: Package,
@@ -1020,7 +1030,7 @@ const coreSettingsNav: SettingsNavGroup[] = [
       {
         id: 'scanner-content',
         section: 'content',
-        title: 'Scanner content',
+        title: 'Content freshness',
         description: 'How fresh vulnerability databases, templates and rules must be.',
         url: '/settings/scanning/content',
         icon: DatabaseZap,
@@ -1031,7 +1041,7 @@ const coreSettingsNav: SettingsNavGroup[] = [
       {
         id: 'source-credentials',
         section: 'content',
-        title: 'Source credentials',
+        title: 'Template source credentials',
         description: 'Encrypted credentials that template sources use to fetch.',
         url: '/settings/scanning/credentials',
         icon: Lock,
@@ -1164,6 +1174,18 @@ const APP_SHELL_UNDER_SETTINGS = ['/settings/tenant/create']
 
 function underPath(pathname: string, base: string): boolean {
   return pathname === base || pathname.startsWith(`${base}/`)
+}
+
+/** The page settings opens on for most people who set an organization up. */
+const HOME_ITEM = 'org-general'
+
+/**
+ * Where /settings lands: General, or for a person who may not open it the
+ * first page of the menu they may open. `items` are the visible ones, in menu
+ * order; "You in this organization" needs no role, so there is always one.
+ */
+export function settingsHome(items: readonly Pick<SettingsNavItem, 'id' | 'url'>[]): string {
+  return (items.find((i) => i.id === HOME_ITEM) ?? items[0])?.url ?? '/settings/me'
 }
 
 /** Whether `pathname` renders the settings shell instead of the app sidebar. */
