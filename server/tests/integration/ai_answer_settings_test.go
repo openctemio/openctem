@@ -170,14 +170,18 @@ func TestAnswerSettings_OlderAnswer(t *testing.T) {
 	require.Nil(t, r.Settings())
 }
 
-// A run nobody asked for has no person, and its settings are kept all the same.
+// A run nobody pressed for has no person, also when an automation asked for it,
+// and its settings are kept all the same.
 func TestAnswerSettings_NobodyAsked(t *testing.T) {
 	g := newAnswersRig(t)
-	run, err := g.q.AskAutomatic(g.ctx, g.tenant, g.findings(1)[0], g.conn, 0)
-	require.NoError(t, err)
-	require.NoError(t, g.a.KeepSent(g.ctx, g.tenant, run, madeWith("m1")))
-	require.Nil(t, g.giver(run))
-	require.Equal(t, "true", g.one(`SELECT (jsonb_exists(metadata, 'settings') AND giver_name IS NULL)::text FROM ai_triage_results WHERE id = $1`, run.String()))
+	owner, f := g.named("Lan"), g.findings(2)
+	for i, responsible := range []shared.ID{{}, owner} {
+		run, err := g.q.AskAutomatic(g.ctx, g.tenant, f[i], g.conn, 0, responsible, "")
+		require.NoError(t, err)
+		require.NoError(t, g.a.KeepSent(g.ctx, g.tenant, run, madeWith("m1")))
+		require.Nil(t, g.giver(run))
+		require.Equal(t, "true", g.one(`SELECT (jsonb_exists(metadata, 'settings') AND giver_name IS NULL)::text FROM ai_triage_results WHERE id = $1`, run.String()))
+	}
 }
 
 func TestMigration_AIAnswerSettings(t *testing.T) {
