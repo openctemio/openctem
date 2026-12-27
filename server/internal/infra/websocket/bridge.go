@@ -3,6 +3,7 @@ package websocket
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -66,10 +67,12 @@ type RedisBridge struct {
 	channel       string
 	revokeChannel string
 	logger        *logger.Logger
+	// listen is Start; tests replace it.
+	listen func(context.Context) error
 }
 
 // NewRedisBridge constructs a bridge. The caller is expected to call
-// Start in a goroutine and Stop on shutdown.
+// Run in a goroutine; it ends with its context.
 func NewRedisBridge(rc *redislib.Client, hub *Hub, cfg *BridgeConfig) *RedisBridge {
 	if cfg == nil {
 		cfg = &BridgeConfig{}
@@ -90,6 +93,7 @@ func NewRedisBridge(rc *redislib.Client, hub *Hub, cfg *BridgeConfig) *RedisBrid
 		revokeChannel: cfg.RevokeChannel,
 		logger:        cfg.Logger.With("component", "ws-bridge"),
 	}
+	b.listen = b.Start
 	hub.SetPublisher(b)
 	hub.SetRevocationPublisher(b)
 	return b
@@ -122,10 +126,42 @@ func (b *RedisBridge) Publish(ctx context.Context, msg *BroadcastMessage) error 
 	if err != nil {
 		return fmt.Errorf("marshal ws envelope: %w", err)
 	}
-	if err := b.rc.Publish(ctx, b.channel, payload).Err(); err != nil {
+	receivers, err := b.rc.Publish(ctx, b.channel, payload).Result()
+	if err != nil {
 		return fmt.Errorf("redis publish: %w", err)
 	}
+	if receivers == 0 {
+		// Not even this instance listens: the Hub then delivers to its own
+		// clients instead of losing the event without a word.
+		return errNobodyListens
+	}
 	return nil
+}
+
+var errNobodyListens = errors.New("ws bridge: no instance listens")
+
+// bridgeRetryDelay is how long Run waits before it listens again.
+const bridgeRetryDelay = 5 * time.Second
+
+// Run keeps this instance listening until ctx ends. A listener that stopped
+// for good left every open page silent while it still said "Live": the
+// confirmation of a subscription does not pass through Redis.
+func (b *RedisBridge) Run(ctx context.Context, retry time.Duration) {
+	if retry <= 0 {
+		retry = bridgeRetryDelay
+	}
+	for {
+		err := b.listen(ctx)
+		if ctx.Err() != nil {
+			return
+		}
+		b.logger.Error("websocket bridge stopped, listening again", "error", err, "retry_in", retry.String())
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(retry):
+		}
+	}
 }
 
 // PublishRevocation implements RevocationPublisher.

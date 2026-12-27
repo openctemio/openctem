@@ -176,6 +176,7 @@
   "remediationHub.kind.join": "Add to task",
   "remediationHub.kind.new_group": "New fix",
   "remediationHub.kind.task_route": "New task for owner",
+  "remediationHub.lead.suggestions": "nothing changes until you accept",
   "remediationHub.markFixed.alreadyClaimed": "{count, plural, one {# was already claimed.} other {# were already claimed.}}",
   "remediationHub.markFixed.claimed": "{count, plural, one {# finding claimed fixed.} other {# findings claimed fixed.}}",
   "remediationHub.markFixed.confirm": "Mark fixed",

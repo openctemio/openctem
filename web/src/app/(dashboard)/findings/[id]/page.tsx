@@ -194,7 +194,7 @@ export default function FindingDetailPage() {
     mutate: mutateFinding,
   } = useFindingPageApi(id, { onError: () => {} })
 
-  const handleTriageCompleted = () => {
+  const refreshTriage = () => {
     if (id) mutate(getTriageCacheKey(id))
     mutateFinding()
   }
@@ -210,8 +210,14 @@ export default function FindingDetailPage() {
     // Nothing else is requested until the finding itself loaded: a bad link
     // costs one request, not three.
     enabled: !!finding,
-    onTriageActivity: handleTriageCompleted,
+    onTriageActivity: refreshTriage,
   })
+  // A run the button saw starting or ending (its own channel, or polling) also
+  // wrote to the timeline: read it, whether or not the feed's channel said so.
+  const handleTriageCompleted = () => {
+    refreshTriage()
+    void feed.refresh()
+  }
 
   const triage = useFindingTriage(
     finding ?? { id, status: 'new', severity: 'medium', assignee: undefined },
@@ -321,6 +327,7 @@ export default function FindingDetailPage() {
           <FindingHeader
             finding={finding}
             status={triage.status}
+            onTriageRequested={() => void feed.refresh()}
             onTriageCompleted={handleTriageCompleted}
             onStatusMove={triage.changeStatus}
           />

@@ -8,6 +8,7 @@
  * or the text.
  */
 
+import type { ReactNode } from 'react'
 import Link from '@/components/link'
 import { SignalChip } from '@/components/ui/signal-chip'
 import { useTranslation } from '@/context/i18n-provider'
@@ -18,6 +19,7 @@ import { cn } from '@/lib/utils'
 import { EmptyState } from '@/features/shared/components/empty-state'
 import { changeOf } from './compare'
 import { DeltaText } from './viz-parts'
+import { useFlowParts } from './series-viz'
 import type { BriefChip, BriefResult, KpisResult, LeverRow, LeversResult } from './types'
 
 /** Five key figures in one divided strip (the shared metric strip). */
@@ -182,6 +184,28 @@ function Chip({ chip }: { chip: BriefChip }) {
   )
 }
 
+/** "Open exposure grew this week: 0 found, 0 fixed, 5 reopened." */
+function WeekChange({ item }: { item: BriefResult['items'][number] }) {
+  const { t } = useTranslation()
+  const n = (key: string) => item.chips.find((c) => c.key === key)?.value ?? 0
+  const f = {
+    opened: n('opened'),
+    fixed: n('fixed'),
+    reopened: n('reopened'),
+    held: n('held'),
+    released: n('released'),
+  }
+  const parts = useFlowParts({
+    ...f,
+    net: f.opened + f.reopened + f.released - f.fixed - f.held - n('closed_otherwise'),
+  })
+  return t(
+    `dashboardKit.brief.change.${item.variant ?? 'flat'}`,
+    'Open exposure this week: {parts}.',
+    { parts: parts.text }
+  )
+}
+
 /** The weekly brief: deterministic sentences, each followed by its figures. */
 export function BriefViz({ result }: { result: BriefResult }) {
   const { t } = useTranslation()
@@ -193,20 +217,10 @@ export function BriefViz({ result }: { result: BriefResult }) {
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       <ol className="flex list-decimal flex-col gap-2.5 ps-5 text-sm leading-relaxed">
         {items.map((it, i) => {
-          let text = ''
+          let text: ReactNode = ''
           switch (it.kind) {
             case 'change':
-              text = t(
-                n('closed_otherwise', it) > 0
-                  ? `dashboardKit.brief.changeOther.${it.variant ?? 'flat'}`
-                  : `dashboardKit.brief.change.${it.variant ?? 'flat'}`,
-                'Open exposure this week: {opened} new, {fixed} fixed.',
-                {
-                  opened: n('opened', it),
-                  fixed: n('fixed', it),
-                  other: n('closed_otherwise', it),
-                }
-              )
+              text = <WeekChange item={it} />
               break
             case 'lever':
               text = it.lever

@@ -17,7 +17,6 @@
  */
 
 import { assetRiskScan } from '@/features/shared/lib/risk-scan'
-import { useZeroRiskText } from '@/features/shared/components/risk-score-badge'
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Boxes, User, UserX, Users } from 'lucide-react'
@@ -30,6 +29,7 @@ import { MonitoringStateControl } from './monitoring-state-control'
 import { useTranslation } from '@/context/i18n-provider'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { MetaLine } from '@/features/shared/components/text-layout'
+import { cn } from '@/lib/utils'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { assetDetailHref } from '@/features/findings/lib/asset-link'
 import type { TypeView } from '@/features/asset-types/lib/type-view'
@@ -229,7 +229,6 @@ export function InventoryTable({
     return inList ?? selectedSnapshot
   }, [selectedSnapshot, assets, deleteRequestedId])
   const { t, locale } = useTranslation()
-  const zeroRiskText = useZeroRiskText()
   const isPhone = useIsMobile()
   const { can } = usePermissions()
   const canWriteAssets = can(Permission.AssetsWrite)
@@ -796,28 +795,27 @@ export function InventoryTable({
           const context = a.groupName
           const riskState = riskScoreState(a)
           const scored = (riskState === 'scored' || riskState === 'pending') && a.riskScore > 0
-          const noScoreText =
-            riskState === 'scored' || riskState === 'pending'
-              ? zeroRiskText(assetRiskScan(a)).title
-              : t('riskScore.notScored', 'Not yet scored')
           const criticality = CARD_CRITICALITY[a.criticality as keyof typeof CARD_CRITICALITY]
           // The card has fixed slots, so every card reads the same way: the
           // name (two lines at most), one line saying what it is (the type,
           // then its group, cut with an ellipsis), one line of
           // plain facts (criticality in words, open findings, and a standing
-          // only when it is not the usual one), and the risk slot at the end,
-          // always there: the score under the word "Risk", or a dash while
-          // there is none. The whole card opens the drawer (a stretched
-          // button); the checkbox, the facts' links and the row menu sit
-          // above it.
+          // only when it is not the usual one), and the risk, always there: a
+          // score at the end under the word "Risk"; without one, a line of its
+          // own that says why in words (never scanned, or nothing found and
+          // when), as the table's column does. The whole card opens the
+          // drawer (a stretched button); the checkbox, the facts' links and
+          // the row menu sit above it.
           return (
             <div
               data-testid="asset-phone-card"
               data-state={selection.selected ? 'selected' : undefined}
               className="relative flex items-start gap-1 ps-3 pe-1 transition-colors hover:bg-muted/50 data-[state=selected]:bg-muted"
             >
+              {/* Every control on the card has a 44 px touch target of its own that
+                  no other control's target covers (e2e 83). */}
               {selection.selectable && (
-                <div className="relative z-10 flex h-10 shrink-0 items-center pt-2">
+                <label className="relative z-10 flex h-10 shrink-0 cursor-pointer items-center pt-2 before:absolute before:top-0.5 before:-start-3 before:size-touch-target">
                   <Checkbox
                     checked={selection.selected}
                     onCheckedChange={(v) => selection.onSelectedChange(!!v)}
@@ -825,11 +823,12 @@ export function InventoryTable({
                       name: toDisplayText(a.name, 80),
                     })}
                   />
-                </div>
+                </label>
               )}
               <div className="min-w-0 flex-1 py-3">
                 <button
                   type="button"
+                  data-slot="asset-card-open"
                   onClick={() => setSelectedAsset(a)}
                   className="flex w-full items-start gap-3 text-start after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
                 >
@@ -848,15 +847,29 @@ export function InventoryTable({
                       <BreakText>{a.name}</BreakText>
                     </p>
                     <MetaLine className="mt-0.5" oneLine items={[typeLabel, context]} />
+                    {!scored && (
+                      <div
+                        data-slot="asset-card-risk"
+                        className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground"
+                      >
+                        <span>{t('components.col.risk', 'Risk')}</span>
+                        <RiskScoreBadge
+                          score={a.riskScore}
+                          scan={assetRiskScan(a)}
+                          state={riskState}
+                          size="sm"
+                        />
+                      </div>
+                    )}
                   </div>
-                  <div
-                    data-slot="asset-card-risk"
-                    className="flex w-10 shrink-0 flex-col items-end"
-                  >
-                    <span className="text-xs leading-4 text-muted-foreground">
-                      {t('components.col.risk', 'Risk')}
-                    </span>
-                    {scored ? (
+                  {scored && (
+                    <div
+                      data-slot="asset-card-risk"
+                      className="flex w-10 shrink-0 flex-col items-end"
+                    >
+                      <span className="text-xs leading-4 text-muted-foreground">
+                        {t('components.col.risk', 'Risk')}
+                      </span>
                       <RiskScoreBadge
                         score={a.riskScore}
                         scan={assetRiskScan(a)}
@@ -864,13 +877,8 @@ export function InventoryTable({
                         size="md"
                         className="font-semibold"
                       />
-                    ) : (
-                      <span className="text-sm text-muted-foreground" title={noScoreText}>
-                        <span aria-hidden>—</span>
-                        <span className="sr-only">{noScoreText}</span>
-                      </span>
-                    )}
-                  </div>
+                    </div>
+                  )}
                 </button>
                 <div
                   data-slot="asset-card-meta"
@@ -896,12 +904,19 @@ export function InventoryTable({
                   <AssetLivenessBadge liveness={a.liveness} />
                 </div>
                 {hasSurfaceFacts(a) && (
-                  <div className="pointer-events-none relative z-10 mt-1.5 min-w-0 ps-7 [&_a]:pointer-events-auto [&_button]:pointer-events-auto">
+                  // A button here under the findings link above: the room both
+                  // touch targets need between the two lines.
+                  <div
+                    className={cn(
+                      'pointer-events-none relative z-10 mt-1.5 min-w-0 ps-7 [&_a]:pointer-events-auto [&_button]:pointer-events-auto',
+                      a.findingCount > 0 && 'has-[button]:mt-6'
+                    )}
+                  >
                     <SurfaceFactsLine asset={a} max={2} />
                   </div>
                 )}
               </div>
-              <div className="relative z-10 flex h-10 shrink-0 items-center pt-2">
+              <div className="relative z-10 flex h-10 shrink-0 items-center pt-2 [&_button]:before:-inset-x-1">
                 {rowMenu(a, 'icon')}
               </div>
             </div>
