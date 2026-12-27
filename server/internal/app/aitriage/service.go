@@ -555,6 +555,10 @@ type TriageResultResponse struct {
 	Look      *LookView `json:"look,omitempty"`
 	// GivenBy is the person whose AI this is.
 	GivenBy *GiverView `json:"given_by,omitempty"`
+	// Automatic: nobody asked. Rule is the automation that did, for readers who may
+	// open it.
+	Automatic bool      `json:"automatic,omitempty"`
+	Rule      *RuleView `json:"rule,omitempty"`
 	// Settings is what the answer was made with, for readers with ai_triage:read.
 	Settings *aitriagedom.Settings `json:"settings,omitempty"`
 }

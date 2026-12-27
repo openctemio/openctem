@@ -40,6 +40,7 @@ import {
   type AIUseCaseMode,
   type AIUseCaseSetting,
 } from '../api/use-ai-use-cases'
+import { DATA_CEILINGS, ceilingName } from '../lib/setting-words'
 
 const USE_CASE_FALLBACK: Record<AIUseCase, { name: string; produces: string }> = {
   triage: {
@@ -60,15 +61,6 @@ const MODE_FALLBACK: Record<AIUseCaseMode, { label: string; hint: string }> = {
     label: 'Auto-apply',
     hint: 'Results that only add information apply at once. Anything else still waits for a person.',
   },
-}
-
-const CEILING_FALLBACK: Record<AIDataCeiling, { label: string; hint: string }> = {
-  public: { label: 'Public', hint: 'Public ids only: CVE, CWE, OWASP, KEV and EPSS.' },
-  internal: {
-    label: 'Internal',
-    hint: 'Also the finding’s title, description, severity, source, file and line, and asset facts.',
-  },
-  restricted: { label: 'Restricted', hint: 'Also the code snippet.' },
 }
 
 type Drafts = Partial<Record<AIUseCase, AIUseCaseInput>>
@@ -257,7 +249,7 @@ export function AIUseCasesSection({
                           <SelectContent>
                             {AI_DATA_CEILINGS.map((c) => (
                               <SelectItem key={c} value={c}>
-                                {t(`settings.ai.useCases.class.${c}`, CEILING_FALLBACK[c].label)}
+                                {ceilingName(t, c)}
                               </SelectItem>
                             ))}
                           </SelectContent>
@@ -265,7 +257,7 @@ export function AIUseCasesSection({
                         <p className="text-sm text-muted-foreground">
                           {t(
                             `settings.ai.useCases.classHint.${d.ceiling}`,
-                            CEILING_FALLBACK[d.ceiling].hint
+                            DATA_CEILINGS[d.ceiling].hint
                           )}
                         </p>
                       </div>
