@@ -509,7 +509,12 @@ export function LoginForm({
       {pendingDeletionDialog}
       <form
         method="post"
-        onSubmit={form.handleSubmit(onSubmit)}
+        onSubmit={(event) => {
+          // Refused here as well: the check of the fields takes a moment, and a
+          // press during the wait would otherwise be sent after the answer.
+          if (sendingNow.current) event.preventDefault()
+          else void form.handleSubmit(onSubmit)(event)
+        }}
         className={cn('flex flex-col gap-3.5', className)}
         aria-describedby={notice ? noticeId : undefined}
         aria-busy={sending || undefined}
