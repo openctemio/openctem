@@ -62,11 +62,11 @@ func read(t *testing.T, f *vulnerability.Finding, rec evidencedom.ForAI, parts .
 	if len(parts) == 0 {
 		parts = Parts
 	}
-	d, err := NewService(&store{rec: rec}).Read(context.Background(), f, parts)
+	all, err := NewService(&store{rec: rec}).Read(context.Background(), []*vulnerability.Finding{f}, parts)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return d
+	return all[f.ID()]
 }
 
 func (d Details) all() string {
@@ -187,7 +187,8 @@ func TestRead_ClosedKindsAreNotRead(t *testing.T) {
 	for _, source := range []vulnerability.FindingSource{vulnerability.FindingSourceSecret, vulnerability.FindingSourcePentest, vulnerability.FindingSourceRedTeam,
 		vulnerability.FindingSourceBugBounty, vulnerability.FindingSourceIncident, vulnerability.FindingSourceThreatIntel} {
 		st := &store{rec: exchange("x")}
-		if d, err := NewService(st).Read(context.Background(), finding(t, source), Parts); err != nil || st.reads != 0 || len(d.LeftOut) == 0 {
+		f := finding(t, source)
+		if d, err := NewService(st).Read(context.Background(), []*vulnerability.Finding{f}, Parts); err != nil || st.reads != 0 || len(d[f.ID()].LeftOut) == 0 {
 			t.Errorf("%s: %+v %v, %d reads", source, d, err, st.reads)
 		}
 	}
@@ -224,7 +225,8 @@ func TestRead_NoCodeOfASecret(t *testing.T) {
 func TestRead_OnlyWhatWasAskedFor(t *testing.T) {
 	f := finding(t, vulnerability.FindingSourceDAST)
 	st := &store{rec: exchange("x")}
-	d, err := NewService(st).Read(context.Background(), f, []Part{PartLocation})
+	all, err := NewService(st).Read(context.Background(), []*vulnerability.Finding{f}, []Part{PartLocation})
+	d := all[f.ID()]
 	if err != nil || d.Location == nil || d.Description != "" || d.Evidence != nil || st.reads != 0 {
 		t.Fatalf("%+v %v, %d reads", d, err, st.reads)
 	}
@@ -304,14 +306,68 @@ func TestRead_OrdersAndLinks(t *testing.T) {
 func TestRead_OwnOrganizationAndFailure(t *testing.T) {
 	f := finding(t, vulnerability.FindingSourceDAST)
 	st := &store{rec: exchange("x")}
-	if _, err := NewService(st).Read(context.Background(), f, Parts); err != nil || st.tenant != f.TenantID() {
+	if _, err := NewService(st).Read(context.Background(), []*vulnerability.Finding{f}, Parts); err != nil || st.tenant != f.TenantID() {
 		t.Fatalf("read for %s, want %s (%v)", st.tenant, f.TenantID(), err)
 	}
 	st.err = errors.New("away")
-	if _, err := NewService(st).Read(context.Background(), f, Parts); err == nil {
+	if _, err := NewService(st).Read(context.Background(), []*vulnerability.Finding{f}, Parts); err == nil {
 		t.Fatal("a failed read was answered")
 	}
 	if d := read(t, f, evidencedom.ForAI{}, PartEvidence); d.reason("evidence") != ReasonNone {
 		t.Errorf("nothing recorded: %+v", d.LeftOut)
+	}
+}
+
+// setStore gives every finding a page that names it.
+type setStore struct{ asked [][]shared.ID }
+
+func (s *setStore) ForAI(_ context.Context, _ shared.ID, ids []shared.ID) (map[shared.ID]evidencedom.ForAI, error) {
+	s.asked = append(s.asked, ids)
+	out := map[shared.ID]evidencedom.ForAI{}
+	for _, id := range ids {
+		out[id] = exchange("page of " + id.String())
+	}
+	return out, nil
+}
+
+func (s *setStore) CountForAI(context.Context, shared.ID, shared.ID) (int, error) { return 0, nil }
+
+// The evidence of a set is read once, only of those that may give any, and
+// each finding gets its own.
+func TestRead_ASet(t *testing.T) {
+	org := shared.NewID()
+	var set []*vulnerability.Finding
+	for _, source := range []vulnerability.FindingSource{vulnerability.FindingSourceDAST, vulnerability.FindingSourceSecret, vulnerability.FindingSourceDAST, vulnerability.FindingSourceRedTeam} {
+		f, err := vulnerability.NewFinding(org, shared.NewID(), source, "tool", vulnerability.SeverityHigh, "m")
+		if err != nil {
+			t.Fatal(err)
+		}
+		set = append(set, f)
+	}
+	st := &setStore{}
+	got, err := NewService(st).Read(context.Background(), set, Parts)
+	if err != nil || len(got) != 4 || len(st.asked) != 1 || !slices.Equal(st.asked[0], []shared.ID{set[0].ID(), set[2].ID()}) {
+		t.Fatalf("%d findings, asked %v: %v", len(got), st.asked, err)
+	}
+	for _, i := range []int{0, 2} {
+		if d := got[set[i].ID()]; d.Evidence == nil || !strings.Contains(d.Evidence.Response, set[i].ID().String()) {
+			t.Errorf("finding %d: %+v", i, d)
+		}
+	}
+	if d := got[set[1].ID()]; d.Evidence != nil || d.reason("evidence") != ReasonSecretFinding {
+		t.Errorf("leaked secret: %+v", d)
+	}
+	if d := got[set[3].ID()]; d.Evidence != nil || d.reason("evidence") != ReasonNotShared {
+		t.Errorf("closed kind: %+v", d)
+	}
+}
+
+// A long line is cut like many lines, and named.
+func TestRead_LongCode(t *testing.T) {
+	f := finding(t, vulnerability.FindingSourceSAST)
+	f.SetSnippet(strings.Repeat("call(a, b); ", 2000))
+	d := read(t, f, evidencedom.ForAI{}, PartEvidence)
+	if d.Evidence == nil || len(d.Evidence.Code) > 6000 || d.reason("code") != ReasonCut {
+		t.Fatalf("%d characters, %+v", len(d.all()), d.LeftOut)
 	}
 }

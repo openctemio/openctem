@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	assetdom "github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -22,6 +23,13 @@ func (o *oneAsset) GetAsset(context.Context, string, string) (*assetdom.Asset, e
 		return nil, shared.ErrNotFound
 	}
 	return o.asset, nil
+}
+
+func (o *oneAsset) GetAssets(_ context.Context, _ string, ids []shared.ID) (map[shared.ID]*assetdom.Asset, error) {
+	if o.asset == nil {
+		return nil, shared.ErrNotFound
+	}
+	return map[shared.ID]*assetdom.Asset{ids[0]: o.asset}, nil
 }
 
 // get_finding names where the finding can be tested, or nothing: never a cut
@@ -142,7 +150,7 @@ func findingAnswer(t *testing.T, f *vulnerability.Finding, kind assetdom.AssetTy
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := h.toolGetFinding(context.Background(), f.TenantID().String(), args)
+	out, err := h.toolGetFinding(context.WithValue(t.Context(), middleware.PermissionsKey, allReadScopes), f.TenantID().String(), args)
 	if err != nil {
 		t.Fatal(err)
 	}

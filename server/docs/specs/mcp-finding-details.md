@@ -28,7 +28,7 @@ Unlike the AI inside the platform, we do not know which model or company reads t
 
 **What goes**
 
-- **R8.** Only `get_finding`, one finding for each call, and only the parts the call names in `include`: `description`, `location`, `evidence`. Without them the answer is as before, plus `details_available` and, when it is false, `details_reason`. The other names of `include` ([reading a finding](mcp-connected-work.md)) do not depend on the switch. A part that was asked for and does not come is in `left_out` with a reason. Lists never carry details. The schema is the same for every organization.
+- **R8.** Only a tool that uses the one function of R24: `get_finding`, one finding for each call, and later the giving of work to agents. Only the parts the call names in `include`: `description`, `location`, `evidence`. Without them the answer is as before, plus `details_available` and, when it is false, `details_reason`. The other names of `include` ([reading a finding](mcp-connected-work.md)) do not depend on the switch. A part that was asked for and does not come is in `left_out` with a reason. Lists never carry details. The schema is the same for every organization.
 - **R9.** By kind of finding:
 
   | Kind | `description` (with advice) | `location` | `evidence` |
@@ -51,11 +51,18 @@ Unlike the AI inside the platform, we do not know which model or company reads t
 
 **What is taken out**
 
-- **R13.** Login data goes first, by the rules of [AI evidence](ai-evidence.md) R4 to R8, with no setting that brings it back. What cannot be cleaned with certainty is left out, with its reason: `off`, `not_consented`, `unverified_application`, `unsafe`, `login`, `cut`, `other_page`, `secret_finding`, `not_shared`, `none`, `api_key`, `unavailable`.
+- **R13.** Login data goes first, by the rules of [AI evidence](ai-evidence.md) R4 to R8, with no setting that brings it back. What cannot be cleaned with certainty is left out, with its reason: `off`, `not_consented`, `unverified_application`, `unsafe`, `login`, `cut`, `other_page`, `secret_finding`, `not_shared`, `none`, `api_key`, `unavailable`, `too_many_reads`.
 - **R14.** Description, advice, address and lines of code pass the same secret filter. E-mail addresses and telephone numbers are masked in every part. User name, password, query values and fragment of an address are removed.
 - **R15.** Host names and addresses stay readable. The consent page says so.
-- **R16.** Limits: description 4,000 characters, lines of code 60, request 3 KB, answer 4,800 bytes, output 3 KB, package 1 KB. The part around the match is kept, a cut is marked.
+- **R16.** Limits: description 4,000 characters, lines of code 60 and 5,000 bytes, place 1,000 characters, request 3 KB, answer 4,800 bytes, output 3 KB, package 1 KB. The part around the match is kept, a cut is marked. One finding is at most 64 KB of JSON; above that all long texts are shortened to the same length and each is in `left_out` with `cut`, so the answer comes instead of `result_too_large`.
 - **R17.** At most 60 findings with details for each connection and hour, and 300 for each person and day, both settings. Then `rate_limited`, with the time to wait. The call without these parts still works.
+
+**One place for all tools**
+
+- **R24.** One function (`findingsAsSeen`) returns findings as the connection may see them. Every rule above is inside: the right to read findings, data scope, campaigns, switch, consent, cleaning, size, counting, audit. A tool that gives more of a finding than a list row uses it, adds nothing and takes nothing away.
+- **R25.** It works for a set of up to 50 findings, and the number of queries does not grow with ordinary findings. A finding the person cannot open is not in the answer, and the caller cannot tell it from one that does not exist. In a set, a finding over the limit of R17 comes without details, `too_many_reads`; `get_finding` alone answers `rate_limited`.
+- **R26.** For each finding it says `full` (every part asked for came whole, or nothing is stored of it) or `limited`, and what is missing and why. The caller may ask for a smaller size; the title, state and other facts always come.
+- **R27.** When no details can be had, `details_help` says who can change it: an owner or administrator (`off`, `unverified_application`), the person (`not_consented`), or connecting an application (`api_key`).
 
 **Orders hidden in a page**
 
@@ -89,6 +96,12 @@ Unlike the AI inside the platform, we do not know which model or company reads t
 16. **The assistant** (R23): `include: ["evidence"]` in a session is refused.
 17. **The switch cannot be read** (R1): then no details, and the rest of the answer comes.
 18. **A list** (R8): given the switch on and consent, then `list_findings` carries no description, place or evidence.
+19. **A set** (R24, R25): given 20 findings, then one read of the findings and one of the evidence; one of another organization, one outside the person's assets and one of a foreign campaign are not in it, for everyone the same as reading each alone.
+20. **Without the right** (R24): a caller whose person may not read findings gets an error and nothing is read.
+21. **Too many in a set** (R25): given room for 3 of 5, then two come without details, `too_many_reads`.
+22. **Small** (R26): given at most 3,000 bytes, then the finding is no larger after JSON escaping, `limited`, the shortened texts are named `cut` and the short ones are whole.
+23. **The largest texts** (R16): then the answer comes, cut, not `result_too_large`.
+24. **Who can allow it** (R27): then `details_help` names them.
 
 ## Permissions and isolation
 
@@ -116,3 +129,5 @@ Unlike the AI inside the platform, we do not know which model or company reads t
 | R4 | `pkg/domain/tenant`: `TestUpdateMCPSettings_KeepsTheDetailsSwitch` |
 | R8 to R18, R23 | `internal/infra/http/handler`: `TestGetFinding_Details*` |
 | R13, R14, R16 | `internal/app/findingdetails` |
+| R16, R24 to R27 | `internal/infra/http/handler`: `TestFindingsAsSeen_*`, `TestGetFinding_TheLargestDetailsAreCutNotRefused`, `TestGetFinding_SaysWhoCanAllowDetails` |
+| R1, R10, R13, R18, R25 | `internal/server`: `TestMCP_EvidenceOfAFindingForAConnectedApplication`, `TestFindingsWithScope_ASetSeesWhatOneReadSees` |

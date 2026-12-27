@@ -54,6 +54,9 @@ type fakeFindingReader struct {
 	// finding, when set, is returned by GetFindingWithScope so tests can exercise
 	// rich-DTO projection (e.g. evidence redaction).
 	finding *vulnerability.Finding
+	// set, when set, is what GetFindingsWithScope knows; setReads counts it.
+	set      map[shared.ID]*vulnerability.Finding
+	setReads int
 }
 
 func (f *fakeFindingReader) ListFindings(_ context.Context, in findingapp.ListFindingsInput) (pagination.Result[*vulnerability.Finding], error) {
@@ -75,6 +78,22 @@ func (f *fakeFindingReader) GetFindingWithScope(_ context.Context, tenantID, _, 
 		return nil, f.scopeErr
 	}
 	return f.finding, nil
+}
+func (f *fakeFindingReader) GetFindingsWithScope(ctx context.Context, tenantID string, ids []shared.ID, actingUserID string, isAdmin bool) (map[shared.ID]*vulnerability.Finding, error) {
+	f.setReads++
+	out := map[shared.ID]*vulnerability.Finding{}
+	for _, id := range ids {
+		if got, ok := f.set[id]; ok {
+			out[id] = got
+		} else if f.set == nil {
+			got, err := f.GetFindingWithScope(ctx, tenantID, id.String(), actingUserID, isAdmin)
+			if err != nil {
+				return nil, err
+			}
+			out[id] = got
+		}
+	}
+	return out, nil
 }
 func (f *fakeFindingReader) GetFindingStatsBySpec(_ context.Context, c findingapp.FilterCaller, _ *filterspec.Spec) (*vulnerability.FindingStats, error) {
 	f.gotTenant, f.gotScopeUser, f.gotIsAdmin = c.TenantID, c.UserID, c.IsAdmin
@@ -1212,6 +1231,9 @@ func (a fakeTotalAssets) ListAssets(_ context.Context, in assetapp.ListAssetsInp
 }
 func (a fakeTotalAssets) ListAssetsWhere(context.Context, assetapp.ListCaller, assetapp.ListQuery) (assetdom.WhereResult, error) {
 	return assetdom.WhereResult{Total: a.total}, nil
+}
+func (a fakeTotalAssets) GetAssets(context.Context, string, []shared.ID) (map[shared.ID]*assetdom.Asset, error) {
+	return nil, shared.ErrNotFound
 }
 func (a fakeTotalAssets) GetAsset(context.Context, string, string) (*assetdom.Asset, error) {
 	return nil, shared.ErrNotFound

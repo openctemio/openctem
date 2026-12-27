@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -11,16 +12,17 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/findingdetails"
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
 // The details of a finding for connected AI applications: description, place
-// and evidence, only through get_finding and only when the call names them
+// and evidence, only through findingsAsSeen and only when the call names them
 // (docs/specs/mcp-finding-details.md).
 
-// mcpDetailsReader builds the details of a finding the person may read.
+// mcpDetailsReader builds the details of findings the person may read.
 type mcpDetailsReader interface {
-	Read(ctx context.Context, f *vulnerability.Finding, parts []findingdetails.Part) (findingdetails.Details, error)
+	Read(ctx context.Context, findings []*vulnerability.Finding, parts []findingdetails.Part) (map[shared.ID]findingdetails.Details, error)
 }
 
 // Limits of findings read with details, when the settings name none.
@@ -36,6 +38,8 @@ const (
 	detailsReasonUnavailable = mcpErrUnavailable
 	// detailsReasonNotSent: comments and history, for every connection.
 	detailsReasonNotSent = "not_sent"
+	// detailsReasonTooMany: over the limit of findings read with details.
+	detailsReasonTooMany = "too_many_reads"
 )
 
 // mcpToolPentestFinding reads a pentest finding with its own rights and rules.
@@ -83,72 +87,9 @@ func (h *MCPHandler) detailsRefusal(ctx context.Context, f *vulnerability.Findin
 	return ""
 }
 
-// withDetails completes out, the result of get_finding: whether details can be
-// had, those that were asked for, and what did not come. f was read with the
-// person's scope and passed the campaign rules. never are the names asked for
-// that no connection gets.
-func (h *MCPHandler) withDetails(ctx context.Context, f *vulnerability.Finding, parts []findingdetails.Part, never []string, out map[string]any) (map[string]any, error) {
-	refusal := h.detailsRefusal(ctx, f)
-	out["details_available"] = refusal == ""
-	if refusal != "" {
-		out["details_reason"] = refusal
-	}
-	if refusal == detailsReasonNotShared && f.Source() == vulnerability.FindingSourcePentest {
-		out["details_tool"] = mcpToolPentestFinding
-	}
-	d, err := h.readDetails(ctx, f, parts, refusal)
-	if err != nil {
-		return nil, err
-	}
-	left := d.LeftOut
-	for _, name := range never {
-		left = append(left, findingdetails.LeftOut{Part: name, Reason: detailsReasonNotSent})
-	}
-	if len(left) > 0 {
-		out["left_out"] = left
-	}
-	if len(d.Suspicious) > 0 {
-		out["suspicious"] = d.Suspicious
-	}
-	if data, ok := out["untrusted_data"].(map[string]any); ok && len(d.Sent()) > 0 {
-		data["details"] = guardDetails(d)
-	}
-	return out, nil
-}
-
-// readDetails reads the parts of f, or leaves all of them out for the reason
-// given.
-func (h *MCPHandler) readDetails(ctx context.Context, f *vulnerability.Finding, parts []findingdetails.Part, refusal string) (findingdetails.Details, error) {
-	if len(parts) == 0 {
-		return findingdetails.Details{}, nil
-	}
-	note := detailsNoteFrom(ctx)
-	leaveAll := func(reason string) findingdetails.Details {
-		d := findingdetails.Details{}
-		for _, p := range parts {
-			d.LeftOut = append(d.LeftOut, findingdetails.LeftOut{Part: string(p), Reason: findingdetails.Reason(reason)})
-		}
-		note.set(d)
-		return d
-	}
-	if refusal != "" {
-		return leaveAll(refusal), nil
-	}
-	if err := h.countDetails(middleware.GetMCPPrincipal(ctx)); err != nil {
-		return findingdetails.Details{}, err
-	}
-	d, err := h.details.Read(ctx, f, parts)
-	if err != nil {
-		h.logger.Error("mcp: details of a finding", "finding_id", f.ID().String(), "error", err)
-		return leaveAll(detailsReasonUnavailable), nil
-	}
-	note.set(d)
-	return d, nil
-}
-
 // detailsNote collects, for the audit entry of a call, which parts went and
 // which did not. It never holds a text.
-type detailsNote struct{ sent, leftOut, suspicious []string }
+type detailsNote struct{ sent, leftOut, suspicious, findings []string }
 
 type detailsNoteKey struct{}
 
@@ -162,13 +103,28 @@ func detailsNoteFrom(ctx context.Context) *detailsNote {
 	return n
 }
 
-func (n *detailsNote) set(d findingdetails.Details) {
+// add notes one finding. The parts of several are named once.
+func (n *detailsNote) add(id shared.ID, d findingdetails.Details) {
 	if n == nil {
 		return
 	}
-	n.sent, n.suspicious = d.Sent(), d.Suspicious
+	once := func(to *[]string, v string) {
+		if !slices.Contains(*to, v) {
+			*to = append(*to, v)
+		}
+	}
+	sent := d.Sent()
+	for _, v := range sent {
+		once(&n.sent, v)
+	}
+	if len(sent) > 0 {
+		once(&n.findings, id.String())
+	}
+	for _, v := range d.Suspicious {
+		once(&n.suspicious, v)
+	}
 	for _, l := range d.LeftOut {
-		n.leftOut = append(n.leftOut, l.Part+":"+string(l.Reason))
+		once(&n.leftOut, l.Part+":"+string(l.Reason))
 	}
 }
 
@@ -178,7 +134,7 @@ func (n *detailsNote) pairs() []string {
 	for _, kv := range []struct {
 		key    string
 		values []string
-	}{{"details_sent", n.sent}, {"details_left_out", n.leftOut}, {"details_suspicious", n.suspicious}} {
+	}{{"details_sent", n.sent}, {"details_left_out", n.leftOut}, {"details_suspicious", n.suspicious}, {"details_findings", n.findings}} {
 		if len(kv.values) > 0 {
 			out = append(out, kv.key, strings.Join(kv.values, ","))
 		}
@@ -186,37 +142,15 @@ func (n *detailsNote) pairs() []string {
 	return out
 }
 
-func (h *MCPHandler) countDetails(p *mcpoauthapp.Principal) error {
+// countDetails counts one finding read with details. It returns 0, or over a
+// limit the seconds to wait.
+func (h *MCPHandler) countDetails(p *mcpoauthapp.Principal) int {
 	now := time.Now()
 	if ok, wait := h.detailsPerHour.allow(p.TenantID+"/"+p.GrantID, now); !ok {
-		return mcpLimitedError{wait}
+		return max(wait, 1)
 	}
 	if ok, wait := h.detailsPerDay.allow(p.TenantID+"/"+p.UserID, now); !ok {
-		return mcpLimitedError{wait}
+		return max(wait, 1)
 	}
-	return nil
-}
-
-// guardDetails runs every text through the guard with the long cap: the
-// short one of an unknown field would cut a request in the middle. The
-// builder has its own, smaller limits.
-func guardDetails(d findingdetails.Details) findingdetails.Details {
-	g := func(s *string) { *s = strings.TrimRight(guardString(*s, mcpMaxLongRunes), " ") }
-	g(&d.Description)
-	g(&d.Advice)
-	g(&d.ClosingNote)
-	if d.Location != nil {
-		l := *d.Location
-		g(&l.Address)
-		g(&l.File)
-		d.Location = &l
-	}
-	if d.Evidence != nil {
-		e := *d.Evidence
-		for _, s := range []*string{&e.Request, &e.Response, &e.Output, &e.Package, &e.Code} {
-			g(s)
-		}
-		d.Evidence = &e
-	}
-	return d
+	return 0
 }

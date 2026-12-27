@@ -1,0 +1,383 @@
+package handler
+
+// A finding as this connection may see it now
+// (docs/specs/mcp-finding-details.md, "One place for all tools").
+//
+// Every tool that gives a connected application more of a finding than a list
+// row goes through findingsAsSeen. All rules are inside: the right to read
+// findings, the person's data scope and campaigns, the campaign's rule for AI,
+// the organization's switch and the person's consent, what is taken out of the
+// texts, the size, the count of reads and the audit note. A caller adds nothing
+// to the answer and takes nothing away.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"sort"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/openctemio/openctem/server/internal/app/findingdetails"
+	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
+	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
+	assetdom "github.com/openctemio/openctem/server/pkg/domain/asset"
+	"github.com/openctemio/openctem/server/pkg/domain/permission"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/safetext"
+)
+
+const (
+	// maxSeenFindings bounds one call.
+	maxSeenFindings = 50
+	// maxSeenBytes is the size of one finding when the caller names none.
+	maxSeenBytes = 64 << 10
+
+	seenFull    = "full"
+	seenLimited = "limited"
+)
+
+// findingAsk is what a caller wants of each finding.
+type findingAsk struct {
+	// Parts are names of findingdetails.Parts or findingNeverSent.
+	Parts []string
+	// MaxBytes is the largest JSON size of one Finding, 0 for maxSeenBytes. The
+	// texts of the details give way; the facts of a finding always come.
+	MaxBytes int
+}
+
+func (a findingAsk) split() (parts []findingdetails.Part, never []string, err error) {
+	for _, name := range a.Parts {
+		if !detailPart(name) {
+			return nil, nil, toolInputError{"unknown part " + name}
+		}
+	}
+	for _, p := range findingdetails.Parts {
+		if slices.Contains(a.Parts, string(p)) {
+			parts = append(parts, p)
+		}
+	}
+	for _, name := range findingNeverSent {
+		if slices.Contains(a.Parts, name) {
+			never = append(never, name)
+		}
+	}
+	return parts, never, nil
+}
+
+// detailPart: a name findingAsk.Parts may hold.
+func detailPart(name string) bool {
+	return slices.Contains(findingdetails.Parts, findingdetails.Part(name)) || slices.Contains(findingNeverSent, name)
+}
+
+// findingSeen is one finding as the connection may see it.
+type findingSeen struct {
+	// Finding is for untrusted_data. It went through the result guard, and a
+	// second pass changes nothing.
+	Finding map[string]any
+	// Details is seenFull when every part that was asked for came whole. A part
+	// of which nothing is stored does not make it seenLimited.
+	Details string
+	// LeftOut names what did not come, or not whole, and why.
+	LeftOut []findingdetails.LeftOut
+	// Suspicious names the texts that give orders.
+	Suspicious []string
+
+	finding *vulnerability.Finding
+	refusal string // why no detail of it can be had
+	refused error  // the campaign keeps the whole finding back
+	wait    int    // seconds until details can be read again
+}
+
+// leftOutNames are the parts of LeftOut as a caller asks for them, each once.
+func (s findingSeen) leftOutNames() []string {
+	var out []string
+	for _, l := range s.LeftOut {
+		name := l.Part
+		switch name {
+		case "advice", "closing_note":
+			name = string(findingdetails.PartDescription)
+		case "request", "response", "output", "package", "code":
+			name = string(findingdetails.PartEvidence)
+		}
+		if !slices.Contains(out, name) {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// detailsHelp says who can change that no details come.
+var detailsHelp = map[string]string{ //nolint:gochecknoglobals // fixed texts
+	string(mcpoauthapp.DetailsOff):          "An owner or administrator of the organization can allow it in Settings, Outside AI apps (MCP), Policy.",
+	string(mcpoauthapp.DetailsNotConsented): "The user can allow it: disconnect this application, connect it again and tick the line about details.",
+	string(mcpoauthapp.DetailsUnverified):   "Only verified applications get details. An owner or administrator can register this one for the organization.",
+	detailsReasonAPIKey:                     "API keys get no details. Connect an application and sign in instead.",
+}
+
+// meta is what get_finding says beside the finding.
+func (s findingSeen) meta() map[string]any {
+	out := map[string]any{aiCheckFindingID: s.finding.ID().String(), "details_available": s.refusal == ""}
+	if s.refusal != "" {
+		out["details_reason"] = s.refusal
+		if help := detailsHelp[s.refusal]; help != "" {
+			out["details_help"] = help
+		}
+	}
+	if s.refusal == detailsReasonNotShared && s.finding.Source() == vulnerability.FindingSourcePentest {
+		out["details_tool"] = mcpToolPentestFinding
+	}
+	if len(s.LeftOut) > 0 {
+		out["left_out"] = s.LeftOut
+	}
+	if len(s.Suspicious) > 0 {
+		out["suspicious"] = s.Suspicious
+	}
+	return out
+}
+
+// findingsAsSeen returns the findings the connection may see, by id. One that
+// is not there cannot be opened by the person or does not exist; which of both
+// is not told. A connection over the limit of reads still gets the finding,
+// its parts left out with detailsReasonTooMany.
+func (h *MCPHandler) findingsAsSeen(ctx context.Context, tenantID string, ids []shared.ID, ask findingAsk) (map[shared.ID]findingSeen, error) {
+	all, err := h.seeFindings(ctx, tenantID, ids, ask)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[shared.ID]findingSeen, len(all))
+	for id, s := range all {
+		if s.refused == nil {
+			out[id] = s
+		}
+	}
+	return out, nil
+}
+
+// seeFindings is findingsAsSeen with the findings a campaign keeps back, which
+// have nothing but refused.
+func (h *MCPHandler) seeFindings(ctx context.Context, tenantID string, ids []shared.ID, ask findingAsk) (map[shared.ID]findingSeen, error) {
+	parts, never, err := ask.split()
+	switch {
+	case err != nil:
+		return nil, err
+	case len(ids) > maxSeenFindings:
+		return nil, toolInputError{fmt.Sprintf("at most %d findings", maxSeenFindings)}
+	case len(parts) > 0 && !middleware.IsDelegatedCredential(ctx):
+		return nil, toolInputError{"description, location and evidence are for connected applications"}
+	case !middleware.HasPermission(ctx, string(permission.FindingsRead)):
+		return nil, fmt.Errorf("%w: reading findings is not allowed", shared.ErrForbidden)
+	}
+	found, err := h.findings.GetFindingsWithScope(ctx, tenantID, ids, actingUser(ctx), callerIsAdmin(ctx))
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[shared.ID]findingSeen, len(found))
+	campaigns := map[shared.ID]error{}
+	var open []*vulnerability.Finding // in the order of ids: the limit cuts at the end
+	for _, id := range ids {
+		f := found[id]
+		if _, done := out[id]; done || f == nil {
+			continue
+		}
+		s := findingSeen{finding: f, refused: h.campaignRefusal(ctx, tenantID, f, campaigns)}
+		if s.refused != nil && !keptBack(s.refused) {
+			return nil, s.refused
+		}
+		if s.refused == nil {
+			s.refusal = h.detailsRefusal(ctx, f)
+			if s.refusal == "" && len(parts) > 0 {
+				if s.wait = h.countDetails(middleware.GetMCPPrincipal(ctx)); s.wait == 0 {
+					open = append(open, f)
+				}
+			}
+		}
+		out[id] = s
+	}
+	var details map[shared.ID]findingdetails.Details
+	if len(open) > 0 {
+		if details, err = h.details.Read(ctx, open, parts); err != nil {
+			h.logger.Error("mcp: details of findings", "findings", len(open), "error", err)
+			details = nil
+		}
+	}
+	assets := h.assetsOf(ctx, tenantID, out)
+	limit := ask.MaxBytes
+	if limit <= 0 {
+		limit = maxSeenBytes
+	}
+	for id, s := range out {
+		if s.refused != nil {
+			continue
+		}
+		d, read := details[s.finding.ID()]
+		if !read {
+			d = nothingOf(parts, s)
+		}
+		facts := h.findingFacts(ctx, tenantID, s.finding, assets[s.finding.AssetID()])
+		if s.Finding, d, err = fitFinding(facts, d, limit); err != nil {
+			return nil, err
+		}
+		detailsNoteFrom(ctx).add(id, d)
+		s.LeftOut, s.Suspicious = d.LeftOut, d.Suspicious
+		for _, name := range never {
+			s.LeftOut = append(s.LeftOut, findingdetails.LeftOut{Part: name, Reason: detailsReasonNotSent})
+		}
+		s.Details = seenFull
+		if slices.ContainsFunc(s.LeftOut, func(l findingdetails.LeftOut) bool { return l.Reason != findingdetails.ReasonNone }) {
+			s.Details = seenLimited
+		}
+		out[id] = s
+	}
+	return out, nil
+}
+
+// nothingOf leaves all parts out: for the refusal, the limit, or because they
+// could not be read, which does not mean that nothing is recorded.
+func nothingOf(parts []findingdetails.Part, s findingSeen) findingdetails.Details {
+	reason := detailsReasonUnavailable
+	switch {
+	case s.refusal != "":
+		reason = s.refusal
+	case s.wait > 0:
+		reason = detailsReasonTooMany
+	}
+	d := findingdetails.Details{}
+	for _, p := range parts {
+		d.LeftOut = append(d.LeftOut, findingdetails.LeftOut{Part: string(p), Reason: findingdetails.Reason(reason)})
+	}
+	return d
+}
+
+// campaignRefusal is checkFindingAI, with one read for each campaign.
+func (h *MCPHandler) campaignRefusal(ctx context.Context, tenantID string, f *vulnerability.Finding, known map[shared.ID]error) error {
+	campaign := f.PentestCampaignID()
+	if f.Source() != vulnerability.FindingSourcePentest || campaign == nil {
+		return h.checkFindingAI(ctx, tenantID, f)
+	}
+	err, ok := known[*campaign]
+	if !ok {
+		err = h.checkFindingAI(ctx, tenantID, f)
+		known[*campaign] = err
+	}
+	return err
+}
+
+// keptBack: err says that the person or the connection may not see the
+// finding, not that something broke.
+func keptBack(err error) bool {
+	var restricted mcpRestrictedError
+	return errors.As(err, &restricted) || errors.Is(err, shared.ErrNotFound) || errors.Is(err, shared.ErrForbidden)
+}
+
+// assetsOf reads the assets of the findings at once; the rule of
+// findingAssetName holds. Without them the names are missing, no more.
+func (h *MCPHandler) assetsOf(ctx context.Context, tenantID string, seen map[shared.ID]findingSeen) map[shared.ID]*assetdom.Asset {
+	var ids []shared.ID
+	for _, s := range seen {
+		if id := s.finding.AssetID(); s.refused == nil && !id.IsZero() && !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
+	}
+	if h.assets == nil || len(ids) == 0 {
+		return nil
+	}
+	assets, err := h.assets.GetAssets(ctx, tenantID, ids)
+	if err != nil {
+		h.logger.Warn("mcp: assets of findings", "error", logger.SanitizeError(err))
+		return nil
+	}
+	return assets
+}
+
+func (h *MCPHandler) findingFacts(ctx context.Context, tenantID string, f *vulnerability.Finding, a *assetdom.Asset) mcpFindingDetail {
+	name := ""
+	if a != nil {
+		name = a.Name()
+	}
+	dto := mcpFindingDetail{toFindingDTO(f, name), toFindingTarget(f, a), toFindingFacts(f)}
+	dto.ConsoleURL = h.findingURL(ctx, tenantID, dto.ID)
+	return dto
+}
+
+// fitFinding puts facts and details together in at most limit bytes. All texts
+// get the same largest length, so the short ones stay whole; each one that was
+// shortened is named with ReasonCut. The place goes last.
+func fitFinding(facts mcpFindingDetail, d findingdetails.Details, limit int) (map[string]any, findingdetails.Details, error) {
+	out, ok := guardUntrusted(facts).(map[string]any)
+	if !ok {
+		return nil, d, errors.New("mcp: a finding that is no object")
+	}
+	if len(d.Sent()) == 0 {
+		return out, d, nil
+	}
+	base, err := json.Marshal(out)
+	if err != nil {
+		return nil, d, err
+	}
+	room := limit - len(base) - len(`,"details":`)
+	d = eachText(d, func(_, s string) string { return strings.TrimRight(guardString(s, mcpMaxLongRunes), " ") })
+	fits := func(d findingdetails.Details) bool {
+		b, err := json.Marshal(d)
+		return err == nil && len(b) <= room
+	}
+	if !fits(d) {
+		d = shortenTo(d, fits)
+	}
+	if len(d.Sent()) > 0 {
+		out["details"] = guardUntrusted(d)
+	}
+	return out, d, nil
+}
+
+// shortenTo gives every text of d the largest common length that fits.
+func shortenTo(d findingdetails.Details, fits func(findingdetails.Details) bool) findingdetails.Details {
+	longest := 0
+	eachText(d, func(_, s string) string { longest = max(longest, utf8.RuneCountInString(s)); return s })
+	runes := longest - sort.Search(longest, func(less int) bool { return fits(shortTexts(d, longest-less)) })
+	out := shortTexts(d, runes)
+	leave := func(name string) {
+		if l := (findingdetails.LeftOut{Part: name, Reason: findingdetails.ReasonCut}); !slices.Contains(out.LeftOut, l) {
+			out.LeftOut = append(out.LeftOut, l)
+		}
+	}
+	eachText(d, func(name, s string) string {
+		if utf8.RuneCountInString(s) > runes {
+			leave(name)
+		}
+		return s
+	})
+	if !fits(out) && out.Location != nil {
+		out.Location = nil
+		leave(string(findingdetails.PartLocation))
+	}
+	return out
+}
+
+func shortTexts(d findingdetails.Details, runes int) findingdetails.Details {
+	return eachText(d, func(_, s string) string {
+		if runes == 0 {
+			return ""
+		}
+		return safetext.Truncate(s, runes)
+	})
+}
+
+// eachText returns a copy of d with every text but the place replaced.
+func eachText(d findingdetails.Details, f func(name, s string) string) findingdetails.Details {
+	d.LeftOut = slices.Clone(d.LeftOut)
+	d.Description, d.Advice, d.ClosingNote = f("description", d.Description), f("advice", d.Advice), f("closing_note", d.ClosingNote)
+	if d.Evidence != nil {
+		e := findingdetails.Texts{Request: f("request", d.Evidence.Request), Response: f("response", d.Evidence.Response),
+			Output: f("output", d.Evidence.Output), Package: f("package", d.Evidence.Package), Code: f("code", d.Evidence.Code)}
+		d.Evidence = &e
+		if e == (findingdetails.Texts{}) {
+			d.Evidence = nil
+		}
+	}
+	return d
+}

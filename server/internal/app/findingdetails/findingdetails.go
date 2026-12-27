@@ -22,6 +22,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	"github.com/openctemio/openctem/server/internal/app/aiprompt"
 	"github.com/openctemio/openctem/server/pkg/codesecret"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/safetext"
 )
@@ -42,6 +43,7 @@ var Parts = []Part{PartDescription, PartLocation, PartEvidence}
 const (
 	MaxDescription = 4000
 	MaxCodeLines   = 60
+	maxPlace       = 1000
 )
 
 // Reason says why a part, or a text of it, is not there. It holds no value.
@@ -124,18 +126,39 @@ type Service struct {
 // NewService builds the service.
 func NewService(store aievidence.Store) *Service { return &Service{store: store} }
 
-// Read returns the parts of f that were asked for. The caller has checked that
-// the person may read f and that its details may leave.
-func (s *Service) Read(ctx context.Context, f *vulnerability.Finding, parts []Part) (Details, error) {
+// Read returns, by finding id, the parts that were asked for of findings of one
+// organization. The evidence of all is read at once. The caller has checked
+// that the person may read each finding and that its details may leave.
+func (s *Service) Read(ctx context.Context, findings []*vulnerability.Finding, parts []Part) (map[shared.ID]Details, error) {
+	recorded := map[shared.ID]aievidence.Evidence{}
+	if slices.Contains(parts, PartEvidence) {
+		var open []*vulnerability.Finding
+		for _, f := range findings {
+			if Shared(f) && !leakedSecret(f) {
+				open = append(open, f)
+			}
+		}
+		var err error
+		if recorded, err = aievidence.ForOutside(ctx, s.store, open); err != nil {
+			return nil, fmt.Errorf("finding details: %w", err)
+		}
+	}
+	out := make(map[shared.ID]Details, len(findings))
+	for _, f := range findings {
+		out[f.ID()] = build(f, parts, recorded[f.ID()])
+	}
+	return out, nil
+}
+
+func build(f *vulnerability.Finding, parts []Part, recorded aievidence.Evidence) Details {
 	b := &builder{}
-	secret := leakedSecret(f)
 	for _, p := range parts {
 		switch {
 		case !Shared(f):
 			b.leave(string(p), ReasonNotShared)
 		case p == PartLocation:
 			b.d.Location = b.location(f)
-		case secret:
+		case leakedSecret(f):
 			b.leave(string(p), ReasonSecretFinding)
 		case p == PartDescription:
 			b.d.Description = b.prose("description", f.Description())
@@ -145,14 +168,10 @@ func (s *Service) Read(ctx context.Context, f *vulnerability.Finding, parts []Pa
 				b.leave(string(p), ReasonNone)
 			}
 		case p == PartEvidence:
-			ev, err := aievidence.ForOutside(ctx, s.store, f)
-			if err != nil {
-				return Details{}, fmt.Errorf("finding details: %w", err)
-			}
-			b.evidence(f, ev)
+			b.evidence(f, recorded)
 		}
 	}
-	return b.d, nil
+	return b.d
 }
 
 // kind says what the findings of a source give. The zero value gives nothing.
@@ -231,11 +250,18 @@ func (b *builder) prose(name, s string) string {
 		end := strings.TrimRight(a, ".,;:!?)]}>'\"")
 		return address(end) + a[len(end):]
 	})))
-	if utf8.RuneCountInString(out) > MaxDescription {
-		b.leave(name, ReasonCut)
-		out = safetext.Truncate(out, MaxDescription)
+	return b.short(name, out, MaxDescription)
+}
+
+// short cuts a text at limit characters and says so.
+func (b *builder) short(name, s string, limit int) string {
+	if utf8.RuneCountInString(s) <= limit {
+		return s
 	}
-	return out
+	if cut := (LeftOut{Part: name, Reason: ReasonCut}); !slices.Contains(b.d.LeftOut, cut) {
+		b.d.LeftOut = append(b.d.LeftOut, cut)
+	}
+	return safetext.Truncate(s, limit)
 }
 
 // clean removes secrets and personal data, and the form of Markdown links: an
@@ -273,9 +299,9 @@ func (b *builder) location(f *vulnerability.Finding) *Location {
 		return nil
 	}
 	if addressRE.MatchString(path) {
-		return &Location{Address: clean(address(path))}
+		return &Location{Address: b.short(string(PartLocation), clean(address(path)), maxPlace)}
 	}
-	return &Location{File: clean(path), Line: f.StartLine()}
+	return &Location{File: b.short(string(PartLocation), clean(path), maxPlace), Line: f.StartLine()}
 }
 
 func (b *builder) evidence(f *vulnerability.Finding, ev aievidence.Evidence) {
@@ -338,8 +364,11 @@ func (b *builder) code(f *vulnerability.Finding) string {
 	c := aiprompt.CleanStored(masked, f.FilePath())
 	b.suspect("code", c.Suspicious)
 	lines := strings.Split(strings.TrimRight(c.Text, "\n"), "\n")
-	if len(lines) > MaxCodeLines {
+	cut := len(lines) > MaxCodeLines
+	if cut {
 		lines = lines[:MaxCodeLines]
+	}
+	if cut || c.Cut {
 		b.leave("code", ReasonCut)
 	}
 	return clean(strings.Join(lines, "\n"))

@@ -486,6 +486,14 @@ A connection reads at most 60 findings with details in an hour and a person 300 
 `MCP_FINDING_DETAILS_PER_DAY`), counted by each API process. The entry `mcp.tool_called` in the audit log names the parts that went
 (`details_sent`), those that did not (`details_left_out`) and those that give orders (`details_suspicious`), never a text.
 
+When details cannot be had, `details_help` says who can allow them. One finding is at most 64 KB; longer texts are shortened and
+named in `left_out` with `cut`.
+
+Every tool that sends details goes through `findingsAsSeen` (`internal/infra/http/handler/mcp_finding_seen.go`): the right to read
+findings, data scope, campaigns, switch, consent, cleaning, size, counting and the audit note are inside. It reads a set of up to 50
+findings with a fixed number of queries; a pentest finding adds one role and one campaign for each campaign, and one read more
+for each finding when the person is the client.
+
 The reason a person typed for a priority is never sent, with or without details.
 
 ## Planned (not yet shipped)

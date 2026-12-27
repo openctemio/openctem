@@ -77,6 +77,8 @@ type mcpFindingReader interface {
 	// GetFindingWithScope enforces the caller's data-scope + pentest membership
 	// (never the admin-bypass GetFinding).
 	GetFindingWithScope(ctx context.Context, tenantID, findingID, actingUserID string, isAdmin bool) (*vulnerability.Finding, error)
+	// GetFindingsWithScope is GetFindingWithScope for a set.
+	GetFindingsWithScope(ctx context.Context, tenantID string, ids []shared.ID, actingUserID string, isAdmin bool) (map[shared.ID]*vulnerability.Finding, error)
 	// GetFindingStatsBySpec is the findings stats over the findings list's
 	// compiled filter, as the caller: the same WHERE (tenant, data scope,
 	// member visibility, branch default) as ListCVEExposures, so the two
@@ -110,6 +112,8 @@ type mcpAssetReader interface {
 	// ListAssetsWhere is the inventory list on its registry, as the caller.
 	ListAssetsWhere(ctx context.Context, c asset.ListCaller, q asset.ListQuery) (assetdom.WhereResult, error)
 	GetAsset(ctx context.Context, tenantID, assetID string) (*assetdom.Asset, error)
+	// GetAssets is GetAsset for a set.
+	GetAssets(ctx context.Context, tenantID string, ids []shared.ID) (map[shared.ID]*assetdom.Asset, error)
 }
 
 // mcpPentestReader is the narrow read surface the pentest report-writing tools

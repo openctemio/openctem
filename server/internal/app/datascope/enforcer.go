@@ -834,6 +834,11 @@ func (e *Enforcer) FindingFilterForCaller(ctx context.Context, tenantID shared.I
 	if err != nil {
 		return nil, err
 	}
+	return e.FindingFilter(ctx, scope, assetIDs)
+}
+
+// FindingFilter is FindingFilterForCaller for a scope that is resolved.
+func (e *Enforcer) FindingFilter(ctx context.Context, scope *shared.DataScope, assetIDs []shared.ID) (func(assetID shared.ID, assignedTo *shared.ID) bool, error) {
 	inScope, err := e.Filter(ctx, scope, assetIDs)
 	if err != nil {
 		return nil, err
