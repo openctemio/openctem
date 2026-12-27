@@ -191,6 +191,7 @@
   "assistant.tool.list_sensors": "Read sensors",
   "assistant.tool.my_work": "Read your work",
   "assistant.tool.other": "Tried something it cannot do",
+  "assistant.tool.read": "Read data",
   "assistant.tool.scope_summary": "Counted the scope",
   "assistant.tool.search_assets": "Searched assets",
   "assistant.tool.search_help": "Searched the documentation",
