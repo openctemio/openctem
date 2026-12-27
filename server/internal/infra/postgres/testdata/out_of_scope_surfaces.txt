@@ -457,4 +457,5 @@ internal/tools/refingerprintcmd/vuln_aliases.go:aliasTenants	keeps records: matc
 pkg/domain/asset/entity.go:Asset.CalculateRiskScore	not a read of findings of its own
 pkg/domain/assetlist/fields.go:openFindingCountSQL	pending: work queues, scores and asset counts
 pkg/domain/assetlist/fields.go:openFindingsSQL	pending: work queues, scores and asset counts
+pkg/domain/campaignaccess/campaignaccess.go:HiddenFindingsSQL	the findings a reader may not see: one left out here would be shown to them
 pkg/querylang/pgsql/match.go:RenderMatch	not a read of findings of its own
