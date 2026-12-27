@@ -77,13 +77,22 @@ const (
 // many assets (and findings) lie outside their scope. Filters and sorts on
 // ag.asset_count / ag.risk_score / finding_count then see the scoped values.
 func groupReadSource(ctx context.Context, scope *shared.DataScope, tenantID string, facts bool) (string, []any) {
+	rows, args := groupRows(scope, tenantID)
+	return rows + groupFindingCounts(ctx, scope, groupScopeAt, facts), args
+}
+
+// groupScopeAt is where the scope's arguments start in a group read: $1 is
+// the tenant.
+const groupScopeAt = 2
+
+// groupRows is the groups a reader sees, aliased ag, without the finding
+// counts, and its arguments.
+func groupRows(scope *shared.DataScope, tenantID string) (string, []any) {
 	args := []any{tenantID}
-	members := "asset_groups ag"
-	scopeAt := len(args) + 1
-	if scope != nil {
-		members, args = scopedGroupRows(scope, args)
+	if scope == nil {
+		return "asset_groups ag", args
 	}
-	return members + groupFindingCounts(ctx, scope, scopeAt, facts), args
+	return scopedGroupRows(scope, args)
 }
 
 // groupFindingCounts joins fc.finding_count, the open findings of a group's
@@ -126,12 +135,15 @@ func groupFindingCounts(ctx context.Context, scope *shared.DataScope, scopeAt in
 	CROSS JOIN LATERAL (SELECT COALESCE(fs.n, 0)::bigint AS finding_count) fc`
 }
 
+// factsBuiltSQL is true when the dashboard facts of the tenant ($1) were built
+// at least once.
+const factsBuiltSQL = `EXISTS (SELECT 1 FROM dash_fact_status WHERE tenant_id = $1 AND rebuilt_at IS NOT NULL)`
+
 // factsBuilt reports whether the tenant's dashboard facts were built at
 // least once.
 func (r *AssetGroupRepository) factsBuilt(ctx context.Context, tenantID string) (bool, error) {
 	var built bool
-	if err := r.db.QueryRowContext(ctx,
-		`SELECT EXISTS (SELECT 1 FROM dash_fact_status WHERE tenant_id = $1 AND rebuilt_at IS NOT NULL)`, tenantID).Scan(&built); err != nil {
+	if err := r.db.QueryRowContext(ctx, `SELECT `+factsBuiltSQL, tenantID).Scan(&built); err != nil {
 		return false, fmt.Errorf("read dashboard fact status: %w", err)
 	}
 	return built, nil
@@ -432,12 +444,8 @@ func (r *AssetGroupRepository) List(
 	if filter.TenantID == nil || *filter.TenantID == "" {
 		return pagination.Result[*assetgroup.AssetGroup]{}, fmt.Errorf("%w: tenant id is required", shared.ErrValidation)
 	}
-	facts, err := r.factsBuilt(ctx, *filter.TenantID)
-	if err != nil {
-		return pagination.Result[*assetgroup.AssetGroup]{}, err
-	}
 	conditions := []string{"ag.tenant_id = $1"}
-	source, args := groupReadSource(ctx, filter.DataScope, *filter.TenantID, facts)
+	source, args := groupRows(filter.DataScope, *filter.TenantID)
 	argNum := len(args) + 1
 
 	if len(filter.IDs) > 0 {
@@ -511,11 +519,24 @@ func (r *AssetGroupRepository) List(
 
 	whereClause := " WHERE " + strings.Join(conditions, " AND ")
 
-	// Count total
-	countQuery := "SELECT COUNT(*) FROM " + source + whereClause
+	// The total needs the finding counts only when a filter reads them. In
+	// every other list the same statement says whether the facts the counts
+	// come from are built, and the counts are joined for the rows alone.
+	if filter.HasFindings != nil {
+		built, err := r.factsBuilt(ctx, *filter.TenantID)
+		if err != nil {
+			return pagination.Result[*assetgroup.AssetGroup]{}, err
+		}
+		source += groupFindingCounts(ctx, filter.DataScope, groupScopeAt, built)
+	}
+	countQuery := "SELECT COUNT(*), " + factsBuiltSQL + " FROM " + source + whereClause
 	var total int64
-	if err := r.db.QueryRowContext(ctx, countQuery, args...).Scan(&total); err != nil {
+	var facts bool
+	if err := r.db.QueryRowContext(ctx, countQuery, args...).Scan(&total, &facts); err != nil {
 		return pagination.Result[*assetgroup.AssetGroup]{}, fmt.Errorf("count asset groups: %w", err)
+	}
+	if filter.HasFindings == nil {
+		source += groupFindingCounts(ctx, filter.DataScope, groupScopeAt, facts)
 	}
 
 	// Build order clause
