@@ -72,7 +72,8 @@ function Folded({ title, children }: { title: string; children: ReactNode }) {
 export function ClientSetup({ endpoint, deviceUrl }: ClientSetupProps) {
   const { t } = useTranslation()
   const [id, setId] = useState<ApplicationId>('claude-code')
-  const [busy, setBusy] = useState(false)
+  // The label of the download that runs, if one does.
+  const [busy, setBusy] = useState<string | null>(null)
   const code = buildSetup(endpoint)[id]
   const commands = t('mcp.connect.commands', 'Commands')
   const config = t('mcp.connect.configuration', 'Configuration')
@@ -84,14 +85,14 @@ export function ClientSetup({ endpoint, deviceUrl }: ClientSetupProps) {
     return APPLICATION_NAMES[a]
   }
 
-  const save = async (skill?: string) => {
-    setBusy(true)
+  const save = async (label: string, skill?: string) => {
+    setBusy(label)
     try {
       await downloadSkills(skill)
     } catch {
       toast.error(t('mcp.setup.downloadFailed', 'Could not download the skills. Try again.'))
     } finally {
-      setBusy(false)
+      setBusy(null)
     }
   }
 
@@ -101,10 +102,10 @@ export function ClientSetup({ endpoint, deviceUrl }: ClientSetupProps) {
       type="button"
       variant="outline"
       size="sm"
-      disabled={busy}
-      onClick={() => save(skill)}
+      disabled={busy !== null}
+      onClick={() => save(label, skill)}
     >
-      {busy ? (
+      {busy === label ? (
         <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
       ) : (
         <Download className="h-4 w-4" aria-hidden />

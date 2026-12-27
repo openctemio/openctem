@@ -110,4 +110,14 @@ describe('Admin activity page', () => {
     await userEvent.type(field, 'bob')
     await waitFor(() => expect(window.location.search).toContain('admin_email=bob'))
   })
+
+  it('on a phone the Filters sheet shows Result once', async () => {
+    renderPage()
+    await userEvent.click(screen.getByRole('button', { name: 'Activity filters' }))
+    const sheet = await screen.findByRole('dialog')
+    // Not "Show results", which closes the sheet.
+    expect(within(sheet).getAllByRole('button', { name: /^(filter by )?result\b/i })).toHaveLength(
+      1
+    )
+  })
 })
