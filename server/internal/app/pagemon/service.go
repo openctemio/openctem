@@ -12,6 +12,7 @@ import (
 	"time"
 
 	scanapp "github.com/openctemio/openctem/server/internal/app/scan"
+	"github.com/openctemio/openctem/server/pkg/domain/contentrule"
 	exposuredom "github.com/openctemio/openctem/server/pkg/domain/exposure"
 	"github.com/openctemio/openctem/server/pkg/domain/pagemon"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -90,6 +91,12 @@ type Resolver interface {
 	ReopenAuto(ctx context.Context, tenantID shared.ID, source string, fingerprints []string, note string) (int, error)
 }
 
+// ContentScanner runs the organization's detection rules on one fetched
+// document and records what it finds (*contentrule.Service).
+type ContentScanner interface {
+	ScanDocument(ctx context.Context, tenantID, assetID shared.ID, doc contentrule.Document) (contentrule.Result, error)
+}
+
 // CapabilityKnown reports whether the platform can dispatch the fetch
 // capability (its stage is in the catalog).
 type CapabilityKnown func() bool
@@ -109,6 +116,7 @@ type Service struct {
 	coverage  TenantSwitch
 	exposures Exposures
 	resolver  Resolver
+	scanner   ContentScanner
 	known     CapabilityKnown
 	log       *logger.Logger
 	now       func() time.Time
@@ -134,6 +142,9 @@ func (s *Service) SetDispatch(d Dispatcher, sw TenantSwitch, known CapabilityKno
 
 // SetAlerts wires exposures.
 func (s *Service) SetAlerts(e Exposures, r Resolver) { s.exposures, s.resolver = e, r }
+
+// SetContentScanner wires the detection rules run on each fetched document.
+func (s *Service) SetContentScanner(c ContentScanner) { s.scanner = c }
 
 // SetClock replaces the clock (tests).
 func (s *Service) SetClock(now func() time.Time) { s.now = now }
