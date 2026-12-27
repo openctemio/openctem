@@ -27,7 +27,7 @@ const hrefOf = (q: AIQuestion) => `/findings/${encodeURIComponent(q.finding?.id 
 const titleOf = (q: AIQuestion) => toDisplayText(q.finding?.title ?? '', 300)
 
 /** The two lines of a row, as StackedCell writes them. */
-const IN_A_ROW = 'space-y-0 text-[13px] [&_p]:text-xs'
+const IN_A_ROW = 'space-y-0 text-dense [&_p]:text-xs'
 
 function Answer({ q }: { q: AIQuestion }) {
   const { t } = useTranslation()
