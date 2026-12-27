@@ -130,6 +130,11 @@ The findings list offers it in Add filter as "Decided by one person".
 Field added for whose turn it is: `turn` (any of `check`, `fix`, `approver`, `platform`; computed,
 [finding-status-lifecycle.md](finding-status-lifecycle.md#whose-turn-it-is)).
 
+Fields added for who checks a finding: `reviewer` (`me`, `nobody`), `reviewer_id` (any of), `triaged_by` (`me`), `triaged_by_id`
+(any of; who made the last triage decision). `reviewer=nobody` includes a reviewer who left or may no longer verify. The numbers beside
+them come from `GET /findings/reviewer-counts`, and the quick views `to_review` and `to_review_free` are counted only when
+`GET /findings/quick-views?keys=` names them.
+
 Fields added for the dashboard's closure quality widget
 ([dashboards](dashboards.md#closure-quality-campaigns-and-detection-quality)):
 `resolved_by` (`is_null` only: whether a person closed the finding, never
