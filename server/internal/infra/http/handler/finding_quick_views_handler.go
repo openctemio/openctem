@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
@@ -60,6 +61,7 @@ type FindingQuickViewsResponse struct {
 // @Produce      json
 // @Security     BearerAuth
 // @Param        practice  query  string  false  "Practice view: vulnerabilities (default), all, or a practice"
+// @Param        keys  query  string  false  "Only these views (comma list). to_review (waits for the caller's check) and to_review_free (waits for a check, nobody has it) are counted only when named"
 // @Success      200  {object}  FindingQuickViewsResponse
 // @Failure      400  {object}  apierror.Response
 // @Failure      401  {object}  apierror.Response
@@ -73,7 +75,11 @@ func (h *VulnerabilityHandler) FindingQuickViews(w http.ResponseWriter, r *http.
 		memberChoice = u.Preferences().FindingsIncludeInformational
 	}
 	include := h.service.IncludeInformational(ctx, middleware.GetTenantID(ctx), memberChoice)
-	views, err := h.service.CountQuickViewsIn(ctx, filterCaller(r), include, r.URL.Query().Get("practice"), nil)
+	var keys []string
+	if k := r.URL.Query().Get("keys"); k != "" {
+		keys = strings.Split(k, ",")
+	}
+	views, err := h.service.CountQuickViewsIn(ctx, filterCaller(r), include, r.URL.Query().Get("practice"), keys)
 	if err != nil {
 		if errors.Is(err, shared.ErrValidation) {
 			apierror.BadRequest("practice must be vulnerabilities, all or one practice").WriteJSON(w)

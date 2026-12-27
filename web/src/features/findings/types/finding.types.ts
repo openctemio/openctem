@@ -432,6 +432,8 @@ export type ActivityType =
   | 'severity_changed'
   | 'assigned'
   | 'unassigned'
+  | 'reviewer_set'
+  | 'reviewer_cleared'
   | 'comment'
   | 'internal_note'
   | 'evidence_added'

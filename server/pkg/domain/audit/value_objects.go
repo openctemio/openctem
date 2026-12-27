@@ -256,8 +256,11 @@ const (
 	ActionFindingVerified      Action = "finding.verified"
 	ActionFindingAssigned      Action = "finding.assigned"
 	ActionFindingUnassigned    Action = "finding.unassigned"
-	ActionFindingCommented     Action = "finding.commented"
-	ActionFindingBulkUpdated   Action = "finding.bulk_updated"
+	// Who checks the finding (docs/specs/reviewer-and-fixer.md).
+	ActionFindingReviewerSet     Action = "finding.reviewer_set"
+	ActionFindingReviewerCleared Action = "finding.reviewer_cleared"
+	ActionFindingCommented       Action = "finding.commented"
+	ActionFindingBulkUpdated     Action = "finding.bulk_updated"
 	// Ready to close: a person confirmed or dismissed proposed closes, or
 	// reopened a finding the platform closed by itself ("not fixed").
 	ActionFindingClosureConfirmed  Action = "finding.closure_confirmed"
@@ -1040,7 +1043,7 @@ func (a Action) IsValid() bool {
 		ActionComponentCreated, ActionComponentUpdated, ActionComponentDeleted,
 		ActionVulnerabilityCreated, ActionVulnerabilityUpdated, ActionVulnerabilityDeleted,
 		ActionFindingCreated, ActionFindingUpdated, ActionFindingDeleted, ActionFindingStatusChanged,
-		ActionFindingTriaged, ActionFindingVerified, ActionFindingAssigned, ActionFindingUnassigned, ActionFindingCommented, ActionFindingBulkUpdated,
+		ActionFindingTriaged, ActionFindingVerified, ActionFindingAssigned, ActionFindingUnassigned, ActionFindingReviewerSet, ActionFindingReviewerCleared, ActionFindingCommented, ActionFindingBulkUpdated,
 		ActionFindingClosureConfirmed, ActionFindingClosureDismissed, ActionFindingAutoCloseReopened, ActionFindingKeepOpenEnded,
 		ActionFindingEvidenceAdded, ActionFindingEvidenceDeleted, ActionFindingEvidenceUpdated, ActionFindingProofOverridden, ActionFindingRemediationStepAdded,
 		ActionFindingTicketLinked, ActionFindingTicketUnlinked,
@@ -1194,7 +1197,7 @@ func (a Action) Category() string {
 	case ActionVulnerabilityCreated, ActionVulnerabilityUpdated, ActionVulnerabilityDeleted:
 		return "vulnerability"
 	case ActionFindingCreated, ActionFindingUpdated, ActionFindingDeleted, ActionFindingStatusChanged,
-		ActionFindingTriaged, ActionFindingVerified, ActionFindingAssigned, ActionFindingUnassigned, ActionFindingCommented, ActionFindingBulkUpdated,
+		ActionFindingTriaged, ActionFindingVerified, ActionFindingAssigned, ActionFindingUnassigned, ActionFindingReviewerSet, ActionFindingReviewerCleared, ActionFindingCommented, ActionFindingBulkUpdated,
 		ActionFindingClosureConfirmed, ActionFindingClosureDismissed, ActionFindingAutoCloseReopened, ActionFindingKeepOpenEnded,
 		ActionFindingEvidenceAdded, ActionFindingEvidenceDeleted, ActionFindingEvidenceUpdated, ActionFindingProofOverridden, ActionFindingRemediationStepAdded,
 		ActionFindingTicketLinked, ActionFindingTicketUnlinked,

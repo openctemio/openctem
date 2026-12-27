@@ -106,7 +106,7 @@ func (h *VulnerabilityHandler) writeFindingList(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	data, err := h.toFindingRows(r.Context(), middleware.MustGetTenantID(r.Context()), result.Data)
+	data, err := h.toFindingRows(r.Context(), middleware.MustGetTenantID(r.Context()), result.Data, false)
 	if err != nil {
 		h.handleServiceError(w, err, "Finding")
 		return

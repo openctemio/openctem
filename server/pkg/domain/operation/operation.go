@@ -16,8 +16,9 @@ import (
 type Kind string
 
 const (
-	KindFindingsBulkStatus Kind = "findings_bulk_status"
-	KindFindingsBulkAssign Kind = "findings_bulk_assign"
+	KindFindingsBulkStatus   Kind = "findings_bulk_status"
+	KindFindingsBulkAssign   Kind = "findings_bulk_assign"
+	KindFindingsBulkReviewer Kind = "findings_bulk_reviewer"
 )
 
 // Status of an operation.

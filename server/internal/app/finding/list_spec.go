@@ -465,7 +465,8 @@ func (s *VulnerabilityService) CountQuickViews(ctx context.Context, c FilterCall
 }
 
 // CountQuickViewsOf is CountQuickViews for the named views only (nil: every
-// view), in display order; an unknown key is ignored. The Inbox summary
+// view but those counted on request), in display order; an unknown key is
+// ignored. The Inbox summary
 // counts its four finding queues this way: the same params and the same
 // compile path as the quick views, without the facets it does not show.
 func (s *VulnerabilityService) CountQuickViewsOf(ctx context.Context, c FilterCaller, includeInformational bool, keys []string) ([]QuickViewCount, error) {
@@ -491,6 +492,7 @@ func (s *VulnerabilityService) CountQuickViewsIn(ctx context.Context, c FilterCa
 	}
 	views := vulnerability.FindingQuickViews(includeInformational)
 	if keys != nil {
+		views = append(views, vulnerability.FindingQuickViewsOnRequest()...)
 		views = slices.DeleteFunc(views, func(v vulnerability.FindingQuickView) bool { return !slices.Contains(keys, v.Key) })
 		if len(views) == 0 {
 			return []QuickViewCount{}, nil

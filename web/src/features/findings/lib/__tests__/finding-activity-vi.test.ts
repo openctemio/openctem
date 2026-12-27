@@ -32,6 +32,8 @@ const EVENTS: Activity[] = [
   act('severity_changed', { previousValue: 'low', newValue: 'medium' }),
   act('assigned', { metadata: { activityType: 'assigned', assigneeName: 'Jamie' } }),
   act('unassigned'),
+  act('reviewer_set', { metadata: { activityType: 'reviewer_set', reviewer_name: 'Jamie' } }),
+  act('reviewer_cleared'),
   act('sla_warning'),
   act('sla_breach'),
   act('linked', { metadata: { activityType: 'linked', ticket_key: 'OPS-1' } }),

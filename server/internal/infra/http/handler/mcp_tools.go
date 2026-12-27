@@ -90,10 +90,17 @@ type mcpFindingDTO struct {
 	Severity     string `json:"severity"`
 	Status       string `json:"status"`
 	// Turn is who the finding waits for (check, fix, approver, platform, none).
-	Turn    string `json:"turn,omitempty"`
-	CVE     string `json:"cve,omitempty"`
-	AssetID string `json:"asset_id,omitempty"`
-	Source  string `json:"source,omitempty"`
+	Turn string `json:"turn,omitempty"`
+	// Reviewer checks it, ReviewerAI is the person whose AI works on it now,
+	// TriagedBy made the last triage decision.
+	Reviewer       *FindingPersonResponse `json:"reviewer,omitempty"`
+	ReviewerAI     *FindingPersonResponse `json:"reviewer_ai,omitempty"`
+	TriagedBy      *FindingPersonResponse `json:"triaged_by,omitempty"`
+	TriagedAt      *time.Time             `json:"triaged_at,omitempty"`
+	TriageDecision string                 `json:"triage_decision,omitempty"`
+	CVE            string                 `json:"cve,omitempty"`
+	AssetID        string                 `json:"asset_id,omitempty"`
+	Source         string                 `json:"source,omitempty"`
 	// Priority, KEV, EPSS and SLA as the findings list shows them.
 	PriorityClass   string     `json:"priority_class,omitempty"`
 	KEV             bool       `json:"kev"`
@@ -106,6 +113,14 @@ type mcpFindingDTO struct {
 	// AssetOutOfScope: the finding is hidden now, because its asset is not
 	// the organization's, retired or archived.
 	AssetOutOfScope bool `json:"asset_out_of_scope,omitempty"`
+}
+
+func (d *mcpFindingDTO) setPeople(p vulnerability.FindingPeople) {
+	r := toFindingPeople(p, nil)
+	if r.Reviewer != nil {
+		d.Reviewer = &FindingPersonResponse{ID: r.Reviewer.ID, Name: r.Reviewer.Name}
+	}
+	d.ReviewerAI, d.TriagedBy, d.TriagedAt, d.TriageDecision = r.ReviewerAI, r.TriagedBy, r.TriagedAt, r.TriageDecision
 }
 
 func toFindingDTO(f *vulnerability.Finding, assetName string) mcpFindingDTO {
@@ -301,6 +316,8 @@ const mcpFindingListSchema = `{"type":"object","properties":{` +
 	`"status":{"type":"string","description":"comma list of new|confirmed|in_progress|fix_applied|resolved|false_positive|accepted|duplicate"},` +
 	`"state":{"type":"string","description":"open|fixed|dispositioned|closed (status groups)"},` +
 	`"turn":{"type":"string","description":"who the finding waits for: comma list of check (decide whether it is real or whether the fix holds), fix, approver (a status request waits), platform (a retest runs)"},` +
+	`"reviewer":{"type":"string","description":"who checks it: me, nobody, or a person's id"},` +
+	`"triaged_by":{"type":"string","description":"who made the last triage decision: me, or a person's id"},` +
 	`"source":{"type":"string","description":"comma list, e.g. sca,sast,dast,secret,iac,container,pentest"},` +
 	`"practice":{"type":"string","description":"comma list of aspm|infra|external|cloud|compliance|offensive|identity|runtime|other (the program that triages it); compliance = benchmark check results"},` +
 	`"exclude_practice":{"type":"string","description":"comma list of practices to leave out, e.g. compliance for vulnerabilities only"},` +
@@ -332,6 +349,8 @@ type findingListArgs struct {
 	Status        string   `json:"status"`
 	State         string   `json:"state"`
 	Turn          string   `json:"turn"`
+	Reviewer      string   `json:"reviewer"`
+	TriagedBy     string   `json:"triaged_by"`
 	Source        string   `json:"source"`
 	Practice      string   `json:"practice"`
 	ExclPractice  string   `json:"exclude_practice"`
@@ -372,6 +391,14 @@ func (a findingListArgs) values() (url.Values, error) {
 	set("status", strings.ToLower(a.Status))
 	set("state", strings.ToLower(a.State))
 	set("turn", strings.ToLower(a.Turn))
+	person := func(field, v string) {
+		if v = strings.ToLower(strings.TrimSpace(v)); v != "me" && v != "nobody" {
+			field += "_id"
+		}
+		set(field, v)
+	}
+	person("reviewer", a.Reviewer)
+	person("triaged_by", a.TriagedBy)
 	set("source", strings.ToLower(a.Source))
 	set("practice", strings.ToLower(a.Practice))
 	set("practice_not", strings.ToLower(a.ExclPractice))
@@ -502,11 +529,16 @@ func (h *MCPHandler) listFindings(ctx context.Context, tenantID string, a findin
 	if err != nil {
 		return nil, err
 	}
+	people, err := h.findings.FindingPeople(ctx, tenantID, res.Data)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]mcpFindingDTO, 0, len(res.Data))
 	names := map[string]string{}
 	for _, f := range res.Data {
 		dto := toFindingDTO(f, h.findingAssetName(ctx, tenantID, f, names))
 		dto.Turn = string(turns[f.ID()])
+		dto.setPeople(people[f.ID()])
 		dto.ConsoleURL = h.findingURL(ctx, tenantID, dto.ID)
 		out = append(out, dto)
 	}

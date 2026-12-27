@@ -67,6 +67,10 @@ type BulkByFilterRequest struct {
 	ClosureReason string `json:"closure_reason,omitempty" enums:"fixed,mitigated"`
 	// Assignee (POST /findings/bulk/by-filter/assignee).
 	UserID string `json:"user_id,omitempty"`
+	// Reviewer (POST /findings/bulk/by-filter/reviewer): user_id, or free;
+	// replace also takes places somebody has.
+	Free    bool `json:"free,omitempty"`
+	Replace bool `json:"replace,omitempty"`
 }
 
 // OperationItemResponse is one item of an operation that did not succeed.
@@ -79,7 +83,7 @@ type OperationItemResponse struct {
 // OperationResponse is an operation (GET /api/v1/operations/{id}).
 type OperationResponse struct {
 	ID        string `json:"id"`
-	Kind      string `json:"kind" enums:"findings_bulk_status,findings_bulk_assign"`
+	Kind      string `json:"kind" enums:"findings_bulk_status,findings_bulk_assign,findings_bulk_reviewer"`
 	Status    string `json:"status" enums:"running,succeeded,failed,interrupted,stopped"`
 	Total     int    `json:"total"`
 	Processed int    `json:"processed"`
@@ -186,6 +190,17 @@ func (h *VulnerabilityHandler) bulkByFilter(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
+	var reviewer finding.ReviewerChange
+	if verb == finding.BulkVerbReviewer {
+		if !reviewerOneOf(w, req.UserID, req.Free) {
+			return
+		}
+		var ok bool
+		if reviewer, ok = reviewerChange(w, r, req.UserID, req.Replace); !ok {
+			return
+		}
+	}
+
 	spec, ok := h.bulkSelectionSpec(w, r, req.Filter, "POST /findings/bulk/by-filter/"+verb)
 	if !ok {
 		return
@@ -209,6 +224,7 @@ func (h *VulnerabilityHandler) bulkByFilter(w http.ResponseWriter, r *http.Reque
 			HasApprovePermission:  middleware.HasPermission(ctx, string(permission.FindingsApprove)),
 		},
 		AssigneeID: req.UserID,
+		Reviewer:   reviewer,
 		Audit:      h.exportAuditContext(r),
 	})
 	if err != nil {
@@ -288,7 +304,7 @@ func bulkByFilterHash(verb string, req BulkByFilterRequest) string {
 		Verb string
 		BulkByFilterRequest
 	}{verb, BulkByFilterRequest{Filter: req.Filter, ExpectedCount: req.ExpectedCount, Status: req.Status,
-		Resolution: req.Resolution, ClosureReason: req.ClosureReason, UserID: req.UserID}})
+		Resolution: req.Resolution, ClosureReason: req.ClosureReason, UserID: req.UserID, Free: req.Free, Replace: req.Replace}})
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:])
 }

@@ -292,6 +292,7 @@ func registerVulnerabilityRoutes(
 		// Stats endpoint (must be before /{id} to avoid route conflicts)
 		r.GET("/stats", h.GetFindingStats, middleware.Require(permission.FindingsRead), heavyReads.Middleware())
 		// The list's quick views with the caller's counts (one scoped statement).
+		r.GET("/reviewer-counts", h.GetFindingReviewerCounts, middleware.Require(permission.FindingsRead), heavyReads.Middleware())
 		r.GET("/quick-views", h.FindingQuickViews, middleware.Require(permission.FindingsRead), heavyReads.Middleware())
 
 		// The FilterDocument form of the list (RFC-048): read-only, same
@@ -321,6 +322,11 @@ func registerVulnerabilityRoutes(
 			middleware.RequireAll(permission.FindingsBulkUpdate, permission.FindingsStatus), requireStepUpWhenClosing())
 		r.POST("/bulk/by-filter/assignee", h.BulkAssignFindingsByFilter,
 			middleware.RequireAll(permission.FindingsBulkUpdate, permission.FindingsAssign))
+		// Who checks them. Giving or taking from somebody needs
+		// findings:assign as well: the service asks, for each finding.
+		r.POST("/bulk/reviewer", h.BulkSetFindingReviewer, middleware.RequireAll(permission.FindingsBulkUpdate, permission.FindingsVerify))
+		r.POST("/bulk/by-filter/reviewer", h.BulkSetFindingReviewerByFilter,
+			middleware.RequireAll(permission.FindingsBulkUpdate, permission.FindingsVerify))
 		// Bulk "Dismiss" (false positive / accepted risk): each finding under
 		// the single-request approval policy, a group for the rest, step-up
 		// above 25 decided alone in the service; undo by its creator.
@@ -389,6 +395,12 @@ func registerVulnerabilityRoutes(
 		r.GET("/{id}/assignable", h.ListAssignableMembers, middleware.Require(permission.FindingsAssign))
 		r.POST("/{id}/assign", h.AssignFinding, middleware.Require(permission.FindingsAssign), handler.FindingIfMatch)
 		r.POST("/{id}/unassign", h.UnassignFinding, middleware.Require(permission.FindingsAssign), handler.FindingIfMatch)
+
+		// Who checks the finding. Letting go of one's own place needs no more
+		// than reading it; the service asks for the rest.
+		r.GET("/{id}/possible-reviewers", h.ListPossibleReviewers, middleware.RequireAll(permission.FindingsVerify, permission.FindingsAssign))
+		r.PUT("/{id}/reviewer", h.SetFindingReviewer, middleware.Require(permission.FindingsVerify))
+		r.DELETE("/{id}/reviewer", h.ClearFindingReviewer, middleware.Require(permission.FindingsRead))
 
 		// Classification and severity
 		// Re-scoring is its own permission (findings:severity), so the person

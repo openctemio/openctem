@@ -366,6 +366,25 @@ export function describeFindingEvent(a: Activity, t: ActivityT = enT): EventText
           : t('findings.activity.event.unassigned', 'removed the assignee'),
       }
     }
+    case 'reviewer_set': {
+      const who = str(m.reviewer_name)
+      return {
+        icon: UserPlus,
+        summary:
+          m.reason === 'first_decision'
+            ? t('findings.activity.event.reviewerFirst', 'checks it now, by the first decision')
+            : m.reason === 'taken'
+              ? t('findings.activity.event.reviewerTaken', 'took it to check')
+              : who
+                ? t('findings.activity.event.reviewerSetWho', 'gave it to {who} to check', { who })
+                : t('findings.activity.event.reviewerSet', 'set who checks it'),
+      }
+    }
+    case 'reviewer_cleared':
+      return {
+        icon: UserMinus,
+        summary: t('findings.activity.event.reviewerCleared', 'left it without a reviewer'),
+      }
     case 'sla_warning':
       return {
         icon: Clock,

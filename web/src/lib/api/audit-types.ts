@@ -122,6 +122,8 @@ export type AuditAction =
   | 'finding.triaged'
   | 'finding.assigned'
   | 'finding.unassigned'
+  | 'finding.reviewer_set'
+  | 'finding.reviewer_cleared'
   | 'finding.commented'
   | 'finding.bulk_updated'
   | 'finding.duplicate_marked'

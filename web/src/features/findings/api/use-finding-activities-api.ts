@@ -72,6 +72,8 @@ function mapActivityType(apiType: string): ActivityType {
     reopened: 'reopened',
     assigned: 'assigned',
     unassigned: 'unassigned',
+    reviewer_set: 'reviewer_set',
+    reviewer_cleared: 'reviewer_cleared',
     triage_updated: 'status_changed',
     false_positive_marked: 'false_positive_marked',
     duplicate_marked: 'duplicate_marked',

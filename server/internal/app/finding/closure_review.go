@@ -183,6 +183,7 @@ func (s *VulnerabilityService) DecideClosureProposals(ctx context.Context, in De
 		return vulnerability.ClosureDecisionResult{}, err
 	}
 	s.auditClosureDecision(ctx, tid, in, action, fmt.Sprintf(msg, len(res.Applied)), res)
+	s.firstDecisionOn(ctx, tid, in.ActorID, res.Findings...)
 	return res, nil
 }
 

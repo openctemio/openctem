@@ -81,8 +81,14 @@ type FindingExportRow struct {
 	NetworkService    string     `json:"network_service"`
 	Family            string     `json:"family"`
 	AssignedTo        string     `json:"assigned_to"`
-	Observation       string     `json:"observation"`
-	Validation        string     `json:"validation"`
+	// Who checks it, and who made the last triage decision (names).
+	Reviewer       string     `json:"reviewer"`
+	ReviewerID     string     `json:"reviewer_id"`
+	TriagedBy      string     `json:"triaged_by"`
+	TriagedAt      *time.Time `json:"triaged_at"`
+	TriageDecision string     `json:"triage_decision"`
+	Observation    string     `json:"observation"`
+	Validation     string     `json:"validation"`
 	// VerificationState and HoldReasons show which findings are held and
 	// why (docs/architecture/held-findings.md): an export never loses that.
 	VerificationState string     `json:"verification_state"`
@@ -138,7 +144,13 @@ func toFindingExportRow(f FindingResponse) FindingExportRow {
 		Family: f.Family, AssignedTo: deref(f.AssignedTo), Observation: f.Observation, Validation: f.Validation,
 		VerificationState: f.VerificationState, HoldReasons: f.HoldReasons,
 		FirstDetectedAt: f.FirstDetectedAt, LastSeenAt: f.LastSeenAt, ResolvedAt: f.ResolvedAt,
-		CreatedAt: f.CreatedAt, UpdatedAt: f.UpdatedAt,
+		CreatedAt: f.CreatedAt, UpdatedAt: f.UpdatedAt, TriagedAt: f.TriagedAt, TriageDecision: f.TriageDecision,
+	}
+	if f.Reviewer != nil {
+		row.Reviewer, row.ReviewerID = f.Reviewer.Name, f.Reviewer.ID
+	}
+	if f.TriagedBy != nil {
+		row.TriagedBy = f.TriagedBy.Name
 	}
 	if f.Asset != nil {
 		row.AssetName, row.AssetType = f.Asset.Name, f.Asset.Type
@@ -188,7 +200,7 @@ func (row FindingExportRow) csvCells() []string {
 		row.ExploitFeed, row.ExploitFeedSource, tsp(row.ExploitFeedAt), strconv.FormatBool(row.IsReachable),
 		row.SLAStatus, tsp(row.SLADeadline), row.AssetID, row.AssetName, row.AssetType, row.FilePath,
 		intOrEmpty(row.StartLine), intOrEmpty(row.EndLine), intOrEmpty(row.NetworkPort), row.NetworkTransport,
-		row.NetworkService, row.Family, row.AssignedTo, row.Observation, row.Validation,
+		row.NetworkService, row.Family, row.AssignedTo, row.Reviewer, row.ReviewerID, row.TriagedBy, tsp(row.TriagedAt), row.TriageDecision, row.Observation, row.Validation,
 		row.VerificationState, strings.Join(row.HoldReasons, ";"),
 		ts(row.FirstDetectedAt), ts(row.LastSeenAt), tsp(row.ResolvedAt), ts(row.CreatedAt), ts(row.UpdatedAt),
 		strings.Join(row.Via, ";"),
@@ -362,6 +374,10 @@ func (h *VulnerabilityHandler) ExportFindingsDocument(w http.ResponseWriter, r *
 // @Param  exploit_available  query  boolean  false  "exploit available equals"
 // @Param  pending_approval  query  boolean  false  "pending approval equals"
 // @Param  turn  query  []string  false  "turn: any of (comma list)"  collectionFormat(csv)  Enums(check, fix, approver, platform)
+// @Param  reviewer  query  string  false  "reviewer equals"  Enums(me, nobody)
+// @Param  reviewer_id  query  []string  false  "reviewer id: any of (comma list)"  collectionFormat(csv)
+// @Param  triaged_by  query  string  false  "triaged by equals"  Enums(me)
+// @Param  triaged_by_id  query  []string  false  "triaged by id: any of (comma list)"  collectionFormat(csv)
 // @Param  decided_alone  query  boolean  false  "decided alone equals"
 // @Param  via  query  string  false  "AI agent (any: any AI agent; a label id: that AI agent or API key) equals"
 // @Param  acceptance_expires_at_gte  query  string  false  "acceptance expires at at least (RFC 3339, YYYY-MM-DD, -P30D ago or P30D ahead)"
@@ -455,7 +471,7 @@ func (h *VulnerabilityHandler) streamFindingsExport(w http.ResponseWriter, r *ht
 		}
 	}
 	emit := func(batch []*vulnerability.Finding) error {
-		data, err := h.toFindingRows(ctx, tenantID, batch)
+		data, err := h.toFindingRows(ctx, tenantID, batch, false)
 		if err != nil {
 			return err
 		}

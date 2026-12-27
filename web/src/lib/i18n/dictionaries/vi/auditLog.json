@@ -386,6 +386,8 @@
   "auditLog.action.finding.retest_check_removed": "Đã xóa kiểm tra lại của phát hiện",
   "auditLog.action.finding.retest_check_saved": "Đã lưu kiểm tra lại của phát hiện",
   "auditLog.action.finding.retest_requested": "Đã yêu cầu kiểm tra lại phát hiện",
+  "auditLog.action.finding.reviewer_cleared": "Đã bỏ người kiểm tra phát hiện",
+  "auditLog.action.finding.reviewer_set": "Đã đặt người kiểm tra phát hiện",
   "auditLog.action.finding.severity_changed": "Đã đổi mức độ nghiêm trọng của phát hiện",
   "auditLog.action.finding.severity_request_closed": "Đã đóng yêu cầu đổi mức độ nghiêm trọng",
   "auditLog.action.finding.severity_requested": "Đã yêu cầu đổi mức độ nghiêm trọng của phát hiện",

@@ -386,6 +386,8 @@
   "auditLog.action.finding.retest_check_removed": "Finding retest check removed",
   "auditLog.action.finding.retest_check_saved": "Finding retest check saved",
   "auditLog.action.finding.retest_requested": "Finding retest requested",
+  "auditLog.action.finding.reviewer_cleared": "Finding reviewer cleared",
+  "auditLog.action.finding.reviewer_set": "Finding reviewer set",
   "auditLog.action.finding.severity_changed": "Finding severity changed",
   "auditLog.action.finding.severity_request_closed": "Finding severity request closed",
   "auditLog.action.finding.severity_requested": "Finding severity change requested",

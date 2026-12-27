@@ -611,6 +611,9 @@ func foldLoser(ctx context.Context, tx *sql.Tx, tenant, runID string, survivor, 
 		survivor.id, l.id, tenant, locationStateOf(l) == softwarematch.LocationAffected); err != nil {
 		return nil, locationMergeAudit{}, fmt.Errorf("inherit finding state: %w", err)
 	}
+	if err := inheritReviewer(ctx, tx, tenant, survivor.id, l.id); err != nil {
+		return nil, locationMergeAudit{}, err
+	}
 	// The tombstone keeps its id and its own key history (its former key is
 	// not an alias of the survivor) and gives up its key.
 	if _, err := tx.ExecContext(ctx, `

@@ -460,6 +460,9 @@ func mergeFindingInto(ctx context.Context, tx *sql.Tx, tenantID, survivorID, los
 		survivorID, loserID, tenantID); err != nil {
 		return fmt.Errorf("inherit finding state: %w", err)
 	}
+	if err := inheritReviewer(ctx, tx, tenantID, survivorID, loserID); err != nil {
+		return err
+	}
 
 	if err := settleLoserPendingRetest(ctx, tx, tenantID, survivorID, loserID); err != nil {
 		return err
