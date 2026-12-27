@@ -10,6 +10,7 @@ unique	internal/infra/postgres/asset_group_repository.go AssetGroupRepository.Li
 unique	internal/infra/postgres/asset_repository.go AssetRepository.List	run time	the default ends with the id and SortOption adds the id (pkg/pagination)
 unique	internal/infra/postgres/asset_type_repository.go AssetTypeRepository.List	run time	SortOption adds the id (pkg/pagination)
 unique	internal/infra/postgres/asset_type_repository.go AssetTypeRepository.ListWithCategory	run time	SortOption adds the id (pkg/pagination)
+unique	internal/infra/postgres/audit_repository.go AuditRepository.List	run time	auditOrder ends with the id in every case
 unique	internal/infra/postgres/business_unit_repository.go BusinessUnitRepository.List	name	the name is unique in an organization
 unique	internal/infra/postgres/certificate_read_repository.go CertificateReadRepository.ListWhere	run time	compiled filter: the id is always the last key (pkg/filterspec)
 unique	internal/infra/postgres/compliance_check_read.go ComplianceCheckRepository.ListControlAssets	CASE s.result WHEN 'fail' THEN 0 WHEN 'manual' THEN 1 WHEN 'error' THEN 2 WHEN 'not_applicable' THEN 3 ELSE 4 END, a.name, s.asset_id	one row per asset for a control
@@ -52,7 +53,6 @@ open	internal/infra/postgres/access_control_repository.go AccessControlRepositor
 open	internal/infra/postgres/access_control_repository.go AccessControlRepository.ListScopeRules	priority DESC, created_at ASC
 open	internal/infra/postgres/access_request_repository.go AccessRequestRepository.List	created_at DESC
 open	internal/infra/postgres/admin_repository.go AdminRepository.List	created_at DESC
-open	internal/infra/postgres/admin_repository.go AuditLogRepository.List	created_at DESC
 open	internal/infra/postgres/aitriage_repository.go AITriageRepository.ListByFindingID	created_at DESC
 open	internal/infra/postgres/apikey_repository.go APIKeyRepository.List	run time
 open	internal/infra/postgres/asset_group_repository.go AssetGroupRepository.GetGroupAssets	a.name
@@ -64,7 +64,6 @@ open	internal/infra/postgres/asset_state_history_repository.go AssetStateHistory
 open	internal/infra/postgres/asset_type_repository.go AssetTypeCategoryRepository.List	display_order, name
 open	internal/infra/postgres/asset_type_repository.go AssetTypeRepository.List	at.display_order, at.name
 open	internal/infra/postgres/asset_type_repository.go AssetTypeRepository.ListWithCategory	at.display_order, at.name
-open	internal/infra/postgres/audit_repository.go AuditRepository.List	run time
 open	internal/infra/postgres/automation_repository.go AutomationRepository.List	created_at DESC
 open	internal/infra/postgres/automation_run_repository.go AutomationRunRepository.List	created_at DESC
 open	internal/infra/postgres/automation_run_repository.go AutomationRunRepository.ListByWorkflowID	created_at DESC

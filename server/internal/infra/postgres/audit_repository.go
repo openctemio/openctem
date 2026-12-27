@@ -196,6 +196,46 @@ func (r *AuditRepository) GetSystemByID(ctx context.Context, id shared.ID) (*aud
 	return r.scanAuditLog(row, audit.AuditLogNotFoundError(id))
 }
 
+// auditOrder is the sort order of List. It ends with the id, so that entries
+// that tie keep their place from page to page. Only these literals reach the
+// query, never a value of the request.
+func auditOrder(sortBy, sortOrder string) string {
+	ascending := sortOrder == sortOrderAscLower
+	switch sortBy {
+	case "action":
+		// The time runs against the action on purpose: this follows the index
+		// (action, logged_at DESC), read forwards or backwards. Another order
+		// reads every entry of an action before the first page.
+		if ascending {
+			return "action ASC, logged_at DESC, id DESC"
+		}
+		return "action DESC, logged_at ASC, id ASC"
+	case "resource_type":
+		// The resource comes before the id on purpose: this follows the index
+		// (resource_type, resource_id).
+		if ascending {
+			return "resource_type ASC, resource_id ASC, id ASC"
+		}
+		return "resource_type DESC, resource_id DESC, id DESC"
+	case auditKeySeverity:
+		// No index in this order; the newest entry of a severity comes first.
+		if ascending {
+			return "severity ASC, logged_at DESC, id DESC"
+		}
+		return "severity DESC, logged_at DESC, id DESC"
+	case "result":
+		if ascending {
+			return "result ASC, id ASC"
+		}
+		return "result DESC, id DESC"
+	case "logged_at":
+		if ascending {
+			return "logged_at ASC, id ASC"
+		}
+	}
+	return "logged_at DESC, id DESC"
+}
+
 // List retrieves audit logs matching the filter with pagination.
 func (r *AuditRepository) List(ctx context.Context, filter audit.Filter, page pagination.Pagination) (pagination.Result[*audit.AuditLog], error) {
 	baseQuery := r.selectQuery()
@@ -208,31 +248,7 @@ func (r *AuditRepository) List(ctx context.Context, filter audit.Filter, page pa
 		countQuery += " WHERE " + whereClause
 	}
 
-	baseQuery += " ORDER BY "
-	if filter.SortBy != "" {
-		// Prevent SQL injection by allowing only specific columns
-		allowedSorts := map[string]string{
-			"logged_at":     "logged_at",
-			"action":        "action",
-			"resource_type": "resource_type",
-			"result":        "result",
-			"severity":      "severity",
-		}
-		if col, ok := allowedSorts[filter.SortBy]; ok {
-			baseQuery += col
-		} else {
-			baseQuery += "logged_at" // Default
-		}
-
-		if filter.SortOrder == sortOrderAscLower {
-			baseQuery += " ASC"
-		} else {
-			baseQuery += " DESC"
-		}
-	} else {
-		baseQuery += "logged_at DESC"
-	}
-
+	baseQuery += " ORDER BY " + auditOrder(filter.SortBy, filter.SortOrder)
 	baseQuery += fmt.Sprintf(" LIMIT %d OFFSET %d", page.Limit(), page.Offset())
 
 	var total int64

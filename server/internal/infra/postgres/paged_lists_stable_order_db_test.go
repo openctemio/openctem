@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/openctemio/openctem/server/pkg/domain/admin"
+	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/command"
 	"github.com/openctemio/openctem/server/pkg/domain/ioc"
 	"github.com/openctemio/openctem/server/pkg/domain/notification"
@@ -53,6 +55,11 @@ func TestPagedLists_RowsOfOneMomentShowOnce_DB(t *testing.T) {
 		SELECT gen_random_uuid(), $1, $2, 'comment_added', '2026-01-02' FROM generate_series(1, $3::int)`, tenant, finding, rows)
 	exec(`INSERT INTO commands (id, tenant_id, type, status, payload, is_platform_job, created_at)
 		SELECT gen_random_uuid(), $1, 'scan', 'pending', '{}', TRUE, '2026-01-02' FROM generate_series(1, $2::int)`, tenant, rows)
+	exec(`INSERT INTO audit_logs (id, tenant_id, actor_email, action, resource_type, result, severity, message, logged_at)
+		SELECT gen_random_uuid(), $1, 'x@example.com', 'settings.updated', 'settings', 'success', 'low', 'm', '2026-01-02' FROM generate_series(1, $2::int)`, tenant, rows)
+	operator := tenant + "@example.com"
+	exec(`INSERT INTO admin_audit_logs (id, admin_email, action, created_at)
+		SELECT gen_random_uuid(), $1, 'settings.updated', '2026-01-02' FROM generate_series(1, $2::int)`, operator, rows)
 	for range rows {
 		seedCounterRun(f.ctx, t, f.runs, f.tenant, f.scan)
 	}
@@ -64,6 +71,13 @@ func TestPagedLists_RowsOfOneMomentShowOnce_DB(t *testing.T) {
 	}
 	activityID := func(a *vulnerability.FindingActivity) shared.ID { return a.ID() }
 	commandID := func(c *command.Command) shared.ID { return c.ID }
+
+	auditPage := func(sortBy, order string) func(page int) ([]shared.ID, error) {
+		return func(page int) ([]shared.ID, error) {
+			found, err := NewAuditRepository(pg).List(f.ctx, audit.Filter{TenantID: &f.tenant, SortBy: sortBy, SortOrder: order}, pagination.New(page, perPage))
+			return idsOf(found.Data, func(a *audit.AuditLog) shared.ID { return a.ID() }), err
+		}
+	}
 
 	for name, read := range map[string]func(page int) ([]shared.ID, error){
 		"indicators": func(page int) ([]shared.ID, error) {
@@ -96,6 +110,20 @@ func TestPagedLists_RowsOfOneMomentShowOnce_DB(t *testing.T) {
 			}
 			return ids, err
 		},
+		"audit log":                         auditPage("", ""),
+		"audit log, id upwards":             auditPage("logged_at", "asc"),
+		"audit log by action":               auditPage("action", "asc"),
+		"audit log by action, id upwards":   auditPage("action", "desc"),
+		"audit log by result":               auditPage("result", "desc"),
+		"audit log by result, id upwards":   auditPage("result", "asc"),
+		"audit log by severity":             auditPage("severity", "desc"),
+		"audit log by severity, ascending":  auditPage("severity", "asc"),
+		"audit log by resource":             auditPage("resource_type", "desc"),
+		"audit log by resource, id upwards": auditPage("resource_type", "asc"),
+		"audit log of the platform": func(page int) ([]shared.ID, error) {
+			found, err := NewAuditLogRepository(pg).List(f.ctx, admin.AuditLogFilter{AdminEmail: operator}, pagination.New(page, perPage))
+			return idsOf(found.Data, func(a *admin.AuditLog) shared.ID { return a.ID }), err
+		},
 		"commands": func(page int) ([]shared.ID, error) {
 			found, err := f.cmds.List(f.ctx, command.Filter{TenantID: &f.tenant}, pagination.New(page, perPage))
 			return idsOf(found.Data, commandID), err
@@ -125,8 +153,11 @@ func TestPagedLists_RowsOfOneMomentShowOnce_DB(t *testing.T) {
 			if len(got) != rows || len(seen) != rows {
 				t.Fatalf("the pages hold %d rows, %d different ones; want each of %d once", len(got), len(seen), rows)
 			}
+			if strings.HasSuffix(name, "id upwards") {
+				slices.Reverse(got)
+			}
 			if !slices.IsSortedFunc(got, func(a, b shared.ID) int { return strings.Compare(b.String(), a.String()) }) {
-				t.Fatal("rows of one moment are not in the order of their id, highest first")
+				t.Fatal("rows that tie are not in the order of their id")
 			}
 		})
 	}
