@@ -60,7 +60,8 @@ vi.mock('@/features/findings/api/use-findings-api', async (orig) => {
     buildFindingsEndpoint: actual.buildFindingsEndpoint,
     useFindingApi: () => ({ data: undefined }),
     useFindingsApi: (filters: Record<string, unknown>, config?: { enabled?: boolean }) => {
-      listCalls.push({ filters, enabled: config?.enabled ?? true })
+      // The practice counts are a request of their own, not the list.
+      if (!filters.include) listCalls.push({ filters, enabled: config?.enabled ?? true })
       return {
         data: { data: [], total: 0, page: 1, per_page: 20 },
         error: undefined,
