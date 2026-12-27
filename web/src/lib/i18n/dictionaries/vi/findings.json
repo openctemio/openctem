@@ -1117,6 +1117,7 @@
   "findings.evidenceRole.supportingHint": "Tài liệu bổ trợ khác",
   "findings.evidenceRole.verification": "Xác minh",
   "findings.evidenceRole.verificationHint": "Kiểm tra bản sửa có hiệu lực",
+  "findings.evidenceTab.addFiles": "Thêm tệp",
   "findings.evidenceTab.affectedCode": "Mã bị ảnh hưởng",
   "findings.evidenceTab.attachments": "Tệp đính kèm",
   "findings.evidenceTab.codeContext": "Ngữ cảnh mã",

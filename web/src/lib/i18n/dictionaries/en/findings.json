@@ -1117,6 +1117,7 @@
   "findings.evidenceRole.supportingHint": "Other supporting material",
   "findings.evidenceRole.verification": "Verification",
   "findings.evidenceRole.verificationHint": "Checks that the fix works",
+  "findings.evidenceTab.addFiles": "Add files",
   "findings.evidenceTab.affectedCode": "Affected code",
   "findings.evidenceTab.attachments": "Attachments",
   "findings.evidenceTab.codeContext": "Code context",

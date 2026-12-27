@@ -44,6 +44,8 @@ import {
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { toast } from 'sonner'
 import { useFindingAttachments } from '../../api/use-finding-attachments'
+import { isUploadSource } from '../../lib/upload-sources'
+import { AttachmentUpload } from '@/features/pentest/components/attachment-upload'
 import { useFindingValidationEvidenceApi } from '../../api/use-findings-api'
 import { ComplianceMappingCard } from './compliance-mapping-card'
 import { buildRepositoryCodeUrl } from '../../lib/repository-url'
@@ -364,6 +366,10 @@ export function EvidenceTab({ evidence, finding, validation = true }: EvidenceTa
   const hasRelatedLocations = relatedLocations.length > 0
   const hasAttachments = attachments.length > 0
   const hasApiAttachments = apiAttachments.length > 0
+  // A pentest finding takes its files in its campaign; the other upload
+  // sources take them here, from whoever may edit the finding.
+  const addsFiles =
+    !!finding && finding.source !== 'pentest' && isUploadSource(finding.source) && canEditEvidence
   const hasAnyContent =
     toolEvidence.length > 0 ||
     validationCount > 0 ||
@@ -859,6 +865,17 @@ export function EvidenceTab({ evidence, finding, validation = true }: EvidenceTa
                 </SafeExternalLink>
               ))}
           </div>
+        </DetailSectionBlock>
+      )}
+
+      {addsFiles && (
+        <DetailSectionBlock title={t('findings.evidenceTab.addFiles', 'Add files')}>
+          <AttachmentUpload
+            contextType="finding"
+            contextId={finding.id}
+            onUploaded={() => void retryAttachments()}
+            onDeleted={() => void retryAttachments()}
+          />
         </DetailSectionBlock>
       )}
 
