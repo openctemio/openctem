@@ -19,6 +19,8 @@
  *   reload and Back keep it. With no reason in the address, a wide screen
  *   shows the first reason with work once every count is known.
  *
+ * The page says how many reasons have work in its `PageLead`, over the queue.
+ *
  * Counts come from the caller, from the same read the reason's rows use, so
  * they are the reader's own data scope.
  */
@@ -102,8 +104,6 @@ function useOnePane(): boolean {
 export interface DecisionQueueProps {
   /** Accessible name of the reasons list ("Reasons"). */
   listLabel: string
-  /** One line over the list that says what the tab's count means ("3 reasons need work"). */
-  summary?: ReactNode
   reasons: readonly DecisionQueueReason[]
   /** The reason in the address, if any. */
   selectedId?: string
@@ -121,7 +121,6 @@ export interface DecisionQueueProps {
 
 export function DecisionQueue({
   listLabel,
-  summary,
   reasons,
   selectedId,
   backHref,
@@ -136,7 +135,6 @@ export function DecisionQueue({
   const list = (
     <ReasonList
       label={listLabel}
-      summary={summary}
       reasons={reasons}
       selectedId={onePane ? undefined : current?.id}
     />
@@ -188,12 +186,10 @@ export function DecisionQueue({
 
 function ReasonList({
   label,
-  summary,
   reasons,
   selectedId,
 }: {
   label: string
-  summary?: ReactNode
   reasons: readonly DecisionQueueReason[]
   selectedId?: string
 }) {
@@ -207,7 +203,6 @@ function ReasonList({
   const views = listed.filter((r) => r.kind === 'view')
   return (
     <nav aria-label={label} className="flex min-w-0 flex-col gap-2" data-slot="decision-queue-list">
-      {summary && <p className="text-body font-medium text-muted-foreground">{summary}</p>}
       <ul className="divide-y overflow-hidden rounded-lg border bg-card">
         {[...work, ...views].map((r) => (
           <ReasonRow key={r.id} reason={r} selected={r.id === selectedId} />
