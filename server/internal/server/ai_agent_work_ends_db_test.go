@@ -18,6 +18,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
+	"github.com/openctemio/openctem/server/internal/testdb"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -223,22 +224,34 @@ func TestAIAgentWork_EveryEndIsInTheAuditLog(t *testing.T) {
 	}
 }
 
+// schema runs statements as the role that owns the tables; the server's own may
+// only read and write rows.
+func (r *workRig) schema() func(q string) {
+	r.t.Helper()
+	owner := testdb.OpenMigrator(r.t)
+	return func(q string) {
+		r.t.Helper()
+		if _, err := owner.ExecContext(context.Background(), q); err != nil {
+			r.t.Fatalf("%v\n%s", err, q)
+		}
+	}
+}
+
 // refuse makes the database refuse new rows of table that meet when, until the
 // returned function is called.
 func (r *workRig) refuse(table, when string) (allow func()) {
 	r.t.Helper()
+	change := r.schema()
 	name := "zz_refuse_" + strings.ReplaceAll(r.uid(), "-", "")
-	r.exec(`CREATE FUNCTION ` + name + `() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused by the test'; END $$`)
-	r.exec(`CREATE TRIGGER ` + name + ` BEFORE INSERT ON ` + table + ` FOR EACH ROW WHEN (` + when + `) EXECUTE FUNCTION ` + name + `()`)
+	change(`CREATE FUNCTION ` + name + `() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused by the test'; END $$`)
+	change(`CREATE TRIGGER ` + name + ` BEFORE INSERT ON ` + table + ` FOR EACH ROW WHEN (` + when + `) EXECUTE FUNCTION ` + name + `()`)
 	gone := false
 	allow = func() {
 		if gone {
 			return
 		}
 		gone = true
-		if _, err := r.db.ExecContext(context.Background(), `DROP FUNCTION IF EXISTS `+name+`() CASCADE`); err != nil {
-			r.t.Error(err)
-		}
+		change(`DROP FUNCTION IF EXISTS ` + name + `() CASCADE`)
 	}
 	r.t.Cleanup(allow)
 	return allow
@@ -359,10 +372,11 @@ func TestAIAgentWork_AStopThatIsNotStored(t *testing.T) {
 	r := newWorkRig(t)
 	a := r.ready("member")
 	work := r.give1(a, kindCheck, nil, r.finding()).WorkID
+	change := r.schema()
 	name := "zz_late_" + strings.ReplaceAll(r.uid(), "-", "")
-	r.exec(`CREATE FUNCTION ` + name + `() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused by the test'; END $$`)
-	t.Cleanup(func() { r.exec(`DROP FUNCTION ` + name + `() CASCADE`) })
-	r.exec(`CREATE CONSTRAINT TRIGGER ` + name + ` AFTER UPDATE ON ai_run_handoffs DEFERRABLE INITIALLY DEFERRED
+	change(`CREATE FUNCTION ` + name + `() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused by the test'; END $$`)
+	t.Cleanup(func() { change(`DROP FUNCTION ` + name + `() CASCADE`) })
+	change(`CREATE CONSTRAINT TRIGGER ` + name + ` AFTER UPDATE ON ai_run_handoffs DEFERRABLE INITIALLY DEFERRED
 		FOR EACH ROW WHEN (NEW.run_id = '` + work + `') EXECUTE FUNCTION ` + name + `()`)
 	if err := r.services.AIAgentWork.Stop(context.Background(), r.tenantA, a.id, shared.MustIDFromString(work), false, mcpoauth.Actor{}); err == nil {
 		t.Error("a stop that was not stored is answered as one")
@@ -378,10 +392,11 @@ func TestAIAgentWork_TheSweepBesideAStop(t *testing.T) {
 	r := newWorkRig(t)
 	a := r.ready("member")
 	work := r.give1(a, kindCheck, nil, r.finding()).WorkID
+	change := r.schema()
 	name := "zz_slow_" + strings.ReplaceAll(r.uid(), "-", "")
-	r.exec(`CREATE FUNCTION ` + name + `() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep(2); RETURN NEW; END $$`)
-	t.Cleanup(func() { r.exec(`DROP FUNCTION ` + name + `() CASCADE`) })
-	r.exec(`CREATE TRIGGER ` + name + ` BEFORE INSERT ON audit_logs FOR EACH ROW WHEN (NEW.resource_id = '` + work + `') EXECUTE FUNCTION ` + name + `()`)
+	change(`CREATE FUNCTION ` + name + `() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep(2); RETURN NEW; END $$`)
+	t.Cleanup(func() { change(`DROP FUNCTION ` + name + `() CASCADE`) })
+	change(`CREATE TRIGGER ` + name + ` BEFORE INSERT ON audit_logs FOR EACH ROW WHEN (NEW.resource_id = '` + work + `') EXECUTE FUNCTION ` + name + `()`)
 	done := make(chan error, 1)
 	go func() {
 		done <- r.services.AIAgentWork.Stop(context.Background(), r.tenantA, a.id, shared.MustIDFromString(work), false, mcpoauth.Actor{})
