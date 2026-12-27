@@ -265,6 +265,21 @@ export function buildAttention(
     })
   }
 
+  const aiRefused = p.ai_automations_owner_refused ?? 0
+  if (aiRefused > 0) {
+    // No link: the fix is on the automation's page in the organization.
+    items.push({
+      id: 'ai-automations-refused',
+      severity: 'warning',
+      titleKey: 'admin.attention.aiAutomations.title',
+      title: 'Automations cannot ask the AI',
+      detailKey: 'admin.attention.aiAutomations.detail',
+      detail:
+        '{count, plural, one {# live automation needs} other {# live automations need}} an owner with permission; an administrator of the organization fixes this on its page.',
+      vars: { count: aiRefused },
+    })
+  }
+
   if (p.command_oldest_pending_seconds > STALE_COMMAND_SECONDS) {
     items.push({
       id: 'commands-waiting',

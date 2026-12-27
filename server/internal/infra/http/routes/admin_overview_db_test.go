@@ -37,7 +37,10 @@ func newOverviewHarness(t *testing.T) *chainHarness {
 			},
 			func(ctx context.Context) (postgres.OpsSnapshot, error) { return postgres.ReadOpsSnapshot(ctx, db.DB) },
 			postgres.NewAdminRepository(db), 0, logger.NewNop()).
-			WithApprovals(postgres.NewAdminApprovalRepository(db).Waiting)
+			WithApprovals(postgres.NewAdminApprovalRepository(db).Waiting).
+			WithAIAutomationsRefused(func(ctx context.Context) (int, error) {
+				return postgres.CountAIAutomationsRefused(ctx, db.DB)
+			})
 		h.AdminAuth = handler.NewAdminAuthHandler(logger.NewNop()).
 			WithApprovals(postgres.NewAdminApprovalRepository(db).Waiting)
 	})
@@ -255,5 +258,42 @@ func TestAdminOverviewWaitingApprovals(t *testing.T) {
 	}
 	if got := read(support); got.ApprovalsWaiting != 0 || got.ApprovalsOldestSeconds != 0 {
 		t.Fatalf("an administrator who cannot approve sees %+v, want none", got)
+	}
+}
+
+// Live automations that ask the AI for an owner who may not are counted, as a
+// number only; a switched-off one and one without an AI step are not.
+func TestAdminOverviewAIAutomationsRefused(t *testing.T) {
+	h := newOverviewHarness(t)
+	c := h.newAdmin(admin.AdminRoleReadonly)
+	c.verify()
+	read := func() (int, string) {
+		t.Helper()
+		code, body := c.do(http.MethodGet, "/api/v1/admin/overview", nil, false)
+		var got handler.AdminOverviewResponse
+		if err := json.Unmarshal([]byte(body), &got); code != http.StatusOK || err != nil || got.Platform.AIAutomationsOwnerRefused == nil {
+			t.Fatalf("overview: %d %s", code, body)
+		}
+		return *got.Platform.AIAutomationsOwnerRefused, body
+	}
+	before, _ := read()
+	org := h.organization(0)
+	for _, a := range []struct {
+		action string
+		active bool
+	}{{"trigger_ai_triage", true}, {"trigger_ai_triage", false}, {"add_tags", true}} {
+		auto, version := uuid.NewString(), uuid.NewString()
+		h.exec(`INSERT INTO automations (id, tenant_id, name, is_active, mode) VALUES ($1, $2, $3, $4, 'simulate')`, auto, org, "secret-name-"+auto, a.active)
+		h.exec(`INSERT INTO automation_versions (id, tenant_id, automation_id, version, definition, digest, risk_class, status)
+			VALUES ($1, $2, $3, 1, jsonb_build_object('nodes', jsonb_build_array(jsonb_build_object('config', jsonb_build_object('action_type', $4::text)))), 'x', 'elevated', 'published')`,
+			version, org, auto, a.action)
+		h.exec(`UPDATE automations SET mode = 'live', published_version_id = $1 WHERE id = $2`, version, auto)
+	}
+	after, body := read()
+	if after-before != 1 {
+		t.Fatalf("refused automations moved by %d, want 1", after-before)
+	}
+	if strings.Contains(body, "secret-name-") {
+		t.Fatal("the overview names an automation")
 	}
 }

@@ -50,7 +50,7 @@ which automation starts afterwards, how often, and with whose rights.
 
 The server counts the automations of the second row at every start, so right after an
 upgrade, and logs the number if there are any; `server doctor` reports the same number
-("Automations that ask the AI"). A number of the whole installation, no names.
+("Automations that ask the AI"), and so does the console's overview. A number of the whole installation, no names.
 
 ## Threats
 

@@ -337,6 +337,8 @@
   "admin.attention.accessRequests.detail": "{count, plural, one {# request} other {# requests}} for an organization; the oldest has waited {days, plural, =0 {less than a day} one {# day} other {# days}}.",
   "admin.attention.accessRequests.title": "Access requests waiting",
   "admin.attention.addOwner": "Add an owner",
+  "admin.attention.aiAutomations.detail": "{count, plural, one {# live automation needs} other {# live automations need}} an owner with permission; an administrator of the organization fixes this on its page.",
+  "admin.attention.aiAutomations.title": "Automations cannot ask the AI",
   "admin.attention.approvals.detail": "{count, plural, one {# request} other {# requests}} from another platform owner; the oldest has waited {hours, plural, =0 {less than an hour} one {# hour} other {# hours}}. A request ends after 24 hours.",
   "admin.attention.approvals.title": "Approvals waiting for you",
   "admin.attention.backupFailed.detail": "Check the backup job on the host before data is at risk.",

@@ -1045,7 +1045,10 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 				return postgres.ReadOpsSnapshot(ctx, deps.DB.DB)
 			},
 			repos.Admin, shippedSchemaVersion(log), log).
-			WithApprovals(adminApprovalRepo.Waiting),
+			WithApprovals(adminApprovalRepo.Waiting).
+			WithAIAutomationsRefused(func(ctx context.Context) (int, error) {
+				return postgres.CountAIAutomationsRefused(ctx, deps.DB.DB)
+			}),
 		AdminPlatformUser: handler.NewAdminPlatformUserHandler(
 			postgres.NewPlatformUserDirectory(deps.DB).WithMaxLoginAttempts(cfg.Auth.MaxLoginAttempts),
 			newPlatformUserService(repos, svc, cfg, deps.DB, log),

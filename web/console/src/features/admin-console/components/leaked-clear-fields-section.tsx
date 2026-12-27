@@ -27,7 +27,7 @@ export function LeakedClearFieldsSection({ canEdit }: { canEdit: boolean }) {
 
   if (error) {
     return (
-      <p role="alert" className="text-sm text-destructive">
+      <p role="alert" className="text-body text-destructive">
         {t(
           'admin.leakedFields.countFailed',
           'Could not check old leaked accounts for readable fields. Reload the page to try again.'
@@ -78,13 +78,13 @@ export function LeakedClearFieldsSection({ canEdit }: { canEdit: boolean }) {
     >
       <SettingsBlock>
         <div className="space-y-4">
-          <p className="text-sm text-muted-foreground text-pretty">
+          <p className="text-body text-muted-foreground text-pretty">
             {t(
               'admin.leakedFields.effect',
               'After encryption, people who may show leaked passwords can open the fields one at a time. It cannot be undone, and older backups keep the clear text until they are deleted.'
             )}
           </p>
-          <p className="text-sm">
+          <p className="text-body">
             {backup?.reported && backup.last_success_at ? (
               <>
                 {t('admin.system.lastBackup', 'Last successful backup')}:{' '}
@@ -95,7 +95,7 @@ export function LeakedClearFieldsSection({ canEdit }: { canEdit: boolean }) {
             )}
           </p>
           {!data.can_encrypt ? (
-            <p className="text-sm">
+            <p className="text-body">
               {t(
                 'admin.leakedFields.noKey',
                 'This server has no encryption key. Set APP_ENCRYPTION_KEY first.'

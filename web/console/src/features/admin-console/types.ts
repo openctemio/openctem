@@ -531,6 +531,8 @@ export interface AdminOverview {
     scan_runs_past_deadline: number
     outbox_failed: number
     outbox_dead: number
+    /** Live automations whose AI step is refused because of their owner; null: not known. */
+    ai_automations_owner_refused?: number | null
   }
   generated_at: string
 }
