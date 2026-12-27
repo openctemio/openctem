@@ -985,6 +985,8 @@ type Principal struct {
 	// Details says whether the request may read the details of findings:
 	// DetailsAllowed, or why not.
 	Details DetailsAccess
+	// Flow is how the person signed in when they allowed the connection.
+	Flow mcpoauth.Flow
 }
 
 // ErrInvalidToken is every access-token failure (unknown, expired, revoked,
@@ -1072,6 +1074,7 @@ func (s *Service) AuthenticateAccessToken(ctx context.Context, raw, ip string, d
 		Held:        held,
 		FullData:    fullData,
 		Details:     s.detailsAccess(pol, grant.Client, grant.TenantID, grant.Flow, grant.FindingDetails),
+		Flow:        grant.Flow,
 	}, nil
 }
 

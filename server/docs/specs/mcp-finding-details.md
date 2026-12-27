@@ -47,7 +47,7 @@ Unlike the AI inside the platform, we do not know which model or company reads t
   Never: pictures, attachments, comments, history, retest records, stored secret values, names of people.
 - **R10.** The person must be allowed to see it in the console now: the same finding, the same data scope, `findings:read`.
 - **R11.** A finding of a campaign follows the campaign first: not a member `not_found`, above the TLP limit or with AI turned off `campaign_restricted`. Details never widen that.
-- **R12.** The free text of a closing note goes under `include: ["description"]`. The reason a person typed for a priority in `explain_finding_priority` follows the same switch and consent; without them the tool says that a person set it, not why.
+- **R12.** The free text of a closing note goes under `include: ["description"]`. The reason a person typed for a priority is never sent ([mcp-missing-facts.md](mcp-missing-facts.md) R3a).
 
 **What is taken out**
 

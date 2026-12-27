@@ -8,7 +8,6 @@ import (
 
 	"golang.org/x/time/rate"
 
-	findingapp "github.com/openctemio/openctem/server/internal/app/finding"
 	"github.com/openctemio/openctem/server/internal/app/findingdetails"
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
@@ -146,20 +145,6 @@ func (h *MCPHandler) readDetails(ctx context.Context, f *vulnerability.Finding, 
 	note.set(d)
 	return d, nil
 }
-
-// withoutTypedReason takes the words a person typed for a priority out of an
-// explanation when the caller gets no details of f: the answer then says that
-// a person set it, not why.
-func (h *MCPHandler) withoutTypedReason(ctx context.Context, f *vulnerability.Finding, exp *findingapp.PriorityExplanation) *findingapp.PriorityExplanation {
-	if exp == nil || exp.Override == nil || !middleware.IsDelegatedCredential(ctx) || h.detailsRefusal(ctx, f) == "" {
-		return exp
-	}
-	out := *exp
-	out.Reason, out.StoredReason = typedReasonHeld, typedReasonHeld
-	return &out
-}
-
-const typedReasonHeld = "set by a person; the reason is not shared with this application"
 
 // detailsNote collects, for the audit entry of a call, which parts went and
 // which did not. It never holds a text.

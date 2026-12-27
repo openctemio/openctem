@@ -261,7 +261,7 @@ var PagesWithoutViews = map[string]string{
 	"/ci-cd/github-app/callback":  noViewsEntry,
 	"/campaigns":                  noViewsMixedKinds,
 	"/my-work":                    noViewsPersonal,
-	"/ai-work":                    noViewsNoState,
+	"/ai-work":                    noViewsPersonal,
 	"/notifications":              noViewsPersonal,
 	"/dashboards":                 noViewsDashboard,
 	"/reports":                    noViewsDashboard,
@@ -307,6 +307,7 @@ var PagesWithoutViews = map[string]string{
 
 	"/settings":                                  noViewsDashboard,
 	"/settings/ai":                               noViewsForm,
+	"/settings/ai/knowledge":                     noViewsEditor,
 	"/settings/approvals":                        noViewsForm,
 	"/settings/asset-lifecycle":                  noViewsForm,
 	"/settings/branch-status":                    noViewsForm,

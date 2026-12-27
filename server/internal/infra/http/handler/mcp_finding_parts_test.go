@@ -94,8 +94,8 @@ func TestGetFindingKeepsTheRestWhenAPartFails(t *testing.T) {
 	}
 }
 
-// Why a person set a priority by hand is their text: it stays out.
-func TestPriorityPartHasNoWordsOfAPerson(t *testing.T) {
+// The priority part has the computed reason only.
+func TestPriorityPartHasTheComputedReason(t *testing.T) {
 	e := findingapp.PriorityExplanation{Source: "manual", Reason: "see jane's note", StoredReason: "see jane's note",
 		ComputedReason: "known exploited", Override: &findingapp.PriorityOverride{}}
 	if got := platformPriority(e); got.Reason != "" || got.StoredReason != "" || got.ComputedReason != "known exploited" || got.Override == nil {
@@ -104,6 +104,26 @@ func TestPriorityPartHasNoWordsOfAPerson(t *testing.T) {
 	e = findingapp.PriorityExplanation{Source: "auto", Reason: "known exploited"}
 	if got := platformPriority(e); got.Reason != "known exploited" {
 		t.Errorf("computed: %+v", got)
+	}
+}
+
+// An outside application or key gets the computed reason only; the built-in
+// assistant, which acts in the person's session, gets the whole explanation.
+func TestExplainPriorityForAnOutsideApplication(t *testing.T) {
+	const words = "see jane's note"
+	e := findingapp.PriorityExplanation{Source: "manual", Reason: words, StoredReason: words,
+		ComputedReason: "known exploited", Override: &findingapp.PriorityOverride{}}
+	as := func(provider string) findingapp.PriorityExplanation {
+		return priorityFor(context.WithValue(context.Background(), middleware.AuthProviderKey, provider), e)
+	}
+	for _, outside := range []string{middleware.AuthProviderMCPOAuth, middleware.AuthProviderAPIKey} {
+		got := as(outside)
+		if got.Reason != "" || got.StoredReason != "" || got.ComputedReason != "known exploited" || got.Source != "manual" || got.Override == nil {
+			t.Errorf("%s: %+v", outside, got)
+		}
+	}
+	if got := as(middleware.AuthProviderLocal); got.Reason != words || got.StoredReason != words {
+		t.Errorf("the assistant: %+v", got)
 	}
 }
 

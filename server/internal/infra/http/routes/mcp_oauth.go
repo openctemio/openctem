@@ -69,6 +69,10 @@ func registerMCPSettingsRoutes(router Router, h *handler.MCPSettingsHandler, aut
 		r.POST("/finding-details", h.AllowFindingDetails, middleware.RequireAdmin(), middleware.Require(permission.SettingsWrite), requireStepUp())
 		r.DELETE("/finding-details", h.StopFindingDetails, middleware.RequireAdmin(), middleware.Require(permission.SettingsWrite))
 	}, tenantMiddlewares...)
+	// On or off only, for every member.
+	router.Group("/api/v1/mcp-access/status", func(r Router) {
+		r.GET("/", h.Status)
+	}, tenantMiddlewares...)
 }
 
 // registerMCPConnectionRoutes mounts the connected applications of RFC-062

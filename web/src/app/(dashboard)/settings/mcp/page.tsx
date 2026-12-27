@@ -16,6 +16,7 @@ import {
   scopeOrgConnection,
   stopOrgDetails,
   useMcpPolicy,
+  useMcpStatus,
   useOrgConnections,
 } from '@/features/mcp-oauth/api/connections'
 import { AccessRequestsCard } from '@/features/mcp-oauth/components/access-requests-card'
@@ -52,6 +53,9 @@ export default function MCPSettingsPage() {
   const canReadPolicy = isOrgAdmin && hasSettingsRead
   const canWritePolicy = useCanMutate('PUT /api/v1/mcp-access/settings')
   const policy = useMcpPolicy(canReadPolicy)
+  // Whoever may not read the policy still learns whether connecting works now.
+  const status = useMcpStatus(!canReadPolicy)
+  const mcpOff = (policy.data ?? status.data)?.enabled === false
   const requests = useAccessRequests(canReadPolicy)
   const orgConnections = useOrgConnections(isOrgAdmin)
 
@@ -77,7 +81,7 @@ export default function MCPSettingsPage() {
       keyDialogOpen={keyDialogOpen}
       onKeyDialogOpenChange={setKeyDialogOpen}
       canWriteKeys={canWriteKeys}
-      mcpOff={!!policy.data && !policy.data.enabled}
+      mcpOff={mcpOff}
     />
   )
   const policyLoading = (
@@ -111,7 +115,7 @@ export default function MCPSettingsPage() {
         </PageHeader>
 
         {policy.data && <McpStatusStrip policy={policy.data} />}
-        {policy.data && !policy.data.enabled && (
+        {mcpOff && (
           <McpOffNotice canTurnOn={canWritePolicy} onOpenPolicy={() => setTab('policy')} />
         )}
 

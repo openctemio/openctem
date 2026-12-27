@@ -585,6 +585,13 @@ per-plan defaults. The e-mail notification channel's own alerts are not yet subj
   changelog; a receiver routes on the pair.
 - `idempotency_key` equals the `Idempotency-Key` header and stays the same
   across retries of one event, so a receiver can drop a duplicate.
+- An automation step that sends straight to one channel
+  (`notification_config.integration_id`) does not go through the outbox. Its
+  `event_type` is `workflow_notification`, its `idempotency_key` is
+  `automation-<uuid>`, the same for every sending of that step in that run,
+  and `finding_id` is the finding the run is about. `finding_id` is absent
+  when the run is not about exactly one finding, and in every other event.
+  The step has no `notification` object: `title` and `body` are its own text.
 - `occurred_at` is when the event was recorded; `timestamp` is when this
   attempt was sent.
 
@@ -630,7 +637,7 @@ Every generic webhook delivery carries the Standard Webhooks headers
 
 | Header | Value |
 |---|---|
-| `webhook-id` | the idempotency key (`outbox-<event id>`), the same on every retry and redelivery of the event; `msg_<uuid>` for a test delivery |
+| `webhook-id` | the idempotency key (`outbox-<event id>`, or `automation-<uuid>` for the message of an automation step), the same on every retry and redelivery of the event; `msg_<uuid>` for a test delivery |
 | `webhook-timestamp` | unix seconds when this attempt was sent |
 | `webhook-signature` | `v1,<base64 HMAC-SHA256(key, id + "." + timestamp + "." + body)>`, one per valid secret, space separated |
 

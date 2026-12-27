@@ -130,12 +130,6 @@ type AddAIKnowledgeDocumentRequest struct {
 	Replaces string `json:"replaces,omitempty"`
 }
 
-// ApproveAIKnowledgeSourceRequest approves a source.
-type ApproveAIKnowledgeSourceRequest struct {
-	// AcknowledgeQuarantine approves quarantined versions too.
-	AcknowledgeQuarantine bool `json:"acknowledge_quarantine"`
-}
-
 // RejectAIKnowledgeSourceRequest rejects a source or its pending versions.
 type RejectAIKnowledgeSourceRequest struct {
 	Reason string `json:"reason"`
@@ -404,12 +398,10 @@ func (h *AIKnowledgeHandler) DeleteSource(w http.ResponseWriter, r *http.Request
 // ApproveSource handles POST /api/v1/ai/knowledge/sources/{id}/approve.
 //
 // @Summary      Approve an AI knowledge source
-// @Description  Approves the source and its pending document versions. The person who added them cannot approve them (the organization owner may, recorded as a self-approval); quarantined text needs acknowledge_quarantine.
+// @Description  Lets AI agents read the approved texts of a new source, or of one that was off. It approves no text: a waiting version is approved by its digest (POST /ai/knowledge/files/{id}/approve). Where the organization asks a second person, the author of a new source cannot approve it.
 // @Tags         AI
-// @Accept       json
 // @Produce      json
 // @Param        id path string true "Source ID"
-// @Param        body body ApproveAIKnowledgeSourceRequest false "Acknowledgement"
 // @Success      200  {object}  AIKnowledgeSourceDetailResponse
 // @Security     BearerAuth
 // @Router       /ai/knowledge/sources/{id}/approve [post]
@@ -422,11 +414,7 @@ func (h *AIKnowledgeHandler) ApproveSource(w http.ResponseWriter, r *http.Reques
 	if !ok {
 		return
 	}
-	var req ApproveAIKnowledgeSourceRequest
-	if r.ContentLength != 0 && !decodeKnowledgeBody(w, r, 4<<10, &req) {
-		return
-	}
-	if _, err := h.svc.Approve(r.Context(), a, id, req.AcknowledgeQuarantine, actx); err != nil {
+	if _, err := h.svc.Approve(r.Context(), a, id, actx); err != nil {
 		h.fail(w, err)
 		return
 	}

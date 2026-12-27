@@ -127,7 +127,7 @@ export function SidebarBrand({ href = '/', badge }: SidebarBrandProps) {
         ) : (
           <>
             <BrandMark size={28} className="size-7 shrink-0" />
-            <span className="truncate leading-none font-semibold tracking-tight text-body">
+            <span className="truncate leading-5 font-semibold tracking-tight text-body">
               {brand.shortName}
             </span>
           </>

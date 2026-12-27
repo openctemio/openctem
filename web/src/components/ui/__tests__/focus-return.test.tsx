@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { afterEach, describe, expect, it } from 'vitest'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import { AlertDialog, AlertDialogContent, AlertDialogTitle } from '@/components/ui/alert-dialog'
@@ -13,7 +13,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { resetOpenerForTests } from '@/components/ui/focus-return'
+import { closeAutoFocus, resetOpenerForTests } from '@/components/ui/focus-return'
 
 /**
  * After Escape, keyboard focus is back on the button the person pressed to
@@ -158,5 +158,110 @@ describe('focus after Escape: the caller keeps control', () => {
     await screen.findByRole('menuitem', { name: 'One' })
     await user.keyboard('{Escape}')
     await waitFor(() => expect(document.activeElement).toBe(menu))
+  })
+})
+
+describe('focus after closing: the person has already moved on', () => {
+  // The focus goes back in a timer after the surface has left. On a busy page a
+  // click is handled before that timer.
+  const wait = () => new Promise((r) => setTimeout(r, 30))
+
+  it('a surface opened in the meantime keeps the focus and stays open', async () => {
+    render(
+      <>
+        {['First', 'Second'].map((name) => (
+          <Popover key={name}>
+            <PopoverTrigger>{name}</PopoverTrigger>
+            <PopoverContent aria-label={`${name} panel`}>
+              <button>{`in ${name}`}</button>
+            </PopoverContent>
+          </Popover>
+        ))}
+      </>
+    )
+    const second = screen.getByRole('button', { name: 'Second' })
+    fireEvent.click(screen.getByRole('button', { name: 'First' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'in First' })).toHaveFocus())
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: 'First panel' })).toBeNull()
+    fireEvent.click(second)
+    await wait()
+    expect(screen.getByRole('dialog', { name: 'Second panel' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'in Second' })).toHaveFocus()
+
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    await waitFor(() => expect(second).toHaveFocus())
+  })
+
+  it('a field focused in the meantime keeps the focus', async () => {
+    render(
+      <>
+        <Popover>
+          <PopoverTrigger>First</PopoverTrigger>
+          <PopoverContent>
+            <button>in First</button>
+          </PopoverContent>
+        </Popover>
+        <input aria-label="Name" />
+      </>
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'First' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'in First' })).toHaveFocus())
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    screen.getByRole('textbox', { name: 'Name' }).focus()
+    await wait()
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveFocus()
+  })
+
+  it('a surface that still holds the focus as it leaves is not something else', () => {
+    render(
+      <div data-testid="leaving">
+        <button>inside</button>
+      </div>
+    )
+    screen.getByRole('button', { name: 'inside' }).focus()
+    const event = new Event('close', { cancelable: true })
+    const leaving = screen.getByTestId('leaving')
+    leaving.addEventListener('close', closeAutoFocus())
+    leaving.dispatchEvent(event)
+    expect(event.defaultPrevented).toBe(false)
+  })
+
+  it('a dialog opened by a button of a dialog: each goes back to its own button', async () => {
+    const user = userEvent.setup()
+    function T() {
+      const [outer, setOuter] = React.useState(false)
+      const [inner, setInner] = React.useState(false)
+      return (
+        <>
+          <button onClick={() => setOuter(true)}>Open outer</button>
+          <Dialog open={outer} onOpenChange={setOuter}>
+            <DialogContent>
+              <DialogTitle>Outer</DialogTitle>
+              <DialogDescription>text</DialogDescription>
+              <button onClick={() => setInner(true)}>Open inner</button>
+              <Dialog open={inner} onOpenChange={setInner}>
+                <DialogContent>
+                  <DialogTitle>Inner</DialogTitle>
+                  <DialogDescription>text</DialogDescription>
+                </DialogContent>
+              </Dialog>
+            </DialogContent>
+          </Dialog>
+        </>
+      )
+    }
+    render(<T />)
+    const outer = screen.getByRole('button', { name: 'Open outer' })
+    await user.click(outer)
+    const inner = await screen.findByRole('button', { name: 'Open inner' })
+    await user.click(inner)
+    await screen.findByText('Inner')
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByText('Inner')).toBeNull())
+    await waitFor(() => expect(inner).toHaveFocus())
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByText('Outer')).toBeNull())
+    await waitFor(() => expect(outer).toHaveFocus())
   })
 })

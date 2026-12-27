@@ -235,8 +235,8 @@ func TestListFindings_CarriesNoDetails(t *testing.T) {
 	}
 }
 
-// A kind nobody decided to share is closed for the typed reason and the count
-// too, and says so before anything is asked for.
+// A kind nobody decided to share is closed and does not count, and says so
+// before anything is asked for.
 func TestGetFinding_ClosedKindsAreNotAvailable(t *testing.T) {
 	for _, source := range []vulnerability.FindingSource{
 		vulnerability.FindingSourceIncident, vulnerability.FindingSourceThreatIntel,
@@ -302,13 +302,15 @@ func TestGetFinding_PartsAndDetailsTogether(t *testing.T) {
 	}
 }
 
-func TestExplainPriority_TypedReasonFollowsTheDetails(t *testing.T) {
+// The words a person typed for a priority stay in the console, also for a
+// connection that reads details.
+func TestExplainPriority_NeverSendsTheTypedReason(t *testing.T) {
 	h, _, _ := detailsHandler(t, vulnerability.FindingSourceDAST)
 	h.priority = typedReason{}
-	for a, want := range map[mcpoauthapp.DetailsAccess]bool{mcpoauthapp.DetailsAllowed: true, mcpoauthapp.DetailsOff: false, mcpoauthapp.DetailsNotConsented: false, "key": false} {
+	for _, a := range []mcpoauthapp.DetailsAccess{mcpoauthapp.DetailsAllowed, mcpoauthapp.DetailsOff, "key"} {
 		out, failed := callAs(t, h, a, "explain_finding_priority", `{`+findingArg+`}`)
 		text := out["text"].(string)
-		if failed || strings.Contains(text, "the board asked") != want || !strings.Contains(text, "in KEV") || !strings.Contains(text, "manual") {
+		if failed || strings.Contains(text, "the board asked") || !strings.Contains(text, "in KEV") || !strings.Contains(text, "manual") {
 			t.Errorf("%q: %s", a, text)
 		}
 	}

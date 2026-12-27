@@ -82,7 +82,12 @@ export function ResendVerification({
   }
 
   return (
-    <form onSubmit={submit} className="flex w-full flex-col gap-2 text-start" noValidate>
+    <form
+      method="post"
+      onSubmit={submit}
+      className="flex w-full flex-col gap-2 text-start"
+      noValidate
+    >
       {/* A refusal is one banner in the card, above the fields (entry rule). */}
       {error && (
         <EntryBanner tone="danger" role="alert">

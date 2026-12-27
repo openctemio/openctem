@@ -12,9 +12,3 @@
   (`MCP_FINDING_DETAILS_PER_HOUR`, `MCP_FINDING_DETAILS_PER_DAY`).
 - Migration `20261226190000` adds one empty column to two small tables.
 - Docs: server/docs/architecture/mcp-server.md
-
-### Behaviour change: the typed reason of a priority is shared with AI applications only with the details
-
-- When a person set the priority of a finding by hand, `explain_finding_priority` gave the reason they typed to every connected
-  application and API key. It now says that a person set it, and gives the reason only to a connection that may read details.
-- Docs: server/docs/architecture/mcp-server.md
