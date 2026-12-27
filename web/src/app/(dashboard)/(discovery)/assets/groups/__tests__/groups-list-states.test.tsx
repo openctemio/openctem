@@ -62,7 +62,13 @@ vi.mock('@/features/asset-groups', () => ({
   },
   useGroupAssets: () => ({ data: [] }),
   useAssetGroupStats: () => ({
-    data: { total: 3, byCriticality: {}, totalAssets: 0, averageRiskScore: 0, findingsAsOf: state.findingsAsOf },
+    data: {
+      total: 3,
+      byCriticality: {},
+      totalAssets: 0,
+      averageRiskScore: 0,
+      findingsAsOf: state.findingsAsOf,
+    },
     isLoading: false,
   }),
   useCreateAssetGroup: () => ({ trigger: vi.fn() }),
