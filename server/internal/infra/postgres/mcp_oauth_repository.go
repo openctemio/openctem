@@ -300,9 +300,13 @@ func (r *MCPOAuthRepository) RedeemRequest(ctx context.Context, requestID shared
 			INSERT INTO mcp_oauth_grants (id, tenant_id, user_id, client_ref, resource, scopes, created_at, expires_at, dpop_jkt, full_data, flow, approved_at, second_factor, ask_first)
 			SELECT $1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::text, $6::text[], $7::timestamptz, $8::timestamptz, NULLIF($9::text, ''), $10::boolean, $11::text, COALESCE(r.approved_at, r.created_at), r.second_factor,
 			       -- An application connected again goes on asking; the permission not to ask is not kept.
-			       (SELECT NULLIF(p.ask_first, false) FROM mcp_oauth_grants p
-			         WHERE p.tenant_id = $2::uuid AND p.user_id = $3::uuid AND p.client_ref = $4::uuid
-			         ORDER BY p.created_at DESC, p.id DESC LIMIT 1)
+			       -- Its last connection counts, ended or not, and every live one.
+			       (SELECT true FROM (
+			          SELECT p.ask_first, p.revoked_at IS NULL AND p.expires_at > $7::timestamptz AS live,
+			                 row_number() OVER (ORDER BY p.created_at DESC, p.id DESC) AS nth
+			            FROM mcp_oauth_grants p
+			           WHERE p.tenant_id = $2::uuid AND p.user_id = $3::uuid AND p.client_ref = $4::uuid) before
+			         WHERE before.ask_first AND (before.live OR before.nth = 1) LIMIT 1)
 			  FROM mcp_oauth_requests r WHERE r.id = $12`
 		if _, err := tx.ExecContext(ctx, qg, g.ID.String(), g.TenantID.String(), g.UserID.String(), g.Client.ID.String(),
 			g.Resource, pq.Array(scopeStrings(g.Scopes)), g.CreatedAt, g.ExpiresAt, g.DPoPJKT, g.FullData, flowOrCode(g.Flow), requestID.String()); err != nil {

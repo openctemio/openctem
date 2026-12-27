@@ -53,11 +53,14 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
   person's role in the campaign at that moment, not only from what the application sent: where the client would read a comment and
   the application did not say so, it is refused with that reason, also when the role changed after the person confirmed.
 - **R11a.** A person decides for each application they connected whether it asks before each comment, in both directions, on their
-  page "Connected applications". Nobody else can change it, and an AI cannot either. Allowing it to comment without asking needs the
-  same recent sign-in as connecting an application; asking again needs none. It is audited and holds from the next call. What the
+  page "Connected applications". Nobody else can change it, and an AI cannot either. Allowing it to comment without asking is
+  protected as connecting an application is: it asks for a recent sign-in only where the installation or the organization turned
+  that on for sensitive changes, which is not the default. Asking again needs none. It is audited and holds from the next call. What the
   organization decided stays the limit: where it asks before every change, the page says so and there is nothing to switch.
 - **R11b.** Until the person decides, a connection that was allowed "Work for you" comments at once and an older one asks. An
-  application that is connected again goes on asking if its last connection was set to ask; it never keeps the permission not to ask.
+  application that is connected again goes on asking if its last connection, or any that still works, was set to ask; it never keeps
+  the permission not to ask. An application that registers itself anew is a new one to the platform: the choice does not follow it, and
+  "Work for you", without which it asks, is allowed again on the consent page.
 - **R11c.** The choice covers what R10 lets run at once too: an application that asks before each comment also asks before it
   withdraws a request. Filing a request is not covered: another person decides it.
 - **R12.** One call withdraws one request or adds one comment. An application makes at most 100 changes an hour and 500 a day; then it is refused

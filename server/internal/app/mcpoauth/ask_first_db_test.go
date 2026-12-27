@@ -73,10 +73,33 @@ func TestAskFirstIsForThePersonOfTheConnection(t *testing.T) {
 	if err := e.svc.SetAskFirst(ctx, tenant, again, owner, true, mcpoauth.Actor{}); err != nil {
 		t.Fatal(err)
 	}
+	kept := func(grant shared.ID) bool {
+		t.Helper()
+		var on bool
+		if err := e.db.QueryRowContext(ctx, `SELECT COALESCE(ask_first, false) FROM mcp_oauth_grants WHERE id = $1`, grant.String()).Scan(&on); err != nil {
+			t.Fatal(err)
+		}
+		return on
+	}
 	third, _ := connect()
-	var kept bool
-	if err := e.db.QueryRowContext(ctx, `SELECT COALESCE(ask_first, false) FROM mcp_oauth_grants WHERE id = $1`, third.String()).Scan(&kept); err != nil || !kept {
-		t.Errorf("the choice to be asked was lost: %v", err)
+	if !kept(third) {
+		t.Error("the choice to be asked was lost")
+	}
+	// Any live connection that asks counts, not only the last one.
+	if err := e.svc.SetAskFirst(ctx, tenant, third, owner, false, mcpoauth.Actor{}); err != nil {
+		t.Fatal(err)
+	}
+	fourth, _ := connect()
+	if !kept(fourth) {
+		t.Error("a live connection asks, and the new one does not")
+	}
+	for _, g := range []shared.ID{again, fourth} {
+		if err := e.svc.SetAskFirst(ctx, tenant, g, owner, false, mcpoauth.Actor{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if fifth, _ := connect(); kept(fifth) {
+		t.Error("no connection asks, and the new one was set to")
 	}
 
 	// An ended connection cannot be changed.
