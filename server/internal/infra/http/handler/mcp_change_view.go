@@ -35,7 +35,7 @@ const (
 type ChangeView struct {
 	// Act says what is done, one of changeActs.
 	Act string `json:"act"`
-	// Kind is the kind of record: finding, asset, task, scan and so on.
+	// Kind is the kind of record, one of changeKinds.
 	Kind string `json:"kind"`
 	// Count is how many records change. IDs are exactly these, at most 200:
 	// "See all" reads them with the person's own rights.
@@ -85,16 +85,17 @@ type ChangeItem struct {
 
 // ChangeRecord is one record of a change.
 type ChangeRecord struct {
-	ID       string        `json:"id"`
-	Name     string        `json:"name"`
-	Severity string        `json:"severity,omitempty"`
-	Fields   []ChangeField `json:"fields,omitempty"`
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Severity string `json:"severity,omitempty"`
+	// Fields are values of this record alone. Then every record of the change
+	// must be an example.
+	Fields []ChangeField `json:"fields,omitempty"`
 }
 
 // ChangeField is one value that is set.
 type ChangeField struct {
-	// Name is one of changeFields; Type says how a value is shown and edited:
-	// text, person, group, status, severity, date, tags, reason, choice.
+	// Name is one of changeFieldNames, Type one of changeFieldTypes.
 	Name string `json:"name"`
 	Type string `json:"type"`
 	// Old are the values there now, grouped: "4 with nobody, 1 with An".
@@ -139,7 +140,7 @@ const (
 // (TestChangeActsHaveWords); a card with another act cannot be confirmed.
 var changeActs = []string{
 	"finding.status", "finding.assign", "finding.tags", "finding.duplicate", "finding.reopen", "finding.dismiss", "finding.update",
-	"finding.create", "finding.delete", "finding.checker", "finding.undo", "finding.retest", "finding.import",
+	"finding.create", "finding.delete", "finding.reviewer", "finding.undo", "finding.retest", "finding.import",
 	"task.create", "task.update", "task.split", "task.merge", "task.campaign", "ticket.create",
 	"asset.update", "asset.not_ours", "asset.retire", "asset.merge", "asset.delete", "asset.import", "asset.discovered",
 	"scope.request", "plan.save", "threat.answer",
@@ -147,6 +148,28 @@ var changeActs = []string{
 	"pentest.retest", "pentest.checklist", "pentest.submit", "pentest.attach",
 	"report.create", "report.schedule", "export.create", "agent.work",
 }
+
+// changeFieldNames is every value a card can say is set.
+var changeFieldNames = []string{
+	"status", "severity", "assignee", "group", "reviewer", "tags", "duplicate_of", "reason", "due_date", "priority", "title", "description",
+	"asset", "owner", "criticality", "environment", "not_ours", "lifecycle", "merge_into",
+	"target", "targets", "profile", "schedule", "checks", "sensor", "campaign", "answer", "evidence", "file",
+	"format", "recipients", "every", "connection", "name", "note", "work", "until",
+}
+
+// changeKinds is every kind of record.
+var changeKinds = []string{
+	"finding", "task", "asset", "scan", "ticket", "request", "retest", "report", "schedule", "file", "plan", "answer", "check", "agent_run", "record",
+}
+
+// changeCounts is everything a card can count as left out or lost.
+var changeCounts = []string{
+	"not_found", "no_change", "not_allowed", "not_yours", "closed", "campaign", "too_many", "duplicate", "pending_request", "no_target",
+	"findings", "comments", "evidence", "history", "results", "assets", "tasks", "files", "schedules",
+}
+
+// changeFieldTypes say how a value is shown and corrected.
+var changeFieldTypes = []string{"text", "person", "group", "status", "severity", "date", "tags", "reason", "choice", "number"}
 
 // changeFollows is every consequence a card can name.
 var changeFollows = []string{"checks", "tickets", "automations", "scan", "notifies", "agent_budget"}
@@ -197,7 +220,7 @@ func (v ChangeView) check() error {
 	switch {
 	case !slices.Contains(changeActs, v.Act):
 		return bad("unknown act")
-	case v.Kind == "" || v.Count < 1:
+	case !slices.Contains(changeKinds, v.Kind) || v.Count < 1:
 		return bad("no records")
 	case v.Count > maxChangeRecords:
 		return bad(fmt.Sprintf("more than %d records", maxChangeRecords))
@@ -207,6 +230,8 @@ func (v ChangeView) check() error {
 		return bad("too many examples")
 	case v.Asks < 0 || v.Asks > v.Count:
 		return bad("the requests do not add up")
+	case v.Instead != "" && !slices.Contains(changeActs, v.Instead):
+		return bad("unknown act")
 	case v.Undo != undoYes && v.Undo != undoNo && (v.Undo != undoDays || v.UndoDays < 1):
 		return bad("nothing says whether it can be undone")
 	}
@@ -214,6 +239,29 @@ func (v ChangeView) check() error {
 		if !slices.Contains(changeFollows, f) {
 			return bad("unknown consequence")
 		}
+	}
+	for _, c := range slices.Concat(v.LeftOut, v.Lost) {
+		if !slices.Contains(changeCounts, c.What) || c.Count < 1 {
+			return bad("unknown count")
+		}
+	}
+	fields := slices.Clone(v.Fields)
+	for _, e := range v.Examples {
+		fields = append(fields, e.Fields...)
+	}
+	for _, f := range fields {
+		if !slices.Contains(changeFieldNames, f.Name) || !slices.Contains(changeFieldTypes, f.Type) {
+			return bad("unknown value " + f.Name)
+		}
+	}
+	// Everything must be readable by the person: the rest of the records from
+	// their list, or all of them as examples.
+	if v.Count > len(v.Examples) && len(v.IDs) == 0 && v.Filter == "" {
+		return bad("not every record can be opened")
+	}
+	// Values that differ from record to record are all on the card.
+	if v.Count > len(v.Examples) && slices.ContainsFunc(v.Examples, func(e ChangeRecord) bool { return len(e.Fields) > 0 }) {
+		return bad("the records get different values, and not all of them are shown")
 	}
 	return nil
 }

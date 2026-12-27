@@ -235,6 +235,7 @@ the device grant type.
 | `mcp:findings.comment` (write) | `findings:comment` | add a comment, confirmed per call (§10) |
 | `mcp:findings.propose` (write) | `findings:write`, `findings:request` | propose a false positive or an accepted risk (§10a) |
 | `mcp:work` (write) | `findings:comment`, `findings:fix_apply`, `findings:write`, `findings:request` | comment, report a fix, file and withdraw requests; when it has to ask: [ai-acts.md](../specs/ai-acts.md) |
+| `mcp:read`, `mcp:write` | what the person may read, or change, apart from administration, approvals and secrets | every other tool ([agent-tools.md](../specs/agent-tools.md)) |
 | `mcp:pentest.draft` (write) | `pentest:findings:write` | save a pentest finding as a draft (§10a) |
 
 On every request:

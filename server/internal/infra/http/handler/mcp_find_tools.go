@@ -92,13 +92,20 @@ func (h *MCPHandler) unwrapRunner(name string, args json.RawMessage) (string, js
 	t := h.toolNamed(a.Tool)
 	switch {
 	case t == nil || isFinderTool(a.Tool):
-		return bad("no tool of that name; ask find_tools for it")
+		return name, args, notRunnable()
 	case t.changes() && name == toolReadWith:
 		return bad(a.Tool + " changes something; run it with " + toolChangeWith)
 	case !t.changes() && name == toolChangeWith:
 		return bad(a.Tool + " only reads; run it with " + toolReadWith)
 	}
 	return a.Tool, a.Arguments, nil
+}
+
+// notRunnable is the one answer of a runner for a name that does not exist
+// and for a tool this connection may not run, so it tells nobody which.
+func notRunnable() *mcpError {
+	return &mcpError{Code: mcpErrPermissionDenied, Message: "this connection runs no tool of that name: it does not exist, a permission is missing, " +
+		"or the organization has it off or keeps it from AI. find_tools names the ones it runs."}
 }
 
 func isFinderTool(name string) bool {

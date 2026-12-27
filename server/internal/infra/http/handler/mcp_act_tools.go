@@ -245,16 +245,20 @@ func noticeCount(m *notificationdom.Message, key string) int {
 }
 
 // scopesToAskFor names the scopes that would let the caller use perm. For a
-// tool that changes something itself (write) it is the one that lets an
-// application work without asking each time; where the organization does not
-// offer that, and for every other tool, the narrower ones.
+// tool that changes something itself (write) it is the widest the
+// organization offers, so the person allows once; for every other tool, and
+// where neither is offered, the narrower ones.
 func scopesToAskFor(offered []string, perm string, write bool) []mcpoauth.Scope {
 	all := mcpoauth.ScopesFor(perm)
-	work := slices.Contains(all, mcpoauth.ScopeWork)
-	if write && work && (len(offered) == 0 || slices.Contains(offered, string(mcpoauth.ScopeWork))) {
-		return []mcpoauth.Scope{mcpoauth.ScopeWork}
+	wide := []mcpoauth.Scope{mcpoauth.ScopeWrite, mcpoauth.ScopeWork}
+	if write {
+		for _, s := range wide {
+			if slices.Contains(all, s) && (len(offered) == 0 || slices.Contains(offered, string(s))) {
+				return []mcpoauth.Scope{s}
+			}
+		}
 	}
-	narrow := slices.DeleteFunc(slices.Clone(all), func(s mcpoauth.Scope) bool { return s == mcpoauth.ScopeWork || s == mcpoauth.ScopeRead })
+	narrow := slices.DeleteFunc(slices.Clone(all), func(s mcpoauth.Scope) bool { return s == mcpoauth.ScopeRead || slices.Contains(wide, s) })
 	if len(narrow) == 0 {
 		return all // a kind of work that has no scope of its own
 	}

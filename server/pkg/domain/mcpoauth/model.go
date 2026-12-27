@@ -158,12 +158,12 @@ type Grant struct {
 
 // AsksFirst reports whether the application asks its person before a write
 // the organization would let it do at once. Until the person decides, only a
-// grant they allowed to work for them (ScopeWork) does not ask.
+// grant they allowed to work for them (ScopeWork, ScopeWrite) does not ask.
 func (g *Grant) AsksFirst() bool {
 	if g.AskFirst != nil {
 		return *g.AskFirst
 	}
-	return !slices.Contains(g.Scopes, ScopeWork)
+	return !slices.Contains(g.Scopes, ScopeWork) && !slices.Contains(g.Scopes, ScopeWrite)
 }
 
 // AccessTTL is the life of an access token of the grant: shorter when the

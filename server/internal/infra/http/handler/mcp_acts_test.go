@@ -38,12 +38,12 @@ func TestEveryChangeCanBeAsked(t *testing.T) {
 }
 
 func TestScopesToAskFor(t *testing.T) {
-	work, comment := mcpoauth.ScopeWork, mcpoauth.ScopeFindingsComment
+	wide, work, comment := mcpoauth.ScopeWrite, mcpoauth.ScopeWork, mcpoauth.ScopeFindingsComment
 	for name, c := range map[string]struct {
 		offered []string
 		want    mcpoauth.Scope
 	}{
-		"nothing chosen":         {nil, work},
+		"nothing chosen":         {nil, wide},
 		"offered":                {[]string{string(work)}, work},
 		"only the older offered": {[]string{string(comment)}, comment},
 	} {

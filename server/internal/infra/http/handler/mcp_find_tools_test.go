@@ -153,16 +153,24 @@ func TestRunners_AreTheNamedTool(t *testing.T) {
 	if len(repo.logs) != 2 || repo.logs[1].ResourceID() != "list_remediation_groups" {
 		t.Errorf("the audit entry does not name the tool: %+v", repo.logs)
 	}
+	refused, _ := guideCall(t, h, true, []string{"findings:read"}, toolReadWith, `{"tool":"no_such_tool"}`)
+	if !strings.Contains(refused, mcpErrPermissionDenied) {
+		t.Errorf("an unknown name: %s", refused)
+	}
 	for args, want := range map[string]string{
-		`{"tool":"list_campaigns"}`:                              mcpErrPermissionDenied,
+		`{"tool":"list_campaigns"}`:                              refused, // exists, not for this connection
+		`{"tool":"read_with"}`:                                   refused,
 		`{"tool":"withdraw_request","arguments":{}}`:             toolChangeWith,
-		`{"tool":"no_such_tool"}`:                                mcpErrInvalidArgument,
-		`{"tool":"read_with"}`:                                   mcpErrInvalidArgument,
 		`{"tool":"get_task","Tool":"withdraw_request"}`:          mcpErrInvalidArgument,
 		`{"tool":"list_remediation_groups","arguments":{"x":1}}`: mcpErrInvalidArgument,
 	} {
 		if text, isErr := guideCall(t, h, true, []string{"findings:read"}, toolReadWith, args); !isErr || !strings.Contains(text, want) {
 			t.Errorf("%s: %v %s, want %s", args, isErr, text, want)
+		}
+	}
+	for _, args := range []string{`{"tool":"withdraw_request","arguments":{}}`, `{"tool":"no_such_tool"}`} {
+		if text, _ := guideCall(t, h, true, []string{"findings:read"}, toolChangeWith, args); text != refused {
+			t.Errorf("%s: %s, want the one answer", args, text)
 		}
 	}
 	if text, isErr := guideCall(t, h, true, allToolPerms(h), toolChangeWith, `{"tool":"get_task","arguments":{}}`); !isErr || !strings.Contains(text, toolReadWith) {

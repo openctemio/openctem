@@ -87,13 +87,13 @@ func TestScopesFor(t *testing.T) {
 	if got := ScopesFor(string(permission.PentestRetestsRead)); !reflect.DeepEqual(got, []Scope{ScopePentestRead, ScopeRead}) {
 		t.Fatalf("ScopesFor(pentest retests) = %v", got)
 	}
-	if got := ScopesFor(string(permission.FindingsComment)); !reflect.DeepEqual(got, []Scope{ScopeFindingsComment, ScopeWork}) {
-		t.Fatalf("ScopesFor(findings:comment) = %v, want the comment and the work scope", got)
+	if got := ScopesFor(string(permission.FindingsComment)); !reflect.DeepEqual(got, []Scope{ScopeFindingsComment, ScopeWork, ScopeWrite}) {
+		t.Fatalf("ScopesFor(findings:comment) = %v, want the comment, the work and the write scope", got)
 	}
 	// findings:write comes only with the scopes that file and withdraw
 	// requests another person decides (mcp_registry_test pins the tools that
 	// need it). Severity and deleting come with "Work for you" alone.
-	requests := []Scope{ScopeFindingsPropose, ScopeWork}
+	requests := []Scope{ScopeFindingsPropose, ScopeWork, ScopeWrite}
 	if got := ScopesFor(string(permission.FindingsWrite)); !reflect.DeepEqual(got, requests) || !IsWrite(got[0]) || !IsWrite(got[1]) {
 		t.Fatalf("ScopesFor(findings:write) = %v, want %v", got, requests)
 	}
@@ -105,12 +105,12 @@ func TestScopesFor(t *testing.T) {
 	if got := Permissions([]Scope{ScopeFindingsPropose}); !reflect.DeepEqual(got, []string{"findings:request", "findings:write"}) {
 		t.Fatalf("the proposal scope stands for %v", got)
 	}
-	if got := ScopesFor(string(permission.PentestFindingsWrite)); !reflect.DeepEqual(got, []Scope{ScopePentestDraft, ScopeWork}) {
-		t.Fatalf("ScopesFor(pentest:findings:write) = %v, want the draft and the work scope", got)
+	if got := ScopesFor(string(permission.PentestFindingsWrite)); !reflect.DeepEqual(got, []Scope{ScopePentestDraft, ScopeWrite}) {
+		t.Fatalf("ScopesFor(pentest:findings:write) = %v, want the draft and the write scope", got)
 	}
 	for _, p := range []permission.Permission{permission.FindingsSeverity, permission.PentestFindingsDelete} {
-		if got := ScopesFor(string(p)); !reflect.DeepEqual(got, []Scope{ScopeWork}) {
-			t.Fatalf("ScopesFor(%s) = %v, want the work scope only", p, got)
+		if got := ScopesFor(string(p)); !reflect.DeepEqual(got, []Scope{ScopeWrite}) {
+			t.Fatalf("ScopesFor(%s) = %v, want the write scope only", p, got)
 		}
 	}
 }

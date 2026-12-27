@@ -1,6 +1,7 @@
 package mcpoauth
 
 import (
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -14,7 +15,7 @@ import (
 func TestWideScopesFollowTheKindsOfWork(t *testing.T) {
 	for _, p := range permission.AllPermissions() {
 		read := slices.Contains(catalog[ScopeRead].perms, p)
-		work := slices.Contains(catalog[ScopeWork].perms, p)
+		work := slices.Contains(catalog[ScopeWrite].perms, p)
 		if read && work {
 			t.Errorf("%s is carried by both", p)
 		}
@@ -40,5 +41,34 @@ func TestOnlyTheseAreCarriedForANarrowerAct(t *testing.T) {
 	slices.Sort(got)
 	if want := []string{"attack_surface:scope:write", "findings:credentials:read", "findings:verify"}; !slices.Equal(got, want) {
 		t.Errorf("carried for a narrower act: %v, want %v", got, want)
+	}
+}
+
+// The two wide scopes carry exactly the permissions of
+// testdata/carried.txt. A role that gets another permission, or a permission
+// moved to another kind of work, widens nothing until its line is added here
+// and read by a reviewer.
+func TestWideScopesArePinned(t *testing.T) {
+	raw, err := os.ReadFile("testdata/carried.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]bool{}
+	for _, line := range strings.Split(string(raw), "\n") {
+		if line != "" && !strings.HasPrefix(line, "#") {
+			want[line] = true
+		}
+	}
+	for _, s := range []Scope{ScopeRead, ScopeWrite} {
+		for _, p := range catalog[s].perms {
+			if line := string(s) + " " + string(p); !want[line] {
+				t.Errorf("%s carries %s: add the line `%s` to testdata/carried.txt after a review", s, p, line)
+			} else {
+				delete(want, line)
+			}
+		}
+	}
+	for line := range want {
+		t.Errorf("testdata/carried.txt says %q, and no scope carries it", line)
 	}
 }

@@ -56,14 +56,18 @@ const (
 	// second list: it follows their role. Administration and secrets are left
 	// out (aiact.Carried).
 	ScopeRead Scope = "mcp:read"
-	// ScopeWork lets an application work for the person: whatever they may
-	// change, apart from administration, approvals and secrets. Whether an act
-	// runs at once or the person confirms it first is decided for each act
-	// (aiact.Decide, docs/specs/ai-acts.md); scans, many at once, deleting and
-	// sending data out always ask.
-	// Its own scope: a connection made before it goes on asking until its
-	// person allows it once.
+	// ScopeWork lets an application comment, report a fix, file and withdraw
+	// their requests without asking each time. The organization decides which
+	// of these still ask (docs/specs/ai-acts.md). A connection made before it
+	// goes on asking until its person allows it once.
 	ScopeWork Scope = "mcp:work"
+	// ScopeWrite lets an application work for the person: whatever they may
+	// change, apart from administration, approvals and secrets
+	// (testdata/carried.txt pins the list). Whether an act runs at once or the
+	// person confirms it first is decided for each act (aiact); scans, many at
+	// once, deleting and sending data out always ask. Its own scope, so what a
+	// person allowed under a narrower one never grows by itself.
+	ScopeWrite Scope = "mcp:write"
 )
 
 // scopeInfo describes one scope.
@@ -117,8 +121,13 @@ var catalog = map[Scope]scopeInfo{ //nolint:gochecknoglobals // fixed scope tabl
 		write: true,
 	},
 	ScopeWork: {
+		perms: []permission.Permission{permission.FindingsComment, permission.FindingsFixApply, permission.FindingsRequest, permission.FindingsWrite},
+		title: "Comment, report fixes, file and withdraw your requests",
+		write: true,
+	},
+	ScopeWrite: {
 		perms: carried(false),
-		title: "Work for you: what you may change yourself. Anything hard to take back waits for you to confirm it",
+		title: "Work for you: whatever you may change yourself. Deleting, scanning, sending data out and changing many at once always wait for you",
 		write: true,
 	},
 	ScopeScopeRead: {

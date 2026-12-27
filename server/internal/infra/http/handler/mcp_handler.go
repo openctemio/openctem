@@ -491,6 +491,7 @@ func (h *MCPHandler) handleToolsCall(w http.ResponseWriter, r *http.Request, req
 		h.writeResult(w, req.ID, toolErrorResult(*terr))
 		return
 	}
+	runner := p.Name != name
 	p.Name, p.Arguments = name, args
 	tool := h.toolNamed(p.Name)
 	if tool == nil {
@@ -508,7 +509,15 @@ func (h *MCPHandler) handleToolsCall(w http.ResponseWriter, r *http.Request, req
 		if terr.Code == mcpErrPermissionDenied && h.writeScopeChallenge(w, r, req.ID, tool.Write, slices.Concat(tool.perms(), tool.Also)...) {
 			return
 		}
+		if runner {
+			terr = notRunnable()
+		}
 		h.writeResult(w, req.ID, toolErrorResult(*terr))
+		return
+	}
+	if runner && !h.offered(ctx, tenantID, tool) {
+		h.auditToolCall(r, tenantID, tool, p.Arguments, auditdom.ResultDenied, true, 0)
+		h.writeResult(w, req.ID, toolErrorResult(*notRunnable()))
 		return
 	}
 

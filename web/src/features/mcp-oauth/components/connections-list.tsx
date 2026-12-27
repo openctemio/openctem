@@ -41,7 +41,7 @@ interface ConnectionsListProps {
 }
 
 const canComment = (c: McpConnection) =>
-  c.scopes.some((s) => s === 'mcp:work' || s === 'mcp:findings.comment')
+  c.scopes.some((s) => s === 'mcp:write' || s === 'mcp:work' || s === 'mcp:findings.comment')
 
 /** Rows shown at first, and added by each "Show more". */
 const STEP = 20

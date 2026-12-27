@@ -65,7 +65,15 @@ Every tool requires a permission matched against the credential's scopes and
 is listed only to credentials that hold it. Every tool carries annotations:
 read tools `readOnlyHint: true, idempotentHint: true`, the write tool and the
 two proposal tools both `false` (they file a request or save a draft, and a
-second call does it again); all `destructiveHint: false, openWorldHint: false`.
+second call does it again); all `openWorldHint: false`, and `destructiveHint: false`
+except `change_with`, which can stand for a tool that deletes.
+
+`tools/list` holds the tools of a normal day, at most 20. The others are in the
+table too: `find_tools` brings them for a job described in English or Vietnamese,
+and `read_with` (reads) or `change_with` (changes) runs them. A runner is replaced by
+the named tool before any check, so permission, confirmation and audit entry are that
+tool's own ([agent-tools.md](../specs/agent-tools.md)). `mcp_tool_words.go` says
+which of the older tools are listed; a newer one says it in `mcpTool.Found`.
 
 | Tool | Permission | Returns |
 |---|---|---|
@@ -99,6 +107,8 @@ second call does it again); all `destructiveHint: false, openWorldHint: false`.
 | `draft_pentest_finding` (proposal) | `pentest:findings:write` | a pentest finding saved as a draft in a campaign the person may add to; another campaign member confirms it ([RFC-062 §10a](../rfcs/RFC-062-mcp-authorization.md)) |
 | `get_guide` (`name`) | none | the guides (the skills below), or one whole guide; text built into the server, the same for every organization |
 | `about_connection` | none | the organization's and the person's name, how the connection signed in, whose data it reads ([fields](#what-the-connection-sees)), the server version; no e-mail address, no ids, never another organization |
+| `find_tools` | none | up to five tools for a job, best first, with their arguments and the runner; only tools this connection can run now |
+| `read_with`, `change_with` | those of the named tool | the answer of the named tool |
 | `propose_finding_status` (proposal) | `findings:write` or `findings:request` | a false-positive or accepted-risk request in the person's name, which another person decides ([RFC-062 §10a](../rfcs/RFC-062-mcp-authorization.md)) |
 
 Tools that took `id` take `campaign_id` or `finding_id` like the others; `id`
@@ -395,7 +405,8 @@ also a field with the same name, is cut and cleaned as before.
 ## Security model (the key invariants)
 
 - **MCP requests, never decides**: no tool approves, rejects, accepts a risk,
-  approves a false positive, deletes, launches a scan or changes an integration.
+  approves a false positive or changes an integration, and deleting, scanning,
+  sending data out and changing many always wait for the person on our page.
   A write tool adds a comment, reports a fix the person confirmed (the finding
   stays open until it is checked) or files a request that another person decides
   in the web console (four-eyes stays there). Tests keep this true: the set of write tools
