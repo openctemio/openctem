@@ -549,6 +549,28 @@ func TestQueueWorker_AutomaticWorkCountsByItsPerson(t *testing.T) {
 	})
 }
 
+// The owner of an automation has to pass both: the rights on the finding, and the
+// list of who can use AI. Without the rights the run ends, with or without AI; a
+// person who also waits for it keeps it, and it counts by them.
+func TestQueueWorker_AutomationOwnerWithoutRights(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newWorkerRig(t, &smallModel{size: 2, takes: time.Second})
+		owner, noAI := shared.NewID(), shared.NewID()
+		r.rights.gone = map[shared.ID]bool{owner: true}
+		r.rights.noAI = map[shared.ID]bool{noAI: true}
+		alone, waitedFor := r.press(aitriagedom.LaneAutomatic), r.press(aitriagedom.LaneAutomatic, noAI)
+		alone.Responsible, waitedFor.Responsible = owner, owner
+		w := r.replica(t.Context())
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		require.Equal(t, FailRequesterGone, alone.row.ErrorMessage())
+		require.Equal(t, aitriagedom.TriageStatusPending, waitedFor.row.Status())
+		require.Equal(t, aitriagedom.WaitNoAIAccess, waitedFor.reasons[len(waitedFor.reasons)-1])
+		require.Zero(t, r.model.calls.Load(), "the owner's AI does not stand in for their rights")
+		w.Stop()
+	})
+}
+
 // Rights lost while the model answers: a request is filed only when one of the
 // people who asked still has them.
 func TestQueueWorker_RightsWhenTheResultIsUsed(t *testing.T) {
