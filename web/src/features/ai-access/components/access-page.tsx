@@ -85,7 +85,8 @@ export function AIAccessPage() {
   const filtered = !!(list.q.trim() || list.filters.kind || list.filters.role)
   const nobody = !!data && total === 0 && !filtered
   const recent = useRecentAIUsers(nobody && canChange)
-  const usedLately = recent.data?.data.length ?? 0
+  // Only for who may choose them.
+  const usedLately = canChange ? (recent.data?.data.length ?? 0) : 0
 
   const apply = async (body: AccessChange, undo?: AccessChange) => {
     setBusy(true)

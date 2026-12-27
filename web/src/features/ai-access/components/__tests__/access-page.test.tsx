@@ -196,6 +196,19 @@ describe('who can use AI', () => {
     expect(failure.mock.calls[0][0]).toMatch(/nothing was changed/)
   })
 
+  it('who may only read is not offered the people who used AI lately', async () => {
+    mayChange = false
+    list([])
+    recent = [{ id: 'a', name: 'Person a', email: 'a@example.com' }]
+    show()
+    expect(
+      await screen.findByText('Nobody can use AI yet, owners and administrators included')
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Choose from these people' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Add people or groups' })).toBeNull()
+    expect(get.mock.calls.some(([url]) => String(url).includes('/recent-users'))).toBe(false)
+  })
+
   it('who may only read changes nothing', async () => {
     mayChange = false
     list([person('p')])
