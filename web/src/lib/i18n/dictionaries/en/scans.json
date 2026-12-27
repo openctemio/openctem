@@ -1934,6 +1934,7 @@
   "scans.lookup.from": "From",
   "scans.lookup.hostCount": "{count, plural, one {# host} other {# hosts}}",
   "scans.lookup.incomplete": "This time holds too many tasks to check them all. Choose a shorter time.",
+  "scans.lookup.lead": "Find which scan sent the traffic",
   "scans.lookup.likely": "Probably us",
   "scans.lookup.likelyWhy": "A scan job for this host ran at that time. No connection was recorded.",
   "scans.lookup.limited": "This host, or tasks about findings, may be outside your access.",

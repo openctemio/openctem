@@ -65,8 +65,9 @@ export interface SectionProps {
    * The page frame around this section's list: it gets the section's header
    * actions (its Create button) and its content, so the page keeps one header
    * and one set of tabs while each section keeps its own dialogs and state.
+   * `count`: how many rows the section holds, once known, for the page's lead.
    */
-  frame: (actions: ReactNode, content: ReactNode, readOnly: boolean) => ReactNode
+  frame: (actions: ReactNode, content: ReactNode, readOnly: boolean, count?: number) => ReactNode
 }
 
 /**

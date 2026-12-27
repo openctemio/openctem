@@ -1,5 +1,6 @@
 'use client'
 
+import { useCallback, useState } from 'react'
 import dynamic from 'next/dynamic'
 
 import { useIsMobile } from '@/hooks/use-mobile'
@@ -24,11 +25,14 @@ export function AssistantCorner() {
   const { available, open } = useAssistant()
   const phone = useIsMobile()
   const opened = useOpenedOnce(open)
+  // The button makes way once the window is there, not while it downloads.
+  const [ready, setReady] = useState(false)
+  const onReady = useCallback(() => setReady(true), [])
   if (!available) return null
   return (
     <>
-      <AskButton hidden={open && !phone} />
-      {opened && <AssistantSurface />}
+      <AskButton hidden={open && ready && !phone} />
+      {opened && <AssistantSurface onReady={onReady} />}
     </>
   )
 }
