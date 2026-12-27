@@ -194,6 +194,7 @@ copy of the table (`merge=union` in `.gitattributes`).
 | `78-ai-work-start.spec.ts` | AI work from the browser: choose findings, set the limit on the estimate screen, start the trial |
 | `80-assistant-motion.spec.ts` | How the assistant's window opens and closes, frame by frame, at 1440px and 390px, in English and Vietnamese |
 | `81-popup-motion.spec.ts` | Time and curve of every kind of popup and its backdrop, no tooltip after closing, reduced motion, a sheet under the finger |
+| `82-filter-sheet-once.spec.ts` | The Filters sheet of every list on a phone shows each filter once, in English and Vietnamese |
 
 <!-- prettier-ignore-end -->
 
