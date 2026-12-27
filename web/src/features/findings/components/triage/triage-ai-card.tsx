@@ -92,7 +92,7 @@ export function TriageAiCard({
         </p>
       )}
       <AnswerNotes result={data} />
-      {latest && <AnswerStands findingId={findingId} answerId={data.id} result={latest} />}
+      {latest && <AnswerStands findingId={findingId} answer={data} result={latest} />}
       {suggestsFp && (
         <div className="flex flex-wrap items-center gap-2">
           <Button
