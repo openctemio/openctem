@@ -16,6 +16,7 @@
 import useSWR from 'swr'
 import useSWRMutation from 'swr/mutation'
 import { get, post, del } from '@/lib/api/client'
+import { useRegisterPages } from '@/lib/api/use-register-pages'
 
 const BASE = '/api/v1/threat-actors'
 
@@ -88,37 +89,9 @@ export interface CreateThreatActorInput {
   tags?: string[]
 }
 
-/** pagination.NewResult shape from the API. */
-export interface PaginatedResult<T> {
-  data: T[]
-  total: number
-  page: number
-  per_page: number
-  total_pages: number
-}
-
-export interface ThreatActorFilters {
-  page?: number
-  per_page?: number
-  /** Backend actor_type filter (query param `type`). */
-  type?: ActorType
-  search?: string
-}
-
-function buildListUrl(filters?: ThreatActorFilters): string {
-  const params = new URLSearchParams()
-  params.set('per_page', String(filters?.per_page ?? 100))
-  if (filters?.page) params.set('page', String(filters.page))
-  if (filters?.type) params.set('type', filters.type)
-  if (filters?.search) params.set('search', filters.search)
-  return `${BASE}?${params.toString()}`
-}
-
-/** List threat actors for the current tenant. */
-export function useThreatActors(filters?: ThreatActorFilters) {
-  return useSWR<PaginatedResult<ThreatActor>>(buildListUrl(filters), get, {
-    revalidateOnFocus: false,
-  })
+/** Every threat actor of the current organization, read page by page (skips when not enabled). */
+export function useThreatActors(enabled: boolean) {
+  return useRegisterPages<ThreatActor>(enabled ? `${BASE}?per_page=100` : null)
 }
 
 /** Fetch a single threat actor by id (skips when id is null). */

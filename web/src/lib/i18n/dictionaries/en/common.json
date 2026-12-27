@@ -398,6 +398,7 @@
   "common.proofMethods.state.unavailable": "Not available",
   "common.rateLimited": "Too many requests. Try again in a minute.",
   "common.refresh": "Refresh",
+  "common.registerCap": "The list stops at {shown} of {total}.",
   "common.remove": "Remove",
   "common.removeImage": "Remove image",
   "common.removeNamed": "Remove {name}",

@@ -79,7 +79,7 @@ func (r *ComplianceAssessmentRepository) ListByFramework(ctx context.Context, te
 	}
 
 	query := `SELECT ` + assessmentColumns + ` FROM compliance_assessments` + where +
-		fmt.Sprintf(` ORDER BY created_at ASC LIMIT $%d OFFSET $%d`, len(args)+1, len(args)+2)
+		fmt.Sprintf(` ORDER BY created_at ASC, id LIMIT $%d OFFSET $%d`, len(args)+1, len(args)+2)
 	args = append(args, page.Limit(), page.Offset())
 
 	rows, err := r.db.QueryContext(ctx, query, args...)

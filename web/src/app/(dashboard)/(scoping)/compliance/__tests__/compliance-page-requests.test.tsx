@@ -1,6 +1,6 @@
 /**
- * The compliance page loads a framework's controls and assessments (two
- * 200-row lists) only on the Controls tab. The Frameworks tab, the default,
+ * The compliance page loads a framework's controls and assessments
+ * only on the Controls tab. The Frameworks tab, the default,
  * shows each framework's own stats and does not need them.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -45,6 +45,7 @@ vi.mock('@/features/compliance/api/use-compliance-api', () => ({
   useComplianceStats: () => ({
     data: { total_frameworks: 1, total_controls: 3, overdue_controls: 0 },
   }),
+  assessmentsKey: (id: string) => id,
   FRAMEWORKS_KEY: '/api/v1/compliance/frameworks?per_page=50&include=stats',
   useFrameworkControls: (...args: unknown[]) => useFrameworkControls(...args),
   useAssessments: (...args: unknown[]) => useAssessments(...args),
@@ -95,15 +96,15 @@ describe('compliance page requests', () => {
   it('the Controls tab loads the first framework when none is selected', () => {
     window.history.replaceState(null, '', '/compliance?tab=controls')
     render(<CompliancePage />)
-    expect(useFrameworkControls).toHaveBeenLastCalledWith('fw1', 1, 200)
-    expect(useAssessments).toHaveBeenLastCalledWith('fw1', 1, 200)
+    expect(useFrameworkControls).toHaveBeenLastCalledWith('fw1')
+    expect(useAssessments).toHaveBeenLastCalledWith('fw1')
   })
 
   it('the Controls tab loads the selected framework', () => {
     window.history.replaceState(null, '', '/compliance?tab=controls&framework=fw9')
     render(<CompliancePage />)
-    expect(useFrameworkControls).toHaveBeenLastCalledWith('fw9', 1, 200)
-    expect(useAssessments).toHaveBeenLastCalledWith('fw9', 1, 200)
+    expect(useFrameworkControls).toHaveBeenLastCalledWith('fw9')
+    expect(useAssessments).toHaveBeenLastCalledWith('fw9')
   })
 
   it('a framework with some controls assessed counts the rest as missing, so the card matches the list', () => {
