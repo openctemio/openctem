@@ -34,7 +34,7 @@ import (
 
 // AssistantAnswers answers questions (*assistant.Service).
 type AssistantAnswers interface {
-	Status(ctx context.Context, tenantID string) (assistantapp.Status, error)
+	Status(ctx context.Context, c assistantapp.Caller) (assistantapp.Status, error)
 	StartConversation(ctx context.Context, c assistantapp.Caller, question string) (*assistantdom.Conversation, error)
 	Conversation(ctx context.Context, c assistantapp.Caller, id string, sess assistantapp.Session) (assistantapp.ConversationView, error)
 	Begin(ctx context.Context, in assistantapp.AskInput, sess assistantapp.Session) (*assistantapp.Run, error)
