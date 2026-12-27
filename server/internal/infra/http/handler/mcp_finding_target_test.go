@@ -95,6 +95,23 @@ func TestMCP_FindingTarget(t *testing.T) {
 	})
 }
 
+// The target belongs to the finding, not to a part: it is there with every
+// part asked for as without any.
+func TestMCP_FindingTargetWithParts(t *testing.T) {
+	f := findingForTarget(t, vulnerability.FindingSourceDAST, "https://shop.example.com/login", 0, vulnerability.NetworkLocation{})
+	alone := findingAnswer(t, f, assetdom.AssetTypeDomain, "shop.example.com")
+	with := findingAnswer(t, f, assetdom.AssetTypeDomain, "shop.example.com", findingParts...)
+	parts, _ := with["parts"].(map[string]any)
+	if alone["parts"] != nil || len(parts) != len(findingParts) {
+		t.Fatalf("parts: %v without, %v with", alone["parts"], with["parts"])
+	}
+	for _, got := range []map[string]any{alone, with} {
+		if got["target"] != "https://shop.example.com/login" || got["target_protocol"] != "https" || got["display_title"] != alone["display_title"] {
+			t.Errorf("got %v, %v, %v", got["target"], got["target_protocol"], got["display_title"])
+		}
+	}
+}
+
 func findingForTarget(t *testing.T, source vulnerability.FindingSource, at string, line int, n vulnerability.NetworkLocation) *vulnerability.Finding {
 	t.Helper()
 	f, err := vulnerability.NewFinding(shared.NewID(), shared.NewID(), source, "scanner", vulnerability.SeverityHigh, "Weak setting")
@@ -108,7 +125,7 @@ func findingForTarget(t *testing.T, source vulnerability.FindingSource, at strin
 }
 
 // findingAnswer is the untrusted_data of get_finding for f on an asset.
-func findingAnswer(t *testing.T, f *vulnerability.Finding, kind assetdom.AssetType, name string) map[string]any {
+func findingAnswer(t *testing.T, f *vulnerability.Finding, kind assetdom.AssetType, name string, include ...string) map[string]any {
 	t.Helper()
 	inventory := &oneAsset{}
 	if name != "" {
@@ -120,7 +137,11 @@ func findingAnswer(t *testing.T, f *vulnerability.Finding, kind assetdom.AssetTy
 	}
 	h := newTestMCP(&fakeFindingReader{finding: f})
 	h.assets = inventory
-	out, err := h.toolGetFinding(context.Background(), f.TenantID().String(), json.RawMessage(`{"finding_id":"`+f.ID().String()+`"}`))
+	args, err := json.Marshal(map[string]any{"finding_id": f.ID().String(), "include": include})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := h.toolGetFinding(context.Background(), f.TenantID().String(), args)
 	if err != nil {
 		t.Fatal(err)
 	}
