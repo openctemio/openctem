@@ -145,8 +145,9 @@ export function GuidedSteps({ children, className }: { children: ReactNode; clas
 export function useOpenStep(done: boolean[]) {
   const first = done.indexOf(false) + 1
   const [picked, setPicked] = useState<{ step: number; first: number } | null>(null)
-  // A step that got done since the person chose hands the lead back.
-  const current = picked && picked.first === first ? picked.step : first
+  // A step that got done since the person chose hands the lead back. After the
+  // last one there is no lead: what they opened, with its result, stays open.
+  const current = picked && (picked.first === first || first === 0) ? picked.step : first
   return {
     current,
     stepProps: (n: number) => ({

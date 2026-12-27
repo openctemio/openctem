@@ -48,6 +48,16 @@ describe('GuidedStep', () => {
     expect(screen.getAllByRole('heading')).toHaveLength(4)
   })
 
+  it('keeps the step the person opened when that makes everything done', async () => {
+    const user = userEvent.setup()
+    const { rerender } = render(<Steps done={[true, false, false]} />)
+    await user.click(screen.getByRole('button', { name: /Step 3/ }))
+    rerender(<Steps done={[true, true, true]} />)
+    expect(open()).toBe('Step 3')
+    await user.click(screen.getByRole('button', { name: /Step 3/ }))
+    expect(screen.queryAllByRole('button', { expanded: true })).toHaveLength(0)
+  })
+
   it('goes where the person goes, and on when a step gets done', async () => {
     const user = userEvent.setup()
     const { rerender } = render(<Steps done={[false, false, false]} />)
