@@ -115,6 +115,10 @@ const REVIEWED = new Set([
   'features/ai-checks/components/results-page.tsx|QueueCard|href={groupHref(id, g.key)}',
   'features/ai-checks/components/results-page.tsx|Link|href={seriousHref(id)}',
   'features/ai-checks/components/group-page.tsx|Link|href={seriousHref(id)}',
+  // hrefOf() is /findings/ with the id encoded.
+  'features/ai-checks/components/questions-table.tsx|Link|href={hrefOf(row.original)}',
+  'features/ai-checks/components/questions-table.tsx|Link|href={hrefOf(q)}',
+  'features/ai-checks/components/questions-table.tsx|QueueCard|href={hrefOf(q)}',
   // href is one of the two literals of PLACE; findingHref() is /findings/ with the id encoded.
   'features/ai-checks/components/no-false-positive.tsx|Link|href={href}',
   'features/ai-checks/components/unanswered-page.tsx|Link|href={findingHref(item)}',

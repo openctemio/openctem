@@ -2,6 +2,7 @@
   "errors.AGENT_NOT_CONNECTED": "This AI agent is not connected. Sign in from it again.",
   "errors.AGENT_WORK_LIMIT": "This AI agent has too much open work. Stop some of it, or wait until it is done.",
   "errors.AGENT_WORK_OFF": "Your organization gives no work to this AI application.",
+  "errors.AI_ANSWER_REPLACED": "There is a newer answer. Look at that one.",
   "errors.AI_CHECK_NOT_AVAILABLE": "AI triage is not set up or is turned off for this organization, so a check could not ask anything.",
   "errors.AI_CHECK_SETTINGS_CHANGED": "The AI settings have changed. The estimate is made again, look at it before you start.",
   "errors.APPROVAL_REQUIRED": "This change needs an approver. Submit a request instead.",

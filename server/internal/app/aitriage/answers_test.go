@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -266,4 +267,22 @@ func TestAudit_NamesWhoAsked(t *testing.T) {
 	ctx := context.Background()
 	require.Equal(t, map[string]any{"a": 1, "given_by": first.String()}, h.svc.withGiver(ctx, h.tenantID.String(), r.JobID, map[string]any{"a": 1}))
 	require.Equal(t, map[string]any{}, h.svc.withGiver(ctx, h.tenantID.String(), shared.NewID().String(), map[string]any{}))
+}
+
+// A list shows one line of an answer, whatever the model wrote.
+func TestInOneLine(t *testing.T) {
+	long := strings.Repeat("ơ", maxReasonLine+50)
+	for name, c := range map[string]struct{ written, verdict, reason string }{
+		"none":           {"", "", ""},
+		"not readable":   {`{"verdict":`, "", ""},
+		"no reason":      {`{"verdict":"cannot_tell","why":"no_evidence"}`, "cannot_tell", ""},
+		"first of many":  {`{"verdict":"real","reasons":[{"text":" \n "},{"text":"open\n\tto  all"},{"text":"b"}]}`, "real", "open to all"},
+		"cut on letters": {`{"verdict":"real","reasons":[{"text":"` + long + `"}]}`, "real", strings.Repeat("ơ", maxReasonLine-1) + "…"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			verdict, reason := inOneLine(c.written)
+			require.Equal(t, c.verdict, verdict)
+			require.Equal(t, c.reason, reason)
+		})
+	}
 }
