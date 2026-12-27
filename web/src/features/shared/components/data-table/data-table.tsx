@@ -295,6 +295,12 @@ interface DataTableProps<TData, TValue> {
    */
   beforeRows?: React.ReactNode
   /**
+   * The list's headline figures (`MetricStrip`): under the search row, so
+   * that row stands at one height on every page of a family whether or not
+   * the page has figures. On a phone they follow the list.
+   */
+  figures?: React.ReactNode
+  /**
    * Keep the selection checkbox and the row's identifying columns
    * (`meta.pin: 'start'`, else the first data column) in view while the
    * table scrolls sideways, so a row can be identified at any scroll
@@ -1374,6 +1380,7 @@ export function DataTable<TData, TValue>({
   toolbarEnd,
   toolbarBelow,
   beforeRows,
+  figures,
   stickyFirstColumn = true,
   pinActions = false,
   resetSelectionKey,
@@ -2549,11 +2556,20 @@ export function DataTable<TData, TValue>({
         />
       )}
 
+      {figures != null && figures !== false && (
+        <div
+          data-slot="table-figures"
+          className="flex flex-col gap-4 empty:hidden max-md:order-last"
+        >
+          {figures}
+        </div>
+      )}
+
       {beforeRows != null && beforeRows !== false && (
         // No box while the block renders nothing (Compliance with no
         // benchmark): the frame is a flex column with a gap, and an empty
         // child would still take a gap and push the rows 16px down.
-        <div data-slot="table-before-rows" className="empty:hidden">
+        <div data-slot="table-before-rows" className="flex flex-col gap-4 empty:hidden">
           {beforeRows}
         </div>
       )}
