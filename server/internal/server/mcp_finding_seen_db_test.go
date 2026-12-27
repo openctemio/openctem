@@ -147,8 +147,9 @@ func TestFindingsWithScope_ASetSeesWhatOneReadSees(t *testing.T) {
 // and a fragment. A new tool is in it by being registered.
 func TestMCP_AnAddressFollowsTheSwitchInEveryAnswer(t *testing.T) {
 	r := newMCPRequestRig(t)
-	p := r.person(r.tenantA, r.slugA, "member", mcpoauth.ScopeFindingsRead, mcpoauth.ScopeAssetsRead, mcpoauth.ScopePathsRead,
-		mcpoauth.ScopeComplianceRead, mcpoauth.ScopePentestRead, mcpoauth.ScopeScopeRead, mcpoauth.ScopeTasksRead)
+	scopes := []mcpoauth.Scope{mcpoauth.ScopeFindingsRead, mcpoauth.ScopeAssetsRead, mcpoauth.ScopePathsRead,
+		mcpoauth.ScopeComplianceRead, mcpoauth.ScopePentestRead, mcpoauth.ScopeScopeRead, mcpoauth.ScopeTasksRead}
+	p := r.person(r.tenantA, r.slugA, "member", scopes...)
 	const address = "https://webuser:pw77horse@shop.example.com/cart?view=zq81value#frag9top"
 	r.exec(`UPDATE findings SET source = 'dast', severity = 'critical', file_path = $2::text, title = 'Open cart at ' || $2::text, message = 'Open cart at ' || $2::text,
 		assigned_to = $3 WHERE id = $1`, r.findingIn, address, p.id.String())
@@ -191,6 +192,9 @@ func TestMCP_AnAddressFollowsTheSwitchInEveryAnswer(t *testing.T) {
 			}
 			for _, args := range calls {
 				_, out := r.appCall(p, tool.Name, args)
+				if strings.Contains(out, "RATE_LIMIT_EXCEEDED") {
+					t.Fatalf("%s, %s: over the limit of calls, nothing was looked at", when, tool.Name)
+				}
 				for _, s := range never {
 					if strings.Contains(out, s) {
 						t.Errorf("%s, %s %v: %s is in the answer: %.1500s", when, tool.Name, args, s, out)
@@ -207,6 +211,7 @@ func TestMCP_AnAddressFollowsTheSwitchInEveryAnswer(t *testing.T) {
 		return withValue
 	}
 	walk("off", "webuser", "pw77horse", "zq81value", "frag9top")
+	p.app = r.connect(r.tenantA, p.id, scopes...) // each connection has its own limit of calls
 	r.allowDetails(r.tenantA, p)
 	whole := walk("on", "webuser", "pw77horse")
 	for _, tool := range []string{"get_finding", "list_findings", "get_asset", "my_work"} {

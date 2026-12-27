@@ -14,7 +14,7 @@ import (
 )
 
 var _ = registerMCPArea(mcpArea{
-	twins: map[string]mcpTwin{"list_saved_views": {routes: []string{"GET /api/v1/views"}}},
+	twins: map[string]mcpTwin{"list_saved_views": {routes: []string{"GET /api/v1/views"}, onePage: "the Findings page"}},
 	questions: []findQuestion{
 		{"show my saved views", "list_saved_views"},
 		{"which saved filter do I have", "list_saved_views"},

@@ -33,6 +33,9 @@ type mcpTwin struct {
 	// permission and module of its own route and is refused alone. partial
 	// lists the permissions its parts check, beside the ones that open it.
 	byPart bool
+	// onePage says which page a tool serves of a route that serves many, each
+	// with a permission of its own: the tool asks for that page's.
+	onePage string
 	// everyone says why a tool or prompt asks for no permission: it returns
 	// nothing of the organization that its own connection does not know.
 	everyone string
@@ -271,7 +274,7 @@ func checkTwin(t *testing.T, what, perm, module string, twin mcpTwin, gates map[
 		}
 		for _, p := range group {
 			// Whoever the route lets in, the tool lets in.
-			if !has[p] && twin.notRequired[p] == "" {
+			if !has[p] && twin.notRequired[p] == "" && twin.onePage == "" {
 				t.Errorf("%s refuses %s, which its REST routes %v accept", what, p, twin.routes)
 			}
 			inGroup[p] = true
