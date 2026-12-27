@@ -1,6 +1,6 @@
 # Connect your AI over MCP
 
-Open **Settings, AI assistants (MCP)**, tab **Connect**, and answer one question: where does your AI run? The page then shows
+Open **Settings, Outside AI apps (MCP)**, tab **Connect**, and answer one question: where does your AI run? The page then shows
 only the steps of that answer, with the address of your installation filled in. This page holds the same steps.
 
 The address is always `https://<your installation>/api/v1/mcp`, with the whole path. The AI works as the person who connects

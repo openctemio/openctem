@@ -86,7 +86,8 @@ func (r *DataFlowRepository) GetDataFlowsWithLocations(ctx context.Context, tena
 }
 
 // ReplaceDataFlows stores each trace on the tenant's finding with its
-// fingerprint when the stored trace hash differs. One read resolves the
+// fingerprint when the stored trace hash differs; a trace that is the same gets the
+// commit it was reported for now. One read resolves the
 // findings and their stored hashes; each changed finding is then replaced in
 // its own transaction, serialized per finding, so a concurrent ingest of the
 // same finding never leaves two traces or half of one.
@@ -103,6 +104,9 @@ func (r *DataFlowRepository) ReplaceDataFlows(ctx context.Context, tenantID shar
 		return 0, err
 	}
 
+	if err := r.moveTraces(ctx, tenantID, traces, byFP); err != nil {
+		return 0, err
+	}
 	replaced := 0
 	for _, t := range traces {
 		s, ok := byFP[t.Fingerprint]
@@ -121,17 +125,51 @@ func (r *DataFlowRepository) ReplaceDataFlows(ctx context.Context, tenantID shar
 }
 
 type storedTrace struct {
-	id   string
-	hash string
+	id     string
+	hash   string
+	commit string
+}
+
+// moveTraces gives each unchanged trace the commit it is reported for now, in one
+// statement. A report without a commit changes nothing. The hash is compared again:
+// a trace that another report has replaced meanwhile keeps its own commit.
+func (r *DataFlowRepository) moveTraces(ctx context.Context, tenantID shared.ID, traces []vulnerability.FindingTrace, stored map[string]storedTrace) error {
+	var ids, hashes, commits []string
+	for _, t := range traces {
+		if s, ok := stored[t.Fingerprint]; ok && s.hash == t.Hash && t.CommitSHA != "" && t.CommitSHA != s.commit {
+			ids, hashes, commits = append(ids, s.id), append(hashes, t.Hash), append(commits, t.CommitSHA)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	// The rows are locked in one order, so two reports do not wait for each other.
+	if _, err := r.db.ExecContext(ctx, `
+		WITH moved AS (
+			SELECT df.id, v.commit_sha
+			FROM unnest($1::uuid[], $2::text[], $3::text[]) AS v(finding_id, trace_hash, commit_sha)
+			JOIN finding_data_flows df ON df.finding_id = v.finding_id AND df.trace_hash = v.trace_hash
+				AND df.commit_sha IS DISTINCT FROM v.commit_sha
+			JOIN findings f ON f.id = df.finding_id
+			WHERE f.tenant_id = $4
+			ORDER BY df.id
+			FOR UPDATE OF df
+		)
+		UPDATE finding_data_flows df SET commit_sha = moved.commit_sha
+		FROM moved WHERE df.id = moved.id`, pq.Array(ids), pq.Array(hashes), pq.Array(commits), tenantID.String()); err != nil {
+		return fmt.Errorf("failed to store the commit of data flows: %w", err)
+	}
+	return nil
 }
 
 // storedTraceHashes resolves the tenant's findings with the fingerprints and
 // the hash of the trace each one has stored ("" for none).
 func (r *DataFlowRepository) storedTraceHashes(ctx context.Context, tenantID shared.ID, fps []string) (map[string]storedTrace, error) {
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT f.fingerprint, f.id,
-			(SELECT df.trace_hash FROM finding_data_flows df WHERE df.finding_id = f.id ORDER BY df.flow_index LIMIT 1)
+		SELECT f.fingerprint, f.id, t.trace_hash, t.commit_sha
 		FROM findings f
+		LEFT JOIN LATERAL (SELECT df.trace_hash, df.commit_sha FROM finding_data_flows df
+			WHERE df.finding_id = f.id ORDER BY df.flow_index LIMIT 1) t ON true
 		WHERE f.tenant_id = $1 AND f.fingerprint = ANY($2)`, tenantID.String(), pq.Array(fps))
 	if err != nil {
 		return nil, fmt.Errorf("failed to resolve findings for data flows: %w", err)
@@ -140,11 +178,11 @@ func (r *DataFlowRepository) storedTraceHashes(ctx context.Context, tenantID sha
 	out := make(map[string]storedTrace, len(fps))
 	for rows.Next() {
 		var fp, id string
-		var hash sql.NullString
-		if err := rows.Scan(&fp, &id, &hash); err != nil {
+		var hash, commit sql.NullString
+		if err := rows.Scan(&fp, &id, &hash, &commit); err != nil {
 			return nil, fmt.Errorf("failed to scan finding: %w", err)
 		}
-		out[fp] = storedTrace{id: id, hash: hash.String}
+		out[fp] = storedTrace{id: id, hash: hash.String, commit: commit.String}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("error iterating findings: %w", err)
