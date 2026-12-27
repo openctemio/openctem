@@ -287,3 +287,42 @@ func TestMCP_ChangesLookThroughNoMoreThanTheirScan(t *testing.T) {
 		t.Errorf("200000 changes looked through in %d calls, want 11", calls)
 	}
 }
+
+// A client of a pentest campaign hears of a published finding what the console
+// shows them: not when the team comments, assigns or asks for a decision.
+func TestMCP_ChangesTellAPentestClientNothingOfTheTeam(t *testing.T) {
+	r := newMCPRequestRig(t)
+	p := r.person(r.tenantA, r.slugA, "fixer", mcpoauth.ScopeFindingsRead)
+	r.exec(`INSERT INTO pentest_campaign_members (tenant_id, campaign_id, user_id, role) VALUES ($1, $2, $3, 'client')`, r.tenantA.String(), r.campaign, p.id.String())
+	r.exec(`UPDATE findings SET assigned_to = $2 WHERE id = $1`, r.pentest, p.id.String())
+	// told is asked of one change at a time: what came before is out of the time asked for.
+	told := func(happens func()) bool {
+		r.exec(`UPDATE finding_activities SET created_at = now() - interval '60 days' WHERE finding_id = $1`, r.pentest)
+		happens()
+		return slices.Contains(idsIn(t, r.answer(p, "my_work", map[string]any{}), "untrusted_data", "changes"), r.pentest)
+	}
+	comment := func(visibility string) func() {
+		return func() {
+			id := r.uid()
+			r.exec(`INSERT INTO finding_comments (id, tenant_id, finding_id, author_id, content, visibility) VALUES ($1, $2, $3, $4, 'x', $5)`, id, r.tenantA.String(), r.pentest, r.userA.String(), visibility)
+			r.happened(r.tenantA, r.pentest, "comment_added", time.Hour, map[string]any{"comment_id": id, "visibility": visibility})
+		}
+	}
+	step := func(kind string) func() {
+		return func() { r.happened(r.tenantA, r.pentest, kind, time.Hour, map[string]any{}) }
+	}
+	if told(comment("team")) {
+		t.Error("the client is told of a comment of the team")
+	}
+	for _, kind := range []string{"assigned", "severity_changed", "approval_requested", "ai_triage"} {
+		if told(step(kind)) {
+			t.Errorf("the client is told of %s", kind)
+		}
+	}
+	if !told(comment("client")) {
+		t.Error("a comment for the client is not told")
+	}
+	if !told(step("status_changed")) {
+		t.Error("a new status is not told")
+	}
+}

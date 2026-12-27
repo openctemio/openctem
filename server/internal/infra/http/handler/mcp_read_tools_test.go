@@ -2,10 +2,12 @@ package handler
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	savedviewapp "github.com/openctemio/openctem/server/internal/app/savedview"
 	"github.com/openctemio/openctem/server/pkg/domain/savedview"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -117,5 +119,73 @@ func TestMyWork_ChangesAfter(t *testing.T) {
 		if _, err := (myWorkArgs{ChangesAfter: bad}).changesAfter(since, now); err == nil {
 			t.Errorf("%q was accepted", bad)
 		}
+	}
+}
+
+// fakeChanges is the history of one organization, in order.
+type fakeChanges struct{ all []vulnerability.FindingChange }
+
+func (f fakeChanges) ChangesSince(_ context.Context, q vulnerability.ChangesQuery) (vulnerability.FindingChanges, error) {
+	out := vulnerability.FindingChanges{End: q.After}
+	for _, c := range f.all {
+		if !c.At.After(q.After.At) {
+			continue
+		}
+		out.Changes, out.End = append(out.Changes, c), c.ChangePlace
+	}
+	return out, nil
+}
+
+// What does not fit in one answer comes with the next, also when findings the
+// person may not see stand between: with a hidden one after the cut the cursor
+// must not pass one that was never shown.
+func TestMyWork_NoChangeIsPassedOver(t *testing.T) {
+	h, fr, _, ids := seenHandler(t, maxSeenFindings, vulnerability.FindingSourceDAST)
+	long := strings.Repeat("&", 240)
+	at := time.Now().Add(-time.Hour)
+	var history fakeChanges
+	var want []string
+	visible := map[shared.ID]*vulnerability.Finding{}
+	for i, id := range ids {
+		c := vulnerability.FindingChange{FindingID: id, Type: vulnerability.ActivityStatusChanged}
+		c.At, c.ID = at.Add(time.Duration(i)*time.Second), shared.NewID()
+		history.all = append(history.all, c)
+		if i == 20 || i > 40 && i%2 == 0 {
+			continue // the person may not open it
+		}
+		f, err := vulnerability.NewFinding(shared.MustIDFromString(detailsTenant), shared.NewID(), vulnerability.FindingSourceDAST, long[:100], vulnerability.SeverityHigh, long)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.SetTitle(long)
+		visible[id] = f
+		want = append(want, id.String())
+	}
+	fr.set = visible
+	h.work.Changes = history
+	ctx := connectionCtx(t, mcpoauthapp.DetailsAllowed, allReadScopes)
+	var got []string
+	after, pages := vulnerability.ChangePlace{At: at.Add(-time.Second)}, 0
+	for more := true; more; pages++ {
+		out := &myWorkAnswer{meta: map[string]any{}, data: map[string]any{}}
+		if err := h.workChanges(ctx, detailsTenant, shared.NewID().String(), after, time.Now(), out); err != nil || pages > 10 {
+			t.Fatalf("page %d: %v", pages, err)
+		}
+		rows, _ := out.data["changes"].([]*changedFindingDTO)
+		for _, r := range rows {
+			got = append(got, r.FindingID)
+		}
+		more, _ = out.meta["changes_more"].(bool)
+		cursor, _ := out.meta["changes_cursor"].(string)
+		var err error
+		if after, err = (myWorkArgs{ChangesAfter: cursor}).changesAfter(at, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if pages < 2 {
+		t.Fatal("everything fitted in one answer: the findings of this test are too small")
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("%d pages told %d changed findings, want %d", pages, len(got), len(want))
 	}
 }
