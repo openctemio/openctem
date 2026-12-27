@@ -152,15 +152,12 @@ export function useMcpLabels() {
     (scope: string): string[] => {
       switch (scope) {
         case MCP_READ_SCOPE:
-          return [t('mcp.scope.read.limitDesc', 'Not administration or secrets.')]
+          return [t('mcp.scope.read.limitDesc', 'Not included: administration and secrets.')]
         case MCP_WORK_SCOPE:
           return [t('mcp.scope.work.hint', 'It can also take back your own requests.')]
         case MCP_WRITE_SCOPE:
           return [
-            t(
-              'mcp.scope.write.limitDesc',
-              "Not administration, approvals, secrets or starting your organization's AI."
-            ),
+            t('mcp.scope.write.limitDesc', 'Not included: administration, approvals and secrets.'),
             t(
               'mcp.scope.write.waitDesc',
               'Deleting, scanning, sending data out and changing many at once always ask first.'
