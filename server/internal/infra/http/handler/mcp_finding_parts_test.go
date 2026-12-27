@@ -60,7 +60,8 @@ func TestGetFindingReadsNoPartOfAHiddenFinding(t *testing.T) {
 func TestGetFindingNamesWhatItLeavesOut(t *testing.T) {
 	h := newTestMCP(&fakeFindingReader{finding: partsFinding(t)})
 	h.SetWorkReaders(MCPWorkReaders{Retests: &fakeRetests{}}, "https://openctem.example")
-	text, isErr := callTool(t, h, "user-1", allReadScopes, "get_finding", `{"finding_id":"`+partsFindingID+`","include":["evidence","comments","retests"]}`)
+	out, isErr := callAs(t, h, "key", "get_finding", `{"finding_id":"`+partsFindingID+`","include":["evidence","comments","retests"]}`)
+	text, _ := out["text"].(string)
 	if isErr || !strings.Contains(text, `"left_out":[{"part":"evidence","reason":"api_key"},{"part":"comments","reason":"not_sent"}]`) || !strings.Contains(text, `"details_available":false`) {
 		t.Fatalf("answer: %s", text)
 	}

@@ -30,6 +30,11 @@ func (s *store) ForAI(_ context.Context, tenantID shared.ID, ids []shared.ID) (m
 	return map[shared.ID]evidencedom.ForAI{ids[0]: s.rec}, s.err
 }
 
+func (s *store) CountForAI(context.Context, shared.ID, shared.ID) (int, error) {
+	s.reads++
+	return len(s.rec.Items), s.err
+}
+
 func finding(t *testing.T, source vulnerability.FindingSource) *vulnerability.Finding {
 	t.Helper()
 	f, err := vulnerability.NewFinding(shared.NewID(), shared.NewID(), source, "tool", vulnerability.SeverityHigh, "m")
