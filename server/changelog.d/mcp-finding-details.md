@@ -2,7 +2,7 @@
 
 - A connected AI application could read only the title, severity and state of a finding, too little to judge whether it is real.
   An owner or administrator can now let verified applications also read the description, the place, the lines of code and the
-  recorded requests, under Settings, AI assistants (MCP), Policy. It is off for every organization and needs a second factor.
+  recorded requests, under Settings, Outside AI apps (MCP), Policy. It is off for every organization and needs a second factor.
 - Each person decides on the consent page, for each application. People who are connected already have to connect again. The list
   of connections shows which ones read details, and it can be stopped without disconnecting.
 - Login data, secrets, e-mail addresses and telephone numbers are removed first. What cannot be cleaned is left out, and the
