@@ -101,7 +101,9 @@ func (h *MCPHandler) workChanges(ctx context.Context, tenantID, user string, aft
 		return err
 	}
 	if len(later) > 0 { // what does not fit comes with the next cursor
-		got = gatherChanges(list, len(got.ids)-len(later))
+		// The first shown finding always fits, so this goes on. Counting later
+		// would not do: findings the person may not see are not in it.
+		got = gatherChanges(list, slices.Index(got.ids, later[0]))
 	}
 	names := map[string]string{}
 	shown := make([]*changedFindingDTO, 0, len(seen))

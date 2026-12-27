@@ -18,6 +18,8 @@ import (
 // one idx_finding_activities_tenant_created can use.
 //
 // A comment for the organization only is left out: it must not even be told of.
+// Of a pentest finding only what its client sees in the console is told, to
+// everybody: the query does not know who is the client.
 var changesSinceSQL = `
 	WITH scan AS MATERIALIZED (
 		SELECT id, finding_id, activity_type, changes->>'comment_id' AS comment_id, created_at FROM finding_activities
@@ -32,7 +34,9 @@ var changesSinceSQL = `
 		FROM scan s JOIN findings ON findings.id = s.finding_id AND findings.tenant_id = $1
 		WHERE s.activity_type = ANY($6) AND ` + vulnerability.RelatedToUserSQL("$1", "$7") + `
 			AND (s.activity_type <> 'comment_added' OR EXISTS (SELECT 1 FROM finding_comments fc
-				WHERE fc.tenant_id = $1 AND fc.finding_id = s.finding_id AND fc.id::text = s.comment_id AND NOT fc.is_internal))
+				WHERE fc.tenant_id = $1 AND fc.finding_id = s.finding_id AND fc.id::text = s.comment_id AND NOT fc.is_internal
+				AND (findings.source <> 'pentest' OR fc.visibility = 'client')))
+			AND (findings.source <> 'pentest' OR s.activity_type = ANY($9))
 		ORDER BY s.created_at, s.id LIMIT $8
 	) c ON TRUE
 	ORDER BY c.created_at, c.id`
@@ -43,13 +47,9 @@ func (r *FindingActivityRepository) ChangesSince(ctx context.Context, q vulnerab
 	fail := func(err error) (vulnerability.FindingChanges, error) {
 		return vulnerability.FindingChanges{}, fmt.Errorf("changes since: %w", err)
 	}
-	types := make([]string, 0, len(q.Types))
-	for _, t := range q.Types {
-		types = append(types, string(t))
-	}
 	// One more than asked for says that others follow.
 	rows, err := r.db.QueryContext(ctx, changesSinceSQL, q.TenantID.String(), q.After.At, q.After.ID.String(), q.Before, q.Scan,
-		pq.Array(types), q.UserID.String(), q.Limit+1)
+		pq.Array(typeNames(q.Types)), q.UserID.String(), q.Limit+1, pq.Array(typeNames(vulnerability.ClientVisibleActivityTypes)))
 	if err != nil {
 		return fail(err)
 	}
@@ -94,4 +94,12 @@ func (r *FindingActivityRepository) ChangesSince(ctx context.Context, q vulnerab
 	}
 	out.End.At = out.End.At.UTC()
 	return out, nil
+}
+
+func typeNames(types []vulnerability.ActivityType) []string {
+	out := make([]string, 0, len(types))
+	for _, t := range types {
+		out = append(out, string(t))
+	}
+	return out
 }

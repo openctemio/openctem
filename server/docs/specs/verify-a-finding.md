@@ -45,6 +45,9 @@ fragment are there only when the application may read the details of the finding
 something was left out: a target without its values is not the whole address, and the agent asks the person for it instead of
 testing another one. The place in `location` never has the values.
 
+The pentest tools and prompts are apart: they send the title of a finding as it is stored, only to people of that campaign, whom the same
+tools send its description. Secrets are masked there too.
+
 ## Acceptance scenarios
 
 1. **No right** (R2): given a finding outside the person's assets, of another organization, or of a pentest they are not in, then each answers as an unknown id does, and nothing is written.

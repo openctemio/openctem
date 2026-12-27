@@ -18,7 +18,7 @@ that. The page's default filters are left out, because a view says itself what i
 
 `FindingActivityRepository.ChangesSince` goes through the history of the organization in the order of time and id, from the cursor on,
 20,000 rows at most, and keeps what is on findings related to the person and of a told kind (`findingdetails.ChangeTypes`). It ends
-five seconds before now, so that a change still being written is not passed over. The cursor is the last row looked at, also when none
+five seconds before now, so that a change still being written is not passed over; one stored later than that is. The cursor is the last row looked at, also when none
 of the rows was the person's: the next call goes on from there.
 
 The query decides nothing about who may see a finding. Every id goes through `findingsAsSeen`, the one function that reads findings
