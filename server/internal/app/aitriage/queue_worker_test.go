@@ -555,18 +555,20 @@ func TestQueueWorker_AutomaticWorkCountsByItsPerson(t *testing.T) {
 func TestQueueWorker_AutomationOwnerWithoutRights(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newWorkerRig(t, &smallModel{size: 2, takes: time.Second})
-		owner, noAI := shared.NewID(), shared.NewID()
+		owner, noAI, withAI := shared.NewID(), shared.NewID(), shared.NewID()
 		r.rights.gone = map[shared.ID]bool{owner: true}
 		r.rights.noAI = map[shared.ID]bool{noAI: true}
 		alone, waitedFor := r.press(aitriagedom.LaneAutomatic), r.press(aitriagedom.LaneAutomatic, noAI)
-		alone.Responsible, waitedFor.Responsible = owner, owner
+		taken := r.press(aitriagedom.LaneAutomatic, withAI)
+		alone.Responsible, waitedFor.Responsible, taken.Responsible = owner, owner, owner
 		w := r.replica(t.Context())
 		time.Sleep(time.Minute)
 		synctest.Wait()
 		require.Equal(t, FailRequesterGone, alone.row.ErrorMessage())
 		require.Equal(t, aitriagedom.TriageStatusPending, waitedFor.row.Status())
 		require.Equal(t, aitriagedom.WaitNoAIAccess, waitedFor.reasons[len(waitedFor.reasons)-1])
-		require.Zero(t, r.model.calls.Load(), "the owner's AI does not stand in for their rights")
+		require.Equal(t, aitriagedom.TriageStatusCompleted, taken.row.Status(), "a person who can use AI asks too")
+		require.EqualValues(t, 1, r.model.calls.Load(), "the owner's AI does not stand in for their rights")
 		w.Stop()
 	})
 }
