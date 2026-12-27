@@ -230,8 +230,13 @@ describe('ConfirmView', () => {
       return new Response(JSON.stringify({ data }), { status: 200 })
     })
     render(<ConfirmView id={ID} />)
-    expect(await screen.findByText('Say that 60 findings are fixed')).toBeInTheDocument()
-    expect(screen.getByRole('list', { name: 'Severities' })).toHaveTextContent('Critical1High59')
+    // One line says it: how many, and what is said about them.
+    expect(
+      await screen.findByText('Desk Assistant wants to report 60 findings as fixed')
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/wants to make a change/)).toBeNull()
+    expect(screen.getByRole('list', { name: 'Severities' })).toHaveTextContent('1 Critical59 High')
+    expect(screen.getByRole('region', { name: 'Note' })).toHaveTextContent('patched')
     const list = screen.getByRole('list', { name: 'Findings' })
     expect(list.children).toHaveLength(10)
     expect(list).toHaveTextContent('<b>Finding 0</b>')

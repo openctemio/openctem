@@ -547,3 +547,104 @@ func TestAIUseCasesSayWhatFollows(t *testing.T) {
 	r.exec(`UPDATE automations SET is_active = false WHERE id = $1`, id)
 	says(false, "it is off")
 }
+
+// The person of a connection decides whether it asks before each comment.
+func TestMCP_APersonDecidesWhenAnApplicationAsks(t *testing.T) {
+	r := newMCPRequestRig(t)
+	p := r.person(r.tenantA, r.slugA, "fixer", workScopes...)
+	other := r.person(r.tenantA, r.slugA, "admin", workScopes...)
+	comments := func() string {
+		return r.one(`SELECT count(*)::text FROM finding_comments WHERE finding_id = $1`, r.findingIn)
+	}
+	comment := func(who mcpPerson) string {
+		return r.act(who, "add_finding_comment", map[string]any{"finding_id": r.findingIn, "content": "seen"})
+	}
+	connection := func(who mcpPerson) string {
+		return r.one(`SELECT id::text FROM mcp_oauth_grants WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1`, who.id.String())
+	}
+	const mine = "/api/v1/mcp-access/my-connections"
+	url := mine + "/" + connection(p) + "/ask-first"
+	set := func(token, method string) int {
+		code, _ := r.call(token, method, url, nil)
+		return code
+	}
+	asks := func(want bool) {
+		t.Helper()
+		if _, body := r.call(p.web, http.MethodGet, mine, nil); !strings.Contains(body, fmt.Sprintf(`"asks_first":%t`, want)) {
+			t.Errorf("the page, asks %t: %.600s", want, body)
+		}
+	}
+
+	asks(false)
+	filed := r.act(p, "propose_finding_status", map[string]any{"finding_id": r.findingIn, "status": "false_positive", "closure_reason": "detection_error", "justification": "x"})
+	if !strings.Contains(filed, `"status":"proposed"`) {
+		t.Fatalf("file a request: %.600s", filed)
+	}
+	request := r.one(`SELECT id::text FROM finding_status_approvals WHERE finding_id = $1 AND status = 'pending'`, r.findingIn)
+
+	// Somebody else, also an administrator, and the application itself.
+	if code := set(other.web, http.MethodPost); code != http.StatusNotFound {
+		t.Errorf("an administrator changed it: %d", code)
+	}
+	if code := set(p.app, http.MethodPost); code != http.StatusUnauthorized && code != http.StatusForbidden {
+		t.Errorf("the application changed it: %d", code)
+	}
+	asks(false)
+
+	if code := set(p.web, http.MethodPost); code != http.StatusNoContent {
+		t.Fatalf("switch it on: %d", code)
+	}
+	asks(true)
+	for name, out := range map[string]string{
+		"comment":  comment(p),
+		"withdraw": r.act(p, "withdraw_request", map[string]any{"approval_id": request}),
+	} {
+		if !strings.Contains(out, "confirmation_required") {
+			t.Errorf("%s did not ask: %.600s", name, out)
+		}
+	}
+	if comments() != "0" || r.one(`SELECT status FROM finding_status_approvals WHERE id = $1`, request) != "pending" {
+		t.Error("something was written before the person confirmed")
+	}
+	if r.one(`SELECT count(*)::text FROM audit_logs WHERE action = 'mcp_grant.ask_first_changed' AND resource_id = $1`, connection(p)) != "1" {
+		t.Error("the change is not in the audit log")
+	}
+
+	if code := set(p.web, http.MethodDelete); code != http.StatusNoContent {
+		t.Fatalf("switch it off: %d", code)
+	}
+	asks(false)
+	if out := comment(p); !strings.Contains(out, `"status":"done"`) || comments() != "1" {
+		t.Errorf("switched off: %.600s", out)
+	}
+	// What the organization decided stays the limit.
+	r.setActs("ask_all", `{}`)
+	if out := comment(p); !strings.Contains(out, "confirmation_required") {
+		t.Errorf("the organization asks before every change: %.600s", out)
+	}
+	if _, body := r.call(p.web, http.MethodGet, mine, nil); !strings.Contains(body, `"comments":"ask"`) {
+		t.Errorf("the page does not say what the organization chose: %.600s", body)
+	}
+	r.setActs("normal", `{}`)
+
+	// One made before acts could run at once asks until its person says so.
+	old := mcpPerson{id: p.id, web: p.web, app: r.connect(r.tenantA, p.id, mcpoauth.ScopeFindingsRead, mcpoauth.ScopeFindingsComment)}
+	url = mine + "/" + connection(old) + "/ask-first"
+	asks(true)
+	if out := comment(old); !strings.Contains(out, "confirmation_required") {
+		t.Errorf("an old connection: %.600s", out)
+	}
+	if code := set(old.web, http.MethodDelete); code != http.StatusNoContent {
+		t.Fatalf("switch the old one off: %d", code)
+	}
+	if out := comment(old); !strings.Contains(out, `"status":"done"`) || comments() != "2" {
+		t.Errorf("the old one, switched off: %.600s", out)
+	}
+	// It gives no permission: one that only reads still only reads.
+	reads := mcpPerson{id: p.id, web: p.web, app: r.connect(r.tenantA, p.id, mcpoauth.ScopeFindingsRead)}
+	url = mine + "/" + connection(reads) + "/ask-first"
+	_ = set(reads.web, http.MethodDelete)
+	if out := comment(reads); comments() != "2" {
+		t.Errorf("a connection that only reads wrote a comment: %.600s", out)
+	}
+}

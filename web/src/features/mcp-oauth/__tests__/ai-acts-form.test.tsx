@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { I18nProvider } from '@/context/i18n-provider'
@@ -64,6 +67,59 @@ describe('When AI has to ask', () => {
     expect(screen.getByRole('radio', { name: /Read only/ })).toBeDisabled()
     fireEvent.click(screen.getByRole('button', { name: /Kinds of work/ }))
     expect(screen.getByRole('combobox', { name: 'Comment' })).toBeDisabled()
+  })
+
+  const asks: AIActs = {
+    ...acts,
+    groups: [
+      {
+        group: 'fix',
+        reads: false,
+        by_mode: { normal: 'ask', ask_all: 'ask', read_only: 'never' },
+        allowed: ['ask', 'never'],
+      },
+    ],
+  }
+
+  it('says "Always asks" where no setting can switch the question off', async () => {
+    show(asks)
+    fireEvent.click(screen.getByRole('button', { name: /Kinds of work/ }))
+    expect(screen.queryByRole('combobox')).toBeNull()
+    expect(screen.getByText('Always asks')).toBeInTheDocument()
+    // It can still be kept from AI altogether.
+    fireEvent.click(screen.getByRole('switch', { name: 'Report fixes' }))
+    expect(screen.getByText('Not through AI')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /^Save/ }))
+    await waitFor(() =>
+      expect(update).toHaveBeenCalledWith({ mode: 'normal', groups: { fix: 'never' } })
+    )
+  })
+
+  it.each(['en', 'vi'])('has words for every kind of work (%s)', (locale) => {
+    const go = readFileSync(
+      join(process.cwd(), '..', 'server', 'pkg/domain/aiact/aiact.go'),
+      'utf8'
+    )
+    const never = ['decide', 'secrets', 'admin']
+    const groups = [...go.matchAll(/^\tGroup\w+\s+Group\s+= "(\w+)"/gm)]
+      .map((m) => m[1])
+      .filter((g) => !never.includes(g))
+    expect(groups.length).toBeGreaterThan(15)
+    show(
+      {
+        ...acts,
+        groups: groups.map((group) => ({
+          group,
+          reads: false,
+          by_mode: writing,
+          allowed: ['run', 'ask', 'never'],
+        })),
+      },
+      true,
+      locale
+    )
+    fireEvent.click(screen.getByRole('button', { name: /Kinds of work|Từng loại việc/ }))
+    for (const g of groups) expect(screen.queryByText(g.replaceAll('_', ' ')), g).toBeNull()
   })
 
   it('speaks Vietnamese', () => {

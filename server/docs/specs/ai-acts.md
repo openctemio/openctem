@@ -42,6 +42,14 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
 - **R10.** `withdraw_request` withdraws a pending request. One filed by this same application runs at once. One the person filed
   in the console, or through another application, asks first.
 - **R11.** A comment runs at once. One that a pentest campaign's client will read asks first.
+- **R11a.** A person decides for each application they connected whether it asks before each comment, in both directions, on their
+  page "Connected applications". Nobody else can change it, and an AI cannot either. Allowing it to comment without asking needs the
+  same recent sign-in as connecting an application; asking again needs none. It is audited and holds from the next call. What the
+  organization decided stays the limit: where it asks before every change, the page says so and there is nothing to switch.
+- **R11b.** Until the person decides, a connection that was allowed "Work for you" comments at once and an older one asks. An
+  application that is connected again goes on asking if its last connection was set to ask; it never keeps the permission not to ask.
+- **R11c.** The choice covers what R10 lets run at once too: an application that asks before each comment also asks before it
+  withdraws a request. Filing a request is not covered: another person decides it.
 - **R12.** One call withdraws one request or adds one comment. An application makes at most 100 changes an hour and 500 a day; then it is refused
   with the time to wait. A repeated call changes nothing a second time.
 
@@ -78,6 +86,14 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
 7. **New permission** (R5): given one without a kind, then the build fails and names the file.
 8. **Existing connections** (R11): given one made before this change, then its comments go on asking until its person allows it once.
 
+9. **One application asks** (R11a, R11c): given a connection that comments at once, when its person switches "Ask before each comment"
+   on, then the next comment and the next withdrawal return a page to confirm and nothing is written. Switched off, a comment is
+   written at once, also on a connection made before this change. A comment that a pentest client reads still asks.
+10. **Not somebody else's** (R11a): another person, an administrator, another organization, an API key and the application itself
+   cannot change it. Where the organization asks before every change, switching it off changes nothing.
+11. **Connected again** (R11b): given a connection set to ask, when the application is connected again, then it asks. Given one set
+   not to ask, then the new one follows what the person allows now.
+
 ## Permissions and isolation
 
 - `report_fix` needs `findings:fix_apply`; `withdraw_request` needs `findings:write` or `findings:request`; a comment needs
@@ -87,6 +103,8 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
   finding, starts a check, touches a ticket, reaches a finding that is not the person's, or removes what a person did in the
   console. What does any of these waits for the person on a page the AI cannot answer. The page tells the numbers and the
   effects in the platform's words; the AI's note is a separate field.
+- **The switch of one application** only takes the question away from a comment and from withdrawing a request the application filed
+  itself. It gives no permission: a connection that may not comment still may not.
 - **What a confirmed "fixed" leaves.** The finding stays open until the check or a person confirms the fix, and its deadline still
   passes; only the reminder e-mails before a deadline stop, as after a "fixed" in the console. The check may close it when it
   finds nothing; what the AI said never does. The note is not sent to the ticket.
@@ -95,7 +113,9 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
 
 ## Data
 
-- Migration: none. The choice is part of the organization's settings, beside its policy for AI applications. An organization that
+- One nullable column on the connection, `mcp_oauth_grants.ask_first`: empty means the person did not decide (R11b). No existing row
+  changes. Going back drops the column, and every connection follows R11b again.
+- The organization's choice is part of the organization's settings, beside its policy for AI applications. An organization that
   chose nothing stores nothing and has the default.
 
 ## Tests
@@ -109,6 +129,7 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
 | 3b | `TestMCP_AFixIsConfirmedOnlyAsShown` |
 | R16 | `TestAIUseCasesSayWhatFollows` |
 | 4, 5, 8 | `TestMCP_TheOrganizationDecidesWhenAIAsks` |
+| 9, 10, 11 | `TestMCP_APersonDecidesWhenAnApplicationAsks`, `TestAskFirstIsForThePersonOfTheConnection` |
 | 6 | `TestDecide`, `TestMCP_TheChoiceIsForAdministrators` |
 | 7 | `TestEveryPermissionHasOneGroup`, `TestEveryChangeCanBeAsked` |
 
