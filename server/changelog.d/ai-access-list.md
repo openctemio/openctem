@@ -8,5 +8,5 @@
 - AI applications and API keys on `/api/v1/mcp` count by the person they belong to. Connections stay. Without the role the answer is 403 `AI_ACCESS_REQUIRED`.
 - Whoever may manage groups but not the AI settings cannot give AI by adding somebody to such a group.
 - New: `GET` and `PATCH /organization/settings/ai/access`, `GET .../access/candidates` and `.../access/recent-users`, `GET /me/ai-access`.
-- Migrations: three empty columns and one notice for each owner and administrator concerned. The API may keep running.
+- Migrations: one empty column on the roles and one notice for each owner and administrator concerned. The API may keep running.
 - Docs: server/docs/specs/ai-access-list.md, server/docs/architecture/authorization-matrix.md, server/docs/architecture/ai-triage.md, server/docs/architecture/ai-assistant.md, server/docs/specs/in-product-assistant.md
