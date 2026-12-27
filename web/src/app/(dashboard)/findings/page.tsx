@@ -1394,9 +1394,13 @@ function FindingsContent() {
       if (exportTruncated(listTotal, maxRows, listCapped)) {
         toast.warning(
           listCapped
-            ? t('findings.export.truncatedMore', 'Exported the first {max} findings. More match.', {
-                max: formatNumber(maxRows ?? 0),
-              })
+            ? t(
+                'findings.export.truncatedMore',
+                'Only the first {max} were exported. More findings match.',
+                {
+                  max: formatNumber(maxRows ?? 0),
+                }
+              )
             : t('findings.export.truncated', 'Exported the first {max} of {total} findings', {
                 max: formatNumber(maxRows ?? 0),
                 total: formatNumber(listTotal ?? 0),

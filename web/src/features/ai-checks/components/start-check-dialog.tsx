@@ -103,7 +103,7 @@ export function StartCheckDialog({
             {countCapped
               ? t(
                   'aiWork.start.whatCapped',
-                  'Look at {count} findings: real or false positive? At most {max} at a time.',
+                  'Are these findings real or false positives? At most {max} of {count} at a time.',
                   { count: formatTotal(count, true, t), max: formatNumber(AI_CHECK_MAX) }
                 )
               : t(

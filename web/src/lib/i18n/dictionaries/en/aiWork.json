@@ -253,7 +253,7 @@
   "aiWork.start.title": "Give work to the AI",
   "aiWork.start.tooMany": "At most {max, plural, one {# finding} other {# findings}} at a time. Narrow the filter first.",
   "aiWork.start.what": "{count, plural, one {Look at # finding: real or false positive?} other {Look at # findings: real or false positive?}}",
-  "aiWork.start.whatCapped": "Look at {count} findings: real or false positive? At most {max} at a time.",
+  "aiWork.start.whatCapped": "Are these findings real or false positives? At most {max} of {count} at a time.",
   "aiWork.state.done": "Done",
   "aiWork.state.held": "Stands still",
   "aiWork.state.in_line": "Waits in line",

@@ -215,7 +215,9 @@ describe('Findings export', () => {
     listTotal.capped = true
     await exportCsv()
     await waitFor(() => expect(toasts.warning).toHaveBeenCalled())
-    expect(toasts.warning.mock.calls[0][0]).toBe('Exported the first 10,000 findings. More match.')
+    expect(toasts.warning.mock.calls[0][0]).toBe(
+      'Only the first 10,000 were exported. More findings match.'
+    )
   })
 
   it('shows a total that stopped counting as "10,000+", and asks for no other', () => {
