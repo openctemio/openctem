@@ -10,6 +10,7 @@
  */
 import { toast } from 'sonner'
 
+import { clearKept } from '@/features/assistant/lib/keep'
 import { csrfHeaders } from '@/lib/csrf-client'
 import { getDictionary, translate } from '@/lib/i18n'
 import { sessionLandingPath } from '@/lib/session-navigation'
@@ -85,6 +86,7 @@ export async function signOut(target = '/login', onSignedOut?: () => void): Prom
   } catch {
     // Storage may be blocked; the session is what matters.
   }
+  clearKept()
   onSignedOut?.()
   leaveWithoutAsking()
   const landing = sessionLandingPath(target, '/login')

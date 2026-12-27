@@ -16,8 +16,21 @@ export function isInvalidEndpointError(err: unknown): boolean {
 
 /** A pool that sensors still use cannot be deleted. */
 export function isPoolInUseError(err: unknown): boolean {
-  if (proxyErrorCode(err) === 'PROXY_POOL_IN_USE') return true
+  const code = proxyErrorCode(err)
+  if (code === 'PROXY_POOL_IN_USE') return true
+  // Another refusal with its own code says what is wrong itself.
+  if (code?.startsWith('PROXY_POOL_')) return false
   return err instanceof ApiClientError && err.statusCode === 409
+}
+
+/** The pool needs an answer to where it leads, before a sensor uses it. */
+export function isReachUnansweredError(err: unknown): boolean {
+  return proxyErrorCode(err) === 'PROXY_POOL_REACH_UNANSWERED'
+}
+
+/** A new proxy may be outside: the list needs the answer again. */
+export function isReachConfirmError(err: unknown): boolean {
+  return proxyErrorCode(err) === 'PROXY_POOL_REACH_CONFIRM'
 }
 
 /** A pool can be tested once a minute: the API answers 429. */

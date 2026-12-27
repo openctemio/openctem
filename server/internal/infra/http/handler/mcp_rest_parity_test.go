@@ -33,6 +33,9 @@ type mcpTwin struct {
 	// permission and module of its own route and is refused alone. partial
 	// lists the permissions its parts check, beside the ones that open it.
 	byPart bool
+	// everyone says why a tool or prompt asks for no permission: it returns
+	// nothing of the organization that its own connection does not know.
+	everyone string
 }
 
 const (
@@ -96,6 +99,9 @@ var mcpToolTwins = map[string]mcpTwin{
 	"report_fix":             {routes: []string{"POST /api/v1/findings/actions/fix-applied"}},
 	"withdraw_request":       {routes: []string{"POST /api/v1/approvals/{id}/cancel"}},
 	"draft_pentest_finding":  {routes: []string{"POST /api/v1/pentest/campaigns/{id}/findings"}},
+	"get_guide":              {everyone: "text compiled into the server, the same for every organization"},
+	"about_connection": {everyone: "the names of the connection's own organization and person, which every member sees, " +
+		"and the version, which every signed-in person sees (GET /api/v1/version)"},
 }
 
 var mcpPromptTwins = map[string]mcpTwin{
@@ -103,6 +109,9 @@ var mcpPromptTwins = map[string]mcpTwin{
 	"attack_narrative":     {routes: []string{rCampFinds, rCampaign}},
 	"finding_writeup":      {routes: []string{rPentestOne, rTemplates}, partial: []string{pTemplates}},
 	"remediation_guidance": {routes: []string{rPentestOne}},
+
+	"openctem-check-cve":     {everyone: "a guide, as get_guide returns it"},
+	"openctem-my-work-today": {everyone: "a guide, as get_guide returns it"},
 }
 
 func assetSectionRoutes() []string {
@@ -208,6 +217,12 @@ func TestMCPToolsAndPromptsMatchTheirRESTRoutes(t *testing.T) {
 
 func checkTwin(t *testing.T, what, perm, module string, twin mcpTwin, gates map[string]authzdoc.Gate) {
 	t.Helper()
+	if twin.everyone != "" {
+		if perm != "" || module != "" || len(twin.routes) > 0 || len(twin.partial) > 0 {
+			t.Errorf("%s is recorded as open to every connection, but asks for %q or %v in module %q", what, perm, twin.partial, module)
+		}
+		return
+	}
 	if len(twin.routes) == 0 {
 		t.Errorf("%s names no REST route: add it to the twins table with the routes that return the same data", what)
 		return

@@ -264,6 +264,7 @@ func (h *DashboardHandler) ExportExecutiveSummary(w http.ResponseWriter, r *http
 			{"mttr_high_median_hours", formatOptFloat(summary.MTTRHighMedianHrs)},
 			{"mttr_high_p90_hours", formatOptFloat(summary.MTTRHighP90Hrs)},
 			{"crown_jewels_at_risk", strconv.Itoa(summary.CrownJewelsAtRisk)},
+			{"crown_jewels_designated", strconv.Itoa(summary.CrownJewelsDesignated)},
 			{"regression_count", strconv.Itoa(summary.RegressionCount)},
 			{"regression_rate_pct", formatFloat(summary.RegressionRatePct)},
 		}

@@ -9,8 +9,11 @@ OpenCTEM exposes a **Model Context Protocol** server so an AI client (a
 desktop or IDE assistant, or any MCP host) can read an organization's CTEM
 data and the pentest campaigns of the signed-in person, and draft report
 sections from them. It reuses the tenant-scoped read services: no new data
-path. Three tools write: `add_finding_comment` runs only after the person
-confirms the exact action in the web UI; `propose_finding_status` and
+path. Five tools write. `add_finding_comment` and `withdraw_request` run at once
+or after the person confirms the exact action in the web UI: the person decides
+that for each application, within what the organization allows
+([ai-acts.md](../specs/ai-acts.md)); a comment that a pentest client reads
+always asks. `report_fix` always asks. `propose_finding_status` and
 `draft_pentest_finding` create a proposal that another person decides. None of
 them runs with an API key.
 
@@ -94,6 +97,8 @@ second call does it again); all `destructiveHint: false, openWorldHint: false`.
 | `report_fix` (write) | `findings:fix_apply` | says that 1 to 200 findings in progress are fixed (`finding_ids`, `note`, `commit`). The person always confirms it on a page that shows the findings and what follows ([R8](../specs/ai-acts.md)); they stay open as `fix_applied` until the fix is checked. For the person's own findings, their group's and those on assets they own |
 | `withdraw_request` (write) | `findings:write` or `findings:request` | withdraws a pending request of the person; at once when the same application filed it, otherwise after the person confirms it |
 | `draft_pentest_finding` (proposal) | `pentest:findings:write` | a pentest finding saved as a draft in a campaign the person may add to; another campaign member confirms it ([RFC-062 §10a](../rfcs/RFC-062-mcp-authorization.md)) |
+| `get_guide` (`name`) | none | the guides (the skills below), or one whole guide; text built into the server, the same for every organization |
+| `about_connection` | none | the organization's and the person's name, how the connection signed in, the server version; no e-mail address, no ids, never another organization |
 | `propose_finding_status` (proposal) | `findings:write` or `findings:request` | a false-positive or accepted-risk request in the person's name, which another person decides ([RFC-062 §10a](../rfcs/RFC-062-mcp-authorization.md)) |
 
 Tools that took `id` take `campaign_id` or `finding_id` like the others; `id`
@@ -280,8 +285,11 @@ to instruct the model. Every tool whose result carries free text returns it
 under `untrusted_data`, next to a fixed `notice` that tells the model to treat
 it as data, the same rule the prompts state in their DATA message; ids,
 paging and the caller's role sit beside it. The tool descriptions and the
-server `instructions` say so too. Write actions cannot be triggered by such
-text: they need the person's confirmation outside the AI client.
+server `instructions` say so too. What such text could still talk an AI into
+without a question is small: a comment that members see with the application's
+mark, a request another person decides, or taking back a request the same
+application filed. Everything else needs the person's confirmation outside the
+AI client.
 
 **Result guard.** One guard (`handler/mcp_guard.go`) runs on every tool result
 and every prompt DATA message, so a new tool cannot forget it:
@@ -336,12 +344,38 @@ statistics are counted from the same set, so the AI-drafted summary and the
 report agree. `attack_narrative` carries at most 100 findings and says when it
 cut.
 
+## Skills for connected applications
+
+Short instructions in the open Agent Skills format
+([`internal/app/skillpack/files`](../../internal/app/skillpack/files/README.md)) show an application
+how to use these tools together. They are text: they hold no credential, grant nothing, and every
+limit on this page applies to a call whether the application read a skill or not.
+`TestSkillsMatchTools` runs every call a skill shows through the argument checks of the tool, and
+fails when a skill names a tool, an argument, a value or a result field that does not exist. So a
+renamed tool or field changes the skill in the same pull request. Rules and format:
+[spec](../specs/agent-skills.md).
+
+An application gets them in three ways, all from the same files, which are built into the server
+(`internal/app/skillpack`):
+
+- **Installed.** The page Settings, AI assistants (MCP) shows the steps for each application and
+  downloads the folder as a zip file (`GET /api/v1/mcp-access/skills`, one skill with `?skill=`).
+- **Read when needed.** The tool `get_guide`. The server's `instructions` name it first, because
+  some applications show the model only the first 512 characters.
+- **As prompts** with the names of the skills, for applications that show prompts to the person.
+
+A guide is longer than the 1,024 characters the result guard leaves of a text. It is the one
+result that skips the guard, and it can only be a value of the embedded package: `skillpack.Text`
+has no exported field, and `trustedGuide` compares the result with the package. Everything else,
+also a field with the same name, is cut and cleaned as before.
+
 ## Security model (the key invariants)
 
 - **MCP requests, never decides**: no tool approves, rejects, accepts a risk,
   approves a false positive, deletes, launches a scan or changes an integration.
-  A write tool only creates a request that the person confirms in the web
-  console (four-eyes stays there). Tests keep this true: the set of write tools
+  A write tool adds a comment, reports a fix the person confirmed (the finding
+  stays open until it is checked) or files a request that another person decides
+  in the web console (four-eyes stays there). Tests keep this true: the set of write tools
   is an allowlist that needs a security review note to extend, no tool name may
   look like a decision, and `tools/list` is identical for every organization
   (tool definitions never carry tenant data).
@@ -410,6 +444,7 @@ bearer token:
 | Results envelope, typed errors | `internal/infra/http/handler/mcp_results.go` |
 | TLP limit for AI applications | `internal/infra/http/handler/mcp_ai_policy.go`, `pkg/domain/tenant/mcp_settings.go` (`MaxTLP`), `pentest_campaigns.ai_assistants_disabled` (migration 002074) |
 | Prompts | `internal/infra/http/handler/mcp_prompts.go` |
+| Guides, `about_connection`, download | `internal/infra/http/handler/mcp_guide.go`, `mcp_skills_handler.go`, `internal/app/skillpack` |
 | Write tools | `internal/infra/http/handler/mcp_write_tools.go` |
 | Pentest queries (member-scoped paging, report selection, member campaigns) | `internal/app/compliance/pentest_queries.go`, `internal/infra/postgres/pentest_campaign_stats.go` (`GetWorkCountsByIDs`) |
 

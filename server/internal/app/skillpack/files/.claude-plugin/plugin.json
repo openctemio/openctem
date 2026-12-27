@@ -1,0 +1,11 @@
+{
+  "name": "openctem",
+  "version": "1.0.0",
+  "description": "Skills that show an AI application how to work with OpenCTEM: what needs me today, and do we have this CVE.",
+  "author": {
+    "name": "OpenCTEM"
+  },
+  "homepage": "https://docs.openctem.io",
+  "repository": "https://github.com/openctemio/openctem",
+  "license": "Apache-2.0"
+}

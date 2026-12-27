@@ -183,6 +183,18 @@ var tenantIsolationRegistry = map[string]isolationDecl{ //nolint:gochecknoglobal
 var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // registry
 	"POST /api/v1/mcp-access/my-connections/{id}/ask-first":   "test: TestMCP_APersonDecidesWhenAnApplicationAsks",
 	"DELETE /api/v1/mcp-access/my-connections/{id}/ask-first": "test: TestMCP_APersonDecidesWhenAnApplicationAsks",
+	// Knowledge files: every route answers 404 for another organization's file.
+	"DELETE /api/v1/ai/knowledge/files/{id}":                    "test: TestKnowledgeFileRoutes_DB",
+	"DELETE /api/v1/ai/knowledge/files/{id}/draft":              "test: TestKnowledgeFileRoutes_DB",
+	"GET /api/v1/ai/knowledge/files/{id}":                       "test: TestKnowledgeFileRoutes_DB",
+	"GET /api/v1/ai/knowledge/files/{id}/versions/{version_id}": "test: TestKnowledgeFileRoutes_DB",
+	"GET /api/v1/ai/knowledge/sources/{id}/readers":             "test: TestKnowledgeFileRoutes_DB",
+	"POST /api/v1/ai/knowledge/files/{id}/approve":              "test: TestKnowledgeFileRoutes_DB",
+	"POST /api/v1/ai/knowledge/files/{id}/draft":                "test: TestKnowledgeFileRoutes_DB",
+	"POST /api/v1/ai/knowledge/files/{id}/reject":               "test: TestKnowledgeFileRoutes_DB",
+	"POST /api/v1/ai/knowledge/files/{id}/versions":             "test: TestKnowledgeFileRoutes_DB",
+	"PATCH /api/v1/ai/knowledge/files/{id}":                     "test: TestKnowledgeFileRoutes_DB",
+	"PUT /api/v1/ai/knowledge/files/{id}/draft":                 "test: TestKnowledgeFileRoutes_DB",
 	// What a new key of a service account would read: the account is read by
 	// tenant and id first, and another organization's answers 404.
 	"GET /api/v1/service-accounts/{id}/api-keys/reach": "test: TestServiceAccountKeyReach_DB",
@@ -262,6 +274,7 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	"GET /api/v1/admin/tenants/{tenantId}/ai-budget":                     "test: TestAdminAIBudget_Routes_DB",
 	"PUT /api/v1/admin/tenants/{tenantId}/ai-budget":                     "test: TestAdminAIBudget_Routes_DB",
 	"DELETE /api/v1/admin/tenants/{tenantId}/ai-budget":                  "test: TestAdminAIBudget_Routes_DB",
+	"PUT /api/v1/findings/{id}/ai-triage/look":                           "test: TestAIQuestionRoutes_DB",
 	"DELETE /api/v1/findings/{id}/ai-triage/waiting":                     "test: TestAIQueueRoutes_WhoMayDoWhat_DB",
 	"GET /api/v1/sla-policies/{id}/default-preview":                      "test: TestSLADefaultPreview_DB",
 	"PUT /api/v1/ai/agents/{id}/executor":                                "test: TestAIWorker_ChangeExecutor_DB",

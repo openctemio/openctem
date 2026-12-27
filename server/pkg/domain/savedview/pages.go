@@ -229,6 +229,7 @@ const (
 	noViewsDashboard = "dashboard or hub: no list of records to filter"
 	noViewsForm      = "settings form: no list of records to filter"
 	noViewsGraph     = "graph or map: its state is not a list query"
+	noViewsRanking   = "one ranking of at most 100 rows, narrowed in the browser: its address holds the search and the filter"
 	noViewsEditor    = "form, wizard or editor"
 	noViewsLookup    = "one question at a time: its answer is not a list to come back to"
 	noViewsPreset    = "a fixed preset of the Needs attention list (assets.attention holds its views)"
@@ -278,8 +279,7 @@ var PagesWithoutViews = map[string]string{
 	"/insights/data-quality":      noViewsDashboard,
 	"/insights/executive":         noViewsDashboard,
 	"/insights/program-health":    noViewsDashboard,
-	"/attack-paths":               noViewsGraph,
-	"/exposure-chains":            noViewsGraph,
+	"/attack-paths":               noViewsRanking,
 	"/exploration":                noViewsGraph,
 	"/programs/new":               noViewsEditor,
 	"/pentest/findings/new":       noViewsEditor,
