@@ -81,5 +81,7 @@ describe('the look of rendered markdown', () => {
       expect(look).not.toMatch(
         /bg-transparent|text-foreground|border-(0|border)|bg-muted|text-start/
       )
+    // A document looks like every other long text, spacing and lists included.
+    expect(preview).not.toContain('wmde-markdown')
   })
 })

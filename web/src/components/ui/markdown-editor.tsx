@@ -559,9 +559,16 @@ const PREVIEW_LOOK = cn(
   '[&_.wmde-markdown_ol]:list-decimal [&_.wmde-markdown_ul]:list-disc'
 )
 
-/** The text size, and headings that fit it instead of a whole web page's. */
+/**
+ * The text size, and headings that fit it instead of a whole web page's. A
+ * long text also has one spacing, and its lists start where `MarkdownSteps` do.
+ */
 const PREVIEW_SIZE = {
-  read: 'text-read [&_.wmde-markdown_h1]:text-dialog! [&_.wmde-markdown_:is(h2,h3,h4,h5,h6)]:text-section! [&_.wmde-markdown_:is(h3,h4,h5,h6)]:text-muted-foreground!',
+  read: cn(
+    'text-read [&_.wmde-markdown_h1]:text-dialog! [&_.wmde-markdown_:is(h2,h3,h4,h5,h6)]:text-section! [&_.wmde-markdown_:is(h3,h4,h5,h6)]:text-muted-foreground!',
+    '[&_.wmde-markdown>:is(h1,h2,h3,h4,h5,h6):not(:last-child)]:mb-2! [&_.wmde-markdown>:is(p,ul,ol,table,pre,blockquote):not(:last-child)]:mb-3!',
+    '[&_.wmde-markdown_:is(ul,ol)]:ps-6!'
+  ),
   body: 'text-body leading-relaxed [&_.wmde-markdown_h1]:text-section! [&_.wmde-markdown_:is(h2,h3,h4,h5,h6)]:text-body! [&_.wmde-markdown_:is(code,pre)]:text-code!',
 }
 

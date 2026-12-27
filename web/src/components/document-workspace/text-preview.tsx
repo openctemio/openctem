@@ -10,23 +10,13 @@
 import { memo, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 
 import { MarkdownPreview } from '@/components/ui/markdown-editor'
-import { cn } from '@/lib/utils'
 
 import { previewChunks, type PreviewChunk } from './lib/preview-chunks'
 
 const LINE_PX = 24
 
-/**
- * The spacing of a document in parts. Sizes, colours, fonts and list marks
- * come from the shared preview. The renderer's stylesheet is not in a layer,
- * so only `!` gets past it.
- */
-const LOOK = cn(
-  'grid gap-4 [&>*]:min-w-0',
-  '[&_.wmde-markdown_:is(h1,h2,h3,h4,h5,h6)]:mb-2! [&_.wmde-markdown_:is(h1,h2,h3,h4,h5,h6)]:font-semibold!',
-  '[&_.wmde-markdown_:is(p,ul,ol,table,pre,blockquote)]:mb-3!',
-  '[&_.wmde-markdown_:is(ul,ol)]:ps-6!'
-)
+/** Only the space between the parts, that above a heading; the look is the shared preview's. */
+const LOOK = 'grid gap-6 [&>*]:min-w-0'
 
 /** Reads the Markdown again only when the text changed, not when it moved a line. */
 const Body = memo(function Body({ content }: { content: string }) {

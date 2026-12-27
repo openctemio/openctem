@@ -30,6 +30,17 @@ describe('the look of rendered markdown', () => {
     expect(body).not.toHaveClass('text-read')
   })
 
+  it('starts the lists of a long text where the steps start, with one space under headings', () => {
+    const lists = '[&_.wmde-markdown_:is(ul,ol)]:ps-6!'
+    const headings = '[&_.wmde-markdown>:is(h1,h2,h3,h4,h5,h6):not(:last-child)]:mb-2!'
+    expect(frame()).toHaveClass(lists, headings)
+    expect(render(<MarkdownSteps steps={['Open']} />).container.querySelector('ol')).toHaveClass(
+      'ps-6'
+    )
+    const body = render(<MarkdownPreview content="text" size="body" />).container.firstElementChild
+    expect(body).not.toHaveClass(lists)
+  })
+
   it('puts the number of a step on the line of its text, in the same size', () => {
     const list = render(
       <MarkdownSteps steps={['Open the page', 'Send it']} />
