@@ -74,6 +74,12 @@ func TestDashboardRecompute_RepairsEveryFigureColumn_DB(t *testing.T) {
 	ctx := context.Background()
 	db, repo, tenant := seedLaneAssets(ctx, t, 1)
 	drainFacts(ctx, t, repo, tenant)
+	// Findings without an asset are stored under the zero id.
+	recount := func() {
+		t.Helper()
+		mustExec(t, db, `SELECT dash_recompute_asset($1, a.id) FROM (SELECT id FROM assets WHERE tenant_id = $1
+			UNION ALL SELECT '00000000-0000-0000-0000-000000000000'::uuid) a`, tenant.String())
+	}
 	for _, table := range []string{"dash_asset_state", "dash_asset_day"} {
 		rows, err := db.QueryContext(ctx, `SELECT a.attname, a.attndims > 0 FROM pg_attribute a
 			WHERE a.attrelid = to_regclass($1) AND a.attnum > 0 AND NOT a.attisdropped
@@ -115,12 +121,12 @@ func TestDashboardRecompute_RepairsEveryFigureColumn_DB(t *testing.T) {
 			if content() == right {
 				t.Fatalf("%s.%s: the wrong value changed nothing", table, column)
 			}
-			mustExec(t, db, `SELECT dash_recompute_asset(tenant_id, id) FROM assets WHERE tenant_id = $1`, tenant.String())
+			recount()
 			if content() != right {
 				t.Errorf("%s.%s: a wrong figure stays after a recount", table, column)
 				// Put it right for the next column.
 				mustExec(t, db, `DELETE FROM `+table+` WHERE tenant_id = $1`, tenant.String())
-				mustExec(t, db, `SELECT dash_recompute_asset(tenant_id, id) FROM assets WHERE tenant_id = $1`, tenant.String())
+				recount()
 			}
 		}
 	}
