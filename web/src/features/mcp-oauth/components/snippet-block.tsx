@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { useTranslation } from '@/context/i18n-provider'
 import { BreakAtSpaces, CodeBlock } from '@/features/shared/components/code-block'
+import { LabelledRows } from '@/features/shared/components/labelled-rows'
 import { copyToClipboard } from '@/lib/clipboard'
 import { cn } from '@/lib/utils'
 
@@ -84,11 +85,12 @@ export interface ValueRow {
 /** Values to fill in somewhere else, each with a copy button right behind it. */
 export function ValueRows({ rows }: { rows: ValueRow[] }) {
   return (
-    <dl className="divide-y rounded-md border">
-      {rows.map((r) => (
-        <div key={r.label + r.value} className="px-3 py-2">
-          <dt className="text-muted-foreground text-xs">{r.label}</dt>
-          <dd className="flex min-h-7 items-center gap-1 max-md:justify-between">
+    <LabelledRows
+      rows={rows.map((r) => ({
+        key: r.label + r.value,
+        label: r.label,
+        value: (
+          <>
             <span
               className={cn(
                 'min-w-0',
@@ -100,9 +102,9 @@ export function ValueRows({ rows }: { rows: ValueRow[] }) {
               {r.plain ? r.value : <BreakAtSpaces>{r.value}</BreakAtSpaces>}
             </span>
             {!r.plain && <CopyButton value={r.value} label={r.label} icon />}
-          </dd>
-        </div>
-      ))}
-    </dl>
+          </>
+        ),
+      }))}
+    />
   )
 }

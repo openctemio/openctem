@@ -90,6 +90,8 @@ export function OwnWay({
   ])
   const returnAddresses = client?.redirect_uris ?? computerAddresses(CALLBACK_PORT)
   const state = (done: boolean) => (done ? ('done' as const) : ('todo' as const))
+  const browserTitle = t('mcp.own.browser', 'Where is your browser?')
+  const wayBackTitle = t('mcp.own.wayBack', 'How does the sign-in get back?')
   const clientIdLabel = t('mcp.own.clientId', 'Client id')
   const command = t('mcp.steps.command', 'Command')
 
@@ -279,9 +281,9 @@ export function OwnWay({
             )}
           </Text>
           <div className="space-y-2">
-            <Label>{t('mcp.own.browser', 'Where is your browser?')}</Label>
+            <Label>{browserTitle}</Label> {/* label-group-ok: heads the choice */}
             <ChoiceGroup
-              label={t('mcp.own.browser', 'Where is your browser?')}
+              label={browserTitle}
               value={browser}
               onValueChange={setBrowser}
               className="sm:max-w-md"
@@ -297,9 +299,9 @@ export function OwnWay({
             </Text>
           ) : (
             <div className="space-y-3">
-              <Label>{t('mcp.own.wayBack', 'How does the sign-in get back?')}</Label>
+              <Label>{wayBackTitle}</Label> {/* label-group-ok: heads the choice */}
               <ChoiceGroup
-                label={t('mcp.own.wayBack', 'How does the sign-in get back?')}
+                label={wayBackTitle}
                 value={back}
                 onValueChange={setBack}
                 options={[
