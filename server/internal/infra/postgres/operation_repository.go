@@ -63,10 +63,11 @@ func scanOperation(row interface{ Scan(...any) error }) (*operation.Operation, e
 	}
 	op.Kind, op.Status = operation.Kind(kind), operation.Status(status)
 	var doc struct {
-		Items []operation.ItemResult `json:"items"`
+		Items      []operation.ItemResult `json:"items"`
+		StopReason string                 `json:"stop_reason"`
 	}
 	if len(result) > 0 && json.Unmarshal(result, &doc) == nil {
-		op.Items = doc.Items
+		op.Items, op.StopReason = doc.Items, doc.StopReason
 	}
 	if finished.Valid {
 		t := finished.Time

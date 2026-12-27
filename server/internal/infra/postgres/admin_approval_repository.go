@@ -116,14 +116,23 @@ func (r *AdminApprovalRepository) Decide(ctx context.Context, id, decidedBy shar
 }
 
 // Consume spends the requester's oldest usable approval for action and target.
+// An approval lapses, in the same statement that would spend it, when the
+// person who asked is no longer an active platform owner or the person who
+// approved is no longer an active platform owner other than an emergency
+// account: it stays unspent and the caller gets ErrApprovalNotFound.
 func (r *AdminApprovalRepository) Consume(ctx context.Context, requestedBy shared.ID, action admin.ApprovalAction, target string, now time.Time) (*admin.Approval, error) {
 	row := r.db.QueryRowContext(ctx, `
 		UPDATE admin_approvals a SET consumed_at = $4
 		WHERE a.id = (
-			SELECT id FROM admin_approvals
-			WHERE requested_by = $1 AND action = $2 AND target = $3
-			  AND decision = 'approved' AND consumed_at IS NULL AND expires_at > $4
-			ORDER BY decided_at
+			SELECT ap.id FROM admin_approvals ap
+			WHERE ap.requested_by = $1 AND ap.action = $2 AND ap.target = $3
+			  AND ap.decision = 'approved' AND ap.consumed_at IS NULL AND ap.expires_at > $4
+			  AND EXISTS (SELECT 1 FROM admin_users req
+			              WHERE req.id = ap.requested_by AND req.is_active AND req.role = 'super_admin')
+			  AND EXISTS (SELECT 1 FROM admin_users dec
+			              WHERE dec.id = ap.decided_by AND dec.is_active AND dec.role = 'super_admin'
+			                AND NOT dec.is_break_glass)
+			ORDER BY ap.decided_at
 			LIMIT 1
 			FOR UPDATE SKIP LOCKED
 		) AND a.consumed_at IS NULL
@@ -191,4 +200,18 @@ func scanApprovalFields(s rowScanner, withEmails bool) (*admin.Approval, error) 
 		a.ConsumedAt = &t
 	}
 	return &a, nil
+}
+
+// Waiting counts the four-eyes requests that wait for a decision
+// by administrator adminID, and the age of the oldest in seconds. A person
+// never decides on their own request, so theirs are left out.
+func (r *AdminApprovalRepository) Waiting(ctx context.Context, adminID string, now time.Time) (waiting int64, oldestSeconds float64, err error) {
+	if err := r.db.QueryRowContext(ctx, `
+		SELECT count(*), COALESCE(EXTRACT(EPOCH FROM $2::timestamptz - min(requested_at)), 0)
+		FROM admin_approvals
+		WHERE decision IS NULL AND expires_at > $2 AND requested_by <> $1`, adminID, now,
+	).Scan(&waiting, &oldestSeconds); err != nil {
+		return 0, 0, fmt.Errorf("approvals waiting: %w", err)
+	}
+	return waiting, oldestSeconds, nil
 }

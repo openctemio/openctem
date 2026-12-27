@@ -26,12 +26,12 @@ const quietConfig: SWRConfiguration = {
   errorRetryCount: 2,
 }
 
-/** The list request for a set of filters; the default state is "open". */
+/** The list request for a set of filters; the default tab is "affected". */
 export function listUrl(f: ListFilters): string {
   const p = new URLSearchParams()
+  p.set('view', f.view ?? 'affected')
   if (f.level) p.set('level', f.level)
-  p.set('state', f.state ?? 'open')
-  if (f.tier) p.set('tier', f.tier)
+  if (f.state) p.set('state', f.state)
   if (f.internetOnly) p.set('exposure', 'internet')
   if (f.kevOnly) p.set('kev', 'true')
   if (f.search?.trim()) p.set('search', f.search.trim())

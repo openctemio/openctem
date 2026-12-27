@@ -79,6 +79,18 @@ func NamesSelection(raw json.RawMessage) bool {
 	return len(raw) > 0 && !bytes.Equal(raw, []byte("null"))
 }
 
+// NamesOf returns what a scan names: its direct targets and the values of its
+// rule that can name an asset.
+func NamesOf(sc *scan.Scan) []string {
+	names := append([]string(nil), sc.Targets...)
+	if sc.AssetSelection != nil {
+		if rule, err := sc.AssetSelection.JSON(); err == nil {
+			assetselection.HideValuesJSON(rule, func(v string) bool { names = append(names, v); return true })
+		}
+	}
+	return names
+}
+
 // admitSelection checks a rule that is about to be saved, as the person every
 // run will resolve it as, and returns how many assets it matches now, the
 // number a preview shows (archived ones included).

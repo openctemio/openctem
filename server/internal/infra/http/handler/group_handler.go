@@ -1133,7 +1133,7 @@ type MyAssetsResponse struct {
 
 // ListMyAssets handles GET /api/v1/me/assets
 // @Summary List current user's accessible assets
-// @Description Pages the ids of the assets in the current user's scope rows (group memberships, grants, ownership), ordered by id. Assets of a private program the user is not a member of are left out. per_page is at most 500; has_more says another page exists.
+// @Description Pages the ids of the assets in the current user's data scope (group memberships, grants, ownership), ordered by id. This is what the user may see, not what they own: the assets they own are GET /assets?owned_by=me. Assets of a private program the user is not a member of are left out. per_page is at most 500; has_more says another page exists.
 // @Tags assets
 // @Produce json
 // @Param page query int false "Page number" default(1)

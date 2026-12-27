@@ -257,7 +257,7 @@ func (m *HandlerMockRepository) BulkUpdateStatus(_ context.Context, _ shared.ID,
 	return 0, nil
 }
 
-func (m *HandlerMockRepository) GetAggregateStats(_ context.Context, _ shared.ID, _ asset.AccessScope, _, _, _ []string, _ string, _ []string, _ ...string) (*asset.AggregateStats, error) {
+func (m *HandlerMockRepository) GetAggregateStats(_ context.Context, _ shared.ID, _ asset.AccessScope, _, _, _ []string, _ string, _ []string, _ string, _ ...string) (*asset.AggregateStats, error) {
 	return &asset.AggregateStats{
 		ByType:        make(map[string]int),
 		ByStatus:      make(map[string]int),
@@ -492,6 +492,45 @@ func TestAssetHandler_Update_Success(t *testing.T) {
 
 	if response["name"] != "updated name" {
 		t.Errorf("expected name 'updated name', got %v", response["name"])
+	}
+}
+
+// An edit made on an old value is refused with the current one, and nothing of
+// it is stored; without expected values it works as before.
+func TestAssetHandler_Update_ChangedMeanwhile(t *testing.T) {
+	h := newTestHandler()
+	send := func(call func(http.ResponseWriter, *http.Request), method, id string, body map[string]any) (int, map[string]any) {
+		t.Helper()
+		raw, _ := json.Marshal(body)
+		req := httptest.NewRequestWithContext(t.Context(), method, "/api/v1/assets/"+id, bytes.NewReader(raw))
+		req.SetPathValue("id", id)
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		call(rec, withTenantContext(req))
+		var out map[string]any
+		_ = json.Unmarshal(rec.Body.Bytes(), &out)
+		return rec.Code, out
+	}
+	_, created := send(h.Create, http.MethodPost, "", map[string]any{"name": "two editors", "type": "host", "criticality": "low"})
+	id, _ := created["id"].(string)
+
+	code, body := send(h.Update, http.MethodPut, id, map[string]any{
+		"criticality": "high", "description": "mine", "expected": map[string]string{"criticality": "medium", "description": ""},
+	})
+	details, _ := body["details"].(map[string]any)
+	current, _ := details["current"].(map[string]any)
+	if code != http.StatusConflict || body["code"] != "ASSET_CHANGED" || len(current) != 1 || current["criticality"] != "low" {
+		t.Fatalf("an old value: %d %v", code, body)
+	}
+	code, body = send(h.Update, http.MethodPut, id, map[string]any{"criticality": "high", "expected": map[string]string{"criticality": "low"}})
+	if code != http.StatusOK || body["criticality"] != "high" || body["description"] == "mine" {
+		t.Errorf("the current value: %d %v", code, body)
+	}
+	if code, _ = send(h.Update, http.MethodPut, id, map[string]any{"criticality": "low", "expected": map[string]string{"risk_score": "1"}}); code != http.StatusBadRequest {
+		t.Errorf("a field that is not compared: %d, want 400", code)
+	}
+	if code, _ = send(h.Update, http.MethodPut, id, map[string]any{"criticality": "low"}); code != http.StatusOK {
+		t.Errorf("without expected values: %d, want 200", code)
 	}
 }
 

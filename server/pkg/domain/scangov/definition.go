@@ -7,6 +7,9 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+
+	"github.com/openctemio/openctem/server/pkg/domain/scope/ipset"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
 // Definition is what an approval covers: the fields of a scan that decide
@@ -131,6 +134,18 @@ func equalJSON(x, y any) bool {
 		}
 	}
 	return norm(xr) == norm(yr)
+}
+
+// TargetRefs are the ways a scan reaches assets of the inventory. Names and
+// hosts are in lower case.
+type TargetRefs struct {
+	Names         []string      // what a direct target names, in each form a name is stored in
+	Hosts         []string      // the hosts and services the direct targets are on
+	SiteHosts     []string      // direct targets that are a host: the URLs stored on it are read too
+	Ranges        []ipset.Range // direct targets that are an address range
+	GroupIDs      []shared.ID   // asset groups
+	WildcardRoots []string      // the names of wildcard selectors, without "*."
+	AssetIDs      []shared.ID   // the assets a rule matched
 }
 
 // AssetFacts are what the inventory says about a scan's target assets.

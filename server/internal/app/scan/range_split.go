@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"slices"
 	"strings"
 
 	"github.com/openctemio/openctem/server/internal/app/scope"
@@ -214,7 +215,15 @@ func (s *Service) splitRangeTargets(ctx context.Context, in *DispatchTargetsInpu
 	if err != nil {
 		return nil, fmt.Errorf("scope exclusion check failed, nothing dispatched: %w", err)
 	}
-	remove := ipset.Of(append(excluded.Ranges(), denySet.Ranges()...)...)
+	derived, err := s.loadDerived(ctx, in.TenantID)
+	if err != nil {
+		return nil, err
+	}
+	remove := ipset.Of(slices.Concat(excluded.Ranges(), derived.Set().Ranges(), denySet.Ranges())...)
+	whole := make([]ipset.Range, 0, len(idx))
+	for _, r := range idx {
+		whole = append(whole, r)
+	}
 	maxAddrs := rangeBound(in.rangeHostBits())
 
 	kept := make([]string, 0, len(targets))
@@ -231,8 +240,8 @@ func (s *Service) splitRangeTargets(ctx context.Context, in *DispatchTargetsInpu
 			out.Refused = append(out.Refused, RefusedTarget{Target: t, Reason: ReasonRangeTooLarge, Code: scopedom.RefusalInvalidTarget})
 			continue
 		}
-		whole := ipset.Of(r)
-		cut, pieceBits := whole, MaxPieceBits
+		all := ipset.Of(r)
+		cut, pieceBits := all, MaxPieceBits
 		var outOfScope uint64
 		if n > MaxRangeAddresses {
 			// A large range: only its in-scope addresses, in /16 chunks.
@@ -243,7 +252,7 @@ func (s *Service) splitRangeTargets(ctx context.Context, in *DispatchTargetsInpu
 				}
 				inScope = &set
 			}
-			cut = whole.Intersect(*inScope)
+			cut = all.Intersect(*inScope)
 			if cut.Empty() {
 				out.Refused = append(out.Refused, RefusedTarget{Target: t, Reason: ReasonRangeOutOfScope, Code: scopedom.RefusalNoEntry})
 				continue
@@ -253,7 +262,7 @@ func (s *Service) splitRangeTargets(ctx context.Context, in *DispatchTargetsInpu
 			pieceBits = LargePieceBits
 		}
 		rest := cut.Subtract(remove)
-		if rest.Equal(whole) && fitsOnePiece(r) {
+		if rest.Equal(all) && fitsOnePiece(r) {
 			kept = append(kept, t)
 			continue
 		}
@@ -262,13 +271,14 @@ func (s *Service) splitRangeTargets(ctx context.Context, in *DispatchTargetsInpu
 				out.Refused = append(out.Refused, RefusedTarget{Target: t, Reason: ReasonRangeDenied, Code: scopedom.RefusalDenyList})
 			} else {
 				out.Excluded = append(out.Excluded, t)
+				out.addDerived(t, derived, r)
 			}
 			continue
 		}
 		prefixes, err := rest.Prefixes(pieceBits, budget)
 		if err != nil {
 			if errors.Is(err, ipset.ErrTooManyPieces) {
-				return nil, rangeTooFragmentedError()
+				return nil, rangeTooFragmentedError(mostPieces(derived, whole))
 			}
 			return nil, err
 		}
@@ -282,6 +292,7 @@ func (s *Service) splitRangeTargets(ctx context.Context, in *DispatchTargetsInpu
 			}
 		}
 		left, _ := rest.Size()
+		out.addDerived(t, derived, r)
 		out.Split = append(out.Split, SplitTarget{Target: t, Pieces: pieces, Removed: n - left, OutOfScope: outOfScope})
 		kept = append(kept, pieces...)
 	}
@@ -319,10 +330,14 @@ func pieceString(p string) string {
 	return p
 }
 
-func rangeTooFragmentedError() error {
-	return shared.NewDomainError(CodeRangeTooFragmented,
-		fmt.Sprintf("The exclusions cut the network ranges of this scan into more than %d pieces. Merge nearby exclusions into wider ones, or scan smaller ranges.", MaxRangePieces),
-		shared.ErrValidation)
+// rangeTooFragmentedError refuses the ranges. name is the exclusion of a name
+// whose addresses cut them in the most places ("" when none does).
+func rangeTooFragmentedError(name string) error {
+	msg := fmt.Sprintf("The exclusions cut the network ranges of this scan into more than %d pieces. Merge nearby exclusions into wider ones, or scan smaller ranges.", MaxRangePieces)
+	if name != "" {
+		msg += fmt.Sprintf(" The exclusion %s adds the most: the names it covers resolve to many addresses in these ranges.", name)
+	}
+	return shared.NewDomainError(CodeRangeTooFragmented, msg, shared.ErrValidation)
 }
 
 // MaxJobExclusions bounds the exclusions one job carries (the sensor SDK
@@ -347,10 +362,10 @@ func rangeBucket(r ipset.Range) ipset.Range {
 	}
 }
 
-// JobExclusions are the tenant's active exclusions of an address kind that
-// touch the range targets of one job: every range widened to its /24 or
-// /120 buckets, intersected with the excluded addresses, written as the
-// fewest prefixes. The pieces the gate dispatches already leave these
+// JobExclusions are the tenant's active exclusions of an address kind, and
+// the addresses its excluded names resolve to, that touch the range targets
+// of one job: every range widened to its /24 or /120 buckets, intersected
+// with the excluded addresses, written as the fewest prefixes. The pieces the gate dispatches already leave these
 // addresses out; the sensor cuts its ranges around them again, address by
 // address, so a planning mistake cannot reach an excluded address. nil when
 // the job has no range target or no exclusion is near one. A lookup error is
@@ -374,14 +389,18 @@ func (s *Service) JobExclusions(ctx context.Context, tenantID shared.ID, targets
 	if err != nil {
 		return nil, fmt.Errorf("scope exclusion check failed, nothing dispatched: %w", err)
 	}
-	touching := excluded.Intersect(ipset.Of(near...))
+	derived, err := s.loadDerived(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	touching := ipset.Of(append(excluded.Ranges(), derived.Set().Ranges()...)...).Intersect(ipset.Of(near...))
 	if touching.Empty() {
 		return nil, nil
 	}
 	prefixes, err := touching.Prefixes(ipset.PieceBits{}, MaxJobExclusions)
 	if err != nil {
 		if errors.Is(err, ipset.ErrTooManyPieces) {
-			return nil, rangeTooFragmentedError()
+			return nil, rangeTooFragmentedError(mostPieces(derived, near))
 		}
 		return nil, err
 	}

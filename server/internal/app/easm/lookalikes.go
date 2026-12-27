@@ -3,8 +3,8 @@ package easm
 // Passive lookalike-domain monitoring (docs/rfcs/RFC-083-lookalike-domains.md).
 // A watch is one of the organization's root domains (a permanent domain
 // scope entry or a verified domain). Its lookalikes are generated locally
-// and checked passively only (decision O5): DNS through the platform
-// resolver and Certificate Transparency (crt.sh). No candidate host is ever
+// and checked passively only (decision O5): DNS, asked the way the DNS checks
+// ask (easmdns.Collector), and Certificate Transparency (crt.sh). No candidate host is ever
 // contacted. A registered lookalike is a lookalike_domain exposure; one that
 // disappears is resolved.
 
@@ -13,6 +13,9 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/openctemio/contract/dnsposture"
+
+	"github.com/openctemio/openctem/server/internal/app/easmdns"
 	"github.com/openctemio/openctem/server/pkg/dnsprobe"
 	exposuredom "github.com/openctemio/openctem/server/pkg/domain/exposure"
 	"github.com/openctemio/openctem/server/pkg/domain/lookalike"
@@ -43,10 +46,8 @@ type LookalikeStore interface {
 	TenantsWithWatches(ctx context.Context) ([]shared.ID, error)
 }
 
-// LookalikeDNS asks the platform resolver (*dnsprobe.Client).
-type LookalikeDNS interface {
-	Query(ctx context.Context, name string, t dnsprobe.Type) (dnsprobe.Answer, error)
-}
+// LookalikeDNS collects the DNS answers about one candidate.
+type LookalikeDNS = easmdns.Collector
 
 // CTCounter counts unexpired certificates CT logs list for a name.
 type CTCounter interface {
@@ -309,7 +310,11 @@ func (s *LookalikeService) checkWatch(ctx context.Context, tenantID shared.ID, w
 		if err := ctx.Err(); err != nil {
 			break
 		}
-		o := s.observe(ctx, c.Domain)
+		o, err := s.observe(ctx, tenantID, c)
+		if easmdns.IsWaiting(err) {
+			s.log.Warn("lookalike checks wait; the candidates that are left stay due", "tenant_id", tenantID.String(), "error", logger.SanitizeError(err))
+			break
+		}
 		if o.Unknown {
 			continue
 		}
@@ -350,18 +355,30 @@ func (s *LookalikeService) checkWatch(ctx context.Context, tenantID shared.ID, w
 	return checked, nil
 }
 
-// observe asks the resolver about the candidate: NS (exists?), then A and MX.
-func (s *LookalikeService) observe(ctx context.Context, domain string) lookalike.Observation {
-	ns, err := s.dns.Query(ctx, domain, dnsprobe.TypeNS)
+// observe reads what DNS says about the candidate: NS (exists?), then A and
+// MX. A collection that failed or was cut decides nothing. The error is an
+// easmdns.WaitingError when nothing can be collected now.
+func (s *LookalikeService) observe(ctx context.Context, tenantID shared.ID, c lookalike.CandidateRecord) (lookalike.Observation, error) {
+	domain := c.Domain
+	unknown := lookalike.Observation{Unknown: true}
+	out, err := s.dns.Collect(ctx, tenantID, dnsposture.Input{Domain: domain, Sets: []dnsposture.Set{dnsposture.SetPresence}})
 	if err != nil {
-		return lookalike.Observation{Unknown: true}
+		return unknown, err
+	}
+	if !out.Complete(dnsposture.SetPresence) {
+		return unknown, nil
+	}
+	dns := easmdns.NewAnswers(out)
+	ns, err := dns.Query(ctx, domain, dnsprobe.TypeNS)
+	if err != nil {
+		return unknown, nil //nolint:nilerr // the resolver failed: nothing is known
 	}
 	switch ns.RCode {
 	case dnsprobe.RCodeNXDomain:
-		return lookalike.Observation{}
+		return lookalike.Observation{}, nil
 	case dnsprobe.RCodeSuccess:
 	default:
-		return lookalike.Observation{Unknown: true}
+		return unknown, nil
 	}
 	o := lookalike.Observation{Registered: true}
 	for _, r := range append(ns.Records, ns.Authority...) {
@@ -369,18 +386,26 @@ func (s *LookalikeService) observe(ctx context.Context, domain string) lookalike
 			o.NS = append(o.NS, r.Value)
 		}
 	}
-	if a, err := s.dns.Query(ctx, domain, dnsprobe.TypeA); err == nil && a.RCode == dnsprobe.RCodeSuccess {
-		o.HasA = a.Has(dnsprobe.TypeA)
-	}
-	if !o.HasA {
-		if a, err := s.dns.Query(ctx, domain, dnsprobe.TypeAAAA); err == nil && a.RCode == dnsprobe.RCodeSuccess {
-			o.HasA = a.Has(dnsprobe.TypeAAAA)
+	// has reports whether there is a record of one of the types. A question
+	// that failed is not "no record": what was known before stays. It does not
+	// make the whole candidate unknown, or a zone that fails for one type
+	// would never be reported.
+	has := func(before bool, types ...dnsprobe.Type) bool {
+		failed := false
+		for _, t := range types {
+			a, err := dns.Query(ctx, domain, t)
+			switch {
+			case err != nil || (a.RCode != dnsprobe.RCodeSuccess && a.RCode != dnsprobe.RCodeNXDomain):
+				failed = true
+			case a.Has(t):
+				return true
+			}
 		}
+		return failed && before
 	}
-	if mx, err := s.dns.Query(ctx, domain, dnsprobe.TypeMX); err == nil && mx.RCode == dnsprobe.RCodeSuccess {
-		o.HasMX = mx.Has(dnsprobe.TypeMX)
-	}
-	return o
+	o.HasA = has(c.HasA, dnsprobe.TypeA, dnsprobe.TypeAAAA)
+	o.HasMX = has(c.HasMX, dnsprobe.TypeMX)
+	return o, nil
 }
 
 func lookalikeFingerprint(tenantID shared.ID, domain string) string {

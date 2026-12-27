@@ -364,9 +364,7 @@ export default function ContentCatalogPage() {
                 {showBanner && <TrustBanner trust={tr} />}
                 <Card>
                   <CardHeader>
-                    <CardTitle className="text-base">
-                      {t('admin.catalog.trustTitle', 'Trust')}
-                    </CardTitle>
+                    <CardTitle>{t('admin.catalog.trustTitle', 'Trust')}</CardTitle>
                     <CardDescription>
                       {t(
                         'admin.catalog.rootsReadOnly',
@@ -452,7 +450,7 @@ export default function ContentCatalogPage() {
         <Sheet open={!!open} onOpenChange={(o) => !o && setOpen(null)}>
           <SheetContent className="w-full sm:max-w-lg">
             <SheetHeader>
-              <SheetTitle className="[overflow-wrap:anywhere] font-mono text-base">
+              <SheetTitle className="[overflow-wrap:anywhere] font-mono">
                 <BreakText>{open}</BreakText>
               </SheetTitle>
               <SheetDescription>

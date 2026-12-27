@@ -16,7 +16,9 @@ package handler
 // releases its key, so a retry runs again. A repeat is answered only while
 // the caller may still start the run: the route's permission gate runs
 // before this handler, and the data scope is checked again before the stored
-// answer is sent (recheck).
+// answer is sent (recheck). The stored answer is the complete one; what the
+// caller may see of it is decided each time it is given out, for the person
+// asking then (give).
 
 import (
 	"context"
@@ -48,9 +50,11 @@ const startKeyPending = 2 * time.Minute
 // and decides whether the caller may still have it: the route's permission
 // gate has already run for this request, and recheck covers what changed
 // since in the caller's data scope. Its refusal goes to fail, and the
-// stored answer is not sent.
+// stored answer is not sent. give writes an answer, a first or a stored one,
+// as the caller of this request may see it.
 func idempotentStart(w http.ResponseWriter, r *http.Request, store idempotency.Store, log *logger.Logger,
-	route string, body []byte, start func() (int, any, error), recheck func(stored []byte) error, fail func(error),
+	route string, body []byte, start func() (int, any, error), recheck func(stored []byte) error,
+	give func(status int, answer []byte), fail func(error),
 ) {
 	key := r.Header.Get(idempotency.Header)
 	if key == "" {
@@ -59,7 +63,12 @@ func idempotentStart(w http.ResponseWriter, r *http.Request, store idempotency.S
 			fail(err)
 			return
 		}
-		writeJSON(w, status, out)
+		answer, err := json.Marshal(out)
+		if err != nil {
+			log.Warn("run start: answer not encodable", "route", route)
+			answer = []byte("{}")
+		}
+		give(status, answer)
 		return
 	}
 	tid, err := shared.IDFromString(middleware.GetTenantID(r.Context()))
@@ -99,7 +108,7 @@ func idempotentStart(w http.ResponseWriter, r *http.Request, store idempotency.S
 				}
 			}
 			w.Header().Set("Idempotent-Replayed", "true")
-			writeJSON(w, existing.Status, json.RawMessage(existing.Response))
+			give(existing.Status, existing.Response)
 		}
 		return
 	}
@@ -125,8 +134,14 @@ func idempotentStart(w http.ResponseWriter, r *http.Request, store idempotency.S
 	if cerr := store.Complete(ctx, claim, digest, status, resp, nil); cerr != nil {
 		log.Warn("run start: answer not stored for its Idempotency-Key", "route", route, "error", logger.SanitizeError(cerr))
 	}
-	// The stored bytes are what a repeat gets: the first answer is the same.
-	writeJSON(w, status, json.RawMessage(resp))
+	// The stored bytes are what a repeat is given too: the first answer is
+	// the same while the caller may see the same.
+	give(status, resp)
+}
+
+// giveAsIs writes an answer that names nothing a data scope hides.
+func giveAsIs(w http.ResponseWriter) func(int, []byte) {
+	return func(status int, answer []byte) { writeJSON(w, status, json.RawMessage(answer)) }
 }
 
 // startStoreUnavailable is the fail-closed answer when the key store is

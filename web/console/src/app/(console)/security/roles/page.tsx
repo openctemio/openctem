@@ -40,6 +40,7 @@ import {
   type PlatformRoleAssignment,
   type PlatformRoleInfo,
 } from '@console/features/admin-console/types'
+import { MailText } from '@console/features/admin-console/components/mail-text'
 
 type Change =
   | { kind: 'assign'; target: PlatformRoleAssignment }
@@ -381,17 +382,14 @@ export default function AdminRolesPage() {
             }
             description={
               <p>
-                {change.kind === 'assign'
-                  ? t(
-                      'admin.roles.giveWhat',
-                      '{email} gets the role at once. The other administrators are told, and the change is in the audit log.',
-                      { email: change.target.email }
-                    )
-                  : t(
-                      'admin.roles.takeWhat',
-                      '{email} loses {role} at once, including an elevation as that role. The other administrators are told.',
-                      { email: change.target.email, role: roleName(change.role) }
-                    )}
+                {change.kind === 'assign' ? (
+                  <MailText k="admin.roles.giveWhat" vars={{ email: change.target.email }} />
+                ) : (
+                  <MailText
+                    k="admin.roles.takeWhat"
+                    vars={{ email: change.target.email, role: roleName(change.role) }}
+                  />
+                )}
               </p>
             }
             confirmLabel={

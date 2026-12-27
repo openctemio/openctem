@@ -133,7 +133,7 @@ func serviceWith(t *testing.T, zone map[string]dnstest.Entry, store *memStore) (
 	}
 	t.Cleanup(srv.Close)
 	c, _ := dnsprobe.New(dnsprobe.Config{Server: srv.Addr, QPS: 1000})
-	return NewService(Direct{DNS: c}, store, store, logger.NewNop()), srv
+	return NewService(Direct{DNS: c, Exclusions: noExclusions}, store, store, logger.NewNop()), srv
 }
 
 // The life of a dangling record: found → fixed (auto-resolved) → broken again

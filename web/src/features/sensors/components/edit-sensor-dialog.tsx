@@ -55,6 +55,7 @@ import {
 } from '../lib/sensor-edit'
 import { normalizeSensorVersion } from '../lib/sensor-version'
 
+import { RemoveSensorProgram, useSensorDeleteConsequences } from './sensor-delete-details'
 import { ToggleChip } from './toggle-chip'
 
 interface EditSensorDialogProps {
@@ -89,7 +90,7 @@ function Section({
   return (
     <section aria-labelledby={id} className="space-y-4">
       <div className="space-y-0.5">
-        <h3 id={id} className="text-base font-semibold">
+        <h3 id={id} className="text-section">
           {title}
         </h3>
         {description && <p className="text-sm text-muted-foreground">{description}</p>}
@@ -211,6 +212,7 @@ export function EditSensorDialog({
   const [saving, setSaving] = useState(false)
   const [discardOpen, setDiscardOpen] = useState(false)
   const { t } = useTranslation()
+  const deleteConsequences = useSensorDeleteConsequences()
   const [revokeOpen, setRevokeOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
 
@@ -310,7 +312,7 @@ export function EditSensorDialog({
   return (
     <>
       <Dialog open={open} onOpenChange={(o) => (o ? onOpenChange(true) : requestClose())}>
-        <DialogContent size="lg">
+        <DialogContent size="lg" guardUnsaved={false}>
           <DialogHeader>
             <DialogTitle>{t('sensors.edit.title')}</DialogTitle>
             <DialogDescription className="truncate">{sensor.name}</DialogDescription>
@@ -546,7 +548,7 @@ export function EditSensorDialog({
           </DialogBody>
 
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={requestClose} disabled={busy}>
+            <Button type="button" variant="outline" onClick={close} disabled={busy}>
               {revoked ? t('sensors.edit.close') : t('common.cancel')}
             </Button>
             {!revoked && (
@@ -599,16 +601,16 @@ export function EditSensorDialog({
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
         title={t('confirm.sensor.deleteTitle', 'Delete the sensor {name}?', { name: sensor.name })}
-        desc={t(
-          'confirm.sensor.deleteDesc',
-          'Its API key stops working at once and it can no longer claim jobs or send results. Findings it reported stay. This cannot be undone.'
-        )}
+        desc={t('confirm.sensor.deleteDesc', 'This cannot be undone.')}
+        consequences={deleteConsequences}
         confirmText={t('confirm.delete', 'Delete')}
         destructive
         isLoading={isDeleting}
         typeToConfirm={sensor.name}
         handleConfirm={handleDelete}
-      />
+      >
+        <RemoveSensorProgram />
+      </ConfirmDialog>
     </>
   )
 }

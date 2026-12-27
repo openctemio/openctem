@@ -85,6 +85,9 @@ func (h *AssetHandler) riskContext(r *http.Request, reason string) assetapp.Risk
 // forbidden decision keep their message; everything else is the asset
 // handler's usual mapping.
 func (h *AssetHandler) writeRiskError(w http.ResponseWriter, err error) {
+	if writeAssetChanged(w, err) {
+		return
+	}
 	if ref, ok := approvalpolicy.IsRefusal(err); ok {
 		status := http.StatusForbidden
 		if ref.Code == approvalpolicy.CodeNoEligibleApprover {

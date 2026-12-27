@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { SensorContent } from '@/lib/api/sensor-types'
+import { translate } from '@/lib/i18n'
 
 import {
   contentAgeText,
@@ -16,6 +17,9 @@ import {
   shortDigest,
   worstContentState,
 } from '../content'
+
+const english = (key: string, fallback?: string, vars?: Record<string, string | number>) =>
+  translate({}, key, fallback ?? key, vars)
 
 const NOW = new Date('2026-10-05T00:00:00Z').getTime()
 
@@ -60,6 +64,12 @@ describe('formatting', () => {
     expect(contentLabel('custom-feed')).toBe('custom-feed')
   })
 
+  it('takes the content name from the catalog when it has a translator', () => {
+    const ask = (key: string) => `<${key}>`
+    expect(contentLabel('trivy-db', ask)).toBe('<sensors.content.name.trivy-db>')
+    expect(contentLabel('custom-feed', ask)).toBe('custom-feed')
+  })
+
   it('shows the age from the API, else from the timestamps', () => {
     expect(contentAgeText(item({ age_seconds: 3 * 86400 }), NOW)).toBe('3d old')
     expect(contentAgeText(item({ age_seconds: null }), NOW)).toBe('1d old')
@@ -67,10 +77,10 @@ describe('formatting', () => {
   })
 
   it('says when the sensor last checked', () => {
-    expect(contentCheckedText(item(), NOW)).toBeNull()
-    expect(contentCheckedText(item({ checked_at: null }), NOW)).toBeNull()
-    expect(contentCheckedText(item({ checked_at: 'garbage' }), NOW)).toBeNull()
-    expect(contentCheckedText(item({ checked_at: '2026-10-04T23:30:00Z' }), NOW)).toBe(
+    expect(contentCheckedText(item(), NOW, english)).toBeNull()
+    expect(contentCheckedText(item({ checked_at: null }), NOW, english)).toBeNull()
+    expect(contentCheckedText(item({ checked_at: 'garbage' }), NOW, english)).toBeNull()
+    expect(contentCheckedText(item({ checked_at: '2026-10-04T23:30:00Z' }), NOW, english)).toBe(
       'checked 30m ago'
     )
   })

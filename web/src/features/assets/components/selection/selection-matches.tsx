@@ -9,7 +9,11 @@ import { formatNumber } from '@/lib/app-locale'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { cn } from '@/lib/utils'
 import { useSelectionPreview, type SelectionPreview } from '../../hooks/use-selection-preview'
-import { selectionReadsTags, type AssetSelectionDocument } from '../../lib/asset-selection'
+import {
+  hasHiddenCondition,
+  selectionReadsTags,
+  type AssetSelectionDocument,
+} from '../../lib/asset-selection'
 
 /** "124 assets match", or why there is no number. */
 export function matchedText(
@@ -29,7 +33,7 @@ export function SelectionMatches({ selection }: { selection: AssetSelectionDocum
   const { preview, pending, error } = useSelectionPreview(selection)
   const [open, setOpen] = useState(false)
   const id = useId()
-  if (!selection) return null
+  if (!selection || hasHiddenCondition(selection)) return null
   return (
     <div className="space-y-1.5 rounded-lg border p-3 text-sm" data-testid="selection-matches">
       <p

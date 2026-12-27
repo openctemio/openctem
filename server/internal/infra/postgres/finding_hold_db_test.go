@@ -49,6 +49,11 @@ func TestHoldGapFindings_DB(t *testing.T) {
 	f.exec(t, `UPDATE findings SET first_detected_at = NOW() - interval '2 days' WHERE id = $1`, older)
 	checked := f.finding(t, f.host, "nuclei", report, nil)
 	f.exec(t, `UPDATE findings SET verification_state = 'verified' WHERE id = $1`, checked)
+	closed := f.finding(t, f.host, "nuclei", report, nil)
+	f.exec(t, `UPDATE findings SET status = 'false_positive', resolution = 'suppressed' WHERE id = $1`, closed)
+	// Folded into fresh, which is the one a notice is about.
+	duplicate := f.finding(t, f.host, "nuclei", report, nil)
+	f.exec(t, `UPDATE findings SET severity = 'critical', status = 'duplicate', duplicate_of = $2 WHERE id = $1`, duplicate, fresh)
 
 	// SECURITY: another tenant with the same host name and a report under
 	// the same report id (its own command) must never be touched, whether
@@ -79,8 +84,13 @@ func TestHoldGapFindings_DB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 1 || got[0].ID != fresh || got[0].Severity != "critical" {
-		t.Fatalf("held %+v, want only the fresh critical finding", got)
+	byID := map[shared.ID]vulnerability.HeldFinding{}
+	for _, h := range got {
+		byID[h.ID] = h
+	}
+	if len(got) != 3 || byID[fresh].Severity != "critical" || byID[fresh].Decided || !byID[closed].Decided ||
+		byID[duplicate].Severity != "critical" || !byID[duplicate].Decided {
+		t.Fatalf("held %+v, want the fresh critical finding, and the closed one and the duplicate marked as decided", got)
 	}
 	if s, r := verification(t, f.db, fresh); s != "held" || !slices.Equal(r, []string{"target_throttled"}) {
 		t.Fatalf("fresh: %s %v", s, r)
@@ -190,7 +200,7 @@ func TestHeldFindingOutOfAssetRisk_DB(t *testing.T) {
 	if _, err := db.ExecContext(ctx, `UPDATE findings SET severity = 'critical' WHERE id = $1`, f.ID().String()); err != nil {
 		t.Fatal(err)
 	}
-	if _, crit, err := repo.KEVCriticalCountsByAsset(ctx, tenant); err != nil || crit[host.String()] != 0 {
+	if crit, err := repo.KEVCriticalCountsByAsset(ctx, tenant); err != nil || crit[host.String()].Critical != 0 {
 		t.Fatalf("held finding in critical counts: %v (%v)", crit, err)
 	}
 	if _, err := db.ExecContext(ctx, `UPDATE findings SET verification_state = 'unchecked', hold_reasons = '{}' WHERE id = $1`, f.ID().String()); err != nil {
@@ -288,7 +298,7 @@ func TestReleaseRunFindings_EnrichPath_DB(t *testing.T) {
 		}
 	}
 	// Back in the risk inputs, and the asset is queued for a rescore.
-	if _, crit, err := repo.KEVCriticalCountsByAsset(ctx, f.tenant); err != nil || crit[f.host.String()] != 1 {
+	if crit, err := repo.KEVCriticalCountsByAsset(ctx, f.tenant); err != nil || crit[f.host.String()].Critical != 1 {
 		t.Fatalf("released critical not counted: %v (%v)", crit, err)
 	}
 	if !queued() {

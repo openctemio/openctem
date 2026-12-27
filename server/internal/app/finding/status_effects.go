@@ -40,6 +40,8 @@ type StatusEffects interface {
 	// AfterStatusMoves runs the side effects of applied moves and returns
 	// the proof-of-fix re-checks queued.
 	AfterStatusMoves(ctx context.Context, tenantID shared.ID, actorID string, moves []vulnerability.StatusMove) int
+	// Fixers returns who fixed each of ids, as userID sees it.
+	Fixers(ctx context.Context, tenantID, userID shared.ID, ids []shared.ID) (map[shared.ID]Fixer, error)
 }
 
 var _ StatusEffects = (*VulnerabilityService)(nil)
@@ -185,6 +187,7 @@ func (s *VulnerabilityService) afterStatusChange(ctx context.Context, tenantID s
 				// not see the old status the title names), so the notice does too.
 				teamOnly:     isPentest(c.f),
 				actorWatches: watches,
+				mail:         mailKindOf(c.old, newStatus),
 			})
 		}
 		if newStatus == vulnerability.FindingStatusFixApplied {
@@ -320,6 +323,9 @@ func (s *VulnerabilityService) notifyStatusBatch(ctx context.Context, actorID st
 			continue
 		}
 		for _, r := range recipients {
+			if a := c.f.AssignedTo(); a != nil && *a == r.UserID {
+				s.mailAbout(ctx, c.f.TenantID(), mailKindOf(c.old, c.new), notification.TypeFindingStatusChange, c.f.Severity(), r.UserID, actor, c.f.ID())
+			}
 			add(r.UserID, c, r.Reason)
 		}
 	}

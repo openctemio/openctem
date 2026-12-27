@@ -152,7 +152,7 @@ blackout waits; it is not refused.
 
 Before an occurrence, the scan's targets are evaluated. When none may run
 now, `next_run_at` moves to the earliest next opening
-(`DeferScheduledRun`, compare-and-set; audit `scan_window.deferred`, metric
+(`SkipOccurrence`, compare-and-set; audit `scan_window.deferred`, metric
 outcome `deferred_window`). Otherwise the run is created and waiting targets
 wait at claim.
 

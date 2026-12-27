@@ -1,5 +1,7 @@
 'use client'
 
+import { expectedBody } from '../lib/asset-conflict'
+import { OUT_OF_SCOPE_PARAM, type OutOfScopeView } from '@/features/shared/lib/out-of-scope'
 import { useCallback, useMemo, useRef } from 'react'
 import useSWR from 'swr'
 import { get, post, put, del } from '@/lib/api/client'
@@ -51,6 +53,8 @@ interface BackendListResponse<T> {
   }
   /** More than 10,000 match: `total` is then 10,000. */
   total_capped?: boolean
+  /** With out_of_scope=only: how many assets each reason hides. */
+  out_of_scope_reasons?: Record<string, number>
 }
 
 /**
@@ -106,6 +110,8 @@ export interface AssetSearchFilters {
   health?: InventoryHealthGap
   /** Owner confirmation: owners were asked and have not answered (due), said it is not theirs (disputed), or either (open). */
   ownerConfirmation?: OwnerConfirmationState
+  /** "me": the signed-in person is a primary or secondary owner by name (the Mine view). */
+  ownedBy?: 'me'
   /** Assets using any of these technologies (normalised names, RFC-112). */
   technologies?: string[]
   /** Assets with a technology in any of these categories (RFC-112). */
@@ -163,6 +169,9 @@ export interface AssetSearchFilters {
    */
   advanced?: string
 
+  /** Assets out of scope: the API leaves them out unless this says otherwise. */
+  outOfScope?: OutOfScopeView
+
   // Skip fetching (for lazy loading dialogs)
   skip?: boolean
 }
@@ -218,6 +227,7 @@ interface BackendAsset {
   technologies?: { name: string; version?: string; category: string }[]
   risk_scored_at?: string // absent = never scored (with risk_score_pending present)
   risk_score_pending?: boolean // a rescore is queued
+  last_scan?: { at?: string | null } // at null = never scanned; absent = not known
   finding_count: number
   finding_severity_counts?: Partial<Record<'critical' | 'high' | 'medium' | 'low' | 'info', number>>
   parent_id?: string
@@ -251,6 +261,8 @@ interface BackendAsset {
     last_alive_at?: string
   }
   manual_status_override?: boolean
+  out_of_scope_kind?: string
+  out_of_scope?: boolean
   created_at: string
   updated_at: string
   repository?: BackendRepositoryExtension
@@ -345,6 +357,7 @@ function transformAsset(backend: BackendAsset): Asset {
           : undefined,
     riskScoredAt: backend.risk_scored_at || undefined,
     riskScorePending: backend.risk_score_pending ?? undefined,
+    lastScan: backend.last_scan ?? undefined,
     findingCount: backend.finding_count,
     // Detail fields the API always sent but the transform used to drop, so the
     // detail sheet had nothing to show beyond tags.
@@ -381,6 +394,8 @@ function transformAsset(backend: BackendAsset): Asset {
     updatedAt: backend.updated_at,
     lifecyclePausedUntil: backend.lifecycle_paused_until ?? null,
     liveness: transformLiveness(backend.liveness),
+    outOfScopeKind: backend.out_of_scope_kind || undefined,
+    outOfScope: backend.out_of_scope || undefined,
     manualStatusOverride: backend.manual_status_override ?? false,
     repository: backend.repository ? transformRepositoryExtension(backend.repository) : undefined,
     pendingRiskRequest: backend.pending_risk_request,
@@ -610,6 +625,7 @@ export function buildAssetQueryParams(filters?: AssetSearchFilters): Record<stri
   if (filters.health && isInventoryHealthGap(filters.health)) params.health = filters.health
   if (filters.ownerConfirmation && isOwnerConfirmationState(filters.ownerConfirmation))
     params.owner_confirmation = filters.ownerConfirmation
+  if (filters.ownedBy === 'me') params.owned_by = 'me'
   list('technology', filters.technologies)
   list('technology_category', filters.technologyCategories)
   if (filters.technologyVersion !== undefined && filters.technologies?.length)
@@ -635,6 +651,8 @@ export function buildAssetQueryParams(filters?: AssetSearchFilters): Record<stri
   if (filters.firstSeenAfter) params.created_at_gte = filters.firstSeenAfter
   if (filters.firstSeenBefore) params.created_at_lte = filters.firstSeenBefore
   if (filters.withTriage) params.with_triage = 'true'
+  if (filters.outOfScope && filters.outOfScope !== 'exclude')
+    params[OUT_OF_SCOPE_PARAM] = filters.outOfScope
 
   // The list's other registry fields (ip, network, port...), as the API names them.
   for (const [k, v] of Object.entries(filters.extra ?? {})) {
@@ -735,6 +753,7 @@ export function useAssets(filters?: AssetSearchFilters) {
       total: data?.total || 0,
       /** More than 10,000 match: `total` is then 10,000 (shown as "10,000+"). */
       totalCapped: data?.total_capped === true,
+      outOfScopeReasons: data?.out_of_scope_reasons,
       page: data?.page || 1,
       pageSize: data?.per_page || 20,
       totalPages: data?.total_pages || 1,
@@ -942,6 +961,7 @@ export async function updateAsset(assetId: string, input: UpdateAssetInput): Pro
     tags_add: input.tagsAdd?.length ? input.tagsAdd : undefined,
     tags_remove: input.tagsRemove?.length ? input.tagsRemove : undefined,
     risk_change_reason: input.riskChangeReason,
+    expected: expectedBody(input.expected),
     // Per-type form fields live in `metadata`; backend merges them into
     // `properties` (preserving the keys it does not send). API-owned keys are
     // left out: a stale copy of them would be refused.
@@ -995,6 +1015,20 @@ export async function deleteAsset(assetId: string): Promise<void> {
   await del(endpoints.assets.delete(assetId))
 }
 
+/** Why a deleted asset did not come back. */
+export type RestoreFailure = 'not_found' | 'name_in_use' | 'limit_reached' | 'error'
+
+export interface RestoreDeletedResult {
+  /** left_out: links that did not come back because their other end is gone. */
+  restored: { id: string; name: string; left_out: number }[]
+  failed: { id: string; reason: RestoreFailure }[]
+}
+
+/** Undoes the delete of assets (at most 100 per call). */
+export async function restoreDeletedAssets(assetIds: string[]): Promise<RestoreDeletedResult> {
+  return post<RestoreDeletedResult>(endpoints.assets.bulkRestore(), { asset_ids: assetIds })
+}
+
 /**
  * Bulk delete multiple assets (5 at a time). Throws when any delete fails,
  * including an asset refused because it has findings; use
@@ -1040,6 +1074,7 @@ export interface AssetStatsQuery {
   subType?: string
   countBy?: string[]
   attribution?: string[]
+  outOfScope?: OutOfScopeView
 }
 
 export function useAssetStats({
@@ -1049,6 +1084,7 @@ export function useAssetStats({
   subType,
   countBy,
   attribution,
+  outOfScope,
 }: AssetStatsQuery = {}) {
   const { currentTenant } = useTenant()
   const { can } = usePermissions()
@@ -1064,6 +1100,7 @@ export function useAssetStats({
   if (subType) params.set('sub_type', subType)
   if (countBy && countBy.length > 0) params.set('count_by', countBy.join(','))
   if (attribution && attribution.length > 0) params.set('attribution', attribution.join(','))
+  if (outOfScope && outOfScope !== 'exclude') params.set(OUT_OF_SCOPE_PARAM, outOfScope)
   const queryString = params.toString()
   const querySuffix = queryString ? `?${queryString}` : ''
   // Keyed by the endpoint URL (shared with every reader, and the dashboard

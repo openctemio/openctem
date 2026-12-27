@@ -2,6 +2,8 @@ package easmdns
 
 import (
 	"context"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/openctemio/openctem/server/pkg/dnsprobe"
@@ -233,5 +235,34 @@ func TestSuspectedTakeoverEvent_UsesCanonicalAddressesKey(t *testing.T) {
 	}
 	if _, ok := d["addresses"]; ok {
 		t.Errorf("details still carry the synonym key addresses")
+	}
+}
+
+// The exposure names public addresses only; private ones are described.
+func TestSuspectedTakeoverEvent_NamesPublicAddressesOnly(t *testing.T) {
+	private := []string{"10.1.2.3", "192.168.1.53", "169.254.169.254"}
+	for name, c := range map[string]struct {
+		target    string
+		addresses []string
+		shown     []string
+		says      string
+	}{
+		"public":            {"", []string{"203.0.113.9"}, []string{"203.0.113.9"}, "now answers from 203.0.113.9,"},
+		"private":           {"", private, []string{}, "now answers from a private address,"},
+		"both":              {"", append([]string{"203.0.113.9"}, private...), []string{"203.0.113.9"}, "now answers from 203.0.113.9 and a private address,"},
+		"private, by alias": {"new.example.net", private, []string{}, "now answers from new.example.net,"},
+	} {
+		ev, err := suspectedTakeoverEvent(shared.NewID(), Target{AssetID: shared.NewID(), Name: "a.example.com"},
+			OpenDangling{Target: "old.example.net"}, Dangling{Target: c.target, Addresses: c.addresses})
+		if err != nil {
+			t.Fatal(err)
+		}
+		// What is written, not only what is read.
+		if got, _ := ev.StoredDetails()["ip_addresses"].([]string); !slices.Equal(got, c.shown) {
+			t.Errorf("%s: ip_addresses %v, want %v", name, got, c.shown)
+		}
+		if !strings.Contains(ev.StoredDescription(), c.says) {
+			t.Errorf("%s: %q does not say %q", name, ev.StoredDescription(), c.says)
+		}
 	}
 }

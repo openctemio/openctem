@@ -2,6 +2,7 @@ package querylang
 
 import (
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -242,7 +243,7 @@ func TestMandatoryFiltersAlwaysApplied(t *testing.T) {
 			t.Errorf("%q: effective root is not an AND", src)
 		}
 		last := eff.Root.All[len(eff.Root.All)-1]
-		if p.UserFilter().Root != nil && (last.All == nil || len(last.All) != 3) {
+		if p.UserFilter().Root != nil && (last.All == nil || len(last.All) != 4) {
 			t.Errorf("%q: mandatory group not last", src)
 		}
 	}
@@ -253,6 +254,25 @@ func TestMandatoryFiltersAlwaysApplied(t *testing.T) {
 	}
 	if !got["deleted"] || !got["program_only"] {
 		t.Errorf("assets mandatory filters missing: %v", got)
+	}
+}
+
+// Findings on out-of-scope assets are left out unless the query says what to
+// do with them; the other filters cannot be named away.
+func TestDefaultFilterYieldsToTheQuery(t *testing.T) {
+	count := func(src string) map[string]int {
+		got := map[string]int{}
+		for _, l := range mustBuild(t, src, memberAll()).EffectiveFilter().Leaves() {
+			got[l.Field+"="+fmt.Sprint(l.Values...)]++
+		}
+		return got
+	}
+	if got := count("findings where severity = critical"); got["out_of_scope=exclude"] != 1 {
+		t.Errorf("default missing: %v", got)
+	}
+	got := count("findings where severity = critical and out_of_scope = only")
+	if got["out_of_scope=only"] != 1 || got["out_of_scope=exclude"] != 0 || got["branch_only=false"] != 1 {
+		t.Errorf("named by the query: %v", got)
 	}
 }
 

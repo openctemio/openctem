@@ -34,7 +34,9 @@ import { Permission, useHasPermission } from '@/lib/permissions'
 // initial bundle until the builder renders.
 const WorkflowBuilder = dynamic(
   () =>
-    import('@/features/scan-workflows/components/workflow-builder').then((m) => m.WorkflowBuilder),
+    loadPart(() =>
+      import('@/features/scan-workflows/components/workflow-builder').then((m) => m.WorkflowBuilder)
+    ),
   { ssr: false }
 )
 import {
@@ -77,6 +79,7 @@ import {
 import { DraftIssuesPanel } from '@/features/scan-workflows/components/draft-issues-panel'
 import { RetiredNotice } from '@/features/scan-workflows/components/retired-workflow'
 import { TemplateUpdateCard } from '@/features/scan-workflows/components/template-update-card'
+import { loadPart } from '@/lib/deployment-skew'
 
 // How long the builder waits after the last change before it saves the draft.
 const AUTOSAVE_MS = 1500
@@ -521,7 +524,7 @@ export default function WorkflowBuilderPage({ params }: PageProps) {
           {notFound ? (
             <div className="flex flex-col items-center gap-4">
               <AlertTriangle className="h-12 w-12 text-muted-foreground" />
-              <p className="text-lg font-medium">{t('workflowStages.builder.notFound')}</p>
+              <p className="font-medium text-body">{t('workflowStages.builder.notFound')}</p>
             </div>
           ) : (
             <ErrorState
@@ -563,7 +566,7 @@ export default function WorkflowBuilderPage({ params }: PageProps) {
                 <Server className="h-5 w-5 text-muted-foreground shrink-0" />
               )}
               <div className="min-w-0">
-                <h1 className="text-base font-semibold break-words">{workflow.name}</h1>
+                <h1 className="break-words text-page">{workflow.name}</h1>
                 {/* How to edit the canvas: dragging is for a pointer, so a
                     phone (which only reads the canvas) shows no hint row. */}
                 <p className="hidden text-xs text-muted-foreground md:block">

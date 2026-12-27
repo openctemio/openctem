@@ -18,7 +18,7 @@ Checked against the code of v0.19.1 and develop on 2026-11-05.
 `TriggerScan` (`server/internal/app/scan/trigger.go`) runs the same gates for
 every origin: `POST /api/v1/scans/{id}/trigger` (`scans:write` +
 `scans:execute`, rate-limited, tenant from the token), a quick scan, the
-scheduler (compare-and-set on `scans.next_run_at`), continuous coverage
+scheduler ([a claimed occurrence](#scheduling-an-occurrence)), continuous coverage
 (`scan.StartCoverage`, `TriggerTypeSystem`, `NoBlockedRun`), the retry
 controller, an approved request (`RunApproved`) and a scope approval
 (`StartScansAwaitingScope`).
@@ -36,6 +36,9 @@ with nothing started (fail closed); a request without the header is never
 affected by the key store. A refused trigger releases its key, so a retry
 after fixing the cause runs (`handler/idempotent_start.go`, the durable key
 store of the finding import).
+
+What the answer names is decided each time it is given out, for the data
+scope the caller has then (scan-run-names.md).
 
 A repeat is answered only while the caller may still start the run. The
 route's permission gate (`scans:write` and `scans:execute`) runs before the
@@ -83,6 +86,69 @@ run with an unsupported skip ends `partial`. At claim time a task whose
 tool is retired as a source on the claiming sensor goes to another sensor or
 is refused, and its step is skipped with `SOURCE_RETIRED`
 (`server/internal/app/command/retired_source.go`, [source retirement](source-retirement.md)).
+
+### Scheduling an occurrence
+
+Every API replica runs the scan scheduler
+(`server/internal/app/scan/scheduler.go`). A tick (one minute) moves the time
+"due" is measured against; the scheduler then claims and starts due scans until
+none is left. It claims only as many as it has free workers (8 per replica), so
+starts never pile up across ticks and a second replica takes what the first
+cannot.
+
+**Claim.** `ClaimDueScans` takes the oldest due scan of each organization in
+turn, with `LIMIT` and `FOR UPDATE SKIP LOCKED`, going on behind the
+organization served last. An organization with many due scans gets one worker
+per round while others wait, and every worker when nobody else does. Paused and
+manual scans and organizations that are not active are never claimed. The claim is a lease of 7
+minutes on this occurrence (`schedule_claim_for`, `schedule_claim_until`,
+`schedule_claim_attempts`); the row lock ends with the statement. A start is
+stopped after 5 minutes, before its lease ends. An edit or a pause that changes
+`next_run_at` voids the claim.
+
+**Outcome.** `next_run_at` moves on only when the outcome is stored, with a
+compare-and-set on the occurrence and in the scan's own organization. Each
+start goes through `TriggerScan` and all its gates.
+
+| Outcome | What is stored |
+|---|---|
+| Started, failed or refused | The run (a refusal is a blocked run with its code), then the next occurrence |
+| The scope check could not be made | The blocked run says why, and the next run moves to 5 minutes later, or stays at the next occurrence when that comes first |
+| Previous run still active | Audit entry, then the next occurrence |
+| Scan windows closed | The opening as the next run, then the audit entry |
+| Missed | The missed note and the next occurrence in one write, then the notification |
+| Internal failure before a run exists | Tried again after 1, 2, 4 and 8 minutes. After 5 attempts a blocked run `SCHEDULED_START_FAILED` is stored and the schedule moves on |
+
+The claim and the run are not one transaction. The gates run many statements on
+several connections, and creating the run locks the scan row itself, so an open
+claim transaction would hold that lock through every gate and block its own
+run. The lease gives the same guarantee:
+
+| A replica dies | What happens |
+|---|---|
+| Before the claim is committed | Nothing changed, the scan is due |
+| After the claim, before the run exists | The lease runs out and another replica starts the occurrence |
+| After the run exists, before the schedule moves | The next claim sees the run and only moves the schedule. After a scope check that could not be made, the scan then waits for its next occurrence instead of 5 minutes |
+| Around a skip, miss or deferral | Each is one write: done, or the occurrence is taken again. An overlap may be audited twice; a miss whose notification was not queued yet still shows on the scan |
+| Every time, because of this scan | Attempts are counted by the claim: after 5 the blocked run is stored without another start |
+| During a planned stop | The starts in progress get 5 seconds, are then canceled, and their occurrences are given back at once |
+
+A run whose replica dies while its jobs are being created is a run already: it
+is not started again and ends at its deadline.
+
+**Backlog or missed.** An occurrence is missed when it passed while nothing
+could start it and its following occurrence is due too. "Nothing could" means before the schedulers' current
+watch began (`controller_leases` row `scan-schedule-watch`: any replica renews
+it, and it starts again after 5 minutes of silence, or when its start lies in the
+future because the server clock ran ahead) or before the organization
+became active again (`tenants.active_since`). An occurrence that came due while
+a scheduler was running only waited for its turn: it runs late, one run stands
+for the occurrences that passed meanwhile, and the audit log says so. A one-off
+run is the exception: more than an hour late, it is recorded as missed whatever
+the cause, so it never starts at a time nobody chose.
+
+`scan_schedule_start_delay_seconds` shows how late starts are and
+`scan_schedule_outcomes_total` what became of the occurrences.
 
 ### Run: steps, tasks, settling
 
@@ -233,19 +299,19 @@ cannot reopen one, recount its findings or record its outcome twice.
 | Step terminal guard | RFC-046 P1.1 (first implementation PR) | same file |
 | `partial` | done: settle matrix (P1.2) and deadline → `partial` (P1.3) | `server/internal/app/scanrun/run.go`, `scan_run_repository.go` (`MarkTimedOutRuns`) |
 | Deadline + rollover | done: `deadline_at` set when the run starts (scan timeout, else the workflow timeout, 24 h cap); when a sensor claims a task the run gets at least the time the task's targets need at that sensor's measured speed (its load report's targets per minute for the tool, twice over plus 5 min, at least 10 min, at most twice the configured timeout), or the configured timeout from the claim when the sensor reports no speed; the deadline only moves forward, never past started + 24 h and never for a scan's own max duration (`deadline_reason` `work_estimate`), and every claimed task's payload `deadline` is set to the run's current deadline (whether or not this claim moved it) so the sensor budgets the job to it, never to a deadline an earlier claim already moved past; a run whose open tasks all wait for a busy sensor (one that could take them is online with no free slot) or for their hosts is not timed out; every scan command carries the run's deadline (`deadline`) and the sensor ends the job's time budget a margin before it (a tenth of the time left, 1 to 10 min), so a run cut there still reports what it settled; at the deadline open commands fail and lose their lease (the sensor is told to stop on its next heartbeat) with a message that says what is known (not picked up by a sensor; the tool finished every target but its result did not arrive; no result), unfinished targets (≤ 10,000, dispatch order) are recorded; the next **scheduled** run plans them first, reordering only targets the gate resolved again | `scan_run_repository.go` (`runDeadlineSQL`, `MarkTimedOutRuns`, `LatestRollover`), `scan_run_deadline_work.go` (`ExtendRunDeadlinesAtClaim`, `runWaitsInQueueSQL`), `server/internal/app/scan/rollover.go` |
-| Occurrence claim | compare-and-set on `next_run_at`; occurrence key planned (P1.5) | `server/internal/app/scan/scheduler.go`, `scan_repository.go` (`ClaimScheduledRun`) |
+| Occurrence claim | done: a lease on the occurrence (`scans.schedule_claim_*`), taken with `FOR UPDATE SKIP LOCKED` for as many scans as the replica has free workers, one per organization in turn; `next_run_at` moves only when the outcome is stored; one run per occurrence by the unique key `(scan_id, scheduled_for)` ([below](#scheduling-an-occurrence)) | `server/internal/app/scan/scheduler.go`, `server/internal/infra/postgres/scan_schedule_store.go` (`ClaimDueScans`) |
 | Overlap skip | done for scheduled runs and automatic retries; checked in the run-insert transaction under the scan row lock (P1.6), so a manual trigger cannot slip in between | `scheduler.go` (`SkipIfRunning`), `server/internal/app/scan/run.go` (`RetryScanRun`), `scan_run_repository.go` (`CreateRunIfUnderLimit`, `ErrScanRunActive`) |
 | rrule | `schedule_type` `rrule`: an RFC 5545 rule (RRULE parts only, e.g. `FREQ=WEEKLY;BYDAY=MO;BYHOUR=2`) in `scans.schedule_rrule`, evaluated in `schedule_timezone` from a fixed anchor (2024-01-01 00:00 local, so INTERVAL counts the same everywhere; no BYHOUR means midnight); refused on save if it does not parse, has no future occurrence, uses SECONDLY/BYSECOND/COUNT/DTSTART, or fires more often than every 15 minutes over the next year. Legacy daily/weekly/monthly/crontab still work; their backfill to rules is pending. Crontabs and rules more frequent than 15 minutes are refused; legacy ones are spaced when claimed; missed occurrences are skipped (`skipped_misfire`) | `server/pkg/domain/scan/rrule.go`, `entity.go` |
 | One-off run | `schedule_type` `once` with `run_at` (RFC 3339; stored in `scans.schedule_run_at`, migration 001694): the scan runs once at that instant, then has no next run (it is not reported as an inert schedule). `run_at` must be between a minute and a year ahead on save; `schedule_timezone` only says how to show it. An edit that sends the stored run back unchanged keeps it, even once it has run. A one-off run missed by more than an hour (the platform was down) is skipped and recorded (`skipped_misfire`), never started at a time nobody chose; a freeze window defers it like any run. Import turns a one-off run that is no longer ahead into a manual scan. The wizard sends the viewer's timezone (or the one chosen) with every schedule; before, every time was read as UTC and "Schedule for later > Once" saved a manual scan that never ran | `server/pkg/domain/scan/once.go`, `web/src/features/scans/lib/zoned-time.ts` |
-| Missed occurrence (misfire) | An occurrence more than one interval late (the platform was down) is claimed, not run, and counted `skipped_misfire` (RFC-046 §6.1). It is also kept on the scan: `scans.last_missed_at` (the occurrence time) and `last_missed_reason` (a code: `platform_unavailable`, `once_grace_exceeded`, `settings_unreadable`; migration 20261107031732), written tenant-scoped by `ScanRepository.RecordScheduleMisfire` and returned as `last_missed_at` / `last_missed_reason` on the scan API. One `scan.schedule_missed` notification event (scan id, name, missed time, next run time; category Scan Events, on by default, no severity filter) is enqueued per missed occurrence, after the claim that makes the skip happen once. The console shows "Missed <time>: <reason>" next to Next run (scan page, drawer, list) with the scan's own Run now. The note clears when a later scheduled run starts; a manual Run now does not clear it | `server/internal/app/scan/schedule_misfire.go`, `scheduler.go`, `web/src/features/scans/components/schedule-missed-note.tsx` |
-| Unreadable settings | A scan whose saved step settings (`step_params`, `target_options`, `skipped_targets`) this release cannot decode is read with those fields empty and `Scan.SettingsUnreadable` naming the column: it still lists and opens. The scheduler leaves it out of the due scans (one such row no longer stops scheduling for every tenant), clears its `next_run_at` and records `settings_unreadable` as its missed reason; a trigger refuses it (validation error), so it never runs with guessed settings. Saving the scan again writes new settings and recomputes the next run | `server/internal/infra/postgres/scan_repository.go` (`readScan`, `ListDueForExecution`, `parkUnreadable`), `server/internal/app/scan/trigger.go` |
+| Missed occurrence (misfire) | An occurrence that passed while no scheduler was running, or while the organization was suspended, and that is more than one interval late is not run, and counted `skipped_misfire` (RFC-046 §6.1). One that only waited for a busy scheduler still runs ([below](#scheduling-an-occurrence)). It is also kept on the scan: `scans.last_missed_at` (the occurrence time) and `last_missed_reason` (a code: `platform_unavailable`, `once_grace_exceeded`, `settings_unreadable`; migration 20261107031732), written tenant-scoped, in the same write that moves the schedule on, by `ScanRepository.MissOccurrence` and returned as `last_missed_at` / `last_missed_reason` on the scan API. One `scan.schedule_missed` notification event (scan id, name, missed time, next run time; category Scan Events, on by default, no severity filter) is enqueued per missed occurrence, after the write that makes the skip happen once. The console shows "Missed <time>: <reason>" next to Next run (scan page, drawer, list) with the scan's own Run now. The note clears when a later scheduled run starts; a manual Run now does not clear it | `server/internal/app/scan/schedule_misfire.go`, `scheduler.go`, `web/src/features/scans/components/schedule-missed-note.tsx` |
+| Unreadable settings | A scan whose saved step settings (`step_params`, `target_options`, `skipped_targets`) this release cannot decode is read with those fields empty and `Scan.SettingsUnreadable` naming the column: it still lists and opens. When it is due the scheduler does not start it (and goes on with the others), clears its `next_run_at` and records `settings_unreadable` as its missed reason; a trigger refuses it (validation error), so it never runs with guessed settings. Saving the scan again writes new settings and recomputes the next run | `server/internal/infra/postgres/scan_repository.go` (`readScan`), `server/internal/app/scan/scheduler.go` (`parkUnreadable`), `trigger.go` |
 | Schedule preview | done: `POST /api/v1/scans/schedule-preview` (`scans:read`, stateless, reads and stores nothing) validates a schedule with the save rules and lists its next 1-10 occurrences (`Scan.UpcomingOccurrences` = the scheduler's `OccurrenceAfter` repeated) as RFC 3339 in the scan timezone. The web shows them on the scan page, the scan drawer and the wizard's schedule step (with the viewer's local time when it differs); a refused schedule shows the save error inline. The browser never evaluates a cron or RRULE itself | `server/internal/app/scan/schedule_preview.go`, `web/src/features/scans/components/schedule-preview.tsx` |
 | Claim + leases + fencing | dispatch order: priority class (one class up per 30 min waited, never into critical), then round-robin across runs, then age; claim-1 by id, and claim-N for a v2 sensor that names the `capacity` feature (`GET /api/v2/sensor/commands` returns its commands already claimed, at most `max_jobs` minus the scans it holds, one `UPDATE … FOR UPDATE SKIP LOCKED`); platform-sensor tenant fair share still to do | `command_repository.go` (`ClaimForSensor`), `command_lease.go`, `server/pkg/domain/command/lease.go` |
 | Cancel to sensor | via heartbeat `cancel_command_ids`; doorbell busy interval while a held task was just canceled; run cancel closes steps + tasks (`CloseCanceledRun`) | `command_lease.go` (`CommandsToCancel`), the sdk-go doorbell |
 | Abort unclaimed | done (4 h / 1 h; a run whose work waits for its scan window, for its hosts (held by another task of the tenant), or for a busy sensor of the tenant that could take it, is not unclaimed) | `scan_run_repository.go` (`AbortUnclaimedRuns`), `controller/scan_timeout.go` |
 | Retry classes | done (run-level) | `server/pkg/domain/scanrun/failure.go`, `scan_run_repository.go` (`ListPendingRetries`) |
 | Coverage auto-resolve | done; `enforce` by default since the closing mode and Ready to close shipped (the organization's closing mode decides each finding) | `server/internal/app/ingest/coverage_autoresolve.go`, `INGEST_COVERAGE_AUTO_RESOLVE` |
-| Controller leases | done (P1.8): `controller_leases` (name, holder, epoch, expires_at); take by compare-and-set on expiry, renew every third of the TTL, epoch bumps on every take; `Exclusive` controllers skip a tick when another replica holds the lease and stop if they lose it | `server/internal/infra/postgres/controller_lease_repository.go`, `server/internal/infra/controller/controller.go` |
+| Controller leases | done (P1.8): `controller_leases` (name, holder, epoch, expires_at); take by compare-and-set on expiry, renew every third of the TTL, epoch bumps on every take; `Exclusive` controllers skip a tick when another replica holds the lease and stop if they lose it. A lease taken more than 5 minutes in the future, or ending later than the longest lease (24 h) plus 5 minutes, was stored while the server clock ran ahead: it is taken over at once, with a warning in the log. A released lease stores no clock time | `server/internal/infra/postgres/controller_lease_repository.go`, `server/internal/infra/controller/controller.go` |
 | Workflow version pin | done (P0-10): when a workflow run starts, the workflow's settings and steps are saved as an immutable version in `scan_workflow_versions` unless the latest version has the same `spec_digest` (sha256 of the spec without the builder layout); the run records `scan_workflow_version` and `spec_digest` and every later read of its workflow (advance, fail-fast, stall repair, stage chaining) uses that version, so an edit made while it runs changes the next run only. A pinned version that cannot be read stops the run's progress instead of falling back to the live workflow. Runs from before versions and runs without a workflow stay unpinned. Versions go with their workflow and tenant | `server/pkg/domain/scanworkflow/version.go`, `server/pkg/domain/scanrun/pin.go`, `server/internal/infra/postgres/scan_workflow_version_repository.go` |
 | Run map | `GET /scan-runs/{id}/map` (`scans:read`, run guard): the run drawn on the workflow version it executes. Each step has a state (pending, waiting, running, succeeded, partial, failed, skipped, canceled), a reason (for a waiting step `waiting_for_hosts` when every queued chunk waits for hosts another task of the organization scans, `waiting_after_refusal` when every one was refused by a sensor's local policy, else `waiting_for_sensor`; otherwise the error code and class), its chunks by state (with `hosts_busy` and `refused`, the queued chunks each of those gates holds, counted with the claim's own host predicate), findings, planned inputs and outputs by asset type. Each dependency carries the upstream output count. Output counts cover only the caller's data scope, no target or asset is named, and a platform job's message is masked. A fixed number of queries per call, none per step or per asset. Live: a run that changes (a step started, finished or queued, the run settled or canceled) sends `run.changed` on the websocket channel `run:{id}` (at most one a second per run; `scans:read` and a run the subscriber may read, finding scope for retests); the event carries no data, the page re-reads the gated endpoints, and polling stays as the fallback. Compared with the previous run: each step's outputs carry `previous`, `added` and `gone` against the latest completed or partial run of the same scan (`previous_run_id`), in the caller's data scope, only for a step that finished its work (completed or partial): a step that failed, timed out, was canceled or skipped, or has not finished carries no comparison, so a run no sensor picked up never shows the last run's assets as gone; the page warns about a finished step that produced no asset and no finding, or, when its tasks report `egress_refused_targets`, that it could not reach those targets (the sensor's network confinement refused them); when its tasks report `guard_refused_targets`, the step and its card say how many targets the sensor's target guard refused (never run: a blocked or unresolvable address, an unsafe target; `refused_targets` entries with rule `target_guard`, counted from the bounded list and, when every listed entry is the guard's, `refused_targets_total`, never more than the task's targets). The page draws the map as one flow (`web/src/features/scans/components/run-flow.tsx`): a card per step with its state, tool, chunk progress, outputs, findings and duration, a skipped step naming the upstream step it waited on; steps that run side by side are laid out as a graph (layers by longest dependency path, ordered to avoid crossings, left to right or top to bottom by what fits), a chain and a phone screen get the list; a card opens the step's panel. `GET /scan-runs/{id}/outputs?step_key=` (`scans:read`) lists up to 50 of a step's assets, new ones first, in the caller's data scope | `server/internal/app/scanrun/run_map.go`, `server/internal/infra/http/handler/scan_run_map.go` |
 | Stage chaining | done: a step's targets come from its dependencies' outputs; with stage streaming (`SCAN_STAGE_STREAMING`, on by default) a dependent step starts on the first finished task of its one unfinished dependency | `server/internal/app/scanrun/stream.go`, [scan stages](scan-stages.md) |
@@ -277,7 +343,8 @@ cannot reopen one, recount its findings or record its outcome twice.
 
 ## 4. Invariants (each has a test)
 
-1. One run per scheduled occurrence.
+1. One run per scheduled occurrence, and no occurrence without a run, a
+   recorded skip or miss, or a deferral.
 2. A terminal run or step run never changes.
 3. A task's results are accepted only from the sensor holding its live lease
    (epoch match), for that task's tool and targets.

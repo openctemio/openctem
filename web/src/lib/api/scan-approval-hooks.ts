@@ -72,6 +72,8 @@ export interface ScanGovernanceSettings {
   scope_entries_need_approval: boolean
   rules: ScanApprovalRule[]
   pending_expiry_days: number
+  /** After leaving Strict: scope exclusions that stay waiting until a person confirms them. */
+  scope_exclusions_waiting?: number
   presets: Record<string, ScanApprovalRule[]>
 }
 
@@ -126,8 +128,14 @@ export interface ScanApprovalRequest {
     schedule_type?: string
     sensor_preference?: string
     scan_zone_id?: string
+    /** The rule that chooses assets; `value_hidden` marks a condition left out. */
+    asset_selection?: AssetSelectionDocument
   }
   changes: ScanDefinitionChange[]
+  /** Targets left out of the definition and its changes: outside the reader's access. */
+  names_hidden?: number
+  /** All direct targets, when some are left out. */
+  targets_total?: number
   evaluation: ScanApprovalEvaluation
   justification?: string
   ticket?: string
@@ -150,6 +158,8 @@ export interface ScanApprovalRequest {
   reminded_at?: string
   emergency: boolean
   can_approve: boolean
+  /** The caller may only reject: the scan has targets they cannot see. */
+  approve_blocked?: 'targets_hidden'
   self_approval_available: boolean
   eligible_approver_count: number
   eligible_approvers?: ActorRef[]

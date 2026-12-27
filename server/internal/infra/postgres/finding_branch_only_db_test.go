@@ -223,7 +223,7 @@ func TestBranchOnly_DefaultListLeavesThemOut(t *testing.T) {
 	}
 	list := func(spec *filterspec.Spec) map[shared.ID]bool {
 		t.Helper()
-		w, err := filterspec.Compile(vulnerability.WithBranchOnlyDefault(spec), vulnerability.FindingFields, actor)
+		w, err := filterspec.Compile(vulnerability.WithFindingDefaults(spec), vulnerability.FindingFields, actor)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -898,29 +898,13 @@ function ConfigurationsTab() {
 
   // Filters are single-valued in the API, so each section behaves like a radio
   // group: ticking an option replaces the previous one, unticking clears it.
-  // `withSelects`: the phone sheet also holds State and Origin (the toolbar's
-  // two selects), so every filter is in one place there; the Add filter
-  // popover holds only what the toolbar does not already show.
-  const facetPanel = (withSelects: boolean) => (
+  // `inSheet`: Clear all of the phone sheet also resets State and Origin, which the toolbar
+  // lends to the sheet's top (never drawn here as well: it would show twice).
+  const facetPanel = (inSheet: boolean) => (
     <FacetPanel
-      activeCount={withSelects ? activeFiltersCount : removableCount}
-      onClearAll={withSelects ? clearFilters : clearChipFilters}
+      activeCount={inSheet ? activeFiltersCount : removableCount}
+      onClearAll={inSheet ? clearFilters : clearChipFilters}
     >
-      {withSelects && (
-        <FacetSection
-          title={t('scans.filter.state', 'State')}
-          selectedCount={statusFilter !== 'all' ? 1 : 0}
-        >
-          {CONFIG_STATES.map((f) => (
-            <FacetOption
-              key={f.value}
-              label={t(f.labelKey)}
-              checked={statusFilter === f.value}
-              onCheckedChange={(on) => setStatusFilter(on ? f.value : 'all')}
-            />
-          ))}
-        </FacetSection>
-      )}
       <FacetSection
         title={t('scans.filter.type', 'Scan type')}
         selectedCount={typeFilter !== 'all' ? 1 : 0}
@@ -947,21 +931,6 @@ function ConfigurationsTab() {
           />
         ))}
       </FacetSection>
-      {withSelects && (
-        <FacetSection
-          title={t('scans.origin.title')}
-          selectedCount={originFilter !== 'all' ? 1 : 0}
-        >
-          {CONFIG_ORIGINS.map((f) => (
-            <FacetOption
-              key={f.value}
-              label={t(f.labelKey)}
-              checked={originFilter === f.value}
-              onCheckedChange={(on) => setOriginFilter(on ? f.value : 'all')}
-            />
-          ))}
-        </FacetSection>
-      )}
       <FacetSection
         title={t('scans.filter.oneOff', 'One-off scans')}
         selectedCount={showOneOff ? 1 : 0}

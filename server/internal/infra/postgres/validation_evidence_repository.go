@@ -96,7 +96,7 @@ func (r *ValidationEvidenceRepository) CoverageBySeverity(ctx context.Context, t
 		  FROM findings f
 		  LEFT JOIN validation_evidence ve
 		         ON ve.tenant_id = f.tenant_id AND ve.finding_id = f.id
-		 WHERE f.tenant_id = $1
+		 WHERE f.tenant_id = $1 AND NOT f.asset_out_of_scope
 		   AND ` + vulnerability.OpenStatusSQL("f.status") + pentestVisibilityExcl(ctx, "f") + `
 		   AND ` + inScope + `
 		 GROUP BY f.severity
@@ -139,10 +139,10 @@ func (r *ValidationEvidenceRepository) DowngradeStats(ctx context.Context, tenan
 	q := `
 		SELECT
 		    (SELECT COUNT(*) FROM findings f
-		      WHERE f.tenant_id = $1 AND f.downgraded_at IS NOT NULL` + vis + ` AND ` + inScope + `)    AS downgraded,
+		      WHERE f.tenant_id = $1 AND NOT f.asset_out_of_scope AND f.downgraded_at IS NOT NULL` + vis + ` AND ` + inScope + `)    AS downgraded,
 		    (SELECT COUNT(DISTINCT ve.finding_id) FROM validation_evidence ve
 		       JOIN findings f ON f.tenant_id = ve.tenant_id AND f.id = ve.finding_id
-		      WHERE ve.tenant_id = $1` + vis + ` AND ` + inScope + `)                                    AS validated
+		      WHERE ve.tenant_id = $1 AND NOT f.asset_out_of_scope` + vis + ` AND ` + inScope + `)                                    AS validated
 	`
 	row := r.db.QueryRowContext(ctx, q, args...)
 	if err := row.Scan(&downgraded, &validated); err != nil {

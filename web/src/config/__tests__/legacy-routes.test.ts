@@ -42,6 +42,8 @@ function pageExists(path: string): boolean {
   return walk(APP, segs)
 }
 
+const SAMPLE_ID = '11111111-2222-4333-8444-555555555555'
+
 const applyRule = applyLegacyRoute
 const redirectOnce = (url: string) => resolveLegacyRoute(url)
 
@@ -50,7 +52,7 @@ function sampleSource(r: LegacyRouteRedirect): string {
   const path =
     '/' +
     splitSource(r.source.replace('/:path*', ''))
-      .map((seg) => (seg.startsWith(':') ? 'sample1' : seg))
+      .map((seg) => (!seg.startsWith(':') ? seg : seg.includes('{36}') ? SAMPLE_ID : 'sample1'))
       .join('/')
   const q = new URLSearchParams()
   for (const h of r.has ?? []) q.set(h.key, h.value ?? 'x')
@@ -90,6 +92,20 @@ function pagelessParents(): string[] {
   }
   walk(APP, '')
   return [...new Set(found)].sort()
+}
+
+/**
+ * Old paths that match only the `[id]` page beside them. The redirect runs
+ * first, and no id has such a name (ids are UUIDs), so it hides no page.
+ */
+const UNDER_ID_PAGE = new Set(['/settings/integrations/ticketing/mappings'])
+
+/** A page of its own at this path, not one that only takes it as an id. */
+function hasOwnPage(path: string): boolean {
+  return (
+    pageExists(path) &&
+    !(UNDER_ID_PAGE.has(path) && !existsSync(join(APP, '(dashboard)', path, 'page.tsx')))
+  )
 }
 
 describe('section paths', () => {
@@ -142,7 +158,7 @@ describe('legacy route redirects', () => {
 
       if (!r.has && !r.missing) {
         it('replaces a page that is gone', () => {
-          expect(pageExists(from), `${from} still has a page, so the redirect hides it`).toBe(false)
+          expect(hasOwnPage(from), `${from} still has a page, so the redirect hides it`).toBe(false)
         })
       }
     })
@@ -155,12 +171,12 @@ describe('legacy route redirects', () => {
     // Validation, campaign-first.
     expect(redirectOnce('/pentest/findings')).toBe('/findings?source=pentest')
     expect(redirectOnce('/pentest/findings?campaign=c1')).toBe(
-      '/pentest/campaigns/c1?view=findings&campaign=c1'
+      '/campaigns/c1?view=findings&campaign=c1'
     )
     expect(redirectOnce('/pentest/findings/new?campaign=c1')).toBeNull()
     expect(redirectOnce('/pentest/reports')).toBe('/reports?tab=pentest')
     expect(redirectOnce('/pentest/reports?campaign=c1')).toBe(
-      '/pentest/campaigns/c1?view=report&campaign=c1'
+      '/campaigns/c1?view=report&campaign=c1'
     )
     expect(redirectOnce('/pentest/retests?tab=history')).toBe('/validation/retests?tab=history')
     expect(redirectOnce('/pentest/mitre-coverage')).toBe('/validation/attack-coverage')
@@ -169,9 +185,17 @@ describe('legacy route redirects', () => {
     expect(redirectOnce('/remediation/campaigns?type=emergency')).toBe(
       '/campaigns?kind=fix&type=emergency'
     )
-    expect(redirectOnce('/remediation/campaigns/c9')).toBeNull()
+    // One address per campaign: every old detail address lands on /campaigns/<id>
+    // with its view and query.
+    expect(redirectOnce('/pentest/campaigns/c9')).toBe('/campaigns/c9')
+    expect(redirectOnce('/pentest/campaigns/c9?view=retests')).toBe('/campaigns/c9?view=retests')
+    expect(redirectOnce('/pentest/campaigns/c9?view=report&x=1')).toBe(
+      '/campaigns/c9?view=report&x=1'
+    )
+    expect(redirectOnce('/remediation/campaigns/c9')).toBe('/campaigns/c9')
+    expect(redirectOnce('/remediation/campaigns/c9?view=people')).toBe('/campaigns/c9?view=people')
     // Notification deep links.
-    expect(redirectOnce('/pentest/campaigns?id=c9')).toBe('/pentest/campaigns/c9?id=c9')
+    expect(redirectOnce('/pentest/campaigns?id=c9')).toBe('/campaigns/c9?id=c9')
     expect(redirectOnce('/pentest/findings/f7')).toBe('/findings/f7')
     expect(redirectOnce('/pentest/findings/new')).toBeNull()
     expect(redirectOnce('/pentest/findings/f7/edit')).toBeNull()
@@ -233,7 +257,22 @@ describe('the Ticket field mapping list moved into Ticketing', () => {
   })
 
   it('the old list is no page and no chain', () => {
-    expect(pageExists('/settings/integrations/ticketing/mappings')).toBe(false)
+    expect(hasOwnPage('/settings/integrations/ticketing/mappings')).toBe(false)
     expect(pageExists('/settings/integrations/ticketing')).toBe(true)
+  })
+
+  it('leads the former exposure chains page to the attack paths list', () => {
+    expect(redirectOnce('/exposure-chains')).toBe('/attack-paths')
+    expect(redirectOnce('/exposure-chains?q=vpn')).toBe('/attack-paths?q=vpn')
+    expect(redirectOnce('/attack-paths?target=a1&view=list')).toBeNull()
+  })
+
+  it('opens what stored alerts linked to at addresses without a page', () => {
+    expect(redirectOnce(`/exposures/${SAMPLE_ID}?org=o1`)).toBe(
+      `/exposures?exposure=${SAMPLE_ID}&org=o1`
+    )
+    expect(redirectOnce('/exposures/secrets')).toBeNull()
+    expect(redirectOnce('/settings/scanning/ci')).toBe('/ci-cd?tab=connections&refused=1')
+    expect(redirectOnce('/settings/closing-findings')).toBe('/settings/finding-lifecycle')
   })
 })

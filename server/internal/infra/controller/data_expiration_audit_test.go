@@ -11,7 +11,9 @@ import (
 
 type expSuppression struct{ suppression.Repository }
 
-func (expSuppression) ExpireRules(context.Context) (int64, error) { return 0, nil }
+func (expSuppression) ExpireRules(context.Context) ([]suppression.ExpiredRule, error) {
+	return nil, nil
+}
 
 type expExclusion struct{ scope.ExclusionRepository }
 

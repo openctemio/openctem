@@ -73,6 +73,9 @@ type Service struct {
 type StatusEffects interface {
 	TicketSyncContext(ctx context.Context, tenantID shared.ID, ids []shared.ID) context.Context
 	AfterStatusMoves(ctx context.Context, tenantID shared.ID, actorID string, moves []vulnerability.StatusMove) int
+	// AuthorMayNotClose returns which of ids userID, who fixed them, may not
+	// close on their own word.
+	AuthorMayNotClose(ctx context.Context, tenantID, userID shared.ID, ids []shared.ID) (map[shared.ID]bool, error)
 }
 
 // SetStatusEffects wires the shared side effects of a finding status change.
@@ -553,6 +556,9 @@ func (s *Service) reconcile(ctx context.Context, tenantID shared.ID, refs []vexd
 			effects = append(effects, *e)
 		}
 	}
+	if effects, err = s.dropAuthorsOwn(ctx, tenantID, effects); err != nil {
+		return res, err
+	}
 	writeCtx := ctx
 	if s.statusEffects != nil {
 		moving := make([]shared.ID, 0, len(effects))
@@ -596,6 +602,53 @@ func (s *Service) reconcile(ctx context.Context, tenantID shared.ID, refs []vexd
 		s.statusEffects.AfterStatusMoves(ctx, tenantID, "", statusMoves)
 	}
 	return res, nil
+}
+
+// dropAuthorsOwn leaves open the findings a "fixed" statement would close
+// although its author fixed them and "Proof needed to close" asks for a second
+// person.
+func (s *Service) dropAuthorsOwn(ctx context.Context, tenantID shared.ID, effects []vexdom.Effect) ([]vexdom.Effect, error) {
+	if s.statusEffects == nil {
+		return effects, nil
+	}
+	byAuthor := map[shared.ID][]shared.ID{}
+	for i := range effects {
+		if author := closesAsFixedBy(&effects[i]); author != nil {
+			byAuthor[*author] = append(byAuthor[*author], effects[i].FindingID)
+		}
+	}
+	drop := map[shared.ID]bool{}
+	for author, ids := range byAuthor {
+		mine, err := s.statusEffects.AuthorMayNotClose(ctx, tenantID, author, ids)
+		if err != nil {
+			return nil, err
+		}
+		for id := range mine {
+			drop[id] = true
+		}
+	}
+	if len(drop) == 0 {
+		return effects, nil
+	}
+	kept := make([]vexdom.Effect, 0, len(effects))
+	for i := range effects {
+		if !drop[effects[i].FindingID] {
+			kept = append(kept, effects[i])
+		}
+	}
+	return kept, nil
+}
+
+// closesAsFixedBy is the author of the statement when the effect closes the
+// finding as fixed, else nil.
+func closesAsFixedBy(e *vexdom.Effect) *shared.ID {
+	if e.Statement == nil || e.NewStatus != string(vulnerability.FindingStatusResolved) {
+		return nil
+	}
+	if e.Statement.UpdatedBy != nil {
+		return e.Statement.UpdatedBy
+	}
+	return e.Statement.CreatedBy
 }
 
 // ApplyToFingerprints applies the tenant's statements to findings an

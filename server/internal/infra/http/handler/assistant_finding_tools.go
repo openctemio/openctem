@@ -8,11 +8,14 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+	"github.com/openctemio/openctem/server/pkg/filterspec"
 )
 
 const practiceCompliance = "compliance"
@@ -27,6 +30,8 @@ type informationalPreference interface {
 // arguments (web: features/findings/lib/quick-views.ts, practices).
 type findingListDefault struct {
 	compliance, informational bool
+	// closed: only the open ones are listed because no state was named.
+	closed bool
 }
 
 // applyListDefault fills in the page's defaults where the arguments leave them
@@ -101,12 +106,12 @@ func (h *MCPHandler) sessionListFindings(ctx context.Context, tenantID string, r
 	if err := parseToolArgs(raw, &a); err != nil {
 		return nil, err
 	}
-	d := applyListDefault(&a, h.includesInformational(ctx, tenantID))
-	res, err := h.listFindings(ctx, tenantID, a)
+	res, err := h.listFindingsAsPage(ctx, tenantID, &a)
 	if err != nil {
 		return nil, err
 	}
-	return res, h.addLeftOut(ctx, tenantID, a, d, res)
+	res[consoleListField] = consoleList(a)
+	return res, nil
 }
 
 func (h *MCPHandler) sessionFindingStats(ctx context.Context, tenantID string, _ json.RawMessage) (any, error) {
@@ -116,7 +121,68 @@ func (h *MCPHandler) sessionFindingStats(ctx context.Context, tenantID string, _
 	if err != nil {
 		return nil, err
 	}
+	out[consoleListField] = consoleList(a)
 	return out, h.addLeftOut(ctx, tenantID, a, d, out)
+}
+
+// consoleListField carries the query of the console's list for what a tool
+// counted, from the tool to the session; the model does not get it.
+const consoleListField = "console_list"
+
+// consoleList is that query, "" when the arguments use the search syntax, which
+// the list has no parameter for.
+func consoleList(a findingListArgs) string {
+	if strings.TrimSpace(a.Filter) != "" {
+		return ""
+	}
+	a.Page, a.Limit, a.Sort = 0, 0, ""
+	q, err := a.values()
+	if err != nil {
+		return ""
+	}
+	q.Del(mcpParamPage)
+	q.Del(mcpParamPerPage)
+	return q.Encode()
+}
+
+// PageFilterField reports whether a findings list field may go to the AI
+// provider as the page's filter: its value is one of a fixed set, an id, a
+// number, a date or yes/no, never text a person typed.
+func PageFilterField(f *filterspec.Field) bool {
+	switch f.Type {
+	case filterspec.TypeEnum, filterspec.TypeID, filterspec.TypeInt, filterspec.TypeNumber, filterspec.TypeBool, filterspec.TypeTime:
+		return true
+	}
+	return false
+}
+
+// pageFilter checks the open list's filter with the list's own parser and
+// returns it in words for the model.
+func pageFilter(query string) (string, error) {
+	q, err := url.ParseQuery(query)
+	if err != nil {
+		return "", &filterspec.Error{Details: []filterspec.Detail{{Param: "filter", Reason: "is not a query string"}}}
+	}
+	spec, err := filterspec.ParseValues(q, vulnerability.FindingFields, filterspec.Options{Unknown: filterspec.UnknownStrict, NoAliases: true})
+	if err != nil {
+		return "", err
+	}
+	if spec.Q != "" {
+		return "", &filterspec.Error{Details: []filterspec.Detail{{Param: "q", Reason: "is text and is not used as the page's filter"}}}
+	}
+	for _, l := range spec.Leaves() {
+		if f, ok := vulnerability.FindingFields.Field(l.Field); !ok || !PageFilterField(f) {
+			return "", &filterspec.Error{Details: []filterspec.Detail{{Param: l.Field, Reason: "holds text and is not used as the page's filter"}}}
+		}
+	}
+	parts := make([]string, 0, len(q))
+	for k, v := range q {
+		if _, sorting := map[string]bool{argSort: true, mcpParamPage: true, mcpParamPerPage: true}[k]; !sorting {
+			parts = append(parts, k+"="+strings.Join(v, ","))
+		}
+	}
+	slices.Sort(parts)
+	return strings.Join(parts, "; "), nil
 }
 
 // addLeftOut counts what the default left out: the same read, as the same
@@ -125,11 +191,11 @@ func (h *MCPHandler) addLeftOut(ctx context.Context, tenantID string, a findingL
 	left := map[string]int64{}
 	count := func(kind string, b findingListArgs) error {
 		b.Page, b.Limit = 1, 1
-		res, err := h.listFindings(ctx, tenantID, b)
+		res, _, err := h.queryFindings(ctx, tenantID, b)
 		if err != nil {
 			return err
 		}
-		left[kind], _ = res["total"].(int64)
+		left[kind] = res.Total
 		return nil
 	}
 	if d.compliance {
@@ -143,6 +209,13 @@ func (h *MCPHandler) addLeftOut(ctx context.Context, tenantID string, a findingL
 		b, yes := a, true
 		b.Informational = &yes
 		if err := count("informational", b); err != nil {
+			return err
+		}
+	}
+	if d.closed {
+		b := a
+		b.State = vulnerability.FindingLensClosed
+		if err := count("closed", b); err != nil {
 			return err
 		}
 	}

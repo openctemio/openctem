@@ -13,7 +13,6 @@
   "features/attack-surface/components/easm-network-questions.tsx",
   "features/attack-surface/components/easm-technologies.tsx",
   "features/components/components/components-list-view.tsx",
-  "features/emerging-threats/components/emerging-threats-list.tsx",
   "features/scans/components/approval/scan-approvals-inbox.tsx",
   "features/scans/components/scan-runs-tab.tsx",
   "features/sensors/components/sensors-section.tsx",

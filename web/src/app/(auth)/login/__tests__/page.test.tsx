@@ -42,3 +42,34 @@ describe('sign-in page with a session that has not chosen an organization', () =
     await expect(open('//evil.example/invitations')).rejects.toThrow('redirect /select-tenant')
   })
 })
+
+describe('sign-in page with a session in an organization', () => {
+  beforeEach(() => {
+    jar.clear()
+    jar.set(env.auth.refreshCookieName, 'aa.bb.cc')
+    jar.set(env.cookies.tenant, '{"id":"1"}')
+  })
+
+  it('opens the page that was asked for', async () => {
+    await expect(open('/findings?q=a%2Fb')).rejects.toThrow(/^redirect \/findings\?q=a%2Fb$/)
+  })
+
+  // "Sign in again" keeps the session until the provider has confirmed the
+  // person, so the page must open while they are signed in.
+  it('opens the form for signing in again, for that alone', async () => {
+    const again = (reauth?: string) =>
+      SignIn({ searchParams: Promise.resolve({ redirect: '/findings', org: 'acme', reauth }) })
+    await expect(again('1')).resolves.toBeTruthy()
+    await expect(again('yes')).rejects.toThrow('redirect /findings')
+    await expect(again()).rejects.toThrow('redirect /findings')
+  })
+
+  it.each([
+    '/..//other.example/x',
+    '/%2e%2e//other.example/x',
+    '/findings/..//other.example/x',
+    '/login/..//other.example/x',
+  ])('opens the start page for %j', async (returnTo) => {
+    await expect(open(returnTo)).rejects.toThrow(/^redirect \/$/)
+  })
+})

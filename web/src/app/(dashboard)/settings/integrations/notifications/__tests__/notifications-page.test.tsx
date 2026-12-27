@@ -49,6 +49,9 @@ vi.mock('@/lib/permissions', () => ({
 vi.mock('@/features/notifications/components/add-notification-dialog', () => ({
   AddNotificationDialog: () => null,
 }))
+vi.mock('@/features/work-email/components/work-email-section', () => ({
+  WorkEmailSection: () => null,
+}))
 vi.mock('@/features/notifications/components/edit-notification-dialog', () => ({
   EditNotificationDialog: () => null,
 }))
@@ -204,5 +207,56 @@ describe('NotificationIntegrationsPage message layout issue', () => {
       'aria-description',
       expect.stringMatching(/no longer valid.*\(owner\).*default layout/)
     )
+  })
+})
+
+describe('NotificationIntegrationsPage delivery', () => {
+  const show = (over: object) => {
+    mockUseTenantEventTypes.mockReturnValue({
+      eventTypes: [],
+      categories: [],
+      defaultEnabled: [],
+      totalCount: 0,
+      isLoading: false,
+      error: undefined,
+      mutate: vi.fn(),
+    })
+    mockUseNotificationIntegrations.mockReturnValue({
+      data: { data: [{ ...channel([]), status: 'connected', ...over }] },
+      error: undefined,
+      isLoading: false,
+      mutate: vi.fn(),
+    })
+    render(<NotificationIntegrationsPage />)
+  }
+  const tile = (name: RegExp) => screen.getByRole('button', { name })
+
+  it('counts a connected channel whose messages were not delivered as needing attention', async () => {
+    show({
+      undelivered: {
+        count: 7,
+        error: 'webhook returned status 404',
+        last_at: '2026-12-25T00:00:00Z',
+      },
+    })
+    expect((await screen.findAllByText('Messages not delivered')).length).toBeGreaterThan(0)
+    expect(screen.getAllByTestId('undelivered-note')[0]).toHaveTextContent(
+      /7 messages not delivered,.*webhook returned status 404/
+    )
+    expect(tile(/Needs attention/)).toHaveTextContent('1')
+  })
+
+  it('says so when the deliveries could not be read', async () => {
+    show({ delivery_unknown: true })
+    expect(
+      (await screen.findAllByText('Whether messages arrived could not be read.')).length
+    ).toBeGreaterThan(0)
+  })
+
+  it('stays calm for a channel that got everything', async () => {
+    show({})
+    expect(await screen.findByText('Ops Slack')).toBeInTheDocument()
+    expect(screen.queryByTestId('undelivered-note')).toBeNull()
+    expect(screen.queryByText('Messages not delivered')).toBeNull()
   })
 })

@@ -176,6 +176,7 @@
   "riskScore.why.exposure": "Phơi nhiễm: {value} ({factor}%)",
   "riskScore.why.formula": "Phát hiện {findings} × mức phơi nhiễm {exposure}% × mức độ quan trọng {criticality}%",
   "riskScore.why.formulaControls": "Phát hiện {findings} × mức phơi nhiễm {exposure}% × mức độ quan trọng {criticality}% × (1 − {reduction}% biện pháp bù trừ)",
+  "riskScore.why.hiddenFindings": "Điểm tính cả phát hiện bạn không được mở",
   "riskScore.why.hide": "Ẩn giải thích",
   "riskScore.why.howItWorks": "Mức độ nghiêm trọng cao nhất quyết định điểm phát hiện; mỗi phát hiện thêm cùng mức độ cộng ít hơn lần trước. Phát hiện đã bị khai thác thực tế được tính cao hơn một mức.",
   "riskScore.why.kev": "KEV",
@@ -190,5 +191,19 @@
   "riskScore.why.tiers": "Phát hiện theo mức độ",
   "riskScore.why.title": "Vì sao có điểm này",
   "riskScore.why.topFindings": "Các phát hiện quyết định điểm",
-  "riskScore.why.weighted": "Mô hình có trọng số: phát hiện {findings}, phơi nhiễm {exposure}, mức độ quan trọng {criticality}"
+  "riskScore.why.weighted": "Mô hình có trọng số: phát hiện {findings}, phơi nhiễm {exposure}, mức độ quan trọng {criticality}",
+  "riskScore.zero.allScanned": "Không phát hiện",
+  "riskScore.zero.allScannedHint": "Mọi tài sản đã được quét và không phát hiện rủi ro đang mở.",
+  "riskScore.zero.never": "Chưa được quét",
+  "riskScore.zero.neverHint": "Chưa có lượt quét nào ở đây nên chưa biết rủi ro.",
+  "riskScore.zero.open": "Dưới 1",
+  "riskScore.zero.openHint": "Có phát hiện đang mở; điểm dưới 1.",
+  "riskScore.zero.partly": "{count} chưa được quét",
+  "riskScore.zero.partlyHint": "Không phát hiện rủi ro đang mở trên các tài sản đã quét, {count} chưa được quét.",
+  "riskScore.zero.pending": "Chưa biết",
+  "riskScore.zero.pendingHint": "Đang kiểm tra những tài sản nào đã được quét.",
+  "riskScore.zero.scanned": "Không phát hiện, {date}",
+  "riskScore.zero.scannedHint": "Lượt quét gần nhất ngày {date} không để lại rủi ro đang mở.",
+  "riskScore.zero.unknown": "Chưa ghi nhận",
+  "riskScore.zero.unknownHint": "Chưa thấy rủi ro mở, nhưng chưa rõ mọi tài sản đã được quét hay chưa."
 }

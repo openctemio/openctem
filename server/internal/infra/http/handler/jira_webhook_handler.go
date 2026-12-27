@@ -213,6 +213,18 @@ func writeEgressRefusal(w http.ResponseWriter, err error) bool {
 	return true
 }
 
+// writeFindingsChanged answers a task whose findings could not all be checked
+// (one was removed meanwhile): 409 with code TICKET_FINDINGS_CHANGED. Nothing
+// was sent; a new request lists the findings again.
+func writeFindingsChanged(w http.ResponseWriter, err error) bool {
+	if !errors.Is(err, ticketing.ErrFindingsNotChecked) {
+		return false
+	}
+	apierror.New(http.StatusConflict, apierror.Code("TICKET_FINDINGS_CHANGED"),
+		"The findings of this task just changed. Try again in a minute.").WriteJSON(w)
+	return true
+}
+
 // ListJiraProjects handles GET /api/v1/integrations/jira/projects.
 // Returns the Jira projects visible to the tenant's connected ticketing
 // integration, for the admin destination-project picker (so an operator

@@ -163,7 +163,8 @@ func (s *Service) run(ctx context.Context, tenantID shared.ID, kind string, set 
 	}
 
 	var v verdicts
-	left := 0
+	left, silent := 0, 0
+jobs:
 	for _, j := range jobsOf(targets, set) {
 		if err := ctx.Err(); err != nil {
 			return res, err
@@ -174,9 +175,20 @@ func (s *Service) run(ctx context.Context, tenantID shared.ID, kind string, set 
 			break
 		}
 		n, err := s.runJob(ctx, tenantID, kind, set, j, check, &res, &v)
-		if err != nil {
+		switch {
+		case waitsFor(err, WaitNoAnswer) && silent == 0:
+			silent++ // this domain only, or the sensor: the next one tells
+			continue
+		case IsWaiting(err):
+			s.logger.Warn("easm dns: the checks wait; the names that are left stay due",
+				"tenant_id", tenantID.String(), "check", kind, "error", err)
+		case err != nil:
 			return res, err
 		}
+		if err != nil {
+			break jobs
+		}
+		silent = 0
 		left += n
 	}
 	if left > 0 {
@@ -215,7 +227,9 @@ type verdicts struct {
 
 // runJob collects the answers of one job, judges its targets and saves what
 // became of each. It returns how many targets the collection did not reach:
-// they are not marked as checked.
+// they are not marked as checked. A WaitingError means nothing was collected;
+// the targets are marked only when the sensor gave no answer in time, so that
+// one domain cannot stand at the head of the line for ever.
 func (s *Service) runJob(ctx context.Context, tenantID shared.ID, kind string, set dnsposture.Set, j job, check checkFunc,
 	res *RunResult, v *verdicts,
 ) (int, error) {
@@ -225,6 +239,9 @@ func (s *Service) runJob(ctx context.Context, tenantID shared.ID, kind string, s
 		out, failed = s.dns.Collect(ctx, tenantID, j.input(set))
 		if err := ctx.Err(); err != nil {
 			return 0, err
+		}
+		if IsWaiting(failed) && !waitsFor(failed, WaitNoAnswer) {
+			return 0, failed
 		}
 	}
 	whole := j.domain == "" || failed != nil || out.Complete(set)
@@ -246,6 +263,9 @@ func (s *Service) runJob(ctx context.Context, tenantID shared.ID, kind string, s
 		}
 		if failed != nil && Undecided(outcome) {
 			err = failed
+			if errors.Is(failed, ErrInternalDomain) {
+				outcome, err = OutcomeInternalDomain, nil // the outcome says it
+			}
 		}
 		res.Checked++
 		if Undecided(outcome) {
@@ -259,6 +279,9 @@ func (s *Service) runJob(ctx context.Context, tenantID shared.ID, kind string, s
 			v.clear = append(v.clear, clear...)
 		}
 		s.saveState(ctx, tenantID, kind, t, outcome, err)
+	}
+	if IsWaiting(failed) {
+		return left, failed
 	}
 	return left, nil
 }
@@ -284,8 +307,11 @@ func (s *Service) checkDanglingTarget(ctx context.Context, q Querier, tenantID s
 	if err != nil || d.Outcome == OutcomeUnknown {
 		return OutcomeUnknown, nil, nil, err
 	}
-	if d.Outcome == OutcomePrivateServer {
-		return d.Outcome, nil, nil, errors.New(d.Reason)
+	if d.Outcome == OutcomePrivateServer || d.Outcome == OutcomeExcluded {
+		if d.Reason != "" { // the name servers it is about
+			err = errors.New(d.Reason)
+		}
+		return d.Outcome, nil, nil, err
 	}
 	if d.Outcome == OutcomeDanglingCNAME {
 		d.ResponseClass = ClassNXDomainTarget

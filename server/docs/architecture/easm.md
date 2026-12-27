@@ -36,7 +36,8 @@ surface uses that one rule, never one column alone: `asset.InternetFacing` /
 the API field `internet_facing` on an asset (the `internet_facing` list filter
 and the `by_internet_facing` stats facet). The inventory strip and facet, the
 asset drawer, Crown jewels, the attack surface overview
-(`internet_facing_assets`, `critical_internet_facing_assets`), the freshness
+(`internet_facing_assets`, `critical_internet_facing_assets`), the exposed
+services of the EASM summary, filters and groups of custom queries, the freshness
 importance rule, program metrics and software matches all read it.
 
 "Newly exposed" is one computation too: the state-history changes that made an
@@ -140,7 +141,7 @@ API connector already uses (`pkg/httpsec`).
 | `/attack-surface/external` | Partial: client-side over the first 100 assets; the "Expiring certs" card is always 0 |
 | `/assets/{domains,certificates,ip-addresses,websites,services}` | Real lists over `/assets?types=`; certificates without `not_after` show as valid; websites without a status show 200 |
 | `/assets/changes` (Activity: inventory changes, and value changes with `?view=values`) | Real |
-| `/attack-paths`, `/exposure-chains`, `/exposures` | Real |
+| `/attack-paths`, `/exposures` | Real |
 | `/exposures/{vulnerabilities,secrets,code,misconfigurations}` | Partial: side cards show tenant-wide numbers |
 | `/scope`, `/scoping` | Real |
 
@@ -391,9 +392,9 @@ rules), so the badge no longer reads 1 for 25 addresses.
 | `POST /easm/suggestions/addresses/add` | `attack_surface:scope:write` | adds the selection (`addresses`, whole `groups` by key, or `all_waiting`: every waiting address, also past the card's list) and own ranges as scope entries in one decision (origin `confirmed_asset`, the person as actor: guardrails, deny list, step-up, the approval policy, the signer ledger). Chosen addresses next to each other become the exact cover of CIDR blocks: a block is used only when every address in it was chosen, so a range never reaches an address nobody chose. Third-party (shared, provider, declined) addresses join only with `include_shared`, each as its own exact entry, never merged into a range |
 | `POST /easm/suggestions/addresses/reject` | `assets:write` | attribution `rejected` for the selection (same shape; data scope applies) |
 | `POST /easm/suggestions/addresses/lookup` | `assets:write` | makes the network lookup (`lookup.asn`) of the selection's addresses whose network is still unknown due now (coverage ledger, tenant-scoped; a pair already queued is left alone). A sensor runs it: the platform looks nothing up |
-| `POST /easm/suggestions/networks/ours` | `attack_surface:scope:write` + step-up | the group's AS (or holder name) becomes a network seed; with `address_auto_add` the addresses it makes strong are added at once through the approval policy |
-| `POST /easm/suggestions/networks/not-ours` | `assets:write` | records the network in `easm_declined_networks` and rejects the group's addresses; its addresses are classified `declined` from then on and the question is not asked again |
-| `DELETE /easm/suggestions/declined-networks/{id}` | `assets:write` | undoes a "not ours" network answer |
+| `POST /easm/suggestions/networks/ours` | `attack_surface:scope:write` + access to all assets (403 `NETWORK_NEEDS_FULL_ACCESS`) + step-up | the group's AS (or holder name) becomes a network seed; with `address_auto_add` the addresses it makes strong are added at once through the approval policy |
+| `POST /easm/suggestions/networks/not-ours` | `assets:write` + access to all assets (403 `NETWORK_NEEDS_FULL_ACCESS`) | records the network in `easm_declined_networks` and rejects the group's addresses; its addresses are classified `declined` from then on and the question is not asked again |
+| `DELETE /easm/suggestions/declined-networks/{id}` | `assets:write` + access to all assets | undoes a "not ours" network answer |
 
 The server never trusts the posted list: it rebuilds the caller's own card
 (tenant from the session, the caller's data scope) and refuses the whole
@@ -488,7 +489,7 @@ gate's decision for the same asset and scope set.
 - `POST /scope/exclusions/bulk` (`attack_surface:scope:write`):
   - each item is an ordinary `CreateExclusion` (pattern validation, duplicates, the Strict approval rule, the signer ledger), audited per exclusion;
   - kinds: domain, subdomain, address, range, CIDR, URL and repository;
-  - results are created, exists or refused.
+  - results are created, exists or refused, with the exclusion's status: only `active` is in effect. While an added one waits, `approval` counts the members who can approve it ([spec](../specs/out-of-scope-waiting.md)).
 - **Undo** is the existing `POST /scope/exclusions/bulk/delete`. It needs a recent re-authentication because removing an exclusion widens scope.
 - **"Not ours"** stays `POST /easm/candidates/decisions` with `rejected`. Its undo is the same route with `state: "automatic"`:
   - the person's decision is forgotten and the tombstone goes;
@@ -1032,7 +1033,9 @@ sequenceDiagram
 
 Design: [RFC-082](../rfcs/RFC-082-network-seeds.md). Scoping › Scope ›
 **Networks** holds AS number and organization-name seeds
-(`/api/v1/easm/network-seeds`, scope permissions, audited; at most 50). An AS
+(`/api/v1/easm/network-seeds`, scope permissions, audited; at most 50). Adding
+or removing one needs access to all assets: it decides which addresses may join the scope
+by themselves. An AS
 seed is expanded from RIPEstat (through the SSRF-guarded client, one fixed
 host) into its holder and announced prefixes; each prefix is checked against
 the platform guardrails and offered as a CIDR scope entry through the scope
@@ -1096,7 +1099,8 @@ is recorded and silent; an outbox failure releases the claim for the next
 tick. The digest is one `attack_surface_digest` outbox event (counts, up to 10
 named changes, link to `/attack-surface/changes?from=&to=`) plus an in-app
 notification (`attack_surface_digest`) to each active owner and
-administrator. Settings: `weekly_digest_enabled`, `digest_weekday` on
+administrator. Its names and counts cover the inventory without the assets only
+private programs list. Settings: `weekly_digest_enabled`, `digest_weekday` on
 `/api/v1/easm/settings` (omitted keeps them). Web: Attack surface › Changes,
 and the Weekly digest switch on the monitoring card.
 
@@ -1207,7 +1211,9 @@ flowchart TD
   - **Preview:** `POST /scope/exclusions/bulk/preview` answers, for an address,
     range or CIDR, `resolving_names` and `resolving_sample` (the caller's
     visible names that resolve to a dedicated address inside it, within the
-    data scope: they are excluded too), and for a shared front end
+    data scope: they are excluded too), for a name or repository
+    `other_names` and `other_names_sample` (more visible assets it leaves out
+    because they had the name before), and for a shared front end
     `edge {class, provider, address}` with `names_unaffected: true`.
 
 ## 4m2. Provider addresses are recorded on the name (built)

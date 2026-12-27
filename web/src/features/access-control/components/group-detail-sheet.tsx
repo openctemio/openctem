@@ -388,7 +388,7 @@ export function GroupDetailSheet({
                   aria-label={t('org.teamSheet.name', 'Team name')}
                   value={editForm.name}
                   onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
-                  className="text-base font-semibold"
+                  className="text-section"
                   placeholder={t('org.teamSheet.name', 'Team name')}
                 />
               ) : (

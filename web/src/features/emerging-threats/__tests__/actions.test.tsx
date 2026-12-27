@@ -239,7 +239,7 @@ describe('start response', () => {
       })
     )
     const link = await screen.findByRole('link', { name: 'Open the campaign' })
-    expect(link).toHaveAttribute('href', '/remediation/campaigns/c-7')
+    expect(link).toHaveAttribute('href', '/campaigns/c-7')
   })
 
   it('makes a single task when one owner has every finding', async () => {
@@ -281,7 +281,7 @@ describe('start response', () => {
     expect(await screen.findByText(/already has a response/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Open the campaign' })).toHaveAttribute(
       'href',
-      '/remediation/campaigns/c-1'
+      '/campaigns/c-1'
     )
     expect(screen.queryByRole('button', { name: /Create \d/ })).toBeNull()
     expect(api.post).not.toHaveBeenCalled()

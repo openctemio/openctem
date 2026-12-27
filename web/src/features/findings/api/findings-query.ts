@@ -56,6 +56,7 @@ export function buildFindingsQuery(filters: FindingApiFilters): URLSearchParams 
   if (filters.asset_group_id) params.set('asset_group_id', filters.asset_group_id)
   if (filters.pending_approval !== undefined)
     params.set('pending_approval', String(filters.pending_approval))
+  if (filters.out_of_scope) params.set('out_of_scope', filters.out_of_scope)
   if (filters.informational !== undefined)
     params.set('informational', String(filters.informational))
   if (filters.acceptance_expires_at_lte)

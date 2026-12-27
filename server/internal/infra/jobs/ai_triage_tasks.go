@@ -32,8 +32,10 @@ const (
 	// aiTriageMaxFailures is after how many failures that left the row as it was
 	// (it could not be read or taken) the job and the row end: about 10 minutes.
 	aiTriageMaxFailures = 5
-	// aiTriageTaskTimeout bounds one attempt.
-	aiTriageTaskTimeout = 6 * time.Minute
+	// aiTriageTaskTimeout bounds one attempt: longer than the longest time a
+	// connection may have for an answer (10 minutes), shorter than the time after
+	// which a run counts as stuck (AI_TRIAGE_RECOVERY_STUCK_DURATION, 15 minutes).
+	aiTriageTaskTimeout = 12 * time.Minute
 )
 
 // =============================================================================

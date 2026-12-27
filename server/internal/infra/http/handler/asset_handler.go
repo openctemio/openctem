@@ -32,6 +32,7 @@ import (
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/liveness"
 	"github.com/openctemio/openctem/server/pkg/domain/savedview"
+	"github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	tagdom "github.com/openctemio/openctem/server/pkg/domain/tag"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
@@ -51,6 +52,7 @@ type AssetHandler struct {
 	logger             *logger.Logger
 	programFlags       ProgramAssetFlagReader
 	liveness           AssetLivenessReader
+	lastScans          AssetLastScanReader
 	triageGate         AssetTriageGate
 	unclassifiedPolicy AssetUnclassifiedPolicy
 	monitoringReader   AssetMonitoringReader
@@ -206,6 +208,28 @@ func (h *AssetHandler) auditCreateMerged(r *http.Request, a *asset.Asset, change
 	auditapp.RecordOrWarn(r.Context(), h.logger, h.auditService, h.buildAuditContext(r), event)
 }
 
+// auditDefaultBranch records a default branch that moved with a repository
+// request. moved is nil when it stayed.
+func (h *AssetHandler) auditDefaultBranch(r *http.Request, id, repository string, moved *assetapp.DefaultBranchChange) {
+	if h.auditService == nil || moved == nil {
+		return
+	}
+	as, source, was := "", "person", moved.Previous
+	if moved.CodeHost {
+		as, source = " as the code host reports it", assetapp.DefaultBranchFromCodeHost
+	}
+	if was == "" {
+		was = "not set"
+	}
+	event := auditapp.NewSuccessEvent(auditdom.ActionBranchSetDefault, auditdom.ResourceTypeRepository, id).
+		WithResourceName(repository).
+		WithMessage(fmt.Sprintf("Default branch of %s set to %s%s (was %s)", repository, moved.Name, as, was)).
+		WithMetadata("source", source).
+		WithMetadata("branch", moved.Name).
+		WithMetadata("previous", moved.Previous)
+	auditapp.RecordOrWarn(r.Context(), h.logger, h.auditService, h.buildAuditContext(r), event)
+}
+
 // DuplicateAssetDetails is the details object of the 409 a create returns
 // when the asset already exists. ExistingAssetID is present only when the
 // caller may see that asset.
@@ -340,6 +364,10 @@ type AssetResponse struct {
 	// is still there (alive, unreachable, unresolvable, gone), absent when
 	// no active check has looked at it.
 	Liveness *liveness.View `json:"liveness,omitempty"`
+	// LastScan is when a scan last reached the asset (at null: never yet).
+	// Absent when it is not known. risk_score 0 means "nothing found" only
+	// with a date here.
+	LastScan *AssetLastScan `json:"last_scan,omitempty"`
 	// SystemTags are derived by the platform from program links (bug-bounty, source:…, platform:…, program:…:…,
 	// program-unattested); no request can change them.
 	SystemTags []string `json:"system_tags,omitempty"`
@@ -357,6 +385,11 @@ type AssetResponse struct {
 	// not_monitored, pending_decision, unvalidated, irrelevant, inactive,
 	// out_of_scope); only with ?with_triage=true on the list.
 	MonitoringState string `json:"monitoring_state,omitempty" enums:"monitored,not_monitored,pending_decision,unvalidated,irrelevant,inactive,out_of_scope"`
+	// OutOfScopeKind is why the asset is out of scope, on a list; absent in
+	// scope. OutOfScope: that reason hides it from default lists and figures
+	// (do_not_scan does not).
+	OutOfScopeKind string `json:"out_of_scope_kind,omitempty" enums:"not_ours,retired,archived,do_not_scan,archived_seen,retired_seen"`
+	OutOfScope     bool   `json:"out_of_scope,omitempty"`
 	// Edge: the asset is a CDN, edge, SaaS-hosting or cloud-shared address,
 	// or a name or service served through one (pkg/domain/edgeaddr). The
 	// platform labels it and never refuses to scan it by itself; the
@@ -502,6 +535,13 @@ type UpdateAssetRequest struct {
 	// alone, the lowered fields wait for a second person (202) and the rest of
 	// the edit applies.
 	RiskChangeReason string `json:"risk_change_reason,omitempty" validate:"omitempty,max=1000"`
+
+	// Expected is the value each edited field had when you read it: name,
+	// description, criticality, scope, exposure, owner_ref,
+	// impact_confidentiality, impact_integrity, impact_availability ("" for an
+	// empty one). When a field holds another value now nothing is changed and
+	// the answer is 409 ASSET_CHANGED with the current values.
+	Expected map[string]string `json:"expected,omitempty" validate:"omitempty,max=9"`
 }
 
 // toAssetResponse converts a domain asset to API response.
@@ -771,6 +811,7 @@ func (h *AssetHandler) handleServiceError(w http.ResponseWriter, err error) {
 // @Param  business_unit  query  []string  false  "business unit: any of (comma list)"  collectionFormat(csv)
 // @Param  asset_group  query  []string  false  "asset group: any of (comma list)"  collectionFormat(csv)
 // @Param  owner  query  []string  false  "owner: any of (comma list)"  collectionFormat(csv)
+// @Param  owned_by  query  string  false  "owned by (me: the signed-in person is a primary or secondary owner by name) equals"  Enums(me)
 // @Param  has_owner  query  boolean  false  "has owner equals"
 // @Param  health  query  string  false  "inventory health gap (missing_details: a field its type recommends is empty; missing_link: a link its type expects is absent) equals"  Enums(missing_details, missing_link)
 // @Param  owner_confirmation  query  string  false  "owner confirmation (due: owners were asked and have not answered; disputed: an owner said the asset is not theirs; open: due or disputed) equals"  Enums(due, disputed, open)
@@ -796,6 +837,7 @@ func (h *AssetHandler) handleServiceError(w http.ResponseWriter, err error) {
 // @Param  attribution_not  query  []string  false  "attribution: none of (comma list)"  collectionFormat(csv)  Enums(all, unknown, unconfirmed, approved, attributed, provider_address, confirmed, discovered, needs_review, candidate, dependency, monitor_only, rejected)
 // @Param  covered_by  query  []string  false  "scope entry that confirmed the asset: any of (comma list)"  collectionFormat(csv)
 // @Param  scope_status  query  []string  false  "scope status: any of (comma list)"  collectionFormat(csv)  Enums(in_scope, not_covered, excluded, internal)
+// @Param  out_of_scope  query  string  false  "assets out of scope (exclude by default) equals"  Enums(exclude, only, include)
 // @Param  monitoring_state  query  []string  false  "monitoring state: any of (comma list)"  collectionFormat(csv)  Enums(irrelevant, out_of_scope, inactive, pending_decision, unvalidated, not_monitored, monitored)
 // @Param  liveness  query  []string  false  "liveness: any of (comma list)"  collectionFormat(csv)  Enums(alive, unreachable, unresolvable, gone, unknown)
 // @Param  primary  query  boolean  false  "the organization's root domains equals"
@@ -950,6 +992,7 @@ func (h *AssetHandler) Search(w http.ResponseWriter, r *http.Request) {
 // @Param  business_unit  query  []string  false  "business unit: any of (comma list)"  collectionFormat(csv)
 // @Param  asset_group  query  []string  false  "asset group: any of (comma list)"  collectionFormat(csv)
 // @Param  owner  query  []string  false  "owner: any of (comma list)"  collectionFormat(csv)
+// @Param  owned_by  query  string  false  "owned by (me: the signed-in person is a primary or secondary owner by name) equals"  Enums(me)
 // @Param  has_owner  query  boolean  false  "has owner equals"
 // @Param  health  query  string  false  "inventory health gap (missing_details: a field its type recommends is empty; missing_link: a link its type expects is absent) equals"  Enums(missing_details, missing_link)
 // @Param  owner_confirmation  query  string  false  "owner confirmation (due: owners were asked and have not answered; disputed: an owner said the asset is not theirs; open: due or disputed) equals"  Enums(due, disputed, open)
@@ -975,6 +1018,7 @@ func (h *AssetHandler) Search(w http.ResponseWriter, r *http.Request) {
 // @Param  attribution_not  query  []string  false  "attribution: none of (comma list)"  collectionFormat(csv)  Enums(all, unknown, unconfirmed, approved, attributed, provider_address, confirmed, discovered, needs_review, candidate, dependency, monitor_only, rejected)
 // @Param  covered_by  query  []string  false  "scope entry that confirmed the asset: any of (comma list)"  collectionFormat(csv)
 // @Param  scope_status  query  []string  false  "scope status: any of (comma list)"  collectionFormat(csv)  Enums(in_scope, not_covered, excluded, internal)
+// @Param  out_of_scope  query  string  false  "assets out of scope (exclude by default) equals"  Enums(exclude, only, include)
 // @Param  monitoring_state  query  []string  false  "monitoring state: any of (comma list)"  collectionFormat(csv)  Enums(irrelevant, out_of_scope, inactive, pending_decision, unvalidated, not_monitored, monitored)
 // @Param  liveness  query  []string  false  "liveness: any of (comma list)"  collectionFormat(csv)  Enums(alive, unreachable, unresolvable, gone, unknown)
 // @Param  primary  query  boolean  false  "the organization's root domains equals"
@@ -1086,7 +1130,8 @@ type AssetListResponse struct {
 	// TotalCapped: more than total (10,000) assets match.
 	TotalCapped bool `json:"total_capped,omitempty"`
 	// NextCursor starts the next keyset page.
-	NextCursor string `json:"next_cursor,omitempty"`
+	NextCursor        string            `json:"next_cursor,omitempty"`
+	OutOfScopeReasons OutOfScopeReasons `json:"out_of_scope_reasons,omitempty"`
 }
 
 // Deprecation dates of the params GET /assets took before the list query
@@ -1198,6 +1243,7 @@ func (h *AssetHandler) serveList(w http.ResponseWriter, r *http.Request, lq asse
 	for i, a := range result.Data {
 		resp := toAssetResponse(a)
 		resp.PrimaryOwner = toOwnerBriefResponse(owners[a.ID().String()])
+		resp.OutOfScopeKind, resp.OutOfScope = a.OutOfScope()
 		data[i] = resp
 	}
 	ptrs := make([]*AssetResponse, len(data))
@@ -1206,10 +1252,17 @@ func (h *AssetHandler) serveList(w http.ResponseWriter, r *http.Request, lq asse
 	}
 	h.addProgramFlags(r, tenantID, ptrs)
 	h.addLiveness(r, tenantID, ptrs)
+	h.addLastScans(r, tenantID, ptrs)
 	h.addTriage(r, tenantID, ptrs, result.Data)
 	h.addMonitoringStates(r, tenantID, ptrs)
 	h.addTechnologies(r, tenantID, listTechnologiesPerAsset, ptrs)
 	h.addIPContexts(r, caller, ptrs, result.Data)
+	var reasons OutOfScopeReasons
+	if scope.AsksForOutOfScopeOnly(lq.Spec) {
+		reasons = outOfScopeReasons(ctx, h.logger, func(ctx context.Context) (map[scope.OutOfScopeKind]int64, error) {
+			return h.service.CountOutOfScopeReasons(ctx, caller, lq)
+		})
+	}
 	meta := ListResponse[AssetResponse]{Total: result.Total, Page: result.Page, PerPage: result.PerPage,
 		TotalPages: result.TotalPages, Links: NewPaginationLinks(r, result.Page, result.PerPage, result.TotalPages)}
 
@@ -1224,23 +1277,29 @@ func (h *AssetHandler) serveList(w http.ResponseWriter, r *http.Request, lq asse
 			h.logger.Error("failed to batch fetch repository extensions", "error", err)
 			extensions = make(map[shared.ID]*asset.RepositoryExtension)
 		}
+		facts, err := h.service.RepositoryFacts(ctx, tenantID, ids...)
+		if err != nil {
+			h.handleServiceError(w, err)
+			return
+		}
 		repos := make([]AssetWithRepositoryResponse, len(data))
 		for i, a := range result.Data {
 			repos[i] = AssetWithRepositoryResponse{AssetResponse: data[i]}
 			if ext, ok := extensions[a.ID()]; ok {
-				repos[i].Repository = toRepositoryExtensionResponse(ext)
+				repos[i].Repository = toKnownRepositoryResponse(ext, facts[a.ID()])
 			}
 		}
 		writeJSON(w, http.StatusOK, struct {
 			ListResponse[AssetWithRepositoryResponse]
-			TotalCapped bool   `json:"total_capped,omitempty"`
-			NextCursor  string `json:"next_cursor,omitempty"`
+			TotalCapped       bool              `json:"total_capped,omitempty"`
+			NextCursor        string            `json:"next_cursor,omitempty"`
+			OutOfScopeReasons OutOfScopeReasons `json:"out_of_scope_reasons,omitempty"`
 		}{ListResponse[AssetWithRepositoryResponse]{Data: repos, Total: meta.Total, Page: meta.Page, PerPage: meta.PerPage,
-			TotalPages: meta.TotalPages, Links: meta.Links}, result.Capped, result.NextCursor})
+			TotalPages: meta.TotalPages, Links: meta.Links}, result.Capped, result.NextCursor, reasons})
 		return
 	}
 	meta.Data = data
-	writeJSON(w, http.StatusOK, AssetListResponse{ListResponse: meta, TotalCapped: result.Capped, NextCursor: result.NextCursor})
+	writeJSON(w, http.StatusOK, AssetListResponse{ListResponse: meta, TotalCapped: result.Capped, NextCursor: result.NextCursor, OutOfScopeReasons: reasons})
 }
 
 // Create handles POST /api/v1/assets
@@ -1357,6 +1416,7 @@ func (h *AssetHandler) Get(w http.ResponseWriter, r *http.Request) {
 	resp := toAssetResponse(a)
 	h.addProgramFlags(r, tenantID, []*AssetResponse{&resp})
 	h.addLiveness(r, tenantID, []*AssetResponse{&resp})
+	h.addLastScans(r, tenantID, []*AssetResponse{&resp})
 	h.addTechnologies(r, tenantID, getTechnologiesPerAsset, []*AssetResponse{&resp})
 	h.addPendingRiskRequest(r, tenantID, &resp)
 
@@ -1388,6 +1448,7 @@ func (h *AssetHandler) Get(w http.ResponseWriter, r *http.Request) {
 // @Failure      400  {object}  map[string]string
 // @Failure      401  {object}  map[string]string
 // @Failure      404  {object}  map[string]string
+// @Failure      409  {object}  apierror.Error{details=AssetChangedDetails}  "ASSET_CHANGED: a field in expected holds another value now"
 // @Failure      422  {object}  apierror.Error{details=[]AssetNameRefusal}  "The new name is not a name of the asset's type"
 // @Failure      500  {object}  map[string]string
 // @Router       /assets/{id} [put]
@@ -1427,6 +1488,7 @@ func (h *AssetHandler) Update(w http.ResponseWriter, r *http.Request) {
 		ImpactIntegrity:       req.ImpactIntegrity,
 		ImpactAvailability:    req.ImpactAvailability,
 		ActorID:               middleware.GetUserID(r.Context()),
+		Expected:              req.Expected,
 	}
 
 	// The version before the change, for the audit trail's changed-field list.
@@ -1528,14 +1590,19 @@ func (h *AssetHandler) Delete(w http.ResponseWriter, r *http.Request) {
 
 // RepositoryExtensionResponse represents a repository extension in API responses.
 type RepositoryExtensionResponse struct {
-	AssetID              string           `json:"asset_id"`
-	RepoID               string           `json:"repo_id,omitempty"`
-	FullName             string           `json:"full_name"`
-	SCMOrganization      string           `json:"scm_organization,omitempty"`
-	CloneURL             string           `json:"clone_url,omitempty"`
-	WebURL               string           `json:"web_url,omitempty"`
-	SSHURL               string           `json:"ssh_url,omitempty"`
-	DefaultBranch        string           `json:"default_branch,omitempty"`
+	AssetID         string `json:"asset_id"`
+	RepoID          string `json:"repo_id,omitempty"`
+	FullName        string `json:"full_name"`
+	SCMOrganization string `json:"scm_organization,omitempty"`
+	CloneURL        string `json:"clone_url,omitempty"`
+	WebURL          string `json:"web_url,omitempty"`
+	SSHURL          string `json:"ssh_url,omitempty"`
+	// DefaultBranch and Visibility are absent and empty while they are not
+	// known: nothing is assumed.
+	DefaultBranch string `json:"default_branch,omitempty"`
+	// HostDefaultBranch is the default branch the code host names, present
+	// when it is another one than default_branch (a person chose that).
+	HostDefaultBranch    string           `json:"host_default_branch,omitempty"`
 	Visibility           string           `json:"visibility"`
 	Language             string           `json:"language,omitempty"`
 	Languages            map[string]int64 `json:"languages,omitempty"`
@@ -1585,11 +1652,13 @@ type CreateRepositoryAssetRequest struct {
 	WebURL   string `json:"web_url" validate:"omitempty,url"`
 	SSHURL   string `json:"ssh_url" validate:"omitempty,max=500"`
 	// Repository settings
-	DefaultBranch string           `json:"default_branch" validate:"omitempty,max=100"`
-	Visibility    string           `json:"visibility" validate:"omitempty"`
-	Language      string           `json:"language" validate:"omitempty,max=50"`
-	Languages     map[string]int64 `json:"languages" validate:"omitempty"`
-	Topics        []string         `json:"topics" validate:"max=50,dive,max=100"`
+	DefaultBranch string `json:"default_branch" validate:"omitempty,max=100"`
+	// Who named default_branch: "code_host" when it is what the code host reports. Leave it out when you chose the branch: a scan or the code host never changes it then.
+	DefaultBranchSource string           `json:"default_branch_source" validate:"omitempty,oneof=code_host" enums:"code_host"`
+	Visibility          string           `json:"visibility" validate:"omitempty"`
+	Language            string           `json:"language" validate:"omitempty,max=50"`
+	Languages           map[string]int64 `json:"languages" validate:"omitempty"`
+	Topics              []string         `json:"topics" validate:"max=50,dive,max=100"`
 	// Stats
 	Stars      int `json:"stars" validate:"min=0"`
 	Forks      int `json:"forks" validate:"min=0"`
@@ -1607,13 +1676,16 @@ type CreateRepositoryAssetRequest struct {
 
 // UpdateRepositoryExtensionRequest represents the request to update a repository extension.
 type UpdateRepositoryExtensionRequest struct {
-	RepoID               *string          `json:"repo_id" validate:"omitempty,max=255"`
-	FullName             *string          `json:"full_name" validate:"omitempty,max=500"`
-	SCMOrganization      *string          `json:"scm_organization" validate:"omitempty,max=255"`
-	CloneURL             *string          `json:"clone_url" validate:"omitempty,url"`
-	WebURL               *string          `json:"web_url" validate:"omitempty,url"`
-	SSHURL               *string          `json:"ssh_url" validate:"omitempty,max=500"`
-	DefaultBranch        *string          `json:"default_branch" validate:"omitempty,max=100"`
+	RepoID          *string `json:"repo_id" validate:"omitempty,max=255"`
+	FullName        *string `json:"full_name" validate:"omitempty,max=500"`
+	SCMOrganization *string `json:"scm_organization" validate:"omitempty,max=255"`
+	CloneURL        *string `json:"clone_url" validate:"omitempty,url"`
+	WebURL          *string `json:"web_url" validate:"omitempty,url"`
+	SSHURL          *string `json:"ssh_url" validate:"omitempty,max=500"`
+	// The repository's default branch from now on. Empty: no change.
+	DefaultBranch *string `json:"default_branch" validate:"omitempty,max=100"`
+	// Who named default_branch, as in the create request.
+	DefaultBranchSource  string           `json:"default_branch_source" validate:"omitempty,oneof=code_host" enums:"code_host"`
 	Visibility           *string          `json:"visibility" validate:"omitempty"`
 	Language             *string          `json:"language" validate:"omitempty,max=50"`
 	Languages            map[string]int64 `json:"languages" validate:"omitempty"`
@@ -1627,6 +1699,20 @@ type UpdateRepositoryExtensionRequest struct {
 	BranchCount          *int             `json:"branch_count" validate:"omitempty,min=0"`
 	ProtectedBranchCount *int             `json:"protected_branch_count" validate:"omitempty,min=0"`
 	ComponentCount       *int             `json:"component_count" validate:"omitempty,min=0"`
+}
+
+// toKnownRepositoryResponse is toRepositoryExtensionResponse with only what
+// is known: the stored row says "main" and "private" when nobody said them.
+func toKnownRepositoryResponse(ext *asset.RepositoryExtension, known asset.RepositoryFacts) *RepositoryExtensionResponse {
+	resp := toRepositoryExtensionResponse(ext)
+	if resp == nil {
+		return nil
+	}
+	resp.DefaultBranch, resp.Visibility, resp.LastScannedAt = known.DefaultBranch, known.Visibility, known.LastScannedAt
+	if known.HostDefaultBranch != known.DefaultBranch {
+		resp.HostDefaultBranch = known.HostDefaultBranch
+	}
+	return resp
 }
 
 // toRepositoryExtensionResponse converts a domain repository extension to API response.
@@ -1669,7 +1755,7 @@ func toRepositoryExtensionResponse(ext *asset.RepositoryExtension) *RepositoryEx
 
 // CreateRepository handles POST /api/v1/assets/repository
 // @Summary      Create repository asset
-// @Description  Creates a new repository asset with its extension data
+// @Description  Creates a new repository asset with its extension data. A default_branch becomes the repository's default branch; when the repository exists already, one a person chose stays, and the answer names the default branch in use.
 // @Tags         Assets
 // @Accept       json
 // @Produce      json
@@ -1696,36 +1782,37 @@ func (h *AssetHandler) CreateRepository(w http.ResponseWriter, r *http.Request) 
 	}
 
 	input := assetapp.CreateRepositoryAssetInput{
-		TenantID:        tenantID,
-		Name:            req.Name,
-		Description:     req.Description,
-		Criticality:     req.Criticality,
-		Scope:           req.Scope,
-		Exposure:        req.Exposure,
-		Tags:            req.Tags,
-		Provider:        req.Provider,
-		ExternalID:      req.ExternalID,
-		RepoID:          req.RepoID,
-		FullName:        req.FullName,
-		SCMOrganization: req.SCMOrganization,
-		CloneURL:        req.CloneURL,
-		WebURL:          req.WebURL,
-		SSHURL:          req.SSHURL,
-		DefaultBranch:   req.DefaultBranch,
-		Visibility:      req.Visibility,
-		Language:        req.Language,
-		Languages:       req.Languages,
-		Topics:          req.Topics,
-		Stars:           req.Stars,
-		Forks:           req.Forks,
-		Watchers:        req.Watchers,
-		OpenIssues:      req.OpenIssues,
-		SizeKB:          req.SizeKB,
-		ScanEnabled:     req.ScanEnabled,
-		ScanSchedule:    req.ScanSchedule,
-		RepoCreatedAt:   req.RepoCreatedAt,
-		RepoUpdatedAt:   req.RepoUpdatedAt,
-		RepoPushedAt:    req.RepoPushedAt,
+		TenantID:            tenantID,
+		Name:                req.Name,
+		Description:         req.Description,
+		Criticality:         req.Criticality,
+		Scope:               req.Scope,
+		Exposure:            req.Exposure,
+		Tags:                req.Tags,
+		Provider:            req.Provider,
+		ExternalID:          req.ExternalID,
+		RepoID:              req.RepoID,
+		FullName:            req.FullName,
+		SCMOrganization:     req.SCMOrganization,
+		CloneURL:            req.CloneURL,
+		WebURL:              req.WebURL,
+		SSHURL:              req.SSHURL,
+		DefaultBranch:       req.DefaultBranch,
+		DefaultBranchSource: req.DefaultBranchSource,
+		Visibility:          req.Visibility,
+		Language:            req.Language,
+		Languages:           req.Languages,
+		Topics:              req.Topics,
+		Stars:               req.Stars,
+		Forks:               req.Forks,
+		Watchers:            req.Watchers,
+		OpenIssues:          req.OpenIssues,
+		SizeKB:              req.SizeKB,
+		ScanEnabled:         req.ScanEnabled,
+		ScanSchedule:        req.ScanSchedule,
+		RepoCreatedAt:       req.RepoCreatedAt,
+		RepoUpdatedAt:       req.RepoUpdatedAt,
+		RepoPushedAt:        req.RepoPushedAt,
 	}
 
 	if _, refusal := checkTagChange(r.Context(), h.tagGovernor, tenantID, nil, req.Tags); refusal != nil {
@@ -1741,6 +1828,7 @@ func (h *AssetHandler) CreateRepository(w http.ResponseWriter, r *http.Request) 
 	if outcome.Merged {
 		h.auditCreateMerged(r, a, outcome.ChangedFields)
 	}
+	h.auditDefaultBranch(r, a.ID().String(), ext.FullName(), outcome.DefaultBranch)
 
 	response := AssetWithRepositoryResponse{
 		AssetResponse: toAssetResponse(a),
@@ -1793,9 +1881,15 @@ func (h *AssetHandler) GetRepository(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	facts, err := h.service.RepositoryFacts(r.Context(), tenantID, a.ID())
+	if err != nil {
+		h.handleServiceError(w, err)
+		return
+	}
+
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	_ = json.NewEncoder(w).Encode(toRepositoryExtensionResponse(ext))
+	_ = json.NewEncoder(w).Encode(toKnownRepositoryResponse(ext, facts[a.ID()]))
 }
 
 // GetWithRepository handles GET /api/v1/assets/{id}/full
@@ -1827,10 +1921,17 @@ func (h *AssetHandler) GetWithRepository(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	facts, err := h.service.RepositoryFacts(r.Context(), tenantID, a.ID())
+	if err != nil {
+		h.handleServiceError(w, err)
+		return
+	}
+
 	response := AssetWithRepositoryResponse{
 		AssetResponse: toAssetResponse(a),
-		Repository:    toRepositoryExtensionResponse(ext),
+		Repository:    toKnownRepositoryResponse(ext, facts[a.ID()]),
 	}
+	h.addLastScans(r, tenantID, []*AssetResponse{&response.AssetResponse})
 	h.addTechnologies(r, tenantID, getTechnologiesPerAsset, []*AssetResponse{&response.AssetResponse})
 
 	w.Header().Set("Content-Type", "application/json")
@@ -1840,7 +1941,7 @@ func (h *AssetHandler) GetWithRepository(w http.ResponseWriter, r *http.Request)
 
 // UpdateRepository handles PUT /api/v1/assets/{id}/repository
 // @Summary      Update repository extension
-// @Description  Updates the repository extension for an asset
+// @Description  Updates the repository extension for an asset. A default_branch becomes the repository's default branch (empty: no change); one the code host names (default_branch_source) never replaces one a person chose.
 // @Tags         Assets
 // @Accept       json
 // @Produce      json
@@ -1894,6 +1995,7 @@ func (h *AssetHandler) UpdateRepository(w http.ResponseWriter, r *http.Request) 
 		WebURL:               req.WebURL,
 		SSHURL:               req.SSHURL,
 		DefaultBranch:        req.DefaultBranch,
+		DefaultBranchSource:  req.DefaultBranchSource,
 		Visibility:           req.Visibility,
 		Language:             req.Language,
 		Languages:            req.Languages,
@@ -1909,11 +2011,12 @@ func (h *AssetHandler) UpdateRepository(w http.ResponseWriter, r *http.Request) 
 		ComponentCount:       req.ComponentCount,
 	}
 
-	ext, err := h.service.UpdateRepositoryExtension(r.Context(), tenantID, id, input)
+	ext, moved, err := h.service.UpdateRepositoryExtension(r.Context(), tenantID, id, input)
 	if err != nil {
 		h.handleServiceError(w, err)
 		return
 	}
+	h.auditDefaultBranch(r, id, ext.FullName(), moved)
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
@@ -2224,6 +2327,7 @@ type AssetStatsResponse struct {
 // @Param        lenses        query     string  false  "Filter by registry lenses (comma-separated)"
 // @Param        tags          query     string  false  "Filter by tags (comma-separated, overlap)"
 // @Param        attribution   query     string  false  "Attribution filter, the same values as the list (comma-separated; none = every state)"
+// @Param        out_of_scope  query     string  false  "Assets out of scope, as on the list: exclude (default), only or include"  Enums(exclude, only, include)
 // @Success      200  {object}  AssetStatsResponse
 // @Failure      401  {object}  map[string]string
 // @Failure      500  {object}  map[string]string
@@ -2243,7 +2347,7 @@ func (h *AssetHandler) GetStats(w http.ResponseWriter, r *http.Request) {
 
 	// Use service method with SQL aggregation for efficient stats
 	aggStats, err := h.service.GetAssetStats(r.Context(), tenantID,
-		middleware.GetUserID(r.Context()), middleware.IsAdmin(r.Context()), typesFilter, lensesFilter, tagsFilter, subTypeFilter, attributionFilter, countByFields...)
+		middleware.GetUserID(r.Context()), middleware.IsAdmin(r.Context()), typesFilter, lensesFilter, tagsFilter, subTypeFilter, attributionFilter, query.Get(scope.OutOfScopeFilter), countByFields...)
 	if err != nil {
 		h.handleServiceError(w, err)
 		return
@@ -2471,10 +2575,12 @@ func buildSyncUpdateInput(scmRepo *scm.Repository, repoExt *asset.RepositoryExte
 	var updatedFields []string
 	updateInput := assetapp.UpdateRepositoryExtensionInput{}
 
-	if scmRepo.DefaultBranch != "" && scmRepo.DefaultBranch != repoExt.DefaultBranch() {
+	// Always passed on: the name shown can be right while no branch is the
+	// default yet. performSync says whether it changed.
+	if scmRepo.DefaultBranch != "" {
 		branch := scmRepo.DefaultBranch
 		updateInput.DefaultBranch = &branch
-		updatedFields = append(updatedFields, "default_branch")
+		updateInput.DefaultBranchSource = assetapp.DefaultBranchFromCodeHost
 	}
 	if scmRepo.Language != "" && scmRepo.Language != repoExt.Language() {
 		lang := scmRepo.Language
@@ -2546,11 +2652,12 @@ func (h *AssetHandler) validateSyncAsset(
 
 // performSync fetches data from SCM and updates the repository extension
 func (h *AssetHandler) performSync(
-	ctx context.Context,
+	r *http.Request,
 	assetID, tenantID, integrationID string,
 	repoExt *asset.RepositoryExtension,
 	a *asset.Asset,
 ) ([]string, error) {
+	ctx := r.Context()
 	scmRepo, err := h.integrationService.GetSCMRepository(ctx, integrationapp.GetSCMRepositoryInput{
 		IntegrationID: integrationID,
 		TenantID:      tenantID,
@@ -2563,11 +2670,15 @@ func (h *AssetHandler) performSync(
 
 	updateInput, updatedFields := buildSyncUpdateInput(scmRepo, repoExt)
 
-	if len(updatedFields) > 0 {
-		_, err = h.service.UpdateRepositoryExtension(ctx, tenantID, assetID, updateInput)
+	if len(updatedFields) > 0 || updateInput.DefaultBranch != nil {
+		ext, moved, err := h.service.UpdateRepositoryExtension(ctx, tenantID, assetID, updateInput)
 		if err != nil {
 			h.logger.Error("failed to update repository extension", "error", err)
 			return nil, err
+		}
+		h.auditDefaultBranch(r, assetID, ext.FullName(), moved)
+		if moved != nil || ext.DefaultBranch() != repoExt.DefaultBranch() {
+			updatedFields = append(updatedFields, "default_branch")
 		}
 	}
 
@@ -2647,7 +2758,7 @@ func (h *AssetHandler) Sync(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Perform sync
-	updatedFields, err := h.performSync(ctx, id, tenantID, matchingConn.ID, repoExt, a)
+	updatedFields, err := h.performSync(r, id, tenantID, matchingConn.ID, repoExt, a)
 	if err != nil {
 		apierror.InternalError(err).WriteJSON(w)
 		return
@@ -2667,6 +2778,16 @@ func (h *AssetHandler) Sync(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	_ = json.NewEncoder(w).Encode(response)
+}
+
+// syncErrorText is the sentence a bulk sync result carries for err: the one
+// the single sync would answer. The cause goes to the log only.
+func (h *AssetHandler) syncErrorText(err error, assetID string) string {
+	h.logger.Warn("bulk sync of a repository failed",
+		"asset_id", logger.SanitizeValue(assetID), "error", logger.SanitizeError(err))
+	e := apierror.FromServiceError(err, "Asset")
+	text, _ := apierror.SafeMessage(e.Code, e.Status, e.Message)
+	return text
 }
 
 // BulkSync handles POST /api/v1/assets/bulk-sync
@@ -2715,7 +2836,7 @@ func (h *AssetHandler) BulkSync(w http.ResponseWriter, r *http.Request) {
 		a, repoExt, err := h.validateSyncAsset(ctx, assetID, tenantID)
 		if err != nil {
 			result.Success = false
-			result.Error = err.Error()
+			result.Error = h.syncErrorText(err, assetID)
 			failedCount++
 			results = append(results, result)
 			continue
@@ -2755,10 +2876,10 @@ func (h *AssetHandler) BulkSync(w http.ResponseWriter, r *http.Request) {
 		}
 
 		// Perform sync
-		updatedFields, err := h.performSync(ctx, assetID, tenantID, matchingConn.ID, repoExt, a)
+		updatedFields, err := h.performSync(r, assetID, tenantID, matchingConn.ID, repoExt, a)
 		if err != nil {
 			result.Success = false
-			result.Error = err.Error()
+			result.Error = h.syncErrorText(err, assetID)
 			failedCount++
 			results = append(results, result)
 			continue

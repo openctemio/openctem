@@ -421,7 +421,7 @@ func formatErrorMessage(e validator.FieldError) string {
 	case "branch_type":
 		return "must be one of: default, feature, release, hotfix, develop, main"
 	case "scan_status":
-		return "must be one of: pending, running, completed, failed, canceled"
+		return "must be one of: passed, failed, warning, scanning, scanned, not_scanned"
 	case "quality_gate_status":
 		return "must be one of: passed, failed, warning, unknown"
 	case "asset_group_environment":

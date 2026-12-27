@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"net/http"
+	"strconv"
 	"testing"
 	"time"
 
@@ -36,10 +38,13 @@ func (r *ciRig) allProjectsTrust(tenant shared.ID, hold bool) *cirun.TrustConfig
 }
 
 // protectedToken is a job on a protected branch (the all-projects default
-// admits protected refs only).
+// admits protected refs only). Each path is a project of its own: a block
+// follows the project id.
 func (r *ciRig) protectedToken(t *testing.T, aud, project, job string) string {
+	id := fnv.New32a()
+	_, _ = id.Write([]byte(project))
 	return r.idp.token(t, aud, project, "main", "1234123412341234123412341234123412341234",
-		map[string]any{"ref_protected": "true", "job_id": job})
+		map[string]any{"ref_protected": "true", "job_id": job, "project_id": strconv.FormatUint(uint64(id.Sum32()), 10)})
 }
 
 func (r *ciRig) decide(tenant, cfg shared.ID, action string, items ...cirun.NewRepositoryItem) error {

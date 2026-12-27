@@ -7,7 +7,8 @@ import { useBusinessUnits } from '@/features/business-units/api/use-business-uni
 import { useOwnerNames } from '@/features/remediation-hub/api/use-owner-names'
 import type { MultiSelectOption } from '@/features/shared/components/multi-select'
 import {
-  selectionToDraft,
+  hasHiddenCondition,
+  readSelection,
   type AssetSelectionDocument,
   type SelectionCondition,
   type SelectionField,
@@ -60,12 +61,17 @@ export function useSelectionLabels(enabled = true) {
     const condition = (c: SelectionCondition) =>
       t('assets.selection.condition', undefined, {
         field: field(c.field),
-        values: c.values.map((v) => value(c.field, v)).join(', '),
+        values: c.hidden
+          ? t('assets.selection.namesHidden')
+          : c.values.map((v) => value(c.field, v)).join(', '),
       })
     /** The rule as one line of text. */
     const summary = (doc: AssetSelectionDocument | null | undefined) => {
-      const draft = selectionToDraft(doc)
-      if (!draft) return t('assets.selection.otherShape')
+      const draft = readSelection(doc)
+      if (!draft) {
+        const shape = t('assets.selection.otherShape')
+        return hasHiddenCondition(doc) ? `${shape}, ${t('assets.selection.namesHidden')}` : shape
+      }
       const parts = draft.include.map(condition)
       if (draft.except.length > 0) {
         const except = draft.except.map(condition).join(', ')

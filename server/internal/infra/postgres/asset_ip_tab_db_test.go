@@ -37,7 +37,9 @@ func leafDoc(field, op string, value any) map[string]any {
 }
 
 func TestAssetIPTab_FiltersColumnsAndScope(t *testing.T) {
-	db := openSensorDB(t)
+	// A batch claims any organization's rows: on the shared database also those
+	// of a test elsewhere that is deleting its organization.
+	db := testdb.PrivateDatabase(t, "asset_ip_tab", "../../../migrations")
 	ctx := context.Background()
 	repo := NewAssetRepository(&DB{DB: db})
 	ports := NewAssetPortRepository(&DB{DB: db})

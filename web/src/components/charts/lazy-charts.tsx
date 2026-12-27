@@ -22,6 +22,7 @@ import type {
   YAxis as RechartsYAxis,
 } from 'recharts'
 import { ChartSkeleton } from '@/components/ui/chart-skeleton'
+import { loadPart } from '@/lib/deployment-skew'
 
 type RechartsModule = typeof import('recharts')
 
@@ -62,25 +63,37 @@ function lazyPart<P>(name: keyof RechartsModule, displayName: string): Component
 }
 
 // Lazy load the entire recharts library
-const LazyAreaChart = dynamic(() => loadRecharts().then((mod) => ({ default: mod.AreaChart })), {
-  loading: () => <ChartSkeleton type="area" />,
-  ssr: false,
-})
+const LazyAreaChart = dynamic(
+  () => loadPart(() => loadRecharts().then((mod) => ({ default: mod.AreaChart }))),
+  {
+    loading: () => <ChartSkeleton type="area" />,
+    ssr: false,
+  }
+)
 
-const LazyBarChart = dynamic(() => loadRecharts().then((mod) => ({ default: mod.BarChart })), {
-  loading: () => <ChartSkeleton type="bar" />,
-  ssr: false,
-})
+const LazyBarChart = dynamic(
+  () => loadPart(() => loadRecharts().then((mod) => ({ default: mod.BarChart }))),
+  {
+    loading: () => <ChartSkeleton type="bar" />,
+    ssr: false,
+  }
+)
 
-const LazyPieChart = dynamic(() => loadRecharts().then((mod) => ({ default: mod.PieChart })), {
-  loading: () => <ChartSkeleton type="pie" />,
-  ssr: false,
-})
+const LazyPieChart = dynamic(
+  () => loadPart(() => loadRecharts().then((mod) => ({ default: mod.PieChart }))),
+  {
+    loading: () => <ChartSkeleton type="pie" />,
+    ssr: false,
+  }
+)
 
-const LazyLineChart = dynamic(() => loadRecharts().then((mod) => ({ default: mod.LineChart })), {
-  loading: () => <ChartSkeleton type="line" />,
-  ssr: false,
-})
+const LazyLineChart = dynamic(
+  () => loadPart(() => loadRecharts().then((mod) => ({ default: mod.LineChart }))),
+  {
+    loading: () => <ChartSkeleton type="line" />,
+    ssr: false,
+  }
+)
 
 /**
  * Charts follow a width change once it settles: longer than the sidebar's 250ms
@@ -91,22 +104,24 @@ const CHART_RESIZE_THROTTLE_MS = 300
 
 const LazyResponsiveContainer = dynamic(
   () =>
-    loadRecharts().then((mod) => {
-      // Wrap ResponsiveContainer with minWidth={0} to prevent
-      // "width(-1) and height(-1) should be greater than 0" error
-      // when the chart renders before its container is visible.
-      //
-      // debounce: resize at most once per CHART_RESIZE_THROTTLE_MS (trailing).
-      // Without it every chart re-renders, and replays its draw animation, on
-      // every frame the container width changes, e.g. the 250ms sidebar
-      // open/collapse, which stalled the dashboard to a few frames.
-      const Original = mod.ResponsiveContainer
-      const Wrapped = (props: React.ComponentProps<typeof Original>) => (
-        <Original minWidth={0} debounce={CHART_RESIZE_THROTTLE_MS} {...props} />
-      )
-      Wrapped.displayName = 'ResponsiveContainer'
-      return { default: Wrapped }
-    }),
+    loadPart(() =>
+      loadRecharts().then((mod) => {
+        // Wrap ResponsiveContainer with minWidth={0} to prevent
+        // "width(-1) and height(-1) should be greater than 0" error
+        // when the chart renders before its container is visible.
+        //
+        // debounce: resize at most once per CHART_RESIZE_THROTTLE_MS (trailing).
+        // Without it every chart re-renders, and replays its draw animation, on
+        // every frame the container width changes, e.g. the 250ms sidebar
+        // open/collapse, which stalled the dashboard to a few frames.
+        const Original = mod.ResponsiveContainer
+        const Wrapped = (props: React.ComponentProps<typeof Original>) => (
+          <Original minWidth={0} debounce={CHART_RESIZE_THROTTLE_MS} {...props} />
+        )
+        Wrapped.displayName = 'ResponsiveContainer'
+        return { default: Wrapped }
+      })
+    ),
   { ssr: false }
 )
 

@@ -462,24 +462,16 @@ func (s *Service) validateScanTargets(ctx context.Context, input CreateScanInput
 	return validated, nil
 }
 
-// validateScanAssetGroup validates a single asset group ID belongs to the tenant.
-func (s *Service) validateScanAssetGroup(ctx context.Context, tenantID shared.ID, tenantIDStr, idStr string) (shared.ID, error) {
+// validateScanAssetGroup validates a single asset group ID: a group of the
+// tenant that the caller can read, else not found.
+func (s *Service) validateScanAssetGroup(ctx context.Context, tenantID shared.ID, idStr string) (shared.ID, error) {
 	id, err := shared.IDFromString(idStr)
 	if err != nil {
 		return shared.ID{}, fmt.Errorf("%w: invalid asset_group_id", shared.ErrValidation)
 	}
-
-	ag, err := s.assetGroupRepo.GetByID(ctx, id)
-	if err != nil {
-		return shared.ID{}, fmt.Errorf("asset group not found: %w", err)
+	if err := s.RequireReadableGroup(ctx, tenantID, id); err != nil {
+		return shared.ID{}, err
 	}
-	if ag.TenantID() != tenantID {
-		s.logger.Warn("SECURITY: cross-tenant asset group access attempt",
-			"tenant_id", tenantIDStr,
-			"asset_group_tenant_id", ag.TenantID().String())
-		return shared.ID{}, fmt.Errorf("%w: asset group not found", shared.ErrNotFound)
-	}
-
 	return id, nil
 }
 
@@ -492,7 +484,7 @@ func (s *Service) validateScanAssetGroups(ctx context.Context, tenantID shared.I
 
 	var assetGroupID shared.ID
 	if input.AssetGroupID != "" {
-		id, err := s.validateScanAssetGroup(ctx, tenantID, input.TenantID, input.AssetGroupID)
+		id, err := s.validateScanAssetGroup(ctx, tenantID, input.AssetGroupID)
 		if err != nil {
 			return shared.ID{}, nil, err
 		}
@@ -503,7 +495,7 @@ func (s *Service) validateScanAssetGroups(ctx context.Context, tenantID shared.I
 	if len(input.AssetGroupIDs) > 0 {
 		assetGroupIDs = make([]shared.ID, 0, len(input.AssetGroupIDs))
 		for _, idStr := range input.AssetGroupIDs {
-			id, err := s.validateScanAssetGroup(ctx, tenantID, input.TenantID, idStr)
+			id, err := s.validateScanAssetGroup(ctx, tenantID, idStr)
 			if err != nil {
 				return shared.ID{}, nil, err
 			}
@@ -954,8 +946,11 @@ func (s *Service) UpdateScan(ctx context.Context, input UpdateScanInput) (*scan.
 	}
 	selectionBefore := selectionText(sc.AssetSelection)
 	// Editing a scan is acting on its targets: the editor must be allowed
-	// to scan every direct target (D9). Group members are filtered per run.
+	// to scan every direct target (D9), and the groups of somebody else's scan.
 	if err := s.refuseOutOfActScope(ctx, sc.TenantID, nil, sc.Targets); err != nil {
+		return nil, err
+	}
+	if err := s.refuseForeignScanOutOfScope(ctx, sc, nil, sc.GetAllAssetGroupIDs()); err != nil {
 		return nil, err
 	}
 	// An edit passes the input checks a new scan passes (tags, scanner
@@ -1282,6 +1277,11 @@ func (s *Service) ActivateScan(ctx context.Context, tenantID, scanID string) (*s
 		return nil, err
 	}
 
+	// Its scheduled runs start again, as its owner.
+	if err := s.refuseForeignScanOutOfScope(ctx, sc, sc.Targets, sc.GetAllAssetGroupIDs()); err != nil {
+		return nil, err
+	}
+
 	// A scheduled scan without an owner would be refused and paused again
 	// at its next due run: an administrator takes ownership first.
 	if sc.ScheduleType != scan.ScheduleManual {
@@ -1376,7 +1376,7 @@ func (s *Service) DisableScan(ctx context.Context, tenantID, scanID string) (*sc
 // clone's owner (created_by): its scheduled runs act with their scope, never
 // as the system (research 21b H2, RFC-050 W2). Their act scope is checked on
 // the clone's direct targets like on a create.
-func (s *Service) CloneScan(ctx context.Context, tenantID, scanID, newName, actorID string) (*scan.Scan, error) {
+func (s *Service) CloneScan(ctx context.Context, tenantID, scanID, newName, actorID string, admit ...func(*scan.Scan) error) (*scan.Scan, error) {
 	s.logger.Info("cloning scan", "scan_id", logger.SanitizeValue(scanID), "new_name", logger.SanitizeValue(newName))
 
 	actor, err := shared.IDFromString(actorID)
@@ -1387,6 +1387,11 @@ func (s *Service) CloneScan(ctx context.Context, tenantID, scanID, newName, acto
 	sc, err := s.GetScan(ctx, tenantID, scanID)
 	if err != nil {
 		return nil, err
+	}
+	for _, check := range admit {
+		if err := check(sc); err != nil {
+			return nil, err
+		}
 	}
 	if err := s.refuseOutOfActScope(ctx, sc.TenantID, &actor, sc.Targets); err != nil {
 		return nil, err

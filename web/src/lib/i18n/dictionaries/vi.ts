@@ -6,6 +6,7 @@ import { messages } from '@extension/messages'
 import { assertCompatible, mergeMessages } from '@/lib/extension/merge'
 import vi_account from './vi/account.json'
 import vi_activity from './vi/activity.json'
+import vi_aiWork from './vi/aiWork.json'
 import vi_auditLog from './vi/auditLog.json'
 import vi_actor from './vi/actor.json'
 import vi_admin from './vi/admin.json'
@@ -21,6 +22,7 @@ import vi_assets from './vi/assets.json'
 import vi_assetDetail from './vi/assetDetail.json'
 import vi_assetGroups from './vi/assetGroups.json'
 import vi_assetTimeline from './vi/assetTimeline.json'
+import vi_assistant from './vi/assistant.json'
 import vi_attackSurface from './vi/attackSurface.json'
 import vi_brand from './vi/brand.json'
 import vi_businessContext from './vi/businessContext.json'
@@ -102,6 +104,7 @@ import vi_validation from './vi/validation.json'
 import vi_vulnPage from './vi/vulnPage.json'
 import vi_toolNames from './vi/toolNames.json'
 import vi_webEvidence from './vi/webEvidence.json'
+import vi_workEmail from './vi/workEmail.json'
 import vi_workflowStages from './vi/workflowStages.json'
 import vi_remediationHub from './vi/remediationHub.json'
 import vi_remediationClaim from './vi/remediationClaim.json'
@@ -122,6 +125,7 @@ type Dictionary = Record<string, string>
 export const viNamespaces: Record<string, Dictionary> = {
   account: vi_account,
   activity: vi_activity,
+  aiWork: vi_aiWork,
   auditLog: vi_auditLog,
   actor: vi_actor,
   admin: vi_admin,
@@ -137,6 +141,7 @@ export const viNamespaces: Record<string, Dictionary> = {
   assetDetail: vi_assetDetail,
   assetGroups: vi_assetGroups,
   assetTimeline: vi_assetTimeline,
+  assistant: vi_assistant,
   attackSurface: vi_attackSurface,
   brand: vi_brand,
   businessContext: vi_businessContext,
@@ -218,6 +223,7 @@ export const viNamespaces: Record<string, Dictionary> = {
   vulnPage: vi_vulnPage,
   toolNames: vi_toolNames,
   webEvidence: vi_webEvidence,
+  workEmail: vi_workEmail,
   workflowStages: vi_workflowStages,
   remediationHub: vi_remediationHub,
   remediationClaim: vi_remediationClaim,

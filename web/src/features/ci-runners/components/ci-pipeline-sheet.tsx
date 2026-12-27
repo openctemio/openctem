@@ -42,9 +42,15 @@ import { ProviderIcon } from '@/features/scm-connections'
 import { assetDetailHref } from '@/features/findings/lib/asset-link'
 import { Permission, usePermissions } from '@/lib/permissions'
 import { cn } from '@/lib/utils'
+import { KeptOpenCount } from '@/features/findings/components/kept-open-count'
 import type { ColumnDef } from '@tanstack/react-table'
 
-import { useCIPipeline, useCIRuns, useRetirePipeline } from '../api/use-ci'
+import {
+  useCIPipeline,
+  useCIRuns,
+  useRetirePipeline,
+  useRetirePipelinePreview,
+} from '../api/use-ci'
 import { validRetireReason } from '../lib/coverage'
 import { PROVIDER_LABEL, shortSHA } from '../lib/ci'
 import { FRESHNESS_LABEL, cadenceLabel, workflowFile } from '../lib/pipeline'
@@ -158,7 +164,7 @@ function Overview({ p }: { p: CIPipelineDetail }) {
       <DetailStatGrid aria-label={t('scans.ci.sheet.keyNumbers', 'Key numbers')}>
         <DetailStat
           label={t('scans.ci.col.lastRun', 'Last run')}
-          value={p.last_run_at ? <RelativeTime date={p.last_run_at} className="text-base" /> : '—'}
+          value={p.last_run_at ? <RelativeTime date={p.last_run_at} className="text-body" /> : '—'}
           caption={
             FRESHNESS_LABEL[p.freshness ?? '']
               ? statusText(p.freshness, 'label', FRESHNESS_LABEL[p.freshness ?? ''])
@@ -190,7 +196,7 @@ function Overview({ p }: { p: CIPipelineDetail }) {
 
       <DetailSection title={t('scans.ci.col.defaultGate', 'Default-branch gate')}>
         <div className="mb-2 flex items-center gap-2 text-sm">
-          <GateLabel gate={p.gate} />
+          <GateLabel gate={p.gate} other={p.other_gate} />
           {p.pr_gate && p.pr_gate !== 'none' && (
             <span className="text-muted-foreground">
               , {t('scans.ci.sheet.pullRequests', 'pull requests:')}{' '}
@@ -397,6 +403,7 @@ export function RetirePipelineDialog({
   const reasonId = useId()
   const [reason, setReason] = useState('')
   const { trigger, isMutating } = useRetirePipeline()
+  const { data: preview } = useRetirePipelinePreview(open ? pipelineId : null)
   const ok = validRetireReason(reason)
   return (
     <ConfirmDialog
@@ -438,6 +445,18 @@ export function RetirePipelineDialog({
       }}
     >
       <div className="space-y-2">
+        {preview && (
+          <div className="text-sm">
+            <p>
+              {t(
+                'scans.ci.sheet.retireCount',
+                '{count, plural, one {# finding closes} other {# findings close}} now.',
+                { count: preview.findings }
+              )}
+            </p>
+            <KeptOpenCount count={preview.kept_open} />
+          </div>
+        )}
         <Label htmlFor={reasonId}>
           {t('scans.ci.sheet.retireReason', 'Reason (recorded in the audit log)')}
         </Label>

@@ -52,7 +52,13 @@ type PermissionHolder interface {
 // finding (datascope.Enforcer.AssertFindingForUser); out of scope is a not
 // found error.
 type FindingScope interface {
+	// AssertMayAct refuses (datascope.ErrInactivePrincipal) somebody who may
+	// not act now: suspended, removed, past the end of their membership, or
+	// without a role.
+	AssertMayAct(ctx context.Context, tenantID, userID shared.ID) error
 	AssertFindingForUser(ctx context.Context, tenantID, userID, findingID shared.ID) error
+	// AssertFindingCampaignForUser is the pentest campaign's part of it.
+	AssertFindingCampaignForUser(ctx context.Context, tenantID, userID, findingID shared.ID) error
 }
 
 // Service manages AI agents and their runs.

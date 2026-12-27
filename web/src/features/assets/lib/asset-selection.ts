@@ -4,6 +4,10 @@
  * the filter of POST /assets/search. The editor knows one shape: every
  * condition must hold, and an asset that meets any exception is left out. A
  * rule of another shape (written through the API) is shown as such and kept.
+ *
+ * A reader who may not see an asset a condition names gets that condition
+ * without its value, marked `value_hidden`. That is a view, never a rule: the
+ * editor does not open it, and the API refuses it.
  */
 
 export interface AssetSelectionDocument {
@@ -47,6 +51,8 @@ export const EXCEPT_FIELDS: readonly SelectionField[] = SELECTION_FIELDS.filter(
 export interface SelectionCondition {
   field: SelectionField
   values: string[]
+  /** The value was left out for this reader; `values` is empty then. */
+  hidden?: boolean
 }
 
 export interface SelectionDraft {
@@ -73,6 +79,17 @@ export function draftToSelection(draft: SelectionDraft): AssetSelectionDocument 
   return { v: 1, filter: all.length === 1 ? all[0] : { all } }
 }
 
+/**
+ * True when a condition was left out for this reader: the server keeps the
+ * condition and marks it `value_hidden`. Takes a rule, or anything that holds
+ * rules, such as the changes of an approval.
+ */
+export function hasHiddenCondition(rule: unknown): boolean {
+  if (typeof rule !== 'object' || rule === null) return false
+  if ('value_hidden' in rule) return true
+  return Object.values(rule).some(hasHiddenCondition)
+}
+
 function readLeaf(node: unknown): { condition: SelectionCondition; negated: boolean } | null {
   if (!node || typeof node !== 'object' || Array.isArray(node)) return null
   const o = node as Record<string, unknown>
@@ -80,7 +97,9 @@ function readLeaf(node: unknown): { condition: SelectionCondition; negated: bool
     const inner = Object.keys(o).length === 1 ? readLeaf(o.not) : null
     return inner && !inner.negated ? { ...inner, negated: true } : null
   }
-  const { field, op, value } = o
+  const { field, op } = o
+  const hidden = 'value_hidden' in o
+  const value = hidden ? [] : o.value
   if (
     typeof field !== 'string' ||
     !SELECTION_FIELDS.includes(field as SelectionField) ||
@@ -90,11 +109,21 @@ function readLeaf(node: unknown): { condition: SelectionCondition; negated: bool
   ) {
     return null
   }
-  return { condition: { field: field as SelectionField, values: value }, negated: op === 'not_in' }
+  return {
+    condition: { field: field as SelectionField, values: value, ...(hidden && { hidden }) },
+    negated: op === 'not_in',
+  }
 }
 
 /** What the editor holds of a stored rule, or null when it cannot show it whole. */
 export function selectionToDraft(
+  doc: AssetSelectionDocument | null | undefined
+): SelectionDraft | null {
+  return hasHiddenCondition(doc) ? null : readSelection(doc)
+}
+
+/** The conditions of a rule to show, hidden ones too, or null for another shape. */
+export function readSelection(
   doc: AssetSelectionDocument | null | undefined
 ): SelectionDraft | null {
   if (!doc) return EMPTY_SELECTION_DRAFT

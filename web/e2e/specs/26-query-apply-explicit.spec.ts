@@ -1,4 +1,5 @@
 import { test, expect } from '../fixtures/authenticated-page'
+import { isFindingsList } from '../helpers/findings-list'
 
 /**
  * Query mode of the findings search field sends nothing to the server while
@@ -8,6 +9,13 @@ import { test, expect } from '../fixtures/authenticated-page'
  */
 
 const WATCHED = /\/api\/v1\/(query\/(parse|values)|findings(\?|$))/
+
+/** "GET /api/v1/findings"; the count of what the list leaves out has its own name. */
+function named(method: string, url: string): string {
+  const { pathname } = new URL(url)
+  const count = pathname === '/api/v1/findings' && !isFindingsList(url)
+  return `${method} ${pathname}${count ? ' (left out)' : ''}`
+}
 
 test.describe('Query mode applies on request only', { tag: ['@findings'] }, () => {
   test('typing 20 characters sends nothing; Enter sends one check and one list fetch', async ({
@@ -22,7 +30,7 @@ test.describe('Query mode applies on request only', { tag: ['@findings'] }, () =
 
     const seen: string[] = []
     page.on('request', (r) => {
-      if (WATCHED.test(r.url())) seen.push(`${r.method()} ${new URL(r.url()).pathname}`)
+      if (WATCHED.test(r.url())) seen.push(named(r.method(), r.url()))
     })
     await box.fill('')
     const text = 'severity>=high kev=t'
@@ -46,6 +54,7 @@ test.describe('Query mode applies on request only', { tag: ['@findings'] }, () =
     expect(parses.length).toBeGreaterThanOrEqual(1)
     expect(parses.length).toBeLessThanOrEqual(2)
     expect(lists).toHaveLength(1)
+    expect(seen.filter((s) => s.endsWith('(left out)')).length).toBeLessThanOrEqual(1)
     expect(seen.filter((s) => s.includes('/query/values'))).toEqual([])
     console.log(`requests after Enter: ${JSON.stringify(seen)}`)
   })
@@ -58,7 +67,7 @@ test.describe('Query mode applies on request only', { tag: ['@findings'] }, () =
     await page.waitForLoadState('networkidle')
     const seen: string[] = []
     page.on('request', (r) => {
-      if (WATCHED.test(r.url())) seen.push(`${r.method()} ${new URL(r.url()).pathname}`)
+      if (WATCHED.test(r.url())) seen.push(named(r.method(), r.url()))
     })
     await search.pressSequentially('remote code', { delay: 60 })
     await page.waitForTimeout(1500)

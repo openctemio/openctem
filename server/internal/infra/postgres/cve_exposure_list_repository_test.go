@@ -48,7 +48,7 @@ func TestCVEListStatement_ReadsFindingsOnceWhenMostCVEsAreCounted(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	where, err := filterspec.Compile(vulnerability.WithBranchOnlyDefault(&filterspec.Spec{}), vulnerability.FindingFields, actor)
+	where, err := filterspec.Compile(vulnerability.WithFindingDefaults(&filterspec.Spec{}), vulnerability.FindingFields, actor)
 	if err != nil {
 		t.Fatal(err)
 	}

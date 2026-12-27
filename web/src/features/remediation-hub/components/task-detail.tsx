@@ -208,7 +208,8 @@ export function TaskDetail({ taskId }: { taskId: string }) {
         kind: 'group',
         key: g.key,
         label: g.label || t('remediationHub.detail.noAsset'),
-        count: g.items.length,
+        // The server's count: later pages can hold more of this asset.
+        count: g.items[0].asset_findings ?? g.items.length,
       })
       for (const m of g.items) out.push({ kind: 'member', member: m })
     }

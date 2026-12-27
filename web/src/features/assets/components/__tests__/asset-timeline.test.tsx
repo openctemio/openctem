@@ -9,6 +9,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { SWRConfig } from 'swr'
 import type { ReactNode } from 'react'
+import { I18nProvider } from '@/context/i18n-provider'
 import { AssetTimeline, RecentAssetChanges } from '../asset-timeline'
 import { changesUrl, groupByDay, type AssetChange } from '../../lib/asset-timeline'
 
@@ -106,6 +107,47 @@ describe('AssetTimeline', () => {
     await user.click(within(entries[0]).getByRole('button', { name: 'Why this value' }))
     expect(onWhy).toHaveBeenCalledWith('criticality')
     expect(api.get).toHaveBeenCalledWith('/api/v1/assets/a1/changes?limit=50')
+  })
+
+  it('names a changed default branch, which no source order decides', async () => {
+    api.get.mockResolvedValue({
+      items: [
+        ev({
+          attribute: 'default_branch',
+          old_value: 'main',
+          new_value: '',
+          source: { kind: 'scan', name: 'ci', run: '' },
+        }),
+      ],
+      next_cursor: '',
+    })
+    wrap(<AssetTimeline assetId="a1" onWhy={vi.fn()} />)
+    const entry = await screen.findByTestId('timeline-entry')
+    expect(within(entry).getByText('Default branch')).toBeInTheDocument()
+    expect(within(entry).getByText('Not set')).toBeInTheDocument()
+    expect(within(entry).queryByRole('button', { name: 'Why this value' })).toBeNull()
+  })
+
+  it('shows the values in the language of the reader', async () => {
+    api.get.mockResolvedValue({
+      items: [
+        ev({ old_value: 'medium', new_value: 'high' }),
+        ev({ attribute: 'exposure', old_value: 'unknown', new_value: 'public' }),
+        ev({ attribute: 'owner_ref', old_value: '', new_value: 'team-a' }),
+      ],
+      next_cursor: '',
+    })
+    wrap(
+      <I18nProvider locale="vi">
+        <AssetTimeline assetId="a1" />
+      </I18nProvider>
+    )
+    const [rating, exposure, owner] = await screen.findAllByTestId('timeline-entry')
+    expect(within(rating).getByText('Trung bình')).toBeInTheDocument()
+    expect(within(rating).getByText('Cao')).toBeInTheDocument()
+    expect(within(exposure).getByText('Công khai')).toBeInTheDocument()
+    expect(within(owner).getByText('Chưa đặt')).toBeInTheDocument()
+    expect(within(owner).getByText('team-a')).toBeInTheDocument()
   })
 
   it('loads older pages with the cursor', async () => {

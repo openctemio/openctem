@@ -38,7 +38,7 @@ func (allOwned) TierExceeded(context.Context, shared.ID, []string, scopedom.Tier
 type actOnAll struct{}
 
 func (actOnAll) Check(context.Context, actscope.Input) (*actscope.Decision, error) {
-	return &actscope.Decision{RefusedTargets: map[string]string{}, RefusedAssets: map[shared.ID]bool{}}, nil
+	return &actscope.Decision{RefusedTargets: map[string]string{}, RefusedAssets: map[shared.ID]bool{}, Unrestricted: true}, nil
 }
 
 // allowAllTargetChecks goes first in a test's options, so an option the test

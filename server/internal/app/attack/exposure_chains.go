@@ -3,17 +3,22 @@ package attack
 import (
 	"context"
 	"fmt"
-	"sort"
 
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
 // FindingRiskCounter provides, per asset, the number of open KEV and critical
 // findings. Implemented by the finding repository; injected via a setter so the
 // attack-surface service stays decoupled from the vulnerability layer.
 type FindingRiskCounter interface {
-	KEVCriticalCountsByAsset(ctx context.Context, tenantID shared.ID) (kev, critical map[string]int, err error)
+	// KEVCriticalCountsByAsset counts every open finding, whoever asks: its
+	// result is cached for the whole organization.
+	KEVCriticalCountsByAsset(ctx context.Context, tenantID shared.ID) (map[string]vulnerability.AssetRiskCounts, error)
+	// PentestCountsByAsset counts the open pentest findings the finding viewer
+	// on ctx may see. Its result is for that person only.
+	PentestCountsByAsset(ctx context.Context, tenantID shared.ID) (map[string]vulnerability.PentestAssetCounts, error)
 }
 
 // exposureChainCap bounds the number of chains an API response returns
@@ -68,6 +73,9 @@ type ExposureChain struct {
 	Score float64 `json:"score"`
 	// Proof is "possible": the chain is not proven (ProofPossible).
 	Proof string `json:"proof"`
+
+	// shared are the counts without pentest findings (viewer.go).
+	shared struct{ kev, critical int }
 }
 
 // ExposureChainSummary holds aggregate metrics for the tenant.
@@ -90,7 +98,10 @@ type ExposureChainResult struct {
 
 // GetExposureChains returns the tenant's exposure chains: every chain, not a
 // capped page. The result comes from a short-lived per-tenant cache shared by
-// every reader (API, MCP, priority oracle, threat models); concurrent callers
+// every reader (API, MCP, priority oracle, threat models), and it counts every
+// finding: show it to nobody. A read for a person goes through
+// ExposureChainsForCaller, a result stored for everybody through
+// SharedExposureChains. Concurrent callers
 // for the same tenant wait on one computation. Returns an empty result (not an
 // error) when no finding-risk counter is wired.
 //
@@ -112,15 +123,15 @@ func (s *SurfaceService) computeExposureChains(ctx context.Context, tenantID sha
 		return nil, fmt.Errorf("load edges: %w", err)
 	}
 
-	var kev, critical map[string]int
+	var counts map[string]vulnerability.AssetRiskCounts
 	if s.findingRisk != nil {
-		kev, critical, err = s.findingRisk.KEVCriticalCountsByAsset(ctx, tenantID)
+		counts, err = s.findingRisk.KEVCriticalCountsByAsset(ctx, tenantID)
 		if err != nil {
 			return nil, fmt.Errorf("load kev/critical counts: %w", err)
 		}
 	}
 
-	return buildExposureChains(nodes, edges, kev, critical), nil
+	return buildExposureChains(nodes, edges, counts), nil
 }
 
 // buildExposureChains is the pure core (no IO) so it is unit-testable with
@@ -133,7 +144,7 @@ func (s *SurfaceService) computeExposureChains(ctx context.Context, tenantID sha
 func buildExposureChains(
 	nodes []asset.AssetNode,
 	edges []asset.RelationshipEdge,
-	kev, critical map[string]int,
+	counts map[string]vulnerability.AssetRiskCounts,
 ) *ExposureChainResult {
 	nodeByID := make(map[string]*asset.AssetNode, len(nodes))
 	for i := range nodes {
@@ -152,7 +163,7 @@ func buildExposureChains(
 	}
 
 	// A "target" is any node carrying at least one KEV or critical finding.
-	isTarget := func(id string) bool { return kev[id] > 0 || critical[id] > 0 }
+	isTarget := func(id string) bool { return counts[id].KEV > 0 || counts[id].Critical > 0 }
 
 	entryPoints := make([]string, 0)
 	for i := range nodes {
@@ -173,7 +184,7 @@ func buildExposureChains(
 	for head := 0; head < len(queue); head++ {
 		cur := queue[head]
 		if isTarget(cur) {
-			considerChain(best, cur, parent, nodeByID, kev, critical)
+			considerChain(best, cur, parent, nodeByID, counts)
 		}
 		for _, nb := range adj[cur] {
 			if _, seen := parent[nb]; seen {
@@ -194,19 +205,7 @@ func buildExposureChains(
 		chains = append(chains, *ch)
 	}
 
-	// Rank by urgency, then shorter path, then name for stability.
-	sort.Slice(chains, func(i, j int) bool {
-		if chains[i].Score != chains[j].Score {
-			return chains[i].Score > chains[j].Score
-		}
-		if chains[i].Length != chains[j].Length {
-			return chains[i].Length < chains[j].Length
-		}
-		if chains[i].TargetName != chains[j].TargetName {
-			return chains[i].TargetName < chains[j].TargetName
-		}
-		return chains[i].TargetID < chains[j].TargetID
-	})
+	rankChains(chains)
 
 	return &ExposureChainResult{
 		Summary: ExposureChainSummary{
@@ -226,7 +225,7 @@ func considerChain(
 	target string,
 	parent map[string]string,
 	nodeByID map[string]*asset.AssetNode,
-	kev, critical map[string]int,
+	counts map[string]vulnerability.AssetRiskCounts,
 ) {
 	// Reconstruct target → entry (the entry has no parent), then reverse.
 	var rev []string
@@ -249,8 +248,8 @@ func considerChain(
 		})
 	}
 
-	tn, en := nodeByID[target], nodeByID[entry]
-	best[target] = &ExposureChain{
+	tn, en, n := nodeByID[target], nodeByID[entry], counts[target]
+	ch := &ExposureChain{
 		Proof:             ProofPossible,
 		EntryPointID:      entry,
 		EntryPointName:    en.Name,
@@ -258,11 +257,13 @@ func considerChain(
 		TargetName:        tn.Name,
 		TargetCriticality: tn.Criticality,
 		IsCrownJewel:      tn.IsCrownJewel,
-		KEVCount:          kev[target],
-		CriticalCount:     critical[target],
+		KEVCount:          n.KEV,
+		CriticalCount:     n.Critical,
 		Hops:              hops,
 		Length:            len(hops) - 1,
 	}
+	ch.shared.kev, ch.shared.critical = n.SharedKEV, n.SharedCritical
+	best[target] = ch
 }
 
 // chainScore ranks a chain: dangerous findings (KEV weighted heavily) scaled by

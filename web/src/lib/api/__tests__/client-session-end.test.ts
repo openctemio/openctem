@@ -8,6 +8,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import viErrors from '@/lib/i18n/dictionaries/vi/errors.json'
+
 const mocks = vi.hoisted(() => ({
   refresh: vi.fn(),
   endSession: vi.fn(),
@@ -101,5 +103,69 @@ describe('apiClient session end', () => {
     vi.runOnlyPendingTimers()
     expect(mocks.clearAuth).toHaveBeenCalled()
     expect(mocks.endSession).toHaveBeenCalledWith(undefined, { reason: 'session_expired' })
+  })
+
+  /** A request is refused and the browser holds no refresh cookie: the reason given. */
+  async function reasonWithoutCookie(pathname: string) {
+    vi.stubGlobal('location', { ...window.location, pathname, search: '', assign })
+    mocks.refresh.mockResolvedValue({ ok: false, status: 401, code: 'NO_REFRESH_TOKEN' })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => json(401, { code: 'UNAUTHORIZED', message: 'no session' }))
+    )
+    await expect(client.get('/api/v1/me')).rejects.toBeTruthy()
+    vi.runOnlyPendingTimers()
+    expect(mocks.endSession).toHaveBeenCalledTimes(1)
+    return (mocks.endSession.mock.calls[0][1] as { reason?: string }).reason
+  }
+
+  it('the cookie ran out under an open page: the session expired', async () => {
+    expect(await reasonWithoutCookie('/findings')).toBe('session_expired')
+  })
+
+  it('somebody who never signed in, on a page open to everybody: no reason', async () => {
+    expect(await reasonWithoutCookie('/invitations/tok123')).toBeUndefined()
+  })
+
+  it('a request that comes after signing out in this tab: no reason', async () => {
+    const { signOut } = await import('@/lib/sign-out')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json({ success: true, confirmed: true }))
+    )
+    expect(await signOut()).toBe(true)
+    expect(await reasonWithoutCookie('/findings')).toBeUndefined()
+  })
+
+  it('a sign-out that was refused changes nothing: the session may still expire', async () => {
+    const { signOut } = await import('@/lib/sign-out')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => json(500, {}))
+    )
+    expect(await signOut()).toBe(false)
+    expect(await reasonWithoutCookie('/findings')).toBe('session_expired')
+  })
+})
+
+describe('a request that never reached the server', () => {
+  afterEach(() => {
+    document.documentElement.lang = ''
+  })
+
+  it("carries the toast's sentence in the page's language", async () => {
+    const i18n = await import('@/lib/i18n')
+    i18n.registerDictionary('vi', viErrors)
+    document.documentElement.lang = 'vi'
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new TypeError('Failed to fetch')
+      })
+    )
+    await expect(client.get('/api/v1/scans')).rejects.toMatchObject({
+      code: 'NETWORK_ERROR',
+      message: viErrors['errors.network'],
+    })
   })
 })

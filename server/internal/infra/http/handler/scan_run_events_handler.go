@@ -31,7 +31,7 @@ type RunEvent struct {
 	SensorID string `json:"sensor_id,omitempty"`
 	Code     string `json:"code,omitempty"`
 	Message  string `json:"message,omitempty"`
-	// LeftOut and Total: for code narrowed.scope (event changed), how many
+	// LeftOut and Total: for codes narrowed.scope and narrowed.one_target (event changed), how many
 	// of the task's targets were left out at claim because the scope
 	// changed, of how many.
 	LeftOut int    `json:"left_out,omitempty"`
@@ -44,6 +44,9 @@ type RunEvent struct {
 type RunEventsResponse struct {
 	Events    []RunEvent `json:"events"`
 	Truncated bool       `json:"truncated"`
+	// TextHidden: the messages are left out, because the run has targets
+	// outside the reader's data scope.
+	TextHidden bool `json:"text_hidden,omitempty"`
 }
 
 // ListRunEvents handles GET /api/v1/scan-runs/{id}/events
@@ -82,6 +85,22 @@ func (h *ScanWorkflowHandler) ListRunEvents(w http.ResponseWriter, r *http.Reque
 		for _, e := range events {
 			resp.Events = append(resp.Events, toRunEvent(e))
 		}
+		reader, err := h.readerNames.limited(r.Context(), tenantID.String())
+		open := true
+		if err == nil && reader != nil && len(events) > 0 {
+			open, err = reader.textOpen(r.Context(), runID.String(), nil)
+		}
+		if err != nil {
+			h.logger.Error("failed to check the run's targets", "error", err)
+			apierror.InternalServerError("failed to read the run's events").WriteJSON(w)
+			return
+		}
+		if !open {
+			for i := range resp.Events {
+				resp.Events[i].Message = ""
+			}
+			resp.TextHidden = true
+		}
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(resp)
@@ -99,7 +118,7 @@ func toRunEvent(e command.Event) RunEvent {
 	if e.SensorID != nil && !e.Platform {
 		out.SensorID = e.SensorID.String()
 	}
-	if e.Code == command.NarrowedScopeCode {
+	if e.Code == command.NarrowedScopeCode || e.Code == command.NarrowedOneTargetCode {
 		// The platform writes this message itself (scope re-check at
 		// claim): "<left> of <total> targets left out: ...".
 		var left, total int

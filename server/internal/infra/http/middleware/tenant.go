@@ -187,26 +187,33 @@ func activeMembershipDenial(ctx context.Context, reader MembershipReader, userID
 	membership, err := reader.GetMembership(ctx, userID, tenantID)
 	if err != nil {
 		if errors.Is(err, shared.ErrNotFound) {
-			return apierror.Forbidden("You are not a member of this tenant")
+			return noActiveMembership("You are not a member of this tenant")
 		}
 		return apierror.InternalError(fmt.Errorf("failed to check membership"))
 	}
 	return inactiveMembershipDenial(membership)
 }
 
-// inactiveMembershipDenial is the error for a membership that is not active,
-// or nil for an active one. Positive check: any status other than active
-// (suspended, offboarded, or one added later) is refused.
 // tenantNotFound is the one answer of the URL-tenant chain for an
 // organization that does not exist and for one the caller is not in.
 func tenantNotFound() *apierror.Error { return apierror.NotFound("Tenant not found") }
 
+// noActiveMembership is the 403 of the session chain for a person without an
+// active membership. Its own code tells the console to offer the person's
+// other organizations; a plain FORBIDDEN reads as a missing permission.
+func noActiveMembership(message string) *apierror.Error {
+	return apierror.New(http.StatusForbidden, tenant.CodeOrganizationAccessDenied, message)
+}
+
+// inactiveMembershipDenial is the error for a membership that is not active,
+// or nil for an active one. Positive check: any status other than active
+// (suspended, offboarded, or one added later) is refused.
 func inactiveMembershipDenial(membership *tenant.Membership) *apierror.Error {
 	switch {
 	case membership == nil || membership.IsOffboarded():
-		return apierror.Forbidden("You are not a member of this tenant")
+		return noActiveMembership("You are not a member of this tenant")
 	case !membership.IsActive():
-		return apierror.Forbidden("Your access to this tenant has been suspended")
+		return noActiveMembership("Your access to this tenant has been suspended")
 	}
 	return nil
 }

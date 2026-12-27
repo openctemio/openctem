@@ -80,8 +80,16 @@ func (m scopeApprovalMailer) SendScopeApprovalMail(_ context.Context, tenantID s
 // wireScopeApprovers gives the scope service its approver directory, the
 // authenticator check, the approval emails and the channels.
 func wireScopeApprovers(svc *Services, repos *Repositories, dir *postgres.ScopeActorRepository, webBaseURL string, log *logger.Logger) {
+	// What a connector set up by a member without access to all assets syncs
+	// waits until somebody with that access confirms it.
+	if svc.Integration != nil && svc.Scope != nil && repos != nil {
+		svc.Integration.SetConnectorScope(svc.Scope, dir, repos.Integration)
+	}
 	if svc.Scope == nil {
 		return
+	}
+	if svc.EASMNetworkSeeds != nil {
+		svc.EASMNetworkSeeds.SetFullAccess(svc.Scope)
 	}
 	// The platform policy for scan approval and the organization's scan
 	// approval mode (RFC-073): scope entries need approval only in Strict;
@@ -174,6 +182,7 @@ func wireScanGovernance(svc *Services, repos *Repositories, log *logger.Logger) 
 	}
 	svc.ScanGovernance = scangovapp.NewService(svc.ScanPolicy, svc.Tenant, log)
 	svc.ScanGovernance.SetTierCeilings(svc.Scope)
+	svc.ScanGovernance.SetScopeLeftovers(svc.Scope)
 	if repos.ScanApproval != nil {
 		svc.ScanGovernance.SetRequests(repos.ScanApproval)
 		var totp scangovapp.TOTPVerifier

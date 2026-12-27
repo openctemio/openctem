@@ -167,12 +167,11 @@ const LISTS = {
   '/emerging-threats': {
     filters: [
       ['level', 'immediate'],
-      ['tier', 'confirmed'],
       ['kev', 'true'],
       ['exposure', 'internet'],
     ],
     data: /\/api\/v1\/emerging-threats/,
-    scopes: [{ name: 'State', param: 'state', values: ['new', 'all'] }],
+    scopes: [{ name: 'State', param: 'state', values: ['new', 'acknowledged'] }],
     drawer: true,
     optional: true,
   },

@@ -48,7 +48,11 @@ export interface EmergingThreatSummary {
   last_event_kind: string
   event_at: string | null
   source_at: string | null
+  /** When the threat was first found to touch the organization. */
   created_at: string
+  /** When and why it closed (null and '' while it is open). */
+  closed_at: string | null
+  state_reason: string
   updated_at: string
 }
 
@@ -124,7 +128,6 @@ export interface EmergingThreatDetail extends EmergingThreatSummary {
   cvss_score: number | null
   published_at: string | null
   kev_date_added: string
-  state_reason: string
   state_note: string
   state_changed_at: string | null
   suppressed_until: string | null
@@ -135,7 +138,14 @@ export interface EmergingThreatDetail extends EmergingThreatSummary {
   timeline: TimelineEvent[]
 }
 
+/**
+ * The tabs, whatever tab is open, and the figures of the tab asked for: each
+ * equals the list it opens.
+ */
 export interface EmergingThreatsSummaryCounts {
+  affected: number
+  unsure: number
+  closed: number
   open: number
   /** Open alerts nobody triaged yet. */
   new: number
@@ -155,11 +165,23 @@ export interface EmergingThreatsPage {
   summary: EmergingThreatsSummaryCounts
 }
 
-export type StateFilter = 'open' | 'all' | AlertState
+/**
+ * A tab of the list. A threat is in exactly one: open with a confirmed or
+ * likely host, open with only hosts of unknown version, or closed.
+ */
+export type ThreatView = 'affected' | 'unsure' | 'closed'
+export const THREAT_VIEWS: ThreatView[] = ['affected', 'unsure', 'closed']
+/** The states a tab's state filter offers; without one the tab shows them all. */
+export const VIEW_STATES: Record<ThreatView, AlertState[]> = {
+  affected: ['new', 'acknowledged', 'remediating'],
+  unsure: ['new', 'acknowledged', 'remediating'],
+  closed: ['resolved', 'not_affected'],
+}
+
 export interface ListFilters {
+  view?: ThreatView
   level?: AlertLevel
-  state?: StateFilter
-  tier?: AlertTier
+  state?: AlertState
   internetOnly?: boolean
   kevOnly?: boolean
   search?: string
@@ -180,16 +202,6 @@ export type NotAffectedReason = (typeof NOT_AFFECTED_REASONS)[number]
 export const MAX_NOTE_LENGTH = 500
 
 export const LEVELS: AlertLevel[] = ['immediate', 'digest', 'listed']
-export const STATE_FILTERS: StateFilter[] = [
-  'open',
-  'new',
-  'acknowledged',
-  'remediating',
-  'not_affected',
-  'resolved',
-  'all',
-]
-
 /** Finding statuses a remediation task can still take. */
 export const TASKABLE_FINDING_STATUSES = ['new', 'confirmed', 'in_progress', 'fix_applied']
 

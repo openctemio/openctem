@@ -1,8 +1,12 @@
 package aimask
 
 import (
+	"encoding/json"
+	"os"
 	"strings"
 	"testing"
+
+	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 const realKey = "-----BEGIN PRIVATE KEY-----\nMIIBVgIBADANBgkqhkiG9w0BAQEFAASCAUAwggE8AgEA\nq7BFUpkGp3+LQmlQYx2BBQ==\n-----END PRIVATE KEY-----"
@@ -112,5 +116,70 @@ func TestReal_SecretsMaskedWhateverIsAllowed(t *testing.T) {
 	m := newMasker(t, RealPolicy(true).SecretsMasked())
 	if out := m.MaskText("password=Sup3rSecret! on db01.example.com"); strings.Contains(out, "Sup3rSecret!") || !strings.Contains(out, "db01.example.com") {
 		t.Errorf("got %q, want the host and no secret", out)
+	}
+}
+
+// The list of secrets the text redactor uses holds for the masker too.
+func TestSecretList_MaskText(t *testing.T) {
+	raw, err := os.ReadFile("../safetext/testdata/secrets.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []struct {
+		Name string
+		In   string
+		Gone []string
+	}
+	if err := json.Unmarshal(raw, &cases); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cases {
+		t.Run(c.Name, func(t *testing.T) {
+			for name, policy := range map[string]Policy{"full": FullPolicy(), "real data": RealPolicy(false)} {
+				out := newMasker(t, policy).MaskText(c.In)
+				for _, v := range c.Gone {
+					if strings.Contains(out, v) || strings.Contains(safetext.Clean(out), v) {
+						t.Errorf("%s: %q left in %q", name, v, out)
+					}
+				}
+			}
+		})
+	}
+}
+
+// A secret with a character nobody sees comes back without it from a model.
+func TestReal_SecretWithAHiddenCharacterRemoved(t *testing.T) {
+	m := newMasker(t, RealPolicy(true))
+	m.MaskText("password=Sup3r\u200bSecret77 here")
+	for _, answer := range []string{"It is Sup3rSecret77 .", "It is Sup3r\u200bSecret77 ."} {
+		if out, _ := m.Unmasker().Unmask(answer); strings.Contains(safetext.Clean(out), "Sup3rSecret77") {
+			t.Errorf("the secret came back: %q", out)
+		}
+	}
+}
+
+func TestReal_CookieValueWithAnEqualsSignRemoved(t *testing.T) {
+	m := newMasker(t, RealPolicy(true))
+	m.MaskText("Cookie: sid=user77=abcdef77; b=other77value")
+	for _, v := range []string{"user77=abcdef77", "other77value"} {
+		if out, _ := m.Unmasker().Unmask("It is " + v + " ."); strings.Contains(out, v) {
+			t.Errorf("the secret came back: %q", out)
+		}
+	}
+}
+
+// The domain of a cookie is a host name like any other.
+func TestMaskText_CookieDomainIsAHost(t *testing.T) {
+	out := newMasker(t, FullPolicy()).MaskText("Set-Cookie: sid=abcdef77; Domain=payroll.example.com; Path=/")
+	if strings.Contains(out, "example.com") || strings.Contains(out, "abcdef77") || !strings.Contains(out, "; Domain=") || !strings.Contains(out, "; Path=/") {
+		t.Errorf("got %q", out)
+	}
+}
+
+// A secret that contains a link is masked whole, not only the link in it.
+func TestMaskText_LinkInsideASecret(t *testing.T) {
+	out := newMasker(t, FullPolicy()).MaskText(`password = "open77 https://portal.example.net/x then77"`)
+	if strings.Contains(out, "open77") || strings.Contains(out, "then77") {
+		t.Errorf("got %q", out)
 	}
 }

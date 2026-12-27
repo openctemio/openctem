@@ -30,6 +30,11 @@ type CountRow struct {
 	Count int64
 }
 
+// OpenRuleCurrent is the rule the open counts of a stored day are written
+// with: held findings, compliance findings and findings on private program
+// assets are left out. A day without a rule counted them.
+const OpenRuleCurrent = 2
+
 // DayRow is one UTC day of flows for one key (empty key without group-by).
 type DayRow struct {
 	Day      time.Time
@@ -76,6 +81,13 @@ const (
 	RankSLADue  RankKind = "sla_due"
 )
 
+// OutOfScopeCounts is the open findings of out-of-scope assets: hidden from
+// every figure, so the dashboard says how many there are.
+type OutOfScopeCounts struct {
+	Open     int64
+	Critical int64
+}
+
 // FactReader reads the dashboard fact tables for one scope. Every method
 // filters on scope.TenantID first and applies the asset scope and the
 // campaign rule; filter dimensions the table does not carry are ignored by
@@ -86,6 +98,9 @@ type FactReader interface {
 	FactsBuiltAt(ctx context.Context, tenantID shared.ID) (*time.Time, error)
 	// CountOpen counts open findings (F1) grouped by groupBy.
 	CountOpen(ctx context.Context, scope ReadScope, f WidgetFilter, groupBy []Dimension) ([]CountRow, error)
+	// OutOfScopeOpen counts the open findings on out-of-scope assets, which
+	// no other figure includes (F1).
+	OutOfScopeOpen(ctx context.Context, scope ReadScope) (OutOfScopeCounts, error)
 	// SLAWithin returns open findings with an SLA not breached (num) and
 	// open findings with an SLA (den) (F1).
 	SLAWithin(ctx context.Context, scope ReadScope, f WidgetFilter) (num, den int64, err error)
@@ -238,7 +253,7 @@ type TicketNoiseCounts struct {
 // every alert in any state; the others count the open alerts (new,
 // acknowledged, remediating) by level, as the alert list's summary does.
 type EmergingThreatCounts struct {
-	Seen, Open, Immediate, Digest, Listed int64
+	Seen, Immediate, Digest, Listed, Unsure int64
 }
 
 // NewAssetRow is one asset type's additions: in the window and in the

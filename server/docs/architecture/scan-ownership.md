@@ -47,6 +47,18 @@ The scan detail (`GET /api/v1/scans/{id}`) reports all three; lists report
 - Audited as `scan_config.owner_taken` with the previous state and owner.
 - The scan is not resumed: resuming stays an explicit step.
 
+## Changing somebody else's scan
+
+A scheduled run acts as the owner, so a person with a limited data scope may
+edit or activate a scan of asset groups only when it is their own or when they
+can see every asset of its groups (`403 SCAN_GROUPS_OUT_OF_SCOPE`). An empty
+group, or one with archived assets, counts as not visible: it can be filled,
+or the assets restored, later. They clone
+the scan instead: the clone and its runs are theirs. The members of a group are
+read when the scan is changed; assets that join it later are scanned as the
+owner's. An API key counts as the person it belongs to: a key of an
+administrator, or of a person with full data access, may change every scan.
+
 ## Creation paths
 
 Every path that saves a scan sets the acting member as owner: create, clone,

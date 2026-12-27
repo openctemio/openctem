@@ -28,7 +28,7 @@ sequenceDiagram
   participant W as Ingest worker (ProcessImportJob)
   participant G as ingest.Service.Ingest
   U->>H: POST /api/v1/findings/imports (multipart, up to 10 file parts)
-  H->>H: RequireAll(findings:write, assets:write, assets:import),<br/>step-up when coverage=full, 6 per minute per tenant, body 110 MiB
+  H->>H: RequireAll(findings:write, assets:write, assets:import),<br/>step-up when the import can close findings, 6 per minute per tenant, body 110 MiB
   H->>H: actorOf(tenant): the caller's data scope, format or mapping:ref<br/>(resolveMappingFormat in the caller's tenant), parseCoverage
   alt dry_run=true
     H->>S: importPart per file: Convert, count, no write (10 min)
@@ -133,13 +133,27 @@ not report is a candidate, and gets exactly one outcome:
 | kept `seen_later` | the finding was seen after the host's scan (an older file uploaded later) |
 | kept `file_incomplete` | the file has no plugin selection or no plugin details, or any file or row of the upload failed, was skipped or filtered (`min_severity`), or went through a mapping |
 | kept `needs_verify` | the uploader lacks `findings:verify` |
-| kept `guard` | critical or known exploited, a leaked secret, last seen by a platform sensor, a compliance result missing from the file, the organization's closing mode keeps it, or it changed meanwhile |
+| kept `guard` | critical or known exploited, a leaked secret, last seen by a platform sensor, no record left of who saw it last (sightings are kept for 90 days), stored without a type, a compliance result missing from the file, the organization's closing mode keeps it, or it changed meanwhile |
 | proposed | the closing mode asks a person, or the mass-close guard held the close (Ready to close) |
 
 Human sources and branch occurrences are never candidates. A compliance
-result is never closed by absence: a `PASSED` result of the same check on the
-same host resolves the open `FAILED` finding (closed `compliance_passed`);
-`WARNING` and `ERROR` never resolve it. A passed check is not stored as a
+result is never closed by absence: a `PASSED` result of the same check of the
+same benchmark on the same host resolves the open `FAILED` finding (closed
+`compliance_passed`); `WARNING` and `ERROR` never resolve it. The benchmark is
+the one the file names (`compliance-benchmark-name`). Results of two benchmarks
+with one control number share a finding: it closes with the pass that leaves
+no benchmark failing on it, in either order, by the recorded check states (an
+error or a not-applicable is not a pass). When the failure or the pass names
+no benchmark, the finding stays open (kept `guard`). A name that carries a
+version is another benchmark after the version changes. When no result of the
+finding's benchmark is recorded, nothing closes. To close a finding stored
+without a benchmark name, import a file that names the benchmark and shows the
+check as failed, then one that shows it as passed, or close it by hand. Check
+results are recorded since v0.21.0. A failure in a second benchmark that was
+imported before that and not again since is not known: the finding closes when
+the benchmark it is stored with passes. When one upload holds a
+failed and a passed result of the check, in one file or in several, the failed
+one wins. A passed check is not stored as a
 finding and is not a sighting of the failure (receipt outcome
 `compliance_passed`).
 
@@ -291,9 +305,13 @@ A preview ignores the key.
   otherwise an import never closes anything. The file's hosts are narrowed to
   the uploader's visibility, so a host outside it closes nothing. Closing by absence is a verification of a
   fix: it also needs `findings:verify` (without it the file is imported, the
-  receipt note is `needs_verify` and nothing closes); a critical or
+  receipt note is `needs_verify` and nothing closes), and a person who holds it
+  is asked for step-up before the upload (not for a preview, and not an API key,
+  which cannot re-authenticate); a critical or
   known-exploited finding stays open; and only a finding whose latest sighting
-  was an upload closes, never one a platform sensor last saw.
+  was an upload closes, never one a platform sensor last saw. When no sighting
+  is left (they are kept for 90 days), the finding stays open and the rest of
+  the upload still closes.
 - The tenant comes from the authenticated request, never from the file.
 
 ## VEX documents

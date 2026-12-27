@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/openctemio/ctis/v2/fingerprint"
 	"github.com/openctemio/ctis/v2/severity"
@@ -16,6 +17,7 @@ import (
 	"github.com/openctemio/ctis/v2"
 
 	evidenceapp "github.com/openctemio/openctem/server/internal/app/evidence"
+	"github.com/openctemio/openctem/server/pkg/domain/approvalpolicy"
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/branch"
 	"github.com/openctemio/openctem/server/pkg/domain/compliancecheck"
@@ -319,6 +321,8 @@ func (p *FindingProcessor) processBatch(
 		// had before its advisory ids were replaced by the CVE the feed
 		// aliases them to.
 		aliasFormer []string
+		// pos is the position among the candidates.
+		pos int
 	}
 
 	// Helper to create FailedFinding from findingMeta
@@ -433,6 +437,7 @@ func (p *FindingProcessor) processBatch(
 
 			candidates = append(candidates, findingMeta{
 				index:       i,
+				pos:         len(candidates),
 				finding:     ctisFinding,
 				assetID:     targetAssetID,
 				branchID:    branchID,
@@ -489,6 +494,14 @@ func (p *FindingProcessor) processBatch(
 		p.logger.Info("ingest: twin snippets keyed apart from their stored copies", "results", n)
 	}
 
+	// Which results may be another problem than the stored finding a former
+	// key of theirs leads to (sast_line_decision.go).
+	lineCandidates := make([]lineCandidate, len(candidates))
+	for i := range candidates {
+		lineCandidates[i] = lineCandidate{identity: candidates[i].identity}
+	}
+	rule := newLineRule(p, tenantID, lineCandidates)
+
 	// Step 1b: a network finding without a CVE used to be keyed without its
 	// port (RFC-043 P0). Hand a row stored under that old key to the first port
 	// in this batch that reports it, so its triage carries over before the
@@ -502,7 +515,7 @@ func (p *FindingProcessor) processBatch(
 	// Step 1b': a finding still keyed by its version-1 key takes its
 	// version-2 key on this sighting; the old key stays its alias (RFC-043 §6).
 	adoptV1KeysOf(ctx, p, tenantID, candidates, func(fm findingMeta) adoptKeys {
-		return adoptKeys{from: fm.v1, identity: fm.identity, guard: adoptGuardOf(fm.assetID, &fm.finding, report)}
+		return adoptKeys{from: fm.v1, identity: fm.identity, guard: adoptGuardOf(fm.assetID, &fm.finding, report), rule: rule, item: fm.pos}
 	})
 	// A finding the old ingest keyed on the report's own fingerprint is taken
 	// over only by the same issue (asset, rule, tool, location), never on
@@ -510,12 +523,12 @@ func (p *FindingProcessor) processBatch(
 	adoptLegacyClientKeysOf(ctx, p, tenantID, candidates,
 		func(fm findingMeta) (string, string, *vulnerability.IdentityKey, vulnerability.AdoptGuard) {
 			return fm.legacy, fm.fingerprint, fm.identity, adoptGuardOf(fm.assetID, &fm.finding, report)
-		})
+		}, rule, func(fm findingMeta) int { return fm.pos })
 	// A SAST finding stored under its line-anchored key takes its
 	// code-anchored key once a report carries the code (a producer that
 	// started sending the snippet or its hash), keeping its triage.
 	adoptFormerKeysOf(ctx, p, tenantID, candidates, func(fm findingMeta) adoptKeys {
-		return adoptKeys{froms: fm.formers, identity: fm.identity, guard: adoptGuardOf(fm.assetID, &fm.finding, report)}
+		return adoptKeys{froms: fm.formers, identity: fm.identity, guard: adoptGuardOf(fm.assetID, &fm.finding, report), rule: rule, item: fm.pos}
 	})
 
 	// Step 1c: a key a finding gave up (an asset merge, a duplicate folded
@@ -523,6 +536,16 @@ func (p *FindingProcessor) processBatch(
 	// carries it now (RFC-043 §6). Look the keys up so the re-sighting lands
 	// on that finding instead of creating a new one.
 	aliases := resolveFingerprintAliasesOf(ctx, p, tenantID, candidates, func(fm findingMeta) string { return fm.fingerprint })
+	keyOf := func(item int) string { return candidates[item].fingerprint }
+	rule.dropAliases(ctx, aliases, keyOf)
+	if err := rule.failed(); err != nil {
+		// Nothing of the findings is stored and the report runs again.
+		if output.retryErr == nil {
+			output.retryErr = err
+		}
+		return fmt.Errorf("check stored findings: %w", err)
+	}
+	apartFrom := rule.apartByKey(keyOf)
 
 	var mitigations []vulnerability.SourceMitigation
 	repoOf := sourceRepositoryLookup(report)
@@ -553,7 +576,8 @@ func (p *FindingProcessor) processBatch(
 		if output.FingerprintsByIndex == nil {
 			output.FingerprintsByIndex = make(map[int][]string, len(candidates))
 		}
-		output.FingerprintsByIndex[fm.index] = append(output.FingerprintsByIndex[fm.index], fm.fingerprint)
+		at := output.sentIndex(fm.index)
+		output.FingerprintsByIndex[at] = append(output.FingerprintsByIndex[at], fm.fingerprint)
 		if vaIdx != nil {
 			if k, ok := vaIdx.key(fm.fingerprint, &fm.finding); ok {
 				vaKeys = append(vaKeys, k)
@@ -580,7 +604,7 @@ func (p *FindingProcessor) processBatch(
 			switch {
 			case o.Result == compliancecheck.ResultPass:
 				output.CompliancePassed = append(output.CompliancePassed, CompliancePass{Fingerprint: fm.fingerprint,
-					AssetID: fm.assetID, ObservedAt: o.ObservedAt})
+					BenchmarkKey: compliancecheck.BenchmarkKey(firstExtra(&fm.finding, benchmarkNameKeys)), AssetID: fm.assetID, ObservedAt: o.ObservedAt})
 				output.addOutcome(ingestreceipt.OutcomeCompliancePassed, 1)
 				continue
 			case !o.Result.OpensFinding():
@@ -639,6 +663,7 @@ func (p *FindingProcessor) processBatch(
 	// Step 3: Separate new vs existing findings
 	newFindings := make([]*vulnerability.Finding, 0)
 	newFindingsMeta := make([]findingMeta, 0) // Track metadata for error reporting
+	traced := make(map[string]struct{})       // Findings whose data flow is stored already
 	existingFingerprints := make([]string, 0)
 	existingNewData := make([]*vulnerability.Finding, 0) // Built findings for enrichment
 	unenrichedFingerprints := make([]string, 0)          // Fingerprints where buildFinding failed
@@ -744,32 +769,25 @@ func (p *FindingProcessor) processBatch(
 		}
 	}
 
-	// Step 3c: Enforce approved suppression rules. A NEW finding matching an
-	// active (approved, non-expired) rule is stamped resolved+suppressed BEFORE
-	// persist, so it lands out of the open backlog rather than appearing then
-	// being closed on a later pass. Rules are loaded ONCE per batch
-	// (tenant-scoped). The returned map (index → rule id) is recorded for audit
-	// AFTER insert, once the findings have persisted IDs. Nil-safe.
-	suppressionDecisions := p.applySuppressions(ctx, tenantID, newFindings, output.policy)
-
 	// Fingerprints of findings that already existed: their remediation keys
 	// are re-derived after enrichment (Step 5c).
 	var resighted []string
 
-	// Step 3d: a compliance finding's severity comes from its benchmark
+	// Step 3c: a compliance finding's severity comes from its benchmark
 	// level and its asset, never the scanner (compliance_severity.go); set
 	// before it is classified and written, new or re-sighted.
 	p.applyComplianceSeverity(ctx, tenantID, newFindings, existingNewData)
 
+	// Step 3d: enrich and classify the new findings and enforce the approved
+	// suppression rules, BEFORE persist: a finding an active rule closes lands
+	// out of the open backlog rather than appearing then being closed on a
+	// later pass, and the enriched fields are written by the INSERT. The
+	// returned map (index → rule id) is recorded for audit AFTER insert, once
+	// the findings have persisted IDs.
+	suppressionDecisions := p.classifyAndDecide(ctx, tenantID, newFindings, output.policy)
+
 	// Step 4: Batch create new findings with partial success support
 	if len(newFindings) > 0 {
-		// Enrich BEFORE inserting so EPSS/KEV/priority/SLA are written by the
-		// initial INSERT. Previously this ran after the batch insert and then
-		// issued one UPDATE per finding to persist the enriched fields — N
-		// extra round-trips on the hottest ingest path. Enrichment is pure
-		// in-memory computation (catalog/rule lookups), so it does not depend
-		// on the findings being persisted first.
-		p.enrichAndClassify(ctx, tenantID, newFindings)
 		// The practice is derived on insert from the facts of the assets the
 		// asset processor already holds (practice_facts.go).
 		attachPracticeFacts(newFindings, tenantID, output)
@@ -843,7 +861,22 @@ func (p *FindingProcessor) processBatch(
 			}
 
 			recordChecks()
+			p.linkSeparateFindings(ctx, tenantID, createdFindings, apartFrom)
 			if len(createdFindings) > 0 {
+				// Their data flows first: what runs for a new finding (a
+				// ticket rule) reads them. Step 7a leaves these alone.
+				traces := make([]vulnerability.FindingTrace, 0)
+				for i := range newFindingsMeta {
+					if _, ok := createdIndex[i]; !ok {
+						continue
+					}
+					if t, ok := reportTrace(report, newFindingsMeta[i].fingerprint, &newFindingsMeta[i].finding); ok {
+						traces = append(traces, t)
+						traced[t.Fingerprint] = struct{}{}
+					}
+				}
+				p.persistDataFlows(ctx, tenantID, traces)
+
 				p.afterCreate(ctx, tenantID, output, newFindings, createdFindings, createdIndex, suppressionDecisions)
 			}
 		}
@@ -958,6 +991,7 @@ func (p *FindingProcessor) processBatch(
 		reportCommit = report.Metadata.Branch.CommitSHA
 	}
 	occurrences := make([]vulnerability.BranchOccurrenceUpsert, 0, len(validFindings))
+	ciRun, _ := ciRunOf(ctx)
 	for _, fm := range validFindings {
 		if fm.branchID == nil {
 			continue
@@ -971,6 +1005,7 @@ func (p *FindingProcessor) processBatch(
 			BranchID:    *fm.branchID,
 			ScanID:      reportIDOf(ctx),
 			CommitSHA:   commit,
+			CIRunID:     ciRun.id,
 		})
 	}
 	if len(occurrences) > 0 {
@@ -1004,12 +1039,15 @@ func (p *FindingProcessor) processBatch(
 	p.storeScannerEvidence(ctx, tenantID, evidence)
 
 	// Step 7a: data flows (taint traces), matched by fingerprint like step 7,
-	// so a new finding gets its trace and a re-sighted one has its trace
-	// replaced when the report's trace differs from the stored one. A report
+	// so a re-sighted finding has its trace replaced (a new one got it in
+	// step 4) when the report's trace differs from the stored one. A report
 	// without a trace leaves the stored one alone. Best-effort.
 	traces := make([]vulnerability.FindingTrace, 0)
 	for i := range validFindings {
-		if t, ok := findingTrace(validFindings[i].fingerprint, traceCommit(report, &validFindings[i].finding), validFindings[i].finding.DataFlow); ok {
+		if _, done := traced[validFindings[i].fingerprint]; done {
+			continue
+		}
+		if t, ok := reportTrace(report, validFindings[i].fingerprint, &validFindings[i].finding); ok {
 			traces = append(traces, t)
 		}
 	}
@@ -1194,7 +1232,11 @@ func (p *FindingProcessor) knownFingerprints(
 				unknown = append(unknown, fp)
 			}
 		}
-		for alias, current := range resolveFingerprintAliasesOf(ctx, p, tenantID, unknown, func(fp string) string { return fp }) {
+		aliases := resolveFingerprintAliasesOf(ctx, p, tenantID, unknown, func(fp string) string { return fp })
+		if err := p.withoutDecidedLineKeys(ctx, tenantID, aliases); err != nil {
+			return nil, err
+		}
+		for alias, current := range aliases {
 			known[alias] = current
 		}
 	}
@@ -1317,7 +1359,7 @@ func adoptGuardOf(assetID shared.ID, f *ctis.Finding, report *ctis.Report) vulne
 		g.Tool = report.Tool.Name
 	}
 	if f.Location != nil {
-		g.Path = f.Location.Path
+		g.Path = vulnerability.StoredPath(f.Location.Path)
 	}
 	return g
 }
@@ -1473,6 +1515,9 @@ func (p *FindingProcessor) buildFinding(
 
 	// Set basic fields
 	p.setFindingBasicFields(f, ctisFinding)
+	if r := f.Remediation(); r != nil {
+		r.FromRule = adviceFromRule(report, ctisFinding)
+	}
 
 	// Set location and branch info
 	p.setFindingLocationFields(f, ctisFinding, report)
@@ -1582,7 +1627,7 @@ func (p *FindingProcessor) setFindingLocationFields(f *vulnerability.Finding, ct
 	// Set location
 	if ctisFinding.Location != nil && ctisFinding.Location.Path != "" {
 		f.SetLocation(
-			ctisFinding.Location.Path,
+			vulnerability.StoredPath(ctisFinding.Location.Path),
 			ctisFinding.Location.StartLine,
 			ctisFinding.Location.EndLine,
 			ctisFinding.Location.StartColumn,
@@ -1633,7 +1678,9 @@ func (p *FindingProcessor) setFindingClassification(f *vulnerability.Finding, ct
 			score := *s.Value
 			cvssScore = &score
 		}
-		cvssVector = s.Vector
+		if utf8.RuneCountInString(s.Vector) <= maxCVSSVectorLen {
+			cvssVector = s.Vector // a cut vector is a wrong one; scores[] keeps it
+		}
 	}
 
 	// Collect CWE IDs
@@ -1658,10 +1705,10 @@ func (p *FindingProcessor) setFindingClassification(f *vulnerability.Finding, ct
 	// framework owasp_asvs).
 	if c := ctisFinding.Compliance; c != nil && c.Framework == ctis.ComplianceFramework("owasp_asvs") {
 		if c.ControlID != "" {
-			f.SetASVSControlID(c.ControlID)
+			f.SetASVSControlID(vulnerability.ShortenHashed(c.ControlID, maxASVSControlIDLen))
 		}
 		if c.ControlName != "" {
-			f.SetASVSSection(c.ControlName)
+			f.SetASVSSection((&textCapper{}).str(c.ControlName, maxASVSSectionLen))
 		}
 	}
 
@@ -1677,7 +1724,11 @@ func (p *FindingProcessor) setFindingClassification(f *vulnerability.Finding, ct
 	// report); the detail view picks the nearest one for the installed version.
 	if fixed := vulnerability.NormalizeFixedVersions("",
 		ctisFinding.Vulnerability.FixedVersions); len(fixed) > 0 {
-		f.SetMetadata(vulnerability.FindingMetaFixedVersions, fixed)
+		key := vulnerability.FindingMetaFixedVersions
+		if newer, _ := vulnerability.SplitFixedVersions(ctisFinding.Vulnerability.InstalledVersion, fixed); len(newer) == 0 {
+			key = vulnerability.FindingMetaOlderFixedVersions
+		}
+		f.SetMetadata(key, fixed)
 	}
 	// Direct dependency or the chain that brings the package in (bounded).
 	if d := vulnerability.NewDependencyInfo(ctisFinding.Vulnerability.IsDirect,
@@ -1720,10 +1771,10 @@ func (p *FindingProcessor) setFindingTypeAndSpecializedFields(f *vulnerability.F
 	switch findingType {
 	case vulnerability.FindingTypeSecret:
 		p.setSecretFields(f, ctisFinding)
-		// SECURITY: a secret finding's snippet is the producer's source line
-		// with the secret masked, and the report was masked again on arrival
-		// (redactReportSecrets). Keep it unless it still holds something that
-		// looks like a secret; then store a placeholder.
+		// SECURITY: the report was hidden on arrival (redactReportSecrets), the
+		// match and the lines around it by ctis.SecretLines. The match is the
+		// one text a producer may send without a name around it, so it also
+		// has to pass redactSecretSnippet.
 		p.redactSecretSnippet(f)
 	case vulnerability.FindingTypeCompliance:
 		p.setComplianceFields(f, ctisFinding)
@@ -1734,20 +1785,21 @@ func (p *FindingProcessor) setFindingTypeAndSpecializedFields(f *vulnerability.F
 	}
 }
 
-// secretSnippetPlaceholder is what a secret finding shows when its snippet
+// secretSnippetPlaceholder is what a secret finding shows when its match
 // could not be kept.
 const secretSnippetPlaceholder = "[redacted secret]"
 
-// redactSecretSnippet keeps a secret finding's snippet when it holds no
-// secret-looking word, and replaces it with a placeholder when it does. The
-// context lines are dropped in that case. Nothing is logged: only the stored
-// text changes.
+// redactSecretSnippet keeps the match of a secret finding when a value in it
+// is hidden or when it holds no secret-looking word, and replaces it with a
+// placeholder otherwise. The lines around it are hidden once more, which
+// changes nothing in a report that came through redactReportSecrets. Nothing
+// is logged: only the stored text changes.
 func (p *FindingProcessor) redactSecretSnippet(f *vulnerability.Finding) {
 	if s := f.Snippet(); s != "" && vulnerability.SnippetHoldsSecret(s) {
 		f.SetSnippet(secretSnippetPlaceholder)
 	}
-	if c := f.ContextSnippet(); c != "" && vulnerability.SnippetHoldsSecret(c) {
-		f.SetContextSnippet("")
+	if c := f.ContextSnippet(); c != "" {
+		f.SetContextSnippet(hideSecretLines(c))
 	}
 }
 
@@ -1865,8 +1917,17 @@ func (p *FindingProcessor) setSecretFields(f *vulnerability.Finding, ctisFinding
 	if ctisFinding.Secret.RevokedAt != nil {
 		f.SetMetadata("secret_revoked_at", ctisFinding.Secret.RevokedAt.Format(time.RFC3339))
 	}
-	if ctisFinding.Secret.Length > 0 {
-		f.SetMetadata("secret_length", ctisFinding.Secret.Length)
+	facts := vulnerability.SecretFacts{Length: ctisFinding.Secret.Length}
+	if s, err := ctisFinding.SecretFacts(); err == nil && s != nil {
+		facts.ShortLength, facts.KeyLines, facts.Lines = s.ShortLength, s.KeyLines, s.Lines
+		facts.Passphrase, facts.Placeholder = s.Passphrase, s.Placeholder
+		if f.ContextSnippet() != "" {
+			facts.Commit = f.LastSeenCommit()
+		}
+	}
+	f.SetSecretFacts(facts)
+	if n := f.SecretFacts().Length; n > 0 { // not the exact length of a short secret
+		f.SetMetadata("secret_length", n)
 	}
 }
 
@@ -2306,7 +2367,9 @@ func (p *FindingProcessor) getOrCreateBranch(ctx context.Context, repositoryID s
 	// Try to find existing branch by name
 	existingBranch, err := p.branchRepo.GetByName(ctx, repositoryID, branchInfo.Name)
 	if err == nil && existingBranch != nil {
-		if branchInfo.CommitSHA != "" && branchInfo.CommitSHA != existingBranch.LastCommitSHA() {
+		// An older pipeline that reports late does not bring its commit back.
+		run, _ := ciRunOf(ctx)
+		if branchInfo.CommitSHA != "" && branchInfo.CommitSHA != existingBranch.LastCommitSHA() && !run.older {
 			existingBranch.UpdateLastCommit(branchInfo.CommitSHA, "", "", "", time.Now().UTC())
 			if err := p.branchRepo.Update(ctx, existingBranch); err != nil {
 				p.logger.Warn("failed to update branch",
@@ -2481,37 +2544,40 @@ func mapCTISDataFlowLocationToStep(loc ctis.DataFlowLocation, locationType strin
 	}
 }
 
-// enrichAndClassify enriches findings in-memory with EPSS/KEV, classifies
-// their priority (RFC-004), and applies SLA deadlines, so the values are
-// written by the subsequent batch INSERT instead of a per-finding UPDATE pass.
-// All steps are best-effort: on failure the findings persist without the
-// enriched fields (matching the previous graceful-degradation behaviour).
-func (p *FindingProcessor) enrichAndClassify(ctx context.Context, tenantID shared.ID, findings []*vulnerability.Finding) {
-	if p.priorityClassifier == nil || len(findings) == 0 {
-		return
-	}
+// quietClassifier classifies a batch and leaves the announcements of the new
+// priorities to the caller
+// (*finding.PriorityClassificationService.EnrichAndClassifyQuietly).
+type quietClassifier interface {
+	EnrichAndClassifyQuietly(ctx context.Context, tenantID shared.ID, findings []*vulnerability.Finding, assets map[shared.ID]*asset.Asset) (
+		announce func(context.Context, func(*vulnerability.Finding) bool), err error)
+}
 
-	// Build asset map for classification context — each unique asset fetched
-	// once. Typical batch has 1-5 unique assets.
-	assetMap := make(map[shared.ID]*asset.Asset)
-	for _, f := range findings {
-		if _, ok := assetMap[f.AssetID()]; !ok {
-			if a, err := p.assetRepo.GetByID(ctx, tenantID, f.AssetID()); err == nil {
-				assetMap[f.AssetID()] = a
-			}
-		}
+// classifyAndDecide does what a new finding gets before it is written, so the
+// batch INSERT carries it instead of one UPDATE per finding:
+//
+//  1. EPSS, KEV and the priority class (RFC-004);
+//  2. the disposition of an approved suppression rule, judged on 1: a rule
+//     closes a finding only when enough people approved it for a finding this
+//     serious;
+//  3. for the findings still open, the announcement of their priority and the
+//     SLA deadline. A finding a rule closed has nothing to remediate and
+//     tells nobody.
+//
+// Classification and deadlines are best effort: on failure the findings
+// persist without the enriched fields, and a rule judges them as serious as a
+// finding can be. It returns which rule closed which finding (by index).
+func (p *FindingProcessor) classifyAndDecide(ctx context.Context, tenantID shared.ID, findings []*vulnerability.Finding, snap *PolicySnapshot) map[int]shared.ID {
+	if len(findings) == 0 {
+		return nil
 	}
-
-	if err := p.priorityClassifier.EnrichAndClassifyBatch(ctx, tenantID, findings, assetMap); err != nil {
-		p.logger.Warn("priority classification failed", "error", err)
-		return
+	c := p.enrichAndClassify(ctx, tenantID, findings)
+	decisions := p.applySuppressions(ctx, tenantID, findings, snap, c.facts)
+	if !c.done {
+		return decisions
 	}
-
-	// Apply SLA deadline now that priority class is set. Non-fatal — findings
-	// persist without a deadline and the SLA escalation controller surfaces
-	// them as NULL.
-	// A finding an approved suppression rule already decided (false positive,
-	// accepted) has nothing to remediate: no deadline.
+	if c.announce != nil {
+		c.announce(ctx, isUndecided)
+	}
 	if p.slaApplier != nil {
 		if open := withoutDecided(findings); len(open) > 0 {
 			if err := p.slaApplier.ApplyBatch(ctx, tenantID, open); err != nil {
@@ -2519,6 +2585,64 @@ func (p *FindingProcessor) enrichAndClassify(ctx context.Context, tenantID share
 			}
 		}
 	}
+	return decisions
+}
+
+// classified is what classification found out about a batch.
+type classified struct {
+	assets map[shared.ID]*asset.Asset
+	// done: the findings carry their priority class. incomplete: one that may
+	// be too low (vulnerability.ErrPriorityIncomplete).
+	done, incomplete bool
+	announce         func(context.Context, func(*vulnerability.Finding) bool)
+}
+
+// facts are the approval-policy facts of a new finding; the most serious ones
+// when they are not all known.
+func (c classified) facts(f *vulnerability.Finding) approvalpolicy.Facts {
+	a := c.assets[f.AssetID()]
+	if !c.done || c.incomplete || a == nil {
+		return approvalpolicy.UnknownFacts()
+	}
+	out := approvalpolicy.Facts{Severity: string(f.Severity()), KEV: f.IsInKEV(), EPSS: f.EPSSScore(),
+		ExploitValidated: f.ValidationOutcome() == vulnerability.ValidationOutcomeReproducible, CrownJewel: a.IsCrownJewel(), InternetExposed: a.IsInternetFacing()}
+	if pc := f.PriorityClass(); pc != nil {
+		out.PriorityClass = string(*pc)
+	}
+	return out
+}
+
+// enrichAndClassify enriches findings in-memory with EPSS/KEV and classifies
+// their priority.
+func (p *FindingProcessor) enrichAndClassify(ctx context.Context, tenantID shared.ID, findings []*vulnerability.Finding) classified {
+	var c classified
+	if p.priorityClassifier == nil || len(findings) == 0 {
+		return c
+	}
+
+	// Build asset map for classification context — each unique asset fetched
+	// once. Typical batch has 1-5 unique assets.
+	c.assets = make(map[shared.ID]*asset.Asset)
+	for _, f := range findings {
+		if _, ok := c.assets[f.AssetID()]; !ok {
+			if a, err := p.assetRepo.GetByID(ctx, tenantID, f.AssetID()); err == nil {
+				c.assets[f.AssetID()] = a
+			}
+		}
+	}
+
+	var err error
+	if q, ok := p.priorityClassifier.(quietClassifier); ok {
+		c.announce, err = q.EnrichAndClassifyQuietly(ctx, tenantID, findings, c.assets)
+		c.incomplete = errors.Is(err, vulnerability.ErrPriorityIncomplete)
+	} else {
+		err = p.priorityClassifier.EnrichAndClassifyBatch(ctx, tenantID, findings, c.assets)
+	}
+	if err != nil {
+		p.logger.Warn("priority classification failed", "error", err, "classified", c.incomplete)
+	}
+	c.done = err == nil || c.incomplete
+	return c
 }
 
 // withoutDecided leaves out the findings that are born decided: an approved
@@ -2546,13 +2670,16 @@ func withoutOutsideTargets(findings []*vulnerability.Finding, output *Output) []
 func withoutDecided(findings []*vulnerability.Finding) []*vulnerability.Finding {
 	out := make([]*vulnerability.Finding, 0, len(findings))
 	for _, f := range findings {
-		switch f.Status() {
-		case vulnerability.FindingStatusFalsePositive, vulnerability.FindingStatusAccepted:
-			continue
+		if isUndecided(f) {
+			out = append(out, f)
 		}
-		out = append(out, f)
 	}
 	return out
+}
+
+// isUndecided reports whether no suppression rule closed the new finding.
+func isUndecided(f *vulnerability.Finding) bool {
+	return f.Status() != vulnerability.FindingStatusFalsePositive && f.Status() != vulnerability.FindingStatusAccepted
 }
 
 // taintSourceSuspender suspends decisions whose taint source changed (the
@@ -2587,6 +2714,11 @@ func (p *FindingProcessor) persistDataFlows(ctx context.Context, tenantID shared
 	if n > 0 {
 		p.logger.Debug("stored data flows", "findings", n)
 	}
+}
+
+// reportTrace is the trace a report has for one of its findings.
+func reportTrace(report *ctis.Report, fingerprint string, f *ctis.Finding) (vulnerability.FindingTrace, bool) {
+	return findingTrace(fingerprint, traceCommit(report, f), f.DataFlow)
 }
 
 // findingTrace is the stored form of a report finding's data flow; ok is
@@ -2905,7 +3037,7 @@ func (p *FindingProcessor) afterCreate(
 	// match screen held some at build (match_screen.go): a held finding
 	// sends no created event until it is checked.
 	applyRunHold(ctx, tenantID, created)
-	noticeScreenHeld(ctx, tenantID, created)
+	noticeScreenHeld(ctx, tenantID, withoutDecided(created))
 	if p.findingCreatedCallback != nil || p.sideEffects != nil {
 		if counting := p.withoutReported(ctx, tenantID, p.withoutBranchOnly(ctx, tenantID, withoutHeld(withoutDecided(withoutOutsideTargets(created, output))))); len(counting) > 0 {
 			switch {
@@ -3017,9 +3149,10 @@ type branchSighting struct {
 // offDefaultBranchFingerprints returns the fingerprints this report sighted on
 // a branch that is not its repository's default branch. The default is the
 // stored one (a report cannot re-point it, see maybeSetDefaultBranch); when
-// the repository has none yet (not found), the report's own claim decides; any
-// other lookup error treats the branch as off-default. A report
-// without branch information is not a branch sighting.
+// it is not known (not found), a branch that could be the default counts as it:
+// in doubt a finding that is seen again is open. A pull request, a fork and a
+// tag are never the default branch. Any other lookup error treats the branch
+// as off-default. A report without branch information is not a branch sighting.
 func (p *FindingProcessor) offDefaultBranchFingerprints(ctx context.Context, report *ctis.Report, findings []branchSighting) map[string]bool {
 	if p.branchRepo == nil || report.Metadata.Branch == nil {
 		return nil
@@ -3037,8 +3170,7 @@ func (p *FindingProcessor) offDefaultBranchFingerprints(ctx context.Context, rep
 			case err == nil && def != nil:
 				v = def.ID() != *fm.branchID
 			case err == nil || errors.Is(err, shared.ErrNotFound):
-				// No stored default yet: the report's claim decides.
-				v = !report.Metadata.Branch.IsDefaultBranch
+				v = neverDefaultBranch(report.Metadata.Branch)
 			default:
 				// The lookup failed: do not trust the report's claim (it is
 				// what a hostile upload would forge); treat the branch as
@@ -3053,6 +3185,13 @@ func (p *FindingProcessor) offDefaultBranchFingerprints(ctx context.Context, rep
 		}
 	}
 	return off
+}
+
+// neverDefaultBranch reports whether results are recorded on something that
+// cannot be a repository's default branch: a pull or merge request, a fork
+// or a tag (cirun.Run.ReportBranch).
+func neverDefaultBranch(b *ctis.BranchInfo) bool {
+	return b.PullRequestNumber > 0 || branch.NeverDefault(b.Name)
 }
 
 // withoutDefaultBranchResolved drops from fingerprints the ones sighted only

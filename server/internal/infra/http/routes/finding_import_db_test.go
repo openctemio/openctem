@@ -122,6 +122,8 @@ func newImportHarness(t *testing.T, mode ingest.VEXMode) *importHarness {
 	pdb := &postgres.DB{DB: v2.db}
 	receipts := postgres.NewIngestReceiptRepository(pdb)
 	v2.ingest.SetReceiptRecorder(receipts)
+	// The result of every compliance check is recorded, as in production.
+	v2.ingest.SetComplianceCheckRecorder(postgres.NewComplianceCheckRepository(pdb))
 	t.Cleanup(func() {
 		_, _ = v2.db.ExecContext(context.Background(), `DELETE FROM ingest_receipts WHERE tenant_id = $1`, v2.tenantID)
 		_, _ = v2.db.ExecContext(context.Background(), `DELETE FROM dash_ingest_day WHERE tenant_id = $1`, v2.tenantID)

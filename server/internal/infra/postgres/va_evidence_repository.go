@@ -212,7 +212,7 @@ func (r *VAEvidenceRepository) OpenFindingsForHosts(ctx context.Context, tenantI
 		WHERE k.tenant_id = $1 AND k.tool_name = $2
 			AND ((k.ip <> '' AND k.ip = ANY($3)) OR (k.fqdn <> '' AND k.fqdn = ANY($3)) OR (k.host_uuid <> '' AND k.host_uuid = ANY($4)))
 			AND f.branch_id IS NULL
-			AND f.status IN `+autoResolveFromSQL+`
+			AND `+autoCloseableSQL("f")+`
 			AND f.source NOT IN `+coverageProtectedSources+`
 		UNION
 		SELECT f.id::text
@@ -222,7 +222,7 @@ func (r *VAEvidenceRepository) OpenFindingsForHosts(ctx context.Context, tenantI
 			AND a.name = ANY($3)
 			AND f.tool_name = $2
 			AND f.branch_id IS NULL
-			AND f.status IN `+autoResolveFromSQL+`
+			AND `+autoCloseableSQL("f")+`
 			AND f.source NOT IN `+coverageProtectedSources+`
 			AND NOT EXISTS (SELECT 1 FROM va_finding_keys k2
 				WHERE k2.tenant_id = f.tenant_id AND k2.tool_name = f.tool_name AND k2.fingerprint = f.fingerprint)
@@ -275,7 +275,7 @@ func (r *VAEvidenceRepository) FindingFactsFor(ctx context.Context, tenantID sha
 		) o ON true
 		WHERE f.tenant_id = $1 AND f.tool_name = $2 AND f.id = ANY($3::uuid[])
 			AND f.branch_id IS NULL
-			AND f.status IN `+autoResolveFromSQL+`
+			AND `+autoCloseableSQL("f")+`
 			AND f.source NOT IN `+coverageProtectedSources,
 		tenantID.String(), tool, pq.Array(idStrs))
 	if err != nil {
@@ -347,7 +347,7 @@ func (r *VAEvidenceRepository) PendingMitigated(ctx context.Context, tenantID, c
 		JOIN findings f ON f.tenant_id = c.tenant_id AND f.id = c.finding_id
 		WHERE c.tenant_id = $1 AND c.command_id = $2 AND c.tool_name = $3 AND c.trigger = 'mitigated'
 			AND c.result = 'not_verified'
-			AND f.status IN `+autoResolveFromSQL+`
+			AND `+autoCloseableSQL("f")+`
 		LIMIT `+strconv.Itoa(vaEvidenceLimit), tenantID.String(), commandID.String(), tool)
 	if err != nil {
 		return nil, fmt.Errorf("pending mitigated findings: %w", err)
@@ -401,7 +401,7 @@ func (r *VAEvidenceRepository) ResolveVerified(ctx context.Context, tenantID sha
 			AND f.tool_name = $2
 			AND f.id = ANY($3::uuid[])
 			AND f.branch_id IS NULL
-			AND f.status IN `+autoResolveFromSQL+`
+			AND `+autoCloseableSQL("f")+`
 			AND f.source NOT IN `+coverageProtectedSources+`
 			AND NOT `+secretFindingSQL("f")+`
 		RETURNING f.id::text`, tenantID.String(), tool, pq.Array(idStrs), verification)

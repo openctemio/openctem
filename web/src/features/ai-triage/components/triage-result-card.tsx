@@ -8,9 +8,11 @@ import { Progress } from '@/components/ui/progress'
 import { Separator } from '@/components/ui/separator'
 import { AlertTriangle, Shield, Target, FileWarning, Clock, Bot, XCircle } from 'lucide-react'
 import { useTranslation } from '@/context/i18n-provider'
+import { AnswerBody } from '@/features/ai-checks/components/answer-panel'
 import { AIBadge } from '@/features/shared/components/ai-badge'
 import { TriageStatusBadge } from './triage-status-badge'
-import { notFiledMessage, triageFailureMessage } from '../lib/messages'
+import { AnswerNotes } from './answer-notes'
+import { triageFailureMessage } from '../lib/messages'
 import {
   SEVERITY_BADGE_LIGHT,
   SEVERITY_TEXT_COLORS,
@@ -58,7 +60,7 @@ export function TriageResultCard({ result, className }: TriageResultCardProps) {
         <CardContent className="pt-6">
           <div className="flex flex-col items-center justify-center py-8 text-center">
             <Bot className="h-12 w-12 text-muted-foreground mb-4 animate-pulse" />
-            <h3 className="text-lg font-medium mb-2">
+            <h3 className="mb-2 text-section">
               {result.status === 'pending'
                 ? t('findings.aiTriage.card.pendingTitle', 'Triage pending')
                 : t('findings.aiTriage.card.analyzingTitle', 'Analyzing finding...')}
@@ -87,7 +89,7 @@ export function TriageResultCard({ result, className }: TriageResultCardProps) {
         <CardContent className="pt-6">
           <div className="flex flex-col items-center justify-center py-8 text-center">
             <XCircle className="h-12 w-12 text-destructive mb-4" />
-            <h3 className="text-lg font-medium mb-2">
+            <h3 className="mb-2 text-section">
               {t('findings.aiTriage.card.failedTitle', 'Triage failed')}
             </h3>
             <p className="text-sm text-muted-foreground mb-4">
@@ -104,7 +106,7 @@ export function TriageResultCard({ result, className }: TriageResultCardProps) {
     <Card className={className}>
       <CardHeader className="pb-3">
         <div className="flex items-center justify-between">
-          <CardTitle className="text-lg flex items-center gap-2">
+          <CardTitle className="flex items-center gap-2">
             <Bot className="h-5 w-5" />
             {t('findings.aiTriage.card.title', 'AI triage analysis')}
           </CardTitle>
@@ -134,9 +136,9 @@ export function TriageResultCard({ result, className }: TriageResultCardProps) {
           </div>
         )}
 
-        {result.notFiled && (
-          <p className="text-sm text-muted-foreground">{notFiledMessage(t, result.notFiled)}</p>
-        )}
+        {result.answer && <AnswerBody answer={result.answer} />}
+
+        <AnswerNotes result={result} />
 
         <Separator />
 
@@ -188,13 +190,13 @@ export function TriageResultCard({ result, className }: TriageResultCardProps) {
             )}
           </div>
 
-          {/* False Positive */}
-          <div className="space-y-1">
+          {/* False Positive: the answer above says it, where there is one */}
+          <div className={cn('space-y-1', result.answer && 'hidden')}>
             <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
               <FileWarning className="h-3.5 w-3.5" />
               {t('findings.aiTriage.card.falsePositive', 'False positive')}
             </div>
-            {result.falsePositiveLikelihood !== undefined && (
+            {!result.answer && result.falsePositiveLikelihood !== undefined && (
               <span
                 className={cn('text-sm font-medium', getFPColor(result.falsePositiveLikelihood))}
               >

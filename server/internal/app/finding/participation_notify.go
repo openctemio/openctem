@@ -12,6 +12,7 @@ import (
 	"fmt"
 
 	"github.com/openctemio/openctem/server/internal/app/participation"
+	"github.com/openctemio/openctem/server/internal/app/workmail"
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 	participationdom "github.com/openctemio/openctem/server/pkg/domain/participation"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -54,6 +55,8 @@ type findingEvent struct {
 	watchersToo bool
 	// actorWatches is why the actor starts watching ("" = they do not).
 	actorWatches participationdom.Reason
+	// mail is the e-mail the assignee gets about it ("" = none).
+	mail workmail.Kind
 	// assigneeWatches adds the assignee as a watcher (an assignment).
 	assigneeWatches bool
 }
@@ -113,6 +116,9 @@ func (s *VulnerabilityService) notifyFinding(ctx context.Context, f *vulnerabili
 	findingID := f.ID()
 	for _, r := range recipients {
 		uid := r.UserID
+		if a := f.AssignedTo(); a != nil && *a == uid {
+			s.mailAbout(ctx, f.TenantID(), ev.mail, ev.typ, f.Severity(), uid, actor, f.ID())
+		}
 		title, msg := ev.title, ev.message
 		if r.Reason == notificationdom.ReasonWatching && ev.watcherTitle != "" {
 			title = ev.watcherTitle
@@ -161,5 +167,6 @@ func (s *VulnerabilityService) NotifyRegression(ctx context.Context, tenantID, f
 		message:     notificationdom.Msg(code, "detail", detail),
 		teamOnly:    isPentest(f),
 		watchersToo: true,
+		mail:        workmail.KindRegressed,
 	})
 }

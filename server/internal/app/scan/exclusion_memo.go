@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/app/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/scope/ipset"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
@@ -28,6 +29,8 @@ type exclusionMemo struct {
 	loadedAt time.Time
 	set      ipset.Set
 	loads    int // reads of the source, for tests
+
+	derived *scope.DerivedAddresses
 }
 
 // WithExclusionMemo returns ctx in which the excluded addresses of
@@ -60,4 +63,25 @@ func excludedAddressSet(ctx context.Context, src ExclusionAddressSource, tenantI
 	m.set, m.loadedAt = set, time.Now()
 	m.loads++
 	return set, nil
+}
+
+// derivedAddresses reads the addresses left out because an excluded name
+// resolves to them, through the context's memo like excludedAddressSet. A
+// failed read is never kept.
+func derivedAddresses(ctx context.Context, src DerivedAddressSource, tenantID shared.ID) (*scope.DerivedAddresses, error) {
+	m, ok := ctx.Value(exclusionMemoKey{}).(*exclusionMemo)
+	if !ok || m.tenantID != tenantID {
+		return src.DerivedAddresses(ctx, tenantID.String())
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.derived.Fresh() { // counted from the read, also when it was shared
+		return m.derived, nil
+	}
+	d, err := src.DerivedAddresses(ctx, tenantID.String())
+	if err != nil {
+		return nil, err
+	}
+	m.derived = d
+	return d, nil
 }

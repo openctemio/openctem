@@ -30,12 +30,13 @@ import {
 import { useTranslation } from '@/context/i18n-provider'
 import { usePermissionLabel } from '@/lib/use-permission-label'
 import { useApiKeyPolicy, useCreateApiKey } from '@/features/api-keys/api/use-api-keys'
+import { KeyReachNote } from '@/features/api-keys/components/key-reach-note'
 import { expiryOptionsFor } from '@/features/api-keys/lib/expiry'
 import type { CreateAPIKeyResponse } from '@/features/api-keys/types/api-key.types'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { cn } from '@/lib/utils'
 
-import { ClientSnippets } from './client-snippets'
+import { ClientSetup } from './client-setup'
 import { ConnectionTest } from './connection-test'
 import { CopyButton, SnippetBlock } from './snippet-block'
 
@@ -172,7 +173,7 @@ export function ConnectPanel({
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <ClientSnippets endpoint={endpoint} deviceUrl={`${origin}/oauth/device`} />
+          <ClientSetup endpoint={endpoint} deviceUrl={`${origin}/oauth/device`} />
           <p className="text-muted-foreground text-xs">
             {t(
               'mcp.connect.otherHost',
@@ -361,6 +362,7 @@ export function ConnectPanel({
                   </SelectContent>
                 </Select>
               </div>
+              {preset === 'general' && <KeyReachNote />}
             </div>
           </DialogBody>
           <DialogFooter>

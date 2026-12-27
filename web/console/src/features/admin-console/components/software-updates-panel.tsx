@@ -243,9 +243,7 @@ export function SoftwareUpdatesPanel({ status, canImport, onChanged }: Props) {
       <Card>
         <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0">
           <div className="space-y-1">
-            <CardTitle className="text-base">
-              {t('admin.versionCheck.statusTitle', 'This instance')}
-            </CardTitle>
+            <CardTitle>{t('admin.versionCheck.statusTitle', 'This instance')}</CardTitle>
             <TonePill tone={stateTone} label={stateLabel} />
           </div>
         </CardHeader>
@@ -332,7 +330,7 @@ export function SoftwareUpdatesPanel({ status, canImport, onChanged }: Props) {
       {status.advisories.length > 0 && (
         <Card className="border-destructive/50">
           <CardHeader>
-            <CardTitle className="text-base">
+            <CardTitle>
               {t('admin.versionCheck.advisoriesTitle', 'Security advisories affecting {running}', {
                 running: status.running,
               })}
@@ -388,9 +386,7 @@ export function SoftwareUpdatesPanel({ status, canImport, onChanged }: Props) {
       {status.newer.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">
-              {t('admin.versionCheck.newerTitle', 'Newer releases')}
-            </CardTitle>
+            <CardTitle>{t('admin.versionCheck.newerTitle', 'Newer releases')}</CardTitle>
             <CardDescription>
               {t(
                 'admin.versionCheck.newerHint',
@@ -424,9 +420,7 @@ export function SoftwareUpdatesPanel({ status, canImport, onChanged }: Props) {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">
-            {t('admin.versionCheck.components.title', 'Sensors and SDK')}
-          </CardTitle>
+          <CardTitle>{t('admin.versionCheck.components.title', 'Sensors and SDK')}</CardTitle>
           <CardDescription>
             {t(
               'admin.versionCheck.components.hint',
@@ -477,7 +471,7 @@ export function SoftwareUpdatesPanel({ status, canImport, onChanged }: Props) {
       {canImport && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">
+            <CardTitle>
               {t('admin.versionCheck.import.title', 'Import release information')}
             </CardTitle>
             <CardDescription>

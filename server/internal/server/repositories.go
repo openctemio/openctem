@@ -142,6 +142,8 @@ type Repositories struct {
 	Outbox                     *postgres.OutboxRepository
 	OutboxEvent                *postgres.OutboxEventRepository
 	Notification               *postgres.NotificationRepository
+	// WorkMail queues e-mail about people's own work.
+	WorkMail *postgres.WorkMailRepository
 
 	// Sensors & Commands
 	Sensor       *postgres.SensorRepository
@@ -274,6 +276,8 @@ type Repositories struct {
 	// UserMFA holds user two-factor state (TOTP secret, recovery codes,
 	// login challenges).
 	UserMFA *postgres.UserMFARepository
+	// MFAAccess finds and ends access that does not meet a two-factor rule.
+	MFAAccess *postgres.MFAAccessRepository
 
 	// Admin (Platform Admin)
 	Admin        *postgres.AdminRepository
@@ -564,6 +568,7 @@ func newRepositories(db *postgres.DB) *Repositories {
 		Outbox:       postgres.NewOutboxRepository(db),
 		OutboxEvent:  postgres.NewOutboxEventRepository(db),
 		Notification: postgres.NewNotificationRepository(db),
+		WorkMail:     postgres.NewWorkMailRepository(db),
 
 		// Sensors & Commands
 		Sensor:                 postgres.NewSensorRepository(db),
@@ -659,6 +664,7 @@ func newRepositories(db *postgres.DB) *Repositories {
 		Session:      postgres.NewSessionRepository(db.DB),
 		RefreshToken: postgres.NewRefreshTokenRepository(db.DB),
 		UserMFA:      postgres.NewUserMFARepository(db),
+		MFAAccess:    postgres.NewMFAAccessRepository(db),
 
 		// Admin (Platform Admin)
 		Admin:              postgres.NewAdminRepository(db),

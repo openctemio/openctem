@@ -216,10 +216,13 @@ func (r *EASMDNSRepository) SaveState(ctx context.Context, tenantID, assetID sha
 	}
 	// The check's outcome settles its coverage ledger row: an outcome the
 	// check could not decide is a failed attempt, a name the check does not
-	// apply to is not applicable, anything else covers the asset for a day.
+	// apply to is not applicable, anything else covers the asset for a day. An
+	// undecided check says nothing about the asset, so it counts as no failure
+	// of it (coverage.IsPlatformSide).
 	state, failed := coverage.StateCovered, easmdns.Undecided(outcome)
 	reason := ""
-	if outcome == easmdns.OutcomePrivateServer {
+	switch outcome {
+	case easmdns.OutcomePrivateServer, easmdns.OutcomeInternalDomain, easmdns.OutcomeExcluded:
 		reason = outcome
 	}
 	switch {
@@ -232,7 +235,7 @@ func (r *EASMDNSRepository) SaveState(ctx context.Context, tenantID, assetID sha
 		INSERT INTO asset_coverage (tenant_id, asset_id, capability, vantage, state, next_due_at,
 		                            last_attempt_at, last_success_at, last_outcome, last_error, fail_streak, reason, updated_at)
 		SELECT a.tenant_id, a.id, 'dns.' || $3, '', $7, $4::timestamptz + interval '1 day',
-		       $4, CASE WHEN $8 THEN NULL ELSE $4::timestamptz END, $5, $6, CASE WHEN $8 THEN 1 ELSE 0 END, $9, now()
+		       $4, CASE WHEN $8 THEN NULL ELSE $4::timestamptz END, $5, $6, 0, $9, now()
 		FROM assets a WHERE a.id = $2 AND a.tenant_id = $1 AND a.deleted_at IS NULL
 		ON CONFLICT (tenant_id, asset_id, capability, vantage) DO UPDATE SET
 			state           = EXCLUDED.state,
@@ -241,7 +244,7 @@ func (r *EASMDNSRepository) SaveState(ctx context.Context, tenantID, assetID sha
 			last_success_at = COALESCE(EXCLUDED.last_success_at, asset_coverage.last_success_at),
 			last_outcome    = EXCLUDED.last_outcome,
 			last_error      = EXCLUDED.last_error,
-			fail_streak     = CASE WHEN $8 THEN asset_coverage.fail_streak + 1 ELSE 0 END,
+			fail_streak     = 0,
 			reason          = EXCLUDED.reason,
 			updated_at      = now()`,
 		tenantID.String(), assetID.String(), kind, at,

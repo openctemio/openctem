@@ -98,7 +98,6 @@ func cleanDatabase(ctx context.Context, db *sql.DB) error {
 	// Order matters due to foreign key constraints
 	tables := []string{
 		tblFindings,
-		"exposures",
 		"software_versions",
 		tblAssets,
 		"tenant_invitations",
@@ -112,8 +111,6 @@ func cleanDatabase(ctx context.Context, db *sql.DB) error {
 	cleanQueries := []string{
 		// Delete findings with seed IDs
 		`DELETE FROM findings WHERE id::text LIKE 'f%000000-0000-0000-0000-00000000%'`,
-		// Delete exposures with seed IDs
-		`DELETE FROM exposures WHERE id::text LIKE 'e%000000-0000-0000-0000-00000000%'`,
 		// Delete package versions with seed IDs
 		`DELETE FROM software_versions WHERE id::text LIKE 'c%000000-0000-0000-0000-00000000%'`,
 		// Delete assets with seed IDs
@@ -171,7 +168,7 @@ func printSummary(ctx context.Context, db *sql.DB) {
 		{"Package versions", "SELECT COUNT(*) FROM software_versions WHERE purl IS NOT NULL"},
 		{"Vulnerabilities", "SELECT COUNT(*) FROM vulnerabilities"},
 		{"Findings", "SELECT COUNT(*) FROM findings"},
-		{"Exposures", "SELECT COUNT(*) FROM exposures"},
+		{"Exposures", "SELECT COUNT(*) FROM exposure_events"},
 	}
 
 	for _, c := range counts {

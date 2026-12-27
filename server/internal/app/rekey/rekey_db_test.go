@@ -69,13 +69,17 @@ func seedAll(t *testing.T, db *sql.DB, key string) map[string]string {
 	intgID := "44444444-4444-7444-8444-444444444444"
 
 	exec(`INSERT INTO tenants (id, name, slug) VALUES ($1, 'rekey', 'rekey')`, tenantID)
-	exec(`INSERT INTO tenant_ai_settings (tenant_id, source, provider, key_enc) VALUES ($1, 'own', 'openai', $2)`,
-		tenantID, put("tenant_ai_settings.key_enc", "sk-llm-key"))
+	exec(`INSERT INTO tenant_ai_settings (tenant_id, source, provider, key_enc, headers_enc) VALUES ($1, 'own', 'openai', $2, $3)`,
+		tenantID, put("tenant_ai_settings.key_enc", "sk-llm-key"), put("tenant_ai_settings.headers_enc", `{"x-gateway-key":"gw"}`))
 	exec(`INSERT INTO tool_source_keys (tenant_id, source, key_enc) VALUES ($1, 'shodan', $2)`,
 		tenantID, put("tool_source_keys.key_enc", "shodan-source-key"))
 	exec(`INSERT INTO edge_links (tenant_id, name, link_id, mailbox, sign_seed_enc, decrypt_key_enc)
 		VALUES ($1, 'edge', decode('00112233445566778899aabbccddeeff', 'hex'), 'bucket-a', $2, $3)`,
 		tenantID, put("edge_links.sign_seed_enc", "edge-sign-seed"), put("edge_links.decrypt_key_enc", "edge-decrypt-key"))
+	exec(`WITH s AS (INSERT INTO ai_knowledge_sources (tenant_id, name) VALUES ($1, 'rekey') RETURNING id)
+		INSERT INTO ai_knowledge_drafts (tenant_id, lineage_id, source_id, title, content_enc, bytes, authors)
+		SELECT $1, gen_random_uuid(), s.id, 'draft', $2, 5, '{}' FROM s`,
+		tenantID, put("ai_knowledge_drafts.content_enc", "unsent"))
 	exec(`INSERT INTO ai_mask_maps (tenant_id, run_id, key_enc, map_enc, expires_at) VALUES ($1, gen_random_uuid(), $2, $3, now() + interval '1 day')`,
 		tenantID, put("ai_mask_maps.key_enc", "bWFzay1rZXk="), put("ai_mask_maps.map_enc", `{"tokens":{"HOST_ABC2DE":"db01"}}`))
 	exec(`INSERT INTO users (id, email) VALUES ($1, 'rekey@example.com')`, userID)
@@ -110,9 +114,10 @@ func seedAll(t *testing.T, db *sql.DB, key string) map[string]string {
 		put("platform_settings.value.password_encrypted", "smtp-pass"))
 	// The console's platform AI provider key.
 	exec(`INSERT INTO platform_settings (key, value) VALUES ('ai.platform',
-		jsonb_build_object('enabled', true, 'provider', 'claude', 'key_encrypted', $1::text))
+		jsonb_build_object('enabled', true, 'provider', 'openai_compatible', 'key_encrypted', $1::text, 'headers_encrypted', $2::text))
 		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
-		put("platform_settings.value.key_encrypted", "platform-llm-key"))
+		put("platform_settings.value.key_encrypted", "platform-llm-key"),
+		put("platform_settings.value.headers_encrypted", `{"x-gateway-key":"platform-gw"}`))
 	// The console's CAPTCHA secret and alert webhook address and secret.
 	exec(`INSERT INTO platform_settings (key, value) VALUES ('captcha.turnstile',
 		jsonb_build_object('site_key', '0x4AAAAAAAexample', 'secret_encrypted', $1::text))
@@ -163,12 +168,38 @@ func seedAll(t *testing.T, db *sql.DB, key string) map[string]string {
 		VALUES ('88888888-8888-7888-8888-888888888888', $1, 'gitlab.example.com', 'acme', 1, $2)`, tenantID,
 		put("scm_gitlab_connections.token_encrypted", "glpat-rekey"))
 
+	// The credential of a rule source.
+	exec(`INSERT INTO content_sources (scope, tenant_id, slug, rule_namespace, name, kind, origin, url, ref, credential_encrypted, credential_updated_at)
+		VALUES ('tenant', $1, 'rules', 'rekey/rules', 'rules', 'semgrep-rules', 'git', 'https://git.example.com/rules', 'main', $2, NOW())`, tenantID,
+		put("content_sources.credential_encrypted", `{"token":"rules-pass"}`))
+	// The client secret of an identity provider that waits for an owner's yes.
+	exec(`INSERT INTO sso_pending_changes (id, tenant_id, kind, secret_encrypted, expires_at)
+		VALUES (gen_random_uuid(), $1, 'idp_create', $2, NOW() + interval '1 day')`, tenantID,
+		put("sso_pending_changes.secret_encrypted", "pending-idp-secret"))
+	// The sign-in of a scan proxy.
+	exec(`INSERT INTO proxy_pools (id, tenant_id, name) VALUES ('aaaaaaaa-aaaa-7aaa-8aaa-aaaaaaaaaaaa', $1, 'pool')`, tenantID)
+	exec(`INSERT INTO proxy_endpoints (tenant_id, pool_id, scheme, host, port, credentials_encrypted, credentials_updated_at)
+		VALUES ($1, 'aaaaaaaa-aaaa-7aaa-8aaa-aaaaaaaaaaaa', 'http', 'proxy.example.com', 8080, $2, NOW())`, tenantID,
+		put("proxy_endpoints.credentials_encrypted", `{"u":"scan","p":"proxy-pass"}`))
+	// The API token of a bug bounty program.
+	exec(`INSERT INTO bounty_programs (tenant_id, name, program_url, terms_sha256, scope_source, sync_token_encrypted)
+		VALUES ($1, 'program', 'https://bounty.example.com', repeat('a', 64), 'program_api', $2)`, tenantID,
+		put("bounty_programs.sync_token_encrypted", "bounty-api-token"))
+	// An invitation e-mail that waits to be sent, and a job that holds no secret.
+	exec(`INSERT INTO durable_jobs (tenant_id, kind, subject_id, payload) VALUES ($1, 'invitation_email', gen_random_uuid(), $2),
+		($1, 'jira_status_sync', gen_random_uuid(), 'plain')`, tenantID,
+		put("durable_jobs.payload@invitation_email", `{"token":"invitation-link"}`))
+
 	// Leaked credential, sealed by the production protector.
 	details := map[string]any{credential.DetailSecretValue: "hunter2-leaked", "credential_type": "password"}
 	if err := credential.NewSecretProtector(c, []byte(key)).Seal(shared.MustIDFromString(tenantID), details, true); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := credential.NewSecretProtector(c, []byte(key)).SealExtra(shared.MustIDFromString(tenantID), details, map[string]any{"pass": "extra-leaked"}, true); err != nil {
+		t.Fatal(err)
+	}
 	plain["exposure_events.details.secret_value_enc"] = "hunter2-leaked"
+	plain["exposure_events.details.extra_enc"] = `{"pass":"extra-leaked"}`
 	raw, _ := json.Marshal(details)
 	exec(`INSERT INTO exposure_events (tenant_id, event_type, title, fingerprint, source, details)
 		VALUES ($1, 'credential_leaked', 'leak', 'fp-rekey', 'test', $2)`, tenantID, raw)
@@ -216,9 +247,11 @@ func readAll(t *testing.T, db *sql.DB, key string) map[string]string {
 	out := map[string]string{}
 	for loc, q := range map[string]string{
 		"tenant_ai_settings.key_enc":                                     `SELECT key_enc FROM tenant_ai_settings`,
+		"tenant_ai_settings.headers_enc":                                 `SELECT headers_enc FROM tenant_ai_settings`,
 		"tool_source_keys.key_enc":                                       `SELECT key_enc FROM tool_source_keys`,
 		"edge_links.sign_seed_enc":                                       `SELECT sign_seed_enc FROM edge_links`,
 		"edge_links.decrypt_key_enc":                                     `SELECT decrypt_key_enc FROM edge_links`,
+		"ai_knowledge_drafts.content_enc":                                `SELECT content_enc FROM ai_knowledge_drafts`,
 		"ai_mask_maps.key_enc":                                           `SELECT key_enc FROM ai_mask_maps`,
 		"ai_mask_maps.map_enc":                                           `SELECT map_enc FROM ai_mask_maps`,
 		"integrations.credentials_encrypted":                             `SELECT credentials_encrypted FROM integrations`,
@@ -239,6 +272,7 @@ func readAll(t *testing.T, db *sql.DB, key string) map[string]string {
 		"settings.value_json.secret_key":                                 `SELECT value_json->>'secret_key' FROM settings WHERE key = 'storage_config'`,
 		"platform_settings.value.password_encrypted":                     `SELECT value->>'password_encrypted' FROM platform_settings WHERE key = 'email.smtp'`,
 		"platform_settings.value.key_encrypted":                          `SELECT value->>'key_encrypted' FROM platform_settings WHERE key = 'ai.platform'`,
+		"platform_settings.value.headers_encrypted":                      `SELECT value->>'headers_encrypted' FROM platform_settings WHERE key = 'ai.platform'`,
 		"platform_settings.value.secret_encrypted@captcha.turnstile":     `SELECT value->>'secret_encrypted' FROM platform_settings WHERE key = 'captcha.turnstile'`,
 		"platform_settings.value.url_encrypted@alerts.webhook":           `SELECT value->>'url_encrypted' FROM platform_settings WHERE key = 'alerts.webhook'`,
 		"platform_settings.value.secret_encrypted@alerts.webhook":        `SELECT value->>'secret_encrypted' FROM platform_settings WHERE key = 'alerts.webhook'`,
@@ -246,7 +280,13 @@ func readAll(t *testing.T, db *sql.DB, key string) map[string]string {
 		"platform_settings.value.google.secret_encrypted":                `SELECT value->'google'->>'secret_encrypted' FROM platform_settings WHERE key = 'auth.social_login'`,
 		"platform_settings.value.github.secret_encrypted":                `SELECT value->'github'->>'secret_encrypted' FROM platform_settings WHERE key = 'auth.social_login'`,
 		"platform_settings.value.microsoft.secret_encrypted":             `SELECT value->'microsoft'->>'secret_encrypted' FROM platform_settings WHERE key = 'auth.social_login'`,
+		"content_sources.credential_encrypted":                           `SELECT credential_encrypted FROM content_sources WHERE tenant_id IS NOT NULL`,
+		"sso_pending_changes.secret_encrypted":                           `SELECT secret_encrypted FROM sso_pending_changes`,
+		"proxy_endpoints.credentials_encrypted":                          `SELECT credentials_encrypted FROM proxy_endpoints`,
+		"bounty_programs.sync_token_encrypted":                           `SELECT sync_token_encrypted FROM bounty_programs`,
+		"durable_jobs.payload@invitation_email":                          `SELECT payload FROM durable_jobs WHERE kind = 'invitation_email'`,
 		"exposure_events.details.secret_value_enc":                       `SELECT details->>'secret_value_enc' FROM exposure_events`,
+		"exposure_events.details.extra_enc":                              `SELECT details->>'extra_enc' FROM exposure_events`,
 	} {
 		out[loc] = dec(one(q))
 	}
@@ -521,5 +561,45 @@ func TestRekey_SweepReportsUnreadableTables(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("hidden.t not reported: %v", got)
+	}
+}
+
+// A column that is named as holding a value sealed with the application key
+// is in the registry. A new one fails here, not on the day of a rotation.
+func TestRegistryCoversEveryEncryptedColumn(t *testing.T) {
+	db := freshDB(t)
+	covered := map[string]bool{}
+	for _, loc := range registry {
+		if c, ok := loc.(textCol); ok {
+			covered[c.table+"."+c.col] = true
+		}
+	}
+	rows, err := db.QueryContext(context.Background(), `SELECT c.table_name || '.' || c.column_name
+		FROM information_schema.columns c
+		JOIN information_schema.tables t ON t.table_schema = c.table_schema AND t.table_name = c.table_name
+		WHERE c.table_schema = 'public' AND t.table_type = 'BASE TABLE'
+		  AND c.data_type IN ('text', 'character varying', 'bytea')
+		  AND c.column_name ~ '(_encrypted|_enc|^ciphertext)$'
+		ORDER BY 1`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	found := 0
+	for rows.Next() {
+		var col string
+		if err := rows.Scan(&col); err != nil {
+			t.Fatal(err)
+		}
+		found++
+		if !covered[col] {
+			t.Errorf("%s holds an encrypted value but is not in the rekey registry: a rotation of the key is refused", col)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if found < 15 {
+		t.Fatalf("found %d encrypted columns, expected at least 15: the search is broken", found)
 	}
 }

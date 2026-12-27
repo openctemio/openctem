@@ -38,7 +38,7 @@ export function MaturityTrendCard({
   return (
     <Card className={cn(className)}>
       <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-base">
+        <CardTitle className="flex items-center gap-2">
           <TrendingUp className="text-muted-foreground h-4 w-4" />
           {t('insights.maturity.trends.title', 'Metric trends')}
         </CardTitle>

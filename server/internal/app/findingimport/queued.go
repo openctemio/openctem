@@ -619,6 +619,12 @@ func DataScopeResolver(ds *datascope.Enforcer) ScopeResolver {
 		if ds == nil {
 			return nil, nil, errors.New("no data scope enforcer")
 		}
+		if uid, err := shared.IDFromString(c.UserID); err == nil {
+			// The upload was accepted earlier; its person may be gone since.
+			if err := ds.AssertMayAct(ctx, tenantID, uid); err != nil {
+				return nil, nil, err
+			}
+		}
 		scope, err := ds.ResolveForStrict(ctx, tenantID, datascope.Caller{UserID: c.UserID, IsAdmin: c.IsAdmin,
 			IsOwner: c.IsOwner, APIKey: c.APIKey})
 		if err != nil {

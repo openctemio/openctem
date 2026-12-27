@@ -138,10 +138,21 @@ type Pairing struct {
 	// started with: the request has the token's tenant from the start.
 	EnrollmentTokenID *shared.ID
 
+	// Replaces is the open request a repeated start with the same token and
+	// key closed (set by the start only, nil otherwise); Repeats counts the
+	// repeats of this request so far.
+	Replaces *shared.ID
+	Repeats  int
+
 	// LastRefusal is the last refused attempt of a sensor on this request's
 	// code (an open expectation), or nil.
 	LastRefusal *PairingRefusal
 }
+
+// MaxStartRepeats is how often a sensor may repeat its start with the same
+// enrollment token while its request is open (each repeat replaces the
+// request; the end never moves).
+const MaxStartRepeats = 10
 
 // Why a sensor's attempt on an open pairing code was refused (shown on the
 // console's waiting step).
@@ -280,9 +291,13 @@ type PairingRepository interface {
 	// CreateInstanceToken stores a new instance enrollment token (its hash).
 	CreateInstanceToken(ctx context.Context, t *InstanceEnrollmentToken) error
 	// StartWithInstanceTokenUnscoped spends the unused, unexpired token with
-	// this hash and inserts p bound to it, in one transaction; false (and
-	// nothing written) when no such token exists.
-	StartWithInstanceTokenUnscoped(ctx context.Context, tokenHash string, p *Pairing, now time.Time) (*InstanceEnrollmentToken, bool, error)
+	// this hash and inserts p bound to it, in one transaction. A repeat (the
+	// key that used the token, while its request is open and no sensor was
+	// created) replaces that request instead: same end, at most
+	// MaxStartRepeats times. It returns the token (nil when unknown) and why
+	// it was refused (EnrollmentOK when p was stored); a refusal writes
+	// nothing.
+	StartWithInstanceTokenUnscoped(ctx context.Context, tokenHash string, p *Pairing, now time.Time) (*InstanceEnrollmentToken, EnrollmentRefusal, error)
 	// GetInstanceTokenUnscoped returns a token by id.
 	GetInstanceTokenUnscoped(ctx context.Context, id shared.ID) (*InstanceEnrollmentToken, error)
 	// ApproveInstanceUnscoped approves a revealed request bound to an

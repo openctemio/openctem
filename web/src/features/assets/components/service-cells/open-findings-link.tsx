@@ -6,6 +6,7 @@ import { FINDINGS_OPEN_STATUSES } from '@/features/findings/lib/list-defaults'
 import { INFORMATIONAL_PARAM } from '@/features/findings/lib/quick-views'
 import { STATUS_TONE_TEXT } from '@/lib/status-colors'
 import { formatNumber } from '@/lib/app-locale'
+import { OUT_OF_SCOPE_PARAM } from '@/features/shared/lib/out-of-scope'
 
 /**
  * The one way the console shows how many findings an asset has (research/271):
@@ -17,13 +18,15 @@ import { formatNumber } from '@/lib/app-locale'
  * severity. The link filters the Findings list on the same statuses (the list
  * also leaves branch-only findings out by default) and keeps informational
  * findings in, which the open list hides by default, so the list it opens
- * shows the same number.
+ * shows the same number. An out-of-scope asset's findings are left out of the
+ * list by default, so its link asks for them.
  */
-export function assetFindingsHref(assetId: string): string {
+export function assetFindingsHref(assetId: string, assetOutOfScope = false): string {
   const q = new URLSearchParams({
     asset_id: assetId,
     status: FINDINGS_OPEN_STATUSES.join(','),
     [INFORMATIONAL_PARAM]: 'true',
+    ...(assetOutOfScope && { [OUT_OF_SCOPE_PARAM]: 'include' }),
   })
   return `/findings?${q.toString()}`
 }

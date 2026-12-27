@@ -44,7 +44,8 @@ const (
 	maxToolRows      = 8
 	maxCampaignRows  = 5
 	readyToCloseHref = "/findings/ready-to-close"
-	campaignsHref    = "/remediation/campaigns"
+	campaignsHref    = "/campaigns"
+	fixCampaignsHref = "/campaigns?kind=fix"
 )
 
 // closureQuality counts the window's fixes by a person and by the platform,
@@ -83,7 +84,7 @@ func (s *Service) closureQuality(ctx context.Context, v *WidgetValue, win Window
 	}
 	v.Category = out
 	if cur.ByPerson+cur.Automatic > 0 {
-		v.Drill = drillStatus("resolved", &win.from)
+		v.Drill = drillFixed(win.from)
 	}
 	return nil
 }
@@ -93,7 +94,7 @@ func (s *Service) closureQuality(ctx context.Context, v *WidgetValue, win Window
 // ("true"), informational included as the counts include them.
 func fixedHref(since, byPlatform string) string {
 	q := url.Values{}
-	q.Set("status", "resolved")
+	q.Set("state", "fixed")
 	q.Set("resolved_at_gte", since)
 	q.Set("resolved_by_null", byPlatform)
 	q.Set("informational", "true")
@@ -165,7 +166,7 @@ func (s *Service) campaignProgress(ctx context.Context, v *WidgetValue, scope da
 		})
 	}
 	v.Category = out
-	v.Drill = campaignsHref
+	v.Drill = fixCampaignsHref
 	return nil
 }
 

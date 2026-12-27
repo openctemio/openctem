@@ -30,6 +30,9 @@ type ExcludedTarget struct {
 	Rules            []scopedom.RuleRef `json:"rules,omitempty"`
 	RemovedAddresses uint64             `json:"removed_addresses,omitempty"`
 	Cut              bool               `json:"cut,omitempty"`
+	// WebOnly: a workflow's target that only its web tools leave out. It is
+	// not in the run's count of excluded targets.
+	WebOnly bool `json:"web_only,omitempty"`
 }
 
 // ExclusionExplainer names the exclusions matching targets (*scope.Service).
@@ -60,6 +63,9 @@ func (s *Service) ExplainExcluded(ctx context.Context, tenantID shared.ID, d *Di
 		}
 		out = append(out, ExcludedTarget{Target: sp.Target, Cut: true, RemovedAddresses: sp.Removed})
 	}
+	for i := range out {
+		out[i].Rules = d.Derived[out[i].Target]
+	}
 	ex, ok := s.scopeExclusions.(ExclusionExplainer)
 	if !ok || len(out) == 0 {
 		return out
@@ -76,7 +82,7 @@ func (s *Service) ExplainExcluded(ctx context.Context, tenantID shared.ID, d *Di
 		return out
 	}
 	for i := range out {
-		out[i].Rules = rules[out[i].Target]
+		out[i].Rules = append(rules[out[i].Target], out[i].Rules...)
 	}
 	return out
 }

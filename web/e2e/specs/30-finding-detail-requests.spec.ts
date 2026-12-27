@@ -1,4 +1,5 @@
 import { test, expect } from '../fixtures/authenticated-page'
+import { isFindingsList } from '../helpers/findings-list'
 
 /**
  * What a hard load of a finding page asks the API for.
@@ -22,7 +23,7 @@ type ListedFinding = { id: string; tool_name?: string; source?: string }
 
 test.describe('Finding detail requests', { tag: ['@findings'] }, () => {
   test('one read per resource, and no connector list for other tools', async ({ page }) => {
-    const listed = page.waitForResponse((r) => /\/api\/v1\/findings\?/.test(r.url()) && r.ok(), {
+    const listed = page.waitForResponse((r) => isFindingsList(r.url()) && r.ok(), {
       timeout: 60_000,
     })
     await page.goto('/findings')

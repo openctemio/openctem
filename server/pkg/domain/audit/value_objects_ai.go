@@ -31,6 +31,10 @@ const (
 	ActionAIRealSecretsAllowed Action = "ai_settings.real_secrets_allowed"
 	// ActionAIRealDataStopped records either choice being turned off.
 	ActionAIRealDataStopped Action = "ai_settings.real_data_stopped"
+	// ActionAIEvidenceAllowed records an administrator letting one AI
+	// connection get what scanners recorded; ActionAIEvidenceStopped its end.
+	ActionAIEvidenceAllowed Action = "ai_settings.evidence_allowed"
+	ActionAIEvidenceStopped Action = "ai_settings.evidence_stopped"
 )
 
 var _ = registerActions("ai_settings", map[Action]Severity{
@@ -42,6 +46,8 @@ var _ = registerActions("ai_settings", map[Action]Severity{
 	ActionAIRealDataAllowed:       SeverityCritical,
 	ActionAIRealSecretsAllowed:    SeverityCritical,
 	ActionAIRealDataStopped:       SeverityMedium,
+	ActionAIEvidenceAllowed:       SeverityCritical,
+	ActionAIEvidenceStopped:       SeverityMedium,
 	ActionAIAutoTriageUpdated:     SeverityMedium,
 })
 

@@ -13,6 +13,7 @@ import {
   type MetricStripItem,
   DataTable,
   DataTableColumnHeader,
+  CappedNotice,
   EmptyState,
 } from '@/features/shared'
 import { ValidationCoverageCard } from '@/features/validation/components/validation-coverage-card'
@@ -117,12 +118,12 @@ function FrameworkCard({ stats }: { stats: FrameworkStats }) {
         <CardDescription>{stats.framework}</CardDescription>
         {noneTested ? (
           // Nothing tested yet: say so in words, never a big dash as the headline.
-          <CardTitle className="text-base font-medium text-muted-foreground">
+          <CardTitle className="text-muted-foreground">
             {t('validation.controlTesting.notTestedYet', 'Not tested yet')}
           </CardTitle>
         ) : (
           <CardTitle
-            className="text-2xl font-semibold tabular-nums" // anatomy-ok: existing figure; only its text is translated
+            className="text-figure tabular-nums" // anatomy-ok: existing figure; only its text is translated
           >
             {t('validation.controlTesting.passing', '{pct}% passing', { pct: passRate })}
           </CardTitle>
@@ -400,7 +401,8 @@ function RecordResultDialog({
   onOpenChange: (open: boolean) => void
 }) {
   const { t } = useTranslation()
-  const [status, setStatus] = useState<string>('pass')
+  const [status, setStatus] = useState<string>('')
+  const [missingResult, setMissingResult] = useState<string | undefined>()
   const [evidence, setEvidence] = useState('')
   const [notes, setNotes] = useState('')
 
@@ -408,6 +410,10 @@ function RecordResultDialog({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
+    if (!status) {
+      setMissingResult(t('validation.controlTesting.resultRequired', 'Choose a result.'))
+      return
+    }
     try {
       await recordResult({ status, evidence, notes })
       toast.success(t('validation.controlTesting.recorded', 'Test result recorded'))
@@ -419,7 +425,8 @@ function RecordResultDialog({
       onOpenChange(false)
       setEvidence('')
       setNotes('')
-      setStatus('pass')
+      setStatus('')
+      setMissingResult(undefined)
     } catch (err) {
       toast.error(
         getErrorMessage(
@@ -449,9 +456,25 @@ function RecordResultDialog({
               <Label htmlFor="ct-result">
                 {t('validation.controlTesting.field.result', 'Result')}
               </Label>
-              <Select value={status} onValueChange={setStatus}>
-                <SelectTrigger id="ct-result" className="cursor-pointer">
-                  <SelectValue />
+              <Select
+                value={status}
+                onValueChange={(v) => {
+                  setStatus(v)
+                  setMissingResult(undefined)
+                }}
+              >
+                <SelectTrigger
+                  id="ct-result"
+                  className="cursor-pointer"
+                  aria-required
+                  {...fieldErrorProps('ct-result', missingResult).control}
+                >
+                  <SelectValue
+                    placeholder={t(
+                      'validation.controlTesting.resultPlaceholder',
+                      'Choose a result'
+                    )}
+                  />
                 </SelectTrigger>
                 <SelectContent>
                   {CONTROL_TEST_RESULTS.map((r) => (
@@ -461,6 +484,7 @@ function RecordResultDialog({
                   ))}
                 </SelectContent>
               </Select>
+              <FieldError {...fieldErrorProps('ct-result', missingResult).message} />
             </div>
 
             {ct.expected_result ? (
@@ -1014,7 +1038,7 @@ export default function ControlTestingPage() {
         {simulationEnabled && mitreCoverage.length > 0 && (
           <section className="space-y-3">
             <div>
-              <h2 className="text-base font-semibold">
+              <h2 className="text-section">
                 {t('validation.controlTesting.mitreTitle', 'MITRE ATT&CK coverage')}
               </h2>
               <p className="text-sm text-muted-foreground">
@@ -1032,11 +1056,15 @@ export default function ControlTestingPage() {
                 'Search techniques…'
               )}
             />
+            <CappedNotice
+              loaded={simulationsData?.data.length ?? 0}
+              total={simulationsData?.total ?? 0}
+            />
           </section>
         )}
 
         <section className="space-y-3">
-          <h2 className="text-base font-semibold">
+          <h2 className="text-section">
             {t('validation.controlTesting.controlsTitle', 'Security controls')}
           </h2>
           {controlTests.length === 0 && !testsError ? (
@@ -1058,6 +1086,7 @@ export default function ControlTestingPage() {
               searchPlaceholder={t('validation.controlTesting.searchControls', 'Search controls…')}
             />
           )}
+          <CappedNotice loaded={controlTests.length} total={testsData?.total ?? 0} />
         </section>
 
         <CreateControlTestDialog

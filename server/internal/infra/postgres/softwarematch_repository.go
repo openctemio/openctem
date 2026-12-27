@@ -630,12 +630,12 @@ func (r *SoftwareMatchRepository) CloseFindings(ctx context.Context, tenantID sh
 	var set, from string
 	switch kind {
 	case softwarematch.CloseVersionChanged:
-		set, from = `status = 'resolved', resolution = 'auto_fixed', closure_reason = 'fixed', verification = '`+softwarematchVerification+`', resolved_at = NOW()`, autoResolveFromSQL
+		set, from = `status = 'resolved', resolution = 'auto_fixed', closure_reason = 'fixed', verification = '`+softwarematchVerification+`', resolved_at = NOW()`, autoCloseableSQL("f")
 	case softwarematch.CloseNotObserved:
 		// Not seen lately is stale, not fixed: the status stays.
-		set, from = `observation_state = 'stale'`, staleFromSQL
+		set, from = `observation_state = 'stale'`, `f.status IN `+staleFromSQL
 	case softwarematch.CloseAdvisoryUpdated:
-		set, from = `status = 'false_positive', resolution = 'advisory_updated', closure_reason = 'detection_error', verification = '`+softwarematchVerification+`', resolved_at = NOW()`, vexFalsePositiveFromSQL
+		set, from = `status = 'false_positive', resolution = 'advisory_updated', closure_reason = 'detection_error', verification = '`+softwarematchVerification+`', resolved_at = NOW()`, autoCloseableSQL("f")
 	default:
 		return nil, fmt.Errorf("unknown close kind %q", kind)
 	}
@@ -648,7 +648,7 @@ func (r *SoftwareMatchRepository) CloseFindings(ctx context.Context, tenantID sh
 	}, `
 		UPDATE findings f SET `+set+`, updated_at = NOW()
 		WHERE f.tenant_id = $1 AND f.id = ANY($2::uuid[]) AND `+matcherOwnedSQL+`
-		  AND f.status IN `+from+`
+		  AND `+from+`
 		RETURNING f.id::text`, tenantID, ids)
 }
 

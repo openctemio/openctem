@@ -26,7 +26,7 @@ import (
 const maxDashboardCampaigns = 500
 
 // ClosureQuality implements dashboard.FactReader. The fixes are the findings
-// list's status=resolved with resolved_at_gte and resolved_by_null; a reopen
+// list's state=fixed with resolved_at_gte and resolved_by_null; a reopen
 // is its last_reopened_at_gte.
 func (r *DashboardWidgetRepository) ClosureQuality(ctx context.Context, scope dashboard.ReadScope, from, prevFrom time.Time) (dashboard.ClosureQualityCounts, error) {
 	var out dashboard.ClosureQualityCounts
@@ -34,7 +34,7 @@ func (r *DashboardWidgetRepository) ClosureQuality(ctx context.Context, scope da
 	prev := b.arg(prevFrom.UTC())
 	cur := b.arg(from.UTC())
 	fixed := func(lo, hi, person string) string {
-		c := "f.status = 'resolved' AND f.resolved_at >= " + lo + " AND f.resolved_by " + person
+		c := vulnerability.RemediatedSQL("f") + " AND f.resolved_at >= " + lo + " AND f.resolved_by " + person
 		if hi != "" {
 			c += " AND f.resolved_at < " + hi
 		}

@@ -37,6 +37,8 @@ export const summary = (over: Partial<EmergingThreatSummary> = {}): EmergingThre
   event_at: '2026-10-18T10:00:00Z',
   source_at: null,
   created_at: '2026-10-17T10:00:00Z',
+  closed_at: null,
+  state_reason: '',
   updated_at: '2026-10-18T10:00:00Z',
   ...over,
 })
@@ -88,7 +90,6 @@ export const detail = (over: Partial<EmergingThreatDetail> = {}): EmergingThreat
   cvss_score: 9.8,
   published_at: '2026-10-16T00:00:00Z',
   kev_date_added: '2026-10-18',
-  state_reason: '',
   state_note: '',
   state_changed_at: null,
   suppressed_until: null,

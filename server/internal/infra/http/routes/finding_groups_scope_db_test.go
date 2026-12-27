@@ -55,6 +55,7 @@ const (
 // gsHarness is the data-scope harness plus the rows the group dimensions need.
 type gsHarness struct {
 	*dsHarness
+	findings                     *handler.VulnerabilityHandler
 	ownerB                       shared.ID // owns asset B1
 	findingB2, findingP          shared.ID // FB2: B1 sharing A's component; FP: pentest on A1
 	cveA, cveB, cveB2, cveP      string
@@ -142,6 +143,7 @@ func newGroupScopeHarness(t *testing.T) *gsHarness {
 	viewSvc.SetAuditService(auditapp.NewAuditService(postgres.NewAuditRepository(db), log))
 	h.views = viewSvc
 	vulnHandler := handler.NewVulnerabilityHandler(vulnSvc, validator.New(), log)
+	h.findings = vulnHandler
 	intel := postgres.NewThreatIntelRepository(db)
 	vulnHandler.SetIntelFeeds(intel.EPSS(), intel.KEV())
 	vulnHandler.SetSavedViews(viewSvc)

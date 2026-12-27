@@ -3,6 +3,7 @@ import { test, expect } from '../fixtures/authenticated-page'
 import { loginAs } from '../helpers/auth'
 import { getE2EConfig } from '../helpers/env'
 import { axeRuleViolations } from '../helpers/axe'
+import { isFindingsList } from '../helpers/findings-list'
 
 /**
  * Landmarks and accessible names.
@@ -88,7 +89,7 @@ test.describe('Label in name', { tag: ['@shell', '@findings'] }, () => {
 
 test.describe('Finding properties markup', { tag: ['@findings'] }, () => {
   test('the properties are valid description lists', async ({ page }) => {
-    const res = page.waitForResponse((r) => /\/api\/v1\/findings\?/.test(r.url()) && r.ok(), {
+    const res = page.waitForResponse((r) => isFindingsList(r.url()) && r.ok(), {
       timeout: 60_000,
     })
     await page.goto('/findings')

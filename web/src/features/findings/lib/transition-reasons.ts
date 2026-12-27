@@ -18,6 +18,7 @@ const FALLBACK: Record<string, string> = {
   evidence_required:
     'Needs proof: a passing retest, or the checklist completed by another person. See Verification.',
   checklist_required: 'Needs proof: a passing retest or the completed checklist. See Verification.',
+  fix_claimer: 'You marked this fix applied. Someone else verifies it',
   not_found: 'Not found',
   not_in_lifecycle: "Not a move of your organization's lifecycle",
   same_sub_status: 'Already there',

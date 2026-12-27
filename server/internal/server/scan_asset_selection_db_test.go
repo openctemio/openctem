@@ -311,7 +311,14 @@ func TestScanSelection_Approval_DB(t *testing.T) {
 	digest := func(id string) (string, int, []string, string) {
 		t.Helper()
 		sid, _ := shared.IDFromString(id)
-		_, def, facts, err := h.services.Scan.GovernanceSubject(ctx, h.tenantA, sid)
+		sc, _, off, err := h.services.Scan.GovernanceSubject(ctx, h.tenantA, sid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if off.TargetCount != 0 {
+			t.Errorf("approvals are off, but %d targets were counted", off.TargetCount)
+		}
+		def, facts, err := h.services.Scan.GovernanceSubjectOf(ctx, sc)
 		if err != nil {
 			t.Fatal(err)
 		}

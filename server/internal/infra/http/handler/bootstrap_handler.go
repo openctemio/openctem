@@ -156,6 +156,11 @@ type BootstrapResponse struct {
 	// and admins only; the settings rail lists Usage & limits then). Absent
 	// otherwise.
 	LimitsApply bool `json:"limits_apply,omitempty"`
+	// WorkEmailNotice: personal email is off since an upgrade and nobody has
+	// decided yet, so this caller, who may decide, sees the shell's notice.
+	// Only the answer, never the setting; absent for everybody else and once
+	// decided. The setting is GET /organization/settings/work-email.
+	WorkEmailNotice bool `json:"work_email_notice,omitempty"`
 	// Pins is the GET /me/pins body (the sidebar's Pinned section, with its
 	// live counts), so the sidebar sends no request of its own per page.
 	Pins *NavPinsResponse `json:"pins,omitempty"`
@@ -228,6 +233,10 @@ type BootstrapSession struct {
 	// LimitsApply reports whether a limit or deny applies to the
 	// organization (entitlement.Service.Applies; no usage is counted).
 	LimitsApply func(ctx context.Context, tenantID shared.ID) (bool, error)
+	// WorkEmailNotice reports whether the organization's administrators still
+	// have to decide about personal email (workmail.Service.NoticeDue); nil
+	// when it is not wired.
+	WorkEmailNotice func(ctx context.Context, tenantID shared.ID) (bool, error)
 	// Pins is NavPinHandler.Response (the /me/pins body for the request's
 	// own caller, counts computed in the caller's data scope).
 	Pins func(r *http.Request) (*NavPinsResponse, error)
@@ -597,6 +606,21 @@ func (h *BootstrapHandler) addSession(r *http.Request, resp *BootstrapResponse, 
 			}
 			mu.Lock()
 			resp.LimitsApply = applies
+			mu.Unlock()
+		})
+	}
+	// The same gates as PUT /organization/settings/work-email, which is what
+	// the notice's buttons send. Nothing is read for anybody else.
+	if h.session.WorkEmailNotice != nil && middleware.IsAdmin(ctx) &&
+		middleware.HasPermission(ctx, permission.SettingsWrite.String()) {
+		run(func() {
+			due, err := h.session.WorkEmailNotice(ctx, tenantID)
+			if err != nil {
+				h.logger.Warn("bootstrap: personal email notice unavailable", "error", logger.SanitizeError(err))
+				return
+			}
+			mu.Lock()
+			resp.WorkEmailNotice = due
 			mu.Unlock()
 		})
 	}

@@ -10,6 +10,7 @@ import {
   AlertTriangle,
   Bug,
   ChevronRight,
+  CircleSlash,
   ExternalLink,
   FileWarning,
   Info,
@@ -25,14 +26,17 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { useTranslation } from '@/context/i18n-provider'
 import { DetailSheetFooter, EmptyState, ErrorState } from '@/features/shared'
+import { DetailCallout } from '@/features/shared/components/detail-sheet'
+import { seenAgainReason } from '@/features/shared/lib/out-of-scope'
 import { FindingStatusBadge } from '@/features/findings/components/finding-status-badge'
 import { SEVERITY_BADGE_SOFT, SEVERITY_TEXT_COLORS } from '@/lib/severity-colors'
 import { SEVERITY_LEVELS, normalizeSeverity } from '@/lib/severity'
 
 import type { Asset, AssetFinding } from '../types/asset.types'
+import { SeenAgainCallout } from './seen-again-callout'
 import { assetFindingsHref } from './service-cells/open-findings-link'
 import type { FindingStatus } from '@/features/findings/types'
-import { useFindingsApi } from '@/features/findings/api/use-findings-api'
+import { useFindingsApi, useFindingStatsApi } from '@/features/findings/api/use-findings-api'
 import type { ApiFinding } from '@/features/findings/api/finding-api.types'
 import { formatDate } from '@/lib/app-locale'
 
@@ -127,27 +131,42 @@ export function AssetFindings({
     isLoading,
     error,
     mutate,
-  } = useFindingsApi({ asset_id: assetId, state: 'open', page: 1, per_page: 50 })
+  } = useFindingsApi({
+    asset_id: assetId,
+    state: 'open',
+    // The asset's own page shows what it has, in scope or not.
+    out_of_scope: 'include',
+    page: 1,
+    per_page: 50,
+  })
+  const outOfScope = !!response?.data?.some((f) => f.asset_out_of_scope)
+  const seenAgain = seenAgainReason(response?.data?.[0]?.asset?.out_of_scope_kind)
 
   const findings = React.useMemo<TabFinding[]>(() => {
     if (!response?.data) return []
     return response.data.map(mapApiFinding)
   }, [response])
 
-  // The asset's own per-severity counts; the loaded page (50 rows) only
-  // stands in when the row carries none.
+  // The asset's own per-severity counts. When the row carries none, the server
+  // counts them once more findings exist than the page holds.
+  const uncounted = !assetSeverityCounts || Object.keys(assetSeverityCounts).length === 0
+  const { data: stats } = useFindingStatsApi(
+    { asset_id: assetId, state: 'open', out_of_scope: 'include' },
+    { enabled: uncounted && (response?.total ?? 0) > findings.length }
+  )
   const severityCounts = React.useMemo(() => {
     const counts = Object.fromEntries(SEVERITY_LEVELS.map((s) => [s, 0])) as Record<
       AssetFinding['severity'],
       number
     >
-    if (assetSeverityCounts && Object.keys(assetSeverityCounts).length > 0) {
-      for (const s of SEVERITY_LEVELS) counts[s] = assetSeverityCounts[s] ?? 0
-    } else {
+    const counted = uncounted ? stats?.open_by_severity : assetSeverityCounts
+    if (counted) {
+      for (const s of SEVERITY_LEVELS) counts[s] = counted[s] ?? 0
+    } else if ((response?.total ?? 0) <= findings.length) {
       for (const f of findings) counts[f.severity] += 1
     }
     return counts
-  }, [findings, assetSeverityCounts])
+  }, [findings, response?.total, assetSeverityCounts, uncounted, stats])
 
   if (isLoading) {
     return (
@@ -205,6 +224,23 @@ export function AssetFindings({
 
   return (
     <div className={cn('space-y-4', className)}>
+      {outOfScope && (
+        <DetailCallout
+          tone="info"
+          icon={CircleSlash}
+          title={t('assets.findings.outOfScopeTitle', 'Asset out of scope')}
+        >
+          {t('assets.findings.outOfScopeNote', 'Findings are kept, but not counted.')}
+        </DetailCallout>
+      )}
+      {seenAgain && (
+        <SeenAgainCallout
+          assetId={assetId}
+          assetName={response?.data?.[0]?.asset?.name}
+          reason={seenAgain}
+          onDone={() => void mutate()}
+        />
+      )}
       {/* Severity summary */}
       <div className="flex flex-wrap gap-2">
         {SEVERITY_LEVELS.filter((level) => severityCounts[level] > 0).map((level) => {
@@ -237,7 +273,10 @@ export function AssetFindings({
                 className="focus-visible:ring-ring flex items-start gap-3 py-3 transition-colors hover:bg-accent/50 focus-visible:ring-2 focus-visible:outline-none"
               >
                 <SeverityIcon
-                  className={cn('mt-0.5 h-4 w-4 shrink-0', SEVERITY_TEXT_COLORS[finding.severity])}
+                  className={cn(
+                    'mt-0.5 h-4 w-4 shrink-0',
+                    outOfScope ? 'text-muted-foreground' : SEVERITY_TEXT_COLORS[finding.severity]
+                  )}
                   aria-label={t(`severity.${finding.severity}`, finding.severity)}
                 />
                 <div className="min-w-0 flex-1">
@@ -296,7 +335,7 @@ export function AssetFindings({
       <DetailSheetFooter>
         <Button asChild variant="outline" className="w-full">
           {/* The same open set as the count, so the list it opens shows that number. */}
-          <Link href={assetFindingsHref(assetId)}>
+          <Link href={assetFindingsHref(assetId, outOfScope)}>
             <FileWarning className="me-2 h-4 w-4" />
             {t('assets.findings.viewOpen', 'View {count} open findings', {
               count: findingCount ?? response?.total ?? findings.length,

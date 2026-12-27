@@ -139,12 +139,28 @@ func NormalizeIdentifier(k IdentifierKind, value string) (string, bool) {
 		return v, true
 	case IdentifierIP:
 		ip := net.ParseIP(strings.Trim(v, "[]"))
-		if ip == nil || ip.IsLoopback() || ip.IsUnspecified() {
+		if ip == nil || !AddressIdentifiesMachine(ip.String()) {
 			return "", false
 		}
 		return ip.String(), true
 	}
 	return "", false
+}
+
+// carrierNAT is the range providers share between customers (RFC 6598).
+var carrierNAT = net.IPNet{IP: net.IPv4(100, 64, 0, 0).To4(), Mask: net.CIDRMask(10, 32)}
+
+// AddressIdentifiesMachine reports whether two assets with this address may
+// be the same machine. Addresses every machine has (loopback, link-local),
+// that name no machine (unspecified, multicast, broadcast) or that a provider
+// shares between customers (carrier NAT) do not count. Everything that matches
+// assets by address asks here; such an address is still stored and shown.
+// Private ranges count, those of container and hypervisor bridges included:
+// they can be a real network, and the range alone does not tell.
+func AddressIdentifiesMachine(addr string) bool {
+	ip := net.ParseIP(addr)
+	return ip != nil && !ip.IsLoopback() && !ip.IsUnspecified() && !ip.IsLinkLocalUnicast() &&
+		!ip.IsMulticast() && !ip.Equal(net.IPv4bcast) && !carrierNAT.Contains(ip)
 }
 
 // normalizeGUID returns a GUID as lower-case 8-4-4-4-12 hex. ok is false

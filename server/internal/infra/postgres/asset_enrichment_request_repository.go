@@ -159,6 +159,21 @@ func (r *AssetEnrichmentRequestRepository) Settle(ctx context.Context, tenantID 
 	return nil
 }
 
+// Reopen makes claimed requests that no run took pending again.
+func (r *AssetEnrichmentRequestRepository) Reopen(ctx context.Context, tenantID shared.ID, assetIDs []shared.ID) error {
+	ids := enrichmentIDStrings(assetIDs)
+	if len(ids) == 0 {
+		return nil
+	}
+	if _, err := r.db.ExecContext(ctx, `
+		UPDATE asset_enrichment_requests SET dispatched_at = NULL, outcome = ''
+		 WHERE tenant_id = $1 AND asset_id = ANY($2::uuid[]) AND outcome = 'claimed'`,
+		tenantID.String(), pq.Array(ids)); err != nil {
+		return fmt.Errorf("reopen enrichment requests: %w", err)
+	}
+	return nil
+}
+
 // Get returns the asset's request, nil when there is none.
 func (r *AssetEnrichmentRequestRepository) Get(ctx context.Context, tenantID, assetID shared.ID) (*assetfreshness.Request, error) {
 	var (

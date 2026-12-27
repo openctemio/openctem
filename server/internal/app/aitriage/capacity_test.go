@@ -1,9 +1,11 @@
 package aitriage
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -16,6 +18,7 @@ import (
 	aitriagedom "github.com/openctemio/openctem/server/pkg/domain/aitriage"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 // smallModel answers `size` questions at once and gives up on the rest, as a
@@ -27,27 +30,51 @@ type smallModel struct {
 	calls     atomic.Int64
 	// fail, when set, answers call n (from 0) with an error.
 	fail func(n int64) error
+	// breaksOn: a question with this text gets an error of the server each time.
+	breaksOn string
+	// hangs: no answer until the caller gives up.
+	hangs bool
+	// says is the answer; empty = an ordinary one.
+	says string
+	// costs is what an answer takes of the month; 0 = 2 tokens.
+	costs int
+	// ground answers the question of an AI check, and that of a press for evidence.
+	ground string
 }
 
 func (*smallModel) Name() string    { return "small" }
 func (*smallModel) Model() string   { return "small-1" }
 func (*smallModel) Validate() error { return nil }
-func (m *smallModel) Complete(context.Context, llm.CompletionRequest) (*llm.CompletionResponse, error) {
+func (m *smallModel) Complete(ctx context.Context, r llm.CompletionRequest) (*llm.CompletionResponse, error) {
 	n := m.now.Add(1)
 	defer m.now.Add(-1)
 	for top := m.most.Load(); n > top && !m.most.CompareAndSwap(top, n); top = m.most.Load() {
 	}
 	call := m.calls.Add(1) - 1
+	if m.hangs {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
 	time.Sleep(m.takes)
 	if n > m.size {
 		return nil, llm.ErrTimeout
+	}
+	if m.breaksOn != "" && strings.Contains(r.UserPrompt, m.breaksOn) {
+		return nil, llm.ErrUnavailable
 	}
 	if m.fail != nil {
 		if err := m.fail(call); err != nil {
 			return nil, err
 		}
 	}
-	return &llm.CompletionResponse{Content: validTriageJSON, PromptTokens: 1, CompletionTokens: 1, TotalTokens: 2}, nil
+	content := cmp.Or(m.says, validTriageJSON)
+	switch {
+	case m.ground != "" && asksForGround(r):
+		content = m.ground
+	case asksAgain(r):
+		content = agrees
+	}
+	return &llm.CompletionResponse{Content: content, PromptTokens: 1, CompletionTokens: 1, TotalTokens: cmp.Or(m.costs, 2)}, nil
 }
 
 // queue runs the attempts of a row as the job queue does: a waiting attempt
@@ -98,6 +125,29 @@ func TestCapacity_ThirtyPeopleOneSmallModel(t *testing.T) {
 	}
 	if model.most.Load() > 2 || model.calls.Load() != 30 {
 		t.Errorf("%d calls, %d at once", model.calls.Load(), model.most.Load())
+	}
+}
+
+// What a call costs is counted after it, so calls at the same time can pass the
+// month's limit. A run takes its place before it looks at the budget: they pass it
+// by one call per place at most, however many wait and on however many replicas.
+func TestCapacity_TheMonthIsPassedByOneCallPerPlaceAtMost(t *testing.T) {
+	const places, month = 3, 100_000
+	h := newEgressHarness(t)
+	h.svc.SetBudgetService(NewBudgetService(&memBudget{limit: month, used: map[shared.ID]int64{}}, BudgetServiceConfig{Enabled: true}, logger.NewNop()))
+	model, store := &smallModel{size: places, takes: 3 * time.Millisecond, costs: month}, llm.NewMemoryPlaces()
+	h.svc.llmFactory = fakeFactory{p: llm.WithPlaces(model, store, "own:1", places)}
+	other := *h.svc
+	other.llmFactory = fakeFactory{p: llm.WithPlaces(model, store, "own:1", places)}
+	replicas := []*AITriageService{h.svc, &other}
+	var wg sync.WaitGroup
+	for i := range 40 {
+		row := h.pendingRow(t, h.finding(t, vulnerability.FindingSourceDAST, nil))
+		wg.Go(func() { _, _ = queue(replicas[i%2], h.tenantID, row) })
+	}
+	wg.Wait()
+	if n := model.calls.Load(); n < 1 || n > places {
+		t.Errorf("%d calls with a month for one, want at most %d", n, places)
 	}
 }
 
@@ -227,7 +277,9 @@ func TestCapacity_WithoutTheCountRunsWait(t *testing.T) {
 
 type shortHold struct{ llm.PlaceStore }
 
-func (shortHold) Down(context.Context, string, time.Duration) (time.Duration, error) { return 1, nil }
+func (shortHold) Down(context.Context, string, time.Duration, time.Duration) (time.Duration, error) {
+	return 1, nil
+}
 
 // A run that waits is not stuck, however long the queue is; after a day it ends
 // and says why. A run that started and stopped answering is stuck.
@@ -285,20 +337,38 @@ func (r *recoveryRepo) MarkStuckAsFailed(_ context.Context, _, id shared.ID, cod
 	return true, nil
 }
 
-// A row whose job is given up ends, unless somebody works on it or it is over.
-func TestGiveUp(t *testing.T) {
+// A triage that asks twice finishes at a model with one place: the second
+// question is asked from the place the run holds, and does not wait for it.
+func TestCapacity_TheSecondQuestionUsesTheSamePlace(t *testing.T) {
 	h := newEgressHarness(t)
+	h.svc.SetUseCases(fakeUseCases{set: autoApply()})
+	proposer := &countingProposer{}
+	h.svc.SetFalsePositiveProposer(proposer)
+	h.llm.resp, h.llm.second = fpTriageAs(vulnerability.SeverityMedium), `{"false_positive":true,"severity":"info"}`
+	store := llm.NewMemoryPlaces()
+	h.svc.llmFactory = fakeFactory{p: llm.WithPlaces(h.llm, store, "own:1", 1)}
 	f := h.finding(t, vulnerability.FindingSourceDAST, nil)
-	waiting, started := h.pendingRow(t, f), h.pendingRow(t, f)
-	require.NoError(t, started.MarkProcessing())
-	for _, r := range []*aitriagedom.TriageResult{waiting, started} {
-		require.NoError(t, h.svc.GiveUp(t.Context(), r.ID(), h.tenantID))
+	require.NoError(t, f.UpdateSeverity(vulnerability.SeverityMedium))
+	f.SetLocation("tests/fixtures/app.py", 7, 7, 0, 0) // the evidence of the verdict
+
+	row := h.pendingRow(t, f)
+	done := make(chan error, 1)
+	go func() {
+		ctx := aitriagedom.WithRetriesLeft(context.Background(), true)
+		done <- h.svc.ProcessTriage(ctx, row.ID(), h.tenantID, f.ID())
+	}()
+	select {
+	case err := <-done:
+		require.NoError(t, err)
+	case <-time.After(3 * time.Second):
+		t.Fatal("the second question waits for the place its own run holds")
 	}
-	require.Equal(t, FailInternal, waiting.ErrorMessage())
-	require.Equal(t, aitriagedom.TriageStatusFailed, waiting.Status())
-	require.Equal(t, aitriagedom.TriageStatusProcessing, started.Status())
-	require.NoError(t, h.svc.GiveUp(t.Context(), shared.NewID(), h.tenantID))
-	other := h.pendingRow(t, f)
-	require.NoError(t, h.svc.GiveUp(t.Context(), other.ID(), shared.NewID()), "another organization's row")
-	require.Equal(t, aitriagedom.TriageStatusPending, other.Status())
+	require.Equal(t, aitriagedom.TriageStatusCompleted, row.Status())
+	require.Equal(t, 2, h.llm.calls)
+	require.Equal(t, 1, proposer.n, "the second question was answered")
+
+	// The place is free again.
+	after, _, err := store.Enter(context.Background(), "own:1", "next", 1, true, time.Second)
+	require.NoError(t, err)
+	require.Zero(t, after)
 }

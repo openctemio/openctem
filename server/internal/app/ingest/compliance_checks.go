@@ -44,7 +44,7 @@ const complianceOutcomeKey = "compliance_outcome"
 // Source-extra keys a benchmark's identity and level are read from (the
 // Nessus importer's; other producers use the compliance block).
 var (
-	benchmarkNameKeys    = []string{"compliance-benchmark-name", "benchmark_name", "benchmark"}
+	benchmarkNameKeys    = compliancecheck.BenchmarkNameKeys
 	benchmarkVersionKeys = []string{"compliance-benchmark-version", "benchmark_version"}
 	benchmarkLevelKeys   = []string{"compliance-benchmark-profile", "benchmark_profile", "profile", "level"}
 )

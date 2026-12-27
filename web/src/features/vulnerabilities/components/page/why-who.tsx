@@ -36,9 +36,7 @@ export function WhyCard({
   return (
     <Card data-slot="why-card" className="min-w-0">
       <CardHeader className="pb-3">
-        <CardTitle className="text-base">
-          {t('vulnPage.why.title', 'Why: affected software')}
-        </CardTitle>
+        <CardTitle>{t('vulnPage.why.title', 'Why: affected software')}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
         {components.length === 0 ? (
@@ -82,7 +80,7 @@ export function WhyCard({
                     <TableCell className="font-mono text-xs text-success">
                       {c.recommended_fix || (
                         <span className="font-sans text-muted-foreground">
-                          {t('vulnPage.why.noFix', 'No fix known')}
+                          {t('vulnPage.why.noFix', 'Fix not known')}
                         </span>
                       )}
                     </TableCell>
@@ -127,7 +125,7 @@ export function WhyCard({
                       {u.no_fix_findings > 0 && (
                         <>
                           {' '}
-                          {t('vulnPage.why.noFixCount', '{count} more have no known fix', {
+                          {t('vulnPage.why.noFixCount', '{count} more with fix not known', {
                             count: u.no_fix_findings,
                           })}
                         </>
@@ -157,7 +155,7 @@ export function WhoCard({ exposure }: { exposure: CveExposure }) {
   return (
     <Card data-slot="who-card" className="min-w-0">
       <CardHeader className="pb-3">
-        <CardTitle className="text-base">{t('vulnPage.who.title', 'Who found it')}</CardTitle>
+        <CardTitle>{t('vulnPage.who.title', 'Who found it')}</CardTitle>
         <CardDescription>{t('vulnPage.who.hint', 'Source coverage')}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-2 text-sm">

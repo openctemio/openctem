@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import {
@@ -103,6 +103,31 @@ describe('CreateOrganizationDialog', () => {
     await fillOrg(user)
     await waitFor(() => expect(onCreated).toHaveBeenCalled())
     expect(screen.queryByTestId('setup-link')).toBeNull()
+  })
+
+  it('asks before Escape drops what was typed, and closes at once when nothing was', async () => {
+    const user = userEvent.setup()
+    render(<CreateOrganizationDialog onCreated={vi.fn()} />)
+    await user.click(screen.getByRole('button', { name: /new organization/i }))
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: /new organization/i }))
+    await user.type(screen.getByLabelText('Name'), 'Acme')
+    await user.keyboard('{Escape}')
+    const ask = await screen.findByRole('alertdialog')
+    expect(ask).toHaveTextContent('Discard your changes?')
+    await user.click(within(ask).getByRole('button', { name: 'Keep editing' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(screen.getByLabelText('Name')).toHaveValue('Acme')
+
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    await user.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Discard' })
+    )
+    await waitFor(() => expect(screen.queryByLabelText('Name')).toBeNull())
+    expect(createOrganization).not.toHaveBeenCalled()
   })
 })
 

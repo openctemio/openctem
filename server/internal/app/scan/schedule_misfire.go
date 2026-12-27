@@ -12,9 +12,9 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/openctemio/openctem/server/internal/app/outbox"
+	"github.com/openctemio/openctem/server/internal/metrics"
 	"github.com/openctemio/openctem/server/pkg/domain/integration"
 	"github.com/openctemio/openctem/server/pkg/domain/scan"
-	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -23,13 +23,6 @@ const (
 	logKeyScanID     = "scan_id"
 	misfireAggregate = "scan"
 )
-
-// misfireStore is the scan repository's misfire note (postgres.ScanRepository).
-// Both calls are tenant-scoped.
-type misfireStore interface {
-	RecordScheduleMisfire(ctx context.Context, tenantID, id shared.ID, missedAt time.Time, reason string) error
-	ClearScheduleMisfire(ctx context.Context, tenantID, id shared.ID) error
-}
 
 // ScheduleMissEvents hands the scan.schedule_missed event to the notification
 // outbox (*outbox.Service).
@@ -48,16 +41,22 @@ func misfireReason(sc *scan.Scan) string {
 	return scan.MissReasonPlatformUnavailable
 }
 
-// recordMisfire keeps the skipped occurrence on the scan and sends the event.
-// It runs once per missed occurrence: the caller won the next_run_at claim.
-// Failures are logged; the skip itself already happened.
-func (s *ScanScheduler) recordMisfire(ctx context.Context, sc *scan.Scan, occurrence time.Time, next *time.Time) {
-	reason := misfireReason(sc)
-	if m, ok := s.scanRepo.(misfireStore); ok {
-		if err := m.RecordScheduleMisfire(ctx, sc.TenantID, sc.ID, occurrence, reason); err != nil {
-			s.logger.Error("failed to record the schedule misfire", logKeyScanID, sc.ID.String(), "error", logger.SanitizeError(err))
-		}
+// missOccurrence skips an occurrence that was missed by more than one
+// interval: the schedule moves on and the scan keeps the missed time and its
+// reason, in one write that one replica wins. Then the event is sent; when
+// it cannot be, the note on the scan still says it.
+func (s *ScanScheduler) missOccurrence(ctx context.Context, sc *scan.Scan, c scan.ScheduleClaim, next *time.Time) {
+	ctx, cancel := settleContext(ctx)
+	defer cancel()
+	occurrence, reason := c.Occurrence, misfireReason(sc)
+	if !s.settled(sc)(s.store.MissOccurrence(ctx, c, next, reason)) {
+		return
 	}
+	metrics.ScanScheduleOutcomes.WithLabelValues("skipped_misfire").Inc()
+	s.logger.Info("scheduled run skipped: the occurrence was missed by more than one interval",
+		logKeyScanID, sc.ID.String(), "scheduled_for", occurrence, "next_run_at", next)
+	s.scanService.recordScheduledOutcome(ctx, sc,
+		"Scheduled run skipped: its time was missed by more than one interval (the platform was unavailable)", nil)
 	ev := s.scanService.misfireEvents
 	if ev == nil {
 		return
@@ -95,9 +94,7 @@ func (s *ScanScheduler) clearMisfire(ctx context.Context, sc *scan.Scan) {
 	if sc.LastMissedAt == nil {
 		return
 	}
-	if m, ok := s.scanRepo.(misfireStore); ok {
-		if err := m.ClearScheduleMisfire(ctx, sc.TenantID, sc.ID); err != nil {
-			s.logger.Warn("failed to clear the schedule misfire", logKeyScanID, sc.ID.String(), "error", logger.SanitizeError(err))
-		}
+	if err := s.store.ClearScheduleMisfire(ctx, sc.TenantID, sc.ID); err != nil {
+		s.logger.Warn("failed to clear the schedule misfire", logKeyScanID, sc.ID.String(), "error", logger.SanitizeError(err))
 	}
 }

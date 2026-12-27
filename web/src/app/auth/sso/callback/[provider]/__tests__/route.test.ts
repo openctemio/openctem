@@ -122,6 +122,33 @@ describe('organization SSO callback route handler', () => {
     expect(to).not.toContain('raw')
   })
 
+  it('says that the provider confirmed no new sign-in, and keeps the way back', async () => {
+    cookieJar.set('sso_org', 'acme')
+    cookieJar.set('sso_redirect', '/settings/team')
+    cookieJar.set('sso_reauth', '1')
+    handleSSOCallback.mockResolvedValue({ success: false, code: 'SSO_SIGN_IN_NOT_FRESH' })
+    const to = new URL(
+      await callback('google_workspace', 'code=c&state=s'),
+      'https://app.example.com'
+    )
+    expect(to.pathname).toBe('/login')
+    expect(Object.fromEntries(to.searchParams)).toEqual({
+      error: 'not_fresh',
+      org: 'acme',
+      reauth: '1',
+      redirect: '/settings/team',
+    })
+  })
+
+  it.each([
+    ['a provider error', 'okta', 'error=access_denied'],
+    ['missing params', 'okta', 'code=c'],
+  ])('signing in again stays on the sign-in page after %s', async (_label, provider, query) => {
+    cookieJar.set('sso_reauth', '1')
+    expect(await callback(provider, query)).toContain('reauth=1')
+    expect(deleted).toContain('sso_reauth')
+  })
+
   it.each([
     ['an unknown provider', 'github', 'code=c&state=s'],
     ['a provider error', 'okta', 'error=access_denied'],

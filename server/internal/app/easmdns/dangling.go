@@ -26,12 +26,19 @@ const (
 	// OutcomePrivateServer: the delegation could not be judged because a name
 	// server has a private address, which is never asked. Nothing concluded.
 	OutcomePrivateServer = "private_name_server"
+	// OutcomeInternalDomain: the name is not under a public domain, so it is
+	// not looked up through a platform sensor. Nothing concluded.
+	OutcomeInternalDomain = "internal_domain"
+	// OutcomeExcluded: the delegation could not be judged because the name or
+	// a name server is excluded from scope, so it is not asked directly.
+	// Nothing concluded.
+	OutcomeExcluded = "excluded"
 )
 
 // Undecided reports whether an outcome decides nothing: no exposure is raised
 // or resolved.
 func Undecided(outcome string) bool {
-	return outcome == OutcomeUnknown || outcome == OutcomePrivateServer
+	return outcome == OutcomeUnknown || outcome == OutcomePrivateServer || outcome == OutcomeInternalDomain || outcome == OutcomeExcluded
 }
 
 // Dangling is what the check found for one name. Zero value: nothing wrong.
@@ -100,6 +107,9 @@ func checkDangling(ctx context.Context, q Querier, name string) (Dangling, error
 		// exactly like this. Ask the authoritative servers, if we can.
 		if aq, ok := q.(AuthQuerier); ok {
 			if d, found := checkLame(ctx, q, aq, name); found {
+				if d.Outcome == OutcomeUnknown {
+					return d, errors.New(d.Reason)
+				}
 				return d, nil
 			}
 		}

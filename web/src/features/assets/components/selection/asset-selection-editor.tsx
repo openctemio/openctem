@@ -25,6 +25,7 @@ import {
   draftToSelection,
   EMPTY_SELECTION_DRAFT,
   EXCEPT_FIELDS,
+  hasHiddenCondition,
   isSelectionDomain,
   isSelectionRange,
   SELECTION_FIELDS,
@@ -51,7 +52,13 @@ export function AssetSelectionEditor({ value, onChange }: AssetSelectionEditorPr
   if (!draft) {
     return (
       <div className="space-y-3" data-testid="selection-other-shape">
-        <p className="text-sm">{t('assets.selection.otherShapeHelp')}</p>
+        <p className="text-sm">
+          {t(
+            hasHiddenCondition(value)
+              ? 'assets.selection.hiddenHelp'
+              : 'assets.selection.otherShapeHelp'
+          )}
+        </p>
         <SelectionMatches selection={value} />
         <Button
           type="button"

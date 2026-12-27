@@ -76,7 +76,8 @@ pending rows past the 60 s debounce:
    `scan.Service.StartEnrichment`: targets validated one by one (an invalid
    or out-of-act-scope name is dropped and counted, never fails the batch),
    an ad-hoc scan named "Automatic enrichment" tagged `auto-enrichment`,
-   intensity passive, triggered by the system actor.
+   intensity passive, triggered by the system actor. When the addresses of
+   excluded names cannot be read, the rows are pending again for the next tick.
 
 Profiles (system workflows, migration `asset_enrichment_profiles`):
 

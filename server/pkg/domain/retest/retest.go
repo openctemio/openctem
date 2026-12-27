@@ -94,8 +94,12 @@ const (
 	// ReasonSeenAfterCheck: a scan sighted the finding after the check ran,
 	// so the check's no-match cannot show it fixed.
 	ReasonSeenAfterCheck ReasonCode = "seen_after_check"
-	ReasonNoResult       ReasonCode = "no_result"
-	ReasonError          ReasonCode = "error"
+	// ReasonNetworkPath: an automatic retest of an internal target took
+	// another network path than the scan that last saw the finding, or the
+	// path of one of them is not known.
+	ReasonNetworkPath ReasonCode = "network_path"
+	ReasonNoResult    ReasonCode = "no_result"
+	ReasonError       ReasonCode = "error"
 	// ReasonTemplateNotFound: the sensor's template set does not hold the
 	// finding's template.
 	ReasonTemplateNotFound ReasonCode = "template_not_found"
@@ -466,9 +470,12 @@ type SettleDecision struct {
 
 // SettleInput completes one retest.
 type SettleInput struct {
-	TenantID   shared.ID
-	RetestID   shared.ID
-	FindingID  shared.ID
+	TenantID  shared.ID
+	RetestID  shared.ID
+	FindingID shared.ID
+	// Trigger is who asked for the check: one nobody asked for does not close
+	// a finding a person keeps open.
+	Trigger    Trigger
 	Outcome    Outcome
 	ReasonCode ReasonCode
 	Reason     string

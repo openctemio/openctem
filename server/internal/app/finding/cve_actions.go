@@ -114,7 +114,7 @@ func (s *VulnerabilityService) OpenFindingIDsOfCVEs(ctx context.Context, c Filte
 	if err != nil {
 		return nil, 0, err
 	}
-	where, err := filterspec.Compile(vulnerability.WithBranchOnlyDefault(spec), vulnerability.FindingFields, actor)
+	where, err := filterspec.Compile(vulnerability.WithFindingDefaults(spec), vulnerability.FindingFields, actor)
 	if err != nil {
 		return nil, 0, err
 	}

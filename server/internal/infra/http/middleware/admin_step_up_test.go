@@ -76,8 +76,63 @@ func TestRequireAdminStepUp(t *testing.T) {
 	}
 }
 
+// The refusal says when a confirmation covers this action only, so the dialog
+// does not promise five minutes. Elevation opens the window and says nothing.
+func TestAdminStepUpRefusal_SaysWhenItAsksEveryTime(t *testing.T) {
+	now := time.Now()
+	a := admin.Reconstitute(shared.NewID(), "root@example.com", "Root", admin.AdminRoleSuperAdmin, true,
+		nil, nil, "", 0, nil, nil, "", now, nil, now)
+	for _, cause := range []error{admin.ErrStepUpRequired, admin.ErrInvalidMFACode, admin.ErrWebAuthnRequired} {
+		for _, tc := range []struct {
+			name string
+			mw   func(AdminStepUpConfirmer, string) func(http.Handler) http.Handler
+			want bool
+		}{
+			{"window", RequireAdminStepUp, false},
+			{"fresh", RequireAdminFreshStepUp, true},
+			{"elevation", RequireAdminFreshStepUpOpensWindow, false},
+		} {
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", nil)
+			req = req.WithContext(withAdmin(req.Context(), a, AdminAuthMethodSession))
+			rec := httptest.NewRecorder()
+			tc.mw(refuse(cause), "x")(http.NotFoundHandler()).ServeHTTP(rec, req)
+			if got := strings.Contains(rec.Body.String(), `"every_time":true`); got != tc.want {
+				t.Errorf("%s, %v: every_time %v, want %v: %s", tc.name, cause, got, tc.want, rec.Body)
+			}
+		}
+	}
+}
+
 func refuse(err error) AdminStepUpConfirmer {
 	return AdminStepUpFunc(func(context.Context, *admin.AdminUser, *admin.Session, string, string, AdminStepUpClient) error {
 		return err
 	})
+}
+
+// The refusal of an action that asks for its own fresh proof names the action,
+// so the console can ask the security key for exactly that one. An ordinary
+// action does not: its confirmation opens the step-up window.
+func TestRequireAdminFreshStepUp_RefusalNamesTheAction(t *testing.T) {
+	now := time.Now()
+	a := admin.Reconstitute(shared.NewID(), "root@example.com", "Root", admin.AdminRoleSuperAdmin, true,
+		nil, nil, "", 0, nil, nil, "", now, nil, now)
+	gates := map[string]struct {
+		gate func(AdminStepUpConfirmer, string) func(http.Handler) http.Handler
+		want bool
+	}{
+		"ordinary":  {RequireAdminStepUp, false},
+		"fresh":     {RequireAdminFreshStepUp, true},
+		"elevation": {RequireAdminFreshStepUpOpensWindow, true},
+	}
+	for name, g := range gates {
+		for _, cause := range []error{admin.ErrStepUpRequired, admin.ErrInvalidMFACode, admin.ErrWebAuthnRequired} {
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/admin/x", nil)
+			req = req.WithContext(withAdmin(req.Context(), a, AdminAuthMethodSession))
+			rec := httptest.NewRecorder()
+			g.gate(refuse(cause), "webauthn.register")(http.NotFoundHandler()).ServeHTTP(rec, req)
+			if got := strings.Contains(rec.Body.String(), `"action":"webauthn.register"`); got != g.want {
+				t.Errorf("%s, %v: names the action %v, want %v: %s", name, cause, got, g.want, rec.Body.String())
+			}
+		}
+	}
 }

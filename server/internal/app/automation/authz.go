@@ -34,7 +34,7 @@ import (
 // may not run the step (gone, lost the permission, subject out of scope).
 const ErrCodeRunNotAuthorized = "AUTOMATION_RUN_NOT_AUTHORIZED"
 
-// NodePermission returns the permission a member needs to build a node with
+// NodePermission returns the (first) permission a member needs to build a node with
 // this config, and that the run's principal needs when the node runs. It
 // mirrors the direct API route for the same change: update_status needs
 // FindingsWrite like PATCH /findings/{id}/status, trigger_scan needs
@@ -62,6 +62,20 @@ func NodePermission(c automationdom.NodeConfig) (permission.Permission, bool) {
 		return permission.IntegrationsRead, true
 	}
 	return "", false
+}
+
+// NodePermissions returns every permission a member needs to build a node with this
+// config, and that the run's principal needs when it runs. The AI step needs the
+// right to change the finding and the right to ask the AI, like a person who asks.
+func NodePermissions(c automationdom.NodeConfig) []permission.Permission {
+	p, required := NodePermission(c)
+	switch {
+	case !required:
+		return nil
+	case c.ActionType == automationdom.ActionTypeTriggerAITriage:
+		return []permission.Permission{p, permission.AITriageTrigger}
+	}
+	return []permission.Permission{p}
 }
 
 // StepAuthorization is one check before a step runs.
@@ -114,6 +128,9 @@ type PermissionReader interface {
 // ScopeChecker answers data-scope questions for a user outside a request.
 type ScopeChecker interface {
 	AssertFindingForUser(ctx context.Context, tenantID, userID, findingID shared.ID) error
+	// AssertFindingCampaignForUser refuses a pentest finding of a campaign
+	// the user is not a member of (administrators excepted).
+	AssertFindingCampaignForUser(ctx context.Context, tenantID, userID, findingID shared.ID) error
 	ForUser(ctx context.Context, tenantID, userID shared.ID) (*shared.DataScope, error)
 	Filter(ctx context.Context, scope *shared.DataScope, assetIDs []shared.ID) (func(shared.ID) bool, error)
 }
@@ -145,14 +162,14 @@ func (a *PrincipalAuthorizer) AuthorizeStep(ctx context.Context, req StepAuthori
 		return ctx, errNotAuthorized(shared.ErrForbidden, "automation run authorization is not configured")
 	}
 	if req.PrincipalID.IsZero() {
-		return ctx, errNotAuthorized(shared.ErrForbidden, "the automation has no owner to act as; save it again to become its owner")
+		return ctx, errNotAuthorized(&StandingError{Reason: StandingNoOwner}, "the automation has no owner to act as; save it again to become its owner")
 	}
 	active, err := a.members.IsActiveTenantMember(ctx, req.TenantID, req.PrincipalID)
 	if err != nil {
 		return ctx, fmt.Errorf("check the run's principal: %w", err)
 	}
 	if !active {
-		return ctx, errNotAuthorized(shared.ErrForbidden, "the person this run acts as is no longer an active member")
+		return ctx, errNotAuthorized(&StandingError{Reason: StandingLeft}, "the person this run acts as is no longer an active member")
 	}
 	m, err := a.members.GetMembership(ctx, req.PrincipalID, req.TenantID)
 	if err != nil {
@@ -166,12 +183,15 @@ func (a *PrincipalAuthorizer) AuthorizeStep(ctx context.Context, req StepAuthori
 		}
 		p.Permissions = perms
 		if req.Permission != "" && !slices.Contains(perms, string(req.Permission)) {
-			return ctx, errNotAuthorized(shared.ErrForbidden,
+			return ctx, errNotAuthorized(&StandingError{Reason: StandingLacksPermission, Permission: req.Permission},
 				fmt.Sprintf("the person this run acts as does not hold '%s'", req.Permission))
 		}
 	}
 	for _, fid := range req.FindingIDs {
 		if err := a.scope.AssertFindingForUser(ctx, req.TenantID, req.PrincipalID, fid); err != nil {
+			return ctx, errSubjectNotFound
+		}
+		if err := a.scope.AssertFindingCampaignForUser(ctx, req.TenantID, req.PrincipalID, fid); err != nil {
 			return ctx, errSubjectNotFound
 		}
 	}

@@ -55,6 +55,20 @@ asset raised by its unit or service cannot escape a rule on high-criticality
 assets. Deleted assets are not targets. A lookup error fails the evaluation
 (the run is not started).
 
+The number of targets counts every direct target, and every asset reached
+through a group, a wildcard or a rule once, also when more than one of them
+reaches it. A wildcard itself counts as one.
+The inventory conditions read the asset a direct target names, looked up in its
+normalized form, and the asset of its host; the host is not counted again. A URL
+also reads the service it is on, and a host the URLs stored on it. An address
+range reads the address assets inside it and the network asset of that name, in
+one query on the address index; it counts as before. Above 10,000 address assets
+the criticality of the range is taken as critical.
+Known gap, planned: a network asset that a group or a rule reaches gives its own
+facts, not those of the addresses inside it.
+The targets are read once per run that asks for approval, and by the form's
+preview. With approvals Off they are not read at all.
+
 A scan that chooses its targets by tag or filter
 ([asset-selection.md](asset-selection.md)) is approved with that rule and the
 owner it is resolved as: changing either needs a new approval, another set of
@@ -130,10 +144,13 @@ sequenceDiagram
   participant T as scan.Service: triggerLoadedScan
   R->>API: POST /scans/{id}/approval (definition digest)
   API->>DB: supersede an older pending request, insert pending
-  API-->>A: notify eligible approvers (named users or roles)
+  API-->>A: notify eligible approvers who see every target (none: the owners)
   alt approver is the requester
     A->>API: approve
     API-->>A: refused (never one's own request)
+  else approver cannot see every target
+    A->>API: approve
+    API-->>A: 403 SCAN_APPROVAL_TARGETS_HIDDEN (they may reject)
   else eligible approver
     A->>API: POST /scan-approvals/{id}/approve
     API->>DB: record the approval, approved when enough
@@ -160,6 +177,16 @@ sequenceDiagram
 - Every request read is tenant-scoped (`repo.Get(tenant)` plus an equality
   check, `internal/app/scangov/requests.go`); eligibility is
   `ScanApprovalRequest.EligibleFor` (`pkg/domain/scangov/request.go`).
+- An approver sees every target of the request at the moment of approval
+  (`internal/app/scangov/sight.go`, `scan.Service.CallerSeesTargets`): the
+  targets as written, the members of its asset groups, and what its rule
+  matches for the person it runs as. Otherwise the answer is 403
+  `SCAN_APPROVAL_TARGETS_HIDDEN` and the request carries `approve_blocked:
+  targets_hidden`; rejecting stays open. The approvers a request lists and
+  counts, and the ones that keep an owner from approving alone, are those who
+  see every target. The notice goes to them; when there is none, the owners
+  are told to change the rule or give an approver access. A lookup that fails
+  refuses the approval.
 - Scan commands: `POST /commands` with type `scan` is not a run of a saved
   scan, so no approval covers it. While the mode in force is On or Strict it
   is refused with 409 `SCAN_APPROVAL_REQUIRED` and audited as denied

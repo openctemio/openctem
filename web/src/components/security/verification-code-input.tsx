@@ -220,9 +220,9 @@ export function VerificationCodeInput({
         mode === 'numeric'
           ? // Transparent, not hidden: password managers and autofill skip
             // invisible fields. The cells behind it show the value.
-            'absolute inset-0 h-full w-full cursor-text rounded-md border-0 bg-transparent text-base text-transparent caret-transparent outline-none selection:bg-transparent disabled:cursor-not-allowed'
+            'absolute inset-0 h-full w-full cursor-text rounded-md border-0 bg-transparent text-body text-transparent caret-transparent outline-none selection:bg-transparent disabled:cursor-not-allowed'
           : cn(
-              'border-input dark:bg-input/30 flex h-control-field max-md:h-control-touch w-full min-w-0 max-w-xs rounded-md border bg-transparent px-3 py-1 font-mono text-base tracking-wider shadow-xs outline-none transition-[color,box-shadow]',
+              'border-input dark:bg-input/30 flex h-control-field max-md:h-control-touch w-full min-w-0 max-w-xs rounded-md border bg-transparent px-3 py-1 font-mono text-body tracking-wider shadow-xs outline-none transition-[color,box-shadow]',
               'focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]',
               'aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40',
               'disabled:cursor-not-allowed disabled:opacity-50'
@@ -265,7 +265,7 @@ export function VerificationCodeInput({
                     data-slot="verification-code-cell"
                     data-active={isActive ? '' : undefined}
                     className={cn(
-                      'border-input dark:bg-input/30 relative flex h-10 w-9 items-center justify-center rounded-md border bg-transparent font-mono text-lg tabular-nums shadow-xs transition-[color,box-shadow] sm:h-11 sm:w-10',
+                      'border-input dark:bg-input/30 relative flex h-10 w-9 items-center justify-center rounded-md border bg-transparent font-mono text-section tabular-nums shadow-xs transition-[color,box-shadow] sm:h-11 sm:w-10',
                       isActive && 'border-ring ring-ring/50 ring-[3px]',
                       error && 'border-destructive',
                       error && isActive && 'ring-destructive/20 dark:ring-destructive/40'

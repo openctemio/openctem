@@ -58,6 +58,10 @@ func (fx *sevFixture) resolvedBy(t *testing.T, user shared.ID) shared.ID {
 func (fx *sevFixture) giveScope(t *testing.T, users ...shared.ID) {
 	t.Helper()
 	for _, u := range users {
+		if _, err := fx.db.ExecContext(context.Background(), `INSERT INTO tenant_members (user_id, tenant_id, role)
+			SELECT $1::uuid, $2::uuid, 'member' WHERE NOT EXISTS (SELECT 1 FROM tenant_members WHERE user_id = $1::uuid AND tenant_id = $2::uuid)`, u.String(), fx.tenant.String()); err != nil {
+			t.Fatalf("seed membership: %v", err)
+		}
 		if _, err := fx.db.ExecContext(context.Background(), `INSERT INTO user_accessible_assets (user_id, tenant_id, asset_id, ownership_type)
 			VALUES ($1, $2, $3, 'secondary') ON CONFLICT DO NOTHING`, u.String(), fx.tenant.String(), fx.asset.String()); err != nil {
 			t.Fatalf("seed scope row: %v", err)

@@ -47,6 +47,35 @@ func TestSign_LookupRules(t *testing.T) {
 			}
 		})
 	}
+	// DNS posture (check.dns_posture@1): one domain that is registered at a
+	// registry, and nothing the platform could use as a general resolver.
+	posture := func(targets ...string) []byte {
+		return lookup(func(m map[string]any) { m["tool"], m["targets"] = "dnsposture", targets })
+	}
+	for _, d := range []string{"example.com", "example.co.uk", "github.io"} {
+		if _, ref := s.Sign(posture(d)); ref != nil {
+			t.Errorf("posture of %s refused: %s", d, ref.detail)
+		}
+	}
+	for _, targets := range [][]string{{"co.uk"}, {"com"}, {"mail.example.com"}, {"me.github.io"}, {"192.0.2.1"}, {"*.example.com"},
+		{"Example.com"}, {"example.com."}, {"https://example.com"}, {"example.com", "example.net"}, {}} {
+		if env, ref := s.Sign(posture(targets...)); ref == nil {
+			t.Errorf("posture of %v signed: %s", targets, env)
+		}
+	}
+	// An internal zone is never asked through a shared sensor: its resolver is
+	// the operator's, not the organization's.
+	for _, d := range []string{"corp.lan", "ad.corp", "printer.home", "acme.intranet", "corp.internal"} {
+		if env, ref := s.Sign(posture(d)); ref == nil {
+			t.Errorf("posture of the internal zone %s signed: %s", d, env)
+		} else if ref.reason != ReasonLookupShape {
+			t.Errorf("%s: reason %s", d, ref.reason)
+		}
+	}
+
+	if _, ref := s.Sign(lookup(func(m map[string]any) { m["tool"] = "dnsposture"; delete(m, "sensor_scope") })); ref == nil {
+		t.Error("posture signed for an organization's sensor")
+	}
 	env, ref := s.Sign(lookup(nil))
 	if ref != nil {
 		t.Fatalf("a lookup within the rules was refused: %+v", ref)

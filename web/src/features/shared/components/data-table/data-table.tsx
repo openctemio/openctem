@@ -1252,6 +1252,9 @@ function AutoMobileCard<TData>({
               }
               className={cn(
                 'flex min-w-0 items-baseline gap-x-1.5',
+                // A state's baseline is its icon's edge, not its text: centre
+                // the label on it.
+                'has-[[data-slot=health-status]]:items-center',
                 // Shown: the value goes under its label when the two do not
                 // fit on one line, and then wraps across the field's width.
                 pick && 'flex-wrap',

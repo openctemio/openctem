@@ -16,8 +16,8 @@ import (
 
 // ExclusionMatcher tests values against one tenant's exclusions in effect
 // (approved, active, unexpired), loaded once. It uses the same matching as
-// scan dispatch (ExcludedTargets): a URL or host:port is also tested by its
-// host.
+// scan dispatch (ExcludedTargets), without the other names of an asset: a URL
+// or host:port is also tested by its host.
 type ExclusionMatcher struct {
 	s          *Service
 	exclusions []*scopedom.Exclusion

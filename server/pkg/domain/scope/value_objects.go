@@ -604,7 +604,7 @@ func MatchesExclusionPattern(exclusionType ExclusionType, pattern, value string)
 	case ExclusionTypeIPAddress, ExclusionTypeIPRange, ExclusionTypeCIDR:
 		return matchIPExclusion(pattern, value)
 	case ExclusionTypeURL:
-		return matchWildcard(pattern, value)
+		return matchURLExclusion(pattern, value)
 	case ExclusionTypeRepository:
 		return matchRepository(pattern, value)
 	case ExclusionTypePath:

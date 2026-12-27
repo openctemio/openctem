@@ -132,7 +132,7 @@ export function MaturityBreakdownCard({
   return (
     <Card className={cn(className)}>
       <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-base">
+        <CardTitle className="flex items-center gap-2">
           <Gauge className="text-muted-foreground h-4 w-4" />
           {t('insights.maturity.breakdown.title', 'CTEM program maturity')}
         </CardTitle>
@@ -154,10 +154,10 @@ export function MaturityBreakdownCard({
           {computable ? (
             <span className={cn('text-figure-lead tabular-nums', scoreTone(score))}>
               {score}
-              <span className="text-muted-foreground ms-1 text-base font-normal">/ 100</span>
+              <span className="text-muted-foreground ms-1 text-body font-normal">/ 100</span>
             </span>
           ) : (
-            <span className="text-muted-foreground text-base font-medium">
+            <span className="text-muted-foreground font-medium text-body">
               {t(
                 'insights.maturity.overallNotComputable',
                 'Cannot be computed yet: nothing in this cycle could be measured.'

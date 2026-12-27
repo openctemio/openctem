@@ -3,6 +3,7 @@
 import { ReportProblem } from '@/features/shared/components/report-problem'
 import { useEffect, useState } from 'react'
 import { devLog } from '@/lib/logger'
+import { isOldTabError, recoverFromError } from '@/lib/deployment-skew'
 import { reportRouteError } from '@/lib/error-reporting'
 import { useTranslation } from '@/context/i18n-provider'
 import Link from '@/components/link'
@@ -20,6 +21,7 @@ interface ErrorProps {
  * Check if error is an authentication error that should trigger redirect to login
  */
 function isAuthError(error: Error & { statusCode?: number; code?: string }): boolean {
+  if (isOldTabError(error)) return false
   // Check status code
   if (error.statusCode === 401 || error.statusCode === 403) {
     return true
@@ -52,11 +54,13 @@ function isAuthError(error: Error & { statusCode?: number; code?: string }): boo
 export default function AuthError({ error, reset }: ErrorProps) {
   const [isRedirecting, setIsRedirecting] = useState(false)
   const { t } = useTranslation()
+  const oldTab = isOldTabError(error)
 
   useEffect(() => {
     console.error('Auth error:', error)
     // An expired session is not a fault; anything else is counted.
     if (!isAuthError(error)) reportRouteError(error, '/auth')
+    void recoverFromError(error)
 
     // If it's an auth error, redirect to login
     if (isAuthError(error)) {
@@ -84,8 +88,19 @@ export default function AuthError({ error, reset }: ErrorProps) {
   return (
     <EntryCard>
       <EntryHeader
-        title={t('auth.error.title', 'Authentication error')}
-        description={t('auth.error.body', 'Something went wrong during authentication.')}
+        title={
+          oldTab
+            ? t('errors.routeError.title', 'This page could not be shown')
+            : t('auth.error.title', 'Authentication error')
+        }
+        description={
+          oldTab
+            ? t(
+                'errors.routeError.staleCode',
+                'This page was updated while it was open. Reload to get the new version.'
+              )
+            : t('auth.error.body', 'Something went wrong during authentication.')
+        }
       />
       {error.digest && (
         <p className="text-cap text-muted-foreground">
@@ -93,8 +108,8 @@ export default function AuthError({ error, reset }: ErrorProps) {
         </p>
       )}
       <EntryActions>
-        <Button variant="signal" onClick={reset}>
-          {t('auth.error.tryAgain', 'Try again')}
+        <Button variant="signal" onClick={oldTab ? () => window.location.reload() : reset}>
+          {oldTab ? t('errors.routeError.reload', 'Reload') : t('auth.error.tryAgain', 'Try again')}
         </Button>
         <Button variant="outline" asChild>
           <Link href="/login">{t('auth.error.backToSignIn', 'Back to sign in')}</Link>

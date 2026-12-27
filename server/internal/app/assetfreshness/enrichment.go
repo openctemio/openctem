@@ -2,11 +2,13 @@ package assetfreshness
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/scan"
+	"github.com/openctemio/openctem/server/internal/app/scope"
 	"github.com/openctemio/openctem/server/internal/metrics"
 	assetdom "github.com/openctemio/openctem/server/pkg/domain/asset"
 	freshdom "github.com/openctemio/openctem/server/pkg/domain/assetfreshness"
@@ -225,6 +227,18 @@ func (e *Enricher) dispatch(ctx context.Context, tenantID shared.ID, g *profileB
 		all = append(all, ids...)
 	}
 	res, err := e.starter.StartEnrichment(ctx, scan.EnrichmentInput{TenantID: tenantID, WorkflowID: g.profile.WorkflowID, Targets: g.names})
+	if errors.Is(err, scope.ErrDerivedUnavailable) {
+		// What the exclusions leave out could not be read: the requests are
+		// pending again for the next tick.
+		metrics.AssetEnrichmentSkippedTotal.WithLabelValues("scope_check").Add(float64(len(all)))
+		e.logger.Warn("enrichment waits for its scope check", "tenant_id", tenantID.String(), "profile", g.profile.Key,
+			"targets", len(g.names), "error", logger.SanitizeError(err))
+		if err := e.requests.Reopen(ctx, tenantID, all); err != nil {
+			e.logger.Warn("enrichment requests not reopened", "tenant_id", tenantID.String(), "assets", len(all),
+				"error", logger.SanitizeError(err))
+		}
+		return
+	}
 	if err != nil {
 		metrics.AssetEnrichmentSkippedTotal.WithLabelValues("failed").Add(float64(len(all)))
 		e.logger.Warn("enrichment run not started", "tenant_id", tenantID.String(), "profile", g.profile.Key,

@@ -70,7 +70,8 @@ export function reportError(error: Error | unknown, context?: ErrorContext): voi
  * render error, or chunk_load when a code chunk failed to load.
  *
  * @param error - The error object from Next.js error boundary
- * @param route - The route where the error occurred (development console only)
+ * @param route - The section whose boundary caught it, '/' for the root
+ *   boundary (only that difference is sent, as the report's origin)
  * @param _extra - Additional error info (digest, etc.) - not sent
  */
 export function reportRouteError(
@@ -81,7 +82,8 @@ export function reportRouteError(
   if (process.env.NODE_ENV === 'development') {
     console.error(`[Route Error: ${route}]`, error)
   }
-  reportClientError(classifyError(error, 'render'), error)
+  const origin = route === '/' ? 'app' : 'page'
+  reportClientError(classifyError(error, 'render'), error, Date.now(), origin)
 }
 
 /**

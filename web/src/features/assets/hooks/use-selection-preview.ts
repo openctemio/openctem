@@ -11,7 +11,7 @@ import { post } from '@/lib/api/client'
 import { useDebounce } from '@/hooks/use-debounce'
 import { useTenant } from '@/context/tenant-provider'
 import { Permission, usePermissions } from '@/lib/permissions'
-import type { AssetSelectionDocument } from '../lib/asset-selection'
+import { hasHiddenCondition, type AssetSelectionDocument } from '../lib/asset-selection'
 
 export interface SelectionPreview {
   matched: number
@@ -28,7 +28,8 @@ const TYPING_PAUSE_MS = 500
 export function useSelectionPreview(selection: AssetSelectionDocument | null | undefined) {
   const { currentTenant } = useTenant()
   const { can } = usePermissions()
-  const body = selection ? JSON.stringify(selection) : ''
+  // A rule shown with a condition left out is a view: the API counts rules only.
+  const body = selection && !hasHiddenCondition(selection) ? JSON.stringify(selection) : ''
   const settled = useDebounce(body, TYPING_PAUSE_MS)
   const key =
     settled && body && currentTenant && can(Permission.AssetsRead)

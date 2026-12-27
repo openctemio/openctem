@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -33,6 +34,14 @@ func (s *Service) policy(ctx context.Context, tenantID shared.ID) (tenantdom.MCP
 		return tenantdom.MCPSettings{}, nil
 	}
 	return s.policies.MCPPolicy(ctx, tenantID)
+}
+
+// platformVouches reports whether a client is known without looking at an
+// organization's policy: registered by one, or published on a host the
+// platform lists.
+func (s *Service) platformVouches(c mcpoauth.Client) bool {
+	return c.Kind == mcpoauth.ClientKindOrganization ||
+		(c.Kind == mcpoauth.ClientKindMetadataDocument && slices.Contains(s.trustedHosts, clientHost(c)))
 }
 
 // verifiedClient reports whether the organization can vouch for the client:

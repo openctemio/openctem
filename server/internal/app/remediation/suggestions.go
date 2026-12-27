@@ -24,6 +24,7 @@ import (
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/app/datascope"
 	"github.com/openctemio/openctem/server/internal/app/outbox"
+	"github.com/openctemio/openctem/server/pkg/codesecret"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/integration"
 	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
@@ -296,7 +297,7 @@ func (s *SuggestionService) Members(ctx context.Context, tenantID, id shared.ID,
 	for i := range res.Data {
 		m := &res.Data[i]
 		m.Recommendation = memberText(m.Recommendation, remediationdom.MaxMemberRecommendation)
-		m.FixCode = memberText(m.FixCode, remediationdom.MaxMemberFixCode)
+		m.FixCode = memberText(codesecret.Mask(m.FixCode, m.FilePath), remediationdom.MaxMemberFixCode)
 		if len(m.LocationTargets) > remediationdom.MaxMemberTargets {
 			m.LocationTargets = m.LocationTargets[:remediationdom.MaxMemberTargets]
 		}

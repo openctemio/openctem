@@ -131,6 +131,7 @@ func (s *Service) IngestV2Segment(ctx context.Context, prov Provenance, report *
 	opts.FindingsRefusedBeforeIngest = len(report.Findings) - len(kept)
 	// is still booked on the run's receipt item log.
 	opts.RefusedItems = refusedV2Items(report, keptIdx)
+	opts.SentPlaces = keptIdx
 	// The report id of the URL path is the scan identity of every finding
 	// of every segment, which is what lets the commit tell seen from stale.
 	// metadata.id stays the producer's idempotency key.

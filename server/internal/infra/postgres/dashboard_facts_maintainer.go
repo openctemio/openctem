@@ -232,7 +232,7 @@ func (r *DashboardFactsRepository) QueueStatsForPlatform(ctx context.Context) (d
 // PendingRunsForPlatform lists tenants whose facts need a full run, most
 // urgent first: runs in progress, then requested rebuilds, then tenants never
 // built, then tenants not reconciled for nightlyEvery (least recently
-// reconciled first).
+// reconciled first). A reconciliation stamped in the future does not count.
 func (r *DashboardFactsRepository) PendingRunsForPlatform(ctx context.Context, nightlyEvery time.Duration, limit int) ([]dashboardfact.PendingRun, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT id, kind, in_progress FROM (
@@ -241,7 +241,8 @@ func (r *DashboardFactsRepository) PendingRunsForPlatform(ctx context.Context, n
 			           WHEN s.run_kind IS NOT NULL THEN s.run_kind
 			           WHEN s.rebuild_requested_at > COALESCE(s.run_started_at, '-infinity'::timestamptz) THEN 'requested'
 			           WHEN s.rebuilt_at IS NULL THEN 'initial'
-			           WHEN COALESCE(s.reconciled_at, s.rebuilt_at) < now() - make_interval(secs => $1) THEN 'nightly'
+			           WHEN COALESCE(s.reconciled_at, s.rebuilt_at) < now() - make_interval(secs => $1)
+			                OR `+stampedInFutureSQL("COALESCE(s.reconciled_at, s.rebuilt_at)")+` THEN 'nightly'
 			       END AS kind,
 			       s.run_kind IS NOT NULL AS in_progress,
 			       COALESCE(s.reconciled_at, s.rebuilt_at) AS last_run
@@ -324,13 +325,15 @@ func (r *DashboardFactsRepository) RunStep(ctx context.Context, tenantID shared.
 
 // AgedMarkingDueForPlatform lists the tenants with built facts whose
 // age-band marking is older than every (since = the last marking, or the
-// last full run when there was none).
+// last full run when there was none). A marking stamped in the future is due
+// too, and starts again one interval ago.
 func (r *DashboardFactsRepository) AgedMarkingDueForPlatform(ctx context.Context, every time.Duration, limit int) ([]dashboardfact.AgedMarkingDue, error) {
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT tenant_id, COALESCE(aged_marked_at, rebuilt_at)
+		SELECT tenant_id, LEAST(COALESCE(aged_marked_at, rebuilt_at), now() - make_interval(secs => $1))
 		FROM dash_fact_status
 		WHERE rebuilt_at IS NOT NULL
-		  AND COALESCE(aged_marked_at, rebuilt_at) < now() - make_interval(secs => $1)
+		  AND (COALESCE(aged_marked_at, rebuilt_at) < now() - make_interval(secs => $1)
+		       OR `+stampedInFutureSQL("COALESCE(aged_marked_at, rebuilt_at)")+`)
 		ORDER BY 2, 1
 		LIMIT $2`, every.Seconds(), max(limit, 1))
 	if err != nil {

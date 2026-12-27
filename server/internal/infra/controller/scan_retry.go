@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/app/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/scanrun"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -24,6 +25,7 @@ type RetryDispatcher interface {
 type retryRunRepository interface {
 	ListPendingRetries(ctx context.Context, limit int) ([]scanrun.RetryCandidate, error)
 	ReleaseFailedRetryDispatch(ctx context.Context, tenantID, runID shared.ID) error
+	ReleaseRetryClaim(ctx context.Context, tenantID, runID shared.ID) error
 }
 
 // permanentDispatchCodes are trigger refusals a retry cannot fix (D7): the
@@ -149,8 +151,13 @@ func (c *ScanRetryController) Reconcile(ctx context.Context) (int, error) {
 			// The dispatch was claimed at LIST time (retry_dispatched_at = NOW)
 			// but created no new run. Release the claim and spend the attempt:
 			// a dispatch that keeps failing must run out of budget (and back off
-			// further each time), not be retried every interval forever.
-			if relErr := c.runRepo.ReleaseFailedRetryDispatch(ctx, cand.TenantID, cand.RunID); relErr != nil {
+			// further each time), not be retried every interval forever. A
+			// scope check that could not be made is no attempt at all.
+			release := c.runRepo.ReleaseFailedRetryDispatch
+			if errors.Is(err, scope.ErrDerivedUnavailable) {
+				release = c.runRepo.ReleaseRetryClaim
+			}
+			if relErr := release(ctx, cand.TenantID, cand.RunID); relErr != nil {
 				c.logger.Error("failed to release retry claim after dispatch failure",
 					"scan_id", cand.ScanID.String(),
 					"failed_run_id", cand.RunID.String(),

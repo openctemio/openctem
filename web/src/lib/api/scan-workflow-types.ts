@@ -358,6 +358,10 @@ export interface ScanRun {
   no_longer_resolve_count?: number
   /** The run's step runs (GET /scan-runs/{id} only). */
   scan_run_steps?: StepRun[]
+  /** Target names left out because they are outside the reader's access. */
+  names_hidden?: number
+  /** Error texts and warnings are left out: the run has targets outside the reader's access. */
+  text_hidden?: boolean
   error_message?: string
   /** Why a blocked run was refused (e.g. ALL_TARGETS_EXCLUDED, WILDCARD_TARGET). */
   refusal_code?: string
@@ -519,7 +523,8 @@ export interface ScanRunListFilters {
   kind?: string
   /** `system` lists only runs of platform-managed scans (continuous coverage), `user` leaves them out. */
   origin?: 'user' | 'system'
-  status?: ScanRunStatus
+  /** One status, or failed and timed out together. */
+  status?: ScanRunStatus | 'failed,timeout'
   trigger_type?: ScanWorkflowTriggerType
   /** One sort key, `-` for descending (created_at, started_at, completed_at, total_findings). */
   sort?: string

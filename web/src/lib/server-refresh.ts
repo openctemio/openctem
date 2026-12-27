@@ -14,10 +14,13 @@
  *   same result instead of spending the token again (a success hands out the
  *   same rotated pair; a 401 is not retried with a token known to be dead).
  *
- * Entries are keyed by a SHA-256 of the tenant and the token, never the token
- * itself, and a result only ever goes to a caller presenting that same token
- * (it already holds the session). The map lives on globalThis so every route
- * module of one server process shares it. The API's rotation grace covers the
+ * Entries are keyed by a SHA-256 of the tenant, the token and the browser's
+ * refresh binding, never the values themselves, and a result only ever goes to
+ * the browser that asked for it: a caller with the same token but another
+ * binding, or none, asks the API, which decides. The API gives no rotation
+ * grace to a refresh made without a binding, so one is shared only with callers
+ * that have none either. The map lives on globalThis so every route module of
+ * one server process shares it. The API's rotation grace covers the
  * same race across server processes.
  *
  * Design: server/docs/architecture/session-refresh.md
@@ -27,6 +30,7 @@ import { createHash } from 'node:crypto'
 
 import { browserContextHeaders } from '@/lib/api/browser-context-headers'
 import { env } from '@/lib/env'
+import { REFRESH_BINDING_HEADER } from '@/lib/refresh-binding'
 import { rotatedRefreshToken } from '@/lib/server-auth-cookies'
 
 /** A refresh the API accepted. */
@@ -56,6 +60,8 @@ export type ServerRefreshResult = ServerRefreshSuccess | ServerRefreshFailure
 export const SETTLED_REFRESH_TTL_MS = 20_000
 /** Bound on remembered results, so a flood of bogus cookies cannot grow memory. */
 const MAX_ENTRIES = 5_000
+/** Most replaced refresh tokens remembered. */
+const MAX_SPENT = 10_000
 
 interface Flight {
   promise: Promise<ServerRefreshResult>
@@ -72,13 +78,57 @@ function store(): FlightStore {
   return g[STORE_KEY]
 }
 
+/**
+ * Refresh tokens this server has exchanged for a newer one, as hashes. An
+ * answer that took long still carries the tokens its own renewal obtained; when
+ * the browser has moved on since (another renewal, a switch of organization),
+ * storing them would replace the newer session with the older one. A second web
+ * server does not know them: there the organization check of the next request
+ * refuses the older token (src/lib/api/page-organization-check.ts).
+ */
+const SPENT_KEY = '__openctemSpentRefreshTokens'
+/** As long as the access token an old answer could bring back lives. */
+const SPENT_TTL_MS = 15 * 60 * 1000
+
+function spentStore(): Map<string, number> {
+  const g = globalThis as typeof globalThis & { [SPENT_KEY]?: Map<string, number> }
+  if (!g[SPENT_KEY]) g[SPENT_KEY] = new Map()
+  return g[SPENT_KEY]
+}
+
+function tokenHash(refreshToken: string): string {
+  return createHash('sha256').update(refreshToken).digest('hex')
+}
+
+/** Records that the API has replaced this refresh token. */
+export function noteRefreshTokenSpent(refreshToken: string, now = Date.now()): void {
+  const spent = spentStore()
+  const key = tokenHash(refreshToken)
+  // Re-inserted last: the map stays ordered by time, so the oldest go first.
+  spent.delete(key)
+  spent.set(key, now)
+  for (const [k, at] of spent) {
+    if (now - at <= SPENT_TTL_MS && spent.size <= MAX_SPENT) break
+    spent.delete(k)
+  }
+}
+
+/** True when a newer renewal or switch has already replaced this refresh token. */
+export function isRefreshTokenSpent(refreshToken: string, now = Date.now()): boolean {
+  const at = spentStore().get(tokenHash(refreshToken))
+  return at !== undefined && now - at <= SPENT_TTL_MS
+}
+
 /** Clears every remembered refresh (tests). */
 export function resetServerRefreshFlights(): void {
   store().clear()
+  spentStore().clear()
 }
 
-function flightKey(refreshToken: string, tenantId: string): string {
-  return createHash('sha256').update(`${tenantId}\u0000${refreshToken}`).digest('hex')
+function flightKey(refreshToken: string, tenantId: string, binding: string): string {
+  return createHash('sha256')
+    .update(`${tenantId}\u0000${refreshToken}\u0000${binding}`)
+    .digest('hex')
 }
 
 /** Results worth replaying: a success, or a refusal that will not change. */
@@ -144,9 +194,10 @@ export async function callRefreshEndpoint(
 
 /**
  * Refreshes the session for this refresh token and tenant, sharing one API
- * call with every concurrent and recent caller presenting the same token.
+ * call with every concurrent and recent caller of the same browser presenting
+ * the same token.
  */
-export function refreshSessionOnce(
+export async function refreshSessionOnce(
   refreshToken: string,
   tenantId: string,
   call: (
@@ -154,17 +205,20 @@ export function refreshSessionOnce(
     tenantId: string
   ) => Promise<ServerRefreshResult> = callRefreshEndpoint
 ): Promise<ServerRefreshResult> {
+  const binding = (await browserContextHeaders())[REFRESH_BINDING_HEADER] ?? ''
+  // No await from here to flights.set: parallel calls must find each other.
   const flights = store()
   const now = Date.now()
   prune(flights, now)
 
-  const key = flightKey(refreshToken, tenantId)
+  const key = flightKey(refreshToken, tenantId, binding)
   const existing = flights.get(key)
   if (existing) return existing.promise
 
   const flight: Flight = {
     promise: call(refreshToken, tenantId).then(
       (result) => {
+        if (result.ok) noteRefreshTokenSpent(refreshToken)
         if (isRemembered(result)) {
           flight.settledAt = Date.now()
         } else {

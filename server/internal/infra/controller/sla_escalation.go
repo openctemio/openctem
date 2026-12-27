@@ -232,6 +232,31 @@ type SLAEscalationController struct {
 	// warningPublisher fires one event per announced at-risk finding. Nil →
 	// log only.
 	warningPublisher SLAWarningPublisher
+	// overdueMail queues e-mail to the people the breached findings are
+	// assigned to. Nil → none.
+	overdueMail OverdueMailQueue
+}
+
+// OverdueMailQueue queues work e-mail about findings of one organization that
+// just became overdue, in the transaction that announces them
+// (*postgres.WorkMailRepository). It is each person's own e-mail: the policy's
+// escalation switch does not apply.
+type OverdueMailQueue interface {
+	EnqueueOverdueTx(ctx context.Context, tx *sql.Tx, tenantID string, findingIDs []string) error
+}
+
+// overdueMailLockWait bounds how long one organization's e-mail may wait for a
+// lock in the breach transaction, overdueMailBudget what a batch spends on
+// failures before it stops trying.
+const (
+	overdueMailLockWait = "1s"
+	overdueMailBudget   = 5 * time.Second
+)
+
+// SetOverdueMail wires the work e-mail queue. Safe after construction and
+// before the controller starts.
+func (c *SLAEscalationController) SetOverdueMail(q OverdueMailQueue) {
+	c.overdueMail = q
 }
 
 // NewSLAEscalationController creates a new SLA escalation controller.
@@ -257,7 +282,7 @@ func (c *SLAEscalationController) Interval() time.Duration { return 15 * time.Mi
 // Reconcile announces breaches, then at-risk findings. A failed warning pass
 // is logged and never blocks the breach pass.
 func (c *SLAEscalationController) Reconcile(ctx context.Context) (int, error) {
-	total, err := c.runPasses(ctx, breachSelectUpdateQuery, c.publishBreaches)
+	total, err := c.runPasses(ctx, breachSelectUpdateQuery, c.announceBreaches)
 	if err != nil {
 		return total, err
 	}
@@ -327,6 +352,61 @@ func (c *SLAEscalationController) runBatch(ctx context.Context, query string, pu
 		c.publishAfter(ctx, query, batch, now)
 	}
 	return len(batch), nil
+}
+
+// announceBreaches enqueues the notifications of a batch, then the e-mail of
+// the people its findings are assigned to.
+func (c *SLAEscalationController) announceBreaches(ctx context.Context, tx *sql.Tx, batch []escalationRow, now time.Time) (bool, error) {
+	inTx, err := c.publishBreaches(ctx, tx, batch, now)
+	if err != nil || c.overdueMail == nil {
+		return inTx, err
+	}
+	return inTx, c.queueOverdueMail(ctx, tx, batch)
+}
+
+// queueOverdueMail queues e-mail per organization, each behind a savepoint: an
+// organization that fails loses this e-mail (logged) and nothing else, and its
+// breaches and everybody else's stay announced. Only a transaction that is
+// itself broken is an error.
+func (c *SLAEscalationController) queueOverdueMail(ctx context.Context, tx *sql.Tx, batch []escalationRow) error {
+	var tenants []string
+	ids := map[string][]string{}
+	for _, r := range batch {
+		if ids[r.tenantID] == nil {
+			tenants = append(tenants, r.tenantID)
+		}
+		ids[r.tenantID] = append(ids[r.tenantID], r.findingID)
+	}
+	var lost time.Duration
+	for i, tenant := range tenants {
+		if lost > overdueMailBudget {
+			c.logger.Warn("overdue e-mail: too many failures, the rest of this batch gets none", "organizations", len(tenants)-i)
+			return nil
+		}
+		start := time.Now()
+		if _, err := tx.ExecContext(ctx, `SAVEPOINT overdue_mail`); err != nil {
+			return fmt.Errorf("overdue e-mail savepoint: %w", err)
+		}
+		_, err := tx.ExecContext(ctx, `SELECT set_config('lock_timeout', $1, true)`, overdueMailLockWait)
+		if err == nil {
+			err = c.overdueMail.EnqueueOverdueTx(ctx, tx, tenant, ids[tenant])
+		}
+		if err != nil {
+			lost += time.Since(start)
+			c.logger.Warn("overdue e-mail not queued", "tenant_id", tenant, "findings", len(ids[tenant]), "error", logger.SanitizeError(err))
+			// Also takes back the lock_timeout.
+			if _, rerr := tx.ExecContext(ctx, `ROLLBACK TO SAVEPOINT overdue_mail`); rerr != nil {
+				return fmt.Errorf("overdue e-mail rollback: %w", rerr)
+			}
+		}
+		if _, err := tx.ExecContext(ctx, `RELEASE SAVEPOINT overdue_mail`); err != nil {
+			return fmt.Errorf("overdue e-mail release: %w", err)
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `SET LOCAL lock_timeout TO DEFAULT`); err != nil {
+		return fmt.Errorf("overdue e-mail lock timeout: %w", err)
+	}
+	return nil
 }
 
 func (c *SLAEscalationController) publishBreaches(ctx context.Context, tx *sql.Tx, batch []escalationRow, now time.Time) (bool, error) {

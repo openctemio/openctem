@@ -36,6 +36,9 @@ vi.mock('../api/use-admin-approvals', () => ({
   cancelAdminApproval: vi.fn(),
   requestAdminApproval: vi.fn(),
 }))
+const refreshSession = vi.hoisted(() => vi.fn())
+vi.mock('../api/use-admin-session', () => ({ useRefreshAdminSession: () => refreshSession }))
+vi.mock('../api/use-admin-users', () => ({ useAdminUsers: () => ({ data: undefined }) }))
 vi.mock('../api/use-platform-settings', () => ({
   useSecondApproval: () => ({ data: mocks.second.current, mutate: vi.fn() }),
   saveSecondApproval: vi.fn(),
@@ -191,6 +194,8 @@ describe('Approvals page', () => {
       expect(approveAdminApproval).toHaveBeenCalledWith('theirs', 'Confirmed by phone call')
     )
     await waitFor(() => expect(mutate).toHaveBeenCalled())
+    // The number in the menu comes with the session: it is read again.
+    expect(refreshSession).toHaveBeenCalledTimes(1)
 
     await user.click(screen.getByRole('button', { name: /^withdraw$/i }))
     await waitFor(() => expect(cancelAdminApproval).toHaveBeenCalledWith('mine'))
@@ -265,6 +270,39 @@ describe('second approval refusals', () => {
     expect(seen).toHaveBeenCalledWith({ action: 'console_mfa.disable', target: 'off' })
   })
 
+  it('hands over the reason typed for the refused action', async () => {
+    const seen = vi.fn()
+    setAdminApprovalPrompt(seen)
+    refuseWith428({ action: 'signup.open', target: 'x' })
+    await adminFetch('/settings/signup/', {
+      method: 'PUT',
+      body: { reason: ' Public launch ' },
+    }).catch(() => undefined)
+    expect(seen).toHaveBeenCalledWith({
+      action: 'signup.open',
+      target: 'x',
+      reason: 'Public launch',
+    })
+  })
+
+  it('hands over what the page that asked needs from the dialog, and sends none of it', async () => {
+    const seen = vi.fn()
+    setAdminApprovalPrompt(seen)
+    refuseWith428({ action: 'signup.open', target: 'x' })
+    const onSent = vi.fn()
+    await adminFetch('/settings/signup/', {
+      method: 'PUT',
+      approval: { keepPage: true, onSent },
+    }).catch(() => undefined)
+    expect(seen).toHaveBeenCalledWith({
+      action: 'signup.open',
+      target: 'x',
+      keepPage: true,
+      onSent,
+    })
+    expect(vi.mocked(globalThis.fetch).mock.calls[0][1]?.body).toBeUndefined()
+  })
+
   it('asks another platform owner with a reason from the dialog', async () => {
     const user = userEvent.setup()
     vi.mocked(requestAdminApproval).mockResolvedValue(approval({}))
@@ -295,7 +333,7 @@ describe('second approval refusals', () => {
       await adminFetch('/platform-idp/', { method: 'DELETE' }).catch(() => undefined)
     })
     const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByText('Waiting for a second administrator')).toBeInTheDocument()
+    expect(within(dialog).getByText('Waiting for another platform owner')).toBeInTheDocument()
     expect(within(dialog).getByRole('link', { name: 'Open approvals' })).toHaveAttribute(
       'href',
       '/security/approvals'

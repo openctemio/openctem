@@ -73,12 +73,15 @@ import type { FindingDetail } from '@/features/findings/types'
 import { toFindingDetail, findingShortName } from '@/features/findings/lib/finding-detail'
 import { showsProofOfFix } from '@/features/findings/lib/closure'
 import { FindingActivityView } from '@/features/findings/components/finding-activity'
-import { isBreach, daysUntil } from '@/features/sla/lib/sla'
+import { isBreach, slaCountdown, slaCountdownText } from '@/features/sla/lib/sla'
 import {
   DataFlowTab,
   EvidenceTab,
   FindingApprovalBand,
   FindingDecisionReviewBand,
+  FindingExceptionBand,
+  FindingKeptOpenBand,
+  FindingOutOfScopeBand,
   FindingFixCard,
   FindingHeader,
   FindingProperties,
@@ -192,7 +195,7 @@ export default function FindingDetailPage() {
     mutate: mutateFinding,
   } = useFindingPageApi(id, { onError: () => {} })
 
-  const handleTriageCompleted = () => {
+  const refreshTriage = () => {
     if (id) mutate(getTriageCacheKey(id))
     mutateFinding()
   }
@@ -208,8 +211,14 @@ export default function FindingDetailPage() {
     // Nothing else is requested until the finding itself loaded: a bad link
     // costs one request, not three.
     enabled: !!finding,
-    onTriageActivity: handleTriageCompleted,
+    onTriageActivity: refreshTriage,
   })
+  // A run the button saw starting or ending (its own channel, or polling) also
+  // wrote to the timeline: read it, whether or not the feed's channel said so.
+  const handleTriageCompleted = () => {
+    refreshTriage()
+    void feed.refresh()
+  }
 
   const triage = useFindingTriage(
     finding ?? { id, status: 'new', severity: 'medium', assignee: undefined },
@@ -261,7 +270,7 @@ export default function FindingDetailPage() {
           data-testid="finding-load-failed"
         >
           <div className="text-center">
-            <h1 className="text-2xl font-semibold">
+            <h1 className="text-page">
               {t('findings.detail.loadFailed.title', 'Could not load this finding')}
             </h1>
             <p className="mt-2 text-muted-foreground">
@@ -287,7 +296,7 @@ export default function FindingDetailPage() {
       <Main>
         <div className="flex h-[50vh] items-center justify-center">
           <div className="text-center">
-            <h1 className="text-2xl font-semibold">
+            <h1 className="text-page">
               {t('findings.detail.notFound.title', 'Finding not found')}
             </h1>
             <p className="mt-2 text-muted-foreground">
@@ -305,9 +314,9 @@ export default function FindingDetailPage() {
     )
   }
 
-  const slaDays = daysUntil(finding.slaDeadline)
+  const sla = slaCountdown(finding.slaDeadline)
   const slaLate =
-    !CLOSED.has(triage.status) && (isBreach(finding.slaStatus) || (slaDays !== null && slaDays < 0))
+    !CLOSED.has(triage.status) && (isBreach(finding.slaStatus) || sla?.overdue === true)
 
   return (
     <Main>
@@ -319,6 +328,7 @@ export default function FindingDetailPage() {
           <FindingHeader
             finding={finding}
             status={triage.status}
+            onTriageRequested={() => void feed.refresh()}
             onTriageCompleted={handleTriageCompleted}
             onStatusMove={triage.changeStatus}
           />
@@ -366,19 +376,20 @@ export default function FindingDetailPage() {
                 data-slot="finding-bands"
                 className="flex min-w-0 flex-col gap-3 empty:hidden max-xl:order-1"
               >
+                <FindingOutOfScopeBand finding={finding} />
+                <FindingExceptionBand finding={finding} />
                 <FindingApprovalBand findingId={finding.id} onDecided={() => mutateFinding()} />
                 <FindingDecisionReviewBand findingId={finding.id} onKept={() => mutateFinding()} />
+                <FindingKeptOpenBand findingId={finding.id} onEnded={() => mutateFinding()} />
                 {slaLate && (
                   <DetailCallout
                     tone="destructive"
                     icon={AlertTriangle}
                     title={
-                      slaDays !== null && slaDays < 0
-                        ? Math.abs(slaDays) === 1
-                          ? t('findings.detail.sla.overdueOne', 'SLA overdue by 1 day')
-                          : t('findings.detail.sla.overdueMany', 'SLA overdue by {n} days', {
-                              n: Math.abs(slaDays),
-                            })
+                      sla?.overdue
+                        ? t('findings.detail.sla.breachedBy', 'SLA breached: {time}', {
+                            time: slaCountdownText(sla, t),
+                          })
                         : t('findings.detail.sla.breached', 'SLA breached')
                     }
                   >

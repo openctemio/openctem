@@ -9,6 +9,7 @@ import userEvent from '@testing-library/user-event'
 import { SWRConfig } from 'swr'
 import type { ReactNode } from 'react'
 import { enter } from '@/test/user-input'
+import { I18nProvider } from '@/context/i18n-provider'
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn() }))
 vi.mock('@/lib/api/client', () => api)
@@ -61,6 +62,20 @@ beforeEach(() => {
   perms.approve = true
 })
 
+describe('ScopeEntryDialog in Vietnamese', () => {
+  it('names the detected kind in Vietnamese', async () => {
+    const user = userEvent.setup({ delay: null })
+    wrap(
+      <I18nProvider locale="vi">
+        <ScopeEntryDialog open onOpenChange={() => {}} />
+      </I18nProvider>
+    )
+    await enter(user, await screen.findByRole('textbox', { name: 'Đối tượng' }), '203.0.113.0/24')
+    expect(await screen.findByText(/Dải IP/)).toBeInTheDocument()
+    expect(screen.queryByText(/IP range/)).not.toBeInTheDocument()
+  })
+})
+
 describe('ScopeEntryDialog', () => {
   it('an approver adds the domain and every name below it by default', async () => {
     api.post.mockResolvedValue({ pattern: '*.acme.io', status: 'pending', approvals_required: 1 })
@@ -82,6 +97,24 @@ describe('ScopeEntryDialog', () => {
     expect(toast.success).toHaveBeenCalledWith(
       '*.acme.io is waiting for approval',
       expect.anything()
+    )
+  })
+
+  it('says that someone with access to all assets decides', async () => {
+    api.post.mockResolvedValue({
+      pattern: '*.acme.io',
+      status: 'pending',
+      approvals_required: 1,
+      approval: { remaining: 1, needs_full_access: true },
+    })
+    const user = userEvent.setup({ delay: null })
+    wrap(<ScopeEntryDialog open onOpenChange={() => {}} />)
+    await enter(user, await screen.findByLabelText('What'), 'acme.io')
+    await user.click(screen.getByRole('button', { name: 'Add to scope' }))
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('*.acme.io is waiting for approval', {
+        description: 'Someone with access to all assets approves it before scans may use it.',
+      })
     )
   })
 

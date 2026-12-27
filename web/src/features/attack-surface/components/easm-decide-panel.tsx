@@ -206,7 +206,7 @@ export function EASMDecidePanel({ compact = false }: { compact?: boolean }) {
     <section aria-label={t('attackSurface.decide.label', 'Decide')} className="space-y-3">
       {compact && (
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-base font-semibold">
+          <h2 className="text-section">
             {t('attackSurface.decide.title', 'Waiting for your decision')}
           </h2>
           <Link href={EASM_SUGGESTIONS_HREF} className="text-sm text-primary hover:underline">
@@ -231,6 +231,7 @@ export function EASMDecidePanel({ compact = false }: { compact?: boolean }) {
               key={c.kind}
               card={c}
               canAdd={!!cards?.can_add}
+              canAnswerNetworks={cards?.can_answer_networks !== false}
               onSnooze={compact ? () => snooze(c) : undefined}
               limit={compact ? 3 : undefined}
             />
@@ -272,7 +273,7 @@ function ConfirmedCard({
   return (
     <Card data-testid="decide-card-confirmed">
       <CardHeader className="pb-3">
-        <CardTitle className="flex items-center gap-2 text-base">
+        <CardTitle className="flex items-center gap-2">
           <Globe className="h-4 w-4 text-muted-foreground" aria-hidden />
           {plural(
             t,

@@ -4,7 +4,7 @@
 
 import { ApiClientError, getErrorMessage } from '@/lib/api/error-handler'
 import type { Tr } from './format'
-import type { StepUpMethod } from '@/lib/api/sensor-pairing-hooks'
+import type { SensorPairingView, StepUpMethod } from '@/lib/api/sensor-pairing-hooks'
 
 /** Crockford base32 alphabet of pairing codes (no I, L, O, U). */
 const CODE_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
@@ -144,7 +144,8 @@ export function validIntegrationName(name: string): boolean {
   return name.trim() === '' || /^[a-z0-9._-]{1,64}$/.test(name.trim().toLowerCase())
 }
 
-export const PAIRING_NOT_FOUND_MESSAGE = 'Code not found or expired'
+export const PAIRING_NOT_FOUND_MESSAGE =
+  "Code not found or expired. The sensor's log shows its current code; with Docker: docker logs openctem-sensor"
 
 /** A message for a failed pairing call, without leaking which case it was. */
 export function pairingErrorMessage(err: unknown, fallback: string, tr?: Tr): string {
@@ -182,8 +183,10 @@ export function pairingErrorMessage(err: unknown, fallback: string, tr?: Tr): st
     if (e.code === 'FINGERPRINT_MISMATCH')
       return pick(
         'sensors.pair.err.fingerprintMismatch',
-        'That is not the fingerprint the sensor shows, so this request was closed and your administrators were told. If you started this sensor, it shows a new code in a moment: open its new link.'
+        'That is not the fingerprint the sensor shows, so this request was closed and your administrators were told. If you started this sensor, it shows a new code in a moment: use that one.'
       )
+    if (e.code === 'PAIRING_REPLACED')
+      return pick('sensors.pair.err.replaced', 'The sensor asked again. Check the new code.')
     if (e.code === 'INVALID_RANGES')
       return pick('sensors.pair.err.invalidRanges', INVALID_RANGES_MESSAGE)
     if (e.statusCode === 503)
@@ -204,6 +207,27 @@ export const INVALID_RANGES_MESSAGE =
 /** Whether a refusal is about the networks the sensor scans. */
 export function isRangesError(err: unknown): boolean {
   return (err as { code?: string } | null)?.code === 'INVALID_RANGES'
+}
+
+/**
+ * Whether `next` is the same question asked again: the same sensor key, and
+ * the approval would do the same thing. A request that replaces another
+ * sensor, or none, that came another way or that may be trusted where the
+ * first could not, is a new question and is reviewed from the start.
+ */
+export function repeatsRequest(next: SensorPairingView, first: SensorPairingView): boolean {
+  return (
+    !!first.key_fingerprint &&
+    next.key_fingerprint === first.key_fingerprint &&
+    (next.repair_sensor_id ?? '') === (first.repair_sensor_id ?? '') &&
+    next.mode === first.mode &&
+    !!next.trust_eligible === !!first.trust_eligible
+  )
+}
+
+/** Whether the sensor asked again, so a newer request replaced this one. */
+export function isReplacedError(err: unknown): boolean {
+  return (err as { code?: string } | null)?.code === 'PAIRING_REPLACED'
 }
 
 /** Whole seconds until an ISO time (0 when past or unreadable). */

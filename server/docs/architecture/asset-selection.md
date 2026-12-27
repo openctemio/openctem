@@ -55,6 +55,10 @@ once instead of once per asset (`buildSelectionCountsSQL`); a test compares the 
   Once it has a rule, only the owner or someone who sees the whole organization edits it (`403
   SELECTION_EDIT_REFUSED`), and the same goes for giving a rule to someone else's scan: the rule runs with the owner's
   data scope. Anyone who may write scans can clone it; the copy runs with theirs.
+- **Names in the rule.** The values of `name`, `domain` and `ip` conditions can name one asset. For a reader with a limited
+  data scope who does not own the scan they are left out like typed targets, and the condition says so with
+  `value_hidden` ([scan-run-names.md](scan-run-names.md)). Such a rule is a view: sent back, it is refused. A scan with a
+  value left out cannot be cloned by that reader (`403 SCAN_CLONE_NAMES_HIDDEN`).
 - **The answer** of a create, update, clone and import has `asset_selection_matched`: the matches now, archived ones
   included, as in the preview. A rule sent back unchanged with another edit is not refused for what became of it since.
 - **A run** resolves the rule once, before the approval rules read the scan, and every later step uses that list

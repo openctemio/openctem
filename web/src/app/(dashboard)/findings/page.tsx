@@ -12,6 +12,7 @@ import {
   operationAsBulkResult,
   runFindingsBulkByFilter,
   selectionFilter,
+  summarizeStopped,
 } from '@/features/findings/lib/bulk-by-filter'
 import { BulkChangePreview } from '@/features/findings/components/bulk-change-preview'
 import {
@@ -22,6 +23,8 @@ import { announceDismissResult } from '@/features/findings/components/bulk-dismi
 import { FindingSelfApproveDialog } from '@/features/findings/components/finding-self-approve-dialog'
 import { approvalBatchApi, type ApprovalBatch } from '@/features/findings/api/use-approval-batches'
 import type { DismissSelection } from '@/features/findings/lib/bulk-dismiss'
+import { StartCheckDialog, type CheckSelection } from '@/features/ai-checks'
+import { useAIUsable } from '@/features/ai-checks/api/use-ai-usable'
 import { SuppressionFormDialog } from '@/features/exceptions/components/suppression-form-dialog'
 import { buildFindingsQuery } from '@/features/findings/api/findings-query'
 import {
@@ -192,7 +195,12 @@ import {
   visibleFrom,
 } from '@/features/findings/lib/list-columns'
 import { viewChanges } from '@/features/saved-views/lib/view-changes'
-import { viewFields, viewFilters, withFilter } from '@/features/findings/filters/model'
+import {
+  viewFields,
+  viewFilters,
+  withFilter,
+  type FieldContract,
+} from '@/features/findings/filters/model'
 import { findingsEmptyKind, practiceKnownToHoldFindings } from '@/features/findings/lib/empty-kind'
 import {
   FINDINGS_EXPORT_COLUMN_LABELS,
@@ -213,6 +221,7 @@ import {
   Loader2,
   Route,
   ClipboardList,
+  Sparkles, // decoration-ok: the AI icon
   Wrench,
   ArrowLeft,
   Layers,
@@ -236,6 +245,11 @@ import { FindingRowId } from '@/features/findings/components/cells/finding-row-i
 import { findingRowTone } from '@/features/findings/lib/row-tone'
 import { PriorityClassBadge } from '@/features/findings/components/priority-class-badge'
 import { BranchOnlyBadge } from '@/features/findings/components/branch-only-badge'
+import { OutOfScopeBadge } from '@/features/shared/components/out-of-scope-badge'
+import { OutOfScopeChip } from '@/features/shared/components/out-of-scope-chip'
+import { ScopeChangeChip } from '@/features/scope/components/scope-change-chip'
+import { outOfScopeView, withOutOfScope } from '@/features/shared/lib/out-of-scope'
+import { useOutOfScopeFindings } from '@/features/findings/api/use-findings-count'
 import { SLA_STATUS_LABELS, type SLAStatus } from '@/features/repositories/types/repository.types'
 import { SlaDueChip } from '@/features/sla/components/sla-due-chip'
 import {
@@ -448,6 +462,8 @@ function transformApiToUiFinding(api: ApiFinding): Finding {
     // When api.data_flow is present (detail view), use full data
     hasDataFlow: api.has_data_flow || false,
     branchOnly: api.branch_only || false,
+    assetOutOfScope: api.asset_out_of_scope || false,
+    assetOutOfScopeKind: api.asset?.out_of_scope_kind,
     dataFlow: mapDataFlow(api.data_flow),
   }
 }
@@ -457,6 +473,10 @@ function transformApiToUiFinding(api: ApiFinding): Finding {
 // ============================================
 
 type FacetSeverity = SeverityLevel
+
+/** The "AI took part" filter as the API's contract describes it. */
+const VIA_FIELD: FieldContract = { name: 'via', type: 'string', ops: ['eq'] }
+
 const PAGE_SIZES = [10, 20, 30, 50, 100]
 // A refused read shows no row, whatever an earlier answer left on screen.
 const NO_FINDINGS: Finding[] = []
@@ -839,6 +859,8 @@ function FindingsContent() {
     !hideInfo &&
     searchParams.get(INFORMATIONAL_PARAM) === 'true' &&
     defaultHidesInformational(searchParams, includeInformational)
+  // Findings on out-of-scope assets are left out unless the URL asks for them.
+  const scopeView = outOfScopeView(searchParams)
   const setHideInfo = useCallback(
     (value: boolean) =>
       replaceUrlSearch(
@@ -867,6 +889,9 @@ function FindingsContent() {
   // hits the remediation module. Hide + skip-fetch when disabled (fail-open on
   // OSS where no modules are reported).
   const remediationEnabled = useModuleEnabled('remediation')
+  const aiUsable = useAIUsable()
+  // Findings to give to the AI. Non-null = dialog open.
+  const [aiSelection, setAISelection] = useState<CheckSelection | null>(null)
   // "Create task from these filters": the list filter becomes query text on
   // the server (the same filter registry), then the query-task dialog opens.
   const canQueryTask =
@@ -1042,6 +1067,7 @@ function FindingsContent() {
     practiceView,
     severities.join(),
     hideInfo,
+    scopeView,
     statuses.join(),
     sourceFilter.join(),
     priorityClasses.join(),
@@ -1102,6 +1128,7 @@ function FindingsContent() {
     if (noOwnerActive) filters.no_owner = true
     if (severities.length > 0) filters.severities = severities
     if (hideInfo) filters.informational = false
+    if (scopeView !== 'exclude') filters.out_of_scope = scopeView
     if (savedId) filters.view = savedId
     if (!savedId || rawLens) filters.state = lens
     if (statuses.length > 0) {
@@ -1152,6 +1179,7 @@ function FindingsContent() {
     noOwnerActive,
     severities,
     hideInfo,
+    scopeView,
     statuses,
     sourceFilter,
     priorityClasses,
@@ -1350,6 +1378,12 @@ function FindingsContent() {
   // Dismiss (false positive or accepted risk) needs findings:bulk_update and
   // findings:write; who decides alone is the server's call, per finding.
   const canBulkDismiss = canBulkUpdate && hasPermission(Permission.FindingsWrite)
+  // The API asks for the same three, and for ai_triage:read to see the answers.
+  const canGiveToAI =
+    aiUsable &&
+    canBulkDismiss &&
+    hasPermission(Permission.AITriageTrigger) &&
+    hasPermission(Permission.AITriageRead)
   const canSelect = canBulkAssign || canBulkStatus || canBulkRemediate || canBulkDismiss
   // One bulk write at a time (a double click must not send two).
   const [bulkBusy, setBulkBusy] = useState(false)
@@ -1467,6 +1501,8 @@ function FindingsContent() {
       toast.info(
         t('findings.bulk.stillRunning', 'The change is still running; reload the list later')
       )
+    } else if (op.status === 'stopped') {
+      showBulkResult(summarizeStopped(op, t))
     } else if (op.status === 'failed' || op.status === 'interrupted') {
       toast.error(op.error || t('findings.bulk.statusFailed', 'Failed to update findings'))
     } else {
@@ -1785,6 +1821,10 @@ function FindingsContent() {
                     />
                     <DuplicatesChip count={row.original.duplicatesMarked} interactive={false} />
                     {row.original.branchOnly && <BranchOnlyBadge />}
+                    <OutOfScopeBadge
+                      hidden={row.original.assetOutOfScope}
+                      kind={row.original.assetOutOfScopeKind}
+                    />
                     {hasDataFlow && (
                       <Tooltip>
                         <TooltipTrigger asChild>
@@ -2027,6 +2067,14 @@ function FindingsContent() {
         )}
         checked={mineActive}
         onCheckedChange={(v) => setMineFilter(v ? 'true' : 'false')}
+      />
+      {/* Also here: a phone has no Add filter. */}
+      <FacetToggle
+        label={t('findings.filter.field.via', 'AI took part')}
+        checked={searchParams.get('via') === 'any'}
+        onCheckedChange={(v) =>
+          replaceUrlSearch(withFilter(searchParams, VIA_FIELD, 'eq', v ? ['any'] : []))
+        }
       />
       <FacetSection
         title={t('findings.facet.severity', 'Severity')}
@@ -2281,22 +2329,39 @@ function FindingsContent() {
   )
   // Adding to remediation works on rows: by filter it is not offered (disabled
   // with the reason).
-  const bulkMore: ActionMenuEntry[] | undefined = canBulkRemediate
-    ? [
-        {
-          id: 'remediate',
-          label: t('remediationClaim.menu.bulk'),
-          icon: Wrench,
-          onSelect: () => openRemediationFor(selectedFindings),
-          disabledReason: byFilter
-            ? t(
-                'findings.bulk.remediationRowsOnly',
-                'Works on checked rows: pick the findings on this page'
-              )
-            : undefined,
-        },
-      ]
-    : undefined
+  const bulkMoreItems: ActionMenuEntry[] = [
+    ...(canGiveToAI
+      ? [
+          {
+            id: 'give-to-ai',
+            label: t('aiWork.start.action', 'Give to AI'),
+            icon: Sparkles, // decoration-ok: the AI icon
+            onSelect: () => {
+              if (byFilter && matchingFilter)
+                setAISelection({ kind: 'filter', filter: matchingFilter, total: selectedTotal })
+              else if (!byFilter) setAISelection({ kind: 'ids', ids: selectedFindingIds })
+            },
+          },
+        ]
+      : []),
+    ...(canBulkRemediate
+      ? [
+          {
+            id: 'remediate',
+            label: t('remediationClaim.menu.bulk'),
+            icon: Wrench,
+            onSelect: () => openRemediationFor(selectedFindings),
+            disabledReason: byFilter
+              ? t(
+                  'findings.bulk.remediationRowsOnly',
+                  'Works on checked rows: pick the findings on this page'
+                )
+              : undefined,
+          },
+        ]
+      : []),
+  ]
+  const bulkMore = bulkMoreItems.length > 0 ? bulkMoreItems : undefined
   // No bulk action for this user: no checkbox column either (`bulk` omitted).
   const findingsBulk: DataTableBulk<Finding> | undefined = canSelect
     ? {
@@ -2843,6 +2908,14 @@ function FindingsContent() {
     </>
   )
 
+  // How many the list leaves out: the same request, out of scope only.
+  const outOfScopeHidden = useOutOfScopeFindings(
+    apiFilters,
+    urlSettled && scopeView === 'exclude' && !listForbidden
+  )
+
+  const handleScopeApplied = useCallback(() => void mutateFindings(), [mutateFindings])
+
   const filterBar = (
     <FilterBar
       search={searchParams}
@@ -2866,6 +2939,15 @@ function FindingsContent() {
                   : activeQuickView?.informational_hidden
             }
             onChange={setHideInfo}
+          />
+          <ScopeChangeChip onApplied={handleScopeApplied} />
+          <OutOfScopeChip
+            view={scopeView}
+            hiddenCount={outOfScopeHidden.count}
+            reasons={outOfScopeHidden.reasons}
+            onChange={(view) =>
+              replaceUrlSearch(withOutOfScope(new URLSearchParams(window.location.search), view))
+            }
           />
         </>
       }
@@ -3351,6 +3433,20 @@ function FindingsContent() {
                 </span>
               </Button>
             )}
+            {canGiveToAI && matchingFilter && total > 0 && !listForbidden && !noTeam && (
+              <Button
+                iconOnlyBelow="sm"
+                variant="outline"
+                size="sm"
+                onClick={() => setAISelection({ kind: 'filter', filter: matchingFilter, total })}
+                aria-label={t('aiWork.start.action', 'Give to AI')}
+              >
+                <Sparkles className="h-4 w-4" aria-hidden /> {/* decoration-ok: the AI icon */}
+                <span className="sr-only sm:not-sr-only">
+                  {t('aiWork.start.action', 'Give to AI')}
+                </span>
+              </Button>
+            )}
             {/* The one primary action of the page: deciding, for someone who may
               change a finding's status. With nothing to triage it stays, as a
               secondary button that opens the same view. */}
@@ -3398,9 +3494,6 @@ function FindingsContent() {
                 { count: total }
               )}
             >
-              {/* On a phone the toolbar has no room for the fixed scopes: they
-                  open this sheet. */}
-              {urlSettled && !verifyView && <FindingsBaseChips {...baseChipProps} inSheet />}
               {facetPanel}
             </FilterSheet>
           </>
@@ -3500,6 +3593,14 @@ function FindingsContent() {
           mutateStats()
         }}
       />
+
+      {canGiveToAI && (
+        <StartCheckDialog
+          open={!!aiSelection}
+          onOpenChange={(open) => !open && setAISelection(null)}
+          selection={aiSelection}
+        />
+      )}
 
       {/* Bulk Dismiss: false positive or accepted risk, previewed by the server. */}
       {canBulkDismiss && (

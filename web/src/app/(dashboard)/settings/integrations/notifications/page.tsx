@@ -1,6 +1,10 @@
 'use client'
 
-import { IntegrationHealth } from '@/features/integrations/components/integration-health'
+import {
+  ChannelHealth,
+  UndeliveredNote,
+  channelStatusGroup,
+} from '@/features/integrations/components/channel-delivery'
 import { ConnectionNote } from '@/features/integrations/components/connection-note'
 import { useState, useMemo, useCallback } from 'react'
 import { csrfFetch, del } from '@/lib/api/client'
@@ -8,6 +12,7 @@ import { useRouter } from 'next/navigation'
 import { Main } from '@/components/layout'
 import { RefreshButton } from '@/components/list-page-parts'
 import { toDisplayText } from '@/lib/untrusted-text'
+import { WorkEmailSection } from '@/features/work-email/components/work-email-section'
 import { PersonPhoneCard } from '@/features/organization/components/person-phone-card'
 import {
   DataTable,
@@ -48,10 +53,7 @@ import { AddNotificationDialog } from '@/features/notifications/components/add-n
 import { EditNotificationDialog } from '@/features/notifications/components/edit-notification-dialog'
 import { TemplateIssueNote } from '@/features/notifications/components/template-issue-note'
 import { useTranslation } from '@/context/i18n-provider'
-import {
-  IntegrationList,
-  integrationStatusGroup,
-} from '@/features/integrations/components/integration-list'
+import { IntegrationList } from '@/features/integrations/components/integration-list'
 import { NotificationSectionHeader } from '@/features/integrations/components/notification-sections'
 import { providerLabel } from '@/lib/provider-label'
 
@@ -348,8 +350,9 @@ export default function NotificationIntegrationsPage() {
           const integration = row.original
           return (
             <div className="space-y-1">
-              <IntegrationHealth status={integration.status} />
+              <ChannelHealth channel={integration} />
               <ConnectionNote integration={integration} className="max-w-[250px]" />
+              <UndeliveredNote channel={integration} className="max-w-[250px]" />
               <TemplateIssueNote
                 issue={integration.notification_extension?.message_template_issue}
                 compact
@@ -553,13 +556,15 @@ export default function NotificationIntegrationsPage() {
             </Can>
           </NotificationSectionHeader>
 
+          <WorkEmailSection />
+
           <IntegrationList
             rows={integrations}
             isLoading={isLoading}
             error={error}
             onRetry={() => void mutate()}
             errorTitle={t('notificationChannels.page.errorTitle', 'notification channels')}
-            groupOf={(i) => integrationStatusGroup(i.status)}
+            groupOf={channelStatusGroup}
             empty={{
               icon: Bell,
               title: t('notificationChannels.page.emptyTitle', 'No notification channels'),
@@ -587,8 +592,9 @@ export default function NotificationIntegrationsPage() {
                     menu={rowActions(integration)}
                     facts={
                       <>
-                        <IntegrationHealth status={integration.status} />
+                        <ChannelHealth channel={integration} />
                         <ConnectionNote integration={integration} className="basis-full" />
+                        <UndeliveredNote channel={integration} className="basis-full" />
                         <TemplateIssueNote
                           issue={integration.notification_extension?.message_template_issue}
                           className="basis-full"

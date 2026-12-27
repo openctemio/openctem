@@ -127,12 +127,86 @@ func (r *SensorPairingRepository) ListEnrollmentTokens(ctx context.Context, tena
 	return out, rows.Err()
 }
 
-// RevokeEnrollmentToken revokes an unrevoked token of the tenant.
+// RevokeEnrollmentToken revokes an unrevoked token of the tenant and closes
+// the requests it opened that nobody approved yet, in one transaction. A
+// request an approval holds at this moment is skipped, not waited for (the
+// approval locks the request first and the token second, the reverse of
+// here): that approval reads the token again and is refused.
 func (r *SensorPairingRepository) RevokeEnrollmentToken(ctx context.Context, tenantID, id, by shared.ID, now time.Time) (*sensordom.EnrollmentToken, error) {
-	return scanEnrollmentToken(r.db.QueryRowContext(ctx, `UPDATE sensor_enrollment_tokens
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, fmt.Errorf("begin revoke enrollment token: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	t, err := scanEnrollmentToken(tx.QueryRowContext(ctx, `UPDATE sensor_enrollment_tokens
 		SET revoked_at = $3, revoked_by = $4
 		WHERE tenant_id = $1 AND id = $2 AND revoked_at IS NULL
 		RETURNING `+enrollmentTokenColumns, tenantID.String(), id.String(), now, by.String()))
+	if err != nil {
+		return nil, err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE sensor_pairings SET status = 'expired', expires_at = LEAST(expires_at, $3)
+		WHERE id IN (SELECT id FROM sensor_pairings
+		             WHERE tenant_id = $1 AND enrollment_token_id = $2 AND status = 'pending'
+		             FOR UPDATE SKIP LOCKED)`, tenantID.String(), id.String(), now); err != nil {
+		return nil, fmt.Errorf("close the requests of a revoked token: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("commit revoke enrollment token: %w", err)
+	}
+	return t, nil
+}
+
+// repeatable is the open request a repeated start replaces.
+type repeatable struct {
+	id        shared.ID
+	repeats   int
+	expiresAt time.Time
+}
+
+// replacedBy records on p that it took this request's place: the end stays.
+func (o *repeatable) replacedBy(p *sensordom.Pairing) {
+	p.Replaces, p.Repeats, p.ExpiresAt = &o.id, o.repeats+1, o.expiresAt
+}
+
+// lockRepeatable locks and returns the unapproved request the key opened
+// with the token (column names which kind), or nil when there is none. The
+// caller holds the token's row lock; an approval locks the request first and
+// the token second, so a request it holds is skipped, never waited for.
+func lockRepeatable(ctx context.Context, tx *sql.Tx, column string, tokenID shared.ID, thumbprint string) (*repeatable, error) {
+	var (
+		o  repeatable
+		id string
+	)
+	err := tx.QueryRowContext(ctx, `SELECT id, repeats, expires_at FROM sensor_pairings
+		WHERE `+column+` = $1 AND thumbprint = $2 AND status = 'pending'
+		FOR UPDATE SKIP LOCKED`, tokenID.String(), thumbprint).Scan(&id, &o.repeats, &o.expiresAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read the request to repeat: %w", err)
+	}
+	if o.id, err = shared.IDFromString(id); err != nil {
+		return nil, err
+	}
+	o.expiresAt = o.expiresAt.UTC()
+	return &o, nil
+}
+
+// ReplacedByRepeat reports whether the tenant's request id was closed
+// because its sensor started again with the same token, and that newer
+// request is still open.
+func (r *SensorPairingRepository) ReplacedByRepeat(ctx context.Context, tenantID, id shared.ID, now time.Time) (bool, error) {
+	var ok bool
+	if err := r.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM sensor_pairings o
+		JOIN sensor_pairings n ON n.tenant_id = o.tenant_id AND n.enrollment_token_id = o.enrollment_token_id
+		     AND n.thumbprint = o.thumbprint AND n.status = 'pending' AND n.repeats > o.repeats AND n.expires_at > $3
+		WHERE o.tenant_id = $1 AND o.id = $2 AND o.status = 'expired' AND o.approved_at IS NULL)`,
+		tenantID.String(), id.String(), now).Scan(&ok); err != nil {
+		return false, fmt.Errorf("check for a repeated start: %w", err)
+	}
+	return ok, nil
 }
 
 // ZonesInTenant reports whether every id is a scan zone of the tenant.
@@ -167,8 +241,9 @@ func (r *SensorPairingRepository) GetEnrollmentTokenByHash(ctx context.Context, 
 // StartWithEnrollmentTokenUnscoped checks and spends the token and inserts
 // the request bound to its tenant, in one transaction (the token row is
 // locked, so concurrent starts cannot spend more uses than it has). A use
-// is a sensor key: the same key starting again (its earlier request
-// expired while waiting for approval) spends nothing.
+// is a sensor key: the same key starting again spends nothing. While its
+// earlier request is open that is a repeat: it replaces the request and
+// keeps its end. Once a sensor was created for the key it is refused.
 func (r *SensorPairingRepository) StartWithEnrollmentTokenUnscoped(ctx context.Context, tokenHash string, p *sensordom.Pairing, now time.Time) (*sensordom.EnrollmentToken, sensordom.EnrollmentRefusal, error) {
 	facts, err := json.Marshal(p.HostFacts)
 	if err != nil {
@@ -187,11 +262,12 @@ func (r *SensorPairingRepository) StartWithEnrollmentTokenUnscoped(ctx context.C
 	if err != nil {
 		return nil, sensordom.EnrollmentUnknown, err
 	}
-	var seenKey, creatorActive bool
+	var seenKey, creatorActive, registered bool
 	if err := tx.QueryRowContext(ctx, `SELECT
 		EXISTS (SELECT 1 FROM sensor_pairings WHERE enrollment_token_id = $1 AND thumbprint = $2),
-		EXISTS (SELECT 1 FROM tenant_members m WHERE m.tenant_id = $3 AND m.user_id = $4 AND m.status = 'active')`,
-		t.ID.String(), p.Thumbprint, t.TenantID.String(), idOrNull(t.CreatedBy)).Scan(&seenKey, &creatorActive); err != nil {
+		EXISTS (SELECT 1 FROM tenant_members m WHERE m.tenant_id = $3 AND m.user_id = $4 AND m.status = 'active'),
+		EXISTS (SELECT 1 FROM sensor_keys WHERE thumbprint = $2)`,
+		t.ID.String(), p.Thumbprint, t.TenantID.String(), idOrNull(t.CreatedBy)).Scan(&seenKey, &creatorActive, &registered); err != nil {
 		return t, sensordom.EnrollmentUnknown, fmt.Errorf("check enrollment token: %w", err)
 	}
 	switch {
@@ -205,6 +281,24 @@ func (r *SensorPairingRepository) StartWithEnrollmentTokenUnscoped(ctx context.C
 		return t, sensordom.EnrollmentSourceRefused, nil
 	case t.CreatedBy == nil || !creatorActive:
 		return t, sensordom.EnrollmentCreatorGone, nil
+	case registered:
+		return t, sensordom.EnrollmentKeyRegistered, nil
+	}
+	old, err := lockRepeatable(ctx, tx, `enrollment_token_id`, t.ID, p.Thumbprint)
+	if err != nil {
+		return t, sensordom.EnrollmentUnknown, err
+	}
+	if old != nil {
+		if now.Before(old.expiresAt) {
+			if old.repeats >= sensordom.MaxStartRepeats {
+				return t, sensordom.EnrollmentRepeatLimit, nil
+			}
+			old.replacedBy(p)
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE sensor_pairings SET status = 'expired', expires_at = LEAST(expires_at, $2)
+			WHERE id = $1`, old.id.String(), now); err != nil {
+			return t, sensordom.EnrollmentUnknown, fmt.Errorf("close the replaced pairing: %w", err)
+		}
 	}
 	spend := 0
 	if !seenKey {
@@ -217,13 +311,14 @@ func (r *SensorPairingRepository) StartWithEnrollmentTokenUnscoped(ctx context.C
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO sensor_pairings
 		(id, mode, status, tenant_id, public_key, thumbprint, commitment, platform_nonce, host_facts, source_ip,
-		 requested_name, requested_zone_ids, requested_profile, created_by, enrollment_token_id, created_at, expires_at)
-		VALUES ($1, 'forward', 'pending', $2, $3, $4, $5, $6, $7, $8::inet, $9, $10::uuid[], $11, $12, $13, $14, $15)`,
+		 requested_name, requested_zone_ids, requested_profile, created_by, enrollment_token_id, created_at, expires_at, repeats)
+		VALUES ($1, 'forward', 'pending', $2, $3, $4, $5, $6, $7, $8::inet, $9, $10::uuid[], $11, $12, $13, $14, $15, $16)`,
 		p.ID.String(), t.TenantID.String(), p.PublicKey, p.Thumbprint, p.Commitment, p.PlatformNonce, facts,
 		heartbeatIP(p.SourceIP), nullString(p.RequestedName), pq.Array(uuidStrings(t.ZoneIDs)), nullString(t.GrantProfile),
-		idOrNull(t.CreatedBy), t.ID.String(), p.CreatedAt, p.ExpiresAt); err != nil {
+		idOrNull(t.CreatedBy), t.ID.String(), p.CreatedAt, p.ExpiresAt, p.Repeats); err != nil {
 		if isUniqueViolation(err) {
-			// The key has another open request: nothing is spent.
+			// The key has another open request (with another token, or one an
+			// approval holds right now): nothing is spent.
 			return t, sensordom.EnrollmentKeyBusy, nil
 		}
 		return t, sensordom.EnrollmentUnknown, fmt.Errorf("create enrollment pairing: %w", err)

@@ -10,7 +10,8 @@
 // messages hold vulnerability ids, catalog product names (stripped of
 // markup) and host counts; asset names only when the organization turns them on
 // (at most five). The rate cap and the levels bound what a poisoned feed can
-// cause. E-mail digests are counted within each recipient's data scope.
+// cause. E-mail digests and console notices are decided and counted within each
+// recipient's data scope.
 //
 // Design: docs/rfcs/RFC-117-emerging-threat-alerts.md.
 package threatalert

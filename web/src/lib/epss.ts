@@ -42,6 +42,21 @@ export function formatEpssScore(
   return `${(clamp(score, 0, 1) * 100).toFixed(digits)}%`
 }
 
+/**
+ * EPSS score as a whole percentage for a narrow row. Never reads as certain:
+ * a value above 0 and below 1% is "<1%" (not "0%", which says no chance), and
+ * a value just under 100 is floored ("99%", never a rounded "100%"). "0%" is a
+ * real 0; no value gives the placeholder.
+ */
+export function formatEpssWhole(score: Maybe, placeholder: string = EPSS_PLACEHOLDER): string {
+  if (!isNum(score)) return placeholder
+  const pct = clamp(score, 0, 1) * 100
+  if (pct <= 0) return '0%'
+  if (pct < 1) return '<1%'
+  if (pct >= 100) return '100%'
+  return `${Math.floor(pct + 1e-9)}%`
+}
+
 /** EPSS score (0–1) as a 0–100 number, e.g. for a progress-bar width. */
 export function epssScoreToPercent(score: Maybe): number {
   return isNum(score) ? clamp(score, 0, 1) * 100 : 0

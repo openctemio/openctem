@@ -53,12 +53,17 @@ function normalise(raw: string): string {
   return raw.replace(/^[\u0000- ]+|[\u0000- ]+$/g, '').replace(/[\t\n\r]/g, '')
 }
 
+/** Any origin: only used to read a path the way the browser does. */
+const PARSE_BASE = 'https://app.invalid'
+
 function isSameOriginPath(url: string): boolean {
   if (url.startsWith('#') || url.startsWith('?')) return true
   if (!url.startsWith('/')) return false
   // Browsers treat `\` as `/` for http(s), so `/\evil.test` is `//evil.test`.
   const second = url.charAt(1)
-  return second !== '/' && second !== '\\'
+  if (second === '/' || second === '\\') return false
+  // The router keeps only the parsed path: it must not name another host.
+  return URL.canParse(url, PARSE_BASE) && !new URL(url, PARSE_BASE).pathname.startsWith('//')
 }
 
 /**

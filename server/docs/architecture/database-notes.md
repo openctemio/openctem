@@ -182,6 +182,17 @@ full-row write (`FindingRepository.Update`) carries
 `AND row_version = <version read>` and is refused with a conflict when the row
 moved on. See [finding-row-version.md](finding-row-version.md).
 
+### scope_targets.row_version, scope_exclusions.row_version
+
+A save of a scope entry or exclusion carries `AND row_version = <version read>`
+and is refused with 409 `SCOPE_ENTRY_CHANGED` when the row moved on. The save
+raises the version itself; trigger function `scope_bump_row_version(...)`
+(triggers `trg_scope_targets_row_version`, `trg_scope_exclusions_row_version`,
+`BEFORE UPDATE`) raises it for every other writer that changes a column. Its
+arguments name the columns that do not count: `updated_at` and what the platform
+notes for itself (`approval_reminded_at`, `attestation_requested_at`). See
+[the specification](../specs/scope-concurrent-change.md).
+
 ## Finding decision review functions
 
 - `finding_severity_rank(sev text) RETURNS integer` - severity order (critical 4 ... else 0) for comparisons in triggers.
@@ -235,6 +246,13 @@ since its last statistics and is between 256 KB and 32 MB, about 500 to 60,000 f
 connection plan again. `FindingRepository.CreateBatchWithResult` calls it once per 250 stored findings, in a
 transaction of its own with a statement limit of 3 s. One import at a time refreshes; another skips it, and so does one
 that would wait more than 200 ms for the table. A failure is logged and never fails the import.
+
+The same call refreshes a table that is recorded with 0 rows while its file is at least 256 KB, whatever its size
+(migration `growing_stats_recorded_as_empty`, [spec](../specs/import-statistics-empty-table.md)): what remains after most
+findings were deleted. It does so at most once a minute, or sooner when 5,000 rows were written since. Over 32 MB it
+takes a small sample first and the usual one only when the small one sees no rows. Both rules also cover the dashboard's
+queue `dash_dirty_assets`, which is emptied all the time. The function refuses a transaction that has written something
+(`in_transaction`), because `ANALYZE` keeps its lock until the transaction ends.
 
 It is `SECURITY DEFINER` without input and with a fixed list of tables, because the API's role does not own them
 ([database-roles.md](../deployment/database-roles.md)). Add a table to the list only after measuring that its imports

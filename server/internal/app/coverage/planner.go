@@ -10,6 +10,7 @@ import (
 	"github.com/openctemio/contract/outcome"
 
 	scanapp "github.com/openctemio/openctem/server/internal/app/scan"
+	"github.com/openctemio/openctem/server/internal/app/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	covdom "github.com/openctemio/openctem/server/pkg/domain/coverage"
 	"github.com/openctemio/openctem/server/pkg/domain/scanworkflow"
@@ -634,6 +635,13 @@ func (s *Service) startBatch(ctx context.Context, tenantID shared.ID, capability
 		return 0, nil // the previous batch is still running: back-pressure
 	}
 	if err != nil {
+		// What the exclusions leave out could not be read: nothing is known
+		// about the targets, so the pairs stay due for the next pass.
+		if errors.Is(err, scope.ErrDerivedUnavailable) {
+			s.logger.Warn("coverage batch waits for its scope check", "tenant_id", tenantID.String(),
+				"capability", logger.SanitizeValue(capability), "targets", len(targets), "error", logger.SanitizeError(err))
+			return 0, nil
+		}
 		// A refusal that says the capability cannot run for the tenant now
 		// (a sensor went offline between the readiness check and the
 		// trigger, a policy the readiness check does not read) pauses the

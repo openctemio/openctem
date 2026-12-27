@@ -24,6 +24,7 @@ import { useTranslation } from '@/context/i18n-provider'
 import { usePlatformUser } from '@console/features/admin-console/api/use-platform-users'
 import { useAdminAuditLogs } from '@console/features/admin-console/api/use-admin-audit'
 import { useAdmin } from '@console/features/admin-console/components/admin-console-shell'
+import { FailedSignIns } from '@console/features/admin-console/components/failed-sign-ins'
 import { AdminActivityTable } from '@console/features/admin-console/components/admin-activity-table'
 import {
   PlatformUserActions,
@@ -31,7 +32,6 @@ import {
 } from '@console/features/admin-console/components/platform-user-actions'
 import { PlatformUserBadges } from '@console/features/admin-console/components/platform-user-badges'
 import { adminHas } from '@console/features/admin-console/types'
-import { formatTime } from '@/lib/app-locale'
 import { EmptyState } from '@/features/shared/components/empty-state'
 
 export default function AdminUserPage({ params }: { params: Promise<{ userId: string }> }) {
@@ -114,14 +114,7 @@ export default function AdminUserPage({ params }: { params: Promise<{ userId: st
                     )}
                   </DetailField>
                   <DetailField label={t('admin.users.field.failed', 'Failed sign-ins')}>
-                    <span className="tabular-nums">{user.failed_logins}</span>
-                    {user.locked && user.locked_until && (
-                      <span className="text-muted-foreground">
-                        {' '}
-                        ({t('admin.users.field.lockedUntil', 'locked until')}{' '}
-                        {formatTime(new Date(user.locked_until))})
-                      </span>
-                    )}
+                    <FailedSignIns user={user} />
                   </DetailField>
                   <DetailField label={t('admin.users.field.created', 'Created')}>
                     <RelativeTime date={user.created_at} />
@@ -133,7 +126,7 @@ export default function AdminUserPage({ params }: { params: Promise<{ userId: st
             <div className="grid gap-5 lg:grid-cols-2">
               <Card>
                 <CardHeader>
-                  <CardTitle className="text-base">
+                  <CardTitle>
                     {t('admin.users.orgs', 'Organizations')}
                     <span className="ms-2 text-sm font-normal text-muted-foreground tabular-nums">
                       {user.membership_list.length}
@@ -174,9 +167,7 @@ export default function AdminUserPage({ params }: { params: Promise<{ userId: st
 
               <Card>
                 <CardHeader>
-                  <CardTitle className="text-base">
-                    {t('admin.users.identities', 'Linked identities')}
-                  </CardTitle>
+                  <CardTitle>{t('admin.users.identities', 'Linked identities')}</CardTitle>
                 </CardHeader>
                 <CardContent>
                   {user.identities.length === 0 ? (
@@ -202,7 +193,7 @@ export default function AdminUserPage({ params }: { params: Promise<{ userId: st
 
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">
+                <CardTitle>
                   {t('admin.users.sessions', 'Active sessions')}
                   <span className="ms-2 text-sm font-normal text-muted-foreground tabular-nums">
                     {user.sessions.length}
@@ -259,7 +250,7 @@ export default function AdminUserPage({ params }: { params: Promise<{ userId: st
             </Card>
 
             <section className="space-y-3">
-              <h2 className="text-base font-semibold">
+              <h2 className="text-section">
                 {t('admin.users.activity', 'Administrator actions on this account')}
               </h2>
               <AdminActivityTable

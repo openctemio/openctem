@@ -108,7 +108,7 @@ func Invite(ctx context.Context, db *sql.DB, o InviteOptions, out io.Writer) err
 	fmt.Fprintln(out, "=== Administrator invited ===")
 	fmt.Fprintf(out, "  Email: %s\n", o.Email)
 	fmt.Fprintf(out, "  Role:  %s\n", o.Role)
-	fmt.Fprintf(out, "  Link:  %s\n", setupLinkURL(o.UIBaseURL, token))
+	fmt.Fprintf(out, "  Link:  %s\n", setupLinkURL(o.UIBaseURL, token, o.Email))
 	fmt.Fprintf(out, "  Shown once, valid %d hours, single use. Hand it only to %s.\n", int(adminconsole.AdminInvitationTTL.Hours()), o.Email)
 	fmt.Fprintln(out, "  After choosing a password they sign in on the console and set up their second factor.")
 	notifyAdmins(ctx, db, Options{Actor: o.Actor, Notifier: o.Notifier, Logger: o.Logger}, []adminChange{c}, out)

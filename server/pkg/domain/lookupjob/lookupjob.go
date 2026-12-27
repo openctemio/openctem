@@ -1,7 +1,8 @@
 // Package lookupjob holds lookup jobs (docs/architecture/certificate-transparency-monitoring.md):
 // a passive question the platform asks one of its instance-scope sensors on
 // behalf of one organization, because the platform makes no outbound request
-// itself. The first capability is lookup.ct@1 (contract package ctlookup).
+// itself. The capabilities are lookup.ct@1 (contract package ctlookup) and
+// check.dns_posture@1 (contract package dnsposture).
 //
 // A job is bound to its tenant_id when the platform creates it. The sensor
 // that claims it only answers: it never names the organization, and the
@@ -16,12 +17,13 @@ import (
 	"time"
 
 	"github.com/openctemio/contract/ctlookup"
+	"github.com/openctemio/contract/dnsposture"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
 // Capabilities served through lookup jobs, with the tool that runs each.
-var Tools = map[string]string{ctlookup.Capability: ctlookup.Tool}
+var Tools = map[string]string{ctlookup.Capability: ctlookup.Tool, dnsposture.Capability: dnsposture.Tool}
 
 // Statuses.
 const (
@@ -71,6 +73,9 @@ func (j *Job) Terminal() bool {
 type Repository interface {
 	// Create inserts an open job.
 	Create(ctx context.Context, j *Job) error
+	// CreateBelow inserts an open job unless limit jobs of its capability,
+	// of any tenant, already wait or run; false when there is no place.
+	CreateBelow(ctx context.Context, j *Job, limit int) (bool, error)
 	// Claim takes the oldest open, unexpired job of one of capabilities
 	// for the sensor, or nil.
 	Claim(ctx context.Context, sensorID shared.ID, capabilities []string, now time.Time) (*Job, error)

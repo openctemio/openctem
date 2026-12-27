@@ -11,7 +11,7 @@
 import { useSettleSignal } from '@/features/shared/components/settle-group'
 import { useState } from 'react'
 import Link from '@/components/link'
-import { Settings2, ShieldCheck } from 'lucide-react'
+import { Globe, Settings2, ShieldCheck } from 'lucide-react'
 import { useTranslation } from '@/context/i18n-provider'
 import { Button } from '@/components/ui/button'
 import { safeHref } from '@/lib/safe-href'
@@ -110,7 +110,7 @@ export function EASMTopRisks() {
       {/* The link shares the title's line; the description takes the card's
           whole width under both, so a phone never squeezes it beside the link. */}
       <CardHeader className={TITLE_LINK_HEADER_CLASS}>
-        <CardTitle className="self-center text-base">
+        <CardTitle className="self-center">
           {t('easmReview.overview.fixFirst', 'Fix first')}
         </CardTitle>
         <CardAction className="row-span-1">
@@ -137,6 +137,17 @@ export function EASMTopRisks() {
               <Skeleton key={i} className="h-10 w-full" />
             ))}
           </div>
+        ) : risks.length === 0 && !summary.surface?.total ? (
+          // Nothing known to look at is not the same as nothing open.
+          <EmptyState
+            icon={Globe}
+            title={t('easmReview.overview.nothingKnown', 'No external assets yet')}
+            description={t(
+              'easmReview.overview.nothingKnownHint',
+              'Add your domains to the scope to find external risks.'
+            )}
+            card={false}
+          />
         ) : risks.length === 0 ? (
           <EmptyState
             icon={ShieldCheck}
@@ -265,9 +276,7 @@ export function EASMDiscoveryHealth() {
   return (
     <Card data-testid="easm-discovery-health">
       <CardHeader>
-        <CardTitle className="text-base">
-          {t('easmReview.overview.discoveryHealth', 'Discovery')}
-        </CardTitle>
+        <CardTitle>{t('easmReview.overview.discoveryHealth', 'Discovery')}</CardTitle>
         <CardDescription>
           {t(
             'easmReview.overview.discoveryHealthHint',

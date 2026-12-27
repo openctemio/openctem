@@ -137,6 +137,7 @@ func newWFDB(t *testing.T, extraExecutorOpts ...automationsvc.WorkflowExecutorOp
 	opts := append([]automationsvc.WorkflowExecutorOption{
 		automationsvc.WithExecutorStepAuthorizer(authorizer), automationsvc.WithExecutorVersions(f.versions),
 		automationsvc.WithExecutorDeliveries(f.deliveries),
+		automationsvc.WithExecutorFindings(postgres.NewFindingRepository(db)),
 		automationsvc.WithExecutorEvaluator(automationsvc.NewSimulateEvaluator(postgres.NewFindingRepository(db))),
 	}, extraExecutorOpts...)
 	f.executor = automationsvc.NewWorkflowExecutor(wfRepo, runRepo, nodeRunRepo, logger.NewNop(), opts...)

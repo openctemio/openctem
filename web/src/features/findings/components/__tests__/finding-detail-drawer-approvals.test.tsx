@@ -45,6 +45,8 @@ vi.mock('../../hooks/use-can-create-ticket', () => ({ useCanCreateTicket: () => 
 vi.mock('../../api/use-findings-api', () => ({
   useFindingDecisionReviews: () => ({ data: { items: [] }, mutate: vi.fn() }),
   keepFindingDecision: vi.fn(),
+  useKeptOpen: () => ({ data: undefined, mutate: vi.fn() }),
+  endKeptOpen: vi.fn(),
   useFindingApi: () => ({ data: undefined }),
   useFindingApprovals: () => ({
     data: [

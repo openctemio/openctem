@@ -21,6 +21,10 @@ import { drawsSomething } from './draws-something'
  * drawn in the toolbar: they show at the top of the list's filter sheet. The
  * sheet offers a host for them; the toolbar whose Filters button opened the
  * sheet claims it (one sheet is open at a time) and renders its tokens there.
+ * A sheet opened by anything else ("Show the filter panel") is claimed by
+ * nobody: the page's one toolbar that lends tokens fills it. So a page never
+ * draws a token of its toolbar in the sheet itself: it would show twice
+ * (filter-sheet-once-governance.test.ts).
  */
 type TokensHost = { owner: string | null; host: HTMLElement | null }
 let tokensHost: TokensHost = { owner: null, host: null }
@@ -36,16 +40,29 @@ function subscribeTokensHost(l: () => void) {
   }
 }
 const readTokensHost = () => tokensHost
+/** The toolbars on the page that have tokens to lend. */
+const lenders = new Set<string>()
 
 /** The toolbar `owner` opens the sheet: its tokens show in it. */
 export function claimFilterSheetTokens(owner: string) {
   setTokensHost({ owner })
 }
 
-/** Where the toolbar `owner` renders its tokens while its sheet is open, else null. */
-export function useFilterSheetTokensHost(owner: string): HTMLElement | null {
+/**
+ * Where the toolbar `owner` renders its tokens while its sheet is open, else
+ * null. `lends`: the list has a facet sheet and tokens to show in it.
+ */
+export function useFilterSheetTokensHost(owner: string, lends: boolean): HTMLElement | null {
   const s = React.useSyncExternalStore(subscribeTokensHost, readTokensHost, readTokensHost)
-  return s.owner === owner ? s.host : null
+  React.useEffect(() => {
+    if (!lends) return
+    lenders.add(owner)
+    return () => {
+      lenders.delete(owner)
+    }
+  }, [owner, lends])
+  if (s.owner !== null) return s.owner === owner ? s.host : null
+  return lends && lenders.size === 1 && lenders.has(owner) ? s.host : null
 }
 
 /** The facet panel's "Clear all", lent to the sheet's header. */
@@ -108,6 +125,7 @@ export function FilterSheet({
   onOpenChange,
   title,
   resultLabel,
+  holdsTokens = false,
   children,
 }: {
   open: boolean
@@ -116,7 +134,9 @@ export function FilterSheet({
   title: string
   /** Footer button text, e.g. "Show 12 findings". */
   resultLabel?: string
-  /** A `FacetPanel`. */
+  /** The content is the toolbar's tokens (its own sheet): no host for lent ones. */
+  holdsTokens?: boolean
+  /** A `FacetPanel`, without the filters the toolbar lends. */
   children: ReactNode
 }) {
   const { t } = useTranslation()
@@ -167,14 +187,16 @@ export function FilterSheet({
         </SheetHeader>
         <SheetBody className={SHEET_FIELDS_CLASS}>
           {/* The list toolbar's filter tokens, on a phone (see above). */}
-          <div
-            ref={hostRef}
-            data-slot="filter-sheet-tokens"
-            className={cn(
-              SHEET_TOKENS_CLASS,
-              'mb-4 border-b pb-4 empty:hidden data-[empty]:hidden'
-            )}
-          />
+          {holdsTokens ? null : (
+            <div
+              ref={hostRef}
+              data-slot="filter-sheet-tokens"
+              className={cn(
+                SHEET_TOKENS_CLASS,
+                'mb-4 border-b pb-4 empty:hidden data-[empty]:hidden'
+              )}
+            />
+          )}
           <FilterSheetContext.Provider value={setClearAll}>{children}</FilterSheetContext.Provider>
         </SheetBody>
         {/* Clear all beside the main action: one height on the row (beside the

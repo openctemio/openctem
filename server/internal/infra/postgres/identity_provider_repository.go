@@ -23,13 +23,16 @@ func NewIdentityProviderRepository(db *DB) *IdentityProviderRepository {
 	return &IdentityProviderRepository{db: db}
 }
 
-var _ identityprovider.Repository = (*IdentityProviderRepository)(nil)
+var (
+	_ identityprovider.Repository        = (*IdentityProviderRepository)(nil)
+	_ identityprovider.SecretExpiryStore = (*IdentityProviderRepository)(nil)
+)
 
 const ipSelectFields = `
 	id, tenant_id, provider, display_name, client_id, client_secret_encrypted,
 	issuer_url, tenant_identifier, scopes, allowed_domains,
 	auto_provision, default_role, COALESCE(is_active, false) AS is_active, metadata,
-	created_at, updated_at, created_by
+	created_at, updated_at, created_by, client_secret_expires_on
 `
 
 func (r *IdentityProviderRepository) Create(ctx context.Context, ip *identityprovider.IdentityProvider) error {
@@ -47,8 +50,8 @@ func createIdentityProvider(ctx context.Context, exec executor, ip *identityprov
 		INSERT INTO tenant_identity_providers (
 			id, tenant_id, provider, display_name, client_id, client_secret_encrypted,
 			issuer_url, tenant_identifier, scopes, allowed_domains,
-			auto_provision, default_role, is_active, metadata, created_by
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+			auto_provision, default_role, is_active, metadata, created_by, client_secret_expires_on
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
 	`
 
 	_, err = exec.ExecContext(ctx, query,
@@ -57,7 +60,7 @@ func createIdentityProvider(ctx context.Context, exec executor, ip *identityprov
 		nullString(ip.IssuerURL()), nullString(ip.TenantIdentifier()),
 		pq.Array(ip.Scopes()), pq.Array(ip.AllowedDomains()),
 		ip.AutoProvision(), ip.DefaultRole(), ip.IsActive(),
-		metadataJSON, nullString(ip.CreatedBy()),
+		metadataJSON, nullString(ip.CreatedBy()), ip.ClientSecretExpiresOn(),
 	)
 	if err != nil {
 		if isUniqueViolation(err) {
@@ -95,7 +98,11 @@ func updateIdentityProvider(ctx context.Context, exec executor, ip *identityprov
 		UPDATE tenant_identity_providers SET
 			display_name = $2, client_id = $3, client_secret_encrypted = $4,
 			issuer_url = $5, tenant_identifier = $6, scopes = $7, allowed_domains = $8,
-			auto_provision = $9, default_role = $10, is_active = $11, metadata = $12
+			auto_provision = $9, default_role = $10, is_active = $11, metadata = $12,
+			client_secret_expires_on = $14,
+			client_secret_notice_days = CASE
+				WHEN client_secret_encrypted IS DISTINCT FROM $4 OR client_secret_expires_on IS DISTINCT FROM $14::date THEN NULL
+				ELSE client_secret_notice_days END
 		WHERE id = $1 AND tenant_id = $13
 	`
 
@@ -104,7 +111,7 @@ func updateIdentityProvider(ctx context.Context, exec executor, ip *identityprov
 		nullString(ip.IssuerURL()), nullString(ip.TenantIdentifier()),
 		pq.Array(ip.Scopes()), pq.Array(ip.AllowedDomains()),
 		ip.AutoProvision(), ip.DefaultRole(), ip.IsActive(),
-		metadataJSON, ip.TenantID(),
+		metadataJSON, ip.TenantID(), ip.ClientSecretExpiresOn(),
 	)
 	if err != nil {
 		return fmt.Errorf("update identity provider: %w", err)
@@ -182,14 +189,14 @@ func (r *IdentityProviderRepository) scanIP(row *sql.Row) (*identityprovider.Ide
 		autoProvision, isActive                                        bool
 		defaultRole                                                    string
 		metadataJSON                                                   []byte
-		createdAt, updatedAt                                           sql.NullTime
+		createdAt, updatedAt, secretExpiresOn                          sql.NullTime
 	)
 
 	err := scanNullAsZero(row,
 		&id, &tenantID, &provider, &displayName, &clientID, &clientSecretEnc,
 		&issuerURL, &tenantIdentifier, &scopes, &allowedDomains,
 		&autoProvision, &defaultRole, &isActive, &metadataJSON,
-		&createdAt, &updatedAt, &createdBy,
+		&createdAt, &updatedAt, &createdBy, &secretExpiresOn,
 	)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -203,7 +210,7 @@ func (r *IdentityProviderRepository) scanIP(row *sql.Row) (*identityprovider.Ide
 		issuerURL.String, tenantIdentifier.String,
 		[]string(scopes), []string(allowedDomains),
 		autoProvision, defaultRole, isActive, metadataJSON,
-		createdAt.Time, updatedAt.Time, createdBy.String,
+		createdAt.Time, updatedAt.Time, createdBy.String, secretExpiresOn,
 	), nil
 }
 
@@ -215,14 +222,14 @@ func (r *IdentityProviderRepository) scanIPRow(rows *sql.Rows) (*identityprovide
 		autoProvision, isActive                                        bool
 		defaultRole                                                    string
 		metadataJSON                                                   []byte
-		createdAt, updatedAt                                           sql.NullTime
+		createdAt, updatedAt, secretExpiresOn                          sql.NullTime
 	)
 
 	err := scanNullAsZero(rows,
 		&id, &tenantID, &provider, &displayName, &clientID, &clientSecretEnc,
 		&issuerURL, &tenantIdentifier, &scopes, &allowedDomains,
 		&autoProvision, &defaultRole, &isActive, &metadataJSON,
-		&createdAt, &updatedAt, &createdBy,
+		&createdAt, &updatedAt, &createdBy, &secretExpiresOn,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("scan identity provider row: %w", err)
@@ -233,7 +240,7 @@ func (r *IdentityProviderRepository) scanIPRow(rows *sql.Rows) (*identityprovide
 		issuerURL.String, tenantIdentifier.String,
 		[]string(scopes), []string(allowedDomains),
 		autoProvision, defaultRole, isActive, metadataJSON,
-		createdAt.Time, updatedAt.Time, createdBy.String,
+		createdAt.Time, updatedAt.Time, createdBy.String, secretExpiresOn,
 	), nil
 }
 
@@ -245,13 +252,14 @@ func (r *IdentityProviderRepository) reconstruct(
 	metadataJSON []byte,
 	createdAt, updatedAt time.Time,
 	createdBy string,
+	secretExpiresOn sql.NullTime,
 ) *identityprovider.IdentityProvider {
 	var metadata map[string]any
 	if len(metadataJSON) > 0 {
 		_ = json.Unmarshal(metadataJSON, &metadata)
 	}
 
-	return identityprovider.Reconstruct(
+	ip := identityprovider.Reconstruct(
 		id, tenantID,
 		identityprovider.Provider(provider),
 		displayName, clientID, clientSecretEnc,
@@ -260,4 +268,53 @@ func (r *IdentityProviderRepository) reconstruct(
 		autoProvision, defaultRole, isActive,
 		metadata, createdAt, updatedAt, createdBy,
 	)
+	if secretExpiresOn.Valid {
+		// Reading a row is not a change: the update time stays.
+		ip.RestoreClientSecretExpiresOn(secretExpiresOn.Time)
+	}
+	return ip
+}
+
+// ListExpiringSecrets implements identityprovider.SecretExpiryStore: a system
+// job across organizations.
+func (r *IdentityProviderRepository) ListExpiringSecrets(ctx context.Context, until time.Time, afterID string, limit int) ([]identityprovider.SecretExpiryRecord, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT id, tenant_id, provider, display_name, client_secret_expires_on, client_secret_notice_days
+		  FROM tenant_identity_providers
+		 WHERE is_active AND client_secret_expires_on <= $1::date AND ($2 = '' OR id > NULLIF($2, '')::uuid)
+		 ORDER BY id
+		 LIMIT $3`, until, afterID, limit)
+	if err != nil {
+		return nil, fmt.Errorf("list expiring client secrets: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []identityprovider.SecretExpiryRecord
+	for rows.Next() {
+		var (
+			rec      identityprovider.SecretExpiryRecord
+			provider string
+			notice   sql.NullInt32
+		)
+		if err := rows.Scan(&rec.ID, &rec.TenantID, &provider, &rec.Name, &rec.ExpiresOn, &notice); err != nil {
+			return nil, fmt.Errorf("scan expiring client secret: %w", err)
+		}
+		rec.Provider = identityprovider.Provider(provider)
+		if notice.Valid {
+			d := int(notice.Int32)
+			rec.NoticeDays = &d
+		}
+		out = append(out, rec)
+	}
+	return out, rows.Err()
+}
+
+// SetSecretExpiryNotice records the tightest notice sent for the provider's
+// current secret and date.
+func (r *IdentityProviderRepository) SetSecretExpiryNotice(ctx context.Context, tenantID, id string, days int) error {
+	if _, err := r.db.ExecContext(ctx,
+		`UPDATE tenant_identity_providers SET client_secret_notice_days = $3 WHERE tenant_id = $1 AND id = $2`,
+		tenantID, id, days); err != nil {
+		return fmt.Errorf("set client secret notice: %w", err)
+	}
+	return nil
 }

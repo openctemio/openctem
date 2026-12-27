@@ -120,7 +120,7 @@ export const SuggestionCard = forwardRef<HTMLDivElement, SuggestionCardProps>(
                 })}
               </span>
             </div>
-            <h3 className="mt-1 text-base font-semibold break-words">
+            <h3 className="mt-1 break-words text-section">
               {onOpen ? (
                 <button
                   type="button"

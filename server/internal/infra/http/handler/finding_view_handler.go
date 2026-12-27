@@ -31,8 +31,8 @@ func FindingViewParts(id string) []string {
 	return []string{
 		"/api/v1/findings/ai-triage/config",
 		f + "/ai-triage",
-		// The AI review: the finding's AI agent runs (findings:read and
-		// ai_triage:read, the finding in the caller's scope).
+		// The AI review: the finding's AI agent runs (findings:read,
+		// the finding in the caller's scope).
 		f + "/ai/runs",
 		f + "/participants",
 		f + "/ticket-links",
@@ -43,6 +43,8 @@ func FindingViewParts(id string) []string {
 		// The "Needs a second look" band: the open review flags of the
 		// decision (findings:read, the finding in the caller's scope).
 		f + "/decision-reviews",
+		// The "Kept open" band: who keeps the finding open, and why.
+		f + "/kept-open",
 		f + "/approvals",
 		"/api/v1/remediation/tasks?sort=updated&finding_id=" + id + "&page=1&per_page=3",
 		f + "/issue-links",

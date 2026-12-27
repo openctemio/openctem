@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { validateRedirectUrl } from './redirect'
 
@@ -35,6 +35,33 @@ describe('validateRedirectUrl', () => {
     expect(validateRedirectUrl('http://localhost:3000/\\evil.com')).toBe('/')
   })
 
+  // The router and the browser read the value again as an address and may keep
+  // only its path: that path must name this site as well.
+  it.each([
+    ['/..//other.example/a'],
+    ['/.//other.example'],
+    ['/users/..//other.example'],
+    ['/%2e%2e//other.example'],
+    ['/%2E%2E//other.example'],
+    ['/users/%2e%2E//other.example?x=1'],
+    ['/..///other.example'],
+    ['/login/..//other.example'],
+    ['/../\\other.example'],
+    ['http://localhost:3000/..//other.example'],
+  ])('returns the default for %j', (raw) => {
+    expect(validateRedirectUrl(raw)).toBe('/')
+  })
+
+  it.each([
+    ['/findings?q=a%2Fb&page=2#top'],
+    ['/findings?path=/../x//y'],
+    ['/assets//a-1'],
+    ['/organizations/../users?tab=roles'],
+    ['/invitations/abc-1'],
+  ])('keeps %j as it is', (raw) => {
+    expect(validateRedirectUrl(raw)).toBe(raw)
+  })
+
   it('reduces a same-origin absolute URL to its safe path', () => {
     expect(validateRedirectUrl('http://localhost:3000/settings?x=1')).toBe('/settings?x=1')
   })
@@ -44,5 +71,20 @@ describe('validateRedirectUrl', () => {
     expect(validateRedirectUrl(null)).toBe('/')
     expect(validateRedirectUrl(undefined)).toBe('/')
     expect(validateRedirectUrl('/x', '/')).toBe('/x')
+  })
+})
+
+describe('validateRedirectUrl when the app address is set without a scheme', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.resetModules()
+  })
+
+  it('still opens a page of this site and nothing else', async () => {
+    vi.stubEnv('NEXT_PUBLIC_APP_URL', 'app.example.com')
+    vi.resetModules()
+    const fresh = await import('./redirect')
+    expect(fresh.validateRedirectUrl('/findings?page=2')).toBe('/findings?page=2')
+    expect(fresh.validateRedirectUrl('/..//other.example')).toBe('/')
   })
 })

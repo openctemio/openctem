@@ -3,10 +3,14 @@ import type { Metadata } from 'next'
 import { StepUpDialogHost } from '@/components/step-up-dialog'
 import { TenantProvider } from '@/context/tenant-provider'
 import { ConsentView } from '@/features/mcp-oauth/components/consent-view'
+import { serverTranslator } from '@/lib/server-translator'
 
-export const metadata: Metadata = {
-  title: 'Connect an application',
-  robots: { index: false, follow: false },
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await serverTranslator()
+  return {
+    title: t('mcp.page.consentTitle', 'Connect an application'),
+    robots: { index: false, follow: false },
+  }
 }
 
 interface ConsentPageProps {

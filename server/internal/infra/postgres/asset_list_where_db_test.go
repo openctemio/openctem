@@ -397,6 +397,7 @@ func TestAssetListWhere_CountCap(t *testing.T) {
 	ctx := context.Background()
 	repo := NewAssetRepository(&DB{DB: db})
 	tenant := seedTestTenant(ctx, t, db)
+	t.Cleanup(func() { removeManyAssets(t, db, tenant) })
 	if _, err := db.ExecContext(ctx, `INSERT INTO assets (id, tenant_id, name, asset_type, criticality, status, scope, exposure)
 		SELECT uuid_generate_v7(), $1, 'cap-' || g || '.example.com', 'subdomain', 'low', 'active', 'external', 'public'
 		FROM generate_series(1, $2) g`, tenant.String(), asset.CountCap+5); err != nil {

@@ -132,6 +132,26 @@ describe('AssetCoverageSection', () => {
     expect(screen.getByText('ns1.example.com')).toBeInTheDocument()
   })
 
+  it('says why a name of an internal zone is not checked', async () => {
+    api.get.mockResolvedValue({
+      asset_id: 'a1',
+      gaps: 0,
+      entries: [
+        {
+          capability: 'dns.dangling',
+          state: 'failed',
+          reason: 'internal_domain',
+          gap: false,
+          last_outcome: 'internal_domain',
+          platform_side: true,
+        },
+      ],
+    } as AssetCoverage)
+    wrap(<AssetCoverageSection assetId="a1" />)
+    expect(await screen.findByText('Not checked')).toBeInTheDocument()
+    expect(screen.getByText(/not a public domain/)).toBeInTheDocument()
+  })
+
   it('says a silent target is unreachable from your sensors, naming your own zone when sent', async () => {
     api.get.mockResolvedValue({
       asset_id: 'a1',

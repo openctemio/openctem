@@ -48,7 +48,7 @@ export function usageLines(s: SensorGrantSuggestion, t: T): string[] {
   if (u.job_count > 0) {
     lines.push(
       t('sensors.grant.suggestion.usage.maxTier', 'Highest tier: {tier}', {
-        tier: tierLabel(u.max_tier),
+        tier: tierLabel(u.max_tier, t),
       })
     )
   }
@@ -96,7 +96,7 @@ export function SensorGrantSuggestionCard({
       onApplied(next)
       toast.success(
         t('sensors.grant.suggestion.applied', 'Grant narrowed to {profile}', {
-          profile: profileLabel(next.profile),
+          profile: profileLabel(next.profile, t),
         })
       )
       setConfirm(false)
@@ -155,7 +155,7 @@ export function SensorGrantSuggestionCard({
     )
   }
 
-  const profile = profileLabel(s.profile)
+  const profile = profileLabel(s.profile, t)
   return (
     <div data-testid="grant-suggestion" data-available="true">
       <DetailCallout

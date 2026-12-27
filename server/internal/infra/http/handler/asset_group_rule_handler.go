@@ -205,11 +205,13 @@ func (h *AssetGroupHandler) SetRule(w http.ResponseWriter, r *http.Request) {
 	}
 	tenantID := middleware.MustGetTenantID(r.Context())
 	ch, err := h.service.ChangeGroupRule(r.Context(), tenantID, id, req.Rule)
+	if ch != nil { // saved, also when a later step failed
+		h.auditRuleChange(r, id, ch)
+	}
 	if err != nil {
 		h.handleServiceError(w, err)
 		return
 	}
-	h.auditRuleChange(r, id, ch)
 	writeRuleJSON(w, http.StatusOK, SetGroupRuleResponse{
 		Rule: toGroupRuleResponse(ch.State), Joined: ch.Result.Joined, Left: ch.Result.Left, Impact: ch.Impact})
 }
@@ -236,8 +238,11 @@ func (h *AssetGroupHandler) auditRuleChange(r *http.Request, id shared.ID, ch *a
 		action, sev, msg = auditdom.ActionAssetGroupRuleWidened, auditdom.SeverityHigh,
 			"The rule of an asset group that teams or scans use now brings in more assets"
 	}
+	if ch.NotApplied {
+		msg = "The rule of an asset group was saved, but applying it failed"
+	}
 	event := auditapp.NewSuccessEvent(action, auditdom.ResourceTypeAssetGroup, id.String()).
-		WithMessage(msg).WithSeverity(sev).
+		WithMessage(msg).WithSeverity(sev).WithMetadata("applied", !ch.NotApplied).
 		WithMetadata("joined", ch.Result.Joined).WithMetadata("left", ch.Result.Left).
 		WithMetadata("teams", len(ch.Impact.Teams)).WithMetadata("scans", len(ch.Impact.Scans)).
 		WithMetadata("privileged_team", ch.Impact.Privilege)
@@ -246,9 +251,16 @@ func (h *AssetGroupHandler) auditRuleChange(r *http.Request, id shared.ID, ch *a
 	}
 }
 
-// auditWidened records members added to a group that teams or scans use.
+// auditWidened records members added to a group, as a widening when teams or
+// scans use the group.
 func (h *AssetGroupHandler) auditWidened(r *http.Request, id shared.ID, imp *asset.RuleImpact, how string, added int) {
-	if h.auditService == nil || imp == nil || !imp.Widens {
+	if h.auditService == nil {
+		return
+	}
+	if imp == nil || !imp.Widens {
+		if added > 0 {
+			h.recordMembers(r, id, "Assets added to the asset group ("+how+")", added, nil)
+		}
 		return
 	}
 	event := auditapp.NewSuccessEvent(auditdom.ActionAssetGroupRuleWidened, auditdom.ResourceTypeAssetGroup, id.String()).
@@ -312,7 +324,9 @@ func (h *AssetGroupHandler) PasteAssets(w http.ResponseWriter, r *http.Request) 
 		h.handleServiceError(w, err)
 		return
 	}
-	h.auditWidened(r, id, res.Impact, "paste", res.Added)
+	if !req.DryRun {
+		h.auditWidened(r, id, res.Impact, "paste", res.Added)
+	}
 	writeRuleJSON(w, http.StatusOK, res)
 }
 

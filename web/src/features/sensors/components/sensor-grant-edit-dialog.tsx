@@ -163,7 +163,7 @@ export function SensorGrantEditDialog({
     t(`sensors.grantEdit.network.${n}`, TARGET_NETWORK_LABELS[n] ?? n)
   const profileText = (p: string) => {
     const [base, param] = p.split(':', 2)
-    const label = t(`sensors.grantEdit.profile.${base}`, profileLabel(base))
+    const label = profileLabel(base, t)
     return param ? `${label} (${param})` : label
   }
   const canWiden = useHasPermission(Permission.SensorsGrantWiden)
@@ -301,7 +301,10 @@ export function SensorGrantEditDialog({
                 })),
               })}
               {listDim('zone_ids', t('sensors.grantEdit.dim.zones'), { options: zoneOptions })}
-              {listDim('tools', t('sensors.grantEdit.dim.tools'), { placeholder: 'nuclei, httpx' })}
+              {listDim('tools', t('sensors.grantEdit.dim.tools'), {
+                // i18n-ok: example tool names
+                placeholder: 'nuclei, httpx',
+              })}
               {listDim('capabilities', t('sensors.grantEdit.dim.capabilities'), {
                 placeholder: 'scan:dast',
               })}

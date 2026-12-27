@@ -68,6 +68,26 @@ describe('RunTaskLogsDialog', () => {
     expect(screen.queryByRole('note')).not.toBeInTheDocument()
   })
 
+  it('says why a log is closed to a reader without access to every target', async () => {
+    getMock.mockResolvedValue({
+      lines: [],
+      truncated: false,
+      closed_reason: 'targets_outside_scope',
+    })
+    fresh(
+      <RunTaskLogsDialog
+        runId="r1"
+        taskId="t1"
+        task={{ status: 'failed' }}
+        open
+        onOpenChange={() => {}}
+      />
+    )
+    expect(await screen.findByText('This log is closed')).toBeInTheDocument()
+    expect(screen.getByText(/targets outside your access/)).toBeInTheDocument()
+    expect(screen.queryByText('No logs from this task')).not.toBeInTheDocument()
+  })
+
   it('says why a refused task has no logs', async () => {
     getMock.mockResolvedValue({ lines: [], truncated: false })
     const reason =

@@ -25,8 +25,10 @@ export const POLICY_CONTENT: SensorContentName[] = [
 
 export const UNMANAGED_TEXT = 'fetched by the tool on each scan (not controlled)'
 
-export function contentLabel(name: string): string {
-  return CONTENT_LABELS[name] ?? name
+export function contentLabel(name: string, tr?: Tr): string {
+  const known = CONTENT_LABELS[name]
+  if (!known) return name
+  return tr ? tr(`sensors.content.name.${name}`, known) : known
 }
 
 /**
@@ -94,24 +96,21 @@ export function contentAgeText(c: SensorContent, now: number, tr?: Tr): string |
 }
 
 /** The label of a content state, in the catalog when a translate function is given. */
-export function contentStateLabel(state: ContentState, tr?: Tr): string {
-  return tr
-    ? tr(`sensors.content.state.${state}`, CONTENT_STATE_META[state].label)
-    : CONTENT_STATE_META[state].label
+export function contentStateLabel(state: ContentState, tr: Tr): string {
+  return tr(`sensors.content.state.${state}`, CONTENT_STATE_META[state].label)
 }
 
 /** "checked 2h ago" from checked_at; null when the sensor did not report it. */
-export function contentCheckedText(c: SensorContent, now: number, tr?: Tr): string | null {
+export function contentCheckedText(c: SensorContent, now: number, tr: Tr): string | null {
   if (!c.checked_at) return null
   const t = new Date(c.checked_at).getTime()
   if (Number.isNaN(t)) return null
   const s = (now - t) / 1000
-  if (tr) {
-    return s < 1
-      ? tr('sensors.content.checkedJustNow')
-      : tr('sensors.content.checkedAgo', undefined, { duration: formatDurationShort(s) })
-  }
-  return s < 1 ? 'checked just now' : `checked ${formatDurationShort(s)} ago`
+  return s < 1
+    ? tr('sensors.content.checkedJustNow', 'checked just now')
+    : tr('sensors.content.checkedAgo', 'checked {duration} ago', {
+        duration: formatDurationShort(s),
+      })
 }
 
 /** "48h" / "7d" for a policy limit in hours. */
@@ -187,7 +186,7 @@ export function msg(
 
 /** One line about a content item's problem, or null when it has none. */
 export function contentProblemText(c: SensorContent, now: number, tr?: Tr): string | null {
-  const label = contentLabel(c.name)
+  const label = contentLabel(c.name, tr)
   switch (contentState(c)) {
     case 'failed': {
       const error = shortContentError(c.error)
@@ -271,6 +270,6 @@ export function contentCheckSummary(
   }
   return {
     status: 'ok',
-    text: content.map((c) => `${contentLabel(c.name)} ${c.version}`).join(', '),
+    text: content.map((c) => `${contentLabel(c.name, tr)} ${c.version}`).join(', '),
   }
 }

@@ -1,8 +1,10 @@
 package routes
 
 import (
+	"net/http"
 	"time"
 
+	scopeapp "github.com/openctemio/openctem/server/internal/app/scope"
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/internal/infra/http/handler"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
@@ -46,6 +48,10 @@ func registerAssetRoutes(
 		r.POST("/bulk/sync", h.BulkSync, middleware.Require(permission.AssetsWrite))
 		r.POST("/bulk/status", h.BulkUpdateStatus, middleware.Require(permission.AssetsWrite))
 		r.POST("/bulk/tags", h.BulkChangeTags, middleware.Require(permission.AssetsWrite))
+		// Undoes a delete: who may delete may take it back.
+		r.POST("/bulk/reactivate", h.BulkRestore, middleware.Require(permission.AssetsDelete))
+		// Archived or retired assets that were seen again stay hidden.
+		r.POST("/bulk/keep-hidden", h.KeepHidden, middleware.Require(permission.AssetsWrite))
 		// Owners say an asset is theirs or not (assets:read; the service lets
 		// only a listed owner or an assets:write holder answer).
 		r.POST("/owner-confirmation/bulk", h.AnswerOwnerConfirmationBulk, middleware.Require(permission.AssetsRead))
@@ -224,6 +230,7 @@ func registerAssetGroupRoutes(
 	router.Group("/api/v1/asset-groups", func(r Router) {
 		// Stats endpoint (must be before /{id} to avoid matching)
 		r.GET("/stats", h.GetStats, middleware.Require(permission.AssetGroupsRead))
+		r.GET("/never-scanned", h.GetNeverScanned, middleware.Require(permission.AssetGroupsRead))
 
 		// List and create
 		r.GET("/", h.List, middleware.Require(permission.AssetGroupsRead))
@@ -260,6 +267,14 @@ func registerAssetGroupRoutes(
 	}, tenantMiddlewares...)
 }
 
+// scopePeopleOnce reads the data scope of each approver and requester once per
+// request.
+func scopePeopleOnce(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r.WithContext(scopeapp.WithRequestPeople(r.Context())))
+	})
+}
+
 // registerScopeRoutes registers scope configuration endpoints.
 // Scope configuration includes targets, exclusions, and scan schedules.
 func registerScopeRoutes(
@@ -270,7 +285,7 @@ func registerScopeRoutes(
 	moduleGate Middleware,
 ) {
 	// Build tenant middleware chain from JWT token, gated by the scope_config module.
-	tenantMiddlewares := append(buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware), moduleGate)
+	tenantMiddlewares := append(buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware), moduleGate, scopePeopleOnce)
 
 	// Scope routes - tenant from JWT token
 	router.Group("/api/v1/scope", func(r Router) {
@@ -280,6 +295,10 @@ func registerScopeRoutes(
 		// Check scope endpoint: a dry run of the scan gate over up to 200
 		// targets, limited per member and per organization.
 		r.POST("/check", h.CheckScope, append([]Middleware{middleware.Require(permission.ScopeRead)}, scopeCheckLimit()...)...)
+
+		// Whether the last scope change is still being applied: for whoever
+		// sees the lists it changes.
+		r.GET("/effects", h.GetEffects, middleware.RequireAny(permission.FindingsRead, permission.AssetsRead))
 
 		// Scope settings (RFC-054 §6.3). Changing them widens or narrows the
 		// friction on widening: approvers only, with step-up.

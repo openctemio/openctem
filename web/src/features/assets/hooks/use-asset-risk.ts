@@ -41,6 +41,8 @@ export interface AssetRiskExplanation {
     in_kev: boolean
     exploit_available: boolean
   }>
+  /** The score also counts findings the person may not open. */
+  counts_hidden_findings?: boolean
   risk_levels: { critical_min: number; high_min: number; medium_min: number; low_min: number }
 }
 

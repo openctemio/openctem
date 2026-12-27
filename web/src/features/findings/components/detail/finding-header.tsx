@@ -32,6 +32,7 @@ import {
   Settings2,
   Hash,
   Link2,
+  MessageCircleQuestion,
   ListPlus,
   Loader2,
   ShieldCheck,
@@ -42,6 +43,7 @@ import { toast } from 'sonner'
 import { useTranslation } from '@/context/i18n-provider'
 import { Badge } from '@/components/ui/badge'
 import { BranchOnlyBadge } from '../branch-only-badge'
+import { OutOfScopeBadge } from '@/features/shared/components/out-of-scope-badge'
 import { ExploitSignals } from '../exploit-signals'
 import { Button } from '@/components/ui/button'
 import type { ActionMenuEntry } from '@/components/ui/action-menu'
@@ -53,6 +55,8 @@ import { getErrorMessage } from '@/lib/api/error-handler'
 import { usePermissions } from '@/context/permission-provider'
 import { AITriageButton } from '@/features/ai-triage/components'
 import { isNoValidationSensorError, useRequestValidationApi } from '../../api/use-findings-api'
+import { planMethod, useFindingVerificationPlan } from '../../api/use-finding-verification'
+import { methodReason } from './verification-plan-text'
 import type { FindingDetail, FindingStatus } from '../../types'
 import type { TransitionDecision } from '../../api/use-finding-transitions'
 import { FindingMainAction, useFindingMainActionKind } from './finding-main-action'
@@ -64,6 +68,7 @@ import { MarkDuplicateDialog } from '../mark-duplicate-dialog'
 import { findingTypeText, HUMAN_SOURCES } from '../../lib/finding-detail'
 import { displayTitle } from '../../lib/finding-display'
 import { shareableLink } from '@/lib/org-link'
+import { useAskAbout } from '@/features/assistant/components/assistant-provider'
 
 /** The icon of each finding type: shape, not colour, names the kind. */
 const TYPE_ICON: Record<string, LucideIcon> = {
@@ -79,6 +84,7 @@ interface FindingHeaderProps {
   finding: FindingDetail
   /** The live status (from the triage state). */
   status: FindingStatus
+  onTriageRequested?: () => void
   onTriageCompleted?: () => void
   /** The page's status move, for the "Mark fix applied" main action. */
   onStatusMove?: (status: FindingStatus, move?: TransitionDecision) => void
@@ -87,6 +93,7 @@ interface FindingHeaderProps {
 export function FindingHeader({
   finding,
   status,
+  onTriageRequested,
   onTriageCompleted,
   onStatusMove,
 }: FindingHeaderProps) {
@@ -112,6 +119,15 @@ export function FindingHeader({
   const duplicateOfHref = finding.duplicateOf
     ? safeHref(`/findings/${encodeURIComponent(finding.duplicateOf)}`)
     : undefined
+
+  // The server says whether a safe check can run (the page reads the same plan).
+  // Where it cannot, Re-verify stands in More with the reason instead of asking
+  // a question whose answer is known. Until the plan is read it is offered: the
+  // server decides then.
+  const offersReverify = !isHuman && canVerify
+  const { data: plan } = useFindingVerificationPlan(offersReverify ? finding.id : null)
+  const safeCheck = planMethod(plan, 'safe_check')
+  const reverifyOff = !!safeCheck && !safeCheck.available
 
   const { trigger: requestValidation, isMutating: reverifying } = useRequestValidationApi(
     finding.id
@@ -155,7 +171,18 @@ export function FindingHeader({
     if (ok) toast.success(done)
     else toast.error(t('common.copyFailed', 'Could not copy'))
   }
+  const ask = useAskAbout('finding', finding.id, displayTitle(finding, t))
   const menu: ActionMenuEntry[] = [
+    ...(ask
+      ? [
+          {
+            id: 'ask',
+            label: t('assistant.askAboutThis', 'Ask about this'),
+            icon: MessageCircleQuestion,
+            onSelect: ask,
+          },
+        ]
+      : []),
     {
       id: 'copy-link',
       label: t('findings.header.copyLink', 'Copy link'),
@@ -173,6 +200,18 @@ export function FindingHeader({
       onSelect: () => void copy(finding.id, t('findings.header.idCopied', 'Finding ID copied')),
     },
   ]
+  if (offersReverify && reverifyOff) {
+    menu.push({
+      id: 'reverify',
+      label: t('findings.header.reverify', 'Re-verify'),
+      icon: ShieldCheck,
+      section: 'track',
+      disabledReason:
+        methodReason(t, safeCheck?.reason) ||
+        t('findings.header.reverifyUnavailable', 'A safe check cannot run on this finding.'),
+      onSelect: () => {},
+    })
+  }
   if (taskInMenu) {
     menu.push({
       id: 'add-to-task',
@@ -219,6 +258,7 @@ export function FindingHeader({
             )}
             <Tag icon={TypeIcon} label={findingTypeText(t, finding.findingType)} />
             {finding.branchOnly && <BranchOnlyBadge />}
+            <OutOfScopeBadge hidden={finding.assetOutOfScope} kind={finding.assetOutOfScopeKind} />
             {finding.cve && (
               <Badge variant="outline">
                 <CveLink id={finding.cve} />
@@ -249,7 +289,7 @@ export function FindingHeader({
         }
         secondary={
           <>
-            {!isHuman && canVerify && (
+            {offersReverify && !reverifyOff && (
               <Button
                 variant="outline"
                 onClick={() => setReverifyOpen(true)}
@@ -270,6 +310,7 @@ export function FindingHeader({
             <AITriageButton
               findingId={finding.id}
               variant="outline"
+              onTriageRequested={onTriageRequested}
               onTriageCompleted={onTriageCompleted}
             />
           </>

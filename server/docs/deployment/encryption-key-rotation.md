@@ -78,8 +78,15 @@ The list lives in `internal/app/rekey/rekey.go`. It was enumerated from every
 | `admin_credentials.mfa_secret_encrypted` | admin console TOTP secret |
 | `user_mfa.secret_encrypted`, `pending_secret_encrypted` | user TOTP secrets |
 | `settings.value_json.access_key`, `secret_key` (`storage_config`) | tenant file-storage credentials |
-| `tenant_ai_settings.key_enc` | organization's own AI provider key |
+| `content_sources.credential_encrypted` | credential of a rule source |
+| `sso_pending_changes.secret_encrypted` | SSO client secret of a change that waits for an owner's approval |
+| `proxy_endpoints.credentials_encrypted` | sign-in of a scan proxy |
+| `bounty_programs.sync_token_encrypted` | API token of a bug bounty program |
+| `durable_jobs.payload` (`invitation_email`) | invitation e-mails not sent yet |
+| `tenant_ai_settings.key_enc`, `headers_enc` | key and extra headers of an organization's own AI provider |
+| `platform_settings` `ai.platform`: `key_encrypted`, `headers_encrypted` | key and extra headers of the platform's AI provider |
 | `exposure_events.details.secret_value_enc` (+ `secret_fingerprint`) | leaked-credential secret |
+| `exposure_events.details.extra_enc` | extra fields of a leaked credential that may hold a secret |
 | `credentials.encrypted_data` | secret store (template sources and other stored credentials) |
 | `scanner_templates.signature_hash` | template signature (recomputed) |
 

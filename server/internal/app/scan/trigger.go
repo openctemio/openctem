@@ -21,6 +21,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/scan"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/onetarget"
 )
 
 // =============================================================================
@@ -92,11 +93,10 @@ func (s *Service) SetOwnerActivity(o OwnerActivity) { s.ownerActivity = o }
 
 // refuseOwnerlessSchedule stops a scheduled run that would act for nobody:
 // a scan without an owner, or whose owner is no longer an active member, is
-// refused and paused, and the administrators are told once (owner.go). A
-// lookup error refuses (fail closed).
+// refused; triggerAndRecord then records the blocked run and pauses the scan
+// (pauseAfterOwnerRefusal). A lookup error refuses (fail closed).
 func (s *Service) refuseOwnerlessSchedule(ctx context.Context, sc *scan.Scan) error {
 	if sc.CreatedBy == nil || sc.CreatedBy.IsZero() {
-		s.pauseForOwner(ctx, sc, OwnerStateMissing)
 		s.logAudit(ctx, AuditContext{TenantID: sc.TenantID.String()},
 			NewFailureEvent(audit.ActionScanConfigTriggered, audit.ResourceTypeScanConfig, sc.ID.String(), ErrScanHasNoOwner).
 				WithResourceName(sc.Name).WithMessage("Scheduled run refused and scan paused: the scan has no owner"))
@@ -112,7 +112,6 @@ func (s *Service) refuseOwnerlessSchedule(ctx context.Context, sc *scan.Scan) er
 	if active {
 		return nil
 	}
-	s.pauseForOwner(ctx, sc, OwnerStateInactive)
 	s.logAudit(ctx, AuditContext{TenantID: sc.TenantID.String()},
 		NewFailureEvent(audit.ActionScanConfigTriggered, audit.ResourceTypeScanConfig, sc.ID.String(), ErrScanOwnerInactive).
 			WithResourceName(sc.Name).WithMessage("Scheduled run refused and scan paused: the owner is not an active member"))
@@ -161,6 +160,9 @@ func (s *Service) triggerAndRecord(ctx context.Context, sc *scan.Scan, input Tri
 			s.recordBlockedRun(ctx, sc, input, input.TriggerType, err)
 			s.auditSelectionRefusal(ctx, sc, input, trace, err)
 		}
+		// After the blocked run: a pause clears the next run, so a crash
+		// between the two must not leave a paused scan with no record of why.
+		s.pauseAfterOwnerRefusal(ctx, sc, err)
 		s.refreshRunSummary(ctx, sc)
 		return nil, err
 	}
@@ -1615,6 +1617,9 @@ func recordResolvedTargets(sc *scan.Scan, r *resolvedTargets, runContext map[str
 	if r.Incompatible > 0 {
 		runContext["incompatible_target_count"] = r.Incompatible
 	}
+	if r.NotOne > 0 {
+		runContext["not_one_target_count"] = r.NotOne
+	}
 	if r.TierExceeded > 0 {
 		runContext["tier_exceeded_target_count"] = r.TierExceeded
 	}
@@ -1632,6 +1637,11 @@ func recordResolvedTargets(sc *scan.Scan, r *resolvedTargets, runContext map[str
 	}
 	if len(r.SelectorRoots) > 0 {
 		runContext[RunContextKeySelectorRoots] = r.SelectorRoots
+	}
+	if len(r.Targets) == 0 && r.NotOne > 0 && r.Incompatible+r.Unconfirmed+r.WildcardOnly+r.ProviderHeld == 0 && r.Excluded == 0 {
+		return shared.NewDomainError(codeNotOneTarget,
+			fmt.Sprintf("Nothing to scan: %s. Correct the names of these assets or the scan's targets, then run it again.", onetarget.ErrNotOne),
+			shared.ErrValidation)
 	}
 	if len(r.Targets) == 0 && r.Incompatible > 0 && r.Unconfirmed+r.WildcardOnly+r.ProviderHeld == 0 && r.Excluded == 0 {
 		return shared.NewDomainError(codeNoCompatibleTargets,
@@ -1654,9 +1664,11 @@ func recordResolvedTargets(sc *scan.Scan, r *resolvedTargets, runContext map[str
 			shared.ErrValidation).WithDetails(map[string]any{splitGroupRefused: zoneNoneRefusals(r.SkippedNames[SkipInternalNoZone])})
 	}
 	if len(r.Targets) == 0 && r.Excluded > 0 {
-		return shared.NewDomainError("ALL_TARGETS_EXCLUDED",
-			"Every target of this scan is excluded by scope; nothing to scan.",
-			shared.ErrValidation)
+		msg := "Every target of this scan is excluded by scope; nothing to scan."
+		if len(r.ExcludedHints) > 0 {
+			msg += " " + strings.Join(r.ExcludedHints, "; ") + "."
+		}
+		return shared.NewDomainError("ALL_TARGETS_EXCLUDED", msg, shared.ErrValidation)
 	}
 	if len(r.Targets) == 0 {
 		msg := "This scan has no targets: it has no direct targets and its asset group(s) have no assets. Add assets to the group or targets to the scan."

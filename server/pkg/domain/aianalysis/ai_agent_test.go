@@ -2,6 +2,7 @@ package aianalysis
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -83,6 +84,20 @@ func TestPresets_NeverCarryDeniedPermissions(t *testing.T) {
 	}
 	if Preset("custom").Permissions() != nil {
 		t.Fatal("an unknown preset has no permissions")
+	}
+}
+
+// A person who asks for a run is told that they lack the rights when the run
+// may not read or comment. That names the right one only while no preset lacks
+// these two: a person who holds everything always gets both.
+func TestPresets_AllReadAndCommentOnFindings(t *testing.T) {
+	for p := range presetPermissions {
+		eff := Effective(p.Permissions(), true, nil)
+		for _, need := range []permission.Permission{permission.FindingsRead, permission.FindingsComment} {
+			if !slices.Contains(eff, string(need)) {
+				t.Errorf("preset %s lacks %s: the refusal must then name the AI agent, not the person who asked", p, need)
+			}
+		}
 	}
 }
 

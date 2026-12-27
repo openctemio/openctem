@@ -16,6 +16,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/outbox"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	automationdom "github.com/openctemio/openctem/server/pkg/domain/automation"
+	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -51,6 +52,14 @@ type WorkflowExecutor struct {
 	// the person the run acts as may run it (see authz.go). Nil refuses
 	// every such step (fail closed).
 	authorizer StepAuthorizer
+	// noticeAdmins and notifier tell the administrators that a step was refused
+	// because of the owner (owner_standing.go) or that the platform
+	// paused an automation (pause_notice.go). Nil: only the audit log does.
+	noticeAdmins AdminDirectory
+	notifier     InAppNotifier
+	// findings reads the finding a message would be about (message_gate.go).
+	// Nil refuses every message about a finding (fail closed).
+	findings FindingReader
 
 	logger *logger.Logger
 	mu     sync.RWMutex
@@ -321,6 +330,10 @@ func (e *WorkflowExecutor) ExecuteWithTenant(ctx context.Context, runID shared.I
 			if nr.Output != nil {
 				workflowExecCtx.Context[fmt.Sprintf("node.%s.output", nr.NodeKey)] = nr.Output
 			}
+			// Its changes still count towards the cap.
+			if run.Mode == automationdom.ModeLive && nr.Status == automationdom.NodeRunStatusCompleted && isSideEffect(nr.NodeType) {
+				workflowExecCtx.changes++
+			}
 		}
 	}
 
@@ -370,7 +383,23 @@ type ExecutionContext struct {
 	changes      int
 	maxChanges   int
 	capConfirmed bool
-	mu           sync.RWMutex
+	// standing is why the person the run acts as could not run a step at all
+	// (owner_standing.go); nil when none was refused for that.
+	standing *StandingError
+	mu       sync.RWMutex
+}
+
+// noteStanding keeps the first refusal that is about the person, not the subject.
+func (ec *ExecutionContext) noteStanding(err error) {
+	var se *StandingError
+	if !errors.As(err, &se) {
+		return
+	}
+	ec.mu.Lock()
+	defer ec.mu.Unlock()
+	if ec.standing == nil {
+		ec.standing = se
+	}
 }
 
 // setTrace records the trace of the step nodeKey.
@@ -467,9 +496,10 @@ func (e *WorkflowExecutor) executeDownstream(ctx context.Context, execCtx *Execu
 
 		// Execute ready nodes
 		for _, node := range readyNodes {
-			// Check if we should skip based on condition results
-			if e.shouldSkipNode(execCtx, node) {
-				if err := e.skipNode(ctx, execCtx, node, "condition not met"); err != nil {
+			// A step whose way was not taken is skipped, and so is what
+			// only it leads to.
+			if ok, reason := stepReached(wf, node.NodeKey, execCtx); !ok {
+				if err := e.skipNode(ctx, execCtx, node, reason, "condition not met"); err != nil {
 					e.logger.Error("failed to skip node", "node_key", logger.SanitizeValue(node.NodeKey), "error", logger.SanitizeError(err))
 				}
 				continue
@@ -502,7 +532,7 @@ func (e *WorkflowExecutor) executeDownstream(ctx context.Context, execCtx *Execu
 	for _, node := range wf.Nodes {
 		nr := execCtx.NodeRunsByKey[node.NodeKey]
 		if nr != nil && nr.Status == automationdom.NodeRunStatusPending {
-			_ = e.skipNode(ctx, execCtx, node, "unreachable due to workflow path")
+			_ = e.skipNode(ctx, execCtx, node, automationdom.SkipBranchNotTaken, "unreachable due to workflow path")
 		}
 	}
 
@@ -545,39 +575,10 @@ func (e *WorkflowExecutor) findReadyNodes(execCtx *ExecutionContext) []*automati
 	return ready
 }
 
-// shouldSkipNode checks if a node should be skipped based on condition results.
-func (e *WorkflowExecutor) shouldSkipNode(execCtx *ExecutionContext, node *automationdom.Node) bool {
-	wf := execCtx.Workflow
-
-	// Check incoming edges from condition nodes
-	for _, edge := range wf.Edges {
-		if edge.TargetNodeKey != node.NodeKey {
-			continue
-		}
-
-		sourceNode := wf.GetNodeByKey(edge.SourceNodeKey)
-		if sourceNode == nil || sourceNode.NodeType != automationdom.NodeTypeCondition {
-			continue
-		}
-
-		// Get the condition result
-		sourceNR := execCtx.NodeRunsByKey[edge.SourceNodeKey]
-		if sourceNR == nil || sourceNR.ConditionResult == nil {
-			continue
-		}
-
-		conditionResult := *sourceNR.ConditionResult
-
-		// Check if the edge matches the condition result
-		if edge.SourceHandle == "yes" && !conditionResult {
-			return true // Skip: condition was false but this is the "yes" branch
-		}
-		if edge.SourceHandle == "no" && conditionResult {
-			return true // Skip: condition was true but this is the "no" branch
-		}
-	}
-
-	return false
+// isSideEffect reports whether a step of this kind changes something, which
+// the change cap counts.
+func isSideEffect(t automationdom.NodeType) bool {
+	return t == automationdom.NodeTypeAction || t == automationdom.NodeTypeNotification
 }
 
 // executeNode executes a single node.
@@ -592,7 +593,7 @@ func (e *WorkflowExecutor) executeNode(ctx context.Context, execCtx *ExecutionCo
 	}
 	// A live run stops before the change past its cap, until a publisher
 	// lets it continue; the step stays pending.
-	sideEffect := node.NodeType == automationdom.NodeTypeAction || node.NodeType == automationdom.NodeTypeNotification
+	sideEffect := isSideEffect(node.NodeType)
 	if sideEffect && execCtx.Run.Mode == automationdom.ModeLive && !execCtx.capConfirmed && execCtx.changes >= execCtx.maxChanges {
 		return errRunPaused
 	}
@@ -680,17 +681,18 @@ func (e *WorkflowExecutor) executeNode(ctx context.Context, execCtx *ExecutionCo
 	return execErr
 }
 
-// skipNode marks a node as skipped.
-func (e *WorkflowExecutor) skipNode(ctx context.Context, execCtx *ExecutionContext, node *automationdom.Node, reason string) error {
+// skipNode marks a node as skipped: it is finished, so the steps after it are
+// looked at, but nothing comes from it (stepReached).
+func (e *WorkflowExecutor) skipNode(ctx context.Context, execCtx *ExecutionContext, node *automationdom.Node, reason, message string) error {
 	nodeRun := execCtx.NodeRunsByKey[node.NodeKey]
 	if nodeRun == nil {
 		return nil
 	}
 
 	var t automationdom.StepTrace
-	t.Skip(automationdom.SkipBranchNotTaken, 1)
+	t.Skip(reason, 1)
 	nodeRun.SetTrace(t)
-	nodeRun.Skip(reason)
+	nodeRun.Skip(message)
 	execCtx.MarkNodeCompleted(node.NodeKey)
 
 	return e.nodeRunRepo.Update(ctx, nodeRun)
@@ -812,6 +814,11 @@ func (e *WorkflowExecutor) executeActionNode(ctx context.Context, execCtx *Execu
 	if actionType == automationdom.ActionTypeCreateTicket || actionType == automationdom.ActionTypeUpdateTicket {
 		e.recordLiveTicket(ctx, execCtx, node, out, err)
 	}
+	if held := heldTicketReason(out); err == nil && held != "" && actionType == automationdom.ActionTypeTriggerAITriage {
+		t := automationdom.StepTrace{In: 1}
+		t.Skip(automationdom.SkipHeld(held), 1)
+		execCtx.setTrace(node.NodeKey, t)
+	}
 	return out, err
 }
 
@@ -821,16 +828,25 @@ func (e *WorkflowExecutor) authorizeStep(ctx context.Context, execCtx *Execution
 	if e.authorizer == nil {
 		return ctx, errNotAuthorized(shared.ErrForbidden, "automation run authorization is not configured")
 	}
-	perm, _ := NodePermission(cfg)
+	perms := NodePermissions(cfg)
+	if len(perms) == 0 {
+		perms = []permission.Permission{""}
+	}
 	findings, assets := stepSubjects(actionConfig, execCtx.TriggerData)
-	stepCtx, err := e.authorizer.AuthorizeStep(ctx, StepAuthorization{
-		TenantID:    execCtx.Run.TenantID,
-		PrincipalID: execCtx.PrincipalID,
-		Permission:  perm,
-		FindingIDs:  findings,
-		AssetIDs:    assets,
-	})
-	if err != nil {
+	stepCtx := ctx
+	for _, perm := range perms {
+		var err error
+		stepCtx, err = e.authorizer.AuthorizeStep(ctx, StepAuthorization{
+			TenantID:    execCtx.Run.TenantID,
+			PrincipalID: execCtx.PrincipalID,
+			Permission:  perm,
+			FindingIDs:  findings,
+			AssetIDs:    assets,
+		})
+		if err == nil {
+			continue
+		}
+		execCtx.noteStanding(err)
 		e.logger.Warn("automation step refused: the run's principal may not run it",
 			"run_id", execCtx.Run.ID, "workflow_id", execCtx.Workflow.ID,
 			"principal_id", execCtx.PrincipalID, "required_permission", string(perm), "error", err)
@@ -843,6 +859,10 @@ func (e *WorkflowExecutor) authorizeStep(ctx context.Context, execCtx *Execution
 func (e *WorkflowExecutor) executeNotificationNode(ctx context.Context, execCtx *ExecutionContext, node *automationdom.Node) (map[string]any, error) {
 	stepCtx, err := e.authorizeStep(ctx, execCtx, node.Config, nil)
 	if err != nil {
+		return nil, err
+	}
+
+	if err := e.checkMessageFindings(stepCtx, execCtx); err != nil {
 		return nil, err
 	}
 
@@ -1044,6 +1064,7 @@ func (e *WorkflowExecutor) finalizeRun(ctx context.Context, execCtx *ExecutionCo
 	status := string(run.Status)
 	metrics.AutomationRunsTotal.WithLabelValues(status).Inc()
 	wf.RecordRun(run.ID, status)
+	wasOn := wf.IsActive
 	paused := run.Status == automationdom.RunStatusFailed && e.keepsFailing(ctx, wf)
 	if paused {
 		wf.Deactivate()
@@ -1063,7 +1084,11 @@ func (e *WorkflowExecutor) finalizeRun(ctx context.Context, execCtx *ExecutionCo
 					WithMessage(fmt.Sprintf("Automation '%s' paused by the platform: its last %d runs failed", wf.Name, maxConsecutiveFailures)).
 					WithMetadata("reason", "consecutive_failures"))
 		}
+		if wasOn {
+			e.tellPaused(ctx, wf)
+		}
 	}
+	e.recordStanding(ctx, execCtx, wf)
 
 	// Audit log
 	if e.auditService != nil {

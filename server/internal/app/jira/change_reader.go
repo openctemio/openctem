@@ -803,6 +803,10 @@ func backOff(failures int) time.Duration {
 	return d + jitter(d/10)
 }
 
+// ReadMaxGap is the longest time to a connection's next round, unless the
+// tracker asked to wait (backOff with its spread).
+const ReadMaxGap = readMaxGap + readMaxGap/10
+
 func jitter(up time.Duration) time.Duration {
 	if up <= 0 {
 		return 0

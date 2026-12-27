@@ -30,6 +30,11 @@ interface SettingsSectionProps {
    * dividers; only the frame differs.
    */
   card?: boolean
+  /**
+   * `table`: the rows are a table or a list with columns. The heading stays
+   * above it at every width, so the table keeps the page's whole width.
+   */
+  rows?: 'table'
 }
 
 /** The card frame: one bordered group of rows. */
@@ -137,12 +142,14 @@ export function SettingsSection({
   framed = false,
   testId,
   card = false,
+  rows,
 }: SettingsSectionProps) {
   if (framed) {
     return (
       <section
         aria-labelledby={id}
         data-slot="settings-section"
+        data-rows={rows}
         data-testid={testId}
         className={cn(card ? '@container min-w-0' : SETTINGS_SECTION_FRAME, className)}
       >
@@ -179,7 +186,7 @@ export function SettingsSection({
     <section aria-labelledby={id} data-testid={testId} className={cn('space-y-3', className)}>
       <div className="flex min-w-0 flex-wrap items-end justify-between gap-x-4 gap-y-2">
         <div className={SETTINGS_SECTION_TITLE}>
-          <h2 id={id} className="text-base font-semibold">
+          <h2 id={id} className="text-section">
             {title}
           </h2>
           {description && (

@@ -269,9 +269,7 @@ export default function ProgramPage({ params }: { params: Promise<{ id: string }
 
           {reimport && (
             <section className="space-y-2">
-              <h3 className="text-base font-semibold">
-                {t('programs.reimport', 'Re-import scope')}
-              </h3>
+              <h3 className="text-section">{t('programs.reimport', 'Re-import scope')}</h3>
               <ProgramForm
                 existing
                 initial={formFromProgram(p)}
@@ -356,8 +354,20 @@ export default function ProgramPage({ params }: { params: Promise<{ id: string }
                         </TableCell>
                         <TableCell>
                           <Badge variant={e.in_effect ? 'outline' : 'secondary'}>
-                            {e.in_effect ? t('programs.inEffect', 'In effect') : e.status}
+                            {e.in_effect
+                              ? t('programs.inEffect', 'In effect')
+                              : e.status === 'pending'
+                                ? t('programs.waits', 'Waiting for approval')
+                                : e.status}
                           </Badge>
+                          {e.status === 'pending' && (
+                            <p className="text-muted-foreground mt-1 text-xs">
+                              {t(
+                                'programs.ownScopeWaits',
+                                "This overlaps your organization's own scope, somebody with access to all assets has to approve it."
+                              )}
+                            </p>
+                          )}
                         </TableCell>
                       </TableRow>
                     ))}

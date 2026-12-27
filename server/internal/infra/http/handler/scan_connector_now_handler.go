@@ -83,9 +83,7 @@ func (h *ScanHandler) ConnectorScanNow(w http.ResponseWriter, r *http.Request) {
 		h.connectorScanNowError(w, err)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusCreated)
-	_ = json.NewEncoder(w).Encode(toRunResponse(run))
+	h.writeRunStatus(w, r, http.StatusCreated, toRunResponse(run))
 }
 
 // connectorScanNowError: not found names the integration or asset; the

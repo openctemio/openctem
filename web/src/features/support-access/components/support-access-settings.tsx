@@ -155,7 +155,7 @@ export function SupportAccessSettings({
       {header}
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
+          <CardTitle className="flex items-center gap-2">
             <ShieldCheck className="size-4" aria-hidden="true" />
             {t('supportAccess.how.title', 'How support access works')}
           </CardTitle>
@@ -219,9 +219,7 @@ export function SupportAccessSettings({
         <>
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">
-                {t('supportAccess.active.title', 'Active access')}
-              </CardTitle>
+              <CardTitle>{t('supportAccess.active.title', 'Active access')}</CardTitle>
               <CardDescription>
                 {t(
                   'supportAccess.active.description',
@@ -286,9 +284,7 @@ export function SupportAccessSettings({
 
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">
-                {t('supportAccess.history.title', 'History')}
-              </CardTitle>
+              <CardTitle>{t('supportAccess.history.title', 'History')}</CardTitle>
             </CardHeader>
             <CardContent>
               {grants.length === 0 ? (

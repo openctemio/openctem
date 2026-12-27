@@ -58,7 +58,7 @@ export function FeedCard({
     <Card className={className} data-feed={feed.source} data-state={feed.state}>
       <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0">
         <div className="min-w-0 space-y-1.5">
-          <CardTitle className="text-base">{feedName(feed.source, t)}</CardTitle>
+          <CardTitle>{feedName(feed.source, t)}</CardTitle>
           <TonePill
             tone={stateTone(feed.state)}
             label={stateLabel(feed.state, t)}

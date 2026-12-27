@@ -3,6 +3,8 @@ package outbox
 import (
 	"strings"
 	"time"
+
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
 // Per-channel delivery state of one outbox entry. Every channel (integration)
@@ -50,6 +52,21 @@ func MaxDeliveryAttempts() int { return len(DeliveryBackoff) + 1 }
 // are already redacted and bounded; this keeps the row small.
 const maxDeliveryErrorLen = 500
 
+// AbandonedReason is the error of a delivery ended because the channel may no
+// longer receive the event. Not a failed send: the channel works.
+const AbandonedReason = "channel may no longer receive this event"
+
+// UndeliveredWindow is how far back events a channel never got are counted.
+const UndeliveredWindow = 7 * 24 * time.Hour
+
+// Undelivered is what a channel did not get since its last successful
+// delivery.
+type Undelivered struct {
+	Count     int
+	LastError string
+	LastAt    time.Time
+}
+
 // ChannelDelivery is one channel's delivery of an outbox entry.
 type ChannelDelivery struct {
 	IntegrationID   string         `json:"integration_id"`
@@ -75,9 +92,12 @@ func NewChannelDelivery(integrationID, name, provider string) ChannelDelivery {
 	}
 }
 
-// Due reports whether the channel should be attempted at now.
+// Due reports whether the channel should be attempted at now. A retry time
+// stored while the clock ran ahead (the last attempt lies in the future) does
+// not count.
 func (d ChannelDelivery) Due(now time.Time) bool {
-	return d.Status == DeliveryPending && (d.NextAttemptAt == nil || !d.NextAttemptAt.After(now))
+	return d.Status == DeliveryPending && (d.NextAttemptAt == nil || !d.NextAttemptAt.After(now) ||
+		(d.LastAttemptAt != nil && shared.StampedInFuture(*d.LastAttemptAt, now)))
 }
 
 // RecordSuccess marks the channel delivered.

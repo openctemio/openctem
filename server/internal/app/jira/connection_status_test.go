@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/integration"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/ticketsync"
 )
 
@@ -212,5 +213,36 @@ func TestDescribeConnection_ReadingSaysHowAndWhen(t *testing.T) {
 	f.Reads.LastSuccessAt = ago(3 * time.Hour)
 	if l := lineOf(t, DescribeConnection(f, statusNow), LineFromJira); l.At == nil || !l.At.Equal(statusNow.Add(-3*time.Hour)) {
 		t.Errorf("a stopped reading must say when it last answered: %+v", l)
+	}
+}
+
+// Every finished test ends the reason for another one: the page of a
+// connection checks an old login by itself and must not go on doing it.
+func TestDescribeConnection_AFinishedTestIsNotDueAgain(t *testing.T) {
+	for name, finish := range map[string]func(*integration.Integration){
+		"good": (*integration.Integration).SetConnected,
+		"right missing": func(i *integration.Integration) {
+			i.SetConnectedWithWarning(integration.StatusCodeMissingRights, "move_issues")
+		},
+		"refused": func(i *integration.Integration) { i.SetFailure("INTEGRATION_AUTH_FAILED", "refused") },
+		"no answer": func(i *integration.Integration) {
+			i.SetUnanswered("INTEGRATION_UNREACHABLE", "no answer", time.Now().Add(time.Minute))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			i := integration.NewIntegration(shared.NewID(), shared.NewID(), "Jira", integration.CategoryTicketing, integration.ProviderJira, integration.AuthTypeToken)
+			i.SetConnected()
+			now := time.Now().Add(25 * time.Hour)
+			facts := func() ConnectionFacts {
+				return ConnectionFacts{Status: i.Status().String(), StatusCode: i.StatusCode(), StatusMessage: i.StatusMessage(), TestedAt: i.LastSyncAt(), HasDefaultProject: true}
+			}
+			if !DescribeConnection(facts(), now).CheckDue {
+				t.Fatal("a proof of 25 hours ago must be due")
+			}
+			finish(i)
+			if s := DescribeConnection(facts(), time.Now()); s.CheckDue {
+				t.Fatalf("still due after the test: %+v", lineOf(t, s, LineLogin))
+			}
+		})
 	}
 }

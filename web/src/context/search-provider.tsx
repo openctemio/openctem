@@ -4,13 +4,17 @@ import { createContext, useContext, useEffect, useMemo, useState, type Component
 import dynamic from 'next/dynamic'
 
 import { useOpenedOnce } from '@/hooks/use-opened-once'
+import { loadPart } from '@/lib/deployment-skew'
 
 // The command palette (cmdk, the full nav and settings lists) loads the first
 // time it opens instead of with every dashboard page: it is in the shell, so a
 // static import put it in the JS of every route.
-const CommandMenu = dynamic(() => import('@/components/command-menu').then((m) => m.CommandMenu), {
-  ssr: false,
-})
+const CommandMenu = dynamic(
+  () => loadPart(() => import('@/components/command-menu').then((m) => m.CommandMenu)),
+  {
+    ssr: false,
+  }
+)
 
 type SearchContextType = {
   open: boolean

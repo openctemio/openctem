@@ -46,6 +46,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/scanworkflow"
 
 	scanapp "github.com/openctemio/openctem/server/internal/app/scan"
+	"github.com/openctemio/openctem/server/internal/app/scope"
 	"github.com/openctemio/openctem/server/internal/metrics"
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/command"
@@ -54,6 +55,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/scope/ipset"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/stage"
+	"github.com/openctemio/openctem/server/pkg/onetarget"
 )
 
 // WithHopStore wires stage chaining. Without it every step keeps receiving
@@ -67,6 +69,10 @@ var (
 	// errStageDeferred: a predecessor's report is still being ingested; the
 	// step stays pending and is planned when the ingest commits.
 	errStageDeferred = errors.New("stage waits for its predecessors' results to be ingested")
+	// errStageScopeWait: what the exclusions leave out could not be read now.
+	// The step stays pending, nothing is sent, and the stall repair queues it
+	// again within minutes.
+	errStageScopeWait = errors.New("stage waits for its scope check")
 	// errStageAlreadyPlanned: another planner planned this stage of the run.
 	errStageAlreadyPlanned = errors.New("stage already planned")
 	// errStreamWaiting: a streamed stage's first wave had nothing to
@@ -582,6 +588,9 @@ func (s *Service) gateCandidates(ctx context.Context, run *scanrun.Run, st stage
 	}
 	d, err := s.targetGate.ResolveDispatchTargets(ctx, in)
 	if err != nil {
+		if errors.Is(err, scope.ErrDerivedUnavailable) {
+			return nil, nil, fmt.Errorf("%w: %w", errStageScopeWait, err)
+		}
 		return nil, nil, fmt.Errorf("gate derived targets: %w", err)
 	}
 	lookup := func(t string) (hopCandidate, bool) {
@@ -626,7 +635,7 @@ func (s *Service) gateCandidates(ctx context.Context, run *scanrun.Run, st stage
 		}
 		refused = append(refused, c)
 	}
-	return planned, refused, nil
+	return s.refuseExcludedSites(ctx, run.TenantID, st, planned, refused)
 }
 
 // sameZone reports whether a derived target routes to the run's zone (both
@@ -660,10 +669,10 @@ const maxTargetKey = 2048
 // hopTargetKey parses an output's name as a target a sensor may be handed:
 // a host name, an IP address, host:port, or an http(s) URL without
 // credentials. Anything else (control or bidi characters, oversize, other
-// schemes, malformed hosts) is refused. The key is lower-case for hosts.
+// schemes, malformed hosts, text that is not one target) is refused. The key is lower-case for hosts.
 func hopTargetKey(name string) (string, bool) {
-	s := strings.TrimSpace(name)
-	if s == "" || len(s) > maxTargetKey || !utf8.ValidString(s) || hasUnsafeRune(s) {
+	s, err := onetarget.Of(name)
+	if err != nil || len(s) > maxTargetKey || !utf8.ValidString(s) || hasUnsafeRune(s) {
 		return "", false
 	}
 	if strings.Contains(s, "://") {

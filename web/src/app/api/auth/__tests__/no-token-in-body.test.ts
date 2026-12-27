@@ -35,7 +35,10 @@ vi.mock('@/lib/server-auth-cookies', async (orig) => ({
   csrfRejection: () => null,
 }))
 vi.mock('@/features/auth/lib/account-session', () => ({ requestAccountToken: mocks.account }))
-vi.mock('@/lib/server-refresh', () => ({ refreshSessionOnce: mocks.refreshOnce }))
+vi.mock('@/lib/server-refresh', () => ({
+  refreshSessionOnce: mocks.refreshOnce,
+  noteRefreshTokenSpent: vi.fn(),
+}))
 
 import { env } from '@/lib/env'
 import { POST as refresh } from '../refresh/route'

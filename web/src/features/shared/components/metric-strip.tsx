@@ -281,7 +281,7 @@ export function MetricStrip({
                   </span>
                 ) : error ? (
                   <span
-                    className="text-lg font-semibold tabular-nums tracking-tight text-muted-foreground sm:text-kpi"
+                    className="text-section tabular-nums tracking-tight text-muted-foreground sm:text-kpi"
                     title={error}
                   >
                     —
@@ -296,7 +296,7 @@ export function MetricStrip({
                       // and wraps its words under the icon when they do not fit,
                       // never running out of the tile or ending in an ellipsis
                       // ("Chưa đăng ký sensor nào" ran 11 px out of a phone tile).
-                      'max-w-full min-w-0 text-lg font-semibold tabular-nums tracking-tight sm:text-kpi [&_*]:tracking-normal',
+                      'max-w-full min-w-0 text-section tabular-nums tracking-tight sm:text-kpi [&_*]:tracking-normal',
                       '[&_[data-slot=health-status]]:items-start [&_[data-slot=health-status]]:whitespace-normal [&_[data-slot=health-status]>span:last-child]:overflow-visible [&_[data-slot=health-status]>span:last-child]:text-clip [&_[data-slot=health-status]>span:last-child]:whitespace-normal',
                       zero && 'text-muted-foreground',
                       alarming && 'text-destructive',

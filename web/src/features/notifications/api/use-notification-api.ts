@@ -60,6 +60,8 @@ export interface NotificationPreferences {
   min_severity: string
   /** Watch the findings and tasks you take part in (default on). */
   auto_watch?: boolean
+  /** E-mail about your own work (default on). */
+  work_email?: boolean
   updated_at: string
 }
 

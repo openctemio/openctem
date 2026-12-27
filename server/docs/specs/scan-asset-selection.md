@@ -54,7 +54,7 @@ is solved when a person writes the rule in the form, sees how many assets match,
 **Control**
 
 - **R12.** Only the owner, or someone whose data scope is the whole organization, may edit a scan that has a rule. Others get
-  403 and may clone it; the clone is resolved as them.
+  403 and may clone it, unless something in it is hidden from them (R19); the clone is resolved as them.
 - **R13.** An approval covers the content of the rule and the owner it is resolved as. Changing either needs a new approval; a
   different set of matches does not. The approval rules (tags, criticality, number of targets) read the same resolved
   list the run uses. Approvals of scans without a rule stay valid.
@@ -73,6 +73,12 @@ is solved when a person writes the rule in the form, sees how many assets match,
   step repeats rule and number. Above 500 assets, starting or scheduling asks once, with the number on the button. The API
   does not ask, but the answers of the preview and of saving a scan with a rule contain the number of matches.
 - **R18.** Edit, clone, export, import, the workflow preview and the approval preview carry the rule.
+- **R19. Names.** A `name`, `domain` or `ip` condition can name one asset. A reader with a limited data scope is shown its value
+  under the same test as a typed target: in scans the owner always sees it. Otherwise the whole value is left out, the
+  condition stays and says so (`value_hidden`), and counts and other conditions stay. This holds in every answer: scan, list,
+  export, runs, and an approval's definition and changes. If the data scope cannot be read, the value is left out. A rule
+  with a value left out is refused wherever a rule is taken in, never saved without that condition. A scan with a target
+  or a rule value left out is not cloned by that reader: a copy would show it to its new owner.
 
 ## Acceptance scenarios
 
@@ -232,4 +238,5 @@ is solved when a person writes the rule in the form, sees how many assets match,
 | R16 | `routes`: `TestSelectionPreview_InsideDataScope`, `TestSelectionPreview_NeedsAssetsRead`, `TestSelectionPreview_ScopeNumbers`, `TestSelectionPreview_SharesHeavyReadCap`; `postgres`: `TestSelectionCounts_MatchTheScopeStatus` |
 | R2, R16 (on a scan) | `server`: `TestScanSelection_Refusals_DB` |
 | R18 | `server`: `TestScanSelection_ExportImport_DB`, `TestScanSelection_WorkflowPreview_DB`, `TestScanSelection_WhoMayEdit_DB` (clone) |
+| R19 | `assetselection`: `TestHideValues`; `handler`: `TestReaderNames_RuleFailsClosed`; `server`: `TestScanRuleNames_ScanAndRuns_DB`, `TestScanRuleNames_Approval_DB`, `TestScanRuleNames_Exceptions_DB`, `TestScanRuleNames_Writing_DB`, `TestScanRuleNames_CloneRefused_DB`, `TestScanRuleNames_EveryAnswer_DB` |
 | R17 (the form), scenario 19 | web: `asset-selection.test.ts`, `asset-selection-editor.test.tsx`, `scan-form-selection.test.ts`, `selection-notes.test.tsx`; browser: `77-scan-by-tag-or-filter.spec.ts` (1440 and 390 px, English and Vietnamese) |

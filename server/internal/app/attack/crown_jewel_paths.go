@@ -23,11 +23,18 @@ type CrownJewelPath struct {
 // path-score order, and whether the tenant has any relationship data (with
 // none, "nothing reachable" is not a measurement). The graph is the whole
 // tenant's (shared cache); the caller applies the reader's asset scope to
-// the ids and shows nothing else of the graph (no entry point or hop names).
+// the ids (the scores already follow the finding viewer on ctx) and shows nothing else of the graph (no entry point or hop names).
 func (s *SurfaceService) ReachableCrownJewels(ctx context.Context, tenantID shared.ID) ([]CrownJewelPath, bool, error) {
 	res, err := s.GetAttackPathScores(ctx, tenantID)
 	if err != nil || res == nil {
 		return nil, false, err
+	}
+	pentest, all, err := s.viewerPentestCounts(ctx, tenantID)
+	if err != nil {
+		return nil, false, err
+	}
+	if !all {
+		narrowScores(res, pentest)
 	}
 	src := res.TopAssets
 	var depth map[string]int

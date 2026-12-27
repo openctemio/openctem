@@ -272,7 +272,7 @@ export default function AttackSurfacePage() {
           <div className="grid gap-5 lg:grid-cols-3">
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">
+                <CardTitle>
                   {t('attackSurface.overview.breakdownTitle', 'Asset breakdown')}
                 </CardTitle>
                 <CardDescription>
@@ -336,7 +336,7 @@ export default function AttackSurfacePage() {
               {/* The link shares the title's line; the description takes the
                   card's whole width under both (no squeeze on a phone). */}
               <CardHeader className={TITLE_LINK_HEADER_CLASS}>
-                <CardTitle className="self-center text-base">
+                <CardTitle className="self-center">
                   {t('attackSurface.overview.recentTitle', 'Recent changes')}
                 </CardTitle>
                 <CardAction className="row-span-1">

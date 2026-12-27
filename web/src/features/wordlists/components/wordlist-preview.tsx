@@ -30,9 +30,7 @@ export function WordlistPreviewCard() {
   return (
     <Card data-testid="wordlist-preview">
       <CardHeader>
-        <CardTitle className="text-base">
-          {t('wordlists.preview.title', 'Preview for a domain')}
-        </CardTitle>
+        <CardTitle>{t('wordlists.preview.title', 'Preview for a domain')}</CardTitle>
         <CardDescription>
           {t(
             'wordlists.preview.description',
@@ -40,9 +38,9 @@ export function WordlistPreviewCard() {
           )}
         </CardDescription>
       </CardHeader>
-      <CardContent className="space-y-3">
+      <CardContent className="@container space-y-3">
         <form
-          className="flex flex-wrap items-end gap-2"
+          className="flex min-w-0 flex-col gap-1.5 @[60rem]:grid @[60rem]:grid-cols-2 @[120rem]:grid-cols-[minmax(0,1fr)_60rem] @[60rem]:items-center"
           onSubmit={(e) => {
             e.preventDefault()
             const v = input.trim()
@@ -50,9 +48,10 @@ export function WordlistPreviewCard() {
             setRoot(v === '' ? null : v)
           }}
         >
-          <div className="min-w-[220px] flex-1 space-y-1.5">
-            <Label htmlFor={id}>{t('wordlists.preview.domain', 'Domain')}</Label>
+          <Label htmlFor={id}>{t('wordlists.preview.domain', 'Domain')}</Label>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <Input
+              className="min-w-[13.75rem] flex-1"
               id={id}
               value={input}
               placeholder="example.com"
@@ -63,11 +62,11 @@ export function WordlistPreviewCard() {
               aria-invalid={missing ? true : undefined}
               aria-describedby={missing ? `${id}-error` : undefined}
             />
+            <Button type="submit" variant="outline">
+              <Search className="size-4" aria-hidden />
+              {t('wordlists.preview.run', 'Preview')}
+            </Button>
           </div>
-          <Button type="submit" variant="outline">
-            <Search className="size-4" aria-hidden />
-            {t('wordlists.preview.run', 'Preview')}
-          </Button>
         </form>
         {missing && (
           <p id={`${id}-error`} className="text-cap font-medium text-destructive">

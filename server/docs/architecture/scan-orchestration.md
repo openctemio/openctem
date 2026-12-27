@@ -67,17 +67,12 @@ OpenCTEM's scan orchestration system manages the complete lifecycle of security 
 
 ```go
 // ScanScheduler runs every CheckInterval (default: 1 minute)
-type ScanScheduler struct {
-    scanRepo    scan.Repository
-    scanService *ScanService
-    interval    time.Duration   // 1 minute default
-    batchSize   int             // 50 scans per cycle
-}
-
-// Flow:
-// 1. ListDueForExecution(now) - finds scans where next_run_at <= NOW()
-// 2. UpdateNextRunAt() - immediately prevents re-trigger
-// 3. TriggerScan() - creates pipeline run
+// on every API replica, with 8 workers each.
+//
+// Flow (scan-lifecycle.md, "Scheduling an occurrence"):
+// 1. ClaimDueScans() - leases due occurrences for the free workers
+// 2. TriggerScan() - runs every gate and creates the run
+// 3. AdvanceServed() - moves next_run_at once the run exists
 ```
 
 ### 2. Pipeline Run Creation
@@ -286,7 +281,7 @@ detail shows a removed step's runs by that snapshot.
 
 - Runs as a background goroutine
 - Checks for due scans every minute
-- Uses `sync.Map` to track running scans (prevent double-trigger)
+- Leases each occurrence in the database, so replicas never start one twice
 - Graceful shutdown via `Stop()` method
 
 ### Command Expiration Checker (`server/internal/app/command/expiration_checker.go`)
@@ -382,10 +377,10 @@ CREATE INDEX idx_agents_tenant_active_online
 ON agents(tenant_id, current_jobs ASC, total_scans ASC)
 WHERE status = 'active' AND health = 'online' AND last_seen_at IS NOT NULL;
 
--- Scan scheduler (for ListDueForExecution)
-CREATE INDEX idx_scans_due_for_execution
-ON scans(next_run_at)
-WHERE status = 'active' AND schedule_type != 'manual' AND next_run_at IS NOT NULL;
+-- Scan scheduler (for ClaimDueScans)
+CREATE INDEX idx_scans_due_per_tenant
+ON scans(tenant_id, next_run_at)
+WHERE status = 'active' AND next_run_at IS NOT NULL;
 
 -- Command lookup by step
 CREATE INDEX idx_commands_scan_run_step_id
@@ -413,6 +408,7 @@ come from logs (`tenant_id`, `run_id`) and traces.
 | `command_leases_expired_total` | — | commands re-queued after their lease ran out |
 | `scan_runs_reaped_total` | `reason` (`deadline`, `unclaimed`) | runs the timeout controller ended |
 | `scans_scheduled_total`, `scan_schedule_outcomes_total` | — / `outcome` | scheduler occurrences and what they became |
+| `scan_schedule_start_delay_seconds` | — | how long after its scheduled time an occurrence started |
 
 ## Error Handling & Retries
 
@@ -471,7 +467,7 @@ Tenant A                          Tenant B
 # Scan Scheduler
 scan_scheduler:
   check_interval: 1m      # How often to check for due scans
-  batch_size: 50          # Max scans to process per cycle
+  workers: 8              # Scans one replica starts at the same time
 
 # Command Expiration
 command_expiration:

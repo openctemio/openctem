@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
-	"slices"
 	"strings"
 	"time"
 
@@ -43,12 +43,15 @@ type ScopeHandler struct {
 	sweeper     DiscoverySweeper
 	waitStarter ScopeWaitStarter
 	programs    HiddenPrograms
+	effects     ScopeEffectReader
 }
 
 // HiddenPrograms lists the private programs whose entries the caller may
-// not see (*bountyprogram.Service, RFC-065 §15.3).
+// not see, and those the caller may not know about (*bountyprogram.Service,
+// RFC-065 §15.3). Both are required: a source that lacks one does not compile.
 type HiddenPrograms interface {
 	HiddenProgramIDs(ctx context.Context, tenantID, actor shared.ID) ([]shared.ID, error)
+	UnknownProgramIDs(ctx context.Context, tenantID, actor shared.ID) ([]shared.ID, error)
 }
 
 // SetHiddenPrograms wires the private-program filter of the scope views.
@@ -74,6 +77,20 @@ func (h *ScopeHandler) hiddenProgramIDs(r *http.Request) ([]string, error) {
 		out = append(out, id.String())
 	}
 	return out, nil
+}
+
+// withoutUnknownPrograms is the request's context for a scope answer: the
+// entries of a private program the caller does not belong to count as none.
+func (h *ScopeHandler) withoutUnknownPrograms(ctx context.Context, tenantID shared.ID) (context.Context, error) {
+	if h.programs == nil {
+		return ctx, nil
+	}
+	user, _ := shared.IDFromString(middleware.GetUserID(ctx))
+	unknown, err := h.programs.UnknownProgramIDs(ctx, tenantID, user)
+	if err != nil {
+		return nil, err
+	}
+	return scopeauth.WithoutPrograms(ctx, unknown), nil
 }
 
 // ScopeWaitStarter starts the scans saved to start when their scope is
@@ -140,6 +157,7 @@ func (h *ScopeHandler) targetOut(r *http.Request, t *scopedom.Target) ScopeTarge
 	h.addApprovalStatus(r, []*ScopeTargetResponse{&out}, []*scopedom.Target{t})
 	h.addAttestationStatus(r, []*ScopeTargetResponse{&out}, []*scopedom.Target{t})
 	h.addCITrustLinks(r, []*ScopeTargetResponse{&out}, []*scopedom.Target{t})
+	h.addTargetAccess(r, []*ScopeTargetResponse{&out}, []*scopedom.Target{t})
 	return out
 }
 
@@ -189,6 +207,8 @@ func (h *ScopeHandler) addCITrustLinks(r *http.Request, outs []*ScopeTargetRespo
 func (h *ScopeHandler) exclusionOut(r *http.Request, e *scopedom.Exclusion) ScopeExclusionResponse {
 	out := toScopeExclusionResponse(e)
 	resolveActors(r.Context(), h.actors, h.logger, middleware.MustGetTenantID(r.Context()), exclusionActorRefs(&out))
+	h.addExclusionAccess(r, []*ScopeExclusionResponse{&out}, []*scopedom.Exclusion{e})
+	out.Approval = h.exclusionApproval(r, []*scopedom.Exclusion{e})
 	return out
 }
 
@@ -288,6 +308,12 @@ type ScopeEntryPreviewResponse struct {
 	// today; excluded and internal assets stay out). Absent when it could not
 	// be counted in time.
 	AssetsEntering *int `json:"assets_entering,omitempty"`
+	// NeedsFullAccess: the entry would wait for approval by somebody with
+	// access to all assets.
+	NeedsFullAccess bool `json:"needs_full_access,omitempty"`
+	// DiscoveryLeftOff: the entry would find no further names, because the
+	// caller's data scope is limited; with discovery on it would wait.
+	DiscoveryLeftOff bool `json:"discovery_left_off,omitempty"`
 }
 
 // PreviewTarget handles POST /api/v1/scope/targets/preview
@@ -325,6 +351,12 @@ func (h *ScopeHandler) PreviewTarget(w http.ResponseWriter, r *http.Request) {
 		out.AssetsEntering = &n
 	} else if !errors.Is(err, scope.ErrImpactNotCounted) {
 		h.logger.Warn("scope entry preview: assets not counted", "error", logger.SanitizeError(err))
+	}
+	// A refusal (a duplicate, a guardrail) is answered when the entry is
+	// added; here it leaves the two answers out.
+	if p, err := h.service.PreviewTarget(r.Context(), scope.CreateTargetInput{TenantID: tenantID, TargetType: req.TargetType,
+		Pattern: req.Pattern, Actor: scopeActor(r)}); err == nil {
+		out.NeedsFullAccess, out.DiscoveryLeftOff = p.NeedsFullAccess, p.DiscoveryLeftOff
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(out)
@@ -374,10 +406,107 @@ func (h *ScopeHandler) auditExclusion(r *http.Request, action audit.Action, id s
 	auditResourceChange(h.audit, h.logger, r, action, audit.ResourceTypeScopeExclusion, id, name, b, a)
 }
 
+// listedTarget reads an entry the caller's list shows: an entry of a private
+// program they are not a member of is not found.
+func (h *ScopeHandler) listedTarget(r *http.Request, tenantID, id string) (*scopedom.Target, error) {
+	t, err := h.service.GetTarget(r.Context(), tenantID, id)
+	if err != nil || t.ProgramID() == nil {
+		return t, err
+	}
+	hidden, err := h.hiddenProgramIDs(r)
+	if err != nil {
+		return nil, err
+	}
+	if hiddenProgramEntry(t, hidden) {
+		return nil, scopedom.ErrTargetNotFound
+	}
+	return t, nil
+}
+
+// listedDuplicate is the refusal of an entry that already exists. When the
+// existing one is not in the caller's list, it does not name it.
+func (h *ScopeHandler) listedDuplicate(r *http.Request, err error) error {
+	var dup *scopedom.DuplicateError
+	if !errors.As(err, &dup) || !errors.Is(err, scopedom.ErrTargetAlreadyExists) {
+		return err
+	}
+	if _, listErr := h.listedTarget(r, middleware.MustGetTenantID(r.Context()), dup.Existing.ID.String()); listErr != nil {
+		return scopedom.ErrTargetAlreadyExists
+	}
+	return err
+}
+
+// addTargetAccess and addExclusionAccess tell the caller which entries they
+// may change, so a client can say why a control is off. An access that cannot
+// be decided reads as none: the change would be refused too.
+func (h *ScopeHandler) addTargetAccess(r *http.Request, outs []*ScopeTargetResponse, targets []*scopedom.Target) {
+	access, err := h.service.TargetChangeAccess(r.Context(), middleware.MustGetTenantID(r.Context()), targets)
+	if err != nil {
+		h.logger.Warn("scope entry change access", "error", logger.SanitizeError(err))
+	}
+	for i := range outs {
+		outs[i].ChangeAccess = string(scope.ChangeNone)
+		if err == nil {
+			outs[i].ChangeAccess = string(access[i])
+		}
+	}
+	h.addDiscoveryOff(r, outs, targets)
+}
+
+// What a target answer says where discovery is off for one exact name.
+const (
+	DiscoveryOffAskAdministrator = "ask_administrator"
+	DiscoveryOffCanTurnOn        = "can_turn_on"
+)
+
+// addDiscoveryOff says for each exact name without discovery whether the
+// caller can turn it on. When that cannot be decided they are sent to an
+// administrator.
+func (h *ScopeHandler) addDiscoveryOff(r *http.Request, outs []*ScopeTargetResponse, targets []*scopedom.Target) {
+	said := ""
+	for i, t := range targets {
+		if !scope.FindsNoFurtherNames(t) {
+			continue
+		}
+		if said == "" {
+			said = DiscoveryOffAskAdministrator
+			all, err := h.service.SeesAllAssets(r.Context(), middleware.MustGetTenantID(r.Context()))
+			if err != nil {
+				h.logger.Warn("scope entry discovery", "error", logger.SanitizeError(err))
+			} else if all {
+				said = DiscoveryOffCanTurnOn
+			}
+		}
+		outs[i].DiscoveryOff = said
+	}
+}
+
+func (h *ScopeHandler) addExclusionAccess(r *http.Request, outs []*ScopeExclusionResponse, exclusions []*scopedom.Exclusion) {
+	access, err := h.service.ExclusionChangeAccess(r.Context(), middleware.MustGetTenantID(r.Context()), exclusions)
+	if err != nil {
+		h.logger.Warn("scope exclusion change access", "error", logger.SanitizeError(err))
+	}
+	waits, werr := h.service.ExclusionsNeedFullAccess(r.Context(), middleware.MustGetTenantID(r.Context()), exclusions)
+	if werr != nil {
+		h.logger.Warn("scope exclusion approval", "error", logger.SanitizeError(werr))
+	}
+	caller := middleware.GetUserID(r.Context())
+	for i := range outs {
+		if werr == nil {
+			outs[i].NeedsFullAccess, outs[i].NeedsConfirm = waits[i].Waits, waits[i].Confirm
+			outs[i].HiddenAddress = waits[i].HiddenAddress && exclusions[i].CreatedBy() == caller
+		}
+		outs[i].ChangeAccess = string(scope.ChangeNone)
+		if err == nil {
+			outs[i].ChangeAccess = string(access[i])
+		}
+	}
+}
+
 // targetBefore and exclusionBefore read the state a change starts from.
 // A failed read answers the request (the change would fail the same way).
 func (h *ScopeHandler) targetBefore(w http.ResponseWriter, r *http.Request, tenantID, id string) (*scopedom.Target, bool) {
-	t, err := h.service.GetTarget(r.Context(), tenantID, id)
+	t, err := h.listedTarget(r, tenantID, id)
 	if err != nil {
 		h.handleServiceError(w, "Scope target", err)
 		return nil, false
@@ -449,9 +578,13 @@ type ScopeTargetResponse struct {
 	// Discovery: names under the entry are discovered (Certificate
 	// Transparency) and join the inventory; only a permanent domain entry
 	// discovers.
-	Discovery bool      `json:"discovery"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	Discovery bool `json:"discovery"`
+	// DiscoveryOff is set where the entry names one hostname and finds no
+	// further names: ask_administrator (the caller's data scope is limited)
+	// or can_turn_on.
+	DiscoveryOff string    `json:"discovery_off,omitempty" enums:"ask_administrator,can_turn_on"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
 	// SupersedesID is the entry this one replaces (a pattern replacement);
 	// SupersededByID the entry that replaced this one.
 	SupersedesID   *string `json:"supersedes_id,omitempty"`
@@ -464,6 +597,11 @@ type ScopeTargetResponse struct {
 	Approval *ScopeApprovalStatusResponse `json:"approval,omitempty"`
 	// Attestation is set on an active t2 entry that is attested.
 	Attestation *ScopeAttestationResponse `json:"attestation,omitempty"`
+	// ChangeAccess is what the caller's view of the assets lets them do to
+	// the entry, permissions aside: all, own_pending (correct or withdraw
+	// their own request while it waits for approval) or none (it needs access
+	// to all assets).
+	ChangeAccess string `json:"change_access,omitempty" enums:"all,own_pending,none"`
 }
 
 // ScopeApprovalResponse is one approval of a scope entry.
@@ -512,6 +650,23 @@ type ScopeExclusionResponse struct {
 	TestingUntil     *time.Time `json:"testing_until,omitempty"`
 	TestingChangedBy string     `json:"testing_changed_by,omitempty"`
 	TestingChangedAt *time.Time `json:"testing_changed_at,omitempty"`
+	// ChangeAccess is what the caller's view of the assets lets them do to
+	// the exclusion, permissions aside: all, own_pending (they requested it and
+	// may remove it while it waits), or none (it needs access to all assets).
+	ChangeAccess string `json:"change_access,omitempty" enums:"all,own_pending,none"`
+	// NeedsFullAccess: it waits for approval by somebody with access to all
+	// assets, because it would close findings and whoever requested it does
+	// not see every asset it matches.
+	NeedsFullAccess bool `json:"needs_full_access,omitempty"`
+	// HiddenAddress: it waits because it also covers an asset on an address of
+	// the name that its requester cannot see. Told to the requester only.
+	HiddenAddress bool `json:"hidden_address,omitempty"`
+	// NeedsConfirm: no approval is needed any more, but it would close findings
+	// and waits until a person puts it into effect.
+	NeedsConfirm bool `json:"needs_confirm,omitempty"`
+	// Approval: who can approve it while it waits. Set in the answer to a
+	// change of this one exclusion, not in the list.
+	Approval *ExclusionApprovalResponse `json:"approval,omitempty"`
 }
 
 // CreateTargetResponseWithWarnings wraps a target response with overlap warnings.
@@ -611,6 +766,24 @@ type CreateScopeExclusionRequest struct {
 	// ConfirmCritical confirms closing open critical, P0 or KEV findings
 	// (else 409 EXCLUSION_CLOSES_CRITICAL_FINDINGS).
 	ConfirmCritical bool `json:"confirm_critical,omitempty"`
+}
+
+// ConfirmExclusionRequest is the optional body of putting an exclusion into
+// effect (approve, activate).
+type ConfirmExclusionRequest struct {
+	// ConfirmCritical confirms closing open critical, P0 or KEV findings
+	// (else 409 EXCLUSION_CLOSES_CRITICAL_FINDINGS).
+	ConfirmCritical bool `json:"confirm_critical,omitempty"`
+}
+
+// decodeConfirmExclusion reads the optional confirm; no body is no confirm.
+func decodeConfirmExclusion(w http.ResponseWriter, r *http.Request) (confirmed, ok bool) {
+	var req ConfirmExclusionRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+		apierror.BadRequest("Invalid request body").WriteJSON(w)
+		return false, false
+	}
+	return req.ConfirmCritical, true
 }
 
 // SetExclusionTestingRequest sets how a path exclusion may be tested.
@@ -934,6 +1107,7 @@ func (h *ScopeHandler) ListTargets(w http.ResponseWriter, r *http.Request) {
 	h.addApprovalStatus(r, outs, result.Data)
 	h.addAttestationStatus(r, outs, result.Data)
 	h.addCITrustLinks(r, outs, result.Data)
+	h.addTargetAccess(r, outs, result.Data)
 
 	response := ScopeTargetListResponse{ListResponse: ListResponse[ScopeTargetResponse]{
 		Data:       responses,
@@ -1006,7 +1180,7 @@ func (h *ScopeHandler) CreateTarget(w http.ResponseWriter, r *http.Request) {
 
 	target, err := h.service.CreateTarget(r.Context(), input)
 	if err != nil {
-		h.handleServiceError(w, "Scope target", err)
+		h.handleServiceError(w, "Scope target", h.listedDuplicate(r, err))
 		return
 	}
 	h.auditTarget(r, audit.ActionScopeTargetCreated, target.ID().String(), nil, target)
@@ -1014,7 +1188,11 @@ func (h *ScopeHandler) CreateTarget(w http.ResponseWriter, r *http.Request) {
 	out := h.joinedOut(r, target)
 
 	// Check for pattern overlaps (non-blocking warnings)
-	warnings, overlapErr := h.service.CheckPatternOverlaps(r.Context(), tenantID, req.TargetType, req.Pattern)
+	var warnings []string
+	hidden, overlapErr := h.hiddenProgramIDs(r)
+	if overlapErr == nil {
+		warnings, overlapErr = h.service.CheckPatternOverlaps(r.Context(), tenantID, req.TargetType, req.Pattern, hidden...)
+	}
 	if overlapErr != nil {
 		h.logger.Warn("failed to check pattern overlaps", "error", overlapErr)
 	}
@@ -1049,21 +1227,9 @@ func (h *ScopeHandler) GetTarget(w http.ResponseWriter, r *http.Request) {
 	targetID := chi.URLParam(r, "id")
 	tenantID := middleware.MustGetTenantID(r.Context())
 
-	target, err := h.service.GetTarget(r.Context(), tenantID, targetID)
-	if err != nil {
-		h.handleServiceError(w, "Scope target", err)
+	target, ok := h.targetBefore(w, r, tenantID, targetID)
+	if !ok {
 		return
-	}
-	if pid := target.ProgramID(); pid != nil {
-		hidden, err := h.hiddenProgramIDs(r)
-		if err != nil {
-			h.handleServiceError(w, "Scope target", err)
-			return
-		}
-		if slices.Contains(hidden, pid.String()) {
-			apierror.NotFound("Scope target").WriteJSON(w)
-			return
-		}
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -1277,6 +1443,12 @@ func (h *ScopeHandler) ListExclusions(w http.ResponseWriter, r *http.Request) {
 	}
 	resolveActors(r.Context(), h.actors, h.logger, middleware.MustGetTenantID(r.Context()), refs)
 
+	outs := make([]*ScopeExclusionResponse, len(responses))
+	for i := range responses {
+		outs[i] = &responses[i]
+	}
+	h.addExclusionAccess(r, outs, result.Data)
+
 	response := ScopeExclusionListResponse{ListResponse: ListResponse[ScopeExclusionResponse]{
 		Data:       responses,
 		Total:      result.Total,
@@ -1485,11 +1657,12 @@ func (h *ScopeHandler) DeleteExclusion(w http.ResponseWriter, r *http.Request) {
 
 // ApproveExclusion handles POST /api/v1/scope/exclusions/{id}/approve
 // @Summary      Approve scope exclusion
-// @Description  Approve a pending scope exclusion; it takes effect immediately. Requires attack_surface:scope:exclusions:approve. The requester cannot approve their own exclusion.
+// @Description  Approve a pending scope exclusion; it takes effect immediately. Requires attack_surface:scope:exclusions:approve. The requester cannot approve their own exclusion. 409 EXCLUSION_CLOSES_CRITICAL_FINDINGS when it would close open critical, P0 or KEV findings now (details critical_findings); resend with confirm_critical.
 // @Tags         Scope
 // @Accept       json
 // @Produce      json
 // @Param        id   path      string  true  "Exclusion ID"
+// @Param        request  body  ConfirmExclusionRequest  false  "Confirm"
 // @Success      200  {object}  ScopeExclusionResponse
 // @Failure      400  {object}  apierror.Error
 // @Failure      403  {object}  apierror.Error "The caller requested this exclusion (separation of duties)"
@@ -1503,11 +1676,15 @@ func (h *ScopeHandler) ApproveExclusion(w http.ResponseWriter, r *http.Request) 
 	tenantID := middleware.MustGetTenantID(r.Context())
 	userID := middleware.GetUserID(r.Context())
 
+	confirmed, ok := decodeConfirmExclusion(w, r)
+	if !ok {
+		return
+	}
 	before, ok := h.exclusionBefore(w, r, tenantID, exclusionID)
 	if !ok {
 		return
 	}
-	exclusion, err := h.service.ApproveExclusion(r.Context(), exclusionID, tenantID, userID)
+	exclusion, err := h.service.ApproveExclusion(r.Context(), exclusionID, tenantID, userID, confirmed)
 	if err != nil {
 		h.handleServiceError(w, "Scope exclusion", err)
 		return
@@ -1554,11 +1731,12 @@ func (h *ScopeHandler) RejectExclusion(w http.ResponseWriter, r *http.Request) {
 
 // ActivateExclusion handles POST /api/v1/scope/exclusions/{id}/activate
 // @Summary      Activate scope exclusion
-// @Description  Put an approved scope exclusion back into effect. A pending or rejected exclusion cannot be activated (409).
+// @Description  Put an approved scope exclusion back into effect. A pending or rejected exclusion cannot be activated (409). 409 EXCLUSION_CLOSES_CRITICAL_FINDINGS when it would close open critical, P0 or KEV findings now (details critical_findings); resend with confirm_critical.
 // @Tags         Scope
 // @Accept       json
 // @Produce      json
 // @Param        id   path      string  true  "Exclusion ID"
+// @Param        request  body  ConfirmExclusionRequest  false  "Confirm"
 // @Success      200  {object}  ScopeExclusionResponse
 // @Failure      400  {object}  apierror.Error
 // @Failure      404  {object}  apierror.Error
@@ -1570,11 +1748,15 @@ func (h *ScopeHandler) ActivateExclusion(w http.ResponseWriter, r *http.Request)
 	exclusionID := chi.URLParam(r, "id")
 	tenantID := middleware.MustGetTenantID(r.Context())
 
+	confirmed, ok := decodeConfirmExclusion(w, r)
+	if !ok {
+		return
+	}
 	before, ok := h.exclusionBefore(w, r, tenantID, exclusionID)
 	if !ok {
 		return
 	}
-	exclusion, err := h.service.ActivateExclusion(r.Context(), exclusionID, tenantID, middleware.GetUserID(r.Context()))
+	exclusion, err := h.service.ActivateExclusion(r.Context(), exclusionID, tenantID, middleware.GetUserID(r.Context()), confirmed)
 	if err != nil {
 		h.handleServiceError(w, "Scope exclusion", err)
 		return
@@ -1840,6 +2022,10 @@ func (h *ScopeHandler) CheckScope(w http.ResponseWriter, r *http.Request) {
 	// no answer tells whether a name resolves. Fail closed: only a caller
 	// who holds a scan permission gets the routed answer.
 	scopeOnly := !scanCaller(ctx)
+	if ctx, err = h.withoutUnknownPrograms(ctx, tid); err != nil {
+		h.handleServiceError(w, "Scope check", err)
+		return
+	}
 	outcome, err := h.dryRun.DryRun(ctx, scansvc.DryRunInput{TenantID: tid, Targets: req.Targets, AssetIDs: assetIDs,
 		SensorPreference: req.SensorPreference, Tier: tier, Tool: req.ScannerName, ZoneID: pinnedZone, ScopeOnly: scopeOnly})
 	if err != nil {
@@ -1853,6 +2039,12 @@ func (h *ScopeHandler) CheckScope(w http.ResponseWriter, r *http.Request) {
 		apierror.InternalServerError("the scope check failed").WriteJSON(w)
 		return
 	}
+	hidden, err := h.hiddenProgramIDs(r)
+	if err != nil {
+		h.handleServiceError(w, "Scope check", err)
+		return
+	}
+	explain.HidePrograms(hidden)
 	var allowed []string
 	for _, res := range results {
 		if res.Allowed {
@@ -1876,7 +2068,10 @@ func (h *ScopeHandler) CheckScope(w http.ResponseWriter, r *http.Request) {
 	for _, res := range results {
 		item := ScopeCheckResult{Target: res.Target, AssetID: res.AssetID, Allowed: res.Allowed}
 		if res.Allowed {
-			if v, ok := cover[res.Target]; ok {
+			if v, ok := cover[res.Target]; ok && explain.Hidden(v.ID) {
+				// Covered by an entry the caller's list does not show.
+				item.Via = &ScopeCheckVia{Kind: v.Kind}
+			} else if ok {
 				item.Via = &ScopeCheckVia{Kind: v.Kind, ID: v.ID, Pattern: v.Pattern, Proof: v.Proof}
 			} else {
 				item.Via = &ScopeCheckVia{Kind: "internal"}
@@ -1893,7 +2088,9 @@ func (h *ScopeHandler) CheckScope(w http.ResponseWriter, r *http.Request) {
 		case scopedom.RefusalNoEntry:
 			code, rule = explain.Uncovered(res.Target)
 		case scopedom.RefusalExcluded:
-			rule = explain.Exclusion(res.Target)
+			if rule = res.Rule; rule == nil {
+				rule = explain.Exclusion(res.Target)
+			}
 		case scopedom.RefusalDenyList:
 			rule = &scopedom.RuleRef{Kind: scopedom.RulePlatformPolicy}
 		case scopedom.RefusalTierExceeds:
@@ -2013,7 +2210,7 @@ func (h *ScopeHandler) BulkDeleteTargets(w http.ResponseWriter, r *http.Request)
 	}
 
 	result := h.bulkDeleteItems(r.Context(), req.TargetIDs, tenantID, func(ctx context.Context, id, tid string) error {
-		before, err := h.service.GetTarget(ctx, tid, id)
+		before, err := h.listedTarget(r, tid, id)
 		if err != nil {
 			return err
 		}
@@ -2086,6 +2283,12 @@ func (h *ScopeHandler) bulkDeleteItems(
 		if err := deleteFn(ctx, id, tenantID); err != nil {
 			failedIDs = append(failedIDs, id)
 			errs[id] = err.Error()
+			if errors.Is(err, scope.ErrEntryNeedsFullAccess) {
+				errs[id] = scope.ErrEntryNeedsFullAccess.Message
+			}
+			if errors.Is(err, scopedom.ErrEntryChanged) {
+				errs[id] = scopedom.ErrEntryChanged.Message
+			}
 		} else {
 			affected++
 		}

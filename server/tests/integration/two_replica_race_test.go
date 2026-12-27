@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/domain/scan"
 	"github.com/openctemio/openctem/server/pkg/domain/scanrun"
 	"github.com/openctemio/openctem/server/pkg/domain/scanworkflow"
 
@@ -74,22 +75,26 @@ func TestTwoReplicas_SchedulerClaimsEachOccurrenceOnce(t *testing.T) {
 	due := time.Now().UTC().Truncate(time.Second).Add(-time.Hour)
 	for round := 0; round < raceRounds; round++ {
 		occurrence := due.Add(time.Duration(round) * time.Minute)
-		next := occurrence.Add(time.Minute)
-		if _, err := dbA.ExecContext(ctx, `UPDATE scans SET next_run_at = $2, status = 'active' WHERE id = $1`,
+		if _, err := dbA.ExecContext(ctx, `UPDATE scans SET next_run_at = $2, status = 'active', schedule_type = 'daily' WHERE id = $1`,
 			scanID.String(), occurrence); err != nil {
 			t.Fatal(err)
 		}
-		var okA, okB bool
-		var errA, errB error
-		race(
-			func() { okA, errA = scansA.ClaimScheduledRun(ctx, tenantID, scanID, occurrence, &next) },
-			func() { okB, errB = scansB.ClaimScheduledRun(ctx, tenantID, scanID, occurrence, &next) },
-		)
-		if errA != nil || errB != nil {
-			t.Fatalf("round %d: claim errors %v / %v", round, errA, errB)
+		// Both replicas claim at once; the scan is handed out once.
+		var gotA, gotB int
+		claim := func(r *postgres.ScanRepository, got *int) {
+			claims, err := r.ClaimDueScans(ctx, scan.ScheduleClaimRequest{Now: time.Now(), Limit: 100000, Lease: time.Minute})
+			if err != nil {
+				t.Errorf("round %d: claim: %v", round, err)
+			}
+			for _, c := range claims {
+				if c.ScanID == scanID {
+					*got++
+				}
+			}
 		}
-		if okA == okB {
-			t.Fatalf("round %d: claimed by A=%v B=%v, want exactly one", round, okA, okB)
+		race(func() { claim(scansA, &gotA) }, func() { claim(scansB, &gotB) })
+		if gotA+gotB != 1 {
+			t.Fatalf("round %d: claimed by A=%d B=%d, want exactly once", round, gotA, gotB)
 		}
 
 		// Even if both went on to create the run, the occurrence key lets

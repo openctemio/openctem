@@ -497,6 +497,15 @@ ras_asset = {
 
 Future versions will maintain backward compatibility where possible.
 
+## Two people editing one asset
+
+- An edit in the console sends only the fields the person changed, and with each one the value it was made on (`expected` of `PUT /api/v1/assets/{id}`: `name`, `description`, `criticality`, `scope`, `exposure`, `owner_ref`, `impact_confidentiality`, `impact_integrity`, `impact_availability`).
+- When a named field holds another value now, nothing of the edit is stored and the answer is 409 `ASSET_CHANGED` with the current values. It is checked before anything is applied or sent for approval, and again inside the `UPDATE` on the locked row, so a change that lands between the read and the write is not lost.
+- Only the named fields are compared: a scan, or an edit of another field, never refuses a person. There is no version number of the whole asset for that reason.
+- Without `expected` an edit works as before. An asset of another organization or outside the data scope answers 404 before anything is compared.
+- The form shows the current value at the field and keeps what was typed; saving again replaces it (`web/src/features/assets/hooks/use-asset-edit.ts`, used by the inventory form and the external attack surface form). Spec: [two people editing one asset](../specs/asset-two-editors.md).
+- A saved list (`ip_addresses`, for example) replaces the stored one, so a form shows the whole list, never its first value alone.
+
 ## Asset tags
 
 Tags are free labels or `key:value` pairs stored in `assets.tags`. One validator (`pkg/domain/tag`) checks them on every write path: the create, update, repository-create and CSV import APIs, and CTIS ingest (sensor reports, connectors, importers).

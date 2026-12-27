@@ -232,3 +232,22 @@ func TestWorkflowReadiness_ReadyStepNamesItsTool(t *testing.T) {
 		t.Fatalf("waiting step names a tool: %+v", r.Steps[1])
 	}
 }
+
+// A sensor that has the tool but may not run it needs a permission, not a
+// second sensor: the reason and the fix say so.
+func TestWorkflowReadiness_ToolNotAllowed(t *testing.T) {
+	s := readinessService(map[string]sensordom.ToolStatus{"subfinder": ToolNotAllowed}, false, false, nil)
+	r := readinessOf(t, s, rwf("", rstep("subs", "", "discover.subdomains")))
+	st := r.Steps[0]
+	if r.State != ReadinessWaiting || st.Code != ReasonToolNotAllowed || len(st.Tools) != 1 || st.Tools[0] != "subfinder" {
+		t.Fatalf("step = %+v", st)
+	}
+	if strings.Contains(st.Fix, "Add a sensor") || !strings.Contains(st.Fix, "Allow subfinder") {
+		t.Errorf("fix = %q", st.Fix)
+	}
+	// Platform scanning that has the tool still runs it.
+	s = readinessService(map[string]sensordom.ToolStatus{"subfinder": ToolNotAllowed}, true, true, []string{"subfinder"})
+	if r := readinessOf(t, s, rwf("", rstep("subs", "", "discover.subdomains"))); r.State != ReadinessReady {
+		t.Fatalf("platform scanning: %s", r.State)
+	}
+}

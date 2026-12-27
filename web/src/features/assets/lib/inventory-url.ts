@@ -11,6 +11,11 @@
  * of scope here — that is a v2 concern.
  */
 
+import {
+  OUT_OF_SCOPE_PARAM,
+  outOfScopeView,
+  type OutOfScopeView,
+} from '@/features/shared/lib/out-of-scope'
 import type { SortingState } from '@tanstack/react-table'
 import { isPropertyKey } from '@/features/asset-types/lib/property-schema'
 import { ASSET_LENSES, type AssetLens } from '@/features/asset-types/registry.generated'
@@ -53,6 +58,7 @@ export type InventoryFilters = Pick<
   | 'coverageCause'
   | 'health'
   | 'ownerConfirmation'
+  | 'ownedBy'
   | 'technologies'
   | 'technologyCategories'
   | 'technologyVersion'
@@ -87,6 +93,8 @@ export type InventoryFilters = Pick<
   group?: 'network'
   /** The open saved view (`?view=<id>`). */
   view?: string
+  /** Assets out of scope: left out unless this says otherwise (`?out_of_scope=`). */
+  outOfScope?: Exclude<OutOfScopeView, 'exclude'>
   /** The search field is in Query mode (`?mode=query`; Basic when absent). */
   queryMode?: boolean
 }
@@ -197,6 +205,8 @@ const COVERAGE_CAUSE_PARAM = 'coverage_cause'
 const HEALTH_PARAM = 'health'
 /** owner_confirmation=due|disputed|open: owner confirmations waiting (Needs attention). */
 const OWNER_CONFIRMATION_PARAM = 'owner_confirmation'
+/** owned_by=me: the signed-in person's own assets (the Mine view); "me" is the only value. */
+const OWNED_BY_PARAM = 'owned_by'
 /** technology_version: kept when present and empty (the unknown version). */
 const TECHNOLOGY_VERSION_PARAM = 'technology_version'
 
@@ -310,6 +320,8 @@ export function parseInventoryFilters(sp: URLSearchParams): InventoryFilters {
   sp.forEach((value, key) => {
     if (value !== '' && isExtraParam(key)) (out.extra ??= {})[key] = value
   })
+  const scopeView = outOfScopeView(sp)
+  if (scopeView !== 'exclude') out.outOfScope = scopeView
   // "any" is the default and never written; anything else is ignored.
   if (sp.get(TAGS_MODE_PARAM) === 'all') out.tagsMode = 'all'
   const minRisk = Number(sp.get(MIN_RISK_PARAM))
@@ -325,6 +337,7 @@ export function parseInventoryFilters(sp: URLSearchParams): InventoryFilters {
   if (isInventoryHealthGap(health)) out.health = health
   const ownerConfirmation = sp.get(OWNER_CONFIRMATION_PARAM)
   if (isOwnerConfirmationState(ownerConfirmation)) out.ownerConfirmation = ownerConfirmation
+  if (sp.get(OWNED_BY_PARAM) === 'me') out.ownedBy = 'me'
   const techVersion = sp.get(TECHNOLOGY_VERSION_PARAM)
   if (techVersion !== null && out.technologies?.length) out.technologyVersion = techVersion.trim()
 
@@ -363,12 +376,14 @@ export function serializeInventoryFilters(f: InventoryFilters): URLSearchParams 
   for (const key of Object.keys(f.extra ?? {}).sort()) {
     if (isExtraParam(key) && f.extra?.[key]) sp.set(key, f.extra[key])
   }
+  if (f.outOfScope) sp.set(OUT_OF_SCOPE_PARAM, f.outOfScope)
   if (f.tagsMode === 'all' && f.tags?.length) sp.set(TAGS_MODE_PARAM, 'all')
   if (f.minRiskScore !== undefined) sp.set(MIN_RISK_PARAM, String(f.minRiskScore))
   if (f.coverage) sp.set(COVERAGE_PARAM, f.coverage)
   if (f.coverageCause) sp.set(COVERAGE_CAUSE_PARAM, f.coverageCause)
   if (f.health) sp.set(HEALTH_PARAM, f.health)
   if (f.ownerConfirmation) sp.set(OWNER_CONFIRMATION_PARAM, f.ownerConfirmation)
+  if (f.ownedBy === 'me') sp.set(OWNED_BY_PARAM, 'me')
   if (f.technologyVersion !== undefined && f.technologies?.length)
     sp.set(TECHNOLOGY_VERSION_PARAM, f.technologyVersion)
   if (f.page && f.page > 1) sp.set('page', String(f.page))
@@ -500,7 +515,9 @@ export const DEFAULT_ATTRIBUTION = ['approved']
 
 /** The attribution query for the current filters. */
 export function attributionQuery(f: InventoryFilters): string[] {
-  return f.attribution?.length ? f.attribution : DEFAULT_ATTRIBUTION
+  if (f.attribution?.length) return f.attribution
+  // Assets marked not yours are out of scope too: asking for those shows them.
+  return f.outOfScope ? [...DEFAULT_ATTRIBUTION, 'rejected'] : DEFAULT_ATTRIBUTION
 }
 
 /**
@@ -512,7 +529,9 @@ export const DEFAULT_STATUSES: NonNullable<InventoryFilters['statuses']> = ['act
 
 /** The status query for the current filters. */
 export function statusQuery(f: InventoryFilters): NonNullable<InventoryFilters['statuses']> {
-  return f.statuses?.length ? f.statuses : DEFAULT_STATUSES
+  if (f.statuses?.length) return f.statuses
+  // Archived assets are out of scope too: asking for those shows them.
+  return f.outOfScope ? [...DEFAULT_STATUSES, 'archived'] : DEFAULT_STATUSES
 }
 
 /** The default every list shares (25). */
@@ -558,6 +577,7 @@ export function countActiveFilters(f: InventoryFilters): number {
   if (f.coverageCause) n += 1
   if (f.health) n += 1
   if (f.ownerConfirmation) n += 1
+  if (f.ownedBy) n += 1
   for (const values of Object.values(f.propertiesFilter ?? {})) n += values.length
   if (f.lastSeenBefore || f.lastSeenAfter) n += 1
   if (f.expiresBefore || f.expiresAfter) n += 1
@@ -600,3 +620,12 @@ export function sortingToSort(sorting: SortingState): string | undefined {
 
 // Re-exported so consumers building typed multi-selects don't re-derive them.
 export type { AssetType, Criticality, ExposureLevel, AssetScope }
+
+/** Whether the filter itself asks for assets out of scope (the API then lists them). */
+export function asksForOutOfScope(f: InventoryFilters): boolean {
+  return Boolean(
+    f.scopeStatus?.includes('excluded') ||
+    f.monitoringState?.some((s) => s === 'out_of_scope' || s === 'irrelevant') ||
+    f.extra?.id
+  )
+}

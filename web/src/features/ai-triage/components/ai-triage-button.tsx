@@ -15,6 +15,7 @@ import { useHasModule } from '@/features/integrations/api/use-tenant-modules'
 import { useTriageChannel } from '@/hooks/use-websocket'
 import { useRequestTriage, useTriageResult, useAIConfig } from '../api'
 import { triageFailureMessage, triageRequestErrorMessage } from '../lib/messages'
+import { triagePollInterval } from '../lib/poll-interval'
 import type { TriageStatus } from '../types'
 
 /** WebSocket triage event structure from backend */
@@ -44,6 +45,8 @@ interface AITriageButtonProps {
   size?: 'default' | 'sm' | 'lg' | 'icon'
   className?: string
   disabled?: boolean
+  /** The label after a failure; where the place does not already name AI triage, leave it out. */
+  retryLabel?: string
   /** If true, always show button regardless of module access (for testing) */
   forceShow?: boolean
 }
@@ -67,6 +70,7 @@ export function AITriageButton({
   size = 'default',
   className,
   disabled,
+  retryLabel,
   forceShow = false,
 }: AITriageButtonProps) {
   const { t } = useTranslation()
@@ -164,9 +168,7 @@ export function AITriageButton({
       return
     }
 
-    // Increase interval: 2s -> 3s -> 4.5s -> 6.75s -> max 10s
-    const nextInterval = Math.min(2000 * Math.pow(1.5, pollCountRef.current), 10000)
-    setPollInterval(nextInterval)
+    setPollInterval(triagePollInterval(pollCountRef.current, triageResult?.waitSeconds))
     pollCountRef.current += 1
   }, [shouldPoll, isTriageInProgress, triageResult, wsConnected])
 
@@ -245,9 +247,25 @@ export function AITriageButton({
     setWsStatus(null) // Clear previous WebSocket status
 
     try {
-      const result = await requestTriage({ mode: 'quick' })
+      // With a result or a failure on screen the press means "once more", also
+      // when nothing changed; otherwise the last result, if there is one, is enough.
+      const again = currentStatus === 'completed' || currentStatus === 'failed'
+      const result = await requestTriage({ mode: 'quick', again })
 
-      if (result) {
+      if (result?.unchanged) {
+        toast.info(
+          t('findings.aiTriage.toast.unchanged', 'Nothing changed since the last analysis'),
+          {
+            id: `triage-${findingId}`,
+            description: t(
+              'findings.aiTriage.toast.completedDesc',
+              'The analysis is on the Overview tab.'
+            ),
+          }
+        )
+        void mutate()
+        onTriageCompleted?.()
+      } else if (result) {
         toast.info(t('findings.aiTriage.toast.queued', 'AI analysis queued'), {
           id: `triage-${findingId}`,
           description: t(
@@ -281,8 +299,10 @@ export function AITriageButton({
     }
   }, [
     isDisabled,
+    currentStatus,
     requestTriage,
     onTriageRequested,
+    onTriageCompleted,
     mutate,
     mutateConfig,
     wsConnected,
@@ -322,7 +342,7 @@ export function AITriageButton({
       return (
         <>
           <AlertCircle className="h-4 w-4 me-2" />
-          {t('findings.aiTriage.button.retry', 'Retry')}
+          {retryLabel ?? t('findings.aiTriage.button.retry', 'Retry AI triage')}
         </>
       )
     }
@@ -347,27 +367,12 @@ export function AITriageButton({
     }
     return t(
       'findings.aiTriage.tooltip.idle',
-      'Ask AI for a severity assessment, exploitability, false-positive likelihood and remediation steps. A suggestion only: nothing on the finding changes.'
+      'Ask AI for severity, exploitability and false-positive likelihood; it never closes the finding or lowers its risk by itself.'
     )
   }
 
-  // Determine button styling based on state and variant
+  // A plain button: the main action of the page is another one.
   const getButtonStyles = () => {
-    // Use AI gradient style for 'ai' variant or when variant is default/outline and not yet triaged
-    const useAIStyle = variant === 'ai' || (variant === 'outline' && !currentStatus)
-
-    if (useAIStyle && !isDisabled) {
-      // AI-themed gradient: purple to blue
-      return cn(
-        'bg-gradient-to-r from-violet-600 to-indigo-600',
-        'hover:from-violet-500 hover:to-indigo-500',
-        'text-white border-0',
-        'shadow-sm hover:shadow-md hover:shadow-violet-500/25',
-        'transition-all duration-200',
-        className
-      )
-    }
-
     if (currentStatus === 'completed') {
       return cn('border-success/50 text-success hover:bg-muted', className)
     }

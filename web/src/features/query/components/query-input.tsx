@@ -877,7 +877,7 @@ function HighlightedTextarea({
   const back = useRef<HTMLDivElement>(null)
   const tokens = useMemo(() => queryTokens(value), [value])
   const box =
-    'rounded-md border px-3 py-2 text-base break-normal whitespace-pre-wrap md:text-sm [scrollbar-gutter:stable]'
+    'rounded-md border px-3 py-2 text-body break-normal whitespace-pre-wrap [scrollbar-gutter:stable]'
   return (
     <div className="relative">
       <div

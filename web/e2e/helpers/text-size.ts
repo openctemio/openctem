@@ -9,7 +9,7 @@ import type { Page } from '@playwright/test'
  *                 not in a heading, a dialog, sheet or drawer title, a figure
  *                 or KPI role (text-page, text-dialog, text-section,
  *                 text-figure, text-figure-lead, text-hero, text-wall,
- *                 text-kpi, text-title), a chart (svg, canvas), a
+ *                 text-kpi, text-title), long text to read (text-read), a chart (svg, canvas), a
  *                 `data-raw-ok` area, or a field on iOS (16px there keeps
  *                 Safari from zooming). The usual cause is text with no size
  *                 class falling back to the browser's 16px, or a raw
@@ -71,9 +71,9 @@ export async function findTextSizes(
 
       // A role class on the element or above it says the size is meant.
       const ROLE =
-        /(^|\s)(max-md:|md:|lg:|sm:)?text-(page|dialog|section|card-title|figure|figure-lead|hero|wall|kpi|title|cap|cap-m|dense|code|meta|data|body)(\s|$)/
+        /(^|\s)(max-md:|md:|lg:|sm:)?text-(page|dialog|section|card-title|figure|figure-lead|hero|wall|kpi|title|cap|cap-m|dense|code|meta|data|body|read)(\s|$)/
       const BIG_ROLE =
-        /(^|\s)(max-md:|md:|lg:|sm:)?text-(page|dialog|section|figure|figure-lead|hero|wall|kpi|title)(\s|$)/
+        /(^|\s)(max-md:|md:|lg:|sm:)?text-(page|dialog|section|figure|figure-lead|hero|wall|kpi|title|read)(\s|$)/
       const roleOf = (el: Element, re: RegExp, stop?: Element | null) => {
         for (let a: Element | null = el; a && a !== stop; a = a.parentElement)
           if (re.test(a.getAttribute('class') ?? '')) return true
@@ -81,7 +81,9 @@ export async function findTextSizes(
       }
       const HEADING =
         'h1,h2,h3,h4,h5,h6,[role="heading"],[data-slot$="-title"],[data-slot="card-title"],[data-raw-ok],[data-slot="chart-container"],[class*="recharts"]'
-      const iosFields = CSS.supports('-webkit-touch-callout', 'none')
+      const touch =
+        CSS.supports('-webkit-touch-callout', 'none') || matchMedia('(pointer: coarse)').matches
+      const iosFields = touch
       const label = (host: Element) =>
         `${host.tagName.toLowerCase()}${
           host.getAttribute('class')
@@ -96,6 +98,20 @@ export async function findTextSizes(
         if (iosFields && host.closest('input,textarea,select')) continue
         const key = `"${short(text, 36)}" at ${px}px (${label(host)})`
         over.set(key, (over.get(key) ?? 0) + 1)
+      }
+      // a field people type in or choose from must be 16px on a touch phone, or iOS zooms in
+      if (touch && window.innerWidth < 768) {
+        for (const f of Array.from(
+          document.querySelectorAll(
+            'input:not([type=checkbox],[type=radio],[type=hidden],[type=button],[type=submit],[type=range],[type=file]),textarea,select'
+          )
+        )) {
+          const r = f.getBoundingClientRect()
+          const px = parseFloat(getComputedStyle(f).fontSize)
+          if (r.width > 0 && r.height > 0 && px < 16) {
+            over.set(`field at ${px}px, under 16px on a touch phone (${label(f)})`, 1)
+          }
+        }
       }
       out.oversizeText.push(...Array.from(over.keys()).slice(0, 40))
       if (over.size > 40) out.oversizeText.push(`and ${over.size - 40} more oversize texts`)

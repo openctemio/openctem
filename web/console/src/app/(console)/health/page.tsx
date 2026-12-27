@@ -37,6 +37,7 @@ import { DOCS } from '@/lib/docs-links'
 import { formatNumber } from '@/lib/app-locale'
 import { humanizeIdentifier } from '@/lib/humanize-identifier'
 import { EmptyState } from '@/features/shared/components/empty-state'
+import { MailText } from '@console/features/admin-console/components/mail-text'
 
 /**
  * One health page: what the host reports (services, storage, backup,
@@ -151,7 +152,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">{title}</CardTitle>
+        <CardTitle>{title}</CardTitle>
       </CardHeader>
       <CardContent>{children}</CardContent>
     </Card>
@@ -319,10 +320,7 @@ function HostSections({ s, o }: { s: AdminSystem; o?: AdminOperations }) {
             </dl>
           )}
           <p className="mt-3 text-xs text-muted-foreground">
-            {t(
-              'admin.system.storageNote',
-              'Warning below 20% free, critical below 10%. Administrators are emailed when a volume crosses a threshold.'
-            )}
+            <MailText k="admin.system.storageNote" />
           </p>
         </Section>
       </div>
@@ -357,7 +355,7 @@ function HostSections({ s, o }: { s: AdminSystem; o?: AdminOperations }) {
             <p className="text-sm text-muted-foreground">
               {t(
                 'admin.system.backupNotReported',
-                'No backup status is reported. Point the server at the backup job status file.'
+                'No backup has reported yet. Schedule the backup on the server and its result shows here.'
               )}
             </p>
           )}
@@ -475,7 +473,7 @@ function WorkSections({ o }: { o: AdminOperations }) {
       <div className="grid gap-5 lg:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">{t('admin.ops.queues', 'Work queues')}</CardTitle>
+            <CardTitle>{t('admin.ops.queues', 'Work queues')}</CardTitle>
           </CardHeader>
           <CardContent>
             <dl className="divide-y">
@@ -523,7 +521,7 @@ function WorkSections({ o }: { o: AdminOperations }) {
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">{t('admin.ops.fleet', 'Sensor fleet')}</CardTitle>
+            <CardTitle>{t('admin.ops.fleet', 'Sensor fleet')}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <dl className="divide-y">

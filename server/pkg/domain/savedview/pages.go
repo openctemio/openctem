@@ -229,10 +229,12 @@ const (
 	noViewsDashboard = "dashboard or hub: no list of records to filter"
 	noViewsForm      = "settings form: no list of records to filter"
 	noViewsGraph     = "graph or map: its state is not a list query"
+	noViewsRanking   = "one ranking of at most 100 rows, narrowed in the browser: its address holds the search and the filter"
 	noViewsEditor    = "form, wizard or editor"
 	noViewsLookup    = "one question at a time: its answer is not a list to come back to"
 	noViewsPreset    = "a fixed preset of the Needs attention list (assets.attention holds its views)"
 	noViewsEntry     = "entry or account step outside the lists"
+	noViewsNoState   = "a list without filter, sort or search: a view would hold nothing"
 	noViewsAccount   = "the member's own account page"
 	// noViewsPersonal: every view is gated by the read permission of its
 	// page's list, and these pages have none (any member opens them).
@@ -259,6 +261,7 @@ var PagesWithoutViews = map[string]string{
 	"/ci-cd/github-app/callback":  noViewsEntry,
 	"/campaigns":                  noViewsMixedKinds,
 	"/my-work":                    noViewsPersonal,
+	"/ai-work":                    noViewsNoState,
 	"/notifications":              noViewsPersonal,
 	"/dashboards":                 noViewsDashboard,
 	"/reports":                    noViewsDashboard,
@@ -276,8 +279,7 @@ var PagesWithoutViews = map[string]string{
 	"/insights/data-quality":      noViewsDashboard,
 	"/insights/executive":         noViewsDashboard,
 	"/insights/program-health":    noViewsDashboard,
-	"/attack-paths":               noViewsGraph,
-	"/exposure-chains":            noViewsGraph,
+	"/attack-paths":               noViewsRanking,
 	"/exploration":                noViewsGraph,
 	"/programs/new":               noViewsEditor,
 	"/pentest/findings/new":       noViewsEditor,
@@ -305,6 +307,7 @@ var PagesWithoutViews = map[string]string{
 
 	"/settings":                                  noViewsDashboard,
 	"/settings/ai":                               noViewsForm,
+	"/settings/ai/knowledge":                     noViewsEditor,
 	"/settings/approvals":                        noViewsForm,
 	"/settings/asset-lifecycle":                  noViewsForm,
 	"/settings/branch-status":                    noViewsForm,

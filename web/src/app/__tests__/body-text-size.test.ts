@@ -11,11 +11,15 @@ describe('root text size', () => {
     expect(body).toMatch(/@apply[^;]*\btext-body\b/)
   })
 
-  it('forces 16px on fields only where iOS would zoom, never for Android or a narrow window', () => {
-    const at = css.indexOf('font-size: 16px')
-    expect(at).toBeGreaterThan(0)
-    expect(css.slice(0, at)).toMatch(
-      /@supports \(-webkit-touch-callout: none\)\s*\{\s*@media[^{]*max-width: 767px[^{]*\{[^}]*$/
+  it('forces 16px on iOS phones whatever the pointer reports', () => {
+    expect(css).toMatch(
+      /@supports \(-webkit-touch-callout: none\)\s*\{\s*@media[^{]*max-width: 767px[^{]*\{[^}]*font-size: 16px/
+    )
+  })
+
+  it('forces 16px on fields for every touch phone (pointer: coarse), not for a mouse', () => {
+    expect(css).toMatch(
+      /@media screen and \(max-width: 767px\) and \(pointer: coarse\)\s*\{\s*input,\s*select,\s*textarea\s*\{\s*font-size: 16px !important;/
     )
   })
 

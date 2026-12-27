@@ -26,7 +26,9 @@ const maxThreats = 5000
 // ExposureChainProvider yields the tenant's exposure chains (public entry point
 // → KEV/critical target). Implemented by *attack.SurfaceService.
 type ExposureChainProvider interface {
-	GetExposureChains(ctx context.Context, tenantID shared.ID) (*attack.ExposureChainResult, error)
+	// SharedExposureChains: a model is stored once for everybody, so it is
+	// built without pentest findings.
+	SharedExposureChains(ctx context.Context, tenantID shared.ID) (*attack.ExposureChainResult, error)
 }
 
 // Service generates and reads threat models. It composes the exposure-chain
@@ -112,7 +114,7 @@ func (s *Service) scopedRollups(ctx context.Context, tenantID shared.ID, m *tmdo
 	if scope == nil || m == nil {
 		return m, nil
 	}
-	threats, err := s.repo.ListThreats(ctx, tenantID, m.ID, tmdom.ThreatFilter{DataScope: scope})
+	threats, err := s.repo.ListThreats(s.dataScope.WithFindingViewer(ctx), tenantID, m.ID, tmdom.ThreatFilter{DataScope: scope})
 	if err != nil {
 		return nil, fmt.Errorf("list scoped threats: %w", err)
 	}
@@ -140,7 +142,7 @@ func (s *Service) scopedThreats(ctx context.Context, tenantID shared.ID, m *tmdo
 		return nil, fmt.Errorf("resolve data scope: %w", err)
 	}
 	filter.DataScope = scope
-	return s.repo.ListThreats(ctx, tenantID, m.ID, filter)
+	return s.repo.ListThreats(s.dataScope.WithFindingViewer(ctx), tenantID, m.ID, filter)
 }
 
 // Get returns a model and its (optionally filtered) threats, tenant-scoped.
@@ -220,7 +222,7 @@ func (s *Service) GenerateForScope(ctx context.Context, tenantID shared.ID, scop
 		return nil, err
 	}
 
-	chainRes, err := s.chains.GetExposureChains(ctx, tenantID)
+	chainRes, err := s.chains.SharedExposureChains(ctx, tenantID)
 	if err != nil {
 		return nil, fmt.Errorf("load exposure chains: %w", err)
 	}

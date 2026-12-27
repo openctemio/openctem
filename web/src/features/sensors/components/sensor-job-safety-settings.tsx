@@ -23,6 +23,7 @@ import { SensorOptInSwitches } from './sensor-opt-in-switches'
 import { ToolHTTPPolicyFields } from './tool-http-policy-fields'
 import { SensorIdentityPolicySwitch } from './sensor-identity-policy-switch'
 import { SensorKeyBindPolicySwitch } from './sensor-key-bind-policy-switch'
+import { SensorShortInstallPolicySwitch } from './sensor-short-install-policy-switch'
 import { SharedSensorsOptOutSwitch } from './shared-sensors-opt-out-switch'
 import { SensorResultPolicySwitches } from './sensor-result-policy-switches'
 
@@ -228,6 +229,7 @@ export function SensorJobSafetySettings() {
         <div id="sensor-policies">
           <SensorIdentityPolicySwitch />
           <SensorKeyBindPolicySwitch />
+          <SensorShortInstallPolicySwitch />
         </div>
         <div id="shared-sensors">
           <SharedSensorsOptOutSwitch />

@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
-	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	tenantdom "github.com/openctemio/openctem/server/pkg/domain/tenant"
@@ -204,23 +203,14 @@ func (s *Service) exchangeDeviceCode(ctx context.Context, form url.Values, dpopP
 	case mcpoauth.DeviceExpired:
 		return nil, oauthErr("expired_token", "the device code expired; start again")
 	case mcpoauth.DeviceReused:
-		// A redeemed device code presented again: someone else holds a copy.
-		// Revoke what the first redemption issued (RFC 9700 §4.2.4 by analogy).
-		if req.GrantID != nil && req.TenantID != nil {
-			s.revokeGrant(ctx, *req.TenantID, *req.GrantID, mcpoauth.RevokedCodeReuse, now)
-		}
-		s.logAudit(ctx, idString(req.TenantID), idString(req.UserID), actor,
-			auditapp.NewDeniedEvent(auditdom.ActionMCPCodeReused, auditdom.ResourceTypeMCPGrant, idString(req.GrantID), "device code reused").
-				WithResourceName(req.Client.Name).
-				WithMetadata("client_id", req.Client.ClientID).
-				WithMetadata("flow", string(mcpoauth.FlowDevice)))
+		s.revokeForCodeReuse(ctx, req, actor, now)
 		return nil, invalid
 	case mcpoauth.DeviceApproved:
 	default:
 		return nil, invalid
 	}
 	if req.Client.BlockedAt != nil || req.UserID == nil || req.TenantID == nil {
-		return nil, invalid
+		return nil, s.spend(ctx, req, invalid)
 	}
 	return s.issueGrant(ctx, req, jkt, actor, now)
 }

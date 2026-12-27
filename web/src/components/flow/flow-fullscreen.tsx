@@ -78,7 +78,7 @@ export function FlowFullscreen({ title, description, children, className }: Flow
       <Dialog open={full} onOpenChange={setFull}>
         <DialogContent size="screen" data-testid="flow-fullscreen">
           <DialogHeader className="border-b">
-            <DialogTitle className="truncate text-base font-semibold">{title}</DialogTitle>
+            <DialogTitle className="truncate">{title}</DialogTitle>
             <DialogDescription
               className={cn('truncate text-xs text-muted-foreground', !description && 'sr-only')}
             >

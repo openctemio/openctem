@@ -99,7 +99,7 @@ function NotAvailablePanel() {
   return (
     <Card data-testid="shared-sensors-unavailable">
       <CardHeader>
-        <CardTitle role="heading" aria-level={2} className="flex items-center gap-2 text-base">
+        <CardTitle role="heading" aria-level={2} className="flex items-center gap-2">
           <Info className="size-4 text-muted-foreground" aria-hidden />
           {t(
             'admin.scanning.unavailable.title',

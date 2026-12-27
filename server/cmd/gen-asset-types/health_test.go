@@ -31,6 +31,7 @@ func TestResolveHealth(t *testing.T) {
 	}
 	cases := []struct{ name, rules, want string }{
 		{"unknown field", "    recommended_fields: [nickname]\n", "not one of"},
+		{"field nobody can fill", "    recommended_fields: [environment]\n", "not one of"},
 		{"repeated field", "    recommended_fields: [owner, owner]\n", "duplicate"},
 		{"bad link name", strings.Replace(goodHealth, "name: parent", "name: Parent", 1), "snake_case"},
 		{"no alternative", "    expected_links:\n      - { name: parent, sub_types: [image] }\n", "at least one alternative"},

@@ -187,6 +187,8 @@ export type AuditAction =
   | 'asset.back_in_scope'
   | 'suppression_rule.approved'
   | 'suppression_rule.self_approved'
+  | 'suppression_rule.created'
+  | 'control_test.result_recorded'
   | 'exposure.disposition_requested'
   | 'exposure.disposition_approved'
   | 'exposure.disposition_self_approved'
@@ -274,6 +276,7 @@ export type AuditResourceType =
   | 'scope_target'
   | 'scope_exclusion'
   | 'suppression_rule'
+  | 'control_test'
   | 'exposure'
   | 'easm_seed'
   | 'report_schedule'
@@ -345,9 +348,24 @@ export interface AuditLog {
  * "SSO change requested"). Sentence case, like every console label.
  */
 const ACTION_LABEL_OVERRIDES: Record<string, string> = {
+  'ai_settings.evidence_allowed': 'AI model gets what scanners recorded',
+  'ai_settings.evidence_stopped': 'AI model no longer gets what scanners recorded',
   'ai_settings.real_data_allowed': 'Real data allowed for your AI model',
   'ai_settings.real_data_stopped': 'AI model masked again',
   'ai_settings.real_secrets_allowed': 'Secret values allowed for your AI model',
+  'ai_check.changed': 'AI check changed',
+  'ai_check.continued': 'AI check continued',
+  'ai_check.created': 'AI check created',
+  'ai_check.decided': 'Findings decided from an AI check',
+  'ai_check.paused': 'AI check paused',
+  'ai_check.run': 'AI check of the rest started',
+  'ai_check.started': 'AI check trial started',
+  'ai_check.stopped': 'AI check stopped',
+  'ai_check.taken_over': 'AI check taken over',
+  'ai_check.finished': 'AI check finished',
+  'ai_triage.answer_looked': 'Looked at an AI answer',
+  'ai_triage.queue_continued': 'AI work continued',
+  'ai_triage.queue_paused': 'AI work paused',
   'business_service.asset_linked': 'Asset linked to business service',
   'business_service.asset_unlinked': 'Asset unlinked from business service',
   'business_service.updated': 'Business service changed',
@@ -379,6 +397,7 @@ const ACTION_LABEL_OVERRIDES: Record<string, string> = {
   'finding.location_changed': 'Finding service location changed',
   'finding.issue_unlinked': 'Finding taken out of a same-issue group',
   'finding.bounty_report_changed': 'Finding bug-bounty report changed',
+  'finding.keep_open_ended': 'Finding no longer kept open',
   'finding.severity_changed': 'Finding severity changed',
   'finding.severity_requested': 'Finding severity change requested',
   'finding.severity_request_closed': 'Finding severity request closed',
@@ -394,6 +413,7 @@ const ACTION_LABEL_OVERRIDES: Record<string, string> = {
   'scan_zone.sensor_unassigned': 'Sensor unassigned from scan zone',
   'scope_exclusion.created': 'Scope exclusion requested',
   'suppression_rule.self_approved': 'Suppression rule self-approved by owner',
+  'suppression_rule.created': 'Suppression rule created',
   'exposure.disposition_requested': 'Exposure disposition requested',
   'exposure.disposition_approved': 'Exposure disposition approved by a second approver',
   'exposure.disposition_self_approved': 'Exposure disposition self-approved by owner',
@@ -418,8 +438,11 @@ const ACTION_LABEL_OVERRIDES: Record<string, string> = {
   'exploration.lead_dismissed': 'Exploration step dismissed',
   'exploration.lead_state_changed': 'Exploration step state changed',
   'exploration.lead_verdict': 'Exploration step answered',
+  'asset.restored': 'Deleted asset restored',
+  'asset.kept_hidden': 'Assets seen again kept hidden',
   'asset.owner_confirmed': 'Owner confirmed an asset',
   'asset.owner_disputed': 'Owner said an asset is not theirs',
+  'tenant.work_email_updated': 'Personal email setting updated',
   'tenant.owner_confirmation_updated': 'Owner confirmation settings updated',
   'integration.disconnected': 'Integration disconnected, history kept',
 }

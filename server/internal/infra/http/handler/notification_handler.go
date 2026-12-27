@@ -77,7 +77,10 @@ type PreferencesResponse struct {
 	MinSeverity  string   `json:"min_severity"`
 	// AutoWatch: the person is watching the findings and tasks they take part
 	// in (default on). An explicit stop on one item always wins.
-	AutoWatch bool   `json:"auto_watch"`
+	AutoWatch bool `json:"auto_watch"`
+	// WorkEmail: the person wants e-mail about their own work (default on;
+	// the organization decides whether any is sent).
+	WorkEmail bool   `json:"work_email"`
 	UpdatedAt string `json:"updated_at"`
 }
 
@@ -88,6 +91,7 @@ type NotificationPreferencesRequest struct {
 	MutedTypes   []string `json:"muted_types"`
 	MinSeverity  *string  `json:"min_severity"`
 	AutoWatch    *bool    `json:"auto_watch"`
+	WorkEmail    *bool    `json:"work_email"`
 }
 
 // =============================================================================
@@ -355,6 +359,7 @@ func (h *NotificationHandler) UpdatePreferences(w http.ResponseWriter, r *http.R
 		MutedTypes:   req.MutedTypes,
 		MinSeverity:  req.MinSeverity,
 		AutoWatch:    req.AutoWatch,
+		WorkEmail:    req.WorkEmail,
 	}
 
 	prefs, err := h.service.UpdatePreferences(ctx, tenantID, userID, input)
@@ -463,6 +468,7 @@ func toPreferencesResponse(p *notification.Preferences) PreferencesResponse {
 		MutedTypes:   mutedTypes,
 		MinSeverity:  p.MinSeverity(),
 		AutoWatch:    p.AutoWatch(),
+		WorkEmail:    p.WorkEmail(),
 		UpdatedAt:    p.UpdatedAt().Format("2006-01-02T15:04:05Z07:00"),
 	}
 }
