@@ -648,6 +648,10 @@ describe('assistant panel', () => {
       expect(within(panel).getAllByTestId('assistant-card')).toHaveLength(1)
       const link = within(panel).queryByRole('link', { name: 'Who can use AI' })
       expect(link?.getAttribute('href') ?? null).toBe(href)
+      // Closed, it is gone with its button.
+      fireEvent.click(within(panel).getByRole('button', { name: 'Close' }))
+      await waitFor(() => expect(screen.queryByRole('region', { name: 'Ask' })).toBeNull())
+      expect(screen.queryByRole('button', { name: 'Ask' })).toBeNull()
     }
   )
 

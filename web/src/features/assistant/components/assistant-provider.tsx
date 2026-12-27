@@ -64,7 +64,11 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
   const { data: status } = useAssistantStatus()
   const [wanted, setOpen] = useState(false)
   const available =
-    status?.enabled === true || status?.reason === 'budget' || status?.offer_setup === true
+    status?.enabled === true ||
+    status?.reason === 'budget' ||
+    status?.offer_setup === true ||
+    // Taken off the list while the window is open: it stays and says why, until closed.
+    (wanted && status?.reason === 'no_ai_access')
   const [subject, setSubject] = useState<About | null>(null)
   const askAbout = useCallback(
     (about: About) =>
