@@ -238,6 +238,7 @@
   "errors.oldTab.file": "Copy what you typed, then reload.",
   "errors.oldTab.reloadedAction": "Your last action was not carried out. Do it again.",
   "errors.oldTab.title": "{product} was updated",
+  "errors.pageFilesLost": "This page did not load completely.",
   "errors.reference": "Reference: {id}",
   "errors.rootError.body": "An unexpected error occurred. Try again.",
   "errors.rootError.home": "Go to the home page",
