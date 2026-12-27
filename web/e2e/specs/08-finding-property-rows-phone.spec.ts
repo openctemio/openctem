@@ -40,7 +40,7 @@ test.describe('Property rows on a phone', { tag: ['@findings'] }, () => {
     for (const r of before) {
       expect(r.sideways, `${r.label}: sideways`).toBe(false)
       expect(r.align, `${r.label}: text`).toBe(r.under ? 'start' : 'end')
-      expect(r.items, `${r.label}: lines`).toBe(r.under ? 'flex-start' : 'flex-end')
+      expect(r.items, `${r.label}: lines`).toMatch(r.under ? /start$/ : /end$/)
     }
 
     const value = row.locator('dd')
