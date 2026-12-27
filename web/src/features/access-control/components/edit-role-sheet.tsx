@@ -23,6 +23,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { toast } from 'sonner'
 import { useTranslation } from '@/context/i18n-provider'
+import { useOpenedOnce } from '@/hooks/use-opened-once'
 import {
   Shield,
   Search,
@@ -80,6 +81,7 @@ export function EditRoleSheet({ role, open, onOpenChange, onSuccess }: EditRoleS
     true,
     {
       forCustomRole: true,
+      enabled: useOpenedOnce(open),
     }
   )
 

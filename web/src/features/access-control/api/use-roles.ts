@@ -214,11 +214,12 @@ export function useUserRoles(userId: string | null) {
 
 /**
  * Fetch all permission modules with their permissions
- * Used for building permission picker UI
+ * Used for building permission picker UI. `enabled: false` reads nothing (a
+ * sheet nobody has opened).
  */
-export function usePermissionModules() {
+export function usePermissionModules(enabled = true) {
   const { data, error, isLoading, mutate } = useSWR<PermissionModule[]>(
-    `${PERMISSIONS_BASE}/modules`,
+    enabled ? `${PERMISSIONS_BASE}/modules` : null,
     fetcher,
     {
       revalidateOnFocus: false,

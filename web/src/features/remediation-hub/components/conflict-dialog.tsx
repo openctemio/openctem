@@ -10,6 +10,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from '@/context/i18n-provider'
+import { useOpenedOnce } from '@/hooks/use-opened-once'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
@@ -42,7 +43,7 @@ export function ConflictDialog({
   busy?: boolean
 }) {
   const { t } = useTranslation()
-  const owners = useOwnerNames()
+  const owners = useOwnerNames(useOpenedOnce(open))
   const [moves, setMoves] = useState<Set<string>>(new Set())
   const [reason, setReason] = useState('')
   useEffect(() => {

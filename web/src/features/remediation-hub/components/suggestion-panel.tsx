@@ -11,6 +11,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, ChevronLeft, ChevronRight, Clock, Sparkles, XCircle } from 'lucide-react'
 import { useTranslation } from '@/context/i18n-provider'
+import { useOpenedOnce } from '@/hooks/use-opened-once'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -96,7 +97,7 @@ export function SuggestionPanel({
   onNext,
 }: SuggestionPanelProps) {
   const { t, locale } = useTranslation()
-  const owners = useOwnerNames()
+  const owners = useOwnerNames(useOpenedOnce(open))
   const [page, setPage] = useState(1)
   const [excluded, setExcluded] = useState<Set<string>>(new Set())
   const [overrides, setOverrides] = useState<Record<number, OwnerValue>>({})

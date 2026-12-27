@@ -79,12 +79,17 @@ async function fetchScanProfile(url: string): Promise<ScanProfile> {
 // ============================================
 
 /**
- * Fetch scan profiles list
+ * Fetch scan profiles list. `enabled: false` reads nothing (a dialog nobody
+ * has opened).
  */
-export function useScanProfiles(filters?: ScanProfileListFilters, config?: SWRConfiguration) {
+export function useScanProfiles(
+  filters?: ScanProfileListFilters,
+  config?: SWRConfiguration,
+  enabled = true
+) {
   const { currentTenant } = useTenant()
 
-  const key = currentTenant ? scanProfileEndpoints.list(filters) : null
+  const key = currentTenant && enabled ? scanProfileEndpoints.list(filters) : null
 
   return useSWR<ScanProfileListResponse>(key, fetchScanProfiles, {
     ...defaultConfig,

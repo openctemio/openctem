@@ -11,6 +11,7 @@ import { ConfirmDialog } from '@/components/confirm-dialog'
 import { RoleRiskBadge, RoleSummaryLine } from './role-risk'
 import { RoleTemplateUpdate } from './role-template-update'
 import { useTranslation } from '@/context/i18n-provider'
+import { useOpenedOnce } from '@/hooks/use-opened-once'
 import { roleDisplayDescription, roleDisplayName } from '../lib/system-role'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -143,7 +144,12 @@ export function RoleDetailSheet({
   // People holding the role only through a team: not on the member list, but
   // counted wherever the role's members are counted (the list says the same).
   const teamOnlyMembers = role?.team_members_count ?? 0
-  const { modules: permissionModules, isLoading: isLoadingModules } = useTenantPermissionModules()
+  const { modules: permissionModules, isLoading: isLoadingModules } = useTenantPermissionModules(
+    true,
+    {
+      enabled: useOpenedOnce(open),
+    }
+  )
 
   // UI state
   const [searchQuery, setSearchQuery] = useState('')
@@ -154,8 +160,9 @@ export function RoleDetailSheet({
   const [pendingRemove, setPendingRemove] = useState<RoleMember | null>(null)
   const { t } = useTranslation()
   const { currentTenant } = useTenant()
-  const { members: tenantMembers } = useMembers(currentTenant?.slug)
   const isTeamRole = !!role && role.is_system && TEAM_ROLE_SLUGS.includes(role.slug)
+  // Only taking a team role away needs the person's membership.
+  const { members: tenantMembers } = useMembers(isTeamRole ? currentTenant?.slug : undefined)
   const demoteTo = role && isTeamRole ? TEAM_ROLE_DEMOTION[role.slug] : undefined
   const demoteLabel =
     demoteTo === 'member'

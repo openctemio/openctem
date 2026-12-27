@@ -22,6 +22,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useTranslation } from '@/context/i18n-provider'
+import { useOpenedOnce } from '@/hooks/use-opened-once'
 import { previewWidget, type WidgetValue } from '../api/widget-data'
 import {
   useWidgetCatalog,
@@ -229,7 +230,7 @@ export function WidgetGallery({
   onAddNote,
 }: WidgetGalleryProps) {
   const { t } = useTranslation()
-  const catalog = useWidgetCatalog()
+  const catalog = useWidgetCatalog(useOpenedOnce(open))
   const [tab, setTab] = useState<Tab>('all')
   const [query, setQuery] = useState('')
   const takeSlot = useSlots(open, PREVIEWS_PER_OPEN)

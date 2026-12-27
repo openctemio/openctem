@@ -8,6 +8,7 @@
 import type React from 'react'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from '@/context/i18n-provider'
+import { useOpenedOnce } from '@/hooks/use-opened-once'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
@@ -131,7 +132,7 @@ export function AcceptDialog({
   canAutoJoin: boolean
 }) {
   const { t } = useTranslation()
-  const owners = useOwnerNames()
+  const owners = useOwnerNames(useOpenedOnce(open))
   const [title, setTitle] = useState('')
   const [excluded, setExcluded] = useState<Set<string>>(new Set())
   const [overrides, setOverrides] = useState<Record<number, OwnerValue>>({})

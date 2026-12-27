@@ -28,6 +28,7 @@ import {
 } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslation } from '@/context/i18n-provider'
+import { useOpenedOnce } from '@/hooks/use-opened-once'
 import { cn } from '@/lib/utils'
 import { unitOf } from '../api/widget-adapter'
 import { previewWidget, type WidgetValue } from '../api/widget-data'
@@ -137,7 +138,7 @@ export function WidgetConfigPanel({
   onCloseFocus,
 }: WidgetConfigPanelProps) {
   const { t } = useTranslation()
-  const catalog = useWidgetCatalog()
+  const catalog = useWidgetCatalog(useOpenedOnce(spec !== null))
   const [draft, setDraft] = useState<WidgetSpec | null>(spec)
   // The figures, with the draft (preview key) they were computed for.
   const [previewed, setPreviewed] = useState<{ key: string; value: WidgetValue } | undefined>()
