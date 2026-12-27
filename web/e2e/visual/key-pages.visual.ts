@@ -36,7 +36,7 @@ const PAGES: { name: string; path: string; ready: (p: Page) => Promise<void> }[]
   },
   {
     name: 'settings',
-    path: '/settings',
+    path: '/settings/general',
     ready: (p) => expect(p.getByRole('heading', { level: 1 })).toBeVisible(),
   },
 ]

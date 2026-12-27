@@ -568,7 +568,9 @@ reference.
    starts at the same edge; a ghost control pulls its own side padding out
    (`-ms-*`) so its content starts there too. Below
    768 px every row is a 44 px line with the value at its end (a 36 px
-   control in it keeps the line at 44 px), and
+   control in it keeps the line at 44 px); a value that does not fit there
+   on one line stands under its label, from the left. The rule stands between
+   rows, never after the last one, and
    `PropertyFold` keeps the rows after the first group one tap away. A row
    with an empty value renders nothing.
    Read-only facts inside a panel (a source record, a score table) keep
@@ -1347,22 +1349,6 @@ and no page rebuilds:
   nested card.
 - Section headings outside cards: `text-base font-semibold`, sentence case.
 
-### Index pages
-
-An index page is an overview of links in groups (the settings overview, a
-section's overview). It sits in the same settings column as every other
-settings page (`SettingsPage`; the frame owns the one width), the groups in
-`IndexGroups` and each group's links in `IndexLinkList`
-(`@/features/shared`, `index-grid.tsx`):
-
-- the groups one under the other, and two side by side once the content is
-  80rem wide (the form column on a wide main area, a 1920 px screen with the
-  sidebar), each as tall as its own links;
-- a group's links in as many columns as fit, at least 14rem each: 1 on a
-  phone, 2 to 3 at 1280 and 1440, 3 to 4 per group at 1920 and up, never
-  three narrow columns beside an empty half of the page;
-- search results and other rows of text keep the reading width.
-
 ### Settings pages
 
 Every settings page is built from the same parts (`@/features/shared`):
@@ -2089,9 +2075,8 @@ user taps the field. With a mouse or trackpad the field gets focus on open.
 - Wide screens (1920, 2048 and 2560 px) use the width for content, not for
   margins: lists show more columns and fuller titles (column sizing by
   content, §3), card and link grids add columns (`auto-fill` with a minimum
-  track, never a fixed 2 or 3 up), index pages spread their groups (§4,
-  "Index pages"). Only running text keeps the reading measure; a table, a
-  grid or an index is never held in a narrow column with an empty band
+  track, never a fixed 2 or 3 up). Only running text keeps the reading
+  measure; a table or a grid is never held in a narrow column with an empty band
   beside it.
 - Notices take their own room in the page and scroll with it: the shell's
   notices (platform announcement, vulnerability data status, support access)

@@ -20,8 +20,9 @@
  * stay side by side in two columns; a long value or several values (tags, a
  * list of owners) wrap inside the value column, left-aligned, never under the
  * label. Below 768 px every row is a 44 px
- * line with the value at the end (also with a 36 px control in it), and a
- * `PropertyFold` keeps the long tail one tap away; from 768 px a fold is
+ * line with the value at the end (also with a 36 px control in it); a value
+ * that does not fit there on one line stands under its label, from the left.
+ * A `PropertyFold` keeps the long tail one tap away; from 768 px a fold is
  * always open.
  *
  * Each group is a `dl` of `dt` / `dd` pairs. A row whose value is empty
@@ -134,13 +135,46 @@ export interface PropertyRowProps {
   className?: string
 }
 
+/**
+ * Marks a row whose value stands under its label (phone: the row wraps when
+ * the value does not fit beside it), so the value reads from the left there.
+ * Only the alignment follows the mark, never a width, so it cannot flip back.
+ */
+function useValueUnder(ref: React.RefObject<HTMLDivElement | null>, shown: boolean) {
+  React.useLayoutEffect(() => {
+    const row = ref.current
+    const [label, value] = row ? Array.from(row.children) : []
+    if (!row || !label || !value) return
+    const measure = () => {
+      const l = label.getBoundingClientRect()
+      const v = value.getBoundingClientRect()
+      row.toggleAttribute('data-under', l.height > 0 && v.top >= l.bottom - 1)
+    }
+    measure()
+    if (typeof ResizeObserver !== 'function') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(row)
+    observer.observe(value)
+    return () => observer.disconnect()
+  }, [ref, shown])
+}
+
 export function PropertyRow({ label, children, top, full, className }: PropertyRowProps) {
-  if (children === null || children === undefined || children === false || children === '')
-    return null
+  const ref = React.useRef<HTMLDivElement>(null)
+  const shown = !(
+    children === null ||
+    children === undefined ||
+    children === false ||
+    children === ''
+  )
+  useValueUnder(ref, shown)
+  if (!shown) return null
   return (
     <div
+      ref={ref}
       data-slot="property-row"
       className={cn(
+        'group/row',
         // From 768 px two columns: the label in 6.75rem, the value in the
         // rest. A wide value (an e-mail beside its avatar, tags, a long name)
         // wraps inside its own column, so every value starts at the same x
@@ -153,15 +187,21 @@ export function PropertyRow({ label, children, top, full, className }: PropertyR
         // Phone: a full-width 44 px line, the value at the end. The padding is
         // small enough that a 36 px control keeps the line at 44 px (2 + 36 +
         // 2 + the 1 px rule, then the minimum); a value of several lines
-        // (`top`) keeps more air above and below.
-        'max-md:grid max-md:min-h-touch-target max-md:grid-cols-[auto_minmax(0,1fr)] max-md:items-center max-md:border-b max-md:border-border-subtle',
-        top ? 'max-md:py-1.5' : 'max-md:py-0.5',
+        // (`top`) keeps more air above and below. The row wraps: a value too
+        // wide for the rest of the line goes under the label.
+        'max-md:flex max-md:min-h-touch-target max-md:flex-wrap max-md:content-center max-md:items-center max-md:border-b max-md:border-border-subtle',
+        top ? 'max-md:py-1.5' : 'max-md:py-0.5 max-md:data-under:py-1.5',
+        // The rule stands between rows: none after the last row of a section,
+        // whose own rule follows, nor at the bottom edge of a card.
+        'max-md:in-[:is(:not([data-slot=property-group]),:last-child)>[data-slot=property-rows]]:last:border-b-0',
+        // A value of several lines at the bottom of a card keeps the card's air.
+        'max-md:in-[[data-slot=property-group]:last-child]:last:data-under:pb-3',
         full && '@2xl/props:col-span-2',
         className
       )}
     >
-      <dt className="text-dense text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 text-dense break-words max-md:flex max-md:flex-col max-md:items-end max-md:text-end">
+      <dt className="max-w-full text-dense text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 text-dense break-words max-md:flex max-md:flex-auto max-md:flex-col max-md:items-end max-md:text-end max-md:group-data-under/row:items-start max-md:group-data-under/row:text-start">
         {children}
       </dd>
     </div>
