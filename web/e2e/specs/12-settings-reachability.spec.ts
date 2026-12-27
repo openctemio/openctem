@@ -9,8 +9,9 @@ import { LEGACY_SETTINGS_ROUTE_REDIRECTS } from '../../src/config/legacy-routes'
 /**
  * Settings reachability (Settings IA).
  *
- *   1. As the seed user (an owner or admin): every settings-rail entry opens
- *      a page with one h1, the rail, and no access-denied page.
+ *   1. As the seed user (an owner or admin): /settings opens General without an
+ *      extra step in the history, and every settings-rail entry opens a page
+ *      with one h1, the rail, and no access-denied page.
  *   2. Every moved settings URL answers 308 to its new home, query kept.
  *   3. Cmd+K finds settings pages.
  *   On a phone, "Back to app" and "Settings" switch the open drawer between
@@ -47,10 +48,10 @@ const accountNav = 'nav[aria-label="Your account"]'
 
 test('every settings rail entry opens', { tag: ['@settings', '@smoke'] }, async ({ page }) => {
   await page.goto('/settings')
-  await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible({
-    timeout: 30_000,
-  })
-  // Every rail link except "Back to app" (its target is an app page).
+  await expect(page).toHaveURL(/\/settings\/general$/, { timeout: 30_000 })
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 30_000 })
+  // Every rail link except "Back to app" (its target is an app page). The rows
+  // of closed groups are in the document too, hidden.
   const hrefs = await page
     .locator(`${rail} a`)
     .evaluateAll((as) =>
@@ -75,6 +76,38 @@ test('every settings rail entry opens', { tag: ['@settings', '@smoke'] }, async 
     await expect(page.locator(`${nav} a[aria-current="page"]`), href).toHaveCount(1)
   }
 })
+
+for (const vp of [
+  { name: 'desktop', width: 1440, height: 900 },
+  { name: 'tablet', width: 820, height: 1180 },
+  { name: 'phone', width: 390, height: 844 },
+]) {
+  test(
+    `/settings opens the first page; Back returns to the app page (${vp.name})`,
+    { tag: ['@settings', '@phone', '@smoke'] },
+    async ({ page }) => {
+      await page.setViewportSize({ width: vp.width, height: vp.height })
+      await page.goto('/findings')
+      await expect(page.locator('h1')).toHaveCount(1, { timeout: 30_000 })
+      await openUserMenuItem(page, /^Settings( of .+)?$/)
+      await expect(page).toHaveURL(/\/settings\/general$/, { timeout: 30_000 })
+      await expect(page.locator('h1')).toHaveCount(1)
+      const menu = page.getByTestId('settings-menu-button')
+      if (vp.name === 'desktop') {
+        await expect(menu).toHaveCount(0)
+      } else {
+        await menu.click()
+        // The same panel by its name: only the phone's carries data-mobile.
+        const panel = page.getByRole('dialog', { name: 'Navigation' })
+        await expect(panel.getByRole('button', { name: /^Integrations/ })).toBeVisible()
+        await page.keyboard.press('Escape')
+        await page.keyboard.press('Escape')
+      }
+      await page.goBack()
+      await expect(page).toHaveURL(/\/findings/)
+    }
+  )
+}
 
 for (const collapsed of [false, true]) {
   test(
@@ -106,15 +139,15 @@ for (const collapsed of [false, true]) {
   )
 }
 
-// Nine groups, the long ones with sub-headings (Findings and assets: Risk and
-// threats, Assets; Tools and sensors: Detection content, Scanner content), under
-// Back to app and All settings. Desktop rail and phone sheet.
+// Nine groups, one open at a time, the long ones with sub-headings (Findings
+// and assets: Risk and threats, Assets; Tools and sensors: Detection content,
+// Freshness and keys), under Back to app. Desktop rail and phone sheet.
 for (const vp of [
   { name: 'desktop', width: 1440, height: 900 },
   { name: 'phone', width: 390, height: 844 },
 ]) {
   test(
-    `the rail shows the nine groups with sub-headings (${vp.name})`,
+    `the rail opens one of its nine groups at a time (${vp.name})`,
     { tag: ['@settings', '@smoke'] },
     async ({ page }) => {
       await page.setViewportSize({ width: vp.width, height: vp.height })
@@ -124,38 +157,37 @@ for (const vp of [
       }
       const nav = page.locator(rail)
       await expect(nav).toBeVisible({ timeout: 30_000 })
-      await expect(nav.getByRole('link', { name: 'All settings', exact: true })).toBeVisible()
-      for (const label of [
-        'Your membership',
-        'Organization',
-        'People and access',
-        'Sign-in and oversight',
-        'Approvals',
-        'Findings and assets',
-        'Scanning',
-        'Tools and sensors',
-        'Integrations',
-      ]) {
-        // A group heading is the rail's group label span (text-cap-m); a row can
-        // carry the same words (the Approvals group has an Approvals row), so
-        // match the heading by its own span, not by text alone.
-        await expect(
-          nav.locator('span.text-cap-m').getByText(label, { exact: true }),
-          label
-        ).toBeVisible()
-      }
-      // The old "Security" group heading is gone. A row named
-      // "Security" is a link, so only a "Security" that is not a link counts.
-      const securityLinks = await nav.getByRole('link', { name: 'Security', exact: true }).count()
-      await expect(nav.getByText('Security', { exact: true })).toHaveCount(securityLinks)
-      for (const sub of ['Risk and threats', 'Assets', 'Detection content', 'Scanner content']) {
-        // "Assets" may also be the name of a link, so match the sub-heading
-        // by its own span, not by text alone (strict mode would see two).
-        await expect(nav.locator('span.text-xs').getByText(sub, { exact: true }), sub).toBeVisible()
-      }
-      // The detection content pages each have a rail row.
-      for (const name of ['Content catalog', 'Scanner templates', 'Detection rules', 'Wordlists']) {
-        await expect(nav.getByRole('link', { name, exact: true }), name).toBeVisible()
+      await expect(
+        nav
+          .getByRole('link', { name: 'Back to app' })
+          .or(nav.getByRole('button', { name: 'Back to app' }))
+      ).toBeVisible()
+      const groups = nav.locator('button[aria-expanded]')
+      await expect(groups).toHaveCount(9)
+      // The group of the current page is the open one.
+      const open = nav.locator('button[aria-expanded="true"]')
+      await expect(open).toHaveText(/^People and access/)
+      await expect(nav.getByRole('link', { name: 'Members', exact: true })).toBeVisible()
+      for (const [label, subs, rows] of [
+        ['Findings and assets', ['Risk and threats', 'Assets'], ['SLA policies', 'Risk scoring']],
+        [
+          'Tools and sensors',
+          ['Detection content', 'Freshness and keys'],
+          ['Content catalog', 'Scanner templates', 'Detection rules', 'Wordlists'],
+        ],
+      ] as const) {
+        await nav.getByRole('button', { name: new RegExp(`^${label}`) }).click()
+        await expect(open).toHaveText(new RegExp(`^${label}`))
+        await expect(open).toBeInViewport()
+        for (const sub of subs) {
+          await expect(
+            nav.locator('span.text-xs').getByText(sub, { exact: true }),
+            sub
+          ).toBeVisible()
+        }
+        for (const name of rows) {
+          await expect(nav.getByRole('link', { name, exact: true }), name).toBeVisible()
+        }
       }
       // Nothing scrolls sideways.
       const overflow = await page.evaluate(
@@ -189,7 +221,7 @@ test(
     ).toBe(true)
 
     // Settings: back to the settings rail, still open.
-    await drawer.getByRole('button', { name: 'Organization settings', exact: true }).click()
+    await drawer.getByRole('button', { name: 'Settings', exact: true }).click()
     await expect(drawer.locator('[data-nav-view="settings"]')).toBeVisible()
     await expect(drawer.getByRole('button', { name: 'Back to app' })).toBeFocused()
 
@@ -248,8 +280,16 @@ test('Cmd+K finds settings pages', { tag: ['@settings', '@smoke'] }, async ({ pa
 // is retried instead of clicked once.
 async function openUserMenuItem(page: Page, name: string | RegExp) {
   await expect(async () => {
-    await page.getByRole('button', { name: 'Open user menu' }).click()
-    await page.getByRole('menuitem', { name }).click({ timeout: 2_000 })
+    // A try that opened the menu but missed its item leaves it open, and an
+    // open sheet hides the button from the accessibility tree.
+    const button = page.getByRole('button', { name: 'Open user menu' })
+    if (!(await button.isVisible())) await page.keyboard.press('Escape')
+    await button.click({ timeout: 2_000 })
+    // On a phone the menu is a bottom sheet, whose rows are links, not menu items.
+    await page
+      .getByRole('menuitem', { name })
+      .or(page.locator('[data-slot="action-sheet-row"]').filter({ hasText: name }))
+      .click({ timeout: 2_000 })
   }).toPass({ timeout: 20_000 })
 }
 
@@ -265,14 +305,14 @@ base(
 
     await loginAs(page, { ...cfg.config, userEmail: email!, userPassword: password! })
 
-    // The person's pages in this organization are "Your membership" in its settings.
+    // The person's pages in this organization are "You in this organization" in its settings.
     await page.goto('/settings/me/notifications')
     await expect(page).toHaveURL(/\/settings\/me\/notifications/)
     await expect(page.getByRole('heading', { level: 1, name: 'Notifications' })).toBeVisible()
     await expect(page.locator('[data-route-denied]')).toHaveCount(0)
 
-    await openUserMenuItem(page, /^(Settings of .+|Organization settings)$/)
-    await expect(page).toHaveURL(/\/settings$/)
+    await openUserMenuItem(page, /^Settings( of .+)?$/)
+    await expect(page).toHaveURL(/\/settings\/me$/)
     await expect(page.locator('[data-route-denied]')).toHaveCount(0)
     // Owner/admin-only entries are hidden, not shown and refused.
     for (const adminOnly of ['/settings/general', '/settings/modules']) {

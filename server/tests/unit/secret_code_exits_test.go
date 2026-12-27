@@ -29,6 +29,8 @@ var findingCodeReaders = map[string]string{
 	"internal/app/aisecond/second.go":                      "second_test.go",
 	"internal/app/tenantai/masking.go":                     "TestBundleInput_NoNamesOfASecretFinding",
 	"internal/app/aiquestion/question.go":                  "TestNew_NoLinesOfASecret",
+	"internal/app/aiquestion/flow.go":                      "TestFlow_LeakedSecretHasNone",
+	"internal/app/aitriage/data_flow.go":                   "stores it on the finding for the question, TestDataFlow_ReadOnlyWhenThereIsOne",
 	"internal/app/aitriage/check_question.go":              "asks only whether there is some",
 	"internal/app/aieval/set.go":                           "made-up cases, asks only whether there is some",
 	"cmd/ai-check-eval/ask.go":                             "made-up cases of the evaluation",
