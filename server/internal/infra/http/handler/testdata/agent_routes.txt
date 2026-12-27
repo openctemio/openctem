@@ -1121,6 +1121,7 @@
 /api/v1/mcp-access/my-connections GET none: account
 /api/v1/mcp-access/my-connections/{id} DELETE none: account
 /api/v1/mcp-access/my-connections/{id}/scoped POST none: account
+/api/v1/mcp-access/my-reach GET none: page
 /api/v1/mcp-access/requests GET none: admin
 /api/v1/mcp-access/requests/{id}/approve POST none: admin
 /api/v1/mcp-access/requests/{id}/deny POST none: admin
