@@ -226,6 +226,21 @@ describe('PropertyList', () => {
     expect(row.querySelector('dd')!.className).not.toContain('truncate')
   })
 
+  it('a name that may be cut stays on the line of its label on a phone', () => {
+    const { container } = render(
+      <PropertyList label="Properties">
+        <PropertyGroup>
+          <PropertyRow label="Assignee" cut>
+            Sam Rivera
+          </PropertyRow>
+        </PropertyGroup>
+      </PropertyList>
+    )
+    const value = container.querySelector('dd')!.className.split(' ')
+    expect(value).toContain('max-md:flex-1')
+    expect(value).not.toContain('max-md:flex-auto')
+  })
+
   it('stands every label on the first line of its value, with or without `top`', () => {
     const { container } = render(
       <PropertyList label="Properties">

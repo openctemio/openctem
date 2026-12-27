@@ -569,7 +569,8 @@ reference.
    (`-ms-*`) so its content starts there too. Below
    768 px every row is a 44 px line with the value at its end (a 36 px
    control in it keeps the line at 44 px); a value that does not fit there
-   on one line stands under its label, from the left. The rule stands between
+   on one line stands under its label, from the left. A person's name that ends
+   in an ellipsis stays on its label's line (`cut`). The rule stands between
    rows, never after the last one, and
    `PropertyFold` keeps the rows after the first group one tap away. A row
    with an empty value renders nothing.

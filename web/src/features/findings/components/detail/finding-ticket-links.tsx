@@ -224,8 +224,8 @@ export function FindingTicketLinks({
       {canLinkExisting && (
         <Button
           variant="link"
-          size="sm"
-          className="h-auto justify-start p-0 text-xs"
+          size="inline"
+          className="justify-start text-xs"
           onClick={() => setOpen(true)}
         >
           <Link2 className="me-1 h-3.5 w-3.5" aria-hidden />

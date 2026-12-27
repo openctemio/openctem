@@ -59,7 +59,10 @@ export function useFindingPosition(findingId: string): FindingPosition {
       control: null,
     }
   }
-  const listLabel = nav.label || t('findings.detail.listNav.list', 'Findings list')
+  // A saved view keeps the name its owner gave it; a built-in one is translated.
+  const listLabel =
+    (nav.labelKey ? t(nav.labelKey, nav.label) : nav.label) ||
+    t('findings.detail.listNav.list', 'Findings list')
   return {
     listHref: returnHref,
     listLabel,

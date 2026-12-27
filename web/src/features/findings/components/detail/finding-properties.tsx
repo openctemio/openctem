@@ -341,7 +341,7 @@ export function FindingProperties({
           <ClosedStateRow finding={finding} status={triage.status} />
         ) : (
           <PropertyRow label={t('findings.properties.slaDue', 'SLA due')}>
-            <div className="flex flex-col items-start gap-0.5">
+            <div className="flex flex-col items-start gap-0.5 max-md:items-end max-md:group-data-under/row:items-start">
               <SlaDue
                 deadline={finding.slaDeadline}
                 status={finding.slaStatus}

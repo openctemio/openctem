@@ -67,4 +67,80 @@ test.describe('Property rows on a phone', { tag: ['@findings'] }, () => {
     await expect(row).not.toHaveAttribute('data-under')
     await expect(value).toHaveCSS('text-align', 'end')
   })
+
+  test('a long name keeps its label beside it, and every value ends at one edge', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await openFirst(page)
+    const assignee = page
+      .locator('main [data-slot="property-row"]')
+      .filter({ has: page.getByText('Assignee', { exact: true }) })
+    await expect(assignee).toBeVisible()
+    const name = assignee.locator('dd [data-cut-tooltip]')
+    if (await name.count())
+      await name.evaluate(
+        (el) => void (el.textContent = 'a.very.long.account.name@demo.example.com')
+      )
+    await expect(assignee).not.toHaveAttribute('data-under')
+
+    const date = page.locator('main [data-slot="sla-why"]').locator('xpath=..')
+    test.skip(!(await date.isVisible()), 'the finding has no deadline')
+    const ends = await date.evaluate((box) =>
+      [...box.children].map((c) => Math.round(c.getBoundingClientRect().right))
+    )
+    expect(new Set(ends).size, `right edges ${ends}`).toBe(1)
+  })
 })
+
+async function openFirst(page: Page) {
+  await page.goto('/findings')
+  const link = page.locator('main a[href^="/findings/"]').first()
+  await expect(link).toBeVisible({ timeout: 30_000 })
+  await page.goto((await link.getAttribute('href'))!)
+  await expect(page.locator('main [data-slot="property-row"]').first()).toBeVisible({
+    timeout: 30_000,
+  })
+}
+
+test(
+  'on a desktop every value starts at the same edge',
+  { tag: ['@findings'] },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await openFirst(page)
+    await expect(page.getByRole('button', { name: 'Link an existing issue' })).toBeVisible()
+    // Where the first thing a person sees in each value starts: text, an icon, a
+    // picture or a drawn box.
+    const starts = await page.locator('main [data-slot="property-row"] dd').evaluateAll((all) =>
+      all
+        .filter((dd) => dd.getBoundingClientRect().height > 0)
+        .map((dd) => {
+          const xs: number[] = []
+          const walk = document.createTreeWalker(dd, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT)
+          for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+            if (n instanceof Text) {
+              if (!n.data.trim()) continue
+              const range = document.createRange()
+              range.selectNodeContents(n)
+              for (const r of range.getClientRects()) if (r.width > 1) xs.push(r.left)
+            } else if (n instanceof Element) {
+              const cs = getComputedStyle(n)
+              const drawn =
+                n instanceof SVGSVGElement ||
+                cs.backgroundColor !== 'rgba(0, 0, 0, 0)' ||
+                parseFloat(cs.borderLeftWidth) > 0
+              const r = n.getBoundingClientRect()
+              if (drawn && r.width > 1) xs.push(r.left)
+            }
+          }
+          return {
+            row: dd.previousElementSibling?.textContent,
+            off: Math.round(Math.min(...xs) - dd.getBoundingClientRect().left),
+          }
+        })
+    )
+    expect(starts.length).toBeGreaterThan(5)
+    expect(starts.filter((s) => Math.abs(s.off) > 1)).toEqual([])
+  }
+)
