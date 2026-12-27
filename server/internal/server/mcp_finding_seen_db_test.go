@@ -92,6 +92,16 @@ func TestFindingsWithScope_ASetSeesWhatOneReadSees(t *testing.T) {
 	ctx := context.Background()
 	assigned := r.seedFinding(r.tenantA, r.assetOut)
 	r.exec(`UPDATE findings SET assigned_to = $2 WHERE id = $1`, assigned, r.member.String())
+	// An asset of a private program the member is not in; a scope row does not
+	// open it.
+	program, private := r.uid(), r.uid()
+	r.exec(`INSERT INTO bounty_programs (id, tenant_id, name, program_url, terms_sha256, visibility) VALUES ($1, $2, 'private', 'https://program.example.com', repeat('0', 64), 'private')`,
+		program, r.tenantA.String())
+	r.exec(`INSERT INTO assets (id, tenant_id, name, asset_type, exposure, criticality, program_only) VALUES ($1, $2, 'private.example.com', 'domain', 'public', 'critical', true)`,
+		private, r.tenantA.String())
+	r.exec(`INSERT INTO asset_program_links (tenant_id, asset_id, program_id, source) VALUES ($1, $2, $3, 'program_manual')`, r.tenantA.String(), private, program)
+	r.exec(`INSERT INTO user_accessible_assets (user_id, tenant_id, asset_id, ownership_type) VALUES ($1, $2, $3, 'secondary')`, r.member.String(), r.tenantA.String(), private)
+	hidden := r.seedFinding(r.tenantA, private)
 	client, stranger := shared.NewID(), shared.NewID()
 	for _, u := range []shared.ID{client, stranger} {
 		r.exec(`INSERT INTO users (id, email, name) VALUES ($1, $2, 'u')`, u.String(), u.String()+"@xo.test")
@@ -100,7 +110,7 @@ func TestFindingsWithScope_ASetSeesWhatOneReadSees(t *testing.T) {
 	}
 	r.exec(`INSERT INTO pentest_campaign_members (tenant_id, campaign_id, user_id, role) VALUES ($1, $2, $3, 'client')`, r.tenantA.String(), r.campaign, client.String())
 	names := map[string]string{"in scope": r.findingIn, "out of scope": r.findingOut, "assigned": assigned, "other organization": r.findingB,
-		"own campaign": r.pentest, "foreign campaign": r.foreignPentest(), "missing": r.uid()}
+		"own campaign": r.pentest, "foreign campaign": r.foreignPentest(), "private program": hidden, "missing": r.uid()}
 	ids := make([]shared.ID, 0, len(names))
 	for _, id := range names {
 		ids = append(ids, shared.MustIDFromString(id))
@@ -114,7 +124,13 @@ func TestFindingsWithScope_ASetSeesWhatOneReadSees(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		seen[who] = len(set)
+		if _, there := set[shared.MustIDFromString(hidden)]; there {
+			if !c.admin {
+				t.Errorf("%s sees the finding of a private program", who)
+			}
+			seen[who]--
+		}
+		seen[who] += len(set)
 		for name, id := range names {
 			_, oneErr := r.services.Vulnerability.GetFindingWithScope(ctx, r.tenantA.String(), id, c.user, c.admin)
 			if _, inSet := set[shared.MustIDFromString(id)]; inSet != (oneErr == nil) {
