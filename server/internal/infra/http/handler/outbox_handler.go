@@ -129,6 +129,9 @@ type OutboxStatsResponse struct {
 	Failed     int64 `json:"failed"`
 	Dead       int64 `json:"dead"`
 	Total      int64 `json:"total"`
+	// Retrying: pending entries a channel did not get yet; each failed at
+	// least once and is tried again.
+	Retrying int64 `json:"retrying"`
 }
 
 // List godoc
@@ -246,6 +249,7 @@ func (h *OutboxHandler) GetStats(w http.ResponseWriter, r *http.Request) {
 		Failed:     stats.Failed,
 		Dead:       stats.Dead,
 		Total:      stats.Total,
+		Retrying:   stats.Retrying,
 	})
 }
 
