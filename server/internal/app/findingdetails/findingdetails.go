@@ -210,6 +210,26 @@ func leakedSecret(f *vulnerability.Finding) bool {
 	return f.Source() == vulnerability.FindingSourceSecret || f.FindingType() == vulnerability.FindingTypeSecret || f.SecretType() != ""
 }
 
+// ProseLeaves says why a text written about f, as by the platform's own AI,
+// may not leave; "" when it may, after CleanProse.
+func ProseLeaves(f *vulnerability.Finding) Reason {
+	switch {
+	case !Shared(f):
+		return ReasonNotShared
+	case leakedSecret(f):
+		return ReasonSecretFinding
+	}
+	return ""
+}
+
+// CleanProse cleans such a text as Read cleans the description, and reports
+// whether it looks like orders to an AI.
+func CleanProse(s string) (text string, suspicious bool) {
+	b := &builder{}
+	text = b.prose("text", s)
+	return text, len(b.d.Suspicious) > 0
+}
+
 type builder struct{ d Details }
 
 func (b *builder) leave(part string, r Reason) {

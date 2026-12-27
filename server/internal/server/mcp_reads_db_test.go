@@ -1,12 +1,16 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
 
+	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
+	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/jwt"
 )
@@ -410,6 +414,52 @@ func TestMCP_TheInternalAIsAnswer(t *testing.T) {
 		if text, _ := r.read(tool, map[string]any{}, "assets:read"); !strings.Contains(text, "permission_denied") {
 			t.Errorf("%s without the right: %.300s", tool, text)
 		}
+	}
+}
+
+// With details allowed the AI's words come, under the rules of a description:
+// cleaned, and never for a leaked secret.
+func TestMCP_TheInternalAIsWordsAreCleaned(t *testing.T) {
+	r := newMCPPermRig(t)
+	r.enableAITriage(r.tenantA)
+	leaked := r.seedFinding(r.tenantA, r.assetIn)
+	r.exec(`UPDATE findings SET source = 'dast' WHERE id = $1`, r.findingIn)
+	r.exec(`UPDATE findings SET source = 'secret' WHERE id = $1`, leaked)
+	for _, f := range []string{r.findingIn, leaked} {
+		r.seedAIAnswer(r.tenantA, f)
+	}
+	r.exec(`UPDATE ai_triage_results SET analysis_summary = $1 WHERE tenant_id = $2`,
+		"words of the summary, seen with password=Hunter2-value for ana.person@example.com at https://app.example.com/x?token=abcd1234", r.tenantA.String())
+	ask := func(finding string) (string, map[string]any) {
+		body, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+			"params": map[string]any{"name": "get_ai_answer", "arguments": map[string]any{"finding_id": finding}}})
+		ctx := context.WithValue(t.Context(), middleware.TenantIDKey, r.tenantA.String())
+		ctx = context.WithValue(ctx, middleware.UserIDKey, r.member.String())
+		ctx = context.WithValue(ctx, middleware.AuthProviderKey, middleware.AuthProviderMCPOAuth)
+		ctx = context.WithValue(ctx, middleware.FetchedPermissionsKey, []string{readFindings})
+		ctx = context.WithValue(ctx, middleware.MCPPrincipalKey, &mcpoauthapp.Principal{GrantID: r.uid(), TenantID: r.tenantA.String(),
+			UserID: r.member.String(), Permissions: []string{readFindings}, Details: mcpoauthapp.DetailsAllowed})
+		w := httptest.NewRecorder()
+		r.handlers.MCP.ServeHTTP(w, httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/mcp", strings.NewReader(string(body))))
+		text := toolText(t, w.Body.String())
+		var data map[string]any
+		if err := json.Unmarshal([]byte(text), &data); err != nil {
+			t.Fatalf("%v: %.400s", err, text)
+		}
+		return text, data
+	}
+	text, got := ask(r.findingIn)
+	if got["words_available"] != true || !strings.Contains(text, "words of the summary") || !strings.Contains(text, "words of the reason") {
+		t.Errorf("the words did not come: %.1200s", text)
+	}
+	for _, no := range []string{"Hunter2-value", "ana.person", "abcd1234", "words of the quote"} {
+		if strings.Contains(text, no) {
+			t.Errorf("%q was sent: %.1200s", no, text)
+		}
+	}
+	text, got = ask(leaked)
+	if got["words_available"] != false || got["words_reason"] != "secret_finding" || strings.Contains(text, "words of the") {
+		t.Errorf("a leaked secret: %.1200s", text)
 	}
 }
 

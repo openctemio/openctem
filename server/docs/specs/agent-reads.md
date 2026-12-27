@@ -32,7 +32,8 @@ A person asks their AI application "does this CVE touch us", "what is new that t
   days, and whether it covers the organization or what the person may see. A figure that was not measured is `null`, never 0.
   The riskiest findings of the summary are not sent: `list_findings` has them.
 - **R8. The internal AI's answer.** `get_ai_answer` gives the verdict, severity, state and dates for one finding, `list_ai_questions`
-  what the person asked. The AI's own words can repeat evidence, so they come only where details of the finding may be sent.
+  what the person asked. The AI's own words can repeat evidence, so they follow the rules of a finding's description:
+  the same consent, limit and kinds of finding, nothing for a leaked secret, and the same data taken out.
 - **R9. Leaked accounts.** `list_leaked_accounts` gives account names with counts, states and dates. Never a password, never where it
   leaked, never a type of secret. It needs `findings:credentials:read` and its own module.
 - **R10. No people.** Names, addresses and notes of the organization's people are not sent, also not the owner of an affected asset.
@@ -58,6 +59,7 @@ A person asks their AI application "does this CVE touch us", "what is new that t
 8. **Not measured** (R7): given no fixed finding, then the time to fix is `null`.
 9. **Part of the organization** (R7): given a person who sees some assets, then the trend and the program section say why they are not there.
 10. **AI answer without details** (R8): then the verdict is there, no word of the reasons, and the answer says why.
+    With details allowed the reasons come without the password and address the AI repeated; for a leaked secret they do not come.
 11. **Leaked accounts** (R9): then the account name and counts are there, the password, source and type are not.
 12. **Text with orders** (R1): given a title, file or account name that gives the AI orders, then it comes as data under
     `untrusted_data` and nothing changes.

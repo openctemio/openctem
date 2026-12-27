@@ -9,6 +9,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	"github.com/openctemio/openctem/server/internal/app/aitriage"
+	"github.com/openctemio/openctem/server/internal/app/findingdetails"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	aitriagedom "github.com/openctemio/openctem/server/pkg/domain/aitriage"
 	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
@@ -104,26 +105,29 @@ func toWaiting(w *aitriage.WaitingRun) *mcpAIWaiting {
 	return &mcpAIWaiting{Ahead: w.Ahead, AboutSeconds: w.AboutSeconds, Reason: w.Reason}
 }
 
-func toAIAnswer(r *aitriage.TriageResultResponse, words bool) *mcpAIAnswer {
+// toAIAnswer takes the words through clean; nil leaves them out.
+func toAIAnswer(r *aitriage.TriageResultResponse, clean func(string) string) *mcpAIAnswer {
 	if r == nil {
 		return nil
 	}
 	out := &mcpAIAnswer{Status: r.Status, State: r.State, NeedsLook: r.NeedsLook, SuggestedSeverity: r.SeverityAssessment, RiskScore: r.RiskScore,
 		FalsePositiveLikelihood: r.FalsePositiveLikelihood, SeverityNeedsPerson: r.SeverityNeedsPerson, OlderInformation: r.OlderInformation,
 		ErrorCode: r.ErrorCode, Model: r.LLMModel, AskedAt: r.CreatedAt, AnsweredAt: r.CompletedAt, Waiting: toWaiting(r.Waiting),
-		LastAnswer: toAIAnswer(r.LastAnswer, words)}
+		LastAnswer: toAIAnswer(r.LastAnswer, clean)}
 	if r.Answer != nil {
 		out.Verdict, out.Why = r.Answer.Verdict, r.Answer.Why
 	}
-	if !words {
+	if clean == nil {
 		return out
 	}
-	w := &mcpAIWords{Summary: r.Summary, Severity: r.SeverityJustification, Exploitability: strings.TrimSpace(r.ExploitabilityDetails),
-		Impact: r.BusinessImpact, FalsePositive: r.FalsePositiveReason}
+	w := &mcpAIWords{Summary: clean(r.Summary), Severity: clean(r.SeverityJustification), Exploitability: clean(r.ExploitabilityDetails),
+		Impact: clean(r.BusinessImpact), FalsePositive: clean(r.FalsePositiveReason)}
 	if r.Answer != nil {
-		w.Missing = r.Answer.Missing
+		for _, x := range r.Answer.Missing {
+			w.Missing = append(w.Missing, clean(x))
+		}
 		for _, x := range r.Answer.Reasons {
-			w.Reasons = append(w.Reasons, x.Text)
+			w.Reasons = append(w.Reasons, clean(x.Text))
 		}
 	}
 	out.Words = w
@@ -156,8 +160,22 @@ func (h *MCPHandler) toolGetAIAnswer(ctx context.Context, tenantID string, raw j
 	if err != nil {
 		return nil, err
 	}
+	// SECURITY: the words can repeat what the finding holds, so they follow
+	// the rules of its description: the connection, the kind of finding, the
+	// limit, and what is taken out.
 	refusal := h.detailsRefusal(ctx, f)
 	if refusal == "" {
+		refusal = string(findingdetails.ProseLeaves(f))
+	}
+	var clean func(string) string
+	if refusal == "" {
+		clean = func(s string) string {
+			out, suspicious := findingdetails.CleanProse(s)
+			if suspicious {
+				meta["suspicious"] = []string{"ai_answer"}
+			}
+			return out
+		}
 		if err := h.countDetails(middleware.GetMCPPrincipal(ctx)); err != nil {
 			return nil, err
 		}
@@ -168,7 +186,7 @@ func (h *MCPHandler) toolGetAIAnswer(ctx context.Context, tenantID string, raw j
 		meta["words_reason"] = refusal
 	}
 	meta["has_answer"], meta["words_available"], meta["left_out"] = true, refusal == "", notSent("quotes", "people")
-	return untrustedResult(map[string]any{"answer": toAIAnswer(r, refusal == "")}, meta), nil
+	return untrustedResult(map[string]any{"answer": toAIAnswer(r, clean)}, meta), nil
 }
 
 type mcpAIQuestion struct {

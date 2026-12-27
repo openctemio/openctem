@@ -35,7 +35,7 @@ All of them read as the person the connection belongs to. Except `get_vulnerabil
 | `list_indicators` | a match on a finding the person or AI may not read | the answer says `some_left_out`, without a number |
 | `search_knowledge` | folders marked restricted, folders of other teams, files that wait for approval | also for an administrator; the answer says the same whether such a folder exists or not |
 | `get_program_figures` | the riskiest findings of the summary | they are rows: `list_findings` has them |
-| `get_ai_answer` | the AI's quotes, and who asked | `words` (summary and reasons) come only where the [details of the finding](../mcp-server.md#details-of-a-finding) may be sent; `words_reason` says why not |
+| `get_ai_answer` | the AI's quotes, and who asked | `words` (summary and reasons) come only where the [details of the finding](../mcp-server.md#details-of-a-finding) may be sent, cleaned as a description is, and never for a leaked secret; `words_reason` says why not |
 | `list_leaked_accounts` | the password, its kind, and where it leaked | they are read in the console, one at a time, and audited |
 
 The figures count what the page counts, campaigns kept from AI included: a total names nothing.
