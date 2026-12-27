@@ -39,7 +39,7 @@ describe('GroupAddAssetsDialog', () => {
   it('searches the server, one page at a time, after a pause', async () => {
     vi.useFakeTimers()
     render(<GroupAddAssetsDialog group={group} onClose={() => {}} onSuccess={() => {}} />)
-    fireEvent.change(screen.getByRole('textbox', { name: /search assets/i }), {
+    fireEvent.change(screen.getByRole('searchbox', { name: /search assets/i }), {
       target: { value: 'edge-1' },
     })
     await act(async () => {

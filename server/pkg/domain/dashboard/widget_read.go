@@ -30,6 +30,11 @@ type CountRow struct {
 	Count int64
 }
 
+// OpenRuleCurrent is the rule the open counts of a stored day are written
+// with: held findings, compliance findings and findings on private program
+// assets are left out. A day without a rule counted them.
+const OpenRuleCurrent = 2
+
 // DayRow is one UTC day of flows for one key (empty key without group-by).
 type DayRow struct {
 	Day      time.Time

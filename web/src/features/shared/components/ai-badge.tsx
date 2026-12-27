@@ -22,10 +22,11 @@ import { cn } from '@/lib/utils'
  * - `ai_builtin`: the legacy in-process AI triage result.
  *
  * `verb` picks the wording on an approval request: "Proposed by" instead of the
- * plain label.
+ * plain label. `mark` is the short mark in a line of text that has already
+ * named the AI (`ViaLine`).
  */
 export type AIBadgeSource = 'ai_builtin' | 'ai_agent' | 'ai_application'
-export type AIBadgeVerb = 'suggested' | 'proposed'
+export type AIBadgeVerb = 'suggested' | 'proposed' | 'mark'
 
 export interface AIBadgeProps {
   source: AIBadgeSource
@@ -36,6 +37,8 @@ export interface AIBadgeProps {
   /** Names of the people and teams accountable for the AI agent. */
   accountable?: string[]
   verb?: AIBadgeVerb
+  /** With `mark`: nobody but the application itself says who it is. */
+  unverified?: boolean
   /** A muted line under the badge telling the reader to check before acting. */
   withHint?: boolean
   /**
@@ -52,21 +55,36 @@ export function AIBadge({
   name,
   accountable,
   verb = 'suggested',
+  unverified = false,
   withHint = false,
   truncate = false,
   className,
 }: AIBadgeProps) {
   const { t } = useTranslation()
-  const label = badgeLabel(t, source, verb, toDisplayText(client ?? '', 80), name)
+  const label =
+    markLabel(t, source, verb, unverified) ??
+    badgeLabel(t, source, verb, toDisplayText(client ?? '', 80), name)
   const owners = (accountable ?? [])
     .map((o) => toDisplayText(o, 80))
     .filter(Boolean)
     .join(', ')
   return (
-    <span className={cn('inline-flex flex-col gap-1', truncate && 'max-w-full min-w-0', className)}>
+    <span
+      className={cn(
+        'inline-flex flex-col gap-1',
+        truncate && 'max-w-full min-w-0',
+        // On the text line, lower than it, so the line keeps its height.
+        verb === 'mark' && 'max-w-full align-middle',
+        className
+      )}
+    >
       <Badge
         variant="outline"
-        className={cn('w-fit gap-1 text-xs', truncate && 'max-w-full')}
+        className={cn(
+          'w-fit gap-1 text-xs',
+          truncate && 'max-w-full',
+          verb === 'mark' && 'max-w-full py-0 font-normal whitespace-normal'
+        )}
         data-testid="ai-badge"
         data-source={source}
         title={truncate ? label : undefined}
@@ -97,6 +115,19 @@ export function AIBadge({
 }
 
 type T = ReturnType<typeof useTranslation>['t']
+
+function markLabel(
+  t: T,
+  source: AIBadgeSource,
+  verb: AIBadgeVerb,
+  unverified: boolean
+): string | undefined {
+  if (verb !== 'mark') return undefined
+  if (source === 'ai_agent') return t('components.aiBadge.agent', 'AI agent')
+  return unverified
+    ? t('components.aiBadge.applicationUnverified', 'AI application, not verified')
+    : t('components.aiBadge.application', 'AI application')
+}
 
 function badgeLabel(
   t: T,

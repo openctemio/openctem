@@ -72,6 +72,36 @@ describe('/exposures stats', () => {
   })
 })
 
+describe('/exposures with nothing recorded', () => {
+  const none = { ...base, total: 0, active_count: 0, resolved_count: 0, by_state: {} }
+  const page = (extra: object) => {
+    stats.mockReturnValue({
+      stats: { ...none, ...extra },
+      isLoading: false,
+      error: undefined,
+      mutate: vi.fn(),
+    })
+    render(<ExposuresPage />)
+  }
+
+  it('says nothing was scanned yet for an organization that never scanned', () => {
+    page({ scanned: false })
+    expect(screen.getAllByText('Nothing scanned yet').length).toBeGreaterThan(0)
+    expect(screen.queryByText(/has no open exposure events/)).toBeNull()
+  })
+
+  it('says none only after a scan', () => {
+    page({ scanned: true })
+    expect(screen.getAllByText(/has no open exposure events/).length).toBeGreaterThan(0)
+  })
+
+  it('says so when the server did not tell whether a scan ran', () => {
+    page({})
+    expect(screen.getAllByText(/could not be read/).length).toBeGreaterThan(0)
+    expect(screen.queryByText(/has no open exposure events/)).toBeNull()
+  })
+})
+
 describe('/exposures list', () => {
   const exposure = {
     id: 'e1',

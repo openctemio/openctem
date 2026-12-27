@@ -395,7 +395,7 @@ func (g *DispositionGate) recordRefusal(ctx context.Context, in DispositionInput
 	}
 	action := auditdom.ActionExposureDispositionSelfApprovalRefused
 	event := auditapp.NewFailureEvent(action, auditdom.ResourceTypeExposure, in.Event.ID().String(), cause).
-		WithResourceName(in.Event.Title()).
+		WithResourceName(in.Event.PublicTitle()).
 		WithMessage("Own approval of a disposition refused").
 		WithMetadata("request_id", req.ID.String()).
 		WithMetadata("requested_state", string(req.RequestedState)).
@@ -422,7 +422,7 @@ func (g *DispositionGate) recordAlone(ctx context.Context, in DispositionInput, 
 	}
 	action := auditdom.ActionExposureDispositionDecidedAlone
 	event := auditapp.NewSuccessEvent(action, auditdom.ResourceTypeExposure, in.Event.ID().String()).
-		WithResourceName(in.Event.Title()).
+		WithResourceName(in.Event.PublicTitle()).
 		WithMessage("Disposition set by one person: the organization's level does not require a second person for it").
 		WithMetadata("requested_state", string(in.State)).
 		WithMetadata("severity", in.Event.Severity().String()).
@@ -454,7 +454,7 @@ func (g *DispositionGate) record(ctx context.Context, in DispositionInput, actio
 		requestedBy = req.RequestedBy.String()
 	}
 	event := auditapp.NewSuccessEvent(action, auditdom.ResourceTypeExposure, in.Event.ID().String()).
-		WithResourceName(in.Event.Title()).
+		WithResourceName(in.Event.PublicTitle()).
 		WithMessage(msg).
 		WithMetadata("request_id", req.ID.String()).
 		WithMetadata("requested_state", string(req.RequestedState)).

@@ -64,7 +64,7 @@ describe('AppToaster', () => {
     viewport(false)
     const list = await toaster()
     expect(list?.getAttribute('style') ?? '').toContain(
-      '--offset-bottom: calc(24px + var(--toast-bottom-inset, 0px))'
+      '--offset-bottom: calc(24px + var(--toast-bottom-inset, 0px) + var(--toast-corner-lift, 0px))'
     )
   })
 

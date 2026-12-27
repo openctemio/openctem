@@ -1,6 +1,5 @@
 {
   "app/(dashboard)/(discovery)/assets/groups/[id]/page.tsx": 2,
-  "app/(dashboard)/(prioritization)/exposure-chains/page.tsx": 1,
   "app/(dashboard)/(scoping)/programs/[id]/page.tsx": 1,
   "app/(dashboard)/settings/pentest/templates/page.tsx": 1,
   "components/dashboard-kit/exposure-flow-viz.tsx": 3,
