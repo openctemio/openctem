@@ -155,7 +155,7 @@ export function RegisterClientDialog({
             {created
               ? t(
                   'mcp.orgClients.doneDesc',
-                  'Put this id into its settings. It is not a secret and stays on the Applications tab.'
+                  'Put this id into its settings; it is not a secret and stays on the Applications tab.'
                 )
               : t(
                   'mcp.orgClients.dialogDesc',
@@ -251,7 +251,7 @@ export function RegisterClientDialog({
                     (where === 'computer'
                       ? t(
                           'mcp.orgClients.computerHint',
-                          'Any port works. The part after the port, here /callback, must be exactly what it uses.'
+                          'Any port works; the part after it, here /callback, must match exactly.'
                         )
                       : t('mcp.orgClients.httpsHint', 'Must be exactly the address it uses.'))}
                 </p>

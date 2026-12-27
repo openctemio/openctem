@@ -94,7 +94,7 @@ describe("an AI agent of one's own", () => {
   it('tells a member whom to ask, with both addresses, and never asks for the list', () => {
     show(member, 'own')
     expect(screen.getByText(/An owner or administrator of Example Ltd registers it/)).toBeVisible()
-    const message = screen.getByText(/Please register an AI agent/)
+    const message = screen.getByText(/Could you register an AI agent/)
     expect(message).toHaveTextContent('http://127.0.0.1:33418/callback')
     expect(message).toHaveTextContent('http://localhost:33418/callback')
     // Only the step's own heading, no button to register.
