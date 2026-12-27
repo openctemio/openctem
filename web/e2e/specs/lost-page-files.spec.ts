@@ -189,11 +189,16 @@ signedOut.describe('Lost files of the sign-in page', { tag: '@auth' }, () => {
       })
       const html = await (await page.goto('/login'))!.text()
       await expect(page.locator('html[data-page-started]')).toBeAttached({ timeout: 30_000 })
-      const nonce = html.match(/<script[^>]*\snonce="([^"]+)"/)?.[1]
+      // The browser's own parser reads the page as the server wrote it; nothing in it runs.
+      const written = await page.evaluate(
+        (text) =>
+          [...new DOMParser().parseFromString(text, 'text/html').scripts].map((s) => s.nonce),
+        html
+      )
+      const nonce = written[0]
       expect(nonce).toBeTruthy()
-      const written = html.match(/<script[^>]*>/g) ?? []
       expect(written.length).toBeGreaterThan(10)
-      expect(written.filter((tag) => !tag.includes(`nonce="${nonce}"`))).toEqual([])
+      expect(written.filter((n) => n !== nonce)).toEqual([])
       // The bundler adds parts on demand without a nonce ('strict-dynamic' lets
       // them run). When this list gets empty, the guard may repair them as well.
       const scripts = await page.evaluate(
