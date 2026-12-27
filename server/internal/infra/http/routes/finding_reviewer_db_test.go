@@ -311,6 +311,12 @@ func TestReviewer_WhoMayHaveIt_DB(t *testing.T) {
 	if code, _ := h.give(lead, other.findingA, lead, false); code != http.StatusNotFound {
 		t.Errorf("another organization's finding = %d", code)
 	}
+	if code := h.free(lead, other.findingA); code != http.StatusNotFound {
+		t.Errorf("letting go of another organization's finding = %d", code)
+	}
+	if code, _ := h.as(lead, http.MethodGet, other.findingA.String()+"/possible-reviewers", nil); code != http.StatusNotFound {
+		t.Errorf("who may check another organization's finding = %d", code)
+	}
 	if code, _ := h.give(lead, f, other.member("Stranger", rvVerify), true); code != http.StatusBadRequest {
 		t.Errorf("another organization's person = %d", code)
 	}

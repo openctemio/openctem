@@ -200,6 +200,10 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	// (data-scope guard), tested for both the saved table and draft routes.
 	"GET /api/v1/findings/{id}/ticket-options": "test: TestTicketOptions_ScopeAndPermission_DB",
 	"GET /api/v1/findings/{id}/ticket-route":   "test: TestTicketRoutes_FindingRouteScopeAndCreate",
+	// Who checks a finding: another organization's finding answers 404.
+	"PUT /api/v1/findings/{id}/reviewer":           "test: TestReviewer_WhoMayHaveIt_DB",
+	"DELETE /api/v1/findings/{id}/reviewer":        "test: TestReviewer_WhoMayHaveIt_DB",
+	"GET /api/v1/findings/{id}/possible-reviewers": "test: TestReviewer_WhoMayHaveIt_DB",
 	// What became of an invitation's e-mail: another organization's invitation
 	// answers like an unknown one.
 	"GET /api/v1/organization/invitations/{invitation_id}/email": "test: TestGetInvitationEmail_OtherOrganizationLikeUnknown",
