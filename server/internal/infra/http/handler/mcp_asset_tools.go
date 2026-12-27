@@ -282,7 +282,7 @@ func (h *MCPHandler) assetIDsWithOpenCVE(ctx context.Context, tenantID, cve stri
 	if err != nil {
 		return nil, err
 	}
-	caller := mcpFilterCaller(ctx, tenantID)
+	caller := h.filterCaller(ctx, tenantID)
 	caller.PentestAIAllowTLP = aiTLPs
 	res, err := h.findings.ListFindingsBySpec(ctx, caller, spec)
 	if err != nil {
@@ -524,7 +524,7 @@ func (h *MCPHandler) assetFindingsSection(ctx context.Context, tenantID, assetID
 	if err != nil {
 		return sectionError(err)
 	}
-	caller := mcpFilterCaller(ctx, tenantID)
+	caller := h.filterCaller(ctx, tenantID)
 	caller.PentestAIAllowTLP = aiTLPs
 	q := url.Values{"asset_id": {assetID}, "state": {"open"}, "per_page": {"10"}}
 	spec, err := filterspec.ParseValues(q, vulnerability.FindingFields, filterspec.Options{Unknown: filterspec.UnknownStrict, NoAliases: true})

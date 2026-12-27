@@ -308,7 +308,7 @@ const mcpFindingListSchema = `{"type":"object","properties":{` +
 	`"exclude_practice":{"type":"string","description":"comma list of practices to leave out, e.g. compliance for vulnerabilities only"},` +
 	`"compliance_result":{"type":"string","description":"comma list of pass|fail|manual|not_applicable|error|unknown (benchmark check result)"},` +
 	`"informational":{"type":"boolean","description":"only informational findings (severity info or none), or false for none of them"},` +
-	`"search":{"type":"string","description":"free text over title, file, rule, CVE and asset name"},` +
+	`"search":{"type":"string","description":"free text over title, rule, CVE and asset name, and the file where details of findings are allowed; for a host use asset_name"},` +
 	`"asset_id":{"type":"string","description":"comma list of asset UUIDs"},` +
 	`"asset_type":{"type":"string","description":"comma list of asset types, e.g. domain,subdomain,repository"},` +
 	`"asset_domain":{"type":"string","description":"comma list of domains: example.com is the name and every asset under it (addresses it resolves to, services, certificates); *.example.com only under it"},` +
@@ -491,11 +491,14 @@ func (h *MCPHandler) queryFindings(ctx context.Context, tenantID string, a findi
 	if err := tooManyConditions(spec); err != nil {
 		return none, spec, err
 	}
+	if err := h.filtersByWhatIsSent(ctx, spec, false); err != nil {
+		return none, spec, err
+	}
 	aiTLPs, err := h.aiAllowedTLPs(ctx, tenantID)
 	if err != nil {
 		return none, spec, err
 	}
-	caller := mcpFilterCaller(ctx, tenantID)
+	caller := h.filterCaller(ctx, tenantID)
 	caller.PentestAIAllowTLP = aiTLPs
 	res, err := h.findings.ListFindingsBySpec(ctx, caller, spec)
 	if err != nil {
@@ -518,6 +521,9 @@ func (h *MCPHandler) listFindings(ctx context.Context, tenantID string, a findin
 	}
 	meta := pageMeta(pagination.Pagination{Page: spec.Page, PerPage: spec.PerPage}, res.Total)
 	meta["status_note"] = mcpStatusNote
+	if note := h.searchNote(ctx, spec); note != "" {
+		meta["search_note"] = note
+	}
 	h.noteScope(ctx, tenantID, meta)
 	return untrustedResult(map[string]any{"findings": out}, meta), nil
 }
@@ -577,7 +583,7 @@ func (h *MCPHandler) findingStats(ctx context.Context, tenantID string, a findin
 	if err != nil {
 		return nil, err
 	}
-	caller := mcpFilterCaller(ctx, tenantID)
+	caller := h.filterCaller(ctx, tenantID)
 	caller.PentestAIAllowTLP = aiTLPs
 	stats, err := h.findings.GetFindingStatsBySpec(ctx, caller, spec)
 	if err != nil {
@@ -613,20 +619,22 @@ type activeCVEArgs struct {
 	Limit    int      `json:"limit"`
 }
 
-// mcpFilterCaller is the caller of a compiled findings read made by a tool:
+// filterCaller is the caller of a compiled findings read made by a tool:
 // the key owner (never with the administrator bypass) or the signed-in person
 // (with the bypass their REST request has, callerIsAdmin), and on the owner's
 // own scope rows unless the connection was allowed to read all organization
 // data (middleware.ReadsOnOwnScope, the same decision the data-scope enforcer
 // and every REST read make). One caller for every findings tool, so their
-// counts agree.
-func mcpFilterCaller(ctx context.Context, tenantID string) finding.FilterCaller {
+// counts agree. It carries the fields the caller may filter by, so no tool can
+// forget them.
+func (h *MCPHandler) filterCaller(ctx context.Context, tenantID string) finding.FilterCaller {
 	return finding.FilterCaller{
 		TenantID: tenantID,
 		UserID:   actingUser(ctx),
 		IsAdmin:  callerIsAdmin(ctx),
 		APIKey:   middleware.ReadsOnOwnScope(ctx),
 		Has:      func(p string) bool { return middleware.HasPermission(ctx, p) },
+		Fields:   h.filterFields(ctx),
 	}
 }
 
@@ -673,7 +681,7 @@ func (h *MCPHandler) toolListActiveCVEs(ctx context.Context, tenantID string, ra
 	if err != nil {
 		return nil, err
 	}
-	caller := mcpFilterCaller(ctx, tenantID)
+	caller := h.filterCaller(ctx, tenantID)
 	caller.PentestAIAllowTLP = aiTLPs
 	res, err := h.findings.ListCVEExposures(ctx, caller, spec, opts)
 	if err != nil {

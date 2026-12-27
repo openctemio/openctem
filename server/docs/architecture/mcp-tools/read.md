@@ -14,6 +14,15 @@ Spec: [agent-read.md](../../specs/agent-read.md). The server as a whole: [mcp-se
 the request over it with `filterspec.Overlay`, the same two steps as `GET /api/v1/findings?view=`. The search syntax is added after
 that. The page's default filters are left out, because a view says itself what it shows.
 
+## What an application may filter by
+
+`filterCaller` gives every read of findings the fields the caller may use (`findingdetails.FilterFields`), so a tool cannot forget it:
+`file_path` and `description` are unknown there, and the search compares the title as it is sent. `filtersByWhatIsSent` refuses them
+before that in words that help, also for the stored filter of a view. The conditions are SQL, because totals and pages are
+(`sentSQL`): first the condition of the list with its index, then, on the rows found, whether an address or the name of a secret stands in the text;
+then only what is in front of it counts. That is stricter than the cleaning in Go, and a test compares both. It uses plain
+lookups: with regular expressions a search that finds most of 300,000 findings took ten seconds.
+
 ## How changes are read
 
 `FindingActivityRepository.ChangesSince` goes through the history of the organization in the order of time and id, from the cursor on,

@@ -68,6 +68,13 @@ Unlike the AI inside the platform, we do not know which model or company reads t
 - **R26.** For each finding it says `full` (every part asked for came whole, or nothing is stored of it) or `limited`, and what is missing and why. The caller may ask for a smaller size; the title, state and other facts always come.
 - **R27.** When no details can be had, `details_help` says who can change it: an owner or administrator (`off`, `unverified_application`), the person (`not_consented`), or connecting an application (`api_key`).
 
+**Filters**
+
+- **R32.** An application finds, sorts and counts findings only by what it is sent. This holds for every tool that reads findings, called directly or through `read_with`, for totals as for rows, and for an `oct_` key over MCP. The console and its assistant are as before.
+- **R33.** While this application gets no details, a filter or an order by `file_path` or `description` is refused. The answer is the same whatever the value, and says who can allow it (R27). A saved view that uses one of them cannot be used by this application, and the answer says that; it is not an empty list. The free search leaves the file out, and `search_note` says so.
+- **R34.** The free search finds a title only by what is sent of it. In a title with an address, or with the name of a secret and a ":" or "=", only the text in front counts: an application does not find a finding by the host in its title, the filter by asset is there for that. A title with a token in it, or with characters nobody sees, does not match, and nothing counts beyond the 240 characters that are sent. The rule, CVE and name of the asset are found as before.
+- **R35.** Once details are allowed, `file_path` can be filtered by and searched for findings of a kind that is shared, by the same rule: a file, not an address. One with an e-mail address or a long number in it does not match, nor does a finding of another kind. An order by `file_path`, and `description` in any way, stay refused: what is masked in a long text cannot be told in a filter.
+
 **Orders hidden in a page**
 
 - **R18.** Everything stands under `untrusted_data`. Hidden characters are removed. When a part gives orders, `suspicious` names it; the text is still sent, it may be the proof. A Markdown image or link of a scanned text loses its form.
@@ -111,6 +118,9 @@ Unlike the AI inside the platform, we do not know which model or company reads t
 27. **More** (R30): given 25 comments, then the newest 20 in the order of time, the total and `more`. A finding of another organization in the same set gives nothing.
 28. **Its own notes** (R31): given a comment an application wrote, then the same connection reads it; another connection of the same person and the application of another person get the same answer as before it was written; a pentest finding gives none; after a person changed the text nobody reads it.
 29. **More than one answer holds** (R25): given 50 findings with long texts, then several calls give each one once and whole, in order, and each counts once.
+30. **Filters** (R32 to R34): given a password and a query value in an address, a file and a description, when an application looks for them in the search, in a filter, its opposite and one of several conditions, in a saved view and through `read_with`, then the answer does not depend on them.
+31. **A view by file** (R33): then the answer says that this application cannot use it, and names the switch.
+32. **Allowed** (R35): then the file is found, the same file of a red team finding is not, and a password or e-mail address in it is no part of the filter.
 
 ## Permissions and isolation
 
@@ -142,4 +152,6 @@ Unlike the AI inside the platform, we do not know which model or company reads t
 | R16, R24 to R27 | `internal/infra/http/handler`: `TestFindingsAsSeen_*`, `TestGetFinding_TheLargestDetailsAreCutNotRefused`, `TestGetFinding_SaysWhoCanAllowDetails` |
 | R28 to R30 | `internal/app/findingdetails`: `TestRead_Comments*`, `TestRead_History*`, `TestRead_Talk*`; `internal/server`: `TestMCP_CommentsAndHistoryOfAFindingForAConnectedApplication`, `TestNewestCommentsAndSteps_OfASet` |
 | R31 | `internal/server`: `TestMCP_AConnectionReadsBackItsOwnCommentsOnly` |
+| R32, R33, R35 | `internal/server`: `TestMCP_AnApplicationFiltersByWhatItIsSent`, `TestMCP_WithDetailsAnApplicationFiltersByTheFile` |
+| R34, R35 | `internal/server`: `TestSentSQL_NeverMatchesWhatIsNotSent` |
 | R1, R10, R13, R18, R25 | `internal/server`: `TestMCP_EvidenceOfAFindingForAConnectedApplication`, `TestFindingsWithScope_ASetSeesWhatOneReadSees` |

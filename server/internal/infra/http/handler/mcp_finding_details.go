@@ -107,6 +107,18 @@ func (e mcpLimitedError) Error() string {
 
 // detailsRefusal is why this call gets no details of f, "" when it gets them.
 func (h *MCPHandler) detailsRefusal(ctx context.Context, f *vulnerability.Finding) string {
+	if reason := h.noDetails(ctx); reason != "" {
+		return reason
+	}
+	if !findingdetails.Shared(f) {
+		return detailsReasonNotShared
+	}
+	return ""
+}
+
+// noDetails is why this call gets no details of any finding, "" when it gets
+// those of the findings that are shared.
+func (h *MCPHandler) noDetails(ctx context.Context) string {
 	p := middleware.GetMCPPrincipal(ctx)
 	switch {
 	case !middleware.IsDelegatedCredential(ctx):
@@ -119,8 +131,6 @@ func (h *MCPHandler) detailsRefusal(ctx context.Context, f *vulnerability.Findin
 		return string(mcpoauthapp.DetailsOff)
 	case p.Details != mcpoauthapp.DetailsAllowed:
 		return string(p.Details)
-	case !findingdetails.Shared(f):
-		return detailsReasonNotShared
 	}
 	return ""
 }

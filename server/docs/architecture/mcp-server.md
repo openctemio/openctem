@@ -170,7 +170,7 @@ finding; it is in the audit log (`asset.out_of_scope`, `asset.back_in_scope`).
 ### Counts that agree
 
 `finding_stats` and `list_active_cves` compile the findings list's filter as
-the same caller (`mcpFilterCaller`: the key owner, never the administrator
+the same caller (`filterCaller`: the key owner, never the administrator
 bypass, on the owner's scope rows unless the connection may read all
 organization data, `middleware.ReadsOnOwnScope`), the same decision the web
 console's vulnerabilities page and every data-scope read make. A known

@@ -132,6 +132,9 @@ func (h *MCPHandler) withSavedView(ctx context.Context, tenantID string, spec *f
 	case err != nil:
 		return nil, filterInputError(err)
 	}
+	if err := h.filtersByWhatIsSent(ctx, stored, true); err != nil {
+		return nil, err
+	}
 	out, err := filterspec.Overlay(stored, spec)
 	if err != nil {
 		return nil, filterInputError(err)
