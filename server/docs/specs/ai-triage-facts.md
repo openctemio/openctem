@@ -21,7 +21,8 @@ Solved when the stored steps are part of the question.
 - **R4.** A data flow that is reported again without a change gets the commit of the new report. A report without a commit
   changes nothing.
 - **R5.** Steps and code together, with their labels, take about 4,500 bytes at most. Of the steps the end, the beginning and those that clean the value come
-  first, then the rest from the end. Each step gives its own lines first, then what surrounds them. What is left out is said, and
+  first, then the rest from the end. Each step gives its own lines first, then what surrounds them; the own lines of many steps
+  never take the room of what surrounds the first ones. What is left out is said, and
   the field is named as sent in part.
 - **R6.** The code is evidence. What the scanner says about a step is not. The lines do not count for the 5 that "likely false
   positive" needs around the reported place. When there are several data flows and not every step is shown, none of

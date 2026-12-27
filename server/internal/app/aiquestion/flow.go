@@ -315,36 +315,41 @@ func (s *flowStep) read() {
 	s.own, s.ownEnd = 0, min(len(s.lines), maxStepLines)
 }
 
-// pick takes the own lines of every step, then what surrounds them: first of the
-// steps that clean the value, then from the end.
+// pick takes the own lines of the steps, then what surrounds them, first of the steps
+// that clean the value: the body of a function that is called stands there. The own
+// lines of many steps get half of the room, and what is left at the end.
 func (p *flowPicker) pick(room int) {
-	p.left = room
-	var widen []*flowStep
+	var steps []*flowStep
 	for _, s := range p.steps {
-		s.read()
+		if s.read(); len(s.lines) > 0 && !p.inQuestion(s) {
+			steps = append(steps, s)
+			file := p.file(s)
+			file.steps = append(file.steps, s)
+		}
 	}
-	for _, s := range p.steps {
-		if p.left <= 0 {
-			p.cut = true
-			break
-		}
-		if len(s.lines) == 0 || p.inQuestion(s) {
-			continue
-		}
-		file := p.file(s)
-		file.steps = append(file.steps, s)
-		for i := s.own; i < s.ownEnd; i++ {
-			p.take(file, s, i)
-		}
-		widen = append(widen, s)
+	p.left = room / 2
+	for _, s := range steps {
+		p.ownLines(s)
 	}
+	p.left += room - room/2
+	widen := slices.Clone(steps)
 	slices.SortStableFunc(widen, func(a, b *flowStep) int { return clean(b) - clean(a) })
 	for _, s := range widen {
 		file := p.file(s)
+		if _, ok := file.lines[s.from+s.own]; !ok && !p.ownLines(s) {
+			continue
+		}
 		up, down := true, true
 		for i := 1; up || down; i++ {
 			up = up && s.own-i >= 0 && p.take(file, s, s.own-i)
 			down = down && s.ownEnd+i-1 < len(s.lines) && p.take(file, s, s.ownEnd+i-1)
+		}
+	}
+	for _, s := range steps {
+		for i := range s.lines {
+			if _, ok := p.file(s).lines[s.from+i]; !ok {
+				p.cut = true
+			}
 		}
 	}
 	// SECURITY: that a line holds a secret can be recognized in one of several texts
@@ -355,6 +360,16 @@ func (p *flowPicker) pick(room int) {
 		}
 	}
 	p.hide(p.ownFile, p.ownFrom, p.own)
+}
+
+// ownLines takes the lines the step itself is on.
+func (p *flowPicker) ownLines(s *flowStep) bool {
+	for i := s.own; i < s.ownEnd; i++ {
+		if !p.take(p.file(s), s, i) {
+			return false
+		}
+	}
+	return true
 }
 
 func clean(s *flowStep) int {
@@ -405,7 +420,6 @@ func (p *flowPicker) take(f *flowFile, s *flowStep, i int) bool {
 		cost += flowPieceCost
 	}
 	if cost > p.left {
-		p.cut = true
 		return false
 	}
 	p.left -= cost
