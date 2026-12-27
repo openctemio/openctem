@@ -8,6 +8,7 @@
 
 import { configure, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { renderTypedEarly, typeInto } from '@/test/__tests__/typed-early'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { formatLockedUntil } from '@/lib/api/locked-until'
 
@@ -729,5 +730,30 @@ describe('LoginForm email-first sign-in', () => {
     await user.type(screen.getByLabelText('Email'), 'jane@acme.com')
     await new Promise((r) => setTimeout(r, 600))
     expect(discoverSignInAction).not.toHaveBeenCalled()
+  })
+
+  it('keeps and sends what was typed before the page was live', async () => {
+    loginAction.mockReset()
+    loginAction.mockResolvedValue({ success: false, error: 'x' })
+    renderTypedEarly(<LoginForm />, (page) => {
+      typeInto(page, '[name="email"]', 'jane@example.com')
+      typeInto(page, '[name="password"]', 'Correct-Horse-9')
+    })
+    expect(screen.getByLabelText('Email')).toHaveValue('jane@example.com')
+    fireEvent.submit(screen.getByLabelText('Password').closest('form')!)
+    await waitFor(() => expect(loginAction).toHaveBeenCalledTimes(1))
+    expect(loginAction.mock.calls[0][0]).toMatchObject({
+      email: 'jane@example.com',
+      password: 'Correct-Horse-9',
+    })
+    expect(screen.getByLabelText('Email')).toHaveValue('jane@example.com')
+  })
+
+  it('takes over a password alone and leaves the address the link brought', async () => {
+    renderTypedEarly(<LoginForm defaultEmail="alice@example.com" />, (page) =>
+      typeInto(page, '[name="password"]', 'Correct-Horse-9')
+    )
+    expect(screen.getByLabelText('Email')).toHaveValue('alice@example.com')
+    expect(screen.getByLabelText('Password')).toHaveValue('Correct-Horse-9')
   })
 })

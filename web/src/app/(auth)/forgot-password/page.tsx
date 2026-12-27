@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Loader2 } from 'lucide-react'
@@ -11,8 +11,8 @@ import {
   EntryBanner,
   EntryCard,
   EntryHeader,
+  EntrySubmit,
 } from '@/components/entry'
-import { Button } from '@/components/ui/button'
 import {
   Form,
   FormControl,
@@ -29,9 +29,11 @@ import { forgotPasswordAction } from '@/features/auth/actions/local-auth-actions
 import { useEmailUnavailable, usePasswordPolicy } from '@/features/auth/api/use-auth-providers'
 import { formatLinkLifetime } from '@/features/auth/lib/password-policy'
 import { useTranslation } from '@/context/i18n-provider'
+import { useAttempt } from '@/features/auth/hooks/use-attempt'
+import { useTypedEarly } from '@/features/auth/hooks/use-typed-early'
 
 export default function ForgotPasswordPage() {
-  const [isPending, startTransition] = useTransition()
+  const { sending, attempt, whenIdle } = useAttempt()
   const [isSubmitted, setIsSubmitted] = useState(false)
   const [failed, setFailed] = useState(false)
   const passwordPolicy = usePasswordPolicy()
@@ -45,9 +47,15 @@ export default function ForgotPasswordPage() {
     },
   })
 
+  // Typed or filled by a password manager before the page was live.
+  const formRef = useTypedEarly((el) => {
+    if (el.name in form.getValues())
+      form.setValue(el.name as keyof ForgotPasswordInput, el.value, { shouldDirty: true })
+  })
+
   function onSubmit(data: ForgotPasswordInput) {
     setFailed(false)
-    startTransition(async () => {
+    attempt(async () => {
       const result = await forgotPasswordAction(data.email)
       // One message on the page itself, no toast: the "check your email" card
       // or the banner above the field (a toast also covered the title on phones).
@@ -119,7 +127,14 @@ export default function ForgotPasswordPage() {
       <Form {...form}>
         {/* noValidate: a wrong address is said under the field in the app's
             language, as on the sign-in page, not in the browser's own bubble. */}
-        <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-3.5" noValidate>
+        <form
+          ref={formRef}
+          method="post"
+          onSubmit={whenIdle(form.handleSubmit(onSubmit))}
+          aria-busy={sending || undefined}
+          className="flex flex-col gap-3.5"
+          noValidate
+        >
           {failed && (
             <EntryBanner tone="danger" role="alert">
               {t('auth.forgot.failed', 'Something went wrong')}
@@ -136,7 +151,7 @@ export default function ForgotPasswordPage() {
                     placeholder="name@example.com"
                     type="email"
                     autoComplete="email"
-                    disabled={isPending}
+                    readOnly={sending}
                     {...field}
                   />
                 </FormControl>
@@ -146,10 +161,10 @@ export default function ForgotPasswordPage() {
           />
 
           <EntryActions>
-            <Button variant="signal" disabled={isPending} type="submit">
-              {isPending && <Loader2 aria-hidden className="size-4 animate-spin" />}
+            <EntrySubmit disabled={sending}>
+              {sending && <Loader2 aria-hidden className="size-4 animate-spin" />}
               {t('auth.forgot.submit', 'Send reset link')}
-            </Button>
+            </EntrySubmit>
             <EntryBackLink />
           </EntryActions>
         </form>

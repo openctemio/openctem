@@ -35,6 +35,12 @@ func (l LastRun) Progress() int {
 	return 0
 }
 
+// ProgressKnown says whether Progress has anything to count: a run that has
+// planned no step and holds no task is not at 0, its progress is not known.
+func (l LastRun) ProgressKnown() bool {
+	return (l.Run != nil && l.Run.TotalSteps > 0) || (l.Tasks != nil && l.Tasks.Total > 0)
+}
+
 // runBatchReader reads runs by id for one tenant
 // (postgres.ScanRunRepository).
 type runBatchReader interface {
