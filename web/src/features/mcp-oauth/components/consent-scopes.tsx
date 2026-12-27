@@ -23,7 +23,7 @@ interface ConsentScopesProps {
  */
 export function ConsentScopes({ request, wideRead, onWideRead, disabled }: ConsentScopesProps) {
   const { t } = useTranslation()
-  const { scopeTitle } = useMcpLabels()
+  const { scopeTitle, scopeLimits } = useMcpLabels()
   const asks = request.wide_read_available === true
   const wide = request.scopes.filter((s) => s.scope === MCP_READ_SCOPE)
   const rest = request.scopes.filter((s) => s.scope !== MCP_READ_SCOPE)
@@ -42,12 +42,17 @@ export function ConsentScopes({ request, wideRead, onWideRead, disabled }: Conse
             />
             <div className="space-y-0.5">
               <label htmlFor="consent-wide-read">{scopeTitle(s.scope, s.title)}</label>
-              <p id="consent-wide-read-desc" className="text-muted-foreground text-xs">
-                {t(
-                  'mcp.consent.wideReadDesc',
-                  'Without this, the application reads only the parts listed below.'
-                )}
-              </p>
+              <div id="consent-wide-read-desc" className="text-muted-foreground text-xs">
+                {scopeLimits(s.scope).map((line) => (
+                  <p key={line}>{line}</p>
+                ))}
+                <p>
+                  {t(
+                    'mcp.consent.wideReadDesc',
+                    'Without this, the application reads only the parts listed below.'
+                  )}
+                </p>
+              </div>
             </div>
           </li>
         ) : (
@@ -75,6 +80,12 @@ export function ConsentScopes({ request, wideRead, onWideRead, disabled }: Conse
                   {t('mcp.consent.notGranted', '(not granted: you do not have this access here)')}
                 </span>
               )}
+              {s.granted &&
+                scopeLimits(s.scope).map((line) => (
+                  <span key={line} className="text-muted-foreground block text-xs">
+                    {line}
+                  </span>
+                ))}
             </span>
           </li>
         )

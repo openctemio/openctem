@@ -120,10 +120,7 @@ export function useMcpLabels() {
         case 'mcp:tasks.read':
           return t('mcp.scope.tasks.title', 'Read remediation tasks')
         case MCP_READ_SCOPE:
-          return t(
-            'mcp.scope.read.title',
-            'Read what you may read yourself, apart from administration and secrets'
-          )
+          return t('mcp.scope.read.title', 'Read what you may read yourself')
         case MCP_COMMENT_SCOPE:
           return t(
             'mcp.scope.comment.title',
@@ -135,12 +132,9 @@ export function useMcpLabels() {
             'Propose false positives and accepted risks, each decided by another person'
           )
         case MCP_WORK_SCOPE:
-          return t('mcp.scope.work.title', 'Comment, report fixes, file and withdraw your requests')
+          return t('mcp.scope.work.title', 'Comment, report fixes, handle your requests')
         case MCP_WRITE_SCOPE:
-          return t(
-            'mcp.scope.write.title',
-            "Work for you: the changes you may make yourself, apart from administration, approvals and starting your organization's AI. Deleting, scanning, sending data out and changing many at once always wait for you"
-          )
+          return t('mcp.scope.write.title', 'Make changes you may make yourself')
         case MCP_PENTEST_DRAFT_SCOPE:
           return t(
             'mcp.scope.pentestDraft.title',
@@ -148,6 +142,30 @@ export function useMcpLabels() {
           )
         default:
           return fallback || scope
+      }
+    },
+    [t]
+  )
+
+  /** What a wide scope leaves out and what still waits for the person, a sentence each. */
+  const scopeLimits = useCallback(
+    (scope: string): string[] => {
+      switch (scope) {
+        case MCP_READ_SCOPE:
+          return [t('mcp.scope.read.limitDesc', 'Not administration or secrets.')]
+        case MCP_WRITE_SCOPE:
+          return [
+            t(
+              'mcp.scope.write.limitDesc',
+              "Not administration, approvals, secrets or starting your organization's AI."
+            ),
+            t(
+              'mcp.scope.write.waitDesc',
+              'Deleting, scanning, sending data out and changing many at once always ask first.'
+            ),
+          ]
+        default:
+          return []
       }
     },
     [t]
@@ -197,5 +215,5 @@ export function useMcpLabels() {
     [t]
   )
 
-  return { scopeShort, scopeTitle, clientKind, blockedMessage }
+  return { scopeShort, scopeTitle, scopeLimits, clientKind, blockedMessage }
 }

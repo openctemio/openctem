@@ -44,6 +44,7 @@ it happens, and what keeps it that way. The tools of each area come with their o
 - **R10.** The permissions of both scopes are pinned in a file that a test compares. Giving a role another permission widens neither scope.
 - **R11.** No existing connection gains them: the person allows them on the consent page. That page says in plain words what always waits for
   the person: deleting, scanning, sending data out and changing many at once. An organization can leave the scope out, or allow reading only.
+  The policy page says the same about both scopes, and promises no confirmation for acts that run at once.
 - **R11a.** An application that follows the 401 of the MCP endpoint asks for every read scope, "Read for you" with it. When it asks for
   narrower reading too, that line comes first on the consent page and is a choice, on at the start: without it the application reads
   only the parts listed below it. The connection and the token answer then name only what was given. An approval that does not say
