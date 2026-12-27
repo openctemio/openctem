@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   PART_LOST_EVENT,
   pageFilesGuard,
+  inlineSafe,
   pageFilesGuardScript,
   pageStarted,
 } from '../page-files-guard'
@@ -465,5 +466,18 @@ describe('pageFilesGuard', () => {
     expect(text).toContain(`'${PART_LOST_EVENT}'`.replaceAll("'", '')) // the same event name
     // Nothing from outside its body: every name it uses is its own or the browser's.
     expect(() => new Function(text)).not.toThrow()
+  })
+  it.each(['<!--', '<script', '</script', '<SCRIPT', '</Script'])(
+    'cannot hold %s, in its code or in a text',
+    (part) => {
+      expect(inlineSafe(`a${part}b`).toLowerCase()).not.toContain(part.toLowerCase())
+      const text = pageFilesGuardScript({ build: part, message: part, button: part })
+      expect(text).not.toMatch(/<!--|<\/?script/i)
+    }
+  )
+
+  it('means the same after a minifier dropped the spaces', () => {
+    const run = (code: string) => new Function('a', 'b', `return ${code}`)(1, 2)
+    expect(run(inlineSafe('a<!--b'))).toBe(run('a < !--b'))
   })
 })

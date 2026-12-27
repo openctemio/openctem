@@ -199,6 +199,17 @@ signedOut.describe('Lost files of the sign-in page', { tag: '@auth' }, () => {
       expect(nonce).toBeTruthy()
       expect(written.length).toBeGreaterThan(10)
       expect(written.filter((n) => n !== nonce)).toEqual([])
+      // The guard as this build serves it: whole, and nothing in it that makes
+      // the browser read the rest of it otherwise.
+      const guard = await page.evaluate(
+        (text) =>
+          [...new DOMParser().parseFromString(text, 'text/html').scripts]
+            .map((s) => s.textContent ?? '')
+            .find((code) => code.includes('__ocPageStarted')),
+        html
+      )
+      expect(guard).toMatch(/"button":"[^"]+"\}\)$/)
+      expect(guard).not.toMatch(/<!--|<\/?script/i)
       // The bundler adds parts on demand without a nonce ('strict-dynamic' lets
       // them run). When this list gets empty, the guard may repair them as well.
       const scripts = await page.evaluate(

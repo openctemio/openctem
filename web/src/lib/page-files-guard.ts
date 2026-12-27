@@ -393,8 +393,22 @@ export function pageFilesGuard(options: PageFilesGuardOptions): void {
   let timer = setInterval(tick, TICK_MS)
 }
 
-/** The guard as the text of an inline script. */
+/**
+ * Text in an inline script changes how a browser reads the rest of it with
+ * `<!--` or `<script`, and ends it with `</script`. A minifier may write the
+ * first two (`a<!--b`, `a<script`); with a space the code means the same.
+ */
+export function inlineSafe(code: string): string {
+  return code.replace(/<(?=!--|\/?script)/gi, '< ')
+}
+
+/**
+ * The guard as the text of an inline script, which the page takes as raw HTML.
+ * Only constants and our own texts may ever be passed: the build, and sentences
+ * of our dictionary. Never anything from the address, the person or the API.
+ */
 export function pageFilesGuardScript(options: PageFilesGuardOptions): string {
-  // `<` cannot end the script element early.
-  return `(${pageFilesGuard.toString()})(${JSON.stringify(options).replace(/</g, '\\u003c')})`
+  // `<` in a value cannot start or end anything.
+  const values = JSON.stringify(options).replace(/</g, '\\u003c')
+  return `(${inlineSafe(pageFilesGuard.toString())})(${values})`
 }

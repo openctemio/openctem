@@ -18,6 +18,10 @@ export async function PageFilesGuard({ locale, nonce }: { locale: string; nonce?
   })
   // The browser hides the nonce from the page, so it differs when React compares.
   return (
-    <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: script }} />
+    <script
+      nonce={nonce}
+      suppressHydrationWarning
+      dangerouslySetInnerHTML={{ __html: script }} // security-review: allow WEB-RAW-HTML our own code and fixed texts, see pageFilesGuardScript
+    />
   )
 }
