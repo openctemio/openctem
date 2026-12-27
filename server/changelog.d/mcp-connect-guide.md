@@ -8,6 +8,8 @@
 - Before a key is made or an AI agent signs in, the page says how many assets it will see. At 0 it offers ways out that work
   for you. "Generate key" moved from the page header into the steps of a job.
 - "It does not connect?" lists the messages you may see, each with what to do.
+- A long command breaks only at its spaces, never inside an option or an address. The sensor install commands, the upgrade
+  commands and the Tenable connector command follow the same rule.
 - New read `GET /api/v1/mcp-access/my-reach` for every member: your own number only. `GET /api/v1/mcp-access/status` also says
   whether API keys, sign-in with a code and DPoP are on. API keys are refused on both.
 - Docs: server/docs/how-to/connect-your-ai-over-mcp.md, server/docs/architecture/mcp-authorization.md,
