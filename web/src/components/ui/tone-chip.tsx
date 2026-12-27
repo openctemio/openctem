@@ -60,7 +60,7 @@ export function ToneChip({
       data-value={value}
       title={title}
       className={cn(
-        'inline-flex h-[22px] w-fit max-w-[200px] shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-1.5 text-xs font-medium leading-none',
+        'inline-flex h-[22px] w-fit max-w-[200px] shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-1.5 text-xs font-medium leading-4',
         TONE_CLASS[tone],
         dashed && 'border-dashed',
         className
