@@ -235,13 +235,15 @@ func (r *FindingRepository) MoveReviewers(ctx context.Context, tenantID shared.I
 }
 
 // inheritReviewer gives the finding that stays the reviewer of the one merged
-// into it when it has none, with the timeline entry.
+// into it when it has none, with the timeline entry. A pentest finding gives
+// and gets none.
 func inheritReviewer(ctx context.Context, tx *sql.Tx, tenantID, survivorID, loserID string) error {
 	if _, err := tx.ExecContext(ctx, `
 		WITH moved AS (
 			UPDATE findings s SET reviewer_id = l.reviewer_id, reviewer_at = l.reviewer_at, reviewer_by = l.reviewer_by
 			FROM findings l
 			WHERE s.id = $1::uuid AND s.tenant_id = $3 AND l.id = $2::uuid AND l.tenant_id = $3
+			  AND s.source <> 'pentest' AND l.source <> 'pentest'
 			  AND s.reviewer_id IS NULL AND l.reviewer_id IS NOT NULL
 			RETURNING s.id, s.reviewer_id)
 		INSERT INTO finding_activities (tenant_id, finding_id, activity_type, actor_type, changes, source)

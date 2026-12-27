@@ -174,7 +174,7 @@ they could not see before.
 
 - Taking a free place needs `findings:verify`. Giving it to somebody else, freeing somebody's place, or taking it from them (with
   `replace: true`) needs `findings:assign` as well. Everybody can let go of their own. Without `replace` a taken place answers 409
-  `REVIEWER_TAKEN` with the name.
+  `REVIEWER_TAKEN` with the name. When the place changed at the very moment, `REVIEWER_MOVED`: try again.
 - The person must be an active member who holds `findings:verify` and can open the finding without being its assignee. A refusal says
   one sentence for all these cases.
 - An empty place is filled by the first decision of a person who holds `findings:verify`: confirming, asking for or making a false

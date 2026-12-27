@@ -216,39 +216,51 @@ func (p *reviewerPlan) step(c ReviewerChange, f *vulnerability.Finding) (*vulner
 
 // SetReviewer gives the reviewer's place of one finding to a person or frees
 // it. The caller must be able to open the finding (not found otherwise).
+//
+// Somebody may be faster between the reading and the writing. A place that is
+// free by then is tried once more from the new state, every rule asked again;
+// a place somebody else got is a conflict, also with Replace: the caller meant
+// the person they saw.
 func (s *VulnerabilityService) SetReviewer(ctx context.Context, tenantID, findingID string, c ReviewerChange) (*vulnerability.Finding, error) {
-	f, err := s.reviewableFinding(ctx, tenantID, findingID)
-	if err != nil {
-		return nil, err
-	}
-	one := []*vulnerability.Finding{f}
-	plan, err := s.planReviewer(ctx, f.TenantID(), c, one)
-	if err != nil {
-		return nil, err
-	}
-	move, err := plan.step(c, f)
-	if err != nil || move == nil {
-		return f, err
-	}
-	moved, err := plan.repo.MoveReviewers(ctx, f.TenantID(), []vulnerability.ReviewerMove{*move}, c.To, c.By, "")
-	if err != nil {
-		return nil, err
-	}
-	if len(moved) == 0 { // somebody was faster
+	for again := false; ; again = true {
+		f, err := s.reviewableFinding(ctx, tenantID, findingID)
+		if err != nil {
+			return nil, err
+		}
+		one := []*vulnerability.Finding{f}
+		plan, err := s.planReviewer(ctx, f.TenantID(), c, one)
+		if err != nil {
+			return nil, err
+		}
+		move, err := plan.step(c, f)
+		if err != nil || move == nil {
+			return f, err
+		}
+		moved, err := plan.repo.MoveReviewers(ctx, f.TenantID(), []vulnerability.ReviewerMove{*move}, c.To, c.By, "")
+		if err != nil {
+			return nil, err
+		}
+		if len(moved) > 0 {
+			s.auditReviewers(ctx, c.By, c.To, "", plan.people, one)
+			act := &assignedAct{}
+			act.add(one)
+			s.tellReviewer(ctx, c, act)
+			return f, nil
+		}
 		now, err := plan.repo.FindingPeople(ctx, f.TenantID(), moveIDs(move))
 		if err != nil {
 			return nil, err
 		}
-		if r := now[f.ID()].Reviewer; r != nil && (c.To == nil || r.UserID != *c.To) {
+		r := now[f.ID()].Reviewer
+		switch {
+		case r != nil && (c.To == nil || r.UserID != *c.To):
 			return nil, vulnerability.ReviewerTakenError(r.Name)
+		case r != nil || c.To == nil: // it already is as asked
+			return f, nil
+		case again:
+			return nil, vulnerability.ErrReviewerMoved
 		}
-		return f, nil
 	}
-	s.auditReviewers(ctx, c.By, c.To, "", plan.people, one)
-	act := &assignedAct{}
-	act.add(one)
-	s.tellReviewer(ctx, c, act)
-	return f, nil
 }
 
 func moveIDs(m *vulnerability.ReviewerMove) []shared.ID { return []shared.ID{m.FindingID} }
