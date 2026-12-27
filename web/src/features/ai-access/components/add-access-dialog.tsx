@@ -39,7 +39,7 @@ import {
   type AIRole,
 } from '../api/use-ai-access'
 import { useWhoFacts, WhoIcon, whoName } from './access-who'
-import { AI_ROLES, roleHint, roleLabel } from './role-text'
+import { AI_ROLES, changedWho, roleHint, roleLabel } from './role-text'
 
 const keyOf = (e: Pick<AccessEntry, 'kind' | 'id'>) => `${e.kind}:${e.id}`
 
@@ -101,11 +101,9 @@ function AddAccess({ recent, onClose }: { recent: boolean; onClose: () => void }
     setBusy(true)
     setError(undefined)
     try {
-      const n = await change({
-        role,
-        entries: [...chosen.values()].map(({ kind, id }) => ({ kind, id })),
-      })
-      toast.success(t('aiAccess.added', '{count} added', { count: n }))
+      const body = { role, entries: [...chosen.values()].map(({ kind, id }) => ({ kind, id })) }
+      const n = await change(body)
+      toast.success(t('aiAccess.added', '{who} added', { who: changedWho(t, body, n) }))
       onClose()
     } catch (err) {
       setError(getErrorMessage(err, t('aiAccess.changeFailed', 'Could not change who can use AI')))
@@ -130,6 +128,7 @@ function AddAccess({ recent, onClose }: { recent: boolean; onClose: () => void }
       <DialogBody className="space-y-4">
         <div className="space-y-2">
           <ListSearch
+            className="sm:max-w-none"
             value={typed}
             onChange={setTyped}
             placeholder={
@@ -145,7 +144,7 @@ function AddAccess({ recent, onClose }: { recent: boolean; onClose: () => void }
                 : t('aiAccess.add.found', '{count} found', { count: total })}
             </span>
             {free.length > 1 && (
-              <Button variant="link" size="sm" onClick={() => tick(free, !allChosen)}>
+              <Button variant="link" size="sm" className="px-0" onClick={() => tick(free, !allChosen)}>
                 {allChosen
                   ? t('aiAccess.add.clear', 'Clear these')
                   : t('aiAccess.add.all', 'Choose these {count}', { count: free.length })}

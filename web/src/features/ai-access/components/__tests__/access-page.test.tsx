@@ -113,6 +113,7 @@ describe('who can use AI', () => {
       role: 'use',
       entries: [{ kind: 'person', id: 'b' }],
     })
+    await waitFor(() => expect(success).toHaveBeenCalledWith('1 person added'))
   })
 
   it('a row says whom a group holds and how else a person has AI', async () => {
@@ -151,6 +152,7 @@ describe('who can use AI', () => {
     await userEvent.click(await screen.findByRole('option', { name: 'Takes work by itself' }))
     const entries = [{ kind: 'person', id: 'p' }]
     await waitFor(() => expect(success).toHaveBeenCalled())
+    expect(success.mock.calls[0][0]).toBe('AI role changed for 1 person')
     expect(patch).toHaveBeenLastCalledWith(LIST, { role: 'work', entries })
     success.mock.calls[0][1].action.onClick()
     await waitFor(() => expect(patch).toHaveBeenLastCalledWith(LIST, { role: 'use', entries }))
@@ -164,7 +166,9 @@ describe('who can use AI', () => {
     await userEvent.click(await screen.findByRole('checkbox', { name: /all/i }))
     await press(/860/)
     await press('Remove')
-    await press('Remove', await screen.findByRole('alertdialog'))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(within(dialog).getByText('Remove 860 people and groups from the list?')).toBeVisible()
+    await press('Remove', dialog)
     expect(patch).toHaveBeenCalledWith(LIST, { role: 'none', matching: {}, expected: 860 })
     await waitFor(() => expect(failure).toHaveBeenCalled())
     expect(failure.mock.calls[0][0]).toMatch(/nothing was changed/)
@@ -192,6 +196,25 @@ describe('who can use AI', () => {
     expect(within(dialog).queryByText(/company directory decides/)).toBeNull()
     await userEvent.click(boxes[0])
     expect(within(dialog).getByText(/company directory decides/)).toBeInTheDocument()
+  })
+
+  it.each([
+    [['p'], '1 person added'],
+    [['g', 'h'], '2 groups added'],
+    [['p', 'g'], '2 people and groups added'],
+  ])('the message after adding %j says who', async (ids, says) => {
+    list([])
+    candidates = [person('p'), group('g'), group('h')].map((e) => ({ ...e, role: 'none' }))
+    patch.mockResolvedValue({ changed: ids.length })
+    show()
+    await press('Add people or groups')
+    const dialog = await screen.findByRole('dialog')
+    for (const id of ids) {
+      const name = id === 'p' ? /Person p/ : new RegExp(`Group ${id}`)
+      await userEvent.click(await within(dialog).findByRole('checkbox', { name }))
+    }
+    await press(`Add ${ids.length}`, dialog)
+    await waitFor(() => expect(success).toHaveBeenCalledWith(says))
   })
 })
 

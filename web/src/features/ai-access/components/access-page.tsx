@@ -46,7 +46,7 @@ import {
 } from '../api/use-ai-access'
 import { useWhoFacts, WhoIcon, whoName } from './access-who'
 import { AddAccessDialog } from './add-access-dialog'
-import { AI_ROLES, roleLabel } from './role-text'
+import { AI_ROLES, changedText, changedWho, roleLabel } from './role-text'
 
 const FILTERS = { kind: '', role: '' }
 
@@ -91,7 +91,7 @@ export function AIAccessPage() {
     setBusy(true)
     try {
       const n = await change(body)
-      toast.success(t('aiAccess.changed', '{count} changed', { count: n }), {
+      toast.success(changedText(t, body, n), {
         action: undo && {
           label: t('aiAccess.undo', 'Undo'),
           onClick: () => void apply(undo),
@@ -110,13 +110,12 @@ export function AIAccessPage() {
     }
   }
 
-  const confirm = () => {
-    if (!pending) return
-    const { role, who } = pending
-    if ('id' in who) return apply({ role, entries: [{ kind: who.kind, id: who.id }] })
-    if (who.kind === 'filter') return apply({ role, matching: search, expected: who.total })
-    return apply({ role, entries: who.rows.map(({ kind, id }) => ({ kind, id })) })
+  const changeOf = ({ role, who }: Pending): AccessChange => {
+    if ('id' in who) return { role, entries: [{ kind: who.kind, id: who.id }] }
+    if (who.kind === 'filter') return { role, matching: search, expected: who.total }
+    return { role, entries: who.rows.map(({ kind, id }) => ({ kind, id })) }
   }
+  const confirm = () => pending && apply(changeOf(pending))
 
   const roleSelect = (e: AccessEntry) =>
     canChange ? (
@@ -228,6 +227,7 @@ export function AIAccessPage() {
         ? pending.who.total
         : pending.who.rows.length
   const one = pending && 'id' in pending.who ? pending.who : null
+  const whom = pending ? changedWho(t, changeOf(pending), count) : ''
 
   return (
     <SettingsPage
@@ -390,8 +390,8 @@ export function AIAccessPage() {
           pending?.role === 'none'
             ? one
               ? t('aiAccess.confirm.removeOne', 'Remove {name}?', { name: whoName(one) })
-              : t('aiAccess.confirm.removeMany', 'Remove {count} from the list?', { count })
-            : t('aiAccess.confirm.role', 'Change the AI role of {count}?', { count })
+              : t('aiAccess.confirm.removeMany', 'Remove {who} from the list?', { who: whom })
+            : t('aiAccess.confirm.role', 'Change the AI role of {who}?', { who: whom })
         }
         desc={
           pending?.role === 'none'
