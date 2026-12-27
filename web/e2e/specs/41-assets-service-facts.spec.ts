@@ -144,3 +144,73 @@ test(
     ).toEqual([])
   }
 )
+
+/**
+ * The asset side panel on a phone. Its header is the one every side panel
+ * shares: the title's first line sits level with the buttons beside it,
+ * nothing runs past the screen, and closing leaves the reader on the list.
+ */
+test(
+  'the asset panel at 390px: title level with its buttons, nothing cut, closing returns to the list',
+  { tag: ['@assets', '@phone'] },
+  async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('/assets')
+    const card = page.locator('[data-phone-card]', { hasText: 'e2e-web.example.com' }).first()
+    await expect(card).toBeVisible({ timeout: 30_000 })
+    await card.getByText('e2e-web.example.com', { exact: true }).first().click()
+
+    const panel = page.locator('[data-slot="detail-sheet"]')
+    const header = panel.locator('[data-slot="detail-header"]')
+    await expect(header.getByRole('heading', { name: 'e2e-web.example.com' })).toBeVisible()
+
+    // Middle of the title's first line against the middle of each button. The
+    // panel slides in, so both are read in one go, relative to each other.
+    const offsets = () =>
+      header.evaluate((el) => {
+        const heading = el.querySelector('[data-slot="detail-header-title"] h2')
+        if (!heading) return ['no title']
+        const range = document.createRange()
+        range.selectNodeContents(heading)
+        const line = range.getClientRects()[0]
+        const middle = line.top + line.height / 2
+        // The first row holds the title at its start and the icon buttons at its end.
+        const icons = el.firstElementChild?.lastElementChild
+        const buttons = [...(icons?.querySelectorAll('button, a') ?? [])]
+          .map((b) => b.getBoundingClientRect())
+          .filter((b) => b.width > 0)
+        if (buttons.length === 0) return ['no buttons']
+        return buttons
+          .map((b) => Math.abs(b.top + b.height / 2 - middle))
+          .filter((d) => d > 1)
+          .map((d) => `${d.toFixed(1)}px off`)
+      })
+    await expect.poll(offsets).toEqual([])
+
+    // Nothing past the screen's edges, in the header or the scrolling body.
+    const cut = () =>
+      panel.evaluate((el) => {
+        const out: string[] = []
+        const body = el.querySelector('[data-slot="detail-sheet-body"]')
+        if (body && body.scrollWidth - body.clientWidth > 1) out.push('the body scrolls sideways')
+        for (const node of el.querySelectorAll('[data-slot="detail-header"] *')) {
+          const b = node.getBoundingClientRect()
+          if (b.width <= 1 || b.height <= 1) continue
+          if (b.left < -0.5 || b.right > window.innerWidth + 0.5) {
+            out.push(`${node.tagName} "${(node.textContent ?? '').slice(0, 40)}"`)
+          }
+        }
+        return out
+      })
+    await expect.poll(cut).toEqual([])
+    await testInfo.attach('asset-panel-390.png', {
+      body: await page.screenshot(),
+      contentType: 'image/png',
+    })
+
+    await header.getByRole('button', { name: 'Close' }).click()
+    await expect(panel).toHaveCount(0)
+    await expect(page).toHaveURL(/\/assets(\?|$)/)
+    await expect(card).toBeVisible()
+  }
+)

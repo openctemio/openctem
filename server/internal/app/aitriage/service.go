@@ -215,6 +215,7 @@ type AITriageService struct {
 	requesterRights    RequesterRights       // rights of the person who asked, now
 	verdicts           VerdictKeeper         // answers of AI checks
 	evidence           EvidenceReader        // what scanners recorded, for AI checks
+	dataFlows          DataFlowReader        // steps of the data flow of a code finding
 	fpProposer         FalsePositiveProposer // records confident false-positive verdicts as pending approvals
 	platformCfg        config.AITriageConfig
 	logger             *logger.Logger
@@ -267,6 +268,10 @@ func (s *AITriageService) newTriageMasker(ctx context.Context, tenantID shared.I
 }
 
 func (s *AITriageService) maskerWithKey(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class, conn tenant.AIConnection, key []byte) (*aimask.Masker, aibundle.Input, error) {
+	// The names in its code are looked up below, so it is read first.
+	if err := s.readDataFlows(ctx, tenantID, f); err != nil {
+		return nil, aibundle.Input{}, err
+	}
 	if s.masking == nil {
 		m, err := aimask.New(key, aimask.FullPolicy())
 		return m, aibundle.Input{}, err
@@ -555,6 +560,10 @@ type TriageResultResponse struct {
 	Look      *LookView `json:"look,omitempty"`
 	// GivenBy is the person whose AI this is.
 	GivenBy *GiverView `json:"given_by,omitempty"`
+	// Automatic: nobody asked. Rule is the automation that did, for readers who may
+	// open it.
+	Automatic bool      `json:"automatic,omitempty"`
+	Rule      *RuleView `json:"rule,omitempty"`
 	// Settings is what the answer was made with, for readers with ai_triage:read.
 	Settings *aitriagedom.Settings `json:"settings,omitempty"`
 }
@@ -640,7 +649,7 @@ func (s *AITriageService) RequestTriage(ctx context.Context, req TriageRequest) 
 	run := runs[0]
 	out := &TriageResponse{JobID: run.Run.String(), Status: string(aitriagedom.TriageStatusPending), Joined: run.Joined}
 	if !run.Joined {
-		s.announceWaiting(tenantID, findingID, run.Run)
+		s.announceChanged(tenantID, findingID)
 	}
 	if out.Waiting, err = s.waitingRun(ctx, tenantID, *person, findingID); err != nil {
 		s.logger.Warn("AI triage: place in the queue not read", "error", err)
@@ -757,20 +766,7 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 		return fail(FailUnavailable)
 	}
 
-	// Broadcast real-time WebSocket event for triage started
-	if s.triageBroadcaster != nil {
-		channel := fmt.Sprintf("triage:%s", findingID.String())
-		event := map[string]any{
-			"type": "triage_started",
-			"triage": map[string]any{
-				"id":         resultID.String(),
-				"finding_id": findingID.String(),
-				"tenant_id":  tenantID.String(),
-				"status":     "processing",
-			},
-		}
-		s.triageBroadcaster.BroadcastTriage(channel, event, tenantID.String())
-	}
+	s.announceChanged(tenantID, findingID)
 
 	// Extract AI settings from tenant settings JSON. Consent is checked again:
 	// an administrator may have turned AI triage off after the request.
@@ -1270,20 +1266,7 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 		s.workflowDispatcher.DispatchAITriageCompleted(ctx, tenantID, findingID, resultID, triageData)
 	}
 
-	// Broadcast real-time WebSocket event for triage completion
-	if s.triageBroadcaster != nil {
-		channel := fmt.Sprintf("triage:%s", findingID.String())
-		event := map[string]any{
-			"type": "triage_completed",
-			"triage": map[string]any{
-				"id":         resultID.String(),
-				"finding_id": findingID.String(),
-				"tenant_id":  tenantID.String(),
-				"status":     "completed",
-			},
-		}
-		s.triageBroadcaster.BroadcastTriage(channel, event, tenantID.String())
-	}
+	s.announceChanged(tenantID, findingID)
 	s.tellAskers(ctx, tenantID, findingID, resultID, false)
 
 	return nil
@@ -1447,22 +1430,7 @@ func (s *AITriageService) failTriage(ctx context.Context, result *aitriagedom.Tr
 		s.workflowDispatcher.DispatchAITriageFailed(ctx, result.TenantID(), result.FindingID(), result.ID(), code)
 	}
 
-	// Broadcast real-time WebSocket event for triage failure
-	if s.triageBroadcaster != nil {
-		channel := fmt.Sprintf("triage:%s", result.FindingID().String())
-		event := map[string]any{
-			"type": "triage_failed",
-			"triage": map[string]any{
-				"id":         result.ID().String(),
-				"finding_id": result.FindingID().String(),
-				"tenant_id":  result.TenantID().String(),
-				"status":     "failed",
-				"error_code": code,
-				"llm_model":  result.LLMModel(),
-			},
-		}
-		s.triageBroadcaster.BroadcastTriage(channel, event, result.TenantID().String())
-	}
+	s.announceChanged(result.TenantID(), result.FindingID())
 
 	if updateErr == nil {
 		s.tellAskers(ctx, result.TenantID(), result.FindingID(), result.ID(), true)
@@ -1714,7 +1682,7 @@ func (s *AITriageService) RequestBulkTriage(ctx context.Context, req BulkTriageR
 			if r.Joined {
 				job.Status = bulkJoined
 			} else {
-				s.announceWaiting(tenantID, r.Finding, r.Run)
+				s.announceChanged(tenantID, r.Finding)
 			}
 			response.Jobs = append(response.Jobs, job)
 			response.Queued++
@@ -1993,9 +1961,11 @@ func (s *AITriageService) buildTriagePromptSafe(f *vulnerability.Finding, ceilin
 		suspicious = suspicious || cleaned.Suspicious || hit
 		fmt.Fprintf(&b, "- **Code Snippet**:\n%s\n", snippet)
 	}
+	flowNotes, flowOrders := writeDataFlow(&b, fence, f, m, allow)
 
 	notes, orders := writeEvidence(&b, fence, f, ceiling, m, k.recorded, allow)
-	suspicious = suspicious || orders
+	notes = append(notes, flowNotes...)
+	suspicious = suspicious || orders || flowOrders
 
 	writeContext(&b, f, k, allow, allowID, field, masked)
 
@@ -2350,21 +2320,7 @@ func (s *AITriageService) RecoverStuckJobs(ctx context.Context, input RecoverStu
 				"status", job.Status(),
 			)
 
-			// Broadcast WebSocket event for the failed job
-			if s.triageBroadcaster != nil {
-				channel := fmt.Sprintf("triage:%s", job.FindingID().String())
-				event := map[string]any{
-					"type": "triage_failed",
-					"triage": map[string]any{
-						"id":         job.ID().String(),
-						"finding_id": job.FindingID().String(),
-						"tenant_id":  job.TenantID().String(),
-						"status":     "failed",
-						"error_code": errorMsg,
-					},
-				}
-				s.triageBroadcaster.BroadcastTriage(channel, event, job.TenantID().String())
-			}
+			s.announceChanged(job.TenantID(), job.FindingID())
 
 			// Log audit event
 			s.logTriageFailed(ctx, job.TenantID().String(), job.ID().String(), job.FindingID().String(), errorMsg)

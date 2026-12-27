@@ -46,6 +46,7 @@
   "scanDetail.fact.notScheduled": "Not scheduled",
   "scanDetail.fact.other": "{count} other",
   "scanDetail.fact.partial": "{count} partly done",
+  "scanDetail.fact.rateNotYet": "Not yet",
   "scanDetail.fact.rateNote": "Partly done runs count as successful",
   "scanDetail.fact.rateTooFew": "Shown after {count} finished runs",
   "scanDetail.fact.successful": "{count} successful",

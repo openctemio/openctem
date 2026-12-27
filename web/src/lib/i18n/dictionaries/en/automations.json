@@ -243,6 +243,7 @@
   "automations.skip.heldBelowPolicy": "below the create policy",
   "automations.skip.heldDailyCap": "over the daily issue limit",
   "automations.skip.heldFinding": "waiting for verification",
+  "automations.skip.heldSeverityOff": "the channel does not want this severity",
   "automations.skip.heldWaitingStatus": "waiting for its status",
   "automations.skip.noChange": "nothing to change",
   "automations.skip.noSubject": "no subject",

@@ -52,3 +52,6 @@ export const HEADER_ACTIONS_GROUP =
 
 /** A count on the corner of a top-bar button (Counter `size="badge"`, ink). */
 export const HEADER_BADGE = CORNER_MARK
+
+/** Where the app bar shows "From: <object>" (features/shared FromLink). */
+export const APP_BAR_FROM_ID = 'app-bar-from'

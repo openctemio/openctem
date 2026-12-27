@@ -154,7 +154,9 @@ published version becomes `superseded`.
 - **Owner.** Publishing (and switching on) makes the caller the owner live
   runs act as. Editing the draft does not change the owner any more: a draft
   only simulates, and nothing an editor changes acts before someone publishes
-  it. Publishing needs the permission of every step of the definition it
+  it. Switching on, publishing, rolling back and continuing a paused run need a
+  person: a request without one (a key that belongs to the organization) is
+  refused with 403. Such a key can switch an automation off. Publishing needs the permission of every step of the definition it
   stores: the service runs the check on that exact definition (a concurrent
   draft edit cannot slip an unchecked step in), and stores the version and
   switches the automation live in one transaction. Rollback checks the old
@@ -193,10 +195,10 @@ that reached it), `out_count` (acted on, or would act on) and `skipped`, per
 reason (`condition_false`, `branch_not_taken`, `both_answers`, `no_change`, `no_subject`,
 `refused:not_authorized`, `refused:pentest_message` in a preview, and for a ticket step that filed nothing
 `held:below_threshold`, `held:daily_cap` or `held:waiting_status` (the connection's create policy; the last waits for its create-from status) or
-`held:finding_held` (the finding waits for verification)). The run view shows
+`held:finding_held` (the finding waits for verification)), and for a message `held:severity_off` (the channel does not want its severity). The run view shows
 such a step as Held with the reason, not as completed. Every notification and ticket step records a
 delivery in `automation_deliveries`: channel, target, mode, status
-(`simulated`, never sent; `sent`, `failed`, `held` by a create policy or because the finding waits for verification),
+(`simulated`, never sent; `sent`, `failed`, `held` by a create policy, because the finding waits for verification, or because the channel does not want the severity),
 attempts, external reference, and a payload limited to an allow-list
 (title, severity, subject, provider, project, issue type, repository, body
 length): never a body, headers or a secret.

@@ -48,6 +48,7 @@ const (
 
 // mcpAssetSectionTwins is the route of each get_asset section.
 var mcpAssetSectionTwins = map[string]string{
+	assetSecOwners: "GET /api/v1/assets/{id}/owners", assetSecTechnologies: "GET /api/v1/assets/{id}/technologies",
 	assetSecOverview: rAsset,
 	assetSecFindings: rFindings,
 	assetSecCoverage: rAsset + "/coverage",

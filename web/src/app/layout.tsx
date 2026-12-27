@@ -5,6 +5,7 @@ import './globals.css'
 import { Providers } from './providers'
 import { getDirFromLocale, defaultLocale, isSupportedLocale } from '@/lib/i18n'
 import { NavProgressBar } from '@/components/layout/nav-progress'
+import { PageFilesGuard } from '@/components/layout/page-files-guard'
 import { brandSettings } from '@/lib/brand-settings'
 import { BRAND_INK } from '@/lib/brand'
 
@@ -62,6 +63,7 @@ export default async function RootLayout({
         className="antialiased"
         suppressHydrationWarning
       >
+        <PageFilesGuard locale={locale} nonce={nonce} />
         <Providers dir={dir} locale={locale} nonce={nonce} brand={brand}>
           {children}
         </Providers>

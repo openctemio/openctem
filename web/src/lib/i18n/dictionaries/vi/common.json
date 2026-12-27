@@ -156,6 +156,8 @@
   "common.idCopied": "Đã sao chép ID",
   "common.justNow": "vừa xong",
   "common.language": "Ngôn ngữ",
+  "common.lead.about": "Về trang này",
+  "common.lead.viewOnly": "Chỉ xem. Quản trị viên có thể thay đổi.",
   "common.learnMore": "Tìm hiểu thêm",
   "common.leaveGuard.keepDesc": "Giữ làm bản nháp để hoàn tất sau trong tab này, hoặc bỏ đi.",
   "common.leaveGuard.keepDraft": "Giữ làm bản nháp",

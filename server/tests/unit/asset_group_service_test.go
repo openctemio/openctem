@@ -80,7 +80,7 @@ func (m *mockAssetGroupServiceRepo) Create(_ context.Context, group *assetgroup.
 	return nil
 }
 
-func (m *mockAssetGroupServiceRepo) GetByID(_ context.Context, id shared.ID) (*assetgroup.AssetGroup, error) {
+func (m *mockAssetGroupServiceRepo) GetByTenantAndID(_ context.Context, tenantID, id shared.ID) (*assetgroup.AssetGroup, error) {
 	m.getByIDCalls++
 	if m.getByIDErr != nil {
 		return nil, m.getByIDErr
@@ -88,14 +88,6 @@ func (m *mockAssetGroupServiceRepo) GetByID(_ context.Context, id shared.ID) (*a
 	g, ok := m.groups[id.String()]
 	if !ok {
 		return nil, shared.ErrNotFound
-	}
-	return g, nil
-}
-
-func (m *mockAssetGroupServiceRepo) GetByTenantAndID(ctx context.Context, tenantID, id shared.ID) (*assetgroup.AssetGroup, error) {
-	g, err := m.GetByID(ctx, id)
-	if err != nil {
-		return nil, err
 	}
 	// Enforce tenant scoping like the real repository (WHERE tenant_id = ?),
 	// so cross-tenant access surfaces as ErrNotFound.
