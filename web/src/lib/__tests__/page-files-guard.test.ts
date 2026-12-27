@@ -267,7 +267,6 @@ describe('pageFilesGuard', () => {
 
   it('a foreign address causes neither a reload, nor the message, nor the notice', async () => {
     const part = vi.fn()
-    window.addEventListener(PART_LOST_EVENT, part)
     const foreign = ['https://evil.example.com/_next/static/a.js', '/files/42?x=/_next/static/a.js']
     const spoil = () => {
       for (const src of foreign)
@@ -280,6 +279,7 @@ describe('pageFilesGuard', () => {
     // While the page still waits behind its placeholder, and once it works.
     document.body.innerHTML = '<div data-page-loading>Loading...</div>'
     load()
+    window.addEventListener(PART_LOST_EVENT, part)
     pageStarted()
     spoil()
     await wait(30_000)
@@ -366,13 +366,13 @@ describe('pageFilesGuard', () => {
 
   it('a part the bundler adds that never answers: one reload, or the notice once the page works', async () => {
     const part = vi.fn()
-    window.addEventListener(PART_LOST_EVENT, part)
     load()
     file(FILE, '')
     await wait(10_500)
     expect(reload).toHaveBeenCalledTimes(1)
     document.head.innerHTML = ''
     load()
+    window.addEventListener(PART_LOST_EVENT, part)
     pageStarted()
     await wait(5000)
     file('/_next/static/chunks/dialog.js', '')
