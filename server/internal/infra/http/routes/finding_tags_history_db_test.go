@@ -38,7 +38,7 @@ func TestFindingTagsChangeIsInTheHistory_DB(t *testing.T) {
 	last := func() change {
 		var c change
 		var raw string
-		if err := h.db.QueryRow(`SELECT changes::text, COALESCE(actor_id::text, ''), actor_type, COALESCE(source_metadata->>'workflow_id', '') FROM finding_activities
+		if err := h.db.QueryRowContext(t.Context(), `SELECT changes::text, COALESCE(actor_id::text, ''), actor_type, COALESCE(source_metadata->>'workflow_id', '') FROM finding_activities
 			WHERE finding_id = $1 AND changes->>'field' = 'tags' ORDER BY created_at DESC LIMIT 1`, fa.String()).Scan(&raw, &c.actor, &c.kind, &c.workflowID); err != nil {
 			t.Fatal(err)
 		}

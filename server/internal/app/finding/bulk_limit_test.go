@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/apierror"
-
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/stepup"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
