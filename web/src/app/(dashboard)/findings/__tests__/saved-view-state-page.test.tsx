@@ -37,7 +37,8 @@ vi.mock('@/features/findings/api/use-findings-api', () => ({
   buildFindingsEndpoint: () => '/api/v1/findings',
   useFindingApi: () => ({ data: undefined }),
   useFindingsApi: (filters: Record<string, unknown>) => {
-    listCalls.push(filters)
+    // The practice counts are a request of their own, not the list.
+    if (!filters.include) listCalls.push(filters)
     return {
       data: { data: listState.rows, total: listState.rows.length, page: 1, per_page: 20 },
       isValidating: false,

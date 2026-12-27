@@ -74,12 +74,12 @@ bounty), `identity` (identity assets), `runtime` (runtime detections),
   facet statement over the caller's scoped WHERE (`findings:read`, heavy-read
   limit, 5 s), so each count equals that list's total for the same caller
   (`findings_list_practice_counts_db_test.go`). With `count=capped`, which the
-  web always sends, each count stops at 10,000. When the count runs out of
-  time the page still answers, without `practice_counts`. The web asks for
-  the counts with page 1 only; a later page reads them from page 1's cached
-  answer, the grouped view asks for one row with them, and an `fq` filter
-  (`POST /findings/search`) has none. A hard load of `/findings` therefore
-  sends no request for the practice chip.
+  web always sends, each count stops at 10,000, and one read of the matches
+  answers every practice unless more than 10,000 match. When the count runs
+  out of time the page still answers, without `practice_counts`. The web
+  never asks for them with the rows: once the list has answered it sends one
+  request for a single row with the counts, the same for every page of a
+  filter. An `fq` filter (`POST /findings/search`) has none.
 - `compliance_result` is an ordinary filter in the filter picker (pass, fail,
   manual, not_applicable, error, unknown).
 - Settings > SLA policies: a new policy is created for Vulnerabilities or

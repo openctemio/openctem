@@ -17,6 +17,9 @@ stopped counting is never read as exact.
 - **R2.** Without the parameter the answer is what it is today: an exact `total` and no new field.
 - **R3.** The rows of a page and their order are the same with and without the parameter.
 - **R4.** With `count=capped` the practice counts stop at 10,000 each as well.
+- **R8.** The practice counts read the matches once when no more than 10,000 match, not once per practice.
+- **R9.** The rows of the console's list never wait for the practice counts. The console asks for them in a request of
+  their own, after the rows. Without them the practice menu lists Vulnerabilities, Compliance and All.
 - **R5.** The console always asks for it and shows "10,000+" wherever the total is shown: the title, the footer, the
   place of an open finding ("3 of 10,000+"), triage, the chips that say what the list leaves out. A bulk action on "all
   matching" is offered as today: only up to its own limit of 10,000. Work for the AI may take more (20,000); the server
@@ -38,6 +41,10 @@ Paging loses nothing: a page behind row 10,000 is already refused.
 6. **Practices** (R4): given 10,001 findings of one practice and 2 of another, then the counts are 10,000 and 2.
 7. **AI application** (R7): given 10,001 matches, then `list_findings` answers `total` 10,000, `total_capped` true and "more than 10,000 findings match".
 8. **Console** (R5): the title, the footer and the filter summary say "10,000+"; "Last page" is off; the bulk bar does not offer "all matching".
+
+9. **Few matches, no index** (R8): given 30 matches among 3,000 findings, then the practice counts fetch each finding at
+   most once and equal the exact counts.
+10. **Slow practice counts** (R9): given counts that never answer, then the rows show, and the list request does not ask for them.
 
 ## Permissions and isolation
 
@@ -68,6 +75,8 @@ Paging loses nothing: a page behind row 10,000 is already refused.
 |---|---|
 | R1, R2, R3, R6 | `TestFindingListCappedCount_DB` |
 | R4 | `TestFindingFacetsCapped_DB` |
+| R8 | `TestFindingFacetsCapped_FewMatchesAreReadOnce_DB` |
+| R9 | `use-practice-counts.test.tsx` |
 | R1, R2 | `TestFindingListCountParam_DB` |
 | R7 | `TestMCP_ListFindingsCappedTotal` |
 | R5 | `findings` page tests; tests of the drawer, triage, list context, chips and the AI dialog |

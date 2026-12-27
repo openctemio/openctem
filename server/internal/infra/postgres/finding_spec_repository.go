@@ -317,10 +317,30 @@ func (r *FindingRepository) CountFacetsWhere(ctx context.Context, w *filterspec.
 }
 
 // CountFacetsWhereCapped is CountFacetsWhere with each count stopped at
-// vulnerability.FindingCountCap. Each facet is a read of its own, so a common
-// one stops early and a rare one can use its index.
+// vulnerability.FindingCountCap (cappedFacetsSQL).
 func (r *FindingRepository) CountFacetsWhereCapped(ctx context.Context, w *filterspec.Where, preds []string) ([]int64, error) {
 	return r.countFacets(ctx, w, preds, true)
+}
+
+// cappedFacetsSQL counts each predicate over the findings where selects, at
+// most vulnerability.FindingCountCap each. One read of the first matches
+// answers all of them when no more than the cap match, so a filter that no
+// index serves is read once and not once per facet. Only when more match is a
+// facet still under the cap counted by itself: a common one stops early and a
+// rare one can use its index. PostgreSQL runs a subquery of a CASE only when
+// its branch is taken.
+func cappedFacetsSQL(where string, preds []string) string {
+	limit := strconv.Itoa(vulnerability.FindingCountCap)
+	flags, sums, cols := make([]string, len(preds)), make([]string, len(preds)), make([]string, len(preds))
+	for i, p := range preds {
+		n := strconv.Itoa(i)
+		flags[i] = "(" + p + ") AS f" + n
+		sums[i] = "COUNT(*) FILTER (WHERE m.f" + n + ") AS c" + n
+		cols[i] = "CASE WHEN s.n <= " + limit + " THEN s.c" + n + " WHEN s.c" + n + " > " + limit + " THEN " + limit +
+			" ELSE LEAST((" + findingCountSQL(where+" AND ("+p+")", true) + "), " + limit + ") END"
+	}
+	return "SELECT " + strings.Join(cols, ", ") + " FROM (SELECT COUNT(*) AS n, " + strings.Join(sums, ", ") +
+		" FROM (SELECT " + strings.Join(flags, ", ") + " FROM findings WHERE " + where + " LIMIT " + strconv.Itoa(vulnerability.FindingCountCap+1) + ") m) s"
 }
 
 func (r *FindingRepository) countFacets(ctx context.Context, w *filterspec.Where, preds []string, capped bool) ([]int64, error) {
@@ -330,15 +350,15 @@ func (r *FindingRepository) countFacets(ctx context.Context, w *filterspec.Where
 	if len(preds) == 0 || len(preds) > maxFindingFacets {
 		return nil, fmt.Errorf("count findings: %d facets (want 1..%d)", len(preds), maxFindingFacets)
 	}
-	cols := make([]string, len(preds))
-	from := " FROM findings WHERE " + w.SQL
-	for i, p := range preds {
-		if capped {
-			cols[i] = "LEAST((" + findingCountSQL(w.SQL+" AND ("+p+")", true) + "), " + strconv.Itoa(vulnerability.FindingCountCap) + ")"
-			from = ""
-		} else {
+	// The predicates and w.SQL come only from filterspec.CompileFacets
+	// (registry SQL, bound values).
+	query := cappedFacetsSQL(w.SQL, preds)
+	if !capped {
+		cols := make([]string, len(preds))
+		for i, p := range preds {
 			cols[i] = "COUNT(*) FILTER (WHERE " + p + ")"
 		}
+		query = "SELECT " + strings.Join(cols, ", ") + " FROM findings WHERE " + w.SQL //nolint:gosec // G202: see above
 	}
 	tx, err := beginRead(ctx, r.db.DB, findingListTimeout)
 	if err != nil {
@@ -350,9 +370,6 @@ func (r *FindingRepository) countFacets(ctx context.Context, w *filterspec.Where
 	for i := range out {
 		dest[i] = &out[i]
 	}
-	// The predicates and w.SQL come only from filterspec.CompileFacets
-	// (registry SQL, bound values).
-	query := "SELECT " + strings.Join(cols, ", ") + from //nolint:gosec // G202: see above
 	if err := scanNullAsZero(tx.QueryRowContext(ctx, query, w.Args...), dest...); err != nil {
 		var pqErr *pq.Error
 		if (errors.As(err, &pqErr) && pqErr.Code == "57014") || errors.Is(err, context.DeadlineExceeded) {

@@ -56,7 +56,7 @@ import {
 import { FindingsBaseChips } from '@/features/findings/components/base-chips'
 import { AddFilterPopover } from '@/features/findings/filters/add-filter-popover'
 import { ComplianceBenchmarksPanel } from '@/features/findings/components/compliance-benchmarks-panel'
-import { usePracticeCountsList } from '@/features/findings/api/use-practice-counts'
+import { usePracticeCounts } from '@/features/findings/api/use-practice-counts'
 import { findingSourceText, mapDataFlow } from '@/features/findings/lib/finding-detail'
 import {
   readFindingHash,
@@ -1173,13 +1173,12 @@ function FindingsContent() {
     [apiFilters]
   )
 
-  // The practice switch's counts come with the list (include=practice_counts):
-  // the list's filters with the practice condition left out, in the caller's
-  // scope, at no extra request.
-  const practiceCountsList = usePracticeCountsList(apiFilters, {
-    enabled: urlSettled && !verifyView,
-    grouped: !!groupBy,
-  })
+  // The total stops at 10,000 ("10,000+"), so the list never waits for a count
+  // of a whole organization.
+  const listFilters = useMemo(
+    (): FindingApiFilters => ({ ...apiFilters, count: 'capped' }),
+    [apiFilters]
+  )
 
   // The stats describe the page's scope: every finding the caller may see
   // (their data scope applies server-side), narrowed only by the context
@@ -1245,7 +1244,7 @@ function FindingsContent() {
     isLoading: findingsLoading,
     isValidating: findingsValidating,
     mutate: mutateFindingsList,
-  } = useFindingsApi(practiceCountsList.listFilters, {
+  } = useFindingsApi(listFilters, {
     keepPreviousData: true,
     enabled: urlSettled && !groupBy && !verifyView,
     onSuccess: (_data, key) => {
@@ -1272,7 +1271,11 @@ function FindingsContent() {
     return mutateFindingsList()
   }, [mutateFindingsList])
 
-  const practiceCounts = practiceCountsList.countsFor(findingsResponse)
+  // Which practices hold findings, for the practice menu: asked after the rows,
+  // which never wait for it.
+  const practiceCounts = usePracticeCounts(apiFilters, {
+    enabled: urlSettled && !verifyView && (!!groupBy || !!findingsResponse),
+  })
 
   // Transform API data to UI format
   const findings = useMemo(() => {

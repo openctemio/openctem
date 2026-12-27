@@ -588,6 +588,7 @@ var findingReadsReviewed = map[string]string{
 	"approvalQueueCond":                "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"approvalWhere":                    "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"branchPresenceCTE":                "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
+	"cappedFacetsSQL":                  "rule: compiled findings registry (data scope and MemberVisibility)",
 	"findingCountSQL":                  "rule: compiled findings registry (data scope and MemberVisibility)",
 	"buildFindingPageQuery":            "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"campaignVisibleCond":              "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
