@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { englishOnlyStrings, findBreaks } from '../helpers/text-breaks'
 import { probeRowMix } from '../helpers/page-anatomy'
+import { settle } from '../helpers/layout-breaks'
 
 /**
  * The layout-break detector (helpers/text-breaks.ts) must catch a labelled
@@ -214,5 +215,37 @@ test.describe('layout-break detector: a link-styled button is text', { tag: ['@s
     await p.setContent(row('link'))
     expect((await findBreaks(p)).mixedRows).toEqual([])
     expect(await probeRowMix(p)).toEqual([])
+  })
+})
+
+/**
+ * The walk measures finished pages only. On a busy machine the network is
+ * quiet before the app has started: main is drawn, without a placeholder; then
+ * come the loading rows, then the rows, and last the columns that fit.
+ */
+test.describe('layout walk: waits for the finished page', { tag: ['@shell'] }, () => {
+  const steps = (rows: string) => `<!doctype html><html><body>
+<main style="width:600px;padding:8px"><h1>Tasks</h1><div id="list"></div></main>
+<script>
+  const list = document.getElementById('list')
+  const table = (head, body) => '<table><thead><tr>' + head + '</tr></thead><tbody>' + body + '</tbody></table>'
+  setTimeout(() => { list.innerHTML = table('<th>Task</th><th>Due</th>', '<tr><td data-slot="skeleton">-</td></tr>') }, 700)
+  ${rows}
+</script></body></html>`
+
+  test('measures after the loading rows and after the last change', async ({ page: p }) => {
+    await p.setContent(
+      steps(`
+  setTimeout(() => { list.innerHTML = table('<th>Task</th><th>Due</th>', '<tr><td>Rotate keys</td></tr>') }, 2500)
+  setTimeout(() => { list.innerHTML = table('<th>Task</th>', '<tr><td>Rotate keys</td></tr>') }, 2800)`)
+    )
+    await settle(p)
+    await expect(p.locator('[data-slot="skeleton"]')).toHaveCount(0, { timeout: 1 })
+    expect(await p.locator('th').allTextContents()).toEqual(['Task'])
+  })
+
+  test('fails on a page that never finishes', async ({ page: p }) => {
+    await p.setContent(steps(''))
+    await expect(settle(p, 3_000)).rejects.toThrow(/still loading after 3 s.*skeleton/)
   })
 })
