@@ -81,7 +81,7 @@ func TestReportedFixed_DB(t *testing.T) {
 		tn := g.r.newTenant("collector")
 		report(t, tn, seen())
 		_, err := g.r.db.ExecContext(context.Background(), `UPDATE findings SET status = 'resolved', resolution = 'auto_fixed', closure_reason = 'fixed',
-			verification = 'covered_scan', resolution_method = 'scan_verified', resolved_at = now() WHERE tenant_id = $1`, tn.tenant.String())
+			verification = 'covered_scan', resolved_at = now() WHERE tenant_id = $1`, tn.tenant.String())
 		require.NoError(t, err)
 		_, before := stored(t, tn)
 		counted(t, report(t, tn, fixed()), 1)
