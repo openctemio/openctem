@@ -6,6 +6,7 @@ import (
 
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/apierror"
+	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -39,6 +40,10 @@ func (h *MCPConnectionsHandler) stillAsShown(ctx context.Context, tenantID, user
 	v, err := h.svc.GetConfirmation(ctx, tenantID, userID, id)
 	if err != nil {
 		return nil, err
+	}
+	// One that is answered or over is that, whatever became of the findings.
+	if v.Status != mcpoauth.ConfirmationPending || v.Expired {
+		return nil, mcpoauth.ErrNotFound
 	}
 	return h.changed(ctx, tenantID.String(), v.Tool, v.SummaryParams)
 }

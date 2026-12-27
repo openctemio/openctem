@@ -596,6 +596,26 @@ func TestMCP_ACommentForTheClientIsNeverSilent(t *testing.T) {
 	}
 }
 
+// A request that was answered or is over is told as that, also when the
+// findings changed since.
+func TestMCP_AnAnsweredRequestIsNotCompared(t *testing.T) {
+	r := newMCPRequestRig(t)
+	p := r.person(r.tenantA, r.slugA, "fixer", workScopes...)
+	id := r.inProgress(r.assetIn, p.id.String())
+	args := map[string]any{"finding_ids": []string{id}, "note": "patched"}
+	ask := func() string { return confirmationID(r.act(p, "report_fix", args)) }
+	refused, confirmed, expired := ask(), ask(), ask()
+	r.decide(p, refused, "deny")
+	r.decide(p, confirmed, "approve")
+	r.exec(`UPDATE mcp_action_confirmations SET created_at = now() - interval '10 minutes', expires_at = now() - interval '5 minutes' WHERE id = $1`, expired)
+	r.exec(`UPDATE findings SET severity = 'critical' WHERE id = $1`, id)
+	for name, c := range map[string]string{"refused": refused, "confirmed": confirmed, "expired": expired} {
+		if code, body := r.decide(p, c, "approve"); code != http.StatusNotFound {
+			t.Errorf("%s: %d %.300s", name, code, body)
+		}
+	}
+}
+
 func TestMCP_TheOrganizationDecidesWhenAIAsks(t *testing.T) {
 	r := newMCPRequestRig(t)
 	p := r.person(r.tenantA, r.slugA, "fixer", workScopes...)
