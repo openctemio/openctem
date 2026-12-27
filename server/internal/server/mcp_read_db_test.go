@@ -68,11 +68,18 @@ func TestMCP_ASavedViewGivesWhatThePageGives(t *testing.T) {
 	r.exec(`UPDATE findings SET severity = 'low' WHERE id = $1`, low)
 	r.exec(`UPDATE findings SET status = 'resolved', resolved_at = now() WHERE id = $1`, closed)
 	mine := r.saveView(p, "Critical ones", "severity=critical")
-	theirs := r.saveView(other, "Private to me", "severity=critical")
+	theirs, everyone := r.saveView(other, "Private to me", "severity=critical"), r.saveView(other, "For everybody", "severity=critical")
+	r.exec(`UPDATE saved_views SET shared_with_org = true WHERE id = $1`, everyone)
+	// The same person's view in another organization, shared with all of it.
+	elsewhere := r.uid()
+	r.exec(`INSERT INTO saved_views (id, tenant_id, owner_id, page, name, filter, shared_with_org) SELECT $1, $2, $3, page, 'Elsewhere', filter, true FROM saved_views WHERE id = $4`,
+		elsewhere, r.tenantB.String(), p.id.String(), mine)
 
 	list := r.answer(p, "list_saved_views", map[string]any{})
-	if got := idsIn(t, list, "untrusted_data", "views"); !slices.Equal(got, []string{mine}) || strings.Contains(list, "Private to me") {
-		t.Errorf("views: %s", list)
+	want := []string{mine, everyone}
+	slices.Sort(want)
+	if got := idsIn(t, list, "untrusted_data", "views"); !slices.Equal(got, want) {
+		t.Errorf("views %v, want %v: %s", got, want, list)
 	}
 	page := func(query string) []string {
 		code, body := r.call(p.web, http.MethodGet, "/api/v1/findings?per_page=100&"+query, nil)
@@ -102,9 +109,14 @@ func TestMCP_ASavedViewGivesWhatThePageGives(t *testing.T) {
 		}
 	}
 	// A view of somebody else and one that does not exist are the same.
-	unseen, missing := r.answer(p, "list_findings", map[string]any{"view": theirs}), r.answer(p, "list_findings", map[string]any{"view": r.uid()})
-	if unseen != missing || !strings.Contains(unseen, "no saved view") {
-		t.Errorf("somebody else's: %s\nmissing: %s", unseen, missing)
+	missing := r.answer(p, "list_findings", map[string]any{"view": r.uid()})
+	if !strings.Contains(missing, "no saved view") {
+		t.Errorf("missing: %s", missing)
+	}
+	for name, view := range map[string]string{"somebody else's": theirs, "by its name": "Private to me", "another organization's": elsewhere} {
+		if out := r.answer(p, "list_findings", map[string]any{"view": view}); out != missing {
+			t.Errorf("%s: %.600s\nmissing: %s", name, out, missing)
+		}
 	}
 }
 
@@ -123,12 +135,20 @@ func TestMCP_MyWorkTellsWhatChanged(t *testing.T) {
 	r := newMCPRequestRig(t)
 	p := r.person(r.tenantA, r.slugA, "fixer", mcpoauth.ScopeFindingsRead)
 	mine, quiet, commented, theirs := r.seedFinding(r.tenantA, r.assetIn), r.seedFinding(r.tenantA, r.assetIn), r.seedFinding(r.tenantA, r.assetIn), r.seedFinding(r.tenantA, r.assetIn)
-	pentest := r.foreignPentest()
+	pentest, red := r.foreignPentest(), r.foreignPentest()
+	// Of a campaign the person is in, but that is kept away from AI applications.
+	r.exec(`UPDATE pentest_campaigns SET tlp = 'red' WHERE id = (SELECT pentest_campaign_id FROM findings WHERE id = $1)`, red)
+	r.exec(`INSERT INTO pentest_campaign_members (tenant_id, campaign_id, user_id, role) SELECT tenant_id, pentest_campaign_id, $2, 'lead' FROM findings WHERE id = $1`, red, p.id.String())
+	// Assigned to a group of the person, on an asset outside theirs.
+	group := r.uid()
+	r.exec(`INSERT INTO groups (id, tenant_id, name, slug) VALUES ($1, $2, 'Team', $3)`, group, r.tenantA.String(), "t-"+group)
+	r.exec(`INSERT INTO group_members (group_id, user_id) VALUES ($1, $2)`, group, p.id.String())
+	r.exec(`INSERT INTO finding_group_assignments (tenant_id, finding_id, group_id) VALUES ($1, $2, $3)`, r.tenantA.String(), r.findingOut, group)
 	r.exec(`UPDATE findings SET source = 'dast' WHERE id = ANY($1::uuid[])`, "{"+mine+","+quiet+","+commented+"}")
-	// All but one are assigned to the person; two of them they may not open.
-	r.exec(`UPDATE findings SET assigned_to = $2 WHERE id = ANY($1::uuid[])`, "{"+strings.Join([]string{mine, quiet, commented, r.findingOut, pentest}, ",")+"}", p.id.String())
+	// Related to the person, except for a colleague's: only the first three may be opened.
+	r.exec(`UPDATE findings SET assigned_to = $2 WHERE id = ANY($1::uuid[])`, "{"+strings.Join([]string{mine, quiet, commented, pentest, red, r.findingB}, ",")+"}", p.id.String())
 	hour := time.Hour
-	for _, id := range []string{mine, theirs, r.findingOut, pentest} {
+	for _, id := range []string{mine, theirs, r.findingOut, pentest, red} {
 		r.happened(r.tenantA, id, "status_changed", 3*hour, map[string]any{"reason": "typed by a person"})
 	}
 	r.happened(r.tenantB, r.findingB, "status_changed", 3*hour, map[string]any{})
@@ -141,6 +161,10 @@ func TestMCP_MyWorkTellsWhatChanged(t *testing.T) {
 		r.happened(r.tenantA, commented, "comment_added", ago, map[string]any{"comment_id": id, "content": "words of a comment"})
 	}
 	comment(true, hour)
+	// Seconds old: others may still be on their way into the database.
+	fresh := r.seedFinding(r.tenantA, r.assetIn)
+	r.exec(`UPDATE findings SET assigned_to = $2 WHERE id = $1`, fresh, p.id.String())
+	r.happened(r.tenantA, fresh, "status_changed", 0, map[string]any{})
 
 	changes := func(args map[string]any) (ids []string, out string, cursor string) {
 		out = r.answer(p, "my_work", args)
@@ -156,11 +180,12 @@ func TestMCP_MyWorkTellsWhatChanged(t *testing.T) {
 	if !slices.Equal(got, []string{mine}) {
 		t.Errorf("changed %v, want %s only: %.1500s", got, mine, out)
 	}
-	for _, never := range []string{theirs, r.findingOut, r.findingB, pentest, "typed by a person", "words of a comment", "comment_added", `"what"`} {
+	for _, never := range []string{theirs, r.findingOut, r.findingB, pentest, red, "typed by a person", "words of a comment", "comment_added", `"what"`} {
 		if strings.Contains(out, never) {
 			t.Errorf("my_work shows %s: %.1500s", never, out)
 		}
 	}
+	r.exec(`UPDATE finding_activities SET created_at = now() + interval '1 hour' WHERE finding_id = $1`, fresh)
 	// Nothing new after the cursor; then a comment everybody may read.
 	if got, out, _ := changes(map[string]any{"changes_after": cursor}); len(got) != 0 {
 		t.Errorf("told twice: %.900s", out)
@@ -185,15 +210,19 @@ func TestMCP_ChangesPageByPage(t *testing.T) {
 	mine, theirs := r.seedFinding(r.tenantA, r.assetIn), r.seedFinding(r.tenantA, r.assetIn)
 	r.exec(`UPDATE findings SET assigned_to = $2 WHERE id = $1`, mine, p.id.String())
 	start := time.Now().Add(-time.Hour).Truncate(time.Microsecond)
+	r.exec(`UPDATE findings SET assigned_to = $2 WHERE id = $1`, r.findingB, p.id.String())
 	add := func(finding string, n int, at time.Time) {
 		r.exec(`INSERT INTO finding_activities (tenant_id, finding_id, activity_type, actor_type, created_at)
-			SELECT $1::uuid, $2::uuid, 'status_changed', 'system', $4::timestamptz FROM generate_series(1, $3::int)`, r.tenantA.String(), finding, n, at)
+			SELECT tenant_id, id, 'status_changed', 'system', $3::timestamptz FROM findings, generate_series(1, $2::int) WHERE id = $1::uuid`, finding, n, at)
 	}
+	add(r.findingB, 2, start.Add(time.Second))
 	add(mine, 7, start)
 	add(theirs, 25, start.Add(time.Minute))
 	add(mine, 4, start.Add(2*time.Minute))
+	end := start.Add(3 * time.Minute)
+	add(mine, 1, end) // the end is not included
 
-	q := vulnerability.ChangesQuery{TenantID: r.tenantA, UserID: p.id, After: vulnerability.ChangePlace{At: start}, Before: time.Now(),
+	q := vulnerability.ChangesQuery{TenantID: r.tenantA, UserID: p.id, After: vulnerability.ChangePlace{At: start}, Before: end,
 		Types: []vulnerability.ActivityType{vulnerability.ActivityStatusChanged}, Scan: 10, Limit: 3}
 	repo := postgres.NewFindingActivityRepository(&postgres.DB{DB: r.db})
 	seen := map[shared.ID]bool{}
@@ -225,24 +254,36 @@ func TestMCP_ChangesPageByPage(t *testing.T) {
 }
 
 // The cost has an end: in an organization with many changes one call looks
-// through no more than its scan.
+// through no more than its scan, and the next one goes on from there.
 func TestMCP_ChangesLookThroughNoMoreThanTheirScan(t *testing.T) {
 	r := newMCPRequestRig(t)
 	p := r.person(r.tenantA, r.slugA, "fixer", mcpoauth.ScopeFindingsRead)
-	r.exec(`UPDATE findings SET assigned_to = $2 WHERE id = $1`, r.findingIn, p.id.String())
+	mine := r.seedFinding(r.tenantA, r.assetIn)
+	r.exec(`UPDATE findings SET assigned_to = $2 WHERE id = $1`, mine, p.id.String())
 	r.exec(`INSERT INTO finding_activities (tenant_id, finding_id, activity_type, actor_type, created_at)
 		SELECT $1::uuid, $2::uuid, 'status_changed', 'system', now() - interval '1 day' + n * interval '1 millisecond' FROM generate_series(1, 200000) n`, r.tenantA.String(), r.findingIn)
+	r.happened(r.tenantA, mine, "status_changed", time.Hour, map[string]any{})
 	r.exec(`ANALYZE finding_activities`)
-	begin := time.Now()
-	got, err := postgres.NewFindingActivityRepository(&postgres.DB{DB: r.db}).ChangesSince(context.Background(), vulnerability.ChangesQuery{
-		TenantID: r.tenantA, UserID: p.id, After: vulnerability.ChangePlace{At: time.Now().Add(-48 * time.Hour)}, Before: time.Now(),
-		Types: []vulnerability.ActivityType{vulnerability.ActivityStatusChanged}, Scan: 20000, Limit: 500})
-	took := time.Since(begin)
-	if err != nil || len(got.Changes) != 500 || !got.More {
-		t.Fatalf("%d changes, more %v: %v", len(got.Changes), got.More, err)
+	repo := postgres.NewFindingActivityRepository(&postgres.DB{DB: r.db})
+	q := vulnerability.ChangesQuery{TenantID: r.tenantA, UserID: p.id, After: vulnerability.ChangePlace{At: time.Now().Add(-48 * time.Hour)}, Before: time.Now(),
+		Types: []vulnerability.ActivityType{vulnerability.ActivityStatusChanged}, Scan: 20000, Limit: 500}
+	calls, begin := 0, time.Now()
+	for {
+		calls++
+		got, err := repo.ChangesSince(context.Background(), q)
+		if err != nil || calls > 20 {
+			t.Fatalf("call %d: %v", calls, err)
+		}
+		if len(got.Changes) > 0 {
+			break
+		}
+		if !got.More {
+			t.Fatal("the change was not found")
+		}
+		q.After = got.End
 	}
-	t.Logf("500 of 200000 in %s", took)
-	if took > 3*time.Second {
-		t.Errorf("one read took %s", took)
+	t.Logf("%d calls in %s", calls, time.Since(begin))
+	if calls != 11 {
+		t.Errorf("200000 changes looked through in %d calls, want 11", calls)
 	}
 }
