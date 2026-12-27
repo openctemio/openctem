@@ -15,8 +15,6 @@
 /api/v1/ai/knowledge/files/{id}/reject POST not-yet
 /api/v1/ai/knowledge/files/{id}/versions POST not-yet
 /api/v1/ai/knowledge/files/{id}/versions/{version_id} GET not-yet
-/api/v1/ai/knowledge/sources GET not-yet
-/api/v1/ai/knowledge/sources/{id} GET not-yet
 /api/v1/ai/runs/{id} GET not-yet
 /api/v1/api-keys GET not-yet
 /api/v1/api-keys/{id} GET not-yet
@@ -245,12 +243,10 @@
 /api/v1/control-tests/{id}/result PATCH not-yet
 /api/v1/credentials GET not-yet
 /api/v1/credentials/enums GET not-yet
-/api/v1/credentials/identities GET not-yet
 /api/v1/credentials/identities/{identity}/exposures GET not-yet
 /api/v1/credentials/import POST not-yet
 /api/v1/credentials/import/csv POST not-yet
 /api/v1/credentials/import/template GET not-yet
-/api/v1/credentials/stats GET not-yet
 /api/v1/credentials/{id} GET not-yet
 /api/v1/credentials/{id}/accept POST not-yet
 /api/v1/credentials/{id}/disposition/reject POST not-yet
@@ -307,8 +303,6 @@
 /api/v1/easm/verified-domains GET not-yet
 /api/v1/easm/verified-domains POST not-yet
 /api/v1/easm/verified-domains/{id}/verify POST not-yet
-/api/v1/emerging-threats GET not-yet
-/api/v1/emerging-threats/{id} GET not-yet
 /api/v1/emerging-threats/{id}/response GET not-yet
 /api/v1/emerging-threats/{id}/response POST not-yet
 /api/v1/emerging-threats/{id}/state POST not-yet
@@ -364,7 +358,6 @@
 /api/v1/findings/ai-triage/bulk POST not-yet
 /api/v1/findings/ai-triage/config GET not-yet
 /api/v1/findings/ai-triage/requests DELETE not-yet
-/api/v1/findings/ai-triage/requests GET not-yet
 /api/v1/findings/bulk-dismissals POST not-yet
 /api/v1/findings/bulk-dismissals/preview POST not-yet
 /api/v1/findings/bulk-dismissals/{id}/reopen POST not-yet
@@ -394,7 +387,6 @@
 /api/v1/findings/{id} DELETE not-yet
 /api/v1/findings/{id}/activities GET not-yet
 /api/v1/findings/{id}/ai-check GET not-yet
-/api/v1/findings/{id}/ai-triage GET not-yet
 /api/v1/findings/{id}/ai-triage POST not-yet
 /api/v1/findings/{id}/ai-triage/history GET not-yet
 /api/v1/findings/{id}/ai-triage/look PUT not-yet
@@ -505,12 +497,8 @@
 /api/v1/integrations/{id}/scope-objects GET not-yet
 /api/v1/integrations/{id}/scope-objects/{object_id} GET not-yet
 /api/v1/integrations/{id}/ticketing-status GET not-yet
-/api/v1/iocs GET not-yet
 /api/v1/iocs POST not-yet
-/api/v1/iocs/matches GET not-yet
 /api/v1/iocs/{id} DELETE not-yet
-/api/v1/iocs/{id} GET not-yet
-/api/v1/iocs/{id}/matches GET not-yet
 /api/v1/lifecycle-sub-statuses GET not-yet
 /api/v1/lifecycles GET not-yet
 /api/v1/lifecycles/{id} GET not-yet
@@ -906,10 +894,8 @@
 /api/v1/tenants/{tenant}/members GET not-yet
 /api/v1/tenants/{tenant}/members/stats GET not-yet
 /api/v1/tenants/{tenant}/settings GET not-yet
-/api/v1/threat-actors GET not-yet
 /api/v1/threat-actors POST not-yet
 /api/v1/threat-actors/{id} DELETE not-yet
-/api/v1/threat-actors/{id} GET not-yet
 /api/v1/threat-intel/enrich POST not-yet
 /api/v1/threat-intel/enrich/{cveId} GET not-yet
 /api/v1/threat-intel/epss/stats GET not-yet
@@ -940,7 +926,6 @@
 /api/v1/vex-statements/{id} GET not-yet
 /api/v1/vex-statements/{id} PATCH not-yet
 /api/v1/vulnerabilities GET not-yet
-/api/v1/vulnerabilities/cve/{cveId} GET not-yet
 /api/v1/vulnerabilities/cve/{cveId}/affected-assets GET not-yet
 /api/v1/vulnerabilities/{id} GET not-yet
 /api/v1/vulnerabilities/{id}/affected-assets GET not-yet
@@ -948,8 +933,6 @@
 /api/v1/vulnerability-exposures/exception/preview POST not-yet
 /api/v1/vulnerability-exposures/export GET not-yet
 /api/v1/vulnerability-exposures/retests POST not-yet
-/api/v1/vulnerability-exposures/{vuln_id} GET not-yet
-/api/v1/vulnerability-exposures/{vuln_id}/assets GET not-yet
 /api/v1/web-endpoint-events GET not-yet
 /api/v1/web-endpoints GET not-yet
 /api/v1/web-endpoints/stats GET not-yet

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	"github.com/openctemio/openctem/server/internal/app/module"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -59,6 +60,7 @@ func (h *MCPHandler) buildFigureTool() mcpTool {
 		InputSchema: json.RawMessage(`{"type":"object","properties":{` +
 			`"sections":{"type":"array","items":{"type":"string","enum":` + string(names) + `},"description":"default summary"},` +
 			`"days":{"type":"integer","minimum":1,"maximum":365,"description":"last days (default 30)"}}}`),
+		Class:        aipolicy.ClassInternal,
 		RequiredPerm: string(permission.DashboardRead),
 		Found:        true,
 		Find: []string{"figures", "report", "executive summary", "mttr", "sla", "trend", "risk score", "this month", "data quality",
@@ -73,11 +75,13 @@ type noFigures struct {
 	Reason    string `json:"reason"`
 }
 
+type figureArgs struct {
+	Sections []string `json:"sections"`
+	Days     int      `json:"days"`
+}
+
 func (h *MCPHandler) toolProgramFigures(ctx context.Context, tenantID string, raw json.RawMessage) (any, error) {
-	var a struct {
-		Sections []string `json:"sections"`
-		Days     int      `json:"days"`
-	}
+	var a figureArgs
 	if err := parseToolArgs(raw, &a); err != nil {
 		return nil, err
 	}

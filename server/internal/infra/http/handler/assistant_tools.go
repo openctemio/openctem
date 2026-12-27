@@ -87,7 +87,6 @@ var sessionToolClasses = map[string]aipolicy.Class{
 	"list_scans":               aipolicy.ClassInternal,
 	"list_sensors":             aipolicy.ClassInternal,
 	"scope_summary":            aipolicy.ClassInternal,
-	"get_vulnerability":        aipolicy.ClassPublic,
 	"get_guide":                aipolicy.ClassPublic,
 	"about_connection":         aipolicy.ClassInternal,
 }

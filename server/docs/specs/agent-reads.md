@@ -27,16 +27,21 @@ A person asks their AI application "does this CVE touch us", "what is new that t
 - **R4. Threats.** `list_threats` and `get_threat` give the emerging threats with their state, score, recommended action and affected assets.
 - **R5. Threat intelligence.** `list_indicators` gives the indicators and where they matched; `list_threat_actors` the known groups.
 - **R6. Knowledge.** `search_knowledge` returns approved passages with folder, file and date, from folders of the whole organization
-  or of the person's own teams. Folders marked restricted are never sent, whoever asks.
+  or of the person's own teams: text the page shows to the same right. Folders marked restricted are never sent, whoever asks.
 - **R7. Figures.** `get_program_figures` gives the figures of the insight pages. Every answer says when it was calculated, for which
   days, and whether it covers the organization or what the person may see. A figure that was not measured is `null`, never 0.
+  The riskiest findings of the summary are not sent: `list_findings` has them.
 - **R8. The internal AI's answer.** `get_ai_answer` gives the verdict, severity, state and dates for one finding, `list_ai_questions`
   what the person asked. The AI's own words can repeat evidence, so they come only where details of the finding may be sent.
 - **R9. Leaked accounts.** `list_leaked_accounts` gives account names with counts, states and dates. Never a password, never where it
   leaked, never a type of secret. It needs `findings:credentials:read` and its own module.
-- **R10. No people.** Names, addresses and notes of the organization's people are not sent. An account name in R9 is the one exception.
-- **R11. Bounded.** A list has pages. A list inside an answer has at most 25 rows, its total and `truncated`.
+- **R10. No people.** Names, addresses and notes of the organization's people are not sent, also not the owner of an affected asset.
+  An account name in R9 is the one exception.
+- **R11. Bounded.** A list has pages. A list inside an answer has at most 25 rows, its total and `truncated`. A trend
+  keeps its first and last day and days spread between them.
 - **R12. Read only.** None of these tools changes anything.
+- **R13. Our own assistant.** It has the same tools, with the same limits. `get_vulnerability` is one tool for both. Leaked accounts
+  count as restricted data for its model, everything else as internal.
 
 ## Acceptance scenarios
 

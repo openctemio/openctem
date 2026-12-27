@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	kdom "github.com/openctemio/openctem/server/pkg/domain/aiknowledge"
 	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
@@ -28,19 +29,22 @@ func (h *MCPHandler) buildKnowledgeTool() mcpTool {
 			"date. Ask with a few words, not a sentence." + mcpUntrustedHint,
 		InputSchema: json.RawMessage(`{"type":"object","properties":{` +
 			`"query":{"type":"string","minLength":1,"maxLength":200}},"required":["query"]}`),
+		Class:        aipolicy.ClassInternal,
 		RequiredPerm: string(permission.AIKnowledgeRead),
 		Module:       moduledom.ModuleAITriage,
 		Found:        true,
-		Find: []string{"knowledge", "policy", "procedure", "runbook", "how do we", "standard",
+		Find: []string{"knowledge", "policy", "procedure", "runbook", "how do we patch", "how is it done here", "standard",
 			"tri thức", "kiến thức", "quy định", "quy trình", "hướng dẫn nội bộ"},
 		call: h.toolSearchKnowledge,
 	}
 }
 
+type knowledgeArgs struct {
+	Query string `json:"query"`
+}
+
 func (h *MCPHandler) toolSearchKnowledge(ctx context.Context, tenantID string, raw json.RawMessage) (any, error) {
-	var a struct {
-		Query string `json:"query"`
-	}
+	var a knowledgeArgs
 	if err := parseToolArgs(raw, &a); err != nil {
 		return nil, err
 	}

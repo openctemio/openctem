@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	"github.com/openctemio/openctem/server/internal/app/aitriage"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	aitriagedom "github.com/openctemio/openctem/server/pkg/domain/aitriage"
@@ -30,6 +31,7 @@ func (h *MCPHandler) buildAIAnswerTools() []mcpTool {
 				"the question stands. It is an opinion, not a decision. Its reasons come only where the details of the finding may be sent." + mcpUntrustedHint,
 			InputSchema: json.RawMessage(`{"type":"object","properties":{` +
 				`"finding_id":{"type":"string","format":"uuid","description":"finding UUID"}},"required":["finding_id"]}`),
+			Class:        aipolicy.ClassInternal,
 			RequiredPerm: string(permission.FindingsRead),
 			Module:       moduledom.ModuleAITriage,
 			Found:        true,
@@ -45,10 +47,11 @@ func (h *MCPHandler) buildAIAnswerTools() []mcpTool {
 				`"group":{"type":"string","enum":["needs_look","working","finished"]},` +
 				`"search":{"type":"string","maxLength":100,"description":"part of the finding's title"},` +
 				`"page":{"type":"integer","minimum":1},"limit":{"type":"integer","minimum":1,"maximum":25,"description":"rows per page (default 25)"}}}`),
+			Class:        aipolicy.ClassInternal,
 			RequiredPerm: string(permission.FindingsRead),
 			Module:       moduledom.ModuleAITriage,
 			Found:        true,
-			Find:         []string{"my ai questions", "ai work", "asked the ai", "câu hỏi cho ai", "việc ai đang làm", "đã hỏi ai"},
+			Find:         []string{"my ai questions", "ai work", "asked the ai", "what did i ask the ai", "câu hỏi cho ai", "việc ai đang làm", "đã hỏi ai"},
 			call:         h.toolListAIQuestions,
 		},
 	}
@@ -182,13 +185,15 @@ type mcpAIQuestion struct {
 	ConsoleURL        string        `json:"console_url,omitempty"`
 }
 
+type aiQuestionArgs struct {
+	Group  string `json:"group"`
+	Search string `json:"search"`
+	Page   int    `json:"page"`
+	Limit  int    `json:"limit"`
+}
+
 func (h *MCPHandler) toolListAIQuestions(ctx context.Context, tenantID string, raw json.RawMessage) (any, error) {
-	var a struct {
-		Group  string `json:"group"`
-		Search string `json:"search"`
-		Page   int    `json:"page"`
-		Limit  int    `json:"limit"`
-	}
+	var a aiQuestionArgs
 	if err := parseToolArgs(raw, &a); err != nil {
 		return nil, err
 	}

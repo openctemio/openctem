@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	"github.com/openctemio/openctem/server/pkg/domain/advisory"
 	"github.com/openctemio/openctem/server/pkg/domain/ioc"
 	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
@@ -52,6 +53,7 @@ func (h *MCPHandler) buildThreatTools() []mcpTool {
 				`"kev":{"type":"boolean","description":"true: only known exploited"},` +
 				`"search":{"type":"string","maxLength":100,"description":"CVE id or title"},` +
 				mcpPagingSchema + `}}`),
+			Class:        aipolicy.ClassInternal,
 			RequiredPerm: string(permission.VulnerabilitiesRead),
 			Module:       moduledom.ModuleThreatIntel,
 			Found:        true,
@@ -65,6 +67,7 @@ func (h *MCPHandler) buildThreatTools() []mcpTool {
 				"For its findings call list_findings with the CVE." + mcpUntrustedHint,
 			InputSchema: json.RawMessage(`{"type":"object","properties":{` +
 				`"threat_id":{"type":"string","format":"uuid","description":"id from list_threats"}},"required":["threat_id"]}`),
+			Class:        aipolicy.ClassInternal,
 			RequiredPerm: string(permission.VulnerabilitiesRead),
 			Module:       moduledom.ModuleThreatIntel,
 			Found:        true,
@@ -74,18 +77,20 @@ func (h *MCPHandler) buildThreatTools() []mcpTool {
 	}
 }
 
+type threatListArgs struct {
+	View     string `json:"view"`
+	State    string `json:"state"`
+	Level    string `json:"level"`
+	Tier     string `json:"tier"`
+	Internet bool   `json:"internet_facing"`
+	KEV      bool   `json:"kev"`
+	Search   string `json:"search"`
+	Page     int    `json:"page"`
+	Limit    int    `json:"limit"`
+}
+
 func (h *MCPHandler) toolListThreats(ctx context.Context, tenantID string, raw json.RawMessage) (any, error) {
-	var a struct {
-		View     string `json:"view"`
-		State    string `json:"state"`
-		Level    string `json:"level"`
-		Tier     string `json:"tier"`
-		Internet bool   `json:"internet_facing"`
-		KEV      bool   `json:"kev"`
-		Search   string `json:"search"`
-		Page     int    `json:"page"`
-		Limit    int    `json:"limit"`
-	}
+	var a threatListArgs
 	if err := parseToolArgs(raw, &a); err != nil {
 		return nil, err
 	}
@@ -215,6 +220,7 @@ func (h *MCPHandler) buildIndicatorTool() mcpTool {
 			`"matches":{"type":"boolean","description":"true: where indicators were seen, for all indicators"},` +
 			`"indicator_id":{"type":"string","format":"uuid","description":"only the matches of this indicator"},` +
 			`"page":{"type":"integer","minimum":1},"limit":{"type":"integer","minimum":1,"maximum":25,"description":"rows per page (default 25)"}}}`),
+		Class:        aipolicy.ClassInternal,
 		RequiredPerm: string(permission.ThreatIntelRead),
 		Module:       moduledom.ModuleIOCs,
 		Found:        true,
@@ -245,13 +251,15 @@ type mcpIndicatorMatch struct {
 	ConsoleURL  string `json:"console_url,omitempty"`
 }
 
+type indicatorArgs struct {
+	Matches     bool   `json:"matches"`
+	IndicatorID string `json:"indicator_id"`
+	Page        int    `json:"page"`
+	Limit       int    `json:"limit"`
+}
+
 func (h *MCPHandler) toolListIndicators(ctx context.Context, tenantID string, raw json.RawMessage) (any, error) {
-	var a struct {
-		Matches     bool   `json:"matches"`
-		IndicatorID string `json:"indicator_id"`
-		Page        int    `json:"page"`
-		Limit       int    `json:"limit"`
-	}
+	var a indicatorArgs
 	if err := parseToolArgs(raw, &a); err != nil {
 		return nil, err
 	}
@@ -353,6 +361,7 @@ func (h *MCPHandler) buildActorTool() mcpTool {
 		InputSchema: json.RawMessage(`{"type":"object","properties":{` +
 			`"type":{"type":"string","enum":["apt","cybercrime","hacktivist","insider","nation_state","unknown"]},` +
 			`"search":{"type":"string","maxLength":100},` + mcpPagingSchema + `}}`),
+		Class:        aipolicy.ClassInternal,
 		RequiredPerm: string(permission.ThreatIntelRead),
 		Module:       moduledom.ModuleThreatIntel,
 		Found:        true,
@@ -361,13 +370,15 @@ func (h *MCPHandler) buildActorTool() mcpTool {
 	}
 }
 
+type actorArgs struct {
+	Type   string `json:"type"`
+	Search string `json:"search"`
+	Page   int    `json:"page"`
+	Limit  int    `json:"limit"`
+}
+
 func (h *MCPHandler) toolListThreatActors(ctx context.Context, tenantID string, raw json.RawMessage) (any, error) {
-	var a struct {
-		Type   string `json:"type"`
-		Search string `json:"search"`
-		Page   int    `json:"page"`
-		Limit  int    `json:"limit"`
-	}
+	var a actorArgs
 	if err := parseToolArgs(raw, &a); err != nil {
 		return nil, err
 	}

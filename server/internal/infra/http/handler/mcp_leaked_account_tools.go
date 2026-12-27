@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	"github.com/openctemio/openctem/server/internal/app/integration"
 	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
@@ -38,6 +39,7 @@ func (h *MCPHandler) buildLeakedAccountTool() mcpTool {
 		InputSchema: json.RawMessage(`{"type":"object","properties":{` +
 			`"state":{"type":"string","enum":["active","in_progress","resolved","accepted","false_positive"],"description":"only leaks in this state (default all)"},` +
 			`"search":{"type":"string","maxLength":100,"description":"part of the account name"},` + mcpPagingSchema + `}}`),
+		Class:        aipolicy.ClassRestricted,
 		RequiredPerm: string(permission.CredentialsRead),
 		Module:       moduledom.ModuleCredentials,
 		Found:        true,
@@ -47,13 +49,15 @@ func (h *MCPHandler) buildLeakedAccountTool() mcpTool {
 	}
 }
 
+type leakedAccountArgs struct {
+	State  string `json:"state"`
+	Search string `json:"search"`
+	Page   int    `json:"page"`
+	Limit  int    `json:"limit"`
+}
+
 func (h *MCPHandler) toolListLeakedAccounts(ctx context.Context, tenantID string, raw json.RawMessage) (any, error) {
-	var a struct {
-		State  string `json:"state"`
-		Search string `json:"search"`
-		Page   int    `json:"page"`
-		Limit  int    `json:"limit"`
-	}
+	var a leakedAccountArgs
 	if err := parseToolArgs(raw, &a); err != nil {
 		return nil, err
 	}

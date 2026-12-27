@@ -12,7 +12,8 @@ import (
 )
 
 var mcpSweepReads = []string{"findings:read", "findings:vulnerabilities:read", "assets:read", "attack_surface:paths:read", "attack_surface:scope:read",
-	"compliance:frameworks:read", "findings:remediation:read", "pentest:findings:read", "pentest:campaigns:read", "pentest:retests:read", "pentest:templates:read"}
+	"compliance:frameworks:read", "findings:remediation:read", "pentest:findings:read", "pentest:campaigns:read", "pentest:retests:read", "pentest:templates:read",
+	"threat_intel:read", "ai_knowledge:read", "dashboard:read", "findings:credentials:read"}
 
 func TestMCP_NoToolShowsWhatTheCallerMayNotSee(t *testing.T) {
 	r := newMCPPermRig(t)
@@ -155,6 +156,8 @@ func TestMCP_NoToolShowsWhatTheCallerMayNotSee(t *testing.T) {
 	requests := []string{request(r.findingIn), request(r.findingOut)}
 	secret["task on a finding out of scope"], secret["title of that task"] = tasks[1], "unseen-task-sweep"
 	secret["request on a finding out of scope"], secret["words of a request"] = requests[1], "words of a sweep request"
+	threats := []string{r.seedThreat(r.tenantA, r.cve, r.assetIn), r.seedThreat(r.tenantA, "CVE-2099-71236", r.assetOut)}
+	secret["threat to an asset out of scope"], secret["vulnerability of that threat"] = threats[1], "CVE-2099-71236"
 	sweep := func(t *testing.T, who string) {
 		check := func(what, asked, out string) {
 			for k, v := range secret {
@@ -199,6 +202,9 @@ func TestMCP_NoToolShowsWhatTheCallerMayNotSee(t *testing.T) {
 			}
 			for _, id := range tasks {
 				ask(id, map[string]any{"task_id": id})
+			}
+			for _, id := range threats {
+				ask(id, map[string]any{"threat_id": id})
 			}
 			if tl.Name == "get_status" {
 				for _, id := range requests {

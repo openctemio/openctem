@@ -75,6 +75,9 @@ the named tool before any check, so permission, confirmation and audit entry are
 tool's own ([agent-tools.md](../specs/agent-tools.md)). `mcp_tool_words.go` says
 which of the older tools are listed; a newer one says it in `mcpTool.Found`.
 
+Vulnerabilities, threats, knowledge, figures, AI answers and leaked accounts have
+their own page: [what the read tools send](mcp-tools/reads.md).
+
 | Tool | Permission | Returns |
 |---|---|---|
 | `list_findings` | `findings:read` | the findings list (GET /findings) as the caller: `severity`, `status`, `state`, `source`, `search`, `asset_id`, `cve`, `kev`, `min_epss`, `priority_class`, `sla_status`, `assignee` (`me` or a user id), `created_after/before`, `updated_after/before`, `out_of_scope` (`exclude` by default, `only`, `include`), `sort`, paged; parsed by the list's own parser (unknown values refused); `status_note`. For a connected application the page's default filters apply where nothing was set, and `left_out` counts the rest (not for keys, nor with `updated_after`) |
