@@ -137,6 +137,7 @@ func findingAnswer(t *testing.T, f *vulnerability.Finding, kind assetdom.AssetTy
 	}
 	h := newTestMCP(&fakeFindingReader{finding: f})
 	h.assets = inventory
+	h.priority = dirtyExplainer{}
 	args, err := json.Marshal(map[string]any{"finding_id": f.ID().String(), "include": include})
 	if err != nil {
 		t.Fatal(err)
