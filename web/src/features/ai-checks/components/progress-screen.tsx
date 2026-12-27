@@ -64,7 +64,11 @@ function Moving({ check }: { check: AICheck }) {
               >
                 {toDisplayText(f.title, 160)}
               </Link>
-              <RelativeTime date={f.since} past className="text-muted-foreground shrink-0 text-xs" />
+              <RelativeTime
+                date={f.since}
+                past
+                className="text-muted-foreground shrink-0 text-xs"
+              />
             </li>
           ))}
         </ul>

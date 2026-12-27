@@ -15,7 +15,9 @@ vi.mock('@/hooks/use-websocket', () => ({ useTriageChannel: () => ({ isSubscribe
 vi.mock('../../hooks/use-finding-in-check', () => ({ useFindingInCheck: () => inCheck }))
 vi.mock('@/lib/api/client', () => ({ del: (...a: unknown[]) => del(...a) }))
 vi.mock('@/context/permission-provider', () => ({
-  usePermissionsSafe: () => ({ hasPermission: (p: string) => mayOpenWork || p !== 'ai_triage:read' }),
+  usePermissionsSafe: () => ({
+    hasPermission: (p: string) => mayOpenWork || p !== 'ai_triage:read',
+  }),
 }))
 
 const { FindingAiJob } = await import('../finding-ai-job')
