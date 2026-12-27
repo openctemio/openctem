@@ -53,6 +53,14 @@ for (const { path, tag } of ROUTES) {
         await page.goto(path)
         await page.waitForLoadState('networkidle')
         const table = page.locator('main table').first()
+        // The rows may come after the network is quiet. A page that shows
+        // neither rows nor its empty state fails here.
+        await expect(
+          table
+            .locator('tr[data-row-id]')
+            .or(page.locator('main [data-slot="empty-state"]'))
+            .first()
+        ).toBeVisible({ timeout: 30_000 })
         needsSeeded(await table.isVisible(), `a table on ${path}`)
 
         const r = await headerAfterScroll(page)

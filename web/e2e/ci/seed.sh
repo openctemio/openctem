@@ -723,6 +723,23 @@ call POST /api/v1/groups '{"name":"E2E team","slug":"e2e-team","group_type":"tea
 call POST /api/v1/assignment-rules "{\"name\":\"E2E assignment rule\",\"priority\":1,\"conditions\":{\"asset_tags\":[\"e2e-no-such-tag\"]},\"target_group_id\":\"$(jq -r .id <<<"$BODY")\"}"
 call POST /api/v1/auth/logout '{}'
 
+log "one bounty program and one authorization letter"
+# Their lists hold a row, so news can arrive on them (news-holds-still). The
+# program is ended and the letter names no target: neither opens anything.
+owner_session 5
+printf '%%PDF-1.4\n%%%%EOF\n' >"$WORK/letter.pdf"
+code=$(curl -sS -o "$WORK/body" -w '%{http_code}' -X POST "$API/api/v1/scope/letters" -b "$JAR" -c "$JAR" \
+  -H "Authorization: Bearer $ACCESS_TOKEN" -H "X-CSRF-Token: $(awk '$6=="csrf_token"{v=$7} END{print v}' "$JAR")" \
+  -F "file=@$WORK/letter.pdf" -F 'title=E2E authorization letter' -F 'issuer=Example' \
+  -F "valid_from=$(date -u +%F)" -F "valid_until=$(date -u -d '+90 days' +%F)")
+[[ "$code" =~ ^2 ]] || { log "letter -> $code: $(head -c 300 "$WORK/body")"; exit 1; }
+call POST /api/v1/auth/logout '{}'
+docker run --rm -i --network "$NETWORK" -e PGCONNECT_TIMEOUT=10 "${PSQL_IMAGE:-postgres:17-alpine}" \
+  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -qtA -v tid="$TENANT_ID" >/dev/null <<'SQL'
+INSERT INTO bounty_programs (tenant_id, name, program_url, terms_sha256, visibility, status)
+VALUES (:'tid'::uuid, 'E2E bounty program', 'https://example.com/program', repeat('a', 64), 'public', 'ended');
+SQL
+
 log "more rows than one page on every list"
 # The page-2 checks (35, 35b, 62, 62b) and the sticky table header (59) need
 # more than the 25 rows of one page; nothing else reads these. Last block, and
