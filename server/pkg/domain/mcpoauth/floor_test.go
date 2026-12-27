@@ -28,7 +28,7 @@ func TestNeverOverMCP(t *testing.T) {
 		permission.ServiceAccountsManage, permission.IntegrationsManage, permission.APIKeysWrite, permission.SensorsPair,
 		permission.ScopeApprove, permission.ScopeDelete, permission.FindingsApprove, permission.ScansApprove,
 		permission.CredentialsReveal, permission.EvidenceReveal, permission.SuppressionsWrite, permission.ScanProfilesWrite,
-		permission.SecretStoreRead, permission.AuditRead, "a:permission_nobody_placed",
+		permission.SecretStoreRead, permission.AuditRead, permission.AITriageTrigger, "a:permission_nobody_placed",
 	} {
 		if !NeverOverMCP(string(p)) {
 			t.Errorf("%s may be carried", p)

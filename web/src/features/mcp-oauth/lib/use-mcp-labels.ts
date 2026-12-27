@@ -139,7 +139,7 @@ export function useMcpLabels() {
         case MCP_WRITE_SCOPE:
           return t(
             'mcp.scope.write.title',
-            'Work for you: whatever you may change yourself. Deleting, scanning, sending data out and changing many at once always wait for you'
+            "Work for you: the changes you may make yourself, apart from administration, approvals and starting your organization's AI. Deleting, scanning, sending data out and changing many at once always wait for you"
           )
         case MCP_PENTEST_DRAFT_SCOPE:
           return t(

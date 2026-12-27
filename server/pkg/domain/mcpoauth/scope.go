@@ -127,7 +127,7 @@ var catalog = map[Scope]scopeInfo{ //nolint:gochecknoglobals // fixed scope tabl
 	},
 	ScopeWrite: {
 		perms: carried(false),
-		title: "Work for you: whatever you may change yourself. Deleting, scanning, sending data out and changing many at once always wait for you",
+		title: "Work for you: the changes you may make yourself, apart from administration, approvals and starting your organization's AI. Deleting, scanning, sending data out and changing many at once always wait for you",
 		write: true,
 	},
 	ScopeScopeRead: {
