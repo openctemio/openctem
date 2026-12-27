@@ -7,26 +7,52 @@
  */
 
 import { useState } from 'react'
+import { Clock, Loader2, PauseCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import Link from '@/components/link'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
 import { usePermissionsSafe } from '@/context/permission-provider'
 import { Permission } from '@/lib/permissions/constants'
 import { del } from '@/lib/api/client'
-import { cn } from '@/lib/utils'
+import { RelativeTime } from '@/features/shared/components/relative-time'
 import { useFindingInCheck } from '../hooks/use-finding-in-check'
 import { isOpenRun, useLiveTriage } from '../hooks/use-live-triage'
 import { AiJobState } from './ai-job-state'
 
-/** The stops of a large work, in the words of one finding's job. */
-const WAIT_REASON: Record<string, string> = {
-  person: 'paused',
-  budget: 'budget_exhausted',
-  limit: 'budget_exhausted',
-  provider: 'provider_away',
-  model_away: 'provider_away',
+type Said = { title: string; text: string }
+
+/** A large work on one finding: who waits, and whether somebody has to act. */
+const IN_WORK: Record<string, Said> = {
+  waiting: { title: 'AI is waiting its turn', text: 'Nothing to do. It is asked by itself.' },
+  working: { title: 'AI is looking at this finding', text: 'Nothing to do.' },
+  model_away: {
+    title: 'AI is waiting: the model does not answer',
+    text: 'Nothing to do. It goes on by itself when the model answers again.',
+  },
+  provider: {
+    title: 'AI is waiting: the AI provider refuses requests',
+    text: 'An administrator has to correct the AI settings. Administrators have been told.',
+  },
+  budget: {
+    title: 'AI is waiting: the monthly AI limit is used up',
+    text: 'Nothing to do. It goes on next month, or sooner when the platform administrator raises the limit.',
+  },
+  limit: {
+    title: 'AI has stopped: the work reached its cost limit',
+    text: 'Somebody has to raise the limit of the work, or end it.',
+  },
+  person: {
+    title: 'AI is paused: a person paused the work',
+    text: 'Somebody has to continue the work.',
+  },
+  stopped: {
+    title: 'AI has stopped: the work needs a person',
+    text: 'Somebody has to open the work and decide how it goes on.',
+  },
 }
+const ICONS = { waiting: Clock, working: Loader2, on_hold: PauseCircle }
 
 export function FindingAiJob({ findingId, className }: { findingId: string; className?: string }) {
   const { t } = useTranslation()
@@ -36,23 +62,33 @@ export function FindingAiJob({ findingId, className }: { findingId: string; clas
   const [busy, setBusy] = useState(false)
 
   if (!data || !isOpenRun(data.status)) {
-    if (!inCheck?.state) return null
+    const state = inCheck?.state
+    if (!inCheck || !state) return null
+    // A reason without words of its own is a stop somebody has to look at.
+    const key =
+      state !== 'on_hold'
+        ? state
+        : inCheck.reason && Object.hasOwn(IN_WORK, inCheck.reason)
+          ? inCheck.reason
+          : 'stopped'
+    const Icon = ICONS[state]
     return (
-      <AiJobState
-        state={inCheck.state}
-        waitReason={inCheck.reason ? WAIT_REASON[inCheck.reason] : undefined}
-        since={inCheck.since}
-        className={cn('rounded-md bg-muted/50 p-3', className)}
-      >
-        <div className="text-muted-foreground flex flex-wrap items-center gap-3">
-          <span>{t('findings.aiTriage.job.inWork', 'Part of a large AI work.')}</span>
-          {inCheck.check_id && hasPermission(Permission.AITriageRead) && (
-            <Link href={`/ai-work/${encodeURIComponent(inCheck.check_id)}`} className="underline">
-              {t('findings.aiTriage.job.openWork', 'Open the work')}
-            </Link>
-          )}
-        </div>
-      </AiJobState>
+      <Alert className={className} data-testid="ai-job-state">
+        <Icon aria-hidden />
+        <AlertTitle>{t(`findings.aiTriage.job.work.${key}.title`, IN_WORK[key].title)}</AlertTitle>
+        <AlertDescription>
+          <p>{t(`findings.aiTriage.job.work.${key}.text`, IN_WORK[key].text)}</p>
+          <p className="text-muted-foreground flex flex-wrap items-center gap-x-3">
+            <span>{t('findings.aiTriage.job.inWork', 'Part of a large AI work.')}</span>
+            {inCheck.since && <RelativeTime date={inCheck.since} past />}
+            {inCheck.check_id && hasPermission(Permission.AITriageRead) && (
+              <Link href={`/ai-work/${encodeURIComponent(inCheck.check_id)}`} className="underline">
+                {t('findings.aiTriage.job.openWork', 'Open the work')}
+              </Link>
+            )}
+          </p>
+        </AlertDescription>
+      </Alert>
     )
   }
   const waiting = data.waiting
@@ -78,24 +114,27 @@ export function FindingAiJob({ findingId, className }: { findingId: string; clas
   }
 
   return (
-    <AiJobState
-      state={state}
-      waitReason={waiting?.reason}
-      ahead={waiting?.ahead}
-      aboutSeconds={waiting?.aboutSeconds}
-      since={data.createdAt}
-      className={cn('rounded-md bg-muted/50 p-3', className)}
-    >
-      <div className="flex flex-wrap items-center gap-3">
-        <span className="text-muted-foreground">
-          {t('findings.aiTriage.job.canLeave', 'You can leave this page.')}
-        </span>
-        {mayTakeBack && (
-          <Button type="button" size="sm" variant="outline" disabled={busy} onClick={takeBack}>
-            {t('findings.aiTriage.job.takeBack', 'Take back')}
-          </Button>
-        )}
-      </div>
-    </AiJobState>
+    <Alert className={className}>
+      <AlertDescription>
+        <AiJobState
+          state={state}
+          waitReason={waiting?.reason}
+          ahead={waiting?.ahead}
+          aboutSeconds={waiting?.aboutSeconds}
+          since={data.createdAt}
+        >
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-muted-foreground">
+              {t('findings.aiTriage.job.canLeave', 'You can leave this page.')}
+            </span>
+            {mayTakeBack && (
+              <Button type="button" size="sm" variant="outline" disabled={busy} onClick={takeBack}>
+                {t('findings.aiTriage.job.takeBack', 'Take back')}
+              </Button>
+            )}
+          </div>
+        </AiJobState>
+      </AlertDescription>
+    </Alert>
   )
 }

@@ -36,10 +36,35 @@ describe('ProgressScreen while it works', () => {
         })}
       />
     )
-    const list = screen.getByRole('list', { name: 'Being asked now' })
+    // The list says what it is: these are asked, none of them is answered.
+    const list = screen.getByRole('list', { name: 'Being asked, no answer yet' })
+    expect(screen.getByText('Being asked, no answer yet')).toBeVisible()
     expect(within(list).getByRole('link', { name: 'Weak cipher' })).toHaveAttribute(
       'href',
       '/findings/f1'
+    )
+  })
+
+  it('gives the time left directly under the bar, before the tokens and the speed', () => {
+    render(
+      <ProgressScreen
+        check={aiCheck({ per_minute: 20, time: { seconds_left: 7_200, basis: 'last_hour' } })}
+      />
+    )
+    const time = screen.getByTestId('ai-check-time')
+    expect(screen.getByRole('meter').compareDocumentPosition(time)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING
+    )
+    expect(time.compareDocumentPosition(screen.getByText(/Tokens used/))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING
+    )
+  })
+
+  it('keeps a figure and its small line together, the button after them', () => {
+    render(<ProgressScreen check={aiCheck()} />)
+    const detail = screen.getByText(/likely false positive/)
+    expect(detail.compareDocumentPosition(screen.getByRole('link', { name: 'Look at them' }))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING
     )
   })
 
@@ -50,14 +75,19 @@ describe('ProgressScreen while it works', () => {
 })
 
 describe('a work outside its hours', () => {
-  it('says that it waits and when it goes on by itself', () => {
-    const check = aiCheck({ hours_open_at: new Date(Date.now() + 3_600_000).toISOString() })
+  it('says once that it goes on by itself, at the hour and in the zone it was set in', () => {
+    const check = aiCheck({
+      hours: { from: '19:00', to: '07:00', zone: 'Asia/Ho_Chi_Minh' },
+      hours_open_at: new Date(Date.now() + 3_600_000).toISOString(),
+    })
     const notice = checkNotice(check)
     expect(notice).toMatchObject({ reason: 'outside_hours', waits: true, action: null })
     render(<CheckNoticeBand notice={notice!} />)
     expect(screen.getByText('Waiting: outside its hours')).toBeVisible()
-    expect(screen.getByText(/It goes on by itself at/)).toBeVisible()
-    expect(screen.queryByText(/Next try/)).toBeNull()
+    expect(
+      screen.getByText('Nothing to do. It goes on by itself at 19:00, Indochina Time.')
+    ).toBeVisible()
+    expect(screen.queryByText(/asks again|Next try/)).toBeNull()
   })
 
   it('gives way to a stop', () => {

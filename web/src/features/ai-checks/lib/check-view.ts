@@ -36,6 +36,8 @@ export interface CheckNotice {
   waits: boolean
   /** When it asks the model again; null: not known, or it does not ask again. */
   next: string | null
+  /** Outside its hours: when they begin, in the zone they were set in. */
+  opens?: { from: string; zone: string }
   /** It asks the model again from time to time: a person may pause that, or ask now. */
   retries: boolean
   action: NoticeAction | null
@@ -90,6 +92,7 @@ export function checkNotice(check: AICheck): CheckNotice | null {
       since: null,
       waits: true,
       next: check.hours_open_at,
+      opens: check.hours && { from: check.hours.from, zone: check.hours.zone },
       retries: false,
       action: null,
     }

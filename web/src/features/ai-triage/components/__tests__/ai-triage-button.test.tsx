@@ -15,6 +15,7 @@ globalThis.ResizeObserver ??= class {
 } as unknown as typeof ResizeObserver
 
 let hasModule = true
+let inCheck: Record<string, unknown> | undefined
 let result: Record<string, unknown> | null = null
 let config: Partial<AIConfig> | undefined
 let perms: string[] = []
@@ -38,6 +39,7 @@ vi.mock('sonner', () => ({
 vi.mock('@/features/integrations/api/use-tenant-modules', () => ({
   useHasModule: () => ({ hasModule, isLoading: false }),
 }))
+vi.mock('../../hooks/use-finding-in-check', () => ({ useFindingInCheck: () => inCheck }))
 vi.mock('@/hooks/use-websocket', () => ({
   useTriageChannel: (_id: string, options?: { onData?: (e: unknown) => void }) => {
     onData = options?.onData
@@ -61,10 +63,36 @@ describe('AITriageButton', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     hasModule = true
+    inCheck = undefined
     result = null
     perms = ['ai_triage:read', 'ai_triage:trigger']
     config = { isEnabled: true }
     connected = false
+  })
+
+  // A press on a finding that a large work is still to ask would be a second
+  // paid question.
+  it('leads to the large work the finding is in instead of asking again', () => {
+    inCheck = { at_it: false, state: 'waiting', check_id: 'c1' }
+    render(<AITriageButton findingId="f1" />)
+    expect(screen.getByRole('link', { name: 'Open the AI work' })).toHaveAttribute(
+      'href',
+      '/ai-work/c1'
+    )
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+
+  it.each([
+    ['the work is not readable', ['ai_triage:read', 'ai_triage:trigger'], undefined],
+    ['without ai_triage:read', ['ai_triage:trigger'], 'c1'],
+  ])('says why it does not ask, without a link (%s)', async (_n, granted, check_id) => {
+    perms = granted
+    inCheck = { at_it: false, state: 'on_hold', reason: 'model_away', check_id }
+    render(<AITriageButton findingId="f1" />)
+    const button = screen.getByRole('button', { name: 'AI already has it' })
+    expect(button).toBeDisabled()
+    expect(screen.queryByRole('link')).toBeNull()
+    expect(trigger).not.toHaveBeenCalled()
   })
 
   it('renders nothing when the module is off', () => {

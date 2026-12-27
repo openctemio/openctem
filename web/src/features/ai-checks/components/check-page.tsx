@@ -2,13 +2,14 @@
 
 /** One piece of work given to the AI: the screen its state asks for. */
 import { useState } from 'react'
-import { CircleStop, Pause, Play } from 'lucide-react'
+import { CircleStop, MoreHorizontal } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Main } from '@/components/layout'
 import { useBreadcrumbTitle } from '@/components/layout/breadcrumb-title'
 import Link from '@/components/link'
+import { ActionMenu } from '@/components/ui/action-menu'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
@@ -28,6 +29,7 @@ import {
 } from '../api/use-ai-checks'
 import { useVisit } from '../api/use-visit'
 import { checkNotice, checkScreen, type NoticeAction } from '../lib/check-view'
+import { zoneName } from '../lib/zone-name'
 import type { AICheck, CheckLevel } from '../types'
 import { CheckNoticeBand } from './check-notice-band'
 import { FirstPart } from './first-part'
@@ -148,6 +150,8 @@ export function AICheckPage({ id }: { id: string }) {
   }
   // Slow leads to the finished work, which the page's own button does already.
   const lead = notice?.action && notice.action !== 'review' ? main[notice.action] : null
+  const canPause = actions.includes('suspend') && (!check.held || notice?.retries)
+  const canAskAgain = actions.includes('reactivate') && Boolean(lead?.href || notice?.retries)
 
   return (
     <Main>
@@ -162,53 +166,77 @@ export function AICheckPage({ id }: { id: string }) {
             check.model &&
               t('aiWork.check.model', 'Model: {name}.', { name: toDisplayText(check.model, 80) }),
             check.hours &&
-              t('aiWork.check.hours', 'Works from {from} to {to}, {zone}.', { ...check.hours }),
+              t('aiWork.check.hours', 'Works from {from} to {to}, {zone}.', {
+                ...check.hours,
+                zone: zoneName(check.hours.zone),
+              }),
           ]
             .filter(Boolean)
             .join(' ')}
         >
+          {/* Ending cannot be undone: it waits behind "More actions", in words. */}
           {actions.includes('cancel') && (
-            <Button type="button" variant="ghost" disabled={busy} onClick={() => setEnding(true)}>
-              <CircleStop aria-hidden />
-              {t('aiWork.action.end', 'End the work')}
-            </Button>
-          )}
-          {actions.includes('suspend') && (!check.held || notice?.retries) && (
-            <Button
-              type="button"
-              variant="outline"
-              disabled={busy}
-              onClick={() => void act(() => sendCheckCommand(id, 'suspend'))}
-            >
-              <Pause aria-hidden />
-              {t('aiWork.action.pause', 'Pause')}
-            </Button>
-          )}
-          {(lead?.href || notice?.retries) && actions.includes('reactivate') && (
-            <Button
-              type="button"
-              variant="outline"
-              disabled={busy}
-              onClick={() => void act(() => sendCheckCommand(id, 'reactivate'))}
-            >
-              <Play aria-hidden />
-              {notice?.retries
-                ? t('aiWork.action.tryNow', 'Try now')
-                : t('aiWork.action.continue', 'Continue')}
-            </Button>
+            <ActionMenu
+              title={title}
+              label={t('common.actionMenu.more', 'More actions')}
+              items={[
+                {
+                  id: 'end',
+                  label: t('aiWork.action.end', 'End the work'),
+                  icon: CircleStop,
+                  destructive: true,
+                  onSelect: () => setEnding(true),
+                },
+              ]}
+              trigger={
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  disabled={busy}
+                  aria-label={t('common.actionMenu.more', 'More actions')}
+                >
+                  <MoreHorizontal aria-hidden />
+                </Button>
+              }
+            />
           )}
         </PageHeader>
         {notice && <CheckNoticeBand notice={notice} />}
-        {/* The next step, in words also on a phone, where header actions are icons. */}
-        {lead && (
-          <div>
-            {lead.href ? (
-              <Button asChild>
-                <Link href={lead.href}>{lead.label}</Link>
+        {/* What can be pressed now, in words: a header button shows only its
+            icon on a phone. */}
+        {(lead || canPause || canAskAgain) && (
+          <div className="flex flex-wrap gap-2">
+            {lead &&
+              (lead.href ? (
+                <Button asChild>
+                  <Link href={lead.href}>{lead.label}</Link>
+                </Button>
+              ) : (
+                <Button type="button" disabled={busy} onClick={lead.run}>
+                  {lead.label}
+                </Button>
+              ))}
+            {canPause && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={() => void act(() => sendCheckCommand(id, 'suspend'))}
+              >
+                {t('aiWork.action.pause', 'Pause')}
               </Button>
-            ) : (
-              <Button type="button" disabled={busy} onClick={lead.run}>
-                {lead.label}
+            )}
+            {canAskAgain && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={() => void act(() => sendCheckCommand(id, 'reactivate'))}
+              >
+                {notice?.retries
+                  ? t('aiWork.action.tryNow', 'Try now')
+                  : t('aiWork.action.continue', 'Continue')}
               </Button>
             )}
           </div>

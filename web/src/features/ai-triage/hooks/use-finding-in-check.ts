@@ -3,13 +3,13 @@
 /**
  * Where a large AI work stands with one finding
  * (GET /findings/{id}/ai-check, docs/specs/ai-check-findings.md). Asked again
- * every 30 seconds only while such a work is to ask about it. As the rest of the
- * AI on a finding's page, nothing is asked without ai_triage:read.
+ * every 30 seconds only while such a work is to ask about it.
  */
 import useSWR from 'swr'
 
 import { usePermissionsSafe } from '@/context/permission-provider'
 import { useCurrentTenantId } from '@/context/tenant-provider'
+import { useModuleEnabled } from '@/features/integrations/api/use-tenant-modules'
 import { get } from '@/lib/api/client'
 import { Permission } from '@/lib/permissions/constants'
 
@@ -28,7 +28,10 @@ const askAgain = (now?: FindingInCheck) => (now?.state ? 30_000 : 0)
 
 export function useFindingInCheck(findingId: string): FindingInCheck | undefined {
   const tenant = useCurrentTenantId()
-  const mayRead = usePermissionsSafe().hasPermission(Permission.AITriageRead)
+  // Whoever may read the finding sees that the AI is at it. Without the
+  // module the API refuses the read: no request then.
+  const moduleOn = useModuleEnabled('ai_triage')
+  const mayRead = usePermissionsSafe().hasPermission(Permission.FindingsRead) && moduleOn
   const { data } = useSWR<FindingInCheck>(
     tenant && mayRead ? `/api/v1/findings/${encodeURIComponent(findingId)}/ai-check` : null,
     (url: string) => get<FindingInCheck>(url),

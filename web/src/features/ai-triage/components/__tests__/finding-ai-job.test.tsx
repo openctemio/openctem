@@ -93,16 +93,45 @@ describe('FindingAiJob', () => {
   })
 
   it.each([
-    [{ state: 'waiting' }, 'Waiting its turn', ''],
-    [{ state: 'working' }, 'Working', ''],
-    [{ state: 'on_hold', reason: 'person' }, 'On hold', 'AI work is paused.'],
-    [{ state: 'on_hold', reason: 'budget' }, 'On hold', 'The tokens for this month are used up.'],
-    [{ state: 'on_hold', reason: 'model_away' }, 'On hold', 'The AI model does not answer.'],
-  ])('says where it stands inside a large work (%o)', (at, word, why) => {
+    [{ state: 'waiting' }, 'AI is waiting its turn', 'Nothing to do. It is asked by itself.'],
+    [{ state: 'working' }, 'AI is looking at this finding', 'Nothing to do.'],
+    [
+      { state: 'on_hold', reason: 'model_away' },
+      'AI is waiting: the model does not answer',
+      'Nothing to do. It goes on by itself when the model answers again.',
+    ],
+    [
+      { state: 'on_hold', reason: 'provider' },
+      'AI is waiting: the AI provider refuses requests',
+      'An administrator has to correct the AI settings. Administrators have been told.',
+    ],
+    [
+      { state: 'on_hold', reason: 'budget' },
+      'AI is waiting: the monthly AI limit is used up',
+      'Nothing to do. It goes on next month, or sooner when the platform administrator raises the limit.',
+    ],
+    [
+      { state: 'on_hold', reason: 'limit' },
+      'AI has stopped: the work reached its cost limit',
+      'Somebody has to raise the limit of the work, or end it.',
+    ],
+    [
+      { state: 'on_hold', reason: 'person' },
+      'AI is paused: a person paused the work',
+      'Somebody has to continue the work.',
+    ],
+    [
+      { state: 'on_hold', reason: 'not_allowed' },
+      'AI has stopped: the work needs a person',
+      'Somebody has to open the work and decide how it goes on.',
+    ],
+  ])('says who waits and whether somebody has to act (%o)', (at, title, text) => {
     inCheck = { at_it: false, ...at }
     render(<FindingAiJob findingId="f1" />)
-    expect(screen.getByText(word)).toBeVisible()
-    if (why) expect(screen.getByText(why)).toBeVisible()
+    const notice = screen.getByRole('status')
+    expect(notice).toHaveAttribute('data-slot', 'alert')
+    expect(notice).toHaveTextContent(title)
+    expect(notice).toHaveTextContent(text)
     expect(screen.getByText('Part of a large AI work.')).toBeVisible()
     expect(screen.queryByRole('link')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Take back' })).toBeNull()

@@ -21,7 +21,7 @@ function Moving({ check }: { check: AICheck }) {
   if (check.state === 'done' || check.state === 'stopped') return null
   const { asking, in_line } = check.counts
   const now = check.now ?? []
-  const atModel = t('aiWork.progress.now', 'Being asked now')
+  const atModel = t('aiWork.progress.nowList', 'Being asked, no answer yet')
   return (
     <div className="space-y-2 text-sm">
       <p className="flex flex-wrap gap-x-4 gap-y-1">
@@ -53,6 +53,7 @@ function Moving({ check }: { check: AICheck }) {
           </span>
         )}
       </p>
+      {now.length > 0 && <p className="text-muted-foreground text-xs">{atModel}</p>}
       {now.length > 0 && (
         <ul aria-label={atModel} className="space-y-1">
           {now.map((f) => (
@@ -119,6 +120,11 @@ export function ProgressScreen({
             total: n(asked),
           })}
         />
+        {isWorking(check) && !check.hours_open_at && (
+          <p className="text-sm" role="status" data-testid="ai-check-time">
+            {timeSentence(t, check)}
+          </p>
+        )}
         <p className="text-muted-foreground text-xs">
           {t('aiWork.progress.used', 'Tokens used: {used} of {limit}', {
             used: n(check.used_tokens),
@@ -126,11 +132,6 @@ export function ProgressScreen({
           })}
         </p>
         <Moving check={check} />
-        {isWorking(check) && !check.hours_open_at && (
-          <p className="text-sm" role="status" data-testid="ai-check-time">
-            {timeSentence(t, check)}
-          </p>
-        )}
       </div>
       <Facts>
         <FactRow
@@ -139,13 +140,13 @@ export function ProgressScreen({
             fp: n(verdicts.likely_false_positive ?? 0),
             real: n(verdicts.real ?? 0),
           })}
-        >
-          <span className="flex items-center gap-3">
-            {n((verdicts.likely_false_positive ?? 0) + (verdicts.real ?? 0))}
+          action={
             <Button asChild size="sm" variant={mainAction ? 'default' : 'outline'}>
               <Link href={results}>{t('aiWork.progress.look', 'Look at them')}</Link>
             </Button>
-          </span>
+          }
+        >
+          {n((verdicts.likely_false_positive ?? 0) + (verdicts.real ?? 0))}
         </FactRow>
         <FactRow
           label={t('aiWork.progress.stuck', 'No answer to use')}
