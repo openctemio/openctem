@@ -82,7 +82,7 @@ func (h *AttachmentHandler) checkRetestRead(r *http.Request, tenantID, findingID
 // finding, which keeps the pentest rules; for a handled one err is nil when
 // the caller may see the finding.
 type FindingFilesAccess interface {
-	AuthorizeFindingFiles(ctx context.Context, tenantID, findingID, userID string, isAdmin bool) (handled bool, err error)
+	AuthorizeFindingFiles(ctx context.Context, tenantID, findingID, userID string, isAdmin, write bool) (handled bool, err error)
 	// RecordFileRemoved puts a removed file on the finding's timeline.
 	RecordFileRemoved(ctx context.Context, tenantID, findingID, userID, filename string) error
 }
@@ -140,7 +140,7 @@ func (h *AttachmentHandler) permit(r *http.Request, contextType, contextID strin
 	ctx := r.Context()
 	if contextType == attachmentCtxFinding && contextID != "" && h.findingFiles != nil {
 		handled, err = h.findingFiles.AuthorizeFindingFiles(ctx, middleware.MustGetTenantID(ctx), contextID,
-			middleware.GetUserID(ctx), middleware.IsAdmin(ctx))
+			middleware.GetUserID(ctx), middleware.IsAdmin(ctx), write)
 		if err != nil {
 			return true, err
 		}

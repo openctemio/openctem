@@ -40,7 +40,10 @@ func (s *VulnerabilityService) authorizeFindingView(ctx context.Context, tenantI
 // other finding, and for one the organization does not have. For a handled
 // finding outside the caller's data scope the error is a not-found error. The
 // caller checks the permission to read or to change.
-func (s *VulnerabilityService) AuthorizeFindingFiles(ctx context.Context, tenantID, findingID, userID string, isAdmin bool) (bool, error) {
+//
+// SECURITY: a change takes what an evidence note takes (the asset in scope), not
+// what opens the finding: being its assignee reads the files only.
+func (s *VulnerabilityService) AuthorizeFindingFiles(ctx context.Context, tenantID, findingID, userID string, isAdmin, write bool) (bool, error) {
 	tid, err := shared.IDFromString(tenantID)
 	if err != nil {
 		return false, shared.ErrNotFound
@@ -58,6 +61,9 @@ func (s *VulnerabilityService) AuthorizeFindingFiles(ctx context.Context, tenant
 	}
 	if !takesUploadedFiles(f.Source()) {
 		return false, nil
+	}
+	if write {
+		return true, s.assertFindingScope(ctx, f)
 	}
 	return true, s.authorizeFindingView(ctx, tenantID, f, userID, isAdmin)
 }

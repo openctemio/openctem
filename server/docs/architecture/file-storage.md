@@ -211,7 +211,7 @@ A file follows what it is attached to:
 
 | Attached to | Read | Add and remove |
 |---|---|---|
-| A manual, bug bounty or red team finding | `findings:read` and the finding in the caller's data scope | `findings:write` and the same scope |
+| A manual, bug bounty or red team finding | `findings:read` and the finding in the caller's data scope | `findings:write` and the finding's asset in the caller's data scope (being the assignee or the task owner lets a person read the files, not change them) |
 | A pentest finding, a retest or a campaign | `pentest:findings:read` and campaign membership | `pentest:findings:write` and the campaign role |
 | Nothing yet | `pentest:findings:read`, the uploader only | `pentest:findings:write`, the uploader only |
 
