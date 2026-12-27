@@ -222,7 +222,7 @@ permission" when the reason is that AI is not available:
 | `AI_USE_CASE_OFF` | 403 | the triage use case is off (Settings > AI > Use cases) | organization administrator |
 | `AI_POLICY_RESTRICTED` | 403 | the AI data policy keeps this finding on the platform, or a bug-bounty finding was requested without a person | campaign lead or organization administrator |
 | `AI_QUEUE_FULL_PERSON`, `AI_QUEUE_FULL_ORG` | 429 | as many requests wait as one person, or the organization, may have (`waiting`, `limit` in the details) | wait, or cancel some |
-| `AI_AGENT_ON_IT` | 409 | an AI agent somebody connected checks this finding now ([spec](../specs/agent-work.md)); in a selection the finding fails with `agent_on_it` | wait, or its giver stops it |
+| `AI_AGENT_ON_IT` | 409 | an AI agent somebody connected checks this finding now ([spec](../specs/agent-work.md)); in a selection the finding fails with `ai_agent_on_it` | wait, or its giver stops it |
 | `AI_RUN_STARTED` | 409 | a cancel came after the run started | wait for the result |
 
 A failed triage stores a fixed failure code in `error_message`; the API
@@ -240,7 +240,7 @@ Codes: `internal_error`, `ai_policy_restricted`, `ai_disabled`, `provider_not_co
 `joined_other_run`, `finding_not_available`, `answer_cut`,
 `model_not_available`, `platform_model_not_available`, `access_denied`,
 `wrong_address`, `not_an_ai_answer`, `certificate`, `request_not_supported`, and
-for a selection only `agent_on_it`.
+for a selection only `ai_agent_on_it`.
 `access_denied` to `request_not_supported` say that the connection itself is not right: nothing is tried again
 until somebody changes it.
 

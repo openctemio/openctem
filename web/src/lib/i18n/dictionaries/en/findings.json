@@ -164,7 +164,7 @@
   "findings.aiTriage.failed.only": "AI triage failed on {time}. {reason}",
   "findings.aiTriage.failed.tryAgain": "Try again",
   "findings.aiTriage.failure.access_denied": "The key of the AI connection may not use this model, or a rule of the gateway blocked the request. Contact your administrator.",
-  "findings.aiTriage.failure.agent_on_it": "An AI agent is checking this finding now. The finding shows which one and who gave it.",
+  "findings.aiTriage.failure.ai_agent_on_it": "An AI agent is checking this finding now. The finding shows which one and who gave it.",
   "findings.aiTriage.failure.ai_disabled": "AI triage was turned off for this organization.",
   "findings.aiTriage.failure.ai_policy_restricted": "Your organization’s AI data policy keeps this finding away from AI (pentest campaign above the TLP limit for AI, or AI turned off for the campaign).",
   "findings.aiTriage.failure.ai_use_case_off": "The triage use case was turned off for this organization.",

@@ -92,7 +92,7 @@ const (
 	// FailJoinedOther: another run of the same finding answers it.
 	FailJoinedOther = "joined_other_run"
 	// FailAgentOnIt: an AI agent somebody connected checks the finding now.
-	FailAgentOnIt = "agent_on_it"
+	FailAgentOnIt = "ai_agent_on_it"
 )
 
 var failureCodes = map[string]bool{
