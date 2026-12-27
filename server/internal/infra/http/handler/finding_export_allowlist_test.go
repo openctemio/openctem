@@ -191,3 +191,20 @@ func TestFindingExportRow_HeldStateAndReasons(t *testing.T) {
 		t.Fatalf("unchecked csv state %q reasons %q", at("verification_state"), at("hold_reasons"))
 	}
 }
+
+// Scripts read the CSV by position: the columns that shipped keep their
+// places, and a new one goes after them, in the header and in the rows.
+func TestFindingExport_NewCSVColumnsGoLast(t *testing.T) {
+	shipped := strings.Split("id,title,display_title,severity,status,priority_class,source,finding_type,practice,tool_name,"+
+		"rule_id,rule_name,cve_id,cve_ids,cwe_ids,cvss_score,cvss_vector,epss_score,epss_percentile,is_in_kev,exploit_available,"+
+		"exploit_feed,exploit_feed_source,exploit_feed_at,is_reachable,sla_status,sla_deadline,asset_id,asset_name,asset_type,"+
+		"file_path,start_line,end_line,network_port,network_transport,network_service,family,assigned_to,observation,validation,"+
+		"verification_state,hold_reasons,first_detected_at,last_seen_at,resolved_at,created_at,updated_at,via", ",")
+	if len(findingExportColumns) < len(shipped) || !reflect.DeepEqual(findingExportColumns[:len(shipped)], shipped) {
+		t.Fatalf("columns moved: %v", findingExportColumns)
+	}
+	cells := toFindingExportRow(FindingResponse{Status: "new", PriorityClass: new("P1"), Turn: "check"}).csvCells()
+	if cells[4] != "new" || cells[5] != "P1" || cells[len(shipped)] != "check" {
+		t.Errorf("cells = %q", cells)
+	}
+}

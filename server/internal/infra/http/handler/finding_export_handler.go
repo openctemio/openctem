@@ -39,13 +39,11 @@ import (
 // TestFindingExportRow_EveryResponseFieldDecided fails when FindingResponse
 // gains a field that is neither exported nor excluded here.
 type FindingExportRow struct {
-	ID           string `json:"id"`
-	Title        string `json:"title"`
-	DisplayTitle string `json:"display_title"` // "<title> on <target>"; the asset is also its own columns
-	Severity     string `json:"severity"`
-	Status       string `json:"status"`
-	// Turn is who the finding waits for: check, fix, approver, platform, none.
-	Turn             string   `json:"turn"`
+	ID               string   `json:"id"`
+	Title            string   `json:"title"`
+	DisplayTitle     string   `json:"display_title"` // "<title> on <target>"; the asset is also its own columns
+	Severity         string   `json:"severity"`
+	Status           string   `json:"status"`
 	PriorityClass    string   `json:"priority_class"`
 	Source           string   `json:"source"`
 	FindingType      string   `json:"finding_type"`
@@ -95,6 +93,9 @@ type FindingExportRow struct {
 	// Via names the AI agents that worked on the finding
 	// (docs/architecture/via-label.md), the last one first.
 	Via []string `json:"via"`
+	// A new column goes below this line: scripts read the CSV by position.
+	// Turn is who the finding waits for: check, fix, approver, platform, none.
+	Turn string `json:"turn"`
 }
 
 // findingExportColumns are FindingExportRow's json names in field order: the
@@ -181,7 +182,7 @@ func (row FindingExportRow) csvCells() []string {
 		return ts(*t)
 	}
 	cells := []string{
-		row.ID, row.Title, row.DisplayTitle, row.Severity, row.Status, row.Turn, row.PriorityClass, row.Source, row.FindingType, row.Practice, row.ToolName,
+		row.ID, row.Title, row.DisplayTitle, row.Severity, row.Status, row.PriorityClass, row.Source, row.FindingType, row.Practice, row.ToolName,
 		row.RuleID, row.RuleName, row.CVEID, strings.Join(row.CVEIDs, ";"), strings.Join(row.CWEIDs, ";"),
 		num(row.CVSSScore), row.CVSSVector, num(row.EPSSScore), num(row.EPSSPercentile),
 		strconv.FormatBool(row.IsInKEV), strconv.FormatBool(row.ExploitAvailable),
@@ -191,7 +192,7 @@ func (row FindingExportRow) csvCells() []string {
 		row.NetworkService, row.Family, row.AssignedTo, row.Observation, row.Validation,
 		row.VerificationState, strings.Join(row.HoldReasons, ";"),
 		ts(row.FirstDetectedAt), ts(row.LastSeenAt), tsp(row.ResolvedAt), ts(row.CreatedAt), ts(row.UpdatedAt),
-		strings.Join(row.Via, ";"),
+		strings.Join(row.Via, ";"), row.Turn,
 	}
 	for i := range cells {
 		cells[i] = csvSafe(cells[i])

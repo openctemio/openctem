@@ -147,6 +147,10 @@ exactly that.
   counted from the retests. No columns.
 - Measured on 450,000 findings before and after: the default list and its count, and each new filter. The default list gets no
   slower.
+- Known figure for the turn, on the same data: the default list and its count stay at about 0.1 s, reading the turn of a page takes
+  2 to 3 ms, and the filters answer in 0.1 to 0.3 s. The exception is `turn=platform`: its first page takes 0.7 to 0.8 s when only
+  a few findings match, while its count takes 0.03 s. Accepted; an index for it is not added.
+- The CSV export gets each new column after the last one, so a script that reads by position keeps working.
 
 ## Interface
 
