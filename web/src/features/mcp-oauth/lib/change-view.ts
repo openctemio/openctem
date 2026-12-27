@@ -37,6 +37,8 @@ export interface ChangeField {
   name: string
   type: string
   old?: ChangeValue[]
+  /** Records with another value than the ones in old. */
+  old_more?: number
   new: ChangeValue
   editable?: boolean
   choices?: ChangeValue[]
@@ -46,6 +48,8 @@ export interface ChangeValue {
   value?: string
   label?: string
   empty?: boolean
+  /** A value that is a list: tags, targets, recipients. */
+  values?: string[]
   count?: number
 }
 
@@ -79,10 +83,10 @@ const shape =
     )
   }
 
-const value = shape({}, { value: text, label: text, empty: flag, count: amount })
+const value = shape({}, { value: text, label: text, empty: flag, values: list(text), count: amount })
 const field = shape(
   { name: text, type: text, new: value },
-  { old: list(value), editable: flag, choices: list(value) }
+  { old: list(value), old_more: amount, editable: flag, choices: list(value) }
 )
 const counted = shape({ what: text, count: amount })
 const severity: Check = (v) => CHANGE_SEVERITIES.includes(v as string)
@@ -111,6 +115,15 @@ const view = shape(
   }
 )
 
+/** The limits and closed lists of the server; one file of examples tests both. */
+const MAX_RECORDS = 200
+const MAX_EXAMPLES = 10
+const KINDS =
+  'finding task asset scan ticket request retest report schedule file plan answer check agent_run record'.split(
+    ' '
+  )
+const TYPES = 'text person group status severity date tags reason choice number'.split(' ')
+
 const MISSING = '\u0000'
 
 /**
@@ -133,18 +146,20 @@ export function parseChange(
   const severities = Object.values(v.by_severity ?? {})
   if (
     v.count < 1 ||
-    examples > v.count ||
+    v.count > MAX_RECORDS ||
+    examples > Math.min(v.count, MAX_EXAMPLES) ||
+    !KINDS.includes(v.kind) ||
     (v.asks ?? 0) > v.count ||
     (v.ids && v.ids.length !== v.count) ||
     (severities.length > 0 && severities.reduce((a, b) => a + b, 0) !== v.count) ||
     (v.undo === 'days' && !v.undo_days) ||
-    // Every record can be read: here, or in its list.
-    (examples < v.count && !v.filter && !(v.kind === 'finding' && v.ids)) ||
+    // Every record can be read: here, or with "See all".
+    (examples < v.count && !(v.kind === 'finding' && v.ids)) ||
     // Values that differ from record to record are all on the card.
     (examples < v.count && v.examples?.some((e) => e.fields?.length)) ||
     !knows(`act.${v.act}`) ||
     (v.instead !== undefined && !knows(`act.${v.instead}`)) ||
-    !fields.every((f) => knows(`field.${f.name}`)) ||
+    !fields.every((f) => TYPES.includes(f.type) && knows(`field.${f.name}`)) ||
     ![...(v.left_out ?? []), ...(v.lost ?? [])].every((c) => knows(`counted.${c.what}`)) ||
     !(v.follows ?? []).every((f) => knows(`follows.${f}`))
   )

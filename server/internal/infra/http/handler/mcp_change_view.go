@@ -64,7 +64,8 @@ type ChangeView struct {
 	SignInAgain bool `json:"sign_in_again,omitempty"`
 	// Instead is an act the card offers first, for a loss nobody can repair.
 	Instead string `json:"instead,omitempty"`
-	// Filter opens the same records in their list: its own query string.
+	// Filter opens the list on such records: its own query string. The list
+	// shows what matches when it opens, so it does not stand for IDs.
 	Filter string `json:"filter,omitempty"`
 	// Text is what the AI wrote, shown whole and as its own.
 	Text string `json:"text,omitempty"`
@@ -100,7 +101,9 @@ type ChangeField struct {
 	Type string `json:"type"`
 	// Old are the values there now, grouped: "4 with nobody, 1 with An".
 	Old []ChangeValue `json:"old,omitempty"`
-	New ChangeValue   `json:"new"`
+	// OldMore is how many records have another value than the ones in Old.
+	OldMore int         `json:"old_more,omitempty"`
+	New     ChangeValue `json:"new"`
 	// Editable: the person may correct it before the press. Choices are the
 	// values allowed then, empty where the field has a picker of its own.
 	Editable bool          `json:"editable,omitempty"`
@@ -112,6 +115,8 @@ type ChangeValue struct {
 	Value string `json:"value,omitempty"`
 	Label string `json:"label,omitempty"`
 	Empty bool   `json:"empty,omitempty"`
+	// Values is a value that is a list: tags, targets, recipients.
+	Values []string `json:"values,omitempty"`
 	// Count is how many records have it, among old values.
 	Count int `json:"count,omitempty"`
 }
@@ -151,7 +156,7 @@ var changeActs = []string{
 
 // changeFieldNames is every value a card can say is set.
 var changeFieldNames = []string{
-	"status", "severity", "assignee", "group", "reviewer", "tags", "duplicate_of", "reason", "due_date", "priority", "title", "description",
+	"status", "severity", "assignee", "group", "reviewer", "tags", "tags_added", "tags_removed", "duplicate_of", "reason", "due_date", "priority", "title", "description",
 	"asset", "owner", "criticality", "environment", "not_ours", "lifecycle", "merge_into",
 	"target", "targets", "profile", "schedule", "checks", "sensor", "campaign", "answer", "evidence", "file",
 	"format", "recipients", "every", "connection", "name", "note", "work", "until",
@@ -165,8 +170,11 @@ var changeKinds = []string{
 // changeCounts is everything a card can count as left out or lost.
 var changeCounts = []string{
 	"not_found", "no_change", "not_allowed", "not_yours", "closed", "campaign", "too_many", "duplicate", "pending_request", "no_target",
-	"findings", "comments", "evidence", "history", "results", "assets", "tasks", "files", "schedules",
+	"findings", "comments", "evidence", "history", "results", "assets", "tasks", "tickets", "files", "schedules",
 }
+
+// changeSeverities are the severities a card counts.
+var changeSeverities = []string{"critical", "high", "medium", "low", "info", "none"}
 
 // changeFieldTypes say how a value is shown and corrected.
 var changeFieldTypes = []string{"text", "person", "group", "status", "severity", "date", "tags", "reason", "choice", "number"}
@@ -209,6 +217,8 @@ func (v ChangeValue) text() string {
 		return "nothing"
 	case v.Label != "":
 		return v.Label
+	case len(v.Values) > 0:
+		return strings.Join(v.Values, ", ")
 	}
 	return v.Value
 }
@@ -235,6 +245,18 @@ func (v ChangeView) check() error {
 	case v.Undo != undoYes && v.Undo != undoNo && (v.Undo != undoDays || v.UndoDays < 1):
 		return bad("nothing says whether it can be undone")
 	}
+	if len(v.BySeverity) > 0 {
+		n := 0
+		for s, c := range v.BySeverity {
+			if !slices.Contains(changeSeverities, s) || c < 0 {
+				return bad("unknown severity")
+			}
+			n += c
+		}
+		if n != v.Count {
+			return bad("the severities do not add up")
+		}
+	}
 	for _, f := range v.Follows {
 		if !slices.Contains(changeFollows, f) {
 			return bad("unknown consequence")
@@ -254,9 +276,9 @@ func (v ChangeView) check() error {
 			return bad("unknown value " + f.Name)
 		}
 	}
-	// Everything must be readable by the person: the rest of the records from
-	// their list, or all of them as examples.
-	if v.Count > len(v.Examples) && len(v.IDs) == 0 && v.Filter == "" {
+	// Everything must be readable by the person: all records as examples, or
+	// the rest of them by their ids, which the card loads for findings.
+	if v.Count > len(v.Examples) && (len(v.IDs) == 0 || v.Kind != "finding") {
 		return bad("not every record can be opened")
 	}
 	// Values that differ from record to record are all on the card.
@@ -270,6 +292,13 @@ func (v ChangeView) check() error {
 // old values cut to a few, the most frequent first.
 func (v ChangeView) cleaned() ChangeView {
 	line := func(s string) string { return safetext.SingleLine(s, maxChangeName) }
+	lines := func(in []string) []string {
+		out := slices.Clone(in)
+		for i := range out {
+			out[i] = line(out[i])
+		}
+		return out
+	}
 	fields := func(in []ChangeField) []ChangeField {
 		out := slices.Clone(in)
 		for i := range out {
@@ -277,10 +306,15 @@ func (v ChangeView) cleaned() ChangeView {
 			out[i].Old = slices.Clone(out[i].Old)
 			slices.SortStableFunc(out[i].Old, func(a, b ChangeValue) int { return b.Count - a.Count })
 			if len(out[i].Old) > maxChangeOld {
+				for _, o := range out[i].Old[maxChangeOld:] {
+					out[i].OldMore += max(o.Count, 1)
+				}
 				out[i].Old = out[i].Old[:maxChangeOld]
 			}
+			out[i].New.Values = lines(out[i].New.Values)
 			for j := range out[i].Old {
 				out[i].Old[j].Label = line(out[i].Old[j].Label)
+				out[i].Old[j].Values = lines(out[i].Old[j].Values)
 			}
 		}
 		return out

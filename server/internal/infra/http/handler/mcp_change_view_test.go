@@ -42,29 +42,42 @@ func TestChangeView_Message(t *testing.T) {
 	}
 }
 
-// What a person could not decide about is not put before them.
+// What a person could not decide about is not put before them. The web reads
+// the same examples (change-view.test.ts), so the server never records a change
+// that the page then refuses to show.
 func TestChangeView_RefusesWhatCannotBeShown(t *testing.T) {
-	for name, spoil := range map[string]func(*ChangeView){
-		"an unknown act":            func(v *ChangeView) { v.Act = "finding.approve" },
-		"an unknown kind":           func(v *ChangeView) { v.Kind = "user" },
-		"nothing":                   func(v *ChangeView) { v.Count, v.IDs = 0, nil },
-		"too many":                  func(v *ChangeView) { v.Count, v.IDs, v.Filter = maxChangeRecords+1, nil, "status=new" },
-		"ids that do not add up":    func(v *ChangeView) { v.IDs = v.IDs[:1] },
-		"records nobody can open":   func(v *ChangeView) { v.IDs = nil },
-		"no word about undo":        func(v *ChangeView) { v.Undo = "" },
-		"days without a number":     func(v *ChangeView) { v.Undo = undoDays },
-		"an unknown field":          func(v *ChangeView) { v.Fields[0].Name = "password" },
-		"an unknown type":           func(v *ChangeView) { v.Fields[0].Type = "html" },
-		"an unknown consequence":    func(v *ChangeView) { v.Follows = []string{"more"} },
-		"an unknown loss":           func(v *ChangeView) { v.Lost = []ChangeCount{{"things", 1}} },
-		"more requests than counts": func(v *ChangeView) { v.Asks = 3 },
-		"values that are not shown": func(v *ChangeView) { v.Examples = []ChangeRecord{{ID: "a", Name: "x", Fields: v.Fields}} },
-	} {
-		v := goodChange()
-		spoil(&v)
-		if _, _, err := v.message(); !errors.Is(err, shared.ErrValidation) {
-			t.Errorf("%s: %v, want a refusal", name, err)
+	raw, err := os.ReadFile("testdata/change_views.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []struct {
+		Name  string     `json:"name"`
+		Shown bool       `json:"shown"`
+		View  ChangeView `json:"view"`
+	}
+	if err := json.Unmarshal(raw, &cases); err != nil || len(cases) < 20 {
+		t.Fatalf("%d examples, %v", len(cases), err)
+	}
+	for _, c := range cases {
+		_, _, err := c.View.message()
+		if c.Shown && err != nil {
+			t.Errorf("%s: %v", c.Name, err)
 		}
+		if !c.Shown && !errors.Is(err, shared.ErrValidation) {
+			t.Errorf("%s: %v, want a refusal", c.Name, err)
+		}
+	}
+}
+
+// Old values that do not fit are counted, not dropped.
+func TestChangeView_CountsTheOtherOldValues(t *testing.T) {
+	v := goodChange()
+	v.Fields[0].Old = nil
+	for i := range 9 {
+		v.Fields[0].Old = append(v.Fields[0].Old, ChangeValue{Value: strings.Repeat("x", i+1), Count: i + 1})
+	}
+	if f := v.cleaned().Fields[0]; len(f.Old) != maxChangeOld || f.OldMore != 1+2+3 {
+		t.Errorf("%d values and %d others", len(f.Old), f.OldMore)
 	}
 }
 

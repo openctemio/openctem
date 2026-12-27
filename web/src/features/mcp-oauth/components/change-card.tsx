@@ -43,12 +43,12 @@ export function ChangeCard({ view }: { view: ChangeView }) {
         {t(`mcp.change.act.${view.act}`, undefined, { count: view.count })}
       </p>
       <Severities by={view.by_severity} />
-      <Fields fields={view.fields} />
+      <Fields fields={view.fields} kind={view.kind} />
       <Records view={view} />
       {list && (
         <Button asChild variant="outline" size="sm">
           <Link href={list} target="_blank">
-            {t('mcp.change.openList', 'Open in the list')}
+            {t('mcp.change.openList', 'Open the list')}
           </Link>
         </Button>
       )}
@@ -147,21 +147,23 @@ function Severities({ by }: { by?: Record<string, number> }) {
 }
 
 /** A value by its type; text that came from outside is shown, never applied. */
-function useValueText() {
+function useValueText(kind: string) {
   const { t, locale } = useTranslation()
   return (type: string, v: ChangeValue): string => {
     if (v.empty) return t('mcp.change.nothing', 'Nothing')
+    if (v.values) return v.values.map((x) => toDisplayText(x, NAME_CHARS)).join(', ')
     const raw = toDisplayText(v.label || v.value || '', NAME_CHARS)
-    if (type === 'status') return t(`findings.status.${v.value}`, raw)
+    if (type === 'status' && kind === 'finding') return t(`findings.status.${v.value}`, raw)
+    if (type === 'status' && kind === 'task') return t(`remediationHub.state.${v.value}`, raw)
     if (type === 'severity') return t(`severity.${v.value}`, raw)
     if (type === 'date') return formatAbsoluteTime(v.value ?? '', locale) || raw
     return raw
   }
 }
 
-function Fields({ fields }: { fields?: ChangeField[] }) {
+function Fields({ fields, kind }: { fields?: ChangeField[]; kind: string }) {
   const { t } = useTranslation()
-  const text = useValueText()
+  const text = useValueText(kind)
   if (!fields || fields.length === 0) return null
   return (
     <dl className="space-y-2 text-sm">
@@ -177,6 +179,9 @@ function Fields({ fields }: { fields?: ChangeField[] }) {
                       o.count ? `${text(f.type, o)} (${formatNumber(o.count)})` : text(f.type, o)
                     )
                     .join(', ')}
+                  {f.old_more
+                    ? `, ${t('mcp.change.oldMore', '{count, plural, one {# other} other {# others}}', { count: f.old_more })}`
+                    : null}
                 </s>{' '}
               </>
             )}
@@ -231,7 +236,7 @@ function Records({ view }: { view: ChangeView }) {
               </span>
               {r.severity && <SeverityBadge severity={r.severity} variant="inline" />}
             </div>
-            <Fields fields={r.fields} />
+            <Fields fields={r.fields} kind={view.kind} />
           </li>
         ))}
       </ul>
