@@ -30,7 +30,8 @@ BEGIN
     WITH base AS MATERIALIZED (
         SELECT f.id, f.asset_id, f.status, f.severity, f.priority_class, f.sla_status, f.source,
                f.is_in_kev, f.is_reachable, f.pentest_campaign_id, f.epss_score, f.first_detected_at,
-               f.created_at, f.resolved_at, f.last_reopened_at, f.sla_deadline, f.closure_reason, f.asset_out_of_scope
+               f.created_at, f.resolved_at, f.sla_deadline, f.closure_reason, f.asset_out_of_scope,
+               (f.verification_state = 'held' AND is_open_finding_status(f.status)) AS held
         FROM findings f
         WHERE f.tenant_id = p_tenant AND f.asset_id = p_asset
           AND NOT f.branch_only
@@ -41,12 +42,16 @@ BEGIN
           -- Of a hidden finding only the open count is kept, apart.
           AND (NOT f.asset_out_of_scope OR is_open_finding_status(f.status))
           -- A held finding (seen while the target blocked or throttled the
-          -- scan) is not counted as open until it is checked.
-          AND NOT (f.verification_state = 'held' AND is_open_finding_status(f.status))
+          -- scan) is not counted as open until it is checked. One that counted
+          -- before it was held is read for the days it did.
+          AND (f.verification_state <> 'held' OR NOT is_open_finding_status(f.status)
+               OR (NOT f.asset_out_of_scope
+                   AND EXISTS (SELECT 1 FROM finding_open_gaps g WHERE g.finding_id = f.id AND g.tenant_id = p_tenant AND g.gap_until IS NULL)))
         UNION ALL
         SELECT f.id, f.asset_id, f.status, f.severity, f.priority_class, f.sla_status, f.source,
                f.is_in_kev, f.is_reachable, f.pentest_campaign_id, f.epss_score, f.first_detected_at,
-               f.created_at, f.resolved_at, f.last_reopened_at, f.sla_deadline, f.closure_reason, f.asset_out_of_scope
+               f.created_at, f.resolved_at, f.sla_deadline, f.closure_reason, f.asset_out_of_scope,
+               (f.verification_state = 'held' AND is_open_finding_status(f.status)) AS held
         FROM findings f
         WHERE p_asset = v_none AND f.tenant_id = p_tenant AND f.asset_id IS NULL
           AND NOT f.branch_only
@@ -55,8 +60,11 @@ BEGIN
           -- Of a hidden finding only the open count is kept, apart.
           AND (NOT f.asset_out_of_scope OR is_open_finding_status(f.status))
           -- A held finding (seen while the target blocked or throttled the
-          -- scan) is not counted as open until it is checked.
-          AND NOT (f.verification_state = 'held' AND is_open_finding_status(f.status))
+          -- scan) is not counted as open until it is checked. One that counted
+          -- before it was held is read for the days it did.
+          AND (f.verification_state <> 'held' OR NOT is_open_finding_status(f.status)
+               OR (NOT f.asset_out_of_scope
+                   AND EXISTS (SELECT 1 FROM finding_open_gaps g WHERE g.finding_id = f.id AND g.tenant_id = p_tenant AND g.gap_until IS NULL)))
     ),
     -- A finding linked as the same issue as another finding of this asset
     -- in the same state is counted once: a member is left out when another
@@ -95,13 +103,14 @@ BEGIN
                 < (dash_severity_rank(f.severity), COALESCE(f.priority_class, 'none'), f.created_at, f.id))
     ), src AS MATERIALIZED (
         SELECT f.id, CASE WHEN f.asset_out_of_scope THEN 'out_of_scope'
+                          WHEN f.held THEN 'held'
                           ELSE dash_finding_lens(f.status, f.closure_reason) END AS lens, f.severity,
                COALESCE(f.priority_class, 'none') AS priority_class,
                dash_sla_state(f.sla_status) AS sla_state, f.sla_status, f.source,
                COALESCE(f.is_in_kev, false) AS kev, COALESCE(f.is_reachable, false) AS reachable,
                CASE WHEN f.source = 'pentest' THEN COALESCE(f.pentest_campaign_id, v_nocamp) ELSE v_none END AS campaign,
                f.epss_score AS epss, COALESCE(f.first_detected_at, f.created_at) AS first_detected,
-               f.created_at, f.resolved_at, f.last_reopened_at, f.sla_deadline
+               f.created_at, f.resolved_at, f.sla_deadline
         FROM base f
         WHERE NOT EXISTS (SELECT 1 FROM hidden h WHERE h.id = f.id)
     ),
@@ -113,6 +122,7 @@ BEGIN
                dash_age_band(lens, first_detected) AS age_band, campaign,
                count(*)::integer AS finding_count, COALESCE(sum(epss), 0) AS epss_sum
         FROM src
+        WHERE lens <> 'held'
         GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9
     ), s_old AS MATERIALIZED (
         SELECT * FROM dash_asset_state s WHERE s.tenant_id = p_tenant AND s.asset_id = p_asset
@@ -142,10 +152,23 @@ BEGIN
             WHERE (s.finding_count, s.epss_sum) IS DISTINCT FROM (EXCLUDED.finding_count, EXCLUDED.epss_sum)
         RETURNING 1
     ),
+    -- The periods in which a finding was closed or held and came back, or is
+    -- held now. A closed finding without a close date never counts, so it
+    -- has none.
+    gaps AS MATERIALIZED (
+        SELECT s.id, g.kind,
+               ((CASE WHEN g.kind = 'merged' THEN s.first_detected
+                      ELSE GREATEST(g.gap_from, s.first_detected) END) AT TIME ZONE 'UTC')::date AS from_day,
+               CASE WHEN g.gap_until IS NOT NULL
+                    THEN (GREATEST(g.gap_until, s.first_detected) AT TIME ZONE 'UTC')::date END AS until_day
+        FROM src s
+        JOIN finding_open_gaps g ON g.finding_id = s.id AND g.tenant_id = p_tenant
+        WHERE s.lens <> 'out_of_scope' AND (s.lens IN ('open', 'held') OR s.resolved_at IS NOT NULL)
+    ),
     -- F2: events per finding and UTC day, inside the history window.
     ev AS (
         SELECT (first_detected AT TIME ZONE 'UTC')::date AS day, severity, priority_class, campaign,
-               1 AS opened, 0 AS fixed, 0 AS disp, 0 AS reopened, 1 AS net, 0 AS in_sla, NULL::integer AS bucket
+               1 AS opened, 0 AS fixed, 0 AS disp, 0 AS reopened, 0 AS held, 0 AS released, 1 AS net, 0 AS in_sla, NULL::integer AS bucket
         FROM src
         WHERE lens <> 'out_of_scope'
         UNION ALL
@@ -155,21 +178,36 @@ BEGIN
                0,
                CASE WHEN lens = 'fixed' AND resolved_at IS NOT NULL THEN 1 ELSE 0 END,
                CASE WHEN lens = 'dispositioned' AND resolved_at IS NOT NULL THEN 1 ELSE 0 END,
-               0, -1,
+               0, 0, 0, -1,
                CASE WHEN lens = 'fixed' AND resolved_at IS NOT NULL AND sla_deadline IS NOT NULL
                          AND sla_status = 'on_track' THEN 1 ELSE 0 END,
                CASE WHEN lens = 'fixed' AND resolved_at IS NOT NULL
                     THEN dash_fix_hours_bucket(GREATEST(EXTRACT(EPOCH FROM (resolved_at - first_detected)) / 3600.0, 0)) END
         FROM src
-        WHERE lens NOT IN ('open', 'out_of_scope')
+        WHERE lens NOT IN ('open', 'out_of_scope', 'held')
         UNION ALL
-        SELECT (last_reopened_at AT TIME ZONE 'UTC')::date, severity, priority_class, campaign, 0, 0, 0, 1, 0, 0, NULL
-        FROM src
-        WHERE last_reopened_at IS NOT NULL AND lens <> 'out_of_scope'
+        -- A period out of the open count: out on the day it began and, unless
+        -- it lasts, back on the day it ended. Within one day there is none.
+        SELECT g.from_day, severity, priority_class, campaign, 0, 0, 0, 0, CASE WHEN g.kind = 'held' THEN 1 ELSE 0 END, 0, -1, 0, NULL
+        FROM gaps g JOIN src USING (id)
+        WHERE g.kind <> 'merged' AND (g.until_day IS NULL OR g.until_day > g.from_day)
+        UNION ALL
+        SELECT g.until_day, severity, priority_class, campaign, 0, 0, 0,
+               CASE WHEN g.kind = 'closed' THEN 1 ELSE 0 END, 0, CASE WHEN g.kind = 'held' THEN 1 ELSE 0 END, 1, 0, NULL
+        FROM gaps g JOIN src USING (id)
+        WHERE g.kind <> 'merged' AND g.until_day > g.from_day
+        UNION ALL
+        -- A finding that took over the first-seen date of one merged into it
+        -- was found on its own day: the retired row counts for the days before.
+        SELECT CASE WHEN side = -1 THEN g.from_day ELSE g.until_day END, severity, priority_class, campaign,
+               side, 0, 0, 0, 0, 0, side, 0, NULL
+        FROM gaps g JOIN src USING (id) CROSS JOIN (VALUES (-1), (1)) AS v (side)
+        WHERE g.kind = 'merged' AND g.until_day > g.from_day
     ), d_new AS (
         SELECT day, severity, priority_class, campaign,
                sum(opened)::integer AS opened, sum(fixed)::integer AS fixed, sum(disp)::integer AS disp,
-               sum(reopened)::integer AS reopened, sum(net)::integer AS net, sum(in_sla)::integer AS in_sla,
+               sum(reopened)::integer AS reopened, sum(held)::integer AS held,
+               sum(released)::integer AS released, sum(net)::integer AS net, sum(in_sla)::integer AS in_sla,
                ARRAY[count(*) FILTER (WHERE bucket = 0), count(*) FILTER (WHERE bucket = 1),
                      count(*) FILTER (WHERE bucket = 2), count(*) FILTER (WHERE bucket = 3),
                      count(*) FILTER (WHERE bucket = 4), count(*) FILTER (WHERE bucket = 5),
@@ -179,7 +217,8 @@ BEGIN
         FROM ev
         WHERE day >= v_since
         GROUP BY day, severity, priority_class, campaign
-        HAVING sum(opened) <> 0 OR sum(fixed) <> 0 OR sum(disp) <> 0 OR sum(reopened) <> 0 OR sum(net) <> 0
+        HAVING sum(opened) <> 0 OR sum(fixed) <> 0 OR sum(disp) <> 0 OR sum(reopened) <> 0
+            OR sum(held) <> 0 OR sum(released) <> 0 OR sum(net) <> 0
     ), d_old AS MATERIALIZED (
         SELECT * FROM dash_asset_day s WHERE s.tenant_id = p_tenant AND s.asset_id = p_asset AND s.day >= v_since
     ), d_del AS (
@@ -191,20 +230,21 @@ BEGIN
         RETURNING 1
     ), d_ups AS (
         INSERT INTO dash_asset_day AS s (tenant_id, day, asset_id, severity, priority_class, pentest_campaign_id,
-            opened, fixed, dispositioned, reopened, net_open_delta, fixed_within_sla, fix_hours_hist)
-        SELECT p_tenant, day, p_asset, severity, priority_class, campaign, opened, fixed, disp, reopened, net, in_sla, hist
+            opened, fixed, dispositioned, reopened, held, released, net_open_delta, fixed_within_sla, fix_hours_hist)
+        SELECT p_tenant, day, p_asset, severity, priority_class, campaign, opened, fixed, disp, reopened, held, released, net, in_sla, hist
         FROM d_new n
         WHERE NOT EXISTS (SELECT 1 FROM d_old o
                           WHERE o.day = n.day AND o.severity = n.severity AND o.priority_class = n.priority_class
                             AND o.pentest_campaign_id = n.campaign AND o.opened = n.opened AND o.fixed = n.fixed
-                            AND o.dispositioned = n.disp AND o.reopened = n.reopened AND o.net_open_delta = n.net
+                            AND o.dispositioned = n.disp AND o.reopened = n.reopened
+                            AND o.held = n.held AND o.released = n.released AND o.net_open_delta = n.net
                             AND o.fixed_within_sla = n.in_sla AND o.fix_hours_hist = n.hist)
         ON CONFLICT ON CONSTRAINT pk_dash_asset_day DO UPDATE
             SET opened = EXCLUDED.opened, fixed = EXCLUDED.fixed, dispositioned = EXCLUDED.dispositioned,
-                reopened = EXCLUDED.reopened, net_open_delta = EXCLUDED.net_open_delta,
+                reopened = EXCLUDED.reopened, held = EXCLUDED.held, released = EXCLUDED.released, net_open_delta = EXCLUDED.net_open_delta,
                 fixed_within_sla = EXCLUDED.fixed_within_sla, fix_hours_hist = EXCLUDED.fix_hours_hist
-            WHERE (s.opened, s.fixed, s.dispositioned, s.reopened, s.net_open_delta, s.fixed_within_sla, s.fix_hours_hist)
-                IS DISTINCT FROM (EXCLUDED.opened, EXCLUDED.fixed, EXCLUDED.dispositioned, EXCLUDED.reopened,
+            WHERE (s.opened, s.fixed, s.dispositioned, s.reopened, s.held, s.released, s.net_open_delta, s.fixed_within_sla, s.fix_hours_hist)
+                IS DISTINCT FROM (EXCLUDED.opened, EXCLUDED.fixed, EXCLUDED.dispositioned, EXCLUDED.reopened, EXCLUDED.held, EXCLUDED.released,
                                   EXCLUDED.net_open_delta, EXCLUDED.fixed_within_sla, EXCLUDED.fix_hours_hist)
         RETURNING 1
     ),

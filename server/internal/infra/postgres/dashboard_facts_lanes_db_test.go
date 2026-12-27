@@ -67,6 +67,65 @@ func TestDashboardRecompute_UnchangedRowsAreNotTouched_DB(t *testing.T) {
 	}
 }
 
+// A row is written only when it differs, so the comparison has to name every
+// column that holds a figure. The columns come from the database: one that a
+// later migration adds and the comparison forgets keeps its wrong value here.
+func TestDashboardRecompute_RepairsEveryFigureColumn_DB(t *testing.T) {
+	ctx := context.Background()
+	db, repo, tenant := seedLaneAssets(ctx, t, 1)
+	drainFacts(ctx, t, repo, tenant)
+	for _, table := range []string{"dash_asset_state", "dash_asset_day"} {
+		rows, err := db.QueryContext(ctx, `SELECT a.attname, a.attndims > 0 FROM pg_attribute a
+			WHERE a.attrelid = to_regclass($1) AND a.attnum > 0 AND NOT a.attisdropped
+			  AND NOT EXISTS (SELECT 1 FROM pg_constraint c WHERE c.conrelid = a.attrelid AND c.contype = 'p' AND a.attnum = ANY (c.conkey))
+			ORDER BY a.attnum`, table)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wrong := map[string]string{}
+		for rows.Next() {
+			var column string
+			var list bool
+			if err := rows.Scan(&column, &list); err != nil {
+				t.Fatal(err)
+			}
+			wrong[column] = column + " + 1"
+			if list {
+				wrong[column] = "array_replace(" + column + ", 0, 7)"
+			}
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+		_ = rows.Close()
+		if len(wrong) < 2 {
+			t.Fatalf("%s: only %d figure columns found, the test measures nothing", table, len(wrong))
+		}
+		content := func() (s string) {
+			t.Helper()
+			if err := db.QueryRowContext(ctx, `SELECT md5(string_agg(x::text, '|' ORDER BY x::text)) FROM `+table+` x WHERE tenant_id = $1`,
+				tenant.String()).Scan(&s); err != nil {
+				t.Fatal(err)
+			}
+			return s
+		}
+		right := content()
+		for column, value := range wrong {
+			mustExec(t, db, `UPDATE `+table+` SET `+column+` = `+value+` WHERE tenant_id = $1`, tenant.String())
+			if content() == right {
+				t.Fatalf("%s.%s: the wrong value changed nothing", table, column)
+			}
+			mustExec(t, db, `SELECT dash_recompute_asset(tenant_id, id) FROM assets WHERE tenant_id = $1`, tenant.String())
+			if content() != right {
+				t.Errorf("%s.%s: a wrong figure stays after a recount", table, column)
+				// Put it right for the next column.
+				mustExec(t, db, `DELETE FROM `+table+` WHERE tenant_id = $1`, tenant.String())
+				mustExec(t, db, `SELECT dash_recompute_asset(tenant_id, id) FROM assets WHERE tenant_id = $1`, tenant.String())
+			}
+		}
+	}
+}
+
 // Two lanes never take the same asset, and together they take every asset.
 func TestDashboardFacts_LanesDivideTheAssets_DB(t *testing.T) {
 	ctx := context.Background()
