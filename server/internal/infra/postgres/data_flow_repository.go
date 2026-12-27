@@ -149,6 +149,7 @@ func (r *DataFlowRepository) moveTraces(ctx context.Context, tenantID shared.ID,
 			SELECT df.id, v.commit_sha
 			FROM unnest($1::uuid[], $2::text[], $3::text[]) AS v(finding_id, trace_hash, commit_sha)
 			JOIN finding_data_flows df ON df.finding_id = v.finding_id AND df.trace_hash = v.trace_hash
+				AND df.commit_sha IS DISTINCT FROM v.commit_sha
 			JOIN findings f ON f.id = df.finding_id
 			WHERE f.tenant_id = $4
 			ORDER BY df.id
