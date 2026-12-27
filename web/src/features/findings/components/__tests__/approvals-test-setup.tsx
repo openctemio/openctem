@@ -1,5 +1,5 @@
 /**
- * Shared by the Settings > Approvals tests: the platform tables
+ * Shared by the Settings > Approval rules tests: the platform tables
  * (server/pkg/domain/approvalpolicy/tier.go), settings fixtures and the
  * editor opener. The mocks stay in each test file (vi.mock is hoisted there).
  */

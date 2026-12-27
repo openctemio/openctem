@@ -119,3 +119,26 @@ func TestBundleInput_NamesInTheLinesAround(t *testing.T) {
 		t.Errorf("asked %v", names.asked)
 	}
 }
+
+// So does the code of the data flow, each piece read as the language of its file. A
+// step of a secret finding is not looked at.
+func TestBundleInput_NamesInTheDataFlow(t *testing.T) {
+	for _, secret := range []bool{false, true} {
+		s, _, tA, _, f, _ := maskingFixture(t)
+		names := &fakeOwnNames{known: true}
+		s.SetOwnNames(names)
+		f.SetSnippet("")
+		f.SetContextSnippet("")
+		f.SetDataFlows([]vulnerability.DataFlow{{Steps: []vulnerability.DataFlowStep{{LocationType: "source", Location: &vulnerability.FindingLocation{
+			Path: "lib/a.py", StartLine: 2, ContextSnippet: "import com.globex.app\nrun(req.query.name)", ContextStartLine: 1}}}}})
+		if secret {
+			f.SetFindingType(vulnerability.FindingTypeSecret)
+		}
+		if _, err := s.BundleInput(context.Background(), tA, f, aipolicy.ClassRestricted, tenant.AIConnection{}, make([]byte, aimask.KeySize)); err != nil {
+			t.Fatal(err)
+		}
+		if slices.Contains(names.asked, "globex.com") == secret {
+			t.Errorf("secret %v: asked %v", secret, names.asked)
+		}
+	}
+}

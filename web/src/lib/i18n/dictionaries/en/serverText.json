@@ -302,7 +302,7 @@
   "serverText.mcp.access_approved.title": "AI application approved",
   "serverText.mcp.access_declined.body": "Your organization declined applications published by {host}.",
   "serverText.mcp.access_declined.title": "AI application request declined",
-  "serverText.mcp.access_requested.body": "A member asks to connect {app}, published by {host}. Review it in AI assistants settings.",
+  "serverText.mcp.access_requested.body": "A member asks to connect {app}, published by {host}. Review it in Settings, Outside AI apps (MCP).",
   "serverText.mcp.access_requested.title": "AI application access requested",
   "serverText.mcp.add_finding_comment": "Add a comment to the finding “{finding}” ({severity} severity):",
   "serverText.mcp.client_visible.no": "Visible to the campaign's client: no (campaign team only)",
