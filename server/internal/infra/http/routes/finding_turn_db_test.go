@@ -103,12 +103,14 @@ func TestFindingTurn_FollowsTheFinding(t *testing.T) {
 	h.exec(`UPDATE finding_retests SET deadline_at = now() - interval '1 minute' WHERE finding_id = $1`, f.String())
 	h.wantTurn(t, "the retest passed its time", f, "check")
 
-	for _, closed := range []string{"resolved", "false_positive", "accepted", "duplicate", "draft"} {
+	for _, closed := range []string{"resolved", "false_positive", "accepted", "draft"} {
 		set(closed)
 		h.wantTurn(t, closed, f, "none")
 	}
+	h.exec(`UPDATE findings SET status = 'duplicate', duplicate_of = $2 WHERE id = $1`, f.String(), h.addFindingOnA("new", "turn-kept").String())
+	h.wantTurn(t, "duplicate", f, "none")
+	h.exec(`UPDATE findings SET status = 'confirmed', duplicate_of = NULL WHERE id = $1`, f.String())
 
-	set("confirmed")
 	h.exec(`UPDATE assets SET out_of_scope_kind = 'retired', out_of_scope_since = now() WHERE id = $1`, h.assetA.String())
 	h.wantTurn(t, "asset out of scope", f, "none")
 	h.exec(`UPDATE assets SET out_of_scope_kind = 'do_not_scan' WHERE id = $1`, h.assetA.String())
