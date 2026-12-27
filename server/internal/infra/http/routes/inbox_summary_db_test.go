@@ -285,7 +285,7 @@ func TestInboxSummary_CountsEqualTheirLists(t *testing.T) {
 // finding in the total.
 func TestInboxSummary_OneFindingCountsOnce(t *testing.T) {
 	h := newInboxHarness(t)
-	me := inboxCaller{"memberFree", h.memberFree, false, dsMemberPerms}
+	me := inboxCaller{"memberA", h.memberA, false, dsMemberPerms} // sees the asset: checking gives no access
 	const queue, check = "/api/v1/findings?per_page=1&state=open&related_to=me&informational=false", "/api/v1/findings?per_page=1&reviewer=me&turn=check"
 	g := &gsHarness{dsHarness: h.dsHarness}
 	both, fix, other, low := g.addFindingOnA("fix_applied", "both"), g.addFindingOnA("confirmed", "fix"), g.addFindingOnA("new", "check"), g.addFindingOnA("new", "low")
@@ -302,7 +302,7 @@ func TestInboxSummary_OneFindingCountsOnce(t *testing.T) {
 		}
 	}
 	set := func(f shared.ID, column string) {
-		h.exec(`UPDATE findings SET `+column+` = $2 WHERE id = $1`, f.String(), h.memberFree.String())
+		h.exec(`UPDATE findings SET `+column+` = $2 WHERE id = $1`, f.String(), h.memberA.String())
 	}
 	set(both, "assigned_to")
 	set(both, "reviewer_id")

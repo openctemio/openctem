@@ -397,7 +397,11 @@ func TestReviewer_FirstDecision_DB(t *testing.T) {
 	f = h.addFindingOnA("new", "rv6")
 	h.losesA(ann)
 	h.exec(`UPDATE findings SET assigned_to = $2 WHERE id = $1`, f.String(), ann.String())
-	move(ann, f, "confirmed")
+	// Who sees a finding only as its assignee cannot move its status, so
+	// there is no decision that could fill the place.
+	if code, raw := h.as(ann, http.MethodPatch, f.String()+"/status", map[string]any{"status": "confirmed"}); code != http.StatusNotFound {
+		t.Errorf("the assignee without the asset = %d %s, want 404", code, raw)
+	}
 	h.wantReviewer("the assignee without the asset", f, shared.ID{})
 }
 
