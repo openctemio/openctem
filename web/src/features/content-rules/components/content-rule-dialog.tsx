@@ -209,7 +209,7 @@ export function ContentRuleDialog({ open, onOpenChange, rule }: ContentRuleDialo
           <DialogDescription>
             {t(
               'contentRules.dialog.description',
-              'A rule reads parts of the web responses your scans already fetch. Patterns use RE2 syntax and run only near one of their keywords.'
+              'A rule reads parts of the web responses your scans and page monitoring already fetch. Patterns use RE2 syntax and run only near one of their keywords.'
             )}
           </DialogDescription>
         </DialogHeader>
