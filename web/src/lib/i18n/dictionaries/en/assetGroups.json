@@ -224,6 +224,7 @@
   "assetGroups.manage.noneAvailable": "No assets available",
   "assetGroups.manage.risk": "Risk: {score}",
   "assetGroups.manage.summary": "\"{name}\" - {inGroup} in group, {total} total",
+  "assetGroups.manage.summaryNoTotal": "\"{name}\" - {inGroup} in group",
   "assetGroups.manage.title": "Manage group assets",
   "assetGroups.manage.toAdd": "{count, plural, one {# asset} other {# assets}} to add",
   "assetGroups.manage.tryOtherSearch": "Try a different search term",
