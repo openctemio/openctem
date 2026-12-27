@@ -209,7 +209,7 @@ func TestFlow_Long(t *testing.T) {
 	require.LessOrEqual(t, size, maxFlow)
 	require.Greater(t, size, maxFlow*8/10, "the room is used")
 	q := ask(t, in)
-	for _, want := range []string{"1. source, a.js:10", "51. cleaned, a.js:1010", "100. sink, a.js:1990", "a_line_1990(", "a_line_10(", "a_line_1010(", "not shown: "} {
+	for _, want := range []string{"1. source, a.js:10", "51. cleaned, a.js:1010", "100. sink, a.js:1990", "a_line_1990(", "a_line_10(", "a_line_1010(", "not shown: ", "code of some steps"} {
 		require.Contains(t, q.User, want)
 	}
 	bare := ask(t, input(t))

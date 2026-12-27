@@ -116,6 +116,9 @@ func flowOf(f *vulnerability.Finding, beside bool) Flow {
 	if len(flows) > 1 {
 		out.Notes = append(out.Notes, fmt.Sprintf("The scanner found %d data flows. What is cleaned on one can arrive uncleaned on another.", len(flows)))
 	}
+	if p.cut {
+		out.Notes = append(out.Notes, "The code of some steps of the data flow is not shown, or only a part of it.")
+	}
 	if missing > 0 {
 		out.Notes = append(out.Notes, fmt.Sprintf("Steps of the data flow that are stored and not shown: %d.", missing))
 	}
