@@ -15,6 +15,10 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 
 import { AIActsForm } from '../components/ai-acts-form'
 
+// jsdom has neither; the open select calls both.
+Element.prototype.scrollIntoView ??= () => {}
+Element.prototype.hasPointerCapture ??= () => false
+
 const reading = { normal: 'run', ask_all: 'run', read_only: 'run' } as const
 const writing = { normal: 'run', ask_all: 'ask', read_only: 'never' } as const
 const acts: AIActs = {

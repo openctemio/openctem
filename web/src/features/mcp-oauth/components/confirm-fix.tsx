@@ -7,6 +7,9 @@ import { EntryBanner } from '@/components/entry'
 import { Button } from '@/components/ui/button'
 import { SeverityBadge } from '@/components/ui/severity-badge'
 import { useTranslation } from '@/context/i18n-provider'
+import { FieldError } from '@/features/shared/components/forms/field-error'
+import { formatNumber } from '@/lib/app-locale'
+import { SEVERITY_LEVELS } from '@/lib/severity'
 import { toDisplayBlock, toDisplayText } from '@/lib/untrusted-text'
 
 import {
@@ -16,7 +19,7 @@ import {
   type ShownFinding,
 } from '../api/confirmations'
 
-const SEVERITIES = ['critical', 'high', 'medium', 'low', 'info', 'none']
+const SEVERITIES: readonly string[] = [...SEVERITY_LEVELS, 'none']
 const FIELDS = [
   'count',
   'by_severity',
@@ -127,7 +130,7 @@ export function FixSummary({ fix }: { fix: DescribedFix }) {
       >
         {fix.severities.map((s) => (
           <li key={s.severity} className="flex items-center gap-1 text-sm tabular-nums">
-            {s.count} <SeverityBadge severity={s.severity} />
+            {formatNumber(s.count)} <SeverityBadge severity={s.severity} />
           </li>
         ))}
       </ul>
@@ -159,11 +162,14 @@ export function FixSummary({ fix }: { fix: DescribedFix }) {
               : t('mcp.confirm.fix.all', 'See all {count}', { count })}
           </Button>
         )}
-        {state === 'failed' && (
-          <p className="text-destructive text-sm" role="alert">
-            {t('mcp.confirm.fix.listFailed', 'Could not load the findings.')}
-          </p>
-        )}
+        <FieldError
+          id={`${noteId}-list`}
+          error={
+            state === 'failed'
+              ? t('mcp.confirm.fix.listFailed', 'Could not load the findings.')
+              : null
+          }
+        />
       </div>
       <section aria-labelledby={noteId} className="space-y-1">
         <h2 id={noteId} className="text-muted-foreground text-cap">

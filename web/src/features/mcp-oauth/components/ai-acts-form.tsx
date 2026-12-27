@@ -191,26 +191,28 @@ export function AIActsForm({ acts, canEdit }: { acts: AIActs; canEdit: boolean }
                 <p className="text-body font-medium">{name}</p>
                 {hint && <p className="text-muted-foreground text-cap">{hint}</p>}
               </div>
-              {g.allowed.length < 2 ? (
-                <p className="text-body sm:w-44">{wayText(g, way)}</p>
-              ) : (
-                <Select
-                  value={way}
-                  onValueChange={(v) => choose(g, v as ActWay)}
-                  disabled={!canEdit || saving}
-                >
-                  <SelectTrigger className="w-full sm:w-44" aria-label={name}>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {g.allowed.map((w) => (
-                      <SelectItem key={w} value={w}>
-                        {wayText(g, w)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
+              <div className="shrink-0 sm:w-44">
+                {g.allowed.length < 2 ? (
+                  <p className="text-body">{wayText(g, way)}</p>
+                ) : (
+                  <Select
+                    value={way}
+                    onValueChange={(v) => choose(g, v as ActWay)}
+                    disabled={!canEdit || saving}
+                  >
+                    <SelectTrigger className="w-full" aria-label={name}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {g.allowed.map((w) => (
+                        <SelectItem key={w} value={w}>
+                          {wayText(g, w)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              </div>
             </li>
           )
         })}
