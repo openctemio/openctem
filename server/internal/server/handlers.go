@@ -666,6 +666,8 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		mcpHandler.SetFullDataRoles(svc.DataScope)
 		mcpAuth = apiKeyAuth.Handler
 	}
+	aiTriageHandler := handler.NewAITriageHandler(svc.AITriage, log)
+	aiTriageHandler.SetModuleGate(moduleGate)
 	// The organization MCP policy applies to oct_ keys on the MCP endpoint
 	// (access tokens are checked by the authorization server).
 	var mcpPolicies middleware.MCPPolicyReader
@@ -711,6 +713,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 			webBase = mcpDiscovery.Endpoints.Issuer
 		}
 		mcpHandler.SetAssetContext(svc.Asset, webBase)
+		mcpHandler.SetAssetFacts(handler.MCPAssetFacts{Technologies: repos.AssetTechnology, Owners: repos.AccessControl})
 		mcpHandler.SetWorkReaders(newMCPWorkReaders(svc), webBase)
 	}
 	// OAuth for MCP clients (RFC-062): with an authorization server the MCP
@@ -999,7 +1002,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		APIKey: handler.NewAPIKeyHandler(svc.APIKey, v, log),
 
 		// AI Triage (always initialized - handler returns 503 if service is nil)
-		AITriage:    handler.NewAITriageHandler(svc.AITriage, log),
+		AITriage:    aiTriageHandler,
 		AICheck:     aiCheckHandler(svc, vulnHandler, log),
 		AIAnalysis:  aiAnalysisHandler(svc.AIAnalysis, svc.AIExecutor, svc.AIKnowledge, log),
 		AIKnowledge: handler.NewAIKnowledgeHandler(svc.AIKnowledge, log),

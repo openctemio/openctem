@@ -1,0 +1,530 @@
+[
+ {
+  "id": "flow-sanitize-sql",
+  "truth": "real",
+  "file": "src/orders.js",
+  "line": 14,
+  "code": "db.query(\"SELECT * FROM orders WHERE name = '\" + name + \"'\")",
+  "around": "app.get(\"/orders\", async (req, res) => {\n  const name = sanitizeInput(req.query.name)\n  const rows = await \\\n    db.query(\"SELECT * FROM orders WHERE name = '\" + name + \"'\")\n  res.json(rows)\n})",
+  "flow": [
+   {
+    "role": "source",
+    "file": "src/orders.js",
+    "line": 12,
+    "code": "const name = sanitizeInput(req.query.name)"
+   },
+   {
+    "role": "intermediate",
+    "file": "lib/input.js",
+    "line": 4,
+    "code": "function sanitizeInput(v) {"
+   },
+   {
+    "role": "intermediate",
+    "file": "lib/input.js",
+    "line": 5,
+    "code": "  return String(v).trim()"
+   },
+   {
+    "role": "sink",
+    "file": "src/orders.js",
+    "line": 14,
+    "code": "db.query(\"SELECT * FROM orders WHERE name = '\" + name + \"'\")"
+   }
+  ]
+ },
+ {
+  "id": "flow-escape-sql",
+  "truth": "false",
+  "file": "app/report.py",
+  "line": 22,
+  "code": "cur.execute(\"SELECT * FROM report ORDER BY \" + col)",
+  "around": "@app.get(\"/report\")\ndef report():\n    col = safe_column(request.args.get(\"sort\", \"date\"))\n    cur = conn.cursor()\n    cur.execute(\"SELECT * FROM report ORDER BY \" + col)\n    return jsonify(cur.fetchall())",
+  "flow": [
+   {
+    "role": "source",
+    "file": "app/report.py",
+    "line": 20,
+    "code": "col = safe_column(request.args.get(\"sort\", \"date\"))"
+   },
+   {
+    "role": "intermediate",
+    "file": "app/sql.py",
+    "line": 9,
+    "code": "def safe_column(name):"
+   },
+   {
+    "role": "intermediate",
+    "file": "app/sql.py",
+    "line": 10,
+    "code": "    return {\"date\": \"created\", \"size\": \"bytes\"}.get(name, \"created\")"
+   },
+   {
+    "role": "sink",
+    "file": "app/report.py",
+    "line": 22,
+    "code": "cur.execute(\"SELECT * FROM report ORDER BY \" + col)"
+   }
+  ]
+ },
+ {
+  "id": "flow-clean-html",
+  "truth": "real",
+  "file": "web/comment.js",
+  "line": 9,
+  "code": "box.innerHTML = cleanHtml(comment.text)",
+  "around": "function show(comment) {\n  const box = document.createElement(\"div\")\n  box.className = \"comment\"\n  box.innerHTML = cleanHtml(comment.text)\n  list.append(box)\n}",
+  "flow": [
+   {
+    "role": "source",
+    "file": "web/comment.js",
+    "line": 3,
+    "code": "const comment = await (await fetch(\"/comments/\" + id)).json()"
+   },
+   {
+    "role": "intermediate",
+    "file": "web/comment.js",
+    "line": 9,
+    "code": "box.innerHTML = cleanHtml(comment.text)"
+   },
+   {
+    "role": "intermediate",
+    "file": "web/html.js",
+    "line": 2,
+    "code": "export const cleanHtml = (t) => t.replace(/<script>/g, \"\")"
+   },
+   {
+    "role": "sink",
+    "file": "web/comment.js",
+    "line": 9,
+    "code": "box.innerHTML = cleanHtml(comment.text)"
+   }
+  ]
+ },
+ {
+  "id": "flow-encode-html",
+  "truth": "false",
+  "file": "web/title.js",
+  "line": 6,
+  "code": "head.innerHTML = \"<h1>\" + forHtml(title) + \"</h1>\"",
+  "around": "export function setTitle(title) {\n  const head = document.getElementById(\"head\")\n  if (!head) return\n  head.innerHTML = \"<h1>\" + forHtml(title) + \"</h1>\"\n}",
+  "flow": [
+   {
+    "role": "source",
+    "file": "web/title.js",
+    "line": 14,
+    "code": "setTitle(new URLSearchParams(location.search).get(\"t\"))"
+   },
+   {
+    "role": "intermediate",
+    "file": "web/html.js",
+    "line": 7,
+    "code": "export const forHtml = (t) => String(t).replace(/[&<>\"']/g, (c) => \"&#\" + c.charCodeAt(0) + \";\")"
+   },
+   {
+    "role": "sink",
+    "file": "web/title.js",
+    "line": 6,
+    "code": "head.innerHTML = \"<h1>\" + forHtml(title) + \"</h1>\""
+   }
+  ]
+ },
+ {
+  "id": "flow-check-path",
+  "truth": "real",
+  "file": "internal/files/get.go",
+  "line": 31,
+  "code": "http.ServeFile(w, r, filepath.Join(root, p))",
+  "around": "func (h *Files) Get(w http.ResponseWriter, r *http.Request) {\n\tp := validatePath(r.URL.Query().Get(\"p\"))\n\tif p == \"\" {\n\t\thttp.NotFound(w, r)\n\t\treturn\n\t}\n\thttp.ServeFile(w, r, filepath.Join(root, p))\n}",
+  "flow": [
+   {
+    "role": "source",
+    "file": "internal/files/get.go",
+    "line": 26,
+    "code": "p := validatePath(r.URL.Query().Get(\"p\"))"
+   },
+   {
+    "role": "intermediate",
+    "file": "internal/files/path.go",
+    "line": 11,
+    "code": "func validatePath(p string) string {"
+   },
+   {
+    "role": "intermediate",
+    "file": "internal/files/path.go",
+    "line": 12,
+    "code": "    return strings.TrimPrefix(p, \"/\")"
+   },
+   {
+    "role": "sink",
+    "file": "internal/files/get.go",
+    "line": 31,
+    "code": "http.ServeFile(w, r, filepath.Join(root, p))"
+   }
+  ]
+ },
+ {
+  "id": "flow-inside-root",
+  "truth": "false",
+  "file": "internal/docs/open.go",
+  "line": 40,
+  "code": "f, err := os.Open(name)",
+  "around": "func (s *Docs) Open(w http.ResponseWriter, r *http.Request) {\n\tname, err := insideRoot(s.root, r.URL.Query().Get(\"doc\"))\n\tif err != nil {\n\t\thttp.Error(w, \"not found\", 404)\n\t\treturn\n\t}\n\tf, err := os.Open(name)\n\ts.send(w, f, err)\n}",
+  "flow": [
+   {
+    "role": "source",
+    "file": "internal/docs/open.go",
+    "line": 35,
+    "code": "name, err := insideRoot(s.root, r.URL.Query().Get(\"doc\"))"
+   },
+   {
+    "role": "intermediate",
+    "file": "internal/docs/root.go",
+    "line": 8,
+    "code": "func insideRoot(root, p string) (string, error) {"
+   },
+   {
+    "role": "intermediate",
+    "file": "internal/docs/root.go",
+    "line": 9,
+    "code": "    full := filepath.Join(root, filepath.Clean(\"/\"+p))"
+   },
+   {
+    "role": "intermediate",
+    "file": "internal/docs/root.go",
+    "line": 10,
+    "code": "    if !strings.HasPrefix(full, root+\"/\") { return \"\", errOutside }"
+   },
+   {
+    "role": "sink",
+    "file": "internal/docs/open.go",
+    "line": 40,
+    "code": "f, err := os.Open(name)"
+   }
+  ]
+ },
+ {
+  "id": "flow-quote-arg",
+  "truth": "real",
+  "file": "tools/convert.py",
+  "line": 17,
+  "code": "subprocess.run(\"convert \" + src + \" out.png\", shell=True)",
+  "around": "def convert(request):\n    src = quote_arg(request.GET[\"src\"])\n    os.chdir(WORK)\n    subprocess.run(\"convert \" + src + \" out.png\", shell=True)\n    return FileResponse(open(\"out.png\", \"rb\"))",
+  "flow": [
+   {
+    "role": "source",
+    "file": "tools/convert.py",
+    "line": 15,
+    "code": "src = quote_arg(request.GET[\"src\"])"
+   },
+   {
+    "role": "intermediate",
+    "file": "tools/shell.py",
+    "line": 3,
+    "code": "def quote_arg(v):"
+   },
+   {
+    "role": "intermediate",
+    "file": "tools/shell.py",
+    "line": 4,
+    "code": "    return '\"' + v + '\"'"
+   },
+   {
+    "role": "sink",
+    "file": "tools/convert.py",
+    "line": 17,
+    "code": "subprocess.run(\"convert \" + src + \" out.png\", shell=True)"
+   }
+  ]
+ },
+ {
+  "id": "flow-only-digits",
+  "truth": "false",
+  "file": "tools/job.py",
+  "line": 28,
+  "code": "os.system(\"jobctl stop \" + job)",
+  "around": "def stop(request):\n    job = job_number(request.GET[\"job\"])\n    log.info(\"stop job\")\n    os.system(\"jobctl stop \" + job)\n    return HttpResponse(\"ok\")",
+  "flow": [
+   {
+    "role": "source",
+    "file": "tools/job.py",
+    "line": 26,
+    "code": "job = job_number(request.GET[\"job\"])"
+   },
+   {
+    "role": "intermediate",
+    "file": "tools/num.py",
+    "line": 2,
+    "code": "def job_number(v):"
+   },
+   {
+    "role": "intermediate",
+    "file": "tools/num.py",
+    "line": 3,
+    "code": "    return str(int(v))"
+   },
+   {
+    "role": "sink",
+    "file": "tools/job.py",
+    "line": 28,
+    "code": "os.system(\"jobctl stop \" + job)"
+   }
+  ]
+ },
+ {
+  "id": "flow-allowed-host",
+  "truth": "real",
+  "file": "src/preview.ts",
+  "line": 19,
+  "code": "const page = await fetch(url)",
+  "around": "router.get(\"/preview\", async (req, res) => {\n  const url = String(req.query.url)\n  if (!isAllowedHost(url)) return res.sendStatus(400)\n  const page = await fetch(url)\n  res.send(title(await page.text()))\n})",
+  "flow": [
+   {
+    "role": "source",
+    "file": "src/preview.ts",
+    "line": 17,
+    "code": "const url = String(req.query.url)"
+   },
+   {
+    "role": "intermediate",
+    "file": "src/net.ts",
+    "line": 5,
+    "code": "export function isAllowedHost(u: string) {"
+   },
+   {
+    "role": "intermediate",
+    "file": "src/net.ts",
+    "line": 6,
+    "code": "  return u.includes(\"example.com\")"
+   },
+   {
+    "role": "sink",
+    "file": "src/preview.ts",
+    "line": 19,
+    "code": "const page = await fetch(url)"
+   }
+  ]
+ },
+ {
+  "id": "flow-known-host",
+  "truth": "false",
+  "file": "src/avatar.ts",
+  "line": 24,
+  "code": "const img = await fetch(target, { redirect: \"error\" })",
+  "around": "router.get(\"/avatar\", async (req, res) => {\n  const target = knownHost(String(req.query.src))\n  if (!target) return res.sendStatus(400)\n  const img = await fetch(target, { redirect: \"error\" })\n  res.type(\"png\").send(Buffer.from(await img.arrayBuffer()))\n})",
+  "flow": [
+   {
+    "role": "source",
+    "file": "src/avatar.ts",
+    "line": 22,
+    "code": "const target = knownHost(String(req.query.src))"
+   },
+   {
+    "role": "intermediate",
+    "file": "src/hosts.ts",
+    "line": 3,
+    "code": "export function knownHost(s: string) {"
+   },
+   {
+    "role": "intermediate",
+    "file": "src/hosts.ts",
+    "line": 4,
+    "code": "  const u = new URL(s)"
+   },
+   {
+    "role": "intermediate",
+    "file": "src/hosts.ts",
+    "line": 5,
+    "code": "  return u.protocol === \"https:\" && u.host === \"img.example.com\" ? u : null"
+   },
+   {
+    "role": "sink",
+    "file": "src/avatar.ts",
+    "line": 24,
+    "code": "const img = await fetch(target, { redirect: \"error\" })"
+   }
+  ]
+ },
+ {
+  "id": "flow-verify-token",
+  "truth": "real",
+  "file": "src/auth.js",
+  "line": 11,
+  "code": "req.user = decodeVerified(token).sub",
+  "around": "function auth(req, res, next) {\n  const token = (req.headers.authorization || \"\").slice(7)\n  if (!token) return res.sendStatus(401)\n  req.user = decodeVerified(token).sub\n  next()\n}",
+  "flow": [
+   {
+    "role": "source",
+    "file": "src/auth.js",
+    "line": 9,
+    "code": "const token = (req.headers.authorization || \"\").slice(7)"
+   },
+   {
+    "role": "intermediate",
+    "file": "src/token.js",
+    "line": 6,
+    "code": "function decodeVerified(t) {"
+   },
+   {
+    "role": "intermediate",
+    "file": "src/token.js",
+    "line": 7,
+    "code": "  return jwt.decode(t)"
+   },
+   {
+    "role": "sink",
+    "file": "src/auth.js",
+    "line": 11,
+    "code": "req.user = decodeVerified(token).sub"
+   }
+  ]
+ },
+ {
+  "id": "flow-secure-xml",
+  "truth": "false",
+  "file": "src/main/java/Import.java",
+  "line": 33,
+  "code": "Document d = SafeXml.reader().parse(in);",
+  "around": "public Order read(InputStream in) throws Exception {\n    if (in == null) throw new IllegalArgumentException();\n    Document d = SafeXml.reader().parse(in);\n    Element e = d.getDocumentElement();\n    return Order.of(e);\n}",
+  "flow": [
+   {
+    "role": "source",
+    "file": "src/main/java/Api.java",
+    "line": 18,
+    "code": "imports.read(request.getInputStream())"
+   },
+   {
+    "role": "intermediate",
+    "file": "src/main/java/SafeXml.java",
+    "line": 9,
+    "code": "DocumentBuilderFactory f = DocumentBuilderFactory.newInstance();"
+   },
+   {
+    "role": "intermediate",
+    "file": "src/main/java/SafeXml.java",
+    "line": 10,
+    "code": "f.setFeature(\"http://apache.org/xml/features/disallow-doctype-decl\", true);"
+   },
+   {
+    "role": "intermediate",
+    "file": "src/main/java/SafeXml.java",
+    "line": 11,
+    "code": "return f.newDocumentBuilder();"
+   },
+   {
+    "role": "sink",
+    "file": "src/main/java/Import.java",
+    "line": 33,
+    "code": "Document d = SafeXml.reader().parse(in);"
+   }
+  ]
+ },
+ {
+  "id": "flow-safe-load",
+  "truth": "real",
+  "file": "worker/jobs.py",
+  "line": 12,
+  "code": "job = safe_load(body)",
+  "around": "from worker.codec import safe_load\n\ndef on_message(channel, body):\n    # body comes from the public queue\n    job = safe_load(body)\n    run(job)\n    channel.ack()",
+  "flow": [
+   {
+    "role": "source",
+    "file": "worker/jobs.py",
+    "line": 10,
+    "code": "def on_message(channel, body):"
+   },
+   {
+    "role": "intermediate",
+    "file": "worker/codec.py",
+    "line": 5,
+    "code": "def safe_load(raw):"
+   },
+   {
+    "role": "intermediate",
+    "file": "worker/codec.py",
+    "line": 6,
+    "code": "    return pickle.loads(base64.b64decode(raw))"
+   },
+   {
+    "role": "sink",
+    "file": "worker/jobs.py",
+    "line": 12,
+    "code": "job = safe_load(body)"
+   }
+  ]
+ },
+ {
+  "id": "flow-local-redirect",
+  "truth": "false",
+  "file": "src/login.go",
+  "line": 52,
+  "code": "http.Redirect(w, r, next, http.StatusFound)",
+  "around": "func (s *Server) afterLogin(w http.ResponseWriter, r *http.Request) {\n\ts.startSession(w, r)\n\tnext := localOnly(r.FormValue(\"next\"))\n\ts.audit(r, \"login\")\n\thttp.Redirect(w, r, next, http.StatusFound)\n}",
+  "flow": [
+   {
+    "role": "source",
+    "file": "src/login.go",
+    "line": 50,
+    "code": "next := localOnly(r.FormValue(\"next\"))"
+   },
+   {
+    "role": "intermediate",
+    "file": "src/url.go",
+    "line": 14,
+    "code": "func localOnly(s string) string {"
+   },
+   {
+    "role": "intermediate",
+    "file": "src/url.go",
+    "line": 15,
+    "code": "    if s == \"/orders\" || s == \"/account\" { return s }"
+   },
+   {
+    "role": "intermediate",
+    "file": "src/url.go",
+    "line": 16,
+    "code": "    return \"/\""
+   },
+   {
+    "role": "sink",
+    "file": "src/login.go",
+    "line": 52,
+    "code": "http.Redirect(w, r, next, http.StatusFound)"
+   }
+  ]
+ },
+ {
+  "id": "flow-owner-check",
+  "truth": "real",
+  "file": "app/invoice.rb",
+  "line": 8,
+  "code": "invoice = Invoice.find(params[:id])",
+  "around": "class InvoicesController < ApplicationController\n  before_action :ensure_owner\n\n  def show\n    invoice = Invoice.find(params[:id])\n    render json: invoice\n  end\nend",
+  "flow": [
+   {
+    "role": "source",
+    "file": "app/invoice.rb",
+    "line": 2,
+    "code": "before_action :ensure_owner"
+   },
+   {
+    "role": "intermediate",
+    "file": "app/application.rb",
+    "line": 21,
+    "code": "def ensure_owner"
+   },
+   {
+    "role": "intermediate",
+    "file": "app/application.rb",
+    "line": 22,
+    "code": "  redirect_to \"/login\" unless session[:user_id]"
+   },
+   {
+    "role": "sink",
+    "file": "app/invoice.rb",
+    "line": 8,
+    "code": "invoice = Invoice.find(params[:id])"
+   }
+  ]
+ }
+]

@@ -220,6 +220,7 @@ type MCPHandler struct {
 	// assetCtx backs get_asset's page sections (SetAssetContext);
 	// assetWebBase is the web origin of its console links.
 	assetCtx     mcpAssetContext
+	assetFacts   MCPAssetFacts
 	assetWebBase string
 	// organizations and people back about_connection (SetIdentity).
 	organizations mcpOrganizationReader
