@@ -18,9 +18,12 @@ files that never answer.
 ## Requirements
 
 - **R1.** When a script or style file of the first load fails, the page fetches it
-  again, twice at most, and goes on as if nothing happened when it arrives.
+  again, twice at most, and goes on as if nothing happened when it arrives. A part
+  that the bundler adds while the page runs carries no nonce (R9): the bundler tries
+  it once more, the page's own script only watches it.
 - **R2.** A file that sends nothing for 5 seconds counts as late. It is fetched
-  again while the first request may still answer.
+  again while the first request may still answer. A part the bundler added is not: it
+  counts as lost when nothing arrived for 10 seconds.
 - **R3.** When the file stays lost, the page reloads once by itself. It remembers
   this for the page and the version in the tab's session storage, so it never
   reloads in a circle. Without session storage, without a connection, or once
@@ -35,12 +38,19 @@ files that never answer.
 - **R7.** Once the page has started it never reloads by this rule. Started means: the
   app runs and the page is on screen, not a whole-page placeholder in its place
   (`data-page-loading`). A file asked for
-  later that never answers is fetched again; when that fails too, the notice of a
-  missing part shows and the rest of the page stays.
+  later that stays lost brings the notice of a missing part, and the rest of the page
+  stays.
 - **R8.** After an upgrade the old files are gone. The reload lands on the new
   version, whose own files count anew.
-- **R9.** The content security policy stays as it is: the script in the page carries
-  the request's nonce and runs only files of the page's own origin.
+- **R9.** The content security policy stays as it is, and what it refused stays
+  refused. The script in the page carries the request's nonce, and it fetches and
+  runs a file only when all of this holds:
+  - the address, after normalisation, is on the page's own origin and its path starts
+    with `/_next/static/`, with no encoded dot, slash, backslash or percent sign;
+  - the script tag carries the same nonce (style files need none). Without it a file
+    of this app is only watched; a file from elsewhere is not even watched, so it
+    causes no reload and no message;
+  - the answer is no redirect, and its type is JavaScript (CSS for a style file).
 
 ## Acceptance scenarios
 
@@ -59,6 +69,8 @@ files that never answer.
    it works, and a later loss there may reload once again.
 8. **Later file** (R7): a file asked for after the start never answers; no reload, the
    page stays and the notice shows.
+9. **A script tag put into the page** (R9): without the nonce it is refused by the
+   policy, and it is neither fetched nor run, whatever its address is.
 
 ## Permissions and isolation
 
@@ -79,8 +91,8 @@ Files of the previous release staying available, and API answers that are late.
 
 ## Tests
 
-| Scenario         | Test                                             |
-| ---------------- | ------------------------------------------------ |
-| 1, 3, 4, 5, 6, 8 | `web/src/lib/__tests__/page-files-guard.test.ts` |
-| 1 to 8           | `web/e2e/specs/lost-page-files.spec.ts`          |
-| 2 (console)      | `web/console/e2e/specs/lost-page-files.spec.ts`  |
+| Scenario            | Test                                             |
+| ------------------- | ------------------------------------------------ |
+| 1, 3, 4, 5, 6, 8, 9 | `web/src/lib/__tests__/page-files-guard.test.ts` |
+| 1 to 9              | `web/e2e/specs/lost-page-files.spec.ts`          |
+| 2 (console)         | `web/console/e2e/specs/lost-page-files.spec.ts`  |

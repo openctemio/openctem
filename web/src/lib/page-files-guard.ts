@@ -10,6 +10,9 @@
  *
  * `pageFilesGuard` is written into the page as text (`Function.toString`): it
  * must use nothing from outside its own body.
+ *
+ * It runs text it fetched, with the page's nonce. So it takes only files of this
+ * app (`ownFile`) whose own script tag carries that nonce (`mayRun`).
  */
 
 /** Asks for the notice of a missing part, once the page works (deployment-skew.ts). */
@@ -54,6 +57,10 @@ export function pageFilesGuard(options: PageFilesGuardOptions): void {
     tries: number
     busy: boolean
     lost: boolean
+    /** It carries the page's nonce, so the guard may run it. The others are only watched. */
+    ours: boolean
+    /** Failures of a file that is only watched: the bundler tries it once more itself. */
+    failed: number
   }
 
   const w = window as Window & { __ocPageStarted?: () => void }
@@ -70,12 +77,32 @@ export function pageFilesGuard(options: PageFilesGuardOptions): void {
 
   const addressOf = (el: FileElement) =>
     el.tagName === 'SCRIPT' ? el.getAttribute('src') : el.getAttribute('href')
+  /**
+   * The address of a file of this app, else null. Compared after normalisation:
+   * the text alone also matches a query string, another origin or a `..`.
+   */
+  const ownFile = (address: string | null): string | null => {
+    if (!address) return null
+    try {
+      const url = new URL(address, location.href)
+      if (url.origin !== location.origin || !url.pathname.startsWith(FILES)) return null
+      // An encoded dot, slash, backslash or percent sign may mean another path to the server.
+      return /%(2e|2f|5c|25)/i.test(url.pathname) ? null : url.href
+    } catch {
+      return null
+    }
+  }
+  /**
+   * The guard runs what it fetched with the page's nonce, so a script must carry
+   * that nonce itself: one the content security policy refused stays refused.
+   */
+  const mayRun = (el: FileElement) => el.tagName === 'LINK' || (!!nonce && el.nonce === nonce)
   const asFile = (node: EventTarget | null): FileElement | null => {
     const el = node as FileElement | null
     if (!el || (el.tagName !== 'SCRIPT' && el.tagName !== 'LINK')) return null
     if (el.tagName === 'LINK' && (el as HTMLLinkElement).rel !== 'stylesheet') return null
     if (el.tagName === 'SCRIPT' && (el as HTMLScriptElement).noModule) return null
-    return (addressOf(el) || '').includes(FILES) ? el : null
+    return ownFile(addressOf(el)) ? el : null
   }
   const arrived = () => {
     last = Date.now()
@@ -84,16 +111,34 @@ export function pageFilesGuard(options: PageFilesGuardOptions): void {
     const address = addressOf(el) as string
     let file = files.get(address)
     if (!file) {
-      file = { el, since: Date.now(), done: false, tries: 0, busy: false, lost: false }
+      file = {
+        el,
+        since: Date.now(),
+        done: false,
+        tries: 0,
+        busy: false,
+        lost: false,
+        ours: mayRun(el),
+        failed: 0,
+      }
       files.set(address, file)
       arrived()
       // It may have arrived, or failed, before this script ran.
-      const [seen] = performance.getEntriesByName(new URL(address, location.href).href)
+      const [seen] = performance.getEntriesByName(ownFile(address) as string)
       const status = (seen as PerformanceResourceTiming | undefined)?.responseStatus
       if (status !== undefined) {
         if (status >= 200 && status < 400) file.done = true
         else void again(address, file)
       }
+    } else if (file.el !== el && !file.ours) {
+      if (mayRun(el)) file.ours = true
+      else if (file.done && file.failed) {
+        // The bundler's own second try.
+        file.done = false
+        file.since = Date.now()
+        arrived()
+      }
+      file.el = el
     }
     return file
   }
@@ -112,7 +157,7 @@ export function pageFilesGuard(options: PageFilesGuardOptions): void {
   }
 
   const again = async (address: string, file: Known) => {
-    if (file.busy || file.done) return
+    if (!file.ours || file.busy || file.done) return
     if (file.tries >= TRIES) {
       file.lost = true
       return
@@ -121,8 +166,17 @@ export function pageFilesGuard(options: PageFilesGuardOptions): void {
     file.tries++
     try {
       // `no-store`: a request that hangs holds the browser's cache entry.
-      const answer = await fetch(address, { cache: 'no-store', credentials: 'same-origin' })
-      if (!answer.ok || !answer.body) throw new Error(String(answer.status))
+      const answer = await fetch(ownFile(address) as string, {
+        cache: 'no-store',
+        credentials: 'same-origin',
+        redirect: 'error',
+      })
+      const type = answer.headers.get('content-type') || ''
+      const wanted =
+        file.el.tagName === 'SCRIPT'
+          ? /^\s*(text|application)\/(x-)?(java|ecma)script\s*(;|$)/i
+          : /^\s*text\/css\s*(;|$)/i
+      if (!answer.ok || !answer.body || !wanted.test(type)) throw new Error(String(answer.status))
       const reader = answer.body.getReader()
       const decoder = new TextDecoder()
       let code = ''
@@ -233,7 +287,7 @@ export function pageFilesGuard(options: PageFilesGuardOptions): void {
     const now = Date.now()
     let busy = [...files.values()].filter((file) => file.busy).length
     files.forEach((file, address) => {
-      if (file.done || file.busy || file.tries || busy >= AT_ONCE) return
+      if (!file.ours || file.done || file.busy || file.tries || busy >= AT_ONCE) return
       if (now - file.since < patience.late || (quiet < patience.late && !healing)) return
       busy++
       void again(address, file)
@@ -292,6 +346,13 @@ export function pageFilesGuard(options: PageFilesGuardOptions): void {
       if (working) {
         // The app says what is missing (loadPart, the error pages).
         file.done = true
+        return
+      }
+      if (!mayRun(el)) {
+        // Never run here. The bundler tries it once more; after that it is lost.
+        file.failed++
+        file.done = file.failed < TRIES
+        file.lost = !file.done
         return
       }
       // The framework would give the page up; it goes on when the file is here.

@@ -123,6 +123,88 @@ signedOut.describe('Lost files of the sign-in page', { tag: '@auth' }, () => {
     expect(loads).toBe(1)
   })
 
+  // The guard runs what it fetched with the page's nonce. Markup that got into
+  // the page has no nonce, so the policy refuses its script and it stays refused.
+  signedOut('a script tag put into the page never runs', async ({ page, baseURL }) => {
+    const code = (n: number) => `window.__injected = (window.__injected || []).concat(${n})`
+    const tags = [
+      '/injected/1?x=/_next/static/a.js',
+      'https://injected.example.com/_next/static/2.js',
+      '/_next/static/../../injected/3',
+      '/_next/static/chunks/injected-4.js',
+    ]
+    const asked: string[] = []
+    const answer = (n: number) => ({
+      contentType: 'application/javascript',
+      headers: { 'access-control-allow-origin': '*' },
+      body: code(n),
+    })
+    await page.route(/injected/, (route) => {
+      asked.push(route.request().url())
+      return route.fulfill(answer(tags.length))
+    })
+    await page.route(`${baseURL}/login`, async (route) => {
+      const response = await route.fetch()
+      const html = await response.text()
+      const put = tags.map((src) => `<script src="${src}"></script>`).join('')
+      // Within the body, before the page's own scripts, as unescaped text would be.
+      const body = html.replace(/<body[^>]*>/, (open) => open + put)
+      expect(body).toContain(put)
+      return route.fulfill({ response, body })
+    })
+    await page.addInitScript(() => {
+      const w = window as Window & { __refused?: string[] }
+      w.__refused = []
+      document.addEventListener('securitypolicyviolation', (e) => w.__refused!.push(e.blockedURI))
+    })
+    await page.goto('/login')
+    await expect(page.locator('html[data-page-started]')).toBeAttached({ timeout: 30_000 })
+    // Longer than a late file waits for its second fetch.
+    await page.waitForTimeout(8000)
+    const seen = await page.evaluate(() => {
+      const w = window as Window & { __refused?: string[]; __injected?: number[] }
+      return { refused: w.__refused!.length, ran: w.__injected ?? [] }
+    })
+    expect(seen.ran, 'scripts that ran').toEqual([])
+    expect(asked, 'files asked for').toEqual([])
+    expect(seen.refused, 'the policy refused each tag').toBeGreaterThanOrEqual(tags.length)
+    await expect(page.locator(LOST)).toHaveCount(0)
+  })
+
+  // Which scripts the guard may run: those that carry the page's nonce.
+  signedOut(
+    'every script in the page carries the nonce, parts added later do not',
+    async ({ page }) => {
+      await page.addInitScript(() => {
+        const w = window as Window & { __scripts?: { src: string; nonce: string }[] }
+        w.__scripts = []
+        new MutationObserver((records) => {
+          for (const node of records.flatMap((r) => [...r.addedNodes]))
+            if (node instanceof HTMLScriptElement)
+              w.__scripts!.push({
+                src: node.getAttribute('src') ?? '',
+                nonce: node.nonce,
+              })
+        }).observe(document, { childList: true, subtree: true })
+      })
+      const html = await (await page.goto('/login'))!.text()
+      await expect(page.locator('html[data-page-started]')).toBeAttached({ timeout: 30_000 })
+      const nonce = html.match(/<script[^>]*\snonce="([^"]+)"/)?.[1]
+      expect(nonce).toBeTruthy()
+      const written = html.match(/<script[^>]*>/g) ?? []
+      expect(written.length).toBeGreaterThan(10)
+      expect(written.filter((tag) => !tag.includes(`nonce="${nonce}"`))).toEqual([])
+      // The bundler adds parts on demand without a nonce ('strict-dynamic' lets
+      // them run). When this list gets empty, the guard may repair them as well.
+      const scripts = await page.evaluate(
+        () => (window as Window & { __scripts?: { src: string; nonce: string }[] }).__scripts!
+      )
+      const without = scripts.filter((s) => s.nonce !== nonce)
+      expect(without.length).toBeGreaterThan(0)
+      expect(without.filter((s) => !s.src.startsWith('/_next/static/'))).toEqual([])
+    }
+  )
+
   signedOut('says it in Vietnamese', async ({ page, context, baseURL }) => {
     await context.addCookies([{ name: 'locale', value: 'vi', url: baseURL! }])
     await page.route('**/_next/static/**/*.js*', (route) => route.abort())

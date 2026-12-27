@@ -12,21 +12,29 @@ import {
 
 const OPTIONS = { build: 'v1.0.0+abc', message: 'Not complete.', button: 'Reload' }
 const FILE = '/_next/static/chunks/a.js'
+const NONCE = 'n-1'
 const reload = vi.fn()
 const ran: string[] = []
 /** What each fetch of a file does, the last one repeated. */
-let answers: ('ok' | 'gone' | 'never')[] = []
+let answers: ('ok' | 'gone' | 'never' | 'html')[] = []
 const fetched = vi.fn()
 
 /** Listeners of one guard are taken away again: each test is a page of its own. */
 let undo: (() => void)[] = []
+let pageNonce = NONCE
 function load() {
   undo.forEach((fn) => fn())
   undo = []
+  const own = document.createElement('script')
+  own.nonce = pageNonce
+  const current = vi.spyOn(document, 'currentScript', 'get').mockReturnValue(own)
   pageFilesGuard(OPTIONS)
+  current.mockRestore()
 }
-function file(src = FILE) {
+/** A script of the page; `nonce: ''` is one the page's own scripts add, or an injected one. */
+function file(src = FILE, nonce = NONCE) {
   const script = document.createElement('script')
+  script.nonce = nonce
   // Not `src` before it is in the page: jsdom fetches nothing either way.
   script.setAttribute('src', src)
   script.async = true
@@ -51,19 +59,23 @@ beforeEach(() => {
   document.head.innerHTML = ''
   document.body.innerHTML = '<p>Loading...</p>'
   answers = ['gone']
+  pageNonce = NONCE
   ran.length = 0
   reload.mockClear()
   fetched.mockClear()
   vi.stubGlobal('location', {
     href: 'http://localhost/scans',
+    origin: 'http://localhost',
     pathname: '/scans',
     reload,
   })
-  vi.stubGlobal('fetch', async (url: string) => {
-    fetched(url)
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    fetched(url, init)
     const answer = answers.length > 1 ? answers.shift() : answers[0]
     if (answer === 'never') return new Promise(() => {})
-    return answer === 'ok' ? new Response('/* code */') : new Response('', { status: 404 })
+    if (answer === 'gone') return new Response('', { status: 404 })
+    const type = answer === 'ok' ? 'application/javascript; charset=UTF-8' : 'text/html'
+    return new Response('/* code */', { headers: { 'content-type': type } })
   })
   const append = document.head.appendChild.bind(document.head)
   vi.spyOn(document.head, 'appendChild').mockImplementation((node) => {
@@ -227,6 +239,147 @@ describe('pageFilesGuard', () => {
     pageStarted()
     fail(file('https://challenges.example.com/api.js'))
     await wait(20_000)
+    expect(fetched).not.toHaveBeenCalled()
+  })
+
+  // It runs what it fetched with the page's nonce, so what the content security
+  // policy refused must stay refused.
+  it.each([
+    ['the path only in the query string', '/files/42?x=/_next/static/a.js'],
+    ['the path only in the fragment', '/files/42#/_next/static/a.js'],
+    ['another origin', 'https://evil.example.com/_next/static/a.js'],
+    ['another origin without a scheme', '//evil.example.com/_next/static/a.js'],
+    ['a path that climbs out', '/_next/static/../../files/42'],
+    ['a path that climbs out, encoded dots', '/_next/static/%2e%2e/%2e%2e/files/42'],
+    ['a path that climbs out, encoded slashes', '/_next/static/..%2f..%2ffiles%2f42'],
+    ['a path that climbs out, encoded twice', '/_next/static/..%252f..%252ffiles'],
+    ['a path that climbs out, backslashes', '/_next/static/..\\..\\files\\42'],
+    ['the path further in', '/files/_next/static/a.js'],
+  ])('never fetches or runs %s', async (_, src) => {
+    answers = ['ok']
+    load()
+    fail(file(src))
+    file(src)
+    await wait(8000)
+    expect(fetched).not.toHaveBeenCalled()
+    expect(ran).toEqual([])
+  })
+
+  it('a foreign address causes neither a reload, nor the message, nor the notice', async () => {
+    const part = vi.fn()
+    window.addEventListener(PART_LOST_EVENT, part)
+    const foreign = ['https://evil.example.com/_next/static/a.js', '/files/42?x=/_next/static/a.js']
+    const spoil = () => {
+      for (const src of foreign)
+        for (const nonce of ['', NONCE]) {
+          fail(file(src, nonce))
+          fail(file(src, nonce))
+          file(src, nonce)
+        }
+    }
+    // While the page still waits behind its placeholder, and once it works.
+    document.body.innerHTML = '<div data-page-loading>Loading...</div>'
+    load()
+    pageStarted()
+    spoil()
+    await wait(30_000)
+    document.body.innerHTML = '<p>Scans</p>'
+    await wait(3000)
+    expect(document.documentElement).toHaveAttribute('data-page-started')
+    spoil()
+    await wait(30_000)
+    window.removeEventListener(PART_LOST_EVENT, part)
+    expect(fetched).not.toHaveBeenCalled()
+    expect(reload).not.toHaveBeenCalled()
+    expect(message()).toBeNull()
+    expect(part).not.toHaveBeenCalled()
+  })
+
+  it('takes a style file by the same rule', async () => {
+    answers = ['ok']
+    load()
+    for (const href of [
+      '/files/42?x=/_next/static/a.css',
+      'https://evil.example.com/_next/static/a.css',
+    ]) {
+      const link = document.createElement('link')
+      link.rel = 'stylesheet'
+      link.setAttribute('href', href)
+      document.head.append(link)
+      fail(link)
+    }
+    await wait(8000)
+    expect(fetched).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['a script without the nonce', '', NONCE],
+    ['a script with another nonce', 'guess', NONCE],
+    ['any script when the page has no nonce', '', ''],
+  ])('never fetches or runs %s', async (_, nonce, own) => {
+    answers = ['ok']
+    pageNonce = own
+    load()
+    fail(file(FILE, nonce))
+    file('/_next/static/chunks/late.js', nonce)
+    await wait(8000)
+    expect(fetched).not.toHaveBeenCalled()
+    expect(ran).toEqual([])
+  })
+
+  it('refuses a redirect and an answer that is no script', async () => {
+    answers = ['html']
+    load()
+    fail(file())
+    await wait(5000)
+    expect(fetched).toHaveBeenCalledTimes(2)
+    expect(fetched.mock.calls[0][0]).toBe(`http://localhost${FILE}`)
+    expect(fetched.mock.calls[0][1]).toMatchObject({ redirect: 'error' })
+    expect(ran).toEqual([])
+    expect(reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('a part the bundler adds: its own second try counts, then the page is lost', async () => {
+    load()
+    const heard = vi.fn()
+    const first = file(FILE, '')
+    first.addEventListener('error', heard)
+    fail(first)
+    first.remove()
+    expect(heard, 'the bundler hears it and tries again').toHaveBeenCalledTimes(1)
+    await wait(600)
+    const second = file(FILE, '')
+    await wait(300)
+    arrive(second)
+    await wait(3000)
+    expect(reload).not.toHaveBeenCalled()
+    const other = '/_next/static/chunks/b.js'
+    for (let i = 0; i < 2; i++) {
+      const el = file(other, '')
+      fail(el)
+      el.remove()
+      await wait(400)
+    }
+    expect(reload).toHaveBeenCalledTimes(1)
+    expect(fetched).not.toHaveBeenCalled()
+  })
+
+  it('a part the bundler adds that never answers: one reload, or the notice once the page works', async () => {
+    const part = vi.fn()
+    window.addEventListener(PART_LOST_EVENT, part)
+    load()
+    file(FILE, '')
+    await wait(10_500)
+    expect(reload).toHaveBeenCalledTimes(1)
+    document.head.innerHTML = ''
+    load()
+    pageStarted()
+    await wait(5000)
+    file('/_next/static/chunks/dialog.js', '')
+    await wait(14_000)
+    window.removeEventListener(PART_LOST_EVENT, part)
+    expect(part).toHaveBeenCalledTimes(1)
+    expect(reload).toHaveBeenCalledTimes(1)
     expect(fetched).not.toHaveBeenCalled()
   })
 
