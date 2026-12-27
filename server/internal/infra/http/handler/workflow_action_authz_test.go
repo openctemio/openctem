@@ -121,3 +121,19 @@ func TestWorkflowActionAuthz_MixedGraphDeniedOnFirstGap(t *testing.T) {
 		t.Fatalf("expected missing %q, got %q", permission.ScansWrite, perm)
 	}
 }
+
+// The AI step needs the right to ask the AI as well, like a person who asks.
+func TestWorkflowActionAuthz_AIStepNeedsBoth(t *testing.T) {
+	for _, tc := range []struct {
+		held []string
+		want permission.Permission
+	}{
+		{[]string{string(permission.FindingsWrite)}, permission.AITriageTrigger},
+		{[]string{string(permission.AITriageTrigger)}, permission.FindingsWrite},
+		{[]string{string(permission.FindingsWrite), string(permission.AITriageTrigger)}, ""},
+	} {
+		if perm, ok := authorizeActionConfigs(authzCtx(false, tc.held...), actionCfg("trigger_ai_triage")); perm != tc.want || ok != (tc.want == "") {
+			t.Errorf("held %v: missing %q, ok %v", tc.held, perm, ok)
+		}
+	}
+}

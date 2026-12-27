@@ -83,9 +83,10 @@ export const Main = forwardRef<HTMLElement, MainProps>(
           // position: sticky for everything inside a page.
           // The bottom padding grows by the room a bulk-action bar takes
           // while it shows (BulkActionBar sets --bulk-bar-space), so the last
-          // row and the pager scroll clear of it.
+          // row and the pager scroll clear of it. --corner-space is the same
+          // for the Ask button (components/ui/corner-clearance.ts).
           PAGE_GUTTER,
-          'pt-6 pb-[calc(1.5rem+var(--bulk-bar-space,0px))] overflow-x-clip',
+          'pt-6 pb-[calc(1.5rem+var(--bulk-bar-space,0px)+var(--corner-space,0px))] overflow-x-clip',
           fixed && 'flex flex-col flex-grow overflow-hidden',
           !fluid && 'w-full mx-auto',
           className

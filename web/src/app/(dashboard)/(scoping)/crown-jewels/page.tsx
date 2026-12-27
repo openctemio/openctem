@@ -1,5 +1,7 @@
 'use client'
 
+import { assetRiskScan } from '@/features/shared/lib/risk-scan'
+import { useZeroRiskText } from '@/features/shared/components/risk-score-badge'
 import {
   FieldError,
   fieldErrorProps,
@@ -164,6 +166,7 @@ export default function CrownJewelsPage() {
   const criticalityText = (c: string) => t(`criticality.${c}`, c)
   // Same bands as RiskScoreBadge, so the sheet's label matches the table's badge.
   const riskThresholds = useRiskThresholds()
+  const zeroRiskText = useZeroRiskText()
   const riskLabel = (score: number) => {
     const level = getRiskLevel(score, riskThresholds)
     return t(`riskScore.level.${level.key}`, level.label)
@@ -195,6 +198,7 @@ export default function CrownJewelsPage() {
         // Real fields from the assets API.
         assetType: (a.type as string) || 'asset',
         riskScore: (a.risk_score as number) || 0,
+        lastScan: a.last_scan as { at?: string | null } | undefined,
         businessImpactScore: biz,
         findingCount: (a.finding_count as number) || 0,
         findingSeverity: severityCounts(sev),
@@ -454,7 +458,13 @@ export default function CrownJewelsPage() {
       header: ({ column }) => (
         <DataTableColumnHeader column={column} title={t('crownJewels.col.risk', 'Risk')} />
       ),
-      cell: ({ row }) => <RiskScoreBadge score={row.original.riskScore} size="sm" />,
+      cell: ({ row }) => (
+        <RiskScoreBadge
+          score={row.original.riskScore}
+          scan={assetRiskScan(row.original)}
+          size="sm"
+        />
+      ),
     },
     {
       accessorKey: 'businessImpactScore',
@@ -697,6 +707,7 @@ export default function CrownJewelsPage() {
                   {t('crownJewels.dialog.searchAsset', 'Search asset *')}
                 </Label>
                 <Input
+                  role="searchbox"
                   id="asset-search"
                   value={assetSearch}
                   onChange={(e) => {
@@ -905,7 +916,11 @@ export default function CrownJewelsPage() {
                     ? 'destructive'
                     : 'default'
                 }
-                caption={riskLabel(viewJewel.riskScore)}
+                caption={
+                  viewJewel.riskScore
+                    ? riskLabel(viewJewel.riskScore)
+                    : zeroRiskText(assetRiskScan(viewJewel)).text
+                }
               />
               <DetailStat
                 label={t('crownJewels.sheet.stat.impact', 'Business impact')}

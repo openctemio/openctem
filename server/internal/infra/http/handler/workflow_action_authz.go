@@ -14,8 +14,7 @@ import (
 
 // authorizeActionConfigs checks the caller holds the permission of every
 // action and notification node in the supplied configs (see
-// automationsvc.NodePermission: the permission of the equivalent direct API
-// route). It returns the first permission the caller lacks and false when
+// automationsvc.NodePermissions: those of the equivalent direct API route). It returns the first permission the caller lacks and false when
 // unauthorized; ("", true) means the caller may build these nodes.
 // Owners/admins bypass via middleware.HasPermission. nil configs and trigger
 // or condition nodes are ignored.
@@ -31,8 +30,10 @@ func authorizeActionConfigs(ctx context.Context, configs ...*NodeConfigRequest) 
 		if c == nil {
 			continue
 		}
-		if perm, required := automationsvc.NodePermission(toNodeConfig(c)); required && !middleware.HasPermission(ctx, string(perm)) {
-			return perm, false
+		for _, perm := range automationsvc.NodePermissions(toNodeConfig(c)) {
+			if !middleware.HasPermission(ctx, string(perm)) {
+				return perm, false
+			}
 		}
 	}
 	return "", true

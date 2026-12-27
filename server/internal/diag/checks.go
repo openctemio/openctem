@@ -638,6 +638,29 @@ func (d Deps) checkSensors(ctx context.Context) []Check {
 	return []Check{hb, ver}
 }
 
+// checkAutomations counts the live automations whose AI step is refused because of
+// their owner. A number only: the automation's own page says what is missing.
+func (d Deps) checkAutomations(ctx context.Context) Check {
+	c := Check{ID: "automations.ai_owner", Name: "Automations that ask the AI"}
+	var n int
+	err := d.readOnly(ctx, func(q Querier) error {
+		var err error
+		n, err = postgres.CountAIAutomationsRefused(ctx, q)
+		return err
+	})
+	if err != nil {
+		c.Status, c.Summary, c.Detail = StatusInfo, "The automations could not be read.", err.Error()
+		return c
+	}
+	c.Status = StatusPass
+	c.Summary = fmt.Sprintf("%d live automations ask the AI with an owner who may not; that step is refused.", n)
+	if n > 0 {
+		c.Status = StatusWarn
+		c.Fix = "Ask the organizations' administrators to open their automations: the page of each one names the missing permission. They give it to the owner, or a person who has it switches the automation on and becomes its owner."
+	}
+	return c
+}
+
 // checkAuditChain counts the entries of the organizations' audit chains
 // whose link to the entry before them does not hold. It reports the count
 // and does not judge it: explaining a break is the job of the chain tools

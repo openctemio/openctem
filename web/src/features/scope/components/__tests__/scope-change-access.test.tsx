@@ -118,7 +118,7 @@ describe('lifting an exclusion', () => {
     await waitFor(() => expect(api.setActive).toHaveBeenCalledWith('x1', false))
     await waitFor(() => expect(toasts.success).toHaveBeenCalled())
     toasts.success.mock.calls[0][1].action.onClick()
-    await waitFor(() => expect(api.setActive).toHaveBeenLastCalledWith('x1', true))
+    await waitFor(() => expect(api.setActive).toHaveBeenLastCalledWith('x1', true, false))
   })
 
   it('does nothing when the answer is no', async () => {
@@ -127,6 +127,59 @@ describe('lifting an exclusion', () => {
     await user.click(await screen.findByRole('menuitem', { name: /Lift/ }))
     await user.click(await screen.findByRole('button', { name: 'Cancel' }))
     expect(api.setActive).not.toHaveBeenCalled()
+  })
+})
+
+describe('putting an exclusion back that would close critical findings', () => {
+  const refusal = Object.assign(new Error('This would close critical findings'), {
+    code: 'EXCLUSION_CLOSES_CRITICAL_FINDINGS',
+    statusCode: 409,
+    details: { critical_findings: 3 },
+  })
+  const ask = async () => {
+    api.setActive.mockRejectedValueOnce(refusal)
+    api.exclusions = [{ ...exclusion('all'), status: 'inactive', kind: 'not_ours' }]
+    render(<ScopeExclusionsTable {...props} />)
+    const user = await openMenu('pay.example.com')
+    await user.click(screen.getByRole('menuitem', { name: 'Put back in effect' }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('This closes 3 open critical')
+    return {
+      user,
+      dialog,
+      submit: within(dialog).getByRole('button', { name: 'Put out of scope' }),
+    }
+  }
+
+  it('shows how many and sends again only after the box is ticked', async () => {
+    const { user, dialog, submit } = await ask()
+    expect(submit).toBeDisabled()
+    await user.click(within(dialog).getByRole('checkbox'))
+    await user.click(submit)
+    await waitFor(() => expect(api.setActive).toHaveBeenLastCalledWith('x1', true, true))
+    await waitFor(() => expect(toasts.success).toHaveBeenCalled())
+  })
+
+  it('leaves it as it is when the person stops', async () => {
+    const { user, dialog } = await ask()
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    expect(api.setActive).toHaveBeenCalledTimes(1)
+    expect(toasts.success).not.toHaveBeenCalled()
+    expect(toasts.error).not.toHaveBeenCalled()
+  })
+
+  it('asks on Undo too', async () => {
+    render(<ScopeExclusionsTable {...props} />)
+    const user = await openMenu('pay.example.com')
+    await user.click(await screen.findByRole('menuitem', { name: /Lift/ }))
+    await user.click(await screen.findByRole('button', { name: 'Lift' }))
+    await waitFor(() => expect(toasts.success).toHaveBeenCalled())
+    api.setActive.mockRejectedValueOnce(refusal)
+    toasts.success.mock.calls[0][1].action.onClick()
+    const dialog = await screen.findByRole('alertdialog', { name: /Put pay.example.com out/ })
+    await user.click(within(dialog).getByRole('checkbox'))
+    await user.click(within(dialog).getByRole('button', { name: 'Put out of scope' }))
+    await waitFor(() => expect(api.setActive).toHaveBeenLastCalledWith('x1', true, true))
   })
 })
 
@@ -212,6 +265,15 @@ describe('an exclusion that waits for somebody with access to all assets', () =>
     expect(screen.getByRole('menuitem', { name: /Remove/ })).not.toHaveAttribute('aria-disabled')
   })
 
+  it('says that one waits for a person because it may close critical findings', () => {
+    api.exclusions = [
+      { ...waiting, needs_full_access: false, needs_confirm: true } as ApiScopeExclusion,
+    ]
+    render(<ScopeExclusionsTable {...props} />)
+    expect(screen.getAllByText(/it may close critical findings/).length).toBeGreaterThan(0)
+    expect(screen.queryByText(HINT)).not.toBeInTheDocument()
+  })
+
   it('tells its author that it also covers an address they cannot see', () => {
     api.exclusions = [{ ...waiting, hidden_address: true } as ApiScopeExclusion]
     render(<ScopeExclusionsTable {...props} />)
@@ -227,7 +289,7 @@ describe('an exclusion that waits for somebody with access to all assets', () =>
     render(<ScopeExclusionsTable {...props} />)
     const user = await openMenu('pay.example.com')
     await user.click(screen.getByRole('menuitem', { name: /Put in effect/ }))
-    await waitFor(() => expect(api.setActive).toHaveBeenCalledWith('x1', true))
+    await waitFor(() => expect(api.setActive).toHaveBeenCalledWith('x1', true, false))
   })
 })
 

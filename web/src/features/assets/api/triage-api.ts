@@ -49,6 +49,7 @@ export interface ExclusionPreviewItem extends ExclusionItem {
 export interface ExclusionResult extends ExclusionItem {
   result: 'created' | 'exists' | 'refused'
   id?: string
+  /** Only `active` is in effect; `pending` waits for approval and scans can still reach it. */
   status?: string
   /** It waits for approval by somebody with access to all assets. */
   needs_full_access?: boolean
@@ -61,6 +62,8 @@ export interface BulkExclusionsResponse {
   created: number
   existing: number
   refused: number
+  /** Who can approve the added ones that wait; absent when none waits. */
+  approval?: { eligible_approver_count?: number; eligible_approvers?: { name?: string }[] }
 }
 
 /** Most items one bulk request takes. */

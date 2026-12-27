@@ -127,6 +127,19 @@ type WorkflowResponse struct {
 	// be activated or saved until they are replaced. Only set when the graph
 	// is loaded.
 	UnsupportedFeatures []string `json:"unsupported_features,omitempty"`
+	// OwnerProblem says why the platform refuses a step of the live version:
+	// its runs act as the owner. Only on the single-automation answers.
+	OwnerProblem *WorkflowOwnerProblem `json:"owner_problem,omitempty"`
+}
+
+// WorkflowOwnerProblem is what the owner of a live automation lacks for a step.
+type WorkflowOwnerProblem struct {
+	// Reason: no_owner, left or lacks_permission.
+	Reason string `json:"reason"`
+	// Permission is the missing one, for lacks_permission.
+	Permission string `json:"permission,omitempty"`
+	NodeKey    string `json:"node_key"`
+	StepName   string `json:"step_name,omitempty"`
 }
 
 // NodeResponse represents a node in the workflow response.
