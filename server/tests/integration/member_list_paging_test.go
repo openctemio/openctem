@@ -9,6 +9,7 @@ import (
 	_ "github.com/lib/pq"
 
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
+	"github.com/openctemio/openctem/server/pkg/domain/role"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 )
@@ -112,6 +113,79 @@ func TestMemberSearch_ServerSidePagingAndFilters(t *testing.T) {
 			t.Errorf("member total = %d, want %d", got, n-3)
 		}
 	})
+}
+
+// TestMemberSearch_RoleHoldersBeyondTheDefaultPage backs the details of a
+// built-in role, which change a person through their membership. They read the
+// people with the role, 500 at most; the default page of 100 left everybody
+// after it without a membership to change.
+func TestMemberSearch_RoleHoldersBeyondTheDefaultPage(t *testing.T) {
+	db := setupTestDB(t)
+	defer db.Close()
+	ctx := context.Background()
+
+	tenantID := createTestTenant(t, db, "member-role-holders")
+	defer cleanupTestData(db, tenantID)
+
+	const admins = 120
+	stamp := time.Now().UnixNano()
+	pattern := fmt.Sprintf("holder-%d-%%", stamp)
+	defer func() {
+		const mine = "(SELECT id FROM users WHERE email LIKE $1)"
+		_, _ = db.Exec("DELETE FROM user_roles WHERE user_id IN "+mine, pattern)
+		_, _ = db.Exec("DELETE FROM tenant_members WHERE user_id IN "+mine, pattern)
+		_, _ = db.Exec("DELETE FROM users WHERE email LIKE $1", pattern)
+	}()
+	var last shared.ID
+	for i := 0; i < admins; i++ {
+		last = createTestUser(t, db, fmt.Sprintf("holder-%d-%03d@example.com", stamp, i), fmt.Sprintf("Holder %03d", i))
+		createTestMembership(t, db, tenantID, last, "member")
+		if _, err := db.Exec(`INSERT INTO user_roles (user_id, tenant_id, role_id) VALUES ($1, $2, $3)`,
+			last.String(), tenantID.String(), role.AdminRoleID.String()); err != nil {
+			t.Fatalf("grant admin: %v", err)
+		}
+	}
+
+	repo := postgres.NewTenantRepository(&postgres.DB{DB: db})
+	holders := func(limit int) *tenant.MemberSearchResult {
+		t.Helper()
+		r, err := repo.SearchMembersWithUserInfo(ctx, tenantID, tenant.MemberSearchFilters{Role: "admin", Limit: limit})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	find := func(r *tenant.MemberSearchResult) (shared.ID, bool) {
+		for _, m := range r.Members {
+			if m.UserID == last {
+				return m.ID, true
+			}
+		}
+		return shared.ID{}, false
+	}
+	if _, ok := find(holders(100)); ok {
+		t.Fatal("the last holder is on the default page: the test proves nothing")
+	}
+	r := holders(500)
+	id, ok := find(r)
+	if r.Total != admins || len(r.Members) != admins || !ok {
+		t.Fatalf("got %d of %d holders, last one listed: %v", len(r.Members), r.Total, ok)
+	}
+
+	m, err := repo.GetMembershipByID(ctx, tenantID, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.UpdateRole(tenant.RoleMember); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.UpdateMembership(ctx, m); err != nil {
+		t.Fatal(err)
+	}
+	r = holders(500)
+	if _, still := find(r); still || r.Total != admins-1 {
+		t.Fatalf("after the change: %d holders, last one still listed: %v", r.Total, still)
+	}
 }
 
 // TestMemberSearch_UserIDsFilter backs the people chip: it resolves the
