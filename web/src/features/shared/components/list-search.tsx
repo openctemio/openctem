@@ -178,7 +178,7 @@ export function ListSearch({
         // search cap), so a query is read on one long line, not wrapped; at
         // most a long text field's width (60rem), so it never stretches
         // across a wide screen.
-        queryActive && 'flex-[1_1_16rem] sm:max-w-(--field-max-multiline)',
+        queryActive && 'flex-[1_1_16rem] sm:max-w-(--line-max)',
         filter && '[&_[data-slot=filter-button]]:z-10 [&_[data-slot=filter-button]]:rounded-e-none',
         className
       )}

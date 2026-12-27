@@ -41,7 +41,10 @@ describe('workflow run statuses', () => {
   it('offer only real statuses in the Runs filter', () => {
     for (const f of RUN_STATUS_FILTERS) {
       if (f.value === 'all') continue
-      expect(SCAN_RUN_STATUSES as readonly string[]).toContain(f.value)
+      // A filter can name several statuses ("failed,timeout").
+      for (const status of f.value.split(',')) {
+        expect(SCAN_RUN_STATUSES as readonly string[]).toContain(status)
+      }
     }
   })
 })

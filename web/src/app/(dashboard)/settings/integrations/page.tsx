@@ -1,6 +1,9 @@
 'use client'
 
-import { IntegrationHealth } from '@/features/integrations/components/integration-health'
+import {
+  ChannelHealth,
+  channelStatusGroup,
+} from '@/features/integrations/components/channel-delivery'
 import { ConnectionNote } from '@/features/integrations/components/connection-note'
 import { connectionNote } from '@/features/integrations/lib/connection-status'
 import { useMemo } from 'react'
@@ -16,10 +19,7 @@ import {
   StackedCell,
   PageStack,
 } from '@/features/shared'
-import {
-  IntegrationList,
-  integrationStatusGroup,
-} from '@/features/integrations/components/integration-list'
+import { IntegrationList } from '@/features/integrations/components/integration-list'
 import { PersonPhoneCard } from '@/features/organization/components/person-phone-card'
 import { useTranslation } from '@/context/i18n-provider'
 import { Badge } from '@/components/ui/badge'
@@ -57,7 +57,7 @@ function categoryLabel(t: TFn, i: Integration): string {
 }
 
 // The name opens the page that manages the integration (no per-row "Manage"
-// button); the status is the shared IntegrationHealth.
+// button); the status is the shared ChannelHealth.
 function buildColumns(t: TFn, locale: string): ColumnDef<Integration>[] {
   return [
     {
@@ -93,7 +93,7 @@ function buildColumns(t: TFn, locale: string): ColumnDef<Integration>[] {
       header: t('integrationsHub.columns.status', 'Status'),
       meta: { kind: 'status' },
       cell: ({ row }) => {
-        return <IntegrationHealth status={row.original.status} />
+        return <ChannelHealth channel={row.original} />
       },
     },
     {
@@ -170,7 +170,7 @@ export default function IntegrationsPage() {
           error={error}
           onRetry={() => void mutate()}
           errorTitle={t('integrationsHub.errorTitle', 'integrations')}
-          groupOf={(i) => integrationStatusGroup(i.status)}
+          groupOf={channelStatusGroup}
           empty={{
             icon: Puzzle,
             title: t('integrationsHub.empty.title', 'No integrations configured yet'),
@@ -191,7 +191,7 @@ export default function IntegrationsPage() {
                 <PersonPhoneCard
                   title={i.name}
                   address={categoryLabel(t, i)}
-                  facts={<IntegrationHealth status={i.status} />}
+                  facts={<ChannelHealth channel={i} />}
                   onOpen={() => router.push(integrationManageHref(i))}
                 />
               )}

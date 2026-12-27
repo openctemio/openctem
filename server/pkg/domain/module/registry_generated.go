@@ -461,7 +461,7 @@ var Registry = []Definition{
 		Category:    "settings", DisplayOrder: 61, Release: ReleaseStatusReleased,
 		Core:       true,
 		Permission: "sensors:read",
-		Jobs:       []string{"SensorHealthController", "SensorLegacyKeysController", "SensorEventRetentionController", "HeartbeatHistoryRetentionController"},
+		Jobs:       []string{"SensorHealthController", "SensorLegacyKeysController", "SensorEventRetentionController", "HeartbeatHistoryRetentionController", "ProxyPoolReachNoticeController"},
 	},
 	{
 		ID: ModuleTeam, Slug: "team", Name: "Team",
@@ -499,6 +499,7 @@ var Registry = []Definition{
 		Core:       true,
 		UserFacing: true,
 		Permission: "settings:read",
+		MCP:        []string{"get_guide", "about_connection", "openctem-check-cve", "openctem-my-work-today"},
 		Jobs:       []string{"AIUseCaseDowngradeController", "AssistantRetentionController", "AutomationRunReaper", "AutomationRunRetention"},
 	},
 	{
