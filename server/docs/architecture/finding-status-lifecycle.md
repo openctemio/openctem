@@ -164,7 +164,7 @@ read (`Finding.Turn`, `pkg/domain/vulnerability/finding_turn.go`); nothing store
 A comment, a question to an AI, a severity request, a held finding, a closure proposal and "Keep open" do not change it; an asset
 that only must not be scanned is in scope here. The filter `turn=check,fix,approver,platform` selects the same findings, in the
 list, its filter language, the exports and `list_findings`. No list filters by it on its own.
-Spec: [checker-and-fixer.md](../specs/checker-and-fixer.md).
+Spec: [reviewer-and-fixer.md](../specs/reviewer-and-fixer.md).
 
 ## Flow
 

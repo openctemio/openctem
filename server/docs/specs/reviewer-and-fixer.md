@@ -1,4 +1,4 @@
-# Checker and fixer
+# Reviewer and fixer
 
 - Status: Draft
 - Design: none. Statuses: [finding-status-lifecycle.md](../architecture/finding-status-lifecycle.md)
@@ -14,9 +14,9 @@ exactly that.
 
 **Two people**
 
-- **R1.** A finding has a **checker**, a member or nobody, beside the **fixer**. `assigned_to` stays the fixer, with the rights
-  it has today. The upgrade fills no checker and moves nobody.
-- **R2.** Being checker gives no access and no right. The person is an active member, not a service account or an AI agent,
+- **R1.** A finding has a **reviewer**, a member or nobody, beside the **fixer**. `assigned_to` stays the fixer, with the rights
+  it has today. The upgrade fills no reviewer and moves nobody.
+- **R2.** Being reviewer gives no access and no right. The person is an active member, not a service account or an AI agent,
   holds `findings:verify` and can already open the finding; being its assignee does not count for that.
 - **R3.** Taking a free place needs `findings:verify`. Giving it to somebody else, or taking it from somebody, needs
   `findings:assign` as well. Anybody may let go of their own place.
@@ -24,12 +24,13 @@ exactly that.
   free to take. Their name stays until then, marked as not able to check.
 - **R5.** The place is a responsibility, not a lock: whoever may decide today still may. When the place is empty, the first
   decision of a person who holds `findings:verify` fills it. A decision is: confirmed; false positive, accepted risk or duplicate,
-  asked for or made; the answer of an AI accepted or refused; fix accepted or rejected; "Keep open". Starting work, reporting a fix, a comment, a new severity or a
+  asked for or made; the answer of an AI accepted or refused; fix accepted or rejected; "Keep open". Starting work, reporting a
+  fix, a comment, a new severity or a
   look at an AI answer is none. Nothing the platform does by itself fills it.
-- **R6.** A checker who is also the fixer is allowed. The rule about checking one's own fix stays as it is
+- **R6.** A reviewer who is also the fixer is allowed. The rule about checking one's own fix stays as it is
   ([fix-verified-by-another-person.md](fix-verified-by-another-person.md)).
-- **R7.** A pentest finding has its tester and reviewer in the campaign. It gets no second pair: setting a checker is refused
-  with that reason.
+- **R7.** A pentest finding has its tester and reviewer in the campaign. It gets no second pair: setting a reviewer is refused
+  with that reason, so the word means one thing on one finding.
 
 **Whose turn**
 
@@ -49,7 +50,7 @@ exactly that.
 
 **AI**
 
-- **R10.** The checker may let an AI do the checking: the built-in one or an agent they connected. It is shown under the checker
+- **R10.** The reviewer may let an AI do the checking: the built-in one or an agent they connected. It is shown under the reviewer
   as "AI of <person>", never as a person of its own. The decision and the responsibility stay with the person.
 - **R11.** Asking an AI takes nothing: the place stays free, for one finding or many, the built-in AI or an outside agent, a person,
   an automation or automatic triage. While the AI of a person works on a free finding, the place shows "AI of <person>", and
@@ -58,60 +59,70 @@ exactly that.
 
 **Lists, many at once, history**
 
-- **R12.** The list, its filter language, the API and `list_findings` of the MCP server filter by checker (me, nobody, a person) and
+- **R12.** The list, its filter language, the API and `list_findings` of the MCP server filter by reviewer (me, nobody, a person)
+  and
   by turn. Every row and `get_finding` say both. No list changes its default filter, its order or its columns by itself.
-- **R13.** One act takes, gives or frees the place of up to 10,000 findings: chosen ones, or all that match a filter. Findings that do
-  not allow it are left out and counted with a reason. The new checker gets one notice for the whole act, none for their own.
+- **R13.** One act takes, gives or frees the place of up to 10,000 findings: chosen ones, or all that match a filter. Findings
+  that do
+  not allow it are left out and counted with a reason. The new reviewer gets one notice for the whole act, none for their own.
 - **R14.** Two people who take one finding at the same time: one gets it, the other reads who has it. In a bulk act it is left out.
 - **R15.** Every change is on the timeline and in the audit log: who, when, before, after, and why the platform filled it (the first
   decision). Entries about the assignee are not renamed.
-- **R16.** When two findings become one, the one that stays keeps its checker, else it takes the other's.
+- **R16.** When two findings become one, the one that stays keeps its reviewer, else it takes the other's.
 
 **What was decided, reported and checked**
 
 - **R17.** A finding says its **last triage decision**: who, when, what, and "AI of <person>" where an AI made it for them. A
   triage decision is: confirmed; false positive, accepted risk or duplicate, asked for or made; the answer of an AI accepted or
-  refused; "Keep open". It can be another person than the checker (R5). The list filters by who made it.
-- **R18.** A finding says its **last reported fix**: who, when, their note, and two optional facts the person may add: the version or
-  commit, and the environment it is fixed in. Text, up to 200 characters each, shown as text.
+  refused; "Keep open". It can be another person than the reviewer (R5). The list filters by who made it.
+- **R18.** A finding says its **last reported fix**: who, when, their note, and two optional facts the person may add: the version
+  or
+  commit (the reference the action takes today, which is dropped), and the environment it is fixed in. Text, up to 200 characters
+  each, shown as text.
 - **R19.** A finding says how many retests found it still there.
-- **R20.** An administrator may map the checker to a person field of the connected tracker. It is off until then and goes one way,
-  from here to the tracker: a change in the tracker never changes the checker here.
+- **R20.** An administrator may map the reviewer to a person field of the connected tracker. It is off until then and goes one way,
+  from here to the tracker: a change in the tracker never changes the reviewer here.
 
 ## Acceptance scenarios
 
 1. **Upgrade** (R1): given findings with an assignee, then after the upgrade each has the same assignee, the same rights, and no
-   checker.
+   reviewer.
 2. **Take and let go** (R3): a member with `findings:verify` takes a free finding, then lets go: both answer 200, two entries on the
    timeline, two in the audit log.
 3. **A Fix lead** (R3): holds `findings:assign` but not `findings:verify`: taking, giving and freeing answer 403, nothing changes.
-4. **From somebody** (R3, R14): a member with `findings:verify` only takes a finding somebody has: 409 `CHECKER_TAKEN` with the name. With
+4. **From somebody** (R3, R14): a member with `findings:verify` only takes a finding somebody has: 409 `REVIEWER_TAKEN` with the
+   name. With
    `findings:assign` too, and saying so, it moves.
 5. **Not able** (R2): the person given cannot open the finding, may not verify, left, or is an AI agent: 400 with one sentence that
    does not say which.
-6. **No access through the place** (R2): the checker loses the asset: the finding answers 404 to them, is in none of their lists or
+6. **No access through the place** (R2): the reviewer loses the asset: the finding answers 404 to them, is in none of their lists or
    counts, and another person can take it with `findings:verify` alone (R4).
-7. **First decision** (R5): somebody with `findings:verify` confirms a new finding without a checker: they are the checker. Somebody
-   without it confirms: still nobody. A second person rejects the fix: the checker stays.
+7. **First decision** (R5): somebody with `findings:verify` confirms a new finding without a reviewer: they are the reviewer.
+   Somebody
+   without it confirms: still nobody. A second person rejects the fix: the reviewer stays.
 8. **The turns** (R8): new: check. Confirmed: fix. A false positive is asked for: approver; refused: fix again. Fix reported: check;
-   with a running retest: platform; the retest passed its time without an answer: check. Closed: none. Asset out of scope: none; back
+   with a running retest: platform; the retest passed its time without an answer: check. Closed: none. Asset out of scope: none;
+   back
    in scope: as before.
 9. **What does not turn** (R9): a confirmed finding with an open proposal to close it, then "Keep open": fix, all the time.
 10. **AI of a person** (R5, R10, R11): A holds `findings:verify` and asks the AI about 13,000 free findings: all stay free, those it
-    works on show "AI of A", and B can take any of them. A accepts one answer: A is the checker of that finding only. An outside
-    agent of A comments on a finding: still free; A confirms the finding: A is the checker. An automation asks: nobody.
-11. **An agent asks what to check** (R12): through MCP, `checker: me, turn: check` gives the rows of the web list with the same filter,
+    works on show "AI of A", and B can take any of them. A accepts one answer: A is the reviewer of that finding only. An outside
+    agent of A comments on a finding: still free; A confirms the finding: A is the reviewer. An automation asks: nobody.
+11. **An agent asks what to check** (R12): through MCP, `reviewer: me, turn: check` gives the rows of the web list with the same
+    filter,
     and nothing the person cannot open.
-12. **5,000 at once** (R13): of 5,000 matching findings 10 are outside the new checker's data: 4,990 change, 10 are counted with the
+12. **5,000 at once** (R13): of 5,000 matching findings 10 are outside the new reviewer's data: 4,990 change, 10 are counted with
+    the
     reason, one notice, one timeline entry and one audit entry for each changed finding.
-13. **At the same time** (R14): two take one finding: one 200, one 409, one checker.
-14. **Merged** (R16): only the duplicate has a checker: the finding that stays has them.
-15. **Who triaged** (R17): A is the checker, B confirms, and later B's AI refuses a false positive for B: the last decision is B's, with
-    "AI of B"; the checker is still A. The filter for B lists the finding, the filter for A does not.
+13. **At the same time** (R14): two take one finding: one 200, one 409, one reviewer.
+14. **Merged** (R16): only the duplicate has a reviewer: the finding that stays has them.
+15. **Who triaged** (R17): A is the reviewer, B confirms, and later B's AI refuses a false positive for B: the last decision is
+    B's, with
+    "AI of B"; the reviewer is still A. The filter for B lists the finding, the filter for A does not.
 16. **Reported fix** (R18): reported with a version, rejected, reported again without: the second report stands, without a version.
-17. **One way** (R20): mapped, the checker changes here: the field of the ticket changes. The field changes in the ticket: nothing
+17. **One way** (R20): mapped, the reviewer changes here: the field of the ticket changes. The field changes in the ticket: nothing
     changes here. Not mapped: nothing is sent.
-18. **Another organization** (all): its finding, its person or its checker: 404 or nothing, in every read, write and count.
+18. **Another organization** (all): its finding, its person or its reviewer: 404 or nothing, in every read, write and count.
 
 ## Permissions and isolation
 
@@ -123,38 +134,42 @@ exactly that.
   - learning about somebody's access from a refusal: scenario 5, one sentence for all cases;
   - taking thousands of findings by pressing the AI: asking takes nothing (R11);
   - an agent with more rights than its person: it acts with the person's rights of that moment, and its name is on the entry.
-- Audit: `finding.checker_set`, `finding.checker_cleared`.
+- Audit: `finding.reviewer_set`, `finding.reviewer_cleared`.
 
 ## Data
 
-- Migration: three empty columns on `findings` (`checker_id`, `checker_at`, `checker_by`; keys to `users`, set to empty when the
-  account goes, checked without blocking) and one index for findings with a checker, built without blocking. No row is written.
+- Migration: three empty columns on `findings` (`reviewer_id`, `reviewer_at`, `reviewer_by`; keys to `users`, set to empty when the
+  account goes, checked without blocking) and one index for findings with a reviewer, built without blocking. No row is written.
   Undo: drop them.
 - The turn: no column. A page reads waiting requests and retests for its own rows only.
 - The last decision and the last reported fix are read from the timeline, for the rows of a page only, so they also stand for what
   was decided before the upgrade. The version and the environment are kept with the timeline entry of the report. Failed retests are
   counted from the retests. No columns.
-- Measured on 450,000 findings before and after: the default list and its count, and each new filter. The default list gets no slower.
+- Measured on 450,000 findings before and after: the default list and its count, and each new filter. The default list gets no
+  slower.
 
 ## Interface
 
 | | |
 |---|---|
-| Finding | `checker` (`id`, `name`, `avatar_url`, `since`, `set_by`, `able`, `ai`) or null; `turn`: `check`, `fix`, `approver`, `platform` or `none` |
-| | `last_triage` (`by`, `at`, `decision`, `via`) or null; `fix_report` (`by`, `at`, `note`, `version`, `environment`) or null; `failed_checks` |
-| Filters | `checker=me` or `nobody`, `checker_id=<uuid,...>`, `turn=check,fix,approver,platform`, `triaged_by=me` or `<uuid,...>` |
-| MCP | `checker` (me, nobody, a person's id), `turn`, `triaged_by` (me, a person's id) |
-| One | `PUT /findings/{id}/checker` `{"user_id", "replace"}`, `DELETE /findings/{id}/checker` |
-| Who can be chosen | `GET /findings/{id}/possible-checkers?q=` |
-| Many | `POST /findings/bulk/checker`, `POST /findings/bulk/by-filter/checker` |
+| Finding | `reviewer` (`id`, `name`, `avatar_url`, `since`, `set_by`, `able`, `ai`) or null; `turn`: `check`, `fix`, `approver`, `platform` or `none` |
+| | `triaged_by` (`id`, `name`), `triaged_at`, `triage_decision`, `triage_via` (the AI), or none of them |
+| | `fix_reported_by`, `fix_reported_at`, `fix_note`, `fix_reference` (version or commit), `fix_environment`, or none of them; `failed_checks` |
+| Filters | `reviewer=me` or `nobody`, `reviewer_id=<uuid,...>`, `turn=check,fix,approver,platform`, `triaged_by=me` or `<uuid,...>` |
+| MCP | `reviewer` (me, nobody, a person's id), `turn`, `triaged_by` (me, a person's id) |
+| One | `PUT /findings/{id}/reviewer` `{"user_id", "replace"}`, `DELETE /findings/{id}/reviewer` |
+| Who can be chosen | `GET /findings/{id}/possible-reviewers?q=` |
+| Many | `POST /findings/bulk/reviewer`, `POST /findings/bulk/by-filter/reviewer` |
 
 `replace` says that a place somebody has is taken on purpose.
 
 ## Out of scope
 
-- Waiting for information, with who is asked: a later step. It becomes one more value of `turn`, so a client must accept a value it
+- Waiting for information, with who is asked: a later step. It becomes one more value of `turn`, with `waiting_on`, so a client
+  must accept a value it
   does not know.
-- The environment of a finding (its asset has one), a reviewer (the approver stands in the request) and a second priority.
+- The environment of a finding (its asset has one), a second person who reviews (the approver stands in
+  the request) and a second priority.
 - The fixer who is known only in a ticket system, comments of developers in the list.
 - Sharing free findings out automatically, moving today's assignees to the checking side, figures for each side, and notices when
   the turn changes.
@@ -171,5 +186,5 @@ exactly that.
 - Whose turn (R8, R9, R12; scenarios 8, 9, 11, 18): `internal/infra/http/routes/finding_turn_db_test.go`,
   `internal/infra/http/handler/mcp_finding_turn_db_test.go`.
 - One notice for one act, for assigning too (R13): `internal/infra/http/routes/bulk_assign_one_notice_db_test.go`.
-- Then the checker and the last decision (R1 to R7, R10, R11, R13 to R17), then the reported fix, the failed checks and the tracker
+- Then the reviewer and the last decision (R1 to R7, R10, R11, R13 to R17), then the reported fix, the failed checks and the tracker
   (R18 to R20).

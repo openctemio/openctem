@@ -1,7 +1,7 @@
 package handler
 
 // list_findings and get_finding say whose turn it is, and list_findings
-// filters by it like the web list (docs/specs/checker-and-fixer.md R12).
+// filters by it like the web list (docs/specs/reviewer-and-fixer.md R12).
 
 import (
 	"context"

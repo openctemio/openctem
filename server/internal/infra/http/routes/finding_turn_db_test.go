@@ -1,6 +1,6 @@
 package routes
 
-// Whose turn it is on a finding (docs/specs/checker-and-fixer.md R8, R9, R12):
+// Whose turn it is on a finding (docs/specs/reviewer-and-fixer.md R8, R9, R12):
 // computed, on every row and on the finding, and a filter that selects the
 // same findings.
 
