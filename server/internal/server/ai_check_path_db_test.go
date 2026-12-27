@@ -14,6 +14,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aitriage"
 	"github.com/openctemio/openctem/server/internal/infra/llm"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
+	aiaccessdom "github.com/openctemio/openctem/server/pkg/domain/aiaccess"
 	"github.com/openctemio/openctem/server/pkg/domain/aicheck"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
@@ -63,6 +64,8 @@ func TestAICheck_EvidenceDecidesWhatIsPossible_DB(t *testing.T) {
 		h.exec(`INSERT INTO tenant_ai_settings (tenant_id, source, enabled_at, enabled_by, use_cases)
 			VALUES ($1, 'platform', now(), 'admin', '{"triage": {"mode": "suggest", "ceiling": "restricted", "min_confidence": 0.8}}')`, org.String())
 	}
+	h.useAI(h.tenantA, h.userA, aiaccessdom.Work, h.userA)
+	h.useAI(h.tenantB, h.userB, aiaccessdom.Work, h.userB)
 	settings := postgres.NewTenantAISettingsRepository(&postgres.DB{DB: h.db})
 	read, err := settings.Get(ctx, h.tenantA, tenant.AISettings{})
 	if err != nil {

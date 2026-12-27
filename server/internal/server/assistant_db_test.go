@@ -123,16 +123,16 @@ func newAssistantRig(t *testing.T) *assistantRig {
 }
 
 // useAI puts people on the list of who can use AI, or takes them off it.
-func (r *assistantRig) useAI(tenant, by shared.ID, level aiaccessdom.Level, people ...shared.ID) {
-	r.t.Helper()
+func (h *xoStack) useAI(tenant, by shared.ID, level aiaccessdom.Level, people ...shared.ID) {
+	h.t.Helper()
 	who := make([]aiaccessdom.Subject, len(people))
 	for i, p := range people {
 		who[i] = aiaccessdom.Person(p)
 	}
-	_, err := r.services.AIAccess.Change(context.Background(), auditapp.AuditContext{TenantID: tenant.String(), ActorID: by.String()},
+	_, err := h.services.AIAccess.Change(context.Background(), auditapp.AuditContext{TenantID: tenant.String(), ActorID: by.String()},
 		aiaccess.ChangeInput{Level: level, Who: who})
 	if err != nil {
-		r.t.Fatalf("who can use AI: %v", err)
+		h.t.Fatalf("who can use AI: %v", err)
 	}
 }
 
@@ -476,7 +476,7 @@ func TestAssistant_TheListLinkGoesWithThePermission(t *testing.T) {
 		t.Fatalf("with the permission: %.600s", body)
 	}
 	r.exec(`DELETE FROM role_permissions WHERE permission_id = 'findings:read'
-		AND role_id = (SELECT role_id FROM user_roles WHERE user_id = $1)`, r.users["member"].String())
+		AND role_id IN (SELECT role_id FROM user_roles WHERE user_id = $1)`, r.users["member"].String())
 	r.services.PermCache.Invalidate(context.Background(), r.tenantA.String(), r.users["member"].String())
 	body := reopen()
 	if strings.Contains(body, "/findings?") || strings.Contains(body, "Some are open.") || strings.Count(body, `"hidden":true`) != 1 {
@@ -533,7 +533,7 @@ func TestAssistant_RightsAreReadBeforeEveryCall(t *testing.T) {
 		r.t = t
 		r.model.script(callTool("list_assets", nil), func(context.Context) string {
 			r.exec(`DELETE FROM role_permissions WHERE permission_id = 'findings:read'
-				AND role_id = (SELECT role_id FROM user_roles WHERE user_id = $1)`, r.users["member"].String())
+				AND role_id IN (SELECT role_id FROM user_roles WHERE user_id = $1)`, r.users["member"].String())
 			r.services.PermCache.Invalidate(ctx, r.tenantA.String(), r.users["member"].String())
 			return callTool("list_findings", nil)
 		})

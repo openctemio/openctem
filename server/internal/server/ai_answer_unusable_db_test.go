@@ -17,6 +17,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/aitriage"
 	"github.com/openctemio/openctem/server/internal/infra/llm"
+	aiaccessdom "github.com/openctemio/openctem/server/pkg/domain/aiaccess"
 	"github.com/openctemio/openctem/server/pkg/domain/aicheck"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
@@ -56,6 +57,7 @@ func newReadingRig(t *testing.T) *readingRig {
 			'{"triage": {"mode": "suggest", "ceiling": "restricted", "min_confidence": 0.8}}',
 			'{"connections": {"own": {"provider": "openai_compatible", "base_url": "https://ai.example.com/v1", "model": "scripted-1", "secrets": true}}}')`,
 		r.tenantA.String())
+	r.useAI(r.tenantA, r.userA, aiaccessdom.Work, r.userA)
 	return r
 }
 
