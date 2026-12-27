@@ -311,12 +311,15 @@ describe('pageFilesGuard', () => {
       fail(el)
       if (order === 'after') refusal()
     }
+    // The page runs and still waits behind its placeholder.
+    document.body.innerHTML = '<div data-page-loading>Loading...</div>'
     load()
+    pageStarted()
     refuse('after')
     // The page draws itself anew and the tag stands there again.
     file(src, '')
     await wait(30_000)
-    pageStarted()
+    document.body.innerHTML = '<p>Scans</p>'
     await wait(3000)
     expect(document.documentElement).toHaveAttribute('data-page-started')
     refuse('before')
@@ -332,10 +335,12 @@ describe('pageFilesGuard', () => {
     const src = '/_next/static/chunks/put-in.js'
     load()
     const put = file(src, '')
+    await wait(300)
     pageStarted()
     await wait(11_000)
     expect(reload).toHaveBeenCalledTimes(1)
     load()
+    await wait(300)
     pageStarted()
     await wait(6000)
     expect(message()).not.toBeNull()
