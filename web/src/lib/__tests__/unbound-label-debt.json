@@ -7,8 +7,6 @@
   "features/access-control/components/group-detail-sheet/scope-rule-dialog.tsx": 5,
   "features/ai-triage/components/ai-agent-owner-picker.tsx": 1,
   "features/ai-triage/components/ai-agents-section.tsx": 1,
-  "features/ai-triage/components/ai-knowledge-drawer.tsx": 1,
-  "features/ai-triage/components/ai-knowledge-section.tsx": 1,
   "features/asset-groups/components/filter-group-actions.tsx": 3,
   "features/asset-groups/components/members/rule-editor.tsx": 4,
   "features/assets/components/asset-owners-tab.tsx": 3,

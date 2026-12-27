@@ -95,7 +95,7 @@ function mapActivityType(apiType: string): ActivityType {
 /**
  * Map API activity to frontend Activity type
  */
-function mapActivity(api: ApiFindingActivity): Activity {
+export function mapActivity(api: ApiFindingActivity): Activity {
   const actorType = api.actor_type
   const actor =
     actorType === 'system'
@@ -161,12 +161,22 @@ function mapActivity(api: ApiFindingActivity): Activity {
 // API HOOKS
 // ============================================
 
+/** Entries on one page of the feed. */
+const ACTIVITIES_PAGE_SIZE = 20
+
+const activitiesPageKey = (findingId: string, page: number, pageSize: number) =>
+  `/api/v1/findings/${findingId}/activities?page=${page}&per_page=${pageSize}`
+
+/** The newest page of a finding's activities, as the feed reads it. */
+export const firstActivitiesPageKey = (findingId: string) =>
+  activitiesPageKey(findingId, 1, ACTIVITIES_PAGE_SIZE)
+
 /**
  * Infinite loading hook for activities with "Load More" support
  */
 export function useFindingActivitiesInfinite(
   findingId: string | null,
-  pageSize: number = 20,
+  pageSize: number = ACTIVITIES_PAGE_SIZE,
   config?: SWRInfiniteConfiguration<ApiFindingActivityListResponse>
 ) {
   const { currentTenant } = useTenant()
@@ -181,12 +191,14 @@ export function useFindingActivitiesInfinite(
     if (!currentTenant || !findingId) return null
 
     // Return URL with page param (1-indexed for backend)
-    return `/api/v1/findings/${findingId}/activities?page=${pageIndex + 1}&per_page=${pageSize}`
+    return activitiesPageKey(findingId, pageIndex + 1, pageSize)
   }
 
   const { data, error, isLoading, isValidating, size, setSize, mutate } =
     useSWRInfinite<ApiFindingActivityListResponse>(getKey, fetchActivities, {
-      revalidateFirstPage: false,
+      // Opening the feed again reads the newest entries, never only what an
+      // earlier visit left in the cache.
+      revalidateFirstPage: true,
       revalidateOnFocus: false,
       revalidateOnReconnect: true,
       ...config,
