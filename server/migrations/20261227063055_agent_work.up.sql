@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS ai_run_handoffs (
     tenant_id    uuid        NOT NULL REFERENCES tenants (id) ON DELETE CASCADE,
     person_id    uuid        NULL REFERENCES users (id) ON DELETE SET NULL,
     client_ref   uuid        NULL REFERENCES mcp_oauth_clients (id) ON DELETE SET NULL,
-    agent_name   varchar(255) NOT NULL,
+    ai_agent_name   varchar(255) NOT NULL,
     finding_id   uuid        NOT NULL,
     kind         varchar(16) NOT NULL,
     batch_id     uuid        NOT NULL,
@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS ai_run_handoffs (
         'disconnected', 'not_allowed', 'person_left', 'no_access', 'finding_closed', 'out_of_scope', 'finding_deleted', 'no_answer')))
 );
 COMMENT ON TABLE ai_run_handoffs IS 'What a person gave to their own connected AI agent: one row for each ai_runs row of executor external.';
-COMMENT ON COLUMN ai_run_handoffs.agent_name IS 'The name of the application when the work was given; it stays when the application is gone.';
+COMMENT ON COLUMN ai_run_handoffs.ai_agent_name IS 'The name of the application when the work was given; it stays when the application is gone.';
 COMMENT ON COLUMN ai_run_handoffs.finding_id IS 'Not a foreign key: work on a deleted finding is ended, not lost.';
 COMMENT ON COLUMN ai_run_handoffs.open IS 'The work can still be done; changed together with ai_runs.status.';
 COMMENT ON COLUMN ai_run_handoffs.replaced_by IS 'The work that took over (stop_reason given_to_other).';
@@ -80,7 +80,7 @@ CREATE POLICY mcp_connection_work_tenant_isolation ON mcp_connection_work
 -- password change, leaving the organization, the organization's policy). The
 -- work given to it ends in the same transaction, whichever it was. The lock is
 -- the one giving work takes, so no work is given to a connection that is ending.
-CREATE OR REPLACE FUNCTION end_agent_work_of_connection() RETURNS trigger
+CREATE OR REPLACE FUNCTION end_ai_agent_work_of_connection() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
 DECLARE
@@ -106,9 +106,9 @@ BEGIN
     RETURN NULL;
 END;
 $$;
-COMMENT ON FUNCTION end_agent_work_of_connection() IS 'Ends the open work of a connection when its last live sign-in is revoked.';
-DROP TRIGGER IF EXISTS trigger_end_agent_work_of_connection ON mcp_oauth_grants;
-CREATE TRIGGER trigger_end_agent_work_of_connection
+COMMENT ON FUNCTION end_ai_agent_work_of_connection() IS 'Ends the open work of a connection when its last live sign-in is revoked.';
+DROP TRIGGER IF EXISTS trigger_end_ai_agent_work_of_connection ON mcp_oauth_grants;
+CREATE TRIGGER trigger_end_ai_agent_work_of_connection
     AFTER UPDATE OF revoked_at ON mcp_oauth_grants
     FOR EACH ROW WHEN (OLD.revoked_at IS NULL AND NEW.revoked_at IS NOT NULL)
-    EXECUTE FUNCTION end_agent_work_of_connection();
+    EXECUTE FUNCTION end_ai_agent_work_of_connection();

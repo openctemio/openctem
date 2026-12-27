@@ -77,7 +77,7 @@ func TestMigrationAgentWork_DownWithWorkOpen(t *testing.T) {
 	exec(`WITH runs AS (
 			INSERT INTO ai_runs (tenant_id, use_case, kind, subject_type, subject_id, executor, status, independent)
 			SELECT $1::uuid, 'triage', 'handoff_check.v1', 'finding', $2::uuid, 'external', 'queued', second FROM unnest(ARRAY[false, true]) second RETURNING id)
-		INSERT INTO ai_run_handoffs (run_id, tenant_id, agent_name, finding_id, kind, batch_id)
+		INSERT INTO ai_run_handoffs (run_id, tenant_id, ai_agent_name, finding_id, kind, batch_id)
 		SELECT id, $1::uuid, 'x', $2::uuid, 'check', gen_random_uuid() FROM runs`, tenant, finding)
 	from := testdb.MigrationVersion(t, agentWorkMigrations, "agent_work")
 	tables := count(`SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public'`)

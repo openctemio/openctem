@@ -255,7 +255,7 @@ func TestAgentWork_Give(t *testing.T) {
 		}
 		r.wantWaiting(g.WorkID)
 		var executor, useCase, by, note, name string
-		r.scan(`SELECT r.executor, r.use_case, r.triggered_by::text, h.note, h.agent_name FROM ai_runs r JOIN ai_run_handoffs h ON h.run_id = r.id WHERE r.id = $1`,
+		r.scan(`SELECT r.executor, r.use_case, r.triggered_by::text, h.note, h.ai_agent_name FROM ai_runs r JOIN ai_run_handoffs h ON h.run_id = r.id WHERE r.id = $1`,
 			[]any{g.WorkID}, &executor, &useCase, &by, &note, &name)
 		if executor != "external" || useCase != "triage" || by != a.id.String() || note != "is the page public?" || name != "xo client" {
 			t.Errorf("stored as %s %s, given by %s, %q to %q", executor, useCase, by, note, name)

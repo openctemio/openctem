@@ -218,7 +218,7 @@ func TestAgentWork_AThousandAtMost(t *testing.T) {
 				INSERT INTO ai_runs (tenant_id, use_case, kind, subject_type, subject_id, executor, status, data_class, trigger, accountable)
 				SELECT $1::uuid, 'triage', 'handoff_check.v1', 'finding', gen_random_uuid(), 'external', 'queued', 'internal', 'on_demand', '[]'
 				FROM generate_series(1, $4::int) RETURNING id, subject_id)
-			INSERT INTO ai_run_handoffs (run_id, tenant_id, person_id, client_ref, agent_name, finding_id, kind, batch_id)
+			INSERT INTO ai_run_handoffs (run_id, tenant_id, person_id, client_ref, ai_agent_name, finding_id, kind, batch_id)
 			SELECT id, $1::uuid, $2::uuid, $3::uuid, 'x', subject_id, 'check', gen_random_uuid() FROM runs`,
 			r.tenantA.String(), a.id.String(), a.client, n)
 	}
@@ -277,8 +277,7 @@ func TestAgentWork_FollowsTheModuleSwitch(t *testing.T) {
 	a := r.ready("member")
 	f := r.finding()
 	work := r.give1(a, kindCheck, nil, f).WorkID
-	r.exec(`INSERT INTO tenant_modules (tenant_id, module_id, is_enabled) VALUES ($1, 'ai_triage', false)
-		ON CONFLICT (tenant_id, module_id) DO UPDATE SET is_enabled = false`, r.tenantA.String())
+	r.exec(`INSERT INTO tenant_feature_denies (tenant_id, feature, reason) VALUES ($1, 'ai_triage', 'it')`, r.tenantA.String())
 	r.handlers.ModuleGate.Invalidate(r.tenantA.String())
 
 	if code, out := r.giveRaw(a, a.client, kindCheck, nil, r.finding()); code != http.StatusForbidden || !strings.Contains(out, "MODULE") {

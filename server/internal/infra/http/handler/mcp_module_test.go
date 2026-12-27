@@ -34,7 +34,7 @@ func TestMCP_EveryToolAndPromptFollowsTheRegistry(t *testing.T) {
 			owner[name] = d.ID
 		}
 	}
-	h := newTestMCPWithPentest(&fakeFindingReader{}, &fakePentestReader{})
+	h := newFullMCP()
 	seen := map[string]bool{}
 	check := func(name, module string) {
 		seen[name] = true

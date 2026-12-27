@@ -39,7 +39,7 @@ func newAgentWorkRaceRig(t *testing.T) *agentWorkRaceRig {
 	r.exec(`WITH runs AS (
 			INSERT INTO ai_runs (tenant_id, use_case, kind, subject_type, subject_id, executor, status)
 			SELECT tenant_id, 'triage', 'handoff_check.v1', 'finding', id, 'external', 'queued' FROM findings WHERE tenant_id = $1 RETURNING id, tenant_id, subject_id)
-		INSERT INTO ai_run_handoffs (run_id, tenant_id, person_id, client_ref, agent_name, finding_id, kind, batch_id)
+		INSERT INTO ai_run_handoffs (run_id, tenant_id, person_id, client_ref, ai_agent_name, finding_id, kind, batch_id)
 		SELECT id, tenant_id, $2, $3, 'x', subject_id, 'check', gen_random_uuid() FROM runs`, r.tenant, r.person, r.client)
 	return r
 }

@@ -1,5 +1,5 @@
-DROP TRIGGER IF EXISTS trigger_end_agent_work_of_connection ON mcp_oauth_grants;
-DROP FUNCTION IF EXISTS end_agent_work_of_connection();
+DROP TRIGGER IF EXISTS trigger_end_ai_agent_work_of_connection ON mcp_oauth_grants;
+DROP FUNCTION IF EXISTS end_ai_agent_work_of_connection();
 DELETE FROM ai_runs WHERE executor = 'external';
 DROP TABLE IF EXISTS ai_run_handoffs;
 DROP TABLE IF EXISTS mcp_connection_work;

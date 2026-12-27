@@ -306,7 +306,7 @@ type onFinding struct{ first, second *takerRow }
 // agentsOn reads who is on each finding for this kind of work.
 func agentsOn(ctx context.Context, tx *sql.Tx, tenant shared.ID, kind agentwork.Kind, findings []shared.ID) (map[shared.ID]onFinding, error) {
 	q := `SELECT r.subject_id::text, r.id::text, r.independent, r.executor <> 'external', COALESCE(h.person_id::text, ''), COALESCE(h.client_ref::text, ''),
-		       COALESCE(u.name, ''), COALESCE(h.agent_name, a.name, ''), r.created_at, COALESCE(` + silentAgentWork + `, false)
+		       COALESCE(u.name, ''), COALESCE(h.ai_agent_name, a.name, ''), r.created_at, COALESCE(` + silentAgentWork + `, false)
 		FROM ai_runs r` + agentWorkOf + `
 		LEFT JOIN users u ON u.id = h.person_id
 		LEFT JOIN users a ON a.id = r.ai_agent_id
@@ -583,7 +583,7 @@ func insertAgentWork(ctx context.Context, tx *sql.Tx, g agentwork.Gift, runs, su
 		due = g.DueOn.Format(time.DateOnly)
 	}
 	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO ai_run_handoffs (run_id, tenant_id, person_id, client_ref, agent_name, finding_id, kind, batch_id, note, due_on)
+		INSERT INTO ai_run_handoffs (run_id, tenant_id, person_id, client_ref, ai_agent_name, finding_id, kind, batch_id, note, due_on)
 		SELECT r.id, r.tenant_id, $3::uuid, $4::uuid, left($5::text, 255), r.subject_id, $6::text, $7::uuid, $8::text, $9::date
 		FROM ai_runs r WHERE r.tenant_id = $1 AND r.id = ANY($2::uuid[])`,
 		g.Tenant.String(), pq.Array(ids), g.Person.String(), g.Client.String(), g.AgentName, string(g.Kind), g.Batch.String(), g.Note, due); err != nil {
@@ -602,7 +602,7 @@ const maxWorkOfFinding = 50
 // OfFinding implements agentwork.Repository.
 func (r *AgentWorkRepository) OfFinding(ctx context.Context, tenant, finding shared.ID) ([]agentwork.Work, error) {
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT r.id::text, h.batch_id::text, h.kind, r.status, COALESCE(h.stop_reason, ''), h.agent_name, COALESCE(h.person_id::text, ''),
+		SELECT r.id::text, h.batch_id::text, h.kind, r.status, COALESCE(h.stop_reason, ''), h.ai_agent_name, COALESCE(h.person_id::text, ''),
 		       COALESCE(u.name, ''), h.note, h.due_on, r.independent, r.created_at, r.completed_at, COALESCE(h.replaced_by::text, '')
 		FROM ai_run_handoffs h JOIN ai_runs r ON r.id = h.run_id AND r.tenant_id = h.tenant_id
 		LEFT JOIN users u ON u.id = h.person_id
@@ -806,7 +806,7 @@ func (r *AgentWorkRepository) WriteEnded(ctx context.Context, limit int, write f
 
 func endedAgentWork(ctx context.Context, tx *sql.Tx, limit int) ([]agentwork.Ended, error) {
 	rows, err := tx.QueryContext(ctx, `
-		SELECT h.tenant_id::text, h.run_id::text, h.finding_id::text, h.kind, h.agent_name, COALESCE(h.stop_reason, ''), COALESCE(h.replaced_by::text, ''), COALESCE(r.completed_at, now())
+		SELECT h.tenant_id::text, h.run_id::text, h.finding_id::text, h.kind, h.ai_agent_name, COALESCE(h.stop_reason, ''), COALESCE(h.replaced_by::text, ''), COALESCE(r.completed_at, now())
 		FROM ai_run_handoffs h JOIN ai_runs r ON r.id = h.run_id AND r.tenant_id = h.tenant_id
 		WHERE h.audit_due ORDER BY h.run_id LIMIT $1 FOR UPDATE OF h SKIP LOCKED`, limit)
 	if err != nil {
@@ -897,9 +897,9 @@ func (r *AgentWorkRepository) TakeTold(ctx context.Context) ([]agentwork.Told, e
 		WITH told AS (
 			UPDATE ai_run_handoffs h SET tell_giver = false FROM (
 				SELECT run_id FROM ai_run_handoffs WHERE tell_giver FOR UPDATE SKIP LOCKED) d
-			WHERE h.run_id = d.run_id RETURNING h.tenant_id, h.person_id, h.agent_name, h.finding_id)
-		SELECT tenant_id::text, person_id::text, agent_name, count(*), min(finding_id::text) FROM told
-		WHERE person_id IS NOT NULL GROUP BY tenant_id, person_id, agent_name`)
+			WHERE h.run_id = d.run_id RETURNING h.tenant_id, h.person_id, h.ai_agent_name, h.finding_id)
+		SELECT tenant_id::text, person_id::text, ai_agent_name, count(*), min(finding_id::text) FROM told
+		WHERE person_id IS NOT NULL GROUP BY tenant_id, person_id, ai_agent_name`)
 	if err != nil {
 		return nil, fmt.Errorf("agent work: %w", err)
 	}

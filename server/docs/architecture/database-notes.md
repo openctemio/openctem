@@ -290,7 +290,7 @@ Migration `threat_alert_reconcile`; see [emerging-threat-alerts.md](emerging-thr
 
 Migration `agent_work`; see [the spec](../specs/agent-work.md).
 
-- `end_agent_work_of_connection()` - trigger function (`trigger_end_agent_work_of_connection` on `mcp_oauth_grants`,
+- `end_ai_agent_work_of_connection()` - trigger function (`trigger_end_ai_agent_work_of_connection` on `mcp_oauth_grants`,
   `AFTER UPDATE OF revoked_at`, only when a grant is revoked): when no live grant of the same person and application is
   left, ends its open rows of `ai_run_handoffs` and their `ai_runs`, and drops the agreement in `mcp_connection_work`
   after a disconnect by a person or the end of a membership. It takes the advisory lock of giving work
