@@ -252,6 +252,7 @@ func TestInboxSummary_CountsEqualTheirLists(t *testing.T) {
 			}
 		}
 		q := sum.Queues
+		// Nobody in this seed both fixes and checks one finding.
 		if want := q["assigned"] + q["review"] + q["requested"] + q["expiring"] + q["tasks"] + q["ready_to_close"] + q["to_review"]; sum.Total != want {
 			t.Errorf("%s total = %d, want %d (%v)", c.name, sum.Total, want, q)
 		}
@@ -278,6 +279,44 @@ func TestInboxSummary_CountsEqualTheirLists(t *testing.T) {
 	if q := h.summary(t, owner).Queues; q["ready_to_close"] != 2 || q["requested"] != 2 {
 		t.Errorf("owner ready_to_close = %d requested = %d, want 2 and 2", q["ready_to_close"], q["requested"])
 	}
+}
+
+// A finding the person both fixes and checks is a row in both queues and one
+// finding in the total.
+func TestInboxSummary_OneFindingCountsOnce(t *testing.T) {
+	h := newInboxHarness(t)
+	me := inboxCaller{"memberFree", h.memberFree, false, dsMemberPerms}
+	const queue, check = "/api/v1/findings?per_page=1&state=open&related_to=me&informational=false", "/api/v1/findings?per_page=1&reviewer=me&turn=check"
+	g := &gsHarness{dsHarness: h.dsHarness}
+	both, fix, other, low := g.addFindingOnA("fix_applied", "both"), g.addFindingOnA("confirmed", "fix"), g.addFindingOnA("new", "check"), g.addFindingOnA("new", "low")
+	before := h.summary(t, me)
+	step := func(name string, assigned, toReview, total int64) {
+		t.Helper()
+		s := h.summary(t, me)
+		a, c := s.Queues["assigned"]-before.Queues["assigned"], s.Queues["to_review"]-before.Queues["to_review"]
+		if a != assigned || c != toReview || s.Total-before.Total != total {
+			t.Errorf("%s: assigned %d, to_review %d, total %d; want %d, %d, %d", name, a, c, s.Total-before.Total, assigned, toReview, total)
+		}
+		if s.Queues["assigned"] != h.total(t, me, queue) || s.Queues["to_review"] != h.total(t, me, check) {
+			t.Errorf("%s: a count is not the total of its list: %v", name, s.Queues)
+		}
+	}
+	set := func(f shared.ID, column string) {
+		h.exec(`UPDATE findings SET `+column+` = $2 WHERE id = $1`, f.String(), h.memberFree.String())
+	}
+	set(both, "assigned_to")
+	set(both, "reviewer_id")
+	step("one finding, the same person in both places", 1, 1, 1)
+	set(fix, "assigned_to")
+	set(fix, "reviewer_id")
+	step("mine to fix, not yet to check", 2, 1, 2)
+	set(other, "reviewer_id")
+	step("only to check", 2, 2, 3)
+	// My queue leaves informational findings out; the check does not.
+	h.exec(`UPDATE findings SET severity = 'info' WHERE id = $1`, low.String())
+	set(low, "assigned_to")
+	set(low, "reviewer_id")
+	step("informational, mine in both places", 2, 3, 4)
 }
 
 // A queue the caller cannot use is absent, never 0, and the call still
