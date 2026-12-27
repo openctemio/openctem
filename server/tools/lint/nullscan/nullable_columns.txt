@@ -133,6 +133,7 @@ ai_run_handoffs.last_seen_at
 ai_run_handoffs.person_id
 ai_run_handoffs.replaced_by
 ai_run_handoffs.stop_reason
+ai_run_handoffs.stopped_by
 ai_run_knowledge.chunk_id
 ai_run_knowledge.document_id
 ai_run_knowledge.source_id

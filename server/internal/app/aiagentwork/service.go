@@ -389,21 +389,28 @@ func (s *Service) OfFinding(ctx context.Context, tenant, person, finding shared.
 // Stop ends a piece of work: the caller's own, or anybody's in the organization
 // for an administrator. Ending it again changes nothing.
 func (s *Service) Stop(ctx context.Context, tenant, person, work shared.ID, admin bool, actor mcpoauth.Actor) error {
-	only := &person
-	if admin {
-		only = nil
-	}
-	_, err := s.repo.Stop(ctx, tenant, work, only, func() error {
-		err := s.writeAudit(ctx, tenant, person, actor, auditapp.NewSuccessEvent(auditdom.ActionAIWorkStopped, auditdom.ResourceTypeAIWork, work.String()).
-			WithMessage("Work of an AI agent stopped").
-			WithMetadata("reason", string(aiagentwork.StoppedByPerson)))
-		if err != nil {
-			s.log.Warn("agent work: audit", "error", logger.SanitizeError(err))
-		}
+	stopped, err := s.repo.Stop(ctx, tenant, work, person, admin)
+	if err != nil || !stopped {
 		return err
-	})
-	return err
+	}
+	// The work is stopped whatever happens now, and its entry does not depend on
+	// a caller who waits. The time is shorter than the minute the sweep leaves.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), auditTime)
+	defer cancel()
+	err = s.writeAudit(ctx, tenant, person, actor, auditapp.NewSuccessEvent(auditdom.ActionAIWorkStopped, auditdom.ResourceTypeAIWork, work.String()).
+		WithMessage("Work of an AI agent stopped").
+		WithMetadata("reason", string(aiagentwork.StoppedByPerson)))
+	if err == nil {
+		err = s.repo.StopRecorded(ctx, tenant, work)
+	}
+	if err != nil {
+		s.log.Warn("agent work: audit", "error", logger.SanitizeError(err))
+	}
+	return nil
 }
+
+// auditTime bounds writing the entry about a stop.
+const auditTime = 30 * time.Second
 
 // EnforcePolicy ends the open work of applications the organization gives none
 // any more. It runs after a change of the policy and in the sweep.
@@ -525,7 +532,11 @@ func (s *Service) auditEnds(ctx context.Context) error {
 		if !e.ReplacedBy.IsZero() {
 			ev = ev.WithMetadata("replaced_by", e.ReplacedBy.String())
 		}
-		err := s.audit.LogEvent(ctx, auditapp.AuditContext{TenantID: e.Tenant.String()}, ev)
+		about := auditapp.AuditContext{TenantID: e.Tenant.String()}
+		if !e.StoppedBy.IsZero() {
+			about.ActorID = e.StoppedBy.String()
+		}
+		err := s.audit.LogEvent(ctx, about, ev)
 		if err != nil {
 			if failed++; first == nil {
 				first = fmt.Errorf("work %s: %w", e.Work, err)

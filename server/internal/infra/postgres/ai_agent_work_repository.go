@@ -81,13 +81,15 @@ func lockAIAgentWorkOf(ctx context.Context, tx *sql.Tx, tenant, person, client s
 }
 
 // endAIAgentWork ends the open work which selects. $1 is the organization, $2 the
-// reason; the other arguments are the caller's.
+// reason; the other arguments are the caller's. What ends by a person is ended by
+// its giver, unless the caller stores somebody else.
 func endAIAgentWork(ctx context.Context, tx execer, which string, tenant shared.ID, why aiagentwork.StopReason, args ...any) (int, error) {
 	res, err := tx.ExecContext(ctx, `
 		WITH mine AS (
 			SELECT h.run_id FROM ai_run_handoffs h WHERE h.tenant_id = $1 AND h.open AND `+which+`),
 		ended AS (
-			UPDATE ai_run_handoffs h SET open = false, stop_reason = $2::text, audit_due = true FROM mine
+			UPDATE ai_run_handoffs h SET open = false, stop_reason = $2::text, audit_due = true,
+				stopped_by = CASE WHEN $2::text = 'by_person' THEN h.person_id END FROM mine
 			WHERE h.run_id = mine.run_id AND h.tenant_id = $1 AND h.open RETURNING h.run_id)
 		UPDATE ai_runs r SET status = 'canceled', error_code = $2::text, completed_at = now(), updated_at = now()
 		FROM ended WHERE r.id = ended.run_id AND r.tenant_id = $1`, append([]any{tenant.String(), string(why)}, args...)...)
@@ -681,13 +683,12 @@ func (r *AIAgentWorkRepository) OfFinding(ctx context.Context, tenant, finding s
 	return out, rows.Err()
 }
 
-// Stop implements aiagentwork.Repository. The row stays due for the audit log
-// until write succeeded; the sweep records it otherwise.
-func (r *AIAgentWorkRepository) Stop(ctx context.Context, tenant, work shared.ID, person *shared.ID, write func() error) (stopped bool, err error) {
+// Stop implements aiagentwork.Repository.
+func (r *AIAgentWorkRepository) Stop(ctx context.Context, tenant, work, by shared.ID, anybodys bool) (stopped bool, err error) {
 	err = r.inTx(ctx, func(tx *sql.Tx) error {
 		var there bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM ai_run_handoffs h WHERE h.tenant_id = $1 AND h.run_id = $2 AND ($3::uuid IS NULL OR h.person_id = $3))`,
-			tenant.String(), work.String(), nullableID(person)).Scan(&there); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM ai_run_handoffs h WHERE h.tenant_id = $1 AND h.run_id = $2 AND ($4 OR h.person_id = $3))`,
+			tenant.String(), work.String(), by.String(), anybodys).Scan(&there); err != nil {
 			return err
 		}
 		if !there {
@@ -698,16 +699,25 @@ func (r *AIAgentWorkRepository) Stop(ctx context.Context, tenant, work shared.ID
 			return err
 		}
 		stopped = true
-		if write() != nil {
-			return nil
-		}
-		_, err = tx.ExecContext(ctx, `UPDATE ai_run_handoffs SET audit_due = false WHERE tenant_id = $1 AND run_id = $2`, tenant.String(), work.String())
+		_, err = tx.ExecContext(ctx, `UPDATE ai_run_handoffs SET stopped_by = $3 WHERE tenant_id = $1 AND run_id = $2`, tenant.String(), work.String(), by.String())
 		return err
 	})
-	if err != nil && !errors.Is(err, aiagentwork.ErrNotFound) {
-		err = fmt.Errorf("stop agent work: %w", err)
+	if err != nil {
+		if !errors.Is(err, aiagentwork.ErrNotFound) {
+			err = fmt.Errorf("stop agent work: %w", err)
+		}
+		return false, err
 	}
-	return stopped, err
+	return stopped, nil
+}
+
+// StopRecorded implements aiagentwork.Repository.
+func (r *AIAgentWorkRepository) StopRecorded(ctx context.Context, tenant, work shared.ID) error {
+	if _, err := r.db.ExecContext(ctx, `UPDATE ai_run_handoffs SET audit_due = false WHERE tenant_id = $1 AND run_id = $2 AND audit_due`,
+		tenant.String(), work.String()); err != nil {
+		return fmt.Errorf("record stopped agent work: %w", err)
+	}
+	return nil
 }
 
 // OpenClients implements aiagentwork.Repository. It reads every organization on
@@ -868,11 +878,15 @@ func (r *AIAgentWorkRepository) writeEndedPart(ctx context.Context, after shared
 	return last, read, err
 }
 
+// endedAIAgentWork reads ends without an entry. A person's stop is written by
+// their own request, which has a minute for it.
 func endedAIAgentWork(ctx context.Context, tx *sql.Tx, after shared.ID) ([]aiagentwork.Ended, error) {
 	rows, err := tx.QueryContext(ctx, `
-		SELECT h.tenant_id::text, h.run_id::text, h.finding_id::text, h.kind, h.ai_agent_name, COALESCE(h.stop_reason, ''), COALESCE(h.replaced_by::text, ''), COALESCE(r.completed_at, now())
+		SELECT h.tenant_id::text, h.run_id::text, h.finding_id::text, h.kind, h.ai_agent_name, COALESCE(h.stop_reason, ''), COALESCE(h.replaced_by::text, ''),
+		       COALESCE(h.stopped_by::text, ''), COALESCE(r.completed_at, now())
 		FROM ai_run_handoffs h JOIN ai_runs r ON r.id = h.run_id AND r.tenant_id = h.tenant_id
-		WHERE h.audit_due AND h.run_id > $1 ORDER BY h.run_id LIMIT $2 FOR UPDATE OF h SKIP LOCKED`, after.String(), auditPart)
+		WHERE h.audit_due AND h.run_id > $1 AND (h.stop_reason IS DISTINCT FROM 'by_person' OR r.completed_at < now() - interval '1 minute')
+		ORDER BY h.run_id LIMIT $2 FOR UPDATE OF h SKIP LOCKED`, after.String(), auditPart)
 	if err != nil {
 		return nil, err
 	}
@@ -880,15 +894,18 @@ func endedAIAgentWork(ctx context.Context, tx *sql.Tx, after shared.ID) ([]aiage
 	var out []aiagentwork.Ended
 	for rows.Next() {
 		var (
-			e                                 aiagentwork.Ended
-			tenant, work, finding, replacedBy string
+			e                                     aiagentwork.Ended
+			tenant, work, finding, replacedBy, by string
 		)
-		if err := rows.Scan(&tenant, &work, &finding, &e.Kind, &e.AIAgentName, &e.Reason, &replacedBy, &e.At); err != nil {
+		if err := rows.Scan(&tenant, &work, &finding, &e.Kind, &e.AIAgentName, &e.Reason, &replacedBy, &by, &e.At); err != nil {
 			return nil, err
 		}
 		e.Tenant, e.Work, e.Finding = shared.MustIDFromString(tenant), shared.MustIDFromString(work), shared.MustIDFromString(finding)
 		if replacedBy != "" {
 			e.ReplacedBy = shared.MustIDFromString(replacedBy)
+		}
+		if by != "" {
+			e.StoppedBy = shared.MustIDFromString(by)
 		}
 		out = append(out, e)
 	}

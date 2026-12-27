@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS ai_run_handoffs (
     open         boolean     NOT NULL DEFAULT true,
     stop_reason  varchar(32) NULL,
     replaced_by  uuid        NULL,
+    stopped_by   uuid        NULL REFERENCES users (id) ON DELETE SET NULL,
     last_seen_at timestamptz NULL,
     tell_giver   boolean     NOT NULL DEFAULT false,
     audit_due    boolean     NOT NULL DEFAULT false,
@@ -39,12 +40,14 @@ COMMENT ON COLUMN ai_run_handoffs.ai_agent_name IS 'The name of the application 
 COMMENT ON COLUMN ai_run_handoffs.finding_id IS 'Not a foreign key: work on a deleted finding is ended, not lost.';
 COMMENT ON COLUMN ai_run_handoffs.open IS 'The work can still be done; changed together with ai_runs.status.';
 COMMENT ON COLUMN ai_run_handoffs.replaced_by IS 'The work that took over (stop_reason given_to_other).';
+COMMENT ON COLUMN ai_run_handoffs.stopped_by IS 'Who ended it (stop_reason by_person): its giver or an administrator.';
 COMMENT ON COLUMN ai_run_handoffs.tell_giver IS 'Its giver has not been told yet that it went to another agent.';
 CREATE INDEX IF NOT EXISTS idx_ai_run_handoffs_open ON ai_run_handoffs (tenant_id, person_id, client_ref, created_at) WHERE open;
 CREATE INDEX IF NOT EXISTS idx_ai_run_handoffs_finding ON ai_run_handoffs (tenant_id, finding_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_ai_run_handoffs_client ON ai_run_handoffs (client_ref);
 CREATE INDEX IF NOT EXISTS idx_ai_run_handoffs_person ON ai_run_handoffs (person_id);
 COMMENT ON COLUMN ai_run_handoffs.audit_due IS 'It ended, and the audit log has no entry about that yet.';
+CREATE INDEX IF NOT EXISTS idx_ai_run_handoffs_stopped_by ON ai_run_handoffs (stopped_by) WHERE stopped_by IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_ai_run_handoffs_audit ON ai_run_handoffs (run_id) WHERE audit_due;
 CREATE INDEX IF NOT EXISTS idx_ai_run_handoffs_tell ON ai_run_handoffs (tenant_id) WHERE tell_giver;
 CREATE POLICY ai_run_handoffs_tenant_isolation ON ai_run_handoffs

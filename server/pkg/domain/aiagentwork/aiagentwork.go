@@ -371,7 +371,9 @@ type Ended struct {
 	AIAgentName           string
 	Reason                StopReason
 	ReplacedBy            shared.ID
-	At                    time.Time
+	// StoppedBy is the person who ended it, when a person did.
+	StoppedBy shared.ID
+	At        time.Time
 }
 
 // Repository stores the work and the agreements.
@@ -392,9 +394,12 @@ type Repository interface {
 	Give(ctx context.Context, g Gift) ([]Given, error)
 	// OfFinding lists the work on a finding, the newest first.
 	OfFinding(ctx context.Context, tenant, finding shared.ID) ([]Work, error)
-	// Stop ends one piece of work, of person only when it is set, and has write
-	// record who did. Work that ended already is left as it is.
-	Stop(ctx context.Context, tenant, work shared.ID, person *shared.ID, write func() error) (stopped bool, err error)
+	// Stop ends one piece of work for the person by, their own only unless
+	// anybodys is set. Work that ended already is left as it is. The caller writes
+	// the entry for the audit log and says so with StopRecorded within a minute;
+	// after that WriteEnded hands it over.
+	Stop(ctx context.Context, tenant, work, by shared.ID, anybodys bool) (stopped bool, err error)
+	StopRecorded(ctx context.Context, tenant, work shared.ID) error
 
 	// OpenClients are the applications with open work, by organization.
 	OpenClients(ctx context.Context) (map[shared.ID][]mcpoauth.Client, error)
