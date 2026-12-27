@@ -8,8 +8,10 @@ import { Button } from '@/components/ui/button'
 import { SeverityBadge } from '@/components/ui/severity-badge'
 import { useTranslation } from '@/context/i18n-provider'
 import { FieldError } from '@/features/shared/components/forms/field-error'
+import { KeyValueList } from '@/features/shared/components/text-layout'
 import { formatNumber } from '@/lib/app-locale'
 import { formatAbsoluteTime } from '@/lib/format-metric'
+import { safeHref } from '@/lib/safe-href'
 import { toDisplayBlock, toDisplayText } from '@/lib/untrusted-text'
 
 import { fetchShownFindings } from '../api/confirmations'
@@ -26,7 +28,11 @@ import {
 const PAGE = 50
 const NAME_CHARS = 240
 /** The list page of each kind of record, for "Open in the list". */
-const LISTS: Record<string, string> = { finding: '/findings', asset: '/assets', task: '/remediation' }
+const LISTS: Record<string, string> = {
+  finding: '/findings',
+  asset: '/assets',
+  task: '/remediation',
+}
 
 /**
  * One change before it is made: what, how many, from which value to which,
@@ -47,7 +53,7 @@ export function ChangeCard({ view }: { view: ChangeView }) {
       <Records view={view} />
       {list && (
         <Button asChild variant="outline" size="sm">
-          <Link href={list} target="_blank">
+          <Link href={safeHref(list) ?? LISTS[view.kind]} target="_blank">
             {t('mcp.change.openList', 'Open the list')}
           </Link>
         </Button>
@@ -166,11 +172,12 @@ function Fields({ fields, kind }: { fields?: ChangeField[]; kind: string }) {
   const text = useValueText(kind)
   if (!fields || fields.length === 0) return null
   return (
-    <dl className="space-y-2 text-sm">
-      {fields.map((f) => (
-        <div key={f.name} className="grid gap-x-3 sm:grid-cols-[8rem_1fr]">
-          <dt className="text-muted-foreground">{t(`mcp.change.field.${f.name}`)}</dt>
-          <dd className="min-w-0 break-words" translate="no">
+    <KeyValueList
+      items={fields.map((f) => ({
+        key: f.name,
+        label: t(`mcp.change.field.${f.name}`),
+        value: (
+          <span translate="no">
             {f.old && f.old.length > 0 && (
               <>
                 <s className="text-muted-foreground">
@@ -186,10 +193,10 @@ function Fields({ fields, kind }: { fields?: ChangeField[]; kind: string }) {
               </>
             )}
             <span className="font-medium">{text(f.type, f.new)}</span>
-          </dd>
-        </div>
-      ))}
-    </dl>
+          </span>
+        ),
+      }))}
+    />
   )
 }
 
@@ -212,7 +219,12 @@ function Records({ view }: { view: ChangeView }) {
       const own = new Map(examples.map((e) => [e.id, e.fields]))
       setRows((r) => [
         ...(r ?? []),
-        ...got.map((f) => ({ id: f.id, name: f.title, severity: f.severity, fields: own.get(f.id) })),
+        ...got.map((f) => ({
+          id: f.id,
+          name: f.title,
+          severity: f.severity,
+          fields: own.get(f.id),
+        })),
       ])
       setAsked((n) => Math.min(n + PAGE, ids.length))
       setState('idle')
