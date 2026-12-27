@@ -146,6 +146,11 @@ export function AITriageButton({
         )
         void mutate()
         onTriageCompleted?.()
+      } else if (result?.status === 'with_ai') {
+        toast.info(t('findings.aiTriage.button.alreadyHas', 'AI already has it'), {
+          id: `triage-${findingId}`,
+        })
+        void mutate()
       } else if (result) {
         toast.info(t('findings.aiTriage.toast.queued', 'AI analysis queued'), {
           id: `triage-${findingId}`,

@@ -79,6 +79,8 @@
   "aiWork.kind.people": "Pentest và bug bounty",
   "aiWork.kind.secrets": "Bí mật bị lộ",
   "aiWork.kind.web": "Web",
+  "aiWork.leftOut.already_with_ai": "AI đã nhận trong một việc khác",
+  "aiWork.leftOut.answered_since": "đã có câu trả lời sau khi việc này được chuẩn bị",
   "aiWork.leftOut.asset_out_of_scope": "trên tài sản ngoài phạm vi",
   "aiWork.leftOut.closed": "đã đóng",
   "aiWork.leftOut.kind_not_chosen": "không được chọn sau lần thử",

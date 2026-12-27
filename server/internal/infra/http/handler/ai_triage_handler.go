@@ -24,7 +24,11 @@ import (
 type AITriageHandler struct {
 	triageService *aitriage.AITriageService // May be nil if AI triage is not configured
 	logger        *logger.Logger
+	works         *AICheckHandler // names the large work that has a finding
 }
+
+// SetWorks wires the large AI works.
+func (h *AITriageHandler) SetWorks(w *AICheckHandler) { h.works = w }
 
 // NewAITriageHandler creates a new AI triage handler.
 // triageService can be nil - handler will return 503 for operations that require the service.
@@ -69,6 +73,9 @@ type RequestTriageResponse struct {
 	Waiting *aitriage.WaitingRun `json:"waiting,omitempty"`
 	// Result is the last result: nothing changed since, so nothing was sent.
 	Result *TriageResultResponse `json:"result,omitempty"`
+	// WorkID is the large work that has the finding (status "with_ai"), for who
+	// may open it.
+	WorkID string `json:"work_id,omitempty"`
 }
 
 // BulkTriageRequest represents a request to triage multiple findings.
@@ -85,6 +92,8 @@ type BulkTriageResponse struct {
 	TotalCount int             `json:"total_count"`
 	Queued     int             `json:"queued"`
 	Failed     int             `json:"failed"`
+	// AlreadyWithAI were left out: a large work has them.
+	AlreadyWithAI int `json:"already_with_ai"`
 }
 
 // BulkTriageJob represents a single job in bulk triage response.
@@ -213,11 +222,17 @@ func (h *AITriageHandler) RequestTriage(w http.ResponseWriter, r *http.Request) 
 
 	w.Header().Set("Content-Type", "application/json")
 	resp := RequestTriageResponse{JobID: result.JobID, Status: result.Status, Joined: result.Joined, Waiting: result.Waiting}
-	if result.Result != nil { // nothing was queued
+	switch {
+	case result.Status == aitriage.StatusWithAI: // nothing was queued
+		if h.works != nil {
+			resp.WorkID = h.works.workOf(r, findingID)
+		}
+		w.WriteHeader(http.StatusOK)
+	case result.Result != nil: // nothing was queued
 		last := h.toTriageResponse(r.Context(), result.Result)
 		resp.Result = &last
 		w.WriteHeader(http.StatusOK)
-	} else {
+	default:
 		w.WriteHeader(http.StatusAccepted)
 	}
 	_ = json.NewEncoder(w).Encode(resp)
@@ -430,6 +445,8 @@ func (h *AITriageHandler) RequestBulkTriage(w http.ResponseWriter, r *http.Reque
 		TotalCount: result.TotalCount,
 		Queued:     result.Queued,
 		Failed:     result.Failed,
+
+		AlreadyWithAI: result.AlreadyWithAI,
 	}
 	for i, job := range result.Jobs {
 		resp.Jobs[i] = BulkTriageJob{

@@ -214,6 +214,9 @@ type QueuedRun struct {
 	Run     shared.ID
 	// Joined: the run was there already.
 	Joined bool
+	// InWork: a large work has the finding; nothing was queued and there is no
+	// run.
+	InWork bool
 }
 
 // ClaimedRun is a run a worker holds. Claim numbers it: what an earlier holder

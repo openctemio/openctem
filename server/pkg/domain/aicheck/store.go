@@ -22,6 +22,11 @@ const (
 	// wants that.
 	LeftOutNoCode          = "no_code"
 	LeftOutNothingRecorded = "nothing_recorded"
+	// LeftOutWithAI: another work of the organization has the finding.
+	LeftOutWithAI = "already_with_ai"
+	// LeftOutAnswered: the finding got an answer after the work was made, so it
+	// is not asked again.
+	LeftOutAnswered = "answered_since"
 )
 
 // New is a check that is to be made.

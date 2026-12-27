@@ -124,6 +124,15 @@ describe('AITriageButton', () => {
     await waitFor(() => expect(trigger).toHaveBeenCalledWith({ mode: 'quick', again: false }))
   })
 
+  it('says that AI already has it when a work took the finding first', async () => {
+    trigger.mockResolvedValue({ jobId: '', status: 'with_ai', unchanged: false })
+    render(<AITriageButton findingId="f1" />)
+    await userEvent.click(screen.getByRole('button', { name: /AI triage/ }))
+    await waitFor(() =>
+      expect(toastInfo).toHaveBeenCalledWith('AI already has it', { id: 'triage-f1' })
+    )
+  })
+
   it('asks the model once more when a result is already shown', async () => {
     result = { status: 'completed', createdAt: new Date().toISOString() }
     trigger.mockResolvedValue({ jobId: 'j1', status: 'pending', unchanged: false })

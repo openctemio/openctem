@@ -80,6 +80,26 @@ func liveAIRuns(ctx context.Context, tx *sql.Tx, tenant shared.ID, findings []st
 	return out, rows.Err()
 }
 
+// heldByAIWork names the findings that a large work has (aiWorkHas). Read under
+// the lock of the queue: a work starts and ends its questions under it too.
+func heldByAIWork(ctx context.Context, tx *sql.Tx, tenant shared.ID, findings []string) (map[string]bool, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT hc.finding_id::text`+aiWorkHas+` AND hc.tenant_id = $1 AND hc.finding_id = ANY($2::uuid[])`,
+		tenant.String(), pq.Array(findings))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var f string
+		if err := rows.Scan(&f); err != nil {
+			return nil, err
+		}
+		out[f] = true
+	}
+	return out, rows.Err()
+}
+
 // Ask implements aitriage.Queue.
 func (q *AIWorkQueue) Ask(ctx context.Context, tenant, person shared.ID, requests []aitriage.QueueRequest) ([]aitriage.QueuedRun, error) {
 	out := make([]aitriage.QueuedRun, 0, len(requests))
@@ -99,9 +119,16 @@ func (q *AIWorkQueue) Ask(ctx context.Context, tenant, person shared.ID, request
 		if err != nil {
 			return err
 		}
+		held, err := heldByAIWork(ctx, tx, tenant, findings)
+		if err != nil {
+			return err
+		}
+		for f := range held {
+			delete(live, f) // nobody joins a question of a work
+		}
 		added := map[string]bool{}
 		for _, f := range findings {
-			if live[f] == "" {
+			if live[f] == "" && !held[f] {
 				added[f] = true
 			}
 		}
@@ -115,6 +142,10 @@ func (q *AIWorkQueue) Ask(ctx context.Context, tenant, person shared.ID, request
 		}
 		for _, r := range requests {
 			f := r.Finding.String()
+			if held[f] {
+				out = append(out, aitriage.QueuedRun{Finding: r.Finding, InWork: true})
+				continue
+			}
 			id := live[f]
 			joined := id != ""
 			if !joined {
@@ -202,6 +233,15 @@ func (q *AIWorkQueue) AskAutomatic(ctx context.Context, tenant, finding shared.I
 			return err
 		}
 		id := live[finding.String()]
+		held, err := heldByAIWork(ctx, tx, tenant, []string{finding.String()})
+		if err != nil {
+			return err
+		}
+		// A work has it: nothing is asked, and it waits as a mark in case the
+		// work is stopped.
+		if held[finding.String()] {
+			return markAI(ctx, tx, tenant, finding, responsible, cause)
+		}
 		if id == "" {
 			if err := mayAutomationAsk(ctx, tx, tenant, finding, responsible); err != nil {
 				return err
@@ -217,9 +257,7 @@ func (q *AIWorkQueue) AskAutomatic(ctx context.Context, tenant, finding shared.I
 			}
 			// Nobody sees a finding whose asset is out of scope: it waits as a mark.
 			if hidden || all >= aitriage.MaxWaitingOrg {
-				_, err := tx.ExecContext(ctx, `INSERT INTO ai_triage_marks (tenant_id, finding_id, responsible, automation_cause) VALUES ($1, $2, NULLIF($3, '`+aiQueueNobody+`')::uuid, $4) ON CONFLICT DO NOTHING`,
-					tenant.String(), finding.String(), aiQueuePerson(responsible), aiQueueCause(cause))
-				return err
+				return markAI(ctx, tx, tenant, finding, responsible, cause)
 			}
 			id = shared.NewID().String()
 			if _, err := tx.ExecContext(ctx, `
@@ -238,6 +276,12 @@ func (q *AIWorkQueue) AskAutomatic(ctx context.Context, tenant, finding shared.I
 		return shared.ID{}, err
 	}
 	return run, nil
+}
+
+func markAI(ctx context.Context, tx execer, tenant, finding, responsible shared.ID, cause string) error {
+	_, err := tx.ExecContext(ctx, `INSERT INTO ai_triage_marks (tenant_id, finding_id, responsible, automation_cause) VALUES ($1, $2, NULLIF($3, '`+aiQueueNobody+`')::uuid, $4) ON CONFLICT DO NOTHING`,
+		tenant.String(), finding.String(), aiQueuePerson(responsible), aiQueueCause(cause))
+	return err
 }
 
 // mayAutomationAsk refuses the fourth question of a day (UTC) that automations
@@ -290,7 +334,7 @@ func (q *AIWorkQueue) Marked(ctx context.Context, limit int) (out []aitriage.Mar
 			           m.marked_at, m.finding_id) AS n
 			FROM room JOIN ai_triage_marks m ON m.tenant_id = room.tenant_id
 			JOIN findings f ON f.tenant_id = m.tenant_id AND f.id = m.finding_id AND NOT f.asset_out_of_scope
-			WHERE room.free > 0)
+			WHERE room.free > 0 AND NOT EXISTS (SELECT 1`+aiWorkHas+` AND hc.tenant_id = m.tenant_id AND hc.finding_id = m.finding_id))
 		SELECT ranked.tenant_id::text, ranked.finding_id::text, COALESCE(ranked.responsible, '`+aiQueueNobody+`')::text, COALESCE(ranked.automation_cause::text, '') FROM ranked WHERE ranked.n <= ranked.free ORDER BY ranked.n, ranked.tenant_id LIMIT $1`, limit, aitriage.MaxWaitingOrg)
 	if err != nil {
 		return nil, fmt.Errorf("AI queue: %w", err)

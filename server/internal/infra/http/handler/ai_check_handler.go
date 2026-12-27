@@ -456,6 +456,38 @@ func (h *AICheckHandler) caller(w http.ResponseWriter, r *http.Request) (context
 	}, true
 }
 
+// workOf names the large work that has a finding, for who may open it; "" for
+// everybody else, who learns only that AI has it.
+func (h *AICheckHandler) workOf(r *http.Request, finding string) string {
+	ctx := r.Context()
+	if h.checks == nil || !middleware.HasPermission(ctx, permission.AITriageRead.String()) {
+		return ""
+	}
+	tenant, terr := shared.IDFromString(middleware.GetTenantID(ctx))
+	person, perr := shared.IDFromString(middleware.GetUserID(ctx))
+	id, ferr := shared.IDFromString(finding)
+	if terr != nil || perr != nil || ferr != nil {
+		return ""
+	}
+	scope, err := h.scope.ResolveStrict(ctx, tenant)
+	if err != nil {
+		h.logger.Warn("AI triage: the work of a finding not read", "error", err)
+		return ""
+	}
+	at, err := h.checks.AtIt(h.scope.WithFindingViewer(ctx), aicheckapp.Caller{
+		Tenant: tenant, Person: person, Scope: scope,
+		Admin: middleware.IsAdmin(ctx) && !middleware.IsDelegatedCredential(ctx),
+	}, id)
+	if err != nil {
+		h.logger.Warn("AI triage: the work of a finding not read", "error", err)
+		return ""
+	}
+	if at.Check.IsZero() {
+		return ""
+	}
+	return at.Check.String()
+}
+
 // person is caller for what only a person does.
 func (h *AICheckHandler) person(w http.ResponseWriter, r *http.Request) (context.Context, aicheckapp.Caller, bool) {
 	if middleware.IsDelegatedCredential(r.Context()) {
