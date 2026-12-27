@@ -86,7 +86,7 @@ second call does it again); all `destructiveHint: false, openWorldHint: false`.
 | `add_finding_comment` (write) | `findings:comment` | a comment, after the person confirms it ([RFC-062 §10](../rfcs/RFC-062-mcp-authorization.md)) |
 | `draft_pentest_finding` (proposal) | `pentest:findings:write` | a pentest finding saved as a draft in a campaign the person may add to; another campaign member confirms it ([RFC-062 §10a](../rfcs/RFC-062-mcp-authorization.md)) |
 | `get_guide` (`name`) | none | the guides (the skills below), or one whole guide; text built into the server, the same for every organization |
-| `about_connection` | none | the organization's and the person's name, how the connection signed in, whose data it reads ([fields](#what-about_connection-says)), the server version; no e-mail address, no ids, never another organization |
+| `about_connection` | none | the organization's and the person's name, how the connection signed in, whose data it reads ([fields](#what-the-connection-sees)), the server version; no e-mail address, no ids, never another organization |
 | `propose_finding_status` (proposal) | `findings:write` or `findings:request` | a false-positive or accepted-risk request in the person's name, which another person decides ([RFC-062 §10a](../rfcs/RFC-062-mcp-authorization.md)) |
 
 Tools that took `id` take `campaign_id` or `finding_id` like the others; `id`
@@ -203,7 +203,7 @@ add one `scope_notice` line:
 - no notice when the connection reads all organization data, or the scope
   covers every asset.
 
-### What about_connection says
+### What the connection sees
 
 These fields are for a program; `scope_notice` stays for the reader. They
 stand beside `untrusted_data`, because the server wrote them. A field that is
