@@ -51,7 +51,7 @@ func TestFindingCurrentVersion_DB(t *testing.T) {
 		t.Helper()
 		require.Len(t, g.rows(t, tn), 1, "one finding whatever the version")
 		var gotVersion, gotTitle string
-		require.NoError(t, g.r.db.QueryRow(`SELECT COALESCE(v.raw, ''), f.title FROM findings f
+		require.NoError(t, g.r.db.QueryRowContext(context.Background(), `SELECT COALESCE(v.raw, ''), f.title FROM findings f
 			LEFT JOIN software_versions v ON v.id = f.component_id WHERE f.tenant_id = $1`, tn.tenant.String()).Scan(&gotVersion, &gotTitle))
 		require.Equal(t, version, gotVersion, "linked package version")
 		require.Equal(t, title, gotTitle, "title")
@@ -83,7 +83,7 @@ func TestFindingCurrentVersion_DB(t *testing.T) {
 		} {
 			report(t, tn, "collector", both...)
 			var got string
-			require.NoError(t, g.r.db.QueryRow(`SELECT v.raw FROM findings f JOIN software_versions v ON v.id = f.component_id
+			require.NoError(t, g.r.db.QueryRowContext(context.Background(), `SELECT v.raw FROM findings f JOIN software_versions v ON v.id = f.component_id
 				WHERE f.tenant_id = $1`, tn.tenant.String()).Scan(&got))
 			require.Equal(t, "1.0", got, "the linked version is still installed")
 		}
