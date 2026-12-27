@@ -50,6 +50,11 @@ const renderTab = () => {
   return render(<EvidenceTab evidence={f.evidence} finding={f} />)
 }
 
+// next/image sets `src` again when it watches for load errors, which leaves the
+// attribute absolute: compare the address the browser would load, origin too.
+const attachmentAddress = `${window.location.origin}/api/v1/attachments/a1`
+const address = (img: HTMLElement) => (img as HTMLImageElement).src
+
 const openButton = () => screen.getByRole('button', { name: 'Open login-page.png large' })
 
 describe('Evidence tab: uploaded pictures', () => {
@@ -60,7 +65,7 @@ describe('Evidence tab: uploaded pictures', () => {
   it('shows the picture from the attachment route with the file name as alt text', () => {
     renderTab()
     const img = within(openButton()).getByRole('img', { name: 'login-page.png' })
-    expect(img).toHaveAttribute('src', '/api/v1/attachments/a1')
+    expect(address(img)).toBe(attachmentAddress)
   })
 
   it('opens large in the page, keeps new tab and download, and gives focus back on Escape', async () => {
@@ -69,9 +74,8 @@ describe('Evidence tab: uploaded pictures', () => {
     await user.click(openButton())
 
     const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByRole('img', { name: 'login-page.png' })).toHaveAttribute(
-      'src',
-      '/api/v1/attachments/a1'
+    expect(address(within(dialog).getByRole('img', { name: 'login-page.png' }))).toBe(
+      attachmentAddress
     )
     const tab = within(dialog).getByRole('link', { name: 'Open in new tab' })
     expect(tab).toHaveAttribute('href', '/api/v1/attachments/a1')
