@@ -38,6 +38,13 @@ function SheetPortal({ ...props }: React.ComponentProps<typeof SheetPrimitive.Po
   return <SheetPrimitive.Portal data-slot="sheet-portal" {...props} />
 }
 
+/** The time and curve of a sheet and of its backdrop, which go together. */
+const SHEET_MOTION =
+  'ease-(--ease-sheet) animation-duration-(--dur-sheet) data-[state=closed]:animation-duration-(--dur) motion-reduce:animate-none!'
+/** A side panel from 768 px: opened many times a day, so it is faster. */
+const PANEL_MOTION =
+  'md:animation-duration-(--dur-panel) md:data-[state=closed]:animation-duration-(--dur-panel-out)'
+
 function SheetOverlay({
   className,
   ...props
@@ -46,7 +53,8 @@ function SheetOverlay({
     <SheetPrimitive.Overlay
       data-slot="sheet-overlay"
       className={cn(
-        'data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 motion-reduce:animate-none fixed inset-0 z-50 bg-black/50',
+        'data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-0 z-50 bg-black/50',
+        SHEET_MOTION,
         className
       )}
       {...props}
@@ -129,20 +137,22 @@ function SheetContent({
     [showCloseButton]
   )
   const layout = useModalLayoutState(closeButton)
+  const panel = (side === 'left' || side === 'right') && PANEL_MOTION
   useKeyboardInset(node)
   const guard = useModalUnsavedGuard(contentRef, guardUnsaved)
   const autoFocus = useOpenAutoFocus(contentRef, 'sheet-body', onOpenAutoFocus, typingSurface)
   return (
     <SheetPortal>
-      <SheetOverlay />
+      <SheetOverlay className={cn(panel)} />
       <SheetPrimitive.Content
         ref={setRefs}
         data-slot="sheet-content"
         data-layout={layout.sections ? 'sections' : 'block'}
         className={cn(
-          // transition-none: the durations time the open/close animation
-          // only; a sheet lifted by the keyboard must follow it at once.
-          'bg-background data-[state=open]:animate-in data-[state=closed]:animate-out motion-reduce:animate-none fixed z-50 flex flex-col shadow-lg transition-none ease-in-out data-[state=closed]:duration-300 data-[state=open]:duration-500',
+          // transition-none: a sheet lifted by the keyboard must follow it at once.
+          'bg-background data-[state=open]:animate-in data-[state=closed]:animate-out fixed z-50 flex flex-col shadow-lg transition-none',
+          SHEET_MOTION,
+          panel,
           layout.sections
             ? 'gap-0 overflow-hidden supports-[overflow:clip]:overflow-clip'
             : 'gap-4 overflow-y-auto',

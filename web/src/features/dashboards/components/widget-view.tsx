@@ -40,6 +40,7 @@ import { usePermissionsSafe } from '@/context/permission-provider'
 import { openFormHref } from '@/lib/open-form'
 import { safeInternalHref } from '@/lib/safe-href'
 import type { WidgetValue } from '../api/widget-data'
+import { ChangeKnownNote } from '@/components/dashboard-kit/change-known-note'
 import type { VizType, WidgetSpec } from '../api/widget-spec'
 import {
   legacyTileTitle,
@@ -265,7 +266,12 @@ export function WidgetView({
       ? model.result.total
       : undefined
   if (bare)
-    return <Viz model={model} value={value} viz={model.viz} scope={scope} filters={filters} />
+    return (
+      <>
+        <Viz model={model} value={value} viz={model.viz} scope={scope} filters={filters} />
+        <ChangeKnownNote since={value?.change_known_since} />
+      </>
+    )
   return (
     <WidgetFrame
       title={title}
@@ -285,6 +291,7 @@ export function WidgetView({
       className={className}
     >
       <Viz model={model} value={value} viz={model.viz} scope={scope} filters={filters} />
+      <ChangeKnownNote since={value?.change_known_since} />
     </WidgetFrame>
   )
 }

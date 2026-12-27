@@ -107,6 +107,8 @@ export interface ExecutiveSummary {
    * figure as the dashboard's net change. Null when it cannot be told.
    */
   open_change?: number | null
+  /** Set when the period began before reopened and held findings were recorded: complete from then on. */
+  open_change_known_since?: string
   findings_resolved_period: number
   // Program Health reads these; older API builds may omit them, so keep optional
   // and let the consuming card fall back to "not yet measured" / 0.

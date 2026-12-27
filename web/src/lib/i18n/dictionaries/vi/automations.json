@@ -243,6 +243,7 @@
   "automations.skip.heldBelowPolicy": "dưới ngưỡng tạo phiếu",
   "automations.skip.heldDailyCap": "đã đạt giới hạn trong ngày",
   "automations.skip.heldFinding": "đang chờ xác minh",
+  "automations.skip.heldSeverityOff": "kênh này không nhận mức độ này",
   "automations.skip.heldWaitingStatus": "đang chờ đến trạng thái tạo phiếu",
   "automations.skip.noChange": "không có gì để thay đổi",
   "automations.skip.noSubject": "không có đối tượng",
