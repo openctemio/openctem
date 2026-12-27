@@ -13,6 +13,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/brand"
 	"github.com/openctemio/openctem/server/pkg/domain/agentwork"
+	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
 )
 
 const (
@@ -45,6 +46,7 @@ func (h *MCPHandler) buildAgentTools() []mcpTool {
 			`"touches_target":{"type":"boolean","description":"this work may send requests to the target"},` +
 			`"cwe_ids":{"type":"array","maxItems":100,"items":{"type":"string"},"description":"weakness classes you are good at, such as CWE-79"}},` +
 			`"required":["kind"]}}},"required":["skills"]}`),
+		Module:        moduledom.ModuleAITriage, // as POST /agent-work
 		OwnConnection: true,
 		call:          h.toolDescribeAgent,
 	}}
