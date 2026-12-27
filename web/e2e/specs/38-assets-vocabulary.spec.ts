@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test'
 import { test, expect } from '../fixtures/authenticated-page'
 import { isFindingsList } from '../helpers/findings-list'
 import { isAssetsList } from '../helpers/assets-list'
+import { needsSeeded } from '../helpers/seed'
 
 /**
  * Asset vocabulary and the phone card (research/271).
@@ -72,7 +73,7 @@ test.describe('phone card @phone', { tag: ['@assets'] }, () => {
     }, testInfo) => {
       await page.emulateMedia({ colorScheme: scheme })
       const rows = await openAssets(page)
-      test.skip(rows.length === 0, 'no seeded assets')
+      needsSeeded(rows.length > 0, 'assets')
 
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth
@@ -112,7 +113,10 @@ test.describe('phone card @phone', { tag: ['@assets'] }, () => {
     page,
   }) => {
     const rows = await openAssets(page)
-    test.skip(!rows.some((r) => r.finding_count > 0), 'no seeded asset with open findings')
+    needsSeeded(
+      rows.some((r) => r.finding_count > 0),
+      'an asset with open findings'
+    )
 
     // Read the card itself, not the list response: other specs in the run
     // open and close findings concurrently, so a count snapshot taken from
@@ -162,7 +166,7 @@ test(
   async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     const rows = await openAssets(page)
-    test.skip(rows.length === 0, 'no seeded assets')
+    needsSeeded(rows.length > 0, 'assets')
 
     await expect(page.getByRole('columnheader', { name: /^Open findings/ })).toHaveCount(1)
     await expect(page.getByRole('columnheader', { name: /^Findings/ })).toHaveCount(0)
