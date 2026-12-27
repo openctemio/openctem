@@ -51,7 +51,9 @@ case " $FAIL " in *" $w "*) exit 1 ;; esac
 exit 0
 S
 chmod +x "$t/bin/npx" "$t/bin/node"
-printf '#!/usr/bin/env bash\ncase " $FAIL " in *" separators "*) exit 1 ;; esac\n' > "$t/main/web/scripts/check-separators.sh"
+for gate in separators palette-drift page-anatomy; do
+  printf '#!/usr/bin/env bash\ncase " $FAIL " in *" %s "*) exit 1 ;; esac\n' "$gate" > "$t/main/web/scripts/check-$gate.sh"
+done
 
 pass=0 failed=0
 run() { # <expect ok|fail> <name> <FAIL words> [precheck.sh argument]
@@ -66,6 +68,8 @@ run fail "prettier fails (first web step)" "prettier"
 run fail "eslint fails (middle web step)" "eslint"
 run fail "type-check fails" "type-check"
 run fail "separators check fails" "separators"
+run fail "palette check fails" "palette-drift"
+run fail "page anatomy check fails" "page-anatomy"
 run fail "copy check fails" "copy"
 run fail "i18n sort check fails (last step)" "i18n"
 run fail "a tree test fails" "vitest"

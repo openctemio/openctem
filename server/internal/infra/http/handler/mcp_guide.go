@@ -8,6 +8,9 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/skillpack"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/brand"
+	mcpoauthdom "github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
+	"github.com/openctemio/openctem/server/pkg/domain/permission"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/domain/user"
 	"github.com/openctemio/openctem/server/pkg/version"
@@ -92,8 +95,8 @@ func (h *MCPHandler) buildGuideTools() []mcpTool {
 		},
 		{
 			Name: "about_connection",
-			Description: "Which organization and person this connection works for, how it signed in, and the version of the " +
-				"server. Ask it when several " + brand.Name() + " connections exist, or before saying whose data an answer is " +
+			Description: "Which organization and person this connection works for, how it signed in, whose data it reads " +
+				"(data_scope, visible_assets), and the version of the server. Ask it when several " + brand.Name() + " connections exist, or before saying whose data an answer is " +
 				"about." + mcpUntrustedHint,
 			InputSchema: json.RawMessage(`{"type":"object","properties":{}}`),
 			call:        h.toolAboutConnection,
@@ -148,8 +151,84 @@ func (h *MCPHandler) toolAboutConnection(ctx context.Context, tenantID string, r
 		"server_version": version.Get().Version,
 		"skills_version": skillpack.Default.Version,
 	}
-	h.noteScope(ctx, tenantID, meta)
+	if flow := signInFlow(ctx); flow != "" {
+		meta["sign_in_flow"] = flow
+	}
+	h.noteReach(ctx, tenantID, meta)
 	return untrustedResult(names, meta), nil
+}
+
+// The values of data_scope and sign_in_flow in about_connection. Programs
+// read them, so they do not change.
+const (
+	mcpDataScopeAll    = "all_organization"
+	mcpDataScopeGroups = "own_groups"
+	mcpSignInBrowser   = "browser"
+	mcpSignInDevice    = "device"
+)
+
+// signInFlow is how the person of an application signed in: in the browser,
+// or with a code typed in on another device. Empty for a key and a session.
+func signInFlow(ctx context.Context) string {
+	p := middleware.GetMCPPrincipal(ctx)
+	if p == nil {
+		return ""
+	}
+	switch p.Flow {
+	case mcpoauthdom.FlowCode:
+		return mcpSignInBrowser
+	case mcpoauthdom.FlowDevice:
+		return mcpSignInDevice
+	}
+	return ""
+}
+
+// noteReach adds what the connection sees as fields a program can read, next
+// to scope_notice for the reader of a text: data_scope, and visible_assets
+// when the connection may read assets. Both are best effort: a failed lookup
+// leaves its field out, and a missing field means unknown.
+func (h *MCPHandler) noteReach(ctx context.Context, tenantID string, meta map[string]any) {
+	if s := h.dataScope(ctx, tenantID); s != "" {
+		meta["data_scope"] = s
+	}
+	visible, counted := h.noteScope(ctx, tenantID, meta)
+	if h.assets == nil || !middleware.HasPermission(ctx, string(permission.AssetsRead)) {
+		return
+	}
+	if !middleware.ReadsOnOwnScope(ctx) {
+		// noteScope counts only for a connection on its person's own scope.
+		visible, counted = h.visibleAssets(ctx, tenantID)
+	}
+	if counted {
+		meta["visible_assets"] = visible
+	}
+}
+
+// dataScope says whose data the caller reads, by the rule the reads follow
+// (datascope.Enforcer): a key and an application read what their person's
+// groups own, except an application its person allowed to read all
+// organization data; a session reads all of it for an administrator or a
+// full-data role. Empty when the role could not be read. It does not say
+// that some assets may stay hidden even then.
+func (h *MCPHandler) dataScope(ctx context.Context, tenantID string) string {
+	if middleware.ReadsOnOwnScope(ctx) {
+		return mcpDataScopeGroups
+	}
+	if middleware.IsDelegatedCredential(ctx) || callerIsAdmin(ctx) {
+		return mcpDataScopeAll
+	}
+	tid, err := shared.IDFromString(tenantID)
+	if err != nil || h.roles == nil {
+		return ""
+	}
+	full, err := h.roles.HoldsFullDataRole(ctx, tid, actingUser(ctx))
+	switch {
+	case err != nil:
+		return ""
+	case full:
+		return mcpDataScopeAll
+	}
+	return mcpDataScopeGroups
 }
 
 // buildGuidePrompts are the skills as prompts, for applications that show

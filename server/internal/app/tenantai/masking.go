@@ -5,12 +5,14 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/aibundle"
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	"github.com/openctemio/openctem/server/internal/app/aiprompt"
+	"github.com/openctemio/openctem/server/internal/app/aiquestion"
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/pkg/aimask"
 	"github.com/openctemio/openctem/server/pkg/codesecret"
@@ -418,8 +420,10 @@ func (s *MaskingService) maskerInput(ctx context.Context, tid shared.ID, f *vuln
 	bin.Ransomware = s.usedByRansomware(ctx, f)
 	// The code of a secret finding goes to no model, so nothing in it is looked up.
 	secret := f.FindingType() == vulnerability.FindingTypeSecret || f.Source() == vulnerability.FindingSourceSecret
-	if code := codesecret.Mask(f.Snippet()+"\n"+f.ContextSnippet(), f.FilePath()); strings.TrimSpace(code) != "" && !secret && s.ownNames != nil && !policy.Real && ceiling == aipolicy.ClassRestricted {
-		names := aimask.CodeNames(aiprompt.CleanStored(code, f.FilePath()).Text, f.FilePath())
+	if secret || s.ownNames == nil || policy.Real || ceiling != aipolicy.ClassRestricted {
+		return bin, nil
+	}
+	if names := codeNames(f); len(names) > 0 {
 		own, known, err := s.ownNames.OwnNames(ctx, tid, names)
 		switch {
 		case err != nil: // more is masked, nothing is lost
@@ -429,6 +433,17 @@ func (s *MaskingService) maskerInput(ctx context.Context, tid shared.ID, f *vuln
 		}
 	}
 	return bin, nil
+}
+
+// codeNames are the names in the lines of code a question can hold: the finding's own
+// and those of its data flow.
+func codeNames(f *vulnerability.Finding) []string {
+	names := aimask.CodeNames(aiprompt.CleanStored(codesecret.Mask(f.Snippet()+"\n"+f.ContextSnippet(), f.FilePath()), f.FilePath()).Text, f.FilePath())
+	for _, c := range aiquestion.FlowOf(f).Code {
+		names = append(names, aimask.CodeNames(aiprompt.CleanStored(c.Text, c.File).Text, c.File)...)
+	}
+	slices.Sort(names)
+	return slices.Compact(names)
 }
 
 func errOrMissing(err error) error {

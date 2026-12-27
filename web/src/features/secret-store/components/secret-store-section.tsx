@@ -283,7 +283,7 @@ export function SecretStoreSection() {
   return (
     <PageStack>
       <PageHeader
-        title={t('settings.item.source-credentials', 'Source credentials')}
+        title={t('settings.item.source-credentials', 'Template source credentials')}
         description={t(
           'settings.page.sourceCredentials.description',
           'Encrypted credentials that template sources use to authenticate (Git tokens, cloud keys and more).'

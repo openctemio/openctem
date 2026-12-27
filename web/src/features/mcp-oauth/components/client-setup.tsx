@@ -280,7 +280,7 @@ export function ClientSetup({ endpoint, deviceUrl }: ClientSetupProps) {
             <Text>
               {t(
                 'mcp.connect.gemini.step',
-                'Gemini CLI needs an application id: ask an administrator to register one under Settings, AI assistants (MCP), Applications, with the address shown in redirectUri. Put the id in clientId, add this to ~/.gemini/settings.json, then run /mcp auth openctem.'
+                'Gemini CLI needs an application id: ask an administrator to register one under Settings, Outside AI apps (MCP), Applications, with the address shown in redirectUri. Put the id in clientId, add this to ~/.gemini/settings.json, then run /mcp auth openctem.'
               )}
             </Text>
             <SnippetBlock label={config} code={buildSnippets(endpoint).geminiJson} />

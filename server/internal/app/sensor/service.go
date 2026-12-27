@@ -1219,8 +1219,11 @@ type ActivityInput struct {
 	Categories []string
 	// IncludeAudit admits audit-log items (the caller holds audit:read).
 	IncludeAudit bool
-	Cursor       string
-	Limit        int
+	// CampaignReader, when set, leaves out the jobs about a pentest finding
+	// this person may not see; nil for an administrator.
+	CampaignReader *shared.ID
+	Cursor         string
+	Limit          int
 }
 
 // ActivityPage is one page of a sensor's timeline.
@@ -1281,7 +1284,7 @@ func (s *SensorService) ListActivity(ctx context.Context, in ActivityInput) (*Ac
 
 	items, err := s.activity.ListActivity(ctx, sensordom.ActivityQuery{
 		TenantID: *a.TenantID, SensorID: a.ID, Categories: cats,
-		IncludeAudit: in.IncludeAudit, After: cursor, Limit: limit,
+		IncludeAudit: in.IncludeAudit, CampaignReader: in.CampaignReader, After: cursor, Limit: limit,
 	})
 	if err != nil {
 		return nil, err

@@ -26,6 +26,26 @@ export interface RemediationStep {
   effort: RemediationEffort
 }
 
+/** One person's look at an answer; it counts for everybody. */
+export interface AnswerLook {
+  by?: string
+  /** Empty when the account is gone. */
+  name: string
+  at: string
+}
+
+/** What a question was asked with. */
+export interface AnswerSettings {
+  /** Version of the product. */
+  product: string
+  provider: string
+  model: string
+  /** The highest class of data that could be sent. */
+  ceiling: string
+  /** The kinds of value that were masked. */
+  masked: string[]
+}
+
 /**
  * AI Triage result from the API
  */
@@ -81,6 +101,18 @@ export interface AITriageResult {
     /** Why it stands still: paused, budget_exhausted, provider_away. */
     reason?: string
   }
+  /** The answer differs, and nobody has decided or kept the finding since. */
+  needsLook?: boolean
+  /** Who kept the finding as it is after this answer. */
+  look?: AnswerLook
+  /** Whose AI this is: who asked first. No id when the account is gone. */
+  givenBy?: { id?: string; name: string }
+  /** Nobody asked. */
+  automatic?: boolean
+  /** The automation that asked, for a reader who may open it. */
+  rule?: { id: string; name: string }
+  /** What the question was asked with; absent without ai_triage:read and for older answers. */
+  settings?: AnswerSettings
   /** The last completed analysis while this one, the latest, is not completed. */
   lastAnswer?: AITriageResult
 }
