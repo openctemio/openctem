@@ -1,4 +1,5 @@
 import { test, expect } from '../fixtures/authenticated-page'
+import { needsSeeded } from '../helpers/seed'
 
 /**
  * Asset list states (research/271): the search box keeps every key typed with
@@ -58,7 +59,7 @@ test('a page past the end shows the last page', { tag: ['@assets'] }, async ({ p
     .waitFor({ state: 'visible', timeout: 30_000 })
     .then(() => true)
     .catch(() => false)
-  test.skip(!seeded, 'no seeded assets')
+  needsSeeded(seeded, 'assets')
   await expect(page).not.toHaveURL(/[?&]page=99(&|$)/)
 })
 

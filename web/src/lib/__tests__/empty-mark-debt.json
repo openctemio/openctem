@@ -31,7 +31,7 @@
   "features/assets/components/asset-freshness-section.tsx": 1,
   "features/assets/components/asset-identity-sections.tsx": 2,
   "features/assets/components/inventory/attribute-cell.tsx": 1,
-  "features/assets/components/inventory/inventory-table.tsx": 2,
+  "features/assets/components/inventory/inventory-table.tsx": 1,
   "features/assets/components/inventory/ip-cells.tsx": 3,
   "features/assets/components/inventory/monitoring-state-chip.tsx": 1,
   "features/assets/components/inventory/scope-triage-badge.tsx": 1,

@@ -381,6 +381,10 @@ Spec: [ai-question-results.md](../specs/ai-question-results.md).
   cost needs `ai_triage:read`.
 - **Whose AI**: the person who asked first is responsible for the run. The answer
   (`given_by`), the list and the audit entry name them. An AI is never an assignee.
+- **What it was made with**: just before each call the run keeps that person and their name
+  (`giver_id`, `giver_name`) and the settings of the question (`metadata.settings`). Cannot
+  be stored: nothing is sent. The name outlives the account and is replaced when the person
+  is erased ([ai-answer-settings.md](../specs/ai-answer-settings.md)).
 - **One state**: where a finding stands with the AI is decided in one piece of SQL
   (`aiAnswerState`), for the finding, the list and the notice.
 - **One's own questions**: `GET /findings/ai-triage/requests`, the last 30 days, only

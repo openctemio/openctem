@@ -181,10 +181,11 @@ func sourceStatusStrings(in []aiknowledge.SourceStatus) []string {
 	return out
 }
 
-// Decide moves a source to a new status and, on approval, approves its
-// pending document versions (superseding the versions they replace).
+// Decide moves a source to a new status. It approves no text: a version is
+// approved by the digest that was read (ApproveVersion). A rejection covers
+// the versions that wait.
 func (r *AIKnowledgeRepository) Decide(ctx context.Context, tenantID, id shared.ID, from []aiknowledge.SourceStatus,
-	to aiknowledge.SourceStatus, by shared.ID, selfApproved bool, reason string, ackQuarantine bool, seen []shared.ID,
+	to aiknowledge.SourceStatus, by shared.ID, selfApproved bool, reason string,
 ) error {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -206,27 +207,6 @@ func (r *AIKnowledgeRepository) Decide(ctx context.Context, tenantID, id shared.
 	}
 	if !allowed {
 		return aiknowledge.ErrStateChanged
-	}
-	if to == aiknowledge.SourceApproved {
-		approved, err := approvePendingVersions(ctx, tx, tenantID, id, by, ackQuarantine, seen, "")
-		if err != nil {
-			return err
-		}
-		if approved == 0 && cur == string(aiknowledge.SourceApproved) {
-			return aiknowledge.ErrNotPending
-		}
-		// The authors were read before the lock; a move in between adds one.
-		if !selfApproved {
-			var own bool
-			if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM ai_knowledge_documents
-				WHERE tenant_id = $1 AND source_id = $2 AND id = ANY($3::uuid[]) AND $4::uuid = ANY(authors))`,
-				tenantID, id, pq.Array(idTexts(seen)), by).Scan(&own); err != nil {
-				return fmt.Errorf("check knowledge authors: %w", err)
-			}
-			if own {
-				return aiknowledge.ErrStateChanged
-			}
-		}
 	}
 	if to == aiknowledge.SourceRejected {
 		if _, err := tx.ExecContext(ctx, `UPDATE ai_knowledge_documents SET status = 'rejected', decided_by = $3,
@@ -258,48 +238,28 @@ const knowledgeDigestSQL = `('sha256:' || encode(sha256(convert_to(concat_ws(E'\
 const knowledgeAsApprovedSQL = `(CASE WHEN d.approved_digest IS NULL THEN d.content IS NULL
 	ELSE d.approved_digest = ` + knowledgeDigestSQL + ` END)`
 
-// approvePendingVersions approves the versions seen. With a digest, only text
-// that still has it: compared and approved in one statement.
-func approvePendingVersions(ctx context.Context, tx *sql.Tx, tenantID, sourceID, by shared.ID, ackQuarantine bool, seen []shared.ID,
-	digest string,
-) (int64, error) {
-	// Only the versions the approver saw: another version may have been added
-	// (by anyone, the approver included) after the four-eyes check read the
-	// source, and the source lock held here does not stop a row committed
-	// before it was taken.
-	seenIDs := idTexts(seen)
-	// The versions replaced by a pending one stop serving first (one
-	// approved version per lineage), then the pending ones are approved.
+// approveVersion approves one waiting version of a folder and records the
+// digest it was approved with, when the stored text still has that digest:
+// compared and approved in one statement. The version it replaces stops serving
+// first (one approved version per file); the caller rolls back on false.
+func approveVersion(ctx context.Context, tx *sql.Tx, folder shared.ID, d aiknowledge.VersionDecision) (bool, error) {
 	if _, err := tx.ExecContext(ctx, `
-		UPDATE ai_knowledge_documents old SET status = 'superseded', updated_at = now()
-		WHERE old.tenant_id = $1 AND old.source_id = $2 AND old.status = 'approved'
-		  AND EXISTS (SELECT 1 FROM ai_knowledge_documents p WHERE p.tenant_id = old.tenant_id
-		              AND p.lineage_id = old.lineage_id AND p.status = 'pending' AND p.id = ANY($4::uuid[]) AND (NOT p.quarantined OR $3))`,
-		tenantID, sourceID, ackQuarantine, pq.Array(seenIDs)); err != nil {
-		return 0, fmt.Errorf("supersede versions: %w", err)
-	}
-	// Two pending versions of one lineage: only the latest is approved, the
-	// older ones are superseded.
-	if _, err := tx.ExecContext(ctx, `
-		UPDATE ai_knowledge_documents p SET status = 'superseded', updated_at = now()
-		WHERE p.tenant_id = $1 AND p.source_id = $2 AND p.status = 'pending' AND p.id = ANY($4::uuid[])
-		  AND EXISTS (SELECT 1 FROM ai_knowledge_documents n WHERE n.tenant_id = p.tenant_id
-		              AND n.lineage_id = p.lineage_id AND n.status = 'pending' AND n.version > p.version
-		              AND n.id = ANY($4::uuid[]) AND (NOT n.quarantined OR $3))`,
-		tenantID, sourceID, ackQuarantine, pq.Array(seenIDs)); err != nil {
-		return 0, fmt.Errorf("supersede older pending versions: %w", err)
+		UPDATE ai_knowledge_documents SET status = 'superseded', updated_at = now()
+		WHERE tenant_id = $1 AND source_id = $2 AND lineage_id = $3 AND status = 'approved'`,
+		d.TenantID, folder, d.FileID); err != nil {
+		return false, fmt.Errorf("supersede version: %w", err)
 	}
 	res, err := tx.ExecContext(ctx, `
 		UPDATE ai_knowledge_documents d SET status = 'approved', decided_by = $3, decided_at = now(), updated_at = now(),
-		       approved_digest = `+knowledgeDigestSQL+`
-		WHERE d.tenant_id = $1 AND d.source_id = $2 AND d.status = 'pending' AND d.id = ANY($5::uuid[]) AND (NOT d.quarantined OR $4)
-		  AND ($6 = '' OR $6 = `+knowledgeDigestSQL+`)`,
-		tenantID, sourceID, by, ackQuarantine, pq.Array(seenIDs), digest)
+		       approved_digest = $6::text
+		WHERE d.tenant_id = $1 AND d.source_id = $2 AND d.status = 'pending' AND d.id = $4 AND (NOT d.quarantined OR $5)
+		  AND $6::text = `+knowledgeDigestSQL,
+		d.TenantID, folder, d.By, d.VersionID, d.AckQuarantine, d.Digest)
 	if err != nil {
-		return 0, fmt.Errorf("approve versions: %w", err)
+		return false, fmt.Errorf("approve version: %w", err)
 	}
 	n, _ := res.RowsAffected()
-	return n, nil
+	return n == 1, nil
 }
 
 // RejectPending rejects a source's pending versions and keeps the reason.
