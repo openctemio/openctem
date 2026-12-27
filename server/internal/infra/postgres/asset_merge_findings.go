@@ -494,7 +494,7 @@ func mergeFindingInto(ctx context.Context, tx *sql.Tx, tenantID, survivorID, los
 		return fmt.Errorf("mark merged finding duplicate: %w", err)
 	}
 
-	changes := map[string]string{"merged_from": loserID, "reason": cause.Reason, "loser_status": loserStatus}
+	changes := map[string]string{"merged_from": loserID, "reason": cause.Reason, "loser_status": loserStatus} //nolint:goconst // a key of the timeline entry, not a part of a location key
 	mergedMessage, err := tellHold(ctx, tx, tenantID, survivorID, wasHeld, changes)
 	if err != nil {
 		return err
