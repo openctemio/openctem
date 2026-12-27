@@ -21,6 +21,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vialabel"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -398,6 +399,33 @@ func TestReviewer_FirstDecision_DB(t *testing.T) {
 	h.exec(`UPDATE findings SET assigned_to = $2 WHERE id = $1`, f.String(), ann.String())
 	move(ann, f, "confirmed")
 	h.wantReviewer("the assignee without the asset", f, shared.ID{})
+}
+
+// R5: what a person's application decides by itself is their decision, but
+// nobody looked, so the place stays free. A press by the person fills it.
+func TestReviewer_AnApplicationDecidesAlone_DB(t *testing.T) {
+	h := newReviewerHarness(t)
+	ann := h.member("Ann", rvVerify, rvStatus)
+	app := vialabel.Connected(h.tenant, ann, "https://agent.example.com/client", "Helper")
+	key := vialabel.APIKey(h.tenant, &ann, shared.NewID().String(), "nightly")
+	for name, c := range map[string]struct {
+		ctx  context.Context
+		want shared.ID
+	}{
+		"by a standing permission": {finding.WithoutAsking(vialabel.With(h.ctxOf(ann), app)), shared.ID{}},
+		"pressed for this finding": {vialabel.With(h.ctxOf(ann), app), ann},
+		"an API key":               {vialabel.With(h.ctxOf(ann), key), shared.ID{}},
+	} {
+		f := h.addFindingOnA("new", "rv-"+name)
+		if _, err := h.vuln.UpdateFindingStatus(c.ctx, f.String(), h.tenant.String(), finding.UpdateFindingStatusInput{
+			Status: "confirmed", ActorID: ann.String(), HasVerifyPermission: true}); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		h.wantReviewer(name, f, c.want)
+		if p := h.people(f); p.TriagedBy == nil || p.TriagedBy.ID != ann.String() || p.TriageDecision != "confirmed" {
+			t.Errorf("%s: decided by %+v %q, want Ann", name, p.TriagedBy, p.TriageDecision)
+		}
+	}
 }
 
 func TestReviewer_KeepOpenIsADecision_DB(t *testing.T) {
