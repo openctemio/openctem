@@ -41,9 +41,11 @@ import {
   FilterSelect,
   RelativeTime,
   SeverityBadge,
+  PageStack,
 } from '@/features/shared'
+import { PageLead } from '@/features/shared/components/page-lead'
 import { ListToolbar } from '@/features/shared/components/list-toolbar'
-import { ListCount, ListTitleRow } from '@/features/shared/components/list-title-row'
+import { ListCount } from '@/features/shared/components/list-title-row'
 import { FilterChipsRow } from '@/features/shared/components/filter-chips-row'
 import { RemovableFilterChip } from '@/features/shared/components/removable-filter-chip'
 import { isLinkableAssetId } from '@/features/findings/lib/asset-link'
@@ -387,113 +389,126 @@ export function EASMChanges() {
     : kindChips
 
   return (
-    <div className="space-y-4">
-      <ListToolbar
-        start={
-          <>
-            {!explicit && (
-              <FilterSelect<string>
-                label={t('attackSurface.changes.windowLabel', 'Time window')}
-                value={String(days)}
-                clearable={false}
-                options={CHANGE_WINDOWS.map((d) => ({
-                  value: String(d),
-                  label: t('attackSurface.changes.lastDays', 'Last {count} days', { count: d }),
-                }))}
-                onChange={(v) => setDays(v || '7')}
-              />
-            )}
-            <FilterSelect<ChangeKind>
-              label={t('attackSurface.changes.kindsLabel', 'Change kinds')}
-              value=""
-              options={CHANGE_KINDS.map((k) => ({
-                value: k,
-                label: kindLabel(k),
-                count: counts[k] ?? 0,
-              }))}
-              onChange={(v) => v && toggle(v)}
-            />
-          </>
-        }
-        below={
-          chips.length > 0 ? (
-            <FilterChipsRow
-              label={t('attackSurface.changes.activeFilters', 'Active filters')}
-              chips={chips}
-            />
-          ) : undefined
-        }
-      />
-      <ListTitleRow
+    <PageStack>
+      <PageLead
         title={t('attackSurface.changes.viewAll', 'All changes')}
         count={
           <ListCount
+            failed={!!error && 'said-below'}
             total={total}
             loading={isLoading && items.length === 0}
             label={t('attackSurface.changes.count', '{count} changes', { count: total })}
           />
         }
+        state={
+          explicit
+            ? t('attackSurface.changes.window', '{from} to {to}', { from: fmt(from), to: fmt(to) })
+            : t('attackSurface.lead.lastDays', 'last {count, plural, one {# day} other {# days}}', {
+                count: days,
+              })
+        }
+        help={t(
+          'attackSurface.changes.pageDescription',
+          'What changed on your external attack surface. A weekly digest of these changes goes to your administrators and notification channels.'
+        )}
       />
-
-      {error ? (
-        <ErrorState
-          title={t('attackSurface.changes.errorTitle', 'attack surface changes')}
-          error={error}
-          onRetry={() => void mutate()}
-        />
-      ) : isLoading && items.length === 0 ? (
-        <div className="space-y-2">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <Skeleton key={i} className="h-12 w-full" />
-          ))}
-        </div>
-      ) : items.length === 0 ? (
-        <EmptyState
-          icon={History}
-          title={t('attackSurface.changes.emptyTitle', 'Nothing changed')}
-          description={
-            total > 0
-              ? t(
-                  'attackSurface.changes.emptyFiltered',
-                  'No change of the selected kinds in this window.'
-                )
-              : t(
-                  'attackSurface.changes.empty',
-                  'No host, port, certificate, DNS, technology or exposure change in this window.'
-                )
+      <div className="space-y-4">
+        <ListToolbar
+          start={
+            <>
+              {!explicit && (
+                <FilterSelect<string>
+                  label={t('attackSurface.changes.windowLabel', 'Time window')}
+                  value={String(days)}
+                  clearable={false}
+                  options={CHANGE_WINDOWS.map((d) => ({
+                    value: String(d),
+                    label: t('attackSurface.changes.lastDays', 'Last {count} days', { count: d }),
+                  }))}
+                  onChange={(v) => setDays(v || '7')}
+                />
+              )}
+              <FilterSelect<ChangeKind>
+                label={t('attackSurface.changes.kindsLabel', 'Change kinds')}
+                value=""
+                options={CHANGE_KINDS.map((k) => ({
+                  value: k,
+                  label: kindLabel(k),
+                  count: counts[k] ?? 0,
+                }))}
+                onChange={(v) => v && toggle(v)}
+              />
+            </>
+          }
+          below={
+            chips.length > 0 ? (
+              <FilterChipsRow
+                label={t('attackSurface.changes.activeFilters', 'Active filters')}
+                chips={chips}
+              />
+            ) : undefined
           }
         />
-      ) : (
-        <>
-          <ol className="divide-y rounded-md border px-4">
-            {items.map((g) => (
-              <ChangeRow
-                key={`${g.latest?.id}-${g.latest?.kind}`}
-                change={g.latest as EASMChange}
-                count={g.count ?? 1}
-                onShowGroup={() => setOpenGroup(g)}
-              />
+        {error ? (
+          <ErrorState
+            title={t('attackSurface.changes.errorTitle', 'attack surface changes')}
+            error={error}
+            onRetry={() => void mutate()}
+          />
+        ) : isLoading && items.length === 0 ? (
+          <div className="space-y-2">
+            {Array.from({ length: 5 }).map((_, i) => (
+              <Skeleton key={i} className="h-12 w-full" />
             ))}
-          </ol>
-          {hasMore && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => void loadMore()}
-              disabled={loadingMore}
-            >
-              {loadingMore && <Loader2 className="me-1 h-4 w-4 animate-spin" />}
-              {t('attackSurface.changes.loadMore', 'Show older changes')}
-            </Button>
-          )}
-        </>
-      )}
+          </div>
+        ) : items.length === 0 ? (
+          <EmptyState
+            icon={History}
+            title={t('attackSurface.changes.emptyTitle', 'Nothing changed')}
+            description={
+              total > 0
+                ? t(
+                    'attackSurface.changes.emptyFiltered',
+                    'No change of the selected kinds in this window.'
+                  )
+                : t(
+                    'attackSurface.changes.empty',
+                    'No host, port, certificate, DNS, technology or exposure change in this window.'
+                  )
+            }
+          />
+        ) : (
+          <>
+            <ol className="divide-y rounded-md border px-4">
+              {items.map((g) => (
+                <ChangeRow
+                  key={`${g.latest?.id}-${g.latest?.kind}`}
+                  change={g.latest as EASMChange}
+                  count={g.count ?? 1}
+                  onShowGroup={() => setOpenGroup(g)}
+                />
+              ))}
+            </ol>
+            {hasMore && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void loadMore()}
+                disabled={loadingMore}
+              >
+                {loadingMore && <Loader2 className="me-1 h-4 w-4 animate-spin" />}
+                {t('attackSurface.changes.loadMore', 'Show older changes')}
+              </Button>
+            )}
+          </>
+        )}
+      </div>
       <ChangeGroupSheet
         group={openGroup}
         from={windowFrom}
         to={windowTo}
         onOpenChange={(o) => !o && setOpenGroup(null)}
       />
-    </div>
+    </PageStack>
   )
 }

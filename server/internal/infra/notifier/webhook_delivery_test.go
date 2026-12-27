@@ -106,7 +106,7 @@ func TestWebhook_PayloadCarriesEventType(t *testing.T) {
 	res, err := c.Send(context.Background(), Message{
 		Title: "t", Body: "b", Severity: "high",
 		EventType: "sensor.offline", EventVersion: 2,
-		IdempotencyKey: "outbox-123", OccurredAt: occurred,
+		IdempotencyKey: "outbox-123", OccurredAt: occurred, FindingID: "finding-1",
 	})
 	if err != nil || !res.Success {
 		t.Fatalf("send: %v %+v", err, res)
@@ -116,6 +116,9 @@ func TestWebhook_PayloadCarriesEventType(t *testing.T) {
 	}
 	if got.IdempotencyKey != "outbox-123" {
 		t.Fatalf("idempotency_key = %q", got.IdempotencyKey)
+	}
+	if got.FindingID != "finding-1" {
+		t.Fatalf("finding_id = %q", got.FindingID)
 	}
 	if got.OccurredAt != "2026-10-01T12:00:00Z" {
 		t.Fatalf("occurred_at = %q", got.OccurredAt)

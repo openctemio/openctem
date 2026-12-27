@@ -301,14 +301,16 @@ func TestAIQueue_DeadWorker(t *testing.T) {
 		alive, err := g.q.Renew(g.ctx, old)
 		require.NoError(t, err)
 		require.True(t, alive)
-		ended, err := g.q.ReturnDead(g.ctx) // it lives
+		ended, back, err := g.q.ReturnDead(g.ctx) // it lives
 		require.NoError(t, err)
-		require.False(t, slices.ContainsFunc(ended, func(c aitriagedom.ClaimedRun) bool { return c.Run == old.Run }))
+		require.False(t, slices.ContainsFunc(append(ended, back...), func(c aitriagedom.ClaimedRun) bool { return c.Run == old.Run }))
 		require.Equal(t, "processing 1 -", g.row(old.Run))
 		g.exec(`UPDATE ai_triage_results SET claimed_until = now() - interval '1 second' WHERE id = $1`, old.Run.String())
-		ended, err = g.q.ReturnDead(g.ctx)
+		ended, back, err = g.q.ReturnDead(g.ctx)
 		require.NoError(t, err)
-		require.Equal(t, i == aitriagedom.MaxClaims-1, slices.ContainsFunc(ended, func(c aitriagedom.ClaimedRun) bool { return c.Run == old.Run }))
+		mine := func(c aitriagedom.ClaimedRun) bool { return c.Run == old.Run && c.Finding == old.Finding }
+		require.Equal(t, i == aitriagedom.MaxClaims-1, slices.ContainsFunc(ended, mine))
+		require.Equal(t, i < aitriagedom.MaxClaims-1, slices.ContainsFunc(back, mine))
 	}
 	require.Equal(t, "failed 1 stuck_timeout", g.row(old.Run))
 	require.Empty(t, g.claim(5))

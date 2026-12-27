@@ -1,11 +1,10 @@
 /**
  * Assets tabs: Needs attention carries how many reasons have work (the rows of
- * that page's reasons list, never a sum of assets), hidden at zero and while
- * loading, named for screen readers as "Needs attention N reasons need work"
+ * that page's reasons list, never a sum of assets), "0" for none and "…"
+ * while loading so no tab ever moves, named for screen readers as "Needs attention N reasons need work"
  * (the visible text first, the unit as screen-reader-only words and a hover
  * title, never an aria-label). The counts are asked only when the tab is
- * visible, and sent only by the pages that send those requests anyway
- * (inventory, Needs attention and its reasons); the rest read the cache.
+ * visible, on every page of the section: one request, shared with the page.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
@@ -81,14 +80,14 @@ describe('AssetsSectionTabs', () => {
   })
 
   it.each([
-    ['zero', 0],
-    ['loading', undefined],
-  ])('shows no count and the plain label when %s', (_, count) => {
+    ['zero', 0, '0'],
+    ['loading', undefined, '…'],
+  ])('keeps the place of the count when %s', (_, count, shown) => {
     state.count = count
     render(<AssetsSectionTabs />)
-    const tab = screen.getByRole('link', { name: 'Needs attention' })
+    const tab = screen.getByRole('link', { name: /^Needs attention/ })
     expect(tab).not.toHaveAttribute('aria-label')
-    expect(tab.querySelector('[data-slot=tabs-count]')).toBeNull()
+    expect(tab.querySelector('[data-slot=tabs-count]')).toHaveTextContent(shown)
   })
 
   it('asks for no count when Needs attention is not shown', () => {
@@ -101,18 +100,18 @@ describe('AssetsSectionTabs', () => {
   })
 
   it.each([
-    ['/assets', false],
-    ['/assets/attention', false],
-    ['/assets/groups', true],
-    ['/assets/changes', true],
-    ['/assets/attention/no-owner', false],
-    ['/assets/suggestions', false],
-    ['/assets/duplicates', false],
-  ])('on %s the count is cache only: %s', (path, cacheOnly) => {
+    '/assets',
+    '/assets/attention',
+    '/assets/groups',
+    '/assets/changes',
+    '/assets/attention/no-owner',
+    '/assets/suggestions',
+    '/assets/duplicates',
+  ])('on %s the count is read', (path) => {
     state.pathname = path
     render(<AssetsSectionTabs />)
     const [, enabled, opts] = state.calls.at(-1)!
     expect(enabled).toBe(true)
-    expect(opts).toEqual({ cacheOnly })
+    expect(opts?.cacheOnly ?? false).toBe(false)
   })
 })

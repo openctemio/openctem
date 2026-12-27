@@ -172,6 +172,8 @@ ai_triage_results.exploitability
 ai_triage_results.exploitability_details
 ai_triage_results.false_positive_likelihood
 ai_triage_results.false_positive_reason
+ai_triage_results.giver_id
+ai_triage_results.giver_name
 ai_triage_results.lane
 ai_triage_results.llm_model
 ai_triage_results.llm_provider
