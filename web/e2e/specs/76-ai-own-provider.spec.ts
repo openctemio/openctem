@@ -47,8 +47,12 @@ test(
     const m = await end()
     expect(m.covered).toBe(Math.round((await bar.boundingBox())!.height))
     expect(Math.abs(m.excess)).toBeLessThanOrEqual(1)
-    // The bar is not a way out of the check: an empty band above it still counts.
+    // Neither the bar nor a closed disclosure is a way out of the check: an empty
+    // band still counts, also where hidden content has its boxes.
     await page.evaluate(() => {
+      const closed = document.createElement('details')
+      closed.innerHTML = '<summary></summary><div style="height:300px">not shown</div>'
+      document.querySelector('main#content > :last-child')!.append(closed)
       const band = document.createElement('div')
       band.style.height = '40px'
       document.querySelector('main#content > :last-child')!.append(band)

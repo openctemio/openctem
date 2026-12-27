@@ -10,7 +10,8 @@ import { expect } from '@playwright/test'
  * padding plus 8px, and the document itself never scrolls (the shell's page
  * scroller is the one scroller). Visible content is text, media, controls and
  * painted boxes; content inside a box that clips it (overflow, `sr-only`)
- * counts only as far as the clip shows it. A phone's save bar is fixed over
+ * counts only as far as the clip shows it, and what a closed `<details>`
+ * hides does not count. A phone's save bar is fixed over
  * the bottom of the scroller while there are unsaved changes: the scroll has
  * to make room for what it covers, so that much is allowed too. The room the
  * page says it keeps for the bar (`--save-bar-space`) is not taken on trust:
@@ -89,7 +90,9 @@ export async function measureScrollEnd(page: Page): Promise<ScrollEnd> {
       let inner = clip
       if (hidden) inner = -Infinity
       else if (s.overflowY !== 'visible') inner = Math.min(clip, bottom)
-      for (const c of el.children) walk(c, inner)
+      // A closed <details> keeps the boxes of what it hides: only its summary shows.
+      const closed = el instanceof HTMLDetailsElement && !el.open
+      for (const c of el.children) if (!closed || c.tagName === 'SUMMARY') walk(c, inner)
     }
     for (const c of main.children) walk(c, Infinity)
     // The page's own bottom padding: the first block of the scroller (the
