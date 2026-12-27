@@ -543,6 +543,8 @@ const MDPreview = dynamic(
 
 interface MarkdownPreviewProps {
   content: string
+  /** `read` for long text (descriptions, steps, documents), `body` for comments and dashboards. */
+  size?: keyof typeof PREVIEW_SIZE
   className?: string
 }
 
@@ -557,16 +559,35 @@ const PREVIEW_LOOK = cn(
   '[&_.wmde-markdown_ol]:list-decimal [&_.wmde-markdown_ul]:list-disc'
 )
 
-export function MarkdownPreview({ content, className }: MarkdownPreviewProps) {
+/** The text size, and headings that fit it instead of a whole web page's. */
+const PREVIEW_SIZE = {
+  read: 'text-read [&_.wmde-markdown_h1]:text-dialog! [&_.wmde-markdown_:is(h2,h3,h4,h5,h6)]:text-section! [&_.wmde-markdown_:is(h3,h4,h5,h6)]:text-muted-foreground!',
+  body: 'text-body leading-relaxed [&_.wmde-markdown_h1]:text-section! [&_.wmde-markdown_:is(h2,h3,h4,h5,h6)]:text-body! [&_.wmde-markdown_:is(code,pre)]:text-code!',
+}
+
+export function MarkdownPreview({ content, className, size = 'read' }: MarkdownPreviewProps) {
   const { resolvedTheme } = useTheme()
 
   return (
     <div
-      className={cn('prose prose-sm dark:prose-invert max-w-none', PREVIEW_LOOK, className)}
+      className={cn(PREVIEW_LOOK, PREVIEW_SIZE[size], className)}
       data-color-mode={resolvedTheme}
     >
       {/* Sanitised before and after rehype-attr. See @/lib/sanitize-markdown. */}
       <MDPreview source={content} {...markdownPreviewSecurityProps} />
     </div>
+  )
+}
+
+/** Numbered steps, each a text of its own. The number stands on the first line of its step. */
+export function MarkdownSteps({ steps }: { steps: string[] }) {
+  return (
+    <ol className="list-decimal space-y-3 ps-6 text-read">
+      {steps.map((step, i) => (
+        <li key={i}>
+          <MarkdownPreview content={step} />
+        </li>
+      ))}
+    </ol>
   )
 }

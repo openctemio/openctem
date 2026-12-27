@@ -168,7 +168,7 @@ export const ActivityComposer = forwardRef<ActivityComposerHandle, ActivityCompo
             aria-label={t('activity.composer.previewLabel', 'Comment preview')}
           >
             {body.trim() ? (
-              <MarkdownPreview content={body} className={COMMENT_MARKDOWN} />
+              <MarkdownPreview content={body} size="body" className={COMMENT_MARKDOWN} />
             ) : (
               <p className="text-sm text-muted-foreground">
                 {t('activity.composer.previewBlank', 'Nothing to preview yet.')}

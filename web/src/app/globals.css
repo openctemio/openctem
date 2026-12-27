@@ -75,7 +75,8 @@
   /* Rendered markdown stands on the page it is in. The renderer's stylesheet
      paints a page of its own (a white or near-black box, its own greys and
      blue) and is in no layer, so only `!important` gets past it. Its colours
-     go through its variables, set here to ours for every text. */
+     go through its variables, set here to ours for every text. Its size is
+     the one of the place it stands in. */
   .wmde-markdown {
     --color-fg-default: var(--foreground) !important;
     --color-fg-muted: var(--muted-foreground) !important;
@@ -87,6 +88,12 @@
     --color-accent-fg: var(--signal-text) !important;
     --color-prettylights-syntax-comment: var(--muted-foreground) !important;
     background-color: transparent !important;
+    font-size: inherit !important;
+    line-height: inherit !important;
+  }
+  /* Its empty boxes around a text push a list number above the first line. */
+  .wmde-markdown::before {
+    display: none !important;
   }
   .wmde-markdown tr {
     background-color: transparent !important;
@@ -105,6 +112,7 @@
     place-content: center;
     width: 1em;
     height: 1em;
+    margin-inline-start: -1.4em !important;
     border: 1px solid var(--input);
     border-radius: 0.25em;
   }

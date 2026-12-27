@@ -19,6 +19,18 @@ describe('the look of rendered markdown', () => {
     expect(rule('.wmde-markdown tr')).toContain('background-color: transparent !important;')
   })
 
+  it('takes the text size of the place it stands in', () => {
+    expect(rule('.wmde-markdown')).toContain('font-size: inherit !important;')
+    expect(rule('.wmde-markdown')).toContain('line-height: inherit !important;')
+  })
+
+  it('keeps a list number on the first line of a text, and a tick box inside the text', () => {
+    expect(rule('.wmde-markdown::before')).toContain('display: none !important;')
+    expect(rule(".wmde-markdown input[type='checkbox']")).toContain(
+      'margin-inline-start: -1.4em !important;'
+    )
+  })
+
   it.each([
     ['--color-fg-default', '--foreground'],
     ['--color-fg-muted', '--muted-foreground'],

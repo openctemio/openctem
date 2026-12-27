@@ -67,6 +67,11 @@ describe('ScannerText: layout', () => {
     expect(prose.className).toContain('[overflow-wrap:anywhere]')
   })
 
+  it('is in the reading size, like a description a person wrote', () => {
+    const { container } = render(<ScannerText text="The preview answers without a session." />)
+    expect(container.querySelector('p')?.closest('.text-read')).not.toBeNull()
+  })
+
   it('preview: clips long text with Show more', () => {
     const long = Array.from({ length: 20 }, (_, i) => `Paragraph ${i} of the advisory.`).join(
       '\n\n'

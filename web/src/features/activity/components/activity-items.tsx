@@ -61,19 +61,14 @@ const TONE: Record<ActivityTone, string> = {
 }
 
 /**
- * Comment-sized markdown: the renderer's own stylesheet sets 16px text and
- * document-sized headings (globals.css corrects its colours). It is unlayered
- * CSS, which beats Tailwind's layered utilities whatever the specificity,
- * hence `!`.
+ * The spacing of a comment. The renderer's own stylesheet spaces a whole
+ * document and is unlayered CSS, which beats Tailwind's layered utilities
+ * whatever the specificity, hence `!`.
  */
 export const COMMENT_MARKDOWN = cn(
   'min-w-0 break-words',
-  '[&_.wmde-markdown]:text-sm! [&_.wmde-markdown]:leading-relaxed!',
-  '[&_.wmde-markdown_p]:my-1! [&_.wmde-markdown_ul]:my-1! [&_.wmde-markdown_ol]:my-1!',
-  '[&_.wmde-markdown_h1]:mt-2! [&_.wmde-markdown_h1]:mb-1! [&_.wmde-markdown_h1]:text-section!',
-  '[&_.wmde-markdown_h2]:mt-2! [&_.wmde-markdown_h2]:mb-1! [&_.wmde-markdown_h2]:text-sm!',
-  '[&_.wmde-markdown_h3]:mt-2! [&_.wmde-markdown_h3]:mb-1! [&_.wmde-markdown_h3]:text-sm!',
-  '[&_.wmde-markdown_code]:text-xs! [&_.wmde-markdown_pre]:my-2! [&_.wmde-markdown_pre]:max-w-full! [&_.wmde-markdown_pre]:overflow-x-auto! [&_.wmde-markdown_pre]:text-xs!'
+  '[&_.wmde-markdown_:is(p,ul,ol)]:my-1! [&_.wmde-markdown_:is(h1,h2,h3)]:mt-2! [&_.wmde-markdown_:is(h1,h2,h3)]:mb-1!',
+  '[&_.wmde-markdown_pre]:my-2! [&_.wmde-markdown_pre]:max-w-full! [&_.wmde-markdown_pre]:overflow-x-auto!'
 )
 
 export function actorInitials(actor: ActivityActor): string {
@@ -534,7 +529,7 @@ export function CommentCard({
       ) : (
         <div className="relative mt-1.5 min-w-0 ps-8">
           <div className={cn(long && !expanded && 'max-h-64 overflow-hidden')}>
-            <MarkdownPreview content={item.body} className={COMMENT_MARKDOWN} />
+            <MarkdownPreview content={item.body} size="body" className={COMMENT_MARKDOWN} />
           </div>
           {long && (
             <button

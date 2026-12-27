@@ -78,7 +78,7 @@ const MARKDOWN_COMPONENTS: Components = {
   ul: ({ children }) => <ul className="list-disc space-y-1 ps-5">{children}</ul>,
   ol: ({ children }) => <ol className="list-decimal space-y-1 ps-5">{children}</ol>,
   code: ({ children }) => (
-    <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs text-foreground">
+    <code className="rounded bg-muted px-1 py-0.5 font-mono text-dense text-foreground">
       {children}
     </code>
   ),
@@ -102,7 +102,7 @@ function urlTransform(url: string): string {
 
 function Prose({ text }: { text: string }) {
   return (
-    <div className="space-y-2 text-sm leading-relaxed [overflow-wrap:anywhere]" dir="auto">
+    <div className="space-y-2 text-read [overflow-wrap:anywhere]" dir="auto">
       <Markdown
         remarkPlugins={REMARK_PLUGINS}
         components={MARKDOWN_COMPONENTS}
@@ -155,7 +155,7 @@ export function ScannerText({ text, className, preview }: ScannerTextProps) {
   return (
     <div className={cn('min-w-0', className)} data-slot="scanner-text">
       <div
-        className={cn('space-y-3', long && !open && 'max-h-44 overflow-hidden')}
+        className={cn('space-y-3', long && !open && 'max-h-48 overflow-hidden')}
         data-collapsed={long && !open ? '' : undefined}
       >
         {blocks.map((b, i) =>

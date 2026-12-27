@@ -232,7 +232,7 @@ export function WidgetView({
   if (spec?.data.kind === 'note') {
     return (
       <WidgetFrame title={title} state="ready" actions={actions} className={className} menu={menu}>
-        <MarkdownPreview content={spec.data.text ?? ''} className="text-sm" />
+        <MarkdownPreview content={spec.data.text ?? ''} size="body" />
       </WidgetFrame>
     )
   }
