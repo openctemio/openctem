@@ -53,7 +53,7 @@ export function ChangeCard({ view }: { view: ChangeView }) {
       <Records view={view} />
       {list && (
         <Button asChild variant="outline" size="sm">
-          <Link href={safeHref(list) ?? LISTS[view.kind]} target="_blank">
+          <Link href={safeHref(list) ?? '/findings'} target="_blank">
             {t('mcp.change.openList', 'Open the list')}
           </Link>
         </Button>
