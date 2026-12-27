@@ -237,6 +237,7 @@
   "errors.oldTab.file": "Hãy sao chép nội dung bạn đã nhập rồi tải lại trang.",
   "errors.oldTab.reloadedAction": "Thao tác vừa rồi chưa được thực hiện. Hãy thực hiện lại.",
   "errors.oldTab.title": "{product} vừa được cập nhật",
+  "errors.pageFilesLost": "Trang này chưa tải xong.",
   "errors.reference": "Mã tham chiếu: {id}",
   "errors.rootError.body": "Đã có lỗi ngoài dự kiến. Hãy thử lại.",
   "errors.rootError.home": "Về trang chủ",

@@ -27,7 +27,7 @@ const PROBLEMS: Record<string, readonly [key: string, title: string, hint: strin
   too_many_steps: ['steps', 'This question needs too many steps', 'Ask for less at once.'],
   too_many_records: ['records', 'This question uses too many records', 'Ask for less at once.'],
   canceled: ['stopped', 'Stopped', ''],
-  offline: ['offline', 'The connection was lost', 'Your question is kept until you are online.'],
+  offline: ['offline', 'The connection was lost', 'Ask again when you are online.'],
   ASSISTANT_LIMIT_REACHED: ['limit', 'You have reached your question limit', ''],
   ASSISTANT_BUDGET_USED: ['budget', 'The AI budget is used up', ''],
   budget: ['budget', 'The AI budget is used up', ''],

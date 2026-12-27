@@ -73,7 +73,8 @@ func TestFindingCountsArePerReturnedRow(t *testing.T) {
 	if strings.Contains(plan, "Group Key") {
 		t.Errorf("repository extension read aggregates findings beyond its rows:\n%s", plan)
 	}
-	plan = explainLines(ctx, t, sqlDB, assetGroupSelectQuery+" WHERE ag.tenant_id = $1", mine.String())
+	src, args := groupReadSource(ctx, nil, mine.String(), false)
+	plan = explainLines(ctx, t, sqlDB, assetGroupColumns+src+" WHERE ag.tenant_id = $1", args...)
 	if strings.Contains(plan, "Group Key") {
 		t.Errorf("asset group read aggregates findings beyond its rows:\n%s", plan)
 	}
