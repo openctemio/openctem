@@ -97,6 +97,23 @@ describe('finding activity in Vietnamese', () => {
     expect(describeFindingEvent(merged())?.detail).toBe('Two records of the same asset were merged')
   })
 
+  it('names the tags that were added and removed', () => {
+    const tags = (m: Record<string, unknown>) =>
+      act('metadata_updated', {
+        metadata: { activityType: 'metadata_updated', field: 'tags', ...m },
+      })
+    const both = tags({ added: ['pci', '<b>'], added_count: 2, removed: ['old'], removed_count: 3 })
+    expect(describeFindingEvent(both)?.summary).toBe(
+      'changed the tags: added pci, <b>; removed old, +2'
+    )
+    expect(describeFindingEvent(both, tVi)?.summary).toBe('đã đổi thẻ: thêm pci, <b>; gỡ old, +2')
+    expect(describeFindingEvent(tags({ added: ['a'], removed: [] }))?.summary).toBe('added tags: a')
+    expect(describeFindingEvent(tags({ added: [], removed: ['a'] }))?.summary).toBe(
+      'removed tags: a'
+    )
+    expect(describeFindingEvent(act('metadata_updated'))?.summary).toBe('updated its details')
+  })
+
   it('stays English without a translator', () => {
     expect(describeFindingEvent(act('created'))?.summary).toBe('recorded this finding')
   })

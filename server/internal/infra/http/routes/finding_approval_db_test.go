@@ -39,6 +39,7 @@ func newFindingApprovalHarnessWith(t *testing.T, others func(*Handlers, *finding
 		svc.SetApprovalRepository(postgres.NewFindingApprovalRepository(db))
 		vh := handler.NewVulnerabilityHandler(svc, validator.New(), log)
 		vh.SetAuditService(auditapp.NewAuditService(postgres.NewAuditRepository(db), log))
+		svc.SetAuditService(auditapp.NewAuditService(postgres.NewAuditRepository(db), log))
 		for _, c := range configure {
 			c(svc, vh, db)
 		}

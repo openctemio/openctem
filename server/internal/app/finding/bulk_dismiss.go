@@ -47,6 +47,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/app/datascope"
 	"github.com/openctemio/openctem/server/internal/app/outbox"
 	"github.com/openctemio/openctem/server/internal/app/workrights"
@@ -247,6 +248,9 @@ type BulkDismissInput struct {
 	// the same in words, for the label.
 	BasedOn map[string]any
 	Origin  string
+	// Audit is who asked, as the audit log names them (address, program,
+	// request). Without it the entries name the person and the organization.
+	Audit audit.AuditContext
 }
 
 // BulkDismissItem is one finding of a preview list.
@@ -396,7 +400,10 @@ func (s *VulnerabilityService) BulkDismiss(ctx context.Context, in BulkDismissIn
 	} else if !errors.Is(err, ErrBulkDismissNotFound) {
 		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), bulkDismissApplyTimeout)
+	// The change outlives a client that leaves, and the audit entries also
+	// outlive the time limit of the change.
+	auditCtx := context.WithoutCancel(ctx)
+	ctx, cancel := context.WithTimeout(auditCtx, bulkDismissApplyTimeout)
 	defer cancel()
 	ids, err := s.bulkDismissSelection(ctx, in)
 	if err != nil {
@@ -472,6 +479,7 @@ func (s *VulnerabilityService) BulkDismiss(ctx context.Context, in BulkDismissIn
 	if err := s.bulkDismissals.Finish(ctx, row); err != nil {
 		s.logger.Error("bulk dismiss: record the outcome", "bulk_id", row.ID.String(), "error", logger.SanitizeError(err))
 	}
+	s.auditBulkDismiss(auditCtx, bulkAuditContext(in.Audit, in.TenantID, in.UserID), out)
 	if out.Counts.Decided > BulkDismissNoticeAbove {
 		s.announceBulkDismiss(ctx, row, out)
 	}
@@ -1172,6 +1180,8 @@ type UndoBulkDismissInput struct {
 	HasApprovePermission  bool
 	HasVerifyPermission   bool
 	HasFixApplyPermission bool
+	// Audit is who asked, as BulkDismissInput.Audit.
+	Audit audit.AuditContext
 }
 
 // UndoBulkDismissResult is the outcome of an undo.
@@ -1249,5 +1259,6 @@ func (s *VulnerabilityService) UndoBulkDismiss(ctx context.Context, in UndoBulkD
 			s.logger.Warn("bulk dismiss undo: cancel the group", "bulk_id", row.ID.String(), "error", logger.SanitizeError(err))
 		}
 	}
+	s.auditBulkDismissUndo(context.WithoutCancel(ctx), bulkAuditContext(in.Audit, in.TenantID, in.UserID), out)
 	return out, nil
 }

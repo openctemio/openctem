@@ -1,0 +1,68 @@
+package finding
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/stepup"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+)
+
+// The limits of a change of many findings hold in the service, whoever calls
+// it: above the ceiling nothing is read or written, a confirmed change passes
+// the ceiling but not the hourly budget, and a call that says nothing about
+// limits is limited.
+func TestBulkLimit_HoldsInTheService(t *testing.T) {
+	tenantID := shared.NewID()
+	f, g := mkFinding(t, tenantID, vulnerability.FindingSourceDAST), mkFinding(t, tenantID, vulnerability.FindingSourceDAST)
+	ids := []string{f.ID().String(), g.ID().String()}
+	repo := &methodStubRepo{bulkStubRepo: bulkStubRepo{byID: map[string]*vulnerability.Finding{ids[0]: f, ids[1]: g}}}
+	svc := newBulkTestService(repo)
+	guard := NewBulkGuard(BulkGuardConfig{SizeCeiling: 1, HourlyBudget: 3, Now: fixedClock(time.Now())})
+	svc.SetBulkGuard(guard)
+	change := func(l BulkLimit) error {
+		_, err := svc.BulkUpdateFindingsStatus(context.Background(), tenantID.String(), BulkUpdateStatusInput{
+			FindingIDs: ids, Status: vulnerability.FindingStatusConfirmed.String(), ActorID: shared.NewID().String(), HasStatusPermission: true, BulkLimit: l,
+		})
+		return err
+	}
+
+	if err := change(BulkLimit{}); !errors.Is(err, ErrBulkTooLarge) || !IsBulkLimitError(err) {
+		t.Fatalf("two findings over a ceiling of one: %v", err)
+	}
+	if _, err := svc.BulkAssignFindings(context.Background(), tenantID.String(), BulkAssignInput{FindingIDs: ids, UserID: shared.NewID().String()}); !errors.Is(err, ErrBulkTooLarge) {
+		t.Fatalf("assigning two findings over a ceiling of one: %v", err)
+	}
+	if len(repo.written) != 0 || guard.UsageThisHour(tenantID) != 0 {
+		t.Fatalf("a refused change wrote %v and used %d", repo.written, guard.UsageThisHour(tenantID))
+	}
+	if err := change(BulkLimit{CountedElsewhere: true}); err != nil || guard.UsageThisHour(tenantID) != 0 {
+		t.Fatalf("a change counted elsewhere: %v, used %d", err, guard.UsageThisHour(tenantID))
+	}
+	if err := change(BulkLimit{OperatorApproved: true}); err != nil || guard.UsageThisHour(tenantID) != 2 {
+		t.Fatalf("a confirmed change: %v, used %d", err, guard.UsageThisHour(tenantID))
+	}
+	if err := change(BulkLimit{OperatorApproved: true}); !errors.Is(err, ErrBulkBudgetExceeded) {
+		t.Fatalf("over the hourly budget: %v", err)
+	}
+	// Another organization has its own budget.
+	if _, err := svc.BulkUpdateFindingsStatus(context.Background(), shared.NewID().String(), BulkUpdateStatusInput{
+		FindingIDs: ids[:1], Status: vulnerability.FindingStatusConfirmed.String(), HasStatusPermission: true,
+	}); IsBulkLimitError(err) {
+		t.Fatalf("another organization: %v", err)
+	}
+}
+
+func TestStatusStepUp(t *testing.T) {
+	for _, st := range vulnerability.AllFindingStatuses() {
+		for n, want := range map[int]stepup.Tier{0: stepup.TierSensitive, 1: stepup.TierRoutine, 2: stepup.TierSensitive} {
+			tier, needed := StatusStepUp(st, n)
+			if needed != st.IsClosed() || needed && tier != want {
+				t.Errorf("%s for %d findings: %q, %v", st, n, tier, needed)
+			}
+		}
+	}
+}

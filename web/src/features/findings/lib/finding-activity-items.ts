@@ -257,6 +257,33 @@ function keptOpenEvent(m: Record<string, unknown>, t: ActivityT): EventText | nu
   }
 }
 
+/** The tags an entry names, and how many more there were. */
+function tagList(v: unknown, count: unknown): string {
+  const tags = Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
+  const more = typeof count === 'number' ? count - tags.length : 0
+  return [...tags, ...(more > 0 ? [`+${more}`] : [])].join(', ')
+}
+
+function tagsEvent(m: Record<string, unknown>, t: ActivityT): EventText {
+  const added = tagList(m.added, m.added_count)
+  const removed = tagList(m.removed, m.removed_count)
+  return {
+    icon: RefreshCw,
+    summary:
+      added && removed
+        ? t(
+            'findings.activity.event.tagsChanged',
+            'changed the tags: added {added}; removed {removed}',
+            { added, removed }
+          )
+        : added
+          ? t('findings.activity.event.tagsAdded', 'added tags: {added}', { added })
+          : removed
+            ? t('findings.activity.event.tagsRemoved', 'removed tags: {removed}', { removed })
+            : t('findings.activity.event.tagsChangedBare', 'changed the tags'),
+  }
+}
+
 /** The one-line wording of a finding event, without the actor. Null only for an
  * edited comment, which says so itself. */
 export function describeFindingEvent(a: Activity, t: ActivityT = enT): EventText | null {
@@ -569,6 +596,7 @@ export function describeFindingEvent(a: Activity, t: ActivityT = enT): EventText
         detail: reason,
       }
     case 'metadata_updated':
+      if (m.field === 'tags') return tagsEvent(m, t)
       return {
         icon: RefreshCw,
         summary: t('findings.activity.event.metadataUpdated', 'updated its details'),

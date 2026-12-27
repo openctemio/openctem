@@ -417,7 +417,11 @@ not an audit row. A batch of more than one finding
 adds one `finding.bulk_updated` summary row. Closing or dispositioning a
 critical-tier finding is audited at high severity, other moves at medium.
 Assignments write `finding.assigned` / `finding.unassigned` with the previous
-and new assignee (single and bulk). The end of a risk acceptance writes its
+and new assignee (single and bulk). A change of tags writes `finding.tags_changed`
+with the old and new tags, and a `metadata_updated` timeline entry (`field: tags`,
+`added`, `removed`) that names the person, or the automation
+(`source_metadata.workflow_id`); a write that leaves the tags as they were writes
+neither (`internal/app/finding/tags_history.go`). The end of a risk acceptance writes its
 audit row in the same transaction as the reopen. Audit rows carry the
 finding's tenant. Writes are best effort (a failed audit never undoes a move)
 except the acceptance end, which is transactional.

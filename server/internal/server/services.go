@@ -2002,6 +2002,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// bulk-action safety rail. Defaults: 500 rows/request,
 	// 10k rows/tenant/hour. Attached to bulk finding handlers below.
 	s.BulkGuard = finding.NewBulkGuard(finding.BulkGuardConfig{})
+	s.Vulnerability.SetBulkGuard(s.BulkGuard)
 
 	// Initialize Pentest service
 	s.Pentest = compliance.NewPentestService(

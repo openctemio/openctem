@@ -33,7 +33,7 @@ type AICheckHandler struct {
 	checks  *aicheckapp.Checks
 	results *aicheckapp.Results
 	scope   *datascope.Enforcer
-	// findings selects by filter, and reports and audits a dismissal the way
+	// findings selects by filter, and reports a dismissal the way
 	// the dismissal of several findings does.
 	findings *VulnerabilityHandler
 	audit    *auditapp.AuditService
@@ -422,7 +422,7 @@ func (h *AICheckHandler) caller(w http.ResponseWriter, r *http.Request) (context
 	has := func(p permission.Permission) bool { return middleware.HasPermission(ctx, p.String()) }
 	return h.scope.WithFindingViewer(ctx), aicheckapp.Caller{
 		Tenant: tenant, Person: person, Admin: middleware.IsAdmin(ctx) && !program, Scope: scope,
-		CanApprove: requesterMayDecideAlone(ctx), ByAutomation: program,
+		CanApprove: requesterMayDecideAlone(ctx), ByAutomation: program, Audit: configAuditContext(r),
 		StatusAllowed: has(permission.FindingsStatus), Verifies: has(permission.FindingsVerify), AppliesFixes: has(permission.FindingsFixApply),
 		MayAsk:    has(permission.FindingsWrite) && has(permission.FindingsBulkUpdate) && has(permission.AITriageTrigger),
 		MayDecide: has(permission.FindingsBulkUpdate) && (has(permission.FindingsWrite) || has(permission.FindingsStatus)),
@@ -1507,9 +1507,6 @@ func (h *AICheckHandler) Decide(w http.ResponseWriter, r *http.Request) {
 	// Before the error: findings that are decided are in the audit log, also
 	// when the check could not write its own record.
 	if d != nil && d.Now {
-		if d.Dismissal != nil && h.findings != nil {
-			h.findings.auditBulkDismiss(r.WithContext(context.WithoutCancel(r.Context())), d.Dismissal)
-		}
 		h.record(r, auditdom.ActionAICheckDecided, id, map[string]any{"choice": string(d.Choice), "decision_id": d.ID.String(), "bulk_id": optionalID(d.Bulk), "counts": d.Counts, "ai_model": d.Model})
 	}
 	if err != nil {

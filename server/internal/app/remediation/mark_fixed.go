@@ -119,6 +119,7 @@ func (s *TaskService) MarkFixed(ctx context.Context, in MarkFixedInput, actx aud
 		res, err := s.claimer.BulkUpdateFindingsStatus(ctx, in.TenantID.String(), finding.BulkUpdateStatusInput{
 			FindingIDs: strs, Status: string(vulnerability.FindingStatusFixApplied), Resolution: note, ActorID: actor,
 			HasFixApplyPermission: true, WalkToFixApplied: true,
+			BulkLimit: finding.BulkLimit{CountedElsewhere: true},
 		})
 		if err != nil {
 			return nil, err

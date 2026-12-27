@@ -241,11 +241,30 @@ agent, skips and isolation, size and selection, idempotency, step-up and
 budget, raised-level race, undo, note rule; `BULK_DISMISS_PERF=1` for the
 10,000-finding measurement), `server/internal/infra/http/handler/finding_bulk_dismiss_handler_test.go`.
 
+The service writes the audit rows of a dismissal and of its undo
+(`bulk_dismiss_audit.go`), so every caller leaves the same trail.
+
+## A change by ids: limits and sign-in
+
+`POST /findings/bulk/status`, `POST /findings/bulk/assign` and the exception
+on selected vulnerabilities count against one guard per organization: 500
+findings per request unless the person confirms more, and 10,000 an hour
+(per server process). `VulnerabilityService` checks it (`BulkLimit`), not the
+route, so another way to the same change has the same limits. A caller that
+says nothing is counted; one that was counted before (a remediation group or
+task, a selection by filter) or that the platform makes itself (a ticket that
+moved) says so.
+
+Which sign-in a change of status needs is one rule, `finding.StatusStepUp`:
+none between open statuses, the organization's routine rule for closing one
+finding, its sensitive rule for closing several.
+
 ## Key files
 
 - `server/internal/app/finding/bulk_by_filter.go`
 - `server/internal/infra/http/handler/finding_bulk_filter_handler.go`
 - `server/internal/infra/postgres/finding_spec_repository.go` (`IDsWhere`)
+- `server/internal/app/finding/bulk_action_guard.go`, `status_step_up.go`, `bulk_dismiss_audit.go`
 - `server/internal/app/finding/bulk_dismiss.go`, `approval_memo.go`, `approval_note.go`
 - `server/internal/infra/http/handler/finding_bulk_dismiss_handler.go`
 - `server/internal/infra/postgres/finding_bulk_dismiss_repository.go`, `finding_approval_policy_many.go`

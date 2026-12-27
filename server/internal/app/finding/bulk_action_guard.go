@@ -45,12 +45,9 @@ type BulkGuardConfig struct {
 	Now func() time.Time
 }
 
-// BulkGuard is the single service used by all bulk handlers before
-// executing. Usage:
-//
-//	if err := guard.CheckBulk(tenantID, len(findingIDs), operatorApproved); err != nil {
-//	    return apierror.BadRequest(err.Error()).WriteJSON(w)
-//	}
+// BulkGuard limits changes of many findings. VulnerabilityService checks it
+// itself (BulkLimit), so every way to its bulk changes has the same limits;
+// the remediation services check it before they call.
 type BulkGuard struct {
 	cfg BulkGuardConfig
 	mu  sync.Mutex
@@ -155,4 +152,35 @@ func (g *BulkGuard) pruneLocked(tenantID shared.ID, at time.Time) []bulkEntry {
 	}
 	g.usage[tenantID] = kept
 	return kept
+}
+
+// BulkLimit says how a change of several findings counts against BulkGuard.
+// The zero value is the ordinary case: it counts. A caller that forgets the
+// field is limited, never free.
+type BulkLimit struct {
+	// OperatorApproved: the person confirmed a change above the ceiling.
+	OperatorApproved bool
+	// CountedElsewhere: the caller has checked this change against the guard
+	// or against a limit of its own (a selection by filter), or the platform
+	// makes it itself (a ticket that moved).
+	CountedElsewhere bool
+}
+
+// SetBulkGuard wires the limits of a change of many findings; nil means none.
+func (s *VulnerabilityService) SetBulkGuard(g *BulkGuard) { s.bulkGuard = g }
+
+func (s *VulnerabilityService) checkBulkLimit(ctx context.Context, tenantID string, size int, l BulkLimit) error {
+	if s.bulkGuard == nil || l.CountedElsewhere {
+		return nil
+	}
+	tid, err := shared.IDFromString(tenantID)
+	if err != nil {
+		return fmt.Errorf("%w: invalid tenant id format", shared.ErrValidation)
+	}
+	return s.bulkGuard.CheckBulk(ctx, tid, size, l.OperatorApproved)
+}
+
+// IsBulkLimitError reports a change refused by BulkGuard.
+func IsBulkLimitError(err error) bool {
+	return errors.Is(err, ErrBulkTooLarge) || errors.Is(err, ErrBulkBudgetExceeded) || errors.Is(err, ErrBulkNegativeSize)
 }

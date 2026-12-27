@@ -139,9 +139,7 @@ type CVEExceptionInput struct {
 	Justification   string
 	ExpiresAt       *time.Time
 	RequestedBy     shared.ID
-	// Guard, when set, is the bulk-size rail, called with the number of
-	// findings before the request is created.
-	Guard func(size int) error
+	BulkLimit
 	Audit audit.AuditContext
 }
 
@@ -214,10 +212,8 @@ func (s *VulnerabilityService) RequestCVEException(ctx context.Context, in CVEEx
 	if err != nil {
 		return nil, err
 	}
-	if in.Guard != nil {
-		if err := in.Guard(len(gi.FindingIDs)); err != nil {
-			return nil, err
-		}
+	if err := s.checkBulkLimit(ctx, gi.TenantID.String(), len(gi.FindingIDs), in.BulkLimit); err != nil {
+		return nil, err
 	}
 	res, err := s.RequestGroupException(ctx, gi)
 	if err != nil {

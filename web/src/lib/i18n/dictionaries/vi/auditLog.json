@@ -390,6 +390,7 @@
   "auditLog.action.finding.severity_request_closed": "Đã đóng yêu cầu đổi mức độ nghiêm trọng",
   "auditLog.action.finding.severity_requested": "Đã yêu cầu đổi mức độ nghiêm trọng của phát hiện",
   "auditLog.action.finding.status_changed": "Đã đổi trạng thái phát hiện",
+  "auditLog.action.finding.tags_changed": "Đã đổi thẻ của phát hiện",
   "auditLog.action.finding.ticket_linked": "Đã liên kết phiếu với phát hiện",
   "auditLog.action.finding.ticket_unlinked": "Đã hủy liên kết phiếu khỏi phát hiện",
   "auditLog.action.finding.triaged": "Đã phân loại phát hiện",

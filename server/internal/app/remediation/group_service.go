@@ -135,6 +135,7 @@ func (s *GroupService) ResolveGroup(ctx context.Context, tenantID shared.ID, in 
 		HasVerifyPermission:   in.HasVerifyPermission,
 		HasFixApplyPermission: in.HasFixApplyPermission,
 		WalkToFixApplied:      true,
+		BulkLimit:             finding.BulkLimit{CountedElsewhere: true},
 	})
 }
 

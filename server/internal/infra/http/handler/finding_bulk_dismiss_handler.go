@@ -8,12 +8,10 @@ package handler
 
 import (
 	"bytes"
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"sort"
@@ -23,13 +21,11 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	authapp "github.com/openctemio/openctem/server/internal/app/auth"
 	"github.com/openctemio/openctem/server/internal/app/finding"
 	"github.com/openctemio/openctem/server/internal/infra/http/filterquery"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
-	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
@@ -129,10 +125,6 @@ func (h *VulnerabilityHandler) BulkDismiss(w http.ResponseWriter, r *http.Reques
 		h.writeBulkDismissError(w, err)
 		return
 	}
-	if !out.Replay {
-		// The apply outlives a client that leaves; so does its audit trail.
-		h.auditBulkDismiss(r.WithContext(context.WithoutCancel(r.Context())), out)
-	}
 	writeJSONOK(w, out)
 }
 
@@ -165,18 +157,12 @@ func (h *VulnerabilityHandler) UndoBulkDismiss(w http.ResponseWriter, r *http.Re
 		HasApprovePermission:  middleware.HasPermission(ctx, string(permission.FindingsApprove)),
 		HasVerifyPermission:   middleware.HasPermission(ctx, string(permission.FindingsVerify)),
 		HasFixApplyPermission: middleware.HasPermission(ctx, string(permission.FindingsFixApply)),
+		Audit:                 configAuditContext(r),
 	})
 	if err != nil {
 		h.writeBulkDismissError(w, err)
 		return
 	}
-	recordConfigAudit(ctx, h.auditService, h.logger, configAuditContext(r),
-		auditapp.NewSuccessEvent(auditdom.ActionFindingsBulkDismissUndone, auditdom.ResourceTypeFindingBulkDismissal, out.BulkID).
-			WithMetadata("bulk_id", out.BulkID).
-			WithMetadata("reopened", len(out.Reopened)).
-			WithMetadata("skipped", len(out.Skipped)).
-			WithMetadata("group_canceled", out.GroupCanceled).
-			WithMessage(fmt.Sprintf("Undid a bulk dismissal: %d findings reopened, %d left as they are", len(out.Reopened), len(out.Skipped))))
 	writeJSONOK(w, out)
 }
 
@@ -241,6 +227,7 @@ func (h *VulnerabilityHandler) parseBulkDismiss(w http.ResponseWriter, r *http.R
 		// credential (API key, MCP token) never decides alone.
 		CanApprove:   requesterMayDecideAlone(ctx),
 		ByAutomation: middleware.IsDelegatedCredential(ctx),
+		Audit:        configAuditContext(r),
 	}
 	if req.ExpiresAt != nil {
 		t, err := time.Parse(time.RFC3339, *req.ExpiresAt)
@@ -348,38 +335,4 @@ func (h *VulnerabilityHandler) writeBulkDismissError(w http.ResponseWriter, err 
 		}
 		h.handleServiceError(w, err, "Finding")
 	}
-}
-
-// auditBulkDismiss writes the audit rows of an applied bulk dismiss: one
-// per decision made alone (as a single request writes), and one for the
-// bulk (high severity when more than 100 were decided alone).
-func (h *VulnerabilityHandler) auditBulkDismiss(r *http.Request, out *finding.BulkDismissResult) {
-	for _, a := range out.Applied {
-		h.auditApproval(r, decidedAloneAudit(auditapp.NewSuccessEvent(auditdom.ActionFindingApprovalSinglePerson, auditdom.ResourceTypeFindingApproval, a.ID.String()).
-			WithMetadata("closure_reason", a.ClosureReason.String()).
-			WithMetadata("bulk_id", out.BulkID).
-			WithMessage("Dismissed a finding alone in a bulk dismiss: the organization's level does not require a second person for it"), a), a)
-	}
-	ev := auditapp.NewSuccessEvent(auditdom.ActionFindingsBulkDismissed, auditdom.ResourceTypeFindingBulkDismissal, out.BulkID).
-		WithMetadata("bulk_id", out.BulkID).
-		WithMetadata("status", out.Status).
-		WithMetadata("decided", out.Counts.Decided).
-		WithMetadata("grouped", out.Counts.Grouped).
-		WithMetadata("skipped", out.Counts.Skipped).
-		WithMetadata("budget_overflow", out.Counts.BudgetOverflow).
-		WithMessage(fmt.Sprintf("Dismissed findings in bulk: %d decided alone, %d sent for approval, %d skipped",
-			out.Counts.Decided, out.Counts.Grouped, out.Counts.Skipped))
-	if out.FilterHash != "" {
-		ev = ev.WithMetadata("filter_hash", out.FilterHash)
-	}
-	if out.SourceLabel != "" {
-		ev = ev.WithMetadata("source_label", out.SourceLabel)
-	}
-	if out.Grouped != nil && out.Grouped.BatchID != "" {
-		ev = ev.WithMetadata("batch_id", out.Grouped.BatchID)
-	}
-	if out.Counts.Decided > finding.BulkDismissNoticeAbove {
-		ev = ev.WithSeverity(auditdom.SeverityHigh)
-	}
-	recordConfigAudit(r.Context(), h.auditService, h.logger, configAuditContext(r), ev)
 }
