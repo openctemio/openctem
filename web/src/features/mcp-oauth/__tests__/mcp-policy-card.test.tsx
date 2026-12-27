@@ -132,9 +132,7 @@ describe('MCP policy card', () => {
 
   it('describes every write scope without calling it a comment', () => {
     renderCard()
-    expect(
-      screen.getByText(/it never exceeds that member's own rights/)
-    ).toBeInTheDocument()
+    expect(screen.getByText(/it never exceeds that member's own rights/)).toBeInTheDocument()
     // Some acts run at once, so the card does not promise a confirmation for all.
     expect(screen.queryByText(/until a person confirms/)).toBeNull()
     expect(screen.queryByText(/each comment waits/)).toBeNull()
