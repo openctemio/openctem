@@ -210,6 +210,7 @@
   "assetGroups.filterActions.saved": "Group \"{name}\" created",
   "assetGroups.filterActions.unsupported": "These filters are not part of a group rule and are left out: {names}",
   "assetGroups.filtersLabel": "Asset group filters",
+  "assetGroups.findingsCounted": "Counted {time}",
   "assetGroups.idCopied": "Group ID copied",
   "assetGroups.lead.critical": "{n} critical",
   "assetGroups.linkCopied": "Link copied",
