@@ -139,6 +139,7 @@ text-muted-foreground`), 16 px above, 8 px below; folds away on the rail.
 | Mono (ids, code)                  | `text-code`        | 12/20     | 400    | 12/20        |
 | Cells, rows, sidebar, breadcrumbs | `text-dense`       | 13/20     | 400    | 13/20        |
 | Body, forms, buttons              | `text-body`        | 14/20     | 400    | 14/20        |
+| Long text a person reads          | `text-read`        | 16/24     | 400    | 16/24        |
 | Card title                        | `text-card-title`  | 14/20     | 600    | 14/20        |
 | Section title                     | `text-section`     | 16/24     | 600    | 16/24        |
 | Dialog title                      | `text-dialog`      | 20/28     | 600    | 20/28        |
@@ -883,6 +884,9 @@ reference.
     the text under the chip, never into a sliver beside it. A value longer
     than three lines ends in a clamp, its whole text the field's title
     (`data-cut-tooltip`).
+    One column may ask for a line of its own under the two fields
+    (`cardLine: true`), when its value changes how the others read: the asset
+    groups card keeps "1 not scanned yet" beside "Findings 0".
     A list whose card needs more than that passes its own `mobileRow`. Such a
     card keeps the same rule for its title: the name shares its line only
     with the checkbox, a small mark and the row menu; a state with words
@@ -1459,7 +1463,9 @@ a dash at figure size.
   line height and weight): `text-cap` 12/16 and `text-cap-m` 12/16 500
   (captions, chips, table headers, counts), `text-code` 12/20 with
   `font-mono`, `text-dense` 13/20 (cells, rows, sidebar, breadcrumbs, property
-  values), `text-body` 14/20, `text-card-title` 14/20 600, `text-section` 16/24 600,
+  values), `text-body` 14/20, `text-read` 16/24 (long text a person reads: descriptions,
+  proof of concept, remediation, pentest steps, documents; comments, tables and
+  dashboards stay `text-body`), `text-card-title` 14/20 600, `text-section` 16/24 600,
   `text-dialog` 20/28 600, `text-page` 24/32 600 (20/28 below 768px),
   `text-figure` 24/32 and `text-figure-lead` 32/40 (one step down on a phone),
   `text-hero` 48/56, `text-wall` 56/64. `text-title`, `text-meta`,
@@ -1865,6 +1871,8 @@ selected rows) calls `useCornerBar(ref, shown)` from
 `components/ui/corner-clearance.ts`: button and window then rise above it when
 they would touch. No page sets an offset of its own. `Main` keeps room under the
 last row and the toaster stands beside the corner, both from the same module.
+The window grows out of its button and goes back into it; on a phone its sheet
+rises from the lower edge (`server/docs/specs/assistant-window-motion.md`).
 
 #### Action menus: `ActionMenu`
 

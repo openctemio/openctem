@@ -442,6 +442,9 @@ func build(scanned bool) *filterspec.Registry {
 				filterspec.OpIn: `EXISTS (SELECT 1 FROM easm_evidence sje WHERE sje.asset_id = a.id AND sje.tenant_id = {tenant}
 					AND sje.rule = 'matches_scope_target' AND sje.source = ANY (ARRAY(SELECT 'scope_target:' || x FROM unnest({arg}) AS x)))`,
 			}},
+		filterspec.Field{Name: "excluded_by", Type: filterspec.TypeID, Ops: onlyIn, SQL: colID, MaxValues: 20, Expensive: true,
+			Doc:       "exclusion in effect that takes the asset out of scope",
+			Templates: map[filterspec.Op]string{filterspec.OpIn: excludedBySQL}},
 		filterspec.Field{Name: "scope_status", Type: filterspec.TypeEnum, Enum: []string{ScopeStatusInScope, ScopeStatusNotCovered, ScopeStatusExcluded, ScopeStatusInternal},
 			Ops: onlyIn, SQL: ScopeStatusSQL("a"), Expensive: true},
 		filterspec.Field{Name: scope.OutOfScopeFilter, Type: filterspec.TypeEnum, Enum: scope.OutOfScopeFilterValues(), Ops: onlyEq, SQL: colID,

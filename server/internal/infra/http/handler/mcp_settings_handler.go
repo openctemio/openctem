@@ -125,6 +125,29 @@ func (h *MCPSettingsHandler) Get(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, h.response(*s))
 }
 
+// MCPStatusResponse says whether AI applications can connect at all.
+type MCPStatusResponse struct {
+	Enabled bool `json:"enabled"`
+}
+
+// Status serves GET /api/v1/mcp-access/status: on or off, for every member,
+// so that nobody follows the connect steps in vain. Nothing else of the policy.
+// @Summary      Whether AI applications can connect to the organization
+// @Description  On or off, readable by every member. The policy itself is read by owners and administrators.
+// @Tags         MCP
+// @Produce      json
+// @Security     BearerAuth
+// @Success      200  {object}  MCPStatusResponse
+// @Router       /mcp-access/status [get]
+func (h *MCPSettingsHandler) Status(w http.ResponseWriter, r *http.Request) {
+	s, err := h.store.GetMCPSettings(r.Context(), middleware.GetTenantID(r.Context()))
+	if err != nil {
+		apierror.WriteServiceError(w, h.logger, err, "Settings")
+		return
+	}
+	writeJSON(w, http.StatusOK, MCPStatusResponse{Enabled: !s.Disabled})
+}
+
 // Update serves PUT /api/v1/mcp-access/settings.
 // @Summary      Change the organization policy for AI applications
 // @Description  Replaces the policy. It applies to the next request of every existing connection. Needs a recent sign-in. Audited.

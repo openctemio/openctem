@@ -797,7 +797,7 @@ func TestAssistant_FindingsFollowTheListDefault(t *testing.T) {
 	if !strings.Contains(list, r.findingIn) || strings.Contains(list, info) || strings.Contains(list, compliance) {
 		t.Errorf("the default list: %.600s", list)
 	}
-	if !strings.Contains(list, `"left_out":{"compliance_checks":1,"informational":1}`) || !a.LeftOut {
+	if !strings.Contains(list, `"left_out":{"closed":0,"compliance_checks":1,"informational":1}`) || !a.LeftOut {
 		t.Errorf("left out (flag %v): %.600s", a.LeftOut, list)
 	}
 	stats, a := result("finding_stats", nil)
@@ -811,8 +811,13 @@ func TestAssistant_FindingsFollowTheListDefault(t *testing.T) {
 		t.Errorf("asked for compliance (flag %v): %.600s", a.LeftOut, out)
 	}
 	r.exec(`UPDATE findings SET status = 'resolved', resolved_at = now() WHERE id = $1`, r.findingIn)
-	if out, _ := result("list_findings", nil); strings.Contains(out, r.findingIn) {
-		t.Errorf("a resolved finding is in the default list: %.600s", out)
+	if out, _ := result("list_findings", nil); strings.Contains(out, r.findingIn) || !strings.Contains(out, `"closed":1`) {
+		t.Errorf("a resolved finding is in the default list, or not counted: %.600s", out)
+	}
+	// Closed findings never were in the list: they alone are no reason for the
+	// note under the answer.
+	if out, a := result("list_findings", map[string]any{"severity": "high"}); !strings.Contains(out, `"closed":1`) || a.LeftOut {
+		t.Errorf("only closed ones left out (flag %v): %.600s", a.LeftOut, out)
 	}
 	if out, _ := result("list_findings", map[string]any{"state": "all"}); !strings.Contains(out, r.findingIn) {
 		t.Errorf("state all lost the resolved finding: %.600s", out)
