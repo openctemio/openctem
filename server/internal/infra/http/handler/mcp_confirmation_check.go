@@ -62,7 +62,7 @@ func stoppedReason(err error) string {
 	switch {
 	case errors.As(err, new(mcpRestrictedError)):
 		return mcpoauthapp.StoppedRestricted
-	case errors.Is(err, shared.ErrConflict):
+	case errors.Is(err, shared.ErrConflict): //errmap:ok the reason of an audit entry, not an answer
 		return mcpoauthapp.StoppedChanged
 	}
 	return ""

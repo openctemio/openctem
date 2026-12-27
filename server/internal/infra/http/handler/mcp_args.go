@@ -247,7 +247,7 @@ func auditArgument(key string, raw json.RawMessage) any {
 		for _, id := range ids[:min(len(ids), mcpAuditMaxList)] {
 			first = append(first, auditScalar(id))
 		}
-		return map[string]any{"count": len(ids), "first": first}
+		return map[string]any{fixParamCount: len(ids), "first": first}
 	}
 	if !mcpAuditSafeArgs[key] {
 		return mcpAuditRedacted

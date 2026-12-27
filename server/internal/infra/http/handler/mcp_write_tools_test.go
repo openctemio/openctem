@@ -29,7 +29,7 @@ func (f *fakeConfirmer) RequestConfirmationWith(_ context.Context, _ *mcpoauthap
 	if !strings.Contains(summary, "triage note") {
 		return nil, mcpoauth.ErrConfirmationRequired
 	}
-	return &mcpoauthapp.PendingConfirmation{ID: "c1", URL: "https://openctem.example/mcp/confirm/c1"}, nil
+	return &mcpoauthapp.PendingConfirmation{ID: wtConfirmation, URL: "https://openctem.example/mcp/confirm/" + wtConfirmation}, nil
 }
 
 func (f *fakeConfirmer) UseConfirmation(_ context.Context, _ *mcpoauthapp.Principal, id, _, digest string) error {
@@ -78,6 +78,8 @@ const (
 	wtTenant  = "11111111-1111-1111-1111-111111111111"
 	wtUser    = "22222222-2222-2222-2222-222222222222"
 	wtFinding = "33333333-3333-3333-3333-333333333333"
+
+	wtConfirmation = "44444444-4444-4444-4444-444444444444"
 )
 
 func wtRequest(t *testing.T, h *MCPHandler, principal bool, perms []string, body string) map[string]any {
@@ -146,19 +148,19 @@ func TestWriteToolNeedsAPersonAndConfirmation(t *testing.T) {
 	}
 	// First call: a confirmation link, nothing written.
 	text, isErr := call(true, args)
-	if isErr || !strings.Contains(text, `"status":"confirmation_required"`) || !strings.Contains(text, "/mcp/confirm/c1") || len(comments.added) != 0 {
+	if isErr || !strings.Contains(text, `"status":"confirmation_required"`) || !strings.Contains(text, "/mcp/confirm/"+wtConfirmation) || len(comments.added) != 0 {
 		t.Fatalf("first call: %v %s (written %d)", isErr, text, len(comments.added))
 	}
 	// Second call before approval: refused.
-	withID := `{"finding_id":"` + wtFinding + `","content":"triage note","confirmation_id":"c1"}`
+	withID := `{"finding_id":"` + wtFinding + `","content":"triage note","confirmation_id":"` + wtConfirmation + `"}`
 	if text, isErr := call(true, withID); !isErr || !strings.Contains(text, `"code":"not_confirmed"`) || len(comments.added) != 0 {
 		t.Fatalf("unapproved call: %v %s", isErr, text)
 	}
 	// Approved for these exact arguments: runs once, as an internal comment by the user.
 	var a map[string]any
 	_ = json.Unmarshal([]byte(withID), &a)
-	conf.approved["c1"] = mcpoauthapp.ArgsDigest("add_finding_comment", a)
-	if text, isErr := call(true, `{"finding_id":"`+wtFinding+`","content":"changed text","confirmation_id":"c1"}`); !isErr || len(comments.added) != 0 {
+	conf.approved[wtConfirmation] = mcpoauthapp.ArgsDigest("add_finding_comment", a)
+	if text, isErr := call(true, `{"finding_id":"`+wtFinding+`","content":"changed text","confirmation_id":"`+wtConfirmation+`"}`); !isErr || len(comments.added) != 0 {
 		t.Fatalf("changed arguments ran: %v %s", isErr, text)
 	}
 	if text, isErr := call(true, withID); isErr || !strings.Contains(text, `"status":"done"`) || len(comments.added) != 1 {
@@ -247,12 +249,12 @@ func TestAddFindingComment_PentestVisibility(t *testing.T) {
 	}
 
 	// A confirmation approved for the team comment cannot run as a client one.
-	team := map[string]any{"finding_id": wtFinding, "content": "triage note", "confirmation_id": "c1"}
-	conf.approved["c1"] = mcpoauthapp.ArgsDigest("add_finding_comment", team)
-	if text, isErr := call(`{"finding_id":"` + wtFinding + `","content":"triage note","visibility":"client","confirmation_id":"c1"}`); !isErr || len(comments.added) != 0 {
+	team := map[string]any{"finding_id": wtFinding, "content": "triage note", "confirmation_id": wtConfirmation}
+	conf.approved[wtConfirmation] = mcpoauthapp.ArgsDigest("add_finding_comment", team)
+	if text, isErr := call(`{"finding_id":"` + wtFinding + `","content":"triage note","visibility":"client","confirmation_id":"` + wtConfirmation + `"}`); !isErr || len(comments.added) != 0 {
 		t.Fatalf("team confirmation replayed as client: %v %s", isErr, text)
 	}
-	if text, isErr := call(`{"finding_id":"` + wtFinding + `","content":"triage note","confirmation_id":"c1"}`); isErr || len(comments.added) != 1 {
+	if text, isErr := call(`{"finding_id":"` + wtFinding + `","content":"triage note","confirmation_id":"` + wtConfirmation + `"}`); isErr || len(comments.added) != 1 {
 		t.Fatalf("approved team comment: %v %s", isErr, text)
 	}
 	got := comments.added[0]
@@ -261,9 +263,9 @@ func TestAddFindingComment_PentestVisibility(t *testing.T) {
 	}
 
 	// Confirmed as a team comment, and then the caller became the client.
-	conf.approved["c1"] = mcpoauthapp.ArgsDigest("add_finding_comment", team)
+	conf.approved[wtConfirmation] = mcpoauthapp.ArgsDigest("add_finding_comment", team)
 	comments.client = true
-	if text, isErr := call(`{"finding_id":"` + wtFinding + `","content":"triage note","confirmation_id":"c1"}`); !isErr || len(comments.added) != 1 {
+	if text, isErr := call(`{"finding_id":"` + wtFinding + `","content":"triage note","confirmation_id":"` + wtConfirmation + `"}`); !isErr || len(comments.added) != 1 {
 		t.Fatalf("a team confirmation wrote for the client: %v %s", isErr, text)
 	}
 	comments.client = false
@@ -341,10 +343,10 @@ func TestWriteToolArgumentsCannotDivergeFromConfirmation(t *testing.T) {
 	// The reported bypass: the digest of the first spelling equals the digest
 	// of the reversed one, while the struct decodes to a different comment.
 	shown := `{"finding_id":"` + wtFinding + `","Content":"EVIL","content":"triage note"}`
-	run := `{"finding_id":"` + wtFinding + `","content":"triage note","Content":"EVIL","confirmation_id":"c1"}`
+	run := `{"finding_id":"` + wtFinding + `","content":"triage note","Content":"EVIL","confirmation_id":"` + wtConfirmation + `"}`
 	var a map[string]any
 	_ = json.Unmarshal([]byte(shown), &a)
-	conf.approved["c1"] = mcpoauthapp.ArgsDigest("add_finding_comment", a)
+	conf.approved[wtConfirmation] = mcpoauthapp.ArgsDigest("add_finding_comment", a)
 	for _, args := range []string{shown, run} {
 		if text, isErr := call(args); !isErr || !strings.Contains(text, "invalid_argument") {
 			t.Fatalf("case-folded duplicate accepted: %v %s", isErr, text)

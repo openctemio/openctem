@@ -146,7 +146,7 @@ func parseAddCommentArgs(raw json.RawMessage) (addCommentArgs, error) {
 // it is refused, so nobody writes to a client without having asked for it.
 func (h *MCPHandler) commentVisibility(ctx context.Context, tenantID string, a addCommentArgs) (pentestFinding bool, vis vulnerability.CommentVisibility, err error) {
 	pentestFinding, vis, err = h.comments.CommentVisibilityFor(ctx, tenantID, a.FindingID, actingUser(ctx), false, a.Visibility)
-	if errors.Is(err, shared.ErrForbidden) || errors.Is(err, shared.ErrValidation) {
+	if errors.Is(err, shared.ErrForbidden) || errors.Is(err, shared.ErrValidation) { //errmap:ok says which audience is allowed, for the model that asked
 		return pentestFinding, "", toolInputError{commentVisibilityRefusal(err)}
 	}
 	if err == nil && vis == vulnerability.CommentVisibilityClient && a.Visibility != string(vulnerability.CommentVisibilityClient) {
@@ -216,7 +216,7 @@ func (h *MCPHandler) commentChanged(ctx context.Context, tenantID string, shown 
 		return &ConfirmationChange{Count: 1, Follows: []string{}, Findings: []ConfirmationChanged{{ID: id, Title: title, Reason: reason, Now: now}}}
 	}
 	f, err := h.findings.GetFindingWithScope(ctx, tenantID, id, actingUser(ctx), false)
-	if errors.Is(err, shared.ErrNotFound) || errors.Is(err, shared.ErrForbidden) || errors.Is(err, shared.ErrValidation) {
+	if errors.Is(err, shared.ErrNotFound) || errors.Is(err, shared.ErrForbidden) || errors.Is(err, shared.ErrValidation) { //errmap:ok what changed, for the page
 		return change(changeGone, "", ""), nil
 	}
 	if err != nil {
@@ -233,7 +233,7 @@ func (h *MCPHandler) commentChanged(ctx context.Context, tenantID string, shown 
 	title := safetext.SingleLine(f.Title(), maxFixTitleRunes)
 	_, vis, err := h.comments.CommentVisibilityFor(ctx, tenantID, id, actingUser(ctx), false, requested)
 	switch {
-	case errors.Is(err, shared.ErrForbidden) || errors.Is(err, shared.ErrValidation):
+	case errors.Is(err, shared.ErrForbidden) || errors.Is(err, shared.ErrValidation): //errmap:ok what changed, for the page
 		// The person may not write to the client any more.
 		return change(changeAudience, string(vulnerability.CommentVisibilityTeam), title), nil
 	case err != nil:
