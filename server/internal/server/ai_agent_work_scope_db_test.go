@@ -160,4 +160,43 @@ func TestAIAgentWork_TheScopeFollowsTheAgreement(t *testing.T) {
 			t.Errorf("the connection holds %q, the answer says %q, want %q", got, scopeOf(t, ans.out), read)
 		}
 	})
+	t.Run("a sign-in finished while the tick is set", func(t *testing.T) {
+		a := r.aiAgent("member")
+		// Whoever finishes a sign-in holds this lock until it is stored.
+		tx, err := r.db.BeginTx(t.Context(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		if _, err := tx.ExecContext(t.Context(), `SELECT pg_advisory_xact_lock(hashtextextended('agent-work:' || $1::text || ':' || $2::text || ':' || $3::text, 0))`,
+			r.tenantA.String(), a.id.String(), a.client); err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan int, 1)
+		go func() {
+			code, _ := r.setKinds(a, kindCheck)
+			done <- code
+		}()
+		waits := 0
+		for end := time.Now().Add(10 * time.Second); waits == 0 && time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+			waits = r.count(`SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event = 'advisory' AND query LIKE '%agent-work:%'`)
+		}
+		if waits == 0 {
+			t.Fatal("the person's choice does not wait")
+		}
+		second := r.uid()
+		if _, err := tx.ExecContext(t.Context(), `INSERT INTO mcp_oauth_grants (id, tenant_id, user_id, client_ref, resource, scopes, expires_at, approved_at)
+			SELECT $2, tenant_id, user_id, client_ref, resource, scopes, expires_at, now() FROM mcp_oauth_grants WHERE id = $1`, a.grant, second); err != nil {
+			t.Fatal(err)
+		}
+		if err := tx.Commit(); err != nil {
+			t.Fatal(err)
+		}
+		if code := <-done; code != http.StatusOK {
+			t.Fatalf("agree: %d", code)
+		}
+		if n := r.count(`SELECT count(*) FROM mcp_oauth_grants WHERE id IN ($1, $2) AND scopes @> ARRAY['mcp:work.take']`, a.grant, second); n != 2 {
+			t.Errorf("%d of two sign-ins hold the scope", n)
+		}
+	})
 }
