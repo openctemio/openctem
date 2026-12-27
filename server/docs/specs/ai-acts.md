@@ -40,6 +40,8 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
 - **R8b.** The set is fixed when the application asks. If a finding has another status or severity since, is no longer the
   person's, is no longer allowed by the rules, or something more would follow, then confirming is refused and the page says what changed. The same is checked
   once more when the application carries it out. A request that was answered or has expired says so first, whatever changed.
+  One whose pentest campaign was closed to AI applications since is refused with that reason. When the platform itself fails, the
+  page says that the answer was not saved and offers to try again.
 - **R8c.** After the confirmation it is the same act as in the console, in the person's name, once. What follows a stored change goes on when the
   application ends the call.
 - **R9.** It never closes a finding. The finding stays open as "fix applied" until a check or a person confirms the fix.
@@ -141,6 +143,7 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
 | 3a | `TestMCP_AReportedFixWaitsForThePerson` |
 | 3b | `TestMCP_AFixIsConfirmedOnlyAsShown` |
 | 3b | `TestMCP_AnAnsweredRequestIsNotCompared` |
+| 3b | `TestMCP_ACampaignClosedToAIStopsAFix`, `confirm-view.test.tsx` |
 | 3c | `TestMCP_AFixTheRulesRefuseIsNotAsked` |
 | 3d | `TestMCP_ThePageNamesTheTicketsOfEachProvider` |
 | R8c | `TestMCP_WhatFollowsAFixDoesNotEndWithTheCall` |

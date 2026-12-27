@@ -616,6 +616,27 @@ func TestMCP_AnAnsweredRequestIsNotCompared(t *testing.T) {
 	}
 }
 
+// A campaign that was closed to AI applications after the page opened is the
+// reason the person reads, not an error of the platform.
+func TestMCP_ACampaignClosedToAIStopsAFix(t *testing.T) {
+	r := newMCPRequestRig(t)
+	p := r.person(r.tenantA, r.slugA, "fixer", workScopes...)
+	r.exec(`INSERT INTO pentest_campaign_members (tenant_id, campaign_id, user_id, role) VALUES ($1, $2, $3, 'tester')`, r.tenantA.String(), r.campaign, p.id.String())
+	r.exec(`UPDATE findings SET status = 'in_progress', assigned_to = $2 WHERE id = $1`, r.pentest, p.id.String())
+	out := r.act(p, "report_fix", map[string]any{"finding_ids": []string{r.pentest}, "note": "patched"})
+	id := confirmationID(out)
+	if id == "" {
+		t.Fatalf("it did not ask: %.600s", out)
+	}
+	r.exec(`UPDATE pentest_campaigns SET tlp = 'red' WHERE id = $1`, r.campaign)
+	if code, body := r.decide(p, id, "approve"); code != http.StatusConflict || !strings.Contains(body, "CONFIRMATION_RESTRICTED") {
+		t.Errorf("confirmed: %d %.600s", code, body)
+	}
+	if r.statusOf(r.pentest) != "in_progress" {
+		t.Error("the finding was changed")
+	}
+}
+
 func TestMCP_TheOrganizationDecidesWhenAIAsks(t *testing.T) {
 	r := newMCPRequestRig(t)
 	p := r.person(r.tenantA, r.slugA, "fixer", workScopes...)

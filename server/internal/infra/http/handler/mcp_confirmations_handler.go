@@ -94,7 +94,7 @@ func (h *MCPConnectionsHandler) decide(w http.ResponseWriter, r *http.Request, a
 
 // ApproveConfirmation serves POST /api/v1/mcp-access/confirmations/{id}/approve.
 // @Summary      Confirm a write action
-// @Description  Allows the AI application to run this exact action once, within five minutes. Audited. Refused with 409 CONFIRMATION_CHANGED when what the page showed is no longer true; details say what changed, and nothing is done.
+// @Description  Allows the AI application to run this exact action once, within five minutes. Audited. Refused with 409 CONFIRMATION_CHANGED when what the page showed is no longer true; details say what changed, and nothing is done. 409 CONFIRMATION_RESTRICTED: the pentest campaign of a finding is closed to AI applications by now.
 // @Tags         MCP
 // @Security     BearerAuth
 // @Param        id   path  string  true  "Confirmation id"
@@ -122,6 +122,10 @@ func (h *MCPConnectionsHandler) DenyConfirmation(w http.ResponseWriter, r *http.
 func (h *MCPConnectionsHandler) confirmationError(w http.ResponseWriter, err error) {
 	if errors.Is(err, mcpoauth.ErrNotFound) {
 		apierror.NotFound("Confirmation").WriteJSON(w)
+		return
+	}
+	if errors.As(err, new(mcpRestrictedError)) {
+		apierror.New(http.StatusConflict, codeConfirmationRestricted, "One of these findings belongs to a pentest campaign that is closed to AI applications, so nothing was done.").WriteJSON(w)
 		return
 	}
 	h.log.Error("mcp confirmation", "error", logger.SanitizeError(err))

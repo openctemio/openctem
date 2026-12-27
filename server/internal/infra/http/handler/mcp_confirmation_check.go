@@ -14,7 +14,12 @@ import (
 // the press nor the call that follows it does anything
 // (docs/specs/ai-acts.md, R8b).
 
-const codeConfirmationChanged apierror.Code = "CONFIRMATION_CHANGED"
+const (
+	codeConfirmationChanged apierror.Code = "CONFIRMATION_CHANGED"
+	// codeConfirmationRestricted: since the page opened, the campaign of one
+	// of the findings was closed to AI applications.
+	codeConfirmationRestricted apierror.Code = "CONFIRMATION_RESTRICTED"
+)
 
 // ConfirmationCheck compares what a confirmation showed with what is true
 // now; nil: nothing changed, or the tool has nothing to compare.

@@ -277,6 +277,32 @@ describe('ConfirmView', () => {
   })
 
   it.each([
+    ['too late', () => new Response(null, { status: 404 }), 'no longer open', false],
+    [
+      'closed to AI',
+      () => new Response(JSON.stringify({ code: 'CONFIRMATION_RESTRICTED' }), { status: 409 }),
+      'closed to AI applications',
+      false,
+    ],
+    ['a server error', () => new Response(null, { status: 503 }), 'was not saved. Try again', true],
+    [
+      'no connection',
+      () => {
+        throw new TypeError('network')
+      },
+      'was not saved. Try again',
+      true,
+    ],
+  ])('tells the reason when the answer does not go through: %s', async (_, answer, text, again) => {
+    answers(fix, answer)
+    render(<ConfirmView id={ID} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm' }))
+    expect(await screen.findByText(new RegExp(text))).toBeInTheDocument()
+    expect(screen.queryByText('Confirmed')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Confirm' }) !== null).toBe(again)
+  })
+
+  it.each([
     ['a number that does not add up', { count: 61 }],
     ['a value this page does not know', { emails: true }],
     ['no word on the checks', { checks: undefined }],

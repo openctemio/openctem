@@ -59,12 +59,19 @@ export interface ConfirmationChange {
   follows: string[]
 }
 
-export type Decision = 'done' | 'not_open' | ConfirmationChange
+/**
+ * What became of the answer: saved, too late (answered or expired), refused
+ * because the campaign is closed to AI, not saved, or what changed since.
+ */
+export type Decision = 'done' | 'not_open' | 'restricted' | 'failed' | ConfirmationChange
 
 export async function decideConfirmation(id: string, approve: boolean): Promise<Decision> {
-  const r = await csrfFetch(`${base(id)}/${approve ? 'approve' : 'deny'}`, { method: 'POST' })
-  if (r.ok) return 'done'
-  if (r.status === 409) {
+  const r = await csrfFetch(`${base(id)}/${approve ? 'approve' : 'deny'}`, {
+    method: 'POST',
+  }).catch(() => null)
+  if (r?.ok) return 'done'
+  if (r?.status === 404) return 'not_open'
+  if (r?.status === 409) {
     const e = (await r.json().catch(() => null)) as {
       code?: string
       details?: Partial<ConfirmationChange>
@@ -75,6 +82,7 @@ export async function decideConfirmation(id: string, approve: boolean): Promise<
         findings: e.details?.findings ?? [],
         follows: e.details?.follows ?? [],
       }
+    if (e?.code === 'CONFIRMATION_RESTRICTED') return 'restricted'
   }
-  return 'not_open'
+  return 'failed'
 }

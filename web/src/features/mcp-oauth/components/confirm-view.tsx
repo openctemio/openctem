@@ -14,6 +14,7 @@ import { toDisplayBlock } from '@/lib/untrusted-text'
 
 import {
   type ConfirmationChange,
+  type Decision,
   decideConfirmation,
   fetchConfirmation,
   type McpConfirmation,
@@ -33,15 +34,22 @@ export function ConfirmView({ id }: { id: string | null }) {
   const [item, setItem] = useState<McpConfirmation | null | undefined>(undefined)
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState<'approved' | 'denied' | null>(null)
-  const [error, setError] = useState<'load' | 'notOpen' | null>(null)
+  const [error, setError] = useState<'load' | Exclude<Decision, 'done' | object> | null>(null)
   const [changed, setChanged] = useState<ConfirmationChange | null>(null)
   const valid = isRequestId(id)
   const errorText =
     error === 'load'
       ? t('mcp.confirm.loadFailed', 'Could not load the request.')
-      : error === 'notOpen'
+      : error === 'not_open'
         ? t('mcp.confirm.notOpen', 'This request is no longer open (expired or already answered).')
-        : null
+        : error === 'restricted'
+          ? t(
+              'mcp.confirm.restricted',
+              'One of these findings belongs to a pentest campaign that is closed to AI applications, so nothing was done.'
+            )
+          : error === 'failed'
+            ? t('mcp.confirm.failed', 'Your answer was not saved. Try again.')
+            : null
   const tenantId = currentTenant?.id
   const orgName = currentTenant?.name ?? t('mcp.confirm.thisOrganization', 'this organization')
 
@@ -66,7 +74,7 @@ export function ConfirmView({ id }: { id: string | null }) {
     const answer = await decideConfirmation(id, approve)
     setBusy(false)
     if (answer === 'done') setDone(approve ? 'approved' : 'denied')
-    else if (answer === 'not_open') setError('notOpen')
+    else if (typeof answer === 'string') setError(answer)
     else setChanged(answer)
   }
 
@@ -190,7 +198,7 @@ export function ConfirmView({ id }: { id: string | null }) {
         <Button variant="outline" disabled={busy || !open} onClick={() => void decide(false)}>
           {t('mcp.confirm.refuse', 'Refuse')}
         </Button>
-        {whole && !changed && (
+        {whole && !changed && (!error || error === 'failed') && (
           <Button variant="signal" disabled={busy || !open} onClick={() => void decide(true)}>
             {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}
             {t('mcp.confirm.confirm', 'Confirm')}
