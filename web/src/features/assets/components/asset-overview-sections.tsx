@@ -10,6 +10,7 @@
 
 'use client'
 
+import { assetRiskScan } from '@/features/shared/lib/risk-scan'
 import * as React from 'react'
 import { AlertTriangle, Gauge, ListTree, Radar, ShieldHalf, UserRound } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -131,7 +132,12 @@ export function RiskSummarySection({
             <p className="text-xs text-muted-foreground">
               {t('assets.overview2.riskScore', 'Risk score')}
             </p>
-            <RiskScoreBadge score={asset.riskScore} state={state} size="md" />
+            <RiskScoreBadge
+              score={asset.riskScore}
+              scan={assetRiskScan(asset)}
+              state={state}
+              size="md"
+            />
             {asset.riskScoredAt && (
               <p className="flex items-baseline gap-1 text-xs text-muted-foreground">
                 {t('riskScore.updated', 'Score last changed')}

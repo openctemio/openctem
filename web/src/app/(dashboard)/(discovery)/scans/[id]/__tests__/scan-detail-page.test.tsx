@@ -252,7 +252,9 @@ describe('Scan page', () => {
       .closest('[data-slot="page-header"]') as HTMLElement
     expect(within(header).getByRole('button', { name: /Run now/ })).toBeInTheDocument()
     expect(within(header).getByRole('button', { name: 'Edit' })).toBeInTheDocument()
-    expect(within(header).getByRole('button', { name: /Schedule (on|off)/ })).toBeInTheDocument()
+    expect(
+      within(header).getByRole('button', { name: /Turn schedule (on|off)/ })
+    ).toBeInTheDocument()
     await userEvent.click(within(header).getByRole('button', { name: 'More actions' }))
     for (const name of ['Clone', 'Copy link', 'Copy scan ID', 'Delete scan']) {
       expect(await screen.findByRole('menuitem', { name })).toBeInTheDocument()
@@ -308,7 +310,31 @@ describe('Scan page', () => {
     expect(within(facts).queryByText(/0\s*%/)).toBeNull()
   })
 
+  it('names only the kinds of runs the scan has, and they add up to the total', () => {
+    config = {
+      ...config,
+      total_runs: 60,
+      successful_runs: 40,
+      failed_runs: 5,
+      partial_runs: 0,
+      blocked_runs: 15,
+    }
+    render(<ScanDetailPage />)
+    const facts = screen.getByRole('region', { name: 'Scan facts' })
+    expect(facts).toHaveTextContent('40 successful, 5 failed, 15 blocked')
+    expect(facts).not.toHaveTextContent(/partly done|canceled|other/)
+  })
+
+  it('says "other", not canceled, for a run older than the latest page', () => {
+    config = { ...config, total_runs: 60, successful_runs: 59 }
+    render(<ScanDetailPage />)
+    const facts = screen.getByRole('region', { name: 'Scan facts' })
+    expect(facts).toHaveTextContent('59 successful, 1 other')
+    expect(facts).not.toHaveTextContent(/canceled/)
+  })
+
   it("links every strip tile to this scan's runs with the matching status", () => {
+    config = { ...config, successful_runs: 40, partial_runs: 10, failed_runs: 6, blocked_runs: 4 }
     render(<ScanDetailPage />)
     const hrefOf = (name: RegExp) =>
       screen
@@ -320,6 +346,7 @@ describe('Scan page', () => {
     expect(hrefOf(/successful/)).toMatch(/\/scans\/runs\?scan_id=.+&status=completed$/)
     expect(hrefOf(/partly done/)).toMatch(/&status=partial$/)
     expect(hrefOf(/failed/)).toMatch(/&status=failed$/)
+    expect(hrefOf(/blocked/)).toMatch(/&status=blocked$/)
     expect(hrefOf(/^60$/)).toBe('/scans/runs?scan_id=s1')
   })
 
@@ -446,7 +473,7 @@ describe('Scan page', () => {
         /^Edit$/,
         /Run now/,
         /Take ownership/,
-        /Schedule (on|off)/,
+        /Turn schedule (on|off)/,
         /Delete scan/,
       ]) {
         expect(screen.queryByRole('button', { name })).toBeNull()

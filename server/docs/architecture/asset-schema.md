@@ -504,6 +504,7 @@ Future versions will maintain backward compatibility where possible.
 - Only the named fields are compared: a scan, or an edit of another field, never refuses a person. There is no version number of the whole asset for that reason.
 - Without `expected` an edit works as before. An asset of another organization or outside the data scope answers 404 before anything is compared.
 - The form shows the current value at the field and keeps what was typed; saving again replaces it (`web/src/features/assets/hooks/use-asset-edit.ts`, used by the inventory form and the external attack surface form). Spec: [two people editing one asset](../specs/asset-two-editors.md).
+- A saved list (`ip_addresses`, for example) replaces the stored one, so a form shows the whole list, never its first value alone.
 
 ## Asset tags
 

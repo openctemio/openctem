@@ -18,6 +18,7 @@ import {
 import { useTranslation } from '@/context/i18n-provider'
 import { FieldEditor } from './field-editor'
 import {
+  onlyChoice,
   pickableFields,
   type FieldContract,
   type FieldGroup,
@@ -132,7 +133,12 @@ export function AddFilterPopover({
                       key={f.name}
                       value={`${label} ${f.name}`}
                       disabled={locked}
-                      onSelect={() => setPicked(f)}
+                      onSelect={() => {
+                        const only = onlyChoice(f)
+                        if (!only) return setPicked(f)
+                        onApply(f, 'eq', only)
+                        setOpen(false)
+                      }}
                     >
                       {label}
                       {locked && (

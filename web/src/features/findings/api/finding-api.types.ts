@@ -16,6 +16,7 @@ export type Severity = 'critical' | 'high' | 'medium' | 'low' | 'info' | 'none'
  * Workflow: new → confirmed → in_progress → resolved
  * Terminal states: false_positive, accepted, duplicate (can reopen to confirmed)
  */
+import type { ApiVia } from '@/features/shared/lib/via'
 import type { FindingStatus } from '../types/finding.types'
 export type { FindingStatus }
 
@@ -763,6 +764,8 @@ export interface ApiFindingComment {
   visibility?: 'team' | 'client'
   /** Edited after it was posted. */
   edited?: boolean
+  /** The AI or API key that wrote it, and for whom. */
+  via?: ApiVia
   /** Aggregated reactions, ordered by first use. */
   reactions?: ApiCommentReaction[]
 }

@@ -92,6 +92,9 @@ type OutboxStats struct {
 	Failed     int64
 	Dead       int64
 	Total      int64
+	// Retrying is how many of the pending entries already failed at least
+	// once: a channel did not get them and they are tried again.
+	Retrying int64
 }
 
 // =============================================================================
