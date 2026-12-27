@@ -119,7 +119,7 @@ A proposal is refused while another one is pending, and for a pentest finding, w
 
 ## Disconnect it
 
-- **You:** **Settings › Connected applications**, **Disconnect**. Its next call fails.
+- **You:** **Settings › My connected AI apps**, **Disconnect**. Its next call fails.
 - **An administrator:** the tab **Connections** for one person's connection, or **Applications**, **Delete**, for all connections of the agent.
 
 Comments and requests it left stay. Every call it made is in the audit log.

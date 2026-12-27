@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -377,8 +378,6 @@ func (s *GitHubTicketService) sharedIssue(ctx context.Context, tenantID shared.I
 	return JudgeTicket(ctx, s.findingRepo, tenantID, f, ids)
 }
 
-// firstGitHubIssue returns the owner/repo/number of the first GitHub issue URL
-// among a finding's work-item URIs, or ok=false when none is a GitHub issue.
 // LinksGitHubIssue reports whether a change of a finding with these links is
 // pushed to a GitHub issue.
 func LinksGitHubIssue(uris []string) bool {
@@ -386,6 +385,13 @@ func LinksGitHubIssue(uris []string) bool {
 	return ok
 }
 
+// LinksOtherTicket reports whether one of the links is not a GitHub issue.
+func LinksOtherTicket(uris []string) bool {
+	return slices.ContainsFunc(uris, func(u string) bool { return !LinksGitHubIssue([]string{u}) })
+}
+
+// firstGitHubIssue returns the owner/repo/number of the first GitHub issue URL
+// among a finding's work-item URIs, or ok=false when none is a GitHub issue.
 func firstGitHubIssue(uris []string) (owner, repo string, number int, url string, ok bool) {
 	for _, u := range uris {
 		m := githubIssueURLRe.FindStringSubmatch(u)

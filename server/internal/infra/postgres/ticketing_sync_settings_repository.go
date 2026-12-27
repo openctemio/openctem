@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/lib/pq"
+
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/ticketsync"
 )
@@ -57,6 +59,22 @@ func (r *TicketingSyncSettingsRepository) TicketFollowers(ctx context.Context, t
 		return f, fmt.Errorf("read what linked tickets follow: %w", err)
 	}
 	return f, nil
+}
+
+// AnyTaskTicketOf reports whether one of the findings is in a remediation task
+// with a ticket of its own that is told the state of the task.
+func (r *TicketingSyncSettingsRepository) AnyTaskTicketOf(ctx context.Context, tenantID shared.ID, findings []shared.ID) (bool, error) {
+	var any bool
+	if err := r.db.QueryRowContext(ctx, `
+		SELECT EXISTS (SELECT 1
+		  FROM remediation_task_members m
+		  JOIN ticket_links l ON l.tenant_id = m.tenant_id AND l.task_id = m.task_id AND l.state = 'active' AND l.role = 'own'
+		  JOIN integrations i ON i.tenant_id = l.tenant_id AND i.id = l.integration_id AND i.status = 'connected'
+		 WHERE m.tenant_id = $1 AND m.finding_id = ANY($2::uuid[]) AND m.left_at IS NULL AND m.role = 'primary')`,
+		tenantID.String(), pq.Array(sharedIDStrings(findings))).Scan(&any); err != nil {
+		return false, fmt.Errorf("read the tickets of the findings' tasks: %w", err)
+	}
+	return any, nil
 }
 
 // AnyIssueAt reports whether a connection of the organization files the issue

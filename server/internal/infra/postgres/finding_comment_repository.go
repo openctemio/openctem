@@ -29,6 +29,45 @@ func (r *FindingCommentRepository) Create(ctx context.Context, comment *vulnerab
 	if err := aianalysis.RefuseAssist(ctx); err != nil {
 		return err
 	}
+	return insertFindingComment(ctx, r.db, comment)
+}
+
+// CreateOnce implements vulnerability.FindingCommentRepository.
+func (r *FindingCommentRepository) CreateOnce(ctx context.Context, c *vulnerability.FindingComment, within time.Duration) (*vulnerability.FindingComment, error) {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, fmt.Errorf("begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('finding_comment:' || $1 || $2, 0))`,
+		c.FindingID().String(), c.AuthorID().String()); err != nil {
+		return nil, fmt.Errorf("lock the comments of a finding: %w", err)
+	}
+	// The transaction carries the label of the agent it runs for.
+	first, err := r.scanComment(tx.QueryRowContext(ctx, r.selectQuery()+`
+		WHERE fc.tenant_id = $1 AND fc.finding_id = $2 AND fc.author_id = $3 AND fc.content = $4 AND fc.visibility = $5
+		  AND fc.is_internal = $6 AND NOT fc.is_status_change AND fc.created_at > $7
+		  AND fc.via_id IS NOT DISTINCT FROM NULLIF(current_setting('openctem.via_label', true), '')::uuid
+		ORDER BY fc.created_at LIMIT 1`,
+		c.TenantID().String(), c.FindingID().String(), c.AuthorID().String(), c.Content(), string(c.Visibility()), c.IsInternal(), c.CreatedAt().Add(-within)))
+	if err == nil {
+		return first, nil
+	}
+	if !errors.Is(err, shared.ErrNotFound) {
+		return nil, err
+	}
+	if err := insertFindingComment(ctx, tx, c); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("commit: %w", err)
+	}
+	return nil, nil //nolint:nilnil // nothing was there before
+}
+
+func insertFindingComment(ctx context.Context, db interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}, comment *vulnerability.FindingComment) error {
 	query := `
 		INSERT INTO finding_comments (
 			id, tenant_id, finding_id, author_id, content,
@@ -38,7 +77,7 @@ func (r *FindingCommentRepository) Create(ctx context.Context, comment *vulnerab
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 	`
 
-	_, err := r.db.ExecContext(ctx, query,
+	_, err := db.ExecContext(ctx, query,
 		comment.ID().String(),
 		comment.TenantID().String(),
 		comment.FindingID().String(),

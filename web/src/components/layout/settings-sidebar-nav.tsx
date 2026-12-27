@@ -1,8 +1,8 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname } from 'next/navigation'
-import { ArrowLeft, ListTree, Search, Settings2 } from 'lucide-react'
+import { ArrowLeft, ListTree, Search } from 'lucide-react'
 import {
   SidebarInput,
   SidebarMenu,
@@ -38,6 +38,9 @@ export function useRememberAppPath() {
   }, [pathname])
 }
 
+/** Up to this many pages fit without scrolling: nothing folds. */
+const FOLD_ABOVE = 12
+
 function readReturnPath(): string {
   try {
     // Only a page of this site.
@@ -53,10 +56,14 @@ function readReturnPath(): string {
  * (see isSettingsShellPath), in place of the CTEM navigation.
  *
  * "Back to app" (on a phone it shows the app navigation in the open drawer;
- * on desktop it returns to the last app page, see SidebarViewSwitch), "All
- * settings" (the /settings overview), a search box that finds pages and the settings inside them
+ * on desktop it returns to the last app page, see SidebarViewSwitch), a search
+ * box that finds pages and the settings inside them
  * (src/config/settings-search.ts), then the groups from
  * src/config/settings-nav.ts, hidden per permission and module.
+ *
+ * One group is open at a time: the group of the current page, until the person
+ * opens another. A person who sees only a few pages (FOLD_ABOVE) gets the plain
+ * list, and so does the icon rail, whose group names do not show.
  */
 export function SettingsSidebarNav() {
   const pathname = usePathname()
@@ -66,9 +73,9 @@ export function SettingsSidebarNav() {
   const [backHref, setBackHref] = useState('/')
   // At 768-1023 px the docked sidebar is an icon rail, and about 25 settings
   // icons with no names (a touch screen has no hover) cannot be told apart.
-  // The rail keeps Back, All settings and one button that opens the labelled
+  // The rail keeps Back and one button that opens the labelled
   // list; inside that sheet the full navigation shows.
-  const { isTablet, state } = useSidebar()
+  const { isMobile, isTablet, state } = useSidebar()
   const { setOpenMobile } = useSidebarActions()
   const tabletRail = isTablet && state === 'collapsed'
 
@@ -77,14 +84,23 @@ export function SettingsSidebarNav() {
     setBackHref(readReturnPath())
   }, [])
 
-  const activeUrl = useMemo(
+  const active = useMemo(
     () =>
       activeSettingsItem(
         pathname,
         groups.flatMap((g) => g.items)
-      )?.url,
+      ),
     [pathname, groups]
   )
+  const activeUrl = active?.url
+  const activeGroup = groups.find((g) => g.items.some((i) => i.id === active?.id))?.id
+
+  // The group the person opened or closed, valid while they stay in the group
+  // it was chosen from: moving to a page of another group opens that group.
+  const [choice, setChoice] = useState<{ from?: string; open?: string } | null>(null)
+  const openGroup = choice && choice.from === activeGroup ? choice.open : activeGroup
+  const iconRail = !isMobile && state === 'collapsed'
+  const folds = !iconRail && groups.reduce((n, g) => n + g.items.length, 0) > FOLD_ABOVE
 
   // No query: the groups, a long group split by its sub-headings. A query:
   // the matching pages and the matching settings inside them
@@ -104,6 +120,7 @@ export function SettingsSidebarNav() {
                 title: r.label,
                 url: r.href,
                 icon: r.icon,
+                hint: r.description,
               })),
             },
           ]
@@ -112,6 +129,18 @@ export function SettingsSidebarNav() {
           key: `${group.id}:${chunk.section ?? ''}`,
           label: i === 0 ? group.label : chunk.label,
           sub: i > 0,
+          fold:
+            folds && i === 0
+              ? {
+                  open: openGroup === group.id,
+                  onToggle: () =>
+                    setChoice({
+                      from: activeGroup,
+                      open: openGroup === group.id ? undefined : group.id,
+                    }),
+                }
+              : undefined,
+          hidden: folds && i > 0 && openGroup !== group.id,
           items: chunk.items.map((item) => ({
             key: item.id,
             title: item.label,
@@ -121,16 +150,28 @@ export function SettingsSidebarNav() {
           })),
         }))
       }),
-    [groups, query, t]
+    [groups, query, t, folds, openGroup, activeGroup]
   )
   const noMatch = query.trim() !== '' && sections.every((s) => s.items.length === 0)
   const backLabel = t('settings.backToApp', 'Back to app')
-  const allLabel = t('settings.allSettings', 'All settings')
-  const onOverview = pathname === '/settings'
   const filterLabel = t('settings.filter', 'Search settings')
 
+  // Opening a group below the open one closes that one, and the heading that
+  // was pressed moves up: keep it in view.
+  const navRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (!choice?.open) return
+    navRef.current
+      ?.querySelector('button[aria-expanded="true"]')
+      ?.scrollIntoView?.({ block: 'nearest' })
+  }, [choice])
+
   return (
-    <nav aria-label={t('nav.item.settings', 'Settings')} className="flex flex-col gap-1">
+    <nav
+      ref={navRef}
+      aria-label={t('nav.item.settings', 'Settings')}
+      className="flex flex-col gap-1"
+    >
       <SidebarMenu>
         <SidebarMenuItem>
           <SidebarViewSwitch
@@ -138,16 +179,6 @@ export function SettingsSidebarNav() {
             href={backHref}
             label={backLabel}
             icon={<ArrowLeft className="rtl:rotate-180" />}
-          />
-        </SidebarMenuItem>
-        <SidebarMenuItem>
-          <SidebarViewSwitch
-            view="settings"
-            href="/settings"
-            label={allLabel}
-            icon={<Settings2 />}
-            isActive={onOverview}
-            aria-current={onOverview ? 'page' : undefined}
           />
         </SidebarMenuItem>
       </SidebarMenu>

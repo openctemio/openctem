@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/openctemio/openctem/server/internal/app/finding"
@@ -241,6 +242,9 @@ func connectionOf(ctx context.Context) shared.ID {
 	return shared.ID{}
 }
 
+// mcpRepeatWindow is how long the same call counts as the first one repeated.
+const mcpRepeatWindow = 10 * time.Minute
+
 func (h *MCPHandler) toolAddFindingComment(ctx context.Context, tenantID string, raw json.RawMessage) (any, error) {
 	a, err := parseAddCommentArgs(raw)
 	if err != nil {
@@ -267,7 +271,7 @@ func (h *MCPHandler) toolAddFindingComment(ctx context.Context, tenantID string,
 		TenantID: tenantID, FindingID: a.FindingID, AuthorID: actingUser(ctx), Content: a.Content, IsInternal: true,
 		// Said outright, so a role that changes this moment cannot widen it.
 		ActingUserID: actingUser(ctx), Visibility: string(vis),
-		Source: string(vulnerability.SourceMCP), ClientName: clientName,
+		Source: string(vulnerability.SourceMCP), ClientName: clientName, OnceWithin: mcpRepeatWindow,
 		ConnectionID: connectionOf(ctx),
 	})
 	if err != nil {

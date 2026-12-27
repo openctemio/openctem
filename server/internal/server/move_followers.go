@@ -15,7 +15,10 @@ import (
 // moveFollowers says what follows the move of a finding outside it: the
 // linked ticket and the automations of the organization.
 type moveFollowers struct {
-	tickets     *postgres.TicketingSyncSettingsRepository
+	tickets *postgres.TicketingSyncSettingsRepository
+	// tasksOff: the organization has no remediation tasks, so nothing is
+	// pushed for them.
+	tasksOff    func(ctx context.Context, tenantID shared.ID) bool
 	automations *automation.WorkflowEventDispatcher
 }
 
@@ -24,6 +27,8 @@ var _ finding.MoveFollowers = moveFollowers{}
 // TicketsFollow decides for each linked provider: a GitHub issue is opened or
 // closed with its finding, any other ticket moves only where a connection is
 // set to, and gets a comment with the result of a check where one is set to.
+// A finding can be linked to both kinds. The ticket of its remediation task is
+// told the state of the task, whatever the connection is set to.
 func (m moveFollowers) TicketsFollow(ctx context.Context, tenantID shared.ID, moved, checked []*vulnerability.Finding) (bool, error) {
 	if m.tickets == nil {
 		return false, nil
@@ -32,14 +37,22 @@ func (m moveFollowers) TicketsFollow(ctx context.Context, tenantID shared.ID, mo
 	if err != nil {
 		return false, err
 	}
-	linked := func(github bool) func(*vulnerability.Finding) bool {
-		return func(v *vulnerability.Finding) bool {
-			return len(v.WorkItemURIs()) > 0 && ticketing.LinksGitHubIssue(v.WorkItemURIs()) == github
-		}
+	linked := func(links func([]string) bool) func(*vulnerability.Finding) bool {
+		return func(v *vulnerability.Finding) bool { return links(v.WorkItemURIs()) }
 	}
-	return f.GitHub && slices.ContainsFunc(moved, linked(true)) ||
-		f.Moves && slices.ContainsFunc(moved, linked(false)) ||
-		f.Comments && slices.ContainsFunc(checked, linked(false)), nil
+	if f.GitHub && slices.ContainsFunc(moved, linked(ticketing.LinksGitHubIssue)) ||
+		f.Moves && slices.ContainsFunc(moved, linked(ticketing.LinksOtherTicket)) ||
+		f.Comments && slices.ContainsFunc(checked, linked(ticketing.LinksOtherTicket)) {
+		return true, nil
+	}
+	if len(moved) == 0 || m.tasksOff != nil && m.tasksOff(ctx, tenantID) {
+		return false, nil
+	}
+	ids := make([]shared.ID, len(moved))
+	for i, v := range moved {
+		ids[i] = v.ID()
+	}
+	return m.tickets.AnyTaskTicketOf(ctx, tenantID, ids)
 }
 
 func (m moveFollowers) AutomationsFollow(ctx context.Context, tenantID shared.ID, findings []*vulnerability.Finding) (bool, error) {
