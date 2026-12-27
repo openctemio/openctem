@@ -32,6 +32,7 @@ import type { FindingDetail } from '../../types'
 import type { FindingTriage } from '../../hooks/use-finding-triage'
 import { StatusSelect } from '../status-select'
 import { FindingTurnLine } from '../finding-turn'
+import { isFindingTurn } from '../../lib/finding-turn'
 import { FindingTicketLinks } from './finding-ticket-links'
 import { SeveritySelect } from '../severity-select'
 import { SeverityProvenance } from './severity-provenance'
@@ -290,7 +291,10 @@ export function FindingProperties({
       <PropertyGroup>
         {!hideTriage && (
           <>
-            <PropertyRow label={t('findings.properties.status', 'Status')}>
+            <PropertyRow
+              label={t('findings.properties.status', 'Status')}
+              top={locked || isFindingTurn(finding.turn)}
+            >
               <StatusSelect
                 findingId={finding.id}
                 value={triage.status}
