@@ -218,7 +218,7 @@ test(
     await expect(question).toBeFocused()
     await expect(drawer).toHaveCount(1)
     await question.pressSequentially('Is it')
-    await hold.evaluate((style) => style.remove())
+    await hold.evaluate((style) => (style as Element).remove())
     await expect(drawer).toHaveCount(0)
     // The focus is given back in a task after the drawer has gone.
     await page.waitForTimeout(300)
