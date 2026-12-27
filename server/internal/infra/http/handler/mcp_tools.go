@@ -488,7 +488,7 @@ func (h *MCPHandler) queryFindings(ctx context.Context, tenantID string, a findi
 	if spec, err = withMCPFilter(ctx, tenantID, querylang.Findings, vulnerability.FindingFields, spec, a.Filter); err != nil {
 		return none, spec, err
 	}
-	if err = tooManyConditions(spec); err != nil {
+	if err := tooManyConditions(spec); err != nil {
 		return none, spec, err
 	}
 	aiTLPs, err := h.aiAllowedTLPs(ctx, tenantID)

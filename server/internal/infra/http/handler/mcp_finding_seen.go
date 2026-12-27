@@ -40,8 +40,9 @@ const (
 	// is for what the tool adds.
 	maxSetBytes = mcpMaxResultBytes * 3 / 4
 
-	// detailFieldCode is the part of the evidence that is source code.
-	detailFieldCode = "code"
+	// Two of the texts of the evidence.
+	detailFieldCode   = "code"
+	detailFieldOutput = "output"
 
 	seenFull    = "full"
 	seenLimited = "limited"
@@ -102,7 +103,7 @@ func (s findingSeen) leftOutNames() []string {
 		switch name {
 		case "advice", "closing_note":
 			name = string(findingdetails.PartDescription)
-		case "request", "response", "output", "package", detailFieldCode:
+		case "request", "response", detailFieldOutput, "package", detailFieldCode:
 			name = string(findingdetails.PartEvidence)
 		}
 		if !slices.Contains(out, name) {
@@ -416,7 +417,7 @@ func eachText(d findingdetails.Details, f func(name, s string) string) findingde
 	d.Description, d.Advice, d.ClosingNote = f("description", d.Description), f("advice", d.Advice), f("closing_note", d.ClosingNote)
 	if d.Evidence != nil {
 		e := findingdetails.Texts{Request: f("request", d.Evidence.Request), Response: f("response", d.Evidence.Response),
-			Output: f("output", d.Evidence.Output), Package: f("package", d.Evidence.Package), Code: f(detailFieldCode, d.Evidence.Code)}
+			Output: f(detailFieldOutput, d.Evidence.Output), Package: f("package", d.Evidence.Package), Code: f(detailFieldCode, d.Evidence.Code)}
 		d.Evidence = &e
 		if e == (findingdetails.Texts{}) {
 			d.Evidence = nil

@@ -46,7 +46,7 @@ with its evidence, comments and history has its own spec.
 5. **The history switch** (R8): given the organization's switch is off, then the finding is there without `what`; once it is on, the kinds are.
 6. **Internal comment** (R9): given a new comment for the organization only, then nothing is told; a comment for everybody is.
 7. **Going on** (R10): given many changes at the same instant and a stretch without any of the person's, then page by page each comes once.
-8. **Large organization** (R11): given 200,000 changes, then one call reads 20,000 at most.
+8. **Large organization** (R11): given 200,000 changes, then one call looks through 20,000 at most.
 
 ## Permissions and isolation
 

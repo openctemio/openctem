@@ -41,7 +41,7 @@ var mcpLongFields = map[string]bool{
 	"technical_impact": true, "remediation_guidance": true, "notes": true,
 	"reason": true, "content": true, "body": true, "template": true,
 	// The details of a finding; their builder has its own, smaller limits.
-	"advice": true, "closing_note": true, "request": true, "response": true, "output": true, "package": true, detailFieldCode: true,
+	"advice": true, "closing_note": true, "request": true, "response": true, detailFieldOutput: true, "package": true, detailFieldCode: true,
 }
 
 // mcpTitleFields are one-line names and titles.

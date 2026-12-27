@@ -24,7 +24,15 @@ type mcpSavedViews interface {
 	Spec(ctx context.Context, c savedviewapp.Caller, id shared.ID, page string) (*filterspec.Spec, *savedview.View, error)
 }
 
-const maxSavedViews = 100
+const (
+	maxSavedViews = 100
+
+	viewOfOrganization = summaryScopeOrganization
+	viewOfGroup        = "group"
+
+	// metaMore says beside a list that there is more than it holds.
+	metaMore = "more"
+)
 
 // SetSavedViews enables list_saved_views and the view of list_findings.
 func (h *MCPHandler) SetSavedViews(s mcpSavedViews) {
@@ -65,13 +73,13 @@ func (h *MCPHandler) toolListSavedViews(ctx context.Context, tenantID string, _ 
 		row := savedViewDTO{ID: v.ID.String(), Name: v.Name, Description: v.Description, Mine: v.OwnerID == c.UserID}
 		switch {
 		case v.SharedWithOrg:
-			row.SharedWith = "organization"
+			row.SharedWith = viewOfOrganization
 		case v.GroupID != nil:
-			row.SharedWith = "group"
+			row.SharedWith = viewOfGroup
 		}
 		rows = append(rows, row)
 	}
-	return untrustedResult(map[string]any{"views": rows}, map[string]any{"total": len(list), "more": len(list) > len(rows)}), nil
+	return untrustedResult(map[string]any{"views": rows}, map[string]any{"total": len(list), metaMore: len(list) > len(rows)}), nil
 }
 
 func (h *MCPHandler) viewCaller(ctx context.Context, tenantID string) (savedviewapp.Caller, error) {
