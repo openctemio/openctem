@@ -172,3 +172,42 @@ func TestFindingDetails_CanBeTakenBack(t *testing.T) {
 		}
 	}
 }
+
+// Without a request nobody knows which connection asks, so one that may not
+// read details is enough for a no.
+func TestFindingDetails_OfAnApplicationWithoutARequest(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	tenant := shared.MustIDFromString(h.tenant)
+	user, another := h.member(h.tenant, "owner"), h.member(h.tenant, "admin")
+	h.policies[h.tenant] = detailsOn(time.Now().Add(-time.Minute))
+	if _, err := h.choose(user, mcpoauth.Choice{FindingDetails: true}); err != nil {
+		t.Fatal(err)
+	}
+	var raw string
+	if err := h.db.QueryRowContext(ctx, `SELECT client_ref FROM mcp_oauth_grants WHERE user_id = $1`, user.String()).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	client := shared.MustIDFromString(raw)
+	want := func(when string, tenant, person, client shared.ID, want bool) {
+		t.Helper()
+		if got, err := h.svc.SendsDetails(ctx, tenant, person, client); err != nil || got != want {
+			t.Errorf("%s: %v %v, want %v", when, got, err, want)
+		}
+	}
+	want("allowed", tenant, user, client, true)
+	want("a person who is not connected", tenant, another, client, false)
+	want("another application", tenant, user, shared.NewID(), false)
+	want("another organization", shared.MustIDFromString(h.other), user, client, false)
+
+	if _, err := h.choose(user, mcpoauth.Choice{}); err != nil {
+		t.Fatal(err)
+	}
+	want("a second connection without the choice", tenant, user, client, false)
+	if _, err := h.db.ExecContext(ctx, `UPDATE mcp_oauth_grants SET revoked_at = now() WHERE user_id = $1 AND finding_details IS NULL`, user.String()); err != nil {
+		t.Fatal(err)
+	}
+	want("the second one ended", tenant, user, client, true)
+	h.policies[h.tenant] = tenantdom.MCPSettings{}
+	want("turned off", tenant, user, client, false)
+}

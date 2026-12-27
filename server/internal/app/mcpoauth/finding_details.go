@@ -89,6 +89,38 @@ func (s *Service) detailsAccess(pol tenantdom.MCPSettings, c mcpoauth.Client, te
 	return DetailsAllowed
 }
 
+// SendsDetails reports whether the person's application (the row id of the
+// client) gets the details of findings now, for a caller that has no request
+// of it. It is true only when the person is connected and every live connection
+// of the application may read them; which one will ask is not known. What the
+// person may see is checked elsewhere.
+func (s *Service) SendsDetails(ctx context.Context, tenantID, personID, clientID shared.ID) (bool, error) {
+	store, err := s.connectionStore()
+	if err != nil {
+		return false, err
+	}
+	pol, err := s.policy(ctx, tenantID)
+	if err != nil {
+		return false, fmt.Errorf("details of findings: %w", err)
+	}
+	list, err := store.ListConnections(ctx, tenantID, &personID, s.now())
+	if err != nil {
+		return false, fmt.Errorf("details of findings: %w", err)
+	}
+	connected := false
+	for _, c := range list {
+		g := c.Grant
+		if g.Client.ID != clientID {
+			continue
+		}
+		if g.Client.BlockedAt != nil || s.detailsAccess(pol, g.Client, tenantID, g.Flow, g.FindingDetails) != DetailsAllowed {
+			return false, nil
+		}
+		connected = true
+	}
+	return connected, nil
+}
+
 // StopDetails takes the details of findings from a connection; it stays
 // connected. A person may change only their own (asAdmin false); an
 // organization administrator any in the organization. Another person's
