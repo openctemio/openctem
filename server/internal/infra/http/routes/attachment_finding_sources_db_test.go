@@ -123,6 +123,25 @@ func (h *attachmentHarness) get(user shared.ID, admin bool, perms []permission.P
 	return h.send(user, admin, perms, http.MethodGet, path, "", nil)
 }
 
+// getAs reads as a member of another organization, with every permission.
+func (h *attachmentHarness) getAs(tenant, user shared.ID, path string) (int, string) {
+	h.t.Helper()
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, h.srv.URL+path, nil)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	req.Header.Set("X-Test-User", user.String())
+	req.Header.Set("X-Test-Tenant", tenant.String())
+	req.Header.Set("X-Test-Perms", strings.Join(permission.ToStrings(allRW), ","))
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	out, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, string(out)
+}
+
 var (
 	findingRW = []permission.Permission{permission.FindingsRead, permission.FindingsWrite}
 	findingRO = []permission.Permission{permission.FindingsRead}
@@ -191,6 +210,23 @@ func TestAttachments_UploadSourcesFollowTheFinding(t *testing.T) {
 			link := `{"attachment_ids":["` + orphan + `"],"context_type":"finding","context_id":"` + other.String() + `"}`
 			if st, _ := h.send(h.memberA, false, allRW, http.MethodPost, "/api/v1/attachments/link", "application/json", strings.NewReader(link)); st != http.StatusNotFound {
 				t.Errorf("out of scope link = %d, want 404", st)
+			}
+
+			// A restricted member who does not see the finding, and someone of
+			// another organization, see none of its files.
+			for _, path := range []string{listPath(mine), "/api/v1/attachments/" + id, "/api/v1/attachments/" + id + "/signed-url"} {
+				if st, body := h.get(h.memberStrict, false, allRW, path); st != http.StatusNotFound {
+					t.Errorf("member without scope GET %s = %d %.200s, want 404", path, st, body)
+				}
+			}
+			outsider := shared.NewID()
+			for _, path := range []string{"/api/v1/attachments/" + id, "/api/v1/attachments/" + id + "/signed-url"} {
+				if st, body := h.getAs(shared.NewID(), outsider, path); st != http.StatusNotFound {
+					t.Errorf("another organization GET %s = %d %.200s, want 404", path, st, body)
+				}
+			}
+			if st, body := h.getAs(shared.NewID(), outsider, listPath(mine)); strings.Contains(body, id) {
+				t.Errorf("another organization list = %d %.200s, shows the file", st, body)
 			}
 
 			if st, body := h.send(h.memberA, false, findingRW, http.MethodDelete, "/api/v1/attachments/"+id, "", nil); st != http.StatusNoContent {

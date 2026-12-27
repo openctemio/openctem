@@ -8,6 +8,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/domain/attachment"
+	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -50,6 +51,12 @@ func (m *mockAccessChecker) CheckFindingEvidenceWrite(_ context.Context, _, _, _
 func (m *mockAccessChecker) CheckCampaignEvidenceWrite(_ context.Context, _, _, _ string, _ bool) error {
 	m.campaignWriteCalled = true
 	return m.campaignWriteErr
+}
+
+// pentestMemberPerms is what the attachment routes ask of a member whose file
+// is not on a manual, bug bounty or red team finding.
+var pentestMemberPerms = []string{ //nolint:gochecknoglobals // test fixture
+	permission.PentestFindingsRead.String(), permission.PentestFindingsWrite.String(),
 }
 
 func TestAuthorizeAttachment(t *testing.T) {
@@ -135,6 +142,7 @@ func TestAuthorizeAttachment(t *testing.T) {
 			ctx := context.WithValue(req.Context(), middleware.TenantIDKey, tenant.String())
 			ctx = context.WithValue(ctx, middleware.UserIDKey, tc.userID)
 			ctx = context.WithValue(ctx, middleware.IsAdminKey, tc.isAdmin)
+			ctx = context.WithValue(ctx, middleware.PermissionsKey, pentestMemberPerms)
 			req = req.WithContext(ctx)
 
 			err := h.authorizeAttachment(req, tc.att)
@@ -159,6 +167,8 @@ func TestAuthorizeAttachment_NoCheckerIsPermissive(t *testing.T) {
 	h := &AttachmentHandler{}
 	att := attachment.NewAttachment(shared.NewID(), "f", "image/png", 1, "k", shared.NewID(), "campaign", shared.NewID().String())
 	req := httptest.NewRequest("GET", "/x", nil)
+	req = req.WithContext(context.WithValue(context.WithValue(req.Context(), middleware.TenantIDKey, shared.NewID().String()),
+		middleware.PermissionsKey, pentestMemberPerms))
 	if err := h.authorizeAttachment(req, att); err != nil {
 		t.Fatalf("expected permissive nil when no checker wired, got %v", err)
 	}
@@ -209,6 +219,7 @@ func TestAuthorizeAttachmentWrite(t *testing.T) {
 			ctx := context.WithValue(req.Context(), middleware.TenantIDKey, tenant.String())
 			ctx = context.WithValue(ctx, middleware.UserIDKey, tc.userID)
 			ctx = context.WithValue(ctx, middleware.IsAdminKey, tc.isAdmin)
+			ctx = context.WithValue(ctx, middleware.PermissionsKey, pentestMemberPerms)
 			req = req.WithContext(ctx)
 
 			err := h.authorizeAttachmentWrite(req, tc.att)

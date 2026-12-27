@@ -19,6 +19,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/internal/infra/storage"
 	"github.com/openctemio/openctem/server/pkg/domain/attachment"
+	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -98,6 +99,10 @@ func newUploadHandler(t *testing.T, quota int64) *AttachmentHandler {
 func asMember(r *http.Request, tenantID, userID string) *http.Request {
 	ctx := context.WithValue(r.Context(), middleware.TenantIDKey, tenantID)
 	ctx = context.WithValue(ctx, middleware.UserIDKey, userID)
+	// What the routes require of a member before a handler runs.
+	ctx = context.WithValue(ctx, middleware.PermissionsKey, []string{
+		permission.PentestFindingsRead.String(), permission.PentestFindingsWrite.String(),
+	})
 	return r.WithContext(ctx)
 }
 

@@ -205,6 +205,18 @@ bounded by their own limits and retention, not by this quota.
 - `attachment.uploaded` and `attachment.deleted` audit events record the
   file's name, type, size, SHA-256 and context.
 
+## Who reaches a file
+
+A file follows what it is attached to:
+
+| Attached to | Read | Add and remove |
+|---|---|---|
+| A manual, bug bounty or red team finding | `findings:read` and the finding in the caller's data scope | `findings:write` and the same scope |
+| A pentest finding, a retest or a campaign | `pentest:findings:read` and campaign membership | `pentest:findings:write` and the campaign role |
+| Nothing yet | `pentest:findings:read`, the uploader only | `pentest:findings:write`, the uploader only |
+
+A scanner finding takes no files.
+
 ## Direct downloads
 
 With `STORAGE_DIRECT_DOWNLOAD=true`,

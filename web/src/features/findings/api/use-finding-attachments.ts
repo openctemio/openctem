@@ -1,5 +1,5 @@
 /**
- * Files uploaded to a pentest or manual finding.
+ * Files uploaded to a pentest, manual, bug bounty or red team finding.
  * GET /api/v1/attachments?context_type=finding&context_id={id}
  *
  * Goes through the API client (CSRF, tenant and error handling) and surfaces a
@@ -10,6 +10,7 @@ import { get } from '@/lib/api/client'
 import { useTenant } from '@/context/tenant-provider'
 import { usePermissions } from '@/context/permission-provider'
 import { Permission } from '@/lib/permissions/constants'
+import { isUploadSource } from '../lib/upload-sources'
 
 export interface FindingAttachment {
   id: string
@@ -21,13 +22,6 @@ export interface FindingAttachment {
   scan_result?: string
 }
 
-/** Sources whose findings carry uploaded files. */
-const UPLOAD_SOURCES = ['pentest', 'bug_bounty', 'red_team', 'manual']
-
-export function isUploadSource(source: string | undefined): boolean {
-  return UPLOAD_SOURCES.includes(source || '')
-}
-
 export function findingAttachmentsEndpoint(findingId: string): string {
   return `/api/v1/attachments?context_type=finding&context_id=${encodeURIComponent(findingId)}`
 }
@@ -35,12 +29,15 @@ export function findingAttachmentsEndpoint(findingId: string): string {
 export function useFindingAttachments(findingId: string | null, source: string | undefined) {
   const { currentTenant } = useTenant()
   const { hasPermission } = usePermissions()
-  // The list needs pentest:findings:read: without it nothing is requested.
+  // A pentest finding's files need pentest:findings:read, the others follow
+  // the finding: findings:read. Without it nothing is requested.
+  const permission =
+    source === 'pentest' ? Permission.PentestFindingsRead : Permission.FindingsRead
   const enabled =
     !!currentTenant &&
     !!findingId &&
     isUploadSource(source) &&
-    hasPermission(Permission.PentestFindingsRead)
+    hasPermission(permission)
   return useSWR<{ data?: FindingAttachment[] }>(
     enabled ? findingAttachmentsEndpoint(findingId) : null,
     (url: string) => get<{ data?: FindingAttachment[] }>(url),
