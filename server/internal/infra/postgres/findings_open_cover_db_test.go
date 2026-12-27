@@ -80,7 +80,7 @@ func TestOpenFindingCountsPerAssetReadNoFindings_DB(t *testing.T) {
 			if err != nil {
 				return 0, err
 			}
-			return int(s.FindingsTotal), nil
+			return s.FindingsTotal, nil
 		},
 		"attack-path graph": func() (int, error) {
 			nodes, err := repo.ListAllNodes(ctx, tenant)
