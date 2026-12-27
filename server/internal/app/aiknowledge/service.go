@@ -9,8 +9,6 @@ package aiknowledge
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"strings"
@@ -18,12 +16,12 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/aiprompt"
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	"github.com/openctemio/openctem/server/pkg/crypto"
 	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
 	kdom "github.com/openctemio/openctem/server/pkg/domain/aiknowledge"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
-	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 // Quotas per organization.
@@ -59,12 +57,13 @@ type Service struct {
 	aiAgents AIAgentLookup
 	second   SecondApproverPolicy
 	audit    *auditapp.AuditService
+	enc      crypto.Encryptor
 	logger   *logger.Logger
 }
 
 // New wires the service. agents may be nil (preview search refused).
 func New(repo kdom.Repository, aiAgents AIAgentLookup, audit *auditapp.AuditService, log *logger.Logger) *Service {
-	return &Service{repo: repo, aiAgents: aiAgents, audit: audit,
+	return &Service{repo: repo, aiAgents: aiAgents, audit: audit, enc: crypto.OrRefuse(nil),
 		logger: log.With("service", "ai_knowledge")}
 }
 
@@ -261,27 +260,11 @@ func (s *Service) AddDocument(ctx context.Context, a Actor, sourceID shared.ID, 
 	if err := a.valid(); err != nil {
 		return nil, err
 	}
-	if len(in.Text) > kdom.MaxDocumentBytes*2 {
-		return nil, ErrTooLarge
+	nd, err := prepareVersion(in.Title, in.Text)
+	if err != nil {
+		return nil, err
 	}
-	title := strings.TrimSpace(kdom.Normalize(in.Title))
-	if title == "" || utf8.RuneCountInString(title) > 200 || strings.ContainsRune(title, '\n') {
-		return nil, fmt.Errorf("%w: title must be 1 to 200 characters on one line", shared.ErrValidation)
-	}
-	text := kdom.Normalize(in.Text)
-	if text == "" {
-		return nil, ErrEmptyDocument
-	}
-	if len(text) > kdom.MaxDocumentBytes {
-		return nil, ErrTooLarge
-	}
-	if spans := safetext.FindSecrets(text); len(spans) > 0 {
-		return nil, &SecretError{Line: strings.Count(text[:spans[0].Start], "\n") + 1, Kind: spans[0].Kind}
-	}
-	chunks, ok := kdom.Split(text)
-	if !ok {
-		return nil, ErrTooLarge
-	}
+	doc := nd.Document
 	src, err := s.repo.GetSource(ctx, a.TenantID, sourceID)
 	if err != nil {
 		return nil, err
@@ -301,22 +284,16 @@ func (s *Service) AddDocument(ctx context.Context, a Actor, sourceID shared.ID, 
 	if err != nil {
 		return nil, err
 	}
-	if (in.Replaces == nil && u.Documents >= MaxDocuments) || u.Bytes+int64(len(text)) > MaxBytes {
+	if (in.Replaces == nil && u.Documents >= MaxDocuments) || u.Bytes+int64(doc.Bytes) > MaxBytes {
 		return nil, ErrQuota
 	}
-	sum := sha256.Sum256([]byte(text))
 	by := a.UserID
-	doc := &kdom.Document{ID: shared.NewID(), TenantID: a.TenantID, SourceID: sourceID, LineageID: lineage, Title: title,
-		ContentSHA256: "sha256:" + hex.EncodeToString(sum[:]), Bytes: len(text), CreatedBy: &by}
-	if injected(title, chunks) {
-		doc.Quarantined, doc.QuarantineReason = true, kdom.QuarantinePromptInjection
-	}
-	if err := s.repo.AddDocument(ctx, kdom.NewDocument{Document: doc, Chunks: chunks}); err != nil {
+	doc.TenantID, doc.SourceID, doc.LineageID, doc.CreatedBy = a.TenantID, sourceID, lineage, &by
+	if err := s.repo.AddDocument(ctx, nd); err != nil {
 		return nil, err
 	}
 	s.log(ctx, actx, audit.ActionAIKnowledgeDocumentAdded, sourceID, src.Name, "Knowledge document added for approval",
-		map[string]any{"document_id": doc.ID.String(), "version": doc.Version, "bytes": doc.Bytes,
-			"chunks": doc.Chunks, "quarantined": doc.Quarantined, "content_sha256": doc.ContentSHA256})
+		versionMeta(doc))
 	return doc, nil
 }
 
@@ -361,7 +338,7 @@ func (s *Service) Approve(ctx context.Context, a Actor, id shared.ID, ackQuarant
 		}
 		seen = append(seen, d.ID)
 		pending++
-		if d.CreatedBy != nil && *d.CreatedBy == a.UserID {
+		if d.WrittenBy(a.UserID) {
 			self = true
 		}
 		if d.Quarantined {
@@ -389,15 +366,23 @@ func (s *Service) Approve(ctx context.Context, a Actor, id shared.ID, ackQuarant
 	return s.repo.GetSource(ctx, a.TenantID, id)
 }
 
+func cleanReason(reason string) (string, error) {
+	reason = strings.TrimSpace(kdom.Normalize(reason))
+	if utf8.RuneCountInString(reason) > 500 {
+		return "", fmt.Errorf("%w: reason is longer than 500 characters", shared.ErrValidation)
+	}
+	return reason, nil
+}
+
 // Reject rejects a pending source, or the pending versions of an approved
 // one (the source keeps serving its approved versions).
 func (s *Service) Reject(ctx context.Context, a Actor, id shared.ID, reason string, actx auditapp.AuditContext) (*kdom.Source, error) {
 	if err := a.valid(); err != nil {
 		return nil, err
 	}
-	reason = strings.TrimSpace(kdom.Normalize(reason))
-	if utf8.RuneCountInString(reason) > 500 {
-		return nil, fmt.Errorf("%w: reason is longer than 500 characters", shared.ErrValidation)
+	reason, err := cleanReason(reason)
+	if err != nil {
+		return nil, err
 	}
 	src, err := s.repo.GetSource(ctx, a.TenantID, id)
 	if err != nil {
@@ -409,7 +394,7 @@ func (s *Service) Reject(ctx context.Context, a Actor, id shared.ID, reason stri
 			return nil, kdom.ErrNotPending
 		}
 		to = kdom.SourceApproved
-		err = s.repo.RejectPending(ctx, a.TenantID, id, a.UserID)
+		err = s.repo.RejectPending(ctx, a.TenantID, id, a.UserID, reason)
 	} else {
 		err = s.repo.Decide(ctx, a.TenantID, id, []kdom.SourceStatus{kdom.SourcePending}, to, a.UserID, false, reason, false, nil)
 	}
@@ -439,7 +424,8 @@ func (s *Service) Disable(ctx context.Context, a Actor, id shared.ID, actx audit
 	return s.repo.GetSource(ctx, a.TenantID, id)
 }
 
-// DeleteSource deletes a source with every document.
+// DeleteSource deletes a source with every document and draft. A draft in it
+// that the person may not open refuses the deletion.
 func (s *Service) DeleteSource(ctx context.Context, a Actor, id shared.ID, actx auditapp.AuditContext) error {
 	if err := a.valid(); err != nil {
 		return err
@@ -448,14 +434,18 @@ func (s *Service) DeleteSource(ctx context.Context, a Actor, id shared.ID, actx 
 	if err != nil {
 		return err
 	}
-	if err := s.repo.DeleteSource(ctx, a.TenantID, id); err != nil {
+	drafts, err := s.openDrafts(ctx, a, id)
+	if err != nil {
+		return err
+	}
+	if err := s.repo.DeleteSource(ctx, a.TenantID, id, drafts); err != nil {
 		return err
 	}
 	s.log(ctx, actx, audit.ActionAIKnowledgeSourceDeleted, id, src.Name, "Knowledge source deleted", nil)
 	return nil
 }
 
-// DeleteDocument deletes every version of a document.
+// DeleteDocument deletes every version of a document, named by any of them.
 func (s *Service) DeleteDocument(ctx context.Context, a Actor, id shared.ID, actx auditapp.AuditContext) error {
 	if err := a.valid(); err != nil {
 		return err
@@ -464,12 +454,7 @@ func (s *Service) DeleteDocument(ctx context.Context, a Actor, id shared.ID, act
 	if err != nil {
 		return err
 	}
-	if err := s.repo.DeleteDocument(ctx, a.TenantID, id); err != nil {
-		return err
-	}
-	s.log(ctx, actx, audit.ActionAIKnowledgeDocumentDeleted, d.SourceID, d.Title, "Knowledge document deleted",
-		map[string]any{"document_id": d.ID.String()})
-	return nil
+	return s.DeleteFile(ctx, a, d.LineageID, actx)
 }
 
 // MaxClassFor maps an AI agent's data class ceiling to the highest
@@ -501,17 +486,22 @@ func (s *Service) Retrieve(ctx context.Context, tenantID shared.ID, aiAgent *aid
 // Preview shows a person what one of the organization's AI agents would
 // retrieve for a query.
 func (s *Service) Preview(ctx context.Context, tenantID, aiAgentID shared.ID, query string) ([]kdom.Hit, error) {
-	if s.aiAgents == nil {
-		return nil, fmt.Errorf("%w: AI agent", shared.ErrNotFound)
-	}
-	aiAgent, err := s.aiAgents.Get(ctx, tenantID, aiAgentID)
+	aiAgent, err := s.previewAIAgent(ctx, tenantID, aiAgentID)
 	if err != nil {
-		if errors.Is(err, shared.ErrNotFound) {
-			return nil, fmt.Errorf("%w: AI agent", shared.ErrNotFound)
-		}
 		return nil, err
 	}
 	return s.Retrieve(ctx, tenantID, aiAgent, query, 8)
+}
+
+func (s *Service) previewAIAgent(ctx context.Context, tenantID, id shared.ID) (*aidom.AIAgent, error) {
+	if s.aiAgents == nil {
+		return nil, fmt.Errorf("%w: AI agent", shared.ErrNotFound)
+	}
+	aiAgent, err := s.aiAgents.Get(ctx, tenantID, id)
+	if errors.Is(err, shared.ErrNotFound) {
+		return nil, fmt.Errorf("%w: AI agent", shared.ErrNotFound)
+	}
+	return aiAgent, err
 }
 
 // Record stores what a run retrieved.

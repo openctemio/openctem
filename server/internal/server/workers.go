@@ -697,6 +697,13 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 			log.With("controller", "api-key-expiry-notice")))
 	}
 
+	// Proxy pools in use that nobody said where they lead: people who may
+	// change them are told once.
+	if svc.ProxyPool != nil {
+		w.ControllerManager.Register(controller.NewProxyPoolReachNoticeController(svc.ProxyPool, time.Hour, 200,
+			log.With("controller", "proxy-pool-reach-notice")))
+	}
+
 	// Team memberships with an end date (RFC-050 W22): removed within a minute.
 	if svc.Group != nil {
 		w.ControllerManager.Register(controller.NewTeamMembershipExpiryController(svc.Group, time.Minute, 200,

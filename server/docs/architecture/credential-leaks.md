@@ -31,6 +31,52 @@ Rows imported before extra fields were sealed may hold them in clear
 (`extra_pass`). Every read masks such a field unless it is one of the known
 harmless ones; the stored rows are not changed.
 
+## Who sees leaked accounts
+
+| Permission | Owner, Administrator | Member, Viewer | What it opens |
+|---|---|---|---|
+| `findings:credentials:read` | yes | no | which accounts leaked, where and when |
+| `findings:credentials:write` | yes | no | import, close, reopen |
+| `findings:credentials:reveal` | yes | no | one stored value at a time |
+
+Any role an organization makes itself can hold them. No check looks at the name
+of a role; owners and administrators pass every permission check.
+
+A leaked account is also an exposure. The exposure register
+(`/api/v1/exposures`, `/api/v1/attack-surface/exposures`) follows the same
+permissions (`internal/app/exposure/leaked_accounts.go`):
+
+- without `read` the kind is left out of lists, counts, searches and the
+  by-asset view, and an id answers 404;
+- without `write` it cannot be added, changed or deleted there (403; one item of
+  a bulk ingest is refused with its reason).
+
+The kind (`credential_leaked`) is wider than imported accounts. It also holds
+keys and passwords that detection rules find on the organization's own web pages,
+and secrets found in code. A person without `read` does not see those rows in
+the register either: a missing row does not mean that it was fixed. Secrets
+found in code are still listed as findings.
+
+Where a text is read by people whose permissions are not known, the account is
+not named: messages to channels and the audit entries of the register say
+"Leaked credential" and link to it, and the attack surface change feed leaves
+the kind out.
+
+## Showing one value
+
+`POST /api/v1/credentials/{id}/reveal` shows the secret, or one hidden extra
+field (`{"field": "..."}`, a name from `hidden_fields`). In order: permission,
+recent sign-in, tenant and data scope, limit, decryption, audit entry, answer
+with `Cache-Control: no-store`. Without an audit log or a limit nothing is
+shown (503). An API key cannot show a value.
+
+One person shows at most 20 values in 10 minutes, counted in Redis over all
+servers (in the process when Redis is not reachable). After that the answer is
+429, one audit entry is written and the administrators get one message.
+
+The page keeps a shown value only in the field that shows it. It hides after 30
+seconds, when the window or tab is left, and when another value is opened.
+
 ## Per-organization fingerprint
 
 The fingerprint key of organization `T` is

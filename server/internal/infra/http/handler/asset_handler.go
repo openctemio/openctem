@@ -52,6 +52,7 @@ type AssetHandler struct {
 	logger             *logger.Logger
 	programFlags       ProgramAssetFlagReader
 	liveness           AssetLivenessReader
+	lastScans          AssetLastScanReader
 	triageGate         AssetTriageGate
 	unclassifiedPolicy AssetUnclassifiedPolicy
 	monitoringReader   AssetMonitoringReader
@@ -363,6 +364,10 @@ type AssetResponse struct {
 	// is still there (alive, unreachable, unresolvable, gone), absent when
 	// no active check has looked at it.
 	Liveness *liveness.View `json:"liveness,omitempty"`
+	// LastScan is when a scan last reached the asset (at null: never yet).
+	// Absent when it is not known. risk_score 0 means "nothing found" only
+	// with a date here.
+	LastScan *AssetLastScan `json:"last_scan,omitempty"`
 	// SystemTags are derived by the platform from program links (bug-bounty, source:…, platform:…, program:…:…,
 	// program-unattested); no request can change them.
 	SystemTags []string `json:"system_tags,omitempty"`
@@ -530,6 +535,13 @@ type UpdateAssetRequest struct {
 	// alone, the lowered fields wait for a second person (202) and the rest of
 	// the edit applies.
 	RiskChangeReason string `json:"risk_change_reason,omitempty" validate:"omitempty,max=1000"`
+
+	// Expected is the value each edited field had when you read it: name,
+	// description, criticality, scope, exposure, owner_ref,
+	// impact_confidentiality, impact_integrity, impact_availability ("" for an
+	// empty one). When a field holds another value now nothing is changed and
+	// the answer is 409 ASSET_CHANGED with the current values.
+	Expected map[string]string `json:"expected,omitempty" validate:"omitempty,max=9"`
 }
 
 // toAssetResponse converts a domain asset to API response.
@@ -1242,6 +1254,7 @@ func (h *AssetHandler) serveList(w http.ResponseWriter, r *http.Request, lq asse
 	}
 	h.addProgramFlags(r, tenantID, ptrs)
 	h.addLiveness(r, tenantID, ptrs)
+	h.addLastScans(r, tenantID, ptrs)
 	h.addTriage(r, tenantID, ptrs, result.Data)
 	h.addMonitoringStates(r, tenantID, ptrs)
 	h.addTechnologies(r, tenantID, listTechnologiesPerAsset, ptrs)
@@ -1405,6 +1418,7 @@ func (h *AssetHandler) Get(w http.ResponseWriter, r *http.Request) {
 	resp := toAssetResponse(a)
 	h.addProgramFlags(r, tenantID, []*AssetResponse{&resp})
 	h.addLiveness(r, tenantID, []*AssetResponse{&resp})
+	h.addLastScans(r, tenantID, []*AssetResponse{&resp})
 	h.addTechnologies(r, tenantID, getTechnologiesPerAsset, []*AssetResponse{&resp})
 	h.addPendingRiskRequest(r, tenantID, &resp)
 
@@ -1436,6 +1450,7 @@ func (h *AssetHandler) Get(w http.ResponseWriter, r *http.Request) {
 // @Failure      400  {object}  map[string]string
 // @Failure      401  {object}  map[string]string
 // @Failure      404  {object}  map[string]string
+// @Failure      409  {object}  apierror.Error{details=AssetChangedDetails}  "ASSET_CHANGED: a field in expected holds another value now"
 // @Failure      422  {object}  apierror.Error{details=[]AssetNameRefusal}  "The new name is not a name of the asset's type"
 // @Failure      500  {object}  map[string]string
 // @Router       /assets/{id} [put]
@@ -1475,6 +1490,7 @@ func (h *AssetHandler) Update(w http.ResponseWriter, r *http.Request) {
 		ImpactIntegrity:       req.ImpactIntegrity,
 		ImpactAvailability:    req.ImpactAvailability,
 		ActorID:               middleware.GetUserID(r.Context()),
+		Expected:              req.Expected,
 	}
 
 	// The version before the change, for the audit trail's changed-field list.
@@ -1917,6 +1933,7 @@ func (h *AssetHandler) GetWithRepository(w http.ResponseWriter, r *http.Request)
 		AssetResponse: toAssetResponse(a),
 		Repository:    toKnownRepositoryResponse(ext, facts[a.ID()]),
 	}
+	h.addLastScans(r, tenantID, []*AssetResponse{&response.AssetResponse})
 	h.addTechnologies(r, tenantID, getTechnologiesPerAsset, []*AssetResponse{&response.AssetResponse})
 
 	w.Header().Set("Content-Type", "application/json")

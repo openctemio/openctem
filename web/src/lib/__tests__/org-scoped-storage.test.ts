@@ -27,6 +27,8 @@ const CLASSIFIED: Record<string, Reason> = {
   'src/features/assets/hooks/use-last-visit.ts': 'org-keyed',
   'src/features/attack-surface/components/easm-decide-panel.tsx': 'org-keyed',
   'src/features/organization/hooks/use-tenant-logo.ts': 'org-keyed',
+  // One entry, with the organization and the person it belongs to.
+  'src/features/assistant/lib/keep.ts': 'org-keyed',
   'src/features/scans/hooks/use-new-scan-draft.ts': 'org-keyed',
   'src/lib/logo-storage.ts': 'org-keyed',
   'src/lib/permission-storage.ts': 'org-keyed',
@@ -56,6 +58,8 @@ const CLASSIFIED: Record<string, Reason> = {
   'src/features/account/hooks/use-apply-saved-preferences.ts': 'not-org-data',
   'src/features/activity/lib/reactions.ts': 'not-org-data',
   'src/features/announcements/components/platform-announcement-banner.tsx': 'not-org-data',
+  // Whether the assistant's window is large (a UI preference).
+  'src/features/assistant/lib/window-size.ts': 'not-org-data',
   'src/features/auth/components/login-form.tsx': 'not-org-data',
   // The ids of the ownership invitations the person put off (account level, no organization data).
   'src/features/account/components/ownership-invitation-banner.tsx': 'not-org-data',

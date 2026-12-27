@@ -296,6 +296,45 @@ describe('Settings > AI', () => {
       expect(limit()).toHaveValue(7)
     })
 
+    it('keeps a changed source when AI triage is turned on or off', async () => {
+      const own = {
+        ...base,
+        enabled: true,
+        source: 'own' as const,
+        provider: 'openai_compatible' as const,
+        base_url: 'https://llm.example.com/v1',
+        model: 'm',
+      }
+      settings = own
+      open()
+      await userEvent.type(screen.getByLabelText('Model'), '-large')
+      await userEvent.click(screen.getByRole('switch', { name: /Turn on AI triage/ }))
+      await waitFor(() => expect(settings.enabled).toBe(false))
+      expect(update).toHaveBeenCalledWith({ enabled: false })
+      await waitFor(() =>
+        expect(screen.getByRole('switch', { name: /Turn on AI triage/ })).not.toBeChecked()
+      )
+      expect(screen.getByLabelText('Model')).toHaveValue('m-large')
+      expect(bar()).toBeInTheDocument()
+    })
+
+    it('keeps a typed limit when the changes are paused, and does not store it', async () => {
+      open()
+      await typeLimit('7')
+      await userEvent.click(screen.getByRole('button', { name: 'Pause now' }))
+      await waitFor(() => expect(autonomy.paused).toBe(true))
+      expect(updateAutonomy).toHaveBeenCalledWith({ paused: true, per_hour: 20, per_day: 100 })
+      await screen.findByRole('button', { name: 'Resume' })
+      expect(limit()).toHaveValue(7)
+      expect(bar()).toBeInTheDocument()
+      await save()
+      await waitFor(() =>
+        expect(updateAutonomy).toHaveBeenLastCalledWith({ paused: true, per_hour: 7, per_day: 100 })
+      )
+      await waitFor(() => expect(bar()).toBeNull())
+      expect(limit()).toHaveValue(7)
+    })
+
     it('stores nothing while the source is incomplete, and goes to its field', async () => {
       settings = {
         ...base,

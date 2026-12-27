@@ -13,6 +13,17 @@ const (
 	ActionAIKnowledgeDocumentAdded  Action = "ai_knowledge.document_added"
 	// ActionAIKnowledgeDocumentDeleted removes every version of a document.
 	ActionAIKnowledgeDocumentDeleted Action = "ai_knowledge.document_deleted"
+
+	// The workspace (docs/specs/ai-knowledge-workspace.md). Saving a draft is
+	// recorded once per person, when they start on it.
+	ActionAIKnowledgeDraftStarted     Action = "ai_knowledge.draft_started"
+	ActionAIKnowledgeDraftDiscarded   Action = "ai_knowledge.draft_discarded"
+	ActionAIKnowledgeDocumentSent     Action = "ai_knowledge.document_sent"
+	ActionAIKnowledgeDocumentRenamed  Action = "ai_knowledge.document_renamed"
+	ActionAIKnowledgeDocumentRestored Action = "ai_knowledge.document_restored"
+	ActionAIKnowledgeDocumentMoved    Action = "ai_knowledge.document_moved"
+	ActionAIKnowledgeDocumentApproved Action = "ai_knowledge.document_approved"
+	ActionAIKnowledgeDocumentRejected Action = "ai_knowledge.document_rejected"
 )
 
 // ResourceTypeAIKnowledge is the resource of knowledge source audit rows.
@@ -27,4 +38,13 @@ var _ = registerActions("ai_knowledge", map[Action]Severity{
 	ActionAIKnowledgeSourceDeleted:   SeverityMedium,
 	ActionAIKnowledgeDocumentAdded:   SeverityMedium,
 	ActionAIKnowledgeDocumentDeleted: SeverityMedium,
+
+	ActionAIKnowledgeDraftStarted:     SeverityLow,
+	ActionAIKnowledgeDraftDiscarded:   SeverityLow,
+	ActionAIKnowledgeDocumentSent:     SeverityMedium,
+	ActionAIKnowledgeDocumentRenamed:  SeverityLow,
+	ActionAIKnowledgeDocumentRestored: SeverityLow,
+	ActionAIKnowledgeDocumentMoved:    SeverityHigh,
+	ActionAIKnowledgeDocumentApproved: SeverityHigh,
+	ActionAIKnowledgeDocumentRejected: SeverityMedium,
 })
