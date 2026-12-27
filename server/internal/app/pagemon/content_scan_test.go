@@ -87,7 +87,7 @@ func TestRecordReport_ScansEveryKeptFetch(t *testing.T) {
 		t.Fatalf("%d scans, want 2", len(sc.calls))
 	}
 	c := sc.calls[1]
-	if c.tenant != st.tenant || c.asset != w.AssetID || c.doc.URL != w.URL || c.doc.FinalURL != w.URL+"?from=redirect" || c.doc.Body != body {
+	if c.tenant != st.tenant || c.asset != w.AssetID || c.doc.URL != w.URL || c.doc.FinalURL != w.URL+"?from=redirect" || string(c.doc.Body) != body {
 		t.Errorf("scan call: %+v", c)
 	}
 }
