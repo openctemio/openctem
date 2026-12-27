@@ -244,6 +244,13 @@ test.describe('layout walk: waits for the finished page', { tag: ['@shell'] }, (
     expect(await p.locator('th').allTextContents()).toEqual(['Task'])
   })
 
+  test('does not wait for a section that loads when it is scrolled to', async ({ page: p }) => {
+    await p.setContent(
+      '<main><h1>Settings</h1><div style="height:3000px"></div><div data-slot="skeleton">-</div></main>'
+    )
+    await settle(p, 12_000)
+  })
+
   test('fails on a page that never finishes', async ({ page: p }) => {
     await p.setContent(steps(''))
     await expect(settle(p, 3_000)).rejects.toThrow(/still loading after 3 s.*skeleton/)

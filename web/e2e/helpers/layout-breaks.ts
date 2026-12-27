@@ -878,7 +878,9 @@ export async function settle(page: Page, loadedMs = LOADED_MS) {
  * fonts (the Vietnamese subset loads late) and enter animations change widths
  * after the page looks drawn, so both must be over too. Movement alone (a
  * ticking clock) ends the wait after 10 s, as a page may move by design; a
- * placeholder does not: the answer is then what is still loading.
+ * placeholder on screen does not: the answer is then what is still loading. A
+ * section that loads only when it is scrolled to keeps its placeholder below
+ * the fold: that alone holds the wait for 10 s.
  */
 function unmoved(page: Page, loadedMs: number): Promise<string> {
   return page.evaluate(async (limit) => {
@@ -889,11 +891,22 @@ function unmoved(page: Page, loadedMs: number): Promise<string> {
     let before = ''
     let since = start
     let loadedAt = 0
+    let belowSince = 0
+    const onScreen = (el: Element) => {
+      const r = el.getBoundingClientRect()
+      return r.bottom > 0 && r.top < innerHeight && r.width > 0
+    }
     for (;;) {
       const main = document.querySelector('main')
-      const mark = main?.querySelector(MARKS)
+      const marks = Array.from(main?.querySelectorAll(MARKS) ?? [])
       const drawn = !!main && main.getBoundingClientRect().height > 0
       const now = performance.now()
+      let mark = marks.find(onScreen)
+      if (mark || !marks.length) belowSince = 0
+      else {
+        belowSince ||= now
+        if (now - belowSince <= 10_000) mark = marks[0]
+      }
       if (!drawn || mark) {
         before = ''
         loadedAt = 0
