@@ -43,7 +43,9 @@ const renderTab = () => {
     description: '',
     severity: 'high',
     status: 'new',
-    source: 'manual',
+    // Uploaded evidence as its own block: the other sources list their files
+    // with their notes (evidence-editor.test.tsx).
+    source: 'pentest',
     assets: [],
     evidence: [],
   } as unknown as FindingDetail

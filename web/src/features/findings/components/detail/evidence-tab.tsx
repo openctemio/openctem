@@ -45,7 +45,6 @@ import { getErrorMessage } from '@/lib/api/error-handler'
 import { toast } from 'sonner'
 import { useFindingAttachments } from '../../api/use-finding-attachments'
 import { isUploadSource } from '../../lib/upload-sources'
-import { AttachmentUpload } from '@/features/pentest/components/attachment-upload'
 import { useFindingValidationEvidenceApi } from '../../api/use-findings-api'
 import { ComplianceMappingCard } from './compliance-mapping-card'
 import { buildRepositoryCodeUrl } from '../../lib/repository-url'
@@ -56,10 +55,7 @@ import {
   FlaggedAttachmentRow,
   isMalwareFlagged,
 } from '@/features/pentest/components/flagged-attachment'
-import {
-  UploadedPictures,
-  isInlinePicture,
-} from '@/features/pentest/components/uploaded-pictures'
+import { UploadedPictures, isInlinePicture } from '@/features/pentest/components/uploaded-pictures'
 import { useTranslation } from '@/context/i18n-provider'
 import { formatDate as localeFormatDate } from '@/lib/app-locale'
 import { formatBytes } from '@/lib/format-metric'
@@ -356,10 +352,10 @@ export function EvidenceTab({ evidence, finding, validation = true }: EvidenceTa
   const hasRelatedLocations = relatedLocations.length > 0
   const hasAttachments = attachments.length > 0
   const hasApiAttachments = apiAttachments.length > 0
-  // A pentest finding takes its files in its campaign; the other upload
-  // sources take them here, from whoever may edit the finding.
-  const addsFiles =
-    !!finding && finding.source !== 'pentest' && isUploadSource(finding.source) && canEditEvidence
+  // A pentest finding takes its evidence in its campaign; the others take it
+  // here, and files too where the source accepts them.
+  const addsEvidence = !!finding?.id && finding.source !== 'pentest'
+  const takesFiles = addsEvidence && isUploadSource(finding.source)
   const hasAnyContent =
     toolEvidence.length > 0 ||
     validationCount > 0 ||
@@ -378,7 +374,18 @@ export function EvidenceTab({ evidence, finding, validation = true }: EvidenceTa
   // rule between blocks, so no section carries its own frame or separator.
   return (
     <DetailSectionList>
-      {showEmpty && (
+      {/* The evidence people add. A pentest finding has none here: the API
+          refuses it, its evidence is kept in its campaign. */}
+      {addsEvidence && (
+        <ManualEvidenceNotesSection
+          findingId={finding.id}
+          takesFiles={takesFiles}
+          files={takesFiles ? apiAttachments : []}
+          onFilesChanged={() => void retryAttachments()}
+        />
+      )}
+
+      {showEmpty && !addsEvidence && (
         <EmptyState
           icon={Paperclip}
           title={t('findings.evidenceTab.emptyTitle', 'No Evidence')}
@@ -415,12 +422,7 @@ export function EvidenceTab({ evidence, finding, validation = true }: EvidenceTa
       )}
 
       {/* Validation (CTEM Stage-4): re-check + evidence timeline */}
-      {finding?.id && (
-        <>
-          {validation && <ValidationEvidencePanel findingId={finding.id} />}
-          {showComplianceCard && <ComplianceMappingCard findingId={finding.id} />}
-        </>
-      )}
+      {finding?.id && <>{validation && <ValidationEvidencePanel findingId={finding.id} />}</>}
 
       {/* Affected Code - File location with repository link */}
       {hasAffectedCode && finding?.filePath && (
@@ -784,7 +786,7 @@ export function EvidenceTab({ evidence, finding, validation = true }: EvidenceTa
       )}
 
       {/* Uploaded Attachments from API (pentest/manual findings) */}
-      {hasApiAttachments && (
+      {hasApiAttachments && !takesFiles && (
         <DetailSectionBlock
           title={t('findings.evidenceTab.uploaded', 'Uploaded evidence')}
           count={apiAttachments.length}
@@ -829,22 +831,8 @@ export function EvidenceTab({ evidence, finding, validation = true }: EvidenceTa
         </DetailSectionBlock>
       )}
 
-      {addsFiles && (
-        <DetailSectionBlock title={t('findings.evidenceTab.addFiles', 'Add files')}>
-          <AttachmentUpload
-            contextType="finding"
-            contextId={finding.id}
-            onUploaded={() => void retryAttachments()}
-            onDeleted={() => void retryAttachments()}
-          />
-        </DetailSectionBlock>
-      )}
-
-      {/* Manual evidence notes (operator-authored). A pentest finding has none
-          here: the API refuses them, its evidence is kept in its campaign. */}
-      {finding?.id && finding.source !== 'pentest' && (
-        <ManualEvidenceNotesSection findingId={finding.id} />
-      )}
+      {/* Compliance mapping comes after the evidence. */}
+      {finding?.id && showComplianceCard && <ComplianceMappingCard findingId={finding.id} />}
     </DetailSectionList>
   )
 }

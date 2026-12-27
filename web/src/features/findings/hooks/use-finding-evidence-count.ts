@@ -1,3 +1,4 @@
+import { isUploadedFileRecord, useFindingEvidenceNotes } from '../api/use-finding-evidence'
 import type { FindingDetail } from '../types'
 import { useFindingEvidenceItems } from '../api/use-finding-evidence-items'
 import { useFindingValidationEvidenceApi } from '../api/use-findings-api'
@@ -13,10 +14,17 @@ export function useFindingEvidenceCount(finding: FindingDetail | null | undefine
   const { data: tool } = useFindingEvidenceItems(finding?.id ?? null)
   const { data: validation } = useFindingValidationEvidenceApi(finding?.id ?? null)
   const { data: uploads } = useFindingAttachments(finding?.id ?? null, finding?.source)
+  // The notes people added, on the findings that take them here.
+  const takesNotes = !!finding && finding.source !== 'pentest'
+  const { data: records } = useFindingEvidenceNotes(takesNotes ? finding.id : null)
   if (!finding) return 0
+  const notes = takesNotes
+    ? (records?.data ?? []).filter((r) => !isUploadedFileRecord(r)).length
+    : 0
   return evidenceSourceCount(finding, {
     toolEvidence: tool?.data?.length ?? 0,
     validationEvidence: validation?.evidence?.length ?? 0,
     uploadedFiles: uploads?.data?.length ?? 0,
+    notes,
   })
 }

@@ -152,6 +152,81 @@ describe('Evidence editor', () => {
     expect(screen.queryByRole('button', { name: 'Add evidence' })).toBeNull()
   })
 
+  it('shows an uploaded picture as a tile that opens large', () => {
+    const file = {
+      id: 'a-2',
+      filename: 'login-page.png',
+      content_type: 'image/png',
+      size: 3,
+      url: '/api/v1/attachments/a-2',
+    }
+    renderSection(true, [file as never])
+    expect(screen.getByRole('button', { name: 'Open login-page.png large' })).toBeInTheDocument()
+  })
+
+  it('shows an uploaded file once, not again as an empty note', () => {
+    const file = {
+      id: 'a-1',
+      filename: 'trace.txt',
+      content_type: 'text/plain',
+      size: 3,
+      url: '/api/v1/attachments/a-1',
+    }
+    // The notes route answers with the finding's file records too.
+    notes = [
+      {
+        id: 'a-1',
+        kind: 'file',
+        filename: 'trace.txt',
+        content_type: 'text/plain',
+        description: '',
+      },
+    ]
+    renderSection(true, [file as never])
+    expect(screen.queryByRole('button', { name: 'Delete evidence note' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Delete trace.txt' })).toBeInTheDocument()
+  })
+
+  it('writes no chip for the plain type, and shows one a person chose', () => {
+    notes = [
+      {
+        id: 'n-1',
+        kind: 'note',
+        type: 'note',
+        description: 'seen twice',
+        created_at: '2026-10-01T00:00:00Z',
+      },
+      {
+        id: 'n-2',
+        kind: 'note',
+        type: 'request log',
+        description: 'the request',
+        created_at: '2026-10-02T00:00:00Z',
+      },
+    ]
+    renderSection(true, [])
+    expect(screen.queryByText('note')).toBeNull()
+    expect(screen.getByText('request log')).toBeInTheDocument()
+  })
+
+  it('draws a note and a file as the same row', () => {
+    notes = [{ id: 'n-1', kind: 'note', description: 'seen', created_at: '2026-10-01T00:00:00Z' }]
+    const file = {
+      id: 'a-1',
+      filename: 'trace.txt',
+      content_type: 'text/plain',
+      size: 3,
+      url: '/api/v1/attachments/a-1',
+      created_at: '2026-10-02T00:00:00Z',
+    }
+    const { container } = renderSection(true, [file as never])
+    const rows = [...container.querySelectorAll('[data-slot="evidence-row"]')]
+    expect(rows).toHaveLength(2)
+    expect(new Set(rows.map((r) => r.className)).size).toBe(1)
+    const bins = rows.map((r) => r.lastElementChild)
+    expect(new Set(bins.map((b) => b?.className)).size).toBe(1)
+  })
+
   it('lists notes and files together, newest first', () => {
     notes = [
       { id: 'n-1', kind: 'note', description: 'older note', created_at: '2026-10-01T00:00:00Z' },

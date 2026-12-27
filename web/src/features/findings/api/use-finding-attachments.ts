@@ -18,6 +18,7 @@ export interface FindingAttachment {
   content_type: string
   size: number
   url: string
+  created_at?: string
   scan_status?: string
   scan_result?: string
 }
@@ -31,13 +32,9 @@ export function useFindingAttachments(findingId: string | null, source: string |
   const { hasPermission } = usePermissions()
   // A pentest finding's files need pentest:findings:read, the others follow
   // the finding: findings:read. Without it nothing is requested.
-  const permission =
-    source === 'pentest' ? Permission.PentestFindingsRead : Permission.FindingsRead
+  const permission = source === 'pentest' ? Permission.PentestFindingsRead : Permission.FindingsRead
   const enabled =
-    !!currentTenant &&
-    !!findingId &&
-    isUploadSource(source) &&
-    hasPermission(permission)
+    !!currentTenant && !!findingId && isUploadSource(source) && hasPermission(permission)
   return useSWR<{ data?: FindingAttachment[] }>(
     enabled ? findingAttachmentsEndpoint(findingId) : null,
     (url: string) => get<{ data?: FindingAttachment[] }>(url),

@@ -5,6 +5,7 @@ export interface ExtraEvidenceCounts {
   toolEvidence: number
   validationEvidence: number
   uploadedFiles: number
+  notes?: number
 }
 
 /**
@@ -21,6 +22,7 @@ export function evidenceSourceCount(f: FindingDetail, extra: ExtraEvidenceCounts
     (f.evidence?.length || 0) +
     extra.toolEvidence +
     extra.validationEvidence +
-    extra.uploadedFiles
+    extra.uploadedFiles +
+    (extra.notes ?? 0)
   )
 }
