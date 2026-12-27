@@ -7,5 +7,7 @@
   earlier decisions count too. An AI answer refused before the upgrade is not recognised, and nobody becomes a reviewer by it.
 - New filters `reviewer`, `reviewer_id`, `triaged_by` and `triaged_by_id` for the list, its filter language, the exports and the MCP
   tool `list_findings`. The inbox summary counts what waits for your check (`to_review`), and its total counts each finding once.
+- Every finding a bulk change leaves alone now has a `code` beside the sentence, by ids (status, assignee, reviewer, "mark fixed")
+  and by filter. `POST /findings/bulk/assign` returns `rows` like the others.
 - Upgrade: adds three empty columns and one index to findings, without blocking.
-- Docs: server/docs/architecture/finding-status-lifecycle.md
+- Docs: server/docs/architecture/finding-status-lifecycle.md, server/docs/architecture/findings-bulk-by-filter.md

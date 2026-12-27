@@ -332,15 +332,19 @@ func (s *VulnerabilityService) setReviewerChunk(ctx context.Context, tid shared.
 	for _, id := range ids {
 		f := found[id]
 		if f == nil {
-			res.skip(id.String(), "finding not found")
+			res.skip(id.String(), RefusalNotFound, "finding not found")
 			continue
 		}
 		move, err := plan.step(c, f)
 		switch {
 		case err != nil:
-			res.skip(id.String(), reviewerSkipReason(err))
+			code := reviewerSkipCode(err)
+			res.skip(id.String(), code, reviewerSkipReason(err))
+			if code == BulkReviewerTaken {
+				res.Rows[len(res.Rows)-1].Person = plan.people[id].Reviewer.Name
+			}
 		case move == nil:
-			res.skip(id.String(), "nothing to change")
+			res.skip(id.String(), BulkNothingToChange, "nothing to change")
 		default:
 			moves = append(moves, *move)
 		}
@@ -357,13 +361,27 @@ func (s *VulnerabilityService) setReviewerChunk(ctx context.Context, tid shared.
 	}
 	for _, m := range moves {
 		if !done[m.FindingID] {
-			res.skip(m.FindingID.String(), "somebody else took it meanwhile")
+			res.skip(m.FindingID.String(), RefusalChanged, "somebody else took it meanwhile")
 		}
 	}
 	res.Updated += len(moved)
 	s.auditReviewers(ctx, c.By, c.To, "", plan.people, moved)
 	act.add(moved)
 	return nil
+}
+
+func reviewerSkipCode(err error) string {
+	switch {
+	case errors.Is(err, shared.ErrConflict):
+		return BulkReviewerTaken
+	case errors.Is(err, errReviewerRight):
+		return RefusalMissingPermission
+	case errors.Is(err, vulnerability.ErrReviewerNotPossible):
+		return BulkPersonNotPossible
+	case errors.Is(err, vulnerability.ErrReviewerPentest):
+		return BulkPentestManaged
+	}
+	return RefusalNotAllowed
 }
 
 // reviewerSkipReason is the sentence without the class of the error.

@@ -116,6 +116,7 @@ type MarkFixedRow struct {
 	FindingID string `json:"finding_id"`
 	Outcome   string `json:"outcome"` // skipped | failed
 	Reason    string `json:"reason"`
+	Code      string `json:"code"` // finding.BulkRowCodes
 }
 
 // MarkFixedResponse is the outcome of marking a remediation group or a
@@ -132,7 +133,7 @@ func newMarkFixedResponse(updated, skipped, failed, queued int, rows []finding.B
 	out := MarkFixedResponse{Updated: updated, Skipped: skipped, Failed: failed, ValidationsQueued: queued,
 		Rows: make([]MarkFixedRow, 0, len(rows))}
 	for _, r := range rows {
-		out.Rows = append(out.Rows, MarkFixedRow{FindingID: r.FindingID, Outcome: r.Outcome, Reason: r.Reason})
+		out.Rows = append(out.Rows, MarkFixedRow{FindingID: r.FindingID, Outcome: r.Outcome, Reason: r.Reason, Code: r.Code})
 	}
 	return out
 }

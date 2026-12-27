@@ -78,6 +78,10 @@ type OperationItemResponse struct {
 	ID      string `json:"id"`
 	Outcome string `json:"outcome"`
 	Reason  string `json:"reason"`
+	// Code is one of finding.BulkRowCodes, absent on an operation from before.
+	Code string `json:"code,omitempty"`
+	// Person is who has the place already (code reviewer_taken).
+	Person string `json:"person,omitempty"`
 }
 
 // OperationResponse is an operation (GET /api/v1/operations/{id}).

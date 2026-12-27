@@ -381,7 +381,7 @@ func (s *VulnerabilityService) runBulkByFilter(ctx context.Context, in BulkByFil
 		for _, id := range chunk {
 			if !keep[id] {
 				p.Skipped++
-				p.Items = appendItem(p.Items, operation.ItemResult{ID: id.String(), Outcome: BulkRowSkipped,
+				p.Items = appendItem(p.Items, operation.ItemResult{ID: id.String(), Outcome: BulkRowSkipped, Code: RefusalNotFound,
 					Reason: "no longer matches the filter, or is outside what you can see"})
 			}
 		}
@@ -412,13 +412,7 @@ func (s *VulnerabilityService) runBulkByFilter(ctx context.Context, in BulkByFil
 			p.Skipped += res.Skipped
 			p.Failed += res.Failed
 			for _, r := range res.Rows {
-				p.Items = appendItem(p.Items, operation.ItemResult{ID: r.FindingID, Outcome: r.Outcome, Reason: r.Reason})
-			}
-			if len(res.Rows) == 0 {
-				for _, e := range res.Errors {
-					id, reason, _ := strings.Cut(e, ": ")
-					p.Items = appendItem(p.Items, operation.ItemResult{ID: id, Outcome: BulkRowFailed, Reason: reason})
-				}
+				p.Items = appendItem(p.Items, operation.ItemResult{ID: r.FindingID, Outcome: r.Outcome, Reason: r.Reason, Code: r.Code, Person: r.Person})
 			}
 		}
 		p.Processed += len(chunk)

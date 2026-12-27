@@ -2,10 +2,12 @@ package finding
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
 	lc "github.com/openctemio/openctem/server/pkg/domain/findinglifecycle"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
@@ -51,6 +53,31 @@ var RefusalCodes = []string{
 	RefusalNotFound, RefusalNotFixApplied, RefusalEvidenceRequired, RefusalChecklistRequired,
 	RefusalMissingPermission, RefusalLifecycle, RefusalNoteRequired, RefusalApprovalRequired,
 	RefusalChanged, RefusalNotAllowed, RefusalUnavailable, RefusalFixClaimer,
+}
+
+// What else leaves a finding out of a bulk change.
+const (
+	// BulkReviewerTaken: somebody else checks it already.
+	BulkReviewerTaken = "reviewer_taken"
+	// BulkNothingToChange: it is as asked for already.
+	BulkNothingToChange = "nothing_to_change"
+	// BulkPersonNotPossible: the person cannot have this finding, for whatever
+	// reason: it must not tell about their access.
+	BulkPersonNotPossible = "person_not_possible"
+	// BulkPentestManaged: a pentest finding is changed in its campaign.
+	BulkPentestManaged = "pentest_managed"
+)
+
+// BulkRowCodes is every code of a finding a bulk change left alone.
+var BulkRowCodes = append(slices.Clone(RefusalCodes),
+	BulkReviewerTaken, BulkNothingToChange, BulkPersonNotPossible, BulkPentestManaged)
+
+// refusalOfWrite names why a finding could not be stored.
+func refusalOfWrite(err error) string {
+	if errors.Is(err, shared.ErrConflict) {
+		return RefusalChanged
+	}
+	return refusalOfLoad(err)
 }
 
 // ActionRefusal is a move an action route refused for one finding: the

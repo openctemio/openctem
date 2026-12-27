@@ -74,6 +74,24 @@ POST /api/v1/findings/bulk/by-filter/reviewer   findings:bulk_update + findings:
    pentest findings left to the pentest module, and one audit row per changed
    finding.
 
+## Codes
+
+Each finding a bulk change leaves alone comes with a sentence (`reason`) and a `code`. Go by the code; the sentence may change. The
+rows of a change by ids (`rows`), of "mark fixed" and the `items` of an operation use the same list (`finding.BulkRowCodes`):
+
+| Code | Meaning |
+|---|---|
+| `not_found` | no such finding, outside what the person can see, or it no longer matches the filter; never which |
+| `changed` | it changed, or somebody else took it, while the change ran |
+| `nothing_to_change` | it is as asked for already |
+| `missing_permission` | the person may not make this change |
+| `reviewer_taken` | somebody else checks it already; `person` has the name |
+| `person_not_possible` | the person chosen cannot have it; never why |
+| `pentest_managed` | a pentest finding is changed in its campaign |
+| `lifecycle_refused`, `not_allowed` | the status does not allow it |
+| `note_required`, `approval_required`, `evidence_required`, `checklist_required`, `not_fix_applied`, `fix_claimer` | what a closing or a decision on a fix still needs |
+| `unavailable` | it could not be read or stored; try again |
+
 ## Threat model
 
 | Threat | Control | Test |
