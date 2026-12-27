@@ -190,6 +190,43 @@ describe('useTabStripScroll after a scroll the user did not make', () => {
     expect(onScrollBy).not.toHaveBeenCalled()
     expect(strip.dataset.fadeStart).toBe('true')
   })
+
+  it('still stands there 3 s after the finger lifted, for the tap that follows', () => {
+    vi.useFakeTimers()
+    const measured: (() => void)[] = []
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(cb: () => void) {
+          measured.push(cb)
+        }
+        observe() {}
+        disconnect() {}
+        unobserve() {}
+      }
+    )
+    try {
+      const onScrollBy = vi.fn()
+      const { getByTestId } = render(<MovableStrip onScrollBy={onScrollBy} />)
+      const strip = getByTestId('strip')
+      strip.dispatchEvent(new Event('touchstart'))
+      // The finger, then the momentum: it goes on after the first 1.5 s.
+      for (let x = 20; x <= 200; x += 20) {
+        strip.scrollLeft = Math.min(x, 196)
+        strip.dispatchEvent(new Event('scroll'))
+        vi.advanceTimersByTime(200)
+      }
+      vi.advanceTimersByTime(3000)
+      // A count that arrives now measures the strip again.
+      measured.forEach((cb) => cb())
+      strip.dispatchEvent(new Event('touchstart'))
+      expect(onScrollBy).not.toHaveBeenCalled()
+      expect(strip.scrollLeft).toBe(196)
+    } finally {
+      vi.unstubAllGlobals()
+      vi.useRealTimers()
+    }
+  })
 })
 
 /**
