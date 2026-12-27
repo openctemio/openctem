@@ -166,7 +166,7 @@ describe('ConsentView', () => {
       granted: true,
       not_allowed: false,
     }
-    const NAME = 'Read what you may read yourself, apart from administration and secrets'
+    const NAME = 'Read what you may read yourself'
     const open = async (over: object) => {
       fetchFn.mockImplementationOnce(
         async () =>
@@ -189,7 +189,7 @@ describe('ConsentView', () => {
       const box = screen.getByRole('checkbox', { name: NAME })
       expect(box).toBeChecked()
       expect(box).toHaveAccessibleDescription(
-        'Without this, the application reads only the parts listed below.'
+        'Not administration or secrets. Without this, the application reads only the parts listed below.'
       )
       expect(screen.getAllByRole('listitem')[0]).toContainElement(box)
       expect(await sent()).toEqual({ wide_read: true })
@@ -211,8 +211,26 @@ describe('ConsentView', () => {
       await open({ wide_read_available: false, wide_read: false })
       expect(screen.getByText(NAME)).toBeInTheDocument()
       expect(screen.queryByRole('checkbox', { name: NAME })).toBeNull()
+      expect(screen.getByText('Not administration or secrets.')).toBeInTheDocument()
       expect(await sent()).toBeUndefined()
     })
+  })
+
+  it('says on the page what "Work for you" leaves out and what always waits', async () => {
+    const write = { scope: 'mcp:write', title: 'x', write: true, granted: true, not_allowed: false }
+    fetchFn.mockImplementationOnce(
+      async () => new Response(JSON.stringify({ ...consent, scopes: [write] }), { status: 200 })
+    )
+    render(<ConsentView requestId={REQUEST_ID} />)
+    expect(await screen.findByText('Make changes you may make yourself')).toBeInTheDocument()
+    expect(
+      screen.getByText("Not administration, approvals, secrets or starting your organization's AI.")
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Deleting, scanning, sending data out and changing many at once always ask first.'
+      )
+    ).toBeInTheDocument()
   })
 
   it('sends no body when the option is left off', async () => {
