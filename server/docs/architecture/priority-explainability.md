@@ -157,6 +157,11 @@ false-positive step and every tenant rule:
   available. `open_findings` is the total in the caller's view, `capped` marks a sample, and
   `floored` counts matches a floor keeps above the rule's class. It is rate
   limited to 6 per minute per tenant.
+  With `rule_id` (and `evaluation_order`) the draft is an edit of that saved
+  rule: the would-be class is what all active rules give together once the draft
+  replaces it, and `released` counts the findings that leave the rule and get
+  another class (they are in `changed`). A rule of another organization answers
+  404. The console saves an edit that would be in force only after this preview.
 
 KEV membership no longer rewrites a finding's severity: KEV is exploitation
 evidence and reaches priority through the floor, so the scanner's or an
@@ -222,7 +227,8 @@ Beyond the classic inputs, the explanation now also surfaces:
   "nobody said"; `internet_reach.state` keeps the two apart.
 
 > Reachability inputs are populated from the asset's exposure level and
-> attack-path membership. `reachable` follows the engine formula
+> attack-path membership, anew on every run: the stored `is_reachable` is the
+> result of the last run and is used only when the attack paths cannot be read. `reachable` follows the engine formula
 > `is_reachable || is_internet_accessible || on_open_threat_path` (the
 > threat-path term was added so a finding on an open path counts as reachable
 > even when the asset is not directly internet-facing).

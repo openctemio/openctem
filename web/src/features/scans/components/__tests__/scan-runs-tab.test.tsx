@@ -501,6 +501,27 @@ describe('ScanRunsTab', () => {
     expect(window.location.search).toBe('')
   })
 
+  it('on a phone the filter sheet shows Origin and Status once, failed runs by name', async () => {
+    const width = window.innerWidth
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 })
+    try {
+      urlState.status = 'failed,timeout'
+      const user = userEvent.setup()
+      render(<ScanRunsTab />)
+      await user.click(screen.getByRole('button', { name: /^(Run filters|Filters)/ }))
+      const sheet = await screen.findByRole('dialog')
+      expect(within(sheet).getAllByRole('button', { name: /^Origin/ })).toHaveLength(1)
+      const status = within(sheet).getAllByRole('button', { name: /^Status/ })
+      expect(status).toHaveLength(1)
+      expect(status[0]).toHaveTextContent('Failed or timed out')
+      // The sheet's own sections hold only what the toolbar does not.
+      expect(within(sheet).queryByRole('checkbox', { name: /Failed/ })).toBeNull()
+      expect(within(sheet).getByRole('checkbox', { name: 'Retests' })).toBeInTheDocument()
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: width })
+    }
+  })
+
   it('keeps every row on one line: a kind, a label and a width on every column', () => {
     render(<ScanRunsTab />)
     const table = screen.getByRole('table')

@@ -234,6 +234,10 @@ func (s *ExposureService) CreateExposure(ctx context.Context, input CreateExposu
 		return nil, fmt.Errorf("%w: %w", shared.ErrValidation, err)
 	}
 
+	if err := assertLeakedWrite(ctx, eventType); err != nil {
+		return nil, err
+	}
+
 	severity, err := exposuredom.ParseSeverity(input.Severity)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", shared.ErrValidation, err)
@@ -295,17 +299,7 @@ func (s *ExposureService) createExposureWithNotification(ctx context.Context, ev
 	}
 
 	// Enqueue notification in the same transaction
-	exposureUUID, _ := uuid.Parse(event.ID().String())
-	err = s.notificationService.EnqueueInTx(ctx, tx, outbox.EnqueueParams{
-		TenantID:      event.TenantID(),
-		EventType:     "new_exposure",
-		AggregateType: "exposure",
-		AggregateID:   &exposureUUID,
-		Title:         fmt.Sprintf("New %s Exposure: %s", event.Severity().String(), event.Title()),
-		Body:          event.Description(),
-		Severity:      event.Severity().String(),
-		URL:           weblink.Exposure(event.ID().String()),
-	})
+	err = s.notificationService.EnqueueInTx(ctx, tx, exposureNotice(event))
 	if err != nil {
 		return fmt.Errorf("enqueue notification: %w", err)
 	}
@@ -315,6 +309,27 @@ func (s *ExposureService) createExposureWithNotification(ctx context.Context, ev
 	}
 
 	return nil
+}
+
+// exposureNotice is the message about a new exposure. A leaked account is told
+// without its name: a channel is read by people who may not see leaked
+// accounts, and the link opens it for those who may.
+func exposureNotice(event *exposuredom.ExposureEvent) outbox.EnqueueParams {
+	id, _ := uuid.Parse(event.ID().String())
+	body := event.Description()
+	if event.IsLeakedCredential() {
+		body = ""
+	}
+	return outbox.EnqueueParams{
+		TenantID:      event.TenantID(),
+		EventType:     "new_exposure",
+		AggregateType: "exposure",
+		AggregateID:   &id,
+		Title:         fmt.Sprintf("New %s Exposure: %s", event.Severity().String(), event.PublicTitle()),
+		Body:          body,
+		Severity:      event.Severity().String(),
+		URL:           weblink.Exposure(event.ID().String()),
+	}
 }
 
 // IngestExposure creates or updates an exposure event based on fingerprint (deduplication).
@@ -327,6 +342,10 @@ func (s *ExposureService) IngestExposure(ctx context.Context, input CreateExposu
 	eventType, err := exposuredom.ParseEventType(input.EventType)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", shared.ErrValidation, err)
+	}
+
+	if err := assertLeakedWrite(ctx, eventType); err != nil {
+		return nil, err
 	}
 
 	severity, err := exposuredom.ParseSeverity(input.Severity)
@@ -440,6 +459,10 @@ func (s *ExposureService) BulkIngestExposuresReport(ctx context.Context, inputs 
 			failures = append(failures, IngestItemError{Index: i, Reason: "invalid event type"})
 			continue
 		}
+		if assertLeakedWrite(ctx, eventType) != nil {
+			failures = append(failures, IngestItemError{Index: i, Reason: noLeakedWrite})
+			continue
+		}
 
 		severity, err := exposuredom.ParseSeverity(input.Severity)
 		if err != nil {
@@ -545,7 +568,7 @@ func (s *ExposureService) GetExposureSecure(ctx context.Context, tenantID, event
 	if err != nil {
 		return nil, err
 	}
-	if err := s.assertExposureScope(ctx, parsedTenantID, event); err != nil {
+	if err := s.assertExposureRead(ctx, parsedTenantID, event); err != nil {
 		return nil, err
 	}
 	return event, nil
@@ -673,7 +696,7 @@ func (s *ExposureService) ListExposures(ctx context.Context, input ListExposures
 
 	page := pagination.New(input.Page, input.PerPage)
 
-	return s.repo.List(ctx, filter, opts, page)
+	return s.repo.List(ctx, withoutLeaked(ctx, filter), opts, page)
 }
 
 // ChangeStateInput represents the input for changing exposure state.
@@ -748,12 +771,12 @@ func (s *ExposureService) RequestDisposition(ctx context.Context, in Disposition
 // RejectDisposition rejects (or, for the requester, cancels) the pending
 // disposition request of an exposure in the caller's tenant and data scope.
 func (s *ExposureService) RejectDisposition(ctx context.Context, in DispositionCall) (*DispositionOutcome, error) {
-	if s.dispositions == nil {
-		return nil, exposuredom.ErrNoPendingDisposition
-	}
 	tenantID, event, actor, err := s.loadForDisposition(ctx, in)
 	if err != nil {
 		return nil, err
+	}
+	if s.dispositions == nil {
+		return nil, exposuredom.ErrNoPendingDisposition
 	}
 	req, err := s.dispositions.Reject(ctx, DispositionInput{TenantID: tenantID, Event: event, ActorID: actor,
 		Reason: in.Reason, Audit: in.Audit})
@@ -790,7 +813,7 @@ func (s *ExposureService) loadForDisposition(ctx context.Context, in Disposition
 	if err != nil {
 		return shared.ID{}, nil, shared.ID{}, err
 	}
-	if err := s.assertExposureScope(ctx, tenantID, event); err != nil {
+	if err := s.assertExposureWrite(ctx, tenantID, event); err != nil {
 		return shared.ID{}, nil, shared.ID{}, err
 	}
 	return tenantID, event, actor, nil
@@ -844,7 +867,7 @@ func (s *ExposureService) ReactivateExposure(ctx context.Context, tenantID, expo
 	if err != nil {
 		return nil, err
 	}
-	if err := s.assertExposureScope(ctx, parsedTenantID, event); err != nil {
+	if err := s.assertExposureWrite(ctx, parsedTenantID, event); err != nil {
 		return nil, err
 	}
 
@@ -899,7 +922,7 @@ func (s *ExposureService) changeState(ctx context.Context, tenantID, exposureID,
 	if err != nil {
 		return nil, err
 	}
-	if err := s.assertExposureScope(ctx, parsedTenantID, event); err != nil {
+	if err := s.assertExposureWrite(ctx, parsedTenantID, event); err != nil {
 		return nil, err
 	}
 
@@ -985,7 +1008,7 @@ func (s *ExposureService) GetExposureStats(ctx context.Context, tenantID string)
 	}
 	filter.DataScope = scope
 
-	st, err := s.repo.Stats(ctx, filter)
+	st, err := s.repo.Stats(ctx, withoutLeaked(ctx, filter))
 	if err != nil {
 		return nil, fmt.Errorf("failed to get exposure stats: %w", err)
 	}
@@ -1036,7 +1059,7 @@ func (s *ExposureService) DeleteExposure(ctx context.Context, exposureID, tenant
 	if err != nil {
 		return err
 	}
-	if err := s.assertExposureScope(ctx, parsedTenantID, event); err != nil {
+	if err := s.assertExposureWrite(ctx, parsedTenantID, event); err != nil {
 		return err
 	}
 

@@ -1,5 +1,6 @@
 'use client'
 
+import { expectedBody } from '../lib/asset-conflict'
 import { OUT_OF_SCOPE_PARAM, type OutOfScopeView } from '@/features/shared/lib/out-of-scope'
 import { useCallback, useMemo, useRef } from 'react'
 import useSWR from 'swr'
@@ -960,6 +961,7 @@ export async function updateAsset(assetId: string, input: UpdateAssetInput): Pro
     tags_add: input.tagsAdd?.length ? input.tagsAdd : undefined,
     tags_remove: input.tagsRemove?.length ? input.tagsRemove : undefined,
     risk_change_reason: input.riskChangeReason,
+    expected: expectedBody(input.expected),
     // Per-type form fields live in `metadata`; backend merges them into
     // `properties` (preserving the keys it does not send). API-owned keys are
     // left out: a stale copy of them would be refused.

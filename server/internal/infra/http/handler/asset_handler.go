@@ -535,6 +535,13 @@ type UpdateAssetRequest struct {
 	// alone, the lowered fields wait for a second person (202) and the rest of
 	// the edit applies.
 	RiskChangeReason string `json:"risk_change_reason,omitempty" validate:"omitempty,max=1000"`
+
+	// Expected is the value each edited field had when you read it: name,
+	// description, criticality, scope, exposure, owner_ref,
+	// impact_confidentiality, impact_integrity, impact_availability ("" for an
+	// empty one). When a field holds another value now nothing is changed and
+	// the answer is 409 ASSET_CHANGED with the current values.
+	Expected map[string]string `json:"expected,omitempty" validate:"omitempty,max=9"`
 }
 
 // toAssetResponse converts a domain asset to API response.
@@ -1441,6 +1448,7 @@ func (h *AssetHandler) Get(w http.ResponseWriter, r *http.Request) {
 // @Failure      400  {object}  map[string]string
 // @Failure      401  {object}  map[string]string
 // @Failure      404  {object}  map[string]string
+// @Failure      409  {object}  apierror.Error{details=AssetChangedDetails}  "ASSET_CHANGED: a field in expected holds another value now"
 // @Failure      422  {object}  apierror.Error{details=[]AssetNameRefusal}  "The new name is not a name of the asset's type"
 // @Failure      500  {object}  map[string]string
 // @Router       /assets/{id} [put]
@@ -1480,6 +1488,7 @@ func (h *AssetHandler) Update(w http.ResponseWriter, r *http.Request) {
 		ImpactIntegrity:       req.ImpactIntegrity,
 		ImpactAvailability:    req.ImpactAvailability,
 		ActorID:               middleware.GetUserID(r.Context()),
+		Expected:              req.Expected,
 	}
 
 	// The version before the change, for the audit trail's changed-field list.

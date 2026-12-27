@@ -58,6 +58,9 @@ const buttonVariants = cva(
         xs: 'size-control-xs',
         // A segment inside a bordered 32 track (36 below 768): ViewSwitcher.
         'icon-seg': 'size-control-seg max-md:size-control-touch-seg',
+        // The one round button that floats over the page (CORNER_BUTTON): the
+        // same 48 at every width, a full touch target by itself.
+        'icon-corner': 'size-12 rounded-full',
       },
     },
     defaultVariants: {

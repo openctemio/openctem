@@ -77,6 +77,8 @@ type Handlers struct {
 	// MCPConnections is the connected applications (RFC-062 §12), tenant
 	// and platform console; nil without the authorization server.
 	MCPConnections *handler.MCPConnectionsHandler
+	// MCPSkills is the download of the skills for AI applications.
+	MCPSkills *handler.MCPSkillsHandler
 	// MCPClients is client registration (RFC-062 §5).
 	MCPClients *handler.MCPClientsHandler
 	// APIKeyAuth authenticates `oct_` API keys on the tenant REST routes (the
@@ -973,6 +975,9 @@ func Register(
 	// Connected AI applications (RFC-062 §12).
 	if h.MCPConnections != nil {
 		registerMCPConnectionRoutes(router, h.MCPConnections, authMiddleware, userSync)
+	}
+	if h.MCPSkills != nil {
+		registerMCPSkillRoutes(router, h.MCPSkills, authMiddleware, userSync)
 	}
 	// AI application registration (RFC-062 §5).
 	if h.MCPClients != nil {

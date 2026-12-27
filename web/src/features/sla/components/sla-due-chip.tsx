@@ -4,7 +4,7 @@ import { ShieldAlert } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslation } from '@/context/i18n-provider'
 import { cn } from '@/lib/utils'
-import { slaCountdown, SLA_COUNT_MAX } from '../lib/sla'
+import { slaCountdown, slaCountdownText } from '../lib/sla'
 import { SlaStatusBadge } from './sla-status-badge'
 import { slaStateClass } from '@/lib/sla-colors'
 import { SLA_STATUS_LABELS, type SLAStatus } from '@/features/repositories/types/repository.types'
@@ -43,15 +43,7 @@ export function SlaDueChip({
   const key = (SLA_STATUS_LABELS[status as SLAStatus] ? status : 'not_applicable') as SLAStatus
   const stateWord = t(`findings.sla.${key}`, SLA_STATUS_LABELS[key])
   const c = slaCountdown(deadline)
-  // Whole words, never "d" or "h": plural blocks give "1 day" and "2 days". A
-  // count above the cap reads "999+" from its own text.
-  const countdown = c
-    ? t(
-        `findings.slaDue.${c.overdue ? 'overdue' : 'left'}${c.unit === 'hours' ? 'Hours' : 'Days'}${c.count > SLA_COUNT_MAX ? 'Max' : ''}`,
-        undefined,
-        { count: c.count }
-      )
-    : null
+  const countdown = c ? slaCountdownText(c, t) : null
   // Late by the clock even before the server's state catches up.
   const tone = c?.overdue && status === 'on_track' ? 'overdue' : status
   const plain = countdown !== null && tone === 'on_track'

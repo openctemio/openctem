@@ -22,7 +22,7 @@ who reads the page, and "nobody said" is never told as "no".
   stored "false" of a scanner is the same as no word from it, so it gives "not known".
 - **R4.** The prompts of the analysis, of AI agents and of the second question also hold, when they are known: known
   exploited, used by ransomware, EPSS, the priority class, and the criticality and exposure of the asset.
-  What is not known is left out. The reason of the priority goes to the analysis and to AI agents, as untrusted text,
+  What is not known is left out. So is a data exposure of "none": every new finding holds it, and nobody said it. The reason of the priority goes to the analysis and to AI agents, as untrusted text,
   because people can write it. The second question holds no free text, so it does not get the reason.
 - **R5.** Each of these facts has a data class and is left out above the ceiling of the use case. The risk score of the asset
   is not sent: it is the platform's own calculation from the same facts, so the AI would count them twice.
@@ -50,6 +50,8 @@ who reads the page, and "nobody said" is never told as "no".
 4. **Private asset on an attack path** (R2, R3)
    - Then the prompt says reachable
 5. **Known facts** (R4, R5)
+   - Given a new finding, for which nobody said anything about data exposure
+   - Then no prompt names data exposure; a value of low or higher is named
    - Given a known exploited finding with EPSS, a priority and a critical asset
    - Then the prompt holds them; under the ceiling "public" only the public ones
 6. **A priority reason that gives orders** (R4)
@@ -106,7 +108,7 @@ who reads the page, and "nobody said" is never told as "no".
 |---|---|
 | R1, R2, R3 | `pkg/domain/vulnerability` `TestInternetReachOf` |
 | R1, R2, R4, R5 | `internal/app/aitriage` `TestPrompt_TellsWhatThePageShows`, `internal/app/aibundle` `TestFacts`, `internal/app/aisecond` `TestPrompt_PlatformFacts` |
-| R4 | `internal/app/aitriage` `TestPrompt_PriorityReasonIsData`, `internal/app/tenantai` `TestMaskerInput_Ransomware` |
+| R4 | `internal/app/aitriage` `TestPrompt_PriorityReasonIsData`, `TestPrompt_DataExposureOnlyWhenSomebodySaidIt`, `internal/app/tenantai` `TestMaskerInput_Ransomware` |
 | R6 | `internal/app/aibundle` `TestSupportsLowering`, `internal/infra/http/routes` `TestAIExecutor_LowerSeverityNeedsAnEstablishedFact_DB` |
 | R7 | `internal/app/aitriage` `TestAnalysis_GetsTheEvidence`, `TestAnalysis_SaysWhatIsNotIncluded`, `TestAnalysis_EvidenceNotReadable`; `internal/infra/postgres` `TestFindingEvidenceForAI_DB` |
 | R8 | `internal/app/aitriage` `TestAnalysis_LowerSeverityNeedsAPerson` |

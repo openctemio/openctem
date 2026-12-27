@@ -2,15 +2,22 @@ package handler
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
+	integrationapp "github.com/openctemio/openctem/server/internal/app/integration"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
+	"github.com/openctemio/openctem/server/pkg/crypto"
+	integrationdom "github.com/openctemio/openctem/server/pkg/domain/integration"
 	"github.com/openctemio/openctem/server/pkg/domain/outbox"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/validator"
 )
 
 type fakeUndelivered struct {
@@ -47,5 +54,44 @@ func TestAddUndelivered(t *testing.T) {
 	}
 	if got := run(fakeUndelivered{err: errors.New("down")}, "scm", manage, read); got.DeliveryUnknown {
 		t.Error("a repository connection has no deliveries to be unknown")
+	}
+}
+
+type listedIntegrations struct {
+	integrationdom.Repository
+	data []*integrationdom.Integration
+}
+
+func (r listedIntegrations) List(context.Context, integrationdom.Filter) (integrationdom.ListResult, error) {
+	return integrationdom.ListResult{Data: r.data, Total: int64(len(r.data)), Page: 1, PerPage: 20, TotalPages: 1}, nil
+}
+
+// The whole list request, with connectors that hold no scope: every one is
+// listed, and the channel says what it did not get.
+func TestListIntegrations_WithUndelivered(t *testing.T) {
+	tenant := shared.NewID()
+	add := func(name string, c integrationdom.Category, p integrationdom.Provider) *integrationdom.Integration {
+		return integrationdom.NewIntegration(shared.NewID(), tenant, name, c, p, integrationdom.AuthTypeToken)
+	}
+	channel := add("alerts", integrationdom.CategoryNotification, integrationdom.ProviderSlack)
+	repo := listedIntegrations{data: []*integrationdom.Integration{
+		add("tracker", integrationdom.CategoryTicketing, integrationdom.ProviderJira), channel,
+	}}
+	log := logger.NewNop()
+	h := NewIntegrationHandler(integrationapp.NewIntegrationService(repo, nil, crypto.NewNoOpEncryptor(), log), validator.New(), log)
+	h.SetUndelivered(fakeUndelivered{m: map[string]outbox.Undelivered{channel.ID().String(): {Count: 7}}})
+
+	ctx := context.WithValue(t.Context(), middleware.TenantIDKey, tenant.String())
+	ctx = context.WithValue(ctx, middleware.FetchedPermissionsKey, []string{permission.IntegrationsManage.String(), permission.NotificationsRead.String()})
+	w := httptest.NewRecorder()
+	h.List(w, httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/v1/integrations", nil))
+	var got struct {
+		Data []IntegrationResponse `json:"data"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || w.Code != http.StatusOK || len(got.Data) != 2 {
+		t.Fatalf("list = %d %v, %d connectors", w.Code, err, len(got.Data))
+	}
+	if got.Data[0].Undelivered != nil || got.Data[1].Undelivered == nil || got.Data[1].Undelivered.Count != 7 {
+		t.Errorf("undelivered: %+v and %+v", got.Data[0].Undelivered, got.Data[1].Undelivered)
 	}
 }

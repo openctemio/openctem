@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/select'
 import {
   SettingsBlock,
+  SettingsField,
   SettingsFieldGrid,
   SettingsSection,
   SettingsSwitchRow,
@@ -246,26 +247,28 @@ export function VulnMatchingSettingsForm({
           onChange={(v) => setForm((s) => ({ ...s, internet_facing_only: v }))}
         />
         <SettingsBlock>
-          <div className="space-y-1.5">
-            <Label htmlFor="vm-muted">{t('settings.vulnMatching.muted', 'Muted products')}</Label>
-            <TagInput
-              id="vm-muted"
-              value={form.muted_products}
-              onChange={(tags) => setForm((s) => ({ ...s, muted_products: tags }))}
-              placeholder={t(
-                'settings.vulnMatching.mutedPlaceholder',
-                'Product name, e.g. OpenSSH'
-              )}
-              maxTags={MAX_MUTED_PRODUCTS}
-            />
-            <p className="text-xs text-muted-foreground">
-              {t(
-                'settings.vulnMatching.mutedHint',
-                'Never opened as findings, for products you patch another way. At most {max}.',
-                { max: MAX_MUTED_PRODUCTS }
-              )}
-            </p>
-          </div>
+          <SettingsField
+            id="vm-muted"
+            label={t('settings.vulnMatching.muted', 'Muted products')}
+            hint={t(
+              'settings.vulnMatching.mutedHint',
+              'Never opened as findings, for products you patch another way. At most {max}.',
+              { max: MAX_MUTED_PRODUCTS }
+            )}
+          >
+            {({ id }) => (
+              <TagInput
+                id={id}
+                value={form.muted_products}
+                onChange={(tags) => setForm((s) => ({ ...s, muted_products: tags }))}
+                placeholder={t(
+                  'settings.vulnMatching.mutedPlaceholder',
+                  'Product name, e.g. OpenSSH'
+                )}
+                maxTags={MAX_MUTED_PRODUCTS}
+              />
+            )}
+          </SettingsField>
         </SettingsBlock>
       </SettingsSection>
 

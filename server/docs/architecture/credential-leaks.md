@@ -17,11 +17,65 @@ protected; import, dedup and lifecycle are in the API document.
 | `secret_fingerprint` | HMAC-SHA256 (first 128 bits, hex) under the organization's fingerprint key | yes |
 | `secret_fingerprint_version` | `2`: the per-organization recipe | yes |
 | `secret_value_enc`, `secret_enc_scheme` | the value, AES-256-GCM under `APP_ENCRYPTION_KEY`, **only when the organization keeps values** | never (only the audited reveal) |
+| `secret_fingerprints_seen` | fingerprints of every secret reported for this leak, at most 100: tells a new password from a repeated one when the leak is closed | never |
+| `extra_<name>` | extra fields of an import that are known to carry no secret (`pkg/domain/credential/extra.go`) | yes |
+| `extra_sealed_fields` | names of the other extra fields | yes |
+| `extra_enc`, `extra_enc_scheme` | their values, one AES-256-GCM ciphertext, **only when the organization keeps values** | never |
 | `credential_type` | password, api_key, ... | yes |
 
 The plaintext is never stored, logged or returned by a list or detail read.
 `POST /api/v1/credentials/{id}/reveal` decrypts it for a holder of
 `findings:credentials:reveal` and writes an audit event first.
+
+Rows imported before extra fields were sealed may hold them in clear
+(`extra_pass`). Every read masks such a field unless it is one of the known
+harmless ones; the stored rows are not changed.
+
+## Who sees leaked accounts
+
+| Permission | Owner, Administrator | Member, Viewer | What it opens |
+|---|---|---|---|
+| `findings:credentials:read` | yes | no | which accounts leaked, where and when |
+| `findings:credentials:write` | yes | no | import, close, reopen |
+| `findings:credentials:reveal` | yes | no | one stored value at a time |
+
+Any role an organization makes itself can hold them. No check looks at the name
+of a role; owners and administrators pass every permission check.
+
+A leaked account is also an exposure. The exposure register
+(`/api/v1/exposures`, `/api/v1/attack-surface/exposures`) follows the same
+permissions (`internal/app/exposure/leaked_accounts.go`):
+
+- without `read` the kind is left out of lists, counts, searches and the
+  by-asset view, and an id answers 404;
+- without `write` it cannot be added, changed or deleted there (403; one item of
+  a bulk ingest is refused with its reason).
+
+The kind (`credential_leaked`) is wider than imported accounts. It also holds
+keys and passwords that detection rules find on the organization's own web pages,
+and secrets found in code. A person without `read` does not see those rows in
+the register either: a missing row does not mean that it was fixed. Secrets
+found in code are still listed as findings.
+
+Where a text is read by people whose permissions are not known, the account is
+not named: messages to channels and the audit entries of the register say
+"Leaked credential" and link to it, and the attack surface change feed leaves
+the kind out.
+
+## Showing one value
+
+`POST /api/v1/credentials/{id}/reveal` shows the secret, or one hidden extra
+field (`{"field": "..."}`, a name from `hidden_fields`). In order: permission,
+recent sign-in, tenant and data scope, limit, decryption, audit entry, answer
+with `Cache-Control: no-store`. Without an audit log or a limit nothing is
+shown (503). An API key cannot show a value.
+
+One person shows at most 20 values in 10 minutes, counted in Redis over all
+servers (in the process when Redis is not reachable). After that the answer is
+429, one audit entry is written and the administrators get one message.
+
+The page keeps a shown value only in the field that shows it. It hides after 30
+seconds, when the window or tab is left, and when another value is opened.
 
 ## Per-organization fingerprint
 
@@ -67,7 +121,10 @@ back the install-wide fingerprint computed from each sealed value. No schema
 migration is involved.
 
 `cmd/rekey` (rotation of `APP_ENCRYPTION_KEY`) recomputes the fingerprint
-under the new key in the per-organization recipe.
+under the new key in the per-organization recipe, and re-encrypts the sealed
+value and the sealed extra fields. The list of seen fingerprints is not
+recomputed (only the newest value is stored): after a rotation, a source that
+repeats an older undated password may reopen a closed leak once.
 
 ## Keeping the value: an organization setting
 
@@ -100,16 +157,22 @@ rows encrypts them as they are.
   key): an organization or the platform default can keep no value at all.
 - **A member widening storage**: only owners and administrators change the
   organization setting; only a super admin changes the platform default.
+- **A feed that names its password field freely**: only fields on a fixed list
+  are stored readable, all others are sealed or dropped.
+- **A repeated record that reopens finished work**: only new evidence reopens
+  ([rule](../api/credential-import.md#when-a-closed-leak-comes-back)).
+- **Logs**: the import logs ids, counts and kinds of source, never an account,
+  a secret or the content of a refused row.
 - **Tenant isolation**: the organization comes from the authenticated
   principal, never the request body; every update is pinned to `tenant_id`.
 
 ## The Credentials list
 
 The list (`/credentials`) follows the shared list pattern of the console: one
-line per leak (identifier and credential type, source, username, leak date
+line per leak (identifier and credential type, kind and name of the source, username, leak date
 with a "Recent" mark for the last 30 days, discovery date, status, severity),
 a title row with the count once, Reset, Refresh and Export, and Add filter for
-status, severity and source (several values each, every filter a removable
+status, severity and kind of source, whatever the source is called (several values each, every filter a removable
 chip). "Group by" shows the same leaks grouped by identity; that view reads
 `GET /credentials/identities`, which takes the search and the status only, so
 only those apply there. A row, a phone card and a CSV export never carry the

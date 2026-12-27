@@ -31,6 +31,11 @@ export type ApiCredential = CredentialItem & {
   secret_masked?: string
   /** HMAC of the secret keyed from the platform key: equal = same secret. */
   secret_fingerprint?: string
+  /** The kind of source, apart from its name (`source` is both in one text). */
+  source_type?: string
+  source_name?: string
+  /** Extra fields stored encrypted, shown one at a time. */
+  hidden_fields?: string[]
 }
 
 /**
@@ -40,6 +45,8 @@ export type ApiCredential = CredentialItem & {
  */
 export interface ApiRevealCredentialResponse {
   id: string
+  /** The hidden field shown; absent for the secret itself. */
+  field?: string
   secret_value: string
 }
 export type ApiCredentialListResponse = CredentialListResult

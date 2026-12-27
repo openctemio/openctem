@@ -90,6 +90,15 @@ func (h *BusinessUnitHandler) Get(w http.ResponseWriter, r *http.Request) {
 
 // GetNeverScanned counts, per business unit, the assets no scan reached yet:
 // AssetGroupHandler.GetNeverScanned for units.
+// @Summary      Count assets never scanned per business unit
+// @Description  How many of each business unit's assets no scan reached yet, over the assets the caller may see. It tells a risk score of 0 that a scan found from one nobody looked at.
+// @Tags         Business Units
+// @Produce      json
+// @Success      200  {object}  NeverScannedResponse
+// @Failure      401  {object}  apierror.Error
+// @Failure      500  {object}  apierror.Error
+// @Security     BearerAuth
+// @Router       /business-units/never-scanned [get]
 func (h *BusinessUnitHandler) GetNeverScanned(w http.ResponseWriter, r *http.Request) {
 	counts, err := h.service.NeverScanned(r.Context(), middleware.MustGetTenantID(r.Context()))
 	if err != nil {
