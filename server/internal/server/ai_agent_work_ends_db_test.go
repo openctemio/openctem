@@ -16,6 +16,7 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
@@ -49,6 +50,13 @@ func (r *workRig) mustSweep() {
 	if err := r.sweepAIAgentWork(); err != nil {
 		r.t.Fatal(err)
 	}
+}
+
+// minuteLater lets a minute go by since the work ended: its own request has that
+// long to write the entry about a stop.
+func (r *workRig) minuteLater(work string) {
+	r.t.Helper()
+	r.exec(`UPDATE ai_runs SET completed_at = completed_at - interval '61 seconds' WHERE id = $1`, work)
 }
 
 // wantAudit wants one entry about the end of the work, with its cause.
@@ -203,6 +211,7 @@ func TestAIAgentWork_EveryEndIsInTheAuditLog(t *testing.T) {
 			a, f := r.ready("member"), r.finding()
 			work := r.give1(a, kindCheck, map[string]any{"note": "words for the agent"}, f).WorkID
 			e.end(a, f, work)
+			r.minuteLater(work)
 			r.mustSweep()
 			r.mustSweep()
 			r.wantStopped(work, e.reason)
@@ -248,9 +257,36 @@ func TestAIAgentWork_ARefusedAuditEntryComesLater(t *testing.T) {
 		}
 		r.wantStopped(work, "by_person")
 		allow()
+		r.minuteLater(work)
 		r.mustSweep()
 		r.mustSweep()
 		r.wantAudit(work, "by_person")
+	})
+
+	t.Run("of an administrator who stops it", func(t *testing.T) {
+		work := r.give1(a, kindCheck, nil, r.finding()).WorkID
+		allow := r.refuse("audit_logs", `NEW.resource_id = '`+work+`'`)
+		if code, out := r.call(r.tokenA, http.MethodPost, aiAgentStopPath+work+"/cancel", nil); code != http.StatusOK {
+			t.Fatalf("stop: %d %.200s", code, out)
+		}
+		allow()
+		r.minuteLater(work)
+		r.mustSweep()
+		r.wantAudit(work, "by_person")
+		if n := r.count(`SELECT count(*) FROM audit_logs WHERE resource_id = $1 AND actor_id = $2`, work, r.userA.String()); n != 1 {
+			t.Error("the entry does not say who stopped it")
+		}
+	})
+
+	t.Run("of a tick taken away", func(t *testing.T) {
+		b := r.ready("member")
+		work := r.give1(b, kindCheck, nil, r.finding()).WorkID
+		r.agree(b)
+		r.minuteLater(work)
+		r.mustSweep()
+		if n := r.count(`SELECT count(*) FROM audit_logs WHERE resource_id = $1 AND actor_id = $2`, work, b.id.String()); n != 1 {
+			t.Error("the entry does not say whose choice ended it")
+		}
 	})
 
 	t.Run("of the sweep, with others behind it", func(t *testing.T) {
@@ -278,6 +314,91 @@ func TestAIAgentWork_ARefusedAuditEntryComesLater(t *testing.T) {
 			t.Errorf("%d of 230 entries after the refusal ended", n)
 		}
 	})
+}
+
+// Stopping writes its entry with a connection of its own. Many stops with few
+// connections never wait for each other, and the entry is there once.
+func TestAIAgentWork_ManyStopsWithFewConnections(t *testing.T) {
+	r := newWorkRig(t)
+	a := r.ready("member")
+	most := r.db.Stats().MaxOpenConnections
+	for range 3 {
+		work := r.give1(a, kindCheck, nil, r.finding()).WorkID
+		r.db.SetMaxOpenConns(2)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			var wg sync.WaitGroup
+			for range 5 {
+				wg.Go(func() {
+					if err := r.services.AIAgentWork.Stop(context.Background(), r.tenantA, a.id, shared.MustIDFromString(work), false, mcpoauth.Actor{}); err != nil {
+						t.Errorf("stop: %v", err)
+					}
+				})
+			}
+			wg.Wait()
+		}()
+		select {
+		case <-done:
+			r.db.SetMaxOpenConns(most)
+		case <-time.After(10 * time.Second):
+			r.db.SetMaxOpenConns(most)
+			<-done
+			t.Fatal("five stops wait for each other's connection")
+		}
+		r.wantStopped(work, "by_person")
+		r.wantAudit(work, "by_person")
+		r.minuteLater(work)
+		r.mustSweep()
+		r.wantAudit(work, "by_person")
+	}
+}
+
+// A stop that cannot be stored says so, and the audit log does not claim it.
+func TestAIAgentWork_AStopThatIsNotStored(t *testing.T) {
+	r := newWorkRig(t)
+	a := r.ready("member")
+	work := r.give1(a, kindCheck, nil, r.finding()).WorkID
+	name := "zz_late_" + strings.ReplaceAll(r.uid(), "-", "")
+	r.exec(`CREATE FUNCTION ` + name + `() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused by the test'; END $$`)
+	t.Cleanup(func() { r.exec(`DROP FUNCTION ` + name + `() CASCADE`) })
+	r.exec(`CREATE CONSTRAINT TRIGGER ` + name + ` AFTER UPDATE ON ai_run_handoffs DEFERRABLE INITIALLY DEFERRED
+		FOR EACH ROW WHEN (NEW.run_id = '` + work + `') EXECUTE FUNCTION ` + name + `()`)
+	if err := r.services.AIAgentWork.Stop(context.Background(), r.tenantA, a.id, shared.MustIDFromString(work), false, mcpoauth.Actor{}); err == nil {
+		t.Error("a stop that was not stored is answered as one")
+	}
+	r.wantWaiting(work)
+	if n := r.count(`SELECT count(*) FROM audit_logs WHERE action = 'ai_work.stopped' AND resource_id = $1`, work); n != 0 {
+		t.Errorf("%d entries about a stop that did not happen", n)
+	}
+}
+
+// The sweep leaves a stop alone while its entry is being written.
+func TestAIAgentWork_TheSweepBesideAStop(t *testing.T) {
+	r := newWorkRig(t)
+	a := r.ready("member")
+	work := r.give1(a, kindCheck, nil, r.finding()).WorkID
+	name := "zz_slow_" + strings.ReplaceAll(r.uid(), "-", "")
+	r.exec(`CREATE FUNCTION ` + name + `() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep(2); RETURN NEW; END $$`)
+	t.Cleanup(func() { r.exec(`DROP FUNCTION ` + name + `() CASCADE`) })
+	r.exec(`CREATE TRIGGER ` + name + ` BEFORE INSERT ON audit_logs FOR EACH ROW WHEN (NEW.resource_id = '` + work + `') EXECUTE FUNCTION ` + name + `()`)
+	done := make(chan error, 1)
+	go func() {
+		done <- r.services.AIAgentWork.Stop(context.Background(), r.tenantA, a.id, shared.MustIDFromString(work), false, mcpoauth.Actor{})
+	}()
+	for end := time.Now().Add(10 * time.Second); r.count(`SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event = 'PgSleep'`) == 0; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("no entry is being written")
+		}
+	}
+	r.wantStopped(work, "by_person") // stored before its entry
+	r.mustSweep()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	r.minuteLater(work)
+	r.mustSweep()
+	r.wantAudit(work, "by_person")
 }
 
 // One entry for each giving names the findings, twenty at most.
