@@ -224,7 +224,7 @@ func (h *MCPHandler) auditDetailsLimit(r *http.Request, tenantID string, n *deta
 		Result:       auditdom.ResultSuccess,
 		Severity:     auditdom.SeverityMedium,
 		Message:      "Limit of findings read with details in an hour reached",
-		Metadata:     map[string]any{"limit": h.detailsReads.limit},
+		Metadata:     map[string]any{"findings_per_hour": h.detailsReads.limit},
 	}
 	oauthAuditMetadata(r, event.Metadata)
 	auditapp.RecordOrWarn(r.Context(), h.logger, h.audit, mcpAuditContext(r, tenantID), event)

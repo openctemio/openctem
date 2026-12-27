@@ -278,7 +278,7 @@ func TestGetFinding_TheLimitIsAuditedOnceAnHour(t *testing.T) {
 		}
 	}
 	got := reached()
-	if len(got) != 1 || got[0].ResourceID() != "g1" || got[0].Metadata()["limit"] != 2 || got[0].Result() != auditdom.ResultSuccess {
+	if len(got) != 1 || got[0].ResourceID() != "g1" || got[0].Metadata()["findings_per_hour"] != 2 || got[0].Result() != auditdom.ResultSuccess {
 		t.Fatalf("%d entries: %+v", len(got), got)
 	}
 }

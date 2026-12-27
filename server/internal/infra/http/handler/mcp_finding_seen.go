@@ -40,6 +40,9 @@ const (
 	// is for what the tool adds.
 	maxSetBytes = mcpMaxResultBytes * 3 / 4
 
+	// detailFieldCode is the part of the evidence that is source code.
+	detailFieldCode = "code"
+
 	seenFull    = "full"
 	seenLimited = "limited"
 )
@@ -99,7 +102,7 @@ func (s findingSeen) leftOutNames() []string {
 		switch name {
 		case "advice", "closing_note":
 			name = string(findingdetails.PartDescription)
-		case "request", "response", "output", "package", "code":
+		case "request", "response", "output", "package", detailFieldCode:
 			name = string(findingdetails.PartEvidence)
 		}
 		if !slices.Contains(out, name) {
@@ -178,31 +181,9 @@ func (h *MCPHandler) seeFindings(ctx context.Context, tenantID string, ids []sha
 	if err != nil {
 		return nil, nil, err
 	}
-	out := make(map[shared.ID]findingSeen, len(found))
-	campaigns := map[shared.ID]error{}
-	var open []*vulnerability.Finding // in the order of ids: the limit cuts at the end
-	left := -1                        // how many more may be read in this hour, once it is known
-	for _, id := range ids {
-		f := found[id]
-		if _, done := out[id]; done || f == nil {
-			continue
-		}
-		s := findingSeen{finding: f, refused: h.campaignRefusal(ctx, tenantID, f, campaigns)}
-		if s.refused != nil && !keptBack(s.refused) {
-			return nil, nil, s.refused
-		}
-		if s.refused == nil {
-			s.refusal = h.detailsRefusal(ctx, f)
-			if s.refusal == "" && len(parts) > 0 {
-				if left < 0 {
-					left = h.detailsLeft(ctx)
-				}
-				if len(open) < left {
-					open = append(open, f)
-				}
-			}
-		}
-		out[id] = s
+	out, open, err := h.chooseReadable(ctx, tenantID, ids, found, len(parts) > 0)
+	if err != nil {
+		return nil, nil, err
 	}
 	var details map[shared.ID]findingdetails.Details
 	if len(open) > 0 {
@@ -258,6 +239,37 @@ func (h *MCPHandler) seeFindings(ctx context.Context, tenantID string, ids []sha
 		out[id] = s
 	}
 	return out, later, nil
+}
+
+// chooseReadable are the findings with why something is kept back, and those
+// whose details may be read now, in the order of ids: the limit cuts at the end.
+func (h *MCPHandler) chooseReadable(ctx context.Context, tenantID string, ids []shared.ID, found map[shared.ID]*vulnerability.Finding, details bool) (out map[shared.ID]findingSeen, open []*vulnerability.Finding, err error) {
+	out = make(map[shared.ID]findingSeen, len(found))
+	campaigns := map[shared.ID]error{}
+	left := -1 // how many more may be read in this hour, once it is known
+	for _, id := range ids {
+		f := found[id]
+		if _, done := out[id]; done || f == nil {
+			continue
+		}
+		s := findingSeen{finding: f, refused: h.campaignRefusal(ctx, tenantID, f, campaigns)}
+		if s.refused != nil && !keptBack(s.refused) {
+			return nil, nil, s.refused
+		}
+		if s.refused == nil {
+			s.refusal = h.detailsRefusal(ctx, f)
+			if s.refusal == "" && details {
+				if left < 0 {
+					left = h.detailsLeft(ctx)
+				}
+				if len(open) < left {
+					open = append(open, f)
+				}
+			}
+		}
+		out[id] = s
+	}
+	return out, open, nil
 }
 
 // nothingOf leaves all parts out: for the refusal, the limit, or because they
