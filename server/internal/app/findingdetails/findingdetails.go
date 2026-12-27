@@ -386,8 +386,11 @@ func (b *builder) code(f *vulnerability.Finding) string {
 	if strings.TrimSpace(masked) == "" {
 		return ""
 	}
-	c := aiprompt.CleanStored(masked, f.FilePath())
-	b.suspect("code", c.Suspicious)
+	// Hidden characters go first, then the masks, then the cut: half a number
+	// is not recognized any more.
+	seen, hidden := safetext.CleanForModel(masked)
+	c := aiprompt.CleanStored(clean(codesecret.Mask(seen, f.FilePath())), f.FilePath())
+	b.suspect("code", c.Suspicious || hidden)
 	lines := strings.Split(strings.TrimRight(c.Text, "\n"), "\n")
 	cut := len(lines) > MaxCodeLines
 	if cut {

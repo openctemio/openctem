@@ -105,7 +105,7 @@ func TestCompose_ALoginValueWithoutItsName(t *testing.T) {
 				t.Fatalf("the stored copy has the value: %v, want %v", got, c.kept)
 			}
 			e := compose(finding(t, vulnerability.FindingSourceDAST), evidencedom.ForAI{Items: records(it), Exchanges: 1, Output: output},
-				aipolicy.ClassRestricted, nil)
+				aipolicy.ClassRestricted, nil, false)
 			for _, p := range e.Parts {
 				if strings.Contains(p.Text, c.value) || strings.Contains(p.Text, word) || strings.Contains(p.Text, "hunter%2F2") {
 					t.Errorf("%s keeps the value:\n%s", p.Field, p.Text)
@@ -121,7 +121,7 @@ func TestCompose_ExtractedOfARemovedText(t *testing.T) {
 	it := page("https://a.example.com/login", "welcome abcdefghijk")
 	it.HTTP.Request.Method, it.HTTP.Request.Body = "POST", "passwd=x"
 	it.Extracted = []string{"abcdefghijk"}
-	e := compose(f, evidencedom.ForAI{Items: records(it), Exchanges: 1}, aipolicy.ClassRestricted, nil)
+	e := compose(f, evidencedom.ForAI{Items: records(it), Exchanges: 1}, aipolicy.ClassRestricted, nil, false)
 	if e.text(outField) != "" || e.reason(outField) != ReasonLogin {
 		t.Errorf("sign-in: %+v", e)
 	}
@@ -129,7 +129,7 @@ func TestCompose_ExtractedOfARemovedText(t *testing.T) {
 	it.Extracted = []string{"hunter2"}
 	at, end := 12, 23
 	it.Match = []evidencedom.Match{{Location: "response", Part: "body", Start: &at, End: &end}}
-	e = compose(f, evidencedom.ForAI{Items: records(it), Exchanges: 1}, aipolicy.ClassRestricted, nil)
+	e = compose(f, evidencedom.ForAI{Items: records(it), Exchanges: 1}, aipolicy.ClassRestricted, nil, false)
 	if e.text(outField) != "" || e.reason(outField) != ReasonMatchRemoved {
 		t.Errorf("match removed: %+v", e)
 	}
@@ -147,7 +147,7 @@ func TestCompose_KeepsWhatIsNoLoginValue(t *testing.T) {
 		evidencedom.Header{Name: "Cache-Control", Value: "max-age=3600"})
 	it.Extracted = []string{"nginx/1.18.0"}
 	e := compose(finding(t, vulnerability.FindingSourceDAST), evidencedom.ForAI{Items: records(it), Exchanges: 1,
-		Output: `[check] [high] https://a.example.com/x ["nginx/1.18.0"]`}, aipolicy.ClassRestricted, nil)
+		Output: `[check] [high] https://a.example.com/x ["nginx/1.18.0"]`}, aipolicy.ClassRestricted, nil, false)
 	for _, want := range []string{"WWW Basic on 1 required", "max-age=3600", "WWW-Authenticate: Basic"} {
 		if !strings.Contains(e.text(respField), want) {
 			t.Errorf("the answer lost %q:\n%s", want, e.text(respField))
@@ -199,7 +199,7 @@ func TestCompose_CutWithoutAKnownPlace(t *testing.T) {
 		f := finding(t, vulnerability.FindingSourceDAST)
 		it := page("https://a.example.com/a", "<h1>Admin</h1>")
 		c.change(it)
-		e := compose(f, evidencedom.ForAI{Items: records(it), Exchanges: 1}, aipolicy.ClassRestricted, nil)
+		e := compose(f, evidencedom.ForAI{Items: records(it), Exchanges: 1}, aipolicy.ClassRestricted, nil, false)
 		possible, _ := e.FalsePositivePossible(f, false)
 		if possible != c.possible || !c.possible && e.reason(respField) == "" {
 			t.Errorf("%s: possible %v, %v", name, possible, e.Missing)
@@ -211,7 +211,7 @@ func TestCompose_CutWithoutAKnownPlace(t *testing.T) {
 
 	// Equal long pages are still equal: the hash is of the whole text.
 	it := page("https://a.example.com/a", long)
-	if e := compose(finding(t, vulnerability.FindingSourceDAST), evidencedom.ForAI{Items: records(it), Exchanges: 1}, aipolicy.ClassRestricted, nil); e.GroupKey == "" {
+	if e := compose(finding(t, vulnerability.FindingSourceDAST), evidencedom.ForAI{Items: records(it), Exchanges: 1}, aipolicy.ClassRestricted, nil, false); e.GroupKey == "" {
 		t.Error("no hash")
 	}
 
@@ -230,7 +230,7 @@ func TestCompose_CutWithoutAKnownPlace(t *testing.T) {
 		if err := f.SetClassification("CVE-2024-0001", nil, "", nil, nil); err != nil {
 			t.Fatal(err)
 		}
-		e := compose(f, c.rec, aipolicy.ClassRestricted, nil)
+		e := compose(f, c.rec, aipolicy.ClassRestricted, nil, false)
 		if possible, _ := e.FalsePositivePossible(f, false); possible != c.possible {
 			t.Errorf("%s: possible %v, %v", name, possible, e.Missing)
 		}

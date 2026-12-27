@@ -371,3 +371,27 @@ func TestRead_LongCode(t *testing.T) {
 		t.Fatalf("%d characters, %+v", len(d.all()), d.LeftOut)
 	}
 }
+
+// A telephone number or an address across a cut would lose what a pattern
+// needs, so both go before it.
+func TestRead_PersonalDataAcrossACut(t *testing.T) {
+	const personal = " 0912 345 678 jane+tag@example.com "
+	for size := 1900; size < 5050; size += 5 {
+		if size == 2100 { // no cut lies between the one of the output and the others
+			size = 4500
+		}
+		text := strings.Repeat("a b ", size/4) + "x"[:size%2] + personal + strings.Repeat("c d ", 2000)
+		web, code := finding(t, vulnerability.FindingSourceDAST), finding(t, vulnerability.FindingSourceSAST)
+		code.SetSnippet(text)
+		rec := exchange(text)
+		rec.Output = text
+		for _, f := range []*vulnerability.Finding{web, code} {
+			all := read(t, f, rec, PartEvidence).all()
+			for _, half := range []string{"0912", "345", "678", "jane", "+tag"} {
+				if strings.Contains(all, half) {
+					t.Fatalf("%s, %d bytes before: %q is there", f.Source(), size, half)
+				}
+			}
+		}
+	}
+}

@@ -44,6 +44,21 @@ type composer struct {
 	bodies *bodyCache
 	// short: a fact was cut.
 	short bool
+	// personal: e-mail addresses and telephone numbers are masked before a cut,
+	// because half of one is not recognized any more.
+	personal bool
+}
+
+// cut is cutText of a text that may go.
+func (c *composer) cut(t cleaned, room int, tail bool) (string, bool) {
+	if c.personal {
+		at, end := &t.at, &t.end
+		if t.at < 0 {
+			at, end = nil, nil
+		}
+		t.text = safetext.MaskPersonalMoving(t.text, at, end)
+	}
+	return cutText(t, room, tail)
 }
 
 // apply makes the edits in a text of the finding.
@@ -52,8 +67,8 @@ func (c *composer) apply(s string, edits []edit, at, end int) cleaned {
 }
 
 // compose builds the evidence of one finding from its records.
-func compose(f *vulnerability.Finding, rec evidencedom.ForAI, ceiling aipolicy.Class, hosts []string) Evidence {
-	c := &composer{ceiling: ceiling, finding: f, recorded: f.LastSeenAt(), bodies: &bodyCache{kept: map[[2]string]bodyRead{}}}
+func compose(f *vulnerability.Finding, rec evidencedom.ForAI, ceiling aipolicy.Class, hosts []string, personal bool) Evidence {
+	c := &composer{personal: personal, ceiling: ceiling, finding: f, recorded: f.LastSeenAt(), bodies: &bodyCache{kept: map[[2]string]bodyRead{}}}
 	c.hidden = hiddenValues(rec, c.bodies)
 	c.values = c.hidden.finder()
 	c.packageFacts(f, rec.Package)
@@ -107,7 +122,7 @@ func (c *composer) seen(s string) string {
 // line is one short fact without login data.
 func (c *composer) line(s string, limit int) string {
 	s = strings.Join(strings.Fields(c.seen(s)), " ")
-	out, cut := cutText(c.apply(s, append(textEdits(s), urlEdits(s, 0, 0)...), -1, -1), limit, false)
+	out, cut := c.cut(c.apply(s, append(textEdits(s), urlEdits(s, 0, 0)...), -1, -1), limit, false)
 	c.short = c.short || cut
 	return strings.ReplaceAll(out, "\n", " ")
 }
@@ -148,7 +163,7 @@ func (c *composer) packageFacts(f *vulnerability.Finding, p *evidencedom.Package
 			b.WriteString("\nDependency: through " + c.line(strings.Join(d.Path, " > "), 250))
 		}
 	}
-	text, cut := cutText(cleaned{text: b.String(), at: -1, end: -1}, maxPackage, false)
+	text, cut := c.cut(cleaned{text: b.String(), at: -1, end: -1}, maxPackage, false)
 	cut = cut || c.short
 	if cut { // the version that counts may be behind it
 		c.miss(field, ReasonCut)
@@ -302,7 +317,7 @@ func (c *composer) head(first string, headers []evidencedom.Header) (out head, o
 		if !changing[name] {
 			out.stable = append(out.stable, h.Name+": "+value)
 		}
-		short, cut := cutText(cleaned{text: value, at: -1, end: -1}, maxHeaderValue, false)
+		short, cut := c.cut(cleaned{text: value, at: -1, end: -1}, maxHeaderValue, false)
 		out.cut = out.cut || cut
 		out.lines = append(out.lines, h.Name+": "+strings.ReplaceAll(short, "\n", " "))
 	}
@@ -376,7 +391,7 @@ func (c *composer) message(field aipolicy.Field, first string, headers []evidenc
 		b.WriteString("\n" + l)
 	}
 	if body.text != "" {
-		text, short := cutText(body, m.limit-b.Len()-2, false)
+		text, short := c.cut(body, m.limit-b.Len()-2, false)
 		b.WriteString("\n\n" + text)
 		cut = cut || short || strings.Contains(body.text, storeCut)
 	}
@@ -509,8 +524,8 @@ func (c *composer) output(f *vulnerability.Finding, rec evidencedom.ForAI, excha
 	if head != "" && body.text != "" {
 		head += "\n\n"
 	}
-	head, headCut := cutText(cleaned{text: head, at: -1, end: -1}, maxOutput/2, false)
-	text, cut := cutText(body, maxOutput-len(head), true)
+	head, headCut := c.cut(cleaned{text: head, at: -1, end: -1}, maxOutput/2, false)
+	text, cut := c.cut(body, maxOutput-len(head), true)
 	if head+text == "" {
 		return
 	}

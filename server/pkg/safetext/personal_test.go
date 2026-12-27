@@ -1,6 +1,9 @@
 package safetext
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestMaskPersonal(t *testing.T) {
 	cases := map[string]string{
@@ -40,5 +43,15 @@ func TestMaskPersonal_LeavesOtherNumbers(t *testing.T) {
 		if got := MaskPersonal(s); got != s {
 			t.Errorf("%q became %q", s, got)
 		}
+	}
+}
+
+func TestMaskPersonalMoving(t *testing.T) {
+	s := "jane.doe@example.com, 0912 345 678: the matched place"
+	at := strings.Index(s, "matched")
+	end, inside := at+len("matched"), strings.Index(s, "345")
+	got := MaskPersonalMoving(s, &at, &end, &inside, nil)
+	if got != MaskPersonal(s) || got[at:end] != "matched" || got[inside:inside+3] != NumberMask {
+		t.Errorf("%q %d %d %d", got, at, end, inside)
 	}
 }

@@ -45,14 +45,19 @@ const (
 // MaskPersonal masks the personal data a pattern can recognize in s: the
 // local part of e-mail addresses, and phone, identity and card numbers. A
 // second pass changes nothing.
-func MaskPersonal(s string) string {
-	s = MaskEmails(s)
+func MaskPersonal(s string) string { return MaskPersonalMoving(s) }
+
+// MaskPersonalMoving is MaskPersonal for a text that byte offsets point into,
+// as MaskEmailsMoving is.
+func MaskPersonalMoving(s string, offsets ...*int) string {
+	s = MaskEmailsMoving(s, offsets...)
 	spans := numberSpans(s)
 	if len(spans) == 0 {
 		return s
 	}
 	var b strings.Builder
 	prev := 0
+	var masked [][2]int
 	for _, sp := range spans {
 		if sp[0] < prev {
 			continue // inside the number before it
@@ -60,8 +65,14 @@ func MaskPersonal(s string) string {
 		b.WriteString(s[prev:sp[0]])
 		b.WriteString(NumberMask)
 		prev = sp[1]
+		masked = append(masked, sp)
 	}
 	b.WriteString(s[prev:])
+	for _, o := range offsets {
+		if o != nil {
+			*o = movedOffset(*o, masked, len(NumberMask))
+		}
+	}
 	return b.String()
 }
 
