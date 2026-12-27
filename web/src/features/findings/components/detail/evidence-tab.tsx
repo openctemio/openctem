@@ -54,10 +54,7 @@ import {
   FlaggedAttachmentRow,
   isMalwareFlagged,
 } from '@/features/pentest/components/flagged-attachment'
-import {
-  UploadedPictures,
-  isInlinePicture,
-} from '@/features/pentest/components/uploaded-pictures'
+import { UploadedPictures, isInlinePicture } from '@/features/pentest/components/uploaded-pictures'
 import { useTranslation } from '@/context/i18n-provider'
 import { formatDate as localeFormatDate } from '@/lib/app-locale'
 import { formatBytes } from '@/lib/format-metric'
