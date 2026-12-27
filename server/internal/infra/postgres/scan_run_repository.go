@@ -1312,7 +1312,7 @@ func (r *ScanRunRepository) ListByScanID(ctx context.Context, scanID shared.ID, 
 	if offset < 0 {
 		offset = 0
 	}
-	query := r.selectQuery() + fmt.Sprintf(" WHERE scan_id = $1 AND parent_run_id IS NULL ORDER BY created_at DESC LIMIT %d OFFSET %d", perPage, offset)
+	query := r.selectQuery() + fmt.Sprintf(" WHERE scan_id = $1 AND parent_run_id IS NULL ORDER BY created_at DESC, id DESC LIMIT %d OFFSET %d", perPage, offset)
 
 	rows, err := r.db.QueryContext(ctx, query, scanID.String())
 	if err != nil {

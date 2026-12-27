@@ -413,7 +413,7 @@ func (r *CommandRepository) List(ctx context.Context, filter command.Filter, pag
 
 	// Apply pagination
 	offset := (page.Page - 1) * page.PerPage
-	baseQuery += fmt.Sprintf(" ORDER BY created_at DESC LIMIT %d OFFSET %d", page.PerPage, offset)
+	baseQuery += fmt.Sprintf(" ORDER BY created_at DESC, id DESC LIMIT %d OFFSET %d", page.PerPage, offset)
 
 	rows, err := r.db.QueryContext(ctx, baseQuery, args...)
 	if err != nil {
@@ -1358,7 +1358,7 @@ func (r *CommandRepository) ListPlatformJobsByTenant(ctx context.Context, tenant
 
 	// Apply pagination
 	offset := (page.Page - 1) * page.PerPage
-	baseQuery += fmt.Sprintf(" ORDER BY created_at DESC LIMIT %d OFFSET %d", page.PerPage, offset)
+	baseQuery += fmt.Sprintf(" ORDER BY created_at DESC, id DESC LIMIT %d OFFSET %d", page.PerPage, offset)
 
 	rows, err := r.db.QueryContext(ctx, baseQuery, tenantID.String())
 	if err != nil {
@@ -1417,7 +1417,7 @@ func (r *CommandRepository) ListPlatformJobsAdmin(ctx context.Context, sensorID,
 
 	// Apply pagination
 	offset := (page.Page - 1) * page.PerPage
-	baseQuery += fmt.Sprintf(" ORDER BY created_at DESC LIMIT %d OFFSET %d", page.PerPage, offset)
+	baseQuery += fmt.Sprintf(" ORDER BY created_at DESC, id DESC LIMIT %d OFFSET %d", page.PerPage, offset)
 
 	rows, err := r.db.QueryContext(ctx, baseQuery, args...)
 	if err != nil {

@@ -224,7 +224,7 @@ func (r *FindingActivityRepository) ListByFinding(
 	}
 
 	// Always order by created_at DESC (newest first)
-	baseQuery += " ORDER BY fa.created_at DESC"
+	baseQuery += " ORDER BY fa.created_at DESC, fa.id DESC"
 
 	// Security: Enforce maximum limit to prevent DoS
 	limit := page.Limit()
@@ -305,7 +305,7 @@ func (r *FindingActivityRepository) ListByTenant(
 	}
 
 	// Always order by created_at DESC (newest first)
-	baseQuery += " ORDER BY fa.created_at DESC"
+	baseQuery += " ORDER BY fa.created_at DESC, fa.id DESC"
 
 	// Security: Enforce maximum limit to prevent DoS
 	limit := page.Limit()
