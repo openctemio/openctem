@@ -190,6 +190,11 @@
   --dur-fast: 120ms;
   --dur: 200ms;
   --ease: cubic-bezier(0.2, 0, 0, 1);
+  /* A surface that arrives (quick start, soft landing) and one that leaves. */
+  --ease-enter: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  /* A sheet or panel that slides, both ways. */
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
 
   /* State washes and edges, mixed from the palette (beside --hov above, and
      repeated under .dark so a .dark subtree mixes its own colours): the
@@ -587,7 +592,7 @@
      sidebar, its gap, the nav rows and the section disclosures so they move as
      one. Decelerating: quick start, soft landing, instead of a constant-speed
      linear slide. */
-  --ease-sidebar: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-sidebar: var(--ease-sheet);
   /* A reaction pill you just added (class: motion-safe:animate-reaction-pop). */
   --animate-reaction-pop: reaction-pop 150ms ease-out;
   @keyframes reaction-pop {
@@ -624,7 +629,7 @@
   /* Role names (UI v2): text-cap 12/16, text-cap-m 12/16 500 (chips, table
      headers, counts), text-code 12/20 (with font-mono: the one mono role),
      text-dense 13/20 (cells, rows, sidebar, breadcrumbs, property values),
-     text-body 14/20, text-card-title 14/20 600, text-section 16/24 600,
+     text-body 14/20, text-read 16/24 (long text), text-card-title 14/20 600, text-section 16/24 600,
      text-dialog 20/28 600, text-page 24/32 600 (20/28 below 768px),
      text-figure 24/32 (20/28), text-figure-lead 32/40 (24/32), text-hero
      48/56, text-wall 56/64. Weights 400/500/600 only. */
@@ -668,6 +673,8 @@
   --text-section: 1rem; /* section and drawer title, 16px */
   --text-section--line-height: 1.5rem;
   --text-section--font-weight: 600;
+  --text-read: 1rem; /* long text a person reads: descriptions, steps, documents, 16px */
+  --text-read--line-height: 1.5rem;
   --text-body: 0.875rem; /* body, values, buttons, 14px */
   --text-body--line-height: 1.25rem;
   --text-meta: 0.75rem; /* labels, metadata, chips, 12px */

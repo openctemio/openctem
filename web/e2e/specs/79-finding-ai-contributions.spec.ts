@@ -75,6 +75,16 @@ async function strayTimes(page: Page) {
   )
 }
 
+/** The words of a comment stand in the typeface of the panel around them. */
+async function otherFonts(page: Page) {
+  return page.locator('[role="dialog"]').evaluate((panel) => {
+    const font = getComputedStyle(panel).fontFamily
+    const bodies = [...panel.querySelectorAll('article .wmde-markdown')]
+    if (bodies.length === 0) return ['no comment text']
+    return bodies.map((b) => getComputedStyle(b).fontFamily).filter((f) => f !== font)
+  })
+}
+
 for (const size of [
   { name: 'desktop', width: 1440, height: 900 },
   { name: 'phone', width: 390, height: 844 },
@@ -150,6 +160,7 @@ for (const size of [
       await shot(page, info, `${size.name}-4-activity`)
       expect.soft(await defects(page, '[role="dialog"]'), 'Activity panel').toEqual([])
       expect.soft(await strayTimes(page)).toEqual([])
+      expect.soft(await otherFonts(page), 'font of the comments').toEqual([])
       // The reaction buttons, as a person with a mouse sees them.
       for (const comment of await panel.getByRole('article').all()) {
         await comment.hover()

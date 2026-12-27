@@ -33,6 +33,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/safetext"
+	"github.com/openctemio/openctem/server/pkg/version"
 )
 
 // WorkflowEventDispatcherInterface defines the interface for dispatching workflow events.
@@ -554,6 +555,8 @@ type TriageResultResponse struct {
 	Look      *LookView `json:"look,omitempty"`
 	// GivenBy is the person whose AI this is.
 	GivenBy *GiverView `json:"given_by,omitempty"`
+	// Settings is what the answer was made with, for readers with ai_triage:read.
+	Settings *aitriagedom.Settings `json:"settings,omitempty"`
 }
 
 // =============================================================================
@@ -901,6 +904,15 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 				s.logger.Error("AI triage: budget service unavailable", "error", err, "result_id", resultID.String())
 				return nil, fail(FailBudgetUnavailable)
 			}
+		}
+
+		// Nothing is sent that nobody could account for later.
+		if err := s.keepSent(ctx, result, aitriagedom.Settings{
+			Product: version.Get().Version, Provider: provider.Name(), Model: provider.Model(),
+			Ceiling: string(useCase.Ceiling), Masked: masker.Policy().Masked(),
+		}); err != nil {
+			s.logger.Error("AI triage: what is sent could not be recorded", "error", err, "result_id", resultID.String())
+			return nil, fail(FailInternal)
 		}
 
 		llmResp, err := complete(system, prompt)
@@ -1488,7 +1500,8 @@ func (s *AITriageService) GetTriageResult(ctx context.Context, tenantID, resultI
 		return nil, err
 	}
 
-	return s.toTriageResultResponse(result), nil
+	out := s.toTriageResultResponse(result)
+	return out, s.nameGivers(ctx, tid, out)
 }
 
 // GetLatestTriageByFinding retrieves the latest triage result for a finding, and
@@ -1526,6 +1539,9 @@ func (s *AITriageService) GetLatestTriageByFinding(ctx context.Context, tenantID
 		switch {
 		case err == nil:
 			out.LastAnswer = s.toTriageResultResponse(last)
+			if err := s.nameGivers(ctx, tid, out.LastAnswer); err != nil {
+				return nil, err
+			}
 		case !errors.Is(err, shared.ErrNotFound):
 			return nil, err
 		}
@@ -1568,7 +1584,7 @@ func (s *AITriageService) ListTriageHistory(ctx context.Context, tenantID, findi
 		responses[i] = s.toTriageResultResponse(r)
 	}
 
-	return responses, total, nil
+	return responses, total, s.nameGivers(ctx, tid, responses...)
 }
 
 // =============================================================================
@@ -1793,6 +1809,7 @@ func (s *AITriageService) toTriageResultResponse(r *aitriagedom.TriageResult) *T
 		SeverityNeedsPerson:     r.SeverityNeedsPerson(),
 		OlderInformation:        olderInformation(r),
 		Answer:                  answerOf(r.Answer()),
+		Settings:                r.Settings(),
 	}
 }
 
