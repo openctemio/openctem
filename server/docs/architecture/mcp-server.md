@@ -85,7 +85,7 @@ which of the older tools are listed; a newer one says it in `mcpTool.Found`.
 | `finding_stats` | `findings:read` | totals by severity/status + KEV/EPSS/SLA rollups, over the findings list's compiled filter |
 | `list_active_cves` | `findings:read` | one row per CVE named on an open finding in scope, riskiest first (the vulnerabilities list read); `catalog_status` (`in catalog` / `not in catalog`), `open_kev_findings` per row and in total |
 | `explain_finding_priority` (`finding_id`) | `findings:read` | priority explanation (KEV/EPSS/reachability) |
-| `list_finding_transitions` (`finding_id`) | `findings:read` | the status moves this connection may make on the finding: allowed or not, how (direct, an approval request), the inputs it needs or the reason codes; `status` and `finding_id` beside it |
+| `list_finding_transitions` (`finding_id`) | `findings:read` | the status moves this connection may make on the finding: allowed or not, how (direct, an approval request), the inputs it needs or the reason codes; `status`, `finding_id` and `pending_request` (a request that waits for its decision; until then no other can be made) beside it |
 | `check_scope` (`target`, `intensity`, `program_id`) | `attack_surface:scope:read` | whether the target may be tested at that intensity: `allowed`, `passive_only` or `refused` with reason codes ([RFC-062 §10b](../rfcs/RFC-062-mcp-authorization.md)) |
 | `get_exposure_chains` | `attack_surface:paths:read` | shortest attack paths to KEV/crown-jewel assets; summary with directly exposed (length 0) and multi-hop counts, `relationship_note` when no asset relationships can build a longer path |
 | `list_remediation_groups` | `findings:read` | solution families, most findings first, paged |
@@ -109,7 +109,7 @@ which of the older tools are listed; a newer one says it in `mcpTool.Found`.
 | `about_connection` | none | the organization's and the person's name, how the connection signed in, whose data it reads ([fields](#what-the-connection-sees)), the server version; no e-mail address, no ids, never another organization |
 | `find_tools` | none | up to five tools for a job, best first, with their arguments and the runner; only tools this connection can run now |
 | `read_with`, `change_with` | those of the named tool | the answer of the named tool |
-| `propose_finding_status` (proposal) | `findings:write` or `findings:request` | a false-positive or accepted-risk request in the person's name, which another person decides ([RFC-062 §10a](../rfcs/RFC-062-mcp-authorization.md)) |
+| `propose_finding_status` (proposal) | `findings:write` or `findings:request` | a false-positive or accepted-risk request in the person's name, which another person decides; `already_so`, without a request, for a finding that already is a false positive ([RFC-062 §10a](../rfcs/RFC-062-mcp-authorization.md)) |
 
 Tools that took `id` take `campaign_id` or `finding_id` like the others; `id`
 is still accepted.

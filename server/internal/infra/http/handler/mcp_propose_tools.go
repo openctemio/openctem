@@ -152,6 +152,9 @@ func (h *MCPHandler) prepareProposeFindingStatus(ctx context.Context, tenantID s
 	if err != nil {
 		return "", nil, err
 	}
+	if a.Status == string(vulnerability.FindingStatusFalsePositive) && f.Status() == vulnerability.FindingStatusFalsePositive {
+		return "", nil, vulnerability.ErrAlreadyFalsePositive // nothing to ask the person for
+	}
 	title := safetext.SingleLine(f.Title(), safetext.MaxTitleRunes)
 	content := a.Justification + "\n\nReason: " + a.ClosureReason
 	if a.ExpiresAt != nil {
@@ -182,6 +185,10 @@ func (h *MCPHandler) toolProposeFindingStatus(ctx context.Context, tenantID stri
 		RequestedVia:  proposalClientName(p.ClientName, p.ClientID),
 		Source:        string(vulnerability.SourceMCP),
 	})
+	if errors.Is(err, vulnerability.ErrAlreadyFalsePositive) {
+		return map[string]any{argStatus: "already_so", aiCheckFindingID: a.FindingID, "finding_status": a.Status,
+			answerNext: "The finding already is a false positive. No request was made."}, nil
+	}
 	if err != nil {
 		// Typed by classifyMCPError: a pending request is a conflict, a
 		// refused move an invalid argument with the reason.
