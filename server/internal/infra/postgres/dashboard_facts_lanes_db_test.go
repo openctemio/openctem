@@ -67,6 +67,36 @@ func TestDashboardRecompute_UnchangedRowsAreNotTouched_DB(t *testing.T) {
 	}
 }
 
+// wrongFigures is, for every column of a figures table outside its key, an
+// expression that gives another value than the stored one.
+func wrongFigures(ctx context.Context, t *testing.T, db *sql.DB, table string) map[string]string {
+	t.Helper()
+	rows, err := db.QueryContext(ctx, `SELECT a.attname, a.attndims > 0 FROM pg_attribute a
+		WHERE a.attrelid = to_regclass($1) AND a.attnum > 0 AND NOT a.attisdropped
+		  AND NOT EXISTS (SELECT 1 FROM pg_constraint c WHERE c.conrelid = a.attrelid AND c.contype = 'p' AND a.attnum = ANY (c.conkey))
+		ORDER BY a.attnum`, table)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	wrong := map[string]string{}
+	for rows.Next() {
+		var column string
+		var list bool
+		if err := rows.Scan(&column, &list); err != nil {
+			t.Fatal(err)
+		}
+		wrong[column] = column + " + 1"
+		if list {
+			wrong[column] = "array_replace(" + column + ", 0, 7)"
+		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return wrong
+}
+
 // A row is written only when it differs, so the comparison has to name every
 // column that holds a figure. The columns come from the database: one that a
 // later migration adds and the comparison forgets keeps its wrong value here.
@@ -81,29 +111,7 @@ func TestDashboardRecompute_RepairsEveryFigureColumn_DB(t *testing.T) {
 			UNION ALL SELECT '00000000-0000-0000-0000-000000000000'::uuid) a`, tenant.String())
 	}
 	for _, table := range []string{"dash_asset_state", "dash_asset_day"} {
-		rows, err := db.QueryContext(ctx, `SELECT a.attname, a.attndims > 0 FROM pg_attribute a
-			WHERE a.attrelid = to_regclass($1) AND a.attnum > 0 AND NOT a.attisdropped
-			  AND NOT EXISTS (SELECT 1 FROM pg_constraint c WHERE c.conrelid = a.attrelid AND c.contype = 'p' AND a.attnum = ANY (c.conkey))
-			ORDER BY a.attnum`, table)
-		if err != nil {
-			t.Fatal(err)
-		}
-		wrong := map[string]string{}
-		for rows.Next() {
-			var column string
-			var list bool
-			if err := rows.Scan(&column, &list); err != nil {
-				t.Fatal(err)
-			}
-			wrong[column] = column + " + 1"
-			if list {
-				wrong[column] = "array_replace(" + column + ", 0, 7)"
-			}
-		}
-		if err := rows.Err(); err != nil {
-			t.Fatal(err)
-		}
-		_ = rows.Close()
+		wrong := wrongFigures(ctx, t, db, table)
 		if len(wrong) < 2 {
 			t.Fatalf("%s: only %d figure columns found, the test measures nothing", table, len(wrong))
 		}
