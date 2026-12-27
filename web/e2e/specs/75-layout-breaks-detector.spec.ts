@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { englishOnlyStrings, findBreaks } from '../helpers/text-breaks'
 import { probeRowMix } from '../helpers/page-anatomy'
+import { settle } from '../helpers/layout-breaks'
 
 /**
  * The layout-break detector (helpers/text-breaks.ts) must catch a labelled
@@ -104,6 +105,25 @@ test.describe('layout-break detector: phone title row', { tag: ['@phone', '@shel
     )
   })
 
+  test('looks at the end of a lead row, not at the info button beside its name', async ({
+    page: p,
+  }) => {
+    const lead = (end: string) => `<!doctype html><html><body><main style="width:358px">
+  <div data-slot="page-lead" style="display:flex;justify-content:space-between;width:358px">
+    <div data-slot="page-lead-start" style="display:flex"><h2 style="margin:0">Overview</h2>
+      <button aria-label="About this page" style="width:36px;height:36px"></button></div>
+    ${end}</div></main></body></html>`
+    await p.setViewportSize({ width: 390, height: 844 })
+    await p.setContent(lead(''))
+    expect((await findBreaks(p)).lopsided).toEqual([])
+    await p.setContent(
+      lead(
+        '<div data-slot="page-lead-end"><button aria-label="Refresh" style="width:36px;height:36px"></button></div>'
+      )
+    )
+    expect((await findBreaks(p)).lopsided.join('\n')).toMatch(/one icon control alone: "Refresh"/)
+  })
+
   test('is quiet for a labelled main action', async ({ page: p }) => {
     await p.setViewportSize({ width: 390, height: 844 })
     await p.setContent(row('<button style="height:36px">Add asset</button>'))
@@ -195,5 +215,44 @@ test.describe('layout-break detector: a link-styled button is text', { tag: ['@s
     await p.setContent(row('link'))
     expect((await findBreaks(p)).mixedRows).toEqual([])
     expect(await probeRowMix(p)).toEqual([])
+  })
+})
+
+/**
+ * The walk measures finished pages only. On a busy machine the network is
+ * quiet before the app has started: main is drawn, without a placeholder; then
+ * come the loading rows, then the rows, and last the columns that fit.
+ */
+test.describe('layout walk: waits for the finished page', { tag: ['@shell'] }, () => {
+  const steps = (rows: string) => `<!doctype html><html><body>
+<main style="width:600px;padding:8px"><h1>Tasks</h1><div id="list"></div></main>
+<script>
+  const list = document.getElementById('list')
+  const table = (head, body) => '<table><thead><tr>' + head + '</tr></thead><tbody>' + body + '</tbody></table>'
+  setTimeout(() => { list.innerHTML = table('<th>Task</th><th>Due</th>', '<tr><td data-slot="skeleton">-</td></tr>') }, 700)
+  ${rows}
+</script></body></html>`
+
+  test('measures after the loading rows and after the last change', async ({ page: p }) => {
+    await p.setContent(
+      steps(`
+  setTimeout(() => { list.innerHTML = table('<th>Task</th><th>Due</th>', '<tr><td>Rotate keys</td></tr>') }, 2500)
+  setTimeout(() => { list.innerHTML = table('<th>Task</th>', '<tr><td>Rotate keys</td></tr>') }, 2800)`)
+    )
+    await settle(p)
+    await expect(p.locator('[data-slot="skeleton"]')).toHaveCount(0, { timeout: 1 })
+    expect(await p.locator('th').allTextContents()).toEqual(['Task'])
+  })
+
+  test('does not wait for a section that loads when it is scrolled to', async ({ page: p }) => {
+    await p.setContent(
+      '<main><h1>Settings</h1><div style="height:3000px"></div><div data-slot="skeleton">-</div></main>'
+    )
+    await settle(p, 12_000)
+  })
+
+  test('fails on a page that never finishes', async ({ page: p }) => {
+    await p.setContent(steps(''))
+    await expect(settle(p, 3_000)).rejects.toThrow(/still loading after 3 s.*skeleton/)
   })
 })

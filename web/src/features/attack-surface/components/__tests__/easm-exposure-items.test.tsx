@@ -9,6 +9,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { I18nProvider } from '@/context/i18n-provider'
 import { SWRConfig } from 'swr'
 import type { ReactNode } from 'react'
 
@@ -173,14 +174,43 @@ describe('EASMExposureItems', () => {
   it('opens the severity dialog from the severity cell only with the permission', async () => {
     wrap(<EASMExposureItems />)
     await screen.findByText('Open port 6379')
-    expect(screen.getAllByRole('button', { name: /Change severity of/ }).length).toBe(2)
+    expect(screen.getAllByRole('button', { name: /change severity of/ }).length).toBe(2)
+  })
+
+  it.each([
+    ['en', 'High, change severity of Open port 6379'],
+    ['vi', 'Cao, đổi mức độ nghiêm trọng của Open port 6379'],
+  ] as const)('names the severity button by the text it shows (%s)', async (locale, name) => {
+    wrap(
+      <I18nProvider locale={locale}>
+        <EASMExposureItems />
+      </I18nProvider>
+    )
+    const button = await screen.findByRole('button', { name })
+    expect(name.startsWith(button.textContent ?? '-')).toBe(true)
+  })
+
+  it('keeps the note of a changed severity out of the severity button', async () => {
+    const list = api.get.getMockImplementation()!
+    api.get.mockImplementation(async (url: string) => {
+      const res = await list(url)
+      for (const row of res.data ?? [])
+        row.severity_override = { reported_severity: 'low', reason: 'Internal only' }
+      return res
+    })
+    wrap(<EASMExposureItems />)
+    const button = await screen.findByRole('button', {
+      name: 'High, change severity of Open port 6379',
+    })
+    expect(button.querySelector('button')).toBeNull()
+    expect(screen.getAllByText(/Changed from Low/).length).toBeGreaterThan(0)
   })
 
   it('shows the severity as text without the permission', async () => {
     perms.severity = false
     wrap(<EASMExposureItems />)
     await screen.findByText('Open port 6379')
-    expect(screen.queryByRole('button', { name: /Change severity of/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /change severity of/i })).toBeNull()
   })
 
   it('fetches nothing without the read permissions', async () => {
