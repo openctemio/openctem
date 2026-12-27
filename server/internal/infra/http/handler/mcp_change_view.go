@@ -151,7 +151,7 @@ var changeActs = []string{
 	"scope.request", "plan.save", "threat.answer",
 	"scan.run", "scan.create", "scan.update", "scan.stop", "scan.delete", "validation.run",
 	"pentest.retest", "pentest.checklist", "pentest.submit", "pentest.attach",
-	"report.create", "report.schedule", "export.create", "agent.work",
+	"report.create", "report.schedule", "export.create", "ai.work",
 }
 
 // changeFieldNames is every value a card can say is set.
@@ -164,7 +164,7 @@ var changeFieldNames = []string{
 
 // changeKinds is every kind of record.
 var changeKinds = []string{
-	"finding", "task", "asset", "scan", "ticket", "request", "retest", "report", "schedule", "file", "plan", "answer", "check", "agent_run", "record",
+	"finding", "task", "asset", "scan", "ticket", "request", "retest", "report", "schedule", "file", "plan", "answer", "check", "ai_run", "record",
 }
 
 // changeCounts is everything a card can count as left out or lost.
@@ -180,7 +180,7 @@ var changeSeverities = []string{"critical", "high", "medium", "low", "info", "no
 var changeFieldTypes = []string{"text", "person", "group", "status", "severity", "date", "tags", "reason", "choice", "number"}
 
 // changeFollows is every consequence a card can name.
-var changeFollows = []string{"checks", "tickets", "automations", "scan", "notifies", "agent_budget"}
+var changeFollows = []string{"checks", "tickets", "automations", "scan", "notifies", "ai_budget"}
 
 // message is what the record of a proposal keeps: the English text and the
 // view. A view that says too little for a person to decide is refused.

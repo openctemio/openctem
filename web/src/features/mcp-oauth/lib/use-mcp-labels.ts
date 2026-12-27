@@ -133,10 +133,7 @@ export function useMcpLabels() {
             'Propose false positives and accepted risks, each decided by another person'
           )
         case MCP_WORK_SCOPE:
-          return t(
-            'mcp.scope.work.title',
-            'Comment, report fixes, file and withdraw your requests'
-          )
+          return t('mcp.scope.work.title', 'Comment, report fixes, file and withdraw your requests')
         case MCP_WRITE_SCOPE:
           return t(
             'mcp.scope.write.title',

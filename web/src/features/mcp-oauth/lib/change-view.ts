@@ -83,7 +83,10 @@ const shape =
     )
   }
 
-const value = shape({}, { value: text, label: text, empty: flag, values: list(text), count: amount })
+const value = shape(
+  {},
+  { value: text, label: text, empty: flag, values: list(text), count: amount }
+)
 const field = shape(
   { name: text, type: text, new: value },
   { old: list(value), old_more: amount, editable: flag, choices: list(value) }
@@ -119,7 +122,7 @@ const view = shape(
 const MAX_RECORDS = 200
 const MAX_EXAMPLES = 10
 const KINDS =
-  'finding task asset scan ticket request retest report schedule file plan answer check agent_run record'.split(
+  'finding task asset scan ticket request retest report schedule file plan answer check ai_run record'.split(
     ' '
   )
 const TYPES = 'text person group status severity date tags reason choice number'.split(' ')
