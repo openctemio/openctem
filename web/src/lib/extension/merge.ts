@@ -58,6 +58,12 @@ export function mergeNavGroups(
   return out
 }
 
+/**
+ * Settings groups that no longer exist, and the group that took their pages:
+ * an extension written for the old name keeps its page and keeps starting.
+ */
+const MOVED_SETTINGS_GROUPS: Readonly<Record<string, string>> = { approvals: 'organization' }
+
 /** Appends extension pages whose grant is on to the named settings groups. */
 export function mergeSettingsGroups(
   groups: SettingsNavGroup[],
@@ -70,7 +76,8 @@ export function mergeSettingsGroups(
   const ids = new Set(out.flatMap((g) => g.items.map((i) => i.id)))
   const urls = new Set(out.flatMap((g) => g.items.map((i) => i.url)))
   for (const { group, item } of rows) {
-    const target = out.find((g) => g.id === group)
+    const id = MOVED_SETTINGS_GROUPS[group] ?? group
+    const target = out.find((g) => g.id === id)
     if (!target) throw new Error(`extension: settings group "${group}" does not exist`)
     if (ids.has(item.id) || urls.has(item.url)) {
       throw new Error(`extension: settings page ${item.id} (${item.url}) already exists`)
