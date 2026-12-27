@@ -1466,6 +1466,7 @@ mcp_oauth_clients.metadata_fetched_at
 mcp_oauth_clients.tenant_id
 mcp_oauth_grants.approved_at
 mcp_oauth_grants.dpop_jkt
+mcp_oauth_grants.finding_details
 mcp_oauth_grants.last_used_at
 mcp_oauth_grants.last_used_ip
 mcp_oauth_grants.revoked_at
@@ -1475,6 +1476,7 @@ mcp_oauth_requests.client_ref
 mcp_oauth_requests.code_expires_at
 mcp_oauth_requests.code_hash
 mcp_oauth_requests.device_code_hash
+mcp_oauth_requests.finding_details
 mcp_oauth_requests.grant_id
 mcp_oauth_requests.granted_scopes
 mcp_oauth_requests.last_polled_at
