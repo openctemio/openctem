@@ -1353,8 +1353,8 @@ func (s *TenantService) SearchMembersWithUserInfo(ctx context.Context, tenantID 
 		filters.Limit = 10 // Default limit
 	}
 	// Cap maximum limit
-	if filters.Limit > 100 {
-		filters.Limit = 100
+	if filters.Limit > tenantdom.MaxMemberSearchLimit {
+		filters.Limit = tenantdom.MaxMemberSearchLimit
 	}
 
 	// Validate search string length - return error instead of silent truncation

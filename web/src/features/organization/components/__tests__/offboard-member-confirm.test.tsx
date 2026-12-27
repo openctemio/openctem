@@ -8,9 +8,10 @@ import type { MemberWithUser } from '../../types/member.types'
 const offboardMember = vi.hoisted(() =>
   vi.fn().mockResolvedValue({ revoked_keys: 1, removed_groups: 0 })
 )
+const state = vi.hoisted(() => ({ members: [] as object[], total: 0, findings: 0 }))
 vi.mock('../../api/use-members', () => ({
   offboardMember,
-  useMembers: () => ({ members: [] }),
+  useMembers: () => ({ members: state.members, total: state.total }),
   useMemberAccessReport: () => ({
     report: {
       membership_id: 'm1',
@@ -25,7 +26,7 @@ vi.mock('../../api/use-members', () => ({
       owned_scans: [],
       owned_report_schedules: [],
       owned_workflows: [],
-      assigned_findings: 0,
+      assigned_findings: state.findings,
       owned_assets: 0,
       owned_tasks: 0,
       owned_campaigns: 0,
@@ -55,5 +56,24 @@ describe('OffboardMemberDialog', () => {
     expect(button).toBeEnabled()
     await user.click(button)
     await waitFor(() => expect(offboardMember).toHaveBeenCalledWith('m1', expect.anything()))
+  })
+
+  it('says so when the new owner may be somebody the list does not hold', () => {
+    state.findings = 3
+    state.members = [{ id: 'm2', user_id: 'u2', name: 'An Le', role: 'member' }]
+    const dialog = () => (
+      <OffboardMemberDialog
+        tenantSlug="acme"
+        member={member as unknown as MemberWithUser}
+        onOpenChange={vi.fn()}
+        onOffboarded={vi.fn()}
+      />
+    )
+    state.total = 1
+    const { rerender } = render(dialog())
+    expect(screen.queryByText(/The lists show the first/)).toBeNull()
+    state.total = 640
+    rerender(dialog())
+    expect(screen.getByText('The lists show the first 1 of 640 members, by name.')).toBeVisible()
   })
 })

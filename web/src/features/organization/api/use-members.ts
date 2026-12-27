@@ -39,7 +39,7 @@ export interface UseMembersOptions {
   includeRoles?: boolean
   /** Search term for name or email (case-insensitive) */
   search?: string
-  /** Max results (server default 100, max 100) */
+  /** Max results (server default 100, max 500) */
   limit?: number
   /** Pagination offset */
   offset?: number

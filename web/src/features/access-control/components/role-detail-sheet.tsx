@@ -168,6 +168,7 @@ export function RoleDetailSheet({
   // for the memberships with this role. Nothing else here needs them.
   const {
     members: memberships,
+    total: membershipsTotal,
     isLoading: isLoadingMemberships,
     error: membershipsError,
     mutate: reloadMemberships,
@@ -284,6 +285,13 @@ export function RoleDetailSheet({
     if (isLoadingMemberships) return t('org.roleDetail.membersLoading', 'Loading members…')
     if (membershipsError) return t('org.roleAddMember.loadFailed', 'Could not load members')
     if (!memberships.some((m) => m.user_id === member.user_id)) {
+      if (membershipsTotal > memberships.length) {
+        return t(
+          'org.roles.changeBeyondLoaded',
+          'Only the first {count} people load here. Change this role on the Members page',
+          { count: memberships.length }
+        )
+      }
       return t('org.roles.changeOnMembersPage', 'Change this role on the Members page')
     }
     return undefined
@@ -782,7 +790,7 @@ export function RoleDetailSheet({
             {/* Below the list: it comes later and must not move the rows. */}
             {membershipsError && !membersError && (
               <ErrorState
-                title={t('org.roleDetail.membersTitle', 'Members')}
+                title={t('org.roles.changeData', 'the data for changing this role')}
                 error={membershipsError}
                 onRetry={() => reloadMemberships()}
               />

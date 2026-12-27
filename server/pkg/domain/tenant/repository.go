@@ -211,6 +211,10 @@ type MemberStats struct {
 	RoleCounts        map[string]int `json:"role_counts"`
 }
 
+// MaxMemberSearchLimit is the most members one search returns: pickers of the
+// whole set, and the people who hold a role.
+const MaxMemberSearchLimit = 500
+
 // MemberSearchFilters defines filters for searching members.
 type MemberSearchFilters struct {
 	Search string // Search by name or email (case-insensitive)

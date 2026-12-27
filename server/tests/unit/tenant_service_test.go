@@ -1397,13 +1397,15 @@ func TestTenantSvc_SearchMembers_CapsMaxLimit(t *testing.T) {
 	existing := seedTenant(repo, "Team", "team-slug")
 	repo.memberSearchResult = &tenant.MemberSearchResult{Members: nil, Total: 0}
 
-	filters := tenant.MemberSearchFilters{
-		Limit: 500, // Should be capped to 100
-	}
-
-	_, err := svc.SearchMembersWithUserInfo(context.Background(), existing.ID().String(), filters)
-	if err != nil {
-		t.Fatalf("expected no error, got %v", err)
+	// The page the members API documents (500) reaches the query as asked.
+	for asked, want := range map[int]int{500: 500, 5000: 500} {
+		_, err := svc.SearchMembersWithUserInfo(context.Background(), existing.ID().String(), tenant.MemberSearchFilters{Limit: asked})
+		if err != nil {
+			t.Fatalf("expected no error, got %v", err)
+		}
+		if got := repo.lastMemberFilters.Limit; got != want {
+			t.Errorf("limit %d reached the query as %d, want %d", asked, got, want)
+		}
 	}
 }
 

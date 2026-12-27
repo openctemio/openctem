@@ -73,7 +73,10 @@ export function OffboardMemberDialog({
   const open = !!member
   const { report, isLoading, mutate: reloadReport } = useMemberAccessReport(member?.id)
   // New owners come from the active members only (never a deactivated person).
-  const { members } = useMembers(open ? tenantSlug : undefined, { status: 'active', limit: 500 })
+  const { members, total } = useMembers(open ? tenantSlug : undefined, {
+    status: 'active',
+    limit: 500,
+  })
   const [draft, setDraft] = useState<OffboardPlanDraft>({})
   const [submitting, setSubmitting] = useState(false)
   const [serverMissing, setServerMissing] = useState<OffboardCategory[]>([])
@@ -190,6 +193,15 @@ export function OffboardMemberDialog({
                   </div>
                 )
               })}
+              {total > members.length && members.length > 0 && (
+                <p className="text-xs text-muted-foreground">
+                  {t(
+                    'org.lifecycle.firstMembersOnly',
+                    'The lists show the first {count} of {total} members, by name.',
+                    { count: members.length, total }
+                  )}
+                </p>
+              )}
             </div>
           )}
 

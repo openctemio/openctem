@@ -8,10 +8,12 @@ import (
 
 	_ "github.com/lib/pq"
 
+	tenantapp "github.com/openctemio/openctem/server/internal/app/tenant"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/pkg/domain/role"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
+	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 // TestMemberSearch_ServerSidePagingAndFilters backs the settings Members page,
@@ -147,9 +149,11 @@ func TestMemberSearch_RoleHoldersBeyondTheDefaultPage(t *testing.T) {
 	}
 
 	repo := postgres.NewTenantRepository(&postgres.DB{DB: db})
+	// Through the service, which has its own limit on top of the query's.
+	svc := tenantapp.NewTenantService(repo, logger.NewNop())
 	holders := func(limit int) *tenant.MemberSearchResult {
 		t.Helper()
-		r, err := repo.SearchMembersWithUserInfo(ctx, tenantID, tenant.MemberSearchFilters{Role: "admin", Limit: limit})
+		r, err := svc.SearchMembersWithUserInfo(ctx, tenantID.String(), tenant.MemberSearchFilters{Role: "admin", Limit: limit})
 		if err != nil {
 			t.Fatal(err)
 		}

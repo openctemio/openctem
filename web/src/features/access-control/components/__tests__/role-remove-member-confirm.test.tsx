@@ -179,6 +179,20 @@ describe('Role detail: remove a member', () => {
     )
   })
 
+  it('a person beyond the people that load is told so', async () => {
+    memberships.current = {
+      members: [{ id: 'mem9', user_id: 'u9' }],
+      total: 501,
+      isLoading: false,
+      mutate: vi.fn(),
+    }
+    await openAdmin()
+    await userEvent.click(actions())
+    expect(await screen.findByRole('menuitem', { name: /Change to Member/ })).toHaveTextContent(
+      'Only the first 1 people load here. Change this role on the Members page'
+    )
+  })
+
   it('members of the role that did not load are not shown as nobody', async () => {
     roleMembers.error = new Error('no answer yet')
     await openAdmin()
