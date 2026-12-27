@@ -44,6 +44,7 @@ cat > "$t/bin/node" <<'S'
 #!/usr/bin/env bash
 case "$1 $2" in
   scripts/check-copy.mjs*) w=copy ;;
+  'e2e/ci/select.mjs check') w=e2e-tags ;;
   *) w=i18n ;;
 esac
 case " $FAIL " in *" $w "*) exit 1 ;; esac
@@ -111,6 +112,15 @@ git -C "$t/main" add -A
 git -C "$t/main" commit -q -m "many files"
 stub make lint
 run fail "api lint fails in a change with thousands of files" "lint"
+
+# The area tags of the browser tests are checked when a file under web/e2e changed.
+run ok   "no change under web/e2e: the e2e tags are not checked" "e2e-tags"
+mkdir -p "$t/main/web/e2e/specs"
+printf "test('a', () => {})\n" > "$t/main/web/e2e/specs/01-a.spec.ts"
+git -C "$t/main" add -A
+git -C "$t/main" commit -q -m "a browser test"
+run fail "e2e tag check fails" "e2e-tags"
+run ok   "e2e tag check passes" ""
 
 # web-tree-tests.sh finds a test that reads the tree by what it does, whatever
 # its name and folder, and leaves the others to CI.

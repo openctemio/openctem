@@ -323,7 +323,7 @@ const coreSettingsNav: SettingsNavGroup[] = [
         // needs a recent sign-in). Nothing goes to an AI provider until it is on.
         id: 'ai',
         title: 'AI settings',
-        description: 'Whether findings may be sent to an AI provider for triage.',
+        description: 'What may be sent to an AI provider.',
         url: '/settings/ai',
         icon: Sparkles,
         permission: Permission.TeamUpdate,
@@ -355,6 +355,11 @@ const coreSettingsNav: SettingsNavGroup[] = [
             id: 'ai-agents',
             title: 'AI agents',
             keywords: ['service account', 'owner', 'attest', 'pause', 'preset', 'triage'],
+          },
+          {
+            id: 'ai-assistant',
+            title: 'Assistant',
+            keywords: ['ask', 'question', 'chat', 'help', 'conversation'],
           },
           {
             id: 'ai-masking',

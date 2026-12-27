@@ -189,6 +189,14 @@
   --shadow-overlay: 0 8px 24px rgb(10 22 40 / 0.12), 0 1px 2px rgb(10 22 40 / 0.08);
   --dur-fast: 120ms;
   --dur: 200ms;
+  /* Popups leave faster than they come: menus and what opens like one, dialogs
+     (in: --dur), side panels, sheets (out: --dur). */
+  --dur-menu: 150ms;
+  --dur-menu-out: 100ms;
+  --dur-out: 140ms;
+  --dur-panel: 280ms;
+  --dur-panel-out: 180ms;
+  --dur-sheet: 320ms;
   --ease: cubic-bezier(0.2, 0, 0, 1);
   /* A surface that arrives (quick start, soft landing) and one that leaves. */
   --ease-enter: cubic-bezier(0.16, 1, 0.3, 1);
@@ -629,7 +637,8 @@
   /* Role names (UI v2): text-cap 12/16, text-cap-m 12/16 500 (chips, table
      headers, counts), text-code 12/20 (with font-mono: the one mono role),
      text-dense 13/20 (cells, rows, sidebar, breadcrumbs, property values),
-     text-body 14/20, text-read 16/24 (long text), text-card-title 14/20 600, text-section 16/24 600,
+     text-body 14/20, text-read 16/24 (long text, a page's lead, an info panel),
+     text-card-title 14/20 600, text-section 16/24 600,
      text-dialog 20/28 600, text-page 24/32 600 (20/28 below 768px),
      text-figure 24/32 (20/28), text-figure-lead 32/40 (24/32), text-hero
      48/56, text-wall 56/64. Weights 400/500/600 only. */

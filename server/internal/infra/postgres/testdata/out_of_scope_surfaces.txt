@@ -39,9 +39,11 @@ internal/infra/postgres/asset_liveness_repository.go:recordLivenessHistory	close
 internal/infra/postgres/asset_merge_exposures.go:listMergedExposures	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/asset_merge_exposures.go:mergeExposureInto	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/asset_merge_exposures.go:rekeyMergedExposure	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/asset_merge_findings.go:keepOwnFirstDay	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/asset_merge_findings.go:listMergedFindings	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/asset_merge_findings.go:mergeFindingInto	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/asset_merge_findings.go:rekeyMergedFinding	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/asset_merge_findings.go:tellHold	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/asset_repository.go:AssetRepository.GetAggregateStats	pending: work queues, scores and asset counts
 # Pending, not seen by the scan: AssetRepository.selectQuery reads the flag as a column, but its count of open findings still includes those of out-of-scope assets.
 internal/infra/postgres/asset_risk_queue_repository.go:AssetRiskQueueRepository.RefreshRollups	pending: work queues, scores and asset counts
@@ -375,7 +377,7 @@ internal/infra/postgres/rule_suggestion_decisions.go:RuleSuggestionRepository.Pr
 internal/infra/postgres/rule_suggestion_findings.go:RuleSuggestionRepository.OpenFindingCount	pending: work queues, scores and asset counts
 internal/infra/postgres/rule_suggestion_pipelines.go:RuleSuggestionRepository.OpenFindingsByAsset	pending: work queues, scores and asset counts
 internal/infra/postgres/rule_suggestion_pipelines.go:RuleSuggestionRepository.RepositoryOpenCounts	pending: work queues, scores and asset counts
-internal/infra/postgres/scope_coverage_repository.go:ScopeCoverageRepository.exclusionMatches	the scope effects and previews themselves
+internal/infra/postgres/scope_coverage_repository.go:ScopeCoverageRepository.countMatches	the scope effects and previews themselves
 internal/infra/postgres/scope_effects_repository.go:ScopeEffectsRepository.CloseOutOfScope	the scope effects and previews themselves
 internal/infra/postgres/scope_effects_repository.go:noteKeptOpenOutOfScope	the scope effects and previews themselves
 internal/infra/postgres/scope_flags_repository.go:countScopeFlagFindings	the scope effects and previews themselves

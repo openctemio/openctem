@@ -17,6 +17,7 @@
   "queryFields.assets.discovery_technique": "Kỹ thuật đã phát hiện ra",
   "queryFields.assets.domain": "Tên miền, vd. domain=example.com",
   "queryFields.assets.environment": "Production, staging, development…",
+  "queryFields.assets.excluded_by": "Tài sản bị các mục loại trừ đã nêu đưa ra ngoài phạm vi, theo id của mục loại trừ",
   "queryFields.assets.expires": "Thời điểm chứng chỉ hoặc tên miền hết hạn",
   "queryFields.assets.exposure": "Public, restricted, private…",
   "queryFields.assets.finding_count": "Số phát hiện đang mở, vd. finding_count>0",

@@ -667,6 +667,9 @@ type ScopeExclusionResponse struct {
 	// Approval: who can approve it while it waits. Set in the answer to a
 	// change of this one exclusion, not in the list.
 	Approval *ExclusionApprovalResponse `json:"approval,omitempty"`
+	// CoveredBy is the exclusion in effect that makes this one redundant
+	// (list with include=overview or covered=true).
+	CoveredBy *ExclusionCoverResponse `json:"covered_by,omitempty"`
 }
 
 // CreateTargetResponseWithWarnings wraps a target response with overlap warnings.
@@ -937,6 +940,8 @@ func writeScopeEntryError(w http.ResponseWriter, err error) bool {
 		status = http.StatusForbidden
 	case errors.Is(err, shared.ErrConflict):
 		status = http.StatusConflict
+	case errors.Is(err, shared.ErrQueryTimeout):
+		status = http.StatusServiceUnavailable
 	}
 	apierror.New(status, apierror.Code(de.Code), de.Message).WriteJSON(w)
 	return true
@@ -1394,7 +1399,7 @@ func (h *ScopeHandler) DeactivateTarget(w http.ResponseWriter, r *http.Request) 
 
 // ListExclusions handles GET /api/v1/scope/exclusions
 // @Summary      List scope exclusions
-// @Description  Get a paginated list of scope exclusions for the current tenant
+// @Description  Get a paginated list of scope exclusions for the current tenant. With include=overview, overview says how many end within 30 days and how many another exclusion in effect makes redundant (the same reason, everything it names, for at least as long), and each such row names it in covered_by.
 // @Tags         Scope
 // @Accept       json
 // @Produce      json
@@ -1402,7 +1407,11 @@ func (h *ScopeHandler) DeactivateTarget(w http.ResponseWriter, r *http.Request) 
 // @Param        statuses     query     string  false  "Filter by statuses (comma-separated)"
 // @Param        is_approved  query     bool    false  "Filter by approval status"
 // @Param        search       query     string  false  "Search by pattern"
-// @Param        include      query     string  false  "status_counts: also count every exclusion per status (status_counts), whatever the filters"
+// @Param        include      query     string  false  "status_counts: also count every exclusion per status (status_counts), whatever the filters; overview: also overview and covered_by"
+// @Param        kinds        query     string  false  "Filter by reason (comma-separated): do_not_scan, not_ours, retired"
+// @Param        ends_within_days  query  int   false  "Only what has not ended and ends within so many days (1 to 366)"
+// @Param        covered      query     bool    false  "true: only what another exclusion in effect makes redundant"
+// @Param        sort         query     string  false  "created_at, expires_at or pattern, with - for descending (default -created_at); one without an end date comes last"
 // @Param        page         query     int     false  "Page number" default(1)
 // @Param        per_page     query     int     false  "Items per page" default(20)
 // @Success      200  {object}  ScopeExclusionListResponse
@@ -1427,6 +1436,10 @@ func (h *ScopeHandler) ListExclusions(w http.ResponseWriter, r *http.Request) {
 		Search:         query.Get("search"),
 		Page:           paging.Page,
 		PerPage:        paging.PerPage,
+		Kinds:          parseQueryArray(query.Get("kinds")),
+		EndsWithinDays: parseQueryInt(query.Get("ends_within_days"), 0),
+		CoveredOnly:    query.Get("covered") == queryParamTrue,
+		Sort:           query.Get("sort"),
 	}
 
 	result, err := h.service.ListExclusions(r.Context(), input)
@@ -1465,6 +1478,12 @@ func (h *ScopeHandler) ListExclusions(w http.ResponseWriter, r *http.Request) {
 		}
 		response.StatusCounts = statusCountsJSON(counts)
 	}
+	if input.CoveredOnly || wantsInclude(r, "overview") {
+		if err := h.addExclusionOverview(r, &response); err != nil {
+			h.handleServiceError(w, "Scope exclusion", err)
+			return
+		}
+	}
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(response)
@@ -1481,6 +1500,7 @@ func (h *ScopeHandler) ListExclusions(w http.ResponseWriter, r *http.Request) {
 // @Failure      400   {object}  apierror.Error
 // @Failure      409   {object}  apierror.Error
 // @Failure      500   {object}  apierror.Error
+// @Failure      503   {object}  apierror.Error  "SCOPE_EXCLUSION_MATCH_TIMEOUT: counting the matching assets ran out of time; nothing was saved"
 // @Security     BearerAuth
 // @Router       /scope/exclusions [post]
 func (h *ScopeHandler) CreateExclusion(w http.ResponseWriter, r *http.Request) {
@@ -1564,6 +1584,7 @@ func (h *ScopeHandler) GetExclusion(w http.ResponseWriter, r *http.Request) {
 // @Failure      500   {object}  apierror.Error
 // @Security     BearerAuth
 // @Failure      403  {object}  apierror.Error "Strict: takes an exclusion in effect out of effect or shortens it without the approval permission, or by its requester"
+// @Failure      503   {object}  apierror.Error  "SCOPE_EXCLUSION_MATCH_TIMEOUT: counting the matching assets ran out of time; nothing was saved"
 // @Router       /scope/exclusions/{id} [put]
 func (h *ScopeHandler) UpdateExclusion(w http.ResponseWriter, r *http.Request) {
 	exclusionID := chi.URLParam(r, "id")
