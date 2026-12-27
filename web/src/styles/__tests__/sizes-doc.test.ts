@@ -136,7 +136,7 @@ describe('the Sizes section of the UI style contract', () => {
 
   it('"Type roles" matches theme.css, phone column included', () => {
     const rows = table('Type roles')
-    expect(rows.length).toBe(13)
+    expect(rows.length).toBe(14)
     for (const [label, classCell, sizeLine, weight, phoneSizeLine] of rows) {
       const role = code(classCell)[0].replace(/^text-/, '')
       const size = (scope: Record<string, string>) =>
