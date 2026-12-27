@@ -962,6 +962,9 @@ type Principal struct {
 	// user holds a full-data role right now. False otherwise: the request
 	// reads only what the user's scope rows allow.
 	FullData bool
+	// RunsAtOnce: a write the organization lets run at once does not ask the
+	// user first. False: it asks.
+	RunsAtOnce bool
 }
 
 // ErrInvalidToken is every access-token failure (unknown, expired, revoked,
@@ -1048,6 +1051,7 @@ func (s *Service) AuthenticateAccessToken(ctx context.Context, raw, ip string, d
 		HeldAll:     all,
 		Held:        held,
 		FullData:    fullData,
+		RunsAtOnce:  !grant.AsksFirst(),
 	}, nil
 }
 

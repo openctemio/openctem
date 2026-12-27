@@ -13,6 +13,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { Switch } from '@/components/ui/switch'
 import { useTranslation } from '@/context/i18n-provider'
 import { PAGE_TITLE_ID } from '@/features/shared/components/page-header'
 import { SettingsSaveBar } from '@/features/shared/components/settings-save-bar'
@@ -70,6 +71,45 @@ function useGroupText() {
           name: t('mcp.acts.group.pentestDraft', 'Pentest drafts'),
           hint: t('mcp.acts.group.pentestDraft.hint', 'Another member confirms each one'),
         }
+      case 'assign':
+        return {
+          name: t('mcp.acts.group.assign', 'Assign findings'),
+          hint: t('mcp.acts.group.assign.hint', 'To a person or a group'),
+        }
+      case 'status':
+        return {
+          name: t('mcp.acts.group.status', 'Change status and severity'),
+          hint: t('mcp.acts.group.status.hint', 'Can start checks and update tickets'),
+        }
+      case 'tasks':
+        return {
+          name: t('mcp.acts.group.tasks', 'Remediation tasks'),
+          hint: t('mcp.acts.group.tasks.hint', 'Create, change and close'),
+        }
+      case 'pentest_result':
+        return {
+          name: t('mcp.acts.group.pentestResult', 'Pentest results'),
+          hint: t('mcp.acts.group.pentestResult.hint', 'Findings, retests and campaigns'),
+        }
+      case 'assets':
+        return {
+          name: t('mcp.acts.group.assets', 'Change assets'),
+          hint: t('mcp.acts.group.assets.hint', 'Add, edit and import'),
+        }
+      case 'scans':
+        return {
+          name: t('mcp.acts.group.scans', 'Start scans'),
+          hint: t('mcp.acts.group.scans.hint', 'Sends traffic to your systems'),
+        }
+      case 'bulk':
+        return { name: t('mcp.acts.group.bulk', 'Change many at once') }
+      case 'export':
+        return {
+          name: t('mcp.acts.group.export', 'Send data out'),
+          hint: t('mcp.acts.group.export.hint', 'Reports, exports and tickets'),
+        }
+      case 'delete':
+        return { name: t('mcp.acts.group.delete', 'Delete') }
       default:
         return { name: group.replaceAll('_', ' ') }
     }
@@ -143,22 +183,40 @@ export function AIActsForm({ acts, canEdit }: { acts: AIActs; canEdit: boolean }
                 <p className="text-body font-medium">{name}</p>
                 {hint && <p className="text-muted-foreground text-cap">{hint}</p>}
               </div>
-              <Select
-                value={sets[g.group] ?? g.by_mode[mode]}
-                onValueChange={(v) => choose(g, v as ActWay)}
-                disabled={!canEdit || saving}
-              >
-                <SelectTrigger className="w-full sm:w-44" aria-label={name}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {g.allowed.map((w) => (
-                    <SelectItem key={w} value={w}>
-                      {wayText[w]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              {g.reads || g.allowed.includes('run') ? (
+                <Select
+                  value={sets[g.group] ?? g.by_mode[mode]}
+                  onValueChange={(v) => choose(g, v as ActWay)}
+                  disabled={!canEdit || saving}
+                >
+                  <SelectTrigger className="w-full sm:w-44" aria-label={name}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {g.allowed.map((w) => (
+                      <SelectItem key={w} value={w}>
+                        {wayText[w]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                // No setting switches the question off: only whether AI may
+                // do it at all is left to choose.
+                <label className="flex min-h-9 items-center justify-between gap-3 sm:justify-end">
+                  <span className="text-body">
+                    {(sets[g.group] ?? g.by_mode[mode]) === 'never'
+                      ? wayText.never
+                      : t('mcp.acts.way.alwaysAsk', 'Always asks')}
+                  </span>
+                  <Switch
+                    aria-label={name}
+                    checked={(sets[g.group] ?? g.by_mode[mode]) !== 'never'}
+                    disabled={!canEdit || saving}
+                    onCheckedChange={(on) => choose(g, on ? 'ask' : 'never')}
+                  />
+                </label>
+              )}
             </li>
           )
         })}

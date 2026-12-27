@@ -83,6 +83,10 @@ func registerMCPConnectionRoutes(router Router, h *handler.MCPConnectionsHandler
 		r.GET("/", h.ListMine)
 		r.DELETE("/{id}", h.RevokeMine)
 		r.POST("/{id}/scoped", h.ScopeMine)
+		r.POST("/{id}/ask-first", h.AskFirstMine)
+		// Allowing it not to ask is part of what approving the connection
+		// allows, and asks for the same re-authentication.
+		r.DELETE("/{id}/ask-first", h.AskNoMoreMine, requireStepUpSensitive())
 	}, tenantMiddlewares...)
 	router.Group("/api/v1/mcp-access/connections", func(r Router) {
 		r.GET("/", h.ListAll, middleware.RequireAdmin())

@@ -323,7 +323,7 @@ approve and stay behind `any_client`.
 
 | Who | Where | API |
 |---|---|---|
-| Everyone | Settings, Your membership, Connected applications (`/settings/me/connected-apps`) | `GET /api/v1/mcp-access/my-connections`, `DELETE /api/v1/mcp-access/my-connections/{id}` |
+| Everyone | Settings, Your membership, Connected applications (`/settings/me/connected-apps`) | `GET /api/v1/mcp-access/my-connections`, `DELETE /api/v1/mcp-access/my-connections/{id}`, `POST` and `DELETE /api/v1/mcp-access/my-connections/{id}/ask-first` |
 | Owners and administrators | Settings, AI assistants (MCP) (`/settings/mcp`), tabs Applications, Connections and Policy: approved publishers, waiting requests, registered applications, every connection of the organization with the person, and the policy | `GET /api/v1/mcp-access/connections`, `DELETE /api/v1/mcp-access/connections/{id}` (`RequireAdmin`) |
 | Platform administrators | Console, System, AI applications (`/admin/system/ai-applications`): every client with active connections and organization counts (no tenant data); block or unblock (ops_admin+, audited `mcp_client.blocked` / `mcp_client.unblocked`) | `GET /api/v1/admin/mcp-clients` (`page`, `per_page`, `q`, `blocked`), `POST /api/v1/admin/mcp-clients/{id}/block`, `…/unblock` |
 
@@ -382,7 +382,7 @@ connection may do and never adds a right.
 | The organization's choice | `settings.mcp.acts_mode` (`normal`, `ask_all`, `read_only`) and `settings.mcp.acts` (one group set differently); read for each request. A value this version does not know counts as not possible |
 | Settings API | `GET`/`PUT /api/v1/mcp-access/acts`: administrators, `settings:read`/`settings:write`, a recent sign-in to change, audited |
 | Web | Settings, "When AI has to ask" (`/settings/ai/actions`) |
-| Connections | without `mcp:work` a connection goes on asking for every write tool |
+| Connections | its person decides for each one whether it asks before a comment (and before it withdraws a request): the switch "Ask before each comment" on Connected applications, stored in `mcp_oauth_grants.ask_first`. Until they decide, one with `mcp:work` does not ask and one without goes on asking. Switching the question off needs the same recent sign-in as approving a connection; an application connected again keeps only the choice to ask. Audited as `mcp_grant.ask_first_changed` |
 | Always asks | a reported fix, on a page that shows what follows it and refuses when the findings changed since; a comment the client of a pentest campaign will read; a request the same application did not file |
 | Limit | 100 changes an hour and 500 a day for each application and person, counted in Redis; when they cannot be counted nothing is changed |
 | Afterwards | history and audit name the person and the application; the person gets one notice (`mcp.acted`) with the counts of what was done in quick succession |

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 
 import { EntryBanner } from '@/components/entry'
@@ -98,6 +98,7 @@ function useFollowText() {
 export function FixSummary({ fix }: { fix: DescribedFix }) {
   const { t } = useTranslation()
   const follow = useFollowText()
+  const noteId = useId()
   const [rows, setRows] = useState<ShownFinding[] | null>(null)
   const [asked, setAsked] = useState(0)
   const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle')
@@ -120,21 +121,13 @@ export function FixSummary({ fix }: { fix: DescribedFix }) {
 
   return (
     <div className="space-y-4" data-slot="mcp-confirm-summary">
-      <p className="text-sm break-words">
-        {t(
-          'mcp.confirm.fix.lead',
-          '{count, plural, one {Say that # finding is fixed} other {Say that # findings are fixed}}',
-          { count }
-        )}
-      </p>
       <ul
-        className="flex flex-wrap gap-2"
+        className="flex flex-wrap gap-x-6 gap-y-2"
         aria-label={t('mcp.confirm.fix.severities', 'Severities')}
       >
         {fix.severities.map((s) => (
           <li key={s.severity} className="flex items-center gap-1.5 text-sm tabular-nums">
-            <SeverityBadge severity={s.severity} />
-            {s.count}
+            {s.count} <SeverityBadge severity={s.severity} />
           </li>
         ))}
       </ul>
@@ -172,13 +165,17 @@ export function FixSummary({ fix }: { fix: DescribedFix }) {
           </p>
         )}
       </div>
-      <pre
-        className="bg-surface-sunken text-dense max-h-60 overflow-auto rounded-md p-3 break-words whitespace-pre-wrap"
-        translate="no"
-        aria-label={t('serverText.mcp.text_label', 'Text')}
-      >
-        {toDisplayBlock(fix.content, 60000)}
-      </pre>
+      <section aria-labelledby={noteId} className="space-y-1">
+        <h2 id={noteId} className="text-muted-foreground text-cap">
+          {t('mcp.confirm.fix.note', 'Note')}
+        </h2>
+        <pre
+          className="bg-surface-sunken text-dense max-h-60 overflow-auto rounded-md p-3 break-words whitespace-pre-wrap"
+          translate="no"
+        >
+          {toDisplayBlock(fix.content, 60000)}
+        </pre>
+      </section>
       {follows.length > 0 && (
         <div className="space-y-1 text-sm" data-slot="mcp-confirm-follows">
           <p>{t('mcp.confirm.fix.then', 'After you confirm:')}</p>

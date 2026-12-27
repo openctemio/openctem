@@ -19,7 +19,6 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/redis"
 	"github.com/openctemio/openctem/server/pkg/brand"
 	"github.com/openctemio/openctem/server/pkg/domain/aiact"
-	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -76,9 +75,9 @@ func (h *MCPHandler) actWay(ctx context.Context, tenantID string, tool *mcpTool,
 	if way != aiact.WayRun || args == nil {
 		return way, nil
 	}
-	// A connection its person allowed before acts could run at once goes on
-	// asking where it asked, until they allow the new access.
-	if p := middleware.GetMCPPrincipal(ctx); tool.Write && (p == nil || !slices.Contains(p.Scopes, mcpoauth.ScopeWork)) {
+	// The person decides for each connection whether it asks, and one they
+	// allowed before acts could run at once asks until they do.
+	if p := middleware.GetMCPPrincipal(ctx); tool.Write && (p == nil || !p.RunsAtOnce) {
 		return aiact.WayAsk, nil
 	}
 	if tool.asks != nil {

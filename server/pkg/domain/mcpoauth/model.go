@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -150,6 +151,19 @@ type Grant struct {
 	FullData bool
 	// Flow is how the grant was obtained (FlowCode or FlowDevice).
 	Flow Flow
+	// AskFirst is what the person decided about being asked before each
+	// comment; nil when they did not decide.
+	AskFirst *bool
+}
+
+// AsksFirst reports whether the application asks its person before a write
+// the organization would let it do at once. Until the person decides, only a
+// grant they allowed to work for them (ScopeWork) does not ask.
+func (g *Grant) AsksFirst() bool {
+	if g.AskFirst != nil {
+		return *g.AskFirst
+	}
+	return !slices.Contains(g.Scopes, ScopeWork)
 }
 
 // AccessTTL is the life of an access token of the grant: shorter when the
@@ -308,6 +322,10 @@ type Repository interface {
 	// SetGrantScoped turns a live grant that may read all organization
 	// data back into a scoped one and reports whether a grant changed.
 	SetGrantScoped(ctx context.Context, tenantID, grantID shared.ID) (bool, error)
+	// SetGrantAskFirst stores what the person of a live grant decided about
+	// being asked and reports whether that changed something. Another
+	// person's grant is left alone.
+	SetGrantAskFirst(ctx context.Context, tenantID, userID, grantID shared.ID, ask bool, now time.Time) (bool, error)
 	// TouchGrant records the last use of a grant.
 	TouchGrant(ctx context.Context, tenantID, grantID shared.ID, ip string, now time.Time) error
 }

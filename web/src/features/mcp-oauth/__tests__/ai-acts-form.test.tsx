@@ -59,7 +59,7 @@ describe('When AI has to ask', () => {
     expect(screen.getByRole('combobox', { name: 'Comment' })).toHaveTextContent('Asks first')
     expect(screen.getByRole('combobox', { name: /Findings/ })).toHaveTextContent('At once')
     // A kind this page has no words for is still there to be set.
-    expect(screen.getByRole('combobox', { name: 'a new kind' })).toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: 'a new kind' })).toBeInTheDocument()
   })
 
   it('cannot be changed by somebody who may only look', () => {

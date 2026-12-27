@@ -132,9 +132,17 @@ export function ConfirmView({ id }: { id: string | null }) {
     <EntryCard>
       <EntryHeader
         className="break-words"
-        title={t('mcp.confirm.title', '{client} wants to make a change', {
-          client: item.client_name,
-        })}
+        title={
+          fix
+            ? t(
+                'mcp.confirm.fix.title',
+                '{count, plural, one {{client} wants to report # finding as fixed} other {{client} wants to report # findings as fixed}}',
+                { client: item.client_name, count: fix.ids.length }
+              )
+            : t('mcp.confirm.title', '{client} wants to make a change', {
+                client: item.client_name,
+              })
+        }
         description={t(
           'mcp.confirm.description',
           'Check exactly what it will do. It acts as you, in {org}.',

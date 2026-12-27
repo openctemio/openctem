@@ -52,11 +52,16 @@ type MCPConnection struct {
 	// Flow is "code" (the application connected through the browser) or
 	// "device" (a terminal signed in with a code).
 	Flow string `json:"flow"`
+	// AsksFirst: the application asks its person before each comment.
+	AsksFirst bool `json:"asks_first"`
 }
 
 // MCPConnectionList is a list of connections.
 type MCPConnectionList struct {
 	Data []MCPConnection `json:"data"`
+	// Comments is what the organization lets AI do with a comment; only
+	// with "run" does asks_first decide. Only in a person's own list.
+	Comments string `json:"comments,omitempty" enums:"run,ask,never"`
 }
 
 func toMCPConnections(list []mcpoauthapp.ConnectionView, withUser bool) MCPConnectionList {
@@ -70,7 +75,7 @@ func toMCPConnections(list []mcpoauthapp.ConnectionView, withUser bool) MCPConne
 			ID: c.ID, ClientName: c.ClientName, ClientID: c.ClientID, ClientKind: string(c.ClientKind),
 			ClientHost: c.ClientHost, UserID: c.UserID, Scopes: scopes, CreatedAt: c.CreatedAt,
 			LastUsedAt: c.LastUsedAt, LastUsedIP: c.LastUsedIP, ExpiresAt: c.ExpiresAt,
-			FullData: c.FullData, Flow: string(c.Flow),
+			FullData: c.FullData, Flow: string(c.Flow), AsksFirst: c.AsksFirst,
 		}
 		if withUser {
 			m.UserName, m.UserEmail = c.UserName, c.UserEmail
@@ -102,7 +107,17 @@ func (h *MCPConnectionsHandler) list(w http.ResponseWriter, r *http.Request, min
 		apierror.InternalServerError("failed to list connections").WriteJSON(w)
 		return
 	}
-	writeJSON(w, http.StatusOK, toMCPConnections(list, !mine))
+	out := toMCPConnections(list, !mine)
+	if mine {
+		way, err := h.svc.CommentWay(r.Context(), tenantID)
+		if err != nil {
+			h.log.Error("read the organization's choice for AI", "error", logger.SanitizeError(err))
+			apierror.InternalServerError("failed to list connections").WriteJSON(w)
+			return
+		}
+		out.Comments = string(way)
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (h *MCPConnectionsHandler) revoke(w http.ResponseWriter, r *http.Request, asAdmin bool) {
@@ -185,6 +200,56 @@ func (h *MCPConnectionsHandler) scope(w http.ResponseWriter, r *http.Request, as
 // @Router       /mcp-access/my-connections/{id}/scoped [post]
 func (h *MCPConnectionsHandler) ScopeMine(w http.ResponseWriter, r *http.Request) {
 	h.scope(w, r, false)
+}
+
+func (h *MCPConnectionsHandler) setAskFirst(w http.ResponseWriter, r *http.Request, ask bool) {
+	tenantID, userID, ok := h.caller(r)
+	if !ok {
+		apierror.Unauthorized("Invalid credentials").WriteJSON(w)
+		return
+	}
+	grantID, err := shared.IDFromString(chi.URLParam(r, "id"))
+	if err != nil {
+		apierror.NotFound("Connection").WriteJSON(w)
+		return
+	}
+	err = h.svc.SetAskFirst(r.Context(), tenantID, grantID, userID, ask, oauthActor(r))
+	switch {
+	case err == nil:
+		w.WriteHeader(http.StatusNoContent)
+	case errors.Is(err, mcpoauth.ErrNotFound):
+		apierror.NotFound("Connection").WriteJSON(w)
+	default:
+		h.log.Error("set ask first of mcp connection", "error", logger.SanitizeError(err))
+		apierror.InternalServerError("failed to change the connection").WriteJSON(w)
+	}
+}
+
+// AskFirstMine serves POST /api/v1/mcp-access/my-connections/{id}/ask-first.
+// @Summary      Let one of my AI applications ask before each comment
+// @Description  From the next call the application asks the caller before it writes a comment or withdraws a request. Someone else's connection is not found. Audited.
+// @Tags         MCP
+// @Security     BearerAuth
+// @Param        id   path  string  true  "Connection id"
+// @Success      204
+// @Failure      404  {object}  apierror.Error
+// @Router       /mcp-access/my-connections/{id}/ask-first [post]
+func (h *MCPConnectionsHandler) AskFirstMine(w http.ResponseWriter, r *http.Request) {
+	h.setAskFirst(w, r, true)
+}
+
+// AskNoMoreMine serves DELETE /api/v1/mcp-access/my-connections/{id}/ask-first.
+// @Summary      Let one of my AI applications comment without asking
+// @Description  From the next call the application writes a comment, and withdraws a request it filed, without asking the caller first, where the organization allows it. What a pentest client reads and a reported fix still ask. Needs a recent sign-in where the organization asks for one. Someone else's connection is not found. Audited.
+// @Tags         MCP
+// @Security     BearerAuth
+// @Param        id   path  string  true  "Connection id"
+// @Success      204
+// @Failure      403  {object}  apierror.Error
+// @Failure      404  {object}  apierror.Error
+// @Router       /mcp-access/my-connections/{id}/ask-first [delete]
+func (h *MCPConnectionsHandler) AskNoMoreMine(w http.ResponseWriter, r *http.Request) {
+	h.setAskFirst(w, r, false)
 }
 
 // ScopeAny serves POST /api/v1/mcp-access/connections/{id}/scoped.
