@@ -23,6 +23,8 @@ import type { UserProfile } from '@/features/account/types/account.types'
 import type { NavPinsResponse } from '@/features/nav-pins/api/use-nav-pins'
 import type { SupportActiveList } from '@/lib/api/generated'
 import { AI_CONFIG_ENDPOINT, transformAIConfig } from '@/features/ai-triage/lib/ai-config'
+import { ASSISTANT_STATUS_URL } from '@/features/assistant/lib/status-key'
+import type { AssistantStatus } from '@/features/assistant/types'
 import type { ApiAIConfigResponse } from '@/features/ai-triage/api/ai-triage-api.types'
 import type { SlaPolicy } from '@/features/sla/api/use-sla-policies-api'
 import type { OwnershipInvitationList } from '@/features/account/api/use-ownership-invitations'
@@ -63,6 +65,8 @@ export interface BootstrapSessionData {
   support_access?: SupportActiveList
   /** The AI setup summary (GET /findings/ai-triage/config). */
   ai_config?: ApiAIConfigResponse
+  /** Whether the assistant can be asked (GET /assistant/status). */
+  assistant?: AssistantStatus
   /** The windows that govern the organization's assets. */
   sla?: BootstrapSla
 }
@@ -175,6 +179,7 @@ export async function seedSessionCache(data: BootstrapSessionData): Promise<void
   if (data.support_access && Array.isArray(data.support_access.data))
     seed(tenantEndpoints.supportAccessActive(), data.support_access)
   if (data.ai_config) seed(AI_CONFIG_ENDPOINT, transformAIConfig(data.ai_config))
+  if (data.assistant) seed(ASSISTANT_STATUS_URL, data.assistant)
   seed(SLA_BOOTSTRAP_KEY, data.sla ?? null)
 
   await Promise.all(writes)

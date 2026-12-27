@@ -102,7 +102,8 @@ AI is optional and off until you turn it on:
 - **A language model you choose** does the thinking: a provider with your own key, or a model you
   run yourself. Secrets are masked before anything is sent.
 - **Your own AI agents**, such as Claude or opencode, can connect to the platform's MCP server.
-  They see only what the person who connects them may see.
+  They see only what the person who connects them may see. Skills that show them how
+  to work with it are built in.
 
 Read more in the [architecture overview](server/docs/architecture/overview.md) and
 [AI analysis](server/docs/architecture/ai-analysis.md).

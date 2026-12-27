@@ -1,6 +1,9 @@
 'use client'
 
-import { useState, useMemo, useEffect } from 'react'
+import { groupRiskScan } from '@/features/shared/lib/risk-scan'
+import { useNeverScanned } from '@/features/shared/api/use-never-scanned'
+import { useZeroRiskText } from '@/features/shared/components/risk-score-badge'
+import { useState, useMemo } from 'react'
 import { ColumnDef } from '@tanstack/react-table'
 import { Main } from '@/components/layout'
 import {
@@ -256,13 +259,14 @@ function ParentUnitSelect({
 
 export default function BusinessUnitsPage() {
   const { t } = useTranslation()
+  const zeroRiskText = useZeroRiskText()
   const criticalityLabel = (level: Criticality) =>
     t(`criticality.${level}`, CRITICALITY_LABELS[level])
   const toleranceLabel = (level: RiskTolerance) =>
     t(`businessContext.tolerance.${level}`, RISK_TOLERANCE_FALLBACK[level])
   const unassigned = t('businessContext.unassigned', 'Unassigned')
   // Fetch from API, fallback to mock data if API returns empty
-  const { data: apiData, error: loadError, isLoading, mutate: refreshList } = useBusinessUnits()
+  const { data: apiData, error: loadError, isLoading, mutate: refreshUnits } = useBusinessUnits()
   const { trigger: createBU } = useCreateBusinessUnit()
   const { trigger: updateBU } = useUpdateBusinessUnit()
   const apiBUs: BusinessUnit[] = useMemo(() => {
@@ -290,10 +294,11 @@ export default function BusinessUnitsPage() {
         }) as unknown as BusinessUnit
     )
   }, [apiData])
-  const [businessUnits, setBusinessUnits] = useState<BusinessUnit[]>([])
-  useEffect(() => {
-    setBusinessUnits(apiBUs)
-  }, [apiBUs])
+  const { rows: businessUnits, refresh: refreshScans } = useNeverScanned('business-units', apiBUs)
+  const refreshList = () => {
+    refreshScans()
+    return refreshUnits()
+  }
   const exportFields: ExportFieldConfig<BusinessUnit>[] = [
     { header: t('businessContext.units.export.name', 'Name'), accessor: (bu) => bu.name },
     {
@@ -601,7 +606,9 @@ export default function BusinessUnitsPage() {
           title={t('businessContext.units.col.risk', 'Risk score')}
         />
       ),
-      cell: ({ row }) => <RiskScoreBadge score={row.original.riskScore} />,
+      cell: ({ row }) => (
+        <RiskScoreBadge score={row.original.riskScore} scan={groupRiskScan(row.original)} />
+      ),
     },
     {
       accessorKey: 'owner',
@@ -1110,6 +1117,13 @@ export default function BusinessUnitsPage() {
                 <DetailStat
                   label={t('businessContext.units.sheet.risk', 'Risk score')}
                   value={viewUnit.riskScore ?? 0}
+                  caption={
+                    viewUnit.riskScore
+                      ? undefined
+                      : zeroRiskText(
+                          groupRiskScan(businessUnits.find((u) => u.id === viewUnit.id) ?? viewUnit)
+                        ).text
+                  }
                   meter={{
                     value: viewUnit.riskScore ?? 0,
                     max: 100,

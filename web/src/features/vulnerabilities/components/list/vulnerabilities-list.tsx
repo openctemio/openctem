@@ -456,50 +456,30 @@ function VulnerabilitiesListBody() {
     cve: t('vulnPage.list.sort.cve', 'CVE id'),
   }
 
-  // `withSelects`: the phone sheet also holds the two toolbar selects (the
-  // findings state and the order), so every filter is in one place there.
   // Under 1024 px the toolbar has no room for both selects on one row: the
-  // order folds out of the toolbar into Add filter (`SORT_FOLD_*`).
-  const sortSection = (
-    <FacetSection
-      title={t('vulnPage.list.sort.label', 'Sort')}
-      selectedCount={sort.key !== 'risk' ? 1 : 0}
-      defaultOpen={false}
-    >
-      {VULN_LIST_SORTS.map((k) => (
-        <FacetOption
-          key={k}
-          label={sortLabel[k]}
-          checked={sort.key === k}
-          onCheckedChange={(on) => patchUrl({ sort: on && k !== 'risk' ? k : null })}
-        />
-      ))}
-    </FacetSection>
+  // order folds out of the toolbar into Add filter (`SORT_FOLD_*`). The phone
+  // sheet gets both selects from the toolbar, which lends them to its top.
+  const sortFold = (
+    <div data-slot="sort-fold" className={SORT_FOLD_PANEL}>
+      <FacetSection
+        title={t('vulnPage.list.sort.label', 'Sort')}
+        selectedCount={sort.key !== 'risk' ? 1 : 0}
+        defaultOpen={false}
+      >
+        {VULN_LIST_SORTS.map((k) => (
+          <FacetOption
+            key={k}
+            label={sortLabel[k]}
+            checked={sort.key === k}
+            onCheckedChange={(on) => patchUrl({ sort: on && k !== 'risk' ? k : null })}
+          />
+        ))}
+      </FacetSection>
+    </div>
   )
-  const facetPanel = (withSelects: boolean) => (
+  const facetPanel = (fold?: React.ReactNode) => (
     <FacetPanel activeCount={filterCount} onClearAll={clearAll}>
-      {withSelects ? (
-        <>
-          <FacetSection
-            title={t('vulnPage.list.state.label', 'Findings')}
-            selectedCount={state !== 'open' ? 1 : 0}
-          >
-            {VULN_LIST_STATES.map((s) => (
-              <FacetOption
-                key={s}
-                label={stateLabel(s)}
-                checked={state === s}
-                onCheckedChange={(on) => patchUrl({ state: on && s !== 'open' ? s : null })}
-              />
-            ))}
-          </FacetSection>
-          {sortSection}
-        </>
-      ) : (
-        <div data-slot="sort-fold" className={SORT_FOLD_PANEL}>
-          {sortSection}
-        </div>
-      )}
+      {fold}
       <FacetToggle
         label={t('vulnPage.list.facet.kev', 'Known exploited')}
         description={t('vulnPage.list.facet.kevHint', 'Exploited in the wild (KEV catalog)')}
@@ -826,7 +806,7 @@ function VulnerabilitiesListBody() {
   // value, so choosing a value moves nothing.
   const toolbarStart = (
     <>
-      <AddFilterPanel>{facetPanel(false)}</AddFilterPanel>
+      <AddFilterPanel>{facetPanel(sortFold)}</AddFilterPanel>
       <FilterSelect<VulnListState>
         label={t('vulnPage.list.state.label', 'Findings')}
         value={state}
@@ -1229,7 +1209,7 @@ function VulnerabilitiesListBody() {
           onOpenChange={setFilterSheetOpen}
           title={t('vulnPage.list.filtersTitle', 'Vulnerability filters')}
         >
-          {facetPanel(true)}
+          {facetPanel()}
         </FilterSheet>
         {actions.dialogs}
         <p className="text-xs text-muted-foreground">

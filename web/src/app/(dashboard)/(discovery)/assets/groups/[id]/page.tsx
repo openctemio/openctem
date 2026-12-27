@@ -1,5 +1,7 @@
 'use client'
 
+import { assetRiskScan, groupRiskScan } from '@/features/shared/lib/risk-scan'
+import { useNeverScanned } from '@/features/shared/api/use-never-scanned'
 import { AssetStatusBadge } from '@/features/asset-lifecycle/components/asset-status-badge'
 import { ClampedText, DESCRIPTION_LINES } from '@/features/shared/components/clamped-text'
 import { SEVERITY_PROGRESS_COLORS } from '@/lib/severity-colors'
@@ -142,11 +144,18 @@ function AssetGroupDetailContent({ params }: PageProps) {
 
   // Data fetching with hooks
   const {
-    data: group,
+    data: loadedGroup,
     isLoading: groupLoading,
     error: groupError,
-    mutate: refreshGroup,
+    mutate: refreshLoadedGroup,
   } = useAssetGroup(id)
+  const loadedRows = useMemo(() => (loadedGroup ? [loadedGroup] : []), [loadedGroup])
+  const scans = useNeverScanned('asset-groups', loadedRows, id)
+  const group = scans.rows[0] ?? null
+  const refreshGroup = () => {
+    refreshLoadedGroup()
+    scans.refresh()
+  }
   useBreadcrumbTitle(group?.name)
   // One page of 100 (the API default is 20). A larger group is said to be
   // partial wherever its rows are counted (see `partialNote`).
@@ -335,7 +344,13 @@ function AssetGroupDetailContent({ params }: PageProps) {
             title={t('assetGroups.detail.col.riskScore', 'Risk score')}
           />
         ),
-        cell: ({ row }) => <RiskScoreBadge score={row.original.riskScore} size="sm" />,
+        cell: ({ row }) => (
+          <RiskScoreBadge
+            score={row.original.riskScore}
+            scan={assetRiskScan(row.original)}
+            size="sm"
+          />
+        ),
       },
       {
         accessorKey: 'findingCount',
@@ -800,7 +815,7 @@ function AssetGroupDetailContent({ params }: PageProps) {
           <MetaLine
             items={[
               <MetaItem key="risk" label={t('assetGroups.detail.stat.riskScore', 'Risk score')}>
-                <RiskScoreBadge score={group.riskScore} />
+                <RiskScoreBadge score={group.riskScore} scan={groupRiskScan(group)} />
               </MetaItem>,
               <MetaItem
                 key="updated"
@@ -928,7 +943,11 @@ function AssetGroupDetailContent({ params }: PageProps) {
                   </CardHeader>
                   <CardContent>
                     <div className="flex items-center gap-4">
-                      <RiskScoreBadge score={group.riskScore} size="lg" />
+                      <RiskScoreBadge
+                        score={group.riskScore}
+                        scan={groupRiskScan(group)}
+                        size="lg"
+                      />
                       <div className="flex-1">
                         <Progress
                           value={group.riskScore}
