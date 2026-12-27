@@ -45,6 +45,9 @@ type mcpFindingCommenter interface {
 	// CommentVisibilityFor checks the requested visibility for the caller
 	// before the person is asked to confirm.
 	CommentVisibilityFor(ctx context.Context, tenantID, findingID, actingUserID string, isAdmin bool, requested string) (bool, vulnerability.CommentVisibility, error)
+	// CommentAudience is who would read a confirmed comment now; without a
+	// finding, the caller no longer sees it.
+	CommentAudience(ctx context.Context, tenantID, findingID, actingUserID string, isAdmin, toClient bool) (*vulnerability.Finding, vulnerability.CommentVisibility, error)
 }
 
 // SetWriteTools enables the write tools: confirmations and the services
@@ -146,9 +149,6 @@ func parseAddCommentArgs(raw json.RawMessage) (addCommentArgs, error) {
 // it is refused, so nobody writes to a client without having asked for it.
 func (h *MCPHandler) commentVisibility(ctx context.Context, tenantID string, a addCommentArgs) (pentestFinding bool, vis vulnerability.CommentVisibility, err error) {
 	pentestFinding, vis, err = h.comments.CommentVisibilityFor(ctx, tenantID, a.FindingID, actingUser(ctx), false, a.Visibility)
-	if errors.Is(err, shared.ErrForbidden) || errors.Is(err, shared.ErrValidation) { //errmap:ok says which audience is allowed, for the model that asked
-		return pentestFinding, "", toolInputError{commentVisibilityRefusal(err)}
-	}
 	if err == nil && vis == vulnerability.CommentVisibilityClient && a.Visibility != string(vulnerability.CommentVisibilityClient) {
 		return pentestFinding, "", toolInputError{"the campaign's client would read this comment; tell the user, and call again with visibility client: the user then confirms it"}
 	}
@@ -212,45 +212,25 @@ func (h *MCPHandler) prepareAddFindingComment(ctx context.Context, tenantID stri
 func (h *MCPHandler) commentChanged(ctx context.Context, tenantID string, shown map[string]any) (*ConfirmationChange, error) {
 	id, _ := shown[summaryParamFindingID].(string)
 	toClient, _ := shown[summaryParamClientVisible].(bool)
-	change := func(reason, now, title string) *ConfirmationChange {
-		return &ConfirmationChange{Count: 1, Follows: []string{}, Findings: []ConfirmationChanged{{ID: id, Title: title, Reason: reason, Now: now}}}
+	was := vulnerability.CommentVisibilityTeam
+	if toClient {
+		was = vulnerability.CommentVisibilityClient
 	}
-	f, err := h.findings.GetFindingWithScope(ctx, tenantID, id, actingUser(ctx), false)
-	if errors.Is(err, shared.ErrNotFound) || errors.Is(err, shared.ErrForbidden) || errors.Is(err, shared.ErrValidation) { //errmap:ok what changed, for the page
-		return change(changeGone, "", ""), nil
-	}
+	f, now, err := h.comments.CommentAudience(ctx, tenantID, id, actingUser(ctx), false, toClient)
 	if err != nil {
 		return nil, err
 	}
-	if err := h.checkFindingAI(ctx, tenantID, f); err != nil {
-		return nil, err
+	c := ConfirmationChanged{ID: id, Reason: changeGone}
+	if f != nil {
+		if err := h.checkFindingAI(ctx, tenantID, f); err != nil {
+			return nil, err
+		}
+		if now == was {
+			return nil, nil //nolint:nilnil // nothing changed
+		}
+		c.Title, c.Reason, c.Now = safetext.SingleLine(f.Title(), maxFixTitleRunes), changeAudience, string(now)
 	}
-	want, requested := vulnerability.CommentVisibilityTeam, ""
-	if toClient {
-		want = vulnerability.CommentVisibilityClient
-		requested = string(want)
-	}
-	title := safetext.SingleLine(f.Title(), maxFixTitleRunes)
-	_, vis, err := h.comments.CommentVisibilityFor(ctx, tenantID, id, actingUser(ctx), false, requested)
-	switch {
-	case errors.Is(err, shared.ErrForbidden) || errors.Is(err, shared.ErrValidation): //errmap:ok what changed, for the page
-		// The person may not write to the client any more.
-		return change(changeAudience, string(vulnerability.CommentVisibilityTeam), title), nil
-	case err != nil:
-		return nil, err
-	case vis != want:
-		return change(changeAudience, string(vis), title), nil
-	}
-	return nil, nil //nolint:nilnil // nothing changed
-}
-
-// commentVisibilityRefusal is the reason an AI client reads when the
-// requested visibility is not allowed.
-func commentVisibilityRefusal(err error) string {
-	if errors.Is(err, shared.ErrForbidden) {
-		return "only the campaign lead or a reviewer can make a comment visible to the client; leave visibility out for a team-only comment"
-	}
-	return "visibility must be team or client, and applies to pentest findings only"
+	return &ConfirmationChange{Count: 1, Findings: []ConfirmationChanged{c}, Follows: []string{}}, nil
 }
 
 func (h *MCPHandler) toolAddFindingComment(ctx context.Context, tenantID string, raw json.RawMessage) (any, error) {

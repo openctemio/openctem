@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -67,6 +68,13 @@ func (f *fakeCommenter) CommentVisibilityFor(_ context.Context, _, _, _ string, 
 		return f.pentest, vulnerability.CommentVisibilityClient, nil
 	}
 	return f.pentest, vulnerability.CommentVisibilityTeam, nil
+}
+
+func (f *fakeCommenter) CommentAudience(_ context.Context, _, _, _ string, _, toClient bool) (*vulnerability.Finding, vulnerability.CommentVisibility, error) {
+	if f.client || (toClient && f.visErr == nil) {
+		return &vulnerability.Finding{}, vulnerability.CommentVisibilityClient, nil
+	}
+	return &vulnerability.Finding{}, vulnerability.CommentVisibilityTeam, nil
 }
 
 func (f *fakeCommenter) AddFindingCommentWithInput(_ context.Context, in finding.AddFindingCommentInput) (*vulnerability.FindingComment, error) {
@@ -272,10 +280,10 @@ func TestAddFindingComment_PentestVisibility(t *testing.T) {
 
 	// A role that may not share with the client (tester): refused before a
 	// confirmation is created.
-	comments.visErr = shared.ErrForbidden
+	comments.visErr = fmt.Errorf("%w: only the campaign lead or a reviewer can make a comment visible to the client", shared.ErrForbidden)
 	before := len(conf.summaries)
 	text, isErr := call(`{"finding_id":"` + wtFinding + `","content":"triage note","visibility":"client"}`)
-	if !isErr || !strings.Contains(text, "only the campaign lead or a reviewer") || len(conf.summaries) != before {
+	if !isErr || !strings.Contains(text, `"code":"forbidden"`) || !strings.Contains(text, "only the campaign lead or a reviewer") || len(conf.summaries) != before {
 		t.Fatalf("tester client comment: %v %s", isErr, text)
 	}
 	// An unknown visibility never reaches the service.

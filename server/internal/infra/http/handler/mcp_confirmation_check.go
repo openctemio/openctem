@@ -56,13 +56,17 @@ func (h *MCPConnectionsHandler) stillAsShown(ctx context.Context, tenantID, user
 	return h.changed(ctx, tenantID.String(), v.Tool, v.SummaryParams)
 }
 
+// errNoLongerAsShown is the answer to an application whose confirmed action
+// was stopped.
+var errNoLongerAsShown = fmt.Errorf("%w: what the user confirmed is no longer true, so nothing was done; read the findings again, and ask again if it still holds", shared.ErrConflict)
+
 // stoppedReason is why the check stopped an action; empty when it could not
 // be made.
 func stoppedReason(err error) string {
 	switch {
 	case errors.As(err, new(mcpRestrictedError)):
 		return mcpoauthapp.StoppedRestricted
-	case errors.Is(err, shared.ErrConflict): //errmap:ok the reason of an audit entry, not an answer
+	case errors.Is(err, errNoLongerAsShown):
 		return mcpoauthapp.StoppedChanged
 	}
 	return ""
@@ -102,5 +106,5 @@ func (h *MCPHandler) stillAsShown(ctx context.Context, p *mcpoauthapp.Principal,
 	if err != nil || c == nil {
 		return err
 	}
-	return fmt.Errorf("%w: what the user confirmed is no longer true, so nothing was done; read the findings again, and ask again if it still holds", shared.ErrConflict)
+	return errNoLongerAsShown
 }
