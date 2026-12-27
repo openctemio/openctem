@@ -2901,6 +2901,11 @@ type SendNotificationInput struct {
 	EventType string
 	URL       string
 	Fields    map[string]string
+	// IdempotencyKey is the same for every sending of one event; empty: none.
+	IdempotencyKey string
+	// FindingID is the finding the message is about, if it is about one. The
+	// caller has checked that the channel may learn of it.
+	FindingID string
 }
 
 // SendNotificationResult represents the result of sending a notification.
@@ -2984,12 +2989,16 @@ func (s *IntegrationService) SendNotification(ctx context.Context, input SendNot
 
 	// Build message
 	msg := notifier.Message{
-		Title:      input.Title,
-		Body:       input.Body,
-		Severity:   input.Severity,
-		URL:        input.URL,
-		Fields:     input.Fields,
-		FooterText: "Sent via " + s.product(),
+		Title:          input.Title,
+		Body:           input.Body,
+		Severity:       input.Severity,
+		URL:            input.URL,
+		Fields:         input.Fields,
+		FooterText:     "Sent via " + s.product(),
+		EventType:      input.EventType,
+		EventVersion:   integrationdom.EventPayloadVersion(integrationdom.EventType(input.EventType)),
+		IdempotencyKey: input.IdempotencyKey,
+		FindingID:      input.FindingID,
 	}
 
 	// Send notification

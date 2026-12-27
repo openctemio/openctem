@@ -712,6 +712,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 			webBase = mcpDiscovery.Endpoints.Issuer
 		}
 		mcpHandler.SetAssetContext(svc.Asset, webBase)
+		mcpHandler.SetWorkReaders(newMCPWorkReaders(svc), webBase)
 	}
 	// OAuth for MCP clients (RFC-062): with an authorization server the MCP
 	// endpoint also accepts its access tokens, and a refused call that
@@ -2792,6 +2793,11 @@ func newInboxHandler(svc *Services, log *logger.Logger) *handler.InboxHandler {
 	if svc.Vulnerability == nil {
 		return nil
 	}
+	return handler.NewInboxHandler(newInboxService(svc), log)
+}
+
+// newInboxService counts the Inbox queues, for the console and my_work alike.
+func newInboxService(svc *Services) *inboxapp.Service {
 	var tasks inboxapp.TaskCounter
 	if svc.RemediationTask != nil {
 		tasks = svc.RemediationTask
@@ -2800,7 +2806,23 @@ func newInboxHandler(svc *Services, log *logger.Logger) *handler.InboxHandler {
 	if svc.ModuleGate != nil {
 		modules = svc.ModuleGate
 	}
-	return handler.NewInboxHandler(inboxapp.NewService(svc.Vulnerability, tasks, modules), log)
+	return inboxapp.NewService(svc.Vulnerability, tasks, modules)
+}
+
+// newMCPWorkReaders are the services behind the parts of a finding and
+// my_work. A service this server does not run stays nil.
+func newMCPWorkReaders(svc *Services) handler.MCPWorkReaders {
+	r := handler.MCPWorkReaders{Approvals: svc.Vulnerability, Inbox: newInboxService(svc)}
+	if svc.Retest != nil {
+		r.Retests = svc.Retest
+	}
+	if svc.JiraSync != nil {
+		r.Tickets = svc.JiraSync
+	}
+	if svc.RemediationTask != nil {
+		r.Tasks = svc.RemediationTask
+	}
+	return r
 }
 
 func newWorkEmailSettingsHandler(svc *Services, log *logger.Logger) *handler.WorkEmailSettingsHandler {

@@ -1,7 +1,7 @@
 package integration
 
 // A run closes a finding only when it repeated, at the same place, the check
-// that found it (sameChecksSQL, ingestreport.PlaceCovered).
+// that found it (sameChecksSQL, ingestreport.RunPlaces).
 
 import (
 	"context"
