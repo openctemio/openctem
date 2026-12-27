@@ -188,6 +188,11 @@ export function PropertyRow({ label, children, top, full, className }: PropertyR
         // wide for the rest of the line goes under the label.
         'max-md:flex max-md:min-h-touch-target max-md:flex-wrap max-md:content-center max-md:items-center max-md:border-b max-md:border-border-subtle',
         top ? 'max-md:py-1.5' : 'max-md:py-0.5 max-md:data-under:py-1.5',
+        // The rule stands between rows: none after the last row of a section,
+        // whose own rule follows, nor at the bottom edge of a card.
+        'max-md:in-[:is(:not([data-slot=property-group]),:last-child)>[data-slot=property-rows]]:last:border-b-0',
+        // A value of several lines at the bottom of a card keeps the card's air.
+        'max-md:in-[[data-slot=property-group]:last-child]:last:data-under:pb-3',
         full && '@2xl/props:col-span-2',
         className
       )}

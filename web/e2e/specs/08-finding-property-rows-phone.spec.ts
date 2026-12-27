@@ -4,7 +4,8 @@ import { test, expect } from '../fixtures/authenticated-page'
 /**
  * Label and value rows on a phone: a value that fits stands at the end of its
  * label's line; one that does not fit on one line stands under its label and
- * reads from the left. Before, a long value wrapped beside its label with a
+ * reads from the left. A rule stands between rows, never after the last one
+ * (the section or the card has its own). Before, a long value wrapped beside its label with a
  * ragged left edge. The rows get their long value here, so the check does not
  * depend on the seed.
  */
@@ -19,6 +20,11 @@ async function rows(page: Page) {
           under: dd.getBoundingClientRect().top >= dt.getBoundingClientRect().bottom - 1,
           align: getComputedStyle(dd).textAlign,
           items: getComputedStyle(dd).alignItems,
+          rule: parseFloat(getComputedStyle(row).borderBottomWidth) > 0,
+          // Nothing of the same list comes after it.
+          last:
+            row === row.parentElement!.lastElementChild &&
+            !row.closest('[data-slot="property-group"]:not(:last-child)'),
           sideways: row.scrollWidth > row.clientWidth + 1,
         }
       })
@@ -35,10 +41,14 @@ test.describe('Property rows on a phone', { tag: ['@findings'] }, () => {
     const row = page.locator('main [data-slot="property-row"]').first()
     await expect(row).toBeVisible({ timeout: 30_000 })
 
+    const fold = page.locator('main [data-slot="property-fold"][aria-expanded="false"]')
+    if (await fold.first().isVisible()) await fold.first().click()
     const before = await rows(page)
+    expect(before.some((r) => r.last)).toBe(true)
     expect(before.some((r) => !r.under)).toBe(true)
     for (const r of before) {
       expect(r.sideways, `${r.label}: sideways`).toBe(false)
+      expect(r.rule, `${r.label}: rule below`).toBe(!r.last)
       expect(r.align, `${r.label}: text`).toBe(r.under ? 'start' : 'end')
       expect(r.items, `${r.label}: lines`).toMatch(r.under ? /start$/ : /end$/)
     }

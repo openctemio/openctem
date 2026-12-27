@@ -566,7 +566,8 @@ reference.
    two columns when it sits under the header on a narrower page. Below
    768 px every row is a 44 px line with the value at its end (a 36 px
    control in it keeps the line at 44 px); a value that does not fit there
-   on one line stands under its label, from the left, and
+   on one line stands under its label, from the left. The rule stands between
+   rows, never after the last one, and
    `PropertyFold` keeps the rows after the first group one tap away. A row
    with an empty value renders nothing.
    Read-only facts inside a panel (a source record, a score table) keep
