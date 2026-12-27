@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -53,7 +54,7 @@ func TestFindingsAsSeen_ASetIsReadAtOnce(t *testing.T) {
 	h, fr, d, ids := seenHandler(t, 20, vulnerability.FindingSourceDAST)
 	missing := shared.NewID()
 	ctx, note := withDetailsNote(connectionCtx(t, mcpoauthapp.DetailsAllowed, allReadScopes))
-	got, err := h.findingsAsSeen(ctx, detailsTenant, append(ids, missing, ids[0]), findingAsk{Parts: allDetails})
+	got, _, err := h.findingsAsSeen(ctx, detailsTenant, append(ids, missing, ids[0]), findingAsk{Parts: allDetails})
 	if err != nil || len(got) != 20 || fr.setReads != 1 || len(d.parts) != 1 {
 		t.Fatalf("%d findings, %d and %d reads: %v", len(got), fr.setReads, len(d.parts), err)
 	}
@@ -83,7 +84,7 @@ func TestFindingsAsSeen_SaysWhatIsHeldBack(t *testing.T) {
 		{"closed kind", mcpoauthapp.DetailsAllowed, vulnerability.FindingSourceRedTeam, "not_shared"},
 	} {
 		h, _, d, ids := seenHandler(t, 2, tc.source)
-		got, err := h.findingsAsSeen(connectionCtx(t, tc.access, allReadScopes), detailsTenant, ids, findingAsk{Parts: append([]string{"history", "comments"}, allDetails...)})
+		got, _, err := h.findingsAsSeen(connectionCtx(t, tc.access, allReadScopes), detailsTenant, ids, findingAsk{Parts: append([]string{"history", "comments"}, allDetails...)})
 		if err != nil || len(got) != 2 || len(d.parts) != 0 {
 			t.Fatalf("%s: %d findings, %d reads: %v", tc.name, len(got), len(d.parts), err)
 		}
@@ -100,7 +101,7 @@ func TestFindingsAsSeen_SaysWhatIsHeldBack(t *testing.T) {
 // Work is also given to people who may not read findings: they get none here.
 func TestFindingsAsSeen_NeedsTheRight(t *testing.T) {
 	h, fr, _, ids := seenHandler(t, 1, vulnerability.FindingSourceDAST)
-	got, err := h.findingsAsSeen(connectionCtx(t, mcpoauthapp.DetailsAllowed, []string{"assets:read"}), detailsTenant, ids, findingAsk{Parts: allDetails})
+	got, _, err := h.findingsAsSeen(connectionCtx(t, mcpoauthapp.DetailsAllowed, []string{"assets:read"}), detailsTenant, ids, findingAsk{Parts: allDetails})
 	if !errors.Is(err, shared.ErrForbidden) || len(got) != 0 || fr.setReads != 0 {
 		t.Fatalf("%v %v, %d reads", got, err, fr.setReads)
 	}
@@ -114,7 +115,7 @@ func TestFindingsAsSeen_TheLimitLeavesTheRestOut(t *testing.T) {
 	for i, set := range [][]shared.ID{ids[:2], ids[2:]} {
 		ctx := connectionCtx(t, mcpoauthapp.DetailsAllowed, allReadScopes)
 		middleware.GetMCPPrincipal(ctx).GrantID = []string{"g1", "g2"}[i]
-		part, err := h.findingsAsSeen(ctx, detailsTenant, set, findingAsk{Parts: allDetails})
+		part, _, err := h.findingsAsSeen(ctx, detailsTenant, set, findingAsk{Parts: allDetails})
 		if err != nil || len(part) != len(set) {
 			t.Fatalf("%d findings: %v", len(part), err)
 		}
@@ -131,7 +132,7 @@ func TestFindingsAsSeen_TheLimitLeavesTheRestOut(t *testing.T) {
 func TestFindingsAsSeen_AFailedReadIsNotSilence(t *testing.T) {
 	h, _, d, ids := seenHandler(t, 2, vulnerability.FindingSourceDAST)
 	d.err = errors.New("away")
-	got, err := h.findingsAsSeen(connectionCtx(t, mcpoauthapp.DetailsAllowed, allReadScopes), detailsTenant, ids, findingAsk{Parts: allDetails})
+	got, _, err := h.findingsAsSeen(connectionCtx(t, mcpoauthapp.DetailsAllowed, allReadScopes), detailsTenant, ids, findingAsk{Parts: allDetails})
 	if s := got[ids[1]]; err != nil || s.Details != seenLimited || s.LeftOut[0].Reason != detailsReasonUnavailable {
 		t.Fatalf("%+v %v", got[ids[1]], err)
 	}
@@ -140,10 +141,10 @@ func TestFindingsAsSeen_AFailedReadIsNotSilence(t *testing.T) {
 func TestFindingsAsSeen_RefusesWhatItDoesNotKnow(t *testing.T) {
 	h, _, _, ids := seenHandler(t, 1, vulnerability.FindingSourceDAST)
 	ctx := connectionCtx(t, mcpoauthapp.DetailsAllowed, allReadScopes)
-	if _, err := h.findingsAsSeen(ctx, detailsTenant, ids, findingAsk{Parts: []string{"attachments"}}); err == nil {
+	if _, _, err := h.findingsAsSeen(ctx, detailsTenant, ids, findingAsk{Parts: []string{"attachments"}}); err == nil {
 		t.Error("an unknown part was not refused")
 	}
-	if _, err := h.findingsAsSeen(ctx, detailsTenant, make([]shared.ID, maxSeenFindings+1), findingAsk{}); err == nil {
+	if _, _, err := h.findingsAsSeen(ctx, detailsTenant, make([]shared.ID, maxSeenFindings+1), findingAsk{}); err == nil {
 		t.Error("too many findings were not refused")
 	}
 }
@@ -160,7 +161,7 @@ func TestFindingsAsSeen_Size(t *testing.T) {
 	}
 	for _, limit := range []int{0, 6000, 3000, 1500, 1} {
 		h.SetFindingDetails(d, 0)
-		got, err := h.findingsAsSeen(connectionCtx(t, mcpoauthapp.DetailsAllowed, allReadScopes), detailsTenant, ids, findingAsk{Parts: allDetails, MaxBytes: limit})
+		got, _, err := h.findingsAsSeen(connectionCtx(t, mcpoauthapp.DetailsAllowed, allReadScopes), detailsTenant, ids, findingAsk{Parts: allDetails, MaxBytes: limit})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -279,5 +280,41 @@ func TestGetFinding_TheLimitIsAuditedOnceAnHour(t *testing.T) {
 	got := reached()
 	if len(got) != 1 || got[0].ResourceID() != "g1" || got[0].Metadata()["limit"] != 2 || got[0].Result() != auditdom.ResultSuccess {
 		t.Fatalf("%d entries: %+v", len(got), got)
+	}
+}
+
+// What does not fit in one answer comes later: whole findings, in their order,
+// not counted and not in the audit before they go.
+func TestFindingsAsSeen_WhatDoesNotFitComesLater(t *testing.T) {
+	h, _, d, ids := seenHandler(t, maxSeenFindings, vulnerability.FindingSourceDAST)
+	h.SetFindingDetails(d, maxSeenFindings) // each one once, no more
+	d.out = findingdetails.Details{Description: strings.Repeat("The page opens without a password. ", 110),
+		Evidence: &findingdetails.Texts{Request: "GET /admin HTTP/1.1", Response: strings.Repeat("order list ", 500)}}
+	ctx, note := withDetailsNote(connectionCtx(t, mcpoauthapp.DetailsAllowed, allReadScopes))
+	var got []shared.ID
+	calls := 0
+	for rest := ids; len(rest) > 0; calls++ {
+		seen, later, err := h.findingsAsSeen(ctx, detailsTenant, rest, findingAsk{Parts: allDetails})
+		if err != nil || len(seen) == 0 || len(seen)+len(later) != len(rest) || !slices.Equal(later, rest[len(seen):]) {
+			t.Fatalf("%d now and %d later of %d: %v", len(seen), len(later), len(rest), err)
+		}
+		all := map[string]any{}
+		for id, s := range seen {
+			if s.Details != seenFull {
+				t.Fatalf("a finding was cut: %+v", s.LeftOut)
+			}
+			all[id.String()] = s.Finding
+		}
+		if b, _ := json.Marshal(all); len(b) > mcpMaxResultBytes*4/5 {
+			t.Errorf("%d bytes in one answer", len(b))
+		}
+		got = append(got, rest[:len(seen)]...)
+		if len(note.findings) != len(got) {
+			t.Errorf("the audit names %d findings, %d went", len(note.findings), len(got))
+		}
+		rest = later
+	}
+	if calls < 2 || !slices.Equal(got, ids) {
+		t.Errorf("%d calls gave %d findings", calls, len(got))
 	}
 }

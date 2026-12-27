@@ -36,6 +36,9 @@ const (
 	maxSeenFindings = 50
 	// maxSeenBytes is the size of one finding when the caller names none.
 	maxSeenBytes = 64 << 10
+	// maxSetBytes is the size of all findings of one call. The rest of a result
+	// is for what the tool adds.
+	maxSetBytes = mcpMaxResultBytes * 3 / 4
 
 	seenFull    = "full"
 	seenLimited = "limited"
@@ -139,10 +142,14 @@ func (s findingSeen) meta() map[string]any {
 // is not there cannot be opened by the person or does not exist; which of both
 // is not told. A connection over the limit of reads still gets the finding,
 // its parts left out with detailsReasonTooMany.
-func (h *MCPHandler) findingsAsSeen(ctx context.Context, tenantID string, ids []shared.ID, ask findingAsk) (map[shared.ID]findingSeen, error) {
-	all, err := h.seeFindings(ctx, tenantID, ids, ask)
+//
+// later are the ids, in their order, whose findings do not fit in one answer
+// any more (maxSetBytes): the tool says that more follow and asks for them in
+// another call. They are neither counted nor in the audit note.
+func (h *MCPHandler) findingsAsSeen(ctx context.Context, tenantID string, ids []shared.ID, ask findingAsk) (seen map[shared.ID]findingSeen, later []shared.ID, err error) {
+	all, later, err := h.seeFindings(ctx, tenantID, ids, ask)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	out := make(map[shared.ID]findingSeen, len(all))
 	for id, s := range all {
@@ -150,30 +157,31 @@ func (h *MCPHandler) findingsAsSeen(ctx context.Context, tenantID string, ids []
 			out[id] = s
 		}
 	}
-	return out, nil
+	return out, later, nil
 }
 
 // seeFindings is findingsAsSeen with the findings a campaign keeps back, which
 // have nothing but refused.
-func (h *MCPHandler) seeFindings(ctx context.Context, tenantID string, ids []shared.ID, ask findingAsk) (map[shared.ID]findingSeen, error) {
+func (h *MCPHandler) seeFindings(ctx context.Context, tenantID string, ids []shared.ID, ask findingAsk) (seen map[shared.ID]findingSeen, later []shared.ID, err error) {
 	parts, err := ask.split()
 	switch {
 	case err != nil:
-		return nil, err
+		return nil, nil, err
 	case len(ids) > maxSeenFindings:
-		return nil, toolInputError{fmt.Sprintf("at most %d findings", maxSeenFindings)}
+		return nil, nil, toolInputError{fmt.Sprintf("at most %d findings", maxSeenFindings)}
 	case len(parts) > 0 && !middleware.IsDelegatedCredential(ctx):
-		return nil, toolInputError{"description, location, evidence, comments and history are for connected applications"}
+		return nil, nil, toolInputError{"description, location, evidence, comments and history are for connected applications"}
 	case !middleware.HasPermission(ctx, string(permission.FindingsRead)):
-		return nil, fmt.Errorf("%w: reading findings is not allowed", shared.ErrForbidden)
+		return nil, nil, fmt.Errorf("%w: reading findings is not allowed", shared.ErrForbidden)
 	}
 	found, err := h.findings.GetFindingsWithScope(ctx, tenantID, ids, actingUser(ctx), callerIsAdmin(ctx))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	out := make(map[shared.ID]findingSeen, len(found))
 	campaigns := map[shared.ID]error{}
 	var open []*vulnerability.Finding // in the order of ids: the limit cuts at the end
+	left := -1                        // how many more may be read in this hour, once it is known
 	for _, id := range ids {
 		f := found[id]
 		if _, done := out[id]; done || f == nil {
@@ -181,12 +189,15 @@ func (h *MCPHandler) seeFindings(ctx context.Context, tenantID string, ids []sha
 		}
 		s := findingSeen{finding: f, refused: h.campaignRefusal(ctx, tenantID, f, campaigns)}
 		if s.refused != nil && !keptBack(s.refused) {
-			return nil, s.refused
+			return nil, nil, s.refused
 		}
 		if s.refused == nil {
 			s.refusal = h.detailsRefusal(ctx, f)
 			if s.refusal == "" && len(parts) > 0 {
-				if s.wait = h.countDetails(ctx, f.ID()); s.wait == 0 {
+				if left < 0 {
+					left = h.detailsLeft(ctx)
+				}
+				if len(open) < left {
 					open = append(open, f)
 				}
 			}
@@ -202,11 +213,18 @@ func (h *MCPHandler) seeFindings(ctx context.Context, tenantID string, ids []sha
 	}
 	assets := h.assetsOf(ctx, tenantID, out)
 	limit := ask.MaxBytes
-	if limit <= 0 {
+	if limit <= 0 || limit > maxSeenBytes {
 		limit = maxSeenBytes
 	}
-	for id, s := range out {
-		if s.refused != nil {
+	used := 0
+	for _, id := range ids {
+		s, ok := out[id]
+		if !ok || s.refused != nil || s.Finding != nil {
+			continue
+		}
+		if len(later) > 0 { // the order holds: nothing jumps ahead
+			later = append(later, id)
+			delete(out, id)
 			continue
 		}
 		d, read := details[s.finding.ID()]
@@ -214,8 +232,22 @@ func (h *MCPHandler) seeFindings(ctx context.Context, tenantID string, ids []sha
 			d = nothingOf(parts, s)
 		}
 		facts := h.findingFacts(ctx, tenantID, s.finding, assets[s.finding.AssetID()])
-		if s.Finding, d, err = fitFinding(facts, d, limit); err != nil {
-			return nil, err
+		var size int
+		if s.Finding, d, size, err = fitFinding(facts, d, limit); err != nil {
+			return nil, nil, err
+		}
+		if used += size; used > maxSetBytes && used > size {
+			later = append(later, id)
+			delete(out, id)
+			continue
+		}
+		// Counted here, so that one that comes later is not counted twice.
+		if s.refusal == "" && len(parts) > 0 {
+			if s.wait = h.countDetails(ctx, id); s.wait > 0 {
+				if s.Finding, d, _, err = fitFinding(facts, nothingOf(parts, s), limit); err != nil {
+					return nil, nil, err
+				}
+			}
 		}
 		detailsNoteFrom(ctx).add(id, d)
 		s.LeftOut, s.Suspicious = d.LeftOut, d.Suspicious
@@ -225,7 +257,7 @@ func (h *MCPHandler) seeFindings(ctx context.Context, tenantID string, ids []sha
 		}
 		out[id] = s
 	}
-	return out, nil
+	return out, later, nil
 }
 
 // nothingOf leaves all parts out: for the refusal, the limit, or because they
@@ -300,17 +332,18 @@ func (h *MCPHandler) findingFacts(ctx context.Context, tenantID string, f *vulne
 // fitFinding puts facts and details together in at most limit bytes. All texts
 // get the same largest length, so the short ones stay whole; each one that was
 // shortened is named with ReasonCut. The history and then the place go last.
-func fitFinding(facts mcpFindingDetail, d findingdetails.Details, limit int) (map[string]any, findingdetails.Details, error) {
+// size is how many bytes it takes.
+func fitFinding(facts mcpFindingDetail, d findingdetails.Details, limit int) (out map[string]any, sent findingdetails.Details, size int, err error) {
 	out, ok := guardUntrusted(facts).(map[string]any)
 	if !ok {
-		return nil, d, errors.New("mcp: a finding that is no object")
-	}
-	if len(d.Sent()) == 0 {
-		return out, d, nil
+		return nil, d, 0, errors.New("mcp: a finding that is no object")
 	}
 	base, err := json.Marshal(out)
 	if err != nil {
-		return nil, d, err
+		return nil, d, 0, err
+	}
+	if len(d.Sent()) == 0 {
+		return out, d, len(base), nil
 	}
 	room := limit - len(base) - len(`,"details":`)
 	d = eachText(d, func(_, s string) string { return strings.TrimRight(guardString(s, mcpMaxLongRunes), " ") })
@@ -324,7 +357,8 @@ func fitFinding(facts mcpFindingDetail, d findingdetails.Details, limit int) (ma
 	if len(d.Sent()) > 0 {
 		out["details"] = guardUntrusted(d)
 	}
-	return out, d, nil
+	whole, err := json.Marshal(out)
+	return out, d, len(whole), err
 }
 
 // shortenTo gives every text of d the largest common length that fits.

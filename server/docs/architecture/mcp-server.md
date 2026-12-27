@@ -500,7 +500,7 @@ An address in `target`, `display_title` and `title` follows the same conditions 
 query values and fragment only for a connection that may read the details of that finding, `target_incomplete` when something is missing.
 
 When details cannot be had, `details_help` says who can allow them. One finding is at most 64 KB; longer texts are shortened and
-named in `left_out` with `cut`.
+named in `left_out` with `cut`. A set of findings is at most 192 KB; what does not fit is not cut, it follows in the next call.
 
 Every tool that sends details goes through `findingsAsSeen` (`internal/infra/http/handler/mcp_finding_seen.go`): the right to read
 findings, data scope, campaigns, switch, consent, cleaning, size, counting and the audit note are inside. It reads a set of up to 50

@@ -88,6 +88,16 @@ func (w *hourWindow) add(key string, now time.Time) (wait int, last bool) {
 	return 0, c.n == w.limit
 }
 
+// left is how many more add lets through now.
+func (w *hourWindow) left(key string, now time.Time) int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if c, ok := w.open[key]; ok && now.Before(c.ends) {
+		return w.limit - c.n
+	}
+	return w.limit
+}
+
 // mcpLimitedError is a call over a limit.
 type mcpLimitedError struct{ seconds int }
 
@@ -179,12 +189,22 @@ func (n *detailsNote) pairs() []string {
 // returns 0, or over the limit the seconds to wait. Reading the same finding
 // again counts again.
 func (h *MCPHandler) countDetails(ctx context.Context, _ shared.ID) int {
-	p := middleware.GetMCPPrincipal(ctx)
-	wait, last := h.detailsReads.add(p.TenantID+"/"+p.UserID, time.Now())
+	wait, last := h.detailsReads.add(detailsKey(ctx), time.Now())
 	if n := detailsNoteFrom(ctx); last && n != nil {
 		n.limitReached = true
 	}
 	return wait
+}
+
+// detailsLeft is how many findings the person may still read with details in
+// this hour. Only countDetails decides; this spares reading what cannot go.
+func (h *MCPHandler) detailsLeft(ctx context.Context) int {
+	return h.detailsReads.left(detailsKey(ctx), time.Now())
+}
+
+func detailsKey(ctx context.Context) string {
+	p := middleware.GetMCPPrincipal(ctx)
+	return p.TenantID + "/" + p.UserID
 }
 
 // auditDetailsLimit records that the person read as many findings as allowed

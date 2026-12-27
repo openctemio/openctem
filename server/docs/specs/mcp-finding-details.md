@@ -64,7 +64,7 @@ Unlike the AI inside the platform, we do not know which model or company reads t
 **One place for all tools**
 
 - **R24.** One function (`findingsAsSeen`) returns findings as the connection may see them. Every rule above is inside: the right to read findings, data scope, campaigns, switch, consent, cleaning, size, counting, audit. A tool that gives more of a finding than a list row uses it, adds nothing and takes nothing away.
-- **R25.** It works for a set of up to 50 findings, and the number of queries does not grow with ordinary findings. A finding the person cannot open is not in the answer, and the caller cannot tell it from one that does not exist. In a set, a finding over the limit of R17 comes without details, `too_many_reads`; `get_finding` alone answers `rate_limited`.
+- **R25.** It works for a set of up to 50 findings, and the number of queries does not grow with ordinary findings. A finding the person cannot open is not in the answer, and the caller cannot tell it from one that does not exist. All findings of one answer together are at most 192 KB. Those that do not fit any more come later: whole findings and not cut ones, in the order they were asked for; the tool says that more follow, and they are counted when they go. In a set, a finding over the limit of R17 comes without details, `too_many_reads`; `get_finding` alone answers `rate_limited`.
 - **R26.** For each finding it says `full` (every part asked for came whole, or nothing is stored of it) or `limited`, and what is missing and why. The caller may ask for a smaller size; the title, state and other facts always come.
 - **R27.** When no details can be had, `details_help` says who can change it: an owner or administrator (`off`, `unverified_application`), the person (`not_consented`), or connecting an application (`api_key`).
 
@@ -110,6 +110,7 @@ Unlike the AI inside the platform, we do not know which model or company reads t
 26. **History** (R29): given a status change with a typed reason and a tracker comment, then the change with both statuses, and neither text.
 27. **More** (R30): given 25 comments, then the newest 20 in the order of time, the total and `more`. A finding of another organization in the same set gives nothing.
 28. **Its own notes** (R31): given a comment an application wrote, then the same connection reads it; another connection of the same person and the application of another person get the same answer as before it was written; a pentest finding gives none; after a person changed the text nobody reads it.
+29. **More than one answer holds** (R25): given 50 findings with long texts, then several calls give each one once and whole, in order, and each counts once.
 
 ## Permissions and isolation
 

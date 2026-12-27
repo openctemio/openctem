@@ -283,7 +283,7 @@ func (h *MCPHandler) toolGetFinding(ctx context.Context, tenantID string, raw js
 	}
 	// No part is read before the finding itself, so a hidden finding answers as
 	// a missing one whatever was asked for.
-	all, err := h.seeFindings(ctx, tenantID, []shared.ID{id}, findingAsk{Parts: details})
+	all, _, err := h.seeFindings(ctx, tenantID, []shared.ID{id}, findingAsk{Parts: details})
 	if err != nil {
 		return nil, err
 	}
