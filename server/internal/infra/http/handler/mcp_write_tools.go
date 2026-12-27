@@ -35,6 +35,8 @@ type mcpConfirmer interface {
 	UseConfirmation(ctx context.Context, p *mcpoauthapp.Principal, id, tool, digest string) error
 	// GetConfirmation returns what the person was shown.
 	GetConfirmation(ctx context.Context, tenantID, userID, id shared.ID) (*mcpoauthapp.ConfirmationView, error)
+	// ConfirmationStopped records why a confirmed action was not done.
+	ConfirmationStopped(ctx context.Context, tenantID, userID, id shared.ID, reason string, actor mcpoauthapp.Actor)
 }
 
 // mcpFindingCommenter adds a comment to a finding (*finding.VulnerabilityService).
@@ -61,6 +63,10 @@ func (h *MCPHandler) writeToolsUsable(ctx context.Context) bool {
 }
 
 const maxMCPCommentLen = 4000
+
+// statusConfirmationRequired is the answer of a change that waits for the
+// person.
+const statusConfirmationRequired = "confirmation_required"
 
 // mcpConfirmationArg is the argument of every tool that may have to ask.
 const mcpConfirmationArg = `"confirmation_id":{"type":"string","description":"only after a confirmation_required answer: its confirmation_id, once the user confirmed"}`
@@ -259,6 +265,7 @@ func (h *MCPHandler) confirmAct(r *http.Request, p *mcpoauthapp.Principal, tool 
 			return toolErrorResult(classifyMCPError(err)), nil, true
 		}
 		if err := h.stillAsShown(ctx, p, tool, id); err != nil {
+			h.actStopped(r, p, id, err)
 			return toolErrorResult(classifyMCPError(err)), nil, true
 		}
 		return nil, canonical, false
@@ -276,7 +283,7 @@ func (h *MCPHandler) confirmAct(r *http.Request, p *mcpoauthapp.Principal, tool 
 		return toolErrorResult(classifyMCPError(err)), nil, true
 	}
 	text, _ := json.Marshal(map[string]any{
-		"status":             "confirmation_required",
+		"status":             statusConfirmationRequired,
 		"confirmation_url":   pending.URL,
 		"confirmation_id":    pending.ID,
 		"expires_in_seconds": int(mcpoauth.ConfirmationTTL.Seconds()),

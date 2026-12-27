@@ -225,6 +225,10 @@ func (s *Service) DecideConfirmation(ctx context.Context, tenantID, userID, id s
 	if s.confirmations == nil {
 		return ErrConfirmationsUnavailable
 	}
+	c, err := s.confirmations.GetConfirmation(ctx, tenantID, userID, id)
+	if err != nil {
+		return err
+	}
 	if err := s.confirmations.DecideConfirmation(ctx, tenantID, userID, id, approve, s.now()); err != nil {
 		return err
 	}
@@ -232,7 +236,42 @@ func (s *Service) DecideConfirmation(ctx context.Context, tenantID, userID, id s
 	if approve {
 		action, msg = auditdom.ActionMCPActionConfirmed, "MCP write action confirmed"
 	}
-	s.logAudit(ctx, tenantID.String(), userID.String(), actor,
-		auditapp.NewSuccessEvent(action, auditdom.ResourceTypeMCPGrant, id.String()).WithMessage(msg))
+	s.logAudit(ctx, tenantID.String(), userID.String(), actor, decisionEvent(action, c).WithMessage(msg))
 	return nil
+}
+
+// Why the platform stopped a person's confirmation.
+const (
+	StoppedChanged    = "changed"
+	StoppedRestricted = "campaign_restricted"
+)
+
+// ConfirmationStopped records that nothing was done, because of reason
+// (StoppedChanged, StoppedRestricted), although the person confirmed.
+func (s *Service) ConfirmationStopped(ctx context.Context, tenantID, userID, id shared.ID, reason string, actor Actor) {
+	if s.confirmations == nil {
+		return
+	}
+	c, err := s.confirmations.GetConfirmation(ctx, tenantID, userID, id)
+	if err != nil {
+		s.log.Warn("mcp oauth: read a stopped confirmation", "error", err.Error())
+		return
+	}
+	ev := decisionEvent(auditdom.ActionMCPActionConfirmed, c).WithMetadata("reason", reason).
+		WithMessage("MCP write action stopped: what the page showed is no longer true")
+	if reason == StoppedRestricted {
+		ev = ev.WithMessage("MCP write action stopped: the pentest campaign is closed to AI applications")
+	}
+	ev.Result = auditdom.ResultDenied
+	s.logAudit(ctx, tenantID.String(), userID.String(), actor, ev)
+}
+
+// decisionEvent is the entry of a decision about c: which tool, and which
+// application asked.
+func decisionEvent(action auditdom.Action, c *mcpoauth.Confirmation) auditapp.AuditEvent {
+	return auditapp.NewSuccessEvent(action, auditdom.ResourceTypeMCPGrant, c.ID.String()).
+		WithResourceName(c.Tool).
+		WithMetadata("tool", c.Tool).
+		WithMetadata("client_name", safetext.SingleLine(c.ClientName, 200)).
+		WithMetadata("grant_id", c.GrantID.String())
 }

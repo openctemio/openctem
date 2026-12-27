@@ -536,6 +536,42 @@ func TestMCP_AFixSaysHowManyAreChecked(t *testing.T) {
 	}
 }
 
+// The trail tells what was asked for, that it waited, who decided about which
+// tool of which application, and what the platform stopped.
+func TestMCP_TheTrailOfAFixIsWhole(t *testing.T) {
+	r := newMCPRequestRig(t)
+	p := r.person(r.tenantA, r.slugA, "fixer", workScopes...)
+	ids := make([]string, 25)
+	for i := range ids {
+		ids[i] = r.inProgress(r.assetIn, p.id.String())
+	}
+	args := map[string]any{"finding_ids": ids, "note": "patched"}
+	entry := func(what, action, want, where string) {
+		t.Helper()
+		if n := r.one(`SELECT count(*)::text FROM audit_logs WHERE actor_id = $1 AND action = $2 AND `+where, p.id.String(), action); n != want {
+			t.Errorf("%s: %s entries, want %s", what, n, want)
+		}
+	}
+	const who = `resource_name = 'report_fix' AND metadata->>'tool' = 'report_fix' AND metadata->>'client_name' = 'xo client'`
+	// One is confirmed before the change and one only after it.
+	two := map[string]any{"finding_ids": ids[:2], "note": "patched"}
+	late, early := confirmationID(r.act(p, "report_fix", args)), confirmationID(r.act(p, "report_fix", two))
+	entry("asked", "mcp.tool_called", "1", `metadata->>'outcome' = 'confirmation_required' AND metadata->'args'->'finding_ids'->>'count' = '25'
+		AND jsonb_array_length(metadata->'args'->'finding_ids'->'first') = 20 AND metadata->'args'->>'note' = '<redacted>'`)
+	if code, body := r.decide(p, early, "approve"); code >= 300 {
+		t.Fatalf("confirm: %d %s", code, body)
+	}
+	entry("confirmed", "mcp_action.confirmed", "1", who+` AND result = 'success'`)
+	r.exec(`UPDATE findings SET severity = 'critical' WHERE id = $1`, ids[1])
+	const stopped = who + ` AND result = 'denied' AND metadata->>'reason' = 'changed'`
+	r.decide(p, late, "approve")
+	entry("stopped on the page", "mcp_action.confirmed", "1", stopped)
+	r.act(p, "report_fix", withConfirmation(two, early))
+	entry("stopped when the application came back", "mcp_action.confirmed", "2", stopped)
+	r.decide(p, late, "deny")
+	entry("refused", "mcp_action.refused", "1", who+` AND result = 'success'`)
+}
+
 // The person confirms what the page shows. When that is no longer true,
 // nothing runs, neither at the press nor when the application comes back.
 func TestMCP_AFixIsConfirmedOnlyAsShown(t *testing.T) {

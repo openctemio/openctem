@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -77,10 +78,14 @@ func (h *MCPConnectionsHandler) decide(w http.ResponseWriter, r *http.Request, a
 	if approve && h.changed != nil {
 		c, err := h.stillAsShown(r.Context(), tenantID, userID, id)
 		if err != nil {
+			if reason := stoppedReason(err); reason != "" {
+				h.svc.ConfirmationStopped(r.Context(), tenantID, userID, id, reason, oauthActor(r))
+			}
 			h.confirmationError(w, err)
 			return
 		}
 		if c != nil {
+			h.svc.ConfirmationStopped(r.Context(), tenantID, userID, id, mcpoauthapp.StoppedChanged, oauthActor(r))
 			apierror.New(http.StatusConflict, codeConfirmationChanged, "This changed since the page opened, so nothing was done.").WithDetails(c).WriteJSON(w)
 			return
 		}

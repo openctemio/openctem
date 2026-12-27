@@ -2,9 +2,12 @@ package handler
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
 
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
+	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -51,6 +54,32 @@ func (h *MCPConnectionsHandler) stillAsShown(ctx context.Context, tenantID, user
 		return nil, mcpoauth.ErrNotFound
 	}
 	return h.changed(ctx, tenantID.String(), v.Tool, v.SummaryParams)
+}
+
+// stoppedReason is why the check stopped an action; empty when it could not
+// be made.
+func stoppedReason(err error) string {
+	switch {
+	case errors.As(err, new(mcpRestrictedError)):
+		return mcpoauthapp.StoppedRestricted
+	case errors.Is(err, shared.ErrConflict):
+		return mcpoauthapp.StoppedChanged
+	}
+	return ""
+}
+
+// actStopped records why a confirmed action of p was not done.
+func (h *MCPHandler) actStopped(r *http.Request, p *mcpoauthapp.Principal, id string, err error) {
+	reason := stoppedReason(err)
+	tid, err1 := shared.IDFromString(p.TenantID)
+	uid, err2 := shared.IDFromString(p.UserID)
+	cid, err3 := shared.IDFromString(id)
+	if reason == "" || err1 != nil || err2 != nil || err3 != nil {
+		return
+	}
+	h.confirmer.ConfirmationStopped(r.Context(), tid, uid, cid, reason, mcpoauthapp.Actor{
+		IP: auditClientIP(r), UserAgent: r.UserAgent(), RequestID: middleware.GetRequestID(r.Context()),
+	})
 }
 
 // stillAsShown is the same check when the application comes back with a

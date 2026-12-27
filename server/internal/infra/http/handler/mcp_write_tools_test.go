@@ -42,6 +42,9 @@ func (f *fakeConfirmer) GetConfirmation(context.Context, shared.ID, shared.ID, s
 	return &mcpoauthapp.ConfirmationView{}, nil
 }
 
+func (f *fakeConfirmer) ConfirmationStopped(context.Context, shared.ID, shared.ID, shared.ID, string, mcpoauthapp.Actor) {
+}
+
 type fakeCommenter struct {
 	added []finding.AddFindingCommentInput
 	// pentest and visErr drive CommentVisibilityFor.

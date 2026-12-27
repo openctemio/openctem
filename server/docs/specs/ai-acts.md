@@ -71,6 +71,9 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
 ### Seeing it afterwards
 
 - **R13.** The finding's history names the person and the application for each of these acts.
+- **R13a.** The audit log says for each call which findings it named (their number and the first 20), and that it waited for the person;
+  for each decision the tool and the application; and when a confirmation was stopped because something changed, or because the
+  campaign is closed to AI applications.
 - **R14.** The person gets a notice when an application said "fixed" or withdrew a request for them. What an
   application does in quick succession is one notice with the counts.
 - **R15.** A wrong "fixed" is undone as in the console: by the check that follows, or by somebody who may verify fixes. An
@@ -150,6 +153,7 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
 | 3d | `TestMCP_ThePageNamesTheTicketsOfEachProvider` |
 | R8c | `TestMCP_WhatFollowsAFixDoesNotEndWithTheCall` |
 | R8a | `TestMCP_AFixSaysHowManyAreChecked` |
+| R13a | `TestMCP_TheTrailOfAFixIsWhole` |
 | R16 | `TestAIUseCasesSayWhatFollows` |
 | 4, 5, 8 | `TestMCP_TheOrganizationDecidesWhenAIAsks` |
 | 8a | `TestMCP_ACommentForTheClientIsNeverSilent`, `TestAddFindingComment_PentestVisibility` |

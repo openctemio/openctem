@@ -189,6 +189,10 @@ var mcpAuditSafeArgs = map[string]bool{
 	"intensity": true, "program_id": true,
 }
 
+// mcpAuditIDLists are lists of ids recorded with their number and the first
+// ones (mcpAuditMaxList).
+var mcpAuditIDLists = map[string]bool{"finding_ids": true}
+
 // mcpAuditHashedArgs are keys recorded as a digest of their value.
 var mcpAuditHashedArgs = map[string]bool{"target": true}
 
@@ -237,6 +241,13 @@ func auditArgument(key string, raw json.RawMessage) any {
 	}
 	if s, ok := v.(string); ok && mcpAuditHashedArgs[key] {
 		return hashAuditTarget(s)
+	}
+	if ids, ok := v.([]any); ok && mcpAuditIDLists[key] {
+		first := make([]any, 0, mcpAuditMaxList)
+		for _, id := range ids[:min(len(ids), mcpAuditMaxList)] {
+			first = append(first, auditScalar(id))
+		}
+		return map[string]any{"count": len(ids), "first": first}
 	}
 	if !mcpAuditSafeArgs[key] {
 		return mcpAuditRedacted

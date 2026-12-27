@@ -509,11 +509,12 @@ func (h *MCPHandler) handleToolsCall(w http.ResponseWriter, r *http.Request, req
 		res, canonical, done := h.beforeAct(r, tool, tenantID, p.Arguments)
 		if done {
 			isErr, _ := res["isError"].(bool)
-			outcome := auditdom.ResultSuccess
+			// Without an error the call waits for the person: nothing ran.
+			outcome, extra := auditdom.ResultSuccess, []string{"outcome", statusConfirmationRequired}
 			if isErr {
-				outcome = auditdom.ResultFailure
+				outcome, extra = auditdom.ResultFailure, nil
 			}
-			h.auditToolCall(r, tenantID, tool, p.Arguments, outcome, isErr, 0)
+			h.auditToolCall(r, tenantID, tool, p.Arguments, outcome, isErr, 0, extra...)
 			h.writeResult(w, req.ID, res)
 			return
 		}
