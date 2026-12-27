@@ -344,6 +344,7 @@ func (p *FindingProcessor) processBatch(
 	validFindings := make([]findingMeta, 0, len(report.Findings))
 	fingerprints := make([]string, 0, len(report.Findings))
 	seenFingerprints := make(map[string]struct{}, len(report.Findings))
+	furtherPackages := make(map[string][]string) // package URLs of the folded repeats, by fingerprint
 	duplicatesInReport := 0
 
 	// Debug: Log assetMap keys for diagnosis
@@ -620,6 +621,9 @@ func (p *FindingProcessor) processBatch(
 		if _, dup := seenFingerprints[fm.fingerprint]; dup {
 			duplicatesInReport++
 			output.addOutcome(ingestreceipt.OutcomeMerged, 1)
+			if v := fm.finding.Vulnerability; v != nil && v.PURL != "" {
+				furtherPackages[fm.fingerprint] = append(furtherPackages[fm.fingerprint], v.PURL)
+			}
 			continue
 		}
 		seenFingerprints[fm.fingerprint] = struct{}{}
@@ -695,6 +699,11 @@ func (p *FindingProcessor) processBatch(
 				applyIdentityToFinding(newData, fm.identity, &fm.finding)
 				newData.ObservedAt(observed[fm.fingerprint])
 				applyReportedFirstSeen(newData, &fm.finding, now)
+				for _, purl := range furtherPackages[fm.fingerprint] {
+					if id, known := p.packageVersion(ctx, tenantID, purl); known {
+						newData.AlsoReportsPackage(id)
+					}
+				}
 				existingNewData = append(existingNewData, newData)
 			} else {
 				// buildFinding failed — fall back to scan-id-only update for this fingerprint
@@ -2764,20 +2773,31 @@ func isValidFingerprint(fp string) bool {
 // URL of an SCA finding (the tenant's version, created tenant-private when the
 // package is new).
 func (p *FindingProcessor) linkFindingToComponent(ctx context.Context, f *vulnerability.Finding, ctisFinding *ctis.Finding) {
-	if p.compRepo == nil || ctisFinding.Vulnerability == nil || ctisFinding.Vulnerability.PURL == "" {
+	if ctisFinding.Vulnerability == nil || ctisFinding.Vulnerability.PURL == "" {
 		return
 	}
-	purl, err := software.ParsePURL(ctisFinding.Vulnerability.PURL)
+	if id, versionKnown := p.packageVersion(ctx, f.TenantID(), ctisFinding.Vulnerability.PURL); !id.IsZero() {
+		f.LinkPackage(id, versionKnown)
+	}
+}
+
+// packageVersion is the tenant's version of a package URL, zero when it
+// cannot be told; versionKnown is false when the URL names the package only.
+func (p *FindingProcessor) packageVersion(ctx context.Context, tenantID shared.ID, packageURL string) (id shared.ID, versionKnown bool) {
+	if p.compRepo == nil {
+		return shared.ID{}, false
+	}
+	purl, err := software.ParsePURL(packageURL)
 	if err != nil {
 		p.logger.Debug("finding package URL does not parse", "error", err)
-		return
+		return shared.ID{}, false
 	}
-	versionID, err := p.compRepo.EnsurePackageVersion(ctx, f.TenantID(), purl)
+	id, err = p.compRepo.EnsurePackageVersion(ctx, tenantID, purl)
 	if err != nil {
 		p.logger.Debug("finding package version not resolved", "purl", sanitizeIngestLogField(purl.String()), "error", sanitizeIngestLogField(err.Error()))
-		return
+		return shared.ID{}, false
 	}
-	f.LinkPackage(versionID, purl.Version != "")
+	return id, purl.Version != ""
 }
 
 // normalizeEnumToken maps a producer-supplied enum label onto the stored

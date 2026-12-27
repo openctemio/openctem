@@ -4457,19 +4457,12 @@ func (r *FindingRepository) EnrichBatchByFingerprints(ctx context.Context, tenan
 
 	fingerprints := make([]string, 0, len(newFindings))
 	newByFP := make(map[string]*vulnerability.Finding, len(newFindings))
-	versions := make(map[string]map[shared.ID]bool)
 	for _, f := range newFindings {
 		fp := f.Fingerprint()
 		if _, dup := newByFP[fp]; !dup {
 			fingerprints = append(fingerprints, fp)
 		}
 		newByFP[fp] = f
-		if v := f.ComponentID(); v != nil {
-			if versions[fp] == nil {
-				versions[fp] = make(map[shared.ID]bool, 1)
-			}
-			versions[fp][*v] = true
-		}
 	}
 
 	// The row_version predicate stays as a guard: a row that still moved
@@ -4487,7 +4480,7 @@ func (r *FindingRepository) EnrichBatchByFingerprints(ctx context.Context, tenan
 		)
 		err := retryWriteConflict(ctx, func() error {
 			var txErr error
-			written, lost, txErr = r.enrichOnce(ctx, tenantID, pending, newByFP, versions)
+			written, lost, txErr = r.enrichOnce(ctx, tenantID, pending, newByFP)
 			return txErr
 		})
 		if err != nil {
@@ -4538,9 +4531,7 @@ func (r *FindingRepository) loadLockedForEnrich(ctx context.Context, tx *sql.Tx,
 // merges each new sighting into the row read with it and writes the merged
 // rows, in one transaction. It returns how many rows landed and the
 // fingerprints whose row moved after it was read.
-// versions holds every package version the report names per fingerprint: a
-// finding whose linked version is still among them keeps its link.
-func (r *FindingRepository) enrichOnce(ctx context.Context, tenantID shared.ID, fingerprints []string, newByFP map[string]*vulnerability.Finding, versions map[string]map[shared.ID]bool) (int64, []string, error) {
+func (r *FindingRepository) enrichOnce(ctx context.Context, tenantID shared.ID, fingerprints []string, newByFP map[string]*vulnerability.Finding) (int64, []string, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, nil, fmt.Errorf("failed to begin enrichment transaction: %w", err)
@@ -4566,8 +4557,7 @@ func (r *FindingRepository) enrichOnce(ctx context.Context, tenantID shared.ID, 
 		}
 		linked := f.ComponentID()
 		f.EnrichFrom(newData)
-		if now := f.ComponentID(); now != nil && (linked == nil || *linked != *now) &&
-			(linked == nil || !versions[f.Fingerprint()][*linked]) {
+		if now := f.ComponentID(); now != nil && (linked == nil || *linked != *now) {
 			moved[f.ID().String()] = now.String()
 		}
 		args, argErr := collectEnrichArgs(f)
