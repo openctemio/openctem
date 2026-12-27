@@ -1,0 +1,44 @@
+package mcpoauth
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/openctemio/openctem/server/pkg/domain/aiact"
+	"github.com/openctemio/openctem/server/pkg/domain/permission"
+)
+
+// "Work for you" and "Read what you may read" follow the table of kinds of
+// work: every permission is carried by one of the two, or by no scope at all.
+func TestWideScopesFollowTheKindsOfWork(t *testing.T) {
+	for _, p := range permission.AllPermissions() {
+		read := slices.Contains(catalog[ScopeRead].perms, p)
+		work := slices.Contains(catalog[ScopeWork].perms, p)
+		if read && work {
+			t.Errorf("%s is carried by both", p)
+		}
+		if (read || work) == NeverOverMCP(string(p)) {
+			t.Errorf("%s: read %v, work %v, never carried %v", p, read, work, NeverOverMCP(string(p)))
+		}
+		if read && !strings.HasSuffix(string(p), ":read") {
+			t.Errorf("%s is no reading", p)
+		}
+	}
+}
+
+// Of the permissions a person needs for approvals, secrets and
+// administration, a connection carries these three, each for one act that is
+// not that. Another one needs its reason in aiact's table and here.
+func TestOnlyTheseAreCarriedForANarrowerAct(t *testing.T) {
+	var got []string
+	for _, p := range permission.AllPermissions() {
+		if aiact.DecideAct(aiact.Settings{}, string(p)) == aiact.WayNever && !NeverOverMCP(string(p)) {
+			got = append(got, string(p))
+		}
+	}
+	slices.Sort(got)
+	if want := []string{"attack_surface:scope:write", "findings:credentials:read", "findings:verify"}; !slices.Equal(got, want) {
+		t.Errorf("carried for a narrower act: %v, want %v", got, want)
+	}
+}

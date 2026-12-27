@@ -1,0 +1,303 @@
+package handler
+
+import (
+	"context"
+	"encoding/json"
+	"math"
+	"slices"
+	"strings"
+	"unicode"
+
+	"golang.org/x/text/runes"
+	"golang.org/x/text/transform"
+	"golang.org/x/text/unicode/norm"
+
+	"github.com/openctemio/openctem/server/pkg/domain/aiact"
+)
+
+// Finding a tool instead of listing it (docs/specs/agent-tools.md). A tool in
+// the list costs every conversation tokens, so the list holds the tools of a
+// normal day. The others have Found set: find_tools brings them, and
+// read_with or change_with runs them. Two runners, so an application still
+// sees whether a call reads or changes. A runner grants nothing: the call
+// becomes the call of the named tool before any check, and is audited as it.
+
+const (
+	toolFind       = "find_tools"
+	toolReadWith   = "read_with"
+	toolChangeWith = "change_with"
+
+	maxToolsFound   = 5
+	maxFindQuestion = 300
+)
+
+// buildFinderTools are the finder and its two runners.
+func (h *MCPHandler) buildFinderTools() []mcpTool {
+	runner := `{"type":"object","properties":{` +
+		`"tool":{"type":"string","description":"the name find_tools gave"},` +
+		`"arguments":{"type":"object","description":"the arguments of that tool, by its input_schema"}},"required":["tool"]}`
+	notDirect := func(context.Context, string, json.RawMessage) (any, error) {
+		return nil, toolInputError{"name a tool that find_tools gave"}
+	}
+	return []mcpTool{
+		{
+			Name: toolFind,
+			Description: "Find a tool that is not in this list: scans, tickets, tasks, reports, scope, pentest, compliance, imports, deleting " +
+				"and more. Describe the job in a few words, in English or Vietnamese. Use it before saying that something cannot be done.",
+			InputSchema: json.RawMessage(`{"type":"object","properties":{"job":{"type":"string","description":"what the user wants, e.g. stop a scan"}},"required":["job"]}`),
+			call:        h.toolFindTools,
+		},
+		{
+			Name:        toolReadWith,
+			Description: "Run a tool from find_tools that reads. Its answer is the answer of that tool.",
+			InputSchema: json.RawMessage(runner),
+			call:        notDirect,
+		},
+		{
+			Name: toolChangeWith,
+			Description: "Run a tool from find_tools that changes something. The user may have to confirm it on a page first; " +
+				"then the answer says so and nothing has changed yet.",
+			InputSchema: json.RawMessage(runner),
+			Runner:      true,
+			call:        notDirect,
+		},
+	}
+}
+
+// unwrapRunner turns a call of read_with or change_with into the call it
+// stands for. Everything after it, the checks, the confirmation and the audit
+// entry, is that tool's own.
+func (h *MCPHandler) unwrapRunner(name string, args json.RawMessage) (string, json.RawMessage, *mcpError) {
+	if name != toolReadWith && name != toolChangeWith {
+		return name, args, nil
+	}
+	bad := func(msg string) (string, json.RawMessage, *mcpError) {
+		return name, args, &mcpError{Code: mcpErrInvalidArgument, Message: msg}
+	}
+	runner := h.toolNamed(name)
+	if runner == nil {
+		return bad("this tool is not available")
+	}
+	if _, _, err := strictArgs(runner, args); err != nil {
+		//errmap:ok strictArgs names arguments in its own words, for the model that sent them
+		return bad(err.Error())
+	}
+	var a struct {
+		Tool      string          `json:"tool"`
+		Arguments json.RawMessage `json:"arguments"`
+	}
+	if err := json.Unmarshal(args, &a); err != nil {
+		return bad(msgMalformedArgs)
+	}
+	t := h.toolNamed(a.Tool)
+	switch {
+	case t == nil || isFinderTool(a.Tool):
+		return bad("no tool of that name; ask find_tools for it")
+	case t.changes() && name == toolReadWith:
+		return bad(a.Tool + " changes something; run it with " + toolChangeWith)
+	case !t.changes() && name == toolChangeWith:
+		return bad(a.Tool + " only reads; run it with " + toolReadWith)
+	}
+	return a.Tool, a.Arguments, nil
+}
+
+func isFinderTool(name string) bool {
+	return name == toolFind || name == toolReadWith || name == toolChangeWith
+}
+
+func (h *MCPHandler) toolNamed(name string) *mcpTool {
+	for i := range h.tools {
+		if h.tools[i].Name == name {
+			return &h.tools[i]
+		}
+	}
+	return nil
+}
+
+// offered reports whether the caller can use t now: the rule of the tool
+// list, of the finder and of nothing else. A tool that is not offered is not
+// hinted at.
+func (h *MCPHandler) offered(ctx context.Context, tenantID string, t *mcpTool) bool {
+	switch {
+	case !t.permitted(ctx), !h.moduleEnabled(ctx, tenantID, t.Module, t.changes()),
+		t.Propose && !proposeToolsUsable(ctx),
+		(t.Write || t.Runner) && !h.writeToolsUsable(ctx):
+		return false
+	case t.changes():
+		way, _ := h.actWay(ctx, tenantID, t, nil)
+		return way != aiact.WayNever
+	case t.Runner:
+		return slices.ContainsFunc(h.tools, func(o mcpTool) bool { return o.changes() && !o.inList() && h.offered(ctx, tenantID, &o) })
+	}
+	return true
+}
+
+func (h *MCPHandler) toolFindTools(ctx context.Context, tenantID string, raw json.RawMessage) (any, error) {
+	var a struct {
+		Job string `json:"job"`
+	}
+	if err := parseToolArgs(raw, &a); err != nil {
+		return nil, err
+	}
+	if len(a.Job) > maxFindQuestion || len(words(a.Job)) == 0 {
+		return nil, toolInputError{"job: say in a few words what the user wants"}
+	}
+	var can []*mcpTool
+	for i := range h.tools {
+		if t := &h.tools[i]; !isFinderTool(t.Name) && h.offered(ctx, tenantID, t) {
+			can = append(can, t)
+		}
+	}
+	found := rankTools(can, a.Job)
+	out := make([]map[string]any, 0, maxToolsFound)
+	for _, t := range found[:min(len(found), maxToolsFound)] {
+		e := map[string]any{"name": t.Name, "description": t.Description, "input_schema": t.InputSchema, "run_with": t.Name}
+		if !t.inList() {
+			e["run_with"] = toolReadWith
+			if t.changes() {
+				e["run_with"] = toolChangeWith
+			}
+		}
+		out = append(out, e)
+	}
+	res := map[string]any{"tools": out}
+	if len(out) == 0 {
+		// Not "it does not exist": it may be a right the person lacks.
+		res[answerNext] = "No tool of this connection fits. Try other words once. Otherwise tell the user that this connection cannot do it, " +
+			"and that a missing permission or a part of the platform that is off may be the reason."
+	}
+	return mcpFoundTools(res), nil
+}
+
+// mcpFoundTools is the answer of find_tools: names, texts and schemas of tools
+// compiled into the server, which the result guard would cut (execTool).
+type mcpFoundTools map[string]any
+
+// rankTools sorts the tools that fit the job, the best first. A word counts
+// more the fewer tools know it, and most in Find, the words people use.
+func rankTools(tools []*mcpTool, job string) []*mcpTool {
+	type entry struct {
+		t     *mcpTool
+		find  map[string]bool
+		pairs map[string]bool
+		name  map[string]bool
+		text  map[string]bool
+		score float64
+	}
+	set := func(list ...string) map[string]bool {
+		m := map[string]bool{}
+		for _, s := range list {
+			for _, w := range words(s) {
+				m[w] = true
+			}
+		}
+		return m
+	}
+	entries := make([]*entry, len(tools))
+	seen := map[string]int{}
+	for i, t := range tools {
+		e := &entry{t: t, find: set(t.jobWords()...), name: set(strings.ReplaceAll(t.Name, "_", " ")), text: set(t.Description), pairs: map[string]bool{}}
+		for _, f := range append([]string{strings.ReplaceAll(t.Name, "_", " ")}, t.jobWords()...) {
+			for _, p := range pairs(words(f)) {
+				e.pairs[p] = true
+			}
+		}
+		all := map[string]bool{}
+		for _, m := range []map[string]bool{e.find, e.name, e.text} {
+			for w := range m {
+				all[w] = true
+			}
+		}
+		for w := range all {
+			seen[w]++
+		}
+		entries[i] = e
+	}
+	rare := func(w string) float64 { return math.Log(1 + float64(len(tools))/float64(1+seen[w])) }
+	asked := words(job)
+	for _, e := range entries {
+		done := map[string]bool{}
+		for _, w := range asked {
+			if done[w] {
+				continue
+			}
+			done[w] = true
+			switch {
+			case e.find[w], e.name[w]:
+				e.score += 3 * rare(w)
+			case e.text[w]:
+				e.score += rare(w)
+			}
+		}
+		for _, p := range pairs(asked) {
+			if e.pairs[p] {
+				e.score += 4
+			}
+		}
+	}
+	entries = slices.DeleteFunc(entries, func(e *entry) bool { return e.score < 1.5 })
+	slices.SortStableFunc(entries, func(a, b *entry) int {
+		switch {
+		case a.score > b.score:
+			return -1
+		case a.score < b.score:
+			return 1
+		}
+		return strings.Compare(a.t.Name, b.t.Name)
+	})
+	out := make([]*mcpTool, len(entries))
+	for i, e := range entries {
+		out[i] = e.t
+	}
+	return out
+}
+
+// fillers carry no job. Vietnamese ones are written without marks.
+var fillers = map[string]bool{
+	"a": true, "an": true, "the": true, "to": true, "of": true, "in": true, "on": true, "for": true, "and": true, "or": true, "is": true,
+	"are": true, "i": true, "me": true, "my": true, "it": true, "this": true, "that": true, "with": true, "please": true, "can": true, "you": true,
+	"do": true, "did": true, "be": true, "from": true, "what": true, "which": true, "how": true, "we": true, "our": true, "was": true,
+	"cho": true, "toi": true, "cua": true, "la": true, "cac": true, "mot": true, "nay": true, "nao": true, "co": true, "va": true, "nhung": true,
+	"di": true, "giup": true, "voi": true, "gi": true, "o": true, "dang": true, "duoc": true, "hay": true, "khong": true, "minh": true,
+}
+
+// words are the words of s, lower case, without marks and without the
+// plural s of English.
+func words(s string) []string {
+	plain, _, err := transform.String(transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn)), norm.NFC), s)
+	if err != nil {
+		plain = s
+	}
+	plain = strings.NewReplacer("đ", "d", "Đ", "d").Replace(plain)
+	out := []string{}
+	for _, w := range strings.FieldsFunc(strings.ToLower(plain), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
+		if len(w) > 4 && strings.HasSuffix(w, "s") && !strings.HasSuffix(w, "ss") {
+			w = strings.TrimSuffix(w, "s")
+		}
+		if !fillers[w] {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+func pairs(w []string) []string {
+	out := []string{}
+	for i := 1; i < len(w); i++ {
+		out = append(out, w[i-1]+" "+w[i])
+	}
+	return out
+}
+
+// serverText reports whether result holds only text of the server itself.
+func serverText(result any) bool {
+	_, ok := result.(mcpFoundTools)
+	return ok
+}
+
+func (h *MCPHandler) toolOrUnknown(name string) *mcpTool {
+	if t := h.toolNamed(name); t != nil {
+		return t
+	}
+	return &mcpTool{Name: mcpUnknownName}
+}

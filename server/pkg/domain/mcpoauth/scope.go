@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/openctemio/openctem/server/pkg/domain/aiact"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
@@ -51,9 +52,15 @@ const (
 	// in campaigns the person may add to (pentest:findings:write). Another
 	// campaign member confirms an AI draft, never its creator.
 	ScopePentestDraft Scope = "mcp:pentest.draft"
-	// ScopeWork lets an application work for the person without asking each
-	// time: comment, report a fix, file and withdraw their requests. The
-	// organization decides which of these still ask (docs/specs/ai-acts.md).
+	// ScopeRead reads whatever the person may read, and nothing is kept in a
+	// second list: it follows their role. Administration and secrets are left
+	// out (aiact.Carried).
+	ScopeRead Scope = "mcp:read"
+	// ScopeWork lets an application work for the person: whatever they may
+	// change, apart from administration, approvals and secrets. Whether an act
+	// runs at once or the person confirms it first is decided for each act
+	// (aiact.Decide, docs/specs/ai-acts.md); scans, many at once, deleting and
+	// sending data out always ask.
 	// Its own scope: a connection made before it goes on asking until its
 	// person allows it once.
 	ScopeWork Scope = "mcp:work"
@@ -73,6 +80,10 @@ var catalog = map[Scope]scopeInfo{ //nolint:gochecknoglobals // fixed scope tabl
 	ScopeFindingsRead: {
 		perms: []permission.Permission{permission.FindingsRead},
 		title: "Read findings, vulnerabilities, priorities and remediation groups",
+	},
+	ScopeRead: {
+		perms: carried(true),
+		title: "Read what you may read yourself, apart from administration and secrets",
 	},
 	ScopeAssetsRead: {
 		perms: []permission.Permission{permission.AssetsRead},
@@ -106,8 +117,8 @@ var catalog = map[Scope]scopeInfo{ //nolint:gochecknoglobals // fixed scope tabl
 		write: true,
 	},
 	ScopeWork: {
-		perms: []permission.Permission{permission.FindingsComment, permission.FindingsFixApply, permission.FindingsRequest, permission.FindingsWrite},
-		title: "Work for you: comment, report fixes, file and withdraw your requests",
+		perms: carried(false),
+		title: "Work for you: what you may change yourself. Anything hard to take back waits for you to confirm it",
 		write: true,
 	},
 	ScopeScopeRead: {
@@ -123,6 +134,15 @@ var catalog = map[Scope]scopeInfo{ //nolint:gochecknoglobals // fixed scope tabl
 		},
 		title: "Read pentest campaigns, findings, retests and templates",
 	},
+}
+
+func carried(reads bool) []permission.Permission {
+	perms := aiact.Carried(reads)
+	out := make([]permission.Permission, len(perms))
+	for i, p := range perms {
+		out[i] = permission.Permission(p)
+	}
+	return out
 }
 
 // ReadScopes returns the read scopes in a fixed order. They are the scopes a

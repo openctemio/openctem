@@ -1,0 +1,7 @@
+# Routes an ordinary person uses that no AI application can do for them.
+#
+#   <path> <METHOD> not-yet             from before the rule; the list only gets shorter
+#   <path> <METHOD> because <reason>    a maintainer agreed that it stays in the web console
+#
+# TestOrdinaryWorkHasAWayThroughAnApplication keeps this list.
+

@@ -254,5 +254,9 @@ func scopesToAskFor(offered []string, perm string, write bool) []mcpoauth.Scope 
 	if write && work && (len(offered) == 0 || slices.Contains(offered, string(mcpoauth.ScopeWork))) {
 		return []mcpoauth.Scope{mcpoauth.ScopeWork}
 	}
-	return slices.DeleteFunc(all, func(s mcpoauth.Scope) bool { return s == mcpoauth.ScopeWork })
+	narrow := slices.DeleteFunc(slices.Clone(all), func(s mcpoauth.Scope) bool { return s == mcpoauth.ScopeWork || s == mcpoauth.ScopeRead })
+	if len(narrow) == 0 {
+		return all // a kind of work that has no scope of its own
+	}
+	return narrow
 }

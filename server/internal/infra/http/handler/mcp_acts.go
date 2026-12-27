@@ -63,15 +63,18 @@ func mcpPolicyOf(ctx context.Context) tenant.MCPSettings {
 // changes reports whether the tool changes something.
 func (t *mcpTool) changes() bool { return t.Write || t.Propose }
 
+func (t *mcpTool) actPerm() string {
+	if t.ActPerm != "" {
+		return t.ActPerm
+	}
+	return t.RequiredPerm
+}
+
 // actWay is what happens when the caller's application runs a tool that
 // changes something. args are the canonical arguments; nil asks for the way
 // of the tool in general, as the tool list needs it.
 func (h *MCPHandler) actWay(ctx context.Context, tenantID string, tool *mcpTool, args json.RawMessage) (aiact.Way, error) {
-	perm := tool.ActPerm
-	if perm == "" {
-		perm = tool.RequiredPerm
-	}
-	way := aiact.Decide(mcpPolicyOf(ctx).AIActs(), perm)
+	way := aiact.DecideAct(mcpPolicyOf(ctx).AIActs(), tool.actPerm(), tool.Acts...)
 	if way != aiact.WayRun || args == nil {
 		return way, nil
 	}
@@ -105,6 +108,14 @@ func (h *MCPHandler) beforeAct(r *http.Request, tool *mcpTool, tenantID string, 
 	if err != nil {
 		//errmap:ok strictArgs names arguments in its own words, for the model that sent them
 		return toolErrorResult(mcpError{Code: mcpErrInvalidArgument, Message: err.Error()}), nil, true
+	}
+	if tool.more != nil {
+		for _, perm := range tool.more(canonical) {
+			if !middleware.HasPermission(ctx, perm) {
+				return toolErrorResult(mcpError{Code: mcpErrPermissionDenied,
+					Message: "this call also needs the permission " + perm + "; with these arguments the connection may not make it." + mcpPolicyDecision()}), nil, true
+			}
+		}
 	}
 	way, err := h.actWay(ctx, tenantID, tool, canonical)
 	if err != nil {

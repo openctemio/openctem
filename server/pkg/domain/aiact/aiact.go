@@ -166,6 +166,41 @@ func Decide(s Settings, perm string, also ...Group) Way {
 	return way
 }
 
+// DecideAct is Decide for an act narrower than its permission. acts name its
+// kinds of work. They can only make it stricter, with the one exception the
+// table lists: a permission carried for a single act counts as that act, and
+// only where acts names it.
+func DecideAct(s Settings, perm string, acts ...Group) Way {
+	kinds := KindsOf(perm, acts...)
+	if len(kinds) == 0 {
+		return WayNever
+	}
+	way := WayRun
+	for _, g := range kinds {
+		way = stricter(way, s.wayOf(g))
+	}
+	return way
+}
+
+// KindsOf are the kinds of work of an act: its permission's own and acts.
+// Empty for a permission nobody placed.
+func KindsOf(perm string, acts ...Group) []Group {
+	own, ok := GroupOf(perm)
+	if !ok {
+		return nil
+	}
+	if narrow, carried := carriedFor[perm]; carried && slices.Contains(acts, narrow) {
+		own = narrow
+	}
+	out := []Group{own}
+	for _, g := range acts {
+		if !slices.Contains(out, g) {
+			out = append(out, g)
+		}
+	}
+	return out
+}
+
 func (s Settings) wayOf(g Group) Way {
 	r, ok := rules[g]
 	if !ok {
@@ -194,6 +229,9 @@ func (s Settings) wayOf(g Group) Way {
 // agent. A change is not its answer: there Decide speaks.
 func (s Settings) BlocksReading(perm string) bool {
 	g, ok := GroupOf(perm)
+	if narrow, carried := carriedFor[perm]; carried {
+		g = narrow
+	}
 	return ok && rules[g].reads && s.wayOf(g) == WayNever
 }
 

@@ -100,6 +100,9 @@ var mcpToolTwins = map[string]mcpTwin{
 	"report_fix":             {routes: []string{"POST /api/v1/findings/actions/fix-applied"}},
 	"withdraw_request":       {routes: []string{"POST /api/v1/approvals/{id}/cancel"}},
 	"draft_pentest_finding":  {routes: []string{"POST /api/v1/pentest/campaigns/{id}/findings"}},
+	toolFind:                 {everyone: "names and texts of tools compiled into the server; it names only those the connection may run"},
+	toolReadWith:             {everyone: "runs nothing itself: the call becomes the named tool's before any check"},
+	toolChangeWith:           {everyone: "runs nothing itself: the call becomes the named tool's before any check"},
 	"get_guide":              {everyone: "text compiled into the server, the same for every organization"},
 	"about_connection": {everyone: "the names of the connection's own organization and person, which every member sees, " +
 		"and the version, which every signed-in person sees (GET /api/v1/version)"},
@@ -132,6 +135,9 @@ func newFullMCP() *MCPHandler {
 	h.SetProposalTools(&fakeApprovalRequester{}, "https://openctem.example")
 	h.SetPentestDraftTool(&fakeDrafter{}, "https://openctem.example")
 	h.SetActTools(MCPActServices{Fixes: fakeActs{}, Requests: fakeActs{}, Labels: fakeActs{}, Notifier: fakeActs{}})
+	for _, setup := range mcpAreaSetups {
+		setup(h)
+	}
 	return h
 }
 

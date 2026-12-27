@@ -2,6 +2,7 @@
 #
 # One line for each route, sorted by path, then method:
 #   <path> <METHOD> tool: <name>...    the MCP tools that return or do the same
+#   <path> <METHOD> page: <name>...    the tool prepares the case and gives the page where the person does it
 #   <path> <METHOD> none: <reason>     no tool, because
 #     account    it is about the person's own account, sign-in or connections
 #     admin      it is administration, done in the web console
@@ -12,6 +13,7 @@
 #     platform   it belongs to the platform console
 #     public     nobody has to be signed in, or it is the protocol itself
 #
+# What an ordinary person can do needs a way (tool: or page:); the ones without are in agent_routes_web_only.txt.
 # TestEveryRouteHasAnAIAgentDecision keeps this list complete. It grants nothing.
 
 /.well-known/oauth-authorization-server GET none: public

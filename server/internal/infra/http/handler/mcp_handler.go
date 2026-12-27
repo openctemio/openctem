@@ -171,9 +171,34 @@ type mcpTool struct {
 	// organization's choice of when AI asks (mcp_acts.go); RequiredPerm when
 	// empty.
 	ActPerm string
+	// Acts are the kinds of work the tool does beyond the one of its
+	// permission: a permission is often wider than the act. The strictest
+	// counts, so a kind that asks is asked for (aiact.DecideAct).
+	Acts []aiact.Group
+	// Also are permissions needed besides RequiredPerm, all of them; more
+	// names the ones that depend on the arguments, for example on how many
+	// records are named.
+	Also []string
+	more func(args json.RawMessage) []string
+	// plan checks a change and describes it for the person as a card
+	// (mcp_change_view.go). A new tool has plan, not prepare.
+	plan func(ctx context.Context, tenantID string, args json.RawMessage) (Change, error)
 	// asks reports whether this very call needs the person's confirmation
 	// where the tool runs at once. nil: never.
 	asks func(ctx context.Context, tenantID string, args json.RawMessage) (bool, error)
+	// Class is the most sensitive data the tool returns to our own
+	// assistant's model (assistant_tools.go). A tool that reads needs it.
+	Class aipolicy.Class
+	// Found keeps the tool out of the tool list: find_tools brings it, and it
+	// costs no tokens where nobody needs it (mcp_find_tools.go). A new tool is
+	// Found unless it belongs to a normal day.
+	Found bool
+	// Find are the words people use for the tool's job, in English and
+	// Vietnamese.
+	Find []string
+	// Runner marks change_with, which stands for a tool that changes
+	// something and never runs itself.
+	Runner bool
 }
 
 // MCPHandler serves a read-only Model Context Protocol endpoint over JSON-RPC,
@@ -307,7 +332,7 @@ func NewMCPHandler(
 		actHour:      newMemoryActCounter(MCPActsPerHour, time.Hour),
 		actDay:       newMemoryActCounter(MCPActsPerDay, 24*time.Hour),
 	}
-	h.tools = append(h.buildTools(), h.buildGuideTools()...)
+	h.tools = slices.Concat(h.buildTools(), h.buildGuideTools(), h.buildFinderTools())
 	h.prompts = append(h.buildPrompts(), buildGuidePrompts()...)
 	return h
 }
@@ -413,6 +438,8 @@ func (h *MCPHandler) initializeResult() map[string]any {
 			"remediation groups (solution families), compliance posture, assets, and " +
 			"the pentest campaigns the person is a member of (start with list_campaigns or my_work). " +
 			"Prompts draft pentest report sections from the same findings the delivered report uses. " +
+			"Not every tool is in the list: find_tools finds more, for scans, tickets, tasks, reports, scope and pentest. A tool named in a " +
+			"guide that is not in your list runs with read_with or change_with. " +
 			"A tool that changes data does it at once or answers confirmation_required with a link where the person confirms the " +
 			"exact action in " + brand.Name() + "; the person and their organization decide which.",
 	}
@@ -425,23 +452,10 @@ func (h *MCPHandler) initializeResult() map[string]any {
 func (h *MCPHandler) toolsListResult(ctx context.Context) map[string]any {
 	list := make([]map[string]any, 0, len(h.tools))
 	tenantID := middleware.GetTenantID(ctx)
-	for _, t := range h.tools {
-		if !t.permitted(ctx) {
+	for i := range h.tools {
+		t := &h.tools[i]
+		if !t.inList() || !h.offered(ctx, tenantID, t) {
 			continue
-		}
-		if !h.moduleEnabled(ctx, tenantID, t.Module, t.Write || t.Propose) {
-			continue
-		}
-		if t.Propose && !proposeToolsUsable(ctx) {
-			continue
-		}
-		if t.Write && !h.writeToolsUsable(ctx) {
-			continue
-		}
-		if t.changes() {
-			if way, _ := h.actWay(ctx, tenantID, &t, nil); way == aiact.WayNever {
-				continue
-			}
 		}
 		entry := map[string]any{
 			"name":        t.Name,
@@ -449,11 +463,12 @@ func (h *MCPHandler) toolsListResult(ctx context.Context) map[string]any {
 			"inputSchema": t.InputSchema,
 		}
 		// Every tool is closed-world (it reads or writes this organization's
-		// data only) and none deletes anything. A proposal files a request or
+		// data only). Of the listed ones only change_with can stand for a tool
+		// that deletes. A proposal files a request or
 		// saves a draft, so it is no more read-only, or safe to repeat, than a
 		// write tool: an application may run a read-only tool without asking.
-		readOnly := !t.Write && !t.Propose
-		entry["annotations"] = map[string]any{"readOnlyHint": readOnly, "destructiveHint": false, "idempotentHint": readOnly, "openWorldHint": false}
+		readOnly := !t.changes() && !t.Runner
+		entry["annotations"] = map[string]any{"readOnlyHint": readOnly, "destructiveHint": t.Runner, "idempotentHint": readOnly, "openWorldHint": false}
 		list = append(list, entry)
 	}
 	return map[string]any{"tools": list}
@@ -470,13 +485,14 @@ func (h *MCPHandler) handleToolsCall(w http.ResponseWriter, r *http.Request, req
 		return
 	}
 
-	var tool *mcpTool
-	for i := range h.tools {
-		if h.tools[i].Name == p.Name {
-			tool = &h.tools[i]
-			break
-		}
+	name, args, terr := h.unwrapRunner(p.Name, p.Arguments)
+	if terr != nil {
+		h.auditToolCall(r, tenantID, h.toolOrUnknown(p.Name), nil, auditdom.ResultFailure, true, 0)
+		h.writeResult(w, req.ID, toolErrorResult(*terr))
+		return
 	}
+	p.Name, p.Arguments = name, args
+	tool := h.toolNamed(p.Name)
 	if tool == nil {
 		if name, ok := h.auditUnknownName(ctx, tenantID, "tool", p.Name); ok {
 			h.auditToolCall(r, tenantID, &mcpTool{Name: mcpUnknownName}, nil, auditdom.ResultDenied, true, 0, auditRequestedName, name)
@@ -489,7 +505,7 @@ func (h *MCPHandler) handleToolsCall(w http.ResponseWriter, r *http.Request, req
 	// caller of the registry runs (toolGate); MCP adds the scope challenge.
 	if terr := h.toolGate(ctx, tenantID, tool); terr != nil {
 		h.auditToolCall(r, tenantID, tool, p.Arguments, auditdom.ResultDenied, true, 0)
-		if terr.Code == mcpErrPermissionDenied && h.writeScopeChallenge(w, r, req.ID, tool.Write, tool.perms()...) {
+		if terr.Code == mcpErrPermissionDenied && h.writeScopeChallenge(w, r, req.ID, tool.Write, slices.Concat(tool.perms(), tool.Also)...) {
 			return
 		}
 		h.writeResult(w, req.ID, toolErrorResult(*terr))
@@ -545,10 +561,23 @@ func (t *mcpTool) perms() []string {
 	return out
 }
 
-// permitted reports whether the caller holds a permission that opens the tool.
-func (t *mcpTool) permitted(ctx context.Context) bool {
-	perms := t.perms()
-	return len(perms) == 0 || slices.ContainsFunc(perms, func(p string) bool { return middleware.HasPermission(ctx, p) })
+// permitted reports whether the caller holds what opens the tool.
+func (t *mcpTool) permitted(ctx context.Context) bool { return len(t.lacks(ctx)) == 0 }
+
+// lacks are the permissions the caller would need for the tool and has not:
+// either of the two that open it, and each of Also.
+func (t *mcpTool) lacks(ctx context.Context) []string {
+	has := func(p string) bool { return middleware.HasPermission(ctx, p) }
+	out := []string{}
+	if perms := t.perms(); len(perms) > 0 && !slices.ContainsFunc(perms, has) {
+		out = append(out, strings.Join(perms, " or "))
+	}
+	for _, p := range t.Also {
+		if !has(p) {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // toolGate is the authorization every caller of the tool registry runs before
@@ -564,12 +593,12 @@ func (h *MCPHandler) toolGate(ctx context.Context, tenantID string, tool *mcpToo
 	}
 	if !tool.permitted(ctx) {
 		// No new access would help with what the organization keeps from AI.
-		if slices.ContainsFunc(tool.perms(), func(p string) bool { return middleware.KeptFromAIAgents(ctx, p) }) {
+		if slices.ContainsFunc(slices.Concat(tool.perms(), tool.Also), func(p string) bool { return middleware.KeptFromAIAgents(ctx, p) }) {
 			e := actOffError()
 			return &e
 		}
 		return &mcpError{Code: mcpErrPermissionDenied,
-			Message: "this connection lacks the permission this tool needs (" + strings.Join(tool.perms(), " or ") + "); reconnect with that access or ask an administrator." + mcpPolicyDecision()}
+			Message: "this connection lacks the permission this tool needs (" + strings.Join(tool.lacks(ctx), " and ") + "); reconnect with that access or ask an administrator." + mcpPolicyDecision()}
 	}
 	return nil
 }
@@ -589,8 +618,9 @@ func (h *MCPHandler) execTool(ctx context.Context, tenantID string, tool *mcpToo
 	// Result guard (mcp_guard.go): a result that did not go through
 	// untrustedResult (counts, aggregates) is cleaned the same way, so no tool
 	// can return unguarded text.
-	// The one exception is a guide: text compiled into the server.
-	if m, ok := result.(map[string]any); (!ok || m["untrusted_data"] == nil) && !trustedGuide(result) {
+	// The exceptions are a guide and the answer of find_tools: text compiled
+	// into the server.
+	if m, ok := result.(map[string]any); (!ok || m["untrusted_data"] == nil) && !trustedGuide(result) && !serverText(result) {
 		result = guardUntrusted(result)
 	}
 	text, mErr := json.Marshal(result)

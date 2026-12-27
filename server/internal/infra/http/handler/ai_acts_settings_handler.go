@@ -19,13 +19,11 @@ func (h *MCPHandler) ActGroups() []aiact.Group {
 	seen := map[aiact.Group]bool{}
 	out := []aiact.Group{}
 	for i := range h.tools {
-		perm := h.tools[i].ActPerm
-		if perm == "" {
-			perm = h.tools[i].RequiredPerm
-		}
-		if g, ok := aiact.GroupOf(perm); ok && !seen[g] {
-			seen[g] = true
-			out = append(out, g)
+		for _, g := range aiact.KindsOf(h.tools[i].actPerm(), h.tools[i].Acts...) {
+			if !seen[g] {
+				seen[g] = true
+				out = append(out, g)
+			}
 		}
 	}
 	return out

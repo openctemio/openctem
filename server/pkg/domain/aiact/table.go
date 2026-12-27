@@ -1,5 +1,7 @@
 package aiact
 
+import "slices"
+
 // permissionsOf puts every permission of the product in exactly one group. A
 // new permission needs a line here (TestEveryPermissionHasOneGroup).
 var permissionsOf = map[Group][]string{ //nolint:gochecknoglobals // fixed table
@@ -65,6 +67,7 @@ var permissionsOf = map[Group][]string{ //nolint:gochecknoglobals // fixed table
 	},
 	GroupTasks: {
 		"findings:remediation:write",
+		"ai_triage:trigger",
 	},
 	GroupPentestResult: {
 		"pentest:campaigns:write",
@@ -104,6 +107,7 @@ var permissionsOf = map[Group][]string{ //nolint:gochecknoglobals // fixed table
 	GroupExport: {
 		"assets:export",
 		"findings:export",
+		"reports:manage",
 	},
 	GroupDelete: {
 		"assets:delete",
@@ -135,7 +139,6 @@ var permissionsOf = map[Group][]string{ //nolint:gochecknoglobals // fixed table
 		"findings:evidence:reveal",
 	},
 	GroupAdmin: {
-		"ai_triage:trigger",
 		"dashboards:org:view",
 		"findings:views:share",
 		"ai_knowledge:manage",
@@ -166,7 +169,6 @@ var permissionsOf = map[Group][]string{ //nolint:gochecknoglobals // fixed table
 		"integrations:scm:read",
 		"integrations:scm:write",
 		"pentest:checklists:manage",
-		"reports:manage",
 		"scans:ci:policy",
 		"scans:ci:runs:read",
 		"scans:ci:write",
@@ -232,4 +234,52 @@ var permissionsOf = map[Group][]string{ //nolint:gochecknoglobals // fixed table
 		"team:roles:write",
 		"team:update",
 	},
+}
+
+// carriedFor are permissions of a group that is never an AI's, which a
+// connection still carries because one narrower act needs them. The act is
+// decided as its own group; a tool that names the permission itself stays
+// WayNever.
+//
+//   - findings:verify asks for a retest. Accepting a fix stays a person's.
+//   - attack_surface:scope:write files a request to add or leave out a target.
+//   - findings:credentials:read reads names and counts, never a value.
+var carriedFor = map[string]Group{ //nolint:gochecknoglobals // fixed table
+	"findings:verify":            GroupScans,
+	"attack_surface:scope:write": GroupAssets,
+	"findings:credentials:read":  GroupReadFindings,
+}
+
+// MayCarry reports whether an AI application's connection may hold perm at
+// all. It grants nothing: the person must hold it, and Decide speaks for each
+// act.
+func MayCarry(perm string) bool {
+	g, ok := GroupOf(perm)
+	if !ok {
+		return false
+	}
+	_, narrow := carriedFor[perm]
+	return narrow || rules[g].floor != WayNever
+}
+
+// Reads reports whether perm only reads.
+func Reads(perm string) bool {
+	g, ok := GroupOf(perm)
+	if n, narrow := carriedFor[perm]; narrow {
+		g = n
+	}
+	return ok && rules[g].reads
+}
+
+// Carried lists what a connection may hold, in a fixed order: the reading
+// permissions, or the ones that change something.
+func Carried(reads bool) []string {
+	out := []string{}
+	for p := range groupOf {
+		if MayCarry(p) && Reads(p) == reads {
+			out = append(out, p)
+		}
+	}
+	slices.Sort(out)
+	return out
 }

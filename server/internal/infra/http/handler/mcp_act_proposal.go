@@ -32,15 +32,25 @@ type actProposal struct {
 	// server; text the AI wrote is a value of its own.
 	Summary string
 	Message *mcpoauthapp.SummaryMessage
+	// Items are the records with their values before and after.
+	Items []ChangeItem
 }
 
 // prepareAct is step 1: args and canonical come from strictArgs.
 func (h *MCPHandler) prepareAct(ctx context.Context, tenantID string, tool *mcpTool, args map[string]any, canonical json.RawMessage) (*actProposal, error) {
-	summary, msg, err := tool.prepare(ctx, tenantID, canonical)
+	a := &actProposal{Tool: tool, Args: canonical, Digest: mcpoauthapp.ArgsDigest(tool.Name, args)}
+	var err error
+	if tool.plan == nil {
+		a.Summary, a.Message, err = tool.prepare(ctx, tenantID, canonical)
+		return a, err
+	}
+	c, err := tool.plan(ctx, tenantID, canonical)
 	if err != nil {
 		return nil, err
 	}
-	return &actProposal{Tool: tool, Args: canonical, Digest: mcpoauthapp.ArgsDigest(tool.Name, args), Summary: summary, Message: msg}, nil
+	a.Items = c.Items
+	a.Summary, a.Message, err = c.View.message()
+	return a, err
 }
 
 // actChange is the check of step 3: what is no longer as shown (the values of

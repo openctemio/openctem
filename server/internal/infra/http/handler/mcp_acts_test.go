@@ -25,14 +25,10 @@ func TestEveryChangeCanBeAsked(t *testing.T) {
 			continue
 		}
 		n++
-		perm := tool.ActPerm
-		if perm == "" {
-			perm = tool.RequiredPerm
+		if way := aiact.DecideAct(aiact.Settings{}, tool.actPerm(), tool.Acts...); way == aiact.WayNever {
+			t.Errorf("%s: no kind of work allows %s", tool.Name, tool.actPerm())
 		}
-		if way := aiact.Decide(aiact.Settings{}, perm); way == aiact.WayNever {
-			t.Errorf("%s: no kind of work allows %s", tool.Name, perm)
-		}
-		if tool.prepare == nil || !slices.Contains(schemaProperties(tool.InputSchema), "confirmation_id") {
+		if (tool.prepare == nil) == (tool.plan == nil) || !slices.Contains(schemaProperties(tool.InputSchema), "confirmation_id") {
 			t.Errorf("%s cannot ask", tool.Name)
 		}
 	}

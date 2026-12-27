@@ -214,9 +214,12 @@ func TestSessionTools_EveryReadToolIsClassed(t *testing.T) {
 			}
 			continue
 		}
+		if isFinderTool(tool.Name) {
+			continue // its answers are tools, and a runner's are the named tool's
+		}
 		names[tool.Name] = true
-		if !sessionToolClasses[tool.Name].Valid() {
-			t.Errorf("read tool %s has no data class (sessionToolClasses)", tool.Name)
+		if !tool.class().Valid() {
+			t.Errorf("read tool %s has no data class (mcpTool.Class)", tool.Name)
 		}
 		if strings.Contains(string(tool.InputSchema), "tenant") {
 			t.Errorf("%s takes a tenant", tool.Name)

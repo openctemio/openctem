@@ -275,7 +275,7 @@ func (h *MCPHandler) toolAddFindingComment(ctx context.Context, tenantID string,
 // struct field) can show the person one action and run another.
 func (h *MCPHandler) confirmAct(r *http.Request, p *mcpoauthapp.Principal, tool *mcpTool, tenantID string, args map[string]any, canonical json.RawMessage) (map[string]any, json.RawMessage, bool) {
 	ctx := r.Context()
-	if h.confirmer == nil || tool.prepare == nil {
+	if h.confirmer == nil || (tool.prepare == nil && tool.plan == nil) {
 		return toolErrorResult(mcpError{Code: mcpErrPermissionDenied, Message: "this change needs the user's confirmation, which is not available here; do it in " + brand.Name() + "."}), nil, true
 	}
 	if id, _ := args["confirmation_id"].(string); id != "" {
