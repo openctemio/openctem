@@ -82,18 +82,19 @@ type StateHistoryRepository interface {
 
 // Filter defines the filtering options for listing exposure events.
 type Filter struct {
-	TenantID        *string     // Filter by tenant ID
-	AssetID         *string     // Filter by asset ID
-	EventTypes      []EventType // Filter by event types
-	Severities      []Severity  // Filter by severities
-	States          []State     // Filter by states
-	Sources         []string    // Filter by sources
-	SourceKinds     []string    // Leaked credentials: the kind of source, whatever the source is called
-	Search          *string     // Full-text search across title and description
-	FirstSeenAfter  *int64      // Filter by first seen after (unix timestamp)
-	FirstSeenBefore *int64      // Filter by first seen before (unix timestamp)
-	LastSeenAfter   *int64      // Filter by last seen after (unix timestamp)
-	LastSeenBefore  *int64      // Filter by last seen before (unix timestamp)
+	TenantID          *string     // Filter by tenant ID
+	AssetID           *string     // Filter by asset ID
+	EventTypes        []EventType // Filter by event types
+	ExcludeEventTypes []EventType // Never these types, whatever EventTypes says
+	Severities        []Severity  // Filter by severities
+	States            []State     // Filter by states
+	Sources           []string    // Filter by sources
+	SourceKinds       []string    // Leaked credentials: the kind of source, whatever the source is called
+	Search            *string     // Full-text search across title and description
+	FirstSeenAfter    *int64      // Filter by first seen after (unix timestamp)
+	FirstSeenBefore   *int64      // Filter by first seen before (unix timestamp)
+	LastSeenAfter     *int64      // Filter by last seen after (unix timestamp)
+	LastSeenBefore    *int64      // Filter by last seen before (unix timestamp)
 
 	// DataScope keeps only exposures on assets in this Layer 2 data scope
 	// (nil = unrestricted).
@@ -187,6 +188,7 @@ func (f Filter) IsEmpty() bool {
 		len(f.States) == 0 &&
 		len(f.Sources) == 0 &&
 		len(f.SourceKinds) == 0 &&
+		len(f.ExcludeEventTypes) == 0 &&
 		f.Search == nil &&
 		f.DataScope == nil &&
 		f.FirstSeenAfter == nil &&

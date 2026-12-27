@@ -1,7 +1,16 @@
 # In-product assistant
 
-Status: the answer service, its limits and the product help are shipped, off by
-default for every organization. The panel in the web console follows.
+Status: shipped, off by default for every organization.
+
+In the web console a round button in the lower right corner opens a window that
+floats above the page (a sheet from below on a phone). `/me/bootstrap` says
+whether the person may ask, so a page load sends no request for the assistant.
+While AI or the assistant is not set up, a member gets no button; `offer_setup`
+gives it to an administrator who may set it up, unless one saved it as off.
+The code loads when the window is first opened. The window belongs to the shell:
+it stays from page to page, and closing it keeps the conversation and lets an
+answer finish. Only Stop ends an answer. What the window shows and does is in
+[the specification](../specs/in-product-assistant.md) (R17, R20 to R29).
 
 A signed-in person asks questions about their organization's data (findings,
 assets, scope, campaigns, vulnerabilities, remediation, scans, sensors, their

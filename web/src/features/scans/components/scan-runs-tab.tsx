@@ -91,6 +91,9 @@ import {
   fetchRunsForExport,
 } from '@/features/scans/lib/export-runs'
 
+/** Failed and timed out together: the list query, and the overview's `failed`. */
+const FAILED_RUNS = 'failed,timeout' as const
+
 /** Run statuses as the API stores them (scanrun.RunStatus). */
 export const RUN_STATUS_FILTERS = [
   { value: 'all' },
@@ -98,6 +101,8 @@ export const RUN_STATUS_FILTERS = [
   { value: 'pending' },
   { value: 'completed' },
   { value: 'partial' },
+  // Both ways a run fails, as the overview counts them.
+  { value: FAILED_RUNS },
   { value: 'failed' },
   { value: 'timeout' },
   { value: 'canceled' },
@@ -394,13 +399,6 @@ function ScanRunsTable({ notices }: { notices?: ReactNode }) {
       active: statusFilter === 'running',
     },
     {
-      key: 'pending',
-      label: t('scans.runStatus.pending'),
-      value: counts?.pending ?? 0,
-      onClick: () => toggleStatus('pending'),
-      active: statusFilter === 'pending',
-    },
-    {
       key: 'completed',
       label: t('scans.runStatus.completed'),
       value: counts?.completed ?? 0,
@@ -415,11 +413,22 @@ function ScanRunsTable({ notices }: { notices?: ReactNode }) {
       onClick: () => toggleStatus('partial'),
       active: statusFilter === 'partial',
     },
+    {
+      key: 'failed',
+      label: t('scans.runs.metricFailed'),
+      value: counts?.failed ?? 0,
+      tone: 'danger',
+      onClick: () => toggleStatus(FAILED_RUNS),
+      active: statusFilter === FAILED_RUNS,
+    },
   ]
-  // Five tiles, each the shortcut of one Status value (research/244: a tile
-  // filters the list below, at most five). Failed, timed out, canceled and
-  // blocked are in the Status filter: the overview counts failed and timed
-  // out together, so a "Failed" tile could not equal the list it opens.
+  // Five tiles, each the shortcut of one Status value: a tile filters the list
+  // below, at most five. Failed runs are one of them, timed out included, so a
+  // run that failed is never missing from the figures. Pending, canceled and
+  // blocked are in the Status filter.
+
+  const statusFilterLabel = (v: RunStatusFilterValue) =>
+    v === FAILED_RUNS ? t('scans.runs.failedOrTimedOut') : t(`scans.runStatus.${v}`)
 
   /** The counter of a status, for the five the overview counts on their own. */
   const statusCount = (v: RunStatusFilterValue): number | undefined => {
@@ -435,6 +444,8 @@ function ScanRunsTable({ notices }: { notices?: ReactNode }) {
         return counts.completed
       case 'partial':
         return counts.partial
+      case FAILED_RUNS:
+        return counts.failed
       default:
         return undefined
     }
@@ -482,7 +493,7 @@ function ScanRunsTable({ notices }: { notices?: ReactNode }) {
             key: 'status',
             text: t('scans.filter.chip', '{field}: {value}', {
               field: t('scans.runs.colStatus'),
-              value: t(`scans.runStatus.${statusFilter}`),
+              value: statusFilterLabel(statusFilter),
             }),
             clear: () => setStatus('all'),
           },
@@ -608,7 +619,7 @@ function ScanRunsTable({ notices }: { notices?: ReactNode }) {
         value={statusFilter}
         options={RUN_STATUS_FILTERS.map((f) => ({
           value: f.value,
-          label: t(`scans.runStatus.${f.value}`),
+          label: statusFilterLabel(f.value),
           count: statusCount(f.value),
         }))}
         onChange={(v) => setStatus(v || 'all')}

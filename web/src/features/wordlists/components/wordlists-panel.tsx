@@ -190,6 +190,7 @@ export function WordlistsPanel() {
       <SettingsSection
         framed
         id="wordlists-yours"
+        rows="table"
         title={t('wordlists.yours.title', 'Your lists')}
         description={t(
           'wordlists.yours.description',

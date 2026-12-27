@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils'
 // A notice is as wide as the column it sits in, at every width: its edges
 // line up with the blocks above and below it (web/docs/ui-style-contract.md,
 // "Page widths"). A page that should be narrower declares a page width. Its
-// sentences use the box's width up to --field-max-multiline (60rem), the
+// sentences use the box's width up to --line-max (60rem), the
 // widest line a wide screen allows, so they never run 1500 px in a list
 // page's notice.
 const alertVariants = cva(
@@ -49,10 +49,7 @@ function AlertTitle({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
       data-slot="alert-title"
-      className={cn(
-        'col-start-2 min-h-4 max-w-(--field-max-multiline) font-medium tracking-tight',
-        className
-      )}
+      className={cn('col-start-2 min-h-4 max-w-(--line-max) font-medium tracking-tight', className)}
       {...props}
     />
   )
@@ -65,7 +62,7 @@ function AlertDescription({ className, ...props }: React.ComponentProps<'div'>) 
       className={cn(
         // Block flow, not grid: as a grid every text run and inline element
         // (<strong>, <code>, links) became its own row, splitting sentences.
-        'col-start-2 max-w-(--field-max-multiline) space-y-1 text-body [&_p]:leading-relaxed',
+        'col-start-2 max-w-(--line-max) space-y-1 text-body [&_p]:leading-relaxed',
         className
       )}
       {...props}

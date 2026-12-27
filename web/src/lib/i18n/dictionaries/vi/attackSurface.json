@@ -834,6 +834,7 @@
   "attackSurface.technologies.csv.topCvss": "CVSS cao nhất",
   "attackSurface.technologies.csv.vendor": "Nhà cung cấp",
   "attackSurface.technologies.cveCount": "{count} CVE",
+  "attackSurface.technologies.cvesVersionUnknown": "Không xác định được: chưa rõ phiên bản",
   "attackSurface.technologies.empty.description": "Công nghệ xuất hiện ở đây khi một lượt quét tài sản bên ngoài nhận diện được những gì chúng chạy.",
   "attackSurface.technologies.empty.title": "Chưa có công nghệ nào",
   "attackSurface.technologies.error": "công nghệ",

@@ -23,6 +23,8 @@ show two bars. It is solved when a page has one bar and no tab loses text.
 - **R4.** While one value is wrong or missing, Save sends nothing: it opens that
   value's tab, says what is wrong and goes to the field.
 - **R5.** Discard drops the changes of every section. Leaving the page asks once.
+- **R6.** A switch or button that stores at once (turning AI triage on or off,
+  Pause and Resume) sends only its own change and leaves unsaved text as typed.
 
 ## Acceptance scenarios
 
@@ -41,6 +43,10 @@ show two bars. It is solved when a page has one bar and no tab loses text.
    - Then nothing is sent
 5. **A wrong or missing value in another tab** (R4)
    - Then nothing is sent, that tab opens and the field has the focus
+6. **A switch beside unsaved text** (R6)
+   - Given a changed limit, or a changed AI source
+   - When the changes are paused, or AI triage is turned off
+   - Then only that is stored, the text is still there and the bar still counts it
 
 ## Permissions and isolation
 
@@ -68,4 +74,5 @@ settings page: "You have unsaved changes", "What changes", Discard, Save changes
 |---|---|
 | R1 to R5 | web `settings-save-scope.test.tsx` |
 | R2 to R4 | web `ai-settings-page.test.tsx` (tabs, the source and a limit in one Save, an incomplete source) |
+| R6 | web `ai-settings-page.test.tsx` |
 | R1, R3 on Finding lifecycle | web `closure-settings/__tests__/one-save-bar.test.tsx` |

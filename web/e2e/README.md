@@ -182,14 +182,18 @@ copy of the table (`merge=union` in `.gitattributes`).
 | `75b-layout-breaks-settings.spec.ts` | The same checks on the settings pages |
 | `75c-layout-breaks-shell.spec.ts` | The same checks on the home, the landing pages and the pages opened signed out |
 | `75d-layout-breaks-detail.spec.ts` | The same checks on a web origin's Paths tab and its endpoint sheet |
+| `75-field-edges-detector.spec.ts` | Self-test of the field edges check: a capped field, an empty column |
 | `75e-layout-matrix.spec.ts` | The routes in `LAYOUT_ROUTES` through the full matrix of window sizes (only with `LAYOUT_MATRIX` set) |
+| `75h-field-edges.spec.ts` | Form pages and dialogs: every full-size field ends where its section or dialog ends, none longer than 960 px |
 | `75f-layout-breaks-sensors.spec.ts` | /sensors and its drawer: every tab and folded section at 390px and 1440px |
 | `75g-layout-breaks-scans-remediation.spec.ts` | The same checks on the vulnerability, attack surface, scan and remediation lists |
 | `76-list-paging.spec.ts` | Every list opens its second and last page without an error |
+| `77-assistant-window.spec.ts` | The assistant's button and window: ask, larger, no request before opening, clear of bars and pager |
 | `77-scan-by-tag-or-filter.spec.ts` | A scan's targets by tag or filter: count, save, and the rule on the scan's page |
 | `sibling-holds-still.spec.ts` | Switching between the pages of a section moves nothing they share: title, main button, tabs, view switch, search row |
 | `news-holds-still.spec.ts` | A new record and larger numbers, arriving on an open page, move no title, button, tab, lead or search row |
 | `sibling-lead-scope.spec.ts` | The numbers in the lead rows are the totals of the lists a member can open |
+| `79-finding-ai-contributions.spec.ts` | Findings filter "AI took part" and the Activity panel of a finding an AI worked on, at 1440 and 390 with screenshots |
 | `78-ai-work-start.spec.ts` | AI work from the browser: choose findings, set the limit on the estimate screen, start the trial |
 
 <!-- prettier-ignore-end -->

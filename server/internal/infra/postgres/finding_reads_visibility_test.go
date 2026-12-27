@@ -18,7 +18,9 @@ var readsFindings = regexp.MustCompile(`(?is)\b(from|join)\s+findings\b`)
 
 // findingRuleHelpers apply both rules of the findings list (data scope and
 // pentest campaign visibility) in one call.
-var findingRuleHelpers = map[string]bool{"findingVisibleCond": true, "findingViewerCond": true}
+// aiAnswerVisibleCond is findingVisibleCond and more: what an AI wrote is hidden
+// from a campaign's client too.
+var findingRuleHelpers = map[string]bool{"findingVisibleCond": true, "findingViewerCond": true, "aiAnswerVisibleCond": true}
 
 // scopeHelpers and pentestHelpers are the older per-rule helpers; a read
 // that uses one of each applies both rules too.
@@ -237,6 +239,9 @@ var findingReadsReviewed = map[string]string{
 	"noteKeptOpenOutOfScope":                                   "writes only: the timeline of kept findings a scope change closed",
 	"noteStatementHeldByKeepOpen":                              "writes only: the timeline of the finding a statement names",
 	"SourceRetirementRepository.Preview":                       "numbers for a person who may retire the source: what the retirement would close",
+	"AIAnswers.AnswerOf":                                       "the state of the answer of one finding: the service checks who may read it first (Enforcer.AssertAIAnswer), or tells only the people who asked",
+	"AIChecks.KeepVerdict":                                     "writes only: keeps with a verdict the name of the asset it was asked about, which is never returned as it is (askedNames)",
+	"aiQuestionsSQL":                                           "the text of the list of one's own questions: its caller Questions puts the rule (aiAnswerVisibleCond) into it",
 	"AIChecks.Create":                                          "takes the ids its caller has already read under the person's data scope, and stores ids only",
 	"aiCheckCandidates":                                        "system: orders the findings of a check; ids, severity and age, never shown",
 	"nextAIQuestion":                                           "system: leaves out findings that were closed or hidden before their turn; writes only",
@@ -458,8 +463,9 @@ var findingReadsReviewed = map[string]string{
 	"FindingRepository.ListThreatFindings":                     "rule: pentest findings left out in SQL; the threat model built from it is stored for everybody",
 	"FindingRepository.ListWhere":                              "rule: compiled findings registry (data scope and MemberVisibility)",
 	"FindingRepository.MarkDuplicateTargetsSeen":               "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
+	"FindingRepository.NoteAssumedPath":                        "system: writes the 'path taken as direct' timeline note at ingest; tenant-scoped, no viewer, no finding is returned to a person",
 	"FindingRepository.NoteNotRechecked":                       "system: writes the 'not rechecked' timeline note at ingest; tenant-scoped, no viewer, no finding is returned to a person",
-	"FindingRepository.internalPlaces":                         "system: closing at ingest asks which candidates sit at an internal address; tenant-scoped, returns yes or no per finding id to the ingest, nothing to a person",
+	"FindingRepository.hostScopes":                             "system: closing at ingest asks where the host of each candidate is (internal, public or not known); tenant-scoped, returns that per finding id to the ingest, nothing to a person",
 	"FindingRepository.MatchVEXDocument":                       "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.MergeStaleKey":                          "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.PromoteBranchOnlyByFingerprints":        "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
@@ -493,6 +499,7 @@ var findingReadsReviewed = map[string]string{
 	"FindingRepository.selectQuery":                            "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.selectQueryForEnrichment":               "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRetestRepository.ListAutoCandidates":               "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
+	"FindingRetestRepository.NetworkPath":                      "system: a retest compares the network path of its jobs with that of the last sighting; tenant-scoped, returns same, different or unknown, nothing to a person",
 	"FindingRetestRepository.Settle":                           "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingSLARestartRepository.LoadRegressionCandidates":     "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingSLARestartRepository.SLAClock":                     "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",

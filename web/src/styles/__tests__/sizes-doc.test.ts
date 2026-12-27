@@ -97,12 +97,15 @@ describe('the Sizes section of the UI style contract', () => {
     })
   }
 
-  it('"Page widths": the wide column is the heading column, the gap and the form column', () => {
+  it('"Page widths": the heading stands beside rows that still draw a setting on one line', () => {
     const w = (t: string) => px(root[t], root)
-    expect(w('--page-wide')).toBe(w('--page-form-aside') + w('--sp-8') + w('--page-form'))
-    // The wide column fits the main area it switches at, with the page's
-    // gutters (24 px each side from 640 px, Main's sm:px-6).
-    expect(w('--page-wide-from')).toBeGreaterThanOrEqual(w('--page-wide') + 48)
+    // The heading column, the gap, 45rem of rows (`@[45rem]:`, settings-fields)
+    // and the page's gutters (24 px each side from 640 px, Main's sm:px-6).
+    expect(w('--page-wide-from')).toBeGreaterThanOrEqual(
+      w('--page-form-aside') + w('--sp-8') + 45 * 16 + 48
+    )
+    // A 1440 px window with the sidebar (256 px) is wide enough.
+    expect(w('--page-wide-from')).toBeLessThanOrEqual(1440 - 256)
     // A container query cannot read a variable: globals.css writes the
     // breakpoint as a number, and it must be --page-wide-from.
     const globals = readFileSync(path.resolve(__dirname, '../../app/globals.css'), 'utf8')
