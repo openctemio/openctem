@@ -59,8 +59,6 @@ export const TOAST_TOKENS = {
   '--error-text': 'var(--tone-danger-fg)',
   '--error-border': 'var(--tone-danger-border)',
   '--border-radius': 'var(--radius)',
-  // Sonner sets a system font of its own on the list of toasts.
-  fontFamily: 'inherit',
 } as React.CSSProperties
 
 /**
@@ -100,7 +98,8 @@ function ToasterFrame({ phone, dark }: { phone: boolean; dark: boolean }) {
   return (
     <Toaster
       theme={dark ? 'dark' : 'light'}
-      style={TOAST_TOKENS}
+      // Sonner sets a system font of its own on the list of toasts.
+      style={{ ...TOAST_TOKENS, fontFamily: 'inherit' }}
       richColors
       position={phone ? 'top-center' : 'bottom-right'}
       offset={phone ? { top: PHONE_TOP_OFFSET } : { bottom: BOTTOM_OFFSET, right: RIGHT_OFFSET }}
