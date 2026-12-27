@@ -90,7 +90,7 @@ func TestMCP_VulnerabilityIsThePagesAnswer(t *testing.T) {
 	if len(items) != 1 || at(items[0], "asset_id") != r.assetIn || at(items[0], "total_findings") != 1.0 {
 		t.Errorf("affected assets: %.1500s", text)
 	}
-	if strings.Contains(text, r.assetOut) || strings.Contains(text, `"owner"`) {
+	if strings.Contains(text, r.assetOut) || (len(items) == 1 && (at(items[0], "owner") != nil || at(items[0], "targets") != nil)) {
 		t.Errorf("a hidden asset or an owner is in the answer: %.1500s", text)
 	}
 
@@ -312,10 +312,8 @@ func TestMCP_FiguresAreThoseOfThePages(t *testing.T) {
 			t.Errorf("%s of a person who sees a part: %v", s, at(figures, s))
 		}
 	}
-	for _, no := range []string{"top_risks", "pentest-title", r.assetOut} {
-		if strings.Contains(text, `"`+no+`"`) {
-			t.Errorf("%s is in the figures", no)
-		}
+	if at(figures, "summary", "top_risks") != nil || strings.Contains(text, r.assetOut) || strings.Contains(text, r.findingIn) {
+		t.Errorf("rows are in the figures: %.1500s", text)
 	}
 	// The page's own numbers, as the same person in the console.
 	web := r.webMember(readFigures)
@@ -329,6 +327,9 @@ func TestMCP_FiguresAreThoseOfThePages(t *testing.T) {
 		for k, v := range tool {
 			if v == nil && (page[k] == nil || page[k] == 0.0) {
 				continue // Not measured: the page has 0 with the count beside it.
+			}
+			if strings.HasPrefix(k, "median_last_seen") {
+				continue // Counted from the moment of the call.
 			}
 			a, _ := json.Marshal(v)
 			b, _ := json.Marshal(page[k])
@@ -450,19 +451,15 @@ func TestMCP_LeakedAccountsAreNamesAndCounts(t *testing.T) {
 	}
 }
 
-// Each tool follows the module of its page.
+// Each tool follows the module of its page. An organization has no switch for
+// ai_triage; TestMCPToolsAndPromptsMatchTheirRESTRoutes compares that one.
 func TestMCP_ReadToolsFollowTheirModule(t *testing.T) {
 	r := newMCPPermRig(t)
-	for tool, c := range map[string]struct {
-		module, perm string
-		args         map[string]any
-	}{
-		"list_threats":         {"threat_intel", readVulns, nil},
-		"list_indicators":      {"iocs", readIntel, nil},
-		"list_threat_actors":   {"threat_intel", readIntel, nil},
-		"search_knowledge":     {"ai_triage", readKnowledge, map[string]any{"query": "patching"}},
-		"list_ai_questions":    {"ai_triage", readFindings, nil},
-		"list_leaked_accounts": {"credentials", readAccounts, nil},
+	for tool, c := range map[string]struct{ module, perm string }{
+		"list_threats":         {"threat_intel", readVulns},
+		"list_indicators":      {"iocs", readIntel},
+		"list_threat_actors":   {"threat_intel", readIntel},
+		"list_leaked_accounts": {"credentials", readAccounts},
 	} {
 		set := func(on bool) {
 			r.exec(`INSERT INTO tenant_modules (tenant_id, module_id, is_enabled) VALUES ($1, $2, $3)
@@ -470,11 +467,11 @@ func TestMCP_ReadToolsFollowTheirModule(t *testing.T) {
 			r.handlers.ModuleGate.Invalidate(r.tenantA.String())
 		}
 		set(true)
-		if text, _ := r.read(tool, c.args, c.perm); strings.Contains(text, "module_disabled") {
+		if text, _ := r.read(tool, nil, c.perm); strings.Contains(text, "module_disabled") {
 			t.Errorf("%s with the module on: %.300s", tool, text)
 		}
 		set(false)
-		if text, _ := r.read(tool, c.args, c.perm); !strings.Contains(text, "module_disabled") {
+		if text, _ := r.read(tool, nil, c.perm); !strings.Contains(text, "module_disabled") {
 			t.Errorf("%s with the module off: %.300s", tool, text)
 		}
 		set(true)

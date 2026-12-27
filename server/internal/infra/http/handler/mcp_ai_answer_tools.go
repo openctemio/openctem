@@ -148,6 +148,7 @@ func (h *MCPHandler) toolGetAIAnswer(ctx context.Context, tenantID string, raw j
 		meta["console_url"] = u
 	}
 	r, err := h.reads.AIAnswers.GetLatestTriageByFinding(ctx, tenantID, id, actingPerson(ctx))
+	//errmap:ok no answer yet is an answer here, as on the page
 	if errors.Is(err, shared.ErrNotFound) {
 		meta["note"] = "there is no answer of the organization's AI for this finding that the person may see"
 		return untrustedResult(map[string]any{}, meta), nil
