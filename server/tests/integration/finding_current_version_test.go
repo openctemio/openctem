@@ -2,6 +2,7 @@ package integration
 
 import (
 	"context"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -14,14 +15,27 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/ingestreceipt"
 	"github.com/openctemio/openctem/server/pkg/domain/sensor"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/software"
 )
+
+// countedPackages counts the package versions an import asks the database for.
+type countedPackages struct {
+	software.PackageWriter
+	lookups atomic.Int64
+}
+
+func (c *countedPackages) EnsurePackageVersion(ctx context.Context, tenantID shared.ID, purl software.PURL) (shared.ID, error) {
+	c.lookups.Add(1)
+	return c.PackageWriter.EnsurePackageVersion(ctx, tenantID, purl)
+}
 
 // A finding covers a product on an asset whatever its version. Its linked
 // package follows what its first reporting tool reports, so an updated product
 // is not shown with the version it had when it was first seen.
 func TestFindingCurrentVersion_DB(t *testing.T) {
 	g := newGoldenRig(t)
-	g.svc.SetComponentRepository(postgres.NewComponentRepository(&postgres.DB{DB: g.r.db}))
+	packages := &countedPackages{PackageWriter: postgres.NewComponentRepository(&postgres.DB{DB: g.r.db})}
+	g.svc.SetComponentRepository(packages)
 
 	const cve = "CVE-2024-0001"
 	seen := func(version string, at time.Time) ctis.Finding {
@@ -94,6 +108,21 @@ func TestFindingCurrentVersion_DB(t *testing.T) {
 				WHERE f.tenant_id = $1`, tn.tenant.String()).Scan(&got))
 			require.Equal(t, "1.0", got, "the linked version is still installed")
 		}
+	})
+	t.Run("one lookup for each version of a report", func(t *testing.T) {
+		tn := g.r.newTenant("collector")
+		report(t, tn, "collector", seen("1.0", time.Time{}))
+		repeats := make([]ctis.Finding, 1001)
+		for i := range repeats {
+			repeats[i] = seen("1.0", time.Time{})
+		}
+		packages.lookups.Store(0)
+		report(t, tn, "collector", repeats...)
+		require.EqualValues(t, 1, packages.lookups.Load(), "1,000 repeats of one version cause no further lookup")
+		packages.lookups.Store(0)
+		report(t, tn, "collector", append(repeats, seen("1.1", time.Time{}), seen("1.1", time.Time{}))...)
+		require.EqualValues(t, 2, packages.lookups.Load(), "a second version causes one")
+		want(t, tn, "1.0", v1)
 	})
 	t.Run("another tool", func(t *testing.T) {
 		tn := g.r.newTenant("collector")
