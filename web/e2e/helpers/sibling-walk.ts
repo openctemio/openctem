@@ -8,7 +8,7 @@ import {
   type Answers,
   type Shot,
   type Sibling,
-} from '../helpers/sibling-hold'
+} from './sibling-hold'
 
 /**
  * Pages hold still when a person switches between siblings (docs/ui-style-contract.md,
@@ -22,84 +22,20 @@ import {
  * with the first page of the walk; so any two pages of a family agree, not
  * only neighbours.
  * Each test attaches its movement as JSON.
+ *
+ * One spec file per family (`specs/sibling-holds-still-*.spec.ts`): a file is
+ * the smallest part a CI shard can take, and all families together fill more
+ * than one.
  */
 
 interface Family {
   name: string
-  tag: string
+  /** The section's area tag and `@phone`. */
+  tag: string[]
   pages: readonly Sibling[]
   /** Every page of the family has a lead row. */
   lead?: boolean
 }
-
-const FAMILIES: readonly Family[] = [
-  {
-    name: 'Assets',
-    tag: '@assets',
-    lead: true,
-    pages: [
-      { path: '/assets?view=categories', via: { view: 1 } },
-      { path: '/assets' },
-      { path: '/assets/attention' },
-      { path: '/assets/groups' },
-      { path: '/assets/changes' },
-    ],
-  },
-  {
-    name: 'Attack surface',
-    tag: '@attack-surface',
-    lead: true,
-    pages: [
-      { path: '/attack-surface' },
-      { path: '/attack-surface/review' },
-      { path: '/attack-surface/changes' },
-      { path: '/attack-surface/exposures' },
-      { path: '/attack-surface/technologies' },
-      { path: '/attack-surface/certificates' },
-      { path: '/attack-surface/web' },
-      { path: '/attack-surface/lookalikes' },
-      { path: '/attack-surface/pages' },
-      { path: '/attack-surface/discovery' },
-    ],
-  },
-  {
-    name: 'Scans',
-    tag: '@scans',
-    lead: true,
-    pages: [
-      { path: '/scans' },
-      { path: '/scans/runs' },
-      { path: '/scans/workflows' },
-      { path: '/scans/approvals' },
-      { path: '/scans/lookup' },
-    ],
-  },
-  {
-    name: 'Remediation',
-    tag: '@remediation',
-    lead: true,
-    pages: [
-      { path: '/remediation' },
-      { path: '/remediation/suggestions' },
-      { path: '/remediation/tasks' },
-    ],
-  },
-  {
-    name: 'Scope',
-    tag: '@attack-surface',
-    lead: true,
-    pages: [{ path: '/scope' }, { path: '/programs' }, { path: '/scope/letters' }],
-  },
-  {
-    name: 'Teams',
-    tag: '@settings',
-    lead: true,
-    pages: [
-      { path: '/settings/teams', via: { tab: 0 } },
-      { path: '/settings/teams?tab=assignment-rules', via: { tab: 1 } },
-    ],
-  },
-]
 
 const WIDTHS = [1440, 1024, 390] as const
 const STATES: readonly Answers[] = ['full', 'held', 'empty', 'failed']
@@ -123,8 +59,8 @@ const walk = (pages: readonly Sibling[]) => [...pages.slice(1), ...pages.slice(0
 const wayInto = (to: Sibling, from: string): Sibling =>
   to.path === '/assets' && from === '/assets?view=categories' ? { ...to, via: { view: 0 } } : to
 
-for (const family of FAMILIES) {
-  test.describe(`${family.name}: siblings hold still`, { tag: [family.tag, '@phone'] }, () => {
+export function siblingsHoldStill(family: Family) {
+  test.describe(`${family.name}: siblings hold still`, { tag: family.tag }, () => {
     for (const width of WIDTHS)
       for (const locale of ['en', 'vi'] as const)
         for (const state of STATES)
