@@ -207,6 +207,7 @@ describe('who can use AI', () => {
     candidates = [person('p'), group('g'), group('h')].map((e) => ({ ...e, role: 'none' }))
     patch.mockResolvedValue({ changed: ids.length })
     show()
+    await screen.findByText('Nobody can use AI yet')
     await press('Add people or groups')
     const dialog = await screen.findByRole('dialog')
     for (const id of ids) {
