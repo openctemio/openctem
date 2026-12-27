@@ -186,7 +186,7 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	"DELETE /api/v1/ai/knowledge/files/{id}":                    "test: TestKnowledgeFileRoutes_DB",
 	"DELETE /api/v1/ai/knowledge/files/{id}/draft":              "test: TestKnowledgeFileRoutes_DB",
 	"GET /api/v1/findings/{id}/agent-work":                      "test: TestAgentWork_Stops",
-	"POST /api/v1/agent-work/{id}/stop":                         "test: TestAgentWork_Stops",
+	"POST /api/v1/mcp-access/agent-work/{id}/stop":              "test: TestAgentWork_Stops",
 	"PUT /api/v1/mcp-access/my-agents/{client_ref}/kinds":       "test: TestAgentWork_KindsAreAgreedByThePerson",
 	"GET /api/v1/ai/knowledge/files/{id}":                       "test: TestKnowledgeFileRoutes_DB",
 	"GET /api/v1/ai/knowledge/files/{id}/versions/{version_id}": "test: TestKnowledgeFileRoutes_DB",

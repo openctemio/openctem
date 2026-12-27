@@ -56,6 +56,7 @@ var permSeedMigrations = []string{
 	"attack_paths_read_permission",            // attack_surface:paths:read
 	"fixer_roles",                             // findings:request
 	"ci_runs_read_permission",                 // scans:ci:runs:read
+	"agent_work_permission",                   // ai_work:take
 }
 
 // permRenameMigrations rename permission ids in place (old id → new id) with

@@ -18,6 +18,7 @@
     - "/api/v1/findings/{}/ai"
     - "/api/v1/organization/settings/ai/queue"
     - "/api/v1/ai"
+    - "/api/v1/agent-work"
   mcp:
     - describe_agent
   jobs:

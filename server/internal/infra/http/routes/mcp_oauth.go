@@ -105,11 +105,12 @@ func registerAgentWorkRoutes(router Router, h *handler.AgentWorkHandler, authMid
 	}, tenantMiddlewares...)
 	give := middleware.RequireAll(permission.FindingsRead, permission.AITriageTrigger, permission.AIWorkTake)
 	router.Group("/api/v1/agent-work", func(r Router) {
-		r.POST("/", h.Give, moduleGate, give)
-		// Taking it back needs no more than the right to see findings: the
-		// giver, who may have lost the others, or an administrator.
-		r.POST("/{id}/stop", h.Stop, middleware.Require(permission.FindingsRead))
-	}, tenantMiddlewares...)
+		r.POST("/", h.Give, give)
+	}, append(tenantMiddlewares, moduleGate)...)
+	// Taking it back needs no more than the right to see findings: the giver,
+	// who may have lost the others, or an administrator. It is not of the module:
+	// work can be stopped while AI triage is off.
+	router.POST("/api/v1/mcp-access/agent-work/{id}/stop", h.Stop, append(tenantMiddlewares, middleware.Require(permission.FindingsRead))...)
 	router.GET("/api/v1/findings/{id}/agent-work", h.OfFinding, append(tenantMiddlewares, middleware.Require(permission.FindingsRead))...)
 }
 

@@ -165,7 +165,7 @@ func TestAgentWork_EveryEndIsInTheAuditLog(t *testing.T) {
 		end          func(a workAgent, finding, work string)
 	}{
 		{"the giver stops it", "by_person", func(a workAgent, _, work string) {
-			if code, out := r.call(a.web, http.MethodPost, agentWorkPath+"/"+work+"/stop", nil); code != http.StatusOK {
+			if code, out := r.call(a.web, http.MethodPost, agentStopPath+work+"/stop", nil); code != http.StatusOK {
 				t.Fatalf("stop: %d %.200s", code, out)
 			}
 		}},
@@ -289,7 +289,7 @@ func TestAgentWork_FollowsTheModuleSwitch(t *testing.T) {
 	if code, out := r.call(a.web, http.MethodGet, "/api/v1/findings/"+f+"/agent-work", nil); code != http.StatusOK || !strings.Contains(out, work) {
 		t.Errorf("what was given: %d %.300s", code, out)
 	}
-	if code, out := r.call(a.web, http.MethodPost, agentWorkPath+"/"+work+"/stop", nil); code != http.StatusOK {
+	if code, out := r.call(a.web, http.MethodPost, agentStopPath+work+"/stop", nil); code != http.StatusOK {
 		t.Errorf("stop: %d %.300s", code, out)
 	}
 	r.wantStopped(work, "by_person")

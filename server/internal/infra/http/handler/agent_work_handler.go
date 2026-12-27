@@ -74,7 +74,7 @@ type MyAgent struct {
 	Host        string    `json:"host,omitempty"`
 	Verified    bool      `json:"verified"`
 	ConnectedAt time.Time `json:"connected_at"`
-	ExpiresAt   time.Time `json:"expires_at"`
+	ExpiresAt   time.Time `json:"expires_at,omitzero"`
 	// NeedsConsent: the person has agreed to no kind of work yet.
 	NeedsConsent bool `json:"needs_consent"`
 	// OffReason is why the organization gives it no work: mcp_disabled,
@@ -152,15 +152,8 @@ func writeAgentWorkError(w http.ResponseWriter, err error) bool {
 }
 
 func (h *AgentWorkHandler) fail(w http.ResponseWriter, what string, err error) {
-	switch {
-	case writeAgentWorkError(w, err):
-	case errors.Is(err, shared.ErrNotFound):
-		apierror.NotFound("Work").WriteJSON(w)
-	case errors.Is(err, shared.ErrValidation):
-		apierror.BadRequest(easmValidationMessage(err)).WriteJSON(w)
-	default:
-		h.log.Error("agent work: "+what, "error", logger.SanitizeError(err))
-		apierror.InternalServerError("The request could not be completed").WriteJSON(w)
+	if !writeAgentWorkError(w, err) {
+		apierror.WriteServiceError(w, h.log.With("agent_work", what), err, "Work")
 	}
 }
 
@@ -304,9 +297,6 @@ func (req GiveAgentWorkRequest) input() (in agentworkapp.GiveInput, err error) {
 		return in, errors.New("client_ref is not a valid id")
 	}
 	in.Kind, in.Note, in.Independent = agentwork.Kind(req.Kind), req.Note, req.Independent
-	if len(req.FindingIDs) > agentwork.MaxFindings {
-		return in, errors.New("at most 200 findings at a time")
-	}
 	for _, s := range req.FindingIDs {
 		id, err := shared.IDFromString(s)
 		if err != nil {
@@ -349,6 +339,9 @@ func (h *AgentWorkHandler) Give(w http.ResponseWriter, r *http.Request) {
 		apierror.BadRequest("Invalid request body").WriteJSON(w)
 		return
 	}
+	if !requestIDs(w, "finding_ids", &req.FindingIDs, agentwork.MaxFindings) {
+		return
+	}
 	in, err := req.input()
 	if err != nil {
 		//errmap:ok a sentence of input() that names the field to correct
@@ -372,7 +365,7 @@ func (h *AgentWorkHandler) Give(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-// Stop serves POST /api/v1/agent-work/{id}/stop.
+// Stop serves POST /api/v1/mcp-access/agent-work/{id}/stop.
 // @Summary      Stop work of an AI agent
 // @Description  Ends a piece of work the caller gave, or anybody's for an administrator of the organization. Work that ended already stays as it is. Audited.
 // @Tags         MCP
@@ -380,7 +373,7 @@ func (h *AgentWorkHandler) Give(w http.ResponseWriter, r *http.Request) {
 // @Param        id   path  string  true  "Work id"
 // @Success      200  {object}  StopAgentWorkResponse
 // @Failure      404  {object}  apierror.Error
-// @Router       /agent-work/{id}/stop [post]
+// @Router       /mcp-access/agent-work/{id}/stop [post]
 func (h *AgentWorkHandler) Stop(w http.ResponseWriter, r *http.Request) {
 	tenant, person, ok := h.caller(w, r)
 	if !ok {
