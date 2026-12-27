@@ -83,7 +83,7 @@
   "crownJewels.sheet.owner": "Chủ sở hữu",
   "crownJewels.sheet.reachability": "Khả năng truy cập",
   "crownJewels.sheet.reachable": "Truy cập được từ internet ({exposure})",
-  "crownJewels.sheet.reachableDesc": "Điều này làm tăng rủi ro của tài sản. Hãy xem các đường tấn công trong Chuỗi phơi nhiễm.",
+  "crownJewels.sheet.reachableDesc": "Điều này làm tăng rủi ro của tài sản. Xem các đường có thể tới nó trong Đường tấn công.",
   "crownJewels.sheet.sensitive": "Dữ liệu nhạy cảm",
   "crownJewels.sheet.stat.findings": "Phát hiện đang mở",
   "crownJewels.sheet.stat.impact": "Tác động kinh doanh",

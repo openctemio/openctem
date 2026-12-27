@@ -1,5 +1,6 @@
 'use client'
 
+import { groupRiskScan } from '@/features/shared/lib/risk-scan'
 import { AssetStatusBadge } from '@/features/asset-lifecycle/components/asset-status-badge'
 import { CriticalityBadge } from '@/features/assets/components/classification-badges'
 import { ClampedText, DESCRIPTION_LINES } from '@/features/shared/components/clamped-text'
@@ -293,7 +294,7 @@ export function GroupQuickView({
             />
             <DetailStat
               label={t('assetGroups.quickView.risk', 'Risk')}
-              value={<RiskScoreBadge score={group.riskScore} />}
+              value={<RiskScoreBadge score={group.riskScore} scan={groupRiskScan(group)} />}
             />
           </DetailStatGrid>
 

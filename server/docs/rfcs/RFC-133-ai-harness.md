@@ -350,8 +350,9 @@ header, URL or credential.
 
 ### 6a.6 Tokens and cost
 
-Adapters report input tokens without cache reads, output tokens (thinking tokens included), cache reads and cache
-writes.
+Adapters report input tokens as the whole input, output tokens (thinking tokens included), and the cache reads and
+cache writes as parts of the input. The parts are never added to it. A part the provider does not report is unknown,
+not 0 ([ai-cached-tokens.md](../specs/ai-cached-tokens.md)).
 
 Prices are data:
 

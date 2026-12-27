@@ -93,6 +93,7 @@ export function AddAssetDialog({
               <div className="relative">
                 <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
                 <Input
+                  role="searchbox"
                   id="assign-asset-search"
                   placeholder={t('org.assignAsset.search', 'Search for assets...')}
                   className="ps-9 mb-2"

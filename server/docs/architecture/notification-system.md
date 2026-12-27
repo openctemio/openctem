@@ -210,6 +210,18 @@ next_attempt_at, last_attempt_at, last_error, message_id}` with status
   checks for an entry in status `dead`, which the per-channel path never
   sets, so it does not fire.
 
+**What a channel did not get.** A connection test says that the address and the
+credentials worked once, not that messages arrive. `GET /api/v1/integrations` and
+`GET /api/v1/integrations/notifications` therefore carry `undelivered` on a
+channel whose last delivery failed: `count` (messages it did not get since its
+last success, within the last 7 days, tried again or given up), `error` (worded
+as in the queue) and `last_at`. The next successful delivery clears it. Only
+callers who may read the queue get it (`integrations:manage` and
+`notifications:read`); when the queue cannot be read they get
+`delivery_unknown: true` instead. The console then shows "Messages not
+delivered" and counts the channel under "Needs attention". The queue's
+statistics have `retrying`: the pending entries whose last attempt failed.
+
 ### 2. Notification Events (Archive)
 
 The `notification_events` table stores **permanent audit trail**:
@@ -862,7 +874,10 @@ Organization: Example Corp
 Each channel then escapes for its target, labels and the template's literal
 text included: Telegram HTML (`html.EscapeString`, URLs inside values
 defanged), Slack mrkdwn (`&`, `<`, `>`), Teams markdown links (`[`, `]`,
-`\`), `html/template` for e-mail. Golden files per provider
+`\`), `html/template` for e-mail. A message without a card (a test message, or
+the message step of an automation) is escaped the same way, and the addresses in
+its title, body and fields are defanged in chat and e-mail; the link field of the
+step is a button. Golden files per provider
 (`internal/infra/notifier/testdata/golden`) and an injection corpus
 (markup, mentions, disguised links, bidi overrides, braces inside values)
 cover every renderer.

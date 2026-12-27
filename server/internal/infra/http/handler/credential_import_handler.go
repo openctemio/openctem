@@ -14,7 +14,6 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/integration"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
-	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/credential"
 	"github.com/openctemio/openctem/server/pkg/domain/exposure"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -34,6 +33,10 @@ type CredentialImportHandler struct {
 	// endpoints return only a mask and a fingerprint, so the reveal endpoint
 	// is the one place plaintext leaves, and it refuses to run without audit.
 	audit *auditapp.AuditService
+	// Who may show how many leaked values (credential_reveal_handler.go).
+	reveals        RevealLimiter
+	revealNotices  RevealLimiter
+	revealNotifier RevealNotifier
 }
 
 // SetAuditService wires the audit logger. Without it the reveal endpoint
@@ -55,20 +58,6 @@ func (h *CredentialImportHandler) buildAuditContext(r *http.Request) auditapp.Au
 		UserAgent:  r.UserAgent(),
 		RequestID:  middleware.GetRequestID(r.Context()),
 	}
-}
-
-// auditReveal records that the caller was shown the plaintext secret of one
-// leaked credential. The event is written before the secret is sent; an error
-// means the secret must not be sent.
-func (h *CredentialImportHandler) auditReveal(r *http.Request, id, identifier string) error {
-	if h.audit == nil {
-		return errors.New("audit service not configured")
-	}
-	event := auditapp.NewSuccessEvent(auditdom.ActionCredentialRevealed, auditdom.ResourceTypeCredential, id).
-		WithResourceName(identifier).
-		WithMessage(fmt.Sprintf("Leaked credential secret revealed: %s", identifier)).
-		WithSeverity(auditdom.SeverityHigh)
-	return h.audit.LogEvent(r.Context(), h.buildAuditContext(r), event)
 }
 
 // NewCredentialImportHandler creates a new credential import handler.
@@ -140,11 +129,17 @@ type CredentialContextReq struct {
 
 // ImportOptionsRequest represents import options in the request.
 type ImportOptionsRequest struct {
-	DedupStrategy        string `json:"dedup_strategy,omitempty" validate:"omitempty,oneof=skip update upsert"`
-	ReactivateResolved   bool   `json:"reactivate_resolved"`
-	NotifyReactivated    bool   `json:"notify_reactivated"`
-	NotifyNewCritical    bool   `json:"notify_new_critical"`
-	AutoClassifySeverity bool   `json:"auto_classify_severity"`
+	// "update" and "upsert" are older names the API took and read as
+	// update_last_seen.
+	DedupStrategy string `json:"dedup_strategy,omitempty" validate:"omitempty,oneof=skip update_last_seen update_all create_new update upsert"`
+	// ReactivateResolved reopens a resolved credential when a report brings
+	// new evidence; true when left out.
+	ReactivateResolved *bool `json:"reactivate_resolved,omitempty"`
+	// Deprecated: accepted and ignored, an import sends no alert.
+	NotifyReactivated bool `json:"notify_reactivated"`
+	// Deprecated: accepted and ignored, an import sends no alert.
+	NotifyNewCritical    bool `json:"notify_new_critical"`
+	AutoClassifySeverity bool `json:"auto_classify_severity"`
 }
 
 // ImportMetadataRequest represents import metadata in the request.
@@ -239,10 +234,11 @@ func readCSVRecords(r *csv.Reader, max int) ([][]string, error) {
 // @Produce json
 // @Param file formData file true "CSV file"
 // @Param dedup_strategy query string false "Deduplication strategy"
-// @Param reactivate_resolved query bool false "Reactivate resolved credentials"
+// @Param reactivate_resolved query bool false "Reopen a resolved credential when a row brings new evidence"
 // @Success 201 {object} credential.ImportResult
 // @Failure 400 {object} apierror.Error
 // @Failure 401 {object} apierror.Error
+// @Failure 422 {object} apierror.Error "No row could be read; details name each row and the reason"
 // @Router /credentials/import/csv [post]
 func (h *CredentialImportHandler) ImportCSV(w http.ResponseWriter, r *http.Request) {
 	tenantID := middleware.MustGetTenantID(r.Context())
@@ -285,6 +281,10 @@ func (h *CredentialImportHandler) ImportCSV(w http.ResponseWriter, r *http.Reque
 
 	// Perform import
 	result, err := h.service.ImportCSV(r.Context(), tenantID, records, options)
+	if rowsErr := (*integration.CSVRowsError)(nil); errors.As(err, &rowsErr) {
+		apierror.ValidationFailed("No row of the file could be read", csvRowDetails(rowsErr.Rows)).WriteJSON(w)
+		return
+	}
 	if err != nil {
 		h.logger.Error("CSV import failed", "error", err)
 		apierror.BadRequest(err.Error()).WriteJSON(w)
@@ -296,6 +296,17 @@ func (h *CredentialImportHandler) ImportCSV(w http.ResponseWriter, r *http.Reque
 	_ = json.NewEncoder(w).Encode(result)
 }
 
+// maxCSVRowDetails bounds the refused rows one error answer lists.
+const maxCSVRowDetails = 50
+
+func csvRowDetails(rows []credential.ImportError) []apierror.ValidationError {
+	out := make([]apierror.ValidationError, 0, min(len(rows), maxCSVRowDetails))
+	for _, r := range rows[:min(len(rows), maxCSVRowDetails)] {
+		out = append(out, apierror.ValidationError{Field: fmt.Sprintf("row %d", r.Row), Message: r.Error})
+	}
+	return out
+}
+
 // List handles GET /api/v1/credentials
 // @Summary List credential leaks
 // @Description List credential leaks with filtering and pagination
@@ -305,7 +316,7 @@ func (h *CredentialImportHandler) ImportCSV(w http.ResponseWriter, r *http.Reque
 // @Param per_page query int false "Page size (max 100)" default(20)
 // @Param severity query string false "Filter by severity (comma-separated)"
 // @Param state query string false "Filter by state (comma-separated)"
-// @Param source query string false "Filter by source (comma-separated)"
+// @Param source query string false "Filter by kind of source, e.g. data_breach (comma-separated)"
 // @Param search query string false "Search in identifier"
 // @Param sort query string false "Sort field (prefix - for desc)"
 // @Success 200 {object} integration.CredentialListResult
@@ -376,71 +387,6 @@ func (h *CredentialImportHandler) GetByID(w http.ResponseWriter, r *http.Request
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	_ = json.NewEncoder(w).Encode(item)
-}
-
-// RevealCredentialResponse carries one leaked credential's plaintext secret.
-type RevealCredentialResponse struct {
-	ID          string `json:"id"`
-	SecretValue string `json:"secret_value"`
-}
-
-// RevealSecret handles POST /api/v1/credentials/{id}/reveal
-// @Summary Reveal a leaked credential's secret
-// @Description Returns the plaintext secret of one leaked credential. Requires findings:credentials:reveal; every call is written to the audit log before the secret is returned, and the call fails if it cannot be audited.
-// @Tags Credentials
-// @Produce json
-// @Param id path string true "Credential ID"
-// @Success 200 {object} RevealCredentialResponse
-// @Failure 400 {object} apierror.Error
-// @Failure 401 {object} apierror.Error
-// @Failure 403 {object} apierror.Error
-// @Failure 404 {object} apierror.Error
-// @Failure 503 {object} apierror.Error
-// @Router /credentials/{id}/reveal [post]
-func (h *CredentialImportHandler) RevealSecret(w http.ResponseWriter, r *http.Request) {
-	tenantID := middleware.MustGetTenantID(r.Context())
-	id := r.PathValue("id")
-	if id == "" {
-		apierror.BadRequest("missing credential id").WriteJSON(w)
-		return
-	}
-	if h.audit == nil {
-		apierror.ServiceUnavailable("Credential reveal is unavailable").WriteJSON(w)
-		return
-	}
-
-	item, err := h.service.GetByID(r.Context(), tenantID, id)
-	if err != nil {
-		apierror.NotFound("Credential").WriteJSON(w)
-		return
-	}
-	secret, err := h.service.RevealSecret(r.Context(), tenantID, id)
-	switch {
-	case err == nil:
-	case errors.Is(err, integration.ErrNoSecret):
-		apierror.NotFound("credential has no stored secret").WriteJSON(w)
-		return
-	case errors.Is(err, credential.ErrSecretUnreadable):
-		h.logger.Error("leaked credential secret cannot be decrypted", "id", id, "tenant_id", tenantID)
-		apierror.InternalServerError("secret cannot be decrypted").WriteJSON(w)
-		return
-	default:
-		h.logger.Error("failed to reveal credential", "error", err, "id", id)
-		apierror.NotFound("Credential").WriteJSON(w)
-		return
-	}
-
-	if err := h.auditReveal(r, id, item.Identifier); err != nil {
-		h.logger.Error("credential reveal refused: audit not recorded", "error", err, "id", id)
-		apierror.ServiceUnavailable("Credential reveal is unavailable").WriteJSON(w)
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Pragma", "no-cache")
-	w.WriteHeader(http.StatusOK)
-	_ = json.NewEncoder(w).Encode(RevealCredentialResponse{ID: id, SecretValue: secret})
 }
 
 // GetStats handles GET /api/v1/credentials/stats
@@ -802,7 +748,7 @@ func (h *CredentialImportHandler) toImportRequest(req CredentialImportRequest) (
 		Credentials: credentials,
 		Options: credential.ImportOptions{
 			DedupStrategy:        credential.ParseDedupStrategy(req.Options.DedupStrategy),
-			ReactivateResolved:   req.Options.ReactivateResolved,
+			ReactivateResolved:   req.Options.ReactivateResolved == nil || *req.Options.ReactivateResolved,
 			NotifyReactivated:    req.Options.NotifyReactivated,
 			NotifyNewCritical:    req.Options.NotifyNewCritical,
 			AutoClassifySeverity: req.Options.AutoClassifySeverity,

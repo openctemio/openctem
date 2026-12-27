@@ -1,5 +1,6 @@
 'use client'
 
+import { expectedBody } from '../lib/asset-conflict'
 import { OUT_OF_SCOPE_PARAM, type OutOfScopeView } from '@/features/shared/lib/out-of-scope'
 import { useCallback, useMemo, useRef } from 'react'
 import useSWR from 'swr'
@@ -226,6 +227,7 @@ interface BackendAsset {
   technologies?: { name: string; version?: string; category: string }[]
   risk_scored_at?: string // absent = never scored (with risk_score_pending present)
   risk_score_pending?: boolean // a rescore is queued
+  last_scan?: { at?: string | null } // at null = never scanned; absent = not known
   finding_count: number
   finding_severity_counts?: Partial<Record<'critical' | 'high' | 'medium' | 'low' | 'info', number>>
   parent_id?: string
@@ -355,6 +357,7 @@ function transformAsset(backend: BackendAsset): Asset {
           : undefined,
     riskScoredAt: backend.risk_scored_at || undefined,
     riskScorePending: backend.risk_score_pending ?? undefined,
+    lastScan: backend.last_scan ?? undefined,
     findingCount: backend.finding_count,
     // Detail fields the API always sent but the transform used to drop, so the
     // detail sheet had nothing to show beyond tags.
@@ -958,6 +961,7 @@ export async function updateAsset(assetId: string, input: UpdateAssetInput): Pro
     tags_add: input.tagsAdd?.length ? input.tagsAdd : undefined,
     tags_remove: input.tagsRemove?.length ? input.tagsRemove : undefined,
     risk_change_reason: input.riskChangeReason,
+    expected: expectedBody(input.expected),
     // Per-type form fields live in `metadata`; backend merges them into
     // `properties` (preserving the keys it does not send). API-owned keys are
     // left out: a stale copy of them would be refused.
