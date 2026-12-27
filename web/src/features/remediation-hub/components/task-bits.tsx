@@ -35,8 +35,11 @@ export function TaskStatePill({ state, className }: { state: TaskState; classNam
 /** The task deadline with its status, and what set it. */
 export function DeadlinePill({
   task,
+  worded = false,
 }: {
   task: Pick<RemediationTask, 'deadline' | 'deadline_source'>
+  /** Say what the date is ("Overdue since ..."): where no column header or label does. */
+  worded?: boolean
 }) {
   const { t } = useTranslation()
   const status = deadlineStatus(task.deadline)
@@ -51,7 +54,17 @@ export function DeadlinePill({
   return (
     <TonePill
       tone={DEADLINE_TONE[status]}
-      label={date}
+      label={
+        worded
+          ? t(
+              status === 'overdue'
+                ? 'remediationHub.deadline.overdueSince'
+                : 'remediationHub.deadline.due',
+              undefined,
+              { date }
+            )
+          : date
+      }
       title={
         task.deadline_source
           ? t(`remediationHub.deadline.source.${task.deadline_source}`)
