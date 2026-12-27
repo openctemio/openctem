@@ -161,8 +161,17 @@ func (r *DashboardWidgetRepository) query(ctx context.Context, q string, args []
 
 // FactsBuiltAt implements dashboard.FactReader.
 func (r *DashboardWidgetRepository) FactsBuiltAt(ctx context.Context, tenantID shared.ID) (*time.Time, error) {
+	return r.factStatusTime(ctx, `SELECT rebuilt_at FROM dash_fact_status WHERE tenant_id = $1`, tenantID)
+}
+
+// ChangeKnownSince implements dashboard.FactReader.
+func (r *DashboardWidgetRepository) ChangeKnownSince(ctx context.Context, tenantID shared.ID) (*time.Time, error) {
+	return r.factStatusTime(ctx, `SELECT change_known_since FROM dash_fact_status WHERE tenant_id = $1`, tenantID)
+}
+
+func (r *DashboardWidgetRepository) factStatusTime(ctx context.Context, q string, tenantID shared.ID) (*time.Time, error) {
 	var at sql.NullTime
-	err := r.db.QueryRowContext(ctx, `SELECT rebuilt_at FROM dash_fact_status WHERE tenant_id = $1`, tenantID.String()).Scan(&at)
+	err := r.db.QueryRowContext(ctx, q, tenantID.String()).Scan(&at)
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && !at.Valid) {
 		return nil, nil
 	}
@@ -268,7 +277,7 @@ func (r *DashboardWidgetRepository) Days(ctx context.Context, scope dashboard.Re
 	b.add("d.day BETWEEN " + b.arg(from.Format(time.DateOnly)) + "::date AND " + b.arg(to.Format(time.DateOnly)) + "::date")
 	applyFilter(b, "d", f)
 	//nolint:gosec // G202: key comes from factDimColumn, values are bound
-	q := "SELECT d.day, " + key + ", SUM(d.opened), SUM(d.fixed), SUM(d.net_open_delta) FROM dash_asset_day d WHERE " +
+	q := "SELECT d.day, " + key + ", SUM(d.opened), SUM(d.fixed), SUM(d.reopened), SUM(d.held), SUM(d.released), SUM(d.net_open_delta) FROM dash_asset_day d WHERE " +
 		b.sql() + " GROUP BY 1, 2 ORDER BY 1"
 	rows, cancel, err := r.query(ctx, q, b.args)
 	if err != nil {
@@ -279,7 +288,7 @@ func (r *DashboardWidgetRepository) Days(ctx context.Context, scope dashboard.Re
 	out := []dashboard.DayRow{}
 	for rows.Next() {
 		var d dashboard.DayRow
-		if err := rows.Scan(&d.Day, &d.Key, &d.Opened, &d.Fixed, &d.NetDelta); err != nil {
+		if err := rows.Scan(&d.Day, &d.Key, &d.Opened, &d.Fixed, &d.Reopened, &d.Held, &d.Released, &d.NetDelta); err != nil {
 			return nil, fmt.Errorf("scan daily flow: %w", err)
 		}
 		out = append(out, d)
