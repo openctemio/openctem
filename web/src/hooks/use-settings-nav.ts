@@ -7,7 +7,14 @@ import useSWR from 'swr'
 import { LIMITS_APPLY_KEY } from '@/context/bootstrap-session'
 import { useNavItemAccess } from '@/lib/permissions/use-filtered-sidebar'
 import { subModuleStatus } from '@/lib/permissions/sub-modules'
-import { settingsNav, type SettingsNavGroup, type SettingsNavItem } from '@/config/settings-nav'
+import {
+  settingsHome,
+  settingsNav,
+  type SettingsNavGroup,
+  type SettingsNavItem,
+} from '@/config/settings-nav'
+import { useBootstrapContextSafe } from '@/context/bootstrap-provider'
+import { usePermissions } from '@/lib/permissions/hooks'
 import type { SearchableAnchor } from '@/config/settings-search'
 
 export interface VisibleSettingsItem extends SettingsNavItem {
@@ -83,6 +90,21 @@ export function useSettingsNav(): VisibleSettingsGroup[] {
         .filter((group) => group.items.length > 0),
     [canSee, subModules, t, limitsApply]
   )
+}
+
+/**
+ * The page settings opens on for this person (`settingsHome`), or undefined
+ * until their permissions and modules have arrived: before that every gated
+ * page looks closed, and General would be missed.
+ */
+export function useSettingsHome(): string | undefined {
+  const groups = useSettingsNav()
+  const { isBootstrapped, isLoading, error } = useBootstrapContextSafe()
+  const { isLoading: permissionsLoading } = usePermissions()
+  // They will not arrive: the page that needs no permission still opens.
+  if (error && !isBootstrapped) return settingsHome([])
+  if (!isBootstrapped || isLoading || permissionsLoading) return undefined
+  return settingsHome(groups.flatMap((g) => g.items))
 }
 
 export interface SettingsSectionChunk {

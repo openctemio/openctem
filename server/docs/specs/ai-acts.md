@@ -57,7 +57,7 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
   A confirmed comment keeps the audience shown on the page: when the person's role would give it another one by then, in either
   direction, confirming or carrying it out is refused and the application has to ask again.
 - **R11a.** A person decides for each application they connected whether it asks before each comment, in both directions, on their
-  page "Connected applications". Nobody else can change it, and an AI cannot either. Allowing it to comment without asking is
+  page "My connected AI apps". Nobody else can change it, and an AI cannot either. Allowing it to comment without asking is
   protected as connecting an application is: it asks for a recent sign-in only where the installation or the organization turned
   that on for sensitive changes, which is not the default. Asking again needs none. It is audited and holds from the next call. What the
   organization decided stays the limit: where it asks before every change, the page says so and there is nothing to switch.

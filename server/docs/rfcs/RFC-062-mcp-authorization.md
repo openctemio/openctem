@@ -302,8 +302,7 @@ sign-in (step-up, 10 minutes).
 
 ## 8. Organization policy
 
-Organization settings, Security, "AI assistants (MCP)" (owner or
-administrator, with step-up):
+Settings, "Outside AI apps (MCP)" (owner or administrator, with step-up):
 
 | Setting | Default | Effect |
 |---|---|---|
