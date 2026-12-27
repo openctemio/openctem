@@ -97,6 +97,7 @@ import { useTranslation } from '@/context/i18n-provider'
 import { confirmName } from '@/lib/confirm-name'
 import { shareableLink } from '@/lib/org-link'
 import { formatNumber } from '@/lib/app-locale'
+import { formatRelativePast } from '@/lib/format-date'
 
 // ============================================
 // CONSTANTS
@@ -119,7 +120,7 @@ function clampScore(raw: string, fallback: number): number {
 // ============================================
 
 export default function AssetGroupsPage() {
-  const { t } = useTranslation()
+  const { t, locale } = useTranslation()
   const router = useRouter()
   const { can } = usePermissions()
   const canWrite = can(Permission.AssetGroupsWrite)
@@ -380,6 +381,9 @@ export default function AssetGroupsPage() {
 
   // Column definitions. One line per row: the description is in the quick
   // view and on the group page.
+  // Known only after the read, and only when the counts lag: it stands with the
+  // figure it belongs to, where it moves nothing.
+  const findingsCounted = formatRelativePast(stats.findingsAsOf, locale)
   const columns: ColumnDef<AssetGroup>[] = [
     {
       accessorKey: 'name',
@@ -460,7 +464,15 @@ export default function AssetGroupsPage() {
       accessorKey: 'findingCount',
       meta: { kind: 'number', label: t('assetGroups.col.findings', 'Findings') },
       header: ({ column }) => (
-        <DataTableColumnHeader column={column} title={t('assetGroups.col.findings', 'Findings')} />
+        <DataTableColumnHeader
+          column={column}
+          title={t('assetGroups.col.findings', 'Findings')}
+          hint={
+            findingsCounted
+              ? t('assetGroups.findingsCounted', 'Counted {time}', { time: findingsCounted })
+              : undefined
+          }
+        />
       ),
       cell: ({ row }) => {
         const count = row.original.findingCount

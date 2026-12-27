@@ -164,6 +164,8 @@ if grep -qE '^web/(src/|e2e/|scripts/|package(-lock)?\.json$|tsconfig[^/]*\.json
     step eslint npx --no-install eslint $files
   fi
   step type-check npm run -s type-check
+  step palette bash scripts/check-palette-drift.sh "$base"
+  step "page anatomy" bash scripts/check-page-anatomy.sh "$base"
   step separators bash scripts/check-separators.sh "$base"
   step copy node scripts/check-copy.mjs "$base"
   step i18n-sort node scripts/i18n-json.mjs sort --check
