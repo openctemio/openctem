@@ -1,0 +1,116 @@
+# Paged lists (LIMIT and OFFSET) whose last sort key is not the id. Tabs
+# between the columns. Read by TestPagedQueries_LastSortKeyIsUnique.
+
+# No two rows tie: checked, with the reason.
+unique	internal/infra/postgres/access_control_repository.go AccessControlRepository.ListAccessibleAssets	uaa.asset_id	one row per asset for a person
+unique	internal/infra/postgres/ai_answer_repository.go aiQuestionsSQL	place, s.asked_at DESC, s.finding_id	one row per finding
+unique	internal/infra/postgres/ai_check_groups.go AIChecks.OneByOne	COALESCE(f.is_in_kev, false) DESC, CASE f.severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 ELSE 2 END, c.finding_id	one row per finding in a check
+unique	internal/infra/postgres/ai_check_groups.go AIChecks.groups	waiting = 0, dangerous DESC, critical DESC, high DESC, waiting DESC, key	grouped by key
+unique	internal/infra/postgres/asset_group_repository.go AssetGroupRepository.List	run time	SortOption adds the id (pkg/pagination)
+unique	internal/infra/postgres/asset_repository.go AssetRepository.List	run time	the default ends with the id and SortOption adds the id (pkg/pagination)
+unique	internal/infra/postgres/asset_type_repository.go AssetTypeRepository.List	run time	SortOption adds the id (pkg/pagination)
+unique	internal/infra/postgres/asset_type_repository.go AssetTypeRepository.ListWithCategory	run time	SortOption adds the id (pkg/pagination)
+unique	internal/infra/postgres/business_unit_repository.go BusinessUnitRepository.List	name	the name is unique in an organization
+unique	internal/infra/postgres/certificate_read_repository.go CertificateReadRepository.ListWhere	run time	compiled filter: the id is always the last key (pkg/filterspec)
+unique	internal/infra/postgres/compliance_check_read.go ComplianceCheckRepository.ListControlAssets	CASE s.result WHEN 'fail' THEN 0 WHEN 'manual' THEN 1 WHEN 'error' THEN 2 WHEN 'not_applicable' THEN 3 ELSE 4 END, a.name, s.asset_id	one row per asset for a control
+unique	internal/infra/postgres/compliance_check_read.go ComplianceCheckRepository.ListControls	count(*) FILTER (WHERE s.result = 'fail') DESC, count(*) FILTER (WHERE s.result = 'manual') DESC, count(*) FILTER (WHERE s.result = 'error') DESC, s.control_id	grouped by control_id
+unique	internal/infra/postgres/compliance_control_repository.go ComplianceControlRepository.ListByFramework	sort_order ASC, control_id ASC	control_id is unique in a framework
+unique	internal/infra/postgres/component_repository.go listPackages	run time	packageOrder ends with the id in every case
+unique	internal/infra/postgres/content_catalog_repository.go ContentCatalogRepository.ListPackages	package_id	SELECT DISTINCT package_id
+unique	internal/infra/postgres/exposure_items_repository.go ExposureRepository.ListItems	run time	compiled filter: the id is always the last key (pkg/filterspec)
+unique	internal/infra/postgres/exposure_repository.go ExposureRepository.List	run time	the default ends with the id and SortOption adds the id (pkg/pagination)
+unique	internal/infra/postgres/finding_group_repository.go FindingRepository.groupByCVE	MIN(...), COUNT(DISTINCT f.asset_id) DESC, f.cve_id	grouped by cve_id
+unique	internal/infra/postgres/finding_group_repository.go FindingRepository.groupByRule	MIN(%s), COUNT(DISTINCT f.asset_id) DESC, f.rule_id	grouped by rule_id
+unique	internal/infra/postgres/finding_repository.go buildFindingPageQuery	run time	both callers end with the id: DefaultFindingSort and SortOption, or a compiled filter
+unique	internal/infra/postgres/finding_source_repository.go FindingSourceRepository.List	run time	SortOption adds the id (pkg/pagination)
+unique	internal/infra/postgres/finding_source_repository.go FindingSourceRepository.ListWithCategory	run time	SortOption adds the id (pkg/pagination)
+unique	internal/infra/postgres/ingest_receipt_read.go IngestReceiptRepository.ListActions	a.created_at DESC, a.finding_id	one row per finding in a receipt
+unique	internal/infra/postgres/ingest_receipt_read.go IngestReceiptRepository.ListItems	i.created_at DESC, i.item_key	item_key is unique in a receipt
+unique	internal/infra/postgres/public_program_repository.go PublicProgramRepository.ListPublic	(status = 'open') DESC, lower(name), feed_id	feed_id is unique
+unique	internal/infra/postgres/remediation_task_repository.go RemediationTaskRepository.ListTasks	run time	taskOrderBy ends with the id in every case
+unique	internal/infra/postgres/repository_extension_repository.go RepositoryExtensionRepository.ListByTenant	run time	the default ends with the id and SortOption adds the id (pkg/pagination)
+unique	internal/infra/postgres/run_log_repository.go RunLogRepository.ListForRun	h.requests DESC, h.host, h.command_id	one row per host and command
+unique	internal/infra/postgres/scan_list_where.go ScanRepository.ListWhere	run time	compiled filter: the id is always the last key (pkg/filterspec)
+unique	internal/infra/postgres/scan_list_where.go ScanRunRepository.ListWhere	run time	compiled filter: the id is always the last key (pkg/filterspec)
+unique	internal/infra/postgres/scan_repository.go ScanRepository.List	run time	ListSort.OrderBy ends with the id
+unique	internal/infra/postgres/scan_run_repository.go ScanRunRepository.List	run time	RunListSort.OrderBy ends with the id
+unique	internal/infra/postgres/scope_exclusion_repository.go ScopeExclusionRepository.List	run time	every entry of exclusionOrder ends with the id
+unique	internal/infra/postgres/target_mapping_repository.go TargetMappingRepository.List	priority ASC, target_type ASC, asset_type ASC	a target type and an asset type are mapped once
+unique	internal/infra/postgres/technology_read_repository.go TechnologyReadRepository.ListWhere	run time	compiled filter: the id is always the last key (pkg/filterspec)
+unique	internal/infra/postgres/vulnerability_repository.go VulnerabilityRepository.List	run time	catalogSortOrder ends with the id and SortOption adds the id (pkg/pagination)
+unique	internal/infra/postgres/web_endpoint_read_repository.go WebEndpointRepository.ListWhere	run time	compiled filter: the id is always the last key (pkg/filterspec)
+unique	internal/infra/postgres/web_endpoint_views_repository.go WebEndpointRepository.EventsWhere	run time	compiled filter: the id is always the last key (pkg/filterspec)
+
+# Rows can tie, so one can show on two pages or on none. To fix: add the id as
+# the last key. This part only gets shorter.
+open	internal/infra/http/handler/attacker_profile_handler.go AttackerProfileHandler.List	is_default DESC, created_at DESC
+open	internal/infra/http/handler/business_service_handler.go BusinessServiceHandler.List	created_at DESC
+open	internal/infra/http/handler/compensating_control_handler.go CompensatingControlHandler.List	created_at DESC
+open	internal/infra/http/handler/ctem_cycle_handler.go CTEMCycleHandler.List	created_at DESC
+open	internal/infra/postgres/access_control_repository.go AccessControlRepository.ListAssetOwnersByGroupWithDetails	ao.assigned_at DESC
+open	internal/infra/postgres/access_control_repository.go AccessControlRepository.ListAssignmentRules	run time
+open	internal/infra/postgres/access_control_repository.go AccessControlRepository.ListScopeRules	priority DESC, created_at ASC
+open	internal/infra/postgres/access_request_repository.go AccessRequestRepository.List	created_at DESC
+open	internal/infra/postgres/admin_repository.go AdminRepository.List	created_at DESC
+open	internal/infra/postgres/admin_repository.go AuditLogRepository.List	created_at DESC
+open	internal/infra/postgres/aitriage_repository.go AITriageRepository.ListByFindingID	created_at DESC
+open	internal/infra/postgres/apikey_repository.go APIKeyRepository.List	run time
+open	internal/infra/postgres/asset_group_repository.go AssetGroupRepository.GetGroupAssets	a.name
+open	internal/infra/postgres/asset_group_repository.go AssetGroupRepository.GetGroupFindings	CASE f.severity WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 WHEN 'low' THEN 4 ELSE 5 END, f.created_at DESC
+open	internal/infra/postgres/asset_group_repository.go AssetGroupRepository.List	ag.created_at DESC
+open	internal/infra/postgres/asset_relationship_repository.go AssetRelationshipRepository.ListByAsset	ar.created_at DESC
+open	internal/infra/postgres/asset_service_repository.go AssetServiceRepository.List	run time
+open	internal/infra/postgres/asset_state_history_repository.go AssetStateHistoryRepository.List	run time
+open	internal/infra/postgres/asset_type_repository.go AssetTypeCategoryRepository.List	display_order, name
+open	internal/infra/postgres/asset_type_repository.go AssetTypeRepository.List	at.display_order, at.name
+open	internal/infra/postgres/asset_type_repository.go AssetTypeRepository.ListWithCategory	at.display_order, at.name
+open	internal/infra/postgres/audit_repository.go AuditRepository.List	run time
+open	internal/infra/postgres/automation_repository.go AutomationRepository.List	created_at DESC
+open	internal/infra/postgres/automation_run_repository.go AutomationRunRepository.List	created_at DESC
+open	internal/infra/postgres/automation_run_repository.go AutomationRunRepository.ListByWorkflowID	created_at DESC
+open	internal/infra/postgres/branch_repository.go BranchRepository.List	run time
+open	internal/infra/postgres/capability_repository.go CapabilityRepository.List	sort_order ASC, display_name ASC
+open	internal/infra/postgres/compliance_assessment_repository.go ComplianceAssessmentRepository.ListByFramework	created_at ASC
+open	internal/infra/postgres/compliance_framework_repository.go ComplianceFrameworkRepository.List	is_system DESC, name ASC
+open	internal/infra/postgres/component_repository.go ComponentRepository.ListVulnerabilities	agg.sev_rank, (agg.kev OR v.cisa_kev_date_added IS NOT NULL) DESC, COALESCE(agg.cvss, v.cvss_score, 0) DESC, agg.assets DESC
+open	internal/infra/postgres/component_repository.go ComponentRepository.listUsages	run time
+open	internal/infra/postgres/finding_group_repository.go FindingRepository.groupByAsset	COUNT(*) DESC
+open	internal/infra/postgres/finding_group_repository.go FindingRepository.groupByComponent	COUNT(*) DESC
+open	internal/infra/postgres/finding_group_repository.go FindingRepository.groupByField	COUNT(*) DESC
+open	internal/infra/postgres/finding_group_repository.go FindingRepository.groupByOwner	COUNT(*) DESC
+open	internal/infra/postgres/finding_repository.go FindingRepository.ListAffectedAssetsByVulnerabilityID	CASE a.criticality WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 WHEN 'low' THEN 4 ELSE 5 END, agg.sla_rank ASC, a.risk_score DESC, a.name ASC
+open	internal/infra/postgres/finding_repository_component_cves.go FindingRepository.ListComponentCVEPairs	v.cve_id
+open	internal/infra/postgres/finding_source_repository.go FindingSourceCategoryRepository.List	display_order, name
+open	internal/infra/postgres/finding_source_repository.go FindingSourceRepository.List	fs.display_order, fs.name
+open	internal/infra/postgres/finding_source_repository.go FindingSourceRepository.ListWithCategory	fs.display_order, fs.name
+open	internal/infra/postgres/group_repository.go GroupRepository.ListMembersWithUserInfo	gm.joined_at ASC
+open	internal/infra/postgres/group_repository.go GroupRepository.buildListQuery	run time
+open	internal/infra/postgres/integration_repository.go IntegrationRepository.List	run time
+open	internal/infra/postgres/outbox_event_repository.go OutboxEventRepository.ListByIntegration	processed_at DESC
+open	internal/infra/postgres/outbox_event_repository.go OutboxEventRepository.ListByTenant	processed_at DESC
+open	internal/infra/postgres/outbox_repository.go OutboxRepository.List	created_at DESC
+open	internal/infra/postgres/outbox_repository.go OutboxRepository.ListByTenant	created_at DESC
+open	internal/infra/postgres/pentest_report_repository.go PentestReportRepository.List	created_at DESC
+open	internal/infra/postgres/pentest_template_repository.go PentestTemplateRepository.List	is_system DESC, name ASC
+open	internal/infra/postgres/relationship_suggestion_repository.go RelationshipSuggestionRepository.ListPending	rs.confidence DESC, rs.created_at DESC
+open	internal/infra/postgres/report_schedule_repository.go ReportScheduleRepository.List	created_at DESC
+open	internal/infra/postgres/scan_workflow_repository.go ScanWorkflowRepository.List	created_at DESC
+open	internal/infra/postgres/scan_workflow_repository.go ScanWorkflowRepository.ListWithSystemTemplates	is_system_template ASC, created_at DESC
+open	internal/infra/postgres/scanner_template_repository.go ScannerTemplateRepository.List	created_at DESC
+open	internal/infra/postgres/scanprofile_repository.go ScanProfileRepository.List	is_default DESC, created_at DESC
+open	internal/infra/postgres/scanprofile_repository.go ScanProfileRepository.ListWithSystemProfiles	is_system DESC, is_default DESC, created_at DESC
+open	internal/infra/postgres/scope_target_repository.go ScopeTargetRepository.List	priority DESC, created_at DESC
+open	internal/infra/postgres/secretstore_repository.go SecretStoreRepository.List	run time
+open	internal/infra/postgres/sensor_repository.go SensorRepository.List	created_at DESC
+open	internal/infra/postgres/simulation_run_repository.go SimulationRunRepository.List	created_at DESC
+open	internal/infra/postgres/suppression_repository.go SuppressionRepository.FindByTenant	sr.created_at DESC
+open	internal/infra/postgres/tenant_repository.go TenantRepository.SearchMembersWithUserInfo	u.name ASC, m.joined_at ASC
+open	internal/infra/postgres/tenant_tool_config_repository.go TenantToolConfigRepository.List	created_at DESC
+open	internal/infra/postgres/tenant_tool_config_repository.go TenantToolConfigRepository.ListToolsWithConfig	COALESCE(cat.sort_order, 999), t.display_name ASC
+open	internal/infra/postgres/threat_actor_repository.go ThreatActorRepository.List	created_at DESC
+open	internal/infra/postgres/threat_model_repository.go ThreatModelRepository.ListModels	generated_at DESC
+open	internal/infra/postgres/ticket_mapping_repository.go TicketMappingRepository.ListProfiles	project_key, object_kind, issue_type
+open	internal/infra/postgres/tool_repository.go ToolRepository.List	display_name
+open	internal/infra/postgres/toolcategory_repository.go ToolCategoryRepository.List	sort_order ASC, display_name ASC
+open	internal/infra/postgres/web_endpoint_views_repository.go WebEndpointRepository.OriginsWhere	count(*) FILTER (WHERE NOT e.in_scope AND e.catalog_key IS NOT NULL) DESC, count(*) DESC, min(a.name)
+open	internal/infra/postgres/web_endpoint_views_repository.go WebEndpointRepository.PatternsWhere	count(DISTINCT e.origin_asset_id) DESC, count(*) DESC, min(e.path_template)
