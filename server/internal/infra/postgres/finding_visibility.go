@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 
+	"github.com/openctemio/openctem/server/pkg/domain/campaignaccess"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
@@ -45,14 +46,23 @@ func findingVisibleCond(ctx context.Context, alias, tenantExpr string, scope *sh
 // the zero id (a member of no campaign). Only work with no request caller at
 // all (background jobs, system reads) is not narrowed.
 func findingViewerCond(ctx context.Context, alias, tenantExpr string, scope *shared.DataScope) string {
+	if id, narrowed := findingViewer(ctx, scope); narrowed {
+		return findingMemberCond(alias, tenantExpr, id)
+	}
+	return sqlTrue
+}
+
+// findingViewer is the person the pentest member rule is applied for; narrowed is
+// false for an administrator and for work of the system.
+func findingViewer(ctx context.Context, scope *shared.DataScope) (id shared.ID, narrowed bool) {
 	if v, ok := shared.FindingViewerOf(ctx); ok {
 		if v.Admin {
-			return sqlTrue
+			return shared.ID{}, false
 		}
-		return findingMemberCond(alias, tenantExpr, v.UserID)
+		return v.UserID, true
 	}
 	if scope != nil {
-		return findingMemberCond(alias, tenantExpr, scope.UserID)
+		return scope.UserID, true
 	}
 	// A request caller is recorded by either key: a user id (a session, an
 	// MCP grant, an API key bound to a user, a platform administrator acting
@@ -62,16 +72,27 @@ func findingViewerCond(ctx context.Context, alias, tenantExpr string, scope *sha
 	admin, hasAdmin := ctx.Value(logger.ContextKeyIsAdmin).(bool)
 	if hasUser || hasAdmin {
 		if admin {
-			return sqlTrue
+			return shared.ID{}, false
 		}
 		// An empty, missing or unparseable id is the zero id: a member of no
 		// campaign. A platform administrator acting in an organization (no
 		// IsAdmin, user id "") therefore sees no pentest finding: those routes
 		// read none, and one that did would not reach campaign data.
-		id, _ := shared.IDFromString(uid)
-		return findingMemberCond(alias, tenantExpr, id)
+		id, _ = shared.IDFromString(uid)
+		return id, true
 	}
-	return sqlTrue
+	return shared.ID{}, false
+}
+
+// aiAnswerVisibleCond is findingVisibleCond for what an AI wrote about the
+// finding. SECURITY: that is a comment of the team, so a pentest campaign's client
+// gets none of it (datascope.Enforcer.AssertAIAnswer).
+func aiAnswerVisibleCond(ctx context.Context, alias, tenantExpr string, scope *shared.DataScope, args []any) (string, []any) {
+	cond, args := findingVisibleCond(ctx, alias, tenantExpr, scope, args)
+	if id, narrowed := findingViewer(ctx, scope); narrowed {
+		cond = "(" + cond + " AND NOT " + campaignaccess.ClientFindingSQL(alias, tenantExpr, "'"+id.String()+"'::uuid") + ")"
+	}
+	return cond, args
 }
 
 // findingMemberCond renders the pentest member rule for a user id. The id is a parsed

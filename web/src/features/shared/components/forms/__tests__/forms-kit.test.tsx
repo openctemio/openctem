@@ -175,15 +175,24 @@ describe('FormDialog', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('The name is taken.')
   })
 
-  it('asks before closing with unsaved changes, and closes at once without any', async () => {
+  it('closes at once on Cancel, unsaved changes or not', async () => {
     const user = userEvent.setup()
     render(<Dialog />)
     await user.type(screen.getByLabelText(/Name/), 'Web')
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(screen.queryByRole('dialog', { name: 'Create group' })).not.toBeInTheDocument()
+  })
+
+  it('asks before the close button and Escape drop unsaved changes', async () => {
+    const user = userEvent.setup()
+    render(<Dialog />)
+    await user.type(screen.getByLabelText(/Name/), 'Web')
+    await user.click(screen.getByRole('button', { name: 'Close' }))
     expect(screen.getByRole('alertdialog', { name: 'Discard your changes?' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Keep editing' }))
     expect(screen.getByRole('dialog', { name: 'Create group' })).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    await user.keyboard('{Escape}')
     await user.click(screen.getByRole('button', { name: 'Discard' }))
     expect(screen.queryByRole('dialog', { name: 'Create group' })).not.toBeInTheDocument()
   })

@@ -57,6 +57,7 @@ export default function ScopeSettingsPage() {
         <SettingsSection
           framed
           id="proof"
+          rows="table"
           title={t('scope.settings.provedDomains', 'Proved domains')}
           description={t(
             'scope.settings.provedDomainsHint',
