@@ -1,0 +1,119 @@
+package postgres
+
+// Ending work beside an agent that shows a sign of life in the same moment
+// (docs/specs/agent-work.md): whoever ends work for its silence looks at the row
+// again once it holds it.
+
+import (
+	"context"
+	"database/sql"
+	"sync"
+	"testing"
+
+	"github.com/openctemio/openctem/server/internal/testdb"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
+)
+
+const racePieces = 400
+
+type agentWorkRaceRig struct {
+	t                      *testing.T
+	db                     *sql.DB
+	repo                   *AgentWorkRepository
+	tenant, person, client string
+}
+
+func newAgentWorkRaceRig(t *testing.T) *agentWorkRaceRig {
+	t.Helper()
+	db := testdb.PrivateDatabase(t, "agentrace", "../../../migrations")
+	r := &agentWorkRaceRig{t: t, db: db, repo: NewAgentWorkRepository(&DB{DB: db}),
+		tenant: shared.NewID().String(), person: shared.NewID().String(), client: shared.NewID().String()}
+	asset := shared.NewID().String()
+	r.exec(`INSERT INTO tenants (id, name, slug) VALUES ($1::uuid, 'race', $1::text)`, r.tenant)
+	r.exec(`INSERT INTO users (id, email, name) VALUES ($1::uuid, $1::text || '@example.com', 'p')`, r.person)
+	r.exec(`INSERT INTO tenant_members (user_id, tenant_id, role) VALUES ($1, $2, 'member')`, r.person, r.tenant)
+	r.exec(`INSERT INTO mcp_oauth_clients (id, client_id, kind, tenant_id, name, redirect_uris) VALUES ($1::uuid, $1::text, 'organization', $2, 'x', '{http://127.0.0.1/cb}')`, r.client, r.tenant)
+	r.exec(`INSERT INTO assets (id, tenant_id, name, asset_type, exposure, criticality) VALUES ($1, $2, 'race.example.com', 'domain', 'public', 'high')`, asset, r.tenant)
+	r.exec(`INSERT INTO findings (tenant_id, asset_id, source, tool_name, message, severity, fingerprint, status)
+		SELECT $1, $2, 'dast', 'race', 'm', 'high', 'race-' || i, 'new' FROM generate_series(1, $3::int) i`, r.tenant, asset, racePieces)
+	r.exec(`WITH runs AS (
+			INSERT INTO ai_runs (tenant_id, use_case, kind, subject_type, subject_id, executor, status)
+			SELECT tenant_id, 'triage', 'handoff_check.v1', 'finding', id, 'external', 'queued' FROM findings WHERE tenant_id = $1 RETURNING id, tenant_id, subject_id)
+		INSERT INTO ai_run_handoffs (run_id, tenant_id, person_id, client_ref, agent_name, finding_id, kind, batch_id)
+		SELECT id, tenant_id, $2, $3, 'x', subject_id, 'check', gen_random_uuid() FROM runs`, r.tenant, r.person, r.client)
+	return r
+}
+
+func (r *agentWorkRaceRig) exec(q string, args ...any) {
+	r.t.Helper()
+	if _, err := r.db.ExecContext(context.Background(), q, args...); err != nil {
+		r.t.Fatalf("%v\n%s", err, q)
+	}
+}
+
+func (r *agentWorkRaceRig) count(q string) (n int) {
+	r.t.Helper()
+	if err := r.db.QueryRowContext(context.Background(), q).Scan(&n); err != nil {
+		r.t.Fatalf("%v\n%s", err, q)
+	}
+	return n
+}
+
+// old makes every piece open again, given days ago and without a sign since.
+func (r *agentWorkRaceRig) old(days int) {
+	r.t.Helper()
+	r.exec(`UPDATE ai_runs SET status = 'queued', error_code = NULL, completed_at = NULL, created_at = now() - make_interval(days => $1)`, days)
+	r.exec(`UPDATE ai_run_handoffs SET open = true, stop_reason = NULL, replaced_by = NULL, tell_giver = false, last_seen_at = NULL`)
+}
+
+// seen is each agent showing a sign of life on work that is still open.
+func (r *agentWorkRaceRig) seen() {
+	if _, err := r.db.ExecContext(context.Background(), `UPDATE ai_run_handoffs SET last_seen_at = now() WHERE open`); err != nil {
+		r.t.Error(err)
+	}
+}
+
+func TestAgentWorkRace_TheSweepAgainstASignOfLife(t *testing.T) {
+	r := newAgentWorkRaceRig(t)
+	for range 40 {
+		r.old(8)
+		var wg sync.WaitGroup
+		wg.Go(func() {
+			if _, err := r.repo.EndOverdue(context.Background()); err != nil {
+				t.Error(err)
+			}
+		})
+		wg.Go(r.seen)
+		wg.Wait()
+		if n := r.count(`SELECT count(*) FROM ai_run_handoffs WHERE NOT open AND last_seen_at IS NOT NULL`); n != 0 {
+			t.Fatalf("%d pieces ended for no answer after their agent showed up", n)
+		}
+	}
+}
+
+func TestAgentWorkRace_MakingRoomAgainstASignOfLife(t *testing.T) {
+	r := newAgentWorkRaceRig(t)
+	r.old(1)
+	var ids, by []string
+	rows, err := r.db.QueryContext(t.Context(), `SELECT run_id::text FROM ai_run_handoffs ORDER BY run_id LIMIT 2`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ids, err = scanStrings(rows); err != nil {
+		t.Fatal(err)
+	}
+	for range ids {
+		by = append(by, shared.NewID().String())
+	}
+	// Both were silent when somebody looked; one has shown up since.
+	r.exec(`UPDATE ai_run_handoffs SET last_seen_at = now() WHERE run_id = $1`, ids[0])
+	tx, err := r.db.BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	freed, err := replaceSilentWork(t.Context(), tx, shared.MustIDFromString(r.tenant), ids, by)
+	if err != nil || freed[ids[0]] || !freed[ids[1]] {
+		t.Errorf("made room: %v, %v; want only %s", freed, err, ids[1])
+	}
+}

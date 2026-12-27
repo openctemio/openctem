@@ -1,0 +1,297 @@
+package server
+
+// How work given to a connected AI agent ends, and the limits of it
+// (docs/specs/agent-work.md): with every right it stands on, whether the agent
+// ever asks or not, once in the audit log each time, and never while the agent
+// is at it.
+
+import (
+	"context"
+	"net/http"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/openctemio/openctem/server/internal/infra/postgres"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
+)
+
+// onlyRights leaves a member with these permissions alone.
+func (r *workRig) onlyRights(a workAgent, perms ...string) {
+	r.t.Helper()
+	r.exec(`DELETE FROM user_roles WHERE user_id = $1 AND tenant_id = $2`, a.id.String(), r.tenantA.String())
+	if len(perms) > 0 {
+		role := r.uid()
+		r.exec(`INSERT INTO roles (id, tenant_id, slug, name) VALUES ($1::uuid, $2, $3, $3)`, role, r.tenantA.String(), "r"+role)
+		for _, p := range perms {
+			r.exec(`INSERT INTO role_permissions (role_id, permission_id) VALUES ($1, $2)`, role, p)
+		}
+		r.exec(`INSERT INTO user_roles (user_id, tenant_id, role_id) VALUES ($1, $2, $3)`, a.id.String(), r.tenantA.String(), role)
+	}
+	r.services.PermCache.Invalidate(context.Background(), r.tenantA.String(), a.id.String())
+}
+
+// blockEverywhere is the platform administrator blocking an application.
+func (r *workRig) blockEverywhere(a workAgent) {
+	r.t.Helper()
+	if err := postgres.NewMCPOAuthRepository(&postgres.DB{DB: r.db}).
+		SetClientBlockedForPlatform(context.Background(), shared.MustIDFromString(a.client), true, time.Now()); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+func (r *workRig) mustSweep() {
+	r.t.Helper()
+	if err := r.sweepAgentWork(); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+// wantAudit wants one entry about the end of the work, with its cause.
+func (r *workRig) wantAudit(work, reason string) {
+	r.t.Helper()
+	if n := r.count(`SELECT count(*) FROM audit_logs WHERE tenant_id = $1 AND action = 'ai_work.stopped' AND resource_id = $2 AND metadata->>'reason' = $3`,
+		r.tenantA.String(), work, reason); n != 1 {
+		r.t.Errorf("%d audit entries with reason %s, want 1", n, reason)
+	}
+	if n := r.count(`SELECT count(*) FROM audit_logs WHERE action = 'ai_work.stopped' AND resource_id = $1`, work); n != 1 {
+		r.t.Errorf("%d audit entries about the end, want 1", n)
+	}
+}
+
+func TestAgentWork_EndsWithTheRightItStandsOn(t *testing.T) {
+	r := newWorkRig(t)
+	other := r.ready("member")
+
+	// The agent never asks for work here: what it does or does not do must not
+	// decide how long a finding stays taken.
+	for _, c := range []struct {
+		name string
+		lose func(a workAgent)
+	}{
+		{"the finding is out of the person's sight", func(a workAgent) {
+			r.exec(`DELETE FROM user_accessible_assets WHERE user_id = $1`, a.id.String())
+		}},
+		{"no more right to have an agent take work", func(a workAgent) { r.onlyRights(a, "findings:read", "ai_triage:trigger") }},
+		{"no more right to read findings", func(a workAgent) { r.onlyRights(a, "ai_work:take", "ai_triage:trigger") }},
+		{"no role left", func(a workAgent) { r.onlyRights(a) }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			a, f := r.ready("member"), r.finding()
+			beside := r.give1(other, kindFixSteps, nil, f)
+			work := r.give1(a, kindCheck, nil, f).WorkID
+			r.mustSweep()
+			r.wantWaiting(work)
+			c.lose(a)
+			r.mustSweep()
+			r.wantStopped(work, "no_access")
+			r.wantAudit(work, "no_access")
+			r.wantWaiting(beside.WorkID)
+			if g := r.give1(other, kindCheck, nil, f); g.Outcome != outcomeMade {
+				t.Errorf("the finding is still taken: %+v", g)
+			}
+		})
+	}
+
+	t.Run("only what the person cannot open", func(t *testing.T) {
+		a := r.ready("member")
+		second := r.seedAsset(r.tenantA)
+		r.exec(`INSERT INTO user_accessible_assets (user_id, tenant_id, asset_id, ownership_type) VALUES ($1, $2, $3, 'secondary')`,
+			a.id.String(), r.tenantA.String(), second)
+		stays, goes := r.give1(a, kindCheck, nil, r.finding()), r.give1(a, kindCheck, nil, r.seedFinding(r.tenantA, second))
+		r.exec(`DELETE FROM user_accessible_assets WHERE user_id = $1 AND asset_id = $2`, a.id.String(), second)
+		r.mustSweep()
+		r.wantWaiting(stays.WorkID)
+		r.wantStopped(goes.WorkID, "no_access")
+	})
+
+	t.Run("a finding that became one of a pentest", func(t *testing.T) {
+		x, y := r.finding(), r.finding()
+		campaign, source := r.give1(other, kindCheck, nil, x), r.give1(other, kindCheck, nil, y)
+		r.exec(`UPDATE findings SET pentest_campaign_id = $2 WHERE id = $1`, x, r.campaign)
+		r.exec(`UPDATE findings SET source = 'incident' WHERE id = $1`, y)
+		r.mustSweep()
+		r.wantStopped(campaign.WorkID, "not_allowed")
+		r.wantStopped(source.WorkID, "not_allowed")
+	})
+
+	t.Run("an application blocked for the whole platform", func(t *testing.T) {
+		a := r.ready("member")
+		work, kept := r.give1(a, kindCheck, nil, r.finding()), r.give1(other, kindCheck, nil, r.finding())
+		r.blockEverywhere(a)
+		// At once, without the sweep.
+		r.wantStopped(work.WorkID, "not_allowed")
+		r.wantWaiting(kept.WorkID)
+		if code, out := r.giveRaw(a, a.client, kindCheck, nil, r.finding()); code != http.StatusConflict {
+			t.Errorf("give to a blocked application: %d %.200s", code, out)
+		}
+		r.mustSweep()
+		r.wantAudit(work.WorkID, "not_allowed")
+	})
+
+	t.Run("work left over with a blocked application", func(t *testing.T) {
+		a := r.ready("member")
+		work := r.give1(a, kindCheck, nil, r.finding())
+		r.exec(`UPDATE mcp_oauth_clients SET blocked_at = now() WHERE id = $1`, a.client)
+		r.mustSweep()
+		r.wantStopped(work.WorkID, "not_allowed")
+	})
+}
+
+// Seven days without an answer count from the last sign of the agent, not from
+// the day the work was given.
+func TestAgentWork_AgeCountsFromTheLastSign(t *testing.T) {
+	r := newWorkRig(t)
+	a := r.ready("member")
+	seen, silent := r.give1(a, kindCheck, nil, r.finding()).WorkID, r.give1(a, kindCheck, nil, r.finding()).WorkID
+	r.exec(`UPDATE ai_runs SET created_at = now() - interval '8 days' WHERE id = ANY($1::uuid[])`, "{"+seen+","+silent+"}")
+	r.exec(`UPDATE ai_run_handoffs SET last_seen_at = now() - interval '2 hours' WHERE run_id = $1`, seen)
+	r.exec(`UPDATE ai_run_handoffs SET last_seen_at = now() - interval '169 hours' WHERE run_id = $1`, silent)
+	r.mustSweep()
+	r.wantWaiting(seen)
+	if status, stop, open := r.state(silent); status != "failed" || stop != "no_answer" || open {
+		t.Errorf("seen 169 hours ago: %s %q open %v", status, stop, open)
+	}
+	r.wantAudit(silent, "no_answer")
+}
+
+// Whatever ends work leaves one audit entry with the cause.
+func TestAgentWork_EveryEndIsInTheAuditLog(t *testing.T) {
+	r := newWorkRig(t)
+	other := r.ready("member")
+	for _, e := range []struct {
+		name, reason string
+		end          func(a workAgent, finding, work string)
+	}{
+		{"the giver stops it", "by_person", func(a workAgent, _, work string) {
+			if code, out := r.call(a.web, http.MethodPost, agentWorkPath+"/"+work+"/stop", nil); code != http.StatusOK {
+				t.Fatalf("stop: %d %.200s", code, out)
+			}
+		}},
+		{"the tick is gone", "by_person", func(a workAgent, _, _ string) { r.agree(a) }},
+		{"disconnected", "disconnected", func(a workAgent, _, _ string) {
+			r.exec(`UPDATE mcp_oauth_grants SET revoked_at = now(), revoked_reason = 'user' WHERE id = $1`, a.grant)
+		}},
+		{"left", "person_left", func(a workAgent, _, _ string) {
+			r.exec(`DELETE FROM tenant_members WHERE user_id = $1`, a.id.String())
+		}},
+		{"closed", "finding_closed", func(_ workAgent, f, _ string) {
+			r.exec(`UPDATE findings SET status = 'resolved' WHERE id = $1`, f)
+		}},
+		{"out of scope", "out_of_scope", func(_ workAgent, f, _ string) {
+			r.exec(`UPDATE findings SET asset_out_of_scope = true WHERE id = $1`, f)
+		}},
+		{"deleted", "finding_deleted", func(_ workAgent, f, _ string) {
+			r.exec(`DELETE FROM findings WHERE id = $1`, f)
+		}},
+		{"given to another", "given_to_other", func(_ workAgent, f, work string) {
+			r.exec(`UPDATE ai_runs SET created_at = now() - interval '61 minutes' WHERE id = $1`, work)
+			if g := r.give1(other, kindCheck, nil, f); g.Outcome != outcomeMade {
+				t.Fatalf("%+v", g)
+			}
+		}},
+		{"switched off", "not_allowed", func(a workAgent, _, _ string) {
+			r.mcpSettings(map[string]any{"no_work_clients": []string{a.client}})
+		}},
+	} {
+		t.Run(e.name, func(t *testing.T) {
+			a, f := r.ready("member"), r.finding()
+			work := r.give1(a, kindCheck, map[string]any{"note": "words for the agent"}, f).WorkID
+			e.end(a, f, work)
+			r.mustSweep()
+			r.mustSweep()
+			r.wantStopped(work, e.reason)
+			r.wantAudit(work, e.reason)
+			if n := r.count(`SELECT count(*) FROM audit_logs WHERE resource_id = $1 AND (metadata::text || message) LIKE '%words for%'`, work); n != 0 {
+				t.Error("the note is in the audit log")
+			}
+		})
+	}
+}
+
+func TestAgentWork_AThousandAtMost(t *testing.T) {
+	r := newWorkRig(t)
+	// fill opens n pieces of work that are there already.
+	fill := func(a workAgent, n int) {
+		r.exec(`WITH runs AS (
+				INSERT INTO ai_runs (tenant_id, use_case, kind, subject_type, subject_id, executor, status, data_class, trigger, accountable)
+				SELECT $1::uuid, 'triage', 'handoff_check.v1', 'finding', gen_random_uuid(), 'external', 'queued', 'internal', 'on_demand', '[]'
+				FROM generate_series(1, $4::int) RETURNING id, subject_id)
+			INSERT INTO ai_run_handoffs (run_id, tenant_id, person_id, client_ref, agent_name, finding_id, kind, batch_id)
+			SELECT id, $1::uuid, $2::uuid, $3::uuid, 'x', subject_id, 'check', gen_random_uuid() FROM runs`,
+			r.tenantA.String(), a.id.String(), a.client, n)
+	}
+	open := func(a workAgent) int {
+		return r.count(`SELECT count(*) FROM ai_run_handoffs WHERE person_id = $1 AND open`, a.id.String())
+	}
+
+	t.Run("one after another", func(t *testing.T) {
+		a := r.ready("member")
+		fill(a, 998)
+		if code, out := r.giveRaw(a, a.client, kindCheck, nil, r.finding(), r.finding(), r.finding()); code != http.StatusConflict ||
+			!strings.Contains(out, "AGENT_WORK_LIMIT") || open(a) != 998 {
+			t.Errorf("three for two places: %d %.200s, %d open", code, out, open(a))
+		}
+		r.give(a, kindCheck, nil, r.finding(), r.finding())
+		if code, out := r.giveRaw(a, a.client, kindFixSteps, nil, r.finding()); code != http.StatusConflict ||
+			!strings.Contains(out, "AGENT_WORK_LIMIT") || open(a) != 1000 {
+			t.Errorf("the 1,001st: %d %.200s, %d open", code, out, open(a))
+		}
+		// Another agent has its own thousand.
+		b := r.ready("member")
+		if g := r.give1(b, kindCheck, nil, r.finding()); g.Outcome != outcomeMade {
+			t.Errorf("%+v", g)
+		}
+	})
+
+	t.Run("at the same moment", func(t *testing.T) {
+		a := r.ready("member")
+		fill(a, 995)
+		findings := make([]string, 12)
+		for i := range findings {
+			findings[i] = r.finding()
+		}
+		codes := make([]int, len(findings))
+		var wg sync.WaitGroup
+		for i, f := range findings {
+			wg.Go(func() { codes[i], _ = r.giveRaw(a, a.client, kindCheck, nil, f) })
+		}
+		wg.Wait()
+		ok := 0
+		for _, c := range codes {
+			if c == http.StatusOK {
+				ok++
+			}
+		}
+		if ok != 5 || open(a) != 1000 {
+			t.Errorf("%d given, %d open, want 5 and 1000", ok, open(a))
+		}
+	})
+}
+
+// With AI triage off for the organization nothing more is given or described;
+// taking work back and reading what was given stay possible.
+func TestAgentWork_FollowsTheModuleSwitch(t *testing.T) {
+	r := newWorkRig(t)
+	a := r.ready("member")
+	f := r.finding()
+	work := r.give1(a, kindCheck, nil, f).WorkID
+	r.exec(`INSERT INTO tenant_modules (tenant_id, module_id, is_enabled) VALUES ($1, 'ai_triage', false)
+		ON CONFLICT (tenant_id, module_id) DO UPDATE SET is_enabled = false`, r.tenantA.String())
+	r.handlers.ModuleGate.Invalidate(r.tenantA.String())
+
+	if code, out := r.giveRaw(a, a.client, kindCheck, nil, r.finding()); code != http.StatusForbidden || !strings.Contains(out, "MODULE") {
+		t.Errorf("give: %d %.300s", code, out)
+	}
+	if out := r.describe(a, skill(kindCheck)); strings.Contains(out, "needs_consent") || strings.Contains(out, `"state":"on"`) {
+		t.Errorf("describe_agent: %.300s", out)
+	}
+	if code, out := r.call(a.web, http.MethodGet, "/api/v1/findings/"+f+"/agent-work", nil); code != http.StatusOK || !strings.Contains(out, work) {
+		t.Errorf("what was given: %d %.300s", code, out)
+	}
+	if code, out := r.call(a.web, http.MethodPost, agentWorkPath+"/"+work+"/stop", nil); code != http.StatusOK {
+		t.Errorf("stop: %d %.300s", code, out)
+	}
+	r.wantStopped(work, "by_person")
+}
