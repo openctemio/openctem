@@ -69,6 +69,8 @@ var dataSurfaceRegistry = map[string]dataSurface{
 	"/api/v1/oauth/requests/{id}/approve":         {classSeparate, "the caller's own MCP consent decision (RFC-062)"},
 	"/api/v1/oauth/requests/{id}/deny":            {classSeparate, "the caller's own MCP consent decision (RFC-062)"},
 	"/api/v1/oauth/requests/{id}/access-request":  {classSeparate, "the caller's own blocked MCP consent: asks administrators to approve its publisher (RFC-062)"},
+	"/api/v1/mcp-access/my-agents":                {classSeparate, "the caller's own connected AI agents (docs/specs/agent-work.md)"},
+	"/api/v1/agent-work":                          {classScoped, "gives findings to the caller's own agent: a finding out of the caller's data scope answers NOT_FOUND, stopping is for the giver or an administrator (404 otherwise)"},
 	"/api/v1/oauth/requests/{id}/allow-publisher": {classConfig, "organization MCP policy: approves the publisher of the caller's consent request (RFC-062)"},
 	"/api/v1/licenses":                            {classSystem, "third-party notices of the build"},
 	"/api/v1/version":                             {classSystem, "build identity"},

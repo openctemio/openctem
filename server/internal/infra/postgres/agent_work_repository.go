@@ -1,0 +1,804 @@
+package postgres
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/lib/pq"
+
+	"github.com/openctemio/openctem/server/pkg/domain/agentwork"
+	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+)
+
+// AgentWorkRepository stores the work people give to the AI agents they
+// connected (docs/specs/agent-work.md): rows of ai_runs with executor external,
+// each with one row of ai_run_handoffs.
+//
+// Order of locks, for every writer: the sign-ins of the application, the lock of
+// person and application, the rows of ai_run_handoffs, those of ai_runs. A writer
+// that ends work of several people at once passes over rows somebody else holds,
+// so none of them waits for another in a circle.
+type AgentWorkRepository struct {
+	db    *DB
+	queue *AIWorkQueue
+}
+
+// NewAgentWorkRepository returns the repository.
+func NewAgentWorkRepository(db *DB) *AgentWorkRepository {
+	return &AgentWorkRepository{db: db, queue: NewAIWorkQueue(db)}
+}
+
+var _ agentwork.Repository = (*AgentWorkRepository)(nil)
+
+const (
+	inFlightAIRun = `r.status IN ('queued', 'running', 'waiting_tool', 'waiting_approval') AND NOT r.shadow`
+	// silentAgentWork is work of an application that has not shown for an hour
+	// that it is there: nobody took it, and it asked for no other work.
+	silentAgentWork = `(r.executor = 'external' AND r.status = 'queued' AND h.open
+		AND GREATEST(r.created_at, h.last_seen_at, w.last_work_call_at) < now() - interval '1 hour')`
+	// agentWorkOf joins a run with its row and with the connection it belongs to.
+	agentWorkOf = ` LEFT JOIN ai_run_handoffs h ON h.run_id = r.id AND h.tenant_id = r.tenant_id
+		LEFT JOIN mcp_connection_work w ON w.tenant_id = h.tenant_id AND w.person_id = h.person_id AND w.client_ref = h.client_ref`
+	// agentChecks are the findings a connected agent checks, an independent look
+	// aside, unless that agent has gone silent.
+	agentChecks = `r.subject_type = 'finding' AND r.use_case = 'triage' AND r.executor = 'external' AND NOT r.independent AND ` + inFlightAIRun + `
+		AND NOT COALESCE(` + silentAgentWork + `, false)`
+	// workSignIns are the live sign-ins of person $2 with application $3 in
+	// organization $1.
+	workSignIns = ` FROM mcp_oauth_grants g JOIN users u ON u.id = g.user_id JOIN mcp_oauth_clients c ON c.id = g.client_ref
+		WHERE g.tenant_id = $1 AND g.user_id = $2 AND g.client_ref = $3 AND g.revoked_at IS NULL AND g.expires_at > now() AND c.blocked_at IS NULL`
+)
+
+func (r *AgentWorkRepository) inTx(ctx context.Context, f func(*sql.Tx) error) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("agent work: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := f(tx); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("agent work: %w", err)
+	}
+	return nil
+}
+
+// lockAgentWorkOf is the lock of one person and one application. The trigger on
+// mcp_oauth_grants takes the same one when a connection ends.
+func lockAgentWorkOf(ctx context.Context, tx *sql.Tx, tenant, person, client shared.ID) error {
+	_, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('agent-work:' || $1::text || ':' || $2::text || ':' || $3::text, 0))`,
+		tenant.String(), person.String(), client.String())
+	return err
+}
+
+// endAgentWork ends the open work which selects. $1 is the organization, $2 the
+// reason; the other arguments are the caller's.
+func endAgentWork(ctx context.Context, tx execer, which string, tenant shared.ID, why agentwork.StopReason, args ...any) (int, error) {
+	res, err := tx.ExecContext(ctx, `
+		WITH mine AS (
+			SELECT h.run_id FROM ai_run_handoffs h WHERE h.tenant_id = $1 AND h.open AND `+which+`),
+		ended AS (
+			UPDATE ai_run_handoffs h SET open = false, stop_reason = $2::text FROM mine
+			WHERE h.run_id = mine.run_id AND h.tenant_id = $1 AND h.open RETURNING h.run_id)
+		UPDATE ai_runs r SET status = 'canceled', error_code = $2::text, completed_at = now(), updated_at = now()
+		FROM ended WHERE r.id = ended.run_id AND r.tenant_id = $1`, append([]any{tenant.String(), string(why)}, args...)...)
+	if err != nil {
+		return 0, err
+	}
+	n, err := res.RowsAffected()
+	return int(n), err
+}
+
+func kindStrings(kinds []agentwork.Kind) []string {
+	out := make([]string, len(kinds))
+	for i, k := range kinds {
+		out[i] = string(k)
+	}
+	return out
+}
+
+const connectionWorkColumns = `w.client_ref::text, w.agreed_kinds, w.agreed_at, w.declared`
+
+func scanConnectionWork(row rowScanner, extra ...any) (agentwork.Connection, error) {
+	var (
+		c        agentwork.Connection
+		client   string
+		agreed   []string
+		at       sql.NullTime
+		declared []byte
+	)
+	if err := row.Scan(append([]any{&client, pq.Array(&agreed), &at, &declared}, extra...)...); err != nil {
+		return c, err
+	}
+	var err error
+	if c.Client, err = shared.IDFromString(client); err != nil {
+		return c, err
+	}
+	if c.Agreed, err = agentwork.ParseKinds(agreed); err != nil {
+		return c, err
+	}
+	c.AgreedAt = at.Time
+	if declared != nil {
+		err = json.Unmarshal(declared, &c.Declared)
+	}
+	return c, err
+}
+
+// Connections implements agentwork.Repository.
+func (r *AgentWorkRepository) Connections(ctx context.Context, tenant, person shared.ID) (map[shared.ID]agentwork.Connection, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT `+connectionWorkColumns+`,
+		       (SELECT count(*) FROM ai_run_handoffs h WHERE h.tenant_id = w.tenant_id AND h.person_id = w.person_id AND h.client_ref = w.client_ref AND h.open)
+		FROM mcp_connection_work w WHERE w.tenant_id = $1 AND w.person_id = $2`, tenant.String(), person.String())
+	if err != nil {
+		return nil, fmt.Errorf("agent work: %w", err)
+	}
+	defer rows.Close()
+	out := map[shared.ID]agentwork.Connection{}
+	for rows.Next() {
+		var open int
+		c, err := scanConnectionWork(rows, &open)
+		if err != nil {
+			return nil, fmt.Errorf("agent work: %w", err)
+		}
+		c.Open = open
+		out[c.Client] = c
+	}
+	return out, rows.Err()
+}
+
+// Agree implements agentwork.Repository.
+func (r *AgentWorkRepository) Agree(ctx context.Context, tenant, person, client shared.ID, kinds []agentwork.Kind, live bool) (changed bool, err error) {
+	key := []any{tenant.String(), person.String(), client.String()}
+	err = r.inTx(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT g.id::text`+workSignIns+` ORDER BY g.id FOR UPDATE OF g`, key...)
+		if err != nil {
+			return err
+		}
+		grants, err := scanStrings(rows)
+		if err != nil {
+			return err
+		}
+		if live && len(grants) == 0 {
+			return agentwork.ErrNotConnected
+		}
+		if err := lockAgentWorkOf(ctx, tx, tenant, person, client); err != nil {
+			return err
+		}
+		names := kindStrings(kinds)
+		res, err := tx.ExecContext(ctx, `
+			INSERT INTO mcp_connection_work AS w (tenant_id, person_id, client_ref, agreed_kinds, agreed_at) VALUES ($1, $2, $3, $4, now())
+			ON CONFLICT (tenant_id, person_id, client_ref) DO UPDATE SET agreed_kinds = EXCLUDED.agreed_kinds, agreed_at = now()
+			WHERE w.agreed_at IS NULL OR w.agreed_kinds IS DISTINCT FROM EXCLUDED.agreed_kinds`, append(key, pq.Array(names))...)
+		if err != nil {
+			return err
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return err
+		}
+		changed = n > 0
+		scope := string(mcpoauth.ScopeWorkTake)
+		if len(kinds) > 0 {
+			_, err = tx.ExecContext(ctx, `UPDATE mcp_oauth_grants SET scopes = array_append(scopes, $3)
+				WHERE tenant_id = $1 AND id = ANY($2::uuid[]) AND NOT scopes @> ARRAY[$3]::text[]`, tenant.String(), pq.Array(grants), scope)
+		} else {
+			_, err = tx.ExecContext(ctx, `UPDATE mcp_oauth_grants SET scopes = array_remove(scopes, $3)
+				WHERE tenant_id = $1 AND id = ANY($2::uuid[]) AND scopes @> ARRAY[$3]::text[]`, tenant.String(), pq.Array(grants), scope)
+		}
+		if err != nil {
+			return err
+		}
+		_, err = endAgentWork(ctx, tx, `h.person_id = $3 AND h.client_ref = $4 AND NOT h.kind = ANY($5)`, tenant, agentwork.StoppedByPerson,
+			person.String(), client.String(), pq.Array(names))
+		return err
+	})
+	if err != nil && !errors.Is(err, agentwork.ErrNotConnected) {
+		err = fmt.Errorf("agree to agent work: %w", err)
+	}
+	return changed, err
+}
+
+func scanStrings(rows *sql.Rows) ([]string, error) {
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var s string
+		if err := rows.Scan(&s); err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+
+// Describe implements agentwork.Repository. The calls of an hour are counted on
+// the row, so they hold over every server.
+func (r *AgentWorkRepository) Describe(ctx context.Context, tenant, person, client shared.ID, version string, skills map[agentwork.Kind]agentwork.Skill) (c agentwork.Connection, changed bool, err error) {
+	declared, err := json.Marshal(skills)
+	if err != nil {
+		return c, false, err
+	}
+	key := []any{tenant.String(), person.String(), client.String()}
+	err = r.inTx(ctx, func(tx *sql.Tx) error {
+		var calls int
+		if err := tx.QueryRowContext(ctx, `
+			INSERT INTO mcp_connection_work AS w (tenant_id, person_id, client_ref, described_since, described_count) VALUES ($1, $2, $3, now(), 1)
+			ON CONFLICT (tenant_id, person_id, client_ref) DO UPDATE SET
+				described_since = CASE WHEN w.described_since > now() - make_interval(secs => $4) THEN w.described_since ELSE now() END,
+				described_count = CASE WHEN w.described_since > now() - make_interval(secs => $4) THEN LEAST(w.described_count + 1, $5 + 1) ELSE 1 END
+			RETURNING described_count`, append(key, agentwork.DescribeWindow.Seconds(), agentwork.MaxDescribeCalls)...).Scan(&calls); err != nil {
+			return err
+		}
+		if calls > agentwork.MaxDescribeCalls {
+			return agentwork.ErrDescribedTooOften
+		}
+		res, err := tx.ExecContext(ctx, `
+			UPDATE mcp_connection_work w SET declared = $4::jsonb, declared_version = $5::text, declared_at = now()
+			WHERE w.tenant_id = $1 AND w.person_id = $2 AND w.client_ref = $3
+			  AND (w.declared IS DISTINCT FROM $4::jsonb OR w.declared_version <> $5::text)`, append(key, string(declared), version)...)
+		if err != nil {
+			return err
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return err
+		}
+		changed = n > 0
+		c, err = scanConnectionWork(tx.QueryRowContext(ctx, `SELECT `+connectionWorkColumns+` FROM mcp_connection_work w
+			WHERE w.tenant_id = $1 AND w.person_id = $2 AND w.client_ref = $3`, key...))
+		return err
+	})
+	if err != nil && !errors.Is(err, agentwork.ErrDescribedTooOften) {
+		err = fmt.Errorf("describe an agent: %w", err)
+	}
+	return c, changed, err
+}
+
+// Facts implements agentwork.Repository.
+func (r *AgentWorkRepository) Facts(ctx context.Context, tenant shared.ID, ids []shared.ID) (map[shared.ID]agentwork.FindingFacts, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT f.id::text, f.source, f.status, f.asset_out_of_scope, f.pentest_campaign_id IS NOT NULL
+		FROM findings f WHERE f.tenant_id = $1 AND f.id = ANY($2::uuid[])`, tenant.String(), checkIDs(ids))
+	if err != nil {
+		return nil, fmt.Errorf("agent work: %w", err)
+	}
+	defer rows.Close()
+	out := map[shared.ID]agentwork.FindingFacts{}
+	for rows.Next() {
+		var (
+			id, source, status string
+			f                  agentwork.FindingFacts
+		)
+		if err := rows.Scan(&id, &source, &status, &f.OutOfScope, &f.Campaign); err != nil {
+			return nil, err
+		}
+		f.Source, f.Status = vulnerability.FindingSource(source), vulnerability.FindingStatus(status)
+		fid, err := shared.IDFromString(id)
+		if err != nil {
+			return nil, err
+		}
+		out[fid] = f
+	}
+	return out, rows.Err()
+}
+
+// takerRow is an agent on a finding, with what decides whether it makes room.
+type takerRow struct {
+	agentwork.Taker
+	client      shared.ID
+	silent      bool
+	independent bool
+}
+
+// onFinding is who is on a finding: at most one agent, and one independent look.
+type onFinding struct{ first, second *takerRow }
+
+// agentsOn reads who is on each finding for this kind of work.
+func agentsOn(ctx context.Context, tx *sql.Tx, tenant shared.ID, kind agentwork.Kind, findings []shared.ID) (map[shared.ID]onFinding, error) {
+	q := `SELECT r.subject_id::text, r.id::text, r.independent, r.executor <> 'external', COALESCE(h.person_id::text, ''), COALESCE(h.client_ref::text, ''),
+		       COALESCE(u.name, ''), COALESCE(h.agent_name, a.name, ''), r.created_at, COALESCE(` + silentAgentWork + `, false)
+		FROM ai_runs r` + agentWorkOf + `
+		LEFT JOIN users u ON u.id = h.person_id
+		LEFT JOIN users a ON a.id = r.ai_agent_id
+		WHERE r.tenant_id = $1 AND r.subject_type = 'finding' AND r.subject_id = ANY($2::uuid[]) AND r.use_case = $3 AND ` + inFlightAIRun
+	if kind == agentwork.KindCheck {
+		// The built-in check has a queue of its own.
+		q += `
+		UNION ALL
+		SELECT t.finding_id::text, t.id::text, false, true, '', '', '', '', t.requested_at, false
+		FROM ai_triage_results t WHERE t.tenant_id = $1 AND t.finding_id = ANY($2::uuid[]) AND t.status IN ('pending', 'processing')`
+	}
+	rows, err := tx.QueryContext(ctx, q, tenant.String(), checkIDs(findings), kind.UseCase())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[shared.ID]onFinding{}
+	for rows.Next() {
+		var (
+			t                             takerRow
+			finding, work, person, client string
+		)
+		if err := rows.Scan(&finding, &work, &t.independent, &t.BuiltIn, &person, &client, &t.GivenByName, &t.AgentName, &t.Since, &t.silent); err != nil {
+			return nil, err
+		}
+		fid, err := shared.IDFromString(finding)
+		if err != nil {
+			return nil, err
+		}
+		if t.Work, err = shared.IDFromString(work); err != nil {
+			return nil, err
+		}
+		if person != "" {
+			t.GivenBy = shared.MustIDFromString(person)
+		}
+		if client != "" {
+			t.client = shared.MustIDFromString(client)
+		}
+		on := out[fid]
+		if t.independent {
+			on.second = &t
+		} else if on.first == nil || on.first.silent {
+			on.first = &t
+		}
+		out[fid] = on
+	}
+	return out, rows.Err()
+}
+
+// decide says what a gift does with a finding. replace is the silent work it
+// takes the place of; independent is how the new run is stored.
+func (on onFinding) decide(g agentwork.Gift) (out agentwork.Given, replace *takerRow, independent bool) {
+	for _, t := range []*takerRow{on.first, on.second} {
+		if t != nil && !t.BuiltIn && t.GivenBy == g.Person && t.client == g.Client {
+			return agentwork.Given{Outcome: agentwork.OutcomeAlreadyOpen, Work: t.Work}, nil, false
+		}
+	}
+	made := agentwork.Given{Outcome: agentwork.OutcomeMade}
+	switch {
+	case on.first == nil:
+		return made, nil, false
+	case on.first.silent:
+		return made, on.first, false
+	}
+	// A second look by the application that is on it already is none.
+	possible := on.first.BuiltIn || on.first.client != g.Client
+	if g.Independent && possible {
+		switch {
+		case on.second == nil:
+			return made, nil, true
+		case on.second.silent:
+			return made, on.second, true
+		}
+		return agentwork.Given{Outcome: agentwork.OutcomeBusy, Taker: &on.second.Taker}, nil, false
+	}
+	return agentwork.Given{Outcome: agentwork.OutcomeBusy, Taker: &on.first.Taker,
+		IndependentPossible: possible && (on.second == nil || on.second.silent)}, nil, false
+}
+
+// Give implements agentwork.Repository.
+func (r *AgentWorkRepository) Give(ctx context.Context, g agentwork.Gift) ([]agentwork.Given, error) {
+	if len(g.Findings) == 0 {
+		return nil, nil
+	}
+	done := map[shared.ID]agentwork.Given{}
+	err := r.inTx(ctx, func(tx *sql.Tx) error {
+		// The built-in checks take the first lock too, so the two never start
+		// on one finding side by side.
+		if err := lockAIQueueOf(ctx, tx, g.Tenant); err != nil {
+			return err
+		}
+		if err := lockAgentWorkOf(ctx, tx, g.Tenant, g.Person, g.Client); err != nil {
+			return err
+		}
+		open, err := r.mayGive(ctx, tx, g)
+		if err != nil {
+			return err
+		}
+		// A second round looks again: what appeared between the first look and
+		// the insert came from a writer without the lock.
+		left := g.Findings
+		for round := 0; len(left) > 0 && round < 2; round++ {
+			on, err := agentsOn(ctx, tx, g.Tenant, g.Kind, left)
+			if err != nil {
+				return err
+			}
+			if left, err = r.giveRound(ctx, tx, g, left, on, open, done); err != nil {
+				return err
+			}
+		}
+		for _, f := range left {
+			done[f] = agentwork.Given{Finding: f, Outcome: agentwork.OutcomeBusy, Taker: &agentwork.Taker{BuiltIn: true, Since: time.Now()}}
+		}
+		return nil
+	})
+	if err != nil {
+		if errors.Is(err, agentwork.ErrNotConnected) || errors.Is(err, agentwork.ErrKindNotAgreed) || errors.Is(err, agentwork.ErrTooMuchOpen) {
+			return nil, err
+		}
+		return nil, fmt.Errorf("give agent work: %w", err)
+	}
+	out := make([]agentwork.Given, len(g.Findings))
+	for i, f := range g.Findings {
+		out[i] = done[f]
+	}
+	return out, nil
+}
+
+// mayGive asks under the lock what may have changed since the person looked, and
+// returns how much work the connection has.
+func (r *AgentWorkRepository) mayGive(ctx context.Context, tx *sql.Tx, g agentwork.Gift) (open int, err error) {
+	key := []any{g.Tenant.String(), g.Person.String(), g.Client.String()}
+	var live, agreed bool
+	err = tx.QueryRowContext(ctx, `
+		SELECT EXISTS (SELECT 1`+workSignIns+` AND NOT `+approvedBeforeChange("g")+`),
+		       EXISTS (SELECT 1 FROM mcp_connection_work w WHERE w.tenant_id = $1 AND w.person_id = $2 AND w.client_ref = $3 AND $4 = ANY(w.agreed_kinds)),
+		       (SELECT count(*) FROM ai_run_handoffs h WHERE h.tenant_id = $1 AND h.person_id = $2 AND h.client_ref = $3 AND h.open)`,
+		append(key, string(g.Kind))...).Scan(&live, &agreed, &open)
+	switch {
+	case err != nil:
+		return 0, err
+	case !live:
+		return 0, agentwork.ErrNotConnected
+	case !agreed:
+		return 0, agentwork.ErrKindNotAgreed
+	}
+	return open, nil
+}
+
+// giveRound decides about findings and stores what is new. It returns those
+// another writer was faster with.
+func (r *AgentWorkRepository) giveRound(ctx context.Context, tx *sql.Tx, g agentwork.Gift, findings []shared.ID, on map[shared.ID]onFinding, open int, done map[shared.ID]agentwork.Given) ([]shared.ID, error) {
+	var (
+		runs, subjects []string
+		alone          []bool
+		old, by        []string
+		again          []shared.ID
+	)
+	type made struct {
+		finding shared.ID
+		run     shared.ID
+	}
+	var tries []made
+	replaced := map[shared.ID]*takerRow{}
+	for _, f := range findings {
+		out, replace, independent := on[f].decide(g)
+		out.Finding = f
+		if out.Outcome != agentwork.OutcomeMade {
+			done[f] = out
+			continue
+		}
+		run := shared.NewID()
+		tries = append(tries, made{f, run})
+		runs, subjects, alone = append(runs, run.String()), append(subjects, f.String()), append(alone, independent)
+		if replace != nil {
+			replaced[f] = replace
+			old, by = append(old, replace.Work.String()), append(by, run.String())
+		}
+	}
+	if len(tries) == 0 {
+		return nil, nil
+	}
+	already := 0
+	for _, d := range done {
+		if d.Outcome == agentwork.OutcomeMade {
+			already++
+		}
+	}
+	if open+already+len(tries) > agentwork.MaxOpen {
+		return nil, agentwork.ErrTooMuchOpen
+	}
+	freed, err := replaceSilentWork(ctx, tx, g.Tenant, old, by)
+	if err != nil {
+		return nil, err
+	}
+	stored, err := insertAgentWork(ctx, tx, g, runs, subjects, alone)
+	if err != nil {
+		return nil, err
+	}
+	for _, t := range tries {
+		if stored[t.run.String()] {
+			done[t.finding] = agentwork.Given{Finding: t.finding, Outcome: agentwork.OutcomeMade, Work: t.run}
+			continue
+		}
+		if o := replaced[t.finding]; o != nil && !freed[o.Work.String()] {
+			// Somebody is just doing something with the silent work.
+			done[t.finding] = agentwork.Given{Finding: t.finding, Outcome: agentwork.OutcomeBusy, Taker: &o.Taker, IndependentPossible: false}
+			continue
+		}
+		again = append(again, t.finding)
+	}
+	return again, nil
+}
+
+// replaceSilentWork ends silent work in favour of other work. A row somebody
+// holds right now shows a sign of life: it is passed over.
+func replaceSilentWork(ctx context.Context, tx *sql.Tx, tenant shared.ID, old, by []string) (map[string]bool, error) {
+	freed := map[string]bool{}
+	if len(old) == 0 {
+		return freed, nil
+	}
+	rows, err := tx.QueryContext(ctx, `
+		WITH free AS (
+			SELECT h.run_id FROM ai_run_handoffs h WHERE h.tenant_id = $1 AND h.run_id = ANY($2::uuid[]) AND h.open FOR UPDATE SKIP LOCKED),
+		ended AS (
+			UPDATE ai_run_handoffs h SET open = false, stop_reason = $4::text, replaced_by = n.new, tell_giver = h.person_id IS NOT NULL
+			FROM free, (SELECT unnest($2::uuid[]) AS old, unnest($3::uuid[]) AS new) n
+			WHERE h.tenant_id = $1 AND h.run_id = free.run_id AND n.old = h.run_id RETURNING h.run_id)
+		UPDATE ai_runs r SET status = 'canceled', error_code = $4::text, completed_at = now(), updated_at = now()
+		FROM ended WHERE r.id = ended.run_id AND r.tenant_id = $1 RETURNING r.id::text`,
+		tenant.String(), pq.Array(old), pq.Array(by), string(agentwork.StoppedGivenToOther))
+	if err != nil {
+		return nil, err
+	}
+	ids, err := scanStrings(rows)
+	for _, id := range ids {
+		freed[id] = true
+	}
+	return freed, err
+}
+
+// insertAgentWork stores new work and returns the runs that were stored: the
+// indexes on ai_runs refuse one where another agent is already.
+func insertAgentWork(ctx context.Context, tx *sql.Tx, g agentwork.Gift, runs, subjects []string, alone []bool) (map[string]bool, error) {
+	rows, err := tx.QueryContext(ctx, `
+		INSERT INTO ai_runs (id, tenant_id, use_case, kind, subject_type, subject_id, executor, status, data_class, triggered_by, trigger, accountable, independent)
+		SELECT n.id, $1::uuid, $2::text, $3::text, 'finding', n.finding, 'external', 'queued', 'internal', $4::uuid, 'on_demand',
+		       jsonb_build_array(jsonb_build_object('kind', 'user', 'id', $4::uuid, 'name', '')), n.alone
+		FROM (SELECT unnest($5::uuid[]) AS id, unnest($6::uuid[]) AS finding, unnest($7::boolean[]) AS alone) n
+		ON CONFLICT DO NOTHING RETURNING id::text`,
+		g.Tenant.String(), g.Kind.UseCase(), g.Kind.RunKind(), g.Person.String(), pq.Array(runs), pq.Array(subjects), pq.Array(alone))
+	if err != nil {
+		return nil, err
+	}
+	ids, err := scanStrings(rows)
+	if err != nil {
+		return nil, err
+	}
+	var due any
+	if g.DueOn != nil {
+		due = g.DueOn.Format(time.DateOnly)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO ai_run_handoffs (run_id, tenant_id, person_id, client_ref, agent_name, finding_id, kind, batch_id, note, due_on)
+		SELECT r.id, r.tenant_id, $3::uuid, $4::uuid, left($5::text, 255), r.subject_id, $6::text, $7::uuid, $8::text, $9::date
+		FROM ai_runs r WHERE r.tenant_id = $1 AND r.id = ANY($2::uuid[])`,
+		g.Tenant.String(), pq.Array(ids), g.Person.String(), g.Client.String(), g.AgentName, string(g.Kind), g.Batch.String(), g.Note, due); err != nil {
+		return nil, err
+	}
+	out := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		out[id] = true
+	}
+	return out, nil
+}
+
+// maxWorkOfFinding bounds the work a finding shows; older work stays stored.
+const maxWorkOfFinding = 50
+
+// OfFinding implements agentwork.Repository.
+func (r *AgentWorkRepository) OfFinding(ctx context.Context, tenant, finding shared.ID) ([]agentwork.Work, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT r.id::text, h.batch_id::text, h.kind, r.status, COALESCE(h.stop_reason, ''), h.agent_name, COALESCE(h.person_id::text, ''),
+		       COALESCE(u.name, ''), h.note, h.due_on, r.independent, r.created_at, r.completed_at, COALESCE(h.replaced_by::text, '')
+		FROM ai_run_handoffs h JOIN ai_runs r ON r.id = h.run_id AND r.tenant_id = h.tenant_id
+		LEFT JOIN users u ON u.id = h.person_id
+		WHERE h.tenant_id = $1 AND h.finding_id = $2 ORDER BY h.created_at DESC, h.run_id DESC LIMIT $3`,
+		tenant.String(), finding.String(), maxWorkOfFinding)
+	if err != nil {
+		return nil, fmt.Errorf("agent work: %w", err)
+	}
+	defer rows.Close()
+	out := []agentwork.Work{}
+	for rows.Next() {
+		var (
+			w                             = agentwork.Work{Finding: finding}
+			id, batch, person, replacedBy string
+			due, ended                    sql.NullTime
+		)
+		if err := rows.Scan(&id, &batch, &w.Kind, &w.Status, &w.StopReason, &w.AgentName, &person, &w.GivenByName, &w.Note, &due,
+			&w.Independent, &w.CreatedAt, &ended, &replacedBy); err != nil {
+			return nil, fmt.Errorf("agent work: %w", err)
+		}
+		w.ID, w.Batch = shared.MustIDFromString(id), shared.MustIDFromString(batch)
+		if person != "" {
+			w.GivenBy = shared.MustIDFromString(person)
+		}
+		if replacedBy != "" {
+			w.ReplacedBy = shared.MustIDFromString(replacedBy)
+		}
+		w.DueOn, w.EndedAt = timePtr(due), timePtr(ended)
+		out = append(out, w)
+	}
+	return out, rows.Err()
+}
+
+// Stop implements agentwork.Repository.
+func (r *AgentWorkRepository) Stop(ctx context.Context, tenant, work shared.ID, person *shared.ID) (stopped bool, err error) {
+	err = r.inTx(ctx, func(tx *sql.Tx) error {
+		var there bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM ai_run_handoffs h WHERE h.tenant_id = $1 AND h.run_id = $2 AND ($3::uuid IS NULL OR h.person_id = $3))`,
+			tenant.String(), work.String(), nullableID(person)).Scan(&there); err != nil {
+			return err
+		}
+		if !there {
+			return agentwork.ErrNotFound
+		}
+		n, err := endAgentWork(ctx, tx, `h.run_id = $3`, tenant, agentwork.StoppedByPerson, work.String())
+		stopped = n > 0
+		return err
+	})
+	if err != nil && !errors.Is(err, agentwork.ErrNotFound) {
+		err = fmt.Errorf("stop agent work: %w", err)
+	}
+	return stopped, err
+}
+
+// OpenClients implements agentwork.Repository. It reads every organization on
+// purpose: the sweep asks the policy of each about its own applications.
+func (r *AgentWorkRepository) OpenClients(ctx context.Context) (map[shared.ID][]mcpoauth.Client, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT o.tenant_id::text, `+mcpClientColumns+`
+		FROM (SELECT DISTINCT h.tenant_id, h.client_ref FROM ai_run_handoffs h WHERE h.open) o
+		JOIN mcp_oauth_clients c ON c.id = o.client_ref`)
+	if err != nil {
+		return nil, fmt.Errorf("agent work: %w", err)
+	}
+	defer rows.Close()
+	out := map[shared.ID][]mcpoauth.Client{}
+	for rows.Next() {
+		var (
+			tenant string
+			c      mcpoauth.Client
+		)
+		if err := scanMCPClient(firstColumn{rows, &tenant}, &c); err != nil {
+			return nil, fmt.Errorf("agent work: %w", err)
+		}
+		id := shared.MustIDFromString(tenant)
+		out[id] = append(out[id], c)
+	}
+	return out, rows.Err()
+}
+
+// firstColumn scans one column before those of the scanner it is given to.
+type firstColumn struct {
+	row   rowScanner
+	first any
+}
+
+func (p firstColumn) Scan(dest ...any) error { return p.row.Scan(append([]any{p.first}, dest...)...) }
+
+// EndOfClient implements agentwork.Repository.
+func (r *AgentWorkRepository) EndOfClient(ctx context.Context, tenant, client shared.ID, why agentwork.StopReason) (int, error) {
+	n, err := endAgentWork(ctx, r.db, `h.client_ref = $3 AND h.run_id IN (
+		SELECT l.run_id FROM ai_run_handoffs l WHERE l.tenant_id = $1 AND l.client_ref = $3 AND l.open FOR UPDATE SKIP LOCKED)`, tenant, why, client.String())
+	if err != nil {
+		return 0, fmt.Errorf("end agent work: %w", err)
+	}
+	return n, nil
+}
+
+// overduePart bounds one statement of the sweep.
+const overduePart = 500
+
+// EndOverdue implements agentwork.Repository. It reads every organization on
+// purpose. Each condition is of the row itself; none needs another to hold.
+func (r *AgentWorkRepository) EndOverdue(ctx context.Context) (int, error) {
+	total := 0
+	for {
+		res, err := r.db.ExecContext(ctx, `
+			WITH open AS (
+				SELECT h.run_id, h.tenant_id, h.person_id, h.client_ref, h.finding_id FROM ai_run_handoffs h WHERE h.open),
+			due AS (
+				SELECT o.run_id, CASE
+					WHEN NOT EXISTS (SELECT 1 FROM tenant_members m JOIN users u ON u.id = m.user_id
+						WHERE m.tenant_id = o.tenant_id AND m.user_id = o.person_id AND m.status = 'active' AND u.status = 'active'
+						  AND (m.expires_at IS NULL OR m.expires_at > now())) THEN 'person_left'
+					WHEN o.client_ref IS NULL THEN 'disconnected'
+					WHEN f.id IS NULL THEN 'finding_deleted'
+					WHEN f.asset_out_of_scope THEN 'out_of_scope'
+					WHEN f.status = ANY($1) THEN 'finding_closed'
+					WHEN r.status = 'queued' AND r.created_at < now() - make_interval(secs => $2) THEN 'no_answer'
+				END AS why
+				FROM open o JOIN ai_runs r ON r.id = o.run_id AND r.tenant_id = o.tenant_id
+				LEFT JOIN findings f ON f.tenant_id = o.tenant_id AND f.id = o.finding_id),
+			free AS (
+				SELECT h.run_id, due.why FROM ai_run_handoffs h JOIN due ON due.run_id = h.run_id
+				WHERE h.open AND due.why IS NOT NULL LIMIT $3 FOR UPDATE OF h SKIP LOCKED),
+			ended AS (
+				UPDATE ai_run_handoffs h SET open = false, stop_reason = free.why FROM free WHERE h.run_id = free.run_id RETURNING h.run_id, h.tenant_id, free.why)
+			UPDATE ai_runs r SET status = CASE ended.why WHEN 'no_answer' THEN 'failed' ELSE 'canceled' END, error_code = ended.why,
+				completed_at = now(), updated_at = now()
+			FROM ended WHERE r.id = ended.run_id AND r.tenant_id = ended.tenant_id`,
+			closedForAICheck(), agentwork.MaxAge.Seconds(), overduePart)
+		if err != nil {
+			return total, fmt.Errorf("sweep agent work: %w", err)
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return total, err
+		}
+		total += int(n)
+		if n < overduePart {
+			return total, nil
+		}
+	}
+}
+
+// TakeTold implements agentwork.Repository.
+func (r *AgentWorkRepository) TakeTold(ctx context.Context) ([]agentwork.Told, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		WITH told AS (
+			UPDATE ai_run_handoffs h SET tell_giver = false FROM (
+				SELECT run_id FROM ai_run_handoffs WHERE tell_giver FOR UPDATE SKIP LOCKED) d
+			WHERE h.run_id = d.run_id RETURNING h.tenant_id, h.person_id, h.agent_name, h.finding_id)
+		SELECT tenant_id::text, person_id::text, agent_name, count(*), min(finding_id::text) FROM told
+		WHERE person_id IS NOT NULL GROUP BY tenant_id, person_id, agent_name`)
+	if err != nil {
+		return nil, fmt.Errorf("agent work: %w", err)
+	}
+	defer rows.Close()
+	out := []agentwork.Told{}
+	for rows.Next() {
+		var (
+			t                       agentwork.Told
+			tenant, person, finding string
+		)
+		if err := rows.Scan(&tenant, &person, &t.AgentName, &t.Findings, &finding); err != nil {
+			return nil, fmt.Errorf("agent work: %w", err)
+		}
+		t.Tenant, t.Person, t.Finding = shared.MustIDFromString(tenant), shared.MustIDFromString(person), shared.MustIDFromString(finding)
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+// openAgentChecks are the findings an outside agent checks right now, an
+// independent look aside. The caller holds lockAIQueueOf. Work of a silent agent
+// makes room for the built-in check that asks, as it does for another agent.
+func openAgentChecks(ctx context.Context, tx *sql.Tx, tenant shared.ID, findings []string) (map[string]bool, error) {
+	rows, err := tx.QueryContext(ctx, `
+		SELECT r.id::text, r.subject_id::text, COALESCE(`+silentAgentWork+`, false) FROM ai_runs r`+agentWorkOf+`
+		WHERE r.tenant_id = $1 AND r.subject_type = 'finding' AND r.subject_id = ANY($2::uuid[]) AND r.use_case = 'triage'
+		  AND r.executor = 'external' AND NOT r.independent AND `+inFlightAIRun, tenant.String(), pq.Array(findings))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out, silent := map[string]bool{}, map[string]string{}
+	for rows.Next() {
+		var (
+			run, finding string
+			gone         bool
+		)
+		if err := rows.Scan(&run, &finding, &gone); err != nil {
+			return nil, err
+		}
+		out[finding] = true
+		if gone {
+			silent[run] = finding
+		}
+	}
+	if err := rows.Err(); err != nil || len(silent) == 0 {
+		return out, err
+	}
+	old := make([]string, 0, len(silent))
+	for run := range silent {
+		old = append(old, run)
+	}
+	slices.Sort(old)
+	freed, err := replaceSilentWork(ctx, tx, tenant, old, nil)
+	for run := range freed {
+		delete(out, silent[run])
+	}
+	return out, err
+}

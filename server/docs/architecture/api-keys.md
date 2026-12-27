@@ -131,7 +131,7 @@ On the REST API a key also:
   `/api/v1/scim-tokens`, `/api/v1/me`, `/api/v1/notifications`, `/api/v1/ws`,
   `/api/v1/platform`, `/api/v1/users`, `/api/v1/auth`, `/api/v1/admin`,
   `/api/v1/tenants`, `/api/v1/invitations`, `/api/v1/service-accounts`,
-  `/api/v1/oauth`, `/api/v1/mcp-access` (`apiKeyDeniedPrefixes`). A key can never mint, list or
+  `/api/v1/oauth`, `/api/v1/mcp-access`, `/api/v1/agent-work` (`apiKeyDeniedPrefixes`). A key can never mint, list or
   revoke keys, change a password or 2FA, or reach the admin console.
 - runs the same chain as a session after authentication: the key's user is
   loaded (UserSync), active membership is re-checked, the organization's IP

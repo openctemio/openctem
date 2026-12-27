@@ -1,4 +1,7 @@
 {
+  "errors.AGENT_NOT_CONNECTED": "This AI agent is not connected. Sign in from it again.",
+  "errors.AGENT_WORK_LIMIT": "This AI agent has too much open work. Stop some of it, or wait until it is done.",
+  "errors.AGENT_WORK_OFF": "Your organization gives no work to this AI application.",
   "errors.AI_CHECK_NOT_AVAILABLE": "AI triage is not set up or is turned off for this organization, so a check could not ask anything.",
   "errors.AI_CHECK_SETTINGS_CHANGED": "The AI settings have changed. The estimate is made again, look at it before you start.",
   "errors.APPROVAL_REQUIRED": "This change needs an approver. Submit a request instead.",
@@ -60,6 +63,7 @@
   "errors.INVALID_FILTER": "The filter is not valid. Check the fields and values.",
   "errors.INVALID_INCLUDE": "The include parameter is not valid.",
   "errors.INVALID_QUERY": "The query is not valid.",
+  "errors.KIND_NOT_AGREED": "You have not agreed to give this kind of work to this AI agent.",
   "errors.LEAVE_NEEDS_REASSIGNMENT": "You still own work in this organization. Ask an administrator to offboard you and reassign it.",
   "errors.MEMBER_ERASE_NOT_ALLOWED": "Your organization cannot erase this account. It must be offboarded first, and no other organization may have, have had or have invited it. The person can delete the account themselves in their account settings.",
   "errors.MFA_ENROLLMENT_REQUIRED": "Your organization requires two-factor authentication. Sign in again to set it up.",

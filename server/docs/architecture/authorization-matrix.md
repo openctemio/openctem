@@ -354,6 +354,11 @@ API keys are refused on both prefixes; the tenant is the session's. Design: `mcp
 | `GET`/`POST`/`DELETE /api/v1/mcp-access/clients` | `settings:read` / owner or administrator **and** `settings:write` + a recent sign-in |
 | `GET`/`DELETE /api/v1/mcp-access/connections` | owner or administrator (`RequireAdmin`) |
 | `GET`/`DELETE /api/v1/mcp-access/my-connections` | any member, own connections only |
+| `GET /api/v1/mcp-access/my-agents` | any member in a browser session, the applications they connected themselves |
+| `PUT /api/v1/mcp-access/my-agents/{client_ref}/kinds` | the same, with a recent sign-in when the organization asks for one; somebody else's agent is 404; audited |
+| `POST /api/v1/agent-work` | `findings:read`, `ai_triage:trigger` and `ai_work:take`, in a browser session, to an own agent; a finding out of the caller's data scope is `NOT_FOUND`; audited |
+| `POST /api/v1/agent-work/{id}/stop` | `findings:read`, and the giver or an administrator (404 otherwise); audited |
+| `GET /api/v1/findings/{id}/agent-work` | `findings:read` on a finding the caller may open; a pentest campaign's client gets none; the note only for its giver |
 
 #### Components (`/api/v1/components`)
 
@@ -3131,6 +3136,7 @@ from a custom role to deny that one action.
 | `scans:workflows:execute` | `POST /scan-workflows/{id}/runs` | `scans:workflows:write` |
 | `ai_triage:read` | `GET /findings/ai-triage/config`, `GET /ai/runs/{id}`, `GET /ai/agents*`, reading AI checks (`GET /findings/ai-checks*`). **Not** for an AI's answer on a finding: whoever may open the finding reads it, as a colleague's comment (`GET /findings/{id}/ai-triage*`, `GET /findings/{id}/ai/runs` without what was sent and what it cost, `GET /findings/ai-triage/requests` with `findings:read`; `PUT /findings/{id}/ai-triage/look` with `findings:write`, a signed-in person). A pentest campaign's client gets none of it, as of the team's comments | `findings:read` |
 | `ai_triage:trigger` | `POST /findings/{id}/ai-triage`, `POST /findings/ai-triage/bulk` (deprecated, sunset 2027-01-15; also `findings:bulk_update`). Both work only once an organization administrator turned AI triage on (`PUT /tenants/{tenant}/settings/ai`, team admin, `settings:write`, step-up) | `findings:write` |
+| `ai_work:take` | `POST /agent-work` (with `findings:read` and `ai_triage:trigger`): give findings to an AI agent the person connected. Every role with `ai_triage:trigger` got it | new |
 | `findings:exposures:read` | `GET /exposures`, `/{id}`, `/stats`, `/{id}/history` | `findings:read` |
 | `findings:exposures:write` | `POST /exposures`, `/ingest` | `findings:write` |
 | `findings:exposures:triage` | `POST /exposures/{id}/resolve`, `/reactivate`, `/start-progress` (with `findings:write`), `PATCH /exposures/{id}/severity` (with `findings:severity`), `/accept`, `/false-positive` (with `findings:approve`) | as listed |

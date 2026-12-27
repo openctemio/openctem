@@ -103,6 +103,10 @@ var registry = map[Code]Spec{
 	// Scan trigger: the scan was found, something it uses was not.
 	CodePipelineNotFound:      {http.StatusNotFound, "This scan's workflow was not found: it may have been deleted. Edit the scan and choose another workflow."},
 	CodeScanDependencyMissing: {http.StatusNotFound, "Something this scan uses was not found, for example the tool of a workflow step. Check the scan and its workflow, then run it again."},
+	CodeAgentNotConnected:     {http.StatusConflict, "This AI agent is not connected. Sign in from it again."},
+	CodeAgentWorkOff:          {http.StatusForbidden, "Your organization gives no work to this AI application."},
+	CodeKindNotAgreed:         {http.StatusForbidden, "You have not agreed to give this kind of work to this AI agent."},
+	CodeAgentWorkLimit:        {http.StatusConflict, "This AI agent has too much open work. Stop some of it, or wait until it is done."},
 	CodeScanApprovalRequired:  {http.StatusConflict, "This scan needs an approval before it runs. Submit the scan for approval from Scans, or start an emergency run."},
 
 	// Retest of a finding (docs/architecture/finding-retest-strategy.md);
@@ -196,6 +200,13 @@ const (
 	// CodeScanApprovalRequired: the organization's scan approval rules
 	// cover what was asked, and no approval does.
 	CodeScanApprovalRequired Code = "SCAN_APPROVAL_REQUIRED"
+	// Work given to an AI agent (docs/specs/agent-work.md): the person has no
+	// live connection to it, the organization switched work off for it, the
+	// person did not agree to this kind, or it has 1,000 open already.
+	CodeAgentNotConnected Code = "AGENT_NOT_CONNECTED"
+	CodeAgentWorkOff      Code = "AGENT_WORK_OFF"
+	CodeKindNotAgreed     Code = "KIND_NOT_AGREED"
+	CodeAgentWorkLimit    Code = "AGENT_WORK_LIMIT"
 )
 
 // statusMessages is the fallback when a code is not registered.

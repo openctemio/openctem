@@ -8,7 +8,6 @@ package server
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -673,6 +672,15 @@ func TestAgentWork_KindsAreAgreedByThePerson(t *testing.T) {
 		if code, _ := r.setKinds(a, "scan"); code != http.StatusBadRequest {
 			t.Errorf("a kind that does not exist: %d", code)
 		}
+		colleague := r.agent("member")
+		for name, web := range map[string]string{"a colleague": colleague.web, "the administrator": r.tokenA, "another organization": r.tokenB} {
+			if code, _ := r.call(web, http.MethodPut, myAgentsPath+"/"+a.client+"/kinds", map[string]any{"kinds": []string{kindCheck}}); code != http.StatusNotFound {
+				t.Errorf("%s agrees for somebody else: %d, want 404", name, code)
+			}
+		}
+		if r.may(a) != kindFixSteps {
+			t.Errorf("somebody else changed the kinds: %s", r.may(a))
+		}
 	})
 
 	t.Run("a kind declared later waits for a tick", func(t *testing.T) {
@@ -948,4 +956,7 @@ func TestAgentWork_Stops(t *testing.T) {
 }
 
 // sweepAgentWork runs the job that ends work nobody can do any more.
-func (r *workRig) sweepAgentWork() error { return errors.New("there is no such job yet") }
+func (r *workRig) sweepAgentWork() error {
+	_, err := r.services.AgentWork.Sweep(context.Background())
+	return err
+}

@@ -1,4 +1,6 @@
 {
+  "notificationTypes.agent_work.description": "What became of findings I gave to an agent",
+  "notificationTypes.agent_work.name": "Work of my AI agents",
   "notificationTypes.asset_discovered.name": "New assets",
   "notificationTypes.autoWatch.description": "Starts when you comment, change a status, claim a fix or are assigned. Unwatching one item sticks.",
   "notificationTypes.autoWatch.label": "Watch what I take part in",

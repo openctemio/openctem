@@ -286,6 +286,16 @@ Migration `threat_alert_reconcile`; see [emerging-threat-alerts.md](emerging-thr
 - `threat_alert_tenant_state.reconciled_at` - when the planner last queued every open alert of the organization
   (`ThreatAlertRepository.ReconcileDue`, every six hours).
 
+## Agent work function
+
+Migration `agent_work`; see [the spec](../specs/agent-work.md).
+
+- `end_agent_work_of_connection()` - trigger function (`trigger_end_agent_work_of_connection` on `mcp_oauth_grants`,
+  `AFTER UPDATE OF revoked_at`, only when a grant is revoked): when no live grant of the same person and application is
+  left, ends its open rows of `ai_run_handoffs` and their `ai_runs`, and drops the agreement in `mcp_connection_work`
+  after a disconnect by a person or the end of a membership. It takes the advisory lock of giving work
+  (`agent-work:<tenant>:<user>:<client>`; Go: `lockAgentWorkOf`), so nothing is given to a connection that is ending.
+
 ## Best Practices
 
 1. **Never add a `finding_count` column** - Keep it calculated dynamically

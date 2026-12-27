@@ -84,7 +84,7 @@ var RolePermissions = map[tenant.Role][]Permission{
 		// Threat Intel
 		ThreatIntelRead, ThreatIntelWrite,
 		// AI Triage
-		AITriageRead, AITriageTrigger,
+		AITriageRead, AITriageTrigger, AIWorkTake,
 		AIKnowledgeRead, AIKnowledgeManage,
 		// Retire import sources
 		FindingsSourcesRetire,
@@ -169,7 +169,7 @@ var RolePermissions = map[tenant.Role][]Permission{
 		// Threat Intel
 		ThreatIntelRead, ThreatIntelWrite,
 		// AI Triage
-		AITriageRead, AITriageTrigger,
+		AITriageRead, AITriageTrigger, AIWorkTake,
 		AIKnowledgeRead, AIKnowledgeManage,
 		// Retire import sources
 		FindingsSourcesRetire,
@@ -256,7 +256,7 @@ var RolePermissions = map[tenant.Role][]Permission{
 		// Threat Intel (read only)
 		ThreatIntelRead,
 		// AI Triage
-		AITriageRead, AITriageTrigger,
+		AITriageRead, AITriageTrigger, AIWorkTake,
 		// CTEM — Members can read/write cycles but cannot manage rules or
 		// compensating controls (a control lowers priorities and SLAs)
 		CTEMCyclesRead, CTEMCyclesWrite,

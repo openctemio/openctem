@@ -93,6 +93,25 @@ func registerMCPConnectionRoutes(router Router, h *handler.MCPConnectionsHandler
 	}, tenantMiddlewares...)
 }
 
+// registerAgentWorkRoutes mounts the work people give to the AI agents they
+// connected (docs/specs/agent-work.md). Only a person in a browser session:
+// API keys and MCP tokens are refused (APIKeyRouteDenied, and the handler).
+func registerAgentWorkRoutes(router Router, h *handler.AgentWorkHandler, authMiddleware, userSyncMiddleware Middleware) {
+	tenantMiddlewares := buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware)
+	router.Group("/api/v1/mcp-access/my-agents", func(r Router) {
+		r.GET("/", h.MyAgents)
+		r.PUT("/{client_ref}/kinds", h.SetKinds, requireStepUpSensitive())
+	}, tenantMiddlewares...)
+	give := middleware.RequireAll(permission.FindingsRead, permission.AITriageTrigger, permission.AIWorkTake)
+	router.Group("/api/v1/agent-work", func(r Router) {
+		r.POST("/", h.Give, give)
+		// Taking it back needs no more than the right to see findings: the
+		// giver, who may have lost the others, or an administrator.
+		r.POST("/{id}/stop", h.Stop, middleware.Require(permission.FindingsRead))
+	}, tenantMiddlewares...)
+	router.GET("/api/v1/findings/{id}/agent-work", h.OfFinding, append(tenantMiddlewares, middleware.Require(permission.FindingsRead))...)
+}
+
 // registerMCPSkillRoutes mounts the skills for AI applications as a file. Any
 // member may read it: it is part of the server, the same for everybody.
 func registerMCPSkillRoutes(router Router, h *handler.MCPSkillsHandler, authMiddleware, userSyncMiddleware Middleware) {

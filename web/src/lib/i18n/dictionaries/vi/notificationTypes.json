@@ -1,4 +1,6 @@
 {
+  "notificationTypes.agent_work.description": "Phát hiện tôi giao cho agent đã đi đến đâu",
+  "notificationTypes.agent_work.name": "Việc của AI agent của tôi",
   "notificationTypes.asset_discovered.name": "Tài sản mới",
   "notificationTypes.autoWatch.description": "Bắt đầu khi bạn bình luận, đổi trạng thái, báo đã sửa hoặc được giao. Bỏ theo dõi một mục sẽ được giữ.",
   "notificationTypes.autoWatch.label": "Theo dõi những gì tôi tham gia",

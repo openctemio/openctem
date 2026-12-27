@@ -271,6 +271,7 @@
   "common.pageNotFound.description": "Trang bạn tìm không tồn tại hoặc đã được chuyển đi.",
   "common.pageNotFound.home": "Về trang chủ",
   "common.pageNotFound.title": "Không tìm thấy trang",
+  "common.permission.code.ai_work.take": "Giao việc cho AI agent của mình",
   "common.permission.code.findings.credentials.read": "Xem tài khoản bị lộ",
   "common.permission.code.findings.credentials.reveal": "Mở xem mật khẩu bị lộ",
   "common.permission.code.findings.credentials.write": "Xử lý tài khoản bị lộ",

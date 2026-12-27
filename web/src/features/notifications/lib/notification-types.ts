@@ -86,6 +86,11 @@ export const NOTIFICATION_TYPES: readonly NotificationTypeInfo[] = [
     description: 'Requests to connect an unapproved AI app, and answers to mine',
   },
   {
+    id: 'agent_work',
+    name: 'Work of my AI agents',
+    description: 'What became of findings I gave to an agent',
+  },
+  {
     id: 'finding_approval_digest',
     name: 'Approvals digest',
     description: 'Daily summary; muting it also stops the email',

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"time"
 
+	agentworkapp "github.com/openctemio/openctem/server/internal/app/agentwork"
 	aicheckapp "github.com/openctemio/openctem/server/internal/app/aicheck"
 	cirunapp "github.com/openctemio/openctem/server/internal/app/cirun"
 	"github.com/openctemio/openctem/server/internal/app/edgesync"
@@ -756,6 +757,9 @@ type Services struct {
 	// writes and on indirect lists (asset groups, attack surface, exposures,
 	// dashboards, notifications, WebSocket finding channels).
 	DataScope *datascope.Enforcer
+	// AgentWork is the work people give to the AI agents they connected; set
+	// with the handlers (it needs the MCP authorization server).
+	AgentWork *agentworkapp.Service
 
 	// Assets
 	Asset                  *asset.AssetService

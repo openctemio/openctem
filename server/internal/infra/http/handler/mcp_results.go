@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/openctemio/openctem/server/pkg/brand"
+	"github.com/openctemio/openctem/server/pkg/domain/agentwork"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -84,6 +85,8 @@ func classifyMCPError(err error) mcpError {
 	var ie toolInputError
 	var re mcpRestrictedError
 	switch {
+	case errors.Is(err, agentwork.ErrDescribedTooOften):
+		return mcpError{Code: mcpErrTooOften, Message: "you described yourself 10 times in an hour; what you said last stays. Call it again only when what you can do changes."}
 	case errors.As(err, &ie):
 		return mcpError{Code: mcpErrInvalidArgument, Message: guardString(ie.msg, mcpMaxShortRunes)}
 	case errors.As(err, &re):

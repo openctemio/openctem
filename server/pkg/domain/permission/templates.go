@@ -104,7 +104,7 @@ var roleTemplates = []RoleTemplate{
 			ExposuresWrite, ExposuresTriage, SuppressionsRead, SuppressionsWrite,
 			CredentialsRead, AutomationsRead,
 			ScansRead, ScanProfilesRead,
-			ThreatIntelRead, AITriageRead, AITriageTrigger,
+			ThreatIntelRead, AITriageRead, AITriageTrigger, AIWorkTake,
 			CTEMCyclesRead, BusinessServicesRead, CompensatingControlsRead, VerificationChecklistsRead,
 			VerificationChecklistsWrite, SLARead, ScopeRead, AttackPathsRead, CIRunsRead, ReportsRead,
 		}),
@@ -180,7 +180,7 @@ var roleTemplates = []RoleTemplate{
 			// Code host connections are listed under integrations: reading
 			// them needs integrations:read as well.
 			IntegrationsRead, SCMConnectionsRead, SLARead, ReportsRead, ScopeRead,
-			AITriageRead, AITriageTrigger,
+			AITriageRead, AITriageTrigger, AIWorkTake,
 			// Runs the CI gate: gate policies and coverage expectations
 			// (policy), and break-glass for one commit (override, with
 			// step-up). Trust and code host connections issue upload

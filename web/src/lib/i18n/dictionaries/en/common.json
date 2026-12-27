@@ -271,6 +271,7 @@
   "common.pageNotFound.description": "The page you are looking for does not exist or has been moved.",
   "common.pageNotFound.home": "Go to home",
   "common.pageNotFound.title": "Page not found",
+  "common.permission.code.ai_work.take": "Give work to own AI agents",
   "common.permission.code.findings.credentials.read": "See leaked accounts",
   "common.permission.code.findings.credentials.reveal": "Show leaked passwords",
   "common.permission.code.findings.credentials.write": "Handle leaked accounts",

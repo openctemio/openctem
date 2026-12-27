@@ -717,10 +717,18 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	var mcpOAuthHandler *handler.MCPOAuthHandler
 	var mcpConnections *handler.MCPConnectionsHandler
 	var mcpClients *handler.MCPClientsHandler
+	var agentWork *handler.AgentWorkHandler
 	if mcpOAuth := newMCPOAuthService(mcpDiscovery, deps, log); mcpOAuth != nil && mcpHandler != nil {
 		mcpOAuthHandler = handler.NewMCPOAuthHandler(mcpOAuth, log)
 		mcpConnections = handler.NewMCPConnectionsHandler(mcpOAuth, log)
 		mcpClients = handler.NewMCPClientsHandler(mcpOAuth, log)
+		if work := newAgentWorkService(mcpOAuth, deps, log); work != nil {
+			svc.AgentWork = work // the sweep runs with the workers
+			mcpOAuth.SetWork(work)
+			agentWork = handler.NewAgentWorkHandler(work, svc.DataScope, log)
+			mcpSettings.SetWork(work)
+			mcpHandler.SetAgentWork(work)
+		}
 		mcpAuth = middleware.MCPCredentialAuth(apiKeyAuth.Handler, mcpOAuth,
 			middleware.NewRedisAuthRateLimitBackend(deps.RedisClient, log), log)
 		mcpHandler.SetResourceMetadataURL(mcpDiscovery.Endpoints.ResourceMetadata)
@@ -756,6 +764,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		MCPConnections:        mcpConnections,
 		MCPSkills:             handler.NewMCPSkillsHandler(log),
 		MCPClients:            mcpClients,
+		AgentWork:             agentWork,
 		APIKeyAuth:            apiKeyAuth,
 		// Health
 		Health: handler.NewHealthHandler(

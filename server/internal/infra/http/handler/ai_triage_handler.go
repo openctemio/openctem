@@ -498,6 +498,8 @@ const (
 	// aiErrUseCaseOff: the organization turned the triage AI use case off
 	// (Settings > AI > Use cases).
 	aiErrUseCaseOff apierror.Code = "AI_USE_CASE_OFF"
+	// aiErrAgentOnIt: an AI agent somebody connected checks the finding now.
+	aiErrAgentOnIt apierror.Code = "AI_AGENT_ON_IT"
 )
 
 func (h *AITriageHandler) handleServiceError(w http.ResponseWriter, err error) {
@@ -520,6 +522,10 @@ func (h *AITriageHandler) handleServiceError(w http.ResponseWriter, err error) {
 	case errors.Is(err, aitriage.ErrUseCaseOff):
 		apierror.New(http.StatusForbidden, aiErrUseCaseOff,
 			"AI triage is turned off for this organization's use cases. An owner or administrator turns it on in Settings > AI > Use cases.").WriteJSON(w)
+
+	case errors.Is(err, aitriage.ErrAgentOnIt):
+		apierror.New(http.StatusConflict, aiErrAgentOnIt,
+			"An AI agent is checking this finding now. The finding shows which one and who gave it.").WriteJSON(w)
 
 	case errors.Is(err, aitriage.ErrPolicyRestricted):
 		apierror.New(http.StatusForbidden, aiErrPolicyRestricted,

@@ -214,6 +214,9 @@ type QueuedRun struct {
 	Run     shared.ID
 	// Joined: the run was there already.
 	Joined bool
+	// AgentOnIt: an AI agent somebody connected checks the finding, so nothing
+	// was queued. Run is empty.
+	AgentOnIt bool
 }
 
 // ClaimedRun is a run a worker holds. Claim numbers it: what an earlier holder

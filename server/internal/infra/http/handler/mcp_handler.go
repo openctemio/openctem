@@ -161,6 +161,10 @@ type mcpTool struct {
 	// decides (mcp_propose_tools.go): it runs only for a connection a person
 	// made, never for an oct_ key.
 	Propose bool
+	// OwnConnection marks a tool about the connection itself
+	// (mcp_agent_tools.go): only a connection a person made has it. It changes
+	// what the application says about itself, never the organization's data.
+	OwnConnection bool
 }
 
 // MCPHandler serves a read-only Model Context Protocol endpoint over JSON-RPC,
@@ -219,6 +223,8 @@ type MCPHandler struct {
 	// organizations and people back about_connection (SetIdentity).
 	organizations mcpOrganizationReader
 	people        mcpPersonReader
+	// agentWork backs the tools of a connected agent (SetAgentWork).
+	agentWork mcpAgentWork
 }
 
 // mcpFullDataRoles is the data-scope enforcer's person-level role fact
@@ -384,7 +390,7 @@ func (h *MCPHandler) toolsListResult(ctx context.Context) map[string]any {
 		if !h.moduleEnabled(ctx, tenantID, t.Module, t.Write || t.Propose) {
 			continue
 		}
-		if t.Propose && !proposeToolsUsable(ctx) {
+		if (t.Propose || t.OwnConnection) && !proposeToolsUsable(ctx) {
 			continue
 		}
 		if t.Write && !h.writeToolsUsable(ctx) {
@@ -399,7 +405,7 @@ func (h *MCPHandler) toolsListResult(ctx context.Context) map[string]any {
 		// data only) and none deletes anything. A proposal files a request or
 		// saves a draft, so it is no more read-only, or safe to repeat, than a
 		// write tool: an application may run a read-only tool without asking.
-		readOnly := !t.Write && !t.Propose
+		readOnly := !t.Write && !t.Propose && !t.OwnConnection
 		entry["annotations"] = map[string]any{"readOnlyHint": readOnly, "destructiveHint": false, "idempotentHint": readOnly, "openWorldHint": false}
 		list = append(list, entry)
 	}
@@ -449,6 +455,13 @@ func (h *MCPHandler) handleToolsCall(w http.ResponseWriter, r *http.Request, req
 		h.auditToolCall(r, tenantID, tool, p.Arguments, auditdom.ResultDenied, true, 0)
 		h.writeResult(w, req.ID, toolErrorResult(mcpError{Code: mcpErrPermissionDenied,
 			Message: "this tool needs a connection a person approved; API keys cannot propose changes." + mcpPolicyDecision()}))
+		return
+	}
+
+	if tool.OwnConnection && !proposeToolsUsable(ctx) {
+		h.auditToolCall(r, tenantID, tool, p.Arguments, auditdom.ResultDenied, true, 0)
+		h.writeResult(w, req.ID, toolErrorResult(mcpError{Code: mcpErrConnectionRequired,
+			Message: "this tool belongs to an application a person connected; an API key has none." + mcpPolicyDecision()}))
 		return
 	}
 

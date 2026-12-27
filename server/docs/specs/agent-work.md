@@ -1,0 +1,114 @@
+# Work for the AI agent you connected
+
+- Status: Building
+- Design: [MCP server](../architecture/mcp-server.md), [MCP authorization](../architecture/mcp-authorization.md)
+
+## Problem
+
+A person connects their own AI agent. It can read, and write after a confirmation, but nobody can give it a finding, and
+nobody sees that somebody else's agent is on the same finding already. Solved when a person can give findings to their own
+agent, one agent at a time works on a finding, and work ends when a right it stands on ends.
+
+An *agent* here is an application a person connected over MCP. It is that person's agent and nobody else's. This spec covers
+agreeing, giving and stopping. How an agent takes work and answers follows with its own requirements.
+
+## Requirements
+
+**Whose agent, and which work**
+
+- **R1.** Every live connection of a person is an agent of that person, without a registration or an approval of its own. Several sign-ins of one application are one agent. Nobody, an administrator included, sees or gives work to another person's agent.
+- **R2.** Work has a kind from a closed list: `check` (is the finding real) and `fix_steps` (how to fix it).
+- **R3.** An agent gets a kind only after its person agreed to it, on the page where they allow the connection or later on the page of the connection. What a client asks for in the sign-in never agrees for them.
+- **R4.** The scope `mcp:work.take` is on a connection exactly as long as at least one kind is agreed to. Asking for the scope does not grant it.
+- **R5.** An agent may say which kinds it can do (`describe_agent`). That switches nothing on. On the page the declared kinds are ticked in advance until the person decided for the first time; a kind declared later is shown without a tick. A kind the agent left out is not offered.
+- **R6.** Whether work may send requests to the target counts as yes when the agent does not say. Nothing in the server relies on a "no".
+- **R7.** An application may describe itself 10 times in an hour. The next call answers `too_often` and changes nothing. The same words again write nothing.
+- **R8.** An administrator can switch work off for one application, or for all applications nobody vouches for, however often one registers. Its open work ends at once. A settings page that does not know these switches leaves them as they are.
+
+**Giving**
+
+- **R9.** A person gives 1 to 200 findings of their own view to one of their own agents. A finding they cannot open answers exactly like one that does not exist, before anything else is said about it.
+- **R10.** Findings of a pentest, a bug-bounty program, a red-team exercise, an incident or threat intelligence are not given, nor closed ones, nor those whose asset is out of scope. A finding the agent's connection could not open is refused with `AGENT_CANNOT_OPEN`.
+- **R11.** Giving changes nothing on the finding and does not change who it is assigned to. It gives no right to scan.
+- **R12.** A note has at most 500 characters. One with hidden characters or a secret is refused. Only its giver reads it again; it is never in the audit log.
+- **R13.** An agent has at most 1,000 pieces of open work.
+
+**One at a time**
+
+- **R14.** One agent at a time works on a finding for one kind. The next person hears which agent it is, who gave it and since when. This holds also when many ask in the same moment, and between agents of people and the built-in check.
+- **R15.** A person may ask on purpose for one independent look beside it, by another application. When nobody is on the finding, that is a normal gift.
+- **R16.** Work nobody took for an hour, of an agent that did not ask for work either, gives way to the next agent or the built-in check. Its giver is told once.
+
+**Ending**
+
+- **R17.** The giver, or an administrator of the organization, can stop work. For everybody else it does not exist. Stopping twice changes nothing.
+- **R18.** Work ends at once when the last live sign-in of the agent is disconnected, when the person leaves the organization, and when they take the tick away. A sign-in that ran out does not end work: the person may sign in again.
+- **R19.** Within a minute work ends when its finding was closed, deleted or left scope, and after 7 days when nobody took it.
+- **R20.** Whoever may open a finding sees which agents were given it and how that stands. A reason that says something about the giver's rights is shown to the giver only.
+
+## Acceptance scenarios
+
+1. **Give** (R9, R11): a member gives a finding to their agent. One record is stored, the finding is unchanged, and one audit entry is there, without the note.
+2. **Twice** (R14): the same person gives it again to the same agent. The answer is the open record.
+3. **Somebody else's agent** (R1): a colleague, and an administrator, name the agent of another person. 409 `AGENT_NOT_CONNECTED`, nothing stored.
+4. **Out of sight** (R9): a finding outside the person's assets, one of another organization and one that does not exist give the same 404. Among 200, three such ones are refused and 197 are given.
+5. **Stays with people** (R10): a finding of each of the five sources is refused, and so is a closed one.
+6. **Declaring is not agreeing** (R3, R5): an agent declares `check`. The page shows it ticked; before the person allows it, giving answers 403 `KIND_NOT_AGREED`. When they refuse the page, nothing is on.
+7. **A tick is the agreement** (R3, R4): the person ticks `check`. Only that kind can be given and the connection holds the scope. Without a tick it does not, even when the application asked for it.
+8. **A new kind later** (R5): `fix_steps`, declared after the person decided, has no tick.
+9. **Too often** (R7): the eleventh description of an hour is refused, and the tenth stays.
+10. **Not said counts as yes** (R6): a skill without `touches_target` shows as one that may send requests.
+11. **Twenty at once** (R14): twenty people give the same finding in one moment. One record, nineteen times busy.
+12. **Beside the built-in check** (R14): an agent and the built-in check start on one finding in the same moment, 50 times. There is always one.
+13. **Independent look** (R15): a second application gets it, a third hears busy, and the first application cannot be its own second look.
+14. **Silent** (R16): after 61 minutes without a sign of life the next agent gets the finding, the old record names the new one, and the giver has one notice. An agent that asked for its list a moment ago keeps it.
+15. **Switched off** (R8): the administrator switches an application off. Its open work ends, giving answers 403 `AGENT_WORK_OFF`, and saving the settings from an older page keeps the switch.
+16. **Unverified, registered twice** (R8): one switch covers both registrations.
+17. **Stop** (R17): a colleague and another organization get 404, the giver and an administrator can.
+18. **Disconnect** (R18): with a second sign-in of the same application the work stays; when that one ends too, so does the work, and the agreement is gone.
+19. **The sweep** (R19): work on a finding that was closed, deleted, or left scope, and of a person who left, ends with its reason. After 7 days it failed with no answer.
+
+## Permissions and isolation
+
+- Who may do it: giving needs `findings:read`, `ai_triage:trigger` and `ai_work:take`; every role that may ask AI about a finding has the last one. Agreeing and listing one's own agents: any member, for their own connections, with a recent sign-in when the organization asks for one. Browser sessions only: an API key and an agent's own token are refused.
+- Data scope: checked in sets, as the finding list does, for the person and for the connection.
+- Another organization: 404 for a finding and for work; an agent connected in one organization does not exist in another.
+- What could be abused, and what stops it:
+  - An application talks itself into work: only the person's tick counts, and a client id is not trusted, so an administrator can switch off all unverified ones together.
+  - A stolen agent token gives, agrees to or stops work: those routes take no token of an application.
+  - A note that carries orders or a secret to an outside program: length, hidden characters and secrets are checked.
+  - Finding out what exists: who cannot open a finding never hears who is on it.
+  - Work outlives a right: the end of a connection ends it in the same transaction, for every way a connection can end.
+- Audit: `ai_work.given` (one for each giving), `ai_work.stopped`, `mcp_agent.kinds_agreed`, `mcp_agent.described`.
+
+## Data
+
+- Migration: tables `ai_run_handoffs` and `mcp_connection_work`; column `ai_runs.independent` (constant default, no rewrite); the index for one run in flight is rebuilt concurrently in two halves; permission `ai_work:take`. A trigger on `mcp_oauth_grants` runs only when a grant is revoked.
+- Existing data: unchanged. No connection has agreed to anything, so nothing can be given until a person ticks a kind.
+- Size: at most 1,000 open pieces of work for each connection.
+
+## Interface
+
+- `GET /api/v1/mcp-access/my-agents`, `PUT /api/v1/mcp-access/my-agents/{client_ref}/kinds`
+- `POST /api/v1/agent-work`, `POST /api/v1/agent-work/{id}/stop`, `GET /api/v1/findings/{id}/agent-work`
+- Consent: `work.kinds` of the request, `kinds` in the approval. Absent: what was agreed to before stays.
+- Settings, AI assistants (MCP): `no_work_clients` (none) and `no_work_unverified` (off).
+- MCP tool `describe_agent`: only on a connection a person made.
+
+## Out of scope
+
+- Taking work and answering, questions to the person, a call to the agent when work waits, and the pages: later slices.
+- Sharing an agent between people, and an agent of the organization.
+- Weakness classes an agent names are a hint for the person, never a filter.
+
+## Tests
+
+All in `internal/server` unless named otherwise.
+
+| Requirement | Test |
+|---|---|
+| R1, R2, R9 to R13 | `TestAgentWork_Give`; limits also in `pkg/domain/agentwork` |
+| R3 to R7 | `TestAgentWork_KindsAreAgreedByThePerson`; `pkg/domain/agentwork` |
+| R8 | `TestAgentWork_SwitchedOffByTheAdministrator` |
+| R14 to R16 | `TestAgentWork_OneAtATime` |
+| R17 to R20 | `TestAgentWork_Stops` |

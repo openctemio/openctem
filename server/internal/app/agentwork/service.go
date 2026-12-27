@@ -1,0 +1,472 @@
+// Package agentwork lets a person give findings to an AI agent they connected
+// themselves, and ends that work when a right it stands on ends
+// (docs/specs/agent-work.md).
+package agentwork
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	"github.com/openctemio/openctem/server/internal/app/datascope"
+	"github.com/openctemio/openctem/server/internal/app/mcpoauth"
+	"github.com/openctemio/openctem/server/pkg/domain/agentwork"
+	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
+	mcpoauthdom "github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
+	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/logger"
+)
+
+// Connections are the applications people connected (*mcpoauth.Service).
+type Connections interface {
+	WorkAgents(ctx context.Context, tenantID, userID shared.ID) ([]mcpoauth.WorkAgent, error)
+	WorkOff(ctx context.Context, tenantID shared.ID, c mcpoauthdom.Client) (string, error)
+}
+
+// Scope decides which findings a person, and a connection of theirs, may open
+// (*datascope.Enforcer).
+type Scope interface {
+	ResolveStrict(ctx context.Context, tenantID shared.ID) (*shared.DataScope, error)
+	ResolveForStrict(ctx context.Context, tenantID shared.ID, c datascope.Caller) (*shared.DataScope, error)
+	FilterFindings(ctx context.Context, scope *shared.DataScope, findingIDs []shared.ID) (func(shared.ID) bool, error)
+	AssertFindingCampaign(ctx context.Context, tenantID, findingID shared.ID) error
+}
+
+// Service is the work people give to their own agents.
+type Service struct {
+	repo        agentwork.Repository
+	connections Connections
+	scope       Scope
+	notifier    mcpoauth.InAppNotifier
+	audit       mcpoauth.AuditLogger
+	log         *logger.Logger
+	now         func() time.Time
+}
+
+// NewService returns the service. notifier and audit may be nil.
+func NewService(repo agentwork.Repository, connections Connections, scope Scope, notifier mcpoauth.InAppNotifier, audit mcpoauth.AuditLogger, log *logger.Logger) (*Service, error) {
+	if repo == nil || connections == nil || scope == nil {
+		return nil, errors.New("agent work: repository, connections and data scope are required")
+	}
+	if log == nil {
+		log = logger.NewNop()
+	}
+	return &Service{repo: repo, connections: connections, scope: scope, notifier: notifier, audit: audit,
+		log: log.With("service", "agent-work"), now: time.Now}, nil
+}
+
+var _ mcpoauth.WorkAgreements = (*Service)(nil)
+
+// Agent is an application the caller connected, with the work it may be given.
+type Agent struct {
+	mcpoauth.WorkAgent
+	Work agentwork.Connection
+}
+
+// May reports whether the person can give k to the agent now.
+func (a Agent) May(k agentwork.Kind) bool { return a.Off == "" && a.Work.May(k) }
+
+// Agents lists the caller's own agents.
+func (s *Service) Agents(ctx context.Context, tenant, person shared.ID) ([]Agent, error) {
+	apps, err := s.connections.WorkAgents(ctx, tenant, person)
+	if err != nil {
+		return nil, err
+	}
+	work, err := s.repo.Connections(ctx, tenant, person)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Agent, len(apps))
+	for i, a := range apps {
+		w := work[a.Client.ID]
+		w.Client = a.Client.ID
+		out[i] = Agent{WorkAgent: a, Work: w}
+	}
+	return out, nil
+}
+
+func (s *Service) agent(ctx context.Context, tenant, person, client shared.ID) (Agent, error) {
+	list, err := s.Agents(ctx, tenant, person)
+	if err != nil {
+		return Agent{}, err
+	}
+	for _, a := range list {
+		if a.Client.ID == client {
+			return a, nil
+		}
+	}
+	return Agent{}, agentwork.ErrNotConnected
+}
+
+// Agreement implements mcpoauth.WorkAgreements.
+func (s *Service) Agreement(ctx context.Context, tenant, person, client shared.ID) (agentwork.Connection, error) {
+	work, err := s.repo.Connections(ctx, tenant, person)
+	if err != nil {
+		return agentwork.Connection{}, err
+	}
+	w := work[client]
+	w.Client = client
+	return w, nil
+}
+
+// Agree implements mcpoauth.WorkAgreements: the ticks of the consent page. The
+// sign-in it belongs to does not exist yet.
+func (s *Service) Agree(ctx context.Context, tenant, person, client shared.ID, name string, kinds []agentwork.Kind, actor mcpoauth.Actor) error {
+	return s.agree(ctx, tenant, person, client, name, kinds, false, actor)
+}
+
+// ChooseKinds stores which kinds of work the caller agrees to give to an agent of
+// theirs. Agreeing to none is always possible.
+func (s *Service) ChooseKinds(ctx context.Context, tenant, person, client shared.ID, kinds []agentwork.Kind, actor mcpoauth.Actor) (Agent, error) {
+	a, err := s.agent(ctx, tenant, person, client)
+	if err != nil {
+		return Agent{}, err
+	}
+	if a.Off != "" && len(kinds) > 0 {
+		return Agent{}, agentwork.ErrOff
+	}
+	if err := s.agree(ctx, tenant, person, client, a.Client.Name, kinds, true, actor); err != nil {
+		return Agent{}, err
+	}
+	return s.agent(ctx, tenant, person, client)
+}
+
+func (s *Service) agree(ctx context.Context, tenant, person, client shared.ID, name string, kinds []agentwork.Kind, live bool, actor mcpoauth.Actor) error {
+	changed, err := s.repo.Agree(ctx, tenant, person, client, kinds, live)
+	if err != nil || !changed {
+		return err
+	}
+	names := make([]string, len(kinds))
+	for i, k := range kinds {
+		names[i] = string(k)
+	}
+	s.logAudit(ctx, tenant, person, actor, auditapp.NewSuccessEvent(auditdom.ActionMCPAgentKindsAgreed, auditdom.ResourceTypeMCPAgent, client.String()).
+		WithResourceName(name).
+		WithMessage("Kinds of work for the AI agent "+name+" changed").
+		WithMetadata("kinds", names))
+	return nil
+}
+
+// Described is the answer to an application that describes itself.
+type Described struct {
+	Kind  string `json:"kind"`
+	State string `json:"state"`
+}
+
+// What the server answers for a skill.
+const (
+	SkillOn           = "on"
+	SkillNeedsConsent = "needs_consent"
+	SkillUnknown      = "unknown_kind"
+)
+
+// Describe stores what the calling connection says it can do. It gives nothing:
+// a kind is on only when the person agreed to it.
+func (s *Service) Describe(ctx context.Context, p *mcpoauth.Principal, version string, skills []agentwork.DeclaredSkill, actor mcpoauth.Actor) ([]Described, error) {
+	tenant, err1 := shared.IDFromString(p.TenantID)
+	person, err2 := shared.IDFromString(p.UserID)
+	if err := errors.Join(err1, err2); err != nil {
+		return nil, err
+	}
+	declared, err := agentwork.ParseSkills(version, skills)
+	if err != nil {
+		return nil, err
+	}
+	c, changed, err := s.repo.Describe(ctx, tenant, person, p.ClientRef, version, declared)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Described, len(skills))
+	for i, d := range skills {
+		out[i] = Described{Kind: d.Kind, State: SkillNeedsConsent}
+		switch k := agentwork.Kind(d.Kind); {
+		case !k.Valid():
+			out[i].State = SkillUnknown
+		case c.May(k):
+			out[i].State = SkillOn
+		}
+	}
+	if changed {
+		names := make([]string, 0, len(declared))
+		for _, k := range agentwork.Kinds() {
+			if _, ok := declared[k]; ok {
+				names = append(names, string(k))
+			}
+		}
+		s.logAudit(ctx, tenant, person, actor, auditapp.NewSuccessEvent(auditdom.ActionMCPAgentDescribed, auditdom.ResourceTypeMCPAgent, p.ClientRef.String()).
+			WithResourceName(p.ClientName).
+			WithMessage("The AI agent "+p.ClientName+" says what it can do").
+			WithMetadata("kinds", names).WithMetadata("client_id", p.ClientID).WithMetadata("grant_id", p.GrantID))
+	}
+	return out, nil
+}
+
+// GiveInput is what a person gives to an agent of theirs.
+type GiveInput struct {
+	Tenant, Person, Client shared.ID
+	Kind                   agentwork.Kind
+	Findings               []shared.ID
+	Note                   string
+	DueOn                  *time.Time
+	Independent            bool
+	Actor                  mcpoauth.Actor
+}
+
+func (s *Service) checkGive(in *GiveInput) error {
+	in.Note = strings.TrimSpace(in.Note)
+	in.Findings = slices.Clone(in.Findings)
+	seen := map[shared.ID]bool{}
+	in.Findings = slices.DeleteFunc(in.Findings, func(id shared.ID) bool {
+		again := seen[id]
+		seen[id] = true
+		return again
+	})
+	switch {
+	case !in.Kind.Valid():
+		return fmt.Errorf("%w: unknown kind of work", shared.ErrValidation)
+	case len(in.Findings) == 0 || len(in.Findings) > agentwork.MaxFindings:
+		return fmt.Errorf("%w: give between 1 and %d findings", shared.ErrValidation, agentwork.MaxFindings)
+	case in.DueOn != nil && in.DueOn.Before(s.now().UTC().Truncate(24*time.Hour)):
+		return fmt.Errorf("%w: the day it is due has passed", shared.ErrValidation)
+	}
+	return agentwork.CheckNote(in.Note)
+}
+
+// Give gives findings to an agent of the caller. The finding is asked about
+// first: who cannot open it hears nothing else about it. It returns the batch
+// and what became of each finding, in the order of the request.
+func (s *Service) Give(ctx context.Context, in GiveInput) (batch shared.ID, out []agentwork.Given, err error) {
+	if err := s.checkGive(&in); err != nil {
+		return batch, nil, err
+	}
+	a, err := s.agent(ctx, in.Tenant, in.Person, in.Client)
+	if err != nil {
+		return batch, nil, err
+	}
+	if a.Off != "" {
+		return batch, nil, agentwork.ErrOff
+	}
+	if !a.Work.May(in.Kind) {
+		return batch, nil, agentwork.ErrKindNotAgreed
+	}
+	refused, err := s.refused(ctx, in, a)
+	if err != nil {
+		return batch, nil, err
+	}
+	free := make([]shared.ID, 0, len(in.Findings))
+	for _, f := range in.Findings {
+		if refused[f] == "" {
+			free = append(free, f)
+		}
+	}
+	batch = shared.NewID()
+	given, err := s.repo.Give(ctx, agentwork.Gift{Tenant: in.Tenant, Person: in.Person, Client: in.Client, AgentName: a.Client.Name,
+		Kind: in.Kind, Batch: batch, Note: in.Note, DueOn: in.DueOn, Independent: in.Independent, Findings: free})
+	if err != nil {
+		return batch, nil, err
+	}
+	byID := make(map[shared.ID]agentwork.Given, len(given))
+	made := 0
+	for _, g := range given {
+		byID[g.Finding] = g
+		if g.Outcome == agentwork.OutcomeMade {
+			made++
+		}
+	}
+	out = make([]agentwork.Given, len(in.Findings))
+	for i, f := range in.Findings {
+		if code := refused[f]; code != "" {
+			out[i] = agentwork.Given{Finding: f, Outcome: agentwork.OutcomeRefused, Code: code}
+			continue
+		}
+		out[i] = byID[f]
+	}
+	if made > 0 {
+		s.auditGiven(ctx, in, a, batch, made, out)
+		s.tellGivers(ctx)
+	}
+	return batch, out, nil
+}
+
+func (s *Service) auditGiven(ctx context.Context, in GiveInput, a Agent, batch shared.ID, made int, out []agentwork.Given) {
+	e := auditapp.NewSuccessEvent(auditdom.ActionAIWorkGiven, auditdom.ResourceTypeAIWork, batch.String()).
+		WithResourceName(a.Client.Name).
+		WithMessage(fmt.Sprintf("Work given to the AI agent %s: %d", a.Client.Name, made)).
+		WithMetadata("kind", string(in.Kind)).WithMetadata("findings", made).
+		WithMetadata("independent", in.Independent).WithMetadata("client_id", a.Client.ClientID)
+	if made == 1 {
+		for _, g := range out {
+			if g.Outcome == agentwork.OutcomeMade {
+				e = e.WithMetadata("finding_id", g.Finding.String()).WithMetadata("work_id", g.Work.String())
+			}
+		}
+	}
+	s.logAudit(ctx, in.Tenant, in.Person, in.Actor, e)
+}
+
+// refused says which findings are not given, and why.
+func (s *Service) refused(ctx context.Context, in GiveInput, a Agent) (map[shared.ID]string, error) {
+	facts, err := s.repo.Facts(ctx, in.Tenant, in.Findings)
+	if err != nil {
+		return nil, err
+	}
+	mine, err := s.scope.ResolveStrict(ctx, in.Tenant)
+	if err != nil {
+		return nil, err
+	}
+	may, err := s.scope.FilterFindings(ctx, mine, in.Findings)
+	if err != nil {
+		return nil, err
+	}
+	// A connection reads only what its person's own assets allow, also when the
+	// person reads everything, unless they opened all their data to it.
+	its, err := s.scope.ResolveForStrict(ctx, in.Tenant, datascope.Caller{UserID: in.Person.String(), APIKey: !a.FullData})
+	if err != nil {
+		return nil, err
+	}
+	agentMay, err := s.scope.FilterFindings(ctx, its, in.Findings)
+	if err != nil {
+		return nil, err
+	}
+	out := map[shared.ID]string{}
+	for _, id := range in.Findings {
+		f, there := facts[id]
+		switch {
+		case !there || !may(id) || f.StaysWithPeople() && s.scope.AssertFindingCampaign(ctx, in.Tenant, id) != nil:
+			out[id] = agentwork.RefusedNotFound
+		case f.Refused() != "":
+			out[id] = f.Refused()
+		case !agentMay(id):
+			out[id] = agentwork.RefusedAgentCannot
+		}
+	}
+	return out, nil
+}
+
+// OfFinding lists the work on a finding. The caller has to have checked that the
+// person may open it. The note is for its giver, and what a reason says about
+// another person is left out.
+func (s *Service) OfFinding(ctx context.Context, tenant, person, finding shared.ID) ([]agentwork.Work, error) {
+	// Somebody who sees every asset passes the data scope for any id, so the
+	// finding itself is looked up in the organization.
+	facts, err := s.repo.Facts(ctx, tenant, []shared.ID{finding})
+	if err != nil {
+		return nil, err
+	}
+	if _, ok := facts[finding]; !ok {
+		return nil, agentwork.ErrNotFound
+	}
+	list, err := s.repo.OfFinding(ctx, tenant, finding)
+	for i := range list {
+		if w := &list[i]; w.GivenBy.IsZero() || w.GivenBy != person {
+			w.Note = ""
+			if w.StopReason.AboutAPerson() {
+				w.StopReason = ""
+			}
+		}
+	}
+	return list, err
+}
+
+// Stop ends a piece of work: the caller's own, or anybody's in the organization
+// for an administrator. Ending it again changes nothing.
+func (s *Service) Stop(ctx context.Context, tenant, person, work shared.ID, admin bool, actor mcpoauth.Actor) error {
+	only := &person
+	if admin {
+		only = nil
+	}
+	stopped, err := s.repo.Stop(ctx, tenant, work, only)
+	if err != nil || !stopped {
+		return err
+	}
+	s.logAudit(ctx, tenant, person, actor, auditapp.NewSuccessEvent(auditdom.ActionAIWorkStopped, auditdom.ResourceTypeAIWork, work.String()).
+		WithMessage("Work of an AI agent stopped").
+		WithMetadata("reason", string(agentwork.StoppedByPerson)))
+	return nil
+}
+
+// EnforcePolicy ends the open work of applications the organization gives none
+// any more. It runs after a change of the policy and in the sweep.
+func (s *Service) EnforcePolicy(ctx context.Context, tenant shared.ID) error {
+	open, err := s.repo.OpenClients(ctx)
+	if err != nil {
+		return err
+	}
+	_, err = s.endRefused(ctx, tenant, open[tenant])
+	return err
+}
+
+func (s *Service) endRefused(ctx context.Context, tenant shared.ID, clients []mcpoauthdom.Client) (ended int, err error) {
+	for _, c := range clients {
+		off, werr := s.connections.WorkOff(ctx, tenant, c)
+		if werr != nil {
+			err = errors.Join(err, werr)
+			continue
+		}
+		if off == "" {
+			continue
+		}
+		n, eerr := s.repo.EndOfClient(ctx, tenant, c.ID, agentwork.StoppedNotAllowed)
+		ended += n
+		err = errors.Join(err, eerr)
+	}
+	return ended, err
+}
+
+// Sweep ends open work nobody can do any more, and tells the givers whose work
+// went to another agent. One failing part does not hold back the others.
+func (s *Service) Sweep(ctx context.Context) (int, error) {
+	n, err := s.repo.EndOverdue(ctx)
+	open, oerr := s.repo.OpenClients(ctx)
+	err = errors.Join(err, oerr)
+	for tenant, clients := range open {
+		m, perr := s.endRefused(ctx, tenant, clients)
+		n += m
+		err = errors.Join(err, perr)
+	}
+	s.tellGivers(ctx)
+	return n, err
+}
+
+// tellGivers sends one notice to each person whose silent work was given to
+// another agent.
+func (s *Service) tellGivers(ctx context.Context) {
+	if s.notifier == nil {
+		return
+	}
+	told, err := s.repo.TakeTold(ctx)
+	if err != nil {
+		s.log.Warn("work given to another agent: givers not read", "error", logger.SanitizeError(err))
+		return
+	}
+	for _, t := range told {
+		link := "/findings/" + t.Finding.String()
+		if t.Findings > 1 {
+			link = "/findings"
+		}
+		body := fmt.Sprintf("%s did not take the findings you gave it (%d) for over an hour, so another agent is on it now.", t.AgentName, t.Findings)
+		msg := notificationdom.Msg("agent_work.given_to_other", "agent", t.AgentName, "count", t.Findings)
+		to := t.Person
+		if err := s.notifier.Notify(ctx, notificationdom.NotificationParams{
+			TenantID: t.Tenant, Audience: notificationdom.AudienceUser, AudienceID: &to, NotificationType: notificationdom.TypeAgentWork,
+			Title: "Given to another agent", Body: body, Message: msg, Severity: notificationdom.SeverityLow, URL: link,
+		}); err != nil {
+			s.log.Warn("work given to another agent: giver not told", "error", logger.SanitizeError(err))
+		}
+	}
+}
+
+func (s *Service) logAudit(ctx context.Context, tenant, person shared.ID, actor mcpoauth.Actor, e auditapp.AuditEvent) {
+	if s.audit == nil {
+		return
+	}
+	if err := s.audit.LogEvent(ctx, auditapp.AuditContext{TenantID: tenant.String(), ActorID: person.String(), ActorIP: actor.IP,
+		UserAgent: actor.UserAgent, RequestID: actor.RequestID}, e); err != nil {
+		s.log.Warn("agent work: audit", "error", logger.SanitizeError(err))
+	}
+}

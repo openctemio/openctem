@@ -553,13 +553,15 @@ func (r *AIAnalysisRepository) GetRun(ctx context.Context, tenantID, id shared.I
 	return run, nil
 }
 
-// ListRunsBySubject lists a subject's runs, newest first.
+// ListRunsBySubject lists a subject's runs, newest first. Work a person gave to
+// an agent of their own has a list of its own (AgentWorkRepository.OfFinding).
 func (r *AIAnalysisRepository) ListRunsBySubject(ctx context.Context, tenantID shared.ID, subjectType aianalysis.SubjectType, subjectID shared.ID, limit int) ([]*aianalysis.Run, error) {
 	if limit <= 0 || limit > 100 {
 		limit = 20
 	}
 	rows, err := r.db.QueryContext(ctx, `SELECT `+aiRunColumns+` FROM ai_runs
 		WHERE tenant_id = $1 AND subject_type = $2 AND subject_id = $3 AND NOT shadow
+		  AND (executor <> 'external' OR ai_agent_id IS NOT NULL)
 		ORDER BY created_at DESC, id DESC LIMIT $4`, tenantID, subjectType, subjectID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("list ai runs: %w", err)

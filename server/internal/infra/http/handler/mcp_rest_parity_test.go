@@ -84,6 +84,7 @@ var mcpToolTwins = map[string]mcpTwin{
 	"get_guide":              {everyone: "text compiled into the server, the same for every organization"},
 	"about_connection": {everyone: "the names of the connection's own organization and person, which every member sees, " +
 		"and the version, which every signed-in person sees (GET /api/v1/version)"},
+	"describe_agent": {everyone: "what the application says about itself, stored for its own connection; the person sees it, it gives nothing"},
 }
 
 var mcpPromptTwins = map[string]mcpTwin{
@@ -112,6 +113,7 @@ func newFullMCP() *MCPHandler {
 	h.SetWriteTools(&fakeConfirmer{approved: map[string]string{}}, &fakeCommenter{})
 	h.SetProposalTools(&fakeApprovalRequester{}, "https://openctem.example")
 	h.SetPentestDraftTool(&fakeDrafter{}, "https://openctem.example")
+	h.SetAgentWork(nil)
 	return h
 }
 

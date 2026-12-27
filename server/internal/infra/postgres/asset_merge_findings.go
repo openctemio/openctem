@@ -151,6 +151,7 @@ var findingMergeKeptRefs = map[string]string{
 	// loser is a tombstone it is no longer eligible, so the next sweep withdraws
 	// a pending one (status_changed); the survivor gets its own from coverage.
 	"finding_closure_proposals.finding_id": "kept on the tombstone; withdrawn there, survivor re-proposed by coverage",
+	"ai_run_handoffs.finding_id":           "kept on the tombstone with its run in ai_runs; open work ends there, the duplicate is closed",
 	"finding_decision_reviews.finding_id":  "kept on the tombstone; a review flag of that finding's decision",
 	// A severity request was made on that finding's severity; a pending one
 	// on the tombstone can no longer apply (the tombstone is closed).

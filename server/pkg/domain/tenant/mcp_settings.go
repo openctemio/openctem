@@ -13,6 +13,7 @@ import (
 const (
 	MaxMCPClientHosts  = 50
 	MaxMCPRefreshDays  = 90
+	maxMCPNoWork       = 500
 	mcpHostMaxLen      = 253
 	mcpSettingsDefault = "the platform default"
 )
@@ -60,6 +61,12 @@ type MCPSettings struct {
 	// content may be sent to AI applications; "" means amber. A campaign
 	// above it is refused by every MCP pentest tool and prompt.
 	MaxTLP string `json:"max_tlp,omitempty"`
+	// NoWorkClients are the applications (by their id here) people may connect
+	// but not give work to; NoWorkUnverified is the same for every application
+	// nobody vouches for, however often one registers. Empty: every application
+	// that may connect may take the work its person agreed to.
+	NoWorkClients    []string `json:"no_work_clients,omitempty"`
+	NoWorkUnverified bool     `json:"no_work_unverified,omitempty"`
 }
 
 // DefaultMCPMaxTLP is the TLP limit for AI applications when none is set.
@@ -78,6 +85,18 @@ func (s MCPSettings) AIMaxTLP() string {
 
 // Validate checks the policy and normalizes host names to lower case.
 func (s *MCPSettings) Validate() error {
+	if len(s.NoWorkClients) > maxMCPNoWork {
+		return fmt.Errorf("%w: at most %d applications without work", shared.ErrValidation, maxMCPNoWork)
+	}
+	for i, id := range s.NoWorkClients {
+		c, err := shared.IDFromString(id)
+		if err != nil {
+			return fmt.Errorf("%w: an application without work is not a valid id", shared.ErrValidation)
+		}
+		s.NoWorkClients[i] = c.String()
+	}
+	slices.Sort(s.NoWorkClients)
+	s.NoWorkClients = slices.Compact(s.NoWorkClients)
 	if len(s.ClientHosts) > MaxMCPClientHosts {
 		return fmt.Errorf("%w: at most %d client hosts", shared.ErrValidation, MaxMCPClientHosts)
 	}
