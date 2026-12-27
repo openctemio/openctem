@@ -142,6 +142,7 @@ describe('settings nav config', () => {
     ['members', 'access', undefined],
     ['scim', 'access', undefined],
     ['ai', 'ai', undefined],
+    ['aiAccess', 'ai', undefined],
     ['ai-knowledge', 'ai', undefined],
     ['mcp', 'ai', undefined],
     ['service-accounts', 'access', undefined],
