@@ -75,10 +75,19 @@ func (h *AttachmentHandler) checkRetestRead(r *http.Request, tenantID, findingID
 	return errAttachmentAccessDenied
 }
 
+// FindingFilesAccess decides the files of the findings that are not pentest
+// findings but carry uploaded files. handled is false for every other
+// finding, which keeps the pentest rules; for a handled one err is nil when
+// the caller may see the finding.
+type FindingFilesAccess interface {
+	AuthorizeFindingFiles(ctx context.Context, tenantID, findingID, userID string, isAdmin bool) (handled bool, err error)
+}
+
 // AttachmentHandler handles file upload/download/delete HTTP endpoints.
 type AttachmentHandler struct {
 	service         *integration.AttachmentService
 	accessChecker   FindingCampaignAccessChecker  // optional; when nil, no campaign check
+	findingFiles    FindingFilesAccess            // optional; nil = pentest findings only
 	storageResolver *auth.SettingsStorageResolver // optional; for storage config CRUD
 	audit           *auditapp.AuditService        // optional; audits storage config changes
 	logger          *logger.Logger
@@ -101,6 +110,10 @@ func (h *AttachmentHandler) SetStorageResolver(resolver *auth.SettingsStorageRes
 func (h *AttachmentHandler) SetAccessChecker(checker FindingCampaignAccessChecker) {
 	h.accessChecker = checker
 }
+
+// SetFindingFiles wires the rules for files of manual, bug bounty and red
+// team findings.
+func (h *AttachmentHandler) SetFindingFiles(a FindingFilesAccess) { h.findingFiles = a }
 
 // validAttachmentContext reports whether contextType is one the access
 // checker authorizes: finding, retest, campaign, or empty (a private orphan
