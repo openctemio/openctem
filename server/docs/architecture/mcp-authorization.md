@@ -96,7 +96,7 @@ and is neither the public origin nor one of `CORS_ALLOWED_ORIGINS`
 
 A test fails when an MCP tool or prompt needs a permission no scope covers.
 
-**Never over MCP.** `mcpoauth.NeverOverMCP` is a fixed list of what no scope can carry: settings, members, teams and roles, service accounts, integrations and API keys, sensors, audit, scan profiles, stored secrets, suppressions, leaked credentials, scope changes, and any delete, reveal, approve or manage permission. `Permissions` drops such a permission even if a scope listed it, and a test checks the catalogue.
+**Never over MCP.** `mcpoauth.NeverOverMCP` follows the kinds of work in `aiact`: no scope carries approvals, stored secrets and leaked passwords, administration (settings, members, teams and roles, service accounts, integrations and API keys, managing sensors, audit, scan profiles, suppressions), nor starting the organization's own AI. Three permissions of these kinds are carried for one narrower act each ([agent-tools.md](../specs/agent-tools.md), R13). `Permissions` drops a refused permission even if a scope listed it, and tests check the catalogue.
 
 ## Authorization server (shipped)
 
