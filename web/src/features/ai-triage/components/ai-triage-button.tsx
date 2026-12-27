@@ -291,7 +291,7 @@ export function AITriageButton({
         <Button asChild variant="outline" size={size} className={className}>
           <Link href={`/ai-work/${encodeURIComponent(inCheck.check_id)}`}>
             {aiIcon}
-            {t('findings.aiTriage.button.openWork', 'Open the AI work')}
+            {t('findings.aiTriage.button.openWork', 'Open AI work')}
           </Link>
         </Button>
       )
@@ -299,7 +299,7 @@ export function AITriageButton({
     return (
       <Button variant="outline" size={size} className={className} disabled>
         {aiIcon}
-        {t('findings.aiTriage.button.inWork', 'AI already has it')}
+        {t('findings.aiTriage.button.inWork', 'AI has it')}
       </Button>
     )
   }
