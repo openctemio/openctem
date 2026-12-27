@@ -32,6 +32,18 @@ FROM assets a
 **Which findings count:** only open findings (`vulnerability.OpenStatusSQL`)
 on the default branch. The risk score uses the same counts.
 
+**The index behind the counts:** `idx_findings_asset_open_cover` holds the open
+findings of an asset (`status` open, not `branch_only`) with every column the
+asset list, the asset figures and the attack-path graph count by. They read
+that index and not the `findings` table. When one of these counts reads
+another column of `findings`, add it to the `INCLUDE` list in a new migration;
+`TestOpenFindingCountsPerAssetReadNoFindings_DB` fails otherwise.
+
+An index alone answers only for pages a vacuum has marked, so autovacuum of
+`findings` starts after 2% of its rows changed instead of PostgreSQL's 20%
+(statistics: 2% instead of 10%). The options are on the table; an
+administrator can set others with `ALTER TABLE findings SET (...)`.
+
 ### risk_score, risk_scored_at and asset_risk_queue
 
 `risk_score` is stored, and kept fresh by AFTER triggers on `findings`,

@@ -40,7 +40,7 @@ kept whole when the title is cut. It is used by:
 | Jira issue summary, GitHub issue title | `[severity] <display title>`, then redacted, encoded and capped as before |
 | Ticket field mapping | `finding.display_title` attribute (summary tier); the security bug and service desk presets use it |
 | Approval requests, reminders and decision notices (in-app and e-mail) | the notice line names the target; the in-app message carries the title and the target as two values of `finding.display_title` (`vulnerability.DisplayTitlePartsMax`), so the web joins them in the reader's language ("trên" in Vietnamese) while the e-mail and the stored English line keep "on" |
-| MCP `list_findings`, `get_finding` | `display_title` on each finding |
+| MCP `list_findings`, `get_finding` | `display_title` on each finding; `get_finding` also sends the target on its own ([rules](../specs/verify-a-finding.md#the-target-field)) |
 
 ## Security
 

@@ -851,44 +851,88 @@ async function prepare(
   await data(page, v.scen)
 }
 
-async function settle(page: Page) {
+/** A page that still shows its loading rows after this long is a failure of its own. */
+const LOADED_MS = 45_000
+
+/**
+ * Waits for the finished page: loaded, and then unmoved for a while. On a busy
+ * machine the network goes quiet before the app has started, so "no
+ * placeholder" is true for a moment too early; the walk then measured a table
+ * over its loading rows (its columns are chosen from the real rows) and
+ * reported a header cut that no finished page has. A page that never finishes
+ * fails here instead of being measured as it is.
+ */
+export async function settle(page: Page, loadedMs = LOADED_MS) {
   await page.waitForLoadState('networkidle', { timeout: 20_000 }).catch(() => {})
-  // Loaded: main is drawn and no loading placeholder is left in it.
-  await page
-    .waitForFunction(
-      () => {
-        const main = document.querySelector('main')
-        return (
-          !!main &&
-          main.getBoundingClientRect().height > 0 &&
-          !main.querySelector(
-            '[data-slot*="skeleton"], [class*="animate-pulse"], [aria-busy="true"]'
-          )
-        )
-      },
-      undefined,
-      { timeout: 10_000 }
-    )
-    .catch(() => {})
-  // Web fonts (the Vietnamese subset loads late) and enter animations change
-  // text widths after the page looks drawn; the tab strip's edge fade is set by
-  // a ResizeObserver. Measuring before they finish flagged a defect in one
-  // variant and not in an identical one, so wait for fonts, finite animations
-  // and two frames (observer callbacks run between them).
-  await page
-    .evaluate(async () => {
-      await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 3_000))])
-      const finite = document
-        .getAnimations()
-        .filter((a) => a.effect?.getComputedTiming().endTime !== Infinity)
-      await Promise.race([
-        Promise.allSettled(finite.map((a) => a.finished)),
-        new Promise((r) => setTimeout(r, 2_000)),
-      ])
-      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
-    })
-    .catch(() => {})
-  await page.waitForTimeout(300)
+  const left = await unmoved(page, loadedMs).catch(async () => {
+    // The page went to another address while it was watched: watch that one.
+    await page.waitForLoadState('load', { timeout: 20_000 }).catch(() => {})
+    return unmoved(page, loadedMs)
+  })
+  if (left) throw new Error(`still loading after ${loadedMs / 1000} s: ${left}`)
+}
+
+/**
+ * '' once main is drawn, holds no loading placeholder, and its headings, table
+ * headers, tabs, controls and rows kept their text and place for 600 ms. Web
+ * fonts (the Vietnamese subset loads late) and enter animations change widths
+ * after the page looks drawn, so both must be over too. Movement alone (a
+ * ticking clock) ends the wait after 10 s, as a page may move by design; a
+ * placeholder on screen does not: the answer is then what is still loading. A
+ * section that loads only when it is scrolled to keeps its placeholder below
+ * the fold: that alone holds the wait for 10 s.
+ */
+function unmoved(page: Page, loadedMs: number): Promise<string> {
+  return page.evaluate(async (limit) => {
+    const MARKS = '[data-slot*="skeleton"], [class*="animate-pulse"], [aria-busy="true"]'
+    const PARTS = 'h1, h2, h3, th, [role="tab"], button, a, tbody tr'
+    const pause = (ms: number) => new Promise((r) => setTimeout(r, ms))
+    const start = performance.now()
+    let before = ''
+    let since = start
+    let loadedAt = 0
+    let belowSince = 0
+    const onScreen = (el: Element) => {
+      const r = el.getBoundingClientRect()
+      return r.bottom > 0 && r.top < innerHeight && r.width > 0
+    }
+    for (;;) {
+      const main = document.querySelector('main')
+      const marks = Array.from(main?.querySelectorAll(MARKS) ?? [])
+      const drawn = !!main && main.getBoundingClientRect().height > 0
+      const now = performance.now()
+      let mark = marks.find(onScreen)
+      if (mark || !marks.length) belowSince = 0
+      else {
+        belowSince ||= now
+        if (now - belowSince <= 10_000) mark = marks[0]
+      }
+      if (!drawn || mark) {
+        before = ''
+        loadedAt = 0
+        if (now - start > limit) return mark ? mark.outerHTML.slice(0, 160) : 'no main'
+      } else {
+        loadedAt ||= now
+        const shape = Array.from(main.querySelectorAll(PARTS), (el) => {
+          const r = el.getBoundingClientRect()
+          return `${Math.round(r.x)},${Math.round(r.y)},${Math.round(r.width)},${el.textContent?.length}`
+        }).join(';')
+        const entering =
+          document.fonts.status !== 'loaded' ||
+          document
+            .getAnimations()
+            .some(
+              (a) => a.playState === 'running' && a.effect?.getComputedTiming().endTime !== Infinity
+            )
+        if (shape !== before || entering) {
+          before = shape
+          since = now
+        } else if (now - since >= 600) return ''
+        if (now - loadedAt > 10_000) return ''
+      }
+      await pause(100)
+    }
+  }, loadedMs)
 }
 
 /**

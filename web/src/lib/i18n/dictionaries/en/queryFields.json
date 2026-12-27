@@ -17,6 +17,7 @@
   "queryFields.assets.discovery_technique": "Technique that discovered it",
   "queryFields.assets.domain": "Domain name, e.g. domain=example.com",
   "queryFields.assets.environment": "Production, staging, development…",
+  "queryFields.assets.excluded_by": "Assets that the given exclusions take out of scope, by exclusion id",
   "queryFields.assets.expires": "When its certificate or domain expires",
   "queryFields.assets.exposure": "Public, restricted, private…",
   "queryFields.assets.finding_count": "Number of open findings, e.g. finding_count>0",
