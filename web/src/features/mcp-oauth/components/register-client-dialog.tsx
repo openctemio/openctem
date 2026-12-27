@@ -147,7 +147,7 @@ export function RegisterClientDialog({
               <div className="space-y-2">
                 <Label>{idLabel}</Label>
                 <div className="bg-muted flex flex-wrap items-center gap-2 rounded-md p-4 max-md:justify-between">
-                  <code className="text-section min-w-0 [overflow-wrap:anywhere]">
+                  <code className="text-section no-scrollbar min-w-0 overflow-x-auto whitespace-nowrap">
                     {created.client_id}
                   </code>
                   <CopyButton value={created.client_id} label={idLabel} />

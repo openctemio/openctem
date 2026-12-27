@@ -120,7 +120,8 @@ describe("an AI agent of one's own", () => {
       'http://localhost:33418/callback',
     ])
     expect(await within(dialog).findByText('Analysis is registered')).toBeInTheDocument()
-    expect(within(dialog).getByText('octc_new')).toBeInTheDocument()
+    // People compare the id by eye: it scrolls and never breaks.
+    expect(within(dialog).getByText('octc_new')).toHaveClass('whitespace-nowrap', 'overflow-x-auto')
     await user.click(within(dialog).getByRole('button', { name: 'Go to the next step' }))
     expect(openStep()).toBe('2')
     expect(screen.getByText('octc_new')).toBeInTheDocument()
