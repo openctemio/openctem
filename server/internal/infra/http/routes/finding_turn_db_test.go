@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -58,7 +59,7 @@ func (h *gsHarness) wantTurn(t *testing.T, what string, id shared.ID, want strin
 	for _, turn := range allTurns {
 		ids, _, _ := h.listIDs(t, owner, "out_of_scope=include&per_page=100&turn="+turn)
 		if slices.Contains(ids, id.String()) != (turn == want) {
-			t.Errorf("%s: turn=%s lists it: %v, want %v", what, turn, !(turn == want), turn == want)
+			t.Errorf("%s: turn=%s lists it: %v, want %v", what, turn, turn != want, turn == want)
 		}
 	}
 }
@@ -111,11 +112,20 @@ func TestFindingTurn_FollowsTheFinding(t *testing.T) {
 	h.wantTurn(t, "duplicate", f, "none")
 	h.exec(`UPDATE findings SET status = 'confirmed', duplicate_of = NULL WHERE id = $1`, f.String())
 
+	// The platform's scope pass copies the asset's state to its findings.
+	pass := func() {
+		if _, _, err := postgres.NewScopeEffectsRepository(&postgres.DB{DB: h.db}).SyncFlagCopies(context.Background(), h.tenant, 100, 10); err != nil {
+			t.Fatal(err)
+		}
+	}
 	h.exec(`UPDATE assets SET out_of_scope_kind = 'retired', out_of_scope_since = now() WHERE id = $1`, h.assetA.String())
+	pass()
 	h.wantTurn(t, "asset out of scope", f, "none")
 	h.exec(`UPDATE assets SET out_of_scope_kind = 'do_not_scan' WHERE id = $1`, h.assetA.String())
+	pass()
 	h.wantTurn(t, "asset only not scanned", f, "fix")
 	h.exec(`UPDATE assets SET out_of_scope_kind = NULL, out_of_scope_since = NULL WHERE id = $1`, h.assetA.String())
+	pass()
 	h.wantTurn(t, "back in scope", f, "fix")
 }
 
