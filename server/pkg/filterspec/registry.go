@@ -705,7 +705,8 @@ func (r *Registry) Describe(has func(permission string) bool) Description {
 		if f.Permission != "" && (has == nil || !has(f.Permission)) {
 			continue
 		}
-		fd := FieldDescription{Name: f.Name, Type: f.Type.String(), Ops: append([]Op(nil), f.Ops...),
+		// A field that only sorts has no operators: an empty list, never null.
+		fd := FieldDescription{Name: f.Name, Type: f.Type.String(), Ops: append([]Op{}, f.Ops...), Params: []string{},
 			Enum: append([]string(nil), f.Enum...), Sortable: f.Sortable, Nullable: f.Nullable}
 		if f.allows(OpIn) || f.allows(OpEq) || f.allows(OpContains) {
 			fd.Params = append(fd.Params, f.Name)

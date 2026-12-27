@@ -1,9 +1,9 @@
 /**
- * The assets page's list request, not the second one beside it that only
- * counts what the list leaves out (`out_of_scope=only`). That one can answer
- * first, with no rows, so a test that waits for the rows names the list.
+ * The assets page's list request: the one whose rows carry the triage facts
+ * the table shows (`with_triage`). The page also sends one-row requests to the
+ * same path that only count something; they can answer first, with no rows.
  */
 export function isAssetsList(url: string | URL): boolean {
   const u = new URL(url)
-  return u.pathname === '/api/v1/assets' && u.searchParams.get('out_of_scope') !== 'only'
+  return u.pathname === '/api/v1/assets' && u.searchParams.get('with_triage') === 'true'
 }
