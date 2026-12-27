@@ -280,6 +280,25 @@ describe('ConsentView', () => {
     expect(screen.getByRole('button', { name: 'Cho phép' })).toBeInTheDocument()
   })
 
+  it('names every act of the scope that works for the person', async () => {
+    const work = {
+      scope: 'mcp:work',
+      title: 'from the server',
+      write: true,
+      granted: true,
+      not_allowed: false,
+    }
+    fetchFn.mockImplementationOnce(
+      async () =>
+        new Response(JSON.stringify({ ...consent, scopes: [...consent.scopes, work] }), {
+          status: 200,
+        })
+    )
+    render(<ConsentView requestId={REQUEST_ID} />)
+    expect(await screen.findByText(/Comment, report fixes, send requests/)).toBeInTheDocument()
+    expect(screen.getByText('It can also take back your own requests.')).toBeInTheDocument()
+  })
+
   it('cannot allow when nothing would be granted', async () => {
     fetchFn.mockImplementationOnce(
       async () =>
