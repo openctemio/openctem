@@ -7,7 +7,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { useTranslation } from '@/context/i18n-provider'
-import { BreakAtSpaces, CodeBlock } from '@/features/shared/components/code-block'
+import { BreakAtSlashes, BreakAtSpaces, CodeBlock } from '@/features/shared/components/code-block'
 import { copyToClipboard } from '@/lib/clipboard'
 import { cn } from '@/lib/utils'
 
@@ -81,6 +81,15 @@ export interface ValueRow {
   plain?: boolean
 }
 
+/** An address breaks after its slashes; a code such as a client id scrolls whole. */
+function CopyText({ value }: { value: string }) {
+  return /^https?:\/\/\S+$/.test(value) ? (
+    <BreakAtSlashes>{value}</BreakAtSlashes>
+  ) : (
+    <BreakAtSpaces>{value}</BreakAtSpaces>
+  )
+}
+
 /** Values to fill in somewhere else, each with a copy button right behind it. */
 export function ValueRows({ rows }: { rows: ValueRow[] }) {
   return (
@@ -97,7 +106,7 @@ export function ValueRows({ rows }: { rows: ValueRow[] }) {
                   : 'no-scrollbar overflow-x-auto font-mono text-xs whitespace-pre'
               )}
             >
-              {r.plain ? r.value : <BreakAtSpaces>{r.value}</BreakAtSpaces>}
+              {r.plain ? r.value : <CopyText value={r.value} />}
             </span>
             {!r.plain && <CopyButton value={r.value} label={r.label} icon />}
           </dd>

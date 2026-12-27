@@ -35,6 +35,7 @@ vi.mock('@/features/api-keys/api/use-api-keys', () => ({
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/lib/clipboard', () => ({ copyToClipboard: vi.fn(async () => true) }))
 
+import { copyToClipboard } from '@/lib/clipboard'
 import { ConnectPanel } from '../components/connect-panel'
 
 Element.prototype.scrollIntoView ??= () => {}
@@ -231,6 +232,23 @@ describe("an AI agent of one's own", () => {
     expect(screen.queryByRole('button', { name: 'Copy Transport' })).toBeNull()
     const value = screen.getByText('octc_a')
     expect(value.nextElementSibling).toBe(screen.getByRole('button', { name: 'Copy Client id' }))
+  })
+
+  it('breaks an address after its slashes and copies it exactly', async () => {
+    const user = userEvent.setup()
+    const address = `${window.location.origin}/api/v1/mcp`
+    clients = [client('a', 'Analysis')]
+    show(admin, 'own')
+    const copy = screen.getByRole('button', { name: 'Copy Address' })
+    const shown = copy.previousElementSibling!
+    const lines = shown.innerHTML.split(/<wbr[^>]*>/)
+    expect(lines.length).toBeGreaterThan(3)
+    for (const line of lines.slice(0, -1)) expect(line).toMatch(/^[^/]*\/{1,2}$/)
+    expect(shown.textContent).toBe(address)
+    await user.click(copy)
+    expect(copyToClipboard).toHaveBeenLastCalledWith(address)
+    // A code stays in one piece.
+    expect(screen.getByText('octc_a').querySelector('wbr')).toBeNull()
   })
 })
 
