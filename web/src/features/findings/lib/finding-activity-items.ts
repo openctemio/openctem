@@ -13,6 +13,7 @@
  */
 
 import {
+  Trash2,
   AlertTriangle,
   ArrowRightLeft,
   Bot,
@@ -568,12 +569,21 @@ export function describeFindingEvent(a: Activity, t: ActivityT = enT): EventText
         ),
         detail: reason,
       }
-    case 'metadata_updated':
+    case 'metadata_updated': {
+      const removed = str(m.removed_file)
+      if (removed)
+        return {
+          icon: Trash2,
+          summary: t('findings.activity.event.fileDeleted', 'deleted the file {name}', {
+            name: removed,
+          }),
+        }
       return {
         icon: RefreshCw,
         summary: t('findings.activity.event.metadataUpdated', 'updated its details'),
         detail: reason,
       }
+    }
     case 'severity_source_changed':
       return {
         icon: Gauge,

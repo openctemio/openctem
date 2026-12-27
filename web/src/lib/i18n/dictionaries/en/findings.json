@@ -35,6 +35,7 @@
   "findings.activity.event.evidenceAdded": "added evidence",
   "findings.activity.event.evidenceAddedNamed": "added evidence: {name}",
   "findings.activity.event.falsePositive": "marked it as a false positive",
+  "findings.activity.event.fileDeleted": "deleted the file {name}",
   "findings.activity.event.holdEndedByMerge": "No longer held for a check: the duplicate already counted as open.",
   "findings.activity.event.holdTakenByMerge": "Held for a check because the duplicate was held.",
   "findings.activity.event.issueDeleted": "saw {target} deleted in Jira",

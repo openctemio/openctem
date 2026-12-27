@@ -35,6 +35,7 @@
   "findings.activity.event.evidenceAdded": "đã thêm bằng chứng",
   "findings.activity.event.evidenceAddedNamed": "đã thêm bằng chứng: {name}",
   "findings.activity.event.falsePositive": "đã đánh dấu là cảnh báo sai",
+  "findings.activity.event.fileDeleted": "đã xóa tệp {name}",
   "findings.activity.event.holdEndedByMerge": "Không còn giữ lại để kiểm tra: phát hiện trùng lặp vốn đã được tính là đang mở.",
   "findings.activity.event.holdTakenByMerge": "Giữ lại để kiểm tra vì phát hiện trùng lặp đang được giữ.",
   "findings.activity.event.issueDeleted": "ghi nhận {target} đã bị xóa trong Jira",

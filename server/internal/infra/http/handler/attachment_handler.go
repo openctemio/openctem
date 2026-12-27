@@ -83,6 +83,8 @@ func (h *AttachmentHandler) checkRetestRead(r *http.Request, tenantID, findingID
 // the caller may see the finding.
 type FindingFilesAccess interface {
 	AuthorizeFindingFiles(ctx context.Context, tenantID, findingID, userID string, isAdmin bool) (handled bool, err error)
+	// RecordFileRemoved puts a removed file on the finding's timeline.
+	RecordFileRemoved(ctx context.Context, tenantID, findingID, userID, filename string) error
 }
 
 // AttachmentHandler handles file upload/download/delete HTTP endpoints.
@@ -143,6 +145,14 @@ func (h *AttachmentHandler) permit(r *http.Request, contextType, contextID strin
 			return true, err
 		}
 		if handled {
+			// These files do not leave through an API key or a connected
+			// application acting for a person.
+			if middleware.IsDelegatedCredential(ctx) {
+				if write {
+					return true, shared.ErrForbidden
+				}
+				return true, errAttachmentAccessDenied
+			}
 			return true, requireReadWrite(ctx, permission.FindingsRead, permission.FindingsWrite, write)
 		}
 	}
@@ -231,7 +241,7 @@ func (h *AttachmentHandler) authorizeAttachment(r *http.Request, att *attachment
 	// Before the admin bypass: an administrator's data scope applies to the
 	// files of a finding as it does to the finding.
 	if handled, err := h.permit(r, att.ContextType(), att.ContextID(), false); handled || err != nil {
-		return err
+		return noteStaysOut(att, handled, err)
 	}
 	if h.accessChecker == nil {
 		return nil // checker not wired (tests/dev) — preserve legacy behavior
@@ -264,7 +274,7 @@ func (h *AttachmentHandler) authorizeAttachment(r *http.Request, att *attachment
 // unknown) context stays private to its uploader. Admins bypass.
 func (h *AttachmentHandler) authorizeAttachmentWrite(r *http.Request, att *attachment.Attachment) error {
 	if handled, err := h.permit(r, att.ContextType(), att.ContextID(), true); handled || err != nil {
-		return err
+		return noteStaysOut(att, handled, err)
 	}
 	if h.accessChecker == nil {
 		return nil
@@ -282,6 +292,16 @@ func (h *AttachmentHandler) authorizeAttachmentWrite(r *http.Request, att *attac
 		}
 		return errAttachmentAccessDenied
 	}
+}
+
+// noteStaysOut answers "not found" for an evidence note of a finding whose
+// files are reached here: a note is read and removed through the evidence
+// routes, which keep its rules, history and masking.
+func noteStaysOut(att *attachment.Attachment, handled bool, err error) error {
+	if handled && finding.IsEvidenceNote(att) {
+		return errAttachmentAccessDenied
+	}
+	return err
 }
 
 // writeAttachmentAccessError answers a refused attachment change: a member
@@ -589,6 +609,14 @@ func (h *AttachmentHandler) Delete(w http.ResponseWriter, r *http.Request) {
 			WithMetadata("context_type", att.ContextType()).
 			WithMetadata("context_id", att.ContextID()))
 
+	if att.ContextType() == attachmentCtxFinding && h.findingFiles != nil {
+		if err := h.findingFiles.RecordFileRemoved(r.Context(), tenantID, att.ContextID(),
+			middleware.GetUserID(r.Context()), att.Filename()); err != nil {
+			h.logger.Error("failed to record a removed file on the finding",
+				"error", logger.SanitizeError(err), "id", att.ID().String())
+		}
+	}
+
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -677,6 +705,19 @@ func (h *AttachmentHandler) LinkToContext(w http.ResponseWriter, r *http.Request
 	if err := h.verifyContextWrite(r, req.ContextType, req.ContextID); err != nil {
 		writeAttachmentAccessError(w, err)
 		return
+	}
+
+	for _, id := range req.AttachmentIDs {
+		att, err := h.service.GetByID(r.Context(), tenantID, id)
+		if err != nil || !finding.IsEvidenceNote(att) {
+			continue
+		}
+		from, _ := h.permit(r, att.ContextType(), att.ContextID(), true)
+		to, _ := h.permit(r, req.ContextType, req.ContextID, true)
+		if from || to {
+			apierror.NotFound("Attachment not found").WriteJSON(w)
+			return
+		}
 	}
 
 	count, err := h.service.LinkToContext(r.Context(), tenantID, userID, req.AttachmentIDs, req.ContextType, req.ContextID)

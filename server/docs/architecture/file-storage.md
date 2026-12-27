@@ -217,6 +217,13 @@ A file follows what it is attached to:
 
 A scanner finding takes no files.
 
+For a manual, bug bounty or red team finding:
+
+- An evidence note is not a file here: the attachment routes answer "not found" for it. Notes are read and removed
+  through the evidence routes.
+- An API key or a connected application reaches none of these files, whatever its permissions.
+- A removed file is written on the finding's timeline with the person, and in the audit log.
+
 ## Direct downloads
 
 With `STORAGE_DIRECT_DOWNLOAD=true`,
