@@ -72,6 +72,8 @@ import { FindingCodeLocation, codeLocationOf } from './finding-code-location'
 import { FindingIssueGroupSection } from './finding-issue-group-section'
 import { FindingIdentitySection } from './finding-identity-section'
 import { formatDate, formatDateTime } from '@/lib/app-locale'
+import { FindingAiJob } from '@/features/ai-triage/components/finding-ai-job'
+import { useModuleEnabled } from '@/features/integrations/api/use-tenant-modules'
 import { FindingAIReviewSection } from './finding-ai-review-section'
 
 interface OverviewTabProps {
@@ -102,6 +104,7 @@ export function OverviewTab({ finding, scannerOutput = true }: OverviewTabProps)
   // twenty newer comments must not hide the analysis. Not requested without
   // ai_triage:read (the hook sends no request then).
   const { data: triageResult } = useTriageResult(finding.id)
+  const aiOn = useModuleEnabled('ai_triage')
   const { answer, failedTry } = shownTriage(triageResult)
   const triage: AITriageSummaryData | null = useMemo(() => {
     if (!answer) return null
@@ -139,6 +142,7 @@ export function OverviewTab({ finding, scannerOutput = true }: OverviewTabProps)
 
   return (
     <DetailSections>
+      {aiOn && <FindingAiJob findingId={finding.id} />}
       {(triage || failedTry) && (
         <AITriageSummary data={triage} failedTry={failedTry} findingId={finding.id} />
       )}
