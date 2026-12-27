@@ -18,7 +18,7 @@ vi.mock('@/lib/permissions', async (orig) => {
     useHasPermission: (p: string) => p !== actual.Permission.ScopeWrite || perms.write,
   }
 })
-const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
+const toast = vi.hoisted(() => ({ success: vi.fn(), warning: vi.fn(), error: vi.fn() }))
 vi.mock('sonner', () => ({ toast }))
 
 // Radix measures the dialog and tooltip.
@@ -52,6 +52,7 @@ beforeEach(() => {
   api.post.mockResolvedValue(previewOf({ names_unaffected: true }))
   toast.success.mockReset()
   toast.error.mockReset()
+  toast.warning.mockReset()
   perms.write = true
 })
 
@@ -112,7 +113,9 @@ describe('EdgeLabel', () => {
       reason: 'Shared Cloudflare address: scanning it tests the provider',
       kind: 'do_not_scan',
     })
-    expect(toast.success).toHaveBeenCalledWith('104.16.1.1 is out of scope: no scan will reach it')
+    expect(toast.success).toHaveBeenCalledWith(
+      '104.16.1.1 is out of scope. No new scan starts; one that is already running may still finish.'
+    )
   })
 
   it('decides from the preview: a dedicated-address range lists the names it also stops', async () => {
@@ -170,15 +173,17 @@ describe('EdgeLabel', () => {
       created: 1,
       existing: 0,
       refused: 0,
+      approval: { eligible_approver_count: 2 },
     })
     wrap(<EdgeLabel edge={{ class: 'edge', provider: 'Cloudflare', address: '104.16.1.1' }} />)
     await userEvent.click(screen.getByRole('button', { name: /add to out of scope/ }))
     await userEvent.click(screen.getByRole('button', { name: 'Add to out of scope' }))
     await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith(
-        '104.16.1.1 waits for an exclusion approver before scans leave it out'
-      )
+      expect(toast.warning).toHaveBeenCalledWith('Not in effect yet: 1 entry waits for approval', {
+        description: 'Scans can still reach it until somebody approves. 2 members can approve it.',
+      })
     )
+    expect(toast.success).not.toHaveBeenCalled()
   })
 
   it('without scope write, or already excluded, the address is a label only', () => {

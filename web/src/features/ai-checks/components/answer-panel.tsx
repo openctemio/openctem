@@ -24,7 +24,16 @@ export function AnswerPanel({ answer }: { answer: CheckAnswer }) {
 }
 
 /** The answer alone, for a place that has its own frame and says it is of the AI. */
-export function AnswerBody({ answer, badge = false }: { answer: CheckAnswer; badge?: boolean }) {
+export function AnswerBody({
+  answer,
+  badge = false,
+  heading = true,
+}: {
+  answer: CheckAnswer
+  badge?: boolean
+  /** false where the place already says the answer in words. */
+  heading?: boolean
+}) {
   const { t } = useTranslation()
   const reasons = answer.reasons ?? []
   const missing = answer.missing ?? []
@@ -35,10 +44,12 @@ export function AnswerBody({ answer, badge = false }: { answer: CheckAnswer; bad
   ]
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        {badge && !notAsked(answer) && <AIBadge source="ai_builtin" />}
-        <span className="text-sm font-semibold">{verdictLabel(t, answer.verdict)}</span>
-      </div>
+      {heading && (
+        <div className="flex flex-wrap items-center gap-2">
+          {badge && !notAsked(answer) && <AIBadge source="ai_builtin" />}
+          <span className="text-sm font-semibold">{verdictLabel(t, answer.verdict)}</span>
+        </div>
+      )}
       {answer.changed && (
         <p className="text-sm font-medium" role="status">
           {t(

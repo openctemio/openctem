@@ -204,6 +204,36 @@ describe('series visualizations', () => {
     expect(screen.getByText('Fixing faster than finding: 7 fewer open')).toBeInTheDocument()
   })
 
+  it('takes the net change of the open count, not found minus fixed', () => {
+    // 14 found and 21 fixed, 12 fewer open: 5 were accepted or false alarms.
+    const result = { ...FLOW, net: -12 }
+    expect(netOf(result)).toBe(-12)
+    render(<DivergingViz result={result} />)
+    expect(
+      screen.getByText('12 fewer open: 14 found, 21 fixed, 5 other closings')
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/faster/)).toBeNull()
+  })
+
+  it('names held and released findings apart from reopened ones', () => {
+    const none = FLOW.series.map((s) => ({ ...s, points: s.points.map((p) => ({ ...p, v: 0 })) }))
+    const result = { ...FLOW, series: none, net: -1, reopened: 2, held: 3, released: 1 }
+    render(<DivergingViz result={result} />)
+    expect(
+      screen.getByText(
+        '1 fewer open: 0 found, 0 fixed, 2 reopened, 3 held for a check, 1 no longer held, 1 other closing'
+      )
+    ).toBeInTheDocument()
+  })
+
+  it('says reopened findings, not that finding is faster than fixing', () => {
+    const none = FLOW.series.map((s) => ({ ...s, points: s.points.map((p) => ({ ...p, v: 0 })) }))
+    const result = { ...FLOW, series: none, net: 5, reopened: 5 }
+    render(<DivergingViz result={result} />)
+    expect(screen.getByText('5 more open: 0 found, 0 fixed, 5 reopened')).toBeInTheDocument()
+    expect(screen.queryByText(/faster/)).toBeNull()
+  })
+
   it('every chart is a figure named by a one-line summary (first and last bucket, latest values)', () => {
     render(<ColumnViz result={FLOW} />)
     const fig = screen.getByRole('figure')

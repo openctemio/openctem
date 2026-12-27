@@ -103,17 +103,40 @@ func (s *Service) checkClosingChange(ctx context.Context, e *scopedom.Exclusion)
 	return nil
 }
 
+// ExclusionWait is why an exclusion waits for somebody with access to all
+// assets.
+type ExclusionWait struct {
+	Waits bool
+	// HiddenAddress: all its requester does not see of it is an asset on an
+	// address of its name. Told to the requester only.
+	HiddenAddress bool
+	// Confirm: nobody has to approve it any more, but it would close findings
+	// and waits until a person confirms the critical ones.
+	Confirm bool
+}
+
 // ExclusionsNeedFullAccess reports for each exclusion whether it waits for
 // approval by somebody with access to all assets: it would close findings, and
-// the person who requested it does not see everything it matches.
-func (s *Service) ExclusionsNeedFullAccess(ctx context.Context, tenantID string, exclusions []*scopedom.Exclusion) ([]bool, error) {
+// the person who requested it, or the caller, does not see everything it
+// matches.
+func (s *Service) ExclusionsNeedFullAccess(ctx context.Context, tenantID string, exclusions []*scopedom.Exclusion) ([]ExclusionWait, error) {
 	tid, err := shared.IDFromString(tenantID)
 	if err != nil {
 		return nil, fmt.Errorf("%w: invalid tenant id", shared.ErrValidation)
 	}
-	out := make([]bool, len(exclusions))
+	out := make([]ExclusionWait, len(exclusions))
+	reach, at := make([]entryReach, 0, len(exclusions)), make([]int, 0, len(exclusions))
 	for i, a := range s.closingRequesters(ctx, tid, requesterScopes{}, exclusions) {
-		out[i] = a.waits
+		out[i] = ExclusionWait{Waits: a.waits, HiddenAddress: a.waits && a.hiddenAddress}
+		if e := exclusions[i]; !a.waits && e.IsPending() && closesOnceInEffect(e) {
+			reach, at = append(reach, exclusionReach(e)), append(at, i)
+		}
+	}
+	// Another number for a requester who sees more than the caller would tell
+	// the caller that there is an asset.
+	confirm := len(at) > 0 && !s.entriesNeedApproval(ctx, tid)
+	for k, missing := range s.callerMissesSome(ctx, tid, reach) {
+		out[at[k]].Waits, out[at[k]].Confirm = missing, confirm && !missing
 	}
 	return out, nil
 }

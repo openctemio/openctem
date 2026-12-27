@@ -293,7 +293,9 @@ command about a finding (an `analyze` job, found through its run's `command_id`;
 reach command; a `validate` job) is listed **without its payload and result** unless the caller holds
 `findings:read` and the finding is in their data scope and pentest campaigns, and its logs
 (`GET /api/v1/commands/{id}/logs`) answer 404. An `analyze` job whose run cannot be found, or whose subject is not a finding, is shown to
-nobody (fail closed). Commands about no finding are unchanged.
+nobody (fail closed). A command about a pentest finding the caller may not see (not on its campaign's
+team, or a client before it is published) is not listed and not counted. Commands about no finding are
+unchanged.
 
 **Every worker run ends.** `Service.EndStaleWorkerRuns`, run every minute by the `ai-worker-run-sweep`
 controller (index `idx_ai_runs_worker_live`; a job of the core `findings` module, so it runs whether `ai_triage` is on or off), ends live worker runs that can no longer get a result:
@@ -371,7 +373,7 @@ run).
 | summary, remediation steps, needs-info | a comment by the AI agent |
 | `true_positive` on a `new` finding | the move to `confirmed` when the use case is on auto-apply at or above its minimum confidence **and** the organization's switch and limits allow it ([ai-autonomy.md](ai-autonomy.md)); a comment otherwise |
 | a severity raise | a comment (a person decides) |
-| a severity downgrade | a severity request a person decides (never from a run a person started) |
+| a severity downgrade | a severity request a person decides (never from a run a person started). It must quote the code location or the platform's own answer "not reachable", whole. For a known exploited or reachable finding the request begins with that reason |
 | `likely_false_positive` | a false-positive request a person decides (never from a run a person started) |
 
 Lowering risk (false positive, a lower severity, duplicate, risk acceptance, closing) is never
@@ -387,7 +389,8 @@ levels.
 | `POST /api/v1/ai/agents/{id}/disable` | `service_accounts:manage` |
 | `POST /api/v1/ai/agents/{id}/suspend` | `ai_triage:read`; an accountable person or `service_accounts:manage` |
 | `POST /api/v1/ai/agents/{id}/attest` | `ai_triage:read` + re-verification when the organization requires it; an accountable person or an administrator |
-| `GET /api/v1/ai/runs/{id}`, `GET /api/v1/findings/{id}/ai/runs` | `findings:read` + `ai_triage:read`; the subject in the caller's scope and pentest campaign. Each run names its AI agent (`ai_agent_name`); the finding's runs are also a part of the finding page view |
+| `GET /api/v1/ai/runs/{id}` | `findings:read` + `ai_triage:read`; the subject in the caller's scope and, for a pentest finding, on the team of its campaign (not its client) |
+| `GET /api/v1/findings/{id}/ai/runs` | `findings:read`, the same checks. Without `ai_triage:read` what was sent and what it cost is left out. Each run names its AI agent (`ai_agent_name`); the finding's runs are also a part of the finding page view |
 | `POST /api/v1/findings/{id}/ai/analyze` | `findings:read` + `ai_triage:trigger`, rate-limited; the finding in the caller's scope; the AI agent acts within its own principal |
 
 ## Tests

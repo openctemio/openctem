@@ -30,12 +30,23 @@ type CountRow struct {
 	Count int64
 }
 
+// OpenRuleCurrent is the rule the open counts of a stored day are written
+// with: held findings, compliance findings and findings on private program
+// assets are left out. A day without a rule counted them.
+const OpenRuleCurrent = 2
+
 // DayRow is one UTC day of flows for one key (empty key without group-by).
 type DayRow struct {
-	Day      time.Time
-	Key      string
-	Opened   int64
-	Fixed    int64
+	Day    time.Time
+	Key    string
+	Opened int64
+	Fixed  int64
+	// Reopened counts as open again on this day after it was closed. Held left
+	// the open count for a check; Released is a hold that ended.
+	Reopened int64
+	Held     int64
+	Released int64
+	// NetDelta is the change of the open count.
 	NetDelta int64
 }
 
@@ -91,6 +102,9 @@ type FactReader interface {
 	// FactsBuiltAt is when the tenant's facts were last fully built (nil:
 	// never, the first build has not finished).
 	FactsBuiltAt(ctx context.Context, tenantID shared.ID) (*time.Time, error)
+	// ChangeKnownSince is when the tenant's reopened and held findings began to
+	// be recorded; nil when they always were (a tenant created later).
+	ChangeKnownSince(ctx context.Context, tenantID shared.ID) (*time.Time, error)
 	// CountOpen counts open findings (F1) grouped by groupBy.
 	CountOpen(ctx context.Context, scope ReadScope, f WidgetFilter, groupBy []Dimension) ([]CountRow, error)
 	// OutOfScopeOpen counts the open findings on out-of-scope assets, which

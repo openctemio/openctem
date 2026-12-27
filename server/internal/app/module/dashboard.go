@@ -393,6 +393,10 @@ type RiskTrendPoint struct {
 	// point): a step in the trend at this date may come from the change,
 	// not from a change in risk.
 	ScoringChanges []ScoringChangeMarker `json:"scoring_changes,omitempty"`
+	// OpenRuleChanged is true on the first day counted with the current rule
+	// after days counted with an older one: a step here comes from the
+	// counting, not from the findings (docs/specs/figures-agree.md).
+	OpenRuleChanged bool `json:"open_rule_changed,omitempty"`
 }
 
 // ScoringChangeMarker is a scoring model or settings change shown on a trend
@@ -411,13 +415,21 @@ type ExecutiveSummary struct {
 	RiskScoreChange  float64 `json:"risk_score_change"`
 	// FindingsTotal is the open findings (the open lens), the same population
 	// as the other figures of the summary.
-	FindingsTotal    int `json:"findings_total"`
-	FindingsResolved int `json:"findings_resolved_period"`
-	FindingsNew      int `json:"findings_new_period"`
-	P0Open           int `json:"p0_open"`
-	P0Resolved       int `json:"p0_resolved_period"`
-	P1Open           int `json:"p1_open"`
-	P1Resolved       int `json:"p1_resolved_period"`
+	FindingsTotal int `json:"findings_total"`
+	// OpenChange is how many more (or, negative, fewer) findings are open now
+	// than when the period began, from the daily facts the dashboard's own net
+	// change is read from. Nil when the facts are not built yet, or when the
+	// read includes program assets (the facts leave them out).
+	OpenChange *int `json:"open_change"`
+	// OpenChangeKnownSince is set when the period began before reopened and
+	// held findings were recorded: the change is complete from this time on.
+	OpenChangeKnownSince *time.Time `json:"open_change_known_since,omitempty"`
+	FindingsResolved     int        `json:"findings_resolved_period"`
+	FindingsNew          int        `json:"findings_new_period"`
+	P0Open               int        `json:"p0_open"`
+	P0Resolved           int        `json:"p0_resolved_period"`
+	P1Open               int        `json:"p1_open"`
+	P1Resolved           int        `json:"p1_resolved_period"`
 	// P2Open and P3Open complete the live open counts by priority class
 	// (P0Open..P3Open), over the same population as FindingsTotal.
 	P2Open int `json:"p2_open"`
@@ -439,15 +451,18 @@ type ExecutiveSummary struct {
 	// MTTR of the findings remediated in the period, by severity: the mean,
 	// the median and the 90th percentile in hours, and the sample size. All
 	// three are nil when nothing was remediated (never 0 h).
-	MTTRCriticalHrs       *float64  `json:"mttr_critical_hours"`
-	MTTRCriticalMedianHrs *float64  `json:"mttr_critical_median_hours"`
-	MTTRCriticalP90Hrs    *float64  `json:"mttr_critical_p90_hours"`
-	MTTRCriticalSample    int       `json:"mttr_critical_sample"`
-	MTTRHighHrs           *float64  `json:"mttr_high_hours"`
-	MTTRHighMedianHrs     *float64  `json:"mttr_high_median_hours"`
-	MTTRHighP90Hrs        *float64  `json:"mttr_high_p90_hours"`
-	MTTRHighSample        int       `json:"mttr_high_sample"`
-	CrownJewelsAtRisk     int       `json:"crown_jewels_at_risk"`
+	MTTRCriticalHrs       *float64 `json:"mttr_critical_hours"`
+	MTTRCriticalMedianHrs *float64 `json:"mttr_critical_median_hours"`
+	MTTRCriticalP90Hrs    *float64 `json:"mttr_critical_p90_hours"`
+	MTTRCriticalSample    int      `json:"mttr_critical_sample"`
+	MTTRHighHrs           *float64 `json:"mttr_high_hours"`
+	MTTRHighMedianHrs     *float64 `json:"mttr_high_median_hours"`
+	MTTRHighP90Hrs        *float64 `json:"mttr_high_p90_hours"`
+	MTTRHighSample        int      `json:"mttr_high_sample"`
+	CrownJewelsAtRisk     int      `json:"crown_jewels_at_risk"`
+	// CrownJewelsDesignated is the assets marked as crown jewels in the
+	// viewer's scope. With none, CrownJewelsAtRisk 0 is not an all-clear.
+	CrownJewelsDesignated int       `json:"crown_jewels_designated"`
 	RegressionCount       int       `json:"regression_count"`
 	RegressionRatePct     float64   `json:"regression_rate_pct"`
 	TopRisks              []TopRisk `json:"top_risks"`

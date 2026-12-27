@@ -40,8 +40,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { AreaChart, Area, ResponsiveContainer, XAxis, YAxis, Tooltip } from '@/components/charts'
-import { CHART_AXIS } from '@/components/charts/chart-defaults'
+import {
+  AreaChart,
+  Area,
+  ReferenceLine,
+  ResponsiveContainer,
+  XAxis,
+  YAxis,
+  Tooltip,
+} from '@/components/charts'
+import { CHART_AXIS, CHART_REFERENCE } from '@/components/charts/chart-defaults'
 import { CHART_TOOLTIP_PROPS } from '../lib/ctem-colors'
 import {
   useExecutiveSummary,
@@ -63,13 +71,13 @@ import {
   remediationTimeState,
   ownerCoverageState,
   slaComplianceState,
-  exposureTrendDelta,
   exposureTrendState,
   downgradeState,
 } from '../lib/program-health'
 import { ShieldCheck, Lock } from 'lucide-react'
 import { useTranslation } from '@/context/i18n-provider'
-import { orderedOpenPoints } from '@/features/dashboard/lib/trend-points'
+import { ChangeKnownNote } from '@/components/dashboard-kit/change-known-note'
+import { orderedOpenPoints, type OpenPoint } from '@/features/dashboard/lib/trend-points'
 
 // ============================================
 // LINKS
@@ -177,8 +185,9 @@ export function ProgramHealthView() {
       ? [...points.slice(0, -1), { ...points[points.length - 1], open: summary.findings_total }]
       : points
   }, [riskTrend, summary])
-  const openSeries = useMemo(() => openPoints.map((p) => p.open), [openPoints])
-  const trendDelta = exposureTrendDelta(openSeries)
+  // The dashboard's own net change for the same period. The stored days are not
+  // subtracted: they were counted by the rule of their day.
+  const trendDelta = summary?.open_change ?? null
 
   const windowLabel = t(`insights.period.window.d${period}`, `${period} days`)
 
@@ -581,6 +590,7 @@ export function ProgramHealthView() {
                     t={t}
                     windowLabel={windowLabel}
                   />
+                  <ChangeKnownNote since={summary?.open_change_known_since} />
                 </OverviewAnswer>
               ) : (
                 <OverviewAnswer
@@ -607,6 +617,7 @@ export function ProgramHealthView() {
                     t={t}
                     windowLabel={windowLabel}
                   />
+                  <ChangeKnownNote since={summary?.open_change_known_since} />
                 </OverviewAnswer>
               )}
               <OverviewActList
@@ -651,7 +662,7 @@ function ExposureTrend({
   t,
   windowLabel,
 }: {
-  points: { date: string; open: number }[]
+  points: OpenPoint[]
   loading: boolean
   locale: string
   t: Translate
@@ -660,6 +671,7 @@ function ExposureTrend({
   if (loading) return <Skeleton className="mt-2 h-32 w-full" />
   if (points.length < 2) return null
   const title = t('insights.programHealth.chartTitle', 'Exposure over time')
+  const changes = points.filter((p) => p.ruleChanged)
   return (
     <div className="mt-2 min-w-0">
       <p className="text-sm text-muted-foreground">
@@ -681,6 +693,9 @@ function ExposureTrend({
               {...CHART_TOOLTIP_PROPS}
               labelFormatter={(d) => formatTickDate(String(d), locale)}
             />
+            {changes.map((p) => (
+              <ReferenceLine key={p.date} x={p.date} {...CHART_REFERENCE} />
+            ))}
             <Area
               type="monotone"
               dataKey="open"
@@ -693,6 +708,15 @@ function ExposureTrend({
           </AreaChart>
         </ResponsiveContainer>
       </div>
+      {changes.map((p) => (
+        <p key={p.date} className="mt-1 text-xs text-muted-foreground">
+          {t(
+            'insights.programHealth.ruleChanged',
+            'Counted differently from {date}: findings held for a check, benchmark checks and private program assets no longer count as open. Earlier days keep their count.',
+            { date: formatTickDate(p.date, locale) }
+          )}
+        </p>
+      ))}
       <ScreenReaderTable>
         <caption>{title}</caption>
         <thead>

@@ -27,6 +27,7 @@ import { BootstrapProvider, BootstrapGate } from '@/context/bootstrap-provider'
 import { PermissionProvider } from '@/context/permission-provider'
 import { WebSocketProvider } from '@/context/websocket-provider'
 import { RiskScoringProvider } from '@/context/risk-scoring-provider'
+import { AssistantProvider } from '@/features/assistant/components/assistant-provider'
 import { ModuleSync } from './module-sync'
 import { TenantEpochBoundary } from './tenant-epoch-boundary'
 
@@ -44,7 +45,9 @@ export function DashboardProviders({ children }: DashboardProvidersProps) {
             <WebSocketProvider>
               <PermissionProvider>
                 <ModuleSync />
-                <RiskScoringProvider>{children}</RiskScoringProvider>
+                <RiskScoringProvider>
+                  <AssistantProvider>{children}</AssistantProvider>
+                </RiskScoringProvider>
               </PermissionProvider>
             </WebSocketProvider>
           </BootstrapGate>

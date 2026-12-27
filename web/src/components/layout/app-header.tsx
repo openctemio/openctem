@@ -18,7 +18,7 @@ import { useLayoutOrNull } from '@/context/layout-provider'
 import { Separator } from '@/components/ui/separator'
 import { BreadcrumbNav, type CrumbTrail } from './breadcrumb-nav'
 import { HeaderActions } from './header-actions'
-import { HEADER_ICON_BUTTON } from './header-controls'
+import { APP_BAR_FROM_ID, HEADER_ICON_BUTTON } from './header-controls'
 import { PhoneBarTitle } from './phone-bar-title'
 
 interface HeaderProps extends HTMLAttributes<HTMLElement> {
@@ -98,6 +98,8 @@ export function Header({
             <Separator orientation="vertical" className="h-6" />
           </>
         )}
+        {/* "From: <object>" when a link opened the page (FromLink fills it). */}
+        <div id={APP_BAR_FROM_ID} className="flex min-w-0 items-center empty:hidden" />
         {isMobile && <PhoneBarTitle />}
         {/* From 768px; it folds by width (breadcrumb-fold.ts). A phone shows no
             trail: the page title says where you are. */}

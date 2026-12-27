@@ -60,23 +60,31 @@ func (s *Service) brief(ctx context.Context, scope dashboard.ReadScope) (*BriefV
 	if err != nil {
 		return nil, err
 	}
-	var opened, fixed int64
+	var opened, fixed, reopened, held, released, net int64
 	for _, d := range days {
 		opened += d.Opened
 		fixed += d.Fixed
+		reopened += d.Reopened
+		held += d.Held
+		released += d.Released
+		net += d.NetDelta
 	}
-	if opened > 0 || fixed > 0 {
+	if opened > 0 || fixed > 0 || reopened > 0 || held > 0 || released > 0 || net != 0 {
 		variant := VariantFlat
 		switch {
-		case fixed > opened:
+		case net < 0:
 			variant = VariantDown
-		case opened > fixed:
+		case net > 0:
 			variant = VariantUp
 		}
 		// Daily flow counts are not a list the findings page can express
 		// exactly, so these chips open nothing.
 		out.Items = append(out.Items, BriefItem{Kind: BriefChange, Variant: variant,
-			Chips: []BriefChip{{Key: "opened", Value: opened}, {Key: "fixed", Value: fixed}}})
+			Chips: []BriefChip{{Key: flowOpened, Value: opened}, {Key: flowFixed, Value: fixed},
+				{Key: flowReopened, Value: reopened}, {Key: flowHeld, Value: held}, {Key: flowReleased, Value: released},
+				// Closed and not in "fixed": accepted, false alarm, gone, or
+				// fixed and reopened since.
+				{Key: "closed_otherwise", Value: max(opened+reopened+released-fixed-held-net, 0)}}})
 	}
 
 	lv, err := s.levers(ctx, scope)
@@ -124,6 +132,7 @@ func (s *Service) brief(ctx context.Context, scope dashboard.ReadScope) (*BriefV
 
 // briefMetric fills the brief.weekly widget.
 func (s *Service) briefMetric(ctx context.Context, v *WidgetValue, scope dashboard.ReadScope) error {
+	v.changesFrom = dayOf(s.now()).AddDate(0, 0, -(briefDays - 1))
 	b, err := s.brief(ctx, scope)
 	if err != nil {
 		return err

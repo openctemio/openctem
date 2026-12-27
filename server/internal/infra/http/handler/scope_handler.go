@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -207,6 +208,7 @@ func (h *ScopeHandler) exclusionOut(r *http.Request, e *scopedom.Exclusion) Scop
 	out := toScopeExclusionResponse(e)
 	resolveActors(r.Context(), h.actors, h.logger, middleware.MustGetTenantID(r.Context()), exclusionActorRefs(&out))
 	h.addExclusionAccess(r, []*ScopeExclusionResponse{&out}, []*scopedom.Exclusion{e})
+	out.Approval = h.exclusionApproval(r, []*scopedom.Exclusion{e})
 	return out
 }
 
@@ -488,8 +490,12 @@ func (h *ScopeHandler) addExclusionAccess(r *http.Request, outs []*ScopeExclusio
 	if werr != nil {
 		h.logger.Warn("scope exclusion approval", "error", logger.SanitizeError(werr))
 	}
+	caller := middleware.GetUserID(r.Context())
 	for i := range outs {
-		outs[i].NeedsFullAccess = werr == nil && waits[i]
+		if werr == nil {
+			outs[i].NeedsFullAccess, outs[i].NeedsConfirm = waits[i].Waits, waits[i].Confirm
+			outs[i].HiddenAddress = waits[i].HiddenAddress && exclusions[i].CreatedBy() == caller
+		}
 		outs[i].ChangeAccess = string(scope.ChangeNone)
 		if err == nil {
 			outs[i].ChangeAccess = string(access[i])
@@ -645,13 +651,25 @@ type ScopeExclusionResponse struct {
 	TestingChangedBy string     `json:"testing_changed_by,omitempty"`
 	TestingChangedAt *time.Time `json:"testing_changed_at,omitempty"`
 	// ChangeAccess is what the caller's view of the assets lets them do to
-	// the exclusion, permissions aside: all, or none (it needs access to all
-	// assets).
-	ChangeAccess string `json:"change_access,omitempty" enums:"all,none"`
+	// the exclusion, permissions aside: all, own_pending (they requested it and
+	// may remove it while it waits), or none (it needs access to all assets).
+	ChangeAccess string `json:"change_access,omitempty" enums:"all,own_pending,none"`
 	// NeedsFullAccess: it waits for approval by somebody with access to all
 	// assets, because it would close findings and whoever requested it does
 	// not see every asset it matches.
 	NeedsFullAccess bool `json:"needs_full_access,omitempty"`
+	// HiddenAddress: it waits because it also covers an asset on an address of
+	// the name that its requester cannot see. Told to the requester only.
+	HiddenAddress bool `json:"hidden_address,omitempty"`
+	// NeedsConfirm: no approval is needed any more, but it would close findings
+	// and waits until a person puts it into effect.
+	NeedsConfirm bool `json:"needs_confirm,omitempty"`
+	// Approval: who can approve it while it waits. Set in the answer to a
+	// change of this one exclusion, not in the list.
+	Approval *ExclusionApprovalResponse `json:"approval,omitempty"`
+	// CoveredBy is the exclusion in effect that makes this one redundant
+	// (list with include=overview or covered=true).
+	CoveredBy *ExclusionCoverResponse `json:"covered_by,omitempty"`
 }
 
 // CreateTargetResponseWithWarnings wraps a target response with overlap warnings.
@@ -751,6 +769,24 @@ type CreateScopeExclusionRequest struct {
 	// ConfirmCritical confirms closing open critical, P0 or KEV findings
 	// (else 409 EXCLUSION_CLOSES_CRITICAL_FINDINGS).
 	ConfirmCritical bool `json:"confirm_critical,omitempty"`
+}
+
+// ConfirmExclusionRequest is the optional body of putting an exclusion into
+// effect (approve, activate).
+type ConfirmExclusionRequest struct {
+	// ConfirmCritical confirms closing open critical, P0 or KEV findings
+	// (else 409 EXCLUSION_CLOSES_CRITICAL_FINDINGS).
+	ConfirmCritical bool `json:"confirm_critical,omitempty"`
+}
+
+// decodeConfirmExclusion reads the optional confirm; no body is no confirm.
+func decodeConfirmExclusion(w http.ResponseWriter, r *http.Request) (confirmed, ok bool) {
+	var req ConfirmExclusionRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+		apierror.BadRequest("Invalid request body").WriteJSON(w)
+		return false, false
+	}
+	return req.ConfirmCritical, true
 }
 
 // SetExclusionTestingRequest sets how a path exclusion may be tested.
@@ -904,6 +940,8 @@ func writeScopeEntryError(w http.ResponseWriter, err error) bool {
 		status = http.StatusForbidden
 	case errors.Is(err, shared.ErrConflict):
 		status = http.StatusConflict
+	case errors.Is(err, shared.ErrQueryTimeout):
+		status = http.StatusServiceUnavailable
 	}
 	apierror.New(status, apierror.Code(de.Code), de.Message).WriteJSON(w)
 	return true
@@ -1361,7 +1399,7 @@ func (h *ScopeHandler) DeactivateTarget(w http.ResponseWriter, r *http.Request) 
 
 // ListExclusions handles GET /api/v1/scope/exclusions
 // @Summary      List scope exclusions
-// @Description  Get a paginated list of scope exclusions for the current tenant
+// @Description  Get a paginated list of scope exclusions for the current tenant. With include=overview, overview says how many end within 30 days and how many another exclusion in effect makes redundant (the same reason, everything it names, for at least as long), and each such row names it in covered_by.
 // @Tags         Scope
 // @Accept       json
 // @Produce      json
@@ -1369,7 +1407,11 @@ func (h *ScopeHandler) DeactivateTarget(w http.ResponseWriter, r *http.Request) 
 // @Param        statuses     query     string  false  "Filter by statuses (comma-separated)"
 // @Param        is_approved  query     bool    false  "Filter by approval status"
 // @Param        search       query     string  false  "Search by pattern"
-// @Param        include      query     string  false  "status_counts: also count every exclusion per status (status_counts), whatever the filters"
+// @Param        include      query     string  false  "status_counts: also count every exclusion per status (status_counts), whatever the filters; overview: also overview and covered_by"
+// @Param        kinds        query     string  false  "Filter by reason (comma-separated): do_not_scan, not_ours, retired"
+// @Param        ends_within_days  query  int   false  "Only what has not ended and ends within so many days (1 to 366)"
+// @Param        covered      query     bool    false  "true: only what another exclusion in effect makes redundant"
+// @Param        sort         query     string  false  "created_at, expires_at or pattern, with - for descending (default -created_at); one without an end date comes last"
 // @Param        page         query     int     false  "Page number" default(1)
 // @Param        per_page     query     int     false  "Items per page" default(20)
 // @Success      200  {object}  ScopeExclusionListResponse
@@ -1394,6 +1436,10 @@ func (h *ScopeHandler) ListExclusions(w http.ResponseWriter, r *http.Request) {
 		Search:         query.Get("search"),
 		Page:           paging.Page,
 		PerPage:        paging.PerPage,
+		Kinds:          parseQueryArray(query.Get("kinds")),
+		EndsWithinDays: parseQueryInt(query.Get("ends_within_days"), 0),
+		CoveredOnly:    query.Get("covered") == queryParamTrue,
+		Sort:           query.Get("sort"),
 	}
 
 	result, err := h.service.ListExclusions(r.Context(), input)
@@ -1432,6 +1478,12 @@ func (h *ScopeHandler) ListExclusions(w http.ResponseWriter, r *http.Request) {
 		}
 		response.StatusCounts = statusCountsJSON(counts)
 	}
+	if input.CoveredOnly || wantsInclude(r, "overview") {
+		if err := h.addExclusionOverview(r, &response); err != nil {
+			h.handleServiceError(w, "Scope exclusion", err)
+			return
+		}
+	}
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(response)
@@ -1448,6 +1500,7 @@ func (h *ScopeHandler) ListExclusions(w http.ResponseWriter, r *http.Request) {
 // @Failure      400   {object}  apierror.Error
 // @Failure      409   {object}  apierror.Error
 // @Failure      500   {object}  apierror.Error
+// @Failure      503   {object}  apierror.Error  "SCOPE_EXCLUSION_MATCH_TIMEOUT: counting the matching assets ran out of time; nothing was saved"
 // @Security     BearerAuth
 // @Router       /scope/exclusions [post]
 func (h *ScopeHandler) CreateExclusion(w http.ResponseWriter, r *http.Request) {
@@ -1531,6 +1584,7 @@ func (h *ScopeHandler) GetExclusion(w http.ResponseWriter, r *http.Request) {
 // @Failure      500   {object}  apierror.Error
 // @Security     BearerAuth
 // @Failure      403  {object}  apierror.Error "Strict: takes an exclusion in effect out of effect or shortens it without the approval permission, or by its requester"
+// @Failure      503   {object}  apierror.Error  "SCOPE_EXCLUSION_MATCH_TIMEOUT: counting the matching assets ran out of time; nothing was saved"
 // @Router       /scope/exclusions/{id} [put]
 func (h *ScopeHandler) UpdateExclusion(w http.ResponseWriter, r *http.Request) {
 	exclusionID := chi.URLParam(r, "id")
@@ -1624,11 +1678,12 @@ func (h *ScopeHandler) DeleteExclusion(w http.ResponseWriter, r *http.Request) {
 
 // ApproveExclusion handles POST /api/v1/scope/exclusions/{id}/approve
 // @Summary      Approve scope exclusion
-// @Description  Approve a pending scope exclusion; it takes effect immediately. Requires attack_surface:scope:exclusions:approve. The requester cannot approve their own exclusion.
+// @Description  Approve a pending scope exclusion; it takes effect immediately. Requires attack_surface:scope:exclusions:approve. The requester cannot approve their own exclusion. 409 EXCLUSION_CLOSES_CRITICAL_FINDINGS when it would close open critical, P0 or KEV findings now (details critical_findings); resend with confirm_critical.
 // @Tags         Scope
 // @Accept       json
 // @Produce      json
 // @Param        id   path      string  true  "Exclusion ID"
+// @Param        request  body  ConfirmExclusionRequest  false  "Confirm"
 // @Success      200  {object}  ScopeExclusionResponse
 // @Failure      400  {object}  apierror.Error
 // @Failure      403  {object}  apierror.Error "The caller requested this exclusion (separation of duties)"
@@ -1642,11 +1697,15 @@ func (h *ScopeHandler) ApproveExclusion(w http.ResponseWriter, r *http.Request) 
 	tenantID := middleware.MustGetTenantID(r.Context())
 	userID := middleware.GetUserID(r.Context())
 
+	confirmed, ok := decodeConfirmExclusion(w, r)
+	if !ok {
+		return
+	}
 	before, ok := h.exclusionBefore(w, r, tenantID, exclusionID)
 	if !ok {
 		return
 	}
-	exclusion, err := h.service.ApproveExclusion(r.Context(), exclusionID, tenantID, userID)
+	exclusion, err := h.service.ApproveExclusion(r.Context(), exclusionID, tenantID, userID, confirmed)
 	if err != nil {
 		h.handleServiceError(w, "Scope exclusion", err)
 		return
@@ -1693,11 +1752,12 @@ func (h *ScopeHandler) RejectExclusion(w http.ResponseWriter, r *http.Request) {
 
 // ActivateExclusion handles POST /api/v1/scope/exclusions/{id}/activate
 // @Summary      Activate scope exclusion
-// @Description  Put an approved scope exclusion back into effect. A pending or rejected exclusion cannot be activated (409).
+// @Description  Put an approved scope exclusion back into effect. A pending or rejected exclusion cannot be activated (409). 409 EXCLUSION_CLOSES_CRITICAL_FINDINGS when it would close open critical, P0 or KEV findings now (details critical_findings); resend with confirm_critical.
 // @Tags         Scope
 // @Accept       json
 // @Produce      json
 // @Param        id   path      string  true  "Exclusion ID"
+// @Param        request  body  ConfirmExclusionRequest  false  "Confirm"
 // @Success      200  {object}  ScopeExclusionResponse
 // @Failure      400  {object}  apierror.Error
 // @Failure      404  {object}  apierror.Error
@@ -1709,11 +1769,15 @@ func (h *ScopeHandler) ActivateExclusion(w http.ResponseWriter, r *http.Request)
 	exclusionID := chi.URLParam(r, "id")
 	tenantID := middleware.MustGetTenantID(r.Context())
 
+	confirmed, ok := decodeConfirmExclusion(w, r)
+	if !ok {
+		return
+	}
 	before, ok := h.exclusionBefore(w, r, tenantID, exclusionID)
 	if !ok {
 		return
 	}
-	exclusion, err := h.service.ActivateExclusion(r.Context(), exclusionID, tenantID, middleware.GetUserID(r.Context()))
+	exclusion, err := h.service.ActivateExclusion(r.Context(), exclusionID, tenantID, middleware.GetUserID(r.Context()), confirmed)
 	if err != nil {
 		h.handleServiceError(w, "Scope exclusion", err)
 		return

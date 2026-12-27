@@ -8,7 +8,7 @@
 
 'use client'
 
-import { useEffect, useId, useState, useTransition } from 'react'
+import { useEffect, useId, useLayoutEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -27,7 +27,7 @@ import {
   FormMessage,
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
-import { EntryBanner, EntryDivider } from '@/components/entry'
+import { EntryBanner, EntryDivider, EntrySubmit } from '@/components/entry'
 import { TextLink } from '@/components/ui/text-link'
 import { PasswordInput } from '@/components/password-input'
 import { SocialProviderButtons } from './social-provider-buttons'
@@ -52,6 +52,7 @@ import {
   type LoginResult,
   type LoginTenant,
   type MfaPurpose,
+  endCurrentSessionAction,
 } from '../actions/local-auth-actions'
 import { PendingDeletionDialog } from './pending-deletion-dialog'
 import { MfaStep } from './mfa-step'
@@ -61,6 +62,8 @@ import { initiateSocialLogin, type SocialProvider } from '../actions/social-auth
 import { useAuthProviders, useEmailUnavailable } from '../api/use-auth-providers'
 import { TurnstileWidget } from './turnstile-widget'
 import { useTenantSSOProviders } from '@/features/sso/api/use-sso-api'
+import { useAttempt } from '../hooks/use-attempt'
+import { useTypedEarly } from '../hooks/use-typed-early'
 import { useEmailDiscovery } from '../hooks/use-email-discovery'
 import { initiateSSOLogin } from '@/features/sso/actions/sso-auth-actions'
 import { type SSOLoginProviderType, type SSOProviderType } from '@/features/sso/types/sso.types'
@@ -127,7 +130,8 @@ export function LoginForm({
   defaultEmail,
   ...props
 }: LoginFormProps) {
-  const [isPending, startTransition] = useTransition()
+  const { sending, attempt, whenIdle } = useAttempt()
+  const [refusals, setRefusals] = useState(0)
   const [loadingProvider, setLoadingProvider] = useState<SocialProvider | null>(null)
   const [loadingSSOProvider, setLoadingSSOProvider] = useState<SSOLoginProviderType | null>(null)
   // Set when the password was right but a second factor is needed.
@@ -226,6 +230,12 @@ export function LoginForm({
     },
   })
 
+  // Typed or filled by a password manager before the page was live.
+  const formRef = useTypedEarly((el) => {
+    if (el.name in form.getValues())
+      form.setValue(el.name as keyof LoginInput, el.value, { shouldDirty: true })
+  })
+
   // A tab left open during an upgrade reloads by itself when it signs in: keep
   // the address over that reload, never the password, and say what happened.
   const [updated, setUpdated] = useState(false)
@@ -271,7 +281,7 @@ export function LoginForm({
    */
   function onSubmit(data: LoginInput) {
     startAttempt()
-    startTransition(async () => {
+    attempt(async () => {
       const result = await loginAction({
         email: data.email,
         password: data.password,
@@ -287,8 +297,18 @@ export function LoginForm({
       }
 
       handleLoginResult(result)
+      if (result.pendingDeletion?.length) return
+      // Closed to a further Enter while the next page loads.
+      if (result.success) return 'leaving'
+      setRefusals((n) => n + 1)
     })
   }
+
+  // The refused password is selected in the same frame that shows the refusal:
+  // what the person types next replaces it, and no letter is lost.
+  useLayoutEffect(() => {
+    if (refusals > 0) form.setFocus('password', { shouldSelect: true })
+  }, [refusals, form])
 
   /**
    * Route a finished login (password only, or after the second factor).
@@ -421,9 +441,12 @@ export function LoginForm({
    * address (the SAML service redirects on to the identity provider and,
    * after the assertion, back into the app).
    */
-  function handleSAMLLogin(connection: string) {
+  async function handleSAMLLogin(connection: string) {
     startAttempt()
     setLoadingSSOProvider('saml')
+    // The answer goes to the API, past this app: the session that is being
+    // confirmed ends here, before leaving.
+    if (reauth) await endCurrentSessionAction().catch(() => undefined)
     // A backend address (not a Next.js page): a full-page visit is required.
     const query = [reauth && 'reauth=1', viaInvitation && 'return=invitation']
       .filter(Boolean)
@@ -434,7 +457,7 @@ export function LoginForm({
     )
   }
 
-  const isLoading = isPending || loadingProvider !== null || loadingSSOProvider !== null
+  const isLoading = sending || loadingProvider !== null || loadingSSOProvider !== null
 
   const pendingDeletionDialog = pendingDeletion && (
     <PendingDeletionDialog
@@ -482,10 +505,12 @@ export function LoginForm({
     <Form {...form}>
       {pendingDeletionDialog}
       <form
+        ref={formRef}
         method="post"
-        onSubmit={form.handleSubmit(onSubmit)}
+        onSubmit={whenIdle(form.handleSubmit(onSubmit))}
         className={cn('flex flex-col gap-3.5', className)}
         aria-describedby={notice ? noticeId : undefined}
+        aria-busy={sending || undefined}
         noValidate
         {...props}
       >
@@ -549,7 +574,8 @@ export function LoginForm({
                   placeholder="name@example.com"
                   type="email"
                   autoComplete="username"
-                  disabled={isLoading}
+                  // Read-only, not disabled: a disabled field drops the focus.
+                  readOnly={isLoading}
                   {...field}
                 />
               </FormControl>
@@ -570,7 +596,7 @@ export function LoginForm({
                   placeholder={t('auth.login.passwordPlaceholder', 'Enter your password')}
                   autoComplete="current-password"
                   refused={passwordRefused}
-                  disabled={isLoading}
+                  readOnly={isLoading}
                   {...field}
                 />
               </FormControl>
@@ -615,10 +641,10 @@ export function LoginForm({
         {unverifiedEmail && <ResendVerification email={unverifiedEmail} />}
 
         {/* Submit Button */}
-        <Button variant="signal" disabled={isLoading} type="submit">
-          {isPending ? <Loader2 aria-hidden className="size-4 animate-spin" /> : null}
+        <EntrySubmit disabled={isLoading}>
+          {sending ? <Loader2 aria-hidden className="size-4 animate-spin" /> : null}
           {t('auth.login.submit', 'Sign in')}
-        </Button>
+        </EntrySubmit>
 
         {/* Social sign-in: only providers the backend has configured; the
             block keeps its place while that answer loads. */}

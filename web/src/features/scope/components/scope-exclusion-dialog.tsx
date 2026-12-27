@@ -46,9 +46,12 @@ import {
   useScopeSettingsApi,
 } from '../api/use-scope-api'
 import { scopeDuplicateOf, scopeErrorMessage, type ScopeDuplicate } from '../lib/scope-codes'
+import { exclusionWaitText } from '../lib/change-access'
+import { whoApprovesText } from '../lib/exclusion-outcome'
 import { criticalClosuresOf, previewExclusions } from '@/features/assets/api/triage-api'
 import { SCOPE_EXCLUSION_KINDS, scopeExclusionKindLabel } from '../lib/exclusion-kind'
 import type { ScopeExclusionKind } from '../api/scope-api.types'
+import { CriticalClosuresNotice } from './critical-closures'
 import { ScopeExistingNotice } from './scope-existing-notice'
 import { RuleSuggestions } from '@/features/shared/components/rule-suggestions'
 import { coversText } from '../lib/scope-entry'
@@ -232,22 +235,24 @@ export function ScopeExclusionDialog({
       onCreated?.()
       await invalidateScopeCache()
       const label = pathOnly ? `${pattern || '*'}${pathPrefix.trim()}` : pattern
-      toast.success(
+      toast[ex?.status === 'active' ? 'success' : 'warning'](
         ex?.status === 'active'
           ? t('scope.exclusion.toastActive', '{label} is out of scope', { label })
-          : t('scope.exclusion.toastPending', '{label} waits for another approver', { label }),
+          : t('scope.exclusion.toastPending', 'Not in effect yet: {label}', { label }),
         ex?.status === 'active'
           ? undefined
           : {
-              description: ex?.needs_full_access
-                ? t(
-                    'scope.exclusion.waitsFullAccess',
-                    'Waits for approval by someone with access to all assets. Scans still reach it until then.'
-                  )
-                : t(
-                    'scope.exclusion.toastPendingHint',
-                    'Scans keep reaching it until the exclusion is approved.'
-                  ),
+              description: [
+                ex?.needs_full_access
+                  ? exclusionWaitText(t, ex)
+                  : t(
+                      'scope.exclusion.toastPendingHint',
+                      'Scans can still reach it until somebody approves.'
+                    ),
+                whoApprovesText(t, ex?.approval),
+              ]
+                .filter(Boolean)
+                .join(' '),
             }
       )
       onOpenChange(false)
@@ -302,42 +307,11 @@ export function ScopeExclusionDialog({
               }}
             />
             {critical !== null && (
-              <div
-                role="alert"
-                className="space-y-2 rounded-md bg-destructive/10 px-3 py-2 text-sm"
-                data-testid="exclusion-critical"
-              >
-                <p className="font-medium text-destructive">
-                  {t(
-                    'scope.exclusion.critical.title',
-                    'This closes {count} open critical, P0 or known exploited (KEV) findings as out of scope, not fixed',
-                    { count: critical }
-                  )}
-                </p>
-                <p>
-                  {t(
-                    'scope.exclusion.critical.hint',
-                    'If it is still yours, choose Do not scan instead: its findings stay open.'
-                  )}
-                </p>
-                <label className="flex items-start gap-2">
-                  <Checkbox
-                    checked={criticalConfirmed}
-                    onCheckedChange={(v) => setCriticalConfirmed(v === true)}
-                    aria-label={t(
-                      'scope.exclusion.critical.confirm',
-                      'I confirm it is not ours or gone, and its critical findings close unfixed'
-                    )}
-                    data-testid="exclusion-critical-confirm"
-                  />
-                  <span>
-                    {t(
-                      'scope.exclusion.critical.confirm',
-                      'I confirm it is not ours or gone, and its critical findings close unfixed'
-                    )}
-                  </span>
-                </label>
-              </div>
+              <CriticalClosuresNotice
+                count={critical}
+                confirmed={criticalConfirmed}
+                onConfirmedChange={setCriticalConfirmed}
+              />
             )}
             {error && (
               <div

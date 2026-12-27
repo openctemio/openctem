@@ -6,6 +6,8 @@
 
 export type ProxyStrategy = 'sticky' | 'priority'
 export type ProxyHealthState = 'healthy' | 'probation' | 'quarantined'
+/** Where a pool leads: out to the internet, or into the organization's network too. */
+export type ProxyReach = 'public' | 'all'
 export type ProxyAssignmentMode = 'inherit' | 'direct' | 'pool'
 
 export interface ProxyEndpointHealth {
@@ -47,6 +49,11 @@ export interface ProxyPool {
   strategy: ProxyStrategy
   revision: number
   assigned_sensors: number
+  /** Which targets the pool carries for a sensor it is chosen for. */
+  carries: ProxyReach
+  /** False until a person said where the pool leads. */
+  carries_confirmed: boolean
+  carries_confirmed_at?: string | null
   created_at: string
   updated_at: string
   endpoints_text: string
@@ -72,6 +79,7 @@ export interface CreateProxyPoolRequest {
   strategy?: ProxyStrategy
   enabled?: boolean
   is_default?: boolean
+  carries?: ProxyReach
   endpoints_text?: string
 }
 
@@ -81,6 +89,7 @@ export interface UpdateProxyPoolRequest {
   strategy?: ProxyStrategy
   enabled?: boolean
   is_default?: boolean
+  carries?: ProxyReach
 }
 
 export interface UpdateProxyEndpointRequest {

@@ -57,6 +57,7 @@ vi.mock('@/features/mcp-oauth/api/connections', () => ({
   useMcpPolicy: (on: boolean) => ({
     data: on ? { any_client: false, enabled: mcpEnabled } : undefined,
   }),
+  useMcpStatus: (on: boolean) => ({ data: on ? { enabled: mcpEnabled } : undefined }),
   useOrgConnections: () => ({ data: undefined, isLoading: false }),
   fetchMyConnections: vi.fn(async () => ({ data: [] })),
   revokeOrgConnection: vi.fn(),
@@ -116,15 +117,30 @@ describe('AI assistants settings page', () => {
   it('shows a member only how to connect, with a link to their connections', () => {
     render(<MCPSettingsPage />)
     expect(screen.getByText('AI assistants (MCP)')).toBeInTheDocument()
-    // No page tabs for a member: the only tab strip is the per-client setup.
+    // No page tabs for a member, only the setup of an application.
     expect(screen.queryByRole('tab', { name: 'Policy' })).toBeNull()
     expect(screen.queryByRole('tab', { name: 'Connect' })).toBeNull()
-    expect(screen.getByRole('tab', { name: /Remote or VPS/ })).toBeInTheDocument()
+    expect(screen.getByLabelText('Which application do you use?')).toBeInTheDocument()
     expect(screen.queryByText('status strip')).toBeNull()
     expect(
       screen.getByRole('link', { name: /See and disconnect your connected applications/ })
     ).toHaveAttribute('href', '/settings/me/connected-apps')
     expect(screen.getByText(/oct_YOUR_KEY_HERE/)).toBeInTheDocument()
+  })
+
+  it('tells a member before the steps that connecting does not work now', () => {
+    mcpEnabled = false
+    render(<MCPSettingsPage />)
+    const notice = screen.getByText('MCP is turned off for this organization')
+    expect(screen.getByText(/Ask an owner of the organization/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Turn on in Policy' })).toBeNull()
+    const steps = screen.getByLabelText('Which application do you use?')
+    expect(notice.compareDocumentPosition(steps)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  })
+
+  it('says nothing to a member while MCP is on', () => {
+    render(<MCPSettingsPage />)
+    expect(screen.queryByText('MCP is turned off for this organization')).toBeNull()
   })
 
   it('gives administrators the tabs, the waiting count and the tab from the URL', () => {

@@ -15,13 +15,7 @@ export default function AttackSurfaceExposuresPage() {
   return (
     <Main>
       <PageStack>
-        <PageHeader
-          title={t('attackSurface.title', 'Attack surface')}
-          description={t(
-            'attackSurface.exposures.pageDescription',
-            'What your external assets expose: open ports, weak TLS, takeover risks, leaked data and more, with the asset each one is on.'
-          )}
-        />
+        <PageHeader title={t('attackSurface.title', 'Attack surface')} />
         <AttackSurfaceSectionTabs />
         <EASMExposureItems />
       </PageStack>

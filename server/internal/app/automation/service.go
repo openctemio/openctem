@@ -114,8 +114,8 @@ func (s *WorkflowService) logAudit(ctx context.Context, actx auditapp.AuditConte
 // (authz.go), so the automation never acts with the permissions or data
 // scope of someone who did not decide that it acts. Editing the draft does
 // not change the owner: a draft runs only in simulate, and nothing the editor
-// changes acts before someone publishes it. Internal calls (no user) keep the
-// owner.
+// changes acts before someone publishes it. A request without a person makes
+// none act (errPersonNeeded).
 func (s *WorkflowService) takeOwnership(ctx context.Context, w *automationdom.Workflow, userID shared.ID) error {
 	if userID.IsZero() || (w.CreatedBy != nil && *w.CreatedBy == userID) {
 		return nil
@@ -130,6 +130,12 @@ func (s *WorkflowService) takeOwnership(ctx context.Context, w *automationdom.Wo
 	w.SetCreatedBy(userID)
 	return nil
 }
+
+// errPersonNeeded refuses what makes an automation act when the request has no
+// person, as one of a key that belongs to the organization: its runs would
+// act as whoever owned it before.
+var errPersonNeeded = shared.NewDomainError("PERSON_REQUIRED",
+	"a signed-in person switches an automation on, publishes it or lets a paused run continue", shared.ErrForbidden)
 
 // --------------------------------------------------------------------------
 // Workflow CRUD
@@ -284,6 +290,10 @@ func (s *WorkflowService) UpdateWorkflow(ctx context.Context, input UpdateWorkfl
 		return nil, err
 	}
 
+	if input.IsActive != nil && *input.IsActive && !w.IsActive && input.UserID.IsZero() {
+		return nil, errPersonNeeded
+	}
+
 	if input.Name != nil {
 		w.Name = *input.Name
 	}
@@ -326,6 +336,9 @@ func (s *WorkflowService) UpdateWorkflow(ctx context.Context, input UpdateWorkfl
 					return nil, err
 				}
 				if err := full.ValidateTopology(); err != nil {
+					return nil, err
+				}
+				if err := full.ValidateNoAICircle(); err != nil {
 					return nil, err
 				}
 			}
@@ -528,6 +541,9 @@ func (s *WorkflowService) AddNode(ctx context.Context, input AddNodeInput) (*aut
 	node.SetDescription(input.Description)
 	node.SetUIPosition(input.UIPositionX, input.UIPositionY)
 	node.Config = input.Config
+	if err := s.refuseAICircle(ctx, w.ID, node); err != nil {
+		return nil, err
+	}
 
 	if err := s.nodeRepo.Create(ctx, node); err != nil {
 		return nil, fmt.Errorf("failed to create node: %w", err)
@@ -537,6 +553,21 @@ func (s *WorkflowService) AddNode(ctx context.Context, input AddNodeInput) (*aut
 	}
 
 	return node, nil
+}
+
+// refuseAICircle refuses a new or changed node that makes the automation start
+// itself (automationdom.ValidateNoAICircle).
+func (s *WorkflowService) refuseAICircle(ctx context.Context, workflowID shared.ID, node *automationdom.Node) error {
+	c := node.Config
+	if c.TriggerType != automationdom.TriggerTypeAITriageCompleted && c.TriggerType != automationdom.TriggerTypeAITriageFailed &&
+		c.ActionType != automationdom.ActionTypeTriggerAITriage {
+		return nil
+	}
+	full, err := s.workflowRepo.GetWithGraph(ctx, workflowID)
+	if err != nil {
+		return fmt.Errorf("failed to load workflow graph: %w", err)
+	}
+	return full.ValidateNoAICircle(node)
 }
 
 // UpdateNodeInput represents input for updating a node.
@@ -584,6 +615,9 @@ func (s *WorkflowService) UpdateNode(ctx context.Context, input UpdateNodeInput)
 			return nil, err
 		}
 		node.Config = *input.Config
+		if err := s.refuseAICircle(ctx, input.WorkflowID, node); err != nil {
+			return nil, err
+		}
 	}
 
 	if err := s.nodeRepo.Update(ctx, node); err != nil {
@@ -1000,6 +1034,9 @@ func validateNodeConfigs(configs ...automationdom.NodeConfig) error {
 		return err
 	}
 	if err := automationdom.ValidateRequestConfigs(configs...); err != nil {
+		return err
+	}
+	if err := automationdom.ValidateNoAICircle(configs...); err != nil {
 		return err
 	}
 	return automationdom.ValidateTriggerConfig(configs...)

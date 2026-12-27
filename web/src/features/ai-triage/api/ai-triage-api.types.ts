@@ -3,6 +3,7 @@
  */
 
 import type { CheckAnswer } from '@/features/ai-checks/types'
+import type { AnswerLook } from '../types'
 
 /**
  * API response for triage result
@@ -33,10 +34,17 @@ export interface ApiTriageResult {
   error_code?: string
   /** Why no request was filed from the result. */
   not_filed?: string
+  /** Why a proposed lower severity waits for a person. */
+  severity_needs_person?: string[]
+  /** The AI was asked before it got what the finding's page shows. */
+  older_information?: boolean
   /** One of three answers with its quotes; absent for older results. */
   answer?: CheckAnswer
   /** Where a run stands that has not ended; the time is in seconds. */
-  waiting?: { about_seconds?: number }
+  waiting?: { mine?: boolean; ahead?: number; about_seconds?: number; wait_reason?: string }
+  needs_look?: boolean
+  look?: AnswerLook
+  given_by?: { id: string; name: string }
   /** The last completed result while this one, the latest, is not completed. */
   last_answer?: ApiTriageResult
 }

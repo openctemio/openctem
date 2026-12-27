@@ -56,6 +56,9 @@ type BulkScopeExclusionResult struct {
 	// NeedsFullAccess: the exclusion waits for approval by somebody with
 	// access to all assets.
 	NeedsFullAccess bool `json:"needs_full_access,omitempty"`
+	// HiddenAddress: it waits because it also covers an asset on an address of
+	// the name that the caller cannot see.
+	HiddenAddress bool `json:"hidden_address,omitempty"`
 }
 
 // BulkCreateScopeExclusionsResponse lists every item's result and the counts.
@@ -64,11 +67,15 @@ type BulkCreateScopeExclusionsResponse struct {
 	Created  int                        `json:"created"`
 	Existing int                        `json:"existing"`
 	Refused  int                        `json:"refused"`
+	// Approval: who can approve the added exclusions that wait. Unset when
+	// none waits. An exclusion that waits is not in effect: scans may still
+	// reach what it names.
+	Approval *ExclusionApprovalResponse `json:"approval,omitempty"`
 }
 
 // BulkCreateExclusions handles POST /api/v1/scope/exclusions/bulk
 // @Summary      Mark many assets out of scope
-// @Description  Add up to 200 scope exclusions in one request (exact names, a parent-domain wildcard, an address range). Each item is added as POST /scope/exclusions would add it: pattern validation, duplicates, the Strict approval rule and the signer ledger apply per item, and each added exclusion is audited. An exclusion only narrows what may be scanned; undo with POST /scope/exclusions/bulk/delete (re-authentication required). Every item gets a result: created (with the exclusion's status), exists or refused (a code and a message).
+// @Description  Add up to 200 scope exclusions in one request (exact names, a parent-domain wildcard, an address range). Each item is added as POST /scope/exclusions would add it: pattern validation, duplicates, the Strict approval rule and the signer ledger apply per item, and each added exclusion is audited. An exclusion only narrows what may be scanned; undo with POST /scope/exclusions/bulk/delete (re-authentication required). Every item gets a result: created or exists (with the exclusion's status: only active is in effect, a pending one waits for approval and scans may still reach what it names), or refused (a code and a message). approval says who can approve the added ones that wait.
 // @Tags         Scope
 // @Accept       json
 // @Produce      json
@@ -76,6 +83,7 @@ type BulkCreateScopeExclusionsResponse struct {
 // @Success      200   {object}  BulkCreateScopeExclusionsResponse
 // @Failure      400   {object}  apierror.Error
 // @Failure      403   {object}  apierror.Error
+// @Failure      503   {object}  apierror.Error  "SCOPE_EXCLUSION_MATCH_TIMEOUT: counting the matching assets ran out of time; nothing was saved"
 // @Security     BearerAuth
 // @Router       /scope/exclusions/bulk [post]
 func (h *ScopeHandler) BulkCreateExclusions(w http.ResponseWriter, r *http.Request) {
@@ -99,14 +107,16 @@ func (h *ScopeHandler) BulkCreateExclusions(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	out := BulkCreateScopeExclusionsResponse{Results: make([]BulkScopeExclusionResult, 0, len(outcomes))}
+	r = r.WithContext(scope.WithRequestPeople(r.Context()))
 	waits := h.bulkExclusionsWait(r, outcomes)
+	out.Approval = h.exclusionApproval(r, addedExclusions(outcomes))
 	for _, o := range outcomes {
 		res := BulkScopeExclusionResult{ExclusionType: o.Item.ExclusionType, Pattern: o.Item.Pattern}
 		switch {
 		case o.Err == nil:
 			res.Result, res.ID, res.Status = BulkScopeResultCreated, o.Exclusion.ID().String(), o.Exclusion.Status().String()
 			res.ExclusionType, res.Pattern = o.Exclusion.ExclusionType().String(), o.Exclusion.Pattern()
-			res.NeedsFullAccess = waits[res.ID]
+			res.NeedsFullAccess, res.HiddenAddress = waits[res.ID].Waits, waits[res.ID].HiddenAddress
 			h.auditExclusion(r, audit.ActionScopeExclusionCreated, res.ID, nil, o.Exclusion)
 			out.Created++
 		default:
@@ -131,23 +141,28 @@ func (h *ScopeHandler) BulkCreateExclusions(w http.ResponseWriter, r *http.Reque
 
 // bulkExclusionsWait answers, by id, which added exclusions wait for somebody
 // with access to all assets.
-func (h *ScopeHandler) bulkExclusionsWait(r *http.Request, outcomes []scope.BulkExclusionOutcome) map[string]bool {
+func (h *ScopeHandler) bulkExclusionsWait(r *http.Request, outcomes []scope.BulkExclusionOutcome) map[string]scope.ExclusionWait {
+	added := addedExclusions(outcomes)
+	waits, err := h.service.ExclusionsNeedFullAccess(r.Context(), middleware.MustGetTenantID(r.Context()), added)
+	if err != nil {
+		h.logger.Warn("scope exclusion approval", "error", logger.SanitizeError(err))
+		return nil
+	}
+	out := make(map[string]scope.ExclusionWait, len(added))
+	for i, e := range added {
+		out[e.ID().String()] = waits[i]
+	}
+	return out
+}
+
+func addedExclusions(outcomes []scope.BulkExclusionOutcome) []*scopedom.Exclusion {
 	added := make([]*scopedom.Exclusion, 0, len(outcomes))
 	for _, o := range outcomes {
 		if o.Err == nil {
 			added = append(added, o.Exclusion)
 		}
 	}
-	waits, err := h.service.ExclusionsNeedFullAccess(r.Context(), middleware.MustGetTenantID(r.Context()), added)
-	if err != nil {
-		h.logger.Warn("scope exclusion approval", "error", logger.SanitizeError(err))
-		return nil
-	}
-	out := make(map[string]bool, len(added))
-	for i, e := range added {
-		out[e.ID().String()] = waits[i]
-	}
-	return out
+	return added
 }
 
 // PreviewScopeExclusionsRequest is the exclusions to preview.
@@ -180,6 +195,9 @@ type ScopeExclusionPreviewItem struct {
 	// for approval by somebody with access to all assets, because the caller
 	// does not see every asset it matches, or it matches none.
 	ClosingWaits bool `json:"closing_waits,omitempty"`
+	// HiddenAddress: it would wait because it also covers an asset on an
+	// address of the name that the caller cannot see.
+	HiddenAddress bool `json:"hidden_address,omitempty"`
 	// ResolvingNames is, for an address, range or CIDR, how many of the
 	// caller's visible names resolve to a dedicated address inside it: the
 	// exclusion stops scanning them too. ResolvingSample lists up to ten.
@@ -222,6 +240,7 @@ type PreviewScopeExclusionsResponse struct {
 // @Param        body  body      PreviewScopeExclusionsRequest  true  "The exclusions"
 // @Success      200   {object}  PreviewScopeExclusionsResponse
 // @Failure      400   {object}  apierror.Error
+// @Failure      503   {object}  apierror.Error  "SCOPE_EXCLUSION_COUNT_TIMEOUT: counting the matching assets ran out of time"
 // @Security     BearerAuth
 // @Router       /scope/exclusions/bulk/preview [post]
 func (h *ScopeHandler) PreviewBulkExclusions(w http.ResponseWriter, r *http.Request) {
@@ -254,7 +273,7 @@ func previewItem(p scope.ExclusionPreview) ScopeExclusionPreviewItem {
 		Matched: p.Match.Matched, Sample: p.Match.Sample, OpenFindings: p.Match.OpenFindings,
 		CriticalFindings:       p.Match.CriticalFindings,
 		KeptOpenFindings:       p.Match.KeptOpenFindings,
-		ClosingNeedsFullAccess: p.ClosingNeedsFullAccess, ClosingWaits: p.ClosingWaits}
+		ClosingNeedsFullAccess: p.ClosingNeedsFullAccess, ClosingWaits: p.ClosingWaits, HiddenAddress: p.HiddenAddress}
 	if item.Sample == nil {
 		item.Sample = []string{}
 	}

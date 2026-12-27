@@ -178,6 +178,65 @@ func (r *AssetRepository) GetByIDs(ctx context.Context, tenantID shared.ID, ids 
 	return result, nil
 }
 
+// GetByIDsFollowingMerges is GetByID for many ids at once, keyed by the id
+// asked for: an id of an asset merged into another gives the surviving asset.
+// Everything stays inside the tenant, and a deleted asset is not returned.
+func (r *AssetRepository) GetByIDsFollowingMerges(ctx context.Context, tenantID shared.ID, ids []shared.ID) (map[shared.ID]*asset.Asset, error) {
+	found, err := r.GetByIDs(ctx, tenantID, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[shared.ID]*asset.Asset, len(ids))
+	var missing []string
+	for _, id := range ids {
+		if a := found[id.String()]; a != nil {
+			out[id] = a
+		} else {
+			missing = append(missing, id.String())
+		}
+	}
+	if len(missing) == 0 {
+		return out, nil
+	}
+	rows, err := r.db.QueryContext(ctx, `SELECT a.alias_id::text, a.asset_id::text FROM asset_aliases a
+		JOIN assets t ON t.tenant_id = a.tenant_id AND t.id = a.asset_id AND t.deleted_at IS NULL
+		WHERE a.tenant_id = $1 AND a.alias_id = ANY($2::uuid[])`, tenantID.String(), pq.Array(missing))
+	if err != nil {
+		return nil, fmt.Errorf("failed to read merged asset ids: %w", err)
+	}
+	defer rows.Close()
+	merged := map[shared.ID]shared.ID{}
+	survivors := make([]shared.ID, 0, len(missing))
+	for rows.Next() {
+		var from, to string
+		if err := rows.Scan(&from, &to); err != nil {
+			return nil, fmt.Errorf("failed to scan a merged asset id: %w", err)
+		}
+		alias, err := shared.IDFromString(from)
+		if err != nil {
+			return nil, fmt.Errorf("failed to read a merged asset id: %w", err)
+		}
+		survivor, err := shared.IDFromString(to)
+		if err != nil {
+			return nil, fmt.Errorf("failed to read a surviving asset id: %w", err)
+		}
+		merged[alias] = survivor
+		survivors = append(survivors, survivor)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to iterate merged asset ids: %w", err)
+	}
+	if found, err = r.GetByIDs(ctx, tenantID, survivors); err != nil {
+		return nil, err
+	}
+	for alias, survivor := range merged {
+		if a := found[survivor.String()]; a != nil {
+			out[alias] = a
+		}
+	}
+	return out, nil
+}
+
 // GetDisplayInfoByIDs returns id/name/type for the given assets of one tenant
 // in a single query. Unlike GetByID it skips the per-asset LATERAL finding
 // aggregate and the wide column list, which a caller that only labels rows
@@ -554,18 +613,28 @@ func (r *AssetRepository) selectQuery(ctx context.Context) string {
 	`
 }
 
-// assetTagChangeSQL is the stored tags with $43 removed and $42 appended
+// assetTagChangeSQL is the stored tags with $44 removed and $43 appended
 // (first position wins, no duplicates). In an UPDATE, "tags" is the row's
 // current value: under concurrent writers it is re-read after the row lock.
 // $13 (the copy's list) stands in only for a NULL column.
 const assetTagChangeSQL = `(SELECT COALESCE(array_agg(x.t ORDER BY x.o), '{}'::text[])
 		FROM (SELECT u.t, min(u.o) AS o
-		      FROM unnest(COALESCE(tags, $13::text[]) || COALESCE($42::text[], '{}'::text[])) WITH ORDINALITY AS u(t, o)
-		      WHERE NOT (u.t = ANY(COALESCE($43::text[], '{}'::text[])))
+		      FROM unnest(COALESCE(tags, $13::text[]) || COALESCE($43::text[], '{}'::text[])) WITH ORDINALITY AS u(t, o)
+		      WHERE NOT (u.t = ANY(COALESCE($44::text[], '{}'::text[])))
 		      GROUP BY u.t) x)`
 
+// assetExpectedSQL keeps an update from overwriting a field someone else changed
+// (asset.ExpectStored); the row is locked, so it compares the current values.
+const assetExpectedSQL = `
+		  AND ($42::jsonb IS NULL OR jsonb_build_object(
+		       'name', name, 'description', COALESCE(description, ''), 'criticality', criticality,
+		       'scope', scope, 'exposure', exposure, 'owner_ref', COALESCE(owner_ref, ''),
+		       'impact_confidentiality', COALESCE(impact_confidentiality, ''),
+		       'impact_integrity', COALESCE(impact_integrity, ''),
+		       'impact_availability', COALESCE(impact_availability, '')) @> $42::jsonb)`
+
 // Update updates an existing asset.
-func (r *AssetRepository) Update(ctx context.Context, a *asset.Asset) error {
+func (r *AssetRepository) Update(ctx context.Context, a *asset.Asset) error { //nolint:cyclop // one statement and its arguments
 	properties, err := json.Marshal(a.Properties())
 	if err != nil {
 		return fmt.Errorf("failed to marshal properties: %w", err)
@@ -600,7 +669,7 @@ func (r *AssetRepository) Update(ctx context.Context, a *asset.Asset) error {
 		    lifecycle_paused_until = $35, manual_status_override = $36,
 		    impact_confidentiality = $37, impact_integrity = $38, impact_availability = $39
 		FROM old
-		WHERE id = old_id AND tenant_id = $34 AND deleted_at IS NULL
+		WHERE id = old_id AND tenant_id = $34 AND deleted_at IS NULL` + assetExpectedSQL + `
 		RETURNING id, tenant_id, name, old_name, tags
 		), history AS (
 			INSERT INTO asset_state_history (tenant_id, asset_id, change_type, field, old_value, new_value, source, reason)
@@ -654,6 +723,15 @@ func (r *AssetRepository) Update(ctx context.Context, a *asset.Asset) error {
 		nullString(string(a.ImpactAvailability())),
 		string(renameSource),
 		renameReason,
+		nil,
+	}
+	expected := a.ExpectedStored()
+	if len(expected) > 0 {
+		raw, err := json.Marshal(expected)
+		if err != nil {
+			return fmt.Errorf("marshal expected values: %w", err)
+		}
+		args[len(args)-1] = string(raw)
 	}
 	if hasChange {
 		args = append(args, pq.Array(change.Add), pq.Array(change.Remove))
@@ -661,6 +739,16 @@ func (r *AssetRepository) Update(ctx context.Context, a *asset.Asset) error {
 	var stored []string
 	err = r.db.QueryRowContext(ctx, query, args...).Scan(pq.Array(&stored))
 	if errors.Is(err, sql.ErrNoRows) {
+		if len(expected) > 0 {
+			// Gone, or changed by someone else since this copy was loaded.
+			cur, gerr := r.GetByID(ctx, a.TenantID(), a.ID())
+			if gerr != nil {
+				return gerr
+			}
+			if cerr := cur.ExpectStored(expected); cerr != nil {
+				return cerr
+			}
+		}
 		return asset.NotFoundError(a.ID())
 	}
 	if err != nil {

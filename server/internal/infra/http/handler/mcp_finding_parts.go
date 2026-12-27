@@ -1,0 +1,407 @@
+package handler
+
+// The parts of get_finding and the console link of a finding
+// (docs/specs/mcp-connected-work.md, "Reading a finding").
+//
+// A part is read only after the finding itself was read as the caller, and
+// again asks for the permission and module of its own REST route. The parts
+// hold what the platform decided or recorded: states, times, ids and links.
+// Text that people or scanners wrote about the finding (description,
+// evidence, comments, reasons) is not among them; the answer names what it
+// leaves out and links to the page.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/openctemio/openctem/server/internal/app/finding"
+	remediationapp "github.com/openctemio/openctem/server/internal/app/remediation"
+	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
+	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
+	"github.com/openctemio/openctem/server/pkg/domain/permission"
+	remediationdom "github.com/openctemio/openctem/server/pkg/domain/remediation"
+	retestdom "github.com/openctemio/openctem/server/pkg/domain/retest"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/ticketlink"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/pagination"
+	"github.com/openctemio/openctem/server/pkg/weblink"
+)
+
+// MCPWorkReaders are the services behind the parts of a finding and my_work.
+// Every method is tenant-scoped; ListTasks and the queues also apply the
+// caller's data scope. ListFindingApprovals, List and FindingLinks do not:
+// they are called only for a finding the caller already read.
+type MCPWorkReaders struct {
+	Approvals mcpApprovalReader
+	Retests   mcpRetestReader
+	Tickets   mcpTicketReader
+	Tasks     mcpTaskReader
+	Inbox     mcpInboxReader
+}
+
+type mcpApprovalReader interface {
+	ListFindingApprovals(ctx context.Context, tenantID, findingID string) ([]*vulnerability.Approval, error)
+	ListApprovalQueue(ctx context.Context, in finding.ApprovalQueueInput) (vulnerability.ApprovalPage, error)
+}
+
+type mcpRetestReader interface {
+	List(ctx context.Context, tenantID, findingID shared.ID, limit int) ([]*retestdom.Retest, error)
+}
+
+type mcpTicketReader interface {
+	FindingLinks(ctx context.Context, tenantID, findingID shared.ID) ([]*ticketlink.Link, error)
+}
+
+type mcpTaskReader interface {
+	ListTasks(ctx context.Context, in remediationapp.ListTasksInput, page pagination.Pagination) (pagination.Result[*remediationdom.Task], error)
+}
+
+// SetWorkReaders enables the parts of get_finding and the queues of my_work.
+// webBase is the public web origin (APP_URL) links point to. A reader left
+// nil makes its part answer that it is not available.
+func (h *MCPHandler) SetWorkReaders(r MCPWorkReaders, webBase string) {
+	h.work = r
+	h.webBase = strings.TrimRight(webBase, "/")
+}
+
+// The parts of get_finding.
+const (
+	findingPartPriority = "priority"
+	findingPartMoves    = "moves"
+	findingPartRequests = "requests"
+	findingPartRetests  = "retests"
+	findingPartTicket   = "ticket"
+	findingPartTask     = "task"
+
+	// maxFindingPartRows bounds each list; the answer says when it cut one.
+	maxFindingPartRows = 20
+)
+
+// findingParts are the parts that can be asked for, in the order the
+// description names them.
+var findingParts = []string{ //nolint:gochecknoglobals // fixed list
+	findingPartPriority, findingPartMoves, findingPartRequests, findingPartRetests, findingPartTicket, findingPartTask,
+}
+
+const (
+	fieldDescription = "description"
+	msgInvalidTenant = "invalid tenant"
+	// detailsOff is why a finding's words and proof are not sent.
+	detailsOff = "off"
+)
+
+// findingDetails are the names a client may ask for that are never sent.
+var findingDetails = []string{fieldDescription, "location", "evidence", "comments", "history"} //nolint:gochecknoglobals // fixed list
+
+const mcpGetFindingDescription = "Get one finding by its ID: title, severity, status, priority, deadline and a link to its page. " +
+	"target is where it can be tested (target_protocol: the scheme or the protocol the scanner named, unknown when it named " +
+	"none); no target when it is in code, not one place on the network, or too long to send whole: ask the person, do not " +
+	"guess. include adds " +
+	"parts: priority (why it has its priority), moves (the status changes the user may make), requests (decisions asked " +
+	"for and their state), retests, ticket, task (the remediation task). Description, evidence, comments and history are not " +
+	"sent: details_available is false, and console_url opens them for the user."
+
+const mcpGetFindingSchema = `{"type":"object","properties":{` +
+	`"finding_id":{"type":"string","format":"uuid","description":"finding UUID"},` +
+	`"include":{"type":"array","maxItems":6,"items":{"type":"string","enum":["priority","moves","requests","retests","ticket","task"]},"description":"parts to add; none by default"}},` +
+	`"required":["finding_id"]}`
+
+type findingRequestDTO struct {
+	ID              string     `json:"id"`
+	Status          string     `json:"status"`
+	RequestedStatus string     `json:"requested_status"`
+	ClosureReason   string     `json:"closure_reason,omitempty"`
+	RequestedByMe   bool       `json:"requested_by_me"`
+	RequestedAt     time.Time  `json:"requested_at"`
+	DecideBy        *time.Time `json:"decide_by,omitempty"`
+	DecidedAt       *time.Time `json:"decided_at,omitempty"`
+	ExpiresAt       *time.Time `json:"expires_at,omitempty"`
+}
+
+func toFindingRequest(a *vulnerability.Approval, user string) findingRequestDTO {
+	d := findingRequestDTO{ID: a.ID.String(), Status: string(a.Status), RequestedStatus: a.RequestedStatus,
+		ClosureReason: string(a.ClosureReason), RequestedByMe: user != "" && a.RequestedBy.String() == user,
+		RequestedAt: a.CreatedAt, DecideBy: a.DecideBy, DecidedAt: a.ApprovedAt, ExpiresAt: a.ExpiresAt}
+	if d.DecidedAt == nil {
+		d.DecidedAt = a.RejectedAt
+	}
+	if a.Status != vulnerability.ApprovalStatusPending {
+		d.DecideBy = nil
+	}
+	return d
+}
+
+type findingRetestDTO struct {
+	ID           string     `json:"id"`
+	Status       string     `json:"status"`
+	Outcome      string     `json:"outcome,omitempty"`
+	ReasonCode   string     `json:"reason_code,omitempty"`
+	ResultStatus string     `json:"result_status,omitempty"`
+	RequestedAt  time.Time  `json:"requested_at"`
+	CompletedAt  *time.Time `json:"completed_at,omitempty"`
+}
+
+type findingTicketDTO struct {
+	Key       string `json:"key"`
+	URL       string `json:"url,omitempty"`
+	Status    string `json:"status,omitempty"`
+	Role      string `json:"role,omitempty"`
+	SyncError bool   `json:"sync_error,omitempty"`
+}
+
+type mcpTaskDTO struct {
+	ID            string     `json:"id"`
+	Title         string     `json:"title"`
+	State         string     `json:"state"`
+	Deadline      *time.Time `json:"deadline,omitempty"`
+	Findings      int        `json:"findings"`
+	OpenFindings  int        `json:"open_findings"`
+	FixApplied    int        `json:"fix_applied"`
+	HiddenMembers int        `json:"hidden_findings,omitempty"`
+	ConsoleURL    string     `json:"console_url,omitempty"`
+}
+
+func (h *MCPHandler) toTaskDTO(t *remediationdom.Task, tenantID string) mcpTaskDTO {
+	return mcpTaskDTO{ID: t.ID.String(), Title: t.Title, State: string(t.State), Deadline: t.Deadline,
+		Findings: t.Counts.Total, OpenFindings: t.Counts.Open, FixApplied: t.Counts.FixApplied,
+		HiddenMembers: t.HiddenMembers, ConsoleURL: h.consoleURL("/remediation/tasks/"+t.ID.String(), tenantID)}
+}
+
+// mcpPartList is one list of a part: the newest rows, how many there are, and
+// whether some were left out.
+type mcpPartList struct {
+	Items     any   `json:"items"`
+	Total     int64 `json:"total"`
+	Truncated bool  `json:"truncated,omitempty"`
+}
+
+func partList[T any](rows []T) mcpPartList {
+	total := int64(len(rows))
+	cut := len(rows) > maxFindingPartRows
+	if cut {
+		rows = rows[:maxFindingPartRows]
+	}
+	if rows == nil {
+		rows = []T{}
+	}
+	return mcpPartList{Items: rows, Total: total, Truncated: cut}
+}
+
+// consoleURL is the console link to path for the organization, or "" when the
+// server does not know its web address.
+func (h *MCPHandler) consoleURL(path, tenantID string) string {
+	if h.webBase == "" {
+		return ""
+	}
+	return weblink.Console(h.webBase, path, tenantID)
+}
+
+// findingURL is the page of a finding. The assistant gets none: its answers
+// carry references the console turns into links.
+func (h *MCPHandler) findingURL(ctx context.Context, tenantID, findingID string) string {
+	if !middleware.IsDelegatedCredential(ctx) {
+		return ""
+	}
+	return h.consoleURL("/findings/"+findingID, tenantID)
+}
+
+type getFindingArgs struct {
+	FindingID string     `json:"finding_id"`
+	ID        string     `json:"id"`
+	Include   stringList `json:"include"`
+}
+
+// parts returns the parts asked for and the details asked for that are never
+// sent; any other name is refused.
+func (a getFindingArgs) parts() (want map[string]bool, details []string, err error) {
+	want = map[string]bool{}
+	for _, name := range a.Include {
+		name = strings.ToLower(strings.TrimSpace(name))
+		switch {
+		case containsString(findingParts, name):
+			want[name] = true
+		case containsString(findingDetails, name):
+			details = append(details, name)
+		default:
+			return nil, nil, toolInputError{"unknown part " + name + "; one of " + strings.Join(findingParts, ", ")}
+		}
+	}
+	return want, details, nil
+}
+
+// mcpFindingDetail is what get_finding always sends, whatever parts were asked
+// for.
+type mcpFindingDetail struct {
+	mcpFindingDTO
+	mcpFindingTarget
+}
+
+func (h *MCPHandler) toolGetFinding(ctx context.Context, tenantID string, raw json.RawMessage) (any, error) {
+	id, err := uuidArg(raw, "finding_id")
+	if err != nil {
+		return nil, err
+	}
+	var a getFindingArgs
+	if err := parseToolArgs(raw, &a); err != nil {
+		return nil, err
+	}
+	want, details, err := a.parts()
+	if err != nil {
+		return nil, err
+	}
+	// Scoped read: the caller's data scope and pentest membership apply. No
+	// part is read before it, so a hidden finding answers as a missing one
+	// whatever was asked for.
+	f, err := h.findings.GetFindingWithScope(ctx, tenantID, id, actingUser(ctx), callerIsAdmin(ctx))
+	if err != nil {
+		return nil, err
+	}
+	if err := h.checkFindingAI(ctx, tenantID, f); err != nil {
+		return nil, err
+	}
+	asset := h.findingAsset(ctx, tenantID, f)
+	name := ""
+	if asset != nil {
+		name = asset.Name()
+	}
+	dto := mcpFindingDetail{toFindingDTO(f, name), toFindingTarget(f, asset)}
+	dto.ConsoleURL = h.findingURL(ctx, tenantID, dto.ID)
+	meta := map[string]any{aiCheckFindingID: id, "details_available": false, "details_reason": detailsOff}
+	if len(details) > 0 {
+		meta["left_out"] = details
+	}
+	if len(want) == 0 {
+		return untrustedResult(dto, meta), nil
+	}
+	parts := map[string]any{}
+	for _, name := range findingParts {
+		if !want[name] {
+			continue
+		}
+		v, err := h.findingPart(ctx, tenantID, f, name)
+		if err != nil {
+			// The rest of the finding still comes; the failure is named.
+			h.logger.Warn("mcp finding part failed", "part", name, "error", logger.SanitizeError(err))
+			v = mcpSectionError{Error: mcpErrUnavailable, Message: "this part could not be read; it does not mean there is nothing"}
+		}
+		parts[name] = v
+	}
+	return untrustedResult(struct {
+		mcpFindingDetail
+		Parts map[string]any `json:"parts"`
+	}{dto, parts}, meta), nil
+}
+
+var errPartNotAvailable = errors.New("not available on this server")
+
+func (h *MCPHandler) findingPart(ctx context.Context, tenantID string, f *vulnerability.Finding, name string) (any, error) {
+	tid := f.TenantID()
+	switch name {
+	case findingPartPriority:
+		exp, err := h.priority.ExplainFinding(ctx, tid, f.ID())
+		if err != nil {
+			return nil, err
+		}
+		return platformPriority(*exp), nil
+	case findingPartMoves:
+		moves, _, err := h.findingMoves(ctx, tenantID, f.ID().String())
+		return moves, err
+	case findingPartRequests:
+		if h.work.Approvals == nil {
+			return nil, errPartNotAvailable
+		}
+		list, err := h.work.Approvals.ListFindingApprovals(ctx, tenantID, f.ID().String())
+		if err != nil {
+			return nil, err
+		}
+		user := actingUser(ctx)
+		rows := make([]findingRequestDTO, 0, len(list))
+		for _, a := range list {
+			rows = append(rows, toFindingRequest(a, user))
+		}
+		return partList(rows), nil
+	case findingPartRetests:
+		if h.work.Retests == nil {
+			return nil, errPartNotAvailable
+		}
+		list, err := h.work.Retests.List(ctx, tid, f.ID(), maxFindingPartRows+1)
+		if err != nil {
+			return nil, err
+		}
+		rows := make([]findingRetestDTO, 0, len(list))
+		for _, r := range list {
+			rows = append(rows, findingRetestDTO{ID: r.ID.String(), Status: string(r.Status), Outcome: string(r.Outcome),
+				ReasonCode: string(r.ReasonCode), ResultStatus: string(r.ResultStatus), RequestedAt: r.CreatedAt, CompletedAt: r.CompletedAt})
+		}
+		return partList(rows), nil
+	case findingPartTicket:
+		if h.work.Tickets == nil {
+			return nil, errPartNotAvailable
+		}
+		list, err := h.work.Tickets.FindingLinks(ctx, tid, f.ID())
+		if err != nil {
+			return nil, err
+		}
+		rows := make([]findingTicketDTO, 0, len(list))
+		for _, l := range list {
+			rows = append(rows, findingTicketDTO{Key: l.ExternalKey, URL: l.URL, Status: l.LastStatus, Role: l.Role, SyncError: l.SyncError != ""})
+		}
+		return partList(rows), nil
+	case findingPartTask:
+		if v := h.tasksRefusal(ctx, tenantID); v != nil {
+			return *v, nil
+		}
+		fid := f.ID()
+		res, err := h.listTasks(ctx, tid, remediationapp.ListTasksInput{Filter: remediationdom.TaskFilter{FindingID: &fid}},
+			pagination.Pagination{Page: 1, PerPage: maxFindingPartRows})
+		if err != nil {
+			return nil, err
+		}
+		rows := make([]mcpTaskDTO, 0, len(res.Data))
+		for _, t := range res.Data {
+			rows = append(rows, h.toTaskDTO(t, tenantID))
+		}
+		return mcpPartList{Items: rows, Total: res.Total, Truncated: res.Total > int64(len(rows))}, nil
+	}
+	return nil, fmt.Errorf("unknown part %q", name)
+}
+
+// tasksRefusal is what stands in for remediation tasks the caller may not
+// read: the gates of GET /remediation/tasks. nil when they may.
+func (h *MCPHandler) tasksRefusal(ctx context.Context, tenantID string) *mcpSectionError {
+	if !h.moduleEnabled(ctx, tenantID, moduledom.ModuleRemediation, false) {
+		return &mcpSectionError{Error: mcpErrModuleDisabled, Message: mcpModuleNotEnabled}
+	}
+	if !middleware.HasPermission(ctx, string(permission.RemediationRead)) {
+		e := noAccessSection("remediation tasks", permission.RemediationRead)
+		return &e
+	}
+	return nil
+}
+
+func (h *MCPHandler) listTasks(ctx context.Context, tid shared.ID, in remediationapp.ListTasksInput, page pagination.Pagination) (pagination.Result[*remediationdom.Task], error) {
+	if h.work.Tasks == nil {
+		return pagination.Result[*remediationdom.Task]{}, errPartNotAvailable
+	}
+	in.TenantID = tid
+	if u, err := shared.IDFromString(actingUser(ctx)); err == nil {
+		in.CallerID = &u
+	}
+	return h.work.Tasks.ListTasks(ctx, in, page)
+}
+
+// platformPriority is the explanation without the words of whoever set the
+// class by hand: source "manual", who and when stay.
+func platformPriority(e finding.PriorityExplanation) finding.PriorityExplanation {
+	if e.Override != nil {
+		e.Reason = ""
+	}
+	e.StoredReason = ""
+	return e
+}

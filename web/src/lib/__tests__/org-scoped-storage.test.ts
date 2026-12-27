@@ -27,7 +27,11 @@ const CLASSIFIED: Record<string, Reason> = {
   'src/features/assets/hooks/use-last-visit.ts': 'org-keyed',
   'src/features/attack-surface/components/easm-decide-panel.tsx': 'org-keyed',
   'src/features/organization/hooks/use-tenant-logo.ts': 'org-keyed',
+  // One entry, with the organization and the person it belongs to.
+  'src/features/assistant/lib/keep.ts': 'org-keyed',
   'src/features/scans/hooks/use-new-scan-draft.ts': 'org-keyed',
+  // The organization and the person are in the key; also dropped on a switch.
+  'src/components/document-workspace/lib/unsaved-copy.ts': 'org-keyed',
   'src/lib/logo-storage.ts': 'org-keyed',
   'src/lib/permission-storage.ts': 'org-keyed',
   // Addresses only, each with the organization it was shown in.
@@ -56,6 +60,8 @@ const CLASSIFIED: Record<string, Reason> = {
   'src/features/account/hooks/use-apply-saved-preferences.ts': 'not-org-data',
   'src/features/activity/lib/reactions.ts': 'not-org-data',
   'src/features/announcements/components/platform-announcement-banner.tsx': 'not-org-data',
+  // Whether the assistant's window is large (a UI preference).
+  'src/features/assistant/lib/window-size.ts': 'not-org-data',
   'src/features/auth/components/login-form.tsx': 'not-org-data',
   // The ids of the ownership invitations the person put off (account level, no organization data).
   'src/features/account/components/ownership-invitation-banner.tsx': 'not-org-data',
@@ -83,6 +89,8 @@ const CLASSIFIED: Record<string, Reason> = {
   'src/hooks/use-display-user.ts': 'not-org-data',
   'src/lib/auth-refresh-lock.ts': 'not-org-data',
   'src/lib/deployment-skew.ts': 'not-org-data',
+  // Which page this tab reloaded for lost files, so it reloads once and never loops.
+  'src/lib/page-files-guard.ts': 'not-org-data',
   // A one-time message shown on the next page (its text, no ids).
   'src/lib/session-navigation.ts': 'not-org-data',
   // Removes the signed-in account's entry of an older version at sign-out.

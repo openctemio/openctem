@@ -63,6 +63,9 @@ const SAFE_CALLS = new Set([
   // features/assets/components/service-cells/issues-chip.tsx: `/findings?…`
   // with the asset id and fixed statuses in the query.
   'assetFindingsHref',
+  // features/attack-surface/lib/attack-path-model.ts: `/attack-paths?` with
+  // the asset id only as a URLSearchParams value.
+  'attackPathHref',
   // features/assets/components/service-cells/open-findings-link.tsx: the same
   // fixed `/findings?` path, the component ids URLSearchParams-encoded.
   'technologyFindingsHref',
@@ -112,6 +115,10 @@ const REVIEWED = new Set([
   'features/ai-checks/components/results-page.tsx|QueueCard|href={groupHref(id, g.key)}',
   'features/ai-checks/components/results-page.tsx|Link|href={seriousHref(id)}',
   'features/ai-checks/components/group-page.tsx|Link|href={seriousHref(id)}',
+  // hrefOf() is /findings/ with the id encoded.
+  'features/ai-checks/components/questions-table.tsx|Link|href={hrefOf(row.original)}',
+  'features/ai-checks/components/questions-table.tsx|Link|href={hrefOf(q)}',
+  'features/ai-checks/components/questions-table.tsx|QueueCard|href={hrefOf(q)}',
   // href is one of the two literals of PLACE; findingHref() is /findings/ with the id encoded.
   'features/ai-checks/components/no-false-positive.tsx|Link|href={href}',
   'features/ai-checks/components/unanswered-page.tsx|Link|href={findingHref(item)}',
@@ -187,7 +194,6 @@ const REVIEWED = new Set([
   'features/auth/components/legal-notice.tsx|a|href={privacyUrl}',
   // Same-origin paths built in the component from route builders/literals.
   'features/assets/components/linked-assets-panel.tsx|Link|href={viewAllHref}',
-  'features/attack-surface/components/path-graph.tsx|Link|href={node.href}',
   'features/auth/components/password-token-form.tsx|Link|href={copy.newLink.href}',
   // dataUri() wraps our own generated brand SVG constants (src/assets/brand-data.generated.ts) as a
   // base64 image/svg+xml data URI for the icon routes; no request data reaches it.

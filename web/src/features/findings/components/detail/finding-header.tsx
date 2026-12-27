@@ -32,6 +32,7 @@ import {
   Settings2,
   Hash,
   Link2,
+  MessageCircleQuestion,
   ListPlus,
   Loader2,
   ShieldCheck,
@@ -67,6 +68,7 @@ import { MarkDuplicateDialog } from '../mark-duplicate-dialog'
 import { findingTypeText, HUMAN_SOURCES } from '../../lib/finding-detail'
 import { displayTitle } from '../../lib/finding-display'
 import { shareableLink } from '@/lib/org-link'
+import { useAskAbout } from '@/features/assistant/components/assistant-provider'
 
 /** The icon of each finding type: shape, not colour, names the kind. */
 const TYPE_ICON: Record<string, LucideIcon> = {
@@ -82,6 +84,7 @@ interface FindingHeaderProps {
   finding: FindingDetail
   /** The live status (from the triage state). */
   status: FindingStatus
+  onTriageRequested?: () => void
   onTriageCompleted?: () => void
   /** The page's status move, for the "Mark fix applied" main action. */
   onStatusMove?: (status: FindingStatus, move?: TransitionDecision) => void
@@ -90,6 +93,7 @@ interface FindingHeaderProps {
 export function FindingHeader({
   finding,
   status,
+  onTriageRequested,
   onTriageCompleted,
   onStatusMove,
 }: FindingHeaderProps) {
@@ -167,7 +171,18 @@ export function FindingHeader({
     if (ok) toast.success(done)
     else toast.error(t('common.copyFailed', 'Could not copy'))
   }
+  const ask = useAskAbout('finding', finding.id, displayTitle(finding, t))
   const menu: ActionMenuEntry[] = [
+    ...(ask
+      ? [
+          {
+            id: 'ask',
+            label: t('assistant.askAboutThis', 'Ask about this'),
+            icon: MessageCircleQuestion,
+            onSelect: ask,
+          },
+        ]
+      : []),
     {
       id: 'copy-link',
       label: t('findings.header.copyLink', 'Copy link'),
@@ -295,6 +310,7 @@ export function FindingHeader({
             <AITriageButton
               findingId={finding.id}
               variant="outline"
+              onTriageRequested={onTriageRequested}
               onTriageCompleted={onTriageCompleted}
             />
           </>

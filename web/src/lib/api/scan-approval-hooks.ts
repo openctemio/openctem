@@ -72,6 +72,8 @@ export interface ScanGovernanceSettings {
   scope_entries_need_approval: boolean
   rules: ScanApprovalRule[]
   pending_expiry_days: number
+  /** After leaving Strict: scope exclusions that stay waiting until a person confirms them. */
+  scope_exclusions_waiting?: number
   presets: Record<string, ScanApprovalRule[]>
 }
 

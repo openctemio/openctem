@@ -143,8 +143,10 @@ copy of the table (`merge=union` in `.gitattributes`).
 | `57-invitation-accept.spec.ts` | Accept lands in the joined organization (own one, none, 390px); accepted link offers Open |
 | `58-phone-bar.spec.ts` | Phone bar and drawer: sizes, order and contrast |
 | `58-sign-in-journeys.spec.ts` | Sign-in journeys: method x rule x first-time/returning, while signed in; no logout loop, every stop explained (known failures in `sign-in-journeys.known-failures.txt`) |
+| `sign-in-keeps-typing.spec.ts` | A refused sign-in keeps the focus and selects the password: typing on loses no letter, Enter pressed three times sends one request |
 | `59-table-sticky-header.spec.ts` | Every shared table keeps its column header in view |
 | `60-popup-edge-gutter.spec.ts` | /findings popups at 375-1440px: 16px gutter, by trigger; header More = sheet below 768px |
+| `81-popup-motion.spec.ts` | Time and curve of every kind of popup and its backdrop, no tooltip after closing, reduced motion, a sheet under the finger |
 | `61-picker-touch-keyboard.spec.ts` | A picker does not open the on-screen keyboard by itself |
 | `61-row-and-bulk-menus.spec.ts` | Row menus and the bulk bar's More: a bottom sheet on a phone when long |
 | `62-list-toolbar-stability.spec.ts` | List header holds still: Findings |
@@ -182,12 +184,24 @@ copy of the table (`merge=union` in `.gitattributes`).
 | `75b-layout-breaks-settings.spec.ts` | The same checks on the settings pages |
 | `75c-layout-breaks-shell.spec.ts` | The same checks on the home, the landing pages and the pages opened signed out |
 | `75d-layout-breaks-detail.spec.ts` | The same checks on a web origin's Paths tab and its endpoint sheet |
+| `75-field-edges-detector.spec.ts` | Self-test of the field edges check: a capped field, an empty column |
 | `75e-layout-matrix.spec.ts` | The routes in `LAYOUT_ROUTES` through the full matrix of window sizes (only with `LAYOUT_MATRIX` set) |
+| `75h-field-edges.spec.ts` | Form pages and dialogs: every full-size field ends where its section or dialog ends, none longer than 960 px |
 | `75f-layout-breaks-sensors.spec.ts` | /sensors and its drawer: every tab and folded section at 390px and 1440px |
 | `75g-layout-breaks-scans-remediation.spec.ts` | The same checks on the vulnerability, attack surface, scan and remediation lists |
 | `76-list-paging.spec.ts` | Every list opens its second and last page without an error |
+| `80-assistant-motion.spec.ts` | How the assistant's window opens and closes, frame by frame, at 1440px and 390px, in English and Vietnamese |
+| `77-assistant-window.spec.ts` | The assistant's button and window: ask, larger, no request before opening, clear of bars and pager |
+| `79-assistant-settings.spec.ts` | Settings of the assistant: it says that it is off, and a limit is saved and read back |
 | `77-scan-by-tag-or-filter.spec.ts` | A scan's targets by tag or filter: count, save, and the rule on the scan's page |
+| `sibling-holds-still.spec.ts` | Switching between the pages of a section moves nothing they share: title, main button, tabs, view switch, search row |
+| `news-holds-still.spec.ts` | A new record and larger numbers, arriving on an open page, move no title, button, tab, lead or search row |
+| `sibling-lead-scope.spec.ts` | The numbers in the lead rows are the totals of the lists a member can open |
+| `79-finding-ai-contributions.spec.ts` | Findings filter "AI took part" and the Activity panel of a finding an AI worked on, at 1440 and 390 with screenshots |
 | `78-ai-work-start.spec.ts` | AI work from the browser: choose findings, set the limit on the estimate screen, start the trial |
+| `lost-page-files.spec.ts` | A page whose files are lost, late or replaced by an upgrade works again or says so. `LOST_FILES=all` tries every file instead of a sample (the nightly run does) |
+| `84-focus-return.spec.ts` | After Escape the focus is back on what opened a menu, popover, dialog or sheet, also from a menu item and from a dialog |
+| `82-filter-sheet-once.spec.ts` | The Filters sheet of every list on a phone shows each filter once, in English and Vietnamese |
 
 <!-- prettier-ignore-end -->
 
@@ -355,6 +369,10 @@ Do not use `getByRole('row').nth(1)` for "the first row": an empty table
 renders one full-width "No ... yet" row, which is visible and is not data.
 `dataRows()` / `firstDataRow()` in `helpers/table.ts` match rows with at
 least two cells.
+
+For data `e2e/ci/seed.sh` always creates, use `needsSeeded(!!row, 'an asset')`
+from `helpers/seed.ts` instead: it skips locally and fails in CI, where a
+missing row means the test looked at the wrong thing.
 
 This keeps the suite useful as a smoke test on a fresh tenant while
 giving teams with seed data the full coverage.

@@ -89,6 +89,8 @@ A later run that sights a held finding again releases it (`unchecked`, `hold_rea
 - **On the insert path's conflict**, a clean sighting releases a held finding
   (`findingVerificationConflictSQL`).
 
+When two findings are merged, the one that remains is held only when neither of the two counted as open.
+
 A released finding sends its created side effects then, once: notifications, automation rules and automatic
 tickets (`announceReleased`, through the same side-effect queue as new findings; a finding decided, closed,
 branch-only or already reported meanwhile sends none). The release re-enters it in risk inputs and SLA escalation
@@ -101,6 +103,7 @@ branch-only or already reported meanwhile sends none). The release re-enters it 
 | asset risk inputs (severity counts), risk rollups and top contributors | `asset_repository.go`, `asset_risk_queue_repository.go` |
 | business unit and asset group counts | `business_unit_repository.go`, `asset_group_repository.go` |
 | dashboard open, overdue and executive counts; KEV critical counts | `dashboard_repository.go`, `finding_repository.go` |
+| dashboard facts (every dashboard widget) and the stored day of the open trend | `dash_recompute_asset`, `risk_snapshot.go` |
 | emerging-threat alerts | `threat_alert_repository.go` |
 | SLA breach and at-risk escalation (the deadline is kept) | `internal/infra/controller/sla_escalation.go` |
 | new-finding events: notifications, automation rules (every created-event path) | `internal/app/ingest` (`withoutHeld`) |

@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -9,6 +10,8 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aitriage"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
+	aitriagedom "github.com/openctemio/openctem/server/pkg/domain/aitriage"
+	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -118,6 +121,12 @@ type TriageResultResponse struct {
 	// requester_rights, rights_not_checked, pentest, or what was turned off while
 	// the model answered: ai_off, paused, switches_not_checked. The web UI translates it.
 	NotFiled string `json:"not_filed,omitempty"`
+	// SeverityNeedsPerson says why a proposed severity below the finding's own
+	// waits for a person: known_exploited, internet_reachable.
+	SeverityNeedsPerson []string `json:"severity_needs_person,omitempty"`
+	// OlderInformation: the AI was asked before it got what the finding's page
+	// shows. A new analysis uses it.
+	OlderInformation bool `json:"older_information,omitempty"`
 	// Answer is one of three, with its quotes; empty for an older result and
 	// while the analysis runs. It is made by AI.
 	Answer *aitriage.PressAnswer `json:"answer,omitempty"`
@@ -126,6 +135,18 @@ type TriageResultResponse struct {
 	// LastAnswer is the last completed result while this one, the latest, waits,
 	// runs or failed (latest result only).
 	LastAnswer *TriageResultResponse `json:"last_answer,omitempty"`
+	// State is where the finding stands with the AI (latest result only). The
+	// answer agrees with the finding or differs from it, or there is none yet.
+	State string `json:"state,omitempty" enums:"waiting,on_hold,working,no_answer,differs_scanner,differs_person,waits_approval,looked,agrees,closed,cannot_tell,older"`
+	// NeedsLook: the answer differs and nobody has looked or decided since.
+	NeedsLook bool `json:"needs_look,omitempty"`
+	// Look says who looked at the answer and left the finding as it is.
+	Look *aitriage.LookView `json:"look,omitempty"`
+	// GivenBy is the person whose AI this is; left out when nobody asked.
+	GivenBy *aitriage.GiverView `json:"given_by,omitempty"`
+	// Settings is what the question was asked with: left out without ai_triage:read
+	// and for an answer from before it was kept.
+	Settings *aitriagedom.Settings `json:"settings,omitempty"`
 }
 
 // =============================================================================
@@ -193,7 +214,7 @@ func (h *AITriageHandler) RequestTriage(w http.ResponseWriter, r *http.Request) 
 	w.Header().Set("Content-Type", "application/json")
 	resp := RequestTriageResponse{JobID: result.JobID, Status: result.Status, Joined: result.Joined, Waiting: result.Waiting}
 	if result.Result != nil { // nothing was queued
-		last := h.toTriageResponse(result.Result)
+		last := h.toTriageResponse(r.Context(), result.Result)
 		resp.Result = &last
 		w.WriteHeader(http.StatusOK)
 	} else {
@@ -233,7 +254,7 @@ func (h *AITriageHandler) GetTriageResult(w http.ResponseWriter, r *http.Request
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	_ = json.NewEncoder(w).Encode(h.toTriageResponse(result))
+	_ = json.NewEncoder(w).Encode(h.toTriageResponse(r.Context(), result))
 }
 
 // GetTriageResultByID handles GET /api/v1/findings/{id}/ai-triage/{triage_id}
@@ -260,7 +281,7 @@ func (h *AITriageHandler) GetTriageResultByID(w http.ResponseWriter, r *http.Req
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	_ = json.NewEncoder(w).Encode(h.toTriageResponse(result))
+	_ = json.NewEncoder(w).Encode(h.toTriageResponse(r.Context(), result))
 }
 
 // ListTriageHistory handles GET /api/v1/findings/{id}/ai-triage/history
@@ -291,8 +312,8 @@ func (h *AITriageHandler) ListTriageHistory(w http.ResponseWriter, r *http.Reque
 	}
 
 	data := make([]TriageResultResponse, len(results))
-	for i, r := range results {
-		data[i] = h.toTriageResponse(r)
+	for i, res := range results {
+		data[i] = h.toTriageResponse(r.Context(), res)
 	}
 
 	response := struct {
@@ -315,7 +336,7 @@ func (h *AITriageHandler) ListTriageHistory(w http.ResponseWriter, r *http.Reque
 // RequestBulkTriage handles POST /api/v1/findings/ai-triage, and the retired
 // POST /api/v1/findings/ai-triage/bulk.
 // @Summary      Ask AI triage for several findings
-// @Description  Up to 100 findings the caller may see. All of them are accepted or none. The answer names each finding: queued, joined (an analysis of it waits or runs already), unchanged (the last result still holds; send again to ask the model anyway) or failed with a code. Needs findings:write, findings:bulk_update and ai_triage:trigger.
+// @Description  Up to 100 findings the caller may see. All of them are accepted or none. The answer names each finding: queued, joined (an analysis of it waits or runs already), unchanged (the last result still holds; send again to ask the model anyway) or failed with a code (repeat_limit: asked again three times today while nothing has changed). Needs findings:write, findings:bulk_update and ai_triage:trigger.
 // @Tags         Findings
 // @Accept       json
 // @Produce      json
@@ -428,7 +449,7 @@ func (h *AITriageHandler) RequestBulkTriage(w http.ResponseWriter, r *http.Reque
 // Helpers
 // =============================================================================
 
-func (h *AITriageHandler) toTriageResponse(r *aitriage.TriageResultResponse) TriageResultResponse {
+func (h *AITriageHandler) toTriageResponse(ctx context.Context, r *aitriage.TriageResultResponse) TriageResultResponse {
 	resp := TriageResultResponse{
 		ID:                      r.ID,
 		Status:                  r.Status,
@@ -446,14 +467,24 @@ func (h *AITriageHandler) toTriageResponse(r *aitriage.TriageResultResponse) Tri
 		ErrorCode:               r.ErrorCode,
 		LLMModel:                r.LLMModel,
 		NotFiled:                r.NotFiled,
+		SeverityNeedsPerson:     r.SeverityNeedsPerson,
+		OlderInformation:        r.OlderInformation,
 		Answer:                  r.Answer,
 		Waiting:                 r.Waiting,
+		State:                   r.State,
+		NeedsLook:               r.NeedsLook,
+		Look:                    r.Look,
+		GivenBy:                 r.GivenBy,
+	}
+	// Like what was sent and what it cost.
+	if middleware.HasPermission(ctx, string(permission.AITriageRead)) {
+		resp.Settings = r.Settings
 	}
 	if r.CompletedAt != nil {
 		resp.CompletedAt = r.CompletedAt.Format("2006-01-02T15:04:05Z")
 	}
 	if r.LastAnswer != nil {
-		last := h.toTriageResponse(r.LastAnswer)
+		last := h.toTriageResponse(ctx, r.LastAnswer)
 		resp.LastAnswer = &last
 	}
 	return resp

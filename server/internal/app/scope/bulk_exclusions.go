@@ -17,6 +17,7 @@ package scope
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -25,6 +26,31 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/scope/ipset"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
+
+// CodeExclusionMatchTimeout is the error code of a count that ran out of time.
+const CodeExclusionMatchTimeout = "SCOPE_EXCLUSION_MATCH_TIMEOUT"
+
+// ErrExclusionMatchTimeout: counting the assets exclusions match ran out of
+// time. The count runs before anything is written, so nothing was saved.
+var ErrExclusionMatchTimeout = shared.NewDomainError(CodeExclusionMatchTimeout,
+	"Counting the matching assets took too long, so nothing was saved. Try again, or use a narrower exclusion.", shared.ErrQueryTimeout)
+
+// CodeExclusionCountTimeout is the error code of the same for a request that
+// only reads.
+const CodeExclusionCountTimeout = "SCOPE_EXCLUSION_COUNT_TIMEOUT"
+
+// ErrExclusionCountTimeout is ErrExclusionMatchTimeout where nothing was to be
+// saved: a preview, and the counts of the list.
+var ErrExclusionCountTimeout = shared.NewDomainError(CodeExclusionCountTimeout,
+	"Counting the matching assets took too long. Try again, or ask for fewer exclusions at once.", shared.ErrQueryTimeout)
+
+// readOnly names a count that ran out of time in a request that only reads.
+func readOnly(err error) error {
+	if errors.Is(err, ErrExclusionMatchTimeout) {
+		return ErrExclusionCountTimeout
+	}
+	return err
+}
 
 // MaxBulkExclusions bounds one bulk request (as a bulk add).
 const MaxBulkExclusions = MaxBulkTargets
@@ -154,7 +180,10 @@ type ExclusionMatch struct {
 	CriticalFindings int
 	// KeptOpenFindings is how many of those a person decided to keep open.
 	KeptOpenFindings int
-	Sample           []string
+	// ClosedFindings is how many findings of those assets are closed as out
+	// of scope (ExclusionAssetCounts only).
+	ClosedFindings int
+	Sample         []string
 	// Names is how many of the caller's visible names (assets that are not
 	// addresses) an address, range or CIDR pattern also excludes because
 	// they resolve to an address inside it (AssetExclusionValues); shared
@@ -199,6 +228,9 @@ type ExclusionPreview struct {
 	// ClosingWaits: as such a rule it would wait for somebody with access to
 	// all assets (checkClosingReach).
 	ClosingWaits bool
+	// HiddenAddress: it would wait only because of an asset on an address of
+	// the name that the caller does not see.
+	HiddenAddress bool
 	// Edge is set when the pattern is a shared front end (an address, or a
 	// range wholly inside, a provider's published shared range): the
 	// exclusion stays on those addresses and no name behind them is
@@ -270,16 +302,18 @@ func (s *Service) PreviewExclusions(ctx context.Context, tenantID string, items 
 	for k, it := range valid {
 		reach[k] = entryReach{kind: scopedom.ExclusionType(it.ExclusionType), pattern: it.Pattern, exclusion: true}
 	}
-	access, err := s.accessWithin(ctx, tid, ds, reach)
+	check := s.newReachCheck(tid, reach)
+	access, err := check.within(ctx, ds)
 	if err != nil {
-		return nil, err
+		return nil, readOnly(err)
 	}
 	for k, i := range at {
 		out[i].ClosingWaits = !out[i].ClosingNeedsFullAccess && access[k] != ChangeAll
+		out[i].HiddenAddress = out[i].ClosingWaits && check.onlyAddress[k]
 	}
 	matches, err := s.exclusionMatches.ExclusionMatches(ctx, tid, ds, valid)
 	if err != nil {
-		return nil, err
+		return nil, readOnly(err)
 	}
 	for k, i := range at {
 		if k < len(matches) {

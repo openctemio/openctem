@@ -137,7 +137,7 @@ sequenceDiagram
   S->>S: findingRepo.GetByID(tenant, id), checkEgress (aipolicy),<br/>refuseUnrequested (bug bounty needs a person)
   S->>DB: nothing changed since the last result: 200 with it, end
   S->>DB: join the finding's live run, or add a waiting row (429 past the limits)
-  S-->>H: 202 run id, place in line, WebSocket triage_pending, activity, audit
+  S-->>H: 202 run id, place in line, WebSocket ai.changed, activity, audit
   W->>W: llm.Reserve: a place at the model, else nothing is claimed
   W->>DB: Claim: the run whose turn it is, FOR UPDATE SKIP LOCKED
   W->>W: rights of everybody who asked; nobody left: requester_gone
@@ -371,6 +371,39 @@ claims a run, so nothing is claimed that cannot be sent.
 - **Upgrade**: rows that waited before the queue are taken up once. A task the
   older version left in the job queue only wakes the worker; the row decides.
 
+### What a finding's page is told
+
+The channel `triage:{finding}` carries one message, `{"type":"ai.changed","id":"<finding>"}`,
+when a run is queued, begins, ends, is taken back, goes back to the queue or is
+taken from a dead worker. It has no state, model or error: the page reads
+`GET /findings/{id}/ai-triage`, which checks the reader's rights at that moment.
+While a run is open the page also reads every 30 seconds.
+
+## What becomes of a question
+
+Spec: [ai-question-results.md](../specs/ai-question-results.md).
+
+- **Who reads an answer**: whoever may open the finding, with `findings:read`, as the
+  comment of a colleague. The client of a pentest campaign gets none of it
+  (`Enforcer.AssertAIAnswer`, in lists `aiAnswerVisibleCond`). What was sent and what it
+  cost needs `ai_triage:read`.
+- **Whose AI**: the person who asked first is responsible for the run. The answer
+  (`given_by`), the list and the audit entry name them. An AI is never an assignee.
+- **What it was made with**: just before each call the run keeps that person and their name
+  (`giver_id`, `giver_name`) and the settings of the question (`metadata.settings`). Cannot
+  be stored: nothing is sent. The name outlives the account and is replaced when the person
+  is erased ([ai-answer-settings.md](../specs/ai-answer-settings.md)).
+- **One state**: where a finding stands with the AI is decided in one piece of SQL
+  (`aiAnswerState`), for the finding, the list and the notice.
+- **One's own questions**: `GET /findings/ai-triage/requests`, the last 30 days, only
+  findings the person may open now.
+- **Looked**: `PUT /findings/{id}/ai-triage/look` keeps who looked first
+  (`ai_answer_looks`). It changes nothing on the finding.
+- **Notice**: who asked is told once in the bell when a run ends; more of them add to
+  the unread notice. It names no finding.
+- **Repeats**: "Ask again" on unchanged content at most 3 times a finding and day,
+  then 429 `AI_REPEAT_LIMIT`.
+
 ## Retries
 
 A run is tried up to three times. A try that only waited is none of them.
@@ -386,6 +419,27 @@ A run is tried up to three times. A try that only waited is none of them.
 - The recovery job (`AI_TRIAGE_RECOVERY_*`) fails runs that started and did not
   end within the stuck duration with `stuck_timeout`. A run that waits is not
   stuck; after 24 hours it ends with `waited_too_long`.
+
+## What the analysis is told
+
+Beside the finding's own fields, and within the data class ceiling, the prompt holds what the finding's page shows
+([rules](../specs/ai-reachability-facts.md), code `aibundle.Facts`). AI agents and the second question use the same list.
+
+- **Reachable from the internet**: reachable, not reachable or not known, with the reasons
+  (`vulnerability.InternetReachOf`). A scanner that said nothing is stored as `false`, so a stored `false` never means
+  "not reachable". Only an asset marked private or isolated, with nothing that says the opposite, gives that answer.
+- **Known to be exploited, used by ransomware, EPSS, the priority class, the criticality and exposure of the asset**, each only when it is
+  known. The reason of the priority can be written by people, so it stands in a fence and is masked; the second
+  question goes without it. The risk score of the asset is not sent.
+- **The recorded evidence**, read, cleaned, cut and masked like for the questions of AI checks: at most about 12 KB, some 3,000 tokens. When none
+  may be sent, the prompt says how many pieces are recorded and that the AI must not conclude that there are none. When the evidence cannot be read, the prompt says that there may be some.
+
+A severity below the finding's own is a person's decision when the vulnerability is known to be exploited or the finding can be
+reached from the internet. The result has a warning in words and `severity_needs_person` (`known_exploited`,
+`internet_reachable`). The analysis never writes a severity.
+
+`older_information` marks a completed answer that was asked before the prompt held these facts: its input does not begin with
+`factsVersion`. The page says so, and the next press asks again. Nothing asks again by itself.
 
 ## What the verdict changes
 
@@ -426,8 +480,9 @@ active member with `findings:write` and `ai_triage:trigger`, the finding in thei
 data scope, its pentest campaign open to them. If that no longer holds, or cannot
 be read, nothing is filed: the result stays a suggestion and the card says why
 (`not_filed`: `requester_rights`, `rights_not_checked`). A pentest finding never
-gets such a request (`pentest`): it is decided in its campaign. An automatic run
-has no person to check.
+gets such a request (`pentest`): it is decided in its campaign. A run of automatic
+triage has no person to check; one an automation asked for is checked for the person the
+automation acts as ([automation-ai-step.md](../specs/automation-ai-step.md)).
 
 What an administrator can turn off is read again at the same moment, because the
 model takes its time: AI of the organization, the module, the use case and its
@@ -572,6 +627,8 @@ Entra ID are not supported yet. Such a key can expire: runs then stop with
 - **JSON in a code fence** is read when the fence is the whole answer.
 - **Tokens not reported** are estimated from what was sent and received, so the
   monthly limit still holds.
+- **Cached tokens** are part of the input tokens in every format, also in the Claude format, where the provider
+  reports them beside the input ([ai-cached-tokens.md](../specs/ai-cached-tokens.md)).
 - **An answer counts only whole.** An error inside a 200, a finish reason we do not
   know and a body that breaks off are not answers.
 - **Certificate authority** (`ca_pem`, in both settings pages): PEM certificates
@@ -612,6 +669,10 @@ The connection test of both pages ([requirements](../specs/ai-model-list-and-win
   of several the person chooses. The name can always be typed; Azure has no list, because it would not hold the names of
   the deployments. The list is read like a question is sent: same address rules, sign-in and certificate authority, no
   redirect. Only names that could be saved are kept, at most 500.
+- can **read only the names** ([requirements](../specs/ai-model-field.md)): with `models_only` no question goes to a model,
+  so it costs nothing. The field "Model" of both forms does this once, when its list is opened, and again on request. It
+  is a test in every other way: permission, confirmation, address rules, stored key, limit of tries and audit event
+  (`models_only` in the row).
 - checks at an own address **whether a typical finding fits**, with a second question of about 3,000 tokens. Some
   servers cut a question that is too long without an error; the number of tokens they report shows it. `window` is
   `fits`, `too_small` or `not_checked` (the server reports no tokens, or did not answer in time). A real question also

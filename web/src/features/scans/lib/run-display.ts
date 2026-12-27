@@ -1,6 +1,7 @@
 import type { ScanRun } from '@/lib/api/scan-types'
 import type { ScanRunListFilters } from '@/lib/api/scan-workflow-types'
 import { formatScanDuration, scanSuccessRate } from './format'
+import { MIN_RUNS_FOR_RATE } from './run-history'
 import { enTranslate, type Translate } from './translate'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -67,20 +68,42 @@ export function runTriggeredByLabel(
   return UUID.test(run.triggered_by) ? t('scans.trigger.unknownUser') : run.triggered_by
 }
 
+function isRunCanceled(run: { status: string }): boolean {
+  return run.status === 'canceled' || run.status === 'cancelled'
+}
+
+/** The scan's run counters, as the API sends them. */
+export interface ScanRunCounters {
+  total_runs: number
+  successful_runs: number
+  failed_runs: number
+  partial_runs?: number
+  blocked_runs?: number
+}
+
+/** The counters of a scan, counted from its runs the way the API counts them. */
+function countRuns(runs: { status: string }[]): Required<ScanRunCounters> {
+  const n = (...statuses: string[]) => runs.filter((r) => statuses.includes(r.status)).length
+  return {
+    total_runs: runs.length,
+    successful_runs: n('completed'),
+    failed_runs: n('failed', 'timeout'),
+    partial_runs: n('partial'),
+    blocked_runs: n('blocked'),
+  }
+}
+
 /**
- * The run counts on a scan's page. The scan's counters are recomputed from
- * its runs by the API, so total_runs already includes the runs in progress
- * (and blocked runs); inProgress is how many of the latest runs are still
- * going. successRate is scanSuccessRate (null before any run settled), the
- * same number the scan list shows.
+ * The run counts of a scan. They always add up to the total. The scan's
+ * counters are recomputed from its runs by the API and do not name the runs in
+ * progress and the canceled ones: inProgress and canceled count those among
+ * the latest runs, and `other` is the remainder, older runs whose state this
+ * page has not seen. When every run of the scan is at hand, the runs
+ * themselves are counted. successRate is scanSuccessRate (null before any run
+ * settled), the same number the scan list shows.
  */
 export function scanRunCounts(
-  config: {
-    total_runs: number
-    successful_runs: number
-    failed_runs: number
-    partial_runs?: number
-  },
+  config: ScanRunCounters,
   recentRuns: { status: string }[]
 ): {
   total: number
@@ -88,17 +111,47 @@ export function scanRunCounts(
   successful: number
   partial: number
   failed: number
+  blocked: number
+  canceled: number
+  other: number
   successRate: number | null
 } {
-  const inProgress = recentRuns.filter(isRunInProgress).length
+  const all = recentRuns.length > 0 && recentRuns.length >= config.total_runs
+  const c = all ? countRuns(recentRuns) : config
+  const partial = c.partial_runs ?? 0
+  const blocked = c.blocked_runs ?? 0
+  const unnamed = Math.max(0, c.total_runs - c.successful_runs - c.failed_runs - partial - blocked)
+  const inProgress = Math.min(recentRuns.filter(isRunInProgress).length, unnamed)
+  const canceled = Math.min(recentRuns.filter(isRunCanceled).length, unnamed - inProgress)
   return {
-    total: config.total_runs,
+    total: c.total_runs,
     inProgress,
-    successful: config.successful_runs,
-    partial: config.partial_runs ?? 0,
-    failed: config.failed_runs,
-    successRate: scanSuccessRate(config),
+    successful: c.successful_runs,
+    partial,
+    failed: c.failed_runs,
+    blocked,
+    canceled,
+    other: unnamed - inProgress - canceled,
+    successRate: scanSuccessRate(c),
   }
+}
+
+/**
+ * The success rate in words, for the scan page and its side panel alike: the
+ * rate, or why there is none yet. "No runs" is said only of a scan that never
+ * ran.
+ */
+export function successRateStat(
+  counts: { total: number; successRate: number | null },
+  t: Translate = enTranslate
+): { value: string; caption?: string } {
+  if (counts.total === 0) return { value: t('scans.sheet.noRuns') }
+  if (counts.successRate === null)
+    return {
+      value: t('scanDetail.fact.rateNotYet'),
+      caption: t('scanDetail.fact.rateTooFew', undefined, { count: MIN_RUNS_FOR_RATE }),
+    }
+  return { value: `${counts.successRate}%`, caption: t('scanDetail.fact.rateNote') }
 }
 
 /** Task counts as the runs page reads them (GET /scan-runs). */
@@ -329,6 +382,7 @@ const RESULT_CODES = new Set([
   'server_error',
   'template_changed',
   'seen_after_check',
+  'network_path',
   'no_result',
   'error',
   'template_not_found',

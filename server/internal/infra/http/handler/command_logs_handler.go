@@ -35,6 +35,9 @@ type findingScope interface {
 	// AssertFindingCampaign: the caller is in the finding's pentest campaign,
 	// or it has none.
 	AssertFindingCampaign(ctx context.Context, tenantID, findingID shared.ID) error
+	// CampaignReader is the person whose campaigns limit a list; nil for an
+	// administrator.
+	CampaignReader(ctx context.Context) *shared.ID
 }
 
 // SetFindingScope makes the logs of a command about a finding readable only

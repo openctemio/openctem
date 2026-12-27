@@ -83,6 +83,10 @@ const MODAL_SIZE: Record<ModalSize, string> = {
     'top-0 h-dvh max-h-dvh rounded-none border-0 sm:top-0 sm:left-0 sm:h-dvh sm:max-h-dvh sm:w-screen sm:max-w-none sm:translate-x-0 sm:translate-y-0 sm:rounded-none sm:border-0',
 }
 
+/** The time and curve of a dialog and of its backdrop, which go together. */
+const MODAL_MOTION =
+  'ease-(--ease) animation-duration-(--dur) data-[state=closed]:animation-duration-(--dur-out) motion-reduce:animate-none!'
+
 /**
  * Phones: a bottom sheet, full width, lifted above the on-screen keyboard
  * (`--modal-kb`, see useKeyboardInset), never taller than the visible screen.
@@ -90,10 +94,11 @@ const MODAL_SIZE: Record<ModalSize, string> = {
  * reduced motion.
  */
 const modalSurfaceClassName = cn(
-  // transition-none: `duration-200` times the open/close animation only; the
-  // surface must follow the keyboard at once, not ease after it.
-  'bg-background fixed z-50 w-full shadow-lg outline-none transition-none duration-200',
-  'data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 motion-reduce:animate-none',
+  // transition-none: the surface must follow the keyboard at once, not ease
+  // after it.
+  'bg-background fixed z-50 w-full shadow-lg outline-none transition-none',
+  MODAL_MOTION,
+  'data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
   'right-0 bottom-[var(--modal-kb,0px)] left-0 max-h-[calc(100dvh-var(--modal-kb,0px)-max(1rem,env(safe-area-inset-top)))] rounded-t-2xl border-t',
   'data-[state=open]:slide-in-from-bottom data-[state=closed]:slide-out-to-bottom',
   'sm:top-[50%] sm:right-auto sm:bottom-auto sm:left-[50%] sm:max-h-[90dvh] sm:w-[calc(100%-2rem)] sm:translate-x-[-50%] sm:translate-y-[-50%] sm:rounded-lg sm:border',
@@ -395,6 +400,7 @@ function ModalForm({ className, ...props }: React.ComponentProps<'form'>) {
 
 export {
   FIRST_FIELD,
+  MODAL_MOTION,
   MODAL_SIZE,
   ModalBody,
   ModalForm,

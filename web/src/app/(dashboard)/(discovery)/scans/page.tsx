@@ -1,7 +1,8 @@
 'use client'
 
 import { EmptyCell } from '@/features/shared/components/empty-cell'
-import { ListCount, ListTitleRow } from '@/features/shared/components/list-title-row'
+import { PageLead } from '@/features/shared/components/page-lead'
+import { ListCount } from '@/features/shared/components/list-title-row'
 import { IntensityBadge } from '@/features/scans/components/intensity-badge'
 import * as React from 'react'
 import { useState, useMemo, useCallback, useEffect } from 'react'
@@ -156,16 +157,13 @@ type ConfigScheduleFilter = ScheduleType | 'all'
 export default function ScansPage() {
   return (
     <Main>
-      {/* PageStack owns every gap (research/244): an optional banner that
-          renders nothing leaves no gap, so the strip sits 20px under the tabs
-          on every Scans tab. */}
+      {/* PageStack owns every gap: the lead sits under the tabs and the search
+          row under it, at one height on every Scans tab. */}
       <PageStack>
         <ScansPageHeader>
           <ScanCreateActions />
         </ScansPageHeader>
         <ScansSectionTabs />
-        <ScanWindowsBanner />
-        <SensorOptInBanner />
         <ConfigurationsTab />
       </PageStack>
     </Main>
@@ -898,29 +896,13 @@ function ConfigurationsTab() {
 
   // Filters are single-valued in the API, so each section behaves like a radio
   // group: ticking an option replaces the previous one, unticking clears it.
-  // `withSelects`: the phone sheet also holds State and Origin (the toolbar's
-  // two selects), so every filter is in one place there; the Add filter
-  // popover holds only what the toolbar does not already show.
-  const facetPanel = (withSelects: boolean) => (
+  // `inSheet`: Clear all of the phone sheet also resets State and Origin, which the toolbar
+  // lends to the sheet's top (never drawn here as well: it would show twice).
+  const facetPanel = (inSheet: boolean) => (
     <FacetPanel
-      activeCount={withSelects ? activeFiltersCount : removableCount}
-      onClearAll={withSelects ? clearFilters : clearChipFilters}
+      activeCount={inSheet ? activeFiltersCount : removableCount}
+      onClearAll={inSheet ? clearFilters : clearChipFilters}
     >
-      {withSelects && (
-        <FacetSection
-          title={t('scans.filter.state', 'State')}
-          selectedCount={statusFilter !== 'all' ? 1 : 0}
-        >
-          {CONFIG_STATES.map((f) => (
-            <FacetOption
-              key={f.value}
-              label={t(f.labelKey)}
-              checked={statusFilter === f.value}
-              onCheckedChange={(on) => setStatusFilter(on ? f.value : 'all')}
-            />
-          ))}
-        </FacetSection>
-      )}
       <FacetSection
         title={t('scans.filter.type', 'Scan type')}
         selectedCount={typeFilter !== 'all' ? 1 : 0}
@@ -947,21 +929,6 @@ function ConfigurationsTab() {
           />
         ))}
       </FacetSection>
-      {withSelects && (
-        <FacetSection
-          title={t('scans.origin.title')}
-          selectedCount={originFilter !== 'all' ? 1 : 0}
-        >
-          {CONFIG_ORIGINS.map((f) => (
-            <FacetOption
-              key={f.value}
-              label={t(f.labelKey)}
-              checked={originFilter === f.value}
-              onCheckedChange={(on) => setOriginFilter(on ? f.value : 'all')}
-            />
-          ))}
-        </FacetSection>
-      )}
       <FacetSection
         title={t('scans.filter.oneOff', 'One-off scans')}
         selectedCount={showOneOff ? 1 : 0}
@@ -1119,28 +1086,11 @@ function ConfigurationsTab() {
 
   return (
     <>
-      {statsError && !stats ? (
-        // On a phone the counts follow the list, like the strip they replace.
-        <div className="max-md:order-last">
-          <ErrorState
-            title={t('scans.configs.statsErrorTitle', 'scan counts')}
-            error={statsError}
-            onRetry={() => void retryStats()}
-          />
-        </div>
-      ) : (
-        <MetricStrip
-          loading={isLoadingStats}
-          error={statsError && !stats ? statsError : undefined}
-          items={metrics}
-          listFirst
-        />
-      )}
-
-      <ListTitleRow
+      <PageLead
         title={t('scans.configs.viewAll', 'All scan configurations')}
         count={
           <ListCount
+            failed={configsError && !configsResponse && 'said-below'}
             total={configsResponse?.total ?? 0}
             loading={!configsResponse}
             label={t(
@@ -1150,6 +1100,7 @@ function ConfigurationsTab() {
             )}
           />
         }
+        help={t('scans.header.description')}
       />
 
       {noAccess ? (
@@ -1191,6 +1142,29 @@ function ConfigurationsTab() {
           // Refresh ends the toolbar: never an icon alone on the title row.
           toolbarEnd={refreshButton}
           toolbarBelow={chipsRow}
+          // Notices come with the rows, so the search row above never moves.
+          beforeRows={
+            <>
+              <ScanWindowsBanner />
+              <SensorOptInBanner />
+            </>
+          }
+          figures={
+            statsError && !stats ? (
+              <ErrorState
+                title={t('scans.configs.statsErrorTitle', 'scan counts')}
+                error={statsError}
+                onRetry={() => void retryStats()}
+              />
+            ) : (
+              <MetricStrip
+                loading={isLoadingStats}
+                error={statsError && !stats ? statsError : undefined}
+                items={metrics}
+                listFirst
+              />
+            )
+          }
           manualPagination
           rowCount={configsResponse?.total ?? 0}
           pagination={{ pageIndex: pageParam - 1, pageSize: perPage }}

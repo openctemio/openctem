@@ -40,7 +40,12 @@ import {
   useScopeSettingsApi,
 } from '../api/use-scope-api'
 import type { ApiScopeExclusion } from '../api/scope-api.types'
-import { blockedBy, changeBlocked } from '../lib/change-access'
+import {
+  blockedBy,
+  changeBlocked,
+  correctionBlocked,
+  exclusionWaitText,
+} from '../lib/change-access'
 import { scopeExclusionKindLabel } from '../lib/exclusion-kind'
 import { scopeErrorMessage, scopeErrorText, type Translate } from '../lib/scope-codes'
 import { coversText, expiryText } from '../lib/scope-entry'
@@ -54,6 +59,7 @@ import {
   TESTING_TONE,
   type PathExclusion,
 } from '../lib/path-exclusion'
+import { useCriticalConfirm } from './critical-closures'
 import { ExclusionTestingDialog } from './exclusion-testing-dialog'
 import {
   scopeKindIcon,
@@ -113,11 +119,9 @@ function exclusionStatusText(t: Translate, s: string): { label: string; hint: st
 
 const waitsForFullAccess = (x: ApiScopeExclusion) => x.status === 'pending' && !!x.needs_full_access
 
-const fullAccessHint = (t: Translate) =>
-  t(
-    'scope.exclusion.waitsFullAccess',
-    'Waits for approval by someone with access to all assets. Scans still reach it until then.'
-  )
+/** It waits for a reason worth a sentence of its own. */
+const saysWhyItWaits = (x: ApiScopeExclusion) =>
+  waitsForFullAccess(x) || (x.status === 'pending' && !!x.needs_confirm)
 
 /**
  * Statuses the Out of scope tab lists: every exclusion, pending and rejected
@@ -169,11 +173,16 @@ export function ScopeExclusionsTable({
   const [busy, setBusy] = useState(false)
   const [testing, setTesting] = useState<PathExclusion | null>(null)
 
+  const critical = useCriticalConfirm()
+
   const statusLabel = (s: string) => exclusionStatusText(t, s).label
+
+  const putInEffect = (x: ApiScopeExclusion) =>
+    critical.ask(x.pattern ?? '', (confirm) => setScopeExclusionActive(x.id ?? '', true, confirm))
 
   const act = async (fn: () => Promise<unknown>, done: string) => {
     try {
-      await fn()
+      if ((await fn()) === false) return // the person decided against it
       await invalidateScopeCache()
       toast.success(done)
     } catch (err) {
@@ -193,7 +202,10 @@ export function ScopeExclusionsTable({
       undoToast({
         t,
         message: t('scope.exclusion.toast.lifted', '{pattern} lifted.', { pattern }),
-        undo: () => setScopeExclusionActive(id, true),
+        undo: async () => {
+          if (!(await putInEffect(x)))
+            throw new Error(t('scope.exclusion.notPutBack', 'It was not put back in effect.'))
+        },
         undoneMessage: t('scope.exclusion.toast.excludedAgain', '{pattern} excluded again.', {
           pattern,
         }),
@@ -211,7 +223,6 @@ export function ScopeExclusionsTable({
   }
 
   const actionsFor = (x: ApiScopeExclusion): RowAction[] => {
-    const id = x.id ?? ''
     const blocked =
       changeBlocked(t, x) ??
       (waitsForFullAccess(x) && settings?.change_access !== 'all'
@@ -259,7 +270,7 @@ export function ScopeExclusionsTable({
         icon: Power,
         onClick: () =>
           void act(
-            () => setScopeExclusionActive(id, true),
+            () => putInEffect(x),
             t('scope.existing.done', '{pattern} updated', { pattern: x.pattern ?? '' })
           ),
         permission: Permission.ScopeWrite,
@@ -270,7 +281,7 @@ export function ScopeExclusionsTable({
         icon: Power,
         onClick: () =>
           void act(
-            () => setScopeExclusionActive(id, true),
+            () => putInEffect(x),
             t('scope.exclusion.toast.excludedAgain', '{pattern} excluded again.', {
               pattern: x.pattern ?? '',
             })
@@ -281,7 +292,7 @@ export function ScopeExclusionsTable({
     // In effect it is lifted, which keeps the record; removing deletes it.
     if (x.status !== 'active') {
       out.push(
-        blockedBy(changeBlocked(t, x), {
+        blockedBy(correctionBlocked(t, x), {
           label: t('scope.exclusion.act.remove', 'Remove from the list'),
           icon: Trash2,
           onClick: () => setRemoving(x),
@@ -384,16 +395,16 @@ export function ScopeExclusionsTable({
               tone={tone}
               label={statusLabel(x.status ?? 'inactive')}
               title={
-                waitsForFullAccess(x)
-                  ? fullAccessHint(t)
+                saysWhyItWaits(x)
+                  ? exclusionWaitText(t, x)
                   : exclusionStatusText(t, x.status ?? 'inactive').hint
               }
               detail={x.expires_at ? expiryText(x.expires_at, undefined, t) : undefined}
               state={x.status}
             />
-            {waitsForFullAccess(x) && (
+            {saysWhyItWaits(x) && (
               <p className="max-w-64 whitespace-normal text-xs text-muted-foreground">
-                {fullAccessHint(t)}
+                {exclusionWaitText(t, x)}
               </p>
             )}
             {isPathExclusion(x) && x.status === 'active' && (
@@ -495,7 +506,7 @@ export function ScopeExclusionsTable({
                     state={x.status}
                   />
                 }
-                summary={waitsForFullAccess(x) ? fullAccessHint(t) : x.reason || undefined}
+                summary={saysWhyItWaits(x) ? exclusionWaitText(t, x) : x.reason || undefined}
                 facts={[
                   path
                     ? t('scope.exclusion.webPath', 'Web path')
@@ -584,6 +595,7 @@ export function ScopeExclusionsTable({
           setRemoving(null)
         }}
       />
+      {critical.dialog}
     </>
   )
 }

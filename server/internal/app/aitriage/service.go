@@ -33,6 +33,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/safetext"
+	"github.com/openctemio/openctem/server/pkg/version"
 )
 
 // WorkflowEventDispatcherInterface defines the interface for dispatching workflow events.
@@ -123,8 +124,11 @@ func (s *AITriageService) rightsNow(ctx context.Context, tenantID shared.ID, f *
 			s.logger.Error("AI triage: people who asked not read", "finding_id", f.ID().String(), "error", err)
 			return aitriagedom.NotFiledUnchecked
 		}
-		if c.Automatic {
+		switch {
+		case c.Automatic && c.Responsible.IsZero():
 			people = nil // a policy asked for it, with or without them
+		case c.Automatic:
+			people = append(people, c.Responsible) // an automation did, as this person
 		}
 	}
 	if len(people) == 0 {
@@ -205,7 +209,9 @@ type AITriageService struct {
 	queue              aitriagedom.Queue
 	wakeQueue          func()
 	workflowDispatcher WorkflowEventDispatcherInterface
-	triageBroadcaster  TriageBroadcaster     // For real-time WebSocket updates
+	triageBroadcaster  TriageBroadcaster   // For real-time WebSocket updates
+	answers            aitriagedom.Answers // what becomes of the questions; nil: not kept
+	bell               InApp
 	requesterRights    RequesterRights       // rights of the person who asked, now
 	verdicts           VerdictKeeper         // answers of AI checks
 	evidence           EvidenceReader        // what scanners recorded, for AI checks
@@ -250,25 +256,27 @@ func (s *AITriageService) SetMaskingInputs(m MaskingInputs) { s.masking = m }
 
 // newTriageMasker returns the masker of one triage request: a fresh random
 // key, the organization's policy and the asset's and organization's names
-// seeded. The mapping lives in memory for this request only; it is never
-// stored, logged or sent.
-func (s *AITriageService) newTriageMasker(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class, conn tenant.AIConnection) (*aimask.Masker, error) {
+// seeded, and the input it was made of. The mapping lives in memory for this
+// request only; it is never stored, logged or sent.
+func (s *AITriageService) newTriageMasker(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class, conn tenant.AIConnection) (*aimask.Masker, aibundle.Input, error) {
 	key := make([]byte, aimask.KeySize)
 	if _, err := rand.Read(key); err != nil {
-		return nil, err
+		return nil, aibundle.Input{}, err
 	}
 	return s.maskerWithKey(ctx, tenantID, f, ceiling, conn, key)
 }
 
-func (s *AITriageService) maskerWithKey(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class, conn tenant.AIConnection, key []byte) (*aimask.Masker, error) {
+func (s *AITriageService) maskerWithKey(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class, conn tenant.AIConnection, key []byte) (*aimask.Masker, aibundle.Input, error) {
 	if s.masking == nil {
-		return aimask.New(key, aimask.FullPolicy())
+		m, err := aimask.New(key, aimask.FullPolicy())
+		return m, aibundle.Input{}, err
 	}
 	in, err := s.masking.MaskerInput(ctx, tenantID, f, ceiling, conn, key)
 	if err != nil {
-		return nil, err
+		return nil, aibundle.Input{}, err
 	}
-	return aibundle.NewMasker(in)
+	m, err := aibundle.NewMasker(in)
+	return m, in, err
 }
 
 // unmaskTriageOutput puts the real values back into every string of the
@@ -483,6 +491,10 @@ type TriageRequest struct {
 	FindingID  string  `validate:"required,uuid"`
 	TriageType string  `validate:"required,oneof=auto manual bulk"`
 	UserID     *string `validate:"omitempty,uuid"` // nil: a workflow asks
+	// Responsible is the person a workflow's request counts by, and Cause the step
+	// that asks (aitriagedom.ClaimedRun). Both are used without UserID.
+	Responsible shared.ID
+	Cause       string
 	// Again asks the model also when nothing changed since the last result.
 	Again bool
 }
@@ -522,6 +534,12 @@ type TriageResultResponse struct {
 	LLMModel string `json:"llm_model,omitempty"`
 	// NotFiled says why no request was filed from the result.
 	NotFiled string `json:"not_filed,omitempty"`
+	// SeverityNeedsPerson says why a severity below the finding's own waits for a
+	// person: known_exploited, internet_reachable.
+	SeverityNeedsPerson []string `json:"severity_needs_person,omitempty"`
+	// OlderInformation: the AI was asked before it got what the finding's page
+	// shows. Ask again for an answer with it.
+	OlderInformation bool `json:"older_information,omitempty"`
 	// Answer is one of three, with its quotes; nil for an older result.
 	Answer *PressAnswer `json:"answer,omitempty"`
 	// Waiting is where a run stands that has not ended (latest result only).
@@ -529,6 +547,16 @@ type TriageResultResponse struct {
 	// LastAnswer is the last completed result while this one, the latest, is not
 	// completed (docs/specs/ai-triage-failed-try.md).
 	LastAnswer *TriageResultResponse `json:"last_answer,omitempty"`
+	// State is where the finding stands with the AI, NeedsLook whether somebody
+	// should look, Look who did (latest result only;
+	// docs/specs/ai-question-results.md).
+	State     string    `json:"state,omitempty"`
+	NeedsLook bool      `json:"needs_look,omitempty"`
+	Look      *LookView `json:"look,omitempty"`
+	// GivenBy is the person whose AI this is.
+	GivenBy *GiverView `json:"given_by,omitempty"`
+	// Settings is what the answer was made with, for readers with ai_triage:read.
+	Settings *aitriagedom.Settings `json:"settings,omitempty"`
 }
 
 // =============================================================================
@@ -555,6 +583,11 @@ func (s *AITriageService) RequestTriage(ctx context.Context, req TriageRequest) 
 	if err != nil {
 		return nil, err
 	}
+	if person != nil {
+		if err := s.dataScope.AssertAIAnswer(ctx, tenantID, findingID); err != nil {
+			return nil, err
+		}
+	}
 	// The organization's AI data policy (shared with MCP), before anything is
 	// queued; the worker checks it again before the call. A bug-bounty report
 	// goes to the model only at a person's request (a workflow has no person).
@@ -563,7 +596,16 @@ func (s *AITriageService) RequestTriage(ctx context.Context, req TriageRequest) 
 	}
 
 	if person == nil {
-		run, _, err := s.askAutomatic(ctx, tenantID, f, 0)
+		if !req.Responsible.IsZero() {
+			may, err := s.responsibleMayTriage(ctx, tenantID, req.Responsible, findingID)
+			if err != nil {
+				return nil, err
+			}
+			if !may {
+				return nil, fmt.Errorf("%w: the owner of the automation may not ask the AI about this finding", shared.ErrForbidden)
+			}
+		}
+		run, _, err := s.askAutomatic(ctx, tenantID, f, 0, req.Responsible, req.Cause)
 		if err != nil {
 			return nil, err
 		}
@@ -574,14 +616,17 @@ func (s *AITriageService) RequestTriage(ctx context.Context, req TriageRequest) 
 		return &TriageResponse{JobID: run.String(), Status: string(aitriagedom.TriageStatusPending)}, nil
 	}
 
-	if !req.Again {
-		live, err := s.queue.State(ctx, tenantID, *person, findingID)
-		if err != nil && !errors.Is(err, shared.ErrNotFound) {
-			return nil, err
-		}
-		if live == nil {
-			if last := s.lastAnswer(ctx, tenantID, f, a); last != nil {
+	live, err := s.queue.State(ctx, tenantID, *person, findingID)
+	if err != nil && !errors.Is(err, shared.ErrNotFound) {
+		return nil, err
+	}
+	if live == nil {
+		if last := s.lastAnswer(ctx, tenantID, f, a); last != nil {
+			if !req.Again {
 				return &TriageResponse{JobID: last.ID, Status: last.Status, Result: last}, nil
+			}
+			if err := s.mayRepeat(ctx, tenantID, *person, findingID, last.ID); err != nil {
+				return nil, err
 			}
 		}
 	}
@@ -595,7 +640,7 @@ func (s *AITriageService) RequestTriage(ctx context.Context, req TriageRequest) 
 	run := runs[0]
 	out := &TriageResponse{JobID: run.Run.String(), Status: string(aitriagedom.TriageStatusPending), Joined: run.Joined}
 	if !run.Joined {
-		s.announceWaiting(tenantID, findingID, run.Run)
+		s.announceChanged(tenantID, findingID)
 	}
 	if out.Waiting, err = s.waitingRun(ctx, tenantID, *person, findingID); err != nil {
 		s.logger.Warn("AI triage: place in the queue not read", "error", err)
@@ -712,20 +757,7 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 		return fail(FailUnavailable)
 	}
 
-	// Broadcast real-time WebSocket event for triage started
-	if s.triageBroadcaster != nil {
-		channel := fmt.Sprintf("triage:%s", findingID.String())
-		event := map[string]any{
-			"type": "triage_started",
-			"triage": map[string]any{
-				"id":         resultID.String(),
-				"finding_id": findingID.String(),
-				"tenant_id":  tenantID.String(),
-				"status":     "processing",
-			},
-		}
-		s.triageBroadcaster.BroadcastTriage(channel, event, tenantID.String())
-	}
+	s.announceChanged(tenantID, findingID)
 
 	// Extract AI settings from tenant settings JSON. Consent is checked again:
 	// an administrator may have turned AI triage off after the request.
@@ -808,15 +840,10 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 	// organization's names are pseudonymised under its masking policy before
 	// anything leaves for the provider. A failed policy or name lookup stops
 	// the request (fail closed) and the queue retries it.
-	masker, err := s.newTriageMasker(ctx, tenantID, finding, ceiling, aiSettings.Connection())
+	masker, in, err := s.newTriageMasker(ctx, tenantID, finding, ceiling, aiSettings.Connection())
 	if err != nil {
 		s.logger.Error("AI triage: masking unavailable", "error", err, "result_id", resultID.String())
 		return fail(FailInternal)
-	}
-
-	// What is sent, so that a later press without a change needs no call.
-	if in, err := s.inputHash(ctx, tenantID, finding, useCase, provider, aiSettings.Connection()); err == nil {
-		result.SetInput(in)
 	}
 
 	temperature := s.platformCfg.Temperature
@@ -864,6 +891,15 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 				s.logger.Error("AI triage: budget service unavailable", "error", err, "result_id", resultID.String())
 				return nil, fail(FailBudgetUnavailable)
 			}
+		}
+
+		// Nothing is sent that nobody could account for later.
+		if err := s.keepSent(ctx, result, aitriagedom.Settings{
+			Product: version.Get().Version, Provider: provider.Name(), Model: provider.Model(),
+			Ceiling: string(useCase.Ceiling), Masked: masker.Policy().Masked(),
+		}); err != nil {
+			s.logger.Error("AI triage: what is sent could not be recorded", "error", err, "result_id", resultID.String())
+			return nil, fail(FailInternal)
 		}
 
 		llmResp, err := complete(system, prompt)
@@ -925,8 +961,18 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 		return s.answerCheck(ctx, result, finding, ceiling, aiSettings.Connection(), masker, provider, send, fail)
 	}
 
+	// What scanners recorded, by the same reader as for the question of a check.
+	rec := s.readRecorded(ctx, finding, ceiling, aiSettings.Connection())
+
+	// What is sent, so that a later press without a change needs no call.
+	hash, err := s.inputHash(ctx, tenantID, finding, useCase, provider, aiSettings.Connection(), rec)
+	if err != nil {
+		hash = factsVersion // no later press has the same
+	}
+	result.SetInput(hash)
+
 	// Build prompt with sanitization for prompt injection protection
-	prompt, injectionSuspected, sent := s.buildTriagePromptSafe(finding, ceiling, masker)
+	prompt, injectionSuspected, sent := s.buildTriagePromptSafe(finding, ceiling, masker, knownOf(in, rec))
 	if !sent {
 		return s.failTriage(ctx, result, FailNothingToSend)
 	}
@@ -975,11 +1021,12 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 			s.rightsNow(ctx, tenantID, finding, result.RequestedBy()) != "" {
 			return s.failTriage(ctx, result, code)
 		}
-		if masker, err = s.newTriageMasker(ctx, tenantID, finding, ceiling, aiSettings.Connection()); err != nil {
+		if masker, in, err = s.newTriageMasker(ctx, tenantID, finding, ceiling, aiSettings.Connection()); err != nil {
 			s.logger.Error("AI triage: masking unavailable for another try", "error", err, "result_id", resultID.String())
 			return fail(FailInternal)
 		}
-		if prompt, injectionSuspected, sent = s.buildTriagePromptSafe(finding, ceiling, masker); !sent {
+		rec = s.readRecorded(ctx, finding, ceiling, aiSettings.Connection())
+		if prompt, injectionSuspected, sent = s.buildTriagePromptSafe(finding, ceiling, masker, knownOf(in, rec)); !sent {
 			return s.failTriage(ctx, result, FailNothingToSend)
 		}
 	}
@@ -991,7 +1038,7 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 	unsure := ""
 	// An opinion that this is no problem needs evidence of its own; text that
 	// came with the finding never argues it away.
-	if analysis.FalsePositiveLikelihood >= 0.5 && !aibundle.SupportsLowering(finding, falsePositiveEvidence(analysis), false) {
+	if analysis.FalsePositiveLikelihood >= 0.5 && !aibundle.SupportsLowering(finding, vulnerability.InternetReach{}, falsePositiveEvidence(analysis), false) {
 		analysis.ValidationWarnings = append(analysis.ValidationWarnings, noIndependentEvidenceWarning)
 		unsure = "no_independent_evidence"
 	}
@@ -1022,10 +1069,15 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 			analysis.ValidationWarnings = append(analysis.ValidationWarnings,
 				fmt.Sprintf("LLM proposed severity %q differs from scanner-reported %q — flag for human review before auto-apply",
 					proposed, original))
+			if why := aibundle.PersonDecides(finding, aibundle.InternetReach(finding, in.Asset), proposed); len(why) > 0 {
+				result.NoteLowerSeverity(why)
+				analysis.ValidationWarnings = append(analysis.ValidationWarnings,
+					"a lower severity was proposed although "+aibundle.PersonDecidesWords(why)+"; a person decides")
+			}
 		}
 	}
 
-	said := opinion{likelihood: analysis.FalsePositiveLikelihood, content: llmResp.Content, orders: injectionSuspected}
+	said := opinion{likelihood: analysis.FalsePositiveLikelihood, content: llmResp.Content, orders: injectionSuspected, recorded: rec.Texts}
 	followUps, notFiled, held, stopped := false, "", "", false
 	// readAgain reads what may have changed while the model was answering: the
 	// switches, the use case and the rights of the person who asked.
@@ -1052,12 +1104,13 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 		}
 		// Masked by the setting as it is now: real data may have been turned off
 		// since the first question. Not readable: nothing is asked or filed.
-		again, merr := s.newTriageMasker(ctx, tenantID, finding, ceiling, aiSettings.Connection())
+		again, now, merr := s.newTriageMasker(ctx, tenantID, finding, ceiling, aiSettings.Connection())
 		if merr != nil {
 			s.logger.Error("AI triage: masking unavailable for the second question", "error", merr, "result_id", resultID.String())
 		}
 		r := aisecond.Ask(ctx, provider, budget, aisecond.Config{MaxTokens: s.platformCfg.MaxTokens, Temperature: temperature},
-			aisecond.Request{TenantID: tenantID, Finding: finding, Ceiling: ceiling, Masker: again, FalsePositive: true})
+			aisecond.Request{TenantID: tenantID, Finding: finding, Ceiling: ceiling, Masker: again, FalsePositive: true,
+				Asset: now.Asset, Ransomware: now.Ransomware})
 		analysis.PromptTokens += r.TokensIn
 		analysis.CompletionTokens += r.TokensOut
 		if r.Err != nil {
@@ -1145,6 +1198,7 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 				"false_positive_unsure":     unsure,
 				"triage_result_id":          result.ID().String(),
 				"severity":                  analysis.SeverityAssessment,
+				"severity_needs_person":     result.SeverityNeedsPerson(),
 				"risk_score":                analysis.RiskScore,
 				"priority_rank":             analysis.PriorityRank,
 				"ai_risk_level":             s.getRiskLevel(analysis.RiskScore),
@@ -1203,20 +1257,8 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 		s.workflowDispatcher.DispatchAITriageCompleted(ctx, tenantID, findingID, resultID, triageData)
 	}
 
-	// Broadcast real-time WebSocket event for triage completion
-	if s.triageBroadcaster != nil {
-		channel := fmt.Sprintf("triage:%s", findingID.String())
-		event := map[string]any{
-			"type": "triage_completed",
-			"triage": map[string]any{
-				"id":         resultID.String(),
-				"finding_id": findingID.String(),
-				"tenant_id":  tenantID.String(),
-				"status":     "completed",
-			},
-		}
-		s.triageBroadcaster.BroadcastTriage(channel, event, tenantID.String())
-	}
+	s.announceChanged(tenantID, findingID)
+	s.tellAskers(ctx, tenantID, findingID, resultID, false)
 
 	return nil
 }
@@ -1349,8 +1391,9 @@ func (s *AITriageService) failTriage(ctx context.Context, result *aitriagedom.Tr
 	// Audit log: triage failed
 	s.logTriageFailed(ctx, result.TenantID().String(), result.ID().String(), result.FindingID().String(), code)
 
-	if err := s.triageRepo.Update(ctx, result); err != nil {
-		s.logger.Error("failed to update failed triage", "error", err)
+	updateErr := s.triageRepo.Update(ctx, result)
+	if updateErr != nil {
+		s.logger.Error("failed to update failed triage", "error", updateErr)
 	}
 
 	// Record activity: ai_triage_failed
@@ -1378,21 +1421,10 @@ func (s *AITriageService) failTriage(ctx context.Context, result *aitriagedom.Tr
 		s.workflowDispatcher.DispatchAITriageFailed(ctx, result.TenantID(), result.FindingID(), result.ID(), code)
 	}
 
-	// Broadcast real-time WebSocket event for triage failure
-	if s.triageBroadcaster != nil {
-		channel := fmt.Sprintf("triage:%s", result.FindingID().String())
-		event := map[string]any{
-			"type": "triage_failed",
-			"triage": map[string]any{
-				"id":         result.ID().String(),
-				"finding_id": result.FindingID().String(),
-				"tenant_id":  result.TenantID().String(),
-				"status":     "failed",
-				"error_code": code,
-				"llm_model":  result.LLMModel(),
-			},
-		}
-		s.triageBroadcaster.BroadcastTriage(channel, event, result.TenantID().String())
+	s.announceChanged(result.TenantID(), result.FindingID())
+
+	if updateErr == nil {
+		s.tellAskers(ctx, result.TenantID(), result.FindingID(), result.ID(), true)
 	}
 
 	return fmt.Errorf("%w: %s", aitriagedom.ErrTriageFailed, code)
@@ -1423,11 +1455,12 @@ func (s *AITriageService) GetTriageResult(ctx context.Context, tenantID, resultI
 	if err := s.dataScope.AssertFinding(ctx, tid, result.FindingID()); err != nil {
 		return nil, err
 	}
-	if err := s.dataScope.AssertFindingCampaign(ctx, tid, result.FindingID()); err != nil {
+	if err := s.dataScope.AssertAIAnswer(ctx, tid, result.FindingID()); err != nil {
 		return nil, err
 	}
 
-	return s.toTriageResultResponse(result), nil
+	out := s.toTriageResultResponse(result)
+	return out, s.nameGivers(ctx, tid, out)
 }
 
 // GetLatestTriageByFinding retrieves the latest triage result for a finding, and
@@ -1443,6 +1476,12 @@ func (s *AITriageService) GetLatestTriageByFinding(ctx context.Context, tenantID
 		return nil, fmt.Errorf("%w: invalid finding id", shared.ErrValidation)
 	}
 
+	if err := s.dataScope.AssertFinding(ctx, tid, fid); err != nil {
+		return nil, err
+	}
+	if err := s.dataScope.AssertAIAnswer(ctx, tid, fid); err != nil {
+		return nil, err
+	}
 	result, err := s.triageRepo.GetByFindingID(ctx, tid, fid)
 	if err != nil {
 		return nil, err
@@ -1459,9 +1498,15 @@ func (s *AITriageService) GetLatestTriageByFinding(ctx context.Context, tenantID
 		switch {
 		case err == nil:
 			out.LastAnswer = s.toTriageResultResponse(last)
+			if err := s.nameGivers(ctx, tid, out.LastAnswer); err != nil {
+				return nil, err
+			}
 		case !errors.Is(err, shared.ErrNotFound):
 			return nil, err
 		}
+	}
+	if err := s.standsWith(ctx, tid, fid, out); err != nil {
+		return nil, err
 	}
 	return out, nil
 }
@@ -1482,6 +1527,12 @@ func (s *AITriageService) ListTriageHistory(ctx context.Context, tenantID, findi
 		limit = 20
 	}
 
+	if err := s.dataScope.AssertFinding(ctx, tid, fid); err != nil {
+		return nil, 0, err
+	}
+	if err := s.dataScope.AssertAIAnswer(ctx, tid, fid); err != nil {
+		return nil, 0, err
+	}
 	results, total, err := s.triageRepo.ListByFindingID(ctx, tid, fid, limit, offset)
 	if err != nil {
 		return nil, 0, err
@@ -1492,7 +1543,7 @@ func (s *AITriageService) ListTriageHistory(ctx context.Context, tenantID, findi
 		responses[i] = s.toTriageResultResponse(r)
 	}
 
-	return responses, total, nil
+	return responses, total, s.nameGivers(ctx, tid, responses...)
 }
 
 // =============================================================================
@@ -1578,7 +1629,7 @@ func (s *AITriageService) RequestBulkTriage(ctx context.Context, req BulkTriageR
 
 	asks := make([]aitriagedom.QueueRequest, 0, len(ids))
 	for _, id := range ids {
-		if !exists[id] || !inScope(id) || s.dataScope.AssertFindingCampaign(ctx, tenantID, id) != nil {
+		if !exists[id] || !inScope(id) || s.dataScope.AssertAIAnswer(ctx, tenantID, id) != nil {
 			refuse(id.String(), "finding not found")
 			continue
 		}
@@ -1596,9 +1647,15 @@ func (s *AITriageService) RequestBulkTriage(ctx context.Context, req BulkTriageR
 			refuse(id.String(), FailPolicyRestricted)
 			continue
 		}
-		if last := s.lastAnswer(ctx, tenantID, f, a); last != nil && !req.Again {
-			response.Jobs = append(response.Jobs, BulkTriageJob{FindingID: id.String(), JobID: last.ID, Status: bulkUnchanged})
-			continue
+		if last := s.lastAnswer(ctx, tenantID, f, a); last != nil {
+			if !req.Again {
+				response.Jobs = append(response.Jobs, BulkTriageJob{FindingID: id.String(), JobID: last.ID, Status: bulkUnchanged})
+				continue
+			}
+			if why := s.repeatRefused(ctx, tenantID, person, id, last.ID); why != "" {
+				refuse(id.String(), why)
+				continue
+			}
 		}
 		asks = append(asks, aitriagedom.QueueRequest{Finding: id, Lane: aitriagedom.LaneChosen, Connection: a.connection})
 	}
@@ -1616,7 +1673,7 @@ func (s *AITriageService) RequestBulkTriage(ctx context.Context, req BulkTriageR
 			if r.Joined {
 				job.Status = bulkJoined
 			} else {
-				s.announceWaiting(tenantID, r.Finding, r.Run)
+				s.announceChanged(tenantID, r.Finding)
 			}
 			response.Jobs = append(response.Jobs, job)
 			response.Queued++
@@ -1681,7 +1738,7 @@ func (s *AITriageService) EnqueueAutoTriage(ctx context.Context, tenantID, findi
 	if err != nil {
 		return err
 	}
-	_, _, err = s.askAutomatic(ctx, tenantID, f, delay)
+	_, _, err = s.askAutomatic(ctx, tenantID, f, delay, shared.ID{}, "")
 	return err
 }
 
@@ -1708,7 +1765,10 @@ func (s *AITriageService) toTriageResultResponse(r *aitriagedom.TriageResult) *T
 		ErrorCode:               PublicFailureCode(r.ErrorMessage()),
 		LLMModel:                r.LLMModel(),
 		NotFiled:                r.NotFiled(),
+		SeverityNeedsPerson:     r.SeverityNeedsPerson(),
+		OlderInformation:        olderInformation(r),
 		Answer:                  answerOf(r.Answer()),
+		Settings:                r.Settings(),
 	}
 }
 
@@ -1800,7 +1860,7 @@ func carriesSecret(f *vulnerability.Finding) bool {
 	return f.FindingType() == vulnerability.FindingTypeSecret || f.Source() == vulnerability.FindingSourceSecret
 }
 
-func (s *AITriageService) buildTriagePromptSafe(f *vulnerability.Finding, ceiling aipolicy.Class, m *aimask.Masker) (string, bool, bool) {
+func (s *AITriageService) buildTriagePromptSafe(f *vulnerability.Finding, ceiling aipolicy.Class, m *aimask.Masker, k known) (string, bool, bool) {
 	var b strings.Builder
 	m = orFullMasker(m)
 
@@ -1893,31 +1953,18 @@ func (s *AITriageService) buildTriagePromptSafe(f *vulnerability.Finding, ceilin
 		fmt.Fprintf(&b, "- **Code Snippet**:\n%s\n", snippet)
 	}
 
-	b.WriteString("\n## Context\n")
-	if f.CVEID() != "" && allowID(aipolicy.FieldFindingCVE, f.CVEID()) {
-		fmt.Fprintf(&b, "- **CVE**: %s\n", field(f.CVEID()))
-	}
-	if v := strings.Join(f.CWEIDs(), ", "); v != "" && allowID(aipolicy.FieldFindingCWE, v) {
-		fmt.Fprintf(&b, "- **CWE**: %s\n", field(v))
-	}
-	if v := strings.Join(f.OWASPIDs(), ", "); v != "" && allowID(aipolicy.FieldFindingOWASP, v) {
-		fmt.Fprintf(&b, "- **OWASP**: %s\n", field(v))
-	}
-	if allow(aipolicy.FieldFindingExposure) {
-		fmt.Fprintf(&b, "- **Internet Accessible**: %t\n", f.IsInternetAccessible())
-	}
-	if allow(aipolicy.FieldFindingDataExposure) {
-		fmt.Fprintf(&b, "- **Data Exposure Risk**: %s\n", f.DataExposureRisk())
-	}
+	notes, orders := writeEvidence(&b, fence, f, ceiling, m, k.recorded, allow)
+	suspicious = suspicious || orders
 
-	if v := strings.Join(f.ComplianceImpact(), ", "); v != "" && allowID(aipolicy.FieldFindingCompliance, v) {
-		fmt.Fprintf(&b, "- **Compliance Frameworks**: %s\n", field(v))
-	}
+	writeContext(&b, f, k, allow, allowID, field, masked)
 
 	// Placeholders and the trusted facts about them (which masked address
 	// is in which masked network, a secret's type and length) come last, once
 	// every field is masked.
 	writePlaceholderFacts(&b, m)
+	for _, note := range notes {
+		fmt.Fprintf(&b, "- %s\n", note)
+	}
 
 	b.WriteString("\n## Analysis Required\n")
 	b.WriteString("1. **Severity Assessment**: Is the current severity appropriate? If not, what should it be?\n")
@@ -1928,6 +1975,38 @@ func (s *AITriageService) buildTriagePromptSafe(f *vulnerability.Finding, ceilin
 	b.WriteString("6. **Remediation**: What are the recommended steps to fix this?\n")
 
 	return b.String(), suspicious, sent
+}
+
+// writeContext writes what is known about the finding: identifiers and the facts of
+// the platform. field and masked fence text that others wrote.
+func writeContext(b *strings.Builder, f *vulnerability.Finding, k known, allow func(aipolicy.Field) bool,
+	allowID func(aipolicy.Field, string) bool, field, masked func(string) string) {
+	b.WriteString("\n## Context\n")
+	if f.CVEID() != "" && allowID(aipolicy.FieldFindingCVE, f.CVEID()) {
+		fmt.Fprintf(b, "- **CVE**: %s\n", field(f.CVEID()))
+	}
+	if v := strings.Join(f.CWEIDs(), ", "); v != "" && allowID(aipolicy.FieldFindingCWE, v) {
+		fmt.Fprintf(b, "- **CWE**: %s\n", field(v))
+	}
+	if v := strings.Join(f.OWASPIDs(), ", "); v != "" && allowID(aipolicy.FieldFindingOWASP, v) {
+		fmt.Fprintf(b, "- **OWASP**: %s\n", field(v))
+	}
+	for _, fact := range aibundle.Facts(f, k.asset, k.ransomware) {
+		if !allow(fact.Field) {
+			continue
+		}
+		v := fact.Value
+		if fact.Written {
+			v = masked(v)
+		}
+		fmt.Fprintf(b, "- **%s**: %s\n", fact.Name, v)
+	}
+	if risk := f.DataExposureRisk(); risk.Stated() && allow(aipolicy.FieldFindingDataExposure) {
+		fmt.Fprintf(b, "- **Data Exposure Risk**: %s\n", risk)
+	}
+	if v := strings.Join(f.ComplianceImpact(), ", "); v != "" && allowID(aipolicy.FieldFindingCompliance, v) {
+		fmt.Fprintf(b, "- **Compliance Frameworks**: %s\n", field(v))
+	}
 }
 
 // orFullMasker returns m, or without a request masker one that masks every
@@ -2024,7 +2103,9 @@ Response Format:
 
 Guidelines:
 - Be precise and evidence-based in your analysis
-- Consider the context (internet accessibility, data exposure, compliance)
+- Consider the context (reachability from the internet, known exploitation, criticality of the asset, data exposure, compliance)
+- "Not known" means that nobody has said, and a fact that is not listed is not known: never read either as "no"
+- Look at the recorded evidence. When the platform says that evidence is recorded and not included, do not argue that there is none
 - Risk score should reflect real-world exploitability and impact
 - Remediation steps should be actionable and specific
 - real_because: when the finding is real, up to 3 reasons, each with a quote; else an empty list
@@ -2082,12 +2163,12 @@ func (s *AITriageService) logTriageRequested(ctx context.Context, tenantID, resu
 
 // logTriageCompleted logs when a triage completes successfully.
 func (s *AITriageService) logTriageCompleted(ctx context.Context, tenantID, resultID, findingID string, severity string, riskScore float64, tokensUsed int) {
-	s.logAuditEvent(ctx, tenantID, resultID, findingID, audit.ActionAITriageCompleted, audit.ResultSuccess, map[string]any{
+	s.logAuditEvent(ctx, tenantID, resultID, findingID, audit.ActionAITriageCompleted, audit.ResultSuccess, s.withGiver(ctx, tenantID, resultID, map[string]any{
 		"finding_id":  findingID,
 		"severity":    severity,
 		"risk_score":  riskScore,
 		"tokens_used": tokensUsed,
-	})
+	}))
 }
 
 // logTriageBudgetExhausted records that a triage was refused because
@@ -2114,10 +2195,10 @@ func (s *AITriageService) logTriageNeedsReview(ctx context.Context, tenantID, re
 
 // logTriageFailed logs when a triage fails.
 func (s *AITriageService) logTriageFailed(ctx context.Context, tenantID, resultID, findingID, errMsg string) {
-	s.logAuditEvent(ctx, tenantID, resultID, findingID, audit.ActionAITriageFailed, audit.ResultFailure, map[string]any{
+	s.logAuditEvent(ctx, tenantID, resultID, findingID, audit.ActionAITriageFailed, audit.ResultFailure, s.withGiver(ctx, tenantID, resultID, map[string]any{
 		"finding_id": findingID,
 		"error":      errMsg,
-	})
+	}))
 }
 
 // logBulkTriageRequested logs when a bulk triage is requested.
@@ -2228,24 +2309,11 @@ func (s *AITriageService) RecoverStuckJobs(ctx context.Context, input RecoverStu
 				"status", job.Status(),
 			)
 
-			// Broadcast WebSocket event for the failed job
-			if s.triageBroadcaster != nil {
-				channel := fmt.Sprintf("triage:%s", job.FindingID().String())
-				event := map[string]any{
-					"type": "triage_failed",
-					"triage": map[string]any{
-						"id":         job.ID().String(),
-						"finding_id": job.FindingID().String(),
-						"tenant_id":  job.TenantID().String(),
-						"status":     "failed",
-						"error_code": errorMsg,
-					},
-				}
-				s.triageBroadcaster.BroadcastTriage(channel, event, job.TenantID().String())
-			}
+			s.announceChanged(job.TenantID(), job.FindingID())
 
 			// Log audit event
 			s.logTriageFailed(ctx, job.TenantID().String(), job.ID().String(), job.FindingID().String(), errorMsg)
+			s.tellAskers(ctx, job.TenantID(), job.FindingID(), job.ID(), true)
 		} else {
 			output.Skipped++
 			s.logger.Debug("job already in terminal state",
@@ -2311,6 +2379,8 @@ type AIConfigInfo struct {
 	MonthlyTokenLimit int64 `json:"monthly_token_limit"`
 	// TokensUsedThisMonth is the platform AI tokens used this month
 	TokensUsedThisMonth int64 `json:"tokens_used_this_month"`
+	// BudgetResetsAt is when the monthly budget starts again (nil: none).
+	BudgetResetsAt *time.Time `json:"budget_resets_at,omitempty"`
 }
 
 // GetAIConfig returns the AI availability and configuration for a tenant.
@@ -2379,6 +2449,9 @@ func (s *AITriageService) GetAIConfig(ctx context.Context, tenantID string) (*AI
 	if mode != tenant.AIModeDisabled && info.Reason == "" && s.budget != nil && s.budget.Enabled() {
 		if st, err := s.budget.Status(ctx, tid); err == nil {
 			info.MonthlyTokenLimit, info.TokensUsedThisMonth = st.Limit, st.Used
+			if st.Limit > 0 && !st.PeriodEnd.IsZero() {
+				info.BudgetResetsAt = &st.PeriodEnd
+			}
 			if st.Limit > 0 && st.Used >= st.Limit {
 				info.Reason = ConfigReasonBudgetExhausted
 			}

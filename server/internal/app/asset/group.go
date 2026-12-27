@@ -28,6 +28,8 @@ type AssetGroupService struct {
 
 	// Layer 2 data scope for group contents (nil = unrestricted).
 	dataScope *datascope.Enforcer
+	// scans counts members never scanned (nil: not reported).
+	scans NeverScannedReader
 
 	// Smart groups (group_rule.go); all nil in a service without rules.
 	ruleStore   assetgroupdom.RuleStore
@@ -186,7 +188,7 @@ func (s *AssetGroupService) CreateAssetGroup(ctx context.Context, input CreateAs
 			s.logger.Error("failed to recalculate counts", "group_id", group.ID(), "error", err)
 		}
 		// Refresh group from database
-		if refreshed, err := s.repo.GetByTenantAndID(ctx, tenantID, group.ID()); err == nil && refreshed != nil {
+		if refreshed, err := s.repo.GetByTenantAndID(s.asViewer(ctx), tenantID, group.ID()); err == nil && refreshed != nil {
 			group = refreshed
 		}
 	}
@@ -199,7 +201,7 @@ func (s *AssetGroupService) CreateAssetGroup(ctx context.Context, input CreateAs
 			}
 			return nil, err
 		}
-		if refreshed, err := s.repo.GetByTenantAndID(ctx, tenantID, group.ID()); err == nil && refreshed != nil {
+		if refreshed, err := s.repo.GetByTenantAndID(s.asViewer(ctx), tenantID, group.ID()); err == nil && refreshed != nil {
 			group = refreshed
 		}
 	}
@@ -231,7 +233,7 @@ func (s *AssetGroupService) GetAssetGroup(ctx context.Context, tenantIDStr strin
 	if err != nil {
 		return nil, fmt.Errorf("%w: invalid tenant id format", shared.ErrValidation)
 	}
-	group, err := s.repo.GetByTenantAndID(ctx, tenantID, id)
+	group, err := s.repo.GetByTenantAndID(s.asViewer(ctx), tenantID, id)
 	if err != nil {
 		return nil, err
 	}
@@ -253,6 +255,15 @@ func (s *AssetGroupService) readerView(ctx context.Context, tenantID shared.ID, 
 	return s.viewAs(ctx, tenantID, group, scope)
 }
 
+// asViewer records on ctx whose campaigns the finding counts of a group
+// follow: pentest findings count only for the members of their campaign.
+func (s *AssetGroupService) asViewer(ctx context.Context) context.Context {
+	if s.dataScope == nil {
+		return ctx
+	}
+	return s.dataScope.WithFindingViewer(ctx)
+}
+
 // viewAs is readerView for a resolved scope.
 func (s *AssetGroupService) viewAs(ctx context.Context, tenantID shared.ID, group *assetgroupdom.AssetGroup, scope *shared.DataScope) (*assetgroupdom.AssetGroup, error) {
 	if scope == nil {
@@ -261,7 +272,7 @@ func (s *AssetGroupService) viewAs(ctx context.Context, tenantID shared.ID, grou
 	filter := assetgroupdom.NewFilter().WithTenantID(tenantID.String())
 	filter.IDs = []shared.ID{group.ID()}
 	filter.DataScope = scope
-	res, err := s.repo.List(ctx, filter, assetgroupdom.NewListOptions(), pagination.New(1, 1))
+	res, err := s.repo.List(s.asViewer(ctx), filter, assetgroupdom.NewListOptions(), pagination.New(1, 1))
 	if err != nil {
 		return nil, err
 	}
@@ -284,7 +295,7 @@ func (s *AssetGroupService) visibleGroup(ctx context.Context, tenantIDStr string
 	if err != nil {
 		return nil, fmt.Errorf("%w: invalid tenant ID", shared.ErrValidation)
 	}
-	group, err := s.repo.GetByTenantAndID(ctx, tenantID, groupID)
+	group, err := s.repo.GetByTenantAndID(s.asViewer(ctx), tenantID, groupID)
 	if err != nil {
 		return nil, err
 	}
@@ -313,7 +324,7 @@ func (s *AssetGroupService) RequireReadable(ctx context.Context, tenantID string
 // answers shared.ErrNotFound, as a read does. It also reports whether the
 // caller is restricted, so an update keeps the owner email they cannot see.
 func (s *AssetGroupService) writableGroup(ctx context.Context, tenantID, groupID shared.ID) (*assetgroupdom.AssetGroup, bool, error) {
-	group, err := s.repo.GetByTenantAndID(ctx, tenantID, groupID)
+	group, err := s.repo.GetByTenantAndID(s.asViewer(ctx), tenantID, groupID)
 	if err != nil {
 		return nil, false, err
 	}
@@ -550,7 +561,7 @@ func (s *AssetGroupService) ListAssetGroups(ctx context.Context, input ListAsset
 		filter.DataScope = scope
 	}
 
-	result, err := s.repo.List(ctx, filter, opts, page)
+	result, err := s.repo.List(s.asViewer(ctx), filter, opts, page)
 	if err != nil {
 		return nil, err
 	}
@@ -578,7 +589,7 @@ func (s *AssetGroupService) GetAssetGroupStats(ctx context.Context, tenantID str
 	if err != nil {
 		return nil, fmt.Errorf("resolve data scope: %w", err)
 	}
-	return s.repo.GetStats(ctx, tid, scope)
+	return s.repo.GetStats(s.asViewer(ctx), tid, scope)
 }
 
 // errAssetsNotFound is the one answer for any member id the caller may not
@@ -781,9 +792,7 @@ func (s *AssetGroupService) GetGroupAssets(ctx context.Context, tenantID string,
 	if err != nil {
 		return pagination.Result[*assetgroupdom.GroupAsset]{}, err
 	}
-	if s.dataScope != nil {
-		ctx = s.dataScope.WithFindingViewer(ctx)
-	}
+	ctx = s.asViewer(ctx)
 	page := pagination.New(pageNum, perPage)
 	return s.repo.GetGroupAssets(ctx, groupID, page, scope)
 }
@@ -795,9 +804,7 @@ func (s *AssetGroupService) GetGroupFindings(ctx context.Context, tenantID strin
 	if err != nil {
 		return pagination.Result[*assetgroupdom.GroupFinding]{}, err
 	}
-	if s.dataScope != nil {
-		ctx = s.dataScope.WithFindingViewer(ctx)
-	}
+	ctx = s.asViewer(ctx)
 	page := pagination.New(pageNum, perPage)
 	return s.repo.GetGroupFindings(ctx, groupID, page, scope)
 }
