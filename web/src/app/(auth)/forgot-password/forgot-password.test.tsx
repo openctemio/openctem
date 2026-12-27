@@ -1,5 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { renderTypedEarly, typeInto } from '@/test/typed-early'
 import { toast } from 'sonner'
 
 import { useEmailUnavailable } from '@/features/auth/api/use-auth-providers'
@@ -49,5 +51,47 @@ describe('forgot password', () => {
     fireEvent.click(screen.getByRole('button', { name: /send reset link/i }))
     expect(await screen.findByRole('alert')).toHaveTextContent(/something went wrong/i)
     expect(vi.mocked(toast.error)).not.toHaveBeenCalled()
+  })
+
+  it.each(['Enter', 'the button'])('keeps the place after a refusal, sent with %s', async (how) => {
+    vi.mocked(useEmailUnavailable).mockReturnValue(false)
+    vi.mocked(forgotPasswordAction).mockReset()
+    let answer: (r: unknown) => void = () => {}
+    vi.mocked(forgotPasswordAction).mockReturnValue(
+      new Promise((resolve) => (answer = resolve as (r: unknown) => void)) as ReturnType<
+        typeof forgotPasswordAction
+      >
+    )
+    const user = userEvent.setup()
+    render(<ForgotPasswordPage />)
+    const field = screen.getByLabelText(/email/i)
+    const button = screen.getByRole('button', { name: /send reset link/i })
+    await user.type(field, 'a@example.com')
+    if (how === 'Enter') await user.keyboard('{Enter}{Enter}{Enter}')
+    else await user.click(button)
+    await waitFor(() => expect(forgotPasswordAction).toHaveBeenCalled())
+    expect(field).toBeEnabled()
+    expect(field).toHaveAttribute('readonly')
+    answer({ success: false, error: 'refused' })
+    await screen.findByRole('alert')
+    expect(how === 'Enter' ? field : button).toHaveFocus()
+    if (how === 'Enter') {
+      await user.keyboard('.vn')
+      expect(field).toHaveValue('a@example.com.vn')
+    }
+    expect(forgotPasswordAction).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps and sends what was typed before the page was live', async () => {
+    vi.mocked(useEmailUnavailable).mockReturnValue(false)
+    vi.mocked(forgotPasswordAction).mockReset()
+    vi.mocked(forgotPasswordAction).mockResolvedValue({ success: false, error: 'refused' })
+    renderTypedEarly(<ForgotPasswordPage />, (page) =>
+      typeInto(page, '[name="email"]', 'a@example.com')
+    )
+    const field = screen.getByLabelText(/email/i)
+    fireEvent.submit(field.closest('form')!)
+    await waitFor(() => expect(forgotPasswordAction).toHaveBeenCalledWith('a@example.com'))
+    expect(field).toHaveValue('a@example.com')
   })
 })

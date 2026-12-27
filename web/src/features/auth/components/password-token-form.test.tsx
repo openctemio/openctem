@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { renderTypedEarly, typeInto } from '@/test/typed-early'
 import { toast } from 'sonner'
 
 import { resetPasswordAction } from '../actions/local-auth-actions'
@@ -198,5 +199,42 @@ describe('PasswordTokenForm password policy', () => {
       await screen.findByText('Password must be at least 16 characters long')
     ).toBeInTheDocument()
     expect(mockReset).not.toHaveBeenCalled()
+  })
+
+  it('keeps the cursor and the typed text while it waits and after a refusal', async () => {
+    let answer: (r: unknown) => void = () => {}
+    mockReset.mockReturnValue(
+      new Promise((resolve) => (answer = resolve as (r: unknown) => void)) as ReturnType<
+        typeof resetPasswordAction
+      >
+    )
+    const user = userEvent.setup()
+    render(<PasswordTokenForm mode="setup" token="tok-1" />)
+    const [pw, confirm] = screen.getAllByPlaceholderText(/password/i)
+    await user.type(pw, PASSWORD)
+    await user.type(confirm, `${PASSWORD}{Enter}{Enter}{Enter}`)
+    await waitFor(() => expect(mockReset).toHaveBeenCalled())
+    fireEvent.submit(confirm.closest('form')!)
+    expect(confirm).toHaveFocus()
+    expect(confirm).toBeEnabled()
+    expect(confirm).toHaveAttribute('readonly')
+    answer({ success: false, error: 'x', code: 'INTERNAL' })
+    await screen.findByRole('alert')
+    await user.keyboard('7')
+    expect(confirm).toHaveValue(`${PASSWORD}7`)
+    expect(mockReset).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps and sends what was typed before the page was live', async () => {
+    mockReset.mockReset()
+    mockReset.mockResolvedValue({ success: false, error: 'x', code: 'INTERNAL' })
+    renderTypedEarly(<PasswordTokenForm mode="setup" token="tok-1" />, (page) =>
+      typeInto(page, '[name="password"]', PASSWORD)
+    )
+    const [password, confirm] = screen.getAllByPlaceholderText(/password/i)
+    await userEvent.setup().type(confirm, `${PASSWORD}{Enter}`)
+    await waitFor(() => expect(mockReset).toHaveBeenCalledTimes(1))
+    expect(mockReset.mock.calls[0]).toEqual(expect.arrayContaining(['tok-1', PASSWORD]))
+    expect(password).toHaveValue(PASSWORD)
   })
 })
