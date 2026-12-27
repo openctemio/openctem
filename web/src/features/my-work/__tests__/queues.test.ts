@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  FINDING_QUEUE_SORT,
   acceptanceDays,
   approvalQueueEndpoint,
   findingsQueueEndpoint,
@@ -30,6 +31,10 @@ describe('My Work queues', () => {
     expect([...q.keys()].sort()).toEqual(
       ['informational', 'page', 'per_page', 'related_to', 'sort', 'state'].sort()
     )
+  })
+
+  it("orders a team's findings as the findings list does: nearest due date within a priority", () => {
+    expect(FINDING_QUEUE_SORT.team).toBe('priority_class,severity,open_sla_deadline,-created_at')
   })
 
   it('asks the approvals API for one pending personal queue', () => {
