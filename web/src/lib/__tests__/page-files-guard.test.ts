@@ -21,13 +21,8 @@ const fetched = vi.fn()
 /** Listeners of one guard are taken away again: each test is a page of its own. */
 let undo: (() => void)[] = []
 function load() {
-  for (const target of [window, document] as EventTarget[]) {
-    const add = target.addEventListener.bind(target)
-    vi.spyOn(target, 'addEventListener').mockImplementation((type, fn, how) => {
-      undo.push(() => target.removeEventListener(type, fn as EventListener, how))
-      add(type, fn as EventListener, how)
-    })
-  }
+  undo.forEach((fn) => fn())
+  undo = []
   pageFilesGuard(OPTIONS)
 }
 function file(src = FILE) {
@@ -45,6 +40,13 @@ const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms)
 
 beforeEach(() => {
   vi.useFakeTimers()
+  for (const target of [window, document] as EventTarget[]) {
+    const add = target.addEventListener.bind(target)
+    vi.spyOn(target, 'addEventListener').mockImplementation((type, fn, how) => {
+      undo.push(() => target.removeEventListener(type, fn as EventListener, how))
+      add(type, fn as EventListener, how)
+    })
+  }
   sessionStorage.clear()
   document.head.innerHTML = ''
   document.body.innerHTML = '<p>Loading...</p>'
@@ -104,7 +106,6 @@ describe('pageFilesGuard', () => {
     expect(reload).toHaveBeenCalledTimes(1)
     expect(message()).toBeNull()
     // The same page again, after its reload.
-    undo.forEach((fn) => fn())
     document.head.innerHTML = ''
     load()
     fail(file())
@@ -124,7 +125,6 @@ describe('pageFilesGuard', () => {
     expect(reload).not.toHaveBeenCalled()
     await wait(1500)
     expect(reload).toHaveBeenCalledTimes(1)
-    undo.forEach((fn) => fn())
     document.head.innerHTML = ''
     load()
     file()
@@ -148,9 +148,10 @@ describe('pageFilesGuard', () => {
   })
 
   it('shows the message at once when the tab cannot remember a reload', async () => {
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    const blocked = () => {
       throw new Error('blocked')
-    })
+    }
+    vi.stubGlobal('sessionStorage', { getItem: blocked, setItem: blocked, removeItem: blocked })
     load()
     fail(file())
     await wait(5000)
@@ -195,6 +196,28 @@ describe('pageFilesGuard', () => {
     await wait(20_000)
     window.removeEventListener(PART_LOST_EVENT, part)
     expect(part).toHaveBeenCalledTimes(1)
+    expect(reload).not.toHaveBeenCalled()
+    expect(message()).toBeNull()
+  })
+
+  it('is still a first load while the page waits behind its placeholder', async () => {
+    const heard = vi.fn()
+    document.body.innerHTML = '<div data-page-loading>Loading...</div>'
+    load()
+    pageStarted()
+    const el = file()
+    el.addEventListener('error', heard)
+    fail(el)
+    await wait(5000)
+    expect(heard).not.toHaveBeenCalled()
+    expect(reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('says nothing while only the page’s data is slow', async () => {
+    document.body.innerHTML = '<div data-page-loading>Loading...</div>'
+    load()
+    pageStarted()
+    await wait(60_000)
     expect(reload).not.toHaveBeenCalled()
     expect(message()).toBeNull()
   })

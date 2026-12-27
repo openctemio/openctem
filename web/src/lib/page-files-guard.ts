@@ -188,7 +188,7 @@ export function pageFilesGuard(options: PageFilesGuardOptions): void {
     button.style.cssText =
       'font:inherit;padding:8px 16px;border:1px solid currentColor;border-radius:6px;background:transparent;color:inherit;cursor:pointer'
     button.onclick = () => location.reload()
-    if (typed || running) {
+    if (typed || (running && !placeholder())) {
       // What the page shows stays readable: a bar at the lower edge.
       told.style.top = 'auto'
       told.style.borderTop = '1px solid currentColor'
@@ -209,8 +209,12 @@ export function pageFilesGuard(options: PageFilesGuardOptions): void {
 
   const open = () => [...files.values()].filter((file) => !file.done)
 
+  /** The app runs, but the page itself still waits behind the whole-page placeholder. */
+  const placeholder = () => !!document.querySelector('[data-page-loading]')
+
   const settle = () => {
-    if (working || !running || document.readyState === 'loading' || open().length) return
+    if (working || !running || document.readyState === 'loading') return
+    if (open().length || placeholder()) return
     working = true
     document.documentElement.setAttribute('data-page-started', '')
     told?.remove()
@@ -245,7 +249,7 @@ export function pageFilesGuard(options: PageFilesGuardOptions): void {
     const waiting = open()
     if (!waiting.length) {
       // Every file is here, yet the page does not run: it broke on the way.
-      if (!working && document.readyState !== 'loading' && quiet > patience.lost) giveUp()
+      if (!running && document.readyState !== 'loading' && quiet > patience.lost) giveUp()
       return
     }
     fetchLate(quiet)

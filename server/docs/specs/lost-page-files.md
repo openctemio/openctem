@@ -32,7 +32,8 @@ files that never answer.
   dictionary or the style file is what is missing.
 - **R6.** While files still arrive, however slowly, there is no message and no
   reload. A message that turns out too early goes away when the page starts.
-- **R7.** Once the page has started it never reloads by this rule. A file asked for
+- **R7.** Once the page has started it never reloads by this rule. Started means: the
+  app runs and the page is on screen, not the app's "Loading..." in its place. A file asked for
   later that never answers is fetched again; when that fails too, the notice of a
   missing part shows and the rest of the page stays.
 - **R8.** After an upgrade the old files are gone. The reload lands on the new
