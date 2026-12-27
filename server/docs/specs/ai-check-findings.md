@@ -398,7 +398,7 @@ connection's switch for it is on.
 | Web (dast) | Request and response | Both |
 | Attack surface (easm) | Request and response, or output of the tool | Either |
 | Network and hosts (va) | Output of the tool; for a match made from a version: product, version and range | Either |
-| Code (sast, SARIF) | The reported lines and the stored lines around them, 4,500 characters at most | At least 5 of them |
+| Code (sast, SARIF) | The reported lines and the stored lines around them, 4,500 characters at most; the [data flow](ai-triage-facts.md) | At least 5 of them |
 | Dependencies, containers (sca, container) | Package, installed version, fixed versions, affected range, and through what it came | The installed version, and a fixed version or the range. Not every tool reports the installed version |
 | Infrastructure code (iac) | Expected and actual value, the lines of code, output of the tool | Code or output |
 | Cloud (cspm) | Expected and actual value, output of the tool | Output |

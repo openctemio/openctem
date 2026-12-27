@@ -153,6 +153,18 @@ describe('The AI answer on Overview', () => {
     expect(screen.getByText('HTTP/1.1 200 OK')).toBeVisible()
   })
 
+  it('says that nobody asked, and which automation did to whoever gets its name', async () => {
+    perms = ['findings:read']
+    get.mockResolvedValue({ ...triage, automatic: true })
+    const { unmount } = renderTab()
+    expect(await screen.findByText('Automatic')).toBeVisible()
+    expect(screen.queryByText('What it was answered with')).toBeNull()
+    unmount()
+    get.mockResolvedValue({ ...triage, automatic: true, rule: { id: 'r1', name: 'Triage new' } })
+    renderTab()
+    expect(await screen.findByText('Automatic, by rule Triage new')).toBeVisible()
+  })
+
   it('says who has kept it, and offers it no more', async () => {
     perms = ['findings:read', 'findings:write']
     get.mockImplementation(async (url: string) =>
@@ -215,6 +227,28 @@ describe('The AI answer on Overview', () => {
       const shown = screen.getByText(answer)
       expect(line.compareDocumentPosition(shown)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
       expect(screen.getByText(/^Sep 1/)).toBeVisible()
+    })
+
+    // server/docs/specs/ai-answer-settings.md, scenario 8
+    it('says whose AI the shown answer was and what it was made with, not the newer try', async () => {
+      perms = all
+      const made = { product: 'v1', provider: 'claude', ceiling: 'internal', masked: [] }
+      api({
+        ...failed,
+        given_by: { id: 'u2', name: 'Minh' },
+        settings: { ...made, model: 'newer-model' },
+        last_answer: {
+          ...triage,
+          given_by: { name: 'Lan' },
+          settings: { ...made, model: 'model-of-the-answer' },
+        },
+      })
+      renderTab()
+      expect(await screen.findByText("Lan's AI")).toBeVisible()
+      expect(screen.queryByText("Minh's AI")).toBeNull()
+      await userEvent.click(screen.getByText('What it was answered with'))
+      expect(screen.getByText('model-of-the-answer')).toBeVisible()
+      expect(screen.queryByText('newer-model')).toBeNull()
     })
 
     it('says that AI triage failed when there is no earlier answer', async () => {

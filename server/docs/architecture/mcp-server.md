@@ -63,7 +63,7 @@ second call does it again); all `destructiveHint: false, openWorldHint: false`.
 | Tool | Permission | Returns |
 |---|---|---|
 | `list_findings` | `findings:read` | the findings list (GET /findings) as the caller: `severity`, `status`, `state`, `source`, `search`, `asset_id`, `cve`, `kev`, `min_epss`, `priority_class`, `sla_status`, `assignee` (`me` or a user id), `created_after/before`, `updated_after/before`, `out_of_scope` (`exclude` by default, `only`, `include`), `sort`, paged; parsed by the list's own parser (unknown values refused); `status_note`. For a connected application the page's default filters apply where nothing was set, and `left_out` counts the rest (not for keys, nor with `updated_after`) |
-| `get_finding` (`finding_id`, `include`) | `findings:read` (part `task`: also `findings:remediation:read` and the remediation module) | one finding with its deadline, `console_url`, `target` (where it can be tested) and `target_protocol` (`unknown` when the scanner named none); the target is absent for a finding in code, for no single place on the network and for an address over 250 characters ([rules](../specs/verify-a-finding.md#the-target-field)); `include` adds `priority`, `moves`, `requests`, `retests`, `ticket`, `task`. Description, evidence, comments and history are never sent (`details_available: false`, `left_out`) |
+| `get_finding` (`finding_id`, `include`) | `findings:read` (part `task`: also `findings:remediation:read` and the remediation module) | one finding with its deadline, closing reason, scanner, last sighting, CWE, CVSS, `console_url`, `target` (where it can be tested) and `target_protocol` (`unknown` when the scanner named none); the target is absent for a finding in code, for no single place on the network and for an address over 250 characters ([rules](../specs/verify-a-finding.md#the-target-field)); `include` adds `priority`, `moves`, `requests`, `retests`, `ticket`, `task`. Description, evidence, comments and history are never sent (`details_available: false`, `left_out`) |
 | `finding_stats` | `findings:read` | totals by severity/status + KEV/EPSS/SLA rollups, over the findings list's compiled filter |
 | `list_active_cves` | `findings:read` | one row per CVE named on an open finding in scope, riskiest first (the vulnerabilities list read); `catalog_status` (`in catalog` / `not in catalog`), `open_kev_findings` per row and in total |
 | `explain_finding_priority` (`finding_id`) | `findings:read` | priority explanation (KEV/EPSS/reachability) |
@@ -73,7 +73,7 @@ second call does it again); all `destructiveHint: false, openWorldHint: false`.
 | `list_remediation_groups` | `findings:read` | solution families, most findings first, paged |
 | `list_assets` | `assets:read` | assets, riskiest first (exposure/criticality/search), paged; `risk_score` 0..100 from open findings, `risk_scored_at` |
 | `search_assets` | `assets:read` | the inventory list as the caller: free text, an IP or CIDR (assets inside it), a CVE (assets with an open finding of it), `type`, `exposure`, `criticality`, `internet_facing`, `monitoring_state`, `scope_status`, `owner_id`, `technology`, `has_findings`; riskiest first, paged, with `console_url` |
-| `get_asset` (`asset_id` or exact `name`) | `assets:read` | the asset page: `sections` overview, findings (open by severity, top 10 by priority), coverage, ports, lineage, changes; each section is its REST endpoint's own response, and a section the caller may not read carries only an error code |
+| `get_asset` (`asset_id` or exact `name`) | `assets:read` | the asset page: `sections` overview, findings (open by severity, top 10 by priority), coverage, ports, lineage, changes, owners, technologies; each section is its REST endpoint's own response, and a section the caller may not read carries only an error code |
 | `compliance_posture` | `compliance:frameworks:read` | framework/control posture |
 | `list_campaigns` | `pentest:campaigns:read` | the person's campaigns, newest first: role, phase, TLP, dates, counts, next action; `phase`, `role`, `search`, `include_archived` filters, paged |
 | `my_work` (`since`) | `findings:read` or `pentest:campaigns:read`; each part checks its own | what waits for the person: the Inbox counts (`waiting`), findings by deadline, open and decided requests, requests to decide, tasks, active pentest campaigns with the next action (paged). `not_included` names parts the connection may not read; `cursor` goes back as `since` |
@@ -86,7 +86,7 @@ second call does it again); all `destructiveHint: false, openWorldHint: false`.
 | `add_finding_comment` (write) | `findings:comment` | a comment, after the person confirms it ([RFC-062 §10](../rfcs/RFC-062-mcp-authorization.md)) |
 | `draft_pentest_finding` (proposal) | `pentest:findings:write` | a pentest finding saved as a draft in a campaign the person may add to; another campaign member confirms it ([RFC-062 §10a](../rfcs/RFC-062-mcp-authorization.md)) |
 | `get_guide` (`name`) | none | the guides (the skills below), or one whole guide; text built into the server, the same for every organization |
-| `about_connection` | none | the organization's and the person's name, how the connection signed in, the server version; no e-mail address, no ids, never another organization |
+| `about_connection` | none | the organization's and the person's name, how the connection signed in, whose data it reads ([fields](#what-the-connection-sees)), the server version; no e-mail address, no ids, never another organization |
 | `propose_finding_status` (proposal) | `findings:write` or `findings:request` | a false-positive or accepted-risk request in the person's name, which another person decides ([RFC-062 §10a](../rfcs/RFC-062-mcp-authorization.md)) |
 
 Tools that took `id` take `campaign_id` or `finding_id` like the others; `id`
@@ -123,8 +123,9 @@ handlers' own response mappers (`toAssetResponse`, `toResolvedPortsResponse`,
 `toLineageResponse`, `toChangePage`), so the tool and the page show the same
 fields, redacted the same way. The findings section reads the findings list
 as the same caller as `list_findings`. A name that matches several assets
-returns them as candidates. Owners, certificates, technologies, attack paths
-and remediation tasks of an asset are not sections yet.
+returns them as candidates. Certificates, attack paths and
+remediation tasks of an asset are not sections yet. `owners` names teams, never people, and a
+connected application or key is never told who owns the asset, changed it or set a priority (`mcp_people.go`, [mcp-missing-facts.md](../specs/mcp-missing-facts.md)).
 
 ### Paging
 
@@ -201,6 +202,28 @@ add one `scope_notice` line:
   organization's total;
 - no notice when the connection reads all organization data, or the scope
   covers every asset.
+
+### What the connection sees
+
+These fields are for a program; `scope_notice` stays for the reader. They
+stand beside `untrusted_data`, because the server wrote them. A field that is
+missing means "unknown", never "everything".
+
+| Field | Values | When |
+|---|---|---|
+| `sign_in` | `application`, `api_key`, `session` | always |
+| `sign_in_flow` | `browser`, or `device` for a code the person typed in on another device | only for an application |
+| `data_scope` | `all_organization`: the reads are not narrowed to groups; `own_groups`: only the assets that groups of the person or scope rules grant | left out when the role could not be read |
+| `visible_assets` | how many assets the connection sees, counted as the caller; never the organization's total | only with `assets:read`, and when the count succeeded |
+
+`data_scope` follows the rule of the reads. An application is
+`all_organization` only when its person allowed that and still holds a
+full-data role. An API key is always `own_groups`, also for an administrator.
+A session is `all_organization` for an administrator or a full-data role.
+
+`visible_assets` is a count at the moment of the call, not a promise that the
+organization has no other assets. `visible_assets: 0` does not mean "no findings": findings assigned to the
+person still show.
 
 ### Pentest tools
 
