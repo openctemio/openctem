@@ -39,6 +39,19 @@ function install() {
 
 install()
 
+/** Focus is on its way back to the button of a surface that just closed. */
+let returning = false
+
+/** Whether focus arrives because a surface closed: a tooltip then stays closed. */
+const isFocusReturning = () => returning
+
+/** Gives the focus back to `el` without its tooltip coming up. */
+function returnFocusTo(el: HTMLElement | null | undefined) {
+  returning = true
+  el?.focus({ preventScroll: true })
+  returning = false
+}
+
 /**
  * Whether the person has already moved on to something else. Focus goes back in
  * a timer after the surface has left, and on a busy page a click is handled
@@ -61,6 +74,11 @@ function focusIsElsewhere(leaving: EventTarget | null) {
  */
 function closeAutoFocus(handler?: (event: Event) => void) {
   return (event: Event) => {
+    // The handler, or Radix right after it, moves the focus in this same task.
+    returning = true
+    queueMicrotask(() => {
+      returning = false
+    })
     handler?.(event)
     if (event.defaultPrevented) return
     if (focusIsElsewhere(event.target)) {
@@ -73,7 +91,7 @@ function closeAutoFocus(handler?: (event: Event) => void) {
       if (typeof document === 'undefined') return
       const active = document.activeElement
       if ((!active || active === document.body) && opener?.isConnected) {
-        opener.focus({ preventScroll: true })
+        returnFocusTo(opener)
       }
     }, 0)
   }
@@ -84,4 +102,4 @@ function resetOpenerForTests() {
   lastOpener = null
 }
 
-export { closeAutoFocus, resetOpenerForTests }
+export { closeAutoFocus, isFocusReturning, resetOpenerForTests, returnFocusTo }

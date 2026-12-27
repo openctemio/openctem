@@ -26,7 +26,6 @@ internal/infra/postgres/approval_batch_repository.go:FindingApprovalRepository.B
 internal/infra/postgres/approval_batch_repository.go:FindingApprovalRepository.ListBatches	a decision on a named finding; its asset's scope does not change it
 internal/infra/postgres/asset_group_repository.go:AssetGroupRepository.GetGroupAssets	pending: work queues, scores and asset counts
 internal/infra/postgres/asset_group_repository.go:AssetGroupRepository.GetGroupFindings	pending: work queues, scores and asset counts
-internal/infra/postgres/asset_group_repository.go:groupReadSource	pending: work queues, scores and asset counts
 internal/infra/postgres/asset_identity_backfill_repository.go:storedAssetSelect	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/asset_last_scan_repository.go:AssetLastScanRepository.AnyScan	whether anything was ever reported, out of scope or not; nothing of it is shown
 internal/infra/postgres/asset_liveness_repository.go:AssetLivenessRepository.CloseGone	closes and reopens findings by their asset's liveness
@@ -39,9 +38,11 @@ internal/infra/postgres/asset_liveness_repository.go:recordLivenessHistory	close
 internal/infra/postgres/asset_merge_exposures.go:listMergedExposures	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/asset_merge_exposures.go:mergeExposureInto	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/asset_merge_exposures.go:rekeyMergedExposure	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/asset_merge_findings.go:keepOwnFirstDay	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/asset_merge_findings.go:listMergedFindings	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/asset_merge_findings.go:mergeFindingInto	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/asset_merge_findings.go:rekeyMergedFinding	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/asset_merge_findings.go:tellHold	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/asset_repository.go:AssetRepository.GetAggregateStats	pending: work queues, scores and asset counts
 # Pending, not seen by the scan: AssetRepository.selectQuery reads the flag as a column, but its count of open findings still includes those of out-of-scope assets.
 internal/infra/postgres/asset_risk_queue_repository.go:AssetRiskQueueRepository.RefreshRollups	pending: work queues, scores and asset counts

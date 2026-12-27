@@ -129,6 +129,9 @@ func (s *Service) kpis(ctx context.Context, scope dashboard.ReadScope, win Windo
 
 // kpisMetric fills the exposure.kpis widget.
 func (s *Service) kpisMetric(ctx context.Context, v *WidgetValue, win Window, compare bool, scope dashboard.ReadScope) error {
+	if compare {
+		v.changesFrom = win.from
+	}
 	k, err := s.kpis(ctx, scope, win, compare)
 	if err != nil {
 		return err
