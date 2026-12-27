@@ -3,7 +3,7 @@
 /**
  * Overview tab: what the finding is, in reading order.
  *
- *   AI analysis (the last answer; above it why a newer try failed)
+ *   AI review            the last run of an AI agent (its answer: Overview)
  *   Description          the advisory text, not the title again
  *   <type sections>      package / credential / resource / endpoint / control
  *   Code location        file, lines, snippet
@@ -23,11 +23,10 @@
 import { CveLink } from '@/features/vulnerabilities/components/cve-link'
 import { isCveId } from '@/features/vulnerabilities/lib/vuln-page'
 import { FindingLastSeenIn } from '../receipt-summary'
-import { useId, useMemo, useState } from 'react'
+import { useId, useState } from 'react'
 import Link from '@/components/link'
 import {
   ArrowUpRight,
-  Bot,
   ChevronRight,
   ExternalLink,
   FileText,
@@ -49,11 +48,6 @@ import {
 import { UntrustedTextBlock } from '@/features/shared/components/untrusted-text-block'
 import { ScannerText } from '@/features/shared/components/scanner-text'
 import { complianceCheckOf, complianceDescriptionText } from '../../lib/compliance-check'
-import { useTriageResult } from '@/features/ai-triage/api'
-import { FailedTriageNotice } from '@/features/ai-triage/components/failed-triage-notice'
-import { shownTriage } from '@/features/ai-triage/lib/last-answer'
-import type { AITriageResult } from '@/features/ai-triage/types'
-import { AIBadge } from '@/features/shared/components/ai-badge'
 import { useRelatedCVEs } from '../../api/use-finding-groups'
 import { formatEpssPercentile } from '@/lib/epss'
 import { EpssChip } from '@/components/ui/epss-chip'
@@ -73,24 +67,12 @@ import { FindingCodeLocation, codeLocationOf } from './finding-code-location'
 import { FindingIssueGroupSection } from './finding-issue-group-section'
 import { FindingIdentitySection } from './finding-identity-section'
 import { formatDate, formatDateTime } from '@/lib/app-locale'
-import { FindingAiJob } from '@/features/ai-triage/components/finding-ai-job'
-import { useModuleEnabled } from '@/features/integrations/api/use-tenant-modules'
 import { FindingAIReviewSection } from './finding-ai-review-section'
 
 interface OverviewTabProps {
   finding: FindingDetail
   /** `false` when the page shows the scanner output elsewhere (its first tab). */
   scannerOutput?: boolean
-}
-
-/** The last completed AI triage of the finding (its own endpoint). */
-interface AITriageSummaryData {
-  riskScore?: number
-  riskLevel?: string
-  /** 0-1: how likely the model thinks the finding is a false positive. */
-  falsePositiveLikelihood?: number
-  recommendation?: string
-  createdAt: string
 }
 
 function Mono({ children }: { children: React.ReactNode }) {
@@ -100,23 +82,6 @@ function Mono({ children }: { children: React.ReactNode }) {
 export function OverviewTab({ finding, scannerOutput = true }: OverviewTabProps) {
   const { t } = useTranslation()
   const isHuman = HUMAN_SOURCES.has(finding.source)
-
-  // Read from the AI triage endpoint, not from the first page of activities:
-  // twenty newer comments must not hide the analysis. Not requested without
-  // ai_triage:read (the hook sends no request then).
-  const { data: triageResult } = useTriageResult(finding.id)
-  const aiOn = useModuleEnabled('ai_triage')
-  const { answer, failedTry } = shownTriage(triageResult)
-  const triage: AITriageSummaryData | null = useMemo(() => {
-    if (!answer) return null
-    return {
-      riskScore: answer.riskScore,
-      riskLevel: answer.severityAssessment,
-      falsePositiveLikelihood: answer.falsePositiveLikelihood,
-      recommendation: answer.summary,
-      createdAt: answer.completedAt ?? answer.createdAt,
-    }
-  }, [answer])
 
   const desc = findingDescription(finding)
   // A configuration check shows its policy value, actual value and mapped
@@ -143,10 +108,6 @@ export function OverviewTab({ finding, scannerOutput = true }: OverviewTabProps)
 
   return (
     <DetailSections>
-      {aiOn && <FindingAiJob findingId={finding.id} />}
-      {(triage || failedTry) && (
-        <AITriageSummary data={triage} failedTry={failedTry} findingId={finding.id} />
-      )}
       <FindingAIReviewSection findingId={finding.id} />
 
       <DetailSection title={t('findings.overviewTab.description', 'Description')} icon={FileText}>
@@ -605,76 +566,3 @@ function IdentifiersSection({ finding }: { finding: FindingDetail }) {
 }
 
 /** File, lines and the code around them. */
-/** How likely the model thinks the finding is a false positive (a suggestion). */
-function AIFalsePositiveLikelihood({ data }: { data: AITriageSummaryData }) {
-  if (data.falsePositiveLikelihood === undefined) return null
-  return <span className="tabular-nums">{Math.round(data.falsePositiveLikelihood * 100)}%</span>
-}
-
-/** The latest completed AI triage. */
-function formatTime(iso: string): string {
-  return formatDate(new Date(iso), {
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
-}
-
-/** The last answer, and above it why a newer run brought none. */
-function AITriageSummary({
-  data,
-  failedTry,
-  findingId,
-}: {
-  data: AITriageSummaryData | null
-  failedTry: AITriageResult | null
-  findingId: string
-}) {
-  const { t } = useTranslation()
-  return (
-    <DetailSection
-      title={t('findings.overviewTab.aiAnalysis', 'AI analysis')}
-      icon={Bot}
-      actions={
-        data && (
-          <span className="flex items-center gap-2 text-xs text-muted-foreground">
-            <AIBadge source="ai_builtin" />
-            {formatTime(data.createdAt)}
-          </span>
-        )
-      }
-    >
-      {failedTry && (
-        <FailedTriageNotice run={failedTry} earlierAnswer={data !== null} findingId={findingId} />
-      )}
-      {data?.recommendation && <p className="text-sm leading-relaxed">{data.recommendation}</p>}
-      {data && (
-        <DetailFieldGrid className="sm:grid-cols-3">
-          <DetailField label={t('findings.overviewTab.riskScore', 'Risk score')}>
-            {data.riskScore !== undefined ? (
-              <span
-                className={cn(
-                  'tabular-nums',
-                  data.riskScore >= 70 && 'font-medium text-destructive'
-                )}
-              >
-                {data.riskScore} / 100
-              </span>
-            ) : null}
-          </DetailField>
-          <DetailField label={t('findings.overviewTab.riskLevel', 'Risk level')}>
-            {data.riskLevel ? (
-              <span>{t(`findings.overviewTab.level.${data.riskLevel}`, data.riskLevel)}</span>
-            ) : null}
-          </DetailField>
-          <DetailField
-            label={t('findings.overviewTab.falsePositiveLikelihood', 'False-positive likelihood')}
-          >
-            <AIFalsePositiveLikelihood data={data} />
-          </DetailField>
-        </DetailFieldGrid>
-      )}
-    </DetailSection>
-  )
-}

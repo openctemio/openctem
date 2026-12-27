@@ -4,6 +4,7 @@ import { SWRConfig } from 'swr'
 import type { ReactNode } from 'react'
 
 let perms: string[] = []
+let moduleOn = true
 const get = vi.fn()
 const handleApiError = vi.fn()
 
@@ -17,6 +18,9 @@ vi.mock('@/context/tenant-provider', () => ({
 vi.mock('@/context/permission-provider', () => ({
   usePermissionsSafe: () => ({ hasPermission: (p: string) => perms.includes(p) }),
 }))
+vi.mock('@/features/integrations/api/use-tenant-modules', () => ({
+  useModuleEnabled: () => moduleOn,
+}))
 
 const { useAIConfig, useTriageResult, useTriageHistory } = await import('../use-ai-triage-api')
 
@@ -27,10 +31,11 @@ const wrapper = ({ children }: { children: ReactNode }) => (
 describe('AI triage read hooks', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    moduleOn = true
     get.mockRejectedValue({ statusCode: 403 })
   })
 
-  it('send no request and raise no error toast without ai_triage:read', async () => {
+  it('send no request and raise no error toast without the right to read findings or answers', async () => {
     perms = ['ai_triage:trigger']
     renderHook(
       () => {
@@ -43,6 +48,29 @@ describe('AI triage read hooks', () => {
     await new Promise((r) => setTimeout(r, 50))
     expect(get).not.toHaveBeenCalled()
     expect(handleApiError).not.toHaveBeenCalled()
+  })
+
+  it('whoever opens the finding reads the answer, and not the AI setup', async () => {
+    perms = ['findings:read']
+    get.mockResolvedValue({ data: null })
+    renderHook(
+      () => {
+        useAIConfig()
+        useTriageResult('f1')
+      },
+      { wrapper }
+    )
+    await waitFor(() => expect(get).toHaveBeenCalled())
+    await new Promise((r) => setTimeout(r, 50))
+    expect(get.mock.calls.map((c) => c[0])).toEqual(['/api/v1/findings/f1/ai-triage'])
+  })
+
+  it('send nothing while the module is off', async () => {
+    perms = ['findings:read']
+    moduleOn = false
+    renderHook(() => useTriageResult('f1'), { wrapper })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(get).not.toHaveBeenCalled()
   })
 
   it('read the config and the result with ai_triage:read', async () => {

@@ -69,3 +69,52 @@ for (const locale of ['en', 'vi'] as const)
           expect(sent, 'three presses of Enter send one request').toBe(1)
         }
       )
+
+test(
+  'what is typed before the page is live stays and is sent',
+  { tag: ['@auth', '@phone'] },
+  async ({ page }) => {
+    // The page's own scripts wait: the form is on screen, nothing runs yet.
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    await page.route('**/_next/static/**/*.js*', async (route) => {
+      await held
+      await route.continue().catch(() => {})
+    })
+    const sent: string[] = []
+    await page.route('**/login*', async (route) => {
+      const body = route.request().method() === 'POST' ? route.request().postData() : null
+      if (!body?.includes(REFUSED)) return route.fallback()
+      sent.push(body)
+      await route.abort()
+    })
+    await page.goto('/login', { waitUntil: 'commit' })
+    const email = page.locator('input[name="email"]')
+    const password = page.locator('input[name="password"]')
+    await email.fill('nobody@example.com')
+    await password.fill(REFUSED)
+    // Enter before the page is live: nothing is sent and nothing is lost, and
+    // the button looks the same before and after.
+    const button = page.locator('form button[type="submit"]')
+    const look = () =>
+      button.evaluate((el) => {
+        const { opacity, backgroundColor, color } = getComputedStyle(el)
+        const { x, y, width, height } = el.getBoundingClientRect()
+        return { opacity, backgroundColor, color, x, y, width, height }
+      })
+    await expect(button).toBeDisabled()
+    const before = await look()
+    await password.press('Enter')
+    await expect(password).toHaveValue(REFUSED)
+    expect(sent).toEqual([])
+    release()
+    await expect(button).toBeEnabled()
+    expect(await look()).toEqual(before)
+    await page.waitForLoadState('networkidle')
+    await expect(email).toHaveValue('nobody@example.com')
+    await expect(password).toHaveValue(REFUSED)
+    await password.press('Enter')
+    await expect.poll(() => sent.length, { message: 'the password is sent once' }).toBe(1)
+    expect(sent[0]).toContain('nobody@example.com')
+  }
+)

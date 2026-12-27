@@ -186,6 +186,9 @@ func (s *WorkflowService) Trace(ctx context.Context, in TraceInput) (*automation
 // ResumeRun lets a run paused at its change cap continue past the cap. Only
 // a still-paused run of the tenant resumes; its finished steps are kept.
 func (s *WorkflowService) ResumeRun(ctx context.Context, tenantID, userID, runID shared.ID) error {
+	if userID.IsZero() {
+		return errPersonNeeded
+	}
 	run, err := s.runRepo.GetByTenantAndID(ctx, tenantID, runID)
 	if err != nil {
 		return err

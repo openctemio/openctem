@@ -273,6 +273,7 @@ func (h *ScanWorkflowHandler) LookupRunLog(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	in.IncludeFindingTasks = !h.listHidesFindingRuns(ctx, tenantID)
+	in.CampaignReader = h.runCampaignReader(ctx)
 	resp := RunLogLookupResponse{Answer: runlog.AnswerNotRecorded, Matches: []RunLogMatch{}}
 	if h.runLog != nil {
 		res, err := h.runLog.Lookup(ctx, tenantID, in)
