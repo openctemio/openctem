@@ -151,8 +151,8 @@ func TestAboutConnection_NeverHintsAtHiddenAssets(t *testing.T) {
 		fields = append(fields, k)
 	}
 	slices.Sort(fields)
-	want := []string{"data_scope", "server_version", "sign_in", "sign_in_flow", "skills_version", "untrusted_data", "visible_assets"}
-	if !slices.Equal(fields, want) || m["visible_assets"] != int64(950) {
-		t.Errorf("answer %v, want only %v with 950 assets", m, want)
+	want := []string{"data_scope", "notice", "server_version", "sign_in", "sign_in_flow", "skills_version", "untrusted_data", "visible_assets"}
+	if !slices.Equal(fields, want) || m["visible_assets"] != int64(950) || m["notice"] != mcpUntrustedNotice {
+		t.Errorf("answer %v, want only %v with 950 assets and the usual notice", m, want)
 	}
 }
