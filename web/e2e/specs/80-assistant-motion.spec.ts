@@ -189,15 +189,26 @@ for (const width of [1440, 390]) {
 
     test('reduced motion only fades it', { tag: ['@shell'] }, async ({ page }) => {
       await page.emulateMedia({ reducedMotion: 'reduce' })
+      // What the browser starts, not what a busy machine draws of it.
+      await page.evaluate((selector) => {
+        const started: string[] = []
+        Object.assign(window, { __started: started })
+        document.addEventListener('transitionrun', (e) => {
+          if ((e.target as Element).matches(selector)) started.push(e.propertyName)
+        })
+      }, WINDOW)
       await record(page)
       await toggle(page)
       await expect(page.locator(WINDOW)).toHaveCount(0)
       await toggle(page)
       await page.waitForTimeout(500)
+      await atRest(page)
       const { frames } = await recorded(page)
       expect(frames.every((f) => f.scale === 1 && f.down === 0)).toBe(true)
-      // A busy machine draws few frames of it.
-      expect(frames.filter((f) => f.opacity > 0 && f.opacity < 1).length).toBeGreaterThan(0)
+      const started = await page.evaluate(
+        () => (window as unknown as { __started: string[] }).__started
+      )
+      expect(started, 'a fade out and a fade in').toEqual(['opacity', 'opacity'])
       expect(frames.at(-1)!.opacity).toBe(1)
     })
   })
