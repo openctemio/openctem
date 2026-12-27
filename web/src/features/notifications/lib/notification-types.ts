@@ -88,7 +88,7 @@ export const NOTIFICATION_TYPES: readonly NotificationTypeInfo[] = [
   {
     id: 'agent_work',
     name: 'Work of my AI agents',
-    description: 'What became of findings I gave to an agent',
+    description: 'What became of findings I gave to an AI agent',
   },
   {
     id: 'finding_approval_digest',

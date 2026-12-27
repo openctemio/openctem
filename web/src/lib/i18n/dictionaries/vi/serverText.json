@@ -1,6 +1,6 @@
 {
-  "serverText.agent_work.given_to_other.body": "Hơn một giờ {agent} chưa nhận {count, plural, other {# phát hiện}} bạn giao, nên agent khác đang làm.",
-  "serverText.agent_work.given_to_other.title": "Đã giao cho agent khác",
+  "serverText.agent_work.given_to_other.body": "Hơn một giờ {agent} chưa nhận {count, plural, other {# phát hiện}} bạn giao, nên AI agent khác đang làm.",
+  "serverText.agent_work.given_to_other.title": "Đã giao cho AI agent khác",
   "serverText.ai_check.finished.body": "Xem các nhóm kết quả và quyết định.",
   "serverText.ai_check.finished.title": "AI đã kiểm tra xong",
   "serverText.ai_check.goes_on.body": "Kết nối tới mô hình đã hoạt động trở lại.",

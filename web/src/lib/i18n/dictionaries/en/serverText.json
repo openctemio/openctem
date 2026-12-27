@@ -1,6 +1,6 @@
 {
-  "serverText.agent_work.given_to_other.body": "{agent} did not take {count, plural, one {# finding} other {# findings}} you gave it for over an hour, so another agent is on it now.",
-  "serverText.agent_work.given_to_other.title": "Given to another agent",
+  "serverText.agent_work.given_to_other.body": "{agent} did not take {count, plural, one {# finding} other {# findings}} you gave it for over an hour, so another AI agent is on it now.",
+  "serverText.agent_work.given_to_other.title": "Given to another AI agent",
   "serverText.ai_check.finished.body": "Look at the groups and decide.",
   "serverText.ai_check.finished.title": "The AI check is done",
   "serverText.ai_check.goes_on.body": "The connection to the model works again.",

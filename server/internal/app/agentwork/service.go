@@ -473,7 +473,7 @@ func (s *Service) endUnseen(ctx context.Context, o agentwork.OpenWork) (int, err
 }
 
 // Sweep ends open work nobody can do any more, puts every end into the audit
-// log, and tells the givers whose work went to another agent. One failing part
+// log, and tells the givers whose work went to another AI agent. One failing part
 // does not hold back the others.
 func (s *Service) Sweep(ctx context.Context) (int, error) {
 	n, err := s.repo.EndOverdue(ctx)
@@ -525,14 +525,14 @@ func (s *Service) auditEnds(ctx context.Context) error {
 }
 
 // tellGivers sends one notice to each person whose silent work was given to
-// another agent.
+// another AI agent.
 func (s *Service) tellGivers(ctx context.Context) {
 	if s.notifier == nil {
 		return
 	}
 	told, err := s.repo.TakeTold(ctx)
 	if err != nil {
-		s.log.Warn("work given to another agent: givers not read", "error", logger.SanitizeError(err))
+		s.log.Warn("work given to another AI agent: givers not read", "error", logger.SanitizeError(err))
 		return
 	}
 	for _, t := range told {
@@ -540,14 +540,14 @@ func (s *Service) tellGivers(ctx context.Context) {
 		if t.Findings > 1 {
 			link = "/findings"
 		}
-		body := fmt.Sprintf("%s did not take the findings you gave it (%d) for over an hour, so another agent is on it now.", t.AgentName, t.Findings)
+		body := fmt.Sprintf("%s did not take the findings you gave it (%d) for over an hour, so another AI agent is on it now.", t.AgentName, t.Findings)
 		msg := notificationdom.Msg("agent_work.given_to_other", "agent", t.AgentName, "count", t.Findings)
 		to := t.Person
 		if err := s.notifier.Notify(ctx, notificationdom.NotificationParams{
 			TenantID: t.Tenant, Audience: notificationdom.AudienceUser, AudienceID: &to, NotificationType: notificationdom.TypeAgentWork,
-			Title: "Given to another agent", Body: body, Message: msg, Severity: notificationdom.SeverityLow, URL: link,
+			Title: "Given to another AI agent", Body: body, Message: msg, Severity: notificationdom.SeverityLow, URL: link,
 		}); err != nil {
-			s.log.Warn("work given to another agent: giver not told", "error", logger.SanitizeError(err))
+			s.log.Warn("work given to another AI agent: giver not told", "error", logger.SanitizeError(err))
 		}
 	}
 }

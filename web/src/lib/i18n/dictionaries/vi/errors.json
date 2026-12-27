@@ -1,5 +1,5 @@
 {
-  "errors.AGENT_NOT_CONNECTED": "AI agent này không còn kết nối. Hãy đăng nhập lại từ agent.",
+  "errors.AGENT_NOT_CONNECTED": "AI agent này không còn kết nối. Hãy đăng nhập lại từ AI agent.",
   "errors.AGENT_WORK_LIMIT": "AI agent này đang có quá nhiều việc chưa xong. Hãy dừng bớt hoặc chờ xong.",
   "errors.AGENT_WORK_OFF": "Tổ chức của bạn không giao việc cho ứng dụng AI này.",
   "errors.AI_CHECK_NOT_AVAILABLE": "Tổ chức này chưa cài đặt hoặc đã tắt AI phân loại, nên lượt kiểm tra không hỏi được gì.",

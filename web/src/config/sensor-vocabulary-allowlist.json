@@ -84,6 +84,12 @@
       "files": "^src/config/(api-route-permissions|authz-matrix)\\.json$",
       "pattern": "/ai/agents|AI agents?",
       "reason": "Generated from the Go API: the AI agent routes (/api/v1/ai/agents) and their route notes name AI agents, not sensors."
+    },
+    {
+      "id": "agent-work-names",
+      "files": "^src/(config/(api-route-permissions|authz-matrix)\\.json$|features/notifications/lib/notification-types\\.ts$|lib/i18n/dictionaries/)",
+      "pattern": "\\bagent[-_]work\\b|/my-agents\\b|\\bmcp_agent\\b|\\{agent\\}|\\bAGENT_(?:NOT_CONNECTED|WORK_(?:LIMIT|OFF))\\b",
+      "reason": "Work given to a person's own AI agent: the names of its routes, message keys, error codes and audit records, and the place of the AI agent's name in a message. Identifiers only: the words people read say 'AI agent'."
     }
   ],
   "excludedPaths": ["^src/lib/api/openapi/", "^src/lib/api/generated/"],
