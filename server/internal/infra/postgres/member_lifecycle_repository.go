@@ -445,7 +445,7 @@ func reassignOwnedWork(ctx context.Context, tx *sql.Tx, tid, uid string, actorAr
 		for _, q := range []string{
 			`UPDATE scans SET created_by = $3, updated_at = NOW() WHERE tenant_id = $1 AND created_by = $2`,
 			`UPDATE report_schedules SET created_by = $3, updated_at = NOW() WHERE tenant_id = $1 AND created_by = $2`,
-			`UPDATE automations SET created_by = $3, updated_at = NOW() WHERE tenant_id = $1 AND created_by = $2`,
+			`UPDATE automations SET created_by = $3, owner_refused_at = NULL, updated_at = NOW() WHERE tenant_id = $1 AND created_by = $2`,
 		} {
 			n, err := execCount(ctx, tx, q, tid, uid, to)
 			if err != nil {

@@ -31,6 +31,7 @@ import {
   useRunSimulation,
   type Simulation,
 } from '@/features/simulation/api/use-simulation-api'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { SimulationResultBadge } from '@/features/simulation/components/result-badge'
 import { SimulationRunsSheet } from '@/features/simulation/components/simulation-runs-sheet'
 
@@ -185,12 +186,17 @@ export default function AttackSimulationPage() {
             title={t('validation.simulation.col.detectionRate', 'Detection rate')}
           />
         ),
-        cell: ({ row }) => (
-          <div className="flex flex-wrap items-center gap-2">
-            <Progress value={clampRate(row.original.detection_rate) * 100} className="h-2 w-16" />
-            <span className="text-sm tabular-nums">{formatRate(row.original.detection_rate)}</span>
-          </div>
-        ),
+        cell: ({ row }) =>
+          !row.original.last_result ? (
+            <EmptyCell title={t('validation.simulation.neverRun', 'Never run')} />
+          ) : (
+            <div className="flex flex-wrap items-center gap-2">
+              <Progress value={clampRate(row.original.detection_rate) * 100} className="h-2 w-16" />
+              <span className="text-sm tabular-nums">
+                {formatRate(row.original.detection_rate)}
+              </span>
+            </div>
+          ),
       },
       {
         accessorKey: 'last_result',

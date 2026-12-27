@@ -33,7 +33,8 @@ type memQueue struct {
 	room   int             // for automatic runs; 0 = no limit
 	marks  []aitriagedom.MarkedFinding
 	paused map[string]time.Time
-	others int // runs of other organizations before every run
+	limit  bool // automations have asked often enough
+	others int  // runs of other organizations before every run
 }
 
 type memRun struct {
@@ -208,11 +209,14 @@ func (q *memQueue) Ask(ctx context.Context, tenant, person shared.ID, in []aitri
 	return out, nil
 }
 
-func (q *memQueue) AskAutomatic(ctx context.Context, tenant, finding shared.ID, _ string, delay time.Duration) (shared.ID, error) {
+func (q *memQueue) AskAutomatic(ctx context.Context, tenant, finding shared.ID, _ string, delay time.Duration, responsible shared.ID, cause string) (shared.ID, error) {
 	if r := q.live(finding); r != nil {
 		return r.Run, nil
 	}
-	if q.full(tenant, finding) {
+	if q.limit && !responsible.IsZero() {
+		return shared.ID{}, aitriagedom.ErrAutomationLimit
+	}
+	if q.full(aitriagedom.MarkedFinding{Tenant: tenant, Finding: finding, Responsible: responsible, Cause: cause}) {
 		return shared.ID{}, nil
 	}
 	row, err := aitriagedom.NewTriageResult(tenant, finding, aitriagedom.TriageTypeAuto, nil)
@@ -222,19 +226,19 @@ func (q *memQueue) AskAutomatic(ctx context.Context, tenant, finding shared.ID, 
 	_ = q.store.Create(ctx, row)
 	r := q.add(row, aitriagedom.LaneAutomatic)
 	q.mu.Lock()
-	r.due = time.Now().Add(delay)
+	r.due, r.Responsible, r.Cause = time.Now().Add(delay), responsible, cause
 	q.mu.Unlock()
 	return r.Run, q.Unmark(ctx, tenant, finding)
 }
 
 // full keeps a mark for the finding when automatic runs have no room.
-func (q *memQueue) full(tenant, finding shared.ID) bool {
+func (q *memQueue) full(m aitriagedom.MarkedFinding) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if q.room == 0 || len(q.runs) < q.room {
 		return false
 	}
-	if m := (aitriagedom.MarkedFinding{Tenant: tenant, Finding: finding}); !slices.Contains(q.marks, m) {
+	if !slices.Contains(q.marks, m) {
 		q.marks = append(q.marks, m)
 	}
 	return true

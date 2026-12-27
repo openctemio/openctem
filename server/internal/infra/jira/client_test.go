@@ -80,23 +80,39 @@ func TestTransitionToStatus_NoMatch(t *testing.T) {
 	}
 }
 
-func TestAddComment_OK(t *testing.T) {
-	var got map[string]string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !strings.HasSuffix(r.URL.Path, "/SEC-1/comment") {
-			t.Errorf("unexpected path %s", r.URL.Path)
-		}
-		_ = json.NewDecoder(r.Body).Decode(&got)
-		w.WriteHeader(http.StatusCreated)
-	}))
-	defer srv.Close()
+// The answer names the comment. A created comment whose answer cannot be read
+// is no error: the caller would post it a second time.
+func TestAddComment(t *testing.T) {
+	for name, tc := range map[string]struct {
+		status  int
+		answer  string
+		id      string
+		refused bool
+	}{
+		"named":      {status: http.StatusCreated, answer: `{"id":"10501","body":"hello"}`, id: "10501"},
+		"unreadable": {status: http.StatusCreated, answer: `<html>`},
+		"refused":    {status: http.StatusForbidden, answer: `{"id":"10501"}`, refused: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var got map[string]string
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if !strings.HasSuffix(r.URL.Path, "/SEC-1/comment") {
+					t.Errorf("unexpected path %s", r.URL.Path)
+				}
+				_ = json.NewDecoder(r.Body).Decode(&got)
+				w.WriteHeader(tc.status)
+				_, _ = io.WriteString(w, tc.answer)
+			}))
+			defer srv.Close()
 
-	c := newTestClient(srv.URL, srv.Client())
-	if err := c.AddComment(context.Background(), "SEC-1", "hello"); err != nil {
-		t.Fatalf("AddComment: %v", err)
-	}
-	if got["body"] != "hello" {
-		t.Fatalf("comment body = %q", got["body"])
+			id, err := newTestClient(srv.URL, srv.Client()).AddComment(context.Background(), "SEC-1", "hello")
+			if id != tc.id || (err != nil) != tc.refused {
+				t.Fatalf("id = %q, err = %v", id, err)
+			}
+			if got["body"] != "hello" {
+				t.Fatalf("comment body = %q", got["body"])
+			}
+		})
 	}
 }
 

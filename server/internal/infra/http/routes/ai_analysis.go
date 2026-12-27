@@ -20,8 +20,9 @@ import (
 //   - pausing, and attesting (with a recent sign-in): ai_triage:read on the route, and in the service
 //     an accountable owner, or service_accounts:manage (pause) or an
 //     administrator (attest);
-//   - runs: findings:read and ai_triage:read, and the caller's data scope on
-//     the run's subject in the service;
+//   - the runs of a finding: findings:read, as a colleague's comment; what was sent
+//     and what it cost only with ai_triage:read. One run with all of it: both.
+//     The caller's data scope on the run's subject in the service;
 //   - asking for an analysis: findings:read and ai_triage:trigger, the
 //     finding in the caller's scope, rate-limited; the AI agent does what
 //     both it and the caller may do.
@@ -61,7 +62,7 @@ func registerAIAnalysisRoutes(router Router, h *handler.AIAnalysisHandler, authM
 	}
 	analyzeChecks = append(analyzeChecks, middleware.RequireAll(permission.FindingsRead, permission.AITriageTrigger))
 	router.Group("/api/v1/findings/{id}/ai", func(r Router) {
-		r.GET("/runs", h.ListFindingRuns, middleware.RequireAll(permission.FindingsRead, permission.AITriageRead))
+		r.GET("/runs", h.ListFindingRuns, middleware.Require(permission.FindingsRead))
 		r.POST("/analyze", h.AnalyzeFinding, analyzeChecks...)
 	}, gated...)
 }
@@ -98,5 +99,20 @@ func registerAIKnowledgeRoutes(router Router, h *handler.AIKnowledgeHandler, aut
 		r.POST("/sources/{id}/documents", h.AddDocument, manage)
 		r.DELETE("/documents/{id}", h.DeleteDocument, manage)
 		r.POST("/preview", h.Preview, manage)
+
+		// The workspace: one document at a time, with its draft.
+		r.GET("/sources/{id}/readers", h.ListReaders, read)
+		r.GET("/files", h.ListFiles, read)
+		r.POST("/files", h.CreateFile, manage)
+		r.GET("/files/{id}", h.GetFile, read)
+		r.PATCH("/files/{id}", h.UpdateFile, manage)
+		r.DELETE("/files/{id}", h.DeleteFile, manage)
+		r.GET("/files/{id}/versions/{version_id}", h.GetFileVersion, read)
+		r.PUT("/files/{id}/draft", h.SaveDraft, manage)
+		r.DELETE("/files/{id}/draft", h.DiscardDraft, manage)
+		r.POST("/files/{id}/draft", h.RestoreFile, manage)
+		r.POST("/files/{id}/versions", h.SendFile, manage)
+		r.POST("/files/{id}/approve", h.ApproveFile, manage, requireStepUpSensitive())
+		r.POST("/files/{id}/reject", h.RejectFile, manage)
 	}, gated...)
 }

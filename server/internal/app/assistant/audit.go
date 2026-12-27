@@ -30,6 +30,8 @@ func (s *Service) recordQuestion(ctx context.Context, r *Run, out outcome) {
 		auditapp.NewSuccessEvent(audit.ActionAssistantQuestionAsked, audit.ResourceTypeUser, r.in.Caller.UserID).
 			WithMetadata("status", string(out.status)).
 			WithMetadata("reason", out.reason).
+			WithMetadata("agent", "assistant").
+			WithMetadata("connection", out.connection).
 			WithMetadata("provider", out.provider).
 			WithMetadata("model", out.model).
 			WithMetadata("tokens", out.prompt+out.reply).
