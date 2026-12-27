@@ -431,12 +431,14 @@ func (s *VulnerabilityService) openFindings(ctx context.Context, tid shared.ID, 
 }
 
 // auditReviewers writes one audit entry for each finding whose place changed.
+// All of findings are of one organization.
 func (s *VulnerabilityService) auditReviewers(ctx context.Context, by shared.ID, to *shared.ID, reason string,
 	before map[shared.ID]vulnerability.FindingPeople, findings []*vulnerability.Finding,
 ) {
-	if s.auditService == nil {
+	if s.auditService == nil || len(findings) == 0 {
 		return
 	}
+	events := make([]audit.AuditEvent, 0, len(findings))
 	action, msg, now := auditdom.ActionFindingReviewerCleared, "Finding has no reviewer now", ""
 	if to != nil {
 		action, msg, now = auditdom.ActionFindingReviewerSet, "Finding reviewer set", to.String()
@@ -455,10 +457,27 @@ func (s *VulnerabilityService) auditReviewers(ctx context.Context, by shared.ID,
 		if reason != "" {
 			event = event.WithMetadata("reason", reason)
 		}
-		if err := s.auditService.LogEvent(ctx, audit.AuditContext{TenantID: f.TenantID().String(), ActorID: by.String()}, event); err != nil {
-			s.logger.Warn("failed to audit finding reviewer", "finding_id", f.ID().String(), "error", err)
+		events = append(events, event)
+	}
+	actx := audit.AuditContext{TenantID: findings[0].TenantID().String(), ActorID: by.String()}
+	for i, err := range s.logEvents(ctx, actx, events) {
+		if err != nil {
+			s.logger.Warn("failed to audit finding reviewer", "finding_id", findings[i].ID().String(), "error", err)
 		}
 	}
+}
+
+// logEvents writes the audit entries of one act in one organization, together
+// where the audit trail can.
+func (s *VulnerabilityService) logEvents(ctx context.Context, actx audit.AuditContext, events []audit.AuditEvent) []error {
+	if b, ok := s.auditService.(auditBatcher); ok {
+		return b.LogEvents(ctx, actx, events)
+	}
+	errs := make([]error, len(events))
+	for i, e := range events {
+		errs[i] = s.auditService.LogEvent(ctx, actx, e)
+	}
+	return errs
 }
 
 // tellReviewer tells the new reviewer once for the whole act, never about what
