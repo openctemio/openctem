@@ -133,7 +133,7 @@ type Asked struct {
 }
 
 // AskedShown is how many of the findings at the model are named.
-const AskedShown = 5
+const AskedShown = 8
 
 // Reads is what people see of checks.
 type Reads interface {

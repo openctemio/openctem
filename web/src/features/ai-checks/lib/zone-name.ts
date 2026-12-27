@@ -1,17 +1,20 @@
 import { appLocale } from '@/lib/app-locale'
 
+const UTC = ['UTC', 'Etc/UTC', 'GMT', 'Etc/GMT']
+
 /**
- * A time zone by its name in the reader's language ("Indochina Time"), not by
- * its identifier. An identifier the browser does not know is shown as it is.
+ * A time zone as people say it: "UTC", or its offset today ("GMT+7"). A zone
+ * the browser does not know is shown as it is.
  */
-export function zoneName(zone: string, locale: string = appLocale()): string {
+export function zoneName(zone: string): string {
+  if (UTC.includes(zone)) return 'UTC'
   try {
-    const parts = new Intl.DateTimeFormat(locale, {
+    const parts = new Intl.DateTimeFormat(appLocale(), {
       timeZone: zone,
-      // The generic name of UTC is "GMT"; the long one says what it is.
-      timeZoneName: zone === 'UTC' ? 'long' : 'longGeneric',
+      timeZoneName: 'shortOffset',
     }).formatToParts(new Date())
-    return parts.find((p) => p.type === 'timeZoneName')?.value ?? zone
+    const offset = parts.find((p) => p.type === 'timeZoneName')?.value ?? zone
+    return offset === 'GMT' ? 'UTC' : offset
   } catch {
     return zone
   }

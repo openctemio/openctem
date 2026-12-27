@@ -153,6 +153,48 @@ export function AICheckPage({ id }: { id: string }) {
   const canPause = actions.includes('suspend') && (!check.held || notice?.retries)
   const canAskAgain = actions.includes('reactivate') && Boolean(lead?.href || notice?.retries)
 
+  // What can be pressed now, in words: a header button shows only its icon on a
+  // phone. Where the progress shows, they stand at the end of its first row, so
+  // they stay in one place.
+  const progress =
+    shown === 'first_500' || (shown === 'working' && check.state !== 'trial') || shown === 'report'
+  const controls = (lead || canPause || canAskAgain) && (
+    <>
+      {lead &&
+        (lead.href ? (
+          <Button asChild>
+            <Link href={lead.href}>{lead.label}</Link>
+          </Button>
+        ) : (
+          <Button type="button" disabled={busy} onClick={lead.run}>
+            {lead.label}
+          </Button>
+        ))}
+      {canPause && (
+        <Button
+          type="button"
+          variant="outline"
+          disabled={busy}
+          onClick={() => void act(() => sendCheckCommand(id, 'suspend'))}
+        >
+          {t('aiWork.action.pause', 'Pause')}
+        </Button>
+      )}
+      {canAskAgain && (
+        <Button
+          type="button"
+          variant="outline"
+          disabled={busy}
+          onClick={() => void act(() => sendCheckCommand(id, 'reactivate'))}
+        >
+          {notice?.retries
+            ? t('aiWork.action.tryNow', 'Try now')
+            : t('aiWork.action.continue', 'Continue')}
+        </Button>
+      )}
+    </>
+  )
+
   return (
     <Main>
       <PageStack>
@@ -203,44 +245,7 @@ export function AICheckPage({ id }: { id: string }) {
           )}
         </PageHeader>
         {notice && <CheckNoticeBand notice={notice} />}
-        {/* What can be pressed now, in words: a header button shows only its
-            icon on a phone. */}
-        {(lead || canPause || canAskAgain) && (
-          <div className="flex flex-wrap gap-2">
-            {lead &&
-              (lead.href ? (
-                <Button asChild>
-                  <Link href={lead.href}>{lead.label}</Link>
-                </Button>
-              ) : (
-                <Button type="button" disabled={busy} onClick={lead.run}>
-                  {lead.label}
-                </Button>
-              ))}
-            {canPause && (
-              <Button
-                type="button"
-                variant="outline"
-                disabled={busy}
-                onClick={() => void act(() => sendCheckCommand(id, 'suspend'))}
-              >
-                {t('aiWork.action.pause', 'Pause')}
-              </Button>
-            )}
-            {canAskAgain && (
-              <Button
-                type="button"
-                variant="outline"
-                disabled={busy}
-                onClick={() => void act(() => sendCheckCommand(id, 'reactivate'))}
-              >
-                {notice?.retries
-                  ? t('aiWork.action.tryNow', 'Try now')
-                  : t('aiWork.action.continue', 'Continue')}
-              </Button>
-            )}
-          </div>
-        )}
+        {controls && !progress && <div className="flex flex-wrap gap-2">{controls}</div>}
 
         {remade && (shown === 'preparing' || shown === 'assign') && (
           <p className="text-sm font-medium" role="alert" data-testid="ai-check-remade">
@@ -302,11 +307,15 @@ export function AICheckPage({ id }: { id: string }) {
         {shown === 'first_500' && (
           <>
             <FirstPart rows={check.looked_at ?? []} />
-            <ProgressScreen check={{ ...check, looked_at: [] }} mainAction={!lead} />
+            <ProgressScreen
+              check={{ ...check, looked_at: [] }}
+              mainAction={!lead}
+              actions={controls}
+            />
           </>
         )}
         {((shown === 'working' && check.state !== 'trial') || shown === 'report') && (
-          <ProgressScreen check={check} mainAction={!lead} />
+          <ProgressScreen check={check} mainAction={!lead} actions={controls} />
         )}
       </PageStack>
       <ConfirmDialog

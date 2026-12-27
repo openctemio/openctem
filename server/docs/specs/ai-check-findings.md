@@ -258,7 +258,7 @@ and can decide a group of equal findings in one step.
 - **R29.** A platform administrator sets the monthly tokens of an organization in the console. It
   holds from the next call on, and in the months after. The check shows used and left.
 - **R59.** While a check works, its page gives the findings being asked at the model and those waiting for their turn
-  there as two numbers, and names at most 5 of those at the model, only findings the reader may open.
+  there as two numbers, and names at most 8 of those at the model, only findings the reader may open.
 - **R60.** The speed, and the time left, count working time: a gap of more than 2 minutes without an answer is left
   out. No speed is shown from fewer than 10 answers, while the check stands still, or outside its hours. When the
   last answer came is shown also while it stands still.
