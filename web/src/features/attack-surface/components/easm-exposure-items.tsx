@@ -233,7 +233,8 @@ function useItemColumns(h: RowHandlers): ColumnDef<ExposureItemRow>[] {
           />
         ),
         cell: ({ row }) => (
-          <div className="min-w-40 max-w-[260px]">
+          // The header holds the column's width; a phone card is narrower.
+          <div className="min-w-0 max-w-[260px]">
             <AssetCell
               id={row.original.asset_id}
               name={row.original.asset_name}
