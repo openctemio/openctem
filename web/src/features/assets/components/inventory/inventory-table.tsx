@@ -30,6 +30,7 @@ import { MonitoringStateControl } from './monitoring-state-control'
 import { useTranslation } from '@/context/i18n-provider'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { MetaLine } from '@/features/shared/components/text-layout'
+import { cn } from '@/lib/utils'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { assetDetailHref } from '@/features/findings/lib/asset-link'
 import type { TypeView } from '@/features/asset-types/lib/type-view'
@@ -816,8 +817,10 @@ export function InventoryTable({
               data-state={selection.selected ? 'selected' : undefined}
               className="relative flex items-start gap-1 ps-3 pe-1 transition-colors hover:bg-muted/50 data-[state=selected]:bg-muted"
             >
+              {/* Every control on the card has a 44 px touch target of its own that
+                  no other control's target covers (e2e 83). */}
               {selection.selectable && (
-                <div className="relative z-10 flex h-10 shrink-0 items-center pt-2">
+                <label className="relative z-10 flex h-10 shrink-0 cursor-pointer items-center pt-2 before:absolute before:top-0.5 before:-start-3 before:size-touch-target">
                   <Checkbox
                     checked={selection.selected}
                     onCheckedChange={(v) => selection.onSelectedChange(!!v)}
@@ -825,11 +828,12 @@ export function InventoryTable({
                       name: toDisplayText(a.name, 80),
                     })}
                   />
-                </div>
+                </label>
               )}
               <div className="min-w-0 flex-1 py-3">
                 <button
                   type="button"
+                  data-slot="asset-card-open"
                   onClick={() => setSelectedAsset(a)}
                   className="flex w-full items-start gap-3 text-start after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
                 >
@@ -896,12 +900,19 @@ export function InventoryTable({
                   <AssetLivenessBadge liveness={a.liveness} />
                 </div>
                 {hasSurfaceFacts(a) && (
-                  <div className="pointer-events-none relative z-10 mt-1.5 min-w-0 ps-7 [&_a]:pointer-events-auto [&_button]:pointer-events-auto">
+                  // A button here under the findings link above: the room both
+                  // touch targets need between the two lines.
+                  <div
+                    className={cn(
+                      'pointer-events-none relative z-10 mt-1.5 min-w-0 ps-7 [&_a]:pointer-events-auto [&_button]:pointer-events-auto',
+                      a.findingCount > 0 && 'has-[button]:mt-6'
+                    )}
+                  >
                     <SurfaceFactsLine asset={a} max={2} />
                   </div>
                 )}
               </div>
-              <div className="relative z-10 flex h-10 shrink-0 items-center pt-2">
+              <div className="relative z-10 flex h-10 shrink-0 items-center pt-2 [&_button]:before:-inset-x-1">
                 {rowMenu(a, 'icon')}
               </div>
             </div>
