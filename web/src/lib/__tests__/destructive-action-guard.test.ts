@@ -94,6 +94,8 @@ const PROTECTIONS = [
  * a "Gap:" entry when its fix lands.
  */
 const REVIEWED: Record<string, string> = {
+  'src/components/document-workspace/code-editor.tsx':
+    'destroy() is the text editor being taken off the page; the text itself lives with the caller and is saved by it.',
   'src/features/scope/components/scope-entries-bulk.tsx':
     'bulkDeleteScopeTargets runs only from the bulk dialog\'s confirm button, which names the count ("Delete 12 entries") under the destructive variant; the dialog is the confirmation.',
   'src/features/sensors/components/sensor-repair-dialog.tsx':

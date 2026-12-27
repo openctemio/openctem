@@ -40,14 +40,33 @@ function install() {
 install()
 
 /**
+ * Whether the person has already moved on to something else. Focus goes back in
+ * a timer after the surface has left, and on a busy page a click is handled
+ * before that timer. Taking the focus then would close what the click opened.
+ * The leaving surface itself, and something that only holds the opener (a dialog
+ * around it), are not "else".
+ */
+function focusIsElsewhere(leaving: EventTarget | null) {
+  const active = document.activeElement
+  if (!active || active === document.body) return false
+  if (leaving instanceof Node && leaving.contains(active)) return false
+  return !(lastOpener && active.contains(lastOpener))
+}
+
+/**
  * The `onCloseAutoFocus` of a surface's Content: the caller's handler first;
- * when it did not take over and focus is nowhere after Radix is done, back to
- * the last opener if it is still on the page.
+ * nothing when the focus is already elsewhere; when neither took over and focus
+ * is nowhere after Radix is done, back to the last opener if it is still on the
+ * page.
  */
 function closeAutoFocus(handler?: (event: Event) => void) {
   return (event: Event) => {
     handler?.(event)
     if (event.defaultPrevented) return
+    if (focusIsElsewhere(event.target)) {
+      event.preventDefault()
+      return
+    }
     const opener = lastOpener
     setTimeout(() => {
       // The page may be gone by now (a closed window, a finished test).
