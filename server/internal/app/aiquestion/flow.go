@@ -71,8 +71,8 @@ type Flow struct {
 // stored data gives the same text. The code of a leaked secret is in no question.
 func FlowOf(f *vulnerability.Finding) Flow { return flowOf(f, false) }
 
-// flowOf leaves out code that beside: the question already holds the lines around
-// the finding.
+// flowOf leaves out code that stands around the finding when beside says that the
+// question holds those lines already.
 func flowOf(f *vulnerability.Finding, beside bool) Flow {
 	if f == nil || carriesSecret(f) {
 		return Flow{}
@@ -96,8 +96,9 @@ func flowOf(f *vulnerability.Finding, beside bool) Flow {
 		return out
 	}
 	p := &flowPicker{files: map[string]*flowFile{}}
-	if beside && f.ContextFits() && len(f.ContextSnippet()) <= maxContext && f.ContextStartLine() > 0 {
+	if f.ContextFits() && f.ContextStartLine() > 0 {
 		p.ownFile, p.ownFrom, p.own = f.FilePath(), f.ContextStartLine(), codeLines(f.ContextSnippet(), f.FilePath())
+		p.beside = beside && len(f.ContextSnippet()) <= maxContext
 	}
 	steps, missing := p.list(flows)
 	out.Steps = steps
@@ -156,10 +157,11 @@ type flowPicker struct {
 	paths []string
 	left  int
 	cut   bool
-	// own are the lines of the finding that stand in the question already.
+	// own are the lines around the finding. beside: they stand in the question already.
 	ownFile string
 	ownFrom int
 	own     []flowLine
+	beside  bool
 }
 
 // list writes the steps that fit: of every data flow first its end, its beginning
@@ -264,9 +266,29 @@ func codeLines(text, file string) []flowLine {
 	}
 	raw := strings.Split(strings.TrimRight(text, "\r\n"), "\n")
 	seen := strings.Split(strings.TrimRight(codesecret.Mask(text, file), "\r\n"), "\n")
-	out := make([]flowLine, len(seen))
-	for i, line := range seen {
-		out[i] = flowLine{text: strings.TrimRight(line, "\r"), masked: len(raw) != len(seen) || raw[i] != line}
+	out := make([]flowLine, len(raw))
+	if len(raw) == len(seen) {
+		for i, line := range seen {
+			out[i] = flowLine{text: strings.TrimRight(line, "\r"), masked: raw[i] != line}
+		}
+		return out
+	}
+	// A value of several lines became fewer. The lines before and after it keep their
+	// numbers; the ones between are all masked.
+	before, after := 0, 0
+	for before < min(len(raw), len(seen)) && raw[before] == seen[before] {
+		before++
+	}
+	for after < min(len(raw), len(seen))-before && raw[len(raw)-1-after] == seen[len(seen)-1-after] {
+		after++
+	}
+	for i := range out {
+		if out[i].masked = i >= before && i < len(raw)-after; !out[i].masked {
+			out[i].text = strings.TrimRight(raw[i], "\r")
+		}
+	}
+	if at := before; at < len(raw)-after {
+		out[at].text = strings.Join(seen[before:len(seen)-after], "\n")
 	}
 	return out
 }
@@ -293,11 +315,13 @@ func (p *flowPicker) pick(room int) {
 	p.left = room
 	var widen []*flowStep
 	for _, s := range p.steps {
+		s.read()
+	}
+	for _, s := range p.steps {
 		if p.left <= 0 {
 			p.cut = true
 			break
 		}
-		s.read()
 		if len(s.lines) == 0 || p.inQuestion(s) {
 			continue
 		}
@@ -317,6 +341,14 @@ func (p *flowPicker) pick(room int) {
 			down = down && s.ownEnd+i-1 < len(s.lines) && p.take(file, s, s.ownEnd+i-1)
 		}
 	}
+	// SECURITY: that a line holds a secret can be recognized in one of several texts
+	// that hold it, also in one that was not taken.
+	for _, s := range p.steps {
+		if s.from > 0 && len(s.lines) > 0 {
+			p.hide(s.Location.Path, s.from, s.lines)
+		}
+	}
+	p.hide(p.ownFile, p.ownFrom, p.own)
 }
 
 func clean(s *flowStep) int {
@@ -328,7 +360,7 @@ func clean(s *flowStep) int {
 
 // inQuestion reports that the lines of a step are among those of the finding.
 func (p *flowPicker) inQuestion(s *flowStep) bool {
-	if len(p.own) == 0 || s.Location.Path != p.ownFile || s.from < p.ownFrom || s.from+len(s.lines) > p.ownFrom+len(p.own) {
+	if !p.beside || s.Location.Path != p.ownFile || s.from < p.ownFrom || s.from+len(s.lines) > p.ownFrom+len(p.own) {
 		return false
 	}
 	for i, line := range s.lines {
@@ -357,11 +389,7 @@ func (p *flowPicker) file(s *flowStep) *flowFile {
 // take adds line i of a step; false when there is no room.
 func (p *flowPicker) take(f *flowFile, s *flowStep, i int) bool {
 	line, at := s.lines[i], s.from+i
-	// SECURITY: a secret can be recognized in one of two texts that hold the line.
-	if old, ok := f.lines[at]; ok {
-		if line.masked && !old.masked {
-			f.lines[at] = line
-		}
+	if _, ok := f.lines[at]; ok {
 		return true
 	}
 	if len(line.text)+1 > p.left {
@@ -371,6 +399,19 @@ func (p *flowPicker) take(f *flowFile, s *flowStep, i int) bool {
 	p.left -= len(line.text) + 1
 	f.lines[at] = line
 	return true
+}
+
+// hide replaces lines that are taken by the masked form of them.
+func (p *flowPicker) hide(path string, from int, lines []flowLine) {
+	f := p.files[path]
+	if f == nil {
+		return
+	}
+	for i, line := range lines {
+		if old, ok := f.lines[from+i]; ok && line.masked && !old.masked {
+			f.lines[from+i] = line
+		}
+	}
 }
 
 // code joins the lines that follow each other.

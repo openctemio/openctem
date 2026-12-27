@@ -139,8 +139,17 @@ func TestFlow_SecretKnownInOneOfTwoTexts(t *testing.T) {
 	whole := step("intermediate", "lib/key.js", 3, "", 1, "const pem = `-----BEGIN PRIVATE KEY-----", body, "-----END PRIVATE KEY-----`", "use(pem)")
 	part := step("source", "lib/key.js", 3, "", 2, body, "-----END PRIVATE KEY-----`")
 	for _, steps := range [][]vulnerability.DataFlowStep{{whole, part}, {part, whole}} {
-		require.NotContains(t, ask(t, withFlow(t, scanned, steps)).User, body)
+		q := ask(t, withFlow(t, scanned, steps))
+		require.NotContains(t, q.User, body)
+		require.Contains(t, q.User, "use(pem)", "what stands after it stays")
 	}
+	// The lines around the finding know it.
+	in := withFlow(t, scanned, []vulnerability.DataFlowStep{part})
+	in.Finding.SetLocation("lib/key.js", 4, 4, 0, 0)
+	in.Finding.SetSnippet("use(pem)")
+	in.Finding.SetContextSnippet(whole.Location.ContextSnippet)
+	in.Finding.SetContextStartLine(1)
+	require.NotContains(t, ask(t, in).User, body)
 }
 
 func TestFlow_LeakedSecretHasNone(t *testing.T) {
@@ -209,9 +218,9 @@ func TestFlow_Long(t *testing.T) {
 
 // A value cleaned on one way can arrive uncleaned on one that is not shown.
 func TestFlow_SeveralWays(t *testing.T) {
-	second := []vulnerability.DataFlowStep{step("source", "src/job.js", 2, "", 2, "const name = queue.next()"), step("sink", "src/orders.js", 14, "q", 0)}
+	second := []vulnerability.DataFlowStep{step("source", "src/job.js", 2, "", 2, "const name = takeNext()"), step("sink", "src/orders.js", 14, "q", 0)}
 	q := ask(t, withFlow(t, scanned, helper(), second))
-	for _, want := range []string{"1.2. passes through, lib/input.js:4", "2.1. source, src/job.js:2", "queue.next()", "found 2 data flows"} {
+	for _, want := range []string{"1.2. passes through, lib/input.js:4", "2.1. source, src/job.js:2", "takeNext()", "found 2 data flows"} {
 		require.Contains(t, q.User, want)
 	}
 	require.Equal(t, aicheck.LikelyFalsePositive, q.Read(said("likely_false_positive", "return String(v).trim()")).Verdict)
