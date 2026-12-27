@@ -1182,16 +1182,27 @@ run by one replica at a time, so a long rebuild never delays the queue.
 
 - Lists the tenants with change marks and serves them in round-robin from
   the tenant after the one served last, each for at most a 5 s slice within a
-  25 s tick: one busy tenant cannot starve the others.
-- Each claim is one call of `dash_process_dirty(tenant, n)` (n = 500 at
-  most), one transaction: it claims the oldest rows of assets that are not
+  25 s tick: one busy tenant cannot starve the others. A tenant that waits
+  alone, or is the last one left, gets the rest of the tick; one that still
+  has marks after its slice gets another turn while there is time.
+- Four assets of a tenant are recomputed at once, each lane on a database
+  connection of its own. An asset belongs to one lane by its id, so two lanes
+  never wait for each other's per-asset lock.
+- Each claim is one call of `dash_process_dirty(tenant, n, lane, lanes,
+  soft)` (n = 500 at most), one transaction: it claims the oldest rows of the
+  lane's assets that are not
   parked with `FOR UPDATE SKIP LOCKED` (never a row a running writer or
   another maintainer holds), ORs the reason bits
   per asset, recomputes the assets whose bits include 1 (findings) or 16 (age
   band), and deletes exactly the claimed ids. Reasons 2, 4 and 8 (asset row,
   group membership, ownership) do not change per-asset facts and are consumed
-  without a recompute. A failure rolls the whole claim back: marks stay, facts
-  stay.
+  without a recompute. After two fifths of its bound a claim starts no further
+  asset: what it did is kept, and the marks of the rest stay for the next
+  claim. A failure rolls the whole claim back: marks stay, facts stay.
+- Only fact rows that differ are written. An upsert that changes nothing
+  still reads, locks and logs its row; that was most of the cost of a refresh.
+  Measured at 2 million findings, 1,000 assets marked: 384 s of work before,
+  23 to 25 s now with four lanes.
 - Assets are recomputed in id order, as full runs do, so two transactions
   never wait on each other's per-asset locks in a cycle.
 - Each claim is bounded: `statement_timeout` is 5 s (less when the tick has
@@ -1208,7 +1219,7 @@ tenant's dashboards would stay stale (before this, the log showed
 `process dashboard dirty queue: pq: canceling statement due to user request`
 every 30 s for one tenant). Instead:
 
-1. The tenant's claim size drops to a quarter (500, 125, 31, 7, 1) and
+1. The lane's claim size drops to a quarter (500, 125, 31, 7, 1) and
    doubles back after each claim that finishes. Counted in
    `openctem_dashboard_fact_batch_stops_total{reason}` (`statement_timeout`,
    `lock_timeout`).
