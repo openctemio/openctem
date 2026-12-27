@@ -1922,8 +1922,10 @@ sites pass nothing for them.
 (`server/docs/specs/popup-motion.md`): menus, popovers, selects and tooltips 150 ms
 in and 100 ms out, dialogs 200 and 140, a side panel from 768 px 280 and 180, any
 other sheet 320 and 200. A backdrop goes with its surface. A closed popup gives the
-focus back without the button's tooltip; code that moves the focus back itself uses
-`returnFocusTo` from `components/ui/focus-return.ts`.
+focus back without the button's tooltip, and leaves the focus alone when the person
+is on something else by then. Code that moves the focus back itself uses
+`returnFocusTo` from `components/ui/focus-return.ts`, and an `onCloseAutoFocus` of its
+own `giveFocusBack`.
 
 **The lower right corner.** One thing floats there: the assistant's button, and
 its window once opened (`features/assistant/components/assistant-corner.tsx`).

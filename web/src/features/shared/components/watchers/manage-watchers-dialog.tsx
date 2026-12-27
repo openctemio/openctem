@@ -14,6 +14,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import { Bell, Plus } from 'lucide-react'
 import { useTranslation } from '@/context/i18n-provider'
 import { Button } from '@/components/ui/button'
+import { giveFocusBack } from '@/components/ui/focus-return'
 import { Input } from '@/components/ui/input'
 import {
   Dialog,
@@ -119,13 +120,7 @@ export function ManageWatchersDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         size="sm"
-        onCloseAutoFocus={(e) => {
-          const el = returnFocusRef?.current
-          if (el && el.isConnected) {
-            e.preventDefault()
-            el.focus({ preventScroll: true })
-          }
-        }}
+        onCloseAutoFocus={(e) => giveFocusBack(e, returnFocusRef?.current)}
       >
         <DialogHeader>
           <DialogTitle>

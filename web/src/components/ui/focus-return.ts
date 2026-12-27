@@ -56,14 +56,14 @@ function returnFocusTo(el: HTMLElement | null | undefined) {
  * Whether the person has already moved on to something else. Focus goes back in
  * a timer after the surface has left, and on a busy page a click is handled
  * before that timer. Taking the focus then would close what the click opened.
- * The leaving surface itself, and something that only holds the opener (a dialog
- * around it), are not "else".
+ * The leaving surface itself, and something that only holds the element the focus
+ * goes back to (a dialog around it), are not "else".
  */
-function focusIsElsewhere(leaving: EventTarget | null) {
+function focusIsElsewhere(leaving: EventTarget | null, back: HTMLElement | null) {
   const active = document.activeElement
   if (!active || active === document.body) return false
   if (leaving instanceof Node && leaving.contains(active)) return false
-  return !(lastOpener && active.contains(lastOpener))
+  return !(back && active.contains(back))
 }
 
 /**
@@ -81,7 +81,7 @@ function closeAutoFocus(handler?: (event: Event) => void) {
     })
     handler?.(event)
     if (event.defaultPrevented) return
-    if (focusIsElsewhere(event.target)) {
+    if (focusIsElsewhere(event.target, lastOpener)) {
       event.preventDefault()
       return
     }
@@ -97,9 +97,21 @@ function closeAutoFocus(handler?: (event: Event) => void) {
   }
 }
 
+/**
+ * For an `onCloseAutoFocus` that knows itself where the focus goes: back to `el`,
+ * unless the person is on something else by now. A surface can take a while to
+ * leave, and what was opened from it may be in use already. Without `el` on the
+ * page the surface's default applies.
+ */
+function giveFocusBack(event: Event, el: HTMLElement | null | undefined) {
+  if (!el?.isConnected) return
+  event.preventDefault()
+  if (!focusIsElsewhere(event.target, el)) returnFocusTo(el)
+}
+
 /** Test hook: forget the remembered opener. */
 function resetOpenerForTests() {
   lastOpener = null
 }
 
-export { closeAutoFocus, isFocusReturning, resetOpenerForTests, returnFocusTo }
+export { closeAutoFocus, giveFocusBack, isFocusReturning, resetOpenerForTests, returnFocusTo }

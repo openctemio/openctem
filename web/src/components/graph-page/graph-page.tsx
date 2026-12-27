@@ -12,6 +12,7 @@
 import * as React from 'react'
 import { CircleHelp, List, Network, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { giveFocusBack } from '@/components/ui/focus-return'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import {
   Sheet,
@@ -251,13 +252,7 @@ export function GraphNodeSheet({
             first.focus()
           }
         }}
-        onCloseAutoFocus={(e) => {
-          const el = returnFocus?.()
-          if (el?.isConnected) {
-            e.preventDefault()
-            el.focus()
-          }
-        }}
+        onCloseAutoFocus={(e) => giveFocusBack(e, returnFocus?.())}
       >
         <SheetHeader>
           <SheetTitle>{title}</SheetTitle>

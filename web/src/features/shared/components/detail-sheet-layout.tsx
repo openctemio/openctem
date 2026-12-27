@@ -66,6 +66,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { giveFocusBack } from '@/components/ui/focus-return'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { TAB_CLASS, Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -320,10 +321,7 @@ export function DetailSheet({
     (e: Event) => {
       const el = returnFocus?.() ?? opener.current
       opener.current = null
-      if (el && el.isConnected) {
-        e.preventDefault()
-        el.focus({ preventScroll: true })
-      }
+      giveFocusBack(e, el)
     },
     [returnFocus]
   )
