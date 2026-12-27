@@ -204,9 +204,10 @@ test(
       .click()
     const drawer = page.getByRole('dialog')
     await expect(drawer).toBeVisible()
-    // A busy computer: the drawer is still there when the window opens.
-    await page.addStyleTag({
-      content: '[role=dialog][data-state=closed] { animation-duration: 2s !important }',
+    // A busy computer: the drawer is still there when the window opens. It stays
+    // until the test lets it go.
+    const hold = await page.addStyleTag({
+      content: '[role=dialog][data-state=closed] { animation-play-state: paused !important }',
     })
     await drawer
       .getByRole('button', { name: /more|actions/i })
@@ -217,6 +218,7 @@ test(
     await expect(question).toBeFocused()
     await expect(drawer).toHaveCount(1)
     await question.pressSequentially('Is it')
+    await hold.evaluate((style) => style.remove())
     await expect(drawer).toHaveCount(0)
     // The focus is given back in a task after the drawer has gone.
     await page.waitForTimeout(300)
