@@ -15,13 +15,7 @@ export default function AttackSurfaceCertificatesPage() {
   return (
     <Main>
       <PageStack>
-        <PageHeader
-          title={t('attackSurface.title', 'Attack surface')}
-          description={t(
-            'attackSurface.certificates.pageDescription',
-            'The TLS certificates found on your external assets: who they were issued to, who issued them, and when they expire.'
-          )}
-        />
+        <PageHeader title={t('attackSurface.title', 'Attack surface')} />
         <AttackSurfaceSectionTabs />
         <EASMCertificates />
       </PageStack>
