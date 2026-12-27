@@ -4,7 +4,7 @@ import { AlertTriangle } from 'lucide-react'
 import { DetailCallout } from '@/features/shared/components/detail-sheet'
 import { useTranslation } from '@/context/i18n-provider'
 import { formatCalendarDate } from '@/lib/format-metric'
-import { daysUntil } from '@/features/sla/lib/sla'
+import { slaCountdown, slaCountdownText } from '@/features/sla/lib/sla'
 import type { FindingDetail } from '../../types'
 
 /**
@@ -20,8 +20,7 @@ export function FindingSlaLateBand({
   finding: Pick<FindingDetail, 'slaDeadline' | 'slaBasis' | 'priorityClass'>
 }) {
   const { t, locale } = useTranslation()
-  const days = daysUntil(finding.slaDeadline)
-  const late = days !== null && days < 0 ? Math.abs(days) : null
+  const sla = slaCountdown(finding.slaDeadline)
   const basis = finding.slaBasis
   const byClass =
     !!finding.priorityClass &&
@@ -34,11 +33,11 @@ export function FindingSlaLateBand({
       tone="destructive"
       icon={AlertTriangle}
       title={
-        late === null
-          ? t('findings.detail.sla.breached', 'SLA breached')
-          : late === 1
-            ? t('findings.detail.sla.overdueOne', 'SLA overdue by 1 day')
-            : t('findings.detail.sla.overdueMany', 'SLA overdue by {n} days', { n: late })
+        sla?.overdue
+          ? t('findings.detail.sla.breachedBy', 'SLA breached: {time}', {
+              time: slaCountdownText(sla, t),
+            })
+          : t('findings.detail.sla.breached', 'SLA breached')
       }
     >
       {!finding.slaDeadline

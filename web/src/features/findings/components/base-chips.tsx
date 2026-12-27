@@ -22,15 +22,13 @@ interface FindingsBaseChipsProps {
   /** The open saved view sets the status scope itself (no `state` in the URL). */
   lensFromView?: boolean
   onLensChange: (lens: FindingLens) => void
-  /**
-   * Drawn at the top of the filter sheet, which is what the filter button
-   * opens under 1024 px; the toolbar ones hide under 768 px and on a toolbar
-   * narrower than 42rem (a 768 px tablet: with both chips the toolbar wrapped
-   * "Open" onto a row of its own).
-   */
-  inSheet?: boolean
 }
 
+/**
+ * Not in the toolbar under 768 px and on a toolbar narrower than 42rem (a
+ * 768 px tablet: with both chips the toolbar wrapped "Open" onto a row of its
+ * own). The filter sheet shows them there: the toolbar lends them to it.
+ */
 const TOOLBAR_ONLY_WHEN_ROOM = 'max-md:hidden @max-[42rem]/toolbar:hidden'
 
 /**
@@ -51,12 +49,11 @@ export function FindingsBaseChips({
   lens,
   lensFromView,
   onLensChange,
-  inSheet = false,
 }: FindingsBaseChipsProps) {
   const { t } = useTranslation()
   const fromView = t('findings.baseChip.fromView', 'Set by the view')
   const practices = practiceTabs(practiceCounts?.byPractice, practice)
-  const chips = (
+  return (
     <>
       <FilterSelect<PracticeView>
         label={t('findings.baseChip.practice', 'Practice')}
@@ -75,7 +72,7 @@ export function FindingsBaseChips({
           t(practiceLabelKey(v), PRACTICE_VIEW_TEXT[v].label)
         )}
         onChange={(v) => v && onPracticeChange(v)}
-        className={inSheet ? undefined : TOOLBAR_ONLY_WHEN_ROOM}
+        className={TOOLBAR_ONLY_WHEN_ROOM}
       />
       <FilterSelect<FindingLens>
         label={t('findings.baseChip.state', 'State')}
@@ -89,15 +86,8 @@ export function FindingsBaseChips({
           label: t(lensLabelKey(l.value), l.label),
         }))}
         onChange={(v) => v && onLensChange(v)}
-        className={inSheet ? undefined : TOOLBAR_ONLY_WHEN_ROOM}
+        className={TOOLBAR_ONLY_WHEN_ROOM}
       />
     </>
-  )
-  return inSheet ? (
-    <div data-testid="findings-base-chips-sheet" className="flex flex-wrap gap-2 pb-3 lg:hidden">
-      {chips}
-    </div>
-  ) : (
-    chips
   )
 }

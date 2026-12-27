@@ -34,7 +34,7 @@ describe('FindingSlaLateBand', () => {
 
   it('says how late, the date and the days the class has', () => {
     text(basis(), '2026-12-07T12:00:00Z', 'P0')
-    expect(screen.getByText('SLA overdue by 19 days')).toBeInTheDocument()
+    expect(screen.getByText('SLA breached: 19 days overdue')).toBeInTheDocument()
     expect(
       screen.getByText(
         'Due Dec 7, 2026. P0 findings have 2 days, so this one is past its deadline.'

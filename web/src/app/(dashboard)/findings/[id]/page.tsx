@@ -71,7 +71,7 @@ import type { FindingDetail } from '@/features/findings/types'
 import { toFindingDetail, findingShortName } from '@/features/findings/lib/finding-detail'
 import { showsProofOfFix } from '@/features/findings/lib/closure'
 import { FindingActivityView } from '@/features/findings/components/finding-activity'
-import { isBreach, daysUntil } from '@/features/sla/lib/sla'
+import { isBreach, slaCountdown } from '@/features/sla/lib/sla'
 import {
   DataFlowTab,
   EvidenceTab,
@@ -307,9 +307,9 @@ export default function FindingDetailPage() {
     )
   }
 
-  const slaDays = daysUntil(finding.slaDeadline)
+  const sla = slaCountdown(finding.slaDeadline)
   const slaLate =
-    !CLOSED.has(triage.status) && (isBreach(finding.slaStatus) || (slaDays !== null && slaDays < 0))
+    !CLOSED.has(triage.status) && (isBreach(finding.slaStatus) || sla?.overdue === true)
 
   return (
     <Main>

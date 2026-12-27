@@ -169,7 +169,7 @@ describe('What the finding page says', () => {
 
   it('keeps both bands: how late, the date and the class; the task, its state and its date', () => {
     renderAll()
-    expect(screen.getByText(/^SLA overdue by /)).toBeInTheDocument()
+    expect(screen.getByText(/^SLA breached: \d+ days overdue/)).toBeInTheDocument()
     expect(screen.getByText(/^Due Jan 15, 2020\. P0 findings have 2 days/)).toBeInTheDocument()
     const band = within(screen.getByTestId('finding-task-band'))
     expect(band.getByRole('link', { name: 'Upgrade the example gateway' })).toBeInTheDocument()

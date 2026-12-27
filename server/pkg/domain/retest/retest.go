@@ -94,8 +94,12 @@ const (
 	// ReasonSeenAfterCheck: a scan sighted the finding after the check ran,
 	// so the check's no-match cannot show it fixed.
 	ReasonSeenAfterCheck ReasonCode = "seen_after_check"
-	ReasonNoResult       ReasonCode = "no_result"
-	ReasonError          ReasonCode = "error"
+	// ReasonNetworkPath: an automatic retest of an internal target took
+	// another network path than the scan that last saw the finding, or the
+	// path of one of them is not known.
+	ReasonNetworkPath ReasonCode = "network_path"
+	ReasonNoResult    ReasonCode = "no_result"
+	ReasonError       ReasonCode = "error"
 	// ReasonTemplateNotFound: the sensor's template set does not hold the
 	// finding's template.
 	ReasonTemplateNotFound ReasonCode = "template_not_found"
