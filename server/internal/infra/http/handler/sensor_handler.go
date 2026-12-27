@@ -33,7 +33,9 @@ const sdkVersionUnknown = "unknown"
 // SensorHandler handles HTTP requests for sensors.
 type SensorHandler struct {
 	// readerNames limits target names to the reader's data scope.
-	readerNames     *ReaderNames
+	readerNames *ReaderNames
+	// campaigns limits the timeline's jobs to the reader's pentest campaigns.
+	campaigns       campaignLimits
 	service         *sensorapp.SensorService
 	templateService *sensorapp.SensorConfigTemplateService
 	publicAPIURL    string // Public URL sensors will connect to (defaults to SENSOR_API_URL env var)

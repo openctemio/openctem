@@ -63,7 +63,7 @@ second call does it again); all `destructiveHint: false, openWorldHint: false`.
 | Tool | Permission | Returns |
 |---|---|---|
 | `list_findings` | `findings:read` | the findings list (GET /findings) as the caller: `severity`, `status`, `state`, `source`, `search`, `asset_id`, `cve`, `kev`, `min_epss`, `priority_class`, `sla_status`, `assignee` (`me` or a user id), `created_after/before`, `updated_after/before`, `out_of_scope` (`exclude` by default, `only`, `include`), `sort`, paged; parsed by the list's own parser (unknown values refused); `status_note`. For a connected application the page's default filters apply where nothing was set, and `left_out` counts the rest (not for keys, nor with `updated_after`) |
-| `get_finding` (`finding_id`, `include`) | `findings:read` (part `task`: also `findings:remediation:read` and the remediation module) | one finding with its deadline and `console_url`; `include` adds `priority`, `moves`, `requests`, `retests`, `ticket`, `task`. Description, evidence, comments and history are never sent (`details_available: false`, `left_out`) |
+| `get_finding` (`finding_id`, `include`) | `findings:read` (part `task`: also `findings:remediation:read` and the remediation module) | one finding with its deadline, `console_url`, `target` (where it can be tested) and `target_protocol` (`unknown` when the scanner named none); the target is absent for a finding in code, for no single place on the network and for an address over 250 characters ([rules](../specs/verify-a-finding.md#the-target-field)); `include` adds `priority`, `moves`, `requests`, `retests`, `ticket`, `task`. Description, evidence, comments and history are never sent (`details_available: false`, `left_out`) |
 | `finding_stats` | `findings:read` | totals by severity/status + KEV/EPSS/SLA rollups, over the findings list's compiled filter |
 | `list_active_cves` | `findings:read` | one row per CVE named on an open finding in scope, riskiest first (the vulnerabilities list read); `catalog_status` (`in catalog` / `not in catalog`), `open_kev_findings` per row and in total |
 | `explain_finding_priority` (`finding_id`) | `findings:read` | priority explanation (KEV/EPSS/reachability) |
@@ -243,7 +243,7 @@ add one `scope_notice` line:
 Sending campaign content to an AI application hands it to the model provider
 behind that application, which a TLP:RED engagement typically does not allow.
 
-- **Organization policy** `max_tlp` (Settings, AI assistants (MCP), Policy tab, organization
+- **Organization policy** `max_tlp` (Settings, Outside AI apps (MCP), Policy tab, organization
   policy; `GET/PUT /api/v1/mcp-access/settings`, `settings:write` and a
   recent sign-in to change; audited with the before/after values, high): the most restrictive TLP of a campaign AI applications may read,
   `clear`, `green`, `amber` (default), `amber_strict` or `red`.
@@ -343,7 +343,7 @@ renamed tool or field changes the skill in the same pull request. Rules and form
 An application gets them in three ways, all from the same files, which are built into the server
 (`internal/app/skillpack`):
 
-- **Installed.** The page Settings, AI assistants (MCP) shows the steps for each application and
+- **Installed.** The page Settings, Outside AI apps (MCP) shows the steps for each application and
   downloads the folder as a zip file (`GET /api/v1/mcp-access/skills`, one skill with `?skill=`).
 - **Read when needed.** The tool `get_guide`. The server's `instructions` name it first, because
   some applications show the model only the first 512 characters.

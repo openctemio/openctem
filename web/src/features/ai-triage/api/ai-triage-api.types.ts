@@ -3,6 +3,7 @@
  */
 
 import type { CheckAnswer } from '@/features/ai-checks/types'
+import type { AnswerLook, AnswerSettings } from '../types'
 
 /**
  * API response for triage result
@@ -41,6 +42,12 @@ export interface ApiTriageResult {
   answer?: CheckAnswer
   /** Where a run stands that has not ended; the time is in seconds. */
   waiting?: { mine?: boolean; ahead?: number; about_seconds?: number; wait_reason?: string }
+  needs_look?: boolean
+  look?: AnswerLook
+  given_by?: { id?: string; name: string }
+  automatic?: boolean
+  rule?: { id: string; name: string }
+  settings?: AnswerSettings
   /** The last completed result while this one, the latest, is not completed. */
   last_answer?: ApiTriageResult
 }

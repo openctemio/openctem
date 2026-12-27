@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"maps"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	sensordom "github.com/openctemio/openctem/server/pkg/domain/sensor"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -54,9 +56,19 @@ type SensorActivityResponse struct {
 // scope.
 func (h *SensorHandler) SetReaderNames(n *ReaderNames) { h.readerNames = n }
 
+// campaignLimits says whose pentest campaigns limit a list
+// (*datascope.Enforcer).
+type campaignLimits interface {
+	CampaignReader(ctx context.Context) *shared.ID
+}
+
+// SetCampaignLimits leaves out of the timeline the jobs about a pentest
+// finding the reader may not see.
+func (h *SensorHandler) SetCampaignLimits(c campaignLimits) { h.campaigns = c }
+
 // Activity handles GET /api/v1/sensors/{id}/activity
 // @Summary      Sensor activity timeline
-// @Description  What happened to a sensor, newest first: status changes (online, offline, restarts), updates (version, SDK, protocol, tools, capacity, content), jobs it claimed and finished, and administrator actions from the audit log. Audit items are included only when the caller holds audit:read. For a caller with a limited data scope a job's error is left out (details.text_hidden).
+// @Description  What happened to a sensor, newest first: status changes (online, offline, restarts), updates (version, SDK, protocol, tools, capacity, content), jobs it claimed and finished, and administrator actions from the audit log. Audit items are included only when the caller holds audit:read. For a caller with a limited data scope a job's error is left out (details.text_hidden). A job about a pentest finding the caller may not see is not listed.
 // @Tags         Sensors
 // @Produce      json
 // @Param        id      path      string  true   "Sensor ID"
@@ -81,13 +93,18 @@ func (h *SensorHandler) Activity(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	reads := onNoCampaign()
+	if h.campaigns != nil {
+		reads = h.campaigns.CampaignReader(r.Context())
+	}
 	page, err := h.service.ListActivity(r.Context(), sensorapp.ActivityInput{
-		TenantID:     middleware.GetTenantID(r.Context()),
-		SensorID:     sensorID,
-		Categories:   parseQueryArray(q.Get("types")),
-		IncludeAudit: includeAudit,
-		Cursor:       q.Get("cursor"),
-		Limit:        limit,
+		CampaignReader: reads,
+		TenantID:       middleware.GetTenantID(r.Context()),
+		SensorID:       sensorID,
+		Categories:     parseQueryArray(q.Get("types")),
+		IncludeAudit:   includeAudit,
+		Cursor:         q.Get("cursor"),
+		Limit:          limit,
 	})
 	if err != nil {
 		h.handleServiceError(w, err)

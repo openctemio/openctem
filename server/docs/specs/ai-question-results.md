@@ -132,18 +132,28 @@ answer reads like the comment of a colleague: by whom, for whom, looked at by wh
 ## Interface
 
 - `GET /api/v1/findings/ai-triage/requests?group=&search=&page=&per_page=`: one's own questions.
-  An entry has a `kind`, so that a check of many findings can be one too.
+  An entry has a `kind`, so that a check of many findings can be one too, and the
+  answer in one line: `verdict` and `reason`, the first reason, cut at 200 characters.
 - `PUT /api/v1/findings/{id}/ai-triage/look` with `{"answer_id": "..."}`, the answer that was
   read: looked, keep it as it is.
 - `GET /api/v1/findings/{id}/ai-triage` has `state`, `needs_look`, `look` and `given_by`.
 - `POST /api/v1/findings/{id}/ai-triage` with `again: true` can answer 429
   `AI_REPEAT_LIMIT`.
 
-The pages come with the web change. No setting is added.
+No setting is added. The pages:
+
+- **AI work** has four tabs: Needs your look, Waiting and working, Done, and Large
+  checks, which needs `ai_triage:read`. A row says the answer in words ("Should be
+  Critical, not High"), never the name of a state, and the reason below. "Keep it as it
+  is" is in the row. Who may ask or read AI answers has the page in the menu.
+- **A finding** shows the answer to whoever may open it, in one place, at the top of
+  Overview: the answer in words and one sentence, whose AI it is, who kept the finding
+  as it is, and the same button. The reasons, the evidence and the scores open below.
+- Asking for a false positive from an answer opens an empty form: the person writes
+  the reason (R13).
 
 ## Out of scope
 
-- The pages of the console.
 - A right of its own for using AI, and giving everything assigned to a person to
   their AI by itself.
 - Reading a whole check of many findings with `findings:read` alone.
@@ -170,5 +180,6 @@ The pages come with the web change. No setting is added.
 | R11, R12, R13 | `TestAIQuestions_Look`, `TestLook_NeedsAPerson`, `TestAIQuestionRoutes_DB` |
 | R14, R15 | `TestBell_WhoIsTold`, `TestBell_Silent`, `TestBell_NoAnswer`, `TestBell_OneNoticeForMany`, `TestAIQuestions_Askers`, `TestNotification_MergeWindowAndMergedURL` |
 | R16 | `TestRepeats_ThreeADay`, `TestRepeats_NotReadable`, `TestAIQuestions_PaidRepeats` |
+| Pages | `questions.test.tsx`, `overview-ai-triage.test.tsx`, `triage-ai-card-answer.test.tsx`, `TestInOneLine` |
 | Size | `TestAIQuestions_WhatTheListReads` |
 | Migration | `TestMigration_AIAnswerLooks` |
