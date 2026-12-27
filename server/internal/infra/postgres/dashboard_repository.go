@@ -902,8 +902,8 @@ func (r *DashboardRepository) GetExecutiveSummary(ctx context.Context, tenantID 
 
 	// Top 5 risks: open findings by priority class, then severity, as "Fix
 	// next" ranks them, then EPSS score. A Low finding never comes before a
-	// Critical one of the same class. The first three sort keys are
-	// idx_findings_tenant_priority_sort, so only ties are sorted.
+	// Critical one of the same class. The tenant and the first two sort keys
+	// lead idx_findings_tenant_priority_due, so only ties are sorted.
 	// title is nullable (most scanner findings only carry a message); scanning
 	// a NULL into a string failed the whole summary with a 500.
 	// Top risks are row data: they follow the viewer's own row scope, never

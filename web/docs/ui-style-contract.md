@@ -884,6 +884,9 @@ reference.
     the text under the chip, never into a sliver beside it. A value longer
     than three lines ends in a clamp, its whole text the field's title
     (`data-cut-tooltip`).
+    One column may ask for a line of its own under the two fields
+    (`cardLine: true`), when its value changes how the others read: the asset
+    groups card keeps "1 not scanned yet" beside "Findings 0".
     A list whose card needs more than that passes its own `mobileRow`. Such a
     card keeps the same rule for its title: the name shares its line only
     with the checkbox, a small mark and the row menu; a state with words
@@ -1868,6 +1871,8 @@ selected rows) calls `useCornerBar(ref, shown)` from
 `components/ui/corner-clearance.ts`: button and window then rise above it when
 they would touch. No page sets an offset of its own. `Main` keeps room under the
 last row and the toaster stands beside the corner, both from the same module.
+The window grows out of its button and goes back into it; on a phone its sheet
+rises from the lower edge (`server/docs/specs/assistant-window-motion.md`).
 
 #### Action menus: `ActionMenu`
 
