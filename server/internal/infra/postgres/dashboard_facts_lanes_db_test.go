@@ -132,6 +132,75 @@ func TestDashboardRecompute_RepairsEveryFigureColumn_DB(t *testing.T) {
 	}
 }
 
+// Two recounts of one asset at once: the second waits for the first (the lock
+// per asset in dash_recompute_asset) and then sees what it wrote. Without the
+// lock the second finds its rows equal to the stored ones, writes nothing, and
+// the first leaves the figures of a finding that has changed since.
+func TestDashboardRecompute_TwoAtOnceForOneAsset_DB(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	db, repo, tenant := seedLaneAssets(ctx, t, 1)
+	drainFacts(ctx, t, repo, tenant)
+	var asset, finding string
+	if err := db.QueryRowContext(ctx, `SELECT asset_id, id FROM findings WHERE tenant_id = $1 AND asset_id IS NOT NULL
+		AND status = 'new' AND severity = 'low' AND NOT branch_only AND NOT asset_out_of_scope ORDER BY id LIMIT 1`, tenant.String()).Scan(&asset, &finding); err != nil {
+		t.Fatal(err)
+	}
+	const recount = `SELECT dash_recompute_asset($1, $2)`
+	mustExec(t, db, `UPDATE findings SET severity = 'critical' WHERE id = $1`, finding)
+	first, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = first.Rollback() }()
+	var changed int
+	if err := first.QueryRowContext(ctx, recount, tenant.String(), asset).Scan(&changed); err != nil || changed == 0 {
+		t.Fatalf("the first recount wrote %d rows (%v), the test measures nothing", changed, err)
+	}
+
+	mustExec(t, db, `UPDATE findings SET severity = 'low' WHERE id = $1`, finding)
+	second, err := db.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = second.Close() }()
+	var pid int
+	if err := second.QueryRowContext(ctx, `SELECT pg_backend_pid()`).Scan(&pid); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := second.ExecContext(ctx, recount, tenant.String(), asset)
+		done <- err
+	}()
+	finished := false
+	for waiting := false; !waiting && !finished; {
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatal(err)
+			}
+			finished = true
+			t.Error("the second recount did not wait for the first")
+		case <-time.After(20 * time.Millisecond):
+			if err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pg_locks WHERE pid = $1 AND locktype = 'advisory' AND NOT granted)`, pid).Scan(&waiting); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := first.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if !finished {
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if d := symmetricDiff(ctx, t, db, factStateSQL, directStateSQL(), tenant.String()); d != 0 {
+		t.Errorf("after both recounts F1 differs from the findings in %d rows", d)
+	}
+}
+
 // Two lanes never take the same asset, and together they take every asset.
 func TestDashboardFacts_LanesDivideTheAssets_DB(t *testing.T) {
 	ctx := context.Background()
