@@ -168,7 +168,6 @@ echo internal/infra/http/handler/toolcategory_handler.go:ToolCategoryHandler.Upd
 echo internal/infra/http/handler/user_dashboard_handler.go:UserDashboardHandler.handleError 3
 echo internal/infra/http/handler/verification_checklist_handler.go:VerificationChecklistHandler.writeError 1
 echo internal/infra/http/handler/vulnerability_handler.go:VulnerabilityHandler.GetFindingStats 1
-echo internal/infra/http/handler/vulnerability_handler.go:VulnerabilityHandler.checkBulkGuard 3
 echo internal/infra/http/handler/vulnerability_handler.go:VulnerabilityHandler.handleServiceError 2
 echo internal/infra/http/handler/vulnerability_handler.go:VulnerabilityHandler.writeApprovalRefusal 1
 echo internal/infra/http/handler/workflow_handler.go:WorkflowHandler.handleServiceError 2

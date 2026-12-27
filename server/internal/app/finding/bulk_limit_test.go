@@ -3,8 +3,12 @@ package finding
 import (
 	"context"
 	"errors"
+	"net/http"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/openctemio/openctem/server/pkg/apierror"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/stepup"
@@ -32,6 +36,10 @@ func TestBulkLimit_HoldsInTheService(t *testing.T) {
 
 	if err := change(BulkLimit{}); !errors.Is(err, ErrBulkTooLarge) || !IsBulkLimitError(err) {
 		t.Fatalf("two findings over a ceiling of one: %v", err)
+	}
+	// What the caller of the API reads: the limit's sentence and nothing else.
+	if e := apierror.FromServiceError(change(BulkLimit{}), "Finding"); e.Status != http.StatusBadRequest || !strings.HasPrefix(e.Message, ErrBulkTooLarge.Error()) {
+		t.Fatalf("the answer: %d %q", e.Status, e.Message)
 	}
 	if _, err := svc.BulkAssignFindings(context.Background(), tenantID.String(), BulkAssignInput{FindingIDs: ids, UserID: shared.NewID().String()}); !errors.Is(err, ErrBulkTooLarge) {
 		t.Fatalf("assigning two findings over a ceiling of one: %v", err)

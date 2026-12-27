@@ -177,7 +177,11 @@ func (s *VulnerabilityService) checkBulkLimit(ctx context.Context, tenantID stri
 	if err != nil {
 		return fmt.Errorf("%w: invalid tenant id format", shared.ErrValidation)
 	}
-	return s.bulkGuard.CheckBulk(ctx, tid, size, l.OperatorApproved)
+	err = s.bulkGuard.CheckBulk(ctx, tid, size, l.OperatorApproved)
+	if IsBulkLimitError(err) {
+		return fmt.Errorf("%w: %w", shared.ErrValidation, err) // 400 with the limit's own sentence
+	}
+	return err
 }
 
 // IsBulkLimitError reports a change refused by BulkGuard.
