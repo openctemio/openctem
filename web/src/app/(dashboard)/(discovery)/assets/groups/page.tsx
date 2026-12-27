@@ -479,7 +479,13 @@ export default function AssetGroupsPage() {
     },
     {
       accessorKey: 'riskScore',
-      meta: { kind: 'risk', label: t('assetGroups.col.riskScore', 'Risk score') },
+      // Always on the phone card: "0 findings" alone would read as good news
+      // for a group whose assets were never scanned.
+      meta: {
+        kind: 'risk',
+        cardLine: true,
+        label: t('assetGroups.col.riskScore', 'Risk score'),
+      },
       header: ({ column }) => (
         <DataTableColumnHeader
           column={column}
