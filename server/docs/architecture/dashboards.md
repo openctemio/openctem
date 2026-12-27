@@ -1210,8 +1210,8 @@ run by one replica at a time, so a long rebuild never delays the queue.
   claim. A failure rolls the whole claim back: marks stay, facts stay.
 - Only fact rows that differ are written. An upsert that changes nothing
   still reads, locks and logs its row; that was most of the cost of a refresh.
-  Measured at 2 million findings, 1,000 assets marked: 384 s of work before,
-  23 to 41 s now with four lanes, 99 s when every row is new.
+  Measured at 2 million findings, 1,000 assets marked: 292 s of work before,
+  29 to 31 s now with four lanes, 93 to 99 s when every row is new.
 - Assets are recomputed in id order, as full runs do, so two transactions
   never wait on each other's per-asset locks in a cycle.
 - Each claim is bounded: `statement_timeout` is 5 s (less when the tick has
