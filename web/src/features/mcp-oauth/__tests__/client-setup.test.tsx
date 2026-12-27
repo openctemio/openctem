@@ -140,4 +140,22 @@ describe('ClientSetup', () => {
     create.mockRestore()
     revoke.mockRestore()
   })
+  it('shows only the pressed download as busy, and holds the other one', async () => {
+    let finish = (_: Response) => {}
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>((resolve) => (finish = resolve)))
+    )
+    show()
+    await pick('Claude (web, desktop)')
+    const pressed = screen.getByRole('button', { name: 'openctem-check-cve' })
+    const other = screen.getByRole('button', { name: 'openctem-my-work-today' })
+    fireEvent.click(pressed)
+    await waitFor(() => expect(pressed.querySelector('.animate-spin')).not.toBeNull())
+    expect(other.querySelector('.animate-spin')).toBeNull()
+    expect(other).toBeDisabled()
+    finish(new Response('', { status: 500 }))
+    await waitFor(() => expect(other).toBeEnabled())
+    expect(pressed.querySelector('.animate-spin')).toBeNull()
+  })
 })
