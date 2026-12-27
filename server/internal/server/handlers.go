@@ -668,6 +668,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	}
 	aiTriageHandler := handler.NewAITriageHandler(svc.AITriage, log)
 	aiTriageHandler.SetModuleGate(moduleGate)
+	aiTriageHandler.SetAccess(svc.AIAccess)
 	// The organization MCP policy applies to oct_ keys on the MCP endpoint
 	// (access tokens are checked by the authorization server).
 	var mcpPolicies middleware.MCPPolicyReader
@@ -2507,7 +2508,6 @@ func bootstrapSession(cfg *config.Config, svc *Services, h routes.Handlers) hand
 	}
 	if svc.AITriage != nil {
 		triage := h.AITriage
-		triage.SetAccess(svc.AIAccess)
 		boot.AIConfig = func(ctx context.Context, tenantID shared.ID) (any, error) {
 			return triage.ConfigOf(ctx, tenantID)
 		}
