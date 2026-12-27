@@ -74,6 +74,10 @@ and is neither the public origin nor one of `CORS_ALLOWED_ORIGINS`
 `Origin` against DNS rebinding). Clients that are not browsers send no
 `Origin` and are unaffected. `*` never opens the check.
 
+The web site answers `POST /mcp`, the usual wrong address, with a fixed `404` that names
+`/api/v1/mcp` (`web/src/lib/middleware/mcp-address.ts`). It reads nothing of the request and runs
+before the CSRF check of pages, which stays as it is for every other request.
+
 ## Scopes (shipped catalog)
 
 `pkg/domain/mcpoauth/scope.go` is the closed list; an unknown scope is refused.

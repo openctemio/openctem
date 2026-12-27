@@ -32,3 +32,5 @@ export {
 export { LOCALE_COOKIE, detectLocale, negotiateLocale, localeFromAcceptLanguage } from './i18n'
 
 export { buildCsp, cspForRequest, generateNonce } from './csp'
+
+export { handleWrongMcpAddress } from './mcp-address'

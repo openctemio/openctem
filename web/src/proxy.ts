@@ -30,6 +30,8 @@
  *    the `csrf_token` cookie in `X-CSRF-Token`, or it gets a 403 before any
  *    action runs. Every page response that lacks the cookie sets one, so the
  *    pre-session forms have a token to echo. API routes check themselves.
+ *    Only POST /mcp is answered before it: the usual wrong address of the MCP
+ *    endpoint, a fixed 404 that runs nothing (src/lib/middleware/mcp-address.ts).
  *
  * 6. Refresh binding (src/lib/refresh-binding.ts). A signed-in page load without
  *    the binding cookie is answered once with the same address and the cookie,
@@ -45,10 +47,15 @@ import { handleAuth } from '@/lib/middleware/auth'
 import { detectLocale } from '@/lib/middleware/i18n'
 import { cspForRequest, generateNonce } from '@/lib/middleware/csp'
 import { handleLegacyInvitationLink } from '@/lib/middleware/invitation-link'
+import { handleWrongMcpAddress } from '@/lib/middleware/mcp-address'
 import { bindingFirst, ensureRefreshBindingCookie } from '@/lib/refresh-binding'
 import { csrfRejection, ensureCsrfCookie } from '@/lib/server-auth-cookies'
 
 export function proxy(req: NextRequest) {
+  // POST /mcp, no page of ours: a fixed 404 that names the MCP endpoint's path.
+  const wrongMcp = handleWrongMcpAddress(req)
+  if (wrongMcp) return wrongMcp
+
   // Server Actions: same origin and the double-submit pair, before anything runs.
   const csrf = csrfRejection(req)
   if (csrf) return csrf
