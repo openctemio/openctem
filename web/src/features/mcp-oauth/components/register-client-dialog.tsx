@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 
@@ -19,6 +19,12 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslation } from '@/context/i18n-provider'
+import {
+  FieldError,
+  fieldErrorProps,
+  focusFirstInvalid,
+} from '@/features/shared/components/forms/field-error'
+import { useExamplePlaceholder } from '@/features/shared/lib/example-placeholder'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { cn } from '@/lib/utils'
 
@@ -59,6 +65,9 @@ export function RegisterClientDialog({
   const [where, setWhere] = useState<'computer' | 'https'>('computer')
   const [uris, setUris] = useState(COMPUTER)
   const [saving, setSaving] = useState(false)
+  const [tried, setTried] = useState(false)
+  const form = useRef<HTMLDivElement>(null)
+  const example = useExamplePlaceholder()
   const [created, setCreated] = useState<McpOrgClient | null>(null)
 
   const addresses = parseRedirectUris(uris)
@@ -90,7 +99,13 @@ export function RegisterClientDialog({
     }[bad.problem]
   } else if (addresses.length > MAX_RETURN_ADDRESSES) {
     problem = t('mcp.orgClients.tooMany', 'At most {max} addresses.', { max: MAX_RETURN_ADDRESSES })
+  } else if (tried && addresses.length === 0) {
+    problem = t('mcp.orgClients.urisRequired', 'Enter at least one address')
   }
+  const nameError = fieldErrorProps(
+    'mcp-client-name',
+    tried && !name.trim() ? t('mcp.orgClients.nameRequired', 'Give it a name') : null
+  )
 
   const change = (next: boolean) => {
     if (saving) return
@@ -100,10 +115,17 @@ export function RegisterClientDialog({
       setWhere('computer')
       setUris(COMPUTER)
       setCreated(null)
+      setTried(false)
     }
   }
 
   const register = async () => {
+    // Pressed too early: say what is missing and go there.
+    setTried(true)
+    if (!name.trim() || addresses.length === 0 || problem) {
+      focusFirstInvalid(form.current)
+      return
+    }
     setSaving(true)
     try {
       setCreated(await createOrgClient(name.trim(), addresses))
@@ -168,7 +190,7 @@ export function RegisterClientDialog({
               </div>
             </div>
           ) : (
-            <div className="space-y-4">
+            <div ref={form} className="space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="mcp-client-name">{t('mcp.orgClients.name', 'Name')}</Label>
                 <Input
@@ -176,7 +198,9 @@ export function RegisterClientDialog({
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder={t('mcp.orgClients.namePlaceholder', 'e.g. Analysis')}
+                  {...nameError.control}
                 />
+                <FieldError {...nameError.message} />
               </div>
               <div className="space-y-2">
                 <Label>{t('mcp.orgClients.where', 'Where does the sign-in return to?')}</Label>
@@ -213,7 +237,7 @@ export function RegisterClientDialog({
                   onChange={(e) => setUris(e.target.value)}
                   aria-invalid={!!problem}
                   aria-describedby="mcp-client-uris-help"
-                  placeholder="https://assistant.example.com/callback"
+                  placeholder={example('https://assistant.example.com/callback')}
                 />
                 <p
                   id="mcp-client-uris-help"
@@ -255,10 +279,7 @@ export function RegisterClientDialog({
               <Button variant="outline" onClick={() => change(false)} disabled={saving}>
                 {t('mcp.common.cancel', 'Cancel')}
               </Button>
-              <Button
-                onClick={() => void register()}
-                disabled={saving || !name.trim() || addresses.length === 0 || !!problem}
-              >
+              <Button onClick={() => void register()} disabled={saving}>
                 {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
                 {t('mcp.orgClients.register', 'Register')}
               </Button>

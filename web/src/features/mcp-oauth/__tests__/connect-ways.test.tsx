@@ -4,7 +4,7 @@
  * knows; the way out of "0 assets" is one that works for this person.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import type { McpOrgClient, McpReach } from '../api/connections'
@@ -138,16 +138,31 @@ describe("an AI agent of one's own", () => {
     const field = within(dialog).getByLabelText(/Return addresses/)
     const register = within(dialog).getByRole('button', { name: 'Register' })
     await user.clear(field)
-    expect(register).toBeDisabled()
     await user.type(field, 'http://192.0.2.10/callback')
     expect(within(dialog).getByRole('alert')).toHaveTextContent(
       /others on the network could read the sign-in code. Use https for http:\/\/192.0.2.10/
     )
-    expect(register).toBeDisabled()
+    // Pressing goes to the field and sends nothing.
+    await user.click(register)
+    await waitFor(() => expect(field).toHaveFocus())
+    expect(create).not.toHaveBeenCalled()
     await user.clear(field)
     await user.type(field, 'https://192.0.2.10/callback')
     expect(within(dialog).queryByRole('alert')).toBeNull()
-    expect(register).toBeEnabled()
+  })
+
+  it('says what is missing when it is pressed too early', async () => {
+    const user = userEvent.setup()
+    show(admin, 'own')
+    const buttons = screen.getAllByRole('button', { name: 'Register the AI agent' })
+    await user.click(buttons[buttons.length - 1])
+    const dialog = await screen.findByRole('dialog')
+    await user.clear(within(dialog).getByLabelText(/Return addresses/))
+    await user.click(within(dialog).getByRole('button', { name: 'Register' }))
+    expect(within(dialog).getByText('Give it a name')).toBeInTheDocument()
+    expect(within(dialog).getByText('Enter at least one address')).toBeInTheDocument()
+    await waitFor(() => expect(within(dialog).getByLabelText('Name')).toHaveFocus())
+    expect(create).not.toHaveBeenCalled()
   })
 
   it('opens the first step the server does not know as done, warning of 0 assets', () => {
