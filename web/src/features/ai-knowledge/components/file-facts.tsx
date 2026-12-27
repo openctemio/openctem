@@ -51,7 +51,8 @@ export function FileFacts({
   const { t } = useTranslation()
   const { data: readers } = useKnowledgeReaders(folder?.id ?? null)
   return (
-    <div className="flex flex-wrap items-center gap-x-5 gap-y-0.5 border-t px-4 py-1.5 text-dense text-muted-foreground">
+    // The end keeps clear of the round Ask button in the corner of the page.
+    <div className="flex flex-wrap items-center gap-x-5 gap-y-0.5 border-t py-1.5 ps-4 pe-[max(1rem,calc(var(--corner-space,0px)-1rem))] text-dense text-muted-foreground">
       {saved}
       <span>{reads(t, file, folder)}</span>
       <span className="flex flex-wrap items-center gap-x-5 md:ms-auto">
