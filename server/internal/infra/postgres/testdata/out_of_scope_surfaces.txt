@@ -293,10 +293,10 @@ internal/infra/postgres/finding_sla_restart_repository.go:FindingSLARestartRepos
 internal/infra/postgres/finding_source_records.go:FindingRepository.ListSourceRecords	reads findings somebody already named by id
 internal/infra/postgres/finding_source_records.go:sourceRecordsUpsert	reads findings somebody already named by id
 internal/infra/postgres/finding_spec_repository.go:FindingRepository.CountDuplicatesOfWhere	the caller compiles the filter with vulnerability.WithFindingDefaults
-internal/infra/postgres/finding_spec_repository.go:FindingRepository.CountFacetsWhere	the caller compiles the filter with vulnerability.WithFindingDefaults
+internal/infra/postgres/finding_spec_repository.go:FindingRepository.countFacets	the caller compiles the filter with vulnerability.WithFindingDefaults
 internal/infra/postgres/finding_spec_repository.go:FindingRepository.CountWhere	the caller compiles the filter with vulnerability.WithFindingDefaults
 internal/infra/postgres/finding_spec_repository.go:FindingRepository.IDsWhere	the caller compiles the filter with vulnerability.WithFindingDefaults
-internal/infra/postgres/finding_spec_repository.go:FindingRepository.ListWhere	the caller compiles the filter with vulnerability.WithFindingDefaults
+internal/infra/postgres/finding_spec_repository.go:findingCountSQL	the caller compiles the filter with vulnerability.WithFindingDefaults
 internal/infra/postgres/finding_spec_repository.go:slaBreakdownSelect	the caller compiles the filter with vulnerability.WithFindingDefaults
 internal/infra/postgres/finding_taint_source.go:DataFlowRepository.changedTaintSources	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_template_provenance.go:FindingRepository.RuleProvenance	keeps records: matches or changes findings by key, shows and counts none
