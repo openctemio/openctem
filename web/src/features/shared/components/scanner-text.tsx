@@ -75,8 +75,8 @@ const MARKDOWN_COMPONENTS: Components = {
   ),
   // Never load an image the scanner names: show its alt text.
   img: ({ alt }) => (alt ? <span>{alt}</span> : null),
-  ul: ({ children }) => <ul className="list-disc space-y-1 ps-5">{children}</ul>,
-  ol: ({ children }) => <ol className="list-decimal space-y-1 ps-5">{children}</ol>,
+  ul: ({ children }) => <ul className="list-disc space-y-1 ps-6">{children}</ul>,
+  ol: ({ children }) => <ol className="list-decimal space-y-1 ps-6">{children}</ol>,
   code: ({ children }) => (
     <code className="rounded bg-muted px-1 py-0.5 font-mono text-dense text-foreground">
       {children}
