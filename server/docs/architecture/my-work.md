@@ -71,7 +71,8 @@ one call, for the sidebar's Inbox count and the tab counts:
   so a count equals the total of the list it opens; `inbox_summary_db_test.go`
   checks that per queue for an owner and a scoped member.
 - **Total** = assigned + review + requested + expiring + tasks +
-  ready_to_close + to_review, over the queues present. My team is other people's work and
+  ready_to_close + to_review, over the queues present. A finding that is both
+  assigned to me and waits for my check is in both queues and counts once. My team is other people's work and
   Due soon is part of Assigned to me, so neither is in it.
 - **Queues follow permissions.** A queue the caller cannot use is absent from
   `queues` (its tab is left out), never 0:

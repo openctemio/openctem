@@ -75,13 +75,17 @@ type Queues struct {
 	Tasks        *int64
 	ReadyToClose *int64
 	ToReview     *int64
+	// assignedToReview is what Assigned and ToReview have in common.
+	assignedToReview int64
 }
 
 // Summary is the caller's Inbox: the queues and the Inbox total.
 type Summary struct {
 	Queues Queues
 	// Total is assigned + review + requested + expiring + tasks +
-	// ready_to_close + to_review, over the queues present. My team and Due soon are not
+	// ready_to_close + to_review, over the queues present, less the
+	// findings that are both assigned to me and wait for my check: each counts
+	// once. My team and Due soon are not
 	// in it: My team is other people's work and Due soon is a part of
 	// Assigned to me.
 	Total int64
@@ -153,6 +157,7 @@ func (s *Service) Summary(ctx context.Context, c Caller) (*Summary, error) {
 			sum.Total += *n
 		}
 	}
+	sum.Total -= q.assignedToReview
 	return sum, nil
 }
 
@@ -162,7 +167,7 @@ func (s *Service) countFindingQueues(ctx context.Context, c Caller, has func(str
 	}
 	canVerify, keys := has(permission.FindingsVerify.String()), findingQueueViews
 	if canVerify {
-		keys = append(slices.Clone(keys), vulnerability.QuickViewToReview)
+		keys = append(slices.Clone(keys), vulnerability.QuickViewToReview, vulnerability.QuickViewMyQueueToReview)
 	}
 	include := s.findings.IncludeInformational(ctx, c.TenantID, c.InformationalChoice)
 	views, err := s.findings.CountQuickViewsOf(ctx, finding.FilterCaller{
@@ -184,6 +189,8 @@ func (s *Service) countFindingQueues(ctx context.Context, c Caller, has func(str
 			q.Expiring = &n
 		case vulnerability.QuickViewToReview:
 			q.ToReview = &n
+		case vulnerability.QuickViewMyQueueToReview:
+			q.assignedToReview = n
 		}
 	}
 

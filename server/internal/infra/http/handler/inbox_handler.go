@@ -57,7 +57,9 @@ type InboxQueuesResponse struct {
 type InboxSummaryResponse struct {
 	Queues InboxQueuesResponse `json:"queues"`
 	// Total is assigned + review + requested + expiring + tasks +
-	// ready_to_close + to_review over the queues present (team and due_soon excluded).
+	// ready_to_close + to_review over the queues present (team and due_soon
+	// excluded). A finding both assigned to me and waiting for my check counts
+	// once.
 	Total int64 `json:"total"`
 }
 
@@ -71,7 +73,7 @@ type InboxSummaryResponse struct {
 // @Description  is GET /findings/closure/proposals. A queue the caller has no permission or module for is absent:
 // @Description  every finding queue needs findings:read, review also findings:approve, ready_to_close and to_review also
 // @Description  findings:verify, tasks findings:remediation:read and the remediation module. total = assigned + review
-// @Description  + requested + expiring + tasks + ready_to_close + to_review. An organization API key or a platform caller gets 400.
+// @Description  + requested + expiring + tasks + ready_to_close + to_review, a finding in two of them once. An organization API key or a platform caller gets 400.
 // @Description  Never cached (Cache-Control: no-store).
 // @Tags         Users
 // @Produce      json

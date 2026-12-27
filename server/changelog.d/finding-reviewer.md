@@ -6,6 +6,6 @@
 - Findings also say who made the last triage decision: `triaged_by`, `triaged_at` and `triage_decision`, read from the history, so
   earlier decisions count too. An AI answer refused before the upgrade is not recognised, and nobody becomes a reviewer by it.
 - New filters `reviewer`, `reviewer_id`, `triaged_by` and `triaged_by_id` for the list, its filter language, the exports and the MCP
-  tool `list_findings`. The inbox summary counts what waits for your check (`to_review`), and its total includes it.
+  tool `list_findings`. The inbox summary counts what waits for your check (`to_review`), and its total counts each finding once.
 - Upgrade: adds three empty columns and one index to findings, without blocking.
 - Docs: server/docs/architecture/finding-status-lifecycle.md
