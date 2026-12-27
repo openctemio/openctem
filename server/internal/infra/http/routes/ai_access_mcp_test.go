@@ -51,7 +51,7 @@ func TestMCPRoute_NeedsAIAccess(t *testing.T) {
 		router := infrahttp.NewChiRouter()
 		registerMCPRoutes(router, handler.NewMCPHandler(nil, nil, nil, nil, nil, nil, nil, log), nil, auth, nil)
 		w := httptest.NewRecorder()
-		r := httptest.NewRequest(http.MethodPost, "/api/v1/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
 		r.Header.Set("Content-Type", "application/json")
 		router.(interface{ Handler() http.Handler }).Handler().ServeHTTP(w, r)
 		return w.Code, w.Body.String()

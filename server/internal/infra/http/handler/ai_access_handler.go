@@ -201,10 +201,13 @@ func (h *AIAccessHandler) List(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+// aiRoleNone is the level "none" as the API writes it.
+const aiRoleNone = "none"
+
 // aiRoleName is the level as the API writes it.
 func aiRoleName(l aiaccess.Level) string {
 	if l == aiaccess.None {
-		return "none"
+		return aiRoleNone
 	}
 	return string(l)
 }
@@ -360,7 +363,7 @@ func (h *AIAccessHandler) Change(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in := aiaccessapp.ChangeInput{Expected: req.Expected}
-	if req.Role != "none" {
+	if req.Role != aiRoleNone {
 		l, err := aiaccess.ParseLevel(req.Role)
 		if err != nil {
 			apierror.BadRequest("Invalid role: use use, work or none").WriteJSON(w)
