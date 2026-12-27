@@ -416,7 +416,7 @@ func eachText(d findingdetails.Details, f func(name, s string) string) findingde
 	d.Description, d.Advice, d.ClosingNote = f("description", d.Description), f("advice", d.Advice), f("closing_note", d.ClosingNote)
 	if d.Evidence != nil {
 		e := findingdetails.Texts{Request: f("request", d.Evidence.Request), Response: f("response", d.Evidence.Response),
-			Output: f("output", d.Evidence.Output), Package: f("package", d.Evidence.Package), Code: f("code", d.Evidence.Code)}
+			Output: f("output", d.Evidence.Output), Package: f("package", d.Evidence.Package), Code: f(detailFieldCode, d.Evidence.Code)}
 		d.Evidence = &e
 		if e == (findingdetails.Texts{}) {
 			d.Evidence = nil
