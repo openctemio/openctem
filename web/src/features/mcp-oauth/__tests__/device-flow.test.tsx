@@ -67,8 +67,8 @@ describe('device code helpers', () => {
   })
   it('builds snippets for this instance with the terminal client id', () => {
     const s = buildSnippets('https://ctem.example/api/v1/mcp')
-    expect(s.claudeCode).toContain(
-      'claude mcp add --transport http openctem https://ctem.example/api/v1/mcp'
+    expect(s.sshForward).toContain(
+      'claude mcp add --transport http --callback-port 33418 openctem https://ctem.example/api/v1/mcp'
     )
     expect(s.deviceBridge).toContain('--device-code')
     expect(s.deviceBridge).toContain(TERMINAL_CLIENT_ID)
@@ -134,7 +134,7 @@ describe('DeviceCodeView', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent(/AI assistants are off, or terminal sign-in with a code is/)
-    expect(screen.getByRole('link', { name: 'AI assistant settings' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Outside AI apps (MCP)' })).toHaveAttribute(
       'href',
       '/settings/mcp'
     )

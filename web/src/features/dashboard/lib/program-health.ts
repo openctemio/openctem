@@ -72,14 +72,6 @@ export function slaComplianceState(pct: number | null | undefined): MetricStatus
   return 'crit'
 }
 
-/** Direction of the open-exposure count across the trend window.
- * Guide: exposure count should trend DOWN after ~day 60. `delta = last - first`
- * of the open-findings series. Negative (fewer open now) is good. */
-export function exposureTrendDelta(series: number[]): number | null {
-  if (series.length < 2) return null
-  return series[series.length - 1] - series[0]
-}
-
 /** Lower/negative delta is better (exposure shrinking). */
 export function exposureTrendState(delta: number | null): MetricStatus {
   if (delta === null) return 'pending'

@@ -134,8 +134,7 @@
     overscroll-behavior: none;
   }
 
-  /* Wide screens: prose stops at a reading measure and a field at a sensible
-     width, the way the settings column already does, so a description never
+  /* Wide screens: prose stops at a reading measure, so a description never
      runs 1500 px across a 2560 px window. Zero specificity: any max-w-*
      utility on the element wins. A truncated or one-line clamped line keeps the room
      its row gives it (the ellipsis shows where it must). Tables, lists and
@@ -202,18 +201,28 @@
   ) {
     margin-inline: auto;
   }
-  :where(
-    input:not([type='checkbox'], [type='radio'], [type='range'], [type='hidden']),
-    select,
-    [role='combobox']
-  ),
-  /* A field with a button drawn inside it (Show value, Clear) sits in a
-     relative box: that box takes the cap, so the button stays in the field. */
-  :where(.relative:has(> input:not([type='checkbox'], [type='radio'], [type='hidden']))) {
-    max-width: var(--field-max);
+  /* Fields have no cap of their own: the section, card or dialog owns the
+     two edges, and every field in it starts and ends there ("Page widths").
+     A value that is short on purpose takes `w-field-short`. The help under a
+     field is as wide as the field: a one-line hint does not break early
+     beside free room. */
+  :where([data-slot='settings-field'], [data-slot='form-field']) :where(p) {
+    max-width: none;
   }
-  :where(textarea, .relative:has(> textarea)) {
-    max-width: var(--field-max-multiline);
+  /* Fields: a select is as wide as its value in a toolbar or a row, and as
+     wide as its column where it stands under its label, like the inputs
+     beside it. A label in one line with its select (a flex row) is a row. */
+  :where([data-slot='select-trigger']) {
+    width: fit-content;
+  }
+  :where(
+    [data-slot='settings-field'] [data-slot='select-trigger'],
+    [data-slot='form-field'] [data-slot='select-trigger'],
+    :not(.flex:not(.flex-col), .inline-flex, [role='toolbar'])
+      > label
+      ~ [data-slot='select-trigger']
+  ) {
+    width: 100%;
   }
 
   /* iOS Safari draws date/time inputs with a native control that ignores the
@@ -686,23 +695,29 @@
 }
 
 @layer utilities {
-  @container content (min-width: 88rem) {
-    /* Page widths (base layer above): on a wide main area each settings
-       section of a form page stands its heading beside its rows (the rows
-       keep the form width, so a switch stays near its label). In this layer
-       so it wins over the rows' own border and padding utilities. */
-    /* Not a section inside another section's rows. */
+  @container content (min-width: 68rem) {
+    /* Page widths (base layer above): from a 1440 px window with the sidebar
+       each settings section of a form page stands its heading beside its
+       rows. The rows fill the rest up to --page-form-rows; on a wider screen
+       the heading's column takes what is left, so both edges stay the
+       page's. In this layer so it wins over the rows' own border and padding
+       utilities. */
+    /* Not a section whose rows are a table (`rows="table"`: it needs the
+       whole width), or a section inside another section's rows. */
     [data-page-width='form']
       :is([data-slot='settings-section'], [data-slot='danger-zone']):has(
         > [data-slot='settings-section-head'] + [data-slot='settings-section-body']
-      ):not([data-slot='settings-section-body'] *) {
+      ):not([data-rows='table'], [data-slot='settings-section-body'] *) {
       display: grid;
-      grid-template-columns: var(--page-form-aside) minmax(0, 1fr);
+      grid-template-columns: minmax(var(--page-form-aside), 1fr) minmax(0, var(--page-form-rows));
       column-gap: var(--sp-8);
-      align-items: start;
+      /* The title and the first line beside it stand on one line, whatever
+         their sizes and the first row's padding. */
+      align-items: first baseline;
     }
     [data-page-width='form']
       :is([data-slot='settings-section'], [data-slot='danger-zone']):not(
+        [data-rows='table'],
         [data-slot='settings-section-body'] *
       )
       > [data-slot='settings-section-head'] {
@@ -712,6 +727,7 @@
        hairline is above both columns, so the row draws no second one. */
     [data-page-width='form']
       :is([data-slot='settings-section'], [data-slot='danger-zone']):not(
+        [data-rows='table'],
         [data-slot='settings-section-body'] *
       )
       > [data-slot='settings-section-body']

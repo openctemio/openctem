@@ -13,6 +13,7 @@ import {
   FileText,
   Laptop,
   Loader2,
+  MessageCircleQuestion,
   Moon,
   Search,
   Server,
@@ -55,6 +56,7 @@ import {
   type QuickViewKey,
 } from '@/features/findings/lib/quick-views'
 import { useSavedViews } from '@/features/saved-views/api/use-saved-views'
+import { useAssistant } from '@/features/assistant/components/assistant-provider'
 import { useCreateActions } from '@/hooks/use-create-actions'
 import { scopeCheckHref } from '@/features/scope/lib/scope-check-link'
 import { usePaletteSearch } from '@/features/command-palette/use-palette-search'
@@ -117,6 +119,7 @@ export function CommandMenu() {
   const pathname = usePathname()
   const { setTheme } = useSavedTheme()
   const { open, setOpen } = useSearch()
+  const assistant = useAssistant()
   const phone = useIsBelowSm()
 
   // Filter sidebar data based on user permissions and modules
@@ -336,6 +339,20 @@ export function CommandMenu() {
           </CommandGroup>
         )}
         {createGroup}
+        {assistant.available && (
+          <CommandGroup heading={t('assistant.ask', 'Ask')}>
+            <CommandItem
+              value={t('assistant.askAbout', 'Ask about your data or the product')}
+              keywords={['ask', 'assistant', 'help', 'question', 'chat']}
+              onSelect={() => runCommand(() => assistant.setOpen(true))}
+            >
+              <MessageCircleQuestion aria-hidden />
+              <span className="truncate">
+                {t('assistant.askAbout', 'Ask about your data or the product')}
+              </span>
+            </CommandItem>
+          </CommandGroup>
+        )}
         {!browsing && pages.has('/scope') && (
           // The scope check opens on the Scope page; offered only when the
           // caller may open that page (the same sidebar gate).

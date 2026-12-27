@@ -214,12 +214,22 @@ describe('EditSensorDialog', () => {
     expect(within(dialog).queryByRole('button', { name: 'Save changes' })).toBeNull()
   })
 
+  it('closes at once on Cancel, with unsaved changes too', async () => {
+    const user = userEvent.setup()
+    const { dialog, onOpenChange } = renderDialog()
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), ' renamed')
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+    expect(api.update).not.toHaveBeenCalled()
+  })
+
   it('asks before closing with unsaved changes', async () => {
     const user = userEvent.setup()
     const { dialog, onOpenChange } = renderDialog()
     await user.clear(within(dialog).getByRole('textbox', { name: 'Name' }))
     await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'renamed')
-    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Close' }))
 
     const confirm = screen.getByRole('alertdialog', { name: 'Discard your changes?' })
     expect(onOpenChange).not.toHaveBeenCalled()

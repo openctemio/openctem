@@ -36,6 +36,7 @@ vi.mock('next/navigation', () => ({
   usePathname: () => '/assets/r1',
 }))
 
+import type { RiskScan } from '@/features/shared/lib/risk-scan'
 import { Permission } from '@/lib/permissions'
 import { RepositoryOverview } from './repository-overview'
 
@@ -74,7 +75,14 @@ const stats = (open: number, sev: Record<string, number>, pastDue = 0, dueSoon =
   sla: { past_due: pastDue, due_soon: dueSoon, on_track: 0 },
 })
 
-function show(over: { defaultBranch?: string; branchesEnabled?: boolean } = {}) {
+function show(
+  over: {
+    defaultBranch?: string
+    branchesEnabled?: boolean
+    riskScore?: number
+    riskScan?: RiskScan
+  } = {}
+) {
   return render(
     <SWRConfig
       value={{ provider: () => new Map(), dedupingInterval: 0, shouldRetryOnError: false }}
@@ -82,7 +90,8 @@ function show(over: { defaultBranch?: string; branchesEnabled?: boolean } = {}) 
       <RepositoryOverview
         id="r1"
         name="group/app"
-        riskScore={12}
+        riskScore={over.riskScore ?? 12}
+        riskScan={over.riskScan ?? { kind: 'unknown' }}
         defaultBranch={'defaultBranch' in over ? over.defaultBranch : 'main'}
         branchesEnabled={over.branchesEnabled ?? true}
         onOpenBranches={() => {}}
@@ -114,6 +123,12 @@ describe('repository overview', () => {
     expect((await tile('Critical and high')).textContent).toContain('203 open findings')
     expect((await tile('SLA overdue')).textContent).toContain('31')
     expect((await tile('SLA overdue')).textContent).toContain('7 due soon')
+  })
+
+  it('never reads "No open risk" for a repository no scan reached', async () => {
+    show({ riskScore: 0, riskScan: { kind: 'never' } })
+    expect((await tile('Risk score')).textContent).toContain('Not scanned yet')
+    expect(screen.queryByText('No open risk')).not.toBeInTheDocument()
   })
 
   it('opens the list each figure counts, out of scope included (R2)', async () => {

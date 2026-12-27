@@ -63,7 +63,7 @@ vi.mock('@/features/mcp-oauth/api/connections', () => ({
   scopeOrgConnection: vi.fn(),
 }))
 
-describe('AI assistants settings page', () => {
+describe('Outside AI apps (MCP) settings page', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     perms = new Set(['integrations:api_keys:write'])
@@ -116,10 +116,10 @@ describe('AI assistants settings page', () => {
   it('shows a member only how to connect, with a link to their connections', () => {
     render(<MCPSettingsPage />)
     expect(screen.getByText('Outside AI apps (MCP)')).toBeInTheDocument()
-    // No page tabs for a member: the only tab strip is the per-client setup.
+    // No page tabs for a member, only the setup of an application.
     expect(screen.queryByRole('tab', { name: 'Policy' })).toBeNull()
     expect(screen.queryByRole('tab', { name: 'Connect' })).toBeNull()
-    expect(screen.getByRole('tab', { name: /Remote or VPS/ })).toBeInTheDocument()
+    expect(screen.getByLabelText('Which application do you use?')).toBeInTheDocument()
     expect(screen.queryByText('status strip')).toBeNull()
     expect(
       screen.getByRole('link', { name: /See and disconnect your connected applications/ })
