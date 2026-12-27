@@ -448,4 +448,39 @@ func (r *DataScopeRepository) FindingPentestAccess(ctx context.Context, tenantID
 	}, nil
 }
 
+// FindingIDsHiddenByCampaign returns those of findingIDs that are pentest
+// findings the user may not see (campaignaccess.HiddenFindingsSQL).
+func (r *DataScopeRepository) FindingIDsHiddenByCampaign(ctx context.Context, tenantID shared.ID, userID string, findingIDs []shared.ID) ([]shared.ID, error) {
+	var uid any
+	if _, err := shared.IDFromString(userID); err == nil {
+		uid = userID
+	}
+	ids := make([]string, len(findingIDs))
+	for i, id := range findingIDs {
+		ids[i] = id.String()
+	}
+	rows, err := r.db.QueryContext(ctx, campaignaccess.HiddenFindingsSQL("$1::uuid", "$2::uuid")+` AND hf.id = ANY($3::uuid[])`,
+		tenantID.String(), uid, pq.Array(ids))
+	if err != nil {
+		return nil, fmt.Errorf("list findings hidden by campaign: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []shared.ID
+	for rows.Next() {
+		var s string
+		if err := rows.Scan(&s); err != nil {
+			return nil, fmt.Errorf("scan finding hidden by campaign: %w", err)
+		}
+		id, err := shared.IDFromString(s)
+		if err != nil {
+			return nil, fmt.Errorf("parse finding id: %w", err)
+		}
+		out = append(out, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list findings hidden by campaign: %w", err)
+	}
+	return out, nil
+}
+
 var _ datascope.PentestAccessReader = (*DataScopeRepository)(nil)

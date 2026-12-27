@@ -395,6 +395,9 @@ Spec: [ai-question-results.md](../specs/ai-question-results.md).
   (`giver_id`, `giver_name`) and the settings of the question (`metadata.settings`). Cannot
   be stored: nothing is sent. The name outlives the account and is replaced when the person
   is erased ([ai-answer-settings.md](../specs/ai-answer-settings.md)).
+- **Nobody asked**: `automatic` says so, and `rule` names the automation that asked, read
+  from the run (`automation_cause`). The handler leaves `rule` out for a reader without
+  `automations:read` or while that module is off.
 - **One state**: where a finding stands with the AI is decided in one piece of SQL
   (`aiAnswerState`), for the finding, the list and the notice.
 - **One's own questions**: `GET /findings/ai-triage/requests`, the last 30 days, only
