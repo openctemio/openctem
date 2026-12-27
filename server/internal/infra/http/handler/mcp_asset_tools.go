@@ -462,7 +462,9 @@ func (h *MCPHandler) assetFindingsSection(ctx context.Context, tenantID, assetID
 	}
 	top := make([]mcpFindingDTO, 0, len(list.Data))
 	for _, f := range list.Data {
-		top = append(top, toFindingDTO(f, ""))
+		dto := toFindingDTO(f, "")
+		dto.ConsoleURL = h.findingURL(ctx, tenantID, dto.ID)
+		top = append(top, dto)
 	}
 	return map[string]any{
 		"open": stats.OpenCount, "open_by_severity": bySeverity, "kev_open": stats.KevOpen,

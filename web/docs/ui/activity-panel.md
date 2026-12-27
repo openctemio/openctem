@@ -119,9 +119,33 @@ cross-spawn ReDoS · 3 comments
 ### Filter
 
 All · Comments · Changes. The panel opens on **Comments when there are any**,
-otherwise All. Sending a comment while on Changes switches to All so you see it.
+otherwise All, and keeps that view when a first comment arrives. Sending a comment while on Changes switches to All so you see it.
 
 ### Live updates
+
+"Live" shows only while the server has confirmed the subscription of this
+finding's channel; a refused subscription reads as offline. Opening the panel
+reads the newest page again, and so does a subscription that comes back after a
+gap (what was sent meanwhile is not repeated).
+
+Scans, deadlines and rules write entries that no event announces, so an open
+panel also reads the first page once a minute (`use-newest-activities.ts`):
+
+- only while the panel is open and the tab is visible; a tab that is shown
+  again after a missed read reads once;
+- only the first page, whose new entries are added as live ones are;
+- a read made for a live event starts the minute again;
+- a live event does not say whether an AI did it for the person, so such an
+  entry shows once one of these reads brings it with its `via` label;
+- a refused answer (403, 404) is shown and ends it until the panel is opened
+  again or the person retries.
+
+Every entry is a sentence in the reader's language. The server's codes are
+worded in `features/findings/lib/finding-activity-items.ts` (entry types) and
+`activity-reasons.ts` (reasons). An entry of an unknown type stays in the
+history as "changed this finding", with its actor and time; an unknown reason is
+left out. `activity-sentences.test.ts` reads the server's sources and fails when
+it can write a code that has no sentence of its own.
 
 New items never move what you are reading. At the bottom, the feed follows
 them; scrolled up, a floating **"N new ↓"** pill appears instead. A polite live
