@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/openctemio/openctem/server/internal/testdb"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -25,8 +26,8 @@ func TestFindingFacetsCapped_FewMatchesAreReadOnce_DB(t *testing.T) {
 	mustExec(t, db, `ALTER TABLE findings SET (autovacuum_enabled = false)`)
 	mustExec(t, db, `INSERT INTO tenants (id, name, slug) VALUES ($1, 'mine', 'mine')`, tenant.String())
 	mustExec(t, db, `INSERT INTO assets (tenant_id, name, asset_type) VALUES ($1, 'host', 'host')`, tenant.String())
-	mustExec(t, db, `INSERT INTO findings (tenant_id, asset_id, source, tool_name, message, severity, fingerprint, status, practice, practice_reason, cvss_score)
-		SELECT tenant_id, id, 'va', 'n', 'm', 'high', 'f-' || g, 'new', CASE WHEN g % 10 = 0 THEN 'aspm' ELSE 'infra' END, 'test', CASE WHEN g % 100 = 0 THEN 9.9 ELSE 5 END
+	mustExec(t, db, `INSERT INTO findings (tenant_id, asset_id, source, tool_name, message, severity, fingerprint, status, practice, practice_reason, updated_at)
+		SELECT tenant_id, id, 'va', 'n', 'm', 'high', 'f-' || g, 'new', CASE WHEN g % 10 = 0 THEN 'aspm' ELSE 'infra' END, 'test', CASE WHEN g % 100 = 0 THEN now() ELSE now() - interval '90 days' END
 		FROM assets, generate_series(1, $1::int) g`, findings)
 	mustExec(t, db, `VACUUM (ANALYZE) findings`)
 
@@ -35,7 +36,7 @@ func TestFindingFacetsCapped_FewMatchesAreReadOnce_DB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	spec, err := filterspec.ParseValues(url.Values{"cvss_score_gte": {"9"}}, vulnerability.FindingFields, filterspec.Options{})
+	spec, err := filterspec.ParseValues(url.Values{"updated_at_gte": {time.Now().Add(-24 * time.Hour).UTC().Format(time.RFC3339)}}, vulnerability.FindingFields, filterspec.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
