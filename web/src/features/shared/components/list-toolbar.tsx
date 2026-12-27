@@ -346,11 +346,11 @@ export function ListToolbar({
   // a sheet of the tokens opened by the toolbar's own Filters button.
   const phoneSheet = !!start && !filterToggle && !filterProp
   const [sheetOpen, setSheetOpen] = React.useState(false)
-  const facetHost = useFilterSheetTokensHost(ownerId)
+  const facetHost = useFilterSheetTokensHost(ownerId, !!start && !!filterToggle)
   const onOpenFacetSheet = filterToggle?.onOpenSheet
   const toggle = React.useMemo(
     () =>
-      filterToggle && start
+      filterToggle
         ? {
             ...filterToggle,
             onOpenSheet: () => {
@@ -359,7 +359,7 @@ export function ListToolbar({
             },
           }
         : filterToggle,
-    [filterToggle, start, ownerId, onOpenFacetSheet]
+    [filterToggle, ownerId, onOpenFacetSheet]
   )
   const tokensRef = React.useRef<HTMLDivElement>(null)
   const startRef = React.useRef<HTMLDivElement>(null)
@@ -592,6 +592,7 @@ export function ListToolbar({
           open={sheetOpen}
           onOpenChange={setSheetOpen}
           title={t('common.filters', 'Filters')}
+          holdsTokens
         >
           <div data-slot="list-toolbar-sheet-tokens" className={SHEET_TOKENS_CLASS}>
             {start}

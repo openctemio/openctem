@@ -3,12 +3,19 @@ package postgres
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 )
+
+var storedProviders = []tenant.LLMProvider{
+	tenant.LLMProviderClaude, tenant.LLMProviderOpenAI, tenant.LLMProviderGemini,
+	tenant.LLMProviderOpenAICompatible, tenant.LLMProviderAnthropicCompatible,
+	tenant.LLMProviderOpenAIResponses, tenant.LLMProviderGeminiCompatible,
+}
 
 // The organization AI settings table: defaults without a row, a round trip,
 // per-organization isolation, a stored auto-triage policy overriding the
@@ -41,7 +48,8 @@ func TestTenantAISettingsRepository(t *testing.T) {
 	in := tenant.AISettings{
 		Mode: tenant.AIModeBYOK, Provider: tenant.LLMProviderOpenAICompatible, BaseURL: "https://llm.example.com/v1", ModelOverride: "llama3",
 		APIKey: "Y2lwaGVydGV4dA==", KeyLast4: "wxyz", KeyUpdatedAt: &now, KeyUpdatedBy: userID,
-		EnabledAt: &now, EnabledBy: userID, UpdatedBy: userID,
+		EnabledAt: &now, EnabledBy: userID, UpdatedBy: userID, SignIn: "api-key", PerMinute: 120, AnswerSeconds: 360,
+		HeadersEnc: "aGVhZGVycw==", HeaderNames: []string{"x-gateway-key", "x-route"}, CAPEM: "-----BEGIN CERTIFICATE-----",
 	}
 	if err := r.Save(ctx, a, in, nil); err != nil {
 		t.Fatal(err)
@@ -59,6 +67,15 @@ func TestTenantAISettingsRepository(t *testing.T) {
 		got.KeyUpdatedAt == nil || !got.KeyUpdatedAt.Equal(now) {
 		t.Fatalf("round trip: %+v", got)
 	}
+	if got.SignIn != "api-key" || got.PerMinute != 120 || got.AnswerSeconds != 360 {
+		t.Fatalf("sign-in and limits: %+v", got)
+	}
+	if got.HeadersEnc != in.HeadersEnc || !slices.Equal(got.HeaderNames, in.HeaderNames) {
+		t.Fatalf("extra headers: %q %v, want %q %v", got.HeadersEnc, got.HeaderNames, in.HeadersEnc, in.HeaderNames)
+	}
+	if got.CAPEM != in.CAPEM {
+		t.Fatalf("authority: %q", got.CAPEM)
+	}
 	if !got.AutoTriageEnabled || got.AutoTriageDelaySeconds != 60 {
 		t.Fatalf("an unset policy keeps the platform defaults: %+v", got)
 	}
@@ -74,7 +91,7 @@ func TestTenantAISettingsRepository(t *testing.T) {
 	if _, err := sqlDB.ExecContext(ctx, `UPDATE tenant_ai_settings SET policy = '{"auto_triage_enabled": false}' WHERE tenant_id = $1`, a.String()); err != nil {
 		t.Fatal(err)
 	}
-	in.ModelOverride = "llama3.1"
+	in.ModelOverride, in.Provider, in.SignIn, in.PerMinute, in.AnswerSeconds = "llama3.1", tenant.LLMProviderAnthropicCompatible, "", 0, 0
 	read := got.UpdatedAt
 	if err := r.Save(ctx, a, in, read); err != nil {
 		t.Fatal(err)
@@ -88,6 +105,30 @@ func TestTenantAISettingsRepository(t *testing.T) {
 	got, _ = r.Get(ctx, a, defaults)
 	if got.AutoTriageEnabled || got.AutoTriageDelaySeconds != 60 || len(got.AutoTriageSeverities) != 1 || got.ModelOverride != "llama3.1" {
 		t.Fatalf("explicit opt-out must stay sticky and the rest default: %+v", got)
+	}
+
+	if got.Provider != tenant.LLMProviderAnthropicCompatible || got.SignIn != "" || got.PerMinute != 0 || got.AnswerSeconds != 0 {
+		t.Fatalf("back to the defaults: %+v", got)
+	}
+
+	// Extra headers are removed as a whole.
+	in.HeadersEnc, in.HeaderNames, in.CAPEM = "", nil, ""
+	if err := r.Save(ctx, a, in, got.UpdatedAt); err != nil {
+		t.Fatal(err)
+	}
+	if got, err = r.Get(ctx, a, defaults); err != nil || got.HeadersEnc != "" || got.HeaderNames != nil || got.CAPEM != "" {
+		t.Fatalf("removed headers: %+v %v", got, err)
+	}
+
+	// Every provider the product knows can be stored.
+	for _, p := range storedProviders {
+		in.Provider = p
+		if err := r.Save(ctx, a, in, got.UpdatedAt); err != nil {
+			t.Fatalf("%s: %v", p, err)
+		}
+		if got, err = r.Get(ctx, a, defaults); err != nil || got.Provider != p {
+			t.Fatalf("%s: %+v %v", p, got, err)
+		}
 	}
 
 	// Removing the key stores NULL, not an empty string.

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	cirunapp "github.com/openctemio/openctem/server/internal/app/cirun"
+	scopeapp "github.com/openctemio/openctem/server/internal/app/scope"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/cirun"
@@ -620,6 +621,11 @@ func pathID(w http.ResponseWriter, r *http.Request, what string) (shared.ID, boo
 	return id, true
 }
 
+// ciNarrowRefused refuses a change of a trust that takes repositories out of
+// scope, and says what works.
+const ciNarrowRefused = "This takes repositories out of scope, which needs access to all assets. " +
+	"An API key never has it: an administrator changes, disables or deletes the configuration in the console."
+
 func (h *CIAdminHandler) writeErr(w http.ResponseWriter, err error, what, notFound string) {
 	if WriteLimitError(w, err) {
 		return
@@ -631,6 +637,8 @@ func (h *CIAdminHandler) writeErr(w http.ResponseWriter, err error, what, notFou
 		return
 	}
 	switch {
+	case errors.Is(err, scopeapp.ErrEntryNeedsFullAccess):
+		apierror.New(http.StatusForbidden, apierror.Code(scopeapp.ErrEntryNeedsFullAccess.Code), ciNarrowRefused).WriteJSON(w)
 	case errors.Is(err, shared.ErrValidation):
 		apierror.BadRequest(ciErrMessage(err)).WriteJSON(w)
 	case errors.Is(err, shared.ErrConflict):
@@ -761,7 +769,7 @@ func (h *CIAdminHandler) CreateTrustConfig(w http.ResponseWriter, r *http.Reques
 
 // UpdateTrustConfig handles PUT /api/v1/ci/trust-configs/{id}
 // @Summary      Change a CI trust configuration
-// @Description  Replaces the configuration (the provider cannot change). Audited with before and after. Send expected_updated_at (the updated_at you read) to have a change made from a stale version refused with 409.
+// @Description  Replaces the configuration (the provider cannot change). Taking repositories out that it added to scope needs access to all of them (403 SCOPE_ENTRY_NEEDS_FULL_ACCESS). Audited with before and after. Send expected_updated_at (the updated_at you read) to have a change made from a stale version refused with 409.
 // @Tags         CI
 // @Accept       json
 // @Produce      json
@@ -770,6 +778,7 @@ func (h *CIAdminHandler) CreateTrustConfig(w http.ResponseWriter, r *http.Reques
 // @Param        body body CITrustConfigRequest true "Trust configuration"
 // @Success      200  {object}  CITrustConfigResponse
 // @Failure      400  {object}  apierror.Error
+// @Failure      403  {object}  apierror.Error
 // @Failure      404  {object}  apierror.Error
 // @Failure      409  {object}  apierror.Error "expected_updated_at is not the current version (details: CITrustConfigChangedDetails), or the name is taken"
 // @Router       /ci/trust-configs/{id} [put]
@@ -819,11 +828,12 @@ func (h *CIAdminHandler) writeTrustChanged(w http.ResponseWriter, r *http.Reques
 
 // DeleteTrustConfig handles DELETE /api/v1/ci/trust-configs/{id}
 // @Summary      Delete a CI trust configuration
-// @Description  Pipelines it admitted can no longer exchange tokens; tokens already issued expire within 15 minutes. Audited.
+// @Description  Pipelines it admitted can no longer exchange tokens; tokens already issued expire within 15 minutes. The scope entries it added are removed too, which needs access to all assets (403 SCOPE_ENTRY_NEEDS_FULL_ACCESS), so an API key cannot delete such a configuration. Audited.
 // @Tags         CI
 // @Security     BearerAuth
 // @Param        id path string true "Trust configuration ID"
 // @Success      204
+// @Failure      403  {object}  apierror.Error
 // @Failure      404  {object}  apierror.Error
 // @Router       /ci/trust-configs/{id} [delete]
 func (h *CIAdminHandler) DeleteTrustConfig(w http.ResponseWriter, r *http.Request) {
@@ -851,7 +861,7 @@ func (h *CIAdminHandler) DeleteTrustConfig(w http.ResponseWriter, r *http.Reques
 // @Produce      json
 // @Security     BearerAuth
 // @Param        repository_asset_id query string false "Repository asset"
-// @Param        pipeline_id query string false "CI pipeline"
+// @Param        pipeline_id query string false "CI pipeline (needs scans:ci:read)"
 // @Param        verdict query string false "pass, fail or none"
 // @Param        provider query string false "github, gitlab, azure_devops, bitbucket, circleci or jenkins"
 // @Param        page query int false "Page (default 1)"
@@ -882,6 +892,11 @@ func (h *CIAdminHandler) ListRuns(w http.ResponseWriter, r *http.Request) {
 		f.RepositoryAssetID = &id
 	}
 	if v := q.Get("pipeline_id"); v != "" {
+		// A person who is not shown pipelines cannot ask about one.
+		if !middleware.HasPermission(r.Context(), permission.CIRead.String()) {
+			apierror.BadRequest("pipeline_id needs scans:ci:read").WriteJSON(w)
+			return
+		}
 		id, err := shared.IDFromString(v)
 		if err != nil {
 			apierror.BadRequest("pipeline_id must be an id").WriteJSON(w)
@@ -907,7 +922,7 @@ func (h *CIAdminHandler) ListRuns(w http.ResponseWriter, r *http.Request) {
 	}
 	data := make([]CIRunResponse, 0, len(runs))
 	for i := range runs {
-		data = append(data, toCIRunResponse(&runs[i], false))
+		data = append(data, ciRunFor(r.Context(), &runs[i], false))
 	}
 	pages := (total + f.PerPage - 1) / f.PerPage
 	ciWriteJSON(w, http.StatusOK, ListResponse[CIRunResponse]{Data: data, Total: int64(total), Page: f.Page,
@@ -916,7 +931,7 @@ func (h *CIAdminHandler) ListRuns(w http.ResponseWriter, r *http.Request) {
 
 // GetRun handles GET /api/v1/ci/runs/{id}
 // @Summary      Get a CI run
-// @Description  The run with its last verdict (reasons and links). 404 when the repository is outside the caller's data scope.
+// @Description  The run with its last verdict (reasons and links). 404 when the repository is outside the caller's data scope. A caller with scans:ci:runs:read only gets no trust configuration, pipeline, gate policy, actor, environment, break-glass reason or code host state, and the findings in the reasons only with findings:read.
 // @Tags         CI
 // @Produce      json
 // @Security     BearerAuth
@@ -942,8 +957,21 @@ func (h *CIAdminHandler) GetRun(w http.ResponseWriter, r *http.Request) {
 		apierror.NotFound("CI run").WriteJSON(w)
 		return
 	}
-	ciWriteJSON(w, http.StatusOK, toCIRunResponse(run, true))
+	resp := ciRunFor(r.Context(), run, true)
+	// A reader who may read exceptions learns which one lacks an approval.
+	if namer, ok := h.svc.(shortExceptionNamer); ok && middleware.HasPermission(r.Context(), permission.SuppressionsRead.String()) {
+		namer.NameShortExceptions(r.Context(), run, resp.VerdictDetail)
+	}
+	ciWriteJSON(w, http.StatusOK, resp)
 }
+
+// shortExceptionNamer names the exceptions behind the reasons of a verdict
+// that are short of approval (*cirunapp.Service).
+type shortExceptionNamer interface {
+	NameShortExceptions(ctx context.Context, run *cirun.Run, v *cirunapp.Verdict)
+}
+
+var _ shortExceptionNamer = (*cirunapp.Service)(nil)
 
 // ---------------------------------------------------------------- policies --
 

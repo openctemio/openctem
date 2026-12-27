@@ -5,6 +5,7 @@ package routes
 // organization's requests, and the audit rows.
 
 import (
+	"errors"
 	"net/http"
 	"regexp"
 	"slices"
@@ -15,9 +16,11 @@ import (
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/internal/infra/http/handler"
+	"github.com/openctemio/openctem/server/internal/infra/llm"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	aitriagedom "github.com/openctemio/openctem/server/pkg/domain/aitriage"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -113,6 +116,13 @@ func TestAIQueueRoutes_WhoMayDoWhat_DB(t *testing.T) {
 	}
 }
 
+// noModel: how many calls the connection takes at once is not known, so one.
+type noModel struct{}
+
+func (noModel) CreateProviderForTenant(string, tenant.AISettings) (llm.Provider, error) {
+	return nil, errors.New("no model")
+}
+
 // Everything a member and an administrator of one organization read about AI
 // work, before and after another organization fills the platform's connection
 // they share: no field changes except the time, and that comes in steps.
@@ -122,7 +132,7 @@ func TestAIQueueRoutes_OthersOnTheConnection_DB(t *testing.T) {
 		log := logger.NewNop()
 		q = postgres.NewAIWorkQueue(db)
 		svc := aitriage.NewAITriageService(postgres.NewAITriageRepository(db), postgres.NewFindingRepository(db),
-			postgres.NewTenantRepository(db), nil, nil, config.AITriageConfig{}, log)
+			postgres.NewTenantRepository(db), nil, noModel{}, config.AITriageConfig{}, log)
 		svc.SetAISettingsRepository(postgres.NewTenantAISettingsRepository(db))
 		svc.SetQueue(q, func() {})
 		hs.AITriage = handler.NewAITriageHandler(svc, log)
@@ -168,5 +178,42 @@ func TestAIQueueRoutes_OthersOnTheConnection_DB(t *testing.T) {
 	}
 	if short != "60" || long != "1200" {
 		t.Fatalf("the time went from %s to %s seconds, want the steps 60 and 1200", short, long)
+	}
+}
+
+// docs/specs/ai-triage-failed-try.md: the last good answer stays readable after
+// any number of failed runs, for the finding's organization only.
+func TestAITriageRoute_LastAnswer_DB(t *testing.T) {
+	changeAuditExtraHandlers = func(hs *Handlers, db *postgres.DB) {
+		log := logger.NewNop()
+		svc := aitriage.NewAITriageService(postgres.NewAITriageRepository(db), postgres.NewFindingRepository(db),
+			postgres.NewTenantRepository(db), nil, nil, config.AITriageConfig{}, log)
+		hs.AITriage = handler.NewAITriageHandler(svc, log)
+	}
+	t.Cleanup(func() { changeAuditExtraHandlers = nil })
+	h := newChangeAuditHarness(t)
+	org, other := h.tenant(), h.tenant()
+	finding, _ := h.scopedFinding(org)
+	admin, otherAdmin := h.member(org, "admin"), h.member(other, "admin")
+	path := "/api/v1/findings/" + finding + "/ai-triage"
+	h.exec(`INSERT INTO ai_triage_results (tenant_id, finding_id, triage_type, status, analysis_summary, created_at, completed_at)
+		VALUES ($1, $2, 'manual', 'completed', 'older answer', now() - interval '3 days', now() - interval '3 days'),
+		       ($1, $2, 'manual', 'completed', 'last good answer', now() - interval '2 days', now() - interval '2 days')`, org, finding)
+	if body := h.expect(admin, http.MethodGet, path, "", http.StatusOK); !strings.Contains(body, "last good answer") || strings.Contains(body, "last_answer") {
+		t.Fatal(body)
+	}
+	h.exec(`INSERT INTO ai_triage_results (tenant_id, finding_id, triage_type, status, error_message, created_at, completed_at)
+		SELECT $1, $2, 'manual', 'failed', 'provider_auth_failed', now() - i * interval '1 minute', now() FROM generate_series(1, 30) i`, org, finding)
+	body := h.expect(admin, http.MethodGet, path, "", http.StatusOK)
+	for _, want := range []string{`"status":"failed"`, `"error_code":"provider_auth_failed"`, `"last_answer":{`, "last good answer"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("no %s in %s", want, body)
+		}
+	}
+	if strings.Contains(body, "older answer") {
+		t.Error("an older answer than the last: " + body)
+	}
+	if body := h.expect(otherAdmin, http.MethodGet, path, "", http.StatusOK); strings.Contains(body, "answer") || strings.Contains(body, "failed") {
+		t.Error("another organization reads it: " + body)
 	}
 }

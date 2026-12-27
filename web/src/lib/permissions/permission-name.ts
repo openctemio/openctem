@@ -70,6 +70,7 @@ const RESOURCE_NAMES: Record<string, string> = {
   'integrations:api_keys': 'API keys',
   'integrations:notifications': 'notification channels',
   'scans:ci': 'CI scanning',
+  'scans:ci:runs': 'CI runs',
   'scans:secret_store': 'stored scan secrets',
   'findings:exposures': 'exposures',
   'findings:vulnerabilities': 'vulnerabilities',
@@ -109,6 +110,9 @@ function words(segment: string): string {
  */
 const CODE_NAMES: Record<string, string> = {
   'team:update': 'Manage organization settings',
+  'findings:credentials:read': 'See leaked accounts',
+  'findings:credentials:write': 'Handle leaked accounts',
+  'findings:credentials:reveal': 'Show leaked passwords',
 }
 
 /** Plain-words name of one permission code. */

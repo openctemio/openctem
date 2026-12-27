@@ -64,7 +64,16 @@ const asKind = (v: string): CampaignKind | '' =>
 function CampaignProgress({ campaign }: { campaign: CampaignListItem }) {
   const { t } = useTranslation()
   if (campaign.progress == null)
-    return <EmptyCell title={t('campaigns.progress.hidden', 'Not shown to you')} />
+    // Held back from a campaign client only; the team simply has no findings yet.
+    return (
+      <EmptyCell
+        title={
+          campaign.my_role === 'client'
+            ? t('campaigns.progress.hidden', 'Not shown to you')
+            : t('campaigns.progress.noFindings', 'No findings yet')
+        }
+      />
+    )
   const pct = Math.round(campaign.progress)
   const label = t('campaigns.progress.label', '{percent} done', {
     percent: formatPercent(campaign.progress),

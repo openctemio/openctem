@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/notifymsg"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 
 	"github.com/openctemio/openctem/server/internal/app/workmail"
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
@@ -498,7 +499,7 @@ func (s *VulnerabilityService) NotifyVEXRequests(ctx context.Context, tenantID s
 	titles := make(map[shared.ID]string, len(findings))
 	for _, f := range findings {
 		if f.TenantID() == tenantID {
-			titles[f.ID()] = f.Title()
+			titles[f.ID()] = findingNameText(f)
 		}
 	}
 	for _, ap := range approvers {
@@ -756,4 +757,13 @@ func awaitVerb(n int) string {
 		return "awaits"
 	}
 	return "await"
+}
+
+// findingNameText is the name of a finding as text that leaves the server
+// (the approvals API, the bell, mail): the name the finding page uses, with
+// secrets and e-mail addresses masked by the platform's one masker, then one
+// line and cut. Masking comes before the cut, so a cut cannot leave half a
+// secret that no pattern matches.
+func findingNameText(f *vulnerability.Finding) string {
+	return oneLineTitle(safetext.MaskEmails(safetext.RedactSecrets(f.DisplayName())))
 }

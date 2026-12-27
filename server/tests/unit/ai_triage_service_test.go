@@ -86,6 +86,15 @@ func (m *mockAITriageRepo) GetByFindingID(_ context.Context, _, _ shared.ID) (*a
 	return nil, fmt.Errorf("no triage results found")
 }
 
+func (m *mockAITriageRepo) LastAnswer(_ context.Context, _, _ shared.ID) (*aitriage.TriageResult, error) {
+	for _, r := range m.results {
+		if r.Status() == aitriage.TriageStatusCompleted {
+			return r, nil
+		}
+	}
+	return nil, shared.ErrNotFound
+}
+
 func (m *mockAITriageRepo) ListByFindingID(_ context.Context, _, _ shared.ID, _, _ int) ([]*aitriage.TriageResult, int, error) {
 	if m.listErr != nil {
 		return nil, 0, m.listErr
@@ -1231,6 +1240,34 @@ func TestAITriage_GetAIConfig_InvalidTenantID(t *testing.T) {
 	}
 	if !errors.Is(err, shared.ErrValidation) {
 		t.Errorf("expected ErrValidation, got %v", err)
+	}
+}
+
+// While AI triage is off, the settings page still has to know whether turning it
+// on would be enough.
+func TestAITriage_GetAIConfig_SaysWhetherThePlatformHasAProvider(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name string
+		cfg  config.AITriageConfig
+		want bool
+	}{
+		{"no provider", config.AITriageConfig{}, false},
+		{"provider", config.AITriageConfig{PlatformProvider: "claude", AnthropicAPIKey: "test-only"}, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			tenantID, now := shared.NewID(), time.Now().UTC()
+			tenantRepo := newMockAITriageTenantRepo()
+			tenantRepo.tenants[tenantID.String()] = tenant.Reconstitute(tenantID, "test", "test", "", "", map[string]any{}, "creator", now, now)
+			svc := newAITriageService(newMockAITriageRepo(), nil, tenantRepo, nil, nil, c.cfg, logger.NewNop())
+			info, err := svc.GetAIConfig(context.Background(), tenantID.String())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if info.Reason != "not_enabled" || info.PlatformConfigured != c.want {
+				t.Fatalf("reason %q, platform configured %v; want not_enabled, %v", info.Reason, info.PlatformConfigured, c.want)
+			}
+		})
 	}
 }
 

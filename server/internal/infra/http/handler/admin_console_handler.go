@@ -423,6 +423,7 @@ func (h *AdminConsoleHandler) VerifyMFA(w http.ResponseWriter, r *http.Request) 
 // @Description Ends the caller's console session and clears the admin cookies. No other session is touched.
 // @Tags Admin Auth
 // @Success 204 "No Content"
+// @Failure 503 {object} apierror.Error "The session was not ended; the cookies stay"
 // @Router /admin/auth/logout [post]
 func (h *AdminConsoleHandler) Logout(w http.ResponseWriter, r *http.Request) {
 	session := ""
@@ -430,7 +431,9 @@ func (h *AdminConsoleHandler) Logout(w http.ResponseWriter, r *http.Request) {
 		session = c.Value
 	}
 	if err := h.svc.Logout(r.Context(), session, clientInfo(r)); err != nil {
-		h.logger.Warn("admin console logout", "error", err)
+		h.logger.Error("admin console logout failed", "error", err)
+		apierror.ServiceUnavailable("The session was not ended. Try again.").WriteJSON(w)
+		return
 	}
 	h.clearCookie(w, middleware.AdminSessionCookie, adminAPIPath, true)
 	h.clearCSRFCookies(w)

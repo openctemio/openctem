@@ -167,6 +167,17 @@ describe('settings nav config', () => {
     expect(group?.items.find((i) => i.id === id)?.section).toBe(section)
   })
 
+  // A page of a module that is off must not open by its address either: it
+  // would ask for lists the API refuses.
+  it.each(['content', 'scanner-templates', 'detectionRules', 'wordlists'])(
+    '%s asks for its module in the menu and at its address',
+    (id) => {
+      const item = settingsNavItems.find((i) => i.id === id)
+      expect(item?.module).toBe('scanner_templates')
+      expect(matchRoutePermission(item!.url)?.module).toBe(item?.module)
+    }
+  )
+
   // Plain words in the rail: "and", never "&" (group and page names).
   it('names groups and pages with "and", never "&"', () => {
     const titles = [...settingsNav.map((g) => g.title), ...settingsNavItems.map((i) => i.title)]

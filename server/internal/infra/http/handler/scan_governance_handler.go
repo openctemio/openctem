@@ -50,6 +50,10 @@ type ScanGovernanceResponse struct {
 	ScopeEntriesNeedApproval bool           `json:"scope_entries_need_approval"`
 	Rules                    []scangov.Rule `json:"rules"`
 	PendingExpiryDays        int            `json:"pending_expiry_days"`
+	// ScopeExclusionsWaiting, in the answer to a change that leaves Strict:
+	// scope exclusions that stay waiting until a person confirms them, as they
+	// may close critical findings.
+	ScopeExclusionsWaiting int `json:"scope_exclusions_waiting,omitempty"`
 	// Presets are the ready-made rule sets (light, standard, strict).
 	Presets map[string][]scangov.Rule `json:"presets"`
 }
@@ -234,6 +238,7 @@ func governanceResponse(v *scangovapp.View) ScanGovernanceResponse {
 		PlatformPolicy: string(v.Policy), SelectableModes: selectable,
 		ScopeEntriesNeedApproval: scangov.ScopeEntriesNeedApproval(v.Mode),
 		Rules:                    rules, PendingExpiryDays: st.PendingDays(),
+		ScopeExclusionsWaiting: v.ExclusionsWaiting,
 		Presets: map[string][]scangov.Rule{
 			scangov.PresetLight:    scangov.Preset(scangov.PresetLight),
 			scangov.PresetStandard: scangov.Preset(scangov.PresetStandard),

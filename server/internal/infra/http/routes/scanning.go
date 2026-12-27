@@ -734,8 +734,9 @@ func registerWordlistRoutes(
 	h *handler.WordlistHandler,
 	authMiddleware Middleware,
 	userSyncMiddleware Middleware,
+	moduleGate Middleware,
 ) {
-	tenantMiddlewares := buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware)
+	tenantMiddlewares := append(buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware), moduleGate)
 	router.Group("/api/v1/wordlists", func(r Router) {
 		r.GET("/", h.List, middleware.Require(permission.ContentPacksRead))
 		// Before /{id} so chi does not read "preview" as an id.
@@ -758,8 +759,9 @@ func registerContentRuleRoutes(
 	h *handler.ContentRuleHandler,
 	authMiddleware Middleware,
 	userSyncMiddleware Middleware,
+	moduleGate Middleware,
 ) {
-	tenantMiddlewares := buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware)
+	tenantMiddlewares := append(buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware), moduleGate)
 	router.Group("/api/v1/content-rules", func(r Router) {
 		r.GET("/", h.List, middleware.Require(permission.ContentPacksRead))
 		r.GET("/{id}", h.Get, middleware.Require(permission.ContentPacksRead))

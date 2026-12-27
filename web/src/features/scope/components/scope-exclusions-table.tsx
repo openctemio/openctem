@@ -31,6 +31,7 @@ import {
   type RowAction,
 } from '@/features/shared'
 import { Permission, useHasPermission } from '@/lib/permissions'
+import { undoToast } from '@/lib/undo-toast'
 import {
   deleteScopeExclusion,
   invalidateScopeCache,
@@ -39,8 +40,14 @@ import {
   useScopeSettingsApi,
 } from '../api/use-scope-api'
 import type { ApiScopeExclusion } from '../api/scope-api.types'
+import {
+  blockedBy,
+  changeBlocked,
+  correctionBlocked,
+  exclusionWaitText,
+} from '../lib/change-access'
 import { scopeExclusionKindLabel } from '../lib/exclusion-kind'
-import { scopeErrorMessage, type Translate } from '../lib/scope-codes'
+import { scopeErrorMessage, scopeErrorText, type Translate } from '../lib/scope-codes'
 import { coversText, expiryText } from '../lib/scope-entry'
 import {
   effectiveTesting,
@@ -52,6 +59,7 @@ import {
   TESTING_TONE,
   type PathExclusion,
 } from '../lib/path-exclusion'
+import { useCriticalConfirm } from './critical-closures'
 import { ExclusionTestingDialog } from './exclusion-testing-dialog'
 import {
   scopeKindIcon,
@@ -109,6 +117,12 @@ function exclusionStatusText(t: Translate, s: string): { label: string; hint: st
   }
 }
 
+const waitsForFullAccess = (x: ApiScopeExclusion) => x.status === 'pending' && !!x.needs_full_access
+
+/** It waits for a reason worth a sentence of its own. */
+const saysWhyItWaits = (x: ApiScopeExclusion) =>
+  waitsForFullAccess(x) || (x.status === 'pending' && !!x.needs_confirm)
+
 /**
  * Statuses the Out of scope tab lists: every exclusion, pending and rejected
  * ones too (with their pill), so one is never invisible; pending ones are
@@ -155,14 +169,20 @@ export function ScopeExclusionsTable({
   })
   const rows = data?.data ?? []
   const [removing, setRemoving] = useState<ApiScopeExclusion | null>(null)
+  const [lifting, setLifting] = useState<ApiScopeExclusion | null>(null)
   const [busy, setBusy] = useState(false)
   const [testing, setTesting] = useState<PathExclusion | null>(null)
 
+  const critical = useCriticalConfirm()
+
   const statusLabel = (s: string) => exclusionStatusText(t, s).label
+
+  const putInEffect = (x: ApiScopeExclusion) =>
+    critical.ask(x.pattern ?? '', (confirm) => setScopeExclusionActive(x.id ?? '', true, confirm))
 
   const act = async (fn: () => Promise<unknown>, done: string) => {
     try {
-      await fn()
+      if ((await fn()) === false) return // the person decided against it
       await invalidateScopeCache()
       toast.success(done)
     } catch (err) {
@@ -172,11 +192,46 @@ export function ScopeExclusionsTable({
     }
   }
 
-  const actionsFor = (x: ApiScopeExclusion): RowAction[] => {
+  /** Lifts after the question; Undo puts the exclusion back. */
+  const lift = async (x: ApiScopeExclusion) => {
     const id = x.id ?? ''
+    const pattern = x.pattern ?? ''
+    setBusy(true)
+    try {
+      await setScopeExclusionActive(id, false)
+      undoToast({
+        t,
+        message: t('scope.exclusion.toast.lifted', '{pattern} lifted.', { pattern }),
+        undo: async () => {
+          if (!(await putInEffect(x)))
+            throw new Error(t('scope.exclusion.notPutBack', 'It was not put back in effect.'))
+        },
+        undoneMessage: t('scope.exclusion.toast.excludedAgain', '{pattern} excluded again.', {
+          pattern,
+        }),
+        failedMessage: t('scope.existing.failed', 'The change was not saved.'),
+        onUndone: () => void invalidateScopeCache(),
+      })
+    } catch (err) {
+      toast.error(
+        scopeErrorMessage(t, err, t('scope.existing.failed', 'The change was not saved.'))
+      )
+    }
+    await invalidateScopeCache()
+    setBusy(false)
+    setLifting(null)
+  }
+
+  const actionsFor = (x: ApiScopeExclusion): RowAction[] => {
+    const blocked =
+      changeBlocked(t, x) ??
+      (waitsForFullAccess(x) && settings?.change_access !== 'all'
+        ? scopeErrorText(t, 'SCOPE_ENTRY_NEEDS_FULL_ACCESS')
+        : undefined)
     const out: RowAction[] = []
+    const add = (action: RowAction) => out.push(blockedBy(blocked, action))
     if (isPathExclusion(x) && x.status === 'active') {
-      out.push({
+      add({
         label: t('scope.exclusion.act.testing', 'Testing mode…'),
         icon: FlaskConical,
         onClick: () => setTesting(x as PathExclusion),
@@ -188,14 +243,10 @@ export function ScopeExclusionsTable({
       })
     }
     if (x.status === 'active') {
-      out.push({
+      add({
         label: t('scope.exclusion.act.lift', 'Lift (scans may reach it)'),
         icon: PowerOff,
-        onClick: () =>
-          void act(
-            () => setScopeExclusionActive(id, false),
-            t('scope.exclusion.toast.lifted', '{pattern} lifted.', { pattern: x.pattern ?? '' })
-          ),
+        onClick: () => setLifting(x),
         disabled: !canLift,
         disabledReason: needsReview
           ? t(
@@ -214,23 +265,23 @@ export function ScopeExclusionsTable({
         onClick: () => router.push('/scope?view=waiting'),
       })
     } else if (x.status === 'pending') {
-      out.push({
+      add({
         label: t('scope.existing.putInEffect', 'Put in effect'),
         icon: Power,
         onClick: () =>
           void act(
-            () => setScopeExclusionActive(id, true),
+            () => putInEffect(x),
             t('scope.existing.done', '{pattern} updated', { pattern: x.pattern ?? '' })
           ),
         permission: Permission.ScopeWrite,
       })
     } else if (x.status === 'inactive') {
-      out.push({
+      add({
         label: t('scope.exclusion.act.putBack', 'Put back in effect'),
         icon: Power,
         onClick: () =>
           void act(
-            () => setScopeExclusionActive(id, true),
+            () => putInEffect(x),
             t('scope.exclusion.toast.excludedAgain', '{pattern} excluded again.', {
               pattern: x.pattern ?? '',
             })
@@ -238,19 +289,19 @@ export function ScopeExclusionsTable({
         permission: Permission.ScopeWrite,
       })
     }
-    out.push({
-      label: t('confirm.remove', 'Remove'),
-      icon: Trash2,
-      onClick: () => setRemoving(x),
-      destructive: true,
-      separatorBefore: out.length > 0,
-      permission: Permission.ScopeDelete,
-      disabled: x.status === 'active' && needsReview && !canApproveExclusions,
-      disabledReason: t(
-        'scope.exclusion.removeNeedsApprover',
-        'Removing an exclusion in effect widens scope: it needs the exclusion approve permission.'
-      ),
-    })
+    // In effect it is lifted, which keeps the record; removing deletes it.
+    if (x.status !== 'active') {
+      out.push(
+        blockedBy(correctionBlocked(t, x), {
+          label: t('scope.exclusion.act.remove', 'Remove from the list'),
+          icon: Trash2,
+          onClick: () => setRemoving(x),
+          destructive: true,
+          separatorBefore: out.length > 0,
+          permission: Permission.ScopeDelete,
+        })
+      )
+    }
     return out
   }
 
@@ -343,10 +394,19 @@ export function ScopeExclusionsTable({
             <TonePill
               tone={tone}
               label={statusLabel(x.status ?? 'inactive')}
-              title={exclusionStatusText(t, x.status ?? 'inactive').hint}
+              title={
+                saysWhyItWaits(x)
+                  ? exclusionWaitText(t, x)
+                  : exclusionStatusText(t, x.status ?? 'inactive').hint
+              }
               detail={x.expires_at ? expiryText(x.expires_at, undefined, t) : undefined}
               state={x.status}
             />
+            {saysWhyItWaits(x) && (
+              <p className="max-w-64 whitespace-normal text-xs text-muted-foreground">
+                {exclusionWaitText(t, x)}
+              </p>
+            )}
             {isPathExclusion(x) && x.status === 'active' && (
               <TonePill
                 tone={TESTING_TONE[mode]}
@@ -386,6 +446,7 @@ export function ScopeExclusionsTable({
       enableHiding: false,
       cell: ({ row }) => (
         <DataTableRowActions
+          keepMenu
           title={row.original.pattern ?? ''}
           label={t('scope.col.actionsFor', 'Actions for {pattern}', {
             pattern: row.original.pattern ?? '',
@@ -445,7 +506,7 @@ export function ScopeExclusionsTable({
                     state={x.status}
                   />
                 }
-                summary={x.reason || undefined}
+                summary={saysWhyItWaits(x) ? exclusionWaitText(t, x) : x.reason || undefined}
                 facts={[
                   path
                     ? t('scope.exclusion.webPath', 'Web path')
@@ -459,6 +520,7 @@ export function ScopeExclusionsTable({
                 })}
                 actions={
                   <DataTableRowActions
+                    keepMenu
                     title={x.pattern ?? ''}
                     label={t('scope.col.actionsFor', 'Actions for {pattern}', {
                       pattern: x.pattern ?? '',
@@ -491,23 +553,33 @@ export function ScopeExclusionsTable({
       )}
       <ExclusionTestingDialog exclusion={testing} onOpenChange={(o) => !o && setTesting(null)} />
       <ConfirmDialog
+        open={!!lifting}
+        onOpenChange={(o) => !o && setLifting(null)}
+        title={t('confirm.scopeExclusion.liftTitle', 'Lift the exclusion {pattern}?', {
+          pattern: lifting?.pattern ?? '',
+        })}
+        desc={t(
+          'confirm.scopeExclusion.liftDesc',
+          'Scans may reach {pattern} again, starting with the next scan.',
+          { pattern: lifting?.pattern ?? '' }
+        )}
+        confirmText={t('confirm.scopeExclusion.liftConfirm', 'Lift')}
+        destructive
+        isLoading={busy}
+        handleConfirm={() => {
+          if (lifting) void lift(lifting)
+        }}
+      />
+      <ConfirmDialog
         open={!!removing}
         onOpenChange={(o) => !o && setRemoving(null)}
-        title={t('confirm.scopeExclusion.removeTitle', 'Remove the exclusion {pattern}?', {
+        title={t('confirm.scopeExclusion.removeTitle', 'Remove {pattern} from the list?', {
           pattern: removing?.pattern ?? '',
         })}
-        desc={
-          removing?.status === 'active'
-            ? t(
-                'confirm.scopeExclusion.removeActiveDesc',
-                'Scans may reach {pattern} again once it is removed. You may be asked to confirm your identity.',
-                { pattern: removing?.pattern ?? '' }
-              )
-            : t('confirm.scopeExclusion.removeRecordDesc', 'The record of {pattern} is removed.', {
-                pattern: removing?.pattern ?? '',
-              })
-        }
-        confirmText={t('confirm.remove', 'Remove')}
+        desc={t('confirm.scopeExclusion.removeRecordDesc', 'The record of {pattern} is removed.', {
+          pattern: removing?.pattern ?? '',
+        })}
+        confirmText={t('scope.exclusion.act.remove', 'Remove from the list')}
         destructive
         isLoading={busy}
         handleConfirm={async () => {
@@ -515,7 +587,7 @@ export function ScopeExclusionsTable({
           setBusy(true)
           await act(
             () => deleteScopeExclusion(removing.id!),
-            t('scope.exclusion.toast.removed', '{pattern} removed.', {
+            t('scope.exclusion.toast.removed', '{pattern} removed from the list.', {
               pattern: removing.pattern ?? '',
             })
           )
@@ -523,6 +595,7 @@ export function ScopeExclusionsTable({
           setRemoving(null)
         }}
       />
+      {critical.dialog}
     </>
   )
 }

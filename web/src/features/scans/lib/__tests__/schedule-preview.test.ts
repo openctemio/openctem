@@ -95,6 +95,7 @@ describe('formatRelativeFuture', () => {
     expect(formatRelativeFuture('2026-10-04T00:12:00Z', now)).toBe('in 12 minutes')
     expect(formatRelativeFuture('2026-10-04T05:00:00Z', now)).toBe('in 5 hours')
     expect(formatRelativeFuture('2026-10-07T00:00:00Z', now)).toBe('in 3 days')
+    expect(formatRelativeFuture('2026-10-06T00:00:00Z', now, 'vi')).toBe('ngày kia')
   })
 })
 

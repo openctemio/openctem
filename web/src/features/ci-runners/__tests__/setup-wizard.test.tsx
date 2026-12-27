@@ -155,6 +155,35 @@ describe('Connect a CI provider', () => {
     expect(await within(dialog).findByTestId('ci-setup-snippet')).toHaveTextContent('t-123')
   })
 
+  it('names the group variable for a private certificate where GitLab gets its snippet', async () => {
+    mockSave.mockResolvedValue({
+      id: 'trust-g',
+      provider: 'gitlab',
+      audience: 'openctem:tenant:t-123',
+    })
+    const dialog = await open()
+    await userEvent.type(
+      within(dialog).getByLabelText(/your gitlab address/i),
+      'gitlab.example.com'
+    )
+    await userEvent.click(within(dialog).getByRole('button', { name: /next/i }))
+    await userEvent.click(within(dialog).getByRole('button', { name: /^connect$/i }))
+    await within(dialog).findByTestId('ci-setup-snippet')
+    expect(within(dialog).getByTestId('ci-setup-private-cert')).toHaveTextContent(
+      /group variable SSL_CERT_FILE, type File/
+    )
+  })
+
+  it('names no GitLab variable to somebody who connects GitHub', async () => {
+    const dialog = await open()
+    await userEvent.click(within(dialog).getByRole('radio', { name: 'GitHub Actions' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: /next/i }))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'acme' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: /^connect$/i }))
+    await within(dialog).findByTestId('ci-setup-snippet')
+    expect(within(dialog).queryByText(/SSL_CERT_FILE/)).not.toBeInTheDocument()
+  })
+
   it('connects a self-managed GitLab with only its address: every project, branch and new project', async () => {
     mockSave.mockResolvedValue({
       id: 'trust-all',

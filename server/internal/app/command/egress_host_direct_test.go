@@ -36,6 +36,13 @@ func egressService(sn *sensordom.Sensor, appliesTo string, req ProxyRequirement)
 	return &Service{egress: fakeEgressSource{eg: eg}, sensors: fakeSensorLookup{sn: sn}, proxyRequired: req}
 }
 
+// named marks the service's pool as assigned to the sensor (without it the
+// sensor inherits the organization's default pool).
+func named(s *Service) *Service {
+	s.egress.(fakeEgressSource).eg.Assigned = true
+	return s
+}
+
 func egressSensor(caps ...string) *sensordom.Sensor {
 	tenant := shared.NewID()
 	sn := &sensordom.Sensor{ID: shared.NewID(), TenantID: &tenant}
@@ -113,7 +120,8 @@ func TestWithoutTheMarkerAnOldSensorIsStillHeld(t *testing.T) {
 func TestHostDirectSensorIsHeldWhenAPoolIsNamedOrAProxyIsRequired(t *testing.T) {
 	sn := egressSensor(sensordom.CapabilityNetConfined, sensordom.CapabilityEgressHostDirect)
 	for name, svc := range map[string]*Service{
-		"pool assigned to the sensor": egressService(sn, proxypool.AppliesAll, nil),
+		"pool assigned to the sensor": named(egressService(sn, proxypool.AppliesAll, nil)),
+		"assigned, public targets":    named(egressService(sn, proxypool.AppliesPublic, nil)),
 		"proxy required":              egressService(sn, proxypool.AppliesPublic, fakeRequirement{on: true}),
 	} {
 		d, err := svc.egressFor(context.Background(), shared.NewID(), sn.ID.String(), egressScanCmds())

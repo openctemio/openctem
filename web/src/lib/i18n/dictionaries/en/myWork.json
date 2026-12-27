@@ -52,6 +52,7 @@
   "myWork.next.clearDueSoon": "Show all your findings",
   "myWork.next.dueSoon": "Next: review {count, plural, one {# finding} other {# findings}} overdue or due in 72 hours",
   "myWork.next.triage": "Next: triage {count, plural, one {# new finding} other {# new findings}}",
+  "myWork.ownedAssets": "Assets I own",
   "myWork.refresh": "Refresh",
   "myWork.requested.remind": "Remind approvers",
   "myWork.requested.rule": "Another person decides each request. You can remind the approvers once an hour or withdraw a request.",

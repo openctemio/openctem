@@ -136,7 +136,8 @@ func newCCHarness(t *testing.T) *ccHarness {
 	stepUpChecker = recentAuthFunc(time.Now)
 	t.Cleanup(func() { stepUpChecker = prevStepUp })
 	router := infrahttp.NewChiRouter()
-	registerContentCatalogRoutes(router, handler.NewContentCatalogHandler(h.svc, log), ccAuth, nil)
+	registerContentCatalogRoutes(router, handler.NewContentCatalogHandler(h.svc, log), ccAuth, nil,
+		func(next http.Handler) http.Handler { return next })
 	h.srv = httptest.NewServer(router.(interface{ Handler() http.Handler }).Handler())
 	t.Cleanup(h.srv.Close)
 	return h

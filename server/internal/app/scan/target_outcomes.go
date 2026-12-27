@@ -144,6 +144,7 @@ func skipGroups(limit int, rejected []rejectedTarget, r *resolvedTargets, notRes
 		c.count(SkipInternalNoZone, r.InternalOutsideZones, r.SkippedNames[SkipInternalNoZone])
 		c.count(SkipArchived, r.Archived, nil)
 		c.count(SkipIncompatibleType, r.Incompatible, nil)
+		c.count(SkipNotOneTarget, r.NotOne, r.SkippedNames[SkipNotOneTarget])
 	}
 	c.add(SkipNotResolving, notResolving...)
 	if plan != nil {

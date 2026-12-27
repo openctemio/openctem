@@ -115,7 +115,7 @@ func buildProxiedTransport(base *http.Transport, d guardedDialer, opts clientOpt
 	}
 	// A custom dialer turns HTTP/2 off unless asked for.
 	t.ForceAttemptHTTP2 = true
-	if routes.roots != nil {
+	if routes.roots != nil && opts.trust == nil {
 		// The CA bundle is trusted on proxied connections only: the TLS to
 		// an https proxy and the end-to-end TLS through it.
 		cfg := &tls.Config{MinVersion: tls.VersionTLS12}

@@ -57,6 +57,7 @@ import { useRegisterPages } from '@/lib/api/use-register-pages'
 import { Can, Permission, useHasPermission } from '@/lib/permissions'
 import {
   ContextLockedNote,
+  CriticalAssetsNote,
   CriticalityReasonField,
 } from '@/features/business-units/components/criticality-reason-field'
 import { isCriticalityLowered } from '@/features/business-units/lib/criticality-change'
@@ -656,7 +657,12 @@ export default function BusinessServicesPage() {
                       setForm({ ...form, criticality: value as Criticality })
                     }
                   >
-                    <SelectTrigger id="criticality">
+                    <SelectTrigger
+                      id="criticality"
+                      aria-describedby={
+                        form.criticality === 'critical' ? 'criticality-note' : undefined
+                      }
+                    >
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -667,6 +673,7 @@ export default function BusinessServicesPage() {
                       ))}
                     </SelectContent>
                   </Select>
+                  <CriticalAssetsNote id="criticality-note" criticality={form.criticality} />
                   {contextLocked && <ContextLockedNote />}
                 </div>
                 {lowering && (

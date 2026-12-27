@@ -36,6 +36,10 @@ var ErrDPoP = errors.New("invalid DPoP proof")
 // DPoPAlgorithms are the proof algorithms accepted (metadata).
 func DPoPAlgorithms() []string { return append([]string(nil), dpop.Algorithms...) }
 
+// errReplayStore: whether a proof was used before could not be checked. The
+// proof is refused, but the fault is the server's.
+var errReplayStore = fmt.Errorf("%w: replay store unavailable", ErrDPoP)
+
 // verifyDPoP verifies a proof and records its id. Without a replay cache no
 // proof is accepted (fail closed).
 func (s *Service) verifyDPoP(ctx context.Context, proof string, e dpop.Expect) (*dpop.Proof, error) {
@@ -44,11 +48,12 @@ func (s *Service) verifyDPoP(ctx context.Context, proof string, e dpop.Expect) (
 		return nil, err
 	}
 	if s.replay == nil {
-		return nil, fmt.Errorf("%w: replay cache unavailable", dpop.ErrInvalidProof)
+		return nil, errReplayStore
 	}
 	fresh, err := s.replay.FirstUse(ctx, "mcp:dpop:"+p.JKT+":"+p.JTI, dpop.ReplayWindow)
 	if err != nil {
-		return nil, fmt.Errorf("%w: replay cache: %v", dpop.ErrInvalidProof, err)
+		s.log.Warn("mcp oauth: proof not checked, replay store unavailable", "error", oneLine(err.Error()))
+		return nil, errReplayStore
 	}
 	if !fresh {
 		return nil, fmt.Errorf("%w: proof replayed", dpop.ErrInvalidProof)

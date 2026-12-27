@@ -177,6 +177,12 @@ describe('SLA compliance page', () => {
     }
   })
 
+  it('says what the open findings outside the three groups are', async () => {
+    renderPage()
+    // 161 open, 130 + 7 + 18 in a group: the other 6 have no SLA deadline.
+    expect(await screen.findByText('6 more open findings have no SLA deadline.')).toBeTruthy()
+  })
+
   it('the aging buckets add up to the Past due tile', async () => {
     renderPage()
     await screen.findByText('How long past due')

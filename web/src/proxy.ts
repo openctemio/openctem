@@ -2,7 +2,7 @@
  * Next.js 16 Proxy (formerly middleware.ts).
  *
  * It lives in src/ because the app does: Next.js only picks up proxy.ts next
- * to the `app` directory. For every page request it does three things:
+ * to the `app` directory. For every page request:
  *
  * 1. Route protection (src/lib/middleware/auth.ts). A page that needs a session
  *    and has no session cookie of the right shape is redirected to
@@ -31,6 +31,10 @@
  *    action runs. Every page response that lacks the cookie sets one, so the
  *    pre-session forms have a token to echo. API routes check themselves.
  *
+ * 6. Refresh binding (src/lib/refresh-binding.ts). A signed-in page load without
+ *    the binding cookie is answered once with the same address and the cookie,
+ *    so the browser has it before the page's first call.
+ *
  * Keep it cheap: no database, no API call, no JWT verification.
  *
  * @see https://nextjs.org/docs/app/guides/content-security-policy
@@ -41,7 +45,7 @@ import { handleAuth } from '@/lib/middleware/auth'
 import { detectLocale } from '@/lib/middleware/i18n'
 import { cspForRequest, generateNonce } from '@/lib/middleware/csp'
 import { handleLegacyInvitationLink } from '@/lib/middleware/invitation-link'
-import { ensureRefreshBindingCookie } from '@/lib/refresh-binding'
+import { bindingFirst, ensureRefreshBindingCookie } from '@/lib/refresh-binding'
 import { csrfRejection, ensureCsrfCookie } from '@/lib/server-auth-cookies'
 
 export function proxy(req: NextRequest) {
@@ -58,6 +62,12 @@ export function proxy(req: NextRequest) {
     ensureCsrfCookie(req, redirect)
     ensureRefreshBindingCookie(req, redirect)
     return redirect
+  }
+
+  const again = bindingFirst(req)
+  if (again) {
+    ensureCsrfCookie(req, again)
+    return again
   }
 
   const nonce = generateNonce()

@@ -7,6 +7,8 @@ import { TOTP_CODE_LENGTH, VerificationCodeInput } from '@/components/security'
 import { useTranslation } from '@/context/i18n-provider'
 import { adminVerifyMFA } from '../api/use-admin-session'
 import { AdminApiError, WEBAUTHN_REQUIRED } from '@console/lib/admin-api/client'
+import type { Translate } from '@/lib/api/error-message'
+import { tooManyAttemptsText } from '@/lib/api/too-many-attempts'
 import { TotpQrCode } from './totp-qr-code'
 import type { AdminIdentity } from '../types'
 import { BreakText } from '@/features/shared/components/break-text'
@@ -23,13 +25,9 @@ export interface TotpStep {
 }
 
 /** Maps a console API error to a message for the sign-in pages. */
-export function adminErrorMessage(
-  e: unknown,
-  fallback: string,
-  tooMany = 'Too many attempts. Wait a minute and try again.'
-): string {
+export function adminErrorMessage(e: unknown, fallback: string, t: Translate): string {
   if (e instanceof AdminApiError) {
-    if (e.status === 429) return tooMany
+    if (e.status === 429) return tooManyAttemptsText(t, e.retryAfter)
     return e.message || fallback
   }
   return fallback
@@ -86,7 +84,7 @@ export function TotpStepForm({
         adminErrorMessage(
           err,
           t('admin.login.invalidCode', 'Invalid or expired verification code'),
-          t('admin.login.tooMany', 'Too many attempts. Wait a minute and try again.')
+          t
         )
       )
       setCode('')

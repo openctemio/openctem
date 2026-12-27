@@ -146,4 +146,17 @@ describe('provider addresses card', () => {
     await waitFor(() => expect(api.get).toHaveBeenCalled())
     expect(container).toBeEmptyDOMElement()
   })
+
+  it('offers no answer to a member without access to all assets, and says why', async () => {
+    api.get.mockResolvedValue({
+      ...card,
+      groups: [{ ...card.groups[0], change_access: 'none' }],
+    })
+    wrap()
+    expect(
+      await screen.findByText('Changing this entry needs access to all assets.')
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Move to out of scope' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Keep scanning' })).toBeNull()
+  })
 })

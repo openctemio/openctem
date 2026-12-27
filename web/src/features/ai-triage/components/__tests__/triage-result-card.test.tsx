@@ -29,15 +29,67 @@ describe('TriageResultCard', () => {
     expect(screen.getByText('Tokens used: 10 input + 5 output = 15 total')).toBeInTheDocument()
   })
 
-  it.each(['requester_rights', 'rights_not_checked', 'pentest'])(
-    'says why nothing was sent (%s), in both languages',
-    (reason) => {
-      const key = `findings.aiTriage.notFiled.${reason}`
-      render(<TriageResultCard result={{ ...result, notFiled: reason }} />)
-      expect(screen.getByText((en as Record<string, string>)[key])).toBeInTheDocument()
-      expect(vi).toHaveProperty([key])
-    }
-  )
+  it.each([
+    'requester_rights',
+    'rights_not_checked',
+    'pentest',
+    'no_evidence',
+    'no_answer',
+    'ai_off',
+    'paused',
+    'switches_not_checked',
+  ])('says why nothing was sent (%s), in both languages', (reason) => {
+    const key = `findings.aiTriage.notFiled.${reason}`
+    render(<TriageResultCard result={{ ...result, notFiled: reason }} />)
+    expect(screen.getByText((en as Record<string, string>)[key])).toBeInTheDocument()
+    expect(vi).toHaveProperty([key])
+  })
+
+  it('says that the AI was asked with older information, in both languages', () => {
+    const { rerender } = render(<TriageResultCard result={result} />)
+    expect(screen.queryByText(/older information/)).toBeNull()
+    rerender(<TriageResultCard result={{ ...result, olderInformation: true }} />)
+    expect(screen.getByText(en['findings.aiTriage.olderInformation'])).toBeInTheDocument()
+    expect(vi).toHaveProperty(['findings.aiTriage.olderInformation'])
+  })
+
+  it.each([
+    [['known_exploited'], 'known_exploited'],
+    [['internet_reachable'], 'internet_reachable'],
+    [['known_exploited', 'internet_reachable'], 'both'],
+  ])('says why a lower severity waits for a person (%s)', (why, name) => {
+    const key = `findings.aiTriage.lowerSeverity.${name}`
+    render(<TriageResultCard result={{ ...result, severityNeedsPerson: why }} />)
+    expect(screen.getByText((en as Record<string, string>)[key])).toBeInTheDocument()
+    expect(vi).toHaveProperty([key])
+  })
+
+  it('shows the one answer with its evidence, and no second figure beside it', () => {
+    render(
+      <TriageResultCard
+        result={{
+          ...result,
+          falsePositiveLikelihood: 0.3,
+          answer: {
+            verdict: 'likely_false_positive',
+            reasons: [
+              {
+                text: 'The page is a login form',
+                quote: 'HTTP/1.1 302',
+                field: 'x',
+                from: 0,
+                to: 12,
+              },
+            ],
+          },
+        }}
+      />
+    )
+    expect(screen.getByText('Likely false positive')).toBeInTheDocument()
+    expect(screen.getByText('HTTP/1.1 302')).toBeInTheDocument()
+    expect(screen.queryByText('30%')).toBeNull()
+    expect(document.body.textContent).not.toMatch(/request/i)
+  })
 
   it('has a Vietnamese value for every card key', () => {
     const keys = Object.keys(en).filter((k) => k.startsWith('findings.aiTriage.card.'))

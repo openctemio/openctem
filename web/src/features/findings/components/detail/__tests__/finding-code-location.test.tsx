@@ -127,3 +127,90 @@ describe('showDrawerCodeLocation', () => {
     ).toBe(false)
   })
 })
+
+// docs/specs/secret-finding-lines.md R16, R17: one case per state.
+describe('the code of a leaked secret', () => {
+  const secret = (over: Partial<FindingDetail> = {}) =>
+    finding({
+      source: 'secret',
+      filePath: 'config/app.env',
+      startLine: 12,
+      endLine: 12,
+      snippet: 'DB_PASSWORD=********',
+      contextSnippet: undefined,
+      contextStartLine: undefined,
+      ...over,
+    })
+  const show = (over: Partial<FindingDetail>) =>
+    render(<FindingCodeLocation location={codeLocationOf(secret(over))} />)
+  const numbers = (c: HTMLElement) =>
+    [...c.querySelectorAll('[data-line]')].map((e) => Number(e.getAttribute('data-line')))
+
+  it('around: shows the lines with their numbers', () => {
+    const { container } = show({
+      contextSnippet: 'MODE=fast\nDB_PASSWORD=********\nPORT=1',
+      contextStartLine: 11,
+      secretFacts: { lines: 'around' },
+    })
+    expect(numbers(container)).toEqual([11, 12, 13])
+    expect(container.querySelector('[data-flagged]')).toHaveTextContent('DB_PASSWORD=********')
+    expect(screen.queryByTestId('secret-lines-note')).toBeNull()
+  })
+
+  it('a hidden block takes the place of its lines', () => {
+    const { container } = show({
+      startLine: 3,
+      endLine: 28,
+      contextSnippet: 'a\nb\n-----BEGIN K-----\n[hidden, 24 lines]\n-----END K-----\nc',
+      contextStartLine: 1,
+      secretFacts: { lines: 'around' },
+    })
+    expect(numbers(container)).toEqual([1, 2, 3, 4, 28, 29])
+    expect(container.querySelector('[data-line="29"]')).not.toHaveAttribute('data-flagged')
+  })
+
+  it('reads the marker as code in a finding that is no secret', () => {
+    const { container } = render(
+      <FindingCodeLocation
+        location={codeLocationOf(
+          finding({ contextSnippet: 'a\n[hidden, 24 lines]\nb', contextStartLine: 1 })
+        )}
+      />
+    )
+    expect(numbers(container)).toEqual([1, 2, 3])
+  })
+
+  it.each([
+    ['whole_file', 'The whole file is a private key.'],
+    ['off', 'Code is switched off for this scan.'],
+    ['not_in_files', 'Only in the history, not in the current files.'],
+    ['unreadable', 'The lines could not be read.'],
+    [undefined, 'Scan again to see the lines around it.'],
+  ])('%s: says so', (lines, text) => {
+    show({ secretFacts: lines ? { lines } : undefined })
+    expect(screen.getByTestId('secret-lines-note')).toHaveTextContent(text)
+    expect(screen.getByRole('link', { name: /View in repository/ })).toBeInTheDocument()
+  })
+
+  it('shows no box for a match that is only a mask', () => {
+    show({ snippet: '----********' })
+    expect(screen.queryByTestId('code-context')).toBeNull()
+    expect(screen.getByTestId('secret-lines-note')).toBeInTheDocument()
+  })
+
+  it('links to the commit the lines were read at', () => {
+    show({
+      contextSnippet: 'DB_PASSWORD=********',
+      contextStartLine: 12,
+      secretFacts: { lines: 'around', linesCommit: 'abcdef0123456789' },
+    })
+    expect(screen.getByText('abcdef0123')).toBeInTheDocument()
+  })
+
+  it('says nothing about lines for other findings', () => {
+    render(
+      <FindingCodeLocation location={codeLocationOf(finding({ contextSnippet: undefined }))} />
+    )
+    expect(screen.queryByTestId('secret-lines-note')).toBeNull()
+  })
+})

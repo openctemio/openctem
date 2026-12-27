@@ -921,13 +921,14 @@ function SnippetBody({ config, snippet }: { config: CITrustConfig; snippet: stri
   )
 }
 
-function CopyButton({ text }: { text: string }) {
+export function CopyButton({ text, name }: { text: string; name?: string }) {
   const { t } = useTranslation()
   const [copied, setCopied] = useState(false)
   return (
     <Button
       variant="outline"
       size="sm"
+      aria-label={name ? `${t('scans.ci.copy', 'Copy')} ${name}` : undefined}
       onClick={async () => {
         await copyToClipboard(text)
         setCopied(true)

@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/app/ticketing"
 	"github.com/openctemio/openctem/server/pkg/domain/remediation"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	ticketmapdom "github.com/openctemio/openctem/server/pkg/domain/ticketmap"
@@ -79,6 +80,9 @@ type ObjectSource interface {
 	User(ctx context.Context, tenantID, userID shared.ID) (*UserInfo, error)
 	Task(ctx context.Context, tenantID, taskID shared.ID) (*remediation.Task, error)
 	TaskMembers(ctx context.Context, tenantID, taskID shared.ID, limit int) ([]*vulnerability.Finding, int64, error)
+	// TaskTextMembers lists every finding of the task, whoever asks: they
+	// decide what of the task's own text may leave, and are never shown.
+	TaskTextMembers(ctx context.Context, tenantID, taskID shared.ID) ([]*vulnerability.Finding, error)
 }
 
 // Service manages mapping profiles.
@@ -89,6 +93,7 @@ type Service struct {
 	objects  ObjectSource
 	webBase  string
 	logger   *logger.Logger
+	flows    *ticketing.DataFlows
 
 	// checkMeta keeps the metadata of the editor's live checks for a short
 	// time, keyed by tenant and profile, so a check per edit does not read
@@ -111,6 +116,9 @@ const (
 func NewService(repo ticketmapdom.Repository, trackers TrackerResolver, scope ScopeChecker, objects ObjectSource, webBase string, log *logger.Logger) *Service {
 	return &Service{repo: repo, trackers: trackers, scope: scope, objects: objects, webBase: webBase, logger: log.With("service", "ticket-mapping")}
 }
+
+// SetDataFlows supplies finding.data_flow and finding.data_flow_code (optional).
+func (s *Service) SetDataFlows(d *ticketing.DataFlows) { s.flows = d }
 
 // ProfileView is a profile with its published and draft versions.
 type ProfileView struct {
@@ -675,8 +683,8 @@ type StatusPlan struct {
 	Error  string                        `json:"error,omitempty"`
 }
 
-// redactAndEncode are the platform-owned render options (redaction after
-// rendering, wiki encoding).
+// renderOptions are the platform-owned render options (masking, wiki
+// encoding).
 func renderOptions(creating bool) ticketmapdom.RenderOptions {
 	return ticketmapdom.RenderOptions{
 		Redact:        safetext.RedactSecrets,
@@ -753,7 +761,7 @@ func (s *Service) values(ctx context.Context, kind ticketmapdom.ObjectKind, tena
 		if a := f.AssignedTo(); a != nil {
 			user, _ = s.objects.User(ctx, tenantID, *a)
 		}
-		return FindingValues(f, asset, user, s.webBase), findingState(f), nil
+		return s.withDataFlow(ctx, f, FindingValues(f, asset, user, s.webBase)), findingState(f), nil
 	}
 	task, err := s.objects.Task(ctx, tenantID, objectID)
 	if err != nil {
@@ -792,7 +800,11 @@ func (s *Service) values(ctx context.Context, kind ticketmapdom.ObjectKind, tena
 	if a := task.AssigneeUserID; a != nil {
 		user, _ = s.objects.User(ctx, tenantID, *a)
 	}
-	v := TaskValues(task, visible, total, user, s.webBase)
+	text, err := s.taskText(ctx, tenantID, task)
+	if err != nil {
+		return nil, "", err
+	}
+	v := TaskValues(task, text, visible, total, user, s.webBase)
 	if restricted {
 		// The stored counts are organization-wide: a restricted caller gets
 		// the count of what they can see and no organization progress.
@@ -801,6 +813,15 @@ func (s *Service) values(ctx context.Context, kind ticketmapdom.ObjectKind, tena
 		delete(v, "task.progress")
 	}
 	return v, TaskStateOf(task), nil
+}
+
+// taskText is the task's own text as a tracker may receive it.
+func (s *Service) taskText(ctx context.Context, tenantID shared.ID, task *remediation.Task) (ticketing.TaskText, error) {
+	all, err := s.objects.TaskTextMembers(ctx, tenantID, task.ID)
+	if err != nil {
+		return ticketing.TaskText{}, fmt.Errorf("read the task's findings for its text: %w", err)
+	}
+	return ticketing.OutboundTaskText(task, all), nil
 }
 
 func findingState(f *vulnerability.Finding) string {

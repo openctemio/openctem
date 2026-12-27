@@ -1,6 +1,7 @@
 package ingest
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -24,5 +25,28 @@ func TestReportFindingSources(t *testing.T) {
 	}
 	if ReportFindingSources(nil) != nil {
 		t.Fatal("nil report")
+	}
+}
+
+// Every CI runner that can still report (CTIS 2.0, runner 0.4.0 and later)
+// sends the one technique of the job, so running a failed job again clears
+// its failure. A file of a tool that names none, several or an unknown
+// technique says nothing.
+func TestReportStatesTechnique_CIRunner(t *testing.T) {
+	for technique, source := range map[ctis.Technique]string{
+		ctis.TechniqueSAST: "sast", ctis.TechniqueSCA: "sca", ctis.TechniqueSecret: "secret",
+		ctis.TechniqueIaC: "iac", ctis.TechniqueContainer: "container",
+	} {
+		r := &ctis.Report{Tool: &ctis.Tool{Name: "trivy", Techniques: []ctis.Technique{technique}}}
+		if !ReportStatesTechnique(r) || !slices.Equal(ReportFindingSources(r), []string{source}) {
+			t.Errorf("%s: stated %v sources %v", technique, ReportStatesTechnique(r), ReportFindingSources(r))
+		}
+	}
+	for name, techniques := range map[string][]ctis.Technique{
+		"none": nil, "two": {ctis.TechniqueSCA, ctis.TechniqueIaC}, "unknown": {"crystal"},
+	} {
+		if ReportStatesTechnique(&ctis.Report{Tool: &ctis.Tool{Name: "trivy", Techniques: techniques}}) {
+			t.Errorf("%s states a technique", name)
+		}
 	}
 }

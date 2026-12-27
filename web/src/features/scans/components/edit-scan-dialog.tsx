@@ -15,7 +15,7 @@ import { useState, useEffect, useMemo, useRef } from 'react'
 import { useTranslation } from '@/context/i18n-provider'
 import { ScanRoutingSection, toZonePreviewRequest } from '@/features/scan-zones'
 import { useScanZones } from '@/lib/api/scan-zone-hooks'
-import { useAssetGroups } from '@/features/asset-groups'
+import { useAllAssetGroups } from '@/features/asset-groups'
 import { Permission, useHasPermission } from '@/lib/permissions'
 import { useScanWorkflow } from '@/lib/api/scan-workflow-hooks'
 import { Button } from '@/components/ui/button'
@@ -123,8 +123,8 @@ export function EditScanDialog({ scanConfig, open, onOpenChange, onSuccess }: Ed
 
   // The stored groups' names, for their chips on the Targets step.
   const hasGroups = (scanConfig?.asset_group_ids?.length ?? 0) > 0 || !!scanConfig?.asset_group_id
-  const { data: groups } = useAssetGroups({
-    filters: { per_page: 100, sort_by: 'name', sort_order: 'asc' },
+  const { data: groups } = useAllAssetGroups({
+    filters: { sort_by: 'name', sort_order: 'asc' },
     enabled: open && hasGroups,
   })
   useEffect(() => {

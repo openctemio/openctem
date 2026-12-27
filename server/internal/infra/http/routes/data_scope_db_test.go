@@ -33,6 +33,7 @@ import (
 
 	_ "github.com/lib/pq"
 
+	aicheckapp "github.com/openctemio/openctem/server/internal/app/aicheck"
 	"github.com/openctemio/openctem/server/internal/app/asset"
 	selectionapp "github.com/openctemio/openctem/server/internal/app/assetselection"
 	"github.com/openctemio/openctem/server/internal/app/attack"
@@ -99,6 +100,7 @@ var dsMemberPerms = []string{ //nolint:gochecknoglobals // test fixture
 	permission.ExposuresRead.String(), permission.ExposuresWrite.String(), permission.ExposuresTriage.String(),
 	permission.ExposuresDelete.String(),
 	permission.VulnerabilitiesRead.String(), permission.ScansRead.String(), permission.CTEMCyclesRead.String(),
+	permission.AITriageRead.String(),
 }
 
 // dsAuth is a stand-in for UnifiedAuth: the test names the caller in headers.
@@ -188,7 +190,9 @@ func newDSHarness(t *testing.T) *dsHarness {
 	assetSvc := asset.NewAssetService(assetRepo, log)
 	assetSvc.SetAccessControlRepository(accessRepo)
 	assetSvc.SetDataScope(enforcer)
+	assetSvc.SetHiddenKeeper(postgres.NewScopeEffectsRepository(db))
 	assetSvc.SetRepositoryExtensionRepository(postgres.NewRepositoryExtensionRepository(db))
+	assetSvc.SetRepositoryIdentity(postgres.NewRepositoryIdentityRepository(db))
 	assetSvc.SetAttributeSources(postgres.NewAssetAttributeSourceRepository(db), tenantRepo)
 	assetSvc.SetChangeTimeline(postgres.NewAssetChangeEventRepository(db))
 	assetSvc.SetTechnologyFacets(postgres.NewAssetTechnologyRepository(db))
@@ -205,6 +209,7 @@ func newDSHarness(t *testing.T) *dsHarness {
 	vulnSvc.SetAuditService(auditapp.NewAuditService(postgres.NewAuditRepository(db), log))
 
 	groupSvc := asset.NewAssetGroupService(postgres.NewAssetGroupRepository(db), log)
+	groupSvc.SetNeverScanned(postgres.NewAssetLastScanRepository(db))
 	groupSvc.SetDataScope(enforcer)
 
 	surfaceSvc := attack.NewSurfaceService(assetRepo, postgres.NewAssetRelationshipRepository(db), log)
@@ -233,6 +238,7 @@ func newDSHarness(t *testing.T) *dsHarness {
 	assetHandler := handler.NewAssetHandler(assetSvc, v, log)
 	assetHandler.SetAuditService(auditapp.NewAuditService(postgres.NewAuditRepository(db), log))
 	assetHandler.SetSelections(selectionapp.NewService(assetRepo, enforcer))
+	assetHandler.SetLastScans(postgres.NewAssetLastScanRepository(db))
 	registerAssetRoutes(router, assetHandler, auth, nil)
 	importHandler := handler.NewAssetImportHandler(asset.NewAssetImportService(assetRepo, log), log)
 	importHandler.SetAuditService(auditapp.NewAuditService(postgres.NewAuditRepository(db), log))
@@ -240,6 +246,9 @@ func newDSHarness(t *testing.T) *dsHarness {
 	vulnHandler := handler.NewVulnerabilityHandler(vulnSvc, v, log)
 	vulnHandler.SetFindingCorrelations(postgres.NewFindingCorrelationRepository(db))
 	registerVulnerabilityRoutes(router, vulnHandler, nil, nil, nil, auth, nil)
+	checks := postgres.NewAIChecks(db)
+	registerAICheckRoutes(router, handler.NewAICheckHandler(aicheckapp.NewChecks(checks, checks, enforcer, func() {}),
+		aicheckapp.NewResults(checks, checks, sameAsBefore{}, &takesAll{}), enforcer, log), auth, nil, passthrough)
 	registerStoryRoutes(router, handler.NewStoryHandler(explorationapp.NewStoryService(vulnSvc, assetSvc,
 		postgres.NewIngestReceiptRepository(db), postgres.NewStoryRepository(db), nil), log), auth, nil)
 	registerAssetGroupRoutes(router, handler.NewAssetGroupHandler(groupSvc, v, log), auth, nil)
@@ -502,6 +511,7 @@ func TestDataScope_ByIDWrites_OutOfScopeIs404AndUnchanged(t *testing.T) {
 		{http.MethodPost, fb + "/comments", map[string]any{"content": "hi"}},
 		{http.MethodDelete, fb, nil},
 		{http.MethodPut, "/api/v1/assets/" + h.assetB.String(), map[string]any{"description": "pwned"}},
+		{http.MethodPut, "/api/v1/assets/" + h.assetB.String() + "/repository", map[string]any{"default_branch": "pwned"}},
 		{http.MethodPost, "/api/v1/assets/" + h.assetB.String() + "/archive", nil},
 		{http.MethodDelete, "/api/v1/assets/" + h.assetB.String(), nil},
 		{http.MethodPost, "/api/v1/exposures/" + h.exposureB.String() + "/resolve", map[string]any{"reason": "x"}},
@@ -1159,6 +1169,8 @@ func TestDataScope_AssetGroupCounts_FollowReaderScope(t *testing.T) {
 	if err := postgres.NewAssetGroupRepository(&postgres.DB{DB: h.db}).RecalculateCounts(context.Background(), h.tenant, h.group); err != nil {
 		t.Fatal(err)
 	}
+	// Findings a person wrote: nothing scanned the two assets.
+	h.exec(`UPDATE findings SET source = 'manual' WHERE tenant_id = $1`, h.tenant.String())
 	g := h.group.String()
 	for _, c := range []struct {
 		path        string
@@ -1170,6 +1182,8 @@ func TestDataScope_AssetGroupCounts_FollowReaderScope(t *testing.T) {
 		{"/api/v1/asset-groups", `"asset_count":1`, `"finding_count":1`, `"asset_count":2`, `"finding_count":2`},
 		{"/api/v1/asset-groups/" + g, `"asset_count":1`, `"finding_count":1`, `"asset_count":2`, `"finding_count":2`},
 		{"/api/v1/asset-groups/stats", `"total_assets":1`, `"total_findings":1`, `"total_assets":2`, `"total_findings":2`},
+		{"/api/v1/asset-groups/never-scanned", `"counts"`, `"` + g + `":1`, `"counts"`, `"` + g + `":2`},
+		{"/api/v1/asset-groups/never-scanned?id=" + g, `"counts"`, `"` + g + `":1`, `"counts"`, `"` + g + `":2`},
 	} {
 		status, body := h.do(h.memberA, false, http.MethodGet, c.path, nil)
 		if status != http.StatusOK || !strings.Contains(body, c.assets) || !strings.Contains(body, c.findings) {
@@ -1189,6 +1203,12 @@ func TestDataScope_AssetGroupCounts_FollowReaderScope(t *testing.T) {
 	// A member with no scope row does not see the group (research/233 D4).
 	if status, body := h.do(h.memberStrict, false, http.MethodGet, "/api/v1/asset-groups/"+g, nil); status != http.StatusNotFound {
 		t.Errorf("scopeless member GET group = %d, want 404 (body %.400s)", status, body)
+	}
+	if status, body := h.do(h.memberStrict, false, http.MethodGet, "/api/v1/asset-groups/never-scanned", nil); status != http.StatusOK || strings.Contains(body, g) {
+		t.Errorf("scopeless member GET never-scanned = %d (body %.400s), want 200 without the group", status, body)
+	}
+	if status, _ := h.do(h.owner, true, http.MethodGet, "/api/v1/asset-groups/never-scanned?id=x", nil); status != http.StatusBadRequest {
+		t.Errorf("GET never-scanned with a malformed id = %d, want 400", status)
 	}
 }
 

@@ -44,6 +44,10 @@ type DashboardStatsResponse struct {
 	Repositories   RepositoryStats     `json:"repositories"`
 	RecentActivity []ActivityItem      `json:"recent_activity"`
 	FindingTrend   []FindingTrendPoint `json:"finding_trend"`
+	// Unavailable names the parts that could not be read (assets, findings,
+	// repositories, recent_activity, finding_trend). Their figures are not
+	// real counts: show an error, never zeros. Always present.
+	Unavailable []string `json:"unavailable"`
 }
 
 // FindingTrendPoint represents one month's finding counts by severity.
@@ -132,7 +136,12 @@ func (h *DashboardHandler) GetStats(w http.ResponseWriter, r *http.Request) {
 
 // buildDashboardResponse converts internal stats to API response.
 func buildDashboardResponse(stats *module.DashboardStats) DashboardStatsResponse {
+	unavailable := stats.Unavailable
+	if unavailable == nil {
+		unavailable = []string{}
+	}
 	return DashboardStatsResponse{
+		Unavailable: unavailable,
 		Assets: AssetStats{
 			Total:     stats.AssetCount,
 			ByType:    stats.AssetsByType,
@@ -255,6 +264,7 @@ func (h *DashboardHandler) ExportExecutiveSummary(w http.ResponseWriter, r *http
 			{"mttr_high_median_hours", formatOptFloat(summary.MTTRHighMedianHrs)},
 			{"mttr_high_p90_hours", formatOptFloat(summary.MTTRHighP90Hrs)},
 			{"crown_jewels_at_risk", strconv.Itoa(summary.CrownJewelsAtRisk)},
+			{"crown_jewels_designated", strconv.Itoa(summary.CrownJewelsDesignated)},
 			{"regression_count", strconv.Itoa(summary.RegressionCount)},
 			{"regression_rate_pct", formatFloat(summary.RegressionRatePct)},
 		}

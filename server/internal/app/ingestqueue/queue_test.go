@@ -47,8 +47,8 @@ func (m *memJobs) FindRecentUpload(context.Context, shared.ID, ingestjob.Kind, s
 func (m *memJobs) BySource(context.Context, shared.ID, ingestjob.Kind, string) (*ingestjob.Job, error) {
 	return nil, shared.ErrNotFound
 }
-func (m *memJobs) SourceState(context.Context, shared.ID, ingestjob.Kind, string) (int, int, error) {
-	return 0, 0, nil
+func (m *memJobs) SourceState(context.Context, shared.ID, ingestjob.Kind, string) (int, []string, error) {
+	return 0, nil, nil
 }
 func (m *memJobs) GetByID(_ context.Context, tenantID, id shared.ID) (*ingestjob.Job, error) {
 	for _, j := range m.byKey {

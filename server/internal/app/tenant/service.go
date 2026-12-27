@@ -66,6 +66,8 @@ type TeamInvitationJobPayload struct {
 // TenantService handles tenant-related business operations.
 // Note: Tenants are displayed as "Teams" in the UI.
 type TenantService struct {
+	// factorAccess ends access that does not meet a two-factor rule.
+	factorAccess FactorAccess
 	// orgGate refuses accepting an invitation of a suspended organization
 	// (optional; nil admits).
 	orgGate tenantdom.AccessGate
@@ -80,9 +82,13 @@ type TenantService struct {
 	// stepUp requires the acting owner's recent re-authentication (SetStepUpGate).
 	stepUp shared.RecentAuthGate
 	// assetPolicy re-resolves assets after a source precedence change.
-	assetPolicy      AssetPolicyListener
-	auditService     *auditapp.AuditService
-	emailEnqueuer    EmailJobEnqueuer
+	assetPolicy   AssetPolicyListener
+	auditService  *auditapp.AuditService
+	emailEnqueuer EmailJobEnqueuer
+	// invitationMail and mailAvailability answer what became of an
+	// invitation's e-mail (invitation_mail.go).
+	invitationMail   InvitationMailReader
+	mailAvailability InvitationMailAvailability
 	userInfoProvider UserInfoProvider // For fetching user names
 	// Permission sync services for immediate cache invalidation on member removal
 	permCacheSvc   *accesscontrol.PermissionCacheService
@@ -2148,6 +2154,10 @@ type UpdateSecuritySettingsInput struct {
 	// yes: keys and grants made from a later SSO session keep working.
 	RevokeCredentialsOnSSOEnforce *bool `json:"revoke_credentials_on_sso_enforce"`
 	MFARequired                   *bool `json:"mfa_required"`
+	// RevokeAPIKeysWithoutFactor: also revoke the API keys of the members the
+	// two-factor rule covers who have no second factor. Nil and false keep
+	// them: automation must not stop without a decision.
+	RevokeAPIKeysWithoutFactor bool `json:"revoke_api_keys_without_factor"`
 	// StepUp replaces the re-verification policy (all three tiers). Owner
 	// only (route gate), with step-up; critical cannot go below the floor.
 	StepUp *stepup.Policy `json:"step_up"`
@@ -2279,23 +2289,25 @@ func (s *TenantService) guardSSOMFAProofLockout(ctx context.Context, tenantID, s
 
 // UpdateSecuritySettings updates only the security settings.
 func (s *TenantService) UpdateSecuritySettings(ctx context.Context, tenantID string, input UpdateSecuritySettingsInput, actx auditapp.AuditContext) (*tenantdom.Settings, error) {
+	out, _, err := s.SaveSecuritySettings(ctx, tenantID, input, actx)
+	return out, err
+}
+
+// SaveSecuritySettings is UpdateSecuritySettings that also reports the access
+// a stricter sign-in rule ended (nil when the change ends none).
+//
+//nolint:gocognit,cyclop // the existing field-by-field merge; only its result changed here
+func (s *TenantService) SaveSecuritySettings(ctx context.Context, tenantID string, input UpdateSecuritySettingsInput, actx auditapp.AuditContext) (*tenantdom.Settings, *AccessEnded, error) {
 	var before tenantdom.SecuritySettings
-	enforcedNow := false
 	t, err := s.writeSettingsSection(ctx, tenantID, tenantdom.SectionSecurity, func(t *tenantdom.Tenant) error {
 		before = t.TypedSettings().Security
-		enforcedNow = false
 		// Partial merge: start from the persisted section and overlay only the
 		// fields the client actually sent. Omitted fields are preserved.
 		security := t.TypedSettings().Security
 		if input.SSOEnforced != nil {
 			security.SSOEnforced = *input.SSOEnforced
 		}
-		if input.MFARequired != nil {
-			security.MFARequired = *input.MFARequired
-		}
-		if input.MFARequiredForAdmins != nil {
-			security.MFARequiredForAdmins = *input.MFARequiredForAdmins
-		}
+		input.overlayTwoFactor(&security)
 		if input.IPWhitelist != nil {
 			security.IPWhitelist = input.IPWhitelist
 		}
@@ -2304,9 +2316,6 @@ func (s *TenantService) UpdateSecuritySettings(ctx context.Context, tenantID str
 		}
 		if input.JITRequiresApproval != nil {
 			security.JITRequiresApproval = *input.JITRequiresApproval
-		}
-		if input.SSORequireMFAEvidence != nil {
-			security.SSORequireMFAEvidence = *input.SSORequireMFAEvidence
 		}
 		if input.EmailVerificationMode != nil {
 			security.EmailVerificationMode = tenantdom.EmailVerificationMode(*input.EmailVerificationMode)
@@ -2425,7 +2434,6 @@ func (s *TenantService) UpdateSecuritySettings(ctx context.Context, tenantID str
 			if err := s.requireSSOEnforcePreconditions(ctx, t.ID()); err != nil {
 				return err
 			}
-			enforcedNow = true
 		}
 
 		// Lockout guard: an administrator may not save an IP allowlist that would
@@ -2442,7 +2450,7 @@ func (s *TenantService) UpdateSecuritySettings(ctx context.Context, tenantID str
 		return t.UpdateSecuritySettings(security)
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	s.logger.Info("security settings updated", "tenant_id", tenantID)
@@ -2459,12 +2467,10 @@ func (s *TenantService) UpdateSecuritySettings(ctx context.Context, tenantID str
 	s.auditSensorOptIn(ctx, actx, "allow_sensor_custom_templates", before.AllowSensorCustomTemplates, after.AllowSensorCustomTemplates)
 	s.auditStepUpPolicy(ctx, actx, before.EffectiveStepUp(), after.EffectiveStepUp())
 	s.notifySecurityLoosened(ctx, tenantID, actx, before, after)
-	if enforcedNow {
-		s.revokeCredentialsAtSSOEnforce(ctx, t.ID(), actx, input.RevokeCredentialsOnSSOEnforce)
-	}
+	ended := s.endAccessFor(ctx, t.ID(), actx, input, before, t.TypedSettings().Security)
 
 	result := t.TypedSettings()
-	return &result, nil
+	return &result, ended, nil
 }
 
 // AlertSensorOptInEnabled is the alert name logged when an organization

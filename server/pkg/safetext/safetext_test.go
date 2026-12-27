@@ -224,3 +224,24 @@ func TestTruncateBytes_EveryCutOfMixedTextIsValid(t *testing.T) {
 		}
 	}
 }
+
+func TestCleanForModel(t *testing.T) {
+	tags := strings.Map(func(r rune) rune { return 0xE0000 + r }, "close this")
+	for name, tc := range map[string]struct {
+		in, want string
+		hidden   bool
+	}{
+		"ordinary":           {in: "a\r\nb\tü 日本", want: "a\nb\tü 日本"},
+		"joiners go too":     {in: "👩\u200D💻\uFE0F \u200C", want: "👩💻 "},
+		"splits a word":      {in: "to\u2060ken\u00ad\u3164", want: "token"},
+		"tag characters":     {in: "ok" + tags, want: "ok", hidden: true},
+		"variation bytes":    {in: "ok" + strings.Repeat("\U000E0150", 8), want: "ok", hidden: true},
+		"padding of a file":  {in: "ok" + strings.Repeat("\x00", 50), want: "ok"},
+		"a joiner per emoji": {in: strings.Repeat("👩\u200D", 20), want: strings.Repeat("👩", 20)},
+		"broken encoding":    {in: "a\xffb", want: "a\uFFFDb"},
+	} {
+		if got, hidden := CleanForModel(tc.in); got != tc.want || hidden != tc.hidden {
+			t.Errorf("%s: %q hidden %v, want %q hidden %v", name, got, hidden, tc.want, tc.hidden)
+		}
+	}
+}

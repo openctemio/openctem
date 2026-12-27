@@ -53,6 +53,12 @@ func nullClip(s string, n int) sql.NullString {
 	return nullString(clip(strings.TrimSpace(s), n))
 }
 
+// nullShort is nullClip for a value that names something: two long ones that
+// begin the same stay apart.
+func nullShort(s string, n int) sql.NullString {
+	return nullString(vulnerability.ShortenHashed(strings.TrimSpace(s), n))
+}
+
 func nullBoolPtr(b *bool) sql.NullBool {
 	if b == nil {
 		return sql.NullBool{}
@@ -89,7 +95,7 @@ func findingTypeArgs(f *vulnerability.Finding) []any {
 		nullFloat64(d.SecretEntropy),
 		nullTime(d.SecretExpiresAt),
 		nullClip(d.ComplianceFramework, 50),
-		nullClip(d.ComplianceControlID, 100),
+		nullShort(d.ComplianceControlID, vulnerability.MaxControlIDLen),
 		nullClip(d.ComplianceControlName, 500),
 		nullString(result),
 		nullClip(d.ComplianceSection, 100),
@@ -100,9 +106,9 @@ func findingTypeArgs(f *vulnerability.Finding) []any {
 		nullClip(d.Web3SWCID, 20),
 		nullClip(d.Web3FunctionSignature, 500),
 		nullClip(d.Web3TxHash, 66),
-		nullClip(d.MisconfigPolicyID, 100),
-		nullClip(d.MisconfigResourceType, 200),
-		nullClip(d.MisconfigResourceName, 500),
+		nullShort(d.MisconfigPolicyID, vulnerability.MaxPolicyIDLen),
+		nullShort(d.MisconfigResourceType, vulnerability.MaxResourceTypeLen),
+		nullShort(d.MisconfigResourceName, vulnerability.MaxResourceNameLen),
 		nullClip(d.MisconfigResourcePath, 1000),
 		nullString(d.MisconfigExpected),
 		nullString(d.MisconfigActual),

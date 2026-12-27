@@ -15,6 +15,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/attribution"
 	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/onetarget"
 	"github.com/openctemio/openctem/server/pkg/validator"
 )
 
@@ -222,10 +223,14 @@ func commandTargets(payload json.RawMessage) (map[string]any, []string, error) {
 	seen := make(map[string]bool, len(raw))
 	targets := make([]string, 0, len(raw))
 	for _, t := range raw {
-		t = strings.TrimSpace(t)
-		if t == "" {
+		if t = strings.TrimSpace(t); t == "" {
 			return nil, nil, refused("empty target")
 		}
+		one, err := onetarget.Of(t)
+		if err != nil {
+			return nil, nil, refused(err.Error())
+		}
+		t = one
 		if seen[strings.ToLower(t)] {
 			continue
 		}

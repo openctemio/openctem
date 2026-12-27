@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { WorkflowEdge, WorkflowNode } from '@/lib/api/workflow-types'
 import {
   automationConnectionRule,
+  edgeToLastStep,
   fromApiGraph,
   nextNodeKey,
   starterGraph,
@@ -136,5 +137,55 @@ describe('API conversion', () => {
     const g = starterGraph()
     expect(nextNodeKey(g.nodes, 'trigger')).toBe('trigger_2')
     expect(nextNodeKey(g.nodes, 'action')).toBe('action_2')
+  })
+})
+
+describe('edgeToLastStep', () => {
+  const nodes = [n('t', 'trigger'), n('a', 'action'), n('b', 'action')]
+
+  it('joins a new step to the last step with nothing after it', () => {
+    const e = edgeToLastStep(
+      [n('t', 'trigger'), n('a', 'action')],
+      [{ source: 't', target: 'a' }],
+      'c',
+      'action'
+    )
+    expect(e).toMatchObject({ source: 'a', target: 'c' })
+    // After b is joined to a, the last open end is b.
+    const edges = [
+      { source: 't', target: 'a' },
+      { source: 'a', target: 'b' },
+    ]
+    expect(edgeToLastStep(nodes, edges, 'c', 'action')).toMatchObject({ source: 'b', target: 'c' })
+  })
+
+  it('joins the first step to the trigger', () => {
+    const e = edgeToLastStep([n('t', 'trigger')], [], 'a', 'action')
+    expect(e).toMatchObject({ source: 't', target: 'a' })
+  })
+
+  it('leaves a new trigger alone: nothing leads into a trigger', () => {
+    expect(edgeToLastStep(nodes, [], 't2', 'trigger')).toBeNull()
+  })
+
+  it('leaves a step alone when there is no trigger to start from', () => {
+    expect(edgeToLastStep([], [], 'a', 'action')).toBeNull()
+  })
+
+  it('continues from the Yes branch of a condition, then the No branch', () => {
+    const cn = [n('t', 'trigger'), n('c', 'condition')]
+    const first = edgeToLastStep(cn, [{ source: 't', target: 'c' }], 'a', 'action')
+    expect(first).toMatchObject({ source: 'c', sourceHandle: 'yes', target: 'a' })
+    const second = edgeToLastStep(
+      [...cn, n('a', 'action')],
+      [
+        { source: 't', target: 'c' },
+        { source: 'c', target: 'a', sourceHandle: 'yes' },
+      ],
+      'b',
+      'action'
+    )
+    // The last open end is now the new action's own, not the No branch.
+    expect(second).toMatchObject({ source: 'a', target: 'b' })
   })
 })

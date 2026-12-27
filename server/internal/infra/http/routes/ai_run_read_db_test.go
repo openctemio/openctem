@@ -1,7 +1,8 @@
 package routes
 
 // Who may read an AI agent's run (GET /ai/runs/{id}, GET
-// /findings/{id}/ai/runs): whoever may open its finding, nobody else. The
+// /findings/{id}/ai/runs): whoever may open its finding, but not the client of its
+// campaign, as with the team's comments; nobody else. The
 // routes run as registered, with the real service, enforcer and repositories,
 // and without the guard on /findings/{id}/, so the service itself decides.
 
@@ -25,7 +26,10 @@ import (
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
-func TestAIRun_ReadableLikeItsFinding_DB(t *testing.T) {
+// noTenantMiddlewares leaves out the tenant chain for one test, which signs its
+// people in itself.
+func noTenantMiddlewares(t *testing.T) {
+	t.Helper()
 	saved := []Middleware{csrfProtectionMiddleware, readRateLimitMiddleware, activeMembershipFromJWTMiddleware,
 		permissionSyncMiddleware, ssoEnforcementMiddleware, ipAllowlistMiddleware, dataScopeGuardMiddleware}
 	t.Cleanup(func() {
@@ -36,7 +40,10 @@ func TestAIRun_ReadableLikeItsFinding_DB(t *testing.T) {
 	csrfProtectionMiddleware, readRateLimitMiddleware, activeMembershipFromJWTMiddleware = nil, nil, nil
 	permissionSyncMiddleware, ssoEnforcementMiddleware, ipAllowlistMiddleware = nil, nil, nil
 	dataScopeGuardMiddleware = nil
+}
 
+func TestAIRun_ReadableLikeItsFinding_DB(t *testing.T) {
+	noTenantMiddlewares(t)
 	h := newCampaignHarness(t)
 	h.exec(`UPDATE tenant_members SET role = 'admin' WHERE tenant_id = $1 AND user_id = $2`, h.tenant.String(), h.admin.String())
 	db := &postgres.DB{DB: h.db}
@@ -96,8 +103,8 @@ func TestAIRun_ReadableLikeItsFinding_DB(t *testing.T) {
 		refused map[string]shared.ID
 	}{
 		{"a published campaign finding", h.published,
-			map[string]shared.ID{"lead": h.lead, "client": h.client, "administrator": h.admin},
-			map[string]shared.ID{"member outside the campaign": h.outsider}},
+			map[string]shared.ID{"lead": h.lead, "administrator": h.admin},
+			map[string]shared.ID{"client": h.client, "member outside the campaign": h.outsider}},
 		{"an unpublished campaign finding", h.unpublished,
 			map[string]shared.ID{"lead": h.lead, "administrator": h.admin},
 			map[string]shared.ID{"client": h.client, "member outside the campaign": h.outsider}},

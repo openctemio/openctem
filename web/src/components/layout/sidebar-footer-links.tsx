@@ -30,16 +30,21 @@ import { NAV_BUTTON_CLASS } from './nav-group'
 import { SidebarViewSwitch } from './sidebar-nav-view'
 import dynamic from 'next/dynamic'
 import { useOpenedOnce } from '@/hooks/use-opened-once'
+import { loadPart } from '@/lib/deployment-skew'
 
 // Both dialogs open from the Help menu: their code loads on first open, not
 // with every page (the shell is in every route's first-load JS).
 const KeyboardShortcutsDialog = dynamic(
-  () => import('./keyboard-shortcuts-dialog').then((m) => m.KeyboardShortcutsDialog),
+  () =>
+    loadPart(() => import('./keyboard-shortcuts-dialog').then((m) => m.KeyboardShortcutsDialog)),
   { ssr: false }
 )
-const AboutDialog = dynamic(() => import('./about-dialog').then((m) => m.AboutDialog), {
-  ssr: false,
-})
+const AboutDialog = dynamic(
+  () => loadPart(() => import('./about-dialog').then((m) => m.AboutDialog)),
+  {
+    ssr: false,
+  }
+)
 
 interface SidebarFooterLinksProps {
   /** Which shell this is: picks the shortcuts the Help dialog lists. */

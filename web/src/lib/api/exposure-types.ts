@@ -307,6 +307,8 @@ export interface ExposureStats {
   in_progress_count?: number
   resolved_count: number
   mttr_hours?: number // Mean Time To Resolve
+  /** Whether any scan ran for the organization. Absent when it could not be read. */
+  scanned?: boolean
 }
 
 /**

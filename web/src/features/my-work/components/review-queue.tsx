@@ -8,6 +8,7 @@ import { useDisplayUser } from '@/hooks/use-display-user'
 import { refreshPendingApprovalCount } from '@/hooks/use-dynamic-badges'
 import { useApprovalDecision } from '@/features/findings/components/approval-decision'
 import { QueueDecisionActions } from '@/features/shared/components/queue'
+import { maskSensitiveText } from '@/lib/mask-sensitive'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { isOwnApproval } from '@/features/findings/lib/approvals'
 import type { ApiApproval } from '@/features/findings/types'
@@ -99,7 +100,10 @@ export function ReviewQueue({
   // action, Reject first in More).
   const decide = (a: ApiApproval, own: boolean, busy: boolean, layout: 'row' | 'compact') => (
     <QueueDecisionActions
-      name={toDisplayText(a.finding_title, 300) || t('myWork.untitled', 'Untitled finding')}
+      name={
+        toDisplayText(maskSensitiveText(a.finding_title), 300) ||
+        t('myWork.untitled', 'Untitled finding')
+      }
       itemId={a.id}
       layout={layout}
       canDecide

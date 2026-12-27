@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -159,6 +160,25 @@ func TestUpFreshThenIdempotent(t *testing.T) {
 		t.Fatalf("second run changed something: %+v", res)
 	}
 	eq(t, "run log after the second run", runLog(t, db), []int64{2, 3})
+}
+
+// A migration's report lines reach the upgrade log; any other notice may hold
+// a name and does not.
+func TestUpLogsWhatAMigrationReports(t *testing.T) {
+	db := testdb.EmptyDatabase(t, "migrunreport")
+	f := newFixture(t)
+	f.add(2, "counted", `DO $$ BEGIN RAISE NOTICE 'report: % rows copied', 3; RAISE NOTICE 'organization Example'; END $$;`, "")
+	f.add(3, "silent", `SELECT 1;`, "")
+	r := f.runner(db)
+	var lines []string
+	r.Logf = func(format string, a ...any) { lines = append(lines, fmt.Sprintf(format, a...)) }
+	if _, err := r.Up(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	log := strings.Join(lines, "\n")
+	if strings.Count(log, "000002_counted: 3 rows copied") != 1 || strings.Contains(log, "Example") {
+		t.Fatalf("upgrade log:\n%s", log)
+	}
 }
 
 // The case this runner exists for: a migration merged after a higher

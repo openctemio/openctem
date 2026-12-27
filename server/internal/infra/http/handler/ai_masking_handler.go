@@ -29,6 +29,8 @@ type AIMaskingStore interface {
 	AllowRealData(ctx context.Context, tenantID string, in tenantai.RealDataInput, actx auditapp.AuditContext) (tenantai.MaskingView, error)
 	AllowRealSecrets(ctx context.Context, tenantID string, in tenantai.RealDataInput, actx auditapp.AuditContext) (tenantai.MaskingView, error)
 	StopRealData(ctx context.Context, tenantID string, secretsOnly bool, actx auditapp.AuditContext) (tenantai.MaskingView, error)
+	AllowEvidence(ctx context.Context, tenantID string, in tenantai.EvidenceInput, actx auditapp.AuditContext) (tenantai.MaskingView, error)
+	StopEvidence(ctx context.Context, tenantID string, actx auditapp.AuditContext) (tenantai.MaskingView, error)
 }
 
 // AIMaskingHandler serves /api/v1/organization/settings/ai/masking.
@@ -46,6 +48,8 @@ func NewAIMaskingHandler(store AIMaskingStore, v *validator.Validator, log *logg
 const (
 	aiErrPolicyRestrictedCode apierror.Code = "AI_POLICY_RESTRICTED"
 	aiErrNothingToSendCode    apierror.Code = "AI_NOTHING_TO_SEND"
+	// aiErrConnectionChangedCode: not the connection the person was shown.
+	aiErrConnectionChangedCode apierror.Code = "AI_CONNECTION_CHANGED"
 )
 
 // AIMaskingClassState is one class and whether it is masked in internal data.
@@ -74,13 +78,18 @@ type AIMaskingResponse struct {
 
 // AIMaskingConnection is the AI connection in use and what it may get beyond
 // masked data. Real data can only be allowed for the organization's own
-// OpenAI-compatible model, or for the platform's model while its administrator
+// model at its own address, or for the platform's model while its administrator
 // has marked it as internal.
 type AIMaskingConnection struct {
 	// ID: platform, own, or empty while AI is off.
 	ID       string `json:"id"`
 	Provider string `json:"provider,omitempty"`
 	BaseURL  string `json:"base_url,omitempty"`
+	// Model is the model at an own address; real data is allowed for this one.
+	Model string `json:"model,omitempty"`
+	// Version changes with every change of the AI settings. Turning real data
+	// or secret values on sends the version that was shown.
+	Version string `json:"version,omitempty"`
 	// MayHaveRealData: real data can be allowed for this connection.
 	MayHaveRealData bool `json:"may_have_real_data"`
 	// RealData: names, addresses and code are sent as they are.
@@ -97,6 +106,12 @@ type AIMaskingConnection struct {
 	// EndedAt: real data was on for the platform's model and ended then,
 	// because that model changed.
 	EndedAt *time.Time `json:"ended_at,omitempty"`
+	// MayHaveEvidence: what scanners recorded can be sent to this connection.
+	MayHaveEvidence bool `json:"may_have_evidence"`
+	// Evidence: it is sent, without login data.
+	Evidence          bool       `json:"evidence"`
+	EvidenceUpdatedAt *time.Time `json:"evidence_updated_at,omitempty"`
+	EvidenceUpdatedBy string     `json:"evidence_updated_by,omitempty"`
 }
 
 // AllowAIRealDataRequest names the connection the person confirmed: provider
@@ -105,6 +120,10 @@ type AllowAIRealDataRequest struct {
 	Provider string `json:"provider" validate:"required_without=Mark,max=64"`
 	BaseURL  string `json:"base_url" validate:"required_without=Mark,max=512"`
 	Mark     string `json:"mark" validate:"max=64"`
+	// Model is the model the person saw. Another one in use: 409.
+	Model string `json:"model" validate:"max=128"`
+	// Version is the connection's version the person saw. Another one, or none: 409.
+	Version string `json:"version" validate:"max=64"`
 	// UnderOurControl confirms that the model runs under the organization's
 	// control and passes nothing on.
 	UnderOurControl bool `json:"under_our_control"`
@@ -152,10 +171,14 @@ func toAIMaskingResponse(v tenantai.MaskingView) AIMaskingResponse {
 		out.Classes = append(out.Classes, AIMaskingClassState{Class: c.Class, Masked: c.Masked})
 	}
 	c := v.Connection
-	out.Connection = AIMaskingConnection{ID: c.ID, Provider: c.Provider, BaseURL: c.BaseURL, MayHaveRealData: c.MayHaveRealData,
+	out.Connection = AIMaskingConnection{ID: c.ID, Provider: c.Provider, BaseURL: c.BaseURL, Model: c.Model, Version: c.Version, MayHaveRealData: c.MayHaveRealData,
 		RealData: c.Allowed, RealSecrets: c.Secrets, RunBy: c.RunBy, Mark: c.Mark, EndedAt: c.EndedAt}
 	if c.Grant != nil {
 		out.Connection.UpdatedAt, out.Connection.UpdatedBy = c.Grant.UpdatedAt, c.Grant.UpdatedBy
+	}
+	out.Connection.MayHaveEvidence = c.MayHaveEvidence
+	if g := c.Evidence; g != nil {
+		out.Connection.Evidence, out.Connection.EvidenceUpdatedAt, out.Connection.EvidenceUpdatedBy = true, g.UpdatedAt, g.UpdatedBy
 	}
 	return out
 }
@@ -182,10 +205,10 @@ func (h *AIMaskingHandler) fail(w http.ResponseWriter, err error) {
 	case errors.Is(err, tenantai.ErrPreviewUnavailable):
 		apierror.ServiceUnavailable("The preview is not available on this server.").WriteJSON(w)
 	case errors.Is(err, tenant.ErrAIConnectionChanged):
-		apierror.Conflict("The AI connection changed. Reload the page and confirm again.").WriteJSON(w)
+		apierror.New(http.StatusConflict, aiErrConnectionChangedCode, "The connection has changed. Look at it again.").WriteJSON(w)
 	case errors.Is(err, tenantai.ErrRealDataFirst):
 		apierror.Conflict("Turn on real data first.").WriteJSON(w)
-	case errors.Is(err, tenantai.ErrRealDataUnavailable):
+	case errors.Is(err, tenantai.ErrRealDataUnavailable), errors.Is(err, tenantai.ErrEvidenceUnavailable):
 		apierror.ServiceUnavailable("This setting is not available on this server.").WriteJSON(w)
 	case errors.Is(err, shared.ErrNotFound):
 		apierror.NotFound("Finding").WriteJSON(w)
@@ -305,7 +328,7 @@ func (h *AIMaskingHandler) Preview(w http.ResponseWriter, r *http.Request) {
 
 // AllowRealData handles POST /api/v1/organization/settings/ai/masking/real-data
 // @Summary      Send real data to the organization's own AI model
-// @Description  Lets the organization's own OpenAI-compatible model get names, addresses, people and code from findings as they are; secret values stay masked. The body names the provider and address the person confirmed: when the saved ones differ, 409. The platform's model can get real data only while the platform administrator has marked it as internal; the body then names that mark instead. Never offered for a named hosted provider or AI workers. Changing the source, provider or address, or the end of the mark, ends it. Owners and administrators; needs a recent sign-in; audited critical, and owners and administrators are told.
+// @Description  Lets the organization's own OpenAI-compatible model get names, addresses, people and code from findings as they are; secret values stay masked. The body names the provider and address the person confirmed and the version of the connection that was shown: when the saved ones differ, or the version is missing, 409. The platform's model can get real data only while the platform administrator has marked it as internal; the body then names that mark instead. Never offered for a named hosted provider or AI workers. Changing the source, provider or address, or the end of the mark, ends it. Owners and administrators; needs a recent sign-in; audited critical, and owners and administrators are told.
 // @Tags         Tenants
 // @Accept       json
 // @Produce      json
@@ -321,7 +344,7 @@ func (h *AIMaskingHandler) AllowRealData(w http.ResponseWriter, r *http.Request)
 
 // AllowRealSecrets handles POST /api/v1/organization/settings/ai/masking/real-data/secrets
 // @Summary      Send secret values to the organization's own AI model too
-// @Description  A second choice, possible only while real data is on: passwords, keys and tokens found in findings are sent as they are. A value the model repeats is removed from every answer, comment, stored result and log line. Same gates as real data.
+// @Description  A second choice, possible only while real data is on: passwords, keys and tokens in the title or description of a finding are sent as they are. Those in lines of code, in what a scanner recorded and in its message or advice go to no model. A value the model repeats is removed from every answer, comment, stored result and log line. Same gates as real data.
 // @Tags         Tenants
 // @Accept       json
 // @Produce      json
@@ -347,7 +370,7 @@ func (h *AIMaskingHandler) allowReal(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	v, err := allow(r.Context(), tenantID,
-		tenantai.RealDataInput{Provider: req.Provider, BaseURL: req.BaseURL, Mark: req.Mark, UnderOurControl: req.UnderOurControl}, h.actx(r))
+		tenantai.RealDataInput{Provider: req.Provider, BaseURL: req.BaseURL, Model: req.Model, Mark: req.Mark, Version: req.Version, UnderOurControl: req.UnderOurControl}, h.actx(r))
 	if err != nil {
 		h.fail(w, err)
 		return

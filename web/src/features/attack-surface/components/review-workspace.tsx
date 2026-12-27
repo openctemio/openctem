@@ -219,6 +219,7 @@ export function ReviewWorkspace() {
           addresses={addresses}
           confirmed={confirmed}
           canAdd={!!cards?.can_add && can(Permission.ScopeWrite)}
+          canAnswerNetworks={cards?.can_answer_networks !== false}
         />
       )}
     </DecisionQueue>
@@ -230,11 +231,13 @@ function ReviewPane({
   addresses,
   confirmed,
   canAdd,
+  canAnswerNetworks,
 }: {
   id: string
   addresses?: EASMSuggestionCard
   confirmed?: EASMSuggestionCard
   canAdd: boolean
+  canAnswerNetworks: boolean
 }) {
   const { t } = useTranslation()
   const nothing = (
@@ -252,7 +255,12 @@ function ReviewPane({
       <>
         <DecisionQueueHeader />
         {addresses && ((addresses.count ?? 0) > 0 || (addresses.groups ?? []).length > 0) ? (
-          <AddressGroupsCard card={addresses} canAdd={canAdd} embedded />
+          <AddressGroupsCard
+            card={addresses}
+            canAdd={canAdd}
+            canAnswerNetworks={canAnswerNetworks}
+            embedded
+          />
         ) : (
           nothing
         )}

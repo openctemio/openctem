@@ -5,6 +5,8 @@ package integration
 // corpus when it holds the CVE. Feed-created rows and tenant definitions are
 // untouched, and the down migration restores the archived text. Runs on a
 // private database: everything up, the migration down, seed, the migration up.
+// The archive is dropped by drop_unused_tables, so that one goes down first:
+// its down migration brings the archive back empty.
 
 import (
 	"database/sql"
@@ -17,6 +19,8 @@ func TestMigrationCatalogReportStubs(t *testing.T) {
 	const dir = "../../migrations"
 	db := testdb.PrivateDatabase(t, "migcatstubs", dir)
 	v := testdb.MigrationVersion(t, dir, "catalog_report_stubs")
+	drop := testdb.MigrationVersion(t, dir, "drop_unused_tables")
+	testdb.Migrate(t, db, dir, drop, drop, true)
 	testdb.Migrate(t, db, dir, v, v, true)
 
 	const (

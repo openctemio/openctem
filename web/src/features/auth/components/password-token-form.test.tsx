@@ -55,7 +55,7 @@ describe('PasswordTokenForm', () => {
     expect(screen.getByText('Set your password')).toBeInTheDocument()
     await fillAndSubmit(/^set password$/i)
 
-    await waitFor(() => expect(mockReset).toHaveBeenCalledWith('tok-1', PASSWORD, false))
+    await waitFor(() => expect(mockReset).toHaveBeenCalledWith('tok-1', PASSWORD, false, undefined))
     expect(
       await screen.findByText('Your password is set. Sign in to continue.')
     ).toBeInTheDocument()
@@ -67,8 +67,54 @@ describe('PasswordTokenForm', () => {
 
     expect(screen.getByRole('heading', { level: 1, name: 'Reset password' })).toBeInTheDocument()
     await fillAndSubmit(/^reset password$/i)
-    await waitFor(() => expect(mockReset).toHaveBeenCalledWith('tok-2', PASSWORD, true))
+    await waitFor(() => expect(mockReset).toHaveBeenCalledWith('tok-2', PASSWORD, true, undefined))
     expect(await screen.findByText('Password reset')).toBeInTheDocument()
+  })
+
+  // server/docs/specs/sign-in-with-the-right-password.md, R1, R3 and R4.
+  it.each(['setup', 'reset'] as const)(
+    '%s names the account for the password manager',
+    async (mode) => {
+      mockReset.mockResolvedValue({ success: true, data: null, message: 'ok' })
+      render(<PasswordTokenForm mode={mode} token="tok-9" email="né+x@example.com" />)
+      const account = screen.getByLabelText('Email')
+      expect(account).toHaveValue('né+x@example.com')
+      expect(account).toHaveAttribute('autocomplete', 'username')
+      expect(account).toHaveAttribute('readonly')
+      // Before the password fields of the same form, where a manager looks.
+      const form = account.closest('form')!
+      const names = [...form.querySelectorAll('input:not([type=checkbox])')].map((i) =>
+        i.getAttribute('autocomplete')
+      )
+      expect(names).toEqual(['username', 'new-password', 'new-password'])
+      await fillAndSubmit(mode === 'setup' ? /^set password$/i : /^reset password$/i)
+      await waitFor(() =>
+        expect(mockReset).toHaveBeenCalledWith(
+          'tok-9',
+          PASSWORD,
+          mode === 'reset',
+          'né+x@example.com'
+        )
+      )
+    }
+  )
+
+  it('has no address field when the link names none', () => {
+    render(<PasswordTokenForm mode="reset" token="tok-9" />)
+    expect(screen.queryByLabelText('Email')).toBeNull()
+  })
+
+  it('warns about unmeant letters and still saves the password', async () => {
+    mockReset.mockResolvedValue({ success: true, data: null, message: 'ok' })
+    const user = userEvent.setup()
+    render(<PasswordTokenForm mode="setup" token="tok-9" />)
+    const [pw, confirm] = screen.getAllByPlaceholderText(/password/i)
+    const chosen = 'Mật khẩu số 2026 Ab'
+    await user.type(pw, chosen)
+    expect(screen.getByText(/accented or other non-English letters/)).toBeInTheDocument()
+    await user.type(confirm, chosen)
+    await user.click(screen.getByRole('button', { name: /^set password$/i }))
+    await waitFor(() => expect(mockReset).toHaveBeenCalledWith('tok-9', chosen, false, undefined))
   })
 
   it('reset mode lets the person keep their API keys', async () => {
@@ -78,7 +124,7 @@ describe('PasswordTokenForm', () => {
     const user = userEvent.setup()
     await user.click(screen.getByRole('checkbox', { name: /also revoke api keys/i }))
     await fillAndSubmit(/^reset password$/i)
-    await waitFor(() => expect(mockReset).toHaveBeenCalledWith('tok-3', PASSWORD, false))
+    await waitFor(() => expect(mockReset).toHaveBeenCalledWith('tok-3', PASSWORD, false, undefined))
   })
 
   // The page reads the token from the URL after hydration, so the first render
@@ -90,7 +136,9 @@ describe('PasswordTokenForm', () => {
     const { rerender } = render(<PasswordTokenForm mode="setup" token="" />)
     rerender(<PasswordTokenForm mode="setup" token="tok-late" />)
     await fillAndSubmit(/^set password$/i)
-    await waitFor(() => expect(mockReset).toHaveBeenCalledWith('tok-late', PASSWORD, false))
+    await waitFor(() =>
+      expect(mockReset).toHaveBeenCalledWith('tok-late', PASSWORD, false, undefined)
+    )
   })
 
   it('setup mode without a token says to ask the administrator (no self-service reset link)', () => {

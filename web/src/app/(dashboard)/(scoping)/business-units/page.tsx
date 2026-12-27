@@ -1,6 +1,9 @@
 'use client'
 
-import { useState, useMemo, useEffect } from 'react'
+import { groupRiskScan } from '@/features/shared/lib/risk-scan'
+import { useNeverScanned } from '@/features/shared/api/use-never-scanned'
+import { useZeroRiskText } from '@/features/shared/components/risk-score-badge'
+import { useState, useMemo } from 'react'
 import { ColumnDef } from '@tanstack/react-table'
 import { Main } from '@/components/layout'
 import {
@@ -84,6 +87,7 @@ import { TabsCount } from '@/components/ui/tab-strip'
 import { BusinessUnitAssets } from '@/features/business-units/components/business-unit-assets'
 import {
   ContextLockedNote,
+  CriticalAssetsNote,
   CriticalityReasonField,
 } from '@/features/business-units/components/criticality-reason-field'
 import { isCriticalityLowered } from '@/features/business-units/lib/criticality-change'
@@ -255,13 +259,14 @@ function ParentUnitSelect({
 
 export default function BusinessUnitsPage() {
   const { t } = useTranslation()
+  const zeroRiskText = useZeroRiskText()
   const criticalityLabel = (level: Criticality) =>
     t(`criticality.${level}`, CRITICALITY_LABELS[level])
   const toleranceLabel = (level: RiskTolerance) =>
     t(`businessContext.tolerance.${level}`, RISK_TOLERANCE_FALLBACK[level])
   const unassigned = t('businessContext.unassigned', 'Unassigned')
   // Fetch from API, fallback to mock data if API returns empty
-  const { data: apiData, error: loadError, isLoading, mutate: refreshList } = useBusinessUnits()
+  const { data: apiData, error: loadError, isLoading, mutate: refreshUnits } = useBusinessUnits()
   const { trigger: createBU } = useCreateBusinessUnit()
   const { trigger: updateBU } = useUpdateBusinessUnit()
   const apiBUs: BusinessUnit[] = useMemo(() => {
@@ -289,10 +294,11 @@ export default function BusinessUnitsPage() {
         }) as unknown as BusinessUnit
     )
   }, [apiData])
-  const [businessUnits, setBusinessUnits] = useState<BusinessUnit[]>([])
-  useEffect(() => {
-    setBusinessUnits(apiBUs)
-  }, [apiBUs])
+  const { rows: businessUnits, refresh: refreshScans } = useNeverScanned('business-units', apiBUs)
+  const refreshList = () => {
+    refreshScans()
+    return refreshUnits()
+  }
   const exportFields: ExportFieldConfig<BusinessUnit>[] = [
     { header: t('businessContext.units.export.name', 'Name'), accessor: (bu) => bu.name },
     {
@@ -600,7 +606,9 @@ export default function BusinessUnitsPage() {
           title={t('businessContext.units.col.risk', 'Risk score')}
         />
       ),
-      cell: ({ row }) => <RiskScoreBadge score={row.original.riskScore} />,
+      cell: ({ row }) => (
+        <RiskScoreBadge score={row.original.riskScore} scan={groupRiskScan(row.original)} />
+      ),
     },
     {
       accessorKey: 'owner',
@@ -732,7 +740,12 @@ export default function BusinessUnitsPage() {
             disabled={contextLocked}
             onValueChange={(v) => setFormData({ ...formData, criticality: v as Criticality })}
           >
-            <SelectTrigger id="criticality">
+            <SelectTrigger
+              id="criticality"
+              aria-describedby={
+                formData.criticality === 'critical' ? 'criticality-note' : undefined
+              }
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -746,6 +759,7 @@ export default function BusinessUnitsPage() {
               ))}
             </SelectContent>
           </Select>
+          <CriticalAssetsNote id="criticality-note" criticality={formData.criticality} />
         </div>
         <div className="space-y-2">
           <Label htmlFor="riskTolerance">
@@ -1103,6 +1117,13 @@ export default function BusinessUnitsPage() {
                 <DetailStat
                   label={t('businessContext.units.sheet.risk', 'Risk score')}
                   value={viewUnit.riskScore ?? 0}
+                  caption={
+                    viewUnit.riskScore
+                      ? undefined
+                      : zeroRiskText(
+                          groupRiskScan(businessUnits.find((u) => u.id === viewUnit.id) ?? viewUnit)
+                        ).text
+                  }
                   meter={{
                     value: viewUnit.riskScore ?? 0,
                     max: 100,

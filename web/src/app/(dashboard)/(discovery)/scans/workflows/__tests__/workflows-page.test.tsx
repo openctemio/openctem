@@ -32,10 +32,21 @@ vi.mock('@/features/scans/components/scans-section-tabs', () => ({
 }))
 vi.mock('@/features/scan-workflows/components/workflow-form', () => ({
   // Stands in for the form: "type a name" makes it hold unsaved input.
-  ScanWorkflowForm: ({ onDirtyChange }: { onDirtyChange?: (dirty: boolean) => void }) => (
-    <button type="button" onClick={() => onDirtyChange?.(true)}>
-      type a name
-    </button>
+  ScanWorkflowForm: ({
+    onDirtyChange,
+    onCancel,
+  }: {
+    onDirtyChange?: (dirty: boolean) => void
+    onCancel: () => void
+  }) => (
+    <>
+      <button type="button" onClick={() => onDirtyChange?.(true)}>
+        type a name
+      </button>
+      <button type="button" onClick={onCancel}>
+        Cancel
+      </button>
+    </>
   ),
 }))
 vi.mock('@/lib/permissions', async (importOriginal) => {
@@ -270,9 +281,41 @@ describe('/scans/workflows list', () => {
     expect(screen.queryByRole('button', { name: 'type a name' })).toBeNull()
   })
 
+  it('asks on Cancel while a workflow with its steps is being written, and only then', async () => {
+    const user = userEvent.setup()
+    render(<WorkflowsPage />)
+    await user.click(screen.getAllByRole('button', { name: /New workflow/ })[0])
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('button', { name: 'type a name' })).toBeNull()
+
+    await user.click(screen.getAllByRole('button', { name: /New workflow/ })[0])
+    await user.click(screen.getByRole('button', { name: 'type a name' }))
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(await screen.findByText('Discard your changes?')).toBeInTheDocument()
+  })
+
   it('refreshes from the title row', async () => {
     render(<WorkflowsPage />)
     await userEvent.click(screen.getByRole('button', { name: 'Refresh' }))
     expect(invalidate).toHaveBeenCalled()
+  })
+
+  it('the filter sheet of a phone shows Owner once, with a clear button only when chosen', async () => {
+    const width = window.innerWidth
+    Object.defineProperty(window, 'innerWidth', { value: 390, configurable: true })
+    try {
+      const { unmount } = render(<WorkflowsPage />)
+      await userEvent.click(screen.getByRole('button', { name: /^Workflow filters/ }))
+      const sheet = await screen.findByRole('dialog')
+      expect(within(sheet).getAllByText(/^Owner/)).toHaveLength(1)
+      expect(within(sheet).queryByRole('button', { name: /clear.*owner/i })).toBeNull()
+      unmount()
+
+      urlState.owner = 'mine'
+      render(<WorkflowsPage />)
+      expect(screen.getAllByRole('button', { name: /clear.*owner/i })).toHaveLength(1)
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { value: width, configurable: true })
+    }
   })
 })

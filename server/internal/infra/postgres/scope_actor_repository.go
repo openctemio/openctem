@@ -9,6 +9,7 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -91,6 +92,21 @@ func (r *ScopeActorRepository) ScopeApprovers(ctx context.Context, tenantID shar
 // Tenant-scoped.
 func (r *ScopeActorRepository) ExclusionApprovers(ctx context.Context, tenantID shared.ID) ([]scope.Approver, error) {
 	return r.approversWith(ctx, tenantID, permission.ScopeExclusionsApprove.String())
+}
+
+// ConnectorManagers lists the people who may manage connectors: the same rule
+// as ScopeApprovers with integrations:manage, service accounts left out. The
+// data scope of each is checked by the caller. Tenant-scoped.
+func (r *ScopeActorRepository) ConnectorManagers(ctx context.Context, tenantID shared.ID) ([]scope.Approver, error) {
+	all, err := r.approversWith(ctx, tenantID, permission.IntegrationsManage.String())
+	if err != nil {
+		return nil, err
+	}
+	persons, err := r.personIDs(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(all, func(a scope.Approver) bool { return !persons[a.UserID] }), nil
 }
 
 // FindingApprovers lists the members who may approve finding false-positive

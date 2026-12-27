@@ -40,6 +40,8 @@ var legacyMinimumTier = map[string]admin.AdminRole{
 	"DELETE /api/v1/admin/instance-scan-zones/{zone_id}":                     admin.AdminRoleSuperAdmin,
 	"DELETE /api/v1/admin/platform-idp/":                                     admin.AdminRoleSuperAdmin,
 	"DELETE /api/v1/admin/target-mappings/{id}":                              admin.AdminRoleSuperAdmin,
+	"DELETE /api/v1/admin/tenants/{tenantId}/ai-budget":                      admin.AdminRoleOpsAdmin,
+	"PUT /api/v1/admin/tenants/{tenantId}/ai-budget":                         admin.AdminRoleOpsAdmin,
 	"DELETE /api/v1/admin/tenants/{tenantId}/limits/{key}":                   admin.AdminRoleOpsAdmin,
 	"DELETE /api/v1/admin/tenants/{tenantId}/modules/{module_id}/deny":       admin.AdminRoleOpsAdmin,
 	"DELETE /api/v1/admin/tenants/{tenantId}/sso/identity-providers/{id}":    admin.AdminRoleSuperAdmin,

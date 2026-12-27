@@ -43,7 +43,12 @@ person overrode the class, the decision fields report that override
     "is_internet_accessible": true,
     "is_network_accessible": false,
     "on_open_threat_path": true,
-    "reachable_from_count": 1,
+    "reachable_from_count": 1,      // 1 means at least one
+    "internet_reach": {             // the answer to give a person
+      "state": "reachable",         // reachable, not_reachable, unknown
+      "reasons": ["asset_public"],  // asset_public, asset_reached, scanner, entry_point, asset_private, asset_isolated
+                                    // "entry_points": a number, only when they were counted (2 or more)
+    },
     "asset_criticality": "high",
     "asset_exposure": "public",
     "asset_is_crown_jewel": true,
@@ -152,6 +157,11 @@ false-positive step and every tenant rule:
   available. `open_findings` is the total in the caller's view, `capped` marks a sample, and
   `floored` counts matches a floor keeps above the rule's class. It is rate
   limited to 6 per minute per tenant.
+  With `rule_id` (and `evaluation_order`) the draft is an edit of that saved
+  rule: the would-be class is what all active rules give together once the draft
+  replaces it, and `released` counts the findings that leave the rule and get
+  another class (they are in `changed`). A rule of another organization answers
+  404. The console saves an edit that would be in force only after this preview.
 
 KEV membership no longer rewrites a finding's severity: KEV is exploitation
 evidence and reaches priority through the floor, so the scanner's or an
@@ -212,8 +222,13 @@ Beyond the classic inputs, the explanation now also surfaces:
   is known. An isolated asset is evidence of unreachability; a private or
   restricted one of internal-only reachability, and the reason names it.
 
+- `internet_reach` — whether the finding can be reached from the internet and why
+  (`vulnerability.InternetReachOf`, the rule AI prompts use too). `is_internet_accessible: false` also stands for
+  "nobody said"; `internet_reach.state` keeps the two apart.
+
 > Reachability inputs are populated from the asset's exposure level and
-> attack-path membership. `reachable` follows the engine formula
+> attack-path membership, anew on every run: the stored `is_reachable` is the
+> result of the last run and is used only when the attack paths cannot be read. `reachable` follows the engine formula
 > `is_reachable || is_internet_accessible || on_open_threat_path` (the
 > threat-path term was added so a finding on an open path counts as reachable
 > even when the asset is not directly internet-facing).
@@ -225,8 +240,10 @@ language, including the note a business signal adds ("criticality raised to
 critical by business unit 'Payments'"). Under the reason, a "Raised by" row
 links each business source to where it is set: Crown jewel to the Crown jewels
 page, the business unit to `/business-units?q=<name>` and the business service
-to `/business-services?q=<name>` (both lists read `q` from the URL). The row is
-absent when no business signal applies. Parsing lives in
+to `/business-services?q=<name>` (both lists read `q` from the URL). Crown jewel
+stands there only when the reason says it decided the class ("on crown jewel
+asset"), not on every finding of a crown jewel. The row is absent when no
+business signal applies. Parsing lives in
 `web/src/features/findings/lib/priority-reason.ts` (`prioritySources`).
 
 ## Layering

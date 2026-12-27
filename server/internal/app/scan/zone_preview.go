@@ -209,7 +209,7 @@ func (s *Service) PreviewZoneRouting(ctx context.Context, in ZoneRoutingPreviewI
 		}
 	}
 	for _, raw := range in.AssetGroupIDs {
-		id, err := s.validateScanAssetGroup(ctx, tenantID, in.TenantID, raw)
+		id, err := s.validateScanAssetGroup(ctx, tenantID, raw)
 		if err != nil {
 			return nil, err
 		}

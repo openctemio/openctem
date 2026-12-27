@@ -1,13 +1,13 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useState } from 'react'
 import { LogOut } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useTranslation } from '@/context/i18n-provider'
-import { localLogoutAction } from '@/features/auth/actions/local-auth-actions'
+import { signOut } from '@/lib/sign-out'
 import { useAuthStore } from '@/stores/auth-store'
 
 /**
@@ -23,35 +23,34 @@ export function AccountSignOutConfirm({
   onOpenChange: (open: boolean) => void
 }) {
   const { t } = useTranslation()
-  const [pending, startTransition] = useTransition()
+  const [failed, setFailed] = useState(false)
   const clearAuth = useAuthStore((s) => s.clearAuth)
-
-  const signOut = () => {
-    onOpenChange(false)
-    try {
-      sessionStorage.removeItem('app_user')
-    } catch {
-      // Storage may be blocked; the cookies are what matter.
-    }
-    clearAuth()
-    startTransition(async () => {
-      await localLogoutAction('/login')
-    })
-  }
 
   return (
     <ConfirmDialog
       open={open}
-      onOpenChange={onOpenChange}
-      title={t('auth.welcome.signOutTitle', 'Sign out?')}
-      desc={t('auth.welcome.signOutDesc', 'You will need to sign in again to open your account.')}
+      onOpenChange={(next) => {
+        if (!next) setFailed(false)
+        onOpenChange(next)
+      }}
+      title={
+        failed
+          ? t('auth.signOut.failedTitle', 'You are still signed in')
+          : t('auth.welcome.signOutTitle', 'Sign out?')
+      }
+      desc={
+        failed
+          ? t(
+              'auth.signOut.failedBody',
+              'The sign-out did not reach the server. Try again before you leave this computer.'
+            )
+          : t('auth.welcome.signOutDesc', 'You will need to sign in again to open your account.')
+      }
       confirmText={
-        pending
-          ? t('auth.welcome.signingOut', 'Signing out')
-          : t('auth.welcome.signOut', 'Sign out')
+        failed ? t('auth.signOut.tryAgain', 'Try again') : t('auth.welcome.signOut', 'Sign out')
       }
       cancelBtnText={t('common.cancel', 'Cancel')}
-      handleConfirm={signOut}
+      handleConfirm={async () => setFailed(!(await signOut('/login', clearAuth)))}
       className="sm:max-w-sm"
     />
   )

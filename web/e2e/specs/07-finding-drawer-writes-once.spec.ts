@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test'
 import { test, expect } from '../fixtures/authenticated-page'
 import { isFindingsList } from '../helpers/findings-list'
 
@@ -13,10 +14,22 @@ import { isFindingsList } from '../helpers/findings-list'
  *      a code finding.
  */
 
+/** The rows are drawn a moment after the requests end: a count right then is 0. */
+const rowsDrawn = (page: Page) =>
+  page
+    .locator('tbody tr')
+    .getByRole('link', { name: /, view details$/ })
+    .first()
+    .waitFor({ timeout: 30_000 })
+    .then(
+      () => true,
+      () => false
+    )
+
 test.describe('Finding drawer', { tag: ['@findings'] }, () => {
   test('a status change is written once', async ({ page }) => {
     await page.goto('/findings')
-    await page.waitForLoadState('networkidle')
+    await rowsDrawn(page)
 
     // A finding not yet triaged, so "Confirmed" is a valid next status.
     const open = page
@@ -59,10 +72,7 @@ test.describe('Finding drawer', { tag: ['@findings'] }, () => {
 
   test('affected asset shows its real type', async ({ page }) => {
     await page.goto('/findings')
-    await page.waitForLoadState('networkidle')
-
-    const rows = page.locator('tbody tr')
-    if ((await rows.count()) === 0) {
+    if (!(await rowsDrawn(page))) {
       test.skip(true, 'No findings — seed findings to enable this test')
       return
     }

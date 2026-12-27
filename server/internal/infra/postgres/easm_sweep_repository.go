@@ -41,7 +41,7 @@ func (r *EASMSweepRepository) Acquire(ctx context.Context, tenantID shared.ID, w
 // now).
 func (r *EASMSweepRepository) RunNowAvailableAt(ctx context.Context, tenantID shared.ID) (time.Time, error) {
 	var until time.Time
-	err := r.db.QueryRowContext(ctx, `SELECT expires_at FROM controller_leases WHERE name = $1 AND expires_at > NOW()`,
+	err := r.db.QueryRowContext(ctx, `SELECT expires_at FROM controller_leases WHERE name = $1 AND expires_at > NOW() AND NOT `+impossibleLeaseSQL,
 		runNowLease(tenantID)).Scan(&until)
 	if errors.Is(err, sql.ErrNoRows) {
 		return time.Time{}, nil

@@ -14,8 +14,8 @@ attention and wear down their care.
 
 - **R1.** A false positive or a lower severity is filed as a request only when it
   quotes evidence a tool or the platform made: the whole code location, or, for a
-  severity, that the finding is not reachable from the internet. The quote is
-  compared with the finding.
+  severity, the platform's answer that the finding is not reachable from the internet
+  ([when it says so](ai-reachability-facts.md)). The quote is compared with the finding.
 - **R2.** The model is then asked a second time, without title, description,
   comments or any other free text. It gets the tool when it is a known one, the
   CWE and CVE, the kind of place in the code (known folder words and the file
@@ -35,7 +35,8 @@ attention and wear down their care.
   everything that may stop it: the organization's AI switch, the use case, the AI
   agent and the person who asked. When one of them ended or cannot be read,
   nothing more is written and the run says why. What the use case and the rights
-  allow is taken from this second read.
+  allow is taken from this second read. AI triage does the same with its switches,
+  its pauses and the rights of the person who asked.
 
 ## Acceptance scenarios
 
@@ -64,4 +65,4 @@ None. No migration.
 | R2, R4 | `aisecond`: `TestPrompt_*`, `TestNeutral*`, `TestKnownTools_CoverTheShippedOnes`, `TestAsk` |
 | R3, R5 | `TestAITriage_FalsePositiveNeedsEvidenceAndASecondLook`, `TestAIExecutor_LoweringNeedsASecondLook_DB` |
 | R6 | `TestAIWorkerResult_FalsePositiveIsOnlyAComment_DB` |
-| R8 | `TestAIRun_StoppedDuringTheSecondQuestion_DB` |
+| R8 | `TestAIRun_StoppedDuringTheSecondQuestion_DB`; `aitriage`: `TestAITriage_TurnedOffWhileTheModelAnswers` |

@@ -41,7 +41,7 @@ sequenceDiagram
   E->>E: settings EffectiveMode, own-provider policy, use case not off,<br/>ceiling = min(use case, agent), not tenant_only
   E->>B: BundleInput with a fresh 32-byte key, Build (aipolicy egress, mask),<br/>maps.Save(run key, snapshot), record fields sent and withheld
   E->>E: budget.Check(estimate), CreateProviderForTenant
-  E->>M: Complete (JSON mode, timeout 90 s, 2,000 tokens)
+  E->>M: Complete (JSON mode, 150 s or the connection's own time for an answer, 2,000 tokens)
   M-->>E: suggestions with evidence
   E->>E: ParseOutput, maps.Load, unmaskPayload, CheckEvidence,<br/>injection and unknown-placeholder flags
   loop each suggestion (actor.do)
@@ -195,6 +195,10 @@ the run's logical state: `queued`, `running`, `waiting_tool`, `waiting_approval`
 
 - One live run per subject and use case (partial unique index). A live run past its deadline
   (`RunDeadline`) gives the slot up when the next run starts (failed with `timeout`).
+- A built-in run is not bound to the request that started it. `POST .../ai/analyze` may stay open for
+  up to 22 minutes (`MaxRunTime`; other requests keep `SERVER_REQUEST_TIMEOUT`), and when the caller
+  leaves, the run goes on: the answer is used, its tokens are counted and the run is recorded. A proxy
+  in front of the platform can close the request sooner; the finding's runs then show the result.
 - A finished run records its `outcome` (`applied`: it changed the finding; `proposed`: a request or a
   held change waits for a person; `no_change`: it only added information; `abstained`), and an
   `action_log` of each suggestion with what became of it and why (codes only, never text). A run also
@@ -367,7 +371,7 @@ run).
 | summary, remediation steps, needs-info | a comment by the AI agent |
 | `true_positive` on a `new` finding | the move to `confirmed` when the use case is on auto-apply at or above its minimum confidence **and** the organization's switch and limits allow it ([ai-autonomy.md](ai-autonomy.md)); a comment otherwise |
 | a severity raise | a comment (a person decides) |
-| a severity downgrade | a severity request a person decides (never from a run a person started) |
+| a severity downgrade | a severity request a person decides (never from a run a person started). It must quote the code location or the platform's own answer "not reachable", whole. For a known exploited or reachable finding the request begins with that reason |
 | `likely_false_positive` | a false-positive request a person decides (never from a run a person started) |
 
 Lowering risk (false positive, a lower severity, duplicate, risk acceptance, closing) is never
@@ -383,7 +387,8 @@ levels.
 | `POST /api/v1/ai/agents/{id}/disable` | `service_accounts:manage` |
 | `POST /api/v1/ai/agents/{id}/suspend` | `ai_triage:read`; an accountable person or `service_accounts:manage` |
 | `POST /api/v1/ai/agents/{id}/attest` | `ai_triage:read` + re-verification when the organization requires it; an accountable person or an administrator |
-| `GET /api/v1/ai/runs/{id}`, `GET /api/v1/findings/{id}/ai/runs` | `findings:read` + `ai_triage:read`; the subject in the caller's scope and pentest campaign. Each run names its AI agent (`ai_agent_name`); the finding's runs are also a part of the finding page view |
+| `GET /api/v1/ai/runs/{id}` | `findings:read` + `ai_triage:read`; the subject in the caller's scope and, for a pentest finding, on the team of its campaign (not its client) |
+| `GET /api/v1/findings/{id}/ai/runs` | `findings:read`, the same checks. Without `ai_triage:read` what was sent and what it cost is left out. Each run names its AI agent (`ai_agent_name`); the finding's runs are also a part of the finding page view |
 | `POST /api/v1/findings/{id}/ai/analyze` | `findings:read` + `ai_triage:trigger`, rate-limited; the finding in the caller's scope; the AI agent acts within its own principal |
 
 ## Tests

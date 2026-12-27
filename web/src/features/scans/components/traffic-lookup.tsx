@@ -2,15 +2,15 @@
 
 /**
  * Scans > Was this us?: somebody sees traffic to a host, or from an address,
- * and asks whether it was our scan. The server answers yes, no or not
- * recorded; "no" only when every task of the time span is fully recorded.
+ * and asks whether it was our scan. The server answers yes, likely,
+ * no or not recorded; "no" only when every task of the time span is fully recorded.
  */
 
-import { useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import useSWR from 'swr'
 import type { ColumnDef } from '@tanstack/react-table'
-import { CircleAlert, CircleCheck, CircleSlash, Search } from 'lucide-react'
+import { CircleAlert, CircleCheck, CircleSlash, Hourglass, Search } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -32,10 +32,12 @@ import { DEFAULT_TABLE_PAGE_SIZE } from '@/lib/page-size-options'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { runHref } from '../lib/run-display'
 import {
+  askWhileLookupsRun,
   defaultLookupSpan,
   fromLocalField,
   lookupSpanProblem,
   lookupSubject,
+  lookupsRunningWait,
   toLocalField,
 } from '../lib/run-log'
 import {
@@ -145,6 +147,13 @@ export function LookupAnswer({ result, q }: { result: RunLogLookup; q: string })
       </DetailCallout>
     )
   }
+  if (result.answer === 'likely') {
+    return (
+      <DetailCallout tone="info" icon={CircleCheck} title={t('scans.lookup.likely')}>
+        {t('scans.lookup.likelyWhy')}
+      </DetailCallout>
+    )
+  }
   if (result.answer === 'no') {
     return (
       <DetailCallout tone="info" icon={CircleSlash} title={t('scans.lookup.no')}>
@@ -161,6 +170,9 @@ export function LookupAnswer({ result, q }: { result: RunLogLookup; q: string })
       }),
     (result.unknown_source_tasks ?? 0) > 0 &&
       t('scans.lookup.unknownSource', undefined, { count: result.unknown_source_tasks ?? 0 }),
+    result.incomplete && t('scans.lookup.incomplete'),
+    (result.unplaced_tasks ?? 0) > 0 &&
+      t('scans.lookup.unplaced', undefined, { count: result.unplaced_tasks ?? 0 }),
     result.limited && t('scans.lookup.limited'),
   ].filter(Boolean) as string[]
   return (
@@ -200,7 +212,9 @@ function Matches({ matches }: { matches: RunLogMatch[] }) {
           <span className="whitespace-nowrap">
             {row.original.match === 'source'
               ? t('scans.lookup.matchSource')
-              : t('scans.lookup.matchTarget')}
+              : row.original.match === 'job'
+                ? t('scans.lookup.matchJob')
+                : t('scans.lookup.matchTarget')}
           </span>
         ),
       },
@@ -283,11 +297,25 @@ export function TrafficLookup() {
   const q = params.get('host') ?? ''
   const from = params.get('from') ?? ''
   const to = params.get('to') ?? ''
-  const { data, error, isLoading, mutate } = useSWR<RunLogLookup>(
-    q ? scanRunEndpoints.lookup(q, from, to) : null,
-    (url: string) => get<RunLogLookup>(url),
+  const url = q ? scanRunEndpoints.lookup(q, from, to) : null
+  // The question on the page now: one that was left is not asked again.
+  const asked = useRef<string | null>(null)
+  useEffect(() => {
+    asked.current = url
+    return () => {
+      asked.current = null
+    }
+  }, [url])
+  const { data, error, isLoading, isValidating, mutate } = useSWR<RunLogLookup>(
+    url,
+    (one: string) =>
+      askWhileLookupsRun(
+        () => get<RunLogLookup>(one),
+        () => asked.current === one
+      ),
     { revalidateOnFocus: false }
   )
+  const othersRun = lookupsRunningWait(error) !== null
   const matches = data?.matches ?? []
   return (
     <PageStack>
@@ -300,9 +328,20 @@ export function TrafficLookup() {
             title={t('scans.lookup.startTitle')}
             description={t('scans.lookup.startHint')}
           />
-        ) : error ? (
+        ) : othersRun && !isValidating ? (
+          <EmptyState
+            icon={Hourglass}
+            title={t('scans.lookup.busyTitle')}
+            description={t('scans.lookup.busyHint')}
+            action={
+              <Button variant="outline" onClick={() => void mutate()}>
+                {t('common.retry')}
+              </Button>
+            }
+          />
+        ) : error && !othersRun ? (
           <ErrorState title={t('scans.lookup.noun')} error={error} onRetry={() => void mutate()} />
-        ) : isLoading || !data ? (
+        ) : isLoading || othersRun || !data ? (
           <Skeleton className="h-16 w-full" />
         ) : (
           <>

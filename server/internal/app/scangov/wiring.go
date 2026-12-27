@@ -5,7 +5,8 @@ package scangov
 //
 // Threat model of requests: the requester never approves their own
 // request; approvers are the organization's members holding scans:approve
-// that the decisive rule allows (roles or named people); the one
+// that the decisive rule allows (roles or named people) and who see every
+// target of the scan at that moment (sight.go); the one
 // relaxation, an owner approving their own request when no other approver
 // can, needs a fresh code from the owner's authenticator app and a reason,
 // is audited high and announced. An emergency run needs an owner or
@@ -46,6 +47,12 @@ type ScanSource interface {
 	GovernanceSubject(ctx context.Context, tenantID, scanID shared.ID) (*scan.Scan, scangov.Definition, scangov.Facts, error)
 	// GovernanceSubjectOf is the definition and facts of an unsaved scan.
 	GovernanceSubjectOf(ctx context.Context, sc *scan.Scan) (scangov.Definition, scangov.Facts, error)
+	// CallerSeesTargets reports whether the request's caller sees every
+	// target of the definition now.
+	CallerSeesTargets(ctx context.Context, tenantID shared.ID, def scangov.Definition) (bool, error)
+	// PeopleSeeingTargets says, for each definition, which of people see
+	// every target of it now.
+	PeopleSeeingTargets(ctx context.Context, tenantID shared.ID, defs []scangov.Definition, people []string) ([]map[string]bool, error)
 	// RunApproved starts a run of an approved scan as userID.
 	RunApproved(ctx context.Context, tenantID, scanID shared.ID, userID string) error
 }

@@ -21,7 +21,20 @@ export const RECEIPT_OUTCOME_CODES = [
   'quarantined',
   'source_retired',
   'split',
+  'address_shortened',
+  'value_shortened',
+  'complete_value_not_kept',
 ] as const
+
+/**
+ * Codes that only say something about findings counted elsewhere: no part of
+ * the reconciliation (ingestreceipt.IsNote).
+ */
+const RECEIPT_NOTE_CODES: ReadonlySet<string> = new Set([
+  'address_shortened',
+  'value_shortened',
+  'complete_value_not_kept',
+])
 
 export type ReceiptOutcomeCode = (typeof RECEIPT_OUTCOME_CODES)[number]
 
@@ -55,6 +68,15 @@ export function receiptOutcomeLabel(t: T, code: ReceiptOutcomeCode): string {
       return t('findings.receipts.outcome.source_retired', 'Refused, the source was stopped')
     case 'split':
       return t('findings.receipts.outcome.split', 'Added by splitting findings with several CVEs')
+    case 'address_shortened':
+      return t('findings.receipts.outcome.address_shortened', 'Stored with a shortened address')
+    case 'value_shortened':
+      return t('findings.receipts.outcome.value_shortened', 'Stored with another value shortened')
+    case 'complete_value_not_kept':
+      return t(
+        'findings.receipts.outcome.complete_value_not_kept',
+        'Of these, the complete value was too long to keep'
+      )
   }
 }
 
@@ -118,6 +140,7 @@ export function unaccountedFindings(
 ): number {
   let n = received - c.created - c.stillDetected - c.reopened - c.suppressed - c.failed - c.skipped
   for (const code of RECEIPT_OUTCOME_CODES) {
+    if (RECEIPT_NOTE_CODES.has(code)) continue
     const v = outcomes?.[code] ?? 0
     n += code === 'split' ? v : -v
   }

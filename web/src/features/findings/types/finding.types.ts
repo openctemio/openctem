@@ -4,6 +4,7 @@
  * Type definitions for security findings/vulnerabilities
  */
 
+import type { ApiVia } from '@/features/shared/lib/via'
 import type { FindingLocation } from '@/features/findings/lib/finding-location'
 import type { ApiSlaBasis } from '@/features/findings/api/finding-api.types'
 
@@ -292,7 +293,7 @@ export interface FindingBranchSighting {
   lastCommit?: string
 }
 
-/** A CI run that reported a finding (detail only, scans:ci:read). */
+/** A CI run that reported a finding (detail only, for people who may see CI runs). */
 export interface FindingRunSighting {
   id: string
   provider: string
@@ -462,6 +463,8 @@ export interface Activity {
   actor: FindingUser | 'system' | 'ai'
   content?: string
   metadata?: Record<string, unknown>
+  /** The AI or API key that did it, from the server; absent for a person's own act. */
+  via?: ApiVia
 
   // For status/severity changes
   previousValue?: string
@@ -876,11 +879,14 @@ export interface Finding {
   hasDataFlow?: boolean // Lightweight flag for list views
   branchOnly?: boolean // Seen only on a feature branch; not counted as exposure
   assetOutOfScope?: boolean // Hidden: its asset is not ours, retired or archived
+  /** An exception matches this open finding, but too few people approved it. */
+  approvalShort?: { ruleName?: string; has: string; needs: string }
   assetOutOfScopeKind?: string // Why its asset is out of scope; do_not_scan hides nothing
   dataFlow?: DataFlow // Full data when fetching single finding
 
   // Type-specific details (based on findingType)
   secretDetails?: SecretDetails
+  secretFacts?: SecretFacts
   complianceDetails?: ComplianceDetails
   web3Details?: Web3Details
   misconfigDetails?: MisconfigurationDetails
@@ -1037,6 +1043,18 @@ export type SecretType =
   | 'generic_secret'
   | 'database_credential'
   | 'encryption_key'
+
+/** What is known about a secret without giving any of it away. */
+export interface SecretFacts {
+  length?: number // 16 or more
+  shortLength?: boolean // under 16 characters
+  keyLines?: number
+  passphrase?: boolean
+  placeholder?: boolean
+  /** How the lines around it were read: around, whole_file, off, not_in_files, unreadable. */
+  lines?: string
+  linesCommit?: string
+}
 
 export interface SecretDetails {
   secretType?: SecretType

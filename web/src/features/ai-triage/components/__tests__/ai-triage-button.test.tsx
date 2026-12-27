@@ -95,6 +95,14 @@ describe('AITriageButton', () => {
     await waitFor(() => expect(trigger).toHaveBeenCalledWith({ mode: 'quick', again: true }))
   })
 
+  it('names AI triage after a failure, and asks the model again', async () => {
+    result = { status: 'failed', createdAt: new Date().toISOString() }
+    trigger.mockResolvedValue({ jobId: 'j1', status: 'pending', unchanged: false })
+    render(<AITriageButton findingId="f1" />)
+    await userEvent.click(screen.getByRole('button', { name: 'Retry AI triage' }))
+    await waitFor(() => expect(trigger).toHaveBeenCalledWith({ mode: 'quick', again: true }))
+  })
+
   it('says so when nothing changed since the last analysis, and does not wait', async () => {
     trigger.mockResolvedValue({ jobId: 'j1', status: 'completed', unchanged: true })
     const done = vi.fn()

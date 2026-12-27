@@ -42,11 +42,19 @@ func (ih *importHarness) uploadWithKey(t *testing.T, name string, data []byte) h
 	return ih.finish(t, rec, resp)
 }
 
+// refusedRow is a rule sarifWithRules puts on a line findings.start_line cannot
+// hold, so the database refuses that finding.
+const refusedRow = "refused"
+
 func sarifWithRules(rules ...string) []byte {
 	results := make([]string, 0, len(rules))
 	for i, r := range rules {
+		line := i + 1
+		if r == refusedRow {
+			line = 3_000_000_000
+		}
 		results = append(results, fmt.Sprintf(`{"ruleId":%q,"level":"error","message":{"text":"finding %s"},
-			"locations":[{"physicalLocation":{"artifactLocation":{"uri":"src/a.go"},"region":{"startLine":%d}}}]}`, r, r, i+1))
+			"locations":[{"physicalLocation":{"artifactLocation":{"uri":"src/a.go"},"region":{"startLine":%d}}}]}`, r, r, line))
 	}
 	return []byte(`{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"lint-example"}},
 		"versionControlProvenance":[{"repositoryUri":"https://git.example.com/team/app","branch":"main"}],
@@ -59,7 +67,6 @@ func sarifWithRules(rules ...string) []byte {
 // uploads write on a timeline names the key.
 func TestFindingImport_WithAnAPIKeyStoresTheFindings_DB(t *testing.T) {
 	ih := newImportHarness(t, ingest.SourceResolveDryRun)
-	tooLong := strings.Repeat("r", 300) // findings.rule_id holds 255 characters
 	for _, step := range []struct {
 		name                             string
 		rules                            []string
@@ -67,7 +74,7 @@ func TestFindingImport_WithAnAPIKeyStoresTheFindings_DB(t *testing.T) {
 	}{
 		{"new findings", []string{"R1", "R2"}, 2, 0, 0, 2},
 		{"the same file again", []string{"R1", "R2"}, 0, 2, 0, 2},
-		{"one bad row", []string{"R3", tooLong, "R4"}, 2, 0, 1, 4},
+		{"one bad row", []string{"R3", refusedRow, "R4"}, 2, 0, 1, 4},
 	} {
 		resp := ih.uploadWithKey(t, "report.sarif", sarifWithRules(step.rules...))
 		if len(resp.Files) != 1 || resp.Files[0].Error != nil || resp.Receipt == nil {

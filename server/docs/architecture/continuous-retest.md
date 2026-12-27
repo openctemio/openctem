@@ -47,6 +47,18 @@ decides:
 
 **A sighting after the check.** A confirmed fix is applied only if no scan sighted the finding (`last_seen_at`) or reopened it after the check command completed; the settlement checks this under the finding's row lock. Otherwise the retest is recorded `inconclusive` (`seen_after_check`, "the finding was sighted again after the check ran") and the finding does not move.
 
+**The network path.** An internal address reached another way may be another
+machine. When the check finds nothing on an internal target, the retest's jobs
+must have gone the way of the scan that last saw the finding: directly, or
+through the same proxy pool ([proxy-pool-destination.md](../specs/proxy-pool-destination.md)).
+On another path, or when one of them is not known, an automatic retest is
+`inconclusive` (`network_path`). A retest a person started keeps its outcome, and its
+reason begins with a sentence that it does not prove a fix. Public targets are not
+compared, and nothing changes in an organization that never had a proxy pool. A
+problem that is found again is still vulnerable on any path. Known limit: a name that
+is public outside and internal inside, of which only the public address is known
+here, counts as public.
+
 **Edge answers and access denied.** The platform reads the recorded response
 (status, headers, body) with the edge detector of ctis (`edgeprotect`).
 A challenge or block page of a CDN or WAF says nothing about the service, so

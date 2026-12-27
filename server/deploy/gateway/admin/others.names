@@ -1,0 +1,6 @@
+# Every other host name on the console's port. A TLS name without a
+# certificate is already refused in the handshake; this answers a request
+# whose Host is not the console's (an IP address, a name pointed at a tunnel).
+https://:{$OPENCTEM_ADMIN_PORT:8443} {
+	respond "This is not the platform console's address. Open it by its own name, or as https://localhost:{$OPENCTEM_ADMIN_PORT:8443}/ through an SSH tunnel." 421
+}

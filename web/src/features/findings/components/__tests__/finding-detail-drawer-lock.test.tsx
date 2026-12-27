@@ -82,6 +82,10 @@ describe('FindingDetailDrawer lock rules', () => {
       expect(screen.getByTestId('status')).toBeDisabled()
       expect(screen.getByTestId('severity')).toBeDisabled()
       expect(screen.getByTestId('assignee')).toBeDisabled()
+      // Off, and saying why.
+      expect(
+        screen.getByText('Set in its campaign or by the person who reported it')
+      ).toBeInTheDocument()
     }
   )
 
@@ -90,5 +94,6 @@ describe('FindingDetailDrawer lock rules', () => {
     expect(screen.getByTestId('status')).toBeEnabled()
     expect(screen.getByTestId('severity')).toBeEnabled()
     expect(screen.getByTestId('assignee')).toBeEnabled()
+    expect(screen.queryByText('Set in its campaign or by the person who reported it')).toBeNull()
   })
 })

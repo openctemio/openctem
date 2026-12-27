@@ -74,6 +74,18 @@ func (c *ConnectorScope) NotifyConnectorScope(ctx context.Context, tenantID shar
 		notificationdom.Msg("connector.scope_planned", "connector", connector))
 }
 
+// NotifyConnectorHeld tells the administrators that what the connector syncs
+// waits, and who ends that.
+func (c *ConnectorScope) NotifyConnectorHeld(ctx context.Context, tenantID shared.ID, connector string) {
+	if !c.ready() {
+		return
+	}
+	c.notify.NotifyAdminsMsg(ctx, tenantID,
+		fmt.Sprintf("Confirm the connector %s", connector),
+		fmt.Sprintf("What the connector %s syncs is not added to scope yet: somebody with access to all assets has to confirm the connector once.", connector),
+		notificationdom.Msg("connector.scope_held", "connector", connector))
+}
+
 // AddConnectorAssets adds the exact entries of the public names and addresses
 // the reports of a connector's sync command wrote, and returns how many it
 // added. Strict scan approval adds nothing.

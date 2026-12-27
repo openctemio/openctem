@@ -1,6 +1,10 @@
 'use client'
 
-import { IntegrationHealth } from '@/features/integrations/components/integration-health'
+import {
+  ChannelHealth,
+  UndeliveredNote,
+  channelStatusGroup,
+} from '@/features/integrations/components/channel-delivery'
 import { ConnectionNote } from '@/features/integrations/components/connection-note'
 import { useCallback, useMemo, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
@@ -37,11 +41,9 @@ import {
   PageHeader,
   StackedCell,
   PageStack,
+  SecretField,
 } from '@/features/shared'
-import {
-  IntegrationList,
-  integrationStatusGroup,
-} from '@/features/integrations/components/integration-list'
+import { IntegrationList } from '@/features/integrations/components/integration-list'
 import { useTranslation } from '@/context/i18n-provider'
 
 const META = (i: Integration, k: string): string => {
@@ -49,8 +51,13 @@ const META = (i: Integration, k: string): string => {
   return typeof v === 'string' ? v : ''
 }
 
-function StatusBadge({ status }: { status: string }) {
-  return <IntegrationHealth status={status} />
+function StatusBadge({ channel }: { channel: Integration }) {
+  return (
+    <div className="space-y-1">
+      <ChannelHealth channel={channel} />
+      <UndeliveredNote channel={channel} />
+    </div>
+  )
 }
 
 export default function SIEMIntegrationPage() {
@@ -180,7 +187,7 @@ export default function SIEMIntegrationPage() {
       // The row's state: a phone card shows it on its title line.
       meta: { kind: 'status' },
       header: t('siemIntegration.columns.status', 'Status'),
-      cell: ({ row }) => <StatusBadge status={row.original.status} />,
+      cell: ({ row }) => <StatusBadge channel={row.original} />,
     },
     {
       id: 'actions',
@@ -237,7 +244,7 @@ export default function SIEMIntegrationPage() {
           title={t('siemIntegration.title', 'Event forwarding')}
           description={t(
             'siemIntegration.description',
-            'Forward findings, exposures, scans and SLA breaches to Splunk through the HTTP Event Collector (HEC).'
+            'Forward findings, exposures and SLA breaches to Splunk through the HTTP Event Collector (HEC).'
           )}
         >
           {/* The create button stays in the header; the empty state only explains. */}
@@ -250,7 +257,7 @@ export default function SIEMIntegrationPage() {
           error={error}
           onRetry={() => void mutate()}
           errorTitle={t('siemIntegration.errorTitle', 'event forwarding')}
-          groupOf={(i) => integrationStatusGroup(i.status)}
+          groupOf={channelStatusGroup}
           empty={{
             icon: Shield,
             title: t('siemIntegration.empty.title', 'No event forwarding yet'),
@@ -308,9 +315,8 @@ export default function SIEMIntegrationPage() {
                 </div>
                 <div className="space-y-1.5 sm:col-span-2">
                   <Label htmlFor="siem-token">{t('siemIntegration.form.token', 'HEC token')}</Label>
-                  <Input
+                  <SecretField
                     id="siem-token"
-                    type="password"
                     placeholder="00000000-0000-0000-0000-000000000000"
                     value={form.token}
                     onChange={(e) => setForm({ ...form, token: e.target.value })}

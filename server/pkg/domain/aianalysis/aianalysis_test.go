@@ -62,3 +62,13 @@ func TestCheckEvidence(t *testing.T) {
 		t.Fatalf("no evidence: %v", reasons)
 	}
 }
+
+func TestTrigger_PersonWaits(t *testing.T) {
+	for trigger, want := range map[Trigger]bool{
+		TriggerOnDemand: true, TriggerMention: true, TriggerOnIngest: false, TriggerWorkflow: false, TriggerSchedule: false, "": false, "new": false,
+	} {
+		if trigger.PersonWaits() != want {
+			t.Errorf("%q: %v", trigger, !want)
+		}
+	}
+}

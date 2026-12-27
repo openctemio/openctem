@@ -22,7 +22,9 @@ const (
 func newSvc(t *testing.T, envSite, envSecret string) (*Service, *cst.Repo, *cst.Audit, *cst.Notifier) {
 	t.Helper()
 	repo, audit, n := cst.NewRepo(), &cst.Audit{}, &cst.Notifier{}
-	return NewService(repo, cst.Cipher(t), cst.Recorder(audit, n), envSite, envSecret, nil), repo, audit, n
+	svc := NewService(repo, cst.Cipher(t), cst.Recorder(audit, n), envSite, envSecret, nil)
+	useStub(svc, turnstileStub(t))
+	return svc, repo, audit, n
 }
 
 // turnstileStub answers siteverify: secret ok accepts token "good".
@@ -133,6 +135,7 @@ func TestLiveApplyAcrossReplicas(t *testing.T) {
 	enc := cst.Cipher(t)
 	a := NewService(repo, enc, cst.Recorder(audit, n), "", "", nil)
 	b := NewService(repo, enc, cst.Recorder(audit, n), "", "", nil)
+	useStub(a, turnstileStub(t))
 	now := time.Now()
 	b.store.SetClock(func() time.Time { return now })
 	ctx := context.Background()
@@ -153,6 +156,7 @@ func TestLiveApplyAcrossReplicas(t *testing.T) {
 func TestUndecryptableSecretFailsClosed(t *testing.T) {
 	repo, audit, n := cst.NewRepo(), &cst.Audit{}, &cst.Notifier{}
 	writer := NewService(repo, cst.Cipher(t), cst.Recorder(audit, n), "", "", nil)
+	useStub(writer, turnstileStub(t))
 	ctx := context.Background()
 	if _, err := writer.Update(ctx, cst.SuperAdmin(t), Input{SiteKey: site, Secret: cst.Strp(secret), Reason: "x"}, 0, "", ""); err != nil {
 		t.Fatal(err)
@@ -195,5 +199,54 @@ func TestVerifyAndCheckSecret(t *testing.T) {
 	}
 	if ok, _ := svc.Verify(ctx, "", ""); ok {
 		t.Fatal("a missing token must be refused")
+	}
+}
+
+// A secret Turnstile does not know is never saved, not even on purpose: with
+// it every sign-in that needs the CAPTCHA would be refused.
+func TestUpdateRefusesUnknownSecret(t *testing.T) {
+	svc, repo, audit, n := newSvc(t, "", "")
+	ctx := context.Background()
+	const wrong = "0x4AAAAAAAwrong-secret"
+	for _, onPurpose := range []bool{false, true} {
+		_, err := svc.Update(ctx, cst.SuperAdmin(t), Input{SiteKey: site, Secret: cst.Strp(wrong), Reason: "x", SaveUnchecked: onPurpose}, 0, "", "")
+		if !errors.Is(err, ErrSecretRefused) || !errors.Is(err, ErrInvalid) || strings.Contains(err.Error(), wrong) {
+			t.Fatalf("on purpose %v: err = %v", onPurpose, err)
+		}
+	}
+	if repo.Raw(SettingKey) != "" || len(audit.Entries) != 0 || n.Count() != 0 || svc.Active(ctx) {
+		t.Fatal("a refused secret changes nothing")
+	}
+}
+
+// When Turnstile cannot be asked the save is refused and says so; the
+// administrator may repeat it on purpose, and the audit row keeps that the
+// key was not checked.
+func TestUpdateUnreachableNeedsPurpose(t *testing.T) {
+	svc, repo, audit, _ := newSvc(t, "", "")
+	srv := turnstileStub(t)
+	useStub(svc, srv)
+	srv.Close()
+	ctx := context.Background()
+	in := Input{SiteKey: site, Secret: cst.Strp(secret), Reason: "x"}
+	if _, err := svc.Update(ctx, cst.SuperAdmin(t), in, 0, "", ""); !errors.Is(err, ErrSecretUnchecked) {
+		t.Fatalf("err = %v", err)
+	}
+	if repo.Raw(SettingKey) != "" || len(audit.Entries) != 0 {
+		t.Fatal("an unchecked secret must not be saved silently")
+	}
+	in.SaveUnchecked = true
+	if _, err := svc.Update(ctx, cst.SuperAdmin(t), in, 0, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if !svc.Active(ctx) || !strings.Contains(audit.JSON(t), `"secret_check":"unreachable"`) {
+		t.Fatalf("audit = %s", audit.JSON(t))
+	}
+	// The way out never depends on the CAPTCHA service.
+	if _, err := svc.Update(ctx, cst.SuperAdmin(t), Input{Secret: cst.Strp(""), Reason: "off"}, 1, "", ""); err != nil {
+		t.Fatalf("removing the keys while the service is away: %v", err)
+	}
+	if svc.Active(ctx) {
+		t.Fatal("removed keys must turn the CAPTCHA off")
 	}
 }

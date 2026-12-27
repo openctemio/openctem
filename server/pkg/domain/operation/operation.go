@@ -30,6 +30,10 @@ const (
 	// StatusInterrupted: the process running it stopped. Items already
 	// processed stay done; running the same request again finishes the rest.
 	StatusInterrupted Status = "interrupted"
+	// StatusStopped: the platform ended it before the last item, because its
+	// creator may no longer do it (StopReason says why). Items already
+	// processed stay done; the rest was not touched.
+	StatusStopped Status = "stopped"
 )
 
 // StaleAfter is how long a running operation may go without progress before
@@ -62,15 +66,19 @@ type Operation struct {
 	Failed         int
 	Items          []ItemResult
 	Error          string
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
-	FinishedAt     *time.Time
+	// StopReason is why a stopped operation stopped (a workrights.Reason).
+	StopReason string
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+	FinishedAt *time.Time
 }
 
 // Progress is a running operation's counters after a chunk.
 type Progress struct {
 	Processed, Succeeded, Skipped, Failed int
 	Items                                 []ItemResult
+	// StopReason is set when the operation stops (StatusStopped).
+	StopReason string
 }
 
 // ResultJSON is the stored result document.
@@ -79,7 +87,11 @@ func (p Progress) ResultJSON() []byte {
 	if len(items) > MaxResultRows {
 		items = items[:MaxResultRows]
 	}
-	b, _ := json.Marshal(map[string]any{"items": items})
+	doc := map[string]any{"items": items}
+	if p.StopReason != "" {
+		doc["stop_reason"] = p.StopReason
+	}
+	b, _ := json.Marshal(doc)
 	return b
 }
 

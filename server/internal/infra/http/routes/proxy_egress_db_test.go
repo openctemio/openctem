@@ -177,9 +177,8 @@ func TestProxyEgress_SensorPoolAppliesToAllAndReportQuarantines(t *testing.T) {
 	h.reportCaps(s, "net.confined@1", "egress.upstream@1")
 	h.newPool(h.tenantID, "default", "http://10.0.0.6:3128", true)
 	seg := h.newPool(h.tenantID, "segment", "socks5://10.9.0.1:1080\nsocks5://10.9.0.2:1080", false)
-	if err := h.egress.AssignSensor(context.Background(), h.tenantID, s.id, proxypool.ModePool, seg.ID.String(), auditapp.AuditContext{}); err != nil {
-		t.Fatal(err)
-	}
+	h.leads(seg.ID.String(), proxypool.AppliesAll)
+	h.namePool(h.tenantID, s.id, seg.ID.String())
 	id := h.newCommand(h.tenantID, s.id)
 	got := h.pollClaim(s)
 	if len(got) != 1 {
@@ -338,6 +337,7 @@ func TestProxyEgress_DisabledAssignedPoolFailsClosed(t *testing.T) {
 	s := h.newSensor(h.tenantID, "egress-disabled")
 	h.reportCaps(s, "net.confined@1", "egress.upstream@1")
 	seg := h.newPool(h.tenantID, "segment", "socks5://bob:"+egressSecret+"@10.9.0.1:1080", false)
+	h.leads(seg.ID.String(), proxypool.AppliesAll)
 	if err := h.egress.AssignSensor(context.Background(), h.tenantID, s.id, proxypool.ModePool, seg.ID.String(), auditapp.AuditContext{}); err != nil {
 		t.Fatal(err)
 	}

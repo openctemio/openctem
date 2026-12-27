@@ -242,7 +242,7 @@ func TestCoverageStale_UnscannedAssetNeverCloses_DB(t *testing.T) {
 	gone := f.finding(t, f.host, "nuclei", earlier, nil)
 	cmd, today := f.run(t, f.scan, "completed", f.host)
 	f.receipt(t, cmd)
-	q := ingestreport.CoverageQuery{AssetIDs: []shared.ID{f.host}, ToolName: "nuclei", ProfileID: f.profile.String(), SeenScanIDs: []string{today}, CommandID: cmd}
+	q := ingestreport.CoverageQuery{CoveredTargets: coverageTargets, AssetIDs: []shared.ID{f.host}, ToolName: "nuclei", ProfileID: f.profile.String(), SeenScanIDs: []string{today}, CommandID: cmd}
 
 	for _, kind := range []string{"do_not_scan", "retired"} {
 		f.exec(t, `UPDATE assets SET out_of_scope_kind = $2, out_of_scope_since = now() WHERE id = $1`, f.host, kind)

@@ -5,7 +5,7 @@ import { findIconButtons } from '../../../../scripts/icon-buttons.mjs'
 /**
  * Icon-only buttons are squares at every size, and a square holds no label
  * ("Sizes" in web/docs/ui-style-contract.md). A <Button> whose content is only
- * an icon takes an icon size (icon, icon-sm, icon-seg, xs); one that is
+ * an icon takes an icon size (icon, icon-sm, icon-seg, icon-corner, xs); one that is
  * icon-only below a breakpoint sets iconOnlyBelow; one that shows a label at
  * any width takes a text size (default, sm, lg): a label in a square runs past
  * the button and the next box that clips cuts it. Fix with

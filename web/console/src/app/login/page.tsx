@@ -5,10 +5,12 @@ import { Loader2, ShieldCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import { PasswordInput } from '@/components/password-input'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useTranslation } from '@/context/i18n-provider'
 import { adminIdPInfo, adminSignIn } from '@console/features/admin-console/api/use-admin-session'
+import { SIGN_OUT_UNCONFIRMED } from '@/lib/sign-out-reason'
 import { AdminApiError } from '@console/lib/admin-api/client'
 import { adminErrorMessage } from '@console/features/admin-console/components/totp-step-form'
 import { SecondFactorStep } from '@console/features/admin-console/components/second-factor-step'
@@ -45,6 +47,8 @@ export default function AdminSignInPage() {
   // After repeated failed sign-ins the API asks for a security check
   // (CAPTCHA_REQUIRED); it is then shown and its token sent along.
   const [captchaRequired, setCaptchaRequired] = useState(false)
+  // A password was refused: the field says what is unusual about the next one.
+  const [passwordRefused, setPasswordRefused] = useState(false)
   // Continue was pressed with a field empty.
   const [missing, setMissing] = useState(false)
   // Continue is live only once React runs the form: before that a click would
@@ -54,6 +58,8 @@ export default function AdminSignInPage() {
     () => true,
     () => false
   )
+  const signOutUnconfirmed =
+    live && new URLSearchParams(window.location.search).get('reason') === SIGN_OUT_UNCONFIRMED
   const [captchaToken, setCaptchaToken] = useState('')
   const [captchaReset, setCaptchaReset] = useState(0)
   const { data: authProviders } = useAuthProviders(undefined, captchaRequired)
@@ -91,6 +97,7 @@ export default function AdminSignInPage() {
         setCaptchaRequired(true)
         setError(t('admin.login.captchaRequired', 'Complete the security check and try again.'))
       } else if (err instanceof AdminApiError && err.status === 401) {
+        setPasswordRefused(true)
         // The API gives one answer for every failed password sign-in. When an
         // identity provider is offered, the page adds the hint itself.
         if (idp) {
@@ -109,7 +116,7 @@ export default function AdminSignInPage() {
           adminErrorMessage(
             err,
             t('admin.login.unreachable', 'The console could not be reached.'),
-            t('admin.login.tooMany', 'Too many attempts. Wait a minute and try again.')
+            t
           )
         )
       }
@@ -159,6 +166,16 @@ export default function AdminSignInPage() {
           />
         ) : (
           <div className="space-y-4">
+            {signOutUnconfirmed && !error && (
+              <Alert data-testid="sign-out-unconfirmed">
+                <AlertDescription>
+                  {t(
+                    'admin.login.signOutUnconfirmed',
+                    'Signed out on this browser. The server could not confirm it. The session ends after 15 minutes without use. A platform owner can end it sooner under Sessions.'
+                  )}
+                </AlertDescription>
+              </Alert>
+            )}
             {idp && (
               <>
                 <IdPSignInButton displayName={idp.display_name} next={nextFromLocation()} />
@@ -189,10 +206,10 @@ export default function AdminSignInPage() {
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor={passwordId}>{t('admin.login.password', 'Password')}</Label>
-                <Input
+                <PasswordInput
                   id={passwordId}
-                  type="password"
                   autoComplete="current-password"
+                  refused={passwordRefused}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
@@ -210,6 +227,10 @@ export default function AdminSignInPage() {
                   siteKey={authProviders.captcha_site_key}
                   onToken={setCaptchaToken}
                   resetSignal={captchaReset}
+                  failureHint={t(
+                    'auth.captcha.waitHint',
+                    'You can also sign in 15 minutes after the last failed attempt from this network.'
+                  )}
                 />
               )}
               {error && (

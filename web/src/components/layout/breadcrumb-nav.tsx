@@ -11,7 +11,7 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from '@/components/ui/breadcrumb'
-import { Fragment, useEffect, useRef, useState, type RefObject } from 'react'
+import { Fragment, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -120,7 +120,8 @@ function crumbsFromUrl(
     if (!isLast && !hasPage && !isIdSegment(segment) && !breadcrumbIsNamed(path, segment)) return []
     const label = isIdSegment(segment)
       ? (titles.get(path) ?? record(filteredSegments[index - 1]))
-      : crumb(path, segment)
+      : // A page may name itself too ("Answers of the AI" under a record).
+        (titles.get(path) ?? crumb(path, segment))
     return [{ path, label, isLast, hasPage }]
   })
   if (detailPageLabel) {
@@ -228,8 +229,10 @@ export function BreadcrumbNav({
               className={cn(
                 isCurrent
                   ? 'min-w-0 shrink max-w-[32ch]'
-                  : // an ancestor shrinks first, but keeps a few letters and its ellipsis
-                    'min-w-8 shrink-[100]',
+                  : // An ancestor shrinks first. Until the trail is measured it may be
+                    // cut, and keeps a few letters and its ellipsis; a measured trail
+                    // shows whole names, so a short one ("AI") is as wide as its text.
+                    cn('shrink-[100]', folded ? 'min-w-0' : 'min-w-8'),
                 show
               )}
             >
@@ -338,15 +341,21 @@ let measureCanvas: HTMLCanvasElement | null = null
  * Which ancestors fold so the trail fits the nav's width, measured with the
  * trail's own font; null until measured (no layout, no canvas). Re-measured
  * when the nav's width or the labels change, and once the web font loads.
+ *
+ * The answer is a list of indexes into the trail it was measured for, so it is
+ * kept with that trail's labels and never given for another one: the first
+ * render of the next page has the new trail and still the old state, and an
+ * index past its end threw above every page's error boundary. Measured before
+ * the browser paints, so that render is never seen.
  */
 function useMeasuredFold(
   navRef: RefObject<HTMLElement | null>,
   items: CrumbItem[]
 ): number[] | null {
-  const [folded, setFolded] = useState<number[] | null>(null)
+  const [measured, setMeasured] = useState<{ key: string; folded: number[] } | null>(null)
   const labels = items.map((i) => i.label)
   const key = labels.join('\u0000')
-  useEffect(() => {
+  useLayoutEffect(() => {
     const nav = navRef.current
     if (!nav || labels.length === 0) return
     const measure = () => {
@@ -355,7 +364,7 @@ function useMeasuredFold(
       const available = nav.clientWidth
       // No layout (a test DOM, a hidden header): the breakpoint fold.
       if (!list || !home || !available) {
-        setFolded(null)
+        setMeasured(null)
         return
       }
       measureCanvas ??= document.createElement('canvas')
@@ -366,7 +375,7 @@ function useMeasuredFold(
         ctx = null
       }
       if (!ctx) {
-        setFolded(null)
+        setMeasured(null)
         return
       }
       const pen = ctx
@@ -382,8 +391,12 @@ function useMeasuredFold(
         levels: labels.slice(0, -1).map(text),
         current: Math.min(text(labels[labels.length - 1]), text('0') * 32),
       })
-      setFolded((prev) =>
-        prev && prev.length === next.length && prev.every((v, i) => v === next[i]) ? prev : next
+      setMeasured((prev) =>
+        prev?.key === key &&
+        prev.folded.length === next.length &&
+        prev.folded.every((v, i) => v === next[i])
+          ? prev
+          : { key, folded: next }
       )
     }
     measure()
@@ -398,5 +411,5 @@ function useMeasuredFold(
     // The labels are compared by their joined key.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [navRef, key])
-  return folded
+  return measured?.key === key ? measured.folded : null
 }

@@ -3,19 +3,24 @@ package tenantai
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/time/rate"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/infra/llm"
 	"github.com/openctemio/openctem/server/pkg/crypto"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
+	"github.com/openctemio/openctem/server/pkg/httpsec"
 )
 
 // --- fakes ---------------------------------------------------------------
@@ -52,11 +57,15 @@ func (f *fakeRepo) Save(_ context.Context, id shared.ID, s tenant.AISettings, ex
 
 type fakeProvider struct {
 	err  error
+	res  *llm.CompletionResponse // nil: a plain answer
 	reqs []llm.CompletionRequest
 }
 
 func (p *fakeProvider) Complete(_ context.Context, r llm.CompletionRequest) (*llm.CompletionResponse, error) {
 	p.reqs = append(p.reqs, r)
+	if p.res != nil {
+		return p.res, p.err
+	}
 	return &llm.CompletionResponse{Content: "OK"}, p.err
 }
 func (p *fakeProvider) Name() string    { return "fake" }
@@ -97,6 +106,9 @@ func newHarness(t *testing.T, allow bool) *harness {
 	h.svc = NewService(h.rep, c, nil, h.b, policy{allow: allow}, nil)
 	return h
 }
+
+// restLimits forgets the tries so far, for tests of something else.
+func (h *harness) restLimits() { h.svc.limiters = map[string]*rate.Limiter{} }
 
 var actx = auditapp.AuditContext{ActorID: "11111111-1111-7111-8111-111111111111"}
 
@@ -175,11 +187,13 @@ func TestSaveRefusesUnsafeBaseURL(t *testing.T) {
 		"https://169.254.169.254/latest", "https://metadata.google.internal/", "https://[::1]/v1", "https://[fd12:3456::1]/v1",
 		"http://llm.example.com/v1", "https://u:p@llm.example.com/v1", "ftp://x.example.com",
 	} {
+		h.restLimits()
 		_, err := h.svc.Save(ctx, h.tid, Update{Source: sp("own"), Provider: sp("openai_compatible"), BaseURL: sp(u), Model: sp("m")}, actx)
 		require.Error(t, err, u)
 		assert.ErrorIs(t, err, shared.ErrValidation, u)
 	}
 	assert.Empty(t, h.rep.rows, "nothing is stored for a refused URL")
+	h.restLimits()
 
 	_, err := h.svc.Save(ctx, h.tid, Update{Source: sp("own"), Provider: sp("openai_compatible"), BaseURL: sp("https://93.184.216.34/v1/"), Model: sp("llama3")}, actx)
 	require.NoError(t, err)
@@ -238,8 +252,8 @@ func TestTestConnection(t *testing.T) {
 	assert.False(t, h.b.specs[0].AllowPrivate, "an organization never gets the private-address toggle")
 	assert.Equal(t, secret, h.b.specs[0].APIKey)
 	require.Len(t, h.b.p.reqs, 1)
-	assert.Equal(t, testPrompt, h.b.p.reqs[0].UserPrompt)
-	assert.Equal(t, 1, h.b.p.reqs[0].MaxTokens)
+	assert.Equal(t, llm.TestRequest().UserPrompt, h.b.p.reqs[0].UserPrompt)
+	assert.Equal(t, 20, h.b.p.reqs[0].MaxTokens)
 	assert.Empty(t, h.b.p.reqs[0].SystemPrompt)
 
 	// Without a key, nothing is sent.
@@ -282,13 +296,14 @@ func TestTestConnectionNeverSendsStoredKeyToAnotherEndpoint(t *testing.T) {
 
 func TestTestConnectionErrorCodes(t *testing.T) {
 	for want, err := range map[string]error{
-		TestAuthFailed:        errors.New("openai API error: status 401"),
-		TestRateLimited:       llm.ErrRateLimited,
-		TestTimeout:           context.DeadlineExceeded,
-		TestUnreachable:       errors.New("server error: status 503"),
-		TestBlockedAddress:    errors.New(`dial: ssrf guard: host "x" resolves to blocked address 10.0.0.1`),
-		TestProviderError:     llm.ErrInvalidResponse,
-		TestModelNotAvailable: llm.ErrModelNotAvailable,
+		TestAuthFailed:           llm.ErrAuthFailed,
+		TestRateLimited:          llm.ErrRateLimited,
+		TestTimeout:              llm.ErrTimeout,
+		llm.ProblemNotWorking:    llm.ErrUnavailable,
+		TestBlockedAddress:       fmt.Errorf("ssrf guard: %w", httpsec.ErrBlockedDestination),
+		TestProviderError:        errors.New("something else"),
+		llm.ProblemInvalidAnswer: llm.ErrInvalidResponse,
+		TestModelNotAvailable:    llm.ErrModelNotAvailable,
 	} {
 		h := newHarness(t, true)
 		h.b.p.err = err
@@ -298,6 +313,66 @@ func TestTestConnectionErrorCodes(t *testing.T) {
 		assert.Equal(t, want, res.Code, err.Error())
 		assert.NotContains(t, res.Code, "401", "raw provider text is never returned")
 	}
+}
+
+// Whatever keeps the platform from connecting to an address, an organization reads one
+// answer, on save and on test. The log has the reason.
+func TestAddressRefusedReadsTheSame(t *testing.T) {
+	ctx := context.Background()
+	for _, address := range []string{"https://nobody.invalid/v1", "https://localhost/v1", "https://10.0.0.5/v1", "https://127.0.0.1/v1", "https://169.254.169.254/v1", "https://[fd00::1]/v1"} {
+		h := newHarness(t, true)
+		in := Update{Source: sp("own"), Provider: sp("openai_compatible"), BaseURL: sp(address), Model: sp("m"), APIKey: sp(secret)}
+		_, err := h.svc.Save(ctx, h.tid, in, actx)
+		assert.Equal(t, ErrAddressRefused, err, address) // the very same error, nothing added
+		res, err := h.svc.Test(ctx, h.tid, in, actx)
+		require.NoError(t, err)
+		assert.Equal(t, TestResult{Code: TestBlockedAddress}, res, address)
+		assert.Empty(t, h.b.specs, "nothing is called")
+	}
+	for _, cause := range []error{
+		fmt.Errorf("ssrf guard: %w", httpsec.ErrBlockedDestination), fmt.Errorf("ssrf guard: %w", httpsec.ErrUnresolvable),
+		&net.DNSError{Name: "x", IsNotFound: true}, &net.DNSError{Name: "x", IsTimeout: true},
+		fmt.Errorf("%w: %w", llm.ErrUnavailable, syscall.ECONNREFUSED),
+		&httpsec.ProxyRefusedError{Status: 403}, &httpsec.ProxyUnreachableError{Err: syscall.ECONNREFUSED},
+	} {
+		h := newHarness(t, true)
+		h.b.p.err = cause
+		res, err := h.svc.Test(ctx, h.tid, Update{Provider: sp("openai"), APIKey: sp(secret)}, actx)
+		require.NoError(t, err)
+		assert.Equal(t, TestResult{Code: TestBlockedAddress}, res, cause.Error())
+	}
+}
+
+// Saves that look an address up are limited for each person, whatever the organization.
+func TestSaveOfAddressesIsLimited(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t, true)
+	in := Update{Provider: sp("openai_compatible"), BaseURL: sp("https://10.0.0.5/v1"), Model: sp("m")}
+	for range 3 {
+		_, err := h.svc.Save(ctx, h.tid, in, actx)
+		require.ErrorIs(t, err, ErrAddressRefused)
+	}
+	for _, tid := range []string{h.tid, shared.NewID().String()} {
+		_, err := h.svc.Save(ctx, tid, in, actx)
+		require.ErrorIs(t, err, ErrTooManySaves)
+	}
+	other := actx
+	other.ActorID = shared.NewID().String()
+	_, err := h.svc.Save(ctx, h.tid, in, other)
+	require.ErrorIs(t, err, ErrAddressRefused)
+	// Nothing else waits.
+	_, err = h.svc.Save(ctx, h.tid, Update{Source: sp("off")}, actx)
+	require.NoError(t, err)
+}
+
+// The hint about /v1 needs the address of the page, not the saved one.
+func TestTestConnectionMissingV1(t *testing.T) {
+	h := newHarness(t, true)
+	h.b.p.err = llm.ErrWrongAddress
+	in := Update{Provider: sp("openai_compatible"), BaseURL: sp("https://93.184.216.34"), Model: sp("m"), APIKey: sp(secret)}
+	res, err := h.svc.Test(context.Background(), h.tid, in, actx)
+	require.NoError(t, err)
+	assert.Equal(t, TestResult{Code: llm.ProblemMissingV1}, res)
 }
 
 func TestTestConnectionRateLimited(t *testing.T) {
@@ -312,8 +387,12 @@ func TestTestConnectionRateLimited(t *testing.T) {
 		}
 	}
 	assert.True(t, limited, "tests are limited per organization")
-	// Another organization has its own allowance.
+	// The limit is the person's too: another organization does not lift it.
 	_, err := h.svc.Test(context.Background(), shared.NewID().String(), Update{Provider: sp("openai"), APIKey: sp(secret)}, actx)
+	require.ErrorIs(t, err, ErrTooManyTests)
+	other := actx
+	other.ActorID = shared.NewID().String()
+	_, err = h.svc.Test(context.Background(), shared.NewID().String(), Update{Provider: sp("openai"), APIKey: sp(secret)}, other)
 	assert.NoError(t, err)
 }
 
