@@ -215,6 +215,7 @@ type AITriageService struct {
 	requesterRights    RequesterRights       // rights of the person who asked, now
 	verdicts           VerdictKeeper         // answers of AI checks
 	evidence           EvidenceReader        // what scanners recorded, for AI checks
+	dataFlows          DataFlowReader        // steps of the data flow of a code finding
 	fpProposer         FalsePositiveProposer // records confident false-positive verdicts as pending approvals
 	platformCfg        config.AITriageConfig
 	logger             *logger.Logger
@@ -267,6 +268,10 @@ func (s *AITriageService) newTriageMasker(ctx context.Context, tenantID shared.I
 }
 
 func (s *AITriageService) maskerWithKey(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class, conn tenant.AIConnection, key []byte) (*aimask.Masker, aibundle.Input, error) {
+	// The names in its code are looked up below, so it is read first.
+	if err := s.readDataFlows(ctx, tenantID, f); err != nil {
+		return nil, aibundle.Input{}, err
+	}
 	if s.masking == nil {
 		m, err := aimask.New(key, aimask.FullPolicy())
 		return m, aibundle.Input{}, err
@@ -1956,9 +1961,11 @@ func (s *AITriageService) buildTriagePromptSafe(f *vulnerability.Finding, ceilin
 		suspicious = suspicious || cleaned.Suspicious || hit
 		fmt.Fprintf(&b, "- **Code Snippet**:\n%s\n", snippet)
 	}
+	flowNotes, flowOrders := writeDataFlow(&b, fence, f, m, allow)
 
 	notes, orders := writeEvidence(&b, fence, f, ceiling, m, k.recorded, allow)
-	suspicious = suspicious || orders
+	notes = append(notes, flowNotes...)
+	suspicious = suspicious || orders || flowOrders
 
 	writeContext(&b, f, k, allow, allowID, field, masked)
 

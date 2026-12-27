@@ -101,6 +101,10 @@ type builder struct {
 	lines []string
 	// code counts the lines of code that are sent.
 	code int
+	// notes are the platform's own words on the data flow.
+	notes []string
+	// wayLeftOut: see Flow.
+	wayLeftOut bool
 }
 
 const (
@@ -135,6 +139,9 @@ func New(in Input) (*Question, error) {
 			w.q.Needs, w.q.FewLines = slices.Clone(w.q.Needs), true
 			w.q.Needs[at] = aipolicy.FieldFindingContext
 		}
+	}
+	if w.q.FalsePositivePossible && w.wayLeftOut {
+		w.q.FalsePositivePossible, w.q.Needs, w.q.FewLines = false, []aipolicy.Field{aipolicy.FieldFindingFlow}, true
 	}
 	w.facts()
 	w.q.User = w.b.String()
@@ -212,6 +219,24 @@ func (w *builder) finding() {
 		}
 		w.stored(aipolicy.FieldFindingContext, "The lines around it", around, at)
 	}
+	w.flow()
+}
+
+// flow writes the data flow of the finding. Its lines do not count among those that
+// have to be there for a false positive: they stand in other places.
+func (w *builder) flow() {
+	flow := flowOf(w.in.Finding, aipolicy.Allowed(aipolicy.FieldFindingContext, w.in.Ceiling))
+	for _, b := range flow.Blocks(w.mask) {
+		w.q.Orders = w.q.Orders || b.Suspicious
+		w.put(aipolicy.FieldFindingFlow, b.Label, b.Shown, b.Masked, b.Evidence)
+	}
+	if !aipolicy.Allowed(aipolicy.FieldFindingFlow, w.in.Ceiling) {
+		return
+	}
+	if flow.Cut {
+		w.q.Cut = append(w.q.Cut, string(aipolicy.FieldFindingFlow))
+	}
+	w.notes, w.wayLeftOut = flow.Notes, flow.WayLeftOut
 }
 
 // stored writes stored lines of code; codesecret.Mask went over the text before.
@@ -304,7 +329,7 @@ func (w *builder) facts() {
 	for _, fact := range w.mask.Facts() {
 		fmt.Fprintf(&w.b, "- %s\n", fact)
 	}
-	for _, note := range w.in.Notes {
+	for _, note := range slices.Concat(w.in.Notes, w.notes) {
 		fmt.Fprintf(&w.b, "- %s\n", note)
 	}
 	if !w.q.FalsePositivePossible {
@@ -358,7 +383,7 @@ func orFull(m *aimask.Masker) *aimask.Masker {
 // (Read, aicheck.Decide). It is stored with each answer, so that answers to
 // different questions are never counted together: whoever changes one of them
 // changes it too.
-const Version = "1"
+const Version = "2"
 
 const systemPrompt = `You check findings of security scanners. You say whether a finding is real, from what is in the message and from nothing else.
 
