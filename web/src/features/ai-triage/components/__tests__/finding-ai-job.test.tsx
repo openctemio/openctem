@@ -137,6 +137,18 @@ describe('FindingAiJob', () => {
     expect(screen.queryByRole('button', { name: 'Take back' })).toBeNull()
   })
 
+  // The finding page's section list draws its rules and padding on its direct
+  // children, which would take the notice's own border away.
+  it.each([
+    ['inside a large work', () => (inCheck = { at_it: false, state: 'waiting' })],
+    ['with its own run', () => (latest = run('pending', { mine: false }))],
+  ])('keeps the notice box inside the block the page lays out (%s)', (_n, set) => {
+    set()
+    const { container } = render(<FindingAiJob findingId="f1" />)
+    expect(container.firstElementChild).not.toHaveAttribute('data-slot', 'alert')
+    expect(container.firstElementChild?.firstElementChild).toHaveAttribute('data-slot', 'alert')
+  })
+
   it('links the large work only for who may open it', () => {
     inCheck = { at_it: false, state: 'waiting', check_id: 'c1' }
     const view = render(<FindingAiJob findingId="f1" />)
