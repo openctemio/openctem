@@ -117,7 +117,7 @@ export function AdminConsoleShell({ children }: { children: ReactNode }) {
   }
   if (isLoading || !admin) {
     return (
-      <div className="flex min-h-svh gap-4 p-4">
+      <div data-page-loading className="flex min-h-svh gap-4 p-4">
         <Skeleton className="hidden h-full w-60 md:block" />
         <div className="flex-1 space-y-3">
           <Skeleton className="h-10 w-1/3" />

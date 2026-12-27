@@ -226,6 +226,9 @@ func (s *WorkflowService) Publish(ctx context.Context, in PublishInput) (*Publis
 	if s.versions == nil {
 		return nil, fmt.Errorf("%w: automation versions are not configured", shared.ErrNotImplemented)
 	}
+	if in.UserID.IsZero() {
+		return nil, errPersonNeeded
+	}
 	w, err := s.GetWorkflow(ctx, in.TenantID, in.WorkflowID)
 	if err != nil {
 		return nil, err
@@ -316,7 +319,7 @@ func (s *WorkflowService) publishDefinition(ctx context.Context, in PublishInput
 	tenantID, userID := in.TenantID, in.UserID
 	if userID.IsZero() {
 		// The publisher is the person live runs act as.
-		return nil, fmt.Errorf("%w: an automation is published by a person", shared.ErrForbidden)
+		return nil, errPersonNeeded
 	}
 	v, err := automationdom.NewVersion(w, userID, automationdom.VersionPendingApproval)
 	if err != nil {

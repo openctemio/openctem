@@ -1020,6 +1020,9 @@ into another:
 | `jobs` | `job_claimed`, `job_completed`, `job_failed`, `job_canceled`, `job_expired` | `commands` (`acknowledged_at`, `completed_at`) |
 | `people` | `audit` | `audit_logs` |
 
+A job about a pentest finding the reader may not open is not listed, the rule
+of the command and run lists ([scan-run-log.md](scan-run-log.md)).
+
 The audit log keeps administrator actions; operational history lives in
 `sensor_events` (migration 000255) so the tamper-evident chain stays lean.
 The server writes events, never the sensor:

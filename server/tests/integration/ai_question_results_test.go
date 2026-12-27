@@ -133,6 +133,8 @@ func TestAIQuestions_States(t *testing.T) {
 
 	list, counts := g.list(g.ctx, g.tenant, who, nil, "")
 	require.Len(t, list, len(f))
+	require.Contains(t, list[f[6]].Written, unlikely, "the row says what was answered")
+	require.Empty(t, list[f[2]].Written, "nothing of an earlier answer while it works")
 	n := aitriagedom.QuestionCounts{}
 	for id, s := range want {
 		require.Equal(t, s, list[id].State, "list, finding %d", slices.Index(f, id))
