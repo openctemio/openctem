@@ -45,6 +45,7 @@
 /api/v1/asset-groups/stats GET not-yet
 /api/v1/asset-groups/{id} DELETE not-yet
 /api/v1/asset-groups/{id} GET not-yet
+/api/v1/asset-groups/{id} PUT not-yet
 /api/v1/asset-groups/{id}/assets DELETE not-yet
 /api/v1/asset-groups/{id}/assets GET not-yet
 /api/v1/asset-groups/{id}/assets POST not-yet
@@ -53,6 +54,7 @@
 /api/v1/asset-groups/{id}/findings GET not-yet
 /api/v1/asset-groups/{id}/history GET not-yet
 /api/v1/asset-groups/{id}/rule GET not-yet
+/api/v1/asset-groups/{id}/rule PUT not-yet
 /api/v1/asset-types GET not-yet
 /api/v1/asset-types/{id} GET not-yet
 /api/v1/assets POST not-yet
@@ -280,6 +282,7 @@
 /api/v1/easm/changes GET not-yet
 /api/v1/easm/lookalikes/watches GET not-yet
 /api/v1/easm/lookalikes/watches POST not-yet
+/api/v1/easm/lookalikes/watches/{id} PUT not-yet
 /api/v1/easm/lookalikes/watches/{id}/registered GET not-yet
 /api/v1/easm/network-seeds GET not-yet
 /api/v1/easm/network-seeds POST not-yet
@@ -718,6 +721,7 @@
 /api/v1/scan-profiles POST not-yet
 /api/v1/scan-profiles/default GET not-yet
 /api/v1/scan-profiles/{id} GET not-yet
+/api/v1/scan-profiles/{id} PUT not-yet
 /api/v1/scan-profiles/{id}/clone POST not-yet
 /api/v1/scan-profiles/{id}/evaluate-quality-gate POST not-yet
 /api/v1/scan-runs GET not-yet
@@ -744,13 +748,16 @@
 /api/v1/scan-workflows POST not-yet
 /api/v1/scan-workflows/verify POST not-yet
 /api/v1/scan-workflows/{id} GET not-yet
+/api/v1/scan-workflows/{id} PUT not-yet
 /api/v1/scan-workflows/{id}/activate POST not-yet
 /api/v1/scan-workflows/{id}/clone POST not-yet
 /api/v1/scan-workflows/{id}/deactivate POST not-yet
 /api/v1/scan-workflows/{id}/draft DELETE not-yet
 /api/v1/scan-workflows/{id}/draft GET not-yet
+/api/v1/scan-workflows/{id}/draft PUT not-yet
 /api/v1/scan-workflows/{id}/publish POST not-yet
 /api/v1/scan-workflows/{id}/steps POST not-yet
+/api/v1/scan-workflows/{id}/steps/{stepId} PUT not-yet
 /api/v1/scan-workflows/{id}/template-update GET not-yet
 /api/v1/scan-workflows/{id}/template-update/apply POST not-yet
 /api/v1/scan-workflows/{id}/template-update/reject POST not-yet
@@ -806,6 +813,7 @@
 /api/v1/scope/exclusions/bulk POST not-yet
 /api/v1/scope/exclusions/bulk/preview POST not-yet
 /api/v1/scope/exclusions/{id} GET not-yet
+/api/v1/scope/exclusions/{id} PUT not-yet
 /api/v1/scope/exclusions/{id}/activate POST not-yet
 /api/v1/scope/exclusions/{id}/approve POST not-yet
 /api/v1/scope/exclusions/{id}/deactivate POST not-yet
@@ -829,10 +837,15 @@
 /api/v1/scope/targets/preview POST not-yet
 /api/v1/scope/targets/providers GET not-yet
 /api/v1/scope/targets/{id} GET not-yet
+/api/v1/scope/targets/{id} PUT not-yet
 /api/v1/scope/targets/{id}/activate POST not-yet
 /api/v1/scope/targets/{id}/approve POST not-yet
 /api/v1/scope/targets/{id}/attest POST not-yet
+/api/v1/scope/targets/{id}/deactivate POST not-yet
 /api/v1/scope/targets/{id}/reject POST not-yet
+/api/v1/scope/targets/{id}/remind POST not-yet
+/api/v1/scope/targets/{id}/replace POST not-yet
+/api/v1/scope/targets/{id}/replace/preview POST not-yet
 /api/v1/scope/targets/{id}/self-approve POST not-yet
 /api/v1/scoping/summary GET not-yet
 /api/v1/secret-store GET not-yet
@@ -863,6 +876,7 @@
 /api/v1/sensors/{id}/readiness GET not-yet
 /api/v1/sensors/{id}/tool-settings GET not-yet
 /api/v1/sensors/{id}/tool-settings/{tool}/effective GET not-yet
+/api/v1/sensors/{id}/tool-settings/{tool}/preview POST not-yet
 /api/v1/service-accounts GET not-yet
 /api/v1/simulations GET not-yet
 /api/v1/simulations POST not-yet

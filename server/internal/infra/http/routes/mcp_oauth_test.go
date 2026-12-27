@@ -82,7 +82,7 @@ func TestMCPAcceptsAccessTokens(t *testing.T) {
 	for _, tl := range resp.Result.Tools {
 		names[tl.Name] = true
 	}
-	if !names["list_assets"] || names["list_findings"] || names["get_campaign"] {
+	if !names["search_assets"] || names["get_finding"] || names["list_findings"] || names["get_campaign"] {
 		t.Fatalf("tools listed for an assets-only token: %v", names)
 	}
 }
