@@ -195,7 +195,7 @@ func (r *mcpPermRig) value(query string, args ...any) string {
 func (r *mcpPermRig) findingAt(title, at string) string {
 	r.t.Helper()
 	id := r.seedFinding(r.tenantA, r.assetIn)
-	r.exec(`UPDATE findings SET title = $2, message = $2, source = 'dast', file_path = $3 WHERE id = $1`, id, title, at)
+	r.exec(`UPDATE findings SET title = $2::text, message = $2::text, source = 'dast', file_path = $3 WHERE id = $1`, id, title, at)
 	return id
 }
 

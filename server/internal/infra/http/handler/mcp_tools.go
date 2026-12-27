@@ -491,7 +491,7 @@ func (h *MCPHandler) toolGetFinding(ctx context.Context, tenantID string, raw js
 	return untrustedResult(struct {
 		mcpFindingDTO
 		mcpFindingTarget
-	}{toFindingDTO(f, name), toFindingTarget(f, a)}, map[string]any{"finding_id": id}), nil
+	}{toFindingDTO(f, name), toFindingTarget(f, a)}, map[string]any{aiCheckFindingID: id}), nil
 }
 
 // findingAssetName names f's asset for its display title. The person may read
