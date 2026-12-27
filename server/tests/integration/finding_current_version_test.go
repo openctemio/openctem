@@ -46,7 +46,7 @@ func TestFindingCurrentVersion_DB(t *testing.T) {
 		}
 		out, err := g.svc.Ingest(context.Background(),
 			&sensor.Sensor{ID: tn.sensor, TenantID: &tid, Type: sensor.SensorTypeWorker, Status: sensor.SensorStatusActive},
-			ingest.Input{Receipt: upload, Report: &ctis.Report{Version: ctis.SchemaVersion, Tool: &ctis.Tool{Name: tool},
+			ingest.Input{Options: ingest.Options{Receipt: upload}, Report: &ctis.Report{Version: ctis.SchemaVersion, Tool: &ctis.Tool{Name: tool},
 				Metadata: ctis.ReportMetadata{ID: ctis.NewReportID(), GeneratedAt: time.Now().UTC()},
 				Assets:   []ctis.Asset{{ID: "a", Type: ctis.AssetTypeHost, Value: tn.tenant.String()[:8] + ".example.com"}},
 				Findings: findings}})
