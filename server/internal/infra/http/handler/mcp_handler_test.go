@@ -46,6 +46,7 @@ type fakeFindingReader struct {
 	gotListCaller findingapp.FilterCaller
 	gotListSpec   *filterspec.Spec
 	listTotal     int64
+	listCapped    bool
 	gotCVESpec    *filterspec.Spec
 	gotCVEOpts    vulnerability.CVEListOptions
 	// scopeErr, when set, is returned by the scoped read paths so tests can
@@ -60,13 +61,14 @@ func (f *fakeFindingReader) ListFindings(_ context.Context, in findingapp.ListFi
 	f.gotTenant = in.TenantID
 	return pagination.NewResult([]*vulnerability.Finding{}, 0, pagination.Pagination{Page: 1, PerPage: 25}), nil
 }
-func (f *fakeFindingReader) ListFindingsBySpec(_ context.Context, c findingapp.FilterCaller, spec *filterspec.Spec) (pagination.Result[*vulnerability.Finding], error) {
+func (f *fakeFindingReader) ListFindingsBySpec(_ context.Context, c findingapp.FilterCaller, spec *filterspec.Spec) (findingapp.FindingListPage, error) {
 	f.gotTenant, f.gotScopeUser, f.gotIsAdmin = c.TenantID, c.UserID, c.IsAdmin
 	f.gotListCaller, f.gotListSpec = c, spec
 	if f.scopeErr != nil {
-		return pagination.Result[*vulnerability.Finding]{}, f.scopeErr
+		return findingapp.FindingListPage{}, f.scopeErr
 	}
-	return pagination.NewResult([]*vulnerability.Finding{}, f.listTotal, pagination.Pagination{Page: spec.Page, PerPage: spec.PerPage}), nil
+	return findingapp.FindingListPage{TotalCapped: f.listCapped,
+		Result: pagination.NewResult([]*vulnerability.Finding{}, f.listTotal, pagination.Pagination{Page: spec.Page, PerPage: spec.PerPage})}, nil
 }
 func (f *fakeFindingReader) GetFindingWithScope(_ context.Context, tenantID, _, actingUserID string, _ bool) (*vulnerability.Finding, error) {
 	f.gotTenant = tenantID

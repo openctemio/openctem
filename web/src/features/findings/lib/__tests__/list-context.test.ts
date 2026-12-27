@@ -105,6 +105,16 @@ describe('mergePage', () => {
     expect(before.offset).toBe(18)
   })
 
+  it('keeps that the list stopped counting, through storage and the next page', () => {
+    const store = memStore()
+    writeListContext(ctx({ total: 10000, totalCapped: true }), store)
+    const c = readListContext(store)
+    expect(c?.totalCapped).toBe(true)
+    const two = ctx({ ids: [id(21), id(22)], offset: 20, perPage: 2, total: 10000 })
+    expect(mergePage(two, 12, [id(23)], 10000, true).totalCapped).toBe(true)
+    expect(mergePage(two, 12, [id(23)], 23).totalCapped).toBe(false)
+  })
+
   it('ignores a page that does not touch the known ids', () => {
     const c = ctx({ ids: [id(21), id(22)], offset: 20, perPage: 2 })
     expect(mergePage(c, 15, [id(29), id(30)], 31)).toBe(c)

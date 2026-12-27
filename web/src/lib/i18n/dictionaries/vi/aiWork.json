@@ -253,6 +253,7 @@
   "aiWork.start.title": "Giao việc cho AI",
   "aiWork.start.tooMany": "Mỗi lần tối đa {max} phát hiện. Hãy thu hẹp bộ lọc trước.",
   "aiWork.start.what": "Xem {count} phát hiện: thật hay báo sai",
+  "aiWork.start.whatCapped": "Xem {count} phát hiện: thật hay báo sai? Mỗi lần tối đa {max}.",
   "aiWork.state.done": "Đã xong",
   "aiWork.state.held": "Đang đứng yên",
   "aiWork.state.in_line": "Đang xếp hàng",

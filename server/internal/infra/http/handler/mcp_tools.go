@@ -179,7 +179,7 @@ func (h *MCPHandler) buildTools() []mcpTool {
 				"(the console's Findings page). Comma lists are OR within a filter; filters are ANDed; filter takes " +
 				"the search box syntax for anything else. For a connected application the page's defaults apply where you set nothing " +
 				"(open ones, no compliance checks, usually no informational ones) and left_out counts the rest: state=closed, " +
-				"practice=compliance or severity=info shows them. Paged: page and limit, with total and next_page. A finding is one issue on one asset with its own " +
+				"practice=compliance or severity=info shows them. Paged: page and limit, with total and next_page; total stops at 10,000 (total_capped). A finding is one issue on one asset with its own " +
 				"status: the same CVE can be false_positive on one asset and new on another." + mcpUntrustedHint,
 			InputSchema:  json.RawMessage(mcpFindingListSchema),
 			RequiredPerm: string(permission.FindingsRead),
@@ -462,8 +462,8 @@ func (h *MCPHandler) listFindingsAsPage(ctx context.Context, tenantID string, a 
 
 // queryFindings runs the findings list as the caller, without what AI
 // applications may not read.
-func (h *MCPHandler) queryFindings(ctx context.Context, tenantID string, a findingListArgs) (pagination.Result[*vulnerability.Finding], *filterspec.Spec, error) {
-	var none pagination.Result[*vulnerability.Finding]
+func (h *MCPHandler) queryFindings(ctx context.Context, tenantID string, a findingListArgs) (finding.FindingListPage, *filterspec.Spec, error) {
+	var none finding.FindingListPage
 	q, err := a.values()
 	if err != nil {
 		return none, nil, err
@@ -501,9 +501,22 @@ func (h *MCPHandler) listFindings(ctx context.Context, tenantID string, a findin
 		out = append(out, dto)
 	}
 	meta := pageMeta(pagination.Pagination{Page: spec.Page, PerPage: spec.PerPage}, res.Total)
+	noteCappedTotal(meta, res.TotalCapped)
 	meta["status_note"] = mcpStatusNote
 	h.noteScope(ctx, tenantID, meta)
 	return untrustedResult(map[string]any{"findings": out}, meta), nil
+}
+
+// The words a model reads beside a total that stopped counting, so it never
+// repeats the limit as if it were the number of findings.
+const mcpCappedTotalNote = "more than 10,000 findings match: counting stopped at total, so say \"more than 10,000\". " +
+	"finding_stats has the exact counts of the organization."
+
+// noteCappedTotal marks a findings total that stopped counting.
+func noteCappedTotal(meta map[string]any, capped bool) {
+	if capped {
+		meta["total_capped"], meta["total_note"] = true, mcpCappedTotalNote
+	}
 }
 
 // findingAssetName names f's asset for its display title. The person may read

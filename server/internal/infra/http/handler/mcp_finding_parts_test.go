@@ -142,6 +142,10 @@ func TestListFindingsHasThePageDefaultsForAConnectedApplication(t *testing.T) {
 			}
 		}
 	}
+	// What stopped counting is named, so no count of the rest reads as exact.
+	if text := listAs(t, newTestMCP(&fakeFindingReader{listTotal: 10000, listCapped: true}), true, `{}`); !strings.Contains(text, `left_out_capped`) {
+		t.Errorf("capped left_out is not named: %.900s", text)
+	}
 	// A state the caller names is kept, and closed ones are then not "left out".
 	if text := listAs(t, newTestMCP(&fakeFindingReader{listTotal: 7}), true, `{"state":"all"}`); strings.Contains(text, `\"closed\":7`) {
 		t.Errorf("state=all: %.600s", text)

@@ -3,7 +3,7 @@
 import { EyeOff } from 'lucide-react'
 import { useTranslation } from '@/context/i18n-provider'
 import { LockedChip, LockedChipAction } from '@/features/shared/components/filter-chips-row'
-import { formatNumber } from '@/lib/app-locale'
+import { formatTotal } from '@/features/shared/lib/capped-count'
 import {
   outOfScopeSplit,
   type OutOfScopeReasons,
@@ -18,6 +18,7 @@ import {
 export function OutOfScopeChip({
   view,
   hiddenCount,
+  hiddenCapped = false,
   reasons,
   searching = false,
   onChange,
@@ -25,6 +26,8 @@ export function OutOfScopeChip({
   view: OutOfScopeView
   /** How many rows the list leaves out; read only while they are hidden. */
   hiddenCount?: number
+  /** The count stopped at hiddenCount: more are left out. */
+  hiddenCapped?: boolean
   /** The same rows by reason. */
   reasons?: OutOfScopeReasons
   /** A search is on: the count is how many matches the list leaves out. */
@@ -34,7 +37,8 @@ export function OutOfScopeChip({
   const { t } = useTranslation()
   if (view === 'exclude') {
     if (!hiddenCount) return null
-    const split = outOfScopeSplit(t, reasons, hiddenCount)
+    // The reasons would add up to more than a count that stopped.
+    const split = hiddenCapped ? null : outOfScopeSplit(t, reasons, hiddenCount)
     return (
       <LockedChip
         data-testid="out-of-scope-chip"
@@ -43,7 +47,7 @@ export function OutOfScopeChip({
         actionLabel={t('common.outOfScope.show', 'Show')}
         onAction={() => onChange('include')}
       >
-        {searching
+        {searching && !hiddenCapped
           ? t(
               'common.outOfScope.matches',
               '{count, plural, one {# match is out of scope} other {# matches are out of scope}}',
@@ -52,7 +56,7 @@ export function OutOfScopeChip({
           : split
             ? t('common.outOfScope.hiddenSplit', 'Out of scope hidden: {split}', { split })
             : t('common.outOfScope.hiddenCount', 'Out of scope hidden ({count})', {
-                count: formatNumber(hiddenCount),
+                count: formatTotal(hiddenCount, hiddenCapped, t),
               })}
       </LockedChip>
     )

@@ -57,6 +57,8 @@ export interface FindingListPosition {
   index: number
   /** The list's total, as its title row counts it. */
   total: number
+  /** More findings match than `total` says. */
+  totalCapped?: boolean
   /** Absent at the first / last row of the page shown. */
   onPrev?: () => void
   onNext?: () => void
@@ -73,6 +75,7 @@ export function findingListPosition<T extends { id: string }>({
   page,
   perPage,
   total,
+  totalCapped,
   onSelect,
 }: {
   items: T[]
@@ -81,6 +84,7 @@ export function findingListPosition<T extends { id: string }>({
   page?: number
   perPage?: number
   total?: number
+  totalCapped?: boolean
   onSelect: (item: T) => void
 }): FindingListPosition | undefined {
   const i = currentId ? items.findIndex((f) => f.id === currentId) : -1
@@ -91,6 +95,7 @@ export function findingListPosition<T extends { id: string }>({
   return {
     index: offset + i + 1,
     total: Math.max(total ?? 0, offset + items.length),
+    ...(totalCapped ? { totalCapped } : {}),
     onPrev: prev ? () => onSelect(prev) : undefined,
     onNext: next ? () => onSelect(next) : undefined,
   }

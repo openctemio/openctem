@@ -36,6 +36,8 @@ export interface FindingListContext {
   perPage: number
   /** Findings in the whole list. */
   total: number
+  /** The list stopped counting at `total`: more findings match. */
+  totalCapped?: boolean
 }
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem'>
@@ -91,6 +93,7 @@ export function parseListContext(raw: unknown): FindingListContext | null {
     offset,
     perPage,
     total: Math.max(total, offset + ids.length),
+    ...(o.totalCapped === true ? { totalCapped: true } : {}),
   }
 }
 
@@ -146,7 +149,8 @@ export function mergePage(
   c: FindingListContext,
   page: number,
   pageIds: string[],
-  total: number
+  total: number,
+  totalCapped = false
 ): FindingListContext {
   const start = (page - 1) * c.perPage
   const ids = pageIds.filter((x) => ID_RE.test(x))
@@ -167,5 +171,6 @@ export function mergePage(
     } else next.ids = next.ids.slice(0, LIST_CONTEXT_MAX_IDS)
   }
   next.total = Math.max(total, next.offset + next.ids.length)
+  next.totalCapped = totalCapped
   return next
 }

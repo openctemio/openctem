@@ -24,7 +24,9 @@ import { DialogSubmitError } from '@/components/ui/dialog-submit-error'
 import { Label } from '@/components/ui/label'
 import { FieldError } from '@/features/shared/components/forms/field-error'
 import { useTranslation } from '@/context/i18n-provider'
+import { formatNumber } from '@/lib/app-locale'
 import { getErrorMessage } from '@/lib/api/error-handler'
+import { formatTotal } from '@/features/shared/lib/capped-count'
 import { createAICheck } from '../api/use-ai-checks'
 import type { CheckLevel } from '../types'
 import { HoursChoice, NIGHT, type HoursValue } from './hours-choice'
@@ -34,7 +36,14 @@ import { LevelChoice } from './level-choice'
 export const AI_CHECK_MAX = 20_000
 
 export type CheckSelection =
-  { kind: 'ids'; ids: string[] } | { kind: 'filter'; filter: Record<string, string>; total: number }
+  | { kind: 'ids'; ids: string[] }
+  | {
+      kind: 'filter'
+      filter: Record<string, string>
+      total: number
+      /** The list stopped counting at `total`: the server says when it is too many. */
+      totalCapped?: boolean
+    }
 
 export function StartCheckDialog({
   open,
@@ -54,6 +63,7 @@ export function StartCheckDialog({
   const [error, setError] = useState<string>()
 
   const count = selection?.kind === 'ids' ? selection.ids.length : (selection?.total ?? 0)
+  const countCapped = selection?.kind === 'filter' && selection.totalCapped === true
   const tooMany = count > AI_CHECK_MAX
 
   const close = (next: boolean) => {
@@ -90,11 +100,17 @@ export function StartCheckDialog({
         <DialogHeader>
           <DialogTitle>{t('aiWork.start.title', 'Give work to the AI')}</DialogTitle>
           <DialogDescription>
-            {t(
-              'aiWork.start.what',
-              '{count, plural, one {Look at # finding: real or false positive?} other {Look at # findings: real or false positive?}}',
-              { count }
-            )}
+            {countCapped
+              ? t(
+                  'aiWork.start.whatCapped',
+                  'Look at {count} findings: real or false positive? At most {max} at a time.',
+                  { count: formatTotal(count, true, t), max: formatNumber(AI_CHECK_MAX) }
+                )
+              : t(
+                  'aiWork.start.what',
+                  '{count, plural, one {Look at # finding: real or false positive?} other {Look at # findings: real or false positive?}}',
+                  { count }
+                )}
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="space-y-4">

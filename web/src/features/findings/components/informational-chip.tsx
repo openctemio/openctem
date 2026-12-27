@@ -5,10 +5,10 @@ import { EyeOff } from 'lucide-react'
 import { toast } from 'sonner'
 import { LockedChip, LockedChipAction } from '@/features/shared/components/filter-chips-row'
 import { useTranslation } from '@/context/i18n-provider'
-import { formatNumber } from '@/lib/app-locale'
+import { formatTotal } from '@/features/shared/lib/capped-count'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { useUpdatePreferences } from '@/features/account/api/use-preferences'
-import { useFindingsCount } from '../api/use-findings-count'
+import { useCappedFindingsCount } from '../api/use-findings-count'
 import { refreshFindingQuickViews } from '../api/use-quick-views'
 import type { FindingApiFilters } from '../api/finding-api.types'
 
@@ -47,11 +47,11 @@ export function InformationalChip({
   const [saved, setSaved] = useState(false)
   // How many the list leaves out: the open quick view's own count when the
   // list is exactly that view, else the same request, informational only.
-  const fetched = useFindingsCount(
+  const fetched = useCappedFindingsCount(
     { ...filters, informational: true },
     hidden && knownCount === undefined
   )
-  const count = knownCount === null ? undefined : (knownCount ?? fetched)
+  const count = knownCount === null ? undefined : (knownCount ?? fetched?.total)
 
   const saveAsDefault = async () => {
     try {
@@ -86,7 +86,7 @@ export function InformationalChip({
         onAction={() => onChange(false)}
       >
         {t('findings.informational.hiddenCount', 'Informational hidden ({count})', {
-          count: formatNumber(count),
+          count: formatTotal(count, knownCount === undefined && fetched?.capped, t),
         })}
       </LockedChip>
     )

@@ -128,9 +128,11 @@ func filterActor(ctx context.Context, e *datascope.Enforcer, c FilterCaller) (fi
 
 // ListFindingsBySpec lists findings for a decoded filter, as the caller. A
 // filter that does not compile for the caller (a field they may not use)
-// returns a *filterspec.Error.
-func (s *VulnerabilityService) ListFindingsBySpec(ctx context.Context, c FilterCaller, spec *filterspec.Spec) (pagination.Result[*vulnerability.Finding], error) {
-	var empty pagination.Result[*vulnerability.Finding]
+// returns a *filterspec.Error. Its total stops at
+// vulnerability.FindingCountCap (TotalCapped), so an answer never waits for a
+// count of a whole organization.
+func (s *VulnerabilityService) ListFindingsBySpec(ctx context.Context, c FilterCaller, spec *filterspec.Spec) (FindingListPage, error) {
+	var empty FindingListPage
 	repo, ok := s.findingRepo.(findingWhereRepo)
 	if !ok {
 		return empty, errNoFindingWhereRepo
@@ -143,7 +145,12 @@ func (s *VulnerabilityService) ListFindingsBySpec(ctx context.Context, c FilterC
 	if err != nil {
 		return empty, err
 	}
-	return repo.ListWhere(ctx, where, pagination.New(spec.Page, spec.PerPage))
+	page := FindingListPage{}
+	page.Result, page.TotalCapped, err = repo.ListWhereCapped(ctx, where, pagination.New(spec.Page, spec.PerPage))
+	if err != nil {
+		return empty, err
+	}
+	return page, nil
 }
 
 type findingReasonsRepo interface {
@@ -178,7 +185,8 @@ type FindingListPage struct {
 	pagination.Result[*vulnerability.Finding]
 	// TotalCapped: more findings match than Total says.
 	TotalCapped bool
-	// Duplicates is how many readable duplicates each listed finding has.
+	// Duplicates is how many readable duplicates each listed finding has
+	// (ListFindingsWithDuplicatesBySpec only).
 	Duplicates map[shared.ID]int
 }
 

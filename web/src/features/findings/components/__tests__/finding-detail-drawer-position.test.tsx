@@ -86,6 +86,11 @@ function open(listNav?: React.ComponentProps<typeof FindingDetailDrawer>['listNa
 beforeEach(() => vi.clearAllMocks())
 
 describe('FindingDetailDrawer position in the list', () => {
+  it('never shows a total that stopped counting as an exact one', () => {
+    open({ index: 3, total: 10000, totalCapped: true, onNext: vi.fn() })
+    expect(screen.getByText('3 of 10,000+')).toBeInTheDocument()
+  })
+
   it('shows "n of N" with grouped digits and announces a change politely', () => {
     open({ index: 1203, total: 12418, onPrev: vi.fn(), onNext: vi.fn() })
     const position = screen.getByRole('status')

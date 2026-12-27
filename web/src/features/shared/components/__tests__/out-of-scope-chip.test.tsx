@@ -54,6 +54,19 @@ describe('OutOfScopeChip', () => {
     expect(onChange).toHaveBeenCalledWith('include')
   })
 
+  it('says 10,000+ without reasons when the count stopped', () => {
+    render(
+      <OutOfScopeChip
+        view="exclude"
+        hiddenCount={10000}
+        hiddenCapped
+        reasons={{ archived: 10000 }}
+        onChange={() => {}}
+      />
+    )
+    expect(screen.getByText('Out of scope hidden (10,000+)')).toBeInTheDocument()
+  })
+
   it('says for which reasons, once they account for every hidden row', () => {
     const chip = (reasons: Record<string, number>, hiddenCount = 119) => (
       <OutOfScopeChip

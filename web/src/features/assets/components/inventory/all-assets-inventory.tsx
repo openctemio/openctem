@@ -94,7 +94,7 @@ import {
   viewOpensInQueryMode,
   withQueryMode,
 } from '@/features/query/components/query-mode'
-import { formatTotal } from '../../lib/capped-count'
+import { formatTotal } from '@/features/shared/lib/capped-count'
 import { TABS_LENS, openTab, tabCounts, withTab } from '../../lib/inventory-tabs'
 import { InventoryTypeSelect } from './inventory-type-select'
 import { InventoryNetworks } from './inventory-networks'

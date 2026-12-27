@@ -17,9 +17,14 @@ stopped counting is never read as exact.
 - **R2.** Without the parameter the answer is what it is today: an exact `total` and no new field.
 - **R3.** The rows of a page and their order are the same with and without the parameter.
 - **R4.** With `count=capped` the practice counts stop at 10,000 each as well.
-- **R5.** The console always asks for it and shows "10,000+". A bulk action on "all matching" is offered as today: only
-  up to its own limit of 10,000.
+- **R5.** The console always asks for it and shows "10,000+" wherever the total is shown: the title, the footer, the
+  place of an open finding ("3 of 10,000+"), triage, the chips that say what the list leaves out. A bulk action on "all
+  matching" is offered as today: only up to its own limit of 10,000. Work for the AI may take more (20,000); the server
+  counts it and refuses what is over.
 - **R6.** The count reads at most 10,001 matching findings.
+- **R7.** An AI application that lists findings gets the same limit, with `total_capped` and a sentence that says the
+  number is not exact. What the default filters leave out (`left_out`) is capped the same way, and named in
+  `left_out_capped`. The exact figures stay in `finding_stats`.
 
 Paging loses nothing: a page behind row 10,000 is already refused.
 
@@ -31,7 +36,8 @@ Paging loses nothing: a page behind row 10,000 is already refused.
 4. **Unknown value** (R1): `count=fast` is answered with 400 naming the parameter.
 5. **Limited person** (R1): given a member who may see 3 of 10,001 findings, then `total` is 3. Another organization's findings are never counted.
 6. **Practices** (R4): given 10,001 findings of one practice and 2 of another, then the counts are 10,000 and 2.
-7. **Console** (R5): the title, the footer and the filter summary say "10,000+"; "Last page" is off; the bulk bar does not offer "all matching".
+7. **AI application** (R7): given 10,001 matches, then `list_findings` answers `total` 10,000, `total_capped` true and "more than 10,000 findings match".
+8. **Console** (R5): the title, the footer and the filter summary say "10,000+"; "Last page" is off; the bulk bar does not offer "all matching".
 
 ## Permissions and isolation
 
@@ -47,6 +53,8 @@ Paging loses nothing: a page behind row 10,000 is already refused.
 ## Interface
 
 - API: query parameter `count` (`capped`), response field `total_capped`. Both are additions.
+- AI tools: `list_findings` and `get_asset` stop at 10,000 without a parameter. This changes what a script reads as
+  `total` when more match.
 - Console: "10,000+" as on the Assets list.
 
 ## Out of scope
@@ -61,4 +69,5 @@ Paging loses nothing: a page behind row 10,000 is already refused.
 | R1, R2, R3, R6 | `TestFindingListCappedCount_DB` |
 | R4 | `TestFindingFacetsCapped_DB` |
 | R1, R2 | `TestFindingListCountParam_DB` |
-| R5 | `findings` page tests |
+| R7 | `TestMCP_ListFindingsCappedTotal` |
+| R5 | `findings` page tests; tests of the drawer, triage, list context, chips and the AI dialog |

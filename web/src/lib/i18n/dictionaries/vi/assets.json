@@ -294,7 +294,6 @@
   "assets.cia.rating.moderate": "Trung bình",
   "assets.cia.tooltipTitle": "{dimension}: tác động {rating}",
   "assets.col.openFindings": "Phát hiện đang mở",
-  "assets.count.capped": "{count}+",
   "assets.dedup.approveFailed": "Không phê duyệt được đề xuất",
   "assets.dedup.assetMany": "{count} tài sản",
   "assets.dedup.assetOne": "1 tài sản",

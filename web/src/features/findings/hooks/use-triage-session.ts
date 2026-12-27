@@ -87,16 +87,17 @@ export function useTriageSession(query: string | null) {
       for (let i = 0; i < MAX_PAGES_PER_REFILL; i++, page++) {
         const w = await fetchTriageWindow(from.query, page)
         windows.push(w)
-        const merged = mergeWindow(probe, w.items, w.total, w.lastPage)
+        const merged = mergeWindow(probe, w.items, w.total, w.lastPage, w.totalCapped)
         probe = merged.session
         if (merged.added > 0 || w.lastPage) break
       }
       const stalled = probe.items.length === from.items.length && !probe.exhausted
       setSession((prev) => {
         let next = prev && prev.query === from.query ? prev : from
-        for (const w of windows) next = mergeWindow(next, w.items, w.total, w.lastPage).session
+        for (const w of windows)
+          next = mergeWindow(next, w.items, w.total, w.lastPage, w.totalCapped).session
         // Every page read held only findings already seen: stop asking.
-        if (stalled) next = { ...next, exhausted: true, total: next.items.length }
+        if (stalled) next = { ...next, exhausted: true, total: next.items.length, totalCapped: false }
         return next
       })
     } catch (error) {

@@ -1643,6 +1643,7 @@ function FindingsContent() {
         page: findingsResponse?.page,
         perPage: findingsResponse?.per_page,
         total: findingsResponse?.total,
+        totalCapped: findingsResponse?.total_capped,
         onSelect: setSelectedFinding,
       }),
     [findings, drawerOpen, selectedFinding?.id, findingsResponse]
@@ -2472,6 +2473,7 @@ function FindingsContent() {
       offset: Math.max(0, ((findingsResponse.page || 1) - 1) * perPage),
       perPage,
       total: findingsResponse.total ?? findingsResponse.data.length,
+      totalCapped: findingsResponse.total_capped === true,
     })
   }, [findingsResponse, apiFilters, contextLabel, pagination.pageSize])
   // Phone cards have no header checkbox: "Select" starts the list's More.
@@ -2961,6 +2963,7 @@ function FindingsContent() {
           <OutOfScopeChip
             view={scopeView}
             hiddenCount={outOfScopeHidden.count}
+            hiddenCapped={outOfScopeHidden.capped}
             reasons={outOfScopeHidden.reasons}
             onChange={(view) =>
               replaceUrlSearch(withOutOfScope(new URLSearchParams(window.location.search), view))
@@ -3454,7 +3457,9 @@ function FindingsContent() {
                 iconOnlyBelow="sm"
                 variant="outline"
                 size="sm"
-                onClick={() => setAISelection({ kind: 'filter', filter: matchingFilter, total })}
+                onClick={() =>
+                  setAISelection({ kind: 'filter', filter: matchingFilter, total, totalCapped })
+                }
                 aria-label={t('aiWork.start.action', 'Give to AI')}
               >
                 <Sparkles className="h-4 w-4" aria-hidden /> {/* decoration-ok: the AI icon */}

@@ -184,6 +184,12 @@ describe('giving work to the AI', () => {
     expect(push).toHaveBeenCalledWith('/ai-work/c9')
   })
 
+  it('a list that stopped counting reads "10,000+", and the server decides whether it fits', () => {
+    open({ kind: 'filter', filter: {}, total: 10_000, totalCapped: true })
+    expect(screen.getByRole('dialog')).toHaveTextContent(/10[,.]000\+/)
+    expect(button(/Next/)).toBeEnabled()
+  })
+
   it('does not send more findings than one piece of work takes', () => {
     open({ kind: 'filter', filter: {}, total: 20_001 })
     expect(button(/Next/)).toBeDisabled()
