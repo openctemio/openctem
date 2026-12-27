@@ -225,6 +225,31 @@ describe('SettingsPage', () => {
     expect(wrap.className).toContain('empty:hidden')
   })
 
+  it('with a lead: tabs under the title, then one row that also says view only', () => {
+    render(
+      <SettingsPage
+        title="Teams"
+        tabs={<div data-testid="tabs" />}
+        lead="Teams decide which assets a person sees"
+        description="Organize members into teams."
+        readOnly
+      >
+        <SettingsSection framed id="a" title="All teams" />
+      </SettingsPage>
+    )
+    const lead = document.querySelector('[data-slot="page-lead"]') as HTMLElement
+    const after = Node.DOCUMENT_POSITION_FOLLOWING
+    expect(screen.getByTestId('tabs').compareDocumentPosition(lead) & after).toBeTruthy()
+    expect(lead).toHaveTextContent('View only')
+    // Said once: no notice and no description row beside it.
+    expect(screen.getAllByText(/View only/)).toHaveLength(1)
+    expect(screen.queryByText('Organize members into teams.')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'About this page' }))
+    const panel = screen.getByRole('dialog')
+    expect(panel).toHaveTextContent('Teams decide which assets a person sees')
+    expect(panel).toHaveTextContent('Organize members into teams.')
+  })
+
   it('shows placeholders, not the sections, while loading', () => {
     render(
       <SettingsPage title="General" state="loading">

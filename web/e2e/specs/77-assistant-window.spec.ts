@@ -87,8 +87,9 @@ for (const width of [1440, 1280, 768, 390]) {
     const panel = phone ? page.getByRole('dialog') : page.getByRole('region', { name: 'Ask' })
     await expect(panel).toBeVisible()
     if (!phone) {
+      // Its size once it has opened.
+      await expect.poll(async () => (await panel.boundingBox())!.width).toBe(400)
       const box = (await panel.boundingBox())!
-      expect(box.width).toBe(400)
       // The page may keep room for its scrollbar: the window ends where the button did.
       expect(Math.round(box.x + box.width)).toBe(Math.round(button.x + button.width))
       expect(box.y).toBeGreaterThanOrEqual(48 + 16)
@@ -111,6 +112,71 @@ for (const width of [1440, 1280, 768, 390]) {
     await expect(askButton(page)).toBeFocused()
   })
 }
+
+// server/docs/specs/assistant-window-motion.md, R9.
+test(
+  'its label is never over the window, nor back when it closes',
+  { tag: ['@shell'] },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await withAssistant(page)
+    await page.goto('/findings')
+    const button = askButton(page)
+    await expect(button).toBeVisible()
+    const label = page.locator('[data-slot="tooltip-content"]')
+    const at = (await button.boundingBox())!
+    const [x, y] = [at.x + at.width / 2, at.y + at.height / 2]
+    const comeBack = async () => {
+      await page.mouse.move(x - 200, y - 100)
+      await page.mouse.move(x, y, { steps: 8 })
+    }
+    // Twice: the window's file loads with the first press only.
+    for (const _ of [1, 2]) {
+      await comeBack()
+      await expect(label).toBeVisible()
+      await page.evaluate(() => {
+        const w = window as unknown as { __both: number; __stop?: boolean }
+        w.__both = 0
+        w.__stop = false
+        const look = () => {
+          if (
+            document.querySelector('[data-slot="assistant-window"]') &&
+            document.querySelector('[data-slot="tooltip-content"]')
+          )
+            w.__both++
+          if (!w.__stop) requestAnimationFrame(look)
+        }
+        look()
+      })
+      await page.mouse.down()
+      await page.mouse.up()
+      const panel = page.getByRole('region', { name: 'Ask' })
+      await expect.poll(async () => (await panel.boundingBox())?.width).toBe(400)
+      await page.keyboard.press('Escape')
+      await expect(page.locator('[data-slot="assistant-window"]')).toHaveCount(0)
+      await expect(button).toBeFocused()
+      // The pointer still rests on the button; a small move on it changes nothing.
+      await page.mouse.move(x + 3, y + 3, { steps: 3 })
+      await page.waitForTimeout(900)
+      await expect(label).toHaveCount(0)
+      const both = await page.evaluate(() => {
+        const w = window as unknown as { __both: number; __stop?: boolean }
+        w.__stop = true
+        return w.__both
+      })
+      expect(both, 'frames with the label and the window').toBe(0)
+    }
+    await comeBack()
+    await expect(label).toBeVisible()
+    // In steps, as a hand does: the label waits to see where the pointer goes.
+    await page.mouse.move(x - 200, y - 100, { steps: 8 })
+    await expect(label).toHaveCount(0)
+    await page.keyboard.press('Shift+Tab')
+    await page.keyboard.press('Tab')
+    await expect(button).toBeFocused()
+    await expect(label).toBeVisible()
+  }
+)
 
 test('nothing of it is asked for before it is opened', { tag: ['@shell'] }, async ({ page }) => {
   const asked: string[] = []
