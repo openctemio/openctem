@@ -1,0 +1,290 @@
+package handler
+
+// my_work: what waits for the person the application acts for, in one answer
+// (docs/specs/mcp-connected-work.md, "What is waiting for me").
+//
+// The counts are the Inbox's (internal/app/inbox): each one is the total of
+// the list its queue opens, for this caller. Every part asks for the
+// permission and module of its own route; a part the caller may not read is
+// named in not_included, so it never reads as empty.
+
+import (
+	"context"
+	"encoding/json"
+	"time"
+
+	"github.com/openctemio/openctem/server/internal/app/finding"
+	inboxapp "github.com/openctemio/openctem/server/internal/app/inbox"
+	remediationapp "github.com/openctemio/openctem/server/internal/app/remediation"
+	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
+	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
+	"github.com/openctemio/openctem/server/pkg/domain/permission"
+	remediationdom "github.com/openctemio/openctem/server/pkg/domain/remediation"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+	"github.com/openctemio/openctem/server/pkg/pagination"
+)
+
+type mcpInboxReader interface {
+	Summary(ctx context.Context, c inboxapp.Caller) (*inboxapp.Summary, error)
+}
+
+const (
+	// myWorkRows bounds each short list of my_work; the counts give the rest.
+	myWorkRows = 5
+	// myWorkRequestScan is how many of the person's newest requests are read
+	// to find the pending ones and those decided since.
+	myWorkRequestScan = 50
+	// myWorkSinceDefault is how far back decided requests are shown when the
+	// call names no time; myWorkSinceMax is the furthest a call may name.
+	myWorkSinceDefault = 7 * 24 * time.Hour
+	myWorkSinceMax     = 90 * 24 * time.Hour
+)
+
+const mcpMyWorkDescription = "What is waiting for the user, in one answer: counts (findings related to them, due within three days, decisions " +
+	"to make, their own requests, accepted risks that end soon, remediation tasks), the first findings by deadline, their " +
+	"requests that are open or were decided since the given time, requests they may decide, their tasks, and their active " +
+	"pentest campaigns with the next action. Each row has a link. Send the cursor of the last answer as since to see " +
+	"what was decided in between. not_included names parts this connection may not read. page and limit apply to campaigns." + mcpUntrustedHint
+
+const mcpMyWorkSchema = `{"type":"object","properties":{` +
+	`"since":{"type":"string","description":"RFC 3339 time, e.g. the cursor of the last answer: requests decided since then (default 7 days, at most 90)"},` +
+	mcpPagingSchema + `}}`
+
+func myWorkTool(h *MCPHandler) mcpTool {
+	return mcpTool{
+		Name:        "my_work",
+		Description: mcpMyWorkDescription,
+		InputSchema: json.RawMessage(mcpMyWorkSchema),
+		// Whoever may read findings or campaigns has work here; each part
+		// checks its own permission and module.
+		RequiredPerm: string(permission.FindingsRead),
+		OrPerm:       string(permission.PentestCampaignsRead),
+		call:         h.toolMyWork,
+	}
+}
+
+type myWorkArgs struct {
+	pageArgs
+	Since string `json:"since"`
+}
+
+func (a myWorkArgs) since(now time.Time) (time.Time, error) {
+	if a.Since == "" {
+		return now.Add(-myWorkSinceDefault), nil
+	}
+	t, err := time.Parse(time.RFC3339, a.Since)
+	if err != nil {
+		return t, toolInputError{"since must be an RFC 3339 time, e.g. 2026-01-31T08:00:00Z"}
+	}
+	if oldest := now.Add(-myWorkSinceMax); t.Before(oldest) {
+		t = oldest
+	}
+	return t, nil
+}
+
+type myRequestDTO struct {
+	findingRequestDTO
+	FindingID    string `json:"finding_id"`
+	DisplayTitle string `json:"display_title"`
+	Severity     string `json:"severity"`
+	ConsoleURL   string `json:"console_url,omitempty"`
+}
+
+// argCursor is the time the next call sends as since.
+const argCursor = "cursor"
+
+// myWorkAnswer collects the parts of one answer.
+type myWorkAnswer struct {
+	meta, data  map[string]any
+	notIncluded []string
+}
+
+func (h *MCPHandler) toolMyWork(ctx context.Context, tenantID string, raw json.RawMessage) (any, error) {
+	var a myWorkArgs
+	if err := parseToolArgs(raw, &a); err != nil {
+		return nil, err
+	}
+	page, err := a.pagination()
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now().UTC()
+	since, err := a.since(now)
+	if err != nil {
+		return nil, err
+	}
+	user, err := requireActingUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := &myWorkAnswer{meta: map[string]any{argCursor: now.Format(time.RFC3339)}, data: map[string]any{}}
+	if err := h.workFindings(ctx, tenantID, user, since, out); err != nil {
+		return nil, err
+	}
+	if err := h.workTasks(ctx, tenantID, out); err != nil {
+		return nil, err
+	}
+	if err := h.workCampaigns(ctx, tenantID, user, page, out); err != nil {
+		return nil, err
+	}
+	if len(out.notIncluded) > 0 {
+		out.meta["not_included"] = out.notIncluded
+		out.meta["not_included_note"] = "This connection may not read these, or the organization has them off. It does not mean there is nothing."
+	}
+	return untrustedResult(out.data, out.meta), nil
+}
+
+// workFindings adds the Inbox counts, the first findings by deadline and the
+// person's requests.
+func (h *MCPHandler) workFindings(ctx context.Context, tenantID, user string, since time.Time, out *myWorkAnswer) error {
+	if !middleware.HasPermission(ctx, string(permission.FindingsRead)) {
+		out.notIncluded = append(out.notIncluded, "findings", "requests")
+		return nil
+	}
+	if h.work.Inbox != nil {
+		sum, err := h.work.Inbox.Summary(ctx, inboxapp.Caller{TenantID: tenantID, UserID: user, IsAdmin: callerIsAdmin(ctx),
+			APIKey: middleware.ReadsOnOwnScope(ctx), Has: func(p string) bool { return middleware.HasPermission(ctx, p) }})
+		if err != nil {
+			return err
+		}
+		q := sum.Queues
+		out.meta["waiting"] = InboxQueuesResponse{Assigned: q.Assigned, Team: q.Team, DueSoon: q.DueSoon, Review: q.Review,
+			Requested: q.Requested, Expiring: q.Expiring, Tasks: q.Tasks, ReadyToClose: q.ReadyToClose}
+		out.meta["waiting_total"] = sum.Total
+		if u := h.consoleURL("/my-work", tenantID); u != "" {
+			out.meta["console_url"] = u
+		}
+	}
+	list, err := h.listFindings(ctx, tenantID, findingListArgs{Assignee: "me", State: vulnerability.FindingLensOpen, Sort: "sla_deadline", Limit: myWorkRows})
+	if err != nil {
+		return err
+	}
+	if d, ok := list["untrusted_data"].(map[string]any); ok {
+		out.data["findings"] = d["findings"]
+	}
+	out.meta["findings_total"] = list["total"]
+	if note, ok := list["scope_notice"]; ok {
+		out.meta["scope_notice"] = note
+	}
+	return h.workRequests(ctx, tenantID, user, since, out)
+}
+
+func (h *MCPHandler) workRequests(ctx context.Context, tenantID, user string, since time.Time, out *myWorkAnswer) error {
+	if h.work.Approvals == nil {
+		return nil
+	}
+	canApprove := middleware.HasPermission(ctx, string(permission.FindingsApprove))
+	queue := func(q vulnerability.ApprovalQueue, status string, n int) ([]*vulnerability.Approval, error) {
+		p, err := h.work.Approvals.ListApprovalQueue(ctx, finding.ApprovalQueueInput{TenantID: tenantID, CallerID: user,
+			Queue: string(q), Status: status, Page: 1, PerPage: n, CanApprove: canApprove})
+		return p.Data, err
+	}
+	mine, err := queue(vulnerability.ApprovalQueueRequested, "", myWorkRequestScan)
+	if err != nil {
+		return err
+	}
+	var open, decided []*vulnerability.Approval
+	for _, ap := range mine {
+		switch at := decidedAt(ap); {
+		case ap.Status == vulnerability.ApprovalStatusPending:
+			open = append(open, ap)
+		case at != nil && !at.Before(since):
+			decided = append(decided, ap)
+		}
+	}
+	lists := map[string][]*vulnerability.Approval{"requests_open": open, "requests_decided": decided}
+	if canApprove {
+		if lists["to_decide"], err = queue(vulnerability.ApprovalQueueReview, string(vulnerability.ApprovalStatusPending), myWorkRows); err != nil {
+			return err
+		}
+	}
+	for name, list := range lists {
+		rows, err := h.requestRows(ctx, tenantID, user, list)
+		if err != nil {
+			return err
+		}
+		out.data[name] = rows
+	}
+	return nil
+}
+
+func decidedAt(a *vulnerability.Approval) *time.Time {
+	if a.ApprovedAt != nil {
+		return a.ApprovedAt
+	}
+	return a.RejectedAt
+}
+
+// requestRows are the first requests with the finding each is about, read as
+// the caller. One whose finding they may not read, or that is kept away from
+// AI applications, is left out.
+func (h *MCPHandler) requestRows(ctx context.Context, tenantID, user string, list []*vulnerability.Approval) ([]myRequestDTO, error) {
+	rows := make([]myRequestDTO, 0, min(len(list), myWorkRows))
+	names := map[string]string{}
+	for _, ap := range list {
+		if len(rows) == myWorkRows {
+			break
+		}
+		id := ap.FindingID.String()
+		f, err := h.findings.GetFindingWithScope(ctx, tenantID, id, user, callerIsAdmin(ctx))
+		if err == nil {
+			err = h.checkFindingAI(ctx, tenantID, f)
+		}
+		if err != nil {
+			if classifyMCPError(err).Code == mcpErrNotFound {
+				continue
+			}
+			return nil, err
+		}
+		rows = append(rows, myRequestDTO{findingRequestDTO: toFindingRequest(ap, user), FindingID: id,
+			DisplayTitle: vulnerability.FindingDisplayTitle(f, h.findingAssetName(ctx, tenantID, f, names)),
+			Severity:     string(f.Severity()), ConsoleURL: h.findingURL(ctx, tenantID, id)})
+	}
+	return rows, nil
+}
+
+func (h *MCPHandler) workTasks(ctx context.Context, tenantID string, out *myWorkAnswer) error {
+	if h.tasksRefusal(ctx, tenantID) != nil {
+		out.notIncluded = append(out.notIncluded, "tasks")
+		return nil
+	}
+	if h.work.Tasks == nil {
+		return nil
+	}
+	tid, err := shared.IDFromString(tenantID)
+	if err != nil {
+		return toolInputError{msgInvalidTenant}
+	}
+	res, err := h.listTasks(ctx, tid, remediationapp.ListTasksInput{Mine: true,
+		Filter: remediationdom.TaskFilter{States: remediationdom.OpenTaskStates()}}, pagination.Pagination{Page: 1, PerPage: myWorkRows})
+	if err != nil {
+		return err
+	}
+	rows := make([]mcpTaskDTO, 0, len(res.Data))
+	for _, t := range res.Data {
+		rows = append(rows, h.toTaskDTO(t, tenantID))
+	}
+	out.data["tasks"] = rows
+	out.meta["tasks_total"] = res.Total
+	return nil
+}
+
+// workCampaigns adds the active campaigns where the person has something to
+// do. total, page and has_more are theirs.
+func (h *MCPHandler) workCampaigns(ctx context.Context, tenantID, user string, page pagination.Pagination, out *myWorkAnswer) error {
+	if h.pentest == nil || !middleware.HasPermission(ctx, string(permission.PentestCampaignsRead)) ||
+		!h.moduleEnabled(ctx, tenantID, moduledom.ModulePentest, false) {
+		out.notIncluded = append(out.notIncluded, "campaigns")
+		return nil
+	}
+	items, meta, err := h.campaignsWithWork(ctx, tenantID, user, page)
+	if err != nil {
+		return err
+	}
+	out.data["campaigns"] = items
+	for k, v := range meta {
+		out.meta[k] = v
+	}
+	return nil
+}

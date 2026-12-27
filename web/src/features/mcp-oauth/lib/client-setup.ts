@@ -1,0 +1,134 @@
+/**
+ * The commands and settings that connect an AI application to this instance
+ * and add the skills to it. The same steps stand in the README of the skills; a test
+ * keeps the two equal. Never a key or a token in a command.
+ */
+
+export const APPLICATION_IDS = [
+  'claude-code',
+  'claude-app',
+  'codex',
+  'cursor',
+  'vscode',
+  'copilot-cli',
+  'gemini',
+  'opencode',
+  'kiro',
+  'goose',
+  'other',
+  'own',
+] as const
+
+export type ApplicationId = (typeof APPLICATION_IDS)[number]
+
+/** Names of the applications (proper names, never translated). */
+export const APPLICATION_NAMES: Record<Exclude<ApplicationId, 'other' | 'own'>, string> = {
+  'claude-code': 'Claude Code',
+  'claude-app': 'Claude (web, desktop)',
+  codex: 'Codex',
+  cursor: 'Cursor',
+  vscode: 'VS Code',
+  'copilot-cli': 'Copilot CLI',
+  gemini: 'Gemini CLI',
+  opencode: 'OpenCode',
+  kiro: 'Kiro',
+  goose: 'goose',
+}
+
+/** The version whose commands we ran. Missing: read in its documentation only. */
+export const TRIED_VERSIONS: Partial<Record<ApplicationId, string>> = {
+  'claude-code': '2.1.358',
+  codex: '0.180.0',
+  'copilot-cli': '1.0.129',
+  gemini: '0.74.1',
+  opencode: '1.19.6',
+}
+
+/** The skills of the package (its manifest.json). */
+export const SKILL_NAMES = ['openctem-check-cve', 'openctem-my-work-today'] as const
+
+export interface SetupCode {
+  /** Adds the server and signs in. */
+  connect?: string
+  /** Settings to put into a file, where there is no command. */
+  config?: string
+  /** Adds the skills, run in the unpacked folder. */
+  skills?: string
+  update?: string
+  removeSkills?: string
+  removeConnection?: string
+}
+
+const COPY_SKILLS = ['mkdir -p ~/.agents/skills', 'cp -R skills/. ~/.agents/skills/'].join('\n')
+
+/** The code of every application for the MCP endpoint at url. */
+export function buildSetup(url: string): Record<ApplicationId, SetupCode> {
+  const lines = (...l: string[]) => l.join('\n')
+  const json = (v: unknown) => JSON.stringify(v, null, 2)
+  return {
+    'claude-code': {
+      connect: lines(
+        `claude mcp add --transport http --scope user openctem ${url}`,
+        'claude mcp login openctem'
+      ),
+      skills: lines('claude plugin marketplace add ./', 'claude plugin install openctem@openctem'),
+      update: 'claude plugin update openctem@openctem',
+      removeSkills: lines(
+        'claude plugin uninstall openctem@openctem',
+        'claude plugin marketplace remove openctem'
+      ),
+      removeConnection: lines(
+        'claude mcp logout openctem',
+        'claude mcp remove --scope user openctem'
+      ),
+    },
+    'claude-app': {},
+    codex: {
+      connect: `codex mcp add openctem --url ${url}`,
+      skills: lines('codex plugin marketplace add ./', 'codex plugin add openctem@openctem'),
+      update: 'codex plugin add openctem@openctem',
+      removeSkills: lines(
+        'codex plugin remove openctem@openctem',
+        'codex plugin marketplace remove openctem'
+      ),
+      removeConnection: 'codex mcp remove openctem',
+    },
+    cursor: {
+      config: json({ mcpServers: { openctem: { url } } }),
+      skills: COPY_SKILLS,
+    },
+    vscode: {
+      config: json({ mcpServers: { openctem: { type: 'http', url, tools: ['*'] } } }),
+      update: '/plugin update openctem',
+      removeSkills: '/plugin uninstall openctem',
+    },
+    'copilot-cli': {
+      connect: `copilot mcp add --transport http openctem ${url}`,
+      skills: lines(
+        'copilot plugin marketplace add ./',
+        'copilot plugin install openctem@openctem'
+      ),
+      removeSkills: lines(
+        'copilot plugin uninstall openctem@openctem',
+        'copilot plugin marketplace remove openctem'
+      ),
+      removeConnection: 'copilot mcp remove openctem',
+    },
+    gemini: {
+      connect: `gemini mcp add --transport http --scope user openctem ${url}`,
+      skills: 'gemini extensions install .',
+      update: 'gemini extensions update openctem',
+      removeSkills: 'gemini extensions uninstall openctem',
+      removeConnection: 'gemini mcp remove --scope user openctem',
+    },
+    opencode: {
+      connect: lines(`opencode mcp add openctem --url ${url}`, 'opencode mcp auth openctem'),
+      skills: COPY_SKILLS,
+      removeConnection: 'opencode mcp logout openctem',
+    },
+    kiro: { connect: `kiro-cli mcp add --name openctem --url ${url}` },
+    goose: { skills: COPY_SKILLS },
+    other: { skills: COPY_SKILLS },
+    own: {},
+  }
+}

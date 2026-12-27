@@ -225,7 +225,7 @@ describe('ListToolbar slots', () => {
     expect(tokens()).toHaveAttribute('inert')
     // No 28rem cap and no held width: the field grows into the room, up to
     // a long text field's width on a wide screen.
-    expect(field().className).toContain('sm:max-w-(--field-max-multiline)')
+    expect(field().className).toContain('sm:max-w-(--line-max)')
     expect(field().className).not.toContain('sm:max-w-md')
     expect(field().style.width).toBe('')
     // The end group keeps its place at the row's end.

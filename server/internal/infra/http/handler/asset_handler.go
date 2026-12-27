@@ -52,6 +52,7 @@ type AssetHandler struct {
 	logger             *logger.Logger
 	programFlags       ProgramAssetFlagReader
 	liveness           AssetLivenessReader
+	lastScans          AssetLastScanReader
 	triageGate         AssetTriageGate
 	unclassifiedPolicy AssetUnclassifiedPolicy
 	monitoringReader   AssetMonitoringReader
@@ -363,6 +364,10 @@ type AssetResponse struct {
 	// is still there (alive, unreachable, unresolvable, gone), absent when
 	// no active check has looked at it.
 	Liveness *liveness.View `json:"liveness,omitempty"`
+	// LastScan is when a scan last reached the asset (at null: never yet).
+	// Absent when it is not known. risk_score 0 means "nothing found" only
+	// with a date here.
+	LastScan *AssetLastScan `json:"last_scan,omitempty"`
 	// SystemTags are derived by the platform from program links (bug-bounty, source:…, platform:…, program:…:…,
 	// program-unattested); no request can change them.
 	SystemTags []string `json:"system_tags,omitempty"`
@@ -1247,6 +1252,7 @@ func (h *AssetHandler) serveList(w http.ResponseWriter, r *http.Request, lq asse
 	}
 	h.addProgramFlags(r, tenantID, ptrs)
 	h.addLiveness(r, tenantID, ptrs)
+	h.addLastScans(r, tenantID, ptrs)
 	h.addTriage(r, tenantID, ptrs, result.Data)
 	h.addMonitoringStates(r, tenantID, ptrs)
 	h.addTechnologies(r, tenantID, listTechnologiesPerAsset, ptrs)
@@ -1410,6 +1416,7 @@ func (h *AssetHandler) Get(w http.ResponseWriter, r *http.Request) {
 	resp := toAssetResponse(a)
 	h.addProgramFlags(r, tenantID, []*AssetResponse{&resp})
 	h.addLiveness(r, tenantID, []*AssetResponse{&resp})
+	h.addLastScans(r, tenantID, []*AssetResponse{&resp})
 	h.addTechnologies(r, tenantID, getTechnologiesPerAsset, []*AssetResponse{&resp})
 	h.addPendingRiskRequest(r, tenantID, &resp)
 
@@ -1924,6 +1931,7 @@ func (h *AssetHandler) GetWithRepository(w http.ResponseWriter, r *http.Request)
 		AssetResponse: toAssetResponse(a),
 		Repository:    toKnownRepositoryResponse(ext, facts[a.ID()]),
 	}
+	h.addLastScans(r, tenantID, []*AssetResponse{&response.AssetResponse})
 	h.addTechnologies(r, tenantID, getTechnologiesPerAsset, []*AssetResponse{&response.AssetResponse})
 
 	w.Header().Set("Content-Type", "application/json")

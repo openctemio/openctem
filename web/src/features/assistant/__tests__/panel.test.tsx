@@ -115,7 +115,10 @@ describe('assistant panel', () => {
       url.endsWith('/conversations') ? { id: ID } : undefined
     )
   })
-  afterEach(() => vi.clearAllMocks())
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.clearAllMocks()
+  })
 
   it('has no button while an administrator chose to leave it off', async () => {
     show({ enabled: false, reason: 'assistant_off', can_configure: true })
@@ -466,7 +469,6 @@ describe('assistant panel', () => {
     expect(within(panel).getByRole('link', { name: 'Change the limit' }).getAttribute('href')).toBe(
       '/settings/ai?tab=assistant'
     )
-    vi.useRealTimers()
   })
 
   it('closes the question box while the budget is used up, and keeps the conversation', async () => {
@@ -534,6 +536,8 @@ describe('assistant panel', () => {
     ['a day and a half', 1.5],
     ['late by two days and a half', -2.5],
   ])('tells the time left as the findings list does: %s', async (_name, days) => {
+    // Both read the clock: a millisecond apart, 36 hours left can become 35.
+    vi.setSystemTime(new Date(2026, 11, 22, 14, 50))
     const due = new Date(Date.now() + days * 86_400_000).toISOString()
     const answer = await showAnswer({ citations: [{ ...finding(1), row: true, due }] })
     const list = render(<SlaDueChip status="on_track" deadline={due} />).container

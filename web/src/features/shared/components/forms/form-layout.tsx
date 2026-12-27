@@ -1,9 +1,9 @@
 'use client'
 
 /**
- * The layout every form shares: one column at a reading width, the label
- * above its field, help under it, and the error under the field it belongs
- * to. A field is required unless it is marked optional.
+ * The layout every form shares: one column as wide as the page, card or
+ * dialog it stands in, the label above its field, help under it, and the
+ * error under the field it belongs to. A field is required unless it is marked optional.
  *
  *   <FormStack>
  *     <FormField label="Name" error={errors.name}>
@@ -26,22 +26,13 @@ import { cloneElement, isValidElement, useId, type ReactElement, type ReactNode 
 import { AlertCircle, AlertTriangle } from 'lucide-react'
 import { useTranslation } from '@/context/i18n-provider'
 import { cn } from '@/lib/utils'
+import { FIELD_CONTROL, FIELD_LAYOUT } from './field-layout'
 
-/** The reading width of a page form (a dialog is already that narrow). */
-const FORM_COLUMN_CLASS = 'max-w-180'
-
-export function FormStack({
-  className,
-  page = false,
-  ...props
-}: React.ComponentProps<'div'> & {
-  /** A form on a page: capped at the reading width. */
-  page?: boolean
-}) {
+export function FormStack({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
       data-slot="form-stack"
-      className={cn('flex min-w-0 flex-col gap-4', page && FORM_COLUMN_CLASS, className)}
+      className={cn('flex min-w-0 flex-col gap-4', className)}
       {...props}
     />
   )
@@ -240,18 +231,25 @@ export function FormField({
     <div
       data-slot="form-field"
       data-testid={testId}
-      className={cn('flex min-w-0 flex-col gap-1.5', className)}
+      className={cn('@container/field min-w-0', className)}
     >
-      <label htmlFor={id} className={LABEL_CLASS}>
-        {label}
-        {labelExtras}
-      </label>
-      {typeof children === 'function'
-        ? children(control)
-        : isValidElement(children)
-          ? cloneElement(children as ReactElement<Partial<FormFieldControlProps>>, merged(children))
-          : children}
-      {notes}
+      <div className={FIELD_LAYOUT}>
+        <label htmlFor={id} className={LABEL_CLASS}>
+          {label}
+          {labelExtras}
+        </label>
+        <div className={FIELD_CONTROL}>
+          {typeof children === 'function'
+            ? children(control)
+            : isValidElement(children)
+              ? cloneElement(
+                  children as ReactElement<Partial<FormFieldControlProps>>,
+                  merged(children)
+                )
+              : children}
+        </div>
+        {notes}
+      </div>
     </div>
   )
 }
