@@ -20,6 +20,10 @@ BEGIN
     IF p_tenant IS NULL OR p_asset IS NULL THEN
         RAISE EXCEPTION 'dash_recompute_asset: tenant and asset are required';
     END IF;
+    -- One recount of an asset at a time. The statement below must take its
+    -- snapshot after the lock is granted, which holds under READ COMMITTED: a
+    -- REPEATABLE READ transaction could keep an older one and skip a row that
+    -- another recount has just changed.
     PERFORM pg_advisory_xact_lock(hashtextextended('dash_facts:' || p_tenant::text || ':' || p_asset::text, 0));
 
     -- One statement: the asset's published findings (no draft/in_review, no
