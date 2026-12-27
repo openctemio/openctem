@@ -9,6 +9,7 @@
 import useSWR, { type SWRConfiguration } from 'swr'
 import useSWRMutation from 'swr/mutation'
 import { get, post, del } from '@/lib/api/client'
+import { fetchRegisterPages, type AllPages } from '@/lib/api/fetch-all-pages'
 import { handleApiError } from '@/lib/api/error-handler'
 import type { ControlStatus, Priority } from '../types/compliance.types'
 
@@ -135,12 +136,11 @@ export function useFramework(id: string) {
   )
 }
 
-export function useFrameworkControls(frameworkId: string, page = 1, perPage = 100) {
-  return useSWR<PaginatedResponse<ComplianceControlApi>>(
-    frameworkId
-      ? `/api/v1/compliance/frameworks/${frameworkId}/controls?page=${page}&per_page=${perPage}`
-      : null,
-    get,
+/** Every control of a framework, read page by page. */
+export function useFrameworkControls(frameworkId: string) {
+  return useSWR<AllPages<ComplianceControlApi>>(
+    frameworkId ? `/api/v1/compliance/frameworks/${frameworkId}/controls?per_page=100` : null,
+    (url: string) => fetchRegisterPages<ComplianceControlApi>(url),
     defaultConfig
   )
 }
@@ -149,12 +149,18 @@ export function useFrameworkControls(frameworkId: string, page = 1, perPage = 10
 // ASSESSMENT HOOKS
 // ============================================
 
-export function useAssessments(frameworkId: string, page = 1, perPage = 100) {
-  return useSWR<PaginatedResponse<ComplianceAssessmentApi>>(
-    frameworkId
-      ? `/api/v1/compliance/assessments?framework_id=${frameworkId}&page=${page}&per_page=${perPage}`
-      : null,
-    get,
+export function assessmentsKey(frameworkId: string): string {
+  return `/api/v1/compliance/assessments?framework_id=${frameworkId}&per_page=100`
+}
+
+/**
+ * Every assessment of a framework's controls, read page by page and without a
+ * cap: a control whose assessment is left out would read "Not implemented".
+ */
+export function useAssessments(frameworkId: string) {
+  return useSWR<AllPages<ComplianceAssessmentApi>>(
+    frameworkId ? assessmentsKey(frameworkId) : null,
+    (url: string) => fetchRegisterPages<ComplianceAssessmentApi>(url, Infinity),
     defaultConfig
   )
 }

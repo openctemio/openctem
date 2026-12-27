@@ -210,7 +210,7 @@ func (r *ThreatActorRepository) List(ctx context.Context, filter threatactor.Fil
 	}
 
 	query := "SELECT " + taSelectCols + " FROM threat_actors " + where +
-		" ORDER BY created_at DESC" +
+		" ORDER BY created_at DESC, id DESC" +
 		fmt.Sprintf(" LIMIT %d OFFSET %d", page.PerPage, (page.Page-1)*page.PerPage)
 
 	rows, err := r.db.QueryContext(ctx, query, args...)
