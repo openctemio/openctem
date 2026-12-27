@@ -16,6 +16,7 @@ import { useTranslation } from '@/context/i18n-provider'
 import { AnswerBody } from '@/features/ai-checks/components/answer-panel'
 import { answerWords } from '@/features/ai-checks/lib/question-words'
 import { useTriageResult } from '@/features/ai-triage/api'
+import { AnswerMadeWith } from '@/features/ai-triage/components/answer-made-with'
 import { AnswerNotes } from '@/features/ai-triage/components/answer-notes'
 import { AnswerStands } from '@/features/ai-triage/components/answer-stands'
 import { FailedTriageNotice } from '@/features/ai-triage/components/failed-triage-notice'
@@ -123,7 +124,7 @@ export function FindingAIAnswer({ findingId, severity }: { findingId: string; se
             )}
             {answer && <AnswerNotes result={answer} />}
             {answer && latest && (
-              <AnswerStands findingId={findingId} answerId={answer.id} result={latest} />
+              <AnswerStands findingId={findingId} answer={answer} result={latest} />
             )}
             {answer && (
               <DetailDisclosure summary={t('findings.overviewTab.aiWhy', 'See why')}>
@@ -133,6 +134,7 @@ export function FindingAIAnswer({ findingId, severity }: { findingId: string; se
                 </div>
               </DetailDisclosure>
             )}
+            <AnswerMadeWith settings={answer?.settings} />
           </div>
         </DetailSection>
       )}

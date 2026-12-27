@@ -2730,16 +2730,14 @@ func findingTrace(fingerprint, commit string, df *ctis.DataFlow) (vulnerability.
 	return vulnerability.NewFindingTrace(fingerprint, commit, []vulnerability.DataFlow{mapCTISDataFlowToDomain(df)})
 }
 
-// traceCommit is the commit a finding's trace was reported for: the
-// finding's own location commit, else the report's branch commit.
+// traceCommit is the commit a finding's trace was reported for: the one of the
+// report's branch, which is also where the finding was last seen, else the one of
+// the finding's own location.
 func traceCommit(report *ctis.Report, f *ctis.Finding) string {
-	if sha := commitSHA(f.Location); sha != "" {
-		return sha
-	}
-	if report != nil && report.Metadata.Branch != nil {
+	if report != nil && report.Metadata.Branch != nil && report.Metadata.Branch.CommitSHA != "" {
 		return report.Metadata.Branch.CommitSHA
 	}
-	return ""
+	return commitSHA(f.Location)
 }
 
 // isValidFingerprint checks if a fingerprint is a valid hash-like string.
