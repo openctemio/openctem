@@ -1,13 +1,16 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"maps"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/openctemio/openctem/server/internal/infra/http/handler"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
@@ -84,9 +87,16 @@ func withConfirmation(args map[string]any, id string) map[string]any {
 }
 
 // countedChecks stands in for the checks of a fix.
-type countedChecks struct{ ids []shared.ID }
+type countedChecks struct {
+	ids []shared.ID
+	// on runs with the context of each check.
+	on func(ctx context.Context)
+}
 
-func (c *countedChecks) ValidateFinding(_ context.Context, _, finding shared.ID) (shared.ID, error) {
+func (c *countedChecks) ValidateFinding(ctx context.Context, _, finding shared.ID) (shared.ID, error) {
+	if c.on != nil {
+		c.on(ctx)
+	}
 	c.ids = append(c.ids, finding)
 	return shared.NewID(), nil
 }
@@ -453,6 +463,52 @@ func TestMCP_AFixTheRulesRefuseIsNotAsked(t *testing.T) {
 	out = r.confirmed(p, "report_fix", map[string]any{"finding_ids": []string{id}, "note": "upgraded the library to 2.4.1"})
 	if !strings.Contains(out, `"reported":1`) || r.statusOf(id) != "fix_applied" {
 		t.Errorf("a note long enough: %.600s", out)
+	}
+}
+
+// Once the change is stored, all that follows it happens, also when the
+// application hangs up in the middle.
+func TestMCP_WhatFollowsAFixDoesNotEndWithTheCall(t *testing.T) {
+	r := newMCPRequestRig(t)
+	p := r.person(r.tenantA, r.slugA, "fixer", workScopes...)
+	ids := []string{r.inProgress(r.assetIn, p.id.String()), r.inProgress(r.assetIn, p.id.String()), r.inProgress(r.assetIn, p.id.String())}
+	checks := r.follows()
+	args := map[string]any{"finding_ids": ids, "note": "patched"}
+	id := confirmationID(r.act(p, "report_fix", args))
+	if code, body := r.decide(p, id, "approve"); code >= 300 {
+		t.Fatalf("confirm: %d %s", code, body)
+	}
+	call, hangUp := context.WithCancel(t.Context())
+	defer hangUp()
+	var live atomic.Int32
+	checks.on = func(ctx context.Context) {
+		hangUp()
+		time.Sleep(300 * time.Millisecond) // for the server to notice
+		if ctx.Err() == nil {
+			live.Add(1)
+		}
+	}
+	body, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+		"params": map[string]any{"name": "report_fix", "arguments": withConfirmation(args, id)}})
+	req, err := http.NewRequestWithContext(call, http.MethodPost, r.srv.URL+"/api/v1/mcp", bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+p.app)
+	req.Header.Set("Content-Type", "application/json")
+	if res, err := r.srv.Client().Do(req); err == nil {
+		_ = res.Body.Close()
+		t.Fatal("the call ended before the application hung up")
+	}
+	told := ""
+	for range 50 {
+		if told = r.one(`SELECT COALESCE(max((message_params->>'fixed')::int), 0)::text FROM notifications WHERE audience_id = $1 AND message_code = 'mcp.acted'`, p.id.String()); told == "3" {
+			break
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	if told != "3" || live.Load() != 3 {
+		t.Errorf("the person was told of %s, and %d checks could start, want 3 and 3", told, live.Load())
 	}
 }
 

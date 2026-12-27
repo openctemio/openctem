@@ -40,7 +40,8 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
 - **R8b.** The set is fixed when the application asks. If a finding has another status or severity since, is no longer the
   person's, is no longer allowed by the rules, or something more would follow, then confirming is refused and the page says what changed. The same is checked
   once more when the application carries it out.
-- **R8c.** After the confirmation it is the same act as in the console, in the person's name, once.
+- **R8c.** After the confirmation it is the same act as in the console, in the person's name, once. What follows a stored change goes on when the
+  application ends the call.
 - **R9.** It never closes a finding. The finding stays open as "fix applied" until a check or a person confirms the fix.
 - **R10.** `withdraw_request` withdraws a pending request. One filed by this same application runs at once. One the person filed
   in the console, or through another application, asks first.
@@ -141,6 +142,7 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
 | 3b | `TestMCP_AFixIsConfirmedOnlyAsShown` |
 | 3c | `TestMCP_AFixTheRulesRefuseIsNotAsked` |
 | 3d | `TestMCP_ThePageNamesTheTicketsOfEachProvider` |
+| R8c | `TestMCP_WhatFollowsAFixDoesNotEndWithTheCall` |
 | R16 | `TestAIUseCasesSayWhatFollows` |
 | 4, 5, 8 | `TestMCP_TheOrganizationDecidesWhenAIAsks` |
 | 8a | `TestMCP_ACommentForTheClientIsNeverSilent`, `TestAddFindingComment_PentestVisibility` |

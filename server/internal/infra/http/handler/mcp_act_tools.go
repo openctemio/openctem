@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"time"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/app/finding"
@@ -159,6 +160,8 @@ func (h *MCPHandler) toolWithdrawRequest(ctx context.Context, tenantID string, r
 		return nil, err
 	}
 	if h.audit != nil {
+		ctx, cancel := afterAct(ctx)
+		defer cancel()
 		auditapp.RecordOrWarn(ctx, h.logger, h.audit, auditapp.AuditContext{TenantID: tenantID, ActorID: actingUser(ctx), ActorEmail: auditActorEmail(ctx)},
 			withApprovalMetadata(auditapp.NewSuccessEvent(auditdom.ActionFindingApprovalCanceled, auditdom.ResourceTypeFindingApproval, req.ID.String()).
 				WithMessage(fmt.Sprintf("The requester canceled the %s request through an AI application", done.RequestedStatus)), done))
@@ -166,6 +169,12 @@ func (h *MCPHandler) toolWithdrawRequest(ctx context.Context, tenantID string, r
 	h.tellPerson(ctx, 0, 1)
 	out["status"] = "withdrawn"
 	return out, nil
+}
+
+// afterAct is the context of what follows a stored change: an application
+// that hangs up does not stop it.
+func afterAct(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 }
 
 const (
@@ -178,6 +187,8 @@ const (
 // it does in quick succession. The change is saved already, so a notice that
 // cannot be stored is logged, not an error.
 func (h *MCPHandler) tellPerson(ctx context.Context, fixed, withdrawn int) {
+	ctx, cancel := afterAct(ctx)
+	defer cancel()
 	p := middleware.GetMCPPrincipal(ctx)
 	if p == nil {
 		return
