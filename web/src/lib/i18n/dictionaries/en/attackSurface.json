@@ -348,7 +348,7 @@
   "attackSurface.exposures.assetCount": "{count, plural, one {# asset} other {# assets}}",
   "attackSurface.exposures.byType": "By type",
   "attackSurface.exposures.changeSeverity": "Change severity",
-  "attackSurface.exposures.changeSeverityOf": "Change severity of {title}",
+  "attackSurface.exposures.changeSeverityOf": "{severity}, change severity of {title}",
   "attackSurface.exposures.chip.asset": "One asset",
   "attackSurface.exposures.chip.primary": "Primary assets only",
   "attackSurface.exposures.chip.remove": "Remove filter {filter}",
