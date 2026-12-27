@@ -662,6 +662,41 @@ describe('LoginForm email-first sign-in', () => {
     expect(discoverSignInAction).toHaveBeenCalledWith('jane@acme.com')
   })
 
+  it.each(['during the wait', 'after the refusal'])(
+    'offers it as well when the look-up answers %s, and sends the password once',
+    async (when) => {
+      let found: (r: { next: string; org: string }) => void = () => {}
+      let answer: (r: unknown) => void = () => {}
+      discoverSignInAction.mockReturnValue(new Promise((resolve) => (found = resolve)))
+      loginAction.mockReset()
+      loginAction.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+      const user = userEvent.setup()
+      render(<LoginForm />)
+      await user.type(screen.getByLabelText('Email'), 'jane@acme.com')
+      const password = screen.getByLabelText('Password')
+      await user.type(password, 'Correct-Horse-9{Enter}')
+      await waitFor(() => expect(loginAction).toHaveBeenCalledTimes(1))
+      await waitFor(() => expect(discoverSignInAction).toHaveBeenCalledTimes(1))
+
+      const sso = { name: /sign in with acme okta/i }
+      if (when === 'during the wait') {
+        found({ next: 'sso', org: 'acme' })
+        expect(await screen.findByRole('button', sso)).toBeDisabled()
+      }
+      answer({ success: false, code: 'INVALID_CREDENTIALS', error: 'x' })
+      await screen.findByTestId('login-notice')
+      await user.keyboard('Next')
+      if (when === 'after the refusal') found({ next: 'sso', org: 'acme' })
+
+      expect(await screen.findByRole('button', sso)).toBeEnabled()
+      // What the person typed meanwhile stays, and so does the cursor.
+      expect(password).toHaveValue('Next')
+      expect(password).toHaveFocus()
+      expect(loginAction).toHaveBeenCalledTimes(1)
+      loginAction.mockReset()
+    }
+  )
+
   it('shows no SSO for an unclaimed domain', async () => {
     const user = userEvent.setup()
     render(<LoginForm />)
