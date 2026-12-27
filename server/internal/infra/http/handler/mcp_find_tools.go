@@ -163,7 +163,7 @@ func (h *MCPHandler) toolFindTools(ctx context.Context, tenantID string, raw jso
 	found := rankTools(can, a.Job)
 	out := make([]map[string]any, 0, maxToolsFound)
 	for _, t := range found[:min(len(found), maxToolsFound)] {
-		e := map[string]any{"name": t.Name, "description": t.Description, "input_schema": t.InputSchema, "run_with": t.Name}
+		e := map[string]any{fieldName: t.Name, fieldDescription: t.Description, "input_schema": t.InputSchema, "run_with": t.Name}
 		if !t.inList() {
 			e["run_with"] = toolReadWith
 			if t.changes() {
@@ -172,7 +172,7 @@ func (h *MCPHandler) toolFindTools(ctx context.Context, tenantID string, raw jso
 		}
 		out = append(out, e)
 	}
-	res := map[string]any{"tools": out}
+	res := map[string]any{fieldTools: out}
 	if len(out) == 0 {
 		// Not "it does not exist": it may be a right the person lacks.
 		res[answerNext] = "No tool of this connection fits. Try other words once. Otherwise tell the user that this connection cannot do it, " +
@@ -265,13 +265,8 @@ func rankTools(tools []*mcpTool, job string) []*mcpTool {
 }
 
 // fillers carry no job. Vietnamese ones are written without marks.
-var fillers = map[string]bool{
-	"a": true, "an": true, "the": true, "to": true, "of": true, "in": true, "on": true, "for": true, "and": true, "or": true, "is": true,
-	"are": true, "i": true, "me": true, "my": true, "it": true, "this": true, "that": true, "with": true, "please": true, "can": true, "you": true,
-	"do": true, "did": true, "be": true, "from": true, "what": true, "which": true, "how": true, "we": true, "our": true, "was": true,
-	"cho": true, "toi": true, "cua": true, "la": true, "cac": true, "mot": true, "nay": true, "nao": true, "co": true, "va": true, "nhung": true,
-	"di": true, "giup": true, "voi": true, "gi": true, "o": true, "dang": true, "duoc": true, "hay": true, "khong": true, "minh": true,
-}
+var fillers = strings.Fields(`a an the to of in on for and or is are i me my it this that with please can you do did be from what which how we our was cho toi cua la cac mot nay nao
+	co va nhung di giup voi gi o dang duoc hay khong minh`)
 
 // words are the words of s, lower case, without marks and without the
 // plural s of English.
@@ -286,7 +281,7 @@ func words(s string) []string {
 		if len(w) > 4 && strings.HasSuffix(w, "s") && !strings.HasSuffix(w, "ss") {
 			w = strings.TrimSuffix(w, "s")
 		}
-		if !fillers[w] {
+		if !slices.Contains(fillers, w) {
 			out = append(out, w)
 		}
 	}
