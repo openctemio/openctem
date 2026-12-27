@@ -1465,6 +1465,7 @@ mcp_oauth_clients.metadata_expires_at
 mcp_oauth_clients.metadata_fetched_at
 mcp_oauth_clients.tenant_id
 mcp_oauth_grants.approved_at
+mcp_oauth_grants.ask_first
 mcp_oauth_grants.dpop_jkt
 mcp_oauth_grants.finding_details
 mcp_oauth_grants.last_used_at

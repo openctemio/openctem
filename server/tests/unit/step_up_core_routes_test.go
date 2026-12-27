@@ -135,6 +135,7 @@ var stepUpMovedToSensitive = []string{
 	"POST /api/v1/oauth/requests/{id}/approve",
 	"POST /api/v1/oauth/requests/{id}/allow-publisher",
 	"PUT /api/v1/mcp-access/settings/",
+	"DELETE /api/v1/mcp-access/my-connections/{id}/ask-first",
 	"POST /api/v1/mcp-access/clients/",
 	"DELETE /api/v1/mcp-access/clients/{id}",
 	"POST /api/v1/mcp-access/requests/{id}/approve",

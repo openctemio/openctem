@@ -20,6 +20,10 @@ func (m *memMCPSettings) GetMCPSettings(context.Context, string) (*tenant.MCPSet
 	return &c, nil
 }
 
+func (m *memMCPSettings) UpdateAIActs(context.Context, string, string, map[string]string, auditapp.AuditContext) (*tenant.MCPSettings, error) {
+	return &tenant.MCPSettings{}, nil
+}
+
 func (m *memMCPSettings) UpdateMCPSettings(_ context.Context, _ string, s tenant.MCPSettings, _ auditapp.AuditContext) (*tenant.MCPSettings, error) {
 	m.s = s
 	return &s, nil

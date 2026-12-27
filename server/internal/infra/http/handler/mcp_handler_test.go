@@ -191,6 +191,7 @@ func TestMCP_Initialize(t *testing.T) {
 
 func TestMCP_ToolsListSchemasAreValid(t *testing.T) {
 	h := newTestMCP(&fakeFindingReader{})
+	h.ListEveryTool()
 	_, resp := doRPC(t, h, "tenant-a", `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
 	if resp.Error != nil {
 		t.Fatalf("tools/list errored: %+v", resp.Error)
@@ -299,6 +300,7 @@ func TestMCP_UnknownToolIsError(t *testing.T) {
 // narrow key never even sees a tool it could not call.
 func TestMCP_ToolsListFilteredByScope(t *testing.T) {
 	h := newTestMCP(&fakeFindingReader{})
+	h.ListEveryTool()
 	// Key carries only findings:read.
 	_, resp := doRPCScoped(t, h, "tenant-a", "user-1", []string{"findings:read"},
 		`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)

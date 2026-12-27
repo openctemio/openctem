@@ -1,0 +1,168 @@
+import { SEVERITY_LEVELS } from '@/lib/severity'
+
+/**
+ * The one description of a change that waits for a person, as the server
+ * worked it out (mcp_change_view.go). The confirmation page and the chat show
+ * it with the same card (change-card.tsx).
+ */
+export interface ChangeView {
+  act: string
+  kind: string
+  count: number
+  ids?: string[]
+  by_severity?: Record<string, number>
+  examples?: ChangeRecord[]
+  fields?: ChangeField[]
+  asks?: number
+  left_out?: ChangeCount[]
+  lost?: ChangeCount[]
+  follows?: string[]
+  undo: 'yes' | 'days' | 'no'
+  undo_days?: number
+  sends_to?: { name: string; outside?: boolean }[]
+  sign_in_again?: boolean
+  instead?: string
+  filter?: string
+  text?: string
+}
+
+export interface ChangeRecord {
+  id: string
+  name: string
+  severity?: string
+  fields?: ChangeField[]
+}
+
+export interface ChangeField {
+  name: string
+  type: string
+  old?: ChangeValue[]
+  /** Records with another value than the ones in old. */
+  old_more?: number
+  new: ChangeValue
+  editable?: boolean
+  choices?: ChangeValue[]
+}
+
+export interface ChangeValue {
+  value?: string
+  label?: string
+  empty?: boolean
+  /** A value that is a list: tags, targets, recipients. */
+  values?: string[]
+  count?: number
+}
+
+export interface ChangeCount {
+  what: string
+  count: number
+}
+
+export const CHANGE_CODE = 'mcp.change'
+
+export const CHANGE_SEVERITIES: readonly string[] = [...SEVERITY_LEVELS, 'none']
+
+type Check = (v: unknown) => boolean
+
+const text: Check = (v) => typeof v === 'string'
+const flag: Check = (v) => typeof v === 'boolean'
+const amount: Check = (v) => typeof v === 'number' && Number.isInteger(v) && v >= 0
+const list =
+  (of: Check): Check =>
+  (v) =>
+    Array.isArray(v) && v.every(of)
+/** An object with exactly these keys at most: an unknown one is not shown, so it is refused. */
+const shape =
+  (required: Record<string, Check>, optional: Record<string, Check> = {}): Check =>
+  (v) => {
+    if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
+    const o = v as Record<string, unknown>
+    return (
+      Object.entries(required).every(([k, is]) => is(o[k])) &&
+      Object.entries(o).every(([k, x]) => k in required || (k in optional && optional[k](x)))
+    )
+  }
+
+const value = shape({}, { value: text, label: text, empty: flag, values: list(text), count: amount })
+const field = shape(
+  { name: text, type: text, new: value },
+  { old: list(value), old_more: amount, editable: flag, choices: list(value) }
+)
+const counted = shape({ what: text, count: amount })
+const severity: Check = (v) => CHANGE_SEVERITIES.includes(v as string)
+const bySeverity: Check = (v) =>
+  typeof v === 'object' &&
+  v !== null &&
+  Object.entries(v).every(([s, n]) => severity(s) && amount(n))
+
+const view = shape(
+  { act: text, kind: text, count: amount, undo: (v) => v === 'yes' || v === 'days' || v === 'no' },
+  {
+    ids: list(text),
+    by_severity: bySeverity,
+    examples: list(shape({ id: text, name: text }, { severity, fields: list(field) })),
+    fields: list(field),
+    asks: amount,
+    left_out: list(counted),
+    lost: list(counted),
+    follows: list(text),
+    undo_days: amount,
+    sends_to: list(shape({ name: text }, { outside: flag })),
+    sign_in_again: flag,
+    instead: text,
+    filter: text,
+    text,
+  }
+)
+
+/** The limits and closed lists of the server; one file of examples tests both. */
+const MAX_RECORDS = 200
+const MAX_EXAMPLES = 10
+const KINDS =
+  'finding task asset scan ticket request retest report schedule file plan answer check agent_run record'.split(
+    ' '
+  )
+const TYPES = 'text person group status severity date tags reason choice number'.split(' ')
+
+const MISSING = '\u0000'
+
+/**
+ * The change of a stored message, or null when a value is missing, unknown,
+ * has no words here or does not add up. Then the card cannot show the change
+ * in full, and the page offers no Confirm.
+ */
+export function parseChange(
+  item: { summary_code?: string; summary_params?: Record<string, unknown> },
+  t: (key: string, fallback?: string) => string
+): ChangeView | null {
+  const params = item.summary_params ?? {}
+  if (item.summary_code !== CHANGE_CODE || Object.keys(params).some((k) => k !== 'view'))
+    return null
+  if (!view(params.view)) return null
+  const v = params.view as ChangeView
+  const knows = (key: string) => t(`mcp.change.${key}`, MISSING) !== MISSING
+  const fields = [...(v.fields ?? []), ...(v.examples ?? []).flatMap((e) => e.fields ?? [])]
+  const examples = v.examples?.length ?? 0
+  const severities = Object.values(v.by_severity ?? {})
+  if (
+    v.count < 1 ||
+    v.count > MAX_RECORDS ||
+    examples > Math.min(v.count, MAX_EXAMPLES) ||
+    !KINDS.includes(v.kind) ||
+    (v.asks ?? 0) > v.count ||
+    (v.ids && v.ids.length !== v.count) ||
+    (severities.length > 0 && severities.reduce((a, b) => a + b, 0) !== v.count) ||
+    (v.undo === 'days' && !v.undo_days) ||
+    // Every record can be read: here, or with "See all".
+    (examples < v.count && !(v.kind === 'finding' && v.ids)) ||
+    // Values that differ from record to record are all on the card.
+    (examples < v.count && v.examples?.some((e) => e.fields?.length)) ||
+    !knows(`act.${v.act}`) ||
+    (v.instead !== undefined && !knows(`act.${v.instead}`)) ||
+    !fields.every((f) => TYPES.includes(f.type) && knows(`field.${f.name}`)) ||
+    ![...(v.left_out ?? []), ...(v.lost ?? [])].every((c) => knows(`counted.${c.what}`)) ||
+    !(v.follows ?? []).every((f) => knows(`follows.${f}`))
+  )
+    return null
+  return v
+}

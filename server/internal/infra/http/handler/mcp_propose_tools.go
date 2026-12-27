@@ -11,6 +11,7 @@ import (
 
 	appcompliance "github.com/openctemio/openctem/server/internal/app/compliance"
 	"github.com/openctemio/openctem/server/internal/app/finding"
+	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
@@ -71,12 +72,14 @@ func (h *MCPHandler) buildProposalTools() []mcpTool {
 			`"status":{"type":"string","enum":["false_positive","accepted"],"description":"the proposed status"},` +
 			`"closure_reason":{"type":"string","description":"why: for false_positive one of component_not_present, vulnerable_code_not_present, vulnerable_code_not_in_execute_path, vulnerable_code_cannot_be_controlled_by_adversary, inline_mitigations_already_exist, detection_error, test_or_example_code; for accepted one of risk_accepted, compensating_control, wont_fix, no_fix_available"},` +
 			`"justification":{"type":"string","description":"the evidence and reasoning the approver reads (plain text, at most 2000 characters)"},` +
-			`"expires_at":{"type":"string","format":"date-time","description":"accepted only: when the accepted risk ends (RFC 3339); the organization's policy caps it"}},` +
+			`"expires_at":{"type":"string","format":"date-time","description":"accepted only: when the accepted risk ends (RFC 3339); the organization's policy caps it"},` + mcpConfirmationArg + `},` +
 			`"required":["finding_id","status","closure_reason","justification"]}`),
 		// Either permission, as the REST request route.
 		RequiredPerm: string(permission.FindingsWrite),
 		OrPerm:       string(permission.FindingsRequest),
+		ActPerm:      string(permission.FindingsRequest),
 		Propose:      true,
+		prepare:      h.prepareProposeFindingStatus,
 		call:         h.toolProposeFindingStatus,
 	}}
 }
@@ -122,18 +125,10 @@ func parseProposeStatusArgs(raw json.RawMessage) (proposeStatusArgs, error) {
 	return a, nil
 }
 
-func (h *MCPHandler) toolProposeFindingStatus(ctx context.Context, tenantID string, raw json.RawMessage) (any, error) {
-	p := middleware.GetMCPPrincipal(ctx)
-	if p == nil { // the dispatcher refuses this first
-		return nil, fmt.Errorf("%w: this tool needs a connection a person approved", shared.ErrForbidden)
-	}
-	a, err := parseProposeStatusArgs(raw)
-	if err != nil {
-		return nil, err
-	}
-	// The finding must be one the user can see (data scope, pentest
-	// membership) and not kept away from AI applications.
-	f, err := h.findings.GetFindingWithScope(ctx, tenantID, a.FindingID, actingUser(ctx), false)
+// proposalFinding reads the finding a request is for: one the user can see
+// (data scope, pentest membership) and that is not kept from AI applications.
+func (h *MCPHandler) proposalFinding(ctx context.Context, tenantID, findingID string) (*vulnerability.Finding, error) {
+	f, err := h.findings.GetFindingWithScope(ctx, tenantID, findingID, actingUser(ctx), false)
 	if err != nil {
 		return nil, err
 	}
@@ -143,6 +138,46 @@ func (h *MCPHandler) toolProposeFindingStatus(ctx context.Context, tenantID stri
 	if f.Source() == vulnerability.FindingSourcePentest {
 		return nil, toolInputError{"pentest findings are reviewed in their campaign; this tool proposes statuses of other findings"}
 	}
+	return f, nil
+}
+
+// prepareProposeFindingStatus describes the request, for an organization that
+// wants every change confirmed.
+func (h *MCPHandler) prepareProposeFindingStatus(ctx context.Context, tenantID string, raw json.RawMessage) (string, *mcpoauthapp.SummaryMessage, error) {
+	a, err := parseProposeStatusArgs(raw)
+	if err != nil {
+		return "", nil, err
+	}
+	f, err := h.proposalFinding(ctx, tenantID, a.FindingID)
+	if err != nil {
+		return "", nil, err
+	}
+	if a.Status == string(vulnerability.FindingStatusFalsePositive) && f.Status() == vulnerability.FindingStatusFalsePositive {
+		return "", nil, vulnerability.ErrAlreadyFalsePositive // nothing to ask the person for
+	}
+	title := safetext.SingleLine(f.Title(), safetext.MaxTitleRunes)
+	content := a.Justification + "\n\nReason: " + a.ClosureReason
+	if a.ExpiresAt != nil {
+		content += "\nUntil: " + safetext.SingleLine(*a.ExpiresAt, safetext.MaxInlineRunes)
+	}
+	return fmt.Sprintf("Request that the finding %q (%s severity) is marked as %s:\n\n%s", title, f.Severity(), a.Status, content),
+		&mcpoauthapp.SummaryMessage{Code: "mcp.propose_finding_status." + a.Status, Params: map[string]any{
+			summaryParamFinding: title, summaryParamSeverity: f.Severity().String(), summaryParamContent: content,
+		}}, nil
+}
+
+func (h *MCPHandler) toolProposeFindingStatus(ctx context.Context, tenantID string, raw json.RawMessage) (any, error) {
+	p := middleware.GetMCPPrincipal(ctx)
+	if p == nil { // the dispatcher refuses this first
+		return nil, fmt.Errorf("%w: this tool needs a connection a person approved", shared.ErrForbidden)
+	}
+	a, err := parseProposeStatusArgs(raw)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := h.proposalFinding(ctx, tenantID, a.FindingID); err != nil {
+		return nil, err
+	}
 	approval, err := h.approvals.RequestApproval(ctx, finding.RequestApprovalInput{
 		TenantID: tenantID, FindingID: a.FindingID, RequestedStatus: a.Status,
 		Justification: a.Justification, RequestedBy: actingUser(ctx), ExpiresAt: a.ExpiresAt,
@@ -150,6 +185,10 @@ func (h *MCPHandler) toolProposeFindingStatus(ctx context.Context, tenantID stri
 		RequestedVia:  proposalClientName(p.ClientName, p.ClientID),
 		Source:        string(vulnerability.SourceMCP),
 	})
+	if errors.Is(err, vulnerability.ErrAlreadyFalsePositive) {
+		return map[string]any{argStatus: "already_so", aiCheckFindingID: a.FindingID, "finding_status": a.Status,
+			answerNext: "The finding already is a false positive. No request was made."}, nil
+	}
 	if err != nil {
 		// Typed by classifyMCPError: a pending request is a conflict, a
 		// refused move an invalid argument with the reason.
@@ -237,11 +276,12 @@ func (h *MCPHandler) buildPentestDraftTool() mcpTool {
 			`"owasp_category":{"type":"string"},` +
 			`"business_impact":{"type":"string"},"technical_impact":{"type":"string"},` +
 			`"remediation_guidance":{"type":"string"},` +
-			`"reference_urls":{"type":"array","items":{"type":"string"}}},` +
+			`"reference_urls":{"type":"array","items":{"type":"string"}},` + mcpConfirmationArg + `},` +
 			`"required":["campaign_id","title","severity","description"]}`),
 		RequiredPerm: string(permission.PentestFindingsWrite),
 		Module:       moduledom.ModulePentest,
 		Propose:      true,
+		prepare:      h.prepareDraftPentestFinding,
 		call:         h.toolDraftPentestFinding,
 	}
 }
@@ -352,6 +392,27 @@ func parseDraftPentestArgs(raw json.RawMessage) (draftPentestArgs, error) { //no
 		}
 	}
 	return a, nil
+}
+
+// prepareDraftPentestFinding describes the draft whole, as the fields that
+// will be saved. One too long for the page is refused by the confirmation.
+func (h *MCPHandler) prepareDraftPentestFinding(ctx context.Context, tenantID string, raw json.RawMessage) (string, *mcpoauthapp.SummaryMessage, error) {
+	a, err := parseDraftPentestArgs(raw)
+	if err != nil {
+		return "", nil, err
+	}
+	if _, _, err := h.campaignReader(ctx, tenantID, a.CampaignID); err != nil {
+		return "", nil, err
+	}
+	a.Severity = safetext.SingleLine(a.Severity, safetext.MaxInlineRunes)
+	fields, err := json.MarshalIndent(a, "", "  ")
+	if err != nil {
+		return "", nil, toolInputError{msgMalformedArgs}
+	}
+	return fmt.Sprintf("Save the pentest finding %q (%s severity) as a draft:\n\n%s", a.Title, a.Severity, fields),
+		&mcpoauthapp.SummaryMessage{Code: "mcp.draft_pentest_finding", Params: map[string]any{
+			summaryParamFinding: a.Title, summaryParamSeverity: a.Severity, summaryParamContent: string(fields),
+		}}, nil
 }
 
 func (h *MCPHandler) toolDraftPentestFinding(ctx context.Context, tenantID string, raw json.RawMessage) (any, error) {

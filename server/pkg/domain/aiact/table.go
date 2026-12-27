@@ -1,0 +1,285 @@
+package aiact
+
+import "slices"
+
+// permissionsOf puts every permission of the product in exactly one group. A
+// new permission needs a line here (TestEveryPermissionHasOneGroup).
+var permissionsOf = map[Group][]string{ //nolint:gochecknoglobals // fixed table
+	GroupReadFindings: {
+		"ai_knowledge:read",
+		"ai_triage:read",
+		"dashboard:read",
+		"findings:exposures:read",
+		"findings:read",
+		"findings:remediation:read",
+		"findings:vulnerabilities:read",
+		"reports:read",
+		"threat_intel:read",
+	},
+	GroupReadAssets: {
+		"assets:components:read",
+		"assets:groups:read",
+		"assets:read",
+		"attack_surface:paths:read",
+		"attack_surface:programs:read",
+		"attack_surface:scope:read",
+		"ctem:attacker_profiles:read",
+		"ctem:business_services:read",
+		"ctem:compensating_controls:read",
+		"ctem:cycles:read",
+		"ctem:priority_rules:read",
+		"ctem:verification_checklists:read",
+	},
+	GroupReadScans: {
+		"scans:ci:read",
+		"scans:read",
+		"sensors:read",
+		"validation:read",
+	},
+	GroupReadCompliance: {
+		"compliance:assessments:read",
+		"compliance:frameworks:read",
+		"compliance:mappings:read",
+	},
+	GroupReadPentest: {
+		"pentest:campaigns:read",
+		"pentest:findings:read",
+		"pentest:retests:read",
+		"pentest:templates:read",
+	},
+	GroupComment: {
+		"findings:comment",
+	},
+	GroupFix: {
+		"findings:fix_apply",
+	},
+	GroupRequest: {
+		"findings:request",
+		"findings:write",
+	},
+	GroupAssign: {
+		"findings:assign",
+	},
+	GroupStatus: {
+		"findings:severity",
+		"findings:status",
+		"findings:triage",
+	},
+	GroupTasks: {
+		"findings:remediation:write",
+		"ai_triage:trigger",
+	},
+	GroupPentestResult: {
+		"pentest:campaigns:write",
+		"pentest:reports:write",
+		"pentest:retests:write",
+		"pentest:templates:write",
+	},
+	GroupPentestDraft: {
+		"pentest:findings:write",
+	},
+	GroupAssets: {
+		"assets:components:write",
+		"assets:import",
+		"assets:write",
+		"attack_surface:programs:write",
+		"compliance:assessments:write",
+		"compliance:mappings:write",
+		"ctem:attacker_profiles:write",
+		"ctem:business_services:write",
+		"ctem:compensating_controls:write",
+		"ctem:cycles:write",
+		"ctem:verification_checklists:write",
+		"findings:exposures:triage",
+		"findings:exposures:write",
+		"findings:retest_checks:write",
+		"reports:write",
+		"threat_intel:write",
+		"validation:write",
+	},
+	GroupScans: {
+		"scans:execute",
+		"scans:write",
+	},
+	GroupBulk: {
+		"findings:bulk_update",
+	},
+	GroupExport: {
+		"assets:export",
+		"findings:export",
+		"reports:manage",
+	},
+	GroupDelete: {
+		"assets:delete",
+		"assets:groups:delete",
+		"findings:delete",
+		"findings:exposures:delete",
+		"pentest:campaigns:delete",
+		"pentest:findings:delete",
+		"scans:delete",
+	},
+	GroupDecide: {
+		"attack_surface:scope:approve",
+		"attack_surface:scope:exclusions:approve",
+		"automations:publish",
+		"content:publish",
+		"findings:approve",
+		"findings:suppressions:approve",
+		"findings:verify",
+		"scans:approve",
+		"scans:ci:override",
+		"scans:sources:approve",
+		"scans:windows:override",
+		"sensors:approve",
+	},
+	GroupSecrets: {
+		"findings:credentials:read",
+		"findings:credentials:reveal",
+		"findings:credentials:write",
+		"findings:evidence:reveal",
+	},
+	GroupAdmin: {
+		"dashboards:org:view",
+		"findings:views:share",
+		"ai_knowledge:manage",
+		"assets:groups:write",
+		"attack_surface:scope:delete",
+		"attack_surface:scope:write",
+		"audit:read",
+		"automations:read",
+		"automations:write",
+		"content:install",
+		"content:read",
+		"ctem:priority_rules:write",
+		"dashboards:org:manage",
+		"findings:lifecycles:write",
+		"findings:sources:retire",
+		"findings:suppressions:delete",
+		"findings:suppressions:read",
+		"findings:suppressions:write",
+		"integrations:api_keys:delete",
+		"integrations:api_keys:read",
+		"integrations:api_keys:write",
+		"integrations:manage",
+		"integrations:notifications:delete",
+		"integrations:notifications:read",
+		"integrations:notifications:write",
+		"integrations:read",
+		"integrations:scm:delete",
+		"integrations:scm:read",
+		"integrations:scm:write",
+		"pentest:checklists:manage",
+		"scans:ci:policy",
+		"scans:ci:runs:read",
+		"scans:ci:write",
+		"scans:content:read",
+		"scans:content:write",
+		"scans:profiles:delete",
+		"scans:profiles:read",
+		"scans:profiles:write",
+		"scans:secret_store:delete",
+		"scans:secret_store:read",
+		"scans:secret_store:write",
+		"scans:sources:delete",
+		"scans:sources:read",
+		"scans:sources:write",
+		"scans:templates:delete",
+		"scans:templates:read",
+		"scans:templates:write",
+		"scans:tenant_tools:read",
+		"scans:tenant_tools:write",
+		"scans:tools:delete",
+		"scans:tools:read",
+		"scans:tools:write",
+		"scans:windows:manage",
+		"scans:workflows:delete",
+		"scans:workflows:read",
+		"scans:workflows:write",
+		"sensors:commands:read",
+		"sensors:commands:write",
+		"sensors:delete",
+		"sensors:egress:delete",
+		"sensors:egress:read",
+		"sensors:egress:write",
+		"sensors:grant:narrow",
+		"sensors:grant:widen",
+		"sensors:pair",
+		"sensors:revoke",
+		"sensors:write",
+		"sensors:zones:delete",
+		"sensors:zones:read",
+		"sensors:zones:write",
+		"service_accounts:manage",
+		"settings:read",
+		"settings:sla:delete",
+		"settings:sla:read",
+		"settings:sla:write",
+		"settings:write",
+		"team:assignment_rules:delete",
+		"team:assignment_rules:read",
+		"team:assignment_rules:write",
+		"team:delete",
+		"team:groups:assets",
+		"team:groups:delete",
+		"team:groups:members",
+		"team:groups:read",
+		"team:groups:write",
+		"team:members:invite",
+		"team:members:read",
+		"team:members:write",
+		"team:read",
+		"team:roles:assign",
+		"team:roles:delete",
+		"team:roles:read",
+		"team:roles:write",
+		"team:update",
+	},
+}
+
+// carriedFor are permissions of a group that is never an AI's, which a
+// connection still carries because one narrower act needs them. The act is
+// decided as its own group; a tool that names the permission itself stays
+// WayNever.
+//
+//   - findings:verify asks for a retest. Accepting a fix stays a person's.
+//   - attack_surface:scope:write files a request to add or leave out a target.
+//   - findings:credentials:read reads names and counts, never a value.
+var carriedFor = map[string]Group{ //nolint:gochecknoglobals // fixed table
+	"findings:verify":            GroupScans,
+	"attack_surface:scope:write": GroupAssets,
+	"findings:credentials:read":  GroupReadFindings,
+}
+
+// MayCarry reports whether an AI application's connection may hold perm at
+// all. It grants nothing: the person must hold it, and Decide speaks for each
+// act.
+func MayCarry(perm string) bool {
+	g, ok := GroupOf(perm)
+	if !ok {
+		return false
+	}
+	_, narrow := carriedFor[perm]
+	return narrow || rules[g].floor != WayNever
+}
+
+// Reads reports whether perm only reads.
+func Reads(perm string) bool {
+	g, ok := GroupOf(perm)
+	if n, narrow := carriedFor[perm]; narrow {
+		g = n
+	}
+	return ok && rules[g].reads
+}
+
+// Carried lists what a connection may hold, in a fixed order: the reading
+// permissions, or the ones that change something.
+func Carried(reads bool) []string {
+	out := []string{}
+	for p := range groupOf {
+		if MayCarry(p) && Reads(p) == reads {
+			out = append(out, p)
+		}
+	}
+	slices.Sort(out)
+	return out
+}

@@ -50,6 +50,7 @@ type MCPWorkReaders struct {
 
 type mcpApprovalReader interface {
 	ListFindingApprovals(ctx context.Context, tenantID, findingID string) ([]*vulnerability.Approval, error)
+	GetApprovalWithScope(ctx context.Context, tenantID, approvalID, actingUserID string, isAdmin bool) (*vulnerability.Approval, *vulnerability.Finding, error)
 	ListApprovalQueue(ctx context.Context, in finding.ApprovalQueueInput) (vulnerability.ApprovalPage, error)
 }
 
@@ -59,10 +60,7 @@ type mcpRetestReader interface {
 
 type mcpTicketReader interface {
 	FindingLinks(ctx context.Context, tenantID, findingID shared.ID) ([]*ticketlink.Link, error)
-}
-
-type mcpTaskReader interface {
-	ListTasks(ctx context.Context, in remediationapp.ListTasksInput, page pagination.Pagination) (pagination.Result[*remediationdom.Task], error)
+	TaskLinks(ctx context.Context, tenantID, taskID shared.ID) ([]*ticketlink.Link, error)
 }
 
 // SetWorkReaders enables the parts of get_finding and the queues of my_work.
@@ -385,11 +383,7 @@ func (h *MCPHandler) findingPart(ctx context.Context, tenantID string, f *vulner
 		if err != nil {
 			return nil, err
 		}
-		rows := make([]findingTicketDTO, 0, len(list))
-		for _, l := range list {
-			rows = append(rows, findingTicketDTO{Key: l.ExternalKey, URL: l.URL, Status: l.LastStatus, Role: l.Role, SyncError: l.SyncError != ""})
-		}
-		return partList(rows), nil
+		return partList(ticketRows(list)), nil
 	case findingPartTask:
 		if v := h.tasksRefusal(ctx, tenantID); v != nil {
 			return *v, nil
@@ -441,4 +435,12 @@ func platformPriority(e finding.PriorityExplanation) finding.PriorityExplanation
 	}
 	e.StoredReason = ""
 	return e
+}
+
+func ticketRows(links []*ticketlink.Link) []findingTicketDTO {
+	rows := make([]findingTicketDTO, 0, len(links))
+	for _, l := range links {
+		rows = append(rows, findingTicketDTO{Key: l.ExternalKey, URL: l.URL, Status: l.LastStatus, Role: l.Role, SyncError: l.SyncError != ""})
+	}
+	return rows
 }

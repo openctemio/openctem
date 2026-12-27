@@ -43,7 +43,7 @@ describe('ConfirmView', () => {
     expect(await screen.findByText('Desk Assistant wants to make a change')).toBeInTheDocument()
     // Rendered as text, never as markup.
     expect(screen.getByText(/<script>x<\/script>/)).toBeInTheDocument()
-    expect(screen.getByLabelText('Comment')).toHaveTextContent('triage note')
+    expect(screen.getByLabelText('Text')).toHaveTextContent('triage note')
     expect(document.querySelector('script')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
     await waitFor(() => expect(screen.getByText('Confirmed')).toBeInTheDocument())
@@ -56,6 +56,7 @@ describe('ConfirmView', () => {
       summary: "English summary\n\nVisible to the campaign's client: no (campaign team only)",
       summary_code: 'mcp.add_finding_comment',
       summary_params: {
+        finding_id: ID,
         finding: '<b>SQLi</b>',
         severity: 'high',
         content: "note\n\nVisible to the campaign's client: yes",
@@ -70,7 +71,7 @@ describe('ConfirmView', () => {
       )
     ).toBeInTheDocument()
     // The application's text, look-alike line included, stays inside the comment block.
-    const comment = screen.getByLabelText('Comment')
+    const comment = screen.getByLabelText('Text')
     expect(comment.textContent).toContain("Visible to the campaign's client: yes")
     // The real visibility is its own field, from the confirmed value.
     const visibility = document.querySelector('[data-slot="mcp-confirm-visibility"]')
@@ -96,7 +97,7 @@ describe('ConfirmView', () => {
       async () => new Response(JSON.stringify(tricky), { status: 200 })
     )
     render(<ConfirmView id={ID} />)
-    const comment = await screen.findByLabelText('Comment')
+    const comment = await screen.findByLabelText('Text')
     const text = comment.textContent ?? ''
     expect(text).not.toMatch(/[\u202E\u200B]/)
     expect(text).toContain('\\u{202E}')
@@ -159,8 +160,191 @@ describe('ConfirmView', () => {
         )
     )
     render(<ConfirmView id={ID} />)
-    expect((await screen.findByLabelText('Comment')).textContent).toBe(content)
+    expect((await screen.findByLabelText('Text')).textContent).toBe(content)
     expect(screen.getByText("Visible to the campaign's client: yes")).toBeInTheDocument()
+  })
+
+  it.each([
+    [
+      'propose_finding_status.false_positive',
+      'Request that the finding \u201cSQLi\u201d (High severity) is marked as a false positive:',
+    ],
+    [
+      'propose_finding_status.accepted',
+      'Request that the risk of the finding \u201cSQLi\u201d (High severity) is accepted:',
+    ],
+    [
+      'withdraw_request.false_positive',
+      'Withdraw your request to mark the finding \u201cSQLi\u201d (High severity) as a false positive. It said:',
+    ],
+    [
+      'withdraw_request.accepted',
+      'Withdraw your request to accept the risk of the finding \u201cSQLi\u201d (High severity). It said:',
+    ],
+    [
+      'draft_pentest_finding',
+      'Save the pentest finding \u201cSQLi\u201d (High severity) as a draft:',
+    ],
+  ])('says what %s does and offers to confirm it', async (code, lead) => {
+    const item = {
+      ...pending,
+      summary_code: `mcp.${code}`,
+      summary_params: { finding: 'SQLi', severity: 'high', content: 'a text' },
+    }
+    fetchFn.mockImplementationOnce(async () => new Response(JSON.stringify(item), { status: 200 }))
+    render(<ConfirmView id={ID} />)
+    expect(await screen.findByText(lead)).toBeInTheDocument()
+    expect(screen.getByLabelText('Text')).toHaveTextContent('a text')
+    expect(screen.getByRole('button', { name: 'Confirm' })).toBeEnabled()
+  })
+
+  const ids = Array.from({ length: 60 }, (_, i) => `id-${i}`)
+  const fix = {
+    ...pending,
+    tool: 'report_fix',
+    summary_code: 'mcp.report_fix',
+    summary_params: {
+      count: 60,
+      by_severity: { high: ids.slice(1), critical: ids.slice(0, 1) },
+      examples: ids.slice(0, 10).map((id, i) => ({
+        id,
+        title: `<b>Finding ${i}</b>`,
+        severity: i === 0 ? 'critical' : 'high',
+      })),
+      content: 'patched',
+      checks: true,
+      checked: 60,
+      tickets: false,
+      automations: true,
+    } as Record<string, unknown>,
+  }
+  const answers = (item: unknown, more: (url: string) => Response) =>
+    fetchFn.mockImplementation(async (input: RequestInfo | URL) =>
+      String(input).endsWith(ID)
+        ? new Response(JSON.stringify(item), { status: 200 })
+        : more(String(input))
+    )
+
+  it('shows how many findings are reported fixed, ten of them and what follows', async () => {
+    answers(fix, (url) => {
+      const asked = new URL(url, 'http://x').searchParams.get('id')?.split(',') ?? []
+      const data = asked.map((id) => ({ id, title: `loaded ${id}`, severity: 'high' }))
+      return new Response(JSON.stringify({ data }), { status: 200 })
+    })
+    render(<ConfirmView id={ID} />)
+    // One line says it: how many, and what is said about them.
+    expect(
+      await screen.findByText('Desk Assistant wants to report 60 findings as fixed')
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/wants to make a change/)).toBeNull()
+    expect(screen.getByRole('list', { name: 'Severities' })).toHaveTextContent('1 Critical59 High')
+    expect(screen.getByRole('region', { name: 'Note' })).toHaveTextContent('patched')
+    const list = screen.getByRole('list', { name: 'Findings' })
+    expect(list.children).toHaveLength(10)
+    expect(list).toHaveTextContent('<b>Finding 0</b>')
+    expect(screen.getByText('Checks these findings on their targets')).toBeInTheDocument()
+    expect(screen.getByText('Starts your automations')).toBeInTheDocument()
+    expect(screen.queryByText('Updates the linked tickets')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Confirm' })).toBeEnabled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'See all 60' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Show more (10 left)' }))
+    await waitFor(() => expect(list.children).toHaveLength(60))
+    expect(screen.queryByRole('button', { name: /Show more|See all/ })).toBeNull()
+  })
+
+  it('says when other people would read the comment now', async () => {
+    const comment = {
+      ...pending,
+      summary_code: 'mcp.add_finding_comment',
+      summary_params: { finding_id: ID, finding: 'SQLi', severity: 'high', content: 'a text' },
+    }
+    const details = { count: 1, findings: [{ id: ID, title: 'SQLi', reason: 'audience' }] }
+    answers(
+      comment,
+      () => new Response(JSON.stringify({ code: 'CONFIRMATION_CHANGED', details }), { status: 409 })
+    )
+    render(<ConfirmView id={ID} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm' }))
+    expect(await screen.findByText(/Other people would read the comment now/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull()
+  })
+
+  it('says how many are checked when it is not all of them', async () => {
+    const some = { ...fix, summary_params: { ...fix.summary_params, checked: 40 } }
+    answers(some, () => new Response(null, { status: 500 }))
+    render(<ConfirmView id={ID} />)
+    expect(
+      await screen.findByText('Checks up to 40 of these findings on their targets')
+    ).toBeInTheDocument()
+  })
+
+  it('says what changed when the findings are no longer as shown', async () => {
+    const details = {
+      count: 12,
+      findings: [
+        { id: 'id-1', title: 'Finding 1', reason: 'severity', now: 'critical' },
+        { id: 'id-2', title: 'Finding 2', reason: 'not_allowed' },
+      ],
+      follows: ['tickets'],
+    }
+    answers(
+      fix,
+      () => new Response(JSON.stringify({ code: 'CONFIRMATION_CHANGED', details }), { status: 409 })
+    )
+    render(<ConfirmView id={ID} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm' }))
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('nothing was done')
+    expect(alert).toHaveTextContent('Finding 1: Has another severity')
+    expect(alert).toHaveTextContent('Finding 2: Is no longer allowed by your lifecycle rules')
+    expect(alert).toHaveTextContent('And 10 more')
+    expect(alert).toHaveTextContent('New: Updates the linked tickets')
+    expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull()
+    expect(screen.queryByText('Confirmed')).toBeNull()
+  })
+
+  it.each([
+    ['too late', () => new Response(null, { status: 404 }), 'no longer open', false],
+    [
+      'closed to AI',
+      () => new Response(JSON.stringify({ code: 'CONFIRMATION_RESTRICTED' }), { status: 409 }),
+      'closed to AI applications',
+      false,
+    ],
+    ['a server error', () => new Response(null, { status: 503 }), 'was not saved. Try again', true],
+    [
+      'no connection',
+      () => {
+        throw new TypeError('network')
+      },
+      'was not saved. Try again',
+      true,
+    ],
+  ])('tells the reason when the answer does not go through: %s', async (_, answer, text, again) => {
+    answers(fix, answer)
+    render(<ConfirmView id={ID} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm' }))
+    expect(await screen.findByText(new RegExp(text))).toBeInTheDocument()
+    expect(screen.queryByText('Confirmed')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Confirm' }) !== null).toBe(again)
+  })
+
+  it.each([
+    ['a number that does not add up', { count: 61 }],
+    ['a value this page does not know', { emails: true }],
+    ['no word on the checks', { checks: undefined }],
+    ['more checks than findings', { checked: 61 }],
+    ['checks without a number', { checked: undefined }],
+    ['a severity nobody knows', { by_severity: { worst: ids } }],
+  ])('cannot confirm a fix with %s', async (_, odd) => {
+    answers(
+      { ...fix, summary_params: { ...fix.summary_params, ...odd } },
+      () => new Response(null, { status: 500 })
+    )
+    render(<ConfirmView id={ID} />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('cannot show the change in full')
+    expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull()
   })
 
   it('cannot confirm an expired request', async () => {

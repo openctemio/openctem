@@ -216,7 +216,7 @@ func (h *MCPHandler) handlePromptsGet(w http.ResponseWriter, r *http.Request, re
 	// Enforce the key's scope — same gate as tools. API keys are never admin.
 	if missing := prompt.missingPerm(ctx); missing != "" {
 		h.auditPromptGet(r, tenantID, prompt, rawArgs, auditdom.ResultDenied, true)
-		if h.writeScopeChallenge(w, r, req.ID, missing) {
+		if h.writeScopeChallenge(w, r, req.ID, false, missing) {
 			return
 		}
 		h.writeError(w, req.ID, rpcInvalidParams, promptErrorText(mcpError{Code: mcpErrPermissionDenied,

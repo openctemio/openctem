@@ -38,6 +38,9 @@ const (
 	// its end.
 	ActionMCPDetailsSwitchedOn  Action = "mcp_settings.details_on"
 	ActionMCPDetailsSwitchedOff Action = "mcp_settings.details_off"
+	// ActionMCPAskFirstChanged records a person deciding whether their
+	// application asks before each comment.
+	ActionMCPAskFirstChanged Action = "mcp_grant.ask_first_changed"
 	// ActionMCPSettingsUpdated records a change of the organization's MCP
 	// policy (RFC-062 §8).
 	ActionMCPSettingsUpdated Action = "mcp_settings.updated"
@@ -82,6 +85,7 @@ var _ = registerActions("mcp", map[Action]Severity{
 	ActionMCPProofRefused:     SeverityMedium,
 	ActionMCPFullDataAllowed:  SeverityHigh,
 	ActionMCPFullDataRemoved:  SeverityMedium,
+	ActionMCPAskFirstChanged:  SeverityMedium,
 	ActionMCPSettingsUpdated:  SeverityHigh,
 	ActionMCPDetailsAllowed:   SeverityHigh,
 	ActionMCPDetailsRemoved:   SeverityMedium,

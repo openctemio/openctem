@@ -35,6 +35,12 @@ export const MCP_COMMENT_SCOPE = 'mcp:findings.comment'
 /** The proposal scope: requests the person files through an AI, decided by someone else. */
 export const MCP_PROPOSE_SCOPE = 'mcp:findings.propose'
 
+/** Comments, fixes and requests, without asking each time. */
+export const MCP_WORK_SCOPE = 'mcp:work'
+
+/** Works for the person: whatever they may change. */
+export const MCP_WRITE_SCOPE = 'mcp:write'
+
 /** The pentest draft scope: drafts another campaign member confirms. */
 export const MCP_PENTEST_DRAFT_SCOPE = 'mcp:pentest.draft'
 
@@ -63,10 +69,18 @@ export function useMcpLabels() {
           return t('mcp.scope.pentest.short', 'Pentest')
         case 'mcp:scope.read':
           return t('mcp.scope.scopeCheck.short', 'Scope check')
+        case 'mcp:tasks.read':
+          return t('mcp.scope.tasks.short', 'Tasks')
+        case 'mcp:read':
+          return t('mcp.scope.read.short', 'Read for you')
         case MCP_COMMENT_SCOPE:
           return t('mcp.scope.comment.short', 'Comments')
         case MCP_PROPOSE_SCOPE:
           return t('mcp.scope.propose.short', 'Proposals')
+        case MCP_WORK_SCOPE:
+          return t('mcp.scope.work.short', 'Everyday work')
+        case MCP_WRITE_SCOPE:
+          return t('mcp.scope.write.short', 'Work for you')
         case MCP_PENTEST_DRAFT_SCOPE:
           return t('mcp.scope.pentestDraft.short', 'Pentest drafts')
         default:
@@ -101,6 +115,13 @@ export function useMcpLabels() {
             'mcp.scope.scopeCheck.title',
             'Check whether a target is inside your authorized testing scope, read only'
           )
+        case 'mcp:tasks.read':
+          return t('mcp.scope.tasks.title', 'Read remediation tasks')
+        case 'mcp:read':
+          return t(
+            'mcp.scope.read.title',
+            'Read what you may read yourself, apart from administration and secrets'
+          )
         case MCP_COMMENT_SCOPE:
           return t(
             'mcp.scope.comment.title',
@@ -110,6 +131,16 @@ export function useMcpLabels() {
           return t(
             'mcp.scope.propose.title',
             'Propose false positives and accepted risks, each decided by another person'
+          )
+        case MCP_WORK_SCOPE:
+          return t(
+            'mcp.scope.work.title',
+            'Comment, report fixes, file and withdraw your requests'
+          )
+        case MCP_WRITE_SCOPE:
+          return t(
+            'mcp.scope.write.title',
+            'Work for you: whatever you may change yourself. Deleting, scanning, sending data out and changing many at once always wait for you'
           )
         case MCP_PENTEST_DRAFT_SCOPE:
           return t(

@@ -480,6 +480,7 @@
   "auditLog.action.mcp_action.requested": "Đã yêu cầu thao tác qua MCP",
   "auditLog.action.mcp_client.deleted": "Đã xóa ứng dụng MCP",
   "auditLog.action.mcp_client.registered": "Đã đăng ký ứng dụng MCP",
+  "auditLog.action.mcp_grant.ask_first_changed": "Đã đổi việc ứng dụng MCP hỏi trước khi bình luận",
   "auditLog.action.mcp_grant.authorized": "Đã cấp quyền cho ứng dụng MCP",
   "auditLog.action.mcp_grant.code_reused": "Mã cấp quyền MCP bị dùng lại",
   "auditLog.action.mcp_grant.denied": "Đã từ chối cấp quyền cho ứng dụng MCP",

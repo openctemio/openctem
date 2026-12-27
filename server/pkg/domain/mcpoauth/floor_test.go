@@ -6,8 +6,9 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 )
 
-// No scope, today's or a later one, carries administration, credentials,
-// deletion, reveal or approval.
+// No scope, today's or a later one, carries administration, secrets or
+// approval. What it carries still asks: deleting always waits for the person
+// (aiact).
 func TestScopes_NeverCarryAdministration(t *testing.T) {
 	for _, s := range AllScopes() {
 		for _, p := range catalog[s].perms {
@@ -25,9 +26,9 @@ func TestNeverOverMCP(t *testing.T) {
 	for _, p := range []permission.Permission{
 		permission.SettingsWrite, permission.MembersInvite, permission.RolesAssign, permission.GroupsWrite,
 		permission.ServiceAccountsManage, permission.IntegrationsManage, permission.APIKeysWrite, permission.SensorsPair,
-		permission.ScopeWrite, permission.ScopeApprove, permission.FindingsDelete, permission.FindingsApprove,
+		permission.ScopeApprove, permission.ScopeDelete, permission.FindingsApprove, permission.ScansApprove,
 		permission.CredentialsReveal, permission.EvidenceReveal, permission.SuppressionsWrite, permission.ScanProfilesWrite,
-		permission.SecretStoreRead, permission.PentestFindingsDelete, permission.AuditRead,
+		permission.SecretStoreRead, permission.AuditRead, "a:permission_nobody_placed",
 	} {
 		if !NeverOverMCP(string(p)) {
 			t.Errorf("%s may be carried", p)

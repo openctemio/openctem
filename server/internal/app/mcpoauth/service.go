@@ -985,6 +985,9 @@ type Principal struct {
 	// Details says whether the request may read the details of findings:
 	// DetailsAllowed, or why not.
 	Details DetailsAccess
+	// RunsAtOnce: a write the organization lets run at once does not ask the
+	// user first. False: it asks.
+	RunsAtOnce bool
 	// Flow is how the person signed in when they allowed the connection.
 	Flow mcpoauth.Flow
 }
@@ -1074,6 +1077,7 @@ func (s *Service) AuthenticateAccessToken(ctx context.Context, raw, ip string, d
 		Held:        held,
 		FullData:    fullData,
 		Details:     s.detailsAccess(pol, grant.Client, grant.TenantID, grant.Flow, grant.FindingDetails),
+		RunsAtOnce:  !grant.AsksFirst(),
 		Flow:        grant.Flow,
 	}, nil
 }

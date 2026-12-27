@@ -95,6 +95,7 @@ func checkScope(t *testing.T, h *MCPHandler, perms []string, args string) (scope
 
 func TestCheckScope_ListedOnlyWithScopeRead(t *testing.T) {
 	h := newScopeHandler(t, &scopeFake{})
+	h.ListEveryTool()
 	list := `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`
 	if !toolNames(wtRequest(t, h, true, scopePerms, list))["check_scope"] {
 		t.Fatal("not listed with attack_surface:scope:read")

@@ -1,0 +1,283 @@
+'use client'
+
+import { useId, useState, type ReactNode } from 'react'
+import Link from '@/components/link'
+import { Loader2 } from 'lucide-react'
+
+import { Button } from '@/components/ui/button'
+import { SeverityBadge } from '@/components/ui/severity-badge'
+import { useTranslation } from '@/context/i18n-provider'
+import { FieldError } from '@/features/shared/components/forms/field-error'
+import { formatNumber } from '@/lib/app-locale'
+import { formatAbsoluteTime } from '@/lib/format-metric'
+import { toDisplayBlock, toDisplayText } from '@/lib/untrusted-text'
+
+import { fetchShownFindings } from '../api/confirmations'
+import {
+  CHANGE_SEVERITIES,
+  type ChangeCount,
+  type ChangeField,
+  type ChangeRecord,
+  type ChangeValue,
+  type ChangeView,
+} from '../lib/change-view'
+
+/** Records loaded with one press of "See all" and "Show more". */
+const PAGE = 50
+const NAME_CHARS = 240
+/** The list page of each kind of record, for "Open in the list". */
+const LISTS: Record<string, string> = { finding: '/findings', asset: '/assets', task: '/remediation' }
+
+/**
+ * One change before it is made: what, how many, from which value to which,
+ * what follows, who receives data, and whether it can be undone. Names of
+ * records and what the AI wrote are data and shown as such.
+ */
+export function ChangeCard({ view }: { view: ChangeView }) {
+  const { t } = useTranslation()
+  const follows = view.follows ?? []
+  const list = view.filter && LISTS[view.kind] ? `${LISTS[view.kind]}?${view.filter}` : null
+  return (
+    <div className="space-y-4" data-slot="change-card">
+      <p className="text-sm font-medium">
+        {t(`mcp.change.act.${view.act}`, undefined, { count: view.count })}
+      </p>
+      <Severities by={view.by_severity} />
+      <Fields fields={view.fields} kind={view.kind} />
+      <Records view={view} />
+      {list && (
+        <Button asChild variant="outline" size="sm">
+          <Link href={list} target="_blank">
+            {t('mcp.change.openList', 'Open the list')}
+          </Link>
+        </Button>
+      )}
+      {view.text && (
+        <Section title={t('mcp.change.text', 'Written by the AI')}>
+          <pre
+            className="bg-surface-sunken text-dense max-h-60 overflow-auto rounded-md p-3 break-words whitespace-pre-wrap"
+            translate="no"
+          >
+            {toDisplayBlock(view.text, 60000)}
+          </pre>
+        </Section>
+      )}
+      <Counts title={t('mcp.change.leftOut', 'Left as they are')} counts={view.left_out} />
+      <Counts title={t('mcp.change.lost', 'Lost for good')} counts={view.lost} strong />
+      {view.sends_to && view.sends_to.length > 0 && (
+        <Section title={t('mcp.change.sendsTo', 'Sent to')}>
+          <ul className="space-y-1 text-sm">
+            {view.sends_to.map((r) => (
+              <li key={r.name} className="break-words">
+                <span translate="no">{toDisplayText(r.name, NAME_CHARS)}</span>
+                {r.outside && (
+                  <span className="text-warning ms-2 font-medium">
+                    {t('mcp.change.outside', 'outside your organization')}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+      {(follows.length > 0 || Boolean(view.asks)) && (
+        <Section title={t('mcp.confirm.fix.then', 'After you confirm:')}>
+          <ul className="list-disc space-y-1 ps-5 text-sm">
+            {Boolean(view.asks) && (
+              <li>
+                {t(
+                  'mcp.change.asks',
+                  '{count, plural, one {# goes to another person for a decision} other {# go to another person for a decision}}',
+                  { count: view.asks ?? 0 }
+                )}
+              </li>
+            )}
+            {follows.map((f) => (
+              <li key={f}>{t(`mcp.change.follows.${f}`)}</li>
+            ))}
+          </ul>
+        </Section>
+      )}
+      <p className={view.undo === 'no' ? 'text-sm font-medium' : 'text-muted-foreground text-sm'}>
+        {view.undo === 'days'
+          ? t(
+              'mcp.change.undo.days',
+              '{days, plural, one {You can undo this for # day} other {You can undo this for # days}}',
+              { days: view.undo_days ?? 0 }
+            )
+          : view.undo === 'yes'
+            ? t('mcp.change.undo.yes', 'You can undo this')
+            : t('mcp.change.undo.no', 'This cannot be undone')}
+      </p>
+      {view.sign_in_again && (
+        <p className="text-sm">{t('mcp.change.signIn', 'You sign in again to confirm')}</p>
+      )}
+    </div>
+  )
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  const id = useId()
+  return (
+    <section aria-labelledby={id} className="space-y-1">
+      <h2 id={id} className="text-muted-foreground text-cap">
+        {title}
+      </h2>
+      {children}
+    </section>
+  )
+}
+
+function Severities({ by }: { by?: Record<string, number> }) {
+  const { t } = useTranslation()
+  const shown = CHANGE_SEVERITIES.filter((s) => by?.[s])
+  if (!by || shown.length === 0) return null
+  return (
+    <ul
+      className="flex flex-wrap gap-x-3.5 gap-y-2"
+      aria-label={t('mcp.confirm.fix.severities', 'Severities')}
+    >
+      {shown.map((s) => (
+        <li key={s} className="flex items-center gap-1 text-sm tabular-nums">
+          {formatNumber(by[s])} <SeverityBadge severity={s} />
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** A value by its type; text that came from outside is shown, never applied. */
+function useValueText(kind: string) {
+  const { t, locale } = useTranslation()
+  return (type: string, v: ChangeValue): string => {
+    if (v.empty) return t('mcp.change.nothing', 'Nothing')
+    if (v.values) return v.values.map((x) => toDisplayText(x, NAME_CHARS)).join(', ')
+    const raw = toDisplayText(v.label || v.value || '', NAME_CHARS)
+    if (type === 'status' && kind === 'finding') return t(`findings.status.${v.value}`, raw)
+    if (type === 'status' && kind === 'task') return t(`remediationHub.state.${v.value}`, raw)
+    if (type === 'severity') return t(`severity.${v.value}`, raw)
+    if (type === 'date') return formatAbsoluteTime(v.value ?? '', locale) || raw
+    return raw
+  }
+}
+
+function Fields({ fields, kind }: { fields?: ChangeField[]; kind: string }) {
+  const { t } = useTranslation()
+  const text = useValueText(kind)
+  if (!fields || fields.length === 0) return null
+  return (
+    <dl className="space-y-2 text-sm">
+      {fields.map((f) => (
+        <div key={f.name} className="grid gap-x-3 sm:grid-cols-[8rem_1fr]">
+          <dt className="text-muted-foreground">{t(`mcp.change.field.${f.name}`)}</dt>
+          <dd className="min-w-0 break-words" translate="no">
+            {f.old && f.old.length > 0 && (
+              <>
+                <s className="text-muted-foreground">
+                  {f.old
+                    .map((o) =>
+                      o.count ? `${text(f.type, o)} (${formatNumber(o.count)})` : text(f.type, o)
+                    )
+                    .join(', ')}
+                  {f.old_more
+                    ? `, ${t('mcp.change.oldMore', '{count, plural, one {# other} other {# others}}', { count: f.old_more })}`
+                    : null}
+                </s>{' '}
+              </>
+            )}
+            <span className="font-medium">{text(f.type, f.new)}</span>
+          </dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+function Records({ view }: { view: ChangeView }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const [rows, setRows] = useState<ChangeRecord[] | null>(null)
+  const [asked, setAsked] = useState(0)
+  const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle')
+  const examples = view.examples ?? []
+  const shown = rows ?? examples
+  const ids = view.kind === 'finding' ? (view.ids ?? []) : []
+  const left = ids.length === 0 ? 0 : rows ? ids.length - asked : ids.length - examples.length
+  if (shown.length === 0 && left === 0) return null
+
+  const more = async () => {
+    setState('busy')
+    try {
+      const got = await fetchShownFindings(ids.slice(asked, asked + PAGE))
+      const own = new Map(examples.map((e) => [e.id, e.fields]))
+      setRows((r) => [
+        ...(r ?? []),
+        ...got.map((f) => ({ id: f.id, name: f.title, severity: f.severity, fields: own.get(f.id) })),
+      ])
+      setAsked((n) => Math.min(n + PAGE, ids.length))
+      setState('idle')
+    } catch {
+      setState('failed')
+    }
+  }
+
+  return (
+    <div className="space-y-2">
+      <ul
+        className="max-h-80 divide-y overflow-auto rounded-md border"
+        tabIndex={0}
+        aria-label={t('mcp.change.records', 'Records')}
+      >
+        {shown.map((r) => (
+          <li key={r.id || r.name} className="space-y-1 px-3 py-2 text-sm">
+            <div className="flex items-start justify-between gap-3">
+              <span className="min-w-0 break-words" translate="no">
+                {toDisplayText(r.name, NAME_CHARS)}
+              </span>
+              {r.severity && <SeverityBadge severity={r.severity} variant="inline" />}
+            </div>
+            <Fields fields={r.fields} kind={view.kind} />
+          </li>
+        ))}
+      </ul>
+      {left > 0 && (
+        <Button variant="outline" size="sm" disabled={state === 'busy'} onClick={() => void more()}>
+          {state === 'busy' && <Loader2 className="size-4 animate-spin" aria-hidden />}
+          {rows
+            ? t('mcp.confirm.fix.more', 'Show more ({count} left)', { count: left })
+            : t('mcp.confirm.fix.all', 'See all {count}', { count: ids.length })}
+        </Button>
+      )}
+      <FieldError
+        id={`${id}-list`}
+        error={
+          state === 'failed'
+            ? t('mcp.confirm.fix.listFailed', 'Could not load the findings.')
+            : null
+        }
+      />
+    </div>
+  )
+}
+
+function Counts({
+  title,
+  counts,
+  strong,
+}: {
+  title: string
+  counts?: ChangeCount[]
+  strong?: boolean
+}) {
+  const { t } = useTranslation()
+  if (!counts || counts.length === 0) return null
+  return (
+    <Section title={title}>
+      <ul className={strong ? 'space-y-1 text-sm font-medium' : 'space-y-1 text-sm'}>
+        {counts.map((c) => (
+          <li key={c.what}>{t(`mcp.change.counted.${c.what}`, undefined, { count: c.count })}</li>
+        ))}
+      </ul>
+    </Section>
+  )
+}
