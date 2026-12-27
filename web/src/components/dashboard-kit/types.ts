@@ -105,6 +105,10 @@ export interface TimeSeriesResult {
    * an accepted finding and a false alarm leave the open count too.
    */
   net?: number
+  /** Of the flow, in the period: reopened after a close, held for a check, and holds that ended. */
+  reopened?: number
+  held?: number
+  released?: number
   as_of?: string
 }
 
