@@ -329,6 +329,7 @@ var findingReadsReviewed = map[string]string{
 	"DashboardWidgetRepository.Validation":                     "follow-up: campaign membership rule only; the client role's unpublished-finding exclusion is missing",
 	"DataFlowRepository.GetDataFlowsWithLocations":             "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"DataFlowRepository.changedTaintSources":                   "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
+	"DataFlowRepository.moveTraces":                            "write at intake: bound to the organization, on rows the same report just matched, returns nothing",
 	"DataFlowRepository.replaceOne":                            "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"DataFlowRepository.storedTraceHashes":                     "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"DataScopeRepository.FindingAssetID":                       "system: data scope enforcer back end",

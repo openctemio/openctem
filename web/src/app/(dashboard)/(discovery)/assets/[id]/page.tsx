@@ -552,7 +552,7 @@ export default function AssetDetailPage() {
                     </PropertyRow>
                     {asset.tags && asset.tags.length > 0 && (
                       <PropertyRow label={t('assetDetail.tags', 'Tags')} top>
-                        <span className="flex flex-wrap gap-1 max-md:justify-end">
+                        <span className="flex flex-wrap gap-1 max-md:justify-end max-md:group-data-under/row:justify-start">
                           {asset.tags.map((tag) => (
                             <Badge key={tag} variant="secondary">
                               {tag}

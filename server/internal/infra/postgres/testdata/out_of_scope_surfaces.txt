@@ -84,6 +84,7 @@ internal/infra/postgres/cve_exposure_list_repository.go:cveListStatement	the cal
 internal/infra/postgres/cve_exposure_repository.go:scopedFindingsCTE	pending: exposures and related objects
 internal/infra/postgres/dashboard_ticket_repository.go:ticketIssues	pending: dashboards and reports
 internal/infra/postgres/data_flow_repository.go:DataFlowRepository.GetDataFlowsWithLocations	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/data_flow_repository.go:DataFlowRepository.moveTraces	write at intake: bound to the organization, on rows the same report just matched, returns nothing
 internal/infra/postgres/data_flow_repository.go:DataFlowRepository.replaceOne	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/data_flow_repository.go:DataFlowRepository.storedTraceHashes	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/data_scope_repository.go:DataScopeRepository.FindingAssetID	the scope effects and previews themselves

@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * Settings > Approvals, the approval levels: the organization's levels for
+ * Settings > Approval rules, the approval levels: the organization's levels for
  * false positives and accepted risks, the second-look share and the backup
  * contact (server/docs/architecture/finding-status-lifecycle.md, "Approval
  * levels"). Their draft helpers and the level selector the editors draw
