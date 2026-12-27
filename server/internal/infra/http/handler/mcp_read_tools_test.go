@@ -158,6 +158,7 @@ func TestMyWork_NoChangeIsPassedOver(t *testing.T) {
 			t.Fatal(err)
 		}
 		f.SetTitle(long)
+		f.SetLocation("https://shop.example.com/"+long[:200], 0, 0, 0, 0)
 		visible[id] = f
 		want = append(want, id.String())
 	}
