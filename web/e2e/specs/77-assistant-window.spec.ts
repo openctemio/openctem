@@ -190,6 +190,42 @@ test('nothing of it is asked for before it is opened', { tag: ['@shell'] }, asyn
   expect(asked).toEqual([])
 })
 
+test(
+  'the window keeps the focus from a drawer that is slow to leave',
+  { tag: ['@findings', '@shell'] },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await withAssistant(page)
+    await page.goto('/findings')
+    await page.waitForLoadState('networkidle')
+    await page
+      .getByRole('link', { name: /E2E finding.*, view details$/ })
+      .first()
+      .click()
+    const drawer = page.getByRole('dialog')
+    await expect(drawer).toBeVisible()
+    // A busy computer: the drawer is still there when the window opens.
+    await page.addStyleTag({
+      content: '[role=dialog][data-state=closed] { animation-duration: 2s !important }',
+    })
+    await drawer
+      .getByRole('button', { name: /more|actions/i })
+      .first()
+      .click()
+    await page.getByRole('menuitem', { name: 'Ask about this' }).click()
+    const question = page.getByRole('region', { name: 'Ask' }).getByRole('textbox')
+    await expect(question).toBeFocused()
+    await expect(drawer).toHaveCount(1)
+    await question.pressSequentially('Is it')
+    await expect(drawer).toHaveCount(0)
+    // The focus is given back in a task after the drawer has gone.
+    await page.waitForTimeout(300)
+    await expect(question).toBeFocused()
+    await page.keyboard.type(' open?')
+    await expect(question).toHaveValue('Is it open?')
+  }
+)
+
 for (const width of [1440, 390]) {
   test(
     `a finding offers a question about itself at ${width}`,
