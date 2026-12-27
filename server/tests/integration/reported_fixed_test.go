@@ -48,7 +48,7 @@ func TestReportedFixed_DB(t *testing.T) {
 	// stored is everything kept of the tenant's findings and of who reported them.
 	stored := func(t *testing.T, tn v2Tenant) (n int, content string) {
 		t.Helper()
-		require.NoError(t, g.r.db.QueryRow(`SELECT count(*), COALESCE(string_agg(f::text, '|' ORDER BY f.id), '') ||
+		require.NoError(t, g.r.db.QueryRowContext(context.Background(), `SELECT count(*), COALESCE(string_agg(f::text, '|' ORDER BY f.id), '') ||
 			COALESCE((SELECT string_agg(s::text, '|' ORDER BY s.finding_id, s.tool) FROM finding_source_records s WHERE s.tenant_id = $1), '')
 			FROM findings f WHERE f.tenant_id = $1`, tn.tenant.String()).Scan(&n, &content))
 		return n, content
@@ -80,7 +80,7 @@ func TestReportedFixed_DB(t *testing.T) {
 	t.Run("closed finding is not opened again", func(t *testing.T) {
 		tn := g.r.newTenant("collector")
 		report(t, tn, seen())
-		_, err := g.r.db.Exec(`UPDATE findings SET status = 'resolved', resolution = 'auto_fixed', closure_reason = 'fixed',
+		_, err := g.r.db.ExecContext(context.Background(), `UPDATE findings SET status = 'resolved', resolution = 'auto_fixed', closure_reason = 'fixed',
 			verification = 'covered_scan', resolution_method = 'scan_verified', resolved_at = now() WHERE tenant_id = $1`, tn.tenant.String())
 		require.NoError(t, err)
 		_, before := stored(t, tn)
@@ -96,7 +96,7 @@ func TestReportedFixed_DB(t *testing.T) {
 			require.Equal(t, 1, out.FindingsCreated)
 			require.Equal(t, 1, out.Outcomes[ingestreceipt.OutcomeSourceFixedNotAllowed])
 			var title string
-			require.NoError(t, g.r.db.QueryRow(`SELECT title FROM findings WHERE tenant_id = $1`, tn.tenant.String()).Scan(&title))
+			require.NoError(t, g.r.db.QueryRowContext(context.Background(), `SELECT title FROM findings WHERE tenant_id = $1`, tn.tenant.String()).Scan(&title))
 			require.Equal(t, cve+" in product", title)
 		}
 	})
@@ -144,7 +144,7 @@ func TestReportedFixed_CoverageDecides(t *testing.T) {
 			}
 			row := func() (content string) {
 				t.Helper()
-				require.NoError(t, rr.r.db.QueryRow(`SELECT f::text FROM findings f WHERE tenant_id = $1 AND rule_id = 'fixed'`,
+				require.NoError(t, rr.r.db.QueryRowContext(context.Background(), `SELECT f::text FROM findings f WHERE tenant_id = $1 AND rule_id = 'fixed'`,
 					rr.tn.tenant.String()).Scan(&content))
 				return content
 			}
