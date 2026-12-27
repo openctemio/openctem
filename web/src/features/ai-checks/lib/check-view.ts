@@ -30,7 +30,7 @@ export type NoticeAction =
   'open_connection' | 'raise_limit' | 'new_trial' | 'continue' | 'takeover' | 'review'
 
 export interface CheckNotice {
-  reason: HeldReason | 'too_many_waiting' | 'unknown'
+  reason: HeldReason | 'too_many_waiting' | 'outside_hours' | 'unknown'
   since: string | null
   /** It goes on by itself; nobody has to do anything. */
   waits: boolean
@@ -84,6 +84,16 @@ export function checkNotice(check: AICheck): CheckNotice | null {
       action: allowed ? (rule.action ?? null) : null,
     }
   }
+  if (check.hours_open_at) {
+    return {
+      reason: 'outside_hours',
+      since: null,
+      waits: true,
+      next: check.hours_open_at,
+      retries: false,
+      action: null,
+    }
+  }
   if (slow) {
     return {
       reason: 'too_many_waiting',
@@ -121,6 +131,6 @@ export function noFalsePositive(check: AICheck) {
 export function pollEvery(check: AICheck | undefined): number {
   if (!check || ended(check)) return 0
   if (check.state === 'preparing') return 2_000
-  if (check.held || check.state === 'in_line') return 30_000
+  if (check.held || check.hours_open_at || check.state === 'in_line') return 30_000
   return 5_000
 }

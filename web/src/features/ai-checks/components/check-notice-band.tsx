@@ -25,7 +25,13 @@ export function CheckNoticeBand({ notice }: { notice: CheckNotice }) {
       <AlertTitle>{title}</AlertTitle>
       <AlertDescription>
         <p>{text}</p>
-        {next && <p>{t('aiWork.notice.next', 'Next try at {time}.', { time: next })}</p>}
+        {next && (
+          <p>
+            {notice.reason === 'outside_hours'
+              ? t('aiWork.notice.goesOn', 'It goes on by itself at {time}.', { time: next })
+              : t('aiWork.notice.next', 'Next try at {time}.', { time: next })}
+          </p>
+        )}
         {notice.since && <RelativeTime date={notice.since} past className="text-xs" />}
       </AlertDescription>
     </Alert>

@@ -6,12 +6,72 @@ import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
 import { PageStack } from '@/features/shared/components/page-stack'
 import { Meter } from '@/features/shared/components/meter'
+import { RelativeTime } from '@/features/shared/components/relative-time'
 import { formatNumber } from '@/lib/app-locale'
+import { toDisplayText } from '@/lib/untrusted-text'
 import { leftOutLabel } from '../lib/kinds'
 import { isWorking, timeSentence } from '../lib/time-left'
 import type { AICheck } from '../types'
 import { FactRow, Facts } from './facts'
 import { FirstPart } from './first-part'
+
+/** What happens at the moment: only what the server told. */
+function Moving({ check }: { check: AICheck }) {
+  const { t } = useTranslation()
+  if (check.state === 'done' || check.state === 'stopped') return null
+  const { asking, in_line } = check.counts
+  const now = check.now ?? []
+  const atModel = t('aiWork.progress.now', 'Being asked now')
+  return (
+    <div className="space-y-2 text-sm">
+      <p className="flex flex-wrap gap-x-4 gap-y-1">
+        {asking !== undefined && in_line !== undefined && asking + in_line > 0 && (
+          <>
+            <span>
+              {t('aiWork.progress.asking', 'Being asked now: {count}', {
+                count: formatNumber(asking),
+              })}
+            </span>
+            <span>
+              {t('aiWork.progress.inLine', 'In line: {count}', { count: formatNumber(in_line) })}
+            </span>
+          </>
+        )}
+        {!!check.per_minute && (
+          <span>
+            {t(
+              'aiWork.progress.speed',
+              '{count, plural, one {About # answer a minute.} other {About # answers a minute.}}',
+              { count: check.per_minute }
+            )}
+          </span>
+        )}
+        {check.last_answer_at && (
+          <span className="text-muted-foreground">
+            {t('aiWork.progress.lastAnswer', 'Last answer')}{' '}
+            <RelativeTime date={check.last_answer_at} past />
+          </span>
+        )}
+      </p>
+      {now.length > 0 && (
+        <ul aria-label={atModel} className="space-y-1">
+          {now.map((f) => (
+            <li key={f.finding_id} className="flex min-w-0 items-baseline gap-2">
+              <Link
+                href={`/findings/${encodeURIComponent(f.finding_id)}`}
+                className="min-w-0 truncate underline"
+                dir="auto"
+              >
+                {toDisplayText(f.title, 160)}
+              </Link>
+              <RelativeTime date={f.since} past className="text-muted-foreground shrink-0 text-xs" />
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
 
 export function ProgressScreen({
   check,
@@ -61,7 +121,8 @@ export function ProgressScreen({
             limit: n(check.limit_tokens),
           })}
         </p>
-        {isWorking(check) && (
+        <Moving check={check} />
+        {isWorking(check) && !check.hours_open_at && (
           <p className="text-sm" role="status" data-testid="ai-check-time">
             {timeSentence(t, check)}
           </p>
