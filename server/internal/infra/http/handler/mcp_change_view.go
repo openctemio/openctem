@@ -338,9 +338,9 @@ func (v ChangeView) cleaned() ChangeView {
 // grants nothing to whoever holds the link.
 func (h *MCPHandler) handOver(tenantID, path, todo string) map[string]any {
 	return map[string]any{
-		"status": "person_needed",
-		fieldURL: h.consoleURL(path, tenantID),
-		"todo":   todo,
+		argStatus: "person_needed",
+		fieldURL:  h.consoleURL(path, tenantID),
+		"todo":    todo,
 		answerNext: "Only the user can do this. Give them the link and say what is there to decide. " +
 			"Do not say that it is done; read it again later.",
 	}
