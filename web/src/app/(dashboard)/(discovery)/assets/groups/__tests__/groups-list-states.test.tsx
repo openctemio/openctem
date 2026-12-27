@@ -117,13 +117,12 @@ describe('/assets/groups', () => {
     const header = () => screen.getByRole('button', { name: 'Findings' })
     const { rerender, container } = render(<AssetGroupsPage />)
     expect(header()).toHaveAttribute('title', 'Findings')
-    expect(header()).not.toHaveAttribute('aria-description')
     const text = container.textContent
 
     state.findingsAsOf = new Date(Date.now() - 10 * 60_000).toISOString()
     rerender(<AssetGroupsPage />)
     expect(header()).toHaveAttribute('title', 'Findings. Counted 10 minutes ago')
-    expect(header()).toHaveAttribute('aria-description', 'Counted 10 minutes ago')
+    expect(header()).toHaveAccessibleDescription('Findings. Counted 10 minutes ago')
     // No line of its own above the table.
     expect(container.textContent).toBe(text)
   })
