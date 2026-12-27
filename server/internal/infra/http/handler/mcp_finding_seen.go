@@ -195,7 +195,7 @@ func (h *MCPHandler) seeFindings(ctx context.Context, tenantID string, ids []sha
 	}
 	var details map[shared.ID]findingdetails.Details
 	if len(open) > 0 {
-		if details, err = h.details.Read(ctx, open, parts); err != nil {
+		if details, err = h.details.Read(ctx, open, parts, connectionOf(ctx)); err != nil {
 			h.logger.Error("mcp: details of findings", "findings", len(open), "error", err)
 			details = nil
 		}

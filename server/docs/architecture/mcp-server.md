@@ -471,7 +471,9 @@ has one entry for each part that was asked for and did not come: `[{"part": "evi
 | The connection is no `oct_` key | `api_key` |
 
 Comments and history follow the same conditions. The newest 20 of each come, authors as `person 1`, `person 2`, and `more` in
-`left_out` when there are older ones. Comments marked for the organization only never leave (`internal`), and the history has no text
+`left_out` when there are older ones. Comments marked for the organization only never leave, and the answer does
+not tell of them. The one exception: a connection reads back what it wrote itself (`own`, `finding_comments.mcp_grant_id`), because that
+text came from it; an edit by a person ends that. The history has no text
 a person typed (`internal/app/findingdetails/talk.go`). The other parts of `include` (`priority`, `moves`,
 `requests`, `retests`, `ticket`, `task`) hold no text of a person and do not depend on this.
 
@@ -484,10 +486,11 @@ the form of Markdown links, and addresses lose user, password, query values and 
 Pentest, red team, bug bounty, incident and threat intelligence findings give nothing here, and neither does a kind that has no line in the table `kinds`. Host names stay readable, and no rule finds everything: that is why
 the switch is off by default.
 
-A person reads at most 3,600 findings with details in an hour, all connections together (`MCP_FINDING_DETAILS_PER_HOUR`), counted
-by each API process. Someone with a stolen connection can read as much: 3,600 findings an hour, only those the person may open and only
+A person reads at most 3,600 findings with details in an hour, all connections together (`MCP_FINDING_DETAILS_PER_HOUR`).
+Each API process counts for itself: with several processes the limit, and the audit entry about it, apply to each one, so set the number
+with that in mind. Someone with a stolen connection can read as much: 3,600 findings an hour, only those the person may open and only
 their cleaned details, until the connection is ended or the switch is off. Lower the setting if nobody checks that many. Reaching the
-limit writes `mcp_grant.details_limit_reached` to the audit log, with the person and the application, once an hour (for each API process).
+limit writes `mcp_grant.details_limit_reached` to the audit log, with the person and the application, once an hour.
 The entry `mcp.tool_called` in the audit log names the parts that went
 (`details_sent`), those that did not (`details_left_out`) and those that give orders (`details_suspicious`), never a text.
 

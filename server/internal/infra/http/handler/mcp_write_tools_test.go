@@ -73,7 +73,7 @@ func wtRequest(t *testing.T, h *MCPHandler, principal bool, perms []string, body
 	ctx = context.WithValue(ctx, middleware.PermissionsKey, perms)
 	ctx = context.WithValue(ctx, middleware.IsAdminKey, false)
 	if principal {
-		ctx = context.WithValue(ctx, middleware.MCPPrincipalKey, &mcpoauthapp.Principal{GrantID: "g1", TenantID: wtTenant, UserID: wtUser, Permissions: perms})
+		ctx = context.WithValue(ctx, middleware.MCPPrincipalKey, &mcpoauthapp.Principal{GrantID: "018f5a1e-0000-7000-8000-0000000000c1", TenantID: wtTenant, UserID: wtUser, Permissions: perms})
 	}
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/mcp", bytes.NewBufferString(body)).WithContext(ctx)
 	rec := httptest.NewRecorder()
@@ -150,7 +150,7 @@ func TestWriteToolNeedsAPersonAndConfirmation(t *testing.T) {
 	if text, isErr := call(true, withID); isErr || !strings.Contains(text, `"status":"done"`) || len(comments.added) != 1 {
 		t.Fatalf("approved call: %v %s", isErr, text)
 	}
-	if got := comments.added[0]; !got.IsInternal || got.AuthorID != wtUser || got.TenantID != wtTenant || got.Content != "triage note" {
+	if got := comments.added[0]; !got.IsInternal || got.AuthorID != wtUser || got.TenantID != wtTenant || got.Content != "triage note" || got.ConnectionID.String() != "018f5a1e-0000-7000-8000-0000000000c1" {
 		t.Fatalf("comment written as %+v", got)
 	}
 	if _, isErr := call(true, withID); !isErr || len(comments.added) != 1 {

@@ -30,7 +30,7 @@ type detailsFake struct {
 	err   error
 }
 
-func (d *detailsFake) Read(_ context.Context, findings []*vulnerability.Finding, parts []findingdetails.Part) (map[shared.ID]findingdetails.Details, error) {
+func (d *detailsFake) Read(_ context.Context, findings []*vulnerability.Finding, parts []findingdetails.Part, _ shared.ID) (map[shared.ID]findingdetails.Details, error) {
 	d.parts = append(d.parts, parts)
 	out := map[shared.ID]findingdetails.Details{}
 	for _, f := range findings {

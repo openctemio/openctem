@@ -139,9 +139,11 @@ func NewService(store aievidence.Store, comments Comments, steps Steps) *Service
 }
 
 // Read returns, by finding id, the parts that were asked for of findings of one
-// organization. What is stored apart is read for all at once. The caller has checked
-// that the person may read each finding and that its details may leave.
-func (s *Service) Read(ctx context.Context, findings []*vulnerability.Finding, parts []Part) (map[shared.ID]Details, error) {
+// organization. What is stored apart is read for all at once. connection is the
+// one that asks: it reads back its own internal comments, nobody else's. The
+// caller has checked that the person may read each finding and that its
+// details may leave.
+func (s *Service) Read(ctx context.Context, findings []*vulnerability.Finding, parts []Part, connection shared.ID) (map[shared.ID]Details, error) {
 	recorded := map[shared.ID]aievidence.Evidence{}
 	if slices.Contains(parts, PartEvidence) {
 		var open []*vulnerability.Finding
@@ -155,7 +157,7 @@ func (s *Service) Read(ctx context.Context, findings []*vulnerability.Finding, p
 			return nil, fmt.Errorf("finding details: %w", err)
 		}
 	}
-	said, err := s.readTalk(ctx, findings, slices.Contains(parts, PartComments), slices.Contains(parts, PartHistory))
+	said, err := s.readTalk(ctx, findings, connection, slices.Contains(parts, PartComments), slices.Contains(parts, PartHistory))
 	if err != nil {
 		return nil, err
 	}

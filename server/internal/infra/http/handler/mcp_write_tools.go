@@ -176,6 +176,16 @@ func commentVisibilityRefusal(err error) string {
 	return "visibility must be team or client, and applies to pentest findings only"
 }
 
+// connectionOf is the connection the call came through; zero for none.
+func connectionOf(ctx context.Context) shared.ID {
+	if p := middleware.GetMCPPrincipal(ctx); p != nil {
+		if id, err := shared.IDFromString(p.GrantID); err == nil {
+			return id
+		}
+	}
+	return shared.ID{}
+}
+
 func (h *MCPHandler) toolAddFindingComment(ctx context.Context, tenantID string, raw json.RawMessage) (any, error) {
 	a, err := parseAddCommentArgs(raw)
 	if err != nil {
@@ -198,6 +208,7 @@ func (h *MCPHandler) toolAddFindingComment(ctx context.Context, tenantID string,
 		TenantID: tenantID, FindingID: a.FindingID, AuthorID: actingUser(ctx), Content: a.Content, IsInternal: true,
 		ActingUserID: actingUser(ctx), Visibility: a.Visibility,
 		Source: string(vulnerability.SourceMCP), ClientName: clientName,
+		ConnectionID: connectionOf(ctx),
 	})
 	if err != nil {
 		return nil, err

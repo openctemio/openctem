@@ -22,13 +22,12 @@ const (
 
 	// ReasonMore: there are older ones than those sent.
 	ReasonMore Reason = "more"
-	// ReasonInternal: comments kept inside the organization.
-	ReasonInternal Reason = "internal"
 )
 
-// Comments reads the newest comments of findings.
+// Comments reads the newest comments of findings: those for the organization
+// only when connection wrote them, and without a word about the others.
 type Comments interface {
-	NewestComments(ctx context.Context, tenantID shared.ID, findings []shared.ID, limit int) (map[shared.ID]vulnerability.NewestComments, error)
+	NewestComments(ctx context.Context, tenantID shared.ID, findings []shared.ID, connection shared.ID, limit int) (map[shared.ID]vulnerability.NewestComments, error)
 }
 
 // Steps reads the newest steps of the history of findings.
@@ -42,8 +41,10 @@ type Comment struct {
 	// By tells the authors of one finding apart: person 1, person 2.
 	By string `json:"by"`
 	// ThroughAgent: written through an AI application, an AI agent or an API key.
-	ThroughAgent bool   `json:"through_agent,omitempty"`
-	Content      string `json:"content"`
+	ThroughAgent bool `json:"through_agent,omitempty"`
+	// Own: written through the connection that reads it.
+	Own     bool   `json:"own,omitempty"`
+	Content string `json:"content"`
 }
 
 // Step is one step of the history. From and To are statuses or severities.
@@ -75,7 +76,7 @@ type talk struct {
 	steps    map[shared.ID]vulnerability.NewestSteps
 }
 
-func (s *Service) readTalk(ctx context.Context, findings []*vulnerability.Finding, comments, history bool) (talk, error) {
+func (s *Service) readTalk(ctx context.Context, findings []*vulnerability.Finding, connection shared.ID, comments, history bool) (talk, error) {
 	var t talk
 	var commented, all []shared.ID
 	var tenant shared.ID
@@ -91,7 +92,7 @@ func (s *Service) readTalk(ctx context.Context, findings []*vulnerability.Findin
 	}
 	var err error
 	if comments && len(commented) > 0 {
-		if t.comments, err = s.comments.NewestComments(ctx, tenant, commented, MaxTalk); err != nil {
+		if t.comments, err = s.comments.NewestComments(ctx, tenant, commented, connection, MaxTalk); err != nil {
 			return talk{}, fmt.Errorf("finding details: %w", err)
 		}
 	}
@@ -111,17 +112,14 @@ func (b *builder) comments(in vulnerability.NewestComments) {
 			people[n.AuthorID] = fmt.Sprintf("person %d", len(people)+1)
 		}
 		if text := b.short(name, b.cleaned(name, n.Content), MaxComment); text != "" {
-			b.d.Comments = append(b.d.Comments, Comment{At: n.CreatedAt, By: people[n.AuthorID], ThroughAgent: n.ViaAgent, Content: text})
+			b.d.Comments = append(b.d.Comments, Comment{At: n.CreatedAt, By: people[n.AuthorID], ThroughAgent: n.ViaAgent, Own: n.Own, Content: text})
 		}
 	}
 	if in.Total > len(in.Notes) {
 		b.d.CommentsTotal = in.Total
 		b.leave(name, ReasonMore)
 	}
-	if in.Internal > 0 {
-		b.leave(name, ReasonInternal)
-	}
-	if in.Total == 0 && in.Internal == 0 {
+	if in.Total == 0 {
 		b.leave(name, ReasonNone)
 	}
 }

@@ -966,6 +966,7 @@ finding_bulk_dismissals.undone_by
 finding_closure_proposals.command_id
 finding_closure_proposals.decided_at
 finding_closure_proposals.decided_by
+finding_comments.mcp_grant_id
 finding_comments.new_status
 finding_comments.old_status
 finding_comments.via_id
