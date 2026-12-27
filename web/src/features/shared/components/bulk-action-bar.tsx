@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } fr
 import { ChevronDown, MoreHorizontal, X } from 'lucide-react'
 import { ActionMenu, type ActionMenuEntry } from '@/components/ui/action-menu'
 import { Button } from '@/components/ui/button'
+import { useCornerBar } from '@/components/ui/corner-clearance'
 import { DensityScope } from '@/components/ui/density'
 import { useFloatingObstruction } from '@/components/ui/floating'
 import {
@@ -94,6 +95,7 @@ export function BulkActionBar({
   useBarSpace(barRef, shown)
   // Menus and popovers keep clear of the bar while it shows.
   useFloatingObstruction(barRef, shown)
+  useCornerBar(barRef, shown)
 
   if (!shown) return null
   const nounText = typeof noun === 'function' ? noun(count) : noun

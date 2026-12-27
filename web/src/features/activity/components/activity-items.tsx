@@ -12,7 +12,6 @@
 
 import { useEffect, useRef, useState } from 'react'
 import {
-  Bot,
   ChevronDown,
   Copy,
   Eye,
@@ -42,11 +41,13 @@ import { SafeExternalLink } from '@/components/safe-external-link'
 import { cn } from '@/lib/utils'
 import type { ActivityActor, ActivityCommentItem, ActivityEventItem, ActivityTone } from '../types'
 import { collapsedLabel, dayLabel } from '../lib/activity-feed'
+import { actorText } from '../lib/actor-text'
 import { QUICK_REACTIONS, type ReactionViewer } from '../lib/reactions'
 import { ReactionPicker, ReactionPills } from './comment-reactions'
 import { useTranslation } from '@/context/i18n-provider'
 import { RelativeTime } from '@/features/shared/components/relative-time'
 import { AIBadge } from '@/features/shared/components/ai-badge'
+import { ViaLine } from '@/features/shared/components/via-line'
 import { confirmName } from '@/lib/confirm-name'
 import { formatDateTime } from '@/lib/app-locale'
 import { initials } from '@/lib/initials'
@@ -77,15 +78,17 @@ export const COMMENT_MARKDOWN = cn(
 export function actorInitials(actor: ActivityActor): string {
   if (actor.kind === 'system') return 'SY'
   if (actor.kind === 'ai') return 'AI'
-  return initials(actor.name)
+  return initials(actor.name || actor.via?.name || '')
 }
 
 /**
- * The actor's name. An AI agent renders as the shared AIBadge with its
- * accountable owners; an AI row without provenance reads "AI assistant".
+ * The actor's name. What an AI or an API key did for a person renders as the
+ * shared ViaLine; an AI agent alone as the shared AIBadge with its accountable
+ * owners; an AI row without provenance reads "AI assistant".
  */
 export function ActorName({ actor }: { actor: ActivityActor }) {
   const { t } = useTranslation()
+  if (actor.via) return <ViaLine person={actor.name} via={actor.via} />
   if (actor.ai) {
     return <AIBadge source="ai_agent" name={actor.ai.name} accountable={actor.ai.accountable} />
   }
@@ -161,7 +164,7 @@ export function EventRow({ item }: { item: ActivityEventItem }) {
       </span>
       <div className="min-w-0 flex-1 text-sm">
         <p className="break-words text-muted-foreground">
-          {item.actor.name && (
+          {(item.actor.name || item.actor.via) && (
             <span className="font-medium text-foreground">
               <ActorName actor={item.actor} />{' '}
             </span>
@@ -337,7 +340,9 @@ export function CommentCard({
 
   return (
     <article
-      aria-label={t('activity.item.commentBy', 'Comment by {name}', { name: item.actor.name })}
+      aria-label={t('activity.item.commentBy', 'Comment by {name}', {
+        name: actorText(t, item.actor),
+      })}
       data-activity-comment={item.id}
       className={cn(
         'group/comment relative rounded-lg border bg-card px-3 pt-2.5 pb-3 shadow-xs',
@@ -347,99 +352,89 @@ export function CommentCard({
         className
       )}
     >
-      <header className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 pe-16">
+      {/* On touch the end keeps room for "⋯"; with a mouse the bar stands above. */}
+      <header className="flex min-w-0 items-start gap-2 pe-16 [@media(hover:hover)]:pe-0">
         <Avatar className="size-6">
-          <AvatarFallback className="text-[10px] font-medium">
+          <AvatarFallback className="text-cap font-medium">
             {actorInitials(item.actor)}
           </AvatarFallback>
         </Avatar>
-        <span className="truncate text-sm font-medium">
-          <ActorName actor={item.actor} />
-        </span>
-        <ActivityTime at={item.at} />
-        {item.editedAt && !isPending && (
-          <span
-            className="text-xs text-muted-foreground"
-            title={t('activity.item.editedAt', 'Edited {time}', {
-              time: formatDateTime(new Date(item.editedAt)),
-            })}
-          >
-            {`, ${t('activity.item.edited', 'edited')}`}
+        {/* One column beside the avatar: whatever wraps starts under the name. */}
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="max-w-full min-w-0 py-0.5 text-sm font-medium break-words">
+            <ActorName actor={item.actor} />
           </span>
-        )}
-        {item.visibility === 'client' && (
-          <span
-            data-testid="comment-visibility-client"
-            className="inline-flex shrink-0 items-center gap-1 rounded-full bg-info/15 px-2 py-0.5 text-[11px] font-medium text-info"
-            title={t(
-              'findings.commentVisibility.clientHint',
-              'The campaign client reads this comment.'
-            )}
-          >
-            <Eye className="h-3 w-3" aria-hidden />
-            {t('findings.commentVisibility.client', 'Client can see')}
-          </span>
-        )}
-        {item.visibility === 'team' && (
-          <span
-            data-testid="comment-visibility-team"
-            className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
-            title={t(
-              'findings.commentVisibility.teamHint',
-              'Only the campaign team reads this comment; the client does not.'
-            )}
-          >
-            <Users className="h-3 w-3" aria-hidden />
-            {t('findings.commentVisibility.team', 'Team only')}
-          </span>
-        )}
-        {item.fromTracker && (
-          <span data-testid="comment-from-tracker" className="inline-flex shrink-0">
-            <Tag
-              icon={Link2}
-              label={t('activity.item.fromTracker', 'From {tracker}', {
-                tracker: item.fromTracker.name,
+          <ActivityTime at={item.at} />
+          {item.editedAt && !isPending && (
+            <span
+              className="text-xs text-muted-foreground"
+              title={t('activity.item.editedAt', 'Edited {time}', {
+                time: formatDateTime(new Date(item.editedAt)),
               })}
+            >
+              {`, ${t('activity.item.edited', 'edited')}`}
+            </span>
+          )}
+          {item.visibility === 'client' && (
+            <span data-testid="comment-visibility-client" className="inline-flex shrink-0">
+              <Tag
+                icon={Eye}
+                label={t('findings.commentVisibility.client', 'Client can see')}
+                title={t(
+                  'findings.commentVisibility.clientHint',
+                  'The campaign client reads this comment.'
+                )}
+              />
+            </span>
+          )}
+          {item.visibility === 'team' && (
+            <span data-testid="comment-visibility-team" className="inline-flex shrink-0">
+              <Tag
+                icon={Users}
+                label={t('findings.commentVisibility.team', 'Team only')}
+                title={t(
+                  'findings.commentVisibility.teamHint',
+                  'Only the campaign team reads this comment; the client does not.'
+                )}
+              />
+            </span>
+          )}
+          {item.fromTracker && (
+            <span data-testid="comment-from-tracker" className="inline-flex shrink-0">
+              <Tag
+                icon={Link2}
+                label={t('activity.item.fromTracker', 'From {tracker}', {
+                  tracker: item.fromTracker.name,
+                })}
+                title={t(
+                  'activity.item.fromTrackerHint',
+                  'Copied from {tracker} {key}. Secrets and e-mail addresses are masked. It cannot be edited here.',
+                  { tracker: item.fromTracker.name, key: item.fromTracker.issueKey ?? '' }
+                )}
+              />
+            </span>
+          )}
+          {item.internal && (
+            <Tag
+              icon={Lock}
+              label={t('activity.item.internal', 'Internal')}
               title={t(
-                'activity.item.fromTrackerHint',
-                'Copied from {tracker} {key}. Secrets and e-mail addresses are masked. It cannot be edited here.',
-                { tracker: item.fromTracker.name, key: item.fromTracker.issueKey ?? '' }
+                'activity.item.internalTitle',
+                'Internal: only people in your organization see it. Never sent to Jira or other integrations.'
               )}
             />
-          </span>
-        )}
-        {item.via && (
-          <span
-            data-testid="comment-via"
-            className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
-            title={t(
-              'findings.commentVisibility.viaHint',
-              'Written by an AI client acting for this person, after they confirmed it.'
-            )}
-          >
-            <Bot className="h-3 w-3" aria-hidden />
-            {t('findings.commentVisibility.via', 'via {client}', { client: item.via })}
-          </span>
-        )}
-        {item.internal && (
-          <span
-            className="inline-flex shrink-0 items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-[11px] font-medium text-warning"
-            title={t(
-              'activity.item.internalTitle',
-              'Internal: only people in your organization see it. Never sent to Jira or other integrations.'
-            )}
-          >
-            <Lock className="h-3 w-3" aria-hidden />
-            {t('activity.item.internal', 'Internal')}
-          </span>
-        )}
+          )}
+        </div>
       </header>
 
-      {/* Hover / focus action bar. Touch screens (no hover) keep only "⋯". */}
+      {/* Hover / focus action bar, in the space above the text: it never covers
+          the name. Touch screens (no hover) keep only "⋯", on the edge. */}
       {!editing && hasMenu && (
         <div
+          data-slot="comment-actions"
           className={cn(
-            'absolute -top-3 end-2 flex items-center gap-0.5 rounded-md border bg-popover p-0.5 shadow-sm transition-opacity',
+            'absolute -top-3 end-2 [@media(hover:hover)]:top-auto [@media(hover:hover)]:bottom-full [@media(hover:hover)]:-mb-2.5',
+            'flex items-center gap-0.5 rounded-md border bg-popover p-0.5 shadow-sm transition-opacity',
             'opacity-0 group-focus-within/comment:opacity-100 group-hover/comment:opacity-100',
             pickerOpen && 'opacity-100',
             '[@media(hover:none)]:opacity-100'

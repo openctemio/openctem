@@ -73,7 +73,7 @@ scripts/kit-restyle.mjs --files`); the count may only go down.
   learn otherwise (`hint-text.test.tsx` fails on `decoration-dotted`; the
   layout matrix's `dottedLink` reports a dotted underline, or a dotted bottom
   border on inline text, on the rendered page).
-- Icon-only buttons are squares at every size (`icon`, `icon-sm`, `icon-seg`, `xs`, or
+- Icon-only buttons are squares at every size (`icon`, `icon-sm`, `icon-seg`, `icon-corner`, `xs`, or
   `iconOnlyBelow` when the label shows only from a width up), in the tenant
   app and the platform console (`console/src`);
   `src/components/ui/__tests__/icon-button-guard.test.ts` and the page-rhythm
@@ -163,14 +163,15 @@ text-muted-foreground`), 16 px above, 8 px below; folds away on the rail.
 
 ### Page widths
 
-| Context                                                                       | Token               | px   |
-| ----------------------------------------------------------------------------- | ------------------- | ---- |
-| Form page: the column (settings, the account pages, one record's form)        | `--page-form`       | 1024 |
-| Form page on a wide main area: the section headings' column beside the rows   | `--page-form-aside` | 288  |
-| Wide page (an editor or a wizard with its own side column); a form page, wide | `--page-wide`       | 1344 |
-| Main area from which a form page is wide (a 1920 px screen with the sidebar)  | `--page-wide-from`  | 1408 |
-| Reading page (legal text, `StaticArticle`)                                    | `--page-prose`      | 720  |
-| Reading measure: where a paragraph or a hint wraps, whatever its text size    | `--measure`         | 640  |
+| Context                                                                      | Token               | px   |
+| ---------------------------------------------------------------------------- | ------------------- | ---- |
+| Form page: the section headings' column beside the rows (at least)           | `--page-form-aside` | 288  |
+| Form page: the rows beside the heading (at most)                             | `--page-form-rows`  | 1536 |
+| Main area from which the heading stands beside its rows (a 1366 px window)   | `--page-wide-from`  | 1088 |
+| Reading page (legal text, `StaticArticle`)                                   | `--page-prose`      | 720  |
+| Reading measure: where a paragraph or a hint wraps, whatever its text size   | `--measure`         | 640  |
+| A notice's sentence, and the longest line of text anywhere                   | `--line-max`        | 960  |
+| A value that is short on purpose (`w-field-short`: a port, a number of days) | `--field-short`     | 160  |
 
 One page frame for both apps (design note: `docs/ui/page-widths.md`). Every
 page uses the main area between the page gutters at every width: the page
@@ -187,10 +188,33 @@ frame. The rules are in `src/app/globals.css` ("Page widths"); no page sets a
 - **`form`**: settings pages (`SettingsPage` declares it) and the account
   pages. From a main area of `--page-wide-from` every settings section stands
   its heading (title, description, actions) in the `--page-form-aside` column
-  beside its rows; below that the heading is above its rows. A section's
-  hairline, a table and a card run to the frame's end. On a very wide row
-  (80rem and more) a `SettingsRow` keeps its text column at 52rem with the
-  control right after it, so a switch stays near its label.
+  beside its rows; below that the heading is above its rows. The rows fill
+  the rest up to `--page-form-rows`; on a wider screen the heading's column
+  takes what is left, so the page keeps both edges. A section whose rows are a
+  table (`SettingsSection rows="table"`) keeps its heading above at every
+  width: the table needs the whole of it.
+- **The container owns the edges.** In one section, card, dialog or form every
+  full-size field starts and ends where the container starts and ends. A field
+  has no cap: never a `max-w-*` on a field or on the box around it.
+  - Fields that fit side by side take equal halves (`SettingsFieldGrid`,
+    `FormRow`); a field alone on its line takes the line. No row of fields ends
+    in an empty column.
+  - A select under its label is as wide as its column, like the inputs beside
+    it. In a toolbar or beside its label it is as wide as its value.
+  - A value that is short on purpose says so on its control:
+    `w-field-short`.
+  - No field alone on its line is longer than 60rem, and none of a pair
+    longer than 70rem (a 2560 px window). `SettingsField` and `FormField` see to it:
+    alone on a row of 60rem or more, the label and the help take the first half
+    and the control the second. A form that lays out its own fields pairs them
+    (`@[60rem]:grid-cols-2`).
+  - The field or select of a `wide` settings row takes the second half.
+  - The help under a field is as wide as the field.
+  - Read-only label and value rows use `PropertyRows`: two columns of rows in
+    each group once it is 42rem wide. The groups stay one below the other;
+    pairing them too would halve the room of every value.
+  - `e2e/specs/75h-field-edges.spec.ts` checks the form pages and dialogs at
+    1440, 1920 and 2560 px; add a new form page to its list.
 - **`wide`** and **`prose`**: kept for callers; they do not change the frame.
   An editor's sticky action bar follows the editor's own grid.
 - **One reading measure.** A paragraph, a hint, a description and muted help
@@ -1286,8 +1310,8 @@ settings page (`SettingsPage`; the frame owns the one width), the groups in
 Every settings page is built from the same parts (`@/features/shared`):
 
 - **`SettingsPage`** is the frame: `Main`, `PageStack width="form"` (see
-  "Page widths" in Sizes: one centred column, its headings beside the rows on
-  a wide main area), the `PageHeader` (the only h1; the phone bar repeats it
+  "Page widths" in Sizes: its headings beside the rows from a 1366 px window
+  on), the `PageHeader` (the only h1; the phone bar repeats it
   once it scrolls away) and one column of sections, 16px apart, for forms and
   lists alike: a page never sets its own width. It also draws the three states every page shares: `state="loading"`
   (header and skeleton rows), `state="error"` (the failure with Retry; saved
@@ -1313,7 +1337,8 @@ Every settings page is built from the same parts (`@/features/shared`):
     describes it; at every width the switch is level with the label's first
     line, never centred on a long hint.
   - `SettingsBlock` with `SettingsFieldGrid` and `SettingsField`: fields with
-    the label above, as many columns as fit. `SettingsField` ties the label,
+    the label above, in equal halves; one alone on its line takes the line
+    ("The container owns the edges" in Sizes). `SettingsField` ties the label,
     the hint and the error to the control (`aria-describedby`,
     `aria-invalid`); an error is `role="alert"` text under the field.
 - **Fields** are the kit's at the kit's sizes (32px; 36px with 16px text
@@ -1329,6 +1354,13 @@ Every settings page is built from the same parts (`@/features/shared`):
   changes asks first. Never a save button per field. A setting that applies
   the moment it is switched does not use the bar: it says that it applies at
   once and confirms when it loosens protection.
+- **`SettingsSaveScope`** goes around the sections of a page that has more than
+  one save bar, or tabs: the sections keep their own `SettingsSaveBar` (with a
+  `label`) and the page shows one. Its tabs' panels take `keep`, so a tab keeps
+  its typed text. Save goes through the sections one at a time and stops at the
+  first that fails or is answered No; one wrong value saves nothing and is shown.
+  A section's `onSave` answers true once it is stored; a save that asks first uses
+  `useSaveQuestion`; `check` names what is missing.
 - **`DangerZone`** is the last section, with one `DangerZoneItem` row per
   action: a ghost button with a destructive icon, a destructive
   `ConfirmDialog`, `typeToConfirm` for what cannot be undone. The red is on
@@ -1797,8 +1829,13 @@ The shared pieces are in `src/features/shared/components/forms/`.
   `components/ui/reason-needed.tsx`). `silent-disabled-submit.test.ts` keeps new buttons on this rule. An example
   value in an empty field goes through `useExamplePlaceholder` ("e.g. semgrep"), never a bare literal
   (`placeholder-hints.test.ts`).
-- **Leaving with unsaved changes.** A dialog form asks before it closes (`dirty` on `FormDialog`, or
-  `useDiscardPrompt`): Keep editing, Discard, and Keep as draft where the form keeps a draft. A page form renders
+- **Leaving with unsaved changes.** A dialog or sheet closed by Escape, a click outside or the X asks before
+  typed text is lost (`unsaved-guard`, built into `DialogContent` and `SheetContent`), and only then. Cancel is a
+  decision: it closes at once. A form that knows of changes no field shows (chips, a step out of sight, a draft)
+  passes `dirty` to `FormDialog`, or uses `useDiscardPrompt` with `guardUnsaved={false}` on the content: Keep
+  editing, Discard, and Keep as draft where the form keeps a draft. A search field in a dialog is
+  `type="search"` or `role="searchbox"`, so a search text never asks. A dialog that saves a field and stays
+  open calls `markSaved(field, sent)` (`lib/unsaved-input`) when the save succeeded. A page form renders
   `LeaveGuard`: the browser asks on reload or close, and an in-app link is held until the person chooses. A
   settings form gets the same from `SettingsSaveBar`.
 
@@ -1822,6 +1859,15 @@ sites pass nothing for them.
 | Tooltips    | Open after 400 ms of rest, 100 ms to the next one; never the only place information lives.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | Motion      | No open or close animation under reduced motion.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | Fixed align | Only the shell's design-fixed menus pass `align` (`floating-align-guard.test.ts` lists them).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+
+**The lower right corner.** One thing floats there: the assistant's button, and
+its window once opened (`features/assistant/components/assistant-corner.tsx`).
+They lie above the page and its pinned bars, and under the top bar, dialogs,
+drawers and menus. A bar pinned to the bottom of a page (a save bar, the bar of
+selected rows) calls `useCornerBar(ref, shown)` from
+`components/ui/corner-clearance.ts`: button and window then rise above it when
+they would touch. No page sets an offset of its own. `Main` keeps room under the
+last row and the toaster stands beside the corner, both from the same module.
 
 #### Action menus: `ActionMenu`
 
@@ -1958,17 +2004,16 @@ user taps the field. With a mouse or trackpad the field gets focus on open.
 - Wide screens: content never stretches to the window. The base layer
   (`src/app/globals.css`) caps a paragraph, muted help text (not a muted flex
   or grid row) and a card, notice, dialog or sheet description at a reading
-  measure (`--measure`, 40rem whatever the text size; see "Page widths" in Sizes), a one-line field, select or combobox (and the
-  relative box of a field with a button drawn inside it) at `--field-max`
-  (40rem) and a multi-line field at `--field-max-multiline` (60rem). Any `max-w-*` on the element wins (a banner
+  measure (`--measure`, 40rem whatever the text size; see "Page widths" in Sizes). A field has no
+  cap: its section, card or dialog owns both edges (same place). Any `max-w-*` on the element wins (a banner
   whose text pushes its button to the far end passes `max-w-none`); a
   truncated or clamped line is not capped. Tables, lists and the page frame
-  keep the full width; a form page uses the form column. The layout
+  keep the full width. The layout
   matrix fails a text line or a field wider than 960 px, or a rail 400 px
   from its content, from 1900 px up.
 - A notice (`Alert`) is as wide as its column at every width, so its edges
   line up with the page's blocks ("Page widths"). Its sentences use the box's
-  width up to `--field-max-multiline` (60rem), never one line wider than the
+  width up to `--line-max` (60rem), never one line wider than the
   960 px rule above.
 - Wide screens (1920, 2048 and 2560 px) use the width for content, not for
   margins: lists show more columns and fuller titles (column sizing by

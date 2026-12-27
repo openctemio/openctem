@@ -363,6 +363,7 @@ const ACTION_LABEL_OVERRIDES: Record<string, string> = {
   'ai_check.stopped': 'AI check stopped',
   'ai_check.taken_over': 'AI check taken over',
   'ai_check.finished': 'AI check finished',
+  'ai_triage.answer_looked': 'Looked at an AI answer',
   'ai_triage.queue_continued': 'AI work continued',
   'ai_triage.queue_paused': 'AI work paused',
   'business_service.asset_linked': 'Asset linked to business service',

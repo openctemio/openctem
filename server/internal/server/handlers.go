@@ -684,6 +684,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	if svc.AIMasking != nil {
 		aiMasking = handler.NewAIMaskingHandler(svc.AIMasking, v, log)
 	}
+	if mcpHandler != nil && svc.Tenant != nil && svc.User != nil {
+		mcpHandler.SetIdentity(svc.Tenant, svc.User)
+	}
 	if svc.Tenant != nil {
 		mcpPolicies = mcpPolicyReader{tenants: svc.Tenant}
 		mcpSettings = handler.NewMCPSettingsHandler(svc.Tenant, cfg.MCP.TrustedClientHosts, log)
@@ -751,6 +754,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		AIMasking:             aiMasking,
 		Assistant:             assistantH,
 		MCPConnections:        mcpConnections,
+		MCPSkills:             handler.NewMCPSkillsHandler(log),
 		MCPClients:            mcpClients,
 		APIKeyAuth:            apiKeyAuth,
 		// Health
@@ -1270,6 +1274,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	// are read (list / by-id / related / by-identity).
 	if handlers.CredentialImport != nil {
 		handlers.CredentialImport.SetAuditService(svc.Audit)
+		handlers.CredentialImport.SetRevealLimit(svc.CredentialReveals, svc.CredentialRevealNotices, svc.Tenant)
 	}
 
 	if svc.AccessRequest != nil {

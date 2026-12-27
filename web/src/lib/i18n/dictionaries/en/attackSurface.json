@@ -424,7 +424,7 @@
   "attackSurface.external.exportStopped": "Export stopped at {loaded} of more than {cap, plural, one {# asset} other {# assets}}",
   "attackSurface.external.filterRisk": "Filter by risk",
   "attackSurface.external.filterType": "Filter by type",
-  "attackSurface.external.form.ip": "IP address",
+  "attackSurface.external.form.ip": "IP addresses",
   "attackSurface.external.form.name": "Name",
   "attackSurface.external.form.notes": "Notes",
   "attackSurface.external.form.optional": "Optional",

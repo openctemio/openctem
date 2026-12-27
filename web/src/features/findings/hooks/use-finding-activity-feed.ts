@@ -109,7 +109,9 @@ export function useFindingActivityFeed(
   const { activities, count } = mergeFindingActivities({
     fetched,
     fetchedTotal,
-    realtime: realtimeActivities,
+    // A live event does not say whether an AI did it for the person: such an
+    // entry waits for the read it has just started, which carries the label.
+    realtime: realtimeActivities.filter((a) => typeof a.actor !== 'object'),
     fromFinding,
   })
 

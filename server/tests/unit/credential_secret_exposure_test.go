@@ -207,11 +207,11 @@ func TestCredentialImport_SecretIsEncryptedAtRest_AndRevealIsTenantScoped(t *tes
 		t.Fatalf("read view: has=%v mask=%q fp=%q", item.HasSecret, item.SecretMasked, item.SecretFingerprint)
 	}
 
-	got, err := svc.RevealSecret(context.Background(), tenantID.String(), id)
+	got, err := svc.RevealSecret(context.Background(), tenantID.String(), id, "")
 	if err != nil || got != leakedSecretForTest {
 		t.Fatalf("RevealSecret = %q %v", got, err)
 	}
-	if _, err := svc.RevealSecret(context.Background(), shared.NewID().String(), id); err == nil {
+	if _, err := svc.RevealSecret(context.Background(), shared.NewID().String(), id, ""); err == nil {
 		t.Fatal("another tenant must not reveal this secret")
 	}
 }
@@ -223,7 +223,7 @@ func TestCredentialImport_RevealWithoutStoredSecret(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = svc.RevealSecret(context.Background(), tenantID.String(), res.Details[0].ID)
+	_, err = svc.RevealSecret(context.Background(), tenantID.String(), res.Details[0].ID, "")
 	if !errors.Is(err, integration.ErrNoSecret) {
 		t.Fatalf("expected ErrCredentialNoSecret, got %v", err)
 	}
@@ -258,7 +258,8 @@ func TestExposureService_SealsSecretsFromGenericEndpoints(t *testing.T) {
 	repo := newCredImportMockExposureRepo()
 	svc := exposure.NewExposureService(repo, newCredImportMockStateHistoryRepo(), logger.NewNop())
 	svc.SetSecretProtector(testProtector(t, testEncKeyHex))
-	ev, err := svc.CreateExposure(context.Background(), exposure.CreateExposureInput{
+	ctx := exposure.WithLeakedAccounts(context.Background(), exposure.LeakedAccounts{Read: true, Write: true})
+	ev, err := svc.CreateExposure(ctx, exposure.CreateExposureInput{
 		TenantID:  shared.NewID().String(),
 		EventType: "credential_leaked",
 		Severity:  "high",
