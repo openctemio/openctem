@@ -41,6 +41,9 @@ type FixPlan struct {
 	Refused map[shared.ID]error
 	// What follows, beyond the change itself.
 	Checks, Tickets, Automations bool
+	// Checked is how many findings get a check at the most: those with a
+	// target on the network, up to the limit of one batch.
+	Checked int
 }
 
 // PlanFix reads ids as BulkFixApplied would with this note, and changes
@@ -102,7 +105,7 @@ func (s *FindingActionsService) planEffects(ctx context.Context, tid shared.ID, 
 				checked = append(checked, f)
 			}
 		}
-		plan.Checks = len(checked) > 0
+		plan.Checks, plan.Checked = len(checked) > 0, min(len(checked), maxAutoValidations)
 	}
 	var err error
 	if plan.Tickets, err = s.followers.TicketsFollow(ctx, tid, plan.Findings, checked); err != nil {

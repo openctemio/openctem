@@ -35,6 +35,8 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
 - **R8a.** The person always confirms it first, on one page: how many, their severities, ten examples, "See all", the note, and
   what follows, only where it applies: "Checks these findings on their targets", "Updates the linked tickets", "Starts your
   automations". Until then nothing changes: no status, no check, no ticket.
+  At most 100 findings of one report get a check at once, and one without a target on the network gets none. The page says "Checks up
+  to 100 of these findings on their targets", and the answer to the application how many were started.
   Tickets are named for each linked provider: a GitHub issue changes with its finding wherever GitHub is connected; a ticket of
   another tracker where its connection moves tickets, or writes the result of a check on them and one of these findings is checked.
 - **R8b.** The set is fixed when the application asks. If a finding has another status or severity since, is no longer the
@@ -147,6 +149,7 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
 | 3c | `TestMCP_AFixTheRulesRefuseIsNotAsked` |
 | 3d | `TestMCP_ThePageNamesTheTicketsOfEachProvider` |
 | R8c | `TestMCP_WhatFollowsAFixDoesNotEndWithTheCall` |
+| R8a | `TestMCP_AFixSaysHowManyAreChecked` |
 | R16 | `TestAIUseCasesSayWhatFollows` |
 | 4, 5, 8 | `TestMCP_TheOrganizationDecidesWhenAIAsks` |
 | 8a | `TestMCP_ACommentForTheClientIsNeverSilent`, `TestAddFindingComment_PentestVisibility` |

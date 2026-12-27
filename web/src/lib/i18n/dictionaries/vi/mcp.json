@@ -76,6 +76,7 @@
   "mcp.confirm.fix.all": "Xem tất cả {count}",
   "mcp.confirm.fix.automations": "Chạy các tự động hóa của bạn",
   "mcp.confirm.fix.checks": "Kiểm tra các phát hiện này trên mục tiêu của chúng",
+  "mcp.confirm.fix.checksSome": "Kiểm tra tối đa {count} trong số các phát hiện này trên mục tiêu của chúng",
   "mcp.confirm.fix.findings": "Phát hiện",
   "mcp.confirm.fix.listFailed": "Không tải được danh sách phát hiện.",
   "mcp.confirm.fix.more": "Xem thêm (còn {count})",

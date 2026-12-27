@@ -76,6 +76,7 @@
   "mcp.confirm.fix.all": "See all {count}",
   "mcp.confirm.fix.automations": "Starts your automations",
   "mcp.confirm.fix.checks": "Checks these findings on their targets",
+  "mcp.confirm.fix.checksSome": "Checks up to {count} of these findings on their targets",
   "mcp.confirm.fix.findings": "Findings",
   "mcp.confirm.fix.listFailed": "Could not load the findings.",
   "mcp.confirm.fix.more": "Show more ({count} left)",

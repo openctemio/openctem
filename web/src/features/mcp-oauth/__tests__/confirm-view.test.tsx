@@ -212,6 +212,7 @@ describe('ConfirmView', () => {
       })),
       content: 'patched',
       checks: true,
+      checked: 60,
       tickets: false,
       automations: true,
     } as Record<string, unknown>,
@@ -249,6 +250,15 @@ describe('ConfirmView', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Show more (10 left)' }))
     await waitFor(() => expect(list.children).toHaveLength(60))
     expect(screen.queryByRole('button', { name: /Show more|See all/ })).toBeNull()
+  })
+
+  it('says how many are checked when it is not all of them', async () => {
+    const some = { ...fix, summary_params: { ...fix.summary_params, checked: 40 } }
+    answers(some, () => new Response(null, { status: 500 }))
+    render(<ConfirmView id={ID} />)
+    expect(
+      await screen.findByText('Checks up to 40 of these findings on their targets')
+    ).toBeInTheDocument()
   })
 
   it('says what changed when the findings are no longer as shown', async () => {
@@ -306,6 +316,8 @@ describe('ConfirmView', () => {
     ['a number that does not add up', { count: 61 }],
     ['a value this page does not know', { emails: true }],
     ['no word on the checks', { checks: undefined }],
+    ['more checks than findings', { checked: 61 }],
+    ['checks without a number', { checked: undefined }],
     ['a severity nobody knows', { by_severity: { worst: ids } }],
   ])('cannot confirm a fix with %s', async (_, odd) => {
     answers(

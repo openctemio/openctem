@@ -15,6 +15,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/finding"
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
+	"github.com/openctemio/openctem/server/pkg/brand"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -37,6 +38,7 @@ const (
 	fixParamBySeverity  = "by_severity" // severity -> finding ids
 	fixParamExamples    = "examples"
 	fixParamChecks      = "checks"
+	fixParamChecked     = "checked" // how many findings, at the most
 	fixParamTickets     = "tickets"
 	fixParamAutomations = "automations"
 )
@@ -180,7 +182,7 @@ func (h *MCPHandler) prepareReportFix(ctx context.Context, tenantID string, raw 
 	return fmt.Sprintf("Say that %d finding(s) are fixed:\n\n%s", len(a.FindingIDs), a.text()),
 		&mcpoauthapp.SummaryMessage{Code: "mcp.report_fix", Params: map[string]any{
 			fixParamCount: len(a.FindingIDs), fixParamBySeverity: bySeverity, fixParamExamples: examples, summaryParamContent: a.text(),
-			fixParamChecks: plan.Checks, fixParamTickets: plan.Tickets, fixParamAutomations: plan.Automations,
+			fixParamChecks: plan.Checks, fixParamChecked: plan.Checked, fixParamTickets: plan.Tickets, fixParamAutomations: plan.Automations,
 		}}, nil
 }
 
@@ -201,11 +203,16 @@ func (h *MCPHandler) toolReportFix(ctx context.Context, tenantID string, raw jso
 	h.tellPerson(ctx, res.Updated, 0)
 	out := map[string]any{
 		argStatus: "done", "reported": res.Updated, "finding_status": vulnerability.FindingStatusFixApplied.String(),
-		answerNext: "The findings stay open until a check or a person confirms the fix.",
+		"checks_started": res.ValidationsQueued,
+		answerNext:       "The findings stay open until a check or a person confirms the fix.",
+	}
+	if res.ValidationsQueued < res.Updated {
+		out[answerNext] = fmt.Sprintf("The findings stay open until a check or a person confirms the fix. %d of %d are checked now; "+
+			"tell the user to look after the others in %s.", res.ValidationsQueued, res.Updated, brand.Name())
 	}
 	if left := len(a.FindingIDs) - res.Updated; left > 0 {
 		out["not_reported"] = left
-		out[answerNext] = "Some findings changed while this ran and were not reported; read them again."
+		out[answerNext] = fmt.Sprint(out[answerNext], " Some findings changed while this ran and were not reported; read them again.")
 	}
 	if len(a.FindingIDs) == 1 {
 		out[fieldURL] = h.consoleURL("/findings/"+a.FindingIDs[0], tenantID)

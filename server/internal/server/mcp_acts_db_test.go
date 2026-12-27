@@ -512,6 +512,30 @@ func TestMCP_WhatFollowsAFixDoesNotEndWithTheCall(t *testing.T) {
 	}
 }
 
+// One batch starts a limited number of checks; the page and the answer say how
+// many, so nobody takes the others for checked.
+func TestMCP_AFixSaysHowManyAreChecked(t *testing.T) {
+	r := newMCPRequestRig(t)
+	p := r.person(r.tenantA, r.slugA, "fixer", workScopes...)
+	checks := r.follows()
+	ids := make([]string, 103)
+	for i := range ids {
+		ids[i] = r.inProgress(r.assetIn, p.id.String())
+	}
+	args := map[string]any{"finding_ids": ids, "note": "patched"}
+	id := confirmationID(r.act(p, "report_fix", args))
+	if _, page := r.call(p.web, http.MethodGet, "/api/v1/mcp-access/confirmations/"+id, nil); !strings.Contains(page, `"checked":100`) {
+		t.Errorf("the page does not say how many are checked: %.300s", page)
+	}
+	if code, body := r.decide(p, id, "approve"); code >= 300 {
+		t.Fatalf("confirm: %d %s", code, body)
+	}
+	out := r.act(p, "report_fix", withConfirmation(args, id))
+	if !strings.Contains(out, `"reported":103`) || !strings.Contains(out, `"checks_started":100`) || !strings.Contains(out, "100 of 103 are checked now") || len(checks.ids) != 100 {
+		t.Errorf("%d checks: %.600s", len(checks.ids), out)
+	}
+}
+
 // The person confirms what the page shows. When that is no longer true,
 // nothing runs, neither at the press nor when the application comes back.
 func TestMCP_AFixIsConfirmedOnlyAsShown(t *testing.T) {

@@ -26,6 +26,7 @@ const FIELDS = [
   'examples',
   'content',
   'checks',
+  'checked',
   'tickets',
   'automations',
 ] as const
@@ -40,6 +41,8 @@ export interface DescribedFix {
   examples: ShownFinding[]
   content: string
   checks: boolean
+  /** How many of the findings are checked, at the most. */
+  checked: number
   tickets: boolean
   automations: boolean
 }
@@ -78,12 +81,21 @@ export function describeFix(item: McpConfirmation): DescribedFix | null {
   const order = SEVERITIES.filter((s) => groups[s])
   const ids = order.flatMap((s) => groups[s])
   if (ids.length === 0 || ids.length !== p.count) return null
+  const checked = p.checked
+  if (
+    typeof checked !== 'number' ||
+    !Number.isInteger(checked) ||
+    checked > ids.length ||
+    checked > 0 !== p.checks
+  )
+    return null
   return {
     ids,
     severities: order.map((severity) => ({ severity, count: groups[severity].length })),
     examples: p.examples,
     content: p.content,
     checks: p.checks,
+    checked,
     tickets: p.tickets,
     automations: p.automations,
   }
@@ -187,7 +199,15 @@ export function FixSummary({ fix }: { fix: DescribedFix }) {
           <p>{t('mcp.confirm.fix.then', 'After you confirm:')}</p>
           <ul className="list-disc space-y-1 ps-5 font-medium">
             {follows.map((k) => (
-              <li key={k}>{follow[k]}</li>
+              <li key={k}>
+                {k === 'checks' && fix.checked < count
+                  ? t(
+                      'mcp.confirm.fix.checksSome',
+                      'Checks up to {count} of these findings on their targets',
+                      { count: fix.checked }
+                    )
+                  : follow[k]}
+              </li>
             ))}
           </ul>
         </div>
