@@ -129,3 +129,12 @@ func FindingVisibleSQL(findingAlias, tenantExpr, userExpr string) string {
 	return fmt.Sprintf("(%s = ANY(ARRAY(%s AND %s.role <> '%s')) OR (%s = ANY(ARRAY(%s)) AND %s))",
 		campaignCol, member, alias, ClientRole, campaignCol, member, PublishedToClientSQL(findingAlias))
 }
+
+// HiddenFindingsSQL is a subquery selecting the ids of the tenant's pentest
+// findings the user may not see: every one FindingVisibleSQL does not admit,
+// one without a campaign included. It never refers to an outer row, so a list
+// that leaves out what is about such a finding resolves it once.
+func HiddenFindingsSQL(tenantExpr, userExpr string) string {
+	return fmt.Sprintf("SELECT hf.id FROM findings hf WHERE hf.tenant_id = %s AND hf.source = 'pentest' AND NOT COALESCE(%s, FALSE)",
+		tenantExpr, FindingVisibleSQL("hf", tenantExpr, userExpr))
+}
