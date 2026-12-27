@@ -379,6 +379,27 @@ taken from a dead worker. It has no state, model or error: the page reads
 `GET /findings/{id}/ai-triage`, which checks the reader's rights at that moment.
 While a run is open the page also reads every 30 seconds.
 
+## What becomes of a question
+
+Spec: [ai-question-results.md](../specs/ai-question-results.md).
+
+- **Who reads an answer**: whoever may open the finding, with `findings:read`, as the
+  comment of a colleague. The client of a pentest campaign gets none of it
+  (`Enforcer.AssertAIAnswer`, in lists `aiAnswerVisibleCond`). What was sent and what it
+  cost needs `ai_triage:read`.
+- **Whose AI**: the person who asked first is responsible for the run. The answer
+  (`given_by`), the list and the audit entry name them. An AI is never an assignee.
+- **One state**: where a finding stands with the AI is decided in one piece of SQL
+  (`aiAnswerState`), for the finding, the list and the notice.
+- **One's own questions**: `GET /findings/ai-triage/requests`, the last 30 days, only
+  findings the person may open now.
+- **Looked**: `PUT /findings/{id}/ai-triage/look` keeps who looked first
+  (`ai_answer_looks`). It changes nothing on the finding.
+- **Notice**: who asked is told once in the bell when a run ends; more of them add to
+  the unread notice. It names no finding.
+- **Repeats**: "Ask again" on unchanged content at most 3 times a finding and day,
+  then 429 `AI_REPEAT_LIMIT`.
+
 ## Retries
 
 A run is tried up to three times. A try that only waited is none of them.
@@ -455,8 +476,9 @@ active member with `findings:write` and `ai_triage:trigger`, the finding in thei
 data scope, its pentest campaign open to them. If that no longer holds, or cannot
 be read, nothing is filed: the result stays a suggestion and the card says why
 (`not_filed`: `requester_rights`, `rights_not_checked`). A pentest finding never
-gets such a request (`pentest`): it is decided in its campaign. An automatic run
-has no person to check.
+gets such a request (`pentest`): it is decided in its campaign. A run of automatic
+triage has no person to check; one an automation asked for is checked for the person the
+automation acts as ([automation-ai-step.md](../specs/automation-ai-step.md)).
 
 What an administrator can turn off is read again at the same moment, because the
 model takes its time: AI of the organization, the module, the use case and its
@@ -601,6 +623,8 @@ Entra ID are not supported yet. Such a key can expire: runs then stop with
 - **JSON in a code fence** is read when the fence is the whole answer.
 - **Tokens not reported** are estimated from what was sent and received, so the
   monthly limit still holds.
+- **Cached tokens** are part of the input tokens in every format, also in the Claude format, where the provider
+  reports them beside the input ([ai-cached-tokens.md](../specs/ai-cached-tokens.md)).
 - **An answer counts only whole.** An error inside a 200, a finish reason we do not
   know and a body that breaks off are not answers.
 - **Certificate authority** (`ca_pem`, in both settings pages): PEM certificates

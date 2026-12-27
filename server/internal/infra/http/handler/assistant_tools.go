@@ -6,10 +6,12 @@ import (
 	"net/http"
 
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
+	assistantapp "github.com/openctemio/openctem/server/internal/app/assistant"
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/domain/aianalysis"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
+	"github.com/openctemio/openctem/server/pkg/domain/permission"
 )
 
 // The tool registry as the in-product assistant reads it. Design and the
@@ -55,7 +57,7 @@ const (
 //     prose inside such a result are dropped below the restricted ceiling
 //     (internal/app/assistant, restrictedFields).
 //   - restricted: the pentest write-up and what surrounds it.
-//   - public: the vulnerability catalog.
+//   - public: the vulnerability catalog and the guides.
 var sessionToolClasses = map[string]aipolicy.Class{
 	toolNameListFindings:       aipolicy.ClassInternal,
 	"get_finding":              aipolicy.ClassInternal,
@@ -82,6 +84,8 @@ var sessionToolClasses = map[string]aipolicy.Class{
 	"list_sensors":             aipolicy.ClassInternal,
 	"scope_summary":            aipolicy.ClassInternal,
 	"get_vulnerability":        aipolicy.ClassPublic,
+	"get_guide":                aipolicy.ClassPublic,
+	"about_connection":         aipolicy.ClassInternal,
 }
 
 // SessionToolResult is the outcome of one call: the guarded JSON text, or a
@@ -163,6 +167,53 @@ func (s SessionTools) List(ctx context.Context) []SessionTool {
 			out = append(out, SessionTool{Name: t.Name, Description: t.Description, InputSchema: t.InputSchema,
 				Class: sessionToolClasses[t.Name]})
 		}
+		return true
+	})
+	return out
+}
+
+const areaAssets = "assets"
+
+// areaNames is how the model calls what a read permission opens. A permission
+// of a read tool without a name here is a test failure.
+var areaNames = map[string]string{
+	string(permission.FindingsRead):             assetSecFindings,
+	string(permission.AssetsRead):               areaAssets,
+	string(permission.VulnerabilitiesRead):      "the vulnerability catalog",
+	string(permission.ScansRead):                "scans",
+	string(permission.SensorsRead):              "sensors",
+	string(permission.ScopeRead):                "scope",
+	string(permission.AttackPathsRead):          "attack paths",
+	string(permission.ComplianceFrameworksRead): "compliance",
+	string(permission.PentestCampaignsRead):     "pentest campaigns",
+	string(permission.PentestFindingsRead):      "pentest findings",
+	string(permission.PentestRetestsRead):       "pentest retests",
+	string(permission.PentestTemplatesRead):     "pentest finding templates",
+}
+
+// Closed are the areas the person lacks the permission for, of the modules the
+// organization has on. It reads permissions only, so it says nothing about what
+// the organization has.
+func (s SessionTools) Closed(ctx context.Context) []assistantapp.Area {
+	if s.h == nil || !sessionCaller(ctx) {
+		return nil
+	}
+	tenantID := middleware.GetTenantID(ctx)
+	var out []assistantapp.Area
+	s.each(func(t *mcpTool) bool {
+		if !sessionReadTool(t) {
+			return true
+		}
+		if e := s.h.toolGate(ctx, tenantID, t); e == nil || e.Code != mcpErrPermissionDenied {
+			return true
+		}
+		for i := range out {
+			if out[i].Needs == t.RequiredPerm {
+				out[i].Tools = append(out[i].Tools, t.Name)
+				return true
+			}
+		}
+		out = append(out, assistantapp.Area{Name: areaNames[t.RequiredPerm], Needs: t.RequiredPerm, Tools: []string{t.Name}})
 		return true
 	})
 	return out

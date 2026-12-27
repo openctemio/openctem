@@ -36,7 +36,8 @@ surface uses that one rule, never one column alone: `asset.InternetFacing` /
 the API field `internet_facing` on an asset (the `internet_facing` list filter
 and the `by_internet_facing` stats facet). The inventory strip and facet, the
 asset drawer, Crown jewels, the attack surface overview
-(`internet_facing_assets`, `critical_internet_facing_assets`), the freshness
+(`internet_facing_assets`, `critical_internet_facing_assets`), the exposed
+services of the EASM summary, filters and groups of custom queries, the freshness
 importance rule, program metrics and software matches all read it.
 
 "Newly exposed" is one computation too: the state-history changes that made an
@@ -140,7 +141,7 @@ API connector already uses (`pkg/httpsec`).
 | `/attack-surface/external` | Partial: client-side over the first 100 assets; the "Expiring certs" card is always 0 |
 | `/assets/{domains,certificates,ip-addresses,websites,services}` | Real lists over `/assets?types=`; certificates without `not_after` show as valid; websites without a status show 200 |
 | `/assets/changes` (Activity: inventory changes, and value changes with `?view=values`) | Real |
-| `/attack-paths`, `/exposure-chains`, `/exposures` | Real |
+| `/attack-paths`, `/exposures` | Real |
 | `/exposures/{vulnerabilities,secrets,code,misconfigurations}` | Partial: side cards show tenant-wide numbers |
 | `/scope`, `/scoping` | Real |
 
@@ -488,7 +489,7 @@ gate's decision for the same asset and scope set.
 - `POST /scope/exclusions/bulk` (`attack_surface:scope:write`):
   - each item is an ordinary `CreateExclusion` (pattern validation, duplicates, the Strict approval rule, the signer ledger), audited per exclusion;
   - kinds: domain, subdomain, address, range, CIDR, URL and repository;
-  - results are created, exists or refused.
+  - results are created, exists or refused, with the exclusion's status: only `active` is in effect. While an added one waits, `approval` counts the members who can approve it ([spec](../specs/out-of-scope-waiting.md)).
 - **Undo** is the existing `POST /scope/exclusions/bulk/delete`. It needs a recent re-authentication because removing an exclusion widens scope.
 - **"Not ours"** stays `POST /easm/candidates/decisions` with `rejected`. Its undo is the same route with `state: "automatic"`:
   - the person's decision is forgotten and the tombstone goes;

@@ -312,7 +312,7 @@ export function EditSensorDialog({
   return (
     <>
       <Dialog open={open} onOpenChange={(o) => (o ? onOpenChange(true) : requestClose())}>
-        <DialogContent size="lg">
+        <DialogContent size="lg" guardUnsaved={false}>
           <DialogHeader>
             <DialogTitle>{t('sensors.edit.title')}</DialogTitle>
             <DialogDescription className="truncate">{sensor.name}</DialogDescription>
@@ -548,7 +548,7 @@ export function EditSensorDialog({
           </DialogBody>
 
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={requestClose} disabled={busy}>
+            <Button type="button" variant="outline" onClick={close} disabled={busy}>
               {revoked ? t('sensors.edit.close') : t('common.cancel')}
             </Button>
             {!revoked && (

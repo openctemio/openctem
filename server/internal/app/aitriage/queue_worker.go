@@ -334,7 +334,20 @@ func (w *QueueWorker) stillAsked(ctx context.Context, c aitriagedom.ClaimedRun) 
 			return false, err
 		}
 	}
+	if len(keep) == 0 && c.Automatic && !c.Responsible.IsZero() {
+		// An automation asked: with the rights its person has now.
+		return w.svc.responsibleMayTriage(ctx, c.Tenant, c.Responsible, c.Finding)
+	}
 	return len(keep) > 0 || c.Automatic, nil
+}
+
+// responsibleMayTriage reports whether the person an automation acts as may ask
+// about the finding now.
+func (s *AITriageService) responsibleMayTriage(ctx context.Context, tenant, person, finding shared.ID) (bool, error) {
+	if s.requesterRights == nil {
+		return false, errRightsUnknown
+	}
+	return s.requesterRights.MayTriage(ctx, tenant, person, finding)
 }
 
 var errRightsUnknown = errors.New("nobody can say what the people who asked may see")
@@ -379,5 +392,6 @@ func (s *AITriageService) announceFailure(ctx context.Context, tenantID, resultI
 	if err != nil {
 		return
 	}
+	s.tellAskers(ctx, tenantID, r.FindingID(), resultID, true)
 	s.announceChanged(tenantID, r.FindingID())
 }

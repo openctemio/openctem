@@ -18,9 +18,10 @@ Activity is **a compact summary in the page that opens a panel**, not a tab
 and not an inline feed.
 
 - **`ActivityTrigger`** (in the page): "Activity · 3 comments", the latest
-  comment as one line of plain text (or the latest change), its time, and a dot
-  plus "N new" when something arrived since your last visit. One click, or `C`
-  on a page, opens the panel; `C` focuses the comment box.
+  comment as at most two lines of plain text (or the latest change), its time on
+  the line below, and a dot plus "N new" when something arrived since your last
+  visit. One click, or `C` on a page, opens the panel; `C` focuses the comment
+  box.
 - **`ActivityPanel`** (a sheet on the shared `DetailSheet` frame): the full
   feed, the filter, the composer pinned at the bottom, and the live indicator.
   A right-hand drawer from `md`, a full-height bottom sheet on phones (390 px
@@ -49,6 +50,10 @@ visible from every tab.
 - **Comments are the feed;** a property change is one muted line
   ("Jamie changed status from Todo to In Progress · 2h"), and long runs of
   system events fold into "N hidden items · Load more".
+- **What an AI did for a person reads as the person first:** "Le Ha, via
+  Claude" and one mark, through the shared `ViaLine`. The label is `via` of the
+  API record, never guessed from other fields. A folded run and the summary say
+  it in words (`actorText`). An API key is named and has no AI mark.
 - **A filter over the activity** (All · Comments · Changes); what people read
   most is the comments.
 - **The composer sits at the bottom of the feed;** edited comments say
@@ -90,6 +95,9 @@ cross-spawn ReDoS · 3 comments
 
 - A person's comment is a **card**: avatar, name, time, "edited", the
   Internal badge, the body, attachments, reactions.
+  Whatever wraps in the header starts under the name, not under the avatar. With
+  a mouse the action bar stands in the space above the text and never covers it;
+  on touch only "⋯" stands on the card's edge, and the header keeps room for it.
 - Everything else (status, severity and assignee changes, scan detections, SLA
   warnings, AI triage, ticket links) is **one line** with a small icon, worded
   without jargon: "Status Confirmed → In progress", "Trivy recorded this
