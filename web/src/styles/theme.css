@@ -190,6 +190,11 @@
   --dur-fast: 120ms;
   --dur: 200ms;
   --ease: cubic-bezier(0.2, 0, 0, 1);
+  /* A surface that arrives (quick start, soft landing) and one that leaves. */
+  --ease-enter: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  /* A sheet or panel that slides, both ways. */
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
 
   /* State washes and edges, mixed from the palette (beside --hov above, and
      repeated under .dark so a .dark subtree mixes its own colours): the
@@ -587,7 +592,7 @@
      sidebar, its gap, the nav rows and the section disclosures so they move as
      one. Decelerating: quick start, soft landing, instead of a constant-speed
      linear slide. */
-  --ease-sidebar: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-sidebar: var(--ease-sheet);
   /* A reaction pill you just added (class: motion-safe:animate-reaction-pop). */
   --animate-reaction-pop: reaction-pop 150ms ease-out;
   @keyframes reaction-pop {
