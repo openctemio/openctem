@@ -2,11 +2,14 @@ package aiagentwork
 
 import (
 	"context"
+	"fmt"
+	"slices"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	"github.com/openctemio/openctem/server/internal/app/datascope"
 	"github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/domain/aiagentwork"
 	mcpoauthdom "github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
@@ -112,4 +115,101 @@ func TestStop_TheMarkHasItsOwnTime(t *testing.T) {
 			t.Errorf("%v to mark the entry, want 10s", p.left["mark"])
 		}
 	})
+}
+
+// tenPeople gave work to one agent each. Checking one of them takes a while.
+type tenPeople struct {
+	slowParts
+	people        []aiagentwork.OpenWork
+	checked, lost map[shared.ID]bool
+	ended         []shared.ID
+}
+
+type theirRights struct {
+	Connections
+	*tenPeople
+}
+
+func (r theirRights) MayHaveWorkTaken(ctx context.Context, _, person shared.ID) (bool, error) {
+	select {
+	case <-time.After(18 * time.Second):
+		r.checked[person] = true
+		return !r.lost[person], nil
+	case <-ctx.Done():
+		return false, ctx.Err()
+	}
+}
+
+// noScope is asked about people who still have their rights: nothing ends.
+type noScope struct{ Scope }
+
+func (noScope) StoredCaller(context.Context, shared.ID, shared.ID) (datascope.Caller, error) {
+	return datascope.Caller{}, datascope.ErrInactivePrincipal
+}
+
+func (p *tenPeople) OpenWork(context.Context) ([]aiagentwork.OpenWork, error) { return p.people, nil }
+
+func (p *tenPeople) EndWork(_ context.Context, _, person, _ shared.ID, works []shared.ID, _ aiagentwork.StopReason) (int, error) {
+	p.ended = append(p.ended, person)
+	return len(works), nil
+}
+
+// With time for three of ten people in a sweep, four sweeps check all of them,
+// wherever the first one started.
+func TestSweep_GoesOnWhereItStopped(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := &tenPeople{slowParts: slowParts{left: map[string]time.Duration{}}, checked: map[shared.ID]bool{}, lost: map[shared.ID]bool{}}
+		for i := range 10 {
+			p.people = append(p.people, aiagentwork.OpenWork{Tenant: shared.MustIDFromString("00000000-0000-4000-8000-000000000001"),
+				Person: shared.MustIDFromString(fmt.Sprintf("00000000-0000-4000-8000-0000000001%02d", i)), Works: []shared.ID{shared.NewID()}})
+		}
+		last := p.people[9].Person
+		p.lost[last] = true
+		s, err := NewService(p, theirRights{tenPeople: p}, noScope{}, nil, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for range 4 {
+			_, _ = s.Sweep(t.Context())
+		}
+		if len(p.checked) != 10 {
+			t.Errorf("%d of 10 people checked after four sweeps", len(p.checked))
+		}
+		if !slices.Contains(p.ended, last) {
+			t.Error("the last in the list lost a right and keeps open work")
+		}
+	})
+}
+
+// One person whose check never ends does not keep the sweep at their place.
+func TestSweep_PassesOverACheckThatHangs(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := &tenPeople{slowParts: slowParts{left: map[string]time.Duration{}}, checked: map[shared.ID]bool{}, lost: map[shared.ID]bool{}}
+		for i := range 2 {
+			p.people = append(p.people, aiagentwork.OpenWork{Person: shared.MustIDFromString(fmt.Sprintf("00000000-0000-4000-8000-0000000001%02d", i)), Works: []shared.ID{shared.NewID()}})
+		}
+		s, err := NewService(p, hangsFor{theirRights{tenPeople: p}, p.people[0].Person}, noScope{}, nil, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for range 3 {
+			_, _ = s.Sweep(t.Context())
+		}
+		if !p.checked[p.people[1].Person] {
+			t.Error("the next one was never checked")
+		}
+	})
+}
+
+type hangsFor struct {
+	theirRights
+	person shared.ID
+}
+
+func (h hangsFor) MayHaveWorkTaken(ctx context.Context, tenant, person shared.ID) (bool, error) {
+	if person == h.person {
+		<-ctx.Done()
+		return false, ctx.Err()
+	}
+	return h.theirRights.MayHaveWorkTaken(ctx, tenant, person)
 }
