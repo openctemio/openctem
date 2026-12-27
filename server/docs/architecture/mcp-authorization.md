@@ -87,7 +87,7 @@ and is neither the public origin nor one of `CORS_ALLOWED_ORIGINS`
 | `mcp:pentest.read` | `pentest:campaigns:read`, `pentest:findings:read`, `pentest:retests:read`, `pentest:templates:read` |
 | `mcp:scope.read` | `attack_surface:scope:read` |
 | `mcp:findings.comment` (write) | `findings:comment`; not in the default scopes: an application asks for it by name or after an `insufficient_scope` challenge. Allowed unless the organization policy narrows the scopes, and every call is confirmed by the person (below) |
-| `mcp:findings.propose` (write) | `findings:write`; obtained like the comment scope; its tools file requests another person decides (below) |
+| `mcp:findings.propose` (write) | `findings:write`, `findings:request`; obtained like the comment scope; its tools file requests another person decides (below) |
 | `mcp:pentest.draft` (write) | `pentest:findings:write`; obtained like the comment scope; saves pentest drafts another campaign member confirms (below) |
 
 A test fails when an MCP tool or prompt needs a permission no scope covers.
@@ -276,6 +276,9 @@ organization settings (`tenant.MCPSettings`), audited as
 | `require_dpop` | off | only DPoP-bound tokens (below). Connections only: `oct_` keys have no proof and follow `api_keys_allowed`; the policy card says so and offers to turn them off |
 | `device_flow_allowed` | on | off (`device_flow_disabled`): no terminal sign-in with a user code, and existing terminal connections stop; a `PUT` without the field keeps the stored value |
 
+`GET /api/v1/mcp-access/status` tells every member only whether `enabled` is on, so the connect page can say before the steps
+that connecting does not work now.
+
 The policy is read on every use: at consent (the page shows why an
 application is blocked), at code redemption, at refresh (a connection older
 than `refresh_days` or now outside the policy is revoked) and on every MCP
@@ -407,11 +410,12 @@ tools. Confirmations are purged a day after they expire.
 
 | Piece | Where |
 |---|---|
-| Scope | `mcp:findings.propose` → `findings:write`; not in the default scopes, allowed unless the policy narrows the scopes, OAuth connections only |
+| Scope | `mcp:findings.propose` → `findings:write` or `findings:request`, whichever the person holds; not in the default scopes, allowed unless the policy narrows the scopes, OAuth connections only |
 | Tool | `propose_finding_status` (`handler/mcp_propose_tools.go`): `finding_id`, `status` `false_positive`/`accepted`, `closure_reason`, `justification` ≤ 2000 (hidden characters refused), `expires_at` (accepted only) |
 | Service | `VulnerabilityService.RequestApproval` with `RequestedVia` (implies `ByAutomation`) and `Source = mcp` |
 | Store | `finding_status_approvals.requested_via` (migration `approval_requested_via`): the AI application's name, set only with a person as requester |
 | Four-eyes | `Approval.Approve` refuses the requester; `SelfApproveSolo` refuses any request with `requested_via` |
+| Channels | the `approval_requested` message has fixed text and a link (`channelNote`, `channelRequestTitle`), without the justification and the finding |
 | Web | the approval inbox shows `AIProposalBadge` with the application's name |
 | Pentest drafts | `draft_pentest_finding` (`mcp:pentest.draft`): `PentestService.CreateUnifiedFinding` with `DraftedVia` (always a draft, `source_metadata.drafted_via`, kept on edits, activity `source = mcp`); `Finding.ApplyPentestTransition` refuses the creator confirming an AI draft (`ErrAIDraftSelfConfirm`); the finding sheet shows the badge and hides Confirm for the creator |
 

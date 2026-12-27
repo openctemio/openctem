@@ -27,6 +27,7 @@ test.describe('text size detectors', { tag: ['@shell'] }, () => {
     const found = await at(
       page,
       `<p>Body text</p>
+       <p class="text-read" style="font-size:16px">Long text a person reads</p>
        <h2 style="font-size:20px">A heading</h2>
        <div data-slot="dialog-title" style="font-size:20px">A dialog title</div>
        <div class="text-figure" style="font-size:24px">1,204</div>

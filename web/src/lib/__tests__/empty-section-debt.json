@@ -27,7 +27,6 @@
   "features/access-control/components/group-detail-sheet/scope-rule-dialog.tsx": 1,
   "features/access-control/components/group-detail-sheet/scope-rules-tab.tsx": 1,
   "features/access-control/components/teams-section.tsx": 1,
-  "features/ai-triage/components/ai-knowledge-drawer.tsx": 2,
   "features/ai-triage/components/ai-masking-preview.tsx": 1,
   "features/ai-triage/components/ai-masking-section.tsx": 1,
   "features/ai-triage/components/ai-usage-card.tsx": 1,

@@ -256,7 +256,7 @@ export function ComponentDetailView({ id }: { id: string }) {
                 <span className="text-sm text-muted-foreground">
                   {t('components.col.risk', 'Risk')}
                 </span>
-                <RiskScoreBadge score={pkg.risk_score} />
+                <RiskScoreBadge score={pkg.risk_score} scan={{ kind: 'reported' }} />
               </div>
             )}
           </PageHeader>

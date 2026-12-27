@@ -4,8 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strconv"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/domain/dashboard"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/sqlday"
@@ -38,6 +40,12 @@ func (c *RiskSnapshotController) Interval() time.Duration { return 6 * time.Hour
 // rows, so the lease only spares the database the repeated full scans.
 func (c *RiskSnapshotController) Exclusive() bool { return true }
 
+// currentFiguresOnly leaves out what no current dashboard figure counts:
+// compliance findings and findings on private program assets. A finding without an
+// asset stays.
+const currentFiguresOnly = ` AND practice <> '` + string(vulnerability.PracticeCompliance) + `'
+				AND NOT EXISTS (SELECT 1 FROM assets pa WHERE pa.tenant_id = findings.tenant_id AND pa.id = findings.asset_id AND pa.program_only)`
+
 // Reconcile computes and persists risk snapshots for all tenants.
 // Uses pre-aggregated CTEs with GROUP BY tenant_id for O(1) queries regardless of tenant count.
 func (c *RiskSnapshotController) Reconcile(ctx context.Context) (int, error) {
@@ -51,7 +59,10 @@ func (c *RiskSnapshotController) Reconcile(ctx context.Context) (int, error) {
 	// (false positive, accepted, duplicate) or an obsolete closure (asset
 	// retired, source removed, rule changed) is neither closed today as a fix
 	// nor part of MTTR.
-	openSQL := vulnerability.OpenStatusSQL("status")
+	// Open here is open on every current figure (docs/specs/figures-agree.md):
+	// a held finding is not counted until it is checked. A stored day never
+	// changes; open_rule says which rule wrote it.
+	openSQL := "(" + vulnerability.OpenStatusSQL("status") + " AND " + vulnerability.NotHeldSQL("verification_state") + ")"
 	fixedSQL := vulnerability.RemediatedSQL("")
 	query := `
 		WITH asset_metrics AS (
@@ -77,7 +88,7 @@ func (c *RiskSnapshotController) Reconcile(ctx context.Context) (int, error) {
 						* 100.0 / NULLIF(COUNT(*) FILTER(WHERE sla_deadline IS NOT NULL AND ` + openSQL + `), 0)
 				END AS sla_pct,
 				MIN(priority_version) FILTER(WHERE ` + openSQL + `) AS priority_version
-			FROM findings WHERE NOT branch_only AND NOT asset_out_of_scope GROUP BY tenant_id
+			FROM findings WHERE NOT branch_only AND NOT asset_out_of_scope` + currentFiguresOnly + ` GROUP BY tenant_id
 		),
 		mttr_metrics AS (
 			SELECT tenant_id,
@@ -86,7 +97,7 @@ func (c *RiskSnapshotController) Reconcile(ctx context.Context) (int, error) {
 				AVG(EXTRACT(epoch FROM resolved_at - first_detected_at)/3600) FILTER(WHERE severity = 'medium') AS mttr_m,
 				AVG(EXTRACT(epoch FROM resolved_at - first_detected_at)/3600) FILTER(WHERE severity = 'low') AS mttr_l
 			FROM findings
-			WHERE ` + fixedSQL + ` AND resolved_at >= ` + utcMidnight(-30) + ` AND NOT branch_only AND NOT asset_out_of_scope
+			WHERE ` + fixedSQL + ` AND resolved_at >= ` + utcMidnight(-30) + ` AND NOT branch_only AND NOT asset_out_of_scope` + currentFiguresOnly + `
 			GROUP BY tenant_id
 		),
 		exposure_metrics AS (
@@ -103,7 +114,7 @@ func (c *RiskSnapshotController) Reconcile(ctx context.Context) (int, error) {
 			exposures_active, sla_compliance_pct,
 			mttr_critical_hours, mttr_high_hours, mttr_medium_hours, mttr_low_hours,
 			p0_open, p1_open, p2_open, p3_open,
-			asset_ownership_pct, risk_version, priority_version, created_at
+			asset_ownership_pct, risk_version, priority_version, open_rule, created_at
 		)
 		SELECT
 			t.id, $1::date,
@@ -112,7 +123,7 @@ func (c *RiskSnapshotController) Reconcile(ctx context.Context) (int, error) {
 			COALESCE(e.active_count, 0), COALESCE(f.sla_pct, 100),
 			m.mttr_c, m.mttr_h, m.mttr_m, m.mttr_l,
 			COALESCE(f.p0, 0), COALESCE(f.p1, 0), COALESCE(f.p2, 0), COALESCE(f.p3, 0),
-			COALESCE(a.ownership_pct, 0), a.risk_version, f.priority_version, NOW()
+			COALESCE(a.ownership_pct, 0), a.risk_version, f.priority_version, ` + strconv.Itoa(dashboard.OpenRuleCurrent) + `, NOW()
 		FROM tenants t
 		LEFT JOIN asset_metrics a ON a.tenant_id = t.id
 		LEFT JOIN finding_metrics f ON f.tenant_id = t.id
@@ -141,7 +152,8 @@ func (c *RiskSnapshotController) Reconcile(ctx context.Context) (int, error) {
 			p3_open = EXCLUDED.p3_open,
 			asset_ownership_pct = EXCLUDED.asset_ownership_pct,
 			risk_version = EXCLUDED.risk_version,
-			priority_version = EXCLUDED.priority_version
+			priority_version = EXCLUDED.priority_version,
+			open_rule = EXCLUDED.open_rule
 	`
 
 	result, err := c.db.ExecContext(ctx, query, today)

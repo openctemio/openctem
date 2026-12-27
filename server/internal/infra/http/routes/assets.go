@@ -230,6 +230,7 @@ func registerAssetGroupRoutes(
 	router.Group("/api/v1/asset-groups", func(r Router) {
 		// Stats endpoint (must be before /{id} to avoid matching)
 		r.GET("/stats", h.GetStats, middleware.Require(permission.AssetGroupsRead))
+		r.GET("/never-scanned", h.GetNeverScanned, middleware.Require(permission.AssetGroupsRead))
 
 		// List and create
 		r.GET("/", h.List, middleware.Require(permission.AssetGroupsRead))

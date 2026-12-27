@@ -76,15 +76,13 @@ test.describe('Findings phone cards', { tag: ['@findings'] }, () => {
     const slots = await card.evaluate((el) =>
       Array.from(el.children).map((c) => c.getAttribute('data-slot'))
     )
-    expect(slots).toEqual([
-      'finding-card-head',
-      'finding-title-cell',
-      'finding-card-meta',
-      'finding-card-state',
-    ])
-    const meta = card.locator('[data-slot="finding-card-meta"]')
-    await expect(meta.locator('[data-slot="finding-row-id"]')).toHaveText('e2e-card-1')
-    await expect(meta.locator('[data-slot="sla-due-chip"]')).toBeVisible()
+    expect(slots).toEqual(['finding-card-head', 'finding-title-cell', 'finding-card-state'])
+    const urgency = card.locator('[data-slot="finding-card-urgency"]')
+    await expect(urgency.locator('[data-slot="severity-badge"]')).toBeVisible()
+    await expect(urgency.locator('[data-slot="sla-due-chip"]')).toBeVisible()
+    await expect(
+      card.locator('[data-slot="finding-card-state"] [data-slot="finding-row-id"]')
+    ).toHaveText('e2e-card-1')
     await expect(card).not.toContainText('·')
     // The row menu is 36 with a touch target of 44; no checkbox outside select mode.
     const menu = card.getByRole('button', { name: /actions for/i })

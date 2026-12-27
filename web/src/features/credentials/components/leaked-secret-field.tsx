@@ -1,16 +1,13 @@
 'use client'
 
-import * as React from 'react'
-import { AlertTriangle, Check, Copy, Eye, EyeOff, Fingerprint, Key, Loader2 } from 'lucide-react'
+import { AlertTriangle, Fingerprint, Key } from 'lucide-react'
 import { toast } from 'sonner'
-import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { copyToClipboard } from '@/lib/clipboard'
-import { getErrorMessage } from '@/lib/api/error-handler'
-import { Permission, useHasPermission } from '@/lib/permissions'
+import { toDisplayText } from '@/lib/untrusted-text'
 import { cn } from '@/lib/utils'
 import { useTranslation } from '@/context/i18n-provider'
-import { useRevealCredentialApi } from '../api/use-credentials-api'
+import { SecretValueRow } from './secret-value-row'
 
 export interface LeakedSecretFieldProps {
   /** The credential (credential_leaked exposure) id. */
@@ -22,6 +19,8 @@ export interface LeakedSecretFieldProps {
   masked?: string
   /** Keyed fingerprint from the API (`secret_fingerprint`). */
   fingerprint?: string
+  /** Extra fields stored encrypted, each with its own eye. */
+  hiddenFields?: string[]
   label?: string
   showWarning?: boolean
   className?: string
@@ -29,32 +28,21 @@ export interface LeakedSecretFieldProps {
 
 /**
  * Shows a leaked credential's secret the way the API serves it: masked, with a
- * keyed fingerprint. The plaintext is fetched only when a user holding
- * findings:credentials:reveal presses Reveal; every reveal is recorded in the
- * audit log by the server. The plaintext lives only in this component's state
- * and is dropped on Hide or when another credential is shown.
+ * keyed fingerprint. Each stored value has its own eye (SecretValueRow).
  */
 export function LeakedSecretField({
   credentialId,
   hasSecret,
   masked,
   fingerprint,
+  hiddenFields,
   label,
   showWarning = true,
   className,
 }: LeakedSecretFieldProps) {
   const { t } = useTranslation()
   const heading = label ?? t('credentials.secret.label', 'Leaked secret')
-  const canReveal = useHasPermission(Permission.CredentialsReveal)
-  const { trigger, isMutating } = useRevealCredentialApi(credentialId)
-  const [plaintext, setPlaintext] = React.useState<string | null>(null)
-  const [isCopied, setIsCopied] = React.useState(false)
-
-  // Never carry one credential's plaintext over to another.
-  React.useEffect(() => {
-    setPlaintext(null)
-    setIsCopied(false)
-  }, [credentialId])
+  const extra = <HiddenFields credentialId={credentialId} names={hiddenFields} />
 
   if (!hasSecret) {
     return (
@@ -91,46 +79,15 @@ export function LeakedSecretField({
             <span className="font-mono">{fingerprint}</span>
           </p>
         )}
+        {extra}
       </div>
     )
-  }
-
-  const handleReveal = async () => {
-    try {
-      const res = await trigger()
-      if (!res?.secret_value) throw new Error('No secret returned')
-      setPlaintext(res.secret_value)
-      toast.info(
-        t(
-          'credentials.secret.revealed',
-          'Secret revealed. This access is recorded in the audit log.'
-        )
-      )
-    } catch (err) {
-      toast.error(
-        getErrorMessage(err, t('credentials.secret.revealFailed', 'Could not reveal the secret'))
-      )
-    }
-  }
-
-  const handleCopy = async () => {
-    if (!plaintext) return
-    const ok = await copyToClipboard(plaintext)
-    if (!ok) {
-      toast.error(t('credentials.secret.copyFailed', 'Could not copy to clipboard'))
-      return
-    }
-    setIsCopied(true)
-    toast.success(t('credentials.secret.copied', 'Secret copied to clipboard'))
-    setTimeout(() => setIsCopied(false), 2000)
   }
 
   const handleCopyFingerprint = async () => {
     if (fingerprint && (await copyToClipboard(fingerprint)))
       toast.success(t('credentials.secret.fingerprintCopied', 'Fingerprint copied'))
   }
-
-  const revealed = plaintext !== null
 
   return (
     <div className={cn('rounded-xl border p-4 bg-card', className)}>
@@ -151,61 +108,7 @@ export function LeakedSecretField({
         </div>
       )}
 
-      <div className="flex items-center gap-2">
-        <Input
-          type="text"
-          value={revealed ? plaintext : masked || '********'}
-          readOnly
-          aria-label={
-            revealed
-              ? t('credentials.secret.valueAria', 'Secret value')
-              : t('credentials.secret.maskedAria', 'Masked secret value')
-          }
-          data-testid="leaked-secret-value"
-          className={cn('font-mono text-sm flex-1', !revealed && 'tracking-wider')}
-        />
-        {canReveal &&
-          (revealed ? (
-            <>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                onClick={handleCopy}
-                aria-label={
-                  isCopied
-                    ? t('credentials.secret.copiedAria', 'Copied to clipboard')
-                    : t('credentials.secret.copyAria', 'Copy secret')
-                }
-              >
-                {isCopied ? (
-                  <Check className="h-4 w-4 text-success" />
-                ) : (
-                  <Copy className="h-4 w-4" />
-                )}
-              </Button>
-              <Button type="button" variant="outline" size="sm" onClick={() => setPlaintext(null)}>
-                <EyeOff className="me-1 h-4 w-4" />
-                {t('credentials.secret.hide', 'Hide')}
-              </Button>
-            </>
-          ) : (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={handleReveal}
-              disabled={isMutating}
-            >
-              {isMutating ? (
-                <Loader2 className="me-1 h-4 w-4 animate-spin" />
-              ) : (
-                <Eye className="me-1 h-4 w-4" />
-              )}
-              {t('credentials.secret.reveal', 'Reveal')}
-            </Button>
-          ))}
-      </div>
+      <SecretValueRow key={credentialId} credentialId={credentialId} masked={masked} />
 
       {fingerprint && (
         <button
@@ -221,14 +124,26 @@ export function LeakedSecretField({
           <span className="font-mono">{fingerprint}</span>
         </button>
       )}
-      {!canReveal && (
-        <p className="mt-2 text-xs text-muted-foreground">
-          {t(
-            'credentials.secret.needsPermission',
-            'Revealing the secret requires the Reveal Credential Secrets permission.'
-          )}
-        </p>
-      )}
+      {extra}
+    </div>
+  )
+}
+
+/** Extra fields of the leak record whose value is stored encrypted. */
+function HiddenFields({ credentialId, names }: { credentialId: string; names?: string[] }) {
+  const { t } = useTranslation()
+  if (!names?.length) return null
+  return (
+    <div className="mt-4 space-y-2">
+      <h5 className="text-xs font-medium text-muted-foreground">
+        {t('credentials.secret.moreFields', 'Other hidden fields')}
+      </h5>
+      {names.map((name) => (
+        <div key={`${credentialId}/${name}`}>
+          <p className="mb-1 font-mono text-xs">{toDisplayText(name, 100)}</p>
+          <SecretValueRow credentialId={credentialId} field={name} />
+        </div>
+      ))}
     </div>
   )
 }

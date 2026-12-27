@@ -35,6 +35,16 @@ scope; stored snapshots are only the history behind a trend line.
   organization-wide. A scoped viewer gets no trend and the web says "Trend not
   available for your scope" instead of zeros. The chart caption names the date
   of the last snapshot.
+- The stored days count what the current figures count: no held finding, no
+  compliance finding, nothing on a private program asset. Days written before
+  that rule keep their count (`risk_snapshots.open_rule` is NULL); the first
+  day of the new rule carries `open_rule_changed` and the Program health chart
+  marks it. The spec is [figures agree](../specs/figures-agree.md).
+- "How many more or fewer are open" has one source, the daily facts
+  (`net_open_delta`): the net change of `flow.new_vs_fixed`, the weekly brief
+  and `open_change` of the executive summary, which Program health shows. It is
+  not opened minus fixed: an accepted finding and a false alarm leave the open
+  count too.
 - "Open findings" has one definition, the open lens (the findings list's
   `state=open`): `GET /findings/stats` returns `open_count` equal to
   `by_state.open`, and the scheduled report uses it.
@@ -547,7 +557,8 @@ total). Code: `internal/app/dashboard/widgets/levers.go`, `brief.go`,
   Cards carry kind and numbers only (plus a one-fix suggestion title); the web
   words them from translated templates. No asset names are shown.
 - **`brief.weekly`** (shape `brief`): up to three deterministic sentences:
-  the last seven days' new against fixed findings (F2, chips without a link,
+  the last seven days' new against fixed findings and those closed another way
+  (accepted, false alarm, gone), worded by the net change (F2, chips without a link,
   daily flows are not a list), the first lever, and the P0-P2 findings due soon
   and past their SLA (or the KEV open count when there are none); `quiet` when
   nothing applies. No generated text.

@@ -804,6 +804,13 @@ func (s *Service) duration(ctx context.Context, v *WidgetValue, f dashboard.Widg
 	return nil
 }
 
+// Keys of the flow figures, in a series, its totals and the weekly brief.
+const (
+	flowOpened = "opened"
+	flowFixed  = "fixed"
+	flowNet    = "net"
+)
+
 func (s *Service) flow(ctx context.Context, v *WidgetValue, f dashboard.WidgetFilter, win Window, compare bool, scope dashboard.ReadScope) error {
 	from := win.from
 	if compare {
@@ -815,19 +822,23 @@ func (s *Service) flow(ctx context.Context, v *WidgetValue, f dashboard.WidgetFi
 	}
 	ends := bucketEnds(win.from, win.to, win.Bucket)
 	opened, fixed := flows(days, win.from, ends)
-	sv := &SeriesValue{Bucket: win.Bucket, Series: []SeriesLine{{Key: "opened", Points: opened}, {Key: "fixed", Points: fixed}},
-		Totals: map[string]int64{"opened": 0, "fixed": 0}}
+	sv := &SeriesValue{Bucket: win.Bucket, Series: []SeriesLine{{Key: flowOpened, Points: opened}, {Key: flowFixed, Points: fixed}},
+		Totals: map[string]int64{flowOpened: 0, flowFixed: 0, flowNet: 0}}
 	if compare {
-		sv.PreviousTotals = map[string]int64{"opened": 0, "fixed": 0}
+		sv.PreviousTotals = map[string]int64{flowOpened: 0, flowFixed: 0, flowNet: 0}
 	}
 	for _, d := range days {
 		day := dayOf(d.Day)
 		if !day.Before(win.from) {
-			sv.Totals["opened"] += d.Opened
-			sv.Totals["fixed"] += d.Fixed
+			sv.Totals[flowOpened] += d.Opened
+			sv.Totals[flowFixed] += d.Fixed
+			// The change of the open count: a finding accepted or marked as a
+			// false alarm leaves it too, so it is not opened minus fixed.
+			sv.Totals[flowNet] += d.NetDelta
 		} else if compare {
-			sv.PreviousTotals["opened"] += d.Opened
-			sv.PreviousTotals["fixed"] += d.Fixed
+			sv.PreviousTotals[flowOpened] += d.Opened
+			sv.PreviousTotals[flowFixed] += d.Fixed
+			sv.PreviousTotals[flowNet] += d.NetDelta
 		}
 	}
 	v.Series = sv
