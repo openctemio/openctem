@@ -152,10 +152,10 @@ exactly that.
 
 | | |
 |---|---|
-| Finding | `reviewer` (`id`, `name`, `avatar_url`, `since`, `set_by`, `able`, `ai`) or null; `turn`: `check`, `fix`, `approver`, `platform` or `none` |
+| Finding | `reviewer` (`id`, `name`, `avatar_url`, `since`, `set_by`, `able`) or absent, `reviewer_ai` (`id`, `name`) or absent; `turn`: `check`, `fix`, `approver`, `platform` or `none` |
 | | `triaged_by` (`id`, `name`), `triaged_at`, `triage_decision`, `triage_via` (the AI), or none of them |
 | | `fix_reported_by`, `fix_reported_at`, `fix_note`, `fix_reference` (version or commit), `fix_environment`, or none of them; `failed_checks` |
-| Filters | `reviewer=me` or `nobody`, `reviewer_id=<uuid,...>`, `turn=check,fix,approver,platform`, `triaged_by=me` or `<uuid,...>` |
+| Filters | `reviewer=me` or `nobody`, `reviewer_id=<uuid,...>`, `turn=check,fix,approver,platform`, `triaged_by=me`, `triaged_by_id=<uuid,...>` |
 | MCP | `reviewer` (me, nobody, a person's id), `turn`, `triaged_by` (me, a person's id) |
 | One | `PUT /findings/{id}/reviewer` `{"user_id", "replace"}`, `DELETE /findings/{id}/reviewer` |
 | Who can be chosen | `GET /findings/{id}/possible-reviewers?q=` |
