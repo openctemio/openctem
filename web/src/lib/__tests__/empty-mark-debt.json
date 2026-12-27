@@ -13,7 +13,7 @@
   "app/(dashboard)/(scoping)/programs/[id]/page.tsx": 3,
   "app/(dashboard)/(scoping)/programs/page.tsx": 2,
   "app/(dashboard)/(validation)/validation/page.tsx": 2,
-  "app/(dashboard)/findings/page.tsx": 4,
+  "app/(dashboard)/findings/page.tsx": 3,
   "app/(dashboard)/settings/audit-log/page.tsx": 1,
   "app/(dashboard)/settings/integrations/ticketing/page.tsx": 1,
   "app/(dashboard)/settings/me/page.tsx": 1,
