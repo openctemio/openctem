@@ -19,6 +19,7 @@ import { ListSettle, SettleSignal } from '@/features/shared/components/settle-gr
 import { RefreshButton } from '@/components/list-page-parts'
 import { type ActionMenuEntry } from '@/components/ui/action-menu'
 import { ConfirmDialog } from '@/components/confirm-dialog'
+import { maskSensitiveText } from '@/lib/mask-sensitive'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { formatAbsoluteTime, formatCalendarDate, formatTimeAgo } from '@/lib/format-metric'
 import { ApiClientError, getErrorMessage } from '@/lib/api/error-handler'
@@ -219,7 +220,11 @@ export default function ApprovalsPage() {
   // status: a decided one is reported as already decided).
   const requestName = useCallback(
     (a: ApiApproval) =>
-      toDisplayText(a.finding_title || t('findings.approvalLink.untitled', 'Untitled finding'), 80),
+      toDisplayText(
+        maskSensitiveText(a.finding_title) ||
+          t('findings.approvalLink.untitled', 'Untitled finding'),
+        80
+      ),
     [t]
   )
   const bulkDecide = useApprovalBulkDecide<ApiApproval>({
@@ -388,7 +393,8 @@ export default function ApprovalsPage() {
         approval.self_approval_available === true ||
         (selfApprovalAvailable && approval.requested_by === currentUserId)
       const findingTitle = toDisplayText(
-        approval.finding_title || t('findings.approvalLink.untitled', 'Untitled finding'),
+        maskSensitiveText(approval.finding_title) ||
+          t('findings.approvalLink.untitled', 'Untitled finding'),
         80
       )
       const menuItems: ActionMenuEntry[] = [

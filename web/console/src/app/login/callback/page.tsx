@@ -19,7 +19,7 @@ type Phase =
   | { kind: 'working' }
   | { kind: 'code'; step: TotpStep }
   /** message: the API's refusal; empty shows the generic text. */
-  | { kind: 'failed'; message: string; cancelled?: boolean }
+  | { kind: 'failed'; message: string; error?: unknown; cancelled?: boolean }
 
 /**
  * Where the administrators' identity provider sends the browser back to
@@ -68,7 +68,7 @@ export default function AdminIdPCallbackPage() {
           },
         })
       })
-      .catch((e) => setPhase({ kind: 'failed', message: adminErrorMessage(e, '') }))
+      .catch((e) => setPhase({ kind: 'failed', message: '', error: e }))
   }, [])
 
   const enrolling = phase.kind === 'code' && phase.step.status === 'mfa_enrollment_required'
@@ -108,6 +108,7 @@ export default function AdminIdPCallbackPage() {
             <Alert variant="destructive">
               <AlertDescription>
                 {phase.message ||
+                  adminErrorMessage(phase.error, '', t) ||
                   (phase.cancelled
                     ? t('admin.login.ssoCancelled', 'Single sign-on was cancelled or failed.')
                     : t('admin.login.ssoFailed', 'Single sign-on failed'))}

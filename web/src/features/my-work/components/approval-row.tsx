@@ -8,6 +8,7 @@ import { SeverityBadge } from '@/features/shared/components/severity-badge'
 import { MetaLine } from '@/features/shared/components/text-layout'
 import { RelativeTime } from '@/features/shared/components/relative-time'
 import { useTranslation } from '@/context/i18n-provider'
+import { maskSensitiveText } from '@/lib/mask-sensitive'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { cn } from '@/lib/utils'
 import { closureReasonLabel } from '@/features/findings/lib/closure'
@@ -76,7 +77,8 @@ export function ApprovalRow({
           ? t(`findings.approvals.actor.${requester.actor}`, requester.actor)
           : t('myWork.requester.former', 'a former member')
   const title =
-    toDisplayText(approval.finding_title, 300) || t('myWork.untitled', 'Untitled finding')
+    toDisplayText(maskSensitiveText(approval.finding_title), 300) ||
+    t('myWork.untitled', 'Untitled finding')
   const reason = toDisplayText(approval.justification, 240)
   const closure = approval.closure_reason ? closureReasonLabel(t, approval.closure_reason) : ''
   const facts = approval.finding

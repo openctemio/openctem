@@ -27,10 +27,10 @@ Database size after the run: 2558 MB.
 | Relationships, business services and units | 6 | 5 | partly | relationships business-services business-units |  |
 | Attack surface / EASM: domains, DNS, certificates, lookalikes, page monitoring | 21 | 19 | partly | attack-surface | easm easmdns certmonitor pagemon |
 | Web endpoints and web evidence | 9 | 5 | partly | web-surface | webendpoint webevidence webverify |
-| Findings: core, sources, locations, evidence, sightings | 26 | 22 | partly | findings | finding ingest |
+| Findings: core, sources, locations, evidence, sightings | 25 | 22 | partly | findings | finding ingest |
 | Finding lifecycle: status, approvals, FP/risk acceptance, suppressions, sign-offs, comments | 22 | 21 | partly | closure-review closure-settings exceptions | findinglifecycle closuremode adminapproval |
 | Retests and validation | 5 | 5 | yes | validation | retest retestcheck validation |
-| Vulnerability catalog / threat intel (CVE, KEV, EPSS, advisories) | 33 | 13 | partly | vulnerabilities threat-intel emerging-threats vuln-matching | vulnfeed vulnmatch vulnevent threat threatalert |
+| Vulnerability catalog / threat intel (CVE, KEV, EPSS, advisories) | 32 | 13 | partly | vulnerabilities threat-intel emerging-threats vuln-matching | vulnfeed vulnmatch vulnevent threat threatalert |
 | Exposures and attack paths | 4 | 4 | yes | exposures | exposure exposurebridge |
 | Remediation: tasks, campaigns, suggestions, tickets | 17 | 16 | partly | remediation remediation-hub ticket-mapping | remediation ticketing ticketbridge ticketmap jira |
 | Priority, risk scoring, SLA | 6 | 6 | yes | priority-rules sla | sla posture |
@@ -316,7 +316,6 @@ Database size after the run: 2558 MB.
 | finding_sources | global | 22 |  |  |  |
 | finding_web_locations | tenant | 38 | 3/8 |  |  |
 | findings | tenant | 500396 | 122/203 |  |  |
-| taxonomy_entries | global | 0 |  |  | platform-wide table: not tenant data |
 
 ## Finding lifecycle: status, approvals, FP/risk acceptance, suppressions, sign-offs, comments
 
@@ -391,7 +390,6 @@ Database size after the run: 2558 MB.
 | vuln_match_state | global | 1 |  |  |  |
 | vulnerabilities | tenant | 0 | 0/36 |  | filler refused: pq: new row for relation "vulnerabilities" violates check constraint "chk_vuln_cve_compat" (23514) |
 | vulnerability_affected | child | 0 | 0/16 |  | filler refused: no parent row for a NOT NULL foreign key: vulnerability_affected_cve_id_fkey -> cve_records |
-| vulnerability_report_content_archive | child | 0 | 0/16 |  |  |
 
 ## Exposures and attack paths
 

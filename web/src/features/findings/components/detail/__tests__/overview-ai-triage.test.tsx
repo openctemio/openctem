@@ -1,12 +1,29 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { SWRConfig } from 'swr'
 import type { FindingDetail } from '../../../types'
 
 let perms: string[] = []
 const get = vi.fn()
+const post = vi.fn()
 
-vi.mock('@/lib/api/client', () => ({ get: (...a: unknown[]) => get(...a), post: vi.fn() }))
+// Radix Tooltip measures itself; jsdom has no ResizeObserver.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as unknown as typeof ResizeObserver
+
+vi.mock('@/lib/api/client', () => ({
+  get: (...a: unknown[]) => get(...a),
+  post: (...a: unknown[]) => post(...a),
+}))
+vi.mock('@/hooks/use-websocket', () => ({ useTriageChannel: () => ({ isSubscribed: false }) }))
+vi.mock('@/features/integrations/api/use-tenant-modules', () => ({
+  useHasModule: () => ({ hasModule: true, isLoading: false }),
+  useModuleEnabled: () => true,
+}))
 vi.mock('@/context/tenant-provider', () => ({
   useTenant: () => ({ currentTenant: { id: 't1', slug: 'acme', role: 'member' } }),
 }))
@@ -105,5 +122,84 @@ describe('Overview AI analysis', () => {
     renderTab()
     await waitFor(() => expect(get).toHaveBeenCalled())
     expect(screen.queryByText('AI analysis')).toBeNull()
+  })
+
+  // server/docs/specs/ai-triage-failed-try.md
+  describe('after a newer run', () => {
+    const answer = 'Reachable from the internet; patch this week.'
+    const failed = {
+      id: 'tr2',
+      status: 'failed',
+      error_code: 'provider_auth_failed',
+      created_at: '2026-09-05T00:00:00Z',
+      completed_at: '2026-09-05T00:01:00Z',
+    }
+    /** The API: the newest run, and AI turned on. */
+    const api = (latest: object) =>
+      get.mockImplementation(async (url: string) =>
+        url.endsWith('/config') ? { mode: 'platform', is_enabled: true } : latest
+      )
+    const all = ['ai_triage:read', 'ai_triage:trigger']
+
+    it('keeps the last answer and says above it that the newer one failed and why', async () => {
+      perms = all
+      api({ ...failed, last_answer: triage })
+      renderTab()
+      const line = await screen.findByText(/A newer AI triage failed on Sep 5.*refused the key/)
+      const shown = screen.getByText(answer)
+      expect(line.compareDocumentPosition(shown)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+      expect(screen.getByText(/^Sep 1/)).toBeVisible()
+    })
+
+    it('says that AI triage failed when there is no earlier answer', async () => {
+      perms = all
+      api(failed)
+      renderTab()
+      expect(await screen.findByText(/^AI triage failed on Sep 5.*refused the key/)).toBeVisible()
+      expect(screen.queryByText('Risk score')).toBeNull()
+    })
+
+    it('never shows a code it does not know', async () => {
+      perms = all
+      api({ ...failed, error_code: 'dial tcp 192.0.2.1' })
+      renderTab()
+      expect(await screen.findByText(/Something went wrong on our side/)).toBeVisible()
+      expect(screen.queryByText(/dial tcp/)).toBeNull()
+    })
+
+    it('tries again from the line, and always asks the model', async () => {
+      perms = all
+      api({ ...failed, last_answer: triage })
+      post.mockResolvedValue({ job_id: 'j1', status: 'pending' })
+      renderTab()
+      await userEvent.click(await screen.findByRole('button', { name: 'Try again' }))
+      await waitFor(() =>
+        expect(post).toHaveBeenCalledWith(
+          '/api/v1/findings/f1/ai-triage',
+          expect.objectContaining({ again: true })
+        )
+      )
+    })
+
+    it('shows a reader the reason without the button', async () => {
+      perms = ['ai_triage:read']
+      api({ ...failed, last_answer: triage })
+      renderTab()
+      expect(await screen.findByText(/refused the key/)).toBeVisible()
+      expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+    })
+
+    it.each([
+      ['waits', { ...failed, status: 'pending', error_code: undefined }],
+      ['runs', { ...failed, status: 'processing', error_code: undefined }],
+      ['was taken back', { ...failed, error_code: 'canceled' }],
+      ['is answered by another', { ...failed, error_code: 'joined_other_run' }],
+    ])('keeps the last answer and reports no failure when the newer one %s', async (_n, latest) => {
+      perms = all
+      api({ ...latest, last_answer: triage })
+      renderTab()
+      expect(await screen.findByText(answer)).toBeVisible()
+      expect(screen.queryByText(/failed/)).toBeNull()
+    })
   })
 })

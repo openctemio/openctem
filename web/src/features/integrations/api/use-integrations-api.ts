@@ -379,6 +379,25 @@ export function useResumeCoverageRotationApi(integrationId: string) {
 }
 
 /**
+ * Let what a held connector syncs be added to scope
+ * (POST /integrations/{id}/scope/approve, integrations:manage and access to
+ * all assets). `scope_held_at` is the one shown: a connector changed since
+ * then is not confirmed.
+ */
+export function useConfirmConnectorScopeApi(integrationId: string) {
+  const { currentTenant } = useTenant()
+
+  return useSWRMutation(
+    currentTenant && integrationId
+      ? `${BASE_URL}/${encodeURIComponent(integrationId)}/scope/approve`
+      : null,
+    async (url: string, { arg }: { arg: { scope_held_at: string } }) => {
+      return post<Integration>(url, arg)
+    }
+  )
+}
+
+/**
  * The tenant's Tenable.sc connectors (security integrations, filtered by the
  * caller). Pass `enabled=false` to skip the call (no integrations:read): a
  * refusal here is never shown, the actions that need it just stay hidden.

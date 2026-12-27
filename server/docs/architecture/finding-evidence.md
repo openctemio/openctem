@@ -101,8 +101,8 @@ first so the masking can read it) and structured (`method`, `url`,
 
 - Nothing of an entry is kept in the finding: `findings.metadata` never holds
   `request_responses`, so the finding responses, lists, exports, reports,
-  notifications, tickets, the AI triage prompt and the MCP tools never carry
-  it. Readers use `GET /api/v1/findings/{id}/evidence-items` (masked) and
+  notifications, tickets and the MCP tools never carry it, and an AI model gets
+  it only as described in "AI models" below. Readers use `GET /api/v1/findings/{id}/evidence-items` (masked) and
   the audited reveal, like any evidence.
 - Unlike scan evidence, a failure is returned to the writer (400 for a bad
   entry, the cap or the daily budget). With no evidence service wired, a
@@ -139,8 +139,12 @@ first so the masking can read it) and structured (`method`, `url`,
    the window around the first match when cut; text 64 KiB; headers 100 and
    32 KiB per message; 20 extracted values; whole item 256 KiB, the DB
    refuses more); match ranges outside the stored body are dropped.
-2. **Hash**: `content_sha256` is the platform's sha256 over the normalized
-   item before masking. The tool's own hash is kept in the item.
+2. **Hash**: to recognize the same item when it arrives again, the platform
+   stores a hash of the normalized item, keyed per organization (from
+   `APP_ENCRYPTION_KEY`; previous keys are compared too). Once a previous key is
+   removed, an item stored under it may be kept once more. The key and the
+   stored hash are never returned. `content_sha256` in the API is the sha256 of
+   the masked item in the same answer. The tool's own hash is not kept.
 3. **Mask** (`evidence.Mask`), always, whatever the tool marked:
    - headers: `Authorization` / `Proxy-Authorization` (scheme kept), every
      `Cookie` and `Set-Cookie` value (names kept), `X-Api-Key` and the other
@@ -151,6 +155,8 @@ first so the masking can read it) and structured (`method`, `url`,
      `name=value` assignments, `Bearer`/`Basic` credentials, and credential
      shapes (JWT, AWS keys, GitHub, GitLab, Slack, Google, Stripe keys,
      private-key blocks); a base64 body that is UTF-8 text is decoded first;
+     the shared finder (`safetext.FindSecrets`) decides here, and only the
+     value goes: the next parameter, form field or page element stays;
    - the tool's `sensitive[]` spans.
    Each value becomes `«secret:kind#n»` **everywhere** in the item (echoes in
    the response, the curl command, extracted values), the same value the same
@@ -218,13 +224,30 @@ server storage, before deleting.
 The list also returns `evidence_version` and `proof_count` (items with the
 proof role).
 
+A stored item is looked at again when it is read (`evidence.Shown`): a value
+that is still in it is hidden as `«secret:redacted#0»`, in the answer and in
+`curl`. The stored item does not change, and nobody can reveal such a value.
+The snippet of a web page, the lines of a page change, the reason of a retest
+and the address of a detection go through `evidence.ShownText` in the same way.
+The page says beside a `redacted` value why it has no Reveal. Two texts of a
+watched page are compared with `evidence.CompareText`, so a value that is only
+hidden in another way is no change.
+
 A reveal is audited **before** values are returned (`finding.evidence_revealed`:
 item, kind, placeholder names, purpose; never values) and adds an
 `evidence_revealed` entry to the finding's timeline. If the audit event cannot
 be written the reveal answers 503. API keys cannot step up, so they can never
 reveal. Nothing else reads these tables: finding lists, the finding detail,
-exports, notifications, tickets, webhooks and AI-triage prompts never carry
-evidence.
+exports, notifications, tickets and webhooks never carry evidence.
+
+### AI models
+
+An AI model gets the masked copy only when an administrator turned it on for
+the connection in use (off by default). Login data is taken out once more,
+what cannot be cleaned is left out, and records of a retest, pictures and the
+separately stored secret values are never read. See
+[ai-context-masking.md](ai-context-masking.md) and
+[ai-evidence.md](../specs/ai-evidence.md).
 
 ## Web
 
@@ -288,6 +311,9 @@ response never appeared there.
   (headers, cookies, URL query, form and JSON bodies, base64 text bodies,
   echoes, curl), names and schemes kept, tool-marked spans, caps and the
   match window, unknown kinds, curl quoting.
+- `pkg/domain/evidence/shared_lists_test.go`, `hide_test.go`: the lists of
+  samples every masker shares, what stands around a value stays, a stored item
+  is hidden when it is read and does not change.
 - `internal/infra/http/routes/finding_evidence_items_authz_db_test.go`
   (Postgres, least-privilege role): masked reads, no plaintext in any table,
   cross-tenant and out-of-scope 404, permission 403, step-up and API-key 403,

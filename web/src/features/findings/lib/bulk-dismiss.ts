@@ -126,6 +126,8 @@ export function skipReasonLabel(t: Translate, reason: string): string {
   switch (reason) {
     case 'not_found':
       return t('findings.bulkDismiss.skip.not_found', 'not found, or outside what you can see')
+    case 'access_lost':
+      return t('findings.bulkDismiss.skip.access_lost', 'your access changed before their turn')
     case 'cannot_move':
       return t('findings.bulkDismiss.skip.cannot_move', 'their status cannot change to this')
     case 'pending_request':

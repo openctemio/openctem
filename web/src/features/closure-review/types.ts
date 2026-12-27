@@ -62,6 +62,14 @@ export const DISMISS_REASONS: DismissReason[] = [
   'other',
 ]
 
+/** English wording of the reasons (catalog: findings.closureReview.reasons.*). */
+export const DISMISS_REASON_LABEL: Record<DismissReason, string> = {
+  still_present_manual_check: 'Still there: checked by hand',
+  scan_not_trustworthy: 'The scan cannot be trusted',
+  wrong_asset: 'Wrong asset',
+  other: 'Other',
+}
+
 export interface DecideResult {
   applied: string[]
   skipped: Record<string, 'not_found' | 'not_eligible' | string>

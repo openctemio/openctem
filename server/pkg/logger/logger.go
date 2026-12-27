@@ -240,26 +240,34 @@ func sanitizeAttr(_ []string, a slog.Attr) slog.Attr {
 		}
 	}
 
-	return redactURLAttr(a)
+	return hideAttrSecrets(a)
 }
 
-// redactURLAttr strips URL credentials (userinfo, query string) from an error
-// or string attribute, the message included. An outbound fetch error quotes
-// the full request URL (net/http: Get "https://...?sig=...": ...), and a
-// presigned download link carries its signature in the query, so every
-// caller that logs such an error is covered here, including libraries that
-// receive this logger's *slog.Logger.
-func redactURLAttr(a slog.Attr) slog.Attr {
+// hideAttrSecrets hides the secrets in the text of an attribute, the message
+// included: a string, an error or a list of strings. An error quotes what
+// failed (a request with its headers, a presigned link, a config line), so
+// every caller that logs one is covered here, including libraries that receive
+// this logger's *slog.Logger.
+func hideAttrSecrets(a slog.Attr) slog.Attr {
 	switch a.Value.Kind() {
 	case slog.KindString:
-		if s := a.Value.String(); strings.Contains(s, "://") {
-			return slog.String(a.Key, RedactURLs(s))
+		s := a.Value.String()
+		if hidden := hideSecrets(s); hidden != s {
+			return slog.String(a.Key, hidden)
 		}
 	case slog.KindAny:
-		if err, ok := a.Value.Any().(error); ok && err != nil {
-			if s := err.Error(); strings.Contains(s, "://") {
-				return slog.String(a.Key, RedactURLs(s))
+		switch v := a.Value.Any().(type) {
+		case error:
+			s := v.Error()
+			if hidden := hideSecrets(s); hidden != s {
+				return slog.String(a.Key, hidden)
 			}
+		case []string:
+			out := make([]string, len(v))
+			for i, s := range v {
+				out[i] = hideSecrets(s)
+			}
+			return slog.Any(a.Key, out)
 		}
 	default:
 	}
@@ -431,15 +439,13 @@ func FromContext(ctx context.Context) *Logger {
 }
 
 // SanitizeValue strips CR/LF and control characters from a user-influenceable
-// value and bounds its length before it is logged, preventing log forging
+// value, hides the secrets in it and bounds its length before it is logged, preventing log forging
 // (CodeQL go/log-injection). The text handler emits plain lines, where an
 // unescaped newline would let a caller forge log entries; several app-layer
 // services grew private copies of this — new call sites should use this one.
 func SanitizeValue(s string) string {
 	const maxLen = 128
-	if len(s) > maxLen {
-		s = s[:maxLen]
-	}
+	s = cutHidden(s, maxLen)
 	// Remove the forging characters explicitly first. strings.Map alone is
 	// sufficient at runtime, but the explicit ReplaceAll pair is the form static
 	// analyzers recognize as a log-injection barrier (CodeQL go/log-injection).
@@ -455,14 +461,12 @@ func SanitizeValue(s string) string {
 }
 
 // SanitizeText strips CR/LF from free-form text that may quote user input (a
-// sensor-reported error message, a parser fragment) and bounds it to 1024
-// bytes, so it cannot forge log lines. Use SanitizeValue for short
-// identifiers and names; use this when the full message matters.
+// sensor-reported error message, a parser fragment), hides the secrets in it and
+// bounds it to 1024 bytes, so it cannot forge log lines. Use SanitizeValue for
+// short identifiers and names; use this when the full message matters.
 func SanitizeText(s string) string {
 	const maxLen = 1024
-	if len(s) > maxLen {
-		s = s[:maxLen]
-	}
+	s = cutHidden(s, maxLen)
 	s = strings.ReplaceAll(s, "\n", " ")
 	s = strings.ReplaceAll(s, "\r", " ")
 	return s
@@ -470,11 +474,11 @@ func SanitizeText(s string) string {
 
 // SanitizeError renders err for a log attribute through SanitizeText, so an
 // error that quotes user input (a name, a parser fragment, a URL) cannot forge
-// log lines, after removing URL userinfo and query strings (RedactURLs). Error chains are long and the tail usually carries the cause,
+// log lines. Error chains are long and the tail usually carries the cause,
 // hence the larger bound than SanitizeValue. A nil error yields "".
 func SanitizeError(err error) string {
 	if err == nil {
 		return ""
 	}
-	return SanitizeText(RedactURLs(err.Error()))
+	return SanitizeText(err.Error())
 }

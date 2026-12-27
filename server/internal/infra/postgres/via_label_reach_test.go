@@ -162,7 +162,7 @@ var checkedDynamicSQL = map[string]string{
 	"dash_asset_day_maintain":               "creates and drops date partitions",
 	"flag_new_out_of_scope_rows": "sets asset_out_of_scope on the findings or exposures its own statement inserted; " +
 		"no trigger of that column's update writes a labeled row",
-	"refresh_growing_table_stats": "runs ANALYZE on a fixed table; ANALYZE writes no row and fires no trigger",
+	"refresh_growing_table_stats": "runs ANALYZE on two fixed tables; ANALYZE writes no row and fires no trigger",
 }
 
 const uncheckedDynamicSQL = "%s (%s) runs SQL built at run time, which this test cannot read. Check that it writes no labeled row " +
@@ -270,6 +270,15 @@ func definedIn(t *testing.T, name string) string {
 // function that does, on the pool instead of a transaction.
 type guardedQuery struct{ at, target string }
 
+// returnsOneString reports whether fn may build the text of a query.
+func returnsOneString(fn *ast.FuncDecl) bool {
+	if fn.Type.Results == nil || len(fn.Type.Results.List) != 1 || len(fn.Type.Results.List[0].Names) > 1 {
+		return false
+	}
+	id, ok := fn.Type.Results.List[0].Type.(*ast.Ident)
+	return ok && id.Name == "string"
+}
+
 func guardedQueries(t *testing.T, root string) []guardedQuery {
 	t.Helper()
 	fset := token.NewFileSet()
@@ -290,9 +299,13 @@ func guardedQueries(t *testing.T, root string) []guardedQuery {
 	}
 	var out []guardedQuery
 	for _, pkg := range files {
-		named := map[string]ast.Expr{}
+		named := map[string]ast.Node{}
 		for _, f := range pkg {
 			for _, d := range f.Decls {
+				// A function that only builds SQL text and is part of a query.
+				if fn, ok := d.(*ast.FuncDecl); ok && fn.Body != nil && returnsOneString(fn) {
+					named[fn.Name.Name] = fn.Body
+				}
 				g, ok := d.(*ast.GenDecl)
 				if !ok {
 					continue
@@ -316,6 +329,11 @@ func guardedQueries(t *testing.T, root string) []guardedQuery {
 				}
 				local := map[string][]ast.Expr{}
 				ast.Inspect(fd.Body, func(n ast.Node) bool {
+					if v, ok := n.(*ast.ValueSpec); ok && len(v.Names) == len(v.Values) {
+						for i, id := range v.Names {
+							local[id.Name] = append(local[id.Name], v.Values[i])
+						}
+					}
 					if a, ok := n.(*ast.AssignStmt); ok && len(a.Lhs) == len(a.Rhs) {
 						for i, l := range a.Lhs {
 							if id, ok := l.(*ast.Ident); ok {
@@ -387,5 +405,37 @@ func guardedQueries(t *testing.T, root string) []guardedQuery {
 func TestViaLabel_NoQueryWritesOutsideATransaction(t *testing.T) {
 	for _, q := range guardedQueries(t, "../../../internal") {
 		t.Errorf("%s writes %s in a query on the pool: use DB.WriteRow, DB.WriteRows or DB.Transaction", strings.TrimPrefix(q.at, "../../../"), q.target)
+	}
+}
+
+// The check follows the text of a query to where it is written: in the call, a
+// variable, a constant of the function or the package, or functions that build
+// it. A read, and a write in a transaction or through DB.WriteRows, is fine.
+func TestViaLabel_GuardFindsTheQueryText(t *testing.T) {
+	dir := t.TempDir()
+	src := "package sample\n\nconst pkg = `DELETE FROM findings`\n" + `
+func (r *R) inCall()   { r.db.QueryRowContext(ctx, "INSERT INTO findings (id) VALUES ($1) RETURNING id") }
+func (r *R) variable() { q := "UPDATE finding_evidence SET x = 1"; r.db.QueryContext(ctx, q) }
+func (r *R) constant() { const q = "UPDATE finding_branch_occurrences SET x = 1"; r.db.QueryContext(ctx, q) }
+func (r *R) declared() { var q = "UPDATE findings SET x = 1"; r.db.QueryContext(ctx, q) }
+func (r *R) packaged() { r.db.QueryContext(ctx, pkg) }
+func (r *R) built()    { q := columns() + "VALUES ($1)"; r.db.QueryContext(ctx, q) }
+func (r *R) method()   { r.db.QueryRowContext(ctx, r.upsert()+" RETURNING id") }
+func (r *R) upsert() string { return columns() + "VALUES ($1)" }
+func columns() string       { return "INSERT INTO findings (id) " }
+
+func (r *R) read()        { r.db.QueryContext(ctx, "SELECT id FROM findings") }
+func (r *R) transaction() { tx.QueryContext(ctx, columns()) }
+func (r *R) labeled()     { r.db.WriteRows(ctx, columns()) }
+`
+	if err := os.WriteFile(filepath.Join(dir, "sample.go"), []byte(src), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, q := range guardedQueries(t, dir) {
+		got = append(got, q.at[strings.LastIndex(q.at, ":")+1:])
+	}
+	if want := "built constant declared inCall method packaged variable"; strings.Join(got, " ") != want {
+		t.Errorf("found %q, want %q", strings.Join(got, " "), want)
 	}
 }

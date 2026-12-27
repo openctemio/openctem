@@ -86,6 +86,12 @@ const (
 	// filter, recompiled in the caller's scope, no longer selects the count
 	// the caller confirmed. Details carry the new count.
 	CodeSelectionChanged Code = "SELECTION_CHANGED"
+	// CodeAICheckSettingsChanged is a 409 for the start of an AI check whose
+	// estimate went by other AI settings. The estimate is made again.
+	CodeAICheckSettingsChanged Code = "AI_CHECK_SETTINGS_CHANGED"
+	// CodeAICheckNotAvailable is a 409 for a new AI check where the organization
+	// does not use AI for triage, or has no connection for it.
+	CodeAICheckNotAvailable Code = "AI_CHECK_NOT_AVAILABLE"
 	// CodeConfirmCriticalRequired is a 409 for retiring an import source
 	// whose archive would include critical or known-exploited findings
 	// without their separate confirmation (details.params.count).
@@ -105,6 +111,10 @@ const (
 	// CodeScanWorkflowInUse is a 409 for deleting a scan workflow that scans
 	// still use: those scans could not run any more.
 	CodeScanWorkflowInUse Code = "SCAN_WORKFLOW_IN_USE"
+	// CodeMemberEraseNotAllowed: a member's personal data cannot be erased by
+	// this organization (409): the member is not offboarded, or the account is
+	// not this organization's alone.
+	CodeMemberEraseNotAllowed Code = "MEMBER_ERASE_NOT_ALLOWED"
 	// CodeBulkTooLarge is a 400 for a bulk change by filter over its cap.
 	CodeBulkTooLarge Code = "BULK_TOO_LARGE"
 	// CodeTooManyIDs is a 400 for a list of ids in one request over its

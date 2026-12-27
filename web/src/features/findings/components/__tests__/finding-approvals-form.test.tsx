@@ -53,7 +53,7 @@ describe('Settings > Approvals: one row per approval type', () => {
       'Standard: Peer review; High: Security review; Critical: Two approvers.'
     )
     expect(row('suppression-rules')).toHaveTextContent(
-      'False positive rules: Standard: Peer review'
+      'False positive rules: A second person approves every one; Standard: Peer review'
     )
     expect(row('security-pool')).toHaveTextContent('No security pool.')
     expect(row('approval-limits')).toHaveTextContent('A request expires after 14 days.')

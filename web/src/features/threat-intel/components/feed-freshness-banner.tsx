@@ -1,8 +1,10 @@
 'use client'
 
+import { useRef } from 'react'
 import { TriangleAlert } from 'lucide-react'
 import { useTranslation } from '@/context/i18n-provider'
 import { PAGE_GUTTER } from '@/components/layout/main'
+import { useCornerBar } from '@/components/ui/corner-clearance'
 import { cn } from '@/lib/utils'
 import { useBootstrapPending } from '@/context/bootstrap-provider'
 import { formatLocalized, formatRelative } from '@/lib/format-date'
@@ -32,6 +34,8 @@ export function FeedFreshnessBanner() {
   // does not ask in parallel with it.
   const bootstrapPending = useBootstrapPending()
   const { freshness } = useFeedFreshness(!bootstrapPending)
+  const barRef = useRef<HTMLDivElement>(null)
+  useCornerBar(barRef, freshness?.stale === true)
   if (!freshness?.stale) return null
 
   let what: string
@@ -57,6 +61,7 @@ export function FeedFreshnessBanner() {
 
   return (
     <div
+      ref={barRef}
       className={cn('sticky bottom-0 z-[5] bg-background py-2', PAGE_GUTTER)}
       data-slot="shell-notice"
       role="region"

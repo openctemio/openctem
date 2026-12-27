@@ -222,6 +222,19 @@ type platformAIDestination struct {
 	BaseURL      string `json:"base_url"`
 	AllowPrivate bool   `json:"allow_private"`
 	KeyFP        string `json:"key_fp"`
+	PlatformAIVia
+}
+
+// PlatformAIVia is the rest of a platform AI destination: where the key goes, the
+// fingerprint of the connection's own certificate authority, and the keyed
+// fingerprint and the names of its extra headers (never a value). Left out when
+// not set ("": the way of the format, the system's authorities, none): a target
+// from before they existed stays the same.
+type PlatformAIVia struct {
+	SignIn      string   `json:"sign_in,omitempty"`
+	CAFP        string   `json:"ca_fp,omitempty"`
+	HeadersFP   string   `json:"headers_fp,omitempty"`
+	HeaderNames []string `json:"header_names,omitempty"`
 }
 
 // canonicalTarget is the canonical JSON of v, or "sha256:<hex>" of it when
@@ -319,7 +332,13 @@ func validPlatformRoleTarget(target string) bool {
 // destination: provider, normalised base URL, private-network switch and the
 // key fingerprint.
 func PlatformAIDestinationTarget(provider, baseURL string, allowPrivate bool, keyFP string) string {
-	return canonicalTarget(platformAIDestination{Provider: provider, BaseURL: baseURL, AllowPrivate: allowPrivate, KeyFP: keyFP})
+	return PlatformAIDestinationTargetVia(provider, baseURL, allowPrivate, keyFP, PlatformAIVia{})
+}
+
+// PlatformAIDestinationTargetVia is PlatformAIDestinationTarget with the rest of
+// the destination.
+func PlatformAIDestinationTargetVia(provider, baseURL string, allowPrivate bool, keyFP string, via PlatformAIVia) string {
+	return canonicalTarget(platformAIDestination{Provider: provider, BaseURL: baseURL, AllowPrivate: allowPrivate, KeyFP: keyFP, PlatformAIVia: via})
 }
 
 // validPlatformAIDestinationTarget accepts only the exact output of
@@ -334,7 +353,7 @@ func validPlatformAIDestinationTarget(target string) bool {
 	if err := dec.Decode(&c); err != nil || c.Provider == "" {
 		return false
 	}
-	return PlatformAIDestinationTarget(c.Provider, c.BaseURL, c.AllowPrivate, c.KeyFP) == target
+	return PlatformAIDestinationTargetVia(c.Provider, c.BaseURL, c.AllowPrivate, c.KeyFP, c.PlatformAIVia) == target
 }
 
 // Connection security values of a platform e-mail relay target.
@@ -446,6 +465,15 @@ func PlatformAIDestinationLabel(target string) string {
 		out += ", key ending " + c.KeyFP[len(c.KeyFP)-4:]
 	} else {
 		out += ", no key"
+	}
+	if c.SignIn != "" {
+		out += ", sign-in " + clipLabel(c.SignIn)
+	}
+	if c.CAFP != "" {
+		out += ", own certificate authority (" + clipLabel(c.CAFP[:min(len(c.CAFP), 12)]) + ")"
+	}
+	if len(c.HeaderNames) > 0 {
+		out += ", extra headers " + clipLabel(strings.Join(c.HeaderNames, " "))
 	}
 	return out
 }

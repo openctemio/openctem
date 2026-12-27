@@ -84,6 +84,12 @@ Rules 1 and 2 cover title, description, snippet, recommendation, message,
 names ignores case. A finding without a tool (entered by a person) has no
 primary tool: every sighting only fills.
 
+The recommendation has one more rule. Advice that is the rule's own text for
+every match (`remediation.from_rule`, a SARIF rule's `help`) never replaces
+advice about the finding itself, and is replaced by it, whichever tool reports.
+It is shown like any other advice and is not read when remediation groups are
+formed: a version named in a rule's text is no common fix.
+
 The same rule is applied by the enrichment of an existing finding
 (`Finding.EnrichFrom`), by the upsert of two concurrent writers of a new
 finding (`findingUpsertConflictSQL`) and by the interop write

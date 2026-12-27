@@ -63,7 +63,7 @@ func (r *FindingEvidenceRepository) InsertForFingerprints(ctx context.Context, t
 		for fp, ts := range targets {
 			for _, t := range ts {
 				for _, nr := range byFingerprint[fp] {
-					if t.known[nr.Record.ContentSHA256] {
+					if nr.HeldIn(t.known) {
 						// The finding already holds this proof: nothing new to keep.
 						continue
 					}

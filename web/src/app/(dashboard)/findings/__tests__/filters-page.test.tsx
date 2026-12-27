@@ -94,6 +94,7 @@ vi.mock('@/features/config/api/finding-source-api', () => ({
 vi.mock('@/context/permission-provider', () => ({
   usePermissions: () => ({ hasPermission: () => true }),
 }))
+vi.mock('@/features/ai-checks/api/use-ai-usable', () => ({ useAIUsable: () => true }))
 vi.mock('@/features/integrations/api/use-tenant-modules', () => ({
   useModuleEnabled: () => true,
 }))
@@ -233,6 +234,33 @@ describe('Findings list filters', () => {
     render(<FindingsPage />)
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
     expect(params().has('epss_score_gte')).toBe(false)
+  })
+
+  it('"AI took part" is in the filters a phone opens, on and off', () => {
+    openAt('?severity=high&page=2')
+    render(<FindingsPage />)
+    fireEvent.click(screen.getByRole('button', { name: /^filters/i }))
+    const toggle = () => screen.getByRole('switch', { name: 'AI took part' })
+    fireEvent.click(toggle())
+    expect(params().get('via')).toBe('any')
+    expect(params().get('severity')).toBe('high')
+    expect(params().has('page')).toBe(false)
+    expect(lastListFilters().extra).toEqual({ via: 'any' })
+    expect(toggle()).toBeChecked()
+    fireEvent.click(toggle())
+    expect(params().has('via')).toBe(false)
+  })
+
+  it('the filter sheet of a phone shows Practice and State once, at the top', () => {
+    openAt('')
+    render(<FindingsPage />)
+    fireEvent.click(screen.getByRole('button', { name: /^filters/i }))
+    const sheet = screen.getByRole('dialog', { name: 'Finding filters' })
+    const tokens = sheet.querySelector('[data-slot="filter-sheet-tokens"]') as HTMLElement
+    for (const name of [/^Practice: /, /^State: /]) {
+      expect(within(sheet).getAllByRole('button', { name })).toHaveLength(1)
+      expect(within(tokens).getAllByRole('button', { name })).toHaveLength(1)
+    }
   })
 
   it('a filter change resets the selection scope (list asked on page 1)', () => {

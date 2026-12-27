@@ -12,11 +12,11 @@
 #    It then warns about other open pull requests that touch the same files.
 # 2. Checks: what CI's lint and static gates check, for the components the
 #    branch changes. API: gofmt, go vet, staticcheck, golangci-lint on new
-#    code (`make -C server lint-ci`). Web: prettier, eslint on changed files,
-#    tsc, the separator gate, sorted message catalogs and the static gate
-#    tests (repo-wide ratchet/guard vitest files that scan source and
-#    dictionaries, e.g. a new audit action without a label; they ran only in
-#    CI's "Web tests" before). A server change runs the audit-action-labels
+#    code and the guards that read the source (`make -C server
+#    lint-ci`). Web: prettier, eslint on changed files, tsc, the separator
+#    gate, sorted message catalogs and the tests that read the whole tree
+#    (scripts/web-tree-tests.sh finds them, e.g. a new audit action without a
+#    label). A server change runs the audit-action-labels
 #    test too, since a new audit action there needs its label in the web.
 #
 # --verify (the pre-push hook): never changes the branch; fails only when the
@@ -90,7 +90,7 @@ if [ "$need_sync" = 1 ]; then
     echo "precheck: rebasing $branch onto $base"
     git rebase "$base" || { git rebase --abort; echo "precheck: conflict with $base; resolve it locally (git rebase $base), then run make precheck again"; exit 1; }
   fi
-  if git diff --name-only "HEAD@{1}" HEAD 2>/dev/null | grep -q '^web/src/lib/i18n/dictionaries/'; then
+  if git diff --name-only "HEAD@{1}" HEAD 2>/dev/null | grep '^web/src/lib/i18n/dictionaries/' >/dev/null; then
     node web/scripts/i18n-json.mjs sort
     git diff --quiet || git commit -qam "chore(i18n): sort catalogs after syncing with ${base#origin/}"
   fi
@@ -137,7 +137,7 @@ step() { # <name> <command...>, run in web/
   (cd web && "$@") || { echo "precheck: FAILED: $name"; fail=1; }
 }
 
-if printf '%s\n' "$changed" | grep -q '^server/.*\.go$'; then
+if grep -q '^server/.*\.go$' <<<"$changed"; then
   echo "precheck: api"
   # A gofmt that cannot parse a file exits non-zero: that fails the step too.
   bad=$(printf '%s\n' "$changed" | grep '^server/.*\.go$' | xargs gofmt -l) || { echo "precheck: gofmt failed"; fail=1; }
@@ -145,7 +145,7 @@ if printf '%s\n' "$changed" | grep -q '^server/.*\.go$'; then
   make -s -C server lint-ci BASE_REF="$mb" || fail=1
 fi
 
-if printf '%s\n' "$changed" | grep -qE '^web/(src/|e2e/|scripts/|package(-lock)?\.json$|tsconfig[^/]*\.json$|next\.config|eslint|\.prettier)'; then
+if grep -qE '^web/(src/|e2e/|scripts/|package(-lock)?\.json$|tsconfig[^/]*\.json$|next\.config|eslint|\.prettier)' <<<"$changed"; then
   echo "precheck: web"
   if [ ! -d web/node_modules ]; then
     echo "precheck: web/node_modules missing; run: (cd web && npm ci)"; exit 1
@@ -166,20 +166,18 @@ if printf '%s\n' "$changed" | grep -qE '^web/(src/|e2e/|scripts/|package(-lock)?
   step separators bash scripts/check-separators.sh "$base"
   step copy node scripts/check-copy.mjs "$base"
   step i18n-sort node scripts/i18n-json.mjs sort --check
-  # Static gate tests: vitest files that read source files or dictionaries
-  # and render no component (they use readFileSync/readdirSync/globSync and
-  # no @testing-library). The folders are scanned, so a new gate is picked up
-  # without editing this script; component tests are left to CI.
-  gate_tests=$(cd web && grep -lE 'readFileSync|readdirSync|globSync' src/lib/__tests__/*.test.ts src/lib/api/__tests__/*.test.ts src/lib/i18n/__tests__/*.test.ts | xargs grep -LE '@testing-library|renderHook|\brender\(' || true)
-  # shellcheck disable=SC2086
-  [ -n "$gate_tests" ] && step "gate tests" npx --no-install vitest run $gate_tests
-  # Repo-wide ratchets and guards (kit-restyle, silent-disabled-submit,
-  # select-trigger-width, a11y, ...): they count the whole tree, so any web
-  # change can trip one, even in a file the test does not import. Seconds each.
-  ratchets=$(cd web && find src console \( -name '*-ratchet.test.ts' -o -name '*-guard.test.ts' -o -name 'silent-disabled-submit.test.ts' \) 2>/dev/null | sort || true)
-  # shellcheck disable=SC2086
-  [ -n "$ratchets" ] && step "ratchet tests" npx --no-install vitest run $ratchets
-elif printf '%s\n' "$changed" | grep -q '^server/' && [ -d web/node_modules ]; then
+  # The tests that read the whole tree (gates, ratchets, governance): any web
+  # change can trip one, even in a file the test does not import. They are
+  # found by what they do, so a new one is picked up without editing this.
+  # Component tests are left to CI.
+  if tree_tests=$(bash scripts/web-tree-tests.sh web) && [ -n "$tree_tests" ]; then
+    tree=()
+    while IFS= read -r one; do tree+=("$one"); done <<<"$tree_tests"
+    step "tree tests" npx --no-install vitest run "${tree[@]}"
+  else
+    echo "precheck: FAILED: no tree tests found (scripts/web-tree-tests.sh)"; fail=1
+  fi
+elif grep -q '^server/' <<<"$changed" && [ -d web/node_modules ]; then
   # A server change may add an audit action: the web needs its label.
   step "audit action labels" npx --no-install vitest run src/lib/api/__tests__/audit-action-labels.test.ts
 fi

@@ -49,7 +49,10 @@ export type AuditResourceType =
   | string
 
 export interface AuditChanges {
-  field_changes?: Record<string, { old: unknown; new: unknown }>
+  /** The values before the change, by field path ("security.mfa_required"). */
+  before?: Record<string, unknown>
+  /** The values after it. A field on one side only was added or removed. */
+  after?: Record<string, unknown>
 }
 
 export interface AuditLog {

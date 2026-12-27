@@ -355,7 +355,8 @@ export default function ScanWorkflowsPage() {
     setIsFormOpen(false)
   }
   // Escape, a click outside, the X and Cancel ask before dropping what was
-  // typed; a save closes at once.
+  // changed; a save closes at once. Cancel asks too: the panel holds the whole
+  // step editor (web/docs/ui/design-principles.md).
   const formDirty = useRef(false)
   const setFormDirty = useCallback((dirty: boolean) => {
     formDirty.current = dirty
@@ -619,29 +620,13 @@ export default function ScanWorkflowsPage() {
       />
     ) : undefined
 
-  // `withSelects`: the phone sheet also holds Owner (the toolbar's select),
-  // so every filter is in one place there; the Add filter popover holds only
-  // what the toolbar does not already show.
-  const facetPanel = (withSelects: boolean) => (
+  // `inSheet`: Clear all of the phone sheet also resets the owner, which the toolbar
+  // lends to the sheet's top (never drawn here as well: it would show twice).
+  const facetPanel = (inSheet: boolean) => (
     <FacetPanel
-      activeCount={(showRetired ? 1 : 0) + (withSelects && owner !== 'all' ? 1 : 0)}
-      onClearAll={withSelects ? clearFilters : () => setRetiredFilter('hide')}
+      activeCount={(showRetired ? 1 : 0) + (inSheet && owner !== 'all' ? 1 : 0)}
+      onClearAll={inSheet ? clearFilters : () => setRetiredFilter('hide')}
     >
-      {withSelects && (
-        <FacetSection
-          title={t('scans.workflows.owner', 'Owner')}
-          selectedCount={owner !== 'all' ? 1 : 0}
-        >
-          {OWNERS.filter((v) => v !== 'all').map((v) => (
-            <FacetOption
-              key={v}
-              label={ownerLabel(v)}
-              checked={owner === v}
-              onCheckedChange={(on) => setOwner(on ? v : 'all')}
-            />
-          ))}
-        </FacetSection>
-      )}
       <FacetSection
         title={t('scans.workflows.retired', 'Retired workflows')}
         selectedCount={showRetired ? 1 : 0}
@@ -664,7 +649,7 @@ export default function ScanWorkflowsPage() {
       value={owner}
       // On a phone the owner is a token of the Filters sheet that shows on the
       // second line only when it narrows the list (so it can be cleared there).
-      clearable={isPhone}
+      clearable={isPhone && owner !== 'all'}
       foldLabel
       options={OWNERS.map((v) => ({ value: v, label: ownerLabel(v) }))}
       onChange={(v) => setOwner(v || 'all')}
@@ -821,7 +806,7 @@ export default function ScanWorkflowsPage() {
 
       {/* Create/Edit Workflow Sheet */}
       <Sheet open={isFormOpen} onOpenChange={(open) => !open && requestCloseForm()}>
-        <SheetContent className="w-full sm:max-w-xl lg:max-w-3xl">
+        <SheetContent guardUnsaved={false} className="w-full sm:max-w-xl lg:max-w-3xl">
           <SheetHeader>
             <SheetTitle className="flex items-center gap-2">
               <Workflow className="h-5 w-5" />

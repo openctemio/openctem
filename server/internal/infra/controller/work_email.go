@@ -18,6 +18,7 @@ type WorkEmailSender interface {
 // WorkEmailController sends e-mail about people's own work every minute; the
 // sender keeps the limits per person, also with several workers.
 type WorkEmailController struct {
+	name   string
 	sender WorkEmailSender
 	logger *logger.Logger
 }
@@ -27,11 +28,19 @@ func NewWorkEmailController(sender WorkEmailSender, log *logger.Logger) *WorkEma
 	if log == nil {
 		log = logger.NewNop()
 	}
-	return &WorkEmailController{sender: sender, logger: log}
+	return &WorkEmailController{name: "work-email", sender: sender, logger: log}
+}
+
+// NewAICheckEmailController e-mails the people of AI checks on the same beat; it
+// has a name of its own, so neither holds up the other.
+func NewAICheckEmailController(sender WorkEmailSender, log *logger.Logger) *WorkEmailController {
+	c := NewWorkEmailController(sender, log)
+	c.name = "ai-check-email"
+	return c
 }
 
 // Name implements Controller.
-func (c *WorkEmailController) Name() string { return "work-email" }
+func (c *WorkEmailController) Name() string { return c.name }
 
 // Interval implements Controller.
 func (c *WorkEmailController) Interval() time.Duration { return time.Minute }
@@ -40,7 +49,7 @@ func (c *WorkEmailController) Interval() time.Duration { return time.Minute }
 func (c *WorkEmailController) Reconcile(ctx context.Context) (int, error) {
 	n, err := c.sender.Run(ctx, workEmailBatch)
 	if n > 0 {
-		c.logger.Info("work e-mails sent", "count", n)
+		c.logger.Info("e-mails sent", "count", n)
 	}
 	return n, err
 }

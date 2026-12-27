@@ -61,3 +61,20 @@ export function writeDraft(viewerId: string | undefined, entityKey: string, text
     text.trim() ? text.slice(0, MAX_DRAFT_LENGTH) : null
   )
 }
+
+/**
+ * Removes every unsent comment of every viewer when the session ends: the
+ * text must not wait for the next person at a shared computer. The last-visit
+ * times stay (an id and a time, no content). Never throws.
+ */
+export function clearActivityDrafts(): void {
+  if (typeof window === 'undefined') return
+  try {
+    const prefix = `${PREFIX}:draft:`
+    for (const key of Object.keys(window.localStorage)) {
+      if (key.startsWith(prefix)) window.localStorage.removeItem(key)
+    }
+  } catch {
+    // Storage unavailable: nothing was saved either.
+  }
+}

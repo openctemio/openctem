@@ -115,8 +115,9 @@ func TestRoleTemplates_RemediationLeadIsBounded(t *testing.T) {
 		}
 	}
 	ro, _ := permission.RoleTemplateByID("remediation-owner")
+	holds := func(p string) bool { return hasPerm(rl, permission.Permission(p)) }
 	for _, p := range ro.Permissions {
-		if !hasPerm(rl, p) {
+		if !permission.Covers(holds, p.String()) {
 			t.Errorf("remediation-lead lacks %s, which the remediation owner holds", p)
 		}
 	}
@@ -331,9 +332,9 @@ var templateVersions = map[string]struct {
 	digest  string
 }{
 	"program-lead":          {4, "d0047b0c9ee8d826"},
-	"security-analyst":      {5, "d75bfa23ed1616cb"},
+	"security-analyst":      {6, "2363ad604d3a3ff4"},
 	"vulnerability-manager": {5, "ab8e4e7f06aa4e50"},
-	"remediation-owner":     {2, "d8be6e04c6911814"},
+	"remediation-owner":     {3, "f5220a916dcb96e3"},
 	"remediation-lead":      {1, "75ae33b525c394cb"},
 	"appsec-engineer":       {3, "77b455a340ace578"},
 	"ci-integrator":         {2, "e12bf49f4beef986"},

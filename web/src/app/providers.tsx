@@ -17,6 +17,7 @@ import {
 } from '@/lib/client-errors'
 import { installDeploymentSkewGuard } from '@/lib/deployment-skew'
 import { installInputModality } from '@/lib/input-modality'
+import { watchUnsavedInput } from '@/lib/unsaved-input'
 
 // The CSP has no 'unsafe-eval' (src/lib/middleware/csp.ts). Zod probes for
 // `new Function` on its first parse to pick its JIT path; the probe is caught,
@@ -54,8 +55,9 @@ export function Providers({
     setClientErrorRoute(routePatternOf(pathname ?? '/', params))
   }, [pathname, params])
 
-  // A tab left open across a deploy calls server actions that no longer exist:
-  // reload once with a notice (src/lib/deployment-skew.ts).
+  // A tab left open during an upgrade calls server actions that no longer exist:
+  // reload once, or ask when something was typed (src/lib/deployment-skew.ts).
+  useEffect(() => watchUnsavedInput(), [])
   useEffect(() => installDeploymentSkewGuard(), [])
 
   // Focus rings follow the keyboard only: `data-input` on <html> gates the

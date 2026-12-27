@@ -15,6 +15,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	apikeydom "github.com/openctemio/openctem/server/pkg/domain/apikey"
+	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/validator"
@@ -85,6 +86,10 @@ type APIKeyResponse struct {
 	// the key belongs to; set by the list only.
 	OwnerName string `json:"owner_name,omitempty"`
 	OwnerKind string `json:"owner_kind,omitempty"`
+	// VisibleAssets is how many assets the key reads now: those of its owner's
+	// teams, never an administrator's full view. Set by the list for active
+	// keys that read; absent when not known.
+	VisibleAssets *int `json:"visible_assets,omitempty"`
 	// Access is "read" (read-only) or "import" (finding uploads only).
 	Access string `json:"access"`
 	// ImportAssetGroupID and ImportFormat are an import key's limits.
@@ -133,7 +138,7 @@ func (h *APIKeyHandler) Create(w http.ResponseWriter, r *http.Request) {
 		// A key may only carry scopes its creator holds (owner/admin bypass
 		// via the same HasPermission check the route gates use).
 		CallerHolds: func(scope string) bool {
-			return middleware.HasPermission(r.Context(), scope)
+			return permission.Covers(func(p string) bool { return middleware.HasPermission(r.Context(), p) }, scope)
 		},
 		AuditContext: apiKeyAuditContext(r, tenantID),
 	}
@@ -246,12 +251,16 @@ func (h *APIKeyHandler) List(w http.ResponseWriter, r *http.Request) {
 	}
 
 	maxDays := h.orgMaxLifetime(r, tenantID)
+	reach := h.reachOf(r.Context(), tenantID, result.Data)
 	data := make([]APIKeyResponse, len(result.Data))
 	for i, key := range result.Data {
 		data[i] = toAPIKeyResponse(r.Context(), key)
 		data[i].ExceedsOrgMax = exceedsLifetime(key, maxDays)
 		if o, ok := result.Owners[key.ID()]; ok {
 			data[i].OwnerName, data[i].OwnerKind = o.Name, o.Kind
+		}
+		if n, ok := reach[key.ID()]; ok {
+			data[i].VisibleAssets = &n
 		}
 	}
 
@@ -265,6 +274,56 @@ func (h *APIKeyHandler) List(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(response)
+}
+
+// reachOf counts what the listed keys read. The count explains a key, so a
+// failed read leaves it out instead of failing the list.
+func (h *APIKeyHandler) reachOf(ctx context.Context, tenantID string, keys []*apikeydom.APIKey) map[shared.ID]int {
+	tid, err := shared.IDFromString(tenantID)
+	if err != nil {
+		return nil
+	}
+	reach, err := h.service.ReachOf(ctx, tid, keys)
+	if err != nil {
+		h.logger.Warn("api keys: count the assets keys read", "error", logger.SanitizeError(err))
+		return nil
+	}
+	return reach
+}
+
+// APIKeyReachResponse is what a new key of the caller would read.
+type APIKeyReachResponse struct {
+	// VisibleAssets is absent when the count is not known.
+	VisibleAssets *int `json:"visible_assets,omitempty"`
+}
+
+// Reach handles GET /api/v1/api-keys/reach
+// @Summary      Assets a new API key of mine would read
+// @Description  Counts the assets of the caller's teams, direct grants and ownership. A key never gets an administrator's full view.
+// @Tags         API Keys
+// @Produce      json
+// @Success      200  {object}  APIKeyReachResponse
+// @Failure      403  {object}  apierror.Error
+// @Security     BearerAuth
+// @Router       /api-keys/reach [get]
+func (h *APIKeyHandler) Reach(w http.ResponseWriter, r *http.Request) {
+	tenantID, ok := middleware.GetTenantIDFromContext(r.Context())
+	userID, err := shared.IDFromString(middleware.GetUserID(r.Context()))
+	if !ok || err != nil {
+		apierror.Forbidden("Insufficient permissions").WriteJSON(w)
+		return
+	}
+	n, known, err := h.service.Reach(r.Context(), tenantID, userID)
+	if err != nil {
+		h.handleServiceError(w, err)
+		return
+	}
+	resp := APIKeyReachResponse{}
+	if known {
+		resp.VisibleAssets = &n
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(resp)
 }
 
 // Get handles GET /api/v1/api-keys/{id}

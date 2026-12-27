@@ -35,3 +35,21 @@ func TestSensorPairingUserErrors(t *testing.T) {
 		}
 	}
 }
+
+// The approver of a request the sensor has replaced is told what to do next,
+// in words the dialog shows as they are.
+func TestSensorPairingReplacedRequest(t *testing.T) {
+	h := &SensorPairingHandler{log: logger.NewNop()}
+	w := httptest.NewRecorder()
+	h.writeUserError(w, sensorpairing.ErrReplaced)
+	var body struct {
+		Code    string `json:"code"`
+		Message string `json:"message"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if w.Code != http.StatusConflict || body.Code != "PAIRING_REPLACED" || body.Message != "The sensor asked again. Check the new code." {
+		t.Fatalf("answer %d %+v", w.Code, body)
+	}
+}

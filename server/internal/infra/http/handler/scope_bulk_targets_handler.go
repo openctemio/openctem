@@ -192,6 +192,9 @@ func (h *ScopeHandler) BulkTargetAction(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 	}
+	ctx, tellWaiting := h.service.GatherWaitingNotices(ctx)
+	defer tellWaiting()
+	r = r.WithContext(ctx)
 	for _, id := range ids {
 		before, ok := befores[id]
 		if !ok {

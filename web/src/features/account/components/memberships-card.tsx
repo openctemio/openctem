@@ -12,11 +12,14 @@ import { ConfirmDialog } from '@/components/confirm-dialog'
 import { SettingsSection } from '@/features/shared'
 import { FieldError } from '@/features/shared/components/forms/field-error'
 import { useTranslation } from '@/context/i18n-provider'
-import { localLogoutAction, selectTenantAction } from '@/features/auth/actions/local-auth-actions'
+import { selectTenantAction } from '@/features/auth/actions/local-auth-actions'
+import { signOutOrSay } from '@/lib/sign-out'
+import { useCancelDeletion } from '@/features/auth/hooks/use-cancel-deletion'
 import { blockedReasonText } from '@/features/organization/lib/external-access'
 import type { TenantMembership } from '@/lib/api/user-tenant-types'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { post } from '@/lib/api/client'
+import { formatDateTime } from '@/lib/app-locale'
 import { formatDateSafe } from '@/lib/format-date'
 import { safeText } from '@/lib/api/error-message'
 import { navigateAfterSessionChange } from '@/lib/session-navigation'
@@ -37,13 +40,13 @@ export const HUB_ROW =
 export function MembershipsCard({
   memberships,
   currentId,
-  onLeft,
+  onChanged,
 }: {
   memberships: TenantMembership[]
   /** The organization open in this browser, if any. */
   currentId: string | null
-  /** Called after the person left one: the list is read again. */
-  onLeft?: () => void
+  /** Called after the person left one or cancelled a deletion: the list is read again. */
+  onChanged?: () => void
 }) {
   const { t } = useTranslation()
   const [busyId, setBusyId] = useState<string | null>(null)
@@ -63,12 +66,20 @@ export function MembershipsCard({
       await post(`/api/v1/me/memberships/${toLeave.id}/leave`)
       toast.success(t('account.orgs.left', 'You left {name}', { name: toLeave.name }))
       setToLeave(null)
-      onLeft?.()
+      onChanged?.()
     } catch (err) {
       setLeaveError(
         getErrorMessage(err, t('account.orgs.leaveFailed', 'Could not leave the organization'))
       )
     }
+  }
+
+  const { busyId: cancellingId, cancel } = useCancelDeletion()
+  const cancelDeletion = async (m: TenantMembership) => {
+    const res = await cancel(m)
+    const step = res.success ? null : membershipStep(res.code)
+    setRefusals(({ [m.id]: _, ...rest }) => (step ? { ...rest, [m.id]: step } : rest))
+    if (res.success) onChanged?.()
   }
 
   const open = (m: TenantMembership) => {
@@ -136,6 +147,13 @@ export function MembershipsCard({
                       )}
                     </p>
                   )}
+                  {m.deletion_due_at && (
+                    <p className="text-cap text-muted-foreground">
+                      {t('auth.pendingDeletion.due', 'Deleted on {date}', {
+                        date: formatDateTime(new Date(m.deletion_due_at)),
+                      })}
+                    </p>
+                  )}
                   {refusal && (
                     <p className="text-cap text-muted-foreground" role="status">
                       {refusal === 'two_factor_setup' &&
@@ -147,6 +165,11 @@ export function MembershipsCard({
                         t(
                           'account.orgs.needsTwoFactorSignIn',
                           'This organization requires a sign-in with your authenticator code. Sign in again to open it.'
+                        )}
+                      {refusal === 'sign_in_again' &&
+                        t(
+                          'account.orgs.needsFreshSignIn',
+                          'Sign in again, then cancel the deletion.'
                         )}
                       {refusal === 'single_sign_on' &&
                         t(
@@ -168,21 +191,42 @@ export function MembershipsCard({
                       </Button>
                     )}
                     {refusal === 'two_factor_sign_in' && (
-                      <Button onClick={() => void localLogoutAction('/login')}>
+                      <Button onClick={() => void signOutOrSay('/login')}>
+                        {t('account.orgs.signInAgain', 'Sign in again')}
+                      </Button>
+                    )}
+                    {refusal === 'sign_in_again' && (
+                      <Button
+                        onClick={() =>
+                          void signOutOrSay(`/login?org=${encodeURIComponent(m.slug)}`)
+                        }
+                      >
                         {t('account.orgs.signInAgain', 'Sign in again')}
                       </Button>
                     )}
                     {refusal === 'single_sign_on' && (
                       <Button
                         onClick={() =>
-                          void localLogoutAction(`/login?org=${encodeURIComponent(m.slug)}`)
+                          void signOutOrSay(`/login?org=${encodeURIComponent(m.slug)}`)
                         }
                       >
                         {t('account.orgs.signInSso', 'Sign in with single sign-on')}
                       </Button>
                     )}
+                    {m.deletion_due_at && (
+                      <Button
+                        variant="outline"
+                        onClick={() => void cancelDeletion(m)}
+                        disabled={cancellingId !== null}
+                      >
+                        {cancellingId === m.id && (
+                          <Loader2 className="size-4 animate-spin" aria-hidden />
+                        )}
+                        {t('auth.pendingDeletion.cancel', 'Cancel deletion')}
+                      </Button>
+                    )}
                     {/* "Open now" already says so: no button for the open one. */}
-                    {m.id !== currentId && (
+                    {m.id !== currentId && !m.deletion_due_at && (
                       <Button variant="outline" onClick={() => open(m)} disabled={busyId !== null}>
                         {busyId === m.id && <Loader2 className="size-4 animate-spin" aria-hidden />}
                         {t('account.orgs.open', 'Open')}

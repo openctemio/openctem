@@ -12,9 +12,12 @@ export CONNECTOR_VERSION
 ok() { echo "ok:   $1"; pass=$((pass + 1)); }
 bad() { echo "FAIL: $1"; failed=$((failed + 1)); }
 check() { # check <description> <command...>
-	local d="$1"
+	local fixture_out="${d:-}" d="$1"
 	shift
-	if "$@"; then ok "$d"; else bad "$d"; fi
+	if "$@"; then ok "$d"; return; fi
+	bad "$d"
+	# What the last install said, so a failure seen once can be explained.
+	if [ -f "$fixture_out/out" ]; then tail -n 15 "$fixture_out/out" | sed 's/^/        /'; fi
 }
 
 DIGEST="sha256:$(printf 'a%.0s' $(seq 1 64))"
@@ -43,13 +46,30 @@ ps)
 	*config_files*) [ -n "${STUB_PS_FILES:-}" ] && echo "$STUB_PS_FILES" ;;
 	*) [ -n "${STUB_PS_DIR:-}" ] && echo 0123456789ab ;;
 	esac
+	case "$*" in
+	*--format*) ;;
+	*) [ -z "${STUB_MANY:-}" ] || exec seq -f '%012g' 1 200000 ;;
+	esac
 	exit 0 ;;
 network) exit 0 ;;
 image)
 	ref="${*: -1}"
 	[ -n "${STUB_MOVED:-}" ] && digest="sha256:$(printf 'b%.0s' $(seq 1 64))"
-	echo "${ref%:*}@$digest" ;;
+	echo "${ref%:*}@$digest"
+	[ -z "${STUB_LONG_LOG:-}" ] || seq -f 'another@digest%g' 1 200000 ;;
 run)
+	case "$*" in
+	*"--entrypoint /app/recovery-kit "*)
+		# The backup key and its proof: a pretend encryption.
+		case "$*" in
+		*" help"*) [ -n "${STUB_NO_BACKUP_KEY:-}" ] || echo "  recovery-kit backup-key" >&2 ;;
+		*" backup-key"*) cat >"$STUB_ROOT/backup-key-stdin"
+			printf '# recipient: age1pretend\n-----BEGIN AGE ENCRYPTED FILE-----\nx\n-----END AGE ENCRYPTED FILE-----\n' ;;
+		*" seal "*) base64 ;;
+		*" unseal"*) sed '1,/END AGE ENCRYPTED FILE/d' | base64 -d ;;
+		esac
+		exit ;;
+	esac
 	[ -n "${STUB_BAD_SIG:-}" ] && { echo "no matching signatures" >&2; exit 1; }
 	for a in "$@"; do case "$a" in ghcr.io/openctemio/*) ref="$a" ;; esac; done
 	printf '[{"critical":{"identity":{"docker-reference":"%s"},"image":{"docker-manifest-digest":"%s"}}}]\n' "$ref" "$digest" ;;
@@ -74,7 +94,9 @@ compose)
 		*\ api) [ -n "${STUB_API_RUNNING:-}" ] && echo running ;;
 		esac
 		exit 0 ;;
-	logs) echo "Enrolled: shared sensor bundled-sensor" ;;
+	logs)
+		echo "Enrolled: shared sensor bundled-sensor"
+		[ -z "${STUB_LONG_LOG:-}" ] || seq -f 'a later log line %g' 1 200000 ;;
 	restart) ;;
 	run)
 		case "$*" in
@@ -134,6 +156,31 @@ run_install() {
 		bash "$d/deploy/install.sh" "$@" </dev/null >"$d/out" 2>&1) && echo 0 || echo $?
 }
 
+# A reader that stops early (grep -q, head, sed q, awk exit) breaks the pipe of
+# a writer that is not done, and pipefail turns that into a failure: read to
+# the end (grep >/dev/null, sed -n 1p), or end the line with || true. Checked:
+# scripts that set pipefail, and the bash libraries they source.
+early="$(find "$src/../../deploy" "$src" \( -name '*.sh' -o -name openctem \) -type f ! -name '*test.sh' -print0 |
+	xargs -0 grep -lE 'pipefail|^# shellcheck shell=bash' | xargs grep -nE "\|[[:space:]]*(grep -[a-zA-Z]*[qm]|head( |\$)|sed [^|]*/q[;'}]|awk [^|]*exit[;} ])" | grep -v '|| true' || true)"
+check "no deploy script has a reader that stops early" [ -z "$early" ]
+[ -z "$early" ] || echo "$early"
+
+# A match early in a long output is still a match (the reader must not close
+# the pipe on the writer: pipefail would turn that into "no match").
+d="$(fixture)"
+rc="$(STUB_LONG_LOG=1 OPENCTEM_INSTALL_TENABLE_CONNECTOR=yes run_install "$d" --yes --host ctem.example.com --version v9.9.9)"
+check "long logs: the install finishes" [ "$rc" = 0 ]
+check "long logs: the sensor is seen as enrolled" bash -c "! grep -q 'not enrolled yet' '$d/out' && grep -qi 'sensor.*enrolled' '$d/out'"
+# The same for what setup.sh prints: only its first paragraph is shown.
+d="$(fixture)"
+printf '\nseq -f "a later line %%g" 1 200000\n' >>"$d/deploy/setup.sh"
+rc="$(run_install "$d" --yes --host ctem.example.com --version v9.9.9)"
+check "long setup output: the install goes on after writing .env" bash -c "[ '$rc' = 0 ] && grep -q '^Wrote ' '$d/out' && ! grep -q 'a later line' '$d/out'"
+# And for a project with many running containers.
+d="$(fixture)"
+rc="$(STUB_MANY=1 run_install "$d" --yes --host ctem.example.com --version v9.9.9)"
+check "many running containers: the install finishes" [ "$rc" = 0 ]
+
 full_args=(--yes --host ctem.example.com --version v9.9.9 --admin-email admin@example.com
 	--backup-admin-email breakglass@example.com)
 
@@ -162,8 +209,8 @@ rc="$(run_install "$d" "${full_args[@]}" --credentials-file "$d/first-admin.txt"
 check "full install: exit 0" [ "$rc" = 0 ] || cat "$d/out"
 check ".env is mode 0600" [ "$(stat -c %a "$d/deploy/.env")" = 600 ]
 check "COMPOSE_FILE recorded with the sensor overlay (DNS name)" grep -qx "COMPOSE_FILE=docker-compose.yml:docker-compose.sensor.yml" "$d/deploy/.env"
-check "every compose call saw that COMPOSE_FILE" bash -c "! grep '^compose' '$d/log' | grep -v '^compose version' | grep -v 'COMPOSE_FILE=docker-compose.yml:docker-compose.sensor.yml\]' | grep -q ."
-check "signatures verified before the pull" bash -c "grep -n 'cosign\|^run' '$d/log' | head -n 1 | grep -q '^[0-9]*:run' && [ \$(grep -n '^run' '$d/log' | tail -n 1 | cut -d: -f1) -lt \$(grep -n '^compose pull' '$d/log' | cut -d: -f1) ]"
+check "every compose call saw that COMPOSE_FILE" bash -c "! grep '^compose' '$d/log' | grep -v '^compose version' | grep -v 'COMPOSE_FILE=docker-compose.yml:docker-compose.sensor.yml\]' | grep . >/dev/null"
+check "signatures verified before the pull" bash -c "grep -n 'cosign\|^run' '$d/log' | head -n 1 | grep '^[0-9]*:run' >/dev/null && [ \$(grep -n '^run' '$d/log' | tail -n 1 | cut -d: -f1) -lt \$(grep -n '^compose pull' '$d/log' | cut -d: -f1) ]"
 check "every release image verified, sensor included" bash -c "[ \$(grep -c '^run .* verify ghcr.io/openctemio/' '$d/log') = 6 ]"
 check "the sensor is checked against the sensor release identity" grep -q "verify ghcr.io/openctemio/sensor:v0.41.0 --certificate-identity https://github.com/openctemio/sensor/.github/workflows/docker-publish.yml@refs/tags/v0.41.0" "$d/log"
 check "the server image is checked against the openctem release identity" grep -Eq "verify ghcr.io/openctemio/openctem-server:v[0-9.]+ --certificate-identity https://github.com/openctemio/openctem/.github/workflows/docker-publish.yml@refs/tags/v[0-9.]+" "$d/log"
@@ -172,6 +219,9 @@ check "credentials file written, mode 0600" bash -c "[ \$(stat -c %a '$d/first-a
 check "bootstrap-admin got both administrators" grep -q "bootstrap-admin -email=admin@example.com -backup-email=breakglass@example.com -print-secrets" "$d/log"
 check "summary names the app URL" grep -q "App:       https://ctem.example.com" "$d/out"
 check "summary reports the sensor enrolled" grep -q "Bundled sensor: enrolled" "$d/out"
+check "summary: the bundled sensor does not scan" grep -q "Bundled sensor: enrolled. It is there to fetch the vulnerability feed; it does not scan yet" "$d/out"
+check "summary: where to add a sensor that scans" grep -q "Discovery > Sensors > Add sensor" "$d/out"
+check "summary: no step that this release refuses" bash -c "! grep -qi 'shared sensors\|turns on' '$d/out'"
 leak=""
 for name in DB_SUPERUSER_PASSWORD DB_MIGRATE_PASSWORD DB_ADMIN_PASSWORD DB_PASSWORD REDIS_PASSWORD \
 	APP_ENCRYPTION_KEY FINGERPRINT_KEY METRICS_TOKEN SENSOR_INSTANCE_ENROLLMENT_TOKEN; do
@@ -194,6 +244,7 @@ check "rerun: says it reuses .env" grep -q "reusing .*/.env" "$d/out"
 # 6. Dropping the sensor changes COMPOSE_FILE, with a backup and the change printed.
 rc="$(run_install "$d" --yes --no-sensor)"
 check "--no-sensor: exit 0" [ "$rc" = 0 ] || cat "$d/out"
+check "--no-sensor: where to add a sensor that scans" grep -q "Discovery > Sensors > Add sensor" "$d/out"
 check "--no-sensor: COMPOSE_FILE without the sensor" grep -qx "COMPOSE_FILE=docker-compose.yml" "$d/deploy/.env"
 check "--no-sensor: backup of .env, mode 0600" bash -c "ls '$d'/deploy/.env.bak-* >/dev/null && [ \$(stat -c %a '$d'/deploy/.env.bak-*) = 600 ]"
 check "--no-sensor: change printed" grep -q "changed COMPOSE_FILE from docker-compose.yml:docker-compose.sensor.yml to docker-compose.yml" "$d/out"
@@ -377,6 +428,24 @@ d="$(fixture)"
 rc="$(run_install "$d" --yes --host ctem.example.com --version v9.9.9 --no-sensor --set VULNFEED_BUNDLE_DIR=/vulnfeed)"
 check "summary, explicit --no-sensor on a DNS name: no IP-address remark" bash -c "[ '$rc' = 0 ] && ! grep -q 'left out because' '$d/out'"
 check "summary, bundle dir: offline folder, 7-day rule" bash -c "grep -q 'Vulnerability feed: offline folder' '$d/out' && grep -q 'older than 7 days is refused' '$d/out' && ! grep -q 'Vulnerability feed: direct' '$d/out'"
+# 25b. The summary says how to open the console: the tunnel while it is on
+# loopback, the address once it is published, and what a backup holds.
+d="$(fixture)"
+rc="$(run_install "$d" --yes --host ctem.example.com --version v9.9.9 --no-sensor)"
+check "summary, console on loopback: the tunnel command and its address" bash -c "[ '$rc' = 0 ] && grep -qF 'ssh -L 8443:127.0.0.1:8443 you@ctem.example.com' '$d/out' && grep -qF 'https://localhost:8443/' '$d/out'"
+check "summary, console on loopback: no address that does not answer" bash -c "! grep -q 'Console:.*https://ctem.example.com:8443' '$d/out'"
+check "summary, backup: what it holds, not encrypted, and the command" bash -c "grep -q 'backup.sh backup .*database, files and keys' '$d/out' && [ \$(grep -c 'Backups: not encrypted.*backup-encryption on' '$d/out') = 1 ]"
+d="$(fixture)"
+rc="$(run_install "$d" --yes --host 192.0.2.10 --version v9.9.9 --admin-port 9443)"
+check "summary, IP host and another port: the tunnel follows" bash -c "[ '$rc' = 0 ] && grep -qF 'ssh -L 9443:127.0.0.1:9443 you@192.0.2.10' '$d/out' && grep -qF 'https://localhost:9443/' '$d/out'"
+d="$(fixture)"
+rc="$(run_install "$d" --yes --host ctem.example.com --version v9.9.9 --set OPENCTEM_ADMIN_BIND=10.1.2.3)"
+check "summary, console published: its address, no tunnel" bash -c "[ '$rc' = 0 ] && grep -q 'Console: .*https://ctem.example.com:8443' '$d/out' && ! grep -q 'ssh -L' '$d/out'"
+d="$(fixture)"
+rc="$(run_install "$d" --yes --host ctem.example.com --version v9.9.9 --admin-host admin.example.com)"
+check "summary, console with its own name: that name, no tunnel" bash -c "[ '$rc' = 0 ] && grep -q 'Console: .*https://admin.example.com' '$d/out' && ! grep -q 'ssh -L' '$d/out'"
+(cd "$d/deploy" && rm -f .env && bash ./setup.sh ctem.example.com --version v9.9.9 --admin-bind 10.1.2.3 >"$d/out" 2>&1) || true
+check "setup, console published: no tunnel to a port that is not on loopback" bash -c "grep -q 'published on 10.1.2.3' '$d/out' && ! grep -q 'ssh -L' '$d/out'"
 check "summary has no middle-dot separator" bash -c "! grep -q ' · ' '$d/out'"
 
 # 26. The recovery kit, unattended: a passphrase file writes the kit (0600)
@@ -424,7 +493,49 @@ rc="$(STUB_NO_KIT=1 run_install "$d" --yes --host ctem.example.com --version v9.
 check "release without the command: finishes, says what to back up" bash -c "[ '$rc' = 0 ] && grep -q 'cannot write a recovery kit' '$d/out' && [ ! -e '$d/kit.age' ]"
 
 check "lib: a typed check code is read the forgiving way" bash -c "here='$d/deploy'; . '$d/deploy/lib/common.sh'; . '$d/deploy/lib/recovery-kit.sh'; [ \"\$(rk_normalize ' k7q-2xm ')\" = K7Q2XM ] && [ \"\$(rk_normalize 'o1l')\" = 011 ]"
-check "lib: the code must be typed back (a wrong answer asks again)" bash -c "here='$d/deploy'; oc_prog=t; . '$d/deploy/lib/common.sh'; . '$d/deploy/lib/recovery-kit.sh'; rk_code=K7Q2XM; printf 'WRONG1\nk7q 2xm\n' | rk_show_and_confirm '$d/kit.age' 1 | grep -q 'recovery kit confirmed'"
+check "lib: the code must be typed back (a wrong answer asks again)" bash -c "here='$d/deploy'; oc_prog=t; . '$d/deploy/lib/common.sh'; . '$d/deploy/lib/recovery-kit.sh'; rk_code=K7Q2XM; printf 'WRONG1\nk7q 2xm\n' | rk_show_and_confirm '$d/kit.age' 1 | grep 'recovery kit confirmed' >/dev/null"
+
+# 27. Encrypting backups is an option (docs/specs/backup-encryption-option.md).
+be_key=deploy/backup-secrets/backup_encryption
+d="$(fixture)"
+rc="$(run_install "$d" --yes --host ctem.example.com --version v9.9.9 --recovery-kit-out "$d/kit.age" --recovery-passphrase-file "$pass_file")"
+check "backups, unattended: not encrypted" bash -c "[ '$rc' = 0 ] && [ ! -e '$d/$be_key' ] && grep -q 'Backups: not encrypted' '$d/out'"
+d="$(fixture)"
+rc="$(run_install "$d" --yes --host ctem.example.com --version v9.9.9 --encrypt-backups)"
+check "--encrypt-backups without a passphrase: fails before .env, names the option" bash -c "[ '$rc' != 0 ] && grep -q -- '--recovery-passphrase-file' '$d/out' && [ ! -e '$d/deploy/.env' ]"
+rc="$(run_install "$d" --yes --host ctem.example.com --version v9.9.9 --encrypt-backups --recovery-kit-out "$d/kit.age" --recovery-passphrase-file "$pass_file")"
+check "--encrypt-backups: on, 0600" bash -c "[ '$rc' = 0 ] && [ \$(stat -c %a '$d/$be_key') = 600 ] && grep -q '^# recipient: age1' '$d/$be_key'" || cat "$d/out"
+check "--encrypt-backups: one plain line in the summary" bash -c "[ \$(grep -c 'Backups: ' '$d/out') = 1 ] && grep -q 'Backups: encrypted with the recovery passphrase' '$d/out'"
+check "--encrypt-backups: the passphrase only on stdin" bash -c "[ \"\$(cat '$d/backup-key-stdin')\" = '$kit_pass' ] && ! grep -qF -- '$kit_pass' '$d/log' '$d/out'"
+be_sum="$(sha256sum "$d/$be_key")"
+rc="$(run_install "$d" --yes)"
+check "a second run keeps it and asks nothing" bash -c "[ '$rc' = 0 ] && grep -q 'Backups: encrypted' '$d/out'"
+check "a second run keeps the same key" [ "$(sha256sum "$d/$be_key")" = "$be_sum" ]
+rc="$(run_install "$d" --yes --encrypt-backups)"
+check "--encrypt-backups when it is on already: nothing to do" bash -c "[ '$rc' = 0 ] && [ \"\$(sha256sum '$d/$be_key')\" = '$be_sum' ]"
+d="$(fixture)"
+rc="$(OPENCTEM_INSTALL_ENCRYPT_BACKUPS=yes run_install "$d" --yes --host ctem.example.com --version v9.9.9 --recovery-kit-out "$d/kit.age" --recovery-passphrase-file "$pass_file")"
+check "OPENCTEM_INSTALL_ENCRYPT_BACKUPS=yes does the same" [ -s "$d/$be_key" ]
+d="$(fixture)"
+rc="$(STUB_NO_BACKUP_KEY=1 run_install "$d" --yes --host ctem.example.com --version v9.9.9 --encrypt-backups --recovery-kit-out "$d/kit.age" --recovery-passphrase-file "$pass_file")"
+check "a release that cannot: the install finishes and says so" bash -c "[ '$rc' = 0 ] && [ ! -e '$d/$be_key' ] && grep -q 'Backups: not encrypted' '$d/out' && grep -q 'cannot encrypt backups' '$d/out'"
+# At a terminal: the question comes once, right after the kit's passphrase.
+if command -v script >/dev/null; then
+	tty_install() { # tty_install <fixture> <answer to the question>
+		local d="$1"
+		printf '%s\n%s\n%s\n%s\nY\nK7Q2XM\n' "$kit_pass" "$kit_pass" "$d/kit.age" "$2" |
+			env PATH="$d/bin:$PATH" STUB_LOG="$d/log" STUB_ROOT="$d" STUB_DIGEST="$DIGEST" OPENCTEM_INSTALL_TENABLE_CONNECTOR=no \
+				OPENCTEM_INSTALL_ACME_EMAIL=ops@example.com OPENCTEM_INSTALL_SENSOR=no \
+				OPENCTEM_INSTALL_ADMIN_EMAIL=admin@example.com OPENCTEM_INSTALL_BACKUP_ADMIN_EMAIL=breakglass@example.com \
+				script -qec "bash '$d/deploy/install.sh' --host ctem.example.com --version v9.9.9 --credentials-file '$d/first-admin.txt'" /dev/null >"$d/out" 2>&1 && echo 0 || echo $?
+	}
+	d="$(fixture)"
+	rc="$(tty_install "$d" "")"
+	check "terminal, Enter: asked once, not encrypted" bash -c "[ '$rc' = 0 ] && [ \$(grep -c 'Encrypt backups with this passphrase' '$d/out') = 1 ] && [ ! -e '$d/$be_key' ]" || tail -20 "$d/out"
+	d="$(fixture)"
+	rc="$(tty_install "$d" y)"
+	check "terminal, yes: encrypted with the passphrase typed before" bash -c "[ '$rc' = 0 ] && [ -s '$d/$be_key' ] && [ \"\$(cat '$d/backup-key-stdin')\" = '$kit_pass' ]" || tail -20 "$d/out"
+fi
 
 # 30. The installation's own Tenable.sc connector.
 tc() { OPENCTEM_INSTALL_TENABLE_CONNECTOR="$1" run_install "${@:2}"; }
@@ -490,6 +601,7 @@ check "upgrade: old install ok" [ "$rc" = 0 ]
 mkdir -p "$old/deploy/certs" "$old/deploy/backup-secrets"
 echo key >"$old/deploy/certs/tls.key"
 echo pass >"$old/deploy/backup-secrets/cipher_pass"
+echo "# recipient: age1moved" >"$old/deploy/backup-secrets/backup_encryption"
 cp "$old/deploy/.env" "$old/deploy/.env.bak-20260101T000000Z"
 secret_before="$(sed -n 's/^APP_ENCRYPTION_KEY=//p' "$old/deploy/.env")"
 new="$(fixture)"
@@ -504,6 +616,7 @@ check "upgrade: exit 0" [ "$rc" = 0 ] || cat "$new/out"
 check "upgrade: .env moved with the new release, mode 0600" bash -c "grep -qx 'OPENCTEM_VERSION=v9.9.9' '$new/deploy/.env' && [ \$(stat -c %a '$new/deploy/.env') = 600 ]"
 check "upgrade: secrets kept" bash -c "grep -qx 'APP_ENCRYPTION_KEY=$secret_before' '$new/deploy/.env'"
 check "upgrade: TLS key and backup secrets moved" bash -c "[ -f '$new/deploy/certs/tls.key' ] && [ -f '$new/deploy/backup-secrets/cipher_pass' ]"
+check "upgrade: encrypted backups stay on" bash -c "grep -q age1moved '$new/deploy/backup-secrets/backup_encryption' && grep -q 'Backups: encrypted with the recovery passphrase' '$new/out'"
 check "upgrade: every release image verified at the new release before the pull" bash -c "[ \$(grep -c '^run .* verify ghcr.io/openctemio/.*:v9.9.9 ' '$new/log') = 5 ] && [ \$(grep -n '^run' '$new/log' | tail -n 1 | cut -d: -f1) -lt \$(grep -n '^compose pull' '$new/log' | cut -d: -f1) ]"
 check "upgrade: the old directory keeps no .env, backup, TLS key or backup secret" bash -c "[ ! -e '$old/deploy/.env' ] && ! ls '$old'/deploy/.env.bak-* >/dev/null 2>&1 && [ ! -e '$old/deploy/certs' ] && [ ! -e '$old/deploy/backup-secrets' ]"
 check "upgrade: the old directory says where the install went" grep -q "$new/deploy" "$old/deploy/UPGRADED.txt"

@@ -111,6 +111,7 @@
   "programs.notify.reasonHint": "{min} to {max, plural, one {# character} other {# characters}} ({n} now)",
   "programs.notify.title": "Notifications",
   "programs.one": "program",
+  "programs.ownScopeWaits": "This overlaps your organization's own scope, somebody with access to all assets has to approve it.",
   "programs.pending.applied": "The new scope is in effect",
   "programs.pending.apply": "Accept the new scope",
   "programs.pending.attest": "I accept the program new rules and scope as shown above (terms {hash}). The new entries take effect at once; this acceptance is recorded with my name.",
@@ -212,6 +213,7 @@
   "programs.visibility.public": "Public",
   "programs.visibility.publicHint": "Program members and everyone who sees the whole organization.",
   "programs.visibility.title": "Who can see this program",
+  "programs.waits": "Waiting for approval",
   "programs.windows": "Testing windows",
   "programs.windowsAny": "Any time"
 }

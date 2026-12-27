@@ -8,9 +8,9 @@ import (
 	"time"
 )
 
-// growingStatsTimeout bounds one refresh: it samples at most 30,000 rows of a
-// table under 32 MB. A refresh that takes longer is given up; the next batch
-// or autovacuum does it.
+// growingStatsTimeout bounds one refresh. A table over 32 MB gets a small
+// sample first, so a refresh takes a fraction of it. One that takes longer is
+// given up; a later batch or autovacuum does it.
 const growingStatsTimeout = 3 * time.Second
 
 // growingStatsEvery is how many new findings are stored between two looks at
@@ -31,7 +31,8 @@ func (r *FindingRepository) dueForGrowingStats(created int) bool {
 var growingStatsNoRight sync.Once
 
 // refreshGrowingStats refreshes the statistics of the import tables when they
-// have grown fast while small (migration refresh_growing_table_stats,
+// have grown fast while small or are recorded as empty (migrations
+// refresh_growing_table_stats and growing_stats_recorded_as_empty,
 // docs/architecture/database-notes.md "Statistics during an import"). It runs
 // after a batch is stored, in a transaction of its own, and never fails the
 // import: the statistics only make it fast.
@@ -40,6 +41,8 @@ func (r *FindingRepository) refreshGrowingStats(ctx context.Context) {
 	switch {
 	case err != nil && ctx.Err() == nil:
 		slog.WarnContext(ctx, "import: statistics of growing tables not refreshed", "error", err)
+	case outcome == "in_transaction":
+		slog.ErrorContext(ctx, "import: refresh_growing_table_stats() was called inside a transaction that has written; nothing refreshed")
 	case outcome == "no_right":
 		growingStatsNoRight.Do(func() {
 			slog.WarnContext(ctx, "import: the owner of refresh_growing_table_stats() may not analyze findings; a first large import is slow until autovacuum has run. Run the migrations as the owner of the tables (docs/deployment/database-roles.md)")

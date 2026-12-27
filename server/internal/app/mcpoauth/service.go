@@ -16,12 +16,14 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/pkg/crypto"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
+	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/dpop"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -37,6 +39,16 @@ type MembershipChecker interface {
 // an owner or administrator (apikey.NewHolderPermissions).
 type HolderPermissions interface {
 	HeldPermissions(ctx context.Context, tenantID, userID shared.ID) (all bool, perms []string, err error)
+}
+
+// SecondFactor applies an organization's two-factor rule to connections, as
+// the sign-in applies it to sessions (auth.AuthService).
+type SecondFactor interface {
+	// SessionProof says what the approving session proved (mfa.Proof…).
+	SessionProof(ctx context.Context, userID, tenantID shared.ID, sessionID string) (string, error)
+	// ConnectionAllowed reports whether a connection approved with proof
+	// meets the rule now.
+	ConnectionAllowed(ctx context.Context, userID, tenantID shared.ID, proof string) (bool, error)
 }
 
 // FullDataChecker reports whether a user holds, in a tenant, a role with full
@@ -63,6 +75,8 @@ type Service struct {
 	members       MembershipChecker
 	permissions   HolderPermissions
 	fullData      FullDataChecker
+	factor        SecondFactor
+	refusals      recentRefusals
 	stepUp        shared.RecentAuthGate
 	policies      PolicyReader
 	connections   mcpoauth.ConnectionRepository
@@ -116,6 +130,9 @@ type Config struct {
 	// Policies reads the organization MCP policy (RFC-062 §8); nil applies
 	// the defaults.
 	Policies PolicyReader
+	// SecondFactor applies the organization's two-factor rule to
+	// connections. Without it they are not asked for one.
+	SecondFactor SecondFactor
 	// TrustedClientHosts are metadata-document hosts the platform vouches
 	// for (MCP_OAUTH_TRUSTED_CLIENT_HOSTS).
 	TrustedClientHosts []string
@@ -132,7 +149,7 @@ func NewService(c Config) (*Service, error) {
 	}
 	return &Service{
 		repo: c.Repository, endpoints: c.Endpoints, pepper: c.Pepper, oldPeppers: c.OldPeppers,
-		fetcher: c.Fetcher, members: c.Members, permissions: c.Permissions, fullData: c.FullData, audit: c.Audit,
+		fetcher: c.Fetcher, members: c.Members, permissions: c.Permissions, fullData: c.FullData, factor: c.SecondFactor, audit: c.Audit,
 		policies: c.Policies, trustedHosts: NormalizeTrustedHosts(c.TrustedClientHosts), connections: c.Connections,
 		clients: c.Clients, dcrEnabled: c.DynamicRegistration, replay: c.Replay,
 		confirmations:  c.Confirmations,
@@ -153,6 +170,8 @@ type Actor struct {
 	IP        string
 	UserAgent string
 	RequestID string
+	// SessionID is the signed-in session that approves ("" for a client).
+	SessionID string
 }
 
 // OAuthError is an OAuth error response (RFC 6749 §4.1.2.1, §5.2).
@@ -175,6 +194,9 @@ type AuthorizeError struct {
 	Redirect    bool
 	RedirectURI string
 	State       string
+	// DocumentUnread: the application's document could not be read, for
+	// whatever reason. The page then says what the person can do.
+	DocumentUnread bool
 }
 
 var (
@@ -197,15 +219,17 @@ func (s *Service) StartAuthorization(ctx context.Context, q url.Values) (shared.
 	clientID := q.Get("client_id")
 	client, pending, err := s.resolveClient(ctx, clientID)
 	if err != nil {
-		return shared.ID{}, &AuthorizeError{OAuthError: *oauthErr("invalid_client", "unknown or unusable client")}
+		return shared.ID{}, &AuthorizeError{OAuthError: *oauthErr("invalid_client", "unknown or unusable client"), DocumentUnread: errors.Is(err, errDocumentUnread)}
 	}
 	redirectURI := q.Get("redirect_uri")
 	if !mcpoauth.MatchRedirectURI(client.RedirectURIs, redirectURI) {
 		return shared.ID{}, &AuthorizeError{OAuthError: *oauthErr("invalid_request", "redirect_uri is not registered for this client")}
 	}
 	state := q.Get("state")
+	// No person has seen the request yet: an error sends the browser only to
+	// an application someone vouches for.
 	fail := func(code, desc string) (shared.ID, *AuthorizeError) {
-		return shared.ID{}, &AuthorizeError{OAuthError: *oauthErr(code, desc), Redirect: true, RedirectURI: redirectURI, State: state}
+		return shared.ID{}, &AuthorizeError{OAuthError: *oauthErr(code, desc), Redirect: s.platformVouches(*client), RedirectURI: redirectURI, State: state}
 	}
 	// Checked when access is asked for, so existing connections keep working.
 	if s.nameRefused(client) {
@@ -365,7 +389,7 @@ func (s *Service) ConsentRequest(ctx context.Context, requestID, userID, tenantI
 		ClientHost:   clientHost(req.Client),
 		RedirectURI:  req.RedirectURI,
 		RedirectHost: mcpoauth.RedirectHost(req.RedirectURI),
-		LoopbackOnly: mcpoauth.IsLoopbackOnly(req.Client.RedirectURIs),
+		LoopbackOnly: mcpoauth.IsLoopbackOnly([]string{req.RedirectURI}),
 		ExpiresAt:    req.ExpiresAt,
 		Verified:     s.verifiedClient(pol, req.Client, tenantID),
 		Blocked:      s.blockedReason(pol, req.Client, tenantID),
@@ -493,6 +517,12 @@ func (s *Service) ApproveAccess(ctx context.Context, requestID, userID, tenantID
 			return "", err
 		}
 	}
+	proof := ""
+	if s.factor != nil {
+		if proof, err = s.factor.SessionProof(ctx, userID, tenantID, actor.SessionID); err != nil {
+			return "", fmt.Errorf("read what the session proved: %w", err)
+		}
+	}
 	if req.ClientPending {
 		// First approval of this document: this is where the client enters
 		// the registry. A client blocked since the request started is refused.
@@ -514,7 +544,7 @@ func (s *Service) ApproveAccess(ctx context.Context, requestID, userID, tenantID
 		}
 		codeHash = s.hash(code)
 	}
-	if err := s.repo.ApproveRequest(ctx, req.ID, userID, tenantID, req.Client.ID, granted, fullData, codeHash, now.Add(mcpoauth.CodeTTL), now); err != nil {
+	if err := s.repo.ApproveRequest(ctx, req.ID, userID, tenantID, req.Client.ID, granted, fullData, proof, codeHash, now.Add(mcpoauth.CodeTTL), now); err != nil {
 		return "", ErrConsentUnavailable
 	}
 	s.logAudit(ctx, tenantID.String(), userID.String(), actor,
@@ -614,53 +644,79 @@ func (s *Service) exchangeCode(ctx context.Context, form url.Values, dpopProof s
 		return nil, perr
 	}
 	now := s.now()
-	req, err := s.repo.RedeemCode(ctx, s.hash(code), now)
+	req, err := s.repo.GetApprovedCode(ctx, s.hash(code), now)
 	if errors.Is(err, mcpoauth.ErrCodeReused) {
-		// RFC 9700 §4.2.4: a code presented twice; revoke what the first
-		// redemption issued.
-		if req.GrantID != nil {
-			if req.TenantID != nil {
-				s.revokeGrant(ctx, *req.TenantID, *req.GrantID, mcpoauth.RevokedCodeReuse, now)
-			}
-		}
-		s.logAudit(ctx, idString(req.TenantID), idString(req.UserID), actor,
-			auditapp.NewDeniedEvent(auditdom.ActionMCPCodeReused, auditdom.ResourceTypeMCPGrant, idString(req.GrantID), "authorization code reused").
-				WithResourceName(req.Client.Name).
-				WithMetadata("client_id", req.Client.ClientID))
+		s.revokeForCodeReuse(ctx, req, actor, now)
 		return nil, invalid
 	}
 	if err != nil {
 		return nil, invalid
 	}
-	// The code is consumed from here on: any mismatch burns it.
+	// The code is used up from here on: any mismatch burns it.
 	if req.Flow != mcpoauth.FlowCode || req.Client.ClientID != clientID || req.RedirectURI != form.Get("redirect_uri") ||
-		!verifyPKCE(verifier, req.CodeChallenge) || req.Client.BlockedAt != nil ||
-		req.UserID == nil || req.TenantID == nil {
-		return nil, invalid
+		req.Client.BlockedAt != nil || req.UserID == nil || req.TenantID == nil {
+		return nil, s.spend(ctx, req, invalid)
+	}
+	if !verifyPKCE(verifier, req.CodeChallenge) {
+		s.proofRefused(ctx, req.ID.String(), *req.TenantID, *req.UserID, req.ID, req.Client, "pkce", actor, now)
+		return nil, s.spend(ctx, req, invalid)
 	}
 	return s.issueGrant(ctx, req, jkt, actor, now)
 }
 
-// issueGrant turns an approved and just redeemed authorization request
-// (code or device flow) into a grant and its first tokens, after checking
+// spend uses the approval of a refused exchange up and returns the refusal.
+// When that cannot be recorded the answer is still the refusal; the code dies
+// with its short life.
+func (s *Service) spend(ctx context.Context, req *mcpoauth.AuthRequest, refusal *OAuthError) *OAuthError {
+	if err := s.repo.SpendRequest(ctx, req.TenantID, req.ID); err != nil {
+		s.log.Error("mcp oauth: use up a refused approval", "error", err.Error())
+	}
+	return refusal
+}
+
+// revokeForCodeReuse answers a code or device code presented a second time:
+// someone else holds a copy, so what the first presentation issued is revoked
+// (RFC 9700 §4.2.4, and by analogy for device codes).
+func (s *Service) revokeForCodeReuse(ctx context.Context, req *mcpoauth.AuthRequest, actor Actor, now time.Time) {
+	if req.GrantID != nil && req.TenantID != nil && req.UserID != nil {
+		s.revokeGrant(ctx, *req.TenantID, *req.GrantID, *req.UserID, req.Client, mcpoauth.RevokedCodeReuse, actor, now)
+	}
+	what := "authorization code reused"
+	if req.Flow == mcpoauth.FlowDevice {
+		what = "device code reused"
+	}
+	s.logAudit(ctx, idString(req.TenantID), idString(req.UserID), actor,
+		auditapp.NewDeniedEvent(auditdom.ActionMCPCodeReused, auditdom.ResourceTypeMCPGrant, idString(req.GrantID), what).
+			WithResourceName(req.Client.Name).
+			WithMetadata("client_id", req.Client.ClientID).
+			WithMetadata("flow", string(req.Flow)))
+}
+
+// issueGrant redeems an approved authorization request (code or device flow)
+// into a grant and its first tokens, in one transaction, after checking
 // again everything that may have changed since the person approved:
 // membership, the organization policy, the scopes it allows, DPoP and the
 // full-data role.
 func (s *Service) issueGrant(ctx context.Context, req *mcpoauth.AuthRequest, jkt string, actor Actor, now time.Time) (*TokenResponse, *OAuthError) {
 	invalid := oauthErr("invalid_grant", "the authorization is invalid, expired or was already used")
 	if ok, err := s.members.IsActiveMember(ctx, *req.TenantID, *req.UserID); err != nil || !ok {
-		return nil, invalid
+		return nil, s.spend(ctx, req, invalid)
 	}
 	pol, err := s.policy(ctx, *req.TenantID)
 	if err != nil || s.blockedReason(pol, req.Client, *req.TenantID) != "" || deviceRefused(pol, req.Flow) {
-		return nil, invalid
+		return nil, s.spend(ctx, req, invalid)
+	}
+	if ok, err := s.factorAllows(ctx, *req.UserID, *req.TenantID, req.SecondFactor); err != nil {
+		return nil, oauthErr("server_error", "try again")
+	} else if !ok {
+		return nil, s.spend(ctx, req, invalid)
 	}
 	scopes := allowedScopes(pol, req.GrantedScopes)
 	if len(scopes) == 0 {
-		return nil, invalid
+		return nil, s.spend(ctx, req, invalid)
 	}
 	if pol.RequireDPoP && jkt == "" {
-		return nil, oauthErr("invalid_dpop_proof", "this organization requires DPoP-bound tokens")
+		return nil, s.spend(ctx, req, oauthErr("invalid_dpop_proof", "this organization requires DPoP-bound tokens"))
 	}
 	// The choice was checked at consent; the role may have changed in the
 	// 60 seconds since, so check again (a lookup failure makes it scoped).
@@ -682,7 +738,17 @@ func (s *Service) issueGrant(ctx context.Context, req *mcpoauth.AuthRequest, jkt
 	if err != nil {
 		return nil, oauthErr("server_error", "try again")
 	}
-	if err := s.repo.CreateGrant(ctx, grant, req.ID, tokens...); err != nil {
+	if err := s.repo.RedeemRequest(ctx, req.ID, grant, tokens...); err != nil {
+		if errors.Is(err, mcpoauth.ErrCodeReused) {
+			// Lost a race with another presentation of the same code.
+			if first, gerr := s.repo.GetRequest(ctx, req.ID); gerr == nil && first.Status == mcpoauth.RequestRedeemed {
+				s.revokeForCodeReuse(ctx, first, actor, now)
+				return nil, invalid
+			}
+			// Withdrawn meanwhile, or approved before the person's
+			// credentials changed.
+			return nil, s.spend(ctx, req, invalid)
+		}
 		s.log.Error("mcp oauth: create grant", "error", err.Error())
 		return nil, oauthErr("server_error", "try again")
 	}
@@ -695,6 +761,18 @@ func (s *Service) issueGrant(ctx context.Context, req *mcpoauth.AuthRequest, jkt
 			WithMetadata("full_data", grant.FullData).
 			WithMetadata("flow", string(grant.Flow)))
 	return resp, nil
+}
+
+// factorAllows applies the organization's two-factor rule to a connection.
+func (s *Service) factorAllows(ctx context.Context, userID, tenantID shared.ID, proof string) (bool, error) {
+	if s.factor == nil {
+		return true, nil
+	}
+	ok, err := s.factor.ConnectionAllowed(ctx, userID, tenantID, proof)
+	if err != nil {
+		s.log.Error("mcp oauth: two-factor rule", "error", err.Error())
+	}
+	return ok, err
 }
 
 func (s *Service) refresh(ctx context.Context, form url.Values, dpopProof string, actor Actor) (*TokenResponse, *OAuthError) {
@@ -716,12 +794,16 @@ func (s *Service) refresh(ctx context.Context, form url.Values, dpopProof string
 		s.revokeForReuse(ctx, grant, actor, now)
 		return nil, invalid
 	}
+	if err == nil && grant.Superseded && grant.RevokedAt == nil {
+		s.revokeGrant(ctx, grant.TenantID, grant.ID, grant.UserID, grant.Client, mcpoauth.RevokedCredentials, actor, now)
+		return nil, invalid
+	}
 	if err != nil || grant.Client.ClientID != clientID || !grant.Active(now) || grant.Resource != s.endpoints.Resource {
 		return nil, invalid
 	}
 	if ok, err := s.members.IsActiveMember(ctx, grant.TenantID, grant.UserID); err != nil || !ok {
 		if err == nil {
-			s.revokeGrant(ctx, grant.TenantID, grant.ID, mcpoauth.RevokedMembershipGone, now)
+			s.revokeGrant(ctx, grant.TenantID, grant.ID, grant.UserID, grant.Client, mcpoauth.RevokedMembershipGone, actor, now)
 		}
 		return nil, invalid
 	}
@@ -739,11 +821,18 @@ func (s *Service) refresh(ctx context.Context, form url.Values, dpopProof string
 	// A bound grant refreshes only with a proof of its key (RFC 9449 §5);
 	// a bearer grant is refused once the organization requires DPoP.
 	if grant.DPoPJKT != "" && jkt != grant.DPoPJKT {
+		s.proofRefused(ctx, grant.ID.String(), grant.TenantID, grant.UserID, grant.ID, grant.Client, "dpop", actor, now)
 		return nil, oauthErr("invalid_dpop_proof", "a proof signed by the key this grant is bound to is required")
 	}
 	if s.blockedReason(pol, grant.Client, grant.TenantID) != "" || !now.Before(grant.CreatedAt.Add(grantLifetime(pol))) ||
 		(pol.RequireDPoP && grant.DPoPJKT == "") || deviceRefused(pol, grant.Flow) {
-		s.revokeGrant(ctx, grant.TenantID, grant.ID, mcpoauth.RevokedByPolicy, now)
+		s.revokeGrant(ctx, grant.TenantID, grant.ID, grant.UserID, grant.Client, mcpoauth.RevokedByPolicy, actor, now)
+		return nil, invalid
+	}
+	if ok, err := s.factorAllows(ctx, grant.UserID, grant.TenantID, grant.SecondFactor); err != nil {
+		return nil, oauthErr("server_error", "try again")
+	} else if !ok {
+		s.revokeGrant(ctx, grant.TenantID, grant.ID, grant.UserID, grant.Client, mcpoauth.RevokedNoSecondFactor, actor, now)
 		return nil, invalid
 	}
 	var narrowed []mcpoauth.Scope
@@ -775,12 +864,17 @@ func (s *Service) revokeForReuse(ctx context.Context, grant *mcpoauth.Grant, act
 	if grant == nil {
 		return
 	}
-	s.revokeGrant(ctx, grant.TenantID, grant.ID, mcpoauth.RevokedRefreshReuse, now)
+	s.revokeGrant(ctx, grant.TenantID, grant.ID, grant.UserID, grant.Client, mcpoauth.RevokedRefreshReuse, actor, now)
 	s.logAudit(ctx, grant.TenantID.String(), grant.UserID.String(), actor,
 		auditapp.NewDeniedEvent(auditdom.ActionMCPRefreshReused, auditdom.ResourceTypeMCPGrant, grant.ID.String(), "refresh token reused").
 			WithResourceName(grant.Client.Name).
 			WithMessage("A used MCP refresh token was presented again; the connection to "+grant.Client.Name+" was revoked").
 			WithMetadata("client_id", grant.Client.ClientID))
+	// Once: the reused token is gone with the connection.
+	s.notifyPerson(ctx, grant.TenantID, grant.UserID, shared.ID{}, notificationdom.TypeSystemAlert, "high",
+		notificationdom.Msg("mcp.connection_reused", "app", grant.Client.Name), "AI connection ended",
+		"A token of "+grant.Client.Name+" was used twice, so its connection was ended. Connect it again if you still use it. If you did not expect this, change your password.",
+		"/settings/me/connected-apps")
 }
 
 // newTokens mints an access and a refresh token for the grant.
@@ -874,6 +968,21 @@ type Principal struct {
 // another resource, membership gone). One error, logged with its reason.
 var ErrInvalidToken = errors.New("invalid access token")
 
+// boundTokenProof checks the proof of the key a token is bound to.
+func (s *Service) boundTokenProof(ctx context.Context, grant *mcpoauth.Grant, raw string, dp DPoPRequest, now time.Time) error {
+	if !strings.EqualFold(dp.Scheme, "DPoP") {
+		return ErrDPoP
+	}
+	p, err := s.verifyDPoP(ctx, dp.Proof, dpop.Expect{Method: dp.Method, URL: s.endpoints.Resource, AccessToken: raw, Now: now})
+	if errors.Is(err, errReplayStore) {
+		return errReplayStore
+	}
+	if err != nil || p.JKT != grant.DPoPJKT {
+		return ErrDPoP
+	}
+	return nil
+}
+
 // AuthenticateAccessToken checks an MCP request's bearer token and returns
 // its principal, with the permissions recomputed from the user's current
 // access.
@@ -892,12 +1001,13 @@ func (s *Service) AuthenticateAccessToken(ctx context.Context, raw, ip string, d
 	// A bound token needs the DPoP scheme and a fresh proof of its key
 	// covering this token; a bearer token must not claim the DPoP scheme.
 	if grant.DPoPJKT != "" {
-		if !strings.EqualFold(dp.Scheme, "DPoP") {
-			return nil, ErrDPoP
-		}
-		p, err := s.verifyDPoP(ctx, dp.Proof, dpop.Expect{Method: dp.Method, URL: s.endpoints.Resource, AccessToken: raw, Now: now})
-		if err != nil || p.JKT != grant.DPoPJKT {
-			return nil, ErrDPoP
+		if err := s.boundTokenProof(ctx, grant, raw, dp, now); err != nil {
+			// Refused either way, but the server's own failure is not a
+			// missing proof.
+			if !errors.Is(err, errReplayStore) {
+				s.proofRefused(ctx, grant.ID.String(), grant.TenantID, grant.UserID, grant.ID, grant.Client, "dpop", Actor{IP: ip}, now)
+			}
+			return nil, err
 		}
 	} else if strings.EqualFold(dp.Scheme, "DPoP") {
 		return nil, ErrDPoP
@@ -913,7 +1023,7 @@ func (s *Service) AuthenticateAccessToken(ctx context.Context, raw, ip string, d
 	}
 	pol, err := s.policy(ctx, grant.TenantID)
 	if err != nil || s.blockedReason(pol, grant.Client, grant.TenantID) != "" || (pol.RequireDPoP && grant.DPoPJKT == "") ||
-		deviceRefused(pol, grant.Flow) {
+		deviceRefused(pol, grant.Flow) || !now.Before(grant.CreatedAt.Add(grantLifetime(pol))) {
 		return nil, ErrInvalidToken
 	}
 	scopePerms := mcpoauth.Permissions(allowedScopes(pol, grant.Scopes))
@@ -1039,11 +1149,74 @@ func (s *Service) logAudit(ctx context.Context, tenantID, userID string, actor A
 	}
 }
 
-// revokeGrant revokes a grant on a refused or reused credential. The request
-// is refused either way; a failed revocation is logged as an error because
-// the grant stays usable until it expires.
-func (s *Service) revokeGrant(ctx context.Context, tenantID, grantID shared.ID, reason string, now time.Time) {
+// revokeGrant ends a connection on a refused or reused credential and records
+// why. The request is refused either way; a failed revocation is an error in
+// the log and a failure in the audit log, because the connection stays usable
+// until it expires. Reuse of a code or token has its own entry.
+func (s *Service) revokeGrant(ctx context.Context, tenantID, grantID, userID shared.ID, client mcpoauth.Client, reason string, actor Actor, now time.Time) {
+	event := auditapp.NewSuccessEvent(auditdom.ActionMCPGrantRevoked, auditdom.ResourceTypeMCPGrant, grantID.String()).
+		WithMessage("MCP connection ended: " + client.Name)
 	if err := s.repo.RevokeGrant(ctx, tenantID, grantID, reason, now); err != nil {
 		s.log.Error("revoke grant failed", "grant_id", grantID.String(), "reason", reason, "error", logger.SanitizeError(err))
+		event = auditapp.NewFailureEvent(auditdom.ActionMCPGrantRevoked, auditdom.ResourceTypeMCPGrant, grantID.String(), nil).
+			WithSeverity(auditdom.SeverityHigh).
+			WithMessage("MCP connection could not be ended: " + client.Name)
+	} else if reason == mcpoauth.RevokedRefreshReuse || reason == mcpoauth.RevokedCodeReuse {
+		return
 	}
+	s.logAudit(ctx, tenantID.String(), userID.String(), actor,
+		event.WithResourceName(client.Name).WithMetadata("client_id", client.ClientID).WithMetadata("reason", reason))
+}
+
+// proofRefused records a real code or token presented without the proof it
+// needs. key is what was presented: one entry an hour for each, so repeating
+// the request does not fill the log. A code or token that does not exist is
+// never recorded.
+func (s *Service) proofRefused(ctx context.Context, key string, tenantID, userID, resource shared.ID, client mcpoauth.Client, kind string, actor Actor, now time.Time) {
+	if !s.refusals.first(key, now) {
+		return
+	}
+	s.logAudit(ctx, tenantID.String(), userID.String(), actor,
+		auditapp.NewDeniedEvent(auditdom.ActionMCPProofRefused, auditdom.ResourceTypeMCPGrant, resource.String(), kind+" proof refused").
+			WithResourceName(client.Name).
+			WithMessage("An MCP request for "+client.Name+" came without the proof it needs").
+			WithMetadata("client_id", client.ClientID).
+			WithMetadata("reason", kind))
+}
+
+// recentRefusals remembers what was recorded in the last hour, in this
+// process.
+type recentRefusals struct {
+	mu   sync.Mutex
+	seen map[string]time.Time
+}
+
+const (
+	refusalWindow = time.Hour
+	maxRefusals   = 1000
+)
+
+// first reports whether key was not seen in the last hour. When the table is
+// full of recent keys nothing more is recorded until one is old.
+func (r *recentRefusals) first(key string, now time.Time) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if at, ok := r.seen[key]; ok && now.Sub(at) < refusalWindow {
+		return false
+	}
+	if len(r.seen) >= maxRefusals {
+		for k, at := range r.seen {
+			if now.Sub(at) >= refusalWindow {
+				delete(r.seen, k)
+			}
+		}
+		if len(r.seen) >= maxRefusals {
+			return false
+		}
+	}
+	if r.seen == nil {
+		r.seen = map[string]time.Time{}
+	}
+	r.seen[key] = now
+	return true
 }

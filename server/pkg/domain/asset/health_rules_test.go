@@ -6,11 +6,11 @@ import (
 )
 
 func TestRecommendedFieldsFor(t *testing.T) {
-	if got := RecommendedFieldsFor(AssetType("host"), "workstation"); !slices.Equal(got, []string{HealthFieldOwner, HealthFieldEnvironment, HealthFieldCriticality}) {
+	if got := RecommendedFieldsFor(AssetType("host"), "workstation"); !slices.Equal(got, []string{HealthFieldOwner, HealthFieldCriticality}) {
 		t.Errorf("host/workstation = %v", got)
 	}
 	// A sub-type rule applies to that sub-type only.
-	if got := RecommendedFieldsFor(AssetType("kubernetes"), "cluster"); !slices.Equal(got, []string{HealthFieldOwner, HealthFieldEnvironment}) {
+	if got := RecommendedFieldsFor(AssetType("kubernetes"), "cluster"); !slices.Equal(got, []string{HealthFieldOwner}) {
 		t.Errorf("kubernetes/cluster = %v", got)
 	}
 	if got := RecommendedFieldsFor(AssetType("kubernetes"), "workload"); len(got) != 0 {

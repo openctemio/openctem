@@ -1,5 +1,6 @@
 'use client'
 
+import { expectedBody } from '../lib/asset-conflict'
 import { OUT_OF_SCOPE_PARAM, type OutOfScopeView } from '@/features/shared/lib/out-of-scope'
 import { useCallback, useMemo, useRef } from 'react'
 import useSWR from 'swr'
@@ -109,6 +110,8 @@ export interface AssetSearchFilters {
   health?: InventoryHealthGap
   /** Owner confirmation: owners were asked and have not answered (due), said it is not theirs (disputed), or either (open). */
   ownerConfirmation?: OwnerConfirmationState
+  /** "me": the signed-in person is a primary or secondary owner by name (the Mine view). */
+  ownedBy?: 'me'
   /** Assets using any of these technologies (normalised names, RFC-112). */
   technologies?: string[]
   /** Assets with a technology in any of these categories (RFC-112). */
@@ -224,6 +227,7 @@ interface BackendAsset {
   technologies?: { name: string; version?: string; category: string }[]
   risk_scored_at?: string // absent = never scored (with risk_score_pending present)
   risk_score_pending?: boolean // a rescore is queued
+  last_scan?: { at?: string | null } // at null = never scanned; absent = not known
   finding_count: number
   finding_severity_counts?: Partial<Record<'critical' | 'high' | 'medium' | 'low' | 'info', number>>
   parent_id?: string
@@ -353,6 +357,7 @@ function transformAsset(backend: BackendAsset): Asset {
           : undefined,
     riskScoredAt: backend.risk_scored_at || undefined,
     riskScorePending: backend.risk_score_pending ?? undefined,
+    lastScan: backend.last_scan ?? undefined,
     findingCount: backend.finding_count,
     // Detail fields the API always sent but the transform used to drop, so the
     // detail sheet had nothing to show beyond tags.
@@ -620,6 +625,7 @@ export function buildAssetQueryParams(filters?: AssetSearchFilters): Record<stri
   if (filters.health && isInventoryHealthGap(filters.health)) params.health = filters.health
   if (filters.ownerConfirmation && isOwnerConfirmationState(filters.ownerConfirmation))
     params.owner_confirmation = filters.ownerConfirmation
+  if (filters.ownedBy === 'me') params.owned_by = 'me'
   list('technology', filters.technologies)
   list('technology_category', filters.technologyCategories)
   if (filters.technologyVersion !== undefined && filters.technologies?.length)
@@ -955,6 +961,7 @@ export async function updateAsset(assetId: string, input: UpdateAssetInput): Pro
     tags_add: input.tagsAdd?.length ? input.tagsAdd : undefined,
     tags_remove: input.tagsRemove?.length ? input.tagsRemove : undefined,
     risk_change_reason: input.riskChangeReason,
+    expected: expectedBody(input.expected),
     // Per-type form fields live in `metadata`; backend merges them into
     // `properties` (preserving the keys it does not send). API-owned keys are
     // left out: a stale copy of them would be refused.
@@ -1006,6 +1013,20 @@ export async function bulkChangeAssetTags(
  */
 export async function deleteAsset(assetId: string): Promise<void> {
   await del(endpoints.assets.delete(assetId))
+}
+
+/** Why a deleted asset did not come back. */
+export type RestoreFailure = 'not_found' | 'name_in_use' | 'limit_reached' | 'error'
+
+export interface RestoreDeletedResult {
+  /** left_out: links that did not come back because their other end is gone. */
+  restored: { id: string; name: string; left_out: number }[]
+  failed: { id: string; reason: RestoreFailure }[]
+}
+
+/** Undoes the delete of assets (at most 100 per call). */
+export async function restoreDeletedAssets(assetIds: string[]): Promise<RestoreDeletedResult> {
+  return post<RestoreDeletedResult>(endpoints.assets.bulkRestore(), { asset_ids: assetIds })
 }
 
 /**

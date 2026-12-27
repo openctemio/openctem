@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -27,6 +28,7 @@ type AssetGroupHandler struct {
 	validator    *validator.Validator
 	logger       *logger.Logger
 	auditService *auditapp.AuditService
+	lastScans    AssetLastScanReader
 }
 
 // SetAuditService wires the audit log for rule changes that widen a group and
@@ -153,6 +155,8 @@ type GroupAssetResponse struct {
 	RiskScore    int    `json:"risk_score"`
 	FindingCount int    `json:"finding_count"`
 	LastSeen     string `json:"last_seen"`
+	// LastScan is when a scan last reached the asset (see AssetResponse).
+	LastScan *AssetLastScan `json:"last_scan,omitempty"`
 	// Source says how the asset joined the group: rule, manual or paste.
 	Source  string    `json:"source,omitempty" enums:"rule,manual,paste"`
 	AddedAt time.Time `json:"added_at,omitzero"`
@@ -191,6 +195,52 @@ func toAssetGroupResponse(g *assetgroup.AssetGroup) AssetGroupResponse {
 		CreatedAt:       g.CreatedAt(),
 		UpdatedAt:       g.UpdatedAt(),
 	}
+}
+
+// NeverScannedResponse is how many assets no scan reached yet.
+type NeverScannedResponse struct {
+	// Counts is by the id of the asset group or business unit, over the
+	// assets the caller may see. One without such an asset is left out.
+	Counts map[string]int `json:"counts"`
+}
+
+func writeNeverScanned(w http.ResponseWriter, counts map[shared.ID]int) {
+	resp := NeverScannedResponse{Counts: make(map[string]int, len(counts))}
+	for id, n := range counts {
+		resp.Counts[id.String()] = n
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+// GetNeverScanned handles GET /api/v1/asset-groups/never-scanned. It is a
+// request of its own because it looks at every member: the list does not wait.
+// @Summary      Count assets never scanned per group
+// @Description  How many of each group's assets no scan reached yet, over the assets the caller may see. It tells a risk score of 0 that a scan found from one nobody looked at.
+// @Tags         Asset Groups
+// @Produce      json
+// @Param        id  query  string  false  "Only this group"
+// @Success      200  {object}  NeverScannedResponse
+// @Failure      400  {object}  apierror.Error
+// @Failure      401  {object}  apierror.Error
+// @Failure      500  {object}  apierror.Error
+// @Security     BearerAuth
+// @Router       /asset-groups/never-scanned [get]
+func (h *AssetGroupHandler) GetNeverScanned(w http.ResponseWriter, r *http.Request) {
+	var ids []shared.ID
+	if raw := r.URL.Query().Get("id"); raw != "" {
+		id, err := shared.IDFromString(raw)
+		if err != nil {
+			apierror.BadRequest("invalid group id").WriteJSON(w)
+			return
+		}
+		ids = append(ids, id)
+	}
+	counts, err := h.service.NeverScanned(r.Context(), middleware.MustGetTenantID(r.Context()), ids...)
+	if err != nil {
+		h.handleServiceError(w, err)
+		return
+	}
+	writeNeverScanned(w, counts)
 }
 
 func toGroupAssetResponse(a *assetgroup.GroupAsset) GroupAssetResponse {
@@ -399,6 +449,13 @@ func (h *AssetGroupHandler) Create(w http.ResponseWriter, r *http.Request) {
 		h.handleServiceError(w, err)
 		return
 	}
+	created := "Asset group created"
+	if rule := bytes.TrimSpace(req.Rule); len(rule) > 0 && !bytes.Equal(rule, jsonNullLiteral) {
+		created = "Asset group created with a rule that fills it"
+	}
+	h.recordChange(r, h.logger, auditdom.ActionAssetGroupCreated, auditdom.ResourceTypeAssetGroup,
+		group.ID().String(), group.Name(), nil, asset.AssetGroupAuditViewOf(group),
+		auditdom.SeverityForAction(auditdom.ActionAssetGroupCreated), created)
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
@@ -449,7 +506,10 @@ func (h *AssetGroupHandler) Update(w http.ResponseWriter, r *http.Request) {
 		Tags:         req.Tags,
 	}
 
-	group, err := h.service.UpdateAssetGroup(r.Context(), middleware.MustGetTenantID(r.Context()), id, input)
+	group, change, err := h.service.UpdateAssetGroupWithBefore(r.Context(), middleware.MustGetTenantID(r.Context()), id, input)
+	if change != nil {
+		h.recordUpdated(r, *change, "Asset group changed")
+	}
 	if err != nil {
 		h.handleServiceError(w, err)
 		return
@@ -458,6 +518,28 @@ func (h *AssetGroupHandler) Update(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	_ = json.NewEncoder(w).Encode(h.groupResponse(r, group))
+}
+
+// recordUpdated writes the audit entry of one changed group.
+func (h *AssetGroupHandler) recordUpdated(r *http.Request, c asset.ChangedGroup, message string) {
+	h.recordChange(r, h.logger, auditdom.ActionAssetGroupUpdated, auditdom.ResourceTypeAssetGroup,
+		c.ID, c.Name, c.Before, c.After, auditdom.SeverityForAction(auditdom.ActionAssetGroupUpdated), message)
+}
+
+// maxAuditedMembers bounds the asset ids one entry lists; the count is the
+// number asked for.
+const maxAuditedMembers = 50
+
+// recordMembers writes the audit entry of a change of a group's members.
+func (h *AssetGroupHandler) recordMembers(r *http.Request, id shared.ID, message string, requested int, ids []string) {
+	event := auditapp.NewSuccessEvent(auditdom.ActionAssetGroupUpdated, auditdom.ResourceTypeAssetGroup, id.String()).
+		WithSeverity(auditdom.SeverityForAction(auditdom.ActionAssetGroupUpdated)).
+		WithMessage(message).
+		WithMetadata("requested", requested)
+	if len(ids) > 0 {
+		event = event.WithMetadata("asset_ids", ids[:min(len(ids), maxAuditedMembers)])
+	}
+	recordConfigAudit(r.Context(), h.audit, h.logger, configAuditContext(r), event)
 }
 
 // Delete handles DELETE /api/v1/asset-groups/{id}
@@ -572,6 +654,14 @@ func (h *AssetGroupHandler) GetAssets(w http.ResponseWriter, r *http.Request) {
 	assets := make([]GroupAssetResponse, len(result.Data))
 	for i, a := range result.Data {
 		assets[i] = toGroupAssetResponse(a)
+	}
+	assetIDs := make([]string, len(assets))
+	for i := range assets {
+		assetIDs[i] = assets[i].ID
+	}
+	scans := readLastScans(r.Context(), h.lastScans, middleware.MustGetTenantID(r.Context()), assetIDs, h.logger.Warn)
+	for i := range assets {
+		assets[i].LastScan = scans[assets[i].ID]
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -694,6 +784,7 @@ func (h *AssetGroupHandler) AddAssets(w http.ResponseWriter, r *http.Request) {
 		h.handleServiceError(w, err)
 		return
 	}
+	h.recordMembers(r, id, "Assets added to the asset group", len(req.AssetIDs), req.AssetIDs)
 
 	// Return updated group
 	group, err := h.service.GetAssetGroup(r.Context(), middleware.MustGetTenantID(r.Context()), id)
@@ -744,6 +835,7 @@ func (h *AssetGroupHandler) RemoveAssets(w http.ResponseWriter, r *http.Request)
 		h.handleServiceError(w, err)
 		return
 	}
+	h.recordMembers(r, id, "Assets taken out of the asset group", len(req.AssetIDs), req.AssetIDs)
 
 	// Return updated group
 	group, err := h.service.GetAssetGroup(r.Context(), middleware.MustGetTenantID(r.Context()), id)
@@ -788,6 +880,9 @@ func (h *AssetGroupHandler) BulkUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 
 	res := h.service.BulkUpdateAssetGroups(r.Context(), middleware.MustGetTenantID(r.Context()), input)
+	for _, c := range res.Changed {
+		h.recordUpdated(r, c, "Asset group changed (bulk)")
+	}
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)

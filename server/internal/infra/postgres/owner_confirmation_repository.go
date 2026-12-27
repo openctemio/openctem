@@ -50,10 +50,11 @@ func (r *OwnerConfirmationRepository) DueTenants(ctx context.Context, limit int)
 		SELECT t.id::text, %s FROM tenants t
 		LEFT JOIN asset_owner_confirmation_runs r ON r.tenant_id = t.id
 		WHERE %s
-			AND (r.last_run_at IS NULL OR r.last_run_at < now() - make_interval(hours => %d))
+			AND (r.last_run_at IS NULL OR r.last_run_at < now() - make_interval(hours => %d) OR %s)
 			AND EXISTS (SELECT 1 FROM assets a WHERE a.tenant_id = t.id)
 		ORDER BY r.last_run_at NULLS FIRST, t.id
-		LIMIT $1`, ownerConfirmationIntervalSQL, ownerConfirmationEnabledSQL, ownerconfirm.RunEveryHours), limit)
+		LIMIT $1`, ownerConfirmationIntervalSQL, ownerConfirmationEnabledSQL, ownerconfirm.RunEveryHours,
+		stampedInFutureSQL("r.last_run_at")), limit)
 	if err != nil {
 		return nil, fmt.Errorf("due owner confirmation tenants: %w", err)
 	}
@@ -75,8 +76,8 @@ var ownerConfirmationClaimSQL = fmt.Sprintf(`
 INSERT INTO asset_owner_confirmation_runs AS r (tenant_id, last_run_at)
 SELECT t.id, now() FROM tenants t WHERE t.id = $1 AND %s
 ON CONFLICT (tenant_id) DO UPDATE SET last_run_at = now()
-	WHERE r.last_run_at < now() - make_interval(hours => %d)
-RETURNING 1`, ownerConfirmationEnabledSQL, ownerconfirm.RunEveryHours)
+	WHERE r.last_run_at < now() - make_interval(hours => %d) OR %s
+RETURNING 1`, ownerConfirmationEnabledSQL, ownerconfirm.RunEveryHours, stampedInFutureSQL("r.last_run_at"))
 
 // A due question about an asset that is no longer eligible has nothing to
 // ask: it goes. Confirmed and disputed rows stay as history.

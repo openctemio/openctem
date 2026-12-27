@@ -22,6 +22,7 @@ import {
   LazyFeedFreshnessBanner,
   LazyPendingLinkPrompt,
 } from '@/components/layout/lazy-shell-branches'
+import { AssistantCorner } from '@/features/assistant/components/assistant-corner'
 import { ShellBannerSlot } from '@/components/layout/shell-banner-slot'
 import { pendingLinkCookieName } from '@/features/auth/lib/oauth-cookies'
 import { OwnershipInvitationBanner } from '@/features/account/components/ownership-invitation-banner'
@@ -108,6 +109,8 @@ export default async function SiteLayout({ children }: SiteLayoutProps) {
                   </RouteGuard>
                 </OrgLinkGate>
               </SidebarInset>
+              {/* Above the page, under its dialogs and drawers. */}
+              <AssistantCorner />
             </SidebarProvider>
           </TenantGate>
           {/* Re-authentication prompt for sensitive actions (STEP_UP_REQUIRED). */}

@@ -28,6 +28,7 @@ import {
 } from '@/components/charts'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { WidgetError } from '@/features/dashboard/components/widget-error'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState, SeverityBadge, type Severity } from '@/features/shared'
 import { SEVERITY_CHART_COLORS, SEVERITY_ORDER, type SeverityLevel } from '@/lib/severity-colors'
@@ -167,11 +168,16 @@ export function ChartCard({
   description,
   children,
   className,
+  unavailable,
+  onRetry,
 }: {
   title: string
   description?: ReactNode
   children: ReactNode
   className?: string
+  /** The figures behind this card could not be read: say so, with Retry, in place of the chart. */
+  unavailable?: boolean
+  onRetry?: () => void
 }) {
   return (
     <Card className={className}>
@@ -179,7 +185,7 @@ export function ChartCard({
         <CardTitle>{title}</CardTitle>
         {description && <CardDescription>{description}</CardDescription>}
       </CardHeader>
-      <CardContent>{children}</CardContent>
+      <CardContent>{unavailable ? <WidgetError onRetry={onRetry} /> : children}</CardContent>
     </Card>
   )
 }

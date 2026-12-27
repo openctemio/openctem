@@ -212,6 +212,67 @@ func (r *JiraChangeRepository) WasOwnMove(ctx context.Context, tenantID, integra
 
 func pgSeconds(d time.Duration) string { return fmt.Sprintf("%d seconds", int64(d.Seconds())) }
 
+// RecordComment stores a comment that is about to be sent.
+func (r *JiraChangeRepository) RecordComment(ctx context.Context, c appjira.OwnComment) (shared.ID, error) {
+	id := shared.NewID()
+	if _, err := r.db.ExecContext(ctx, `
+		INSERT INTO jira_own_comments (id, tenant_id, integration_id, issue_key, text_hash) VALUES ($1, $2, $3, $4, $5)`,
+		id.String(), c.TenantID.String(), c.IntegrationID.String(), safetext.SingleLine(c.IssueKey, 64), c.TextHash); err != nil {
+		return id, fmt.Errorf("record own jira comment: %w", err)
+	}
+	return id, nil
+}
+
+// ConfirmComment stores the id the tracker gave the comment.
+func (r *JiraChangeRepository) ConfirmComment(ctx context.Context, tenantID, recordID shared.ID, commentID string) error {
+	if _, err := r.db.ExecContext(ctx, `UPDATE jira_own_comments SET comment_id = $3 WHERE tenant_id = $1 AND id = $2`,
+		tenantID.String(), recordID.String(), commentID); err != nil {
+		return fmt.Errorf("confirm own jira comment: %w", err)
+	}
+	return nil
+}
+
+// DropComment removes a comment the tracker refused.
+func (r *JiraChangeRepository) DropComment(ctx context.Context, tenantID, recordID shared.ID) error {
+	if _, err := r.db.ExecContext(ctx, `DELETE FROM jira_own_comments WHERE tenant_id = $1 AND id = $2 AND comment_id IS NULL`,
+		tenantID.String(), recordID.String()); err != nil {
+		return fmt.Errorf("drop own jira comment: %w", err)
+	}
+	return nil
+}
+
+// MatchComment finds a comment among ours, by its id or by the text of a
+// record that has no id yet; the match gives that record the id.
+func (r *JiraChangeRepository) MatchComment(ctx context.Context, c appjira.OwnComment, commentID string, byText bool) (appjira.CommentMatch, error) {
+	var same sql.NullBool
+	if err := r.db.QueryRowContext(ctx, `
+		SELECT bool_or(text_hash = $4) FROM jira_own_comments WHERE tenant_id = $1 AND integration_id = $2 AND comment_id = $3`,
+		c.TenantID.String(), c.IntegrationID.String(), commentID, c.TextHash).Scan(&same); err != nil {
+		return appjira.CommentMatch{}, fmt.Errorf("find own jira comment: %w", err)
+	}
+	if same.Valid {
+		return appjira.CommentMatch{Own: true, SameText: same.Bool}, nil
+	}
+	if !byText {
+		return appjira.CommentMatch{}, nil
+	}
+	res, err := r.db.ExecContext(ctx, `
+		UPDATE jira_own_comments SET comment_id = $4
+		WHERE tenant_id = $1 AND id = (
+			SELECT id FROM jira_own_comments
+			WHERE tenant_id = $1 AND integration_id = $2 AND issue_key = $3 AND comment_id IS NULL AND text_hash = $5
+			ORDER BY created_at, id LIMIT 1 FOR UPDATE)`,
+		c.TenantID.String(), c.IntegrationID.String(), c.IssueKey, commentID, c.TextHash)
+	if err != nil {
+		return appjira.CommentMatch{}, fmt.Errorf("match own jira comment: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return appjira.CommentMatch{}, fmt.Errorf("match own jira comment: %w", err)
+	}
+	return appjira.CommentMatch{Own: n > 0, SameText: n > 0}, nil
+}
+
 // OwnAccount is the tracker account of the connection as last read.
 func (r *JiraChangeRepository) OwnAccount(ctx context.Context, tenantID, integrationID shared.ID) (string, error) {
 	var account string
@@ -319,7 +380,8 @@ func timeOrNil(t sql.NullTime) *time.Time {
 // repaired (a new token), so its back-off ends early: after ReadEvery, never
 // sooner. updated_at moves with every write, also with those of background
 // work, so nothing may be due at once because of it. While the tracker asked
-// to wait, nothing is.
+// to wait, nothing is. A lease or a next round later than any that is given was
+// stored while the server clock ran ahead: it holds nothing back.
 func (r *JiraChangeRepository) ClaimDue(ctx context.Context, limit int, lease time.Duration) ([]appjira.ChangeRead, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		WITH due AS (
@@ -327,9 +389,9 @@ func (r *JiraChangeRepository) ClaimDue(ctx context.Context, limit int, lease ti
 			FROM jira_change_reads r
 			JOIN ticketing_sync_settings s ON s.tenant_id = r.tenant_id AND s.integration_id = r.integration_id AND s.finding_follows_ticket
 			JOIN integrations i ON i.tenant_id = r.tenant_id AND i.id = r.integration_id AND i.provider = 'jira' AND i.status <> 'disabled'
-			WHERE (r.lease_until IS NULL OR r.lease_until < now())
+			WHERE (r.lease_until IS NULL OR r.lease_until < now() OR r.lease_until > now() + $3::interval + $5::interval)
 			  AND (r.wait_until IS NULL OR r.wait_until <= now())
-			  AND (r.next_run_at <= now()
+			  AND (r.next_run_at <= now() OR r.next_run_at > now() + $6::interval + $5::interval
 			       OR (r.problem <> '' AND i.updated_at > r.last_run_at AND r.last_run_at < now() - $4::interval))
 			  AND `+jiraHasLinks+`
 			ORDER BY r.next_run_at
@@ -341,7 +403,8 @@ func (r *JiraChangeRepository) ClaimDue(ctx context.Context, limit int, lease ti
 		FROM due
 		WHERE r.tenant_id = due.tenant_id AND r.integration_id = due.integration_id
 		RETURNING r.tenant_id, r.integration_id, r.lease_token, r.started_at, r.read_from, r.failures, due.webhook_works`,
-		pgSeconds(appjira.WebhookSilence), limit, pgSeconds(lease), pgSeconds(appjira.ReadEvery))
+		pgSeconds(appjira.WebhookSilence), limit, pgSeconds(lease), pgSeconds(appjira.ReadEvery),
+		pgSeconds(shared.ClockTolerance), pgSeconds(appjira.ReadMaxGap))
 	if err != nil {
 		return nil, fmt.Errorf("claim jira reads: %w", err)
 	}
@@ -403,6 +466,10 @@ func (r *JiraChangeRepository) Purge(ctx context.Context) (int64, error) {
 			SELECT ctid FROM jira_change_entries WHERE handled_at < now() - $1::interval LIMIT 5000))`, appjira.ChangeRetention},
 		{`DELETE FROM jira_own_moves WHERE ctid = ANY (ARRAY(
 			SELECT ctid FROM jira_own_moves WHERE created_at < now() - $1::interval LIMIT 5000))`, appjira.ChangeRetention},
+		// With an id the record stays as long as the connection: the ticket's
+		// comments are read again whenever it changes.
+		{`DELETE FROM jira_own_comments WHERE ctid = ANY (ARRAY(
+			SELECT ctid FROM jira_own_comments WHERE comment_id IS NULL AND created_at < now() - $1::interval LIMIT 5000))`, appjira.ChangeRetention},
 	} {
 		res, err := r.db.ExecContext(ctx, q.sql, pgSeconds(q.age))
 		if err != nil {

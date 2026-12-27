@@ -95,6 +95,7 @@ export function pipelineColumns(t: TFn): ColumnDef<CIPipeline>[] {
       cell: ({ row }) => (
         <PipelineStatusBadge
           status={row.original.status}
+          defaultUnjudged={row.original.gate === 'none'}
           detail={healthReasonSummary(row.original.status, row.original.health_reasons, t)}
           className={cn(row.original.inactive && 'opacity-60')}
         />
@@ -114,7 +115,7 @@ export function pipelineColumns(t: TFn): ColumnDef<CIPipeline>[] {
     {
       id: 'gate',
       header: t('scans.ci.col.defaultGate', 'Default-branch gate'),
-      cell: ({ row }) => <GateLabel gate={row.original.gate} />,
+      cell: ({ row }) => <GateLabel gate={row.original.gate} other={row.original.other_gate} />,
     },
   ]
 }
@@ -168,6 +169,7 @@ export function CIPipelinesPanel() {
   )
   const counts = data?.counts ?? {}
   const n = (s: CIPipelineStatus) => counts[s] ?? 0
+  const failingElsewhere = data?.failing_elsewhere ?? 0
   const inactive = INACTIVE_PIPELINE_STATUSES.reduce((sum, s) => sum + n(s), 0)
   const active = Object.values(counts).reduce((a, b) => a + b, 0) - inactive
 
@@ -215,11 +217,19 @@ export function CIPipelinesPanel() {
       label: t('scans.ci.metric.failing', 'Failing gate'),
       value: n('failing'),
       tone: 'danger',
-      detail: t(
-        'scans.ci.metric.failingDetail',
-        '{count, plural, =0 {no default-branch run failing} other {last default-branch run failed}}',
-        { count: n('failing') }
-      ),
+      // The figure is the default branch's; rows that fail elsewhere are named.
+      detail:
+        failingElsewhere > 0
+          ? t(
+              'scans.ci.metric.failingElsewhere',
+              '{count, plural, one {1 fails on another branch} other {# fail on other branches}}',
+              { count: failingElsewhere }
+            )
+          : t(
+              'scans.ci.metric.failingDetail',
+              '{count, plural, =0 {no default-branch run failing} other {last default-branch run failed}}',
+              { count: n('failing') }
+            ),
       onClick: () => toggleStatuses(QUICK.failing),
       active: sameSet(statuses, QUICK.failing),
     },

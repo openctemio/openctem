@@ -40,5 +40,17 @@ check "go string with escaped newline passes" 0 server/a_test.go "x := \"${dash}
 check "public cert passes"       0 deploy/ca.crt "$(printf '%sBEGIN CERTIFICATE%s\nMIIBFakeFakeFakeFakeFakeFakeFake\n%sEND CERTIFICATE%s\n' "$dash" "$dash" "$dash" "$dash")"
 check "plain file passes"        0 server/main.go "package main"
 
+# A key at the start of a large file with NUL bytes (a database, an archive):
+# the search must not end the pipe before the file is written out.
+d="$(mktemp -d)"
+git -C "$d" init -q -b main
+{ block ''; printf '\0'; head -c 3000000 /dev/zero; } > "$d/dump.bin"
+git -C "$d" add dump.bin
+if (cd "$d" && bash "$script" --staged >/dev/null 2>&1); then
+  echo "FAIL: a key at the start of a large binary file fails"; failed=$((failed + 1))
+else
+  echo "ok:   a key at the start of a large binary file fails"; pass=$((pass + 1))
+fi
+
 echo "$pass passed, $failed failed"
 [[ "$failed" -eq 0 ]]

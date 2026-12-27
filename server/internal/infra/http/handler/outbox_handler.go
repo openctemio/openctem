@@ -8,6 +8,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/openctemio/openctem/server/internal/app/integration"
 	outboxapp "github.com/openctemio/openctem/server/internal/app/outbox"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
@@ -93,11 +94,13 @@ func outboxToResponse(o *outbox.Outbox) OutboxEntryResponse {
 		Status:        o.Status().String(),
 		RetryCount:    o.RetryCount(),
 		MaxRetries:    o.MaxRetries(),
-		LastError:     o.LastError(),
-		ScheduledAt:   o.ScheduledAt().Format("2006-01-02T15:04:05Z07:00"),
-		CreatedAt:     o.CreatedAt().Format("2006-01-02T15:04:05Z07:00"),
-		UpdatedAt:     o.UpdatedAt().Format("2006-01-02T15:04:05Z07:00"),
-		Metadata:      o.Metadata(),
+		// The same words as the notification history; the server log has
+		// the full text once the retries are spent.
+		LastError:   integration.PublicDeliveryError(o.LastError()),
+		ScheduledAt: o.ScheduledAt().Format("2006-01-02T15:04:05Z07:00"),
+		CreatedAt:   o.CreatedAt().Format("2006-01-02T15:04:05Z07:00"),
+		UpdatedAt:   o.UpdatedAt().Format("2006-01-02T15:04:05Z07:00"),
+		Metadata:    o.Metadata(),
 	}
 
 	if o.AggregateID() != nil {
@@ -126,6 +129,9 @@ type OutboxStatsResponse struct {
 	Failed     int64 `json:"failed"`
 	Dead       int64 `json:"dead"`
 	Total      int64 `json:"total"`
+	// Retrying: pending entries a channel did not get yet; each failed at
+	// least once and is tried again.
+	Retrying int64 `json:"retrying"`
 }
 
 // List godoc
@@ -243,6 +249,7 @@ func (h *OutboxHandler) GetStats(w http.ResponseWriter, r *http.Request) {
 		Failed:     stats.Failed,
 		Dead:       stats.Dead,
 		Total:      stats.Total,
+		Retrying:   stats.Retrying,
 	})
 }
 

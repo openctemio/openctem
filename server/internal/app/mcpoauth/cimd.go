@@ -79,7 +79,9 @@ type HTTPMetadataFetcher struct {
 
 // NewHTTPMetadataFetcher builds the production fetcher.
 func NewHTTPMetadataFetcher() *HTTPMetadataFetcher {
-	c := httpsec.SafeHTTPClient(cimdTimeout, httpsec.ForClass(httpsec.ClassIdentity))
+	// Public only, also where the installation opened a private range for its
+	// own integrations: anyone may ask for a document.
+	c := httpsec.RequestPolicyHTTPClient(cimdTimeout, httpsec.ForClass(httpsec.ClassIdentity))
 	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	return &HTTPMetadataFetcher{client: c, now: time.Now}
 }
@@ -200,7 +202,7 @@ func parseClientMetadataDocument(clientID string, body []byte) (*mcpoauth.Client
 func cleanClientName(s string) string {
 	var b strings.Builder
 	for _, r := range strings.TrimSpace(s) {
-		if unicode.IsPrint(r) && !unicode.Is(unicode.Bidi_Control, r) {
+		if unicode.IsPrint(r) && !unicode.Is(unicode.Bidi_Control, r) && !showsBlank(r) {
 			b.WriteRune(r)
 		}
 	}
@@ -286,7 +288,7 @@ func (s *Service) resolveClient(ctx context.Context, clientID string) (client *m
 		// reaches the log.
 		s.log.Info("mcp oauth: client metadata document refused",
 			"client_id", oneLine(clientID), "reason", oneLine(err.Error()))
-		return nil, false, ErrInvalidClientMetadata
+		return nil, false, errDocumentUnread
 	}
 	if stored != nil {
 		// Keep the link to the stored row so a later block still applies.
@@ -296,7 +298,13 @@ func (s *Service) resolveClient(ctx context.Context, clientID string) (client *m
 	return fetched, true, nil
 }
 
-var errClientBlocked = errors.New("client blocked")
+var (
+	errClientBlocked = errors.New("client blocked")
+	// errDocumentUnread is a document that could not be fetched or used. One
+	// error for every reason: the person is not told which, because the
+	// request needs no sign-in and the reason describes the network.
+	errDocumentUnread = fmt.Errorf("%w: not read", ErrInvalidClientMetadata)
+)
 
 // oneLine strips line breaks so a value cannot forge log lines.
 func oneLine(s string) string {

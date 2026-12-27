@@ -31,6 +31,9 @@ type Workflow struct {
 	// (DisabledReasonRemovedType); "" when it did not. Switching it on
 	// clears it.
 	DisabledReason string
+	// OwnerRefusedAt is when a step was first refused because of the owner
+	// (OwnerRefusalMarker); nil when none is.
+	OwnerRefusedAt *time.Time
 
 	// Mode: live runs execute the published version; simulate runs execute
 	// the draft and only record what they would do (version.go).
@@ -49,6 +52,10 @@ type Workflow struct {
 	Nodes []*Node
 	Edges []*Edge
 
+	// Summary is what a list shows of the draft graph: the kinds of its
+	// trigger and steps, never their configuration. Set by List only.
+	Summary *WorkflowSummary
+
 	// Execution statistics
 	TotalRuns      int
 	SuccessfulRuns int
@@ -61,6 +68,26 @@ type Workflow struct {
 	CreatedBy *shared.ID
 	CreatedAt time.Time
 	UpdatedAt time.Time
+}
+
+// WorkflowSummary is the draft graph of an automation reduced to kinds: the
+// trigger's type and each step's type, in builder order (creation order of
+// the nodes). Configuration values (addresses, names, expressions) are not
+// part of it.
+type WorkflowSummary struct {
+	TriggerType string
+	Steps       []StepKind
+	// DraftChanged: the automation runs its published version and the draft
+	// differs from it; the kinds are those of the published version.
+	DraftChanged bool
+}
+
+// StepKind is one step of a summary: its node type (action, condition,
+// notification) and its kind (the action or notification type; empty for a
+// condition, whose expression can hold values).
+type StepKind struct {
+	NodeType string
+	Kind     string
 }
 
 // NewWorkflow creates a new workflow.

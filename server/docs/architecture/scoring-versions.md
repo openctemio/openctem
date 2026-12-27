@@ -100,8 +100,10 @@ Rows are written by:
   threat-intel refresh (`ControlChangePublisher`).
 
 The **finding-priority** worker (`internal/app/reclassify`, every 10 s) claims
-up to 200 assets per pass, at most 50 of one tenant, so one tenant's large
-backlog cannot starve the others. For each asset it lists the **open**
+up to 200 assets per claim, at most 50 of one tenant, so one tenant's large
+backlog cannot starve the others. It claims again until no tenant has a full
+share left, or the time to start assets is over; after a claim in which every
+asset failed it waits for the next run. For each asset it lists the **open**
 findings only, re-reads EPSS and KEV from the trusted catalogs (the KEV flag
 follows the catalog both ways: a CVE that left it, or a finding whose CVE
 changed, loses the flag; a failed lookup keeps the stored flag), classifies

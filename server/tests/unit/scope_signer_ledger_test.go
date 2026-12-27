@@ -67,6 +67,7 @@ func ledgerScopeService(t *testing.T, admins int) (*scope.Service, *countingTarg
 	tr := &countingTargets{mockTargetRepo: newMockTargetRepo()}
 	er := newMockExclusionRepo()
 	svc := scope.NewService(tr, er, newMockAssetRepo(), logger.NewNop())
+	svc.SetCoverage(nil, fixedScope{})
 	svc.SetStepUpGate(passGate{})
 	svc.SetEntryPolicy(fixedSettings{tenant.ScopeSettings{}}, adminDir{admins}, &noticeLog{})
 	l := &fakeLedger{}
@@ -191,7 +192,7 @@ func TestScopeLedger_ExclusionsFeedTheLedger(t *testing.T) {
 	if len(l.changes) != 0 {
 		t.Fatal("a pending exclusion reached the ledger")
 	}
-	if _, err := svc.ApproveExclusion(ctx, x.ID().String(), tenantID.String(), approver); err != nil {
+	if _, err := svc.ApproveExclusion(ctx, x.ID().String(), tenantID.String(), approver, false); err != nil {
 		t.Fatal(err)
 	}
 	if len(l.changes) != 1 || l.changes[0].Ops[0].Op != jobsign.OpPutExclusion || l.changes[0].Ops[0].Exclusion.Pattern != "prod.ours.example" {

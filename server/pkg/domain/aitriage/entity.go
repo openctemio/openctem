@@ -3,6 +3,7 @@ package aitriage
 
 import (
 	"encoding/json"
+	"strings"
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -353,9 +354,22 @@ const (
 	NotFiledUnchecked = "rights_not_checked"
 	// NotFiledPentest: a pentest finding is decided in its campaign.
 	NotFiledPentest = "pentest"
+	// NotFiledNoEvidence: asked for a ground in the evidence, the AI gave none.
+	NotFiledNoEvidence = "no_evidence"
+	// NotFiledNoAnswer: that question got no answer.
+	NotFiledNoAnswer = "no_answer"
+	// NotFiledAIOff: AI, its module or its use case was turned off while the
+	// model answered.
+	NotFiledAIOff = "ai_off"
+	// NotFiledPaused: the AI work, or changes without a person, were paused.
+	NotFiledPaused = "paused"
+	// NotFiledUnread: whether something was turned off could not be read.
+	NotFiledUnread = "switches_not_checked"
 
 	notFiledKey = "not_filed"
 	inputKey    = "input_hash"
+	answerKey   = "answer"
+	heldKey     = "severity_needs_person"
 )
 
 func (r *TriageResult) note(key, value string) {
@@ -371,6 +385,27 @@ func (r *TriageResult) SetInput(hash string) { r.note(inputKey, hash) }
 // Input is what SetInput noted ("" for a result from before it was kept).
 func (r *TriageResult) Input() string {
 	s, _ := r.metadata[inputKey].(string)
+	return s
+}
+
+// NoteLowerSeverity notes why the proposed severity waits for a person.
+func (r *TriageResult) NoteLowerSeverity(why []string) { r.note(heldKey, strings.Join(why, ",")) }
+
+// SeverityNeedsPerson is what NoteLowerSeverity noted.
+func (r *TriageResult) SeverityNeedsPerson() []string {
+	s, _ := r.metadata[heldKey].(string)
+	if s == "" {
+		return nil
+	}
+	return strings.Split(s, ",")
+}
+
+// SetAnswer notes the answer of the press, as its reader wrote it.
+func (r *TriageResult) SetAnswer(answer string) { r.note(answerKey, answer) }
+
+// Answer is what SetAnswer noted ("" for a result from before there was one).
+func (r *TriageResult) Answer() string {
+	s, _ := r.metadata[answerKey].(string)
 	return s
 }
 

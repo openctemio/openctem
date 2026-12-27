@@ -224,7 +224,8 @@ func (s *Service) save(ctx context.Context, req *scangov.Request) error {
 }
 
 // Approve records the actor's approval. The actor must be one of the
-// organization's approvers the rule allows, never the requester.
+// organization's approvers the rule allows, never the requester, and see
+// every target of the request now.
 func (s *Service) Approve(ctx context.Context, tenantID, id shared.ID, note string, actor Actor) (*scangov.Request, error) {
 	if len(note) > scangov.MaxNoteLen {
 		return nil, fmt.Errorf("%w: note: at most %d characters", shared.ErrValidation, scangov.MaxNoteLen)
@@ -245,6 +246,9 @@ func (s *Service) Approve(ctx context.Context, tenantID, id shared.ID, note stri
 		return nil, scangov.ErrNotEligible
 	}
 	if err := req.Approve(actor.UserID, note, s.clock()); err != nil {
+		return nil, err
+	}
+	if err := s.requireSight(ctx, req); err != nil {
 		return nil, err
 	}
 	if err := s.save(ctx, req); err != nil {
@@ -275,8 +279,15 @@ func (s *Service) SelfApprove(ctx context.Context, tenantID, id shared.ID, reaso
 	if err != nil {
 		return nil, err
 	}
-	if !req.SelfApprovalAllowed(actor.UserID, all, s.clock()) {
+	able, err := s.withSight(ctx, tenantID, []*scangov.Request{req}, all)
+	if err != nil {
+		return nil, err
+	}
+	if !req.SelfApprovalAllowed(actor.UserID, able[0], s.clock()) {
 		return nil, scangov.ErrSelfNotAllowed
+	}
+	if err := s.requireSight(ctx, req); err != nil {
+		return nil, err
 	}
 	if s.totp == nil {
 		return nil, scangov.ErrSelfNotAllowed
@@ -504,16 +515,6 @@ func (s *Service) Get(ctx context.Context, tenantID, id shared.ID) (*scangov.Req
 	return s.load(ctx, tenantID, id)
 }
 
-// Approvers answers who may still approve req, and whether viewer may
-// approve it themselves.
-func (s *Service) Approvers(ctx context.Context, req *scangov.Request, viewer string) ([]scangov.Approver, bool, error) {
-	all, err := s.directory(ctx, req.TenantID)
-	if err != nil {
-		return nil, false, err
-	}
-	return req.Eligible(all), req.SelfApprovalAllowed(viewer, all, s.clock()), nil
-}
-
 // LatestByScans returns the newest request of each scan (list badges).
 func (s *Service) LatestByScans(ctx context.Context, tenantID shared.ID, scans []*scan.Scan) (map[shared.ID]*scangov.Request, error) {
 	ids := make([]shared.ID, 0, len(scans))
@@ -539,9 +540,16 @@ func (s *Service) notifyApprovers(ctx context.Context, req *scangov.Request, sca
 	msg := notificationdom.Msg(code, "scan", scanName,
 		"intensity", notificationdom.Msg("scan_approval.intensity."+codeSegment(fmt.Sprint(req.Definition.Intensity))),
 		"targets", targets, "remaining", req.Remaining(), "rules", strings.Join(ruleNames(req.Evaluation.Matched), "; "))
-	eligible := req.Eligible(all)
+	able, err := s.withSight(ctx, req.TenantID, []*scangov.Request{req}, all)
+	if err != nil {
+		s.log.Warn("scan approvers: who sees the targets", "error", logger.SanitizeError(err))
+	}
+	eligible := req.Eligible(able[0])
 	for _, a := range eligible {
 		s.notifyUserMsg(ctx, req.TenantID, a.UserID, title, body, "high", req.ScanID, msg)
+	}
+	if len(eligible) == 0 {
+		return s.notifyNoApprover(ctx, req, scanName, all)
 	}
 	return len(eligible)
 }

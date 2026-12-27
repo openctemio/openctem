@@ -16,6 +16,7 @@ export type Severity = 'critical' | 'high' | 'medium' | 'low' | 'info' | 'none'
  * Workflow: new → confirmed → in_progress → resolved
  * Terminal states: false_positive, accepted, duplicate (can reopen to confirmed)
  */
+import type { ApiVia } from '@/features/shared/lib/via'
 import type { FindingStatus } from '../types/finding.types'
 export type { FindingStatus }
 
@@ -144,7 +145,7 @@ export interface ApiFindingBranch {
   last_commit?: string
 }
 
-/** A CI run that reported a finding (only for callers with scans:ci:read). */
+/** A CI run that reported a finding (only for callers who may see CI runs). */
 export interface ApiFindingRun {
   id: string
   provider: string
@@ -473,6 +474,8 @@ export interface ApiFinding {
   branch_only?: boolean
   /** Its asset is not ours, retired or archived: left out of lists and counts by default. */
   asset_out_of_scope?: boolean
+  /** Single finding: an exception matches it, but too few people approved it. */
+  approval_short?: { rule_id?: string; rule_name?: string; has: string; needs: string }
   data_flow?: ApiDataFlow // Full data when fetching single finding
 
   // Secret-specific fields
@@ -489,6 +492,15 @@ export interface ApiFinding {
   secret_commit_count?: number
   secret_in_history_only?: boolean
   secret_verified_at?: string
+  secret_facts?: {
+    length?: number
+    short_length?: boolean
+    key_lines?: number
+    passphrase?: boolean
+    placeholder?: boolean
+    lines?: string // around, whole_file, off, not_in_files, unreadable
+    lines_commit?: string
+  }
 
   // Compliance-specific fields
   compliance_framework?: string
@@ -754,6 +766,8 @@ export interface ApiFindingComment {
   visibility?: 'team' | 'client'
   /** Edited after it was posted. */
   edited?: boolean
+  /** The AI or API key that wrote it, and for whom. */
+  via?: ApiVia
   /** Aggregated reactions, ordered by first use. */
   reactions?: ApiCommentReaction[]
 }

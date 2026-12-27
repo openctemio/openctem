@@ -19,9 +19,13 @@ var (
 	ErrBudgetExceeded = errors.New("ai-triage monthly token budget exceeded")
 
 	// ErrBudgetUnavailable is returned when the budget repository
-	// cannot answer (DB down, Redis down). The service's strict-mode
-	// flag controls whether callers treat this as fail-closed.
+	// cannot answer (DB down, Redis down): always for a call nobody asked
+	// for, and with the strict flag also for a person's request.
 	ErrBudgetUnavailable = errors.New("ai-triage budget service unavailable")
+
+	// ErrNoBudgetRow is what BudgetRepository.IncrementUsed returns when the
+	// month has no row yet.
+	ErrNoBudgetRow = errors.New("ai-triage budget: the month has no row yet")
 )
 
 // BudgetStatus is the read-model for dashboards and admin endpoints.
@@ -33,7 +37,10 @@ type BudgetStatus struct {
 	Limit       int64
 	Used        int64
 	Remaining   int64 // 0 when Limit == 0 (unlimited)
+	BlockAt     int64 // where the next call is refused; 0 when Limit == 0
 	UsedPct     int   // 0 when Limit == 0
+	// SetByAdmin: a platform administrator set the limit for the organization.
+	SetByAdmin bool
 
 	// NeedsWarn is true when the current run (or the pre-check) has
 	// crossed warn_threshold_pct and no warn event has been emitted
@@ -61,7 +68,13 @@ type BudgetRepository interface {
 	IncrementUsed(ctx context.Context, tenantID shared.ID, periodStart time.Time, delta int64) (int64, error)
 	UpdateLastWarnSent(ctx context.Context, tenantID shared.ID, periodStart time.Time, used int64) error
 	UpdateLastBlockSent(ctx context.Context, tenantID shared.ID, periodStart time.Time, used int64) error
+	// SetLimit stores the monthly tokens an administrator gives an organization;
+	// nil takes them away. GetOrCreate returns them in place of the default.
+	SetLimit(ctx context.Context, tenantID shared.ID, tokens *int64, by shared.ID) error
 }
+
+// MostMonthlyTokens is the largest limit that can be set.
+const MostMonthlyTokens = 1_000_000_000_000
 
 // BudgetRow mirrors the ai_triage_budgets schema for in-memory use.
 type BudgetRow struct {
@@ -69,6 +82,7 @@ type BudgetRow struct {
 	PeriodStart       time.Time
 	PeriodEnd         time.Time
 	TokenLimit        int64 // 0 == unlimited
+	SetByAdmin        bool
 	TokensUsed        int64
 	WarnThresholdPct  int // service default when stored as 0
 	BlockThresholdPct int // service default when stored as 0
@@ -82,7 +96,8 @@ type BudgetServiceConfig struct {
 	// Enabled gates the whole service. When false, Check always
 	// returns nil and Record becomes a no-op. Phase 1 default.
 	Enabled bool
-	// Strict controls repo-failure behaviour. See ErrBudgetUnavailable.
+	// Strict refuses a person's request too when the counter cannot be read.
+	// See ErrBudgetUnavailable.
 	Strict bool
 	// DefaultTokensPerMonth applied when a tenant's row has
 	// token_limit = 0 AND the tenant has no plan override. 0 =
@@ -127,31 +142,27 @@ func (s *BudgetService) Enabled() bool { return s != nil && s.cfg.Enabled }
 // past block_threshold_pct. The check uses the CURRENT tokens_used;
 // actual usage is recorded post-call via Record.
 //
+// asked says that a person asked for this call and waits for it. When the
+// counter cannot be read, such a call goes on (unless Strict): a person makes
+// few of them. A call the platform starts on its own is refused, because
+// without a counter nothing else ends the spending.
+//
 // Phase 1: returns nil unconditionally when cfg.Enabled == false.
-func (s *BudgetService) Check(ctx context.Context, tenantID shared.ID, estimatedTokens int) error {
+func (s *BudgetService) Check(ctx context.Context, tenantID shared.ID, estimatedTokens int, asked bool) error {
 	if !s.cfg.Enabled {
 		return nil
 	}
 	if s.repo == nil {
-		return s.repoUnavailable("repo=nil")
+		return s.repoUnavailable("repo=nil", asked)
 	}
 	row, err := s.fetchOrInitRow(ctx, tenantID)
 	if err != nil {
-		return err
-	}
-	if row == nil {
-		// Non-strict fallback path: repoUnavailable returned nil so
-		// the caller can proceed. Treat as "unlimited" for this call.
-		return nil
+		return s.repoUnavailable(err.Error(), asked)
 	}
 	if row.TokenLimit == 0 { // unlimited
 		return nil
 	}
-	blockPct := row.BlockThresholdPct
-	if blockPct == 0 {
-		blockPct = s.cfg.DefaultBlockPct
-	}
-	blockAt := row.TokenLimit * int64(blockPct) / 100
+	blockAt := s.blockAt(row)
 	if row.TokensUsed+int64(estimatedTokens) >= blockAt {
 		return fmt.Errorf("%w: tenant=%s used=%d estimated=%d block_at=%d",
 			ErrBudgetExceeded, tenantID, row.TokensUsed, estimatedTokens, blockAt)
@@ -177,6 +188,12 @@ func (s *BudgetService) Record(ctx context.Context, tenantID shared.ID, tokens i
 	}
 	periodStart := currentPeriodStart(time.Now())
 	newUsed, err := s.repo.IncrementUsed(ctx, tenantID, periodStart, int64(tokens))
+	if errors.Is(err, ErrNoBudgetRow) {
+		// The call was checked in one month and answered in the next.
+		if _, err = s.repo.GetOrCreate(ctx, tenantID, periodStart, currentPeriodEnd(periodStart), s.cfg.DefaultTokensPerMonth); err == nil {
+			newUsed, err = s.repo.IncrementUsed(ctx, tenantID, periodStart, int64(tokens))
+		}
+	}
 	if err != nil {
 		s.log.Error("budget increment failed",
 			"tenant_id", tenantID, "tokens", tokens, "error", err)
@@ -192,6 +209,15 @@ func (s *BudgetService) Record(ctx context.Context, tenantID shared.ID, tokens i
 	return nil
 }
 
+// blockAt is how many used tokens end the month's calls.
+func (s *BudgetService) blockAt(row *BudgetRow) int64 {
+	pct := row.BlockThresholdPct
+	if pct == 0 {
+		pct = s.cfg.DefaultBlockPct
+	}
+	return row.TokenLimit * int64(pct) / 100
+}
+
 // Status returns a read-model for UI / dashboard consumption. Works
 // regardless of cfg.Enabled — admins need to see usage even before
 // enforcement kicks in.
@@ -199,7 +225,8 @@ func (s *BudgetService) Status(ctx context.Context, tenantID shared.ID) (*Budget
 	if s.repo == nil {
 		return &BudgetStatus{TenantID: tenantID}, nil
 	}
-	row, err := s.fetchOrInitRow(ctx, tenantID)
+	now := time.Now()
+	row, err := s.repo.GetOrCreate(ctx, tenantID, currentPeriodStart(now), currentPeriodEnd(now), s.cfg.DefaultTokensPerMonth)
 	if err != nil {
 		return nil, err
 	}
@@ -209,8 +236,10 @@ func (s *BudgetService) Status(ctx context.Context, tenantID shared.ID) (*Budget
 		PeriodEnd:   row.PeriodEnd,
 		Limit:       row.TokenLimit,
 		Used:        row.TokensUsed,
+		SetByAdmin:  row.SetByAdmin,
 	}
 	if row.TokenLimit > 0 {
+		st.BlockAt = s.blockAt(row)
 		st.Remaining = row.TokenLimit - row.TokensUsed
 		if st.Remaining < 0 {
 			st.Remaining = 0
@@ -226,6 +255,15 @@ func (s *BudgetService) Status(ctx context.Context, tenantID shared.ID) (*Budget
 	return st, nil
 }
 
+// LimitOrganization gives an organization its own monthly tokens, 0 = no limit; nil
+// brings back the default. It holds from the next call on.
+func (s *BudgetService) LimitOrganization(ctx context.Context, tenantID shared.ID, tokens *int64, by shared.ID) error {
+	if tokens != nil && (*tokens < 0 || *tokens > MostMonthlyTokens) {
+		return fmt.Errorf("%w: monthly tokens out of range", shared.ErrValidation)
+	}
+	return s.repo.SetLimit(ctx, tenantID, tokens, by)
+}
+
 // --- helpers ---------------------------------------------------------
 
 func (s *BudgetService) fetchOrInitRow(ctx context.Context, tenantID shared.ID) (*BudgetRow, error) {
@@ -234,16 +272,16 @@ func (s *BudgetService) fetchOrInitRow(ctx context.Context, tenantID shared.ID) 
 	periodEnd := currentPeriodEnd(now)
 	row, err := s.repo.GetOrCreate(ctx, tenantID, periodStart, periodEnd, s.cfg.DefaultTokensPerMonth)
 	if err != nil {
-		return nil, s.repoUnavailable(err.Error())
+		return nil, err
 	}
 	return row, nil
 }
 
-func (s *BudgetService) repoUnavailable(reason string) error {
-	if s.cfg.Strict {
+func (s *BudgetService) repoUnavailable(reason string, asked bool) error {
+	if s.cfg.Strict || !asked {
 		return fmt.Errorf("%w: %s", ErrBudgetUnavailable, reason)
 	}
-	s.log.Warn("ai-triage budget repo unavailable; proceeding (non-strict mode)", "reason", reason)
+	s.log.Warn("ai-triage budget repo unavailable; a person's request goes on", "reason", reason)
 	return nil
 }
 

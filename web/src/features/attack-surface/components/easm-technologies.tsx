@@ -77,6 +77,14 @@ const SORT_FIELDS = [
 /** The CVE figures of a row: count, the top CVE (linked when allowed) and its score. */
 function CVECell({ row, canSeeVulns }: { row: TechnologyRow; canSeeVulns: boolean }) {
   const { t } = useTranslation()
+  // Weaknesses are matched by version: without one, 0 says nothing.
+  if (row.cve_count === 0 && !row.version) {
+    return (
+      <span className="text-muted-foreground">
+        {t('attackSurface.technologies.cvesVersionUnknown', 'Cannot tell: version unknown')}
+      </span>
+    )
+  }
   if (row.cve_count === 0) {
     return (
       <span className="text-muted-foreground">
@@ -123,7 +131,15 @@ function ExploitCell({ row }: { row: TechnologyRow }) {
       />
     )
   }
-  return <EmptyCell title={t('attackSurface.technologies.noExploit', 'No known exploit')} />
+  return (
+    <EmptyCell
+      title={
+        row.version || row.cve_count > 0
+          ? t('attackSurface.technologies.noExploit', 'No known exploit')
+          : t('attackSurface.technologies.cvesVersionUnknown', 'Cannot tell: version unknown')
+      }
+    />
+  )
 }
 
 function useColumns(canSeeVulns: boolean): ColumnDef<TechnologyRow>[] {

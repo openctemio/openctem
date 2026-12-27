@@ -89,18 +89,35 @@ becomes `REDACTED`.
   first and last 4 characters, never more than a quarter of it at each end.
   Because the CTIS redaction would turn a producer preview into `REDACTED`,
   ingest holds a valid preview out of that walk and puts it back.
-- **Snippet and context lines.** The producer's masked source line is kept
-  (`redactSecretSnippet`). If a snippet still holds a secret-looking word (8 or
-  more characters with a letter and a digit, or 20 or more, not masked) it is
-  replaced by `[redacted secret]`, and the context lines are dropped. Nothing
-  about the content is logged.
+- **Match and lines around it.** Ingest hides every secret in both with
+  `ctis.SecretLines`: the value goes, its name and the other lines stay, a key
+  body becomes `[hidden, 24 lines]`, and a line in doubt becomes
+  `[line hidden]`. A match that still holds a secret-looking word (8 or more
+  characters with a letter and a digit, or 20 or more, not masked) is replaced
+  by `[redacted secret]`. Nothing about the content is logged.
+  A random value without a name, a plain word, or something that reads as a
+  variable may stay visible in the lines around a secret; the figures are in
+  the [specification](../specs/secret-finding-lines.md).
+- **How the lines were read** (`secret_facts.lines` in the finding response):
+  `around`, `whole_file`, `off`, `not_in_files` or `unreadable`. Lines over
+  8 KiB, or past 4 MiB in one report, are left out and the state is
+  `unreadable`.
+- **Facts** (`secret_facts`): the length ("under 16 characters" for a shorter
+  one), the lines of a key, a passphrase, a placeholder. They help a reader and
+  decide nothing.
+- **Switching the lines off** is done where the code is:
+  `OPENCTEM_CODE_SNIPPETS=false` in a CI job, `SENSOR_CODE_SNIPPETS=false` on a
+  sensor. The platform cannot switch them on again.
 - **A later scan fills what is missing.** A stored preview that is empty or
   `RE…ED` is replaced by the first usable preview a later scan reports (the
   batch enrichment writes the secret's `type_details`); a usable one stays.
-  The snippet follows the latest scan.
-- **Outward channels.** The AI triage prompt and the finding export (NDJSON)
-  leave out the snippet and context lines of a secret finding. Tickets and
-  notifications carry no code lines.
+- **One scan, one picture.** Match, lines, position, commit and facts are
+  replaced together, by the finding's own tool. A sensor or CI job too old to
+  say how it read the lines never replaces lines that are stored.
+- **Ways out.** The AI prompts, the assistant, the finding export (NDJSON),
+  tickets, notifications and logs leave out the match and the lines of a secret
+  finding. `tests/unit/secret_code_exits_test.go` lists every file that reads
+  the code of a finding; a new one fails the test.
 
 `tests/integration/ingest_secret_redaction_test.go` ingests one applied
 report and one quarantined report. It then checks that no column of any

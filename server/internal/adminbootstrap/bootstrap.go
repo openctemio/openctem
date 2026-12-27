@@ -649,7 +649,8 @@ func resetAccount(ctx context.Context, tx *sql.Tx, userID string) (string, error
 		UPDATE users
 		   SET password_hash = $2, auth_provider = 'local', status = 'active', email_verified = TRUE,
 		       failed_login_attempts = 0, locked_until = NULL,
-		       password_reset_token = NULL, password_reset_expires_at = NULL, updated_at = NOW()
+		       password_reset_token = NULL, password_reset_expires_at = NULL,
+		       credentials_changed_at = clock_timestamp(), updated_at = NOW()
 		 WHERE id = $1 AND kind = 'person'`, userID, hash)
 	if err != nil {
 		return "", fmt.Errorf("resetting the sign-in account: %w", err)

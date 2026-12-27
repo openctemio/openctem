@@ -17,13 +17,19 @@ import (
 )
 
 // importCoverageScope is the WHERE clause of a full-coverage upload's scope
-// ($1 tenant, $2 assets, $3 tool, $4 the upload's receipt id).
-var importCoverageScope = `
+// ($1 tenant, $2 assets, $3 tool, $4 the upload's receipt id): what it may
+// close.
+var importCoverageScope = importOpenScope + `
+	AND ` + autoCloseableSQL("f")
+
+// importOpenScope is that scope with the findings a person keeps open, which
+// count as untouched.
+var importOpenScope = `
 	f.tenant_id = $1
 	AND f.asset_id = ANY($2::uuid[])
 	AND COALESCE(f.last_seen_tool, f.tool_name) = $3
 	AND f.branch_id IS NULL
-	AND f.status IN ` + autoResolveFromSQL + `
+	AND f.status IN ` + stillOpenSQL + `
 	AND f.source NOT IN ` + coverageProtectedSources
 
 // importNotReportedSQL is true for a finding of the scope the upload did not
@@ -38,11 +44,15 @@ var importNotReportedSQL = `COALESCE(f.scan_id, '') <> $4 AND NOT ` + receiptSee
 // verification), and whose latest sighting (the newest action row of any
 // receipt, the 90 days the actions are kept) came from an upload. A finding
 // last sighted by a platform sensor or a scan is never overruled by a file.
-var importCloseableSQL = `f.severity <> 'critical' AND NOT COALESCE(f.is_in_kev, false)
+// Never NULL: a finding without a type or without a sighting left is not
+// closeable, and the reads scan the result into a bool. The secret guard is
+// repeated here for the type.
+var importCloseableSQL = `COALESCE(NOT ` + secretFindingSQL("f") + `
+	AND f.severity <> 'critical' AND NOT COALESCE(f.is_in_kev, false)
 	AND (SELECT ir.source_kind FROM finding_ingest_actions fia
 		JOIN ingest_receipts ir ON ir.id = fia.receipt_id AND ir.tenant_id = fia.tenant_id
 		WHERE fia.finding_id = f.id AND fia.tenant_id = f.tenant_id
-		ORDER BY fia.created_at DESC LIMIT 1) = 'upload'`
+		ORDER BY fia.created_at DESC LIMIT 1) = 'upload', false)`
 
 // ImportCoverageCandidates returns the open findings of the scope the upload
 // (receiptID) did not report, and how many open findings the scope has (the
@@ -111,7 +121,7 @@ func (r *FindingRepository) ResolveImportCoverage(ctx context.Context, tenantID 
 func (r *FindingRepository) ImportCoverageUntouched(ctx context.Context, tenantID shared.ID, assets []shared.ID, tool string,
 	receiptID shared.ID) (int, error) {
 	var n int
-	err := r.db.QueryRowContext(ctx, `SELECT count(*) FROM findings f WHERE `+importCoverageScope+`
+	err := r.db.QueryRowContext(ctx, `SELECT count(*) FROM findings f WHERE `+importOpenScope+`
 		AND `+importNotReportedSQL,
 		tenantID.String(), pq.Array(importScopeIDs(assets)), tool, receiptID.String()).Scan(&n)
 	if err != nil {

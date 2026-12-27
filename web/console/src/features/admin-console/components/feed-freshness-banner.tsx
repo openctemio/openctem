@@ -3,7 +3,9 @@
 import useSWR from 'swr'
 import Link from '@/components/link'
 import { TriangleAlert } from 'lucide-react'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { usePathname } from 'next/navigation'
+import { Button } from '@/components/ui/button'
+import { HEADER_ICON_BUTTON } from '@/components/layout/header-controls'
 import { ShellNoticeFrame } from '@/components/layout/main'
 import { useTranslation } from '@/context/i18n-provider'
 import { formatRelative } from '@/lib/format-date'
@@ -94,56 +96,85 @@ export function freshnessLines(
     })
 }
 
-/**
- * Console-wide, not dismissible, while the platform's vulnerability data is
- * out of date: for each feed, what is wrong, why (the feed's last error) and
- * the fix, with a link to the feed status. Organization users see their own,
- * plainer banner at the same time; the administrators are also alerted by
- * e-mail and the alert webhook.
- */
-export function FeedFreshnessBanner() {
-  const { t, locale } = useTranslation()
-  const { data } = useSWR<AdminFeedFreshness>('/threat-intel/freshness', adminFetcher, {
+/** The freshness answer, shared by the notice, the header mark and Overview. */
+export function useFeedFreshness() {
+  return useSWR<AdminFeedFreshness>('/threat-intel/freshness', adminFetcher, {
     refreshInterval: 5 * 60 * 1000,
     revalidateOnFocus: false,
     shouldRetryOnError: false,
   })
-  if (!data?.stale) return null
+}
+
+/**
+ * One line on Threat intelligence while the platform's vulnerability data is
+ * out of date, not dismissible. It opens to what is wrong per feed, why (the
+ * feed's last error) and the fix. Overview says it in "Needs attention" and
+ * every other page with a mark in the header (FeedFreshnessMark). Organization
+ * users see their own, plainer banner; the administrators are also alerted by
+ * email and the alert webhook.
+ */
+export function FeedFreshnessBanner() {
+  const { t, locale } = useTranslation()
+  const pathname = usePathname()
+  const { data } = useFeedFreshness()
+  if (!data?.stale || pathname !== THREAT_INTEL_STATUS_URL) return null
   const lines = freshnessLines(data.conditions, t, locale)
   return (
     <ShellNoticeFrame className="pt-2">
-      <Alert variant="destructive" data-testid="feed-freshness-banner">
-        <TriangleAlert />
-        <AlertTitle>
+      <details
+        className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-body"
+        data-testid="feed-freshness-banner"
+      >
+        <summary className="cursor-pointer font-medium">
+          <TriangleAlert className="me-2 inline size-4 text-warning" aria-hidden="true" />
           {t(
             'admin.feedFreshness.title',
             'Vulnerability data is out of date: users may not see new vulnerabilities'
           )}
-        </AlertTitle>
-        <AlertDescription>
+        </summary>
+        <ul className="list-disc space-y-1 ps-9 pt-2">
           {lines.length > 0 ? (
-            <ul className="list-disc space-y-1 ps-5">
-              {lines.map((l) => (
-                <li key={l.key} data-condition={l.key}>
-                  <span className="font-medium">{l.what}</span>
-                  {l.why && <span> {l.why}</span>}
-                  {l.fix && <span className="block">{l.fix}</span>}
-                </li>
-              ))}
-            </ul>
+            lines.map((l) => (
+              <li key={l.key} data-condition={l.key}>
+                <span className="font-medium">{l.what}</span>
+                {l.why && <span> {l.why}</span>}
+                {l.fix && <span className="block">{l.fix}</span>}
+              </li>
+            ))
           ) : (
-            <p>
+            <li>
               {t(
                 'admin.feedFreshness.notRunning',
                 'The freshness check has not run recently: check that the platform workers are running.'
               )}
-            </p>
+            </li>
           )}
-          <Link href={THREAT_INTEL_STATUS_URL} className="font-medium underline underline-offset-4">
-            {t('admin.feedFreshness.openStatus', 'Open Sensors and scanning > Threat intelligence')}
-          </Link>
-        </AlertDescription>
-      </Alert>
+        </ul>
+      </details>
     </ShellNoticeFrame>
+  )
+}
+
+/**
+ * The same state in the header of the pages that do not say it themselves: a
+ * small mark that opens Threat intelligence.
+ */
+export function FeedFreshnessMark() {
+  const { t } = useTranslation()
+  const pathname = usePathname()
+  const { data } = useFeedFreshness()
+  if (!data?.stale || pathname === '/' || pathname === THREAT_INTEL_STATUS_URL) return null
+  const label = t('admin.feedFreshness.mark', 'Vulnerability data is out of date')
+  return (
+    <Button asChild variant="ghost" size="icon" className={HEADER_ICON_BUTTON}>
+      <Link
+        href={THREAT_INTEL_STATUS_URL}
+        aria-label={label}
+        title={label}
+        data-testid="feed-freshness-mark"
+      >
+        <TriangleAlert className="text-warning" aria-hidden />
+      </Link>
+    </Button>
   )
 }

@@ -8,8 +8,7 @@ import type { AIMaskingPolicy } from '../api/use-ai-masking'
 import type { AIConfig } from '../types/ai-triage.types'
 import { formatNumber } from '@/lib/app-locale'
 
-export type AISettingsTab =
-  'provider' | 'use-cases' | 'features' | 'knowledge' | 'limits' | 'activity'
+export type AISettingsTab = 'provider' | 'use-cases' | 'features' | 'limits' | 'activity'
 
 interface AIStatusStripProps {
   settings?: AISettings
@@ -38,7 +37,7 @@ export function AIStatusStrip({
 }: AIStatusStripProps) {
   const { t } = useTranslation()
   const on = settings?.enabled === true && settings?.source !== 'off'
-  const missing = config?.reason === 'platform_not_configured'
+  const missing = config?.platformConfigured === false
   const limit = config?.monthlyTokenLimit ?? 0
   const used = config?.tokensUsedThisMonth ?? 0
   // The model in use gets real data: nothing of these is masked for it.

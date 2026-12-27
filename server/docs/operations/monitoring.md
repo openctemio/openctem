@@ -314,6 +314,26 @@ request spikes; raise the pool size only once the cause is known.
 A background controller (named in the alert) fails repeatedly. The API log
 lines with `controller=<name>` say why.
 
+### The server clock ran ahead
+
+No alert covers this yet. In the API log look for:
+
+```text
+background job lease lay in the future and was taken over: the server clock ran ahead and was set back
+```
+
+`lease` names the job and `ahead` says how far the stored time lay in the
+future. The job runs again by itself, nothing has to be restarted. Find out why
+the clock moved: check the time service on the host of the database and, for a
+virtual machine, that only one source sets its clock. Finding imports,
+notifications, ticket updates and invitation e-mails queued while the clock was
+ahead run within minutes after it is set back. Work that a worker had already
+started waits one more lease first (two to ten minutes), so it does not run
+twice. A page check queued in that time can still wait until the clock reaches
+its stored time. Known limit: when only the clock of an API host ran ahead and
+the clock of the database did not, a failed finding import can also wait until
+that time.
+
 ### FeedStale
 
 An enabled intelligence feed (`vulnfeed`, `kev` or `epss`, named in the alert)
@@ -339,7 +359,7 @@ older than 12 hours), `import_refused` or `import_failing` (the bundle or a
 feed import is refused or keeps failing), `volume_low` (far fewer CVEs than usual for the weekday in each of the last two
 24-hour windows). The administrators also get an e-mail and every
 user sees a banner while data is stale. Open System, Threat intelligence in
-the platform console: the banner there names the feed and the cause. For
+the platform console: the line at the top opens to the feed and the cause. For
 `data_stale` on the bundle with a clean import, the publisher has not released
 recently: check the newest release of the bundle repository. In relay mode
 check the relay sensor first.
@@ -531,7 +551,10 @@ a shared cause (an integration down, a recent change).
 The audit log hash chain has a new break: an audit entry was changed or
 removed outside the API. **Treat it as a security incident**: keep the
 database as is (snapshot), find who had database access, compare with the
-latest backup. The admin console shows the break.
+latest backup. The admin console shows the break. With more than 300 known
+breaks the administrators are told only when their number grows: one repaired
+and one new break within the same hour give no message, only the server log line
+(`alert=audit_chain_break`).
 
 ### SignerOutOfLedger
 
@@ -621,6 +644,7 @@ carries only fixed values, never a message, address, id or user detail:
 | `error_class` | `Error`, `TypeError`, `ReferenceError`, `SyntaxError`, `RangeError`, `ChunkLoadError`, `NetworkError` (a request that could not reach the server), `other`, or `none` |
 | `route` | the page's route template, such as `/findings/[id]` (never the address); `unknown` when the report did not have that shape, `none` when absent (a page built before the field) |
 | `web_version` | the web build, such as `v0.33.0`, or `dev`; `unknown` or `none` likewise |
+| `origin` | what caught it: `page` (a section's error screen, the menu stayed), `app` (the root error screen replaced the whole console), `event` (an uncaught error), `promise` (an unhandled rejection), `other`, or `none` when absent |
 
 Group them by `route` and `web_version` (for example
 `docker logs <api> 2>&1 | grep 'web client error reported'`): several
@@ -791,17 +815,28 @@ The platform console's **Monitoring > Health** page (`/health` on the console's
 site, every platform administrator role, read-only) shows service health, free space of the
 configured data volumes, the database size, the last successful backup,
 certificate expiry and the running version. A watcher checks the same values
-every `SYSTEM_WATCH_INTERVAL` (5 minutes), sets the metrics below, and emails
-the active platform administrators through the system SMTP sender when a check
-gets worse (a standing warning is mailed again after 24 hours). Without SMTP
-the WARN log line (`alert=system_storage`, `system_backup`, `system_cert`) and
-the metrics are the alert.
+every `SYSTEM_WATCH_INTERVAL` (5 minutes), sets the metrics below, and tells
+the active platform administrators by e-mail and the alert webhook when a check
+gets worse (a standing warning is sent again after 24 hours, also across
+restarts). A message that neither accepted is sent again at the next check.
+Without e-mail and webhook the WARN log line (`alert=system_service`,
+`system_storage`, `system_backup`, `system_backup_run`, `system_cert`,
+`system_unreadable`) and the metrics are the alert. While the database is down
+the platform can tell nobody, because the settings, the administrators' addresses
+and the lease of the watcher are in it: that case belongs to a monitor outside
+the platform, the host monitor of the installation kit or your own check of
+`/ready`. After the server clock ran ahead and was set back, times stored
+meanwhile do not count: a standing warning is sent once more.
 
 | Check | Warning | Critical |
 |---|---|---|
 | Free space of a `SYSTEM_STORAGE_PATHS` volume | below 20% | below 10% |
 | Last successful backup (`SYSTEM_BACKUP_STATUS_FILE`) | older than 26 h | - |
 | Certificate (the sensor CA and `SYSTEM_TLS_CERT_FILES`) | within 30 days | within 7 days |
+| Last backup run | failed | - |
+| Service (Redis, web app, gateway) | - | no answer for 2 minutes |
+| Sensors | - | every sensor offline for 2 minutes |
+| A check that gave a value before | no value for 10 minutes | - |
 
 Metrics: `openctem_system_storage_free_ratio{volume}`,
 `openctem_system_storage_level{volume}`, `openctem_system_database_bytes`,

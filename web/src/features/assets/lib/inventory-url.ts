@@ -58,6 +58,7 @@ export type InventoryFilters = Pick<
   | 'coverageCause'
   | 'health'
   | 'ownerConfirmation'
+  | 'ownedBy'
   | 'technologies'
   | 'technologyCategories'
   | 'technologyVersion'
@@ -204,6 +205,8 @@ const COVERAGE_CAUSE_PARAM = 'coverage_cause'
 const HEALTH_PARAM = 'health'
 /** owner_confirmation=due|disputed|open: owner confirmations waiting (Needs attention). */
 const OWNER_CONFIRMATION_PARAM = 'owner_confirmation'
+/** owned_by=me: the signed-in person's own assets (the Mine view); "me" is the only value. */
+const OWNED_BY_PARAM = 'owned_by'
 /** technology_version: kept when present and empty (the unknown version). */
 const TECHNOLOGY_VERSION_PARAM = 'technology_version'
 
@@ -334,6 +337,7 @@ export function parseInventoryFilters(sp: URLSearchParams): InventoryFilters {
   if (isInventoryHealthGap(health)) out.health = health
   const ownerConfirmation = sp.get(OWNER_CONFIRMATION_PARAM)
   if (isOwnerConfirmationState(ownerConfirmation)) out.ownerConfirmation = ownerConfirmation
+  if (sp.get(OWNED_BY_PARAM) === 'me') out.ownedBy = 'me'
   const techVersion = sp.get(TECHNOLOGY_VERSION_PARAM)
   if (techVersion !== null && out.technologies?.length) out.technologyVersion = techVersion.trim()
 
@@ -379,6 +383,7 @@ export function serializeInventoryFilters(f: InventoryFilters): URLSearchParams 
   if (f.coverageCause) sp.set(COVERAGE_CAUSE_PARAM, f.coverageCause)
   if (f.health) sp.set(HEALTH_PARAM, f.health)
   if (f.ownerConfirmation) sp.set(OWNER_CONFIRMATION_PARAM, f.ownerConfirmation)
+  if (f.ownedBy === 'me') sp.set(OWNED_BY_PARAM, 'me')
   if (f.technologyVersion !== undefined && f.technologies?.length)
     sp.set(TECHNOLOGY_VERSION_PARAM, f.technologyVersion)
   if (f.page && f.page > 1) sp.set('page', String(f.page))
@@ -572,6 +577,7 @@ export function countActiveFilters(f: InventoryFilters): number {
   if (f.coverageCause) n += 1
   if (f.health) n += 1
   if (f.ownerConfirmation) n += 1
+  if (f.ownedBy) n += 1
   for (const values of Object.values(f.propertiesFilter ?? {})) n += values.length
   if (f.lastSeenBefore || f.lastSeenAfter) n += 1
   if (f.expiresBefore || f.expiresAfter) n += 1

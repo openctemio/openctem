@@ -28,7 +28,7 @@ sequenceDiagram
   participant W as Ingest worker (ProcessImportJob)
   participant G as ingest.Service.Ingest
   U->>H: POST /api/v1/findings/imports (multipart, up to 10 file parts)
-  H->>H: RequireAll(findings:write, assets:write, assets:import),<br/>step-up when coverage=full, 6 per minute per tenant, body 110 MiB
+  H->>H: RequireAll(findings:write, assets:write, assets:import),<br/>step-up when the import can close findings, 6 per minute per tenant, body 110 MiB
   H->>H: actorOf(tenant): the caller's data scope, format or mapping:ref<br/>(resolveMappingFormat in the caller's tenant), parseCoverage
   alt dry_run=true
     H->>S: importPart per file: Convert, count, no write (10 min)
@@ -133,7 +133,7 @@ not report is a candidate, and gets exactly one outcome:
 | kept `seen_later` | the finding was seen after the host's scan (an older file uploaded later) |
 | kept `file_incomplete` | the file has no plugin selection or no plugin details, or any file or row of the upload failed, was skipped or filtered (`min_severity`), or went through a mapping |
 | kept `needs_verify` | the uploader lacks `findings:verify` |
-| kept `guard` | critical or known exploited, a leaked secret, last seen by a platform sensor, a compliance result missing from the file, the organization's closing mode keeps it, or it changed meanwhile |
+| kept `guard` | critical or known exploited, a leaked secret, last seen by a platform sensor, no record left of who saw it last (sightings are kept for 90 days), stored without a type, a compliance result missing from the file, the organization's closing mode keeps it, or it changed meanwhile |
 | proposed | the closing mode asks a person, or the mass-close guard held the close (Ready to close) |
 
 Human sources and branch occurrences are never candidates. A compliance
@@ -305,9 +305,13 @@ A preview ignores the key.
   otherwise an import never closes anything. The file's hosts are narrowed to
   the uploader's visibility, so a host outside it closes nothing. Closing by absence is a verification of a
   fix: it also needs `findings:verify` (without it the file is imported, the
-  receipt note is `needs_verify` and nothing closes); a critical or
+  receipt note is `needs_verify` and nothing closes), and a person who holds it
+  is asked for step-up before the upload (not for a preview, and not an API key,
+  which cannot re-authenticate); a critical or
   known-exploited finding stays open; and only a finding whose latest sighting
-  was an upload closes, never one a platform sensor last saw.
+  was an upload closes, never one a platform sensor last saw. When no sighting
+  is left (they are kept for 90 days), the finding stays open and the rest of
+  the upload still closes.
 - The tenant comes from the authenticated request, never from the file.
 
 ## VEX documents

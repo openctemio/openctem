@@ -70,7 +70,7 @@ describe('WidgetGallery', () => {
     await userEvent.click(screen.getByRole('tab', { name: 'Exposure' }))
     expect(screen.getAllByTestId(/^gallery-card-/)).toHaveLength(1)
     await userEvent.click(screen.getByRole('tab', { name: 'All' }))
-    await userEvent.type(screen.getByRole('textbox', { name: 'Search widgets' }), 'open findings')
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search widgets' }), 'open findings')
     expect(screen.getAllByTestId(/^gallery-card-/)).toHaveLength(1)
     expect(preview).toHaveBeenCalledTimes(PREVIEWS_PER_OPEN)
   })

@@ -97,6 +97,8 @@ func TestAISettingsHandler_Errors(t *testing.T) {
 		"unknown source":     {`{"source":"everyone"}`, nil, http.StatusBadRequest, ""},
 		"bad json":           {`{`, nil, http.StatusBadRequest, ""},
 		"not allowed":        {`{"source":"own"}`, tenantai.ErrOwnProviderNotAllowed, http.StatusForbidden, "AI_OWN_PROVIDER_NOT_ALLOWED"},
+		"refused address":    {`{"source":"own"}`, tenantai.ErrAddressRefused, http.StatusBadRequest, "AI_ADDRESS_REFUSED"},
+		"too many saves":     {`{"source":"own"}`, tenantai.ErrTooManySaves, http.StatusTooManyRequests, ""},
 		"validation":         {`{"source":"own"}`, tenantai.ErrInvalid, http.StatusBadRequest, ""},
 		"too long a URL":     {`{"base_url":"` + strings.Repeat("a", 600) + `"}`, nil, http.StatusBadRequest, ""},
 		"internal is opaque": {`{"model":"m"}`, context.DeadlineExceeded, http.StatusInternalServerError, ""},
@@ -144,5 +146,26 @@ func TestAISettingsHandler_TestConnection(t *testing.T) {
 	h.Test(rec, httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{}`)))
 	if rec.Code != http.StatusBadRequest || store.gotTID != "" {
 		t.Fatalf("no tenant: status %d tid %q", rec.Code, store.gotTID)
+	}
+}
+
+// models_only belongs to a test; a save does not take it.
+func TestAISettingsHandler_ModelsOnly(t *testing.T) {
+	store := &stubAIStore{test: tenantai.TestResult{Code: tenantai.TestChooseModel, Models: []string{"a", "b"}}}
+	h := NewAISettingsHandler(store, validator.New(), logger.NewNop())
+	rec := httptest.NewRecorder()
+	h.Test(rec, aiReq(http.MethodPost, `{"provider":"openai","models_only":true}`))
+	if rec.Code != http.StatusOK || !store.gotSave.ModelsOnly || *store.gotSave.Provider != "openai" || !strings.Contains(rec.Body.String(), `"models":["a","b"]`) {
+		t.Fatalf("status %d, %+v: %s", rec.Code, store.gotSave, rec.Body)
+	}
+	h.Test(httptest.NewRecorder(), aiReq(http.MethodPost, `{"provider":"openai"}`))
+	if store.gotSave.ModelsOnly {
+		t.Error("a test reads only the names")
+	}
+	// The lengths are checked as before.
+	rec = httptest.NewRecorder()
+	h.Test(rec, aiReq(http.MethodPost, `{"models_only":true,"api_key":"`+strings.Repeat("k", 600)+`"}`))
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("a long key: status %d", rec.Code)
 	}
 }

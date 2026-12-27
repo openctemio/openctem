@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/sidebar'
 import { useTranslation } from '@/context/i18n-provider'
 import { useUrlParams } from '@/hooks/use-url-param'
+import { resolveLegacyRoute } from '@/config/legacy-routes'
 import { safeHref } from '@/lib/safe-href'
 import {
   QUICK_VIEW_LABELS,
@@ -52,7 +53,8 @@ export interface PinnedRow {
 /**
  * The rows the Pinned section shows (pure): a page the sidebar does not offer
  * this person (a permission or module they lack) is left out, as is a link
- * safeHref refuses.
+ * safeHref refuses. A pin of a page that moved shows the page it moved to,
+ * once, also when that page is pinned as well.
  */
 export function pinnedRows(
   pins: NavPin[],
@@ -63,8 +65,10 @@ export function pinnedRows(
   const rows: PinnedRow[] = []
   for (const p of pins) {
     if (p.kind === 'page') {
-      const page = pages.get(p.ref)
-      const href = safeHref(p.ref)
+      const moved = pages.has(p.ref) ? null : resolveLegacyRoute(p.ref)
+      if (moved && pins.some((o) => o.kind === 'page' && o.ref === moved)) continue
+      const page = pages.get(moved ?? p.ref)
+      const href = safeHref(moved ?? p.ref)
       if (!page || !href) continue
       rows.push({ pin: p, label: page.title, href, icon: page.icon ?? Pin })
     } else if (p.kind === 'quick_view' && p.params) {

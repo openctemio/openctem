@@ -107,23 +107,39 @@ type WorkflowResponse struct {
 	PublishedVersion *WorkflowVersionResponse `json:"published_version,omitempty"`
 	PendingVersion   *WorkflowVersionResponse `json:"pending_version,omitempty"`
 	Tags             []string                 `json:"tags,omitempty"`
-	Nodes            []NodeResponse           `json:"nodes,omitempty"`
-	Edges            []EdgeResponse           `json:"edges,omitempty"`
-	TotalRuns        int                      `json:"total_runs"`
-	SuccessfulRuns   int                      `json:"successful_runs"`
-	FailedRuns       int                      `json:"failed_runs"`
-	LastRunID        *string                  `json:"last_run_id,omitempty"`
-	LastRunAt        *string                  `json:"last_run_at,omitempty"`
-	LastRunStatus    string                   `json:"last_run_status,omitempty"`
-	CreatedBy        *string                  `json:"created_by,omitempty"`
-	CreatedAt        string                   `json:"created_at"`
-	UpdatedAt        string                   `json:"updated_at"`
+	// Summary is the kinds of the draft's trigger and steps, in builder
+	// order: what a list shows. It never carries configuration values.
+	Summary        *WorkflowSummaryResponse `json:"summary,omitempty"`
+	Nodes          []NodeResponse           `json:"nodes,omitempty"`
+	Edges          []EdgeResponse           `json:"edges,omitempty"`
+	TotalRuns      int                      `json:"total_runs"`
+	SuccessfulRuns int                      `json:"successful_runs"`
+	FailedRuns     int                      `json:"failed_runs"`
+	LastRunID      *string                  `json:"last_run_id,omitempty"`
+	LastRunAt      *string                  `json:"last_run_at,omitempty"`
+	LastRunStatus  string                   `json:"last_run_status,omitempty"`
+	CreatedBy      *string                  `json:"created_by,omitempty"`
+	CreatedAt      string                   `json:"created_at"`
+	UpdatedAt      string                   `json:"updated_at"`
 	// UnsupportedFeatures lists the removed trigger, action and notification
 	// types this workflow still holds ("trigger:schedule",
 	// "action:http_request", ...). Such a workflow stays readable but cannot
 	// be activated or saved until they are replaced. Only set when the graph
 	// is loaded.
 	UnsupportedFeatures []string `json:"unsupported_features,omitempty"`
+	// OwnerProblem says why the platform refuses a step of the live version:
+	// its runs act as the owner. Only on the single-automation answers.
+	OwnerProblem *WorkflowOwnerProblem `json:"owner_problem,omitempty"`
+}
+
+// WorkflowOwnerProblem is what the owner of a live automation lacks for a step.
+type WorkflowOwnerProblem struct {
+	// Reason: no_owner, left or lacks_permission.
+	Reason string `json:"reason"`
+	// Permission is the missing one, for lacks_permission.
+	Permission string `json:"permission,omitempty"`
+	NodeKey    string `json:"node_key"`
+	StepName   string `json:"step_name,omitempty"`
 }
 
 // NodeResponse represents a node in the workflow response.
@@ -137,6 +153,20 @@ type NodeResponse struct {
 	UIPosition  WorkflowUIPositionResponse `json:"ui_position"`
 	Config      NodeConfigResponse         `json:"config"`
 	CreatedAt   string                     `json:"created_at"`
+}
+
+// WorkflowSummaryResponse is the kinds of an automation's trigger and steps.
+type WorkflowSummaryResponse struct {
+	TriggerType string                 `json:"trigger_type,omitempty"`
+	StepCount   int                    `json:"step_count"`
+	Steps       []WorkflowStepResponse `json:"steps"`
+}
+
+// WorkflowStepResponse is one step by kind: its node type and, for an action
+// or a notification, its type.
+type WorkflowStepResponse struct {
+	NodeType string `json:"node_type"`
+	Kind     string `json:"kind,omitempty"`
 }
 
 // WorkflowUIPositionResponse represents a visual position in the response.
@@ -1194,6 +1224,19 @@ func toWorkflowResponse(wf *automation.Workflow) *WorkflowResponse {
 	}
 
 	resp.UnsupportedFeatures = wf.UnsupportedFeatures()
+
+	if wf.Summary != nil {
+		sum := &WorkflowSummaryResponse{
+			TriggerType: wf.Summary.TriggerType,
+			StepCount:   len(wf.Summary.Steps),
+			Steps:       make([]WorkflowStepResponse, len(wf.Summary.Steps)),
+		}
+		for i, st := range wf.Summary.Steps {
+			sum.Steps[i] = WorkflowStepResponse{NodeType: st.NodeType, Kind: st.Kind}
+		}
+		resp.Summary = sum
+		resp.DraftChanged = wf.Summary.DraftChanged
+	}
 
 	if len(wf.Nodes) > 0 {
 		resp.Nodes = make([]NodeResponse, len(wf.Nodes))

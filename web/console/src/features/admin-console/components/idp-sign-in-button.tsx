@@ -39,7 +39,7 @@ export function IdPSignInButton({
         adminErrorMessage(
           e,
           t('admin.idpSignInButton.failed', 'Single sign-on is unavailable. Try again.'),
-          t('admin.login.tooMany', 'Too many attempts. Wait a minute and try again.')
+          t
         )
       )
       setBusy(false)

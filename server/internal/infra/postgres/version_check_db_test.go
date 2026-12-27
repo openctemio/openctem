@@ -60,6 +60,19 @@ func TestVersionCheckRepository_DB(t *testing.T) {
 		t.Fatalf("%d replicas won one check", wins.Load())
 	}
 
+	// A check made while the clock ran a year ahead does not hold back the
+	// next one for a year.
+	if due, err := repo.ClaimDue(ctx, later, later, later.Add(24*time.Hour)); err != nil || due {
+		t.Fatalf("due again at once: %v %v", due, err)
+	}
+	ahead := later.Add(365 * 24 * time.Hour)
+	if due, err := repo.ClaimDue(ctx, ahead, ahead, ahead.Add(24*time.Hour)); err != nil || !due {
+		t.Fatalf("check with the clock ahead: %v %v", due, err)
+	}
+	if due, err := repo.ClaimDue(ctx, later, later, later.Add(24*time.Hour)); err != nil || !due {
+		t.Fatalf("after the clock was set back: %v %v", due, err)
+	}
+
 	failures, err := repo.RecordFailure(ctx, "unreachable", later, func(n int) time.Time { return later.Add(time.Duration(n) * time.Hour) })
 	if err != nil || failures != 1 {
 		t.Fatalf("failure: %d %v", failures, err)

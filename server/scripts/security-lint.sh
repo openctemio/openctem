@@ -504,6 +504,10 @@ check_client_ip_headers() {
         # these headers on the request it sends. Nothing is read from a
         # client request.
         'server/internal/app/automation/handlers.go'
+        # AI connection: refuses to let an administrator SET these headers on
+        # the requests it sends to an AI server. Nothing is read from a client
+        # request.
+        'server/internal/infra/llm/own_address.go'
         # Job signer client (RFC-040 §5.6): its transport dials only the
         # operator-configured local Unix socket (SIGNER_SOCKET) and ignores
         # the request host, so no network destination exists to guard.
@@ -544,7 +548,7 @@ check_client_ip_headers() {
         printf '%s' "$filtered" | sed 's/^/       /'
         return
     fi
-    say_pass "Rule 7: client-IP forwarding headers read only through pkg/httpsec (server/; 1 documented exception)"
+    say_pass "Rule 7: client-IP forwarding headers read only through pkg/httpsec (server/; 5 documented exceptions)"
 }
 
 # ---------------------------------------------------------------------------

@@ -46,8 +46,8 @@ func TestIngestUploadJobs_DB(t *testing.T) {
 	}
 
 	pending, dead, err := repo.SourceState(ctx, tenant, ingestjob.KindCIResults, runRef)
-	if err != nil || pending != 1 || dead != 0 {
-		t.Fatalf("state: %d %d %v", pending, dead, err)
+	if err != nil || pending != 1 || len(dead) != 0 {
+		t.Fatalf("state: %d %v %v", pending, dead, err)
 	}
 	if recent, err := repo.FindRecentUpload(ctx, tenant, ingestjob.KindCIResults, "run:"+runRef, digest, time.Now().Add(-time.Minute)); err != nil || recent.ID() != job.ID() {
 		t.Fatalf("recent: %v %v", recent, err)
@@ -71,8 +71,8 @@ func TestIngestUploadJobs_DB(t *testing.T) {
 	if _, err := repo.FindRecentUpload(ctx, tenant, ingestjob.KindCIResults, "run:"+runRef, digest, time.Now().Add(-time.Minute)); !errors.Is(err, shared.ErrNotFound) {
 		t.Fatalf("a dead upload is still recent: %v", err)
 	}
-	if _, dead, _ := repo.SourceState(ctx, tenant, ingestjob.KindCIResults, runRef); dead != 1 {
-		t.Fatalf("dead = %d", dead)
+	if _, dead, _ := repo.SourceState(ctx, tenant, ingestjob.KindCIResults, runRef); len(dead) != 1 || dead[0] != ingestjob.ErrorApplyFailed {
+		t.Fatalf("dead = %v", dead)
 	}
 	if ok, err := repo.RequeueDeadUpload(ctx, tenant, job.ID()); err != nil || ok {
 		t.Fatalf("requeued without a stored report: %v %v", ok, err)

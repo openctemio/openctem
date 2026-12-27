@@ -409,7 +409,11 @@ func (s *RuleService) addCoverageHints(ctx context.Context, tenantID shared.ID, 
 			continue
 		}
 		if v.Proof == "verified" {
-			sg.Hints = append(sg.Hints, RuleHint{Kind: "verified_domain", Value: v.Pattern})
+			value := v.Pattern
+			if v.Program != nil {
+				value = p // a program's entry is not named here
+			}
+			sg.Hints = append(sg.Hints, RuleHint{Kind: TechniqueVerifiedDomain, Value: value})
 		}
 	}
 	return nil
@@ -578,9 +582,12 @@ type RulePreview struct {
 	Rejected  []string `json:"rejected,omitempty"`
 }
 
-func refusalOf(err error) *RuleRefusal {
+func refusalOf(err error, sees func(program *shared.ID) bool) *RuleRefusal {
 	var dup *scopedom.DuplicateError
 	if errors.As(err, &dup) {
+		if id, _ := namedExisting(dup.Existing, sees); id == "" {
+			return &RuleRefusal{Code: dup.Code(), Message: dup.Error()}
+		}
 		return &RuleRefusal{Code: dup.Code(), Message: dup.Message(),
 			Existing: &ExistingRef{ID: dup.Existing.ID.String(), Status: dup.Existing.Status.String()}}
 	}
@@ -705,7 +712,7 @@ func (s *RuleService) previewTarget(ctx context.Context, tenantID shared.ID, typ
 	p, err := s.scope.PreviewTarget(ctx, scope.CreateTargetInput{TenantID: tenantID.String(), TargetType: string(typ),
 		Pattern: in.Pattern, Reason: in.Reason, Actor: in.Actor, CreatedBy: in.Actor.UserID})
 	if err != nil {
-		return nil, refusalOf(err)
+		return nil, refusalOf(err, s.review.names.For(ctx, tenantID, in.Actor.UserID))
 	}
 	return p, nil
 }

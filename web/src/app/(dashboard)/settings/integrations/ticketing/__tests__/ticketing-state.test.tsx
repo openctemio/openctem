@@ -172,6 +172,14 @@ describe('State of a ticketing connection in the list', () => {
     expect(attention()).toHaveTextContent('0')
   })
 
+  it('opens the page of the connection from its name', () => {
+    const row = show('working', { id: 'login', result: 'good', code: 'proven' })
+    expect(row.getByRole('link', { name: 'Jira one' })).toHaveAttribute(
+      'href',
+      '/settings/integrations/ticketing/i1'
+    )
+  })
+
   it('does not claim that it works while the state is not known', () => {
     render(<TicketingIntegrationPage />)
     expect(screen.queryByText('Working')).not.toBeInTheDocument()

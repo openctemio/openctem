@@ -15,6 +15,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	scopeapp "github.com/openctemio/openctem/server/internal/app/scope"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
@@ -109,7 +110,11 @@ func (h *ScopeHandler) RejectTarget(w http.ResponseWriter, r *http.Request) {
 
 // ScopeSettingsResponse is the organization's scope settings (RFC-054 §6.3).
 type ScopeSettingsResponse struct {
-	AutoJoinDiscovered bool `json:"auto_join_discovered"`
+	// ChangeAccess is whether the caller's data scope lets them change the
+	// settings, permissions aside: all, or none (it needs access to all
+	// assets). Read-only.
+	ChangeAccess       string `json:"change_access" enums:"all,none"`
+	AutoJoinDiscovered bool   `json:"auto_join_discovered"`
 	// ConfirmAddsToScope: a person confirming an asset as the
 	// organization's also adds its exact scope entry (default true). Never
 	// in effect while scan approval is Strict.
@@ -244,7 +249,14 @@ func (h *ScopeHandler) settingsResponse(ctx context.Context, tenantID string, ss
 	}
 	t2Days, t2Permanent := ss.T2Max()
 	mode, source := h.service.ApprovalPolicy(ctx, tenantID)
+	access := scopeapp.ChangeNone
+	if all, err := h.service.SeesAllAssets(ctx, tenantID); err != nil {
+		h.logger.Warn("scope settings: access", "error", logger.SanitizeError(err))
+	} else if all {
+		access = scopeapp.ChangeAll
+	}
 	return ScopeSettingsResponse{
+		ChangeAccess:       string(access),
 		AutoJoinDiscovered: !ss.AutoJoinDisabled, ConfirmAddsToScope: !ss.ConfirmAddsToScopeDisabled,
 		ReviewBeforeInventory: ss.ReviewBeforeInventory,
 		AutoCoverage:          ss.AutoCoverage, AutoCoverageEffective: ss.AutoCoverageOn(mode == scangov.ModeStrict),
@@ -308,7 +320,7 @@ func (h *ScopeHandler) GetSettings(w http.ResponseWriter, r *http.Request) {
 
 // UpdateSettings handles PUT /api/v1/scope/settings
 // @Summary      Change scope settings
-// @Description  Replace the organization's scope knobs. Needs attack_surface:scope:approve and a recent re-authentication (403 STEP_UP_REQUIRED). Lowering the widening approvals needs an owner (403 for an administrator). An organization with two or more administrators cannot go below one approval, and intrusive entries always need one. Turning hold_provider_entries from on to off needs the critical re-authentication (403 STEP_UP_REQUIRED), the same as keeping a provider's entries scanning. Audited; every administrator is notified.
+// @Description  Replace the organization's scope knobs. Needs attack_surface:scope:approve, access to all assets (403 SCOPE_SETTINGS_NEED_FULL_ACCESS) and a recent re-authentication (403 STEP_UP_REQUIRED). Lowering the widening approvals needs an owner (403 for an administrator). An organization with two or more administrators cannot go below one approval, and intrusive entries always need one. Turning hold_provider_entries from on to off needs the critical re-authentication (403 STEP_UP_REQUIRED), the same as keeping a provider's entries scanning. Audited; every administrator is notified.
 // @Tags         Scope
 // @Accept       json
 // @Produce      json
@@ -321,6 +333,15 @@ func (h *ScopeHandler) GetSettings(w http.ResponseWriter, r *http.Request) {
 func (h *ScopeHandler) UpdateSettings(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	tenantID := middleware.MustGetTenantID(ctx)
+	// The settings decide for the whole organization what joins the scope by
+	// itself and who must approve, so they need access to all assets.
+	if all, err := h.service.SeesAllAssets(ctx, tenantID); err != nil || !all {
+		if err == nil {
+			err = scopeapp.ErrSettingsNeedFullAccess
+		}
+		h.handleServiceError(w, "Scope settings", err)
+		return
+	}
 	if h.settings == nil {
 		apierror.InternalServerError("scope settings are not available").WriteJSON(w)
 		return

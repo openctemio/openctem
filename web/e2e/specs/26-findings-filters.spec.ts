@@ -143,6 +143,37 @@ test.describe('Findings filters', { tag: ['@findings'] }, () => {
     expect(after?.y).toBe(rowBox?.y)
   })
 
+  test('a chip opened the moment Add filter has closed keeps its editor and gets the focus back', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('/findings')
+    await page.getByRole('button', { name: /add filter/i }).click()
+    const picker = page.getByRole('dialog', { name: /add filter/i })
+    await picker.getByRole('option', { name: 'Severity' }).click({ timeout: 20_000 })
+    await picker.getByRole('checkbox', { name: 'Critical' }).check()
+    // The click arrives as Add filter leaves the page, before it has given the
+    // focus back: what a quick click on a busy page does.
+    await page.evaluate(() => {
+      const observer = new MutationObserver(() => {
+        const chip = document.querySelector<HTMLElement>('[data-slot="filter-chip-edit"]')
+        if (!chip || document.querySelector('[data-slot="popover-content"]')) return
+        observer.disconnect()
+        chip.click()
+      })
+      observer.observe(document.body, { childList: true, subtree: true })
+    })
+    await picker.getByRole('button', { name: 'Apply' }).click()
+    const editor = page.getByRole('dialog', { name: 'Edit Severity filter' })
+    await expect(editor).toBeVisible()
+    // Longer than its closing motion: it does not close by itself.
+    await page.waitForTimeout(500)
+    await expect(editor).toHaveAttribute('data-state', 'open')
+    await page.keyboard.press('Escape')
+    await expect(editor).toBeHidden()
+    await expect(page.locator('[data-slot="filter-chip-edit"]')).toBeFocused()
+  })
+
   test('an unknown filter and a locked chip have no editor', async ({ page }) => {
     await page.goto('/findings?sevrity=high&severity=low')
     await expect(page.getByTestId('filter-chip').first()).toBeVisible({ timeout: 20_000 })

@@ -29,6 +29,8 @@ Stored in `tenant_ai_settings.autonomy` (JSON, `version: 1`); `NULL` reads as th
   flight.
 - A held change is written as the AI agent's comment for a person, with the reason
   (`autonomy_paused`, `limit_reached`) in the run's action log; the run's outcome is `proposed`.
+- AI triage asks too (`AutomaticChangesPaused`, no count): while changes are paused, or a limit is 0,
+  its verdict files no false-positive request and stays a suggestion.
 - Each allowed change is counted in `ai_auto_change_counts` (organization, clock hour). The count and
   the check run under a transaction-scoped advisory lock on the organization, so concurrent runs
   cannot both take the last slot. Counts older than two days are dropped as new ones are written.
@@ -46,6 +48,8 @@ Stored in `tenant_ai_settings.autonomy` (JSON, `version: 1`); `NULL` reads as th
 
 - Pausing and lowering a limit need no recent sign-in: one click in an incident. Audited
   `ai_autonomy.paused` (high) and `ai_autonomy.updated` (medium).
+- Pause and Resume in the console store the saved limits with the new state. A limit that is typed and not
+  saved stays in the form until it is saved or discarded.
 - Resuming, raising a limit or making it unlimited is a loosening: a recent sign-in
   (`403 STEP_UP_REQUIRED` otherwise), audited `ai_autonomy.resumed` / `ai_autonomy.updated` as
   critical, and every owner and administrator is told.

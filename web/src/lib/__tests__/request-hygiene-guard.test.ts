@@ -85,7 +85,15 @@ const POLLING_BASELINE: Record<string, number> = {
   // refreshes every 2 s only while a feed runs or right after a sync request,
   // otherwise once a minute.
   'console/features/admin-console/api/use-system.ts': 1,
+  // An AI check runs in the background for hours and no event announces its
+  // steps: one check is asked every 5 s only while it works, every 30 s while
+  // it waits, never once it has ended; the list every 30 s.
+  'features/ai-checks/api/use-ai-checks.ts': 2,
   'features/ai-triage/hooks/use-ai-triage.ts': 1,
+  // Scans, deadlines and rules write entries that no event announces: the
+  // first page is read once a minute, only while the panel is open, the tab is
+  // visible and no event made it read; a refused answer ends it.
+  'features/findings/hooks/use-finding-activity-feed.ts': 1,
   // Data freshness is judged by a server check every 10 minutes that no event
   // announces: an open page asks again every 5 minutes, one shared request.
   'console/features/admin-console/components/feed-freshness-banner.tsx': 1,

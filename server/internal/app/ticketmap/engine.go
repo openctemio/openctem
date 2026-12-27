@@ -8,6 +8,7 @@ import (
 	appjira "github.com/openctemio/openctem/server/internal/app/jira"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	ticketmapdom "github.com/openctemio/openctem/server/pkg/domain/ticketmap"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/pagination"
 	"github.com/openctemio/openctem/server/pkg/safetext"
 )
@@ -266,7 +267,11 @@ func (s *Service) RenderTaskCreate(ctx context.Context, tenantID, integrationID 
 	if a := task.AssigneeUserID; a != nil {
 		user, _ = s.objects.User(ctx, tenantID, *a)
 	}
-	values := TaskValues(task, members, total, user, s.webBase)
+	text, err := s.taskText(ctx, tenantID, task)
+	if err != nil {
+		return nil, err
+	}
+	values := TaskValues(task, text, members, total, user, s.webBase)
 	r := ticketmapdom.RenderOutbound(p.ObjectKind, v.Spec, values, v.Snapshot, renderOptions(true))
 	if _, ok := r.Fields["summary"]; !ok {
 		return nil, fmt.Errorf("%w: the mapping renders no summary for this task", shared.ErrValidation)
@@ -309,7 +314,19 @@ func (s *Service) findingValues(ctx context.Context, tenantID, findingID shared.
 	if a := f.AssignedTo(); a != nil {
 		user, _ = s.objects.User(ctx, tenantID, *a)
 	}
-	return FindingValues(f, asset, user, s.webBase), findingState(f), nil
+	return s.withDataFlow(ctx, f, FindingValues(f, asset, user, s.webBase)), findingState(f), nil
+}
+
+// withDataFlow adds the data flow of a code finding to its values.
+func (s *Service) withDataFlow(ctx context.Context, f *vulnerability.Finding, v ticketmapdom.Values) ticketmapdom.Values {
+	section, code := s.flows.Section(ctx, f)
+	if !section.Empty() {
+		v["finding.data_flow"] = ticketmapdom.Text(section.Text())
+	}
+	if code != "" {
+		v["finding.data_flow_code"] = ticketmapdom.Text(code)
+	}
+	return v
 }
 
 // ProjectKeys lists the Jira projects that have a mapping profile on an

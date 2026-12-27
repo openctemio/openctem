@@ -131,7 +131,7 @@ func TestAssetFreshness_FilterStaleAndNever(t *testing.T) {
 
 	list := func(f string) map[string]bool {
 		t.Helper()
-		res, err := g.assets.ListAssets(ctx, assetapp.ListAssetsInput{TenantID: g.tn.tenant.String(), Freshness: f, PerPage: 100})
+		res, err := g.assets.ListAssets(ctx, assetapp.ListAssetsInput{TenantID: g.tn.tenant.String(), Freshness: f, PerPage: 100, IsAdmin: true})
 		if err != nil {
 			t.Fatalf("list %s: %v", f, err)
 		}
