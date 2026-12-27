@@ -42,9 +42,9 @@ func TestReportedFixed_InfoMatch(t *testing.T) {
 	f := ctis.Finding{AssetRef: "a", Severity: ctis.SeverityInfo, Status: ctis.FindingStatusResolved, RuleID: "tech-detect",
 		SourceLifecycle: &ctis.SourceLifecycle{State: ctis.SourceStateFixed, LastFixedAt: &at}}
 	report := &ctis.Report{Tool: &ctis.Tool{Name: "nuclei"}, Findings: []ctis.Finding{f}}
-	keep, matches, consumed := splitInfoMatches(report, map[string]shared.ID{"a": shared.NewID()}, &Output{}, nil, nil, nil)
-	assert.Len(t, keep, 1)
-	assert.Empty(t, matches)
-	assert.Zero(t, consumed)
+	sp := splitInfoMatches(report, map[string]shared.ID{"a": shared.NewID()}, &Output{}, nil, nil, nil)
+	assert.Empty(t, sp.leaves, "it stays a finding of the report")
+	assert.Empty(t, sp.matches)
+	assert.Zero(t, sp.facts)
 	assert.False(t, factInfoMatch(&f))
 }
