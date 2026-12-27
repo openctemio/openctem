@@ -79,7 +79,7 @@ describe('old leaked accounts with fields in clear text', () => {
     expect(buildLeakedFieldsAttention(undefined)).toEqual([])
     expect(buildLeakedFieldsAttention({ accounts: 0 })).toEqual([])
     expect(buildLeakedFieldsAttention({ accounts: 4 })[0]).toMatchObject({
-      href: '/system/leaked-credentials',
+      href: '/system/leaked-credentials#leaked-clear-fields',
       vars: { count: 4 },
     })
   })

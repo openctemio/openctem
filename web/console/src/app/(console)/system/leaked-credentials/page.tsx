@@ -2,6 +2,7 @@
 
 import { useTranslation } from '@/context/i18n-provider'
 import { SettingsPage } from '@/features/shared'
+import { useSettingsAnchorHighlight } from '@/hooks/use-settings-anchor-highlight'
 import { useAdmin } from '@console/features/admin-console/components/admin-console-shell'
 import { useLeakedSecretStorage } from '@console/features/admin-console/api/use-platform-settings'
 import { LeakedClearFieldsSection } from '@console/features/admin-console/components/leaked-clear-fields-section'
@@ -15,6 +16,7 @@ import { adminHas } from '@console/features/admin-console/types'
 export default function LeakedCredentialsSettingsPage() {
   const { t } = useTranslation()
   const me = useAdmin()
+  useSettingsAnchorHighlight() // the overview links to #leaked-clear-fields
   const { data, error, isLoading, mutate } = useLeakedSecretStorage()
   const canEdit = adminHas(me, 'platform.settings.general.write')
   return (
@@ -34,12 +36,13 @@ export default function LeakedCredentialsSettingsPage() {
     >
       {data && (
         <>
-          <LeakedClearFieldsSection canEdit={canEdit} />
           <LeakedSecretStorageForm
             settings={data}
             canEdit={canEdit}
             onSaved={() => void mutate()}
           />
+          {/* Last: it appears once its count arrives and must not push a control. */}
+          <LeakedClearFieldsSection canEdit={canEdit} />
         </>
       )}
     </SettingsPage>

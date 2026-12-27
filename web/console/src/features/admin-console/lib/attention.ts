@@ -340,7 +340,7 @@ export function buildLeakedFieldsAttention(
       detail:
         '{count, plural, one {# account holds} other {# accounts hold}} extra fields in clear text in the database.',
       vars: { count: fields.accounts },
-      href: '/system/leaked-credentials',
+      href: '/system/leaked-credentials#leaked-clear-fields',
       actionKey: 'admin.attention.inspect',
       action: 'Inspect',
     },
