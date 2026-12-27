@@ -86,7 +86,12 @@ function transformTriageResult(api: ApiTriageResult): AITriageResult {
     severityNeedsPerson: api.severity_needs_person,
     olderInformation: api.older_information,
     answer: api.answer,
-    waitSeconds: api.waiting?.about_seconds,
+    waiting: api.waiting && {
+      mine: api.waiting.mine,
+      ahead: api.waiting.ahead,
+      aboutSeconds: api.waiting.about_seconds,
+      reason: api.waiting.wait_reason,
+    },
     lastAnswer: api.last_answer && transformTriageResult(api.last_answer),
   }
 }

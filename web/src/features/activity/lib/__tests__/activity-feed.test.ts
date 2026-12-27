@@ -66,6 +66,20 @@ describe('buildFeedRows', () => {
     expect(folded.type === 'collapsed' && folded.actors).toEqual(['System', 'Jamie', 'An'])
   })
 
+  it('names a folded run in the words given, and lists no empty name', () => {
+    const nobody = { name: '', kind: 'system' as const }
+    const rows = buildFeedRows(
+      [
+        ev('e1', '2026-05-10T10:00:00', nobody),
+        ev('e2', '2026-05-10T10:01:00', jamie),
+        ev('e3', '2026-05-10T10:02:00', jamie),
+      ],
+      { filter: 'all', actorText: (a) => (a.name ? `${a.name}, via Claude` : '') }
+    )
+    const folded = rows[1]
+    expect(folded.type === 'collapsed' && folded.actors).toEqual(['Jamie, via Claude'])
+  })
+
   it('keeps a run of two events as rows', () => {
     const rows = buildFeedRows([ev('e1', '2026-05-10T10:00:00'), ev('e2', '2026-05-10T10:01:00')], {
       filter: 'all',

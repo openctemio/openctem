@@ -1,6 +1,7 @@
 import { test, expect } from '../fixtures/authenticated-page'
 import { layoutShift, trackLayoutShift } from '../helpers/layout-shift'
 import { isAssetsList } from '../helpers/assets-list'
+import { needsSeeded } from '../helpers/seed'
 
 /**
  * The asset page shows its panels together once they answered, so a panel
@@ -25,7 +26,7 @@ test.describe('Asset page layout stability', { tag: ['@assets', '@phone'] }, () 
       await page.goto('/assets')
       const body = (await (await res).json()) as { data?: Array<{ id: string; type?: string }> }
       const id = body.data?.find((a) => a.type !== 'repository')?.id
-      test.skip(!id, 'Needs an asset')
+      needsSeeded(!!id, 'an asset')
 
       await page.setViewportSize(viewport)
       await page.route(DATA, async (route) => {

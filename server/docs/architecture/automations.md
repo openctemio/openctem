@@ -120,6 +120,12 @@ whoever runs the automation and whatever its text says: like a ticket step it is
 (`internal/app/automation/message_gate.go`), in `simulate` and in the preview of a draft too. This also keeps the campaign's TLP. A finding
 that cannot be read is not sent.
 
+**What a webhook receives.** `event_type` `workflow_notification`, the title, body, severity and link of the
+step, `finding_id` when the run is about one finding, and an `idempotency_key` (also the `webhook-id` header) that
+belongs to this step of this run: a receiver that has seen it drops the copy. The finding is the one the check above
+has read in the automation's organization; the receiver reads the rest of it with rights of its own. Payload and signature:
+[Notification system](notification-system.md#generic-webhook-payload).
+
 ## Versions and mode
 
 The nodes and edges of an automation are its **draft**. `POST
@@ -187,10 +193,10 @@ that reached it), `out_count` (acted on, or would act on) and `skipped`, per
 reason (`condition_false`, `branch_not_taken`, `both_answers`, `no_change`, `no_subject`,
 `refused:not_authorized`, `refused:pentest_message` in a preview, and for a ticket step that filed nothing
 `held:below_threshold`, `held:daily_cap` or `held:waiting_status` (the connection's create policy; the last waits for its create-from status) or
-`held:finding_held` (the finding waits for verification)). The run view shows
+`held:finding_held` (the finding waits for verification)), and for a message `held:severity_off` (the channel does not want its severity). The run view shows
 such a step as Held with the reason, not as completed. Every notification and ticket step records a
 delivery in `automation_deliveries`: channel, target, mode, status
-(`simulated`, never sent; `sent`, `failed`, `held` by a create policy or because the finding waits for verification),
+(`simulated`, never sent; `sent`, `failed`, `held` by a create policy, because the finding waits for verification, or because the channel does not want the severity),
 attempts, external reference, and a payload limited to an allow-list
 (title, severity, subject, provider, project, issue type, repository, body
 length): never a body, headers or a secret.

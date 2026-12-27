@@ -2901,14 +2901,32 @@ type SendNotificationInput struct {
 	EventType string
 	URL       string
 	Fields    map[string]string
+	// IdempotencyKey is the same for every sending of one event; empty: none.
+	IdempotencyKey string
+	// FindingID is the finding the message is about, if it is about one. The
+	// caller has checked that the channel may learn of it.
+	FindingID string
 }
 
 // SendNotificationResult represents the result of sending a notification.
 type SendNotificationResult struct {
 	Success   bool
 	MessageID string
-	Error     string
+	// Error can hold what the channel answered; Reason is safe to store and show.
+	Error  string
+	Reason SendReason
 }
+
+// SendReason is why nothing was sent; empty when it was.
+type SendReason string
+
+const (
+	SendNotConnected  SendReason = "not_connected"
+	SendNotConfigured SendReason = "not_configured"
+	SendNotDelivered  SendReason = "not_delivered"
+	// SendSeverityOff: the channel does not want messages of this severity.
+	SendSeverityOff SendReason = "severity_off"
+)
 
 // SendNotification sends a notification through a specific integration.
 func (s *IntegrationService) SendNotification(ctx context.Context, input SendNotificationInput) (*SendNotificationResult, error) {
@@ -2942,6 +2960,7 @@ func (s *IntegrationService) SendNotification(ctx context.Context, input SendNot
 		return &SendNotificationResult{
 			Success: false,
 			Error:   fmt.Sprintf("integration is not connected (status: %s)", intg.Status()),
+			Reason:  SendNotConnected,
 		}, nil
 	}
 
@@ -2958,6 +2977,7 @@ func (s *IntegrationService) SendNotification(ctx context.Context, input SendNot
 		return &SendNotificationResult{
 			Success: false,
 			Error:   fmt.Sprintf("notifications disabled for severity: %s", input.Severity),
+			Reason:  SendSeverityOff,
 		}, nil
 	}
 
@@ -2967,6 +2987,7 @@ func (s *IntegrationService) SendNotification(ctx context.Context, input SendNot
 		return &SendNotificationResult{
 			Success: false,
 			Error:   fmt.Sprintf("failed to build config: %v", err),
+			Reason:  SendNotConfigured,
 		}, nil
 	}
 
@@ -2979,17 +3000,22 @@ func (s *IntegrationService) SendNotification(ctx context.Context, input SendNot
 		return &SendNotificationResult{
 			Success: false,
 			Error:   fmt.Sprintf("failed to create client: %v", err),
+			Reason:  SendNotConfigured,
 		}, nil
 	}
 
 	// Build message
 	msg := notifier.Message{
-		Title:      input.Title,
-		Body:       input.Body,
-		Severity:   input.Severity,
-		URL:        input.URL,
-		Fields:     input.Fields,
-		FooterText: "Sent via " + s.product(),
+		Title:          input.Title,
+		Body:           input.Body,
+		Severity:       input.Severity,
+		URL:            input.URL,
+		Fields:         input.Fields,
+		FooterText:     "Sent via " + s.product(),
+		EventType:      input.EventType,
+		EventVersion:   integrationdom.EventPayloadVersion(integrationdom.EventType(input.EventType)),
+		IdempotencyKey: input.IdempotencyKey,
+		FindingID:      input.FindingID,
 	}
 
 	// Send notification
@@ -3001,7 +3027,12 @@ func (s *IntegrationService) SendNotification(ctx context.Context, input SendNot
 		return &SendNotificationResult{
 			Success: false,
 			Error:   fmt.Sprintf("send failed: %v", err),
+			Reason:  SendNotDelivered,
 		}, nil
+	}
+	var reason SendReason
+	if !result.Success {
+		reason = SendNotDelivered
 	}
 
 	s.logger.Info("notification sent",
@@ -3014,6 +3045,7 @@ func (s *IntegrationService) SendNotification(ctx context.Context, input SendNot
 		Success:   result.Success,
 		MessageID: result.MessageID,
 		Error:     result.Error,
+		Reason:    reason,
 	}, nil
 }
 
