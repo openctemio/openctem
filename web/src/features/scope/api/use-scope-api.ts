@@ -710,17 +710,27 @@ export function updateScopeExclusion(id: string, input: UpdateScopeExclusionInpu
   )
 }
 
-export function decideScopeExclusion(id: string, approve: boolean) {
+/** The body of putting an exclusion into effect: critical findings it closes were confirmed. */
+const confirmBody = (confirmCritical: boolean) =>
+  confirmCritical ? { confirm_critical: true } : {}
+
+export function decideScopeExclusion(id: string, approve: boolean, confirmCritical = false) {
   const action = approve ? 'approve' : 'reject'
   return reloadIfChanged(
-    post<ApiScopeExclusion>(`${BASE_URL}/exclusions/${encodeURIComponent(id)}/${action}`, {})
+    post<ApiScopeExclusion>(
+      `${BASE_URL}/exclusions/${encodeURIComponent(id)}/${action}`,
+      confirmBody(confirmCritical)
+    )
   )
 }
 
-export function setScopeExclusionActive(id: string, active: boolean) {
+export function setScopeExclusionActive(id: string, active: boolean, confirmCritical = false) {
   const action = active ? 'activate' : 'deactivate'
   return reloadIfChanged(
-    post<ApiScopeExclusion>(`${BASE_URL}/exclusions/${encodeURIComponent(id)}/${action}`, {})
+    post<ApiScopeExclusion>(
+      `${BASE_URL}/exclusions/${encodeURIComponent(id)}/${action}`,
+      confirmBody(confirmCritical)
+    )
   )
 }
 

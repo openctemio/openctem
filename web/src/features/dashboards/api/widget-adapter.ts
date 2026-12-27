@@ -261,6 +261,7 @@ function toResult(v: WidgetValue, spec: WidgetSpec | undefined): WidgetResult | 
         shape: 'time_series',
         bucket: s.bucket === 'week' || s.bucket === 'month' ? s.bucket : 'day',
         kind: flow ? 'flow' : 'stock',
+        net: flow ? s.totals?.net : undefined,
         series: s.series.map((line) => ({
           ...(flow
             ? { key: line.key, label_key: `dashboards.flow.${line.key}`, label: line.key }

@@ -53,6 +53,8 @@ type Service struct {
 	settings SettingsStore
 	log      *logger.Logger
 	ceilings TierCeilings
+	// leftovers tells what stays waiting after Strict; nil: nothing is told.
+	leftovers ScopeLeftovers
 
 	// Requests and the run gate (wiring.go).
 	repo      scangov.Repository
@@ -89,7 +91,19 @@ type View struct {
 	Mode   scangov.Mode
 	Source string
 	Policy scangov.PlatformPolicy
+	// ExclusionsWaiting, after a change that leaves Strict: scope exclusions
+	// that stay waiting until a person confirms them.
+	ExclusionsWaiting int
 }
+
+// ScopeLeftovers answers how many scope exclusions stay waiting after the
+// organization left Strict, and tells who can confirm them.
+type ScopeLeftovers interface {
+	LeftStrict(ctx context.Context, tenantID shared.ID) (int, error)
+}
+
+// SetScopeLeftovers wires what leaving Strict reports.
+func (s *Service) SetScopeLeftovers(l ScopeLeftovers) { s.leftovers = l }
 
 // Settings returns the organization's settings and the mode in force.
 func (s *Service) Settings(ctx context.Context, tenantID shared.ID) (*View, error) {
@@ -138,7 +152,17 @@ func (s *Service) SetMode(ctx context.Context, tenantID shared.ID, m scangov.Mod
 	if err != nil {
 		return nil, err
 	}
-	return s.Settings(ctx, tenantID)
+	v, err := s.Settings(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	if s.leftovers != nil && scangov.ScopeEntriesNeedApproval(prev) && !scangov.ScopeEntriesNeedApproval(next) {
+		// The mode is saved: a failure here must not say it is not.
+		if v.ExclusionsWaiting, err = s.leftovers.LeftStrict(ctx, tenantID); err != nil {
+			s.log.Warn("scan approval: exclusions that stay waiting", "tenant_id", tenantID.String(), "error", logger.SanitizeError(err))
+		}
+	}
+	return v, nil
 }
 
 // RulesInput replaces the approval rules (and the pending expiry).

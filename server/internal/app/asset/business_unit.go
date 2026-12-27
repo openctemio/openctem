@@ -19,6 +19,7 @@ type BusinessUnitService struct {
 	repo         businessunitdom.Repository
 	assetChecker assetTenantChecker
 	dataScope    *datascope.Enforcer
+	scans        NeverScannedReader // SetNeverScanned
 	logger       *logger.Logger
 }
 
