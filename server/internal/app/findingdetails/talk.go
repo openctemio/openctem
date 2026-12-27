@@ -40,8 +40,8 @@ type Comment struct {
 	At time.Time `json:"at"`
 	// By tells the authors of one finding apart: person 1, person 2.
 	By string `json:"by"`
-	// ThroughAgent: written through an AI application, an AI agent or an API key.
-	ThroughAgent bool `json:"through_agent,omitempty"`
+	// ThroughApplication: written through an AI application, an AI agent or an API key.
+	ThroughApplication bool `json:"through_agent,omitempty"`
 	// Own: written through the connection that reads it.
 	Own     bool   `json:"own,omitempty"`
 	Content string `json:"content"`
@@ -49,12 +49,12 @@ type Comment struct {
 
 // Step is one step of the history. From and To are statuses or severities.
 type Step struct {
-	At           time.Time `json:"at"`
-	What         string    `json:"what"`
-	From         string    `json:"from,omitempty"`
-	To           string    `json:"to,omitempty"`
-	By           string    `json:"by"`
-	ThroughAgent bool      `json:"through_agent,omitempty"`
+	At                 time.Time `json:"at"`
+	What               string    `json:"what"`
+	From               string    `json:"from,omitempty"`
+	To                 string    `json:"to,omitempty"`
+	By                 string    `json:"by"`
+	ThroughApplication bool      `json:"through_agent,omitempty"`
 }
 
 // stepTypes are the steps an application may read. A type that is not here
@@ -112,7 +112,7 @@ func (b *builder) comments(in vulnerability.NewestComments) {
 			people[n.AuthorID] = fmt.Sprintf("person %d", len(people)+1)
 		}
 		if text := b.short(name, b.cleaned(name, n.Content), MaxComment); text != "" {
-			b.d.Comments = append(b.d.Comments, Comment{At: n.CreatedAt, By: people[n.AuthorID], ThroughAgent: n.ViaAgent, Own: n.Own, Content: text})
+			b.d.Comments = append(b.d.Comments, Comment{At: n.CreatedAt, By: people[n.AuthorID], ThroughApplication: n.ViaApplication, Own: n.Own, Content: text})
 		}
 	}
 	if in.Total > len(in.Notes) {
@@ -126,7 +126,7 @@ func (b *builder) comments(in vulnerability.NewestComments) {
 
 func (b *builder) history(in vulnerability.NewestSteps) {
 	for _, s := range in.Steps {
-		step := Step{At: s.CreatedAt, What: string(s.Type), By: string(s.ActorType), ThroughAgent: s.ViaAgent}
+		step := Step{At: s.CreatedAt, What: string(s.Type), By: string(s.ActorType), ThroughApplication: s.ViaApplication}
 		if step.By == string(vulnerability.ActorTypeUser) {
 			step.By = "person"
 		}

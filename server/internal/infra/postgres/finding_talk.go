@@ -50,7 +50,7 @@ func (r *FindingCommentRepository) NewestComments(ctx context.Context, tenantID 
 			total           int
 			note            vulnerability.CommentNote
 		)
-		if err := rows.Scan(&finding, &total, &author, &note.Content, &note.ViaAgent, &note.Own, &note.CreatedAt); err != nil {
+		if err := rows.Scan(&finding, &total, &author, &note.Content, &note.ViaApplication, &note.Own, &note.CreatedAt); err != nil {
 			return nil, fmt.Errorf("newest comments: %w", err)
 		}
 		id, err := shared.IDFromString(finding)
@@ -106,7 +106,7 @@ func (r *FindingActivityRepository) NewestSteps(ctx context.Context, tenantID sh
 			total   int
 			s       vulnerability.ActivityStep
 		)
-		if err := rows.Scan(&finding, &total, &s.Type, &s.ActorType, &s.ViaAgent, &s.OldStatus, &s.NewStatus, &s.OldSeverity, &s.NewSeverity, &s.CreatedAt); err != nil {
+		if err := rows.Scan(&finding, &total, &s.Type, &s.ActorType, &s.ViaApplication, &s.OldStatus, &s.NewStatus, &s.OldSeverity, &s.NewSeverity, &s.CreatedAt); err != nil {
 			return nil, fmt.Errorf("newest steps: %w", err)
 		}
 		id, err := shared.IDFromString(finding)
