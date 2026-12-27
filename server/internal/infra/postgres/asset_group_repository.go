@@ -310,23 +310,6 @@ func (r *AssetGroupRepository) Create(ctx context.Context, g *assetgroup.AssetGr
 	return nil
 }
 
-// GetByID retrieves an asset group by ID.
-func (r *AssetGroupRepository) GetByID(ctx context.Context, id shared.ID) (*assetgroup.AssetGroup, error) {
-	var tenant string
-	err := r.db.QueryRowContext(ctx, `SELECT tenant_id FROM asset_groups WHERE id = $1`, id.String()).Scan(&tenant)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, shared.ErrNotFound
-	}
-	if err != nil {
-		return nil, fmt.Errorf("get asset group: %w", err)
-	}
-	tenantID, err := shared.IDFromString(tenant)
-	if err != nil {
-		return nil, fmt.Errorf("get asset group: %w", err)
-	}
-	return r.GetByTenantAndID(ctx, tenantID, id)
-}
-
 // GetByTenantAndID retrieves an asset group by tenant and ID (tenant-scoped).
 func (r *AssetGroupRepository) GetByTenantAndID(ctx context.Context, tenantID, id shared.ID) (*assetgroup.AssetGroup, error) {
 	facts, err := r.factsBuilt(ctx, tenantID.String())

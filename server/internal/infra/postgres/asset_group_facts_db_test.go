@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -149,6 +150,9 @@ func (f *groupFactsFixture) count(ctx context.Context, scope *shared.DataScope) 
 		}
 		if g.FindingCount() != n {
 			f.t.Errorf("the group's own page counts %d findings, the list %d", g.FindingCount(), n)
+		}
+		if _, err := f.repo.GetByTenantAndID(ctx, shared.NewID(), f.group); !errors.Is(err, shared.ErrNotFound) {
+			f.t.Errorf("another organization reads the group: %v, want not found", err)
 		}
 	}
 	return n
