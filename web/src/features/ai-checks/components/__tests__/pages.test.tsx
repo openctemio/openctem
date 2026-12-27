@@ -630,9 +630,7 @@ describe('the header of a work', () => {
   it('gives the zone of its hours by name', async () => {
     serve({ [base]: aiCheck({ hours: { from: '19:00', to: '07:00', zone: 'Asia/Ho_Chi_Minh' } }) })
     show(<AICheckPage id="c1" />)
-    expect(
-      await screen.findByText(/Works from 19:00 to 07:00, Indochina Time\./)
-    ).toBeInTheDocument()
+    expect(await screen.findByText(/Works from 19:00 to 07:00, GMT\+7\./)).toBeInTheDocument()
   })
 })
 

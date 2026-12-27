@@ -2,17 +2,19 @@ import { describe, expect, it } from 'vitest'
 
 import { zoneName } from '../zone-name'
 
-// A time zone is read by its name, not by its identifier.
+// A time zone is read as people say it: UTC, or its offset. Never an identifier
+// or the browser's long name.
 describe('zoneName', () => {
   it.each([
-    ['Asia/Ho_Chi_Minh', 'en', 'Indochina Time'],
-    ['Asia/Ho_Chi_Minh', 'vi', 'Giờ Đông Dương'],
-    ['UTC', 'en', 'Coordinated Universal Time'],
-  ])('%s in %s', (zone, locale, name) => {
-    expect(zoneName(zone, locale)).toBe(name)
+    ['UTC', 'UTC'],
+    ['Etc/UTC', 'UTC'],
+    ['Asia/Ho_Chi_Minh', 'GMT+7'],
+    ['Asia/Kolkata', 'GMT+5:30'],
+  ])('%s', (zone, name) => {
+    expect(zoneName(zone)).toBe(name)
   })
 
   it('keeps the identifier of a zone it does not know', () => {
-    expect(zoneName('Nowhere/Town', 'en')).toBe('Nowhere/Town')
+    expect(zoneName('Nowhere/Town')).toBe('Nowhere/Town')
   })
 })
