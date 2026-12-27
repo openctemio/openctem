@@ -204,7 +204,7 @@ func TestFlow_Long(t *testing.T) {
 	flow := FlowOf(in.Finding)
 	size := len(flow.Steps)
 	for _, c := range flow.Code {
-		size += len(c.Text)
+		size += len(c.Text) + flowPieceCost
 	}
 	require.LessOrEqual(t, size, maxFlow)
 	require.Greater(t, size, maxFlow*8/10, "the room is used")
@@ -212,6 +212,8 @@ func TestFlow_Long(t *testing.T) {
 	for _, want := range []string{"1. source, a.js:10", "51. cleaned, a.js:1010", "100. sink, a.js:1990", "a_line_1990(", "a_line_10(", "a_line_1010(", "not shown: "} {
 		require.Contains(t, q.User, want)
 	}
+	bare := ask(t, input(t))
+	require.LessOrEqual(t, len(q.User)-len(bare.User), maxFlow+500, "what the whole question grows by")
 	require.Contains(t, q.Cut, string(aipolicy.FieldFindingFlow))
 	require.Equal(t, ask(t, in).Same(), q.Same(), "the same data, the same text")
 }

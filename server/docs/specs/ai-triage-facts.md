@@ -20,7 +20,7 @@ Solved when the stored steps are part of the question.
   question says so. One of another commit is not sent, and the question says that it is there.
 - **R4.** A data flow that is reported again without a change gets the commit of the new report. A report without a commit
   changes nothing.
-- **R5.** Steps and code together take at most 4,500 bytes. Of the steps the end, the beginning and those that clean the value come
+- **R5.** Steps and code together, with their labels, take about 4,500 bytes at most. Of the steps the end, the beginning and those that clean the value come
   first, then the rest from the end. Each step gives its own lines first, then what surrounds them. What is left out is said, and
   the field is named as sent in part.
 - **R6.** The code is evidence. What the scanner says about a step is not. The lines do not count for the 5 that "likely false

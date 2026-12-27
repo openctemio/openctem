@@ -19,13 +19,16 @@ import (
 // the reported line stands only there.
 
 const (
-	// maxFlow is how much of the steps and their code is sent, in bytes, and
+	// maxFlow is how much the steps and their code add to a question, in bytes, and
 	// maxFlowSteps how much of it the list of the steps takes.
 	maxFlow      = 4500
 	maxFlowSteps = 1500
 	// maxFlowMessage and maxFlowPath are in characters.
 	maxFlowMessage = 200
 	maxFlowPath    = 160
+	// flowPieceCost is about what a piece of code takes beside its lines: its label
+	// and the fence.
+	flowPieceCost = 130
 	// maxStepLines of a step are its own lines; the rest is what surrounds it.
 	maxStepLines = 3
 )
@@ -46,6 +49,7 @@ var flowRoles = map[string]string{
 // FlowCode is a piece of one file that steps of a data flow go through, without
 // known secrets.
 type FlowCode struct {
+	at   int
 	File string
 	// Label is in the platform's words: which steps, and which lines.
 	Label string
@@ -132,6 +136,8 @@ func sameCommit(a, b string) (same, known bool) {
 type flowStep struct {
 	vulnerability.DataFlowStep
 	name string
+	// at orders the steps of all data flows.
+	at int
 	// lines are the stored lines, the first of them number from. own to ownEnd are
 	// the step's own among them.
 	lines       []flowLine
@@ -184,7 +190,7 @@ func (p *flowPicker) list(flows [][]vulnerability.DataFlowStep) (text string, mi
 			if rank >= len(order) || size >= maxFlowSteps {
 				continue
 			}
-			s := &flowStep{DataFlowStep: flows[i][order[rank]], name: strconv.Itoa(order[rank] + 1)}
+			s := &flowStep{DataFlowStep: flows[i][order[rank]], name: strconv.Itoa(order[rank] + 1), at: i*vulnerability.MaxLocationsPerDataFlow + order[rank]}
 			if len(flows) > 1 {
 				s.name = fmt.Sprintf("%d.%d", i+1, order[rank]+1)
 			}
@@ -392,11 +398,17 @@ func (p *flowPicker) take(f *flowFile, s *flowStep, i int) bool {
 	if _, ok := f.lines[at]; ok {
 		return true
 	}
-	if len(line.text)+1 > p.left {
+	cost := len(line.text) + 1
+	_, above := f.lines[at-1]
+	_, below := f.lines[at+1]
+	if !above && !below {
+		cost += flowPieceCost
+	}
+	if cost > p.left {
 		p.cut = true
 		return false
 	}
-	p.left -= len(line.text) + 1
+	p.left -= cost
 	f.lines[at] = line
 	return true
 }
@@ -434,35 +446,43 @@ func (p *flowPicker) code() []FlowCode {
 				lines = append(lines, f.lines[n].text)
 			}
 			if text := strings.Join(lines, "\n"); strings.TrimSpace(text) != "" {
-				out = append(out, FlowCode{File: f.path, Label: f.label(numbers[from], numbers[to-1]), Text: text})
+				at, label := f.label(numbers[from], numbers[to-1])
+				out = append(out, FlowCode{at: at, File: f.path, Label: label, Text: text})
 			}
 			from = to
 		}
 	}
+	slices.SortStableFunc(out, func(a, b FlowCode) int { return a.at - b.at })
 	return out
 }
 
-func (f *flowFile) label(from, to int) string {
-	var names []string
-	numbered := false
+// label names the steps whose own lines are in a piece; at is the first of them.
+func (f *flowFile) label(from, to int) (at int, label string) {
+	var in []*flowStep
 	for _, s := range f.steps {
-		if at := s.from + s.own; at >= from && at <= to {
-			names = append(names, s.name)
-			numbered = s.from > 0
+		if own := s.from + s.own; own >= from && own <= to {
+			in = append(in, s)
 		}
 	}
-	slices.SortFunc(names, func(a, b string) int { return cmp.Or(len(a)-len(b), strings.Compare(a, b)) })
-	out := "Code of step " + strings.Join(names, ", ")
+	if len(in) == 0 { // a part of what surrounds a step
+		return f.steps[0].at, fmt.Sprintf("Code near step %s, lines %d to %d", f.steps[0].name, from, to)
+	}
+	slices.SortFunc(in, func(a, b *flowStep) int { return a.at - b.at })
+	names := make([]string, len(in))
+	for i, s := range in {
+		names[i] = s.name
+	}
+	label = "Code of step " + names[0]
 	if len(names) > 1 {
-		out = "Code of steps " + strings.Join(names, ", ")
+		label = "Code of steps " + strings.Join(names, ", ")
 	}
 	switch {
-	case !numbered:
-		return out
+	case in[0].from <= 0:
+		return in[0].at, label
 	case from == to:
-		return fmt.Sprintf("%s, line %d", out, from)
+		return in[0].at, fmt.Sprintf("%s, line %d", label, from)
 	}
-	return fmt.Sprintf("%s, lines %d to %d", out, from, to)
+	return in[0].at, fmt.Sprintf("%s, lines %d to %d", label, from, to)
 }
 
 // FlowBlock is one text of a data flow as it goes into a prompt.
