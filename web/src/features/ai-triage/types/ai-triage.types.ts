@@ -26,6 +26,14 @@ export interface RemediationStep {
   effort: RemediationEffort
 }
 
+/** One person's look at an answer; it counts for everybody. */
+export interface AnswerLook {
+  by?: string
+  /** Empty when the account is gone. */
+  name: string
+  at: string
+}
+
 /**
  * AI Triage result from the API
  */
@@ -81,6 +89,12 @@ export interface AITriageResult {
     /** Why it stands still: paused, budget_exhausted, provider_away. */
     reason?: string
   }
+  /** The answer differs, and nobody has decided or kept the finding since. */
+  needsLook?: boolean
+  /** Who kept the finding as it is after this answer. */
+  look?: AnswerLook
+  /** Whose AI this is: who asked first. */
+  givenBy?: { id: string; name: string }
   /** The last completed analysis while this one, the latest, is not completed. */
   lastAnswer?: AITriageResult
 }

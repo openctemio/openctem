@@ -26,7 +26,6 @@ internal/infra/postgres/approval_batch_repository.go:FindingApprovalRepository.B
 internal/infra/postgres/approval_batch_repository.go:FindingApprovalRepository.ListBatches	a decision on a named finding; its asset's scope does not change it
 internal/infra/postgres/asset_group_repository.go:AssetGroupRepository.GetGroupAssets	pending: work queues, scores and asset counts
 internal/infra/postgres/asset_group_repository.go:AssetGroupRepository.GetGroupFindings	pending: work queues, scores and asset counts
-internal/infra/postgres/asset_group_repository.go:groupReadSource	pending: work queues, scores and asset counts
 internal/infra/postgres/asset_identity_backfill_repository.go:storedAssetSelect	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/asset_last_scan_repository.go:AssetLastScanRepository.AnyScan	whether anything was ever reported, out of scope or not; nothing of it is shown
 internal/infra/postgres/asset_liveness_repository.go:AssetLivenessRepository.CloseGone	closes and reopens findings by their asset's liveness
@@ -457,4 +456,5 @@ internal/tools/refingerprintcmd/vuln_aliases.go:aliasTenants	keeps records: matc
 pkg/domain/asset/entity.go:Asset.CalculateRiskScore	not a read of findings of its own
 pkg/domain/assetlist/fields.go:openFindingCountSQL	pending: work queues, scores and asset counts
 pkg/domain/assetlist/fields.go:openFindingsSQL	pending: work queues, scores and asset counts
+pkg/domain/campaignaccess/campaignaccess.go:HiddenFindingsSQL	the findings a reader may not see: one left out here would be shown to them
 pkg/querylang/pgsql/match.go:RenderMatch	not a read of findings of its own

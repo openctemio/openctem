@@ -210,6 +210,7 @@
   "assetGroups.filterActions.saved": "Đã tạo nhóm \"{name}\"",
   "assetGroups.filterActions.unsupported": "Các bộ lọc này không thuộc quy tắc nhóm nên bị bỏ qua: {names}",
   "assetGroups.filtersLabel": "Bộ lọc nhóm tài sản",
+  "assetGroups.findingsCounted": "Đếm {time}",
   "assetGroups.idCopied": "Đã sao chép ID nhóm",
   "assetGroups.lead.critical": "{n} rất quan trọng",
   "assetGroups.linkCopied": "Đã sao chép liên kết",

@@ -513,21 +513,32 @@ func (h *MCPHandler) listFindings(ctx context.Context, tenantID string, a findin
 // only, so call it for a finding the caller already read. cache (may be nil)
 // saves repeat lookups on a page; a failed read leaves the name out.
 func (h *MCPHandler) findingAssetName(ctx context.Context, tenantID string, f *vulnerability.Finding, cache map[string]string) string {
-	if h.assets == nil || f.AssetID().IsZero() {
-		return ""
-	}
 	id := f.AssetID().String()
 	if name, ok := cache[id]; ok {
 		return name
 	}
 	name := ""
-	if a, err := h.assets.GetAsset(ctx, tenantID, id); err == nil && a != nil {
+	if a := h.findingAsset(ctx, tenantID, f); a != nil {
 		name = a.Name()
 	}
 	if cache != nil {
 		cache[id] = name
 	}
 	return name
+}
+
+// findingAsset is f's asset, nil when it cannot be read. The rule of
+// findingAssetName holds: only its name, and what follows from its type for
+// the finding's target, may be shown.
+func (h *MCPHandler) findingAsset(ctx context.Context, tenantID string, f *vulnerability.Finding) *assetdom.Asset {
+	if h.assets == nil || f.AssetID().IsZero() {
+		return nil
+	}
+	a, err := h.assets.GetAsset(ctx, tenantID, f.AssetID().String())
+	if err != nil {
+		return nil
+	}
+	return a
 }
 
 func (h *MCPHandler) toolFindingStats(ctx context.Context, tenantID string, _ json.RawMessage) (any, error) {
