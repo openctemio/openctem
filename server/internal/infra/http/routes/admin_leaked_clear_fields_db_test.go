@@ -41,7 +41,7 @@ func TestAdminLeakedClearFields_Routes_DB(t *testing.T) {
 	})
 	org, id := h.organization(0), uuid.NewString()
 	h.exec(`INSERT INTO exposure_events (id, tenant_id, event_type, severity, state, title, fingerprint, source, details)
-		VALUES ($1, $2, 'credential_leaked', 'high', 'active', 'old', $1::text, 'stealer_log', jsonb_build_object('extra_pass', $3::text))`, id, org, value)
+		VALUES ($1::uuid, $2, 'credential_leaked', 'high', 'active', 'old', $1::uuid::text, 'stealer_log', jsonb_build_object('extra_pass', $3::text))`, id, org, value)
 	stored := func() bool {
 		t.Helper()
 		var in bool
