@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/openctemio/openctem/server/internal/testdb"
+	"github.com/openctemio/openctem/server/pkg/domain/aiagentwork"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -115,5 +116,52 @@ func TestAIAgentWorkRace_MakingRoomAgainstASignOfLife(t *testing.T) {
 	freed, err := replaceSilentWork(t.Context(), tx, shared.MustIDFromString(r.tenant), ids, by)
 	if err != nil || freed[ids[0]] || !freed[ids[1]] {
 		t.Errorf("made room: %v, %v; want only %s", freed, err, ids[1])
+	}
+}
+
+// Writing an entry and sending a notice take a second connection. While the sweep
+// waits for one, nobody who has one may wait for a row of the sweep. The sweep
+// of another server sends nothing meanwhile.
+func TestAIAgentWorkRace_TheSweepHoldsNoWorkWhileItWrites(t *testing.T) {
+	r := newAIAgentWorkRaceRig(t)
+	r.exec(`UPDATE ai_run_handoffs SET open = false, stop_reason = 'given_to_other', audit_due = true, tell_giver = true`)
+	r.exec(`UPDATE ai_runs SET status = 'canceled', completed_at = now()`)
+	free := func(what string) {
+		t.Helper()
+		if _, err := r.db.ExecContext(t.Context(), `SELECT 1 FROM ai_run_handoffs FOR UPDATE NOWAIT`); err != nil {
+			t.Errorf("%s: the work is held: %v", what, err)
+		}
+	}
+	entries, notices := 0, 0
+	if err := r.repo.WriteEnded(t.Context(), func(aiagentwork.Ended) error {
+		if entries++; entries == 1 {
+			free("an entry")
+			if err := r.repo.WriteEnded(t.Context(), func(aiagentwork.Ended) error { entries++; return nil }); err != nil {
+				t.Error(err)
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if entries != racePieces {
+		t.Errorf("%d entries about %d ends", entries, racePieces)
+	}
+	if err := r.repo.TellGivers(t.Context(), func(aiagentwork.Told) error {
+		if notices++; notices == 1 {
+			free("a notice")
+			if err := r.repo.TellGivers(t.Context(), func(aiagentwork.Told) error { notices++; return nil }); err != nil {
+				t.Error(err)
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if notices != 1 {
+		t.Errorf("%d notices, want 1", notices)
+	}
+	if n := r.count(`SELECT count(*) FROM ai_run_handoffs WHERE audit_due OR tell_giver`); n != 0 {
+		t.Errorf("%d pieces are still marked", n)
 	}
 }
