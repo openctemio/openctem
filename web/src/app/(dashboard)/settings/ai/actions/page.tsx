@@ -3,6 +3,7 @@
 import { Main } from '@/components/layout'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
+import { useAIUseCases } from '@/features/ai-triage/api/use-ai-use-cases'
 import { useAIActs } from '@/features/mcp-oauth/api/ai-acts'
 import { AIActsForm } from '@/features/mcp-oauth/components/ai-acts-form'
 import { ErrorState, PageHeader, PageStack, ReadOnlyNotice } from '@/features/shared'
@@ -13,6 +14,10 @@ export default function AIActionsPage() {
   const { t } = useTranslation()
   const canEdit = useCanMutate('PUT /api/v1/mcp-access/acts')
   const { data, error, mutate } = useAIActs()
+  const { data: useCases } = useAIUseCases(true)
+  const triageConfirms = !!useCases?.items.some(
+    (u) => u.use_case === 'triage' && u.effective_mode === 'auto_apply'
+  )
   return (
     <Main>
       <PageStack width="form">
@@ -32,7 +37,7 @@ export default function AIActionsPage() {
           />
         )}
         {data ? (
-          <AIActsForm acts={data} canEdit={canEdit} />
+          <AIActsForm acts={data} canEdit={canEdit} triageConfirms={triageConfirms} />
         ) : error ? (
           <ErrorState
             title={t('mcp.acts.title', 'When AI has to ask')}

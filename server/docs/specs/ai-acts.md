@@ -14,7 +14,8 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
 
 - **R1.** An AI has the rights its person holds at that moment, never more. This only narrows them.
 - **R2.** Each act either runs, asks its person first on a page of the console, or is not possible through an AI. One function
-  decides this for the assistant, built-in agents and connected applications.
+  decides this for connected applications and for the assistant, which work for a person. What the platform's own AI triage does by
+  itself is the choice under Use cases (R16); where it may confirm findings, the page of this choice says so and links there.
 - **R3.** An organization makes one choice: ask before what is hard to take back (the default), ask before every change, or
   read only. Under "Kinds of work", closed by default, it can set one kind differently.
 - **R4.** Scanning, changing many at once, sending data out and deleting always ask, and so does what is followed by one of these:
@@ -38,7 +39,8 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
   At most 100 findings of one report get a check at once, and one without a target on the network gets none. The page says "Checks up
   to 100 of these findings on their targets", and the answer to the application how many were started.
   Tickets are named for each linked provider: a GitHub issue changes with its finding wherever GitHub is connected; a ticket of
-  another tracker where its connection moves tickets, or writes the result of a check on them and one of these findings is checked.
+  another tracker where its connection moves tickets, or writes the result of a check on them and one of these findings is checked;
+  and the ticket of the remediation task a finding is in, which is told the state of the task whatever the connection is set to.
 - **R8b.** The set is fixed when the application asks. If a finding has another status or severity since, is no longer the
   person's, is no longer allowed by the rules, or something more would follow, then confirming is refused and the page says what changed. The same is checked
   once more when the application carries it out. A request that was answered or has expired says so first, whatever changed.
@@ -66,7 +68,8 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
 - **R11c.** The choice covers what R10 lets run at once too: an application that asks before each comment also asks before it
   withdraws a request. Filing a request is not covered: another person decides it.
 - **R12.** One call withdraws one request or adds one comment. An application makes at most 100 changes an hour and 500 a day; then it is refused
-  with the time to wait. A repeated call changes nothing a second time.
+  with the time to wait. A repeated call changes nothing a second time: the same comment through the same application within ten
+  minutes is the first one, also when two calls cross.
 
 ### The platform's own AI
 
@@ -100,9 +103,10 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
 3c. **Refused by the rules** (R8): given an organization that asks for a note of 20 characters, when the application reports a fix with a
    shorter one, then it reads that reason and no page waits for the person.
 3d. **Every linked ticket** (R8a): given a finding linked to a GitHub issue, or to a tracker that only gets the results of checks, then
-   the page says "Updates the linked tickets". Given a tracker that does neither, it does not.
+   the page says "Updates the linked tickets". Given a tracker that does neither, it does not. Given a finding with both links, or
+   in a remediation task with a ticket, each counts by itself.
 4. **Read only** (R3): when the organization chooses it, then the next call that changes something is refused, also in a running
-   conversation. Reading goes on.
+   conversation. Reading goes on. A save that names no choice is refused and "Read only" stays.
 5. **Ask before every change** (R3): then a comment returns a page to confirm, and nothing is written before that.
 6. **Floor** (R4): given a stored setting that lets scans run, then a scan still asks.
 7. **New permission** (R5): given one without a kind, then the build fails and names the file.
@@ -157,11 +161,12 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
 | 3b | `TestMCP_ACampaignClosedToAIStopsAConfirmation`, `confirm-view.test.tsx` |
 | 3c | `TestMCP_AFixTheRulesRefuseIsNotAsked` |
 | 3d | `TestMCP_ThePageNamesTheTicketsOfEachProvider` |
+| R12 | `TestMCP_ARepeatedCommentIsStoredOnce` |
 | R8c | `TestMCP_WhatFollowsAFixDoesNotEndWithTheCall` |
 | R8a | `TestMCP_AFixSaysHowManyAreChecked` |
 | R13a | `TestMCP_TheTrailOfAFixIsWhole` |
 | R16 | `TestAIUseCasesSayWhatFollows` |
-| 4, 5, 8 | `TestMCP_TheOrganizationDecidesWhenAIAsks` |
+| 4, 5, 8 | `TestMCP_TheOrganizationDecidesWhenAIAsks`, `ai-acts-form.test.tsx` |
 | 8a | `TestMCP_ACommentForTheClientIsNeverSilent`, `TestMCP_AConfirmedCommentKeepsItsAudience`, `TestAddFindingComment_PentestVisibility` |
 | 9, 10, 11 | `TestMCP_APersonDecidesWhenAnApplicationAsks`, `TestAskFirstIsForThePersonOfTheConnection` |
 | 6 | `TestDecide`, `TestMCP_TheChoiceIsForAdministrators` |

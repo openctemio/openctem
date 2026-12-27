@@ -58,7 +58,7 @@ type AIActsResponse struct {
 
 // AIActsUpdateRequest replaces the choice.
 type AIActsUpdateRequest struct {
-	Mode string `json:"mode" enums:"normal,ask_all,read_only"`
+	Mode string `json:"mode" enums:"normal,ask_all,read_only" validate:"required"`
 	// Groups are the kinds of work set differently from the mode: run, ask or never.
 	Groups map[string]string `json:"groups"`
 }
@@ -118,6 +118,12 @@ func (h *MCPSettingsHandler) UpdateActs(w http.ResponseWriter, r *http.Request) 
 	var req AIActsUpdateRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		apierror.BadRequest("invalid request body").WriteJSON(w)
+		return
+	}
+	// An empty mode means the default where it is stored. A save has to say it,
+	// or one that forgets it would end "Read only".
+	if req.Mode == "" {
+		apierror.BadRequest("mode is required: normal, ask_all or read_only").WriteJSON(w)
 		return
 	}
 	if err := aiact.ValidateChoice(req.Mode, req.Groups); err != nil {

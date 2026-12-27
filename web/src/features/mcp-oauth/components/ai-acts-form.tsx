@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import Link from 'next/link'
 import { ChevronDown } from 'lucide-react'
 import { toast } from 'sonner'
 
@@ -119,7 +120,16 @@ function useGroupText() {
  * One choice for the organization; the kinds of work stay closed until
  * somebody opens them, and then show only what a tool can do today.
  */
-export function AIActsForm({ acts, canEdit }: { acts: AIActs; canEdit: boolean }) {
+export function AIActsForm({
+  acts,
+  canEdit,
+  triageConfirms = false,
+}: {
+  acts: AIActs
+  canEdit: boolean
+  /** The platform's AI triage confirms findings by itself in this organization. */
+  triageConfirms?: boolean
+}) {
   const { t } = useTranslation()
   const groupText = useGroupText()
   const [mode, setMode] = useState<ActMode>(acts.mode)
@@ -181,7 +191,9 @@ export function AIActsForm({ acts, canEdit }: { acts: AIActs; canEdit: boolean }
         .filter((g) => g.reads === reads)
         .map((g) => {
           const { name, hint } = groupText(g.group)
-          const way = sets[g.group] ?? g.by_mode[mode]
+          // Read only ends every change, also one that was set differently.
+          const blocked = mode === 'read_only' && !g.reads
+          const way = blocked ? 'never' : (sets[g.group] ?? g.by_mode[mode])
           return (
             <li
               key={g.group}
@@ -198,7 +210,7 @@ export function AIActsForm({ acts, canEdit }: { acts: AIActs; canEdit: boolean }
                   <Select
                     value={way}
                     onValueChange={(v) => choose(g, v as ActWay)}
-                    disabled={!canEdit || saving}
+                    disabled={!canEdit || saving || blocked}
                   >
                     <SelectTrigger className="w-full" aria-label={name}>
                       <SelectValue />
@@ -243,10 +255,21 @@ export function AIActsForm({ acts, canEdit }: { acts: AIActs; canEdit: boolean }
             {
               key: 'read_only',
               label: t('mcp.acts.mode.readOnly', 'Read only'),
-              hint: t('mcp.acts.mode.readOnly.hint', 'AI changes nothing.'),
+              hint: t('mcp.acts.mode.readOnly.hint', 'Connected applications change nothing.'),
             },
           ]}
         />
+        {triageConfirms && (
+          <p className="text-body">
+            {t(
+              'mcp.acts.triageConfirms',
+              'Not covered here: AI triage can confirm findings by itself in this organization.'
+            )}{' '}
+            <Link href="/settings/ai#ai-use-cases" className="text-primary hover:underline">
+              {t('mcp.acts.triageConfirms.open', 'Change it under Use cases')}
+            </Link>
+          </p>
+        )}
         <p className="text-muted-foreground text-cap">
           {t(
             'mcp.acts.floor',

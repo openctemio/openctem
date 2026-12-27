@@ -30,11 +30,11 @@ const acts: AIActs = {
   ],
 }
 
-const show = (a: AIActs = acts, canEdit = true, locale = 'en') =>
+const show = (a: AIActs = acts, canEdit = true, locale = 'en', triageConfirms = false) =>
   render(
     <I18nProvider locale={locale}>
       <h1 id="page-title">When AI has to ask</h1>
-      <AIActsForm acts={a} canEdit={canEdit} />
+      <AIActsForm acts={a} canEdit={canEdit} triageConfirms={triageConfirms} />
     </I18nProvider>
   )
 
@@ -65,6 +65,36 @@ describe('When AI has to ask', () => {
     expect(screen.getByRole('combobox', { name: /Findings/ })).toHaveTextContent('At once')
     // A kind this page has no words for is still there to be set.
     expect(screen.getByRole('combobox', { name: 'a new kind' })).toBeInTheDocument()
+  })
+
+  it('allows no change in "Read only", also not one that was set differently', async () => {
+    show({ ...acts, groups: acts.groups.map((g, i) => (i === 1 ? { ...g, set: 'run' } : g)) })
+    fireEvent.click(screen.getByRole('button', { name: /Kinds of work/ }))
+    expect(screen.getByRole('combobox', { name: 'Comment' })).toHaveTextContent('At once')
+    fireEvent.click(screen.getByRole('radio', { name: /Read only/ }))
+    const comment = screen.getByRole('combobox', { name: 'Comment' })
+    expect(comment).toHaveTextContent('Not allowed')
+    expect(comment).toBeDisabled()
+    expect(screen.getByRole('combobox', { name: /Findings/ })).toBeEnabled()
+    // The exception is kept for the day the organization leaves "Read only".
+    fireEvent.click(screen.getByRole('button', { name: /^Save/ }))
+    await waitFor(() =>
+      expect(update).toHaveBeenCalledWith({ mode: 'read_only', groups: { comment: 'run' } })
+    )
+  })
+
+  it.each([
+    ['en', 'Change it under Use cases'],
+    ['vi', 'Đổi ở Trường hợp sử dụng'],
+  ])('names what it does not cover: AI triage that confirms by itself (%s)', (locale, link) => {
+    const { unmount } = show(acts, true, locale)
+    expect(screen.queryByRole('link', { name: link })).toBeNull()
+    unmount()
+    show(acts, true, locale, true)
+    expect(screen.getByRole('link', { name: link })).toHaveAttribute(
+      'href',
+      '/settings/ai#ai-use-cases'
+    )
   })
 
   it('cannot be changed by somebody who may only look', () => {
