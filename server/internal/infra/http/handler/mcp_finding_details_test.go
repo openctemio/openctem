@@ -120,7 +120,7 @@ func TestGetFinding_DetailsWhenAllowed(t *testing.T) {
 	if got["description"] != strings.TrimSpace(want.Description) && got["description"] != want.Description || ev["response"] != want.Evidence.Response {
 		t.Errorf("a text was cut: %v", got)
 	}
-	if len(d.parts) != 1 || !slices.Equal(d.parts[0], findingdetails.Parts) {
+	if len(d.parts) != 1 || !slices.Equal(d.parts[0], findingdetails.Parts[:3]) {
 		t.Errorf("asked for %v", d.parts)
 	}
 	// Not asked for: only the word that they can be had.
