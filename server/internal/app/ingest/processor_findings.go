@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -343,8 +344,8 @@ func (p *FindingProcessor) processBatch(
 	candidates := make([]findingMeta, 0, len(report.Findings))
 	validFindings := make([]findingMeta, 0, len(report.Findings))
 	fingerprints := make([]string, 0, len(report.Findings))
-	seenFingerprints := make(map[string]struct{}, len(report.Findings))
-	furtherPackages := make(map[string][]string) // package URLs of the folded repeats, by fingerprint
+	seenFingerprints := make(map[string]string, len(report.Findings)) // package URL of the finding kept, by fingerprint
+	furtherPackages := make(map[string][]string)                      // other package URLs of its folded repeats, each once
 	duplicatesInReport := 0
 
 	// Debug: Log assetMap keys for diagnosis
@@ -618,15 +619,19 @@ func (p *FindingProcessor) processBatch(
 		// one observation. Keep the first; the rest would otherwise reach the
 		// multi-row upsert twice, fail it, and be counted as two created
 		// findings (RFC-043 B2).
-		if _, dup := seenFingerprints[fm.fingerprint]; dup {
+		packageURL := ""
+		if v := fm.finding.Vulnerability; v != nil {
+			packageURL = v.PURL
+		}
+		if kept, dup := seenFingerprints[fm.fingerprint]; dup {
 			duplicatesInReport++
 			output.addOutcome(ingestreceipt.OutcomeMerged, 1)
-			if v := fm.finding.Vulnerability; v != nil && v.PURL != "" {
-				furtherPackages[fm.fingerprint] = append(furtherPackages[fm.fingerprint], v.PURL)
+			if packageURL != "" && packageURL != kept && !slices.Contains(furtherPackages[fm.fingerprint], packageURL) {
+				furtherPackages[fm.fingerprint] = append(furtherPackages[fm.fingerprint], packageURL)
 			}
 			continue
 		}
-		seenFingerprints[fm.fingerprint] = struct{}{}
+		seenFingerprints[fm.fingerprint] = packageURL
 		validFindings = append(validFindings, fm)
 		fingerprints = append(fingerprints, fm.fingerprint)
 	}
