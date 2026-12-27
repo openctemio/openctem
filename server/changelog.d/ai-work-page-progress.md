@@ -1,0 +1,9 @@
+### Changed: AI work says what is happening
+
+- The page of an AI work gives the findings being asked and those in line as two numbers, names up to 5 of those being asked, and says how many answers a minute it gets and when the last one came.
+- The speed and the time left no longer count pauses of more than 2 minutes.
+- A work that waits for its hours of the day now says so, and when it goes on.
+- A finding inside a large AI work says whether it waits, is being worked on or is on hold.
+- An AI run of this server that was left behind by a stopped process now ends at its deadline.
+- API: `GET /findings/ai-checks/{id}` adds `counts.asking`, `counts.in_line`, `per_minute`, `last_answer_at`, `hours_open_at` and `now`; `GET /findings/{id}/ai-check` adds `state`, `reason` and `check_id`.
+- Docs: server/docs/specs/ai-check-findings.md

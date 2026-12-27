@@ -201,9 +201,9 @@ func TestAICheckPeople_TheAIIsAtIt(t *testing.T) {
 	g.world.same[f[0]], g.world.same[f[1]] = "k", "k"
 	check := g.made(f...)
 	atIt := func(tenant, finding shared.ID, scope *shared.DataScope) bool {
-		since, err := g.checks.AtIt(g.ctx, tenant, finding, scope)
+		at, err := g.checks.AtIt(g.ctx, tenant, finding, scope)
 		require.NoError(t, err)
-		return since != nil
+		return at.Since != nil
 	}
 	require.False(t, atIt(g.tenant, f[0], nil))
 	_, err := g.checks.Start(g.ctx, g.tenant, check)

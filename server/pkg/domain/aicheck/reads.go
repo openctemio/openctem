@@ -106,6 +106,35 @@ type Unanswered struct {
 	Reason string
 }
 
+// AtState is where the work of a check on one finding stands.
+type AtState string
+
+const (
+	AtWaiting AtState = "waiting"
+	AtWorking AtState = "working"
+	AtOnHold  AtState = "on_hold"
+)
+
+// At is one finding inside a check. The zero value: no check is to ask about it.
+type At struct {
+	State AtState
+	// Held is why it is on hold.
+	Held Held
+	// Since is when it was asked; nil while it is not.
+	Since *time.Time
+	Check shared.ID
+}
+
+// Asked is a finding that is at the model now.
+type Asked struct {
+	Finding                   shared.ID
+	Title, Severity, Location string
+	Since                     time.Time
+}
+
+// AskedShown is how many of the findings at the model are named.
+const AskedShown = 5
+
 // Reads is what people see of checks.
 type Reads interface {
 	// List names the checks a person started or took over, the newest first; of the
@@ -116,9 +145,12 @@ type Reads interface {
 	CountsFor(ctx context.Context, tenant, check shared.ID, scope *shared.DataScope) (Counts, error)
 	Trial(ctx context.Context, tenant, check shared.ID, scope *shared.DataScope) ([]TrialItem, error)
 	LookedAt(ctx context.Context, tenant, check shared.ID, scope *shared.DataScope) ([]Looked, error)
-	// AtIt says since when a finding is being asked; nil when it is not.
-	// shared.ErrNotFound: not one of this scope.
-	AtIt(ctx context.Context, tenant, finding shared.ID, scope *shared.DataScope) (*time.Time, error)
+	// AtIt says where the checks stand with a finding. shared.ErrNotFound: not one
+	// of this scope.
+	AtIt(ctx context.Context, tenant, finding shared.ID, scope *shared.DataScope) (At, error)
+	// AskedNow names at most AskedShown findings of the scope that are at the
+	// model, one for each question, the longest there first.
+	AskedNow(ctx context.Context, tenant, check shared.ID, scope *shared.DataScope) ([]Asked, error)
 	Estimate(ctx context.Context, tenant, check shared.ID) (Estimate, error)
 	// WithoutGround is ordered by kind, then by reason. Only findings of the scope.
 	WithoutGround(ctx context.Context, tenant, check shared.ID, scope *shared.DataScope) ([]KindWithoutGround, error)

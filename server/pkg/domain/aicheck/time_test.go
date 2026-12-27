@@ -37,3 +37,20 @@ func TestTimeLeft(t *testing.T) {
 		require.Empty(t, basis, name)
 	}
 }
+
+// A pause of more than two minutes is no working time: it slows neither the
+// speed nor the time left.
+func TestSpeedLeavesOutPauses(t *testing.T) {
+	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	// 40 answers in 2 minutes, 30 minutes of nothing, 20 more in 1 minute.
+	hour := Ended{N: 60, First: at, Last: at.Add(174*time.Second + 30*time.Minute), Pauses: 1, Paused: 30 * time.Minute}
+	s := Speed{Left: 100, Hour: hour}
+	require.Equal(t, 20, s.PerMinute())
+	left, basis := s.TimeLeft()
+	require.Equal(t, "last_hour", basis)
+	require.EqualValues(t, 300, *left)
+
+	require.Zero(t, Speed{Hour: Ended{N: 9, First: at, Last: at.Add(time.Minute)}}.PerMinute(), "too few")
+	require.Zero(t, Speed{Hour: Ended{N: 20, First: at, Last: at.Add(time.Hour), Pauses: 19, Paused: time.Hour}}.PerMinute(), "nothing but pauses")
+	require.Equal(t, 1, Speed{Hour: Ended{N: 11, First: at, Last: at.Add(1000 * time.Second)}}.PerMinute(), "slow is not nothing")
+}

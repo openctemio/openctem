@@ -155,6 +155,14 @@ type AICheckView struct {
 	Estimate *AICheckEstimate `json:"estimate,omitempty"`
 	// Time is the working time left; hours of the day are not counted in.
 	Time AICheckTime `json:"time"`
+	// PerMinute is how many answers a minute of work gave in the last hour. Absent:
+	// not measured, or nothing is asked now.
+	PerMinute    int        `json:"per_minute,omitempty"`
+	LastAnswerAt *time.Time `json:"last_answer_at,omitempty"`
+	// HoursOpenAt is when it asks again while it waits for its hours.
+	HoursOpenAt *time.Time `json:"hours_open_at,omitempty"`
+	// Now names at most 5 findings you may open that are at the model.
+	Now []AICheckNow `json:"now,omitempty"`
 	// OneByOne is how many findings wait that you dismiss one by one.
 	OneByOne int `json:"one_by_one_waiting"`
 	// LookedAt is given once the rest runs.
@@ -237,13 +245,16 @@ type EnlargeAICheckRequest struct {
 
 // AICheckCounts are numbers of findings.
 type AICheckCounts struct {
-	Total    int            `json:"total"`
-	Answered int            `json:"answered"`
-	Failed   int            `json:"failed"`
-	InQueue  int            `json:"in_queue"`
-	Waiting  int            `json:"waiting"`
-	LeftOut  int            `json:"left_out"`
-	Reasons  map[string]int `json:"left_out_reasons"`
+	Total    int `json:"total"`
+	Answered int `json:"answered"`
+	Failed   int `json:"failed"`
+	InQueue  int `json:"in_queue"`
+	// Of those in the queue, Asking are at the model and InLine wait for their turn.
+	Asking  int            `json:"asking"`
+	InLine  int            `json:"in_line"`
+	Waiting int            `json:"waiting"`
+	LeftOut int            `json:"left_out"`
+	Reasons map[string]int `json:"left_out_reasons"`
 	// Failures say why the failed ones got no answer.
 	Failures map[string]int `json:"failed_reasons"`
 	// Verdicts leave out the answers that are held back.
@@ -288,10 +299,26 @@ type AICheckAnswer struct {
 	Changed bool `json:"changed,omitempty"`
 }
 
-// AICheckAtIt says whether the AI is at a finding now.
+// AICheckAtIt says where AI checks of many findings stand with a finding.
 type AICheckAtIt struct {
+	// AtIt: it is asked about now, at the model or in line there.
 	AtIt  bool       `json:"at_it"`
 	Since *time.Time `json:"since,omitempty"`
+	// State is absent when no check is to ask about it.
+	State string `json:"state,omitempty" enums:"waiting,working,on_hold"`
+	// Reason is why it is on hold.
+	Reason string `json:"reason,omitempty"`
+	// CheckID is given to who may open that check.
+	CheckID string `json:"check_id,omitempty"`
+}
+
+// AICheckNow is a finding that is at the model now.
+type AICheckNow struct {
+	FindingID string    `json:"finding_id"`
+	Title     string    `json:"title"`
+	Severity  string    `json:"severity"`
+	Location  string    `json:"location,omitempty"`
+	Since     time.Time `json:"since"`
 }
 
 // AICheckKind compares you with the AI for one kind of finding.
@@ -653,8 +680,8 @@ func optionalID(id shared.ID) string {
 }
 
 // AtIt handles GET /api/v1/findings/{id}/ai-check
-// @Summary      Whether the AI is at a finding now
-// @Description  True while an AI check asks about the finding. It is held for nobody: a person can decide it at any time.
+// @Summary      Where AI checks stand with a finding
+// @Description  Whether an AI check is to ask about the finding or is asking. It is held for nobody: a person can decide it at any time.
 // @Tags         AI Triage
 // @Produce      json
 // @Security     BearerAuth
@@ -671,12 +698,12 @@ func (h *AICheckHandler) AtIt(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	since, err := h.checks.AtIt(ctx, c, id)
+	at, err := h.checks.AtIt(ctx, c, id)
 	if err != nil {
 		h.fail(w, err)
 		return
 	}
-	writeJSONOK(w, AICheckAtIt{AtIt: since != nil, Since: since})
+	writeJSONOK(w, AICheckAtIt{AtIt: at.Since != nil, Since: at.Since, State: string(at.State), Reason: string(at.Held), CheckID: optionalID(at.Check)})
 }
 
 // Get handles GET /api/v1/findings/ai-checks/{id}
@@ -711,7 +738,7 @@ func (h *AICheckHandler) Get(w http.ResponseWriter, r *http.Request) {
 		ID: id.String(), State: string(s.State), Held: string(s.Held), HeldSince: s.HeldSince, TriesAgainAt: s.NextTry(), Slow: s.Slow, Level: level, Hours: aiCheckHours(s.Hours),
 		Kinds: append([]string{}, s.Kinds...), StartedBy: optionalID(s.StartedBy), RunsFor: optionalID(s.Runner), Model: s.Model,
 		LimitTokens: s.LimitTokens, UsedTokens: s.UsedTokens, TrialLeft: s.TrialLeft,
-		Counts: AICheckCounts{Total: n.Total, Answered: n.Answered, Failed: n.Failed, InQueue: n.InQueue, Waiting: n.Waiting, LeftOut: n.LeftOut,
+		Counts: AICheckCounts{Total: n.Total, Answered: n.Answered, Failed: n.Failed, InQueue: n.InQueue, Asking: n.Asking, InLine: n.InLine, Waiting: n.Waiting, LeftOut: n.LeftOut,
 			Reasons: n.Reasons, Failures: n.Failures, Verdicts: verdictCounts(n.Verdicts), HeldBack: n.HeldBack, ValueHidden: n.ValueHidden},
 	}
 	names, err := h.checks.Names(ctx, c, id)
@@ -720,13 +747,24 @@ func (h *AICheckHandler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v.StartedByName, v.RunsForName, v.Position = names.StartedBy, names.Runner, names.Position
-	left, basis, err := h.checks.TimeLeft(ctx, c.Tenant, s)
+	pace, err := h.checks.Pace(ctx, c.Tenant, s)
 	if err != nil {
 		h.fail(w, err)
 		return
 	}
-	if left != nil {
-		v.Time = AICheckTime{SecondsLeft: left, Basis: &basis}
+	if pace.SecondsLeft != nil {
+		v.Time = AICheckTime{SecondsLeft: pace.SecondsLeft, Basis: &pace.Basis}
+	}
+	v.PerMinute, v.LastAnswerAt, v.HoursOpenAt = pace.PerMinute, pace.LastAnswer, pace.HoursOpenAt
+	if n.Asking > 0 {
+		asked, err := h.checks.AskedNow(ctx, c, id)
+		if err != nil {
+			h.fail(w, err)
+			return
+		}
+		for _, a := range asked {
+			v.Now = append(v.Now, AICheckNow{FindingID: a.Finding.String(), Title: a.Title, Severity: a.Severity, Location: a.Location, Since: a.Since})
+		}
 	}
 	if _, v.OneByOne, err = h.results.OneByOne(ctx, c, id, 0, 0); err != nil {
 		h.fail(w, err)

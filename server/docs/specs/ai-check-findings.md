@@ -257,6 +257,14 @@ and can decide a group of equal findings in one step.
   and 20 %. When it is reached the check stands still and asks.
 - **R29.** A platform administrator sets the monthly tokens of an organization in the console. It
   holds from the next call on, and in the months after. The check shows used and left.
+- **R59.** While a check works, its page gives the findings being asked at the model and those waiting for their turn
+  there as two numbers, and names at most 5 of those at the model, only findings the reader may open.
+- **R60.** The speed, and the time left, count working time: a gap of more than 2 minutes without an answer is left
+  out. No speed is shown from fewer than 10 answers, while the check stands still, or outside its hours. When the
+  last answer came is shown also while it stands still.
+- **R61.** A check that waits for its hours says so and when it goes on by itself.
+- **R62.** A finding inside a check says whether it waits, is being worked on or is on hold and why. The link to the
+  check is given only to who may open the check.
 
 ## Acceptance scenarios
 
