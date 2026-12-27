@@ -64,6 +64,7 @@ const RESOURCE_NAMES: Record<string, string> = {
   'attack_surface:scope:exclusions': 'scope exclusions',
   'attack_surface:paths': 'attack paths',
   ai_triage: 'AI triage',
+  ai_work: 'work for AI agents',
   ai_knowledge: 'AI knowledge',
   scm: 'source control connections',
   'integrations:scm': 'source control connections',

@@ -283,6 +283,7 @@
   "common.permission.opens.findings.credentials.write": "Nhập, đóng và mở lại tài khoản bị lộ.",
   "common.permission.thing.ai_knowledge": "kiến thức AI",
   "common.permission.thing.ai_triage": "phân loại bằng AI",
+  "common.permission.thing.ai_work": "việc cho AI agent",
   "common.permission.thing.assets": "tài sản",
   "common.permission.thing.assets.components": "thành phần phần mềm",
   "common.permission.thing.assets.groups": "nhóm tài sản",
