@@ -1,0 +1,149 @@
+package postgres
+
+import (
+	"context"
+	"database/sql"
+	"testing"
+	"time"
+
+	"github.com/openctemio/openctem/server/pkg/domain/dashboardfact"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
+)
+
+// The refresh of the prepared figures (docs/specs/prepared-cve-figures.md):
+// several assets at once, and nothing written for an asset whose figures are
+// right.
+
+func seedLaneAssets(ctx context.Context, t *testing.T, n int) (*sql.DB, *DashboardFactsRepository, shared.ID) {
+	t.Helper()
+	db := openGroupsDB(t)
+	tenant := seedTestTenant(ctx, t, db)
+	assets := make([]shared.ID, n)
+	for i := range assets {
+		assets[i] = seedOwnedAsset(ctx, t, db, tenant, nil)
+	}
+	seedFactMatrix(ctx, t, db, tenant, assets, seedFactCampaign(ctx, t, db, tenant))
+	return db, NewDashboardFactsRepository(&DB{DB: db}), tenant
+}
+
+// A recompute that changes nothing neither locks nor writes a stored row. The
+// upsert locked every one, and most of the time of a refresh went there.
+func TestDashboardRecompute_UnchangedRowsAreNotTouched_DB(t *testing.T) {
+	ctx := context.Background()
+	db, repo, tenant := seedLaneAssets(ctx, t, 1)
+	drainFacts(ctx, t, repo, tenant)
+	const versions = `SELECT count(*), count(*) FILTER (WHERE xmax <> 0), COALESCE(string_agg(ctid::text || xmin::text, ',' ORDER BY ctid), '') FROM `
+	type state struct {
+		rows, locked int
+		versions     string
+	}
+	read := func(table string) (s state) {
+		t.Helper()
+		if err := db.QueryRowContext(ctx, versions+table+` WHERE tenant_id = $1`, tenant.String()).Scan(&s.rows, &s.locked, &s.versions); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	tables := []string{"dash_asset_state", "dash_asset_day", "dash_asset_rank"}
+	before := map[string]state{}
+	for _, table := range tables {
+		before[table] = read(table)
+	}
+	mustExec(t, db, `SELECT dash_recompute_asset(tenant_id, id) FROM assets WHERE tenant_id = $1`, tenant.String())
+	for _, table := range tables {
+		got := read(table)
+		if got.rows == 0 {
+			t.Fatalf("%s: no rows, the test measures nothing", table)
+		}
+		if got != before[table] {
+			t.Errorf("%s: %d of %d rows locked or written by a recompute that changed nothing", table, got.locked, got.rows)
+		}
+	}
+	// A changed finding still moves its rows.
+	mustExec(t, db, `UPDATE findings SET severity = 'critical' WHERE tenant_id = $1 AND severity = 'low'`, tenant.String())
+	drainFacts(ctx, t, repo, tenant)
+	if d := symmetricDiff(ctx, t, db, factStateSQL, directStateSQL(), tenant.String()); d != 0 {
+		t.Errorf("after a change F1 differs from the findings in %d rows", d)
+	}
+}
+
+// Two lanes never take the same asset, and together they take every asset.
+func TestDashboardFacts_LanesDivideTheAssets_DB(t *testing.T) {
+	ctx := context.Background()
+	db, repo, tenant := seedLaneAssets(ctx, t, 12)
+	left := func() int {
+		return factCount(ctx, t, db, `SELECT count(DISTINCT asset_id) FROM dash_dirty_assets WHERE tenant_id = $1`, tenant.String())
+	}
+	total, taken, busy := left(), 0, 0
+	for lane := range 4 {
+		before := left()
+		b, err := repo.ProcessDirty(ctx, tenant, dashboardfact.DirtyClaim{Limit: 500, Lane: lane, Lanes: 4}, time.Minute)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if gone := before - left(); gone != b.Assets || b.More {
+			t.Errorf("lane %d: %d assets done, %d gone from the queue, more %v", lane, b.Assets, gone, b.More)
+		}
+		if b.Assets > 0 {
+			busy++
+		}
+		taken += b.Assets
+	}
+	if taken != total || left() != 0 || busy < 2 {
+		t.Errorf("%d of %d assets done by %d lanes, %d left", taken, total, busy, left())
+	}
+	if d := symmetricDiff(ctx, t, db, factStateSQL, directStateSQL(), tenant.String()); d != 0 {
+		t.Errorf("F1 differs from the findings in %d rows", d)
+	}
+	for _, c := range []dashboardfact.DirtyClaim{{Limit: 1, Lane: 4, Lanes: 4}, {Limit: 1, Lane: -1, Lanes: 4}} {
+		if _, err := repo.ProcessDirty(ctx, tenant, c, time.Minute); err == nil {
+			t.Errorf("lane %d of %d was accepted", c.Lane, c.Lanes)
+		}
+	}
+}
+
+// A claim whose time is over keeps what it did and leaves the marks of the
+// rest; before, it was rolled back whole.
+func TestDashboardFacts_ClaimKeepsWhatItDid_DB(t *testing.T) {
+	ctx := context.Background()
+	db, _, tenant := seedLaneAssets(ctx, t, 3)
+	queue := func() int {
+		return factCount(ctx, t, db, `SELECT count(DISTINCT asset_id) FROM dash_dirty_assets WHERE tenant_id = $1`, tenant.String())
+	}
+	for want := queue() - 1; want >= 0; want-- {
+		var assets int
+		var more bool
+		if err := db.QueryRowContext(ctx, `SELECT assets, more FROM dash_process_dirty($1, 500, 0, 1, interval '0')`,
+			tenant.String()).Scan(&assets, &more); err != nil {
+			t.Fatal(err)
+		}
+		if got := queue(); assets != 1 || got != want || more != (want > 0) {
+			t.Fatalf("%d assets done, %d left, more %v; want 1, %d, %v", assets, got, more, want, want > 0)
+		}
+	}
+	if d := symmetricDiff(ctx, t, db, factStateSQL, directStateSQL(), tenant.String()); d != 0 {
+		t.Errorf("F1 differs from the findings in %d rows", d)
+	}
+}
+
+// The asset to park is the one of the lane that stopped.
+func TestDashboardFacts_OldestDirtyAssetOfTheLane_DB(t *testing.T) {
+	ctx := context.Background()
+	_, repo, tenant := seedLaneAssets(ctx, t, 12)
+	for lane := range 4 {
+		c := dashboardfact.DirtyClaim{Limit: 1, Lane: lane, Lanes: 4}
+		asset, ok, err := repo.OldestDirtyAsset(ctx, tenant, c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !ok {
+			continue
+		}
+		if _, _, err := repo.ParkDirty(ctx, tenant, asset, dashboardfact.BoundStatementTimeout); err != nil {
+			t.Fatal(err)
+		}
+		if next, ok, err := repo.OldestDirtyAsset(ctx, tenant, c); err != nil || (ok && next == asset) {
+			t.Errorf("lane %d still offers the parked asset (%v)", lane, err)
+		}
+	}
+}

@@ -73,7 +73,7 @@ func TestDashboardFactsQueue_StuckAssetIsParked_DB(t *testing.T) {
 
 	t.Run("before: the same claim stops every time and nothing drains", func(t *testing.T) {
 		for i := 0; i < 2; i++ {
-			_, err := repo.ProcessDirty(ctx, tenant, 500, 3*time.Second)
+			_, err := repo.ProcessDirty(ctx, tenant, dashboardfact.DirtyClaim{Limit: 500}, 3*time.Second)
 			be, ok := dashboardfact.AsBound(err)
 			if !ok || be.Reason != dashboardfact.BoundLockTimeout {
 				t.Fatalf("claim %d: %v, want a lock_timeout bound error", i, err)
@@ -87,7 +87,6 @@ func TestDashboardFactsQueue_StuckAssetIsParked_DB(t *testing.T) {
 	t.Run("after: the asset is parked and the rest drains", func(t *testing.T) {
 		c := NewDashboardFactsController(repo, logger.NewNop())
 		c.claim = 8 // 8, 2, 1: a few 2 s lock waits before the park
-		c.slice = c.budget
 		// Ticks until only the stuck asset's marks are left (each stop
 		// waits out the 2 s lock bound, so it takes one or two ticks).
 		for tick := 0; tick < 4; tick++ {

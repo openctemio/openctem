@@ -93,7 +93,7 @@ func TestOrganizationDelete_WhileTheQueuesAreProcessed_DB(t *testing.T) {
 		work("ports", func() error { _, err := ports.ProcessQueue(ctx, 5, 10*time.Second); return err })
 		work("domains", func() error { _, err := domains.ProcessQueue(ctx, 5, 10*time.Second); return err })
 		work("dashboard", func() error {
-			_, err := facts.ProcessDirty(ctx, current.Load().(shared.ID), 5, 10*time.Second)
+			_, err := facts.ProcessDirty(ctx, current.Load().(shared.ID), dashboardfact.DirtyClaim{Limit: 5}, 10*time.Second)
 			return err
 		})
 	}
@@ -170,7 +170,7 @@ func TestOrganizationDelete_WorkersSkipIt_DB(t *testing.T) {
 			if _, err := NewAssetDomainMembershipRepository(d).ProcessQueue(ctx, 1000, 10*time.Second); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := NewDashboardFactsRepository(d).ProcessDirty(ctx, tid, 1000, 10*time.Second); err != nil {
+			if _, err := NewDashboardFactsRepository(d).ProcessDirty(ctx, tid, dashboardfact.DirtyClaim{Limit: 1000}, 10*time.Second); err != nil {
 				t.Fatal(err)
 			}
 		}

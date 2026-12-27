@@ -6,8 +6,10 @@ package controller
 //
 //   - dashboard-facts (every 30 s): drains the dirty-asset queue, tenants in
 //     round-robin with a time slice each, so one busy tenant cannot starve
-//     the others. Each claim recomputes the marked assets and deletes exactly
-//     the claimed rows in one transaction.
+//     the others; a tenant that waits alone gets the whole tick. Four lanes
+//     work on a tenant at once, each on assets of its own. Each claim
+//     recomputes the marked assets and deletes exactly the claimed rows in
+//     one transaction.
 //   - dashboard-facts-reconcile (every minute): full runs, resumable across
 //     ticks (first build of a tenant, a requested "Rebuild dashboard data",
 //     the nightly reconciliation that counts drift), the daily age-band
@@ -17,6 +19,7 @@ package controller
 import (
 	"context"
 	"errors"
+	"sync"
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/metrics"
@@ -29,16 +32,20 @@ import (
 // (*postgres.DashboardFactsRepository).
 type DashboardFactQueueStore interface {
 	TenantsWithDirtyForPlatform(ctx context.Context, limit int) ([]shared.ID, error)
-	ProcessDirty(ctx context.Context, tenantID shared.ID, limit int, bound time.Duration) (dashboardfact.DirtyBatch, error)
+	ProcessDirty(ctx context.Context, tenantID shared.ID, c dashboardfact.DirtyClaim, bound time.Duration) (dashboardfact.DirtyBatch, error)
 	ParkDirty(ctx context.Context, tenantID, assetID shared.ID, reason string) (dashboardfact.ParkedAsset, bool, error)
+	OldestDirtyAsset(ctx context.Context, tenantID shared.ID, c dashboardfact.DirtyClaim) (shared.ID, bool, error)
 	QueueStatsForPlatform(ctx context.Context) (dashboardfact.QueueStats, error)
 }
 
 const (
-	dashboardFactsInterval   = 30 * time.Second
-	dashboardFactsBudget     = 25 * time.Second
-	dashboardFactsSlice      = 5 * time.Second
-	dashboardFactsClaim      = 500
+	dashboardFactsInterval = 30 * time.Second
+	dashboardFactsBudget   = 25 * time.Second
+	dashboardFactsSlice    = 5 * time.Second
+	dashboardFactsClaim    = 500
+	// dashboardFactsLanes: how many assets of a tenant are recomputed at
+	// once, each on a database connection of its own.
+	dashboardFactsLanes      = 4
 	dashboardFactsMaxTenants = 10000
 	// dashboardFactsBatchBound bounds one claim (statement timeout). It and
 	// the budget stay below the tick's context timeout (the interval), so a
@@ -56,20 +63,29 @@ const (
 // quarter (500, 125, 31, 7, 1) and doubles back after each claim that
 // finishes; when a claim of one row stops, that row's asset is parked: its
 // marks leave the queue, the rest drains, and the reconcile controller
-// retries the asset on its own with a longer bound.
+// retries the asset on its own with a longer bound. Each lane has a claim
+// size of its own.
 type DashboardFactsController struct {
 	store  DashboardFactQueueStore
 	claim  int
+	lanes  int
 	budget time.Duration
 	slice  time.Duration
 	bound  time.Duration
-	// claims holds the reduced claim size of tenants whose claims stopped
-	// at their bound; a tenant at the full size has no entry.
-	claims map[shared.ID]int
+	// claims holds the reduced claim size of the lanes whose claims stopped
+	// at their bound; a lane at the full size has no entry.
+	mu     sync.Mutex
+	claims map[factLane]int
 	// last is the tenant served last; the next tick starts after it.
 	last   shared.ID
 	now    func() time.Time
 	logger *logger.Logger
+}
+
+// factLane is one lane of a tenant's queue.
+type factLane struct {
+	tenant shared.ID
+	lane   int
 }
 
 // NewDashboardFactsController creates the queue controller.
@@ -78,8 +94,8 @@ func NewDashboardFactsController(store DashboardFactQueueStore, log *logger.Logg
 		log = logger.NewNop()
 	}
 	return &DashboardFactsController{
-		store: store, claim: dashboardFactsClaim, budget: dashboardFactsBudget, slice: dashboardFactsSlice,
-		bound: dashboardFactsBatchBound, claims: map[shared.ID]int{}, now: time.Now, logger: log,
+		store: store, claim: dashboardFactsClaim, lanes: dashboardFactsLanes, budget: dashboardFactsBudget,
+		slice: dashboardFactsSlice, bound: dashboardFactsBatchBound, claims: map[factLane]int{}, now: time.Now, logger: log,
 	}
 }
 
@@ -104,11 +120,15 @@ func (c *DashboardFactsController) Reconcile(ctx context.Context) (int, error) {
 	deadline := c.now().Add(c.budget)
 	processed := 0
 	var failed []error
-	for _, tid := range rotateAfter(tenants, c.last) {
-		if ctx.Err() != nil || !c.now().Before(deadline) {
-			break
+	queue := rotateAfter(tenants, c.last)
+	for len(queue) > 0 && ctx.Err() == nil && deadline.Sub(c.now()) >= dashboardFactsMinBound {
+		tid := queue[0]
+		queue = queue[1:]
+		until := deadline
+		if len(queue) > 0 {
+			until = minTime(c.now().Add(c.slice), deadline)
 		}
-		n, drainErr := c.drainTenant(ctx, tid, minTime(c.now().Add(c.slice), deadline), deadline)
+		n, more, drainErr := c.drainTenant(ctx, tid, until, deadline)
 		processed += n
 		c.last = tid
 		if drainErr != nil {
@@ -116,96 +136,137 @@ func (c *DashboardFactsController) Reconcile(ctx context.Context) (int, error) {
 			// as the tick's error after the loop.
 			c.logger.Error("dashboard facts: processing changes failed", "tenant_id", tid.String(), "error", drainErr)
 			failed = append(failed, drainErr)
+		} else if more {
+			queue = append(queue, tid)
 		}
 	}
 	return processed, errors.Join(failed...)
 }
 
-// drainTenant claims batches of one tenant until its queue is empty or the
-// slice ends. A claim starts only with at least dashboardFactsMinBound left
-// before deadline and is bounded by the time left, so it never outlives the
-// tick.
-func (c *DashboardFactsController) drainTenant(ctx context.Context, tid shared.ID, until, deadline time.Time) (int, error) {
-	processed := 0
+// drainTenant drains the lanes of one tenant at once until its queue is empty
+// or its turn ends (more = true).
+func (c *DashboardFactsController) drainTenant(ctx context.Context, tid shared.ID, until, deadline time.Time) (processed int, more bool, err error) {
+	type result struct {
+		n    int
+		more bool
+		err  error
+	}
+	results := make([]result, c.lanes)
+	var wg sync.WaitGroup
+	for lane := range results {
+		wg.Go(func() {
+			r := &results[lane]
+			r.n, r.more, r.err = c.drainLane(ctx, factLane{tid, lane}, until, deadline)
+		})
+	}
+	wg.Wait()
+	var failed []error
+	for _, r := range results {
+		processed += r.n
+		more = more || r.more
+		if r.err != nil {
+			failed = append(failed, r.err)
+		}
+	}
+	return processed, more, errors.Join(failed...)
+}
+
+// drainLane claims batches of one lane until it is empty or the turn ends. A
+// claim starts only with at least dashboardFactsMinBound left before deadline
+// and is bounded by the time left, so it never outlives the tick.
+func (c *DashboardFactsController) drainLane(ctx context.Context, l factLane, until, deadline time.Time) (processed int, more bool, err error) {
 	for ctx.Err() == nil {
 		now := c.now()
 		if !now.Before(until) {
-			return processed, nil
+			return processed, true, nil
 		}
 		bound := min(c.bound, deadline.Sub(now))
 		if bound < dashboardFactsMinBound {
-			return processed, nil
+			return processed, true, nil
 		}
-		claim := c.claimOf(tid)
-		b, err := c.store.ProcessDirty(ctx, tid, claim, bound)
+		claim := dashboardfact.DirtyClaim{Limit: c.claimOf(l), Lane: l.lane, Lanes: c.lanes}
+		b, err := c.store.ProcessDirty(ctx, l.tenant, claim, bound)
 		if be, ok := dashboardfact.AsBound(err); ok {
 			metrics.DashboardFactBatchStopsTotal.WithLabelValues(be.Reason).Inc()
-			if err := c.stopped(ctx, tid, claim, be.Reason); err != nil {
-				return processed, err
+			if err := c.stopped(ctx, l, claim, be.Reason); err != nil {
+				return processed, false, err
 			}
 			continue
 		}
 		if err != nil {
-			return processed, err
+			return processed, false, err
 		}
 		if b.Claimed == 0 {
-			return processed, nil
+			return processed, false, nil
 		}
-		c.finished(tid, claim)
+		c.finished(l, claim.Limit)
 		processed += b.Claimed
 		if !b.OldestMarkedAt.IsZero() {
 			metrics.DashboardFactLagSeconds.Observe(max(c.now().Sub(b.OldestMarkedAt).Seconds(), 0))
 		}
-		if b.Claimed < claim {
-			return processed, nil
+		if b.Claimed < claim.Limit && !b.More {
+			return processed, false, nil
 		}
 	}
-	return processed, nil
+	return processed, true, nil
 }
 
-// stopped handles a claim of size claim that stopped at its bound: a larger
-// claim is cut to a quarter; a claim of one parks its asset.
-func (c *DashboardFactsController) stopped(ctx context.Context, tid shared.ID, claim int, reason string) error {
-	if claim > 1 {
-		c.claims[tid] = max(claim/4, 1)
+// stopped handles a claim that stopped at its bound: a larger claim is cut to
+// a quarter; a claim of one parks its asset.
+func (c *DashboardFactsController) stopped(ctx context.Context, l factLane, claim dashboardfact.DirtyClaim, reason string) error {
+	if claim.Limit > 1 {
+		next := max(claim.Limit/4, 1)
+		c.mu.Lock()
+		c.claims[l] = next
+		c.mu.Unlock()
 		c.logger.Warn("dashboard facts: change batch stopped at its bound, claiming fewer",
-			"tenant_id", tid.String(), "claim", claim, "next_claim", c.claims[tid], "reason", reason)
+			"tenant_id", l.tenant.String(), "claim", claim.Limit, "next_claim", next, "reason", reason)
 		return nil
 	}
-	p, ok, err := c.store.ParkDirty(ctx, tid, shared.ID{}, reason)
+	asset, ok, err := c.store.OldestDirtyAsset(ctx, l.tenant, claim)
+	if err != nil || !ok {
+		return err
+	}
+	p, ok, err := c.store.ParkDirty(ctx, l.tenant, asset, reason)
 	if err != nil {
 		return err
 	}
 	if ok {
 		metrics.DashboardFactParksTotal.WithLabelValues(reason).Inc()
 		c.logger.Warn("dashboard facts: asset parked, its changes are retried on their own",
-			"tenant_id", tid.String(), "asset_id", p.AssetID.String(), "attempts", p.Attempts,
+			"tenant_id", l.tenant.String(), "asset_id", p.AssetID.String(), "attempts", p.Attempts,
 			"retry_after", p.RetryAfter, "reason", reason)
 	}
 	return nil
 }
 
 // finished grows a reduced claim back (doubling) after a claim finished.
-func (c *DashboardFactsController) finished(tid shared.ID, claim int) {
-	if _, reduced := c.claims[tid]; !reduced {
+func (c *DashboardFactsController) finished(l factLane, claim int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if _, reduced := c.claims[l]; !reduced {
 		return
 	}
 	if next := claim * 2; next < c.claim {
-		c.claims[tid] = next
+		c.claims[l] = next
 		return
 	}
-	delete(c.claims, tid)
+	delete(c.claims, l)
 }
 
-func (c *DashboardFactsController) claimOf(tid shared.ID) int {
-	if n, ok := c.claims[tid]; ok {
+func (c *DashboardFactsController) claimOf(l factLane) int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if n, ok := c.claims[l]; ok {
 		return n
 	}
 	return c.claim
 }
 
-// forgetClaims drops the reduced claim of tenants whose queue is empty.
+// forgetClaims drops the reduced claims of tenants whose queue is empty.
 func (c *DashboardFactsController) forgetClaims(tenants []shared.ID) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	if len(c.claims) == 0 {
 		return
 	}
@@ -213,9 +274,9 @@ func (c *DashboardFactsController) forgetClaims(tenants []shared.ID) {
 	for _, t := range tenants {
 		keep[t] = struct{}{}
 	}
-	for t := range c.claims {
-		if _, ok := keep[t]; !ok {
-			delete(c.claims, t)
+	for l := range c.claims {
+		if _, ok := keep[l.tenant]; !ok {
+			delete(c.claims, l)
 		}
 	}
 }
