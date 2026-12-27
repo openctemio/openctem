@@ -81,6 +81,7 @@ func (s *personSession) Call(ctx context.Context, name string, args json.RawMess
 // sameList is the console's findings list for what a result counted, only when
 // that list, read as the person, has the same total: a result can leave out
 // what may not go to an AI provider, and the person would see another number.
+// It is read with what the page adds, so the page shows that number too.
 func (s *personSession) sameList(ctx context.Context, result string) string {
 	var r struct {
 		List  string `json:"console_list"`
@@ -93,14 +94,73 @@ func (s *personSession) sameList(ctx context.Context, result string) string {
 	if r.Open != nil {
 		r.Total = *r.Open // the counts: the list is the open ones
 	}
-	body, err := s.read(ctx, "/api/v1/findings?per_page=1&"+r.List)
-	var page struct {
-		Total int64 `json:"total"`
-	}
-	if err != nil || json.Unmarshal(body, &page) != nil || page.Total != r.Total {
+	list, err := url.ParseQuery(r.List)
+	if err != nil {
 		return ""
 	}
-	return "/findings?" + r.List
+	page := findingsPage(list)
+	if page == nil {
+		return ""
+	}
+	list.Set(mcpParamPerPage, "1")
+	if !list.Has(argStatus) {
+		list.Set("status_not", string(vulnerability.FindingStatusDraft)+","+string(vulnerability.FindingStatusInReview))
+	}
+	body, err := s.read(ctx, "/api/v1/findings?"+list.Encode())
+	var got struct {
+		Total int64 `json:"total"`
+	}
+	if err != nil || json.Unmarshal(body, &got) != nil || got.Total != r.Total {
+		return ""
+	}
+	return "/findings?" + page.Encode()
+}
+
+// findingsPage is the address of the Findings page that shows what a query of
+// its list selects, nil when the page cannot. Where the address is silent the
+// page fills in its defaults (web: lib/state-lens.ts, practice.ts and
+// quick-views.ts of features/findings), so what the query leaves open is said.
+func findingsPage(list url.Values) url.Values {
+	const practice, practiceNot, informational, bySeverity = "practice", "practice_not", "informational", "severity"
+	q := url.Values{}
+	for k, v := range list {
+		q[k] = slices.Clone(v)
+	}
+	if !q.Has(argState) {
+		q.Set(argState, "all")
+	}
+	switch not := q.Get(practiceNot); {
+	case strings.Contains(q.Get(practice), ","), not != "" && (not != practiceCompliance || q.Has(practice)):
+		return nil // the page's switch holds one practice, or all but compliance
+	case not == "" && !q.Has(practice):
+		q.Set(practice, "all")
+	}
+	// The page never leaves informational ones out of named severities, and has
+	// no filter for them alone but the severity.
+	severity := q.Get(bySeverity)
+	switch q.Get(informational) {
+	case "true":
+		if severity != "" {
+			return nil
+		}
+		q.Del(informational)
+		q.Set(bySeverity, string(vulnerability.SeverityInfo))
+	case "false":
+		if severity == "" {
+			break
+		}
+		for _, s := range strings.Split(severity, ",") {
+			if s == string(vulnerability.SeverityInfo) || s == string(vulnerability.SeverityNone) {
+				return nil
+			}
+		}
+		q.Del(informational)
+	default:
+		if severity == "" {
+			q.Set(informational, "true")
+		}
+	}
+	return q
 }
 
 // recordRoute is how one record type is read back and where it opens.

@@ -136,6 +136,12 @@ and an unchecked link or citation must never appear, not even for a moment.
   and no link but the citations.
 - Every number must appear in a result or the question; otherwise the answer
   is marked (`unchecked_numbers`).
+- Where the number comes from a findings list the console can show, its filter
+  stands under the answer as chips and a link opens the page. The link says what
+  the page would otherwise assume (open ones, without checks), and is left out
+  when the page would show another number. Taking a chip away asks
+  `GET /findings` again from the browser as the person: no model runs, nothing is
+  stored and no question is counted.
 - When a read held only part of what matches, or the lists' default left
   findings out, the answer is marked (`part_of_data`, `left_out`).
 - A record the text names without citing is added to the citations. All are

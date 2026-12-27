@@ -7,13 +7,16 @@ import { Button } from '@/components/ui/button'
 import { returnFocusTo } from '@/components/ui/focus-return'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslation } from '@/context/i18n-provider'
+import { useIsMobile } from '@/hooks/use-mobile'
+import { cn } from '@/lib/utils'
+import { useSteppedAside } from '../lib/use-stepped-aside'
 import { AskMark } from './ask-mark'
 import { useAssistant } from './assistant-provider'
 
 /**
  * The round button in the lower right corner that opens the assistant. The
  * window takes its place, and the button fades; on a phone it stays under the
- * sheet.
+ * sheet, and steps aside while the page is read downwards.
  */
 export function AskButton({ hidden }: { hidden: boolean }) {
   const { t } = useTranslation()
@@ -92,13 +95,20 @@ function Corner({
   useCornerRoom(CORNER_BUTTON)
   const { open, setOpen } = useAssistant()
   const tip = useLabel(open, button)
+  const phone = useIsMobile()
+  const aside = useSteppedAside(phone && !news)
   return (
     <Tooltip open={tip.shown} onOpenChange={tip.onOpenChange}>
       <TooltipTrigger asChild>
         <Button
           ref={button}
           size="icon-corner"
-          className="fixed right-4 z-40 shadow-overlay print:hidden"
+          className={cn(
+            'fixed right-4 z-40 shadow-overlay transition-[opacity,translate] duration-(--dur-fast) motion-reduce:transition-none print:hidden',
+            // The keyboard still finds it.
+            aside &&
+              'pointer-events-none translate-y-4 opacity-0 focus-visible:pointer-events-auto focus-visible:translate-y-0 focus-visible:opacity-100'
+          )}
           style={{
             bottom: `calc(max(1rem, env(safe-area-inset-bottom)) + ${lift}px)`,
             visibility: hidden ? 'hidden' : undefined,
@@ -108,6 +118,7 @@ function Corner({
           aria-keyshortcuts="Meta+J Control+J"
           data-slot="ask-button"
           data-covered={hidden || undefined}
+          data-aside={aside || undefined}
           onBlur={tip.onBlur}
           onClick={() => setOpen(true)}
         >
