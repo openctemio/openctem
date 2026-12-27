@@ -1,6 +1,7 @@
 # Base tables with a tenant_id column. Generated: TENANTSQL_UPDATE=1 go test ./tools/lint/tenantsql -run TestTenantTablesMatchSchema
 ai_agent_owners
 ai_agents
+ai_answer_looks
 ai_assistant_conversations
 ai_assistant_messages
 ai_auto_change_counts

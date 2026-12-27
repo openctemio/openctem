@@ -61,7 +61,8 @@ and when a person knows where their request stands.
   it. Each gets the result and their own notice.
 - **R9.** When the content sent and the model have not changed since the last
   completed result, a press shows that result at once, with its date and "Run
-  again". Nothing is sent. Changed means: any field of the prompt, the masking
+  again" (at most 3 times a finding and day,
+  [ai-question-results.md](ai-question-results.md) R16). Nothing is sent. Changed means: any field of the prompt, the masking
   policy, the data class, the model or the version of the prompt.
 
 **Checked again before the call**
@@ -200,7 +201,7 @@ two API replicas on one database.
 ## Permissions and isolation
 
 - Who may do it: as today, `ai_triage:trigger` with `findings:write`; several at
-  once also `findings:bulk_update`. Reading a state: `ai_triage:read`. Pause,
+  once also `findings:bulk_update`. Reading a state: whoever may open the finding. Pause,
   cancel of others and the figures: owner or administrator with
   `settings:read` or `settings:write`. The platform's connection: a platform
   administrator, in the console.

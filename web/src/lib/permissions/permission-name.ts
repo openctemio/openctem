@@ -110,6 +110,9 @@ function words(segment: string): string {
  */
 const CODE_NAMES: Record<string, string> = {
   'team:update': 'Manage organization settings',
+  'findings:credentials:read': 'See leaked accounts',
+  'findings:credentials:write': 'Handle leaked accounts',
+  'findings:credentials:reveal': 'Show leaked passwords',
 }
 
 /** Plain-words name of one permission code. */

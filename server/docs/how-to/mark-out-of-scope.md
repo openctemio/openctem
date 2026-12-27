@@ -57,6 +57,11 @@ the request with `EXCLUSION_CLOSES_CRITICAL_FINDINGS` (409, details
 still yours, choose Do not scan instead: its findings stay open and keep
 counting.
 
+Putting back an exclusion that was lifted and approving a waiting one ask the
+same, with the number at that moment. When an organization leaves Strict, a
+waiting exclusion that would close such findings stays waiting until a person
+confirms it; the Scope page says so.
+
 Only decisions made after the feature went live close findings: an asset
 already marked "Not ours" before then stays unscanned and keeps its findings
 open until someone decides again. With limited data access (no full data
