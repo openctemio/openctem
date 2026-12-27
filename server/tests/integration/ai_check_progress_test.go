@@ -11,23 +11,23 @@ import (
 )
 
 // A model takes some of the asked questions; the others stand in line. Both
-// numbers are told, and the findings at the model are named, five at most.
+// numbers are told, and the findings at the model are named, eight at most.
 func TestAICheck_AskedAndInLine(t *testing.T) {
 	g := newEngineRig(t)
-	found := g.findings(9)
+	found := g.findings(10)
 	check := g.made(found...)
 	g.start(check)
 	g.step(check)
-	require.Equal(t, 9, g.counts(check).InQueue)
+	require.Equal(t, 10, g.counts(check).InQueue)
 	g.exec(`UPDATE ai_triage_results SET status = 'processing', started_at = now() - interval '1 minute'
-		WHERE id IN (SELECT id FROM ai_triage_results WHERE tenant_id = $1 ORDER BY id LIMIT 7)`, g.tenant.String())
+		WHERE id IN (SELECT id FROM ai_triage_results WHERE tenant_id = $1 ORDER BY id LIMIT 9)`, g.tenant.String())
 
 	c, err := g.checks.CountsFor(g.ctx, g.tenant, check, nil)
 	require.NoError(t, err)
-	require.Equal(t, []int{7, 2}, []int{c.Asking, c.InLine})
+	require.Equal(t, []int{9, 1}, []int{c.Asking, c.InLine})
 	now, err := g.checks.AskedNow(g.ctx, g.tenant, check, nil)
 	require.NoError(t, err)
-	require.Len(t, now, 5)
+	require.Len(t, now, 8)
 	for _, x := range now {
 		require.NotEmpty(t, x.Title)
 		require.False(t, x.Since.IsZero())
