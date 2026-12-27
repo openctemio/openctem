@@ -361,6 +361,10 @@ renders one full-width "No ... yet" row, which is visible and is not data.
 `dataRows()` / `firstDataRow()` in `helpers/table.ts` match rows with at
 least two cells.
 
+In CI a skip counts as a hole in the suite: `e2e/ci/check-skips.mjs` runs after
+the tests of each job and fails it when a test was skipped that
+`e2e/ci/skips.txt` does not name with an owner and a reason.
+
 For data `e2e/ci/seed.sh` always creates, use `needsSeeded(!!row, 'an asset')`
 from `helpers/seed.ts` instead: it skips locally and fails in CI, where a
 missing row means the test looked at the wrong thing.

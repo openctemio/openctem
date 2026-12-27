@@ -44,7 +44,7 @@ test.describe('Findings selection', { tag: ['@findings'] }, () => {
     await page.goto('/findings')
     await page.waitForLoadState('networkidle')
     const box = page.getByRole('checkbox', { name: /select finding/i }).first()
-    test.skip(!(await box.isVisible().catch(() => false)), 'No selectable findings on this stack')
+    await expect(box).toBeVisible({ timeout: 20_000 })
 
     await box.check()
     await expect(bulkBar(page)).toBeVisible()
@@ -58,7 +58,7 @@ test.describe('Findings selection', { tag: ['@findings'] }, () => {
     await page.goto('/findings')
     await page.waitForLoadState('networkidle')
     const box = page.getByRole('checkbox', { name: /select finding/i }).first()
-    test.skip(!(await box.isVisible().catch(() => false)), 'No selectable findings on this stack')
+    await expect(box).toBeVisible({ timeout: 20_000 })
 
     await box.check()
     await expect(bulkBar(page)).toBeVisible()
@@ -79,7 +79,7 @@ test.describe('Findings selection', { tag: ['@findings'] }, () => {
     await page.goto('/findings')
     await page.waitForLoadState('networkidle')
     const card = page.getByTestId('finding-phone-card').first()
-    test.skip(!(await card.isVisible().catch(() => false)), 'No findings on this stack')
+    await expect(card).toBeVisible({ timeout: 20_000 })
 
     // Outside select mode a card has no checkbox, only its menu.
     await expect(card.getByRole('checkbox')).toHaveCount(0)
@@ -116,13 +116,7 @@ test.describe('Findings selection', { tag: ['@findings'] }, () => {
       await page.goto('/findings')
       await page.waitForLoadState('networkidle')
       const cards = page.getByTestId('finding-phone-card')
-      test.skip(
-        !(await cards
-          .first()
-          .isVisible()
-          .catch(() => false)),
-        'No findings on this stack'
-      )
+      await expect(cards.first()).toBeVisible({ timeout: 20_000 })
 
       await openFindingsPhoneSelect(page)
       const bar = page.locator('[data-slot="bulk-action-bar"]')
@@ -196,7 +190,7 @@ test.describe('Findings selection', { tag: ['@findings'] }, () => {
     await page.goto('/findings')
     await page.waitForLoadState('networkidle')
     const rows = page.locator('tbody tr')
-    test.skip((await rows.count()) < 2, 'Needs two findings on this stack')
+    await expect(rows.nth(1)).toBeVisible({ timeout: 20_000 })
 
     // The count's visible number (its sentence for assistive technology is beside it).
     const total = digits(
@@ -241,7 +235,7 @@ test.describe('Findings selection', { tag: ['@findings'] }, () => {
     await page.goto('/findings')
     await page.waitForLoadState('networkidle')
     const trigger = page.getByRole('button', { name: /^Actions for / }).first()
-    test.skip(!(await trigger.isVisible().catch(() => false)), 'No findings on this stack')
+    await expect(trigger).toBeVisible({ timeout: 20_000 })
 
     await trigger.click()
     const menu = page.getByRole('menu')
@@ -272,7 +266,7 @@ test.describe('Findings selection', { tag: ['@findings'] }, () => {
       await page.goto('/findings')
       await page.waitForLoadState('networkidle')
       const card = page.getByTestId('finding-phone-card').first()
-      test.skip(!(await card.isVisible().catch(() => false)), 'No findings on this stack')
+      await expect(card).toBeVisible({ timeout: 20_000 })
 
       await card.getByRole('button', { name: /^Actions for / }).click()
       const sheet = page.locator('[data-slot="action-sheet"]')

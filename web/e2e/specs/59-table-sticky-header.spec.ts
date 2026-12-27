@@ -1,12 +1,13 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from '../fixtures/authenticated-page'
+import { needsSeeded } from '../helpers/seed'
 
 /**
  * Every shared table keeps its column header in view. When the table fits
  * (Mode A) the page scrolls and the header cells stick under the app header,
  * at the top of <main>, the page's scroller. When the table is wider than its
  * frame (Mode B) the frame scrolls on both axes and the header cells stick to
- * the frame's top. Skips a route whose list is too short to scroll here.
+ * the frame's top.
  */
 
 const ROUTES = [
@@ -52,10 +53,10 @@ for (const { path, tag } of ROUTES) {
         await page.goto(path)
         await page.waitForLoadState('networkidle')
         const table = page.locator('main table').first()
-        test.skip(!(await table.isVisible().catch(() => false)), 'No table on this stack')
+        needsSeeded(await table.isVisible(), `a table on ${path}`)
 
         const r = await headerAfterScroll(page)
-        test.skip(!r || !r.scrolled, 'List too short to scroll on this stack')
+        needsSeeded(!!r?.scrolled, `enough rows on ${path} to scroll at 420 px`)
         expect(Math.abs(r!.offset), `header cell top (mode ${r!.mode})`).toBeLessThanOrEqual(1)
       }
     )

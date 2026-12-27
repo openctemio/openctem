@@ -6,6 +6,8 @@
 #   - assets of two types, two sensors, a CTIS report with 15 findings
 #     (enough for the findings picker to scroll; two name CVE-2099-0101) and 10 for the triage
 #     spec, a scan with a run in progress, a scan that never ran, a remediation task
+#   - one asset group, component, pentest campaign, team and assignment rule, and
+#     more rows than one page holds on every list (the last blocks)
 #   - an account that owns two organizations, A with 50 findings and B with 3
 #     (the organization switch spec)
 #
@@ -218,12 +220,13 @@ heartbeat() {
 heartbeat ''
 
 findings=$({
+  # Each says how to fix it, so the finding page has its Fix row (08).
   for i in $(seq 1 15); do
     # The first two (one per asset) name one CVE: the vulnerability page spec
     # (40) opens it. Two findings of one CVE on one asset would be merged.
     cve=''
     [[ $i -le 2 ]] && cve=',"vulnerability":{"ids":[{"type":"cve","id":"CVE-2099-0101"}]}'
-    printf '{"type":"vulnerability","title":"E2E finding %02d","severity":"%s","rule_id":"e2e-%02d","asset_ref":"a%d","description":"e2e"%s}\n' \
+    printf '{"type":"vulnerability","title":"E2E finding %02d","severity":"%s","rule_id":"e2e-%02d","asset_ref":"a%d","description":"e2e","remediation":{"recommendation":"Update the e2e service to the current release."}%s}\n' \
       "$i" "$([[ $((i % 3)) == 0 ]] && echo critical || echo medium)" "$i" "$((i % 2 + 1))" "$cve"
   done
   # Ten more for the triage mode spec (36-findings-triage-mode), which decides
@@ -707,6 +710,96 @@ SELECT :'tid'::uuid, v.name, v.descr, v.typ, v.st, v.rid, v.tool, v.path,
     ('Generated protobuf code', 'Not editable by hand', 'false_positive', 'rejected', 'e2e.hardcoded-secret', 'betterleaks', 'gen/**', interval '15 days', interval '90 days'),
     ('Old load-test credentials', 'Environment removed', 'false_positive', 'expired', 'e2e.default-credentials', 'betterleaks', 'loadtest/**', interval '120 days', interval '-30 days')
   ) AS v(name, descr, typ, st, rid, tool, path, age, endsin);
+SQL
+
+log "one asset group, pentest campaign, team and assignment rule"
+# Their pages have only an empty state without one (31-page-rhythm,
+# 82-filter-sheet-once, the request budget). The rule asks for a tag no
+# finding here has, so it assigns nothing.
+owner_session 4
+call POST /api/v1/asset-groups '{"name":"E2E asset group","environment":"production","criticality":"medium"}'
+call POST /api/v1/pentest/campaigns '{"name":"E2E pentest campaign","campaign_type":"web_app","priority":"medium","scope_items":[{"type":"domain","value":"e2e-web.example.com","in_scope":true}]}'
+call POST /api/v1/groups '{"name":"E2E team","slug":"e2e-team","group_type":"team"}'
+call POST /api/v1/assignment-rules "{\"name\":\"E2E assignment rule\",\"priority\":1,\"conditions\":{\"asset_tags\":[\"e2e-no-such-tag\"]},\"target_group_id\":\"$(jq -r .id <<<"$BODY")\"}"
+call POST /api/v1/auth/logout '{}'
+
+log "more rows than one page on every list"
+# The page-2 checks (35, 35b, 62, 62b) and the sticky table header (59) need
+# more than the 25 rows of one page; nothing else reads these. Last block, and
+# every row sorts after the rows above (lowest severity, no risk, old dates,
+# names that start with "zz" or come late), so a spec that opens the first
+# rows of a list still meets the ones made for it. Written straight into the
+# tables: 26 requests per list would add most of a minute.
+docker run --rm -i --network "$NETWORK" -e PGCONNECT_TIMEOUT=10 "${PSQL_IMAGE:-postgres:17-alpine}" \
+  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -1 -qtA -v tid="$TENANT_ID" -v run="$RUN" >/dev/null <<'SQL'
+CREATE TEMP TABLE v AS
+SELECT t.id AS tid, web.id AS web, app.id AS app
+  FROM tenants t
+  JOIN assets web ON web.tenant_id = t.id AND web.name = 'e2e-web.example.com'
+  JOIN assets app ON app.tenant_id = t.id AND app.name = 'https://e2e-app.example.com'
+ WHERE t.id = :'tid'::uuid;
+
+INSERT INTO assets (tenant_id, name, asset_type, criticality, risk_score, first_seen, last_seen, properties)
+SELECT v.tid, 'zz-' || lpad(n::text, 2, '0') || '.example.com', 'certificate', 'low', 0,
+       now() - interval '90 days', now() - interval '1 day',
+       jsonb_build_object('subject_cn', 'zz-' || lpad(n::text, 2, '0') || '.example.com', 'issuer_cn', 'E2E Issuing CA',
+                          'issuer_org', 'Example', 'signature_algorithm', 'SHA256-RSA',
+                          'fingerprint', encode(sha256(('zz-' || n)::bytea), 'hex'),
+                          'not_before', to_char(now() - interval '90 days', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+                          'not_after', to_char(now() + interval '200 days', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))
+  FROM v, generate_series(1, 26) AS n;
+
+INSERT INTO asset_technologies (tenant_id, asset_id, name_key, name, version, category, first_seen, last_seen)
+SELECT v.tid, v.app, 'zz-library-' || lpad(n::text, 2, '0'), 'ZZ Library ' || lpad(n::text, 2, '0'), '1.0.' || n, 'js_library', now(), now()
+  FROM v, generate_series(1, 26) AS n;
+
+INSERT INTO exposure_events (tenant_id, asset_id, event_type, severity, title, description, fingerprint, source, first_seen_at, last_seen_at)
+SELECT v.tid, v.web, 'header_missing', 'low', 'E2E response header missing ' || lpad(n::text, 2, '0'), 'The answer sends no security header.',
+       'e2e-exposure-' || n, 'e2e', now() - interval '60 days', now() - interval '1 day'
+  FROM v, generate_series(1, 26) AS n;
+
+INSERT INTO vulnerabilities (cve_id, external_id, namespace, origin, title, severity, cvss_score, published_at)
+SELECT 'CVE-2099-' || (300 + n)::text, 'CVE-2099-' || (300 + n)::text, 'CVE', 'nvd',
+       'Verbose error page in e2e library ' || lpad(n::text, 2, '0'), 'low', 2.1, '2098-01-01'
+  FROM generate_series(1, 26) AS n
+ON CONFLICT DO NOTHING;
+
+INSERT INTO findings (tenant_id, asset_id, vulnerability_id, cve_id, source, tool_name, rule_id, title, message, severity,
+                      fingerprint, first_detected_at, last_seen_at, created_at)
+SELECT v.tid, v.app, c.id, c.cve_id, 'dast', 'nuclei', lower(c.cve_id), 'E2E library ' || right(c.cve_id, 2),
+       'Verbose error page', 'low', 'e2e-library-' || c.cve_id, now() - interval '1 day', now() - interval '1 day', now() - interval '60 days'
+  FROM v, vulnerabilities c
+ WHERE c.cve_id ~ '^CVE-2099-3[0-9][0-9]$';
+
+WITH a AS (
+  INSERT INTO threat_alerts (tenant_id, vuln_id, title, severity, level, tier, ets, confirmed_assets, event_at, source_at)
+  SELECT v.tid, c.cve_id, c.title, 'low', 'listed', 'confirmed', 10, 1, now() - interval '30 days', now() - interval '30 days'
+    FROM v, vulnerabilities c
+   WHERE c.cve_id ~ '^CVE-2099-3[0-9][0-9]$'
+  RETURNING id, tenant_id)
+INSERT INTO threat_alert_assets (tenant_id, alert_id, asset_id, match_kind)
+SELECT a.tenant_id, a.id, v.app, 'confirmed' FROM a, v;
+
+INSERT INTO scans
+SELECT (jsonb_populate_record(s, jsonb_build_object('id', gen_random_uuid(), 'name', 'Weekly check ' || lpad(n::text, 2, '0'),
+        'created_at', now() - interval '30 days'))).*
+  FROM v JOIN scans s ON s.tenant_id = v.tid AND s.name = 'E2E scan never run', generate_series(1, 25) AS n;
+
+WITH p AS (
+  INSERT INTO software_products (tenant_id, part, vendor, name, purl_type, purl_namespace, purl_name, source)
+  SELECT v.tid, 'a', '', 'e2e-parser', 'npm', '', 'e2e-parser', 'observed' FROM v RETURNING id, tenant_id),
+ver AS (
+  INSERT INTO software_versions (product_id, tenant_id, raw, scheme, qualifier, edition, purl)
+  SELECT p.id, p.tenant_id, '1.2.3', 'npm', '', '', 'pkg:npm/e2e-parser@1.2.3' FROM p RETURNING id, product_id, tenant_id)
+INSERT INTO asset_software (tenant_id, asset_id, product_id, software_version_id, location, source, relationship, licenses, channel, confidence, evidence_class)
+SELECT ver.tenant_id, v.app, ver.product_id, ver.id, 'package-lock.json', 'package', 'direct', ARRAY['MIT'], 'sbom_upload', 90, 'sbom'
+  FROM ver, v;
+
+INSERT INTO users (email, name)
+SELECT 'zz-person-' || lpad(n::text, 2, '0') || '-' || :'run' || '@example.com', 'ZZ Person ' || lpad(n::text, 2, '0')
+  FROM generate_series(1, 8) AS n;
+INSERT INTO tenant_members (tenant_id, user_id, role)
+SELECT v.tid, u.id, 'member' FROM v, users u WHERE u.email LIKE 'zz-person-%-' || :'run' || '@example.com';
 SQL
 
 log "done"

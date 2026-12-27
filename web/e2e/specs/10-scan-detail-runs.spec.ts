@@ -1,4 +1,6 @@
 import { test, expect } from '../fixtures/authenticated-page'
+import { isScansList } from '../helpers/scans-list'
+import { needsSeeded } from '../helpers/seed'
 
 /**
  * Scan detail: run counts and who triggered a run.
@@ -9,7 +11,7 @@ import { test, expect } from '../fixtures/authenticated-page'
  *   2. The Trigger column showed the triggering user's raw id.
  *
  * Needs a scan with a run that has not finished (trigger one with a sensor
- * online); skipped otherwise.
+ * online): the CI seed keeps one, a local run without it skips.
  */
 
 type Run = { status: string; triggered_by?: string; triggered_by_name?: string }
@@ -20,10 +22,7 @@ test(
   { tag: ['@scans'] },
   async ({ page }) => {
     test.setTimeout(180_000)
-    const list = page.waitForResponse(
-      (r) => new URL(r.url()).pathname === '/api/v1/scans' && r.ok(),
-      { timeout: 60_000 }
-    )
+    const list = page.waitForResponse((r) => isScansList(r.url()) && r.ok(), { timeout: 60_000 })
     await page.goto('/scans')
     const body = (await (await list).json()) as {
       data?: Array<{ id: string }>
@@ -60,6 +59,6 @@ test(
       if (named) await expect(history).toContainText(named.triggered_by_name!)
       return
     }
-    test.skip(true, 'No scan with a run in progress')
+    needsSeeded(false, 'a scan with a run in progress')
   }
 )

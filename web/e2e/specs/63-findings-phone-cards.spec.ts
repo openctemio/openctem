@@ -62,13 +62,7 @@ test.describe('Findings phone cards', { tag: ['@findings'] }, () => {
     await page.goto('/findings')
     await page.waitForLoadState('networkidle')
     const cards = page.getByTestId('finding-phone-card')
-    test.skip(
-      !(await cards
-        .first()
-        .isVisible()
-        .catch(() => false)),
-      'No findings on this stack'
-    )
+    await expect(cards.first()).toBeVisible({ timeout: 20_000 })
     await expect(cards).toHaveCount(25)
 
     // The card's lines, top to bottom.
@@ -140,13 +134,7 @@ test.describe('Findings phone cards', { tag: ['@findings'] }, () => {
     await page.goto('/findings?per_page=50')
     await page.waitForLoadState('networkidle')
     const cards = page.getByTestId('finding-phone-card')
-    test.skip(
-      !(await cards
-        .first()
-        .isVisible()
-        .catch(() => false)),
-      'No findings on this stack'
-    )
+    await expect(cards.first()).toBeVisible({ timeout: 20_000 })
     await expect(cards).toHaveCount(50)
     await page.locator('[data-slot="phone-show-more"]').scrollIntoViewIfNeeded()
     expect(await sideways(page)).toBeLessThanOrEqual(0)
@@ -165,13 +153,7 @@ test.describe('Findings phone cards', { tag: ['@findings'] }, () => {
     await page.goto('/findings')
     await page.waitForLoadState('networkidle')
     const cards = page.getByTestId('finding-phone-card')
-    test.skip(
-      !(await cards
-        .first()
-        .isVisible()
-        .catch(() => false)),
-      'No findings on this stack'
-    )
+    await expect(cards.first()).toBeVisible({ timeout: 20_000 })
     await openFindingsPhoneSelect(page)
     const bar = page.locator('[data-slot="bulk-action-bar"]')
     await expect(bar).toBeVisible()

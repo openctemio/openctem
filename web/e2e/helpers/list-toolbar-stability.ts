@@ -1,5 +1,6 @@
 import type { Page, Route as PlaywrightRoute } from '@playwright/test'
 import { test, expect } from '../fixtures/authenticated-page'
+import { needsSeeded } from './seed'
 
 /**
  * Nothing in a list's header jumps (owner rule): on every list with the shared
@@ -23,8 +24,9 @@ import { test, expect } from '../fixtures/authenticated-page'
  *   State);
  * - a column sorted, the density changed, a row selected (the bulk bar is an
  *   overlay), the row's drawer opened and closed;
- * - the second page opened (a test of its own: it needs more rows than one
- *   page holds, and is skipped when the seed has fewer).
+ * - the second page opened, or on a phone "Show more" pressed (a test of its
+ *   own: it needs more rows than one page holds, which the CI seed gives
+ *   every list).
  *
  * Allowed, and only these:
  * - the table moves down once when the chips row first appears, and back up
@@ -81,7 +83,7 @@ type ListSpec = {
   bulkBar?: boolean
   /** A row opens an overlay on the list (not another page). */
   drawer?: boolean
-  /** The list shows only once it has ever held a row (skipped on a seed without one). */
+  /** The list shows only once it has ever held a row (the CI seed gives it one). */
   optional?: boolean
 }
 
@@ -628,20 +630,7 @@ async function openList(
   return input.isVisible()
 }
 
-const NO_LIST = 'the list shows only once it has held a row: the seed has none'
-
-/**
- * Known movement, each with its owner and a request in the UI v2 list-family
- * notes. A case listed here is fixme until its owner lands the fix; remove
- * the entry with that fix.
- */
-function knownMovement(route: Route, width: number, locale: 'en' | 'vi'): string | null {
-  if (route === '/scans' && width === 390 && locale === 'vi')
-    return 'scans page (scans list owner): on first load in Vietnamese the first token narrows by 2 px when the rows arrive'
-  if (route === '/assets' && width === 1440 && locale === 'vi')
-    return 'assets page (assets list owner): on first load in Vietnamese the title-row end buttons move when the count arrives'
-  return null
-}
+const HELD_ROW = 'a list that has held a row'
 
 export function headerHoldsStill(route: Route) {
   const list: ListSpec = LISTS[route]
@@ -650,8 +639,6 @@ export function headerHoldsStill(route: Route) {
       if (!list.core && locale === 'vi' && width !== 1440 && width !== 390) continue
       test(`${route} header holds still at ${width}px ${locale}`, async ({ page, baseURL }) => {
         test.setTimeout(300_000)
-        const known = knownMovement(route, width, locale)
-        test.fixme(!!known, known ?? '')
         await page.emulateMedia({ reducedMotion: 'reduce' })
         await page.context().addCookies([{ name: 'locale', value: locale, url: baseURL! }])
         await page.setViewportSize({ width, height: width < 768 ? 844 : 900 })
@@ -687,7 +674,7 @@ export function headerHoldsStill(route: Route) {
           await release()
           if (drawn) await settle(page)
           const shown = drawn && (await input.isVisible())
-          test.skip(!!list.optional && !shown, NO_LIST)
+          needsSeeded(!list.optional || shown, HELD_ROW)
           expect(shown, 'the list toolbar shows').toBe(true)
           compareFirstPaint(
             `${route} ${width} ${locale}: first load`,
@@ -965,9 +952,10 @@ export function headerHoldsStill(route: Route) {
 }
 
 /**
- * The second page (data-dependent: the list must hold more rows than one
- * page shows; the seed gives Findings 26, see `e2e/ci/seed.sh`). The pager is
- * under the rows: going to page 2 and back moves nothing above them.
+ * The second page (the list must hold more rows than one page shows: the
+ * last block of `e2e/ci/seed.sh` gives every list here at least 26). The pager
+ * is under the rows: going to page 2 and back moves nothing above them. A
+ * phone has no pages: "Show more" puts the next cards under the ones shown.
  */
 export function pagingHoldsStill(route: Route) {
   const list: ListSpec = LISTS[route]
@@ -983,14 +971,29 @@ export function pagingHoldsStill(route: Route) {
         toolbarShown(list),
         list.optional
       )
-      test.skip(!!list.optional && !shown, NO_LIST)
+      needsSeeded(!list.optional || shown, HELD_ROW)
       expect(shown, 'the list toolbar shows').toBe(true)
       await settle(page)
       const pager = page.locator('main [data-slot="data-table-pager"]')
-      const next = pager.getByRole('button', { name: 'Next page', exact: true })
-      const more = (await next.isVisible().catch(() => false)) && (await next.isEnabled())
-      test.skip(!more, 'page 2 needs more rows than one page holds: the seed has fewer here')
+      const phone = width < 768
+      const next = phone
+        ? page.locator('main').getByRole('button', { name: /^Show \d+ more$/ })
+        : pager.getByRole('button', { name: 'Next page', exact: true })
+      needsSeeded(
+        (await next.isVisible().catch(() => false)) && (await next.isEnabled()),
+        `more rows on ${route} than one page holds`
+      )
       const before = await snap(page)
+      if (phone) {
+        const cards = page.locator('main [data-phone-card]')
+        const first = await cards.count()
+        await next.click()
+        await expect.poll(() => cards.count(), { timeout: 15_000 }).toBeGreaterThan(first)
+        await settle(page)
+        await toTop(page)
+        compare(`${route} ${width}: more cards`, before, await snap(page))
+        return
+      }
       await next.click()
       await settle(page)
       await toTop(page)
@@ -1030,7 +1033,7 @@ export function pagesLoad(route: Route) {
       toolbarShown(list),
       list.optional
     )
-    test.skip(!!list.optional && !shown, NO_LIST)
+    needsSeeded(!list.optional || shown, HELD_ROW)
     expect(shown, 'the list toolbar shows').toBe(true)
     await settle(page)
     const sound = async (step: string) => {
@@ -1250,7 +1253,7 @@ export function saysItsCountOnce(route: Route) {
           toolbarShown(list),
           list.optional
         )
-        test.skip(!!list.optional && !shown, NO_LIST)
+        needsSeeded(!list.optional || shown, HELD_ROW)
         await expect(page.locator('main [data-slot="list-count"]:visible')).toHaveText(/\d/, {
           timeout: 45_000,
         })
@@ -1517,7 +1520,7 @@ export function firstLoadHoldsStill(route: string, opts: { optional?: boolean } 
       const painted = drawn ? await headerFrame(page) : null
       await release()
       await settle(page)
-      test.skip(!!opts.optional && !drawn, NO_LIST)
+      needsSeeded(!opts.optional || drawn, HELD_ROW)
       expect(drawn, 'the list header shows').toBe(true)
       const after = await headerFrame(page)
       const problems: string[] = []

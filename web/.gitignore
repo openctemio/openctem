@@ -15,6 +15,7 @@
 
 # playwright e2e artefacts
 /playwright-report
+/e2e-results.json
 /test-results
 /playwright/.cache
 e2e/.env

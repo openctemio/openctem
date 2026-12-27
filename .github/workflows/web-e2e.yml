@@ -545,6 +545,7 @@ jobs:
         run: ../.github/scripts/install-chromium.sh --only-shell
 
       - name: Run the suite
+        id: suite
         working-directory: web
         env:
           CI: 'true'
@@ -559,6 +560,13 @@ jobs:
           q="$(python3 ../.github/scripts/quarantine.py pw-grep-invert)"
           if [ -n "$q" ]; then echo "quarantined: $q"; fi
           npx playwright test "${spec_files[@]}" ${q:+--grep-invert "$q"}
+
+      # A test that skips itself reads like a pass. Inside the shard, on its own
+      # results, because `E2E OK` requires the shards and not the merged report.
+      - name: No test skipped that the list does not name
+        if: always() && steps.suite.outcome != 'skipped' && steps.suite.outcome != 'cancelled'
+        working-directory: web
+        run: node e2e/ci/check-skips.mjs e2e-results.json
 
       - name: Stack logs
         if: failure()

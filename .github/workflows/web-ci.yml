@@ -486,7 +486,7 @@ jobs:
       # Playwright; needs no browser or running stack.
       - name: Check e2e tags and the impact selector
         run: |
-          node --test e2e/ci/select.test.mjs
+          node --test e2e/ci/select.test.mjs e2e/ci/check-skips.test.mjs
           node e2e/ci/select.mjs check
       - name: Fail fast
         if: failure()

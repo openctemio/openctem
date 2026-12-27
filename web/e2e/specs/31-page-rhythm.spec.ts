@@ -1,6 +1,7 @@
 import fs from 'fs'
 import path from 'path'
 import { checkAt as checkAnatomy, open } from '../helpers/page-anatomy'
+import { needsSeeded } from '../helpers/seed'
 import { test, expect } from '../fixtures/authenticated-page'
 
 /**
@@ -125,7 +126,7 @@ for (const { route, list, key } of DETAIL_ROUTES) {
       },
       { url: list, field: key ?? 'id' }
     )
-    test.skip(!id, `no row to open for ${route}`)
+    needsSeeded(!!id, `a row to open for ${route}`)
     const url = route.replace('{id}', encodeURIComponent(id!))
     await open(page, url)
     await expect(page.locator('main h1').first()).toBeVisible({ timeout: 30_000 })

@@ -1464,6 +1464,11 @@ the job (`.github/scripts/check_test_skips.py`) unless
 A test whose precondition is missing calls `testneed.Skipf` (or
 `testdb.Skipf` for PostgreSQL and Redis): it skips on your machine and fails
 in CI. See `server/docs/specs/skipped-tests.md`.
+The e2e suite has the same rule: each Web E2E job checks its own results with
+`web/e2e/ci/check-skips.mjs` and fails on a skipped test that
+`web/e2e/ci/skips.txt` does not name with an owner and a reason, and on a
+missing or empty result file. A listed test that ran is a warning: remove its
+line.
 
 **API shard balance.** The full runs record each package's run time
 (`go-durations-*` artifacts merged into `go-durations`, kept 14 days). The next

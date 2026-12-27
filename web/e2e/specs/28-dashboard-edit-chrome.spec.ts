@@ -1,4 +1,5 @@
 import { test, expect } from '../fixtures/authenticated-page'
+import { openDashboardEditor } from '../helpers/dashboard-editor'
 import { touchTargetHeight } from '../helpers/touch'
 import type { Page } from '@playwright/test'
 
@@ -9,34 +10,6 @@ import type { Page } from '@playwright/test'
  * readable room. On a phone the editor is a single-column list with 44px touch
  * targets (drawn 36). Screenshots at 1440 and 390, light and dark, are attached.
  */
-
-async function openEditor(page: Page) {
-  // A local stack may land on an organization dashboard (not editable here):
-  // E2E_DASHBOARD_CHOICE="personal:<id>" opens one of the user's own.
-  const choice = process.env.E2E_DASHBOARD_CHOICE
-  if (choice)
-    await page.addInitScript((v) => {
-      window.localStorage.setItem('openctem:dashboard-choice', v)
-    }, choice)
-  await page.goto('/')
-  await expect(page.getByTestId('dashboard-freshness')).toBeVisible({ timeout: 45_000 })
-  // A freshly seeded layout also shows a "Customize" link in its notice: the first is the header's.
-  const button = page.getByRole('button', { name: 'Customize' }).first()
-  if (await button.isVisible()) {
-    await button.click()
-  } else {
-    const more = page.getByRole('button', { name: 'More dashboard actions' })
-    test.skip((await more.count()) === 0, 'the landing dashboard is not editable')
-    await more.click()
-    // A menu on a desktop, a bottom sheet of plain rows on a phone.
-    const item = page
-      .getByRole('menuitem', { name: 'Customize' })
-      .or(page.locator('[data-slot="action-sheet-row"]', { hasText: 'Customize' }))
-    test.skip((await item.count()) === 0, 'the landing dashboard is not editable')
-    await item.click()
-  }
-  await expect(page.getByTestId('editor-chrome').first()).toBeVisible()
-}
 
 /** Controls of a chrome row that stick out past its right edge (or are clipped). */
 async function overflowing(page: Page): Promise<string[]> {
@@ -65,7 +38,7 @@ for (const vp of [
       async ({ page }, info) => {
         await page.setViewportSize({ width: vp.width, height: vp.height })
         await page.emulateMedia({ colorScheme: scheme })
-        await openEditor(page)
+        await openDashboardEditor(page)
 
         expect(await overflowing(page)).toEqual([])
         const titles = page.getByTestId('editor-chrome').locator('span[title]')
