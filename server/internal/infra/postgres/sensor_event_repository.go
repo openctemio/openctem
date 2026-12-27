@@ -9,6 +9,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/lib/pq"
@@ -141,9 +143,17 @@ func (r *SensorEventRepository) DeleteOlderThan(ctx context.Context, before time
 // first page), $5 cursor key, $6 limit, $7 include jobs, $8 include audit,
 // $9 audit people rows, $10 audit status rows, $11 connect/disconnect
 // actions (with their historical spelling), $12 audit resource types,
-// $13 connected actions.
-const activityQuery = `
-	WITH ev AS (
+// $13 connected actions; with limited, $14 is the person whose pentest
+// campaigns decide which jobs are listed. The jobs left out are read once for
+// both halves of jb.
+func activityQuery(limited bool) string {
+	hiddenJobs, visibleJobs := "", ""
+	if limited {
+		hiddenJobs = "hidden_jobs (id) AS MATERIALIZED (" + hiddenFindingCommandsSQL("$1::uuid", "$14::uuid") + "), "
+		visibleJobs = " AND c.id NOT IN (SELECT id FROM hidden_jobs)"
+	}
+	return `
+	WITH ` + hiddenJobs + `ev AS (
 		SELECT e.at, ('e:' || e.id::text) COLLATE "C" AS key, 'sensor'::text AS source, e.type::text AS type,
 		       e.summary::text AS summary, e.details, e.repeat_count, e.last_at,
 		       NULL::text AS action, NULL::text AS actor, NULL::text AS result
@@ -162,7 +172,7 @@ const activityQuery = `
 			       1 AS repeat_count, NULL::timestamptz AS last_at,
 			       NULL::text AS action, NULL::text AS actor, NULL::text AS result
 			FROM commands c
-			WHERE c.tenant_id = $1 AND c.sensor_id = $2 AND c.acknowledged_at IS NOT NULL
+			WHERE c.tenant_id = $1 AND c.sensor_id = $2 AND c.acknowledged_at IS NOT NULL` + visibleJobs + `
 			UNION ALL
 			SELECT c.completed_at, ('j:' || c.id::text || ':done') COLLATE "C",  'job',
 			       CASE c.status WHEN 'failed' THEN 'job_failed' WHEN 'canceled' THEN 'job_canceled'
@@ -176,7 +186,7 @@ const activityQuery = `
 			                              THEN GREATEST(0, FLOOR(EXTRACT(EPOCH FROM c.completed_at - COALESCE(c.started_at, c.acknowledged_at))))::bigint END)),
 			       1, NULL::timestamptz, NULL::text, NULL::text, NULL::text
 			FROM commands c
-			WHERE c.tenant_id = $1 AND c.sensor_id = $2 AND c.completed_at IS NOT NULL
+			WHERE c.tenant_id = $1 AND c.sensor_id = $2 AND c.completed_at IS NOT NULL` + visibleJobs + `
 		) j
 		WHERE $7::boolean
 		  AND ($4::timestamptz IS NULL OR j.at < $4 OR (j.at = $4 AND j.key < $5::text COLLATE "C"))
@@ -211,16 +221,94 @@ const activityQuery = `
 	FROM (SELECT * FROM ev UNION ALL SELECT * FROM jb UNION ALL SELECT * FROM au) t
 	ORDER BY at DESC, key DESC
 	LIMIT $6`
+}
+
+// activityAhead is how many times the page asked for is read for a reader whose
+// campaigns leave jobs out: a longer page costs hardly more, a second one as much
+// as the first.
+const activityAhead = 4
 
 // ListActivity returns up to q.Limit+1 timeline items after q.After.
 func (r *SensorEventRepository) ListActivity(ctx context.Context, q sensor.ActivityQuery) ([]sensor.ActivityItem, error) {
 	if q.TenantID.IsZero() || q.SensorID.IsZero() {
 		return nil, fmt.Errorf("%w: tenant and sensor are required", shared.ErrValidation)
 	}
-	limit := q.Limit
-	if limit <= 0 {
-		limit = 30
+	if q.Limit <= 0 {
+		q.Limit = 30
 	}
+	if q.CampaignReader == nil {
+		return r.activityPage(ctx, q, false)
+	}
+	// Few of a sensor's jobs are left out, if any: only those of the page read are
+	// looked up, not all of the organization's.
+	ahead := q
+	ahead.Limit = activityAhead * q.Limit
+	items, err := r.activityPage(ctx, ahead, false)
+	if err != nil || len(items) == 0 {
+		return items, err
+	}
+	end, last := items[len(items)-1], len(items) <= ahead.Limit
+	if items, err = r.visibleActivity(ctx, q, items); err != nil {
+		return nil, err
+	}
+	if !last && len(items) <= q.Limit {
+		// Most were left out: the statement leaves out the others itself.
+		q.After = &sensor.ActivityCursor{At: end.At, Key: end.Key}
+		rest, err := r.activityPage(ctx, q, true)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, rest...)
+	}
+	return items[:min(len(items), q.Limit+1)], nil
+}
+
+// visibleActivity drops from items the jobs q.CampaignReader may not see.
+func (r *SensorEventRepository) visibleActivity(ctx context.Context, q sensor.ActivityQuery, items []sensor.ActivityItem) ([]sensor.ActivityItem, error) {
+	jobs := []string{}
+	for _, it := range items {
+		if id := activityJob(it); id != "" {
+			jobs = append(jobs, id)
+		}
+	}
+	if len(jobs) == 0 {
+		return items, nil
+	}
+	rows, err := r.db.QueryContext(ctx, hiddenAmongSQL("$1::uuid", "$2::uuid", "$3::uuid[]"),
+		q.TenantID.String(), q.CampaignReader.String(), pq.Array(jobs))
+	if err != nil {
+		return nil, fmt.Errorf("hidden jobs of a sensor's activity: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	hidden := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("scan a hidden job of a sensor's activity: %w", err)
+		}
+		hidden[id] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("hidden jobs of a sensor's activity: %w", err)
+	}
+	return slices.DeleteFunc(items, func(it sensor.ActivityItem) bool { return hidden[activityJob(it)] }), nil
+}
+
+// activityJob is the id of the job an item is about (its key is j:<id>:...),
+// empty for another kind of item.
+func activityJob(it sensor.ActivityItem) string {
+	key, ok := strings.CutPrefix(it.Key, "j:")
+	if !ok {
+		return ""
+	}
+	id, _, _ := strings.Cut(key, ":")
+	return id
+}
+
+// activityPage reads one page of q; whole says that the statement leaves out the
+// jobs q.CampaignReader may not see.
+func (r *SensorEventRepository) activityPage(ctx context.Context, q sensor.ActivityQuery, whole bool) ([]sensor.ActivityItem, error) {
+	limit := q.Limit
 
 	types := sensor.EventTypesIn(q.Categories)
 	typeNames := make([]string, 0, len(types))
@@ -241,13 +329,17 @@ func (r *SensorEventRepository) ListActivity(ctx context.Context, q sensor.Activ
 		cursorKey = q.After.Key
 	}
 
-	rows, err := r.db.QueryContext(ctx, activityQuery,
+	args := []any{
 		q.TenantID.String(), q.SensorID.String(), pq.Array(typeNames),
-		cursorAt, cursorKey, limit+1,
+		cursorAt, cursorKey, limit + 1,
 		q.Has(sensor.CategoryJobs), q.IncludeAudit,
 		q.Has(sensor.CategoryPeople), q.Has(sensor.CategoryStatus),
 		pq.Array(connDisc), pq.Array(resourceTypes), pq.Array(connected),
-	)
+	}
+	if whole {
+		args = append(args, q.CampaignReader.String())
+	}
+	rows, err := r.db.QueryContext(ctx, activityQuery(whole), args...)
 	if err != nil {
 		return nil, fmt.Errorf("list sensor activity: %w", err)
 	}
