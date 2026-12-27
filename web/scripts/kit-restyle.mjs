@@ -31,7 +31,7 @@ export const KIT_CONTROLS = new Set([
 
 const ICON_SIZES = new Set(['icon', 'icon-sm', 'icon-seg', 'icon-corner', 'xs'])
 const TEXT_SIZES =
-  /^text-(xs|sm|base|lg|xl|[2-9]xl|\[.+\]|cap|cap-m|code|dense|body|card-title|section|dialog|page|figure|figure-lead|hero|wall|title|meta|data|kpi)$/
+  /^text-(xs|sm|base|lg|xl|[2-9]xl|\[.+\]|cap|cap-m|code|dense|body|read|card-title|section|dialog|page|figure|figure-lead|hero|wall|title|meta|data|kpi)$/
 const TEXT_NOT_COLOUR =
   /^text-(left|center|right|start|end|justify|wrap|nowrap|balance|pretty|ellipsis|clip)$/
 

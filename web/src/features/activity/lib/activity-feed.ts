@@ -129,7 +129,7 @@ export function buildFeedRows(items: readonly ActivityItem[], opts: BuildFeedOpt
       const actors: string[] = []
       for (const e of run) {
         const who = opts.actorText?.(e.actor) ?? e.actor.name
-        if (!actors.includes(who)) actors.push(who)
+        if (who && !actors.includes(who)) actors.push(who)
       }
       rows.push({ type: 'collapsed', key, items: run, actors })
     } else {

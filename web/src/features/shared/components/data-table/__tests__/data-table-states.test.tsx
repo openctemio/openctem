@@ -69,6 +69,38 @@ describe('DataTable beforeRows', () => {
   })
 })
 
+describe('DataTable figures', () => {
+  it('stand under the search row and before the notices and rows, after the list on a phone', () => {
+    const { container } = render(
+      <DataTable
+        columns={columns}
+        data={[{ name: 'a row' }]}
+        toolbarStart={<input aria-label="my search" />}
+        figures={<section aria-label="figures">three figures</section>}
+        beforeRows={<section aria-label="notice">a notice</section>}
+      />
+    )
+    const following = Node.DOCUMENT_POSITION_FOLLOWING
+    const search = screen.getByLabelText('my search')
+    const figures = screen.getByLabelText('figures')
+    const notice = screen.getByLabelText('notice')
+    expect(search.compareDocumentPosition(figures) & following).toBeTruthy()
+    expect(figures.compareDocumentPosition(notice) & following).toBeTruthy()
+    expect(container.querySelector('[data-slot="table-figures"]')).toHaveClass(
+      'max-md:order-last',
+      'empty:hidden'
+    )
+  })
+
+  it('stay while the rows are on their way and when they fail', () => {
+    const strip = <section aria-label="figures">three figures</section>
+    const { rerender } = render(<DataTable columns={columns} data={[]} isLoading figures={strip} />)
+    expect(screen.getByLabelText('figures')).toBeInTheDocument()
+    rerender(<DataTable columns={columns} data={[]} error={new Error('x')} figures={strip} />)
+    expect(screen.getByLabelText('figures')).toBeInTheDocument()
+  })
+})
+
 describe('DataTable error prop', () => {
   it('error with no rows shows the shared error state, Retry calls onRetry, the toolbar stays', async () => {
     const onRetry = vi.fn()
