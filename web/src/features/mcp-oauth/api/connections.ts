@@ -128,6 +128,15 @@ export function useMcpPolicy(enabled: boolean) {
   )
 }
 
+/** Whether AI applications can connect at all: on or off, readable by every member. */
+export function useMcpStatus(enabled: boolean) {
+  const { currentTenant } = useTenant()
+  return useSWR<{ enabled: boolean }>(
+    currentTenant && enabled ? '/api/v1/mcp-access/status' : null,
+    (url: string) => get<{ enabled: boolean }>(url)
+  )
+}
+
 export async function updateMcpPolicy(p: McpPolicyUpdate): Promise<McpPolicy> {
   const saved = await put<McpPolicy>(MCP_POLICY_URL, p)
   await globalMutate(MCP_POLICY_URL, saved, { revalidate: false })

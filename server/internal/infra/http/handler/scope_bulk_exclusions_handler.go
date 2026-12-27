@@ -67,11 +67,15 @@ type BulkCreateScopeExclusionsResponse struct {
 	Created  int                        `json:"created"`
 	Existing int                        `json:"existing"`
 	Refused  int                        `json:"refused"`
+	// Approval: who can approve the added exclusions that wait. Unset when
+	// none waits. An exclusion that waits is not in effect: scans may still
+	// reach what it names.
+	Approval *ExclusionApprovalResponse `json:"approval,omitempty"`
 }
 
 // BulkCreateExclusions handles POST /api/v1/scope/exclusions/bulk
 // @Summary      Mark many assets out of scope
-// @Description  Add up to 200 scope exclusions in one request (exact names, a parent-domain wildcard, an address range). Each item is added as POST /scope/exclusions would add it: pattern validation, duplicates, the Strict approval rule and the signer ledger apply per item, and each added exclusion is audited. An exclusion only narrows what may be scanned; undo with POST /scope/exclusions/bulk/delete (re-authentication required). Every item gets a result: created (with the exclusion's status), exists or refused (a code and a message).
+// @Description  Add up to 200 scope exclusions in one request (exact names, a parent-domain wildcard, an address range). Each item is added as POST /scope/exclusions would add it: pattern validation, duplicates, the Strict approval rule and the signer ledger apply per item, and each added exclusion is audited. An exclusion only narrows what may be scanned; undo with POST /scope/exclusions/bulk/delete (re-authentication required). Every item gets a result: created or exists (with the exclusion's status: only active is in effect, a pending one waits for approval and scans may still reach what it names), or refused (a code and a message). approval says who can approve the added ones that wait.
 // @Tags         Scope
 // @Accept       json
 // @Produce      json
@@ -79,6 +83,7 @@ type BulkCreateScopeExclusionsResponse struct {
 // @Success      200   {object}  BulkCreateScopeExclusionsResponse
 // @Failure      400   {object}  apierror.Error
 // @Failure      403   {object}  apierror.Error
+// @Failure      503   {object}  apierror.Error  "SCOPE_EXCLUSION_MATCH_TIMEOUT: counting the matching assets ran out of time; nothing was saved"
 // @Security     BearerAuth
 // @Router       /scope/exclusions/bulk [post]
 func (h *ScopeHandler) BulkCreateExclusions(w http.ResponseWriter, r *http.Request) {
@@ -102,7 +107,9 @@ func (h *ScopeHandler) BulkCreateExclusions(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	out := BulkCreateScopeExclusionsResponse{Results: make([]BulkScopeExclusionResult, 0, len(outcomes))}
+	r = r.WithContext(scope.WithRequestPeople(r.Context()))
 	waits := h.bulkExclusionsWait(r, outcomes)
+	out.Approval = h.exclusionApproval(r, addedExclusions(outcomes))
 	for _, o := range outcomes {
 		res := BulkScopeExclusionResult{ExclusionType: o.Item.ExclusionType, Pattern: o.Item.Pattern}
 		switch {
@@ -135,12 +142,7 @@ func (h *ScopeHandler) BulkCreateExclusions(w http.ResponseWriter, r *http.Reque
 // bulkExclusionsWait answers, by id, which added exclusions wait for somebody
 // with access to all assets.
 func (h *ScopeHandler) bulkExclusionsWait(r *http.Request, outcomes []scope.BulkExclusionOutcome) map[string]scope.ExclusionWait {
-	added := make([]*scopedom.Exclusion, 0, len(outcomes))
-	for _, o := range outcomes {
-		if o.Err == nil {
-			added = append(added, o.Exclusion)
-		}
-	}
+	added := addedExclusions(outcomes)
 	waits, err := h.service.ExclusionsNeedFullAccess(r.Context(), middleware.MustGetTenantID(r.Context()), added)
 	if err != nil {
 		h.logger.Warn("scope exclusion approval", "error", logger.SanitizeError(err))
@@ -151,6 +153,16 @@ func (h *ScopeHandler) bulkExclusionsWait(r *http.Request, outcomes []scope.Bulk
 		out[e.ID().String()] = waits[i]
 	}
 	return out
+}
+
+func addedExclusions(outcomes []scope.BulkExclusionOutcome) []*scopedom.Exclusion {
+	added := make([]*scopedom.Exclusion, 0, len(outcomes))
+	for _, o := range outcomes {
+		if o.Err == nil {
+			added = append(added, o.Exclusion)
+		}
+	}
+	return added
 }
 
 // PreviewScopeExclusionsRequest is the exclusions to preview.
@@ -228,6 +240,7 @@ type PreviewScopeExclusionsResponse struct {
 // @Param        body  body      PreviewScopeExclusionsRequest  true  "The exclusions"
 // @Success      200   {object}  PreviewScopeExclusionsResponse
 // @Failure      400   {object}  apierror.Error
+// @Failure      503   {object}  apierror.Error  "SCOPE_EXCLUSION_COUNT_TIMEOUT: counting the matching assets ran out of time"
 // @Security     BearerAuth
 // @Router       /scope/exclusions/bulk/preview [post]
 func (h *ScopeHandler) PreviewBulkExclusions(w http.ResponseWriter, r *http.Request) {

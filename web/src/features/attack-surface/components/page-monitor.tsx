@@ -52,7 +52,10 @@ import {
   FilterSelect,
   RelativeTime,
   SeverityBadge,
+  PageStack,
 } from '@/features/shared'
+import { PageLead } from '@/features/shared/components/page-lead'
+import { ListCount } from '@/features/shared/components/list-title-row'
 import { StatusChip } from '@/features/shared/components/status-chip'
 import { FormDialog, FormField, FormStack } from '@/features/shared/components/forms'
 import { useUrlFilter } from '@/hooks/use-url-param'
@@ -152,15 +155,38 @@ function RowsSkeleton() {
   )
 }
 
+/** The filters of the change list, from the address. */
+function useChangeFilters() {
+  const [sevParam, setSevParam] = useUrlFilter('severity', '')
+  const [mutedParam, setMutedParam] = useUrlFilter('muted', '')
+  const minSeverity: PageChangeSeverity | '' = SEVERITIES.includes(sevParam as PageChangeSeverity)
+    ? (sevParam as PageChangeSeverity)
+    : ''
+  return { minSeverity, muted: mutedParam === 'true', setSevParam, setMutedParam }
+}
+
+/** The page's lead: the changes the list shows (its own read). */
+function PageChangesLead() {
+  const { t } = useTranslation()
+  const { minSeverity, muted } = useChangeFilters()
+  const { total, error, isLoading } = usePageChanges({ minSeverity, muted })
+  return (
+    <PageLead
+      title={t('pageMonitor.tab', 'Page changes')}
+      count={<ListCount failed={!!error && 'said-below'} total={total} loading={isLoading} />}
+      state={t('attackSurface.lead.newestFirst', 'newest first')}
+      help={t(
+        'pageMonitor.pageDescription',
+        'The scripts and content of your web pages, and what changed on them.'
+      )}
+    />
+  )
+}
+
 function ChangesSection({ onOpen }: { onOpen: (id: string) => void }) {
   const { t } = useTranslation()
   const parts = useSummaryParts()
-  const [sevParam, setSevParam] = useUrlFilter('severity', '')
-  const [mutedParam, setMutedParam] = useUrlFilter('muted', '')
-  const minSeverity = SEVERITIES.includes(sevParam as PageChangeSeverity)
-    ? (sevParam as PageChangeSeverity)
-    : ''
-  const muted = mutedParam === 'true'
+  const { minSeverity, muted, setSevParam, setMutedParam } = useChangeFilters()
   const { changes, total, error, isLoading, mutate, hasMore, loadingMore, loadMore } =
     usePageChanges({ minSeverity, muted })
   const sevLabel = (s: PageChangeSeverity) => {
@@ -179,7 +205,7 @@ function ChangesSection({ onOpen }: { onOpen: (id: string) => void }) {
         <CardDescription>
           {t(
             'pageMonitor.changes.description',
-            'Newest first. A script from a new third-party host is also raised as an exposure.'
+            'A script from a new third-party host is also raised as an exposure.'
           )}
         </CardDescription>
       </CardHeader>
@@ -738,7 +764,8 @@ export function PageMonitor() {
   }
 
   return (
-    <div className="space-y-6">
+    <PageStack>
+      <PageChangesLead />
       {waiting && (
         <p
           role="status"
@@ -840,6 +867,6 @@ export function PageMonitor() {
         destructive
         handleConfirm={() => void remove()}
       />
-    </div>
+    </PageStack>
   )
 }

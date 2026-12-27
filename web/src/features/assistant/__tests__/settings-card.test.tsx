@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { SWRConfig } from 'swr'
+import { SWRConfig, useSWRConfig } from 'swr'
 
 const get = vi.fn()
 const put = vi.fn()
@@ -28,6 +28,7 @@ async function show(props: { canEdit?: boolean; ownProvider?: boolean } = {}) {
   put.mockImplementation(async (_url: string, body: unknown) => body)
   render(
     <SWRConfig value={{ provider: () => new Map() }}>
+      <Reader />
       <AssistantSettingsCard
         canEdit={props.canEdit ?? true}
         ownProvider={props.ownProvider ?? false}
@@ -36,6 +37,17 @@ async function show(props: { canEdit?: boolean; ownProvider?: boolean } = {}) {
   )
   return screen.findByRole('switch', { name: 'Members can ask' })
 }
+
+/** Reads the settings again, as the page does when it gets the focus back. */
+function Reader() {
+  const { mutate } = useSWRConfig()
+  return (
+    <button onClick={() => void mutate('/api/v1/organization/settings/ai/assistant')}>
+      Read again
+    </button>
+  )
+}
+const readAgain = () => fireEvent.click(screen.getByRole('button', { name: 'Read again' }))
 
 const save = () => screen.queryByRole('button', { name: /save/i })
 
@@ -75,6 +87,39 @@ describe('AssistantSettingsCard', () => {
     expect(screen.getByRole('alert').textContent).toContain('days from 1 to 365')
     fireEvent.click(save()!)
     expect(put).not.toHaveBeenCalled()
+  })
+
+  it('keeps a typed limit when another administrator saved, and follows the rest', async () => {
+    const toggle = await show()
+    const hourly = screen.getByLabelText('Questions an hour')
+    fireEvent.change(hourly, { target: { value: '10' } })
+    get.mockResolvedValue({ ...STORED, enabled: true, hourly_limit: 50, daily_limit: 90 })
+    readAgain()
+    await waitFor(() => expect(screen.getByLabelText('Questions a day')).toHaveValue(90))
+    expect(hourly).toHaveValue(10)
+    expect(toggle).toHaveAttribute('aria-checked', 'true')
+    // What the other one turned on or off is not turned back by this save.
+    fireEvent.click(save()!)
+    await waitFor(() =>
+      expect(put).toHaveBeenCalledWith(expect.any(String), {
+        ...STORED,
+        enabled: true,
+        hourly_limit: 10,
+        daily_limit: 90,
+      })
+    )
+    await waitFor(() => expect(save()).toBeNull())
+  })
+
+  it('follows the server while nothing is typed, also after a value was typed back', async () => {
+    await show()
+    const hourly = screen.getByLabelText('Questions an hour')
+    fireEvent.change(hourly, { target: { value: '10' } })
+    fireEvent.change(hourly, { target: { value: '30' } })
+    get.mockResolvedValue({ ...STORED, hourly_limit: 50 })
+    readAgain()
+    await waitFor(() => expect(hourly).toHaveValue(50))
+    expect(save()).toBeNull()
   })
 
   it('is read only without the right to change it', async () => {

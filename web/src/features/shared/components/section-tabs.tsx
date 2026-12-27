@@ -44,7 +44,9 @@ interface SectionTabsProps {
   label?: string
   /**
    * A count shown after a tab's label, keyed by the tab's href (Assets >
-   * Suggestions shows the pending suggestions). Zero and absent show nothing.
+   * Suggestions shows the pending suggestions). A tab with a key here keeps
+   * the count's place on every page: "…" while the value is `undefined`, "0"
+   * for none, so the tabs after it never move. A tab without a key has none.
    */
   counts?: Readonly<Record<string, number | undefined>>
   /**
@@ -87,6 +89,29 @@ export function iconsFit(
   return total <= available
 }
 
+/** Where each strip was left, by its tabs. Lives as long as the browser tab. */
+const stripScroll = new Map<string, number>()
+
+/**
+ * Each route draws its own copy of the strip, which would start again at its
+ * first tab: the row a person swiped jumped back on every switch. The new
+ * copy starts where the last one was, before anything is painted.
+ */
+function useKeptScroll(ref: React.RefObject<HTMLElement | null>, key: string, icons: boolean) {
+  React.useLayoutEffect(() => {
+    const nav = ref.current
+    if (!nav) return
+    const kept = stripScroll.get(key)
+    if (kept !== undefined) nav.scrollLeft = kept
+    const keep = () => {
+      if (nav.clientWidth > 0) stripScroll.set(key, nav.scrollLeft)
+    }
+    nav.addEventListener('scroll', keep, { passive: true })
+    return () => nav.removeEventListener('scroll', keep)
+    // The icons change the strip's width, so the place is set again with them.
+  }, [ref, key, icons])
+}
+
 /**
  * Tabs whose items are routes (e.g. Remediation → Tasks | Solution families,
  * Account → Profile | Security | …). One underline strip, the page's only tab
@@ -127,9 +152,10 @@ export function SectionTabs({
   // no flash on wide screens).
   const [icons, setIcons] = React.useState(iconsAllowed)
 
+  const tabKey = JSON.stringify(tabs.map((tab) => tab.href))
+  useKeptScroll(navRef, tabKey, icons)
   useTabStripScroll(navRef)
 
-  const tabKey = JSON.stringify(tabs.map((tab) => tab.href))
   const countKey = counts ? JSON.stringify(counts) : ''
   React.useLayoutEffect(() => {
     const nav = navRef.current
@@ -147,19 +173,26 @@ export function SectionTabs({
     measure()
     const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : undefined
     ro?.observe(nav)
+    // The labels too: they change width when the web font arrives, and a page
+    // measured before it kept icons that its siblings do not have room for.
+    // Each label, not their row: the row is 0px wide whatever it holds.
+    probe.querySelectorAll('[data-measure=tab]').forEach((el) => ro?.observe(el))
     return () => ro?.disconnect()
     // tabKey/countKey stand for tabs/counts (new arrays on every render).
   }, [tabKey, countKey, iconsAllowed, t])
 
   const text = (tab: SectionTab) => (tab.labelKey ? t(tab.labelKey, tab.label) : tab.label)
   const count = (tab: SectionTab) => {
-    if (!counts?.[tab.href]) return null
+    if (!counts || !(tab.href in counts)) return null
+    const value = counts[tab.href]
+    // Two digits wide whatever it holds: a count that arrives moves nothing.
+    if (value === undefined) return <TabsCount value="…" className="min-w-7" />
     const unit = countUnits?.[tab.href]
     // The unit is read by assistive technology and shown on hover, so the
     // bare number is never the only explanation of what it counts.
     return (
-      <span className="contents" title={unit ? `${counts[tab.href]} ${unit}` : undefined}>
-        <TabsCount value={counts[tab.href]} />
+      <span className="contents" title={unit ? `${value} ${unit}` : undefined}>
+        <TabsCount value={value} className="min-w-7" />
         {unit && <span className="sr-only"> {unit}</span>}
       </span>
     )

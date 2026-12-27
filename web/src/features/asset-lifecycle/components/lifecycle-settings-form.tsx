@@ -10,6 +10,7 @@ import { Badge } from '@/components/ui/badge'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import {
   SettingsBlock,
+  SettingsField,
   SettingsFieldGrid,
   SettingsSection,
   SettingsSwitchRow,
@@ -286,68 +287,68 @@ export function LifecycleSettingsForm({
 
         <SettingsBlock>
           <SettingsFieldGrid>
-            <div className="space-y-2">
-              <Label htmlFor="stale-threshold">
-                {t('settings.assetLifecycle.staleThreshold', 'Stale threshold (days)')}
-              </Label>
-              <Input
-                id="stale-threshold"
-                type="number"
-                min={MIN_THRESHOLD_DAYS}
-                max={MAX_THRESHOLD_DAYS}
-                value={form.stale_threshold_days}
-                onChange={(e) => setForm((s) => ({ ...s, stale_threshold_days: e.target.value }))}
-              />
-              <p className="text-xs text-muted-foreground">
-                {t(
-                  'settings.assetLifecycle.staleThresholdHint',
-                  'Assets not seen for this many days are flagged stale.'
-                )}
-              </p>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="grace-period">
-                {t('settings.assetLifecycle.graceDays', 'Discovery grace (days)')}
-              </Label>
-              <Input
-                id="grace-period"
-                type="number"
-                min={MIN_GRACE_DAYS}
-                max={MAX_GRACE_DAYS}
-                value={form.grace_period_days}
-                onChange={(e) => setForm((s) => ({ ...s, grace_period_days: e.target.value }))}
-              />
-              <p className="text-xs text-muted-foreground">
-                {t(
-                  'settings.assetLifecycle.graceHint',
-                  'Newly discovered assets are immune for this many days.'
-                )}
-              </p>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="reactivated-days">
-                {t(
-                  'settings.assetLifecycle.reactivatedDays',
-                  'Keep a reactivated asset active (days)'
-                )}
-              </Label>
-              <Input
-                id="reactivated-days"
-                type="number"
-                min={MIN_THRESHOLD_DAYS}
-                max={MAX_THRESHOLD_DAYS}
-                value={form.manual_reactivation_grace_days}
-                onChange={(e) =>
-                  setForm((s) => ({ ...s, manual_reactivation_grace_days: e.target.value }))
-                }
-              />
-              <p className="text-xs text-muted-foreground">
-                {t(
-                  'settings.assetLifecycle.reactivatedHint',
-                  'An asset a person sets active is not marked stale for this many days.'
-                )}
-              </p>
-            </div>
+            <SettingsField
+              id="stale-threshold"
+              label={t('settings.assetLifecycle.staleThreshold', 'Stale threshold (days)')}
+              hint={t(
+                'settings.assetLifecycle.staleThresholdHint',
+                'Assets not seen for this many days are flagged stale.'
+              )}
+            >
+              {(control) => (
+                <Input
+                  {...control}
+                  type="number"
+                  min={MIN_THRESHOLD_DAYS}
+                  max={MAX_THRESHOLD_DAYS}
+                  value={form.stale_threshold_days}
+                  onChange={(e) => setForm((s) => ({ ...s, stale_threshold_days: e.target.value }))}
+                />
+              )}
+            </SettingsField>
+            <SettingsField
+              id="grace-period"
+              label={t('settings.assetLifecycle.graceDays', 'Discovery grace (days)')}
+              hint={t(
+                'settings.assetLifecycle.graceHint',
+                'Newly discovered assets are immune for this many days.'
+              )}
+            >
+              {(control) => (
+                <Input
+                  {...control}
+                  type="number"
+                  min={MIN_GRACE_DAYS}
+                  max={MAX_GRACE_DAYS}
+                  value={form.grace_period_days}
+                  onChange={(e) => setForm((s) => ({ ...s, grace_period_days: e.target.value }))}
+                />
+              )}
+            </SettingsField>
+            <SettingsField
+              id="reactivated-days"
+              label={t(
+                'settings.assetLifecycle.reactivatedDays',
+                'Keep a reactivated asset active (days)'
+              )}
+              hint={t(
+                'settings.assetLifecycle.reactivatedHint',
+                'An asset a person sets active is not marked stale for this many days.'
+              )}
+            >
+              {(control) => (
+                <Input
+                  {...control}
+                  type="number"
+                  min={MIN_THRESHOLD_DAYS}
+                  max={MAX_THRESHOLD_DAYS}
+                  value={form.manual_reactivation_grace_days}
+                  onChange={(e) =>
+                    setForm((s) => ({ ...s, manual_reactivation_grace_days: e.target.value }))
+                  }
+                />
+              )}
+            </SettingsField>
           </SettingsFieldGrid>
         </SettingsBlock>
 
@@ -397,31 +398,33 @@ export function LifecycleSettingsForm({
       <SettingsSection
         framed
         id="liveness-settings"
+        testId="liveness-settings"
         title={t('settings.assetLifecycle.liveness.title', 'Assets that are gone')}
       >
-        <div data-testid="liveness-settings">
-          <SettingsSwitchRow
-            id="close-findings-when-gone"
-            label={t(
-              'settings.assetLifecycle.liveness.close',
-              'Close findings of assets that are gone'
-            )}
-            hint={t(
-              'settings.assetLifecycle.liveness.closeHint',
-              'A name that has had no address long enough is gone. Its open findings close as obsolete asset, never as fixed, and reopen with their SLA deadline if it comes back. Unreachable assets keep their findings open. Run the dry run first.'
-            )}
-            checked={form.close_findings_when_gone}
-            onCheckedChange={(c) => setForm((s) => ({ ...s, close_findings_when_gone: c }))}
-          />
-          <SettingsBlock>
-            <SettingsFieldGrid>
-              {LIVENESS_FIELDS.map((f) => (
-                <div key={f} className="space-y-2">
-                  <Label htmlFor={`liveness-${f}`}>
-                    {t(`settings.assetLifecycle.liveness.${f}`, f)}
-                  </Label>
+        <SettingsSwitchRow
+          id="close-findings-when-gone"
+          label={t(
+            'settings.assetLifecycle.liveness.close',
+            'Close findings of assets that are gone'
+          )}
+          hint={t(
+            'settings.assetLifecycle.liveness.closeHint',
+            'A name that has had no address long enough is gone. Its open findings close as obsolete asset, never as fixed, and reopen with their SLA deadline if it comes back. Unreachable assets keep their findings open. Run the dry run first.'
+          )}
+          checked={form.close_findings_when_gone}
+          onCheckedChange={(c) => setForm((s) => ({ ...s, close_findings_when_gone: c }))}
+        />
+        <SettingsBlock>
+          <SettingsFieldGrid>
+            {LIVENESS_FIELDS.map((f) => (
+              <SettingsField
+                key={f}
+                id={`liveness-${f}`}
+                label={t(`settings.assetLifecycle.liveness.${f}`, f)}
+              >
+                {(control) => (
                   <Input
-                    id={`liveness-${f}`}
+                    {...control}
                     type="number"
                     min={LIVENESS_BOUNDS[f][0]}
                     max={LIVENESS_BOUNDS[f][1]}
@@ -430,11 +433,11 @@ export function LifecycleSettingsForm({
                       setForm((s) => ({ ...s, liveness: { ...s.liveness, [f]: e.target.value } }))
                     }
                   />
-                </div>
-              ))}
-            </SettingsFieldGrid>
-          </SettingsBlock>
-        </div>
+                )}
+              </SettingsField>
+            ))}
+          </SettingsFieldGrid>
+        </SettingsBlock>
         <SettingsSwitchRow
           id="pause-on-integration-failure"
           label={t('settings.assetLifecycle.pauseSilent', 'Pause lifecycle when ingest is silent')}

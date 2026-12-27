@@ -139,6 +139,7 @@ text-muted-foreground`), 16 px above, 8 px below; folds away on the rail.
 | Mono (ids, code)                  | `text-code`        | 12/20     | 400    | 12/20        |
 | Cells, rows, sidebar, breadcrumbs | `text-dense`       | 13/20     | 400    | 13/20        |
 | Body, forms, buttons              | `text-body`        | 14/20     | 400    | 14/20        |
+| Sentences and long text to read   | `text-read`        | 16/24     | 400    | 16/24        |
 | Card title                        | `text-card-title`  | 14/20     | 600    | 14/20        |
 | Section title                     | `text-section`     | 16/24     | 600    | 16/24        |
 | Dialog title                      | `text-dialog`      | 20/28     | 600    | 20/28        |
@@ -163,14 +164,15 @@ text-muted-foreground`), 16 px above, 8 px below; folds away on the rail.
 
 ### Page widths
 
-| Context                                                                       | Token               | px   |
-| ----------------------------------------------------------------------------- | ------------------- | ---- |
-| Form page: the column (settings, the account pages, one record's form)        | `--page-form`       | 1024 |
-| Form page on a wide main area: the section headings' column beside the rows   | `--page-form-aside` | 288  |
-| Wide page (an editor or a wizard with its own side column); a form page, wide | `--page-wide`       | 1344 |
-| Main area from which a form page is wide (a 1920 px screen with the sidebar)  | `--page-wide-from`  | 1408 |
-| Reading page (legal text, `StaticArticle`)                                    | `--page-prose`      | 720  |
-| Reading measure: where a paragraph or a hint wraps, whatever its text size    | `--measure`         | 640  |
+| Context                                                                      | Token               | px   |
+| ---------------------------------------------------------------------------- | ------------------- | ---- |
+| Form page: the section headings' column beside the rows (at least)           | `--page-form-aside` | 288  |
+| Form page: the rows beside the heading (at most)                             | `--page-form-rows`  | 1536 |
+| Main area from which the heading stands beside its rows (a 1366 px window)   | `--page-wide-from`  | 1088 |
+| Reading page (legal text, `StaticArticle`)                                   | `--page-prose`      | 720  |
+| Reading measure: where a paragraph or a hint wraps, whatever its text size   | `--measure`         | 640  |
+| A notice's sentence, and the longest line of text anywhere                   | `--line-max`        | 960  |
+| A value that is short on purpose (`w-field-short`: a port, a number of days) | `--field-short`     | 160  |
 
 One page frame for both apps (design note: `docs/ui/page-widths.md`). Every
 page uses the main area between the page gutters at every width: the page
@@ -187,10 +189,33 @@ frame. The rules are in `src/app/globals.css` ("Page widths"); no page sets a
 - **`form`**: settings pages (`SettingsPage` declares it) and the account
   pages. From a main area of `--page-wide-from` every settings section stands
   its heading (title, description, actions) in the `--page-form-aside` column
-  beside its rows; below that the heading is above its rows. A section's
-  hairline, a table and a card run to the frame's end. On a very wide row
-  (80rem and more) a `SettingsRow` keeps its text column at 52rem with the
-  control right after it, so a switch stays near its label.
+  beside its rows; below that the heading is above its rows. The rows fill
+  the rest up to `--page-form-rows`; on a wider screen the heading's column
+  takes what is left, so the page keeps both edges. A section whose rows are a
+  table (`SettingsSection rows="table"`) keeps its heading above at every
+  width: the table needs the whole of it.
+- **The container owns the edges.** In one section, card, dialog or form every
+  full-size field starts and ends where the container starts and ends. A field
+  has no cap: never a `max-w-*` on a field or on the box around it.
+  - Fields that fit side by side take equal halves (`SettingsFieldGrid`,
+    `FormRow`); a field alone on its line takes the line. No row of fields ends
+    in an empty column.
+  - A select under its label is as wide as its column, like the inputs beside
+    it. In a toolbar or beside its label it is as wide as its value.
+  - A value that is short on purpose says so on its control:
+    `w-field-short`.
+  - No field alone on its line is longer than 60rem, and none of a pair
+    longer than 70rem (a 2560 px window). `SettingsField` and `FormField` see to it:
+    alone on a row of 60rem or more, the label and the help take the first half
+    and the control the second. A form that lays out its own fields pairs them
+    (`@[60rem]:grid-cols-2`).
+  - The field or select of a `wide` settings row takes the second half.
+  - The help under a field is as wide as the field.
+  - Read-only label and value rows use `PropertyRows`: two columns of rows in
+    each group once it is 42rem wide. The groups stay one below the other;
+    pairing them too would halve the room of every value.
+  - `e2e/specs/75h-field-edges.spec.ts` checks the form pages and dialogs at
+    1440, 1920 and 2560 px; add a new form page to its list.
 - **`wide`** and **`prose`**: kept for callers; they do not change the frame.
   An editor's sticky action bar follows the editor's own grid.
 - **One reading measure.** A paragraph, a hint, a description and muted help
@@ -357,8 +382,10 @@ Every page, top to bottom:
 
 1. **`<Main>`** — never a hand-rolled wrapper, never `overflow-*` overrides.
 2. **`<PageStack>`** holds every block of the page and owns every gap
-   between them: 16px from the page header to its tabs, 24px between any two
-   other blocks (header, tabs, banner, metric strip, list, card). Blocks carry
+   between them: 16px from the page header to its tabs, 16px from the tabs to
+   the lead row (8px from the header when there are no tabs), 16px from the lead
+   row to what follows it, 24px between any two other blocks (header, tabs,
+   banner, list, card). Blocks carry
    no vertical margin (`mt-*`, `mb-*`, `space-y-*` between blocks); the stack
    zeroes any that remain. A block that renders `null` takes no gap; never wrap
    an optional block in an empty `<div>`. A tab panel or a component that
@@ -367,8 +394,8 @@ Every page, top to bottom:
    `PageHeader` without a `PageStack`.
 3. **`<PageHeader title description>`** — the only `<h1>` on the page.
    - Title: short noun ("Findings", "Scan profiles"), sentence case.
-   - Description: one sentence saying what the page is for. It is a row of
-     its own under the title row (the title and the actions share the row
+   - Description: only on a page that has no lead row (point 5): one sentence
+     saying what the page is for. It is a row of its own under the title row (the title and the actions share the row
      above it), at every width: on a phone it runs the full width instead of
      a narrow column beside the header's button. On a phone the title gives
      way to the actions down to its longest word (it wraps beside a button
@@ -395,9 +422,12 @@ Every page, top to bottom:
      `src/config/section-tabs.ts` and passed as the sidebar item's `sections`
      (the sidebar shows ONE row for the section; the command palette lists
      each tab; never a third sidebar level).
-     Each tab is its own page with its own description; over route tabs the
-     header's description holds two lines from sm (`PageStack`), so the strip
-     stays in place when switching tabs.
+     Each tab is its own page with its own lead row, under the strip. A
+     count on a tab keeps its place on every page of the section: "…" while it
+     loads, "0" for none (`counts` holds a key for the tab), and every page
+     reads it. The strip keeps its sideways place from one page to the next.
+     Pages that still have a description over route tabs hold two lines for it
+     from sm (`PageStack`), so the strip stays in place.
    - **In-page tabs** (`<Tabs>`, underline style only, active tab in the URL)
      on detail pages, drawers and dialogs, or on a page without section tabs.
    - **Never a second tab row**, and never a segmented control under the tabs.
@@ -427,9 +457,54 @@ Every page, top to bottom:
      re-snapping the strip). A tab that grows (its
      count arrives) does not push the active tab out of view either. The user's
      own swipe is left where it is.
-5. **Sidebar**: the main sidebar collapses and its width can be resized
+5. **`<PageLead>`**: the first row under the title and the tabs, on every page
+   of a section. See "Pages hold still" below.
+6. **Sidebar**: the main sidebar collapses and its width can be resized
    (persisted per user, between 13rem and 20rem). Its links are the same in
    every organization. Settings and the admin console keep their own rail.
+
+### Pages hold still
+
+What sibling pages share comes first and keeps its exact place when a person
+switches between them; what differs starts below. Siblings are the tabs of one
+section and the views of one view switch.
+
+| Row        | Holds                                                     | Height (phone) | Gap above                     |
+| ---------- | --------------------------------------------------------- | -------------- | ----------------------------- |
+| Title      | the h1 and the section's main button                      | 32 (36)        | 24                            |
+| Tabs       | the section's tabs, with their counts                     | 40 (40)        | 16                            |
+| Lead       | `PageLead`: this page in one line, its actions at the end | 32 (36)        | 16 under tabs, 8 without tabs |
+| Search row | search, filters, Display                                  | 32 (36)        | 16                            |
+| Content    | figures, notices, rows                                    |                | 16                            |
+
+So the search row starts 176px under the top bar on a page with tabs and 112px on
+one without (184px and 120px on a phone).
+
+- **The lead** is a list's name and its one count, then one short fact ("12
+  without an owner"), or one sentence on a page without a list. A longer
+  explanation goes behind its info button (`help`). The list's actions end the
+  row, a view switch last. Every page of a section has it, or none does.
+- **It never says more than we know.** The figures come from the page's own read,
+  so they are the reader's data scope. Loading: the name at once and a grey bar
+  for the number. Nothing found: "Nothing needs attention", or the name and 0.
+  A failed read: the name without a number, and the message in place of the
+  rows. No true fact: the name alone, never a filler sentence.
+- **View only** takes the sentence's place (`viewOnly`), and late news does too
+  (`status`): no row is added.
+- **On a phone** the fact after a list's name moves behind the info button; a
+  sentence without a name stays. Text the reader enlarged wraps, it is never cut.
+- **Nothing stands between the title and the tabs**: no description, no notice, no
+  "From" link (`FromLink` is drawn in the app bar).
+- **Headline figures go under the search row** (`DataTable` `figures`), because some
+  pages of a section have them and others do not. Notices about the list go there
+  too (`beforeRows`).
+- **The main button belongs to the section**: a view of the same list keeps it.
+
+Checked by `e2e/specs/sibling-holds-still.spec.ts`: 0px between siblings from the
+first frame to the last answer, at 1440, 1024 and 390px, in both languages, with
+answers there, late, empty and failed, and when a notice comes late.
+`e2e/specs/news-holds-still.spec.ts` checks the same rows when the open page reads
+its answers again and finds a new record and larger numbers.
 
 **Static reading pages** (legal documents, Open-source licenses) use the
 frame in `src/components/static-page`. A page outside the app shell is one
@@ -449,7 +524,7 @@ tab icons, strip rules, chips, empty pagination, name column width).
 
 ### Graph pages
 
-Attack paths, Exposure chains and Exploration use `src/components/graph-page`:
+The paths to one asset (`/attack-paths?target=`) and Exploration use `src/components/graph-page`:
 
 - **Order**: the title row (`PageHeader`, with the Graph | List view switch and the page's primary action), one
   `GraphToolbar` (filters at the start; `GraphLegend`, `GraphNote` and other canvas actions at the end), then the
@@ -583,7 +658,10 @@ reference.
   label wraps to a second line; never a sideways scroll. A strip with a label
   of more than 22 characters (a Vietnamese one, often) never uses thirds, and
   its labels wrap on two lines at every width instead of being cut.
-- **List first on a phone**: every strip above a list takes `listFirst` (one
+- **Under the search row**: on a page of a section the strip is the table's
+  `figures` ("Pages hold still"), so the search row stands at one height whether
+  a page has figures or not.
+- **List first on a phone**: every strip of a list takes `listFirst` (one
   place on every list page, siblings never differ), so on a
   phone it follows the list (CSS order, nothing moves after hydration) and the
   first row starts within the top 45% of a 390x844 screen. A list page's
@@ -606,8 +684,8 @@ reference.
 - No cross-customer or industry benchmarks: a self-hosted platform has no
   honest population to compare with. Compare with the tenant's own trend or
   target.
-- Graph analytics (attack paths, exposure chains) lead with a ranked list of
-  choke points (paths × critical assets); the graph is one click away.
+- Graph analytics (attack paths) lead with a ranked list of the assets at risk;
+  the graph of one asset is one click away.
 - Colour a number only when it is a problem **and** greater than zero
   (`tone="danger"` / `text-destructive`). A zero is never coloured.
 
@@ -819,8 +897,8 @@ reference.
   draws no toolbar and offers Display at the start of its pager (nowhere when
   the list fits one page or is empty). In a toolbar with other controls it
   stays, so the toolbar holds still whatever the rows.
-- **The list's name and count are never a row of their own**: `ListTitleRow`
-  carries the list's actions; a list without any passes the name and count as
+- **The list's name and count** stand in the page's lead row (`PageLead`, "Pages hold still") on a page of a
+  section. Elsewhere they are never a row of their own: `ListTitleRow` carries the list's actions; a list without any passes the name and count as
   the toolbar's `title` (`DataTable` `toolbarTitle`), before the search box.
   On a phone a title row given no `start` and no actions at all (not even
   ones a page draws only on wide screens) is read to assistive technology only (the footer says "25 of 200").
@@ -859,6 +937,9 @@ reference.
     the text under the chip, never into a sliver beside it. A value longer
     than three lines ends in a clamp, its whole text the field's title
     (`data-cut-tooltip`).
+    One column may ask for a line of its own under the two fields
+    (`cardLine: true`), when its value changes how the others read: the asset
+    groups card keeps "1 not scanned yet" beside "Findings 0".
     A list whose card needs more than that passes its own `mobileRow`. Such a
     card keeps the same rule for its title: the name shares its line only
     with the checkbox, a small mark and the row menu; a state with words
@@ -1283,13 +1364,15 @@ settings page (`SettingsPage`; the frame owns the one width), the groups in
 Every settings page is built from the same parts (`@/features/shared`):
 
 - **`SettingsPage`** is the frame: `Main`, `PageStack width="form"` (see
-  "Page widths" in Sizes: one centred column, its headings beside the rows on
-  a wide main area), the `PageHeader` (the only h1; the phone bar repeats it
+  "Page widths" in Sizes: its headings beside the rows from a 1366 px window
+  on), the `PageHeader` (the only h1; the phone bar repeats it
   once it scrolls away) and one column of sections, 16px apart, for forms and
   lists alike: a page never sets its own width. It also draws the three states every page shares: `state="loading"`
   (header and skeleton rows), `state="error"` (the failure with Retry; saved
   values are never replaced by defaults) and `readOnly` (the "View only"
-  notice; the page disables its own controls). A settings page that is a list
+  notice; the page disables its own controls). `lead` is the page's lead row (one short sentence):
+  `description` then stands behind its info button and "View only" takes the sentence's place; `tabs` go
+  directly under the title. A settings page that is a list
   uses the list kit unchanged inside the same column. The header, banners and
   notices share the column: its actions end where the sections end.
 - **`SettingsSection framed`** is a section: no card and no fill, a hairline
@@ -1310,7 +1393,8 @@ Every settings page is built from the same parts (`@/features/shared`):
     describes it; at every width the switch is level with the label's first
     line, never centred on a long hint.
   - `SettingsBlock` with `SettingsFieldGrid` and `SettingsField`: fields with
-    the label above, as many columns as fit. `SettingsField` ties the label,
+    the label above, in equal halves; one alone on its line takes the line
+    ("The container owns the edges" in Sizes). `SettingsField` ties the label,
     the hint and the error to the control (`aria-describedby`,
     `aria-invalid`); an error is `role="alert"` text under the field.
 - **Fields** are the kit's at the kit's sizes (32px; 36px with 16px text
@@ -1326,6 +1410,13 @@ Every settings page is built from the same parts (`@/features/shared`):
   changes asks first. Never a save button per field. A setting that applies
   the moment it is switched does not use the bar: it says that it applies at
   once and confirms when it loosens protection.
+- **`SettingsSaveScope`** goes around the sections of a page that has more than
+  one save bar, or tabs: the sections keep their own `SettingsSaveBar` (with a
+  `label`) and the page shows one. Its tabs' panels take `keep`, so a tab keeps
+  its typed text. Save goes through the sections one at a time and stops at the
+  first that fails or is answered No; one wrong value saves nothing and is shown.
+  A section's `onSave` answers true once it is stored; a save that asks first uses
+  `useSaveQuestion`; `check` names what is missing.
 - **`DangerZone`** is the last section, with one `DangerZoneItem` row per
   action: a ghost button with a destructive icon, a destructive
   `ConfirmDialog`, `typeToConfirm` for what cannot be undone. The red is on
@@ -1427,7 +1518,9 @@ a dash at figure size.
   line height and weight): `text-cap` 12/16 and `text-cap-m` 12/16 500
   (captions, chips, table headers, counts), `text-code` 12/20 with
   `font-mono`, `text-dense` 13/20 (cells, rows, sidebar, breadcrumbs, property
-  values), `text-body` 14/20, `text-card-title` 14/20 600, `text-section` 16/24 600,
+  values), `text-body` 14/20, `text-read` 16/24 (long text a person reads: descriptions,
+  proof of concept, remediation, pentest steps, documents; comments, tables and
+  dashboards stay `text-body`), `text-card-title` 14/20 600, `text-section` 16/24 600,
   `text-dialog` 20/28 600, `text-page` 24/32 600 (20/28 below 768px),
   `text-figure` 24/32 and `text-figure-lead` 32/40 (one step down on a phone),
   `text-hero` 48/56, `text-wall` 56/64. `text-title`, `text-meta`,
@@ -1794,8 +1887,13 @@ The shared pieces are in `src/features/shared/components/forms/`.
   `components/ui/reason-needed.tsx`). `silent-disabled-submit.test.ts` keeps new buttons on this rule. An example
   value in an empty field goes through `useExamplePlaceholder` ("e.g. semgrep"), never a bare literal
   (`placeholder-hints.test.ts`).
-- **Leaving with unsaved changes.** A dialog form asks before it closes (`dirty` on `FormDialog`, or
-  `useDiscardPrompt`): Keep editing, Discard, and Keep as draft where the form keeps a draft. A page form renders
+- **Leaving with unsaved changes.** A dialog or sheet closed by Escape, a click outside or the X asks before
+  typed text is lost (`unsaved-guard`, built into `DialogContent` and `SheetContent`), and only then. Cancel is a
+  decision: it closes at once. A form that knows of changes no field shows (chips, a step out of sight, a draft)
+  passes `dirty` to `FormDialog`, or uses `useDiscardPrompt` with `guardUnsaved={false}` on the content: Keep
+  editing, Discard, and Keep as draft where the form keeps a draft. A search field in a dialog is
+  `type="search"` or `role="searchbox"`, so a search text never asks. A dialog that saves a field and stays
+  open calls `markSaved(field, sent)` (`lib/unsaved-input`) when the save succeeded. A page form renders
   `LeaveGuard`: the browser asks on reload or close, and an in-app link is held until the person chooses. A
   settings form gets the same from `SettingsSaveBar`.
 
@@ -1828,6 +1926,8 @@ selected rows) calls `useCornerBar(ref, shown)` from
 `components/ui/corner-clearance.ts`: button and window then rise above it when
 they would touch. No page sets an offset of its own. `Main` keeps room under the
 last row and the toaster stands beside the corner, both from the same module.
+The window grows out of its button and goes back into it; on a phone its sheet
+rises from the lower edge (`server/docs/specs/assistant-window-motion.md`).
 
 #### Action menus: `ActionMenu`
 
@@ -1964,17 +2064,16 @@ user taps the field. With a mouse or trackpad the field gets focus on open.
 - Wide screens: content never stretches to the window. The base layer
   (`src/app/globals.css`) caps a paragraph, muted help text (not a muted flex
   or grid row) and a card, notice, dialog or sheet description at a reading
-  measure (`--measure`, 40rem whatever the text size; see "Page widths" in Sizes), a one-line field, select or combobox (and the
-  relative box of a field with a button drawn inside it) at `--field-max`
-  (40rem) and a multi-line field at `--field-max-multiline` (60rem). Any `max-w-*` on the element wins (a banner
+  measure (`--measure`, 40rem whatever the text size; see "Page widths" in Sizes). A field has no
+  cap: its section, card or dialog owns both edges (same place). Any `max-w-*` on the element wins (a banner
   whose text pushes its button to the far end passes `max-w-none`); a
   truncated or clamped line is not capped. Tables, lists and the page frame
-  keep the full width; a form page uses the form column. The layout
+  keep the full width. The layout
   matrix fails a text line or a field wider than 960 px, or a rail 400 px
   from its content, from 1900 px up.
 - A notice (`Alert`) is as wide as its column at every width, so its edges
   line up with the page's blocks ("Page widths"). Its sentences use the box's
-  width up to `--field-max-multiline` (60rem), never one line wider than the
+  width up to `--line-max` (60rem), never one line wider than the
   960 px rule above.
 - Wide screens (1920, 2048 and 2560 px) use the width for content, not for
   margins: lists show more columns and fuller titles (column sizing by

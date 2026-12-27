@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 const state = vi.hoisted(() => ({
   isError: false,
@@ -11,6 +11,7 @@ const state = vi.hoisted(() => ({
   bulkDelete: vi.fn(),
   search: '',
   can: true,
+  neverScanned: {} as Record<string, number>,
 }))
 
 vi.mock('next/navigation', () => ({
@@ -71,6 +72,14 @@ vi.mock('@/features/asset-groups', () => ({
   useBulkAssetGroupOperations: () => ({ bulkDelete: state.bulkDelete, bulkUpdate: vi.fn() }),
 }))
 
+// Only the count of never scanned assets is asked for here.
+vi.mock('@/lib/api/client', async (orig) => ({
+  ...(await orig<typeof import('@/lib/api/client')>()),
+  get: async () => ({ counts: state.neverScanned }),
+}))
+
+import { SWRConfig } from 'swr'
+import { I18nProvider } from '@/context/i18n-provider'
 import AssetGroupsPage from '../page'
 
 beforeEach(() => {
@@ -192,5 +201,48 @@ describe('/assets/groups', () => {
     render(<AssetGroupsPage />)
     expect(document.querySelectorAll('[data-slot="add-filter"]')).toHaveLength(1)
     expect(document.getElementById('asset-group-filters')).toBeNull()
+  })
+})
+
+describe('/assets/groups at 390 px', () => {
+  const width = window.innerWidth
+  const setWidth = (value: number) =>
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value })
+  beforeEach(() => setWidth(390))
+  afterEach(() => setWidth(width))
+
+  const card = (container: HTMLElement) =>
+    container.querySelector('[data-slot="mobile-card"]') as HTMLElement
+
+  it.each([
+    ['en', 1, '1 not scanned yet'],
+    ['vi', 1, '1 chưa được quét'],
+    ['en', 2, 'Not scanned yet'],
+    ['en', 0, 'None found'],
+  ] as const)(
+    'the card says what the table says about unscanned assets (%s, %i of 2)',
+    async (locale, neverScanned, words) => {
+      state.data = [{ ...group('g1', 'payments'), assetCount: 2 }]
+      state.neverScanned = { g1: neverScanned }
+      state.total = 1
+      const { container } = render(
+        <SWRConfig value={{ provider: () => new Map() }}>
+          <I18nProvider locale={locale}>
+            <AssetGroupsPage />
+          </I18nProvider>
+        </SWRConfig>
+      )
+      await waitFor(() => expect(card(container)).toHaveTextContent(words))
+      // The two counts keep their places.
+      const fields = card(container).querySelectorAll('[data-slot="mobile-card-field"] dd')
+      expect(Array.from(fields, (f) => f.textContent)).toEqual(['2', '0'])
+    }
+  )
+
+  it('the card shows a real risk score too', async () => {
+    state.data = [{ ...group('g1', 'payments'), assetCount: 2, findingCount: 4, riskScore: 73 }]
+    state.total = 1
+    const { container } = render(<AssetGroupsPage />)
+    await waitFor(() => expect(card(container)).toHaveTextContent(/Risk score\s*73/))
   })
 })

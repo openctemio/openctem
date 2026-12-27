@@ -13,6 +13,9 @@
 
 import { useCallback, useEffect, useEffectEvent, useState } from 'react'
 import Link from '@/components/link'
+import { formatNumber } from '@/lib/app-locale'
+import { ListCount } from '@/features/shared/components/list-title-row'
+import { PageLead } from '@/features/shared/components/page-lead'
 import { ChevronDown, Plus, Settings2 } from 'lucide-react'
 import { ScopeChangeChip } from '@/features/scope/components/scope-change-chip'
 import { Main } from '@/components/layout'
@@ -202,7 +205,10 @@ export default function ScopePage() {
       key: 'out',
       label: t('scope.view.out', 'Out of scope'),
       value: outRows ?? (counts.exclusionsUnknown ? notMeasured : ''),
-      description: t('scope.view.outHint', 'Never touched by any scan. Always wins.'),
+      description: t(
+        'scope.view.outHint',
+        'Always wins: no new scan starts, one that is already running may still finish.'
+      ),
       onClick: () => selectView('out'),
       active: view === 'out',
     },
@@ -276,13 +282,7 @@ export default function ScopePage() {
   return (
     <Main>
       <PageStack>
-        <PageHeader
-          title={t('scope.title', 'Scope')}
-          description={t(
-            'scope.description',
-            'What scans may touch at full intensity. Assets no entry covers get what Scan unclassified assets allows, and an exclusion always wins.'
-          )}
-        >
+        <PageHeader title={t('scope.title', 'Scope')}>
           <Button asChild variant="outline" size="sm">
             <Link href="/settings/scope">
               <Settings2 className="h-4 w-4" />
@@ -293,6 +293,25 @@ export default function ScopePage() {
           {primary}
         </PageHeader>
         <GatedSectionTabs tabs={SCOPE_SECTION_TABS} label={t('scope.sections', 'Scope sections')} />
+        <PageLead
+          title={t('scope.view.in', 'In scope')}
+          count={
+            <ListCount
+              failed={!!inUnknown && 'said-below'}
+              total={inEntries ?? 0}
+              loading={inEntries === undefined}
+            />
+          }
+          state={
+            pendingUnknown || inEntries === undefined || !counts.exclusions
+              ? undefined
+              : t('scope.lead.waiting', '{n} waiting for approval', { n: formatNumber(pending) })
+          }
+          help={t(
+            'scope.description',
+            'What scans may touch at full intensity. Assets no entry covers get what Scan unclassified assets allows, and an exclusion always wins.'
+          )}
+        />
 
         {/* metric-error-ok: the strip is the view switch and stays usable; a failed summary read or count read shows "Not measured" on its tile, never 0 */}
         <MetricStrip items={metrics} />

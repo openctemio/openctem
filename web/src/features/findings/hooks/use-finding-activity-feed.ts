@@ -10,7 +10,7 @@
  *   through the pentest routes, open to every campaign member).
  */
 
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import useSWR from 'swr'
 import { del, get, post, put } from '@/lib/api/client'
 import { useTenant } from '@/context/tenant-provider'
@@ -19,6 +19,7 @@ import type { ActivityCommentItem, ActivityItem, ActivityReaction } from '@/feat
 import type { ActivityLiveStatus } from '@/features/activity/components/activity-panel'
 import type { ApiCommentReaction, ApiFindingComment } from '../api/finding-api.types'
 import { useFindingActivitiesInfinite } from '../api/use-finding-activities-api'
+import { useNewestActivities } from './use-newest-activities'
 import { useActivityStream } from './use-activity-stream'
 import { mergeFindingActivities } from '../lib/finding-activities'
 import { toActivityReactions, toFindingActivityItems } from '../lib/finding-activity-items'
@@ -46,7 +47,18 @@ export interface UseFindingActivityFeedOptions {
   pentest?: boolean
 }
 
+/** How often an open panel reads its first page when no event made it read. */
+const FEED_REFRESH_MS = 60_000
+
 const TRIAGE: ActivityType[] = ['ai_triage', 'ai_triage_failed']
+
+/** Live entries and the ones the slow read brought, each once, newest first. */
+function withNewest(live: Activity[], newest: Activity[]): Activity[] {
+  const seen = new Set(live.map((a) => a.id))
+  return [...live, ...newest.filter((a) => !seen.has(a.id))].sort((a, b) =>
+    b.createdAt.localeCompare(a.createdAt)
+  )
+}
 
 export function commentsKey(findingId: string) {
   return `/api/v1/findings/${findingId}/comments`
@@ -73,6 +85,9 @@ export function useFindingActivityFeed(
   const { currentTenant } = useTenant()
   const { t } = useTranslation()
   const id = enabled && findingId ? findingId : null
+  const [open, setOpen] = useState(false)
+  // Counts the reads of the feed, so the slow read starts its wait again.
+  const [readCount, setReadCount] = useState(0)
 
   const {
     activities: fetched,
@@ -82,8 +97,20 @@ export function useFindingActivityFeed(
     isReachingEnd,
     loadMore,
     error: activitiesError,
-    mutate: mutateActivities,
+    mutate: mutateFeed,
   } = useFindingActivitiesInfinite(id)
+
+  const mutateActivities = useCallback(() => {
+    setReadCount((n) => n + 1)
+    return mutateFeed()
+  }, [mutateFeed])
+
+  // Scans, deadlines and rules write entries that no event announces.
+  const { newest, error: newestError } = useNewestActivities(id, {
+    refreshInterval: open ? FEED_REFRESH_MS : 0,
+    readCount,
+    feedError: activitiesError,
+  })
 
   const {
     data: commentList,
@@ -104,12 +131,21 @@ export function useFindingActivityFeed(
     onEvent: (e) => {
       if (e.type === 'reactions_updated') void mutateComments()
     },
+    onResubscribed: () => {
+      void mutateActivities()
+      void mutateComments()
+    },
   })
 
   const { activities, count } = mergeFindingActivities({
     fetched,
     fetchedTotal,
-    realtime: realtimeActivities,
+    // A live event does not say whether an AI did it for the person: such an
+    // entry waits for the read it has just started, which carries the label.
+    realtime: withNewest(
+      realtimeActivities.filter((a) => typeof a.actor !== 'object'),
+      newest
+    ),
     fromFinding,
   })
 
@@ -126,6 +162,17 @@ export function useFindingActivityFeed(
     await Promise.all([mutateActivities(), mutateComments()])
     clearActivities()
   }, [mutateActivities, mutateComments, clearActivities])
+
+  /** Opening the panel always reads the newest state. */
+  const onPanelOpen = useCallback(
+    (next: boolean) => {
+      setOpen(next)
+      if (!next || !id) return
+      void mutateActivities()
+      void mutateComments()
+    },
+    [id, mutateActivities, mutateComments]
+  )
 
   const sendComment = useCallback(
     async (body: string, opts: { internal: boolean; clientVisible?: boolean }) => {
@@ -203,12 +250,13 @@ export function useFindingActivityFeed(
     total: count,
     loading: isLoading || commentsLoading,
     // Either request failing is an error, never an empty history.
-    error: activitiesError ?? commentsError ?? undefined,
+    error: activitiesError ?? newestError ?? commentsError ?? undefined,
     retry: refresh,
     hasOlder: !isReachingEnd,
     loadingOlder: !!isLoadingMore,
     loadOlder: loadMore,
     live: liveStatus,
+    onPanelOpen,
     sendComment,
     editComment,
     deleteComment,

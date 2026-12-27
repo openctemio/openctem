@@ -124,9 +124,12 @@ func (w *QueueWorker) Stop() {
 
 // keepUp takes up what a dead worker left and what waited before the queue.
 func (w *QueueWorker) keepUp(ctx context.Context) {
-	ended, err := w.queue.ReturnDead(ctx)
+	ended, back, err := w.queue.ReturnDead(ctx)
 	if err != nil {
 		w.log.Error("runs of dead workers not taken up", "error", err)
+	}
+	for _, c := range back {
+		w.svc.announceChanged(c.Tenant, c.Finding)
 	}
 	for _, c := range ended {
 		metrics.AITriageRunsTotal.WithLabelValues(FailStuck).Inc()
@@ -244,7 +247,9 @@ func (w *QueueWorker) run(ctx context.Context, c aitriagedom.ClaimedRun) {
 		defer done()
 		if err := w.queue.PutBack(pctx, c, after, reason, failed); err != nil {
 			w.log.Error("a run was not put back; it goes back when its claim ends", "error", err, "result_id", c.Run.String())
+			return
 		}
+		w.svc.announceChanged(c.Tenant, c.Finding)
 	}
 	ctx = aitriagedom.WithClaim(ctx, c)
 	switch ok, err := w.stillAsked(ctx, c); {
@@ -329,7 +334,20 @@ func (w *QueueWorker) stillAsked(ctx context.Context, c aitriagedom.ClaimedRun) 
 			return false, err
 		}
 	}
+	if len(keep) == 0 && c.Automatic && !c.Responsible.IsZero() {
+		// An automation asked: with the rights its person has now.
+		return w.svc.responsibleMayTriage(ctx, c.Tenant, c.Responsible, c.Finding)
+	}
 	return len(keep) > 0 || c.Automatic, nil
+}
+
+// responsibleMayTriage reports whether the person an automation acts as may ask
+// about the finding now.
+func (s *AITriageService) responsibleMayTriage(ctx context.Context, tenant, person, finding shared.ID) (bool, error) {
+	if s.requesterRights == nil {
+		return false, errRightsUnknown
+	}
+	return s.requesterRights.MayTriage(ctx, tenant, person, finding)
 }
 
 var errRightsUnknown = errors.New("nobody can say what the people who asked may see")
@@ -371,14 +389,9 @@ func (s *AITriageService) endRun(ctx context.Context, c aitriagedom.ClaimedRun, 
 // announceFailure tells the finding's page about a run the queue ended.
 func (s *AITriageService) announceFailure(ctx context.Context, tenantID, resultID shared.ID) {
 	r, err := s.triageRepo.GetByID(ctx, tenantID, resultID)
-	if err != nil || s.triageBroadcaster == nil {
+	if err != nil {
 		return
 	}
-	s.triageBroadcaster.BroadcastTriage("triage:"+r.FindingID().String(), map[string]any{
-		keyType: eventFailed,
-		keyTriage: map[string]any{
-			"id": resultID.String(), keyFindingID: r.FindingID().String(), keyTenantID: tenantID.String(),
-			keyStatus: string(aitriagedom.TriageStatusFailed), keyErrorCode: PublicFailureCode(r.ErrorMessage()),
-		},
-	}, tenantID.String())
+	s.tellAskers(ctx, tenantID, r.FindingID(), resultID, true)
+	s.announceChanged(tenantID, r.FindingID())
 }

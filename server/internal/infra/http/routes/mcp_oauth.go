@@ -66,6 +66,10 @@ func registerMCPSettingsRoutes(router Router, h *handler.MCPSettingsHandler, aut
 		r.GET("/", h.Get, middleware.Require(permission.SettingsRead), middleware.RequireAdmin())
 		r.PUT("/", h.Update, middleware.Require(permission.SettingsWrite), middleware.RequireAdmin(), requireStepUpSensitive())
 	}, tenantMiddlewares...)
+	// On or off only, for every member.
+	router.Group("/api/v1/mcp-access/status", func(r Router) {
+		r.GET("/", h.Status)
+	}, tenantMiddlewares...)
 }
 
 // registerMCPConnectionRoutes mounts the connected applications of RFC-062
@@ -91,6 +95,14 @@ func registerMCPConnectionRoutes(router Router, h *handler.MCPConnectionsHandler
 		r.POST("/{id}/approve", h.ApproveConfirmation)
 		r.POST("/{id}/deny", h.DenyConfirmation)
 	}, tenantMiddlewares...)
+}
+
+// registerMCPSkillRoutes mounts the skills for AI applications as a file. Any
+// member may read it: it is part of the server, the same for everybody.
+func registerMCPSkillRoutes(router Router, h *handler.MCPSkillsHandler, authMiddleware, userSyncMiddleware Middleware) {
+	router.Group("/api/v1/mcp-access/skills", func(r Router) {
+		r.GET("/", h.Download)
+	}, buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware)...)
 }
 
 // registerMCPClientRoutes mounts client registration (RFC-062 §5): the

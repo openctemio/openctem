@@ -1,9 +1,9 @@
 'use client'
 
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import {
   SettingsBlock,
+  SettingsField,
   SettingsFieldGrid,
   SettingsSection,
   SettingsSwitchRow,
@@ -60,6 +60,11 @@ interface OwnerConfirmationSectionProps {
 export function OwnerConfirmationSection({ value, onChange }: OwnerConfirmationSectionProps) {
   const { t } = useTranslation()
   const invalid = ownerConfirmationError(value)
+  const range = t(
+    'settings.assetLifecycle.ownerConfirmation.daysHint',
+    'Between {min} and {max} days. An owner who confirmed is asked again after this long.',
+    { min: OWNER_CONFIRMATION_MIN_DAYS, max: OWNER_CONFIRMATION_MAX_DAYS }
+  )
   return (
     <SettingsSection
       framed
@@ -78,28 +83,24 @@ export function OwnerConfirmationSection({ value, onChange }: OwnerConfirmationS
       />
       <SettingsBlock>
         <SettingsFieldGrid>
-          <div className="space-y-2">
-            <Label htmlFor="owner-confirmation-days">
-              {t('settings.assetLifecycle.ownerConfirmation.days', 'Every N days')}
-            </Label>
-            <Input
-              id="owner-confirmation-days"
-              type="number"
-              min={OWNER_CONFIRMATION_MIN_DAYS}
-              max={OWNER_CONFIRMATION_MAX_DAYS}
-              value={value.days}
-              disabled={!value.enabled}
-              aria-invalid={invalid}
-              onChange={(e) => onChange({ ...value, days: e.target.value })}
-            />
-            <p className={invalid ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'}>
-              {t(
-                'settings.assetLifecycle.ownerConfirmation.daysHint',
-                'Between {min} and {max} days. An owner who confirmed is asked again after this long.',
-                { min: OWNER_CONFIRMATION_MIN_DAYS, max: OWNER_CONFIRMATION_MAX_DAYS }
-              )}
-            </p>
-          </div>
+          <SettingsField
+            id="owner-confirmation-days"
+            label={t('settings.assetLifecycle.ownerConfirmation.days', 'Every N days')}
+            hint={invalid ? undefined : range}
+            error={invalid ? range : undefined}
+          >
+            {(control) => (
+              <Input
+                {...control}
+                type="number"
+                min={OWNER_CONFIRMATION_MIN_DAYS}
+                max={OWNER_CONFIRMATION_MAX_DAYS}
+                value={value.days}
+                disabled={!value.enabled}
+                onChange={(e) => onChange({ ...value, days: e.target.value })}
+              />
+            )}
+          </SettingsField>
         </SettingsFieldGrid>
       </SettingsBlock>
     </SettingsSection>

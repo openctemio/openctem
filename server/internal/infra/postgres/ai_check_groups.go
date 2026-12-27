@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/openctemio/openctem/server/pkg/domain/aicheck"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -49,6 +50,25 @@ const (
 	aiCheckWaits = `(d.id IS NULL AND (c.verdict = 'real' AND f.status = 'new' OR c.verdict = 'likely_false_positive' AND f.status NOT IN ` + closedStatusesSQL + `))`
 )
 
+// aiAskedAs gives the names of the asset that the answer of finding c was given
+// about, when that is another asset than the one of finding f; else NULL. An asset
+// can have been renamed since. The organization is compared in a way no index
+// answers (see aiCheckFindingByKey).
+const aiAskedAs = `(SELECT to_jsonb(ARRAY[COALESCE(v.asked_as, ''), COALESCE(aa.name, '')])
+	FROM ai_triage_verdicts v
+	JOIN ai_triage_results ar ON ar.id = v.run_id AND ar.tenant_id IS NOT DISTINCT FROM c.tenant_id AND ar.finding_id <> c.finding_id
+	JOIN findings af ON af.id = ar.finding_id AND af.tenant_id IS NOT DISTINCT FROM c.tenant_id AND af.asset_id IS DISTINCT FROM f.asset_id
+	LEFT JOIN assets aa ON aa.id = af.asset_id AND aa.tenant_id IS NOT DISTINCT FROM c.tenant_id
+	WHERE v.run_id = c.run_id AND v.tenant_id IS NOT DISTINCT FROM c.tenant_id)`
+
+// askedNames reads aiAskedAs; nil: the answer is the finding's own.
+func askedNames(raw []byte) (names []string, err error) {
+	if raw != nil {
+		err = json.Unmarshal(raw, &names)
+	}
+	return names, err
+}
+
 // Groups implements aicheck.Groups.
 func (r *AIChecks) Groups(ctx context.Context, tenant, check, reader shared.ID, scope *shared.DataScope, v aicheck.Verdict, why aicheck.Why, limit, offset int) ([]aicheck.Group, error) {
 	return r.groups(ctx, tenant, check, reader, scope, v, why, "", limit, offset)
@@ -56,7 +76,7 @@ func (r *AIChecks) Groups(ctx context.Context, tenant, check, reader shared.ID, 
 
 func (r *AIChecks) groups(ctx context.Context, tenant, check, reader shared.ID, scope *shared.DataScope, v aicheck.Verdict, why aicheck.Why, key string, limit, offset int) (out []aicheck.Group, err error) {
 	args := []any{tenant.String(), check.String(), string(v), key, limit, offset, reader.String(), string(why)}
-	visible, args := findingVisibleCond(ctx, "f", "$1", scope, args)
+	visible, args := aiAnswerVisibleCond(ctx, "f", "$1", scope, args)
 	rows, err := r.q.db.QueryContext(ctx, `
 		WITH mine AS MATERIALIZED (
 			SELECT `+aiCheckGroupKey+` AS key, COALESCE(c.tool, '') AS tool, COALESCE(c.check_name, '') AS check_name, c.parameter, c.verdict,
@@ -142,12 +162,12 @@ func (r *AIChecks) Group(ctx context.Context, tenant, check, reader shared.ID, s
 		return nil, nil, shared.ErrNotFound
 	}
 	args := []any{tenant.String(), check.String(), key, reader.String()}
-	visible, args := findingVisibleCond(ctx, "f", "$1", scope, args)
+	visible, args := aiAnswerVisibleCond(ctx, "f", "$1", scope, args)
 	rows, err := r.q.db.QueryContext(ctx, `
 		SELECT c.finding_id::text, COALESCE(c.reason_key, ''), COALESCE((SELECT v.reasons->0->>'quote' FROM ai_triage_verdicts v WHERE v.tenant_id = c.tenant_id AND v.run_id = c.run_id), ''),
 		       COALESCE(c.input, ''), f.severity, COALESCE(f.is_in_kev, false), `+aiCheckWaits+`,
 		       EXISTS (SELECT 1 FROM ai_check_opened o WHERE o.tenant_id = c.tenant_id AND o.check_id = c.check_id AND o.finding_id = c.finding_id AND o.person = $4::uuid),
-		       `+aiCheckTitle+`, `+aiCheckLocation+`
+		       `+aiCheckTitle+`, `+aiCheckLocation+`, `+aiAskedAs+`
 		`+aiCheckAnswers+` AND `+aiCheckGroupKey+` = $3 AND `+visible+` ORDER BY c.finding_id`, args...)
 	if err != nil {
 		return nil, nil, fmt.Errorf("AI check: %w", err)
@@ -156,12 +176,18 @@ func (r *AIChecks) Group(ctx context.Context, tenant, check, reader shared.ID, s
 	var out []aicheck.GroupFinding
 	for rows.Next() {
 		var (
-			g  aicheck.GroupFinding
-			id string
+			g     aicheck.GroupFinding
+			id    string
+			other []byte
 		)
-		if err := rows.Scan(&id, &g.Reason, &g.Quote, &g.Input, &g.Severity, &g.Exploited, &g.Waiting, &g.Opened, &g.Title, &g.Location); err != nil {
+		if err := rows.Scan(&id, &g.Reason, &g.Quote, &g.Input, &g.Severity, &g.Exploited, &g.Waiting, &g.Opened, &g.Title, &g.Location, &other); err != nil {
 			return nil, nil, err
 		}
+		names, err := askedNames(other)
+		if err != nil {
+			return nil, nil, err
+		}
+		g.Quote = aicheck.ForAnother(g.Quote, names)
 		if g.Finding, err = shared.IDFromString(id); err != nil {
 			return nil, nil, err
 		}
@@ -174,7 +200,7 @@ func (r *AIChecks) Group(ctx context.Context, tenant, check, reader shared.ID, s
 // aicheck.AskTwice.
 func (r *AIChecks) OneByOne(ctx context.Context, tenant, check, reader shared.ID, scope *shared.DataScope, limit, offset int) (out []aicheck.Single, total int, err error) {
 	args := append(make([]any, 0, 8), tenant.String(), check.String())
-	visible, args := findingVisibleCond(ctx, "f", "$1", scope, args)
+	visible, args := aiAnswerVisibleCond(ctx, "f", "$1", scope, args)
 	from := aiCheckAnswers + ` AND c.verdict = 'likely_false_positive' AND ` + aiCheckWaits + `
 		AND (f.severity NOT IN ('medium', 'low', 'info', 'none') OR COALESCE(f.is_in_kev, false)) AND ` + visible
 	n := len(args)
@@ -191,17 +217,23 @@ func (r *AIChecks) OneByOne(ctx context.Context, tenant, check, reader shared.ID
 		       COALESCE((SELECT v.reasons->0->>'quote' FROM ai_triage_verdicts v WHERE v.tenant_id = c.tenant_id AND v.run_id = c.run_id), ''),
 		       f.severity, COALESCE(f.is_in_kev, false),
 		       EXISTS (SELECT 1 FROM ai_check_opened o WHERE o.tenant_id = c.tenant_id AND o.check_id = c.check_id AND o.finding_id = c.finding_id AND o.person = `+fmt.Sprintf("$%d", n+1)+`::uuid),
-		       `+aiCheckTitle+`, `+aiCheckLocation+`
+		       `+aiCheckTitle+`, `+aiCheckLocation+`, `+aiAskedAs+`
 		FROM x JOIN ai_check_findings c ON c.tenant_id = $1 AND c.check_id = $2 AND c.finding_id = x.id `+aiCheckFindingByKey+order, args...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("AI check: %w", err)
 	}
 	defer rows.Close()
 	for rows.Next() {
+		var other []byte
 		s, id := aicheck.Single{GroupFinding: aicheck.GroupFinding{Waiting: true}}, ""
-		if err := rows.Scan(&total, &id, &s.Group, &s.Verdict, &s.Reason, &s.Quote, &s.Severity, &s.Exploited, &s.Opened, &s.Title, &s.Location); err != nil {
+		if err := rows.Scan(&total, &id, &s.Group, &s.Verdict, &s.Reason, &s.Quote, &s.Severity, &s.Exploited, &s.Opened, &s.Title, &s.Location, &other); err != nil {
 			return nil, 0, err
 		}
+		names, err := askedNames(other)
+		if err != nil {
+			return nil, 0, err
+		}
+		s.Quote = aicheck.ForAnother(s.Quote, names)
 		if s.Finding, err = shared.IDFromString(id); err != nil {
 			return nil, 0, err
 		}
@@ -224,18 +256,21 @@ func (r *AIChecks) countOneByOne(ctx context.Context, from string, args []any) (
 // Open implements aicheck.Groups.
 func (r *AIChecks) Open(ctx context.Context, tenant, check, finding, person shared.ID, scope *shared.DataScope) (*aicheck.Opened, error) {
 	args := []any{tenant.String(), check.String(), finding.String()}
-	visible, args := findingVisibleCond(ctx, "f", "$1", scope, args)
+	visible, args := aiAnswerVisibleCond(ctx, "f", "$1", scope, args)
+	// The others with this answer: those the reader may open.
+	theirs, args := aiAnswerVisibleCond(ctx, "ef", "$1", scope, args)
 	var (
-		o                     aicheck.Opened
-		reasons, missing, cut []byte
+		o                            aicheck.Opened
+		reasons, missing, cut, other []byte
 	)
 	err := r.q.db.QueryRowContext(ctx, `
 		SELECT a.verdict, COALESCE(a.why, ''), a.answered_at, COALESCE(v.reasons, '[]'), COALESCE(v.missing, '[]'), COALESCE(v.cut, '[]'), COALESCE(v.second, ''), COALESCE(t.llm_model, ''), COALESCE(a.input, ''),
-		       (SELECT count(*) FROM ai_check_findings e WHERE e.tenant_id = $1 AND e.check_id = $2 AND e.question_id = a.question_id AND e.verdict IS NOT NULL)
-		FROM (SELECT c.verdict, c.why, c.answered_at, c.run_id, c.question_id, c.input `+aiCheckAnswers+` AND c.finding_id = $3 AND `+visible+`) a
+		       (SELECT count(*) FROM ai_check_findings e JOIN findings ef ON ef.id = e.finding_id AND ef.tenant_id = e.tenant_id
+		        WHERE e.tenant_id = $1 AND e.check_id = $2 AND e.question_id = a.question_id AND e.verdict IS NOT NULL AND NOT ef.asset_out_of_scope AND `+theirs+`), a.asked_as
+		FROM (SELECT c.verdict, c.why, c.answered_at, c.run_id, c.question_id, c.input, `+aiAskedAs+` AS asked_as `+aiCheckAnswers+` AND c.finding_id = $3 AND `+visible+`) a
 		LEFT JOIN ai_triage_verdicts v ON v.tenant_id = $1 AND v.run_id = a.run_id
 		LEFT JOIN ai_triage_results t ON t.tenant_id = $1 AND t.id = a.run_id`, args...).
-		Scan(&o.Verdict, &o.Why, &o.At, &reasons, &missing, &cut, &o.Second, &o.Model, &o.Input, &o.Together)
+		Scan(&o.Verdict, &o.Why, &o.At, &reasons, &missing, &cut, &o.Second, &o.Model, &o.Input, &o.Together, &other)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, shared.ErrNotFound
 	}
@@ -244,6 +279,17 @@ func (r *AIChecks) Open(ctx context.Context, tenant, check, finding, person shar
 	}
 	if err := errors.Join(json.Unmarshal(reasons, &o.Reasons), json.Unmarshal(missing, &o.Missing), json.Unmarshal(cut, &o.Cut)); err != nil {
 		return nil, err
+	}
+	names, err := askedNames(other)
+	if err != nil {
+		return nil, err
+	}
+	if names != nil {
+		o.Reasons = aicheck.ForAnotherReasons(o.Reasons, names)
+		for i := range o.Missing {
+			o.Missing[i] = aicheck.ForAnother(o.Missing[i], names)
+		}
+		o.Missing = slices.DeleteFunc(o.Missing, func(m string) bool { return m == "" })
 	}
 	if _, err := r.q.db.ExecContext(ctx, `
 		INSERT INTO ai_check_opened (check_id, finding_id, person, tenant_id) VALUES ($2, $3, $4, $1)

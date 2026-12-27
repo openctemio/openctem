@@ -1,7 +1,11 @@
+import { useMemo } from 'react'
 import useSWR, { type SWRConfiguration } from 'swr'
+import { useTranslation } from '@/context/i18n-provider'
 import { get } from '@/lib/api/client'
 import type { components } from '@/lib/api/generated/api.types'
-import type { AttentionReasonDef } from '@/config/section-tabs'
+import { ASSET_ATTENTION_REASONS, type AttentionReasonDef } from '@/config/section-tabs'
+import { formatNumber } from '@/lib/app-locale'
+import { useVisibleSectionTabs } from '@/lib/permissions'
 
 type AttentionSummaryResponse =
   components['schemas']['internal_infra_http_handler.AttentionSummaryResponse']
@@ -55,13 +59,15 @@ export function useAttentionSummary(
   counts: Partial<Record<AttentionReasonDef['id'], AttentionCountInfo>>
   /** Reasons with at least one item; `undefined` until the summary is known. */
   withWork: number | undefined
+  /** The read failed and no earlier answer is known. */
+  failed: boolean
 } {
-  const { data } = useSWR<AttentionSummaryResponse>(
+  const { data, error } = useSWR<AttentionSummaryResponse>(
     enabled ? ATTENTION_SUMMARY_KEY : null,
     cacheOnly ? null : (url: string) => get<AttentionSummaryResponse>(url),
     cacheOnly ? NO_REVALIDATE : { revalidateOnFocus: false }
   )
-  if (!enabled || !data) return { counts: {}, withWork: undefined }
+  if (!enabled || !data) return { counts: {}, withWork: undefined, failed: !!error }
   const counts: Partial<Record<AttentionReasonDef['id'], AttentionCountInfo>> = {}
   let withWork = 0
   for (const id of ATTENTION_REASON_IDS) {
@@ -70,7 +76,23 @@ export function useAttentionSummary(
     counts[id] = { count: c.count ?? 0, capped: c.capped === true }
     if ((c.count ?? 0) > 0) withWork += 1
   }
-  return { counts, withWork }
+  return { counts, withWork, failed: false }
+}
+
+/**
+ * How many assets have no owner, as text ("10,000+" once the server stopped
+ * counting), for the lead row of the inventory: the figure of the Needs
+ * attention reason, counted in the reader's data scope. `undefined` until it
+ * is known, and for a reader who may not open that reason.
+ */
+export function useNoOwnerFigure(): string | undefined {
+  const { t } = useTranslation()
+  const visible = useVisibleSectionTabs(ASSET_ATTENTION_REASONS)
+  const ids = useMemo(() => new Set(visible.map((r) => r.id as string)), [visible])
+  const info = useAttentionSummary(ids, ids.size > 0).counts.no_owner
+  if (info?.count === undefined) return undefined
+  const n = formatNumber(info.count)
+  return info.capped ? t('common.listCount.capped', '{count}+', { count: n }) : n
 }
 
 /** Re-reads the counts (after a bulk change: an owner set here can empty "No owner"). */

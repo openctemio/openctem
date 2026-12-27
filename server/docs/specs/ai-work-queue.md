@@ -61,7 +61,8 @@ and when a person knows where their request stands.
   it. Each gets the result and their own notice.
 - **R9.** When the content sent and the model have not changed since the last
   completed result, a press shows that result at once, with its date and "Run
-  again". Nothing is sent. Changed means: any field of the prompt, the masking
+  again" (at most 3 times a finding and day,
+  [ai-question-results.md](ai-question-results.md) R16). Nothing is sent. Changed means: any field of the prompt, the masking
   policy, the data class, the model or the version of the prompt.
 
 **Checked again before the call**
@@ -124,6 +125,12 @@ and when a person knows where their request stands.
   connection is busy, away or paused, and the time in steps.
 - **R18.** Administrators see for each connection: waiting and running for each
   lane, the longest wait, the places used now and at most.
+- **R23.** A finding's page says what the server knows about its open run: waiting,
+  working or on hold, with the place, the rough time and the reason of R17, since
+  when, and taking the request back while it waits. The server tells the page at
+  every change of the run, also when it goes back to the queue. The message says
+  only that something changed about that finding; the page reads it through its
+  normal route, and reads again every 30 seconds while a run is open.
 - **R19.** Figures for monitoring: waiting, running and longest wait for each lane,
   runs ended by outcome, places used. No organization or person in a label.
 
@@ -200,7 +207,7 @@ two API replicas on one database.
 ## Permissions and isolation
 
 - Who may do it: as today, `ai_triage:trigger` with `findings:write`; several at
-  once also `findings:bulk_update`. Reading a state: `ai_triage:read`. Pause,
+  once also `findings:bulk_update`. Reading a state: whoever may open the finding. Pause,
   cancel of others and the figures: owner or administrator with
   `settings:read` or `settings:write`. The platform's connection: a platform
   administrator, in the console.
@@ -320,6 +327,7 @@ Worker and requests: `internal/app/aitriage`. Store, on a real database:
 | R17, R18, R21 | `TestAIQueue_State`, `TestRequest_PlaceAndCancel`, `TestRequest_OthersOnTheConnection`, `TestAIQueueRoutes_OthersOnTheConnection_DB` |
 | R19 | `TestCollectorReportsTheSnapshot` |
 | R20 | `TestQueueWorker_RightsWhenTheResultIsUsed` |
+| R23 | `TestQueueWorker_BackInLineIsTold`, `TestQueueWorker_DeadRunBackIsTold`, `TestQueueWorker_EventsCarryNothing`; web `finding-ai-job.test.tsx`, `ai-triage-button.test.tsx` |
 | R7 for assets out of scope | `TestAIQueue_MarksOfHiddenFindingsWait` |
 | R7 after a merge of findings | `TestFindingMerge_AITriageMarkFollowsSurvivor` |
 | What a claim, a place in line and the look for work read | `TestAIWorkQueue_NeverReadsTheWholeQueue`, `TestAIWorkQueue_WhatOthersHaveWaiting` |

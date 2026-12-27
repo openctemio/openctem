@@ -137,7 +137,7 @@ sequenceDiagram
   S->>S: findingRepo.GetByID(tenant, id), checkEgress (aipolicy),<br/>refuseUnrequested (bug bounty needs a person)
   S->>DB: nothing changed since the last result: 200 with it, end
   S->>DB: join the finding's live run, or add a waiting row (429 past the limits)
-  S-->>H: 202 run id, place in line, WebSocket triage_pending, activity, audit
+  S-->>H: 202 run id, place in line, WebSocket ai.changed, activity, audit
   W->>W: llm.Reserve: a place at the model, else nothing is claimed
   W->>DB: Claim: the run whose turn it is, FOR UPDATE SKIP LOCKED
   W->>W: rights of everybody who asked; nobody left: requester_gone
@@ -371,6 +371,39 @@ claims a run, so nothing is claimed that cannot be sent.
 - **Upgrade**: rows that waited before the queue are taken up once. A task the
   older version left in the job queue only wakes the worker; the row decides.
 
+### What a finding's page is told
+
+The channel `triage:{finding}` carries one message, `{"type":"ai.changed","id":"<finding>"}`,
+when a run is queued, begins, ends, is taken back, goes back to the queue or is
+taken from a dead worker. It has no state, model or error: the page reads
+`GET /findings/{id}/ai-triage`, which checks the reader's rights at that moment.
+While a run is open the page also reads every 30 seconds.
+
+## What becomes of a question
+
+Spec: [ai-question-results.md](../specs/ai-question-results.md).
+
+- **Who reads an answer**: whoever may open the finding, with `findings:read`, as the
+  comment of a colleague. The client of a pentest campaign gets none of it
+  (`Enforcer.AssertAIAnswer`, in lists `aiAnswerVisibleCond`). What was sent and what it
+  cost needs `ai_triage:read`.
+- **Whose AI**: the person who asked first is responsible for the run. The answer
+  (`given_by`), the list and the audit entry name them. An AI is never an assignee.
+- **What it was made with**: just before each call the run keeps that person and their name
+  (`giver_id`, `giver_name`) and the settings of the question (`metadata.settings`). Cannot
+  be stored: nothing is sent. The name outlives the account and is replaced when the person
+  is erased ([ai-answer-settings.md](../specs/ai-answer-settings.md)).
+- **One state**: where a finding stands with the AI is decided in one piece of SQL
+  (`aiAnswerState`), for the finding, the list and the notice.
+- **One's own questions**: `GET /findings/ai-triage/requests`, the last 30 days, only
+  findings the person may open now.
+- **Looked**: `PUT /findings/{id}/ai-triage/look` keeps who looked first
+  (`ai_answer_looks`). It changes nothing on the finding.
+- **Notice**: who asked is told once in the bell when a run ends; more of them add to
+  the unread notice. It names no finding.
+- **Repeats**: "Ask again" on unchanged content at most 3 times a finding and day,
+  then 429 `AI_REPEAT_LIMIT`.
+
 ## Retries
 
 A run is tried up to three times. A try that only waited is none of them.
@@ -447,8 +480,9 @@ active member with `findings:write` and `ai_triage:trigger`, the finding in thei
 data scope, its pentest campaign open to them. If that no longer holds, or cannot
 be read, nothing is filed: the result stays a suggestion and the card says why
 (`not_filed`: `requester_rights`, `rights_not_checked`). A pentest finding never
-gets such a request (`pentest`): it is decided in its campaign. An automatic run
-has no person to check.
+gets such a request (`pentest`): it is decided in its campaign. A run of automatic
+triage has no person to check; one an automation asked for is checked for the person the
+automation acts as ([automation-ai-step.md](../specs/automation-ai-step.md)).
 
 What an administrator can turn off is read again at the same moment, because the
 model takes its time: AI of the organization, the module, the use case and its

@@ -442,11 +442,11 @@ describe('ApprovalsPage', () => {
       listState.status = ''
     })
 
-    it('keeps the count slot empty while the first read is on its way', () => {
+    it('shows a grey bar and no number in place of the count while the first read is on its way', () => {
       listState.status = 'all'
       mockHook({ isLoading: true })
       const { container } = render(<ApprovalsPage />)
-      expect(container.querySelector('[data-slot="list-count"]')).toBeEmptyDOMElement()
+      expect(container.querySelector('[data-slot="list-count"]')).toHaveTextContent(/^$/)
       listState.status = ''
     })
 

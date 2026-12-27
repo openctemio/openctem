@@ -1,5 +1,7 @@
 'use client'
 
+import { groupRiskScan } from '@/features/shared/lib/risk-scan'
+import { useNeverScanned } from '@/features/shared/api/use-never-scanned'
 import { AssetsSectionTabs } from '@/features/assets/components/assets-section-tabs'
 import { useState, useMemo, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
@@ -7,13 +9,12 @@ import type { ColumnDef } from '@tanstack/react-table'
 import { Main } from '@/components/layout'
 import {
   PageHeader,
+  PageLead,
   DataTable,
   DataTableColumnHeader,
   DataTableRowActions,
   RiskScoreBadge,
   EmptyState,
-  MetricStrip,
-  type MetricStripItem,
   FacetPanel,
   FacetSection,
   FacetOption,
@@ -25,8 +26,9 @@ import type {
   DataTableBulk,
   DataTableSelection,
 } from '@/features/shared/components/data-table/data-table-selection'
+import RouteLink from '@/components/link'
 import { FilterChipsRow } from '@/features/shared/components/filter-chips-row'
-import { ListCount, ListTitleRow } from '@/features/shared/components/list-title-row'
+import { ListCount } from '@/features/shared/components/list-title-row'
 import { NoAccessState } from '@/features/shared/components/no-access-state'
 import { RemovableFilterChip } from '@/features/shared/components/removable-filter-chip'
 import { RowNameLink } from '@/features/shared/components/row-name-link'
@@ -213,15 +215,20 @@ export default function AssetGroupsPage() {
   // Fetch data
   // The server searches (name, description, tags) across every group.
   const {
-    data: groups,
+    data: loadedGroups,
     total: groupsTotal,
     truncated,
     cap,
     isLoading,
     isError,
     error: listError,
-    mutate: refreshData,
+    mutate: refreshList,
   } = useAllAssetGroups({ filters: searchFilters })
+  const { rows: groups, refresh: refreshScans } = useNeverScanned('asset-groups', loadedGroups)
+  const refreshData = () => {
+    refreshList()
+    refreshScans()
+  }
   const fetchedGroups = groups
 
   const exportFields = useMemo(() => assetGroupExportFields(t), [t])
@@ -471,14 +478,26 @@ export default function AssetGroupsPage() {
     },
     {
       accessorKey: 'riskScore',
-      meta: { kind: 'risk', label: t('assetGroups.col.riskScore', 'Risk score') },
+      // Always on the phone card: "0 findings" alone would read as good news
+      // for a group whose assets were never scanned.
+      meta: {
+        kind: 'risk',
+        cardLine: true,
+        label: t('assetGroups.col.riskScore', 'Risk score'),
+      },
       header: ({ column }) => (
         <DataTableColumnHeader
           column={column}
           title={t('assetGroups.col.riskScore', 'Risk score')}
         />
       ),
-      cell: ({ row }) => <RiskScoreBadge score={row.original.riskScore} size="sm" />,
+      cell: ({ row }) => (
+        <RiskScoreBadge
+          score={row.original.riskScore}
+          scan={groupRiskScan(row.original)}
+          size="sm"
+        />
+      ),
     },
     {
       id: 'actions',
@@ -551,24 +570,6 @@ export default function AssetGroupsPage() {
   ]
 
   const criticalOnly = criticalities.length === 1 && criticalities[0] === 'critical'
-  const metrics: MetricStripItem[] = [
-    {
-      key: 'total',
-      label: t('assetGroups.metric.groups', 'Groups'),
-      value: stats.total,
-      onClick: clearFilters,
-      active: activeFilterCount === 0,
-      isDefault: true,
-    },
-    {
-      key: 'critical',
-      label: t('assetGroups.metric.critical', 'Critical groups'),
-      value: stats.byCriticality?.critical ?? 0,
-      onClick: () => setCritParam(criticalOnly ? [] : ['critical']),
-      active: criticalOnly,
-    },
-  ]
-
   const facetPanel = (
     <FacetPanel activeCount={activeFilterCount} onClearAll={clearFilters}>
       <FacetSection
@@ -877,31 +878,37 @@ export default function AssetGroupsPage() {
           </PageHeader>
           <AssetsSectionTabs />
 
-          {/* On a phone the list starts sooner: both numbers are reachable there
-              (the count in the title row, Criticality in the Filters sheet). */}
-          <MetricStrip
-            loading={statsLoading}
-            error={statsError}
-            items={metrics}
-            className="max-md:hidden"
-          />
-
-          {/* The list's title row: its name and its one count (the groups the
-              list shows, filters and search applied), then the list's actions. */}
-          <ListTitleRow
+          {/* The lead: the list's name and its one count (the groups the list
+              shows, filters and search applied), the critical groups as a link
+              to that filter, then the list's actions. */}
+          <PageLead
             title={viewTitle}
             count={
               <ListCount
+                failed={!!isError && 'said-below'}
                 total={groupsTotal}
-                loading={firstLoad || isError}
+                loading={firstLoad}
                 label={t('assetGroups.count', '{count, plural, one {# group} other {# groups}}', {
                   count: groupsTotal,
                 })}
               />
             }
+            state={
+              statsLoading || statsError || !stats.total ? undefined : (
+                <RouteLink
+                  href="/assets/groups?criticality=critical"
+                  aria-current={criticalOnly ? 'true' : undefined}
+                  className="underline-offset-2 hover:underline"
+                >
+                  {t('assetGroups.lead.critical', '{n} critical', {
+                    n: formatNumber(stats.byCriticality?.critical ?? 0),
+                  })}
+                </RouteLink>
+              )
+            }
           >
             {!isPhone && listActions}
-          </ListTitleRow>
+          </PageLead>
 
           {noAccess ? (
             <NoAccessState title={t('assetGroups.subject', 'the asset groups list')} />
@@ -1007,7 +1014,7 @@ export default function AssetGroupsPage() {
 
       {/* Quick View Sheet */}
       <GroupQuickView
-        group={viewGroup}
+        group={viewGroup && (groups.find((g) => g.id === viewGroup.id) ?? viewGroup)}
         onClose={() => setViewGroup(null)}
         onEdit={setEditGroup}
         onDelete={setDeleteGroup}

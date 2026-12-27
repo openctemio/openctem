@@ -148,30 +148,23 @@ func (s *AITriageService) inputHash(ctx context.Context, tenantID shared.ID, f *
 	return factsVersion + hex.EncodeToString(sum[:]), nil
 }
 
-// Field names of the messages to the finding's page and of the audit entries.
+// Field names of the audit entries and of a queued answer.
 const (
-	keyType      = "type"
-	keyTriage    = "triage"
 	keyFindingID = "finding_id"
-	keyTenantID  = "tenant_id"
 	keyStatus    = "status"
 	keyResultID  = "triage_result_id"
-	keyErrorCode = "error_code"
 	keyScope     = "scope"
-
-	eventFailed = "triage_failed"
 )
 
-// announceWaiting tells the finding's page that a run waits.
-func (s *AITriageService) announceWaiting(tenantID, findingID, run shared.ID) {
+// announceChanged tells the finding's page that something changed about its AI
+// work. SECURITY: the event carries no state, model or error; the page reads
+// them through the normal route, which checks the reader's rights then.
+func (s *AITriageService) announceChanged(tenantID, findingID shared.ID) {
 	if s.triageBroadcaster == nil {
 		return
 	}
 	s.triageBroadcaster.BroadcastTriage("triage:"+findingID.String(), map[string]any{
-		keyType: "triage_pending",
-		keyTriage: map[string]any{
-			"id": run.String(), keyFindingID: findingID.String(), keyTenantID: tenantID.String(), keyStatus: string(aitriagedom.TriageStatusPending),
-		},
+		"type": "ai.changed", "id": findingID.String(),
 	}, tenantID.String())
 }
 
@@ -237,8 +230,9 @@ func (s *AITriageService) waitingRun(ctx context.Context, tenantID, person, find
 }
 
 // askAutomatic queues a finding nobody asked about. covered = false: the
-// organization's policy keeps it from the model, now.
-func (s *AITriageService) askAutomatic(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, delay time.Duration) (run shared.ID, covered bool, err error) {
+// organization's policy keeps it from the model, now. responsible, cause:
+// Queue.AskAutomatic.
+func (s *AITriageService) askAutomatic(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, delay time.Duration, responsible shared.ID, cause string) (run shared.ID, covered bool, err error) {
 	if s.queue == nil {
 		return shared.ID{}, false, errNoQueue
 	}
@@ -252,7 +246,7 @@ func (s *AITriageService) askAutomatic(ctx context.Context, tenantID shared.ID, 
 	if err != nil {
 		return shared.ID{}, false, err
 	}
-	run, err = s.queue.AskAutomatic(ctx, tenantID, f.ID(), connection, delay)
+	run, err = s.queue.AskAutomatic(ctx, tenantID, f.ID(), connection, delay, responsible, cause)
 	if err == nil && !run.IsZero() {
 		s.wake()
 	}
@@ -289,14 +283,17 @@ func (s *AITriageService) fillOne(ctx context.Context, m aitriagedom.MarkedFindi
 		return err
 	}
 	covered := !f.Status().IsClosed()
-	if covered {
+	if covered && m.Responsible.IsZero() { // an automation asked for the other ones
 		if covered, err = s.ShouldAutoTriage(ctx, m.Tenant, f.Severity().String()); err != nil {
 			return err
 		}
 	}
 	if covered {
-		if _, covered, err = s.askAutomatic(ctx, m.Tenant, f, 0); err != nil {
-			return err
+		if _, covered, err = s.askAutomatic(ctx, m.Tenant, f, 0, m.Responsible, m.Cause); err != nil {
+			if !errors.Is(err, aitriagedom.ErrAutomationLimit) {
+				return err
+			}
+			covered = false // asked often enough since it was marked
 		}
 	}
 	if !covered {
