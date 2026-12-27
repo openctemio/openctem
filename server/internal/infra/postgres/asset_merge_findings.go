@@ -394,7 +394,7 @@ func mergeFindingInto(ctx context.Context, tx *sql.Tx, tenantID, survivorID, los
 				-- The survivor leaves the open count now, or left it when it was
 				-- closed itself, never on the loser's date: the loser's own
 				-- days stay with the loser.
-				resolved_at = CASE WHEN l.status NOT IN ('resolved', 'false_positive', 'accepted') THEN l.resolved_at
+				resolved_at = CASE WHEN NOT `+vulnerability.ClosedStatusSQL("l.status")+` THEN l.resolved_at
 					WHEN is_open_finding_status(s.status) THEN NOW()
 					WHEN s.status = 'resolved' THEN s.resolved_at
 					ELSE l.resolved_at END,
