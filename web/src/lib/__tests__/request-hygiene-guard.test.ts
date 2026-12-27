@@ -90,6 +90,10 @@ const POLLING_BASELINE: Record<string, number> = {
   // it waits, never once it has ended; the list every 30 s.
   'features/ai-checks/api/use-ai-checks.ts': 2,
   'features/ai-triage/hooks/use-ai-triage.ts': 1,
+  // One finding's open AI run: the socket event is lost when the connection
+  // drops, so an open run is also read every 30 s (docs/specs/ai-work-queue.md,
+  // R23); sooner without the socket, never once the run has ended.
+  'features/ai-triage/hooks/use-live-triage.ts': 1,
   // Scans, deadlines and rules write entries that no event announces: the
   // first page is read once a minute, only while the panel is open, the tab is
   // visible and no event made it read; a refused answer ends it.

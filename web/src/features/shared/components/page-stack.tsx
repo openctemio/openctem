@@ -9,6 +9,9 @@ import { cn } from '@/lib/utils'
  * - 24px (`gap-page`, `--sp-page`) between any two blocks;
  * - 16px (`--sp-section`) from a `PageHeader` to the tab strip right under it
  *   (route `SectionTabs` or in-page `Tabs`);
+ * - a `PageLead` sits 16px under the tabs, 8px under a header without tabs,
+ *   and 16px above what follows it, so the search row starts at one height on
+ *   every page of a family;
  * - over route `SectionTabs`, the header's description holds two lines from
  *   sm, so the strip stays put from one tab to the next.
  *
@@ -61,6 +64,13 @@ export function PageStack({
         // In-page tabs right under the header sit as close as route tabs.
         '[&>[data-slot=page-header]+[data-slot=tabs]]:mt-[calc(var(--sp-section)-var(--sp-page))]!',
         '[&>[data-slot=tabs]]:gap-page',
+        // The lead row: 16px under the tabs, 8px under a header without tabs,
+        // 16px above the next block. The last rule is for a lead that opens a
+        // nested stack.
+        '[&>:is([data-slot=page-tabs],[data-slot=tabs])+[data-slot=page-lead]]:mt-[calc(var(--sp-section)-var(--sp-page))]!',
+        '[&>[data-slot=page-header]+[data-slot=page-lead]]:mt-[calc(var(--sp-2)-var(--sp-page))]!',
+        '[&>[data-slot=page-lead]+*]:mt-[calc(var(--sp-section)-var(--sp-page))]!',
+        '[&>:is([data-slot=page-tabs],[data-slot=tabs])+[data-slot=page-stack]:has(>[data-slot=page-lead]:first-child)]:mt-[calc(var(--sp-section)-var(--sp-page))]!',
         // Route tabs: each tab is its own page with its own description, so a
         // one-line description on one tab and a two-line one on the next moved
         // the strip 20px when switching (owner rule: nothing in a list header
@@ -73,6 +83,10 @@ export function PageStack({
         '[&>[data-slot=page-header]+[data-settle=list]>[data-slot=tabs]:first-child]:mt-[calc(var(--sp-section)-var(--sp-page))]!',
         '[&>[data-settle=list]>[data-slot=page-header]+[data-slot=tabs]]:mt-[calc(var(--sp-section)-var(--sp-page))]!',
         '[&>[data-settle=list]>[data-slot=tabs]]:gap-page',
+        '[&>:is([data-slot=page-tabs],[data-slot=tabs])+[data-settle=list]>[data-slot=page-lead]:first-child]:mt-[calc(var(--sp-section)-var(--sp-page))]!',
+        '[&>[data-slot=page-header]+[data-settle=list]>[data-slot=page-lead]:first-child]:mt-[calc(var(--sp-2)-var(--sp-page))]!',
+        '[&>[data-settle=list]>[data-slot=page-lead]+*]:mt-[calc(var(--sp-section)-var(--sp-page))]!',
+        '[&>[data-slot=page-lead]+[data-slot=settle-group]>*:first-child]:mt-[calc(var(--sp-section)-var(--sp-page))]!',
         className
       )}
       {...props}

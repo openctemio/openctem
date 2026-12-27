@@ -1657,6 +1657,7 @@
 /api/v1/scope/effects GET none: open
 /api/v1/scope/exclusions GET none: open
 /api/v1/scope/exclusions POST none: admin
+/api/v1/scope/exclusions/assets GET none: page
 /api/v1/scope/exclusions/bulk POST none: admin
 /api/v1/scope/exclusions/bulk/delete POST none: admin
 /api/v1/scope/exclusions/bulk/preview POST none: open

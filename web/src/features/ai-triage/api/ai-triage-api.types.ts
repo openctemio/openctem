@@ -40,7 +40,7 @@ export interface ApiTriageResult {
   /** One of three answers with its quotes; absent for older results. */
   answer?: CheckAnswer
   /** Where a run stands that has not ended; the time is in seconds. */
-  waiting?: { about_seconds?: number }
+  waiting?: { mine?: boolean; ahead?: number; about_seconds?: number; wait_reason?: string }
   /** The last completed result while this one, the latest, is not completed. */
   last_answer?: ApiTriageResult
 }

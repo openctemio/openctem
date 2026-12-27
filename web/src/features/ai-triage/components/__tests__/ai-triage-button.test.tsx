@@ -19,6 +19,10 @@ let result: Record<string, unknown> | null = null
 let config: Partial<AIConfig> | undefined
 let perms: string[] = []
 let lastInterval: number | undefined
+let askedFor: string | null | undefined
+let connected = false
+let onData: ((e: unknown) => void) | undefined
+const mutate = vi.fn()
 const trigger = vi.fn()
 const mutateConfig = vi.fn()
 const toastError = vi.fn()
@@ -35,7 +39,10 @@ vi.mock('@/features/integrations/api/use-tenant-modules', () => ({
   useHasModule: () => ({ hasModule, isLoading: false }),
 }))
 vi.mock('@/hooks/use-websocket', () => ({
-  useTriageChannel: () => ({ isSubscribed: false }),
+  useTriageChannel: (_id: string, options?: { onData?: (e: unknown) => void }) => {
+    onData = options?.onData
+    return { isSubscribed: connected }
+  },
 }))
 vi.mock('@/context/permission-provider', () => ({
   usePermissionsSafe: () => ({ hasPermission: (p: string) => perms.includes(p) }),
@@ -43,9 +50,10 @@ vi.mock('@/context/permission-provider', () => ({
 vi.mock('../../api', () => ({
   useAIConfig: () => ({ data: config, isLoading: false, mutate: mutateConfig }),
   useRequestTriage: () => ({ trigger }),
-  useTriageResult: (_id: string, config?: { refreshInterval?: number }) => {
+  useTriageResult: (id: string | null, config?: { refreshInterval?: number }) => {
+    askedFor = id
     lastInterval = config?.refreshInterval
-    return { data: result, mutate: vi.fn() }
+    return { data: result, mutate }
   },
 }))
 
@@ -56,6 +64,7 @@ describe('AITriageButton', () => {
     result = null
     perms = ['ai_triage:read', 'ai_triage:trigger']
     config = { isEnabled: true }
+    connected = false
   })
 
   it('renders nothing when the module is off', () => {
@@ -128,12 +137,53 @@ describe('AITriageButton', () => {
 
   it('asks no more often than the told waiting time allows', async () => {
     trigger.mockImplementation(async () => {
-      result = { status: 'pending', waitSeconds: 300 }
+      result = { status: 'pending', waiting: { mine: true, aboutSeconds: 300 } }
       return { jobId: 'j1', status: 'pending', unchanged: false }
     })
     render(<AITriageButton findingId="f1" />)
     await userEvent.click(screen.getByRole('button', { name: /AI triage/ }))
     await waitFor(() => expect(lastInterval).toBe(50_000))
+  })
+
+  // research: a run that goes back to the line must not keep reading
+  // "Analyzing": the event only says that something changed, the read says what.
+  it('reads again on an event and shows what the read says', () => {
+    result = { status: 'processing', createdAt: new Date().toISOString() }
+    connected = true
+    const { rerender } = render(<AITriageButton findingId="f1" />)
+    expect(screen.getByRole('button', { name: /Analyzing/ })).toBeDisabled()
+    onData?.({ type: 'ai.changed', id: 'f1' })
+    expect(mutate).toHaveBeenCalled()
+    result = { status: 'pending', createdAt: result.createdAt }
+    rerender(<AITriageButton findingId="f1" />)
+    expect(screen.getByRole('button', { name: /Queued/ })).toBeDisabled()
+  })
+
+  it('asks every 30 seconds also while the socket is connected', () => {
+    result = { status: 'pending', createdAt: new Date().toISOString() }
+    connected = true
+    render(<AITriageButton findingId="f1" />)
+    expect(lastInterval).toBe(30_000)
+  })
+
+  // The page came with an open status and the first read finds the run already
+  // ended: the finding on screen is still old.
+  it('says that a run ended which it only knew from the page', () => {
+    const done = vi.fn()
+    const button = () => (
+      <AITriageButton findingId="f1" currentStatus="pending" onTriageCompleted={done} />
+    )
+    const { rerender } = render(button())
+    result = { id: 'r1', status: 'completed', createdAt: new Date().toISOString() }
+    rerender(button())
+    rerender(button())
+    expect(done).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads nothing for an organization without AI triage', () => {
+    hasModule = false
+    render(<AITriageButton findingId="f1" />)
+    expect(askedFor).toBeNull()
   })
 
   it('explains a refusal by the AI data policy and refreshes availability on AI_DISABLED', async () => {
