@@ -44,7 +44,7 @@ func (h *MCPHandler) prepareAct(ctx context.Context, tenantID string, tool *mcpT
 		a.Summary, a.Message, err = tool.prepare(ctx, tenantID, canonical)
 		return a, err
 	}
-	c, err := tool.plan(ctx, tenantID, canonical)
+	c, err := tool.plan(ctx, tenantID, canonical, nil)
 	if err != nil {
 		return nil, err
 	}

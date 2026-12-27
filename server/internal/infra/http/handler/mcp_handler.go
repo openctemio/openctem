@@ -181,8 +181,10 @@ type mcpTool struct {
 	Also []string
 	more func(args json.RawMessage) []string
 	// plan checks a change and describes it for the person as a card
-	// (mcp_change_view.go). A new tool has plan, not prepare.
-	plan func(ctx context.Context, tenantID string, args json.RawMessage) (Change, error)
+	// (mcp_change_view.go). A new tool has plan, not prepare. only is nil the
+	// first time; later, when the platform looks again, it holds the records
+	// the person was shown, and no other may join them.
+	plan func(ctx context.Context, tenantID string, args json.RawMessage, only []string) (Change, error)
 	// asks reports whether this very call needs the person's confirmation
 	// where the tool runs at once. nil: never.
 	asks func(ctx context.Context, tenantID string, args json.RawMessage) (bool, error)
