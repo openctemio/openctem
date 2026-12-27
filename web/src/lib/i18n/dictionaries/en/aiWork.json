@@ -246,6 +246,7 @@
   "aiWork.sample.previousFinding": "Previous finding",
   "aiWork.sent.code": "the code",
   "aiWork.sent.codeAround": "the code around the line",
+  "aiWork.sent.dataFlow": "the steps of the data flow",
   "aiWork.sent.description": "the description",
   "aiWork.sent.fixAdvice": "the advice for a fix",
   "aiWork.sent.message": "the message",

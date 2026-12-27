@@ -1,0 +1,449 @@
+package aiquestion
+
+import (
+	"cmp"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/openctemio/openctem/server/internal/app/aiprompt"
+	"github.com/openctemio/openctem/server/pkg/aimask"
+	"github.com/openctemio/openctem/server/pkg/codesecret"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+	"github.com/openctemio/openctem/server/pkg/safetext"
+)
+
+// The data flow of a finding, as a question holds it
+// (docs/specs/ai-triage-facts.md). The body of a function that is called beside
+// the reported line stands only there.
+
+const (
+	// maxFlow is how much of the steps and their code is sent, in bytes, and
+	// maxFlowSteps how much of it the list of the steps takes.
+	maxFlow      = 4500
+	maxFlowSteps = 1500
+	// maxFlowMessage and maxFlowPath are in characters.
+	maxFlowMessage = 200
+	maxFlowPath    = 160
+	// maxStepLines of a step are its own lines; the rest is what surrounds it.
+	maxStepLines = 3
+)
+
+// The platform's own words about a data flow.
+const (
+	flowOlder   = "A data flow of another commit than the one the finding was last seen in is stored and not shown: its code may have changed. Do not conclude that there is none."
+	flowUnknown = "It is not known whether the data flow is of the commit the finding was last seen in: its code may have changed."
+)
+
+var flowRoles = map[string]string{
+	vulnerability.LocationTypeSource:       "source",
+	vulnerability.LocationTypeIntermediate: "passes through",
+	vulnerability.LocationTypeSanitizer:    "cleaned",
+	vulnerability.LocationTypeSink:         "sink",
+}
+
+// FlowCode is a piece of one file that steps of a data flow go through, without
+// known secrets.
+type FlowCode struct {
+	File string
+	// Label is in the platform's words: which steps, and which lines.
+	Label string
+	Text  string
+}
+
+// Flow is what a question can hold of a finding's data flows.
+type Flow struct {
+	// Steps is the list of the steps: scanner text.
+	Steps string
+	Code  []FlowCode
+	// Notes are the platform's own words.
+	Notes []string
+	// Proves: the code can carry an answer. Not when there are several data flows
+	// and not every step of them is in the list: the value may arrive uncleaned on
+	// what is left out.
+	Proves bool
+	// Cut: a part of what is stored is left out.
+	Cut bool
+}
+
+// FlowOf chooses from the data flows the finding carries, by a fixed rule: the same
+// stored data gives the same text. The code of a leaked secret is in no question.
+func FlowOf(f *vulnerability.Finding) Flow { return flowOf(f, false) }
+
+// flowOf leaves out code that beside: the question already holds the lines around
+// the finding.
+func flowOf(f *vulnerability.Finding, beside bool) Flow {
+	if f == nil || carriesSecret(f) {
+		return Flow{}
+	}
+	var out Flow
+	var flows [][]vulnerability.DataFlowStep
+	unknown := false
+	for _, d := range f.DataFlows() {
+		if len(d.Steps) == 0 {
+			continue
+		}
+		same, known := sameCommit(d.CommitSHA, f.LastSeenCommit())
+		if known && !same {
+			out.Notes = []string{flowOlder}
+			continue
+		}
+		unknown = unknown || !known
+		flows = append(flows, d.Steps)
+	}
+	if len(flows) == 0 {
+		return out
+	}
+	p := &flowPicker{files: map[string]*flowFile{}}
+	if beside && f.ContextFits() && len(f.ContextSnippet()) <= maxContext && f.ContextStartLine() > 0 {
+		p.ownFile, p.ownFrom, p.own = f.FilePath(), f.ContextStartLine(), codeLines(f.ContextSnippet(), f.FilePath())
+	}
+	steps, missing := p.list(flows)
+	out.Steps = steps
+	p.pick(maxFlow - len(steps))
+	out.Code = p.code()
+	out.Proves = len(flows) == 1 || missing == 0
+	out.Cut = missing > 0 || p.cut
+	if unknown {
+		out.Notes = append(out.Notes, flowUnknown)
+	}
+	if len(flows) > 1 {
+		out.Notes = append(out.Notes, fmt.Sprintf("The scanner found %d data flows. What is cleaned on one can arrive uncleaned on another.", len(flows)))
+	}
+	if missing > 0 {
+		out.Notes = append(out.Notes, fmt.Sprintf("Steps of the data flow that are stored and not shown: %d.", missing))
+	}
+	return out
+}
+
+// sameCommit compares two commits, of which either can be shortened. known is false
+// when one of them is not there.
+func sameCommit(a, b string) (same, known bool) {
+	a, b = strings.ToLower(strings.TrimSpace(a)), strings.ToLower(strings.TrimSpace(b))
+	if a == "" || b == "" {
+		return false, false
+	}
+	return strings.HasPrefix(a, b) || strings.HasPrefix(b, a), true
+}
+
+// flowStep is a step that is in the list.
+type flowStep struct {
+	vulnerability.DataFlowStep
+	name string
+	// lines are the stored lines, the first of them number from. own to ownEnd are
+	// the step's own among them.
+	lines       []flowLine
+	from        int
+	own, ownEnd int
+}
+
+type flowLine struct {
+	text string
+	// masked: a secret was taken out of it.
+	masked bool
+}
+
+type flowFile struct {
+	path  string
+	lines map[int]flowLine
+	steps []*flowStep
+}
+
+type flowPicker struct {
+	steps []*flowStep
+	files map[string]*flowFile
+	paths []string
+	left  int
+	cut   bool
+	// own are the lines of the finding that stand in the question already.
+	ownFile string
+	ownFrom int
+	own     []flowLine
+}
+
+// list writes the steps that fit: of every data flow first its end, its beginning
+// and what cleans the value, then the rest from the end. missing counts the others.
+func (p *flowPicker) list(flows [][]vulnerability.DataFlowStep) (text string, missing int) {
+	orders := make([][]int, len(flows))
+	most, total := 0, 0
+	for i, steps := range flows {
+		orders[i] = stepOrder(steps)
+		most, total = max(most, len(steps)), total+len(steps)
+	}
+	type listed struct {
+		flow, step int
+		line       string
+	}
+	var chosen []listed
+	size := 0
+	for rank := range most {
+		for i, order := range orders {
+			if rank >= len(order) || size >= maxFlowSteps {
+				continue
+			}
+			s := &flowStep{DataFlowStep: flows[i][order[rank]], name: strconv.Itoa(order[rank] + 1)}
+			if len(flows) > 1 {
+				s.name = fmt.Sprintf("%d.%d", i+1, order[rank]+1)
+			}
+			line := s.describe()
+			if size+len(line)+1 > maxFlowSteps {
+				continue
+			}
+			size += len(line) + 1
+			chosen = append(chosen, listed{i, order[rank], line})
+			p.steps = append(p.steps, s)
+		}
+	}
+	slices.SortFunc(chosen, func(a, b listed) int { return cmp.Or(a.flow-b.flow, a.step-b.step) })
+	lines := make([]string, len(chosen))
+	for i, c := range chosen {
+		lines[i] = c.line
+	}
+	return strings.Join(lines, "\n"), total - len(chosen)
+}
+
+// stepOrder are the indexes of the steps, the ones to keep first.
+func stepOrder(steps []vulnerability.DataFlowStep) []int {
+	last := len(steps) - 1
+	rank := func(i int) int {
+		switch {
+		case i == last:
+			return 0
+		case i == 0:
+			return 1
+		case steps[i].LocationType == vulnerability.LocationTypeSanitizer:
+			return 2
+		}
+		return 3
+	}
+	order := make([]int, len(steps))
+	for i := range order {
+		order[i] = i
+	}
+	slices.SortFunc(order, func(a, b int) int { return cmp.Or(rank(a)-rank(b), b-a) })
+	return order
+}
+
+// describe is one line: number, role, place, and what the scanner says.
+func (s *flowStep) describe() string {
+	role, ok := flowRoles[s.LocationType]
+	if !ok {
+		role = flowRoles[vulnerability.LocationTypeIntermediate]
+	}
+	out := s.name + ". " + role
+	path := ""
+	if l := s.Location; l != nil {
+		path = l.Path
+		if place := safetext.SingleLine(vulnerability.DisplayPath(path), vulnerability.MaxPathSize); place != "" {
+			if r := []rune(place); len(r) > maxFlowPath { // its end says more
+				place = "…" + string(r[len(r)-maxFlowPath+1:])
+			}
+			out += ", " + place
+			if l.StartLine > 0 {
+				out += ":" + strconv.Itoa(l.StartLine)
+			}
+		}
+	}
+	if fn := safetext.SingleLine(s.FunctionName, maxFlowPath); fn != "" {
+		out += ", in " + fn
+	}
+	// SECURITY: secrets go before the cut: half of one is not recognized.
+	seen, _ := safetext.CleanForModel(s.Message)
+	if m := safetext.SingleLine(safetext.RedactSecrets(codesecret.Mask(seen, path)), maxFlowMessage); m != "" {
+		out += ": " + m
+	}
+	return out
+}
+
+// codeLines are the lines of a stored text without known secrets. SECURITY: it is
+// masked as a whole, so a value over several lines is known before one is taken.
+func codeLines(text, file string) []flowLine {
+	if NoCode(text) {
+		return nil
+	}
+	raw := strings.Split(strings.TrimRight(text, "\r\n"), "\n")
+	seen := strings.Split(strings.TrimRight(codesecret.Mask(text, file), "\r\n"), "\n")
+	out := make([]flowLine, len(seen))
+	for i, line := range seen {
+		out[i] = flowLine{text: strings.TrimRight(line, "\r"), masked: len(raw) != len(seen) || raw[i] != line}
+	}
+	return out
+}
+
+// read fills in the lines of a step.
+func (s *flowStep) read() {
+	l := s.Location
+	if l == nil {
+		return
+	}
+	if s.lines = codeLines(l.ContextSnippet, l.Path); len(s.lines) > 0 && l.ContextStartLine > 0 && l.StartLine >= l.ContextStartLine && l.StartLine < l.ContextStartLine+len(s.lines) {
+		s.from = l.ContextStartLine
+		s.own = l.StartLine - s.from
+		s.ownEnd = min(max(l.EndLine, l.StartLine)-s.from+1, s.own+maxStepLines, len(s.lines))
+		return
+	}
+	s.lines, s.from = codeLines(l.Snippet, l.Path), l.StartLine
+	s.own, s.ownEnd = 0, min(len(s.lines), maxStepLines)
+}
+
+// pick takes the own lines of every step, then what surrounds them: first of the
+// steps that clean the value, then from the end.
+func (p *flowPicker) pick(room int) {
+	p.left = room
+	var widen []*flowStep
+	for _, s := range p.steps {
+		if p.left <= 0 {
+			p.cut = true
+			break
+		}
+		s.read()
+		if len(s.lines) == 0 || p.inQuestion(s) {
+			continue
+		}
+		file := p.file(s)
+		file.steps = append(file.steps, s)
+		for i := s.own; i < s.ownEnd; i++ {
+			p.take(file, s, i)
+		}
+		widen = append(widen, s)
+	}
+	slices.SortStableFunc(widen, func(a, b *flowStep) int { return clean(b) - clean(a) })
+	for _, s := range widen {
+		file := p.file(s)
+		up, down := true, true
+		for i := 1; up || down; i++ {
+			up = up && s.own-i >= 0 && p.take(file, s, s.own-i)
+			down = down && s.ownEnd+i-1 < len(s.lines) && p.take(file, s, s.ownEnd+i-1)
+		}
+	}
+}
+
+func clean(s *flowStep) int {
+	if s.LocationType == vulnerability.LocationTypeSanitizer {
+		return 1
+	}
+	return 0
+}
+
+// inQuestion reports that the lines of a step are among those of the finding.
+func (p *flowPicker) inQuestion(s *flowStep) bool {
+	if len(p.own) == 0 || s.Location.Path != p.ownFile || s.from < p.ownFrom || s.from+len(s.lines) > p.ownFrom+len(p.own) {
+		return false
+	}
+	for i, line := range s.lines {
+		if !strings.Contains(p.own[s.from-p.ownFrom+i].text, strings.TrimSpace(line.text)) {
+			return false
+		}
+	}
+	return true
+}
+
+// file is where the lines of a step go. Lines without a number are by themselves.
+func (p *flowPicker) file(s *flowStep) *flowFile {
+	key := s.Location.Path
+	if s.from <= 0 {
+		key = "\x00" + s.name
+	}
+	f := p.files[key]
+	if f == nil {
+		f = &flowFile{path: s.Location.Path, lines: map[int]flowLine{}}
+		p.files[key] = f
+		p.paths = append(p.paths, key)
+	}
+	return f
+}
+
+// take adds line i of a step; false when there is no room.
+func (p *flowPicker) take(f *flowFile, s *flowStep, i int) bool {
+	line, at := s.lines[i], s.from+i
+	// SECURITY: a secret can be recognized in one of two texts that hold the line.
+	if old, ok := f.lines[at]; ok {
+		if line.masked && !old.masked {
+			f.lines[at] = line
+		}
+		return true
+	}
+	if len(line.text)+1 > p.left {
+		p.cut = true
+		return false
+	}
+	p.left -= len(line.text) + 1
+	f.lines[at] = line
+	return true
+}
+
+// code joins the lines that follow each other.
+func (p *flowPicker) code() []FlowCode {
+	var out []FlowCode
+	for _, key := range p.paths {
+		f := p.files[key]
+		numbers := make([]int, 0, len(f.lines))
+		for n := range f.lines {
+			numbers = append(numbers, n)
+		}
+		slices.Sort(numbers)
+		for from := 0; from < len(numbers); {
+			to := from + 1
+			for to < len(numbers) && numbers[to] == numbers[to-1]+1 {
+				to++
+			}
+			lines := make([]string, 0, to-from)
+			for _, n := range numbers[from:to] {
+				lines = append(lines, f.lines[n].text)
+			}
+			if text := strings.Join(lines, "\n"); strings.TrimSpace(text) != "" {
+				out = append(out, FlowCode{File: f.path, Label: f.label(numbers[from], numbers[to-1]), Text: text})
+			}
+			from = to
+		}
+	}
+	return out
+}
+
+func (f *flowFile) label(from, to int) string {
+	var names []string
+	numbered := false
+	for _, s := range f.steps {
+		if at := s.from + s.own; at >= from && at <= to {
+			names = append(names, s.name)
+			numbered = s.from > 0
+		}
+	}
+	slices.SortFunc(names, func(a, b string) int { return cmp.Or(len(a)-len(b), strings.Compare(a, b)) })
+	out := "Code of step " + strings.Join(names, ", ")
+	if len(names) > 1 {
+		out = "Code of steps " + strings.Join(names, ", ")
+	}
+	switch {
+	case !numbered:
+		return out
+	case from == to:
+		return fmt.Sprintf("%s, line %d", out, from)
+	}
+	return fmt.Sprintf("%s, lines %d to %d", out, from, to)
+}
+
+// FlowBlock is one text of a data flow as it goes into a prompt.
+type FlowBlock struct {
+	Label string
+	// Shown is what a person sees, Masked what the model gets.
+	Shown, Masked string
+	Evidence      bool
+	// Suspicious: it gives orders or hides characters.
+	Suspicious bool
+}
+
+// Blocks masks the texts for one connection. The words of the scanner prove nothing.
+func (f Flow) Blocks(m *aimask.Masker) []FlowBlock {
+	if f.Steps == "" {
+		return nil
+	}
+	steps := aiprompt.Clean(f.Steps)
+	out := []FlowBlock{{Label: "Steps of the data flow, as the scanner followed it", Shown: steps.Text, Masked: m.MaskStrict(steps.Text), Suspicious: steps.Suspicious}}
+	for _, c := range f.Code {
+		code := aiprompt.CleanStored(c.Text, c.File)
+		out = append(out, FlowBlock{Label: c.Label, Shown: code.Text, Masked: m.MaskCode(code.Text, c.File), Evidence: f.Proves, Suspicious: code.Suspicious})
+	}
+	return out
+}
