@@ -1,0 +1,163 @@
+package findingdetails
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+)
+
+// What people wrote and did on a finding: comments and history.
+
+const (
+	PartComments Part = "comments"
+	PartHistory  Part = "history"
+
+	// MaxTalk is how many comments, and how many steps, come of one finding.
+	MaxTalk = 20
+	// MaxComment is the longest comment, in characters.
+	MaxComment = 1000
+
+	// ReasonMore: there are older ones than those sent.
+	ReasonMore Reason = "more"
+	// ReasonInternal: comments kept inside the organization.
+	ReasonInternal Reason = "internal"
+)
+
+// Comments reads the newest comments of findings.
+type Comments interface {
+	NewestComments(ctx context.Context, tenantID shared.ID, findings []shared.ID, limit int) (map[shared.ID]vulnerability.NewestComments, error)
+}
+
+// Steps reads the newest steps of the history of findings.
+type Steps interface {
+	NewestSteps(ctx context.Context, tenantID shared.ID, findings []shared.ID, types []vulnerability.ActivityType, limit int) (map[shared.ID]vulnerability.NewestSteps, error)
+}
+
+// Comment is one comment without the name of its author.
+type Comment struct {
+	At time.Time `json:"at"`
+	// By tells the authors of one finding apart: person 1, person 2.
+	By string `json:"by"`
+	// ThroughAgent: written through an AI application, an AI agent or an API key.
+	ThroughAgent bool   `json:"through_agent,omitempty"`
+	Content      string `json:"content"`
+}
+
+// Step is one step of the history. From and To are statuses or severities.
+type Step struct {
+	At           time.Time `json:"at"`
+	What         string    `json:"what"`
+	From         string    `json:"from,omitempty"`
+	To           string    `json:"to,omitempty"`
+	By           string    `json:"by"`
+	ThroughAgent bool      `json:"through_agent,omitempty"`
+}
+
+// stepTypes are the steps an application may read. A type that is not here
+// does not come: what a new one may hold is decided, not inherited.
+var stepTypes = []vulnerability.ActivityType{
+	vulnerability.ActivityCreated, vulnerability.ActivityStatusChanged, vulnerability.ActivitySeverityChanged,
+	vulnerability.ActivityResolved, vulnerability.ActivityReopened, vulnerability.ActivityVerified,
+	vulnerability.ActivityAssigned, vulnerability.ActivityUnassigned,
+	vulnerability.ActivityFalsePositiveMarked, vulnerability.ActivityDuplicateMarked, vulnerability.ActivityDuplicateUnmarked,
+	vulnerability.ActivityAcceptanceExpired, vulnerability.ActivityAutoResolved, vulnerability.ActivityAutoReopened,
+	vulnerability.ActivityApprovalRequested, vulnerability.ActivityApprovalApproved, vulnerability.ActivityApprovalRejected, vulnerability.ActivityApprovalCanceled,
+	vulnerability.ActivityRetestRequested, vulnerability.ActivityRetestCompleted,
+	vulnerability.ActivityAITriage, vulnerability.ActivitySLABreach,
+}
+
+// talk is what was read of the comments and the history of a set.
+type talk struct {
+	comments map[shared.ID]vulnerability.NewestComments
+	steps    map[shared.ID]vulnerability.NewestSteps
+}
+
+func (s *Service) readTalk(ctx context.Context, findings []*vulnerability.Finding, comments, history bool) (talk, error) {
+	var t talk
+	var commented, all []shared.ID
+	var tenant shared.ID
+	for _, f := range findings {
+		if !Shared(f) {
+			continue
+		}
+		tenant = f.TenantID()
+		all = append(all, f.ID())
+		if !leakedSecret(f) {
+			commented = append(commented, f.ID())
+		}
+	}
+	var err error
+	if comments && len(commented) > 0 {
+		if t.comments, err = s.comments.NewestComments(ctx, tenant, commented, MaxTalk); err != nil {
+			return talk{}, fmt.Errorf("finding details: %w", err)
+		}
+	}
+	if history && len(all) > 0 {
+		if t.steps, err = s.steps.NewestSteps(ctx, tenant, all, stepTypes, MaxTalk); err != nil {
+			return talk{}, fmt.Errorf("finding details: %w", err)
+		}
+	}
+	return t, nil
+}
+
+func (b *builder) comments(in vulnerability.NewestComments) {
+	const name = string(PartComments)
+	people := map[shared.ID]string{}
+	for _, n := range in.Notes {
+		if people[n.AuthorID] == "" {
+			people[n.AuthorID] = fmt.Sprintf("person %d", len(people)+1)
+		}
+		if text := b.short(name, b.cleaned(name, n.Content), MaxComment); text != "" {
+			b.d.Comments = append(b.d.Comments, Comment{At: n.CreatedAt, By: people[n.AuthorID], ThroughAgent: n.ViaAgent, Content: text})
+		}
+	}
+	if in.Total > len(in.Notes) {
+		b.d.CommentsTotal = in.Total
+		b.leave(name, ReasonMore)
+	}
+	if in.Internal > 0 {
+		b.leave(name, ReasonInternal)
+	}
+	if in.Total == 0 && in.Internal == 0 {
+		b.leave(name, ReasonNone)
+	}
+}
+
+func (b *builder) history(in vulnerability.NewestSteps) {
+	for _, s := range in.Steps {
+		step := Step{At: s.CreatedAt, What: string(s.Type), By: string(s.ActorType), ThroughAgent: s.ViaAgent}
+		if step.By == string(vulnerability.ActorTypeUser) {
+			step.By = "person"
+		}
+		// Only values of the two lists: the place in the record is free text.
+		step.From, step.To = status(s.OldStatus), status(s.NewStatus)
+		if step.From == "" && step.To == "" {
+			step.From, step.To = severity(s.OldSeverity), severity(s.NewSeverity)
+		}
+		b.d.History = append(b.d.History, step)
+	}
+	if in.Total > len(in.Steps) {
+		b.d.HistoryTotal = in.Total
+		b.leave(string(PartHistory), ReasonMore)
+	}
+	if in.Total == 0 {
+		b.leave(string(PartHistory), ReasonNone)
+	}
+}
+
+func status(s string) string {
+	if v, err := vulnerability.ParseFindingStatus(s); err == nil {
+		return string(v)
+	}
+	return ""
+}
+
+func severity(s string) string {
+	if v, err := vulnerability.ParseSeverity(s); err == nil {
+		return string(v)
+	}
+	return ""
+}

@@ -28,7 +28,7 @@ Unlike the AI inside the platform, we do not know which model or company reads t
 
 **What goes**
 
-- **R8.** Only a tool that uses the one function of R24: `get_finding`, one finding for each call, and later the giving of work to agents. Only the parts the call names in `include`: `description`, `location`, `evidence`. Without them the answer is as before, plus `details_available` and, when it is false, `details_reason`. The other names of `include` ([reading a finding](mcp-connected-work.md)) do not depend on the switch. A part that was asked for and does not come is in `left_out` with a reason. Lists never carry details. The schema is the same for every organization.
+- **R8.** Only a tool that uses the one function of R24: `get_finding`, one finding for each call, and later the giving of work to agents. Only the parts the call names in `include`: `description`, `location`, `evidence`, `comments`, `history`. Without them the answer is as before, plus `details_available` and, when it is false, `details_reason`. The other names of `include` ([reading a finding](mcp-connected-work.md)) do not depend on the switch. A part that was asked for and does not come is in `left_out` with a reason. Lists never carry details. The schema is the same for every organization.
 - **R9.** By kind of finding:
 
   | Kind | `description` (with advice) | `location` | `evidence` |
@@ -44,14 +44,17 @@ Unlike the AI inside the platform, we do not know which model or company reads t
 
   A finding with a secret on record counts as a leaked secret, whatever its kind. A new kind gives nothing until it has a row.
 
-  Never: pictures, attachments, comments, history, retest records, stored secret values, names of people.
+  Never: pictures, attachments, retest records, stored secret values, names of people.
+- **R28.** `comments` are the newest 20, oldest first, each cleaned like a description and at most 1,000 characters. The authors of one finding are `person 1`, `person 2`; a comment that came through an AI application, an AI agent or an API key says `through_agent`. A comment marked for the organization only (`is_internal`) is never sent, `left_out` says `internal`. Comments follow the column `description` of R9: none of a leaked secret and none of a kind that is not shared.
+- **R29.** `history` is the newest 20 steps, oldest first: when, what, by which kind of actor, from and to which status or severity. No name, no reason a person typed and no comment that came from a tracker. Only the kinds of step on a list come; a new kind is decided first. A leaked secret has a history, a kind that is not shared has none.
+- **R30.** When there are more, `left_out` says `more` and the total stands beside the rows. Both are read for a whole set in one query each.
 - **R10.** The person must be allowed to see it in the console now: the same finding, the same data scope, `findings:read`.
 - **R11.** A finding of a campaign follows the campaign first: not a member `not_found`, above the TLP limit or with AI turned off `campaign_restricted`. Details never widen that.
 - **R12.** The free text of a closing note goes under `include: ["description"]`. The reason a person typed for a priority is never sent ([mcp-missing-facts.md](mcp-missing-facts.md) R3a).
 
 **What is taken out**
 
-- **R13.** Login data goes first, by the rules of [AI evidence](ai-evidence.md) R4 to R8, with no setting that brings it back. What cannot be cleaned with certainty is left out, with its reason: `off`, `not_consented`, `unverified_application`, `unsafe`, `login`, `cut`, `other_page`, `secret_finding`, `not_shared`, `none`, `api_key`, `unavailable`, `too_many_reads`.
+- **R13.** Login data goes first, by the rules of [AI evidence](ai-evidence.md) R4 to R8, with no setting that brings it back. What cannot be cleaned with certainty is left out, with its reason: `off`, `not_consented`, `unverified_application`, `unsafe`, `login`, `cut`, `other_page`, `secret_finding`, `not_shared`, `none`, `api_key`, `unavailable`, `too_many_reads`, `more`, `internal`.
 - **R14.** Description, advice, address and lines of code pass the same secret filter. E-mail addresses and telephone numbers are masked in every part. User name, password, query values and fragment of an address are removed.
 - **R15.** Host names and addresses stay readable. The consent page says so.
 - **R16.** Limits: description 4,000 characters, lines of code 60 and 5,000 bytes, place 1,000 characters, request 3 KB, answer 4,800 bytes, output 3 KB, package 1 KB. The part around the match is kept, a cut is marked. One finding is at most 64 KB of JSON; above that all long texts are shortened to the same length and each is in `left_out` with `cut`, so the answer comes instead of `result_too_large`.
@@ -102,6 +105,9 @@ Unlike the AI inside the platform, we do not know which model or company reads t
 22. **Small** (R26): given at most 3,000 bytes, then the finding is no larger after JSON escaping, `limited`, the shortened texts are named `cut` and the short ones are whole.
 23. **The largest texts** (R16): then the answer comes, cut, not `result_too_large`.
 24. **Who can allow it** (R27): then `details_help` names them.
+25. **Comments** (R28): given comments with a password and an e-mail address, one that gives orders and one for the organization only, then the first come without both values, the order is marked, and the last is not there and told.
+26. **History** (R29): given a status change with a typed reason and a tracker comment, then the change with both statuses, and neither text.
+27. **More** (R30): given 25 comments, then the newest 20 in the order of time, the total and `more`. A finding of another organization in the same set gives nothing.
 
 ## Permissions and isolation
 
@@ -130,4 +136,5 @@ Unlike the AI inside the platform, we do not know which model or company reads t
 | R8 to R18, R23 | `internal/infra/http/handler`: `TestGetFinding_Details*` |
 | R13, R14, R16 | `internal/app/findingdetails` |
 | R16, R24 to R27 | `internal/infra/http/handler`: `TestFindingsAsSeen_*`, `TestGetFinding_TheLargestDetailsAreCutNotRefused`, `TestGetFinding_SaysWhoCanAllowDetails` |
+| R28 to R30 | `internal/app/findingdetails`: `TestRead_Comments*`, `TestRead_History*`, `TestRead_Talk*`; `internal/server`: `TestMCP_CommentsAndHistoryOfAFindingForAConnectedApplication`, `TestNewestCommentsAndSteps_OfASet` |
 | R1, R10, R13, R18, R25 | `internal/server`: `TestMCP_EvidenceOfAFindingForAConnectedApplication`, `TestFindingsWithScope_ASetSeesWhatOneReadSees` |

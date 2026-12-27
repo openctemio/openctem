@@ -20,8 +20,8 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
-// The details of a finding for connected AI applications: description, place
-// and evidence, only through findingsAsSeen and only when the call names them
+// The details of a finding for connected AI applications: description, place,
+// evidence, comments and history, only through findingsAsSeen and only when the call names them
 // (docs/specs/mcp-finding-details.md).
 
 // mcpDetailsReader builds the details of findings the person may read.
@@ -38,8 +38,6 @@ const (
 	detailsReasonAPIKey      = "api_key"
 	detailsReasonNotShared   = string(findingdetails.ReasonNotShared)
 	detailsReasonUnavailable = mcpErrUnavailable
-	// detailsReasonNotSent: comments and history, for every connection.
-	detailsReasonNotSent = "not_sent"
 	// detailsReasonTooMany: over the limit of findings read with details.
 	detailsReasonTooMany = "too_many_reads"
 )

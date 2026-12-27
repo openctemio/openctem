@@ -91,7 +91,7 @@ export function FindingDetailsCard({ policy, canEdit }: FindingDetailsCardProps)
         title={t('mcp.details.confirmTitle', 'Let details of findings leave?')}
         desc={t(
           'mcp.details.confirmDesc',
-          'Descriptions, addresses, code and recorded requests can then reach the applications members connect, and their AI models.'
+          'Descriptions, comments, history, addresses, code and recorded requests can then reach the applications members connect, and their AI models.'
         )}
         confirmText={t('mcp.details.confirm', 'Allow')}
         isLoading={saving}

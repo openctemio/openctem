@@ -54,7 +54,7 @@ func TestMCP_FindingPartsStayInsideWhatTheCallerMayRead(t *testing.T) {
 		t.Errorf("task without its permission: %.900s", out)
 	}
 	out = toolText(t, get(r.findingIn, "findings:read", "findings:remediation:read"))
-	for _, want := range []string{task, `"priority":{`, `"moves":[`, `"retests":{"items":[]`, `"ticket":{"items":[]`, `"left_out":[{"part":"evidence","reason":"api_key"},{"part":"comments","reason":"not_sent"}]`,
+	for _, want := range []string{task, `"priority":{`, `"moves":[`, `"retests":{"items":[]`, `"ticket":{"items":[]`, `"left_out":[{"part":"evidence","reason":"api_key"},{"part":"comments","reason":"api_key"}]`,
 		"http://localhost:3000/findings/" + r.findingIn + "?org=" + r.tenantA.String()} {
 		if !strings.Contains(out, want) {
 			t.Errorf("get_finding lacks %s: %.1500s", want, out)

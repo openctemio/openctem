@@ -43,17 +43,17 @@ const (
 
 // findingAsk is what a caller wants of each finding.
 type findingAsk struct {
-	// Parts are names of findingdetails.Parts or findingNeverSent.
+	// Parts are names of findingdetails.Parts.
 	Parts []string
 	// MaxBytes is the largest JSON size of one Finding, 0 for maxSeenBytes. The
 	// texts of the details give way; the facts of a finding always come.
 	MaxBytes int
 }
 
-func (a findingAsk) split() (parts []findingdetails.Part, never []string, err error) {
+func (a findingAsk) split() (parts []findingdetails.Part, err error) {
 	for _, name := range a.Parts {
 		if !detailPart(name) {
-			return nil, nil, toolInputError{"unknown part " + name}
+			return nil, toolInputError{"unknown part " + name}
 		}
 	}
 	for _, p := range findingdetails.Parts {
@@ -61,17 +61,12 @@ func (a findingAsk) split() (parts []findingdetails.Part, never []string, err er
 			parts = append(parts, p)
 		}
 	}
-	for _, name := range findingNeverSent {
-		if slices.Contains(a.Parts, name) {
-			never = append(never, name)
-		}
-	}
-	return parts, never, nil
+	return parts, nil
 }
 
 // detailPart: a name findingAsk.Parts may hold.
 func detailPart(name string) bool {
-	return slices.Contains(findingdetails.Parts, findingdetails.Part(name)) || slices.Contains(findingNeverSent, name)
+	return slices.Contains(findingdetails.Parts, findingdetails.Part(name))
 }
 
 // findingSeen is one finding as the connection may see it.
@@ -161,14 +156,14 @@ func (h *MCPHandler) findingsAsSeen(ctx context.Context, tenantID string, ids []
 // seeFindings is findingsAsSeen with the findings a campaign keeps back, which
 // have nothing but refused.
 func (h *MCPHandler) seeFindings(ctx context.Context, tenantID string, ids []shared.ID, ask findingAsk) (map[shared.ID]findingSeen, error) {
-	parts, never, err := ask.split()
+	parts, err := ask.split()
 	switch {
 	case err != nil:
 		return nil, err
 	case len(ids) > maxSeenFindings:
 		return nil, toolInputError{fmt.Sprintf("at most %d findings", maxSeenFindings)}
 	case len(parts) > 0 && !middleware.IsDelegatedCredential(ctx):
-		return nil, toolInputError{"description, location and evidence are for connected applications"}
+		return nil, toolInputError{"description, location, evidence, comments and history are for connected applications"}
 	case !middleware.HasPermission(ctx, string(permission.FindingsRead)):
 		return nil, fmt.Errorf("%w: reading findings is not allowed", shared.ErrForbidden)
 	}
@@ -224,9 +219,6 @@ func (h *MCPHandler) seeFindings(ctx context.Context, tenantID string, ids []sha
 		}
 		detailsNoteFrom(ctx).add(id, d)
 		s.LeftOut, s.Suspicious = d.LeftOut, d.Suspicious
-		for _, name := range never {
-			s.LeftOut = append(s.LeftOut, findingdetails.LeftOut{Part: name, Reason: detailsReasonNotSent})
-		}
 		s.Details = seenFull
 		if slices.ContainsFunc(s.LeftOut, func(l findingdetails.LeftOut) bool { return l.Reason != findingdetails.ReasonNone }) {
 			s.Details = seenLimited
@@ -306,7 +298,7 @@ func (h *MCPHandler) findingFacts(ctx context.Context, tenantID string, f *vulne
 
 // fitFinding puts facts and details together in at most limit bytes. All texts
 // get the same largest length, so the short ones stay whole; each one that was
-// shortened is named with ReasonCut. The place goes last.
+// shortened is named with ReasonCut. The history and then the place go last.
 func fitFinding(facts mcpFindingDetail, d findingdetails.Details, limit int) (map[string]any, findingdetails.Details, error) {
 	out, ok := guardUntrusted(facts).(map[string]any)
 	if !ok {
@@ -351,6 +343,10 @@ func shortenTo(d findingdetails.Details, fits func(findingdetails.Details) bool)
 		}
 		return s
 	})
+	if !fits(out) && len(out.History) > 0 {
+		out.History, out.HistoryTotal = nil, 0
+		leave(string(findingdetails.PartHistory))
+	}
 	if !fits(out) && out.Location != nil {
 		out.Location = nil
 		leave(string(findingdetails.PartLocation))
@@ -379,5 +375,12 @@ func eachText(d findingdetails.Details, f func(name, s string) string) findingde
 			d.Evidence = nil
 		}
 	}
+	var comments []findingdetails.Comment
+	for _, c := range d.Comments {
+		if c.Content = f("comments", c.Content); c.Content != "" {
+			comments = append(comments, c)
+		}
+	}
+	d.Comments = comments
 	return d
 }

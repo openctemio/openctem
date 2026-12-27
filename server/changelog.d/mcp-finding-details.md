@@ -5,6 +5,8 @@
   recorded requests, under Settings, Outside AI apps (MCP), Policy. It is off for every organization and needs a second factor.
 - Each person decides on the consent page, for each application. People who are connected already have to connect again. The list
   of connections shows which ones read details, and it can be stopped without disconnecting.
+- The newest 20 comments and steps of the history can be read too, without the names of people. Comments marked for the organization
+  only are never sent.
 - Login data, secrets, e-mail addresses and telephone numbers are removed first. What cannot be cleaned is left out, and the
   application is told why and who can allow it. A leaked secret gives only its place.
   Pentest, red team, bug bounty, incident and threat intelligence findings give no details here.

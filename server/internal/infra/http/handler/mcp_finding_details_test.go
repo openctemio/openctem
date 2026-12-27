@@ -293,12 +293,12 @@ func TestGetFinding_PartsAndDetailsTogether(t *testing.T) {
 		if strings.Contains(out["text"].(string), "the board asked") {
 			t.Errorf("%q: the priority part carries what a person typed", a)
 		}
-		if sent && (len(d.parts) != 1 || !slices.Equal(d.parts[0], []findingdetails.Part{findingdetails.PartDescription, findingdetails.PartEvidence})) {
+		if sent && (len(d.parts) != 1 || !slices.Equal(d.parts[0], []findingdetails.Part{findingdetails.PartDescription, findingdetails.PartEvidence, findingdetails.PartComments})) {
 			t.Errorf("read %v", d.parts)
 		}
-		want := `[{"part":"comments","reason":"not_sent"}]`
+		want := `null`
 		if !sent {
-			want = `[{"part":"description","reason":"off"},{"part":"evidence","reason":"off"},{"part":"comments","reason":"not_sent"}]`
+			want = `[{"part":"description","reason":"off"},{"part":"evidence","reason":"off"},{"part":"comments","reason":"off"}]`
 		}
 		if left, _ := json.Marshal(out["left_out"]); string(left) != want {
 			t.Errorf("%q left out: %s", a, left)

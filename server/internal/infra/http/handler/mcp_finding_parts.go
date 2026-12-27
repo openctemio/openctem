@@ -7,8 +7,8 @@ package handler
 // again asks for the permission and module of its own REST route. The parts
 // hold what the platform decided or recorded: states, times, ids and links.
 // Text that people or scanners wrote about the finding is not among them:
-// description, place and evidence follow the rules of mcp_finding_seen.go,
-// comments and history are never sent. The answer names what it leaves out,
+// description, place, evidence, comments and history follow the rules of
+// mcp_finding_seen.go. The answer names what it leaves out,
 // with the reason, and links to the page.
 
 import (
@@ -95,9 +95,6 @@ const (
 	msgInvalidTenant = "invalid tenant"
 )
 
-// findingNeverSent are the names a client may ask for that are never sent.
-var findingNeverSent = []string{"comments", "history"} //nolint:gochecknoglobals // fixed list
-
 const mcpGetFindingDescription = "Get one finding by its ID: title, severity, status, priority, deadline, closing reason, scanner, when it was last seen, CWE, " +
 	"CVSS and a link to its page. " +
 	"target is where it can be tested (target_protocol: the scheme or the protocol the scanner named, unknown when it named " +
@@ -105,11 +102,11 @@ const mcpGetFindingDescription = "Get one finding by its ID: title, severity, st
 	"guess. include adds " +
 	"parts: priority (why it has its priority), moves (the status changes the user may make), requests (decisions asked " +
 	"for and their state), retests, ticket, task (the remediation task). details_available says whether it can also add " +
-	"description, location and evidence; left_out names what did not come and why. console_url opens the rest for the user."
+	"description, location, evidence, comments and history (who is a number, not a name); left_out names what did not come and why. console_url opens the rest for the user."
 
 const mcpGetFindingSchema = `{"type":"object","properties":{` +
 	`"finding_id":{"type":"string","format":"uuid","description":"finding UUID"},` +
-	`"include":{"type":"array","maxItems":9,"items":{"type":"string","enum":["priority","moves","requests","retests","ticket","task","description","location","evidence"]},"description":"parts to add, only those you need; none by default"}},` +
+	`"include":{"type":"array","maxItems":11,"items":{"type":"string","enum":["priority","moves","requests","retests","ticket","task","description","location","evidence","comments","history"]},"description":"parts to add, only those you need; none by default"}},` +
 	`"required":["finding_id"]}`
 
 type findingRequestDTO struct {
@@ -253,7 +250,7 @@ func (a getFindingArgs) parts() (want map[string]bool, details []string, err err
 		case detailPart(name):
 			details = append(details, name)
 		default:
-			return nil, nil, toolInputError{"unknown part " + name + "; one of " + strings.Join(findingParts, ", ") + ", description, location, evidence"}
+			return nil, nil, toolInputError{"unknown part " + name + "; one of " + strings.Join(findingParts, ", ") + ", description, location, evidence, comments, history"}
 		}
 	}
 	return want, details, nil

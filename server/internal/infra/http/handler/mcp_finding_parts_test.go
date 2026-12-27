@@ -62,7 +62,7 @@ func TestGetFindingNamesWhatItLeavesOut(t *testing.T) {
 	h.SetWorkReaders(MCPWorkReaders{Retests: &fakeRetests{}}, "https://openctem.example")
 	out, isErr := callAs(t, h, "key", "get_finding", `{"finding_id":"`+partsFindingID+`","include":["evidence","comments","retests"]}`)
 	text, _ := out["text"].(string)
-	if isErr || !strings.Contains(text, `"left_out":[{"part":"evidence","reason":"api_key"},{"part":"comments","reason":"not_sent"}]`) || !strings.Contains(text, `"details_available":false`) {
+	if isErr || !strings.Contains(text, `"left_out":[{"part":"evidence","reason":"api_key"},{"part":"comments","reason":"api_key"}]`) || !strings.Contains(text, `"details_available":false`) {
 		t.Fatalf("answer: %s", text)
 	}
 	if !strings.Contains(text, `"retests":{"items":[],"total":0}`) {

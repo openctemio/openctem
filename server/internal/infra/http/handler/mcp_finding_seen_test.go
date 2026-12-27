@@ -91,7 +91,7 @@ func TestFindingsAsSeen_SaysWhatIsHeldBack(t *testing.T) {
 		if s.Details != seenLimited || s.Finding["details"] != nil || strings.Join(s.leftOutNames(), ",") != "description,location,evidence,comments,history" {
 			t.Errorf("%s: %+v", tc.name, s)
 		}
-		if string(s.LeftOut[0].Reason) != tc.reason || s.LeftOut[4].Reason != detailsReasonNotSent {
+		if string(s.LeftOut[0].Reason) != tc.reason || string(s.LeftOut[4].Reason) != tc.reason {
 			t.Errorf("%s: reasons %+v", tc.name, s.LeftOut)
 		}
 	}
