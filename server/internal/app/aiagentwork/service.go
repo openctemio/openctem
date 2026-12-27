@@ -7,8 +7,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
@@ -48,6 +50,8 @@ type Service struct {
 	audit       mcpoauth.AuditLogger
 	log         *logger.Logger
 	now         func() time.Time
+	// checkedLast is whom the sweep of this server checked last.
+	checkedLast atomic.Pointer[string]
 }
 
 // NewService returns the service. notifier and audit may be nil.
@@ -493,12 +497,12 @@ func (s *Service) endUnseen(ctx context.Context, o aiagentwork.OpenWork) (int, e
 	return s.repo.EndWork(ctx, o.Tenant, o.Person, o.Client, gone, aiagentwork.StoppedNoAccess)
 }
 
-// The sweep is three steps. Each has its own time, so a long one takes none from
+// The sweep is four steps. Each has its own time, so a long one takes none from
 // the next. SweepTime is enough for all of them.
 const (
 	checkTime = time.Minute
 	writeTime = 30 * time.Second
-	SweepTime = 4 * time.Minute
+	SweepTime = 5 * time.Minute
 )
 
 // within runs one step of the sweep with a time of its own.
@@ -512,16 +516,19 @@ func within(ctx context.Context, d time.Duration, step func(context.Context) err
 // log, and tells givers what became of their work. One failing part does not hold
 // back the others.
 func (s *Service) Sweep(ctx context.Context) (n int, err error) {
-	err = within(ctx, checkTime, func(ctx context.Context) (err error) {
-		n, err = s.endHopeless(ctx)
-		return err
-	})
+	for _, step := range []func(context.Context) (int, error){s.endHopeless, s.endRightsLost} {
+		err = errors.Join(err, within(ctx, checkTime, func(ctx context.Context) error {
+			m, err := step(ctx)
+			n += m
+			return err
+		}))
+	}
 	err = errors.Join(err, within(ctx, writeTime, s.auditEnds))
 	s.tellGivers(ctx)
 	return n, err
 }
 
-// endHopeless ends open work nobody can do any more.
+// endHopeless ends open work nobody can do any more, whoever gave it.
 func (s *Service) endHopeless(ctx context.Context) (int, error) {
 	n, err := s.repo.EndOverdue(ctx)
 	open, oerr := s.repo.OpenClients(ctx)
@@ -531,15 +538,42 @@ func (s *Service) endHopeless(ctx context.Context) (int, error) {
 		n += m
 		err = errors.Join(err, perr)
 	}
-	left, lerr := s.repo.OpenWork(ctx)
-	err = errors.Join(err, lerr)
-	for _, o := range left {
-		if ctx.Err() != nil {
-			return n, errors.Join(err, ctx.Err()) // the next sweep goes on
+	return n, err
+}
+
+// endRightsLost ends the work of people who, or whose application, lost a right
+// it stands on. When the time does not reach for everybody, the next sweep goes
+// on after the last one checked. A server that just started begins anywhere, so
+// one that starts often does not always check the same people.
+func (s *Service) endRightsLost(ctx context.Context) (n int, err error) {
+	open, err := s.repo.OpenWork(ctx)
+	if err != nil || len(open) == 0 {
+		return 0, err
+	}
+	who := func(o aiagentwork.OpenWork) string { return o.Tenant.String() + o.Person.String() + o.Client.String() }
+	slices.SortFunc(open, func(a, b aiagentwork.OpenWork) int { return strings.Compare(who(a), who(b)) })
+	start := rand.IntN(len(open)) //nolint:gosec // any place will do
+	if last := s.checkedLast.Load(); last != nil {
+		start = 0
+		if i := slices.IndexFunc(open, func(o aiagentwork.OpenWork) bool { return who(o) > *last }); i > 0 {
+			start = i
 		}
+	}
+	for i := range open {
+		o := open[(start+i)%len(open)]
 		m, uerr := s.endUnseen(ctx, o)
 		n += m
 		err = errors.Join(err, uerr)
+		over := ctx.Err() != nil
+		// A check the time ran out on is the first of the next sweep, unless it
+		// had all of the time.
+		if !over || i == 0 {
+			key := who(o)
+			s.checkedLast.Store(&key)
+		}
+		if over {
+			return n, errors.Join(err, ctx.Err())
+		}
 	}
 	return n, err
 }

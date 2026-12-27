@@ -44,9 +44,9 @@ to 34).
 
 - **R17.** The giver, or an administrator of the organization, can stop work. For everybody else it does not exist. Stopping twice changes nothing.
 - **R18.** Work ends at once when the last live sign-in of the agent is disconnected, when the person leaves the organization, and when they take the tick away. A sign-in that ran out does not end work: the person may sign in again.
-- **R19.** Within a minute work ends when its finding was closed, deleted, left scope or became one that stays with people (R10); when the person can no longer open the finding, or the agent's connection cannot; and when the person lost one of the three permissions giving needs (`findings:read`, `ai_triage:trigger`, `ai_work:take`). It ends whether or not the agent ever asks. After 7 days without a sign of the agent it ends without an answer.
+- **R19.** Normally within a minute, under heavy load within a few, work ends when its finding was closed, deleted, left scope or became one that stays with people (R10); when the person can no longer open the finding, or the agent's connection cannot; and when the person lost one of the three permissions giving needs (`findings:read`, `ai_triage:trigger`, `ai_work:take`). It ends whether or not the agent ever asks. This only tidies up: every use of the work asks for the rights again. When there is too much to check at once, the next check goes on where the last one stopped. After 7 days without a sign of the agent it ends without an answer.
 - **R20.** Whoever may open a finding sees which agents were given it and how that stands. A reason that says something about the giver's rights is shown to the giver only. The work is not among the AI runs that are read by their id or listed on the finding.
-- **R32.** Every end is in the audit log once, with its cause, whoever or whatever ended it, and with the person when one stopped it. A stop is stored first and its entry is written right after, never without the stop. An entry that cannot be written is tried again every minute and holds back no other. The entry about a giving names the findings, twenty at most, and how many there were.
+- **R32.** Every end is in the audit log once, with its cause, whoever or whatever ended it, and with the person when one stopped it. A stop is stored first and its entry is written right after, never without the stop. The other entries come normally within a minute, under heavy load within a few. An entry that cannot be written is tried again each time and holds back no other. The entry about a giving names the findings, twenty at most, and how many there were.
 - **R33.** With the AI triage module off, nothing is given and an agent describes nothing. What was given can still be read and stopped.
 
 ## Acceptance scenarios
@@ -95,7 +95,7 @@ to 34).
   - Finding out what exists: who cannot open a finding never hears who is on it.
   - Work outlives a right: the end of a connection ends it in the same transaction, for every way a connection can end. The other rights are asked again every minute, for the person by name: the job has no signed-in caller, and never reads as one.
   - Work keeps a finding from everybody else: it ends with the rights it stands on, whether its agent asks or not.
-- Audit: `ai_work.given` (one for each giving), `ai_work.stopped` (one for each piece that ended, with the cause; within a minute when no person stopped it), `mcp_agent.kinds_agreed`, `mcp_agent.described`.
+- Audit: `ai_work.given` (one for each giving), `ai_work.stopped` (one for each piece that ended, with the cause; normally within a minute when no person stopped it), `mcp_agent.kinds_agreed`, `mcp_agent.described`.
 
 ## Data
 
@@ -130,6 +130,7 @@ All in `internal/server` unless named otherwise.
 | R13 | `TestAIAgentWork_AThousandAtMost` |
 | R14 to R16 | `TestAIAgentWork_OneAtATime`, `TestAIAgentWork_BesideThePlatformsAnalysis`, `TestAIAgentWork_TheNoticeOfTheSweepIsNotLost`; `TestAICheck_EvidenceDecidesWhatIsPossible_DB` |
 | R16, R19 | `TestAIAgentWorkRace_*` in `internal/infra/postgres` |
+| R19, R32 | `TestSweep_*` in `internal/app/aiagentwork`, `TestAIAgentWorkRace_TheTimeOfTheSweepIsOver` |
 | R17 to R20 | `TestAIAgentWork_Stops`, `TestAIAgentWork_EndsWithTheRightItStandsOn`, `TestAIAgentWork_AgeCountsFromTheLastSign`, `TestAIAgentWork_ARunIsNotReadByItsID` |
 | R32 | `TestAIAgentWork_EveryEndIsInTheAuditLog`, `TestAIAgentWork_ARefusedAuditEntryComesLater`, `TestAIAgentWork_ManyStopsWithFewConnections`, `TestAIAgentWork_AStopThatIsNotStored`, `TestAIAgentWork_TheSweepBesideAStop`, `TestAIAgentWork_TheEntryOfAGivingNamesTheFindings` |
 | R33 | `TestAIAgentWork_FollowsTheModuleSwitch` |
