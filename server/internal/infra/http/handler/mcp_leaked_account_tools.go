@@ -27,8 +27,8 @@ type mcpLeakedAccount struct {
 	Leaks           int            `json:"leaks"`
 	States          map[string]int `json:"states"`
 	HighestSeverity string         `json:"highest_severity"`
-	FirstSeenAt     time.Time      `json:"first_seen_at"`
-	LastSeenAt      time.Time      `json:"last_seen_at"`
+	FirstSeenAt     time.Time      `json:"first_seen_at,omitzero"`
+	LastSeenAt      time.Time      `json:"last_seen_at,omitzero"`
 }
 
 func (h *MCPHandler) buildLeakedAccountTool() mcpTool {
