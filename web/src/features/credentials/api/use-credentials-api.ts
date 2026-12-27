@@ -313,23 +313,22 @@ export function useMarkFalsePositiveApi(credentialId: string | null) {
 }
 
 /**
- * Reveal a leaked credential's plaintext secret.
+ * Asks the server for one stored value of one leaked credential: its secret,
+ * or one of its hidden fields.
  *
- * Reads return only `secret_masked` and `secret_fingerprint`; the plaintext
- * comes from this POST alone. The server requires findings:credentials:reveal
- * and writes a `credential.revealed` audit event before answering. The result
- * is deliberately not written to any SWR cache key: the caller holds it in
- * component state and drops it when hidden.
+ * Reads return only a mask and a fingerprint; the plaintext comes from this
+ * POST alone. The server requires findings:credentials:reveal and writes an
+ * audit event before answering. A plain request on purpose: a request hook
+ * keeps its last answer, and a shown password must not stay anywhere but in
+ * the field that shows it.
  */
-export function useRevealCredentialApi(credentialId: string | null) {
-  const { currentTenant } = useTenant()
-
-  return useSWRMutation(
-    currentTenant && credentialId ? `${buildCredentialEndpoint(credentialId)}/reveal` : null,
-    async (url: string) => {
-      return post<ApiRevealCredentialResponse>(url, {})
-    },
-    { populateCache: false, revalidate: false }
+export function revealCredential(
+  credentialId: string,
+  field?: string
+): Promise<ApiRevealCredentialResponse> {
+  return post<ApiRevealCredentialResponse>(
+    `${buildCredentialEndpoint(credentialId)}/reveal`,
+    field ? { field } : {}
   )
 }
 

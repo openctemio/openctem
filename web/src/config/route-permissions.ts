@@ -74,10 +74,6 @@ export const routePermissions: Record<string, RoutePermissionConfig> = {
     permission: Permission.AssetsRead,
     module: Module.AttackSurface,
   },
-  '/exposure-chains': {
-    permission: Permission.AttackPathsRead,
-    module: Module.AttackSurface,
-  },
   '/attack-paths': {
     permission: Permission.AttackPathsRead,
     module: Module.AttackSurface,
@@ -339,9 +335,11 @@ export const routePermissions: Record<string, RoutePermissionConfig> = {
   // caller's campaign membership, so a role without the module-wide
   // validation:read (a vendor tester, a campaign client) still reaches the
   // campaigns it is a member of.
-  // Findings given to the AI to look at. The API also needs findings:read.
+  // What a person asked the AI, and with ai_triage:read the checks of many
+  // findings. The API also needs findings:read.
   '/ai-work': {
     permission: Permission.AITriageRead,
+    orPermissions: [Permission.AITriageTrigger],
     module: Module.AITriage,
   },
   '/ai-work/**': {
@@ -707,6 +705,11 @@ export const routePermissions: Record<string, RoutePermissionConfig> = {
   // Who can use AI: the same people as above, whether they are on the list or not.
   '/settings/ai/access': {
     permission: Permission.TeamUpdate,
+    module: Module.AITriage,
+  },
+  // Reading is open to whoever may read knowledge; writing is checked per action.
+  '/settings/ai/knowledge': {
+    permission: Permission.AIKnowledgeRead,
     module: Module.AITriage,
   },
   // MCP access is issued as API keys (oct_ keys).

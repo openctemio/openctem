@@ -51,6 +51,7 @@ import {
   LifeBuoy,
   Activity,
   Bell,
+  BookOpen,
   Bot,
   Boxes,
   Bug,
@@ -284,11 +285,6 @@ const coreSettingsNav: SettingsNavGroup[] = [
             keywords: ['auto', 'severity', 'delay'],
           },
           {
-            id: 'ai-knowledge',
-            title: 'Knowledge sources',
-            keywords: ['knowledge', 'documents', 'runbook', 'cite'],
-          },
-          {
             id: 'ai-usage',
             title: 'AI use and limits',
             keywords: ['tokens', 'budget', 'limit', 'tlp'],
@@ -315,6 +311,17 @@ const coreSettingsNav: SettingsNavGroup[] = [
         permission: Permission.TeamUpdate,
         module: 'ai_triage',
         keywords: ['ai', 'access', 'people', 'groups', 'allow', 'take work', 'permission'],
+      },
+      {
+        // Folders and files AI agents may cite (api: /ai/knowledge).
+        id: 'ai-knowledge',
+        title: 'Knowledge',
+        description: 'Documents AI agents may read, written and approved here.',
+        url: '/settings/ai/knowledge',
+        icon: BookOpen,
+        permission: Permission.AIKnowledgeRead,
+        module: 'ai_triage',
+        keywords: ['ai', 'knowledge', 'documents', 'markdown', 'runbook', 'cite', 'draft'],
       },
     ],
   },

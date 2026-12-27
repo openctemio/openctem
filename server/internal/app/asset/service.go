@@ -1009,6 +1009,10 @@ type UpdateAssetInput struct {
 	// ActorID is the person editing: a tracked attribute they change
 	// becomes their lock (RFC-069).
 	ActorID string
+	// Expected is the value each field had when the person made the edit. A
+	// field that holds another value now refuses the whole edit
+	// (assetdom.ChangedError).
+	Expected map[string]string
 }
 
 // UpdateAsset updates an existing asset.
@@ -1037,6 +1041,12 @@ func (s *AssetService) updateAsset(ctx context.Context, assetID string, tenantID
 	// GetByID with tenantID automatically enforces tenant isolation
 	a, err := s.repo.GetByID(ctx, parsedTenantID, parsedID)
 	if err != nil {
+		return nil, nil, err
+	}
+
+	// Refused before anything is applied, held or asked for approval; checked
+	// again by the store, on the locked row.
+	if err := a.ExpectStored(input.Expected); err != nil {
 		return nil, nil, err
 	}
 

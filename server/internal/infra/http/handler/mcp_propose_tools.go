@@ -73,7 +73,9 @@ func (h *MCPHandler) buildProposalTools() []mcpTool {
 			`"justification":{"type":"string","description":"the evidence and reasoning the approver reads (plain text, at most 2000 characters)"},` +
 			`"expires_at":{"type":"string","format":"date-time","description":"accepted only: when the accepted risk ends (RFC 3339); the organization's policy caps it"}},` +
 			`"required":["finding_id","status","closure_reason","justification"]}`),
+		// Either permission, as the REST request route.
 		RequiredPerm: string(permission.FindingsWrite),
+		OrPerm:       string(permission.FindingsRequest),
 		Propose:      true,
 		call:         h.toolProposeFindingStatus,
 	}}

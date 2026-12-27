@@ -4,6 +4,7 @@ import { SWRConfig } from 'swr'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { aiCheck, groupView, item } from '../../__tests__/fixtures'
+import readyActions from '../../__tests__/ready-actions.json'
 import type { AICheck, CheckAction, GroupView, NoFalsePositive } from '../../types'
 import { ApiClientError } from '@/lib/api/error-handler'
 
@@ -37,6 +38,10 @@ vi.mock('@/hooks/use-list-params', async () => {
         page: 1,
         perPage: 25,
         pagination: { pageIndex: 0, pageSize: 25 },
+        q: '',
+        searchTerm: '',
+        setSearch: vi.fn(),
+        reset: vi.fn(),
         setPagination: vi.fn(),
         setFilter: (k: string, v: string) => set((f) => ({ ...f, [k]: v })),
       }
@@ -114,11 +119,17 @@ describe('being there', () => {
   })
 })
 
+/** The address of one group of what a person asked. */
+const questions = (group: string) =>
+  `/api/v1/findings/ai-triage/requests?group=${group}&page=1&per_page=25`
+
 describe('the list of AI work with nothing in it', () => {
   const list = '/api/v1/findings/ai-checks?page=1&per_page=25'
+  const none = { needs_look: 0, working: 0, finished: 0 }
   const open = (config: object | (() => never), access?: object, rows: object[] = []) => {
     serve({
       ...(access ? { '/api/v1/me/ai-access': access } : {}),
+      [questions('needs_look')]: { data: [], counts: none, total: 0, page: 1, per_page: 25 },
       [list]: { data: rows, total: rows.length, page: 1, per_page: 25, total_pages: 1 },
       '/api/v1/findings/ai-triage/config': config,
     })
@@ -168,6 +179,7 @@ describe('the list of AI work with nothing in it', () => {
   })
 
   it('work given before AI was turned off stays in the list', async () => {
+    search = 'tab=checks'
     open(off, undefined, [
       { id: 'c1', state: 'done', created_at: '2026-12-24T10:00:00Z', started_by_name: 'An' },
     ])
@@ -233,6 +245,21 @@ describe('the page of one piece of work', () => {
     await waitFor(() =>
       expect(order).toEqual(['patch {"level":"prepare","limit_tokens":1200000}', `${base}/start`])
     )
+  })
+
+  // What the server answers the runner of a ready check without a limit; a
+  // server test holds the file to it.
+  it('ready without a limit: the field has the suggestion and the work can start', async () => {
+    page({
+      state: 'ready',
+      limit_tokens: 0,
+      estimate: { questions: 900, tokens: 138_479, measured: false, fits: false },
+      actions: readyActions as CheckAction[],
+    })
+    expect(await screen.findByLabelText('Stop when this many tokens are used')).toHaveValue(
+      '167,000'
+    )
+    expect(button('Try 50 findings first')).toBeEnabled()
   })
 
   it('shows no button the server does not allow', async () => {

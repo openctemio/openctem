@@ -432,7 +432,8 @@ func (r *OutboxRepository) GetStats(ctx context.Context, tenantID *shared.ID) (*
 				COALESCE(SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END), 0) as completed,
 				COALESCE(SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END), 0) as failed,
 				COALESCE(SUM(CASE WHEN status = 'dead' THEN 1 ELSE 0 END), 0) as dead,
-				COUNT(*) as total
+				COUNT(*) as total,
+				COUNT(*) FILTER (WHERE status = 'pending' AND COALESCE(last_error, '') <> '') as retrying
 			FROM notification_outbox
 			WHERE tenant_id = $1
 		`
@@ -445,7 +446,8 @@ func (r *OutboxRepository) GetStats(ctx context.Context, tenantID *shared.ID) (*
 				COALESCE(SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END), 0) as completed,
 				COALESCE(SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END), 0) as failed,
 				COALESCE(SUM(CASE WHEN status = 'dead' THEN 1 ELSE 0 END), 0) as dead,
-				COUNT(*) as total
+				COUNT(*) as total,
+				COUNT(*) FILTER (WHERE status = 'pending' AND COALESCE(last_error, '') <> '') as retrying
 			FROM notification_outbox
 		`
 	}
@@ -458,6 +460,7 @@ func (r *OutboxRepository) GetStats(ctx context.Context, tenantID *shared.ID) (*
 		&stats.Failed,
 		&stats.Dead,
 		&stats.Total,
+		&stats.Retrying,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("get outbox stats: %w", err)

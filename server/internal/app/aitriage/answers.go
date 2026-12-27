@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/domain/aicheck"
 	aitriagedom "github.com/openctemio/openctem/server/pkg/domain/aitriage"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/notification"
@@ -52,7 +53,8 @@ func LookViewOf(l *aitriagedom.Look) *LookView {
 // GiverView is the person the AI works for: it is their AI, and they answer for
 // its work.
 type GiverView struct {
-	ID   string `json:"id"`
+	// ID is left out when the account is gone; the name stays.
+	ID   string `json:"id,omitempty"`
 	Name string `json:"name"`
 }
 
@@ -61,13 +63,39 @@ func GiverViewOf(g *aitriagedom.Giver) *GiverView {
 	if g == nil {
 		return nil
 	}
-	return &GiverView{ID: g.Person.String(), Name: g.Name}
+	v := &GiverView{Name: g.Name}
+	if !g.Person.IsZero() {
+		v.ID = g.Person.String()
+	}
+	return v
 }
 
 // OwnQuestion is a question of the list, with its place while it waits.
 type OwnQuestion struct {
 	aitriagedom.Question
 	Waiting *WaitingRun
+	// Verdict and Reason are the answer in one line; both "" without an answer.
+	Verdict, Reason string
+}
+
+// maxReasonLine is how much of the first reason a list shows, in characters.
+const maxReasonLine = 200
+
+// inOneLine is what a list says of an answer: the verdict and its first reason.
+// The text is the model's: shown as plain text only.
+func inOneLine(written string) (verdict, reason string) {
+	a := answerOf(written)
+	if a == nil {
+		return "", ""
+	}
+	for _, r := range a.Reasons {
+		if line := []rune(aicheck.Squeeze(r.Text)); len(line) > maxReasonLine {
+			return a.Verdict, string(line[:maxReasonLine-1]) + "…"
+		} else if len(line) > 0 {
+			return a.Verdict, string(line)
+		}
+	}
+	return a.Verdict, ""
 }
 
 // OwnQuestions lists what the person asked in the last days. SECURITY: a person
@@ -97,6 +125,7 @@ func (s *AITriageService) OwnQuestions(ctx context.Context, tenantID string, per
 	out := make([]OwnQuestion, len(list))
 	for i, q := range list {
 		out[i].Question = q
+		out[i].Verdict, out[i].Reason = inOneLine(q.Written)
 		if q.State != aitriagedom.StateWaiting && q.State != aitriagedom.StateOnHold {
 			continue
 		}
@@ -150,6 +179,41 @@ func (s *AITriageService) standsWith(ctx context.Context, tenantID, findingID sh
 		return err
 	}
 	out.State, out.NeedsLook, out.Look, out.GivenBy = string(a.State), a.NeedsLook, LookViewOf(a.Look), GiverViewOf(a.GivenBy)
+	return nil
+}
+
+// keepSent stores who the run is done for and what it is asked with.
+func (s *AITriageService) keepSent(ctx context.Context, r *aitriagedom.TriageResult, with aitriagedom.Settings) error {
+	r.SetSettings(with)
+	if s.answers == nil {
+		return nil
+	}
+	return s.answers.KeepSent(ctx, r.TenantID(), r.ID(), with)
+}
+
+// nameGivers says on each result whose AI it was. The caller has checked that the
+// reader may read the answers.
+func (s *AITriageService) nameGivers(ctx context.Context, tenantID shared.ID, results ...*TriageResultResponse) error {
+	if s.answers == nil || len(results) == 0 {
+		return nil
+	}
+	runs := make([]shared.ID, len(results))
+	for i, r := range results {
+		id, err := shared.IDFromString(r.ID)
+		if err != nil {
+			return err
+		}
+		runs[i] = id
+	}
+	givers, err := s.answers.Givers(ctx, tenantID, runs)
+	if err != nil {
+		return err
+	}
+	for i, r := range results {
+		if g, ok := givers[runs[i]]; ok {
+			r.GivenBy = GiverViewOf(&g)
+		}
+	}
 	return nil
 }
 

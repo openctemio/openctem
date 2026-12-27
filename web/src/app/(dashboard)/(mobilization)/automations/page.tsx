@@ -77,6 +77,7 @@ import {
   invalidateWorkflowsCache,
   invalidateWorkflowRunsCache,
 } from '@/lib/api/workflow-hooks'
+import { AutomationOwnerProblemOf } from '@/features/workflows/components/automation-owner-problem'
 import { AutomationWorkbench } from '@/features/workflows/components/automation-workbench'
 import {
   AutomationRunSheet,
@@ -1184,6 +1185,7 @@ export default function WorkflowsPage() {
               }
             >
               <div className="space-y-5">
+                <AutomationOwnerProblemOf workflowId={wf.id} />
                 {wf.disabled_reason === 'uses_removed_type' && (
                   <Alert>
                     <AlertTitle>

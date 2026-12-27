@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useId, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { KeyRound, Loader2, ShieldAlert } from 'lucide-react'
 import { toast } from 'sonner'
 
@@ -87,11 +87,27 @@ const TEST_MESSAGE: Record<AITestCode, string> = {
     'The connection test failed for a reason we do not know. Check the provider, the base URL and the model.',
 }
 
+/** The saved values this card shows, without the consent switch and who saved last. */
+const shownValues = (s: AISettings) =>
+  JSON.stringify([
+    s.source,
+    s.provider,
+    s.base_url,
+    s.model,
+    s.max_parallel,
+    s.sign_in,
+    s.header_names,
+    s.calls_per_minute,
+    s.answer_seconds,
+    s.ca_pem,
+    s.key,
+  ])
+
 export interface AISourceCardProps {
   settings: AISettings
   canEdit: boolean
-  /** Called with the saved settings. */
-  onSaved: (next: AISettings) => void
+  /** Called with the saved settings; the card is saving until they are shown. */
+  onSaved: (next: AISettings) => unknown
 }
 
 /**
@@ -126,20 +142,29 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
   const errors = useShownErrors()
   const hideErrors = errors.reset
 
-  // The saved values: on load, after a save and on Discard.
-  const reset = useCallback(() => {
-    setSource(settings.source)
-    setProvider(settings.provider)
-    setBaseUrl(settings.base_url)
-    setModel(settings.model)
-    setAdvanced(connectionDraft(settings))
-    setKey('')
-    setRemoveKey(false)
-    setTested(undefined)
-    showSavedChoice()
-    hideErrors()
-  }, [settings, showSavedChoice, hideErrors])
-  useEffect(reset, [reset])
+  // The saved values: when they changed, after a save and on Discard. Turning AI
+  // triage on or off changes none of them, so what is typed stays.
+  const reset = useCallback(
+    (to: AISettings) => {
+      setSource(to.source)
+      setProvider(to.provider)
+      setBaseUrl(to.base_url)
+      setModel(to.model)
+      setAdvanced(connectionDraft(to))
+      setKey('')
+      setRemoveKey(false)
+      setTested(undefined)
+      showSavedChoice()
+      hideErrors()
+    },
+    [showSavedChoice, hideErrors]
+  )
+  const saved = useRef(settings)
+  useEffect(() => {
+    saved.current = settings
+  }, [settings])
+  const shown = shownValues(settings)
+  useEffect(() => reset(saved.current), [shown, reset])
 
   const own = source === 'own'
   const compat = isOwnAddress(provider)
@@ -216,42 +241,35 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
   const values = (): AISettingsPatch =>
     own ? { source, ...connection(), model: model.trim() } : { source }
 
+  /** Says at each field what is missing; the save bar then goes to the first. */
+  const check = () => {
+    if (incomplete) errors.showAll()
+    return !incomplete
+  }
   const save = async () => {
-    if (incomplete) {
-      errors.showAll()
-      const at = missing.provider
-        ? 'provider'
-        : missing.address
-          ? choice.preset
-            ? 'part'
-            : 'base-url'
-          : missing.key
-            ? 'key'
-            : missing.model
-              ? 'model'
-              : ''
-      if (at) document.getElementById(`${id}-${at}`)?.focus()
-      return
-    }
+    if (!check()) return false
     setSaving(true)
     try {
       const next = await updateAISettings(values())
-      onSaved(next)
-      const saved = t('settings.ai.source.saved', 'AI source saved')
+      await onSaved(next)
+      reset(next)
+      const done = t('settings.ai.source.saved', 'AI source saved')
       if (next.permissions_ended?.length)
-        toast.success(saved, {
+        toast.success(done, {
           description: t(
             'settings.ai.source.permissions_ended',
             'Real data and scanner evidence are off for the changed connection.'
           ),
         })
-      else toast.success(saved)
+      else toast.success(done)
+      return true
     } catch (err) {
       toast.error(
         err instanceof ApiClientError && err.code === 'AI_ADDRESS_REFUSED'
           ? t('settings.ai.source.test.blocked_address', TEST_MESSAGE.blocked_address)
           : getErrorMessage(err)
       )
+      return false
     } finally {
       setSaving(false)
     }
@@ -596,11 +614,13 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
         )}
         {canEdit && (
           <SettingsSaveBar
+            label={t('settings.ai.source.title', 'AI source')}
             dirty={dirty}
             saving={saving}
             saveDisabled={own && !validDraft(advanced)}
-            onSave={() => void save()}
-            onDiscard={reset}
+            check={check}
+            onSave={save}
+            onDiscard={() => reset(settings)}
           />
         )}
       </CardContent>

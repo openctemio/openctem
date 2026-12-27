@@ -1,6 +1,7 @@
 {
   "errors.AI_ACCESS_COUNT_CHANGED": "The list has changed meanwhile, so nothing was changed. Check it and choose again.",
   "errors.AI_ACCESS_REQUIRED": "You are not on the list of people who can use AI. Ask an administrator of your organization.",
+  "errors.AI_ANSWER_REPLACED": "There is a newer answer. Look at that one.",
   "errors.AI_CHECK_NOT_AVAILABLE": "AI triage is not set up or is turned off for this organization, so a check could not ask anything.",
   "errors.AI_CHECK_SETTINGS_CHANGED": "The AI settings have changed. The estimate is made again, look at it before you start.",
   "errors.APPROVAL_REQUIRED": "This change needs an approver. Submit a request instead.",

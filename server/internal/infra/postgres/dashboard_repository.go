@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/module"
+	"github.com/openctemio/openctem/server/pkg/domain/dashboard"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
@@ -564,7 +565,7 @@ func (r *DashboardRepository) GetRiskTrend(ctx context.Context, tenantID shared.
 	}
 	query := `
 		SELECT snapshot_date, risk_score_avg, findings_open, sla_compliance_pct,
-			p0_open, p1_open, p2_open, p3_open, risk_version, priority_version
+			p0_open, p1_open, p2_open, p3_open, risk_version, priority_version, open_rule
 		FROM risk_snapshots
 		WHERE tenant_id = $1 AND snapshot_date >= ` + sqlday.Today + ` - $2::int
 		ORDER BY snapshot_date ASC
@@ -576,12 +577,13 @@ func (r *DashboardRepository) GetRiskTrend(ctx context.Context, tenantID shared.
 	defer func() { _ = rows.Close() }()
 
 	var points []module.RiskTrendPoint
+	var lastRule int64
 	for rows.Next() {
 		var p module.RiskTrendPoint
 		var d time.Time
-		var rv, pv sql.NullInt64
+		var rv, pv, rule sql.NullInt64
 		if err := scanNullAsZero(rows, &d, &p.RiskScoreAvg, &p.FindingsOpen, &p.SLACompliancePct,
-			&p.P0Open, &p.P1Open, &p.P2Open, &p.P3Open, &rv, &pv); err != nil {
+			&p.P0Open, &p.P1Open, &p.P2Open, &p.P3Open, &rv, &pv, &rule); err != nil {
 			return nil, fmt.Errorf("scan risk trend: %w", err)
 		}
 		p.Date = d.Format("2006-01-02")
@@ -593,6 +595,8 @@ func (r *DashboardRepository) GetRiskTrend(ctx context.Context, tenantID shared.
 			v := pv.Int64
 			p.PriorityVersion = &v
 		}
+		p.OpenRuleChanged = len(points) > 0 && rule.Int64 != lastRule
+		lastRule = rule.Int64
 		points = append(points, p)
 	}
 	if err := rows.Err(); err != nil {
@@ -804,6 +808,11 @@ func (r *DashboardRepository) GetExecutiveSummary(ctx context.Context, tenantID 
 				AND ` + vulnerability.OpenStatusSQL("f.status") + ` AND ` + vulnerability.NotHeldSQL("f.verification_state") + `
 			WHERE a.deleted_at IS NULL AND a.tenant_id = $1 AND a.is_crown_jewel
 		),
+		crown_designated AS (
+			-- The dashboard's own rule (DashboardWidgetRepository.CrownJewels).
+			SELECT COUNT(*) AS cnt FROM assets a
+			WHERE a.deleted_at IS NULL AND a.tenant_id = $1 AND a.is_crown_jewel AND NOT out_of_scope_hides(a.out_of_scope_kind)` + programAssetExcl(ctx, "a.") + ` AND ` + inScope("a.id") + `
+		),
 		mttr_hours AS (
 			SELECT severity, EXTRACT(EPOCH FROM (resolved_at - first_detected_at)) / 3600 AS hrs
 			FROM resolved_in_period
@@ -837,11 +846,11 @@ func (r *DashboardRepository) GetExecutiveSummary(ctx context.Context, tenantID 
 			oa.sla_breached,
 			mc.mean, mc.med, mc.p90, mc.n,
 			mh.mean, mh.med, mh.p90, mh.n,
-			cj.cnt,
+			cj.cnt, cd.cnt,
 			reg.cnt,
 			tr.cnt,
 			oos.total, oos.critical
-		FROM out_of_scope oos, risk_score rs, mttr_critical mc, mttr_high mh, crown_jewels cj,
+		FROM out_of_scope oos, risk_score rs, mttr_critical mc, mttr_high mh, crown_jewels cj, crown_designated cd,
 		     regressions reg, total_resolved tr, open_agg oa
 		LEFT JOIN prev_risk pr ON TRUE
 	`
@@ -869,7 +878,7 @@ func (r *DashboardRepository) GetExecutiveSummary(ctx context.Context, tenantID 
 		&summary.SLABreached,
 		&mcMean, &mcMed, &mcP90, &summary.MTTRCriticalSample,
 		&mhMean, &mhMed, &mhP90, &summary.MTTRHighSample,
-		&summary.CrownJewelsAtRisk,
+		&summary.CrownJewelsAtRisk, &summary.CrownJewelsDesignated,
 		&summary.RegressionCount,
 		&totalResolved,
 		&summary.OutOfScopeOpen, &summary.OutOfScopeCritical,
@@ -887,10 +896,14 @@ func (r *DashboardRepository) GetExecutiveSummary(ctx context.Context, tenantID 
 		summary.RegressionRatePct = float64(summary.RegressionCount) * 100.0 / float64(totalResolved)
 	}
 
+	if summary.OpenChange, err = r.openChange(ctx, tenantID, scope, days); err != nil {
+		return nil, err
+	}
+
 	// Top 5 risks: open findings by priority class, then severity, as "Fix
 	// next" ranks them, then EPSS score. A Low finding never comes before a
-	// Critical one of the same class. The first three sort keys are
-	// idx_findings_tenant_priority_sort, so only ties are sorted.
+	// Critical one of the same class. The tenant and the first two sort keys
+	// lead idx_findings_tenant_priority_due, so only ties are sorted.
 	// title is nullable (most scanner findings only carry a message); scanning
 	// a NULL into a string failed the whole summary with a 500.
 	// Top risks are row data: they follow the viewer's own row scope, never
@@ -930,6 +943,35 @@ func (r *DashboardRepository) GetExecutiveSummary(ctx context.Context, tenantID 
 	summary.TopRisks = topRisks
 
 	return summary, nil
+}
+
+// openChange is the open count now minus the open count when the period of days
+// (today included) began: the sum of the daily net changes, over the same facts,
+// asset rule, data scope and campaign rule as the dashboard's widgets. Nil when
+// the facts cannot answer: not built yet, or the read includes program assets.
+func (r *DashboardRepository) openChange(ctx context.Context, tenantID shared.ID, scope *shared.DataScope, days int) (*int, error) {
+	if shared.ProgramAssetsIncluded(ctx) {
+		return nil, nil //nolint:nilnil // nil is "not measured"
+	}
+	facts := NewDashboardWidgetRepository(&DB{DB: r.db})
+	built, err := facts.FactsBuiltAt(ctx, tenantID)
+	if err != nil || built == nil {
+		return nil, err
+	}
+	read := dashboard.ReadScope{TenantID: tenantID, Assets: scope}
+	if v, ok := shared.FindingViewerOf(ctx); ok && !v.Admin {
+		read.CampaignViewer = &v.UserID
+	}
+	to := time.Now().UTC()
+	rows, err := facts.Days(ctx, read, dashboard.WidgetFilter{}, "", to.AddDate(0, 0, -(days-1)), to)
+	if err != nil {
+		return nil, fmt.Errorf("open change: %w", err)
+	}
+	net := 0
+	for _, d := range rows {
+		net += int(d.NetDelta)
+	}
+	return &net, nil
 }
 
 // GetMTTRAnalytics returns MTTR breakdown by severity, priority class, and overall.

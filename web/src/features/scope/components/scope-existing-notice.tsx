@@ -26,6 +26,7 @@ import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
 import { useDisplayUser } from '@/hooks/use-display-user'
 import { Permission, useHasPermission } from '@/lib/permissions'
+import { useCriticalConfirm } from './critical-closures'
 import { ScopeActionConfirm, type ScopeConfirmKind } from './scope-action-confirm'
 import {
   approveScopeTarget,
@@ -64,6 +65,7 @@ interface ScopeExistingNoticeProps {
 type Action = {
   key: string
   label: string
+  /** Resolves to false when the person decided against it. */
   fn: () => Promise<unknown>
   confirm: ScopeConfirmKind
 }
@@ -80,6 +82,7 @@ export function ScopeExistingNotice({ dup, pattern, onDone, onShow }: ScopeExist
   const { data: entry } = useScopeTargetApi(isEntry && dup.status === 'pending' ? dup.id : null)
   const [busy, setBusy] = useState(false)
   const [pending, setPending] = useState<Action | null>(null)
+  const critical = useCriticalConfirm()
 
   // Unknown (still loading) counts as Strict.
   const needsApproval = settings?.approval_policy?.entries_need_approval ?? true
@@ -90,7 +93,7 @@ export function ScopeExistingNotice({ dup, pattern, onDone, onShow }: ScopeExist
   const run = async (fn: () => Promise<unknown>) => {
     setBusy(true)
     try {
-      await fn()
+      if ((await fn()) === false) return
       await invalidateScopeCache()
       toast.success(t('scope.existing.done', '{pattern} updated', { pattern }))
       onDone()
@@ -105,7 +108,9 @@ export function ScopeExistingNotice({ dup, pattern, onDone, onShow }: ScopeExist
 
   const actions: Action[] = []
   const activate = () =>
-    isEntry ? setScopeTargetActive(dup.id, true) : setScopeExclusionActive(dup.id, true)
+    isEntry
+      ? setScopeTargetActive(dup.id, true)
+      : critical.ask(pattern, (confirm) => setScopeExclusionActive(dup.id, true, confirm))
   if (pendingOpen && canWrite) {
     actions.push({
       key: 'effect',
@@ -130,7 +135,7 @@ export function ScopeExistingNotice({ dup, pattern, onDone, onShow }: ScopeExist
     actions.push({
       key: 'approve',
       label: t('scope.existing.approve', 'Approve'),
-      fn: () => decideScopeExclusion(dup.id, true),
+      fn: () => critical.ask(pattern, (confirm) => decideScopeExclusion(dup.id, true, confirm)),
       confirm: 'approve',
     })
   }
@@ -216,6 +221,7 @@ export function ScopeExistingNotice({ dup, pattern, onDone, onShow }: ScopeExist
           if (action) await run(action.fn)
         }}
       />
+      {critical.dialog}
     </div>
   )
 }

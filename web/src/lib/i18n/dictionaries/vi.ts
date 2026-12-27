@@ -23,6 +23,7 @@ import vi_assets from './vi/assets.json'
 import vi_assetDetail from './vi/assetDetail.json'
 import vi_assetGroups from './vi/assetGroups.json'
 import vi_assetTimeline from './vi/assetTimeline.json'
+import vi_assistant from './vi/assistant.json'
 import vi_attackSurface from './vi/attackSurface.json'
 import vi_brand from './vi/brand.json'
 import vi_businessContext from './vi/businessContext.json'
@@ -142,6 +143,7 @@ export const viNamespaces: Record<string, Dictionary> = {
   assetDetail: vi_assetDetail,
   assetGroups: vi_assetGroups,
   assetTimeline: vi_assetTimeline,
+  assistant: vi_assistant,
   attackSurface: vi_attackSurface,
   brand: vi_brand,
   businessContext: vi_businessContext,

@@ -112,10 +112,15 @@ ai_checks.taken_over_by
 ai_checks.try_at
 ai_connection_tries.answered
 ai_knowledge_chunks.search
+ai_knowledge_documents.approved_digest
+ai_knowledge_documents.content
 ai_knowledge_documents.created_by
 ai_knowledge_documents.decided_at
 ai_knowledge_documents.decided_by
 ai_knowledge_documents.quarantine_reason
+ai_knowledge_documents.rejected_reason
+ai_knowledge_drafts.created_by
+ai_knowledge_drafts.updated_by
 ai_knowledge_sources.created_by
 ai_knowledge_sources.decided_at
 ai_knowledge_sources.decided_by
@@ -153,8 +158,10 @@ ai_runs.subject_row_version
 ai_runs.triggered_by
 ai_triage_budgets.block_threshold_pct
 ai_triage_budgets.warn_threshold_pct
+ai_triage_marks.automation_cause
 ai_triage_marks.responsible
 ai_triage_results.analysis_summary
+ai_triage_results.automation_cause
 ai_triage_results.business_impact
 ai_triage_results.claimed_until
 ai_triage_results.completed_at
@@ -165,6 +172,8 @@ ai_triage_results.exploitability
 ai_triage_results.exploitability_details
 ai_triage_results.false_positive_likelihood
 ai_triage_results.false_positive_reason
+ai_triage_results.giver_id
+ai_triage_results.giver_name
 ai_triage_results.lane
 ai_triage_results.llm_model
 ai_triage_results.llm_provider
@@ -494,6 +503,7 @@ automations.disabled_reason
 automations.last_run_at
 automations.last_run_id
 automations.last_run_status
+automations.owner_refused_at
 automations.published_version_id
 automations.tags
 bounty_program_channels.created_by
@@ -618,6 +628,8 @@ commands.instance_scan_zone_id
 commands.is_platform_job
 commands.last_progress_at
 commands.lease_expires_at
+commands.network_path
+commands.network_path_epoch
 commands.payload
 commands.pinned_sensor_id
 commands.priority
@@ -1410,6 +1422,7 @@ jira_change_reads.last_success_at
 jira_change_reads.lease_token
 jira_change_reads.lease_until
 jira_change_reads.wait_until
+jira_own_comments.comment_id
 jira_own_moves.confirmed_at
 jira_own_moves.entry_id
 kev_catalog.cwes
@@ -1639,7 +1652,10 @@ proxy_endpoints.last_failure_at
 proxy_endpoints.last_ok_at
 proxy_endpoints.last_quarantined_at
 proxy_endpoints.quarantined_until
+proxy_pools.carries_set_at
+proxy_pools.carries_set_by
 proxy_pools.created_by
+proxy_pools.reach_notice_at
 proxy_sensor_assignments.pool_id
 proxy_sensor_assignments.updated_by
 public_programs.removed_at
@@ -1728,6 +1744,7 @@ risk_snapshots.mttr_critical_hours
 risk_snapshots.mttr_high_hours
 risk_snapshots.mttr_low_hours
 risk_snapshots.mttr_medium_hours
+risk_snapshots.open_rule
 risk_snapshots.p0_open
 risk_snapshots.p1_open
 risk_snapshots.p2_open

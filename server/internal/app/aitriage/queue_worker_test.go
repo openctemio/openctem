@@ -33,7 +33,8 @@ type memQueue struct {
 	room   int             // for automatic runs; 0 = no limit
 	marks  []aitriagedom.MarkedFinding
 	paused map[string]time.Time
-	others int // runs of other organizations before every run
+	limit  bool // automations have asked often enough
+	others int  // runs of other organizations before every run
 }
 
 type memRun struct {
@@ -153,7 +154,7 @@ func (q *memQueue) Connections(context.Context) ([]aitriagedom.QueuedConnection,
 	return nil, nil
 }
 
-func (q *memQueue) ReturnDead(context.Context) ([]aitriagedom.ClaimedRun, error) {
+func (q *memQueue) ReturnDead(context.Context) (_, back []aitriagedom.ClaimedRun, _ error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	for _, r := range q.runs {
@@ -161,9 +162,10 @@ func (q *memQueue) ReturnDead(context.Context) ([]aitriagedom.ClaimedRun, error)
 			r.Failed++
 			r.due = time.Now()
 			_ = r.row.ReleaseForRetry()
+			back = append(back, r.ClaimedRun)
 		}
 	}
-	return nil, nil
+	return nil, back, nil
 }
 
 func (q *memQueue) People(_ context.Context, c aitriagedom.ClaimedRun) ([]shared.ID, error) {
@@ -219,11 +221,14 @@ func (q *memQueue) Ask(ctx context.Context, tenant, person shared.ID, in []aitri
 	return out, nil
 }
 
-func (q *memQueue) AskAutomatic(ctx context.Context, tenant, finding shared.ID, _ string, delay time.Duration, responsible shared.ID) (shared.ID, error) {
+func (q *memQueue) AskAutomatic(ctx context.Context, tenant, finding shared.ID, _ string, delay time.Duration, responsible shared.ID, cause string) (shared.ID, error) {
 	if r := q.live(finding); r != nil {
 		return r.Run, nil
 	}
-	if q.full(aitriagedom.MarkedFinding{Tenant: tenant, Finding: finding, Responsible: responsible}) {
+	if q.limit && !responsible.IsZero() {
+		return shared.ID{}, aitriagedom.ErrAutomationLimit
+	}
+	if q.full(aitriagedom.MarkedFinding{Tenant: tenant, Finding: finding, Responsible: responsible, Cause: cause}) {
 		return shared.ID{}, nil
 	}
 	row, err := aitriagedom.NewTriageResult(tenant, finding, aitriagedom.TriageTypeAuto, nil)
@@ -233,7 +238,7 @@ func (q *memQueue) AskAutomatic(ctx context.Context, tenant, finding shared.ID, 
 	_ = q.store.Create(ctx, row)
 	r := q.add(row, aitriagedom.LaneAutomatic)
 	q.mu.Lock()
-	r.due, r.Responsible = time.Now().Add(delay), responsible
+	r.due, r.Responsible, r.Cause = time.Now().Add(delay), responsible, cause
 	q.mu.Unlock()
 	return r.Run, q.Unmark(ctx, tenant, finding)
 }

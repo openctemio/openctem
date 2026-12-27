@@ -244,7 +244,7 @@ export function VisualBuilderDialog({
   return (
     <>
       <Dialog open={open} onOpenChange={handleOpenChange}>
-        <DialogContent size="screen">
+        <DialogContent size="screen" guardUnsaved={false}>
           {/* Header */}
           <DialogHeader
             className="border-b"

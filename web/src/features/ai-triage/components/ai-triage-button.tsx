@@ -10,28 +10,11 @@ import { usePermissionsSafe } from '@/context/permission-provider'
 import { Permission } from '@/lib/permissions/constants'
 import { ApiClientError } from '@/lib/api/error-handler'
 import { cn } from '@/lib/utils'
-import { devLog } from '@/lib/logger'
 import { useHasModule } from '@/features/integrations/api/use-tenant-modules'
-import { useTriageChannel } from '@/hooks/use-websocket'
-import { useRequestTriage, useTriageResult, useAIConfig } from '../api'
+import { useRequestTriage, useAIConfig } from '../api'
+import { isOpenRun, useLiveTriage } from '../hooks/use-live-triage'
 import { triageFailureMessage, triageRequestErrorMessage } from '../lib/messages'
-import { triagePollInterval } from '../lib/poll-interval'
 import type { TriageStatus } from '../types'
-
-/** WebSocket triage event structure from backend */
-interface WSTriageEvent {
-  type: 'triage_pending' | 'triage_started' | 'triage_completed' | 'triage_failed'
-  triage: {
-    id: string
-    finding_id: string
-    tenant_id: string
-    status: TriageStatus
-    /** Failure code of a failed triage (never raw error text). */
-    error_code?: string
-    /** The model that was asked. */
-    llm_model?: string
-  }
-}
 
 /** Module ID for AI Triage feature */
 const AI_TRIAGE_MODULE = 'ai_triage'
@@ -52,14 +35,11 @@ interface AITriageButtonProps {
 }
 
 /**
- * AI Triage Button with real-time WebSocket updates.
+ * AI Triage Button, following its run (see useLiveTriage).
  *
  * This button automatically checks if the tenant has the `ai_triage` module enabled.
  * Module availability is controlled by the `is_active` field in the modules table.
  * If not enabled, the button will not render (returns null).
- *
- * When triage is requested, receives real-time updates via WebSocket channel `triage:{finding_id}`.
- * Falls back to polling if WebSocket is not connected.
  */
 export function AITriageButton({
   findingId,
@@ -77,11 +57,8 @@ export function AITriageButton({
   const { hasPermission } = usePermissionsSafe()
   const canTrigger = hasPermission(Permission.AITriageTrigger)
   const [isRequesting, setIsRequesting] = useState(false)
-  const [shouldPoll, setShouldPoll] = useState(false)
-  const [pollInterval, setPollInterval] = useState(2000)
-  const [wsStatus, setWsStatus] = useState<TriageStatus | null>(null)
-  const pollCountRef = useRef(0)
-  const previousStatusRef = useRef<TriageStatus | null>(null)
+  // The run this page waits for, so that its end is said once.
+  const awaitedRef = useRef<string | null>(null)
 
   // Check if tenant has AI Triage module enabled (module is_active checked by backend)
   const { hasModule: hasAITriageModule, isLoading: isCheckingModule } =
@@ -93,158 +70,59 @@ export function AITriageButton({
 
   const { trigger: requestTriage } = useRequestTriage(findingId)
 
-  // Subscribe to WebSocket triage channel for real-time updates
-  const { isSubscribed: wsConnected } = useTriageChannel<WSTriageEvent>(findingId, {
-    enabled: true,
-    onData: (event) => {
-      // Update status from WebSocket event
-      if (event.triage?.finding_id === findingId) {
-        const newStatus = event.triage.status
-        setWsStatus(newStatus)
+  // How long a run waits says nothing: a waiting run is not stuck, and the
+  // server ends one that started and stopped answering.
+  const { data: triageResult, mutate } = useLiveTriage(
+    // Nothing is read or followed for an organization without the module.
+    forceShow || (!isCheckingModule && hasAITriageModule) ? findingId : null,
+    initialStatus
+  )
+  const currentStatus = triageResult?.status ?? initialStatus
 
-        // Show toast for status transitions
-        // One toast per run, updated in place (queued, then done or failed).
-        if (event.type === 'triage_completed') {
-          toast.success(t('findings.aiTriage.toast.completed', 'AI analysis ready'), {
-            id: `triage-${findingId}`,
-            description: t(
-              'findings.aiTriage.toast.completedDesc',
-              'The analysis is on the Overview tab.'
-            ),
-          })
-          onTriageCompleted?.()
-          setShouldPoll(false)
-        } else if (event.type === 'triage_failed') {
-          toast.error(t('findings.aiTriage.toast.failed', 'AI analysis failed'), {
-            id: `triage-${findingId}`,
-            description: triageFailureMessage(t, event.triage.error_code, event.triage.llm_model),
-          })
-          onTriageCompleted?.()
-          setShouldPoll(false)
-        }
-      }
-    },
-  })
-
-  // Determine polling refresh interval:
-  // - If actively polling (user just clicked) and WebSocket not connected: use poll interval
-  // - Otherwise: no auto-refresh (initial fetch only, WebSocket handles updates)
-  const refreshInterval = shouldPoll && !wsConnected ? pollInterval : 0
-
-  // Always fetch on mount to get current status, then poll only when needed
-  const { data: triageResult, mutate } = useTriageResult(findingId, {
-    refreshInterval,
-    // Revalidate on mount to get latest status (important for page reload)
-    revalidateOnMount: true,
-  })
-
-  // Current status: WebSocket > polling result > initial prop. How long it took
-  // so far says nothing: a waiting run is not stuck, and the server ends one that
-  // started and stopped answering.
-  const currentStatus = wsStatus ?? triageResult?.status ?? initialStatus
-
-  // Debug logging for triage status
-  useEffect(() => {
-    if (triageResult) {
-      devLog.log('[AITriageButton] Status:', {
-        findingId,
-        apiStatus: triageResult.status,
-        wsStatus,
-        currentStatus,
-        createdAt: triageResult.createdAt,
-        wsConnected,
-      })
-    }
-  }, [findingId, triageResult, wsStatus, currentStatus, wsConnected])
-
-  const isTriageInProgress = currentStatus === 'pending' || currentStatus === 'processing'
+  const isTriageInProgress = isOpenRun(currentStatus)
   const isDisabled = disabled || isRequesting || isTriageInProgress
 
-  // Exponential backoff for polling (only when WebSocket not connected)
+  // Say how a run this page saw waiting ended.
   useEffect(() => {
-    if (!shouldPoll || !isTriageInProgress || wsConnected) {
-      pollCountRef.current = 0
-      setPollInterval(2000)
+    const id = triageResult?.id ?? findingId
+    if (isOpenRun(currentStatus)) {
+      awaitedRef.current = id
       return
     }
-
-    setPollInterval(triagePollInterval(pollCountRef.current, triageResult?.waitSeconds))
-    pollCountRef.current += 1
-  }, [shouldPoll, isTriageInProgress, triageResult, wsConnected])
-
-  // Detect completion from polling result (fallback when WebSocket not connected)
-  useEffect(() => {
-    // Skip if WebSocket is connected (it handles notifications)
-    if (wsConnected) return
-
-    const prevStatus = previousStatusRef.current
-    const isNewCompletion = currentStatus === 'completed' && prevStatus !== 'completed'
-    const isNewFailure = currentStatus === 'failed' && prevStatus !== 'failed'
-
-    // Stop polling immediately when triage is done
-    if (shouldPoll && (currentStatus === 'completed' || currentStatus === 'failed')) {
-      setShouldPoll(false)
+    // Known only from the page so far (no run read yet): any end of it counts.
+    if (awaitedRef.current !== id && awaitedRef.current !== findingId) return
+    if (currentStatus !== 'completed' && currentStatus !== 'failed') return
+    awaitedRef.current = null
+    // One toast per run, updated in place (queued, then done or failed).
+    if (currentStatus === 'completed') {
+      toast.success(t('findings.aiTriage.toast.completed', 'AI analysis ready'), {
+        id: `triage-${findingId}`,
+        description: t(
+          'findings.aiTriage.toast.completedDesc',
+          'The analysis is on the Overview tab.'
+        ),
+      })
+    } else {
+      toast.error(t('findings.aiTriage.toast.failed', 'AI analysis failed'), {
+        id: `triage-${findingId}`,
+        description: triageFailureMessage(t, triageResult?.errorCode, triageResult?.llmModel),
+      })
     }
-
-    // Notify completion when transitioning TO completed/failed
-    // Use toast ID to deduplicate (prevent showing same toast from both WebSocket and polling)
-    if (isNewCompletion) {
-      if (prevStatus === 'pending' || prevStatus === 'processing') {
-        toast.success(t('findings.aiTriage.toast.completed', 'AI analysis ready'), {
-          id: `triage-${findingId}`,
-          description: t(
-            'findings.aiTriage.toast.completedDesc',
-            'The analysis is on the Overview tab.'
-          ),
-        })
-      }
-      onTriageCompleted?.()
-    } else if (isNewFailure) {
-      if (prevStatus === 'pending' || prevStatus === 'processing') {
-        toast.error(t('findings.aiTriage.toast.failed', 'AI analysis failed'), {
-          id: `triage-${findingId}`,
-          description: triageFailureMessage(t, triageResult?.errorCode, triageResult?.llmModel),
-        })
-      }
-      onTriageCompleted?.()
-    }
-
-    previousStatusRef.current = currentStatus ?? null
+    onTriageCompleted?.()
   }, [
     currentStatus,
+    triageResult?.id,
     triageResult?.errorCode,
     triageResult?.llmModel,
     onTriageCompleted,
-    shouldPoll,
-    wsConnected,
     findingId,
     t,
   ])
-
-  // Start polling when status becomes pending/processing (only if WebSocket not connected)
-  useEffect(() => {
-    if (isTriageInProgress && !shouldPoll && !wsConnected && findingId) {
-      setShouldPoll(true)
-    }
-    // Stop polling when WebSocket becomes connected
-    if (shouldPoll && wsConnected) {
-      setShouldPoll(false)
-    }
-  }, [isTriageInProgress, shouldPoll, wsConnected, findingId])
-
-  // Clear WebSocket status when finding changes
-  useEffect(() => {
-    setWsStatus(null)
-  }, [findingId])
 
   const handleClick = useCallback(async () => {
     if (isDisabled) return
 
     setIsRequesting(true)
-    // Reset polling state
-    pollCountRef.current = 0
-    setPollInterval(3000) // Start with 3s interval
-    setWsStatus(null) // Clear previous WebSocket status
 
     try {
       // With a result or a failure on screen the press means "once more", also
@@ -273,11 +151,7 @@ export function AITriageButton({
             'You will be notified here when it is ready.'
           ),
         })
-        // Only start polling if WebSocket is not connected
-        if (!wsConnected) {
-          setShouldPoll(true)
-        }
-        previousStatusRef.current = 'pending'
+        awaitedRef.current = result.jobId
         onTriageRequested?.()
         // Refresh immediately to get pending status
         mutate()
@@ -309,7 +183,6 @@ export function AITriageButton({
     onTriageCompleted,
     mutate,
     mutateConfig,
-    wsConnected,
     findingId,
     t,
   ])
