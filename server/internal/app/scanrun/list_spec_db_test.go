@@ -145,7 +145,7 @@ func listRunsBySpec(t *testing.T, f *runsFixture, tenant shared.ID, q url.Values
 	if err != nil {
 		t.Fatalf("parse %v: %v", q, err)
 	}
-	res, err := f.svc.ListRunsBySpec(context.Background(), tenant.String(), spec, q.Get("include_system") == "true", hideFindingRuns)
+	res, err := f.svc.ListRunsBySpec(context.Background(), tenant.String(), spec, q.Get("include_system") == "true", hideFindingRuns, nil)
 	if err != nil {
 		t.Fatalf("list %v: %v", q, err)
 	}

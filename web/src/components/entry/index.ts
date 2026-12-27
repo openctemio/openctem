@@ -11,6 +11,7 @@ export {
   type EntryHeaderProps,
   type EntryTone,
 } from './entry-card'
+export { EntrySubmit } from './entry-submit'
 export {
   EntryBackLink,
   EntryLinkProblem,

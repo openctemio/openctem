@@ -17,6 +17,7 @@ import {
 } from '@/lib/client-errors'
 import { installDeploymentSkewGuard } from '@/lib/deployment-skew'
 import { installInputModality } from '@/lib/input-modality'
+import { pageStarted } from '@/lib/page-files-guard'
 import { watchUnsavedInput } from '@/lib/unsaved-input'
 
 // The CSP has no 'unsafe-eval' (src/lib/middleware/csp.ts). Zod probes for
@@ -54,6 +55,9 @@ export function Providers({
   useEffect(() => {
     setClientErrorRoute(routePatternOf(pathname ?? '/', params))
   }, [pathname, params])
+
+  // The page runs: the guard of its files stops waiting (src/lib/page-files-guard.ts).
+  useEffect(() => pageStarted(), [])
 
   // A tab left open during an upgrade calls server actions that no longer exist:
   // reload once, or ask when something was typed (src/lib/deployment-skew.ts).
