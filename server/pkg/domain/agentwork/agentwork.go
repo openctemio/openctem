@@ -110,7 +110,7 @@ const (
 	// SilentAfter is when work nobody took, of an application that did not ask
 	// for work either, no longer keeps a finding from another agent.
 	SilentAfter = time.Hour
-	// MaxAge is how long work waits that nobody takes.
+	// MaxAge is how long work waits without a sign of the agent.
 	MaxAge = 7 * 24 * time.Hour
 )
 
@@ -272,12 +272,13 @@ type FindingFacts struct {
 // StaysWithPeople reports whether the finding is of a kind whose readers are
 // chosen one by one, so no outside application gets it as work.
 func (f FindingFacts) StaysWithPeople() bool {
-	switch f.Source {
-	case vulnerability.FindingSourcePentest, vulnerability.FindingSourceBugBounty, vulnerability.FindingSourceRedTeam,
-		vulnerability.FindingSourceIncident, vulnerability.FindingSourceThreatIntel:
-		return true
-	}
-	return f.Campaign
+	return f.Campaign || slices.Contains(PeopleSources(), f.Source)
+}
+
+// PeopleSources are the sources whose findings stay with people.
+func PeopleSources() []vulnerability.FindingSource {
+	return []vulnerability.FindingSource{vulnerability.FindingSourcePentest, vulnerability.FindingSourceBugBounty, vulnerability.FindingSourceRedTeam,
+		vulnerability.FindingSourceIncident, vulnerability.FindingSourceThreatIntel}
 }
 
 // Refused is the code a finding is refused with, or "".
@@ -356,6 +357,23 @@ type Told struct {
 	Finding        shared.ID
 }
 
+// OpenWork is the open work of one person and one of their applications. The
+// finding of Works[i] is Findings[i].
+type OpenWork struct {
+	Tenant, Person, Client shared.ID
+	Works, Findings        []shared.ID
+}
+
+// Ended is work that ended and is not in the audit log yet.
+type Ended struct {
+	Tenant, Work, Finding shared.ID
+	Kind                  Kind
+	AgentName             string
+	Reason                StopReason
+	ReplacedBy            shared.ID
+	At                    time.Time
+}
+
 // Repository stores the work and the agreements.
 type Repository interface {
 	// Connections are the person's agreements by application.
@@ -382,6 +400,13 @@ type Repository interface {
 	OpenClients(ctx context.Context) (map[shared.ID][]mcpoauth.Client, error)
 	// EndOfClient ends the open work of an application in one organization.
 	EndOfClient(ctx context.Context, tenant, client shared.ID, why StopReason) (int, error)
+	// OpenWork is all open work, by person and application.
+	OpenWork(ctx context.Context) ([]OpenWork, error)
+	// EndWork ends open work of one person and application.
+	EndWork(ctx context.Context, tenant, person, client shared.ID, works []shared.ID, why StopReason) (int, error)
+	// WriteEnded hands work that ended to write, which records it, each piece
+	// until write succeeds once. It returns how many were recorded.
+	WriteEnded(ctx context.Context, limit int, write func(Ended) error) (int, error)
 	// EndOverdue ends open work nobody can do any more.
 	EndOverdue(ctx context.Context) (int, error)
 	// TakeTold returns the givers who have to hear that their work went to

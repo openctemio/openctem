@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS ai_run_handoffs (
     replaced_by  uuid        NULL,
     last_seen_at timestamptz NULL,
     tell_giver   boolean     NOT NULL DEFAULT false,
+    audit_due    boolean     NOT NULL DEFAULT false,
     created_at   timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT fk_ai_run_handoffs_run FOREIGN KEY (run_id, tenant_id) REFERENCES ai_runs (id, tenant_id) ON DELETE CASCADE,
     CONSTRAINT chk_ai_run_handoffs_kind CHECK (kind IN ('check', 'fix_steps')),
@@ -43,6 +44,8 @@ CREATE INDEX IF NOT EXISTS idx_ai_run_handoffs_open ON ai_run_handoffs (tenant_i
 CREATE INDEX IF NOT EXISTS idx_ai_run_handoffs_finding ON ai_run_handoffs (tenant_id, finding_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_ai_run_handoffs_client ON ai_run_handoffs (client_ref);
 CREATE INDEX IF NOT EXISTS idx_ai_run_handoffs_person ON ai_run_handoffs (person_id);
+COMMENT ON COLUMN ai_run_handoffs.audit_due IS 'It ended, and the audit log has no entry about that yet.';
+CREATE INDEX IF NOT EXISTS idx_ai_run_handoffs_audit ON ai_run_handoffs (run_id) WHERE audit_due;
 CREATE INDEX IF NOT EXISTS idx_ai_run_handoffs_tell ON ai_run_handoffs (tenant_id) WHERE tell_giver;
 CREATE POLICY ai_run_handoffs_tenant_isolation ON ai_run_handoffs
     USING (((tenant_id = (NULLIF(current_setting('app.current_tenant_id'::text, true), ''::text))::uuid)
@@ -91,7 +94,7 @@ BEGIN
         RETURN NULL;
     END IF;
     WITH ended AS (
-        UPDATE ai_run_handoffs h SET open = false, stop_reason = why
+        UPDATE ai_run_handoffs h SET open = false, stop_reason = why, audit_due = true
          WHERE h.tenant_id = NEW.tenant_id AND h.person_id = NEW.user_id AND h.client_ref = NEW.client_ref AND h.open
         RETURNING h.run_id, h.tenant_id)
     UPDATE ai_runs r SET status = 'canceled', error_code = why, completed_at = now(), updated_at = now()
@@ -109,13 +112,3 @@ CREATE TRIGGER trigger_end_agent_work_of_connection
     AFTER UPDATE OF revoked_at ON mcp_oauth_grants
     FOR EACH ROW WHEN (OLD.revoked_at IS NULL AND NEW.revoked_at IS NOT NULL)
     EXECUTE FUNCTION end_agent_work_of_connection();
-
--- Taking work: for everybody who may ask AI about a finding today. A role gets
--- nothing done with it before its person agrees on the page of a connection.
-INSERT INTO permissions (id, module_id, name, description, is_active, created_at)
-VALUES ('ai_work:take', 'ai_triage', 'Give work to own AI agents',
-        'Let an AI agent the person connected themselves take the work they give it', true, now())
-ON CONFLICT (id) DO NOTHING;
-INSERT INTO role_permissions (role_id, permission_id)
-SELECT role_id, 'ai_work:take' FROM role_permissions WHERE permission_id = 'ai_triage:trigger'
-ON CONFLICT (role_id, permission_id) DO NOTHING;

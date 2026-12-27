@@ -26,6 +26,7 @@ import (
 type Connections interface {
 	WorkAgents(ctx context.Context, tenantID, userID shared.ID) ([]mcpoauth.WorkAgent, error)
 	WorkOff(ctx context.Context, tenantID shared.ID, c mcpoauthdom.Client) (string, error)
+	MayHaveWorkTaken(ctx context.Context, tenantID, userID shared.ID) (bool, error)
 }
 
 // Scope decides which findings a person, and a connection of theirs, may open
@@ -34,6 +35,7 @@ type Scope interface {
 	ResolveStrict(ctx context.Context, tenantID shared.ID) (*shared.DataScope, error)
 	ResolveForStrict(ctx context.Context, tenantID shared.ID, c datascope.Caller) (*shared.DataScope, error)
 	FilterFindings(ctx context.Context, scope *shared.DataScope, findingIDs []shared.ID) (func(shared.ID) bool, error)
+	StoredCaller(ctx context.Context, tenantID, userID shared.ID) (datascope.Caller, error)
 	AssertFindingCampaign(ctx context.Context, tenantID, findingID shared.ID) error
 }
 
@@ -323,13 +325,7 @@ func (s *Service) refused(ctx context.Context, in GiveInput, a Agent) (map[share
 	if err != nil {
 		return nil, err
 	}
-	// A connection reads only what its person's own assets allow, also when the
-	// person reads everything, unless they opened all their data to it.
-	its, err := s.scope.ResolveForStrict(ctx, in.Tenant, datascope.Caller{UserID: in.Person.String(), APIKey: !a.FullData})
-	if err != nil {
-		return nil, err
-	}
-	agentMay, err := s.scope.FilterFindings(ctx, its, in.Findings)
+	agentMay, err := s.agentSees(ctx, in.Tenant, in.Person, a, in.Findings)
 	if err != nil {
 		return nil, err
 	}
@@ -346,6 +342,17 @@ func (s *Service) refused(ctx context.Context, in GiveInput, a Agent) (map[share
 		}
 	}
 	return out, nil
+}
+
+// agentSees tells which findings the connection may read: what its person's own
+// assets allow, also when the person reads everything, unless they opened all
+// their data to it.
+func (s *Service) agentSees(ctx context.Context, tenant, person shared.ID, a Agent, findings []shared.ID) (func(shared.ID) bool, error) {
+	its, err := s.scope.ResolveForStrict(ctx, tenant, datascope.Caller{UserID: person.String(), APIKey: !a.FullData})
+	if err != nil {
+		return nil, err
+	}
+	return s.scope.FilterFindings(ctx, its, findings)
 }
 
 // OfFinding lists the work on a finding. The caller has to have checked that the
@@ -418,8 +425,56 @@ func (s *Service) endRefused(ctx context.Context, tenant shared.ID, clients []mc
 	return ended, err
 }
 
-// Sweep ends open work nobody can do any more, and tells the givers whose work
-// went to another agent. One failing part does not hold back the others.
+// endUnseen ends the work of one person and application that the person, or the
+// application, has no right to any more. What cannot be read ends nothing.
+//
+// SECURITY: the sweep has no signed-in caller, and a context without one reads
+// everything. So the person is always named here, never taken from the context.
+func (s *Service) endUnseen(ctx context.Context, o agentwork.OpenWork) (int, error) {
+	may, err := s.connections.MayHaveWorkTaken(ctx, o.Tenant, o.Person)
+	if err != nil {
+		return 0, err
+	}
+	if !may {
+		return s.repo.EndWork(ctx, o.Tenant, o.Person, o.Client, o.Works, agentwork.StoppedNoAccess)
+	}
+	caller, err := s.scope.StoredCaller(ctx, o.Tenant, o.Person)
+	if errors.Is(err, datascope.ErrInactivePrincipal) {
+		return 0, nil // EndOverdue ends it when they have left
+	}
+	if err != nil {
+		return 0, err
+	}
+	mine, err := s.scope.ResolveForStrict(ctx, o.Tenant, caller)
+	if err != nil {
+		return 0, err
+	}
+	sees, err := s.scope.FilterFindings(ctx, mine, o.Findings)
+	if err != nil {
+		return 0, err
+	}
+	agentSees := sees
+	// Without a live sign-in nobody reads for the agent, and the person may sign
+	// in again.
+	if a, err := s.agent(ctx, o.Tenant, o.Person, o.Client); err == nil {
+		if agentSees, err = s.agentSees(ctx, o.Tenant, o.Person, a, o.Findings); err != nil {
+			return 0, err
+		}
+	} else if !errors.Is(err, agentwork.ErrNotConnected) {
+		return 0, err
+	}
+	var gone []shared.ID
+	for i, f := range o.Findings {
+		if !sees(f) || !agentSees(f) {
+			gone = append(gone, o.Works[i])
+		}
+	}
+	return s.repo.EndWork(ctx, o.Tenant, o.Person, o.Client, gone, agentwork.StoppedNoAccess)
+}
+
+// Sweep ends open work nobody can do any more, puts every end into the audit
+// log, and tells the givers whose work went to another agent. One failing part
+// does not hold back the others.
 func (s *Service) Sweep(ctx context.Context) (int, error) {
 	n, err := s.repo.EndOverdue(ctx)
 	open, oerr := s.repo.OpenClients(ctx)
@@ -429,8 +484,44 @@ func (s *Service) Sweep(ctx context.Context) (int, error) {
 		n += m
 		err = errors.Join(err, perr)
 	}
+	left, lerr := s.repo.OpenWork(ctx)
+	err = errors.Join(err, lerr)
+	for _, o := range left {
+		m, uerr := s.endUnseen(ctx, o)
+		n += m
+		err = errors.Join(err, uerr)
+	}
+	err = errors.Join(err, s.auditEnds(ctx))
 	s.tellGivers(ctx)
 	return n, err
+}
+
+// auditPart is how many ends are recorded in one transaction.
+const auditPart = 200
+
+// auditEnds puts work that ended into the audit log. It runs in the sweep only:
+// what ends work is often a request about something else, or no request at all,
+// and an entry carries whose request it was written in.
+func (s *Service) auditEnds(ctx context.Context) error {
+	if s.audit == nil {
+		return nil
+	}
+	for {
+		n, err := s.repo.WriteEnded(ctx, auditPart, func(e agentwork.Ended) error {
+			ev := auditapp.NewSuccessEvent(auditdom.ActionAIWorkStopped, auditdom.ResourceTypeAIWork, e.Work.String()).
+				WithResourceName(e.AgentName).
+				WithMessage("Work of an AI agent ended").
+				WithMetadata("reason", string(e.Reason)).WithMetadata("kind", string(e.Kind)).
+				WithMetadata("finding_id", e.Finding.String()).WithMetadata("ended_at", e.At.UTC().Format(time.RFC3339))
+			if !e.ReplacedBy.IsZero() {
+				ev = ev.WithMetadata("replaced_by", e.ReplacedBy.String())
+			}
+			return s.audit.LogEvent(ctx, auditapp.AuditContext{TenantID: e.Tenant.String()}, ev)
+		})
+		if err != nil || n < auditPart {
+			return err
+		}
+	}
 }
 
 // tellGivers sends one notice to each person whose silent work was given to

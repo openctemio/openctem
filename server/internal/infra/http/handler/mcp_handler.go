@@ -387,7 +387,7 @@ func (h *MCPHandler) toolsListResult(ctx context.Context) map[string]any {
 		if !t.permitted(ctx) {
 			continue
 		}
-		if !h.moduleEnabled(ctx, tenantID, t.Module, t.Write || t.Propose) {
+		if !h.moduleEnabled(ctx, tenantID, t.Module, t.changesData()) {
 			continue
 		}
 		if (t.Propose || t.OwnConnection) && !proposeToolsUsable(ctx) {
@@ -504,6 +504,10 @@ func (t *mcpTool) perms() []string {
 	return out
 }
 
+// changesData reports whether the tool needs its module fully on. What an agent
+// says about itself, or about its work, is stored.
+func (t *mcpTool) changesData() bool { return t.Write || t.Propose || t.OwnConnection }
+
 // permitted reports whether the caller holds a permission that opens the tool.
 func (t *mcpTool) permitted(ctx context.Context) bool {
 	perms := t.perms()
@@ -518,7 +522,7 @@ func (t *mcpTool) permitted(ctx context.Context) bool {
 // that is the key's scopes (keys are never admin); for the in-product
 // assistant it is the person's own session.
 func (h *MCPHandler) toolGate(ctx context.Context, tenantID string, tool *mcpTool) *mcpError {
-	if !h.moduleEnabled(ctx, tenantID, tool.Module, tool.Write || tool.Propose) {
+	if !h.moduleEnabled(ctx, tenantID, tool.Module, tool.changesData()) {
 		return &mcpError{Code: mcpErrModuleDisabled, Message: mcpModuleNotEnabled}
 	}
 	if !tool.permitted(ctx) {

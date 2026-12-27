@@ -13,7 +13,6 @@
     # Open to every connection: how to use the server, and what it is connected to.
     - get_guide
     - about_connection
-    - describe_agent
     - openctem-check-cve
     - openctem-my-work-today
   jobs:

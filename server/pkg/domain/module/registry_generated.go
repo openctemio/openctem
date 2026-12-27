@@ -303,6 +303,7 @@ var Registry = []Definition{
 			{ModuleID: ModuleThreatIntel, Type: DependencySoft, Reason: "triage uses KEV/EPSS context when scoring"},
 		},
 		Routes: []string{"/api/v1/findings/{}/ai-triage", "/api/v1/findings/ai-triage", "/api/v1/findings/ai-checks", "/api/v1/findings/{}/ai-check", "/api/v1/findings/{}/ai", "/api/v1/organization/settings/ai/queue", "/api/v1/ai"},
+		MCP:    []string{"describe_agent"},
 		Jobs:   []string{"AIAgentSweepController", "AICheckEmailController"},
 	},
 	{
@@ -499,7 +500,7 @@ var Registry = []Definition{
 		Core:       true,
 		UserFacing: true,
 		Permission: "settings:read",
-		MCP:        []string{"get_guide", "about_connection", "describe_agent", "openctem-check-cve", "openctem-my-work-today"},
+		MCP:        []string{"get_guide", "about_connection", "openctem-check-cve", "openctem-my-work-today"},
 		Jobs:       []string{"AgentWorkSweepController", "AIUseCaseDowngradeController", "AssistantRetentionController", "AutomationRunReaper", "AutomationRunRetention"},
 	},
 	{

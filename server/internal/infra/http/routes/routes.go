@@ -980,7 +980,7 @@ func Register(
 		registerMCPConnectionRoutes(router, h.MCPConnections, authMiddleware, userSync)
 	}
 	if h.AgentWork != nil {
-		registerAgentWorkRoutes(router, h.AgentWork, authMiddleware, userSync)
+		registerAgentWorkRoutes(router, h.AgentWork, authMiddleware, userSync, h.ModuleGate.RequireModule(moduledom.ModuleAITriage))
 	}
 	if h.MCPSkills != nil {
 		registerMCPSkillRoutes(router, h.MCPSkills, authMiddleware, userSync)

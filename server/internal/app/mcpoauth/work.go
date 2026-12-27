@@ -51,6 +51,8 @@ type WorkAgent struct {
 // workOff is why the policy gives an application no work, or "".
 func (s *Service) workOff(p tenantdom.MCPSettings, c mcpoauth.Client, tenantID shared.ID) string {
 	switch {
+	case c.BlockedAt != nil:
+		return BlockedClientNotFound
 	case s.blockedReason(p, c, tenantID) != "":
 		return s.blockedReason(p, c, tenantID)
 	case slices.Contains(p.NoWorkClients, c.ID.String()):
@@ -70,6 +72,17 @@ func (s *Service) WorkOff(ctx context.Context, tenantID shared.ID, c mcpoauth.Cl
 		return "", fmt.Errorf("read mcp policy: %w", err)
 	}
 	return s.workOff(pol, c, tenantID), nil
+}
+
+// MayHaveWorkTaken reports whether the person holds, right now, what an agent
+// needs to work for them: the permission to have work taken, and the one to read
+// findings.
+func (s *Service) MayHaveWorkTaken(ctx context.Context, tenantID, userID shared.ID) (bool, error) {
+	all, held, err := s.permissions.HeldPermissions(ctx, tenantID, userID)
+	if err != nil {
+		return false, fmt.Errorf("read permissions: %w", err)
+	}
+	return all || slices.Contains(held, string(permission.AIWorkTake)) && slices.Contains(held, string(permission.FindingsRead)), nil
 }
 
 // WorkAgents lists the applications the person has connected in the
