@@ -8,7 +8,7 @@ How `/findings` behaves. The code is in `src/app/(dashboard)/findings/page.tsx`,
 
 - Priority, the title (a real link to `/findings/{id}`: a plain click opens the drawer, Ctrl/Cmd/Shift or a
   middle click opens the page in a new tab; the shared `RowNameLink`), Severity, Status, Due / SLA and Why
-  show by default in every view; Location (the asset), Signals and EPSS, Source and Created are under
+  show by default in every view; Location (the asset), Signals and EPSS, Whose turn, Source and Created are under
   Display (`src/features/findings/lib/list-columns.ts`). Why is the first part of the priority reason the
   server wrote, worded from the reason catalog; the whole reason is its tooltip and accessible name
   (`FindingWhyCell`). While Location is hidden, the line under the title names the asset, then the place in
@@ -18,7 +18,7 @@ How `/findings` behaves. The code is in `src/app/(dashboard)/findings/page.tsx`,
   not gain Why; a choice saved since always says which (`readSavedColumns`).
 - Column widths: select 40, Priority 76 (its header word and sort arrow in English and Vietnamese), title
   at least 280 (it takes the rest), Location 112 to 160, Severity 88, Signals and EPSS 140, Status 120,
-  Due / SLA 112, Why up to 320, Source 130, Created 120, actions 48.
+  Due / SLA 112, Why up to 320, Whose turn 160, Source 130, Created 120, actions 48.
 - Every row is one line, so rows are the table's density heights: 40, 32 compact, 52 comfortable. The
   title cell is the title then its id (the CVE, linked to its vulnerability page, else the rule id); the
   title gives way first and its whole text is the link's tooltip and name. Location is the asset name with
@@ -29,11 +29,20 @@ How `/findings` behaves. The code is in `src/app/(dashboard)/findings/page.tsx`,
   deadline, and a shield marks a deadline the known-exploited cap shortened. The scanner is in the drawer.
   The drawer, opened by a click or tap on the row, shows everything a cell cuts.
 - Column priority keeps the title at 280 or more: on a narrow frame the table drops Signals and EPSS first,
-  then Why, then Due / SLA, then Severity (`FINDINGS_DROP_ORDER`). Turning a dropped column on under Display
+  then Why, then Whose turn, then Due / SLA, then Severity (`FINDINGS_DROP_ORDER`). Turning a dropped column on under Display
   shows it again while the list is open; the saved columns are not changed by the width.
 - With no `sort` in the URL the list is in the server's order (priority, severity, then the
   nearest due date of an open finding, then newest), and the Priority header
   says so (`aria-sort`). The footer counts "findings".
+
+## Whose turn it is
+
+- The server says who a finding waits for (`turn`): somebody to check it, somebody to fix it, an approver, a retest that
+  runs, or nobody. The rule is in `server/docs/architecture/finding-status-lifecycle.md`; the page only words it
+  (`lib/finding-turn.ts`, `components/finding-turn.tsx`), and a value it does not know shows nothing.
+- The Whose turn column (off by default, under Display) and the last line of a phone card name the fixer when it is the
+  fixer's turn ("Sam Rivera, fix"), "No fixer yet" when nobody has it, and else whose turn it is.
+- The filter group Whose turn (Check, Fix, Approve, Being retested) is the `turn` param, sent as it is.
 
 ## Sensitive values in rows
 
@@ -83,7 +92,7 @@ Nothing is discarded: the list shows the value masked, and "Show" exists only on
   end of their line and the checkbox (its own 44 target) at its start in select mode; the title on up to two
   lines, a link named by the whole title; the asset and the place on it on one line; the id (the CVE, else
   the rule id, the same `FindingRowId` as the table row), the status and one exploit mark, then the
-  branch-only and duplicates marks when set. A narrow phone wraps the first and the last line, nothing is
+  branch-only and duplicates marks when set; last, whose turn it is. A narrow phone wraps the first and the last line, nothing is
   cut away. A tap anywhere else on the card opens the finding.
 - A phone has no numbered pager. The list's footer (the shared `DataTable`, for every list drawn as cards) is
   one full-width "Show 25 more" button and a line "50 of 418" ("50 shown" when the total is capped or could

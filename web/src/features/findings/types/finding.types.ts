@@ -741,6 +741,8 @@ export interface Finding {
   impact?: string // high/medium/low
   likelihood?: string // high/medium/low
   rank?: number // priority score
+  /** Who it waits for: check, fix, approver, platform or none (lib/finding-turn.ts). */
+  turn?: string
   slaStatus?: string // on_track | warning | overdue | exceeded | not_applicable
   slaDeadline?: string // ISO timestamp of the remediation deadline (nullable)
   /** The deadline was shortened by the SLA policy's known exploited (KEV) cap. */

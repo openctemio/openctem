@@ -4,6 +4,7 @@ import useSWR from 'swr'
 import { get } from '@/lib/api/client'
 import { useTenant } from '@/context/tenant-provider'
 import { SWR_REFERENCE } from '@/lib/swr-config'
+import { FINDING_TURNS } from '../lib/finding-turn'
 import type { FieldContract, FilterContract, FilterContractResponse } from './model'
 
 export const FILTER_CONTRACT_URL = '/api/v1/meta/filters/findings'
@@ -36,6 +37,7 @@ export const OWNED_FILTER_PARAMS: ReadonlySet<string> = new Set([
   'source',
   'priority_class',
   'sla_status',
+  'turn',
   'is_in_kev',
   'is_reachable',
   'branch_only',
@@ -89,6 +91,7 @@ export const OWNED_FIELDS: FieldContract[] = [
   { name: 'source', type: 'enum', ops: [...IN_OPS] },
   { name: 'priority_class', type: 'enum', ops: [...IN_OPS] },
   { name: 'sla_status', type: 'enum', ops: [...IN_OPS] },
+  { name: 'turn', type: 'enum', ops: ['in'], enum: [...FINDING_TURNS] },
   { name: 'is_in_kev', type: 'boolean', ops: ['eq'] },
   { name: 'is_reachable', type: 'boolean', ops: ['eq'] },
   { name: 'branch_only', type: 'boolean', ops: ['eq'] },

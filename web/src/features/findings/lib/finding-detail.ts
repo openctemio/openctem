@@ -340,6 +340,7 @@ export function toFindingDetail(api: ApiFinding): FindingDetail {
     impact: api.impact,
     likelihood: api.likelihood,
     rank: api.rank,
+    turn: api.turn,
     slaStatus: api.sla_status,
     slaDeadline: api.sla_deadline,
     slaKevCapped: api.sla_kev_capped,

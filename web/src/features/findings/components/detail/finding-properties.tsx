@@ -31,6 +31,7 @@ import { cn } from '@/lib/utils'
 import type { FindingDetail } from '../../types'
 import type { FindingTriage } from '../../hooks/use-finding-triage'
 import { StatusSelect } from '../status-select'
+import { FindingTurnLine } from '../finding-turn'
 import { FindingTicketLinks } from './finding-ticket-links'
 import { SeveritySelect } from '../severity-select'
 import { SeverityProvenance } from './severity-provenance'
@@ -299,6 +300,10 @@ export function FindingProperties({
                 loading={triage.statusBusy}
                 disabled={locked}
               />
+              {/* After a status change the turn is the old one until the finding is read again. */}
+              {triage.status === finding.status && (
+                <FindingTurnLine turn={finding.turn} className="mt-0.5" />
+              )}
               {/* A locked control says why, once (status, severity and assignee). */}
               {locked && <TriageLockedNote className="mt-0.5 block" />}
             </PropertyRow>
