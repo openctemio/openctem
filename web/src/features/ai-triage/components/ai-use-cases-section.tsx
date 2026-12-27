@@ -40,7 +40,7 @@ import {
   type AIUseCaseMode,
   type AIUseCaseSetting,
 } from '../api/use-ai-use-cases'
-import { DATA_CEILINGS, ceilingName } from '../lib/setting-words'
+import { ceilingHint, ceilingName } from '../lib/setting-words'
 
 const USE_CASE_FALLBACK: Record<AIUseCase, { name: string; produces: string }> = {
   triage: {
@@ -254,12 +254,7 @@ export function AIUseCasesSection({
                             ))}
                           </SelectContent>
                         </Select>
-                        <p className="text-sm text-muted-foreground">
-                          {t(
-                            `settings.ai.useCases.classHint.${d.ceiling}`,
-                            DATA_CEILINGS[d.ceiling].hint
-                          )}
-                        </p>
+                        <p className="text-sm text-muted-foreground">{ceilingHint(t, d.ceiling)}</p>
                       </div>
 
                       <div className="space-y-1.5">

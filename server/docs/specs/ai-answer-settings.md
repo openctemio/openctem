@@ -36,7 +36,9 @@ every new answer keeps who it was for and what it was made with.
   asked in a newer try. When nobody asked it says "Automatic", and names the automation
   that asked to a reader who may open that automation.
 - **R8.** One line below, closed until it is clicked, shows the settings of that answer.
-  Without settings in the response there is no such line.
+  Without settings in the response there is no such line. The highest class of data has
+  the name it has in the AI settings, with that setting's explanation on hover, focus and
+  tap. The kinds that were masked read as one sentence.
 
 ## Acceptance scenarios
 

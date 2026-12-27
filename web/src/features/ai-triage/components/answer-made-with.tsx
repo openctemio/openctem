@@ -1,15 +1,17 @@
 'use client'
 
+import { HintText } from '@/components/ui/hint-text'
 import { useTranslation } from '@/context/i18n-provider'
 import {
   DetailDisclosure,
   DetailField,
   DetailFieldGrid,
 } from '@/features/shared/components/detail-sheet'
+import { useFormatList } from '@/lib/format-list'
 import { toDisplayText } from '@/lib/untrusted-text'
 import type { AIProviderKind } from '../api/use-ai-settings'
 import { PROVIDER_LABEL } from '../lib/provider-label'
-import { ceilingName, maskedKindName } from '../lib/setting-words'
+import { ceilingHint, ceilingName, maskedKindList } from '../lib/setting-words'
 import type { AnswerSettings } from '../types'
 
 /**
@@ -19,8 +21,11 @@ import type { AnswerSettings } from '../types'
  */
 export function AnswerMadeWith({ settings }: { settings?: AnswerSettings }) {
   const { t } = useTranslation()
+  const formatList = useFormatList()
   if (!settings) return null
   const provider = PROVIDER_LABEL[settings.provider as AIProviderKind]
+  const ceiling = ceilingName(t, settings.ceiling)
+  const hint = ceilingHint(t, settings.ceiling)
   return (
     <DetailDisclosure summary={t('aiWork.madeWith.title', 'What it was answered with')}>
       <DetailFieldGrid className="mt-3">
@@ -33,11 +38,17 @@ export function AnswerMadeWith({ settings }: { settings?: AnswerSettings }) {
         <DetailField label={t('aiWork.madeWith.model', 'Model')}>
           {toDisplayText(settings.model, 128)}
         </DetailField>
-        <DetailField label={t('aiWork.madeWith.ceiling', 'Data allowed to be sent')}>
-          {ceilingName(t, settings.ceiling)}
+        <DetailField label={t('settings.ai.useCases.ceiling', 'Most sensitive data sent')}>
+          {hint ? (
+            <HintText hint={hint} srHint={hint}>
+              {ceiling}
+            </HintText>
+          ) : (
+            ceiling
+          )}
         </DetailField>
         <DetailField label={t('aiWork.madeWith.masked', 'Masked')} full>
-          {(settings.masked ?? []).map((kind) => maskedKindName(t, kind)).join(', ') ||
+          {formatList(maskedKindList(t, settings.masked ?? [])) ||
             t('aiWork.madeWith.nothing', 'Nothing')}
         </DetailField>
       </DetailFieldGrid>

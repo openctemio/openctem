@@ -8,7 +8,7 @@ const settings = {
   provider: 'openai_compatible',
   model: 'local-model',
   ceiling: 'internal',
-  masked: ['hosts', 'emails', 'secrets'],
+  masked: ['hosts', 'ips', 'emails', 'url_params', 'secrets'],
 }
 
 // server/docs/specs/ai-answer-settings.md R8
@@ -22,9 +22,18 @@ describe('What an answer was made with', () => {
       'OpenAI-compatible server',
       'local-model',
       'Internal',
-      'Host names and domains, E-mail addresses, Secrets',
+      'Most sensitive data sent',
+      'Host names and domains, IP addresses and networks, e-mail addresses, URL ids and parameters, secrets',
     ])
       expect(screen.getByText(text)).toBeVisible()
+  })
+
+  it('explains the data class where it stands, by pointer, keyboard or tap', async () => {
+    render(<AnswerMadeWith settings={settings} />)
+    await userEvent.click(screen.getByText('What it was answered with'))
+    const hint = screen.getByRole('button', { name: /^Internal Public ids and the finding/ })
+    await userEvent.click(hint)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(/asset facts/)
   })
 
   it('says when nothing was masked', async () => {

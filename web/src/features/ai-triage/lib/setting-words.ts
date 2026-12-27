@@ -23,19 +23,40 @@ export function maskedKindName(t: T, kind: string): string {
   return t(`settings.ai.masking.class.${kind}`, MASKED_KINDS[kind]?.title ?? kind)
 }
 
+/**
+ * The masked kinds as one list, read like a sentence: only its first word starts
+ * with a capital, a word like IP or URL stays as it is.
+ */
+export function maskedKindList(t: T, kinds: string[]): string[] {
+  return kinds.map((kind, i) => {
+    const name = maskedKindName(t, kind)
+    return i === 0 || /^\p{Lu}{2}/u.test(name) ? name : name.charAt(0).toLowerCase() + name.slice(1)
+  })
+}
+
 /** The highest class of data that may be sent, in English. */
 export const DATA_CEILINGS: Record<AIDataCeiling, { label: string; hint: string }> = {
   public: { label: 'Public', hint: 'Public ids only: CVE, CWE, OWASP, KEV and EPSS.' },
   internal: {
     label: 'Internal',
-    hint: 'Also the finding’s title, description, severity, source, file and line, and asset facts.',
+    hint: 'Public ids and the finding’s title, description, severity, source, file and line, and asset facts.',
   },
-  restricted: { label: 'Restricted', hint: 'Also the code snippet.' },
+  restricted: {
+    label: 'Restricted',
+    hint: 'Public ids, the finding’s details, asset facts and the code snippet.',
+  },
 }
 
 export function ceilingName(t: T, ceiling: string): string {
   return t(
     `settings.ai.useCases.class.${ceiling}`,
     DATA_CEILINGS[ceiling as AIDataCeiling]?.label ?? ceiling
+  )
+}
+
+export function ceilingHint(t: T, ceiling: string): string {
+  return t(
+    `settings.ai.useCases.classHint.${ceiling}`,
+    DATA_CEILINGS[ceiling as AIDataCeiling]?.hint ?? ''
   )
 }
