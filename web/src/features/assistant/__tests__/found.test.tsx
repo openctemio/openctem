@@ -142,6 +142,8 @@ describe('the filter behind an answer', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Put back' }))
     expect(chips()).toContain('Severity: Critical')
+    // That button is gone too: the next Tab starts at the filter.
+    expect(screen.getByTestId('assistant-found')).toHaveFocus()
     expect(screen.getByTestId('assistant-rows')).toHaveTextContent('From the answer')
     expect(link()).toHaveTextContent('Open all 12 findings in the list')
   })

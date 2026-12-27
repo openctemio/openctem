@@ -106,6 +106,7 @@ export function Found({
 
   // The button that was pressed is gone: the focus goes to the way back.
   const back = useRef<HTMLButtonElement>(null)
+  const whole = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (changed) back.current?.focus({ preventScroll: true })
   }, [now, changed])
@@ -131,7 +132,7 @@ export function Found({
     : rows
   const count = changed ? (reading ? undefined : read?.total) : total
   return (
-    <div className="space-y-3" data-testid="assistant-found">
+    <div ref={whole} tabIndex={-1} className="space-y-3 outline-none" data-testid="assistant-found">
       <Chips
         query={query}
         assigneeName={
@@ -164,7 +165,15 @@ export function Found({
                 {t('assistant.found.again', 'Try again')}
               </Button>
             )}
-            <Button ref={back} variant="ghost" size="sm" onClick={() => setNow(search)}>
+            <Button
+              ref={back}
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setNow(search)
+                whole.current?.focus({ preventScroll: true })
+              }}
+            >
               {t('assistant.found.back', 'Put back')}
             </Button>
           </span>
