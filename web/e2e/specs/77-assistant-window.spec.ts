@@ -205,6 +205,10 @@ for (const width of [1440, 390]) {
         .click()
       const drawer = page.getByRole('dialog')
       await expect(drawer).toBeVisible()
+      const sent: string[] = []
+      page.on('request', (r) => {
+        if (r.method() !== 'GET' && r.url().includes('/assistant/')) sent.push(r.url())
+      })
       await drawer
         .getByRole('button', { name: /more|actions/i })
         .first()
@@ -224,6 +228,10 @@ for (const width of [1440, 390]) {
         await expect(drawer).toBeHidden()
         await expect(panel.getByRole('textbox')).toBeFocused()
       }
+      // It only opens the window: the person writes and sends the question.
+      await page.waitForLoadState('networkidle')
+      await expect(panel.getByRole('textbox')).toHaveValue('')
+      expect(sent).toEqual([])
     }
   )
 
