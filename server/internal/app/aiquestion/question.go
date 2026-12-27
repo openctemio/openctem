@@ -103,6 +103,8 @@ type builder struct {
 	code int
 	// notes are the platform's own words on the data flow.
 	notes []string
+	// wayLeftOut: see Flow.
+	wayLeftOut bool
 }
 
 const (
@@ -137,6 +139,9 @@ func New(in Input) (*Question, error) {
 			w.q.Needs, w.q.FewLines = slices.Clone(w.q.Needs), true
 			w.q.Needs[at] = aipolicy.FieldFindingContext
 		}
+	}
+	if w.q.FalsePositivePossible && w.wayLeftOut {
+		w.q.FalsePositivePossible, w.q.Needs, w.q.FewLines = false, []aipolicy.Field{aipolicy.FieldFindingFlow}, true
 	}
 	w.facts()
 	w.q.User = w.b.String()
@@ -231,7 +236,7 @@ func (w *builder) flow() {
 	if flow.Cut {
 		w.q.Cut = append(w.q.Cut, string(aipolicy.FieldFindingFlow))
 	}
-	w.notes = flow.Notes
+	w.notes, w.wayLeftOut = flow.Notes, flow.WayLeftOut
 }
 
 // stored writes stored lines of code; codesecret.Mask went over the text before.

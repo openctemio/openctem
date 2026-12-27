@@ -151,7 +151,7 @@ func TestFindingDataFlows_ReplacedOnlyWhenChanged(t *testing.T) {
 	// it is known that the trace is still of the code the finding was last seen in.
 	// A report that names no commit leaves it.
 	commitOf := func() (sha string) {
-		_ = r.db.QueryRow(`SELECT coalesce(commit_sha, '') FROM finding_data_flows WHERE id = $1`, changed.flowID).Scan(&sha)
+		_ = r.db.QueryRowContext(context.Background(), `SELECT coalesce(commit_sha, '') FROM finding_data_flows WHERE id = $1`, changed.flowID).Scan(&sha)
 		return sha
 	}
 	const next = "89abcdef0123456789abcdef0123456789abcdef"

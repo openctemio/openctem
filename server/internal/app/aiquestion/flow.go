@@ -63,10 +63,9 @@ type Flow struct {
 	Code  []FlowCode
 	// Notes are the platform's own words.
 	Notes []string
-	// Proves: the code can carry an answer. Not when there are several data flows
-	// and not every step of them is in the list: the value may arrive uncleaned on
-	// what is left out.
-	Proves bool
+	// WayLeftOut: there are several data flows and a step of them is not shown. The
+	// value may arrive uncleaned there, so nothing can show that the finding is false.
+	WayLeftOut bool
 	// Cut: a part of what is stored is left out.
 	Cut bool
 }
@@ -108,7 +107,7 @@ func flowOf(f *vulnerability.Finding, beside bool) Flow {
 	out.Steps = steps
 	p.pick(maxFlow - len(steps))
 	out.Code = p.code()
-	out.Proves = len(flows) == 1 || missing == 0
+	out.WayLeftOut = len(flows) > 1 && (missing > 0 || p.unseen)
 	out.Cut = missing > 0 || p.cut
 	if unknown {
 		out.Notes = append(out.Notes, flowUnknown)
@@ -166,6 +165,8 @@ type flowPicker struct {
 	paths []string
 	left  int
 	cut   bool
+	// unseen: a step in the list has code, and its own lines did not fit.
+	unseen bool
 	// own are the lines around the finding. beside: they stand in the question already.
 	ownFile string
 	ownFrom int
@@ -352,6 +353,7 @@ func (p *flowPicker) pick(room int) {
 		for i := range s.lines {
 			if _, ok := p.file(s).lines[s.from+i]; !ok {
 				p.cut = true
+				p.unseen = p.unseen || i >= s.own && i < s.ownEnd
 			}
 		}
 	}
@@ -521,7 +523,7 @@ func (f Flow) Blocks(m *aimask.Masker) []FlowBlock {
 	out := []FlowBlock{{Label: "Steps of the data flow, as the scanner followed it", Shown: steps.Text, Masked: m.MaskStrict(steps.Text), Suspicious: steps.Suspicious}}
 	for _, c := range f.Code {
 		code := aiprompt.CleanStored(c.Text, c.File)
-		out = append(out, FlowBlock{Label: c.Label, Shown: code.Text, Masked: m.MaskCode(code.Text, c.File), Evidence: f.Proves, Suspicious: code.Suspicious})
+		out = append(out, FlowBlock{Label: c.Label, Shown: code.Text, Masked: m.MaskCode(code.Text, c.File), Evidence: true, Suspicious: code.Suspicious})
 	}
 	return out
 }

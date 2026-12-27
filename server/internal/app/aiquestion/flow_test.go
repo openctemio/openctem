@@ -229,7 +229,12 @@ func TestFlow_SeveralWays(t *testing.T) {
 
 	q = ask(t, withFlow(t, scanned, helper(), many(100, "b")))
 	require.Contains(t, q.User, "return String(v).trim()")
-	require.Equal(t, aicheck.WhyNoEvidence, q.Read(said("likely_false_positive", "return String(v).trim()")).Why)
+	require.False(t, q.FalsePositivePossible)
+	require.Contains(t, q.User, "the answer cannot be likely_false_positive")
+	// Also not with a quote from the lines of the finding itself.
+	for _, quote := range []string{"return String(v).trim()", "filepath.Base(p)"} {
+		require.Equal(t, aicheck.WhyTooFewLines, q.Read(said("likely_false_positive", quote)).Why)
+	}
 	require.Equal(t, aicheck.Real, q.Read(said("real", "return String(v).trim()")).Verdict)
 }
 
