@@ -461,9 +461,12 @@ func reassignOwnedWork(ctx context.Context, tx *sql.Tx, tid, uid string, actorAr
 			findingsTo = plan.FindingsTo.String()
 		}
 		n, err := execCount(ctx, tx, `
-			UPDATE findings SET assigned_to = $3, updated_at = NOW()
+			UPDATE findings SET assigned_to = $3,
+				assigned_at = CASE WHEN $3::uuid IS NOT NULL THEN NOW() END,
+				assigned_by = CASE WHEN $3::uuid IS NOT NULL THEN $5::uuid END,
+				updated_at = NOW()
 			WHERE tenant_id = $1 AND assigned_to = $2 AND NOT (status = ANY($4))`,
-			tid, uid, findingsTo, pq.Array(closedFindingStatuses()))
+			tid, uid, findingsTo, pq.Array(closedFindingStatuses()), actorArg)
 		if err != nil {
 			return fmt.Errorf("reassign findings: %w", err)
 		}
