@@ -8,6 +8,8 @@ import { columnLayout, type DataTableColumnMeta } from './column-meta'
 interface DataTableColumnHeaderProps<TData, TValue> extends React.HTMLAttributes<HTMLDivElement> {
   column: Column<TData, TValue>
   title: string
+  /** A short fact about the figures: read out, and in the hover text. It takes no room. */
+  hint?: string
 }
 
 /**
@@ -20,6 +22,7 @@ interface DataTableColumnHeaderProps<TData, TValue> extends React.HTMLAttributes
 export function DataTableColumnHeader<TData, TValue>({
   column,
   title,
+  hint,
   className,
 }: DataTableColumnHeaderProps<TData, TValue>) {
   const layout = columnLayout(column.id, column.columnDef.meta as DataTableColumnMeta | undefined)
@@ -30,7 +33,8 @@ export function DataTableColumnHeader<TData, TValue>({
       // long one ("Mức độ quan trọng") wraps to a second line.
       <div
         className={cn('break-words whitespace-normal', end && 'text-end', className)}
-        title={title}
+        title={hint ? `${title}. ${hint}` : title}
+        aria-description={hint}
       >
         {title}
       </div>
@@ -55,7 +59,8 @@ export function DataTableColumnHeader<TData, TValue>({
       <button
         type="button"
         data-slot="sort-button"
-        title={title}
+        title={hint ? `${title}. ${hint}` : title}
+        aria-description={hint}
         onClick={() => {
           if (sorted) column.toggleSorting(sorted === 'asc')
           else column.toggleSorting(layout.sortFirst === 'desc')

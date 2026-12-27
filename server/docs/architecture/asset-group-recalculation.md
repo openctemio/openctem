@@ -108,7 +108,7 @@ show for the same assets:
 
 The facts follow finding changes within about 30 seconds. When a change waits
 for more than 2 minutes, `GET /asset-groups/stats` returns `findings_as_of` and
-the page says when the findings were counted. An organization whose facts were
+the header of the Findings column says when. An organization whose facts were
 never built gets a live count.
 
 The list, its totals, the "has findings" filter and the page of one group use

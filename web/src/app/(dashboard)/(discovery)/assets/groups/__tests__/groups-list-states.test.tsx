@@ -112,13 +112,20 @@ const group = (id: string, name: string) => ({
 })
 
 describe('/assets/groups', () => {
-  it('says how old the finding counts are, only when they lag', () => {
-    const { unmount } = render(<AssetGroupsPage />)
-    expect(screen.queryByText(/Findings counted/)).toBeNull()
-    unmount()
+  it('says how old the finding counts are, only when they lag, and moves nothing for it', () => {
+    state.data = [group('g1', 'Payments')]
+    const header = () => screen.getByRole('button', { name: 'Findings' })
+    const { rerender, container } = render(<AssetGroupsPage />)
+    expect(header()).toHaveAttribute('title', 'Findings')
+    expect(header()).not.toHaveAttribute('aria-description')
+    const text = container.textContent
+
     state.findingsAsOf = new Date(Date.now() - 10 * 60_000).toISOString()
-    render(<AssetGroupsPage />)
-    expect(screen.getByText(/Findings counted/).textContent).toBe('Findings counted 10 minutes ago')
+    rerender(<AssetGroupsPage />)
+    expect(header()).toHaveAttribute('title', 'Findings. Counted 10 minutes ago')
+    expect(header()).toHaveAttribute('aria-description', 'Counted 10 minutes ago')
+    // No line of its own above the table.
+    expect(container.textContent).toBe(text)
   })
 
   it('a failed load shows an error with retry, not the empty state', () => {

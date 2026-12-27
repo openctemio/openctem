@@ -59,8 +59,9 @@ is solved when the list reads the counts the dashboards already keep.
 
 ## Interface
 
-`GET /asset-groups/stats` has a new optional field, `findings_as_of`. The page
-shows "Findings counted 10 minutes ago" under the list's title.
+`GET /asset-groups/stats` has a new optional field, `findings_as_of`. The header
+of the Findings column says "Counted 10 minutes ago" (hover text, read out by a
+screen reader). It takes no line of its own: it arrives after the list.
 
 ## Out of scope
 

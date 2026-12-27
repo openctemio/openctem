@@ -9,6 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
 import { describeApiError } from '@/lib/api/error-message'
 import { PageHeader } from './page-header'
+import { PageLead, type PageLeadProps } from './page-lead'
 import { PageStack } from './page-stack'
 import { ReadOnlyNotice } from './read-only-notice'
 
@@ -17,6 +18,14 @@ export interface SettingsPageProps {
   title: string
   /** One sentence saying what the page is for. */
   description?: ReactNode
+  /**
+   * The page's lead row: one short sentence (or the row's parts) under the
+   * title. `description` then stands behind its info button and `readOnly`
+   * takes the sentence's place, so nothing is added above the sections.
+   */
+  lead?: string | PageLeadProps
+  /** The page's tabs, directly under the title. */
+  tabs?: ReactNode
   /** Header actions (at most one primary and two outline buttons). */
   actions?: ReactNode
   /**
@@ -50,6 +59,8 @@ export interface SettingsPageProps {
 export function SettingsPage({
   title,
   description,
+  lead,
+  tabs,
   actions,
   readOnly,
   state = 'ready',
@@ -61,15 +72,20 @@ export function SettingsPage({
 }: SettingsPageProps) {
   const { t } = useTranslation()
   const column = 'flex min-w-0 flex-col gap-section'
+  const leadProps = typeof lead === 'string' ? { state: lead } : lead
   const message = state === 'error' && error ? describeApiError(error, t, '').message : ''
   return (
     <Main>
       <PageStack width="form" className={className}>
         {/* The header, the banners and the sections share the column, so the
             header's actions end where the sections end. */}
-        <PageHeader title={title} description={description}>
+        <PageHeader title={title} description={leadProps ? undefined : description}>
           {actions}
         </PageHeader>
+        {tabs}
+        {leadProps && (
+          <PageLead help={description} viewOnly={state === 'ready' && readOnly} {...leadProps} />
+        )}
         {state === 'loading' && (
           <div
             data-slot="settings-column"
@@ -113,7 +129,7 @@ export function SettingsPage({
             </AlertDescription>
           </Alert>
         )}
-        {state === 'ready' && readOnly && (
+        {state === 'ready' && readOnly && !leadProps && (
           <ReadOnlyNotice
             reason={
               typeof readOnly === 'string'
