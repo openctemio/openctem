@@ -1202,7 +1202,7 @@ run by one replica at a time, so a long rebuild never delays the queue.
 - Only fact rows that differ are written. An upsert that changes nothing
   still reads, locks and logs its row; that was most of the cost of a refresh.
   Measured at 2 million findings, 1,000 assets marked: 384 s of work before,
-  23 to 25 s now with four lanes.
+  23 to 25 s now with four lanes, 99 s when every row is new.
 - Assets are recomputed in id order, as full runs do, so two transactions
   never wait on each other's per-asset locks in a cycle.
 - Each claim is bounded: `statement_timeout` is 5 s (less when the tick has
