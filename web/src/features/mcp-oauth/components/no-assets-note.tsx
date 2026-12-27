@@ -38,6 +38,7 @@ export function NoAssetsNote({ of, fullData, canJoin, onSignIn }: NoAssetsNotePr
               ? t('mcp.reach.keyNone', 'This key will see 0 assets')
               : t('mcp.reach.connectionNone', 'It will see 0 assets now')}
           </p>
+          {/* empty-state-ok: says why the count above is 0, inside a warning */}
           <p className="text-muted-foreground">
             {t('mcp.reach.noTeam', 'You are in no team that has assets.')}{' '}
             {fullData &&

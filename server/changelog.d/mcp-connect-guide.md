@@ -1,6 +1,6 @@
 ### Added: the steps to connect an AI, where you need them
 
-- Settings, AI assistants (MCP), Connect first asks where your AI runs: in a ready-made application, in your own AI agent, or in a
+- Settings, Outside AI apps (MCP), Connect first asks where your AI runs: in a ready-made application, in your own AI agent, or in a
   job without a person. It then shows only those steps, one open at a time, with values to copy. A step is ticked only when
   the server knows that it is done.
 - Registering an application fills in the addresses of a program on your computer, explains an address the server would refuse

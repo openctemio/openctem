@@ -103,6 +103,7 @@ const SENT: Record<string, { key: string; text: string }> = {
   'finding.package': { key: 'package', text: 'the package' },
   'finding.snippet': { key: 'code', text: 'the code' },
   'finding.context_snippet': { key: 'codeAround', text: 'the code around the line' },
+  'finding.data_flow': { key: 'dataFlow', text: 'the steps of the data flow' },
   'finding.http_request': { key: 'request', text: 'the request' },
   'finding.http_response': { key: 'response', text: 'the response' },
   'finding.scanner_output': { key: 'output', text: 'the output of the tool' },

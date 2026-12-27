@@ -161,7 +161,7 @@ final redirect address back when the client offers that.
   absent or `none`). The name is cleaned of control and bidirectional
   characters. The stored copy is in `mcp_oauth_clients`. A fetched document is stored there only when a signed-in person approves the consent (migration `mcp_oauth_pending_client`); until then it is kept on the authorization request (`pending_client`).
 - **Organization clients** (`octc_…`): an owner or administrator registers
-  them under Settings, AI assistants (MCP), Applications: a name and exact redirect URIs
+  them under Settings, Outside AI apps (MCP), Applications: a name and exact redirect URIs
   (`https`, or loopback `http` any port). `GET/POST /api/v1/mcp-access/clients`,
   `DELETE /api/v1/mcp-access/clients/{id}` (`settings:read`; changes
   `settings:write` and re-verification when the organization requires it), audited `mcp_client.registered` /
@@ -303,7 +303,7 @@ out instead of a dead end:
   scopes. At most 5 new requests per member per 24 hours and 50 waiting per
   organization (429). Owners and administrators get one in-app notification
   (`mcp_access_request`) per new request. Audited `mcp_access_request.created`.
-- **Administrator** (`settings:write`): Settings, AI assistants (MCP),
+- **Administrator** (`settings:write`): Settings, Outside AI apps (MCP),
   Applications lists waiting requests (`GET /api/v1/mcp-access/requests`,
   `settings:read`; requester name, request count, requested scopes). Approve
   (`POST .../{id}/approve`, recent sign-in) adds the host to the policy's
@@ -326,8 +326,8 @@ approve and stay behind `any_client`.
 
 | Who | Where | API |
 |---|---|---|
-| Everyone | Settings, Your membership, Connected applications (`/settings/me/connected-apps`) | `GET /api/v1/mcp-access/my-connections`, `DELETE /api/v1/mcp-access/my-connections/{id}` |
-| Owners and administrators | Settings, AI assistants (MCP) (`/settings/mcp`), tabs Applications, Connections and Policy: approved publishers, waiting requests, registered applications, every connection of the organization with the person, and the policy | `GET /api/v1/mcp-access/connections`, `DELETE /api/v1/mcp-access/connections/{id}` (`RequireAdmin`) |
+| Everyone | Settings, You in this organization, My connected AI apps (`/settings/me/connected-apps`) | `GET /api/v1/mcp-access/my-connections`, `DELETE /api/v1/mcp-access/my-connections/{id}` |
+| Owners and administrators | Settings, Outside AI apps (MCP) (`/settings/mcp`), tabs Applications, Connections and Policy: approved publishers, waiting requests, registered applications, every connection of the organization with the person, and the policy | `GET /api/v1/mcp-access/connections`, `DELETE /api/v1/mcp-access/connections/{id}` (`RequireAdmin`) |
 | Platform administrators | Console, System, AI applications (`/admin/system/ai-applications`): every client with active connections and organization counts (no tenant data); block or unblock (ops_admin+, audited `mcp_client.blocked` / `mcp_client.unblocked`) | `GET /api/v1/admin/mcp-clients` (`page`, `per_page`, `q`, `blocked`), `POST /api/v1/admin/mcp-clients/{id}/block`, `…/unblock` |
 
 A row shows the application, where it is published (or that the

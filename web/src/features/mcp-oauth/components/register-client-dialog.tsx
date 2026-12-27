@@ -107,6 +107,8 @@ export function RegisterClientDialog({
     tried && !name.trim() ? t('mcp.orgClients.nameRequired', 'Give it a name') : null
   )
 
+  const whereTitle = t('mcp.orgClients.where', 'Where does the sign-in return to?')
+
   const change = (next: boolean) => {
     if (saving) return
     onOpenChange(next)
@@ -167,7 +169,7 @@ export function RegisterClientDialog({
           {created ? (
             <div className="space-y-5">
               <div className="space-y-2">
-                <Label>{idLabel}</Label>
+                <Label>{idLabel}</Label> {/* label-group-ok: heads a value to copy */}
                 <div className="bg-muted flex flex-wrap items-center gap-2 rounded-md p-4 max-md:justify-between">
                   <code className="text-section no-scrollbar min-w-0 overflow-x-auto whitespace-nowrap">
                     {created.client_id}
@@ -203,9 +205,9 @@ export function RegisterClientDialog({
                 <FieldError {...nameError.message} />
               </div>
               <div className="space-y-2">
-                <Label>{t('mcp.orgClients.where', 'Where does the sign-in return to?')}</Label>
+                <Label>{whereTitle}</Label> {/* label-group-ok: heads the choice */}
                 <ChoiceGroup
-                  label={t('mcp.orgClients.where', 'Where does the sign-in return to?')}
+                  label={whereTitle}
                   value={where}
                   onValueChange={(v) => {
                     setWhere(v)
