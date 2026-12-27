@@ -195,6 +195,7 @@ copy of the table (`merge=union` in `.gitattributes`).
 | `sibling-lead-scope.spec.ts` | The numbers in the lead rows are the totals of the lists a member can open |
 | `79-finding-ai-contributions.spec.ts` | Findings filter "AI took part" and the Activity panel of a finding an AI worked on, at 1440 and 390 with screenshots |
 | `78-ai-work-start.spec.ts` | AI work from the browser: choose findings, set the limit on the estimate screen, start the trial |
+| `82-filter-sheet-once.spec.ts` | The Filters sheet of every list on a phone shows each filter once, in English and Vietnamese |
 
 <!-- prettier-ignore-end -->
 
