@@ -2433,6 +2433,8 @@
   "scans.result.inconclusive": "Kết quả chưa kết luận",
   "scans.result.matched_elsewhere.fix": "Phát hiện giữ nguyên. Các đường dẫn khác được liệt kê trong lý do kiểm tra lại; hãy cân nhắc báo cáo chúng thành phát hiện riêng.",
   "scans.result.matched_elsewhere.text": "Endpoint của phát hiện không còn khớp, nhưng kiểm tra khớp ở một đường dẫn khác của cùng mục tiêu.",
+  "scans.result.network_path.fix": "Phát hiện không thay đổi. Hãy kiểm tra lại từ sensor dùng cùng đường mạng, hoặc xác minh bằng tay.",
+  "scans.result.network_path.text": "Địa chỉ nội bộ đi theo đường mạng khác có thể là một máy khác. Vì vậy, không thấy lỗi ở đó chưa có nghĩa là đã sửa.",
   "scans.result.no_endpoint_proof.fix": "Thêm một phép kiểm tra lại gắn đúng URL của phát hiện, rồi kiểm tra lại.",
   "scans.result.no_endpoint_proof.text": "Kiểm tra đã chạy, nhưng không có bằng chứng nó gọi endpoint của phát hiện, nên việc không khớp không chứng minh được gì.",
   "scans.result.no_result.fix": "Kiểm tra lại. Nếu lặp lại, kiểm tra sensor và nhật ký của lần chạy.",

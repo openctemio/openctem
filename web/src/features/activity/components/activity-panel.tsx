@@ -40,6 +40,7 @@ import { cn } from '@/lib/utils'
 import type { ActivityCommentItem, ActivityFilter, ActivityItem, ActivityReaction } from '../types'
 import { ACTIVITY_FILTERS } from '../types'
 import { buildFeedRows, defaultFilter, sortChronological, uniqueById } from '../lib/activity-feed'
+import { actorText } from '../lib/actor-text'
 import { toggleReaction, type ReactionViewer } from '../lib/reactions'
 import {
   CollapsedEventsRow,
@@ -264,8 +265,9 @@ export function ActivityPanel({
         lastSeenAt: dividerSince,
         viewerId: viewer?.id,
         expanded,
+        actorText: (a) => actorText(t, a),
       }),
-    [merged, effectiveFilter, dividerSince, viewer?.id, expanded]
+    [merged, effectiveFilter, dividerSince, viewer?.id, expanded, t]
   )
   const commentCount = merged.filter((i) => i.kind === 'comment' && !i.pending).length
   const virtualize = rows.length > VIRTUALIZE_AFTER
@@ -655,7 +657,8 @@ export function ActivityPanel({
             const mine = !!viewer?.id && item.actor.id === viewer.id
             const p = item.pending ? pending.find((x) => x.id === item.id) : undefined
             return (
-              <li key={row.key} style={style} className="pt-2">
+              // The gap above a card holds its action bar, clear of the line before.
+              <li key={row.key} style={style} className="pt-3">
                 <CommentCard
                   item={item}
                   viewer={viewer}

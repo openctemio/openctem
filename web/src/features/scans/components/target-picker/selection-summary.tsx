@@ -13,7 +13,7 @@
  * when only some can be scanned it says the rest are left out.
  */
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from '@/context/i18n-provider'
 import {
   AlertTriangle,
@@ -25,6 +25,7 @@ import {
   ShieldAlert,
   X,
 } from 'lucide-react'
+import { useCornerBar } from '@/components/ui/corner-clearance'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { useDebounce } from '@/hooks/use-debounce'
@@ -126,6 +127,8 @@ export function SelectionSummary({
 }: SelectionSummaryProps) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
+  const barRef = useRef<HTMLElement>(null)
+  useCornerBar(barRef)
   const joined = useDebounce(targets.join('\n'), SUMMARY_SCOPE_DEBOUNCE_MS)
   const list = joined ? joined.split('\n') : []
   const check = useScopeCheck(list, {
@@ -170,6 +173,7 @@ export function SelectionSummary({
 
   return (
     <section
+      ref={barRef}
       aria-label={t('scans.summary.label')}
       className="bg-background/95 sticky bottom-0 z-10 rounded-lg border p-3 shadow-sm backdrop-blur"
     >

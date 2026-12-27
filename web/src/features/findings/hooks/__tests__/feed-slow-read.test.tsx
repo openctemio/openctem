@@ -94,6 +94,21 @@ describe('the slow read of an open Activity panel', () => {
     expect(calls).toEqual([1, 1])
   })
 
+  it('brings the label of what an AI did for a person, which the live event lacks', async () => {
+    const h = await openPanel()
+    const byPerson = { ...entry(31), actor_type: 'user', actor_id: 'u1', actor_name: 'Le Ha' }
+    // The read the event starts fails: the entry waits, it is not shown without its label.
+    refuse = 500
+    act(() => channel.send({ type: 'activity_created', activity: byPerson }))
+    await pass(10)
+    expect(ids(h)).not.toContain('a31')
+    refuse = null
+    stored = [{ ...byPerson, via: { kind: 'connected', name: 'Claude' } } as never, ...stored]
+    await pass(MINUTE)
+    const item = h.result.current.items.find((i) => i.id === 'a31')
+    expect(item?.actor).toMatchObject({ name: 'Le Ha', via: { name: 'Claude' } })
+  })
+
   it('reads nothing while the panel is closed', async () => {
     const h = await openPanel()
     act(() => h.result.current.onPanelOpen(false))

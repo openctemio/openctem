@@ -4,6 +4,7 @@
  * Type definitions for assets in the security platform
  */
 
+import type { AssetValues } from '../lib/asset-conflict'
 import type { Status } from '@/features/shared/types'
 import type { CriticalityLevel } from '@/lib/criticality'
 import { SCM_LABELS } from '@/lib/provider-label'
@@ -621,6 +622,8 @@ export interface UpdateAssetInput {
    * would drop an open P0/P1 finding on the asset.
    */
   riskChangeReason?: string
+  /** The value each edited field had when it was read (`lib/asset-conflict.ts`). */
+  expected?: AssetValues
 }
 
 /**

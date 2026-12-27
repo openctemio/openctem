@@ -223,7 +223,10 @@ describe('ActivityPanel', () => {
     expect(mine.querySelector('img[onerror]')).toBeNull()
     const link = within(mine).getByText('PR 12').closest('a')
     expect(link?.getAttribute('href') ?? '').not.toMatch(/javascript/i)
-    expect(within(mine).getByText('Internal')).toBeInTheDocument()
+    expect(within(mine).getByText('Internal').closest('[data-slot="tag"]')).toHaveAttribute(
+      'title',
+      expect.stringContaining('only people in your organization see it')
+    )
   })
 
   it('sends with Cmd/Ctrl+Enter, shows the comment at once, and retries a failure', async () => {
@@ -397,7 +400,7 @@ describe('Pentest comment visibility', () => {
           ...(base[4] as Extract<ActivityItem, { kind: 'comment' }>),
           internal: false,
           visibility: 'team',
-          via: 'Desktop assistant',
+          actor: { ...base[4].actor, via: { kind: 'connected', name: 'Desktop assistant' } },
         },
       ],
     })
@@ -407,7 +410,17 @@ describe('Pentest comment visibility', () => {
       'Client can see'
     )
     expect(within(dialog).getByTestId('comment-visibility-team')).toHaveTextContent('Team only')
-    expect(within(dialog).getByTestId('comment-via')).toHaveTextContent('via Desktop assistant')
+    for (const [id, hint] of [
+      ['comment-visibility-client', 'The campaign client reads this comment.'],
+      [
+        'comment-visibility-team',
+        'Only the campaign team reads this comment; the client does not.',
+      ],
+    ]) {
+      const label = within(dialog).getByTestId(id).querySelector('[data-slot="tag"]')
+      expect(label).toHaveAttribute('title', hint)
+    }
+    expect(within(dialog).getByTestId('via-line')).toHaveTextContent('via Desktop assistant')
   })
 
   it('sends team-only by default and client-visible when the lead turns it on', async () => {

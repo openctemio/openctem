@@ -1,5 +1,6 @@
 import type { LucideIcon } from 'lucide-react'
 import { AlertTriangle, Clock, CheckCircle2 } from 'lucide-react'
+import type { Translate } from '@/lib/server-text'
 import { SLA_STATE_CLASS } from '@/lib/sla-colors'
 import { SLA_STATUS_LABELS, type SLAStatus } from '@/features/repositories/types/repository.types'
 
@@ -58,30 +59,10 @@ export function isBreach(status?: string | null): boolean {
 }
 
 /**
- * Calendar days between today and an SLA deadline, in the viewer's own
- * calendar (the one the date beside it is written in): a deadline at 02:05
- * tomorrow is one day away at any hour of today. Negative = days past.
- * Returns null when the deadline is missing/invalid.
- */
-export function daysUntil(deadline?: string | null): number | null {
-  if (!deadline) return null
-  const d = new Date(deadline)
-  if (isNaN(d.getTime())) return null
-  const now = new Date()
-  // UTC of the local calendar date: a day of 23 or 25 hours still counts as one.
-  const day = (x: Date) => Date.UTC(x.getFullYear(), x.getMonth(), x.getDate())
-  return Math.round((day(d) - day(now)) / 86_400_000)
-}
-
-/** Whether an SLA deadline lies in the past, to the minute it fell. */
-export function isPastDeadline(deadline: string): boolean {
-  return new Date(deadline).getTime() < Date.now()
-}
-
-/**
  * The time left to an SLA deadline, or past it: whole hours under two days
  * (a deadline this close is counted in hours), whole days beyond. Null when
- * the deadline is missing or invalid.
+ * the deadline is missing or invalid. This is the one rule for the days of a
+ * deadline: a list, a finding's page and an answer show the same number.
  */
 export interface SlaCountdown {
   overdue: boolean
@@ -103,31 +84,21 @@ export function slaCountdown(deadline?: string | null, now = Date.now()): SlaCou
 /** The largest count an SLA countdown shows; more reads "999+". */
 export const SLA_COUNT_MAX = 999
 
+/**
+ * The time left or past due in words ("In 14 days", "2 days overdue"). Every
+ * place that tells a deadline in one line uses it, so a finding reads the same
+ * in a list and in an answer. Whole words, never "d" or "h"; a count above the
+ * cap reads "999+" from its own text.
+ */
+export function slaCountdownText(c: SlaCountdown, t: Translate): string {
+  return t(
+    `findings.slaDue.${c.overdue ? 'overdue' : 'left'}${c.unit === 'hours' ? 'Hours' : 'Days'}${c.count > SLA_COUNT_MAX ? 'Max' : ''}`,
+    undefined,
+    { count: c.count }
+  )
+}
+
 /** The count an SLA countdown shows: the number, or "999+" above the cap. */
 export function slaCountLabel(count: number): string {
   return count > SLA_COUNT_MAX ? `${SLA_COUNT_MAX}+` : String(count)
-}
-
-export interface AgingBucket {
-  label: string
-  /** inclusive lower bound of days-overdue */
-  min: number
-  /** inclusive upper bound of days-overdue, or null for open-ended */
-  max: number | null
-}
-
-/** Aging buckets for breached findings, keyed on days past the SLA deadline. */
-export const AGING_BUCKETS: AgingBucket[] = [
-  { label: '1-7 days', min: 1, max: 7 },
-  { label: '8-30 days', min: 8, max: 30 },
-  { label: '31-90 days', min: 31, max: 90 },
-  { label: '90+ days', min: 91, max: null },
-]
-
-/** Which aging bucket a breached finding falls in, by its deadline. Null if not overdue. */
-export function agingBucketFor(deadline?: string | null): AgingBucket | null {
-  const days = daysUntil(deadline)
-  if (days === null || new Date(deadline!).getTime() >= Date.now()) return null
-  const overdue = Math.max(1, Math.abs(days))
-  return AGING_BUCKETS.find((b) => overdue >= b.min && (b.max === null || overdue <= b.max)) ?? null
 }

@@ -73,7 +73,7 @@ import type { FindingDetail } from '@/features/findings/types'
 import { toFindingDetail, findingShortName } from '@/features/findings/lib/finding-detail'
 import { showsProofOfFix } from '@/features/findings/lib/closure'
 import { FindingActivityView } from '@/features/findings/components/finding-activity'
-import { isBreach, daysUntil } from '@/features/sla/lib/sla'
+import { isBreach, slaCountdown, slaCountdownText } from '@/features/sla/lib/sla'
 import {
   DataFlowTab,
   EvidenceTab,
@@ -314,9 +314,9 @@ export default function FindingDetailPage() {
     )
   }
 
-  const slaDays = daysUntil(finding.slaDeadline)
+  const sla = slaCountdown(finding.slaDeadline)
   const slaLate =
-    !CLOSED.has(triage.status) && (isBreach(finding.slaStatus) || (slaDays !== null && slaDays < 0))
+    !CLOSED.has(triage.status) && (isBreach(finding.slaStatus) || sla?.overdue === true)
 
   return (
     <Main>
@@ -386,12 +386,10 @@ export default function FindingDetailPage() {
                     tone="destructive"
                     icon={AlertTriangle}
                     title={
-                      slaDays !== null && slaDays < 0
-                        ? Math.abs(slaDays) === 1
-                          ? t('findings.detail.sla.overdueOne', 'SLA overdue by 1 day')
-                          : t('findings.detail.sla.overdueMany', 'SLA overdue by {n} days', {
-                              n: Math.abs(slaDays),
-                            })
+                      sla?.overdue
+                        ? t('findings.detail.sla.breachedBy', 'SLA breached: {time}', {
+                            time: slaCountdownText(sla, t),
+                          })
                         : t('findings.detail.sla.breached', 'SLA breached')
                     }
                   >

@@ -44,6 +44,8 @@ function pool(over: Partial<ProxyPool> = {}): ProxyPool {
     strategy: 'sticky',
     revision: 1,
     assigned_sensors: 0,
+    carries: 'public',
+    carries_confirmed: false,
     created_at: '2026-12-01T00:00:00Z',
     updated_at: '2026-12-01T00:00:00Z',
     endpoints_text: '',
