@@ -1,10 +1,10 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import Link from 'next/link'
 import { ChevronDown } from 'lucide-react'
 import { toast } from 'sonner'
 
+import Link from '@/components/link'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { OptionCards } from '@/components/ui/option-cards'
 import {
