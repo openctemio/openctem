@@ -48,27 +48,30 @@ type InboxQueuesResponse struct {
 	Tasks *int64 `json:"tasks,omitempty"`
 	// ReadyToClose: closure proposals in my scope (needs findings:verify).
 	ReadyToClose *int64 `json:"ready_to_close,omitempty"`
+	// ToReview: findings I am the reviewer of that wait for a check
+	// (to_review; needs findings:verify).
+	ToReview *int64 `json:"to_review,omitempty"`
 }
 
 // InboxSummaryResponse is the response of GET /me/inbox/summary.
 type InboxSummaryResponse struct {
 	Queues InboxQueuesResponse `json:"queues"`
 	// Total is assigned + review + requested + expiring + tasks +
-	// ready_to_close over the queues present (team and due_soon excluded).
+	// ready_to_close + to_review over the queues present (team and due_soon excluded).
 	Total int64 `json:"total"`
 }
 
 // Summary handles GET /api/v1/me/inbox/summary
 // @Summary      Inbox summary
 // @Description  The signed-in person's Inbox counts in one call: assigned, team, due_soon, review, requested, expiring,
-// @Description  tasks and ready_to_close. Each count is the total of the list the queue opens, for the same caller
+// @Description  tasks, ready_to_close and to_review. Each count is the total of the list the queue opens, for the same caller
 // @Description  (tenant, data scope and pentest membership applied): the finding queues are the quick views my_queue,
-// @Description  my_team, my_due_soon and my_accepted_expiring; review and requested are the queue_counts of
+// @Description  my_team, my_due_soon, my_accepted_expiring and to_review; review and requested are the queue_counts of
 // @Description  GET /approvals?queue=; tasks is GET /remediation/tasks?assignee=me over the open states; ready_to_close
 // @Description  is GET /findings/closure/proposals. A queue the caller has no permission or module for is absent:
-// @Description  every finding queue needs findings:read, review also findings:approve, ready_to_close also
+// @Description  every finding queue needs findings:read, review also findings:approve, ready_to_close and to_review also
 // @Description  findings:verify, tasks findings:remediation:read and the remediation module. total = assigned + review
-// @Description  + requested + expiring + tasks + ready_to_close. An organization API key or a platform caller gets 400.
+// @Description  + requested + expiring + tasks + ready_to_close + to_review. An organization API key or a platform caller gets 400.
 // @Description  Never cached (Cache-Control: no-store).
 // @Tags         Users
 // @Produce      json
@@ -109,7 +112,7 @@ func (h *InboxHandler) Summary(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, InboxSummaryResponse{
 		Queues: InboxQueuesResponse{
 			Assigned: q.Assigned, Team: q.Team, DueSoon: q.DueSoon, Review: q.Review,
-			Requested: q.Requested, Expiring: q.Expiring, Tasks: q.Tasks, ReadyToClose: q.ReadyToClose,
+			Requested: q.Requested, Expiring: q.Expiring, Tasks: q.Tasks, ReadyToClose: q.ReadyToClose, ToReview: q.ToReview,
 		},
 		Total: sum.Total,
 	})

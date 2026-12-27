@@ -150,7 +150,7 @@ func (h *MCPHandler) workFindings(ctx context.Context, tenantID, user string, si
 		}
 		q := sum.Queues
 		out.meta["waiting"] = InboxQueuesResponse{Assigned: q.Assigned, Team: q.Team, DueSoon: q.DueSoon, Review: q.Review,
-			Requested: q.Requested, Expiring: q.Expiring, Tasks: q.Tasks, ReadyToClose: q.ReadyToClose}
+			Requested: q.Requested, Expiring: q.Expiring, Tasks: q.Tasks, ReadyToClose: q.ReadyToClose, ToReview: q.ToReview}
 		out.meta["waiting_total"] = sum.Total
 		if u := h.consoleURL("/my-work", tenantID); u != "" {
 			out.meta["console_url"] = u
