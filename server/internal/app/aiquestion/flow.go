@@ -101,8 +101,9 @@ func flowOf(f *vulnerability.Finding, beside bool) Flow {
 	}
 	p := &flowPicker{files: map[string]*flowFile{}}
 	if f.ContextFits() && f.ContextStartLine() > 0 {
-		p.ownFile, p.ownFrom, p.own = f.FilePath(), f.ContextStartLine(), codeLines(f.ContextSnippet(), f.FilePath())
-		p.beside = beside && len(f.ContextSnippet()) <= maxContext
+		stored, around := f.ContextSnippet(), codesecret.Mask(f.ContextSnippet(), f.FilePath())
+		p.ownFile, p.ownFrom, p.own = f.FilePath(), f.ContextStartLine(), codeLines(stored, around)
+		p.beside = beside && len(around) <= maxContext // the question cuts the masked text
 	}
 	steps, missing := p.list(flows)
 	out.Steps = steps
@@ -273,14 +274,16 @@ func (s *flowStep) describe() string {
 	return out
 }
 
-// codeLines are the lines of a stored text without known secrets. SECURITY: it is
-// masked as a whole, so a value over several lines is known before one is taken.
-func codeLines(text, file string) []flowLine {
+// codeLines are the lines of masked, which is codesecret.Mask of the whole stored text:
+// a value over several lines is known before one is taken. SECURITY: text only tells
+// which lines were masked and which numbers they have; without it a value that is
+// known here is not hidden in another text that holds the line.
+func codeLines(text, masked string) []flowLine {
 	if NoCode(text) {
 		return nil
 	}
 	raw := strings.Split(strings.TrimRight(text, "\r\n"), "\n")
-	seen := strings.Split(strings.TrimRight(codesecret.Mask(text, file), "\r\n"), "\n")
+	seen := strings.Split(strings.TrimRight(masked, "\r\n"), "\n")
 	out := make([]flowLine, len(raw))
 	if len(raw) == len(seen) {
 		for i, line := range seen {
@@ -314,13 +317,13 @@ func (s *flowStep) read() {
 	if l == nil {
 		return
 	}
-	if s.lines = codeLines(l.ContextSnippet, l.Path); len(s.lines) > 0 && l.ContextStartLine > 0 && l.StartLine >= l.ContextStartLine && l.StartLine < l.ContextStartLine+len(s.lines) {
+	if s.lines = codeLines(l.ContextSnippet, codesecret.Mask(l.ContextSnippet, l.Path)); len(s.lines) > 0 && l.ContextStartLine > 0 && l.StartLine >= l.ContextStartLine && l.StartLine < l.ContextStartLine+len(s.lines) {
 		s.from = l.ContextStartLine
 		s.own = l.StartLine - s.from
 		s.ownEnd = min(max(l.EndLine, l.StartLine)-s.from+1, s.own+maxStepLines, len(s.lines))
 		return
 	}
-	s.lines, s.from = codeLines(l.Snippet, l.Path), l.StartLine
+	s.lines, s.from = codeLines(l.Snippet, codesecret.Mask(l.Snippet, l.Path)), l.StartLine
 	s.own, s.ownEnd = 0, min(len(s.lines), maxStepLines)
 }
 

@@ -279,6 +279,25 @@ func TestFlow_SeveralWaysStepWithoutCode(t *testing.T) {
 	}
 }
 
+// The lines around the finding are measured as they are sent, without the secret.
+func TestFlow_LinesOfTheFindingMeasuredMasked(t *testing.T) {
+	lines := []string{"const pem = `-----BEGIN PRIVATE KEY-----"}
+	for range 80 {
+		lines = append(lines, "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7VJTUt9Us8cKj")
+	}
+	lines = append(lines, "-----END PRIVATE KEY-----`", "open(pem)", "after_it()", "b()")
+	in := withFlow(t, scanned, []vulnerability.DataFlowStep{step("sink", "lib/key.js", 83, "open(pem)", 0)})
+	in.Finding.SetLocation("lib/key.js", 83, 83, 0, 0)
+	in.Finding.SetSnippet("open(pem)")
+	in.Finding.SetContextSnippet(strings.Join(lines, "\n"))
+	in.Finding.SetContextStartLine(1)
+	require.Greater(t, len(in.Finding.ContextSnippet()), maxContext)
+	q := ask(t, in)
+	require.Contains(t, q.User, "after_it()")
+	require.NotContains(t, q.User, "MIIEvQIBADAN")
+	require.NotContains(t, q.User, "Code of step", "the line is there already")
+}
+
 // Lines that stand around the finding already are not sent twice.
 func TestFlow_LinesOfTheFindingOnce(t *testing.T) {
 	in := withFlow(t, scanned, []vulnerability.DataFlowStep{step("sink", "src/a.go", 11, "x", 10, "before()", "open(name)", "after_it()")})
