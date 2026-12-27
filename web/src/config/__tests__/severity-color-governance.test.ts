@@ -27,8 +27,6 @@ const INLINE_MAP =
 const ALLOWLIST = new Set(
   [
     'app/(dashboard)/(discovery)/assets/[id]/page.tsx',
-    'app/(dashboard)/(prioritization)/attack-paths/page.tsx',
-    'app/(dashboard)/(prioritization)/exposure-chains/page.tsx',
     'app/(dashboard)/settings/modules/page.tsx',
     'app/(dashboard)/(mobilization)/remediation/page.tsx',
     'app/(dashboard)/notifications/page.tsx',

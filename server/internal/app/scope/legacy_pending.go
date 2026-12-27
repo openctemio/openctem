@@ -9,7 +9,8 @@ package scope
 // before it is saved) and audited as a system decision. A row a person
 // requested takes effect only while that person is an active member who sees
 // everything it reaches; otherwise it waits for somebody with access to all
-// assets (full_access_approval.go). Organizations in
+// assets (full_access_approval.go). An exclusion that would close critical
+// findings waits for a person to confirm it (left_strict.go). Organizations in
 // Strict keep their pending rows; an unreadable mode counts as Strict.
 
 import (
@@ -88,9 +89,12 @@ func (s *Service) settleTenantPending(ctx context.Context, tid shared.ID) (int, 
 		done++
 		s.auditSettled(ctx, tid, auditdom.ActionScopeTargetActivated, auditdom.ResourceTypeScopeTarget, l.row.ID().String(), l.row.Pattern(), l.person)
 	}
-	exclusions, err := s.leftoverExclusions(ctx, tid, scopes)
+	exclusions, held, err := s.leftoverExclusions(ctx, tid, scopes, settleCriticalCount)
 	if err != nil {
 		return done, err
+	}
+	if len(held) > 0 {
+		s.logger.Info("scope pending settle: exclusions wait for a person to confirm them", "tenant_id", tid.String(), "count", len(held))
 	}
 	for _, l := range exclusions {
 		e := l.row
@@ -164,9 +168,13 @@ func (s *Service) leftoverTargets(ctx context.Context, tid shared.ID, scopes req
 	})
 }
 
-func (s *Service) leftoverExclusions(ctx context.Context, tid shared.ID, scopes requesterScopes) ([]leftover[*scopedom.Exclusion], error) {
+// leftoverExclusions also answers the exclusions held back because they would
+// close critical findings, or because that could not be counted within limit.
+func (s *Service) leftoverExclusions(ctx context.Context, tid shared.ID, scopes requesterScopes, limit countLimit) (out []leftover[*scopedom.Exclusion], held []*scopedom.Exclusion, err error) {
 	tenant := tid.String()
-	return leftoverRows(func(n int) ([]*scopedom.Exclusion, []requesterAccess, bool, error) {
+	counting, cancel := context.WithTimeout(ctx, limit.total)
+	defer cancel()
+	out, err = leftoverRows(func(n int) ([]*scopedom.Exclusion, []requesterAccess, bool, error) {
 		res, err := s.exclusionRepo.List(ctx, scopedom.ExclusionFilter{TenantID: &tenant, Statuses: []scopedom.Status{scopedom.StatusPending}},
 			pagination.New(n, settleBatch))
 		if err != nil {
@@ -178,8 +186,14 @@ func (s *Service) leftoverExclusions(ctx context.Context, tid shared.ID, scopes 
 				rows = append(rows, e)
 			}
 		}
-		return rows, s.closingRequesters(ctx, tid, scopes, rows), len(res.Data) < settleBatch, nil
+		access := s.closingRequesters(ctx, tid, scopes, rows)
+		for _, i := range s.closesCritical(counting, tid, rows, access, limit.each) {
+			access[i].waits = true
+			held = append(held, rows[i])
+		}
+		return rows, access, len(res.Data) < settleBatch, nil
 	})
+	return out, held, err
 }
 
 // auditSettled records a leftover pending row put into effect by the system.

@@ -16,6 +16,7 @@
  * the type's actions (lib/type-actions), Edit and Delete.
  */
 
+import { assetRiskScan } from '@/features/shared/lib/risk-scan'
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Boxes, User, UserX, Users } from 'lucide-react'
@@ -396,6 +397,7 @@ export function InventoryTable({
         cell: ({ row }) => (
           <RiskScoreBadge
             score={row.original.riskScore}
+            scan={assetRiskScan(row.original)}
             state={riskScoreState(row.original)}
             size="sm"
           />
@@ -797,11 +799,12 @@ export function InventoryTable({
           // name (two lines at most), one line saying what it is (the type,
           // then its group, cut with an ellipsis), one line of
           // plain facts (criticality in words, open findings, and a standing
-          // only when it is not the usual one), and the risk slot at the end,
-          // always there: the score under the word "Risk", or a dash while
-          // there is none. The whole card opens the drawer (a stretched
-          // button); the checkbox, the facts' links and the row menu sit
-          // above it.
+          // only when it is not the usual one), and the risk, always there: a
+          // score at the end under the word "Risk"; without one, a line of its
+          // own that says why in words (never scanned, or nothing found and
+          // when), as the table's column does. The whole card opens the
+          // drawer (a stretched button); the checkbox, the facts' links and
+          // the row menu sit above it.
           return (
             <div
               data-testid="asset-phone-card"
@@ -840,33 +843,38 @@ export function InventoryTable({
                       <BreakText>{a.name}</BreakText>
                     </p>
                     <MetaLine className="mt-0.5" oneLine items={[typeLabel, context]} />
+                    {!scored && (
+                      <div
+                        data-slot="asset-card-risk"
+                        className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground"
+                      >
+                        <span>{t('components.col.risk', 'Risk')}</span>
+                        <RiskScoreBadge
+                          score={a.riskScore}
+                          scan={assetRiskScan(a)}
+                          state={riskState}
+                          size="sm"
+                        />
+                      </div>
+                    )}
                   </div>
-                  <div
-                    data-slot="asset-card-risk"
-                    className="flex w-10 shrink-0 flex-col items-end"
-                  >
-                    <span className="text-xs leading-4 text-muted-foreground">
-                      {t('components.col.risk', 'Risk')}
-                    </span>
-                    {scored ? (
+                  {scored && (
+                    <div
+                      data-slot="asset-card-risk"
+                      className="flex w-10 shrink-0 flex-col items-end"
+                    >
+                      <span className="text-xs leading-4 text-muted-foreground">
+                        {t('components.col.risk', 'Risk')}
+                      </span>
                       <RiskScoreBadge
                         score={a.riskScore}
+                        scan={assetRiskScan(a)}
                         state={riskState}
                         size="md"
                         className="font-semibold"
                       />
-                    ) : (
-                      <span
-                        className="text-sm text-muted-foreground"
-                        title={t('riskScore.notScored', 'Not yet scored')}
-                      >
-                        <span aria-hidden>—</span>
-                        <span className="sr-only">
-                          {t('riskScore.notScored', 'Not yet scored')}
-                        </span>
-                      </span>
-                    )}
-                  </div>
+                    </div>
+                  )}
                 </button>
                 <div
                   data-slot="asset-card-meta"

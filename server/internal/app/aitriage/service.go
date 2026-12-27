@@ -33,6 +33,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/safetext"
+	"github.com/openctemio/openctem/server/pkg/version"
 )
 
 // WorkflowEventDispatcherInterface defines the interface for dispatching workflow events.
@@ -123,8 +124,11 @@ func (s *AITriageService) rightsNow(ctx context.Context, tenantID shared.ID, f *
 			s.logger.Error("AI triage: people who asked not read", "finding_id", f.ID().String(), "error", err)
 			return aitriagedom.NotFiledUnchecked
 		}
-		if c.Automatic {
+		switch {
+		case c.Automatic && c.Responsible.IsZero():
 			people = nil // a policy asked for it, with or without them
+		case c.Automatic:
+			people = append(people, c.Responsible) // an automation did, as this person
 		}
 	}
 	if len(people) == 0 {
@@ -487,6 +491,10 @@ type TriageRequest struct {
 	FindingID  string  `validate:"required,uuid"`
 	TriageType string  `validate:"required,oneof=auto manual bulk"`
 	UserID     *string `validate:"omitempty,uuid"` // nil: a workflow asks
+	// Responsible is the person a workflow's request counts by, and Cause the step
+	// that asks (aitriagedom.ClaimedRun). Both are used without UserID.
+	Responsible shared.ID
+	Cause       string
 	// Again asks the model also when nothing changed since the last result.
 	Again bool
 }
@@ -547,6 +555,8 @@ type TriageResultResponse struct {
 	Look      *LookView `json:"look,omitempty"`
 	// GivenBy is the person whose AI this is.
 	GivenBy *GiverView `json:"given_by,omitempty"`
+	// Settings is what the answer was made with, for readers with ai_triage:read.
+	Settings *aitriagedom.Settings `json:"settings,omitempty"`
 }
 
 // =============================================================================
@@ -586,7 +596,16 @@ func (s *AITriageService) RequestTriage(ctx context.Context, req TriageRequest) 
 	}
 
 	if person == nil {
-		run, _, err := s.askAutomatic(ctx, tenantID, f, 0)
+		if !req.Responsible.IsZero() {
+			may, err := s.responsibleMayTriage(ctx, tenantID, req.Responsible, findingID)
+			if err != nil {
+				return nil, err
+			}
+			if !may {
+				return nil, fmt.Errorf("%w: the owner of the automation may not ask the AI about this finding", shared.ErrForbidden)
+			}
+		}
+		run, _, err := s.askAutomatic(ctx, tenantID, f, 0, req.Responsible, req.Cause)
 		if err != nil {
 			return nil, err
 		}
@@ -872,6 +891,15 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 				s.logger.Error("AI triage: budget service unavailable", "error", err, "result_id", resultID.String())
 				return nil, fail(FailBudgetUnavailable)
 			}
+		}
+
+		// Nothing is sent that nobody could account for later.
+		if err := s.keepSent(ctx, result, aitriagedom.Settings{
+			Product: version.Get().Version, Provider: provider.Name(), Model: provider.Model(),
+			Ceiling: string(useCase.Ceiling), Masked: masker.Policy().Masked(),
+		}); err != nil {
+			s.logger.Error("AI triage: what is sent could not be recorded", "error", err, "result_id", resultID.String())
+			return nil, fail(FailInternal)
 		}
 
 		llmResp, err := complete(system, prompt)
@@ -1431,7 +1459,8 @@ func (s *AITriageService) GetTriageResult(ctx context.Context, tenantID, resultI
 		return nil, err
 	}
 
-	return s.toTriageResultResponse(result), nil
+	out := s.toTriageResultResponse(result)
+	return out, s.nameGivers(ctx, tid, out)
 }
 
 // GetLatestTriageByFinding retrieves the latest triage result for a finding, and
@@ -1469,6 +1498,9 @@ func (s *AITriageService) GetLatestTriageByFinding(ctx context.Context, tenantID
 		switch {
 		case err == nil:
 			out.LastAnswer = s.toTriageResultResponse(last)
+			if err := s.nameGivers(ctx, tid, out.LastAnswer); err != nil {
+				return nil, err
+			}
 		case !errors.Is(err, shared.ErrNotFound):
 			return nil, err
 		}
@@ -1511,7 +1543,7 @@ func (s *AITriageService) ListTriageHistory(ctx context.Context, tenantID, findi
 		responses[i] = s.toTriageResultResponse(r)
 	}
 
-	return responses, total, nil
+	return responses, total, s.nameGivers(ctx, tid, responses...)
 }
 
 // =============================================================================
@@ -1706,7 +1738,7 @@ func (s *AITriageService) EnqueueAutoTriage(ctx context.Context, tenantID, findi
 	if err != nil {
 		return err
 	}
-	_, _, err = s.askAutomatic(ctx, tenantID, f, delay)
+	_, _, err = s.askAutomatic(ctx, tenantID, f, delay, shared.ID{}, "")
 	return err
 }
 
@@ -1736,6 +1768,7 @@ func (s *AITriageService) toTriageResultResponse(r *aitriagedom.TriageResult) *T
 		SeverityNeedsPerson:     r.SeverityNeedsPerson(),
 		OlderInformation:        olderInformation(r),
 		Answer:                  answerOf(r.Answer()),
+		Settings:                r.Settings(),
 	}
 }
 

@@ -1013,6 +1013,12 @@ type ListExclusionsInput struct {
 	Search         string `validate:"max=255"`
 	Page           int    `validate:"min=0"`
 	PerPage        int    `validate:"min=0,max=100"`
+	Kinds          []string
+	// EndsWithinDays keeps what ends within so many days (0: no filter).
+	EndsWithinDays int
+	// CoveredOnly keeps what another exclusion in effect makes redundant.
+	CoveredOnly bool
+	Sort        string
 }
 
 // ListExclusions retrieves scope exclusions with filtering and pagination.
@@ -1048,6 +1054,9 @@ func (s *Service) ListExclusions(ctx context.Context, input ListExclusionsInput)
 	if input.Search != "" {
 		filter.Search = &input.Search
 	}
+	if err := s.listFilter(ctx, input, &filter); err != nil {
+		return pagination.Result[*scopedom.Exclusion]{}, err
+	}
 
 	page := pagination.New(input.Page, input.PerPage)
 	return s.exclusionRepo.List(ctx, filter, page)
@@ -1064,8 +1073,9 @@ func (s *Service) ListActiveExclusions(ctx context.Context, tenantID string) ([]
 
 // ApproveExclusion approves a pending scope exclusion and puts it into effect.
 // The route requires attack_surface:scope:exclusions:approve; the requester
-// cannot approve their own exclusion.
-func (s *Service) ApproveExclusion(ctx context.Context, exclusionID string, tenantID string, approvedBy string) (*scopedom.Exclusion, error) {
+// cannot approve their own exclusion. One that would close critical-tier
+// findings now is refused until confirmCritical (critical_closures.go).
+func (s *Service) ApproveExclusion(ctx context.Context, exclusionID string, tenantID string, approvedBy string, confirmCritical bool) (*scopedom.Exclusion, error) {
 	parsedTenantID, err := shared.IDFromString(tenantID)
 	if err != nil {
 		return nil, fmt.Errorf("%w: invalid tenant id", shared.ErrValidation)
@@ -1082,6 +1092,9 @@ func (s *Service) ApproveExclusion(ctx context.Context, exclusionID string, tena
 
 	before := ledgerExclusionOf(exclusion, time.Now())
 	if err := exclusion.Approve(approvedBy); err != nil {
+		return nil, err
+	}
+	if err := s.checkTakesEffect(ctx, exclusion, confirmCritical); err != nil {
 		return nil, err
 	}
 
@@ -1130,8 +1143,9 @@ func (s *Service) RejectExclusion(ctx context.Context, exclusionID string, tenan
 // ActivateExclusion puts an approved scope exclusion back into effect. A
 // pending exclusion left from a time the organization required approvals
 // (it no longer does, RFC-073 §6) takes effect as a new one would, recorded
-// as approved by the caller (by).
-func (s *Service) ActivateExclusion(ctx context.Context, exclusionID string, tenantID string, by string) (*scopedom.Exclusion, error) {
+// as approved by the caller (by). One that would close critical-tier findings
+// now is refused until confirmCritical, like a new one.
+func (s *Service) ActivateExclusion(ctx context.Context, exclusionID string, tenantID string, by string, confirmCritical bool) (*scopedom.Exclusion, error) {
 	parsedTenantID, err := shared.IDFromString(tenantID)
 	if err != nil {
 		return nil, fmt.Errorf("%w: invalid tenant id", shared.ErrValidation)
@@ -1146,7 +1160,7 @@ func (s *Service) ActivateExclusion(ctx context.Context, exclusionID string, ten
 		return nil, err
 	}
 
-	before := ledgerExclusionOf(exclusion, time.Now())
+	before, wasInEffect := ledgerExclusionOf(exclusion, time.Now()), exclusion.InEffect()
 	if exclusion.IsPending() && !exclusion.IsApproved() && !s.entriesNeedApproval(ctx, parsedTenantID) {
 		if err := exclusion.TakeEffect(by); err != nil {
 			return nil, err
@@ -1158,6 +1172,11 @@ func (s *Service) ActivateExclusion(ctx context.Context, exclusionID string, ten
 	// matches now: the caller's data scope must reach all of it (D9).
 	if err := s.checkClosingChange(ctx, exclusion); err != nil {
 		return nil, err
+	}
+	if !wasInEffect {
+		if err := s.checkTakesEffect(ctx, exclusion, confirmCritical); err != nil {
+			return nil, err
+		}
 	}
 
 	if err := s.commitExclusion(ctx, before, exclusion, false, "", func() error {

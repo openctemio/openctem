@@ -36,6 +36,14 @@ func (f *fakeAnswers) PaidRepeats(_ context.Context, _, _, _ shared.ID, since ti
 	return f.repeats, f.err
 }
 
+func (f *fakeAnswers) KeepSent(context.Context, shared.ID, shared.ID, aitriagedom.Settings) error {
+	return nil
+}
+
+func (f *fakeAnswers) Givers(context.Context, shared.ID, []shared.ID) (map[shared.ID]aitriagedom.Giver, error) {
+	return nil, f.err
+}
+
 func (f *fakeAnswers) Askers(_ context.Context, _, run shared.ID) (out []shared.ID, _ error) {
 	f.q.mu.Lock()
 	defer f.q.mu.Unlock()

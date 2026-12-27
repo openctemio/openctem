@@ -181,6 +181,18 @@ var tenantIsolationRegistry = map[string]isolationDecl{ //nolint:gochecknoglobal
 // TestName" (a cross-organization test that exists) or "scope: <why an id
 // alone is safe>".
 var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // registry
+	// Knowledge files: every route answers 404 for another organization's file.
+	"DELETE /api/v1/ai/knowledge/files/{id}":                    "test: TestKnowledgeFileRoutes_DB",
+	"DELETE /api/v1/ai/knowledge/files/{id}/draft":              "test: TestKnowledgeFileRoutes_DB",
+	"GET /api/v1/ai/knowledge/files/{id}":                       "test: TestKnowledgeFileRoutes_DB",
+	"GET /api/v1/ai/knowledge/files/{id}/versions/{version_id}": "test: TestKnowledgeFileRoutes_DB",
+	"GET /api/v1/ai/knowledge/sources/{id}/readers":             "test: TestKnowledgeFileRoutes_DB",
+	"POST /api/v1/ai/knowledge/files/{id}/approve":              "test: TestKnowledgeFileRoutes_DB",
+	"POST /api/v1/ai/knowledge/files/{id}/draft":                "test: TestKnowledgeFileRoutes_DB",
+	"POST /api/v1/ai/knowledge/files/{id}/reject":               "test: TestKnowledgeFileRoutes_DB",
+	"POST /api/v1/ai/knowledge/files/{id}/versions":             "test: TestKnowledgeFileRoutes_DB",
+	"PATCH /api/v1/ai/knowledge/files/{id}":                     "test: TestKnowledgeFileRoutes_DB",
+	"PUT /api/v1/ai/knowledge/files/{id}/draft":                 "test: TestKnowledgeFileRoutes_DB",
 	// What a new key of a service account would read: the account is read by
 	// tenant and id first, and another organization's answers 404.
 	"GET /api/v1/service-accounts/{id}/api-keys/reach": "test: TestServiceAccountKeyReach_DB",

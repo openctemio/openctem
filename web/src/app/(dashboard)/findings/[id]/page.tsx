@@ -74,7 +74,7 @@ import type { FindingDetail } from '@/features/findings/types'
 import { toFindingDetail, findingShortName } from '@/features/findings/lib/finding-detail'
 import { showsProofOfFix } from '@/features/findings/lib/closure'
 import { FindingActivityView } from '@/features/findings/components/finding-activity'
-import { isBreach, daysUntil } from '@/features/sla/lib/sla'
+import { isBreach, slaCountdown, slaCountdownText } from '@/features/sla/lib/sla'
 import {
   DataFlowTab,
   EvidenceTab,
@@ -196,7 +196,7 @@ export default function FindingDetailPage() {
     mutate: mutateFinding,
   } = useFindingPageApi(id, { onError: () => {} })
 
-  const handleTriageCompleted = () => {
+  const refreshTriage = () => {
     if (id) mutate(getTriageCacheKey(id))
     mutateFinding()
   }
@@ -212,8 +212,14 @@ export default function FindingDetailPage() {
     // Nothing else is requested until the finding itself loaded: a bad link
     // costs one request, not three.
     enabled: !!finding,
-    onTriageActivity: handleTriageCompleted,
+    onTriageActivity: refreshTriage,
   })
+  // A run the button saw starting or ending (its own channel, or polling) also
+  // wrote to the timeline: read it, whether or not the feed's channel said so.
+  const handleTriageCompleted = () => {
+    refreshTriage()
+    void feed.refresh()
+  }
 
   const triage = useFindingTriage(
     finding ?? { id, status: 'new', severity: 'medium', assignee: undefined },
@@ -309,9 +315,9 @@ export default function FindingDetailPage() {
     )
   }
 
-  const slaDays = daysUntil(finding.slaDeadline)
+  const sla = slaCountdown(finding.slaDeadline)
   const slaLate =
-    !CLOSED.has(triage.status) && (isBreach(finding.slaStatus) || (slaDays !== null && slaDays < 0))
+    !CLOSED.has(triage.status) && (isBreach(finding.slaStatus) || sla?.overdue === true)
 
   return (
     <Main>
@@ -323,6 +329,7 @@ export default function FindingDetailPage() {
           <FindingHeader
             finding={finding}
             status={triage.status}
+            onTriageRequested={() => void feed.refresh()}
             onTriageCompleted={handleTriageCompleted}
             onStatusMove={triage.changeStatus}
           />
@@ -380,12 +387,10 @@ export default function FindingDetailPage() {
                     tone="destructive"
                     icon={AlertTriangle}
                     title={
-                      slaDays !== null && slaDays < 0
-                        ? Math.abs(slaDays) === 1
-                          ? t('findings.detail.sla.overdueOne', 'SLA overdue by 1 day')
-                          : t('findings.detail.sla.overdueMany', 'SLA overdue by {n} days', {
-                              n: Math.abs(slaDays),
-                            })
+                      sla?.overdue
+                        ? t('findings.detail.sla.breachedBy', 'SLA breached: {time}', {
+                            time: slaCountdownText(sla, t),
+                          })
                         : t('findings.detail.sla.breached', 'SLA breached')
                     }
                   >

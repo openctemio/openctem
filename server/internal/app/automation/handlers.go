@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	automationdom "github.com/openctemio/openctem/server/pkg/domain/automation"
+	integrationdom "github.com/openctemio/openctem/server/pkg/domain/integration"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -246,6 +247,24 @@ type DefaultNotificationHandler struct {
 	logger              *logger.Logger
 }
 
+// directMessage is a step's message to one registered channel, without its
+// text. Always the workflow's tenant.
+func directMessage(input *NotificationInput, integrationID string) integration.SendNotificationInput {
+	msg := integration.SendNotificationInput{
+		IntegrationID: integrationID,
+		TenantID:      input.TenantID.String(),
+		EventType:     string(integrationdom.EventTypeWorkflowNotification),
+		// The same for every sending of this step in this run. Hashed: a step
+		// key is free text, and this value is sent as a header.
+		IdempotencyKey: "automation-" + uuid.NewSHA1(uuid.Nil, []byte(input.RunID.String()+"/"+input.NodeKey)).String(),
+	}
+	// The finding checkMessageFindings has read in this tenant.
+	if ids, _ := stepSubjects(nil, input.TriggerData); len(ids) == 1 {
+		msg.FindingID = ids[0].String()
+	}
+	return msg
+}
+
 // Send sends a notification.
 func (h *DefaultNotificationHandler) Send(ctx context.Context, input *NotificationInput) (map[string]any, error) {
 	config := input.NotificationConfig
@@ -272,14 +291,9 @@ func (h *DefaultNotificationHandler) Send(ctx context.Context, input *Notificati
 			if integrationID != "" {
 				// SEC-WF08: TenantID is always passed to ensure integration belongs to tenant
 				// The integration service MUST verify ownership before sending
-				result, err := h.integrationService.SendNotification(ctx, integration.SendNotificationInput{
-					IntegrationID: integrationID,
-					TenantID:      input.TenantID.String(), // Always use the workflow's tenant
-					Title:         title,
-					Body:          body,
-					Severity:      severity,
-					URL:           url,
-				})
+				msg := directMessage(input, integrationID)
+				msg.Title, msg.Body, msg.Severity, msg.URL = title, body, severity, url
+				result, err := h.integrationService.SendNotification(ctx, msg)
 				if err != nil {
 					return nil, fmt.Errorf("failed to send notification: %w", err)
 				}

@@ -230,6 +230,7 @@ func registerAssetGroupRoutes(
 	router.Group("/api/v1/asset-groups", func(r Router) {
 		// Stats endpoint (must be before /{id} to avoid matching)
 		r.GET("/stats", h.GetStats, middleware.Require(permission.AssetGroupsRead))
+		r.GET("/never-scanned", h.GetNeverScanned, middleware.Require(permission.AssetGroupsRead))
 
 		// List and create
 		r.GET("/", h.List, middleware.Require(permission.AssetGroupsRead))
@@ -374,6 +375,8 @@ func registerScopeRoutes(
 	router.Group("/api/v1/scope/exclusions", func(r Router) {
 		// Read operations
 		r.GET("/", h.ListExclusions, middleware.Require(permission.ScopeRead))
+		// How many of the caller's visible assets each exclusion takes out.
+		r.GET("/assets", h.CountExclusionAssets, middleware.Require(permission.ScopeRead))
 		r.GET("/{id}", h.GetExclusion, middleware.Require(permission.ScopeRead))
 
 		// Write operations

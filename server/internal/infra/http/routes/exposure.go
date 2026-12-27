@@ -1,9 +1,11 @@
 package routes
 
 import (
+	"net/http"
 	"slices"
 	"time"
 
+	exposuresvc "github.com/openctemio/openctem/server/internal/app/exposure"
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/internal/infra/http/handler"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
@@ -12,6 +14,18 @@ import (
 
 // commentReactionsPerMinute caps reaction add/remove requests per user.
 const commentReactionsPerMinute = 60
+
+// leakedAccountRights tells the exposure register what the caller may do with
+// leaked accounts. It runs after the caller's permissions are known.
+func leakedAccountRights(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx := r.Context()
+		next.ServeHTTP(w, r.WithContext(exposuresvc.WithLeakedAccounts(ctx, exposuresvc.LeakedAccounts{
+			Read:  middleware.HasPermission(ctx, permission.CredentialsRead.String()),
+			Write: middleware.HasPermission(ctx, permission.CredentialsWrite.String()),
+		})))
+	})
+}
 
 // registerExposureRoutes registers exposure event management endpoints.
 // Exposures are tenant-scoped attack surface changes.
@@ -24,7 +38,7 @@ func registerExposureRoutes(
 ) {
 	// Build tenant middleware chain from JWT token.
 	// Append the module gate after tenant extraction so it can read the tenant.
-	tenantMiddlewares := append(buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware), moduleGate)
+	tenantMiddlewares := append(buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware), moduleGate, leakedAccountRights)
 
 	// Exposure routes - tenant from JWT token
 	router.Group("/api/v1/exposures", func(r Router) {
@@ -76,7 +90,7 @@ func registerExposureRoutes(
 // data scope. Writes stay the typed /exposures commands.
 func registerExposureItemRoutes(router Router, h *handler.ExposureHandler, authMiddleware Middleware, userSyncMiddleware Middleware, moduleGate Middleware) {
 	// The module gate runs after tenant extraction so it can read the tenant.
-	tenantMiddlewares := append(buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware), moduleGate)
+	tenantMiddlewares := append(buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware), moduleGate, leakedAccountRights)
 	router.Group("/api/v1/attack-surface/exposures", func(r Router) {
 		r.GET("/", h.ListItems, middleware.RequireAll(permission.FindingsRead, permission.ExposuresRead))
 		r.GET("/stats", h.ItemStats, middleware.RequireAll(permission.FindingsRead, permission.ExposuresRead))

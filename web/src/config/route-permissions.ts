@@ -74,10 +74,6 @@ export const routePermissions: Record<string, RoutePermissionConfig> = {
     permission: Permission.AssetsRead,
     module: Module.AttackSurface,
   },
-  '/exposure-chains': {
-    permission: Permission.AttackPathsRead,
-    module: Module.AttackSurface,
-  },
   '/attack-paths': {
     permission: Permission.AttackPathsRead,
     module: Module.AttackSurface,
@@ -704,6 +700,11 @@ export const routePermissions: Record<string, RoutePermissionConfig> = {
   // alone (members, viewers) reached the page and got a 403.
   '/settings/ai': {
     permission: Permission.TeamUpdate,
+    module: Module.AITriage,
+  },
+  // Reading is open to whoever may read knowledge; writing is checked per action.
+  '/settings/ai/knowledge': {
+    permission: Permission.AIKnowledgeRead,
     module: Module.AITriage,
   },
   // MCP access is issued as API keys (oct_ keys).

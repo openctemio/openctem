@@ -22,6 +22,7 @@ export const TYPE_SCALE = [
   'code',
   'dense',
   'body',
+  'read',
   'card-title',
   'section',
   'dialog',

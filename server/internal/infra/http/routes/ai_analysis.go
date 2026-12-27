@@ -99,5 +99,20 @@ func registerAIKnowledgeRoutes(router Router, h *handler.AIKnowledgeHandler, aut
 		r.POST("/sources/{id}/documents", h.AddDocument, manage)
 		r.DELETE("/documents/{id}", h.DeleteDocument, manage)
 		r.POST("/preview", h.Preview, manage)
+
+		// The workspace: one document at a time, with its draft.
+		r.GET("/sources/{id}/readers", h.ListReaders, read)
+		r.GET("/files", h.ListFiles, read)
+		r.POST("/files", h.CreateFile, manage)
+		r.GET("/files/{id}", h.GetFile, read)
+		r.PATCH("/files/{id}", h.UpdateFile, manage)
+		r.DELETE("/files/{id}", h.DeleteFile, manage)
+		r.GET("/files/{id}/versions/{version_id}", h.GetFileVersion, read)
+		r.PUT("/files/{id}/draft", h.SaveDraft, manage)
+		r.DELETE("/files/{id}/draft", h.DiscardDraft, manage)
+		r.POST("/files/{id}/draft", h.RestoreFile, manage)
+		r.POST("/files/{id}/versions", h.SendFile, manage)
+		r.POST("/files/{id}/approve", h.ApproveFile, manage, requireStepUpSensitive())
+		r.POST("/files/{id}/reject", h.RejectFile, manage)
 	}, gated...)
 }

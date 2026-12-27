@@ -230,8 +230,9 @@ func (s *AITriageService) waitingRun(ctx context.Context, tenantID, person, find
 }
 
 // askAutomatic queues a finding nobody asked about. covered = false: the
-// organization's policy keeps it from the model, now.
-func (s *AITriageService) askAutomatic(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, delay time.Duration) (run shared.ID, covered bool, err error) {
+// organization's policy keeps it from the model, now. responsible, cause:
+// Queue.AskAutomatic.
+func (s *AITriageService) askAutomatic(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, delay time.Duration, responsible shared.ID, cause string) (run shared.ID, covered bool, err error) {
 	if s.queue == nil {
 		return shared.ID{}, false, errNoQueue
 	}
@@ -245,7 +246,7 @@ func (s *AITriageService) askAutomatic(ctx context.Context, tenantID shared.ID, 
 	if err != nil {
 		return shared.ID{}, false, err
 	}
-	run, err = s.queue.AskAutomatic(ctx, tenantID, f.ID(), connection, delay)
+	run, err = s.queue.AskAutomatic(ctx, tenantID, f.ID(), connection, delay, responsible, cause)
 	if err == nil && !run.IsZero() {
 		s.wake()
 	}
@@ -282,14 +283,17 @@ func (s *AITriageService) fillOne(ctx context.Context, m aitriagedom.MarkedFindi
 		return err
 	}
 	covered := !f.Status().IsClosed()
-	if covered {
+	if covered && m.Responsible.IsZero() { // an automation asked for the other ones
 		if covered, err = s.ShouldAutoTriage(ctx, m.Tenant, f.Severity().String()); err != nil {
 			return err
 		}
 	}
 	if covered {
-		if _, covered, err = s.askAutomatic(ctx, m.Tenant, f, 0); err != nil {
-			return err
+		if _, covered, err = s.askAutomatic(ctx, m.Tenant, f, 0, m.Responsible, m.Cause); err != nil {
+			if !errors.Is(err, aitriagedom.ErrAutomationLimit) {
+				return err
+			}
+			covered = false // asked often enough since it was marked
 		}
 	}
 	if !covered {

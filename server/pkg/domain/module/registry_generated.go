@@ -81,7 +81,7 @@ var Registry = []Definition{
 		Core:       true,
 		UserFacing: true,
 		Permission: "findings:read",
-		MCP:        []string{"list_findings", "get_finding", "finding_stats", "list_active_cves", "explain_finding_priority", "list_finding_transitions", "list_remediation_groups"},
+		MCP:        []string{"list_findings", "get_finding", "finding_stats", "list_active_cves", "explain_finding_priority", "list_finding_transitions", "list_remediation_groups", "my_work"},
 		Jobs:       []string{"ApprovalExpirationController", "AIWorkerRunSweepController", "SourceRetirementController", "ApprovalMaterialChangeController", "VEXRequestNoticeController", "ApprovalDigestController", "WorkEmailController", "FindingPriorityController", "FindingPriorityReconcileController", "PriorityAuditRetentionController", "EvidenceRetentionController", "AttachmentRetentionController", "AttachmentScanController", "ReportFileMigrationController", "ScannerOutputRetentionController", "RiskSnapshotController", "IngestWorkerController", "IngestReceiptRetentionController", "IngestQueueRetentionController", "JobRecoveryController", "RetestScheduler", "ThreatIntelRefreshController", "KEVRefreshController", "VulnMatchController", "VulnFeedImportController", "FeedRelayController", "VEXStatementExpiryController"},
 	},
 	{
@@ -348,7 +348,7 @@ var Registry = []Definition{
 			{ModuleID: ModuleFindings, Type: DependencyHard, Reason: "pentest campaigns produce findings"},
 		},
 		Routes: []string{"/api/v1/pentest"},
-		MCP:    []string{"list_campaigns", "my_work", "get_campaign", "list_campaign_findings", "get_pentest_finding", "list_retests", "list_finding_templates", "campaign_report_stats", "exec_summary", "finding_writeup", "remediation_guidance", "attack_narrative"},
+		MCP:    []string{"list_campaigns", "get_campaign", "list_campaign_findings", "get_pentest_finding", "list_retests", "list_finding_templates", "campaign_report_stats", "exec_summary", "finding_writeup", "remediation_guidance", "attack_narrative"},
 	},
 	{
 		ID: ModuleAttackSimulation, Slug: "attack-simulation", Name: "Attack Simulation",
@@ -461,7 +461,7 @@ var Registry = []Definition{
 		Category:    "settings", DisplayOrder: 61, Release: ReleaseStatusReleased,
 		Core:       true,
 		Permission: "sensors:read",
-		Jobs:       []string{"SensorHealthController", "SensorLegacyKeysController", "SensorEventRetentionController", "HeartbeatHistoryRetentionController"},
+		Jobs:       []string{"SensorHealthController", "SensorLegacyKeysController", "SensorEventRetentionController", "HeartbeatHistoryRetentionController", "ProxyPoolReachNoticeController"},
 	},
 	{
 		ID: ModuleTeam, Slug: "team", Name: "Team",
@@ -499,6 +499,7 @@ var Registry = []Definition{
 		Core:       true,
 		UserFacing: true,
 		Permission: "settings:read",
+		MCP:        []string{"get_guide", "about_connection", "openctem-check-cve", "openctem-my-work-today"},
 		Jobs:       []string{"AIUseCaseDowngradeController", "AssistantRetentionController", "AutomationRunReaper", "AutomationRunRetention"},
 	},
 	{

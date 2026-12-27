@@ -346,6 +346,8 @@ API keys are refused on both prefixes; the tenant is the session's. Design: `mcp
 | `POST /api/v1/oauth/requests/{id}/allow-publisher` | owner or administrator (`RequireAdmin`) **and** `settings:write` + a recent sign-in; adds the publisher host of that consent request to the caller's organization policy; audited |
 | `GET /api/v1/organization/security-overview` | owner or admin with `settings:read`; the organization comes from the credential; counts and statuses only, no personal data ([security-overview.md](security-overview.md)) |
 | `GET /api/v1/audit-logs/export` | `audit:read` and the list's full-data rule; filters as the list; at most 50,000 rows, one export at a time per person, heavy-read cap; audited `audit_log.exported` |
+| `GET /api/v1/mcp-access/status` | any member; whether AI applications can connect to the organization, on or off, nothing else of the policy |
+| `GET /api/v1/mcp-access/skills` | any member; the skills for AI applications built into the server, the same for every organization |
 | `GET`/`PUT /api/v1/mcp-access/settings` | `settings:read` / owner or administrator **and** `settings:write` + a recent sign-in; audited |
 | `GET /api/v1/mcp-access/requests` | `settings:read` (the organization's waiting requests; requester name, no e-mail or IP) |
 | `POST /api/v1/mcp-access/requests/{id}/approve` | owner or administrator **and** `settings:write` + a recent sign-in (loosens the policy); another organization's request is 404; audited |
@@ -567,9 +569,10 @@ In Strict:
   switch for callers without the approve permission.
 - Known gap: rows from before `created_by` was recorded have no requester, so
   the not-the-requester check cannot apply to them.
-- Leaving Strict activates nothing: exclusions still `pending` stay pending
-  (they apply nowhere) and are approved or rejected on the Approvals tab, or
-  their requester deletes them and adds them again.
+- After an organization leaves Strict, its `pending` exclusions take effect
+  within the hour when their requester sees all they match. One that would
+  close critical, P0 or known exploited findings stays pending (it applies
+  nowhere) until a person confirms it.
 - Every change to a scope target or exclusion (create, update, delete, bulk
   delete, activate, deactivate, approve, reject) is one audit entry
   (`scope_target.*`, `scope_exclusion.*`) with the caller and the state before
@@ -835,13 +838,15 @@ the billing page in the UI.
 | `GET /api/v1/credentials` · `/{id}` · `/{id}/related` · `/identities` · `/identities/{identity}/exposures` · `/stats` | `findings:credentials:read` |
 | `POST /api/v1/credentials/import` · `/import/csv` · `/{id}/resolve` · `/reactivate` | `findings:credentials:write` |
 | `POST /api/v1/credentials/{id}/accept` · `/{id}/false-positive` · `/{id}/disposition/reject` | `findings:credentials:write` **and** `findings:approve` (same dispositions and the same four-eyes rule as the exposure routes) |
-| `POST /api/v1/credentials/{id}/reveal` | `findings:credentials:reveal` + **step-up**; audited |
+| `POST /api/v1/credentials/{id}/reveal` | `findings:credentials:reveal` + **step-up**; audited; 20 per person in 10 minutes |
 
 > **The leaked secret is reveal-only.** Read endpoints (here and under
 > `/api/v1/exposures`) return `secret_masked` and `secret_fingerprint` (a
 > keyed HMAC), never the plaintext. `findings:credentials:reveal` is held by
-> owner and admin only (migration `000232`); viewer and member read the
-> masked value. Every reveal writes `credential.revealed` to the audit log
+> owner and admin by default (migration `000232`) and can be given to custom
+> roles. Member and Viewer hold none of the three. The exposure register leaves
+> leaked accounts out without `findings:credentials:read` and does not change
+> them without `findings:credentials:write`. Every reveal writes `credential.revealed` to the audit log
 > before the secret is returned, and the call answers 503 if the audit event
 > cannot be written. At rest the secret is AES-256-GCM encrypted with
 > `APP_ENCRYPTION_KEY` (`details.secret_value_enc`); the server seals legacy

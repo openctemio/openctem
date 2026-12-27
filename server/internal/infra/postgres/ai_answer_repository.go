@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/lib/pq"
+
 	"github.com/openctemio/openctem/server/pkg/domain/aitriage"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -77,19 +79,29 @@ var aiAnswerState = `CASE
 const aiAnswerGroup = `CASE WHEN s.state IN ('differs_scanner', 'differs_person') THEN 'needs_look'
 	WHEN s.state IN ('waiting', 'on_hold', 'working') THEN 'working' ELSE 'finished' END`
 
-// aiGiver finds the first person who asked for run `run`, as (user_id, name).
+// aiGiver finds the person run `run` is done for, as (id, name): whom the run kept
+// when it was asked, else the first person who asked. A run that waits has not been
+// asked yet, or not again.
 func aiGiver(run string) string {
 	return `LEFT JOIN LATERAL (
-		SELECT w.user_id::text AS id, COALESCE(gu.name, '') AS name FROM ai_triage_waiters w LEFT JOIN users gu ON gu.id = w.user_id
-		WHERE w.run_id = ` + run + ` AND w.tenant_id = $1 AND w.lane <> ` + aiQueueOfChecks + ` ORDER BY w.asked_at, w.user_id LIMIT 1) giver ON true`
+		SELECT g.id, g.name FROM (
+			SELECT 0 AS turn, k.giver_id::text AS id, k.giver_name AS name FROM ai_triage_results k
+			WHERE k.id = ` + run + ` AND k.tenant_id = $1 AND k.giver_name IS NOT NULL AND k.status <> 'pending'
+			UNION ALL
+			(SELECT 1, w.user_id::text, COALESCE(gu.name, '') FROM ai_triage_waiters w LEFT JOIN users gu ON gu.id = w.user_id
+			 WHERE w.run_id = ` + run + ` AND w.tenant_id = $1 AND w.lane <> ` + aiQueueOfChecks + ` ORDER BY w.asked_at, w.user_id LIMIT 1)
+		) g ORDER BY g.turn LIMIT 1) giver ON true`
 }
 
 func giverOf(id, name sql.NullString) *aitriage.Giver {
-	p := parseNullID(id)
-	if p == nil {
+	if !name.Valid {
 		return nil
 	}
-	return &aitriage.Giver{Person: *p, Name: name.String}
+	g := &aitriage.Giver{Name: name.String}
+	if p := parseNullID(id); p != nil { // else the account is gone
+		g.Person = *p
+	}
+	return g
 }
 
 const aiLookName = `COALESCE((SELECT u.name FROM users u WHERE u.id = l.person_id), '')`
@@ -253,6 +265,75 @@ func (r *AIAnswers) KeepLook(ctx context.Context, tenant, finding, run, person s
 		return nil, false, fmt.Errorf("AI answer look: %w", err)
 	}
 	return lookOf(who, name, at), n > 0, nil
+}
+
+// KeepSent implements aitriage.Answers.
+func (r *AIAnswers) KeepSent(ctx context.Context, tenant, run shared.ID, with aitriage.Settings) error {
+	settings, err := aitriage.SettingsNote(with)
+	if err != nil {
+		return fmt.Errorf("AI answer settings: %w", err)
+	}
+	claim, _ := aitriage.ClaimOf(ctx)
+	// SECURITY: the lock on the account makes an erasure and this wait for each
+	// other, so the old name cannot be written after it was erased.
+	res, err := r.db.ExecContext(ctx, `
+		WITH giver AS (
+			SELECT u.id, u.name FROM ai_triage_waiters w JOIN users u ON u.id = w.user_id
+			WHERE w.run_id = $2 AND w.tenant_id = $1 AND w.lane <> `+aiQueueOfChecks+`
+			ORDER BY w.asked_at, w.user_id LIMIT 1 FOR KEY SHARE OF u)
+		UPDATE ai_triage_results SET giver_id = (SELECT id FROM giver), giver_name = (SELECT COALESCE(name, '') FROM giver),
+			metadata = COALESCE(metadata, '{}'::jsonb) || $3::jsonb
+		WHERE tenant_id = $1 AND id = $2 AND ($4 = 0 OR (claims = $4 AND status = 'processing'))`,
+		tenant.String(), run.String(), settings, claim.Claim)
+	if err != nil {
+		return fmt.Errorf("AI answer settings: %w", err)
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return errors.Join(shared.ErrNotFound, err)
+	}
+	return nil
+}
+
+// Givers implements aitriage.Answers.
+func (r *AIAnswers) Givers(ctx context.Context, tenant shared.ID, runs []shared.ID) (map[shared.ID]aitriage.Giver, error) {
+	ids := make([]string, len(runs))
+	for i, id := range runs {
+		ids[i] = id.String()
+	}
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT r.id::text, giver.id, giver.name FROM ai_triage_results r `+aiGiver("r.id")+`
+		WHERE r.tenant_id = $1 AND r.id = ANY($2::uuid[])`, tenant.String(), pq.Array(ids))
+	if err != nil {
+		return nil, fmt.Errorf("AI givers: %w", err)
+	}
+	defer rows.Close()
+	out := map[shared.ID]aitriage.Giver{}
+	for rows.Next() {
+		var (
+			run          string
+			person, name sql.NullString
+		)
+		if err := rows.Scan(&run, &person, &name); err != nil {
+			return nil, fmt.Errorf("AI givers: %w", err)
+		}
+		id, err := shared.IDFromString(run)
+		if err != nil {
+			return nil, err
+		}
+		if g := giverOf(person, name); g != nil {
+			out[id] = *g
+		}
+	}
+	return out, rows.Err()
+}
+
+// forgetAIGiver puts the label of an erased person on the answers that were given
+// for them, in every organization.
+func forgetAIGiver(ctx context.Context, tx *sql.Tx, person shared.ID, label string) error {
+	if _, err := tx.ExecContext(ctx, `UPDATE ai_triage_results SET giver_name = $2 WHERE giver_id = $1`, person.String(), label); err != nil {
+		return fmt.Errorf("forget the person of AI answers: %w", err)
+	}
+	return nil
 }
 
 // PaidRepeats implements aitriage.Answers. A failed run counts when it used
