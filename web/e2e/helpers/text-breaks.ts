@@ -739,7 +739,9 @@ export async function findBreaks(
         // A list title row (300 px and wider) with a line whose start is empty
         // (more than a quarter of the width and 80 px): controls pushed to the
         // end of a line of their own. A line always starts with its content.
-        for (const row of Array.from(root.querySelectorAll('[data-slot="list-title-row"]'))) {
+        for (const row of Array.from(
+          root.querySelectorAll('[data-slot="list-title-row"], [data-slot="page-lead"]')
+        )) {
           if (!shown(row) || hiddenByAncestor(row)) continue
           const r = row.getBoundingClientRect()
           if (r.width < 300) continue
@@ -761,7 +763,13 @@ export async function findBreaks(
           // A phone title row whose one control is an icon (Refresh) standing
           // alone at its end: it belongs in the toolbar's end (a list's "..." menu included).
           if (innerWidth < 768) {
-            const ctrls = Array.from(row.querySelectorAll('button,a[href],[role=button]')).filter(
+            // A lead row's info button stands beside the name, not at the end.
+            const end = row.matches('[data-slot="page-lead"]')
+              ? row.querySelector('[data-slot="page-lead-end"]')
+              : row
+            const ctrls = Array.from(
+              end?.querySelectorAll('button,a[href],[role=button]') ?? []
+            ).filter(
               (c) =>
                 shown(c) &&
                 !hiddenByAncestor(c) &&

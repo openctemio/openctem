@@ -78,4 +78,28 @@ describe('corner clearance', () => {
     expect(css('--corner-space')).toBe('')
     expect(css('--toast-corner-inset')).toBe('')
   })
+
+  it('keeps room for the wider of two, and for the one that stays', () => {
+    const Room = ({ width }: { width: number }) => {
+      useCornerRoom(width)
+      return null
+    }
+    const css = (name: string) => document.documentElement.style.getPropertyValue(name)
+    // The window arrives before its button has made way, and leaves after it is back.
+    const both = render(
+      <>
+        <Room width={400} />
+        <Room width={48} />
+      </>
+    )
+    expect(css('--toast-corner-inset')).toBe('408px')
+    both.rerender(
+      <>
+        {null}
+        <Room width={48} />
+      </>
+    )
+    expect(css('--toast-corner-inset')).toBe('56px')
+    expect(css('--corner-space')).toBe('64px')
+  })
 })

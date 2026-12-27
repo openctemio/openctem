@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { CORNER_BUTTON, useCornerLift, useCornerRoom } from '@/components/ui/corner-clearance'
 import { Button } from '@/components/ui/button'
@@ -11,11 +11,12 @@ import { useAssistant } from './assistant-provider'
 
 /**
  * The round button in the lower right corner that opens the assistant. The
- * window takes its place; on a phone it stays under the sheet.
+ * window takes its place, and the button fades; on a phone it stays under the
+ * sheet.
  */
 export function AskButton({ hidden }: { hidden: boolean }) {
   const { t } = useTranslation()
-  const { open, setOpen, news } = useAssistant()
+  const { open, news } = useAssistant()
   const button = useRef<HTMLButtonElement>(null)
   const wasOpen = useRef(open)
 
@@ -23,7 +24,8 @@ export function AskButton({ hidden }: { hidden: boolean }) {
   useEffect(() => {
     if (wasOpen.current && !open) {
       const at = document.activeElement
-      if (!at || at === document.body) button.current?.focus({ preventScroll: true })
+      const left = !at || at === document.body || at.closest('[data-slot="assistant-window"]')
+      if (left) button.current?.focus({ preventScroll: true })
     }
     wasOpen.current = open
   }, [open])
@@ -40,39 +42,73 @@ export function AskButton({ hidden }: { hidden: boolean }) {
       <span role="status" className="sr-only">
         {news ? label : ''}
       </span>
-      {!hidden && (
-        <Corner button={button} label={label} news={!!news} onOpen={() => setOpen(true)} />
-      )}
+      <Corner button={button} hidden={hidden} label={label} news={!!news} />
     </>
   )
 }
 
+/**
+ * Whether the button's label shows. When the window closes, the focus comes back
+ * to the button and the pointer may still rest on it; nobody asked for the label
+ * then. It waits until the pointer has been elsewhere or the focus has left.
+ */
+function useLabel(open: boolean, button: React.RefObject<HTMLButtonElement | null>) {
+  const [shown, setShown] = useState(false)
+  const quiet = useRef(false)
+  if (open && shown) setShown(false)
+  useEffect(() => {
+    if (open) {
+      quiet.current = true
+      return
+    }
+    const elsewhere = (e: PointerEvent) => {
+      if (!button.current?.contains(e.target as Node)) quiet.current = false
+    }
+    document.addEventListener('pointermove', elsewhere)
+    return () => document.removeEventListener('pointermove', elsewhere)
+  }, [open, button])
+  return {
+    shown,
+    onOpenChange: (next: boolean) => setShown(next && !quiet.current),
+    onBlur: () => {
+      if (!open) quiet.current = false
+    },
+  }
+}
+
 function Corner({
   button,
+  hidden,
   label,
   news,
-  onOpen,
 }: {
   button: React.RefObject<HTMLButtonElement | null>
+  hidden: boolean
   label: string
   news: boolean
-  onOpen: () => void
 }) {
   const lift = useCornerLift(CORNER_BUTTON)
   useCornerRoom(CORNER_BUTTON)
+  const { open, setOpen } = useAssistant()
+  const tip = useLabel(open, button)
   return (
-    <Tooltip>
+    <Tooltip open={tip.shown} onOpenChange={tip.onOpenChange}>
       <TooltipTrigger asChild>
         <Button
           ref={button}
           size="icon-corner"
           className="fixed right-4 z-40 shadow-overlay print:hidden"
-          style={{ bottom: `calc(max(1rem, env(safe-area-inset-bottom)) + ${lift}px)` }}
+          style={{
+            bottom: `calc(max(1rem, env(safe-area-inset-bottom)) + ${lift}px)`,
+            visibility: hidden ? 'hidden' : undefined,
+          }}
           aria-label={label}
           aria-haspopup="dialog"
           aria-keyshortcuts="Meta+J Control+J"
           data-slot="ask-button"
-          onClick={onOpen}
+          data-covered={hidden || undefined}
+          onBlur={tip.onBlur}
+          onClick={() => setOpen(true)}
         >
           <AskMark className="size-7" />
           {news && (
@@ -84,7 +120,8 @@ function Corner({
           )}
         </Button>
       </TooltipTrigger>
-      <TooltipContent side="left">{label}</TooltipContent>
+      {/* Off the page at once with the window: it would fade out over it. */}
+      {!open && <TooltipContent side="left">{label}</TooltipContent>}
     </Tooltip>
   )
 }
