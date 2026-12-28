@@ -37,57 +37,42 @@ func (r *FindingRepository) FindingVerifiersAmong(ctx context.Context, tenantID 
 
 // peopleFactsSQL answers vulnerability.FindingPeople. Pentest findings name
 // nobody here: their team is the campaign's.
-func peopleFactsSQL(tenant, ids string) []string {
-	return []string{reviewerFactSQL(tenant, ids), reviewerAIFactSQL(tenant, ids), lastTriageFactSQL(tenant, ids)}
+func peopleFactsSQL(tenant string) []string {
+	return []string{reviewerFactSQL, reviewerAIFactSQL, lastTriageFactSQL(tenant)}
 }
 
-func reviewerFactSQL(tenant, ids string) string {
-	return `SELECT f.id, json_build_object('Reviewer', json_build_object('UserID', f.reviewer_id, 'Name', ru.name, 'AvatarURL', COALESCE(ru.avatar_url, ''),
-			'Since', f.reviewer_at, 'SetBy', CASE WHEN f.reviewer_by IS NOT NULL THEN json_build_object('UserID', f.reviewer_by, 'Name', COALESCE(bu.name, '')) END,
-			'Able', EXISTS (SELECT 1 FROM tenant_members m
-				JOIN users u ON u.id = m.user_id
-				LEFT JOIN v_user_effective_role ver ON ver.user_id = m.user_id AND ver.tenant_id = m.tenant_id
-				WHERE m.tenant_id = f.tenant_id AND m.user_id = f.reviewer_id AND ` + vulnerability.FindingVerifierSQL + `)))
-		FROM findings f
-		JOIN users ru ON ru.id = f.reviewer_id
-		LEFT JOIN users bu ON bu.id = f.reviewer_by
-		WHERE f.tenant_id = ` + tenant + ` AND f.id = ANY(` + ids + `) AND f.source <> 'pentest'`
-}
+const reviewerFactSQL = `SELECT f.id, json_build_object('Reviewer', json_build_object('UserID', f.reviewer_id, 'Since', f.reviewer_at,
+			'SetBy', CASE WHEN f.reviewer_by IS NOT NULL THEN json_build_object('UserID', f.reviewer_by) END)), ARRAY[f.reviewer_id, f.reviewer_by]
+		FROM page f WHERE f.reviewer_id IS NOT NULL AND f.source <> 'pentest'`
 
-// reviewerAIFactSQL names the first person who asked about the finding and
-// still waits: whoever asks later joins that question.
-func reviewerAIFactSQL(tenant, ids string) string {
-	running := `t.tenant_id = ` + tenant + ` AND t.finding_id = ANY(` + ids + `) AND t.status IN ('pending', 'processing') AND t.automation_cause IS NULL`
-	return `SELECT DISTINCT ON (q.finding_id) q.finding_id, json_build_object('ReviewerAI', json_build_object('UserID', u.id, 'Name', u.name))
-		FROM (SELECT t.finding_id, t.requested_by AS user_id, t.requested_at AS asked_at FROM ai_triage_results t WHERE ` + running + `
-			UNION ALL
-			SELECT t.finding_id, w.user_id, w.asked_at FROM ai_triage_results t
-				JOIN ai_triage_waiters w ON w.tenant_id = t.tenant_id AND w.run_id = t.id WHERE ` + running + `) q
-		JOIN users u ON u.id = q.user_id AND u.kind = 'person'
-		JOIN findings f ON f.tenant_id = ` + tenant + ` AND f.id = q.finding_id AND f.source <> 'pentest'
-		ORDER BY q.finding_id, q.asked_at, u.id`
-}
+// reviewerAIFactSQL names those who asked about the finding and still wait,
+// the first one first: whoever asks later joins that question.
+const reviewerAIFactSQL = `SELECT f.id, json_build_object('AskedAI', json_agg(q.user_id ORDER BY q.asked_at, q.user_id)), array_agg(q.user_id)
+		FROM page f
+		JOIN ai_triage_results t ON t.tenant_id = f.tenant_id AND t.finding_id = f.id AND t.status IN ('pending', 'processing') AND t.automation_cause IS NULL
+		CROSS JOIN LATERAL (SELECT t.requested_by AS user_id, t.requested_at AS asked_at
+			UNION ALL SELECT w.user_id, w.asked_at FROM ai_triage_waiters w WHERE w.tenant_id = t.tenant_id AND w.run_id = t.id) q
+		WHERE f.source <> 'pentest' AND q.user_id IS NOT NULL GROUP BY f.id`
 
 // lastTriageFactSQL answers who made the last triage decision and the AI that
 // made it for them; no client of a campaign reads these findings, so the label
 // needs no rule of its own. A finding that is new (again) has none: the
 // timeline keeps the old one. triagedBySQL is the same rule for the filter.
-func lastTriageFactSQL(tenant, ids string) string {
-	return `SELECT t.finding_id, json_build_object('Triage', json_build_object('By', json_build_object('UserID', t.actor_id, 'Name', COALESCE(tu.name, '')),
-			'At', t.created_at, 'Decision', t.decision, 'Via', ` + labelJSONSQL + `))
-		FROM (SELECT DISTINCT ON (d.finding_id) d.* FROM (SELECT a.finding_id, a.id, a.actor_id, a.created_at, a.via_id, ` + vulnerability.TriageDecisionSQL("a") + ` AS decision
-				FROM finding_activities a WHERE a.tenant_id = ` + tenant + ` AND a.finding_id = ANY(` + ids + `)) d
-			WHERE d.decision IS NOT NULL ORDER BY d.finding_id, d.created_at DESC, d.id DESC) t
-		JOIN findings f ON f.tenant_id = ` + tenant + ` AND f.id = t.finding_id AND f.source <> 'pentest' AND f.status <> 'new'
-		LEFT JOIN users tu ON tu.id = t.actor_id
+func lastTriageFactSQL(tenant string) string {
+	return `SELECT f.id, json_build_object('Triage', json_build_object('By', json_build_object('UserID', t.actor_id),
+			'At', t.created_at, 'Decision', t.decision, 'Via', ` + labelJSONSQL + `)), ARRAY[t.actor_id, l.person_id]
+		FROM page f
+		JOIN LATERAL (SELECT d.* FROM (SELECT a.id, a.actor_id, a.created_at, a.via_id, ` + vulnerability.TriageDecisionSQL("a") + ` AS decision
+				FROM finding_activities a WHERE a.tenant_id = ` + tenant + ` AND a.finding_id = f.id) d
+			WHERE d.decision IS NOT NULL ORDER BY d.created_at DESC, d.id DESC LIMIT 1) t ON TRUE
 		LEFT JOIN via_labels l ON l.tenant_id = ` + tenant + ` AND l.id = t.via_id
-		LEFT JOIN users u ON u.id = l.person_id`
+		WHERE f.source <> 'pentest' AND f.status <> 'new'`
 }
 
 // FindingPeople reads whom each of ids names (peopleFactsSQL), in one
 // statement.
 func (r *FindingRepository) FindingPeople(ctx context.Context, tenantID shared.ID, ids []shared.ID) (map[shared.ID]vulnerability.FindingPeople, error) {
-	facts, err := r.readPageFacts(ctx, peopleFactsSQL("$1::uuid", "$2::uuid[]"), tenantID.String(), idArray(ids))
+	facts, err := r.readPageFacts(ctx, namedPageSQL("$1::uuid", "$2::uuid[]", peopleFactsSQL("$1::uuid")), tenantID.String(), idArray(ids))
 	if err != nil {
 		return nil, err
 	}
