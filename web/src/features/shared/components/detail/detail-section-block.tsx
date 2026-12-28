@@ -18,7 +18,7 @@
  * `KeyValueList`) draw as these blocks and as `PropertyRow`s
  * (`detail-surface.tsx`), so a section shared with a drawer needs no page copy.
  *
- * `DetailFold` is the "Show output" / "How this was scored" line: a native
+ * `DetailFold` is the "How this was scored" line: a native
  * `details`, closed until asked for, with a muted note beside its name.
  */
 
@@ -36,7 +36,9 @@ export function DetailSectionList({ className, ...props }: React.ComponentProps<
         data-slot="detail-section-list"
         className={cn(
           'flex min-w-0 flex-col',
-          '[&>*]:border-t [&>*]:border-border-subtle [&>*]:py-6',
+          // 16 above and below the rule: a title row is a control tall, so its
+          // text already stands clear of the rule.
+          '[&>*]:border-t [&>*]:border-border-subtle [&>*]:py-4',
           '[&>*:first-child]:border-t-0 [&>*:first-child]:pt-0 [&>*:last-child]:pb-0',
           className
         )}

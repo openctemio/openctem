@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import MCPSettingsPage from '../page'
 
@@ -7,8 +7,9 @@ const mockCreate = vi.fn()
 let perms = new Set<string>()
 let role = 'member'
 let mcpEnabled = true
-const setTabParam = (tab: string | null) =>
-  window.history.replaceState(null, '', tab ? `/settings/mcp?tab=${tab}` : '/settings/mcp')
+const setParams = (search: string) =>
+  window.history.replaceState(null, '', `/settings/mcp${search}`)
+const setTabParam = (tab: string | null) => setParams(tab ? `?tab=${tab}` : '')
 
 vi.mock('@/features/api-keys/api/use-api-keys', () => ({
   useCreateApiKey: () => ({ trigger: mockCreate, isMutating: false }),
@@ -19,7 +20,6 @@ vi.mock('@/features/api-keys/api/use-api-keys', () => ({
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/lib/clipboard', () => ({ copyToClipboard: vi.fn(async () => true) }))
 vi.mock('@/lib/permissions', () => ({
-  Can: ({ children }: { children: React.ReactNode }) => children,
   Permission: {
     ApiKeysWrite: 'integrations:api_keys:write',
     SettingsRead: 'settings:read',
@@ -58,6 +58,8 @@ vi.mock('@/features/mcp-oauth/api/connections', () => ({
     data: on ? { any_client: false, enabled: mcpEnabled } : undefined,
   }),
   useMcpStatus: (on: boolean) => ({ data: on ? { enabled: mcpEnabled } : undefined }),
+  useMyReach: () => ({ data: undefined }),
+  useOrgClients: () => ({ data: undefined, isLoading: false }),
   useOrgConnections: () => ({ data: undefined, isLoading: false }),
   fetchMyConnections: vi.fn(async () => ({ data: [] })),
   revokeOrgConnection: vi.fn(),
@@ -84,48 +86,48 @@ describe('Outside AI apps (MCP) settings page', () => {
       json: async () => ({ device_authorization_endpoint: '/device' }),
     }))
     vi.stubGlobal('fetch', fetchMock)
-    render(<MCPSettingsPage />)
+    setParams('?way=app')
+    const { unmount } = render(<MCPSettingsPage />)
+    await userEvent.click(screen.getByRole('button', { name: 'Check' }))
     await userEvent.click(screen.getByRole('button', { name: /test connection/i }))
     expect(
       await screen.findByText(/The MCP server is turned off for this organization/)
     ).toBeInTheDocument()
-    await userEvent.click(screen.getAllByRole('button', { name: /generate key/i })[0])
+    unmount()
+    setParams('?way=job')
+    render(<MCPSettingsPage />)
+    await userEvent.click(screen.getByRole('button', { name: 'Generate key' }))
     expect(screen.getByTestId('mcp-key-off')).toHaveTextContent(/refuses this key/)
     vi.unstubAllGlobals()
   })
 
-  it.each(['applications', 'connections', 'policy'])(
-    'opens the key dialog from the %s tab at once',
-    async (tab) => {
-      role = 'owner'
-      perms = new Set(['integrations:api_keys:write', 'settings:read'])
-      setTabParam(tab)
-      render(<MCPSettingsPage />)
-      await userEvent.click(screen.getByRole('button', { name: 'Generate key' }))
-      expect(await screen.findByRole('dialog', { name: 'Generate an MCP key' })).toBeInTheDocument()
-    }
-  )
+  it('makes a key only where a job is connected, not from the header', () => {
+    role = 'owner'
+    perms = new Set(['integrations:api_keys:write', 'settings:read'])
+    render(<MCPSettingsPage />)
+    expect(screen.queryByRole('button', { name: 'Generate key' })).toBeNull()
+  })
 
   it('says nothing of the kind while MCP is on', async () => {
     role = 'owner'
     perms = new Set(['integrations:api_keys:write', 'settings:read'])
+    setParams('?way=job')
     render(<MCPSettingsPage />)
-    await userEvent.click(screen.getAllByRole('button', { name: /generate key/i })[0])
+    await userEvent.click(screen.getByRole('button', { name: 'Generate key' }))
     expect(screen.queryByTestId('mcp-key-off')).not.toBeInTheDocument()
   })
 
   it('shows a member only how to connect, with a link to their connections', () => {
     render(<MCPSettingsPage />)
     expect(screen.getByText('Outside AI apps (MCP)')).toBeInTheDocument()
-    // No page tabs for a member, only the setup of an application.
+    // No page tabs for a member, only how to connect.
     expect(screen.queryByRole('tab', { name: 'Policy' })).toBeNull()
     expect(screen.queryByRole('tab', { name: 'Connect' })).toBeNull()
-    expect(screen.getByLabelText('Which application do you use?')).toBeInTheDocument()
+    expect(screen.getByRole('radiogroup', { name: 'Where does your AI run?' })).toBeInTheDocument()
     expect(screen.queryByText('status strip')).toBeNull()
     expect(
       screen.getByRole('link', { name: /See and disconnect your connected applications/ })
     ).toHaveAttribute('href', '/settings/me/connected-apps')
-    expect(screen.getByText(/oct_YOUR_KEY_HERE/)).toBeInTheDocument()
   })
 
   it('tells a member before the steps that connecting does not work now', () => {
@@ -134,7 +136,7 @@ describe('Outside AI apps (MCP) settings page', () => {
     const notice = screen.getByText('MCP is turned off for this organization')
     expect(screen.getByText(/Ask an owner of the organization/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Turn on in Policy' })).toBeNull()
-    const steps = screen.getByLabelText('Which application do you use?')
+    const steps = screen.getByRole('radiogroup', { name: 'Where does your AI run?' })
     expect(notice.compareDocumentPosition(steps)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   })
 
@@ -171,14 +173,16 @@ describe('Outside AI apps (MCP) settings page', () => {
     setTabParam('connections')
     render(<MCPSettingsPage />)
     expect(screen.queryByText('No connected applications')).toBeNull()
-    expect(screen.getByText(/oct_YOUR_KEY_HERE/)).toBeInTheDocument()
   })
 
   it('generates a key with exactly the MCP read scopes and reveals it once', async () => {
     mockCreate.mockResolvedValueOnce({ key: 'oct_secret_generated', key_prefix: 'oct_secr' })
+    setParams('?way=job')
     render(<MCPSettingsPage />)
-    await userEvent.click(screen.getAllByRole('button', { name: /generate key/i })[0])
-    await userEvent.click(screen.getByRole('button', { name: /^generate$/i }))
+    await userEvent.click(screen.getByRole('button', { name: 'Generate key' }))
+    await userEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Generate key' })
+    )
     expect(mockCreate).toHaveBeenCalledWith(
       expect.objectContaining({
         scopes: ['findings:read', 'assets:read', 'compliance:frameworks:read'],
@@ -186,6 +190,6 @@ describe('Outside AI apps (MCP) settings page', () => {
         expires_in_days: 90,
       })
     )
-    expect(await screen.findByDisplayValue('oct_secret_generated')).toBeInTheDocument()
+    expect(await screen.findByText('oct_secret_generated')).toBeInTheDocument()
   })
 })
