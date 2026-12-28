@@ -55,29 +55,56 @@ func (k *Checks) SetBudgets(b Budgets) { k.budget = b }
 // SetPlaces wires where the questions go now.
 func (k *Checks) SetPlaces(p Places) { k.places = p }
 
-// TimeLeft says how long the check still works, in seconds, and what that was
-// measured by; nil when it does not work now or nothing was measured.
-func (k *Checks) TimeLeft(ctx context.Context, tenant shared.ID, s *aicheckdom.Stored) (seconds *int64, basis string, err error) {
-	switch {
-	case s.Held != "":
-		return nil, "", nil
-	case s.State != aicheckdom.StateReady && s.State != aicheckdom.StateTrial && s.State != aicheckdom.StateReview && s.State != aicheckdom.StateRunning:
-		return nil, "", nil
+// Pace is how a check moves.
+type Pace struct {
+	// SecondsLeft is the working time left, Basis what it was measured by; nil when
+	// it does not work now or nothing was measured.
+	SecondsLeft *int64
+	Basis       string
+	// PerMinute is the speed of the last hour; 0: not measured, or not asking now.
+	PerMinute int
+	// LastAnswer is when it last got one, also while it stands still.
+	LastAnswer *time.Time
+	// HoursOpenAt is when it asks again while it waits for its hours; nil otherwise.
+	HoursOpenAt *time.Time
+}
+
+// Pace says how a check moves.
+func (k *Checks) Pace(ctx context.Context, tenant shared.ID, s *aicheckdom.Stored) (p Pace, err error) {
+	switch s.State {
+	case aicheckdom.StateReady, aicheckdom.StateTrial, aicheckdom.StateReview, aicheckdom.StateRunning:
+	default:
+		return p, nil
 	}
 	connection := s.Connection
 	if connection == "" && k.places != nil {
-		p, err := k.places.Place(ctx, tenant)
+		place, err := k.places.Place(ctx, tenant)
 		if err != nil {
-			return nil, "", err
+			return p, err
 		}
-		connection = p.Fingerprint
+		connection = place.Fingerprint
 	}
 	speed, err := k.reads.Speed(ctx, tenant, s.ID, connection)
 	if err != nil {
-		return nil, "", err
+		return p, err
 	}
-	seconds, basis = speed.TimeLeft()
-	return seconds, basis, nil
+	if !speed.LastAnswer.IsZero() {
+		p.LastAnswer = &speed.LastAnswer
+	}
+	if s.Held != "" {
+		return p, nil
+	}
+	p.SecondsLeft, p.Basis = speed.TimeLeft()
+	asks := s.State == aicheckdom.StateTrial || s.State == aicheckdom.StateRunning
+	switch now := time.Now(); {
+	case !asks:
+	case s.Hours.Open(now):
+		p.PerMinute = speed.PerMinute()
+	default:
+		next := s.Hours.Next(now)
+		p.HoursOpenAt = &next
+	}
+	return p, nil
 }
 
 // Cost says what the check will still take.
@@ -320,9 +347,28 @@ func (k *Checks) Enlarge(ctx context.Context, c Caller, check shared.ID, kind st
 	return nil
 }
 
-// AtIt says since when the AI is at a finding; nil when it is not.
-func (k *Checks) AtIt(ctx context.Context, c Caller, finding shared.ID) (*time.Time, error) {
-	return k.reads.AtIt(ctx, c.Tenant, finding, c.Scope)
+// AtIt says where the checks stand with a finding. SECURITY: it names the check
+// only to who may open it.
+func (k *Checks) AtIt(ctx context.Context, c Caller, finding shared.ID) (aicheckdom.At, error) {
+	at, err := k.reads.AtIt(ctx, c.Tenant, finding, c.Scope)
+	if err != nil || at.Check.IsZero() {
+		return at, err
+	}
+	switch _, err := readable(ctx, k.store, c, at.Check); {
+	case errors.Is(err, shared.ErrNotFound):
+		at.Check = shared.ID{}
+	case err != nil:
+		return aicheckdom.At{}, err
+	}
+	return at, nil
+}
+
+// AskedNow names findings of the caller that are at the model for this check.
+func (k *Checks) AskedNow(ctx context.Context, c Caller, check shared.ID) ([]aicheckdom.Asked, error) {
+	if _, err := readable(ctx, k.store, c, check); err != nil {
+		return nil, err
+	}
+	return k.reads.AskedNow(ctx, c.Tenant, check, c.Scope)
 }
 
 // Names says who a check belongs to and its place in line.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	aiagentworkapp "github.com/openctemio/openctem/server/internal/app/aiagentwork"
 	"github.com/openctemio/openctem/server/internal/app/apikey"
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/internal/config"
@@ -157,6 +158,30 @@ type redisReplayCache struct {
 
 func (c redisReplayCache) FirstUse(ctx context.Context, key string, ttl time.Duration) (bool, error) {
 	return c.client.SetNX(ctx, key, "1", ttl)
+}
+
+// newAIAgentWorkService builds the work people give to the AI agents they
+// connected (docs/specs/agent-work.md); nil without a data scope or the
+// organization's settings, and then no connection takes work.
+func newAIAgentWorkService(oauth *mcpoauthapp.Service, deps *HandlerDeps, log *logger.Logger) *aiagentworkapp.Service {
+	svc := deps.Services
+	if svc.DataScope == nil || svc.Tenant == nil || deps.DB == nil {
+		return nil
+	}
+	var notifier mcpoauthapp.InAppNotifier
+	if svc.Notification != nil {
+		notifier = svc.Notification
+	}
+	var audit mcpoauthapp.AuditLogger
+	if svc.Audit != nil {
+		audit = svc.Audit
+	}
+	s, err := aiagentworkapp.NewService(postgres.NewAIAgentWorkRepository(deps.DB), oauth, svc.DataScope, notifier, audit, log)
+	if err != nil {
+		log.Warn("agent work off", "error", err.Error())
+		return nil
+	}
+	return s
 }
 
 // setMCPActLimits counts what applications change in redis, so that every

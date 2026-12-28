@@ -40,6 +40,9 @@ type mcpTwin struct {
 	// everyone says why a tool or prompt asks for no permission: it returns
 	// nothing of the organization that its own connection does not know.
 	everyone string
+	// application says why a tool has no REST route: only a connected
+	// application does this. It still belongs to a module.
+	application string
 }
 
 // onePage lets a tool ask for more than its route, never for less: permission
@@ -118,6 +121,7 @@ var mcpToolTwins = map[string]mcpTwin{
 	"get_guide":              {everyone: "text compiled into the server, the same for every organization"},
 	"about_connection": {everyone: "the names of the connection's own organization and person, which every member sees, " +
 		"and the version, which every signed-in person sees (GET /api/v1/version)"},
+	"describe_agent": {application: "what the application says about itself, stored for its own connection; the person sees it, it gives nothing"},
 }
 
 var mcpPromptTwins = map[string]mcpTwin{
@@ -146,6 +150,7 @@ func newFullMCP() *MCPHandler {
 	h.SetWriteTools(&fakeConfirmer{approved: map[string]string{}}, &fakeCommenter{})
 	h.SetProposalTools(&fakeApprovalRequester{}, "https://openctem.example")
 	h.SetPentestDraftTool(&fakeDrafter{}, "https://openctem.example")
+	h.SetAIAgentWork(nil)
 	h.SetActTools(MCPActServices{Fixes: fakeActs{}, Requests: fakeActs{}, Labels: fakeActs{}, Notifier: fakeActs{}})
 	for _, setup := range mcpAreaSetups {
 		setup(h)
@@ -239,6 +244,12 @@ func checkTwin(t twinReporter, what, perm, module string, twin mcpTwin, gates ma
 	if twin.everyone != "" {
 		if perm != "" || module != "" || len(twin.routes) > 0 || len(twin.partial) > 0 {
 			t.Errorf("%s is recorded as open to every connection, but asks for %q or %v in module %q", what, perm, twin.partial, module)
+		}
+		return
+	}
+	if twin.application != "" {
+		if module == "" || len(twin.routes) > 0 {
+			t.Errorf("%s is recorded as only for applications: it needs a module (%q) and no route (%v)", what, module, twin.routes)
 		}
 		return
 	}

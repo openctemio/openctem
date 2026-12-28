@@ -52,6 +52,9 @@ it happens, and what keeps it that way. The tools of each area come with their o
 - **R13a.** Starting the organization's own AI (`ai_triage:trigger`) is carried by no scope: it spends the organization's AI budget, so only a
   signed-in person starts it. A tool for it needs its own change, with the page that shows the estimate and checks the budget, and a new
   consent for every connection made before.
+- **R13b.** Taking work a person gave their application (`ai_work:take`) is carried by its own scope, `mcp:work.take`, and by no other:
+  whoever allowed `mcp:write` did not allow it with that. Every permission is named in one of two lists, carried by a wide scope or
+  left out, so a new one is decided by a person and never slips in.
 - **R14.** A tool can belong to several kinds of work; the strictest counts. It can need several permissions, and more of them for some
   arguments.
 
@@ -100,6 +103,15 @@ it happens, and what keeps it that way. The tools of each area come with their o
 
 - Correcting a value on the card before the press, and carrying a change out on the press itself.
 
+## Tools to build next
+
+`not-yet` in `testdata/agent_routes_web_only.txt` means that a tool is owed. These come next, in this order, each together with its
+routes or soon after them. A change asks or runs by the same table as every other one (`aiact`), and a read follows what the person may see.
+
+1. **Reviewer of a finding:** set and clear it, for one finding and for many (many at once always asks), and who could review it.
+2. **Who contributed** to a finding.
+3. **Questions on a finding:** ask, answer, take back, and who can be asked.
+
 ## Tests
 
 | Requirement | Test |
@@ -112,4 +124,5 @@ it happens, and what keeps it that way. The tools of each area come with their o
 | R9, R10 | mcpoauth `TestWideScopesFollowTheKindsOfWork`, `TestWideScopesArePinned` |
 | R12, R14 | aiact `TestDecideAct`, handler `TestMCPCanRequestButNeverApprove` |
 | R13 | mcpoauth `TestOnlyTheseAreCarriedForANarrowerAct`; the hostile calls come with the tools that use the three |
+| R13b | mcpoauth `TestOwnScopeOnly_IsOnItsScopeAndNoOther`, `TestEveryPermissionIsInOrOut` |
 | R15 to R19 | handler `TestChangeView_Message`, `TestChangeView_RefusesWhatCannotBeShown`, `TestChangeActsHaveWords`; web `change-card.test.tsx` |

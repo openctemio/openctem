@@ -171,6 +171,10 @@ type mcpTool struct {
 	// decides (mcp_propose_tools.go): it runs only for a connection a person
 	// made, never for an oct_ key.
 	Propose bool
+	// OwnConnection marks a tool about the connection itself
+	// (mcp_ai_agent_tools.go): only a connection a person made has it. It changes
+	// what the application says about itself, never the organization's data.
+	OwnConnection bool
 	// ActPerm names the permission whose kind of work the tool is, for the
 	// organization's choice of when AI asks (mcp_acts.go); RequiredPerm when
 	// empty.
@@ -279,6 +283,8 @@ type MCPHandler struct {
 	// details backs include of get_finding (SetFindingDetails).
 	details      mcpDetailsReader
 	detailsReads *hourWindow
+	// aiAgentWork backs the tools of a connected agent (SetAIAgentWork).
+	aiAgentWork mcpAIAgentWork
 }
 
 // mcpFullDataRoles is the data-scope enforcer's person-level role fact
@@ -480,7 +486,7 @@ func (h *MCPHandler) toolsListResult(ctx context.Context) map[string]any {
 		// that deletes. A proposal files a request or
 		// saves a draft, so it is no more read-only, or safe to repeat, than a
 		// write tool: an application may run a read-only tool without asking.
-		readOnly := !t.changes() && !t.Runner
+		readOnly := !t.changesData() && !t.Runner
 		entry["annotations"] = map[string]any{"readOnlyHint": readOnly, "destructiveHint": t.Runner, "idempotentHint": readOnly, "openWorldHint": false}
 		list = append(list, entry)
 	}
@@ -543,6 +549,13 @@ func (h *MCPHandler) handleToolsCall(w http.ResponseWriter, r *http.Request, req
 		return
 	}
 
+	if tool.OwnConnection && !proposeToolsUsable(ctx) {
+		h.auditToolCall(r, tenantID, tool, p.Arguments, auditdom.ResultDenied, true, 0)
+		h.writeResult(w, req.ID, toolErrorResult(mcpError{Code: mcpErrConnectionRequired,
+			Message: "this tool belongs to an application a person connected; an API key has none." + mcpPolicyDecision()}))
+		return
+	}
+
 	callArgs := p.Arguments
 	if tool.changes() {
 		res, canonical, done := h.beforeAct(r, tool, tenantID, p.Arguments)
@@ -585,6 +598,10 @@ func (t *mcpTool) perms() []string {
 	return out
 }
 
+// changesData reports whether the tool needs its module fully on. What an agent
+// says about itself, or about its work, is stored.
+func (t *mcpTool) changesData() bool { return t.Write || t.Propose || t.OwnConnection }
+
 // permitted reports whether the caller holds what opens the tool.
 func (t *mcpTool) permitted(ctx context.Context) bool { return len(t.lacks(ctx)) == 0 }
 
@@ -612,7 +629,7 @@ func (t *mcpTool) lacks(ctx context.Context) []string {
 // that is the key's scopes (keys are never admin); for the in-product
 // assistant it is the person's own session.
 func (h *MCPHandler) toolGate(ctx context.Context, tenantID string, tool *mcpTool) *mcpError {
-	if !h.moduleEnabled(ctx, tenantID, tool.Module, tool.Write || tool.Propose) {
+	if !h.moduleEnabled(ctx, tenantID, tool.Module, tool.changesData()) {
 		return &mcpError{Code: mcpErrModuleDisabled, Message: mcpModuleNotEnabled}
 	}
 	if !tool.permitted(ctx) {

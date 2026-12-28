@@ -50,6 +50,11 @@ var permissionsOf = map[Group][]string{ //nolint:gochecknoglobals // fixed table
 	GroupComment: {
 		"findings:comment",
 	},
+	// Work a person gave their own AI agent (docs/specs/agent-work.md). A kind
+	// of its own: switching comments off does not end it.
+	GroupTakeWork: {
+		"ai_work:take",
+	},
 	GroupFix: {
 		"findings:fix_apply",
 	},
@@ -259,8 +264,21 @@ var notCarried = map[string]bool{ //nolint:gochecknoglobals // fixed table
 	"ai_triage:trigger": true,
 }
 
+// ownScopeOnly are permissions a connection carries only through a scope made
+// for them, never through a wide one: whoever allowed "work for you" did not
+// allow these with it. Not the same as notCarried, which takes a permission
+// from every scope.
+//
+//   - ai_work:take takes work a person gave their own application.
+var ownScopeOnly = map[string]bool{ //nolint:gochecknoglobals // fixed table
+	"ai_work:take": true,
+}
+
+// OwnScopeOnly reports whether no wide scope carries perm.
+func OwnScopeOnly(perm string) bool { return ownScopeOnly[perm] }
+
 // MayCarry reports whether an AI application's connection may hold perm at
-// all. It grants nothing: the person must hold it, and Decide speaks for each
+// all, through any scope. It grants nothing: the person must hold it, and Decide speaks for each
 // act.
 func MayCarry(perm string) bool {
 	g, ok := GroupOf(perm)
@@ -280,12 +298,13 @@ func Reads(perm string) bool {
 	return ok && rules[g].reads
 }
 
-// Carried lists what a connection may hold, in a fixed order: the reading
-// permissions, or the ones that change something.
+// Carried lists what the wide scopes hold, in a fixed order: the reading
+// permissions, or the ones that change something. What needs its own scope is
+// left out.
 func Carried(reads bool) []string {
 	out := []string{}
 	for p := range groupOf {
-		if MayCarry(p) && Reads(p) == reads {
+		if MayCarry(p) && !ownScopeOnly[p] && Reads(p) == reads {
 			out = append(out, p)
 		}
 	}

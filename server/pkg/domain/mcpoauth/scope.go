@@ -56,6 +56,11 @@ const (
 	// second list: it follows their role. Administration and secrets are left
 	// out (aiact.Carried).
 	ScopeRead Scope = "mcp:read"
+	// ScopeWorkTake lets the application take the work its person gives it
+	// (ai_work:take). It is on a connection exactly as long as the person
+	// agreed to a kind of work, whether the application asked for it or not
+	// (docs/specs/agent-work.md).
+	ScopeWorkTake Scope = "mcp:work.take"
 	// ScopeWork lets an application comment, report a fix, file and withdraw
 	// their requests without asking each time. The organization decides which
 	// of these still ask (docs/specs/ai-acts.md). A connection made before it
@@ -118,6 +123,11 @@ var catalog = map[Scope]scopeInfo{ //nolint:gochecknoglobals // fixed scope tabl
 	ScopePentestDraft: {
 		perms: []permission.Permission{permission.PentestFindingsWrite},
 		title: "Save pentest findings as drafts, each confirmed by another campaign member",
+		write: true,
+	},
+	ScopeWorkTake: {
+		perms: []permission.Permission{permission.AIWorkTake},
+		title: "Take work you give it and report back",
 		write: true,
 	},
 	ScopeWork: {
