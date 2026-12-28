@@ -2,10 +2,12 @@ package mcpoauth
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/domain/aiaccess"
 	"github.com/openctemio/openctem/server/pkg/domain/aiagentwork"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
@@ -74,9 +76,24 @@ func (s *Service) WorkOff(ctx context.Context, tenantID shared.ID, c mcpoauth.Cl
 	return s.workOff(pol, c, tenantID), nil
 }
 
+var errNoAIAccess = errors.New("the list of who can use AI is not wired")
+
 // MayHaveWorkTaken reports whether the person holds, right now, what an agent
-// needs to work for them: everything giving it work needs.
+// needs to work for them: everything giving it work needs, a place on the list of
+// who can use AI first. SECURITY: owners and administrators pass the permissions,
+// not the list. A list that is missing or cannot be read is an error: never a
+// yes, and no reason to end what is held.
 func (s *Service) MayHaveWorkTaken(ctx context.Context, tenantID, userID shared.ID) (bool, error) {
+	if s.aiAccess == nil {
+		return false, errNoAIAccess
+	}
+	level, err := s.aiAccess.LevelOf(ctx, tenantID, userID)
+	if err != nil {
+		return false, fmt.Errorf("read who can use AI: %w", err)
+	}
+	if !level.Covers(aiaccess.Use) {
+		return false, nil
+	}
 	all, held, err := s.permissions.HeldPermissions(ctx, tenantID, userID)
 	if err != nil {
 		return false, fmt.Errorf("read permissions: %w", err)

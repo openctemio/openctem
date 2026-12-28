@@ -722,3 +722,36 @@ func TestAIQueue_AutomationsAskThreeTimesADay(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, ask(f[0], two))
 }
+
+// What is held because nobody of its people can use AI: giving AI wakes all of
+// the organization's, and nobody else's. A person who joins one wakes it too, in
+// the same lane as well.
+func TestAIQueue_HeldForAIAccess(t *testing.T) {
+	g, other := newQueueRig(t), newQueueRig(t)
+	a, b, f := g.person(), g.person(), g.findings(2)
+	mine, err := g.ask(a, aitriagedom.LanePress, f...)
+	require.NoError(t, err)
+	theirs, err := other.ask(other.person(), aitriagedom.LanePress, other.findings(1)[0])
+	require.NoError(t, err)
+	hold := func(r *queueRig, n int) {
+		got := r.claim(5)
+		require.Len(t, got, n)
+		for _, c := range got {
+			require.NoError(t, r.q.PutBack(r.ctx, c, time.Hour, aitriagedom.WaitNoAIAccess, false))
+		}
+		require.Empty(t, r.claim(5))
+	}
+	hold(g, 2)
+	hold(other, 1)
+
+	joined, err := g.ask(b, aitriagedom.LanePress, f[0])
+	require.NoError(t, err)
+	require.True(t, joined[0].Joined)
+	require.Equal(t, "-", g.one(`SELECT COALESCE(wait_reason, '-') FROM ai_triage_results WHERE id = $1`, joined[0].Run.String()))
+	hold(g, 1)
+
+	require.NoError(t, g.q.WakeHeld(g.ctx, g.tenant, aitriagedom.WaitNoAIAccess))
+	require.Len(t, g.claim(5), len(mine))
+	require.Empty(t, other.claim(5))
+	require.Equal(t, "no_ai_access", other.one(`SELECT wait_reason FROM ai_triage_results WHERE id = $1`, theirs[0].Run.String()))
+}

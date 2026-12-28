@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	aiaccessdom "github.com/openctemio/openctem/server/pkg/domain/aiaccess"
 	"github.com/openctemio/openctem/server/pkg/domain/scoring"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
@@ -384,7 +385,12 @@ func TestCrossOrg_Matrix_FindingBulkByFilter(t *testing.T) {
 		{name: "findings bulk assignee by filter", method: "POST", path: "/api/v1/findings/bulk/by-filter/assignee",
 			body: `{"filter":{"asset_id":"$1"},"expected_count":1,"user_id":"@self"}`, setup: asset, controlStatus: []int{200, 202}},
 		{name: "findings ai triage bulk", method: "POST", path: "/api/v1/findings/ai-triage/bulk", body: `{"finding_ids":["$1"]}`,
-			setup:         func(h *xoStack) []string { h.enableAITriage(h.tenantA, h.tenantB); return []string{h.findingA()} },
+			setup: func(h *xoStack) []string {
+				h.enableAITriage(h.tenantA, h.tenantB)
+				h.useAI(h.tenantA, h.userA, aiaccessdom.Use, h.userA)
+				h.useAI(h.tenantB, h.userB, aiaccessdom.Use, h.userB)
+				return []string{h.findingA()}
+			},
 			controlStatus: []int{200, 202, 400, 409, 422, 503}, controlMayMissRow: true},
 	}
 	for i := range cases {

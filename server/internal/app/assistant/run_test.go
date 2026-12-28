@@ -15,6 +15,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aitriage"
 	"github.com/openctemio/openctem/server/internal/infra/llm"
 	"github.com/openctemio/openctem/server/pkg/aimask"
+	aiaccessdom "github.com/openctemio/openctem/server/pkg/domain/aiaccess"
 	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
 	assistantdom "github.com/openctemio/openctem/server/pkg/domain/assistant"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -174,6 +175,18 @@ type fakeOrg struct {
 	own     bool
 	p       llm.Provider
 	maskErr error
+	// access answers the list of who can use AI; nil: on it.
+	access func() error
+}
+
+func (o *fakeOrg) Require(_ context.Context, tenant, person shared.ID, need aiaccessdom.Level) error {
+	if tenant.IsZero() || person.IsZero() || need != aiaccessdom.Use {
+		return errors.New("asked for somebody else")
+	}
+	if o.access == nil {
+		return nil
+	}
+	return o.access()
 }
 
 func (o *fakeOrg) Assistant(context.Context, string) (assistantdom.Settings, error) {
@@ -247,7 +260,7 @@ func newRig(t *testing.T, turns ...func(string) string) *rig {
 		},
 	}
 	r.org = &fakeOrg{set: set, p: r.model}
-	r.svc = NewService(Deps{Repo: r.repo, Settings: r.org, Config: r.org, Providers: r.org, Maskers: r.org,
+	r.svc = NewService(Deps{Repo: r.repo, Settings: r.org, Config: r.org, Access: r.org, Providers: r.org, Maskers: r.org,
 		Budget: r.budget, Runs: r.runs, Help: help, Product: "OpenCTEM"})
 	conv, err := r.svc.StartConversation(context.Background(), r.caller, "first question")
 	if err != nil {

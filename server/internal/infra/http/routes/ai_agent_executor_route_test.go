@@ -59,6 +59,7 @@ func TestAIAgentExecutorRoute_ManageStepUpAndKnownExecutors(t *testing.T) {
 		withStepUpChecker(t, c)
 		stepUpPolicies = policies // restored by withStepUpChecker
 		router := infrahttp.NewChiRouter()
+		letEverybodyUseAI(t)
 		registerAIAnalysisRoutes(router, handler.NewAIAnalysisHandler(svc, logger.NewNop()), auth, nil, pass, nil)
 		mux = router.(interface{ Handler() http.Handler }).Handler()
 	}

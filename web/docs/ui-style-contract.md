@@ -771,7 +771,8 @@ reference.
   "View findings" from an asset or a scan run) are `<ContextFilterChips>` from
   `@/features/shared`, placed in `toolbarStart` after the search box, never as
   a row of their own above the table (that row pushed the table down when the
-  page opened with the parameter). Each chip shows a human label (resolved
+  page opened with the parameter). Each chip has the look of
+  `RemovableFilterChip` plus an icon, and shows a human label (resolved
   through the tenant-scoped hook; a fixed-width placeholder while loading;
   "Unknown asset" on 404/403) and its X removes only its own parameter. Render
   the same chips in the page's loading skeleton, so they are there from the
