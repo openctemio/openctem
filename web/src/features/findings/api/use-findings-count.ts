@@ -5,8 +5,21 @@ import type { ApiFindingListResponse, FindingApiFilters } from './finding-api.ty
 
 /** What the list leaves out as out of scope: how many findings, and for which reasons. */
 export function useOutOfScopeFindings(filters: FindingApiFilters, enabled = true) {
-  const data = useOneFinding({ ...filters, out_of_scope: 'only' }, enabled)
-  return { count: data?.total, reasons: data?.out_of_scope_reasons }
+  const data = useOneFinding({ ...filters, out_of_scope: 'only', count: 'capped' }, enabled)
+  return {
+    count: data?.total,
+    capped: data?.total_capped === true,
+    reasons: data?.out_of_scope_reasons,
+  }
+}
+
+/** useFindingsCount for a count that may stop at 10,000 (`capped`: more match). */
+export function useCappedFindingsCount(
+  filters: FindingApiFilters,
+  enabled = true
+): { total: number; capped: boolean } | undefined {
+  const data = useOneFinding({ ...filters, count: 'capped' }, enabled)
+  return data ? { total: data.total, capped: data.total_capped === true } : undefined
 }
 
 /**

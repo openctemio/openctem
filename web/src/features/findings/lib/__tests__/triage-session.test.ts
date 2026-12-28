@@ -166,6 +166,13 @@ describe('queue mechanics', () => {
     expect(r.session.items.map((i) => i.id).slice(24, 27)).toEqual([id(25), id(26), id(27)])
     expect(r.session.total).toBe(44 + (40 - 6 - 19))
   })
+  it('keeps that the server stopped counting, until the queue ends', () => {
+    const start = newSession('status=new', '/findings', true)
+    const s = mergeWindow(start, items(1, 25), 10000, false, true).session
+    expect(progress(s)).toMatchObject({ total: 10000, totalCapped: true })
+    const end = mergeWindow(s, items(26, 30), 10000, true, true).session
+    expect(progress(end).totalCapped).toBeUndefined()
+  })
   it('the last page ends the queue', () => {
     const s = mergeWindow(newSession('status=new', '/findings', true), items(1, 3), 3, true).session
     expect(s.exhausted).toBe(true)

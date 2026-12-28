@@ -124,6 +124,8 @@ export interface TriageSession {
   undo: TriageUndo[]
   /** Findings in the queue as last counted by the server, plus those seen. */
   total: number
+  /** The server stopped counting: more than `total` are in the queue. */
+  totalCapped?: boolean
   /** No more findings to read from the server. */
   exhausted: boolean
 }
@@ -268,6 +270,7 @@ export function parseSession(raw: string | null): TriageSession | null {
       index,
       outcomes,
       total: Number.isFinite(s.total) ? Math.max(items.length, s.total!) : items.length,
+      ...(s.totalCapped === true ? { totalCapped: true } : {}),
       exhausted: s.exhausted === true,
       undo: (Array.isArray(s.undo) ? s.undo : []).filter(isUndo).slice(-TRIAGE_UNDO_DEPTH),
     }
@@ -337,7 +340,8 @@ export function mergeWindow(
   s: TriageSession,
   rows: TriageItem[],
   serverTotal: number,
-  lastPage: boolean
+  lastPage: boolean,
+  totalCapped = false
 ): { session: TriageSession; added: number } {
   const seen = new Set(s.items.map((i) => i.id))
   const fresh = rows.filter((r) => isItem(r) && !seen.has(r.id))
@@ -354,6 +358,7 @@ export function mergeWindow(
       ...s,
       items,
       total: exhausted ? items.length : Math.max(items.length, items.length + unseenLeft),
+      totalCapped: totalCapped && !exhausted,
       exhausted,
     },
     added: added.length,
@@ -392,6 +397,8 @@ export interface TriageProgress {
   /** 1-based position of the finding shown (0 when the queue is done). */
   position: number
   total: number
+  /** More than `total` are in the queue. */
+  totalCapped?: boolean
   decided: number
   sentForApproval: number
   /**
@@ -421,6 +428,7 @@ export function progress(s: TriageSession): TriageProgress {
   return {
     position: s.index < s.items.length ? s.index + 1 : 0,
     total: Math.max(s.total, s.items.length),
+    ...(s.totalCapped ? { totalCapped: true } : {}),
     decided,
     sentForApproval,
     skipped,

@@ -56,7 +56,7 @@ import {
 import { FindingsBaseChips } from '@/features/findings/components/base-chips'
 import { AddFilterPopover } from '@/features/findings/filters/add-filter-popover'
 import { ComplianceBenchmarksPanel } from '@/features/findings/components/compliance-benchmarks-panel'
-import { usePracticeCountsList } from '@/features/findings/api/use-practice-counts'
+import { usePracticeCounts } from '@/features/findings/api/use-practice-counts'
 import { findingSourceText, mapDataFlow } from '@/features/findings/lib/finding-detail'
 import {
   readFindingHash,
@@ -88,6 +88,13 @@ import { useSearchQuery } from '@/hooks/use-search-query'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { useOpenForm } from '@/hooks/use-open-form'
 import type { ColumnDef, SortingState, VisibilityState } from '@tanstack/react-table'
+import {
+  DEFAULT_SORTING,
+  SORTABLE_COLUMNS,
+  parseSortParam,
+  sameSorting,
+  toApiSort,
+} from '@/features/findings/lib/table-sort'
 import { Main } from '@/components/layout'
 import {
   PageHeader,
@@ -547,52 +554,6 @@ function FindingsTableSkeleton() {
       </div>
     </div>
   )
-}
-
-/**
- * Table columns the API can sort by (FindingAllowedSortFields), keyed by column
- * id. Title, location and SLA have no server sort field, so those headers are
- * plain text rather than a control that reorders only the rows on screen.
- * `invert`: the API ranks critical / P0 first on *ascending* order, while the
- * table's "descending" means most important first.
- */
-const SORTABLE_COLUMNS: Record<string, { api: string; invert?: boolean }> = {
-  severity: { api: 'severity', invert: true },
-  priorityClass: { api: 'priority_class', invert: true },
-  source: { api: 'source' },
-  status: { api: 'status' },
-  createdAt: { api: 'created_at' },
-  // Due date: soonest (most overdue) first on ascending.
-  slaStatus: { api: 'sla_deadline' },
-}
-
-/** The URL's API sort (`-created_at`, `severity,-created_at`) → table sorting state. */
-function parseSortParam(value: string): SortingState {
-  const first = value.split(',')[0]?.trim()
-  if (!first) return []
-  const descending = first.startsWith('-')
-  const key = first.replace(/^[-+]/, '')
-  const entry = Object.entries(SORTABLE_COLUMNS).find(([, col]) => col.api === key)
-  if (!entry) return []
-  const [id, col] = entry
-  // invert: the API ranks critical / P0 first ascending; the table calls that descending.
-  return [{ id, desc: col.invert ? !descending : descending }]
-}
-
-/** The list's order with no `sort` in the URL: the server ranks priority first. */
-const DEFAULT_SORTING: SortingState = [{ id: 'priorityClass', desc: true }]
-
-const sameSorting = (a: SortingState, b: SortingState) =>
-  a.length === b.length && a.every((s, i) => s.id === b[i]?.id && s.desc === b[i]?.desc)
-
-/** Table sorting → API `sort` (newest first as the tie-breaker). */
-function toApiSort(sorting: SortingState): string | undefined {
-  const first = sorting[0]
-  const col = first ? SORTABLE_COLUMNS[first.id] : undefined
-  if (!first || !col) return undefined
-  const ascending = col.invert ? first.desc : !first.desc
-  const primary = `${ascending ? '' : '-'}${col.api}`
-  return col.api === 'created_at' ? primary : `${primary},-created_at`
 }
 
 export default function FindingsPage() {
@@ -1220,13 +1181,12 @@ function FindingsContent() {
     [apiFilters]
   )
 
-  // The practice switch's counts come with the list (include=practice_counts):
-  // the list's filters with the practice condition left out, in the caller's
-  // scope, at no extra request.
-  const practiceCountsList = usePracticeCountsList(apiFilters, {
-    enabled: urlSettled && !verifyView,
-    grouped: !!groupBy,
-  })
+  // The total stops at 10,000 ("10,000+"), so the list never waits for a count
+  // of a whole organization.
+  const listFilters = useMemo(
+    (): FindingApiFilters => ({ ...apiFilters, count: 'capped' }),
+    [apiFilters]
+  )
 
   // The stats describe the page's scope: every finding the caller may see
   // (their data scope applies server-side), narrowed only by the context
@@ -1292,7 +1252,7 @@ function FindingsContent() {
     isLoading: findingsLoading,
     isValidating: findingsValidating,
     mutate: mutateFindingsList,
-  } = useFindingsApi(practiceCountsList.listFilters, {
+  } = useFindingsApi(listFilters, {
     keepPreviousData: true,
     enabled: urlSettled && !groupBy && !verifyView,
     onSuccess: (_data, key) => {
@@ -1319,7 +1279,11 @@ function FindingsContent() {
     return mutateFindingsList()
   }, [mutateFindingsList])
 
-  const practiceCounts = practiceCountsList.countsFor(findingsResponse)
+  // Which practices hold findings, for the practice menu: asked after the rows,
+  // which never wait for it.
+  const practiceCounts = usePracticeCounts(apiFilters, {
+    enabled: urlSettled && !verifyView && (!!groupBy || !!findingsResponse),
+  })
 
   // Transform API data to UI format
   const findings = useMemo(() => {
@@ -1437,12 +1401,21 @@ function FindingsContent() {
             }
       )
       const listTotal = findingsResponse?.total
-      if (exportTruncated(listTotal, maxRows)) {
+      const listCapped = findingsResponse?.total_capped === true
+      if (exportTruncated(listTotal, maxRows, listCapped)) {
         toast.warning(
-          t('findings.export.truncated', 'Exported the first {max} of {total} findings', {
-            max: formatNumber(maxRows ?? 0),
-            total: formatNumber(listTotal ?? 0),
-          }),
+          listCapped
+            ? t(
+                'findings.export.truncatedMore',
+                'Only the first {max} were exported. More findings match.',
+                {
+                  max: formatNumber(maxRows ?? 0),
+                }
+              )
+            : t('findings.export.truncated', 'Exported the first {max} of {total} findings', {
+                max: formatNumber(maxRows ?? 0),
+                total: formatNumber(listTotal ?? 0),
+              }),
           {
             description: t(
               'findings.export.truncatedHint',
@@ -1646,6 +1619,7 @@ function FindingsContent() {
         page: findingsResponse?.page,
         perPage: findingsResponse?.per_page,
         total: findingsResponse?.total,
+        totalCapped: findingsResponse?.total_capped,
         onSelect: setSelectedFinding,
       }),
     [findings, drawerOpen, selectedFinding?.id, findingsResponse]
@@ -2247,8 +2221,15 @@ function FindingsContent() {
 
   // The grouped views do not load the flat page; the tab count is the same number.
   const total = findingsResponse?.total ?? 0
+  // The server stopped counting: more match than `total` says ("10,000+").
+  const totalCapped = findingsResponse?.total_capped === true
   // The pager offers only pages the server answers (beyond that: narrow the filter).
   const reachable = reachableRows(total)
+  const totalLabel = totalCapped
+    ? t('findings.view.totalCapped', '{count}+ findings', { count: formatNumber(total) })
+    : t('findings.view.total', '{count, plural, one {# finding} other {# findings}}', {
+        count: total,
+      })
 
   // Dismiss acts on the checked rows, or on every finding the filter selects
   // (with the count the user saw; the server refuses a changed one).
@@ -2406,7 +2387,11 @@ function FindingsContent() {
           }),
         noun: (count) => t('findings.bulk.selectedNoun', 'findings selected', { count }),
         onSelectionChange: setBulkSelection,
-        matching: matchingFilter && total > 0 ? { total, max: BULK_BY_FILTER_MAX } : undefined,
+        // A capped total means more than the limit match: the bar then says to narrow.
+        matching:
+          matchingFilter && total > 0
+            ? { total: totalCapped ? total + 1 : total, max: BULK_BY_FILTER_MAX }
+            : undefined,
         actions: bulkActions,
         more: bulkMore,
       }
@@ -2498,6 +2483,7 @@ function FindingsContent() {
       offset: Math.max(0, ((findingsResponse.page || 1) - 1) * perPage),
       perPage,
       total: findingsResponse.total ?? findingsResponse.data.length,
+      totalCapped: findingsResponse.total_capped === true,
     })
   }, [findingsResponse, apiFilters, contextLabel, contextLabelKey, pagination.pageSize])
   // Phone cards have no header checkbox: "Select" starts the list's More.
@@ -2664,6 +2650,7 @@ function FindingsContent() {
     onApply: (r, on) =>
       replaceUrlSearch(withQueryMode(applyTextFilter(searchParams, FILTER_BAR_SKIP_PARAMS, r), on)),
     resultCount: findingsLoading ? null : total,
+    resultCountCapped: totalCapped,
     recentScope: 'findings',
     testId: 'findings-query-editor',
   })
@@ -2986,6 +2973,7 @@ function FindingsContent() {
           <OutOfScopeChip
             view={scopeView}
             hiddenCount={outOfScopeHidden.count}
+            hiddenCapped={outOfScopeHidden.capped}
             reasons={outOfScopeHidden.reasons}
             onChange={(view) =>
               replaceUrlSearch(withOutOfScope(new URLSearchParams(window.location.search), view))
@@ -3058,13 +3046,12 @@ function FindingsContent() {
         !groupBy && (
           <ListCount
             total={total}
+            capped={totalCapped}
             // A failed load shows no count (the alert below says what failed).
             loading={(findingsLoading && !findingsResponse) || listLoadFailed}
             failed={countUnknown}
             onRetry={() => void mutateFindings()}
-            label={t('findings.view.total', '{count, plural, one {# finding} other {# findings}}', {
-              count: total,
-            })}
+            label={totalLabel}
           />
         )
       }
@@ -3377,7 +3364,7 @@ function FindingsContent() {
           getRowId={(f) => f.id}
           manualPagination
           rowCount={countUnknown ? undefined : reachable.rows}
-          rowCountCapped={reachable.capped}
+          rowCountCapped={totalCapped || reachable.capped}
           pagination={pagination}
           onPaginationChange={setPagination}
           pageSizeOptions={PAGE_SIZES}
@@ -3480,7 +3467,9 @@ function FindingsContent() {
                 iconOnlyBelow="sm"
                 variant="outline"
                 size="sm"
-                onClick={() => setAISelection({ kind: 'filter', filter: matchingFilter, total })}
+                onClick={() =>
+                  setAISelection({ kind: 'filter', filter: matchingFilter, total, totalCapped })
+                }
                 aria-label={t('aiWork.start.action', 'Give to AI')}
               >
                 <Sparkles className="h-4 w-4" aria-hidden /> {/* decoration-ok: the AI icon */}
@@ -3530,11 +3519,17 @@ function FindingsContent() {
               open={filterSheetOpen}
               onOpenChange={setFilterSheetOpen}
               title={t('findings.filters.title', 'Finding filters')}
-              resultLabel={t(
-                'findings.filters.show',
-                'Show {count, plural, one {# finding} other {# findings}}',
-                { count: total }
-              )}
+              resultLabel={
+                totalCapped
+                  ? t('findings.filters.showCapped', 'Show {count}+ findings', {
+                      count: formatNumber(total),
+                    })
+                  : t(
+                      'findings.filters.show',
+                      'Show {count, plural, one {# finding} other {# findings}}',
+                      { count: total }
+                    )
+              }
             >
               {facetPanel}
             </FilterSheet>
