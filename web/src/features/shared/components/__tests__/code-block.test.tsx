@@ -1,7 +1,7 @@
 import { render } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
-import { CodeBlock } from '../code-block'
+import { BreakAtSlashes, CodeBlock } from '../code-block'
 
 const COMMAND =
   'claude mcp add --scope user openctem https://ctem.example.com/api/v1/mcp\n  --transport http'
@@ -10,6 +10,20 @@ const COMMAND =
 function pieces(pre: Element) {
   return pre.innerHTML.split(/<wbr[^>]*>/)
 }
+
+describe('BreakAtSlashes', () => {
+  it('breaks after a slash only, never between two, and keeps the text', () => {
+    const url = 'https://ctem-1.example.com:8443/api/v1/mcp/'
+    const { container } = render(
+      <pre>
+        <BreakAtSlashes>{url}</BreakAtSlashes>
+      </pre>
+    )
+    const pre = container.querySelector('pre')!
+    expect(pieces(pre)).toEqual(['https://', 'ctem-1.example.com:8443/', 'api/', 'v1/', 'mcp/'])
+    expect(pre.textContent).toBe(url)
+  })
+})
 
 describe('CodeBlock', () => {
   it('lets a command break after its spaces and nowhere else', () => {

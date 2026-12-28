@@ -15,11 +15,13 @@ import (
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/app/auth"
+	"github.com/openctemio/openctem/server/internal/app/finding"
 	"github.com/openctemio/openctem/server/internal/app/integration"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/attachment"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
+	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/httpsec"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -75,10 +77,21 @@ func (h *AttachmentHandler) checkRetestRead(r *http.Request, tenantID, findingID
 	return errAttachmentAccessDenied
 }
 
+// FindingFilesAccess decides the files of the findings that are not pentest
+// findings but carry uploaded files. handled is false for every other
+// finding, which keeps the pentest rules; for a handled one err is nil when
+// the caller may see the finding.
+type FindingFilesAccess interface {
+	AuthorizeFindingFiles(ctx context.Context, tenantID, findingID, userID string, isAdmin, write bool) (handled bool, err error)
+	// RecordFileRemoved puts a removed file on the finding's timeline.
+	RecordFileRemoved(ctx context.Context, tenantID, findingID, userID, filename string) error
+}
+
 // AttachmentHandler handles file upload/download/delete HTTP endpoints.
 type AttachmentHandler struct {
 	service         *integration.AttachmentService
 	accessChecker   FindingCampaignAccessChecker  // optional; when nil, no campaign check
+	findingFiles    FindingFilesAccess            // optional; nil = pentest findings only
 	storageResolver *auth.SettingsStorageResolver // optional; for storage config CRUD
 	audit           *auditapp.AuditService        // optional; audits storage config changes
 	logger          *logger.Logger
@@ -102,6 +115,10 @@ func (h *AttachmentHandler) SetAccessChecker(checker FindingCampaignAccessChecke
 	h.accessChecker = checker
 }
 
+// SetFindingFiles wires the rules for files of manual, bug bounty and red
+// team findings.
+func (h *AttachmentHandler) SetFindingFiles(a FindingFilesAccess) { h.findingFiles = a }
+
 // validAttachmentContext reports whether contextType is one the access
 // checker authorizes: finding, retest, campaign, or empty (a private orphan
 // attachment of the uploader). An unknown type would skip every context check,
@@ -114,6 +131,46 @@ func validAttachmentContext(contextType string) bool {
 	return false
 }
 
+// permit applies the caller's permissions to an attachment context. The routes
+// admit both the pentest and the finding permissions, so every handler passes
+// through here. handled reports a finding whose files follow the finding
+// itself; the campaign checker is then not asked. Any other context needs the
+// pentest permission.
+func (h *AttachmentHandler) permit(r *http.Request, contextType, contextID string, write bool) (handled bool, err error) {
+	ctx := r.Context()
+	if contextType == attachmentCtxFinding && contextID != "" && h.findingFiles != nil {
+		handled, err = h.findingFiles.AuthorizeFindingFiles(ctx, middleware.MustGetTenantID(ctx), contextID,
+			middleware.GetUserID(ctx), middleware.IsAdmin(ctx), write)
+		if err != nil {
+			return true, err
+		}
+		if handled {
+			// These files do not leave through an API key or a connected
+			// application acting for a person.
+			if middleware.IsDelegatedCredential(ctx) {
+				if write {
+					return true, shared.ErrForbidden
+				}
+				return true, errAttachmentAccessDenied
+			}
+			return true, requireReadWrite(ctx, permission.FindingsRead, permission.FindingsWrite, write)
+		}
+	}
+	return false, requireReadWrite(ctx, permission.PentestFindingsRead, permission.PentestFindingsWrite, write)
+}
+
+// requireReadWrite refuses a change without the write permission as forbidden,
+// and a read without the read permission as if nothing were there.
+func requireReadWrite(ctx context.Context, read, change permission.Permission, write bool) error {
+	switch {
+	case write && !middleware.HasPermission(ctx, change.String()):
+		return shared.ErrForbidden
+	case !write && !middleware.HasPermission(ctx, read.String()):
+		return errAttachmentAccessDenied
+	}
+	return nil
+}
+
 // verifyContextWrite checks the caller may add evidence to (upload/link into)
 // the given context: finding contexts need the right to edit the finding and
 // a campaign that is not completed or canceled; retest contexts the right to
@@ -123,7 +180,12 @@ func validAttachmentContext(contextType string) bool {
 // Empty/unknown context (a private orphan attachment owned by the uploader) is
 // allowed. No-op when no checker is configured.
 // Both "finding" and "retest" contexts use finding ID as context_id.
+// Files of a manual, bug bounty or red team finding need findings:write and
+// the finding in the caller's data scope (permit).
 func (h *AttachmentHandler) verifyContextWrite(r *http.Request, contextType, contextID string) error {
+	if handled, err := h.permit(r, contextType, contextID, true); handled || err != nil {
+		return err
+	}
 	if h.accessChecker == nil || contextID == "" {
 		return nil
 	}
@@ -147,6 +209,9 @@ func (h *AttachmentHandler) verifyContextWrite(r *http.Request, contextType, con
 // finding; campaign contexts require campaign membership. No-op when no
 // checker is configured.
 func (h *AttachmentHandler) verifyContextAccess(r *http.Request, contextType, contextID string) error {
+	if handled, err := h.permit(r, contextType, contextID, false); handled || err != nil {
+		return err
+	}
 	if h.accessChecker == nil || contextID == "" {
 		return nil
 	}
@@ -173,6 +238,11 @@ func (h *AttachmentHandler) verifyContextAccess(r *http.Request, contextType, co
 // context-less attachments were reachable by any tenant user with the
 // pentest:findings:read permission (same-tenant IDOR on evidence).
 func (h *AttachmentHandler) authorizeAttachment(r *http.Request, att *attachment.Attachment) error {
+	// Before the admin bypass: an administrator's data scope applies to the
+	// files of a finding as it does to the finding.
+	if handled, err := h.permit(r, att.ContextType(), att.ContextID(), false); handled || err != nil {
+		return noteStaysOut(att, handled, err)
+	}
 	if h.accessChecker == nil {
 		return nil // checker not wired (tests/dev) — preserve legacy behavior
 	}
@@ -203,6 +273,12 @@ func (h *AttachmentHandler) authorizeAttachment(r *http.Request, att *attachment
 // adding evidence there (verifyContextWrite); an attachment with no (or
 // unknown) context stays private to its uploader. Admins bypass.
 func (h *AttachmentHandler) authorizeAttachmentWrite(r *http.Request, att *attachment.Attachment) error {
+	if handled, err := h.permit(r, att.ContextType(), att.ContextID(), true); handled || err != nil {
+		return noteStaysOut(att, handled, err)
+	}
+	if h.accessChecker == nil {
+		return nil
+	}
 	if middleware.IsAdmin(r.Context()) {
 		return nil
 	}
@@ -216,6 +292,16 @@ func (h *AttachmentHandler) authorizeAttachmentWrite(r *http.Request, att *attac
 		}
 		return errAttachmentAccessDenied
 	}
+}
+
+// noteStaysOut answers "not found" for an evidence note of a finding whose
+// files are reached here: a note is read and removed through the evidence
+// routes, which keep its rules, history and masking.
+func noteStaysOut(att *attachment.Attachment, handled bool, err error) error {
+	if handled && finding.IsEvidenceNote(att) {
+		return errAttachmentAccessDenied
+	}
+	return err
 }
 
 // writeAttachmentAccessError answers a refused attachment change: a member
@@ -362,11 +448,9 @@ func (h *AttachmentHandler) Download(w http.ResponseWriter, r *http.Request) {
 		apierror.NotFound("Attachment not found").WriteJSON(w)
 		return
 	}
-	if h.accessChecker != nil {
-		if err := h.authorizeAttachment(r, att); err != nil {
-			apierror.NotFound("Attachment not found").WriteJSON(w)
-			return
-		}
+	if err := h.authorizeAttachment(r, att); err != nil {
+		apierror.NotFound("Attachment not found").WriteJSON(w)
+		return
 	}
 	// A file the malware scanner flagged is kept (evidence is never blocked)
 	// but served only on an explicit confirmation, which is audited.
@@ -449,11 +533,9 @@ func (h *AttachmentHandler) DownloadURL(w http.ResponseWriter, r *http.Request) 
 		apierror.NotFound("Attachment not found").WriteJSON(w)
 		return
 	}
-	if h.accessChecker != nil {
-		if err := h.authorizeAttachment(r, att); err != nil {
-			apierror.NotFound("Attachment not found").WriteJSON(w)
-			return
-		}
+	if err := h.authorizeAttachment(r, att); err != nil {
+		apierror.NotFound("Attachment not found").WriteJSON(w)
+		return
 	}
 	url, expires, err := h.service.DirectDownloadURL(r.Context(), att)
 	if err != nil {
@@ -501,11 +583,9 @@ func (h *AttachmentHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Campaign membership check before deletion
-	if h.accessChecker != nil {
-		if err := h.authorizeAttachmentWrite(r, att); err != nil {
-			writeAttachmentAccessError(w, err)
-			return
-		}
+	if err := h.authorizeAttachmentWrite(r, att); err != nil {
+		writeAttachmentAccessError(w, err)
+		return
 	}
 
 	if err := h.service.Delete(r.Context(), tenantID, id); err != nil {
@@ -528,6 +608,14 @@ func (h *AttachmentHandler) Delete(w http.ResponseWriter, r *http.Request) {
 			WithMetadata("sha256", att.ContentHash()).
 			WithMetadata("context_type", att.ContextType()).
 			WithMetadata("context_id", att.ContextID()))
+
+	if att.ContextType() == attachmentCtxFinding && h.findingFiles != nil {
+		if err := h.findingFiles.RecordFileRemoved(r.Context(), tenantID, att.ContextID(),
+			middleware.GetUserID(r.Context()), att.Filename()); err != nil {
+			h.logger.Error("failed to record a removed file on the finding",
+				"error", logger.SanitizeError(err), "id", att.ID().String())
+		}
+	}
 
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -573,9 +661,13 @@ func (h *AttachmentHandler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	items := make([]map[string]any, len(atts))
-	for i, att := range atts {
-		items[i] = attachmentJSON(att)
+	items := make([]map[string]any, 0, len(atts))
+	for _, att := range atts {
+		// An evidence note is listed with the finding's evidence, not here.
+		if contextType == attachmentCtxFinding && finding.IsEvidenceNote(att) {
+			continue
+		}
+		items = append(items, attachmentJSON(att))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"data": items, "total": len(items)})
 }
@@ -613,6 +705,19 @@ func (h *AttachmentHandler) LinkToContext(w http.ResponseWriter, r *http.Request
 	if err := h.verifyContextWrite(r, req.ContextType, req.ContextID); err != nil {
 		writeAttachmentAccessError(w, err)
 		return
+	}
+
+	for _, id := range req.AttachmentIDs {
+		att, err := h.service.GetByID(r.Context(), tenantID, id)
+		if err != nil || !finding.IsEvidenceNote(att) {
+			continue
+		}
+		from, _ := h.permit(r, att.ContextType(), att.ContextID(), true)
+		to, _ := h.permit(r, req.ContextType, req.ContextID, true)
+		if from || to {
+			apierror.NotFound("Attachment not found").WriteJSON(w)
+			return
+		}
 	}
 
 	count, err := h.service.LinkToContext(r.Context(), tenantID, userID, req.AttachmentIDs, req.ContextType, req.ContextID)

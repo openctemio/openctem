@@ -13,6 +13,7 @@
  */
 
 import {
+  Trash2,
   AlertTriangle,
   ArrowRightLeft,
   Bot,
@@ -112,6 +113,8 @@ function labeledActor(
   known: { id?: string; name?: string },
   t: ActivityT
 ): ActivityActor {
+  // Whoever answers for an AI agent that ran by itself did not do this.
+  if (via.automatic) return { id: known.id, name: '', kind: 'user', via }
   const name =
     known.name || via.person?.name || (via.former_member ? t('actor.former', 'Former member') : '')
   return { id: known.id, name, kind: 'user', via }
@@ -133,7 +136,7 @@ export function findingActor(a: Activity, tr: ActivityT = enT): ActivityActor {
   }
   if (a.actor === 'ai' || t === 'ai') {
     // The person who gave it the work comes first; without one, the AI agent.
-    if (a.via?.person?.name) return labeledActor(a.via, {}, tr)
+    if (a.via?.automatic || a.via?.person?.name) return labeledActor(a.via, {}, tr)
     const ai = aiAgentOf(a)
     if (ai) return { name: ai.name, kind: 'ai', ai }
     // Rows written before AI agents carried their provenance.
@@ -595,13 +598,22 @@ export function describeFindingEvent(a: Activity, t: ActivityT = enT): EventText
         ),
         detail: reason,
       }
-    case 'metadata_updated':
+    case 'metadata_updated': {
       if (m.field === 'tags') return tagsEvent(m, t)
+      const removed = str(m.removed_file)
+      if (removed)
+        return {
+          icon: Trash2,
+          summary: t('findings.activity.event.fileDeleted', 'deleted the file {name}', {
+            name: removed,
+          }),
+        }
       return {
         icon: RefreshCw,
         summary: t('findings.activity.event.metadataUpdated', 'updated its details'),
         detail: reason,
       }
+    }
     case 'severity_source_changed':
       return {
         icon: Gauge,

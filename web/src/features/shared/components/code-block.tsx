@@ -24,6 +24,18 @@ export interface CodeBlockProps extends React.ComponentProps<'pre'> {
   command?: boolean
 }
 
+/** The text with a possible line break after each match of `after`. */
+function breakAfter(text: string, after: RegExp) {
+  // A mark, not a lookbehind: older Safari has none.
+  const parts = text.replace(after, '$1\u0000').split('\u0000')
+  return parts.map((part, i) => (
+    <React.Fragment key={i}>
+      {i > 0 && <wbr className="whitespace-normal" />}
+      {part}
+    </React.Fragment>
+  ))
+}
+
 /**
  * Text that breaks only at its spaces. The parent sets `whitespace-pre`, which
  * by itself never breaks; each `<wbr>` allows a break after the spaces between
@@ -31,14 +43,15 @@ export interface CodeBlockProps extends React.ComponentProps<'pre'> {
  * leave an empty line.
  */
 export function BreakAtSpaces({ children }: { children: string }) {
-  // A mark, not a lookbehind: older Safari has none.
-  const parts = children.replace(/(\S +)(?=\S)/g, '$1\u0000').split('\u0000')
-  return parts.map((part, i) => (
-    <React.Fragment key={i}>
-      {i > 0 && <wbr className="whitespace-normal" />}
-      {part}
-    </React.Fragment>
-  ))
+  return breakAfter(children, /(\S +)(?=\S)/g)
+}
+
+/**
+ * An address to copy: it breaks after a "/" and nowhere else, so a phone shows
+ * the whole of it. Never between the two of "//". Same parent, same text.
+ */
+export function BreakAtSlashes({ children }: { children: string }) {
+  return breakAfter(children, /(\/)(?=[^/])/g)
 }
 
 export function CodeBlock({

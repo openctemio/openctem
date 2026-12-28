@@ -22,7 +22,7 @@ import {
   AwaitingApprovalBand,
   AwaitingApprovalRequest,
 } from '@/features/shared/components/awaiting-approval-band'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ShieldCheck } from 'lucide-react'
 import { toast } from 'sonner'
 import Link from '@/components/link'
@@ -38,6 +38,7 @@ import {
   useFindingApprovalPolicy,
   useFindingApprovals,
 } from '../../api/use-findings-api'
+import { ViaLine } from '@/features/shared/components/via-line'
 import { AIProposalBadge } from '../ai-proposal-badge'
 import { closureReasonLabel } from '../../lib/closure'
 import { useApprovalDecision } from '../approval-decision'
@@ -69,6 +70,37 @@ function requesterLabel(
     default:
       return t('findings.approvals.requesterFormer', 'Former member')
   }
+}
+
+const WHO = '\u0000'
+
+/** "Requested by Le Ha, via Pentest 3 hours ago": whose AI asked, as in the history. */
+function RequestedBy({
+  approval,
+  currentUserId,
+}: {
+  approval: ApiApproval
+  currentUserId?: string
+}): ReactNode {
+  const { t, locale } = useTranslation()
+  const { via } = approval
+  const line = t('findings.approvalBand.requestedBy', 'Requested by {who} {when}', {
+    who: via ? WHO : requesterLabel(t, approval, currentUserId),
+    // In the console language ("3 giờ trước"), not the browser's.
+    when: formatRelative(approval.created_at, '—', locale),
+  })
+  if (!via) return line
+  const [before, after] = line.split(WHO)
+  const person =
+    via.person?.name ||
+    (via.former_member ? t('findings.approvals.requesterFormer', 'Former member') : undefined)
+  return (
+    <>
+      {before}
+      <ViaLine person={person} via={via} />
+      {after}
+    </>
+  )
 }
 
 /** Where the false-positive and risk acceptance levels are set. */
@@ -132,7 +164,7 @@ function PendingRequest({
   onChanged: () => void
   decision: ReturnType<typeof useApprovalDecision>
 }) {
-  const { t, locale } = useTranslation()
+  const { t } = useTranslation()
   const { trigger: cancel, isMutating } = useCancelApproval(approval.id)
   const [error, setError] = useState(false)
   const [selfApproveOpen, setSelfApproveOpen] = useState(false)
@@ -166,17 +198,14 @@ function PendingRequest({
       testId="finding-approval-request"
       cancelTestId="finding-approval-cancel"
       title={t('findings.approvalBand.title', 'Awaiting approval: {status}', { status: target })}
-      requestedBy={t('findings.approvalBand.requestedBy', 'Requested by {who} {when}', {
-        who: requesterLabel(t, approval, currentUserId),
-        // In the console language ("3 giờ trước"), not the browser's.
-        when: formatRelative(approval.created_at, '—', locale),
-      })}
+      requestedBy={<RequestedBy approval={approval} currentUserId={currentUserId} />}
       reason={approval.closure_reason ? closureReasonLabel(t, approval.closure_reason) : undefined}
       note={approval.justification || undefined}
       why={<WaitReason approval={approval} currentUserId={currentUserId} />}
       details={
         <>
-          <AIProposalBadge approval={approval} />
+          {/* The line above marks it once the request carries its label. */}
+          {!approval.via && <AIProposalBadge approval={approval} />}
           <ChangedSinceRequest changes={approval.changed_since_request} className="block" />
         </>
       }

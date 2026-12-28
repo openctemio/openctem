@@ -51,8 +51,12 @@ type View struct {
 	Publisher string
 	Verified  bool
 	Suggested bool
+	// Automatic: nobody gave the agent this work; Person then is who answered
+	// for it at the time.
+	Automatic bool
 	// Person is nil when the agent acted for nobody in particular, or when
-	// that person's account is gone (FormerMember).
+	// that person's account is gone (FormerMember). The name is the one the
+	// person had when the record was written.
 	Person       *Person
 	FormerMember bool
 }
