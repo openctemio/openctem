@@ -112,6 +112,8 @@ function labeledActor(
   known: { id?: string; name?: string },
   t: ActivityT
 ): ActivityActor {
+  // Whoever answers for an AI agent that ran by itself did not do this.
+  if (via.automatic) return { id: known.id, name: '', kind: 'user', via }
   const name =
     known.name || via.person?.name || (via.former_member ? t('actor.former', 'Former member') : '')
   return { id: known.id, name, kind: 'user', via }
@@ -133,7 +135,7 @@ export function findingActor(a: Activity, tr: ActivityT = enT): ActivityActor {
   }
   if (a.actor === 'ai' || t === 'ai') {
     // The person who gave it the work comes first; without one, the AI agent.
-    if (a.via?.person?.name) return labeledActor(a.via, {}, tr)
+    if (a.via?.automatic || a.via?.person?.name) return labeledActor(a.via, {}, tr)
     const ai = aiAgentOf(a)
     if (ai) return { name: ai.name, kind: 'ai', ai }
     // Rows written before AI agents carried their provenance.

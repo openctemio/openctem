@@ -236,6 +236,8 @@ var findingReadsReviewed = map[string]string{
 	"inheritReviewer":                                          "writer: a merge carries the reviewer of the finding that goes over to the one that stays; nothing is shown",
 	"withMarked":                                               "system: whether a finding of the page has a marked duplicate, for a caller with all data only; decides the next statement and is shown to nobody",
 	"pageSQL":                                                  "by id: the reviewer, source and status of a page the caller has just read, for the facts of that page",
+	"AIAgentWorkRepository.Facts":                              "by id, for the reasons a finding is not given; the service leaves out the ids the person may not open (FilterFindings) before it says any reason, and OfFinding is asked after the handler checked the finding",
+	"AIAgentWorkRepository.EndOverdue":                         "system: ends work on findings that were closed, deleted or taken out of scope; nothing is returned",
 	"CIRunRepository.RetirePreview":                            "numbers for a person with ci:write before retiring a pipeline: how many findings it would close, and how many are kept open",
 	"pageFactsSQL":                                             "rule: the duplicates are counted under the compiled findings registry (data scope and MemberVisibility); the turn signals are read for ids of a page the caller has just read",
 	"FindingRepository.KeptOpen":                               "by id: the service has checked the finding against the person's data scope (scopedFinding)",

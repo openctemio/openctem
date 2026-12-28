@@ -221,9 +221,11 @@ Migration `002916_dashboard_fact_tables`; see [dashboards.md](dashboards.md#fact
 - Trigger functions: `dash_mark_from_finding_rows`, `dash_mark_from_finding_update`, `dash_mark_from_asset_rows`,
   `dash_mark_asset_update`, `dash_mark_from_member_rows`, and `dash_mark_asset(uuid, uuid, smallint)`.
 - Facts maintainer (migration `dashboard_facts_maintainer`, docs/architecture/dashboards.md "Facts maintainer"):
-  - `dash_process_dirty(p_tenant uuid, p_limit integer) RETURNS TABLE (claimed, assets, recomputed, changed,
-    oldest_marked_at)` - claims up to `p_limit` dirty rows of the tenant (`FOR UPDATE SKIP LOCKED`), recomputes
-    assets whose ORed reasons include 1 or 16, deletes exactly the claimed rows; one transaction.
+  - `dash_process_dirty(p_tenant uuid, p_limit integer, p_lane integer, p_lanes integer, p_soft interval) RETURNS
+    TABLE (claimed, assets, recomputed, changed, oldest_marked_at, more)` - claims up to `p_limit` dirty rows of one
+    lane of the tenant (`FOR UPDATE SKIP LOCKED`), recomputes assets whose ORed reasons include 1 or 16, starts no
+    asset after `p_soft` (`more`), deletes exactly the claimed rows of the assets done; one transaction. The form
+    with the first two arguments is the only lane without a stop.
   - `dash_reconcile_asset(p_tenant uuid, p_asset uuid) RETURNS integer` - recomputes one asset and returns the fact
     rows corrected without a pending mark or an unmarked age-band crossing (drift).
   - `dash_fact_run_step(p_tenant uuid, p_limit integer) RETURNS TABLE (done, run_kind, step_drift)` - one resumable
@@ -297,6 +299,16 @@ Migration `threat_alert_reconcile`; see [emerging-threat-alerts.md](emerging-thr
   exist): queues the alerts that hold the asset.
 - `threat_alert_tenant_state.reconciled_at` - when the planner last queued every open alert of the organization
   (`ThreatAlertRepository.ReconcileDue`, every six hours).
+
+## Agent work function
+
+Migration `agent_work`; see [the spec](../specs/agent-work.md).
+
+- `end_ai_agent_work_of_connection()` - trigger function (`trigger_end_ai_agent_work_of_connection` on `mcp_oauth_grants`,
+  `AFTER UPDATE OF revoked_at`, only when a grant is revoked): when no live grant of the same person and application is
+  left, ends its open rows of `ai_run_handoffs` and their `ai_runs`, and drops the agreement in `mcp_connection_work`
+  after a disconnect by a person or the end of a membership. It takes the advisory lock of giving work
+  (`agent-work:<tenant>:<user>:<client>`; Go: `lockAIAgentWorkOf`), so nothing is given to a connection that is ending.
 
 ## Best Practices
 
