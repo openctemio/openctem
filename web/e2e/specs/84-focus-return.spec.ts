@@ -122,3 +122,31 @@ test(
     await expect(add).toBeFocused()
   }
 )
+
+for (const width of [1440, 390]) {
+  test(
+    `a dialog opened from a drawer gives the focus back to its button inside at ${width}`,
+    { tag: ['@shell', '@findings'] },
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto('/findings')
+      await page.waitForLoadState('networkidle')
+      await page
+        .getByRole('link', { name: /E2E finding.*, view details$/ })
+        .first()
+        .click()
+      const drawer = page.locator('[data-slot="detail-sheet"]')
+      await expect(drawer).toBeVisible()
+      const watchers = drawer.getByTestId('watchers-summary')
+      await watchers.scrollIntoViewIfNeeded()
+      await watchers.click()
+      const dialog = page.getByRole('dialog', { name: /^Watchers/ })
+      await expect(dialog).toBeVisible()
+      await page.waitForTimeout(500)
+      await page.keyboard.press('Escape')
+      await expect(dialog).toHaveCount(0)
+      await expect(watchers).toBeFocused()
+      await expect(drawer).toBeVisible()
+    }
+  )
+}

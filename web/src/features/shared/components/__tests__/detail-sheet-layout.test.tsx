@@ -1,9 +1,11 @@
 import * as React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { act, render, renderHook, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { KeyRound, Trash2 } from 'lucide-react'
 
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { giveFocusBack } from '@/components/ui/focus-return'
 import {
   DetailHeader,
   DetailSheet,
@@ -352,6 +354,104 @@ describe('DetailSheet on phones', () => {
     await userEvent.keyboard('{Escape}')
     await vi.waitFor(() => expect(document.activeElement).toBe(button))
   })
+
+  it('leaves the focus to a field the person went on to while it was leaving', async () => {
+    function Page() {
+      const [open, setOpen] = React.useState(false)
+      return (
+        <>
+          <button onClick={() => setOpen(true)}>Open details</button>
+          <input aria-label="Question" />
+          <DetailSheet
+            open={open}
+            onOpenChange={setOpen}
+            header={<DetailHeader title="x" onClose={() => setOpen(false)} />}
+          />
+        </>
+      )
+    }
+    render(<Page />)
+    await userEvent.click(screen.getByRole('button', { name: 'Open details' }))
+    // Not userEvent: the field is focused before the drawer gives the focus back.
+    fireEvent.keyDown(sheet(), { key: 'Escape' })
+    const field = screen.getByLabelText('Question')
+    field.focus()
+    await act(() => new Promise((done) => setTimeout(done, 50)))
+    expect(document.activeElement).toBe(field)
+  })
+
+  it('opened from a dialog, gives the focus back to its button there', async () => {
+    function Page() {
+      const [outer, setOuter] = React.useState(false)
+      const [open, setOpen] = React.useState(false)
+      return (
+        <>
+          <button onClick={() => setOuter(true)}>Open outer</button>
+          <Dialog open={outer} onOpenChange={setOuter}>
+            <DialogContent>
+              <DialogTitle>Outer</DialogTitle>
+              <button onClick={() => setOpen(true)}>Open details</button>
+            </DialogContent>
+          </Dialog>
+          <DetailSheet
+            open={open}
+            onOpenChange={setOpen}
+            header={<DetailHeader title="x" onClose={() => setOpen(false)} />}
+          />
+        </>
+      )
+    }
+    render(<Page />)
+    await userEvent.click(screen.getByRole('button', { name: 'Open outer' }))
+    const button = screen.getByRole('button', { name: 'Open details' })
+    await userEvent.click(button)
+    await vi.waitFor(() => expect(document.activeElement).toBe(sheet()))
+    await userEvent.keyboard('{Escape}')
+    await vi.waitFor(() => expect(document.activeElement).toBe(button))
+  })
+
+  it.each(['by itself', 'by its own way back'])(
+    'a dialog opened from it gives the focus back to its button inside, %s',
+    async (how) => {
+      function Page() {
+        const [open, setOpen] = React.useState(false)
+        const [dialog, setDialog] = React.useState(false)
+        const start = React.useRef<HTMLButtonElement>(null)
+        return (
+          <>
+            <button onClick={() => setOpen(true)}>Open details</button>
+            <DetailSheet
+              open={open}
+              onOpenChange={setOpen}
+              header={<DetailHeader title="x" onClose={() => setOpen(false)} />}
+            >
+              <button ref={start} onClick={() => setDialog(true)}>
+                Watchers
+              </button>
+            </DetailSheet>
+            <Dialog open={dialog} onOpenChange={setDialog}>
+              <DialogContent
+                onCloseAutoFocus={
+                  how === 'by itself' ? undefined : (e) => giveFocusBack(e, start.current)
+                }
+              >
+                <DialogTitle>People</DialogTitle>
+              </DialogContent>
+            </Dialog>
+          </>
+        )
+      }
+      render(<Page />)
+      await userEvent.click(screen.getByRole('button', { name: 'Open details' }))
+      const button = screen.getByRole('button', { name: 'Watchers' })
+      await userEvent.click(button)
+      const dialog = await screen.findByRole('dialog', { name: 'People' })
+      await vi.waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true))
+      await userEvent.keyboard('{Escape}')
+      await vi.waitFor(() => expect(document.activeElement).toBe(button))
+      expect(sheet()).toBeInTheDocument()
+    }
+  )
 
   it('never drags from a field or the footer', () => {
     render(
