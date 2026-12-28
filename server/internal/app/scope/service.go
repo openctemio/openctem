@@ -1013,6 +1013,12 @@ type ListExclusionsInput struct {
 	Search         string `validate:"max=255"`
 	Page           int    `validate:"min=0"`
 	PerPage        int    `validate:"min=0,max=100"`
+	Kinds          []string
+	// EndsWithinDays keeps what ends within so many days (0: no filter).
+	EndsWithinDays int
+	// CoveredOnly keeps what another exclusion in effect makes redundant.
+	CoveredOnly bool
+	Sort        string
 }
 
 // ListExclusions retrieves scope exclusions with filtering and pagination.
@@ -1047,6 +1053,9 @@ func (s *Service) ListExclusions(ctx context.Context, input ListExclusionsInput)
 
 	if input.Search != "" {
 		filter.Search = &input.Search
+	}
+	if err := s.listFilter(ctx, input, &filter); err != nil {
+		return pagination.Result[*scopedom.Exclusion]{}, err
 	}
 
 	page := pagination.New(input.Page, input.PerPage)

@@ -181,6 +181,8 @@ type MatchParts struct {
 	OtherNames bool
 	// ResolvingNames: for an address, the names that resolve to it.
 	ResolvingNames bool
+	// SiteTargets: for a URL of a whole site, the other assets of its host.
+	SiteTargets bool
 }
 
 // matchCounter counts what rules match without their findings

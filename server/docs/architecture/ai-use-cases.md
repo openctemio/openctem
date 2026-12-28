@@ -39,6 +39,9 @@ does not read is replaced by the default (fail closed); an unreadable row refuse
   own internal comment (reason `suggest_mode`); AI triage keeps the result card. A person acts on it.
 - **auto_apply**: a clean result at or above `min_confidence` that only adds information applies:
   a verdict that confirms a new finding (status `confirmed`), summary and remediation steps.
+  A finding confirmed this way is handled like one a person confirms, so linked tickets and
+  automations on that status follow; where the organization has either, the switch says so
+  (`confirm_is_followed`).
 
 Fixed rules, not settings (the same in every mode):
 

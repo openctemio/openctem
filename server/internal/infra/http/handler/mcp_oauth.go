@@ -136,7 +136,7 @@ const (
 	oauthErrorAdvice = `Contact whoever provides the application.`
 	// The same words for every reason: this page needs no sign-in, so it must
 	// not tell a stranger what the server's network answers.
-	oauthErrorAdviceUnread = `The server could not read the application's description. It reads descriptions from public addresses only. An application inside your network must be registered by an owner or administrator of your organization, under Settings, AI assistants (MCP), Applications.`
+	oauthErrorAdviceUnread = `The server could not read the application's description. It reads descriptions from public addresses only. An application inside your network must be registered by an owner or administrator of your organization, under Settings, Outside AI apps (MCP), Applications.`
 )
 
 func writeOAuthErrorPage(w http.ResponseWriter, e *mcpoauthapp.AuthorizeError) {

@@ -527,6 +527,93 @@
   }
 }
 
+/* The assistant's window (server/docs/specs/assistant-window-motion.md): it
+   grows out of its button, on a phone it rises from the lower edge. Transitions,
+   not keyframes: pressing on the way turns them round from where they are. */
+[data-slot='assistant-window'] {
+  transition:
+    opacity 90ms linear,
+    transform 260ms var(--ease-enter);
+}
+[data-slot='assistant-window'][data-state='closed'] {
+  opacity: 0;
+  transform: translateY(10px) scale(0.86);
+  transition-duration: 140ms;
+  transition-timing-function: var(--ease-exit);
+}
+@starting-style {
+  [data-slot='assistant-window'][data-state='open'] {
+    opacity: 0;
+    transform: translateY(10px) scale(0.86);
+  }
+}
+[data-slot='ask-button'] {
+  transition:
+    opacity 110ms linear,
+    background-color var(--dur-fast);
+}
+[data-slot='ask-button'][data-covered] {
+  opacity: 0;
+  transition:
+    opacity 110ms linear,
+    visibility 0s linear 110ms;
+}
+/* Phone sheets are Vaul drawers (components/ui/drawer.tsx), whose own keyframes
+   start anew when they are turned round. They move by a transition instead
+   (server/docs/specs/popup-motion.md). What a finger dragged is an inline style,
+   so the way out is important; the empty animation keeps a sheet mounted until
+   it is out. With reduced motion they only fade. */
+[data-vaul-drawer][data-vaul-snap-points][data-state] {
+  animation: none !important;
+  transition: transform var(--dur-sheet) var(--ease-sheet);
+}
+[data-vaul-overlay][data-vaul-snap-points][data-state] {
+  animation: none !important;
+  transition: opacity var(--dur-sheet) var(--ease-sheet);
+}
+[data-vaul-drawer][data-vaul-snap-points][data-state='closed'],
+[data-vaul-overlay][data-vaul-snap-points][data-state='closed'] {
+  animation: drawer-leaves var(--dur) !important;
+}
+[data-vaul-overlay][data-vaul-snap-points][data-state='closed'] {
+  opacity: 0 !important;
+  transition: opacity var(--dur) var(--ease-sheet) !important;
+}
+@starting-style {
+  [data-vaul-overlay][data-vaul-snap-points][data-state='open'] {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-vaul-drawer][data-vaul-snap-points][data-state='closed'] {
+    transform: translate3d(0, 100%, 0) !important;
+    transition: transform var(--dur) var(--ease-sheet) !important;
+  }
+  @starting-style {
+    [data-vaul-drawer][data-vaul-snap-points][data-state='open'] {
+      transform: translate3d(0, 100%, 0);
+    }
+  }
+}
+@keyframes drawer-leaves {
+  to {
+    --drawer-leaves: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-slot='assistant-window'],
+  [data-slot='assistant-window'][data-state='closed'],
+  [data-slot='ask-button'] {
+    transform: none;
+    transition: opacity 100ms linear;
+  }
+  @starting-style {
+    [data-slot='assistant-window'][data-state='open'] {
+      transform: none;
+    }
+  }
+}
+
 /* Sheets and drawers appear and go without sliding under reduced motion
    (a drawer let go short of closing snaps back at once). With no
    animation, Radix unmounts a closing sheet at once. */
@@ -537,6 +624,21 @@
   [data-slot='sheet-overlay'] {
     animation: none !important;
     transition: none !important;
+  }
+  /* A phone sheet fades instead. */
+  [data-vaul-drawer][data-vaul-snap-points][data-state],
+  [data-vaul-overlay][data-vaul-snap-points][data-state] {
+    transition: opacity 100ms linear !important;
+  }
+  [data-vaul-drawer][data-vaul-snap-points][data-state='closed'],
+  [data-vaul-overlay][data-vaul-snap-points][data-state='closed'] {
+    animation: drawer-leaves 100ms !important;
+    opacity: 0;
+  }
+  @starting-style {
+    [data-vaul-drawer][data-vaul-snap-points][data-state='open'] {
+      opacity: 0;
+    }
   }
 }
 
@@ -703,16 +805,11 @@
        page's. In this layer so it wins over the rows' own border and padding
        utilities. */
     /* Not a section whose rows are a table (`rows="table"`: it needs the
-       whole width), a section inside another section's rows, nor a group of
-       an index page (IndexGroups lays its groups side by side on its own). */
+       whole width), or a section inside another section's rows. */
     [data-page-width='form']
       :is([data-slot='settings-section'], [data-slot='danger-zone']):has(
         > [data-slot='settings-section-head'] + [data-slot='settings-section-body']
-      ):not(
-        [data-rows='table'],
-        [data-slot='settings-section-body'] *,
-        [data-slot='index-groups'] *
-      ) {
+      ):not([data-rows='table'], [data-slot='settings-section-body'] *) {
       display: grid;
       grid-template-columns: minmax(var(--page-form-aside), 1fr) minmax(0, var(--page-form-rows));
       column-gap: var(--sp-8);
@@ -723,8 +820,7 @@
     [data-page-width='form']
       :is([data-slot='settings-section'], [data-slot='danger-zone']):not(
         [data-rows='table'],
-        [data-slot='settings-section-body'] *,
-        [data-slot='index-groups'] *
+        [data-slot='settings-section-body'] *
       )
       > [data-slot='settings-section-head'] {
       padding-bottom: 0;
@@ -734,8 +830,7 @@
     [data-page-width='form']
       :is([data-slot='settings-section'], [data-slot='danger-zone']):not(
         [data-rows='table'],
-        [data-slot='settings-section-body'] *,
-        [data-slot='index-groups'] *
+        [data-slot='settings-section-body'] *
       )
       > [data-slot='settings-section-body']
       > :first-child {

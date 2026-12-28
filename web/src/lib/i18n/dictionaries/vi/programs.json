@@ -71,6 +71,7 @@
   "programs.identificationRequired": "Bắt buộc nhận diện",
   "programs.import": "Nhập chương trình",
   "programs.inEffect": "Có hiệu lực",
+  "programs.lead.active": "{n} đang chạy",
   "programs.locked.accept": "Chấp nhận và mở",
   "programs.locked.attest": "Tôi chấp nhận các điều khoản này và giữ bí mật chương trình cùng phạm vi của nó (điều khoản {hash}).",
   "programs.locked.badge": "chấp nhận điều khoản để mở",

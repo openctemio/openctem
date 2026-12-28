@@ -53,7 +53,10 @@ export function cornerLift(width: number): number {
 
 /** `cornerLift`, followed while bars come and go, the page scrolls or the screen changes. */
 export function useCornerLift(width: number): number {
-  const [lift, setLift] = React.useState(0)
+  // Measured before the first frame, so a surface never starts too low.
+  const [lift, setLift] = React.useState(() =>
+    typeof window === 'undefined' ? 0 : cornerLift(width)
+  )
   React.useEffect(() => {
     let frame = 0
     const measure = () => {
@@ -104,26 +107,34 @@ export const TOAST_CORNER_LIFT_VAR = '--toast-corner-lift'
 const TOAST_ROOM = 356 + 2 * 24 // a toast and its distance from both sides
 const COMPOSER_ROOM = 128 // the question box stays free under a toast
 
-/** Tells the page and the toaster what stands in the corner. */
+/** The widths of what stands in the corner: the button, and the window over it. */
+const rooms = new Map<symbol, number>()
+
+function setRoom() {
+  const root = document.documentElement.style
+  if (rooms.size === 0) {
+    for (const name of [TOAST_CORNER_VAR, TOAST_CORNER_LIFT_VAR, CORNER_SPACE_VAR])
+      root.removeProperty(name)
+    return
+  }
+  const width = Math.max(...rooms.values())
+  const beside = window.innerWidth - width - BAR_GAP >= TOAST_ROOM
+  root.setProperty(TOAST_CORNER_VAR, beside ? `${width + BAR_GAP}px` : '0px')
+  root.setProperty(TOAST_CORNER_LIFT_VAR, beside ? '0px' : `${COMPOSER_ROOM}px`)
+  root.setProperty(CORNER_SPACE_VAR, `${CORNER_BUTTON + CORNER_EDGE}px`)
+}
+
+/** Tells the page and the toaster what stands in the corner; the widest counts. */
 export function useCornerRoom(width: number): void {
   React.useEffect(() => {
-    const root = document.documentElement.style
-    const set = () => {
-      const beside = window.innerWidth - width - BAR_GAP >= TOAST_ROOM
-      root.setProperty(TOAST_CORNER_VAR, beside ? `${width + BAR_GAP}px` : '0px')
-      root.setProperty(TOAST_CORNER_LIFT_VAR, beside ? '0px' : `${COMPOSER_ROOM}px`)
-    }
-    set()
-    window.addEventListener('resize', set)
+    const id = Symbol()
+    rooms.set(id, width)
+    setRoom()
+    window.addEventListener('resize', setRoom)
     return () => {
-      window.removeEventListener('resize', set)
-      root.removeProperty(TOAST_CORNER_VAR)
-      root.removeProperty(TOAST_CORNER_LIFT_VAR)
+      window.removeEventListener('resize', setRoom)
+      rooms.delete(id)
+      setRoom()
     }
   }, [width])
-  React.useEffect(() => {
-    const root = document.documentElement.style
-    root.setProperty(CORNER_SPACE_VAR, `${CORNER_BUTTON + CORNER_EDGE}px`)
-    return () => void root.removeProperty(CORNER_SPACE_VAR)
-  }, [])
 }

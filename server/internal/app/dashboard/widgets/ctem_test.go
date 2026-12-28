@@ -49,6 +49,12 @@ type ctemFacts struct {
 	ticketTeams   []dashboard.TicketTeamRow
 	ticketNoise   dashboard.TicketNoiseCounts
 	ticketTenants []shared.ID
+	// Reopened and held findings are recorded from this time on (nil: always).
+	changeKnown *time.Time
+}
+
+func (f *ctemFacts) ChangeKnownSince(context.Context, shared.ID) (*time.Time, error) {
+	return f.changeKnown, nil
 }
 
 func (f *ctemFacts) FactsBuiltAt(context.Context, shared.ID) (*time.Time, error) {

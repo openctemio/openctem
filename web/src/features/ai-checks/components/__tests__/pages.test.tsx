@@ -38,6 +38,10 @@ vi.mock('@/hooks/use-list-params', async () => {
         page: 1,
         perPage: 25,
         pagination: { pageIndex: 0, pageSize: 25 },
+        q: '',
+        searchTerm: '',
+        setSearch: vi.fn(),
+        reset: vi.fn(),
         setPagination: vi.fn(),
         setFilter: (k: string, v: string) => set((f) => ({ ...f, [k]: v })),
       }
@@ -115,10 +119,16 @@ describe('being there', () => {
   })
 })
 
+/** The address of one group of what a person asked. */
+const questions = (group: string) =>
+  `/api/v1/findings/ai-triage/requests?group=${group}&page=1&per_page=25`
+
 describe('the list of AI work with nothing in it', () => {
   const list = '/api/v1/findings/ai-checks?page=1&per_page=25'
+  const none = { needs_look: 0, working: 0, finished: 0 }
   const open = (config: object | (() => never), rows: object[] = []) => {
     serve({
+      [questions('needs_look')]: { data: [], counts: none, total: 0, page: 1, per_page: 25 },
       [list]: { data: rows, total: rows.length, page: 1, per_page: 25, total_pages: 1 },
       '/api/v1/findings/ai-triage/config': config,
     })
@@ -161,6 +171,7 @@ describe('the list of AI work with nothing in it', () => {
   })
 
   it('work given before AI was turned off stays in the list', async () => {
+    search = 'tab=checks'
     open(off, [
       { id: 'c1', state: 'done', created_at: '2026-12-24T10:00:00Z', started_by_name: 'An' },
     ])

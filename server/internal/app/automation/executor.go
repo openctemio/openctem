@@ -203,11 +203,11 @@ func NewWorkflowExecutor(
 func (e *WorkflowExecutor) registerDefaultHandlers() {
 	// Notification-based actions will use the notification service
 	if e.notificationService != nil {
-		e.notificationHandler = &DefaultNotificationHandler{
-			notificationService: e.notificationService,
-			integrationService:  e.integrationService,
-			logger:              e.logger,
+		h := &DefaultNotificationHandler{notificationService: e.notificationService, logger: e.logger}
+		if e.integrationService != nil { // a nil pointer in the interface would not read as none
+			h.integrationService = e.integrationService
 		}
+		e.notificationHandler = h
 	}
 }
 
@@ -814,7 +814,7 @@ func (e *WorkflowExecutor) executeActionNode(ctx context.Context, execCtx *Execu
 	if actionType == automationdom.ActionTypeCreateTicket || actionType == automationdom.ActionTypeUpdateTicket {
 		e.recordLiveTicket(ctx, execCtx, node, out, err)
 	}
-	if held := heldTicketReason(out); err == nil && held != "" && actionType == automationdom.ActionTypeTriggerAITriage {
+	if held := heldReason(out); err == nil && held != "" && actionType == automationdom.ActionTypeTriggerAITriage {
 		t := automationdom.StepTrace{In: 1}
 		t.Skip(automationdom.SkipHeld(held), 1)
 		execCtx.setTrace(node.NodeKey, t)
@@ -889,8 +889,14 @@ func (e *WorkflowExecutor) executeNotificationNode(ctx context.Context, execCtx 
 	out, sendErr := e.notificationHandler.Send(WithAutomationCause(stepCtx, stepCause(execCtx.Run, node.NodeKey)), input)
 	d := notificationDelivery(input)
 	d.Status, d.Attempts = automationdom.DeliverySent, 1
-	if sendErr != nil {
+	switch held := heldReason(out); {
+	case sendErr != nil:
 		d.Status, d.Error = automationdom.DeliveryFailed, sendErr.Error()
+	case held != "":
+		d.Status, d.Attempts, d.Payload["held_reason"] = automationdom.DeliveryHeld, 0, held
+		t := automationdom.StepTrace{In: 1}
+		t.Skip(automationdom.SkipHeld(held), 1)
+		execCtx.setTrace(node.NodeKey, t)
 	}
 	e.recordDelivery(ctx, execCtx, node, d)
 	return out, sendErr
@@ -933,7 +939,7 @@ func (e *WorkflowExecutor) recordLiveTicket(ctx context.Context, execCtx *Execut
 	if project, ok := node.Config.ActionConfig["project_key"].(string); ok {
 		d.Target = project
 	}
-	switch held := heldTicketReason(out); {
+	switch held := heldReason(out); {
 	case err != nil:
 		d.Status, d.Error = automationdom.DeliveryFailed, err.Error()
 	case held != "":
@@ -948,10 +954,10 @@ func (e *WorkflowExecutor) recordLiveTicket(ctx context.Context, execCtx *Execut
 	e.recordDelivery(ctx, execCtx, node, d)
 }
 
-// heldTicketReason is why a create_ticket step filed nothing: the create
-// policy held the finding back, or the finding waits for verification.
-// Empty when it was filed.
-func heldTicketReason(out map[string]any) string {
+// heldReason is why a step sent or filed nothing without failing: the create
+// policy held the finding back, the finding waits for verification, or the
+// channel does not want the severity. Empty when it did.
+func heldReason(out map[string]any) string {
 	key := ""
 	switch {
 	case out["held"] == true:

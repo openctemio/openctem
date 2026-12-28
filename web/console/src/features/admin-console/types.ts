@@ -531,6 +531,8 @@ export interface AdminOverview {
     scan_runs_past_deadline: number
     outbox_failed: number
     outbox_dead: number
+    /** Live automations whose AI step is refused because of their owner; null: not known. */
+    ai_automations_owner_refused?: number | null
   }
   generated_at: string
 }
@@ -1072,6 +1074,21 @@ export interface LeakedSecretStorageSettings extends SettingChange {
   /** the value while nothing is stored: on self-managed, off on a managed service */
   default: boolean
   version: number
+}
+
+/** Old leaked accounts with extra fields in clear text, over all organizations. */
+export interface LeakedClearFields {
+  accounts: number
+  organizations: number
+  /** false while the server has no encryption key */
+  can_encrypt: boolean
+}
+
+/** What one run of the encryption did; `left` > 0: run it again. */
+export interface LeakedClearFieldsResult {
+  encrypted: number
+  skipped: number
+  left: number
 }
 
 /** One opened private range. */

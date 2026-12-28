@@ -6,7 +6,7 @@ import { useTranslation } from '@/context/i18n-provider'
 import type { ScanLastRun } from '@/lib/api/scan-types'
 import { safeHref } from '@/lib/safe-href'
 import { cn } from '@/lib/utils'
-import { blockedRunHint, lastRunReason } from '../lib/scan-status'
+import { blockedRunHint, isWaitingForSensor, lastRunReason } from '../lib/scan-status'
 
 /**
  * Why the latest run was blocked, visible (not only on hover, which a phone
@@ -74,12 +74,7 @@ export function LastRunCell({
   const reason = lastRunReason(run, t, locale)
   // A run whose every task still waits in the queue is waiting for a sensor,
   // not "running 0%".
-  const ts = run.task_summary
-  const waiting =
-    (run.status === 'running' || run.status === 'pending') &&
-    !!ts &&
-    ts.total > 0 &&
-    ts.queued === ts.total
+  const waiting = isWaitingForSensor(run)
   const body = (
     <span
       className={cn(

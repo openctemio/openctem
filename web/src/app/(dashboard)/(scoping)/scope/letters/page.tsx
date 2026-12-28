@@ -13,6 +13,9 @@ import type { ColumnDef } from '@tanstack/react-table'
 import { toast } from 'sonner'
 import { Download, FileSignature, Upload } from 'lucide-react'
 import { Main } from '@/components/layout'
+import { formatNumber } from '@/lib/app-locale'
+import { ListCount } from '@/features/shared/components/list-title-row'
+import { PageLead } from '@/features/shared/components/page-lead'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -48,6 +51,11 @@ import { EmptyCell } from '@/features/shared/components/empty-cell'
 
 function errorText(err: unknown, fallback: string): string {
   return err instanceof ApiClientError ? err.message : fallback
+}
+
+/** In effect and ending within 30 days: the "Ends in" mark of the list. */
+function expiresSoon(letter: AuthorizationLetter): boolean {
+  return !letter.revoked_at && !!letter.in_effect && daysLeft(letter.valid_until) <= 30
 }
 
 function LetterStatus({ letter }: { letter: AuthorizationLetter }) {
@@ -291,13 +299,7 @@ export default function ScopeLettersPage() {
   return (
     <Main>
       <PageStack>
-        <PageHeader
-          title={t('scope.title', 'Scope')}
-          description={t(
-            'letters.description',
-            'Signed letters that authorize testing systems your organization does not own. A letter authorizes nothing by itself: scope entries that name it need approval and stop when it expires or is revoked.'
-          )}
-        >
+        <PageHeader title={t('scope.title', 'Scope')}>
           {canUpload && (
             <Button onClick={() => setUploading(true)}>
               <Upload className="h-4 w-4" />
@@ -306,6 +308,27 @@ export default function ScopeLettersPage() {
           )}
         </PageHeader>
         <GatedSectionTabs tabs={SCOPE_SECTION_TABS} label={t('scope.sections', 'Scope sections')} />
+        <PageLead
+          title={t('letters.lead.title', 'Letters')}
+          count={
+            <ListCount
+              failed={!!error && 'said-below'}
+              total={data?.length ?? 0}
+              loading={isLoading}
+            />
+          }
+          state={
+            data?.length && !error
+              ? t('letters.lead.expireSoon', '{n} expire soon', {
+                  n: formatNumber(data.filter(expiresSoon).length),
+                })
+              : undefined
+          }
+          help={t(
+            'letters.description',
+            'Signed letters that authorize testing systems your organization does not own. A letter authorizes nothing by itself: scope entries that name it need approval and stop when it expires or is revoked.'
+          )}
+        />
 
         <>
           {canUpload && (

@@ -16,6 +16,8 @@ import { useCallback, useMemo, useState } from 'react'
 import type { ColumnDef, SortingState } from '@tanstack/react-table'
 import { ArrowUpDown, ListChecks } from 'lucide-react'
 import { ToolbarSelect } from '@/features/shared/components/toolbar-select'
+import { ListCount } from '@/features/shared/components/list-title-row'
+import { PageLead } from '@/features/shared/components/page-lead'
 import { useTranslation } from '@/context/i18n-provider'
 import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { EmptyDue } from '@/features/shared/components/empty-due'
@@ -417,7 +419,17 @@ export function FixPlan() {
 
   return (
     <>
-      <MetricStrip items={metrics} loading={stripLoading} error={stripError} listFirst />
+      <PageLead
+        title={t('nav.item.fix-plan', 'Fix plan')}
+        count={
+          <ListCount
+            failed={list.error && !list.data && 'said-below'}
+            total={total}
+            loading={list.isLoading && !list.data}
+          />
+        }
+        help={t('remediationHub.plan.description')}
+      />
       <DataTable
         columns={columns}
         data={rows}
@@ -431,6 +443,9 @@ export function FixPlan() {
           placeholder: t('remediationHub.tasks.search'),
         }}
         toolbarStart={toolbarStart}
+        figures={
+          <MetricStrip items={metrics} loading={stripLoading} error={stripError} listFirst />
+        }
         isLoading={list.isLoading}
         error={list.error && !list.data ? list.error : undefined}
         errorTitle={t('remediationHub.plan.loadError')}

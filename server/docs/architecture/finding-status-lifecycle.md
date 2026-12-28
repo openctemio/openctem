@@ -417,7 +417,11 @@ not an audit row. A batch of more than one finding
 adds one `finding.bulk_updated` summary row. Closing or dispositioning a
 critical-tier finding is audited at high severity, other moves at medium.
 Assignments write `finding.assigned` / `finding.unassigned` with the previous
-and new assignee (single and bulk). The end of a risk acceptance writes its
+and new assignee (single and bulk). A change of tags writes `finding.tags_changed`
+with the old and new tags, and a `metadata_updated` timeline entry (`field: tags`,
+`added`, `removed`) that names the person, or the automation
+(`source_metadata.workflow_id`); a write that leaves the tags as they were writes
+neither (`internal/app/finding/tags_history.go`). The end of a risk acceptance writes its
 audit row in the same transaction as the reopen. Audit rows carry the
 finding's tenant. Writes are best effort (a failed audit never undoes a move)
 except the acceptance end, which is transactional.
@@ -752,7 +756,9 @@ instead).
   notifies the members who may decide it, in-app (`finding_approval`) and by
   email: owners, admins and roles holding `findings:approve`
   (`ScopeActorRepository.FindingApprovers`), filtered to those whose data scope
-  holds the finding (`datascope.AssertFindingForUser`), never the requester
+  holds the finding (`datascope.AssertFindingForUser`) and, for a pentest
+  finding, who may see it by its campaign
+  (`datascope.AssertFindingCampaignForUser`), never the requester
   (`internal/app/finding/approval_notify.go`). The email carries the finding
   title, requested status and dates, never the justification; the link opens
   the inbox, sign-in required. `POST /api/v1/approvals/{id}/remind`
@@ -862,7 +868,8 @@ instead).
   approver, at most once per 23 hours and organization
   (`finding_approval_digest_sent`), one in-app notice
   (`finding_approval_digest`) and one email: the requests they may decide
-  (never their own, the finding in their data scope), how many expire within
+  (never their own, the finding in their data scope, a pentest finding only by
+  its campaign), how many expire within
   two days, and up to five titles they can see
   (`internal/app/finding/approval_digest.go`). Muting the digest type in the
   notification preferences opts out of both.

@@ -175,6 +175,12 @@ var findingMergeKeptRefs = map[string]string{
 	// One row per finding (primary key tenant_id, finding_id): the survivor
 	// keeps its own web location, the tombstone keeps the one it observed.
 	"finding_web_locations.finding_id": "kept on the tombstone; the survivor keeps its own web location",
+	// The days each of the two was counted as open are history: the daily
+	// facts read both rows, each with its own periods, so the survivor and
+	// the tombstone together say on which days one of them was open
+	// (docs/specs/figures-agree.md). A move would count those days wrong, and
+	// two lasting holds would collide.
+	"finding_open_gaps.finding_id": "kept on the tombstone; the days it was counted as open are its own",
 }
 
 // FindingMergeReferenceHandling returns "table.column" for every reference to
@@ -372,10 +378,12 @@ var causeAssetMerge = findingMergeCause{Reason: "asset_merge", Phrase: "by an as
 // asset merge, the re-fingerprint job and "mark duplicate of".
 func mergeFindingInto(ctx context.Context, tx *sql.Tx, tenantID, survivorID, loserID string, cause findingMergeCause) error {
 	var survivorStatus, loserStatus string
+	var wasHeld bool
 	if err := tx.QueryRowContext(ctx,
 		`SELECT (SELECT status FROM findings WHERE id = $1 AND tenant_id = $3),
-		        (SELECT status FROM findings WHERE id = $2 AND tenant_id = $3)`,
-		survivorID, loserID, tenantID).Scan(&survivorStatus, &loserStatus); err != nil {
+		        (SELECT status FROM findings WHERE id = $2 AND tenant_id = $3),
+		        (SELECT `+heldNowSQL+` FROM findings WHERE id = $1 AND tenant_id = $3)`,
+		survivorID, loserID, tenantID).Scan(&survivorStatus, &loserStatus, &wasHeld); err != nil {
 		return fmt.Errorf("read statuses for finding merge: %w", err)
 	}
 
@@ -383,7 +391,21 @@ func mergeFindingInto(ctx context.Context, tx *sql.Tx, tenantID, survivorID, los
 		if _, err := tx.ExecContext(ctx, `
 			UPDATE findings s SET
 				status = l.status, resolution = l.resolution, closure_reason = l.closure_reason, verification = l.verification,
-				resolved_at = l.resolved_at, resolved_by = l.resolved_by,
+				-- The survivor leaves the open count now, or left it when it was
+				-- closed itself, never on the loser's date: the loser's own
+				-- days stay with the loser.
+				resolved_at = CASE WHEN NOT `+vulnerability.ClosedStatusSQL("l.status")+` THEN l.resolved_at
+					WHEN is_open_finding_status(s.status) THEN NOW()
+					WHEN s.status = 'resolved' THEN s.resolved_at
+					ELSE l.resolved_at END,
+				resolved_by = l.resolved_by,
+				-- The status brings its own hold, or none: a decision made
+				-- without a doubt ends the survivor's hold. A survivor that
+				-- counts as open without a hold gets none.
+				verification_state = CASE WHEN s.verification_state = 'held' OR (is_open_finding_status(l.status) AND NOT is_open_finding_status(s.status))
+					THEN l.verification_state ELSE s.verification_state END,
+				hold_reasons = CASE WHEN s.verification_state = 'held' OR (is_open_finding_status(l.status) AND NOT is_open_finding_status(s.status))
+					THEN l.hold_reasons ELSE s.hold_reasons END,
 				verified_at = l.verified_at, verified_by = l.verified_by,
 				-- an inherited acceptance keeps its end (an accepted risk always ends)
 				acceptance_expires_at = CASE WHEN l.status = 'accepted'
@@ -393,6 +415,21 @@ func mergeFindingInto(ctx context.Context, tx *sql.Tx, tenantID, survivorID, los
 			survivorID, loserID, tenantID, time.Now().Add(vulnerability.DefaultAcceptanceDuration)); err != nil {
 			return fmt.Errorf("inherit finding status: %w", err)
 		}
+	}
+
+	// Held only while neither counts as open: a loser that does releases the
+	// survivor.
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE findings s SET verification_state = l.verification_state, hold_reasons = l.hold_reasons
+		FROM findings l
+		WHERE s.id = $1 AND s.tenant_id = $3 AND l.id = $2 AND l.tenant_id = $3
+		  AND s.verification_state = 'held' AND is_open_finding_status(s.status)
+		  AND l.verification_state <> 'held' AND is_open_finding_status(l.status)`,
+		survivorID, loserID, tenantID); err != nil {
+		return fmt.Errorf("release merged finding: %w", err)
+	}
+	if err := keepOwnFirstDay(ctx, tx, tenantID, survivorID, loserID); err != nil {
+		return err
 	}
 
 	// Tickets and tags are unioned (survivor's order first), the earliest
@@ -457,9 +494,12 @@ func mergeFindingInto(ctx context.Context, tx *sql.Tx, tenantID, survivorID, los
 		return fmt.Errorf("mark merged finding duplicate: %w", err)
 	}
 
-	survivorChanges, _ := json.Marshal(map[string]string{
-		"merged_from": loserID, "reason": cause.Reason, "loser_status": loserStatus,
-	})
+	changes := map[string]string{"merged_from": loserID, "reason": cause.Reason, "loser_status": loserStatus} //nolint:goconst // a key of the timeline entry, not a part of a location key
+	mergedMessage, err := tellHold(ctx, tx, tenantID, survivorID, wasHeld, changes)
+	if err != nil {
+		return err
+	}
+	survivorChanges, _ := json.Marshal(changes)
 	loserChanges, _ := json.Marshal(map[string]string{"duplicate_of": survivorID, "reason": cause.Reason})
 	actorType := cause.ActorType
 	if actorType == "" {
@@ -473,10 +513,53 @@ func mergeFindingInto(ctx context.Context, tx *sql.Tx, tenantID, survivorID, los
 		INSERT INTO finding_activities (tenant_id, finding_id, activity_type, actor_type, actor_id, changes, source, message)
 		VALUES ($1, $2, 'duplicate_marked', $8, $9, $3, $10, $4),
 		       ($1, $5, 'duplicate_marked', $8, $9, $6, $10, $7)`,
-		tenantID, survivorID, survivorChanges, "Merged duplicate finding "+loserID+" into this finding",
+		tenantID, survivorID, survivorChanges, "Merged duplicate finding "+loserID+" into this finding"+mergedMessage,
 		loserID, loserChanges, "Marked duplicate of "+survivorID+" "+cause.Phrase,
 		actorType, actorID, cause.Reason); err != nil {
 		return fmt.Errorf("record finding merge activity: %w", err)
+	}
+	return nil
+}
+
+// heldNowSQL is whether a findings row is held out of the open count.
+const heldNowSQL = `(verification_state = 'held' AND is_open_finding_status(status))`
+
+// tellHold adds to the survivor's timeline entry that the merge ended its hold
+// or brought one along ("hold" in changes), and returns the sentence for it. A
+// hold that ends any other way has no entry, so this is where a person sees why
+// the finding counts from now on.
+func tellHold(ctx context.Context, tx *sql.Tx, tenantID, survivorID string, was bool, changes map[string]string) (string, error) {
+	var open, held bool
+	if err := tx.QueryRowContext(ctx, `SELECT is_open_finding_status(status), `+heldNowSQL+` FROM findings WHERE id = $1 AND tenant_id = $2`,
+		survivorID, tenantID).Scan(&open, &held); err != nil {
+		return "", fmt.Errorf("read the hold after a finding merge: %w", err)
+	}
+	switch {
+	case was && open && !held:
+		changes["hold"] = "ended"
+		return "; it is no longer held for a check, because the duplicate already counted as open", nil
+	case !was && held:
+		changes["hold"] = "taken_over"
+		return "; it is held for a check because the duplicate was held", nil
+	default:
+		return "", nil
+	}
+}
+
+// keepOwnFirstDay records, before the survivor takes over the loser's earlier
+// first-seen date, on which day it was found itself: the daily facts count it
+// from then on and the loser for the days before. One row is enough, the first
+// one holds the survivor's own date.
+func keepOwnFirstDay(ctx context.Context, tx *sql.Tx, tenantID, survivorID, loserID string) error {
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO finding_open_gaps (tenant_id, finding_id, kind, gap_from, gap_until)
+		SELECT s.tenant_id, s.id, 'merged', l.first_detected_at, COALESCE(s.first_detected_at, s.created_at)
+		FROM findings s JOIN findings l ON l.tenant_id = s.tenant_id AND l.id = $2
+		WHERE s.tenant_id = $3 AND s.id = $1 AND l.first_detected_at < COALESCE(s.first_detected_at, s.created_at)
+		  AND NOT EXISTS (SELECT 1 FROM finding_open_gaps g
+		                  WHERE g.tenant_id = s.tenant_id AND g.finding_id = s.id AND g.kind = 'merged')`,
+		survivorID, loserID, tenantID); err != nil {
+		return fmt.Errorf("keep the survivor's first day: %w", err)
 	}
 	return nil
 }

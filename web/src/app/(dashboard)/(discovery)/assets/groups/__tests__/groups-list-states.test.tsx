@@ -11,6 +11,7 @@ const state = vi.hoisted(() => ({
   bulkDelete: vi.fn(),
   search: '',
   can: true,
+  findingsAsOf: undefined as string | undefined,
   neverScanned: {} as Record<string, number>,
 }))
 
@@ -62,7 +63,13 @@ vi.mock('@/features/asset-groups', () => ({
   },
   useGroupAssets: () => ({ data: [] }),
   useAssetGroupStats: () => ({
-    data: { total: 3, byCriticality: {}, totalAssets: 0, averageRiskScore: 0 },
+    data: {
+      total: 3,
+      byCriticality: {},
+      totalAssets: 0,
+      averageRiskScore: 0,
+      findingsAsOf: state.findingsAsOf,
+    },
     isLoading: false,
   }),
   useCreateAssetGroup: () => ({ trigger: vi.fn() }),
@@ -89,6 +96,7 @@ beforeEach(() => {
   state.total = 0
   state.search = ''
   state.can = true
+  state.findingsAsOf = undefined
   state.refresh.mockReset()
   state.bulkDelete.mockReset()
 })
@@ -104,6 +112,21 @@ const group = (id: string, name: string) => ({
 })
 
 describe('/assets/groups', () => {
+  it('says how old the finding counts are, only when they lag, and moves nothing for it', () => {
+    state.data = [group('g1', 'Payments')]
+    const header = () => screen.getByRole('button', { name: 'Findings' })
+    const { rerender, container } = render(<AssetGroupsPage />)
+    expect(header()).toHaveAttribute('title', 'Findings')
+    const text = container.textContent
+
+    state.findingsAsOf = new Date(Date.now() - 10 * 60_000).toISOString()
+    rerender(<AssetGroupsPage />)
+    expect(header()).toHaveAttribute('title', 'Findings. Counted 10 minutes ago')
+    expect(header()).toHaveAccessibleDescription('Findings. Counted 10 minutes ago')
+    // No line of its own above the table.
+    expect(container.textContent).toBe(text)
+  })
+
   it('a failed load shows an error with retry, not the empty state', () => {
     state.isError = true
     render(<AssetGroupsPage />)

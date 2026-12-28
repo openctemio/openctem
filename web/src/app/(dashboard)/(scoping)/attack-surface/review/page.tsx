@@ -19,13 +19,7 @@ export default function AttackSurfaceSuggestionsPage() {
   return (
     <Main>
       <PageStack>
-        <PageHeader
-          title={t('attackSurface.title', 'Attack surface')}
-          description={t(
-            'attackSurface.suggestions.description',
-            'Names and addresses that need a person to decide whether they are yours. Nothing joins your scope until someone confirms it.'
-          )}
-        />
+        <PageHeader title={t('attackSurface.title', 'Attack surface')} />
         <AttackSurfaceSectionTabs />
         <ReviewWorkspace />
       </PageStack>

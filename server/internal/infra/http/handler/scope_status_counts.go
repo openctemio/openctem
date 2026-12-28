@@ -26,6 +26,8 @@ type ScopeExclusionListResponse struct {
 	ListResponse[ScopeExclusionResponse]
 	// StatusCounts is present with include=status_counts.
 	StatusCounts *map[string]int64 `json:"status_counts,omitempty"`
+	// Overview is present with include=overview or covered=true.
+	Overview *ExclusionOverviewResponse `json:"overview,omitempty"`
 }
 
 func wantsStatusCounts(r *http.Request) bool { return wantsInclude(r, "status_counts") }

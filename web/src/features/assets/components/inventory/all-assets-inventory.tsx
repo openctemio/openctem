@@ -52,6 +52,7 @@ import Link from '@/components/link'
 import { Main } from '@/components/layout'
 import {
   PageHeader,
+  PageLead,
   PageStack,
   EmptyState,
   ErrorState,
@@ -63,11 +64,7 @@ import { ActionMenu, type ActionMenuEntry } from '@/components/ui/action-menu'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { copyToClipboard } from '@/lib/clipboard'
 import { shareableLink } from '@/lib/org-link'
-import {
-  ListCount,
-  ListTitleRow,
-  ListViewChanged,
-} from '@/features/shared/components/list-title-row'
+import { ListCount, ListViewChanged } from '@/features/shared/components/list-title-row'
 import type { SavedViewsActions } from '@/features/saved-views/components/saved-views-menu'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -133,6 +130,7 @@ import { useInventoryTableBulk } from './inventory-bulk-bar'
 import { InventoryFacetPanel } from './inventory-facet-panel'
 import { InventoryTable } from './inventory-table'
 import { InventoryHealthLine } from './inventory-health-line'
+import { useNoOwnerFigure } from '../attention/use-attention-count'
 import { InventoryHiddenChip } from './inventory-hidden-chip'
 import { OutOfScopeChip } from '@/features/shared/components/out-of-scope-chip'
 import type { OutOfScopeView } from '@/features/shared/lib/out-of-scope'
@@ -586,6 +584,7 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
   }, [mutate, statsMutate, typeStatsMutate, lensStatsMutate, networksMutate])
 
   const forms = useInventoryAssetForms(registry, refresh)
+  const noOwner = useNoOwnerFigure()
 
   // Several assets at once: the table draws the checkbox column and the bulk
   // bar (two direct actions, the rest under More). Without a bulk permission
@@ -981,30 +980,12 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
       onSave={openSaveView}
       onReset={resetView}
     />
-  ) : lens?.description ? (
-    <span className="hidden truncate text-xs text-muted-foreground md:inline">
-      {t(`assets.lensDescription.${lens.id}`, lens.description)}
-    </span>
-  ) : (
-    // The list at rest: the inventory's health figures, each a link to the
-    // list that fixes it. From 768 px; on a phone the reasons are one tap
-    // away on Needs attention.
-    <InventoryHealthLine className="hidden md:block" />
-  )
+  ) : undefined
 
   return (
     <Main>
       <PageStack>
-        <PageHeader
-          title={t('assets.overview.title', 'Assets')}
-          viewSwitcher={viewSwitcher}
-          // On a phone the primary action is a 36 px square in the title row,
-          // before the view switch (not a row of its own), so the switch keeps
-          // its place at the row's end on both views: the title gives up the
-          // room it does not use.
-          className="max-md:[&>div:first-child]:basis-24"
-          actionsClassName="order-1 basis-auto sm:order-2"
-        >
+        <PageHeader title={t('assets.overview.title', 'Assets')}>
           {canWrite && (
             <InventoryAddButton
               compact
@@ -1018,10 +999,12 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
         </PageHeader>
         <AssetsSectionTabs />
 
-        {/* The view's title row: its name and its one count (the results the
-            list shows, filters and search applied), then the list's actions.
-            The page header keeps the page-level ones (Add, the view switch). */}
-        <ListTitleRow
+        {/* The lead: the view's name and its one count (the results the list
+            shows, filters and search applied), then the list's actions and
+            the view switch. What the lens holds and the inventory's health
+            figures, each a link to the list that fixes it, stand behind the
+            info button. */}
+        <PageLead
           data-testid="inventory-title-row"
           title={<span data-testid="inventory-view-title">{viewTitle}</span>}
           count={
@@ -1047,6 +1030,24 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
           // addresses) stays first in the chips row: it comes and goes with
           // the filters, and the title row never moves.
           start={titleStart}
+          state={
+            noOwner === undefined
+              ? undefined
+              : t('assets.lead.noOwner', '{n} without an owner', { n: noOwner })
+          }
+          help={
+            <>
+              <p>
+                {lens?.description
+                  ? t(`assets.lensDescription.${lens.id}`, lens.description)
+                  : t(
+                      'assets.overview.description',
+                      'Everything your organization owns that can be attacked, by area.'
+                    )}
+              </p>
+              <InventoryHealthLine className="mt-2" />
+            </>
+          }
         >
           {!isPhone && refreshButton}
           {!isPhone && (
@@ -1063,7 +1064,8 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
             </Button>
           )}
           {!isPhone && listMenu}
-        </ListTitleRow>
+          {viewSwitcher}
+        </PageLead>
 
         <div className="flex items-start">
           <div className="min-w-0 flex-1">

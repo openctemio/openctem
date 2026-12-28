@@ -109,6 +109,50 @@ describe('ConnectionsList', () => {
     await waitFor(() => expect(onScope).toHaveBeenCalledWith('g1'))
   })
 
+  const comments = { ...conn, scopes: ['mcp:findings.read', 'mcp:work'], asks_first: false }
+  const mine = (c: McpConnection, more: Partial<Parameters<typeof ConnectionsList>[0]> = {}) =>
+    render(
+      <ConnectionsList
+        connections={[c]}
+        isLoading={false}
+        onRevoke={vi.fn()}
+        emptyTitle="none"
+        emptyDescription="none"
+        {...more}
+      />
+    )
+
+  it('switches "Ask before each comment" on and off for one application', async () => {
+    const onAskFirst = vi.fn(async () => {})
+    const { unmount } = mine(comments, { onAskFirst })
+    const off = screen.getByRole('switch', { name: 'Ask before each comment, Desk Assistant' })
+    expect(off).not.toBeChecked()
+    await userEvent.click(off)
+    expect(onAskFirst).toHaveBeenCalledWith('g1', true)
+    unmount()
+    mine({ ...comments, asks_first: true }, { onAskFirst })
+    const on = screen.getByRole('switch', { name: /Ask before each comment/ })
+    expect(on).toBeChecked()
+    await userEvent.click(on)
+    expect(onAskFirst).toHaveBeenLastCalledWith('g1', false)
+  })
+
+  it('has nothing to switch where the organization asks or the application only reads', () => {
+    const onAskFirst = vi.fn()
+    const { unmount } = mine(comments, { onAskFirst, organizationComments: 'ask' })
+    expect(screen.queryByRole('switch')).toBeNull()
+    expect(screen.getByText('Your organization asks before each comment')).toBeInTheDocument()
+    unmount()
+    mine({ ...conn, asks_first: true }, { onAskFirst })
+    expect(screen.queryByRole('switch')).toBeNull()
+  })
+
+  it('only tells the organization which applications ask', () => {
+    mine({ ...comments, asks_first: true }, { showUser: true })
+    expect(screen.queryByRole('switch')).toBeNull()
+    expect(screen.getByText('Asks before each comment')).toBeInTheDocument()
+  })
+
   it('shows 20 rows, then more on request', async () => {
     const many = Array.from({ length: 23 }, (_, i) => ({
       ...conn,

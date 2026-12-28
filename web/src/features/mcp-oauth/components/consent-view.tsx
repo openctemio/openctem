@@ -62,7 +62,7 @@ interface ConsentViewProps {
  */
 export function ConsentView({ requestId }: ConsentViewProps) {
   const { t } = useTranslation()
-  const { scopeTitle, clientKind, blockedMessage } = useMcpLabels()
+  const { scopeTitle, scopeNote, clientKind, blockedMessage } = useMcpLabels()
   const { currentTenant, tenants, loadTenants, switchTeam, isSwitching } = useTenant()
   const [request, setRequest] = useState<ConsentRequest | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -320,6 +320,11 @@ export function ConsentView({ requestId }: ConsentViewProps) {
                         'mcp.consent.notGranted',
                         '(not granted: you do not have this access here)'
                       )}
+                    </span>
+                  )}
+                  {s.granted && scopeNote(s.scope) && (
+                    <span className="block text-xs text-muted-foreground">
+                      {scopeNote(s.scope)}
                     </span>
                   )}
                 </span>
@@ -631,7 +636,7 @@ function TerminalDone({ approved, client }: { approved: boolean; client: string 
               'Go back to your terminal: it picks the connection up within a few seconds. You can close this page, and disconnect it any time.'
             )}{' '}
             <Link href="/settings/me/connected-apps" className="underline underline-offset-4">
-              {t('mcp.consent.device.doneLink', 'Connected applications')}
+              {t('mcp.consent.device.doneLink', 'My connected AI apps')}
             </Link>
           </>
         ) : (
