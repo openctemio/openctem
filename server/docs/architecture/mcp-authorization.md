@@ -279,8 +279,10 @@ organization settings (`tenant.MCPSettings`), audited as
 | `no_work_clients` | none | applications (`client_ref`) people may connect but not give work to; open work ends at once. A `PUT` without the field keeps the stored value |
 | `no_work_unverified` | off | on: the same for every application that is not verified, however often one registers. A `PUT` without the field keeps the stored value |
 
-`GET /api/v1/mcp-access/status` tells every member only whether `enabled` is on, so the connect page can say before the steps
-that connecting does not work now.
+`GET /api/v1/mcp-access/status` tells every member only whether `enabled`, `api_keys_allowed`, `device_flow_allowed` and
+`require_dpop` are on, so the connect page shows no step the policy refuses. Hosts, scopes and lifetimes stay with those who
+read the policy. `GET /api/v1/mcp-access/my-reach` answers the caller's own `visible_assets` (their teams and what they own)
+and `full_data` (their role may allow all organization data at sign-in): no other person's number, no organization total.
 
 The policy is read on every use: at consent (the page shows why an
 application is blocked), at code redemption, at refresh (a connection older
