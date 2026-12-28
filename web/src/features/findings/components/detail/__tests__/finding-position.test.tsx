@@ -90,7 +90,9 @@ describe('useFindingPosition', () => {
         `/findings/${id(4)}`
       )
     )
-    expect(get).toHaveBeenCalledWith('/api/v1/findings?priority_class=P0%2CP1&page=2&per_page=3')
+    expect(get).toHaveBeenCalledWith(
+      '/api/v1/findings?priority_class=P0%2CP1&page=2&per_page=3&count=capped'
+    )
   })
 
   it('has no control, and leads back to the plain list, for a finding not opened from the list or opened from a task', async () => {

@@ -299,6 +299,14 @@ that reads another table pins the caller's tenant.
 - List and count run in one read-only transaction under a 5 s statement
   timeout.
 
+## Findings total
+
+`GET /findings` and `POST /findings/search` count every match unless the
+request says `count=capped`: `total` then stops at 10,000 and `total_capped`
+is true when more match ([findings-list-count.md](../specs/findings-list-count.md)).
+The rows are the same either way. The web always sends it, shows "10,000+",
+and offers a change of all matching findings only up to its limit of 10,000.
+
 ## Errors
 
 A bad filter is `400` with code `INVALID_FILTER` and `details[]` naming the

@@ -17,6 +17,7 @@ export function listPageUrl(query: string, page: number, perPage: number): strin
   const q = new URLSearchParams(listQuery(query))
   q.set('page', String(page))
   q.set('per_page', String(perPage))
+  q.set('count', 'capped')
   return `/api/v1/findings?${q.toString()}`
 }
 
@@ -26,6 +27,8 @@ export interface FindingListNav {
   /** 1-based position and the list's size. */
   position: number
   total: number
+  /** More findings match than `total` says. */
+  totalCapped?: boolean
   prevHref?: string
   nextHref?: string
 }
@@ -60,7 +63,8 @@ export function useFindingListNav(findingId: string | undefined): FindingListNav
             next,
             page,
             (res?.data ?? []).map((f) => f.id),
-            res?.total ?? next.total
+            res?.total ?? next.total,
+            res ? res.total_capped === true : next.totalCapped
           )
         } catch {
           // No neighbour this time: the button stays off, the page still works.
@@ -81,6 +85,7 @@ export function useFindingListNav(findingId: string | undefined): FindingListNav
     returnPath: ctx.returnPath,
     position: pos.index + 1,
     total: ctx.total,
+    totalCapped: ctx.totalCapped,
     prevHref: pos.prevId ? findingHref(pos.prevId) : undefined,
     nextHref: pos.nextId ? findingHref(pos.nextId) : undefined,
   }

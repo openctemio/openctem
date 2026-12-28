@@ -8,6 +8,7 @@ import { DetailPosition } from '@/features/shared/components/detail'
 import { useFindingListNav } from '../../hooks/use-finding-list-nav'
 import { TYPING_TARGETS } from '../../hooks/use-drawer-navigation'
 import { formatNumber } from '@/lib/app-locale'
+import { formatTotal } from '@/features/shared/lib/capped-count'
 
 export interface FindingPosition {
   /** The list the finding was opened from (back with its filters). */
@@ -67,7 +68,7 @@ export function useFindingPosition(findingId: string): FindingPosition {
       <DetailPosition
         label={t('findings.detail.listNav.position', '{n} of {total}', {
           n: formatNumber(nav.position),
-          total: formatNumber(nav.total),
+          total: formatTotal(nav.total, nav.totalCapped, t),
         })}
         listHref={returnHref}
         listLabel={t('findings.detail.listNav.backTo', 'Back to {list}', { list: listLabel })}

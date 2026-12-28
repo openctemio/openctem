@@ -30,6 +30,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAskAbout } from '@/features/assistant/components/assistant-provider'
 import { copyToClipboard } from '@/lib/clipboard'
+import { formatTotal } from '@/features/shared/lib/capped-count'
 import { DetailSection, DetailSections } from '@/features/shared/components/detail-sheet'
 import {
   DetailHeader,
@@ -143,7 +144,7 @@ function DrawerListNav({ nav }: { nav: FindingListPosition }) {
       >
         {t('findings.drawer.position', '{index} of {total}', {
           index: n.format(nav.index),
-          total: n.format(nav.total),
+          total: formatTotal(nav.total, nav.totalCapped, t),
         })}
       </span>
       <Button
