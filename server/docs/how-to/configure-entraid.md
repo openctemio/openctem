@@ -557,7 +557,9 @@ The organization requires IdP MFA evidence and the sign-in carried none. OIDC:
 the id_token `amr` must contain `mfa`. Entra does not send `amr` by itself in a
 v2.0 token: add it once under `optionalClaims.idToken` in the app registration's manifest
 ([Microsoft's page](https://learn.microsoft.com/en-us/entra/identity-platform/optional-claims#configure-the-amr-claim-for-an-oidc-application)).
-Entra puts `mfa` in it only after a real second factor. Sign in once in a
+Entra puts `mfa` in it only after a real second factor: a password alone gives
+`["pwd"]`, a password and an authenticator code `["pwd","totp","mfa"]`. Having an
+authenticator registered is not enough, Entra must ask for it. Sign in once in a
 private window and check it before turning "SSO must prove two-factor" on. SAML: the assertion's
 AuthnContextClassRef must be a multi-factor context (Entra sends
 `http://schemas.microsoft.com/claims/multipleauthn` after MFA). Enforce MFA for

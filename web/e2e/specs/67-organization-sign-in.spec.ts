@@ -81,7 +81,7 @@ test.describe('organization sign-in', { tag: ['@auth'] }, () => {
   })
 
   /** Answers the provider's sign-in page as this person. */
-  async function providerAnswers(page: Page, who = email) {
+  async function providerAnswers(page: Page, who = email, amr?: string[]) {
     await page.route('https://accounts.google.com/**', async (route) => {
       const asked = new URL(route.request().url()).searchParams
       const identity = {
@@ -90,6 +90,7 @@ test.describe('organization sign-in', { tag: ['@auth'] }, () => {
         name: 'Journey Person',
         hd: domain,
         nonce: asked.get('nonce') ?? '',
+        amr,
       }
       const back = new URL(asked.get('redirect_uri')!)
       back.searchParams.set('code', Buffer.from(JSON.stringify(identity)).toString('base64url'))
@@ -98,8 +99,8 @@ test.describe('organization sign-in', { tag: ['@auth'] }, () => {
     })
   }
 
-  async function signIn(page: Page, query = '', who = email) {
-    await providerAnswers(page, who)
+  async function signIn(page: Page, query = '', who = email, amr?: string[]) {
+    await providerAnswers(page, who, amr)
     await page.goto(`/login?org=${env.slug}${query}`)
     // Interactive once its requests settle: an earlier click is lost.
     await page.waitForLoadState('networkidle')
@@ -261,6 +262,19 @@ test.describe('organization sign-in', { tag: ['@auth'] }, () => {
     // A refresh keeps it.
     await page.context().clearCookies({ name: 'auth_token' })
     await page.goto('/findings')
+    await expectWorkingFindings(page)
+  })
+
+  test('the provider spares the code only when it proves a second factor', async ({ page }) => {
+    const who = `factor@${domain}`
+    // Signed in with a password there: no proof, the code is asked.
+    await signIn(page, '&redirect=%2Ffindings', who, ['pwd'])
+    await page.waitForURL((u) => u.pathname === '/two-factor-setup', { timeout: 30_000 })
+    await expect(page.getByLabel('Authentication code')).toBeVisible()
+
+    await page.context().clearCookies()
+    await page.unrouteAll()
+    await signIn(page, '&redirect=%2Ffindings', who, ['pwd', 'totp', 'mfa'])
     await expectWorkingFindings(page)
   })
 
