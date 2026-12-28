@@ -318,6 +318,7 @@ var findingReadsReviewed = map[string]string{
 	"DashboardRepository.mttrValidated":                        "rule: pentest rule in SQL; organization-wide view refused to a restricted viewer by the handler",
 	"DashboardRepository.mttv":                                 "rule: pentest rule in SQL; organization-wide view refused to a restricted viewer by the handler",
 	"DashboardRepository.ownerAcceptance":                      "rule: pentest rule in SQL; organization-wide view refused to a restricted viewer by the handler",
+	"daySnapshotSQL":                                           "system: the daily job stores counts of the whole organization, with the predicates of the live widgets (findingWhere); no viewer, nothing is returned to a user",
 	"DashboardWidgetRepository.AcceptanceExpiry":               "follow-up: campaign membership rule only; the client role's unpublished-finding exclusion is missing",
 	"DashboardWidgetRepository.ClosedByTool":                   "follow-up: campaign membership rule only; the client role's unpublished-finding exclusion is missing",
 	"DashboardWidgetRepository.ClosureQuality":                 "follow-up: campaign membership rule only; the client role's unpublished-finding exclusion is missing",
