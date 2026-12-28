@@ -48,6 +48,11 @@ var permissionsOf = map[Group][]string{ //nolint:gochecknoglobals // fixed table
 	GroupComment: {
 		"findings:comment",
 	},
+	// Work a person gave their own AI agent (docs/specs/agent-work.md). A kind
+	// of its own: switching comments off does not end it.
+	GroupTakeWork: {
+		"ai_work:take",
+	},
 	GroupFix: {
 		"findings:fix_apply",
 	},

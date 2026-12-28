@@ -46,7 +46,7 @@ const WEIGHT_COLOR = WEIGHT_KEYS.map((_, i) => categoricalVar(i))
 
 /** Number fields of one group: five to a line over the whole width, two on a phone. */
 const GRID =
-  'grid min-w-0 grid-cols-2 items-start gap-x-4 gap-y-3 @[34rem]:grid-cols-3 @[56rem]:grid-cols-5'
+  'grid min-w-0 grid-cols-2 items-start gap-x-4 gap-y-3 @[34rem]:grid-cols-3 @[48rem]:grid-cols-5'
 
 /** A row whose button stands right after its text, not at the far end. */
 const BUTTON_ROW =
@@ -56,7 +56,7 @@ const BUTTON_ROW =
 const SWITCH_ROW =
   'flex-nowrap justify-start gap-x-3 @[45rem]:flex @[45rem]:items-start @[45rem]:gap-x-3 [&>:last-child]:order-first'
 
-/** One cell per exposure level, wide enough for its fields and hint: five in a row at 1440 px. */
+/** One cell per exposure level under a weighted model: wide enough for its two fields and hint. */
 const LEVEL_GRID =
   'grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,12.5rem),1fr))] items-start gap-x-4 gap-y-4'
 
@@ -236,7 +236,7 @@ export function PresetsSection({
           // Custom is where the values are, not a preset to apply.
           onChange={(v) => v !== 'custom' && onSelect(v)}
           options={options}
-          className="@[34rem]:grid-cols-2 @[56rem]:grid-cols-3"
+          className="@[34rem]:grid-cols-2 @[48rem]:grid-cols-3"
         />
       </SettingsBlock>
     </SettingsSection>
@@ -515,7 +515,7 @@ export function ExposureSection({
       }
     >
       <SettingsBlock divider={false}>
-        <div className={LEVEL_GRID}>
+        <div className={weighted ? LEVEL_GRID : GRID}>
           {levels.map((l) =>
             weighted ? (
               <div

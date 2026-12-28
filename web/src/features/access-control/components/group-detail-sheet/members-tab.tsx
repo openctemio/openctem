@@ -19,7 +19,7 @@ import { MemberRoleConfig, type GroupMember } from '@/features/access-control'
 import { useState, useEffect } from 'react'
 import { daysUntil, formatShortDate } from '@/features/organization/lib/external-access'
 import { ListSearch } from '@/features/shared/components/list-search'
-import { BreakText } from '@/features/shared/components/break-text'
+import { ClampedText } from '@/features/shared/components/clamped-text'
 import { initials } from '@/lib/initials'
 
 interface MembersTabProps {
@@ -145,27 +145,35 @@ export function MembersTab({
             return (
               <div
                 key={key}
-                className="flex items-center justify-between p-3 rounded-lg border hover:bg-muted/50 transition-colors"
+                className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-lg border hover:bg-muted/50 transition-colors"
               >
-                <div className="flex min-w-0 items-center gap-3">
+                {/* Where both do not fit (a phone), the role goes below the address. */}
+                <div className="flex min-w-0 flex-1 basis-60 items-center gap-3">
                   <Avatar className="h-9 w-9 shrink-0">
                     <AvatarFallback className="text-xs">{initials(name)}</AvatarFallback>
                   </Avatar>
                   <div className="min-w-0">
-                    <p className="text-sm font-medium break-words">{name}</p>
-                    <p className="text-xs break-words text-muted-foreground">
-                      <BreakText>{email}</BreakText>
+                    <ClampedText lines={1} anywhere className="text-sm font-medium">
+                      {name}
+                    </ClampedText>
+                    <div className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
+                      {/* A person without a name is called by the address: shown once. */}
+                      {email !== name && (
+                        <ClampedText lines={1} anywhere>
+                          {email}
+                        </ClampedText>
+                      )}
                       {(member.added_by_name || member.added_by) && (
-                        <span className="ms-2 text-xs text-muted-foreground">
+                        <span>
                           {t('org.teamMembers.addedBy', 'Added by {name}', {
                             name: member.added_by_name || member.added_by || '',
                           })}
                         </span>
                       )}
-                    </p>
+                    </div>
                   </div>
                 </div>
-                <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                <div className="ms-auto flex max-w-full flex-wrap items-center justify-end gap-2">
                   {member.outside && (
                     <Badge
                       variant="outline"
