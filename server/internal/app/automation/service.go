@@ -114,8 +114,8 @@ func (s *WorkflowService) logAudit(ctx context.Context, actx auditapp.AuditConte
 // (authz.go), so the automation never acts with the permissions or data
 // scope of someone who did not decide that it acts. Editing the draft does
 // not change the owner: a draft runs only in simulate, and nothing the editor
-// changes acts before someone publishes it. Internal calls (no user) keep the
-// owner.
+// changes acts before someone publishes it. A request without a person makes
+// none act (errPersonNeeded).
 func (s *WorkflowService) takeOwnership(ctx context.Context, w *automationdom.Workflow, userID shared.ID) error {
 	if userID.IsZero() || (w.CreatedBy != nil && *w.CreatedBy == userID) {
 		return nil
@@ -130,6 +130,12 @@ func (s *WorkflowService) takeOwnership(ctx context.Context, w *automationdom.Wo
 	w.SetCreatedBy(userID)
 	return nil
 }
+
+// errPersonNeeded refuses what makes an automation act when the request has no
+// person, as one of a key that belongs to the organization: its runs would
+// act as whoever owned it before.
+var errPersonNeeded = shared.NewDomainError("PERSON_REQUIRED",
+	"a signed-in person switches an automation on, publishes it or lets a paused run continue", shared.ErrForbidden)
 
 // --------------------------------------------------------------------------
 // Workflow CRUD
@@ -282,6 +288,10 @@ func (s *WorkflowService) UpdateWorkflow(ctx context.Context, input UpdateWorkfl
 	w, err := s.workflowRepo.GetByTenantAndID(ctx, input.TenantID, input.WorkflowID)
 	if err != nil {
 		return nil, err
+	}
+
+	if input.IsActive != nil && *input.IsActive && !w.IsActive && input.UserID.IsZero() {
+		return nil, errPersonNeeded
 	}
 
 	if input.Name != nil {

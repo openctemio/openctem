@@ -87,6 +87,13 @@ type Giver struct {
 	Name   string
 }
 
+// AskingRule is the automation that asked for a run; zero when none did, or when it
+// is gone.
+type AskingRule struct {
+	ID   shared.ID
+	Name string
+}
+
 // Answer is where a finding stands with the AI.
 type Answer struct {
 	State AnswerState
@@ -109,8 +116,10 @@ type Question struct {
 	Title, Location string
 	// Severity is the finding's, Suggested the answer's.
 	Severity, Suggested string
-	AskedAt             time.Time
-	EndedAt             *time.Time
+	// Written is the answer as stored with the run; "" while a run is open.
+	Written string
+	AskedAt time.Time
+	EndedAt *time.Time
 	// Failure is the code of the last try, when that one failed.
 	Failure string
 }
@@ -166,6 +175,9 @@ type Answers interface {
 	KeepSent(ctx context.Context, tenant, run shared.ID, with Settings) error
 	// Givers finds who runs were done for. A run nobody asked for is left out.
 	Givers(ctx context.Context, tenant shared.ID, runs []shared.ID) (map[shared.ID]Giver, error)
+	// Automatic finds the runs that were started without a person, each with the
+	// automation that asked. Every other run is left out.
+	Automatic(ctx context.Context, tenant shared.ID, runs []shared.ID) (map[shared.ID]AskingRule, error)
 	// PaidRepeats counts the runs since `since` that asked again what `run` had
 	// answered, and that reached the model.
 	PaidRepeats(ctx context.Context, tenant, finding, run shared.ID, since time.Time) (int, error)

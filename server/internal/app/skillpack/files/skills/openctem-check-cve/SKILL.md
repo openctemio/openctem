@@ -20,7 +20,7 @@ An empty list means "nothing found that this connection can see". Never turn it 
 
 The tools below belong to the OpenCTEM MCP server, usually named `openctem`. Your client may show them with a prefix, for example `openctem:list_findings` or `mcp__openctem__list_findings`. Use the tool whose name ends with the name written here.
 
-- `list_findings` is missing: stop. Say that OpenCTEM is not connected, or that this connection may not read findings, and that the person can check it under Settings, AI assistants (MCP) in OpenCTEM. Do not answer from memory.
+- `list_findings` is missing: stop. Say that OpenCTEM is not connected, or that this connection may not read findings, and that the person can check it under Settings, Outside AI apps (MCP) in OpenCTEM. Do not answer from memory.
 - `search_assets` or `get_asset` is missing: leave out step 3 and say that coverage was not checked.
 - More than one OpenCTEM server is connected: ask which one. Never merge two organizations in one answer.
 - You need the exact id, such as CVE-2026-0001. If the person gives only a nickname, ask for the id. Do not guess it.

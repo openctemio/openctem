@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { useRouter } from 'next/navigation'
 import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -50,6 +50,41 @@ export interface SettingsSaveBarProps {
   className?: string
 }
 
+/** The room `Main` adds under the page while a phone's save bar is fixed there. */
+const SAVE_BAR_SPACE_VAR = '--save-bar-space'
+
+/** Sets the room to the tallest fixed save bar on the page, or clears it. */
+function syncBarRoom(gone?: Element) {
+  const heights = [...document.querySelectorAll<HTMLElement>('[data-slot="settings-save-bar"]')]
+    .filter((bar) => bar !== gone && getComputedStyle(bar).position === 'fixed')
+    .map((bar) => bar.offsetHeight)
+  const root = document.documentElement.style
+  if (heights.length) root.setProperty(SAVE_BAR_SPACE_VAR, `${Math.max(...heights)}px`)
+  else root.removeProperty(SAVE_BAR_SPACE_VAR)
+}
+
+/**
+ * A phone's bar is fixed over the end of the page. The room for it goes to the
+ * end of the page (not where the bar's section stands, which may be in the
+ * middle), so the last block scrolls clear of it.
+ */
+function useBarRoom(barRef: RefObject<HTMLDivElement | null>, shown: boolean) {
+  useLayoutEffect(() => {
+    const bar = barRef.current
+    if (!shown || !bar) return
+    const sync = () => syncBarRoom()
+    sync()
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(sync)
+    ro?.observe(bar)
+    window.addEventListener('resize', sync)
+    return () => {
+      ro?.disconnect()
+      window.removeEventListener('resize', sync)
+      syncBarRoom(bar)
+    }
+  }, [barRef, shown])
+}
+
 /** What the bar looks like and guards; pages use `SettingsSaveBar`. `uncounted`: `changes` are sections. */
 export function SettingsSaveBarView({
   dirty,
@@ -71,6 +106,7 @@ export function SettingsSaveBarView({
 
   const barRef = useRef<HTMLDivElement>(null)
   useCornerBar(barRef, dirty)
+  useBarRoom(barRef, dirty)
 
   useUnsavedChangesGuard(dirty, setLeaveTo)
 
@@ -167,8 +203,6 @@ export function SettingsSaveBarView({
               </Button>
             </div>
           </div>
-          {/* Room under the last section for the fixed bar on a phone. */}
-          <div aria-hidden data-slot="settings-save-bar-space" className="h-28 md:hidden" />
         </>
       )}
       <ConfirmDialog
