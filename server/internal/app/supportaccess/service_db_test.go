@@ -25,17 +25,29 @@ import (
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
-type sentMail struct{ to, subject string }
+type sentMail struct{ to, subject, body string }
 
 type captureMailer struct {
 	mu   sync.Mutex
 	sent []sentMail
 }
 
-func (m *captureMailer) NotifySupportAccess(_ context.Context, email, _, subject, _ string) {
+func (m *captureMailer) NotifySupportAccess(_ context.Context, email, _, subject, body string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.sent = append(m.sent, sentMail{email, subject})
+	m.sent = append(m.sent, sentMail{email, subject, body})
+}
+
+// nobodyNamed fails when a mail to an owner says which administrator it was.
+func (m *captureMailer) nobodyNamed(t *testing.T, email string) {
+	t.Helper()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, s := range m.sent {
+		if strings.Contains(s.subject+s.body, email) {
+			t.Errorf("a mail names the administrator: %s", s.body)
+		}
+	}
 }
 
 func (m *captureMailer) count() int {
@@ -360,6 +372,7 @@ func TestSupportAccessSessions_DB(t *testing.T) {
 		t.Fatalf("other tenant audit rows: %d", n)
 	}
 	// Owners were emailed: grant, session start, revoke, grant 2, session 2 start.
+	f.mailer.nobodyNamed(t, f.support.Email())
 	if f.mailer.count() < 5 {
 		t.Fatalf("owner emails: %d", f.mailer.count())
 	}
@@ -381,6 +394,7 @@ func TestConsoleTenantAccessNotice_DB(t *testing.T) {
 		f.tenant.String(), "console:"+f.support.Email()); n != 3 {
 		t.Fatalf("tenant audit rows: %d, want 3 (every use)", n)
 	}
+	f.mailer.nobodyNamed(t, f.support.Email())
 	if f.mailer.count() != 1 {
 		t.Fatalf("owner emails for a repeatable read: %d, want 1", f.mailer.count())
 	}
