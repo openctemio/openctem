@@ -29,6 +29,8 @@ import { OidcSignInTest } from './oidc-sign-in-test'
 import { ProviderSetupGuide } from './provider-setup-guide'
 import { SetupValues } from '@console/features/sso-setup/components/setup-values'
 import { RoleRequiredNotice } from '@console/features/admin-console/components/role-required-notice'
+import { TonePill } from '@/features/shared/components/tone-pill'
+import { pendingProviders } from '@console/features/sso-setup/lib/sso-setup'
 import { entraNeedsDirectoryId } from '../lib/entra-directory'
 import { usePendingSSOChanges } from '@console/features/saml/api/use-saml-config'
 import {
@@ -74,7 +76,8 @@ export function IdentityProvidersPanel({
   const { t } = useTranslation()
   // SSO Identity Providers state
   const { data: identityProviders, appUrl, mutate: mutateIdPs } = useOrgIdentityProviders(tenantId)
-  const { mutate: mutatePending } = usePendingSSOChanges(tenantId)
+  const { data: pending, mutate: mutatePending } = usePendingSSOChanges(tenantId)
+  const waiting = pendingProviders(pending?.changes)
   const [ssoExpandedProvider, setSsoExpandedProvider] = useState<SSOProviderType | null>(null)
   const [ssoForms, setSsoForms] = useState<
     Record<
@@ -284,7 +287,7 @@ export function IdentityProvidersPanel({
                 <CollapsibleTrigger asChild>
                   <button
                     type="button"
-                    className="flex w-full items-center justify-between p-4 text-start hover:bg-accent/50 transition-colors"
+                    className="flex w-full items-center justify-between gap-3 p-4 text-start hover:bg-accent/50 transition-colors"
                   >
                     <div className="flex items-center gap-3">
                       <div>
@@ -292,7 +295,16 @@ export function IdentityProvidersPanel({
                         <p className="text-muted-foreground text-xs">{providerDef.description}</p>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      {waiting.has(providerDef.value) && (
+                        <TonePill
+                          tone="warning"
+                          label={t(
+                            'admin.pendingSsoChangesNotice.waitingForAnOwnerS',
+                            "Waiting for an owner's approval"
+                          )}
+                        />
+                      )}
                       {isConfigured &&
                       entraNeedsDirectoryId(providerDef.value, existing.tenant_identifier) ? (
                         <Badge variant="destructive">
@@ -304,7 +316,7 @@ export function IdentityProvidersPanel({
                             ? t('admin.identityProvidersPanel.active', 'Active')
                             : t('admin.identityProvidersPanel.inactive', 'Inactive')}
                         </Badge>
-                      ) : (
+                      ) : waiting.has(providerDef.value) ? null : (
                         <Badge variant="outline" className="text-muted-foreground">
                           {t('admin.identityProvidersPanel.notSetUp', 'Not set up')}
                         </Badge>

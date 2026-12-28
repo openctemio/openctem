@@ -104,8 +104,10 @@ the email in the body). The answer always has the same two fields:
   label), never the slug. `GET /auth/sso/providers?org=` and
   `GET /auth/sso/{provider}/authorize?org=` accept it wherever a slug is
   accepted (`SSOService.ResolveOrg`); an altered or expired one matches no
-  organization. The page then shows that organization's SSO buttons, exactly
-  as `?org=` does.
+  organization. The page then shows that organization's SSO buttons under the
+  form; `?org=` shows them first. Neither names the organization: the public list
+  carries only `Microsoft`, `Google` or `Okta`
+  ([spec](../specs/organization-sign-in-labels.md)).
 - `{"next":"password","org":""}` for everything else: an unclaimed, consumer
   or invalid domain, a claimed domain without SSO, a claim conflict, or any
   error.

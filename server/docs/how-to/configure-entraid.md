@@ -336,7 +336,7 @@ Fields:
 | Field | Value |
 |-------|-------|
 | `provider` | `entra_id` |
-| `display_name` | Button label, e.g. `Sign in with Company SSO` |
+| `display_name` | Name for administrators and signed-in members, e.g. `Company SSO`. The public sign-in page always says **Continue with Microsoft** |
 | `client_id` | Application (client) ID |
 | `client_secret` | Client secret **Value** (stored AES-256-GCM encrypted, never shown again; leave empty on edit to keep it) |
 | `tenant_identifier` | **Directory (tenant) ID** (GUID, required). `common`, `organizations`, `consumers`, empty values and domain names are refused. |
@@ -462,7 +462,8 @@ when its **Sign on URL** is set to that address.
 From there:
 
 1. The UI calls `GET /api/v1/auth/sso/providers?org=<slug-or-reference>` to render
-   the org's SSO buttons (the tenant's own providers).
+   the org's SSO buttons (the tenant's own providers), named Microsoft, Google or
+   Okta: the list is public, so it never carries the `display_name` you typed.
 2. Clicking a button hits `GET /api/v1/auth/sso/entra_id/authorize?org=<slug-or-reference>&redirect_uri=<FRONTEND>/auth/sso/callback/entra_id`,
    which returns the Microsoft authorization URL (with signed `state`, `nonce`,
    PKCE `code_challenge`).

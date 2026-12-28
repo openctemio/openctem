@@ -12,12 +12,11 @@ import { useEffect, useId, useLayoutEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { KeyRound, Loader2 } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { navigateAfterSessionChange } from '@/lib/session-navigation'
 
 import { cn } from '@/lib/utils'
-import { Button } from '@/components/ui/button'
 import {
   Form,
   FormControl,
@@ -27,9 +26,11 @@ import {
   FormMessage,
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
+import { Skeleton } from '@/components/ui/skeleton'
 import { EntryBanner, EntryDivider, EntrySubmit } from '@/components/entry'
 import { TextLink } from '@/components/ui/text-link'
 import { PasswordInput } from '@/components/password-input'
+import { OrganizationProviderButtons } from './organization-provider-buttons'
 import { SocialProviderButtons } from './social-provider-buttons'
 
 import { isHttpsUrl, validateRedirectUrl } from '@/lib/redirect'
@@ -66,8 +67,13 @@ import { useAttempt } from '../hooks/use-attempt'
 import { useTypedEarly } from '../hooks/use-typed-early'
 import { useEmailDiscovery } from '../hooks/use-email-discovery'
 import { initiateSSOLogin } from '@/features/sso/actions/sso-auth-actions'
-import { type SSOLoginProviderType, type SSOProviderType } from '@/features/sso/types/sso.types'
+import {
+  type SSOLoginProviderType,
+  type SSOProviderInfo,
+  type SSOProviderType,
+} from '@/features/sso/types/sso.types'
 import { identityProviderLabel } from '@/lib/identity-provider-label'
+import { organizationProviderName } from '../lib/organization-provider'
 
 // ============================================
 // TYPES
@@ -274,7 +280,17 @@ export function LoginForm({
   const ssoOrg = orgSlug ?? discoveredOrg ?? undefined
 
   // Fetch the organization's SSO providers (?org= or discovered)
-  const { data: ssoProviders } = useTenantSSOProviders(ssoOrg ?? null)
+  const { data: ssoProviders, error: ssoProvidersError } = useTenantSSOProviders(ssoOrg ?? null)
+
+  // The page of one organization (its own link): its sign-in comes first. An
+  // unknown organization and one without single sign-on both get the ordinary
+  // page. While typing, the discovered buttons stay below, so nothing moves.
+  const hasOrgProviders = !!ssoOrg && !!ssoProviders && ssoProviders.length > 0
+  const orgPending = !!orgSlug && !ssoProviders && !ssoProvidersError
+  const orgPage = !!orgSlug && hasOrgProviders
+  const ordinaryPage = new URLSearchParams(searchParams.toString())
+  for (const name of ['org', 'error', 'reason']) ordinaryPage.delete(name)
+  const ordinaryQuery = ordinaryPage.toString()
 
   /**
    * Handle form submission for local auth
@@ -430,7 +446,7 @@ export function LoginForm({
       console.error(`SSO login error (${provider}):`, error)
       setFailure(
         t('auth.login.providerFailed', 'Could not sign in with {provider}. Try again.', {
-          provider: identityProviderLabel(provider, t),
+          provider: organizationProviderName(provider, t),
         })
       )
     }
@@ -456,6 +472,11 @@ export function LoginForm({
       `/api/v1/auth/saml/${encodeURIComponent(connection)}/login${query && `?${query}`}`
     )
   }
+
+  const startOrgSignIn = (provider: SSOProviderInfo) =>
+    provider.provider === 'saml'
+      ? handleSAMLLogin(provider.id)
+      : handleSSOLogin(provider.provider)
 
   const isLoading = sending || loadingProvider !== null || loadingSSOProvider !== null
 
@@ -562,6 +583,25 @@ export function LoginForm({
           </EntryBanner>
         )}
 
+        {orgPending && (
+          <div aria-hidden data-slot="organization-providers-pending" className="grid gap-3.5">
+            <Skeleton className="h-9" />
+            <EntryDivider>{t('auth.login.orUseEmail', 'Or use your email')}</EntryDivider>
+          </div>
+        )}
+        {orgPage && (
+          <>
+            <OrganizationProviderButtons
+              primary
+              providers={ssoProviders}
+              disabled={isLoading}
+              loadingProvider={loadingSSOProvider}
+              onSelect={startOrgSignIn}
+            />
+            <EntryDivider>{t('auth.login.orUseEmail', 'Or use your email')}</EntryDivider>
+          </>
+        )}
+
         {/* Email Field */}
         <FormField
           control={form.control}
@@ -641,14 +681,15 @@ export function LoginForm({
         {unverifiedEmail && <ResendVerification email={unverifiedEmail} />}
 
         {/* Submit Button */}
-        <EntrySubmit disabled={isLoading}>
+        <EntrySubmit variant={orgPage ? 'outline' : 'signal'} disabled={isLoading}>
           {sending ? <Loader2 aria-hidden className="size-4 animate-spin" /> : null}
           {t('auth.login.submit', 'Sign in')}
         </EntrySubmit>
 
         {/* Social sign-in: only providers the backend has configured; the
-            block keeps its place while that answer loads. */}
-        {showSocialLogin && (
+            block keeps its place while that answer loads. The page of one
+            organization offers that organization's sign-in only. */}
+        {showSocialLogin && !orgPage && !orgPending && (
           <SocialProviderButtons
             providers={authProviders}
             failed={!!authProvidersError}
@@ -659,46 +700,26 @@ export function LoginForm({
           />
         )}
 
-        {/* SSO Providers (when ?org= parameter is present) */}
-        {ssoOrg && ssoProviders && ssoProviders.length > 0 && (
+        {/* The organization found by the typed email's domain */}
+        {hasOrgProviders && !orgPage && (
           <>
             <EntryDivider>{t('auth.login.ssoSection', 'Organization SSO')}</EntryDivider>
-
-            <div className="grid gap-2">
-              {ssoProviders.map((provider) => {
-                const isSAML = provider.provider === 'saml'
-                const label = isSAML
-                  ? t('auth.login.continueWithSSO', 'Continue with single sign-on')
-                  : t('auth.login.signInWith', 'Sign in with {provider}', {
-                      provider: provider.display_name,
-                    })
-                // min-w-0 + truncate: an identity provider's long display name
-                // ends in an ellipsis instead of widening the card past its edge.
-                return (
-                  <Button
-                    key={provider.id}
-                    variant="outline"
-                    type="button"
-                    disabled={isLoading}
-                    onClick={() =>
-                      provider.provider === 'saml'
-                        ? handleSAMLLogin(provider.id)
-                        : handleSSOLogin(provider.provider)
-                    }
-                    className="w-full min-w-0"
-                    title={label}
-                  >
-                    {loadingSSOProvider === provider.provider ? (
-                      <Loader2 aria-hidden className="size-4 animate-spin" />
-                    ) : (
-                      <KeyRound aria-hidden className="size-4" />
-                    )}
-                    <span className="truncate">{label}</span>
-                  </Button>
-                )
-              })}
-            </div>
+            <OrganizationProviderButtons
+              providers={ssoProviders}
+              disabled={isLoading}
+              loadingProvider={loadingSSOProvider}
+              onSelect={startOrgSignIn}
+            />
           </>
+        )}
+
+        {orgPage && !reauth && (
+          <TextLink
+            href={`/login${ordinaryQuery && `?${ordinaryQuery}`}`}
+            className="self-center text-body font-medium max-sm:inline-flex max-sm:min-h-9 max-sm:items-center"
+          >
+            {t('auth.login.notThisOrganization', 'Not this organization')}
+          </TextLink>
         )}
       </form>
     </Form>
