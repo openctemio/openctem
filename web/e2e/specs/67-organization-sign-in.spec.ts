@@ -92,7 +92,9 @@ test.describe('organization sign-in', { tag: ['@auth'] }, () => {
     await page.goto(`/login?org=${env.slug}${query}`)
     // Interactive once its requests settle: an earlier click is lost.
     await page.waitForLoadState('networkidle')
-    await page.getByRole('button', { name: PROVIDER }).click()
+    // The button names the provider's maker, never the name typed for it.
+    await expect(page.getByText(PROVIDER)).toHaveCount(0)
+    await page.getByRole('button', { name: 'Continue with Google' }).click()
   }
 
   async function openOrganization(context: BrowserContext): Promise<string | undefined> {
