@@ -235,17 +235,22 @@ func (r *LicensePolicyRepository) moveFindings(ctx context.Context, query string
 // an activity entry each.
 func (r *LicensePolicyRepository) ResolveFindings(ctx context.Context, tenantID shared.ID, ids []shared.ID) (int, error) {
 	return r.moveFindings(ctx, `
-		WITH moved AS (
+		WITH prior AS (
+			SELECT id, status FROM findings
+			WHERE tenant_id = $1 AND id = ANY($2::uuid[])
+			FOR UPDATE
+		), moved AS (
 			UPDATE findings f SET status = 'resolved',
 				resolution = 'The license policy no longer flags this package',
 				closure_reason = '`+licapp.ClosureReason+`', verification = 'none', resolved_at = NOW(), resolved_by = NULL, updated_at = NOW()
-			WHERE f.tenant_id = $1 AND f.id = ANY($2::uuid[]) AND f.tool_name = `+licenseToolName+`
+			FROM prior
+			WHERE f.tenant_id = $1 AND f.id = prior.id AND f.tool_name = `+licenseToolName+`
 			  AND `+autoCloseableSQL("f")+`
-			RETURNING f.id
+			RETURNING f.id, prior.status AS old_status
 		)
 		INSERT INTO finding_activities (id, tenant_id, finding_id, activity_type, actor_type, actor_name, changes, source, created_at)
 		SELECT gen_random_uuid(), $1, m.id, 'status_changed', 'system', 'system: license policy',
-			jsonb_build_object('new_status', 'resolved', 'reason', 'license_policy'), 'auto', NOW()
+			jsonb_build_object('old_status', m.old_status, 'new_status', 'resolved', 'reason', 'license_policy'), 'auto', NOW()
 		FROM moved m`, tenantID, ids)
 }
 
