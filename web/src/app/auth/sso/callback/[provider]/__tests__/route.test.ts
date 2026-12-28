@@ -79,12 +79,9 @@ describe('organization SSO callback route handler', () => {
   it('refuses an unknown provider before calling the backend', async () => {
     cookieJar.set('sso_org', 'acme')
     expect(await callback('github', 'code=c&state=s')).toBe(
-      '/login?error=invalid_provider'
+      '/login?error=invalid_provider&org=acme'
     )
-    expect(landing()).toEqual([
-      'acme',
-      { httpOnly: true, secure: true, sameSite: 'lax', path: '/auth/continue', maxAge: 60 },
-    ])
+    expect(landing()).toBeUndefined()
     expect(handleSSOCallback).not.toHaveBeenCalled()
   })
 

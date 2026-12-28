@@ -171,7 +171,12 @@ test.describe('organization sign-in', { tag: ['@auth'] }, () => {
     await context.clearCookies()
     await context.addCookies([
       { ...base, httpOnly: true, name: 'auth_token', value: token.access_token },
-      { ...base, httpOnly: true, name: 'refresh_token', value: token.refresh_token ?? current.value },
+      {
+        ...base,
+        httpOnly: true,
+        name: 'refresh_token',
+        value: token.refresh_token ?? current.value,
+      },
       { ...base, name: 'app_tenant', value: env.slug },
     ])
     let landings = 0

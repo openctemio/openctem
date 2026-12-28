@@ -406,19 +406,30 @@ describe('an organization cookie that names no open organization', () => {
   const decide = (pathname: string, cookies: Record<string, string>) =>
     decideAuth({ pathname, search: '', cookie: jar(cookies) })
 
-  it.each(['acme', '%7Bbroken', '{"slug":"acme"}', '{"id":""}', '{"id":7}', '"acme"', 'null', '[]'])(
-    'is a session without an organization, sent once to the landing: %s',
-    (value) => {
-      expect(decide('/findings', { ...stuck, app_tenant: value })).toEqual({
-        type: 'redirect',
-        location: '/auth/continue?next=%2Ffindings',
-        clearCookies: [],
-      })
-    }
-  )
+  it.each([
+    'acme',
+    '%7Bbroken',
+    '{"slug":"acme"}',
+    '{"id":""}',
+    '{"id":7}',
+    '"acme"',
+    'null',
+    '[]',
+  ])('is a session without an organization, sent once to the landing: %s', (value) => {
+    expect(decide('/findings', { ...stuck, app_tenant: value })).toEqual({
+      type: 'redirect',
+      location: '/auth/continue?next=%2Ffindings',
+      clearCookies: [],
+    })
+  })
 
   it('leaves the landing, the account pages and the picker reachable', () => {
-    for (const page of ['/auth/continue', '/account/organizations', '/account/security', '/select-tenant']) {
+    for (const page of [
+      '/auth/continue',
+      '/account/organizations',
+      '/account/security',
+      '/select-tenant',
+    ]) {
       expect(decide(page, { ...stuck, app_tenant: 'acme' }), page).toEqual({ type: 'allow' })
     }
   })
