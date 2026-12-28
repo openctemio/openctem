@@ -417,7 +417,7 @@
   "dashboards.template.intel.description": "Cho tình báo mối đe dọa: lỗ hổng đang bị khai thác và những lỗ hổng có thể tiếp cận, tài sản trọng yếu bị phơi nhiễm, đường tấn công, việc cần sửa trước và các mối đe dọa mới nổi ảnh hưởng đến bạn.",
   "dashboards.template.intel.name": "Tình báo mối đe dọa",
   "dashboards.template.intel.widget.kevReachable": "Đang bị khai thác và có thể tiếp cận",
-  "dashboards.template.operations.description": "Cho người vận hành nền tảng: số liệu chính, những gì mỗi nguồn gửi đến và kết quả xử lý, tình trạng sensor, công cụ nhiều báo sai, phát hiện theo nguồn và tài sản mới.",
+  "dashboards.template.operations.description": "Cho người vận hành nền tảng: số liệu chính, những gì mỗi nguồn gửi đến và kết quả xử lý, tình trạng sensor, công cụ nhiều dương tính giả, phát hiện theo nguồn và tài sản mới.",
   "dashboards.template.operations.name": "Vận hành nền tảng",
   "dashboards.template.program.description": "Cho người phụ trách chương trình: số liệu SLA, ưu tiên và thời gian khắc phục, phát hiện sắp quá hạn SLA, mới so với đã khắc phục, tuổi của phát hiện đang mở, chất lượng đóng và rủi ro chấp nhận sắp hết hạn.",
   "dashboards.template.program.name": "Chương trình bảo mật",
