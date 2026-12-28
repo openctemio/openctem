@@ -466,6 +466,9 @@ Under `/api/v1/findings/ai-checks`:
 - `GET /{id}/answers/{finding_id}`: the answer with its quotes; it counts as opened.
 - `GET /{id}/export`: CSV of the answers with their reasons, without quotes; also needs `findings:export`.
 - `GET /api/v1/findings/{id}/ai-check`: whether the AI is at a finding now.
+  `GET /api/v1/findings/{id}/ai-triage` carries the same answer as `in_work`,
+  also beside `"data": null`, under the same rules; it is left out when no work
+  has the finding. The console reads it there and sends no request of its own.
 
 For a platform administrator: `GET`, `PUT` and `DELETE /api/v1/admin/tenants/{id}/ai-budget`, with a fresh sign-in.
 

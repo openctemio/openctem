@@ -703,7 +703,49 @@ func (h *AICheckHandler) AtIt(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, err)
 		return
 	}
-	writeJSONOK(w, AICheckAtIt{AtIt: at.Since != nil, Since: at.Since, State: string(at.State), Reason: string(at.Held), CheckID: optionalID(at.Check)})
+	writeJSONOK(w, atItView(at))
+}
+
+func atItView(at aicheck.At) AICheckAtIt {
+	return AICheckAtIt{AtIt: at.Since != nil, Since: at.Since, State: string(at.State), Reason: string(at.Held), CheckID: optionalID(at.Check)}
+}
+
+// InWork is what AtIt answers the caller of r about a finding, for the read of
+// the finding's AI triage to carry; nil when no work has the finding.
+func (h *AICheckHandler) InWork(r *http.Request, finding string) *AICheckAtIt {
+	if h == nil || h.checks == nil {
+		return nil
+	}
+	ctx := r.Context()
+	tenant, terr := shared.IDFromString(middleware.GetTenantID(ctx))
+	person, perr := shared.IDFromString(middleware.GetUserID(ctx))
+	id, ferr := shared.IDFromString(finding)
+	if terr != nil || perr != nil || ferr != nil {
+		return nil
+	}
+	// SECURITY: the same scope and the same rule for naming the work as AtIt.
+	scope, err := h.scope.ResolveStrict(ctx, tenant)
+	if err != nil {
+		h.logger.Warn("AI triage: the work of a finding not read", "error", err)
+		return nil
+	}
+	at, err := h.checks.AtIt(h.scope.WithFindingViewer(ctx), aicheckapp.Caller{
+		Tenant: tenant, Person: person, Scope: scope,
+		Admin: middleware.IsAdmin(ctx) && !middleware.IsDelegatedCredential(ctx),
+	}, id)
+	//errmap:ok not an answer: a finding the caller may not see has no work to name
+	if errors.Is(err, shared.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		h.logger.Warn("AI triage: the work of a finding not read", "error", err)
+		return nil
+	}
+	if at.State == "" {
+		return nil
+	}
+	v := atItView(at)
+	return &v
 }
 
 // Get handles GET /api/v1/findings/ai-checks/{id}
