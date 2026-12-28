@@ -22,6 +22,7 @@ import (
 	threatalertapp "github.com/openctemio/openctem/server/internal/app/threatalert"
 	"github.com/openctemio/openctem/server/internal/app/threatresponse"
 
+	refusedsigninapp "github.com/openctemio/openctem/server/internal/app/refusedsignin"
 	signupeventapp "github.com/openctemio/openctem/server/internal/app/signupevent"
 
 	"github.com/openctemio/openctem/server/pkg/brand"
@@ -1245,6 +1246,9 @@ type Services struct {
 	Assistant *assistantapp.Service
 	// SignupEvents is the console's sign-up feed and burst alerts.
 	SignupEvents *signupeventapp.Service
+	// RefusedSignIns is what an administrator reads about an address that
+	// cannot sign in.
+	RefusedSignIns *refusedsigninapp.Service
 	// Plans and limits.
 	Entitlement *entitlementapp.Service
 	// GrantProvider answers for grants; nil unless an extension of the

@@ -21,6 +21,7 @@ import (
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/limits"
 	"github.com/openctemio/openctem/server/pkg/domain/mfa"
+	"github.com/openctemio/openctem/server/pkg/domain/refusedsignin"
 	sessiondom "github.com/openctemio/openctem/server/pkg/domain/session"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	signupdom "github.com/openctemio/openctem/server/pkg/domain/signup"
@@ -111,6 +112,9 @@ type AuthService struct {
 	presets ModulePresetApplier
 	// signups records sign-up events for the platform console (optional).
 	signups signupevent.Recorder
+	// refused notes refused sign-ins that leave nothing on an account
+	// (refused_sign_in.go, optional).
+	refused refusedsignin.Recorder
 	// personalOrgs makes the personal organization at sign-up (optional).
 	personalOrgs *PersonalOrganizations
 	// orgGate refuses a token for a suspended organization
@@ -2020,6 +2024,9 @@ func (s *AuthService) VerifyEmail(ctx context.Context, token string) error {
 // ForgotPasswordInput represents the input for password reset request.
 type ForgotPasswordInput struct {
 	Email string `json:"email" validate:"required,email"`
+	// ByAdministrator: a platform administrator sends the link, so a refusal
+	// is not a try of the person.
+	ByAdministrator bool `json:"-"`
 }
 
 // ForgotPasswordResult represents the result of password reset request.

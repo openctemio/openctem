@@ -157,7 +157,7 @@ func (s *Service) SendPasswordReset(ctx context.Context, id shared.ID) error {
 	if s.mailer == nil || !s.mailer.IsConfigured() || s.resets == nil {
 		return ErrEmailUnavailable
 	}
-	res, err := s.resets.ForgotPassword(ctx, auth.ForgotPasswordInput{Email: u.Email()})
+	res, err := s.resets.ForgotPassword(ctx, auth.ForgotPasswordInput{Email: u.Email(), ByAdministrator: true})
 	if err != nil {
 		return fmt.Errorf("issue reset: %w", err)
 	}

@@ -18,6 +18,7 @@ import (
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/config"
+	"github.com/openctemio/openctem/server/pkg/domain/refusedsignin"
 	sessiondom "github.com/openctemio/openctem/server/pkg/domain/session"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	signupdom "github.com/openctemio/openctem/server/pkg/domain/signup"
@@ -84,6 +85,8 @@ func (p OAuthProvider) ToAuthProvider() userdom.AuthProvider {
 
 // OAuthService handles OAuth authentication.
 type OAuthService struct {
+	// refused notes refused sign-ins (refused_sign_in.go, optional).
+	refused refusedsignin.Recorder
 	// signups records sign-up events for the platform console (optional).
 	signups signupevent.Recorder
 	// personalOrgs makes the personal organization at sign-up (optional).
