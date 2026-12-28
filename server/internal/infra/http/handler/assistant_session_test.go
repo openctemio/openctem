@@ -96,7 +96,7 @@ func TestFindingsPage_SaysWhatThePageWouldAssume(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got, _ := url.QueryUnescape(findingsPage(q).Encode()); got != tc.want {
+		if got, _ := url.QueryUnescape(strings.TrimPrefix(findingsPage(q), "/findings?")); got != tc.want {
 			t.Errorf("%s:\n got %q\nwant %q", tc.list, got, tc.want)
 		}
 		if got := q.Encode(); strings.Contains(got, "all") {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -99,29 +100,48 @@ func (s *personSession) sameList(ctx context.Context, result string) string {
 		return ""
 	}
 	page := findingsPage(list)
-	if page == nil {
+	if page == "" {
 		return ""
 	}
+	if n, err := s.countFindings(ctx, list); err != nil || n != r.Total {
+		return ""
+	}
+	return page
+}
+
+// countFindings asks the API, as the person, how many findings the page shows
+// for a query of the list. What it adds is for the API and never part of the
+// page's address.
+func (s *personSession) countFindings(ctx context.Context, query url.Values) (int64, error) {
+	list := maps.Clone(query)
 	list.Set(mcpParamPerPage, "1")
 	if !list.Has(argStatus) {
 		list.Set("status_not", string(vulnerability.FindingStatusDraft)+","+string(vulnerability.FindingStatusInReview))
 	}
 	body, err := s.read(ctx, "/api/v1/findings?"+list.Encode())
+	if err != nil {
+		return 0, err
+	}
 	var got struct {
 		Total int64 `json:"total"`
 	}
-	if err != nil || json.Unmarshal(body, &got) != nil || got.Total != r.Total {
-		return ""
-	}
-	return "/findings?" + page.Encode()
+	err = json.Unmarshal(body, &got)
+	return got.Total, err
 }
 
+// Parameters of the Findings page (pkg/weblink/query_values.json).
+const (
+	paramPractice      = "practice"
+	paramPracticeNot   = "practice_not"
+	paramInformational = "informational"
+	paramSeverity      = "severity"
+)
+
 // findingsPage is the address of the Findings page that shows what a query of
-// its list selects, nil when the page cannot. Where the address is silent the
+// its list selects, "" when the page cannot. Where the address is silent the
 // page fills in its defaults (web: lib/state-lens.ts, practice.ts and
 // quick-views.ts of features/findings), so what the query leaves open is said.
-func findingsPage(list url.Values) url.Values {
-	const practice, practiceNot, informational, bySeverity = "practice", "practice_not", "informational", "severity"
+func findingsPage(list url.Values) string {
 	q := url.Values{}
 	for k, v := range list {
 		q[k] = slices.Clone(v)
@@ -129,38 +149,38 @@ func findingsPage(list url.Values) url.Values {
 	if !q.Has(argState) {
 		q.Set(argState, "all")
 	}
-	switch not := q.Get(practiceNot); {
-	case strings.Contains(q.Get(practice), ","), not != "" && (not != practiceCompliance || q.Has(practice)):
-		return nil // the page's switch holds one practice, or all but compliance
-	case not == "" && !q.Has(practice):
-		q.Set(practice, "all")
+	switch not := q.Get(paramPracticeNot); {
+	case strings.Contains(q.Get(paramPractice), ","), not != "" && (not != practiceCompliance || q.Has(paramPractice)):
+		return "" // the page's switch holds one practice, or all but compliance
+	case not == "" && !q.Has(paramPractice):
+		q.Set(paramPractice, "all")
 	}
 	// The page never leaves informational ones out of named severities, and has
 	// no filter for them alone but the severity.
-	severity := q.Get(bySeverity)
-	switch q.Get(informational) {
+	severity := q.Get(paramSeverity)
+	switch q.Get(paramInformational) {
 	case queryParamTrue:
 		if severity != "" {
-			return nil
+			return ""
 		}
-		q.Del(informational)
-		q.Set(bySeverity, string(vulnerability.SeverityInfo))
+		q.Del(paramInformational)
+		q.Set(paramSeverity, string(vulnerability.SeverityInfo))
 	case queryParamFalse:
 		if severity == "" {
 			break
 		}
 		for _, s := range strings.Split(severity, ",") {
 			if s == string(vulnerability.SeverityInfo) || s == string(vulnerability.SeverityNone) {
-				return nil
+				return ""
 			}
 		}
-		q.Del(informational)
+		q.Del(paramInformational)
 	default:
 		if severity == "" {
-			q.Set(informational, queryParamTrue)
+			q.Set(paramInformational, queryParamTrue)
 		}
 	}
-	return q
+	return "/findings?" + q.Encode()
 }
 
 // recordRoute is how one record type is read back and where it opens.
