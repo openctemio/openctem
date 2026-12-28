@@ -1,12 +1,1 @@
-[
-  "app/(dashboard)/(discovery)/credentials/page.tsx",
-  "app/(dashboard)/(discovery)/exposures/page.tsx",
-  "app/(dashboard)/findings/approvals/page.tsx",
-  "app/(dashboard)/settings/audit-log/page.tsx",
-  "features/attack-surface/components/easm-network-questions.tsx",
-  "features/components/components/components-list-view.tsx",
-  "features/sensors/components/sensors-section.tsx",
-  "features/shared/components/queue/decision-queue.tsx",
-  "features/vulnerabilities/components/list/vulnerabilities-list.tsx",
-  "features/vulnerabilities/components/vulnerability-catalog-tab.tsx"
-]
+[]

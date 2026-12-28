@@ -210,6 +210,18 @@ command. In a git checkout, check out the new release tag and run
 `./install.sh --upgrade` (or `--upgrade --version vX.Y.Z`). A lower release is
 refused: going back is a restore.
 
+Choose a moment without a running backup or long report. Compose stops the old
+API before the migrations start, so nobody is served while a migration waits for
+a busy table. If the migrations stop, run the upgrade again when the table is
+free. `openctem-migrate force -1` is needed only when the database is marked
+dirty: see the [runbook](safe-deploy-and-migrations.md#dirty-migration-recovery).
+
+**Upgrading to v0.38.0 with several API servers:** stop all v0.37.0 servers
+before you start v0.38.0. If they ran side by side, restart the v0.38.0 servers
+once. Otherwise part of the findings keep their old priority until the daily
+check, and people may get several partial "Scoring changed" messages. The Compose
+file here runs one API server and needs nothing.
+
 The API image runs in production mode unless `APP_ENV` says otherwise: an unset
 `APP_ENV` means `production`. Check a configuration without starting anything:
 

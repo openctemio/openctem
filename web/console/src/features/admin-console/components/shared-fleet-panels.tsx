@@ -276,6 +276,7 @@ export function SharedFleetPanel({ note }: { note?: ReactNode } = {}) {
                 <ListCount
                   total={fleet.data?.sensors?.length ?? 0}
                   loading={!fleet.data && !fleet.error}
+                  failed={!!fleet.error && 'said-below'}
                   label={t('admin.sharedFleet.total', undefined, {
                     count: fleet.data?.sensors?.length ?? 0,
                   })}

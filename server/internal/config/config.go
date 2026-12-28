@@ -1042,6 +1042,10 @@ type MCPConfig struct {
 	// favor of Client ID Metadata Documents; such clients are always shown
 	// as unverified.
 	DynamicRegistration bool
+	// DetailsPerHour is how many findings one person may read with details in an
+	// hour through connected applications (MCP_FINDING_DETAILS_PER_HOUR,
+	// default 3600). 0 or less is the default.
+	DetailsPerHour int
 }
 
 // CORSConfig holds CORS configuration.
@@ -1791,6 +1795,7 @@ func LoadWithExtensionKeys(extensionKeys []string) (*Config, error) {
 		MCP: MCPConfig{
 			TrustedClientHosts:  getEnvSlice("MCP_OAUTH_TRUSTED_CLIENT_HOSTS", nil),
 			DynamicRegistration: getEnvBool("MCP_OAUTH_DCR_ENABLED", false),
+			DetailsPerHour:      getEnvInt("MCP_FINDING_DETAILS_PER_HOUR", 3600),
 		},
 		CORS: CORSConfig{
 			// F-12: Default to localhost dev origin instead of wildcard. Production

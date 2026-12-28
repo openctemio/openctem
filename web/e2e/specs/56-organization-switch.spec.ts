@@ -207,4 +207,30 @@ test.describe('organization switch', () => {
       await expect(page).not.toHaveURL(/\/login/)
     }
   )
+
+  test(
+    'signing out in one tab closes the other',
+    { tag: ['@shell', '@auth'] },
+    async ({ page, context }) => {
+      test.setTimeout(120_000)
+      await signInToA(page)
+      const other = await context.newPage()
+      await other.goto('/findings')
+      await expect(rowsOf(other, 'A').first()).toBeVisible({ timeout: 30_000 })
+      const legal = await context.newPage()
+      await legal.goto('/forgot-password')
+
+      await page.goto('/')
+      await page.getByRole('button', { name: /^Open user menu/ }).click()
+      await page.getByRole('menuitem', { name: 'Sign out' }).click()
+      await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+      await page.waitForURL((url) => url.pathname === '/login', { timeout: 30_000 })
+
+      await expect(rowsOf(other, 'A')).toHaveCount(0, { timeout: 2_000 })
+      await other.waitForURL((url) => url.pathname === '/login', { timeout: 15_000 })
+      await other.goBack().catch(() => null)
+      await expect(rowsOf(other, 'A')).toHaveCount(0)
+      expect(new URL(legal.url()).pathname).toBe('/forgot-password')
+    }
+  )
 })

@@ -26,7 +26,7 @@ describe('sessionSummaryFromToken', () => {
         family_name: 'Nguyễn',
         roles: ['user'],
         permissions: ['assets:read'],
-        tenant_id: 't1',
+        tenant: 't1',
         role: 'admin',
         exp: NOW / 1000 + 600,
       }),

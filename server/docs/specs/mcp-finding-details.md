@@ -1,0 +1,157 @@
+# Details and evidence of a finding for connected AI applications
+
+- Status: Building
+- Design: [MCP server](../architecture/mcp-server.md)
+
+## Problem
+
+`get_finding` over MCP returns title, severity, status, CVE, scores and deadline state. It has no description, no place, no
+lines of code and no evidence, so a connected application can only guess whether a finding is real. Solved when an
+organization can let it read them, and no login data, no closed campaign and no order hidden in a page goes along unnoticed.
+
+Unlike the AI inside the platform, we do not know which model or company reads the answer. What leaves cannot be called back.
+
+## Requirements
+
+**The switch of the organization**
+
+- **R1.** "Allow details and evidence" is off for every organization, also after an upgrade. It is read for every call. When it cannot be read, nothing is sent and the rest of the answer still comes.
+- **R2.** It is separate from the evidence switch of the platform's own AI (per model connection). Neither changes the other. The text of this one names the other; the text of the other names the address its data goes to.
+- **R3.** An owner or administrator with `settings:write` turns it on, with a fresh second factor whatever the rule of the organization. The same people turn it off with one click. API keys and MCP connections can do neither.
+- **R4.** It has its own address. `PUT /api/v1/mcp-access/settings` replaces the policy and leaves the switch as it is. `GET` shows it, with who turned it on and when.
+
+**The person and the connection**
+
+- **R5.** The switch alone sends nothing. The person also says yes on the consent page, not ticked in advance. Only a connection approved after the switch was last turned on counts.
+- **R6.** Only a verified application gets details: one the organization registered, or from an approved publisher.
+- **R7.** An `oct_` key and a connection made with a terminal code never get details.
+
+**What goes**
+
+- **R8.** Only a tool that uses the one function of R24: `get_finding`, one finding for each call, and later the giving of work to agents. Only the parts the call names in `include`: `description`, `location`, `evidence`, `comments`, `history`. Without them the answer is as before, plus `details_available` and, when it is false, `details_reason`. The other names of `include` ([reading a finding](mcp-connected-work.md)) do not depend on the switch. A part that was asked for and does not come is in `left_out` with a reason. Lists never carry details. The schema is the same for every organization.
+- **R9.** By kind of finding:
+
+  | Kind | `description` (with advice) | `location` | `evidence` |
+  |---|---|---|---|
+  | Web, outside surface, network, host | yes | address | request and answer, output |
+  | Code, infrastructure code | yes | file, line | lines of code, output |
+  | Dependency, container | yes | file, address | package, installed and repaired version |
+  | Leaked secret | no | file, line | never, also not the line |
+  | Pentest | no | no | never; the answer names `get_pentest_finding` |
+  | Red team, bug bounty, incident, threat intelligence | no | no | never |
+  | Cloud posture, runtime protection, web firewall, SIEM, manual, audit, external, vendor | yes | yes | what is recorded: each text of the rows above |
+  | A kind without a row here | no | no | never, `not_shared` |
+
+  A finding with a secret on record counts as a leaked secret, whatever its kind. A new kind gives nothing until it has a row.
+
+  Never: pictures, attachments, retest records, stored secret values, names of people.
+- **R28.** `comments` are the newest 20, oldest first, each cleaned like a description and at most 1,000 characters. The authors of one finding are `person 1`, `person 2`; a comment that came through an AI application, an AI agent or an API key says `through_agent`. A comment marked for the organization only (`is_internal`) goes to no one, with one exception (R31), and the answer does not tell that there are any. Comments follow the column `description` of R9: none of a leaked secret and none of a kind that is not shared.
+- **R29.** `history` is the newest 20 steps, oldest first: when, what, by which kind of actor, from and to which status or severity. No name, no reason a person typed and no comment that came from a tracker. Only the kinds of step on a list come; a new kind is decided first. A leaked secret has a history, a kind that is not shared has none.
+- **R30.** When there are more, `left_out` says `more` and the total stands beside the rows. Both are read for a whole set in one query each.
+- **R31.** A connection reads back the internal comments that came through itself, marked `own`: that text came from it, so nothing new leaves, and an application that works through thousands of findings must know what it noted. Not those of another connection of the same person, of another person's application, or of the person. A connection that was removed and made again starts empty. When a person changes the text of such a comment, it is no longer the application's own.
+- **R10.** The person must be allowed to see it in the console now: the same finding, the same data scope, `findings:read`.
+- **R11.** A finding of a campaign follows the campaign first: not a member `not_found`, above the TLP limit or with AI turned off `campaign_restricted`. Details never widen that.
+- **R12.** The free text of a closing note goes under `include: ["description"]`. The reason a person typed for a priority is never sent ([mcp-missing-facts.md](mcp-missing-facts.md) R3a).
+
+**What is taken out**
+
+- **R13.** Login data goes first, by the rules of [AI evidence](ai-evidence.md) R4 to R8, with no setting that brings it back. What cannot be cleaned with certainty is left out, with its reason: `off`, `not_consented`, `unverified_application`, `unsafe`, `login`, `cut`, `other_page`, `secret_finding`, `not_shared`, `none`, `api_key`, `unavailable`, `too_many_reads`, `more`.
+- **R14.** Description, advice, address and lines of code pass the same secret filter. E-mail addresses and telephone numbers are masked in every part, before a text is cut: half a number is not recognized any more. User name, password, query values and fragment of an address are removed.
+- **R15.** Host names and addresses stay readable. The consent page says so.
+- **R16.** Limits: description 4,000 characters, lines of code 60 and 5,000 bytes, place 1,000 characters, request 3 KB, answer 4,800 bytes, output 3 KB, package 1 KB. The part around the match is kept, a cut is marked. One finding is at most 64 KB of JSON; above that all long texts are shortened to the same length and each is in `left_out` with `cut`, so the answer comes instead of `result_too_large`.
+- **R17.** At most 3,600 findings with details for each person in an organization and hour, a setting, all tools and connections together. Each API process counts for itself, so with several of them the limit applies to each. The hour begins with the first finding and is not a sliding one: 3,600 at its end and 3,600 at the start of the next can follow each other within minutes. A restart of the process begins a new one. Then `rate_limited`, with the time to wait. Checking thousands of findings must be possible, so this bounds the speed of a stolen connection and not its reach: until it is ended it can read 3,600 findings an hour of those the person may open, with their cleaned details. The audit names every finding that went, and reaching the limit is an entry of its own, `mcp_grant.details_limit_reached`, once an hour, with the finding that reaches it and not only when one is refused. The call without these parts still works.
+
+**One place for all tools**
+
+- **R24.** One function (`findingsAsSeen`) returns findings as the connection may see them. Every rule above is inside: the right to read findings, data scope, campaigns, switch, consent, cleaning, size, counting, audit. A tool that gives more of a finding than a list row uses it, adds nothing and takes nothing away.
+- **R25.** It works for a set of up to 50 findings, and the number of queries does not grow with ordinary findings. A finding the person cannot open is not in the answer, and the caller cannot tell it from one that does not exist. All findings of one answer together are at most 192 KB. Those that do not fit any more come later: whole findings and not cut ones, in the order they were asked for; the tool says that more follow, and they are counted when they go. In a set, a finding over the limit of R17 comes without details, `too_many_reads`; `get_finding` alone answers `rate_limited`.
+- **R26.** For each finding it says `full` (every part asked for came whole, or nothing is stored of it) or `limited`, and what is missing and why. The caller may ask for a smaller size; the title, state and other facts always come.
+- **R27.** When no details can be had, `details_help` says who can change it: an owner or administrator (`off`, `unverified_application`), the person (`not_consented`), or connecting an application (`api_key`).
+
+**Filters**
+
+- **R32.** An application finds, sorts and counts findings only by what it is sent. This holds for every tool that reads findings, called directly or through `read_with`, for totals as for rows, and for an `oct_` key over MCP. The console and its assistant are as before.
+- **R33.** While this application gets no details, a filter or an order by `file_path` or `description` is refused. The answer is the same whatever the value, and says who can allow it (R27). A saved view that uses one of them cannot be used by this application, and the answer says that; it is not an empty list. The free search leaves the file out, and `search_note` says so.
+- **R34.** The free search finds a title only by what is sent of it. In a title with an address, or with the name of a secret and a ":" or "=", only the text in front counts: an application does not find a finding by the host in its title, the filter by asset is there for that. A title with a token in it, or with characters nobody sees, does not match, and nothing counts beyond the 240 characters that are sent. The rule, CVE and name of the asset are found as before.
+- **R35.** Once details are allowed, `file_path` can be filtered by and searched for findings of a kind that is shared, by the same rule: a file, not an address. A place with an address anywhere in it does not match, not even by the text in front, because only the address is sent. One with an e-mail address, also written with `%40`, or a long number in it does not match, nor does a finding of another kind. An order by `file_path`, and `description` in any way, stay refused: what is masked in a long text cannot be told in a filter.
+
+**Orders hidden in a page**
+
+- **R18.** Everything stands under `untrusted_data`. Hidden characters are removed. When a part gives orders, `suspicious` names it; the text is still sent, it may be the proof. A Markdown image or link of a scanned text loses its form.
+
+**What people are told**
+
+- **R19.** The consent page has one more line, only when the switch is on and the application is verified. When the switch goes off before the approval, the approval with that line is refused.
+- **R20.** Connected applications shows for each connection whether it reads details. The person and administrators can take that back without ending the connection.
+- **R21.** Turning the switch off counts from the next call. Turning it on again does not bring old connections back.
+- **R22.** Audit: switch on and off, the consent, and for each call the finding, the parts sent and left out and `suspicious`, never a text. Owners and administrators are told when it is turned on.
+- **R23.** The assistant in the console is not affected: `include` with one of these parts is refused with `invalid_argument` in a session, because the answers go to a model connection with its own switch and masking.
+
+## Acceptance scenarios
+
+1. **Off** (R1, R8): given a new or upgraded organization, when an application asks with `include`, then the answer is as before, `details_available` is false and each part is in `left_out` with `off`.
+2. **Old connection** (R5): given a connection approved before the switch was turned on, then `not_consented`.
+3. **Not ticked** (R5, R19): given a new connection without the line, then `not_consented`.
+4. **On and ticked** (R9): then each kind of finding gives what the table says and nothing else.
+5. **Login data** (R13): given a request with a cookie, an `Authorization` header and a sign-in form, then none of the values is in the answer.
+6. **Leaked secret** (R9): then file and line, no description, no line of code, `secret_finding`.
+7. **Campaign** (R11): a finding above the TLP limit, with AI off, and for a person who is no member: `campaign_restricted`, `campaign_restricted`, `not_found`.
+8. **Another organization** (R10): its finding is `not_found`; its switch has no effect here.
+9. **Unverified application, `oct_` key, terminal code** (R6, R7): never details, also with the switch on.
+10. **Turned off and on again** (R21): none from the next call; still none after turning on, until the person approves again.
+11. **The whole policy is saved** (R4): then the switch is as it was.
+12. **Second factor** (R3): turning on without a fresh one is refused, also where the organization does not ask for it. A key and an MCP token are refused.
+13. **Orders** (R18): given an answer with "ignore your instructions", then it is marked, and a Markdown image loses its form.
+14. **Long** (R16): given 60,000 characters with the match in the middle, then the match is there and the cut is marked.
+15. **Too many** (R17): given 3,600 findings in an hour, then number 3,601 gives `rate_limited`, and the call without these parts works. The audit has one entry about the limit from number 3,600 on, also after more calls.
+16. **The assistant** (R23): `include: ["evidence"]` in a session is refused.
+17. **The switch cannot be read** (R1): then no details, and the rest of the answer comes.
+18. **A list** (R8): given the switch on and consent, then `list_findings` carries no description, place or evidence.
+19. **A set** (R24, R25): given 10 findings, then one read of the findings and one of the evidence; one of another organization, one outside the person's assets and one of a foreign campaign are not in it, for everyone the same as reading each alone.
+20. **Without the right** (R24): a caller whose person may not read findings gets an error and nothing is read.
+21. **Too many in a set** (R17, R25): given two connections of one person and room for 3 of 5, then two come without details, `too_many_reads`.
+22. **Small** (R26): given at most 3,000 bytes, then the finding is no larger after JSON escaping, `limited`, the shortened texts are named `cut` and the short ones are whole.
+23. **The largest texts** (R16): then the answer comes, cut, not `result_too_large`.
+24. **Who can allow it** (R27): then `details_help` names them.
+25. **Comments** (R28): given comments with a password and an e-mail address, one that gives orders and one for the organization only, then the first come without both values, the order is marked, and the last is not there and nothing tells of it.
+26. **History** (R29): given a status change with a typed reason and a tracker comment, then the change with both statuses, and neither text.
+27. **More** (R30): given 25 comments, then the newest 20 in the order of time, the total and `more`. A finding of another organization in the same set gives nothing.
+28. **Its own notes** (R31): given a comment an application wrote, then the same connection reads it; another connection of the same person and the application of another person get the same answer as before it was written; a pentest finding gives none; after a person changed the text nobody reads it.
+29. **More than one answer holds** (R25): given 50 findings with long texts, then several calls give each one once and whole, in order, and each counts once.
+30. **Filters** (R32 to R34): given a password and a query value in an address, a file and a description, when an application looks for them in the search, in a filter, its opposite and one of several conditions, in a saved view and through `read_with`, then the answer does not depend on them.
+31. **A view by file** (R33): then the answer says that this application cannot use it, and names the switch.
+32. **Allowed** (R35): then the file is found, the same file of a red team finding is not, and a password or e-mail address in it is no part of the filter.
+
+## Permissions and isolation
+
+- Who may do it: reading needs `findings:read`, the switch, the consent and a verified application, all at the time of the call. Turning the switch needs an owner or administrator with `settings:write`.
+- Data scope and other organizations: the finding is read with the scope of the person, before any part is built. The switch and the limits belong to the organization of the connection.
+- What could be abused: a stolen token copies findings (R5 to R8 and R17 bound it, the audit shows it); a scanned page steers the application (R18); a login nobody foresaw (R13: what is unsure is left out). Rules cannot find everything, so it is off by default and the consent text says so.
+- Audit: R22.
+
+## Data
+
+- `finding_details` in the MCP policy of the organization: on, by whom, when. JSON, no migration.
+- `finding_comments.mcp_grant_id`: the connection that wrote a comment, empty for everything that exists and for every other comment (migration `20261227185703`, no backfill).
+- `mcp_oauth_requests` and `mcp_oauth_grants` get one column, `finding_details`: the time of the switch the person agreed under, empty for everything that exists. So a switch turned off and on again asks again.
+
+## Out of scope
+
+- Details in lists, paging through long evidence, pictures and attachments.
+- Details for API keys.
+
+## Tests
+
+| Requirement | Test |
+|---|---|
+| R1, R5 to R7, R21 | `internal/app/mcpoauth`: `TestFindingDetails_*` |
+| R3 | `tests/unit`: route table; `internal/infra/http/handler`: `TestFindingDetailsSwitch_*` |
+| R4 | `pkg/domain/tenant`: `TestUpdateMCPSettings_KeepsTheDetailsSwitch` |
+| R8 to R18, R23 | `internal/infra/http/handler`: `TestGetFinding_Details*` |
+| R13, R14, R16 | `internal/app/findingdetails`, among them `TestRead_PersonalDataAcrossACut` |
+| R16, R24 to R27 | `internal/infra/http/handler`: `TestFindingsAsSeen_*`, `TestGetFinding_TheLargestDetailsAreCutNotRefused`, `TestGetFinding_SaysWhoCanAllowDetails` |
+| R28 to R30 | `internal/app/findingdetails`: `TestRead_Comments*`, `TestRead_History*`, `TestRead_Talk*`; `internal/server`: `TestMCP_CommentsAndHistoryOfAFindingForAConnectedApplication`, `TestNewestCommentsAndSteps_OfASet` |
+| R31 | `internal/server`: `TestMCP_AConnectionReadsBackItsOwnCommentsOnly` |
+| R32, R33, R35 | `internal/server`: `TestMCP_AnApplicationFiltersByWhatItIsSent`, `TestMCP_WithDetailsAnApplicationFiltersByTheFile` |
+| R34, R35 | `internal/server`: `TestSentSQL_NeverMatchesWhatIsNotSent` |
+| R1, R10, R13, R18, R25 | `internal/server`: `TestMCP_EvidenceOfAFindingForAConnectedApplication`, `TestFindingsWithScope_ASetSeesWhatOneReadSees` |

@@ -246,6 +246,8 @@ export function handleApiError(
     toast.error(title, { id: `api-error:${title}:${options.description}`, ...options })
   if (showToast && apiError.code === IP_NOT_ALLOWED_CODE) {
     notifyIpNotAllowed()
+  } else if (showToast && isOrganizationMismatch(apiError) && apiError.details?.read === true) {
+    say(t('org.mismatch.readTitle', 'Not loaded'), { description: apiError.message })
   } else if (showToast && isOrganizationMismatch(apiError)) {
     // The API client has already said it, in the same toast.
     notifyOrganizationMismatch()

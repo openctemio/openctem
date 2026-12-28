@@ -580,7 +580,7 @@ export function DashboardHome() {
         ) : !dashboard || !active ? (
           listsError ? (
             <ErrorState
-              title={t('dashboards.view.listsWhat', 'your dashboards')}
+              title={t('dashboards.view.errorTitle', 'your dashboards')}
               error={listsError}
               onRetry={() => void revalidate()}
             />

@@ -68,6 +68,7 @@ var proposePerms = []string{"findings:read", "findings:write"}
 
 func TestProposeToolListedOnlyForAPersonWithFindingsWrite(t *testing.T) {
 	h, _, _ := newProposeHandler(t, makeScannerFinding(t))
+	h.ListEveryTool()
 	list := `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`
 	if !toolNames(wtRequest(t, h, true, proposePerms, list))["propose_finding_status"] {
 		t.Fatal("not listed for an OAuth connection with findings:write")
@@ -85,6 +86,7 @@ func TestProposeToolListedOnlyForAPersonWithFindingsWrite(t *testing.T) {
 func TestProposeForAPersonWhoMayOnlyAskForADecision(t *testing.T) {
 	h, _, req := newProposeHandler(t, makeScannerFinding(t))
 	perms := []string{"findings:read", "findings:request"}
+	h.ListEveryTool()
 	list := toolNames(wtRequest(t, h, true, perms, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
 	if !list["propose_finding_status"] || list["draft_pentest_finding"] || list["add_finding_comment"] {
 		t.Fatalf("tools for findings:request: %v", list)

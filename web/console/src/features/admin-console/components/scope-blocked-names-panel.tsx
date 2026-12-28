@@ -833,6 +833,7 @@ function ExceptionsList({
               <ListCount
                 total={items.length}
                 loading={isLoading}
+                failed={!!error && 'said-below'}
                 label={t('admin.blockedNames.exceptionsCount', undefined, { count: items.length })}
               />
             }

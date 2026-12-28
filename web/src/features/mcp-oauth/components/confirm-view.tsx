@@ -20,6 +20,8 @@ import {
   type McpConfirmation,
 } from '../api/confirmations'
 import { isRequestId } from '../api/consent'
+import { parseChange } from '../lib/change-view'
+import { ChangeCard } from './change-card'
 import { describeFix, FixChanged, FixSummary } from './confirm-fix'
 
 /**
@@ -133,8 +135,9 @@ export function ConfirmView({ id }: { id: string | null }) {
   }
   const open = item.status === 'pending' && !item.expired
   const fix = describeFix(item)
-  const action = fix ? null : describeAction(item, t, locale)
-  const whole = fix !== null || action !== null
+  const change = parseChange(item, t)
+  const action = fix || change ? null : describeAction(item, t, locale)
+  const whole = fix !== null || change !== null || action !== null
 
   return (
     <EntryCard>
@@ -161,6 +164,8 @@ export function ConfirmView({ id }: { id: string | null }) {
       />
       {fix ? (
         <FixSummary fix={fix} />
+      ) : change ? (
+        <ChangeCard view={change} />
       ) : action ? (
         <ActionSummary {...action} />
       ) : (

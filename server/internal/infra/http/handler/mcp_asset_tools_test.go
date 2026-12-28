@@ -37,6 +37,9 @@ func (f *fakeAssetList) ListAssets(_ context.Context, in assetapp.ListAssetsInpu
 	f.got = append(f.got, in)
 	return pagination.NewResult(f.assets, int64(len(f.assets)), pagination.Pagination{Page: 1, PerPage: 25}), nil
 }
+func (f *fakeAssetList) GetAssets(context.Context, string, []shared.ID) (map[shared.ID]*assetdom.Asset, error) {
+	return nil, shared.ErrNotFound
+}
 func (f *fakeAssetList) GetAsset(context.Context, string, string) (*assetdom.Asset, error) {
 	return nil, shared.ErrNotFound
 }

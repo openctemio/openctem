@@ -119,6 +119,46 @@ func GetRefreshTokenFromCookie(r *http.Request, cfg CookieConfig) string {
 	return cookie.Value
 }
 
+// The setup token cookies: proof that this browser was already shown the
+// authenticator secret that waits for its first code, so a page load shows the
+// same one again (docs/specs/authenticator-setup-keeps-its-code.md).
+const (
+	mfaSetupCookie      = "mfa_setup"
+	adminMFASetupCookie = "admin_mfa_setup"
+)
+
+// setupTokenCookieName is name, with the __Host- prefix when cookies are
+// Secure: no other host, a subdomain included, can then plant the token of a
+// secret it knows.
+func setupTokenCookieName(name string, secure bool) string {
+	if secure {
+		return "__Host-" + name
+	}
+	return name
+}
+
+// setSetupTokenCookie keeps token in this browser; an empty token removes it.
+func setSetupTokenCookie(w http.ResponseWriter, name, token string, ttl time.Duration, secure bool) {
+	maxAge := int(ttl.Seconds())
+	if token == "" {
+		maxAge = -1
+	}
+	//nolint:gosec // G124: HttpOnly and SameSite=Strict are fixed; Secure follows the deployment's cookie setting, like every cookie here.
+	http.SetCookie(w, &http.Cookie{
+		Name: setupTokenCookieName(name, secure), Value: token, Path: "/", MaxAge: maxAge,
+		HttpOnly: true, Secure: secure, SameSite: http.SameSiteStrictMode,
+	})
+}
+
+// setupTokenFromCookie reads the setup token, or "" when there is none.
+func setupTokenFromCookie(r *http.Request, name string, secure bool) string {
+	c, err := r.Cookie(setupTokenCookieName(name, secure))
+	if err != nil {
+		return ""
+	}
+	return c.Value
+}
+
 // SetTenantCookie sets the current tenant info as JSON in a cookie.
 // This cookie is deliberately NOT httpOnly: the frontend reads it to know which
 // tenant is active. It holds only the tenant id/slug/role hint, never a

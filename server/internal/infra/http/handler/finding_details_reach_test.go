@@ -29,7 +29,7 @@ func TestKeptDetails_ReadWithTheFindingOnly(t *testing.T) {
 	if !holds(resp) {
 		t.Error("a reader of the finding does not get the kept details")
 	}
-	if holds(toFindingDTO(f, "")) {
+	if holds(toFindingDTO(f, "", true)) {
 		t.Error("an AI application gets the kept details")
 	}
 	if holds(toFindingExportRow(resp)) {

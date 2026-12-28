@@ -68,6 +68,24 @@ func (r *UserMFARepository) SavePendingSecret(ctx context.Context, userID shared
 	return nil
 }
 
+// RenewPendingSecret restarts the time of a pending secret that is still the
+// given one. The comparison in the statement keeps a concurrent start or
+// confirmation from being undone.
+func (r *UserMFARepository) RenewPendingSecret(ctx context.Context, userID shared.ID, secretEncrypted string) (bool, error) {
+	res, err := r.db.ExecContext(ctx, `
+		UPDATE user_mfa SET pending_created_at = NOW(), updated_at = NOW()
+		WHERE user_id = $1 AND pending_secret_encrypted = $2`,
+		userID.String(), secretEncrypted)
+	if err != nil {
+		return false, fmt.Errorf("renew pending mfa secret: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("renew pending mfa secret: %w", err)
+	}
+	return n == 1, nil
+}
+
 // Activate promotes the pending secret and replaces the recovery codes.
 func (r *UserMFARepository) Activate(ctx context.Context, userID shared.ID, step int64, codeHashes []string) (bool, error) {
 	activated := false
