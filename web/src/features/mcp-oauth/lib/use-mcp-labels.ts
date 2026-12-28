@@ -35,9 +35,9 @@ export const MCP_COMMENT_SCOPE = 'mcp:findings.comment'
 /** The proposal scope: requests the person files through an AI, decided by someone else. */
 export const MCP_PROPOSE_SCOPE = 'mcp:findings.propose'
 
-/** Comments, fixes and requests, without asking each time. */
 /** Reads whatever its person may read; covers every narrower read scope. */
 export const MCP_READ_SCOPE = 'mcp:read'
+/** Comments, fixes and requests, without asking each time. */
 export const MCP_WORK_SCOPE = 'mcp:work'
 
 /** Works for the person: whatever they may change. */
@@ -90,6 +90,31 @@ export function useMcpLabels() {
       }
     },
     [t, permissionLabel]
+  )
+
+  /** What a read scope covers, as words inside a sentence. */
+  const scopePart = useCallback(
+    (scope: string): string => {
+      switch (scope) {
+        case 'mcp:assets.read':
+          return t('mcp.scope.assets.part', 'assets')
+        case 'mcp:compliance.read':
+          return t('mcp.scope.compliance.part', 'compliance')
+        case 'mcp:findings.read':
+          return t('mcp.scope.findings.part', 'findings')
+        case 'mcp:paths.read':
+          return t('mcp.scope.paths.part', 'attack paths')
+        case 'mcp:pentest.read':
+          return t('mcp.scope.pentest.part', 'pentest campaigns')
+        case 'mcp:scope.read':
+          return t('mcp.scope.scopeCheck.part', 'scope')
+        case 'mcp:tasks.read':
+          return t('mcp.scope.tasks.part', 'remediation tasks')
+        default:
+          return scopeShort(scope)
+      }
+    },
+    [t, scopeShort]
   )
 
   /** What the scope lets an application do, in a sentence. */
@@ -217,5 +242,5 @@ export function useMcpLabels() {
     [t]
   )
 
-  return { scopeShort, scopeTitle, scopeLimits, clientKind, blockedMessage }
+  return { scopeShort, scopePart, scopeTitle, scopeLimits, clientKind, blockedMessage }
 }

@@ -5,6 +5,7 @@ import { Check, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
 import { useTranslation } from '@/context/i18n-provider'
+import { useFormatList } from '@/lib/format-list'
 
 import type { ConsentRequest } from '../api/consent'
 import { MCP_READ_SCOPE, useMcpLabels } from '../lib/use-mcp-labels'
@@ -19,14 +20,18 @@ interface ConsentScopesProps {
 
 /**
  * What the application will be able to do, one line each. "Read for you"
- * comes first, and is a choice when narrower reading is asked for too.
+ * comes first, and is a choice when narrower reading is asked for too: its
+ * text then names that reading, which gets no lines of its own.
  */
 export function ConsentScopes({ request, wideRead, onWideRead, disabled }: ConsentScopesProps) {
   const { t } = useTranslation()
-  const { scopeTitle, scopeLimits } = useMcpLabels()
+  const formatList = useFormatList()
+  const { scopeTitle, scopePart, scopeLimits } = useMcpLabels()
   const asks = request.wide_read_available === true
   const wide = request.scopes.filter((s) => s.scope === MCP_READ_SCOPE)
-  const rest = request.scopes.filter((s) => s.scope !== MCP_READ_SCOPE)
+  const others = request.scopes.filter((s) => s.scope !== MCP_READ_SCOPE)
+  const covered = asks ? others.filter((s) => s.granted && !s.write) : []
+  const rest = others.filter((s) => !covered.includes(s))
   return (
     <ul className="space-y-1.5">
       {[...wide, ...rest].map((s) =>
@@ -49,7 +54,8 @@ export function ConsentScopes({ request, wideRead, onWideRead, disabled }: Conse
                 <p>
                   {t(
                     'mcp.consent.wideReadDesc',
-                    'Without this, the application reads only the parts listed below.'
+                    'Without it, the application reads only: {parts}.',
+                    { parts: formatList(covered.map((c) => scopePart(c.scope))) }
                   )}
                 </p>
               </div>
@@ -63,14 +69,15 @@ export function ConsentScopes({ request, wideRead, onWideRead, disabled }: Conse
               <X className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
             )}
             <span className={s.granted ? undefined : 'text-muted-foreground line-through'}>
-              {scopeTitle(s.scope, s.title)}
+              {/* The space is on the title: a tag on its own line starts at the edge. */}
+              <span className="mr-2">{scopeTitle(s.scope, s.title)}</span>
               {s.not_allowed && (
-                <span className="ml-2 text-xs no-underline">
+                <span className="text-xs no-underline">
                   {t('mcp.consent.notAllowed', '(not allowed by your organization)')}
                 </span>
               )}
               {s.write && s.granted && (
-                <Badge variant="destructive" className="ml-2">
+                <Badge variant="destructive">
                   {t('mcp.consent.changesData', 'Changes data')}
                 </Badge>
               )}

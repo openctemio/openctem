@@ -42,7 +42,7 @@ import {
   isRequestId,
 } from '../api/consent'
 import { TERMINAL_CLIENT_ID } from '../lib/client-snippets'
-import { useMcpLabels } from '../lib/use-mcp-labels'
+import { MCP_WORK_SCOPE, MCP_WRITE_SCOPE, useMcpLabels } from '../lib/use-mcp-labels'
 import { formatDateTime } from '@/lib/app-locale'
 import { BreakText } from '@/features/shared/components/break-text'
 import { ConsentScopes } from './consent-scopes'
@@ -182,6 +182,11 @@ export function ConsentView({ requestId }: ConsentViewProps) {
 
   const grantable = useMemo(() => request?.scopes.filter((s) => s.granted) ?? [], [request])
   const hasWrite = useMemo(() => grantable.some((s) => s.write), [grantable])
+  // With either scope, what the organization lets run at once does not ask.
+  const changesAtOnce = useMemo(
+    () => grantable.some((s) => s.scope === MCP_WORK_SCOPE || s.scope === MCP_WRITE_SCOPE),
+    [grantable]
+  )
 
   if (!validId) {
     return (
@@ -492,10 +497,15 @@ export function ConsentView({ requestId }: ConsentViewProps) {
               {t('mcp.consent.writeTitle', 'This application can change data')}
             </AlertTitle>
             <AlertDescription>
-              {t(
-                'mcp.consent.confirmEach',
-                'Each change still asks you to confirm it in {product}.'
-              )}
+              {changesAtOnce
+                ? t(
+                    'mcp.consent.changesAtOnce',
+                    'You confirm each change in {product}, except those your organization allows at once.'
+                  )
+                : t(
+                    'mcp.consent.confirmEach',
+                    'Each change still asks you to confirm it in {product}.'
+                  )}
             </AlertDescription>
           </Alert>
         )}
