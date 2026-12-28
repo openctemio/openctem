@@ -56,7 +56,7 @@ looks the same as a run that found nothing.
 ## Data
 
 - Migration: one integer column on `scan_run_steps` with a constant default, no table rewrite.
-- Existing data: unchanged. Reports that failed before the upgrade are not counted.
+- Existing data: unchanged. A report that failed before the upgrade is counted only with the next one of its step that fails.
 - Size: one count of one step's reports, only when a report fails or is sent again.
 
 ## Interface
