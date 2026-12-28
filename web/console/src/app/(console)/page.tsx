@@ -23,8 +23,12 @@ import { InstallationHealthStrip } from '@console/features/admin-console/compone
 import { buildHealthTiles } from '@console/features/admin-console/lib/installation-health'
 import { useAdminOperations } from '@console/features/admin-console/api/use-admin-operations'
 import { useAdminSystem } from '@console/features/admin-console/api/use-admin-system'
-import { useLeakedClearFields } from '@console/features/admin-console/api/use-platform-settings'
 import {
+  useAlertDestinations,
+  useLeakedClearFields,
+} from '@console/features/admin-console/api/use-platform-settings'
+import {
+  buildAlertAttention,
   buildAttention,
   buildFeedAttention,
   buildJobAttention,
@@ -44,6 +48,7 @@ export default function AdminOverviewPage() {
   const freshness = useFeedFreshness()
   const operations = useAdminOperations()
   const leakedFields = useLeakedClearFields()
+  const alertDestinations = useAlertDestinations()
   const o = overview.data
   const sys = system.data
 
@@ -54,9 +59,10 @@ export default function AdminOverviewPage() {
         sys ? buildSystemAttention(sys) : [],
         buildFeedAttention(freshness.data),
         buildJobAttention(operations.data?.controllers),
-        buildLeakedFieldsAttention(leakedFields.data)
+        buildLeakedFieldsAttention(leakedFields.data),
+        buildAlertAttention(alertDestinations.data)
       ),
-    [o, sys, admin, freshness.data, operations.data, leakedFields.data]
+    [o, sys, admin, freshness.data, operations.data, leakedFields.data, alertDestinations.data]
   )
 
   const health = useMemo(() => (o && sys ? buildHealthTiles(o, sys) : []), [o, sys])
