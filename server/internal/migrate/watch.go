@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/openctemio/openctem/server/internal/safego"
 )
 
 // While a file that is one transaction runs, a second session looks at it: at
@@ -60,9 +62,15 @@ func (r *Runner) watch(ctx context.Context, pid int, timeout time.Duration, onBl
 	}
 	wctx, cancel := context.WithCancel(ctx)
 	seen := make(chan watched, 1)
-	go func() {
+	safego.Go(nil, "migrate-watch", func() {
 		var last watched
-		defer func() { seen <- last }()
+		defer func() { seen <- last }() // also after a panic: the run waits for it
+		defer func() {
+			if v := recover(); v != nil {
+				r.logf("warning: stopped looking at what the migration waits for: %v", v)
+				panic(v) // safego recovers and counts it
+			}
+		}()
 		tick := time.NewTicker(every)
 		defer tick.Stop()
 		for {
@@ -82,7 +90,7 @@ func (r *Runner) watch(ctx context.Context, pid int, timeout time.Duration, onBl
 				last.blocker = now
 			}
 		}
-	}()
+	})
 	return func() watched {
 		cancel()
 		return <-seen
