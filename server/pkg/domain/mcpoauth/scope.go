@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/openctemio/openctem/server/pkg/domain/aiact"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
@@ -51,17 +52,27 @@ const (
 	// in campaigns the person may add to (pentest:findings:write). Another
 	// campaign member confirms an AI draft, never its creator.
 	ScopePentestDraft Scope = "mcp:pentest.draft"
+	// ScopeRead reads whatever the person may read, and nothing is kept in a
+	// second list: it follows their role. Administration and secrets are left
+	// out (aiact.Carried).
+	ScopeRead Scope = "mcp:read"
 	// ScopeWorkTake lets the application take the work its person gives it
 	// (ai_work:take). It is on a connection exactly as long as the person
 	// agreed to a kind of work, whether the application asked for it or not
 	// (docs/specs/agent-work.md).
 	ScopeWorkTake Scope = "mcp:work.take"
-	// ScopeWork lets an application work for the person without asking each
-	// time: comment, report a fix, file and withdraw their requests. The
-	// organization decides which of these still ask (docs/specs/ai-acts.md).
-	// Its own scope: a connection made before it goes on asking until its
-	// person allows it once.
+	// ScopeWork lets an application comment, report a fix, file and withdraw
+	// their requests without asking each time. The organization decides which
+	// of these still ask (docs/specs/ai-acts.md). A connection made before it
+	// goes on asking until its person allows it once.
 	ScopeWork Scope = "mcp:work"
+	// ScopeWrite lets an application work for the person: whatever they may
+	// change, apart from administration, approvals and secrets
+	// (testdata/carried.txt pins the list). Whether an act runs at once or the
+	// person confirms it first is decided for each act (aiact); scans, many at
+	// once, deleting and sending data out always ask. Its own scope, so what a
+	// person allowed under a narrower one never grows by itself.
+	ScopeWrite Scope = "mcp:write"
 )
 
 // scopeInfo describes one scope.
@@ -78,6 +89,10 @@ var catalog = map[Scope]scopeInfo{ //nolint:gochecknoglobals // fixed scope tabl
 	ScopeFindingsRead: {
 		perms: []permission.Permission{permission.FindingsRead},
 		title: "Read findings, vulnerabilities, priorities and remediation groups",
+	},
+	ScopeRead: {
+		perms: carried(true),
+		title: "Read what you may read yourself, apart from administration and secrets",
 	},
 	ScopeAssetsRead: {
 		perms: []permission.Permission{permission.AssetsRead},
@@ -117,7 +132,12 @@ var catalog = map[Scope]scopeInfo{ //nolint:gochecknoglobals // fixed scope tabl
 	},
 	ScopeWork: {
 		perms: []permission.Permission{permission.FindingsComment, permission.FindingsFixApply, permission.FindingsRequest, permission.FindingsWrite},
-		title: "Work for you: comment, report fixes, file and withdraw your requests",
+		title: "Comment, report fixes, file and withdraw your requests",
+		write: true,
+	},
+	ScopeWrite: {
+		perms: carried(false),
+		title: "Work for you: whatever you may change yourself. Deleting, scanning, sending data out and changing many at once always wait for you",
 		write: true,
 	},
 	ScopeScopeRead: {
@@ -133,6 +153,15 @@ var catalog = map[Scope]scopeInfo{ //nolint:gochecknoglobals // fixed scope tabl
 		},
 		title: "Read pentest campaigns, findings, retests and templates",
 	},
+}
+
+func carried(reads bool) []permission.Permission {
+	perms := aiact.Carried(reads)
+	out := make([]permission.Permission, len(perms))
+	for i, p := range perms {
+		out[i] = permission.Permission(p)
+	}
+	return out
 }
 
 // ReadScopes returns the read scopes in a fixed order. They are the scopes a

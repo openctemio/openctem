@@ -62,7 +62,7 @@ interface ConsentViewProps {
  */
 export function ConsentView({ requestId }: ConsentViewProps) {
   const { t } = useTranslation()
-  const { scopeTitle, scopeNote, clientKind, blockedMessage } = useMcpLabels()
+  const { scopeTitle, scopeLimits, clientKind, blockedMessage } = useMcpLabels()
   const { currentTenant, tenants, loadTenants, switchTeam, isSwitching } = useTenant()
   const [request, setRequest] = useState<ConsentRequest | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -74,6 +74,7 @@ export function ConsentView({ requestId }: ConsentViewProps) {
   const [allowing, setAllowing] = useState(false)
   const [reload, setReload] = useState(0)
   const [fullData, setFullData] = useState(false)
+  const [findingDetails, setDetails] = useState(false)
   // A terminal sign-in has nowhere to send the browser: the page says so.
   const [done, setDone] = useState<'approved' | 'denied' | null>(null)
 
@@ -97,6 +98,7 @@ export function ConsentView({ requestId }: ConsentViewProps) {
     setError(null)
     // The choice never carries over to another organization or request.
     setFullData(false)
+    setDetails(false)
     fetchConsentRequest(requestId)
       .then((r) => {
         if (!cancelled) setRequest(r)
@@ -120,7 +122,7 @@ export function ConsentView({ requestId }: ConsentViewProps) {
       try {
         const to =
           decision === 'approve'
-            ? await approveConsent(requestId, fullData)
+            ? await approveConsent(requestId, { fullData, findingDetails })
             : await denyConsent(requestId)
         if (to === '') {
           setDone(decision === 'approve' ? 'approved' : 'denied')
@@ -137,7 +139,7 @@ export function ConsentView({ requestId }: ConsentViewProps) {
         setDeciding(null)
       }
     },
-    [requestId, validId, fullData, t]
+    [requestId, validId, fullData, findingDetails, t]
   )
 
   const ask = async () => {
@@ -322,11 +324,12 @@ export function ConsentView({ requestId }: ConsentViewProps) {
                       )}
                     </span>
                   )}
-                  {s.granted && scopeNote(s.scope) && (
-                    <span className="block text-xs text-muted-foreground">
-                      {scopeNote(s.scope)}
-                    </span>
-                  )}
+                  {s.granted &&
+                    scopeLimits(s.scope).map((line) => (
+                      <span key={line} className="block text-xs text-muted-foreground">
+                        {line}
+                      </span>
+                    ))}
                 </span>
               </li>
             ))}
@@ -362,6 +365,40 @@ export function ConsentView({ requestId }: ConsentViewProps) {
                   {t(
                     'mcp.consent.fullDataDesc',
                     'Without this, it sees only the assets your own groups give you. With it, it sees every asset and finding in this organization, as an administrator does. You will be asked to confirm your identity. It stops seeing everything as soon as your role loses this access, and the connection ends sooner than usual (7 days).'
+                  )}
+                </p>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {request.finding_details_available && (
+          <section aria-labelledby="consent-details" className="space-y-2">
+            <div className="flex items-start gap-3 rounded-md border p-3">
+              <Checkbox
+                id="consent-details-option"
+                checked={findingDetails}
+                onCheckedChange={(v) => setDetails(v === true)}
+                disabled={deciding !== null}
+                className="mt-0.5"
+                aria-describedby="consent-details-desc"
+              />
+              <div className="space-y-1">
+                <label
+                  id="consent-details"
+                  htmlFor="consent-details-option"
+                  className="text-sm font-medium"
+                >
+                  {t('mcp.consent.details', 'Allow details and evidence of findings')}
+                </label>
+                <p id="consent-details-desc" className="text-xs text-muted-foreground">
+                  {t(
+                    'mcp.consent.detailsDesc',
+                    'Descriptions, comments, history, addresses, code and recorded requests go to this application and its AI model.'
+                  )}{' '}
+                  {t(
+                    'mcp.details.warning',
+                    'Login data is removed first, but not everything can be recognized. Host names stay readable, and what was sent cannot be taken back.'
                   )}
                 </p>
               </div>
