@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/openctemio/openctem/server/internal/testdb"
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
@@ -33,7 +34,7 @@ func TestOpenFindingCountsPerAssetReadNoFindings_DB(t *testing.T) {
 		SELECT a.tenant_id, a.id, 'va', 'n', 'm', repeat('d', 500), (ARRAY['critical', 'high', 'medium', 'low'])[1 + g % 4],
 			a.id || '-' || g, CASE WHEN g % 4 = 0 THEN 'resolved' ELSE 'new' END
 		FROM generate_series(1, 200) g, assets a ORDER BY g, a.id`)
-	mustExec(t, db, `VACUUM (ANALYZE) findings`)
+	vacuumAllVisible(t, db, "findings")
 	mustExec(t, db, `ANALYZE assets`)
 
 	// A member who sees every asset, and an administrator: the member's count
@@ -102,6 +103,30 @@ func TestOpenFindingCountsPerAssetReadNoFindings_DB(t *testing.T) {
 		if rows := findingsTableRows(t, db) - before; rows > 0 {
 			t.Errorf("%s fetched %d rows from the findings table, want none", name, rows)
 		}
+	}
+}
+
+// vacuumAllVisible vacuums until every page is marked visible to all, which an
+// index-only scan needs. One VACUUM is not always enough: autovacuum working in
+// the same database can hold a snapshot older than the rows, and then no page
+// is marked.
+func vacuumAllVisible(t *testing.T, db *sql.DB, table string) {
+	t.Helper()
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		mustExec(t, db, "VACUUM (ANALYZE) "+table)
+		var pages, visible int
+		if err := db.QueryRowContext(context.Background(),
+			`SELECT relpages, relallvisible FROM pg_class WHERE oid = $1::regclass`, table).Scan(&pages, &visible); err != nil {
+			t.Fatal(err)
+		}
+		if pages > 0 && visible >= pages {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%d of %d pages of %s are visible to all after 30 seconds", visible, pages, table)
+		}
+		time.Sleep(200 * time.Millisecond)
 	}
 }
 

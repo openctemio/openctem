@@ -329,6 +329,33 @@ export interface PriorityImpact {
   manual_overrides_kept: number
 }
 
+/** GET /settings/risk-scoring/last-model-change; null when no finding was ranked by it yet. */
+export interface LastModelChangeResponse {
+  change: {
+    /** The scoring change, for the findings filter `p0_by_scoring_change`. */
+    id: number
+    /** The reader does not see every asset: the counts are the organization's, the list is theirs. */
+    limited: boolean
+    at: string
+    finished: boolean
+    findings_checked: number
+    findings_raised: number
+    raised_to_p0: number
+    findings_lowered: number
+    deadlines_tightened: number
+    /** The most urgent ones the reader may see; assets_total counts them all. */
+    assets: {
+      id: string
+      name: string
+      priority_class: string
+      open_findings: number
+      /** The exposure on record: never public, although the asset was reached. */
+      exposure: string
+    }[]
+    assets_total: number
+  } | null
+}
+
 /** POST /settings/risk-scoring/preview: a whole-organization dry run. */
 export interface RiskScoringPreviewResponse {
   assets: RiskImpact

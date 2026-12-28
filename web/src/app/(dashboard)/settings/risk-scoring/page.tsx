@@ -20,6 +20,7 @@ import type {
   RiskScoringPreviewResponse,
   RiskScoringSettings,
 } from '@/features/organization/types/settings.types'
+import { LastModelChangeSection } from '@/features/organization/components/last-model-change-section'
 import { ScoringImpactDialog } from '@/features/organization/components/scoring-impact-dialog'
 import {
   CompositionSection,
@@ -220,6 +221,7 @@ export default function ScoringConfigurationPage() {
         onRecalculate={() => setConfirmRecalc(true)}
         showPriorityRules={mayPriorityRules && priorityRulesOn}
       />
+      <LastModelChangeSection tenantId={tenantId} />
       <SettingsSaveBar
         dirty={dirty}
         saving={isUpdating}

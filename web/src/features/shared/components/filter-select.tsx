@@ -166,7 +166,7 @@ export function FilterSelect<V extends string>({
       >
         <span className="inline-flex min-w-0 items-center gap-1.5 ps-3 pe-2">
           {/* Generated content only: the copy adds no text to the page. */}
-          {valueCopy(`${label}:`, foldLabel ? FOLD_HIDDEN : undefined)}
+          {valueCopy(`${label}:`, cn('truncate', foldLabel && FOLD_HIDDEN))}
           <ToolbarSlot
             className={cn(holdWidth ? 'max-w-28' : 'max-w-60', 'font-medium')}
             reserveClassName={holdWidth ? undefined : 'max-w-28'}
@@ -207,7 +207,15 @@ export function FilterSelect<V extends string>({
             )}
             aria-label={`${label}: ${value}`}
           >
-            <span className={cn('text-muted-foreground', foldLabel && FOLD_HIDDEN)}>{label}:</span>
+            {/* One line always: a key that wraps runs out of the box. */}
+            <span
+              data-slot="filter-select-label"
+              data-cut-tooltip=""
+              title={label}
+              className={cn('min-w-0 truncate text-muted-foreground', foldLabel && FOLD_HIDDEN)}
+            >
+              {label}:
+            </span>
             {/* Whole up to 15rem (7rem with `holdWidth`), then an ellipsis;
                 the full value stays in its title and the accessible name. */}
             <span

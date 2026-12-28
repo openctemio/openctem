@@ -649,6 +649,9 @@ func (s *AITriageService) RequestTriage(ctx context.Context, req TriageRequest) 
 		return nil, err
 	}
 	run := runs[0]
+	if run.InWork {
+		return &TriageResponse{Status: StatusWithAI}, nil
+	}
 	if run.AIAgentOnIt {
 		return nil, ErrAIAgentOnIt
 	}
@@ -1579,6 +1582,8 @@ type BulkTriageResponse struct {
 	TotalCount int             `json:"total_count"`
 	Queued     int             `json:"queued"`
 	Failed     int             `json:"failed"`
+	// AlreadyWithAI were left out: a large work has them.
+	AlreadyWithAI int
 }
 
 // BulkTriageJob represents a single job in bulk triage.
@@ -1594,7 +1599,9 @@ const (
 	bulkQueued    = "queued"
 	bulkJoined    = "joined"
 	bulkUnchanged = "unchanged"
-	bulkFailed    = "failed"
+	// StatusWithAI: a large work has the finding; nothing was asked.
+	StatusWithAI = "with_ai"
+	bulkFailed   = "failed"
 )
 
 // RequestBulkTriage queues every finding of a selection that may be sent, or
@@ -1684,6 +1691,11 @@ func (s *AITriageService) RequestBulkTriage(ctx context.Context, req BulkTriageR
 		}
 		s.wake()
 		for _, r := range runs {
+			if r.InWork {
+				response.Jobs = append(response.Jobs, BulkTriageJob{FindingID: r.Finding.String(), Status: StatusWithAI})
+				response.AlreadyWithAI++
+				continue
+			}
 			if r.AIAgentOnIt {
 				refuse(r.Finding.String(), FailAIAgentOnIt)
 				continue

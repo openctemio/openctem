@@ -185,6 +185,10 @@ func (r *Reclassifier) ProcessQueue(ctx context.Context, limit, perTenant int, s
 			}
 			break
 		}
+		if it.Model != nil && !it.Model.Closed {
+			// Whatever queued it, the new model is what this pass applies first.
+			it.ScoringChangeID = &it.Model.ID
+		}
 		impact, err := r.processItem(ctx, it, versions)
 		res.Checked += impact.Checked
 		res.Changed += impact.Changed
@@ -224,7 +228,7 @@ func (r *Reclassifier) requeue(ctx context.Context, tenantID shared.ID, items []
 // scoring change that queued it, also when the asset was cut off: what it
 // changed is stored, and the next pass sees those findings unchanged.
 func (r *Reclassifier) recordImpact(ctx context.Context, it scoring.QueueItem, impact scoring.ChangeImpact) error {
-	if it.ScoringChangeID == nil || *it.ScoringChangeID <= 0 || impact == (scoring.ChangeImpact{}) {
+	if it.ScoringChangeID == nil || *it.ScoringChangeID <= 0 || impact.Empty() {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), afterPassTimeout)
@@ -246,6 +250,9 @@ func (r *Reclassifier) processItem(ctx context.Context, it scoring.QueueItem, ve
 	}
 	if it.ScoringChangeID != nil && *it.ScoringChangeID > 0 {
 		ctx = finding.WithCoalescedChangeEvents(ctx)
+	}
+	if it.Model != nil {
+		ctx = scoring.WithModelChange(ctx, *it.Model)
 	}
 	return r.reclassifyAndStamp(ctx, it.TenantID, it.AssetID, version)
 }
@@ -384,6 +391,11 @@ func (r *Reclassifier) reclassifyAsset(ctx context.Context, tenantID, assetID sh
 		if r.sla != nil {
 			if err := r.sla.ApplyBatch(ctx, tenantID, open); err != nil {
 				r.logger.Warn("sla recompute failed", "asset_id", assetID.String(), "error", err)
+				if _, model := scoring.ModelChangeFrom(ctx); model && failed == nil {
+					// Only a pass of the new model counts a first deadline from the
+					// change: without it the asset is not finished.
+					failed = fmt.Errorf("deadlines of the new priority model: %w", err)
+				}
 			}
 		}
 		// Rewriting an unchanged row costs a tuple in every findings index
@@ -399,7 +411,7 @@ func (r *Reclassifier) reclassifyAsset(ctx context.Context, tenantID, assetID sh
 		}
 		for _, f := range r.saveAll(ctx, tenantID, changed, &failed) {
 			computed = append(computed, f.ID())
-			tallyChange(&impact, before[f.ID()], snapshotOf(f))
+			tallyChange(&impact, f.ID(), before[f.ID()], snapshotOf(f))
 		}
 		if len(page) < r.perPage {
 			break
@@ -449,13 +461,14 @@ func snapshotOf(f *vulnerability.Finding) classSnapshot {
 
 // tallyChange counts one persisted change: a class move (a lower class string
 // is a higher priority: P0 < P3) and a deadline that moved earlier.
-func tallyChange(im *scoring.ChangeImpact, before, after classSnapshot) {
+func tallyChange(im *scoring.ChangeImpact, id shared.ID, before, after classSnapshot) {
 	if before.class != after.class && before.class != "" {
 		im.Changed++
 		if after.class < before.class {
 			im.Raised++
 			if after.class == string(vulnerability.PriorityP0) {
 				im.RaisedToP0++
+				im.P0 = append(im.P0, id)
 			}
 		} else {
 			im.Lowered++

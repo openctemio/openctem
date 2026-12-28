@@ -3,10 +3,13 @@ package finding
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
+	"github.com/openctemio/openctem/server/pkg/domain/scoring"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -307,6 +310,95 @@ func TestClassify_ReachabilityFollowsTheAsset(t *testing.T) {
 			delete(oracle.set, a.ID().String())
 			want("no longer on it", vulnerability.PriorityP2, false)
 		})
+	}
+}
+
+// The class follows the rule every page uses: public, or reached from the internet.
+func TestClassify_ReachedFromInternet(t *testing.T) {
+	tenant := shared.NewID()
+	const note = "the asset was reached from the internet"
+	for _, tc := range []struct {
+		exposure asset.Exposure
+		reached  bool
+		class    vulnerability.PriorityClass
+		note     bool
+	}{
+		{asset.ExposurePrivate, false, vulnerability.PriorityP2, false},
+		{asset.ExposurePrivate, true, vulnerability.PriorityP1, true},
+		{asset.ExposureRestricted, true, vulnerability.PriorityP1, true},
+		{asset.ExposureIsolated, true, vulnerability.PriorityP1, true},
+		{asset.ExposureUnknown, true, vulnerability.PriorityP1, true},
+		{asset.ExposurePublic, true, vulnerability.PriorityP1, false},
+	} {
+		t.Run(fmt.Sprintf("%s %v", tc.exposure, tc.reached), func(t *testing.T) {
+			svc := newClassifySvc()
+			svc.epssRepo, svc.kevRepo = emptyEPSS{}, emptyKEV{}
+			svc.SetReachabilityOracle(&fakeReachOracle{set: map[string]bool{}})
+			a := newTestAsset(t, tc.exposure)
+			a.SetInternetAccessible(tc.reached)
+			f, err := vulnerability.NewFinding(tenant, a.ID(), vulnerability.FindingSourceSCA, "trivy", vulnerability.SeverityHigh, "x")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := svc.EnrichAndClassifyBatch(t.Context(), tenant, []*vulnerability.Finding{f}, map[shared.ID]*asset.Asset{a.ID(): a}); err != nil {
+				t.Fatal(err)
+			}
+			if *f.PriorityClass() != tc.class || strings.Contains(f.PriorityClassReason(), note) != tc.note || f.IsReachable() != (tc.class == vulnerability.PriorityP1) {
+				t.Errorf("%s (%s), reachable %v, want %s, note %v", *f.PriorityClass(), f.PriorityClassReason(), f.IsReachable(), tc.class, tc.note)
+			}
+		})
+	}
+}
+
+type countChanges struct{ n int }
+
+func (c *countChanges) Publish(context.Context, PriorityChangeEvent) error { c.n++; return nil }
+
+type kevAll struct{}
+
+func (kevAll) GetByCVEIDs(_ context.Context, ids []string) (map[string]KEVData, error) {
+	out := map[string]KEVData{}
+	for _, id := range ids {
+		out[id] = KEVData{}
+	}
+	return out, nil
+}
+
+// A new model announces nothing per finding, P0 included: the summary does.
+func TestModelChange_OneSummary(t *testing.T) {
+	tenant := shared.NewID()
+	run := func(ctx context.Context) int {
+		svc := newClassifySvc()
+		svc.epssRepo, svc.kevRepo = emptyEPSS{}, kevAll{}
+		svc.SetReachabilityOracle(&fakeReachOracle{set: map[string]bool{}})
+		pub := &countChanges{}
+		svc.SetChangePublisher(pub)
+		svc.SetPriorityFloodGuard(NewPriorityFloodGuard(PriorityFloodConfig{}))
+		a := newTestAsset(t, asset.ExposurePublic)
+		fs := make([]*vulnerability.Finding, 0, 200)
+		for i := range 200 {
+			f, err := vulnerability.NewFinding(tenant, a.ID(), vulnerability.FindingSourceSCA, "trivy", vulnerability.SeverityHigh, fmt.Sprint(i))
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = f.SetClassification("CVE-2024-0001", nil, "", nil, nil)
+			f.SetPriorityClassification(vulnerability.PriorityP1, "before")
+			fs = append(fs, f)
+		}
+		if err := svc.EnrichAndClassifyBatch(ctx, tenant, fs, map[shared.ID]*asset.Asset{a.ID(): a}); err != nil {
+			t.Fatal(err)
+		}
+		if got := *fs[199].PriorityClass(); got != vulnerability.PriorityP0 {
+			t.Fatalf("class %s, want P0", got)
+		}
+		return pub.n
+	}
+	quiet := WithCoalescedChangeEvents(t.Context())
+	if n := run(scoring.WithModelChange(quiet, scoring.ModelChange{ID: 3, At: time.Now()})); n != 0 {
+		t.Errorf("a new model sent %d messages for 200 new P0, want none beside the summary", n)
+	}
+	if n := run(quiet); n != 50 {
+		t.Errorf("a change of the organization's settings sent %d messages, want the 50 of the flood guard", n)
 	}
 }
 

@@ -11,6 +11,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aitriage"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
+	"github.com/openctemio/openctem/server/pkg/domain/aicheck"
 	aitriagedom "github.com/openctemio/openctem/server/pkg/domain/aitriage"
 	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
@@ -103,6 +104,11 @@ type RequestTriageResponse struct {
 	Waiting *aitriage.WaitingRun `json:"waiting,omitempty"`
 	// Result is the last result: nothing changed since, so nothing was sent.
 	Result *TriageResultResponse `json:"result,omitempty"`
+	// WorkID is the large work that has the finding (status "with_ai"), for who
+	// may open it.
+	WorkID string `json:"work_id,omitempty"`
+	// OnHold: that work stands still.
+	OnHold bool `json:"on_hold,omitempty"`
 }
 
 // BulkTriageRequest represents a request to triage multiple findings.
@@ -119,6 +125,8 @@ type BulkTriageResponse struct {
 	TotalCount int             `json:"total_count"`
 	Queued     int             `json:"queued"`
 	Failed     int             `json:"failed"`
+	// AlreadyWithAI were left out: a large work has them.
+	AlreadyWithAI int `json:"already_with_ai"`
 }
 
 // BulkTriageJob represents a single job in bulk triage response.
@@ -256,11 +264,19 @@ func (h *AITriageHandler) RequestTriage(w http.ResponseWriter, r *http.Request) 
 
 	w.Header().Set("Content-Type", "application/json")
 	resp := RequestTriageResponse{JobID: result.JobID, Status: result.Status, Joined: result.Joined, Waiting: result.Waiting}
-	if result.Result != nil { // nothing was queued
+	switch {
+	case result.Status == aitriage.StatusWithAI: // nothing was queued
+		if h.works != nil {
+			resp.WorkID = h.works.workOf(r, findingID)
+			in := h.works.InWork(r, findingID)
+			resp.OnHold = in != nil && in.State == string(aicheck.AtOnHold)
+		}
+		w.WriteHeader(http.StatusOK)
+	case result.Result != nil: // nothing was queued
 		last := h.toTriageResponse(r.Context(), result.Result)
 		resp.Result = &last
 		w.WriteHeader(http.StatusOK)
-	} else {
+	default:
 		w.WriteHeader(http.StatusAccepted)
 	}
 	_ = json.NewEncoder(w).Encode(resp)
@@ -479,6 +495,8 @@ func (h *AITriageHandler) RequestBulkTriage(w http.ResponseWriter, r *http.Reque
 		TotalCount: result.TotalCount,
 		Queued:     result.Queued,
 		Failed:     result.Failed,
+
+		AlreadyWithAI: result.AlreadyWithAI,
 	}
 	for i, job := range result.Jobs {
 		resp.Jobs[i] = BulkTriageJob{
