@@ -104,7 +104,7 @@ describe('Settings > AI when its reads fail', () => {
     await userEvent.click(screen.getByRole('tab', { name: 'Limits and data' }))
     await screen.findByText("Couldn't load data masking")
     const usage = document.querySelector('#ai-usage')
-    expect(usage).toHaveTextContent('You do not have the permission to view AI triage.')
+    expect(usage).toHaveTextContent('You do not have access to use and limits')
     expect(usage).not.toHaveTextContent(/0 tokens used/)
     expect(usage?.querySelector('[data-slot="skeleton"]')).toBeNull()
   })

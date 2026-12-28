@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
-import { ErrorState } from '@/features/shared'
+import { AccessNotice, ErrorState } from '@/features/shared'
 import { Meter } from '@/features/shared/components/meter'
 
 import type { AIConfig } from '../types/ai-triage.types'
@@ -60,12 +60,10 @@ export function AIUsageCard({
           ) : isLoading ? (
             <Skeleton className="h-6 w-1/2" />
           ) : (
-            <p className="text-sm text-muted-foreground">
-              {t(
-                'settings.ai.noReadPermission',
-                'You do not have the permission to view AI triage.'
-              )}
-            </p>
+            <AccessNotice
+              kind="no_access"
+              title={t('settings.ai.limits.title', 'Use and limits')}
+            />
           )
         ) : limit > 0 ? (
           <div className="space-y-2">

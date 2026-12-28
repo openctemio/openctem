@@ -8,6 +8,7 @@ import type { AISettings } from '../api/use-ai-settings'
 import type { AIMaskingPolicy } from '../api/use-ai-masking'
 import type { AIConfig } from '../types/ai-triage.types'
 import { formatNumber } from '@/lib/app-locale'
+import { subjectText } from '@/lib/subject-text'
 
 export type AISettingsTab =
   'provider' | 'use-cases' | 'assistant' | 'features' | 'limits' | 'activity'
@@ -40,7 +41,7 @@ export function AIStatusStrip({
   error,
   onTab,
 }: AIStatusStripProps) {
-  const { t } = useTranslation()
+  const { t, locale } = useTranslation()
   const on = settings?.enabled === true && settings?.source !== 'off'
   const missing = config?.platformConfigured === false
   const limit = config?.monthlyTokenLimit ?? 0
@@ -56,7 +57,9 @@ export function AIStatusStrip({
       title={
         configFailed
           ? t('common.metricsFailed', 'Could not read these numbers.')
-          : t('settings.ai.noReadPermission', 'You do not have the permission to view AI triage.')
+          : t('common.noAccessTo', 'You do not have access to {title}', {
+              title: subjectText(t('settings.ai.limits.title', 'Use and limits'), locale),
+            })
       }
     />
   )

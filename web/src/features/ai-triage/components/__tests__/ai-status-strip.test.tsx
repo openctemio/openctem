@@ -28,9 +28,7 @@ describe('AI settings at a glance, masking', () => {
     const { rerender } = render(<AIStatusStrip masking={masking(false)} onTab={vi.fn()} />)
     expect(screen.getByRole('button', { name: /This month/ })).toHaveTextContent('—')
     expect(screen.getByRole('button', { name: /Automatic triage/ })).toHaveTextContent('—')
-    expect(screen.getAllByTitle('You do not have the permission to view AI triage.')).toHaveLength(
-      2
-    )
+    expect(screen.getAllByTitle('You do not have access to use and limits')).toHaveLength(2)
     rerender(<AIStatusStrip configFailed masking={masking(false)} onTab={vi.fn()} />)
     expect(screen.getAllByTitle('Could not read these numbers.')).toHaveLength(2)
   })
