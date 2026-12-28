@@ -320,6 +320,8 @@ internal/infra/postgres/ingest_receipt_repository.go:insertDecided	what one repo
 internal/infra/postgres/ingest_receipt_repository.go:insertReceiptActions	what one report or asset record holds
 internal/infra/postgres/ioc_repository.go:IOCRepository.ListMatchesByIOC	pending: notifications and alerts
 internal/infra/postgres/ioc_repository.go:IOCRepository.ListMatchesByTenant	pending: notifications and alerts
+internal/infra/postgres/leaked_clear_fields.go:CountLeakedClearFields	keeps records: counts and encrypts what is stored readable, whatever the scope; lists none
+internal/infra/postgres/leaked_clear_fields.go:selectClearFields	keeps records: counts and encrypts what is stored readable, whatever the scope; lists none
 internal/infra/postgres/license_policy_repository.go:LicensePolicyRepository.LicenseFindings	pending: outputs: gate, exports, software and compliance
 internal/infra/postgres/lifecycle_sub_status_repository.go:LifecycleSubStatusRepository.CountFindings	counts what a sub-status holds before it may be archived
 internal/infra/postgres/limits_repository.go:LimitsRepository.Usage	usage against limits counts what is stored
