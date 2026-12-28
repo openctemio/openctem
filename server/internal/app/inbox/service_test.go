@@ -39,6 +39,7 @@ func (f *fakeFindings) CountQuickViewsOf(_ context.Context, c finding.FilterCall
 	n := map[string]int64{
 		vulnerability.QuickViewMyQueue: 5, vulnerability.QuickViewMyTeam: 9,
 		vulnerability.QuickViewMyDueSoon: 2, vulnerability.QuickViewMyAcceptedExpiring: 1,
+		vulnerability.QuickViewToReview: 4, vulnerability.QuickViewMyQueueToReview: 1,
 	}
 	out := make([]finding.QuickViewCount, 0, len(keys))
 	for _, k := range keys {
@@ -97,17 +98,19 @@ func TestSummary_EveryQueueAndTotal(t *testing.T) {
 		t.Fatal(err)
 	}
 	q := sum.Queues
-	got := []any{val(q.Assigned), val(q.Team), val(q.DueSoon), val(q.Review), val(q.Requested), val(q.Expiring), val(q.Tasks), val(q.ReadyToClose)}
-	want := []any{int64(5), int64(9), int64(2), int64(3), int64(2), int64(1), int64(1), int64(1)}
+	got := []any{val(q.Assigned), val(q.Team), val(q.DueSoon), val(q.Review), val(q.Requested), val(q.Expiring), val(q.Tasks), val(q.ReadyToClose), val(q.ToReview)}
+	want := []any{int64(5), int64(9), int64(2), int64(3), int64(2), int64(1), int64(1), int64(1), int64(4)}
 	if !slices.Equal(got, want) {
 		t.Errorf("queues = %v, want %v", got, want)
 	}
-	// 5 + 3 + 2 + 1 + 1 + 1: team and due_soon are not in the total.
-	if sum.Total != 13 {
-		t.Errorf("total = %d, want 13", sum.Total)
+	// 5 + 3 + 2 + 1 + 1 + 1 + 4, less the one that is assigned to me and waits
+	// for my check: team and due_soon are not in the total.
+	if sum.Total != 16 {
+		t.Errorf("total = %d, want 16", sum.Total)
 	}
-	// Only the four finding queues are counted, as the caller.
-	if !slices.Equal(f.keys, findingQueueViews) || f.caller.UserID != testUser || f.caller.TenantID != testTenant {
+	// Only the finding queues are counted, as the caller.
+	views := append(slices.Clone(findingQueueViews), vulnerability.QuickViewToReview, vulnerability.QuickViewMyQueueToReview)
+	if !slices.Equal(f.keys, views) || f.caller.UserID != testUser || f.caller.TenantID != testTenant {
 		t.Errorf("quick views asked %v as %+v", f.keys, f.caller)
 	}
 	if f.approvalIn == nil || f.approvalIn.CallerID != testUser || !f.approvalIn.CanApprove {
@@ -131,7 +134,7 @@ func TestSummary_QueuesFollowPermissions(t *testing.T) {
 		{"approver", []permission.Permission{permission.FindingsRead, permission.FindingsApprove},
 			[]string{"assigned", "team", "due_soon", "review", "requested", "expiring"}},
 		{"verifier", []permission.Permission{permission.FindingsRead, permission.FindingsVerify},
-			[]string{"assigned", "team", "due_soon", "requested", "expiring", "ready_to_close"}},
+			[]string{"assigned", "team", "due_soon", "requested", "expiring", "ready_to_close", "to_review"}},
 		{"tasks only", []permission.Permission{permission.RemediationRead}, []string{"tasks"}},
 		// findings:approve alone reads no finding: no review count.
 		{"approve without read", []permission.Permission{permission.FindingsApprove, permission.FindingsVerify}, nil},
@@ -147,9 +150,9 @@ func TestSummary_QueuesFollowPermissions(t *testing.T) {
 			}
 			q := sum.Queues
 			byKey := map[string]*int64{"assigned": q.Assigned, "team": q.Team, "due_soon": q.DueSoon, "review": q.Review,
-				"requested": q.Requested, "expiring": q.Expiring, "tasks": q.Tasks, "ready_to_close": q.ReadyToClose}
+				"requested": q.Requested, "expiring": q.Expiring, "tasks": q.Tasks, "ready_to_close": q.ReadyToClose, "to_review": q.ToReview}
 			var present []string
-			for _, k := range []string{"assigned", "team", "due_soon", "review", "requested", "expiring", "tasks", "ready_to_close"} {
+			for _, k := range []string{"assigned", "team", "due_soon", "review", "requested", "expiring", "tasks", "ready_to_close", "to_review"} {
 				if byKey[k] != nil {
 					present = append(present, k)
 				}

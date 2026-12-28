@@ -41,6 +41,7 @@
     "priority_class": ["*"],
     "resolved_at_gte": ["*"],
     "resolved_by_null": ["*"],
+    "reviewer": ["me"],
     "severity": ["*"],
     "sla_status": ["*"],
     "sort": ["-priority"],
