@@ -471,7 +471,9 @@ describe('ConsentView', () => {
     )
     render(<ConsentView requestId={REQUEST_ID} />)
     await screen.findByText('This application can change data')
-    expect(screen.getAllByText(/^Each change still asks you|^You confirm each change/)).toHaveLength(1)
+    expect(
+      screen.getAllByText(/^Each change still asks you|^You confirm each change/)
+    ).toHaveLength(1)
     expect(screen.getByText(says)).toBeInTheDocument()
   })
 

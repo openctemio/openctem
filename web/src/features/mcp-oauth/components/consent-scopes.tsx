@@ -77,9 +77,7 @@ export function ConsentScopes({ request, wideRead, onWideRead, disabled }: Conse
                 </span>
               )}
               {s.write && s.granted && (
-                <Badge variant="destructive">
-                  {t('mcp.consent.changesData', 'Changes data')}
-                </Badge>
+                <Badge variant="destructive">{t('mcp.consent.changesData', 'Changes data')}</Badge>
               )}
               {!s.granted && (
                 <span className="sr-only">
