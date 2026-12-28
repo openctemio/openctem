@@ -33,7 +33,7 @@ import { useIsBelowSm } from '@/hooks/use-mobile'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
 import { OutOfScopeLine } from '@/features/shared/components/out-of-scope-line'
-import { EmptyState, PageHeader, PageStack } from '@/features/shared'
+import { EmptyState, ErrorState, PageHeader, PageStack } from '@/features/shared'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { Permission, usePermissions } from '@/lib/permissions'
 import {
@@ -172,12 +172,9 @@ export function DashboardHome() {
   const [seedFailed, setSeedFailed] = useState(false)
   // A failed list read is not "nothing": the organization may have
   // dashboards for the viewer, so no copy is made.
+  const listsError = mine.error ?? (canOrgView ? org.error : undefined)
   const nothing =
-    !listsLoading &&
-    !mine.error &&
-    !(canOrgView && org.error) &&
-    personal.length === 0 &&
-    (organization ?? []).length === 0
+    !listsLoading && !listsError && personal.length === 0 && (organization ?? []).length === 0
   useEffect(() => {
     if (!nothing || seeding.current) return
     seeding.current = true
@@ -541,7 +538,16 @@ export function DashboardHome() {
         {listsLoading ? (
           <DashboardSkeleton />
         ) : !dashboard || !active ? (
-          seedFailed || !nothing ? (
+          listsError ? (
+            <ErrorState
+              title={t('dashboards.view.errorTitle', 'your dashboards')}
+              error={listsError}
+              onRetry={() => {
+                void mine.mutate()
+                if (canOrgView) void org.mutate()
+              }}
+            />
+          ) : seedFailed || !nothing ? (
             <EmptyState
               icon={LayoutGrid}
               title={t('dashboards.view.none', 'You have no dashboards yet.')}

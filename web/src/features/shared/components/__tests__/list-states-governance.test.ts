@@ -17,8 +17,6 @@ const ALLOW_LIST = [
   'src/features/remediation-hub/components/my-tasks-queue.tsx',
   'src/features/reports/components/report-schedules-section.tsx',
   'src/features/scan-zones/components/scan-zone-table.tsx',
-  'src/features/scope/components/scope-entries-table.tsx',
-  'src/features/scope/components/scope-exclusions-table.tsx',
   'src/features/threat-intel/components/detections-panel.tsx',
   'src/features/threat-intel/components/iocs-panel.tsx',
   'src/features/threat-model/components/threat-model-table.tsx',

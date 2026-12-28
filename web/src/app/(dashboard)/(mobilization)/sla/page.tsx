@@ -61,7 +61,6 @@ export default function SlaCompliancePage() {
     { onError: () => undefined }
   )
 
-  const pastDueTotal = sla.tiles.pastDue ?? 0
   // The three groups do not cover every open finding: the rest have no SLA
   // deadline. Say so, so the four tiles add up for the reader.
   const { pastDue, dueSoon, onTrack, open } = sla.tiles
@@ -294,13 +293,16 @@ export default function SlaCompliancePage() {
           <div className="flex flex-wrap items-end justify-between gap-2">
             <div>
               <h2 className="text-section">{t('sla.list.title', 'Past due findings')}</h2>
-              <p className="text-sm text-muted-foreground">
-                {t(
-                  'sla.list.description',
-                  '{n, plural, one {# finding} other {# findings}} past the SLA deadline, oldest deadline first.',
-                  { n: list.data?.total ?? pastDueTotal }
-                )}
-              </p>
+              {/* No sentence without its number: a read that failed is not "0 findings". */}
+              {(list.data || pastDue != null) && (
+                <p className="text-sm text-muted-foreground">
+                  {t(
+                    'sla.list.description',
+                    '{n, plural, one {# finding} other {# findings}} past the SLA deadline, oldest deadline first.',
+                    { n: list.data?.total ?? pastDue ?? 0 }
+                  )}
+                </p>
+              )}
             </div>
             <Link
               href={findingsHref(tileFilter('pastDue'))}

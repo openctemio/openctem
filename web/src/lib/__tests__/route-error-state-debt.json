@@ -1,6 +1,5 @@
 {
   "pages": [
-    "(account)/account/security/page.tsx",
     "(dashboard)/(validation)/pentest/findings/[id]/edit/page.tsx",
     "(dashboard)/findings/[id]/page.tsx",
     "(dashboard)/notifications/page.tsx",

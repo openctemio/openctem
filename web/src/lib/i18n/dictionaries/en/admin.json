@@ -980,6 +980,7 @@
   "admin.cp.channelName.candidate": "Candidate",
   "admin.cp.channelName.stable": "Stable",
   "admin.cp.channels": "Channels",
+  "admin.cp.channelsErrorTitle": "the channels",
   "admin.cp.channelsTotal": "{count, plural, one {# channel} other {# channels}}",
   "admin.cp.col.added": "Added",
   "admin.cp.col.content": "Content",

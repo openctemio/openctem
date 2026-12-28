@@ -442,6 +442,7 @@
   "dashboards.view.chooseAnother": "Chọn bố cục khác",
   "dashboards.view.emptyHint": "Chọn Tuỳ chỉnh để thêm.",
   "dashboards.view.emptyTitle": "Chưa có widget nào",
+  "dashboards.view.errorTitle": "các bảng điều khiển của bạn",
   "dashboards.view.fewerWidgets": "Ẩn bớt widget",
   "dashboards.view.moreWidgets": "Các widget khác trên bảng điều khiển này ({n})",
   "dashboards.view.none": "Bạn chưa có bảng điều khiển nào.",
