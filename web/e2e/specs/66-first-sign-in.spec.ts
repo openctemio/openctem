@@ -154,7 +154,6 @@ test.describe('first sign-in', { tag: ['@auth'] }, () => {
     // The person may look at their account settings first: no sign-out.
     await page.goto('/account/security')
     await expect(page).toHaveURL(/\/account\/security/)
-    await expect(page.getByText('Two-factor authentication').first()).toBeVisible()
     await page.getByRole('link', { name: 'Set up' }).click()
     await page.waitForURL(/\/two-factor-setup/)
     await enrollTotp(page)

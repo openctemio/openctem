@@ -159,24 +159,21 @@ test.describe('organization sign-in', { tag: ['@auth'] }, () => {
     await page.waitForURL((u) => u.pathname === '/', { timeout: 30_000 })
     // The cookies v0.37.0 left: the callback's token, which names no
     // organization, and the organization's bare name.
-    const refresh = (await context.cookies()).find((c) => c.name === 'refresh_token')!
+    const cookie = async (name: string) =>
+      (await context.cookies()).find((c) => c.name === name)!.value
     const account = await page.request.post('/api/v1/auth/account-token', {
-      data: { refresh_token: refresh.value },
+      headers: { Origin: new URL(env.baseURL).origin, 'X-CSRF-Token': await cookie('csrf_token') },
+      data: { refresh_token: await cookie('refresh_token') },
     })
     expect(account.status(), await account.text()).toBe(200)
     const token = (await account.json()) as { access_token: string; refresh_token?: string }
     const { hostname } = new URL(env.baseURL)
     const base = { domain: hostname, path: '/', sameSite: 'Lax' as const }
-    const current = (await context.cookies()).find((c) => c.name === 'refresh_token')!
+    const refresh = token.refresh_token ?? (await cookie('refresh_token'))
     await context.clearCookies()
     await context.addCookies([
       { ...base, httpOnly: true, name: 'auth_token', value: token.access_token },
-      {
-        ...base,
-        httpOnly: true,
-        name: 'refresh_token',
-        value: token.refresh_token ?? current.value,
-      },
+      { ...base, httpOnly: true, name: 'refresh_token', value: refresh },
       { ...base, name: 'app_tenant', value: env.slug },
     ])
     let landings = 0
