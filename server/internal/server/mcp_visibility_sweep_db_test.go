@@ -3,6 +3,8 @@ package server
 // Every read tool and prompt of the registry, called with every read permission
 // by people who may see less than the organization, answers nothing (id, name,
 // title) of what they may not see. A new tool is in it by being registered.
+// Each call is made twice, by the tool's name and through read_with: the door
+// to the tools that are not listed hides what the tool itself hides.
 
 import (
 	"encoding/json"
@@ -155,6 +157,9 @@ func TestMCP_NoToolShowsWhatTheCallerMayNotSee(t *testing.T) {
 	requests := []string{request(r.findingIn), request(r.findingOut)}
 	secret["task on a finding out of scope"], secret["title of that task"] = tasks[1], "unseen-task-sweep"
 	secret["request on a finding out of scope"], secret["words of a request"] = requests[1], "words of a sweep request"
+	answered := func(out string) bool {
+		return !strings.Contains(out, `"isError":true`) && !strings.Contains(out, `"error":{`)
+	}
 	sweep := func(t *testing.T, who string) {
 		check := func(what, asked, out string) {
 			for k, v := range secret {
@@ -208,10 +213,18 @@ func TestMCP_NoToolShowsWhatTheCallerMayNotSee(t *testing.T) {
 			ok := 0
 			for _, c := range calls {
 				out := r.tool(tl.Name, c.args, mcpSweepReads...)
-				if !strings.Contains(out, `"isError":true`) && !strings.Contains(out, `"error":{`) {
+				if answered(out) {
 					ok++
 				}
 				check(tl.Name+fmt.Sprint(c.args), c.asked, out)
+				if tl.Name == "find_tools" || tl.Name == "read_with" {
+					continue
+				}
+				through := r.tool("read_with", map[string]any{"tool": tl.Name, "arguments": c.args}, mcpSweepReads...)
+				check("read_with "+tl.Name+fmt.Sprint(c.args), c.asked, through)
+				if answered(out) != answered(through) {
+					t.Errorf("%s, %s%v: answered by name %v, through read_with %v: %.300s", who, tl.Name, c.args, answered(out), answered(through), through)
+				}
 			}
 			if ok == 0 && who == "member of one group" {
 				t.Errorf("%s: %s refused all %d calls: nothing was checked", who, tl.Name, len(calls))
@@ -262,4 +275,66 @@ func TestMCP_NoToolShowsWhatTheCallerMayNotSee(t *testing.T) {
 		}
 		sweep(t, "member without a scope row")
 	})
+}
+
+// find_tools names no tool the caller has no right to: for each read
+// permission taken away, the tools that leave the list leave its answers too.
+func TestMCP_FindToolsNamesOnlyWhatTheCallerMayUse(t *testing.T) {
+	r := newMCPPermRig(t)
+	r.handlers.MCP.ListEveryTool()
+	listed := func(perms ...string) map[string]bool {
+		var out struct {
+			Result struct{ Tools []struct{ Name string } }
+		}
+		if err := json.Unmarshal([]byte(r.rpc("tools/list", map[string]any{}, perms...)), &out); err != nil {
+			t.Fatal(err)
+		}
+		names := map[string]bool{}
+		for _, tl := range out.Result.Tools {
+			names[tl.Name] = true
+		}
+		return names
+	}
+	found := func(job string, perms ...string) map[string]bool {
+		var res struct {
+			Result struct{ Content []struct{ Text string } }
+		}
+		out := r.tool("find_tools", map[string]any{"job": job}, perms...)
+		if err := json.Unmarshal([]byte(out), &res); err != nil || len(res.Result.Content) == 0 {
+			t.Fatalf("find_tools %q: %v %.300s", job, err, out)
+		}
+		var data struct{ Tools []struct{ Name string } }
+		if err := json.Unmarshal([]byte(res.Result.Content[0].Text), &data); err != nil {
+			t.Fatalf("find_tools %q: %v %.300s", job, err, out)
+		}
+		names := map[string]bool{}
+		for _, tl := range data.Tools {
+			names[tl.Name] = true
+		}
+		return names
+	}
+	all := listed(mcpSweepReads...)
+	gone := 0
+	for i, perm := range mcpSweepReads {
+		less := append(append([]string{}, mcpSweepReads[:i]...), mcpSweepReads[i+1:]...)
+		may := listed(less...)
+		for name := range all {
+			if may[name] {
+				continue
+			}
+			gone++
+			job := strings.ReplaceAll(name, "_", " ")
+			if !found(job, mcpSweepReads...)[name] {
+				t.Errorf("find_tools does not name %s to a person who may use it", name)
+			}
+			for other := range found(job, less...) {
+				if !may[other] {
+					t.Errorf("without %s, find_tools names %s", perm, other)
+				}
+			}
+		}
+	}
+	if gone < 10 {
+		t.Errorf("only %d tools left the list: little was checked", gone)
+	}
 }

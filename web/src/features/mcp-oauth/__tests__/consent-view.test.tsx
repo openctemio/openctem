@@ -158,6 +158,120 @@ describe('ConsentView', () => {
     expect(screen.queryByLabelText('Allow details and evidence of findings')).toBeNull()
   })
 
+  describe('"Read for you" beside narrower reading', () => {
+    const wide = {
+      scope: 'mcp:read',
+      title: 'Read for you',
+      write: false,
+      granted: true,
+      not_allowed: false,
+    }
+    const NAME = 'Read what you may read yourself'
+    const open = async (over: object) => {
+      fetchFn.mockImplementationOnce(
+        async () =>
+          new Response(JSON.stringify({ ...consent, scopes: [...consent.scopes, wide], ...over }), {
+            status: 200,
+          })
+      )
+      render(<ConsentView requestId={REQUEST_ID} />)
+      await screen.findByRole('button', { name: 'Allow' })
+    }
+    const sent = async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Allow' }))
+      await waitFor(() => expect(assign).toHaveBeenCalled())
+      const [, init] = fetchFn.mock.calls[1] as [string, RequestInit]
+      return init.body === undefined ? undefined : JSON.parse(String(init.body))
+    }
+
+    it('is the first line, starts ticked and says what taking it away means', async () => {
+      await open({ wide_read_available: true, wide_read: true })
+      const box = screen.getByRole('checkbox', { name: NAME })
+      expect(box).toBeChecked()
+      expect(box).toHaveAccessibleDescription(
+        'Not included: administration and secrets. Without it, the application reads only: findings.'
+      )
+      expect(screen.getAllByRole('listitem')[0]).toContainElement(box)
+      expect(await sent()).toEqual({ wide_read: true })
+    })
+
+    it('names the narrower reading in its text, and lists only the rest', async () => {
+      const line = (scope: string, granted = true) => ({
+        scope,
+        title: 'x',
+        write: !scope.endsWith('.read'),
+        granted,
+        not_allowed: false,
+      })
+      const scopes = [
+        line('mcp:assets.read'),
+        line('mcp:scope.read'),
+        line('mcp:tasks.read'),
+        line('mcp:pentest.read', false),
+        line('mcp:work'),
+        wide,
+      ]
+      await open({ scopes, wide_read_available: true, wide_read: true })
+      const box = screen.getByRole('checkbox', { name: NAME })
+      const says = 'Without it, the application reads only: assets, scope, remediation tasks.'
+      expect(box).toHaveAccessibleDescription(`Not included: administration and secrets. ${says}`)
+      // Three lines: the choice, what is not granted, what changes data.
+      const lines = screen.getAllByRole('listitem')
+      expect(lines).toHaveLength(3)
+      expect(lines[1]).toHaveTextContent(/pentest campaigns.*not granted/)
+      expect(lines[2]).toHaveTextContent(/Comment, report fixes.*Changes data/)
+      // The same text when it is taken away, so nothing on the page moves.
+      fireEvent.click(box)
+      expect(screen.getByText(says)).toBeInTheDocument()
+      expect(screen.getAllByRole('listitem')).toHaveLength(3)
+    })
+
+    it('lists every reading when there is nothing to choose', async () => {
+      await open({ wide_read_available: false })
+      expect(screen.getAllByRole('listitem')).toHaveLength(3)
+      expect(screen.queryByText(/reads only:/)).toBeNull()
+    })
+
+    it('sends the answer when it is taken away', async () => {
+      await open({ wide_read_available: true, wide_read: true })
+      fireEvent.click(screen.getByRole('checkbox', { name: NAME }))
+      expect(await sent()).toEqual({ wide_read: false })
+    })
+
+    it('starts from the last answer', async () => {
+      await open({ wide_read_available: true, wide_read: false })
+      expect(screen.getByRole('checkbox', { name: NAME })).not.toBeChecked()
+      expect(await sent()).toEqual({ wide_read: false })
+    })
+
+    it('is a plain line when there is nothing to choose', async () => {
+      await open({ wide_read_available: false, wide_read: false })
+      expect(screen.getByText(NAME)).toBeInTheDocument()
+      expect(screen.queryByRole('checkbox', { name: NAME })).toBeNull()
+      expect(screen.getByText('Not included: administration and secrets.')).toBeInTheDocument()
+      expect(await sent()).toBeUndefined()
+    })
+  })
+
+  it('says on the page what "Work for you" leaves out and what always waits', async () => {
+    const write = { scope: 'mcp:write', title: 'x', write: true, granted: true, not_allowed: false }
+    fetchFn.mockImplementationOnce(
+      async () => new Response(JSON.stringify({ ...consent, scopes: [write] }), { status: 200 })
+    )
+    render(<ConsentView requestId={REQUEST_ID} />)
+    expect(await screen.findByText('Make changes you may make yourself')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        "Not included: administration, approvals, secrets and starting your organization's AI."
+      )
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Deleting, scanning, sending data out and changing many at once always ask first.'
+      )
+    ).toBeInTheDocument()
+  })
+
   it('sends no body when the option is left off', async () => {
     fetchFn.mockImplementationOnce(
       async () =>
@@ -305,23 +419,86 @@ describe('ConsentView', () => {
     expect(screen.getByRole('button', { name: 'Cho phép' })).toBeInTheDocument()
   })
 
-  it('names every act of the scope that works for the person', async () => {
-    const work = {
-      scope: 'mcp:work',
-      title: 'from the server',
-      write: true,
-      granted: true,
-      not_allowed: false,
+  it.each([
+    ['en', 'Comment, report fixes, send requests', 'It can also take back your own requests.'],
+    [
+      'vi',
+      'Bình luận, báo đã sửa, gửi yêu cầu',
+      'Ứng dụng cũng rút lại được yêu cầu của chính bạn.',
+    ],
+  ] as const)(
+    'names every act of the scope that works for the person (%s)',
+    async (locale, title, line) => {
+      const work = {
+        scope: 'mcp:work',
+        title: 'from the server',
+        write: true,
+        granted: true,
+        not_allowed: false,
+      }
+      fetchFn.mockImplementationOnce(
+        async () =>
+          new Response(JSON.stringify({ ...consent, scopes: [...consent.scopes, work] }), {
+            status: 200,
+          })
+      )
+      render(
+        <I18nProvider locale={locale}>
+          <ConsentView requestId={REQUEST_ID} />
+        </I18nProvider>
+      )
+      const act = (await screen.findByText(new RegExp(title))).closest('li')
+      expect(act).toHaveTextContent(title)
+      expect(act).toHaveTextContent(line)
     }
+  )
+
+  it.each([
+    ['mcp:findings.propose', true, /^Each change still asks you/],
+    ['mcp:work', true, /^You confirm each change in OpenCTEM, except/],
+    ['mcp:write', true, /^You confirm each change in OpenCTEM, except/],
+    ['mcp:work', false, /^Each change still asks you/],
+  ])('says whether changes ask first: %s, granted %s', async (scope, granted, says) => {
+    const scopes = ['mcp:findings.comment', scope].map((s, i) => ({
+      scope: s,
+      title: 'x',
+      write: true,
+      granted: i === 0 || granted,
+      not_allowed: false,
+    }))
+    fetchFn.mockImplementationOnce(
+      async () => new Response(JSON.stringify({ ...consent, scopes }), { status: 200 })
+    )
+    render(<ConsentView requestId={REQUEST_ID} />)
+    await screen.findByText('This application can change data')
+    expect(
+      screen.getAllByText(/^Each change still asks you|^You confirm each change/)
+    ).toHaveLength(1)
+    expect(screen.getByText(says)).toBeInTheDocument()
+  })
+
+  it('says nothing more about a scope that is not granted', async () => {
+    const no = (scope: string) => ({
+      scope,
+      title: 'x',
+      write: scope !== 'mcp:read',
+      granted: false,
+      not_allowed: true,
+    })
+    const scopes = [...consent.scopes, no('mcp:read'), no('mcp:work'), no('mcp:write')]
     fetchFn.mockImplementationOnce(
       async () =>
-        new Response(JSON.stringify({ ...consent, scopes: [...consent.scopes, work] }), {
+        new Response(JSON.stringify({ ...consent, scopes, wide_read_available: true }), {
           status: 200,
         })
     )
     render(<ConsentView requestId={REQUEST_ID} />)
-    expect(await screen.findByText(/Comment, report fixes, send requests/)).toBeInTheDocument()
-    expect(screen.getByText('It can also take back your own requests.')).toBeInTheDocument()
+    // Named as not granted, with none of the lines on what they allow or leave out.
+    expect(await screen.findByText(/Make changes you may make yourself/)).toBeInTheDocument()
+    expect(screen.queryByText('It can also take back your own requests.')).toBeNull()
+    expect(screen.queryByText(/^Not included:/)).toBeNull()
+    expect(screen.queryByText(/always ask first/)).toBeNull()
+    expect(screen.queryByRole('checkbox', { name: 'Read what you may read yourself' })).toBeNull()
   })
 
   it('cannot allow when nothing would be granted', async () => {
