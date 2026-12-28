@@ -21,7 +21,7 @@ interface AssetListResponse {
 /** Crown jewels = assets flagged is_crown_jewel; scope candidates for a model. */
 export function useCrownJewels() {
   // The whole register (shares its cache key with the crown jewels page).
-  const { data, isLoading, error } = useRegisterPages<Record<string, unknown>>(
+  const { data, isLoading, error, mutate } = useRegisterPages<Record<string, unknown>>(
     '/api/v1/assets?crown_jewel=true&per_page=100'
   )
   const crownJewels: CrownJewelAsset[] = (data?.data ?? []).map((a) => ({
@@ -30,7 +30,7 @@ export function useCrownJewels() {
     type: a.type as string | undefined,
     criticality: a.criticality as string | undefined,
   }))
-  return { crownJewels, isLoading, error }
+  return { crownJewels, isLoading, error, mutate }
 }
 
 /**

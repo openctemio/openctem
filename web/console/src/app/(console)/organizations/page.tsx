@@ -231,6 +231,7 @@ export default function AdminOrganizationsPage() {
                 <ListCount
                   total={total}
                   loading={!data}
+                  failed={!!error && 'said-below'}
                   label={t(
                     'admin.org.total',
                     '{count, plural, one {# organization} other {# organizations}}',

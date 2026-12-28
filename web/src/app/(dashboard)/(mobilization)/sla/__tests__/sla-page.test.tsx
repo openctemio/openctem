@@ -84,6 +84,7 @@ function select(q: URLSearchParams): F[] {
 let failStats = false
 // Every open finding is without a deadline.
 let noDeadlines = false
+let failList = false
 vi.mock('@/lib/api/client', () => ({
   get: vi.fn(async (url: string) => {
     const [path, qs = ''] = url.split('?')
@@ -117,6 +118,7 @@ vi.mock('@/lib/api/client', () => ({
         },
       }
     }
+    if (failList) throw new Error('boom')
     const page = Number(q.get('page') ?? 1)
     const per = Number(q.get('per_page') ?? 20)
     return {
@@ -149,6 +151,7 @@ beforeEach(() => {
   push.mockClear()
   failStats = false
   noDeadlines = false
+  failList = false
 })
 
 describe('SLA compliance page', () => {
@@ -217,6 +220,17 @@ describe('SLA compliance page', () => {
     renderPage()
     expect((await screen.findAllByText('No open finding has a deadline yet')).length).toBe(2)
     expect(screen.queryByText('Nothing is past due')).toBeNull()
+  })
+
+  it('the sentence over the list keeps the number that was read, and never says 0 for one that was not', async () => {
+    failList = true
+    const first = renderPage()
+    expect(await screen.findByText(/130 findings past the SLA deadline/)).toBeInTheDocument()
+    first.unmount()
+    failStats = true
+    renderPage()
+    await screen.findByText(/Couldn't load SLA compliance/)
+    expect(screen.queryByText(/past the SLA deadline, oldest/)).toBeNull()
   })
 
   it('a failed read shows an error and dashes, not zeros', async () => {

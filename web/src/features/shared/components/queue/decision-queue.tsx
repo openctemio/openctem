@@ -294,12 +294,15 @@ export function DecisionQueueHeader({
   count,
   capped,
   loading,
+  failed = false,
   countLabel,
   actions,
 }: {
   count?: number
   capped?: boolean
   loading?: boolean
+  /** The queue could not be read: the message below says so, no number stands here. */
+  failed?: boolean
   countLabel?: string
   actions?: ReactNode
 }) {
@@ -324,6 +327,7 @@ export function DecisionQueueHeader({
           total={n ?? 0}
           capped={capped ?? reason.capped}
           loading={loading || n === undefined}
+          failed={failed && 'said-below'}
           label={countLabel ?? reason.countLabel}
         />
         {actions && <div className="ms-auto flex shrink-0 items-center gap-2">{actions}</div>}

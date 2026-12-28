@@ -980,6 +980,7 @@
   "admin.cp.channelName.candidate": "Ứng viên",
   "admin.cp.channelName.stable": "Ổn định",
   "admin.cp.channels": "Kênh",
+  "admin.cp.channelsErrorTitle": "các kênh",
   "admin.cp.channelsTotal": "{count, plural, other {# kênh}}",
   "admin.cp.col.added": "Ngày thêm",
   "admin.cp.col.content": "Nội dung",

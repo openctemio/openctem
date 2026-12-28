@@ -43,6 +43,7 @@
   "threatModel.picker.description": "Chọn một tài sản trọng yếu để tạo hoặc làm mới mô hình mối đe dọa suy ra từ hồ sơ kẻ tấn công và đường tấn công.",
   "threatModel.picker.emptyDescription": "Mô hình mối đe dọa được tạo cho từng tài sản trọng yếu. Hãy đánh dấu một tài sản quan trọng là tài sản trọng yếu, rồi quay lại đây để tạo mô hình.",
   "threatModel.picker.emptyTitle": "Chưa có tài sản trọng yếu trong phạm vi",
+  "threatModel.picker.errorTitle": "các tài sản trọng yếu",
   "threatModel.picker.generate": "Tạo",
   "threatModel.picker.generating": "Đang tạo…",
   "threatModel.picker.loading": "Đang tải tài sản trọng yếu…",
