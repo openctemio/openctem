@@ -25,8 +25,12 @@ import (
 type AITriageHandler struct {
 	triageService *aitriage.AITriageService // May be nil if AI triage is not configured
 	logger        *logger.Logger
-	modules       moduleReader // nil: every module is on
+	modules       moduleReader    // nil: every module is on
+	works         *AICheckHandler // says which large work has a finding
 }
+
+// SetWorks wires the large AI works.
+func (h *AITriageHandler) SetWorks(w *AICheckHandler) { h.works = w }
 
 // moduleReader is the route module gate (*middleware.ModuleGate).
 type moduleReader interface {
@@ -162,6 +166,10 @@ type TriageResultResponse struct {
 	// Settings is what the question was asked with: left out without ai_triage:read
 	// and for an answer from before it was kept.
 	Settings *aitriagedom.Settings `json:"settings,omitempty"`
+	// InWork is where a large AI work stands with the finding, as
+	// GET /findings/{id}/ai-check answers it (latest result only; left out when no
+	// work has the finding). Given also beside "data": null.
+	InWork *AICheckAtIt `json:"in_work,omitempty"`
 }
 
 // =============================================================================
@@ -258,18 +266,24 @@ func (h *AITriageHandler) GetTriageResult(w http.ResponseWriter, r *http.Request
 		// "Not found" means no triage has been run yet — return 200 with null data
 		// instead of 404, since the finding exists but just hasn't been triaged.
 		if errors.Is(err, shared.ErrNotFound) {
+			none := map[string]interface{}{"data": nil}
+			if in := h.works.InWork(r, findingID); in != nil {
+				none["in_work"] = in
+			}
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusOK)
-			_ = json.NewEncoder(w).Encode(map[string]interface{}{"data": nil})
+			_ = json.NewEncoder(w).Encode(none)
 			return
 		}
 		h.handleServiceError(w, err)
 		return
 	}
 
+	resp := h.toTriageResponse(r.Context(), result)
+	resp.InWork = h.works.InWork(r, findingID)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	_ = json.NewEncoder(w).Encode(h.toTriageResponse(r.Context(), result))
+	_ = json.NewEncoder(w).Encode(resp)
 }
 
 // GetTriageResultByID handles GET /api/v1/findings/{id}/ai-triage/{triage_id}

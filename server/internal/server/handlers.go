@@ -1130,6 +1130,8 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		AuthRateLimitBackend: middleware.NewRedisAuthRateLimitBackend(deps.RedisClient, log),
 	}
 
+	handlers.AITriage.SetWorks(handlers.AICheck)
+
 	// SSO handler (always initialized - uses DB-stored provider configs)
 	// Scan profile changes go to the tenant's audit log.
 	handlers.ScanProfile.SetAuditService(svc.Audit)
