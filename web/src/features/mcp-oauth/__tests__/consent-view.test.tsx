@@ -224,7 +224,9 @@ describe('ConsentView', () => {
     render(<ConsentView requestId={REQUEST_ID} />)
     expect(await screen.findByText('Make changes you may make yourself')).toBeInTheDocument()
     expect(
-      screen.getByText("Not included: administration, approvals, secrets and starting your organization's AI.")
+      screen.getByText(
+        "Not included: administration, approvals, secrets and starting your organization's AI."
+      )
     ).toBeInTheDocument()
     expect(
       screen.getByText(
@@ -379,6 +381,40 @@ describe('ConsentView', () => {
     expect(await screen.findByText('Kết nối Desk Assistant với OpenCTEM?')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Cho phép' })).toBeInTheDocument()
   })
+
+  it.each([
+    ['en', 'Comment, report fixes, send requests', 'It can also take back your own requests.'],
+    [
+      'vi',
+      'Bình luận, báo đã sửa, gửi yêu cầu',
+      'Ứng dụng cũng rút lại được yêu cầu của chính bạn.',
+    ],
+  ] as const)(
+    'names every act of the scope that works for the person (%s)',
+    async (locale, title, line) => {
+      const work = {
+        scope: 'mcp:work',
+        title: 'from the server',
+        write: true,
+        granted: true,
+        not_allowed: false,
+      }
+      fetchFn.mockImplementationOnce(
+        async () =>
+          new Response(JSON.stringify({ ...consent, scopes: [...consent.scopes, work] }), {
+            status: 200,
+          })
+      )
+      render(
+        <I18nProvider locale={locale}>
+          <ConsentView requestId={REQUEST_ID} />
+        </I18nProvider>
+      )
+      const act = (await screen.findByText(new RegExp(title))).closest('li')
+      expect(act).toHaveTextContent(title)
+      expect(act).toHaveTextContent(line)
+    }
+  )
 
   it('cannot allow when nothing would be granted', async () => {
     fetchFn.mockImplementationOnce(

@@ -84,7 +84,6 @@
   "features/integrations/components/scanners/tenable-connector-card.tsx": 1,
   "features/integrations/components/ticketing-row-actions.tsx": 1,
   "features/license-policy/components/license-policy-form.tsx": 1,
-  "features/mcp-oauth/components/connect-panel.tsx": 1,
   "features/notifications/components/event-type-selector.tsx": 1,
   "features/organization/components/personal-accounts-card.tsx": 1,
   "features/organization/components/role-checklist.tsx": 2,

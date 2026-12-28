@@ -298,7 +298,7 @@
   "serverText.mcp.access_approved.title": "AI application approved",
   "serverText.mcp.access_declined.body": "Your organization declined applications published by {host}.",
   "serverText.mcp.access_declined.title": "AI application request declined",
-  "serverText.mcp.access_requested.body": "A member asks to connect {app}, published by {host}. Review it in AI assistants settings.",
+  "serverText.mcp.access_requested.body": "A member asks to connect {app}, published by {host}. Review it in Settings, Outside AI apps (MCP).",
   "serverText.mcp.access_requested.title": "AI application access requested",
   "serverText.mcp.acted.body": "Findings reported as fixed: {fixed}. Requests withdrawn: {withdrawn}.",
   "serverText.mcp.acted.title": "{app} made changes for you",
