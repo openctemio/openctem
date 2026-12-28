@@ -664,7 +664,7 @@ func TestApprove_MemberNameRefused_DB(t *testing.T) {
 			t.Errorf("%q: %v, want refused %v", name, err, refused)
 		}
 		var granted int
-		if err := h.db.QueryRow(`SELECT count(*) FROM mcp_oauth_requests WHERE id = $1 AND status = 'approved'`, id.String()).Scan(&granted); err != nil {
+		if err := h.db.QueryRowContext(ctx, `SELECT count(*) FROM mcp_oauth_requests WHERE id = $1 AND status = 'approved'`, id.String()).Scan(&granted); err != nil {
 			t.Fatal(err)
 		}
 		if (granted == 0) != refused {
