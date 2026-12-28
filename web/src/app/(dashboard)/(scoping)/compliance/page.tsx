@@ -57,6 +57,7 @@ import {
   FRAMEWORKS_KEY,
   useFrameworkControls,
   useAssessments,
+  assessmentsKey,
   useUpdateAssessment,
   useComplianceStats,
   type ComplianceFrameworkApi,
@@ -66,6 +67,7 @@ import {
 import { mutate as swrMutate } from '@/lib/swr-mutate'
 import { exportToCsv } from '@/hooks/use-csv-export'
 import { frameworkMissing } from '@/features/compliance/lib/framework-missing'
+import { RegisterCapNote } from '@/features/shared/components/register-cap-note'
 import { useUrlFilter } from '@/hooks/use-url-param'
 import { Tag } from '@/components/ui/tag'
 import { StatusLozenge } from '@/components/ui/status-lozenge'
@@ -314,8 +316,8 @@ export default function CompliancePage() {
 
   // Controls + assessments for the selected framework (or the first one).
   // Only the Controls tab shows them: the Frameworks tab (the default) reads
-  // each framework's own stats, so loading two 200-row lists there only cost
-  // two requests on every visit.
+  // each framework's own stats, so loading both lists there only cost two
+  // requests on every visit.
   const activeFrameworkId =
     selectedFrameworkId !== 'all' ? selectedFrameworkId : (frameworks[0]?.id ?? '')
   const controlsFrameworkId = activeTab === 'controls' ? activeFrameworkId : ''
@@ -324,8 +326,16 @@ export default function CompliancePage() {
     isLoading: loadingControls,
     error: controlsError,
     mutate: retryControls,
-  } = useFrameworkControls(controlsFrameworkId, 1, 200)
-  const { data: assessmentsData } = useAssessments(controlsFrameworkId, 1, 200)
+  } = useFrameworkControls(controlsFrameworkId)
+  // Without the assessments every control would read "Not implemented", so
+  // the list waits for them and shows their error as its own.
+  const {
+    data: assessmentsData,
+    isLoading: loadingAssessments,
+    error: assessmentsError,
+    mutate: retryAssessments,
+  } = useAssessments(controlsFrameworkId)
+  const listError = controlsError ?? (assessmentsData ? undefined : assessmentsError)
 
   // Build control rows by merging controls + assessments
   const controlRows: ControlRow[] = useMemo(() => {
@@ -374,22 +384,16 @@ export default function CompliancePage() {
     return {
       totalFrameworks: apiStats?.total_frameworks ?? frameworks.length,
       totalControls: apiStats?.total_controls ?? 0,
-      byStatus: {
-        implemented: controlRows.filter((r) => r.status === 'implemented').length,
-        partial: controlRows.filter((r) => r.status === 'partial').length,
-        not_implemented: controlRows.filter((r) => r.status === 'not_implemented').length,
-        not_applicable: controlRows.filter((r) => r.status === 'not_applicable').length,
-      },
-      averageComplianceScore: (() => {
-        const total = controlRows.length
-        if (!total) return 0
-        const implemented = controlRows.filter((r) => r.status === 'implemented').length
-        const partial = controlRows.filter((r) => r.status === 'partial').length
-        return Math.round(((implemented + partial * 0.5) / total) * 100)
-      })(),
-      overdueControls: apiStats?.overdue_controls ?? 0,
     }
-  }, [apiStats, frameworks, controlRows])
+  }, [apiStats, frameworks])
+
+  // With a framework chosen both figures are about that framework, counted by
+  // the server over every control of it. With none chosen the total is over
+  // all frameworks, and the API has no such count of implemented controls.
+  const frameworkChosen = activeTab === 'controls' && selectedFrameworkId !== 'all'
+  const chosenFramework = frameworkChosen
+    ? frameworks.find((f) => f.id === selectedFrameworkId)
+    : undefined
 
   // Update assessment mutation (keyed per control)
   const { trigger: updateAssessment, isMutating: isSaving } = useUpdateAssessment(
@@ -409,9 +413,7 @@ export default function CompliancePage() {
       })
       // Invalidate the assessments and the frameworks' stats
       await Promise.all([
-        swrMutate(
-          `/api/v1/compliance/assessments?framework_id=${editRequirement.frameworkId}&page=1&per_page=200`
-        ),
+        swrMutate(assessmentsKey(editRequirement.frameworkId)),
         swrMutate(FRAMEWORKS_KEY),
       ])
       toast.success('Control assessment updated')
@@ -421,7 +423,12 @@ export default function CompliancePage() {
     }
   }
 
+  // Without the assessments every row would be written as "Not implemented".
+  const exportReady =
+    activeTab === 'frameworks' ? !!frameworksData : !!controlsData && !!assessmentsData
+
   const handleExport = () => {
+    if (!exportReady) return
     // The Frameworks tab exports what it shows: one row per framework with
     // its counts. The Controls tab exports the controls of the framework it
     // lists, as filtered.
@@ -503,14 +510,17 @@ export default function CompliancePage() {
     {
       key: 'controls',
       label: t('scoping.compliance.metric.controls', 'Controls'),
-      value: apiStats?.total_controls ?? stats.totalControls,
-      // Counted from the selected framework's controls, loaded on the Controls tab.
-      hint:
-        activeTab === 'controls'
-          ? t('scoping.compliance.metric.implemented', '{count} implemented', {
-              count: stats.byStatus.implemented,
-            })
-          : undefined,
+      value: frameworkChosen
+        ? (chosenFramework?.stats?.TotalControls ??
+          chosenFramework?.total_controls ??
+          controlsData?.total ??
+          '—')
+        : stats.totalControls,
+      hint: chosenFramework?.stats
+        ? t('scoping.compliance.metric.implemented', '{count} implemented', {
+            count: chosenFramework.stats.Implemented,
+          })
+        : undefined,
       href: '/compliance?tab=controls',
     },
   ]
@@ -627,7 +637,13 @@ export default function CompliancePage() {
               "How far each compliance framework's controls are implemented."
             )}
           >
-            <Button iconOnlyBelow="sm" variant="outline" size="sm" onClick={handleExport}>
+            <Button
+              iconOnlyBelow="sm"
+              variant="outline"
+              size="sm"
+              onClick={handleExport}
+              disabled={!exportReady}
+            >
               <Download className="h-4 w-4 sm:me-2" />
               <span className="sr-only sm:not-sr-only">
                 {t('scoping.compliance.export.button', 'Export')}
@@ -699,13 +715,13 @@ export default function CompliancePage() {
             </TabsContent>
 
             <TabsContent value="controls">
-              {loadingControls ? (
+              {loadingControls || loadingAssessments ? (
                 <div className="space-y-2">
                   {Array.from({ length: 5 }).map((_, i) => (
                     <Skeleton key={i} className="h-12 w-full" />
                   ))}
                 </div>
-              ) : controlRows.length === 0 && !controlsError ? (
+              ) : controlRows.length === 0 && !listError ? (
                 <div className="space-y-4">
                   <div className="flex flex-wrap items-center gap-2">{filterSelects}</div>
                   <EmptyState
@@ -722,9 +738,12 @@ export default function CompliancePage() {
               ) : (
                 <DataTable
                   columns={columns}
-                  data={filteredRows}
-                  error={controlsError}
-                  onRetry={() => void retryControls()}
+                  data={assessmentsData ? filteredRows : []}
+                  error={listError}
+                  onRetry={() => {
+                    void retryControls()
+                    void retryAssessments()
+                  }}
                   errorTitle={t('scoping.compliance.errorTitle', 'controls')}
                   searchPlaceholder={t('scoping.compliance.search', 'Search controls…')}
                   toolbarEnd={filterSelects}
@@ -733,6 +752,7 @@ export default function CompliancePage() {
                   emptyDescription="Try a different status."
                 />
               )}
+              <RegisterCapNote pages={controlsData} />
             </TabsContent>
           </Tabs>
         </PageStack>

@@ -5,7 +5,7 @@ import { SHELL } from './sibling-hold'
 /**
  * News that arrives while a person is on a page: a list with a new record on
  * top and larger totals. `arrive` changes the answers from then on and makes
- * the page read them again, the way it does when the connection comes back.
+ * the page read them again.
  */
 
 /** A count has room for two digits; a third one widens it by up to 8px. */
@@ -65,17 +65,28 @@ export async function newsFor(page: Page) {
   }
 }
 
+/** The longest time a list keeps an answer before it asks again (teams). */
+const KEPT_MS = 30_000
+
 /**
- * The page reads its answers again because the connection comes back. Returns
- * whether the news is on screen: a page that never asks again returns false.
+ * The page reads its answers again the way it does for a person: because the
+ * connection comes back or, where a list does not follow that, with the
+ * page's own Refresh button. A list does not ask again while its answer is
+ * young, so both are tried until the news is on screen. Returns whether it
+ * is: a page that never asks again returns false.
  */
 async function readAgain(page: Page, shows: () => Promise<boolean>): Promise<boolean> {
-  // Answers younger than 2 s are not read again.
-  await page.waitForTimeout(2100)
-  await page.evaluate(() => window.dispatchEvent(new Event('online')))
-  for (let waited = 0; waited < 6000; waited += 200) {
-    if (await shows()) return true
-    await page.waitForTimeout(200)
+  const refresh = page.locator('main').getByRole('button', { name: 'Refresh', exact: true })
+  const end = Date.now() + KEPT_MS + 5_000
+  for (let turn = 0; Date.now() < end; turn++) {
+    // Answers younger than 2 s are not read again.
+    await page.waitForTimeout(2100)
+    await page.evaluate(() => window.dispatchEvent(new Event('online')))
+    if (turn > 0 && (await refresh.first().isVisible())) await refresh.first().click()
+    for (let waited = 0; waited < 1000; waited += 200) {
+      if (await shows()) return true
+      await page.waitForTimeout(200)
+    }
   }
   return false
 }

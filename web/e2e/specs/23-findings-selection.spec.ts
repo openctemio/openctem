@@ -1,5 +1,6 @@
 import { test, expect } from '../fixtures/authenticated-page'
 import { openFindingsList } from '../helpers/findings-list'
+import { needsSeeded } from '../helpers/seed'
 import { openFindingsPhoneSelect } from '../helpers/table'
 
 /**
@@ -44,7 +45,7 @@ test.describe('Findings selection', { tag: ['@findings'] }, () => {
     await page.setViewportSize({ width: 1280, height: 900 })
     const listed = await openFindingsList(page)
     const box = page.getByRole('checkbox', { name: /select finding/i }).first()
-    test.skip(listed === 0, 'No selectable findings on this stack')
+    needsSeeded(listed > 0, 'findings')
 
     await box.check()
     await expect(bulkBar(page)).toBeVisible()
@@ -57,7 +58,7 @@ test.describe('Findings selection', { tag: ['@findings'] }, () => {
     await page.setViewportSize({ width: 1280, height: 900 })
     const listed = await openFindingsList(page)
     const box = page.getByRole('checkbox', { name: /select finding/i }).first()
-    test.skip(listed === 0, 'No selectable findings on this stack')
+    needsSeeded(listed > 0, 'findings')
 
     await box.check()
     await expect(bulkBar(page)).toBeVisible()
@@ -77,7 +78,7 @@ test.describe('Findings selection', { tag: ['@findings'] }, () => {
     await page.setViewportSize({ width: 390, height: 844 })
     const listed = await openFindingsList(page)
     const card = page.getByTestId('finding-phone-card').first()
-    test.skip(listed === 0, 'No findings on this stack')
+    needsSeeded(listed > 0, 'findings')
 
     // Outside select mode a card has no checkbox, only its menu.
     await expect(card.getByRole('checkbox')).toHaveCount(0)
@@ -113,7 +114,7 @@ test.describe('Findings selection', { tag: ['@findings'] }, () => {
       await page.setViewportSize({ width: 375, height: 812 })
       const listed = await openFindingsList(page)
       const cards = page.getByTestId('finding-phone-card')
-      test.skip(listed === 0, 'No findings on this stack')
+      needsSeeded(listed > 0, 'findings')
 
       await openFindingsPhoneSelect(page)
       const bar = page.locator('[data-slot="bulk-action-bar"]')
@@ -186,7 +187,7 @@ test.describe('Findings selection', { tag: ['@findings'] }, () => {
     await page.setViewportSize({ width: 1440, height: 900 })
     const listed = await openFindingsList(page)
     const rows = page.locator('tbody tr')
-    test.skip(listed < 2, 'Needs two findings on this stack')
+    needsSeeded(listed >= 2, 'two findings')
 
     // The count's visible number (its sentence for assistive technology is beside it).
     const total = digits(
@@ -230,7 +231,7 @@ test.describe('Findings selection', { tag: ['@findings'] }, () => {
     await page.setViewportSize({ width: 1440, height: 900 })
     const listed = await openFindingsList(page)
     const trigger = page.getByRole('button', { name: /^Actions for / }).first()
-    test.skip(listed === 0, 'No findings on this stack')
+    needsSeeded(listed > 0, 'findings')
 
     await trigger.click()
     const menu = page.getByRole('menu')
@@ -260,7 +261,7 @@ test.describe('Findings selection', { tag: ['@findings'] }, () => {
       await page.setViewportSize({ width: 390, height: 844 })
       const listed = await openFindingsList(page)
       const card = page.getByTestId('finding-phone-card').first()
-      test.skip(listed === 0, 'No findings on this stack')
+      needsSeeded(listed > 0, 'findings')
 
       await card.getByRole('button', { name: /^Actions for / }).click()
       const sheet = page.locator('[data-slot="action-sheet"]')

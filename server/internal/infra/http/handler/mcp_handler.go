@@ -75,8 +75,9 @@ type jsonrpcError struct {
 type mcpFindingReader interface {
 	ListFindings(ctx context.Context, in finding.ListFindingsInput) (pagination.Result[*vulnerability.Finding], error)
 	// ListFindingsBySpec is the findings list (GET /findings) for a decoded
-	// filter, as the caller: list_findings reads it.
-	ListFindingsBySpec(ctx context.Context, c finding.FilterCaller, spec *filterspec.Spec) (pagination.Result[*vulnerability.Finding], error)
+	// filter, as the caller, with a total that stops at 10,000: list_findings
+	// reads it.
+	ListFindingsBySpec(ctx context.Context, c finding.FilterCaller, spec *filterspec.Spec) (finding.FindingListPage, error)
 	// FindingTurns says whose turn each finding is; the findings come from a
 	// read as the caller.
 	FindingTurns(ctx context.Context, tenantID string, findings []*vulnerability.Finding) (map[shared.ID]vulnerability.FindingTurn, error)
