@@ -151,6 +151,7 @@ func (s *VulnerabilityService) ApplyTicketStatus(ctx context.Context, tenantID s
 			Resolution:            note,
 			HasFixApplyPermission: true,
 			WalkToFixApplied:      true,
+			BulkLimit:             BulkLimit{CountedElsewhere: true},
 		})
 		if err != nil {
 			return nil, err
@@ -176,6 +177,7 @@ func (s *VulnerabilityService) ApplyTicketStatus(ctx context.Context, tenantID s
 				FindingIDs: idStrings(ids),
 				Status:     step.String(),
 				Resolution: note,
+				BulkLimit:  BulkLimit{CountedElsewhere: true},
 			})
 			if err != nil {
 				return nil, err

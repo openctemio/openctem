@@ -217,9 +217,28 @@ describe('PropertyList', () => {
     // rest, so a long value (or tags) wraps in its own column and never
     // drops under the label.
     expect(row.className).toContain('md:grid-cols-[6.75rem_minmax(0,1fr)]')
-    expect(row.className).not.toContain('flex-wrap')
+    const classes = row.className.split(' ')
+    expect(classes).not.toContain('flex-wrap')
+    expect(classes).not.toContain('md:flex-wrap')
+    // On a phone the row wraps: a value too long for the line goes under its label.
+    expect(classes).toContain('max-md:flex-wrap')
     expect(row.querySelector('dd')!.className).toContain('break-words')
     expect(row.querySelector('dd')!.className).not.toContain('truncate')
+  })
+
+  it('a name that may be cut stays on the line of its label on a phone', () => {
+    const { container } = render(
+      <PropertyList label="Properties">
+        <PropertyGroup>
+          <PropertyRow label="Assignee" cut>
+            Sam Rivera
+          </PropertyRow>
+        </PropertyGroup>
+      </PropertyList>
+    )
+    const value = container.querySelector('dd')!.className.split(' ')
+    expect(value).toContain('max-md:flex-1')
+    expect(value).not.toContain('max-md:flex-auto')
   })
 
   it('stands every label on the first line of its value, with or without `top`', () => {

@@ -93,6 +93,9 @@ type FindingExportRow struct {
 	// Via names the AI agents that worked on the finding
 	// (docs/architecture/via-label.md), the last one first.
 	Via []string `json:"via"`
+	// A new column goes below this line: scripts read the CSV by position.
+	// Turn is who the finding waits for: check, fix, approver, platform, none.
+	Turn string `json:"turn"`
 }
 
 // findingExportColumns are FindingExportRow's json names in field order: the
@@ -124,7 +127,7 @@ func toFindingExportRow(f FindingResponse) FindingExportRow {
 		title = alt
 	}
 	row := FindingExportRow{
-		ID: f.ID, Title: title, DisplayTitle: f.DisplayTitle, Severity: f.Severity, Status: f.Status, PriorityClass: deref(f.PriorityClass),
+		ID: f.ID, Title: title, DisplayTitle: f.DisplayTitle, Severity: f.Severity, Status: f.Status, Turn: f.Turn, PriorityClass: deref(f.PriorityClass),
 		Source: f.Source, FindingType: f.FindingType, Practice: f.Practice, ToolName: f.ToolName, RuleID: f.RuleID, RuleName: f.RuleName,
 		CVEID: f.CVEID, CVEIDs: f.CVEIDs, CWEIDs: f.CWEIDs, CVSSScore: f.CVSSScore, CVSSVector: f.CVSSVector,
 		EPSSScore: f.EPSSScore, EPSSPercentile: f.EPSSPercentile, IsInKEV: f.IsInKEV,
@@ -189,7 +192,7 @@ func (row FindingExportRow) csvCells() []string {
 		row.NetworkService, row.Family, row.AssignedTo, row.Observation, row.Validation,
 		row.VerificationState, strings.Join(row.HoldReasons, ";"),
 		ts(row.FirstDetectedAt), ts(row.LastSeenAt), tsp(row.ResolvedAt), ts(row.CreatedAt), ts(row.UpdatedAt),
-		strings.Join(row.Via, ";"),
+		strings.Join(row.Via, ";"), row.Turn,
 	}
 	for i := range cells {
 		cells[i] = csvSafe(cells[i])
@@ -453,10 +456,13 @@ func (h *VulnerabilityHandler) streamFindingsExport(w http.ResponseWriter, r *ht
 		}
 	}
 	emit := func(batch []*vulnerability.Finding) error {
-		data := make([]FindingResponse, len(batch))
+		data, err := h.toFindingRows(ctx, tenantID, batch)
+		if err != nil {
+			return err
+		}
 		ids := make([]shared.ID, len(batch))
 		for i, f := range batch {
-			data[i], ids[i] = toFindingResponse(f), f.ID()
+			ids[i] = f.ID()
 		}
 		workedOn, err := aiAgentNames(ctx, h.labels, tenantID, ids)
 		if err != nil {

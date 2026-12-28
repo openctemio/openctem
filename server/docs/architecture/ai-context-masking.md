@@ -58,7 +58,7 @@ What a check is about often stands beside a secret or looks like an address. For
 - **Names in code.** In lines of code (`Masker.MaskCode`) a dotted name such as `req.query.name` stays when it stands where the
   language has an identifier, outside strings and comments, and none of its parts, read forwards or backwards
   (`com.example.app`), is a name of the organization: an asset, a parent domain of one, or the e-mail domain or dotted name of a
-  member. `aimask.CodeNames` lists the names, `MaskingService.BundleInput` looks them up (`OwnNamesRepository`, one
+  member. `aimask.CodeNames` lists the names of the finding's lines and of the code of its data flow, `MaskingService.BundleInput` looks them up (`OwnNamesRepository`, one
   organization only). A name that was not looked up is masked, also when the look-up fails or domains of new assets are still
   being worked out. Languages: JavaScript, TypeScript, Python, Go, Java, Kotlin, Scala, C, C++, C#, Rust, Swift, Dart, Ruby.
   Other files, YAML and environment files among them, and an excerpt whose quoting cannot be told (it begins inside a

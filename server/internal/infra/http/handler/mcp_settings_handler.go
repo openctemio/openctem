@@ -10,6 +10,7 @@ import (
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
+	"github.com/openctemio/openctem/server/pkg/domain/aiact"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
@@ -21,6 +22,7 @@ import (
 type MCPSettingsStore interface {
 	GetMCPSettings(ctx context.Context, tenantID string) (*tenant.MCPSettings, error)
 	UpdateMCPSettings(ctx context.Context, tenantID string, ms tenant.MCPSettings, actx auditapp.AuditContext) (*tenant.MCPSettings, error)
+	UpdateAIActs(ctx context.Context, tenantID, mode string, acts map[string]string, actx auditapp.AuditContext) (*tenant.MCPSettings, error)
 }
 
 // MCPSettingsHandler serves /api/v1/mcp-access/settings: the organization's
@@ -29,7 +31,19 @@ type MCPSettingsHandler struct {
 	store        MCPSettingsStore
 	trustedHosts []string
 	logger       *logger.Logger
+	work         MCPWorkPolicy
+	// actGroups are the kinds of work shown in "when AI has to ask".
+	actGroups func() []aiact.Group
 }
+
+// MCPWorkPolicy ends the open work of applications the policy gives none any
+// more (*aiagentwork.Service).
+type MCPWorkPolicy interface {
+	EnforcePolicy(ctx context.Context, tenant shared.ID) error
+}
+
+// SetWork makes a change of the policy end work at once.
+func (h *MCPSettingsHandler) SetWork(p MCPWorkPolicy) { h.work = p }
 
 // NewMCPSettingsHandler builds the handler. trustedHosts is the platform
 // list shown read-only next to the organization's own.
@@ -62,7 +76,11 @@ type MCPSettingsResponse struct {
 	DeviceFlowAllowed bool `json:"device_flow_allowed"`
 	// MaxTLP: the most restrictive TLP of a pentest campaign AI
 	// applications may read (clear, green, amber, amber_strict, red).
-	MaxTLP               string         `json:"max_tlp"`
+	MaxTLP string `json:"max_tlp"`
+	// NoWorkClients are the applications (client_ref) nobody may give work to;
+	// NoWorkUnverified: neither to any application nobody vouches for.
+	NoWorkClients        []string       `json:"no_work_clients"`
+	NoWorkUnverified     bool           `json:"no_work_unverified"`
 	EffectiveRefreshDays int            `json:"effective_refresh_days"`
 	PlatformClientHosts  []string       `json:"platform_client_hosts"`
 	AvailableScopes      []MCPScopeInfo `json:"available_scopes"`
@@ -81,6 +99,9 @@ type MCPSettingsUpdateRequest struct {
 	DeviceFlowAllowed *bool `json:"device_flow_allowed,omitempty"`
 	// MaxTLP: "" keeps the default (amber).
 	MaxTLP string `json:"max_tlp" validate:"omitempty,oneof=clear green amber amber_strict red"`
+	// NoWorkClients and NoWorkUnverified: absent keeps the current value.
+	NoWorkClients    []string `json:"no_work_clients,omitempty"`
+	NoWorkUnverified *bool    `json:"no_work_unverified,omitempty"`
 }
 
 func (h *MCPSettingsHandler) response(s tenant.MCPSettings) MCPSettingsResponse {
@@ -91,6 +112,10 @@ func (h *MCPSettingsHandler) response(s tenant.MCPSettings) MCPSettingsResponse 
 		DeviceFlowAllowed:   !s.DeviceFlowDisabled,
 		MaxTLP:              s.AIMaxTLP(),
 		PlatformClientHosts: h.trustedHosts,
+		NoWorkClients:       s.NoWorkClients, NoWorkUnverified: s.NoWorkUnverified,
+	}
+	if out.NoWorkClients == nil {
+		out.NoWorkClients = []string{}
 	}
 	if out.ClientHosts == nil {
 		out.ClientHosts = []string{}
@@ -125,15 +150,22 @@ func (h *MCPSettingsHandler) Get(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, h.response(*s))
 }
 
-// MCPStatusResponse says whether AI applications can connect at all.
+// MCPStatusResponse says which ways to connect work: on or off, nothing else
+// of the policy.
 type MCPStatusResponse struct {
 	Enabled bool `json:"enabled"`
+	// APIKeysAllowed: a job may use an API key on the MCP server.
+	APIKeysAllowed bool `json:"api_keys_allowed"`
+	// DeviceFlowAllowed: a terminal may sign in with a typed code.
+	DeviceFlowAllowed bool `json:"device_flow_allowed"`
+	// RequireDPoP: only applications that prove their key on every request.
+	RequireDPoP bool `json:"require_dpop"`
 }
 
 // Status serves GET /api/v1/mcp-access/status: on or off, for every member,
-// so that nobody follows the connect steps in vain. Nothing else of the policy.
-// @Summary      Whether AI applications can connect to the organization
-// @Description  On or off, readable by every member. The policy itself is read by owners and administrators.
+// so that nobody follows steps the policy refuses. No host and no scope.
+// @Summary      Which ways to connect an AI application work in the organization
+// @Description  On or off, readable by every member: connecting at all, API keys, signing in with a code, and whether an application must prove its key (DPoP). The policy itself is read by owners and administrators.
 // @Tags         MCP
 // @Produce      json
 // @Security     BearerAuth
@@ -145,7 +177,10 @@ func (h *MCPSettingsHandler) Status(w http.ResponseWriter, r *http.Request) {
 		apierror.WriteServiceError(w, h.logger, err, "Settings")
 		return
 	}
-	writeJSON(w, http.StatusOK, MCPStatusResponse{Enabled: !s.Disabled})
+	writeJSON(w, http.StatusOK, MCPStatusResponse{
+		Enabled: !s.Disabled, APIKeysAllowed: !s.APIKeysDisabled,
+		DeviceFlowAllowed: !s.DeviceFlowDisabled, RequireDPoP: s.RequireDPoP,
+	})
 }
 
 // Update serves PUT /api/v1/mcp-access/settings.
@@ -173,17 +208,24 @@ func (h *MCPSettingsHandler) Update(w http.ResponseWriter, r *http.Request) {
 		MaxTLP: req.MaxTLP,
 	}
 	ctx := r.Context()
-	if req.DeviceFlowAllowed != nil {
-		s.DeviceFlowDisabled = !*req.DeviceFlowAllowed
-	} else {
-		// A caller that does not know the field keeps what is stored.
+	if req.DeviceFlowAllowed == nil || req.NoWorkClients == nil || req.NoWorkUnverified == nil {
+		// A caller that does not know a field keeps what is stored.
 		cur, err := h.store.GetMCPSettings(ctx, middleware.GetTenantID(ctx))
 		if err != nil {
 			h.logger.Error("mcp settings: read", "error", logger.SanitizeError(err))
 			apierror.InternalServerError("failed to read the settings").WriteJSON(w)
 			return
 		}
-		s.DeviceFlowDisabled = cur.DeviceFlowDisabled
+		s.DeviceFlowDisabled, s.NoWorkClients, s.NoWorkUnverified = cur.DeviceFlowDisabled, cur.NoWorkClients, cur.NoWorkUnverified
+	}
+	if req.DeviceFlowAllowed != nil {
+		s.DeviceFlowDisabled = !*req.DeviceFlowAllowed
+	}
+	if req.NoWorkClients != nil {
+		s.NoWorkClients = req.NoWorkClients
+	}
+	if req.NoWorkUnverified != nil {
+		s.NoWorkUnverified = *req.NoWorkUnverified
 	}
 	if err := mcpoauthapp.ValidatePolicy(&s); err != nil {
 		apierror.BadRequest(easmValidationMessage(err)).WriteJSON(w)
@@ -203,6 +245,15 @@ func (h *MCPSettingsHandler) Update(w http.ResponseWriter, r *http.Request) {
 			apierror.InternalServerError("failed to save the settings").WriteJSON(w)
 		}
 		return
+	}
+	if h.work != nil {
+		tenantID, err := shared.IDFromString(middleware.GetTenantID(ctx))
+		if err == nil {
+			err = h.work.EnforcePolicy(ctx, tenantID)
+		}
+		if err != nil { // the sweep ends what is left
+			h.logger.Warn("mcp settings: open work not ended yet", "error", logger.SanitizeError(err))
+		}
 	}
 	writeJSON(w, http.StatusOK, h.response(*saved))
 }

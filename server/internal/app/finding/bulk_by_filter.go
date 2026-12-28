@@ -375,6 +375,7 @@ func (s *VulnerabilityService) runBulkByFilter(ctx context.Context, in BulkByFil
 			case BulkVerbStatus:
 				input := in.Status
 				input.FindingIDs, input.ActorID = apply, work.PersonID.String()
+				input.BulkLimit = BulkLimit{CountedElsewhere: true}
 				input.HasStatusPermission = rights.Has(permission.FindingsStatus)
 				input.HasVerifyPermission = rights.Has(permission.FindingsVerify)
 				input.HasFixApplyPermission = rights.Has(permission.FindingsFixApply)
@@ -383,6 +384,7 @@ func (s *VulnerabilityService) runBulkByFilter(ctx context.Context, in BulkByFil
 			case BulkVerbAssign:
 				res, err = s.BulkAssignFindings(actCtx, tenantID, BulkAssignInput{
 					FindingIDs: apply, UserID: in.AssigneeID, AssignerID: work.PersonID.String(), act: &told,
+					BulkLimit: BulkLimit{CountedElsewhere: true},
 				})
 			}
 			if err != nil {

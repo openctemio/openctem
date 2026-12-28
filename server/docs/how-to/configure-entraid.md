@@ -51,7 +51,7 @@ sequenceDiagram
     PA->>API: 4 Turn on sign-in and save
     alt organization has an owner
         API-->>OO: pending change (in-app + email)
-        OO->>API: Settings > Sign-in and oversight > Sign-in > Joining > SSO changes > Approve (step-up)
+        OO->>API: Settings > Sign-in and security > Sign-in > Joining > SSO changes > Approve (step-up)
     end
     PA->>API: 5 Verify the email domain: add it, publish TXT, Verify now
     API->>API: DNS TXT lookup (_openctem-verify.domain)
@@ -190,7 +190,7 @@ In OpenCTEM:
    with copy buttons. Enter the display name, Directory (tenant) ID, Client ID
    and the secret, then save.
 4. If the organization already has an owner, the save waits: an owner approves
-   it in the organization's own app under **Settings > Sign-in and oversight >
+   it in the organization's own app under **Settings > Sign-in and security >
    Sign-in**, tab **Joining**, **SSO changes** (§3).
 5. Step 2, **Verify the email domain**: add the domain, publish the DNS TXT
    record shown with its copy button, choose Verify now.
@@ -349,7 +349,7 @@ an organization that already has an owner. Creating or updating an identity
 provider (and saving a SAML config) is then stored as a pending change (HTTP 202,
 `sso_pending_changes`), every active owner is notified (in-app, plus email when
 SMTP is configured), and nothing is applied until an owner approves it under
-**Settings > Sign-in and oversight > Sign-in**, tab **Joining**, **SSO changes**, in
+**Settings > Sign-in and security > Sign-in**, tab **Joining**, **SSO changes**, in
 the organization's own app. Changes expire after 7
 days and a newer submission replaces an older one. An organization with no owner
 yet (first-time setup) is applied directly, and so are deletes, SSO enforcement

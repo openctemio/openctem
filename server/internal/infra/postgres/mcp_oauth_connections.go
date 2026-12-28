@@ -74,7 +74,7 @@ func scanMCPGrantRow(row rowScanner, extra1, extra2 *string) (*mcpoauth.Grant, e
 		cfetched, cexpires, cblocked sql.NullTime
 	)
 	if err := row.Scan(&id, &tenantID, &userID, &g.Resource, pq.Array(&scopes), &g.CreatedAt, &lastUsed,
-		&g.LastUsedIP, &g.ExpiresAt, &revoked, &g.RevokedReason, &g.DPoPJKT, &g.FullData, &flow, &g.SecondFactor,
+		&g.LastUsedIP, &g.ExpiresAt, &revoked, &g.RevokedReason, &g.DPoPJKT, &g.FullData, &flow, &g.SecondFactor, &g.AskFirst,
 		&cid, &g.Client.ClientID, &ckind, &ctenant, &g.Client.Name, pq.Array(&g.Client.RedirectURIs),
 		&cfetched, &cexpires, &cblocked, &g.Client.CreatedAt, extra1, extra2); err != nil {
 		return nil, err
@@ -153,18 +153,32 @@ func (r *MCPOAuthRepository) ListClientsForPlatform(ctx context.Context, f mcpoa
 }
 
 // SetClientBlockedForPlatform implements mcpoauth.ConnectionRepository. A
-// blocked client cannot authorize, and its existing tokens stop working.
+// blocked client cannot authorize, its existing tokens stop working, and the work
+// people gave it ends.
 func (r *MCPOAuthRepository) SetClientBlockedForPlatform(ctx context.Context, clientRef shared.ID, blocked bool, now time.Time) error {
 	var at any
 	if blocked {
 		at = now
 	}
-	res, err := r.db.ExecContext(ctx, `UPDATE mcp_oauth_clients SET blocked_at = $2, updated_at = $3 WHERE id = $1`, clientRef.String(), at, now)
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("block mcp client: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.ExecContext(ctx, `UPDATE mcp_oauth_clients SET blocked_at = $2, updated_at = $3 WHERE id = $1`, clientRef.String(), at, now)
 	if err != nil {
 		return fmt.Errorf("block mcp client: %w", err)
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return mcpoauth.ErrNotFound
+	}
+	if blocked {
+		if err := endWorkOfBlockedClient(ctx, tx, clientRef); err != nil {
+			return fmt.Errorf("end the work of a blocked mcp client: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("block mcp client: %w", err)
 	}
 	return nil
 }

@@ -94,7 +94,6 @@ echo internal/infra/http/handler/jira_webhook_handler.go:JiraWebhookHandler.hand
 echo internal/infra/http/handler/license_policy_handler.go:TenantHandler.UpdateLicensePolicySettings 1
 echo internal/infra/http/handler/local_auth_mfa_handler.go:LocalAuthHandler.ResetMemberMFA 1
 echo internal/infra/http/handler/mcp_results.go:domainMessage 1
-echo internal/infra/http/handler/mcp_write_tools.go:MCPHandler.runWriteTool 1
 echo internal/infra/http/handler/notification_handler.go:NotificationHandler.handleServiceError 1
 echo internal/infra/http/handler/org_trust_handler.go:OrgTrustHandler.writeError 2
 echo internal/infra/http/handler/ownership_transfer_handler.go:TenantHandler.writeOwnershipError 1
@@ -110,7 +109,7 @@ echo internal/infra/http/handler/priority_rule_handler.go:PriorityRuleHandler.Dr
 echo internal/infra/http/handler/remediation_campaign_handler.go:RemediationCampaignHandler.handleError 2
 echo internal/infra/http/handler/remediation_group_handler.go:writeGroupResolveError 2
 echo internal/infra/http/handler/remediation_suggestion_handler.go:RemediationSuggestionHandler.handleError 1
-echo internal/infra/http/handler/remediation_task_handler.go:RemediationTaskHandler.handleError 6
+echo internal/infra/http/handler/remediation_task_handler.go:RemediationTaskHandler.handleError 4
 echo internal/infra/http/handler/report_schedule_handler.go:ReportScheduleHandler.handleError 1
 echo internal/infra/http/handler/role_handler.go:RoleHandler.handleServiceError 3
 echo internal/infra/http/handler/saved_view_handler.go:SavedViewHandler.writeErr 2
@@ -164,7 +163,6 @@ echo internal/infra/http/handler/user_dashboard_handler.go:UserDashboardHandler.
 echo internal/infra/http/handler/verification_checklist_handler.go:VerificationChecklistHandler.writeError 1
 echo internal/infra/http/handler/vex_statement_handler.go:vexPublicMessage 1
 echo internal/infra/http/handler/vulnerability_handler.go:VulnerabilityHandler.GetFindingStats 1
-echo internal/infra/http/handler/vulnerability_handler.go:VulnerabilityHandler.checkBulkGuard 3
 echo internal/infra/http/handler/vulnerability_handler.go:VulnerabilityHandler.handleServiceError 2
 echo internal/infra/http/handler/workflow_handler.go:WorkflowHandler.handleServiceError 2
 echo internal/infra/http/internalapi/server.go:Handler.provision 1
@@ -300,8 +298,6 @@ hand-map internal/infra/http/handler/mcp_oauth.go:MCPOAuthHandler.consentError 1
 hand-map internal/infra/http/handler/mcp_propose_tools.go:MCPHandler.toolDraftPentestFinding 1
 hand-map internal/infra/http/handler/mcp_results.go:classifyMCPError 5
 hand-map internal/infra/http/handler/mcp_settings_handler.go:MCPSettingsHandler.Update 2
-hand-map internal/infra/http/handler/mcp_write_tools.go:MCPHandler.prepareAddFindingComment 2
-hand-map internal/infra/http/handler/mcp_write_tools.go:commentVisibilityRefusal 1
 hand-map internal/infra/http/handler/membership_leave_handler.go:UserHandler.LeaveMembership 1
 hand-map internal/infra/http/handler/notification_handler.go:NotificationHandler.handleServiceError 1
 hand-map internal/infra/http/handler/onboarding_handler.go:LocalAuthHandler.OnboardingAccept 3

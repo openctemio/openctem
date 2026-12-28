@@ -38,7 +38,9 @@ export function FindingPeople({ findingId, assignee }: FindingPeopleProps) {
 
   return (
     <PropertyGroup caption={t('findings.people.title', 'People')}>
-      <PropertyRow label={t('findings.properties.assignee', 'Fixer')}>{assignee}</PropertyRow>
+      <PropertyRow label={t('findings.properties.assignee', 'Fixer')} cut>
+        {assignee}
+      </PropertyRow>
       <WatchersControl
         kind="finding"
         itemId={findingId}

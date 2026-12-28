@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * Settings > Approvals, the approval policy fields
+ * Settings > Approval rules, the approval policy fields
  * (server/docs/rfcs/RFC-111-approval-policy.md): the tier per kind and risk
  * class, the security pool, exclusions, caps, the decision deadline, the EPSS
  * threshold and what a material change does, as the field groups the

@@ -289,7 +289,7 @@ export const LEGACY_CI_ROUTE_REDIRECTS: LegacyRouteRedirect[] = [
 export const LEGACY_ACCOUNT_ROUTE_REDIRECTS: LegacyRouteRedirect[] = [
   { source: '/welcome', destination: '/account/organizations', permanent: true },
   // The per-organization personal pages read the organization's data, so they
-  // moved to the organization's settings, "Your membership".
+  // moved to the organization's settings, "You in this organization".
   { source: '/account/notifications', destination: '/settings/me/notifications', permanent: true },
   { source: '/account/activity', destination: '/settings/me/activity', permanent: true },
   {

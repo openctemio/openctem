@@ -622,7 +622,7 @@ export const routePermissions: Record<string, RoutePermissionConfig> = {
   // Settings - Organization (Core feature, no module required)
   // Team management is always available, controlled by RBAC only
   // ========================================
-  // Organization › General and Sign-in and oversight › Sign-in. Viewing needs
+  // Organization › General and Sign-in and security › Sign-in. Viewing needs
   // team:update; saving the security settings is owner-only in the API and
   // the page. Sign-in also holds the verified domains, trusted organizations
   // (owners and admins read, owners change) and the SSO changes an owner
@@ -649,7 +649,7 @@ export const routePermissions: Record<string, RoutePermissionConfig> = {
     permission: Permission.TeamUpdate,
   },
   // The user's own notification settings live at /settings/me/notifications
-  // (/settings/notifications 308s there) and carry no entry: "Your membership" pages are
+  // (/settings/notifications 308s there) and carry no entry: "You in this organization" pages are
   // the person's own and open to every member. The org-level channels
   // (Slack/Teams/webhook) live under /settings/integrations/notifications and
   // stay gated by the integrations entries below.
@@ -701,6 +701,9 @@ export const routePermissions: Record<string, RoutePermissionConfig> = {
   '/settings/ai': {
     permission: Permission.TeamUpdate,
     module: Module.AITriage,
+  },
+  '/settings/ai/actions': {
+    permission: Permission.TeamUpdate,
   },
   // Reading is open to whoever may read knowledge; writing is checked per action.
   '/settings/ai/knowledge': {

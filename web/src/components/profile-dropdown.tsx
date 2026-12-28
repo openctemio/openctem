@@ -32,7 +32,7 @@ import { useIsMobile } from '@/hooks/use-mobile'
  * The user menu (header avatar). The only one: the sidebar no longer has its
  * own. It names the two settings areas apart: "Account settings" (the person,
  * the same in every organization, outside the organization shell) and
- * "Organization settings" (this organization, with its name).
+ * "Settings of {name}" (this organization).
  *
  * On a phone it is the shared action menu, which opens as a bottom sheet
  * (floating-surfaces rule): Language and Theme are steps inside the sheet
@@ -89,7 +89,7 @@ export function ProfileDropdown() {
         id: 'organization-settings',
         label: orgName
           ? t('userMenu.organizationSettingsOf', 'Settings of {name}', { name: orgName })
-          : t('userMenu.organizationSettings', 'Organization settings'),
+          : t('nav.item.settings', 'Settings'),
         href: '/settings',
       },
       {
@@ -165,7 +165,7 @@ export function ProfileDropdown() {
                 <span className="min-w-0 truncate">
                   {orgName
                     ? t('userMenu.organizationSettingsOf', 'Settings of {name}', { name: orgName })
-                    : t('userMenu.organizationSettings', 'Organization settings')}
+                    : t('nav.item.settings', 'Settings')}
                 </span>
               </Link>
             </DropdownMenuItem>

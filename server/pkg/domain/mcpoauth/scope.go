@@ -30,6 +30,9 @@ const (
 	// ScopeScopeRead lets the check_scope tool ask whether a target may be
 	// tested. It reads the answer only; nothing here widens a scope.
 	ScopeScopeRead Scope = "mcp:scope.read"
+	// ScopeTasksRead reads remediation tasks. Its own scope: a connection made
+	// before it existed reads nothing more until its person allows it.
+	ScopeTasksRead Scope = "mcp:tasks.read"
 	// ScopeFindingsComment lets a write tool add comments to findings
 	// (findings:comment, never findings:severity or findings:write). Every
 	// call still needs the person's confirmation in the web UI (RFC-062 §10).
@@ -48,6 +51,17 @@ const (
 	// in campaigns the person may add to (pentest:findings:write). Another
 	// campaign member confirms an AI draft, never its creator.
 	ScopePentestDraft Scope = "mcp:pentest.draft"
+	// ScopeWorkTake lets the application take the work its person gives it
+	// (ai_work:take). It is on a connection exactly as long as the person
+	// agreed to a kind of work, whether the application asked for it or not
+	// (docs/specs/agent-work.md).
+	ScopeWorkTake Scope = "mcp:work.take"
+	// ScopeWork lets an application work for the person without asking each
+	// time: comment, report a fix, file and withdraw their requests. The
+	// organization decides which of these still ask (docs/specs/ai-acts.md).
+	// Its own scope: a connection made before it goes on asking until its
+	// person allows it once.
+	ScopeWork Scope = "mcp:work"
 )
 
 // scopeInfo describes one scope.
@@ -68,6 +82,10 @@ var catalog = map[Scope]scopeInfo{ //nolint:gochecknoglobals // fixed scope tabl
 	ScopeAssetsRead: {
 		perms: []permission.Permission{permission.AssetsRead},
 		title: "Read assets",
+	},
+	ScopeTasksRead: {
+		perms: []permission.Permission{permission.RemediationRead},
+		title: "Read remediation tasks",
 	},
 	ScopePathsRead: {
 		perms: []permission.Permission{permission.AttackPathsRead},
@@ -90,6 +108,16 @@ var catalog = map[Scope]scopeInfo{ //nolint:gochecknoglobals // fixed scope tabl
 	ScopePentestDraft: {
 		perms: []permission.Permission{permission.PentestFindingsWrite},
 		title: "Save pentest findings as drafts, each confirmed by another campaign member",
+		write: true,
+	},
+	ScopeWorkTake: {
+		perms: []permission.Permission{permission.AIWorkTake},
+		title: "Take work you give it and report back",
+		write: true,
+	},
+	ScopeWork: {
+		perms: []permission.Permission{permission.FindingsComment, permission.FindingsFixApply, permission.FindingsRequest, permission.FindingsWrite},
+		title: "Work for you: comment, report fixes, file and withdraw your requests",
 		write: true,
 	},
 	ScopeScopeRead: {

@@ -14,6 +14,9 @@ import { test, expect } from '../fixtures/authenticated-page'
 async function openTaskDialog(page: Page) {
   await page.goto('/findings')
   await page.waitForLoadState('networkidle')
+  // The network can be quiet before the page has drawn its buttons. This row
+  // holds the task button and, on a narrow screen, the More menu it folds into.
+  await expect(page.getByTestId('findings-toolbar-primary')).toBeVisible({ timeout: 20_000 })
   const name = /^(task from filters|công việc từ bộ lọc)$/i
   const direct = page.getByRole('button', { name })
   if (await direct.isVisible()) {

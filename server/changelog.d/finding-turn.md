@@ -4,6 +4,7 @@
   (somebody decides whether it is real, or whether the reported fix holds), `fix`, `approver` (a status request waits),
   `platform` (a retest runs) or `none`. `turn=check,fix` filters the list, its filter language, the exports and
   `list_findings`, so a person or their AI agent can ask for what waits for a check. No list changes by itself.
+  In the CSV export it is the last column.
 - Docs: server/docs/architecture/finding-status-lifecycle.md
 
 ### Fixed: assigning many findings by filter sends one notice

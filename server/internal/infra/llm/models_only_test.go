@@ -45,7 +45,7 @@ func TestCheck_ModelsOnlyWithoutAList(t *testing.T) {
 	} {
 		for _, spec := range modelsOnly("") {
 			got, g, err := check(t, spec, says)
-			if err != nil || len(got.Models) != 0 || !got.ChooseModel || len(g.got) != 1 {
+			if err != nil || len(got.Models) != 0 || !got.ChooseModel || got.ListDenied != (says.status == 403) || len(g.got) != 1 {
 				t.Errorf("%s, %s: %+v %v, %d requests", name, spec.Provider, got, err, len(g.got))
 			}
 		}

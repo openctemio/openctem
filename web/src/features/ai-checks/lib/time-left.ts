@@ -47,9 +47,8 @@ export function isWorking(check: AICheck): boolean {
   return checkScreen(check) === 'working' && !check.held
 }
 
-export function timeSentence(t: T, check: AICheck): string {
-  const left = t('aiWork.time.left', 'Time left: {time}.', {
+export function timeLeft(t: T, check: AICheck): string {
+  return t('aiWork.time.left', 'Time left: {time}.', {
     time: roughTime(t, check.time?.seconds_left).toLocaleLowerCase(),
   })
-  return [left, timeDetail(t, check)].filter(Boolean).join(' ')
 }
