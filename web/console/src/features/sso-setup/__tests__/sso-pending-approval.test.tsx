@@ -61,20 +61,21 @@ describe("a provider that waits for an owner's approval", () => {
     expect(row(/^Okta/)).toHaveTextContent(WAITING)
   })
 
-  it.each(['approved', 'rejected', 'expired', 'superseded'])('a change %s does not wait', (status) => {
-    state.pending = [change({ status })]
-    render(<IdentityProvidersPanel tenantId="o1" canManage />)
-    expect(row(/^Microsoft Entra ID/)).toHaveTextContent('Not set up')
-  })
+  it.each(['approved', 'rejected', 'expired', 'superseded'])(
+    'a change %s does not wait',
+    (status) => {
+      state.pending = [change({ status })]
+      render(<IdentityProvidersPanel tenantId="o1" canManage />)
+      expect(row(/^Microsoft Entra ID/)).toHaveTextContent('Not set up')
+    }
+  )
 
   it('offers the link to the page where an owner decides', async () => {
     state.pending = [change({})]
     const user = userEvent.setup()
     render(<PendingSSOChangesNotice tenantId="o1" appUrl="https://app.example.com/" />)
     await user.click(screen.getByRole('button', { name: 'Copy approval link' }))
-    expect(copy).toHaveBeenCalledWith(
-      'https://app.example.com/settings/sign-in?tab=sso-approvals'
-    )
+    expect(copy).toHaveBeenCalledWith('https://app.example.com/settings/sign-in?tab=sso-approvals')
     expect(await screen.findByRole('button', { name: 'Copied' })).toBeInTheDocument()
   })
 

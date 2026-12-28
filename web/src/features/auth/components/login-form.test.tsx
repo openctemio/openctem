@@ -663,9 +663,7 @@ describe('LoginForm email-first sign-in', () => {
     const user = userEvent.setup()
     render(<LoginForm />)
     await user.type(screen.getByLabelText('Email'), 'jane@acme.com')
-    expect(
-      await screen.findByRole('button', { name: /continue with okta/i })
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /continue with okta/i })).toBeInTheDocument()
     expect(discoverSignInAction).toHaveBeenCalledWith('jane@acme.com')
   })
 

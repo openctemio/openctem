@@ -471,9 +471,7 @@ export function LoginForm({
   }
 
   const startOrgSignIn = (provider: SSOProviderInfo) =>
-    provider.provider === 'saml'
-      ? handleSAMLLogin(provider.id)
-      : handleSSOLogin(provider.provider)
+    provider.provider === 'saml' ? handleSAMLLogin(provider.id) : handleSSOLogin(provider.provider)
 
   const isLoading = sending || loadingProvider !== null || loadingSSOProvider !== null
 
