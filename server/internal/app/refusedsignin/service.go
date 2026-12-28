@@ -179,6 +179,26 @@ func (s *Service) Flush(ctx context.Context) {
 	}
 	if err := s.store.Add(ctx, groups, notKept, dom.NewRowsPerDay); err != nil {
 		s.log.Warn("refused sign-ins were not recorded", "groups", len(groups), "error", logger.SanitizeError(err))
+		s.countNotKept(groups, notKept)
+	}
+}
+
+// countNotKept hands the tries of a failed write to the next one as numbers a
+// day, so that the reader is told those days are not complete.
+func (s *Service) countNotKept(groups []dom.Group, notKept map[time.Time]int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.notKept == nil {
+		s.notKept = map[time.Time]int64{}
+	}
+	oldest := dom.OldestDay(s.now())
+	for _, g := range groups {
+		s.notKept[g.Day] += g.Tries
+	}
+	for day, n := range notKept {
+		if !day.Before(oldest) { // bounded while the database stays away
+			s.notKept[day] += n
+		}
 	}
 }
 

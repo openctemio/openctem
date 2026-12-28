@@ -48,8 +48,8 @@ The record
 - **R6.** The address is never stored, only a keyed hash of it. What is not shaped like one address is not recorded.
 - **R7.** Rows go after 30 days.
 - **R8.** At most 5,000 new rows a day, and at most 300 a day from one network (/24 or /48) on each server. A row that
-  exists keeps counting. Tries that found no room are counted for the day, and the answer says that the record of that
-  day is not complete.
+  exists keeps counting. Tries that found no room, or whose write failed, are counted for the day, and the answer says
+  that the record is not complete.
 - **R9.** The record survives a restart, an upgrade and a new container. Up to 5 seconds of tries can be lost when a
   server is killed; a normal stop writes them first.
 
@@ -146,7 +146,8 @@ Table `refused_sign_ins`, new and empty: `address_key` (32 bytes), `day`, `reaso
 | `reset_no_account`, `reset_other_sign_in`, `reset_domain_lapsed` | "Forgot password" sent no link |
 | `not_kept` | Day marker, without an address: tries that found no room |
 
-- Size: about 30 MB at the most (150,000 rows with both indexes; measured value in the pull request).
+- Size, measured with every day at its cap (150,000 rows): 37 MB with both indexes. A write of 1,000 groups then takes
+  26 ms and one lookup 2 ms. Noting a try in memory takes 4 microseconds.
 - Migration: one new table. Going back drops it; nothing else depends on it.
 - An erased account: rows do not point to it, and are gone after 30 days.
 
@@ -198,5 +199,5 @@ Table `refused_sign_ins`, new and empty: `address_key` (32 bytes), `day`, `reaso
 | 10 | `TestRecord_ShareOfOneNetwork` |
 | 11 | `TestRefusedSignIns_GroupAndRead_DB`, `TestDaysKept` |
 | 12, 14 | `TestRefusedSignIn_SameStatements_DB` |
-| 13 | `TestRecord_DoesNotWaitForTheDatabase`, `TestAdminSignInAnswer_RecordAway_DB` |
+| 13 | `TestRecord_DoesNotWaitForTheDatabase`, `TestRecord_FailedWriteIsMarked`, `TestAdminSignInAnswer_RecordAway_DB` |
 | 15 | `TestAdminSignInAnswer_ConsoleAdministratorStaysHidden_DB`, `TestAdminSignInAnswer_DB` |

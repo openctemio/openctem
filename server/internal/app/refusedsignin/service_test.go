@@ -101,6 +101,8 @@ func TestRecord_NeverKeepsTheAddress(t *testing.T) {
 	}
 
 	st.err = nil
+	s.Flush(context.Background()) // the marker of the failed write
+	st.notKept = nil
 	for _, typed := range []string{"MySecret!Pass", "", "person", strings.Repeat("x", 1<<20) + "@example.com"} {
 		s.Record(from("203.0.113.7"), typed, dom.PasswordNoLocalPassword)
 	}
@@ -113,6 +115,25 @@ func TestRecord_NeverKeepsTheAddress(t *testing.T) {
 	other := NewService(st, []byte("another-key"), nil)
 	if s.hash("person@example.com") == other.hash("person@example.com") {
 		t.Fatal("the hash does not depend on the key")
+	}
+}
+
+// Tries of a write that failed are counted as not kept, so the reader is told
+// that the day is not complete.
+func TestRecord_FailedWriteIsMarked(t *testing.T) {
+	st := &fakeStore{err: errors.New("database away")}
+	s, now := newTestService(st)
+	for range 3 {
+		s.Record(from("203.0.113.7"), "a@example.com", dom.PasswordNoLocalPassword)
+	}
+	s.Record(from("203.0.113.7"), "b@example.com", dom.PasswordNoLocalPassword)
+	s.Flush(context.Background())
+	s.Flush(context.Background()) // fails again
+	st.err = nil
+	s.Record(from("203.0.113.7"), "a@example.com", dom.PasswordNoLocalPassword)
+	s.Flush(context.Background())
+	if len(st.groups) != 1 || st.groups[0].Tries != 1 || st.notKept[dom.Day(*now)] != 4 {
+		t.Fatalf("groups %+v, not kept %v; want one new try and 4 not kept", st.groups, st.notKept)
 	}
 }
 
