@@ -250,6 +250,7 @@ export function SignInAnswer({
             </ul>
           )}
           {noTries && (
+            // empty-state-ok: one result of the answer, beside its cause
             <p className="text-muted-foreground">
               {t(
                 'admin.users.why.noTries',
