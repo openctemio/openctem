@@ -14,10 +14,13 @@ export function Facts({ children }: { children: ReactNode }) {
 export function FactRow({
   label,
   detail,
+  action,
   children,
 }: {
   label: ReactNode
   detail?: ReactNode
+  /** What to do with the figure: at the end of the row, under the line on a phone. */
+  action?: ReactNode
   children: ReactNode
 }) {
   return (
@@ -25,8 +28,13 @@ export function FactRow({
       label={label}
       className="py-2 md:grid-cols-[16rem_minmax(0,1fr)] md:items-baseline"
     >
-      <span className="font-medium tabular-nums">{children}</span>
-      {detail && <span className="text-muted-foreground block text-xs">{detail}</span>}
+      <div className="flex min-w-0 flex-col gap-2 max-md:items-end md:flex-row md:items-center md:justify-between">
+        <div>
+          <span className="font-medium tabular-nums">{children}</span>
+          {detail && <span className="text-muted-foreground block text-xs">{detail}</span>}
+        </div>
+        {action}
+      </div>
     </PropertyRow>
   )
 }
