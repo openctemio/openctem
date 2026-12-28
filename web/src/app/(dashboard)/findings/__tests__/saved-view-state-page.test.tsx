@@ -92,7 +92,14 @@ vi.mock('@/features/saved-views/api/use-saved-views', async (orig) => ({
 }))
 
 vi.mock('@/features/findings/api/use-quick-views', () => ({
-  useFindingQuickViews: () => ({ data: { views: quickViewsState.views } }),
+  // A practice asked by name holds nothing.
+  useFindingQuickViews: (_on: boolean, practice?: string) => ({
+    data: {
+      views: practice
+        ? quickViewsState.views.map((v) => ({ ...v, count: 0 }))
+        : quickViewsState.views,
+    },
+  }),
   refreshFindingQuickViews: vi.fn(),
 }))
 vi.mock('@/features/config/api/finding-source-api', () => ({
@@ -321,6 +328,16 @@ describe('Findings Triage', () => {
     const button = screen.getByRole('button', { name: /^Triage/ })
     expect(button).not.toHaveTextContent('86')
     expect(button.getAttribute('data-variant') ?? button.className).toMatch(/default|bg-primary/)
+  })
+
+  it('stays primary in a practice with nothing to triage: it opens the default practice', () => {
+    quickViewsState.views = [{ key: 'needs_triage', count: 86, params: 'status=new' }]
+    openAt('?practice=external')
+    render(<FindingsPage />)
+    expect(screen.getByRole('button', { name: /^Triage/ })).toHaveAttribute(
+      'data-variant',
+      'default'
+    )
   })
 
   it('turns secondary with nothing to triage', () => {

@@ -265,16 +265,6 @@ describe('Findings list with quick views', () => {
     expect(picked.views.map((v) => v.count)).toEqual([100, 200, 300, 400, 600, 700])
   })
 
-  it('Triage stays the primary button in a practice with nothing to triage', () => {
-    quickViewsState.views = allViews
-    openAt('?practice=external')
-    render(<FindingsPage />)
-    expect(screen.getByRole('button', { name: /^Triage/ })).toHaveAttribute(
-      'data-variant',
-      'default'
-    )
-  })
-
   it('a plain list is the Active view, unchanged: no Modified, Save view or Reset', () => {
     quickViewsState.views = QUICK
     openAt('')
