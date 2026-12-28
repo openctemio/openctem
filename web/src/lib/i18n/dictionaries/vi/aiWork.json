@@ -170,7 +170,7 @@
   "aiWork.one.previous": "Trước",
   "aiWork.one.skipped": "Còn {count} phát hiện vẫn chờ.",
   "aiWork.one.title": "Quyết định từng cái",
-  "aiWork.one.waiting": "{count} phát hiện cần quyết định từng cái: mức Nghiêm trọng, Cao hoặc đang bị khai thác mà AI cho là có thể là dương tính giả.",
+  "aiWork.one.waiting": "{count} phát hiện cần quyết định từng cái: mức Nghiêm trọng, Cao hoặc đang bị khai thác mà AI cho rằng có thể là dương tính giả.",
   "aiWork.preview.approval": "Cần người thứ hai duyệt: {count} phát hiện.",
   "aiWork.preview.changed": "{count} giữ nguyên: đã thay đổi sau khi AI xem.",
   "aiWork.preview.false": "{count} được đánh dấu là dương tính giả ngay.",
