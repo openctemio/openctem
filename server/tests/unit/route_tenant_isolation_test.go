@@ -181,9 +181,14 @@ var tenantIsolationRegistry = map[string]isolationDecl{ //nolint:gochecknoglobal
 // TestName" (a cross-organization test that exists) or "scope: <why an id
 // alone is safe>".
 var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // registry
+	"POST /api/v1/mcp-access/my-connections/{id}/ask-first":   "test: TestMCP_APersonDecidesWhenAnApplicationAsks",
+	"DELETE /api/v1/mcp-access/my-connections/{id}/ask-first": "test: TestMCP_APersonDecidesWhenAnApplicationAsks",
 	// Knowledge files: every route answers 404 for another organization's file.
 	"DELETE /api/v1/ai/knowledge/files/{id}":                    "test: TestKnowledgeFileRoutes_DB",
 	"DELETE /api/v1/ai/knowledge/files/{id}/draft":              "test: TestKnowledgeFileRoutes_DB",
+	"GET /api/v1/findings/{id}/agent-work":                      "test: TestAIAgentWork_Stops",
+	"POST /api/v1/mcp-access/work-items/{id}/cancel":            "test: TestAIAgentWork_Stops",
+	"PUT /api/v1/mcp-access/my-agents/{client_ref}/kinds":       "test: TestAIAgentWork_KindsAreAgreedByThePerson",
 	"GET /api/v1/ai/knowledge/files/{id}":                       "test: TestKnowledgeFileRoutes_DB",
 	"GET /api/v1/ai/knowledge/files/{id}/versions/{version_id}": "test: TestKnowledgeFileRoutes_DB",
 	"GET /api/v1/ai/knowledge/sources/{id}/readers":             "test: TestKnowledgeFileRoutes_DB",
@@ -206,6 +211,9 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	// The kind of a campaign id: each kind's service reads by tenant and id, and
 	// another organization's id answers the one 404 of every refusal.
 	"GET /api/v1/campaigns/{id}": "scope: the tenant comes from the token and each kind reads by tenant and id; every refusal is one identical 404 (TestResolveCampaign_EveryRefusalIsTheSame404)",
+	// The sensor of a private range: another organization's entry, and another
+	// organization's sensor on an own entry, answer 404.
+	"POST /api/v1/scope/targets/{id}/sensor": "test: TestCrossOrg_Matrix_Detail",
 	// A person's own assistant conversation: another organization (and another
 	// person of the same one) gets not found on every statement.
 	"DELETE /api/v1/assistant/conversations/{id}":          "test: TestAssistant_AnswerStreamsAndReopens",

@@ -66,7 +66,12 @@ func registerMCPSettingsRoutes(router Router, h *handler.MCPSettingsHandler, aut
 		r.GET("/", h.Get, middleware.Require(permission.SettingsRead), middleware.RequireAdmin())
 		r.PUT("/", h.Update, middleware.Require(permission.SettingsWrite), middleware.RequireAdmin(), requireStepUpSensitive())
 	}, tenantMiddlewares...)
-	// On or off only, for every member.
+	// When AI has to ask (docs/specs/ai-acts.md).
+	router.Group("/api/v1/mcp-access/acts", func(r Router) {
+		r.GET("/", h.GetActs, middleware.Require(permission.SettingsRead), middleware.RequireAdmin())
+		r.PUT("/", h.UpdateActs, middleware.Require(permission.SettingsWrite), middleware.RequireAdmin(), requireStepUpSensitive())
+	}, tenantMiddlewares...)
+	// Which steps work, for every member: on or off only.
 	router.Group("/api/v1/mcp-access/status", func(r Router) {
 		r.GET("/", h.Status)
 	}, tenantMiddlewares...)
@@ -82,6 +87,14 @@ func registerMCPConnectionRoutes(router Router, h *handler.MCPConnectionsHandler
 		r.GET("/", h.ListMine)
 		r.DELETE("/{id}", h.RevokeMine)
 		r.POST("/{id}/scoped", h.ScopeMine)
+		r.POST("/{id}/ask-first", h.AskFirstMine)
+		// Allowing it not to ask is part of what approving the connection
+		// allows, and asks for the same re-authentication.
+		r.DELETE("/{id}/ask-first", h.AskNoMoreMine, requireStepUpSensitive())
+	}, tenantMiddlewares...)
+	// What an application the caller connects would read: own figures only.
+	router.Group("/api/v1/mcp-access/my-reach", func(r Router) {
+		r.GET("/", h.MyReach)
 	}, tenantMiddlewares...)
 	router.Group("/api/v1/mcp-access/connections", func(r Router) {
 		r.GET("/", h.ListAll, middleware.RequireAdmin())
@@ -95,6 +108,27 @@ func registerMCPConnectionRoutes(router Router, h *handler.MCPConnectionsHandler
 		r.POST("/{id}/approve", h.ApproveConfirmation)
 		r.POST("/{id}/deny", h.DenyConfirmation)
 	}, tenantMiddlewares...)
+}
+
+// registerAIAgentWorkRoutes mounts the work people give to the AI agents they
+// connected (docs/specs/agent-work.md). Only a person in a browser session:
+// API keys and MCP tokens are refused (APIKeyRouteDenied, and the handler). With
+// AI triage off nothing more is given; what was given can be read and stopped.
+func registerAIAgentWorkRoutes(router Router, h *handler.AIAgentWorkHandler, authMiddleware, userSyncMiddleware, moduleGate Middleware) {
+	tenantMiddlewares := buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware)
+	router.Group("/api/v1/mcp-access/my-agents", func(r Router) {
+		r.GET("/", h.MyAIAgents)
+		r.PUT("/{client_ref}/kinds", h.SetKinds, requireStepUpSensitive())
+	}, tenantMiddlewares...)
+	give := middleware.RequireAll(permission.FindingsRead, permission.AITriageTrigger, permission.AIWorkTake)
+	router.Group("/api/v1/agent-work", func(r Router) {
+		r.POST("/", h.Give, give)
+	}, append(tenantMiddlewares, moduleGate)...)
+	// Taking it back needs no more than the right to see findings: the giver,
+	// who may have lost the others, or an administrator. It is not of the module:
+	// work can be stopped while AI triage is off.
+	router.POST("/api/v1/mcp-access/work-items/{id}/cancel", h.Stop, append(tenantMiddlewares, middleware.Require(permission.FindingsRead))...)
+	router.GET("/api/v1/findings/{id}/agent-work", h.OfFinding, append(tenantMiddlewares, middleware.Require(permission.FindingsRead))...)
 }
 
 // registerMCPSkillRoutes mounts the skills for AI applications as a file. Any

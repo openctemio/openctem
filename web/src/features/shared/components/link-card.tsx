@@ -18,7 +18,7 @@ interface LinkCardProps {
 
 /**
  * A navigation card: icon, title, one-line description, the whole card a link.
- * Used where a page lists destinations (the /settings overview, the
+ * Used where a page lists destinations (the
  * Integrations overview), so both look and behave the same.
  */
 export function LinkCard({ href, icon: Icon, title, description, badge, aside }: LinkCardProps) {

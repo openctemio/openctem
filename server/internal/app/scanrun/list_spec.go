@@ -14,9 +14,10 @@ import (
 // ListRunsBySpec lists the tenant's runs selected by a decoded filter (the
 // list query contract: GET /scan-runs). The tenant predicate is the first
 // condition; scanrun.RunListRules adds the housekeeping and finding-run
-// exclusions. Runs are the history of tenant scans: like the list before it,
+// exclusions, scanrun.HideCampaignRuns the runs about a pentest finding
+// campaignReader may not see (nil: an administrator). Runs are the history of tenant scans: like the list before it,
 // this applies no data scope.
-func (s *Service) ListRunsBySpec(ctx context.Context, tenantID string, spec *filterspec.Spec, includeSystem, hideFindingRuns bool) (pagination.Result[*scanrun.Run], error) {
+func (s *Service) ListRunsBySpec(ctx context.Context, tenantID string, spec *filterspec.Spec, includeSystem, hideFindingRuns bool, campaignReader *shared.ID) (pagination.Result[*scanrun.Run], error) {
 	var empty pagination.Result[*scanrun.Run]
 	tid, err := shared.IDFromString(tenantID)
 	if err != nil {
@@ -33,6 +34,9 @@ func (s *Service) ListRunsBySpec(ctx context.Context, tenantID string, spec *fil
 	w, err := filterspec.Compile(scanrun.RunListRules(spec, includeSystem, hideFindingRuns), scanrun.RunFields, actor)
 	if err != nil {
 		return empty, err
+	}
+	if campaignReader != nil {
+		scanrun.HideCampaignRuns(w, tid, *campaignReader)
 	}
 	return reader.ListWhere(ctx, w, pagination.New(spec.Page, spec.PerPage))
 }

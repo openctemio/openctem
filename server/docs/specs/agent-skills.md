@@ -35,7 +35,7 @@ call, also when an application ignores the skill.
 - **R13.** The skills are also MCP prompts of the same names. The first 512 characters of the server's instructions name `get_guide`.
 - **R14.** A signed-in member downloads the package, or one skill, as a zip file from the console. The server holds the files, so no internet access is needed.
 - **R15.** The console page asks which application the person uses and shows only its steps, with the address of this installation and copy buttons. Its commands are those of that README. It says which steps we have not tried.
-- **R16.** The tool `about_connection` says which organization and person a connection works for, how it signed in and the server version. No e-mail address, no ids, nothing of another organization. The names are marked as data.
+- **R16.** The tool `about_connection` says which organization and person a connection works for, how it signed in and the server version. No e-mail address, no ids, nothing of another organization. The names are marked as data. Fields beside the names say what the connection sees: `data_scope` (`all_organization` or `own_groups`, by the rule the reads follow), `visible_assets` (only with the right to read assets, counted as the caller) and, for an application, `sign_in_flow` (`browser` or `device`). A field that could not be found out is left out.
 
 The subset of R2:
 
@@ -60,7 +60,8 @@ The subset of R2:
 10. **The guard stays** (R12): given another tool result with a long field `guide` that holds a password, then the text is cut and the password removed.
 11. **Two organizations** (R16): given a connection to one organization, when it calls `about_connection`, also with the id of another one, then it never learns the name of the other.
 12. **A failed read** (R16): given the database is away, then the application learns only that it failed.
-13. **Another application** (R15): given a person who picks another application, then the steps of the first are gone and every command holds the address of this installation and no key.
+13. **No assets in sight** (R16): given a connection whose person belongs to no group that owns assets, when it calls `about_connection`, then `data_scope` is `own_groups` and `visible_assets` is 0; without the right to read assets, or when the count fails, there is no number and no error.
+14. **Another application** (R15): given a person who picks another application, then the steps of the first are gone and every command holds the address of this installation and no key.
 
 ## Permissions and isolation
 
@@ -90,7 +91,7 @@ The subset of R2:
 | R7 | `internal/infra/http/handler`: `TestSkillsPackage` |
 | R8 | `.github/scripts/changed.test.sh`, `.github/scripts/go-affected.test.sh` |
 | R9, R10 | `internal/infra/http/handler`: `TestSkillsPackage` (every application has install, update and remove; no key in a command). The commands were run by hand with the programs named in the README |
-| R11, R13, R16 | `internal/infra/http/handler`: `TestGetGuide_ReturnsTheWholeSkill`, `TestGetGuide_NamesAreFixed`, `TestGuidePrompts_AreTheSkills`, `TestInstructions_NameTheGuideFirst`, `TestAboutConnection_SaysWhoAndWhere`, `TestAboutConnection_NamesAreDataAndErrorsAreQuiet` |
+| R11, R13, R16 | `internal/infra/http/handler`: `TestGetGuide_ReturnsTheWholeSkill`, `TestGetGuide_NamesAreFixed`, `TestGuidePrompts_AreTheSkills`, `TestInstructions_NameTheGuideFirst`, `TestAboutConnection_SaysWhoAndWhere`, `TestAboutConnection_NamesAreDataAndErrorsAreQuiet`, `TestAboutConnection_SaysWhatItSees`, `TestAboutConnection_NeverHintsAtHiddenAssets`; `internal/app/mcpoauth`: `TestDeviceFlowEndToEnd`, `TestFullDataGrantLifecycle` |
 | R12 | `internal/infra/http/handler`: `TestGetGuide_TheGuardStaysForEverythingElse` |
 | R14 | `internal/infra/http/handler`: `TestSkillsDownload`; `internal/app/skillpack` |
 | R15 | `web/src/features/mcp-oauth/__tests__/client-setup.test.tsx` |

@@ -44,6 +44,10 @@ func (f *fakeAnswers) Givers(context.Context, shared.ID, []shared.ID) (map[share
 	return nil, f.err
 }
 
+func (f *fakeAnswers) Automatic(context.Context, shared.ID, []shared.ID) (map[shared.ID]aitriagedom.AskingRule, error) {
+	return nil, f.err
+}
+
 func (f *fakeAnswers) Askers(_ context.Context, _, run shared.ID) (out []shared.ID, _ error) {
 	f.q.mu.Lock()
 	defer f.q.mu.Unlock()

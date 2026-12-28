@@ -31,6 +31,7 @@ function isModuleAvailable(moduleId: string, enabledModuleIds: string[]): boolea
  * Hook to get permission modules filtered by tenant's subscription
  *
  * @param filterByPlan - If true, filters modules by tenant's plan. Default: true
+ * @param options.enabled - false reads nothing (a sheet nobody has opened)
  * @returns Filtered permission modules and loading states
  *
  * @example
@@ -43,13 +44,13 @@ function isModuleAvailable(moduleId: string, enabledModuleIds: string[]): boolea
  */
 export function useTenantPermissionModules(
   filterByPlan: boolean = true,
-  { forCustomRole = false }: { forCustomRole?: boolean } = {}
+  { forCustomRole = false, enabled = true }: { forCustomRole?: boolean; enabled?: boolean } = {}
 ) {
   const {
     modules: rawModules,
     isLoading: modulesLoading,
     error: modulesError,
-  } = usePermissionModules()
+  } = usePermissionModules(enabled)
   // A custom role may not carry the admin-only permissions (settings decision
   // B1; the API refuses them), so the role editors do not offer them.
   const allModules = useMemo(

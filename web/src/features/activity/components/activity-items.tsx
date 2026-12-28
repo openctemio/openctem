@@ -61,16 +61,17 @@ const TONE: Record<ActivityTone, string> = {
 }
 
 /**
- * Comment-sized markdown: the renderer's own stylesheet sets 16px text, a page
- * background and document-sized headings. It is unlayered CSS, which beats
- * Tailwind's layered utilities whatever the specificity, hence `!`.
+ * Comment-sized markdown: the renderer's own stylesheet sets 16px text and
+ * document-sized headings (globals.css corrects its colours). It is unlayered
+ * CSS, which beats Tailwind's layered utilities whatever the specificity,
+ * hence `!`.
  */
 export const COMMENT_MARKDOWN = cn(
   'min-w-0 break-words',
-  '[&_.wmde-markdown]:bg-transparent! [&_.wmde-markdown]:text-sm! [&_.wmde-markdown]:leading-relaxed! [&_.wmde-markdown]:text-foreground!',
+  '[&_.wmde-markdown]:text-sm! [&_.wmde-markdown]:leading-relaxed!',
   '[&_.wmde-markdown_p]:my-1! [&_.wmde-markdown_ul]:my-1! [&_.wmde-markdown_ol]:my-1!',
-  '[&_.wmde-markdown_h1]:mt-2! [&_.wmde-markdown_h1]:mb-1! [&_.wmde-markdown_h1]:border-0! [&_.wmde-markdown_h1]:pb-0! [&_.wmde-markdown_h1]:text-section!',
-  '[&_.wmde-markdown_h2]:mt-2! [&_.wmde-markdown_h2]:mb-1! [&_.wmde-markdown_h2]:border-0! [&_.wmde-markdown_h2]:pb-0! [&_.wmde-markdown_h2]:text-sm!',
+  '[&_.wmde-markdown_h1]:mt-2! [&_.wmde-markdown_h1]:mb-1! [&_.wmde-markdown_h1]:text-section!',
+  '[&_.wmde-markdown_h2]:mt-2! [&_.wmde-markdown_h2]:mb-1! [&_.wmde-markdown_h2]:text-sm!',
   '[&_.wmde-markdown_h3]:mt-2! [&_.wmde-markdown_h3]:mb-1! [&_.wmde-markdown_h3]:text-sm!',
   '[&_.wmde-markdown_code]:text-xs! [&_.wmde-markdown_pre]:my-2! [&_.wmde-markdown_pre]:max-w-full! [&_.wmde-markdown_pre]:overflow-x-auto! [&_.wmde-markdown_pre]:text-xs!'
 )
@@ -169,7 +170,8 @@ export function EventRow({ item }: { item: ActivityEventItem }) {
               <ActorName actor={item.actor} />{' '}
             </span>
           )}
-          {item.summary} <ActivityTime at={item.at} className="ms-2" />
+          {/* The space is the text's, so a time that wraps starts at its edge. */}
+          <span className="me-2">{item.summary}</span> <ActivityTime at={item.at} />
         </p>
         {item.detail && (
           <div className="mt-0.5 text-xs break-words text-muted-foreground">{item.detail}</div>
@@ -205,7 +207,7 @@ export function CollapsedEventsRow({
         <Layers className="h-3 w-3" />
       </span>
       <span className="min-w-0 flex-1 break-words">
-        {label} <ActivityTime at={items[items.length - 1].at} className="ms-2" />
+        <span className="me-2">{label}</span> <ActivityTime at={items[items.length - 1].at} />
       </span>
       <span className="flex shrink-0 items-center gap-0.5 text-xs font-medium text-foreground group-hover:underline">
         {t('activity.collapsed.show', 'Show')}

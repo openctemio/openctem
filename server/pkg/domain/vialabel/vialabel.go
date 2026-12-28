@@ -46,7 +46,8 @@ const (
 type Label struct {
 	TenantID shared.ID
 	Kind     Kind
-	// PersonID is the person the agent acted for; nil when there is none.
+	// PersonID is the person the agent acted for, or who answers for it when
+	// it ran by itself (Automatic); nil when there is none.
 	PersonID *shared.ID
 	// Ref is the client id, the AI agent's id or the API key's id.
 	Ref  string
@@ -58,6 +59,9 @@ type Label struct {
 	Verified bool
 	// Suggested: a person applied what the agent suggested.
 	Suggested bool
+	// Automatic: nobody gave the agent this work (a schedule, an event, a
+	// rule).
+	Automatic bool
 }
 
 // Connected is the label of an application a person connected. The name is

@@ -158,6 +158,8 @@ export function Snippet({ text, label, file }: { text: string; label: string; fi
     <div className="flex min-w-0 flex-col rounded-lg border bg-muted/50 sm:flex-row sm:items-start">
       {/* Focusable, so a keyboard can scroll a long snippet. */}
       <CodeBlock
+        // A file keeps its lines; a command breaks at its spaces.
+        command={!file}
         tabIndex={0}
         className="max-h-96 rounded-lg p-4 leading-relaxed sm:flex-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         data-format={label}

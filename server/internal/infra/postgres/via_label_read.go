@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"time"
 
 	"github.com/lib/pq"
 
@@ -31,7 +32,7 @@ var _ vialabel.Reader = (*ViaLabelRepository)(nil)
 // labelColumns are the columns a labelScan holds, in its order, from via_labels l and the
 // person u. A connected agent always acted for a person, so one without a
 // person belonged to an account that was deleted.
-const labelColumns = `l.id, l.kind, l.name, l.publisher, l.verified, l.suggested, l.person_id,
+const labelColumns = `l.id, l.kind, l.name, l.publisher, l.verified, l.suggested, l.automatic, l.person_id,
 	COALESCE(NULLIF(u.name, ''), u.email, ''), l.kind = 'connected' AND l.person_id IS NULL`
 
 type labelScan struct {
@@ -97,7 +98,7 @@ func (r *ViaLabelRepository) LabelsOf(ctx context.Context, tenantID shared.ID, v
 	}
 	// The table name is one of the constants checked above.
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT x.id, `+labelColumns+`
+		SELECT x.id, x.created_at, `+labelColumns+`
 		  FROM `+pq.QuoteIdentifier(string(record))+` x
 		  JOIN via_labels l ON l.id = x.via_id AND l.tenant_id = x.tenant_id
 		  LEFT JOIN users u ON u.id = l.person_id
@@ -108,10 +109,12 @@ func (r *ViaLabelRepository) LabelsOf(ctx context.Context, tenantID shared.ID, v
 		return nil, fmt.Errorf("read agent labels: %w", err)
 	}
 	defer rows.Close()
+	written := map[shared.ID]time.Time{}
 	for rows.Next() {
 		var row string
+		var at time.Time
 		var s labelScan
-		if err := rows.Scan(&row, &s.id, &s.v.Kind, &s.v.Name, &s.v.Publisher, &s.v.Verified, &s.v.Suggested, &s.person, &s.name, &s.v.FormerMember); err != nil {
+		if err := rows.Scan(&row, &at, &s.id, &s.v.Kind, &s.v.Name, &s.v.Publisher, &s.v.Verified, &s.v.Suggested, &s.v.Automatic, &s.person, &s.name, &s.v.FormerMember); err != nil {
 			return nil, fmt.Errorf("scan agent label: %w", err)
 		}
 		rid, err := shared.IDFromString(row)
@@ -121,8 +124,42 @@ func (r *ViaLabelRepository) LabelsOf(ctx context.Context, tenantID shared.ID, v
 		if out[rid], err = s.view(); err != nil {
 			return nil, err
 		}
+		written[rid] = at
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	people := make([]shared.ID, 0, len(out))
+	for _, v := range out {
+		if v.Person != nil {
+			people = append(people, v.Person.ID)
+		}
+	}
+	former, err := readFormerNames(ctx, r.db, people)
+	if err != nil {
+		return nil, err
+	}
+	for id, v := range out {
+		if v.Person != nil {
+			v.Person.Name = former.at(v.Person.ID, written[id], v.Person.Name)
+		}
+	}
+	return out, nil
+}
+
+// RequestFiledBy reports whether a finding request was filed for the person
+// through this very application. A request without a label was filed by hand.
+func (r *ViaLabelRepository) RequestFiledBy(ctx context.Context, tenantID, approvalID, person shared.ID, clientID string) (bool, error) {
+	var own bool
+	err := r.db.QueryRowContext(ctx, `
+		SELECT EXISTS (SELECT 1 FROM finding_status_approvals a
+		  JOIN via_labels l ON l.id = a.via_id AND l.tenant_id = a.tenant_id
+		 WHERE a.tenant_id = $1 AND a.id = $2 AND l.kind = 'connected' AND l.person_id = $3 AND l.ref = $4)`,
+		tenantID.String(), approvalID.String(), person.String(), clientID).Scan(&own)
+	if err != nil {
+		return false, fmt.Errorf("read who filed the request: %w", err)
+	}
+	return own, nil
 }
 
 // ContributorsOf implements vialabel.Reader.
@@ -160,7 +197,7 @@ func (r *ViaLabelRepository) ContributorsOf(ctx context.Context, tenantID shared
 		var c vialabel.Contributor
 		var s labelScan
 		var finding, ref string
-		if err := rows.Scan(&finding, &ref, &c.FirstAt, &c.LastAt, &c.Actions, &s.id, &s.v.Kind, &s.v.Name, &s.v.Publisher, &s.v.Verified, &s.v.Suggested, &s.person, &s.name, &s.v.FormerMember); err != nil {
+		if err := rows.Scan(&finding, &ref, &c.FirstAt, &c.LastAt, &c.Actions, &s.id, &s.v.Kind, &s.v.Name, &s.v.Publisher, &s.v.Verified, &s.v.Suggested, &s.v.Automatic, &s.person, &s.name, &s.v.FormerMember); err != nil {
 			return nil, fmt.Errorf("scan agent contributor: %w", err)
 		}
 		if c.View, err = s.view(); err != nil {
@@ -185,11 +222,34 @@ func (r *ViaLabelRepository) ContributorsOf(ctx context.Context, tenantID shared
 		if c.FirstAt.Before(have.FirstAt) {
 			have.FirstAt = c.FirstAt
 		}
-		if !samePerson(have.Person, c.Person) {
+		if have.Automatic != c.Automatic || !samePerson(have.Person, c.Person) {
 			have.Person, have.FormerMember = nil, false
 		}
+		have.Automatic = have.Automatic && c.Automatic
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	var people []shared.ID
+	for _, list := range out {
+		for _, c := range list {
+			if c.Person != nil {
+				people = append(people, c.Person.ID)
+			}
+		}
+	}
+	former, err := readFormerNames(ctx, r.db, people)
+	if err != nil {
+		return nil, err
+	}
+	for _, list := range out {
+		for _, c := range list {
+			if c.Person != nil {
+				c.Person.Name = former.at(c.Person.ID, c.LastAt, c.Person.Name)
+			}
+		}
+	}
+	return out, nil
 }
 
 func samePerson(a, b *vialabel.Person) bool {

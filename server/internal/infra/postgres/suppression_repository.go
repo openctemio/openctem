@@ -292,6 +292,7 @@ func (r *SuppressionRepository) liftSuppressionsInTx(
 			"reason":              reason,
 			"suppression_rule_id": ruleID.String(),
 			"previous_status":     c.status,
+			"old_status":          c.status,
 			"new_status":          "new",
 		})
 		if err != nil {

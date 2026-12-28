@@ -184,6 +184,40 @@ func TestAnswerSettings_NobodyAsked(t *testing.T) {
 	}
 }
 
+// Which automation asked is read from the run; one that is gone, or that another
+// organization has, gives no name.
+func TestAnswerSettings_Automatic(t *testing.T) {
+	g := newAnswersRig(t)
+	owner, f := g.named("Lan"), g.findings(4)
+	rule := func(tenant shared.ID) shared.ID {
+		id := shared.NewID()
+		g.exec(`INSERT INTO automations (id, tenant_id, name) VALUES ($1, $2, 'Triage new')`, id.String(), tenant.String())
+		return id
+	}
+	ask := func(finding shared.ID, cause string) shared.ID {
+		run, err := g.q.AskAutomatic(g.ctx, g.tenant, finding, g.conn, 0, owner, cause)
+		require.NoError(t, err)
+		return run
+	}
+	by := func(id shared.ID) string { return `{"automation_cause": {"workflow_id": "` + id.String() + `"}}` }
+	mine, foreign := rule(g.tenant), rule(g.other)
+	named, stranger, unreadable := ask(f[0], by(mine)), ask(f[1], by(foreign)), ask(f[2], "{}")
+	pressed := g.asked(owner, f[3], aitriagedom.LanePress, "real", "high")
+	runs := []shared.ID{named, stranger, unreadable, pressed}
+	got, err := g.a.Automatic(g.ctx, g.tenant, runs)
+	require.NoError(t, err)
+	require.Equal(t, map[shared.ID]aitriagedom.AskingRule{named: {ID: mine, Name: "Triage new"}, stranger: {}, unreadable: {}}, got)
+
+	got, err = g.a.Automatic(g.ctx, g.other, runs)
+	require.NoError(t, err)
+	require.Empty(t, got)
+
+	g.exec(`DELETE FROM automations WHERE id = $1`, mine.String())
+	got, err = g.a.Automatic(g.ctx, g.tenant, runs[:1])
+	require.NoError(t, err)
+	require.Equal(t, map[shared.ID]aitriagedom.AskingRule{named: {}}, got)
+}
+
 func TestMigration_AIAnswerSettings(t *testing.T) {
 	g := newAnswersRig(t)
 	owner := testdb.OpenMigrator(t)
