@@ -12,6 +12,8 @@ const state = vi.hoisted(() => ({
   rows: [] as unknown[],
   total: 0,
   error: undefined as unknown,
+  signIn: undefined as unknown,
+  isLoading: false,
   calls: [] as { q: string; state: string; page: number; perPage: number }[],
 }))
 
@@ -34,9 +36,10 @@ vi.mock('@console/features/admin-console/api/use-platform-users', () => ({
             total: state.total,
             total_pages: Math.max(1, Math.ceil(state.total / perPage)),
             counts: { all: state.total, locked: 1 },
+            sign_in: state.signIn,
           },
           error: undefined,
-          isLoading: false,
+          isLoading: state.isLoading,
           isValidating: false,
           mutate: vi.fn(),
         }
@@ -73,6 +76,8 @@ describe('Console users list', () => {
     state.rows = [account(), account({ id: 'u2', email: 'second@example.org', locked: true })]
     state.total = 2
     state.error = undefined
+    state.signIn = undefined
+    state.isLoading = false
     state.calls = []
     window.history.replaceState(null, '', '/users')
   })
@@ -144,6 +149,61 @@ describe('Console users list', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Locked' })).toBeInTheDocument()
     expect(screen.getByText('No account in this state')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Clear filters' })).toBeInTheDocument()
+  })
+
+  // server/docs/specs/refused-sign-ins-stay-visible.md, R1 and "Interface".
+  describe('why an address cannot sign in', () => {
+    const signIn = {
+      cause: 'no_account',
+      may_be_hidden: false,
+      email_delivery: true,
+      refused: [],
+      records_available: true,
+      records_complete: true,
+      kept_days: 30,
+    }
+    const none = () => {
+      state.rows = []
+      state.total = 0
+    }
+    beforeEach(() => window.history.replaceState(null, '', '/users?q=person%40example.com'))
+
+    it('takes the place of the empty table when no account has the address', () => {
+      none()
+      state.signIn = signIn
+      render(<AdminUsersPage />)
+      expect(screen.getAllByText('No account with this address')).toHaveLength(1)
+      expect(screen.queryByText('No account matches this search')).toBeNull()
+    })
+
+    it('stands once above the account it is about, and leads to it', () => {
+      state.rows = [account({ auth_provider: 'google' })]
+      state.total = 1
+      state.signIn = { ...signIn, cause: 'uses_provider', auth_provider: 'google', account_id: 'u1' }
+      render(<AdminUsersPage />)
+      expect(screen.getAllByText('This account signs in with Google')).toHaveLength(1)
+      expect(screen.getByRole('link', { name: 'Open the account' })).toHaveAttribute(
+        'href',
+        '/users/u1'
+      )
+      expect(screen.getByRole('link', { name: 'person@example.com' })).toBeInTheDocument()
+    })
+
+    it('does not deny the account when the state filter hides it', () => {
+      window.history.replaceState(null, '', '/users?q=person%40example.com&state=locked')
+      none()
+      state.signIn = { ...signIn, cause: 'uses_provider', auth_provider: 'google', account_id: 'u1' }
+      render(<AdminUsersPage />)
+      expect(screen.getByText('This account signs in with Google')).toBeInTheDocument()
+      expect(screen.getByText('No account in this state')).toBeInTheDocument()
+    })
+
+    it('never shows the answer of the search before', () => {
+      state.signIn = signIn
+      state.isLoading = true
+      render(<AdminUsersPage />)
+      expect(screen.queryByText('No account with this address')).toBeNull()
+    })
   })
 
   it('says there are no accounts yet when nothing narrows the list', () => {
