@@ -1203,6 +1203,9 @@ type TestPlatformAIResponse struct {
 	// ChooseModel: no model was sent and the server does not have exactly one. Nothing
 	// was asked.
 	ChooseModel bool `json:"choose_model"`
+	// ListDenied: the server refused to list its models to this key. Without it, no
+	// models means that the server has no list.
+	ListDenied bool `json:"list_denied"`
 	// Window: fits, too_small or not_checked, for a question as long as a typical
 	// finding; empty for a provider by name.
 	Window string `json:"window"`
@@ -1257,7 +1260,7 @@ func (h *AdminPlatformSettingsHandler) TestPlatformAI(w http.ResponseWriter, r *
 	default:
 		answer.Models = nonNil(answer.Models)
 		writeJSON(w, http.StatusOK, TestPlatformAIResponse{JSONRefused: answer.JSONRefused, UsageMissing: answer.UsageMissing,
-			Models: answer.Models, Model: answer.Model, ChooseModel: answer.ChooseModel, Window: answer.Window})
+			Models: answer.Models, Model: answer.Model, ChooseModel: answer.ChooseModel, ListDenied: answer.ListDenied, Window: answer.Window})
 	}
 }
 
