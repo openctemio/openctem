@@ -56,7 +56,7 @@ func (r *mcpPermRig) person(tenant shared.ID, slug, roleSlug string, scopes ...m
 			p.id.String(), tenant.String(), r.assetIn)
 	}
 	tok, err := r.gen.GenerateTenantScopedAccessToken(p.id.String(), p.id.String()+"@xo.test", "p", r.seedSession(p.id),
-		jwt.TenantMembership{TenantID: tenant.String(), TenantSlug: slug, Role: roleSlug}, false, 0, "password")
+		jwt.TenantMembership{TenantID: tenant.String(), TenantSlug: slug, Role: roleSlug}, roleSlug == "admin", 0, "password")
 	if err != nil {
 		r.t.Fatal(err)
 	}

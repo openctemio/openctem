@@ -21,13 +21,19 @@ function setting(over: Partial<AIUseCaseSetting> = {}): AIUseCaseSetting {
 }
 
 let items: AIUseCaseSetting[] = []
+let followed = false
 const update = vi.fn()
 const mutate = vi.fn()
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/features/ai-triage/api/use-ai-use-cases', async (orig) => ({
   ...(await orig<typeof import('@/features/ai-triage/api/use-ai-use-cases')>()),
-  useAIUseCases: () => ({ data: { items }, isLoading: false, error: undefined, mutate }),
+  useAIUseCases: () => ({
+    data: { items, confirm_is_followed: followed },
+    isLoading: false,
+    error: undefined,
+    mutate,
+  }),
   updateAIUseCase: (...a: unknown[]) => update(...a),
 }))
 
@@ -38,6 +44,7 @@ function row(name: string) {
 describe('AIUseCasesSection', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    followed = false
     items = [
       setting(),
       setting({ use_case: 'remediation', effective_mode: 'suggest' }),
@@ -54,6 +61,21 @@ describe('AIUseCasesSection', () => {
     expect(triage.getByRole('radio', { name: 'Suggest' })).toHaveAttribute('aria-checked', 'true')
     // The minimum confidence matters only in auto-apply.
     expect(triage.getByLabelText('Minimum confidence to auto-apply')).toBeDisabled()
+  })
+
+  it('says what else follows before triage confirms by itself, where something does', async () => {
+    const line = 'This can also update tickets and start your automations.'
+    const { unmount } = render(<AIUseCasesSection canEdit aiEnabled />)
+    await userEvent.click(within(row('triage')).getByRole('radio', { name: 'Auto-apply' }))
+    expect(screen.queryByText(line)).toBeNull()
+    unmount()
+    followed = true
+    render(<AIUseCasesSection canEdit aiEnabled />)
+    expect(screen.queryByText(line)).toBeNull()
+    await userEvent.click(within(row('summary')).getByRole('radio', { name: 'Auto-apply' }))
+    expect(screen.queryByText(line)).toBeNull()
+    await userEvent.click(within(row('triage')).getByRole('radio', { name: 'Auto-apply' }))
+    expect(within(row('triage')).getByText(line)).toBeInTheDocument()
   })
 
   it('asks before turning auto-apply on, then saves only that use case', async () => {

@@ -28,10 +28,14 @@ export interface McpConnection {
   full_data?: boolean
   /** "device": a terminal signed in with a code; "code": through the browser. */
   flow?: 'code' | 'device'
+  /** The application asks its person before each comment. */
+  asks_first?: boolean
 }
 
 interface McpConnectionList {
   data: McpConnection[]
+  /** What the organization lets AI do with a comment; only in a person's own list. */
+  comments?: 'run' | 'ask' | 'never'
 }
 
 export interface McpScopeInfo {
@@ -112,6 +116,13 @@ export async function revokeOrgConnection(id: string): Promise<void> {
 /** Sets one of the person's own connections back to their own data scope. */
 export async function scopeMyConnection(id: string): Promise<void> {
   await post<void>(`${MY_CONNECTIONS_URL}/${encodeURIComponent(id)}/scoped`)
+  await Promise.all([globalMutate(MY_CONNECTIONS_URL), globalMutate(ORG_CONNECTIONS_URL)])
+}
+
+/** Decides whether one of the person's own applications asks before each comment. */
+export async function setAskFirst(id: string, ask: boolean): Promise<void> {
+  const url = `${MY_CONNECTIONS_URL}/${encodeURIComponent(id)}/ask-first`
+  await (ask ? post<void>(url) : del<void>(url))
   await Promise.all([globalMutate(MY_CONNECTIONS_URL), globalMutate(ORG_CONNECTIONS_URL)])
 }
 

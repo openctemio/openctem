@@ -151,11 +151,11 @@ func TestAISettingsHandler_TestConnection(t *testing.T) {
 
 // models_only belongs to a test; a save does not take it.
 func TestAISettingsHandler_ModelsOnly(t *testing.T) {
-	store := &stubAIStore{test: tenantai.TestResult{Code: tenantai.TestChooseModel, Models: []string{"a", "b"}}}
+	store := &stubAIStore{test: tenantai.TestResult{Code: tenantai.TestChooseModel, Models: []string{"a", "b"}, ListDenied: true}}
 	h := NewAISettingsHandler(store, validator.New(), logger.NewNop())
 	rec := httptest.NewRecorder()
 	h.Test(rec, aiReq(http.MethodPost, `{"provider":"openai","models_only":true}`))
-	if rec.Code != http.StatusOK || !store.gotSave.ModelsOnly || *store.gotSave.Provider != "openai" || !strings.Contains(rec.Body.String(), `"models":["a","b"]`) {
+	if rec.Code != http.StatusOK || !store.gotSave.ModelsOnly || *store.gotSave.Provider != "openai" || !strings.Contains(rec.Body.String(), `"models":["a","b"],"list_denied":true`) {
 		t.Fatalf("status %d, %+v: %s", rec.Code, store.gotSave, rec.Body)
 	}
 	h.Test(httptest.NewRecorder(), aiReq(http.MethodPost, `{"provider":"openai"}`))
