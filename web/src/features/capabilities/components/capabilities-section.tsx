@@ -325,10 +325,10 @@ export function CapabilitiesSection() {
   return (
     <PageStack>
       <PageHeader
-        title={t('scans.capabilities.title', 'Capabilities')}
+        title={t('scans.capabilities.title', 'Tool capabilities')}
         description={t(
           'scans.capabilities.description',
-          'What tools can do. Add custom capabilities for your own tools.'
+          'What each tool can be used for, plus the custom ones you add for your own tools.'
         )}
       >
         <Can route="POST /api/v1/capabilities">
