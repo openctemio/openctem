@@ -589,7 +589,7 @@ func (s *VulnerabilityService) ApproveGroupException(ctx context.Context, tenant
 	var org orgPolicy
 	shortened := 0
 	for _, f := range findings {
-		ev, err := s.evaluateFindingRequest(ctx, f, kind, b.RequestedBy, false, false, known...)
+		ev, err := s.evaluateFindingRequest(withWorkGiver(ctx, b.WorkGiver), f, kind, b.RequestedBy, false, false, known...)
 		if err != nil {
 			return nil, err
 		}
