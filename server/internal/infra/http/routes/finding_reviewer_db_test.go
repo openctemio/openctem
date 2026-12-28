@@ -602,7 +602,7 @@ func TestReviewer_ADecisionTakenBack_DB(t *testing.T) {
 		_, exported := h.as(ann, http.MethodGet, "export?format=csv&tool_name=rvback", nil)
 		_, line, _ := strings.Cut(strings.TrimSpace(exported), "\n")
 		if who.IsZero() {
-			if p.TriagedBy != nil || p.TriageDecision != "" || strings.Contains(listed, "triage") || strings.Contains(line, "Ann") || strings.Contains(line, "Bob") {
+			if p.TriagedBy != nil || p.TriageDecision != "" || strings.Contains(listed, `"triage`) || strings.Contains(line, "Ann") || strings.Contains(line, "Bob") {
 				t.Errorf("%s: decided by %+v %q, list %s, export %s", what, p.TriagedBy, p.TriageDecision, listed, line)
 			}
 		} else if p.TriagedBy == nil || p.TriagedBy.ID != who.String() || p.TriageDecision != decision ||
