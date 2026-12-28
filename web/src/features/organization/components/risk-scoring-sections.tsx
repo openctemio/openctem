@@ -48,6 +48,9 @@ const WEIGHT_COLOR = WEIGHT_KEYS.map((_, i) => categoricalVar(i))
 const GRID =
   'grid min-w-0 grid-cols-2 items-start gap-x-4 gap-y-3 @[34rem]:grid-cols-3 @[48rem]:grid-cols-5'
 
+/** The four risk level minimums: one line of four, so the last ends with the section. */
+const THRESHOLD_GRID = cn(GRID, '@[34rem]:grid-cols-4 @[48rem]:grid-cols-4')
+
 /** A row whose button stands right after its text, not at the far end. */
 const BUTTON_ROW =
   'justify-start gap-x-6 @[45rem]:flex @[45rem]:items-start @[45rem]:gap-x-6 [&>:first-child]:max-w-72'
@@ -611,7 +614,7 @@ export function CriticalitySection({ config, update }: { config: RiskConfig; upd
         <p className="text-body font-medium">
           {t('riskScore.settings.thresholds.title', 'Risk level thresholds (min score)')}
         </p>
-        <div className={GRID}>
+        <div className={THRESHOLD_GRID}>
           {thresholds.map(([key, name]) => (
             <NumberField
               key={key}

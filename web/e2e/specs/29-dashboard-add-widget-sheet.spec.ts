@@ -19,7 +19,8 @@ async function openEditor(page: Page) {
     }, choice)
   await page.goto('/')
   await expect(page.getByTestId('dashboard-freshness')).toBeVisible({ timeout: 45_000 })
-  const button = page.getByRole('button', { name: 'Customize' })
+  // The note above the widgets may offer Customize too: take the toolbar's.
+  const button = page.getByTestId('dashboard-toolbar').getByRole('button', { name: 'Customize' })
   if (await button.isVisible()) {
     await button.click()
   } else {
@@ -30,6 +31,11 @@ async function openEditor(page: Page) {
     const item = page
       .getByRole('menuitem', { name: 'Customize' })
       .or(page.locator('[data-slot="action-sheet-row"]', { hasText: 'Customize' }))
+    // The menu draws after the click: wait for the row before deciding there is none.
+    await item
+      .first()
+      .waitFor({ timeout: 10_000 })
+      .catch(() => {})
     test.skip((await item.count()) === 0, 'the landing dashboard is not editable')
     await item.click()
   }
