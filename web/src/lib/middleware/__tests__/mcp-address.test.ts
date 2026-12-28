@@ -68,11 +68,18 @@ describe('POST /mcp', () => {
   })
 
   it('takes the path of no page', () => {
-    // /mcp/confirm/{id} is one; /mcp itself is none, in any route group.
+    // /mcp/confirm/{id} is one; /mcp itself is none, in any route group. A
+    // group can stand in another and changes no path, so walk them all.
     const app = path.resolve(process.cwd(), 'src/app')
-    const groups = readdirSync(app).filter((d) => /^\(.+\)$/.test(d))
-    expect(groups).toContain('(auth)')
-    for (const group of ['', ...groups])
+    const roots = (dir: string): string[] => [
+      dir,
+      ...readdirSync(path.join(app, dir), { withFileTypes: true })
+        .filter((d) => d.isDirectory() && /^\([^.)]+\)$/.test(d.name))
+        .flatMap((d) => roots(path.join(dir, d.name))),
+    ]
+    const groups = roots('')
+    expect(groups).toEqual(expect.arrayContaining(['(auth)', '(dashboard)/(scoping)']))
+    for (const group of groups)
       for (const file of ['page.tsx', 'page.ts', 'route.ts', 'route.tsx'])
         expect(existsSync(path.join(app, group, 'mcp', file)), `${group}/mcp/${file}`).toBe(false)
   })
