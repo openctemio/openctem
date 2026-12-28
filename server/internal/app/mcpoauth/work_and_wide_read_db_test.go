@@ -69,12 +69,15 @@ func TestApproveChoice_WorkAndWideReadTogether(t *testing.T) {
 		{name: "both off", asked: wideAndNarrow, held: all, kinds: off, read: &no, offered: true, want: []string{findings}},
 
 		{name: "work asked for by name and not ticked", asked: wideAndNarrow + " " + work, held: all, kinds: off, read: &yes, offered: true, want: []string{findings, wide}},
+		{name: "work asked for by name and never agreed to", asked: wideAndNarrow + " " + work, held: all, read: &yes, offered: true, want: []string{findings, wide}},
 		{name: "work taken away that was agreed before", asked: wideAndNarrow, held: all, before: on, kinds: off, read: &yes, offered: true, want: []string{findings, wide}},
 		{name: "an older page answers neither", asked: wideAndNarrow, held: all, before: on, offered: true, want: []string{findings, work}},
+		{name: "work agreed before stays, reading is taken away", asked: wideAndNarrow, held: all, before: on, read: &no, offered: true, want: []string{findings, work}},
 		{name: "work is not narrower reading", asked: wide, held: all, kinds: on, want: []string{wide, work}},
 		{name: "work is all the person can give", asked: wideAndNarrow, held: []string{"ai_work:take"}, kinds: on, read: &yes, want: []string{work}},
 
 		{name: "nothing to give", asked: wideAndNarrow, held: []string{"integrations:read"}, kinds: off, read: &yes, err: mcpoauth.ErrNothingToGrant},
+		{name: "the only scope is taken away", asked: wide, held: all, kinds: off, read: &no, err: mcpoauth.ErrNothingToGrant},
 		{name: "nothing to give, and an older page", asked: wideAndNarrow, held: nil, before: on, err: mcpoauth.ErrNothingToGrant},
 		{name: "work ticked without the right to it", asked: wideAndNarrow, held: []string{"integrations:read"}, kinds: on, read: &yes, err: aiagentwork.ErrOff},
 	} {
