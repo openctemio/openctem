@@ -1240,6 +1240,9 @@ findings.reputational_impact
 findings.resolution
 findings.resolved_at
 findings.resolved_by
+findings.reviewer_at
+findings.reviewer_by
+findings.reviewer_id
 findings.rule_id
 findings.rule_name
 findings.rule_source
