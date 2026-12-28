@@ -149,18 +149,43 @@ function buildTriageHistoryEndpoint(findingId: string, limit?: number, offset?: 
 // FETCHERS
 // ============================================
 
-async function fetchTriageResult(url: string): Promise<AITriageResult | null> {
+/**
+ * Where a large AI work stands with a finding, as GET /findings/{id}/ai-check
+ * answers it (docs/specs/ai-check-findings.md). The read of the finding's AI
+ * triage carries it, also for a finding that was never triaged.
+ */
+export interface FindingInCheck {
+  at_it: boolean
+  state?: 'waiting' | 'working' | 'on_hold'
+  /** Why it is on hold, as the work names it. */
+  reason?: string
+  since?: string
+  /** Only for who may open the work. */
+  check_id?: string
+}
+
+interface TriageRead {
+  result: AITriageResult | null
+  inWork?: FindingInCheck
+}
+
+async function fetchTriageResult(url: string): Promise<TriageRead> {
   try {
-    const response = await get<ApiTriageResult | { data: null }>(url)
+    const response = await get<(ApiTriageResult | { data: null }) & { in_work?: FindingInCheck }>(
+      url
+    )
     // Backend returns {data: null} when no triage exists yet
     if (!response || ('data' in response && response.data === null)) {
-      return null
+      return { result: null, inWork: response?.in_work }
     }
-    return transformTriageResult(response as ApiTriageResult)
+    return {
+      result: transformTriageResult(response as ApiTriageResult),
+      inWork: response.in_work,
+    }
   } catch (error: unknown) {
     // 404 fallback for backward compatibility
     if (error && typeof error === 'object' && 'statusCode' in error && error.statusCode === 404) {
-      return null
+      return { result: null }
     }
     throw error
   }
@@ -213,7 +238,7 @@ export function useTriageResult(findingId: string | null, config?: SWRConfigurat
   const canRead = useReadsAIAnswers()
   const key = canRead && currentTenant && findingId ? buildTriageEndpoint(findingId) : null
 
-  return useSWR<AITriageResult | null>(key, fetchTriageResult, {
+  const read = useSWR<TriageRead>(key, fetchTriageResult, {
     ...defaultConfig,
     // Don't show error toast for 404 (no triage exists yet - expected)
     onError: (error: { statusCode?: number }) => {
@@ -223,6 +248,14 @@ export function useTriageResult(findingId: string | null, config?: SWRConfigurat
     },
     ...config,
   })
+  return {
+    data: read.data?.result,
+    inWork: read.data?.inWork,
+    error: read.error,
+    isLoading: read.isLoading,
+    isValidating: read.isValidating,
+    mutate: read.mutate,
+  }
 }
 
 /**
