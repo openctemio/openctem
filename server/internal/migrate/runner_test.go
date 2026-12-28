@@ -62,7 +62,7 @@ func (f *fixture) runner(db *sql.DB) *Runner {
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	return &Runner{DB: db, Migrations: ms, Takeover: Takeover{Releases: rels}, LockTimeout: 5 * time.Second, Logf: f.t.Logf}
+	return &Runner{DB: db, Migrations: ms, Takeover: Takeover{Releases: rels}, LockTimeout: 5 * time.Second, BusyTableWait: -1, Logf: f.t.Logf}
 }
 
 // assuming is f.runner with an operator's list of applied versions.

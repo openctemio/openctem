@@ -242,7 +242,7 @@ func TestABusyTableIsTriedAgain(t *testing.T) {
 	if _, err := r.Up(ctx); err != nil {
 		t.Fatalf("up over a table that was busy once: %v", err)
 	}
-	if log := strings.Join(lines, "\n"); !strings.Contains(log, "held on table run_log by session") || !strings.Contains(log, "attempt 2 of 3") {
+	if log := strings.Join(lines, "\n"); !strings.Contains(log, "for the table run_log, held by session") || !strings.Contains(log, "attempt 2,") {
 		t.Errorf("the log does not say what blocked the file and that it is tried again:\n%s", log)
 	}
 	eq(t, "applied set", applied(t, db), []int64{1, 2})
@@ -279,8 +279,8 @@ func TestABusyTableIsNamed(t *testing.T) {
 	if !errors.As(err, &lockErr) || lockErr.Attempts != lockAttempts {
 		t.Fatalf("up: %v, want a LockTimeoutError after %d attempts", err, lockAttempts)
 	}
-	for _, want := range []string{"table run_log by session " + strconv.Itoa(holder), "idle in transaction",
-		"tried 3 times", "not dirty", "pg_terminate_backend", "run up again", "-statement-lock-timeout"} {
+	for _, want := range []string{"the table run_log, held by session " + strconv.Itoa(holder), "idle in transaction, in a transaction since 20",
+		"after 3 tries", "not dirty", "pg_terminate_backend", "run up again", "-busy-table-wait"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("the message does not say %q: %v", want, err)
 		}
@@ -360,8 +360,155 @@ func TestARefusedFileInOneTransactionLeavesTheDatabaseClean(t *testing.T) {
 	eq(t, "applied set", applied(t, db), []int64{1, 2})
 }
 
-// A session that ends while the file runs proves nothing: the commit may have
-// happened. The mark stays, and the message says how to go on.
+// A busy table is waited for as long as asked, however many tries that takes.
+func TestABusyTableIsWaitedForUntilTheTimeIsUp(t *testing.T) {
+	db := testdb.EmptyDatabase(t, "migrate_busylong")
+	f := newFixture(t)
+	ctx := context.Background()
+	if _, err := f.runner(db).Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+	f.add(2, "alter", alterWithDoBlock, `SELECT 1;`)
+	release := holdLock(t, db, "ACCESS SHARE")
+	time.AfterFunc(1500*time.Millisecond, release)
+	r := f.runner(db)
+	r.StatementLockTimeout = 100 * time.Millisecond
+	r.lockRetryWait = 50 * time.Millisecond
+	r.BusyTableWait = 30 * time.Second
+	if _, err := r.Up(ctx); err != nil {
+		t.Fatalf("up over a table that was busy for more than %d tries: %v", lockAttempts, err)
+	}
+	eq(t, "applied set", applied(t, db), []int64{1, 2})
+}
+
+// The defaults outlast a session of two minutes, and leave a server that still
+// runs at least half of the time to use the table.
+func TestTheDefaultWaitOutlastsAReport(t *testing.T) {
+	r := &Runner{}
+	waited, tries := time.Duration(0), 0
+	for {
+		tries++
+		waited += r.statementLockTimeout()
+		pause := r.pause(tries)
+		if tries >= lockAttempts && waited+pause >= r.busyTableWait() {
+			break
+		}
+		waited += pause
+	}
+	if waited < 3*time.Minute || waited > DefaultBusyTableWait+DefaultStatementLockTimeout {
+		t.Errorf("%d tries wait %s in all, want between 3 minutes and %s", tries, waited, DefaultBusyTableWait)
+	}
+	if r.pause(20) < DefaultStatementLockTimeout || r.pause(1) != time.Second {
+		t.Errorf("pauses from %s to %s", r.pause(1), r.pause(20))
+	}
+}
+
+// Stopped (Ctrl-C, compose down) while it waits for the table: PostgreSQL says
+// that the transaction was aborted, so the server of before can start again.
+func TestStoppedDuringATryLeavesTheDatabaseClean(t *testing.T) {
+	db := testdb.EmptyDatabase(t, "migrate_busycancel")
+	db.SetMaxOpenConns(3) // as many as openctem-migrate has, and the holder
+	f := newFixture(t)
+	if _, err := f.runner(db).Up(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	f.add(2, "alter", alterWithDoBlock, `SELECT 1;`)
+	release := holdLock(t, db, "ACCESS SHARE")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	r := f.runner(db)
+	r.StatementLockTimeout = 5 * time.Second
+	r.Logf = func(format string, _ ...any) {
+		if strings.Contains(format, "waits for") {
+			cancel()
+		}
+	}
+	_, err := r.Up(ctx)
+	var back *RolledBackError
+	if !errors.As(err, &back) {
+		t.Fatalf("up: %v, want a RolledBackError", err)
+	}
+	if v, dirty := tracker(t, db); dirty || v != Fence {
+		t.Fatalf("tracker = %d dirty=%v, want the fence", v, dirty)
+	}
+	release()
+	if _, err := f.runner(db).Up(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	eq(t, "applied set", applied(t, db), []int64{1, 2})
+}
+
+// The other half: a transaction PostgreSQL committed is never called undone,
+// nor is one it no longer knows, nor the mark of another version touched.
+func TestOnlyAnAbortedTransactionClearsTheMark(t *testing.T) {
+	db := testdb.EmptyDatabase(t, "migrate_settle")
+	f := newFixture(t)
+	ctx := context.Background()
+	if _, err := f.runner(db).Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+	xid := func(end func(*sql.Tx) error) (id string) {
+		t.Helper()
+		tx, err := db.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := tx.QueryRowContext(ctx, `SELECT pg_current_xact_id()::text`).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		if err := end(tx); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	committed, aborted := xid((*sql.Tx).Commit), xid((*sql.Tx).Rollback)
+	for _, c := range []struct {
+		name, xid string
+		version   int64
+		want      bool
+	}{
+		{"not seen", "", 2, false},
+		{"committed", committed, 2, false},
+		{"aborted, another version", aborted, 3, false},
+		{"aborted", aborted, 2, true},
+	} {
+		conn, err := db.Conn(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tb := tablesIn("public")
+		if err := markDirty(ctx, conn, tb, 2); err != nil {
+			t.Fatal(err)
+		}
+		got := f.runner(db).clearIfAborted(ctx, conn, tb, c.version, c.xid)
+		_ = conn.Close()
+		if _, dirty := tracker(t, db); got != c.want || dirty == c.want {
+			t.Errorf("%s: cleared %v, dirty %v, want cleared %v", c.name, got, dirty, c.want)
+		}
+	}
+}
+
+// watch reads the 64-bit id of the transaction the session has open.
+func TestWatchReadsTheTransactionID(t *testing.T) {
+	db := testdb.EmptyDatabase(t, "migrate_xid")
+	ctx := context.Background()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	var pid int
+	var want, got string
+	if err := tx.QueryRowContext(ctx, `SELECT pg_backend_pid(), pg_current_xact_id()::text`).Scan(&pid, &want); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRowContext(ctx, fullXidSQL, pid).Scan(&got); err != nil || got != want {
+		t.Fatalf("transaction id %q (%v), want %q", got, err, want)
+	}
+}
+
+// A session that ends before its transaction was seen proves nothing: the
+// commit may have happened. The mark stays, and the message says how to go on.
 func TestALostSessionKeepsTheDirtyMark(t *testing.T) {
 	db := testdb.EmptyDatabase(t, "migrate_lostsession")
 	f := newFixture(t)

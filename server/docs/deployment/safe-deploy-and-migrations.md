@@ -284,10 +284,16 @@ passed (`-path … -database … up`).
   that waits for a table lock behind a long transaction fails fast instead of
   making every later query on that table queue behind it. A file that runs as
   one transaction applied nothing when that happens: the runner tries it again
-  (3 attempts, a short pause between), and after the last one leaves the
-  database **clean, not dirty**, so a later `up` simply runs it again. The
-  message names the table and the session that held it. Let that work finish or
-  end the session (`SELECT pg_terminate_backend(PID)`), then run `up` again.
+  for 4 minutes (`-busy-table-wait`; at least 3 tries, with pauses that grow to
+  10 seconds so that a server that still runs gets its turn). That outlasts an
+  open report or a backup of a few minutes. The output says at once which table
+  is busy and which sessions hold it: process id, database user, application and,
+  when the migration role may see it (`pg_read_all_stats`), since when. It never
+  shows their query.
+- After the last try the database is left **clean, not dirty**: a later `up`
+  simply runs the file again, and the release you come from still starts. Let the
+  other work finish, or have its user or a database administrator end the session
+  (`SELECT pg_terminate_backend(PID)`), then run `up` again.
 - The same holds for any other error of a file that runs as one transaction:
   PostgreSQL rolled all of it back, so the database stays clean and `up` runs the
   file again once the cause is gone.
@@ -316,11 +322,17 @@ passed (`-path … -database … up`).
 ## Dirty-migration recovery
 
 The database is marked **dirty** at a version when a part of its file may have
-been applied: the file commits on its own, or the run was stopped or lost its
-connection while the file ran. Both the runner and the app's schema check then
+been applied: the file commits on its own, or the run was killed or lost its
+connection while the file ran and PostgreSQL could not say that the transaction
+was aborted. Both the runner and the app's schema check then
 refuse to proceed. The error of the run that failed says which case it was and
 names the commands below. A file that PostgreSQL refused and rolled back
 completely leaves no mark: correct the cause and run `up` again.
+
+To go back to the release you came from after an upgrade that stopped, start its
+server: it needs its own migrations applied and no dirty mark. Migrations of the
+newer release that did run are no obstacle ("database schema is ahead of this
+binary" in its log).
 
 A runner up to v0.37.0 also left the mark when nothing was applied, for example
 after `canceling statement due to lock timeout`. If the file has no `COMMIT` and

@@ -173,9 +173,10 @@ scripts/check-migrations.sh migrations/<version>_<name>.up.sql
 
 **At run time** `openctem-migrate` runs every file with a PostgreSQL
 `lock_timeout` (`-statement-lock-timeout`, default `10s`), so a statement that
-cannot get its lock fails fast. A file that runs as one transaction is tried 3
-times and then left not applied and not dirty; the message names the table and
-the session that held it, and `up` runs the file again. A file that builds or drops an index `CONCURRENTLY` runs without the
+cannot get its lock fails fast. A file that runs as one transaction is tried
+again for 4 minutes (`-busy-table-wait`) and then left not applied and not
+dirty; the output names the table and the session that holds it, and `up` runs
+the file again. A file that builds or drops an index `CONCURRENTLY` runs without the
 timeout. Details: [safe-deploy-and-migrations.md](../deployment/safe-deploy-and-migrations.md#the-migration-runner-openctem-migrate).
 
 ## Migration baseline
@@ -435,7 +436,8 @@ its file may have been applied:
 
 - the file commits on its own (a `COMMIT` statement, a `CALL` or a `DO` block
   with a `COMMIT` inside, `CONCURRENTLY`), or
-- the run was stopped or lost its connection while the file ran.
+- the run was stopped or lost its connection while the file ran, and PostgreSQL
+  could not say that the transaction was aborted.
 
 Then every command but `force` refuses, and so does the API. The error of the
 run that failed says which case it was and which commands end it.
