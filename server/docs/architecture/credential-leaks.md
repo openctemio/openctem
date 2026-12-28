@@ -76,6 +76,8 @@ a fresh step-up, a confirmed backup and a reason. One press works in batches of
 and an encrypted account is not touched twice. Only the fields change and the
 row's "updated" time, not the state, first and last seen, or history of the leak. The audit entry holds numbers. Accounts
 whose encrypted part belongs to another key are left as they are and counted.
+Where an account holds the same field both readable and encrypted, the encrypted
+value, which is the newer one, stays and the older readable one is removed.
 
 The main leaked password is different: the server encrypts a value still stored
 readable by itself at every start, because it always knew that field to be a
