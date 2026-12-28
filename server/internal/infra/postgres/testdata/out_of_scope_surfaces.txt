@@ -303,6 +303,7 @@ internal/infra/postgres/finding_spec_repository.go:FindingRepository.CountWhere	
 internal/infra/postgres/finding_spec_repository.go:FindingRepository.IDsWhere	the caller compiles the filter with vulnerability.WithFindingDefaults
 internal/infra/postgres/finding_spec_repository.go:FindingRepository.listWhere	the caller compiles the filter with vulnerability.WithFindingDefaults
 internal/infra/postgres/finding_spec_repository.go:slaBreakdownSelect	the caller compiles the filter with vulnerability.WithFindingDefaults
+internal/infra/postgres/finding_spec_repository.go:withMarked	asks whether a listed finding has a marked duplicate, on whatever asset; shows and counts none
 internal/infra/postgres/finding_taint_source.go:DataFlowRepository.changedTaintSources	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_template_provenance.go:FindingRepository.RuleProvenance	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_template_provenance.go:FindingRepository.TemplateBaseline	keeps records: matches or changes findings by key, shows and counts none

@@ -234,6 +234,7 @@ func TestFindingReads_DetectorSeesTheFixedReads(t *testing.T) {
 var findingReadsReviewed = map[string]string{
 	"FindingRepository.MoveReviewers":                          "writer: sets the reviewer of findings the service has read as the person (never a pentest finding), and returns the ids it moved out of those given",
 	"inheritReviewer":                                          "writer: a merge carries the reviewer of the finding that goes over to the one that stays; nothing is shown",
+	"withMarked":                                               "system: whether a finding of the page has a marked duplicate, for a caller with all data only; decides the next statement and is shown to nobody",
 	"pageSQL":                                                  "by id: the reviewer, source and status of a page the caller has just read, for the facts of that page",
 	"CIRunRepository.RetirePreview":                            "numbers for a person with ci:write before retiring a pipeline: how many findings it would close, and how many are kept open",
 	"pageFactsSQL":                                             "rule: the duplicates are counted under the compiled findings registry (data scope and MemberVisibility); the turn signals are read for ids of a page the caller has just read",
