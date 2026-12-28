@@ -532,9 +532,6 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	if svc.SLA != nil && repos.FindingSLARestart != nil {
 		vulnHandler.SetSLABasis(svc.SLA, repos.FindingSLARestart)
 	}
-	if svc.BulkGuard != nil {
-		vulnHandler.SetBulkGuard(svc.BulkGuard)
-	}
 	if svc.Retest != nil {
 		// Retest of the open findings of selected vulnerabilities.
 		vulnHandler.SetBulkRetester(svc.Retest)
@@ -726,10 +723,18 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	var mcpOAuthHandler *handler.MCPOAuthHandler
 	var mcpConnections *handler.MCPConnectionsHandler
 	var mcpClients *handler.MCPClientsHandler
+	var aiAgentWork *handler.AIAgentWorkHandler
 	if mcpOAuth := newMCPOAuthService(mcpDiscovery, deps, log); mcpOAuth != nil && mcpHandler != nil {
 		mcpOAuthHandler = handler.NewMCPOAuthHandler(mcpOAuth, log)
 		mcpConnections = handler.NewMCPConnectionsHandler(mcpOAuth, log)
 		mcpClients = handler.NewMCPClientsHandler(mcpOAuth, log)
+		if work := newAIAgentWorkService(mcpOAuth, deps, log); work != nil {
+			svc.AIAgentWork = work // the sweep runs with the workers
+			mcpOAuth.SetWork(work)
+			aiAgentWork = handler.NewAIAgentWorkHandler(work, svc.DataScope, log)
+			mcpSettings.SetWork(work)
+			mcpHandler.SetAIAgentWork(work)
+		}
 		mcpAuth = middleware.MCPCredentialAuth(apiKeyAuth.Handler, mcpOAuth,
 			middleware.NewRedisAuthRateLimitBackend(deps.RedisClient, log), log)
 		mcpHandler.SetResourceMetadataURL(mcpDiscovery.Endpoints.ResourceMetadata)
@@ -770,6 +775,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		MCPConnections:        mcpConnections,
 		MCPSkills:             handler.NewMCPSkillsHandler(log),
 		MCPClients:            mcpClients,
+		AIAgentWork:           aiAgentWork,
 		APIKeyAuth:            apiKeyAuth,
 		// Health
 		Health: handler.NewHealthHandler(
@@ -1132,6 +1138,8 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		// every replica spends one budget (in-memory fallback on a Redis error).
 		AuthRateLimitBackend: middleware.NewRedisAuthRateLimitBackend(deps.RedisClient, log),
 	}
+
+	handlers.AITriage.SetWorks(handlers.AICheck)
 
 	// SSO handler (always initialized - uses DB-stored provider configs)
 	// Scan profile changes go to the tenant's audit log.
