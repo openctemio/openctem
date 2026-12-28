@@ -507,6 +507,52 @@ func TestWatchReadsTheTransactionID(t *testing.T) {
 	}
 }
 
+// The snapshot only knows finished transactions: with another one open that took
+// its id first, the id of the running file is above the snapshot's.
+func TestWatchReadsAnIDAboveTheSnapshot(t *testing.T) {
+	db := testdb.EmptyDatabase(t, "migrate_xidabove")
+	ctx := context.Background()
+	open := func() (pid int, id string) {
+		t.Helper()
+		tx, err := db.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = tx.Rollback() })
+		if err := tx.QueryRowContext(ctx, `SELECT pg_backend_pid(), pg_current_xact_id()::text`).Scan(&pid, &id); err != nil {
+			t.Fatal(err)
+		}
+		return pid, id
+	}
+	open()
+	pid, want := open()
+	var got string
+	if err := db.QueryRowContext(ctx, fullXidSQL, pid).Scan(&got); err != nil || got != want {
+		t.Fatalf("transaction id %q (%v), want %q", got, err, want)
+	}
+}
+
+// The low half wraps every 2^32 transactions.
+func TestWidenXid(t *testing.T) {
+	db := testdb.EmptyDatabase(t, "migrate_xidwiden")
+	const epoch = int64(1) << 32
+	for _, c := range []struct{ low, near, want int64 }{
+		{900, 1000, 900},
+		{1001, 1000, 1001},
+		{1000, 1000, 1000},
+		{900, 3*epoch + 1000, 3*epoch + 900},
+		{1001, 3*epoch + 1000, 3*epoch + 1001},
+		{epoch - 5, 3*epoch + 10, 3*epoch - 5}, // it started before the wrap
+		{3, 3*epoch - 1, 3*epoch + 3},          // it started after the wrap, nothing finished since
+	} {
+		var got int64
+		if err := db.QueryRowContext(context.Background(), `SELECT `+widenXidSQL+` FROM (SELECT $1::bigint AS low, $2::bigint AS near) x`,
+			c.low, c.near).Scan(&got); err != nil || got != c.want {
+			t.Errorf("low half %d near %d: %d (%v), want %d", c.low, c.near, got, err, c.want)
+		}
+	}
+}
+
 // A session that ends before its transaction was seen proves nothing: the
 // commit may have happened. The mark stays, and the message says how to go on.
 func TestALostSessionKeepsTheDirtyMark(t *testing.T) {

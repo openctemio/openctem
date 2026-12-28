@@ -27,12 +27,20 @@ const blockedBySQL = `
 	LIMIT 3`
 
 // fullXidSQL is the 64-bit id of the transaction a session has open, NULL for
-// none: backend_xid holds its low half, the current snapshot tells the rest.
+// none. backend_xid holds its low half; the current snapshot tells the rest.
 const fullXidSQL = `
-	SELECT CASE WHEN low > top % 4294967296 THEN top - top % 4294967296 - 4294967296 + low
-	            ELSE top - top % 4294967296 + low END::text
-	FROM (SELECT backend_xid::text::bigint AS low, pg_snapshot_xmax(pg_current_snapshot())::text::bigint AS top
+	SELECT (` + widenXidSQL + `)::text
+	FROM (SELECT backend_xid::text::bigint AS low, pg_snapshot_xmax(pg_current_snapshot())::text::bigint AS near
 	      FROM pg_stat_activity WHERE pid = $1) x`
+
+// widenXidSQL is the 64-bit id with the low half low that is closest to near.
+// The snapshot's xmax is only one past the latest finished transaction, so a
+// running one may be above it as well as below, and either side of a wrap of
+// the low half; the two are never 2^31 apart.
+const widenXidSQL = `near - near % 4294967296 + low + CASE
+	WHEN low - near % 4294967296 > 2147483648 THEN -4294967296
+	WHEN low - near % 4294967296 < -2147483648 THEN 4294967296
+	ELSE 0 END`
 
 // watched is what was seen of a running file last.
 type watched struct {

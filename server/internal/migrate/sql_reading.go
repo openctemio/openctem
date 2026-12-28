@@ -235,7 +235,7 @@ func (r *sqlReader) skipBlockComment() error {
 	return errOpenComment
 }
 
-// readString reads '...' from its opening quote: ” is a quote inside it, and
+// readString reads '...' from its opening quote: a doubled quote is a quote inside it, and
 // with escapes (E'...') so is a quote after a backslash.
 func (r *sqlReader) readString(escapes bool) error {
 	r.pos++
