@@ -351,6 +351,16 @@ func (s *DashboardService) orgWideOnly(ctx context.Context, tenantID shared.ID) 
 	return nil
 }
 
+// CoversOrganization reports whether the figures count the whole organization
+// for this viewer, or only what they may see.
+func (s *DashboardService) CoversOrganization(ctx context.Context, tenantID shared.ID) (bool, error) {
+	scope, _, err := s.countScope(ctx, tenantID)
+	if err != nil {
+		return false, fmt.Errorf("resolve data scope: %w", err)
+	}
+	return !scope.Restricted(), nil
+}
+
 // GetDataQualityScorecard returns data quality metrics (RFC-005 Gap 5).
 // It follows the viewer like the other dashboard numbers (countScope).
 func (s *DashboardService) GetDataQualityScorecard(ctx context.Context, tenantID shared.ID) (*DataQualityScorecard, error) {

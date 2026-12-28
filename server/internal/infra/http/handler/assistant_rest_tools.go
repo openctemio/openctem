@@ -15,7 +15,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strconv"
 	"strings"
 
@@ -109,36 +108,8 @@ func assistantRESTTools(read personRead) []mcpTool {
 					"inventory_not_covered", "inventory_internal")
 			},
 		},
-		{
-			Name: "get_vulnerability",
-			Description: "One vulnerability of the public catalog by CVE id: description, severity, CVSS, EPSS, known " +
-				"exploitation, fixed versions and remediation. For your own exposure to it use list_findings with cve." + mcpUntrustedHint,
-			InputSchema:  json.RawMessage(`{"type":"object","properties":{"cve_id":{"type":"string","description":"e.g. CVE-2024-3400"}},"required":["cve_id"]}`),
-			RequiredPerm: string(permission.VulnerabilitiesRead),
-			call: func(ctx context.Context, _ string, raw json.RawMessage) (any, error) {
-				var a struct {
-					CVEID string `json:"cve_id"`
-				}
-				if err := parseToolArgs(raw, &a); err != nil {
-					return nil, err
-				}
-				id := strings.ToUpper(strings.TrimSpace(a.CVEID))
-				if !assistantCVE.MatchString(id) {
-					return nil, toolInputError{"cve_id must look like CVE-2024-3400"}
-				}
-				v, err := readFields(ctx, read, "/api/v1/vulnerabilities/cve/"+id, "cve_id", "title", "description", "severity",
-					"cvss_score", "cvss_vector", "epss_score", "epss_percentile", "cisa_kev", "exploit_available",
-					"exploit_maturity", "affected_versions", "fixed_versions", "remediation", "published_at")
-				if err != nil {
-					return nil, err
-				}
-				return untrustedResult(v, nil), nil
-			},
-		},
 	}
 }
-
-var assistantCVE = regexp.MustCompile(`^CVE-\d{4}-\d{4,}$`)
 
 // restListTool is a tool over one list endpoint. params maps an argument to
 // the endpoint's query parameter; fields are the row fields passed on.
