@@ -106,7 +106,7 @@ organization would tell whether it has an account. What they see about a member 
 | Slow down sign-in | R11 |
 | Read passwords typed in the address field | R6: only a keyed hash, and only of what looks like an address |
 | An administrator tests addresses | Needs `platform.users.read`; the directory's rate limit applies; each search is in the console's activity log |
-| Recognise a console administrator's account | R13 |
+| Recognise a console administrator's account | R13. One difference stays and is accepted: an administrator who may not see these accounts can type a password for an address on the sign-in page and then find no try in the answer. Only a console administrator can do this, and the search is in the console's activity log |
 
 ## Acceptance scenarios
 
