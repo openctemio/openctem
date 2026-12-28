@@ -42,8 +42,8 @@ in the activity panel.
   picked, dropped or pasted, and a link) and one list of notes and files, newest first. Files are offered on manual,
   bug bounty and red team findings. A pentest finding keeps its evidence in its campaign and shows its uploaded files
   as a block of their own, with "No evidence" only when every source is empty. Tool evidence, re-verify and validation
-  results, code and attachments follow when they exist; the compliance controls card comes last. The tab carries no number,
-  so the notes are read when it opens. Uploaded files are loaded through the API client; a failure shows a row with Retry.
+  results, code and attachments follow when they exist; the compliance controls card comes last. No tab of this page carries a
+  number, and the notes are read when the Evidence tab opens. Uploaded files are loaded through the API client; a failure shows a row with Retry.
 - **A request waiting on someone is visible where you are.** While a
   false-positive or accepted-risk request is pending, `FindingApprovalBand`
   (page and drawer) shows the requested status, who asked, when and why, whatever
