@@ -57,6 +57,36 @@ export function jiraChangesText(c: ChangesFromJira, t: T, locale?: string): stri
   }
 }
 
+/** The question before ticket moves may change findings. */
+export function TurnOnChangesDialog({
+  open,
+  onOpenChange,
+  onConfirm,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onConfirm: () => Promise<void>
+}) {
+  const { t } = useTranslation()
+  return (
+    <ConfirmDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={t('ticketingIntegration.changes.onTitle')}
+      desc={t('ticketingIntegration.changes.onDesc')}
+      consequences={[
+        t('ticketingIntegration.changes.onKeepsOpen'),
+        t('ticketingIntegration.changes.onNoOldChanges'),
+      ]}
+      confirmText={t('ticketingIntegration.changes.onButton')}
+      handleConfirm={async () => {
+        onOpenChange(false)
+        await onConfirm()
+      }}
+    />
+  )
+}
+
 function JiraChangesRow({ integration }: { integration: Integration }) {
   const { t, locale } = useTranslation()
   const { data, error, isLoading } = useTicketSync(integration.id)
@@ -97,21 +127,7 @@ function JiraChangesRow({ integration }: { integration: Integration }) {
         disabled={saving}
         onCheckedChange={(on) => (on ? setAskOn(true) : void save(false))}
       />
-      <ConfirmDialog
-        open={askOn}
-        onOpenChange={setAskOn}
-        title={t('ticketingIntegration.changes.onTitle')}
-        desc={t('ticketingIntegration.changes.onDesc')}
-        consequences={[
-          t('ticketingIntegration.changes.onKeepsOpen'),
-          t('ticketingIntegration.changes.onNoOldChanges'),
-        ]}
-        confirmText={t('ticketingIntegration.changes.onButton')}
-        handleConfirm={async () => {
-          setAskOn(false)
-          await save(true)
-        }}
-      />
+      <TurnOnChangesDialog open={askOn} onOpenChange={setAskOn} onConfirm={() => save(true)} />
     </>
   )
 }

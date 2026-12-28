@@ -34,6 +34,7 @@ func TestEASMAddressDecisions_DB(t *testing.T) {
 		review := easmapp.NewReviewService(attr, nil)
 		decisions := easmapp.NewAddressDecisions(cards, scopeSvc, review, nil, declined, nil)
 		decisions.SetLookupQueue(attr)
+		decisions.SetFullAccess(allAssets{})
 		hs.EASM = handler.NewEASMHandler(easmapp.NewService(postgres.NewEASMSummaryRepository(db), nil), log).
 			SetReview(review, auditapp.NewAuditService(postgres.NewAuditRepository(db), log)).
 			SetSuggestions(cards).
@@ -158,3 +159,8 @@ func TestEASMAddressDecisions_DB(t *testing.T) {
 		t.Fatalf("undo left %d rows", n)
 	}
 }
+
+// allAssets is a caller with access to all assets.
+type allAssets struct{}
+
+func (allAssets) SeesAllAssets(context.Context, string) (bool, error) { return true, nil }

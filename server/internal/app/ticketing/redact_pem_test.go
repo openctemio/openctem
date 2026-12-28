@@ -24,7 +24,7 @@ func TestBuildIssueBody_PrivateKeyBodyNeverLeaks(t *testing.T) {
 	f := newTestFinding(t, vulnerability.FindingSourceSAST)
 	f.SetDescription("Hard-coded key in deploy/key.pem:\n" + key)
 	f.SetRemediation(&vulnerability.FindingRemediation{SuccessCriteria: "rotate this key:\n" + key})
-	body := buildIssueBody(f)
+	body := buildIssueBody(f, DataFlowSection{})
 
 	for _, line := range strings.Split(key, "\n") {
 		line = strings.TrimSpace(line)

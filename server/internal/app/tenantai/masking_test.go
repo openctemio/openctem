@@ -25,7 +25,7 @@ func (f *fakeMaskingRepo) GetMasking(_ context.Context, id shared.ID) (tenant.AI
 }
 
 func (f *fakeMaskingRepo) SaveMasking(_ context.Context, id shared.ID, p tenant.AIMaskingPolicy) error {
-	p.Connections = f.byTenant[id].Connections // as the repository does
+	p.Connections, p.Evidence = f.byTenant[id].Connections, f.byTenant[id].Evidence // as the repository does
 	f.byTenant[id] = p
 	return nil
 }
@@ -155,5 +155,25 @@ func TestMasking_PreviewRefusedByEgressPolicy(t *testing.T) {
 	_, err = s.PreviewMasking(context.Background(), PreviewInput{TenantID: tA.String(), FindingID: f.ID().String(), IsAdmin: true}, auditapp.AuditContext{})
 	if !errors.Is(err, aipolicy.ErrRestricted) {
 		t.Fatalf("a pentest finding without an allowed campaign was previewed: %v", err)
+	}
+}
+
+// docs/specs/ai-masking-per-connection.md, R13: the assistant sends no secret, also
+// when the organization's own model may have them.
+func TestRunMasker_NoSecretWhateverIsAllowed(t *testing.T) {
+	s, repo, org, _, _, _ := maskingFixture(t)
+	conn := tenant.AIConnection{ID: tenant.AIConnectionOwn, Provider: tenant.LLMProviderOpenAICompatible, BaseURL: "https://ai.example.com/v1", Model: "m"}
+	p := tenant.AIMaskingPolicy{Connections: map[tenant.AIConnectionID]tenant.AIRealDataGrant{
+		conn.ID: {Provider: conn.Provider, BaseURL: conn.BaseURL, Model: conn.Model, Secrets: true}}}
+	if !p.MaskerPolicyFor(conn).RealSecrets {
+		t.Fatal("the model may not have secrets in this test")
+	}
+	repo.byTenant[org] = p
+	m, err := s.RunMasker(t.Context(), org)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out := m.MaskText("password=Sup3rSecret! works"); strings.Contains(out, "Sup3rSecret!") {
+		t.Errorf("sent %q", out)
 	}
 }

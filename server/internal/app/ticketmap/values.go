@@ -93,7 +93,7 @@ func FindingValues(f *vulnerability.Finding, asset *AssetInfo, assignee *UserInf
 	if asset != nil {
 		assetName = asset.Name
 	}
-	v["finding.display_title"] = ticketmapdom.Text(vulnerability.DisplayTitle(findingTitle(f), ticketing.OutboundTarget(f, assetName)))
+	v["finding.display_title"] = ticketmapdom.Text(ticketing.DisplayTitleOf(findingTitle(f), ticketing.OutboundTarget(f, assetName)))
 	if asset != nil {
 		v["finding.asset_name"] = ticketmapdom.Text(ticketing.OutboundAssetName(f, asset.Name))
 		v["finding.asset_type"] = ticketmapdom.Text(asset.Type)

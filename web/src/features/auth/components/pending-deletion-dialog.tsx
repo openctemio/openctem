@@ -1,8 +1,6 @@
 'use client'
 
-import { useState } from 'react'
 import { Loader2 } from 'lucide-react'
-import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -14,7 +12,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { useTranslation } from '@/context/i18n-provider'
-import { cancelOrganizationDeletionAction, type LoginTenant } from '../actions/local-auth-actions'
+import type { LoginTenant } from '../actions/local-auth-actions'
+import { useCancelDeletion } from '../hooks/use-cancel-deletion'
 import { formatDateTime } from '@/lib/app-locale'
 
 /**
@@ -33,25 +32,7 @@ export function PendingDeletionDialog({
   onContinue: () => void
 }) {
   const { t } = useTranslation()
-  const [busy, setBusy] = useState<string | null>(null)
-
-  const cancel = async (org: LoginTenant) => {
-    setBusy(org.id)
-    const res = await cancelOrganizationDeletionAction(org.id)
-    setBusy(null)
-    if (!res.success) {
-      toast.error(
-        res.error || t('auth.pendingDeletion.cancelFailed', 'Could not cancel the deletion')
-      )
-      return
-    }
-    toast.success(
-      t('auth.pendingDeletion.cancelled', 'The deletion of {name} is cancelled.', {
-        name: org.name,
-      })
-    )
-    onCancelled(org)
-  }
+  const { busyId: busy, cancel } = useCancelDeletion()
 
   return (
     <Dialog open onOpenChange={(open) => !open && onContinue()}>
@@ -85,7 +66,7 @@ export function PendingDeletionDialog({
                   size="sm"
                   variant="outline"
                   disabled={busy !== null}
-                  onClick={() => void cancel(org)}
+                  onClick={() => void cancel(org).then((res) => res.success && onCancelled(org))}
                 >
                   {busy === org.id && <Loader2 className="size-4 animate-spin" />}
                   {t('auth.pendingDeletion.cancel', 'Cancel deletion')}

@@ -27,6 +27,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/outbox"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
+	"github.com/openctemio/openctem/server/pkg/weblink"
 )
 
 const (
@@ -243,7 +244,7 @@ func (a *EASMAlerter) enqueueImmediate(ctx context.Context, tx *sql.Tx, tenantID
 		Title:         truncateRunes(title, 500),
 		Body:          body,
 		Severity:      outbox.Severity(r.severity),
-		URL:           "/exposures/" + r.id,
+		URL:           weblink.Exposure(r.id),
 		Metadata:      alertMetadata(r, reason, false),
 	})
 	if err := a.outbox.CreateInTx(ctx, tx, entry); err != nil {

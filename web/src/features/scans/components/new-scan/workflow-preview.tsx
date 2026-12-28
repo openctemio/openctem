@@ -290,10 +290,13 @@ export function WorkflowPreviewBody({ preview: raw }: { preview: WorkflowPreview
         </p>
       )}
       {targets && (targets.excluded_detail?.length ?? 0) > 0 && (
-        <ExcludedTargetsList
-          items={targets.excluded_detail ?? []}
-          total={targets.excluded_targets ?? 0}
-        />
+        <>
+          <ExcludedTargetsList
+            items={targets.excluded_detail ?? []}
+            total={targets.excluded_targets ?? 0}
+          />
+          <ExcludedTargetsList items={targets.excluded_detail ?? []} webOnly />
+        </>
       )}
       <NamesHidden count={targets?.names_hidden} text={targets?.text_hidden} />
     </div>

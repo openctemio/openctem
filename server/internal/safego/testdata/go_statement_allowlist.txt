@@ -26,7 +26,6 @@ internal/app/feedsync/runner.go:Runner.Shutdown 1 long-lived or worker goroutine
 internal/app/feedsync/runner.go:Runner.Trigger 1 long-lived or worker goroutine; a later change wraps its ticks in safego.Run and drains it at shutdown
 internal/app/finding/lifecycle_scheduler.go:FindingLifecycleScheduler.Start 1 long-lived or worker goroutine; a later change wraps its ticks in safego.Run and drains it at shutdown
 internal/app/ingest/name_probe.go:probeNames 1 work whose result the caller waits for; a later change recovers the panic and returns it as an error
-internal/app/ingest/quarantine_release.go:Service.ReleaseHeldForSensor 1 one-shot release after a sensor update; a later change uses safego.Go with the sensor completion limit
 internal/app/orgtrust/service.go:Service.inBackground 1 long-lived or worker goroutine; a later change wraps its ticks in safego.Run and drains it at shutdown
 internal/app/platformalert/service.go:Service.NotifyAdmins 1 one-shot alert delivery off the caller; a later change uses safego.Go
 internal/app/privatedestinations/service.go:Service.Start 1 long-lived or worker goroutine; a later change wraps its ticks in safego.Run and drains it at shutdown

@@ -255,7 +255,9 @@ domain until verified another way. A provider linked to a password account
 never changes its address, and a social sign-in through an identity an
 organization's sign-on manages (source `sso`) is refused outright (below), so
 it cannot change it: the organization moves the address only to a domain it
-proved.
+proved. A provider's new address also never takes an account off a domain an
+organization proved: the account keeps its address, unless the new one is on
+another domain of that organization.
 
 ## Social sign-in through an organization's identity
 

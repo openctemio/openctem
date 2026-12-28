@@ -77,6 +77,8 @@ type Handlers struct {
 	// MCPConnections is the connected applications (RFC-062 §12), tenant
 	// and platform console; nil without the authorization server.
 	MCPConnections *handler.MCPConnectionsHandler
+	// MCPSkills is the download of the skills for AI applications.
+	MCPSkills *handler.MCPSkillsHandler
 	// MCPClients is client registration (RFC-062 §5).
 	MCPClients *handler.MCPClientsHandler
 	// APIKeyAuth authenticates `oct_` API keys on the tenant REST routes (the
@@ -85,6 +87,7 @@ type Handlers struct {
 	APIKeyAuth      *middleware.APIKeyAuthMiddleware
 	FindingActivity *handler.FindingActivityHandler // nil if not initialized (no database)
 	// Note: Real-time updates moved to WebSocket (see WebSocket field below)
+	AICheck       *handler.AICheckHandler       // AI checks of many findings
 	AITriage      *handler.AITriageHandler      // Always initialized - handles nil service gracefully
 	AIAnalysis    *handler.AIAnalysisHandler    // AI agents and runs; nil = not wired
 	AIKnowledge   *handler.AIKnowledgeHandler   // knowledge for AI agents; nil = not wired
@@ -355,6 +358,8 @@ type Handlers struct {
 	// self-service defaults, an organization's limits and denies, the
 	// organization's own usage).
 	Limits *handler.LimitsHandler
+	// AdminAIBudget: the monthly AI tokens of an organization (console).
+	AdminAIBudget *handler.AdminAIBudgetHandler
 	// SecurityOverview: the organization's posture checks and score.
 	SecurityOverview *handler.SecurityOverviewHandler
 	// IdleWorkspace: an organization's idle lifecycle in the console.
@@ -842,6 +847,7 @@ func Register(
 	registerFindingEvidenceItemRoutes(router, h.FindingEvidenceItems, authMiddleware, userSync, log)
 	registerEvidenceSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
 	registerCredentialSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
+	registerTwoFactorImpactRoute(router, h.Tenant, authMiddleware, userSync)
 	registerCycleSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
 	registerOwnerConfirmationSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
 	registerWorkEmailSettingsRoutes(router, h.WorkEmailSettings, authMiddleware, userSync)
@@ -892,6 +898,8 @@ func Register(
 	// AI Triage routes (tenant from JWT token)
 	// Always registered - handler handles nil service gracefully (returns 503)
 	registerAITriageRoutes(router, h.AITriage, authMiddleware, userSync,
+		h.ModuleGate.RequireModule(moduledom.ModuleAITriage))
+	registerAICheckRoutes(router, h.AICheck, authMiddleware, userSync,
 		h.ModuleGate.RequireModule(moduledom.ModuleAITriage))
 	registerAIAnalysisRoutes(router, h.AIAnalysis, authMiddleware, userSync,
 		h.ModuleGate.RequireModule(moduledom.ModuleAITriage), aiTriageRateLimiter)
@@ -967,6 +975,9 @@ func Register(
 	// Connected AI applications (RFC-062 §12).
 	if h.MCPConnections != nil {
 		registerMCPConnectionRoutes(router, h.MCPConnections, authMiddleware, userSync)
+	}
+	if h.MCPSkills != nil {
+		registerMCPSkillRoutes(router, h.MCPSkills, authMiddleware, userSync)
 	}
 	// AI application registration (RFC-062 §5).
 	if h.MCPClients != nil {
@@ -1235,13 +1246,13 @@ func Register(
 		registerContentPackRoutes(router, h.ContentPack, authMiddleware, userSync, h.ModuleGate.RequireModule(moduledom.ModuleScannerTemplates))
 	}
 	if h.ContentCatalog != nil {
-		registerContentCatalogRoutes(router, h.ContentCatalog, authMiddleware, userSync)
+		registerContentCatalogRoutes(router, h.ContentCatalog, authMiddleware, userSync, h.ModuleGate.RequireModule(moduledom.ModuleScannerTemplates))
 	}
 	if h.Wordlist != nil {
-		registerWordlistRoutes(router, h.Wordlist, authMiddleware, userSync)
+		registerWordlistRoutes(router, h.Wordlist, authMiddleware, userSync, h.ModuleGate.RequireModule(moduledom.ModuleScannerTemplates))
 	}
 	if h.ContentRule != nil {
-		registerContentRuleRoutes(router, h.ContentRule, authMiddleware, userSync)
+		registerContentRuleRoutes(router, h.ContentRule, authMiddleware, userSync, h.ModuleGate.RequireModule(moduledom.ModuleScannerTemplates))
 	}
 	if h.PlatformContentPack != nil {
 		registerPlatformContentPackRoutes(router, h.PlatformContentPack, authMiddleware, userSync, h.ModuleGate.RequireModule(moduledom.ModuleScannerTemplates))

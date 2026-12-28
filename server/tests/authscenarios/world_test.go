@@ -95,7 +95,7 @@ type org struct {
 	ownerEml string
 }
 
-var tokenRe = regexp.MustCompile(`set-password#token=(\S+)`)
+var tokenRe = regexp.MustCompile(`set-password#token=([^&\s]+)`)
 
 // newOrg creates an organization and its owner with bootstrap-admin, sets
 // the owner's password and signs the owner in. A new organization requires

@@ -65,7 +65,8 @@ func (s *Service) defaultBranchUnconfirmed(ctx context.Context, run *cirun.Run) 
 // withholdInventory takes the packages, and what else the report says about
 // the repository itself (technologies, services, properties: software too),
 // out of a scoped report whose run may not write the inventory. The findings
-// stay as they are, with the package each names. It returns the package URLs
+// stay as they are, with the package each names (only the reference into the
+// list goes with the list). It returns the package URLs
 // for the upload's result, how many packages there were, and why.
 //
 // While the default branch is unconfirmed, a run of a branch leaves its
@@ -88,6 +89,7 @@ func withholdInventory(report *ctis.Report, run *cirun.Run, unconfirmed bool) (k
 	}
 	nodes, valid := ingest.DependencyNodes(report.Dependencies)
 	report.Dependencies = nil
+	ingest.DropDanglingRefs(report)
 	kept.Note = why
 	seen := map[string]bool{}
 	for i := range nodes {

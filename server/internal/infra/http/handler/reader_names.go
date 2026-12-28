@@ -7,6 +7,7 @@ package handler
 // answers for a whole page.
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -19,8 +20,11 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/assetselection"
+	commanddom "github.com/openctemio/openctem/server/pkg/domain/command"
+	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/scan"
 	"github.com/openctemio/openctem/server/pkg/domain/scangov"
+	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -311,12 +315,79 @@ func dropTaskText(tasks []RunTaskResponse) {
 
 // forRuns limits a page of runs: a list keeps the numbers and names nothing.
 func (n *ReaderNames) forRuns(ctx context.Context, tenant string, runs ...*RunResponse) error {
+	for _, run := range runs {
+		run.hideOtherNames(ctx)
+	}
 	r, err := n.limited(ctx, tenant)
 	if err != nil || r == nil {
 		return err
 	}
 	for _, run := range runs {
 		run.nameNothing()
+	}
+	return nil
+}
+
+// readsExclusions reports whether the reader may see the exclusions.
+func readsExclusions(ctx context.Context) bool {
+	return middleware.HasPermission(ctx, permission.ScopeRead.String())
+}
+
+// hideOtherNames leaves the general reason of the targets that an exclusion of
+// another name of the asset, or of another site of the host, left out, for a
+// reader who may not see exclusions.
+// Targets the reader may not see are taken out as a whole (filterNames).
+func (r *RunResponse) hideOtherNames(ctx context.Context) {
+	if r == nil || r.Dispatch == nil || readsExclusions(ctx) {
+		return
+	}
+	for i := range r.Dispatch.Excluded {
+		rules := r.Dispatch.Excluded[i].Rules
+		for j := range rules {
+			if rules[j].OtherName != "" || rules[j].OtherSite {
+				rules[j] = RunExclusionRule{Kind: rules[j].Kind, OtherName: rules[j].OtherName, OtherSite: rules[j].OtherSite}
+			}
+		}
+	}
+}
+
+// hideOtherNames is the same for a preview. A target there can be one the
+// reader typed: the names are only for a reader who may see the asset.
+func (n *ReaderNames) hideOtherNames(ctx context.Context, tenant string, items []scanapp.ExcludedTarget) error {
+	byOther := scopedom.RuleRef.HidesNames
+	var targets []string
+	for _, e := range items {
+		if slices.ContainsFunc(e.Rules, byOther) {
+			targets = append(targets, e.Target)
+		}
+	}
+	if len(targets) == 0 {
+		return nil
+	}
+	sees := func(string) bool { return false }
+	if readsExclusions(ctx) {
+		r, err := n.limited(ctx, tenant)
+		if err != nil {
+			return err
+		}
+		if r == nil {
+			return nil
+		}
+		if sees, err = r.visible(ctx, targets); err != nil {
+			return err
+		}
+	}
+	for i := range items {
+		if sees(items[i].Target) {
+			continue
+		}
+		rules := slices.Clone(items[i].Rules)
+		for j := range rules {
+			if byOther(rules[j]) {
+				rules[j] = rules[j].WithoutNames()
+			}
+		}
+		items[i].Rules = rules
 	}
 	return nil
 }
@@ -330,6 +401,7 @@ func (r *RunResponse) nameNothing() {
 
 // forRun limits one run's page.
 func (n *ReaderNames) forRun(ctx context.Context, tenant string, run *RunResponse) error {
+	run.hideOtherNames(ctx)
 	r, err := n.limited(ctx, tenant)
 	if err != nil || r == nil {
 		return err
@@ -491,7 +563,13 @@ func (p previewNames) walkNames(keep func(string) bool) {
 // names only what the reader typed and what their selectors match, which the
 // preview already limits to their scope.
 func (n *ReaderNames) forPreview(ctx context.Context, tenant string, typed, groups []string, p *scanapp.ZoneRoutingPreview) error {
-	if len(groups) == 0 || p == nil {
+	if p == nil {
+		return nil
+	}
+	if err := n.hideOtherNames(ctx, tenant, p.ExcludedDetail); err != nil {
+		return err
+	}
+	if len(groups) == 0 {
 		return nil
 	}
 	r, err := n.limited(ctx, tenant)
@@ -626,6 +704,140 @@ func (n *ReaderNames) forApprovals(ctx context.Context, tenant string, status *S
 		status.NamesHidden = hidden[len(requests)]
 	}
 	return nil
+}
+
+// targetlessCommands are the kinds of command that work on no target: their
+// payload, result and error are about the sensor.
+var targetlessCommands = map[string]bool{
+	string(commanddom.CommandTypeHealthCheck):    true,
+	string(commanddom.CommandTypeRefreshContent): true,
+	string(commanddom.CommandTypeCancel):         true,
+}
+
+// commandNames are the targets a command's payload lists, the same ones
+// RunTargets reads for a run's tasks.
+type commandNames struct {
+	fields map[string]json.RawMessage
+	names  []string
+	// unknown: the payload has targets that cannot be read.
+	unknown bool
+}
+
+func namesOfCommand(payload json.RawMessage) *commandNames {
+	c := &commandNames{}
+	if len(payload) == 0 || bytes.Equal(payload, jsonNullLiteral) {
+		return c
+	}
+	if json.Unmarshal(payload, &c.fields) != nil {
+		c.unknown = true
+		return c
+	}
+	var one string
+	if raw, ok := c.fields["targets"]; ok && json.Unmarshal(raw, &c.names) != nil {
+		c.names, c.unknown = nil, true
+	}
+	if raw, ok := c.fields["target"]; ok {
+		if json.Unmarshal(raw, &one) != nil {
+			c.unknown = true
+		} else if one != "" {
+			c.names = append(c.names, one)
+		}
+	}
+	if len(c.names) > maxTextTargets {
+		c.names, c.unknown = nil, true
+	}
+	return c
+}
+
+func (c *commandNames) walkNames(keep func(string) bool) { c.names = keepIf(c.names, asIs, keep) }
+
+// open reports whether the command may be shown whole, once hidden of its
+// targets were left out: every target is in the reader's scope, or the command
+// works on none.
+func (c *commandNames) open(kind string, hidden int) bool {
+	return !c.unknown && hidden == 0 && (len(c.names) > 0 || targetlessCommands[kind])
+}
+
+// shownPayload is the payload for a reader with a limited scope: whole when
+// the command is open, else the tool and the targets in sight. The run's
+// context can name targets of other tasks; the run's page shows it.
+func (c *commandNames) shownPayload(open bool) (json.RawMessage, error) {
+	out := map[string]any{}
+	if open {
+		for k, v := range c.fields {
+			if k != "context" {
+				out[k] = v
+			}
+		}
+	} else {
+		for _, k := range []string{"scanner", mcpAuditTool, "capability"} {
+			var s string
+			if json.Unmarshal(c.fields[k], &s) == nil && s != "" {
+				out[k] = s
+			}
+		}
+		if len(c.names) > 0 {
+			out["targets"] = c.names
+		}
+	}
+	if len(out) == 0 {
+		return nil, nil
+	}
+	return json.Marshal(out)
+}
+
+// forCommands limits a page of commands, with one query. byFinding[i] says
+// that command i is about a finding: the finding's own rule decided it.
+func (n *ReaderNames) forCommands(ctx context.Context, tenant string, cmds []CommandResponse, byFinding []bool) error {
+	r, err := n.limited(ctx, tenant)
+	if err != nil || r == nil {
+		return err
+	}
+	var (
+		names  []*commandNames
+		slots  []nameSlots
+		limits []*CommandResponse
+	)
+	for i := range cmds {
+		if !byFinding[i] {
+			c := namesOfCommand(cmds[i].Payload)
+			names, slots, limits = append(names, c), append(slots, c), append(limits, &cmds[i])
+		}
+	}
+	hidden, err := r.filterNames(ctx, slots...)
+	if err != nil {
+		return err
+	}
+	for i, cmd := range limits {
+		open := names[i].open(cmd.Type, hidden[i])
+		if cmd.Payload, err = names[i].shownPayload(open); err != nil {
+			return fmt.Errorf("limit a command's payload: %w", err)
+		}
+		if !open {
+			cmd.NamesHidden, cmd.TextHidden = hidden[i], true
+			cmd.Result, cmd.ErrorMessage = nil, ""
+		}
+	}
+	return nil
+}
+
+// commandOpen reports whether the log of a command that is about no finding
+// may be shown. get reads the command; only a limited reader needs it.
+func (n *ReaderNames) commandOpen(ctx context.Context, tenant string, get func() (*commanddom.Command, error)) (bool, error) {
+	r, err := n.limited(ctx, tenant)
+	if err != nil || r == nil {
+		return err == nil, err
+	}
+	cmd, err := get()
+	if err != nil {
+		return false, err
+	}
+	c := namesOfCommand(cmd.Payload)
+	hidden, err := r.filterNames(ctx, c)
+	if err != nil {
+		return false, err
+	}
+	return c.open(string(cmd.Type), hidden[0]), nil
 }
 
 // guardedScan is a stored scan a reader with a limited scope changes or

@@ -46,7 +46,7 @@ MODULES = [
     ("Web endpoints and web evidence", "web-surface", "webendpoint webevidence webverify",
      r"^(web_endpoint.*|web_path_discovery_runs|asset_web_evidence.*|api_spec.*)$"),
     ("Findings: core, sources, locations, evidence, sightings", "findings", "finding ingest",
-     r"^(findings|finding_(?!comments|activities|status_approvals|suppressions|severity|decision|closure|bulk|retest|approval|group_assign|issue_links|verification).*|definition_.*|taxonomy_entries)$"),
+     r"^(findings|finding_(?!comments|activities|status_approvals|suppressions|severity|decision|closure|bulk|retest|approval|group_assign|issue_links|verification).*|definition_.*)$"),
     ("Finding lifecycle: status, approvals, FP/risk acceptance, suppressions, sign-offs, comments", "closure-review closure-settings exceptions", "findinglifecycle closuremode adminapproval",
      r"^(finding_(comments|activities|status_approvals|suppressions|severity_requests|decision_.*|closure_proposals|bulk_dismissals|approval_digest_sent|group_assignments|verification_checklists)|suppression_.*|approval_.*|comment_reactions|lifecycle_.*|work_item_subscriptions|attachments)$"),
     ("Retests and validation", "validation", "retest retestcheck validation",

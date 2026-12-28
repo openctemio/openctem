@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"net/url"
 	"strings"
 	"time"
 
@@ -19,6 +18,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/platformauthz"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/passwordlink"
 )
 
 // A search needs at least this many characters (an id or part of an email or
@@ -93,21 +93,26 @@ func NewAdminPlatformUserHandler(dir PlatformUserDirectoryReader, actions *platf
 
 // AdminPlatformUserResponse is one account in the console.
 type AdminPlatformUserResponse struct {
-	ID              string     `json:"id"`
-	Email           string     `json:"email"`
-	Name            string     `json:"name"`
-	Status          string     `json:"status"`
-	AuthProvider    string     `json:"auth_provider"`
-	EmailVerified   bool       `json:"email_verified"`
-	Locked          bool       `json:"locked"`
-	LockedUntil     *time.Time `json:"locked_until,omitempty"`
-	FailedLogins    int        `json:"failed_logins"`
-	LastLoginAt     *time.Time `json:"last_login_at,omitempty"`
-	CreatedAt       time.Time  `json:"created_at"`
-	Memberships     int        `json:"memberships"`
-	MFAEnabled      bool       `json:"mfa_enabled"`
-	IsPlatformAdmin bool       `json:"is_platform_admin"`
-	Erased          bool       `json:"erased"`
+	ID            string     `json:"id"`
+	Email         string     `json:"email"`
+	Name          string     `json:"name"`
+	Status        string     `json:"status"`
+	AuthProvider  string     `json:"auth_provider"`
+	EmailVerified bool       `json:"email_verified"`
+	Locked        bool       `json:"locked"`
+	LockedUntil   *time.Time `json:"locked_until,omitempty"`
+	// FailedLogins are the failures that still count towards a lock.
+	FailedLogins int `json:"failed_logins"`
+	// The last counted failure; a try during a lock is not counted. The
+	// reason is wrong_password or wrong_code, absent when neither fits.
+	LastFailedLoginAt     *time.Time `json:"last_failed_login_at,omitempty"`
+	LastFailedLoginReason string     `json:"last_failed_login_reason,omitempty"`
+	LastLoginAt           *time.Time `json:"last_login_at,omitempty"`
+	CreatedAt             time.Time  `json:"created_at"`
+	Memberships           int        `json:"memberships"`
+	MFAEnabled            bool       `json:"mfa_enabled"`
+	IsPlatformAdmin       bool       `json:"is_platform_admin"`
+	Erased                bool       `json:"erased"`
 	// Blocked platform-wide by an administrator: no sign-in, no API key, no
 	// MCP token in any organization.
 	Blocked       bool       `json:"blocked"`
@@ -208,7 +213,8 @@ func toPlatformUserResponse(s postgres.PlatformUserSummary, now time.Time) Admin
 	return AdminPlatformUserResponse{
 		ID: s.ID, Email: s.Email, Name: s.Name, Status: s.Status, AuthProvider: s.AuthProvider,
 		EmailVerified: s.EmailVerified, Locked: s.LockedUntil != nil && s.LockedUntil.After(now),
-		LockedUntil: s.LockedUntil, FailedLogins: s.FailedLogins, LastLoginAt: s.LastLoginAt,
+		LockedUntil: s.LockedUntil, FailedLogins: s.FailedLogins,
+		LastFailedLoginAt: s.LastFailedLoginAt, LastFailedLoginReason: s.LastFailedLoginReason, LastLoginAt: s.LastLoginAt,
 		CreatedAt: s.CreatedAt, Memberships: s.Memberships, MFAEnabled: s.MFAEnabled,
 		IsPlatformAdmin: s.IsPlatformAdmin, Erased: s.Erased,
 		Blocked: s.Status == "suspended", BlockedAt: s.BlockedAt, BlockedReason: s.BlockedReason,
@@ -494,14 +500,14 @@ func (h *AdminPlatformUserHandler) IssueResetLink(w http.ResponseWriter, r *http
 		apierror.ServiceUnavailable("Reset links are not available").WriteJSON(w)
 		return
 	}
-	token, expires, err := h.actions.IssueResetLink(r.Context(), id)
+	token, email, expires, err := h.actions.IssueResetLink(r.Context(), id)
 	if err != nil {
 		h.writeActionError(w, err, "reset_link")
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, AdminPlatformUserResetLinkResponse{
-		Link:      h.linkBase + "/reset-password#token=" + url.QueryEscape(token),
+		Link:      passwordlink.Reset(h.linkBase, token, email),
 		ExpiresAt: expires,
 	})
 }

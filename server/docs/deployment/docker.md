@@ -18,8 +18,8 @@ deploy OpenCTEM with Docker Compose or the all-in-one image, follow
 | `server/docker-compose.yml` | Base services: PostgreSQL 17 and Redis 7 (ports published for development). Supported PostgreSQL: 16, 17 and 18; 17 is recommended. |
 | `server/docker-compose.dev.yml` | The API in the `development` target, source bind-mounted |
 | `server/deploy/docker-compose.yml` | The supported Compose deployment: gateway (one HTTPS port), web, API, PostgreSQL and Redis with TLS, and the one-shot `datastore-tls`, `db-roles` and `migrate` services |
-| `server/deploy/backup.sh` | Backup (`backup`), restore check (`verify`) and restore (`restore <dir> --yes`) of that stack; encrypts with age when `BACKUP_AGE_RECIPIENT` is set (decrypt with `BACKUP_AGE_IDENTITY`) |
-| `server/deploy/openctem` | Operator commands: `relay-command`, and `recovery-kit create`, `verify <kit>` (restore drill), `extract <kit> <dir>` ([recovery kit](recovery-kit.md)) |
+| `server/deploy/backup.sh` | Backup (`backup`), restore check (`verify`) and restore (`restore <dir> --yes`) of that stack; unencrypted unless turned on ([encrypting backups](backup-and-restore.md#encrypting-these-backups)) |
+| `server/deploy/openctem` | Operator commands: `relay-command`, and `recovery-kit create`, `verify <kit>` (restore drill), `extract <kit> <dir>` ([recovery kit](recovery-kit.md)); `backup-encryption on`, `off`, `status` |
 | `server/deploy/docker-compose.backup.yml` | Optional overlay: WAL archiving and scheduled full/differential backups to S3-compatible storage, an SFTP host or a local path ([guide](backup-and-restore.md)) |
 | `server/deploy/gateway/` | Gateway Caddyfile, TLS modes, entrypoint and `smoke-test.sh`. `planes.caddy` is generated from the API's plane table: do not edit it by hand |
 | `deploy/allinone/` | The all-in-one image (`ghcr.io/openctemio/openctem`): API, web, platform console and gateway in one container |
@@ -274,7 +274,21 @@ no console route and refuses to proxy the console API, and the console has no
 tenant route.
 
 From a VPS, use your VPN or an SSH tunnel: `ssh -L 8443:127.0.0.1:8443
-you@server`, then open `https://localhost:8443/`. A platform identity
+you@server`, then open `https://localhost:8443/` (use the console's port on
+both sides). In port mode the console answers two names on its port: its own
+and `localhost`. Any other host name, an IP address included, gets no TLS
+session or 421. `localhost` has a certificate of the built-in CA in every TLS
+mode, so a browser that does not trust that CA warns once. Security keys and an
+identity provider's sign-in belong to the console's own address
+(`OPENCTEM_ADMIN_PUBLIC_URL`): on `localhost` sign in with an authenticator
+code. Use the tunnel for the first set-up, in a private browser window, and the
+console's own name (a VPN address or DNS name) for daily work: a browser sends
+the cookies of `localhost` to every other service you open there. In TLS mode
+`http`, the console answers `OPENCTEM_HOSTNAME`, the name in
+`OPENCTEM_ADMIN_PUBLIC_URL` and `localhost`; your proxy passes the name on in
+`Host`, or in `X-Forwarded-Host` when it is listed in
+`OPENCTEM_TRUSTED_PROXIES`. With neither name set it answers every name and the
+gateway logs a warning. There, use the proxy, not a tunnel. A platform identity
 provider's redirect URI is `<console origin>/login/callback`.
 
 The all-in-one image runs the console too: publish it on loopback with
@@ -380,7 +394,8 @@ it verifies:
 2. Under "Test a destination", enter the service's host name
    (`gitlab.example.com`, no `https://` or path). The page lists each address
    the name resolves to and whether the platform may reach it; a blocked
-   private address comes with the range that would open it.
+   private address comes with the one address (`/32`, or `/128` for IPv6) that
+   would open it.
 3. Add the narrowest range that holds the service (its `/32`, or its `/24`),
    with a note such as "GitLab", and save with a reason. The change applies
    without a restart, on every API server within 15 seconds, and is recorded in

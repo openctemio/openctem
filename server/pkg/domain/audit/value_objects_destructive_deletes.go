@@ -23,7 +23,16 @@ const (
 	ResourceTypeAssetRelationship ResourceType = "asset_relationship"
 )
 
+// Asset groups decide what a scan of the group covers and, through scope
+// rules, what a team sees: creating and changing one is recorded too.
+const (
+	ActionAssetGroupCreated Action = "asset_group.created"
+	ActionAssetGroupUpdated Action = "asset_group.updated"
+)
+
 var _ = registerActions("asset_group", map[Action]Severity{
+	ActionAssetGroupCreated: SeverityLow,
+	ActionAssetGroupUpdated: SeverityMedium,
 	ActionAssetGroupDeleted: SeverityMedium,
 })
 

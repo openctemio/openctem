@@ -143,7 +143,6 @@ func TestApproveAndMerge_MovesEveryReference(t *testing.T) {
 	// dropped instead of moved.
 	seeds := []string{
 		`INSERT INTO findings (tenant_id, asset_id, source, tool_name, message, severity, fingerprint) VALUES ($1,$2,'sast','t','m','low',md5(random()::text))`,
-		`INSERT INTO exposures (tenant_id, asset_id, title, category, severity) VALUES ($1,$2,'e','c','low')`,
 		`INSERT INTO suppression_rules (tenant_id, name, requested_by, asset_id) VALUES ($1,'s',$4,$2)`,
 		`INSERT INTO sla_policies (tenant_id, name, asset_id) VALUES ($1,md5(random()::text),$2)`,
 		`INSERT INTO exposure_events (tenant_id, event_type, title, fingerprint, source, asset_id) VALUES ($1,'port_open','t',md5(random()::text),'s',$2)`,
@@ -247,7 +246,6 @@ func TestApproveAndMerge_MovesEveryReference(t *testing.T) {
 	// And it all landed on the kept asset.
 	want := map[string]int{
 		`SELECT count(*) FROM findings WHERE asset_id = $1`:                                                                        1,
-		`SELECT count(*) FROM exposures WHERE asset_id = $1`:                                                                       1,
 		`SELECT count(*) FROM suppression_rules WHERE asset_id = $1`:                                                               1,
 		`SELECT count(*) FROM sla_policies WHERE asset_id = $1`:                                                                    1,
 		`SELECT count(*) FROM exposure_events WHERE asset_id = $1`:                                                                 1,

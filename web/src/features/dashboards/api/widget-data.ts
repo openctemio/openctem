@@ -181,6 +181,8 @@ export interface WidgetValue {
     days: number
   }
   previous_reason?: string
+  /** The change of the open count is complete from this time on; absent when it is for the whole period. */
+  change_known_since?: string
   scalar?: {
     value: number
     previous?: number

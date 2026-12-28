@@ -8,6 +8,7 @@ import { Globe, History, RefreshCw } from 'lucide-react'
 import { Main } from '@/components/layout'
 import {
   PageHeader,
+  PageLead,
   DataTable,
   EmptyState,
   ErrorState,
@@ -15,7 +16,7 @@ import {
   FilterSelect,
   PageStack,
 } from '@/features/shared'
-import { ListCount, ListTitleRow } from '@/features/shared/components/list-title-row'
+import { ListCount } from '@/features/shared/components/list-title-row'
 import { NoAccessState } from '@/features/shared/components/no-access-state'
 import { RowNameLink } from '@/features/shared/components/row-name-link'
 import { BreakText } from '@/features/shared/components/break-text'
@@ -478,25 +479,24 @@ export default function AssetChangesPage() {
         <PageHeader title={t('assets.overview.title', 'Assets')} />
         <AssetsSectionTabs />
 
-        {/* The list's title row: the kind on screen and its one count (the
-            changes of that kind in the period). The value feed counts
-            nothing, so it has no count. Refresh ends the toolbar, so no line
-            holds it alone on a phone. */}
-        <ListTitleRow
+        {/* The lead: the kind on screen and its one count (the changes of
+            that kind in the period). The value feed counts nothing, so it has
+            no count and no period. */}
+        <PageLead
           title={kindTitle}
           count={
-            isValues ? undefined : (
-              <ListCount
-                total={total}
-                loading={(isLoading && changes.length === 0) || !!error}
-                label={t(
-                  'assetTimeline.activity.count',
-                  '{count, plural, one {# change} other {# changes}}',
-                  { count: total }
-                )}
-              />
-            )
+            <ListCount
+              failed={(isValues || error) && 'said-below'}
+              total={total}
+              loading={isLoading && changes.length === 0}
+              label={t(
+                'assetTimeline.activity.count',
+                '{count, plural, one {# change} other {# changes}}',
+                { count: total }
+              )}
+            />
           }
+          state={isValues ? undefined : periodLabel.toLowerCase()}
         />
 
         {isValues ? (

@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 let show = ''
+let total = 3
 const setUrl = vi.hoisted(() => vi.fn())
 vi.mock('@/hooks/use-url-param', () => ({
   useUrlFilter: (_key: string, fallback: string) => [show || fallback, setUrl],
@@ -39,6 +40,7 @@ vi.mock('@/features/simulation/api/use-simulation-api', () => ({
         sim('b', { last_result: 'detected' }),
         sim('c', { status: 'draft' }),
       ],
+      total,
     },
     isLoading: false,
     mutate: vi.fn(),
@@ -50,6 +52,7 @@ const { default: AttackSimulationPage } = await import('../page')
 
 beforeEach(() => {
   show = ''
+  total = 3
   setUrl.mockReset()
 })
 
@@ -61,6 +64,14 @@ describe('attack simulation metric strip', () => {
     expect(screen.queryByText(/Avg detection rate/)).toBeNull()
     await userEvent.click(screen.getByRole('button', { name: /Bypassed/ }))
     expect(setUrl).toHaveBeenCalledWith('bypassed')
+  })
+
+  it('says so when not every simulation could be loaded', () => {
+    const { rerender } = render(<AttackSimulationPage />)
+    expect(screen.queryByText(/Showing the first/)).toBeNull()
+    total = 1200
+    rerender(<AttackSimulationPage key="capped" />)
+    expect(screen.getByText('Showing the first 3 of 1,200')).toBeInTheDocument()
   })
 
   it('lists only bypassed simulations when the bypassed filter is on', () => {

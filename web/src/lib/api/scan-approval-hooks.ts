@@ -72,6 +72,8 @@ export interface ScanGovernanceSettings {
   scope_entries_need_approval: boolean
   rules: ScanApprovalRule[]
   pending_expiry_days: number
+  /** After leaving Strict: scope exclusions that stay waiting until a person confirms them. */
+  scope_exclusions_waiting?: number
   presets: Record<string, ScanApprovalRule[]>
 }
 
@@ -156,6 +158,8 @@ export interface ScanApprovalRequest {
   reminded_at?: string
   emergency: boolean
   can_approve: boolean
+  /** The caller may only reject: the scan has targets they cannot see. */
+  approve_blocked?: 'targets_hidden'
   self_approval_available: boolean
   eligible_approver_count: number
   eligible_approvers?: ActorRef[]

@@ -64,6 +64,14 @@ beforeEach(() => {
 })
 
 describe('ScopeSettingsForm', () => {
+  it('is read-only with the reason for a member who sees only part of the assets', () => {
+    wrap(<ScopeSettingsForm settings={{ ...settings, change_access: 'none' }} />)
+    expect(screen.getByTestId('scope-settings-limited')).toHaveTextContent(
+      'Changing the scope settings needs access to all assets.'
+    )
+    for (const s of screen.getAllByRole('switch')) expect(s).toBeDisabled()
+  })
+
   it('shows what is in effect, read-only, and offers no way to turn scope off', async () => {
     const user = userEvent.setup()
     wrap(<ScopeSettingsForm settings={settings} />)
@@ -252,7 +260,7 @@ describe('ScopeSettingsForm', () => {
         }
       />
     )
-    expect(screen.getByText(/so nothing is added automatically for now/)).toBeInTheDocument()
+    expect(screen.getByText(/^In force now: Ask for each/)).toBeInTheDocument()
   })
 
   it('says the setting is off while Strict scan approval is in force', () => {
@@ -267,9 +275,7 @@ describe('ScopeSettingsForm', () => {
         }
       />
     )
-    expect(
-      screen.getByText(/Strict scan approval is in force, so this is Off for now/)
-    ).toBeInTheDocument()
+    expect(screen.getByText(/^In force now: Off/)).toBeInTheDocument()
   })
 
   it('turns automatic coverage off (RFC-093)', async () => {

@@ -56,3 +56,21 @@ export function ContextLockedNote() {
     </p>
   )
 }
+
+/**
+ * What Critical does to the assets of a unit or service: the classifier treats
+ * them as crown jewels (server/internal/app/finding/priority_classification.go).
+ * Shown under the control while Critical is chosen.
+ */
+export function CriticalAssetsNote({ id, criticality }: { id: string; criticality: string }) {
+  const { t } = useTranslation()
+  if (criticality !== 'critical') return null
+  return (
+    <p id={id} className="text-xs text-muted-foreground">
+      {t(
+        'businessContext.criticalNote',
+        'When findings are ranked, its assets count as crown jewels: a known exploited vulnerability on them is P0, even when it cannot be reached.'
+      )}
+    </p>
+  )
+}

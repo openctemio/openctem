@@ -154,7 +154,7 @@ func TestFindSecrets_MatchesRedactSecrets(t *testing.T) {
 	if kinds["hunter22x"] != "credential" {
 		t.Fatalf("assignment value not found: %v", kinds)
 	}
-	if kinds["sid=abc123; path=/"] != "cookie" {
+	if kinds["abc123"] != "cookie" {
 		t.Fatalf("cookie value not found: %v", kinds)
 	}
 	if kinds["abcdefghijkl"] != "authorization" {

@@ -18,6 +18,8 @@ interface StackedCellProps {
    * Let the secondary line wrap onto a second line (then end in the
    * ellipsis) instead of being cut on its first: for a reason or a time that
    * must be read whole in a narrow column. The full text belongs in a title.
+   * In a table row too, beside the primary: only for a row whose sentence must
+   * be read without its tooltip, since that row gets higher than the others.
    */
   secondaryLines?: 1 | 2
   /**
@@ -82,7 +84,8 @@ export function StackedCell({
           className={cn(
             'text-xs text-muted-foreground',
             secondaryLines === 2
-              ? 'line-clamp-2 break-words whitespace-normal'
+              ? // Over the one-line rules of a table cell (data-table.tsx).
+                'line-clamp-2! break-words whitespace-normal! [&_*]:whitespace-normal! [&>*]:inline!'
               : secondaryLines === 1
                 ? 'line-clamp-1'
                 : bottom.className

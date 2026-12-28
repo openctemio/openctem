@@ -142,6 +142,7 @@ function jobDetails(t: Translate, d: SensorActivityDetails): string[] {
   }
   const lines = parts.length ? [parts.join(', ')] : []
   if (d.error) lines.push(str(d.error))
+  else if (d.text_hidden) lines.push(t('scans.names.textHidden'))
   return lines
 }
 

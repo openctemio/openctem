@@ -20,7 +20,6 @@ const WEB = join(__dirname, '../../../..')
 
 /** Unlabelled selects that still set a width (row editors, picker columns). Only goes down. */
 const DEBT: Record<string, number> = {
-  'src/app/(dashboard)/settings/integrations/ticketing/page.tsx': 1,
   'src/features/access-control/components/group-detail-sheet/roles-tab.tsx': 1,
   'src/features/asset-groups/components/create-group/add-assets-step.tsx': 1,
   'src/features/asset-groups/components/edit-group/add-assets-dialog.tsx': 1,
@@ -30,6 +29,7 @@ const DEBT: Record<string, number> = {
   'src/features/components/components/component-detail-view.tsx': 1,
   'src/features/findings/components/lifecycle/condition-editor.tsx': 2,
   'src/features/import-mappings/components/mapping-table.tsx': 2,
+  'src/features/integrations/components/ticketing-row-actions.tsx': 1,
   'src/features/license-policy/components/license-policy-form.tsx': 1,
   'src/features/notifications/components/channel-message-settings.tsx': 2,
   'src/features/organization/components/domain-signup-policies.tsx': 1,

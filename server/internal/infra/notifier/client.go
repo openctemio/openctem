@@ -41,6 +41,9 @@ type Message struct {
 	EventVersion int
 	// OccurredAt is when the event was recorded (zero: now).
 	OccurredAt time.Time
+	// FindingID is the finding an automation's message is about. Only the
+	// generic webhook sends it.
+	FindingID string
 
 	// Card is the structured message of an event delivery (pkg/notifymsg).
 	// When set, every provider renders the card and Title/Body are its
@@ -205,14 +208,15 @@ const (
 
 // Cleaned returns a copy of m whose text (title, body, fields, footer,
 // attachments) is valid UTF-8 without control, bidi-control or zero-width
-// characters, and capped in length. Titles, bodies and fields often carry
+// characters, with secrets masked (safetext.RedactSecrets, before the cut),
+// and capped in length. The message's own link is left as it is. Titles, bodies and fields often carry
 // finding text a scan target controls; an RLO override in a title would
 // make a chat message display something other than what it says (Trojan
 // Source). Provider-specific escaping (Slack mrkdwn, Telegram markdown,
 // HTML e-mail) still applies on top. See RFC-040 §5.4.
 func (m Message) Cleaned() Message {
 	clean := func(s string, maxRunes int) string {
-		return safetext.Truncate(safetext.Clean(s), maxRunes)
+		return safetext.Truncate(safetext.RedactSecrets(safetext.Clean(s)), maxRunes)
 	}
 	m.Title = clean(m.Title, maxNotificationTitleRunes)
 	m.Body = clean(m.Body, maxNotificationBodyRunes)

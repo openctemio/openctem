@@ -35,7 +35,7 @@ func TestCatalogFillsEveryTableAndIsIdempotent(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tbl := range []string{"cve_records", "kev_catalog", "epss_scores", "epss_score_history", "vuln_id_aliases", "vuln_events", "vuln_event_state",
-		"vulnerability_affected", "software_version_vulns", "cve_feed_products", "taxonomy_entries", "definition_taxonomy", "advisory_cards",
+		"vulnerability_affected", "software_version_vulns", "cve_feed_products", "definition_taxonomy", "advisory_cards",
 		"advisory_card_products", "advisory_card_revisions", "advisory_card_stream", "advisory_card_vulns", "public_programs", "program_feed_state",
 		"program_feed_sources", "feed_checkpoints", "content_catalog_trust", "content_revocations", "version_check_state", "feed_relay_rounds",
 		"feed_relay_files", "threat_intel_sync_status"} {

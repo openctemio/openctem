@@ -214,7 +214,6 @@ export const StorageConfigSection = forwardRef<StorageConfigHandle, StorageConfi
         <SettingsFieldGrid>
           <SettingsField
             id="storage-provider"
-            className="max-w-sm"
             label={t('org.storage.provider', 'Provider')}
             hint={
               isCloud

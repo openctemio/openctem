@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
 import { Permission, usePermissions } from '@/lib/permissions'
 import { useSensorCoreAddresses } from '@/lib/api/sensor-hooks'
+import { exclusionNotice, inEffect } from '@/features/scope/lib/exclusion-outcome'
 import { createExclusions } from '@/features/assets/api/triage-api'
 import { coreInfraHits, type CoreInfraHit } from '../../lib/core-infra'
 
@@ -74,10 +75,14 @@ export function CoreInfraWarning({ targets }: { targets: readonly string[] }) {
         hits.map((h) => ({ exclusion_type: 'ip_address' as const, pattern: h.address })),
         { kind: 'do_not_scan', reason: t('scans.coreInfra.reason') }
       )
-      const done = res.results.filter((r) => r.result !== 'refused').map((r) => r.pattern)
+      // The warning goes only for what scans really leave out now.
+      const done = res.results.filter(inEffect).map((r) => r.pattern)
       setExcluded((prev) => new Set([...prev, ...done]))
       if (res.refused > 0) {
         toast.error(t('scans.coreInfra.refused', undefined, { count: res.refused }))
+      } else if (done.length < res.results.length) {
+        const notice = exclusionNotice(t, res)
+        toast[notice.tone](notice.message, { description: notice.description })
       } else {
         toast.success(t('scans.coreInfra.excluded', undefined, { count: done.length }))
       }

@@ -26,6 +26,8 @@ Solved when the test names the format that answers and the form takes it.
   not search.
 - **R6.** The search is part of the one test for the limits of each person, ends with its time, and gives each format at
   most 10 seconds.
+- **R7.** A server can speak more than one format, and be slow with its first answer. When a format ran out of time and
+  a later one answers, the earlier one is asked once more; if it answers, it is the one that is named.
 
 ## Acceptance scenarios
 
@@ -37,6 +39,8 @@ Solved when the test names the format that answers and the form takes it.
 5. **Stored key or headers** (R5). No search, for an organization and in the console.
 6. **Hosted provider** (R1). No search.
 7. **Form** (R2). Both forms select the format and keep the typed key; nothing is saved.
+8. **Slow at first** (R7). Gemini chosen, OpenAI runs out of time, Anthropic answers: OpenAI is named when it answers
+   now, Anthropic when it still does not.
 
 ## Limits
 

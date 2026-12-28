@@ -68,6 +68,8 @@ import { useAllSensors } from '@/lib/api/sensor-hooks'
 import { useTranslation } from '@/context/i18n-provider'
 import { useExamplePlaceholder } from '@/features/shared/lib/example-placeholder'
 import { CatalogSelect } from './catalog-select'
+import { CodeBlock } from '@/features/shared/components/code-block'
+import { SecretField } from '@/features/shared/components/secret-field'
 
 const SEVERITIES = [
   { value: 0, key: 'tenableSc.dialog.severity.info' },
@@ -142,7 +144,11 @@ export function TenableConnectorDialog({
   const { trigger: update, isMutating: updating } = useUpdateIntegrationApi(integration?.id ?? '')
 
   useEffect(() => {
-    if (!open) return
+    if (!open) {
+      // A closed dialog keeps no keys; a failed save leaves it open.
+      setPlatform(DEFAULT_PLATFORM_SETTINGS)
+      return
+    }
     setName(integration?.name ?? 'Tenable.sc')
     setSettings(integration ? readConnectorSettings(integration) : DEFAULT_CONNECTOR_SETTINGS)
     setPlacement(placementOf(integration))
@@ -333,9 +339,9 @@ export function TenableConnectorDialog({
                           'Add a sensor in Settings > Sensors with the scanner-connector profile to get a pairing code, write the connector config (instances, allow-lists, key file paths), then run:'
                         )}
                       </p>
-                      <pre className="bg-muted overflow-x-auto rounded p-2 text-xs">
+                      <CodeBlock command className="bg-muted rounded p-2">
                         {CONNECTOR_RUN_COMMAND}
-                      </pre>
+                      </CodeBlock>
                       <p className="text-muted-foreground text-xs">
                         {t(
                           'tenableSc.dialog.installDocs',
@@ -648,10 +654,8 @@ function PlatformFields({
           <Label htmlFor="tsc-access-key">
             {t('tenableSc.dialog.platform.accessKey', 'Access key')} {!editing && required}
           </Label>
-          <Input
+          <SecretField
             id="tsc-access-key"
-            type="password"
-            autoComplete="off"
             value={value.accessKey}
             onChange={(e) => onChange({ accessKey: e.target.value })}
           />
@@ -660,10 +664,8 @@ function PlatformFields({
           <Label htmlFor="tsc-secret-key">
             {t('tenableSc.dialog.platform.secretKey', 'Secret key')} {!editing && required}
           </Label>
-          <Input
+          <SecretField
             id="tsc-secret-key"
-            type="password"
-            autoComplete="off"
             value={value.secretKey}
             onChange={(e) => onChange({ secretKey: e.target.value })}
           />

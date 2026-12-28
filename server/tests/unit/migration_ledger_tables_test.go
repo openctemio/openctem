@@ -24,24 +24,28 @@ var ledgerTableName = regexp.MustCompile(`(^|_)(backup|backups|ledger|archive|le
 
 // ledgerTableAllowlist: table -> the date (YYYY-MM-DD) by which a migration
 // must drop it, with the reason it is kept until then. Keep entries short-lived.
-var ledgerTableAllowlist = map[string]struct{ expires, reason string }{
-	"vulnerability_report_content_archive": {
-		expires: "2026-12-31",
-		reason:  "rollback copy of the tenant-report text catalog_report_stubs removed from global CVE rows; drop once that release is final",
-	},
-}
+var ledgerTableAllowlist = map[string]struct{ expires, reason string }{}
 
 var (
 	sqlLineComment = regexp.MustCompile(`--[^\n]*`)
 	createTableRe  = regexp.MustCompile(`(?i)\bcreate\s+(?:unlogged\s+)?table\s+(?:if\s+not\s+exists\s+)?(?:public\.)?"?([a-z_][a-z0-9_]*)"?`)
 	renameTableRe  = regexp.MustCompile(`(?i)\balter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?(?:public\.)?"?([a-z_][a-z0-9_]*)"?\s+rename\s+to\s+"?([a-z_][a-z0-9_]*)"?`)
 	dropTableRe    = regexp.MustCompile(`(?i)\bdrop\s+table\s+(?:if\s+exists\s+)?([a-z0-9_.,"\s]+?)(?:\s+cascade|\s+restrict)?\s*;`)
+	partitionOfRe  = regexp.MustCompile(`(?i)^\s+partition\s+of\b`)
 	tempTableRe    = regexp.MustCompile(`(?i)\bcreate\s+(?:local\s+|global\s+)?temp(?:orary)?\s+table`)
 )
 
-// ledgerTablesAfterChain replays CREATE / RENAME / DROP TABLE over the up
-// migrations in version order and returns the ledger-named tables left.
+// ledgerTablesAfterChain returns the ledger-named tables the migration chain
+// leaves behind.
 func ledgerTablesAfterChain(t *testing.T, dir string) map[string]string {
+	t.Helper()
+	return tablesAfterChain(t, dir, ledgerTableName.MatchString)
+}
+
+// tablesAfterChain replays CREATE / RENAME / DROP TABLE over the up migrations
+// in version order and returns the tables left whose name keep accepts, with
+// the migration that created each.
+func tablesAfterChain(t *testing.T, dir string, keep func(name string) bool) map[string]string {
 	t.Helper()
 	files, err := filepath.Glob(filepath.Join(dir, "*.up.sql"))
 	if err != nil || len(files) == 0 {
@@ -54,12 +58,12 @@ func ledgerTablesAfterChain(t *testing.T, dir string) map[string]string {
 		if err != nil {
 			t.Fatal(err)
 		}
-		applyLedgerStatements(string(b), filepath.Base(f), live)
+		applyTableStatements(string(b), filepath.Base(f), live, keep)
 	}
 	return live
 }
 
-func applyLedgerStatements(sqlText, file string, live map[string]string) {
+func applyTableStatements(sqlText, file string, live map[string]string, keep func(name string) bool) {
 	s := sqlLineComment.ReplaceAllString(sqlText, "")
 	type ev struct {
 		pos        int
@@ -70,6 +74,11 @@ func applyLedgerStatements(sqlText, file string, live map[string]string) {
 	for _, m := range createTableRe.FindAllStringSubmatchIndex(s, -1) {
 		// CREATE TEMP TABLE never outlives the session.
 		if tempTableRe.MatchString(s[m[0]:m[1]]) {
+			continue
+		}
+		// A partition is storage of its parent, and "public.%I" in a format()
+		// string is no table name.
+		if rest := s[m[1]:]; partitionOfRe.MatchString(rest) || strings.HasPrefix(rest, ".") {
 			continue
 		}
 		evs = append(evs, ev{m[0], "create", strings.ToLower(s[m[2]:m[3]]), ""})
@@ -90,13 +99,13 @@ func applyLedgerStatements(sqlText, file string, live map[string]string) {
 	for _, e := range evs {
 		switch e.op {
 		case "create":
-			if ledgerTableName.MatchString(e.name) {
+			if keep(e.name) {
 				live[e.name] = file
 			}
 		case "rename":
 			created, ok := live[e.name]
 			delete(live, e.name)
-			if ledgerTableName.MatchString(e.into) {
+			if keep(e.into) {
 				if !ok {
 					created = file
 				}
@@ -140,6 +149,7 @@ func TestLedgerStatementParsing(t *testing.T) {
 		{"created then dropped", "CREATE TABLE x_ledger (id int);\n-- later\nDROP TABLE IF EXISTS x_ledger;", nil},
 		{"dropped in a list", `CREATE TABLE a_archive (id int); CREATE TABLE b_pre_001500 (id int); DROP TABLE a_archive, public.b_pre_001500 CASCADE;`, nil},
 		{"temp table ignored", `CREATE TEMP TABLE scratch_backup_001500 (id int);`, nil},
+		{"partition ignored", `CREATE TABLE parts_archive PARTITION OF parts DEFAULT;`, nil},
 		{"renamed to a ledger name", `CREATE TABLE plain (id int); ALTER TABLE plain RENAME TO plain_legacy;`, []string{"plain_legacy"}},
 		{"renamed away from a ledger name", `CREATE TABLE old_legacy (id int); ALTER TABLE old_legacy RENAME TO current_things;`, nil},
 		{"comment mentions are not statements", "-- CREATE TABLE ghost_backup_001500\nSELECT 1;", nil},
@@ -147,7 +157,7 @@ func TestLedgerStatementParsing(t *testing.T) {
 	}
 	for _, c := range cases {
 		live := map[string]string{}
-		applyLedgerStatements(c.sql, "000001_x.up.sql", live)
+		applyTableStatements(c.sql, "000001_x.up.sql", live, ledgerTableName.MatchString)
 		var got []string
 		for n := range live {
 			got = append(got, n)

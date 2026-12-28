@@ -46,19 +46,20 @@ const edges: Edge[] = [{ id: 'e1', source: 't1', target: 'a1' }]
 
 function renderCanvas(props: Partial<React.ComponentProps<typeof AutomationCanvas>> = {}) {
   const setNodes = vi.fn()
+  const setEdges = vi.fn()
   render(
     <AutomationCanvas
       nodes={graph}
       edges={edges}
       setNodes={setNodes}
-      setEdges={vi.fn()}
+      setEdges={setEdges}
       onNodesChange={vi.fn()}
       onEdgesChange={vi.fn()}
       catalog={catalog}
       {...props}
     />
   )
-  return { setNodes }
+  return { setNodes, setEdges }
 }
 
 describe('AutomationCanvas palette', () => {
@@ -101,6 +102,15 @@ describe('AutomationCanvas palette', () => {
     const next = setNodes.mock.calls[0][0](graph) as AutomationNode[]
     expect(next.at(-1)?.data.config.action_type).toBe('add_tags')
     expect(next.at(-1)?.data.label).toBe('Add tags')
+  })
+
+  it('joins the added step to the last one, so it is never left on its own', () => {
+    const { setNodes, setEdges } = renderCanvas()
+    fireEvent.click(screen.getByTestId('palette-action-add_tags'))
+    const added = (setNodes.mock.calls[0][0](graph) as AutomationNode[]).at(-1)!
+    const next = setEdges.mock.calls[0][0](edges) as Edge[]
+    expect(next).toHaveLength(2)
+    expect(next.at(-1)).toMatchObject({ source: 'a1', target: added.id })
   })
 
   it('has no palette when the viewer may not edit', () => {

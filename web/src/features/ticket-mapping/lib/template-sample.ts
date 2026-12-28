@@ -17,6 +17,10 @@ const SAMPLE_BY_PATH: Record<string, string | string[]> = {
   'finding.asset_name': 'api-payments',
   'finding.location': 'src/search.go:42',
   'finding.file_path': 'src/search.go',
+  'finding.data_flow':
+    'Data flow:\n1. source, src/routes.js:12: reads the parameter\n2. sink, src/search.go:42: runs the query',
+  'finding.data_flow_code':
+    '1. src/routes.js:12\nconst q = req.query.q\n2. src/search.go:42\ndb.Query(q)',
   'finding.tool': 'semgrep',
   'finding.source': 'sast',
   'finding.url': 'https://openctem.example/findings/…',
@@ -52,10 +56,12 @@ const truncate = (s: string, n: number) => {
   return n <= 1 ? r.slice(0, n).join('') : r.slice(0, n - 1).join('') + '…'
 }
 
+const ESCAPES: Record<string, string> = { n: '\n', t: '\t' }
+
 function unquote(a: string): string {
   const t = a.trim()
   if (t.length >= 2 && t.startsWith('"') && t.endsWith('"'))
-    return t.slice(1, -1).replace(/\\"/g, '"')
+    return t.slice(1, -1).replace(/\\(["\\nt])/g, (_m, c: string) => ESCAPES[c] ?? c)
   return t
 }
 
@@ -122,6 +128,9 @@ export function renderSample(
           break
         case 'default':
           v = str === '' ? arg : v
+          break
+        case 'prefix':
+          v = str === '' ? v : arg + str
           break
         case 'upper':
           v = str.toUpperCase()

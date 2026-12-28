@@ -1,0 +1,17 @@
+go.back resolved present auto_fixed
+  metadata_updated > rules_changed The scanner's rules changed and no longer report this. It stays open: the scan does not show that it is fixed
+  auto_resolved new>resolved not_found_in_full_scan A full scan of the default branch no longer reported it
+  auto_reopened resolved>new seen_again Seen again shortly after an automatic close: not counted as a regression
+  auto_resolved new>resolved not_found_in_full_scan A full scan of the default branch no longer reported it
+go.first resolved stale auto_fixed
+  metadata_updated > rules_changed The scanner's rules changed and no longer report this. It stays open: the scan does not show that it is fixed
+  auto_resolved new>resolved not_found_in_full_scan A full scan of the default branch no longer reported it
+go.front resolved present auto_fixed
+  metadata_updated > rules_changed The scanner's rules changed and no longer report this. It stays open: the scan does not show that it is fixed
+  auto_resolved new>resolved not_found_in_full_scan A full scan of the default branch no longer reported it
+go.side resolved stale auto_fixed
+  auto_resolved new>resolved not_found_in_full_scan A full scan of the default branch no longer reported it
+  auto_reopened resolved>new seen_again Seen again shortly after an automatic close: not counted as a regression
+  metadata_updated > rules_changed The scanner's rules changed and no longer report this. It stays open: the scan does not show that it is fixed
+  metadata_updated > rules_changed The scanner's rules changed and no longer report this. It stays open: the scan does not show that it is fixed
+  auto_resolved new>resolved not_found_in_full_scan A full scan of the default branch no longer reported it

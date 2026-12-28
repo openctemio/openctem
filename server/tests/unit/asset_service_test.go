@@ -387,6 +387,10 @@ func (m *mockRepoExtRepo) GetByAssetIDs(_ context.Context, assetIDs []shared.ID)
 	return result, nil
 }
 
+func (m *mockRepoExtRepo) KnownFacts(_ context.Context, _ shared.ID, _ []shared.ID) (map[shared.ID]asset.RepositoryFacts, error) {
+	return map[shared.ID]asset.RepositoryFacts{}, nil
+}
+
 // =============================================================================
 // Test Helpers
 // =============================================================================

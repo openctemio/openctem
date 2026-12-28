@@ -1,7 +1,7 @@
 'use client'
 
 import useSWR from 'swr'
-import { adminFetch, adminFetcher } from '@console/lib/admin-api/client'
+import { adminFetch, adminFetcher, type AdminApprovalContext } from '@console/lib/admin-api/client'
 import type { PlatformRoleAssignment, PlatformRolesCatalog } from '../types'
 
 /** The platform permission catalog and built-in roles (any administrator). */
@@ -18,10 +18,16 @@ export function usePlatformRoleAssignments(enabled: boolean) {
 }
 
 /** Gives an administrator an additional platform role (step-up, reason). */
-export function assignPlatformRole(adminId: string, role: string, reason: string) {
+export function assignPlatformRole(
+  adminId: string,
+  role: string,
+  reason: string,
+  approval?: AdminApprovalContext
+) {
   return adminFetch<void>(`/users/${encodeURIComponent(adminId)}/platform-roles`, {
     method: 'POST',
     body: { role, reason },
+    approval,
   })
 }
 

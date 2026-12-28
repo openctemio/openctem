@@ -125,6 +125,12 @@ func (s *VulnerabilityService) ListAssignableMembers(ctx context.Context, tenant
 			continue // fail closed: leave the member out
 		}
 		if ok {
+			if ai, err := s.isAIAgent(ctx, f.TenantID(), m.UserID); err != nil || ai {
+				if err != nil {
+					s.logger.Warn("assignable members: AI agent check failed", "error", err)
+				}
+				continue
+			}
 			out = append(out, AssignableMember{UserID: m.UserID, Name: m.Name, AvatarURL: m.AvatarURL, Role: string(m.Role)})
 		}
 	}

@@ -62,6 +62,7 @@ flowchart LR
 |---|---|
 | Revisions, gates, rollout | `server/internal/app/aiagent/` |
 | Tables | `ai_agents`, `ai_agent_revisions`, `ai_eval_reports`, `ai_golden_sets`, `ai_golden_cases`, `ai_trusted_publishers` |
-| Golden baseline and injection corpus | `server/testdata/ai-eval/` |
+| Golden baseline | `server/testdata/ai-eval/` |
+| Injection samples (in use, see [the spec](../specs/ai-injection-safety.md)) | `server/testdata/ai-eval/injection/` |
 | CLI | sdk-go `openctem aiagent`, `openctem playbook` |
 | Console | `web/src/app/(dashboard)/ai-agents/` |

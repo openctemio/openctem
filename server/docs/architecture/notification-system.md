@@ -161,6 +161,14 @@ pending → processing → pending (a channel is due for a retry)
                       (the channels could not be resolved; entry-level retry)
 ```
 
+### Text of a pentest finding
+
+A message to a channel says that something happened to a pentest finding, and
+leaves its title, asset, reasons and notes out, whatever the channel's detail
+level: they are read in the console (`channelName` and `channelNote` in
+`internal/app/finding/pentest_access.go`, `NotificationFactsRepository.Finding`,
+`retest.ChangeAnnouncer`).
+
 ### Delivery per channel
 
 Each channel (integration) an event goes to has its own delivery state in
@@ -201,6 +209,18 @@ next_attempt_at, last_attempt_at, last_error, message_id}` with status
   channel dead-lettered after exhausting retries"). `alertIfDeadLettered`
   checks for an entry in status `dead`, which the per-channel path never
   sets, so it does not fire.
+
+**What a channel did not get.** A connection test says that the address and the
+credentials worked once, not that messages arrive. `GET /api/v1/integrations` and
+`GET /api/v1/integrations/notifications` therefore carry `undelivered` on a
+channel whose last delivery failed: `count` (messages it did not get since its
+last success, within the last 7 days, tried again or given up), `error` (worded
+as in the queue) and `last_at`. The next successful delivery clears it. Only
+callers who may read the queue get it (`integrations:manage` and
+`notifications:read`); when the queue cannot be read they get
+`delivery_unknown: true` instead. The console then shows "Messages not
+delivered" and counts the channel under "Needs attention". The queue's
+statistics have `retrying`: the pending entries whose last attempt failed.
 
 ### 2. Notification Events (Archive)
 
@@ -565,6 +585,13 @@ per-plan defaults. The e-mail notification channel's own alerts are not yet subj
   changelog; a receiver routes on the pair.
 - `idempotency_key` equals the `Idempotency-Key` header and stays the same
   across retries of one event, so a receiver can drop a duplicate.
+- An automation step that sends straight to one channel
+  (`notification_config.integration_id`) does not go through the outbox. Its
+  `event_type` is `workflow_notification`, its `idempotency_key` is
+  `automation-<uuid>`, the same for every sending of that step in that run,
+  and `finding_id` is the finding the run is about. `finding_id` is absent
+  when the run is not about exactly one finding, and in every other event.
+  The step has no `notification` object: `title` and `body` are its own text.
 - `occurred_at` is when the event was recorded; `timestamp` is when this
   attempt was sent.
 
@@ -610,7 +637,7 @@ Every generic webhook delivery carries the Standard Webhooks headers
 
 | Header | Value |
 |---|---|
-| `webhook-id` | the idempotency key (`outbox-<event id>`), the same on every retry and redelivery of the event; `msg_<uuid>` for a test delivery |
+| `webhook-id` | the idempotency key (`outbox-<event id>`, or `automation-<uuid>` for the message of an automation step), the same on every retry and redelivery of the event; `msg_<uuid>` for a test delivery |
 | `webhook-timestamp` | unix seconds when this attempt was sent |
 | `webhook-signature` | `v1,<base64 HMAC-SHA256(key, id + "." + timestamp + "." + body)>`, one per valid secret, space separated |
 
@@ -759,8 +786,10 @@ Titles, bodies and fields often carry finding text that a scan target controls.
 Every client returned by `ClientFactory.CreateClient` sends `Message.Cleaned()`
 (`internal/infra/notifier/client.go`). That removes control, bidi-control and
 zero-width characters (Trojan Source: an RLO override would make a message
-display something other than what it says) and caps lengths: 300 characters
-for a title, 2,000 for a field and 20,000 for a body. Each provider then
+display something other than what it says), masks secrets
+(`safetext.RedactSecrets`, the redactor tickets use) and then caps lengths: 300
+characters for a title, 2,000 for a field and 20,000 for a body. The message's
+own link is left as it is. Each provider then
 escapes its own markup: Slack mrkdwn (`&`, `<`, `>`, so no `<!channel>` or
 disguised links), Telegram HTML, Teams markdown links, and `html/template`
 for e-mail (see "Channel messages"). The
@@ -852,7 +881,10 @@ Organization: Example Corp
 Each channel then escapes for its target, labels and the template's literal
 text included: Telegram HTML (`html.EscapeString`, URLs inside values
 defanged), Slack mrkdwn (`&`, `<`, `>`), Teams markdown links (`[`, `]`,
-`\`), `html/template` for e-mail. Golden files per provider
+`\`), `html/template` for e-mail. A message without a card (a test message, or
+the message step of an automation) is escaped the same way, and the addresses in
+its title, body and fields are defanged in chat and e-mail; the link field of the
+step is a button. Golden files per provider
 (`internal/infra/notifier/testdata/golden`) and an injection corpus
 (markup, mentions, disguised links, bidi overrides, braces inside values)
 cover every renderer.
@@ -1315,3 +1347,12 @@ notices, domain managed) renders in one language per message. Supported:
   locales or a template refers to a missing key.
 - **Adding a language.** Add `locales/<code>.json` with every key, register the
   code in `mustLoadCatalog`, and add it to the tests' locale lists.
+
+## Addresses in notices, e-mails and job logs
+
+An address the server sends must open a page of the console. Two tests keep it so:
+
+- `server/pkg/weblink/addresses_test.go` reads every console address in the server's code. The page must exist under `web/src/app`, and each query parameter with its value must be in `server/pkg/weblink/query_values.json`.
+- `web/src/config/__tests__/server-addresses.test.ts` checks that file against the pages: the page reads the parameter, and the tab or view exists.
+
+A page or tab that moves therefore needs three steps: the server's address (`pkg/weblink`), the list of known values, and a redirect in `web/src/config/legacy-routes.ts` for notices that are already stored.

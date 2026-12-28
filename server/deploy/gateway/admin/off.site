@@ -1,2 +1,3 @@
 # No admin site (OPENCTEM_ADMIN_SITE=off): the platform console, if the web
-# console serves it, shares the main site. See admin/on.site.
+# console serves it, shares the main site. admin/on.site imports this file too,
+# when no other name answers on the console's port.

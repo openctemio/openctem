@@ -1,7 +1,7 @@
 package main
 
 // Catalog and intel data (CVE records, KEV, EPSS, aliases, advisory cards,
-// taxonomy, program and relay feeds). These tables are platform-wide and are
+// taxonomy links, program and relay feeds). These tables are platform-wide and are
 // normally filled by the signed feeds, so the schema filler skips them. The
 // builders here are pure: the same id and clock always give the same row, and
 // every row respects the column checks the migrations declare, so a test can
@@ -26,7 +26,6 @@ const (
 	cveRejected     = "Rejected"
 	wordPublished   = "published"
 	cweInput        = "CWE-20"
-	attackExploit   = "T1190"
 	wordReported    = "reported"
 	wordWithdrawn   = "withdrawn"
 	tierVendor      = "vendor"

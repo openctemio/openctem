@@ -200,8 +200,9 @@ func (r *FindingApprovalRepository) GetBatch(ctx context.Context, tenantID, id s
 }
 
 // ListBatches lists the tenant's group exceptions, newest first, filtered by
-// status (empty: all) and source id (nil: all). A restricted caller sees only exceptions whose every
-// member finding is in their data scope.
+// status (empty: all) and source id (nil: all). A caller with a data scope
+// sees only exceptions whose every member finding is in it, and a restricted
+// one only those that have members.
 func (r *FindingApprovalRepository) ListBatches(ctx context.Context, tenantID shared.ID, status string, source *shared.ID, scope *shared.DataScope,
 	page pagination.Pagination,
 ) (pagination.Result[*vulnerability.ApprovalBatch], error) {
@@ -220,6 +221,10 @@ func (r *FindingApprovalRepository) ListBatches(ctx context.Context, tenantID sh
 		args = append(args, scopeArgs...)
 		where += ` AND NOT EXISTS (SELECT 1 FROM finding_status_approvals m JOIN findings f ON f.tenant_id = m.tenant_id AND f.id = m.finding_id
 			WHERE m.tenant_id = b.tenant_id AND m.batch_id = b.id AND NOT (` + cond + `))`
+	}
+	if scope.Restricted() {
+		where += ` AND EXISTS (SELECT 1 FROM finding_status_approvals m JOIN findings f ON f.tenant_id = m.tenant_id AND f.id = m.finding_id
+			WHERE m.tenant_id = b.tenant_id AND m.batch_id = b.id)`
 	}
 	var total int64
 	if err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM approval_batches b WHERE `+where, args...).Scan(&total); err != nil {

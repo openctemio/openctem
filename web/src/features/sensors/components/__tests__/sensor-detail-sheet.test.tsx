@@ -2,8 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
-import type { Sensor, SensorContent } from '@/lib/api/sensor-types'
+import type { Sensor, SensorCommand, SensorContent } from '@/lib/api/sensor-types'
 
+const jobs = vi.hoisted(() => ({ list: [] as SensorCommand[] }))
 const perms = vi.hoisted(() => ({ granted: new Set<string>() }))
 // The rotate action reads the organization's identity policy.
 vi.mock('@/lib/api/sensor-pairing-hooks', async (importOriginal) => ({
@@ -40,7 +41,7 @@ vi.mock('@/lib/api/sensor-hooks', () => ({
   useSensor: () => ({ data: undefined }),
   useUpdateSensor: () => ({ trigger: update.trigger, isMutating: false }),
   invalidateSensorsCache: vi.fn(async () => undefined),
-  useSensorCommands: () => ({ data: { data: [] }, isLoading: false }),
+  useSensorCommands: () => ({ data: { data: jobs.list }, isLoading: false }),
   useSensorHeartbeatHistory: () => ({ data: undefined }),
   useSensorConfigReport: () => ({
     data: {
@@ -730,6 +731,28 @@ describe('SensorDetailSheet', () => {
     // The header button (the protocol problem in the callout offers the same fix).
     await userEvent.click(screen.getAllByRole('button', { name: 'Install command' })[0])
     expect(screen.getByText('snippets for s1')).toBeInTheDocument()
+  })
+
+  it('a job says how many of its targets are outside the reader’s access', async () => {
+    perms.granted.add('sensors:commands:read')
+    jobs.list = [
+      {
+        id: 'c1',
+        type: 'scan',
+        priority: 'normal',
+        status: 'failed',
+        payload: { scanner: 'dnsx', targets: ['a.example.com'] },
+        names_hidden: 2,
+        text_hidden: true,
+        created_at: '2026-10-07T10:00:00Z',
+      },
+    ]
+    open()
+    await userEvent.setup().click(screen.getByRole('tab', { name: 'Jobs' }))
+    expect(screen.getByText('a.example.com')).toBeInTheDocument()
+    expect(screen.getByText('2 more targets outside your access')).toBeInTheDocument()
+    expect(screen.getByText(/Error texts are left out/)).toBeInTheDocument()
+    jobs.list = []
   })
 
   it('no Setup & health tab on an API without config health', () => {

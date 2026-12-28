@@ -18,6 +18,8 @@ export const AI_ACTIVITY_ACTIONS = [
   'ai_settings.tested',
   'ai_settings.auto_triage_updated',
   'ai_settings.masking_updated',
+  'ai_settings.evidence_allowed',
+  'ai_settings.evidence_stopped',
   'ai_settings.real_data_allowed',
   'ai_settings.real_secrets_allowed',
   'ai_settings.real_data_stopped',

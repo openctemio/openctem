@@ -99,7 +99,7 @@ func TestJobRules(t *testing.T) {
 	// A suspended program's entries are not in effect.
 	for _, p := range repo.programs {
 		if p.Name == "rival" {
-			_ = repo.SetStatus(ctx, p, scopedom.StatusInactive)
+			_ = repo.SetStatus(ctx, p, scopedom.StatusInactive, nil)
 		}
 	}
 	if r, err := svc.JobRules(ctx, tenant, []string{"rival.example"}, mon10); r != nil || err != nil {

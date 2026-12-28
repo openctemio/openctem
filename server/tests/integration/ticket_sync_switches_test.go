@@ -48,9 +48,9 @@ func (c *syncCalls) TransitionToStatus(_ context.Context, key, target, _ string)
 	c.calls = append(c.calls, key+" status "+target)
 	return nil
 }
-func (c *syncCalls) AddComment(_ context.Context, key, _ string) error {
+func (c *syncCalls) AddComment(_ context.Context, key, _ string) (string, error) {
 	c.calls = append(c.calls, key+" comment")
-	return nil
+	return "", nil
 }
 func (c *syncCalls) CurrentStatus(_ context.Context, key string) (ticketmap.WorkflowStatus, error) {
 	if id := c.at[key]; id != "" {

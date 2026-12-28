@@ -198,6 +198,7 @@ type Service struct {
 	ownerNotifier  InAppNotifier
 	templateRepo   scanworkflow.Repository
 	assetGroupRepo assetgroup.Repository
+	groupReader    GroupReader // which groups the caller may name (readable_groups.go)
 	// selectorAssets reads the inventory behind dynamic target selectors
 	// (target_selectors.go); nil refuses a run that has one.
 	selectorAssets SelectorAssets

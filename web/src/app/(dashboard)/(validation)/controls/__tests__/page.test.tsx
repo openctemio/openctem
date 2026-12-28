@@ -58,6 +58,13 @@ describe('CompensatingControlsPage — create payload', () => {
     mockSWRData.isLoading = false
   })
 
+  it('says what the percentage does, instead of calling it a reference', async () => {
+    render(<CompensatingControlsPage />)
+    await userEvent.setup().click(screen.getByRole('button', { name: /new control/i }))
+    expect(screen.getByText(/risk score of those assets drops by up to/)).toBeInTheDocument()
+    expect(screen.queryByText(/reference/i)).toBeNull()
+  })
+
   /**
    * The regression guard. Every create used to fail because the form sent
    * control_type='compensating' (rejected outright by the CHECK constraint)

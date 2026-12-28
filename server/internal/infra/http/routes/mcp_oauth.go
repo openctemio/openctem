@@ -66,6 +66,15 @@ func registerMCPSettingsRoutes(router Router, h *handler.MCPSettingsHandler, aut
 		r.GET("/", h.Get, middleware.Require(permission.SettingsRead), middleware.RequireAdmin())
 		r.PUT("/", h.Update, middleware.Require(permission.SettingsWrite), middleware.RequireAdmin(), requireStepUpSensitive())
 	}, tenantMiddlewares...)
+	// When AI has to ask (docs/specs/ai-acts.md).
+	router.Group("/api/v1/mcp-access/acts", func(r Router) {
+		r.GET("/", h.GetActs, middleware.Require(permission.SettingsRead), middleware.RequireAdmin())
+		r.PUT("/", h.UpdateActs, middleware.Require(permission.SettingsWrite), middleware.RequireAdmin(), requireStepUpSensitive())
+	}, tenantMiddlewares...)
+	// Which steps work, for every member: on or off only.
+	router.Group("/api/v1/mcp-access/status", func(r Router) {
+		r.GET("/", h.Status)
+	}, tenantMiddlewares...)
 }
 
 // registerMCPConnectionRoutes mounts the connected applications of RFC-062
@@ -78,6 +87,14 @@ func registerMCPConnectionRoutes(router Router, h *handler.MCPConnectionsHandler
 		r.GET("/", h.ListMine)
 		r.DELETE("/{id}", h.RevokeMine)
 		r.POST("/{id}/scoped", h.ScopeMine)
+		r.POST("/{id}/ask-first", h.AskFirstMine)
+		// Allowing it not to ask is part of what approving the connection
+		// allows, and asks for the same re-authentication.
+		r.DELETE("/{id}/ask-first", h.AskNoMoreMine, requireStepUpSensitive())
+	}, tenantMiddlewares...)
+	// What an application the caller connects would read: own figures only.
+	router.Group("/api/v1/mcp-access/my-reach", func(r Router) {
+		r.GET("/", h.MyReach)
 	}, tenantMiddlewares...)
 	router.Group("/api/v1/mcp-access/connections", func(r Router) {
 		r.GET("/", h.ListAll, middleware.RequireAdmin())
@@ -91,6 +108,14 @@ func registerMCPConnectionRoutes(router Router, h *handler.MCPConnectionsHandler
 		r.POST("/{id}/approve", h.ApproveConfirmation)
 		r.POST("/{id}/deny", h.DenyConfirmation)
 	}, tenantMiddlewares...)
+}
+
+// registerMCPSkillRoutes mounts the skills for AI applications as a file. Any
+// member may read it: it is part of the server, the same for everybody.
+func registerMCPSkillRoutes(router Router, h *handler.MCPSkillsHandler, authMiddleware, userSyncMiddleware Middleware) {
+	router.Group("/api/v1/mcp-access/skills", func(r Router) {
+		r.GET("/", h.Download)
+	}, buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware)...)
 }
 
 // registerMCPClientRoutes mounts client registration (RFC-062 §5): the

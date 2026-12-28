@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { PageHeader, PageStack, EmptyState, ErrorState } from '@/features/shared'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useDashboardStats } from '@/features/dashboard/hooks/use-dashboard-stats'
+import { isPartUnavailable } from '@/features/dashboard/lib/stats-parts'
 import { useFindingTypeStats } from '@/features/exposures/hooks'
 import {
   CATEGORY_CHART_COLORS,
@@ -27,18 +28,22 @@ import { useTenant } from '@/context/tenant-provider'
 import { useTranslation } from '@/context/i18n-provider'
 import { Settings2 } from 'lucide-react'
 import { formatNumber } from '@/lib/app-locale'
+import { loadPart } from '@/lib/deployment-skew'
 
-const AssetTypePie = dynamic(() => import('@/features/exposures/components/asset-type-pie'), {
-  ssr: false,
-  loading: () => <Skeleton className="h-[300px] w-full" />,
-})
+const AssetTypePie = dynamic(
+  () => loadPart(() => import('@/features/exposures/components/asset-type-pie')),
+  {
+    ssr: false,
+    loading: () => <Skeleton className="h-[300px] w-full" />,
+  }
+)
 
 export default function MisconfigurationsPage() {
   const { t } = useTranslation()
   const { currentTenant } = useTenant()
   const tenantId = currentTenant?.id || null
   // Org-wide asset-type mix has no per-type variant.
-  const { stats, isLoading: dashboardLoading } = useDashboardStats(tenantId)
+  const { stats, isLoading: dashboardLoading, mutate: retryStats } = useDashboardStats(tenantId)
   // Type-scoped finding stats: misconfigurations come from IaC and cloud posture scanning.
   const {
     stats: typeStats,
@@ -127,6 +132,8 @@ export default function MisconfigurationsPage() {
                 <SeverityBars bySeverity={typeStats.bySeverity} />
               </ChartCard>
               <ChartCard
+                unavailable={isPartUnavailable(stats, 'assets')}
+                onRetry={() => void retryStats()}
                 title={t('exposures.misconfigurations.assetsByType', 'Assets by type')}
                 description={t(
                   'exposures.misconfigurations.assetsDescription',

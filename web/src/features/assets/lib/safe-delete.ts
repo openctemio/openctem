@@ -5,7 +5,8 @@
  * "asset_has_findings"): deleting it would erase its finding history, SLA
  * evidence and remediation records. Archive it instead (POST
  * /assets/{id}/archive). An asset without findings is soft-deleted: it leaves
- * every list and its name can be used again.
+ * every list and its name can be used again. The toast offers Undo, which
+ * brings it back with its relationships, groups and owners.
  *
  * Every delete in the UI goes through these helpers so the refusal is shown
  * the same way everywhere, with Archive offered.
@@ -14,7 +15,13 @@
 import { toast } from 'sonner'
 import { ApiClientError, getErrorMessage } from '@/lib/api/error-handler'
 import { undoToast } from '@/lib/undo-toast'
-import { activateAsset, archiveAsset, deleteAsset } from '../hooks/use-assets'
+import {
+  activateAsset,
+  archiveAsset,
+  deleteAsset,
+  restoreDeletedAssets,
+  type RestoreFailure,
+} from '../hooks/use-assets'
 import { defaultT, type TFn } from './default-t'
 
 export const ASSET_HAS_FINDINGS = 'asset_has_findings'
@@ -128,6 +135,55 @@ export async function archiveAndReport(
   return res
 }
 
+const RESTORE_LIMIT = 100
+
+/** Undoes the delete and says what did not come back. Never rejects. */
+async function restoreAndReport(ids: string[], onChanged: (() => unknown) | undefined, t: TFn) {
+  let restored = 0
+  let leftOut = 0
+  const failed: RestoreFailure[] = []
+  for (let i = 0; i < ids.length; i += RESTORE_LIMIT) {
+    const part = ids.slice(i, i + RESTORE_LIMIT)
+    try {
+      const res = await restoreDeletedAssets(part)
+      restored += res.restored.length
+      leftOut += res.restored.reduce((n, a) => n + a.left_out, 0)
+      failed.push(...res.failed.map((f) => f.reason))
+    } catch {
+      failed.push(...part.map((): RestoreFailure => 'error'))
+    }
+  }
+  if (restored > 0) {
+    toast.success(
+      leftOut > 0
+        ? t(
+            'assets.safeDelete.restoredLeftOut',
+            'Restored. Links that no longer exist were left out: {count}.',
+            { count: leftOut }
+          )
+        : t('assets.safeDelete.restored', 'Restored')
+    )
+  }
+  if (failed.length > 0) {
+    toast.error(
+      failed.every((r) => r === 'name_in_use')
+        ? t('assets.safeDelete.restoreNameInUse', 'Not restored: another asset has this name now')
+        : t('assets.safeDelete.restoreFailed', 'Could not restore')
+    )
+  }
+  await onChanged?.()
+}
+
+/** Says what was deleted, with Undo. */
+function deletedToast(
+  message: string,
+  ids: string[],
+  onChanged: (() => unknown) | undefined,
+  t: TFn
+) {
+  undoToast({ message, t, undo: () => restoreAndReport(ids, onChanged, t), undoneMessage: false })
+}
+
 /**
  * Deletes one asset. When it is refused because the asset has findings, says
  * so and offers Archive. Returns what happened.
@@ -140,7 +196,7 @@ export async function deleteAssetSafely(
 ): Promise<'deleted' | 'refused' | 'failed'> {
   try {
     await deleteAsset(id)
-    toast.success(t('assets.safeDelete.deleted', '{name} deleted', { name }))
+    deletedToast(t('assets.safeDelete.deleted', '{name} deleted', { name }), [id], onChanged, t)
     await onChanged?.()
     return 'deleted'
   } catch (err) {
@@ -183,10 +239,13 @@ export function reportBulkDelete(
 ) {
   const deleted = outcome.deleted.length
   if (deleted > 0) {
-    toast.success(
+    deletedToast(
       deleted === 1
         ? t('assets.safeDelete.bulkDeletedOne', 'Deleted 1 asset')
-        : t('assets.safeDelete.bulkDeleted', 'Deleted {count} assets', { count: deleted })
+        : t('assets.safeDelete.bulkDeleted', 'Deleted {count} assets', { count: deleted }),
+      [...outcome.deleted],
+      onChanged,
+      t
     )
   }
   if (outcome.refused.length > 0) {

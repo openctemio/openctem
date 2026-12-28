@@ -233,6 +233,7 @@ func TestCheck_Window(t *testing.T) {
 type speaks struct {
 	path, ok string
 	miss     answer
+	other    func(path string) (answer, bool) // when set, asked first
 	got      []*http.Request
 }
 
@@ -241,6 +242,11 @@ func (s *speaks) RoundTrip(r *http.Request) (*http.Response, error) {
 	a := s.miss
 	if r.URL.Path == s.path {
 		a = answer{status: 200, body: s.ok}
+	}
+	if s.other != nil {
+		if o, ok := s.other(r.URL.Path); ok {
+			a = o
+		}
 	}
 	res := &http.Response{StatusCode: a.status, Header: http.Header{}, Request: r, Body: io.NopCloser(strings.NewReader(a.body))}
 	for k, v := range a.header {
@@ -294,6 +300,36 @@ func TestSearch_FindsTheFormat(t *testing.T) {
 					t.Errorf("%s chosen: asked %s without the typed headers or at another host", chosen, r.URL)
 				}
 			}
+		}
+	}
+}
+
+// Scenario 8: the server speaks two formats and loads its model during the first
+// question. The usual format is named, not the one that came after it.
+func TestSearch_TheUsualFormatOfASlowServer(t *testing.T) {
+	usual, later := formats["openai"], formats["anthropic"]
+	for name, tc := range map[string]struct {
+		stays bool // the usual one never answers
+		want  string
+	}{
+		"loaded by then": {false, usual.kind},
+		"never answers":  {true, later.kind},
+	} {
+		loaded := false
+		s := &speaks{path: usual.path, ok: usual.ok, miss: notHere}
+		s.other = func(path string) (answer, bool) {
+			switch {
+			case path == later.path:
+				loaded = true
+				return answer{status: 200, body: later.ok}, true
+			case path == usual.path && (tc.stays || !loaded):
+				return answer{err: context.DeadlineExceeded}, true
+			}
+			return answer{}, false
+		}
+		got, err := search(t, typed(ProviderGeminiCompatible), s)
+		if err == nil || got.Format != tc.want {
+			t.Errorf("%s: %q %v", name, got.Format, err)
 		}
 	}
 }

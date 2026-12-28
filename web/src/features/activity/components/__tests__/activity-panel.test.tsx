@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ArrowRightLeft } from 'lucide-react'
 
@@ -162,6 +162,18 @@ describe('ActivityPanel', () => {
     await waitFor(() => expect(trigger).toHaveFocus())
   })
 
+  it('tells its page each time it opens, so the page can read the newest state', async () => {
+    const user = userEvent.setup()
+    const onPanelOpen = vi.fn()
+    renderActivity({ onPanelOpen })
+    expect(onPanelOpen).not.toHaveBeenCalledWith(true)
+    await user.click(screen.getByRole('button', { name: /^Activity, 2 comments/ }))
+    await screen.findByRole('dialog', { name: /Activity/ })
+    expect(onPanelOpen).toHaveBeenLastCalledWith(true)
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(onPanelOpen).toHaveBeenLastCalledWith(false))
+  })
+
   it('is open on arrival with ?activity=open', async () => {
     setUrl('?activity=open')
     renderActivity()
@@ -211,7 +223,10 @@ describe('ActivityPanel', () => {
     expect(mine.querySelector('img[onerror]')).toBeNull()
     const link = within(mine).getByText('PR 12').closest('a')
     expect(link?.getAttribute('href') ?? '').not.toMatch(/javascript/i)
-    expect(within(mine).getByText('Internal')).toBeInTheDocument()
+    expect(within(mine).getByText('Internal').closest('[data-slot="tag"]')).toHaveAttribute(
+      'title',
+      expect.stringContaining('only people in your organization see it')
+    )
   })
 
   it('sends with Cmd/Ctrl+Enter, shows the comment at once, and retries a failure', async () => {
@@ -271,6 +286,42 @@ describe('ActivityPanel', () => {
     renderActivity({ composer: undefined })
     const dialog = await screen.findByRole('dialog', { name: /Activity/ })
     expect(within(dialog).queryByRole('textbox', { name: 'Comment' })).not.toBeInTheDocument()
+  })
+})
+
+describe('entries that arrive while the panel is open', () => {
+  const panel = (list: ActivityItem[]) => (
+    <EntityActivity entityKey="finding:f1" subject="cross-spawn ReDoS" items={list} />
+  )
+
+  it('keeps the scroll position of a person who scrolled up and offers the new ones', async () => {
+    setUrl('?activity=open')
+    const list = items().filter((i) => i.kind === 'event')
+    const { rerender } = render(panel(list))
+    const dialog = await screen.findByRole('dialog')
+    let body = within(dialog).getByRole('list', { name: 'Activity' }) as HTMLElement
+    while (!body.className.includes('overflow-y-auto')) body = body.parentElement!
+    Object.defineProperty(body, 'scrollHeight', { configurable: true, value: 2000 })
+    Object.defineProperty(body, 'clientHeight', { configurable: true, value: 400 })
+    body.scrollTop = 300
+    fireEvent.wheel(body)
+    fireEvent.scroll(body)
+    const late: ActivityItem = { ...list[1], id: 'late', at: ago(1) }
+    rerender(panel([...list, late]))
+    expect(await within(dialog).findByRole('button', { name: '1 new' })).toBeInTheDocument()
+    expect(body.scrollTop).toBe(300)
+  })
+
+  it('stays on the view it opened with when a first comment arrives', async () => {
+    setUrl('?activity=open')
+    const [first] = items()
+    const comment = items().find((i) => i.kind === 'comment')!
+    const { rerender } = render(panel([first]))
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveTextContent('recorded this finding')
+    rerender(panel([first, comment]))
+    expect(dialog).toHaveTextContent('from the edge')
+    expect(dialog).toHaveTextContent('recorded this finding')
   })
 })
 
@@ -349,7 +400,7 @@ describe('Pentest comment visibility', () => {
           ...(base[4] as Extract<ActivityItem, { kind: 'comment' }>),
           internal: false,
           visibility: 'team',
-          via: 'Desktop assistant',
+          actor: { ...base[4].actor, via: { kind: 'connected', name: 'Desktop assistant' } },
         },
       ],
     })
@@ -359,7 +410,17 @@ describe('Pentest comment visibility', () => {
       'Client can see'
     )
     expect(within(dialog).getByTestId('comment-visibility-team')).toHaveTextContent('Team only')
-    expect(within(dialog).getByTestId('comment-via')).toHaveTextContent('via Desktop assistant')
+    for (const [id, hint] of [
+      ['comment-visibility-client', 'The campaign client reads this comment.'],
+      [
+        'comment-visibility-team',
+        'Only the campaign team reads this comment; the client does not.',
+      ],
+    ]) {
+      const label = within(dialog).getByTestId(id).querySelector('[data-slot="tag"]')
+      expect(label).toHaveAttribute('title', hint)
+    }
+    expect(within(dialog).getByTestId('via-line')).toHaveTextContent('via Desktop assistant')
   })
 
   it('sends team-only by default and client-visible when the lead turns it on', async () => {

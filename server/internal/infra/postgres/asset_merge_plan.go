@@ -52,7 +52,6 @@ type mergeRef struct {
 var assetMergeRefs = []mergeRef{
 	// No UNIQUE key on the asset column: plain move.
 	{table: "findings", column: "asset_id", tenantCol: "tenant_id"},
-	{table: "exposures", column: "asset_id", tenantCol: "tenant_id"},
 	{table: "suppression_rules", column: "asset_id", tenantCol: "tenant_id"},
 	{table: "sla_policies", column: "asset_id", tenantCol: "tenant_id"},
 	{table: "scan_runs", column: "asset_id", tenantCol: "tenant_id"},
@@ -281,6 +280,7 @@ var assetMergeSpecialRefs = map[string]string{
 // assetMergeLeftAlone are references a merge deliberately does not move.
 var assetMergeLeftAlone = map[string]string{
 	"asset_risk_requests.asset_id":               "a request names the merged asset's own previous values and cannot apply to the kept asset; it is removed with the merged asset (ON DELETE CASCADE)",
+	"asset_deleted_links.asset_id":               "rows of a soft-deleted asset, and a merge takes live assets only (checkMergeTenant): a merged asset has none; those of its deleted neighbors name the kept asset (repointNonFKRefs)",
 	"asset_merge_log.kept_asset_id":              "the merge record itself",
 	"asset_merge_log.merged_asset_id":            "the merge record itself",
 	"asset_canonical_changes.asset_id":           "journal of the CTIS 2.0 name migration: names the asset as it was, kept as history",
@@ -293,6 +293,7 @@ var assetMergeLeftAlone = map[string]string{
 	"asset_technology_backfill_removed.asset_id": "audit record of a link the technology backfill deleted; it describes the asset as it was and is not part of the asset's live data",
 	"asset_resolution.asset_id":                  "a merged name's resolution state goes with it; the kept name keeps its own and the next resolution checks it again",
 	"asset_wildcard_dns.asset_id":                "a merged name's wildcard-only mark goes with it; the kept name keeps its own and the next filtered resolution marks it again",
+	"exposures.asset_id":                         "old table nothing writes: migration copy_old_exposures copied its rows to exposure_events, which move; the original goes with the merged asset (ON DELETE CASCADE)",
 	"easm_posture_assets.asset_id":               "derived posture facts: rebuilt on the next posture refresh, and reads skip assets that no longer exist",
 }
 
@@ -646,6 +647,15 @@ func repointNonFKRefs(ctx context.Context, tx *sql.Tx, tenantID, reviewID, keepI
 		{"pentest campaign assets", `UPDATE pentest_campaigns SET asset_ids = ARRAY(
 				SELECT DISTINCT CASE WHEN a = ANY($2) THEN $1::uuid ELSE a END FROM unnest(asset_ids) AS a)
 			WHERE tenant_id = $3 AND asset_ids && $2::uuid[]`},
+		// What a deleted neighbor was linked to, kept for its restore: the
+		// link leads to the kept asset when the neighbor comes back.
+		{"kept links of deleted assets", `UPDATE asset_deleted_links SET row_data = row_data
+				|| CASE WHEN (row_data->>'source_asset_id')::uuid = ANY($2::uuid[]) THEN jsonb_build_object('source_asset_id', $1::uuid) ELSE '{}' END
+				|| CASE WHEN (row_data->>'target_asset_id')::uuid = ANY($2::uuid[]) THEN jsonb_build_object('target_asset_id', $1::uuid) ELSE '{}' END
+			WHERE tenant_id = $3 AND kind IN ('asset_relationships', 'relationship_suggestions')
+			  AND ((row_data->>'source_asset_id')::uuid = ANY($2::uuid[]) OR (row_data->>'target_asset_id')::uuid = ANY($2::uuid[]))`},
+		{"kept children of deleted assets", `UPDATE asset_deleted_links SET row_data = jsonb_build_object('id', $1::uuid)
+			WHERE tenant_id = $3 AND kind = '` + deletedChildKind + `' AND (row_data->>'id')::uuid = ANY($2::uuid[])`},
 	}
 	for _, s := range stmts {
 		if _, err := tx.ExecContext(ctx, s.q, keepID, merge, tenantID); err != nil {

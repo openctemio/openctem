@@ -22,6 +22,15 @@ type fakeWebScope struct {
 	calls   int
 	tenant  shared.ID
 	targets []string
+	// pathExcluded and siteErr answer CheckSiteJob.
+	pathExcluded bool
+	siteErr      error
+}
+
+func (f *fakeWebScope) CheckSiteJob(_ context.Context, tenantID shared.ID, _ string, targets []string) (bool, error) {
+	f.calls++
+	f.tenant, f.targets = tenantID, targets
+	return f.pathExcluded, f.siteErr
 }
 
 func (f *fakeWebScope) BuildWebScope(_ context.Context, tenantID shared.ID, targets []string) (*WebScope, error) {
@@ -119,7 +128,6 @@ func TestWebJobGuard_EveryWebScanJobCarriesTheScope(t *testing.T) {
 func TestWebJobGuard_NonWebJobsUntouched(t *testing.T) {
 	f := &fakeWebScope{ws: adminScope}
 	for _, cmd := range []*commanddom.Command{
-		newCmd(t, commanddom.CommandTypeScan, map[string]any{"scanner": "httpx", "targets": []string{"app.example.com"}}),
 		newCmd(t, commanddom.CommandTypeScan, map[string]any{"scanner": "naabu", "targets": []string{"10.0.0.1"}}),
 		newCmd(t, commanddom.CommandTypeValidate, map[string]any{"executor_kind": "safe-check", "target": map[string]any{"address": "app.example.com"}}),
 		newCmd(t, commanddom.CommandTypeRetest, map[string]any{"scanner": "trivy", "targets": []string{"repo"}}),
@@ -135,6 +143,37 @@ func TestWebJobGuard_NonWebJobsUntouched(t *testing.T) {
 	}
 	if f.calls != 0 {
 		t.Fatalf("looked up the web scope %d time(s) for jobs without web requests", f.calls)
+	}
+}
+
+// An HTTP probe takes no web scope: a failed check refuses it, and an excluded
+// path on a target's host turns its redirects off without touching the rest.
+func TestWebJobGuard_HTTPProbe(t *testing.T) {
+	probe := func(cfg any) *commanddom.Command {
+		return newCmd(t, commanddom.CommandTypeScan, map[string]any{"scanner": "httpx", "targets": []string{"app.example.com"}, "config": cfg})
+	}
+	cmd := probe(map[string]any{"threads": 5})
+	before := string(cmd.Payload)
+	if err := NewWebJobGuard(&fakeWebScope{}, nil).GuardCreate(context.Background(), cmd); err != nil || string(cmd.Payload) != before {
+		t.Fatalf("no exclusion: %v, %s", err, cmd.Payload)
+	}
+	for name, cfg := range map[string]any{"none": nil, "asked for": map[string]any{"follow_redirects": true, "threads": 5}} {
+		f := &fakeWebScope{pathExcluded: true}
+		cmd := probe(cfg)
+		if err := NewWebJobGuard(f, nil).GuardCreate(context.Background(), cmd); err != nil {
+			t.Fatal(err)
+		}
+		p := payloadOf(t, cmd)
+		got, _ := p["config"].(map[string]any)
+		if got["follow_redirects"] != false || p[commanddom.PayloadKeyWebScope] != nil || cfg != nil && got["threads"] != float64(5) {
+			t.Errorf("%s: %s", name, cmd.Payload)
+		}
+		if !f.tenant.Equals(cmd.TenantID) {
+			t.Error("checked for another tenant")
+		}
+	}
+	if err := NewWebJobGuard(&fakeWebScope{siteErr: errors.New("down")}, nil).GuardCreate(context.Background(), probe(nil)); err == nil {
+		t.Error("a failed lookup did not refuse the probe")
 	}
 }
 

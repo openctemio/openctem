@@ -54,6 +54,11 @@ describe('pendingTenantsFor', () => {
       ['b', true],
       ['c', false],
     ])
+    // An owner's organization that waits for its deletion keeps the date.
+    const due = '2027-01-01T00:00:00Z'
+    expect(
+      pendingTenantsFor([row({ admission: 'ORGANIZATION_SUSPENDED', deletion_due_at: due })])[0]
+    ).toMatchObject({ organization_suspended: true, deletion_due_at: due })
     // Nothing but what the picker shows goes into the cookie.
     expect(Object.keys(got[0]).sort()).toEqual(['id', 'name', 'role', 'slug'])
   })
@@ -87,6 +92,18 @@ describe('pendingTenantsFromSignIn', () => {
       { id: 's', slug: 's', name: 'S', role: 'member', organization_suspended: true },
     ])
     expect(atSignIn).toEqual(later)
+  })
+
+  it('keeps the date of a deletion the owner can still cancel', () => {
+    const waiting = {
+      id: 's',
+      slug: 's',
+      name: 'S',
+      role: 'owner',
+      organization_suspended: true as const,
+      deletion_due_at: '2027-01-01T00:00:00Z',
+    }
+    expect(pendingTenantsFromSignIn(open, [waiting])).toEqual([...open, waiting])
   })
 
   it('does not list a suspended or ended membership, and carries nothing else', () => {

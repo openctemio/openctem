@@ -4,6 +4,7 @@ import * as React from 'react'
 import * as TooltipPrimitive from '@radix-ui/react-tooltip'
 
 import { cn } from '@/lib/utils'
+import { isFocusReturning } from '@/components/ui/focus-return'
 import { FLOATING_COLLISION_PADDING, FLOATING_SURFACE_CLASSES } from '@/components/ui/floating'
 
 /**
@@ -33,8 +34,25 @@ function Tooltip({ ...props }: React.ComponentProps<typeof TooltipPrimitive.Root
   )
 }
 
-function TooltipTrigger({ ...props }: React.ComponentProps<typeof TooltipPrimitive.Trigger>) {
-  return <TooltipPrimitive.Trigger data-slot="tooltip-trigger" {...props} />
+/**
+ * Focus opens the label, except when a menu, dialog or sheet closed and gave the
+ * focus back: nobody asked for the label then, and it would stay over the page.
+ */
+function TooltipTrigger({
+  onFocus,
+  ...props
+}: React.ComponentProps<typeof TooltipPrimitive.Trigger>) {
+  return (
+    <TooltipPrimitive.Trigger
+      data-slot="tooltip-trigger"
+      onFocus={(e) => {
+        onFocus?.(e)
+        // Radix opens the label unless the event is marked as handled.
+        if (isFocusReturning()) e.preventDefault()
+      }}
+      {...props}
+    />
+  )
 }
 
 function TooltipContent({

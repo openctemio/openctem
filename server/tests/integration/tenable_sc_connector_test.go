@@ -27,7 +27,23 @@ import (
 // tenable_sc tool can claim; the sensor's CTIS reports (the sensor repo's
 // golden output) ingest bound to the command; a mitigated row resolves the
 // open finding; completion moves the integration's cursor.
-func TestTenableSCConnector_Flow(t *testing.T) {
+func TestTenableSCConnector_Flow(t *testing.T) { tenableSCFlow(t, false) }
+
+// A connector that waits for a confirmation imports the same assets and
+// findings and moves its cursor; only the scope step waits.
+func TestTenableSCConnector_HeldImportsAll(t *testing.T) { tenableSCFlow(t, true) }
+
+// noScope counts what a sync asked the scope for.
+type noScope struct{ added, held int }
+
+func (n *noScope) NotifyConnectorScope(context.Context, shared.ID, string) {}
+func (n *noScope) NotifyConnectorHeld(context.Context, shared.ID, string)  { n.held++ }
+func (n *noScope) AddConnectorAssets(context.Context, shared.ID, string, shared.ID) (int, error) {
+	n.added++
+	return 1, nil
+}
+
+func tenableSCFlow(t *testing.T, held bool) {
 	sqldb := setupTestDB(t)
 	t.Cleanup(func() { _ = sqldb.Close() })
 	db := &postgres.DB{DB: sqldb}
@@ -49,6 +65,10 @@ func TestTenableSCConnector_Flow(t *testing.T) {
 		integration.ProviderTenable, integration.AuthTypeAPIKey)
 	intg.SetConfig(map[string]any{"engine": "tenable_sc", "execution_mode": "sensor",
 		"sensor_id": connSensor.String(), "instance": "sc-prod"})
+	if held {
+		at := time.Now()
+		intg.SetScopeHeldAt(&at)
+	}
 	if err := intRepo.Create(ctx, intg); err != nil {
 		t.Fatalf("create integration: %v", err)
 	}
@@ -56,6 +76,9 @@ func TestTenableSCConnector_Flow(t *testing.T) {
 	cmdRepo := postgres.NewCommandRepository(db)
 	svc := tenablesc.NewService(intRepo, sensorRepo, cmdRepo, postgres.NewFindingRepository(db), nil, logger.NewNop())
 	svc.SetSyncClaimer(intRepo)
+	scope := &noScope{}
+	svc.SetScopeAdder(scope)
+	svc.SetScopeHold(intRepo)
 
 	// Another tenant cannot sync it.
 	if _, err := svc.RequestSync(ctx, other, intg.ID(), tenablesc.TriggerManual, nil); err == nil {
@@ -184,6 +207,15 @@ func TestTenableSCConnector_Flow(t *testing.T) {
 	if st.LastSuccessfulSync == nil || st.LastOutcome != tenablesc.OutcomeCompleted || st.ActiveIPs != 400 ||
 		stored.Status() != integration.StatusConnected || stored.LastSyncAt() == nil {
 		t.Fatalf("after completion: state %+v status %s", st, stored.Status())
+	}
+
+	// The golden hosts are in the inventory, held or not.
+	if n := count(`SELECT COUNT(DISTINCT asset_id) FROM findings WHERE tenant_id = $1 AND tool_name = 'tenable_sc'
+		AND asset_id IN (SELECT id FROM assets WHERE tenant_id = $1)`, tenant.String()); n == 0 {
+		t.Fatal("no asset was imported")
+	}
+	if held && (scope.held != 1 || scope.added != 0 || st.ScopeHeldAt == nil) {
+		t.Fatalf("held: %+v, state %v", scope, st.ScopeHeldAt)
 	}
 
 	// The scheduled claim is compare-and-set: of two replicas, one wins.

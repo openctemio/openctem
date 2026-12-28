@@ -83,7 +83,7 @@
   "crownJewels.sheet.owner": "Owner",
   "crownJewels.sheet.reachability": "Reachability",
   "crownJewels.sheet.reachable": "Reachable from the internet ({exposure})",
-  "crownJewels.sheet.reachableDesc": "This drives its risk. Review the attack paths in Exposure Chains.",
+  "crownJewels.sheet.reachableDesc": "This drives its risk: see the possible paths to it in Attack paths.",
   "crownJewels.sheet.sensitive": "Sensitive data",
   "crownJewels.sheet.stat.findings": "Open findings",
   "crownJewels.sheet.stat.impact": "Business impact",

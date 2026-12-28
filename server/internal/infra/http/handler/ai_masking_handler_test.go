@@ -19,12 +19,13 @@ import (
 )
 
 type stubMaskingStore struct {
-	gotTID     string
-	gotUpdate  tenantai.MaskingUpdate
-	gotPreview tenantai.PreviewInput
-	gotReal    tenantai.RealDataInput
-	preview    tenantai.MaskingPreview
-	err        error
+	gotTID      string
+	gotUpdate   tenantai.MaskingUpdate
+	gotPreview  tenantai.PreviewInput
+	gotReal     tenantai.RealDataInput
+	gotEvidence tenantai.EvidenceInput
+	preview     tenantai.MaskingPreview
+	err         error
 }
 
 func (s *stubMaskingStore) GetMasking(_ context.Context, tid string) (tenantai.MaskingView, error) {
@@ -53,6 +54,16 @@ func (s *stubMaskingStore) AllowRealSecrets(_ context.Context, tid string, in te
 }
 
 func (s *stubMaskingStore) StopRealData(_ context.Context, tid string, _ bool, _ auditapp.AuditContext) (tenantai.MaskingView, error) {
+	s.gotTID = tid
+	return tenantai.MaskingView{}, s.err
+}
+
+func (s *stubMaskingStore) AllowEvidence(_ context.Context, tid string, in tenantai.EvidenceInput, _ auditapp.AuditContext) (tenantai.MaskingView, error) {
+	s.gotTID, s.gotEvidence = tid, in
+	return tenantai.MaskingView{}, s.err
+}
+
+func (s *stubMaskingStore) StopEvidence(_ context.Context, tid string, _ auditapp.AuditContext) (tenantai.MaskingView, error) {
 	s.gotTID = tid
 	return tenantai.MaskingView{}, s.err
 }
@@ -115,5 +126,28 @@ func TestAIMaskingHandler_Errors(t *testing.T) {
 		if rec.Code != tc.want {
 			t.Errorf("%s: status %d want %d (%s)", name, rec.Code, tc.want, rec.Body)
 		}
+	}
+}
+
+// The switch for evidence names the connection shown; the tenant is the caller's.
+func TestAIMaskingHandler_Evidence(t *testing.T) {
+	st := &stubMaskingStore{}
+	h := NewAIMaskingHandler(st, validator.New(), logger.NewNop())
+	send := func(body string) int {
+		rec := httptest.NewRecorder()
+		h.AllowEvidence(rec, maskReq(http.MethodPost, body))
+		return rec.Code
+	}
+	if code := send(`{"connection":"platform","mark":"m1"}`); code != http.StatusOK || st.gotTID != maskTenant || st.gotEvidence.Mark != "m1" {
+		t.Errorf("status %d, %+v", code, st.gotEvidence)
+	}
+	for _, body := range []string{`{}`, `{"connection":"worker"}`, `[]`} {
+		if code := send(body); code < 400 || code >= 500 {
+			t.Errorf("%s: status %d", body, code)
+		}
+	}
+	st.err = tenantai.ErrEvidenceUnavailable
+	if code := send(`{"connection":"own"}`); code < 500 {
+		t.Errorf("not wired: status %d", code)
 	}
 }

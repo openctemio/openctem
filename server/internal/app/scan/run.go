@@ -424,12 +424,17 @@ func (s *Service) SaveQuickScan(ctx context.Context, tenantID, scanID, name stri
 	if err := refuseManaged(sc); err != nil {
 		return nil, err
 	}
+	quickName := sc.Name
 	if err := sc.SaveAsConfiguration(name); err != nil {
 		return nil, err
 	}
 	if err := s.scanRepo.Update(ctx, sc); err != nil {
 		return nil, err
 	}
+	s.logAudit(ctx, AuditContext{TenantID: tenantID},
+		NewSuccessEvent(audit.ActionScanConfigUpdated, audit.ResourceTypeScanConfig, sc.ID.String()).
+			WithResourceName(sc.Name).
+			WithMessage(fmt.Sprintf("Quick scan '%s' saved as scan '%s'", quickName, sc.Name)))
 	s.logger.Info("quick scan saved as configuration", "scan_id", sc.ID.String(), "tenant_id", tenantID)
 	return sc, nil
 }

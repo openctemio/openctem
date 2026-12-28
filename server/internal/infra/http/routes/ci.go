@@ -115,6 +115,7 @@ func registerCIRoutes(
 
 		r.GET("/pipelines", admin.ListPipelines, middleware.Require(permission.CIRead))
 		r.GET("/pipelines/{id}", admin.GetPipeline, middleware.Require(permission.CIRead))
+		r.GET("/pipelines/{id}/retire-preview", admin.RetirePreview, middleware.Require(permission.CIWrite))
 		r.POST("/pipelines/{id}/retire", admin.RetirePipeline, middleware.Require(permission.CIWrite))
 
 		// Refused pipelines name repositories that may not be assets yet:
@@ -129,8 +130,11 @@ func registerCIRoutes(
 		r.PUT("/coverage/expectations/{id}", admin.SetCoverageExpectation, middleware.Require(permission.CIPolicy))
 		r.DELETE("/coverage/expectations/{id}", admin.DeleteCoverageExpectation, middleware.Require(permission.CIPolicy))
 
-		r.GET("/runs", admin.ListRuns, middleware.Require(permission.CIRead))
-		r.GET("/runs/{id}", admin.GetRun, middleware.Require(permission.CIRead))
+		// The runs of the caller's repositories are the only CI data the
+		// narrow permission opens; its answer has fewer fields
+		// (handler/ci_run_narrow.go).
+		r.GET("/runs", admin.ListRuns, middleware.RequireAny(permission.CIRead, permission.CIRunsRead))
+		r.GET("/runs/{id}", admin.GetRun, middleware.RequireAny(permission.CIRead, permission.CIRunsRead))
 
 		r.GET("/gate-policies", admin.ListGatePolicies, middleware.Require(permission.CIRead))
 		r.POST("/gate-policies", admin.CreateGatePolicy, middleware.Require(permission.CIPolicy))

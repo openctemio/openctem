@@ -30,6 +30,10 @@ func (f *fakeFindingRepo) GetByID(_ context.Context, _, _ shared.ID) (*vulnerabi
 	return f.finding, nil
 }
 
+func (f *fakeFindingRepo) ListIDsByWorkItemURI(context.Context, shared.ID, string, int) ([]shared.ID, error) {
+	return []shared.ID{f.finding.ID()}, nil
+}
+
 func (f *fakeFindingRepo) UpdateWorkItemURIs(_ context.Context, _, _ shared.ID, uris []string) error {
 	f.updateCalls++
 	f.updated = uris
@@ -507,7 +511,7 @@ func TestBuildIssueBody_IncludesMobilizationBrief(t *testing.T) {
 		AlternativeFixes:   []string{"use an ORM", "add an allow-list validator"},
 	})
 
-	body := buildIssueBody(f)
+	body := buildIssueBody(f, DataFlowSection{})
 
 	for _, want := range []string{
 		"Definition of done:", "scanner reports 0 instances on main for 2 scans",
@@ -532,7 +536,7 @@ func TestBuildIssueBody_SecretFindingKeepsBriefButNotSecret(t *testing.T) {
 		SuccessCriteria: "credential rotated and revoked",
 	})
 
-	body := buildIssueBody(f)
+	body := buildIssueBody(f, DataFlowSection{})
 
 	if strings.Contains(body, "AKIAIOSFODNN7EXAMPLE") {
 		t.Errorf("secret leaked into body: %q", body)

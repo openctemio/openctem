@@ -62,10 +62,10 @@ const WIRED: Record<string, string> = {
 
 /** Add-rule surfaces whose suggestions are not built yet. Only shrinks. */
 const PENDING = [
-  'src/app/(dashboard)/settings/integrations/ticketing/page.tsx',
   'src/features/import-mappings/components/import-mapping-editor.tsx',
   'src/features/import-mappings/components/import-mapping-list-view.tsx',
   'src/features/import-mappings/components/mapping-table.tsx',
+  'src/features/integrations/components/ticketing-row-actions.tsx',
   'src/features/ticket-mapping/components/workflow-mapper.tsx',
   'console/src/app/(console)/scanning/target-mappings/page.tsx',
   'console/src/features/admin-console/components/target-mapping-dialog.tsx',

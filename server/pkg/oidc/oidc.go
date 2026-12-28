@@ -258,6 +258,10 @@ type Expectations struct {
 	MaxAuthAge time.Duration
 }
 
+// ErrNotFresh: a new authentication was asked for and the verified id_token
+// does not show one (auth_time missing or too old).
+var ErrNotFresh = errors.New("the provider did not confirm a new authentication")
+
 // Claims are the id_token claims the sign-in flows read.
 type Claims struct {
 	Email         string   `json:"email"`
@@ -354,11 +358,11 @@ func (c *Client) VerifyIDToken(ctx context.Context, raw string, exp Expectations
 	}
 	if exp.MaxAuthAge > 0 {
 		if claims.AuthTime == nil {
-			return nil, errors.New("id_token: auth_time is missing although a fresh authentication was requested")
+			return nil, fmt.Errorf("id_token: auth_time is missing: %w", ErrNotFresh)
 		}
 		age := c.now().Sub(claims.AuthTime.Time)
 		if age > exp.MaxAuthAge+signInLeeway || age < -signInLeeway {
-			return nil, errors.New("id_token: the provider did not authenticate the user again")
+			return nil, fmt.Errorf("id_token: auth_time is not recent: %w", ErrNotFresh)
 		}
 	}
 	return claims, nil

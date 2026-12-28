@@ -20,6 +20,7 @@ import { typedTextMatches } from '@/components/confirm-dialog'
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslation } from '@/context/i18n-provider'
 import { AdminApiError } from '@console/lib/admin-api/client'
+import { isSecondApprovalNeeded } from '@console/lib/admin-api/second-approval'
 import { StepUpCodeField, useReasonAndCode } from './step-up-code-hint'
 
 /** Shortest reason the console accepts for a sensitive action. */
@@ -78,6 +79,8 @@ export interface AdminConfirmDialogProps {
    * ignores surrounding spaces and Unicode composition, as in ConfirmDialog.
    */
   typeToConfirm?: string
+  /** A reason that was already typed for the same act; it can still be changed. */
+  initialReason?: string
   onConfirm: (proof: AdminConfirmProof) => Promise<void>
 }
 
@@ -99,6 +102,7 @@ export function AdminConfirmDialog({
   children,
   canSubmit = true,
   typeToConfirm,
+  initialReason,
   onConfirm,
 }: AdminConfirmDialogProps) {
   const { t } = useTranslation()
@@ -130,7 +134,8 @@ export function AdminConfirmDialog({
     setTyped('')
     setError(null)
     setBusy(false)
-  }, [open])
+    if (open && initialReason) setReason(initialReason.slice(0, REASON_MAX))
+  }, [open, initialReason, setReason])
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -142,6 +147,12 @@ export function AdminConfirmDialog({
       reset()
       onOpenChange(false)
     } catch (err) {
+      if (isSecondApprovalNeeded(err)) {
+        // The approval dialog takes over: nothing went wrong here.
+        reset()
+        onOpenChange(false)
+        return
+      }
       setError(stepUpErrorMessage(err, t))
       // A used code cannot be replayed: clear it so the next one is typed.
       setCode('')

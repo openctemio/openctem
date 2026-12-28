@@ -1,1 +1,18 @@
 # TLS mode `http` for the admin site: plain HTTP behind the operator's TLS proxy.
+# One site for the whole port, so the name is checked here: the console's own
+# (OPENCTEM_HOSTNAME or OPENCTEM_ADMIN_HOST, and the one in
+# OPENCTEM_ADMIN_PUBLIC_URL) or localhost, in Host, or in the X-Forwarded-Host
+# of a trusted proxy that sends its own Host. An install that set neither name
+# keeps answering every name (OPENCTEM_ADMIN_ANY_NAME_PEERS is then every
+# address, else none); the entrypoint warns about it.
+@other_name {
+	not host {$OPENCTEM_ADMIN_NAMES:localhost}
+	not remote_ip {$OPENCTEM_ADMIN_ANY_NAME_PEERS:255.255.255.255/32}
+	not {
+		remote_ip {$OPENCTEM_ADMIN_TRUSTED_PEERS:255.255.255.255/32}
+		header_regexp X-Forwarded-Host {$OPENCTEM_ADMIN_NAMES_REGEXP:^$}
+	}
+}
+handle @other_name {
+	respond "This is not the platform console's address. Open it by its own name (OPENCTEM_ADMIN_PUBLIC_URL), and let your proxy pass that name on in Host or X-Forwarded-Host." 421
+}

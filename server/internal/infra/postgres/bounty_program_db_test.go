@@ -122,14 +122,14 @@ func TestBountyProgramRepository(t *testing.T) {
 
 	// Pause: entries inactive; resume: active again.
 	p.Status = bountyprogram.StatusPaused
-	if err := repo.SetStatus(ctx, p, scope.StatusInactive); err != nil {
+	if err := repo.SetStatus(ctx, p, scope.StatusInactive, nil); err != nil {
 		t.Fatal(err)
 	}
 	if s, _ := targets.GetByID(ctx, tenant, e1.ID()); s.Status() != scope.StatusInactive {
 		t.Fatalf("paused entry: %v", s.Status())
 	}
 	p.Status = bountyprogram.StatusActive
-	if err := repo.SetStatus(ctx, p, scope.StatusActive); err != nil {
+	if err := repo.SetStatus(ctx, p, scope.StatusActive, nil); err != nil {
 		t.Fatal(err)
 	}
 	if s, _ := targets.GetByID(ctx, tenant, e1.ID()); !s.IsActive() {
@@ -246,7 +246,7 @@ func TestBountyProgramSync(t *testing.T) {
 	}
 	// Accepting clears the pending terms (updateProgram writes them).
 	got.Pending = nil
-	if err := repo.SetStatus(ctx, got, scope.StatusActive); err != nil {
+	if err := repo.SetStatus(ctx, got, scope.StatusActive, nil); err != nil {
 		t.Fatal(err)
 	}
 	if again, _ := repo.GetByID(ctx, tenant, p.ID); again.Pending != nil {

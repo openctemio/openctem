@@ -25,6 +25,7 @@ import {
   useAdminPromotions,
   useAdminUsers,
 } from '@console/features/admin-console/api/use-admin-users'
+import { usePlatformRoleAssignments } from '@console/features/admin-console/api/use-platform-roles'
 import { useAdmin } from '@console/features/admin-console/components/admin-console-shell'
 import {
   AdminConfirmDialog,
@@ -41,7 +42,7 @@ import {
 } from '@console/features/admin-console/types'
 import { useTranslation } from '@/context/i18n-provider'
 import { PendingPromotions } from '@console/features/admin-console/components/pending-promotions'
-import { roleName } from '@console/features/admin-console/lib/role-name'
+import { roleName, roleNames } from '@console/features/admin-console/lib/role-name'
 import { RoleRequiredNotice } from '@console/features/admin-console/components/role-required-notice'
 
 const roleLabel = (t: ReturnType<typeof useTranslation>['t'], r: AdminRole) => roleName(t, r)
@@ -122,6 +123,12 @@ export default function AdministratorsPage() {
   const { data, error, isLoading, mutate } = useAdminUsers(1, isSuper)
   // The same SWR key as the list of waiting promotions: a new one shows at once.
   const { mutate: mutatePromotions } = useAdminPromotions(isSuper)
+  // Every role a person holds. Until it is read, the base role stands alone.
+  const { data: assignments, mutate: mutateRoles } = usePlatformRoleAssignments(isSuper)
+  const rolesOf = useMemo(
+    () => new Map((assignments?.data ?? []).map((a) => [a.admin_id, a.roles])),
+    [assignments]
+  )
   const [pending, setPending] = useState<Pending | null>(null)
   const admins = useMemo(() => data?.data ?? [], [data])
 
@@ -197,6 +204,7 @@ export default function AdministratorsPage() {
       )
     }
     void mutate()
+    void mutateRoles()
   }
 
   const columns = useMemo<ColumnDef<AdminUserRecord>[]>(
@@ -246,9 +254,14 @@ export default function AdministratorsPage() {
           kind: 'text',
           label: t('admin.securityAdministratorsPage.role', 'Role'),
         },
-        cell: ({ row }) => (
-          <span className="block truncate">{roleLabel(t, row.original.role)}</span>
-        ),
+        cell: ({ row }) => {
+          const names = roleNames(t, row.original.role, rolesOf.get(row.original.id))
+          return (
+            <span className="block truncate" title={names}>
+              {names}
+            </span>
+          )
+        },
       },
       {
         id: 'sign_in',
@@ -390,7 +403,7 @@ export default function AdministratorsPage() {
         },
       },
     ],
-    [me.id, t]
+    [me.id, rolesOf, t]
   )
 
   if (!isSuper) {
@@ -541,6 +554,7 @@ export default function AdministratorsPage() {
             onCreated={() => {
               void mutate()
               void mutatePromotions()
+              void mutateRoles()
             }}
           />
         </PageHeader>

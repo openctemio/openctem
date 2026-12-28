@@ -2,6 +2,7 @@ package widgets
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -79,7 +80,7 @@ func richFacts() *storyFacts {
 		brByClass: []dashboard.CountRow{{Keys: []string{"P0", "high"}, Count: 1}, {Keys: []string{"P1", "high"}, Count: 9}},
 		fix:       &dashboard.FixLever{SuggestionID: shared.NewID(), Title: "Upgrade openssl to 3.0.15", Findings: 27, Assets: 14, PriorityOpen: 12, Points: 70},
 		due:       4, past: 10, kevOpen: 9,
-		days: []dashboard.DayRow{{Opened: 5, Fixed: 12}, {Opened: 3, Fixed: 1}},
+		days: []dashboard.DayRow{{Opened: 5, Fixed: 12, NetDelta: -9}, {Opened: 3, Fixed: 1, NetDelta: 2}},
 	}
 }
 
@@ -146,6 +147,95 @@ func TestLevers_NothingToDo(t *testing.T) {
 	}
 }
 
+// More found than fixed, and still fewer open: findings accepted or marked as
+// false alarms leave the open count too.
+func TestNetChange_IsNotFoundMinusFixed(t *testing.T) {
+	facts := richFacts()
+	facts.days = []dashboard.DayRow{{Day: time.Now().UTC(), Opened: 6, Fixed: 2, NetDelta: -3}}
+	s := NewService(nil, nil, facts, nil)
+	b, err := s.brief(context.Background(), orgScope(shared.NewID()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.Items[0].Kind != BriefChange || b.Items[0].Variant != VariantDown || b.Items[0].Chips[5].Value != 7 {
+		t.Errorf("brief %+v", b.Items[0])
+	}
+	v := s.widget(context.Background(), 0, ctemWidget("flow.new_vs_fixed", "diverging", 0), true, orgScope(shared.NewID()))
+	if v.Series == nil || v.Series.Totals["net"] != -3 || v.Series.Totals["opened"] != 6 {
+		t.Errorf("flow %s %+v", v.Reason, v.Series)
+	}
+}
+
+// Five old findings reopened, nothing new and nothing fixed: five more open,
+// said as five reopened, never as "finding faster than fixing".
+func TestNetChange_SaysReopened(t *testing.T) {
+	facts := richFacts()
+	facts.days = []dashboard.DayRow{{Day: time.Now().UTC(), Reopened: 5, NetDelta: 5}}
+	s := NewService(nil, nil, facts, nil)
+	b, err := s.brief(context.Background(), orgScope(shared.NewID()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := b.Items[0]
+	if c.Kind != BriefChange || c.Variant != VariantUp || c.Chips[2] != (BriefChip{Key: "reopened", Value: 5}) || c.Chips[5].Value != 0 {
+		t.Errorf("brief %+v", c)
+	}
+	v := s.widget(context.Background(), 0, ctemWidget("flow.new_vs_fixed", "diverging", 0), true, orgScope(shared.NewID()))
+	if v.Series == nil || v.Series.Totals["net"] != 5 || v.Series.Totals["reopened"] != 5 {
+		t.Errorf("flow %s %+v", v.Reason, v.Series)
+	}
+}
+
+// Each cause of the change is told apart: 2 reopened, 3 held, 1 no longer held
+// and 1 accepted give one fewer open.
+func TestNetChange_TellsReopenedAndHeldApart(t *testing.T) {
+	facts := richFacts()
+	facts.days = []dashboard.DayRow{{Day: time.Now().UTC(), Reopened: 2, Held: 3, Released: 1, NetDelta: -1}}
+	b, err := NewService(nil, nil, facts, nil).brief(context.Background(), orgScope(shared.NewID()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []BriefChip{{Key: "opened"}, {Key: "fixed"}, {Key: "reopened", Value: 2}, {Key: "held", Value: 3}, {Key: "released", Value: 1}, {Key: "closed_otherwise", Value: 1}}
+	if !slices.Equal(b.Items[0].Chips, want) {
+		t.Errorf("chips %+v, want %+v", b.Items[0].Chips, want)
+	}
+}
+
+// A period that began before reopened and held findings were recorded says from
+// when its figure is complete; a later one says nothing.
+func TestChangeKnownSince(t *testing.T) {
+	yesterday, lastYear := time.Now().UTC().AddDate(0, 0, -1), time.Now().UTC().AddDate(-1, 0, 0)
+	facts := richFacts()
+	s := NewService(nil, nil, facts, nil)
+	show := func(w dashboard.Widget) WidgetValue {
+		return s.widget(context.Background(), 0, w, true, orgScope(shared.NewID()))
+	}
+	compared := func(w dashboard.Widget) dashboard.Widget {
+		w.Config["data"].(map[string]any)["time"] = map[string]any{"compare": string(dashboard.ComparePreviousPeriod)}
+		return w
+	}
+	for _, w := range []dashboard.Widget{
+		ctemWidget("flow.new_vs_fixed", "diverging", 0),
+		ctemWidget("brief.weekly", "brief", 0),
+		compared(ctemWidget("exposure.kpis", "kpi", 0)),
+	} {
+		for _, tc := range []struct {
+			name        string
+			known, want *time.Time
+		}{{"recorded always", nil, nil}, {"recorded before the period", &lastYear, nil}, {"recorded within the period", &yesterday, &yesterday}} {
+			facts.changeKnown = tc.known
+			if v := show(w); v.State != StateReady || v.ChangeKnownSince != tc.want {
+				t.Errorf("%s, %s: state %s (%s), since %v, want %v", v.Metric, tc.name, v.State, v.Reason, v.ChangeKnownSince, tc.want)
+			}
+		}
+	}
+	// A figure that does not follow the open count back says nothing.
+	facts.changeKnown = &yesterday
+	if v := show(ctemWidget("exposure.levers", "levers", 0)); v.ChangeKnownSince != nil {
+		t.Errorf("levers: since %v", v.ChangeKnownSince)
+	}
+}
+
 func TestBrief_DeterministicSentences(t *testing.T) {
 	facts := richFacts()
 	s := NewService(nil, nil, facts, nil)
@@ -166,6 +256,10 @@ func TestBrief_DeterministicSentences(t *testing.T) {
 	}
 	if items[0].Variant != VariantDown || items[0].Chips[0].Value != 8 || items[0].Chips[1].Value != 13 {
 		t.Errorf("change %+v", items[0])
+	}
+	// 8 found, 13 fixed, 7 fewer open: 2 left without a fix.
+	if c := items[0].Chips; len(c) != 6 || c[5].Key != "closed_otherwise" || c[5].Value != 2 {
+		t.Errorf("chips %+v", c)
 	}
 	for _, c := range items[0].Chips {
 		if c.Drill != "" {

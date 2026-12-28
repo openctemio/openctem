@@ -111,6 +111,7 @@ vi.mock('@/lib/permissions', async (orig) => ({
   ...(await orig<typeof import('@/lib/permissions')>()),
   usePermissions: () => ({ can: () => false }),
 }))
+vi.mock('@/features/ai-checks/api/use-ai-usable', () => ({ useAIUsable: () => true }))
 vi.mock('@/features/integrations/api/use-tenant-modules', () => ({
   useModuleEnabled: () => true,
 }))

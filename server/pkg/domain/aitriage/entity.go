@@ -3,6 +3,7 @@ package aitriage
 
 import (
 	"encoding/json"
+	"strings"
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -353,6 +354,10 @@ const (
 	NotFiledUnchecked = "rights_not_checked"
 	// NotFiledPentest: a pentest finding is decided in its campaign.
 	NotFiledPentest = "pentest"
+	// NotFiledNoEvidence: asked for a ground in the evidence, the AI gave none.
+	NotFiledNoEvidence = "no_evidence"
+	// NotFiledNoAnswer: that question got no answer.
+	NotFiledNoAnswer = "no_answer"
 	// NotFiledAIOff: AI, its module or its use case was turned off while the
 	// model answered.
 	NotFiledAIOff = "ai_off"
@@ -363,6 +368,9 @@ const (
 
 	notFiledKey = "not_filed"
 	inputKey    = "input_hash"
+	answerKey   = "answer"
+	heldKey     = "severity_needs_person"
+	settingsKey = "settings"
 )
 
 func (r *TriageResult) note(key, value string) {
@@ -379,6 +387,65 @@ func (r *TriageResult) SetInput(hash string) { r.note(inputKey, hash) }
 func (r *TriageResult) Input() string {
 	s, _ := r.metadata[inputKey].(string)
 	return s
+}
+
+// NoteLowerSeverity notes why the proposed severity waits for a person.
+func (r *TriageResult) NoteLowerSeverity(why []string) { r.note(heldKey, strings.Join(why, ",")) }
+
+// SeverityNeedsPerson is what NoteLowerSeverity noted.
+func (r *TriageResult) SeverityNeedsPerson() []string {
+	s, _ := r.metadata[heldKey].(string)
+	if s == "" {
+		return nil
+	}
+	return strings.Split(s, ",")
+}
+
+// SetAnswer notes the answer of the press, as its reader wrote it.
+func (r *TriageResult) SetAnswer(answer string) { r.note(answerKey, answer) }
+
+// Answer is what SetAnswer noted ("" for a result from before there was one).
+func (r *TriageResult) Answer() string {
+	s, _ := r.metadata[answerKey].(string)
+	return s
+}
+
+// Settings is what an answer was made with, for people to read later. SECURITY:
+// never a key, the address of a connection, a person's name, a masked term or
+// anything of the finding.
+type Settings struct {
+	// Product is the version of the product, and so of its questions.
+	Product  string `json:"product"`
+	Provider string `json:"provider"`
+	Model    string `json:"model"`
+	// Ceiling is the highest class of data that could be sent.
+	Ceiling string `json:"ceiling"`
+	// Masked are the kinds of value that were replaced before sending.
+	Masked []string `json:"masked"`
+}
+
+// SetSettings notes what the question is asked with.
+func (r *TriageResult) SetSettings(s Settings) {
+	b, _ := json.Marshal(s) // strings only
+	r.note(settingsKey, string(b))
+}
+
+// SettingsNote is that note as a store merges it into the metadata of a run.
+func SettingsNote(s Settings) (string, error) {
+	var r TriageResult
+	r.SetSettings(s)
+	b, err := json.Marshal(r.metadata)
+	return string(b), err
+}
+
+// Settings is what SetSettings noted; nil for a result from before it was kept.
+func (r *TriageResult) Settings() *Settings {
+	b, _ := r.metadata[settingsKey].(string)
+	var s Settings
+	if b == "" || json.Unmarshal([]byte(b), &s) != nil {
+		return nil
+	}
+	return &s
 }
 
 // KeepAsSuggestion notes why nothing was filed from the result.

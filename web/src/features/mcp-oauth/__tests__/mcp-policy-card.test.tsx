@@ -132,9 +132,19 @@ describe('MCP policy card', () => {
 
   it('describes every write scope without calling it a comment', () => {
     renderCard()
-    expect(
-      screen.getByText(/nothing it writes is saved until a person confirms it/)
-    ).toBeInTheDocument()
+    expect(screen.getByText(/it never exceeds that member's own rights/)).toBeInTheDocument()
+    // Some acts run at once, so the card does not promise a confirmation for all.
+    expect(screen.queryByText(/until a person confirms/)).toBeNull()
     expect(screen.queryByText(/each comment waits/)).toBeNull()
+  })
+
+  it('says that proof of possession leaves API keys out, and turns them off right there', () => {
+    renderCard()
+    expect(screen.queryByText('API keys are not covered.')).toBeNull()
+    fireEvent.click(screen.getByRole('switch', { name: /Require proof of possession/ }))
+    expect(screen.getByText('API keys are not covered.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Turn off API keys' }))
+    expect(screen.getByRole('switch', { name: 'API keys on the MCP server' })).not.toBeChecked()
+    expect(screen.queryByText('API keys are not covered.')).toBeNull()
   })
 })

@@ -107,6 +107,9 @@ func registerAISettingsRoutes(router Router, h *handler.AISettingsHandler, maski
 			r.POST("/masking/real-data/secrets", masking.AllowRealSecrets, middleware.RequireAdmin(), middleware.Require(permission.SettingsWrite), requireStepUp())
 			r.DELETE("/masking/real-data", masking.StopRealData, middleware.RequireAdmin(), middleware.Require(permission.SettingsWrite))
 			r.DELETE("/masking/real-data/secrets", masking.StopRealSecrets, middleware.RequireAdmin(), middleware.Require(permission.SettingsWrite))
+			// What scanners recorded, for the connection in use: the same gates.
+			r.POST("/masking/evidence", masking.AllowEvidence, middleware.RequireAdmin(), middleware.Require(permission.SettingsWrite), requireStepUp())
+			r.DELETE("/masking/evidence", masking.StopEvidence, middleware.RequireAdmin(), middleware.Require(permission.SettingsWrite))
 			r.POST("/masking/preview", masking.Preview, middleware.RequireAdmin(), middleware.Require(permission.SettingsRead))
 		}
 	}, buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware)...)

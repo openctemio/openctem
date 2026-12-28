@@ -24,6 +24,7 @@ import {
   Inbox,
   KeyRound,
   Pencil,
+  Radar,
   Power,
   PowerOff,
   Trash2,
@@ -51,13 +52,21 @@ import {
   useScopeTargetProvidersApi,
   useScopeTargetsApi,
 } from '../api/use-scope-api'
+import { countsUnknown } from '../lib/status-counts'
 import type { ApiScopeTarget } from '../api/scope-api.types'
 import type { AssetEdge } from '@/features/assets/types/asset.types'
+import {
+  blockedBy,
+  changeBlocked,
+  correctionBlocked,
+  noFurtherNamesText,
+} from '../lib/change-access'
 import { scopeErrorMessage } from '../lib/scope-codes'
 import { noLongerOursPattern } from '../lib/exclusion-kind'
 import {
   authorizedByText,
   ciTrustManaged,
+  connectionHref,
   coversText,
   entryStatus,
   expiryText,
@@ -133,7 +142,7 @@ interface ScopeEntriesTableProps {
    */
   onNoLongerOurs?: (entry: ApiScopeTarget) => void
   /** Every entry counted per status, as the list's own answer carries them. */
-  onStatusCounts?: (counts: Record<string, number> | undefined) => void
+  onStatusCounts?: (counts: Record<string, number> | undefined, unknown: boolean) => void
 }
 
 export function ScopeEntriesTable({
@@ -171,7 +180,7 @@ export function ScopeEntriesTable({
     }),
     [query.search, kind, query.status, provider]
   )
-  const { data, isLoading } = useScopeTargetsApi({
+  const { data, error, isLoading } = useScopeTargetsApi({
     ...listFilters,
     page: query.page,
     per_page: query.perPage,
@@ -190,9 +199,10 @@ export function ScopeEntriesTable({
   }))
   const entries = data?.data ?? []
   const statusCounts = data?.status_counts
+  const noCounts = countsUnknown({ data, error })
   useEffect(() => {
-    onStatusCounts?.(statusCounts)
-  }, [statusCounts, onStatusCounts])
+    onStatusCounts?.(statusCounts, noCounts)
+  }, [statusCounts, noCounts, onStatusCounts])
 
   const [editEntry, setEditEntry] = useState<ApiScopeTarget | null>(null)
   const [deleteEntry, setDeleteEntry] = useState<ApiScopeTarget | null>(null)
@@ -210,36 +220,57 @@ export function ScopeEntriesTable({
     }
   }
 
-  const ciTrustPage = '/ci-cd?tab=connections'
-
   const actionsFor = (e: ApiScopeTarget): RowAction[] => {
     const id = e.id ?? ''
     const st = entryStatus(e)
     if (ciTrustManaged(e)) {
-      // A CI trust keeps this entry: it changes through the trust, and an
-      // exclusion keeps one repository out.
-      return [
-        {
-          label: t('scope.ciTrust.openTrust', 'Open the CI trust'),
-          icon: KeyRound,
-          onClick: () => router.push(ciTrustPage),
-        },
-      ]
+      // A CI/CD connection keeps this entry: it changes there (Block, or the
+      // connection's rules), and an exclusion keeps one repository out.
+      const connections = e.managed_by ?? []
+      return connections.map((m) => ({
+        label:
+          connections.length === 1
+            ? t('scope.ciTrust.openTrust', 'Open its CI/CD connection')
+            : t('scope.ciTrust.openNamed', 'Open connection {name}', {
+                name: plainName(m.trust_name ?? ''),
+              }),
+        icon: KeyRound,
+        onClick: () => router.push(connectionHref(m.trust_config_id)),
+        permission: Permission.CIRead,
+      }))
     }
+    const blocked = changeBlocked(t, e)
+    const correction = correctionBlocked(t, e)
     // A replaced entry keeps its history as it was: it is not edited.
     const out: RowAction[] =
       st === 'superseded'
         ? []
         : [
-            {
+            blockedBy(correction, {
               label: t('scope.entries.act.edit', 'Edit'),
               icon: Pencil,
               onClick: () => setEditEntry(e),
               permission: Permission.ScopeWrite,
-            },
+            }),
           ]
+    const add = (action: RowAction) => out.push(blockedBy(blocked, action))
+    if (e.discovery_off === 'can_turn_on') {
+      add({
+        label: t('scope.entries.act.discover', 'Find further names'),
+        icon: Radar,
+        onClick: () =>
+          void act(
+            () => updateScopeTarget(id, { discovery: true }),
+            t('scope.entries.toast.discovers', '{pattern} finds further names.', {
+              pattern: e.pattern ?? '',
+            }),
+            t('scope.existing.failed', 'The change was not saved.')
+          ),
+        permission: Permission.ScopeWrite,
+      })
+    }
     if (st === 'active') {
-      out.push({
+      add({
         label: t('scope.entries.act.deactivate', 'Deactivate'),
         icon: PowerOff,
         onClick: () =>
@@ -261,7 +292,7 @@ export function ScopeEntriesTable({
       })
     }
     if (st === 'pending' && !needsApproval) {
-      out.push({
+      add({
         label: t('scope.existing.putInEffect', 'Put in effect'),
         icon: Power,
         onClick: () =>
@@ -274,7 +305,7 @@ export function ScopeEntriesTable({
       })
     }
     if (st === 'inactive') {
-      out.push({
+      add({
         label: t('scope.entries.act.activate', 'Activate (may need approval)'),
         icon: Power,
         onClick: () =>
@@ -293,7 +324,7 @@ export function ScopeEntriesTable({
       })
     }
     if (st === 'expired' || (st === 'active' && e.expires_at)) {
-      out.push({
+      add({
         label: t('scope.entries.act.extend', 'Extend by {n} days (may need approval)', {
           n: renewDays,
         }),
@@ -312,7 +343,7 @@ export function ScopeEntriesTable({
       })
     }
     if (onNoLongerOurs && noLongerOursPattern(e)) {
-      out.push({
+      add({
         label: t('scope.entries.act.noLongerOurs', 'No longer ours'),
         icon: Ban,
         onClick: () => onNoLongerOurs(e),
@@ -323,18 +354,20 @@ export function ScopeEntriesTable({
       out.push({
         label: t('scope.ciTrust.setUp', 'Set up CI for these repositories'),
         icon: GitBranch,
-        onClick: () => router.push(ciTrustPage),
+        onClick: () => router.push(connectionHref()),
         permission: Permission.CIWrite,
       })
     }
-    out.push({
-      label: t('confirm.remove', 'Remove'),
-      icon: Trash2,
-      onClick: () => setDeleteEntry(e),
-      destructive: true,
-      separatorBefore: true,
-      permission: Permission.ScopeDelete,
-    })
+    out.push(
+      blockedBy(correction, {
+        label: t('scope.entries.act.remove', 'Remove'),
+        icon: Trash2,
+        onClick: () => setDeleteEntry(e),
+        destructive: true,
+        separatorBefore: true,
+        permission: Permission.ScopeDelete,
+      })
+    )
     return out
   }
 
@@ -359,12 +392,19 @@ export function ScopeEntriesTable({
               // Not in the phone card's two-line title, where it was cut
               // mid-line (the card has the kind; the full sentence is in the
               // row's Edit).
-              <span className="in-data-[slot=mobile-card-title]:hidden">
-                {t('scope.col.covers', 'Covers {what}', { what: coversText(row.original, t) })}
-              </span>
+              coversText(row.original, t) ? (
+                <span className="in-data-[slot=mobile-card-title]:hidden">
+                  {t('scope.col.covers', 'Covers {what}', { what: coversText(row.original, t) })}
+                </span>
+              ) : undefined
             }
           />
-          <ManagedByCITrust entry={row.original} />
+          {row.original.discovery_off && (
+            <p className="text-xs text-muted-foreground in-data-[slot=mobile-card-title]:hidden">
+              {noFurtherNamesText(t, row.original.discovery_off === 'can_turn_on')}
+            </p>
+          )}
+          <CIEvidence entry={row.original} />
         </div>
       ),
     },
@@ -543,7 +583,12 @@ export function ScopeEntriesTable({
               <ScopeRowCard
                 pattern={e.pattern ?? ''}
                 status={entryStatusChip(e)}
-                summary={t('scope.col.covers', 'Covers {what}', { what: coversText(e, t) })}
+                summary={
+                  e.discovery_off
+                    ? noFurtherNamesText(t, e.discovery_off === 'can_turn_on')
+                    : coversText(e, t) &&
+                      t('scope.col.covers', 'Covers {what}', { what: coversText(e, t) })
+                }
                 facts={[
                   scopeTargetTypeLabel(e.target_type ?? '', t),
                   ...(e.expires_at ? [expiryText(e.expires_at, undefined, t)] : []),
@@ -554,6 +599,7 @@ export function ScopeEntriesTable({
                       )
                     : t('scope.entries.perScan', 'Set per scan'),
                   authorizedByText(e, t),
+                  ...(ciTrustManaged(e) ? [ciEvidenceText(e, t)] : []),
                 ]}
                 selection={selection}
                 selectLabel={t('scope.col.selectEntry', 'Select {pattern}', {
@@ -614,7 +660,7 @@ export function ScopeEntriesTable({
           'confirm.scopeEntry.removeDesc',
           'Scans stop reaching what only this entry covers. Assets under it and their findings and history stay, flagged as out of scope. Adding it back needs approval.'
         )}
-        confirmText={t('confirm.remove', 'Remove')}
+        confirmText={t('scope.entries.act.remove', 'Remove')}
         destructive
         isLoading={removing}
         handleConfirm={async () => {
@@ -644,26 +690,24 @@ export function ScopeEntriesTable({
 
 export { ciTrustManaged }
 
-/** The CI trusts that claim the entry, with the verified-run evidence. */
-function ManagedByCITrust({ entry }: { entry: ApiScopeTarget }) {
+/**
+ * Whether a verified pipeline ran under an entry a connection manages. The
+ * connection itself is named once, in "Authorized by".
+ */
+function CIEvidence({ entry }: { entry: ApiScopeTarget }) {
   const { t } = useTranslation()
-  const trusts = entry.managed_by ?? []
-  if (trusts.length === 0) return null
+  if (!ciTrustManaged(entry)) return null
   return (
-    <p className="text-xs text-muted-foreground" data-testid="scope-managed-by">
-      {trusts.map((m, i) => (
-        <span key={m.trust_config_id ?? i}>
-          {i > 0 && ', '}
-          {t('scope.ciTrust.managedBy', 'Managed by the CI trust {name}', {
-            name: plainName(m.trust_name ?? ''),
-          })}
-          {m.seen_at
-            ? ` (${t('scope.ciTrust.seen', 'seen in a verified pipeline')})`
-            : ` (${t('scope.ciTrust.notSeen', 'no verified pipeline yet')})`}
-        </span>
-      ))}
+    <p className="text-xs text-muted-foreground" data-testid="scope-ci-evidence">
+      {ciEvidenceText(entry, t)}
     </p>
   )
+}
+
+function ciEvidenceText(entry: ApiScopeTarget, t: ReturnType<typeof useTranslation>['t']): string {
+  return entry.managed_by?.some((m) => m.seen_at)
+    ? t('scope.ciTrust.seen', 'Seen in a verified pipeline')
+    : t('scope.ciTrust.notSeen', 'No verified pipeline yet')
 }
 
 /**

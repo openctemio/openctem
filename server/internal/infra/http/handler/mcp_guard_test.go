@@ -96,6 +96,23 @@ func TestGuardUntrusted_CleansRedactsAndCaps(t *testing.T) {
 	}
 }
 
+// The names in imported metadata are text from outside, like the values.
+func TestGuardUntrusted_KeysHoldNoSecretAndLoseNoValue(t *testing.T) {
+	raw, _ := json.Marshal(guardUntrusted(map[string]any{
+		"password=hunter22secret": "a", guardAWSKey: "b", "note": "seen", "no\u200bte": "hidden",
+	}))
+	for _, leak := range []string{"hunter22", guardAWSKey, "\u200b"} {
+		if strings.Contains(string(raw), leak) {
+			t.Errorf("%q left in a key: %s", leak, raw)
+		}
+	}
+	for _, v := range []string{`"a"`, `"b"`, `"seen"`, `"hidden"`} {
+		if !strings.Contains(string(raw), v) {
+			t.Errorf("the value %s was lost: %s", v, raw)
+		}
+	}
+}
+
 func TestSafetextClean_StripsTagAndInvisibleRunes(t *testing.T) {
 	for _, r := range []rune{0xE0041, 0xE0000, 0xE007F, 0xE0100, 0xE01EF, 0x2061, 0x2064, 0x180E, 0x202E, 0x200B, 0x2066} {
 		if got := safetext.Clean("a" + string(r) + "b"); got != "ab" {

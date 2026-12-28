@@ -2,6 +2,7 @@ package automation
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	automationdom "github.com/openctemio/openctem/server/pkg/domain/automation"
+	integrationdom "github.com/openctemio/openctem/server/pkg/domain/integration"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -239,11 +241,47 @@ func (e *DefaultConditionEvaluator) parseNumbers(left any, right string) (float6
 // Default Notification Handler
 // ----------------------------------------------------------------------------
 
+// channelSender sends to one channel of an organization.
+type channelSender interface {
+	SendNotification(ctx context.Context, input integration.SendNotificationInput) (*integration.SendNotificationResult, error)
+}
+
 // DefaultNotificationHandler handles notification actions using the notification service.
 type DefaultNotificationHandler struct {
 	notificationService *outbox.Service
-	integrationService  *integration.IntegrationService
+	integrationService  channelSender
 	logger              *logger.Logger
+}
+
+// directMessage is a step's message to one registered channel, without its
+// text. Always the workflow's tenant.
+func directMessage(input *NotificationInput, integrationID string) integration.SendNotificationInput {
+	msg := integration.SendNotificationInput{
+		IntegrationID: integrationID,
+		TenantID:      input.TenantID.String(),
+		EventType:     string(integrationdom.EventTypeWorkflowNotification),
+		// The same for every sending of this step in this run. Hashed: a step
+		// key is free text, and this value is sent as a header.
+		IdempotencyKey: "automation-" + uuid.NewSHA1(uuid.Nil, []byte(input.RunID.String()+"/"+input.NodeKey)).String(),
+	}
+	// The finding checkMessageFindings has read in this tenant.
+	if ids, _ := stepSubjects(nil, input.TriggerData); len(ids) == 1 {
+		msg.FindingID = ids[0].String()
+	}
+	return msg
+}
+
+// notSent is the error of a step whose channel did not take the message. It is
+// stored with the run, so it holds nothing the channel answered.
+func notSent(r integration.SendReason) error {
+	switch r {
+	case integration.SendNotConnected:
+		return errors.New("not sent: the channel is not connected")
+	case integration.SendNotConfigured:
+		return errors.New("not sent: the settings of the channel cannot be used")
+	default:
+		return errors.New("not sent: the channel did not accept the message; test its connection")
+	}
 }
 
 // Send sends a notification.
@@ -272,22 +310,27 @@ func (h *DefaultNotificationHandler) Send(ctx context.Context, input *Notificati
 			if integrationID != "" {
 				// SEC-WF08: TenantID is always passed to ensure integration belongs to tenant
 				// The integration service MUST verify ownership before sending
-				result, err := h.integrationService.SendNotification(ctx, integration.SendNotificationInput{
-					IntegrationID: integrationID,
-					TenantID:      input.TenantID.String(), // Always use the workflow's tenant
-					Title:         title,
-					Body:          body,
-					Severity:      severity,
-					URL:           url,
-				})
+				msg := directMessage(input, integrationID)
+				msg.Title, msg.Body, msg.Severity, msg.URL = title, body, severity, url
+				result, err := h.integrationService.SendNotification(ctx, msg)
 				if err != nil {
 					return nil, fmt.Errorf("failed to send notification: %w", err)
 				}
-				return map[string]any{
+				out := map[string]any{
 					"sent":           result.Success,
 					"channel":        string(input.NotificationType),
 					"integration_id": integrationID,
-				}, nil
+				}
+				if result.Reason == integration.SendSeverityOff {
+					out["held"], out["held_reason"] = true, string(result.Reason)
+					return out, nil
+				}
+				if !result.Success {
+					h.logger.Warn("automation message not sent", "run_id", input.RunID, "integration_id", logger.SanitizeValue(integrationID),
+						"reason", string(result.Reason), "error", logger.SanitizeValue(result.Error))
+					return nil, notSent(result.Reason)
+				}
+				return out, nil
 			}
 		}
 
@@ -350,58 +393,6 @@ func (h *DefaultNotificationHandler) Send(ctx context.Context, input *Notificati
 	}
 
 	return nil, fmt.Errorf("no notification service configured")
-}
-
-// resolveString resolves a string value from config using SAFE interpolation.
-// SEC-WF03: Uses safeInterpolateNotification to prevent SSTI attacks.
-func (h *DefaultNotificationHandler) resolveString(config map[string]any, key string, input *NotificationInput) string {
-	value, ok := config[key].(string)
-	if !ok {
-		return ""
-	}
-
-	// Use safe interpolation instead of template execution
-	return h.safeInterpolateNotification(value, input)
-}
-
-// SEC-WF03: safeInterpolateNotification performs simple variable substitution.
-// This prevents SSTI attacks by not allowing arbitrary template functions.
-// SEC-WF14: NodeKey is sanitized to prevent log injection.
-func (h *DefaultNotificationHandler) safeInterpolateNotification(s string, input *NotificationInput) string {
-	// SEC-WF14: Sanitize NodeKey to prevent injection attacks
-	safeNodeKey := sanitizeForLogging(input.NodeKey)
-
-	// Only substitute known safe variables using simple string replacement
-	replacements := map[string]string{
-		"{{.tenant_id}}":   input.TenantID.String(),
-		"{{.run_id}}":      input.RunID.String(),
-		"{{.workflow_id}}": input.WorkflowID.String(),
-		"{{.node_key}}":    safeNodeKey,
-	}
-
-	result := s
-	for placeholder, value := range replacements {
-		result = strings.ReplaceAll(result, placeholder, value)
-	}
-
-	// Also handle common patterns with spaces
-	for placeholder, value := range replacements {
-		spaced := strings.Replace(placeholder, "{{.", "{{ .", 1)
-		spaced = strings.Replace(spaced, "}}", " }}", 1)
-		result = strings.ReplaceAll(result, spaced, value)
-	}
-
-	// Handle nested trigger data access (limited depth)
-	// e.g., {{.trigger.severity}} -> actual value
-	if input.TriggerData != nil {
-		for k, v := range input.TriggerData {
-			strVal := fmt.Sprintf("%v", v)
-			result = strings.ReplaceAll(result, fmt.Sprintf("{{.trigger.%s}}", k), strVal)
-			result = strings.ReplaceAll(result, fmt.Sprintf("{{ .trigger.%s }}", k), strVal)
-		}
-	}
-
-	return result
 }
 
 // uuidPtrFromID converts a shared.ID to a *uuid.UUID pointer.

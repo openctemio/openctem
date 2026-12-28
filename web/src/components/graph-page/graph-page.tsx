@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * The shared parts of a graph page (attack paths, exposure chains, exploration,
+ * The shared parts of a graph page (attack paths, exploration,
  * the scan workflow editor): under the page's title row, one toolbar, then the
  * graph filling the rest of the window. The legend and the scoring notes open
  * from the toolbar as popovers, and the detail of a node opens as a sheet over
@@ -12,6 +12,7 @@
 import * as React from 'react'
 import { CircleHelp, List, Network, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { giveFocusBack } from '@/components/ui/focus-return'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import {
   Sheet,
@@ -251,13 +252,7 @@ export function GraphNodeSheet({
             first.focus()
           }
         }}
-        onCloseAutoFocus={(e) => {
-          const el = returnFocus?.()
-          if (el?.isConnected) {
-            e.preventDefault()
-            el.focus()
-          }
-        }}
+        onCloseAutoFocus={(e) => giveFocusBack(e, returnFocus?.())}
       >
         <SheetHeader>
           <SheetTitle>{title}</SheetTitle>

@@ -27,6 +27,15 @@ to nobody is shown no names.
 | The rule that chooses assets, in a scan, export, run or approval | Every condition; the value of a `name`, `domain` or `ip` condition only when all of it is in their scope, else `value_hidden`. The matched, archived and withheld counts stay. |
 | Error messages, warnings, timeline messages | Only when every target of the run is in their scope, else empty with `text_hidden`. |
 | Task log | Whole, when every target of the task is in their scope, else closed with `closed_reason: targets_outside_scope`. |
+| Commands (`GET /commands`) | The tool and the targets in their scope; `names_hidden` counts the rest. Settings, result and error only when every target of the command is in their scope, else `text_hidden`. The copy of the run's context is always left out. A command that works on no target (health check, content refresh, cancel) stays whole. |
+| Log of a command (`GET /commands/{id}/logs`) | As the task log. |
+| A sensor's timeline | Every job with its state; the error text is left out (`text_hidden`). |
+
+A command about a finding (a retest, a validation, an AI analysis) follows the finding instead: who may
+open the finding sees the command, anyone else gets it without its content.
+
+Known limit: the name and the description of a scan are shown to everyone who may read the scan, also when
+the person who typed them wrote a target into them. Names the platform gives contain no target.
 
 Free text can name anything, so it is never filtered: it opens as a whole or not at all. A run
 without recorded targets, or with more than 10000, stays closed.

@@ -22,6 +22,7 @@ import { SettingsSaveBar } from '@/features/shared/components/settings-save-bar'
 import { AdminApiError } from '@console/lib/admin-api/client'
 import type { SignupAlertThresholds } from '../api/use-signup-events'
 import { ReasonAndCodeFields, useReasonAndCode } from './step-up-code-hint'
+import { MailText } from './mail-text'
 
 const MAX_THRESHOLD = 100_000
 const MIN_WINDOW = 5
@@ -100,7 +101,9 @@ export function SignupAlertsForm({ thresholds, canEdit, onSave }: SignupAlertsFo
       <Card>
         <CardHeader>
           <CardTitle>{t('admin.signupAlerts.title')}</CardTitle>
-          <CardDescription>{t('admin.signupAlerts.desc')}</CardDescription>
+          <CardDescription>
+            <MailText k="admin.signupAlerts.desc" />
+          </CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
           <div className="grid gap-4 sm:grid-cols-3">
@@ -155,7 +158,11 @@ export function SignupAlertsForm({ thresholds, canEdit, onSave }: SignupAlertsFo
           if (!busy) setOpen(o)
         }}
         title={t('admin.signupAlerts.confirmTitle')}
-        desc={<p>{t('admin.signupAlerts.confirmDesc')}</p>}
+        desc={
+          <p>
+            <MailText k="admin.signupAlerts.confirmDesc" />
+          </p>
+        }
         disabled={!rc.codeOk || !rc.reasonOk}
         isLoading={busy}
         handleConfirm={() => void save()}

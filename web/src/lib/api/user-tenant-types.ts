@@ -82,6 +82,8 @@ export interface TenantMembership {
    * the API refuses its token request whatever this says.
    */
   organization_suspended?: boolean
+  /** The organization is deleted at this time; only its owner, who can cancel, gets it. */
+  deletion_due_at?: string
 }
 
 /**

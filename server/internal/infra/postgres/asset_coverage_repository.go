@@ -180,8 +180,10 @@ func coveragePredicateSQL(p string) string {
 				  AND jsonb_typeof(n.properties->'ip_addresses') = 'array'
 				  AND n.properties->'ip_addresses' ? substring(a.name from '^https?://([0-9.]+)')))`
 	case coverage.RequiresScopeEntry:
+		// Only the rules that look for new names have this predicate, so an
+		// entry with discovery switched off does not count.
 		return `EXISTS (SELECT 1 FROM scope_targets st
-			WHERE st.tenant_id = a.tenant_id AND st.status = 'active'
+			WHERE st.tenant_id = a.tenant_id AND st.status = 'active' AND st.discovery
 			  AND (st.expires_at IS NULL OR st.expires_at > now())
 			  AND st.target_type IN ('domain', 'subdomain')
 			  AND ` + dnsScopeMatch("st.pattern") + `)`

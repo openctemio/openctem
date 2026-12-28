@@ -81,6 +81,9 @@ func toWorkflowDetailResponse(d *automationsvc.WorkflowDetail) *WorkflowResponse
 	resp.RiskClass = string(d.RiskClass)
 	resp.DraftChanged = d.DraftChanged
 	resp.PublishedVersion = withNames(toWorkflowVersionResponse(d.Published, false), d.Published, d.Names)
+	if p := d.OwnerProblem; p != nil {
+		resp.OwnerProblem = &WorkflowOwnerProblem{Reason: string(p.Reason), Permission: string(p.Permission), NodeKey: p.NodeKey, StepName: p.StepName}
+	}
 	resp.PendingVersion = withNames(toWorkflowVersionResponse(d.Pending, false), d.Pending, d.Names)
 	return resp
 }

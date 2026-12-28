@@ -11,6 +11,7 @@ import (
 
 	scmappsvc "github.com/openctemio/openctem/server/internal/app/scmapp"
 
+	aicheckapp "github.com/openctemio/openctem/server/internal/app/aicheck"
 	"github.com/openctemio/openctem/server/internal/app/aitriage"
 	assettechapp "github.com/openctemio/openctem/server/internal/app/assettech"
 	"github.com/openctemio/openctem/server/internal/app/auth"
@@ -86,6 +87,7 @@ type Workers struct {
 	JobWorker                 *jobs.Worker
 	AITriageRecoveryJob       *jobs.AITriageRecoveryJob
 	AIQueue                   *aitriage.QueueWorker
+	AIChecks                  *aicheckapp.Engine
 	ScanScheduler             *scan.ScanScheduler
 	CommandExpirationChecker  *command.ExpirationChecker
 	OutboxScheduler           *outbox.Scheduler
@@ -299,6 +301,7 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	}
 
 	w.AIQueue = svc.AIQueueWorker
+	w.AIChecks = svc.AIChecks
 
 	// Initialize AI triage recovery job if AI triage service is available
 	if svc.AITriage != nil && cfg.AITriage.RecoveryEnabled {
@@ -591,7 +594,7 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 			AuditRetentionDisabled: !cfg.AuditRetention.Enabled,
 			Logger:                 log.With("controller", "data-expiration"),
 		},
-	).SetScopeTargetExpirer(repos.ScopeTarget))
+	).SetScopeTargetExpirer(repos.ScopeTarget).SetAuditLog(svc.Audit))
 
 	// Asset change timeline (RFC-069): partitions, retention, TTL expiry.
 	w.ControllerManager.Register(controller.NewAssetChangeTimelineController(
@@ -694,6 +697,13 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 			log.With("controller", "api-key-expiry-notice")))
 	}
 
+	// Proxy pools in use that nobody said where they lead: people who may
+	// change them are told once.
+	if svc.ProxyPool != nil {
+		w.ControllerManager.Register(controller.NewProxyPoolReachNoticeController(svc.ProxyPool, time.Hour, 200,
+			log.With("controller", "proxy-pool-reach-notice")))
+	}
+
 	// Team memberships with an end date (RFC-050 W22): removed within a minute.
 	if svc.Group != nil {
 		w.ControllerManager.Register(controller.NewTeamMembershipExpiryController(svc.Group, time.Minute, 200,
@@ -760,6 +770,9 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	// E-mail about people's own work, batched and limited per person.
 	if svc.WorkMail != nil {
 		w.ControllerManager.Register(controller.NewWorkEmailController(svc.WorkMail, log.With("controller", "work-email")))
+	}
+	if svc.AICheckMails != nil {
+		w.ControllerManager.Register(controller.NewAICheckEmailController(svc.AICheckMails, log.With("controller", "ai-check-email")))
 	}
 	// Approver notices for requests VEX statements made, drained from the
 	// requests table (the outbox) off the ingest path.
@@ -1160,7 +1173,8 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 			handlers[durablejob.KindGitHubStatusSync] = jobs.StatusSyncHandler(svc.GitHubTicket)
 		}
 		if svc.Email != nil && svc.Encryptor != nil {
-			handlers[durablejob.KindInvitationEmail] = jobs.InvitationEmailHandler(svc.Email, svc.Encryptor)
+			handlers[durablejob.KindInvitationEmail] = jobs.InvitationEmailHandler(svc.Email, svc.Encryptor,
+				postgres.NewTenantRepository(&postgres.DB{DB: deps.DB}), log)
 		}
 		// Re-judging blocked CI runs after a decision: the head check asks
 		// the code host the way the decoration does.
@@ -1659,6 +1673,9 @@ func (w *Workers) Start(ctx context.Context, log *logger.Logger) error {
 	if w.AIQueue != nil {
 		w.AIQueue.Start(ctx)
 	}
+	if w.AIChecks != nil {
+		w.AIChecks.Start(ctx)
+	}
 
 	// Start AI triage recovery job
 	if w.AITriageRecoveryJob != nil {
@@ -1773,6 +1790,9 @@ func (w *Workers) Stop(log *logger.Logger) {
 		log.Info("job worker stopped")
 	}
 
+	if w.AIChecks != nil {
+		w.AIChecks.Stop()
+	}
 	if w.AIQueue != nil {
 		w.AIQueue.Stop()
 	}

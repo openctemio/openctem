@@ -386,7 +386,7 @@ export const ASSET_ATTENTION_REASONS: readonly AttentionReasonDef[] = [
     label: 'Missing details',
     labelKey: 'assets.attention.tab.missingDetails',
     whyKey: 'assets.attention.why.missingDetails',
-    why: 'Owner, environment or other details their type should have are empty.',
+    why: 'Owner, criticality or other details their type should have are empty.',
     unitKey: 'assets.attention.unit.assets',
     unit: ASSETS_UNIT,
     href: '/assets/attention/missing-details',

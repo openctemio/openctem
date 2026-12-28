@@ -42,6 +42,12 @@ export function outOfScopeReasonLabel(t: T, kind: string | undefined) {
   return r && t(`common.outOfScope.reason.${r.key}`, r.label)
 }
 
+/** What a person had decided about an asset that a source reports again. */
+export function seenAgainReason(kind: string | undefined): 'archived' | 'retired' | undefined {
+  if (kind === 'archived_seen') return 'archived'
+  return kind === 'retired_seen' ? 'retired' : undefined
+}
+
 /**
  * "104 not scanned, 15 archived"; undefined unless the reasons account for all
  * `total` hidden rows, so the split never shows less than the count.

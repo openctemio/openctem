@@ -31,7 +31,7 @@ func (f *fakeIntegrations) GetByTenantAndID(_ context.Context, tenantID, id shar
 	return i, nil
 }
 
-func (f *fakeIntegrations) Update(_ context.Context, i *integration.Integration) error {
+func (f *fakeIntegrations) RecordSync(_ context.Context, i *integration.Integration, _ string) error {
 	f.updates++
 	f.rows[i.ID()] = i
 	return nil
@@ -485,11 +485,43 @@ func TestCapText(t *testing.T) {
 // fakeScope records what a sync asked of scope.
 type fakeScope struct {
 	notified []string
+	heldFor  []string
 	added    []shared.ID
 }
 
 func (f *fakeScope) NotifyConnectorScope(_ context.Context, _ shared.ID, connector string) {
 	f.notified = append(f.notified, connector)
+}
+
+func (f *fakeScope) NotifyConnectorHeld(_ context.Context, _ shared.ID, connector string) {
+	f.heldFor = append(f.heldFor, connector)
+}
+
+// fakeHold answers whether the connector is held, or fails.
+type fakeHold struct {
+	held bool
+	err  error
+}
+
+func (f *fakeHold) ScopeHeld(context.Context, shared.ID, shared.ID) (bool, error) {
+	return f.held, f.err
+}
+
+// A held connector adds nothing and says so once; an answer that cannot be
+// read, or a check that is not wired, counts as held.
+func TestReconcile_ConnectorHeld(t *testing.T) {
+	for name, hold := range map[string]ScopeHold{"held": &fakeHold{held: true}, "unread": &fakeHold{err: errors.New("down")}, "not wired": nil} {
+		e := newEnv(t)
+		sc := &fakeScope{}
+		e.svc.SetScopeAdder(sc)
+		e.svc.SetScopeHold(hold)
+		for range 3 {
+			syncOnce(t, e)
+		}
+		if len(sc.added) != 0 || len(sc.notified) != 0 || len(sc.heldFor) != 1 {
+			t.Errorf("%s: added %v notified %v held %v", name, sc.added, sc.notified, sc.heldFor)
+		}
+	}
 }
 
 func (f *fakeScope) AddConnectorAssets(_ context.Context, _ shared.ID, _ string, commandID shared.ID) (int, error) {
@@ -520,6 +552,7 @@ func TestReconcile_ConnectorAssetsInScope(t *testing.T) {
 	e := newEnv(t)
 	sc := &fakeScope{}
 	e.svc.SetScopeAdder(sc)
+	e.svc.SetScopeHold(&fakeHold{})
 
 	syncOnce(t, e)
 	if len(sc.notified) != 1 || sc.notified[0] != "sc" || len(sc.added) != 0 {

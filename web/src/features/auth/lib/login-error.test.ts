@@ -38,6 +38,21 @@ describe('loginErrorHref', () => {
   })
 })
 
+describe('a sign-in that needs a link', () => {
+  // Anyone may read the text: it says what to do with a password, never that
+  // an account exists.
+  it.each([
+    ['en', en, /If you have a password here/, /already|exists/i],
+    ['vi', vi, /Nếu bạn có mật khẩu/, /đã có tài khoản|đã tồn tại/i],
+  ] as const)('%s: helps without saying that an account exists', (_l, dict, helps, reveals) => {
+    for (const key of ['auth.loginError.link_required', 'auth.loginError.saml_ask_admin']) {
+      const text = (dict as Record<string, string>)[key]
+      expect(text).toMatch(helps)
+      expect(text).not.toMatch(reveals)
+    }
+  })
+})
+
 describe('saml_ask_admin', () => {
   // SAML has no self-service link: the text sends the person to an
   // administrator, and never says an account exists for the address.

@@ -79,7 +79,15 @@ type AddressDecisions struct {
 	autoAdd *AddressAutoAdd
 	// lookups re-queues network lookups; nil refuses a retry.
 	lookups NetworkLookupQueue
+	names   EntryNames
+	access  FullAccessCheck
 }
+
+// SetFullAccess wires the access check. Without it nobody answers for a network.
+func (d *AddressDecisions) SetFullAccess(c FullAccessCheck) { d.access = c }
+
+// SetEntryNames says which entries the answer may name.
+func (d *AddressDecisions) SetEntryNames(n EntryNames) { d.names = n }
 
 // NewAddressDecisions creates it; a nil dependency refuses what needs it.
 func NewAddressDecisions(cards *SuggestionService, targets ConfirmScopeTargets, review AddressDecisionReview,
@@ -380,6 +388,7 @@ func (d *AddressDecisions) Add(ctx context.Context, tenantID shared.ID, actor Sc
 		outcomes = append(outcomes, out...)
 	}
 	res := &AddressAddResult{Items: make([]AddressAddItem, 0, len(outcomes)), Names: names}
+	sees := d.names.For(ctx, tenantID, actor.UserID)
 	for _, o := range outcomes {
 		it := AddressAddItem{TargetType: o.Item.TargetType, Pattern: o.Item.Pattern}
 		var dup *scopedom.DuplicateError
@@ -392,7 +401,8 @@ func (d *AddressDecisions) Add(ctx context.Context, tenantID shared.ID, actor Sc
 				res.Pending++
 			}
 		case errors.As(o.Err, &dup):
-			it.Result, it.ID, it.Status = AddressResultExists, dup.Existing.ID.String(), dup.Existing.Status.String()
+			it.Result = AddressResultExists
+			it.ID, it.Status = namedExisting(dup.Existing, sees)
 			res.Existing++
 		default:
 			it.Result = AddressResultRefused
@@ -537,10 +547,14 @@ func (d *AddressDecisions) NetworkIsOurs(ctx context.Context, tenantID shared.ID
 }
 
 // NetworkNotOurs records the group's network as not the organization's and
-// marks the group's addresses rejected; the question is not asked again.
+// marks the group's addresses rejected; the question is not asked again, for
+// anybody, so the caller needs access to all assets.
 func (d *AddressDecisions) NetworkNotOurs(ctx context.Context, tenantID shared.ID, actor ScopeActor, key string) (*NetworkAnswerResult, error) {
 	if d == nil || d.declined == nil || d.review == nil {
 		return nil, errDecisionsUnavailable
+	}
+	if err := needsFullAccess(ctx, d.access, tenantID); err != nil {
+		return nil, err
 	}
 	card, err := d.callerCard(ctx, tenantID)
 	if err != nil {
@@ -574,10 +588,14 @@ func (d *AddressDecisions) NetworkNotOurs(ctx context.Context, tenantID shared.I
 	return &NetworkAnswerResult{Kind: string(kind), Value: value, DeclinedID: dec.ID, Rejected: rej}, nil
 }
 
-// Undecline removes a "not ours" network answer of the tenant.
+// Undecline removes a "not ours" network answer of the tenant. The caller
+// needs access to all assets.
 func (d *AddressDecisions) Undecline(ctx context.Context, tenantID shared.ID, id string) (*easmseed.Declined, error) {
 	if d == nil || d.declined == nil {
 		return nil, errDecisionsUnavailable
+	}
+	if err := needsFullAccess(ctx, d.access, tenantID); err != nil {
+		return nil, err
 	}
 	return d.declined.Undecline(ctx, tenantID, id)
 }

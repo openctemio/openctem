@@ -313,7 +313,7 @@ func TestIntake_KindsInstancesAndWorstHealth(t *testing.T) {
 	if sub.Health != HealthStale || sub.Assets != 50 {
 		t.Errorf("subfinder health %s assets %d, want stale 50", sub.Health, sub.Assets)
 	}
-	if len(nuc.Instances) != 2 || nuc.Instances[0].SensorHref != "/sensors/11111111-1111-1111-1111-111111111111" ||
+	if len(nuc.Instances) != 2 || nuc.Instances[0].SensorHref != "/sensors?sensor=11111111-1111-1111-1111-111111111111" ||
 		nuc.Instances[1].SensorHref != "" || nuc.Instances[1].Health != HealthFailed {
 		t.Errorf("nuclei instances %+v", nuc.Instances)
 	}

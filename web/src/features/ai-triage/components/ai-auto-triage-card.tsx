@@ -13,6 +13,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { useTranslation } from '@/context/i18n-provider'
 import { SettingsSaveBar } from '@/features/shared/components/settings-save-bar'
+import { useSaveQuestion } from '@/features/shared/lib/use-save-question'
 import { getErrorMessage } from '@/lib/api/error-handler'
 
 import {
@@ -54,7 +55,7 @@ export function AIAutoTriageCard({ canEdit, aiEnabled }: { canEdit: boolean; aiE
   const { data, error, isLoading, mutate } = useAIAutoTriage(true)
   const [draft, setDraft] = useState<AIAutoTriagePolicy | null>(null)
   const [saving, setSaving] = useState(false)
-  const [confirm, setConfirm] = useState(false)
+  const question = useSaveQuestion()
 
   useEffect(() => {
     if (data) setDraft({ ...data, severities: [...data.severities] })
@@ -69,7 +70,7 @@ export function AIAutoTriageCard({ canEdit, aiEnabled }: { canEdit: boolean; aiE
   const severitiesValid = !!draft && (!draft.enabled || draft.severities.length > 0)
 
   const save = async () => {
-    if (!draft) return
+    if (!draft) return false
     setSaving(true)
     try {
       const next = await updateAIAutoTriage({
@@ -82,20 +83,21 @@ export function AIAutoTriageCard({ canEdit, aiEnabled }: { canEdit: boolean; aiE
         { revalidate: false }
       )
       toast.success(t('settings.ai.autoTriage.saved', 'Automatic triage saved'))
+      return true
     } catch (err) {
       toast.error(getErrorMessage(err))
+      return false
     } finally {
       setSaving(false)
     }
   }
 
-  const onSave = () => {
-    if (!data || !draft || !dirty || saving || !delayValid || !severitiesValid) return
+  const onSave = async () => {
+    if (!data || !draft || !dirty || saving || !delayValid || !severitiesValid) return false
     if (autoTriageWidens(data, draft)) {
-      setConfirm(true)
-      return
+      return question.ask(save)
     }
-    void save()
+    return save()
   }
 
   const disabled = !canEdit || saving
@@ -110,7 +112,7 @@ export function AIAutoTriageCard({ canEdit, aiEnabled }: { canEdit: boolean; aiE
         <CardDescription>
           {t(
             'settings.ai.autoTriage.description',
-            'Send new findings of the chosen severities to the AI provider without anyone asking. Works only while AI triage is on.'
+            'Sends findings added one by one, by hand or over the API; scanned and imported findings are not sent.'
           )}
         </CardDescription>
       </CardHeader>
@@ -211,26 +213,24 @@ export function AIAutoTriageCard({ canEdit, aiEnabled }: { canEdit: boolean; aiE
 
         {canEdit && (
           <SettingsSaveBar
+            label={t('settings.ai.autoTriage.title', 'Automatic triage')}
             dirty={dirty}
             saving={saving}
+            saveDisabled={!delayValid || !severitiesValid}
             onSave={onSave}
             onDiscard={() => data && setDraft({ ...data, severities: [...data.severities] })}
           />
         )}
 
         <ConfirmDialog
-          open={confirm}
-          onOpenChange={setConfirm}
+          {...question.dialog}
           title={t('settings.ai.autoTriage.confirmTitle', 'Send more findings automatically?')}
           desc={t(
             'settings.ai.autoTriage.confirmDesc',
-            'New findings of these severities will go to the AI provider without anyone asking. You may be asked to sign in again. Owners and administrators are told, and the change is audited.'
+            'Findings of these severities that are added one by one will go to the AI provider without anyone asking.'
           )}
+          audited
           confirmText={t('settings.ai.autoTriage.confirm', 'Save')}
-          handleConfirm={async () => {
-            await save()
-            setConfirm(false)
-          }}
         />
       </CardContent>
     </Card>

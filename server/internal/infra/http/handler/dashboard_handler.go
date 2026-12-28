@@ -44,6 +44,10 @@ type DashboardStatsResponse struct {
 	Repositories   RepositoryStats     `json:"repositories"`
 	RecentActivity []ActivityItem      `json:"recent_activity"`
 	FindingTrend   []FindingTrendPoint `json:"finding_trend"`
+	// Unavailable names the parts that could not be read (assets, findings,
+	// repositories, recent_activity, finding_trend). Their figures are not
+	// real counts: show an error, never zeros. Always present.
+	Unavailable []string `json:"unavailable"`
 }
 
 // FindingTrendPoint represents one month's finding counts by severity.
@@ -132,7 +136,12 @@ func (h *DashboardHandler) GetStats(w http.ResponseWriter, r *http.Request) {
 
 // buildDashboardResponse converts internal stats to API response.
 func buildDashboardResponse(stats *module.DashboardStats) DashboardStatsResponse {
+	unavailable := stats.Unavailable
+	if unavailable == nil {
+		unavailable = []string{}
+	}
 	return DashboardStatsResponse{
+		Unavailable: unavailable,
 		Assets: AssetStats{
 			Total:     stats.AssetCount,
 			ByType:    stats.AssetsByType,
@@ -255,6 +264,7 @@ func (h *DashboardHandler) ExportExecutiveSummary(w http.ResponseWriter, r *http
 			{"mttr_high_median_hours", formatOptFloat(summary.MTTRHighMedianHrs)},
 			{"mttr_high_p90_hours", formatOptFloat(summary.MTTRHighP90Hrs)},
 			{"crown_jewels_at_risk", strconv.Itoa(summary.CrownJewelsAtRisk)},
+			{"crown_jewels_designated", strconv.Itoa(summary.CrownJewelsDesignated)},
 			{"regression_count", strconv.Itoa(summary.RegressionCount)},
 			{"regression_rate_pct", formatFloat(summary.RegressionRatePct)},
 		}
@@ -263,6 +273,9 @@ func (h *DashboardHandler) ExportExecutiveSummary(w http.ResponseWriter, r *http
 		// =/+/-/@/TAB/CR formula-injection payloads before Excel sees them.
 		for _, row := range rows {
 			_ = cw.Write(sanitizeCSVRow([]string{row[0], row[1]}))
+		}
+		for _, row := range openChangeCSV(summary) {
+			_ = cw.Write(row)
 		}
 		for i, tr := range summary.TopRisks {
 			prefix := fmt.Sprintf("top_risk_%d_", i+1)
@@ -301,6 +314,20 @@ func (h *DashboardHandler) ExportExecutiveSummary(w http.ResponseWriter, r *http
 		fmt.Sprintf(`attachment; filename="executive-summary-%s.json"`, filenameDate))
 	w.WriteHeader(http.StatusOK)
 	_ = json.NewEncoder(w).Encode(summary)
+}
+
+// openChangeCSV is the change of the open count: empty when it cannot be told,
+// and the time from which it is complete when the period began earlier. Written
+// as numbers and not through sanitizeCSVRow, which turns a fall ("-3") into text.
+func openChangeCSV(s *module.ExecutiveSummary) [][]string {
+	change, since := "", ""
+	if s.OpenChange != nil {
+		change = strconv.Itoa(*s.OpenChange)
+	}
+	if s.OpenChangeKnownSince != nil {
+		since = s.OpenChangeKnownSince.UTC().Format(time.RFC3339)
+	}
+	return [][]string{{"open_change", change}, {"open_change_known_since", since}}
 }
 
 // formatOptFloat is formatFloat for a figure that may not be measured: nil is

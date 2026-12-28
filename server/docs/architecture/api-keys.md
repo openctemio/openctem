@@ -100,6 +100,18 @@ anyone else's key loses a scope as soon as the user loses that permission.
 A key is never an admin: the owner/admin bypass never applies, so a route the
 key has no scope for is `403`.
 
+### What the key sees
+
+A key reads the assets of its owner's teams, the owner's direct grants and the
+assets they own, never an administrator's full view. An administrator who is in
+no team therefore gets a key that reads no asset and no finding of one. The
+console says so before the key is made (`GET /api/v1/api-keys/reach`, the
+caller's own number) and in the list (`visible_assets`, on active keys that
+read). For a key of a service account the number is the account's
+(`GET /api/v1/service-accounts/{id}/api-keys/reach`). Assets that the
+inventory leaves out as out of scope are not in the number. A key that only
+imports has none.
+
 Every key expires: `expires_in_days` is required, 1 to the organization's
 maximum (see "Maximum lifetime"). Keys minted before this rule without an
 expiry keep working. A member

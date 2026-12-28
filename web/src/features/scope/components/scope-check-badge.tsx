@@ -15,7 +15,8 @@ import { viaText } from './scope-check-results'
 
 /** Platform and validity refusals are red; everything a tenant can fix is amber. */
 export function refusalTone(code: string | undefined): PillTone {
-  if (code === 'deny_list' || code === 'invalid_target') return 'destructive'
+  if (code === 'deny_list' || code === 'invalid_target' || code === 'not_one_target')
+    return 'destructive'
   if (code === 'rejected' || code === 'excluded') return 'muted'
   return 'warning'
 }

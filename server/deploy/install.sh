@@ -61,6 +61,11 @@
 #                                (OPENCTEM_INSTALL_RECOVERY_PASSPHRASE_FILE).
 #                                Without it, an install with no terminal writes
 #                                no kit and says so loudly
+#   --encrypt-backups            encrypt new backups with the recovery passphrase
+#                                (OPENCTEM_INSTALL_ENCRYPT_BACKUPS=yes); without
+#                                a terminal it needs --recovery-passphrase-file.
+#                                Default: not encrypted. Later:
+#                                ./openctem backup-encryption on
 #   --version vX.Y.Z             the release (default: this bundle's VERSION)
 #   --upgrade-from DIR           upgrade: run in the NEW release's bundle
 #                                directory, naming the current install's
@@ -97,6 +102,8 @@ oc_prog=install
 . "$here/lib/common.sh"
 # shellcheck source=lib/recovery-kit.sh
 . "$here/lib/recovery-kit.sh"
+# shellcheck source=lib/backup-encryption.sh
+. "$here/lib/backup-encryption.sh"
 
 MIN_DOCKER=24.0.0
 MIN_COMPOSE=2.24.0
@@ -116,6 +123,7 @@ tconn="${OPENCTEM_INSTALL_TENABLE_CONNECTOR:-}"
 cred_file="${OPENCTEM_INSTALL_CREDENTIALS_FILE:-}"
 kit_out="${OPENCTEM_INSTALL_RECOVERY_KIT_OUT:-}"
 kit_pass_file="${OPENCTEM_INSTALL_RECOVERY_PASSPHRASE_FILE:-}"
+encrypt="${OPENCTEM_INSTALL_ENCRYPT_BACKUPS:-}"
 timeout="${OPENCTEM_INSTALL_TIMEOUT:-900}"
 version="${OPENCTEM_VERSION:-}"
 yes="" force="" no_verify="" install_docker="" upgrade_from="" upgrade_in_place=""
@@ -137,6 +145,7 @@ while [[ $# -gt 0 ]]; do
 	--credentials-file) need_arg "$@"; cred_file="$2"; shift ;;
 	--recovery-kit-out) need_arg "$@"; kit_out="$2"; shift ;;
 	--recovery-passphrase-file) need_arg "$@"; kit_pass_file="$2"; shift ;;
+	--encrypt-backups) encrypt=yes ;;
 	--version) need_arg "$@"; version="$2"; shift ;;
 	--set)
 		need_arg "$@"
@@ -162,6 +171,7 @@ done
 [[ "$timeout" =~ ^[1-9][0-9]*$ ]] || die "--timeout must be a number of seconds"
 case "$sensor" in "" | yes | no) ;; y | Y | true | 1) sensor=yes ;; n | N | false | 0) sensor=no ;; *) die "OPENCTEM_INSTALL_SENSOR must be yes or no" ;; esac
 case "$tconn" in "" | yes | no) ;; y | Y | true | 1) tconn=yes ;; n | N | false | 0) tconn=no ;; *) die "OPENCTEM_INSTALL_TENABLE_CONNECTOR must be yes or no" ;; esac
+case "$encrypt" in "" | yes | no) ;; y | Y | true | 1) encrypt=yes ;; n | N | false | 0) encrypt=no ;; *) die "OPENCTEM_INSTALL_ENCRYPT_BACKUPS must be yes or no" ;; esac
 [[ -z "$version" || "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || die "'$version' is not a release such as v0.23.0"
 
 # Questions only with a person at a terminal, and never with --yes.
@@ -448,7 +458,7 @@ if [[ -n "$interactive" ]]; then
 	if [[ -z "$sensor" ]]; then
 		d=Y
 		is_ipv4 "$host" && d=n
-		case "$(ask "Run the bundled sensor (a separate container that scans for this install)? Y/n" "$d")" in
+		case "$(ask "Run the bundled sensor (a separate container that fetches the vulnerability feed; it does not scan yet)? Y/n" "$d")" in
 		y | Y | yes) sensor=yes ;; *) sensor=no ;;
 		esac
 	fi
@@ -460,6 +470,11 @@ if [[ -n "$interactive" ]]; then
 		[[ -n "$kit_out" ]] || kit_out="$(ask "File for the recovery kit (keep it off this server)" "$(rk_default_out "$host")")"
 		# shellcheck disable=SC2088 # a typed "~/" is expanded here, by hand
 		[[ "$kit_out" != "~/"* ]] || kit_out="$HOME/${kit_out#"~/"}"
+		if [[ -z "$encrypt" ]]; then
+			case "$(ask "Encrypt backups with this passphrase? If it is lost, they cannot be restored. y/N" n)" in
+			y | Y | yes) encrypt=yes ;; *) encrypt=no ;;
+			esac
+		fi
 	fi
 fi
 
@@ -504,6 +519,15 @@ if ! state_done recovery_kit; then
 	else
 		kit_mode=skipped
 	fi
+fi
+
+# Encrypting backups, an option: it uses the recovery passphrase.
+be_dir="$(rk_secrets_dir)"
+if [[ "$encrypt" == yes ]] && be_is_on; then
+	encrypt=""
+elif [[ "$encrypt" == yes ]]; then
+	[[ -n "$rk_pass" || -z "$kit_pass_file" ]] || rk_passphrase_from_file "$kit_pass_file"
+	[[ -n "$rk_pass" ]] || die "--encrypt-backups needs the recovery passphrase: --recovery-passphrase-file <file>. At a terminal, after the install: ./openctem backup-encryption on"
 fi
 
 # The one-time credentials are shown once: on a terminal, or in a new file.
@@ -804,6 +828,16 @@ fi
 # ---------------------------------------------------------------------------
 # 7. The recovery kit
 # ---------------------------------------------------------------------------
+if [[ "$encrypt" == yes ]]; then
+	be_dir="$(rk_secrets_dir)"
+	if be_available; then
+		be_pass="$rk_pass"
+		be_enable || die "backups could not be set to be encrypted (above). The stack runs; run ./install.sh again to retry, or ./openctem backup-encryption on"
+		be_pass=""
+	else
+		warn "release $version cannot encrypt backups; they are not encrypted. After an upgrade: ./openctem backup-encryption on"
+	fi
+fi
 if [[ "$kit_mode" == write ]]; then
 	if rk_available; then
 		info "writing the recovery kit (encrypted with age to your passphrase)"
@@ -916,7 +950,17 @@ NOTE
 fi
 say "  App:       $public_url"
 if [[ "$admin_site" != off && -n "$admin_url" ]]; then
-	say "  Console:   $admin_url (platform administration; private networks only by default)"
+	# On loopback only a tunnel reaches it, at localhost; published, or behind
+	# your own proxy (TLS mode http), it has its own address.
+	c_bind="$(env_get "$env_file" OPENCTEM_ADMIN_BIND)" c_port="$(env_get "$env_file" OPENCTEM_ADMIN_PORT)"
+	c_bind="${c_bind:-127.0.0.1}" c_port="${c_port:-8443}"
+	if [[ "$admin_site" == port && "$c_bind" == 127.* && "$(env_get "$env_file" OPENCTEM_TLS_MODE)" != http ]]; then
+		say "  Console:   on this host only (platform administration). From your computer:"
+		say "               ssh -L $c_port:$c_bind:$c_port you@$host"
+		say "             then open https://localhost:$c_port/"
+	else
+		say "  Console:   $admin_url (platform administration; private networks only by default)"
+	fi
 fi
 if [[ -z "$acme" && "$(env_get "$env_file" OPENCTEM_TLS_MODE)" != acme ]]; then
 	say "  TLS:       the built-in CA; trust $here/ca/openctem-root-ca.crt in browsers to avoid the warning"
@@ -941,9 +985,10 @@ terminal | file)
 	;;
 esac
 if [[ "$sensor" == yes ]]; then
-	say "Bundled sensor: $sensor_state. It takes jobs once a super administrator turns on shared"
-	say "  sensors (Console > System > Platform scanning).$([[ "$sensor_state" == enrolled ]] || printf ' Logs: cd %s && docker compose logs sensor' "$here")"
+	say "Bundled sensor: $sensor_state. It is there to fetch the vulnerability feed; it does not scan yet.$([[ "$sensor_state" == enrolled ]] || printf ' Logs: cd %s && docker compose logs sensor' "$here")"
 fi
+say "To scan, add a sensor to your organization: in the app, Discovery > Sensors > Add sensor. It shows"
+say "  one command for a Docker host in the network you want to scan (this server works too)."
 if [[ "$tconn" == yes ]]; then
 	say "Tenable.sc connector (\"This platform\" in the Tenable.sc integration dialog): $tconn_state."
 fi
@@ -990,8 +1035,15 @@ unsupported)
   volumes off this server now: without them the stored credentials cannot be decrypted." ;;
 *) say "Recovery kit: made by an earlier run. Check it: ./openctem recovery-kit verify <kit>" ;;
 esac
+if [[ -n "${BACKUP_AGE_RECIPIENT:-}" ]]; then
+	say "Backups: encrypted with your own key (BACKUP_AGE_RECIPIENT)."
+elif be_is_on; then
+	say "Backups: encrypted with the recovery passphrase."
+else
+	say "Backups: not encrypted, keep them in a protected place. To encrypt new ones: ./openctem backup-encryption on"
+fi
 say "Day 2 (in $here):"
 say "  docker compose ps                  status; logs: docker compose logs -f api"
-say "  ./backup.sh backup                 encrypted backup (docs: backup-and-restore)"
+say "  ./backup.sh backup                 back up the database, files and keys"
 say "  ./openctem recovery-kit verify <kit>   restore drill of the recovery kit"
 say "  upgrade                            docs.openctem.io/install/docker-compose/#upgrading-to-a-new-release"

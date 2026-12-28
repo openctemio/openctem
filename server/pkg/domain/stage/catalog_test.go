@@ -287,6 +287,16 @@ func TestTier(t *testing.T) {
 	}
 }
 
+func TestLookupTools(t *testing.T) {
+	got := LookupTools()
+	for tool, want := range map[string]bool{"subfinder": true, "dnsx": true, "rdap": true, "asn": true, "ctlog": true,
+		"httpx": false, "nuclei": false, "semgrep": false, "trivy": false, "betterleaks": false} {
+		if slices.Contains(got, tool) != want {
+			t.Errorf("%s in %v, want %v", tool, got, want)
+		}
+	}
+}
+
 func TestPassiveTools(t *testing.T) {
 	passive := PassiveTools()
 	for _, tool := range []string{"subfinder", "dnsx", "semgrep", "trivy", "gitleaks"} {

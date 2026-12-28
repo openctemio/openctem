@@ -28,7 +28,7 @@ func sharedRigs(t *testing.T) (g, other *queueRig, person shared.ID) {
 	require.NoError(t, err)
 	_, err = other.ask(person, aitriagedom.LaneChosen, f[2])
 	require.NoError(t, err)
-	_, err = other.q.AskAutomatic(other.ctx, other.tenant, f[3], other.conn, 0)
+	_, err = other.q.AskAutomatic(other.ctx, other.tenant, f[3], other.conn, 0, shared.ID{}, "")
 	require.NoError(t, err)
 	other.exec(`INSERT INTO ai_triage_marks (tenant_id, finding_id) VALUES ($1, $2)`, other.tenant.String(), f[4].String())
 	return g, other, person
@@ -139,7 +139,7 @@ func TestAIQueue_LimitsCountOneOrganization(t *testing.T) {
 
 	_, err = other.ask(person, aitriagedom.LanePress, other.findings(1)...)
 	require.NoError(t, err)
-	run, err := other.q.AskAutomatic(other.ctx, other.tenant, other.findings(1)[0], other.conn, 0)
+	run, err := other.q.AskAutomatic(other.ctx, other.tenant, other.findings(1)[0], other.conn, 0, shared.ID{}, "")
 	require.NoError(t, err)
 	require.False(t, run.IsZero())
 	// Room for marked findings is counted for each organization too.

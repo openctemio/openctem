@@ -1,4 +1,5 @@
 import { formatDate } from '@/lib/app-locale'
+import { exclusionReason, type ExclusionRuleRef } from '@/lib/exclusion-rule'
 import { scopeRefusalMessage } from '@/features/scope/lib/scope-codes'
 /**
  * Asset attribution (RFC-036 §6.4): whether the platform believes an asset
@@ -82,6 +83,8 @@ export interface AssetAttribution {
   scope_status?: 'in_scope' | 'out_of_scope' | 'internal' | 'not_applicable' | string
   /** The organization's scope entry that covers it. */
   covered_by?: { kind?: string; id?: string; pattern?: string; proof?: string }
+  /** The exclusion that covers it without naming it: by another name of it, or by its address. */
+  excluded_by?: ExclusionRuleRef
   /** On a certificate: why it is in scope or held, and whether it is yours. */
   certificate?: CertificateStanding
   /** The refusal code (RFC-054 §6.5) when active checks are blocked. */
@@ -381,10 +384,18 @@ export function scanStanding(
   t: AttributionT,
   a: Pick<
     AssetAttribution,
-    'active_checks_allowed' | 'state' | 'active_checks_blocked_by' | 'scope_status' | 'blocked_code'
+    | 'active_checks_allowed'
+    | 'state'
+    | 'active_checks_blocked_by'
+    | 'scope_status'
+    | 'blocked_code'
+    | 'excluded_by'
   >
 ): string {
-  if (excludedFromScans(null, a)) return scopeRefusalMessage(t, 'excluded')
+  if (excludedFromScans(null, a))
+    return (
+      (a.excluded_by && exclusionReason(t, a.excluded_by)) || scopeRefusalMessage(t, 'excluded')
+    )
   if (a.active_checks_allowed)
     return t('assets.attribution.scan.reachable', 'Scans can reach this asset.')
   if (a.active_checks_blocked_by === 'unattributed')

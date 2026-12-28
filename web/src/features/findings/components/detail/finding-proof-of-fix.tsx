@@ -41,7 +41,6 @@ import {
   RefreshCw,
   ShieldCheck,
 } from 'lucide-react'
-import { ConfirmDialog } from '@/components/confirm-dialog'
 import { HealthStatus } from '@/components/ui/health-status'
 import {
   Sheet,
@@ -84,6 +83,7 @@ import {
   type RetestControl,
 } from './finding-retest'
 import { RetestCheckDetails } from './finding-retest-check'
+import { RetestConfirmDialog } from './retest-confirm-dialog'
 import { RetestCheckEditorDialog } from './retest-check-editor-dialog'
 import { SectionLoadError, isLoadFailure } from './section-load-error'
 import {
@@ -190,20 +190,11 @@ export function FindingProofOfFix({
           noPrimary={usablePlan?.proof_present}
         />
       </div>
-      <ConfirmDialog
+      <RetestConfirmDialog
         open={confirmMode !== null}
         onOpenChange={(o) => !o && setConfirmMode(null)}
-        title={
-          confirmMode === 'active_check'
-            ? t('findings.retestPanel.confirmActiveTitle', 'Run the active check now?')
-            : t('findings.retestPanel.confirmTitle', 'Retest this finding now?')
-        }
-        desc={t(
-          'findings.retestPanel.confirmDesc',
-          "This sends scan traffic to the finding's target now. The result is added to the retest history, and a verified fix can move the finding."
-        )}
-        confirmText={t('findings.retestPanel.confirmButton', 'Send retest')}
-        handleConfirm={() => {
+        mode={confirmMode === 'active_check' ? confirmMode : undefined}
+        onConfirm={() => {
           const mode = confirmMode ?? 'default'
           setConfirmMode(null)
           return rc.request(mode)

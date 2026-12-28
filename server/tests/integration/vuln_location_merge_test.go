@@ -274,6 +274,45 @@ func TestLocationMerge_SkipsAndReopen(t *testing.T) {
 		assert.Equal(t, "new", f.scalar(`SELECT status FROM findings WHERE id = $1`, s.String()), "-down restores the survivor's status")
 		assert.Equal(t, "confirmed", f.scalar(`SELECT status FROM findings WHERE id = $1`, l.String()))
 	})
+	// The periods in which a finding was not open (docs/specs/figures-agree.md)
+	// are after an undo what they were before the merge.
+	for _, tc := range []struct{ name, survivor, loser, prepare string }{
+		{"a closed survivor", "resolved", "new", `UPDATE findings SET resolved_at = first_detected_at + interval '1 day' WHERE tenant_id = $1 AND status = 'resolved'`},
+		{"an older loser", "new", "confirmed", `UPDATE findings SET first_detected_at = first_detected_at - interval '9 days' WHERE tenant_id = $1 AND status = 'confirmed'`},
+		{"a held loser", "new", "confirmed", `UPDATE findings SET verification_state = 'held' WHERE tenant_id = $1 AND status = 'confirmed'`},
+		{"two loose ends", "new", "confirmed", `INSERT INTO finding_open_gaps (tenant_id, finding_id, kind, gap_from, gap_until)
+			SELECT tenant_id, id, 'closed', first_detected_at + interval '1 day', first_detected_at + interval '2 days' FROM findings WHERE tenant_id = $1`},
+	} {
+		t.Run("-down gives back the periods of "+tc.name, func(t *testing.T) {
+			f := newLocMergeFixture(t, "locperiods")
+			f.finding(f.service("http://"+f.host, old), 80, tc.survivor, old, sla)
+			f.finding(f.service("https://"+f.host, old), 443, tc.loser, old.Add(time.Hour), sla)
+			_, err := f.db.ExecContext(ctx, tc.prepare, f.tenant.String())
+			require.NoError(t, err)
+			periods := func() string {
+				return f.scalar(`SELECT COALESCE(json_agg(json_build_array(id, finding_id, kind, gap_from, gap_until) ORDER BY id), '[]')::text
+					FROM finding_open_gaps WHERE tenant_id = $1`, f.tenant.String())
+			}
+			days := func() string {
+				f.n(`SELECT count(*) FROM dash_process_dirty($1, 100)`, f.tenant.String())
+				return f.scalar(`SELECT COALESCE(json_agg(d ORDER BY d.day, d.asset_id), '[]')::text FROM (
+					SELECT day, asset_id, opened, fixed, dispositioned, reopened, held, released, net_open_delta
+					FROM dash_asset_day WHERE tenant_id = $1) d`, f.tenant.String())
+			}
+			before, daysBefore := periods(), days()
+			run := shared.NewID().String()
+			rep, err := f.repo.PlanLocationMerges(ctx, f.tenant, true, run)
+			require.NoError(t, err)
+			require.Equal(t, 1, rep.Merged)
+			days()
+			assert.Equal(t, 1, f.n(`SELECT COALESCE(sum(net_open_delta), 0)::int FROM dash_asset_day WHERE tenant_id = $1`, f.tenant.String()), "one finding is open after the merge")
+			back, err := f.repo.RevertLocationMerges(ctx, f.tenant, run, true)
+			require.NoError(t, err)
+			require.Equal(t, 1, back.Reverted)
+			assert.Equal(t, before, periods())
+			assert.Equal(t, daysBefore, days())
+		})
+	}
 	t.Run("accepted loser is a person decision", func(t *testing.T) {
 		f := newLocMergeFixture(t, "locaccepted")
 		f.finding(f.service("http://"+f.host, old), 80, "new", old, sla)

@@ -19,6 +19,7 @@ const GATED_REFUSAL_CODES = [
   'NO_SENSOR_FOR_TOOL',
   'NO_TICKETING_INTEGRATION',
   'APPROVER_NOT_ELIGIBLE',
+  'NETWORK_NEEDS_FULL_ACCESS',
 ] as const
 
 describe('refusal codes behind gated controls', () => {

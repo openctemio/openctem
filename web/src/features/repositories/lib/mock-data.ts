@@ -35,8 +35,11 @@ export interface RepositoryView extends AssetWithRepository {
   // Legacy project fields for UI compatibility
   scm_provider: SCMProvider | null
   scm_organization?: string
-  default_branch: string
-  visibility: RepoVisibility
+  /** Undefined while not known: nothing is assumed. */
+  default_branch?: string
+  /** The default branch the code host names, when it is another one. */
+  host_default_branch?: string
+  visibility?: RepoVisibility
   primary_language?: string
   risk_score: number // snake_case alias for riskScore
   sync_status: SyncStatus
@@ -54,7 +57,6 @@ export interface RepositoryView extends AssetWithRepository {
     scan_on_pr?: boolean
     branch_patterns?: string[]
   }
-  security_features?: Record<string, boolean>
   last_scanned_at?: string
 }
 

@@ -15,6 +15,7 @@ import {
   SettingsSection,
   TonePill,
 } from '@/features/shared'
+import { AdminApiError } from '@console/lib/admin-api/client'
 import { saveCaptcha, verifyCaptchaSecret } from '../api/use-platform-settings'
 import type { CaptchaSettings } from '../types'
 import {
@@ -35,7 +36,9 @@ export interface CaptchaSettingsFormProps {
 /**
  * Settings > CAPTCHA: the Cloudflare Turnstile keys that protect sign-up,
  * request access and every sign-in after repeated failures. The secret is
- * write-only. "Check the secret" asks Turnstile before or after saving. A
+ * write-only. A new secret is checked with Turnstile before the reason is
+ * asked: a wrong one is refused at its field, one that could not be checked
+ * is saved only on purpose. "Check the secret" asks at any time. A
  * change applies at once on every server, needs a reason and is told to
  * every administrator.
  */
@@ -49,17 +52,28 @@ export function CaptchaSettingsForm({ settings, canEdit, onSaved }: CaptchaSetti
   const [clearSecret, setClearSecret] = useState(false)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [checking, setChecking] = useState(false)
+  const [saveChecking, setSaveChecking] = useState(false)
+  const [refused, setRefused] = useState(false)
+  // Turnstile could not be asked about the typed secret.
+  const [unchecked, setUnchecked] = useState(false)
 
   // The saved values: on load, after a save and on Discard.
   const reset = useCallback(() => {
     setSiteKey(settings.site_key)
     setSecret('')
+    setRefused(false)
+    setUnchecked(false)
     setClearSecret(false)
   }, [settings])
   useEffect(reset, [reset])
 
   const dirty = siteKey.trim() !== settings.site_key || secret !== '' || clearSecret
   const turningOff = clearSecret && siteKey.trim() === ''
+  // One key alone is refused by the server: said at the field, before the
+  // reason and the code are asked.
+  const keepsSecret = settings.secret_set && !clearSecret
+  const siteMissing = dirty && siteKey.trim() === '' && (secret.trim() !== '' || keepsSecret)
+  const secretMissing = dirty && siteKey.trim() !== '' && secret.trim() === '' && !keepsSecret
 
   const check = async () => {
     setChecking(true)
@@ -87,6 +101,29 @@ export function CaptchaSettingsForm({ settings, canEdit, onSaved }: CaptchaSetti
     }
   }
 
+  // The secret is checked before the reason is asked; the server checks again.
+  const startSave = async () => {
+    const typed = secret.trim()
+    if (typed === '') {
+      setConfirmOpen(true)
+      return
+    }
+    if (saveChecking) return
+    setSaveChecking(true)
+    try {
+      const { result } = await verifyCaptchaSecret(typed)
+      setRefused(result === 'invalid')
+      setUnchecked(result === 'unreachable')
+      if (result !== 'invalid') setConfirmOpen(true)
+    } catch (e) {
+      toast.error(
+        e instanceof Error ? e.message : t('admin.captcha.checkFailed', 'The check failed')
+      )
+    } finally {
+      setSaveChecking(false)
+    }
+  }
+
   const save = async (reason: string) => {
     try {
       await saveCaptcha({
@@ -94,6 +131,7 @@ export function CaptchaSettingsForm({ settings, canEdit, onSaved }: CaptchaSetti
         secret: secretPatch(secret, clearSecret),
         reason,
         version: settings.version,
+        ...(unchecked && { save_unchecked: true as const }),
       })
       toast.success(t('admin.captcha.saved', 'CAPTCHA keys saved'))
       onSaved()
@@ -109,6 +147,8 @@ export function CaptchaSettingsForm({ settings, canEdit, onSaved }: CaptchaSetti
         )
       )
         return
+      // The dialog stays open and now offers the deliberate save.
+      if (e instanceof AdminApiError && e.code === 'CAPTCHA_SECRET_UNCHECKED') setUnchecked(true)
       throw e
     }
   }
@@ -148,6 +188,14 @@ export function CaptchaSettingsForm({ settings, canEdit, onSaved }: CaptchaSetti
             <SettingsField
               id={`${id}-site`}
               label={t('admin.captcha.siteKey', 'Site key (public)')}
+              error={
+                siteMissing
+                  ? t(
+                      'admin.captcha.siteKeyMissing',
+                      'Enter the site key too: the CAPTCHA needs both keys.'
+                    )
+                  : undefined
+              }
             >
               {(control) => (
                 <Input
@@ -165,7 +213,24 @@ export function CaptchaSettingsForm({ settings, canEdit, onSaved }: CaptchaSetti
               label={t('admin.captcha.secret', 'Secret key')}
               isSet={settings.secret_set}
               value={secret}
-              onChange={setSecret}
+              onChange={(v) => {
+                setSecret(v)
+                setRefused(false)
+                setUnchecked(false)
+              }}
+              error={
+                refused
+                  ? t(
+                      'admin.captcha.checkInvalid',
+                      'The CAPTCHA service does not know this secret key'
+                    )
+                  : secretMissing && !clearSecret
+                    ? t(
+                        'admin.captcha.secretMissing',
+                        'Enter the secret key too: the CAPTCHA needs both keys.'
+                      )
+                    : undefined
+              }
               clear={clearSecret}
               onClear={setClearSecret}
               disabled={!editable}
@@ -204,7 +269,13 @@ export function CaptchaSettingsForm({ settings, canEdit, onSaved }: CaptchaSetti
         )}
       </SettingsSection>
       {canEdit && !locked && (
-        <SettingsSaveBar dirty={dirty} onSave={() => setConfirmOpen(true)} onDiscard={reset} />
+        <SettingsSaveBar
+          dirty={dirty}
+          saving={saveChecking}
+          saveDisabled={siteMissing || secretMissing}
+          onSave={() => void startSave()}
+          onDiscard={reset}
+        />
       )}
       <ReasonConfirmDialog
         open={confirmOpen}
@@ -215,14 +286,28 @@ export function CaptchaSettingsForm({ settings, canEdit, onSaved }: CaptchaSetti
             ? t('admin.captcha.confirmOffTitle', 'Turn the CAPTCHA off?')
             : t('admin.captcha.confirmTitle', 'Change the CAPTCHA keys?')
         }
-        desc={t(
-          'admin.captcha.confirmDesc',
-          'Applies at once to sign-up, request access and sign-in on every server. Recorded in the admin audit log (never the secret) and sent to every administrator.'
-        )}
+        desc={
+          <>
+            {unchecked && (
+              <span className="mb-2 block font-medium text-foreground">
+                {t(
+                  'admin.captcha.uncheckedWarning',
+                  'The secret key could not be checked: the CAPTCHA service did not answer. If the key is wrong, sign-in is refused after three failed attempts, for administrators too.'
+                )}
+              </span>
+            )}
+            {t(
+              'admin.captcha.confirmDesc',
+              'Applies at once to sign-up, request access and sign-in on every server. Recorded in the admin audit log (never the secret) and sent to every administrator.'
+            )}
+          </>
+        }
         confirmText={
-          turningOff
-            ? t('admin.captcha.confirmOffButton', 'Turn CAPTCHA off')
-            : t('admin.captcha.confirmButton', 'Change CAPTCHA keys')
+          unchecked
+            ? t('admin.captcha.saveUnchecked', 'Save without the check')
+            : turningOff
+              ? t('admin.captcha.confirmOffButton', 'Turn CAPTCHA off')
+              : t('admin.captcha.confirmButton', 'Change CAPTCHA keys')
         }
         onConfirm={save}
       />

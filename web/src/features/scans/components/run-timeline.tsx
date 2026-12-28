@@ -82,7 +82,7 @@ export function movedSentence(
 /**
  * The sentence for a task the platform narrowed before it started (event
  * changed, code "narrowed.*"): targets left out because the scope changed
- * while it was queued, or the task limited to what the scope now allows.
+ * while it was queued or because their text is not one target, or the task limited to what the scope now allows.
  * Null for any other event.
  */
 export function narrowedSentence(
@@ -91,6 +91,11 @@ export function narrowedSentence(
 ): string | null {
   if (e.event !== 'changed') return null
   if (e.code === 'narrowed.clamped') return t('scans.timeline.narrowed.clamped')
+  if (e.code === 'narrowed.one_target') {
+    return e.left_out && e.total
+      ? t('scans.timeline.narrowed.oneTarget', undefined, { count: e.left_out, total: e.total })
+      : t('scans.timeline.narrowed.oneTargetNoCount')
+  }
   if (e.code !== 'narrowed.scope') return null
   if (e.left_out && e.total) {
     return t('scans.timeline.narrowed.scope', undefined, { count: e.left_out, total: e.total })

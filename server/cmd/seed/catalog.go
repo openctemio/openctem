@@ -35,7 +35,7 @@ var catalogTables = []string{
 	"attack_technique_mitigations", "content_catalog_trust", "content_revocations", "cve_feed_products", "cve_records",
 	"definition_taxonomy", "epss_percentile_curve", "epss_score_history", "epss_scores", "feed_checkpoints",
 	"feed_relay_files", "feed_relay_rounds", "kev_catalog", "program_feed_sources", "program_feed_state",
-	"public_programs", "software_product_merges", "software_version_vulns", "taxonomy_entries", "technique_applicability",
+	"public_programs", "software_product_merges", "software_version_vulns", "technique_applicability",
 	"threat_intel_sync_status", "version_check_state", "vuln_event_cursors", "vuln_event_state", "vuln_events",
 	"vuln_id_aliases", "vuln_match_state", "vulnerability_affected",
 }
@@ -102,7 +102,6 @@ func (c *Catalog) Run(ctx context.Context) error {
 		{"products", func() error { return c.writeProducts(ctx) }},
 		{"affected", func() error { return c.writeAffected(ctx, specs) }},
 		{"events", func() error { return c.writeEvents(ctx, specs) }},
-		{"taxonomy", func() error { return c.writeTaxonomy(ctx) }},
 		{"definitions", func() error { return c.enrichDefinitions(ctx) }},
 		{"cards", func() error { return c.writeCards(ctx, specs) }},
 		{"alerts", func() error { return c.writeAlerts(ctx, specs) }},
@@ -458,56 +457,6 @@ func (c *Catalog) writeEvents(ctx context.Context, specs []cveSpec) error {
 			  COALESCE((SELECT array_agg(DISTINCT product_id) FROM vulnerability_affected WHERE cve_id = $1), '{}'),
 			  (SELECT count(*) FROM vulnerability_affected WHERE cve_id = $1), $5, $6)
 			ON CONFLICT (vuln_id) DO NOTHING`, s.ID, s.Status, sev, s.CVSS, s.KEV != nil, band); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-type taxEntry struct {
-	NS, ID, Parent string
-	Title          *string
-}
-
-func taxonomyEntries() []taxEntry {
-	out := make([]taxEntry, 0, len(cweIDs)+16)
-	cwe := map[string]string{cweXSS: "Cross-site Scripting", "CWE-89": "SQL Injection", cweInput: "Improper Input Validation", "CWE-22": "Path Traversal",
-		"CWE-78": "OS Command Injection", "CWE-119": "Memory Buffer Bounds", "CWE-125": "Out-of-bounds Read", "CWE-287": "Improper Authentication",
-		"CWE-352": "Cross-Site Request Forgery", "CWE-416": "Use After Free", "CWE-434": "Unrestricted File Upload", "CWE-502": "Deserialization of Untrusted Data",
-		"CWE-787": "Out-of-bounds Write", "CWE-918": "Server-Side Request Forgery"}
-	for _, id := range cweIDs {
-		e := taxEntry{NS: "CWE", ID: id}
-		if t, ok := cwe[id]; ok {
-			e.Title = ptr(t)
-		}
-		if id != cweInput && id != "NVD-CWE-Other" && id != "NVD-CWE-noinfo" {
-			e.Parent = cweInput
-		}
-		out = append(out, e)
-	}
-	for i, t := range []string{"Accessing Functionality Not Properly Constrained", "SQL Injection", "Command Injection", "Cross Site Scripting"} {
-		out = append(out, taxEntry{NS: "CAPEC", ID: fmt.Sprintf("CAPEC-%d", 1+i*21), Title: ptr(t)})
-	}
-	for i, t := range []string{"Broken Access Control", "Cryptographic Failures", "Injection", "Insecure Design"} {
-		out = append(out, taxEntry{NS: "OWASP:2021", ID: fmt.Sprintf("A%02d", i+1), Title: ptr(t)})
-	}
-	out = append(out,
-		taxEntry{NS: "ATTACK", ID: attackExploit, Title: ptr("Exploit Public-Facing Application")},
-		taxEntry{NS: "ATTACK", ID: "T1190.001", Parent: attackExploit},                        // title is nullable
-		taxEntry{NS: "SEEDFULL_EDGE", ID: strings.Repeat("x", 200), Title: ptr(MaxText(500))}, // widest id and title
-	)
-	return out
-}
-
-func (c *Catalog) writeTaxonomy(ctx context.Context) error {
-	for _, e := range taxonomyEntries() {
-		var parent *string
-		if e.Parent != "" {
-			parent = ptr(e.Parent)
-		}
-		if err := c.exec(ctx, "taxonomy_entries", `
-			INSERT INTO taxonomy_entries (namespace, external_id, title, parent_id) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING`,
-			e.NS, e.ID, e.Title, parent); err != nil {
 			return err
 		}
 	}

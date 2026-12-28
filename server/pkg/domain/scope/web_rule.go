@@ -312,6 +312,7 @@ func (r *WebRule) covers(path string) bool {
 	if c, err := webpath.CleanPath(path); err == nil {
 		paths = append(paths, strings.ToLower(c))
 	}
+	paths = append(paths, pathReadings(strings.ToLower(path))...)
 	for _, prefix := range PrefixForms(r.PathPrefix) {
 		prefix = strings.ToLower(prefix)
 		if slices.ContainsFunc(paths, func(p string) bool { return PathUnder(p, prefix) }) {

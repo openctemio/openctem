@@ -124,6 +124,9 @@ type OAuthService struct {
 	// social sign-in adopts it (oauth_claim_guard.go). Unset: never adopted.
 	claimMembers ClaimMembershipSource
 	claimDomains DomainVerifier
+	// domainOwner answers which organization proved an email domain: a
+	// provider never moves an account off it (adoptProviderEmail).
+	domainOwner DomainOwnerLookup
 	// secondFactor, sessions and identityNotifier serve linked identities
 	// (identity_link.go): the second step of a linked password account, the
 	// session revocation of an automatic link, and the link e-mails.
@@ -176,8 +179,11 @@ func (s *OAuthService) SetIdentityRepo(repo useridentity.Repository) {
 	s.identities = repo
 }
 
+// SetDomainOwnerLookup wires the organization that proved an email domain.
+func (s *OAuthService) SetDomainOwnerLookup(l DomainOwnerLookup) { s.domainOwner = l }
+
 func (s *OAuthService) accounts() federatedAccounts {
-	return federatedAccounts{identities: s.identities, users: s.userRepo, logger: s.logger, source: useridentity.SourceSocial}
+	return federatedAccounts{identities: s.identities, users: s.userRepo, logger: s.logger, source: useridentity.SourceSocial, domainOwner: s.domainOwner}
 }
 
 // Canonical issuers of the social providers' account bindings. Google's

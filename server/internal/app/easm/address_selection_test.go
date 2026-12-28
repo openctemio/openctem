@@ -95,6 +95,7 @@ func selectionFixture(t *testing.T, ips ...string) *decisionFixture {
 	f.cards = NewSuggestionService(store, cover, nil, org, nil)
 	f.cards.SetGuardrails(scopedom.DefaultGuardrails())
 	f.d = NewAddressDecisions(f.cards, f.targets, f.review, f.seeds, f.declined, nil)
+	f.d.SetFullAccess(seesAll(true))
 	return f
 }
 

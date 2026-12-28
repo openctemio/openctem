@@ -74,7 +74,7 @@ func toFindingActivityResponse(a *vulnerability.FindingActivity) FindingActivity
 		ActorType:      string(a.ActorType()),
 		ActorName:      a.ActorName(),
 		ActorEmail:     a.ActorEmail(),
-		Changes:        a.Changes(),
+		Changes:        activity.ShownChanges(a),
 		Source:         string(a.Source()),
 		SourceMetadata: a.SourceMetadata(),
 		CreatedAt:      a.CreatedAt(),

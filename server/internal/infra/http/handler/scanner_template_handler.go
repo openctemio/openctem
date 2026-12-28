@@ -474,7 +474,7 @@ func (h *ScannerTemplateHandler) Download(w http.ResponseWriter, r *http.Request
 	}
 
 	w.Header().Set("Content-Type", "application/octet-stream")
-	w.Header().Set("Content-Disposition", "attachment; filename=\""+filename+"\"")
+	w.Header().Set("Content-Disposition", contentDisposition("attachment", filename))
 	w.Write(content)
 }
 

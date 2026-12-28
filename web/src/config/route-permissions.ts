@@ -74,10 +74,6 @@ export const routePermissions: Record<string, RoutePermissionConfig> = {
     permission: Permission.AssetsRead,
     module: Module.AttackSurface,
   },
-  '/exposure-chains': {
-    permission: Permission.AttackPathsRead,
-    module: Module.AttackSurface,
-  },
   '/attack-paths': {
     permission: Permission.AttackPathsRead,
     module: Module.AttackSurface,
@@ -339,6 +335,17 @@ export const routePermissions: Record<string, RoutePermissionConfig> = {
   // caller's campaign membership, so a role without the module-wide
   // validation:read (a vendor tester, a campaign client) still reaches the
   // campaigns it is a member of.
+  // What a person asked the AI, and with ai_triage:read the checks of many
+  // findings. The API also needs findings:read.
+  '/ai-work': {
+    permission: Permission.AITriageRead,
+    orPermissions: [Permission.AITriageTrigger],
+    module: Module.AITriage,
+  },
+  '/ai-work/**': {
+    permission: Permission.AITriageRead,
+    module: Module.AITriage,
+  },
   // The Campaigns list holds test and fix campaigns: either read permission
   // opens it, and the API reads each kind under its own rule.
   '/campaigns': {
@@ -543,6 +550,8 @@ export const routePermissions: Record<string, RoutePermissionConfig> = {
   },
   '/ci-cd': {
     permission: Permission.CIRead,
+    // Only the Runs of the person's repositories (ci-runners/lib/runs-only.ts).
+    orPermissions: [Permission.CIRunsRead],
     module: Module.Scans,
   },
   // GitHub App setup redirect (RFC-077): binding needs scans:ci:write.
@@ -572,11 +581,13 @@ export const routePermissions: Record<string, RoutePermissionConfig> = {
   // the page and the API).
   '/settings/scanning/wordlists': {
     permission: Permission.ContentPacksRead,
+    module: Module.ScannerTemplates,
   },
   // Organization detection rules: saving needs scans:content:write
   // (checked by the page and the API).
   '/settings/scanning/detection-rules': {
     permission: Permission.ContentPacksRead,
+    module: Module.ScannerTemplates,
   },
   // Organization tool defaults: a sensors setting; saving needs
   // sensors:write (checked by the page and the API).
@@ -611,7 +622,7 @@ export const routePermissions: Record<string, RoutePermissionConfig> = {
   // Settings - Organization (Core feature, no module required)
   // Team management is always available, controlled by RBAC only
   // ========================================
-  // Organization › General and Sign-in and oversight › Sign-in. Viewing needs
+  // Organization › General and Sign-in and security › Sign-in. Viewing needs
   // team:update; saving the security settings is owner-only in the API and
   // the page. Sign-in also holds the verified domains, trusted organizations
   // (owners and admins read, owners change) and the SSO changes an owner
@@ -638,7 +649,7 @@ export const routePermissions: Record<string, RoutePermissionConfig> = {
     permission: Permission.TeamUpdate,
   },
   // The user's own notification settings live at /settings/me/notifications
-  // (/settings/notifications 308s there) and carry no entry: "Your membership" pages are
+  // (/settings/notifications 308s there) and carry no entry: "You in this organization" pages are
   // the person's own and open to every member. The org-level channels
   // (Slack/Teams/webhook) live under /settings/integrations/notifications and
   // stay gated by the integrations entries below.
@@ -689,6 +700,14 @@ export const routePermissions: Record<string, RoutePermissionConfig> = {
   // alone (members, viewers) reached the page and got a 403.
   '/settings/ai': {
     permission: Permission.TeamUpdate,
+    module: Module.AITriage,
+  },
+  '/settings/ai/actions': {
+    permission: Permission.TeamUpdate,
+  },
+  // Reading is open to whoever may read knowledge; writing is checked per action.
+  '/settings/ai/knowledge': {
+    permission: Permission.AIKnowledgeRead,
     module: Module.AITriage,
   },
   // MCP access is issued as API keys (oct_ keys).
@@ -783,6 +802,7 @@ export const routePermissions: Record<string, RoutePermissionConfig> = {
   // Content catalog (RFC-099): content:read to see; the API gates every change.
   '/settings/content': {
     permission: Permission.ContentRead,
+    module: Module.ScannerTemplates,
   },
   // Asset source precedence (RFC-069): owner/admin on the API.
   '/settings/asset-sources': {

@@ -138,7 +138,7 @@ func (s *Service) SaveAutoTriage(ctx context.Context, tenantID string, in tenant
 		WithSeverity(severity))
 	if loosened && s.notifier != nil {
 		s.notifier.NotifyPolicyLoosenedWith(ctx, tenantID, actx, "settings.ai_auto_triage_widened", "Automatic AI triage widened",
-			fmt.Sprintf("automatic AI triage: new %s findings are now sent to the AI provider without a person asking",
+			fmt.Sprintf("automatic AI triage: %s findings that are added one by one are now sent to the AI provider without a person asking",
 				strings.Join(next.Severities, ", ")), "/settings/ai",
 			"severities", strings.Join(next.Severities, ", "))
 	}

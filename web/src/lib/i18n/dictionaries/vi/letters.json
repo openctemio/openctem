@@ -16,6 +16,8 @@
   "letters.form.referenceLabel": "Tham chiếu (hợp đồng hoặc đợt kiểm thử)",
   "letters.form.title": "Tiêu đề",
   "letters.form.until": "Có hiệu lực đến",
+  "letters.lead.expireSoon": "{n} sắp hết hạn",
+  "letters.lead.title": "Thư ủy quyền",
   "letters.revoke": "Thu hồi",
   "letters.revokeFailed": "Không thể thu hồi thư",
   "letters.revoked": "Đã thu hồi thư: các mục nêu thư này không còn được ủy quyền",

@@ -146,14 +146,24 @@ held, bounded to 4 KiB. A proposal is never a status: the finding stays open.
 
 **Eligibility** is re-checked inside the confirm statement: the finding is still in a
 status a platform close starts from, not a secret or a protected source, and not seen
-after `evidence_at`. Anything else is skipped as `not_eligible`; a proposal outside the
+after `evidence_at`, and not kept open by a person (below). A finding of a repository must also be of the default branch, with
+no other default or protected branch that still has it open, as for the automatic close; one that lives
+only on a side branch is never offered. While a repository has several default branches
+(`oneDefaultBranchSQL`), none of its findings is offered: gone from one of them does not
+mean fixed. The list, its count and the confirm share this
+rule (`proposalEligibleSQL`). Anything else is skipped as `not_eligible`; a proposal outside the
 caller's scope, another tenant's or no longer pending is `not_found`. Each evaluation in
-`enforce` also cancels the tenant's pending proposals whose finding was seen again
-(`seen_again`) or left the open statuses (`status_changed`).
+`enforce`, and each CI run that may close findings, also cancels the tenant's pending
+proposals whose finding was seen again (`seen_again`), left the open statuses
+(`status_changed`), is kept open by a person (`kept_open`) or is no longer of the default branch (`not_default_branch`). A
+proposal that a protected branch or an unclear default branch holds up stays pending and
+unlisted until that is settled. Migration `closure_proposals_withdrawn` does the same once, at the upgrade, for
+proposals recorded before repository findings were listed.
 
 **Counts** ride the bootstrap: `badges.ready_to_close` (only with `findings:verify` and
 the findings module, counted in the caller's data scope), so no page sends a request
-for it. Decisions are audited (`finding.closure_confirmed` high,
+for it. The list, the count and the decisions fetch each proposal's finding by its id, so
+they stay quick right after a large import. Decisions are audited (`finding.closure_confirmed` high,
 `finding.closure_dismissed`, `finding.auto_close_reopened`).
 
 **Who may change it.** Owner or administrator (`RequireAdmin`). A change that loosens
@@ -162,6 +172,57 @@ needs a recent re-authentication, is audited `tenant.closure_updated` at high se
 and notifies every owner and administrator. Turning `critical_auto_close` on is for the
 organization owner only (403 for an administrator). Tightening is immediate and audited
 at the normal severity.
+
+## Kept open
+
+`dismiss` ("Keep open") is a person's decision about the evidence they were shown. It
+holds until something new happens: while it holds, no rule of the platform closes the
+finding, marks it fixed on a branch or offers it again. The finding counts as open in the
+lists and on its default branch.
+
+The finding carries the time of that evidence (`findings.kept_open_evidence_at`); the
+person, the time, the reason and the note stay in the decided proposal. The choice ends
+when:
+
+- a scan sees the finding again after that evidence. Nothing is written on import: the
+  condition compares the last sighting with the evidence, so the next closing is judged
+  as usual;
+- a person closes the finding (trigger `trg_findings_clear_kept_open`);
+- a person takes the choice back on the finding.
+
+A closing that only says "no longer ours" (asset out of scope, source or pipeline retired)
+does not end it: when the asset or source comes back, the finding is open and kept open.
+
+| Endpoint | Gate | Does |
+|---|---|---|
+| `GET /api/v1/findings/{id}/kept-open` | `findings:read` | who keeps the finding open, when, the reason and the note; `null` when nobody does |
+| `DELETE /api/v1/findings/{id}/kept-open` | `findings:verify`, the right that made the choice | takes the choice back; the finding stays open; on the timeline and audited (`finding.keep_open_ended`) |
+
+**Who asks for it.** One condition, `keptOpenSQL`, in every automatic closing
+(`autoCloseableSQL` adds the open statuses): host, repository and branch scans, complete and
+single-file imports, passed checks, what a source reports as mitigated, the vulnerability
+scanner, installed versions, advisories, licence policy, vendor statements, gone assets and
+a retest nobody asked for. A supplier statement that calls a kept finding fixed is recorded on
+it and noted once per choice on the timeline. A kept finding is also not one of the vanished findings that hold
+a run back. `TestAutoClose_EveryRuleRespectsKeepOpen` reads every statement that writes a
+closed status and fails on a new one that does not ask.
+
+**What still closes it** is a person's own act: a status change, a retest they asked for, an
+approval, or something larger. For the larger ones (asset out of scope, source retired,
+pipeline retired) the confirmation says how many of the findings were kept open, and the
+timeline of each names the act and the person.
+
+**Two at once.** "Keep open" and an automatic closing take the same row lock. Whoever
+commits first wins: a finding is never closed after its "Keep open" was confirmed, and a
+person who comes second is told that it is closed.
+
+**Merged findings.** The one that stays is kept open when either was
+(the later evidence counts).
+
+**Before this rule** "Keep open" only answered the one proposal. Migration
+`findings_kept_open` applies it to open findings whose latest decision was "Keep open" and
+that no scan saw since. Findings that were closed in spite of it are not changed;
+`CountClosedDespiteKeptOpen` counts them.
 
 ## Security
 
@@ -185,6 +246,11 @@ at the normal severity.
   row, cross-tenant and out-of-scope list, confirm, reopen; seen again; dismiss),
   `internal/app/ingest/closure_proposals_test.go` (auto, held run, dry run),
   `internal/infra/http/routes/step_up_routes_test.go` `TestClosureDecisionStepUp_EveryConfirm`.
+- Kept open: read and taken back within the caller's data scope (404 otherwise) and
+  organization; a member who may not verify findings cannot take a choice back. The time that
+  protects a finding is the evidence's, set by the server, never by the request. Tests:
+  `internal/infra/postgres/finding_kept_open_db_test.go`,
+  `tests/integration/keep_open_holds_test.go`.
 - Tests: `internal/app/finding/verification_plan_test.go` (per source, type, asset,
   availability and tier), `internal/app/retest` `TestRetestDB_AvailabilityReasons`,
   `internal/infra/http/routes/finding_verification_plan_db_test.go` (secret plan,

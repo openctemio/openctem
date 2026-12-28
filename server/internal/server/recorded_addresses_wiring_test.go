@@ -6,14 +6,16 @@ import (
 	"testing"
 )
 
-// Without its address reader the scope service leaves out the excluded name
-// only, with no error anywhere.
+// Without its readers the scope service leaves out the excluded name only, with
+// no error anywhere.
 func TestScopeServiceReadsRecordedAddresses(t *testing.T) {
 	b, err := os.ReadFile("services.go")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(b), "s.Scope.SetRecordedAddresses(repos.Attribution)") {
-		t.Fatal("the scope service has no reader of recorded addresses")
+	for _, want := range []string{"s.Scope.SetRecordedAddresses(repos.Attribution)", "s.Scope.SetOtherNames(repos.Attribution)"} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("services.go has no %s", want)
+		}
 	}
 }

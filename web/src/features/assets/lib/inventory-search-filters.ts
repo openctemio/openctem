@@ -63,6 +63,7 @@ export function toSearchFilters(f: InventoryFilters): AssetSearchFilters {
     firstSeenAfter: f.firstSeenAfter,
     firstSeenBefore: f.firstSeenBefore,
     // Each row's attribution and the scan gate's answer (the scope badge).
+    // The browser tests know the list by it (e2e/helpers/assets-list.ts).
     withTriage: true,
     sort: f.sort,
     page: f.page ?? 1,

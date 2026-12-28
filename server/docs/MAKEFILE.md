@@ -34,7 +34,8 @@ make dev
 |---------|-------------|
 | `make lint` | Run golangci-lint (pinned version) over the whole tree |
 | `make lint-new` | golangci-lint on code this branch adds (`BASE_REF`, default `origin/develop`) |
-| `make lint-ci` | Exactly what the CI Lint job gates on (go vet + staticcheck + `lint-new`) |
+| `make lint-ci` | The Go lint and source guards CI gates on (`lint-new` + go vet + staticcheck + `lint-guards`) |
+| `make lint-guards` | The guards that read the source: `tools/lint` and the ones in `tests/unit`. Those that read a generated file are left out and named in the output |
 | `make fmt` | Format code with gofmt |
 | `make tidy` | Tidy Go dependencies |
 | `make test` | Run all tests (DB-backed tests skip unless `TEST_DATABASE_URL` names a `*_test` database) |

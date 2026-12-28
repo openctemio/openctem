@@ -9,7 +9,8 @@ vi.mock('next/navigation', () => ({
   usePathname: () => pathname,
   useRouter: () => ({ push: vi.fn(), prefetch: vi.fn() }),
 }))
-vi.mock('@console/lib/admin-api/client', () => ({ adminFetch: vi.fn() }))
+const calls = vi.hoisted(() => ({ adminFetch: vi.fn(), adminFetcher: vi.fn() }))
+vi.mock('@console/lib/admin-api/client', () => calls)
 
 const owner: AdminIdentity = {
   id: 'a',
@@ -45,6 +46,20 @@ describe('console sidebar and settings rail', () => {
     )
     expect(within(nav).queryByRole('link', { name: 'Email' })).not.toBeInTheDocument()
     expect(within(nav).getByRole('link', { name: 'Admin activity' })).toBeInTheDocument()
+  })
+
+  it('marks Approvals with what the session says waits, and asks the API for nothing', () => {
+    const approver: AdminIdentity = {
+      ...owner,
+      max_permissions: [...(owner.max_permissions ?? []), 'platform.approvals.read'],
+    }
+    const { unmount } = renderSidebar(approver)
+    expect(screen.getByRole('link', { name: 'Approvals' })).toBeInTheDocument()
+    unmount()
+    renderSidebar({ ...approver, approvals_waiting: 2 })
+    expect(screen.getByRole('link', { name: /Approvals.*2 requests wait for you/ })).toBeVisible()
+    expect(calls.adminFetch).not.toHaveBeenCalled()
+    expect(calls.adminFetcher).not.toHaveBeenCalled()
   })
 
   it('swaps to the settings rail on a settings page, with a way back', () => {

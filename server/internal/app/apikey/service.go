@@ -56,8 +56,10 @@ type Service struct {
 	expiryNotifier InAppNotifier
 	// importGroups checks an import key's asset group limit at mint time.
 	importGroups ImportGroupChecker
-	audit        *auditapp.AuditService
-	logger       *logger.Logger
+	// reach counts the assets a key reads. nil → counts are left out.
+	reach  ReachCounter
+	audit  *auditapp.AuditService
+	logger *logger.Logger
 }
 
 // ErrScopeNotHeld is returned (wrapped with shared.ErrForbidden) when a key is

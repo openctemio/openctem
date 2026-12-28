@@ -16,6 +16,7 @@ import { RelativeTime, TonePill } from '@/features/shared'
 import { Permission, useHasPermission } from '@/lib/permissions'
 import { attestScopeTarget, invalidateScopeCache, useScopeTargetsApi } from '../api/use-scope-api'
 import type { ApiScopeTarget } from '../api/scope-api.types'
+import { changeBlocked } from '../lib/change-access'
 import { scopeErrorMessage } from '../lib/scope-codes'
 import { coversText } from '../lib/scope-entry'
 
@@ -98,7 +99,8 @@ export function ScopeAttestations() {
                 <Button
                   size="sm"
                   className="shrink-0"
-                  disabled={busy === e.id}
+                  disabled={busy === e.id || !!changeBlocked(t, e)}
+                  title={changeBlocked(t, e)}
                   onClick={() => void keep(e)}
                 >
                   {busy === e.id ? (

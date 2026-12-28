@@ -140,6 +140,11 @@ type Masker struct {
 	sent  []string
 	cidrs map[string]netip.Prefix // token -> prefix (for membership facts)
 	ips   map[string]netip.Addr   // token -> address
+	// checked are the names looked up for MaskCode: true for the organization's own.
+	checked map[string]bool
+	// code and versions hold for the text at hand only (MaskCode, MaskPackage).
+	code     []bool
+	versions [][]int
 }
 
 // New returns a masker for one run. runKey is 32 random bytes made for the
@@ -168,6 +173,25 @@ func New(runKey []byte, p Policy) (*Masker, error) {
 
 // Policy returns the masker's policy.
 func (m *Masker) Policy() Policy { return m.policy }
+
+// Masked names the kinds of value the policy replaces, for people to read. It never
+// names a term of the organization.
+func (p Policy) Masked() []string {
+	out := []string{}
+	for _, k := range []struct {
+		name string
+		on   bool
+	}{
+		{"hosts", p.Hosts && !p.Real}, {"ips", p.IPs && !p.Real}, {"emails", p.Emails && !p.Real},
+		{"users", p.Users && !p.Real}, {"url_params", p.URLParams && !p.Real}, {"orgs", p.Orgs && !p.Real},
+		{"tickets", p.Tickets && !p.Real}, {"secrets", !p.Real || !p.RealSecrets},
+	} {
+		if k.on {
+			out = append(out, k.name)
+		}
+	}
+	return out
+}
 
 // enabled reports whether the policy masks a class.
 func (m *Masker) enabled(c Class) bool {
@@ -274,9 +298,14 @@ func (m *Masker) token(c Class, prefix, value string) string {
 // value is not kept anywhere, unless the policy sends secrets: then it is
 // returned as it is and kept in memory, so that it can be taken out of the
 // answer (Unmasker.Unmask).
-func (m *Masker) secretToken(kind, value string) string {
+func (m *Masker) secretToken(kind, value string, found ...string) string {
 	if m.policy.Real && m.policy.RealSecrets {
 		m.sent = append(m.sent, secretParts(kind, value)...)
+		for _, v := range found {
+			if v != value {
+				m.sent = append(m.sent, secretParts(kind, v)...)
+			}
+		}
 		return value
 	}
 	m.secrets = append(m.secrets, secretInfo{kind: kind, length: len(value)})

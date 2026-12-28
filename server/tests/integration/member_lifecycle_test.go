@@ -644,3 +644,83 @@ func TestMemberLifecycle_OffboardReassignsTasksAndCampaigns(t *testing.T) {
 		})
 	}
 }
+
+// The account is one row for every organization: an owner erases it only when
+// no other organization has, had or waits for the person. Each case is
+// refused with the same words and leaves the account as it was; the same
+// tie once closed (expired, withdrawn) or in the owner's own organization
+// does not block.
+func TestMemberLifecycle_EraseRefusedWhileAccountIsUsedElsewhere(t *testing.T) {
+	invite := `INSERT INTO tenant_invitations (tenant_id, email, role, token, invited_by, expires_at, revoked_at)
+		SELECT $1::uuid, upper(u.email), 'member', $3::text, $4::uuid, now() + $5::interval, CASE WHEN $6::boolean THEN now() END FROM users u WHERE u.id = $2`
+	join := `INSERT INTO organization_join_requests (tenant_id, user_id, status, expires_at) VALUES ($1, $2, $3, now() + $4::interval)`
+	owner := `INSERT INTO organization_owner_invitations (id, tenant_id, invitee_user_id, invitee_email, status, expires_at, last_sent_at)
+		VALUES ($3, $1, $2, 'lc@example.com', $4, now() + $5::interval, now())`
+	for _, c := range []struct {
+		name    string
+		own     bool
+		sql     string
+		args    func(f *lifecycleFixture) []any
+		allowed bool
+	}{
+		{name: "offboarded in another organization",
+			sql:  `INSERT INTO tenant_members (id, tenant_id, user_id, role, status, offboarded_at) VALUES ($3, $1, $2, 'member', 'offboarded', now())`,
+			args: func(*lifecycleFixture) []any { return []any{shared.NewID().String()} }},
+		{name: "open invitation, other letter case", sql: invite,
+			args: func(f *lifecycleFixture) []any {
+				return []any{shared.NewID().String(), f.foreignID.String(), "1 day", false}
+			}},
+		{name: "open join request", sql: join, args: func(*lifecycleFixture) []any { return []any{"pending", "1 day"} }},
+		{name: "open owner invitation", sql: owner,
+			args: func(*lifecycleFixture) []any { return []any{shared.NewID().String(), "pending", "1 day"} }},
+		{name: "expired invitation", sql: invite, allowed: true,
+			args: func(f *lifecycleFixture) []any {
+				return []any{shared.NewID().String(), f.foreignID.String(), "-1 day", false}
+			}},
+		{name: "withdrawn invitation", sql: invite, allowed: true,
+			args: func(f *lifecycleFixture) []any {
+				return []any{shared.NewID().String(), f.foreignID.String(), "1 day", true}
+			}},
+		{name: "rejected join request", sql: join, allowed: true, args: func(*lifecycleFixture) []any { return []any{"rejected", "1 day"} }},
+		{name: "expired owner invitation", sql: owner, allowed: true,
+			args: func(*lifecycleFixture) []any { return []any{shared.NewID().String(), "pending", "-1 day"} }},
+		{name: "open invitation of the owner's own organization", sql: invite, own: true, allowed: true,
+			args: func(f *lifecycleFixture) []any {
+				return []any{shared.NewID().String(), f.ownerID.String(), "1 day", false}
+			}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newLifecycleFixture(t)
+			ctx := context.Background()
+			peer, uid := f.peerID.String(), f.memberID.String()
+			if _, err := f.svc.OffboardMember(ctx, f.mshipID.String(), tenant.OffboardMemberInput{
+				SchedulesTo: peer, FindingsTo: peer, AssetsTo: peer,
+			}, f.ownerCtx()); err != nil {
+				t.Fatalf("offboard: %v", err)
+			}
+			org := f.otherTID
+			if c.own {
+				org = f.tenantID
+			}
+			if _, err := f.db.ExecContext(ctx, c.sql, append([]any{org.String(), uid}, c.args(f)...)...); err != nil {
+				t.Fatalf("seed: %v", err)
+			}
+			before := f.str(t, `SELECT name || email || status::text FROM users WHERE id = $1`, uid)
+
+			err := f.svc.EraseMemberPersonalData(ctx, f.mshipID.String(), f.ownerCtx())
+			after := f.str(t, `SELECT name || email || status::text FROM users WHERE id = $1`, uid)
+			if c.allowed {
+				if err != nil || after == before {
+					t.Fatalf("erase = %v, account changed = %v; want erased", err, after != before)
+				}
+				return
+			}
+			if !errors.Is(err, tenantdom.ErrEraseNotAllowed) {
+				t.Errorf("erase = %v, want ErrEraseNotAllowed", err)
+			}
+			if after != before {
+				t.Error("a refused erase changed the account")
+			}
+		})
+	}
+}

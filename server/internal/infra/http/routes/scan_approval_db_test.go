@@ -36,6 +36,22 @@ func (f *routeScans) GovernanceSubjectOf(_ context.Context, sc *scan.Scan) (scan
 		scangovdom.Facts{IntensityTier: 2, WidestCIDRPrefix: -1}, nil
 }
 
+// Everybody sees every target of these scans.
+func (f *routeScans) CallerSeesTargets(context.Context, shared.ID, scangovdom.Definition) (bool, error) {
+	return true, nil
+}
+
+func (f *routeScans) PeopleSeeingTargets(_ context.Context, _ shared.ID, defs []scangovdom.Definition, people []string) ([]map[string]bool, error) {
+	out := make([]map[string]bool, len(defs))
+	for i := range out {
+		out[i] = map[string]bool{}
+		for _, p := range people {
+			out[i][p] = true
+		}
+	}
+	return out, nil
+}
+
 func (f *routeScans) RunApproved(context.Context, shared.ID, shared.ID, string) error { return nil }
 
 // Scan approval requests through the real routes and database (RFC-073

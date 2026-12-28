@@ -100,6 +100,24 @@ describe('ScopeEntryDialog', () => {
     )
   })
 
+  it('says that someone with access to all assets decides', async () => {
+    api.post.mockResolvedValue({
+      pattern: '*.acme.io',
+      status: 'pending',
+      approvals_required: 1,
+      approval: { remaining: 1, needs_full_access: true },
+    })
+    const user = userEvent.setup({ delay: null })
+    wrap(<ScopeEntryDialog open onOpenChange={() => {}} />)
+    await enter(user, await screen.findByLabelText('What'), 'acme.io')
+    await user.click(screen.getByRole('button', { name: 'Add to scope' }))
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('*.acme.io is waiting for approval', {
+        description: 'Someone with access to all assets approves it before scans may use it.',
+      })
+    )
+  })
+
   it('typing *.x picks "x and every name below it"; "only" stores the exact name', async () => {
     api.post.mockResolvedValue({ pattern: 'acme.io', status: 'active' })
     const user = userEvent.setup({ delay: null })

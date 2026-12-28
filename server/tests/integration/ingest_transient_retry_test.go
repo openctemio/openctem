@@ -25,18 +25,50 @@ import (
 	protov2 "github.com/openctemio/openctem/server/pkg/sensorproto/v2"
 )
 
-// flakyFindings fails CreateBatchWithResult with err while fails > 0.
+// flakyFindings fails CreateBatchWithResult with err while fails > 0, and
+// refuses the findings of the rules in refuse every time.
 type flakyFindings struct {
 	*postgres.FindingRepository
-	fails atomic.Int32
-	err   error
+	fails  atomic.Int32
+	err    error
+	refuse map[string]bool
 }
 
 func (f *flakyFindings) CreateBatchWithResult(ctx context.Context, fs []*vulnerability.Finding) (*vulnerability.BatchCreateResult, error) {
 	if f.fails.Add(-1) >= 0 {
 		return nil, f.err
 	}
-	return f.FindingRepository.CreateBatchWithResult(ctx, fs)
+	if len(f.refuse) == 0 {
+		return f.FindingRepository.CreateBatchWithResult(ctx, fs)
+	}
+	var (
+		kept []*vulnerability.Finding
+		at   []int
+	)
+	out := &vulnerability.BatchCreateResult{Errors: map[int]string{}, Inserted: map[int]bool{}}
+	for i, x := range fs {
+		if f.refuse[x.RuleID()] {
+			out.Errors[i] = f.err.Error()
+			continue
+		}
+		kept, at = append(kept, x), append(at, i)
+	}
+	if len(kept) > 0 {
+		res, err := f.FindingRepository.CreateBatchWithResult(ctx, kept)
+		if err != nil {
+			return nil, err
+		}
+		for k, i := range at {
+			if msg, bad := res.Errors[k]; bad {
+				out.Errors[i] = msg
+				continue
+			}
+			out.Inserted[i] = res.WasInserted(k)
+		}
+		out.Created, out.Updated = res.Created, res.Updated
+	}
+	out.Skipped = len(out.Errors)
+	return out, nil
 }
 
 // flakyAssets fails UpsertBatch with err while fails > 0.

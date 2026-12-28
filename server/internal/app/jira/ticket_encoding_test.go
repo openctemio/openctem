@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/openctemio/openctem/server/internal/app/ticketing"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
@@ -25,7 +26,7 @@ func hostileFinding(t *testing.T) *vulnerability.Finding {
 }
 
 func TestTicketDescription_ScannerTextCannotInjectWikiMarkup(t *testing.T) {
-	desc := ticketDescription(hostileFinding(t))
+	desc := ticketDescription(hostileFinding(t), ticketing.DataFlowSection{})
 
 	for _, bad := range []string{
 		"[Re-authenticate|", "[~admin]", "!https://evil.test/p.png!", "{html}<b>",

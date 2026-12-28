@@ -17,6 +17,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/openctemio/openctem/server/pkg/httpsec"
 )
 
 // testCA makes a private CA and returns its PEM and a server certificate it
@@ -158,6 +160,8 @@ func TestClassifySendError(t *testing.T) {
 		{wrap(fmt.Errorf("failed to set sender: %w", &textproto.Error{Code: 530})), ReasonAuthRequired},
 		{wrap(fmt.Errorf("failed to set sender: %w", &textproto.Error{Code: 553})), ReasonSenderRejected},
 		{wrap(errors.New("smtp host rejected: blocked")), ReasonHostRejected},
+		{wrap(fmt.Errorf("smtp host rejected: %w", httpsec.ErrBlockedDestination)), ReasonHostRejected},
+		{wrap(fmt.Errorf("smtp host rejected: %w", httpsec.ErrUnresolvable)), ReasonHostNotFound},
 		{wrap(errors.New("failed to connect: refused")), ReasonConnectFailed},
 		{wrap(errors.New("something else")), ReasonUnknown},
 	} {

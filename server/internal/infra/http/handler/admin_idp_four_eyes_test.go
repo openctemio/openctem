@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -15,7 +16,9 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/adminconsole"
 	"github.com/openctemio/openctem/server/pkg/domain/admin"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/httpsec"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/oidc"
 )
 
 // stubIdPRepo returns cur; reaching Save records it.
@@ -164,5 +167,44 @@ func TestResetCredentialsNeedsSecondApproval(t *testing.T) {
 	}
 	if len(gate.calls) != 1 || gate.calls[0] != "admin.reset_credentials admin:"+target.String() {
 		t.Fatalf("gate calls = %v", gate.calls)
+	}
+}
+
+// failingDiscovery is an OIDC client whose issuer cannot be read.
+type failingDiscovery struct {
+	adminconsole.OIDCProvider
+	err error
+}
+
+func (f failingDiscovery) Discover(context.Context, string) (*oidc.Discovery, error) {
+	return nil, f.err
+}
+
+// A host name that does not exist and a private address that is not open have
+// their own codes, so the page can name the next step; anything else keeps the
+// general sentence. No answer carries the cause.
+func TestPutPlatformIdPNamesWhyTheIssuerIsNotRead(t *testing.T) {
+	cases := map[string]struct {
+		err  error
+		code string
+	}{
+		"unknown name":    {httpsec.ErrUnresolvable, "IDP_HOST_NOT_FOUND"},
+		"private address": {httpsec.ErrBlockedDestination, "IDP_HOST_BLOCKED"},
+		"anything else":   {errors.New("dial tcp 10.1.2.3:443: refused"), "BAD_REQUEST"},
+	}
+	for name, c := range cases {
+		repo := &stubIdPRepo{cur: &admin.PlatformIdP{Enabled: true, Issuer: "https://idp.example.com", ClientID: "console"}}
+		svc := adminconsole.NewService(nil, nil, nil, nil, nil, logger.NewNop())
+		svc.SetPlatformIdP(repo, failingDiscovery{err: fmt.Errorf("discovery: %w", c.err)})
+		rec := httptest.NewRecorder()
+		NewAdminConsoleHandler(svc, true, logger.NewNop()).WithApprovals(&fakeGate{}).
+			PutPlatformIdP(rec, idpRequest(t, "https://idp.example.com", "console", `[]`))
+		body := rec.Body.String()
+		if rec.Code != http.StatusBadRequest || !strings.Contains(body, `"`+c.code+`"`) {
+			t.Errorf("%s: %d %s, want 400 %s", name, rec.Code, body, c.code)
+		}
+		if strings.Contains(body, "10.1.2.3") || repo.saved {
+			t.Errorf("%s: the answer tells the cause or something was saved: %s", name, body)
+		}
 	}
 }

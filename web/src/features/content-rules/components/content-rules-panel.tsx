@@ -275,6 +275,7 @@ export function ContentRulesPanel() {
       <SettingsSection
         framed
         id="content-rules-yours"
+        rows="table"
         title={t('contentRules.yours.title', 'Your rules')}
         description={t(
           'contentRules.yours.description',

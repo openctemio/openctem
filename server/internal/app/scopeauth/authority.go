@@ -87,6 +87,9 @@ type Via struct {
 	// the certificate (KindSAN).
 	Endpoint string `json:"endpoint,omitempty"`
 	Name     string `json:"name,omitempty"`
+	// Program is the bug-bounty program the entry belongs to. Before an
+	// answer names the entry, the caller's right to see it is checked.
+	Program *shared.ID `json:"-"`
 }
 
 // Authority is one tenant's loaded authority. Build it with Load.
@@ -115,7 +118,7 @@ type ProviderHolds interface {
 }
 
 // Load reads the tenant's authority. Both sources are required; a nil one
-// fails (fail closed).
+// fails (fail closed). WithoutPrograms leaves entries out.
 func Load(ctx context.Context, tenantID shared.ID, targets Targets, roots Roots) (*Authority, error) {
 	if targets == nil || roots == nil {
 		return nil, fmt.Errorf("scope authority is not configured; nothing dispatched")
@@ -127,6 +130,7 @@ func Load(ctx context.Context, tenantID shared.ID, targets Targets, roots Roots)
 	if err != nil {
 		return nil, fmt.Errorf("list scope targets: %w", err)
 	}
+	ts = listedEntries(ctx, ts)
 	verified, err := roots.VerifiedDomainNames(ctx, tenantID)
 	if err != nil {
 		return nil, fmt.Errorf("list verified domains: %w", err)
@@ -333,7 +337,7 @@ func (a *Authority) Covers(name string) (Via, bool) {
 	for _, f := range MatchForms(name) {
 		for _, t := range a.targets {
 			if a.coversForm(t, f) {
-				return Via{Kind: KindScopeTarget, ID: t.ID().String(), Pattern: t.Pattern(), Proof: proof}, true
+				return Via{Kind: KindScopeTarget, ID: t.ID().String(), Pattern: t.Pattern(), Proof: proof, Program: t.ProgramID()}, true
 			}
 		}
 	}
@@ -388,7 +392,7 @@ func (a *Authority) CoversRepository(name string) (Via, bool) {
 	}
 	for _, t := range a.targets {
 		if t != nil && t.TargetType() == scopedom.TargetTypeRepository && a.coversForm(t, name) {
-			return Via{Kind: KindScopeTarget, ID: t.ID().String(), Pattern: t.Pattern(), Proof: ProofAsserted}, true
+			return Via{Kind: KindScopeTarget, ID: t.ID().String(), Pattern: t.Pattern(), Proof: ProofAsserted, Program: t.ProgramID()}, true
 		}
 	}
 	return Via{}, false
@@ -411,7 +415,7 @@ func (a *Authority) CoversAt(name string, tier scopedom.Tier) (Via, bool) {
 	for _, f := range MatchForms(name) {
 		for _, t := range a.targets {
 			if t != nil && t.MaxTier() >= tier && a.coversForm(t, f) {
-				return Via{Kind: KindScopeTarget, ID: t.ID().String(), Pattern: t.Pattern(), Proof: proof}, true
+				return Via{Kind: KindScopeTarget, ID: t.ID().String(), Pattern: t.Pattern(), Proof: proof, Program: t.ProgramID()}, true
 			}
 		}
 	}

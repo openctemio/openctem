@@ -53,6 +53,9 @@ type AIMaskingPolicy struct {
 	// Connections are the connections allowed to get real data, by name. One
 	// that is not here is masked.
 	Connections map[AIConnectionID]AIRealDataGrant `json:"connections,omitempty"`
+	// Evidence are the connections that get what a scanner recorded, by name.
+	// One that is not here gets none (docs/specs/ai-evidence.md).
+	Evidence map[AIConnectionID]AIEvidenceGrant `json:"evidence,omitempty"`
 }
 
 // Masked reports whether a class is masked in internal data.

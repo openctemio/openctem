@@ -52,6 +52,9 @@ type federatedAccounts struct {
 	// source is the path these accounts serve: SourceSSO for an
 	// organization's single sign-on, SourceSocial for social sign-in.
 	source useridentity.Source
+	// domainOwner answers which organization proved an email domain. Nil: no
+	// organization proves domains on this install.
+	domainOwner DomainOwnerLookup
 }
 
 // lookup returns the account bound to key, or (nil, nil, nil) when none is.
@@ -193,7 +196,8 @@ type emailProof func(ctx context.Context, email string) error
 // allowed the account keeps its email and the reason is logged.
 //
 // Allowed only when the new address passes proof (organization SSO: a domain
-// the organization DNS-verified) and no other account holds it. Returns the
+// the organization DNS-verified), the account does not leave a domain an
+// organization proved, and no other account holds the address. Returns the
 // previous email when it changed, so the caller can undo it if the save fails.
 func (f federatedAccounts) adoptProviderEmail(ctx context.Context, u *userdom.User, email string, proof emailProof) (previous string, changed bool) {
 	email = strings.ToLower(strings.TrimSpace(email))
@@ -206,6 +210,10 @@ func (f federatedAccounts) adoptProviderEmail(ctx context.Context, u *userdom.Us
 				"user_id", u.ID().String(), "reason", err.Error())
 			return "", false
 		}
+	}
+	if reason := f.staysOnProvedDomain(ctx, u.Email(), email); reason != "" {
+		f.logger.Warn("identity provider email change not applied: "+reason, "user_id", u.ID().String())
+		return "", false
 	}
 	other, err := f.users.GetByEmail(ctx, email)
 	switch {
@@ -225,6 +233,33 @@ func (f federatedAccounts) adoptProviderEmail(ctx context.Context, u *userdom.Us
 	f.logger.Info("account email changed by the identity provider",
 		"user_id", u.ID().String(), "source", "idp")
 	return previous, true
+}
+
+// staysOnProvedDomain says why the address may not move from one domain to
+// another ("" = it may). An address on a domain an organization proved puts
+// the account under that organization's rules (its sign-on, who counts as
+// internal), so only a move within that organization's domains is applied.
+// A holder that cannot be read keeps the address.
+func (f federatedAccounts) staysOnProvedDomain(ctx context.Context, from, to string) string {
+	if f.domainOwner == nil {
+		return ""
+	}
+	oldDomain, newDomain := emailDomain(from), emailDomain(to)
+	if oldDomain == newDomain && oldDomain != "" {
+		return ""
+	}
+	holder, held, err := f.domainOwner.OwnerOfDomain(ctx, oldDomain)
+	if err != nil {
+		return "who holds the current domain could not be read"
+	}
+	if !held {
+		return ""
+	}
+	next, ok, err := f.domainOwner.OwnerOfDomain(ctx, newDomain)
+	if err != nil || !ok || next != holder {
+		return "an organization proved the current domain"
+	}
+	return ""
 }
 
 // saveLogin persists the login (profile, email, last login). A failed save

@@ -57,6 +57,17 @@ export function lastRunOf(
   return null
 }
 
+/** Every task of a live run still queues: no sensor took one yet. */
+export function isWaitingForSensor(run: ScanLastRun | null): boolean {
+  const ts = run?.task_summary
+  return (
+    (run?.status === 'running' || run?.status === 'pending') &&
+    !!ts &&
+    ts.total > 0 &&
+    ts.queued === ts.total
+  )
+}
+
 /** Refusal codes with a translated label; any other code is shown as sent. */
 const REFUSAL_CODES = new Set([
   'ALL_TARGETS_EXCLUDED',
@@ -68,6 +79,7 @@ const REFUSAL_CODES = new Set([
   'NO_RUNNABLE_STEPS',
   'NO_ZONE_COVERAGE',
   'NO_RESOLVING_TARGETS',
+  'TARGET_NOT_ONE_VALUE',
   'SCAN_WINDOW_NEVER_OPENS',
   'SCAN_NOT_TRIGGERABLE',
   'SCHEDULED_START_FAILED',

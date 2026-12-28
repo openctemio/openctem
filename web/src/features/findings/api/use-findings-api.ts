@@ -11,10 +11,11 @@
 import { useCallback, useRef } from 'react'
 import useSWR, { type SWRConfiguration } from 'swr'
 import useSWRMutation from 'swr/mutation'
-import { get, post, patch } from '@/lib/api/client'
+import { del, get, post, patch } from '@/lib/api/client'
 import { handleApiError } from '@/lib/api/error-handler'
 import { primeView, type ViewResponse } from '@/lib/api/view-prime'
 import { useTenant } from '@/context/tenant-provider'
+import type { DismissReason } from '@/features/closure-review/types'
 import type {
   ApiFinding,
   ApiFindingListResponse,
@@ -830,6 +831,29 @@ export function keepFindingDecision(
   return post<{ cleared: string[] }>(`/api/v1/findings/${findingId}/decision-reviews/keep`, {
     note,
   })
+}
+
+/** A person's choice to keep the finding open; no rule closes it while it holds. */
+export interface KeptOpen {
+  by_name?: string
+  at: string
+  reason: DismissReason
+  note?: string
+}
+
+/** Who keeps a finding open (null when nobody does, or a scan found it again since). */
+export function useKeptOpen(findingId: string | undefined) {
+  const { currentTenant } = useTenant()
+  return useSWR<{ kept_open: KeptOpen | null }>(
+    currentTenant && findingId ? `/api/v1/findings/${findingId}/kept-open` : null,
+    get,
+    defaultConfig
+  )
+}
+
+/** Takes the choice back: the finding stays open and the next scan judges it as usual. */
+export function endKeptOpen(findingId: string): Promise<void> {
+  return del<void>(`/api/v1/findings/${findingId}/kept-open`)
 }
 
 /**

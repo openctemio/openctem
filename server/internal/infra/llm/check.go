@@ -47,8 +47,12 @@ type Checked struct {
 	Models []string
 	// Model is the one that was tested: the only one of the server when none was given.
 	Model string
-	// ChooseModel: no model was given and there is not exactly one. Nothing was asked.
+	// ChooseModel: no model was given and there is not exactly one, or only the names
+	// were read (Spec.ModelsOnly). Nothing was asked.
 	ChooseModel bool
+	// ListDenied: the server refused to list its models (403), which is not the same as
+	// having no list. Nothing else is wrong as far as the test knows.
+	ListDenied bool
 	// Window: whether a question as long as a typical finding fits ("": not a server
 	// of one's own).
 	Window string
@@ -64,12 +68,13 @@ type Checked struct {
 func Check(ctx context.Context, build func(Spec) (Provider, error), spec Spec) (Checked, error) {
 	var out Checked
 	own := OwnAddress(spec.Provider)
-	if own && spec.Model == "" {
+	if spec.ModelsOnly || own && spec.Model == "" {
 		var err error
 		if out.Models, err = modelsOf(ctx, build, spec); err != nil && !noList(err) {
 			return out, err
 		}
-		if len(out.Models) != 1 {
+		out.ListDenied = errors.Is(err, ErrAccessDenied)
+		if spec.ModelsOnly || len(out.Models) != 1 {
 			out.ChooseModel = true
 			return out, nil
 		}
@@ -117,22 +122,34 @@ func otherFormat(err error) bool {
 // findFormat asks the same address in the other formats and returns the first that
 // answers ("": none). SECURITY: everything but the format stays as in spec, also the
 // address rules; the caller made sure that no stored secret is in it (FindFormat).
+//
+// A slow server may load its model during the first question. A more usual format
+// that only ran out of time is therefore asked once more before a later one is named.
 func findFormat(ctx context.Context, build func(Spec) (Provider, error), spec Spec) string {
-	chosen := spec.Provider
+	ask := func(kind string) error {
+		spec.Provider = kind
+		p, err := build(spec)
+		if err != nil {
+			return err // the name of an extra header can be the key's in this format
+		}
+		one, cancel := context.WithTimeout(ctx, formatTime)
+		defer cancel()
+		_, err = p.Complete(one, TestRequest())
+		return err
+	}
+	chosen, slow := spec.Provider, ""
 	for _, kind := range ownKinds {
 		if kind == chosen || ctx.Err() != nil {
 			continue
 		}
-		spec.Provider = kind
-		p, err := build(spec)
-		if err != nil {
-			continue // the name of an extra header can be the key's in this format
-		}
-		one, cancel := context.WithTimeout(ctx, formatTime)
-		_, err = p.Complete(one, TestRequest())
-		cancel()
-		if err == nil {
+		switch err := ask(kind); {
+		case err == nil:
+			if slow != "" && ask(slow) == nil {
+				return slow
+			}
 			return kind
+		case slow == "" && errors.Is(err, ErrTimeout):
+			slow = kind
 		}
 	}
 	return ""

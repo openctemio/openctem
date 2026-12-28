@@ -149,7 +149,7 @@ Besides the Go runtime and process metrics:
 | `openctem_automation_runs_total`, `openctem_automations_auto_paused_total` | status | Finished automation runs; automations paused after repeated failures. |
 | `openctem_notification_dead_letters_total` | where | Notifications the outbox gave up on after their retries: one channel (`channel`) or the whole event (`entry`). |
 | `openctem_suppression_rule_hits_total` | applied_by (ingest, approval, other) | Findings decided by an approved suppression rule: new findings a rule matched as they arrived, and open findings it closed when approved. Counted once per finding; no tenant or rule label (the per-rule breakdown is the `finding_suppressions` table). A sudden rise from `ingest` is a noisy rule. |
-| `openctem_db_read_timeouts_total` | read (`findings`, `finding_groups`, `finding_export`, `assets`, `components`, ...) | Interactive reads (lists, counts, stats, facets, groups, export pages) stopped by their statement timeout and answered `503 QUERY_TIMEOUT`. A steady rise for one read names the filter or grouping that needs an index or a precomputed figure (`docs/architecture/list-query-contract.md`, "Timeouts"). |
+| `openctem_db_read_timeouts_total` | read (`findings`, `finding_groups`, `finding_export`, `assets`, `components`, `scope_matches`, ...) | Interactive reads (lists, counts, stats, facets, groups, export pages) stopped by their statement timeout and answered `503 QUERY_TIMEOUT`. A steady rise for one read names the filter or grouping that needs an index or a precomputed figure (`docs/architecture/list-query-contract.md`, "Timeouts"). |
 | `openctem_web_client_errors_total` | kind | Errors reported by browsers (when the web reporter is enabled). |
 | `openctem_sensors`, `openctem_sensors_config_health`, `openctem_sensors_sdk` | kind (platform, tenant), health / config_health / status | Active sensors, platform-wide counts. |
 | `openctem_sensors_unhardened` | kind (policy_none, pin_none, tools_unconfined, network_unenforced, bearer_key) | Active tenant sensors by unhardened reason (a sensor with several reasons counts under each). |
@@ -325,9 +325,14 @@ background job lease lay in the future and was taken over: the server clock ran 
 `lease` names the job and `ahead` says how far the stored time lay in the
 future. The job runs again by itself, nothing has to be restarted. Find out why
 the clock moved: check the time service on the host of the database and, for a
-virtual machine, that only one source sets its clock. Work queued while the
-clock was ahead (a finding import, a notification, a page check) can still wait
-until the clock reaches its stored time.
+virtual machine, that only one source sets its clock. Finding imports,
+notifications, ticket updates and invitation e-mails queued while the clock was
+ahead run within minutes after it is set back. Work that a worker had already
+started waits one more lease first (two to ten minutes), so it does not run
+twice. A page check queued in that time can still wait until the clock reaches
+its stored time. Known limit: when only the clock of an API host ran ahead and
+the clock of the database did not, a failed finding import can also wait until
+that time.
 
 ### FeedStale
 
@@ -354,7 +359,7 @@ older than 12 hours), `import_refused` or `import_failing` (the bundle or a
 feed import is refused or keeps failing), `volume_low` (far fewer CVEs than usual for the weekday in each of the last two
 24-hour windows). The administrators also get an e-mail and every
 user sees a banner while data is stale. Open System, Threat intelligence in
-the platform console: the banner there names the feed and the cause. For
+the platform console: the line at the top opens to the feed and the cause. For
 `data_stale` on the bundle with a clean import, the publisher has not released
 recently: check the newest release of the bundle repository. In relay mode
 check the relay sensor first.

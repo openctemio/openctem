@@ -11,6 +11,8 @@ import type {
   EmailRelayMode,
   EmailRelaySettings,
   FeedFreshnessLimits,
+  LeakedClearFields,
+  LeakedClearFieldsResult,
   LeakedSecretStorageSettings,
   OutboundConnectionsInput,
   OutboundConnectionsSettings,
@@ -67,6 +69,8 @@ export const useMFAFloor = () => useSWR<MFAFloorSettings>(MFA_FLOOR, adminFetche
 export const useEmailRelay = () => useSWR<EmailRelaySettings>(EMAIL_RELAY, adminFetcher)
 export const useLeakedSecretStorage = () =>
   useSWR<LeakedSecretStorageSettings>(LEAKED_SECRETS, adminFetcher)
+export const useLeakedClearFields = () =>
+  useSWR<LeakedClearFields>(`${LEAKED_SECRETS}/clear-fields`, adminFetcher)
 /** Any administrator may read it; pass false to skip the request. */
 export const useSecondApproval = (enabled = true) =>
   useSWR<SecondApprovalSettings>(enabled ? SECOND_APPROVAL : null, adminFetcher)
@@ -116,6 +120,14 @@ export function saveLeakedSecretStorage(input: {
   version: number
 }) {
   return adminFetch<LeakedSecretStorageSettings>(LEAKED_SECRETS, { method: 'PUT', body: input })
+}
+
+/** Super admin, fresh step-up, a confirmed backup and a reason. Safe to repeat. */
+export function encryptLeakedClearFields(input: { backup_made: boolean; reason: string }) {
+  return adminFetch<LeakedClearFieldsResult>(`${LEAKED_SECRETS}/encrypt`, {
+    method: 'POST',
+    body: input,
+  })
 }
 
 /**
@@ -190,6 +202,8 @@ export function saveCaptcha(input: {
   secret?: string
   reason: string
   version: number
+  /** Save a new secret although the CAPTCHA service could not be asked about it. */
+  save_unchecked?: true
 }) {
   return adminFetch<CaptchaSettings>(CAPTCHA, { method: 'PUT', body: input })
 }
@@ -298,8 +312,11 @@ export function saveOrgAIPolicy(input: {
   })
 }
 
-/** Tests the values of the page; nothing is saved. */
-export function testPlatformAI(input: PlatformAIConnection) {
+/**
+ * Tests the values of the page; nothing is saved. `models_only` reads the names
+ * of the models and asks no model a question.
+ */
+export function testPlatformAI(input: PlatformAIConnection & { models_only?: boolean }) {
   return adminFetch<AITestFindings & { choose_model?: boolean }>(`${AI}/test`, {
     method: 'POST',
     body: input,

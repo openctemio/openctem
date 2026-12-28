@@ -23,8 +23,9 @@ vi.mock('@/context/tenant-provider', () => ({
 }))
 vi.mock('@/features/dashboard/hooks/use-dashboard-stats', () => ({
   useDashboardStats: () => ({
-    stats: { assets: { total: 0, byType: {} }, findingTrend: [] },
+    stats: { assets: { total: 0, byType: {} }, findingTrend: [], unavailable: [] },
     isLoading: false,
+    mutate: vi.fn(),
   }),
 }))
 vi.mock('@/features/vulnerabilities', () => ({

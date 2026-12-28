@@ -237,6 +237,9 @@ definition_taxonomy(definition_id, taxonomy namespace, external_id, asserted_by)
 `kev_catalog.cwes[]` feeds `definition_taxonomy` for CVEs, which also gives
 the "KEV CWE" signal of §6.
 
+`taxonomy_entries` was never filled and migration `drop_unused_tables` dropped
+it; `definition_taxonomy` keeps the links by namespace and id.
+
 ### 5.5 Scope and trust
 
 Following global-catalog-trust.md and RFC-040 (a sensor's claim is a hint):

@@ -188,6 +188,13 @@ describe('EditSensorDialog', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Delete' }))
     const confirm = screen.getByRole('alertdialog', { name: 'Delete the sensor sensor-docker-01?' })
     expect(within(confirm).getByRole('button', { name: 'Delete' })).toBeDisabled()
+    // Deleting it here does not stop it on its host.
+    expect(
+      within(confirm).getByText(/keeps running on its host until you run this there/)
+    ).toBeInTheDocument()
+    expect(within(confirm).getByRole('region', { name: 'Remove command' })).toHaveTextContent(
+      'docker rm -f openctem-sensor'
+    )
   })
 
   it('hides the danger zone without the delete permission', () => {
@@ -207,12 +214,22 @@ describe('EditSensorDialog', () => {
     expect(within(dialog).queryByRole('button', { name: 'Save changes' })).toBeNull()
   })
 
+  it('closes at once on Cancel, with unsaved changes too', async () => {
+    const user = userEvent.setup()
+    const { dialog, onOpenChange } = renderDialog()
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), ' renamed')
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+    expect(api.update).not.toHaveBeenCalled()
+  })
+
   it('asks before closing with unsaved changes', async () => {
     const user = userEvent.setup()
     const { dialog, onOpenChange } = renderDialog()
     await user.clear(within(dialog).getByRole('textbox', { name: 'Name' }))
     await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'renamed')
-    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Close' }))
 
     const confirm = screen.getByRole('alertdialog', { name: 'Discard your changes?' })
     expect(onOpenChange).not.toHaveBeenCalled()

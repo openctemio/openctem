@@ -107,6 +107,7 @@ describe('Ticketing and its field mappings open for the same people', () => {
   // the route guard, not the item, decides, and it has one rule for both.
   for (const path of [
     '/settings/integrations/ticketing',
+    '/settings/integrations/ticketing/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b',
     '/settings/integrations/ticketing/mappings/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b',
   ]) {
     it(`${path} asks for integrations:read and the integrations module`, () => {

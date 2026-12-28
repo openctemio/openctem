@@ -70,6 +70,8 @@ export interface ExecutiveSummary {
   risk_score_current: number
   risk_score_change: number
   findings_total: number
+  /** Open now minus open when the period began. Null when it cannot be told. */
+  open_change?: number | null
   findings_resolved_period: number
   findings_new_period: number
   p0_open: number
@@ -81,6 +83,7 @@ export interface ExecutiveSummary {
   mttr_critical_hours: number | null
   mttr_high_hours: number | null
   crown_jewels_at_risk: number
+  crown_jewels_designated?: number
   regression_count: number
   regression_rate_pct: number
 }

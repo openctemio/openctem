@@ -26,6 +26,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	tenantdom "github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/passwordlink"
 )
 
 // AuditActor identifies this command as the actor in the audit log (it runs
@@ -145,7 +146,7 @@ func ensureOrganization(ctx context.Context, db *sql.DB, o Options, out io.Write
 			fmt.Fprintln(out, "  can set the owner's password. Do not paste it into tickets or chat logs.")
 		}
 		fmt.Fprintf(out, "  Set-password link (shown once, valid %d hours; give it to the owner over a trusted channel):\n", int(tenantapp.AccountSetupTTL.Hours()))
-		fmt.Fprintf(out, "    %s\n", setupLinkURL(o.UIBaseURL, linkToken(created.OwnerSetup, unsent)))
+		fmt.Fprintf(out, "    %s\n", setupLinkURL(o.UIBaseURL, linkToken(created.OwnerSetup, unsent), created.Owner.Email()))
 	}
 	return nil
 }
@@ -182,12 +183,12 @@ func linkToken(setup *tenantapp.ProvisionedUser, unsent *unsentLinkMailer) strin
 	return ""
 }
 
-// setupLinkURL is the UI page that consumes a one-time set-password token (the
-// same URL the email carries).
-func setupLinkURL(base, token string) string {
-	base = strings.TrimSuffix(strings.TrimSpace(base), "/")
-	if base == "" {
+// setupLinkURL is the UI page that consumes the one-time set-password token of
+// the account with this address (the same URL the email carries).
+func setupLinkURL(base, token, email string) string {
+	base = strings.TrimSpace(base)
+	if strings.TrimSuffix(base, "/") == "" {
 		base = "<ui-url>"
 	}
-	return base + "/set-password#token=" + token
+	return passwordlink.Setup(base, token, email)
 }

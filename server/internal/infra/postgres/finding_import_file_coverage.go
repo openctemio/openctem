@@ -125,7 +125,7 @@ var compliancePassScope = `
 	AND COALESCE(f.last_seen_tool, f.tool_name) = $3
 	AND f.finding_type = 'compliance'
 	AND f.branch_id IS NULL
-	AND f.status IN ` + autoResolveFromSQL + `
+	AND ` + autoCloseableSQL("f") + `
 	AND f.source NOT IN ` + coverageProtectedSources
 
 // benchmarkNameSQL is the benchmark name a finding was reported with

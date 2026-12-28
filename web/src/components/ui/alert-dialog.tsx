@@ -4,9 +4,11 @@ import * as React from 'react'
 import * as AlertDialogPrimitive from '@radix-ui/react-alert-dialog'
 
 import { cn } from '@/lib/utils'
+import { closeAutoFocus } from '@/components/ui/focus-return'
 import { buttonVariants } from '@/components/ui/button'
 import { FloatingFocusScope, type TouchTypingSurface } from '@/components/ui/touch-focus'
 import {
+  MODAL_MOTION,
   MODAL_SIZE,
   ModalBody,
   ModalLayoutContext,
@@ -41,7 +43,8 @@ function AlertDialogOverlay({
     <AlertDialogPrimitive.Overlay
       data-slot="alert-dialog-overlay"
       className={cn(
-        'data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 motion-reduce:animate-none fixed inset-0 z-50 bg-black/50',
+        MODAL_MOTION,
+        'data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-0 z-50 bg-black/50',
         className
       )}
       {...props}
@@ -60,6 +63,7 @@ function AlertDialogContent({
   children,
   size = 'md',
   typingSurface,
+  onCloseAutoFocus,
   ref,
   ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Content> & {
@@ -96,6 +100,7 @@ function AlertDialogContent({
             : 'grid gap-4 overflow-x-hidden overflow-y-auto p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6',
           className
         )}
+        onCloseAutoFocus={closeAutoFocus(onCloseAutoFocus)}
         {...props}
       >
         <ModalLayoutContext.Provider value={layout}>

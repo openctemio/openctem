@@ -44,12 +44,17 @@ for (const size of SIZES) {
     async ({ page }) => {
       await page.setViewportSize({ width: size.width, height: size.height })
       await page.goto('/sensors')
-      const name = page.locator('[data-slot="sensor-name"]', { hasText: /^e2e-sensor$/ }).first()
-      const found = await name
-        .waitFor({ timeout: 30_000 })
-        .then(() => true)
-        .catch(() => false)
-      test.skip(!found, 'No e2e-sensor in the organization (not the CI seed)')
+      // Whether the sensor exists comes from the API, not from the page: a row
+      // or a phone card that does not show it is a failure, not a skip.
+      const res = await page.request.get('/api/v1/sensors?per_page=100')
+      expect(res.ok()).toBeTruthy()
+      const { items } = (await res.json()) as { items?: Array<{ name: string }> }
+      test.skip(
+        !items?.some((s) => s.name === 'e2e-sensor'),
+        'No e2e-sensor in the organization (not the CI seed)'
+      )
+      const name = page.getByText('e2e-sensor', { exact: true }).locator('visible=true').first()
+      await expect(name).toBeVisible({ timeout: 30_000 })
       await name.click()
       const sheet = page.locator('[data-slot="detail-sheet"]')
       await expect(sheet).toBeVisible()

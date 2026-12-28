@@ -79,6 +79,7 @@ export function transformApiGroupAsset(api: ApiGroupAsset): GroupAsset {
     type: api.type || 'unknown',
     status: api.status ?? 'active',
     riskScore: api.risk_score ?? 0,
+    lastScan: api.last_scan,
     findingCount: api.finding_count ?? 0,
     lastSeen: api.last_seen ?? '',
     source: api.source as GroupAsset['source'],

@@ -30,6 +30,11 @@ interface SettingsSectionProps {
    * dividers; only the frame differs.
    */
   card?: boolean
+  /**
+   * `table`: the rows are a table or a list with columns. The heading stays
+   * above it at every width, so the table keeps the page's whole width.
+   */
+  rows?: 'table'
 }
 
 /** The card frame: one bordered group of rows. */
@@ -137,12 +142,14 @@ export function SettingsSection({
   framed = false,
   testId,
   card = false,
+  rows,
 }: SettingsSectionProps) {
   if (framed) {
     return (
       <section
         aria-labelledby={id}
         data-slot="settings-section"
+        data-rows={rows}
         data-testid={testId}
         className={cn(card ? '@container min-w-0' : SETTINGS_SECTION_FRAME, className)}
       >

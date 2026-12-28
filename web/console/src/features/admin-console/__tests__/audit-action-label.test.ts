@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, it, expect } from 'vitest'
 import { getDictionary, translate } from '@/lib/i18n'
 import { auditActionLabel } from '../lib/audit-action-label'
@@ -32,6 +34,40 @@ describe('auditActionLabel', () => {
     const keys = Object.keys(en).filter((k) => k.startsWith('admin.auditAction.'))
     expect(keys.length).toBeGreaterThan(100)
     for (const k of keys) expect(vi[k], k).toBeTruthy()
+  })
+})
+
+/** The codes the server names as constants of the admin audit log. */
+function serverAdminActions(): string[] {
+  const server = join(__dirname, '../../../../../../server')
+  const out = new Set<string>()
+  for (const dir of ['internal/app', 'internal/adminbootstrap', 'pkg/domain/admin']) {
+    for (const f of readdirSync(join(server, dir), { recursive: true, encoding: 'utf8' })) {
+      if (!f.endsWith('.go') || f.endsWith('_test.go')) continue
+      const src = readFileSync(join(server, dir, f), 'utf8')
+      if (!/AdminAudit|AdminAction|domain\/admin|package admin/.test(src)) continue
+      for (const m of src.matchAll(/\b\w*Action\w*\s*=\s*"([a-z_]+\.[a-z_.]+)"/g)) out.add(m[1])
+    }
+  }
+  return [...out]
+}
+
+describe('the codes the server writes', () => {
+  it('have a name in both languages, not only their English words', () => {
+    const actions = serverAdminActions()
+    expect(actions.length).toBeGreaterThan(50)
+    const en = getDictionary('en') as Record<string, string>
+    const vi = getDictionary('vi') as Record<string, string>
+    const unnamed = actions.filter(
+      (a) => !en[`admin.auditAction.${a}`] || !vi[`admin.auditAction.${a}`]
+    )
+    expect(unnamed).toEqual([])
+  })
+
+  it('reads the support and role entries in Vietnamese', () => {
+    expect(auditActionLabel(tIn('vi'), 'support.session_started')).toBe('Đã bắt đầu phiên hỗ trợ')
+    expect(auditActionLabel(tIn('vi'), 'platform_role.revoked')).toBe('Đã thu hồi vai trò nền tảng')
+    expect(auditActionLabel(tIn('vi'), 'organization.suspended')).toBe('Đã tạm ngưng tổ chức')
   })
 })
 

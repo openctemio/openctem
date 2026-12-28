@@ -9,6 +9,7 @@ import {
   EntryCard,
   EntryHeader,
   EntryLinkProblem,
+  EntrySubmit,
 } from '@/components/entry'
 import Link from '@/components/link'
 import { Button } from '@/components/ui/button'
@@ -17,10 +18,11 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslation } from '@/context/i18n-provider'
 import { submitAccessRequestAction } from '../actions/local-auth-actions'
-import { useAuthProviders } from '../api/use-auth-providers'
+import { useAuthProviders, useEmailUnavailable } from '../api/use-auth-providers'
 import { TurnstileWidget } from './turnstile-widget'
 import { isSignupNotAvailable } from '../lib/signup-outcome'
 import { authErrorText } from '../lib/auth-error-codes'
+import { useTypedEarly } from '../hooks/use-typed-early'
 import {
   FieldError,
   fieldErrorProps,
@@ -46,9 +48,17 @@ export function RequestAccessForm() {
   const [sent, setSent] = useState(false)
   const [isPending, startTransition] = useTransition()
   const { data: authProviders } = useAuthProviders()
+  const noEmail = useEmailUnavailable()
   const captchaSiteKey = authProviders?.captcha_site_key ?? ''
   const [captchaToken, setCaptchaToken] = useState('')
   const [captchaReset, setCaptchaReset] = useState(0)
+
+  // Typed or filled by a password manager before the page was live.
+  const formRef = useTypedEarly((field) => {
+    if (field.id === 'ra-company') setCompany(field.value)
+    if (field.id === 'ra-email') setEmail(field.value)
+    if (field.id === 'ra-note') setNote(field.value)
+  })
 
   const valid =
     company.trim().length > 0 &&
@@ -113,18 +123,29 @@ export function RequestAccessForm() {
       <EntryCard>
         <EntryHeader title={t('auth.requestAccess.title', 'Request access')} />
         <EntryBanner tone="ok">
-          <p>
-            {t(
-              'auth.requestAccess.sent',
-              'Thanks. If your request is approved, you will get an email at the address you entered.'
-            )}
-          </p>
-          <p>
-            {t(
-              'auth.requestAccess.checkEmail',
-              'If email is set up, we sent you a link to confirm the request.'
-            )}
-          </p>
+          {noEmail ? (
+            <p>
+              {t(
+                'auth.requestAccess.sentNoEmail',
+                'Thanks. The administrators have your request. This server cannot send email, so ask them for the answer.'
+              )}
+            </p>
+          ) : (
+            <>
+              <p>
+                {t(
+                  'auth.requestAccess.sent',
+                  'Thanks. If your request is approved, you will get an email at the address you entered.'
+                )}
+              </p>
+              <p>
+                {t(
+                  'auth.requestAccess.checkEmail',
+                  'If email is set up, we sent you a link to confirm the request.'
+                )}
+              </p>
+            </>
+          )}
         </EntryBanner>
         <EntryActions>
           <EntryBackLink />
@@ -176,7 +197,13 @@ export function RequestAccessForm() {
           'Tell us about your organization. An administrator reviews every request.'
         )}
       />
-      <form method="post" onSubmit={onSubmit} className="flex flex-col gap-3.5" noValidate>
+      <form
+        ref={formRef}
+        method="post"
+        onSubmit={onSubmit}
+        className="flex flex-col gap-3.5"
+        noValidate
+      >
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="ra-company">{t('auth.requestAccess.company', 'Company')}</Label>
           <Input
@@ -234,10 +261,10 @@ export function RequestAccessForm() {
           </EntryBanner>
         )}
         <EntryActions>
-          <Button variant="signal" type="submit" disabled={isPending}>
+          <EntrySubmit disabled={isPending}>
             {isPending && <Loader2 aria-hidden className="size-4 animate-spin" />}
             {t('auth.requestAccess.submit', 'Send request')}
-          </Button>
+          </EntrySubmit>
           <EntryBackLink />
         </EntryActions>
       </form>

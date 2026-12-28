@@ -53,6 +53,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/suppression"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/weblink"
 )
 
 // HeadChecker tells whether a pull or merge request run judged the request
@@ -330,7 +331,7 @@ func (s *Service) rejudgeCommit(ctx context.Context, req RejudgeRequest, key cir
 				if !eligible(run, req.TenantID) {
 					continue
 				}
-				rev, prev, decided, err := s.rejudgeRevision(ctx, run, req)
+				rev, blocked, decided, err := s.rejudgeRevision(ctx, run, req)
 				if err != nil {
 					return nil, err
 				}
@@ -338,7 +339,7 @@ func (s *Service) rejudgeCommit(ctx context.Context, req RejudgeRequest, key cir
 					continue
 				}
 				built.Revisions = append(built.Revisions, *rev)
-				built.Serious = built.Serious || cirun.SeriousReopen(prev, decided)
+				built.Serious = built.Serious || cirun.SeriousReopen(blocked, decided)
 				changes[run.ID] = change{run: *run, previous: run.Verdict, decided: decided}
 			}
 			return built, nil
@@ -384,42 +385,44 @@ func (s *Service) rejudgeCommit(ctx context.Context, req RejudgeRequest, key cir
 
 // rejudgeRevision judges one locked run again and builds its next revision;
 // nil when it still fails or cannot be re-judged.
-func (s *Service) rejudgeRevision(ctx context.Context, run *cirun.Run, req RejudgeRequest) (*cirun.VerdictRevision, cirun.GateVerdict, []shared.ID, error) {
+func (s *Service) rejudgeRevision(ctx context.Context, run *cirun.Run, req RejudgeRequest) (*cirun.VerdictRevision, cirun.BlockedFindings, []shared.ID, error) {
 	snap, err := s.runSnapshot(ctx, run)
 	if errors.Is(err, cirun.ErrNotRejudgeable) {
-		return nil, cirun.GateVerdict{}, nil, nil
+		return nil, nil, nil, nil
 	}
 	if err != nil {
-		return nil, cirun.GateVerdict{}, nil, err
+		return nil, nil, nil, err
 	}
 	gv, findings, err := s.rejudgeVerdict(ctx, run, snap)
 	if errors.Is(err, cirun.ErrNotRejudgeable) {
-		return nil, cirun.GateVerdict{}, nil, nil
+		return nil, nil, nil, nil
 	}
 	if err != nil || gv.Verdict != cirun.VerdictPass {
-		return nil, cirun.GateVerdict{}, nil, err
+		return nil, nil, nil, err
 	}
 	var pv Verdict
 	if len(run.VerdictDetail) > 0 {
 		_ = json.Unmarshal(run.VerdictDetail, &pv)
 	}
+	blocked := snap.Blocked(pv.GateVerdict)
 	now := s.now().UTC()
-	counts, ids := cirun.DecidedByDecision(pv.GateVerdict, findings, now)
+	counts, ids := cirun.DecidedByDecision(blocked, findings, now)
 	// Only a decision opens a run: at least one finding that blocked the
 	// previous verdict must carry a final decision now. Anything else that
 	// turned the verdict (it cannot be a finding's severity, KEV, EPSS or
 	// fix, which the snapshot froze) appends nothing.
 	if len(ids) == 0 {
-		return nil, cirun.GateVerdict{}, nil, nil
+		return nil, nil, nil, nil
 	}
 	verdict := &Verdict{RunID: run.ID.String(), GateVerdict: gv, RepoFile: snap.RepoFile, Links: VerdictLinks{
 		Run:      s.webURL(run.TenantID, RunPath(run.ID)),
 		Findings: s.webURL(run.TenantID, gateFindingsPath(run)),
 	}, Revision: &cirun.RevisionView{Number: run.CurrentRevision() + 1, Cause: cirun.RevisionCauseDecision,
 		Previous: run.Verdict, At: now, Decided: counts}}
+	verdict.linkNotShown()
 	detail, err := json.Marshal(verdict)
 	if err != nil {
-		return nil, cirun.GateVerdict{}, nil, err
+		return nil, nil, nil, err
 	}
 	decisionIDs := append([]shared.ID{}, ids...)
 	if req.Cause == RejudgeCauseSuppressionRule {
@@ -427,7 +430,7 @@ func (s *Service) rejudgeRevision(ctx context.Context, run *cirun.Run, req Rejud
 	}
 	actors := []shared.ID{req.breakerActor()}
 	return &cirun.VerdictRevision{RunID: run.ID, Verdict: gv.Verdict, Detail: detail, Cause: cirun.RevisionCauseDecision,
-		DecisionIDs: decisionIDs, ActorIDs: actors, CreatedAt: now}, pv.GateVerdict, ids, nil
+		DecisionIDs: decisionIDs, ActorIDs: actors, CreatedAt: now}, blocked, ids, nil
 }
 
 func (s *Service) runSnapshot(ctx context.Context, run *cirun.Run) (cirun.JudgeSnapshot, error) {
@@ -521,7 +524,7 @@ func (s *Service) reopenPaused(ctx context.Context, req RejudgeRequest, key ciru
 		Title: "Reopening merge requests paused for one person",
 		Body: fmt.Sprintf("One person's decisions reopened %d blocked merge requests with a serious finding within an hour. Their decisions still apply to findings; the merge requests they would reopen wait until an owner resumes them in the CI settings.",
 			cirun.DefaultReopenLimit),
-		URL: "/ci-cd?view=settings", Aggregate: "ci_settings", AggregateID: &tid,
+		URL: weblink.CIFeedback, Aggregate: "ci_settings", AggregateID: &tid,
 		Metadata: map[string]any{alertActionKey: "reopen_paused", "user_id": who},
 	}))
 }

@@ -88,6 +88,33 @@ test.describe('Finding detail header', { tag: ['@findings', '@smoke'] }, () => {
   })
 })
 
+test.describe('Finding deadline', { tag: ['@findings'] }, () => {
+  test('its page and the list tell the same time left', async ({ page }) => {
+    await page.goto('/findings')
+    const row = page
+      .locator('tbody tr')
+      .filter({ has: page.locator('[data-slot="sla-countdown"]') })
+      .first()
+    await expect(row).toBeVisible({ timeout: 30_000 })
+    const words = await row
+      .locator('[data-slot="sla-countdown"]')
+      .evaluate((e) => e.lastChild?.textContent ?? '')
+    expect(words).toMatch(/\d/)
+    const link = row.getByRole('link', { name: /, view details$/ })
+    const id = /[0-9a-f-]{36}/.exec((await link.getAttribute('href')) ?? '')![0]
+    await link.click()
+    const drawer = page.getByRole('dialog')
+    await expect(drawer.getByText(words, { exact: true }).first()).toBeVisible()
+    await page.goto(`/findings/${id}`)
+    await expect(
+      page
+        .getByRole('complementary', { name: 'Finding properties' })
+        .getByText(words, { exact: true })
+        .first()
+    ).toBeAttached({ timeout: 30_000 })
+  })
+})
+
 test.describe('Findings list', { tag: ['@findings', '@smoke'] }, () => {
   test("each title link's accessible name includes the finding title", async ({ page }) => {
     const findings = await listFindings(page)

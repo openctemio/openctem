@@ -24,7 +24,7 @@ import {
 import { TagInput } from '@/components/ui/tag-input'
 import { Loader2, Plus, Save } from 'lucide-react'
 import { useAssetTags } from '@/features/assets/hooks/use-asset-tags'
-import { useAssetGroups } from '@/features/asset-groups/hooks/use-asset-groups'
+import { useAllAssetGroups } from '@/features/asset-groups/hooks/use-asset-groups'
 import type {
   ScopeRule,
   ScopeRuleType,
@@ -72,7 +72,7 @@ export function ScopeRuleDialog({
   const { tags: tagSuggestions } = useAssetTags(undefined, open)
 
   // Asset groups for selection
-  const { data: assetGroups } = useAssetGroups({
+  const { data: assetGroups } = useAllAssetGroups({
     enabled: open && ruleType === 'asset_group_match',
   })
 

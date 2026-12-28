@@ -14,10 +14,13 @@
  *   same result instead of spending the token again (a success hands out the
  *   same rotated pair; a 401 is not retried with a token known to be dead).
  *
- * Entries are keyed by a SHA-256 of the tenant and the token, never the token
- * itself, and a result only ever goes to a caller presenting that same token
- * (it already holds the session). The map lives on globalThis so every route
- * module of one server process shares it. The API's rotation grace covers the
+ * Entries are keyed by a SHA-256 of the tenant, the token and the browser's
+ * refresh binding, never the values themselves, and a result only ever goes to
+ * the browser that asked for it: a caller with the same token but another
+ * binding, or none, asks the API, which decides. The API gives no rotation
+ * grace to a refresh made without a binding, so one is shared only with callers
+ * that have none either. The map lives on globalThis so every route module of
+ * one server process shares it. The API's rotation grace covers the
  * same race across server processes.
  *
  * Design: server/docs/architecture/session-refresh.md
@@ -27,6 +30,7 @@ import { createHash } from 'node:crypto'
 
 import { browserContextHeaders } from '@/lib/api/browser-context-headers'
 import { env } from '@/lib/env'
+import { REFRESH_BINDING_HEADER } from '@/lib/refresh-binding'
 import { rotatedRefreshToken } from '@/lib/server-auth-cookies'
 
 /** A refresh the API accepted. */
@@ -121,8 +125,10 @@ export function resetServerRefreshFlights(): void {
   spentStore().clear()
 }
 
-function flightKey(refreshToken: string, tenantId: string): string {
-  return createHash('sha256').update(`${tenantId}\u0000${refreshToken}`).digest('hex')
+function flightKey(refreshToken: string, tenantId: string, binding: string): string {
+  return createHash('sha256')
+    .update(`${tenantId}\u0000${refreshToken}\u0000${binding}`)
+    .digest('hex')
 }
 
 /** Results worth replaying: a success, or a refusal that will not change. */
@@ -188,9 +194,10 @@ export async function callRefreshEndpoint(
 
 /**
  * Refreshes the session for this refresh token and tenant, sharing one API
- * call with every concurrent and recent caller presenting the same token.
+ * call with every concurrent and recent caller of the same browser presenting
+ * the same token.
  */
-export function refreshSessionOnce(
+export async function refreshSessionOnce(
   refreshToken: string,
   tenantId: string,
   call: (
@@ -198,11 +205,13 @@ export function refreshSessionOnce(
     tenantId: string
   ) => Promise<ServerRefreshResult> = callRefreshEndpoint
 ): Promise<ServerRefreshResult> {
+  const binding = (await browserContextHeaders())[REFRESH_BINDING_HEADER] ?? ''
+  // No await from here to flights.set: parallel calls must find each other.
   const flights = store()
   const now = Date.now()
   prune(flights, now)
 
-  const key = flightKey(refreshToken, tenantId)
+  const key = flightKey(refreshToken, tenantId, binding)
   const existing = flights.get(key)
   if (existing) return existing.promise
 

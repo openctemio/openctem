@@ -7,8 +7,10 @@ import type { SWRConfiguration } from 'swr'
 import { get, post } from '@/lib/api/client'
 import { SWR_REFERENCE } from '@/lib/swr-config'
 import { handleApiError } from '@/lib/api/error-handler'
+import { useBootstrapPending } from '@/context/bootstrap-provider'
 import { useTenant } from '@/context/tenant-provider'
 import { usePermissionsSafe } from '@/context/permission-provider'
+import { useModuleEnabled } from '@/features/integrations/api/use-tenant-modules'
 import { Permission } from '@/lib/permissions/constants'
 import type {
   AITriageResult,
@@ -82,7 +84,22 @@ function transformTriageResult(api: ApiTriageResult): AITriageResult {
     completedAt: api.completed_at,
     errorCode: api.error_code,
     notFiled: api.not_filed,
-    waitSeconds: api.waiting?.about_seconds,
+    severityNeedsPerson: api.severity_needs_person,
+    olderInformation: api.older_information,
+    answer: api.answer,
+    waiting: api.waiting && {
+      mine: api.waiting.mine,
+      ahead: api.waiting.ahead,
+      aboutSeconds: api.waiting.about_seconds,
+      reason: api.waiting.wait_reason,
+    },
+    needsLook: api.needs_look,
+    look: api.look,
+    givenBy: api.given_by,
+    automatic: api.automatic,
+    rule: api.rule,
+    settings: api.settings,
+    lastAnswer: api.last_answer && transformTriageResult(api.last_answer),
   }
 }
 
@@ -171,6 +188,20 @@ async function postTriage(
 // ============================================
 
 /**
+ * Whether this person reads what the AI wrote on a finding. Whoever opens the
+ * finding does, as they read the comment of a colleague; ai_triage:read adds
+ * what was sent and what it cost.
+ */
+export function useReadsAIAnswers(): boolean {
+  const { hasPermission } = usePermissionsSafe()
+  // Without the module the API refuses the read: no request then.
+  const moduleOn = useModuleEnabled('ai_triage')
+  return (
+    hasPermission(Permission.AITriageRead) || (moduleOn && hasPermission(Permission.FindingsRead))
+  )
+}
+
+/**
  * Hook to get the latest triage result for a finding
  *
  * Note: Returns null data (not error) when no triage exists yet (404).
@@ -178,10 +209,8 @@ async function postTriage(
  */
 export function useTriageResult(findingId: string | null, config?: SWRConfiguration) {
   const { currentTenant } = useTenant()
-  // The read endpoints answer 403 without ai_triage:read: do not send the
-  // request (and so raise no error toast) for a user who cannot read.
-  const { hasPermission } = usePermissionsSafe()
-  const canRead = hasPermission(Permission.AITriageRead)
+  // Not sent for a person who may not read it: no error toast then.
+  const canRead = useReadsAIAnswers()
   const key = canRead && currentTenant && findingId ? buildTriageEndpoint(findingId) : null
 
   return useSWR<AITriageResult | null>(key, fetchTriageResult, {
@@ -205,8 +234,7 @@ export function useTriageHistory(
   config?: SWRConfiguration
 ) {
   const { currentTenant } = useTenant()
-  const { hasPermission } = usePermissionsSafe()
-  const canRead = hasPermission(Permission.AITriageRead)
+  const canRead = useReadsAIAnswers()
   const key =
     canRead && currentTenant && findingId
       ? buildTriageHistoryEndpoint(findingId, options?.limit, options?.offset)
@@ -265,11 +293,14 @@ async function fetchAIConfig(url: string): Promise<AIConfig> {
  * }
  * ```
  */
-export function useAIConfig(config?: SWRConfiguration) {
+export function useAIConfig(config?: SWRConfiguration, enabled = true) {
+  // Inside the app shell the session bootstrap carries the setup and seeds this
+  // key (context/bootstrap-session.ts): wait for it, then read the cache.
+  const bootstrapPending = useBootstrapPending()
   const { currentTenant } = useTenant()
   const { hasPermission } = usePermissionsSafe()
   const canRead = hasPermission(Permission.AITriageRead)
-  const key = canRead && currentTenant ? AI_CONFIG_ENDPOINT : null
+  const key = enabled && !bootstrapPending && canRead && currentTenant ? AI_CONFIG_ENDPOINT : null
 
   return useSWR<AIConfig>(key, fetchAIConfig, {
     ...defaultConfig,

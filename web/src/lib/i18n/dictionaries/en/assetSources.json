@@ -7,6 +7,7 @@
   "assetSources.appliesTo": "Applies to: {attributes}",
   "assetSources.attribute.criticality": "Criticality",
   "assetSources.attribute.data_classification": "Data classification",
+  "assetSources.attribute.default_branch": "Default branch",
   "assetSources.attribute.exposure": "Exposure",
   "assetSources.attribute.owner_ref": "Owner reference",
   "assetSources.class.cloud_tags": "Cloud tags",

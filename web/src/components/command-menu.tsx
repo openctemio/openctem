@@ -13,6 +13,7 @@ import {
   FileText,
   Laptop,
   Loader2,
+  MessageCircleQuestion,
   Moon,
   Search,
   Server,
@@ -38,7 +39,7 @@ import { groupTitleKey, navItemKey } from '@/components/layout/nav-labels'
 import { sidebarData } from '@/config/sidebar-data'
 import { useFilteredSidebarData } from '@/lib/permissions'
 import { anchorHref, announceSettingsAnchor } from '@/config/settings-search'
-import { useSettingsNav } from '@/hooks/use-settings-nav'
+import { useSettingsHome, useSettingsNav } from '@/hooks/use-settings-nav'
 import { useTranslation } from '@/context/i18n-provider'
 import { commandFilter } from '@/lib/command-filter'
 import { DOCS_URL } from '@/lib/docs-links'
@@ -55,6 +56,7 @@ import {
   type QuickViewKey,
 } from '@/features/findings/lib/quick-views'
 import { useSavedViews } from '@/features/saved-views/api/use-saved-views'
+import { useAssistant } from '@/features/assistant/components/assistant-provider'
 import { useCreateActions } from '@/hooks/use-create-actions'
 import { scopeCheckHref } from '@/features/scope/lib/scope-check-link'
 import { usePaletteSearch } from '@/features/command-palette/use-palette-search'
@@ -117,6 +119,7 @@ export function CommandMenu() {
   const pathname = usePathname()
   const { setTheme } = useSavedTheme()
   const { open, setOpen } = useSearch()
+  const assistant = useAssistant()
   const phone = useIsBelowSm()
 
   // Filter sidebar data based on user permissions and modules
@@ -124,6 +127,7 @@ export function CommandMenu() {
   // Settings pages live in their own nav (the settings rail), not in
   // sidebarData, so index them here or they vanish from search.
   const settingsGroups = useSettingsNav()
+  const settingsHome = useSettingsHome() ?? '/settings'
   const { t } = useTranslation()
   const { hasPermission } = usePermissions()
   const [query, setQuery] = React.useState('')
@@ -227,10 +231,6 @@ export function CommandMenu() {
     index.set('/account', {
       label: t('userMenu.accountSettings', 'Account settings'),
       icon: CircleUserRound,
-    })
-    index.set('/settings', {
-      label: t('nav.item.organizationSettings', 'Organization settings'),
-      icon: Settings,
     })
     for (const group of settingsGroups)
       for (const item of group.items)
@@ -339,6 +339,20 @@ export function CommandMenu() {
           </CommandGroup>
         )}
         {createGroup}
+        {assistant.available && (
+          <CommandGroup heading={t('assistant.ask', 'Ask')}>
+            <CommandItem
+              value={t('assistant.askAbout', 'Ask about your data or the product')}
+              keywords={['ask', 'assistant', 'help', 'question', 'chat']}
+              onSelect={() => runCommand(() => assistant.setOpen(true))}
+            >
+              <MessageCircleQuestion aria-hidden />
+              <span className="truncate">
+                {t('assistant.askAbout', 'Ask about your data or the product')}
+              </span>
+            </CommandItem>
+          </CommandGroup>
+        )}
         {!browsing && pages.has('/scope') && (
           // The scope check opens on the Scope page; offered only when the
           // caller may open that page (the same sidebar gate).
@@ -463,7 +477,7 @@ export function CommandMenu() {
         {searching && (
           <CommandGroup heading={t('nav.item.settings', 'Settings')}>
             {/* The two settings areas: the person's account (outside the
-                organization shell) and the organization's overview, which
+                organization shell) and the organization's settings, which
                 the sidebar footer's row opens. */}
             <CommandItem
               value={t('userMenu.accountSettings', 'Account settings')}
@@ -476,16 +490,18 @@ export function CommandMenu() {
               <span className="truncate">{t('userMenu.accountSettings', 'Account settings')}</span>
             </CommandItem>
             <CommandItem
-              value={t('nav.item.organizationSettings', 'Organization settings')}
-              keywords={['Settings', 'Organization']}
+              value={t('nav.item.settings', 'Settings')}
+              // The entry's former name still finds it.
+              keywords={[
+                'Organization settings',
+                t('nav.item.organizationSettings', 'Organization settings'),
+              ]}
               onSelect={() => {
-                runCommand(() => router.push('/settings'))
+                runCommand(() => router.push(settingsHome))
               }}
             >
               <Settings aria-hidden />
-              <span className="truncate">
-                {t('nav.item.organizationSettings', 'Organization settings')}
-              </span>
+              <span className="truncate">{t('nav.item.settings', 'Settings')}</span>
             </CommandItem>
             {settingsGroups.flatMap((group) =>
               group.items.map((item) => (

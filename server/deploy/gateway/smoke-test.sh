@@ -22,7 +22,7 @@ certs="$run-certs"
 fail=0
 
 cleanup() {
-	docker rm -f "$run-cfgfill" "$run-gw" "$run-gwr" "$run-gwt" "$run-gwn" "$run-gwh" "$run-gwc" "$run-gwu" "$run-gwl4" "$run-gwa" "$run-gwb" "$run-api" "$run-web" "$run-mtls" >/dev/null 2>&1 || true
+	docker rm -f "$run-cfgfill" "$run-gw" "$run-gwr" "$run-gwt" "$run-gwn" "$run-gwh" "$run-gwc" "$run-gwu" "$run-gwl4" "$run-gwa" "$run-gwb" "$run-gwf" "$run-gwp" "$run-gwq" "$run-gwnone" "$run-gwhost" "$run-gwports" "$run-api" "$run-web" "$run-console" "$run-mtls" >/dev/null 2>&1 || true
 	docker network rm "$net" >/dev/null 2>&1 || true
 	if [ -z "${GATEWAY_L4_IMAGE:-}" ]; then docker rmi "$run-l4" >/dev/null 2>&1 || true; fi
 	docker volume rm "$cfg" "$certs" >/dev/null 2>&1 || true
@@ -76,6 +76,46 @@ for mode in internal acme files http; do
 			bad "$mode with the console at $a does not validate"
 		fi
 	done
+done
+
+echo "== The configuration the entrypoint makes validates, in every TLS mode and console mode"
+for mode in internal acme files http; do
+	if [ "$mode" = files ] && ! have_cert; then continue; fi
+	# <own name> <console mode> <the main site's published port>. Two sites with
+	# one address stop Caddy, and localhost has an address of its own only when
+	# it is not the platform's name.
+	for h in "203.0.113.10 port 443" "ctem.example.test port 443" "ctem.example.test port 9443" \
+		"localhost port 443" "LocalHost port 443" "localhost port 9443" \
+		"ctem.example.test host 443" "localhost host 443" "ctem.example.test off 443" "localhost off 443"; do
+		read -r name site published <<<"$h"
+		if docker run --rm -e OPENCTEM_TLS_MODE="$mode" -e OPENCTEM_ALLOW_PLAIN_HTTP=true -e OPENCTEM_HOSTNAME="$name" \
+			-e ACME_EMAIL=ops@example.com -e OPENCTEM_ADMIN_SITE="$site" -e OPENCTEM_ADMIN_HOST=admin.example.test \
+			-e GATEWAY_HTTPS_PORT="$published" \
+			-v "$cfg:/etc/caddy:ro" -v "$certs:/certs:ro" --entrypoint sh "$image" /etc/caddy/entrypoint.sh \
+			caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1; then
+			ok "$mode, $h"
+		else
+			bad "$mode, $h does not validate"
+		fi
+	done
+done
+
+# Deployment kits and the Helm chart run TLS mode http with a copy of these
+# files only. One more file here stops their gateway ("File to import not
+# found") until every copy list has it.
+echo "== TLS mode http needs no other file than the ones the kits copy"
+kit_files="Caddyfile planes.caddy entrypoint.sh servers.common modes/http.global modes/http.site modes/http.admin sensors/off.wrappers admin/off.site admin/off.tenant admin/on.site admin/on.tenant"
+for site in port host off; do
+	# shellcheck disable=SC2016
+	if out="$(docker run --rm -e OPENCTEM_TLS_MODE=http -e OPENCTEM_ALLOW_PLAIN_HTTP=true -e OPENCTEM_ADMIN_SITE="$site" \
+		-e OPENCTEM_ADMIN_HOST=admin.example.test -e KIT_FILES="$kit_files" -v "$cfg:/src:ro" --entrypoint sh "$image" -ec '
+			mkdir -p /tmp/kit/modes /tmp/kit/sensors /tmp/kit/admin
+			for f in $KIT_FILES; do cp "/src/$f" "/tmp/kit/$f"; done
+			sh /tmp/kit/entrypoint.sh caddy validate --config /tmp/kit/Caddyfile --adapter caddyfile' 2>&1)"; then
+		ok "console site $site"
+	else
+		bad "console site $site: $(tail -n 1 <<<"$out")"
+	fi
 done
 
 echo "== Entrypoint refuses unsafe or incomplete settings"
@@ -273,6 +313,108 @@ expect "main site still serves the tenant UI" "web *200" "$(console "$run-gwa" 4
 expect "console site refuses a network outside the allow-list" "* 403" "$(console "$run-gwb" 8443 GET /)"
 expect "the allow-list does not apply to the main site" "web *200" "$(console "$run-gwb" 443 GET /login)"
 
+echo "== The console answers its own name and localhost, and no other host name"
+# at <gateway> <scheme://host:port> [curl args...]: prints "<body> <code>"; the
+# name in the URL (TLS name and Host header) is sent to that gateway.
+at() {
+	local gw="$1" url="$2" hp
+	shift 2
+	hp="${url#*://}" hp="${hp%%/*}"
+	docker run --rm --network "$net" curlimages/curl:latest -sk -m 5 \
+		--connect-to "$hp:$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$gw"):${hp##*:}" \
+		-w ' %{http_code}' "$@" "$url" 2>/dev/null || true
+}
+expect "localhost serves the console" "console *200" "$(at "$run-gwa" https://localhost:8443/)"
+expect "localhost serves the console API through the console service" "console *200" \
+	"$(at "$run-gwa" https://localhost:8443/api/v1/admin/auth/login -X POST)"
+expect "localhost never serves /metrics" "* 404" "$(at "$run-gwa" https://localhost:8443/metrics)"
+expect "localhost obeys the allow-list" "* 403" "$(at "$run-gwb" https://localhost:8443/)"
+case "$(at "$run-gwa" https://localhost:8443/ -D - | tr '[:upper:]' '[:lower:]')" in
+*strict-transport-security*) bad "HSTS sent for localhost: it would bind every other local site of the administrator" ;;
+*"console "*) ok "localhost gets no HSTS" ;;
+*) bad "localhost: no answer to read the headers of" ;;
+esac
+# A name that resolves to the tunnel (DNS rebinding) gets no TLS; a wrong
+# Host header inside a good TLS session gets 421 and never the console.
+expect "another TLS name is refused" " 000" "$(at "$run-gwa" https://rebind.example.test:8443/)"
+for h in rebind.example.test:8443 127.0.0.1:8443 localhost.example.test:8443 sub.localhost:8443; do
+	expect "Host $h is refused" "*421" "$(at "$run-gwa" https://gateway.test:8443/ -H "Host: $h")"
+	expect "Host $h over the localhost name is refused" "*421" "$(at "$run-gwa" https://localhost:8443/ -H "Host: $h")"
+done
+expect "a forwarded host does not make another name good" "*421" \
+	"$(at "$run-gwa" https://localhost:8443/ -H 'Host: rebind.example.test:8443' -H 'X-Forwarded-Host: gateway.test')"
+# The main site does not answer on localhost, so a console cookie of
+# localhost has no main site to go to; on the shared name the console's
+# path (the cookie's path) ends at the gateway.
+expect "the main site does not answer on localhost" "Not found here.* 421" "$(at "$run-gwa" https://localhost:443/login -H 'Cookie: admin_session=abc')"
+expect "the console's cookie path ends at the gateway on the main site" " 404" \
+	"$(at "$run-gwa" https://gateway.test:443/api/v1/admin/tenants -H 'Cookie: admin_session=abc')"
+
+# The same in the other TLS modes: a certificate from the built-in CA for
+# localhost next to the operator's own; plain HTTP behind a trusted proxy.
+if have_cert; then
+	docker run -d --name "$run-gwf" --network "$net" \
+		-e OPENCTEM_TLS_MODE=files -e OPENCTEM_HOSTNAME=gateway.test \
+		-e OPENCTEM_API_UPSTREAM=api:8000 -e OPENCTEM_WEB_UPSTREAM=web:8000 -e OPENCTEM_CONSOLE_UPSTREAM=console:8000 \
+		-e OPENCTEM_ADMIN_SITE=port -e OPENCTEM_ADMIN_ALLOWED_CIDRS="$subnet" -e OPENCTEM_TRUSTED_PROXIES="$subnet" \
+		-v "$cfg:/etc/caddy:ro" -v "$certs:/certs:ro" --entrypoint sh "$image" /etc/caddy/entrypoint.sh >/dev/null
+fi
+docker run -d --name "$run-gwp" --network "$net" \
+	-e OPENCTEM_TLS_MODE=http -e OPENCTEM_ALLOW_PLAIN_HTTP=true -e OPENCTEM_HOSTNAME=gateway.test \
+	-e OPENCTEM_ADMIN_PUBLIC_URL=https://console.example.test \
+	-e OPENCTEM_API_UPSTREAM=api:8000 -e OPENCTEM_WEB_UPSTREAM=web:8000 -e OPENCTEM_CONSOLE_UPSTREAM=console:8000 \
+	-e OPENCTEM_ADMIN_SITE=port -e OPENCTEM_ADMIN_ALLOWED_CIDRS="$subnet" -e OPENCTEM_TRUSTED_PROXIES="$subnet" \
+	-v "$cfg:/etc/caddy:ro" --entrypoint sh "$image" /etc/caddy/entrypoint.sh >/dev/null
+docker run -d --name "$run-gwq" --network "$net" \
+	-e OPENCTEM_TLS_MODE=http -e OPENCTEM_ALLOW_PLAIN_HTTP=true -e OPENCTEM_HOSTNAME=gateway.test \
+	-e OPENCTEM_API_UPSTREAM=api:8000 -e OPENCTEM_WEB_UPSTREAM=web:8000 -e OPENCTEM_CONSOLE_UPSTREAM=console:8000 \
+	-e OPENCTEM_ADMIN_SITE=port -e OPENCTEM_ADMIN_ALLOWED_CIDRS="$subnet" -e OPENCTEM_ADMIN_RELAY_DENY=none \
+	-v "$cfg:/etc/caddy:ro" --entrypoint sh "$image" /etc/caddy/entrypoint.sh >/dev/null
+# No name set at all: an install from before the names were checked.
+docker run -d --name "$run-gwnone" --network "$net" \
+	-e OPENCTEM_TLS_MODE=http -e OPENCTEM_ALLOW_PLAIN_HTTP=true \
+	-e OPENCTEM_API_UPSTREAM=api:8000 -e OPENCTEM_WEB_UPSTREAM=web:8000 -e OPENCTEM_CONSOLE_UPSTREAM=console:8000 \
+	-e OPENCTEM_ADMIN_SITE=port -e OPENCTEM_ADMIN_ALLOWED_CIDRS="$subnet" -e OPENCTEM_TRUSTED_PROXIES="$subnet" \
+	-v "$cfg:/etc/caddy:ro" --entrypoint sh "$image" /etc/caddy/entrypoint.sh >/dev/null
+# Behind a proxy with a host name for each site.
+docker run -d --name "$run-gwhost" --network "$net" \
+	-e OPENCTEM_TLS_MODE=http -e OPENCTEM_ALLOW_PLAIN_HTTP=true -e OPENCTEM_HOSTNAME=gateway.test \
+	-e OPENCTEM_API_UPSTREAM=api:8000 -e OPENCTEM_WEB_UPSTREAM=web:8000 -e OPENCTEM_CONSOLE_UPSTREAM=console:8000 \
+	-e OPENCTEM_ADMIN_SITE=host -e OPENCTEM_ADMIN_HOST=admin.example.test -e OPENCTEM_ADMIN_PUBLIC_URL=https://admin.example.test \
+	-e OPENCTEM_ADMIN_ALLOWED_CIDRS="$subnet" -e OPENCTEM_TRUSTED_PROXIES="$subnet" \
+	-v "$cfg:/etc/caddy:ro" --entrypoint sh "$image" /etc/caddy/entrypoint.sh >/dev/null
+sleep 5
+if have_cert; then
+	expect "files: the console's own name" "console *200" "$(at "$run-gwf" https://gateway.test:8443/)"
+	expect "files: localhost serves the console" "console *200" "$(at "$run-gwf" https://localhost:8443/)"
+	got="$(docker run --rm --network "$net" --entrypoint sh "$image" -c \
+		"apk add -q --no-cache openssl >/dev/null 2>&1; echo | openssl s_client -connect $run-gwf:8443 -servername localhost 2>/dev/null | openssl x509 -noout -ext subjectAltName" | tr -d '\n')"
+	expect "files: localhost has its own certificate" "*DNS:localhost*" "$got"
+	expect "files: another Host is refused" "*421" "$(at "$run-gwf" https://gateway.test:8443/ -H 'Host: rebind.example.test')"
+fi
+for h in gateway.test:8443 console.example.test localhost:8443 GATEWAY.test; do
+	expect "plain http: Host $h serves the console" "console *200" "$(at "$run-gwp" http://gateway.test:8443/ -H "Host: $h")"
+done
+expect "plain http: a trusted proxy names the host it was asked for" "console *200" \
+	"$(at "$run-gwp" http://gateway.test:8443/ -H 'Host: 10.0.0.5:8443' -H 'X-Forwarded-Host: console.example.test')"
+expect "plain http: another Host is refused" "*421" "$(at "$run-gwp" http://gateway.test:8443/ -H 'Host: rebind.example.test')"
+expect "plain http: another forwarded host is refused" "*421" \
+	"$(at "$run-gwp" http://gateway.test:8443/ -H 'Host: 10.0.0.5' -H 'X-Forwarded-Host: consoleXexample.test')"
+expect "plain http: an untrusted client cannot name the host" "*421" \
+	"$(at "$run-gwq" http://gateway.test:8443/ -H 'Host: rebind.example.test' -H 'X-Forwarded-Host: gateway.test')"
+
+for h in 10.0.0.5:8443 whatever.example.test; do
+	expect "plain http with no name set: Host $h still serves the console" "console *200" \
+		"$(at "$run-gwnone" http://gateway.test:8443/ -H "Host: $h")"
+done
+expect "plain http with no name set: the log names the setting" "*WARNING*OPENCTEM_ADMIN_PUBLIC_URL*" \
+	"$(docker logs "$run-gwnone" 2>&1 | grep 'every host name')"
+expect "plain http, a console host name: it serves the console" "console *200" "$(at "$run-gwhost" http://admin.example.test:80/)"
+expect "plain http, a console host name: the console API" "console *200" \
+	"$(at "$run-gwhost" http://admin.example.test:80/api/v1/admin/auth/login -X POST)"
+expect "plain http, a console host name: the main name stays the main site" "web *200" "$(at "$run-gwhost" http://gateway.test:80/login)"
+expect "plain http, a console host name: another name never reaches the console" "web *200" "$(at "$run-gwhost" http://rebind.example.test:80/login)"
+
 echo "== The console refuses relays on its own network and untrusted forwarders"
 # Default allow-list (172.16.0.0/12 includes the test network), no trusted
 # proxy: a peer on the gateway's own network is a relay, whatever its address.
@@ -458,6 +600,33 @@ for path in /login /api/v1/agent/heartbeat; do
 	got="$(docker run --rm --network "$net" curlimages/curl:latest -s -m 5 -o /dev/null \
 		--resolve "gateway.test:80:$gwip" -w '%{http_code} %{redirect_url}' "http://gateway.test$path" 2>/dev/null || true)"
 	if [ "$got" = "308 https://gateway.test$path" ]; then ok "http $path -> $got"; else bad "http $path -> '$got', want 308 https://gateway.test$path"; fi
+done
+
+# The console's answer for localhost adds no port, and no redirect a name
+# without a site does not get as well. Mode http has no HTTPS port at all.
+echo "== localhost opens no port and no redirect of its own, in every TLS mode"
+for mode in internal files http acme; do
+	if [ "$mode" = files ] && ! have_cert; then continue; fi
+	docker rm -f "$run-gwports" >/dev/null 2>&1 || true
+	docker run -d --name "$run-gwports" -e OPENCTEM_TLS_MODE="$mode" -e OPENCTEM_ALLOW_PLAIN_HTTP=true \
+		-e OPENCTEM_HOSTNAME=gateway.test -e ACME_EMAIL=ops@example.com -e ACME_CA=https://127.0.0.1:1/directory \
+		-e OPENCTEM_ADMIN_SITE=port -v "$cfg:/etc/caddy:ro" -v "$certs:/certs:ro" \
+		--entrypoint sh "$image" /etc/caddy/entrypoint.sh >/dev/null
+	want="80 443 2019 2020 8443"
+	if [ "$mode" = http ]; then want="80 2019 2020 8443"; fi
+	for _ in $(seq 1 15); do
+		got="$(docker exec "$run-gwports" netstat -ltn 2>/dev/null | awk '/LISTEN/ { n = split($4, a, ":"); print a[n] }' | sort -un | xargs || true)"
+		if [ "$got" = "$want" ]; then break; fi
+		sleep 1
+	done
+	if [ "$got" = "$want" ]; then ok "$mode listens on $got"; else bad "$mode listens on '$got', want '$want'"; fi
+	plain() { # plain <host>: what port 80 answers for this name, the name itself written as HOST
+		docker run --rm --network "container:$run-gwports" curlimages/curl:latest -s -m 5 -o /dev/null \
+			--resolve "$1:80:127.0.0.1" -w '%{http_code} %{redirect_url}' "http://$1/login" 2>/dev/null | sed "s/$1/HOST/" || true
+	}
+	other="$(plain other.example.test)"
+	got="$(plain localhost)"
+	if [ -n "$got" ] && [ "$got" = "$other" ]; then ok "$mode: port 80 treats localhost as any other name ($got)"; else bad "$mode: port 80 answers localhost with '$got', another name with '$other'"; fi
 done
 
 echo "== Internal CA created"

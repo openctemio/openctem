@@ -107,7 +107,7 @@ describe('private networks', () => {
       host: 'gitlab.example.com',
       name_blocked: false,
       addresses: [
-        { address: '10.30.1.9', verdict: 'blocked_private', suggested: '10.30.1.0/24' },
+        { address: '10.30.1.9', verdict: 'blocked_private', suggested: '10.30.1.9/32' },
         { address: '169.254.169.254', verdict: 'hard_blocked', hard_block: 'link_local' },
       ],
     })
@@ -117,8 +117,8 @@ describe('private networks', () => {
     expect(testPrivateDestination).toHaveBeenCalledWith('gitlab.example.com')
     const result = await screen.findByTestId('destination-result')
     expect(result).toHaveTextContent('Never reachable')
-    await userEvent.click(within(result).getByRole('button', { name: 'Add 10.30.1.0/24' }))
-    expect(screen.getByDisplayValue('10.30.1.0/24')).toBeInTheDocument()
+    await userEvent.click(within(result).getByRole('button', { name: 'Add 10.30.1.9/32' }))
+    expect(screen.getByDisplayValue('10.30.1.9/32')).toBeInTheDocument()
   })
 
   it('flags wide drafts only', () => {

@@ -9,7 +9,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ScanApprovalRequest } from '@/lib/api/scan-approval-hooks'
 
-const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }))
 vi.mock('sonner', () => ({ toast }))
 
 const api = vi.hoisted(() => ({
@@ -205,9 +205,7 @@ describe('Approvals inbox', () => {
     listState.status = 'all'
     const { unmount } = render(<ScanApprovalsInbox />)
     expect(api.read).toHaveBeenLastCalledWith('', 2, 25)
-    expect(document.querySelector('[data-slot=list-title-row]')).toHaveTextContent(
-      'All scan requests'
-    )
+    expect(document.querySelector('[data-slot=page-lead]')).toHaveTextContent('All scan requests')
     unmount()
     listState.status = 'expired'
     render(<ScanApprovalsInbox />)
@@ -242,6 +240,23 @@ describe('Approvals inbox', () => {
     render(<ScanApprovalsInbox />)
     expect(screen.queryByRole('button', { name: /^Approve/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Reject/ })).not.toBeInTheDocument()
+  })
+
+  it('an approver who cannot see every target may only reject, and is told why', async () => {
+    api.list = {
+      data: [request({ can_approve: false, approve_blocked: 'targets_hidden', names_hidden: 1 })],
+      total: 1,
+    }
+    const user = userEvent.setup()
+    render(<ScanApprovalsInbox />)
+    const approve = screen.getAllByRole('button', { name: /^Approve/ })[0]
+    expect(approve).toHaveAttribute('aria-disabled', 'true')
+    expect(approve).toHaveAccessibleDescription(/targets you cannot see/)
+    await user.click(approve)
+    expect(toast.info).toHaveBeenCalledWith(expect.stringContaining('targets you cannot see'))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await user.click(screen.getAllByRole('button', { name: /^Reject/ })[0])
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
   })
 
   it('a requester reminds, and withdraws only after a confirm', async () => {

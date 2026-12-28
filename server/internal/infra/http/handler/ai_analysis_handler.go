@@ -218,6 +218,17 @@ func toAIRun(run *aidom.Run) AIRunResponse {
 	}
 }
 
+// answerOnly is a run for somebody who reads the finding but not the AI's working
+// data: what it did, who it is and who answers for it, not what was sent and what
+// that cost.
+func answerOnly(r AIRunResponse) AIRunResponse {
+	r.FieldsSent, r.FieldsWithheld = []string{}, []string{}
+	r.SensorID, r.DataClass, r.BundleDigest, r.PromptTemplateID, r.PromptTemplateDigest = "", "", "", "", ""
+	r.OutputSchema, r.Provider, r.ResultDigest = "", "", ""
+	r.TokensIn, r.TokensOut, r.CostMicroUSD, r.DurationMS = 0, 0, 0, nil
+	return r
+}
+
 // nameAIAgents puts each run's AI agent name on it (read once per AI agent,
 // in the caller's tenant). An AI agent that cannot be read leaves the name
 // empty; the run still shows.
@@ -662,6 +673,7 @@ func (h *AIAnalysisHandler) GetRun(w http.ResponseWriter, r *http.Request) {
 // ListFindingRuns handles GET /api/v1/findings/{id}/ai/runs.
 //
 // @Summary      List a finding's AI runs
+// @Description  Everybody who may open the finding. What was sent and what it cost is left out without ai_triage:read.
 // @Tags         AI
 // @Produce      json
 // @Param        id path string true "Finding ID"
@@ -687,8 +699,13 @@ func (h *AIAnalysisHandler) ListFindingRuns(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	out := AIRunListResponse{Data: make([]AIRunResponse, 0, len(runs))}
+	all := middleware.HasPermission(r.Context(), permission.AITriageRead.String())
 	for _, run := range runs {
-		out.Data = append(out.Data, toAIRun(run))
+		x := toAIRun(run)
+		if !all {
+			x = answerOnly(x)
+		}
+		out.Data = append(out.Data, x)
 	}
 	refs := make([]*AIRunResponse, 0, len(out.Data))
 	for i := range out.Data {
@@ -716,7 +733,7 @@ type AIAnalyzeResponse struct {
 // AnalyzeFinding handles POST /api/v1/findings/{id}/ai/analyze.
 //
 // @Summary      Ask an AI agent to analyze a finding
-// @Description  Runs one single-shot kind (triage.v1, remediation.v1, summary.v1) as an AI agent: the AI agent must be active (an active accountable owner, a fresh attestation) and the finding in its scope and in yours. It does what both you and the AI agent may do, checked again before the answer is applied (requester_not_allowed when you lost the right); asking needs findings:comment too. The context bundle is masked and the mapping stays on the platform. The model output becomes the AI agent's own commands: comments, status and severity changes its preset allows, and approval requests for anything that lowers risk, which a person decides. Built in: returns 200 with the run, its provenance and the actions taken. On the organization's AI workers: returns 202 with the queued run; its analysis job is applied when a worker completes it, and the run ends failed (deadline_exceeded) when no worker does by its deadline. A refused or failed run is returned with its fixed error code. Rate-limited.
+// @Description  Runs one single-shot kind (triage.v1, remediation.v1, summary.v1) as an AI agent: the AI agent must be active (an active accountable owner, a fresh attestation) and the finding in its scope and in yours. It does what both you and the AI agent may do, checked again before the answer is applied (requester_not_allowed when you lost the right); asking needs findings:comment too. The context bundle is masked and the mapping stays on the platform. The model output becomes the AI agent's own commands: comments, status and severity changes its preset allows, and approval requests for anything that lowers risk, which a person decides. Built in: returns 200 with the run, its provenance and the actions taken, once the model has answered; how long that may take is the time for an answer of the model connection, and a caller who does not wait finds the run in the finding's runs. On the organization's AI workers: returns 202 with the queued run; its analysis job is applied when a worker completes it, and the run ends failed (deadline_exceeded) when no worker does by its deadline. A refused or failed run is returned with its fixed error code. Rate-limited.
 // @Tags         AI
 // @Accept       json
 // @Produce      json
@@ -766,6 +783,7 @@ func (h *AIAnalysisHandler) AnalyzeFinding(w http.ResponseWriter, r *http.Reques
 		h.fail(w, err)
 		return
 	}
+	extendWriteTime(w, aianalysis.MaxRunTime)
 	d, err := h.executor.Analyze(r.Context(), aianalysis.AnalyzeRequest{
 		TenantID: tenantID, FindingID: findingID, Kind: req.Kind, AIAgentID: aiAgent, TriggeredBy: &viewer,
 		Trigger: aidom.TriggerOnDemand,

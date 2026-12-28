@@ -1,5 +1,6 @@
 'use client'
 
+import { assetRiskScan, groupRiskScan } from '@/features/shared/lib/risk-scan'
 import { useMemo } from 'react'
 import { useTranslation } from '@/context/i18n-provider'
 import { getAssetTypeLabel } from '@/features/assets/lib/asset-type-icon'
@@ -24,6 +25,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Building2, Crown } from 'lucide-react'
 import { useTenant } from '@/context/tenant-provider'
 import { useDashboardStats } from '@/features/dashboard/hooks/use-dashboard-stats'
+import { isPartUnavailable } from '@/features/dashboard/lib/stats-parts'
 import { useAssetStats } from '@/features/assets/hooks/use-assets'
 import { DEFAULT_ATTRIBUTION } from '@/features/assets/lib/inventory-url'
 import {
@@ -121,7 +123,14 @@ function buildColumns(t: TFn): ColumnDef<BusinessUnit>[] {
             )}
           />
         ) : (
-          <RiskScoreBadge score={Number((row.original.avg_risk_score || 0).toFixed(1))} size="sm" />
+          <RiskScoreBadge
+            score={Number((row.original.avg_risk_score || 0).toFixed(1))}
+            scan={groupRiskScan({
+              assetCount: row.original.asset_count,
+              findingCount: row.original.finding_count,
+            })}
+            size="sm"
+          />
         ),
     },
   ]
@@ -152,6 +161,11 @@ export default function BusinessImpactPage() {
   } = useCrownJewels()
 
   const isLoading = statsLoading || assetStatsLoading || buLoading || crownLoading
+  // The server names a part it could not read: the finding counts then count
+  // as a failed read, never as zeros.
+  const findingsFailure =
+    statsError ??
+    (isPartUnavailable(stats, 'findings') ? new Error('findings unavailable') : undefined)
 
   // Derived metrics from real data
   const criticalFindings = stats.findings.bySeverity['critical'] || 0
@@ -166,6 +180,7 @@ export default function BusinessImpactPage() {
       type: string
       risk_score?: number
       finding_count?: number
+      last_scan?: { at?: string | null }
       criticality?: string
     }>
     return [...assets].sort((a, b) => (b.risk_score || 0) - (a.risk_score || 0)).slice(0, 5)
@@ -198,10 +213,10 @@ export default function BusinessImpactPage() {
           )}
         />
 
-        {(statsError && !statsLoading) || (assetStatsError && !assetStatsLoading) ? (
+        {(findingsFailure && !statsLoading) || (assetStatsError && !assetStatsLoading) ? (
           <ErrorState
             title={t('prioritization.businessImpact.stat.errorTitle', 'business impact figures')}
-            error={statsError ?? assetStatsError}
+            error={findingsFailure ?? assetStatsError}
             onRetry={() => {
               void retryStats()
               void retryAssetStats()
@@ -210,7 +225,7 @@ export default function BusinessImpactPage() {
         ) : (
           <MetricStrip
             loading={isLoading}
-            error={statsError ?? assetStatsError}
+            error={findingsFailure ?? assetStatsError}
             items={[
               {
                 key: 'assets',
@@ -371,7 +386,15 @@ export default function BusinessImpactPage() {
                           </span>
                         </p>
                       </div>
-                      <RiskScoreBadge score={asset.risk_score ?? 0} size="sm" labelled />
+                      <RiskScoreBadge
+                        score={asset.risk_score ?? 0}
+                        scan={assetRiskScan({
+                          lastScan: asset.last_scan,
+                          findingCount: asset.finding_count,
+                        })}
+                        size="sm"
+                        labelled
+                      />
                     </div>
                   ))}
                 </div>

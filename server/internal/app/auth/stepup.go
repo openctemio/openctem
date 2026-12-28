@@ -161,10 +161,10 @@ func (s *AuthService) VerifyStepUp(ctx context.Context, userID, sessionID string
 		case err != nil:
 			return err
 		case out == totpReplayed:
-			s.recordPasswordFailure(ctx, u)
+			s.recordCodeFailure(ctx, u)
 			return ErrStepUpCodeReused
 		case out != totpAccepted:
-			s.recordPasswordFailure(ctx, u)
+			s.recordCodeFailure(ctx, u)
 			return ErrStepUpFailed
 		}
 		return nil

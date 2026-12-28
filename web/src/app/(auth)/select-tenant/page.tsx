@@ -1,7 +1,6 @@
 'use client'
 
 import { useState, useEffect, useMemo, useRef, useTransition } from 'react'
-import { devLog } from '@/lib/logger'
 import { useRouter } from 'next/navigation'
 import { Building2, Check, Loader2, LogOut, Plus, Search } from 'lucide-react'
 import { toast } from 'sonner'
@@ -19,12 +18,12 @@ import {
 } from '@/features/tenant/lib/last-organization'
 import { cn } from '@/lib/utils'
 import { env } from '@/lib/env'
-import {
-  selectTenantAction,
-  localLogoutAction,
-  type LoginTenant,
-} from '@/features/auth/actions/local-auth-actions'
+import { selectTenantAction, type LoginTenant } from '@/features/auth/actions/local-auth-actions'
 import { getErrorMessage } from '@/lib/api/error-handler'
+import { useCancelDeletion } from '@/features/auth/hooks/use-cancel-deletion'
+import { CONTINUE_PATH } from '@/lib/middleware/config'
+import { formatDateTime } from '@/lib/app-locale'
+import { signOutOrSay } from '@/lib/sign-out'
 import { useCanCreateOrganization } from '@/features/auth/hooks/use-can-create-organization'
 import { useTranslation } from '@/context/i18n-provider'
 
@@ -62,6 +61,7 @@ export default function SelectTenantPage() {
   )
   const { canCreate: canCreateTeam } = useCanCreateOrganization()
   const [isPending, startTransition] = useTransition()
+  const { busyId: cancellingId, cancel: cancelDeletion } = useCancelDeletion()
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [isLoggingOut, setIsLoggingOut] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
@@ -148,13 +148,7 @@ export default function SelectTenantPage() {
   // Handle cancel/logout
   async function handleCancel() {
     setIsLoggingOut(true)
-    // Use server action to properly clear all httpOnly cookies
-    try {
-      await localLogoutAction('/login')
-    } catch (error) {
-      // localLogoutAction uses redirect() which throws, this is expected
-      devLog.log('[SelectTenant] Logout redirect:', error)
-    }
+    if (!(await signOutOrSay('/login'))) setIsLoggingOut(false)
   }
 
   // Filter tenants by search query (case-insensitive on name and slug).
@@ -233,8 +227,44 @@ export default function SelectTenantPage() {
           const isLast = tenant.id === lastId && !suspended
           const suspendedHint = t(
             'auth.selectTenant.suspendedHint',
-            'This organization is suspended and cannot be opened. Contact support.'
+            'Suspended, so ask one of its owners, or contact support if you own it.'
           )
+
+          // Closed until it is deleted: its owner can cancel that here. The
+          // list is then read again, with the organization open.
+          if (tenant.deletion_due_at) {
+            return (
+              <li key={tenant.id} className={cn(rowClass, 'border-border flex-wrap')}>
+                <span className="bg-surface-sunken flex size-8 shrink-0 items-center justify-center rounded-sm">
+                  <Building2 aria-hidden className="size-4" />
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="text-body truncate font-medium" title={tenant.name}>
+                    {tenant.name}
+                  </span>
+                  <span className="text-cap text-muted-foreground">
+                    {t('auth.pendingDeletion.due', 'Deleted on {date}', {
+                      date: formatDateTime(new Date(tenant.deletion_due_at)),
+                    })}
+                  </span>
+                </span>
+                <Button
+                  variant="outline"
+                  disabled={isPending || cancellingId !== null}
+                  onClick={() =>
+                    void cancelDeletion(tenant).then(
+                      (res) => res.success && navigateAfterSessionChange(CONTINUE_PATH)
+                    )
+                  }
+                >
+                  {cancellingId === tenant.id && (
+                    <Loader2 aria-hidden className="size-4 animate-spin" />
+                  )}
+                  {t('auth.pendingDeletion.cancel', 'Cancel deletion')}
+                </Button>
+              </li>
+            )
+          }
 
           return (
             <li key={tenant.id}>

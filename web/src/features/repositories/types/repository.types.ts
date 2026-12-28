@@ -273,13 +273,15 @@ export interface ImportError {
 
 export type BranchType = 'main' | 'develop' | 'feature' | 'release' | 'hotfix' | 'other'
 
-export type BranchStatus = 'passed' | 'failed' | 'warning' | 'scanning' | 'not_scanned'
+/** `scanned`: scanned, without a verdict (an import, a sensor, a run that was not judged). */
+export type BranchStatus = 'passed' | 'failed' | 'warning' | 'scanning' | 'scanned' | 'not_scanned'
 
 export const BRANCH_STATUS_LABELS: Record<BranchStatus, string> = {
   passed: 'Passed',
   failed: 'Failed',
   warning: 'Warning',
   scanning: 'Scanning',
+  scanned: 'Scanned',
   not_scanned: 'Not scanned',
 }
 
@@ -304,6 +306,9 @@ export interface Branch {
   qualityGateStatus: QualityGateStatus
   // Stats
   findingsSummary: FindingsSummary
+  /** Whether the findings can be compared with the default branch; absent: not said. */
+  comparable?: boolean
+  notComparableReason?: string
   // Comparison with default
   comparedToDefault?: {
     newFindings: number

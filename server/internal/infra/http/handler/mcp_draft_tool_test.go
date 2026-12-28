@@ -70,8 +70,14 @@ func TestDraftSavesADraftInThePersonsName(t *testing.T) {
 	if text, isErr := draftCall(t, h, false, draftPerms, draftArgs); !isErr || !strings.Contains(text, "API keys cannot propose") {
 		t.Fatalf("api key: %v %s", isErr, text)
 	}
-	args := strings.Replace(draftArgs, `{`, `{"tenant_id":"99999999-9999-9999-9999-999999999999","status":"confirmed",`, 1)
-	text, isErr := draftCall(t, h, true, draftPerms, args)
+	// Neither the tenant nor the status is the caller's to choose.
+	for _, extra := range []string{`"tenant_id":"99999999-9999-9999-9999-999999999999"`, `"status":"confirmed"`} {
+		args := strings.Replace(draftArgs, `{`, `{`+extra+`,`, 1)
+		if text, isErr := draftCall(t, h, true, draftPerms, args); !isErr || !strings.Contains(text, "unknown argument") || len(d.got) != 0 {
+			t.Fatalf("%s: %v %s, %d saved", extra, isErr, text, len(d.got))
+		}
+	}
+	text, isErr := draftCall(t, h, true, draftPerms, draftArgs)
 	if isErr || !strings.Contains(text, `"status":"drafted"`) || !strings.Contains(text, "https://openctem.example/findings/") {
 		t.Fatalf("draft: %v %s", isErr, text)
 	}

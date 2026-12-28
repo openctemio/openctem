@@ -8,7 +8,7 @@
 
 'use client'
 
-import { useEffect, useId, useState, useTransition } from 'react'
+import { useEffect, useId, useLayoutEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -27,13 +27,16 @@ import {
   FormMessage,
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
-import { EntryBanner, EntryDivider } from '@/components/entry'
+import { EntryBanner, EntryDivider, EntrySubmit } from '@/components/entry'
 import { TextLink } from '@/components/ui/text-link'
 import { PasswordInput } from '@/components/password-input'
 import { SocialProviderButtons } from './social-provider-buttons'
 
 import { isHttpsUrl, validateRedirectUrl } from '@/lib/redirect'
-import { authErrorText } from '@/features/auth/lib/auth-error-codes'
+import { keepAcrossReload } from '@/lib/deployment-skew'
+import { keepSignInEmail, takeSignInEmail } from '@/features/auth/lib/old-tab-note'
+import { authErrorText, retryAfterVars } from '@/features/auth/lib/auth-error-codes'
+import { prefillEmail } from '@/features/auth/lib/prefill-email'
 import { loginErrorMessage } from '@/features/auth/lib/login-error'
 import { ResendVerification } from './resend-verification'
 import { isInvitationReturnTo } from '@/features/auth/lib/self-register'
@@ -49,6 +52,7 @@ import {
   type LoginResult,
   type LoginTenant,
   type MfaPurpose,
+  endCurrentSessionAction,
 } from '../actions/local-auth-actions'
 import { PendingDeletionDialog } from './pending-deletion-dialog'
 import { MfaStep } from './mfa-step'
@@ -58,6 +62,8 @@ import { initiateSocialLogin, type SocialProvider } from '../actions/social-auth
 import { useAuthProviders, useEmailUnavailable } from '../api/use-auth-providers'
 import { TurnstileWidget } from './turnstile-widget'
 import { useTenantSSOProviders } from '@/features/sso/api/use-sso-api'
+import { useAttempt } from '../hooks/use-attempt'
+import { useTypedEarly } from '../hooks/use-typed-early'
 import { useEmailDiscovery } from '../hooks/use-email-discovery'
 import { initiateSSOLogin } from '@/features/sso/actions/sso-auth-actions'
 import { type SSOLoginProviderType, type SSOProviderType } from '@/features/sso/types/sso.types'
@@ -115,18 +121,6 @@ function hardNavigate(url: string, signedIn?: string) {
 // COMPONENT
 // ============================================
 
-/**
- * The address from the page's `email` parameter, when it looks like one. It
- * only fills the field; anything else (a crafted link) leaves the field empty.
- */
-export function prefillEmail(value: string | undefined): string {
-  const email = (value ?? '').trim()
-  return email.length <= 254 && /^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/.test(email) ? email : ''
-}
-
-/** Refused passwords after which the form explains the temporary lock. */
-const LOCK_HINT_AFTER = 3
-
 export function LoginForm({
   className,
   redirectTo = '/',
@@ -136,7 +130,8 @@ export function LoginForm({
   defaultEmail,
   ...props
 }: LoginFormProps) {
-  const [isPending, startTransition] = useTransition()
+  const { sending, attempt, whenIdle } = useAttempt()
+  const [refusals, setRefusals] = useState(0)
   const [loadingProvider, setLoadingProvider] = useState<SocialProvider | null>(null)
   const [loadingSSOProvider, setLoadingSSOProvider] = useState<SSOLoginProviderType | null>(null)
   // Set when the password was right but a second factor is needed.
@@ -158,11 +153,9 @@ export function LoginForm({
   // toast that fades) until the next attempt starts; the text is the same one
   // the page has always shown for that refusal.
   const [failure, setFailure] = useState<string | null>(null)
-  // Refused passwords in this tab. The API answers a locked account like a
-  // wrong password (it must not tell a guesser which guess was right), so
-  // after a few refusals the form says that repeated failures lock the
-  // account for a while: true for every account, it reveals nothing.
-  const [refusedPasswords, setRefusedPasswords] = useState(0)
+  // A password was refused in this tab: the field says what is unusual about
+  // the typed one (a space at an end, letters of a typing method).
+  const [passwordRefused, setPasswordRefused] = useState(false)
   // The callback error and the session-ended reason describe how the visitor
   // arrived; they give way once the visitor tries again.
   const [attempted, setAttempted] = useState(false)
@@ -222,18 +215,6 @@ export function LoginForm({
       ? t(sessionEnded.key, sessionEnded.fallback)
       : null
 
-  // One notice at a time: the last attempt's failure, else how the visitor
-  // arrived (a failed callback, then a session the platform ended).
-  const notice: { text: string; tone: 'danger' | 'info' } | null = failure
-    ? { text: failure, tone: 'danger' }
-    : attempted
-      ? null
-      : callbackError
-        ? { text: callbackError, tone: 'danger' }
-        : reasonNotice
-          ? { text: reasonNotice, tone: 'info' }
-          : null
-
   /** A new attempt starts: the previous answer leaves the card. */
   function startAttempt() {
     setAttempted(true)
@@ -249,6 +230,43 @@ export function LoginForm({
     },
   })
 
+  // Typed or filled by a password manager before the page was live.
+  const formRef = useTypedEarly((el) => {
+    if (el.name in form.getValues())
+      form.setValue(el.name as keyof LoginInput, el.value, { shouldDirty: true })
+  })
+
+  // A tab left open during an upgrade reloads by itself when it signs in: keep
+  // the address over that reload, never the password, and say what happened.
+  const [updated, setUpdated] = useState(false)
+  useEffect(() => {
+    const release = keepAcrossReload(() => keepSignInEmail(prefillEmail(form.getValues('email'))))
+    const kept = takeSignInEmail()
+    if (kept !== null) {
+      setUpdated(true)
+      if (kept && !form.getValues('email')) form.setValue('email', prefillEmail(kept))
+    }
+    return release
+  }, [form])
+
+  // One notice at a time: the last attempt's failure, else how the visitor
+  // arrived (after an upgrade, a failed callback, then a session the platform
+  // ended).
+  const notice: { text: string; tone: 'danger' | 'info' } | null = failure
+    ? { text: failure, tone: 'danger' }
+    : attempted
+      ? null
+      : updated
+        ? {
+            text: t('auth.login.appUpdated', '{product} was updated. Sign in again.'),
+            tone: 'info',
+          }
+        : callbackError
+          ? { text: callbackError, tone: 'danger' }
+          : reasonNotice
+            ? { text: reasonNotice, tone: 'info' }
+            : null
+
   // Email-first sign-in: when the typed email's domain signs in through an
   // organization's SSO, offer that organization's SSO like ?org= does.
   const typedEmail = form.watch('email') ?? ''
@@ -263,7 +281,7 @@ export function LoginForm({
    */
   function onSubmit(data: LoginInput) {
     startAttempt()
-    startTransition(async () => {
+    attempt(async () => {
       const result = await loginAction({
         email: data.email,
         password: data.password,
@@ -279,8 +297,18 @@ export function LoginForm({
       }
 
       handleLoginResult(result)
+      if (result.pendingDeletion?.length) return
+      // Closed to a further Enter while the next page loads.
+      if (result.success) return 'leaving'
+      setRefusals((n) => n + 1)
     })
   }
+
+  // The refused password is selected in the same frame that shows the refusal:
+  // what the person types next replaces it, and no letter is lost.
+  useLayoutEffect(() => {
+    if (refusals > 0) form.setFocus('password', { shouldSelect: true })
+  }, [refusals, form])
 
   /**
    * Route a finished login (password only, or after the second factor).
@@ -335,7 +363,10 @@ export function LoginForm({
       hardNavigate(safeRedirectTo, t('auth.login.success', 'Signed in'))
     } else if (result.code === 'ORGANIZATION_SUSPENDED') {
       setFailure(
-        t('auth.organizationSuspended.message', 'This organization is suspended. Contact support.')
+        t(
+          'auth.organizationSuspended.message',
+          'This organization is suspended. Ask one of its owners; if you own it, contact support.'
+        )
       )
     } else if (result.code === 'EMAIL_NOT_VERIFIED') {
       // The password was right but the address is not verified: say so and
@@ -344,18 +375,20 @@ export function LoginForm({
       setFailure(t('auth.login.emailNotVerified', 'Your email address is not verified yet.'))
     } else if (result.code === 'CAPTCHA_REQUIRED') {
       setCaptchaRequired(true)
-      setFailure(t('auth.login.captchaRequired'))
+      setFailure(`${t('auth.login.captchaRequired')} ${t('auth.login.lockHint')}`)
     } else {
-      const text = authErrorText(result.code, t, t('auth.login.failed', 'Sign-in failed'))
-      if (result.code === 'INVALID_CREDENTIALS') {
-        const refused = refusedPasswords + 1
-        setRefusedPasswords(refused)
-        if (refused >= LOCK_HINT_AFTER) {
-          setFailure(`${text} ${t('auth.login.lockHint')}`)
-          return
-        }
-      }
-      setFailure(text)
+      const text = authErrorText(
+        result.code,
+        t,
+        t('auth.login.failed', 'Sign-in failed'),
+        retryAfterVars(result.retryAfter)
+      )
+      if (result.code === 'INVALID_CREDENTIALS') setPasswordRefused(true)
+      // Every account's refusal says it, so it tells nobody whether this one is
+      // locked, and the person with the right password learns why it may fail.
+      setFailure(
+        result.code === 'INVALID_CREDENTIALS' ? `${text} ${t('auth.login.lockHint')}` : text
+      )
     }
   }
 
@@ -408,9 +441,12 @@ export function LoginForm({
    * address (the SAML service redirects on to the identity provider and,
    * after the assertion, back into the app).
    */
-  function handleSAMLLogin(connection: string) {
+  async function handleSAMLLogin(connection: string) {
     startAttempt()
     setLoadingSSOProvider('saml')
+    // The answer goes to the API, past this app: the session that is being
+    // confirmed ends here, before leaving.
+    if (reauth) await endCurrentSessionAction().catch(() => undefined)
     // A backend address (not a Next.js page): a full-page visit is required.
     const query = [reauth && 'reauth=1', viaInvitation && 'return=invitation']
       .filter(Boolean)
@@ -421,7 +457,7 @@ export function LoginForm({
     )
   }
 
-  const isLoading = isPending || loadingProvider !== null || loadingSSOProvider !== null
+  const isLoading = sending || loadingProvider !== null || loadingSSOProvider !== null
 
   const pendingDeletionDialog = pendingDeletion && (
     <PendingDeletionDialog
@@ -469,10 +505,12 @@ export function LoginForm({
     <Form {...form}>
       {pendingDeletionDialog}
       <form
+        ref={formRef}
         method="post"
-        onSubmit={form.handleSubmit(onSubmit)}
+        onSubmit={whenIdle(form.handleSubmit(onSubmit))}
         className={cn('flex flex-col gap-3.5', className)}
         aria-describedby={notice ? noticeId : undefined}
+        aria-busy={sending || undefined}
         noValidate
         {...props}
       >
@@ -535,8 +573,9 @@ export function LoginForm({
                 <Input
                   placeholder="name@example.com"
                   type="email"
-                  autoComplete="email"
-                  disabled={isLoading}
+                  autoComplete="username"
+                  // Read-only, not disabled: a disabled field drops the focus.
+                  readOnly={isLoading}
                   {...field}
                 />
               </FormControl>
@@ -556,7 +595,8 @@ export function LoginForm({
                 <PasswordInput
                   placeholder={t('auth.login.passwordPlaceholder', 'Enter your password')}
                   autoComplete="current-password"
-                  disabled={isLoading}
+                  refused={passwordRefused}
+                  readOnly={isLoading}
                   {...field}
                 />
               </FormControl>
@@ -591,16 +631,20 @@ export function LoginForm({
             siteKey={authProviders.captcha_site_key}
             onToken={setCaptchaToken}
             resetSignal={captchaReset}
+            failureHint={t(
+              'auth.captcha.waitHint',
+              'You can also sign in 15 minutes after the last failed attempt from this network.'
+            )}
           />
         )}
 
         {unverifiedEmail && <ResendVerification email={unverifiedEmail} />}
 
         {/* Submit Button */}
-        <Button variant="signal" disabled={isLoading} type="submit">
-          {isPending ? <Loader2 aria-hidden className="size-4 animate-spin" /> : null}
+        <EntrySubmit disabled={isLoading}>
+          {sending ? <Loader2 aria-hidden className="size-4 animate-spin" /> : null}
           {t('auth.login.submit', 'Sign in')}
-        </Button>
+        </EntrySubmit>
 
         {/* Social sign-in: only providers the backend has configured; the
             block keeps its place while that answer loads. */}

@@ -143,6 +143,7 @@ func newCIRigWith(t *testing.T, cfg cirunapp.Config, deps ...func(*cirunapp.Deps
 		postgres.NewSensorRepository(db), postgres.NewBranchRepository(db), postgres.NewTenantRepository(db),
 		postgres.NewAuditRepository(db), log)
 	ing.SetSecretFingerprinter(ciSecretFingerprinter)
+	ing.SetComponentRepository(postgres.NewComponentRepository(db)) // as the server wires it
 	idp := newCIIdP(t)
 	repo := postgres.NewCIRunRepository(db)
 	d := cirunapp.Deps{

@@ -52,6 +52,8 @@ interface DashboardStatsResponse {
   repositories: RepositoryStats
   recent_activity: ActivityItem[]
   finding_trend: FindingTrendPoint[]
+  /** Parts the server could not read; their figures are not real counts. */
+  unavailable?: string[]
 }
 
 export interface FindingTrend {
@@ -84,6 +86,11 @@ export interface DashboardStats {
   }
   recentActivity: ActivityItem[]
   findingTrend: FindingTrend[]
+  /**
+   * Parts the server could not read (assets, findings, repositories,
+   * recent_activity, finding_trend). Show an error for them, never their zeros.
+   */
+  unavailable: string[]
 }
 
 // Transform backend response to frontend format
@@ -112,6 +119,7 @@ function transformStats(response: DashboardStatsResponse): DashboardStats {
     },
     recentActivity: response.recent_activity || [],
     findingTrend: response.finding_trend || [],
+    unavailable: response.unavailable || [],
   }
 }
 
@@ -136,6 +144,7 @@ const emptyStats: DashboardStats = {
   },
   recentActivity: [],
   findingTrend: [],
+  unavailable: [],
 }
 
 /**

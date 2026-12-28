@@ -337,3 +337,22 @@ func (h *VulnerabilityHandler) GetOperation(w http.ResponseWriter, r *http.Reque
 	w.WriteHeader(http.StatusOK)
 	_ = json.NewEncoder(w).Encode(toOperationResponse(op))
 }
+
+// selectFindings gives the findings a list filter shows this caller now. It
+// answers the error itself.
+func (h *VulnerabilityHandler) selectFindings(w http.ResponseWriter, r *http.Request, filter FilterValues, limit int, routeName string) ([]shared.ID, bool) {
+	spec, ok := h.bulkSelectionSpec(w, r, filter, routeName)
+	if !ok {
+		return nil, false
+	}
+	ids, err := h.service.SelectFindings(r.Context(), filterCaller(r), spec, limit)
+	switch {
+	case err != nil:
+		h.writeBulkDismissError(w, err)
+	case len(ids) > limit:
+		apierror.BadRequest("The filter gives too many findings. Narrow it").WriteJSON(w)
+	default:
+		return ids, true
+	}
+	return nil, false
+}

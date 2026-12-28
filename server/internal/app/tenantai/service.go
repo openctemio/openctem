@@ -146,6 +146,9 @@ type View struct {
 	UpdatedBy    string
 	// OwnProviderAllowed is the platform policy.
 	OwnProviderAllowed bool
+	// Ended names the permissions this save turned off, because the connection is
+	// another one now: real_data, evidence.
+	Ended []string
 }
 
 // Update is a partial change: nil fields keep their value. APIKey: nil keeps
@@ -169,6 +172,9 @@ type Update struct {
 	Headers *map[string]string
 	// CAPEM: see tenant.AISettings.
 	CAPEM *string
+	// ModelsOnly lets Test read the names of the models and ask no question; Model
+	// plays no part. A save does not use it.
+	ModelsOnly bool
 }
 
 // headers settles the extra headers of next. SECURITY: their values are secrets
@@ -442,16 +448,16 @@ func (s *Service) Save(ctx context.Context, tenantID string, in Update, actx aud
 		next.BaseURL = norm
 	}
 
-	// Saving another source, destination or model ends the permission to send
-	// real data (the store does it); the audit row says so.
-	realDataEnded := false
+	// Saving another source, destination or model ends the permissions to send
+	// real data and evidence (the store does it); the audit row says so.
+	realDataEnded, evidenceEnded := false, false
 	if next.Mode != cur.Mode || !sameDestination(cur, next) || next.ModelOverride != cur.ModelOverride {
 		if m, ok := s.repo.(tenant.AIMaskingRepository); ok {
 			p, err := m.GetMasking(ctx, tid)
 			if err != nil {
 				return View{}, err
 			}
-			realDataEnded = len(p.Connections) > 0
+			realDataEnded, evidenceEnded = len(p.Connections) > 0, len(p.Evidence) > 0
 		}
 	}
 
@@ -479,11 +485,19 @@ func (s *Service) Save(ctx context.Context, tenantID string, in Update, actx aud
 			WithMetadata("headers_changed", cur.HeadersEnc != next.HeadersEnc). // names above, never a value
 			WithMetadata("key_changed", keyChanged).                            // never the key
 			WithMetadata("real_data_ended", realDataEnded).
+			WithMetadata("evidence_ended", evidenceEnded).
 			WithMessage(auditMessage(cur, next, keyChanged)).
 			WithSeverity(audit.SeverityCritical)
 		s.logAudit(ctx, actx, event)
 	}
-	return s.view(ctx, next), nil
+	v := s.view(ctx, next)
+	if realDataEnded {
+		v.Ended = append(v.Ended, "real_data")
+	}
+	if evidenceEnded {
+		v.Ended = append(v.Ended, "evidence")
+	}
+	return v, nil
 }
 
 // caFP is the fingerprint of the connection's own certificate authorities.
@@ -508,7 +522,13 @@ func auditMessage(cur, next tenant.AISettings, keyChanged bool) string {
 	}
 }
 
+// urlReason is what an organization reads about a refused base URL. A name that
+// does not resolve and one that leads to an address that is not public get one
+// answer: the difference would tell which names exist in the platform's network.
 func urlReason(err error) string {
+	if errors.Is(err, llm.ErrAddressNotAllowed) {
+		return "the server name was not found, or its address is not public"
+	}
 	return strings.TrimPrefix(err.Error(), llm.ErrInvalidProvider.Error()+": ")
 }
 
@@ -552,6 +572,8 @@ type TestResult struct {
 	Models []string
 	Model  string
 	Window string
+	// ListDenied: see llm.Checked.
+	ListDenied bool
 	// Format is the provider kind that answers at the address, when the chosen one
 	// does not; see llm.Checked.
 	Format string
@@ -626,13 +648,16 @@ func (s *Service) Test(ctx context.Context, tenantID string, in Update, actx aud
 	s.logAudit(ctx, actx, auditapp.NewSuccessEvent(audit.ActionAISettingsTested, audit.ResourceTypeTenant, tenantID).
 		WithMetadata("provider", string(next.Provider)).WithMetadata("base_url", llm.ShownAddress(next.BaseURL)).
 		WithMetadata("saved_values", in.APIKey == nil && next.ModelOverride == cur.ModelOverride && sameDestination(cur, next)).
-		WithMetadata("ok", res.OK).WithMetadata("code", res.Code).
+		WithMetadata("ok", res.OK).WithMetadata("code", res.Code).WithMetadata("models_only", in.ModelsOnly).
 		WithMessage("The organization's own AI provider was tested"))
 	return res, nil
 }
 
 func (s *Service) runTest(ctx context.Context, cur, next tenant.AISettings, in Update) TestResult {
 	provider, baseURL, model := string(next.Provider), next.BaseURL, next.ModelOverride
+	if in.ModelsOnly {
+		model = ""
+	}
 	if !next.Provider.IsValid() || (model != "" && !validModel(model)) {
 		return TestResult{Code: TestNotConfigured}
 	}
@@ -686,7 +711,8 @@ func (s *Service) runTest(ctx context.Context, cur, next tenant.AISettings, in U
 	spec := llm.Spec{Provider: provider, Model: model, APIKey: key, BaseURL: baseURL,
 		SignIn: next.SignIn, Headers: headers, Roots: roots, AnswerTime: time.Duration(next.AnswerSeconds) * time.Second,
 		// SECURITY: a stored key or header is for the provider it was entered for.
-		FindFormat: (key == "" || in.APIKey != nil) && (len(headers) == 0 || in.Headers != nil)}
+		FindFormat: (key == "" || in.APIKey != nil) && (len(headers) == 0 || in.Headers != nil),
+		ModelsOnly: in.ModelsOnly}
 	cctx, cancel := context.WithTimeout(ctx, llm.CheckTime(spec))
 	defer cancel()
 	got, err := llm.Check(cctx, s.builder.BuildPlatformProvider, spec)
@@ -696,7 +722,7 @@ func (s *Service) runTest(ctx context.Context, cur, next tenant.AISettings, in U
 	case err != nil:
 		return TestResult{Code: s.testCode(err, provider, baseURL), Models: got.Models, Format: got.Format}
 	case got.ChooseModel:
-		return TestResult{Code: TestChooseModel, Models: got.Models}
+		return TestResult{Code: TestChooseModel, Models: got.Models, ListDenied: got.ListDenied}
 	}
 	return TestResult{OK: true, Code: TestOK, JSONRefused: got.FormatRefused, NoUsage: got.UsageEstimated,
 		Models: got.Models, Model: got.Model, Window: got.Window}
