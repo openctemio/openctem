@@ -130,6 +130,11 @@ export interface PropertyRowProps {
   children?: React.ReactNode
   /** A value of several lines (a list of owners): more air above and below on a phone. */
   top?: boolean
+  /**
+   * The value is one name that ends in an ellipsis when it is long: on a phone
+   * it stays on its label's line and takes what is left of it.
+   */
+  cut?: boolean
   /** Both columns of a two-column list (a long text, a list). */
   full?: boolean
   className?: string
@@ -159,7 +164,7 @@ function useValueUnder(ref: React.RefObject<HTMLDivElement | null>, shown: boole
   }, [ref, shown])
 }
 
-export function PropertyRow({ label, children, top, full, className }: PropertyRowProps) {
+export function PropertyRow({ label, children, top, cut, full, className }: PropertyRowProps) {
   const ref = React.useRef<HTMLDivElement>(null)
   const shown = !(
     children === null ||
@@ -201,7 +206,13 @@ export function PropertyRow({ label, children, top, full, className }: PropertyR
       )}
     >
       <dt className="max-w-full text-dense text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 text-dense break-words max-md:flex max-md:flex-auto max-md:flex-col max-md:items-end max-md:text-end max-md:group-data-under/row:items-start max-md:group-data-under/row:text-start">
+      <dd
+        className={cn(
+          'min-w-0 text-dense break-words max-md:flex max-md:flex-col max-md:items-end max-md:text-end max-md:group-data-under/row:items-start max-md:group-data-under/row:text-start',
+          // Under its label only when less than 8rem is left beside it.
+          cut ? 'max-md:min-w-32 max-md:flex-1' : 'max-md:flex-auto'
+        )}
+      >
         {children}
       </dd>
     </div>
