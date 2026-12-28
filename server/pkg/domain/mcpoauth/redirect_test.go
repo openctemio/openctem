@@ -1,25 +1,32 @@
 package mcpoauth
 
-import "testing"
+import (
+	"encoding/json"
+	"os"
+	"strings"
+	"testing"
+)
 
+// The cases are shared with the register form of the web console, which says
+// the same while a person types (web/src/features/mcp-oauth).
 func TestValidateRedirectURI(t *testing.T) {
-	for _, ok := range []string{
-		"https://app.example/cb",
-		"https://app.example/cb?x=1",
-		"http://127.0.0.1/cb",
-		"http://127.0.0.1:3000/cb",
-		"http://[::1]:3000/cb",
-		"http://localhost:8080/callback",
-	} {
+	raw, err := os.ReadFile("testdata/return_addresses.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases struct{ Accepted, Refused []string }
+	if err := json.Unmarshal(raw, &cases); err != nil {
+		t.Fatal(err)
+	}
+	if len(cases.Accepted) < 10 || len(cases.Refused) < 20 {
+		t.Fatalf("%d accepted and %d refused cases", len(cases.Accepted), len(cases.Refused))
+	}
+	for _, ok := range cases.Accepted {
 		if err := ValidateRedirectURI(ok); err != nil {
 			t.Errorf("%s refused: %v", ok, err)
 		}
 	}
-	for _, bad := range []string{
-		"", "/cb", "app.example/cb", "http://app.example/cb", "javascript:alert(1)",
-		"myapp://cb", "https://app.example/cb#frag", "https://u:p@app.example/cb",
-		"data:text/html,x", "https:///cb",
-	} {
+	for _, bad := range append(cases.Refused, "https://app.example/"+strings.Repeat("a", maxRedirectURILen)) {
 		if err := ValidateRedirectURI(bad); err == nil {
 			t.Errorf("%q accepted", bad)
 		}
