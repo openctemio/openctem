@@ -709,7 +709,7 @@ func (h *MCPHandler) toolExplainPriority(ctx context.Context, tenantID string, r
 		return nil, err
 	}
 	// reason and rule_name are written by people in the tenant.
-	return untrustedResult(exp, map[string]any{"finding_id": id}), nil
+	return untrustedResult(priorityFor(ctx, *exp), map[string]any{aiCheckFindingID: id}), nil
 }
 
 // toolListFindingTransitions lists the key owner's allowed moves of one
@@ -894,31 +894,42 @@ const mcpScopeNoticeReconnect = " This connection reads only your groups' assets
 // asset list as the same caller. The organization's total is read, as a
 // count only, when the person holds a full-data role (they see it in the
 // web console) and the connection may read assets; anyone else is told
-// only that their scope covers nothing.
-func (h *MCPHandler) noteScope(ctx context.Context, tenantID string, meta map[string]any) {
+// only that their scope covers nothing. It returns the visible count, and
+// whether it was made.
+func (h *MCPHandler) noteScope(ctx context.Context, tenantID string, meta map[string]any) (int64, bool) {
 	if h.assets == nil || !middleware.ReadsOnOwnScope(ctx) {
-		return
+		return 0, false
 	}
-	user := actingUser(ctx)
-	visible, err := h.assets.ListAssets(ctx, asset.ListAssetsInput{
-		TenantID: tenantID, ActingUserID: user, IsAdmin: false, Page: 1, PerPage: 1,
-	})
-	if err != nil {
-		return
+	visible, ok := h.visibleAssets(ctx, tenantID)
+	if !ok {
+		return 0, false
 	}
-	if total, ok := h.orgAssetTotal(ctx, tenantID, user); ok {
-		if visible.Total < total {
-			n := fmt.Sprintf(mcpScopeNoticePartial, visible.Total, total)
+	if total, ok := h.orgAssetTotal(ctx, tenantID, actingUser(ctx)); ok {
+		if visible < total {
+			n := fmt.Sprintf(mcpScopeNoticePartial, visible, total)
 			if middleware.GetAuthProvider(ctx) == middleware.AuthProviderMCPOAuth {
 				n += mcpScopeNoticeReconnect
 			}
 			meta["scope_notice"] = n
 		}
-		return
+		return visible, true
 	}
-	if visible.Total == 0 {
+	if visible == 0 {
 		meta["scope_notice"] = mcpScopeNoticeEmpty
 	}
+	return visible, true
+}
+
+// visibleAssets counts the assets the caller sees, with the read and the
+// rights of list_assets; false when the count failed.
+func (h *MCPHandler) visibleAssets(ctx context.Context, tenantID string) (int64, bool) {
+	res, err := h.assets.ListAssets(ctx, asset.ListAssetsInput{
+		TenantID: tenantID, ActingUserID: actingUser(ctx), IsAdmin: callerIsAdmin(ctx), Page: 1, PerPage: 1,
+	})
+	if err != nil {
+		return 0, false
+	}
+	return res.Total, true
 }
 
 // orgAssetTotal is the number of assets the person sees in the web console
