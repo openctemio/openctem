@@ -277,6 +277,28 @@ func (db *claimDB) waiting(t *testing.T, c claimCase) int {
 	return n
 }
 
+// holdOldest locks the 5 rows at the head of the queue until tx ends.
+func holdOldest(ctx context.Context, t *testing.T, tx *sql.Tx, c claimCase) map[string]bool {
+	t.Helper()
+	rows, err := tx.QueryContext(ctx, `SELECT `+c.key+`::text FROM `+c.table+` WHERE `+c.waiting+` ORDER BY `+c.oldest+` LIMIT 5 FOR UPDATE`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	held := map[string]bool{}
+	for rows.Next() {
+		var k string
+		if err := rows.Scan(&k); err != nil {
+			t.Fatal(err)
+		}
+		held[k] = true
+	}
+	if err := rows.Err(); err != nil || len(held) != 5 {
+		t.Fatalf("held %d rows, %v", len(held), err)
+	}
+	return held
+}
+
 func TestClaimsKeepTheirLimit_DB(t *testing.T) {
 	db := newClaimDB(t)
 	plans := []struct {
@@ -327,22 +349,7 @@ func TestClaimsOfTwoWorkers_DB(t *testing.T) {
 					t.Fatal(err)
 				}
 				defer func() { _ = tx.Rollback() }()
-				held := map[string]bool{}
-				locked, err := tx.QueryContext(ctx, `SELECT `+c.key+`::text FROM `+c.table+` WHERE `+c.waiting+` ORDER BY `+c.oldest+` LIMIT 5 FOR UPDATE`)
-				if err != nil {
-					t.Fatal(err)
-				}
-				for locked.Next() {
-					var k string
-					if err := locked.Scan(&k); err != nil {
-						t.Fatal(err)
-					}
-					held[k] = true
-				}
-				if err := locked.Err(); err != nil || len(held) != 5 {
-					t.Fatalf("held %d rows, %v", len(held), err)
-				}
-				_ = locked.Close()
+				held := holdOldest(ctx, t, tx, c)
 				short, stop := context.WithTimeout(ctx, 10*time.Second)
 				defer stop()
 				got, err := c.claim(short, &DB{DB: db.DB})
