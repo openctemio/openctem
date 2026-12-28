@@ -53,6 +53,7 @@ Not here: which agent, how far an AI may act by itself, limits of money.
 **Upgrade**
 
 - **R14.** The upgrade itself says in its output how many people in how many organizations used AI in the last 30 days, and that nobody can use AI until an administrator chooses who. It names nobody.
+  Used AI also means over MCP: a connected AI application (its last use, or the day it was connected when never used), and an API key with a call over MCP in the audit log.
 - **R15.** After: owners and administrators get one notice and see the same on the page, with "Choose from these people". The dialog lists them, none ticked, who used it last first.
 - **R16.** Work given before the upgrade is held with `no_ai_access`, not dropped, also past the time after which waiting work ends. It goes on by itself once its person gets a role on this page, and within an hour when they get it through a group, once and not twice. Automations and automatic triage: the same, by their responsible person.
   Somebody who can use AI and asks for the same finding frees a held run at once.

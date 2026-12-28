@@ -208,7 +208,9 @@ func (r *AIAccessRepository) Candidates(ctx context.Context, tenant shared.ID, s
 	return out, total, rows.Err()
 }
 
-// Lately implements aiaccess.Repository.
+// Lately implements aiaccess.Repository. An outside AI application counts by the
+// last use of its connection, or the day it was made when never used; a key only
+// by its audited calls over MCP, as its own last use says nothing of the API used.
 func (r *AIAccessRepository) Lately(ctx context.Context, tenant shared.ID) ([]aiaccess.Entry, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		WITH used AS (
@@ -220,6 +222,17 @@ func (r *AIAccessRepository) Lately(ctx context.Context, tenant shared.ID) ([]ai
 			UNION ALL
 			SELECT user_id, max(updated_at) FROM ai_assistant_conversations
 			WHERE tenant_id = $1 AND updated_at > now() - interval '30 days' GROUP BY 1
+			UNION ALL
+			SELECT user_id, max(COALESCE(last_used_at, created_at)) FROM mcp_oauth_grants
+			WHERE tenant_id = $1 AND COALESCE(last_used_at, created_at) > now() - interval '30 days' GROUP BY 1
+			UNION ALL
+			SELECT k.user_id, max(c.logged_at) FROM api_keys k
+			CROSS JOIN LATERAL (
+				SELECT a.logged_at FROM audit_logs a
+				WHERE a.actor_id = k.user_id AND a.tenant_id = $1 AND a.logged_at > now() - interval '30 days'
+				  AND a.action IN ('mcp.tool_called', 'mcp.prompt_gotten') AND a.metadata ->> 'api_key_id' = k.id::text
+				ORDER BY a.logged_at DESC LIMIT 1) c
+			WHERE k.tenant_id = $1 AND k.user_id IS NOT NULL AND k.last_used_at > now() - interval '30 days' GROUP BY 1
 		), once AS (SELECT user_id, max(at) AS at FROM used GROUP BY user_id)
 		SELECT u.id, u.name, u.email, COALESCE(u.avatar_url, '')
 		FROM once o
