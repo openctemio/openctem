@@ -69,7 +69,11 @@ async function settled(page: Page, patience = 5_000) {
 async function claimed(page: Page): Promise<string[]> {
   const out = new Set<string>()
   for (let look = 0; look < 2; look++) {
-    if (look) await page.clock.fastForward(30_000)
+    if (look) {
+      // Until all its files are there, a page takes the jump for a lost file and reloads.
+      await page.locator('html[data-page-started]').waitFor({ state: 'attached' })
+      await page.clock.fastForward(30_000)
+    }
     await settled(page, look ? 1_500 : undefined)
     for (const c of await claims(page)) out.add(c)
   }
@@ -94,7 +98,7 @@ function claims(page: Page): Promise<string[]> {
     for (let n = nodes.nextNode(); n; n = nodes.nextNode()) {
       const said = (n.textContent ?? '').trim()
       const at = n.parentElement
-      if (at && /^0( ?%|\.0.*| \D.*)?$/.test(said) && seen(at))
+      if (at && /^0( ?%|\.0+(?![.\d]).*| \D.*)?$/.test(said) && seen(at))
         out.push(`"${said}" in "${text(at.parentElement?.parentElement ?? at)}"`)
     }
     return [...new Set(out)]
