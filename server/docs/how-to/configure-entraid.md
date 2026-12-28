@@ -287,6 +287,12 @@ dev, `http://localhost:3000`).
    > `xms_edov == true` and sign in normally. To admit specific external
    > identities, use **Path B** with an explicit domain allow-list.
 
+7. **Only when Entra's own second factor should count** (the "SSO must prove
+   two-factor" switch, or members with a personal address or from outside):
+   **Manifest →** add `{"name": "amr", "essential": false}` to
+   `optionalClaims.idToken`, next to `xms_edov`. Without it Entra does not say
+   whether a second factor was used, and OpenCTEM treats the sign-in as unproven.
+
 ---
 
 ## 3. Configure OpenCTEM
@@ -548,10 +554,23 @@ organization's sign-in from their account, with a fresh proof.
 ### "Your identity provider must confirm a second factor" (`MFA_IDP_EVIDENCE_REQUIRED`)
 
 The organization requires IdP MFA evidence and the sign-in carried none. OIDC:
-the id_token `amr` must contain `mfa`; SAML: the assertion's
+the id_token `amr` must contain `mfa`. Entra does not send `amr` by itself in a
+v2.0 token: add it once under `optionalClaims.idToken` in the app registration's manifest
+([Microsoft's page](https://learn.microsoft.com/en-us/entra/identity-platform/optional-claims#configure-the-amr-claim-for-an-oidc-application)).
+Entra puts `mfa` in it only after a real second factor. Sign in once in a
+private window and check it before turning "SSO must prove two-factor" on. SAML: the assertion's
 AuthnContextClassRef must be a multi-factor context (Entra sends
 `http://schemas.microsoft.com/claims/multipleauthn` after MFA). Enforce MFA for
 the application with Conditional Access and sign in again.
+
+### "This organization asks for a second step" after a Microsoft sign-in
+
+The organization asks this member for two-factor authentication of their own (a
+personal address under "allowed with two-factor", or an administrator from
+outside) and Entra confirmed none. A person whose account has two-factor on
+types its code in place. Without it, they sign in once with email and password
+and set it up; an account without a password needs an administrator, who can add
+the `amr` claim above so that Entra's own second factor counts.
 
 ### SAML: back on the sign-in page with `error=saml_failed`
 
