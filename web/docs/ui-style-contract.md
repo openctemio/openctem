@@ -1664,6 +1664,8 @@ Fallback` (a local Arial or Liberation Sans with Inter's average width,
   "Run a scan"). It reaches a kit `Button` written in the action (also inside
   `Can`); a filled button drawn by a component of its own is reported by a
   warning outside production. The table's empty body follows the same rule.
+  Only the button's variant changes with the look; the action stays mounted, so
+  it may own a dialog or a menu ("New schedule" on Reports).
   Three kinds, each worded for its case:
   - **no data yet** (first use): the setup action;
   - **no results** (filters active): "Clear filters"; a list that wants its
