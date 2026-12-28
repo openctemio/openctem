@@ -102,7 +102,8 @@ most, and stays out of the way for everything else.
 **What counts as security-sensitive.** A pull request that changes a file
 matched by [`.github/security-paths.yml`](../../../.github/security-paths.yml):
 authentication, sessions and authorization gates (middleware, auth routes and
-handlers, the permission model), tenant isolation and data scope (and the
+handlers, the permission model), organization sign-in (SSO, SAML, SCIM,
+linked accounts, proved domains and the web callbacks), tenant isolation and data scope (and the
 `tenantsql`/`getbyid`/`routeperm` guards), encryption, keys and signatures, the
 sensor protocol (transports, mTLS, ALPN routing in the gateway, pairing), the
 scope gate, web session/CSRF/proxy/header code, upload and download handlers,
