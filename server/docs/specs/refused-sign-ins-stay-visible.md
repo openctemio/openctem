@@ -1,0 +1,190 @@
+# Refused sign-ins stay visible
+
+- Status: Draft
+- Design: none. Extends [signing in with the right password](sign-in-with-the-right-password.md) (R13, R14)
+
+## Problem
+
+A person says "I cannot sign in". A platform administrator must be able to say why, also some days and an upgrade later.
+
+A wrong password on an account with a password is on the account's page and in the audit log. These refusals are only a
+line in the service log, without the address, or nothing at all, and that log goes when an upgrade replaces the
+container:
+
+- a password typed for an address that has no account, or whose account signs in through a provider or has no password
+  yet. The sign-in reads only accounts with a password here, so its log says `unknown_account` for a Google account too;
+- a Google, Microsoft or GitHub sign-in that is refused, for example because the address has no account and sign-up is
+  closed;
+- "Forgot password" for an address that gets no link.
+
+Solved when an administrator types the address where they already look up people, and reads the reason and what to do.
+
+## Two sources, one answer
+
+1. **The account as it is now** answers most questions: there is none, it signs in with Google, it is locked until
+   14:20, it is blocked. This needs no record and cannot be flooded.
+2. **A small record of refused tries** adds what the account cannot tell: that somebody tried, how, how often, when.
+
+The first source always works. So a full, failed or expired record costs detail and never the answer.
+
+## Requirements
+
+The answer
+
+- **R1.** When the search in **Customers > Users** is one whole email address, the answer of the list also carries why
+  this address cannot sign in: one cause, and the refused tries of the last 30 days, grouped by reason with the number,
+  the first and the last time. The account's page carries the same.
+- **R2.** The cause is the first that fits: no account; blocked; locked (until when); signs in with a named provider;
+  signs in through its organization; no password set yet; address not verified; last try had a wrong password or a wrong
+  code (only when no sign-in succeeded since); nothing found.
+- **R3.** "Nothing found" says that no refused try of this address is on record, so the person may have typed another
+  address. A mistyped address is not guessed.
+
+The record
+
+- **R4.** Recorded are the refusals listed under Problem, with one of the reasons in "Data". Not recorded: a wrong
+  password on an account with a password (already counted and audited), and a reset link an administrator asked for.
+- **R5.** Repeats share a row: address, reason and UTC day, with a count, the first and the last time.
+- **R6.** The address is never stored, only a keyed hash of it. What is not shaped like one address is not recorded.
+- **R7.** Rows go after 30 days.
+- **R8.** At most 5,000 new rows a day, and at most 300 a day from one network (/24 or /48) on each server. A row that
+  exists keeps counting. Tries that found no room are counted for the day, and the answer says that the record of that
+  day is not complete.
+- **R9.** The record survives a restart, an upgrade and a new container. Up to 5 seconds of tries can be lost when a
+  server is killed; a normal stop writes them first.
+
+The person signing in
+
+- **R10.** Every answer (status, code, text) is the one of today.
+- **R11.** A refused try does no more work that depends on the outcome than an entry in memory: no statement, no wait.
+  Writing happens later, for many tries in one transaction. When the database is slow or refuses, sign-in does not notice.
+
+Who sees it
+
+- **R12.** Only an administrator who may read people in the console (`platform.users.read`). Nothing of it reaches an
+  organization, its audit log, its exports or its administrators.
+- **R13.** An administrator who may not see console administrators' accounts gets the same answer for such an address as
+  for one without an account, and the text says that both are possible.
+
+## Decisions
+
+**D1. How the address is kept: a keyed hash.** It is HMAC-SHA-256 of the lower-case address, with a key derived from the server's
+session secret.
+
+| Option | For the administrator | If a database copy leaks | Decision |
+|---|---|---|---|
+| Plain address | Can browse and spot typing mistakes | Addresses of people who have no account here, and passwords typed in the wrong field | No |
+| Masked (`j***@example.com`) | Two people look the same, so no certain answer | Name parts and employers | No |
+| Plain hash | Certain answer | Addresses can be guessed offline in minutes | No |
+| **Keyed hash** | Certain answer when they type the address, which they have: the person asked them | Nothing without the server's secret | **Yes** |
+
+The price: no list to browse, and after a change of the session secret older rows no longer match (they go within 30
+days). A list would also show an administrator addresses nobody asked them about.
+
+**D2. At the cap, new rows are refused and old ones stay.** Removing the oldest instead would let a flood wipe out the
+real tries. The cap is per day, so a flood today does not cost tomorrow or yesterday. During a flood the answer still
+has its cause (source 1) and says the record is incomplete.
+
+**D3. Not in the audit log.** It is append-only and chained, and anybody on the internet could then grow it without limit.
+
+**D4. Organization administrators see nothing new**, also about their own members. An account belongs to a person who
+may be in several organizations, so a refused try can be about another one. An answer for an address outside the
+organization would tell whether it has an account. What they see about a member stays as it is.
+
+## Threats
+
+| Threat | Answer |
+|---|---|
+| Find out who has an account, by answer or by time | R10, R11. The console is the only reader |
+| Fill the disk | R8, R7: at most 150,000 rows and 30 day markers, whatever arrives (size under "Data") |
+| Fill memory | At most 1,000 waiting groups and 20,000 networks; beyond that a try is only counted |
+| One source uses up the day's room | R8, share per network; the sign-in rate limit per address comes first |
+| Many networks use up the day's room | D2: that day's detail is lost, and said so. The cause is not |
+| Push real entries out of the audit log | D3 |
+| Slow down sign-in | R11 |
+| Read passwords typed in the address field | R6: only a keyed hash, and only of what looks like an address |
+| An administrator tests addresses | Needs `platform.users.read`; the directory's rate limit applies; each search is in the console's activity log |
+| Recognise a console administrator's account | R13 |
+
+## Acceptance scenarios
+
+1. **No account** (R1, R2, R4): given an address without an account and three password tries, then the search says there
+   is no account, with 3 tries and their times.
+2. **Google account** (R1, R2, R4): a password try on an account that signs in with Google, then the cause names Google.
+3. **Google refused** (R4): sign-up closed, a Google sign-in of an unknown address answers `SIGNUP_NOT_AVAILABLE` as
+   today, and the search shows the refused sign-in. The same for an address that must use its organization's sign-in and
+   for one whose account signs in another way.
+4. **Forgot password** (R4): no account, a provider account, an organization-managed account and a lapsed domain are
+   each recorded. An account that gets its link is not. A link an administrator sends is not.
+5. **Locked, blocked, wrong password** (R2): the cause says so; a sign-in after the failure removes "wrong password".
+6. **Nothing** (R3): an account in order without tries gives "nothing found".
+7. **Repeats** (R5): 1,000 tries of one address and reason in a day are one row with 1,000.
+8. **Not the address** (R6): no column, log line or error holds the typed text. A password typed as address leaves nothing.
+9. **Cap** (R8): at the day's cap a new address adds no row, a known one still counts, the day is marked, and the
+   answer says so. The next day has room again. Two servers writing at once do not pass the cap.
+10. **One network** (R8): after 300 a further address from that network is only counted; another network still gets in.
+11. **Old rows** (R7): a row of 31 days ago is not in the answer and is removed.
+12. **Upgrade** (R9): a stop writes what waits; a new process with the same secret finds it.
+13. **Database away** (R10, R11): a record store that hangs or fails changes neither the answer nor the time.
+14. **Same statements** (R11): a password try on an unknown address runs the same statements as before this change.
+15. **Who** (R12, R13): a read-only administrator gets 403. An operations administrator who searches for a console
+    administrator's address gets the no-account answer without tries; the platform owner gets the real one.
+16. **Part of an address** (R1): a search that is not one whole address carries no answer.
+
+## Data
+
+Table `refused_sign_ins`, new and empty: `address_key` (32 bytes), `day`, `reason`, `tries`, `first_at`, `last_at`; key
+(`address_key`, `day`, `reason`). It has no organization, no account id, no network address and no user agent.
+
+| Reason | When |
+|---|---|
+| `password_no_local_password` | A password was typed; no account with a password here had this address |
+| `social_sign_up_closed` | No account, and this sign-in may not create one |
+| `social_use_organization` | The address signs in through its organization |
+| `social_other_sign_in` | The account signs in another way |
+| `social_address_unproven` | The provider does not vouch for the address |
+| `reset_no_account`, `reset_other_sign_in`, `reset_domain_lapsed` | "Forgot password" sent no link |
+| `not_kept` | Day marker, without an address: tries that found no room |
+
+- Size: about 30 MB at the most (150,000 rows with both indexes; measured value in the pull request).
+- Migration: one new table. Going back drops it; nothing else depends on it.
+- An erased account: rows do not point to it, and are gone after 30 days.
+
+## Interface
+
+- API: `GET /admin/platform-users` (when `q` is one whole address) and `GET /admin/platform-users/{user_id}` get an
+  optional `sign_in` object: `cause`, `account_id`, `auth_provider`, `locked_until`, `last_failure_at`,
+  `email_delivery`, `may_be_hidden`, `refused[]`, `records_complete`, `records_available`, `kept_days`. No new route,
+  permission or setting.
+- Page: the answer is a short box between the search field and the table, and on the account's page. No new page, no
+  new field. Wording:
+
+| Cause | Text | What to do |
+|---|---|---|
+| No account | No account with this address. | Check the spelling with the person, or invite them to their organization. |
+| Provider | This account signs in with Google. It has no password here. | Ask the person to use the Google button. |
+| Organization | This account signs in through its organization. | Ask the person to use their organization's sign-in. |
+| No password yet | No password has been set for this account. | Send a new setup or reset link. |
+| Locked | Locked until 14:20 after several wrong tries. The right password is refused too. | Wait, unlock, or send a reset link. |
+| Blocked | An administrator blocked this account. | Open the account to see why. |
+| Not verified | The address is not verified. | Send the verification email again. |
+| Wrong password | The last try had a wrong password. | Send a reset link. |
+| Wrong code | The password was right, the code was wrong. | Check the clock on the phone, or use a recovery code. |
+| Nothing | Nothing stops this account, and no refused try is on record. | Compare the address the person types with this one. |
+
+## Out of scope
+
+- Refusals of an organization's own sign-in (OIDC, SAML), for example "not a member". Same record, next step.
+- Requests stopped by the rate limit or the security check before the password is looked at.
+- Telling the person at sign-in more than today.
+
+## Open questions
+
+| Question | Answer |
+|---|---|
+| Keep 30 days? | Proposed: yes. It covers "since last week's upgrade" and is the least that does |
+| Forget the record when an account is erased? | Proposed: no, it runs out by itself within 30 days and names nobody |
+
+## Tests
+
+Filled in with the code.
