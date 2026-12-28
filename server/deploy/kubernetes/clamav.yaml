@@ -15,6 +15,11 @@
 # files stay "pending". clamd needs about 1.5 GB of memory and outbound
 # HTTPS to the signature mirror (freshclam). The NetworkPolicy lets only the
 # API pods reach port 3310; adjust its labels if your release name differs.
+#
+# The pod runs as the image's own user (clamav, 100:101) without privileges
+# and with a read-only root file system. It writes to three places: the
+# signatures, /tmp (scan files and the clamd socket) and its log directory,
+# without which freshclam and clamd refuse to start.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -32,9 +37,18 @@ spec:
         app.kubernetes.io/name: openctem-clamav
     spec:
       automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 100
+        runAsGroup: 101
+        fsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: clamav
           image: clamav/clamav:1.4
+          # The image's default start (/init) needs root.
+          command: ["/init-unprivileged"]
           ports:
             - name: clamd
               containerPort: 3310
@@ -46,6 +60,9 @@ spec:
               memory: 3Gi
           securityContext:
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
           readinessProbe:
             tcpSocket:
               port: clamd
@@ -59,8 +76,16 @@ spec:
           volumeMounts:
             - name: signatures
               mountPath: /var/lib/clamav
+            - name: tmp
+              mountPath: /tmp
+            - name: logs
+              mountPath: /var/log/clamav
       volumes:
         - name: signatures
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+        - name: logs
           emptyDir: {}
 ---
 apiVersion: v1

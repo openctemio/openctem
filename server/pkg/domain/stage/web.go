@@ -24,6 +24,27 @@ func SiteTool(tool string) bool {
 	return slices.ContainsFunc(ForTool(tool), func(s Stage) bool { return OpensSites(s.Key) })
 }
 
+// KeepsToSite reports whether a tool asks only the scheme, host and port of the
+// site it was given: it follows no redirect and no link. Every other tool that
+// opens sites may ask another site of the same host.
+func KeepsToSite(tool string) bool {
+	return strings.EqualFold(strings.TrimSpace(tool), toolWebguess)
+}
+
+// redirectSettings is the setting of a tool that opens sites without a web
+// scope and can be told to follow no redirect (sensor v0.11.0 and later).
+var redirectSettings = map[string]string{HTTPProbeTool: "follow_redirects"}
+
+// HTTPProbeTool is the platform's own tool of the stages that load only the
+// first page of a site or a listed URL.
+const HTTPProbeTool = "httpx"
+
+// RedirectSetting is the config key that says whether a tool follows
+// redirects, "" when it has none.
+func RedirectSetting(tool string) string {
+	return redirectSettings[strings.ToLower(strings.TrimSpace(tool))]
+}
+
 // WebTool reports whether a tool implements a web stage. It is decided by
 // the tool alone, so a web tool in a step outside the stage catalog (a
 // quick scan, a step without a stage) is still one.

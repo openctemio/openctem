@@ -42,8 +42,12 @@ func registerMCPRoutes(router Router, h *handler.MCPHandler, rateLimit, apiKeyAu
 	router.GET("/.well-known/oauth-protected-resource", d.Metadata.Serve, pub...)
 }
 
+// mcpMaxBodyBytes is the largest call the MCP endpoint reads, whatever the
+// server's own limit (SERVER_MAX_BODY_SIZE) is.
+const mcpMaxBodyBytes = 1 << 20
+
 // mcpMiddlewares is the MCP chain:
-// [Origin guard, 401 challenge, rateLimit, apiKeyAuth, IP allowlist].
+// [body limit, Origin guard, 401 challenge, rateLimit, apiKeyAuth, IP allowlist].
 //
 // The Origin guard runs first: a browser page on a foreign origin is refused
 // before anything else (DNS rebinding, MCP Streamable HTTP §Security). The
@@ -60,7 +64,8 @@ func registerMCPRoutes(router Router, h *handler.MCPHandler, rateLimit, apiKeyAu
 // pkg/httpsec (trusted-proxy aware), never a raw header. nil (tests without a
 // tenant repository) leaves it out, as on every other chain.
 func mcpMiddlewares(rateLimit, apiKeyAuth Middleware, d *MCPDiscovery) []Middleware {
-	mws := make([]Middleware, 0, 5)
+	mws := make([]Middleware, 0, 6)
+	mws = append(mws, middleware.BodyLimit(mcpMaxBodyBytes))
 	if d != nil {
 		origins := append([]string{d.Endpoints.Origin()}, d.AllowedOrigins...)
 		mws = append(mws, middleware.MCPOriginGuard(origins), middleware.MCPChallenge(d.Endpoints))

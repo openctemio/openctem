@@ -467,7 +467,9 @@ export function isAssetGroupKey(key: string, groupId: string): boolean {
 export async function invalidateAssetGroupCache(groupId: string) {
   const { mutate } = await import('@/lib/swr-mutate')
   await mutate(
-    (key) => typeof key === 'string' && key.includes(`/asset-groups/${groupId}`),
+    (key) =>
+      typeof key === 'string' &&
+      (key.includes(`/asset-groups/${groupId}`) || key.includes('/asset-groups/never-scanned')),
     undefined,
     { revalidate: true }
   )

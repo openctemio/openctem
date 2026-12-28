@@ -71,7 +71,10 @@ var ErrDisabled = shared.NewDomainError("INTEGRATION_DISABLED",
 // IntegrationStore is the slice of the integration repository the service uses.
 type IntegrationStore interface {
 	GetByTenantAndID(ctx context.Context, tenantID, id shared.ID) (*integration.Integration, error)
-	Update(ctx context.Context, i *integration.Integration) error
+	// RecordSync stores what a sync changed: when it ran, its outcome, the
+	// counts and the state under stateKey. Never the settings: the sync read
+	// them when it started.
+	RecordSync(ctx context.Context, i *integration.Integration, stateKey string) error
 }
 
 // SensorReader reads a tenant's sensor.
@@ -99,6 +102,7 @@ type Service struct {
 	reports      ReportReader
 	claimer      SyncClaimer
 	scope        ScopeAdder
+	hold         ScopeHold
 	mitigated    MitigatedReevaluator
 	sourceScope  SourceScopeStore
 	grants       GrantReader
@@ -143,9 +147,13 @@ type SyncPayload struct {
 // SyncState is the connector's state on the integration (metadata
 // "tenable_sync"). Written only by this service; read by the UI.
 type SyncState struct {
-	OpenCommandID      string     `json:"open_command_id,omitempty"`
-	OpenMode           string     `json:"open_mode,omitempty"`
-	OpenRequestedAt    *time.Time `json:"open_requested_at,omitempty"`
+	OpenCommandID   string     `json:"open_command_id,omitempty"`
+	OpenMode        string     `json:"open_mode,omitempty"`
+	OpenRequestedAt *time.Time `json:"open_requested_at,omitempty"`
+	// OpenHeld: the open sync runs with settings that were held when it
+	// started, so it adds nothing to the scope, also when they are replaced
+	// or confirmed before it ends.
+	OpenHeld           bool       `json:"open_held,omitempty"`
 	LastSuccessfulSync *time.Time `json:"last_successful_sync,omitempty"`
 	LastFullSync       *time.Time `json:"last_full_sync,omitempty"`
 	LastCommandID      string     `json:"last_command_id,omitempty"`
@@ -167,6 +175,10 @@ type SyncState struct {
 	// ScopeNoticeAt: when the administrators were told that this connector's
 	// assets are added to scope; the first sync after that adds them.
 	ScopeNoticeAt *time.Time `json:"scope_notice_at,omitempty"`
+	// ScopeHeldAt: a sync added nothing because the connector is held (set
+	// once per hold, with one notice). The first full sync after the hold
+	// adds what those syncs left out and clears it.
+	ScopeHeldAt *time.Time `json:"scope_held_at,omitempty"`
 
 	// Features are the optional job parts the connector said it supports.
 	Features []string `json:"features,omitempty"`
@@ -211,6 +223,9 @@ type ReimportState struct {
 // ScopeAdder adds a connector's synced assets to scope (*easm.ConnectorScope).
 type ScopeAdder interface {
 	NotifyConnectorScope(ctx context.Context, tenantID shared.ID, connector string)
+	// NotifyConnectorHeld says that the connector adds nothing until
+	// somebody with access to all assets confirms it.
+	NotifyConnectorHeld(ctx context.Context, tenantID shared.ID, connector string)
 	AddConnectorAssets(ctx context.Context, tenantID shared.ID, connector string, commandID shared.ID) (int, error)
 }
 
@@ -228,16 +243,48 @@ func (s *Service) SetMitigatedReevaluator(r MitigatedReevaluator) { s.mitigated 
 // assets_in_scope setting is on (the default). Nil: nothing is added.
 func (s *Service) SetScopeAdder(a ScopeAdder) { s.scope = a }
 
+// ScopeHold reads whether a connector may add to the scope now
+// (*postgres.IntegrationRepository). It is read at the moment of adding, not
+// from the integration a sync loaded earlier.
+type ScopeHold interface {
+	ScopeHeld(ctx context.Context, tenantID, id shared.ID) (bool, error)
+}
+
+// SetScopeHold wires it. Without it a connector adds nothing.
+func (s *Service) SetScopeHold(h ScopeHold) { s.hold = h }
+
+// scopeHeld: an unread answer counts as held.
+func (s *Service) scopeHeld(ctx context.Context, intg *integration.Integration) bool {
+	if s.hold == nil {
+		return true
+	}
+	held, err := s.hold.ScopeHeld(ctx, intg.TenantID(), intg.ID())
+	if err != nil {
+		s.logger.Warn("tenable.sc sync: scope hold not read", "tenant_id", intg.TenantID().String(),
+			"integration_id", intg.ID().String(), "error", logger.SanitizeError(err))
+		return true
+	}
+	return held
+}
+
 // applyScope runs after a successful sync, best effort: the first time it
 // only tells the administrators (one notice per connector, so an existing
 // connector never widens scope without one), afterwards it adds the entries.
 // A failure is logged and never fails the sync.
-func (s *Service) applyScope(ctx context.Context, intg *integration.Integration, state *SyncState, cmd *command.Command) {
+func (s *Service) applyScope(ctx context.Context, intg *integration.Integration, state *SyncState, cmd *command.Command, mode string, startedHeld bool) {
 	if s.scope == nil || cmd == nil {
 		return
 	}
 	cfg, err := ParseConnectorConfig(intg)
 	if err != nil || !cfg.AssetsInScope {
+		return
+	}
+	if startedHeld || s.scopeHeld(ctx, intg) {
+		if state.ScopeHeldAt == nil {
+			s.scope.NotifyConnectorHeld(ctx, intg.TenantID(), intg.Name())
+			at := s.now().UTC()
+			state.ScopeHeldAt = &at
+		}
 		return
 	}
 	if state.ScopeNoticeAt == nil {
@@ -251,6 +298,9 @@ func (s *Service) applyScope(ctx context.Context, intg *integration.Integration,
 		s.logger.Warn("tenable.sc sync: assets not added to scope", "tenant_id", intg.TenantID().String(),
 			"integration_id", intg.ID().String(), "error", logger.SanitizeError(err))
 		return
+	}
+	if mode == ModeFull {
+		state.ScopeHeldAt = nil
 	}
 	if n > 0 {
 		s.logger.Info("tenable.sc sync: assets added to scope", "tenant_id", intg.TenantID().String(),
@@ -318,6 +368,9 @@ func (s *Service) requestSync(ctx context.Context, intg *integration.Integration
 
 	now := s.now().UTC()
 	mode, window := syncWindow(state, cfg, now)
+	if state.ScopeHeldAt != nil && cfg.AssetsInScope && !s.scopeHeld(ctx, intg) {
+		mode, window = ModeFull, 0
+	}
 	payload, err := json.Marshal(SyncPayload{
 		Scanner:       ToolName,
 		Instance:      instanceOf(cfg),
@@ -347,9 +400,10 @@ func (s *Service) requestSync(ctx context.Context, intg *integration.Integration
 
 	state.OpenCommandID = cmd.ID.String()
 	state.OpenMode = mode
+	state.OpenHeld = intg.ScopeHeldAt() != nil
 	state.OpenRequestedAt = &now
 	writeState(intg, state)
-	if err := s.integrations.Update(ctx, intg); err != nil {
+	if err := s.integrations.RecordSync(ctx, intg, metadataKey); err != nil {
 		// The command exists; the next request or reconcile finds no open id
 		// and may queue another. Report the failure rather than hide it.
 		return RequestResult{}, fmt.Errorf("record connector_sync on the integration: %w", err)
@@ -422,7 +476,7 @@ func (s *Service) ScheduledSync(ctx context.Context, intg *integration.Integrati
 		// A refusal the owner can fix: show it, retry at the next interval.
 		intg.RecordSyncFailure(capText(de.Message, maxSyncErrorLen))
 		intg.SetNextSyncAt(&next)
-		if uerr := s.integrations.Update(ctx, intg); uerr != nil {
+		if uerr := s.integrations.RecordSync(ctx, intg, metadataKey); uerr != nil {
 			return false, uerr
 		}
 		return false, nil
@@ -511,7 +565,7 @@ func (s *Service) reconcile(ctx context.Context, intg *integration.Integration) 
 	if err != nil {
 		state.OpenCommandID, state.OpenMode, state.OpenRequestedAt = "", "", nil
 		writeState(intg, state)
-		return true, s.integrations.Update(ctx, intg)
+		return true, s.integrations.RecordSync(ctx, intg, metadataKey)
 	}
 	cmd, err := s.commands.GetByTenantAndID(ctx, intg.TenantID(), cmdID)
 	if err != nil {
@@ -581,7 +635,8 @@ func (s *Service) finish(ctx context.Context, intg *integration.Integration, sta
 	if cmd != nil {
 		state.LastCommandID = cmd.ID.String()
 	}
-	state.OpenCommandID, state.OpenMode = "", ""
+	startedHeld := state.OpenHeld
+	state.OpenCommandID, state.OpenMode, state.OpenHeld = "", "", false
 	requestedAt := state.OpenRequestedAt
 	state.OpenRequestedAt = nil
 
@@ -616,7 +671,7 @@ func (s *Service) finish(ctx context.Context, intg *integration.Integration, sta
 		}
 		state.Features = res.Features
 		s.applySourceScope(ctx, intg, &state, cmd, res.Scope, now)
-		s.applyScope(ctx, intg, &state, cmd)
+		s.applyScope(ctx, intg, &state, cmd, mode, startedHeld)
 		if s.mitigated != nil && cmd != nil {
 			if n := s.mitigated.ReevaluateMitigated(ctx, intg.TenantID(), cmd.ID, ToolName); n > 0 {
 				s.logger.Info("tenable.sc sync: mitigated findings closed after their host checks arrived",
@@ -644,7 +699,7 @@ func (s *Service) finish(ctx context.Context, intg *integration.Integration, sta
 			intg.SetNextSyncAt(&retry)
 		}
 	}
-	if err := s.integrations.Update(ctx, intg); err != nil {
+	if err := s.integrations.RecordSync(ctx, intg, metadataKey); err != nil {
 		return fmt.Errorf("record connector_sync outcome: %w", err)
 	}
 	if failure != "" {

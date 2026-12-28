@@ -61,6 +61,7 @@
   "scoping.compliance.card.compliant": "compliant",
   "scoping.compliance.card.implemented": "Implemented",
   "scoping.compliance.card.missing": "Missing",
+  "scoping.compliance.card.noneAssessed": "{count, plural, one {# control, none assessed yet} other {# controls, none assessed yet}}",
   "scoping.compliance.card.notApplicable": "N/A",
   "scoping.compliance.card.notAssessed": "Not assessed yet",
   "scoping.compliance.card.open": "Open {name} controls",

@@ -280,6 +280,30 @@ entries (`easm.ConnectorScope`, called from `tenablesc.Service.finish`):
   ones included) only tells the administrators that its assets will be added
   from the next sync and where to turn it off (`SyncState.scope_notice_at`);
   later syncs add them. A failed sync adds nothing.
+- **Who decided what it syncs.** A member who sees only part of the assets may
+  create a connector or change its address, credentials or filters, but then the
+  connector is held (`integrations.scope_held_at`): syncs go on, and nothing
+  they bring is added to scope until somebody with access to all assets confirms
+  the connector once (`POST /api/v1/integrations/{id}/scope/approve`,
+  `integrations:manage`, step-up). The confirmation names the `scope_held_at`
+  the person saw, so a connector changed in between is not confirmed (409
+  `CONNECTOR_CHANGED`). A person with access to all assets who creates or
+  changes the connector decides it with that. A new name, how often a full sync
+  runs, and turning `assets_in_scope` off hold nothing; every other setting
+  does. The first syncs after the hold are full, so what was synced meanwhile
+  is added too. The hold is read again at the moment of adding; if it cannot be
+  read, nothing is added. Holding and confirming are audited
+  (`integration.updated`, `change` = `connector_scope_held` or
+  `connector_scope_confirmed`), the administrators get one notice, and the
+  connector's card and the answer to a sync say why nothing is added and name
+  who can confirm (`scope_confirmers`, for callers with `integrations:manage`).
+  Assets and findings are imported as always; only the scope step waits.
+  A sync writes only its own part of the row (when it ran, outcome, counts,
+  `tenable_sync`), never the settings or the hold, and one that started with
+  held settings adds nothing, also when they are replaced or confirmed before it
+  ends. A person's change is stored only over the settings it was decided on
+  (otherwise 409 `CONNECTOR_CHANGED`). Connectors from before this rule
+  are not held, and entries already added stay.
 - The assets are the live, tenant-scoped assets the sync command's completed
   reports touched (`IngestReportRepository.TouchedAssetsByCommand`). Only a
   domain, subdomain or public address gets an entry, for exactly its name

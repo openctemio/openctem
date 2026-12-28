@@ -10,6 +10,8 @@ import (
 var (
 	ErrAssetNotFound      = fmt.Errorf("asset %w", shared.ErrNotFound)
 	ErrAssetAlreadyExists = fmt.Errorf("asset %w", shared.ErrAlreadyExists)
+	// ErrRestoreNameInUse: the name of a deleted asset belongs to a new asset.
+	ErrRestoreNameInUse = fmt.Errorf("%w: another asset has the name of the deleted asset", shared.ErrConflict)
 )
 
 // NotFoundError creates an asset not found error with the ID.

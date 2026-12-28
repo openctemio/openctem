@@ -53,3 +53,21 @@ func TestKeyRing_EncryptsWithCurrentDecryptsBoth(t *testing.T) {
 		t.Fatalf("a value under neither key must fail with ErrDecryptionFailed, got %v", err)
 	}
 }
+
+func TestSecretFingerprints_CurrentKeyFirstThenPrevious(t *testing.T) {
+	a, err := NewCipher([]byte("0123456789abcdef0123456789abcdef"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := NewCipher([]byte("fedcba9876543210fedcba9876543210"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, after := a.SecretFingerprints("use", "value"), NewKeyRing(b, a).SecretFingerprints("use", "value")
+	if len(before) != 1 || len(after) != 2 || after[1] != before[0] || after[0] == before[0] {
+		t.Errorf("before the key change %v, after it %v", before, after)
+	}
+	if other := a.SecretFingerprints("other use", "value"); other[0] == before[0] {
+		t.Error("two uses give the same fingerprint")
+	}
+}

@@ -54,7 +54,7 @@ func makeEnrichFindings(t *testing.T, n int) []*vulnerability.Finding {
 	return out
 }
 
-// With a classifier (and SLA applier) wired, enrichAndClassify must run both —
+// With a classifier (and SLA applier) wired, classifyAndDecide must run both —
 // this is what lets the subsequent batch INSERT carry the enriched fields
 // instead of a per-finding UPDATE pass.
 func TestEnrichAndClassify_RunsClassifierAndSLA(t *testing.T) {
@@ -66,7 +66,7 @@ func TestEnrichAndClassify_RunsClassifierAndSLA(t *testing.T) {
 	p.SetSLAApplier(sla)
 
 	findings := makeEnrichFindings(t, 3)
-	p.enrichAndClassify(context.Background(), shared.NewID(), findings)
+	p.classifyAndDecide(context.Background(), shared.NewID(), findings, nil)
 
 	if !classifier.called {
 		t.Fatal("expected priority classifier to be invoked")
@@ -79,11 +79,11 @@ func TestEnrichAndClassify_RunsClassifierAndSLA(t *testing.T) {
 	}
 }
 
-// With no classifier wired, enrichAndClassify is a no-op and must not touch the
+// With no classifier wired, classifyAndDecide is a no-op and must not touch the
 // (nil) asset repo — guards the pre-insert call added to the hot path.
 func TestEnrichAndClassify_NoClassifier_NoOp(t *testing.T) {
 	repo := &stubFindingRepository{}
 	p := NewFindingProcessor(repo, nil, nil, logger.NewNop()) // nil asset repo on purpose
 	// Must not panic despite the nil asset repo.
-	p.enrichAndClassify(context.Background(), shared.NewID(), makeEnrichFindings(t, 2))
+	p.classifyAndDecide(context.Background(), shared.NewID(), makeEnrichFindings(t, 2), nil)
 }

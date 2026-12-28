@@ -46,7 +46,6 @@ function renderQueue(selectedId?: string, reasons = REASONS) {
   return render(
     <DecisionQueue
       listLabel="Reasons"
-      summary="2 reasons need work"
       reasons={reasons}
       selectedId={selectedId}
       backHref="/q"
@@ -89,7 +88,7 @@ describe('DecisionQueue, wide screen', () => {
     const queue = screen.getByTestId('decision-queue')
     expect(queue).toHaveAttribute('data-layout', 'split')
     const nav = screen.getByRole('navigation', { name: 'Reasons' })
-    expect(within(nav).getByText('2 reasons need work')).toBeInTheDocument()
+    expect(within(nav).getAllByRole('link').length).toBeGreaterThan(1)
     expect(screen.getByTestId('decision-reason-decide')).toHaveAttribute('aria-current', 'page')
     expect(screen.getByTestId('decision-reason-decide')).toHaveAttribute('href', '/q/decide')
     expect(screen.getByTestId('body')).toHaveTextContent('decide')

@@ -152,6 +152,21 @@ if (!process.env.NEXT_PUBLIC_APP_URL) {
 }
 
 // ============================================
+// BROWSER APIS jsdom LACKS
+// ============================================
+
+// Floating surfaces (tooltips, menus) measure themselves with ResizeObserver.
+// Focus now returns to the button that opened a dialog, which can open that
+// button's tooltip; without this stub the page then fails to render.
+if (!('ResizeObserver' in globalThis)) {
+  ;(globalThis as { ResizeObserver?: unknown }).ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+}
+
+// ============================================
 // CONSOLE CONFIGURATION
 // ============================================
 

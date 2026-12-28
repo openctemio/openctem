@@ -67,6 +67,7 @@ type Service struct {
 	modules    ModuleGuard
 	repo       bp.Repository
 	fullData   FullData
+	access     AssetAccess // own_scope.go
 	guardrails scopedom.Guardrails
 	notifier   AdminNotifier
 	joiner     Joiner
@@ -202,6 +203,10 @@ type PlannedEntry struct {
 	// Source is the source of the existing entry an already covered item
 	// matches.
 	Source string `json:"source,omitempty"`
+	// NeedsFullAccess: the entry overlaps the organization's own scope and
+	// the caller's data scope is limited, so it waits for approval by
+	// somebody with access to all assets.
+	NeedsFullAccess bool `json:"needs_full_access,omitempty"`
 }
 
 // Overlap names the organization's own entry that also covers a program
@@ -290,6 +295,10 @@ func (s *Service) previewItems(ctx context.Context, tenantID shared.ID, programU
 	if err != nil {
 		return nil, err
 	}
+	own, err := s.ownScope(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
 	byKey := make(map[string]*scopedom.Target, len(existing))
 	for _, t := range existing {
 		byKey[entryKey(t.TargetType(), t.Pattern(), t.Constraint())] = t
@@ -313,6 +322,7 @@ func (s *Service) previewItems(ctx context.Context, tenantID shared.ID, programU
 				pe.Status, pe.Source = PlanAlreadyCovered, string(t.AuthorizationSource())
 			}
 		}
+		pe.NeedsFullAccess = pe.Status == PlanCreate && overlapsOwn(own, e.TargetType, e.Pattern)
 		out.Entries = append(out.Entries, pe)
 	}
 	for _, x := range plan.Exclusions {
@@ -372,7 +382,8 @@ func checkTerms(accepted, computed string) error {
 	return bp.ErrTermsChanged
 }
 
-// newEntries builds the program entries the preview marks "create".
+// newEntries builds the program entries the preview marks "create". Active:
+// they take effect, except those that wait for approval.
 func (s *Service) newEntries(p *bp.Program, pv *Preview, actor shared.ID, active bool) ([]*scopedom.Target, error) {
 	out := make([]*scopedom.Target, 0, len(pv.Entries))
 	reason := clip("Program "+p.Name, scopedom.MaxReasonLength)
@@ -383,8 +394,12 @@ func (s *Service) newEntries(p *bp.Program, pv *Preview, actor shared.ID, active
 		if e.Status != PlanCreate {
 			continue
 		}
+		approvals := 0
+		if active && e.NeedsFullAccess {
+			approvals = 1
+		}
 		t, err := scopedom.NewEntry(p.TenantID, e.TargetType, e.Pattern, "Program: "+clip(p.Name, 200), actor.String(),
-			scopedom.EntryOptions{Reason: reason, MaxTier: pv.rules.MaxTier(), Now: s.now()})
+			scopedom.EntryOptions{Reason: reason, MaxTier: pv.rules.MaxTier(), ApprovalsRequired: approvals, Now: s.now()})
 		if err != nil {
 			return nil, fmt.Errorf("entry %s: %w", e.Pattern, err)
 		}
@@ -412,8 +427,8 @@ func (s *Service) exclusions(p *bp.Program, pv *Preview) []bp.Exclusion {
 }
 
 // Import creates a program from an attested preview: the program, its
-// group (the importer joins it), its entries (active at once) and its
-// program exclusions. The route requires attack_surface:programs:write and
+// group (the importer joins it), its entries (active at once, except those
+// that wait for approval: own_scope.go) and its program exclusions. The route requires attack_surface:programs:write and
 // step-up.
 func (s *Service) Import(ctx context.Context, tenantID, actor shared.ID, in Input) (*bp.Program, *Preview, error) {
 	if actor.IsZero() {
@@ -443,14 +458,16 @@ func (s *Service) Import(ctx context.Context, tenantID, actor shared.ID, in Inpu
 	member := actor
 	group := bp.NewGroup{ID: shared.NewID(), Name: clip("Program: "+p.Name, 100),
 		Slug: "program-" + strings.ReplaceAll(p.ID.String(), "-", "")[:16], Member: &member}
-	if err := s.commit(ctx, tenantID, actor, entries, nil, func() error {
+	active := inEffect(entries)
+	if err := s.commit(ctx, tenantID, actor, active, nil, func() error {
 		return s.repo.Import(ctx, bp.ImportWrite{Program: p, Group: group, Entries: entries, Exclusions: s.exclusions(p, pv)})
 	}); err != nil {
 		return nil, nil, err
 	}
 	s.recordAttestation(ctx, p, actor)
-	s.widened(ctx, p, fmt.Sprintf("Program %s imported with %d scope entries (attested by the importer)", p.Name, len(entries)),
-		notificationdom.Msg("program.imported", "program", p.Name, "count", len(entries)), len(entries) > 0)
+	s.widened(ctx, p, fmt.Sprintf("Program %s imported with %d scope entries (attested by the importer)", p.Name, len(active)),
+		notificationdom.Msg("program.imported", "program", p.Name, "count", len(active)), len(active) > 0)
+	s.notifyWaiting(ctx, p, len(entries)-len(active))
 	return p, pv, nil
 }
 
@@ -647,7 +664,8 @@ func (s *Service) applyScope(ctx context.Context, p *bp.Program, pv *Preview, ac
 	if err != nil {
 		return err
 	}
-	if err := s.commit(ctx, tenantID, actor, create, drop, func() error {
+	active := inEffect(create)
+	if err := s.commit(ctx, tenantID, actor, active, drop, func() error {
 		return s.repo.ReplaceScope(ctx, bp.ScopeWrite{Program: p, CreateEntries: create, DeleteEntryIDs: drop,
 			Exclusions: s.exclusions(p, pv)})
 	}); err != nil {
@@ -656,7 +674,10 @@ func (s *Service) applyScope(ctx context.Context, p *bp.Program, pv *Preview, ac
 	s.recordAttestation(ctx, p, actor)
 	s.widened(ctx, p, fmt.Sprintf("Program %s scope accepted: %d entries added, %d removed (attested)", p.Name, len(create), len(drop)),
 		notificationdom.Msg("program.scope_accepted", "program", p.Name, "added", len(create), "removed", len(drop)),
-		len(create) > 0 && p.Status == bp.StatusActive)
+		len(active) > 0)
+	if p.Status == bp.StatusActive {
+		s.notifyWaiting(ctx, p, len(create)-len(active))
+	}
 	return nil
 }
 
@@ -695,7 +716,10 @@ func (s *Service) End(ctx context.Context, tenantID, actor, id shared.ID) (*bp.P
 }
 
 // Resume puts a paused program's entries back into effect on a new
-// attestation of its current terms. The route requires step-up.
+// attestation of its current terms. Those that overlap the organization's
+// own scope wait for approval when the caller's data scope is limited
+// (own_scope.go), whoever put them into effect before the pause. The route
+// requires step-up.
 func (s *Service) Resume(ctx context.Context, tenantID, actor, id shared.ID, acceptTerms string) (*bp.Program, error) {
 	p, err := s.loadForCaller(ctx, tenantID, actor, id)
 	if err != nil {
@@ -719,19 +743,29 @@ func (s *Service) Resume(ctx context.Context, tenantID, actor, id shared.ID, acc
 	if err != nil {
 		return nil, err
 	}
+	own, err := s.ownScope(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	var waiting []shared.ID
 	for _, e := range entries {
-		if e.Status() == scopedom.StatusInactive {
+		switch {
+		case e.Status() != scopedom.StatusInactive:
+		case overlapsOwn(own, e.TargetType(), e.Pattern()):
+			waiting = append(waiting, e.ID())
+		default:
 			e.Activate() // as SetStatus puts it, for the ledger
 		}
 	}
-	if err := s.commit(ctx, tenantID, actor, entries, nil, func() error {
-		return s.repo.SetStatus(ctx, p, scopedom.StatusActive)
+	if err := s.commit(ctx, tenantID, actor, inEffect(entries), nil, func() error {
+		return s.repo.SetStatus(ctx, p, scopedom.StatusActive, waiting)
 	}); err != nil {
 		return nil, err
 	}
 	s.recordAttestation(ctx, p, actor)
 	s.widened(ctx, p, fmt.Sprintf("Program %s resumed (attested)", p.Name),
 		notificationdom.Msg("program.resumed", "program", p.Name), true)
+	s.notifyWaiting(ctx, p, len(waiting))
 	return p, nil
 }
 
@@ -742,7 +776,7 @@ func (s *Service) stopEntries(ctx context.Context, p *bp.Program, actor shared.I
 		return err
 	}
 	return s.commit(ctx, p.TenantID, actor, nil, entryIDs(entries), func() error {
-		return s.repo.SetStatus(ctx, p, scopedom.StatusInactive)
+		return s.repo.SetStatus(ctx, p, scopedom.StatusInactive, nil)
 	})
 }
 

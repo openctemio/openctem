@@ -38,6 +38,7 @@ const (
 	ciCloseNoReports     = "no_reports"
 	ciCloseCoverageGap   = "coverage_gap"
 	ciCloseLookupFailure = "lookup_failed"
+	ciCloseNoOneDefault  = "no_one_default_branch"
 )
 
 // runCloseInput is what the judge knew about the run.
@@ -83,6 +84,12 @@ func (s *Service) ciCloseDecision(ctx context.Context, run *cirun.Run, in runClo
 	if !br.IsDefault() && !br.IsProtected() {
 		return nil, ciCloseBranch
 	}
+	// A protected branch goes on: the run still says what is fixed on that
+	// branch. The finding itself closes only with one default branch
+	// (FindingRepository.ResolveFixedOnEveryCountingBranch).
+	if br.IsDefault() && s.closingOff(ctx, run.RepositoryAssetID) != "" {
+		return nil, ciCloseNoOneDefault
+	}
 	return br, ciCloseEligible
 }
 
@@ -100,6 +107,11 @@ func (s *Service) closeCoveredFindings(ctx context.Context, run *cirun.Run, in r
 		return
 	}
 	br, why := s.ciCloseDecision(ctx, stored, in)
+	if why == ciCloseNoOneDefault {
+		s.log.Info("ci run close: the repository has no default branch or several, nothing closes", "run_id", run.ID.String(),
+			"repository_id", stored.RepositoryAssetID.String())
+		return
+	}
 	if why != ciCloseEligible {
 		s.log.Debug("ci run close: not eligible", "run_id", run.ID.String(), "reason", why)
 		return

@@ -30,7 +30,10 @@ vi.mock('@/lib/permissions', async (orig) => ({
     data: { navGroups: [{ title: 'Overview', items: sidebarItems }] },
   }),
 }))
-vi.mock('@/hooks/use-settings-nav', () => ({ useSettingsNav: () => [] }))
+vi.mock('@/hooks/use-settings-nav', () => ({
+  useSettingsNav: () => [],
+  useSettingsHome: () => '/settings/general',
+}))
 vi.mock('@/features/integrations/api/use-tenant-modules', () => ({
   useModuleEnabled: () => true,
 }))
@@ -126,6 +129,18 @@ describe('CommandMenu', () => {
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(push).toHaveBeenCalledWith('/findings/f1')
   })
+
+  it.each(['settings', 'organization settings'])(
+    '"%s" finds the Settings entry, apart from Account settings',
+    (query) => {
+      render(<CommandMenu />)
+      fireEvent.change(screen.getByRole('combobox'), { target: { value: query } })
+      const entry = screen.getByRole('option', { name: 'Settings' })
+      expect(screen.queryByRole('option', { name: 'Organization settings' })).toBeNull()
+      fireEvent.click(entry)
+      expect(push).toHaveBeenCalledWith('/settings/general')
+    }
+  )
 
   it('says no results only when nothing matches and nothing was found', () => {
     perms = new Set(['findings:read'])

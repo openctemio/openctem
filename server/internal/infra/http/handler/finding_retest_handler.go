@@ -15,6 +15,7 @@ import (
 	retestapp "github.com/openctemio/openctem/server/internal/app/retest"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
+	"github.com/openctemio/openctem/server/pkg/domain/evidence"
 	"github.com/openctemio/openctem/server/pkg/domain/pentest"
 	retestdom "github.com/openctemio/openctem/server/pkg/domain/retest"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -150,7 +151,7 @@ type FindingRetestRequest struct {
 func toFindingRetestResponse(rt *retestdom.Retest) FindingRetestResponse {
 	out := FindingRetestResponse{
 		ID: rt.ID.String(), FindingID: rt.FindingID.String(), Trigger: string(rt.Trigger),
-		Status: string(rt.Status), Outcome: string(rt.Outcome), ReasonCode: string(rt.ReasonCode), Reason: rt.Reason,
+		Status: string(rt.Status), Outcome: string(rt.Outcome), ReasonCode: string(rt.ReasonCode), Reason: evidence.ShownText(rt.Reason),
 		PriorStatus: string(rt.PriorStatus), ResultStatus: string(rt.ResultStatus),
 		TemplateID: rt.TemplateID, Target: rt.Target,
 		CreatedAt: rt.CreatedAt, CompletedAt: rt.CompletedAt, DeadlineAt: rt.DeadlineAt,

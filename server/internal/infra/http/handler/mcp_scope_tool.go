@@ -49,10 +49,11 @@ const (
 	mcpScopeLimitBurst     = 10
 )
 
-// mcpProgramMembers lists the programs a person belongs to
-// (*postgres.BountyProgramRepository).
+// mcpProgramMembers lists the programs a person belongs to, and the private
+// ones they may not know about (*bountyprogram.Service).
 type mcpProgramMembers interface {
 	MemberProgramIDs(ctx context.Context, tenantID, userID shared.ID) ([]shared.ID, error)
+	UnknownProgramIDs(ctx context.Context, tenantID, actor shared.ID) ([]shared.ID, error)
 }
 
 // SetScopeCheck enables check_scope. Without both sources it is not listed.
@@ -172,7 +173,7 @@ func (h *MCPHandler) decideScope(ctx context.Context, tenantID shared.ID, target
 	if scopedom.DefaultGuardrails().For(tenantID).Denies(target) {
 		return refusedScope("The platform never allows this target to be tested.", scopeReasonDenied)
 	}
-	auth, err := scopeauth.Load(ctx, tenantID, h.scopeTargets, h.scopeRoots)
+	auth, err := h.scopeAuthority(ctx, tenantID)
 	if err != nil {
 		h.logger.Warn("mcp check_scope: authority lookup failed", "error", logger.SanitizeError(err))
 		return refusedScope("The scope could not be read; nothing is allowed until it can. Try again later.", scopeReasonLookupFailed)
@@ -205,12 +206,30 @@ func (h *MCPHandler) decideScope(ctx context.Context, tenantID shared.ID, target
 		}
 		return scopeDecision{Decision: scopeAllowed, Via: &scopeVia{Kind: "program", ID: program.String()}, Reasons: []string{}, Notice: scopeNotice}
 	}
+	if via.Program != nil {
+		via.ID = "" // a program's entry is not named to others
+	}
 	return scopeDecision{
 		Decision: scopeAllowed,
 		Via:      &scopeVia{Kind: via.Kind, ID: via.ID, Proof: via.Proof},
 		Reasons:  []string{},
 		Notice:   scopeNotice,
 	}
+}
+
+// scopeAuthority is the scope as the caller may know it: the entries of a
+// private program they do not belong to are left out, so its targets answer
+// like targets nothing covers.
+func (h *MCPHandler) scopeAuthority(ctx context.Context, tenantID shared.ID) (*scopeauth.Authority, error) {
+	if h.scopePrograms != nil {
+		user, _ := shared.IDFromString(middleware.GetUserID(ctx)) // a key without a person belongs to none
+		unknown, err := h.scopePrograms.UnknownProgramIDs(ctx, tenantID, user)
+		if err != nil {
+			return nil, err
+		}
+		ctx = scopeauth.WithoutPrograms(ctx, unknown)
+	}
+	return scopeauth.Load(ctx, tenantID, h.scopeTargets, h.scopeRoots)
 }
 
 func (h *MCPHandler) callerInProgram(ctx context.Context, tenantID, program shared.ID) (bool, error) {

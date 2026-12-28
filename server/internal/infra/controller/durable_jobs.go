@@ -21,7 +21,7 @@ const (
 	durableJobRunTimeout  = time.Minute
 	durableJobMaxAttempts = 8
 	durableJobBaseBackoff = 30 * time.Second
-	durableJobMaxBackoff  = time.Hour
+	durableJobMaxBackoff  = durablejob.MaxDelay
 )
 
 // DurableJobHandler runs one job. An error that reports Permanent() true is

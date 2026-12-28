@@ -131,7 +131,15 @@ export interface SSOException {
   expires_at: string
 }
 
+/** What turning on a two-factor rule ends (connections) or may end (API keys). */
+export interface TwoFactorImpactCounts {
+  connections: number
+  api_keys: number
+}
+
 export interface UpdateSecuritySettingsInput {
+  /** Also revoke the API keys of covered members who have no second factor. */
+  revoke_api_keys_without_factor?: boolean
   mfa_required?: boolean
   mfa_required_for_admins?: boolean
   ip_whitelist?: string[]
@@ -388,6 +396,8 @@ export interface TenantSettings {
    * section PATCH so a save never overwrites a change made since the read.
    */
   etags?: Partial<Record<SettingsSectionKey, string>>
+  /** After a security change that ended AI connections or API keys. */
+  access_ended?: TwoFactorImpactCounts & { failed: boolean }
 }
 
 // ============================================

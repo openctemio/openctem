@@ -99,6 +99,29 @@ func TestPlatformClientListAndBlock(t *testing.T) {
 	if ref.IsZero() {
 		t.Fatal("client not listed")
 	}
+	// A connection refused since a credential change is not counted as active.
+	active := func() (n int) {
+		list, _, err := h.svc.ListAllClients(ctx, mcpoauthdom.ClientFilter{}, 100, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, u := range list {
+			if u.Client.ID == ref {
+				n = u.ActiveConnections
+			}
+		}
+		return n
+	}
+	changed := h.member(h.tenant, "owner")
+	before := active()
+	h.connect(changed, h.tenant)
+	if n := active(); n != before+1 {
+		t.Fatalf("%d active connections after one more, want %d", n, before+1)
+	}
+	h.exec(`UPDATE users SET credentials_changed_at = clock_timestamp() WHERE id = $1`, changed.String())
+	if n := active(); n != before {
+		t.Errorf("%d active connections after a credential change, want %d", n, before)
+	}
 	if err := h.svc.SetClientBlocked(ctx, ref, true); err != nil {
 		t.Fatal(err)
 	}

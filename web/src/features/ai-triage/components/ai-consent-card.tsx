@@ -79,7 +79,7 @@ export function AIConsentCard({
         <CardDescription>
           {t(
             'settings.ai.triageDescription',
-            'Members can ask AI for a severity assessment, exploitability, false-positive likelihood and remediation steps on a finding. The result is a suggestion: nothing on a finding changes without a person.'
+            'The AI never closes a finding or lowers its risk by itself; auto-apply (off by default) may confirm one.'
           )}
         </CardDescription>
       </CardHeader>
@@ -127,7 +127,7 @@ export function AIConsentCard({
             <p>
               {t(
                 'settings.ai.dataPolicy',
-                'Pentest findings follow your AI data policy: a campaign above your TLP limit for AI (Settings > AI assistants (MCP), Policy), or with AI turned off by its lead, is never sent.'
+                'Pentest findings follow your AI data policy: a campaign above your TLP limit for AI (Settings > Outside AI apps (MCP), Policy), or with AI turned off by its lead, is never sent.'
               )}
             </p>
           </CollapsibleContent>

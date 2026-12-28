@@ -1,20 +1,31 @@
 'use client'
 
-import { useEffect, useId, useState, useSyncExternalStore, type FormEvent } from 'react'
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useState,
+  useSyncExternalStore,
+  type BaseSyntheticEvent,
+} from 'react'
 import { Loader2, ShieldCheck } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { EntrySubmit } from '@/components/entry'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import { PasswordInput } from '@/components/password-input'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useTranslation } from '@/context/i18n-provider'
 import { adminIdPInfo, adminSignIn } from '@console/features/admin-console/api/use-admin-session'
+import { SIGN_OUT_UNCONFIRMED } from '@/lib/sign-out-reason'
 import { AdminApiError } from '@console/lib/admin-api/client'
 import { adminErrorMessage } from '@console/features/admin-console/components/totp-step-form'
 import { SecondFactorStep } from '@console/features/admin-console/components/second-factor-step'
 import { IdPSignInButton } from '@console/features/admin-console/components/idp-sign-in-button'
 import { TurnstileWidget } from '@/features/auth/components/turnstile-widget'
 import { useAuthProviders } from '@/features/auth/api/use-auth-providers'
+import { useAttempt } from '@/features/auth/hooks/use-attempt'
+import { useTypedEarly } from '@/features/auth/hooks/use-typed-early'
 import { nextFromLocation } from '@console/features/admin-console/lib/console-navigation'
 import type { AdminIdPInfo, AdminLoginResult } from '@console/features/admin-console/types'
 
@@ -37,7 +48,8 @@ export default function AdminSignInPage() {
   const passwordId = useId()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [busy, setBusy] = useState(false)
+  const { sending: busy, attempt, whenIdle } = useAttempt()
+  const [refusals, setRefusals] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [idp, setIdp] = useState<AdminIdPInfo | null>(null)
   const [idpRequired, setIdpRequired] = useState(false)
@@ -45,15 +57,22 @@ export default function AdminSignInPage() {
   // After repeated failed sign-ins the API asks for a security check
   // (CAPTCHA_REQUIRED); it is then shown and its token sent along.
   const [captchaRequired, setCaptchaRequired] = useState(false)
+  // A password was refused: the field says what is unusual about the next one.
+  const [passwordRefused, setPasswordRefused] = useState(false)
   // Continue was pressed with a field empty.
   const [missing, setMissing] = useState(false)
-  // Continue is live only once React runs the form: before that a click would
-  // submit the server-rendered form natively and lose what was typed.
+  // The address is read in the browser alone.
   const live = useSyncExternalStore(
     noopSubscribe,
     () => true,
     () => false
   )
+  // Typed or filled by a password manager before the page was live.
+  const formRef = useTypedEarly((el) =>
+    el.type === 'email' ? setEmail(el.value) : setPassword(el.value)
+  )
+  const signOutUnconfirmed =
+    live && new URLSearchParams(window.location.search).get('reason') === SIGN_OUT_UNCONFIRMED
   const [captchaToken, setCaptchaToken] = useState('')
   const [captchaReset, setCaptchaReset] = useState(0)
   const { data: authProviders } = useAuthProviders(undefined, captchaRequired)
@@ -70,7 +89,13 @@ export default function AdminSignInPage() {
     }
   }, [])
 
-  const submit = async (e: FormEvent) => {
+  // The refused password is emptied and the cursor stands in its field, in the
+  // frame that shows the refusal: no letter typed after it is lost.
+  useLayoutEffect(() => {
+    if (refusals > 0) document.getElementById(passwordId)?.focus()
+  }, [refusals, passwordId])
+
+  const submit = (e: BaseSyntheticEvent) => {
     e.preventDefault()
     // Continue stays enabled: a missing field is said under it and focused.
     if (!email.trim() || !password) {
@@ -79,43 +104,46 @@ export default function AdminSignInPage() {
       return
     }
     setMissing(false)
-    setBusy(true)
     setError(null)
-    try {
-      setStep(await adminSignIn(email.trim(), password, captchaRequired ? captchaToken : undefined))
-      setPassword('')
-    } catch (err) {
-      setPassword('')
-      if (captchaRequired) setCaptchaReset((n) => n + 1)
-      if (err instanceof AdminApiError && err.code === 'CAPTCHA_REQUIRED') {
-        setCaptchaRequired(true)
-        setError(t('admin.login.captchaRequired', 'Complete the security check and try again.'))
-      } else if (err instanceof AdminApiError && err.status === 401) {
-        // The API gives one answer for every failed password sign-in. When an
-        // identity provider is offered, the page adds the hint itself.
-        if (idp) {
-          setIdpRequired(true)
+    attempt(async () => {
+      try {
+        setStep(
+          await adminSignIn(email.trim(), password, captchaRequired ? captchaToken : undefined)
+        )
+        setPassword('')
+      } catch (err) {
+        setPassword('')
+        setRefusals((n) => n + 1)
+        if (captchaRequired) setCaptchaReset((n) => n + 1)
+        if (err instanceof AdminApiError && err.code === 'CAPTCHA_REQUIRED') {
+          setCaptchaRequired(true)
+          setError(t('admin.login.captchaRequired', 'Complete the security check and try again.'))
+        } else if (err instanceof AdminApiError && err.status === 401) {
+          setPasswordRefused(true)
+          // The API gives one answer for every failed password sign-in. When an
+          // identity provider is offered, the page adds the hint itself.
+          if (idp) {
+            setIdpRequired(true)
+            setError(
+              t(
+                'admin.login.wrongCredentialsIdp',
+                'Wrong email or password. Administrators sign in with the identity provider; password sign-in is for emergency accounts only.'
+              )
+            )
+          } else {
+            setError(t('admin.login.wrongCredentials', 'Wrong email or password.'))
+          }
+        } else {
           setError(
-            t(
-              'admin.login.wrongCredentialsIdp',
-              'Wrong email or password. Administrators sign in with the identity provider; password sign-in is for emergency accounts only.'
+            adminErrorMessage(
+              err,
+              t('admin.login.unreachable', 'The console could not be reached.'),
+              t
             )
           )
-        } else {
-          setError(t('admin.login.wrongCredentials', 'Wrong email or password.'))
         }
-      } else {
-        setError(
-          adminErrorMessage(
-            err,
-            t('admin.login.unreachable', 'The console could not be reached.'),
-            t('admin.login.tooMany', 'Too many attempts. Wait a minute and try again.')
-          )
-        )
       }
-    } finally {
-      setBusy(false)
-    }
+    })
   }
 
   const backToPassword = () => {
@@ -159,6 +187,16 @@ export default function AdminSignInPage() {
           />
         ) : (
           <div className="space-y-4">
+            {signOutUnconfirmed && !error && (
+              <Alert data-testid="sign-out-unconfirmed">
+                <AlertDescription>
+                  {t(
+                    'admin.login.signOutUnconfirmed',
+                    'Signed out on this browser. The server could not confirm it. The session ends after 15 minutes without use. A platform owner can end it sooner under Sessions.'
+                  )}
+                </AlertDescription>
+              </Alert>
+            )}
             {idp && (
               <>
                 <IdPSignInButton displayName={idp.display_name} next={nextFromLocation()} />
@@ -167,7 +205,14 @@ export default function AdminSignInPage() {
                 </p>
               </>
             )}
-            <form method="post" onSubmit={submit} className="space-y-3" noValidate>
+            <form
+              ref={formRef}
+              method="post"
+              onSubmit={whenIdle(submit)}
+              className="space-y-3"
+              aria-busy={busy || undefined}
+              noValidate
+            >
               <div className="space-y-1.5">
                 <Label htmlFor={emailId}>{t('admin.login.email', 'Email')}</Label>
                 <Input
@@ -175,6 +220,7 @@ export default function AdminSignInPage() {
                   type="email"
                   autoComplete="username"
                   value={email}
+                  readOnly={busy}
                   onChange={(e) => setEmail(e.target.value)}
                   required
                   autoFocus={!idp}
@@ -189,11 +235,12 @@ export default function AdminSignInPage() {
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor={passwordId}>{t('admin.login.password', 'Password')}</Label>
-                <Input
+                <PasswordInput
                   id={passwordId}
-                  type="password"
                   autoComplete="current-password"
+                  refused={passwordRefused}
                   value={password}
+                  readOnly={busy}
                   onChange={(e) => setPassword(e.target.value)}
                   required
                   aria-invalid={missing && !password ? true : undefined}
@@ -210,6 +257,10 @@ export default function AdminSignInPage() {
                   siteKey={authProviders.captcha_site_key}
                   onToken={setCaptchaToken}
                   resetSignal={captchaReset}
+                  failureHint={t(
+                    'auth.captcha.waitHint',
+                    'You can also sign in 15 minutes after the last failed attempt from this network.'
+                  )}
                 />
               )}
               {error && (
@@ -220,10 +271,10 @@ export default function AdminSignInPage() {
               {idpRequired && idp && (
                 <IdPSignInButton displayName={idp.display_name} next={nextFromLocation()} />
               )}
-              <Button type="submit" className="w-full" disabled={busy || !live}>
+              <EntrySubmit variant="default" className="w-full" disabled={busy}>
                 {busy && <Loader2 className="me-2 size-4 animate-spin" />}
                 {t('admin.login.submit', 'Continue')}
-              </Button>
+              </EntrySubmit>
             </form>
             {idp && (
               <p className="text-xs text-muted-foreground">

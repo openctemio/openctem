@@ -127,3 +127,27 @@ func TestWorkMailError_KindAndNoAddress(t *testing.T) {
 		}
 	}
 }
+
+// The e-mail about an AI check: counts, the reason and a link that needs a
+// sign-in, in the person's language.
+func TestSendCheckMail(t *testing.T) {
+	s, c, m := workMailFixture()
+	check := shared.NewID()
+	if err := s.SendCheckMail(context.Background(), workmail.CheckMail{TenantID: m.TenantID, CheckID: check, To: m.To, Organization: "Example", Event: "stands_still", Reason: "limit", Answered: 900, Total: 13000}); err != nil {
+		t.Fatal(err)
+	}
+	if c.n != 1 || c.to != m.To || c.template != emaildom.TemplateAICheck || !strings.Contains(c.body, "https://console.example.com/") || !strings.Contains(c.body, "/ai-work/"+check.String()) {
+		t.Fatalf("%+v", c)
+	}
+}
+
+// Like the other mails about work, it never goes through the platform's relay
+// when the organization's own cannot be used.
+func TestSendCheckMail_NeverFallsBack(t *testing.T) {
+	platform := &recSender{}
+	s := newRelayTestService(platform, &relayStub{err: emaildom.ErrTenantRelayUnusable})
+	err := s.SendCheckMail(context.Background(), workmail.CheckMail{TenantID: shared.NewID(), CheckID: shared.NewID(), To: "a@example.com", Organization: "Example", Event: "finished"})
+	if !errors.Is(err, emaildom.ErrTenantRelayUnusable) || platform.count() != 0 {
+		t.Fatalf("err = %v, %d mails through the platform's relay", err, platform.count())
+	}
+}

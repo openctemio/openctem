@@ -4,6 +4,7 @@ import { useEffect, useState, type ComponentType } from 'react'
 import { toast } from 'sonner'
 
 import { useTranslation } from '@/context/i18n-provider'
+import { recoverMissingPart } from '@/lib/deployment-skew'
 import { nextStepUpHandler, registerStepUpHandler } from '@/lib/api/step-up'
 
 type Host = ComponentType
@@ -37,8 +38,10 @@ export function LazyStepUpDialogHost() {
       try {
         const Loaded = await loadHost()
         setHost(() => Loaded)
-      } catch {
+      } catch (error) {
         next.stop()
+        // A tab left open during an upgrade reloads, or says so itself.
+        if (await recoverMissingPart(error)) return false
         toast.error(
           t(
             'components.stepUp.dialogLoadFailed',

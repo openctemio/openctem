@@ -411,6 +411,43 @@ describe('CIRunsView', () => {
     expect(screen.getByText('No runs with this verdict')).toBeInTheDocument()
   })
 
+  // The API leaves out who started the run, the pipeline, the gate policy and
+  // the words of a break-glass for scans:ci:runs:read: nothing empty or dead
+  // is shown in their place.
+  it('shows a run to somebody who may see runs only, without empty rows or dead links', () => {
+    perms = ['scans:ci:runs:read']
+    const { actor: _actor, ...narrow } = { ...failingRun, actor: 'dev' }
+    runs = [narrow]
+    runDetail = {
+      ...narrow,
+      override: { expires_at: '2027-01-12T00:00:00Z' },
+      verdict_detail: {
+        verdict: 'fail',
+        summary: { evaluated: 1, new: 1, pre_existing: 0, accepted: 0, blocking: 1 },
+        reasons: [
+          {
+            code: 'severity',
+            severity: 'high',
+            message: 'a finding; its details need the permission to view findings',
+          },
+        ],
+      },
+    }
+    window.history.replaceState({}, '', '/?run=r1')
+    render(<CIRunsView embedded />)
+    expect(screen.queryByText('Actor')).not.toBeInTheDocument()
+    expect(screen.queryByText('Break-glass')).not.toBeInTheDocument()
+    expect(screen.queryByText(/^policy:/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /finding/i })).not.toBeInTheDocument()
+    expect(
+      screen.getByText('A break-glass by an administrator let this commit pass.')
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('a finding; its details need the permission to view findings')
+    ).toBeInTheDocument()
+    perms = []
+  })
+
   it('lists runs with their verdict and opens the reasons', async () => {
     runs = [failingRun]
     runDetail = {
@@ -591,6 +628,47 @@ describe('CIRunsView', () => {
       '/findings?asset_id=asset-1'
     )
     expect(screen.queryByText(/x\.example/)).not.toBeInTheDocument()
+  })
+
+  it('says on the line of a library that an exception lacks an approval', async () => {
+    const message = 'move to 2.0.0; an exception matches 2 of 3, but a second approval is missing'
+    const line = { code: 'severity', severity: 'high', count: 3, fixed_version: '2.0.0', message }
+    runDetail = {
+      ...judgedRun,
+      verdict_detail: {
+        ...judgedRun.verdict_detail,
+        summary: { evaluated: 6, new: 6, blocking: 6 },
+        reasons: [
+          { ...line, package: 'short', exception_short: true, exception: 'Old library' },
+          { ...line, package: 'plain', message: 'move to 2.0.0' },
+        ],
+      },
+    }
+    window.history.replaceState({}, '', '/ci-cd?view=runs&run=r2')
+    render(<CIRunsView />)
+    const text = await screen.findByText('short: 3 vulnerabilities')
+    expect(text).toHaveAccessibleName(`short: 3 vulnerabilities, ${message} (Old library)`)
+    expect(screen.getByText('plain: 3 vulnerabilities')).toHaveAccessibleName(
+      'plain: 3 vulnerabilities'
+    )
+  })
+
+  it('shows a note that nothing closes apart from what blocks', async () => {
+    runDetail = {
+      ...judgedRun,
+      verdict: 'pass',
+      verdict_detail: {
+        ...judgedRun.verdict_detail,
+        verdict: 'pass',
+        summary: { evaluated: 1, new: 0, blocking: 0 },
+        reasons: [{ code: 'closing_off', message: 'the default branch is not known' }],
+      },
+    }
+    window.history.replaceState({}, '', '/ci-cd?view=runs&run=r2')
+    render(<CIRunsView />)
+    expect(await screen.findByText(/the default branch is not known/)).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Blocking' })).not.toBeInTheDocument()
+    expect(screen.queryByTestId('ci-run-not-shown')).not.toBeInTheDocument()
   })
 
   it('says what a verdict stored before lines were counted left out', async () => {
@@ -788,6 +866,17 @@ describe('CIConnections (Connections tab)', () => {
     unverified = { data: { data: [] } }
   })
 
+  it('opens the tab a link names, and the rules when the connection has no such tab', () => {
+    trust = [ghTrust]
+    window.history.replaceState(
+      {},
+      '',
+      '/ci-cd?tab=connections&connection=old&connection_tab=newRepos'
+    )
+    render(<CIConnections />)
+    expect(screen.getByRole('tab', { name: 'Rules' })).toHaveAttribute('aria-selected', 'true')
+  })
+
   it('lists tokens refused before verification with the reason and its fix', () => {
     trust = []
     unverified = {
@@ -838,7 +927,7 @@ describe('CIConnections (Connections tab)', () => {
     expect(rows[0]).toHaveTextContent('differ in a trailing slash')
     expect(rows[0]).toHaveTextContent('3 times')
     expect(rows[1]).toHaveTextContent('does not trust the TLS certificate')
-    expect(rows[2]).toHaveTextContent('openctem:tenant:t-123')
+    expect(rows[2]).toHaveTextContent('Wrong audience')
     // An unknown cause falls back to the reason's own fix, never a raw code.
     expect(rows[3]).toHaveTextContent('could not use the signing keys')
     expect(rows[3]).not.toHaveTextContent('a_cause_added_later')
@@ -1325,7 +1414,7 @@ describe('CIGateSettings (Gate tab)', () => {
     mockSavePolicy.mockResolvedValue(undefined)
     render(<CIGateSettings />)
     await userEvent.click(
-      screen.getByRole('button', { name: 'Add a business unit or repository policy' })
+      screen.getByRole('button', { name: 'Add a policy for a business unit or a repository' })
     )
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).queryByLabelText(/asset id/i)).not.toBeInTheDocument()

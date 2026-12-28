@@ -10,42 +10,44 @@
 
 import Link from '@/components/link'
 import { useTranslation } from '@/context/i18n-provider'
+import { exclusionReason, type ExclusionRuleRef } from '@/lib/exclusion-rule'
 
 export interface ExcludedTargetItem {
   target?: string
-  rules?: {
-    kind?: string
-    id?: string
-    pattern?: string
-    path_unreadable?: boolean
-    resolved_name?: string
-    resolved_at?: string
-  }[]
+  rules?: ExclusionRuleRef[]
   cut?: boolean
   removed_addresses?: number
+  web_only?: boolean
 }
 
-/** Scoping > Out of scope. */
-export const OUT_OF_SCOPE_HREF = '/scope?view=out'
-
 export function ExcludedTargetsList({
-  items,
-  total,
+  items: all,
+  total: whole = 0,
+  webOnly = false,
 }: {
   items: ExcludedTargetItem[]
   /** Targets left out whole (the run's count); cut ranges are added. */
-  total: number
+  total?: number
+  /** List the targets only the web tools of a workflow leave out. */
+  webOnly?: boolean
 }) {
   const { t } = useTranslation()
+  const items = all.filter((i) => !!i.web_only === webOnly)
+  const total = webOnly ? items.length : whole
   if (items.length === 0 && total === 0) return null
   const cut = items.filter((i) => i.cut).length
   const count = total + cut
   return (
-    <section className="space-y-2" data-testid="excluded-targets">
+    <section
+      className="space-y-2"
+      data-testid={webOnly ? 'web-excluded-targets' : 'excluded-targets'}
+    >
       <h4 className="text-sm font-semibold">
-        {count === 1
-          ? t('scans.excluded.title.one', '1 target left out by exclusions')
-          : t('scans.excluded.title.other', '{count} targets left out by exclusions', { count })}
+        {webOnly
+          ? t('scans.excluded.title.web', undefined, { count })
+          : count === 1
+            ? t('scans.excluded.title.one', '1 target left out by exclusions')
+            : t('scans.excluded.title.other', '{count} targets left out by exclusions', { count })}
       </h4>
       {items.length > 0 && (
         <ul className="divide-y rounded-md border text-sm">
@@ -60,11 +62,8 @@ export function ExcludedTargetsList({
                   ? t('scans.excluded.cut', 'Range scanned without {count} excluded address(es)', {
                       count: i.removed_addresses ?? 0,
                     })
-                  : i.rules?.some((r) => r.path_unreadable)
-                    ? t('scans.excluded.unreadable')
-                    : i.rules?.some((r) => r.resolved_name)
-                      ? t('scans.excluded.resolved')
-                      : t('scans.excluded.whole', 'Not scanned')}
+                  : (i.rules ?? []).map((r) => exclusionReason(t, r)).find(Boolean) ||
+                    t('scans.excluded.whole', 'Not scanned')}
               </span>
               <span className="text-xs">
                 {(i.rules ?? []).length === 0 ? (
@@ -72,17 +71,19 @@ export function ExcludedTargetsList({
                     {t('scans.excluded.ruleUnknown', 'Matching rule not recorded')}
                   </span>
                 ) : (
-                  (i.rules ?? []).map((r) => (
-                    <Link
-                      key={r.id ?? r.pattern}
-                      href={OUT_OF_SCOPE_HREF}
-                      className="me-2 text-primary hover:underline"
-                    >
-                      {t('scans.excluded.rule', 'Exclusion {pattern}', {
-                        pattern: r.pattern ?? '',
-                      })}
-                    </Link>
-                  ))
+                  (i.rules ?? [])
+                    .filter((r) => r.pattern)
+                    .map((r) => (
+                      <Link
+                        key={r.id ?? r.pattern}
+                        href="/scope?view=out"
+                        className="me-2 text-primary hover:underline"
+                      >
+                        {t('scans.excluded.rule', 'Exclusion {pattern}', {
+                          pattern: r.pattern ?? '',
+                        })}
+                      </Link>
+                    ))
                 )}
               </span>
             </li>

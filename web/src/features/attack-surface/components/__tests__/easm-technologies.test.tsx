@@ -100,7 +100,9 @@ describe('EASMTechnologies', () => {
     expect(screen.getByText('1.18.0')).toBeInTheDocument()
     expect(screen.getByText('F5')).toBeInTheDocument()
     expect(screen.getByText('3 CVEs')).toBeInTheDocument()
-    expect(screen.getByText('None known')).toBeInTheDocument()
+    // Weaknesses are matched by version: without one, 0 is not "none".
+    expect(screen.getByText('Cannot tell: version unknown')).toBeInTheDocument()
+    expect(screen.queryByText('None known')).toBeNull()
     // The unknown version reads as such, never as an empty cell.
     expect(screen.getAllByText('Unknown').length).toBeGreaterThan(0)
     const top = screen.getByRole('link', { name: 'CVE-2021-23017 (CVSS 9.8)' })

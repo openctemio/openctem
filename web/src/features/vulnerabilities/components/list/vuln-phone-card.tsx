@@ -5,22 +5,23 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { useTranslation } from '@/context/i18n-provider'
 import type { MobileRowSelection } from '@/features/shared/components/data-table'
 import { MetaLine } from '@/features/shared/components/text-layout'
-import { useSeverityLabel } from '@/hooks/use-scale-labels'
-import type { SeverityLevel } from '@/lib/severity'
-import { formatEpssScore } from '@/lib/epss'
+import { PriorityBadge } from '@/components/ui/priority-badge'
+import { SeverityBadge } from '@/features/shared/components/severity-badge'
+import { formatEpssWhole } from '@/lib/epss'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { CveLink } from '../cve-link'
 import { headlineFixVersion } from '../../lib/vuln-list'
 import type { VulnListItem } from '../../types/list'
-import { signalWords } from './vuln-list-cells'
+import { SignalsCell } from './vuln-list-cells'
 
 /**
- * A vulnerability on a phone. Fixed slots, plain text, one fact per element:
+ * A vulnerability on a phone. Fixed slots, one fact per element, the same
+ * shared badges as the desktop row:
  *
- *   [ ] CVE-2024-3094 ................................... P1
+ *   [ ] CVE-2024-3094 ................................... [P1]
  *       Backdoor in xz (two lines at most)
- *       Known exploited, Weaponized, 2 past SLA
- *       Critical 10.0   EPSS 86.2%   12 assets   Fix 5.6.2
+ *       [KEV] [Weaponized] +1        (one line, the rest behind +N)
+ *       [Critical] 10.0   EPSS 86.2%   12 assets   Fix 5.6.2
  *
  * The priority slot is always there (a dash when the vulnerability is not
  * prioritised). A tap on the card opens the vulnerability page; the checkbox
@@ -36,10 +37,8 @@ export function VulnPhoneCard({
   onOpen: () => void
 }) {
   const { t } = useTranslation()
-  const severityLabel = useSeverityLabel()
   const fix = headlineFixVersion(item)
   const title = item.title && item.title !== item.cve_id ? toDisplayText(item.title, 160) : ''
-  const signals = signalWords(item, t)
   return (
     <div
       data-slot="vuln-card"
@@ -63,7 +62,7 @@ export function VulnPhoneCard({
           <CveLink id={item.cve_id} stopPropagation className="min-w-0 truncate font-medium" />
           <span
             data-slot="vuln-card-priority"
-            className="shrink-0 text-sm font-medium tabular-nums"
+            className="shrink-0"
             aria-label={
               item.worst_priority
                 ? t('vulnPage.list.mobile.priority', 'Priority {class}', {
@@ -72,7 +71,7 @@ export function VulnPhoneCard({
                 : t('findings.priorityBadge.none', 'Not prioritised')
             }
           >
-            {item.worst_priority || <span className="text-muted-foreground">—</span>}
+            <PriorityBadge priorityClass={item.worst_priority || null} />
           </span>
         </div>
         {title && (
@@ -80,26 +79,21 @@ export function VulnPhoneCard({
             {title}
           </p>
         )}
-        <p className="text-meta">
-          {signals.length > 0 ? (
-            signals.join(', ')
-          ) : (
-            <span className="text-muted-foreground">
-              {t('vulnPage.list.signal.none', 'No signal')}
-            </span>
-          )}
-        </p>
+        <div data-slot="vuln-card-signals" className="text-meta">
+          <SignalsCell item={item} />
+        </div>
         <MetaLine
+          className="items-center"
           items={[
-            <span key="sev">
-              {severityLabel(item.severity as SeverityLevel)}
+            <span key="sev" className="inline-flex items-center gap-1.5">
+              <SeverityBadge severity={item.severity} />
               {knownCvss(item.cvss_score) !== undefined && (
-                <span className="ms-1 tabular-nums">{knownCvss(item.cvss_score)?.toFixed(1)}</span>
+                <span className="tabular-nums">{knownCvss(item.cvss_score)?.toFixed(1)}</span>
               )}
             </span>,
             <span key="epss" className="tabular-nums">
               {t('vulnPage.list.mobile.epss', 'EPSS {value}', {
-                value: formatEpssScore(item.epss_score, 1, '—'),
+                value: formatEpssWhole(item.epss_score),
               })}
             </span>,
             <span key="assets" className="tabular-nums">
@@ -112,7 +106,9 @@ export function VulnPhoneCard({
                 ? t('vulnPage.list.mobile.fix', 'Fix {version}', {
                     version: toDisplayText(fix, 40),
                   })
-                : t('vulnPage.list.noFix', 'No fix yet')}
+                : item.has_fix
+                  ? t('vulnPage.list.fixKnown', 'Fix known')
+                  : t('vulnPage.list.noFix', 'Fix not known')}
             </span>,
           ]}
         />

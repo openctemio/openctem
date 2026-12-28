@@ -22,6 +22,7 @@ type CICoverageService interface {
 	Coverage(ctx context.Context, tenantID shared.ID, in cirunapp.CoverageInput) (*cirunapp.CoverageOutput, error)
 	SetExpectation(ctx context.Context, tenantID, assetID shared.ID, caps []string, a cirunapp.Actor) (*cirun.Expectation, error)
 	DeleteExpectation(ctx context.Context, tenantID, assetID shared.ID, a cirunapp.Actor) error
+	RetirePreview(ctx context.Context, tenantID shared.ID, p *cirun.Pipeline) (closes, keptOpen int, err error)
 	RetirePipeline(ctx context.Context, tenantID, id shared.ID, reason string, a cirunapp.Actor) (*cirun.Pipeline, []shared.ID, error)
 }
 
@@ -31,7 +32,7 @@ func (h *CIAdminHandler) SetCoverageService(svc CICoverageService) { h.coverage 
 // CICapabilityCoverage is one capability of one repository.
 type CICapabilityCoverage struct {
 	Capability string     `json:"capability" enums:"sast,sca,secrets,iac"`
-	State      string     `json:"state" enums:"fresh,stale,never"`
+	State      string     `json:"state" enums:"fresh,stale,never,unknown"`
 	Expected   bool       `json:"expected"`
 	LastAt     *time.Time `json:"last_at,omitempty"`
 	SourceKind string     `json:"source_kind,omitempty" enums:"ci_pipeline,scan"`
@@ -50,6 +51,20 @@ type CIRepositoryCoverage struct {
 	ExpectedCapabilities []string               `json:"expected_capabilities"`
 	Pipelines            int                    `json:"pipelines"`
 	Capabilities         []CICapabilityCoverage `json:"capabilities"`
+	// OtherBranch is where the repository was scanned when its default
+	// branch was not.
+	OtherBranch *CIOtherBranchScan `json:"other_branch,omitempty"`
+}
+
+// CIOtherBranchScan is a scan of a branch that is not the default one.
+type CIOtherBranchScan struct {
+	Branch string    `json:"branch"`
+	At     time.Time `json:"at"`
+	// Capabilities that scan had (sast, sca, secrets, iac); it says nothing
+	// about the others.
+	Capabilities []string `json:"capabilities"`
+	// DefaultBranch is empty when the default branch is not known.
+	DefaultBranch string `json:"default_branch,omitempty"`
 }
 
 // CICoverageSummary counts every repository in scope.
@@ -127,18 +142,25 @@ func toCICoverage(r *cirun.RepositoryCoverage) CIRepositoryCoverage {
 		}
 		out.Capabilities = append(out.Capabilities, cc)
 	}
+	if o := r.OtherBranch; o != nil {
+		ob := &CIOtherBranchScan{Branch: o.Branch, At: o.At, DefaultBranch: o.DefaultBranch, Capabilities: make([]string, 0, len(o.Capabilities))}
+		for _, c := range o.Capabilities {
+			ob.Capabilities = append(ob.Capabilities, string(c))
+		}
+		out.OtherBranch = ob
+	}
 	return out
 }
 
 // GetCoverage handles GET /api/v1/ci/coverage
 // @Summary      Repository coverage
-// @Description  Repository x capability (sast, sca, secrets, iac) coverage from any executor: CI pipelines (their default-branch runs and the tools they reported) and daemon scans. A capability is fresh while its pipeline runs within its cadence (30 days for a scan), stale up to 90 days, never after. Gaps first (an expected capability not fresh), then uncovered, by criticality. Only repositories in the caller's data scope. Template drift lists reusable workflows whose pipelines run different versions.
+// @Description  Repository x capability (sast, sca, secrets, iac) coverage from any executor: CI pipelines (their default-branch runs and the tools they reported) and daemon scans. A capability is fresh while its pipeline runs within its cadence (30 days for a scan), stale up to 90 days, never after, and unknown when a tool of several kinds ran and did not say which. Gaps first (an expected capability not fresh), then uncovered, by criticality. Only repositories in the caller's data scope. Template drift lists reusable workflows whose pipelines run different versions.
 // @Tags         CI
 // @Produce      json
 // @Security     BearerAuth
 // @Param        filter query string false "gap, uncovered or covered"
 // @Param        capability query string false "sast, sca, secrets or iac (with state)"
-// @Param        state query string false "fresh, stale or never (with capability)"
+// @Param        state query string false "fresh, stale, never or unknown (with capability)"
 // @Param        expected query bool false "Only repositories marked as expected"
 // @Param        criticality query string false "critical, high, medium, low or none"
 // @Param        search query string false "Repository name"
@@ -171,9 +193,9 @@ func (h *CIAdminHandler) GetCoverage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch in.State {
-	case "", cirun.CoverageFresh, cirun.CoverageStale, cirun.CoverageNever:
+	case "", cirun.CoverageFresh, cirun.CoverageStale, cirun.CoverageNever, cirun.CoverageUnknown:
 	default:
-		apierror.BadRequest("state must be fresh, stale or never").WriteJSON(w)
+		apierror.BadRequest("state must be fresh, stale, never or unknown").WriteJSON(w)
 		return
 	}
 	paging, ok := listPage(w, r, 25)
@@ -297,6 +319,53 @@ func (h *CIAdminHandler) DeleteCoverageExpectation(w http.ResponseWriter, r *htt
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// CIRetirePreviewResponse is what retiring a pipeline would close now.
+type CIRetirePreviewResponse struct {
+	Findings int `json:"findings"`
+	// KeptOpen is how many of them a person decided to keep open.
+	KeptOpen int `json:"kept_open"`
+}
+
+// RetirePreview handles GET /api/v1/ci/pipelines/{id}/retire-preview
+// @Summary      What retiring a CI pipeline would close
+// @Description  How many open findings only this pipeline reported, which close as "source retired" when it is retired, and how many of them a person decided to keep open. Changes nothing. 404 when its repository is outside the caller's data scope.
+// @Tags         CI
+// @Produce      json
+// @Security     BearerAuth
+// @Param        id   path string true "Pipeline ID"
+// @Success      200  {object}  CIRetirePreviewResponse
+// @Failure      404  {object}  apierror.Error
+// @Router       /ci/pipelines/{id}/retire-preview [get]
+func (h *CIAdminHandler) RetirePreview(w http.ResponseWriter, r *http.Request) {
+	tenantID, ok := h.tenant(w, r)
+	if !ok {
+		return
+	}
+	id, ok := pathID(w, r, "CI pipeline")
+	if !ok {
+		return
+	}
+	if h.coverage == nil || h.pipelines == nil {
+		apierror.NotFound("CI pipeline").WriteJSON(w)
+		return
+	}
+	v, err := h.pipelines.GetPipeline(r.Context(), tenantID, id)
+	if err != nil {
+		h.writeErr(w, err, "get CI pipeline", "CI pipeline")
+		return
+	}
+	if !assetInDataScope(r.Context(), h.dataScope, tenantID, v.RepositoryAssetID) {
+		apierror.NotFound("CI pipeline").WriteJSON(w)
+		return
+	}
+	closes, keptOpen, err := h.coverage.RetirePreview(r.Context(), tenantID, &v.Pipeline)
+	if err != nil {
+		h.writeErr(w, err, "preview CI pipeline retirement", "CI pipeline")
+		return
+	}
+	ciWriteJSON(w, http.StatusOK, CIRetirePreviewResponse{Findings: closes, KeptOpen: keptOpen})
+}
+
 // RetirePipeline handles POST /api/v1/ci/pipelines/{id}/retire
 // @Summary      Retire a CI pipeline
 // @Description  The pipeline is hidden as retired and the open findings only it reported close as "source retired" (audited; each can be reopened). Findings another source still observes are untouched. The next verified run of the pipeline brings it back. 404 when its repository is outside the caller's data scope; 409 when already retired.
@@ -413,14 +482,23 @@ func refusalNow(j *cirun.Rejudgement) *CIRefusalNowResponse {
 		ConfigName: j.ConfigName, Rule: j.Rule, Value: j.Value}
 }
 
+// CITokenRefusalsResponse is the latest refused exchanges.
+type CITokenRefusalsResponse struct {
+	Data []CITokenRefusalResponse `json:"data"`
+	// Unverified is what GET /ci/trust-refusals/unverified answers, so a
+	// page that warns about refused jobs reads both at once. Its
+	// configured_issuers are empty when nothing was refused.
+	Unverified *CIUnverifiedRefusalsResponse `json:"unverified,omitempty"`
+}
+
 // ListTokenRefusals handles GET /api/v1/ci/trust-refusals
 // @Summary      List refused CI pipelines
-// @Description  The latest CI token exchanges no trust configuration admitted (verified tokens only), newest first, with the rule codes that refused them: why a pipeline being set up does not report. Each one is judged again with the current configurations (now): admitted, still refused, or unknown. Display only. At most 50.
+// @Description  The latest CI token exchanges no trust configuration admitted (verified tokens only), newest first, with the rule codes that refused them: why a pipeline being set up does not report. Each one is judged again with the current configurations (now): admitted, still refused, or unknown. Display only. At most 50. unverified holds the exchanges refused before the token verified, as GET /ci/trust-refusals/unverified lists them.
 // @Tags         CI
 // @Produce      json
 // @Security     BearerAuth
 // @Param        limit query int false "At most 50 (default 20)"
-// @Success      200  {object}  object{data=[]CITokenRefusalResponse}
+// @Success      200  {object}  CITokenRefusalsResponse
 // @Router       /ci/trust-refusals [get]
 func (h *CIAdminHandler) ListTokenRefusals(w http.ResponseWriter, r *http.Request) {
 	tenantID, ok := h.tenant(w, r)
@@ -455,5 +533,15 @@ func (h *CIAdminHandler) ListTokenRefusals(w http.ResponseWriter, r *http.Reques
 			Environment: t.Environment, WorkflowDefinition: t.WorkflowDefinition, Configs: configs, ID: t.ID,
 			Now: refusalNow(t.Now)})
 	}
-	ciWriteJSON(w, http.StatusOK, map[string]any{"data": data})
+	resp := CITokenRefusalsResponse{Data: data}
+	if h.refusalActions != nil {
+		unverified, configs, err := h.refusalActions.UnverifiedRefusalsIfAny(r.Context(), tenantID)
+		if err != nil {
+			h.writeErr(w, err, "list unverified CI refusals", "CI refusals")
+			return
+		}
+		u := unverifiedRefusals(r.Context(), unverified, configs)
+		resp.Unverified = &u
+	}
+	ciWriteJSON(w, http.StatusOK, resp)
 }

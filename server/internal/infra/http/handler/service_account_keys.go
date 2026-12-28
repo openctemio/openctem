@@ -89,6 +89,44 @@ func (h *ServiceAccountHandler) ListKeys(w http.ResponseWriter, r *http.Request)
 	})
 }
 
+// KeyReach handles GET /api/v1/service-accounts/{id}/api-keys/reach
+// @Summary Assets a new key of a service account would read
+// @Description Counts the assets of the service account's teams, direct grants and ownership.
+// @Tags service-accounts
+// @Produce json
+// @Param id path string true "Service account ID"
+// @Success 200 {object} APIKeyReachResponse
+// @Failure 404 {object} apierror.Error
+// @Security BearerAuth
+// @Router /service-accounts/{id}/api-keys/reach [get]
+func (h *ServiceAccountHandler) KeyReach(w http.ResponseWriter, r *http.Request) {
+	if !h.keysAvailable(w) {
+		return
+	}
+	tenantID, ok := middleware.GetTenantIDFromContext(r.Context())
+	if !ok {
+		apierror.Forbidden("Insufficient permissions").WriteJSON(w)
+		return
+	}
+	// Only an account of the caller's organization: a person reads as not found.
+	account, err := h.service.Get(r.Context(), tenantID.String(), chi.URLParam(r, "id"))
+	if err != nil {
+		h.writeError(w, err)
+		return
+	}
+	n, known, err := h.keys.Reach(r.Context(), tenantID, account.ID)
+	if err != nil {
+		h.writeError(w, err)
+		return
+	}
+	resp := APIKeyReachResponse{}
+	if known {
+		resp.VisibleAssets = &n
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(resp)
+}
+
 // CreateKey handles POST /api/v1/service-accounts/{id}/api-keys
 // @Summary Mint an API key for a service account
 // @Description The key acts as the service account. Each scope must be held by the caller; at request time the key carries only the scopes the account itself still holds. The plaintext is returned once.

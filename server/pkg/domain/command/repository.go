@@ -15,6 +15,9 @@ type Filter struct {
 	Status        *CommandStatus
 	Priority      *CommandPriority
 	IsPlatformJob *bool // Filter by platform job status (v3.2)
+	// CampaignReader, when set with TenantID, leaves out the commands about a
+	// pentest finding this person may not see.
+	CampaignReader *shared.ID
 }
 
 // Repository defines the interface for command persistence.

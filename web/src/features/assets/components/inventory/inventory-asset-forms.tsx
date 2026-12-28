@@ -10,7 +10,7 @@
  * a delete the API refuses because the asset has findings offers Archive
  * (lib/safe-delete).
  */
-import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { type ReactNode, useCallback, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { post } from '@/lib/api/client'
@@ -25,7 +25,8 @@ import {
 import type { AssetTypeRegistry } from '@/features/asset-types/lib/asset-registry'
 import { AssetFormDialogShared, type AssetFormResult } from '../asset-form-dialog-shared'
 import { AssetDeleteDialogShared } from '../asset-delete-dialog-shared'
-import { createAsset, updateAsset } from '../../hooks/use-assets'
+import { useAssetEdit } from '../../hooks/use-asset-edit'
+import { createAsset } from '../../hooks/use-assets'
 import { archiveAndReport, deleteAssetSafely } from '../../lib/safe-delete'
 import { toastIfDuplicateAsset } from '../../lib/duplicate-asset'
 import { createInputFromForm, formFieldsForType, updateInputFromForm } from '../../lib/type-form'
@@ -64,6 +65,7 @@ export function useInventoryAssetForms(
   const [editing, setEditing] = useState<{ asset: Asset; view: TypeView } | null>(null)
   const [deleting, setDeleting] = useState<Asset | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const { save, changedMeanwhile } = useAssetEdit(editing?.asset ?? null)
 
   const createFields = useMemo(
     () => (createView ? formFieldsForType(createView, locale, t) : []),
@@ -130,8 +132,8 @@ export function useInventoryAssetForms(
       if (!editing) return false
       setSubmitting(true)
       try {
-        const saved = await updateAsset(
-          editing.asset.id,
+        const saved = await save(
+          editing.asset,
           updateInputFromForm(editing.view, data, editing.asset.metadata, editing.asset.tags ?? [])
         )
         if (saved.pendingRiskRequest) {
@@ -154,6 +156,10 @@ export function useInventoryAssetForms(
       } catch (err) {
         const problem = nameProblemFromError(err)
         if (problem) return { fieldErrors: { name: nameProblemText(t, problem) } }
+        // Someone else changed a field meanwhile: say what it holds now, keep
+        // what was typed, and let the next save replace the value just shown.
+        const changed = changedMeanwhile(err)
+        if (changed) return { fieldErrors: changed }
         toast.error(
           getErrorMessage(err, t('assets.formsHost.updateFailed', 'Could not update the asset'))
         )
@@ -162,7 +168,7 @@ export function useInventoryAssetForms(
         setSubmitting(false)
       }
     },
-    [editing, onChanged, t]
+    [changedMeanwhile, editing, onChanged, save, t]
   )
 
   const confirmDelete = useCallback(async () => {

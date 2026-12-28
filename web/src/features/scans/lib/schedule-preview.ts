@@ -8,6 +8,7 @@
  * disagree with the scheduler (DST, BYSETPOS, month-end clamping).
  */
 
+import { relativeText } from '@/lib/format-metric'
 import type { components } from '@/lib/api/generated/api.types'
 import type { ScanConfig } from '@/lib/api/scan-types'
 import type { NewScanFormData } from '../types'
@@ -96,10 +97,10 @@ export function formatRelativeFuture(iso: string, now: Date = new Date(), locale
   if (Number.isNaN(ms)) return ''
   const minutes = Math.round(ms / 60_000)
   const rtf = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' })
-  if (Math.abs(minutes) < 60) return rtf.format(minutes, 'minute')
+  if (Math.abs(minutes) < 60) return relativeText(rtf, minutes, 'minute')
   const hours = Math.round(minutes / 60)
-  if (Math.abs(hours) < 48) return rtf.format(hours, 'hour')
-  return rtf.format(Math.round(hours / 24), 'day')
+  if (Math.abs(hours) < 48) return relativeText(rtf, hours, 'hour')
+  return relativeText(rtf, Math.round(hours / 24), 'day')
 }
 
 /**

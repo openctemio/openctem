@@ -32,7 +32,7 @@ import {
   type StepUpPrompt,
   type StepUpState,
 } from '@/lib/api/step-up'
-import { endSessionAndSignIn } from '@/stores/auth-store'
+import { signInAgainAtProvider } from '@/stores/auth-store'
 
 type Translate = ReturnType<typeof useTranslation>['t']
 
@@ -188,9 +188,7 @@ export function StepUpDialogHost() {
               <Button
                 type="button"
                 onClick={() =>
-                  endSessionAndSignIn(window.location.pathname + window.location.search, {
-                    reauth: true,
-                  })
+                  signInAgainAtProvider(window.location.pathname + window.location.search)
                 }
               >
                 {t('components.stepUp.signInAgain', 'Sign in again')}

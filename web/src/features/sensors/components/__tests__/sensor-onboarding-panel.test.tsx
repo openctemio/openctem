@@ -204,6 +204,7 @@ describe('SensorOnboardingPanel', () => {
     const user = userEvent.setup()
     render(<SensorOnboardingPanel />)
     await screen.findByText(/docker run/)
+    expect(screen.getByText(/does not run its scan tools on Windows or macOS/)).toBeInTheDocument()
     await user.click(screen.getByRole('radio', { name: 'Linux service' }))
     expect(screen.getByText(/systemctl enable --now openctem-sensor/)).toBeInTheDocument()
     await user.click(screen.getByRole('radio', { name: 'Kubernetes' }))

@@ -21,8 +21,10 @@ func TestTriagePrompt_LinkBesideASecret(t *testing.T) {
 		return f
 	}
 	s := &AITriageService{}
-	linksample.Check(t, func(text string) string {
-		p, _, _ := s.buildTriagePromptSafe(finding(text), aipolicy.ClassRestricted, nil)
+	prompt := func(text string) string {
+		p, _, _ := s.buildTriagePromptSafe(finding(text), aipolicy.ClassRestricted, nil, known{})
 		return p
-	})
+	}
+	linksample.Check(t, prompt)
+	linksample.CheckUnseen(t, prompt)
 }

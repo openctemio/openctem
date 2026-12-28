@@ -148,7 +148,7 @@ func (h *SensorResultHandler) GetPolicy(w http.ResponseWriter, r *http.Request) 
 
 // UpdatePolicy handles PUT /api/v1/sensors/result-policy
 // @Summary      Update the policy for sensor results without a command
-// @Description  Set the mode (warn or quarantine) and whether advisory validation evidence is accepted. Audited.
+// @Description  Set the mode (warn or quarantine) and whether advisory validation evidence is accepted. Applying results instead of holding them, or accepting advisory evidence, needs a recent re-authentication when the organization asks for one on sensitive actions. Audited.
 // @Tags         Sensors
 // @Accept       json
 // @Produce      json
@@ -179,6 +179,12 @@ func (h *SensorResultHandler) UpdatePolicy(w http.ResponseWriter, r *http.Reques
 	}
 	p, err := h.service.UpdateResultPolicy(r.Context(), *h.audit(r), tenantID, mode, req.AllowAdvisoryEvidence, userID)
 	if err != nil {
+		if errors.Is(err, ingest.ErrStepUpUnavailable) {
+			err = middleware.ErrStepUpUnavailable
+		}
+		if writeStepUpError(w, err) {
+			return
+		}
 		h.fail(w, err)
 		return
 	}

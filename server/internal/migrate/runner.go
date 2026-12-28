@@ -3,6 +3,7 @@ package migrate
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"fmt"
 	"hash/crc32"
@@ -436,6 +437,15 @@ func (r *Runner) runFile(ctx context.Context, conn *sql.Conn, t tables, path, st
 		return nil
 	}
 	code := stripLineComments(string(body))
+	var reports []string // of the attempt that succeeded
+	if err := onNotice(conn, func(n *pq.Error) {
+		if text, ok := strings.CutPrefix(n.Message, reportPrefix); ok && len(reports) < maxReports {
+			reports = append(reports, text)
+		}
+	}); err != nil {
+		return err
+	}
+	defer func() { _ = onNotice(conn, nil) }()
 	timeout := r.statementLockTimeout()
 	if concurrentRe.MatchString(code) {
 		timeout = 0
@@ -445,7 +455,13 @@ func (r *Runner) runFile(ctx context.Context, conn *sql.Conn, t tables, path, st
 	}
 	atomic := !txControlRe.MatchString(code) && !concurrentRe.MatchString(code)
 	for attempt := 1; ; attempt++ {
+		reports = nil
 		_, err = conn.ExecContext(ctx, string(body))
+		if err == nil {
+			for _, text := range reports {
+				r.logf("%s: %s", stem, text)
+			}
+		}
 		if err == nil || !isLockTimeout(err) || !atomic {
 			return err
 		}
@@ -467,6 +483,24 @@ func (r *Runner) runFile(ctx context.Context, conn *sql.Conn, t tables, path, st
 		case <-time.After(wait):
 		}
 	}
+}
+
+// A migration tells the upgrade log what it did with
+// RAISE NOTICE 'report: ...'. Only these lines are shown: a notice without the
+// prefix may hold a name. A report holds counts and ids, never a name.
+const (
+	reportPrefix = "report: "
+	maxReports   = 20
+)
+
+// onNotice sets who gets the notices PostgreSQL sends on conn (nil: nobody).
+func onNotice(conn *sql.Conn, handler func(*pq.Error)) error {
+	return conn.Raw(func(c any) error {
+		if dc, ok := c.(driver.Conn); ok {
+			pq.SetNoticeHandler(dc, handler)
+		}
+		return nil
+	})
 }
 
 // LockTimeoutError: a migration file that runs as one transaction waited

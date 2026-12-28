@@ -35,6 +35,7 @@ const contract: FilterContract = {
     { name: 'assigned_to', type: 'id', ops: ['in', 'not_in', 'is_null'], nullable: true },
     { name: 'asset_criticality', type: 'enum', ops: ['in', 'not_in'], enum: ['critical', 'low'] },
     { name: 'brand_new_field', type: 'string', ops: ['in'] },
+    { name: 'via', type: 'string', ops: ['eq'] },
   ],
 }
 const f = (n: string) => contract.fields.find((x) => x.name === n) as FieldContract
@@ -140,6 +141,21 @@ describe('FilterChip', () => {
   it('a long value list is cut with a count', () => {
     chip({ values: ['critical', 'high', 'low', 'medium', 'info'] })
     expect(screen.getByText('Severity: Critical, High, Low +2')).toBeInTheDocument()
+  })
+
+  it('"AI took part" reads without a value, and a label id is not shown', () => {
+    chip({ param: 'via', field: 'via', op: 'eq', values: ['any'] }, f('via'))
+    expect(screen.getByText('AI took part')).toBeInTheDocument()
+    chip(
+      {
+        param: 'via',
+        field: 'via',
+        op: 'eq',
+        values: ['11111111-1111-4111-8111-111111111111'],
+      },
+      f('via')
+    )
+    expect(screen.getByText('AI took part: one AI or API key')).toBeInTheDocument()
   })
 
   it('a locked chip has no remove button and says where it comes from', () => {
@@ -288,6 +304,13 @@ describe('AddFilterPopover', () => {
     await userEvent.click(screen.getByRole('option', { name: 'Exploit available' }))
     await userEvent.click(screen.getByRole('button', { name: 'Yes' }))
     expect(onApply).toHaveBeenCalledWith(f('exploit_available'), 'eq', ['true'])
+  })
+
+  it('"AI took part" applies with one click, with nothing to type', async () => {
+    const { onApply } = picker()
+    await open()
+    await userEvent.click(screen.getByRole('option', { name: 'AI took part' }))
+    expect(onApply).toHaveBeenCalledWith(f('via'), 'eq', ['any'])
   })
 
   it('"Only reported by a retired source" is a Yes/No filter of the shared picker', async () => {

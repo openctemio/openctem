@@ -49,7 +49,7 @@ vi.mock('@/lib/api/scan-workflow-hooks', async (orig) => ({
   useScanWorkflow: () => ({ data: undefined }),
   useScanWorkflows: () => ({ data: undefined }),
 }))
-vi.mock('@/features/asset-groups', () => ({ useAssetGroups: () => ({ data: [] }) }))
+vi.mock('@/features/asset-groups', () => ({ useAllAssetGroups: () => ({ data: [] }) }))
 vi.mock('../../hooks/use-targets-check', () => ({
   useTargetsCheck: () => ({
     check: { available: false, isLoading: false, results: undefined },

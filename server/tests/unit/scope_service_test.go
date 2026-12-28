@@ -158,15 +158,15 @@ func (m *mockExclusionRepo) Update(_ context.Context, exclusion *scopedom.Exclus
 	return nil
 }
 
-func (m *mockExclusionRepo) Delete(_ context.Context, tenantID, id shared.ID) error {
+func (m *mockExclusionRepo) Delete(_ context.Context, exclusion *scopedom.Exclusion) error {
 	if m.deleteErr != nil {
 		return m.deleteErr
 	}
-	e, ok := m.exclusions[id.String()]
-	if !ok || e.TenantID() != tenantID {
+	id := exclusion.ID().String()
+	if e, ok := m.exclusions[id]; !ok || e.TenantID() != exclusion.TenantID() {
 		return scopedom.ErrExclusionNotFound
 	}
-	delete(m.exclusions, id.String())
+	delete(m.exclusions, id)
 	return nil
 }
 
@@ -327,6 +327,7 @@ func newTestScopeService() (*scope.Service, *mockTargetRepo, *mockExclusionRepo,
 	log := logger.NewDevelopment()
 	svc := scope.NewService(tr, er, ar, log)
 	// No user in the test context: a real gate passes system calls too.
+	svc.SetCoverage(nil, fixedScope{})
 	svc.SetStepUpGate(passGate{})
 	return svc, tr, er, ar
 }
@@ -766,7 +767,7 @@ func TestScopeServiceApproveExclusion(t *testing.T) {
 	er.exclusions[exc.ID().String()] = exc
 
 	t.Run("Approve", func(t *testing.T) {
-		approved, err := svc.ApproveExclusion(context.Background(), exc.ID().String(), tenantID.String(), "admin1")
+		approved, err := svc.ApproveExclusion(context.Background(), exc.ID().String(), tenantID.String(), "admin1", false)
 		if err != nil {
 			t.Fatalf("expected no error, got: %v", err)
 		}
@@ -779,7 +780,7 @@ func TestScopeServiceApproveExclusion(t *testing.T) {
 	})
 
 	t.Run("ApproveNotFound", func(t *testing.T) {
-		_, err := svc.ApproveExclusion(context.Background(), shared.NewID().String(), tenantID.String(), "admin1")
+		_, err := svc.ApproveExclusion(context.Background(), shared.NewID().String(), tenantID.String(), "admin1", false)
 		if err == nil {
 			t.Fatal("expected error for not found")
 		}
@@ -795,7 +796,7 @@ func TestScopeServiceApproveExclusion_RequesterCannotSelfApprove(t *testing.T) {
 	exc, _ := scopedom.NewExclusion(tenantID, scopedom.ExclusionTypeDomain, "prod.example.com", "maintenance window", nil, requester)
 	er.exclusions[exc.ID().String()] = exc
 
-	_, err := svc.ApproveExclusion(context.Background(), exc.ID().String(), tenantID.String(), requester)
+	_, err := svc.ApproveExclusion(context.Background(), exc.ID().String(), tenantID.String(), requester, false)
 	if !errors.Is(err, scopedom.ErrExclusionSelfApproval) || !errors.Is(err, shared.ErrForbidden) {
 		t.Fatalf("self-approval: got %v, want ErrExclusionSelfApproval (forbidden)", err)
 	}
@@ -804,7 +805,7 @@ func TestScopeServiceApproveExclusion_RequesterCannotSelfApprove(t *testing.T) {
 	}
 
 	other := shared.NewID().String()
-	approved, err := svc.ApproveExclusion(context.Background(), exc.ID().String(), tenantID.String(), other)
+	approved, err := svc.ApproveExclusion(context.Background(), exc.ID().String(), tenantID.String(), other, false)
 	if err != nil {
 		t.Fatalf("approval by another user: %v", err)
 	}
@@ -812,7 +813,7 @@ func TestScopeServiceApproveExclusion_RequesterCannotSelfApprove(t *testing.T) {
 		t.Fatalf("approved by %q, want %q", approved.ApprovedBy(), other)
 	}
 
-	if _, err := svc.ApproveExclusion(context.Background(), exc.ID().String(), tenantID.String(), ""); !errors.Is(err, shared.ErrValidation) {
+	if _, err := svc.ApproveExclusion(context.Background(), exc.ID().String(), tenantID.String(), "", false); !errors.Is(err, shared.ErrValidation) {
 		t.Fatalf("approval without an approver: got %v, want a validation error", err)
 	}
 }
@@ -867,7 +868,7 @@ func TestScopeServiceExclusion_PendingUntilApproved(t *testing.T) {
 	}
 
 	// The requester cannot approve their own exclusion.
-	if _, err := svc.ApproveExclusion(ctx, exc.ID().String(), tenantID.String(), member); !errors.Is(err, scopedom.ErrExclusionSelfApproval) {
+	if _, err := svc.ApproveExclusion(ctx, exc.ID().String(), tenantID.String(), member, false); !errors.Is(err, scopedom.ErrExclusionSelfApproval) {
 		t.Fatalf("self-approval: got %v", err)
 	}
 	if excluded(t) {
@@ -875,13 +876,13 @@ func TestScopeServiceExclusion_PendingUntilApproved(t *testing.T) {
 	}
 
 	admin := shared.NewID().String()
-	if _, err := svc.ApproveExclusion(ctx, exc.ID().String(), tenantID.String(), admin); err != nil {
+	if _, err := svc.ApproveExclusion(ctx, exc.ID().String(), tenantID.String(), admin, false); err != nil {
 		t.Fatalf("approve: %v", err)
 	}
 	if !excluded(t) {
 		t.Fatal("an approved exclusion is not applied")
 	}
-	if _, err := svc.ApproveExclusion(ctx, exc.ID().String(), tenantID.String(), admin); !errors.Is(err, scopedom.ErrExclusionNotPending) {
+	if _, err := svc.ApproveExclusion(ctx, exc.ID().String(), tenantID.String(), admin, false); !errors.Is(err, scopedom.ErrExclusionNotPending) {
 		t.Fatalf("second approval: got %v, want ErrExclusionNotPending", err)
 	}
 	if _, err := svc.RejectExclusion(ctx, exc.ID().String(), tenantID.String(), admin); !errors.Is(err, scopedom.ErrExclusionNotPending) {
@@ -907,11 +908,11 @@ func TestScopeServiceExclusion_RejectedNeverApplies(t *testing.T) {
 	id, tid := exc.ID().String(), tenantID.String()
 	for name, try := range map[string]func() error{
 		"approve": func() error {
-			_, err := svc.ApproveExclusion(ctx, id, tid, "admin2")
+			_, err := svc.ApproveExclusion(ctx, id, tid, "admin2", false)
 			return err
 		},
 		"activate": func() error {
-			_, err := svc.ActivateExclusion(ctx, id, tid, "")
+			_, err := svc.ActivateExclusion(ctx, id, tid, "", false)
 			return err
 		},
 		"deactivate": func() error {
@@ -976,7 +977,7 @@ func TestScopeServiceActivateDeactivateExclusion(t *testing.T) {
 	er.exclusions[exc.ID().String()] = exc
 
 	t.Run("PendingCannotBeActivated", func(t *testing.T) {
-		_, err := svc.ActivateExclusion(context.Background(), exc.ID().String(), tenantID.String(), "")
+		_, err := svc.ActivateExclusion(context.Background(), exc.ID().String(), tenantID.String(), "", false)
 		if !errors.Is(err, scopedom.ErrExclusionNotApproved) {
 			t.Fatalf("activate pending: got %v, want ErrExclusionNotApproved", err)
 		}
@@ -1000,7 +1001,7 @@ func TestScopeServiceActivateDeactivateExclusion(t *testing.T) {
 	})
 
 	t.Run("Activate", func(t *testing.T) {
-		result, err := svc.ActivateExclusion(context.Background(), exc.ID().String(), tenantID.String(), "")
+		result, err := svc.ActivateExclusion(context.Background(), exc.ID().String(), tenantID.String(), "", false)
 		if err != nil {
 			t.Fatalf("expected no error, got: %v", err)
 		}
@@ -1443,7 +1444,7 @@ func TestScopeServiceApproveExclusionTenantIsolation(t *testing.T) {
 		exc, _ := scopedom.NewExclusion(tenantID, scopedom.ExclusionTypeDomain, "test.com", "reason", nil, "user1")
 		er.exclusions[exc.ID().String()] = exc
 
-		result, err := svc.ApproveExclusion(context.Background(), exc.ID().String(), tenantID.String(), "admin1")
+		result, err := svc.ApproveExclusion(context.Background(), exc.ID().String(), tenantID.String(), "admin1", false)
 		if err != nil {
 			t.Fatalf("expected no error, got: %v", err)
 		}
@@ -1460,7 +1461,7 @@ func TestScopeServiceApproveExclusionTenantIsolation(t *testing.T) {
 		exc, _ := scopedom.NewExclusion(tenantID, scopedom.ExclusionTypeDomain, "test.com", "reason", nil, "user1")
 		er.exclusions[exc.ID().String()] = exc
 
-		_, err := svc.ApproveExclusion(context.Background(), exc.ID().String(), shared.NewID().String(), "admin1")
+		_, err := svc.ApproveExclusion(context.Background(), exc.ID().String(), shared.NewID().String(), "admin1", false)
 		if !errors.Is(err, shared.ErrNotFound) {
 			t.Errorf("expected ErrNotFound, got: %v", err)
 		}
@@ -1479,7 +1480,7 @@ func TestScopeServiceActivateExclusionTenantIsolation(t *testing.T) {
 		exc.Deactivate()
 		er.exclusions[exc.ID().String()] = exc
 
-		_, err := svc.ActivateExclusion(context.Background(), exc.ID().String(), shared.NewID().String(), "")
+		_, err := svc.ActivateExclusion(context.Background(), exc.ID().String(), shared.NewID().String(), "", false)
 		if !errors.Is(err, shared.ErrNotFound) {
 			t.Errorf("expected ErrNotFound, got: %v", err)
 		}

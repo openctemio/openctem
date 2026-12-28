@@ -61,7 +61,7 @@ stores it once the cause is gone. The API log names the CVE and the reason.
 - `Received` (what the producer sent), `Skipped` (not stored for a reason:
   scope, exclusion, invalid), `Failed` (storing failed), `Suppressed`,
   `Outcomes` (below), assets created and updated;
-- errors as `{index, code}` with the code `store_failed`.
+- errors as `{index, code}` with the code `store_failed`; the index is the finding's place in the report as it was sent, whatever left the report before it. They are in that order.
 
 `IngestReceiptRepository.Record` applies it in one transaction:
 
@@ -124,7 +124,7 @@ where a received finding went when it is none of the action counts:
 | Outcome | Meaning |
 |---|---|
 | `merged` | a repeat of a finding the same report named, or one an earlier report of the receipt already acted on (another segment, another task of the run): one observation |
-| `exposure` | a template scanner's info match, filed as an exposure |
+| `exposure` | a template scanner's info match, stored as an exposure or an asset fact ([when it cannot be stored](exposure-taxonomy.md#when-a-match-cannot-be-stored) it stays a finding and counts there) |
 | `source_mitigated` | the source said it is mitigated: it resolves a finding instead of sighting one |
 | `unresolved_ref` | it named no asset of its segment (refused before ingest) |
 | `out_of_contract` | held for review with its asset by the tool's output contract |
@@ -253,7 +253,7 @@ has partial coverage and closes nothing.
 upload a complete scan of those assets by the tool of each of its files.
 It is a bulk close, so it is gated like `POST /findings/bulk/status` closing
 findings: the route asks for step-up when `coverage=full`
-(`requireStepUpWhenFullCoverage`), and the handler for `findings:status` and
+(`requireStepUpWhenImportCloses`), and the handler for `findings:status` and
 `findings:bulk_update` (403). `min_severity` is refused with it (400): a
 finding dropped below the threshold would read as fixed.
 `findingimport.Service.CheckCoverage` then refuses it before anything is read
@@ -393,8 +393,8 @@ and vi).
   outside the uploader's scope, a private program asset hidden from an
   administrator) close nothing; a full-coverage subset upload (one asset
   named twice) closes the finding it left out, with `closed 1`, `untouched 0`.
-- `internal/infra/http/routes/finding_import_stepup_test.go`: step-up only
-  for `coverage=full`.
+- `internal/infra/http/routes/finding_import_stepup_test.go`: step-up for
+  `coverage=full`, and for a person with `findings:verify` (a file can carry its own coverage).
 - `internal/app/findingimport/coverage_test.go`: a failed file, a finding not
   stored, a skipped record, a file naming no tool, the blinding guard, a
   request cut short and a scope that changed close nothing.

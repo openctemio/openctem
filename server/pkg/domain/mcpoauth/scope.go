@@ -30,6 +30,9 @@ const (
 	// ScopeScopeRead lets the check_scope tool ask whether a target may be
 	// tested. It reads the answer only; nothing here widens a scope.
 	ScopeScopeRead Scope = "mcp:scope.read"
+	// ScopeTasksRead reads remediation tasks. Its own scope: a connection made
+	// before it existed reads nothing more until its person allows it.
+	ScopeTasksRead Scope = "mcp:tasks.read"
 	// ScopeFindingsComment lets a write tool add comments to findings
 	// (findings:comment, never findings:severity or findings:write). Every
 	// call still needs the person's confirmation in the web UI (RFC-062 §10).
@@ -37,8 +40,9 @@ const (
 	// and only when the organization allows it.
 	ScopeFindingsComment Scope = "mcp:findings.comment"
 	// ScopeFindingsPropose lets a proposal tool file a false-positive or
-	// accepted-risk request in the person's name (findings:write, the
-	// permission of the REST request route). The request decides nothing:
+	// accepted-risk request in the person's name (findings:write or
+	// findings:request, as the REST request route; the token carries only
+	// what the person holds). The request decides nothing:
 	// another person approves it, never the person it was filed for. Like
 	// every write scope it is only granted through an insufficient_scope
 	// challenge, and only when the organization allows it.
@@ -47,6 +51,12 @@ const (
 	// in campaigns the person may add to (pentest:findings:write). Another
 	// campaign member confirms an AI draft, never its creator.
 	ScopePentestDraft Scope = "mcp:pentest.draft"
+	// ScopeWork lets an application work for the person without asking each
+	// time: comment, report a fix, file and withdraw their requests. The
+	// organization decides which of these still ask (docs/specs/ai-acts.md).
+	// Its own scope: a connection made before it goes on asking until its
+	// person allows it once.
+	ScopeWork Scope = "mcp:work"
 )
 
 // scopeInfo describes one scope.
@@ -68,9 +78,13 @@ var catalog = map[Scope]scopeInfo{ //nolint:gochecknoglobals // fixed scope tabl
 		perms: []permission.Permission{permission.AssetsRead},
 		title: "Read assets",
 	},
+	ScopeTasksRead: {
+		perms: []permission.Permission{permission.RemediationRead},
+		title: "Read remediation tasks",
+	},
 	ScopePathsRead: {
 		perms: []permission.Permission{permission.AttackPathsRead},
-		title: "Read attack paths and exposure chains",
+		title: "Read attack paths",
 	},
 	ScopeComplianceRead: {
 		perms: []permission.Permission{permission.ComplianceFrameworksRead},
@@ -82,13 +96,18 @@ var catalog = map[Scope]scopeInfo{ //nolint:gochecknoglobals // fixed scope tabl
 		write: true,
 	},
 	ScopeFindingsPropose: {
-		perms: []permission.Permission{permission.FindingsWrite},
+		perms: []permission.Permission{permission.FindingsWrite, permission.FindingsRequest},
 		title: "Propose false positives and accepted risks, each decided by another person",
 		write: true,
 	},
 	ScopePentestDraft: {
 		perms: []permission.Permission{permission.PentestFindingsWrite},
 		title: "Save pentest findings as drafts, each confirmed by another campaign member",
+		write: true,
+	},
+	ScopeWork: {
+		perms: []permission.Permission{permission.FindingsComment, permission.FindingsFixApply, permission.FindingsRequest, permission.FindingsWrite},
+		title: "Work for you: comment, report fixes, file and withdraw your requests",
 		write: true,
 	},
 	ScopeScopeRead: {

@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"net/url"
 	"strings"
 	"time"
 
@@ -17,6 +16,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/pagination"
+	"github.com/openctemio/openctem/server/pkg/passwordlink"
 )
 
 // AccessRequestHandler serves the request-access queue: the public form and
@@ -286,7 +286,7 @@ func (h *AccessRequestHandler) Approve(w http.ResponseWriter, r *http.Request) {
 			exp := setup.SetupExpiresAt
 			resp.OwnerSetup.SetupExpiresAt = &exp
 			if h.appBaseURL != "" {
-				resp.OwnerSetup.SetupURL = h.appBaseURL + "/set-password#token=" + url.QueryEscape(setup.SetupToken)
+				resp.OwnerSetup.SetupURL = passwordlink.Setup(h.appBaseURL, setup.SetupToken, setup.User.Email())
 			}
 		}
 	}

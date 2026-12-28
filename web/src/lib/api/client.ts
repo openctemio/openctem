@@ -8,6 +8,7 @@
 import { endSessionAndSignIn, useAuthStore } from '@/stores/auth-store'
 import type { ApiError, ApiRequestOptions, ApiResponse } from './types'
 import { ApiClientError } from './error-handler'
+import { documentTranslate } from './error-message'
 import {
   isOrganizationSuspended,
   notifyOrganizationSuspended,
@@ -649,7 +650,7 @@ export async function apiClient<T = unknown>(
 
     // Handle network errors
     if (error instanceof TypeError) {
-      throw new ApiClientError('Network error - please check your connection', 'NETWORK_ERROR', 0, {
+      throw new ApiClientError(networkErrorText(), 'NETWORK_ERROR', 0, {
         originalError: error.message,
       })
     }
@@ -658,6 +659,14 @@ export async function apiClient<T = unknown>(
     const errorMessage = error instanceof Error ? error.message : 'An unexpected error occurred'
     throw new ApiClientError(errorMessage, 'UNKNOWN_ERROR', 500, { originalError: error })
   }
+}
+
+/** The sentence of a lost connection, in the page's language: some places print an error's message as it is. */
+function networkErrorText(): string {
+  return documentTranslate()(
+    'errors.network',
+    'Could not reach the server. Check your connection and try again.'
+  )
 }
 
 /** The request id an error body carries, when it is a plain string. */
@@ -894,7 +903,7 @@ export async function uploadFile<T = unknown>(
 
     // Error handler
     xhr.addEventListener('error', () => {
-      reject(new ApiClientError('Network error during upload', 'NETWORK_ERROR', 0))
+      reject(new ApiClientError(networkErrorText(), 'NETWORK_ERROR', 0))
     })
 
     // Send request

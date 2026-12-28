@@ -48,6 +48,9 @@ type Attribute struct {
 	Enum []string `json:"enum,omitempty"`
 }
 
+// attrDataFlow ends with the platform's own link, which stays a link.
+const attrDataFlow = "finding.data_flow"
+
 var severityEnum = []string{"critical", "high", "medium", "low", "info"}
 
 var findingStatusEnum = []string{
@@ -83,6 +86,9 @@ var catalog = []Attribute{
 	{Path: "finding.file_path", Kind: ObjectFinding, Type: TypeText, Tier: MinSummary, Inbound: InboundNever},
 	{Path: "finding.start_line", Kind: ObjectFinding, Type: TypeNumber, Tier: MinSummary, Inbound: InboundNever},
 	{Path: "finding.location", Kind: ObjectFinding, Type: TypeText, Tier: MinSummary, Inbound: InboundNever},
+	// The path the data takes in a code finding, and the code of its steps.
+	{Path: attrDataFlow, Kind: ObjectFinding, Type: TypeText, Tier: MinSummary, Inbound: InboundNever},
+	{Path: "finding.data_flow_code", Kind: ObjectFinding, Type: TypeText, Tier: MinFull, Inbound: InboundNever},
 	{Path: "finding.display_title", Kind: ObjectFinding, Type: TypeText, Tier: MinSummary, Inbound: InboundNever},
 	{Path: "finding.asset_name", Kind: ObjectFinding, Type: TypeText, Tier: MinSummary, Inbound: InboundNever},
 	{Path: "finding.asset_type", Kind: ObjectFinding, Type: TypeText, Tier: MinSummary, Inbound: InboundNever},

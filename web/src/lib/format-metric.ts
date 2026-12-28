@@ -242,6 +242,19 @@ const RELATIVE_STEPS: Array<[Intl.RelativeTimeFormatUnit, number]> = [
   ['year', Number.POSITIVE_INFINITY],
 ]
 
+/**
+ * One relative time in lower case, so it reads inside a sentence. The language
+ * data capitalises some Vietnamese words ("Ngày kia") and not others.
+ */
+export function relativeText(
+  rtf: Intl.RelativeTimeFormat,
+  value: number,
+  unit: Intl.RelativeTimeFormatUnit
+): string {
+  const text = rtf.format(value, unit)
+  return text.charAt(0).toLocaleLowerCase() + text.slice(1)
+}
+
 /** "5 minutes ago" / "in 2 hours", in the locale. Invalid dates are "—". */
 export function formatRelativeTime(
   date: string | Date | null | undefined,
@@ -260,10 +273,10 @@ export function formatRelativeTime(
     rtf = new Intl.RelativeTimeFormat('en', { numeric: 'auto', style })
   }
   for (const [unit, size] of RELATIVE_STEPS) {
-    if (Math.abs(value) < size) return rtf.format(Math.round(value), unit)
+    if (Math.abs(value) < size) return relativeText(rtf, Math.round(value), unit)
     value /= size
   }
-  return rtf.format(Math.round(value), 'year')
+  return relativeText(rtf, Math.round(value), 'year')
 }
 
 /**

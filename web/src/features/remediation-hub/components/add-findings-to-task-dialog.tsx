@@ -334,6 +334,7 @@ export function AddFindingsToTaskDialog({
               ) : (
                 <div className="space-y-3">
                   <Input
+                    role="searchbox"
                     value={search}
                     placeholder={t('remediationClaim.add.searchTasks')}
                     aria-label={t('remediationClaim.add.searchTasks')}

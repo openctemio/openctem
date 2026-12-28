@@ -6,6 +6,7 @@
  */
 
 import type { AssetSelectionDocument } from '@/features/assets/lib/asset-selection'
+import type { ExclusionRuleRef } from '@/lib/exclusion-rule'
 import type { ScanRun } from './scan-workflow-types'
 
 // Scan types
@@ -549,16 +550,11 @@ export interface RunDispatch {
   /** Targets the organization's exclusions left out, with the matching rules (first 50). */
   excluded?: {
     target?: string
-    rules?: {
-      kind?: string
-      id?: string
-      pattern?: string
-      path_unreadable?: boolean
-      resolved_name?: string
-      resolved_at?: string
-    }[]
+    rules?: ExclusionRuleRef[]
     cut?: boolean
     removed_addresses?: number
+    /** Only the web tools of the workflow leave it out; not in `excluded_targets`. */
+    web_only?: boolean
   }[]
 }
 

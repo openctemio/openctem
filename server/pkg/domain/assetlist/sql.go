@@ -41,7 +41,10 @@ func ValidScopeStatus(s string) bool {
 // HostSQL is the lower-case host an asset name names (asset.HostOf),
 // for an assets alias.
 func HostSQL(a string) string {
+	// The first branch is the last one for a plain name, without the regular
+	// expressions, which cost most when a whole inventory is read.
 	return strings.ReplaceAll(`lower(rtrim(trim(both '[]' from CASE
+			WHEN strpos(A.name, ':') = 0 AND left(A.name, 1) <> '[' THEN A.name
 			WHEN A.name ~ '://' THEN substring(A.name from '://(?:[^@/]*@)?(\[[^\]]+\]|[^/:?#]+)')
 			WHEN A.name ~ '^\[[^\]]+\]' THEN substring(A.name from '^(\[[^\]]+\])')
 			WHEN A.name ~ ':[0-9]{1,5}[:/](tcp|udp|sctp)$' THEN regexp_replace(A.name, ':[0-9]{1,5}[:/](tcp|udp|sctp)$', '')
@@ -159,6 +162,17 @@ func ScopeNormMatchSQL(e, kind, h, i, n string) string {
 			    AND right(%[5]s, length(split_part(%[2]s.p, '*', 2))) = split_part(%[2]s.p, '*', 2)))))`,
 		kind, e, h, i, n)
 }
+
+// excludedBySQL is "an exclusion among {arg}, in effect, matches the asset":
+// the assets the out-of-scope list counts for it. The patterns are read once.
+var excludedBySQL = `EXISTS (
+	WITH xb AS MATERIALIZED (SELECT se.exclusion_type AS kind, ` + ScopeEntryNormSQL("se") + ` FROM scope_exclusions se
+		WHERE se.tenant_id = {tenant} AND se.id = ANY({arg}) AND se.status = 'active' AND se.approved_at IS NOT NULL
+		  AND (se.expires_at IS NULL OR se.expires_at > now())
+		  AND se.exclusion_type NOT IN ('finding_type', 'scanner', 'path'))
+	SELECT 1 FROM xb CROSS JOIN LATERAL (SELECT v.host, CASE WHEN pg_input_is_valid(v.host, 'inet') THEN v.host::inet END AS ip
+		FROM (SELECT ` + HostSQL("a") + ` AS host) v) xh
+	WHERE ` + ScopeNormMatchSQL("xb", "xb.kind", "xh.host", "xh.ip", "lower(a.name)") + `)`
 
 // MonitoringStateSQL is the monitoring state of an assets alias
 // (asset.MonitoringStateOf in SQL; the precedence is the same). scanned is

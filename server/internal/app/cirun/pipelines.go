@@ -13,6 +13,9 @@ import (
 type PipelineView struct {
 	cirun.Pipeline
 	Assessment cirun.Assessment
+	// LastVerdict is the newest gate result on any branch or request, set
+	// when the default branch has none.
+	LastVerdict *cirun.BranchVerdict
 }
 
 // PipelineListInput narrows a pipeline listing.
@@ -36,6 +39,10 @@ type PipelineListOutput struct {
 	Items  []PipelineView
 	Total  int
 	Counts map[cirun.PipelineStatus]int
+	// FailingElsewhere counts the active pipelines without a result on the
+	// default branch whose newest result, on another branch or a request,
+	// is failing. Counts has them by their status, never as failing.
+	FailingElsewhere int
 }
 
 // MaxPipelinesPerPage bounds a listing page.
@@ -55,13 +62,23 @@ func (s *Service) ListPipelines(ctx context.Context, tenantID shared.ID, in Pipe
 		out.Counts[st] = 0
 	}
 	q := strings.ToLower(strings.TrimSpace(in.Search))
-	matched := make([]PipelineView, 0, len(all))
+	searched := make([]PipelineView, 0, len(all))
 	for _, v := range all {
 		if q != "" && !strings.Contains(strings.ToLower(v.RepositoryName), q) &&
 			!strings.Contains(strings.ToLower(v.WorkflowPath), q) && !strings.Contains(strings.ToLower(v.WorkflowName), q) {
 			continue
 		}
+		searched = append(searched, v)
+	}
+	if err := s.addLastVerdicts(ctx, tenantID, searched); err != nil {
+		return nil, err
+	}
+	matched := make([]PipelineView, 0, len(searched))
+	for _, v := range searched {
 		out.Counts[v.Assessment.Status]++
+		if v.LastVerdict != nil && v.LastVerdict.Gate() == cirun.GateFailing && !v.Assessment.Status.IsInactive() {
+			out.FailingElsewhere++
+		}
 		switch {
 		case len(in.Statuses) > 0:
 			if !slices.Contains(in.Statuses, v.Assessment.Status) {
@@ -98,6 +115,29 @@ func (s *Service) ListPipelines(ctx context.Context, tenantID shared.ID, in Pipe
 	return out, nil
 }
 
+// addLastVerdicts gives the views without a result on the default branch the
+// newest result of any other branch or request.
+func (s *Service) addLastVerdicts(ctx context.Context, tenantID shared.ID, views []PipelineView) error {
+	ps := make([]*cirun.Pipeline, len(views))
+	for i := range views {
+		ps[i] = &views[i].Pipeline
+	}
+	ids := cirun.WithoutDefaultVerdict(ps)
+	if len(ids) == 0 {
+		return nil
+	}
+	found, err := s.repo.LastBranchVerdicts(ctx, tenantID, ids)
+	if err != nil {
+		return err
+	}
+	for i := range views {
+		if v, ok := found[views[i].ID]; ok && views[i].LastDefaultVerdict == "" {
+			views[i].LastVerdict = &v
+		}
+	}
+	return nil
+}
+
 // AssessPipelines returns every pipeline the filter admits with its status
 // (the fleet read model; bounded by the tenant cap).
 func (s *Service) AssessPipelines(ctx context.Context, tenantID shared.ID, f cirun.PipelineFilter) ([]PipelineView, error) {
@@ -120,7 +160,11 @@ func (s *Service) GetPipeline(ctx context.Context, tenantID, id shared.ID) (*Pip
 	if err != nil {
 		return nil, err
 	}
-	return &PipelineView{Pipeline: *p, Assessment: p.Assess(s.now().UTC(), s.versions())}, nil
+	views := []PipelineView{{Pipeline: *p, Assessment: p.Assess(s.now().UTC(), s.versions())}}
+	if err := s.addLastVerdicts(ctx, tenantID, views); err != nil {
+		return nil, err
+	}
+	return &views[0], nil
 }
 
 // PipelineBranches returns the pipeline's branches (runs per branch).

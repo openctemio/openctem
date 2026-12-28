@@ -114,6 +114,18 @@ once: a value is text, never read as a placeholder. A name outside the list, or 
 event does not have, stays as written. Each value is masked, then cut to 2,000
 characters; in the link it is escaped.
 
+**Pentest findings.** A step about a pentest finding runs only for a person who is a member of its campaign
+or an administrator; for anybody else the finding does not exist (404). A notification step never sends one,
+whoever runs the automation and whatever its text says: like a ticket step it is refused
+(`internal/app/automation/message_gate.go`), in `simulate` and in the preview of a draft too. This also keeps the campaign's TLP. A finding
+that cannot be read is not sent.
+
+**What a webhook receives.** `event_type` `workflow_notification`, the title, body, severity and link of the
+step, `finding_id` when the run is about one finding, and an `idempotency_key` (also the `webhook-id` header) that
+belongs to this step of this run: a receiver that has seen it drops the copy. The finding is the one the check above
+has read in the automation's organization; the receiver reads the rest of it with rights of its own. Payload and signature:
+[Notification system](notification-system.md#generic-webhook-payload).
+
 ## Versions and mode
 
 The nodes and edges of an automation are its **draft**. `POST
@@ -142,7 +154,9 @@ published version becomes `superseded`.
 - **Owner.** Publishing (and switching on) makes the caller the owner live
   runs act as. Editing the draft does not change the owner any more: a draft
   only simulates, and nothing an editor changes acts before someone publishes
-  it. Publishing needs the permission of every step of the definition it
+  it. Switching on, publishing, rolling back and continuing a paused run need a
+  person: a request without one (a key that belongs to the organization) is
+  refused with 403. Such a key can switch an automation off. Publishing needs the permission of every step of the definition it
   stores: the service runs the check on that exact definition (a concurrent
   draft edit cannot slip an unchecked step in), and stores the version and
   switches the automation live in one transaction. Rollback checks the old
@@ -179,12 +193,12 @@ owner may not run.
 Each step records a trace on `automation_run_steps`: `in_count` (subjects
 that reached it), `out_count` (acted on, or would act on) and `skipped`, per
 reason (`condition_false`, `branch_not_taken`, `both_answers`, `no_change`, `no_subject`,
-`refused:not_authorized`, and for a ticket step that filed nothing
+`refused:not_authorized`, `refused:pentest_message` in a preview, and for a ticket step that filed nothing
 `held:below_threshold`, `held:daily_cap` or `held:waiting_status` (the connection's create policy; the last waits for its create-from status) or
-`held:finding_held` (the finding waits for verification)). The run view shows
+`held:finding_held` (the finding waits for verification)), and for a message `held:severity_off` (the channel does not want its severity). The run view shows
 such a step as Held with the reason, not as completed. Every notification and ticket step records a
 delivery in `automation_deliveries`: channel, target, mode, status
-(`simulated`, never sent; `sent`, `failed`, `held` by a create policy or because the finding waits for verification),
+(`simulated`, never sent; `sent`, `failed`, `held` by a create policy, because the finding waits for verification, or because the channel does not want the severity),
 attempts, external reference, and a payload limited to an allow-list
 (title, severity, subject, provider, project, issue type, repository, body
 length): never a body, headers or a secret.
@@ -393,9 +407,14 @@ event:
   (`trigger_config.allow_automation_triggers: true`). This is off by default;
 - starts nothing beyond depth 3;
 - starts an automation at most once per subject in 10 minutes (the subject
-  cooldown). AI-triage events have the same cooldown, because a triage
-  request made by an automation comes back as a triage event the guard cannot
-  trace.
+  cooldown). AI-triage events always have the same cooldown.
+
+An AI run an automation asked for keeps the cause while it waits and runs, so its
+`ai_triage_completed` or `ai_triage_failed` event carries it. There another automation
+needs `allow_automation_triggers` only when it asks the AI itself, and an automation that
+asks the AI runs at most once in a chain. Automations together
+ask about one finding at most 3 times a day
+([automation-ai-step.md](../specs/automation-ai-step.md)).
 
 Two automations that undo each other therefore stop after at most four
 levels instead of looping. A refused start is logged with its reason
@@ -405,10 +424,12 @@ levels instead of looping. A refused start is logged with its reason
 
 When the latest 20 finished runs of an automation all failed, the platform
 switches it off (`is_active = false`, audited as a deactivation with reason
-`consecutive_failures`). Records of throttled events are not counted. Someone
-must fix the automation and switch it on again. Run statistics are written on
-the automation as it is stored when the run ends, so a switch-off made while a
-run executed is not undone.
+`consecutive_failures`) and tells every administrator. They are told earlier, at the
+first refused run, when a step is refused because of the owner; the automation's page
+says why. Records of throttled
+events are not counted. Someone must fix the automation and switch it on again.
+Run statistics are written on the automation as it is stored when the run ends,
+so a switch-off made while a run executed is not undone.
 
 Code: `pkg/domain/automation/run_limits.go` (the values),
 `internal/app/automation/loop_guard.go` (the loop guard),

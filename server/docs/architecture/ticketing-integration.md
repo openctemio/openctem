@@ -343,6 +343,30 @@ action, so it is a durable job (`durable_jobs`, see
 with retry/backoff. A status change can no longer lose its push to a Redis outage,
 and a Jira failure never fails the originating status change.
 
+### The data flow of a code finding
+
+A ticket of a finding with a data flow has a "Data flow" section right after
+the location ([spec](../specs/ticket-data-flow.md)): one line per step with its
+number, role (source, passes through, cleaned, sink), file, line and message.
+
+- `ticketing.DataFlows` reads the flow and `ticketing.NewDataFlowSection` lays
+  it out, for every writer: `ticketDescription` (Jira without a mapping),
+  `buildIssueBody` (GitHub, in a closed code block) and the mapping attribute
+  `finding.data_flow`. `finding.data_flow_code` (code of the same steps) has the
+  Full data level and is in no preset.
+- Limits: 8 steps (first, last, cleaning steps, then by the scanner's
+  importance), 200 characters a message, 3,000 characters in all. What is left
+  out is counted in the last line, with the link to the finding, which is
+  never cut.
+- Steps are scanner text: paths go through `DisplayPath`, everything through
+  secret removal and the encoder of the ticket system. A secret or data
+  exposure finding has neither value.
+- The template filter `prefix:"text"` writes its text only before a value, so
+  the preset leaves no empty line for a finding without a flow.
+- Ingest stores the flow of a new finding before it announces the finding, so
+  a ticket opened by a rule has the section. A flow that cannot be read leaves
+  the section out; the ticket is still created.
+
 ## Outbound gate
 
 Every path that sends finding or task content to a tracker asks one gate first,
@@ -877,8 +901,23 @@ when Jira is no longer used.
 - The Jira webhook must send the comment events too: subscribe it to
   **Issue updated**, **Comment created** and **Comment updated**.
 
-Known limit: comments the integration itself posts to the issue come back as
-copied comments under the integration account's name.
+#### Our own comments
+
+A comment OpenCTEM posts (a check result, a note with a move) is not copied back:
+the timeline already has what it reports. Before a comment is sent, a hash of its
+text is stored in `jira_own_comments`; Jira's answer adds the comment's id, and a
+clear refusal removes the record (`internal/app/jira/own_comments.go`).
+
+- A comment that comes in with a known id is ours. When somebody has changed its
+  text in Jira, the changed text is copied as an edit, with the person who made it.
+- Without an id (Jira's message came before its answer, the answer was lost, or the
+  comment went out with a move, for which Jira names no id) it is ours when the text
+  equals one that was sent to the same ticket and has no id yet, and the connection's
+  account wrote it. A record is used once.
+- A record with an id stays as long as the connection; one without is kept 30 days.
+- Any other comment by the connection's account is a person's and is copied.
+- Copies made before this existed stay stored. The timeline leaves out those that
+  are word for word one of our check results (`notOurCheckComment`).
 
 Planned: a final import of each linked issue's comments and status history
 when a connection is disconnected.

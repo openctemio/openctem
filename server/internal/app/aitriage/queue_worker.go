@@ -39,6 +39,9 @@ const (
 	fillAtOnce = 200
 )
 
+// errNoEnd: the run took longer than MaxClaimTime.
+var errNoEnd = errors.New("the run did not end")
+
 // QueueWorker runs what waits in the queue (docs/specs/ai-work-queue.md): a
 // place at the model first, then the run whose turn it is, then once more
 // everything that may have changed while it waited.
@@ -121,9 +124,12 @@ func (w *QueueWorker) Stop() {
 
 // keepUp takes up what a dead worker left and what waited before the queue.
 func (w *QueueWorker) keepUp(ctx context.Context) {
-	ended, err := w.queue.ReturnDead(ctx)
+	ended, back, err := w.queue.ReturnDead(ctx)
 	if err != nil {
 		w.log.Error("runs of dead workers not taken up", "error", err)
+	}
+	for _, c := range back {
+		w.svc.announceChanged(c.Tenant, c.Finding)
 	}
 	for _, c := range ended {
 		metrics.AITriageRunsTotal.WithLabelValues(FailStuck).Inc()
@@ -230,6 +236,8 @@ func (w *QueueWorker) onConnection(ctx context.Context, c aitriagedom.QueuedConn
 func (w *QueueWorker) run(ctx context.Context, c aitriagedom.ClaimedRun) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	ctx, stop := context.WithTimeoutCause(ctx, aitriagedom.MaxClaimTime, errNoEnd)
+	defer stop()
 	claimed := ctx // its own variable: ctx gets other values below
 	safego.Go(w.log, "ai-queue:renew", func() { w.renew(claimed, cancel, c) })
 
@@ -239,7 +247,9 @@ func (w *QueueWorker) run(ctx context.Context, c aitriagedom.ClaimedRun) {
 		defer done()
 		if err := w.queue.PutBack(pctx, c, after, reason, failed); err != nil {
 			w.log.Error("a run was not put back; it goes back when its claim ends", "error", err, "result_id", c.Run.String())
+			return
 		}
+		w.svc.announceChanged(c.Tenant, c.Finding)
 	}
 	ctx = aitriagedom.WithClaim(ctx, c)
 	switch ok, err := w.stillAsked(ctx, c); {
@@ -255,6 +265,15 @@ func (w *QueueWorker) run(ctx context.Context, c aitriagedom.ClaimedRun) {
 	err := w.svc.ProcessTriage(ctx, c.Run, c.Tenant, c.Finding)
 	var wait *aitriagedom.WaitsError
 	switch {
+	case err != nil && errors.Is(context.Cause(ctx), errNoEnd):
+		// It counts as a failure, or a run that hangs would come back for ever.
+		if c.Failed < maxTimeoutRetries {
+			put(failedRetry*time.Duration(c.Failed+1), "", true)
+			return
+		}
+		ectx, done := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer done()
+		w.svc.endRun(ectx, c, FailTimeout)
 	case errors.As(err, &wait):
 		put(wait.After, wait.Reason, false)
 	case ctx.Err() != nil:
@@ -264,6 +283,12 @@ func (w *QueueWorker) run(ctx context.Context, c aitriagedom.ClaimedRun) {
 	default:
 		put(failedRetry*time.Duration(c.Failed+1), "", true)
 	}
+}
+
+// ofCheck reports whether the work is a question of an AI check of many findings.
+func ofCheck(ctx context.Context) bool {
+	c, ok := aitriagedom.ClaimOf(ctx)
+	return ok && c.Check
 }
 
 // renew shows that the run lives, and gives it up when somebody else has it.
@@ -309,7 +334,20 @@ func (w *QueueWorker) stillAsked(ctx context.Context, c aitriagedom.ClaimedRun) 
 			return false, err
 		}
 	}
+	if len(keep) == 0 && c.Automatic && !c.Responsible.IsZero() {
+		// An automation asked: with the rights its person has now.
+		return w.svc.responsibleMayTriage(ctx, c.Tenant, c.Responsible, c.Finding)
+	}
 	return len(keep) > 0 || c.Automatic, nil
+}
+
+// responsibleMayTriage reports whether the person an automation acts as may ask
+// about the finding now.
+func (s *AITriageService) responsibleMayTriage(ctx context.Context, tenant, person, finding shared.ID) (bool, error) {
+	if s.requesterRights == nil {
+		return false, errRightsUnknown
+	}
+	return s.requesterRights.MayTriage(ctx, tenant, person, finding)
 }
 
 var errRightsUnknown = errors.New("nobody can say what the people who asked may see")
@@ -336,27 +374,24 @@ func (s *AITriageService) claimedContext(ctx context.Context, tenantID, resultID
 	return t, nil
 }
 
-// endRun ends a claimed run with a code.
+// endRun ends a claimed run with a code, unless it has ended.
 func (s *AITriageService) endRun(ctx context.Context, c aitriagedom.ClaimedRun, code string) {
 	t, err := s.triageRepo.GetTriageContext(ctx, c.Tenant, c.Run)
 	if err != nil {
 		s.logger.Error("AI triage: run not ended", "error", err, "result_id", c.Run.String())
 		return
 	}
-	_ = s.failTriage(ctx, t.Result, code)
+	if t.Result.Status() == aitriagedom.TriageStatusProcessing {
+		_ = s.failTriage(ctx, t.Result, code)
+	}
 }
 
 // announceFailure tells the finding's page about a run the queue ended.
 func (s *AITriageService) announceFailure(ctx context.Context, tenantID, resultID shared.ID) {
 	r, err := s.triageRepo.GetByID(ctx, tenantID, resultID)
-	if err != nil || s.triageBroadcaster == nil {
+	if err != nil {
 		return
 	}
-	s.triageBroadcaster.BroadcastTriage("triage:"+r.FindingID().String(), map[string]any{
-		keyType: eventFailed,
-		keyTriage: map[string]any{
-			"id": resultID.String(), keyFindingID: r.FindingID().String(), keyTenantID: tenantID.String(),
-			keyStatus: string(aitriagedom.TriageStatusFailed), keyErrorCode: PublicFailureCode(r.ErrorMessage()),
-		},
-	}, tenantID.String())
+	s.tellAskers(ctx, tenantID, r.FindingID(), resultID, true)
+	s.announceChanged(tenantID, r.FindingID())
 }

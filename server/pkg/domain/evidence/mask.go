@@ -58,20 +58,20 @@ func IsPlaceholder(p string) bool {
 // Sensitive header names (lower case). Any other header whose name matches
 // sensitiveHeaderPattern is masked as well.
 var sensitiveHeaders = map[string]string{ //nolint:gochecknoglobals // static table
-	"authorization":        "authorization",
-	"proxy-authorization":  "authorization",
-	"cookie":               "cookie",
-	"set-cookie":           "cookie",
-	"x-api-key":            "api_key",
-	"api-key":              "api_key",
-	"apikey":               "api_key",
-	"x-auth-token":         "token",
-	"x-access-token":       "token",
-	"x-csrf-token":         "token",
-	"x-xsrf-token":         "token",
-	"private-token":        "token",
-	"x-amz-security-token": "token",
-	"x-goog-api-key":       "api_key",
+	"authorization":        kindAuthorization,
+	"proxy-authorization":  kindAuthorization,
+	"cookie":               kindCookie,
+	"set-cookie":           kindCookie,
+	"x-api-key":            kindAPIKey,
+	"api-key":              kindAPIKey,
+	"apikey":               kindAPIKey,
+	"x-auth-token":         kindToken,
+	"x-access-token":       kindToken,
+	"x-csrf-token":         kindToken,
+	"x-xsrf-token":         kindToken,
+	"private-token":        kindToken,
+	"x-amz-security-token": kindToken,
+	"x-goog-api-key":       kindAPIKey,
 }
 
 var sensitiveHeaderPattern = regexp.MustCompile(`(?i)(token|secret|passw|api[-_]?key|session|auth|signature|credential)`)
@@ -87,12 +87,12 @@ var shapePatterns = []struct { //nolint:gochecknoglobals // static table
 	{"private_key", regexp.MustCompile(`-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]+?-----END [A-Z ]*PRIVATE KEY-----`)},
 	{"jwt", regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b`)},
 	{"aws_key", regexp.MustCompile(`\b(?:AKIA|ASIA|AGPA|AIDA|AROA|AIPA|ANPA|ANVA)[0-9A-Z]{16}\b`)},
-	{"token", regexp.MustCompile(`\bgh[pousr]_[0-9A-Za-z]{20,}\b`)},
-	{"token", regexp.MustCompile(`\bgithub_pat_[0-9A-Za-z_]{20,}\b`)},
-	{"token", regexp.MustCompile(`\bglpat-[0-9A-Za-z_-]{20,}\b`)},
-	{"token", regexp.MustCompile(`\bxox[baprs]-[0-9A-Za-z-]{10,}\b`)},
-	{"api_key", regexp.MustCompile(`\bAIza[0-9A-Za-z_-]{35}\b`)},
-	{"api_key", regexp.MustCompile(`\bsk_(?:live|test)_[0-9A-Za-z]{16,}\b`)},
+	{kindToken, regexp.MustCompile(`\bgh[pousr]_[0-9A-Za-z]{20,}\b`)},
+	{kindToken, regexp.MustCompile(`\bgithub_pat_[0-9A-Za-z_]{20,}\b`)},
+	{kindToken, regexp.MustCompile(`\bglpat-[0-9A-Za-z_-]{20,}\b`)},
+	{kindToken, regexp.MustCompile(`\bxox[baprs]-[0-9A-Za-z-]{10,}\b`)},
+	{kindAPIKey, regexp.MustCompile(`\bAIza[0-9A-Za-z_-]{35}\b`)},
+	{kindAPIKey, regexp.MustCompile(`\bsk_(?:live|test)_[0-9A-Za-z]{16,}\b`)},
 }
 
 // CredentialShapes returns the kinds of the well-known credential shapes
@@ -119,9 +119,9 @@ var jsonPair = regexp.MustCompile(`"([A-Za-z0-9_.-]{1,64})"\s*:\s*"((?:[^"\\]|\\
 // assignPair: name=value / name: value (forms, query strings, config text).
 var assignPair = regexp.MustCompile(`(?i)\b([A-Za-z0-9_.-]{1,64})(\s*[:=]\s*)(['"]?)([^\s'"&;,<>]+)`)
 
-// cookieInText: a Cookie / Set-Cookie header written inside text (a curl
-// command, a log line).
-var cookieInText = regexp.MustCompile(`(?i)\b(set-cookie|cookie)\s*:\s*([^'"\r\n]+)`)
+// cookieInCode: a Cookie / Set-Cookie header written inside code. In any other
+// text the shared finder reads cookies.
+var cookieInCode = regexp.MustCompile(`(?i)\b(set-cookie|cookie)\s*:\s*([^'"\r\n]+)`)
 
 // urlInText finds URLs inside text, to mask their userinfo and query.
 var urlInText = regexp.MustCompile(`https?://[^\s"'<>]+`)
@@ -201,7 +201,10 @@ func Mask(it Item) (Item, []Secret) {
 		m.collectHTTP(it.HTTP)
 	}
 	for _, s := range textFields(&it) {
-		m.collectText(*s)
+		m.collectText(*s, it.File != nil && s == &it.File.Snippet)
+	}
+	for _, h := range allHeaders(&it) {
+		m.addParts(h.Value, headerParts(*h))
 	}
 	it.Sensitive = nil
 	if len(m.byValue) > 0 {
@@ -221,6 +224,7 @@ func Mask(it Item) (Item, []Secret) {
 		}
 		remapMatches(&it, matched, r.Replace)
 	}
+	hideRest(&it)
 	maskEmails(&it)
 	return it, m.secrets
 }
@@ -410,10 +414,10 @@ func (m *masker) collectHeaders(hs []Header) {
 			if !sensitiveHeaderPattern.MatchString(name) {
 				continue
 			}
-			kind = "token"
+			kind = kindToken
 		}
 		switch {
-		case name == "cookie":
+		case name == kindCookie:
 			for _, part := range strings.Split(h.Value, ";") {
 				if _, v, ok := strings.Cut(part, "="); ok {
 					m.add(kind, v)
@@ -424,7 +428,7 @@ func (m *masker) collectHeaders(hs []Header) {
 			if _, v, ok := strings.Cut(first, "="); ok {
 				m.add(kind, v)
 			}
-		case kind == "authorization":
+		case kind == kindAuthorization:
 			if scheme, cred, ok := strings.Cut(strings.TrimSpace(h.Value), " "); ok && isAuthScheme(scheme) {
 				m.add(kind, cred)
 			} else {
@@ -460,8 +464,8 @@ func (m *masker) collectURL(raw string) {
 	for name, vals := range u.Query() {
 		if sensitiveParam.MatchString(name) {
 			for _, v := range vals {
-				m.add("token", v)
-				m.add("token", url.QueryEscape(v))
+				m.add(kindToken, v)
+				m.add(kindToken, url.QueryEscape(v))
 			}
 		}
 	}
@@ -492,34 +496,71 @@ func (m *masker) collectForm(body string, hs []Header) {
 	}
 }
 
-// collectText finds secrets in free text by name and by shape.
-func (m *masker) collectText(s string) {
-	if s == "" {
-		return
-	}
-	for _, p := range shapePatterns {
-		for _, v := range p.re.FindAllString(s, 50) {
+func (m *masker) addParts(s string, parts []part) {
+	for _, p := range parts {
+		for _, v := range forms(s[p.start:p.end]) {
 			m.add(p.kind, v)
 		}
 	}
-	for _, g := range bearerPattern.FindAllStringSubmatch(s, 50) {
-		m.add("authorization", g[2])
-	}
-	for _, g := range jsonPair.FindAllStringSubmatch(s, 200) {
-		if sensitiveParam.MatchString(g[1]) || sensitiveHeaderPattern.MatchString(g[1]) {
-			m.add("token", g[2])
+}
+
+// forms are a value and, when it is encoded as in an address, what it stands
+// for: a page repeats a parameter without the encoding.
+func forms(v string) []string {
+	if strings.Contains(v, "%") {
+		if plain, err := url.QueryUnescape(v); err == nil && plain != v && len(plain) >= minSecretLen && saysSomething(plain) {
+			return []string{v, plain}
 		}
 	}
-	for _, g := range assignPair.FindAllStringSubmatch(s, 200) {
-		if sensitiveParam.MatchString(g[1]) {
-			m.add("token", g[4])
+	return []string{v}
+}
+
+// collectText finds the secrets in a text. The shared finder decides; the rules
+// here add the forms it does not know. A find of theirs inside one of its values
+// is only a piece of that secret (a link in a password) and does not count.
+// Code has its own masker when it is read, so only the rules here run on it.
+func (m *masker) collectText(s string, code bool) {
+	if s == "" {
+		return
+	}
+	var parts []part
+	if !code {
+		parts = secretParts(s)
+	}
+	add := func(kind string, from, to int) {
+		for _, p := range parts {
+			if p.start <= from && to <= p.end && to-from < p.end-p.start {
+				return
+			}
+		}
+		m.add(kind, s[from:to])
+	}
+	for _, p := range shapePatterns {
+		for _, g := range p.re.FindAllStringIndex(s, 50) {
+			add(p.kind, g[0], g[1])
+		}
+	}
+	for _, g := range bearerPattern.FindAllStringSubmatchIndex(s, 50) {
+		add(kindAuthorization, g[4], g[5])
+	}
+	for _, g := range jsonPair.FindAllStringSubmatchIndex(s, 200) {
+		if name := s[g[2]:g[3]]; sensitiveParam.MatchString(name) || sensitiveHeaderPattern.MatchString(name) {
+			add(kindToken, g[4], g[5])
+		}
+	}
+	for _, g := range assignPair.FindAllStringSubmatchIndex(s, 200) {
+		if sensitiveParam.MatchString(s[g[2]:g[3]]) {
+			add(kindToken, g[8], g[9])
 		}
 	}
 	for _, u := range urlInText.FindAllString(s, 50) {
 		m.collectURL(u)
 	}
-	for _, g := range cookieInText.FindAllStringSubmatch(s, 50) {
-		m.collectHeaders([]Header{{Name: g[1], Value: g[2]}})
+	m.addParts(s, parts)
+	if code {
+		for _, g := range cookieInCode.FindAllStringSubmatch(s, 50) {
+			m.collectHeaders([]Header{{Name: g[1], Value: g[2]}})
+		}
 	}
 	for _, line := range strings.Split(s, "\n") {
 		name, value, ok := strings.Cut(line, ":")
@@ -570,7 +611,7 @@ func maskHeaderValue(h Header, r *strings.Replacer) string {
 	}
 	// A sensitive header whose value no rule replaced (shorter than
 	// minSecretLen): hide it without keeping the plaintext.
-	return placeholderPrefix + "redacted#0»"
+	return noValuePlaceholder
 }
 
 type matchedText struct {

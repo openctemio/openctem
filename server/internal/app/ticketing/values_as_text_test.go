@@ -17,7 +17,7 @@ func TestIssue_ValuesAreNotTemplates(t *testing.T) {
 		if got := issueTitle(f, "shop.example.test"); !strings.Contains(got, "A "+s) {
 			t.Errorf("title: %q came out as %q", s, got)
 		}
-		if got := buildIssueBody(f); !strings.Contains(got, "B "+s) {
+		if got := buildIssueBody(f, DataFlowSection{}); !strings.Contains(got, "B "+s) {
 			t.Errorf("body: %q came out as %q", s, got)
 		}
 	}

@@ -165,7 +165,10 @@ describe('EnterCodePanel', () => {
     const user = userEvent.setup()
     render(panel())
     await findByCode(user)
-    expect(await screen.findByRole('alert')).toHaveTextContent('Code not found or expired')
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Code not found or expired')
+    // And where the current code is.
+    expect(alert).toHaveTextContent('docker logs openctem-sensor')
   })
 
   it('says the same for input that cannot be a code, without calling the API', async () => {

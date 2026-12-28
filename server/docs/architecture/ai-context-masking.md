@@ -58,14 +58,21 @@ What a check is about often stands beside a secret or looks like an address. For
 - **Names in code.** In lines of code (`Masker.MaskCode`) a dotted name such as `req.query.name` stays when it stands where the
   language has an identifier, outside strings and comments, and none of its parts, read forwards or backwards
   (`com.example.app`), is a name of the organization: an asset, a parent domain of one, or the e-mail domain or dotted name of a
-  member. `aimask.CodeNames` lists the names, `MaskingService.BundleInput` looks them up (`OwnNamesRepository`, one
+  member. `aimask.CodeNames` lists the names of the finding's lines and of the code of its data flow, `MaskingService.BundleInput` looks them up (`OwnNamesRepository`, one
   organization only). A name that was not looked up is masked, also when the look-up fails or domains of new assets are still
   being worked out. Languages: JavaScript, TypeScript, Python, Go, Java, Kotlin, Scala, C, C++, C#, Rust, Swift, Dart, Ruby.
   Other files, YAML and environment files among them, and an excerpt whose quoting cannot be told (it begins inside a
   comment, markup, patterns, here documents) are masked like any text.
 - **Cookies.** The name stays, and of a cookie that is set `Path`, `Expires`, `Max-Age`, `Secure`, `HttpOnly`, `SameSite`,
   `Priority` and `Partitioned` in their standard form. The value and anything unknown is a secret, `Domain` a host.
-- **Links.** A secret is masked whole, also when a link stands beside it or in it, and a secret in the user name, path, query or
+- **Names.** The value behind a name that ends in the name of a secret is a secret, also with words in front of it
+  (`DB_PASSWORD=`, `db-password:`, `dbPassword=`, `PGPASSWORD=`, `{"db_password": ...}`), and so are the values in a list or object there. What
+  says how things are set stays: `password: required`, an empty value, a reference (`${DB_PASSWORD}`, not one with a default), a
+  path (`/run/secrets/db`), and the type and description of a field in a schema. `pkg/safetext/testdata/secrets.json` holds both
+  lists.
+- **Links.** The password in a link is a secret (`https://user:password@host`), and so is the user name when it is a token: long
+  and with letters and digits, or beside an empty password, `x-oauth-basic` or `x-token-auth`. `git@`, `oauth2:`, an e-mail
+  address and a host name there stay. A secret is masked whole, also when a link stands beside it or in it, and a secret in the user name, path, query or
   fragment of a link is a secret there too. `pkg/safetext/linksample` holds the samples every place that masks text is
   tested with.
 - **Versions.** In the version lines of a package (`Masker.MaskPackage`) `2.2.8.1` is no address.
@@ -82,8 +89,8 @@ missing from the registry is tenant-only and never sent.
 
 | Class | Fields |
 |---|---|
-| public | CVE, CWE, OWASP, KEV, EPSS |
-| internal | title, description, advice on the fix, severity, CVSS, source, tool, file and line, exposure, data exposure, compliance, priority class and reason, asset name, type, criticality, environment, exposure, package versions (only with the evidence switch) |
+| public | CVE, CWE, OWASP, known exploited, used by ransomware, EPSS |
+| internal | title, description, advice on the fix, severity, CVSS, source, tool, file and line, reachability from the internet with its reasons, data exposure (left out when it is "none", because nobody said it), compliance, priority class, priority reason (untrusted text: people write names of rules), asset name, type, criticality, environment, exposure, package versions (only with the evidence switch) |
 | restricted | code snippet; the scanner's message about a line of code; request, answer and scanner output (only with the evidence switch) |
 | tenant_only | anything not registered |
 

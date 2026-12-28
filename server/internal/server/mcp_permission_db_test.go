@@ -152,11 +152,12 @@ func TestMCP_CheckScopeFollowsTheScopeModule(t *testing.T) {
 
 // findings:fix_apply without findings:status starts and claims a fix through
 // the REST status route only. No MCP tool moves a finding for it: the one
-// tool about a status files a request, and asks for findings:write.
+// tool about a status files a request, and asks for findings:write or
+// findings:request.
 func TestMCP_FixApplyAloneMovesNoFinding(t *testing.T) {
 	h := newMCPPermRig(t)
 	h.exec(`UPDATE findings SET status = 'confirmed', assigned_to = $2 WHERE id = $1`, h.findingIn, h.member.String())
-	perms := []string{"findings:read", "findings:fix_apply", "findings:request"}
+	perms := []string{"findings:read", "findings:fix_apply"}
 	list := h.rpc("tools/list", map[string]any{}, perms...)
 	if !strings.Contains(list, `"get_finding"`) {
 		t.Fatalf("tools/list = %.300s, want the read tools", list)

@@ -120,7 +120,7 @@ func (s *Service) PreviewTrust(ctx context.Context, tenantID shared.ID, in Previ
 		return nil, errPreviewWrap(err)
 	}
 	tok, err := s.verifier.VerifyWorkloadToken(ctx, in.IDToken, oidc.WorkloadExpectations{Issuer: cfg.Issuer,
-		Audience: cfg.Audience, JTIOptional: cirun.JTIOptional(cfg.Provider), IgnoreTimes: true, Keys: keys})
+		Audience: cfg.Audience, NormalizeAudience: cirun.NormalizeAudience, JTIOptional: cirun.JTIOptional(cfg.Provider), IgnoreTimes: true, Keys: keys})
 	if errors.Is(err, oidc.ErrPastedKeyUnknown) {
 		out.VerifyError = UnknownKeyMessage
 		return out, nil

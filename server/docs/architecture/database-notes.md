@@ -32,6 +32,18 @@ FROM assets a
 **Which findings count:** only open findings (`vulnerability.OpenStatusSQL`)
 on the default branch. The risk score uses the same counts.
 
+**The index behind the counts:** `idx_findings_asset_open_cover` holds the open
+findings of an asset (`status` open, not `branch_only`) with every column the
+asset list, the asset figures and the attack-path graph count by. They read
+that index and not the `findings` table. When one of these counts reads
+another column of `findings`, add it to the `INCLUDE` list in a new migration;
+`TestOpenFindingCountsPerAssetReadNoFindings_DB` fails otherwise.
+
+An index alone answers only for pages a vacuum has marked, so autovacuum of
+`findings` starts after 2% of its rows changed instead of PostgreSQL's 20%
+(statistics: 2% instead of 10%). The options are on the table; an
+administrator can set others with `ALTER TABLE findings SET (...)`.
+
 ### risk_score, risk_scored_at and asset_risk_queue
 
 `risk_score` is stored, and kept fresh by AFTER triggers on `findings`,
@@ -169,6 +181,17 @@ Trigger function `findings_bump_row_version()` (trigger
 full-row write (`FindingRepository.Update`) carries
 `AND row_version = <version read>` and is refused with a conflict when the row
 moved on. See [finding-row-version.md](finding-row-version.md).
+
+### scope_targets.row_version, scope_exclusions.row_version
+
+A save of a scope entry or exclusion carries `AND row_version = <version read>`
+and is refused with 409 `SCOPE_ENTRY_CHANGED` when the row moved on. The save
+raises the version itself; trigger function `scope_bump_row_version(...)`
+(triggers `trg_scope_targets_row_version`, `trg_scope_exclusions_row_version`,
+`BEFORE UPDATE`) raises it for every other writer that changes a column. Its
+arguments name the columns that do not count: `updated_at` and what the platform
+notes for itself (`approval_reminded_at`, `attestation_requested_at`). See
+[the specification](../specs/scope-concurrent-change.md).
 
 ## Finding decision review functions
 

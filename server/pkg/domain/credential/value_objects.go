@@ -99,6 +99,9 @@ const (
 	SourceTypeDarkWeb          SourceType = "dark_web"
 	SourceTypePasteSite        SourceType = "paste_site"
 	SourceTypeUndergroundForum SourceType = "underground_forum"
+	// SourceTypeCombolist is a list of accounts and passwords put together
+	// from older breaches.
+	SourceTypeCombolist SourceType = "combolist"
 
 	// Code sources
 	SourceTypeCodeRepository SourceType = "code_repository"
@@ -109,8 +112,10 @@ const (
 	SourceTypeDockerImage    SourceType = "docker_image"
 
 	// Other sources
-	SourceTypePhishing     SourceType = "phishing"
-	SourceTypeMalware      SourceType = "malware"
+	SourceTypePhishing SourceType = "phishing"
+	SourceTypeMalware  SourceType = "malware"
+	// SourceTypeStealerLog is what malware took from one infected computer.
+	SourceTypeStealerLog   SourceType = "stealer_log"
 	SourceTypePublicBucket SourceType = "public_bucket"
 	SourceTypeAPIResponse  SourceType = "api_response"
 	SourceTypeInternal     SourceType = "internal_report"
@@ -124,6 +129,7 @@ func AllSourceTypes() []SourceType {
 		SourceTypeDarkWeb,
 		SourceTypePasteSite,
 		SourceTypeUndergroundForum,
+		SourceTypeCombolist,
 		SourceTypeCodeRepository,
 		SourceTypeCommitHistory,
 		SourceTypeConfigFile,
@@ -132,6 +138,7 @@ func AllSourceTypes() []SourceType {
 		SourceTypeDockerImage,
 		SourceTypePhishing,
 		SourceTypeMalware,
+		SourceTypeStealerLog,
 		SourceTypePublicBucket,
 		SourceTypeAPIResponse,
 		SourceTypeInternal,
@@ -161,7 +168,8 @@ func ParseSourceType(str string) (SourceType, error) {
 // IsBreachSource returns true if this is a breach-related source.
 func (s SourceType) IsBreachSource() bool {
 	return s == SourceTypeDataBreach || s == SourceTypeDarkWeb ||
-		s == SourceTypePasteSite || s == SourceTypeUndergroundForum
+		s == SourceTypePasteSite || s == SourceTypeUndergroundForum ||
+		s == SourceTypeCombolist
 }
 
 // IsCodeSource returns true if this is a code-related source.

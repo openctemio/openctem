@@ -124,8 +124,17 @@ func TextHTML(locale, key string, args ...any) template.HTML {
 	return template.HTML(fill(lookup(locale, key), esc)) // #nosec G203 -- catalog is trusted, values escaped above
 }
 
-// FormatDuration renders a validity period ("2 days", "24 giờ").
+// FormatDuration renders a validity period ("2 days", "24 giờ"). The mail is
+// written a moment after the period began, so a period that is at most a 24th
+// of its unit short of a whole one (an hour of a day) counts as the whole one:
+// a link for 7 days reads "7 days", not "6 days".
 func FormatDuration(locale string, d time.Duration) string {
+	for _, unit := range []time.Duration{24 * time.Hour, time.Hour, time.Minute} {
+		if whole := (d + unit/24).Truncate(unit); whole >= unit {
+			d = whole
+			break
+		}
+	}
 	switch {
 	case d >= 24*time.Hour:
 		days := int(d.Hours() / 24)

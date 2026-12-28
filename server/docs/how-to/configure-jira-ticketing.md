@@ -19,7 +19,7 @@ auth = account email + API token**.
 
 ## 2. Connect Jira in OpenCTEM
 
-**Organization settings → Integrations → Ticketing → Connect Jira:**
+**Settings → Integrations → Ticketing → Connect Jira:**
 
 - **Connection name:** e.g. "Jira Cloud".
 - **Jira base URL:** your site, e.g. `https://acme.atlassian.net`.
@@ -162,7 +162,7 @@ query kept.
 
 ## 4. (Optional) Inbound webhook for status sync
 
-Each Jira integration has its own inbound webhook. In **Organization settings >
+Each Jira integration has its own inbound webhook. In **Settings >
 Integrations > Ticketing**, open the integration's menu and choose **Inbound webhook**:
 
 1. Copy the **webhook URL** (`https://<your-console>/hooks/jira-integrations/<integration-id>`).

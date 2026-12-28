@@ -28,7 +28,9 @@ and answer "none", so the action they guard would be allowed. Before enabling
 it on one of their tables, run them with `app.is_platform_admin`:
 
 - erasing a member's account (`MemberLifecycleRepository.ErasePersonalData`):
-  `tenant_members`, `tenant_invitations`.
+  `tenant_members`, `tenant_invitations`, and `asset_deleted_links`, where the
+  person's rows are removed in every organization (also by
+  `AccountDeletionRepository.EraseAccount`).
 
 ## Why shadow-first
 

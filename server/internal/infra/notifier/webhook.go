@@ -81,6 +81,7 @@ type WebhookPayload struct {
 	Body           string              `json:"body"`
 	Severity       string              `json:"severity"`
 	URL            string              `json:"url,omitempty"`
+	FindingID      string              `json:"finding_id,omitempty"`
 	Fields         map[string]string   `json:"fields,omitempty"`
 	Color          string              `json:"color,omitempty"`
 	FooterText     string              `json:"footer_text,omitempty"`
@@ -209,6 +210,7 @@ func (c *WebhookClient) buildPayload(msg Message) WebhookPayload {
 		Body:           msg.Body,
 		Severity:       msg.Severity,
 		URL:            msg.URL,
+		FindingID:      msg.FindingID,
 		Fields:         msg.Fields,
 		Color:          color,
 		FooterText:     msg.FooterText,

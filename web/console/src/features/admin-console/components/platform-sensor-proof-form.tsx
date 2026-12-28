@@ -29,6 +29,7 @@ import { SettingsSaveBar } from '@/features/shared/components/settings-save-bar'
 import { AdminApiError } from '@console/lib/admin-api/client'
 import { ReasonAndCodeFields, useReasonAndCode } from './step-up-code-hint'
 import { RoleRequiredNotice } from './role-required-notice'
+import { MailText } from './mail-text'
 
 export interface PlatformSensorProofFormProps {
   required: boolean
@@ -143,7 +144,11 @@ export function PlatformSensorProofForm({
           if (!busy) setOpen(o)
         }}
         title={value ? t(k('confirmOnTitle')) : t(k('confirmOffTitle'))}
-        desc={<p>{value ? t(k('confirmOnDesc')) : t(k('confirmOffDesc'))}</p>}
+        desc={
+          <p>
+            <MailText k={k(value ? 'confirmOnDesc' : 'confirmOffDesc')} />
+          </p>
+        }
         disabled={!rc.codeOk || !rc.reasonOk}
         isLoading={busy}
         handleConfirm={() => void save()}

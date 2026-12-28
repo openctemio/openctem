@@ -142,11 +142,11 @@ func (m adminInvitationMailer) CanDeliver(context.Context) bool {
 	return m.email != nil && m.email.CanDeliverSystem()
 }
 
-func (m adminInvitationMailer) SetupURL(token string) string {
+func (m adminInvitationMailer) SetupURL(token, email string) string {
 	if m.email == nil {
 		return ""
 	}
-	return m.email.AccountSetupURL(token)
+	return m.email.AccountSetupURL(token, email)
 }
 
 func (m adminInvitationMailer) SendAdminInvitation(ctx context.Context, email, name, token string, expiresIn time.Duration) error {

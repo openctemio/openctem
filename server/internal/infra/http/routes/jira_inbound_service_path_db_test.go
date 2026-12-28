@@ -30,11 +30,11 @@ type commentClient struct {
 	comments []string
 }
 
-func (c *commentClient) AddComment(_ context.Context, _ string, body string) error {
+func (c *commentClient) AddComment(_ context.Context, _ string, body string) (string, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.comments = append(c.comments, body)
-	return nil
+	return "", nil
 }
 
 // siteMapping is the mapping of the delivering integration.

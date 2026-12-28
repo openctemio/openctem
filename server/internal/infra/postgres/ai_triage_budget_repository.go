@@ -61,7 +61,9 @@ func (r *AITriageBudgetRepository) GetOrCreate(
 	`
 	if _, err := r.db.ExecContext(ctx, insertQ,
 		tenantID.String(), periodStart.UTC(), periodEnd.UTC(), defaultLimit,
-	); err != nil {
+	); isBudgetOfNobody(err) {
+		return nil, shared.ErrNotFound
+	} else if err != nil {
 		return nil, fmt.Errorf("budget upsert: %w", err)
 	}
 
@@ -103,8 +105,7 @@ func (r *AITriageBudgetRepository) IncrementUsed(
 	).Scan(&newUsed)
 
 	if errors.Is(err, sql.ErrNoRows) {
-		return 0, fmt.Errorf("budget row not found for tenant=%s period=%s — call GetOrCreate first",
-			tenantID, periodStart.Format("2006-01-02"))
+		return 0, fmt.Errorf("%w: month of %s", aitriage.ErrNoBudgetRow, periodStart.Format("2006-01-02"))
 	}
 	if err != nil {
 		return 0, fmt.Errorf("budget increment: %w", err)
@@ -176,13 +177,13 @@ func (r *AITriageBudgetRepository) selectOne(
 ) (*aitriage.BudgetRow, error) {
 	const q = `
 		SELECT
-			tenant_id, period_start, period_end,
-			token_limit, tokens_used,
+			b.tenant_id, b.period_start, b.period_end,
+			COALESCE(l.monthly_tokens, b.token_limit), l.tenant_id IS NOT NULL, b.tokens_used,
 			COALESCE(warn_threshold_pct, 0),
 			COALESCE(block_threshold_pct, 0),
 			last_warn_sent_used, last_block_sent_used
-		FROM ai_triage_budgets
-		WHERE tenant_id = $1 AND period_start = $2
+		FROM ai_triage_budgets b LEFT JOIN ai_budget_limits l ON l.tenant_id = b.tenant_id
+		WHERE b.tenant_id = $1 AND b.period_start = $2
 	`
 	row := &aitriage.BudgetRow{}
 	var tenantStr string
@@ -193,6 +194,7 @@ func (r *AITriageBudgetRepository) selectOne(
 		&row.PeriodStart,
 		&row.PeriodEnd,
 		&row.TokenLimit,
+		&row.SetByAdmin,
 		&row.TokensUsed,
 		&row.WarnThresholdPct,
 		&row.BlockThresholdPct,

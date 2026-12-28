@@ -416,7 +416,7 @@ platform does not rewrite it: changing trust stays a manual, audited, step-up
 change. When a verified token comes from a repository that already has a
 pipeline under another name and no configuration admits it, the organization's
 owners and administrators are told, in-app and by e-mail, with the old and new
-name and a link to the trust settings (`/ci-cd?tab=setup`). One alert per
+name and a link to the trust settings (`/ci-cd?tab=connections`). One alert per
 repository and new name per day.
 
 A secret finding is never stored in clear whatever the runner sends: the
@@ -453,9 +453,10 @@ branch sees it. See `docs/architecture/branch-only-findings.md`.
 
 **Expected capabilities.** A repository with a coverage expectation
 (section 10.6; an empty list means sast, sca, secrets and iac) must report
-each expected capability in every run. A run with no tool for one, per the
-tool catalog, gets a blocking `missing_capability` reason, like a scanner
-that failed. Without it, a pull request that edits its pipeline to drop a
+each expected capability in every pipeline. When no run of the pipeline did
+one, the run gets a blocking `missing_capability` reason, like a scanner that
+failed. What a run did is what its reports say (architecture, "What a scan
+did"); where they do not say, the reason is a note. Without it, a pull request that edits its pipeline to drop a
 scanner passes on silence. The tool labels are self-declared, so this does
 not prove that a scan ran. It closes the "report nothing" path, and the
 platform's own code scans (RFC-091) are the independent check.
@@ -627,6 +628,8 @@ Enforcement and pull request feedback by the platform: RFC-077.
 | Token in logs | Neither token is logged or audited; tests assert the audit log carries none |
 
 Permissions: `scans:ci:read` (owner, admin, member, viewer),
+`scans:ci:runs:read` (the runs of the holder's repositories only, for custom
+roles; [spec](../specs/ci-runs-read.md)),
 `scans:ci:write` and `scans:ci:override` (owner, admin; admin-only, refused on
 custom roles).
 
@@ -750,7 +753,7 @@ revocation.
 |---|---|
 | `GET /api/v1/ci/pipelines` (`status`, `include_inactive`, `provider`, `repository_asset_id`, `search`, paging; status counts) | `scans:ci:read` |
 | `GET /api/v1/ci/pipelines/{id}` (status, branches, default-branch gate trend) | `scans:ci:read` |
-| `GET /api/v1/ci/runs?pipeline_id=` | `scans:ci:read` |
+| `GET /api/v1/ci/runs?pipeline_id=` | `scans:ci:read` or `scans:ci:runs:read` |
 
 Mode is `daemon` (a row in `sensors`) or `runner` (a CI pipeline); the
 sensor's role (scanner, collector) is independent of the mode. The legacy v1

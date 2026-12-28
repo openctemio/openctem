@@ -159,9 +159,16 @@ describe('ScanRunsTab', () => {
     const tiles = Array.from(strip.children)
     expect(tiles).toHaveLength(5)
     expect(tiles.every((t) => t.matches('button[aria-pressed]'))).toBe(true)
-    // Failed and timed out are counted together by the API, so they have no
-    // tile (it could not equal its list); the Status filter has both.
-    expect(screen.queryByText('Failed or timed out')).not.toBeInTheDocument()
+  })
+
+  it('counts the failed runs, timed out included, and opens exactly those', async () => {
+    render(<ScanRunsTab />)
+    const strip = document.querySelector('[data-slot=metric-strip]') as HTMLElement
+    const failed = within(strip).getByRole('button', { name: /Failed/ })
+    expect(failed).toHaveTextContent('33')
+    await userEvent.click(failed)
+    expect(urlState.status).toBe('failed,timeout')
+    expect(workflowRunsCalls.at(-1)).toMatchObject({ status: 'failed,timeout' })
   })
 
   it('counts partial runs and filters on them', async () => {
@@ -492,6 +499,27 @@ describe('ScanRunsTab', () => {
     expect(screen.getByText('No runs match these filters')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
     expect(window.location.search).toBe('')
+  })
+
+  it('on a phone the filter sheet shows Origin and Status once, failed runs by name', async () => {
+    const width = window.innerWidth
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 })
+    try {
+      urlState.status = 'failed,timeout'
+      const user = userEvent.setup()
+      render(<ScanRunsTab />)
+      await user.click(screen.getByRole('button', { name: /^(Run filters|Filters)/ }))
+      const sheet = await screen.findByRole('dialog')
+      expect(within(sheet).getAllByRole('button', { name: /^Origin/ })).toHaveLength(1)
+      const status = within(sheet).getAllByRole('button', { name: /^Status/ })
+      expect(status).toHaveLength(1)
+      expect(status[0]).toHaveTextContent('Failed or timed out')
+      // The sheet's own sections hold only what the toolbar does not.
+      expect(within(sheet).queryByRole('checkbox', { name: /Failed/ })).toBeNull()
+      expect(within(sheet).getByRole('checkbox', { name: 'Retests' })).toBeInTheDocument()
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: width })
+    }
   })
 
   it('keeps every row on one line: a kind, a label and a width on every column', () => {

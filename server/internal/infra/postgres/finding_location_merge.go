@@ -30,6 +30,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -357,14 +358,21 @@ const (
 	survivorSnapshotSQL = `jsonb_build_object('status', status, 'resolution', resolution, 'closure_reason', closure_reason,
 		'verification', verification, 'resolved_at', resolved_at, 'resolved_by', resolved_by, 'observation_state', observation_state,
 		'work_item_uris', work_item_uris, 'tags', tags, 'first_detected_at', first_detected_at, 'last_seen_at', last_seen_at,
-		'sla_deadline', sla_deadline, 'sla_status', sla_status, 'duplicate_count', duplicate_count)`
+		'sla_deadline', sla_deadline, 'sla_status', sla_status, 'duplicate_count', duplicate_count, 'kept_open_evidence_at', kept_open_evidence_at,
+		` + openPeriodsSnapshotSQL + `)`
 	loserSnapshotSQL = `jsonb_build_object('status', status, 'resolution', resolution, 'closure_reason', closure_reason,
 		'verification', verification, 'resolved_at', resolved_at, 'resolved_by', resolved_by, 'fingerprint', fingerprint,
-		'duplicate_of', duplicate_of)`
+		'duplicate_of', duplicate_of, ` + openPeriodsSnapshotSQL + `)`
+	// The periods in which the finding was not open (finding_open_gaps), by
+	// id, and the one that lasts: a revert gives back exactly these.
+	openPeriodsSnapshotSQL = `'open_periods', (SELECT COALESCE(jsonb_agg(g.id), '[]') FROM finding_open_gaps g
+			WHERE g.tenant_id = findings.tenant_id AND g.finding_id = findings.id),
+		'lasting_period', (SELECT g.id FROM finding_open_gaps g
+			WHERE g.tenant_id = findings.tenant_id AND g.finding_id = findings.id AND g.gap_until IS NULL)`
 )
 
 var survivorRestoreColumns = strings.Fields(`status resolution closure_reason verification resolved_at resolved_by
-	observation_state work_item_uris tags first_detected_at last_seen_at sla_deadline sla_status duplicate_count`)
+	observation_state work_item_uris tags first_detected_at last_seen_at sla_deadline sla_status duplicate_count kept_open_evidence_at`)
 
 // Reasons of the location merge on the timeline, in the audit log and in
 // the finding transition.
@@ -576,6 +584,9 @@ func foldLoser(ctx context.Context, tx *sql.Tx, tenant, runID string, survivor, 
 		ev = &locationEvent{findingID: survivor.id, assetID: l.assetID, label: softwarematch.LocationLabel(l.assetName, l.port, l.transport),
 			to: string(locationStateOf(l)), reason: softwarematch.ReasonMerged, version: l.version}
 	}
+	if err := keepOwnFirstDay(ctx, tx, tenant, survivor.id, l.id); err != nil {
+		return nil, locationMergeAudit{}, err
+	}
 	// Tickets and tags are unioned, the earliest detection and SLA deadline
 	// of an affected service win, the latest sighting wins. The assignee
 	// stays the survivor's; the status is raised in applyGroup.
@@ -589,6 +600,7 @@ func foldLoser(ctx context.Context, tx *sql.Tx, tenant, runID string, survivor, 
 				WHERE NOT t = ANY(COALESCE(s.tags, '{}'))),
 			first_detected_at = LEAST(s.first_detected_at, l.first_detected_at),
 			last_seen_at = GREATEST(s.last_seen_at, l.last_seen_at),
+			kept_open_evidence_at = GREATEST(s.kept_open_evidence_at, l.kept_open_evidence_at),
 			sla_deadline = CASE WHEN $4 AND l.sla_deadline IS NOT NULL AND (s.sla_deadline IS NULL OR l.sla_deadline < s.sla_deadline)
 				THEN l.sla_deadline ELSE s.sla_deadline END,
 			sla_status = CASE WHEN $4 AND l.sla_deadline IS NOT NULL AND (s.sla_deadline IS NULL OR l.sla_deadline < s.sla_deadline)
@@ -946,6 +958,9 @@ func revertOne(ctx context.Context, tx *sql.Tx, tenant, entryID string, apply bo
 	if _, err := tx.ExecContext(ctx, upd, tenant, survivorID, string(sBefore), string(sAfter)); err != nil {
 		return "", nil, fmt.Errorf("restore survivor: %w", err)
 	}
+	if err := restoreOpenPeriods(ctx, tx, tenant, survivorID, loserID, sBefore, lBefore, kept); err != nil {
+		return "", nil, err
+	}
 	if _, err := tx.ExecContext(ctx, `UPDATE finding_location_merges SET reverted_at = NOW() WHERE tenant_id = $1 AND id = $2`,
 		tenant, entryID); err != nil {
 		return "", nil, fmt.Errorf("close location merge: %w", err)
@@ -967,6 +982,41 @@ func revertOne(ctx context.Context, tx *sql.Tx, tenant, entryID string, apply bo
 		return "", nil, fmt.Errorf("audit revert: %w", err)
 	}
 	return "", kept, nil
+}
+
+// restoreOpenPeriods gives both findings back the periods they had before the
+// fold, after their columns are restored. The loser was a tombstone since, so it
+// gets exactly those. The survivor keeps what happened to it since, except
+// when it is closed again as it was before the fold: then nothing after that
+// close counts. A journal from before the periods were recorded has none.
+func restoreOpenPeriods(ctx context.Context, tx *sql.Tx, tenant, survivorID, loserID string, sBefore, lBefore []byte, kept []string) error {
+	type periods struct {
+		Status  string  `json:"status"`
+		IDs     []int64 `json:"open_periods"`
+		Lasting *int64  `json:"lasting_period"`
+	}
+	var s, l periods
+	if err := errors.Join(json.Unmarshal(sBefore, &s), json.Unmarshal(lBefore, &l)); err != nil {
+		return fmt.Errorf("read the periods before the merge: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM finding_open_gaps WHERE tenant_id = $1 AND finding_id = $2 AND NOT id = ANY($3::bigint[])`,
+		tenant, loserID, pq.Array(append([]int64{}, l.IDs...))); err != nil {
+		return fmt.Errorf("restore the loser's periods: %w", err)
+	}
+	if l.Lasting != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE finding_open_gaps SET gap_until = NULL WHERE tenant_id = $1 AND finding_id = $2 AND id = $3`,
+			tenant, loserID, *l.Lasting); err != nil {
+			return fmt.Errorf("restore the loser's hold: %w", err)
+		}
+	}
+	closedAgain := s.Status == string(vulnerability.FindingStatusResolved) || s.Status == string(vulnerability.FindingStatusFalsePositive)
+	if _, err := tx.ExecContext(ctx, `DELETE FROM finding_open_gaps WHERE tenant_id = $1 AND finding_id = $2 AND NOT id = ANY($3::bigint[])
+			AND (($4 AND kind <> 'merged') OR ($5 AND kind = 'merged'))`,
+		tenant, survivorID, pq.Array(append([]int64{}, s.IDs...)), closedAgain && !slices.Contains(kept, "status"),
+		!slices.Contains(kept, "first_detected_at")); err != nil {
+		return fmt.Errorf("restore the survivor's periods: %w", err)
+	}
+	return nil
 }
 
 // moveBack moves the journaled rows of ref from the survivor back to the

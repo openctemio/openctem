@@ -9,15 +9,22 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 )
+
+// withSessionOrganization sets the organization as the routes without one in
+// their address carry it: in the session, not as the team of the address.
+func withSessionOrganization(req *http.Request, tenantID shared.ID) *http.Request {
+	return req.WithContext(context.WithValue(req.Context(), middleware.TenantIDKey, tenantID.String()))
+}
 
 func putOwnerConfirmation(t *testing.T, repo *mockTenantRepo, tenantID shared.ID, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	h := newTenantHandlerForScoring(repo)
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodPut, "/api/v1/organization/settings/owner-confirmation", bytes.NewBufferString(body))
-	req = withTeamContext(req, tenantID)
+	req = withSessionOrganization(req, tenantID)
 	rec := httptest.NewRecorder()
 	h.UpdateOwnerConfirmationSettings(rec, req)
 	return rec
@@ -27,7 +34,7 @@ func getOwnerConfirmation(t *testing.T, repo *mockTenantRepo, tenantID shared.ID
 	t.Helper()
 	h := newTenantHandlerForScoring(repo)
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v1/organization/settings/owner-confirmation", nil)
-	req = withTeamContext(req, tenantID)
+	req = withSessionOrganization(req, tenantID)
 	rec := httptest.NewRecorder()
 	h.GetOwnerConfirmationSettings(rec, req)
 	return rec

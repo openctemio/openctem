@@ -565,8 +565,8 @@ saved or scanned; with no target left the create is refused
 | `entry_inactive` | covered only by a deactivated entry | `activate_entry` |
 | `tier_exceeds` | covering entries allow a lower tier | `raise_tier` (approver) |
 | `proof_required` | platform sensors, `all`, or T2 need a verified root | `verify_domain`, `use_tenant_sensor` |
-| `out_of_data_scope` | asset outside the actor's data scope | — |
-| `not_an_asset` | a restricted member typed free text | `request_access` |
+| `out_of_data_scope` | an asset chosen by id is outside the actor's data scope | — |
+| `not_an_asset` | a restricted member typed a name that is not one of their assets; the same answer whether or not the inventory has it | `request_access` |
 | `zone_none`, `zone_no_sensor`, `zone_sensor_mismatch` | scan-zone routing | `add_zone` |
 | `zone_sensor_new` | every sensor of the target's zone is New and the job is above T0 | `trust_sensor` (`id`: the sensor; `sensors:grant:widen`) |
 | `zone_sensor_no_private` | a private target, and every sensor of its zone reports that its host refuses private targets | `allow_private_targets` (`id`: the sensor; a step on the host, no console permission) |
@@ -1758,9 +1758,57 @@ A temporary exclusion (with an end date) never closes findings, whatever its kin
 
 ### 20.3 Data scope
 
-A permanent `not_ours` or `retired` exclusion created or changed by a member whose data scope is limited must
-match only assets that member can see; otherwise it is refused with `EXCLUSION_REACHES_OUTSIDE_SCOPE`, since it
-would close findings they cannot see. Exclusions that only stop scanning keep the earlier rule.
+A permanent `not_ours` or `retired` exclusion closes findings. A member whose data scope is limited may add one only
+for one exact hostname or address (`CLOSING_RULE_NEEDS_FULL_ACCESS` otherwise). It takes effect as before when they see
+every asset it matches. When it matches an asset they cannot see, or no asset yet, it waits for approval by somebody
+with access to all assets, in every approval mode; both read the same. The answer carries `needs_full_access`, and
+the bulk preview `closing_waits`. Changing an exclusion in effect into such a one, or activating it again, is refused
+with `SCOPE_ENTRY_NEEDS_FULL_ACCESS`. Exclusions that only stop scanning keep the earlier rule.
+
+Changing an existing target or exclusion in any way (edit, activate, deactivate, approve, reject, replace, delete,
+testing mode, confirming an intrusive target, moving or keeping a provider's addresses; one at a time or in bulk)
+needs its whole reach: a member whose data scope is limited changes only one exact hostname or address that matches at
+least one asset and of which they see every matching asset. An exact entry that matches no asset yet is refused with
+the same answer as one that matches an asset they cannot see, since it may protect a host nobody has found yet. That
+holds for the person who created it too. A pattern, a network, a repository, a web path or a target that discovers
+names also reaches assets that appear later, so it needs access to all assets. Refusals answer 403
+`SCOPE_ENTRY_NEEDS_FULL_ACCESS` and name neither the assets nor their number. One exception: a member may correct
+a target they requested while it waits for approval, or delete it to take the request back, but not put it into
+effect; never an exclusion. Deactivating it answers 409 `SCOPE_REQUEST_DELETE_INSTEAD`: turned off, they could neither
+delete it nor ask for it again.
+Every target, exclusion and provider answer carries `change_access` (`all`, `own_pending`, `none`).
+
+Adding a target, or putting one into effect, by a member whose data scope is limited:
+
+| Target | Effect |
+|---|---|
+| One exact hostname or address that matches an asset they see and none they do not see | As the organization's approval mode says; in Off and On at once |
+| An exact hostname or address that matches no asset yet, or an asset they cannot see | Waits for approval in every mode; both read the same |
+| A pattern, a network, a repository, a web path, a target that discovers names | Waits for approval in every mode |
+
+This holds for one target, a bulk add, an import, a replacement, activating a target and a later expiry or higher tier.
+Such a target waits for one approval by somebody who sees everything it reaches; owners and administrators always do.
+Only people with access to all assets are listed and notified as its approvers, whoever else sees an asset it matches.
+A request that adds many entries sends each person one notice about those they can approve; an exclusion that waits is
+told the same way. The answer carries `approval.needs_full_access` (`needs_full_access`
+on each result of a bulk add). An exact hostname a limited member adds without naming `discovery` is stored with
+discovery off; the preview (`discovery_left_off`), the answer and the entry (`discovery_off`) say so, and who can
+turn it on. Turning approvals off for the organization does not put such a target into effect.
+
+The hourly run that puts leftover requests into effect in Off and On takes one that waits for somebody with access to
+all assets only once its requester is an active member who sees everything it reaches. The audit entry
+(`reason: requester_sees_everything`) and the notice say so. The run reads each requester once and looks at up to
+2,000 waiting targets and 2,000 waiting exclusions of an organization.
+
+The scope settings (`PUT /scope/settings`) hold for the whole organization, so changing them needs access to all
+assets besides `scope:approve` (403 `SCOPE_SETTINGS_NEED_FULL_ACCESS`).
+
+A program entry follows its own rule (RFC-065 section 5.4, "Own scope").
+
+A target of a private program the caller is not in is not listed, and answers 404 on every route by id. Adding the
+same target answers 409 without its id. The attack surface answers (review queue, confirmation, rule preview,
+addresses card, ownership of an asset) say that an entry covers or exists, without its id and pattern. Overlap
+warnings and the scope check's explanations leave it out.
 
 ### 20.4 API
 
@@ -1801,9 +1849,10 @@ A finding closed as `out_of_scope` was not fixed, and every consumer now treats 
   open. A reopen pushes as usual. Outbound writes stay opt-in per integration.
 - **Critical confirm**: a permanent `not_ours`/`retired` exclusion (create, bulk create, or a kind change that
   makes it closing) that would close open critical, P0 or KEV findings is refused with 409
-  `EXCLUSION_CLOSES_CRITICAL_FINDINGS` (details `critical_findings`, the organization's count) until the request
-  carries `confirm_critical`; a bulk request is checked as a whole before anything is written. The count runs after
-  the data scope reach check (§20.3), so a member with limited access only counts assets they see. The bulk preview
+  `EXCLUSION_CLOSES_CRITICAL_FINDINGS` (details `critical_findings`, within the caller's data scope) until the request
+  carries `confirm_critical`; a bulk request is checked as a whole before anything is written. The count
+  covers the assets in the caller's data scope; for somebody with access to all assets that is the whole
+  organization, a private program's assets included. The bulk preview
   returns `critical_findings` per item.
 
 | Threat | Control |
@@ -1960,6 +2009,7 @@ deleted, no status changes, and everything comes back when the reason goes away.
 | Where the state lives | `assets.out_of_scope_kind` / `out_of_scope_since`, copied to `findings.asset_out_of_scope` and `exposure_events.asset_out_of_scope`. Matching the exclusions per row at read time cost about 30 times more on a large organization. |
 | Who writes it | The scope effects reconciler (§20.2) only, plus an insert trigger that copies the asset's flag onto new rows. |
 | Several reasons | One that hides is stored before `do_not_scan`; among those, the first of `not_ours`, `retired`, `archived`. `out_of_scope_since` survives a change of reason. |
+| Seen again (added 2026-12-24) | An archived or retired asset that proves to be in use (a reported finding, a live answer, a CI run; never a mere listing) more than a day after it was hidden is stored as `archived_seen` or `retired_seen`, which do not hide. The person's decision is not undone; a person answers "bring back" or "keep hidden". Leaving it hidden would hide the open findings of a live machine; flipping its status would undo a person. |
 
 How it works, and which views honour the flag so far: [out-of-scope.md](../architecture/out-of-scope.md).
 

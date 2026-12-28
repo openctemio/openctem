@@ -230,4 +230,31 @@ describe('AutomationLifecycleBar', () => {
     bar(wf({ disabled_reason: 'uses_removed_type', is_active: false }))
     expect(screen.getByRole('status')).toHaveTextContent('Removed type')
   })
+
+  it('says why a step is refused and who can fix it', () => {
+    bar(
+      wf({
+        mode: 'live',
+        owner_problem: {
+          reason: 'lacks_permission',
+          permission: 'ai_triage:trigger',
+          node_key: 'a',
+          step_name: 'Ask',
+        },
+      })
+    )
+    const notice = screen.getByTestId('owner-problem')
+    expect(notice).toHaveTextContent('The step "Ask" does not run')
+    expect(notice).not.toHaveTextContent('ai_triage:trigger')
+    expect(notice).toHaveTextContent('An administrator can give the owner this permission')
+  })
+
+  it.each([
+    ['no_owner', 'this automation has no owner'],
+    ['left', 'no longer an active member'],
+  ] as const)('says that the owner is missing (%s)', (reason, text) => {
+    bar(wf({ mode: 'live', owner_problem: { reason, node_key: 'a' } }))
+    expect(screen.getByTestId('owner-problem')).toHaveTextContent(text)
+    expect(screen.getByTestId('owner-problem')).toHaveTextContent('becomes its owner')
+  })
 })

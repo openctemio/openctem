@@ -375,6 +375,10 @@ type TenantMembershipResponse struct {
 	// switcher lists it last, marked, and does not offer it; the API refuses
 	// its token request either way.
 	OrganizationSuspended bool `json:"organization_suspended,omitempty"`
+	// DeletionDueAt: the organization is closed and deleted at this time.
+	// Only an owner gets it, who can still cancel
+	// (POST /auth/organization-deletion/cancel).
+	DeletionDueAt *time.Time `json:"deletion_due_at,omitempty"`
 	// Admission is what this organization answers the caller's current
 	// session: "open" when its token request would succeed, otherwise the
 	// code that request would be refused with (MFA_ENROLLMENT_REQUIRED,
@@ -518,6 +522,9 @@ func (h *UserHandler) MyTenantsResponse(ctx context.Context, userID shared.ID) (
 			Requires:        membershipRequirements(t.Tenant, t.Role.String()),
 
 			OrganizationSuspended: t.OrganizationSuspended,
+		}
+		if t.Role == tenantdom.RoleOwner && t.BlockedReason() == "" {
+			response[i].DeletionDueAt = t.DeletionDueAt
 		}
 	}
 	return response, nil

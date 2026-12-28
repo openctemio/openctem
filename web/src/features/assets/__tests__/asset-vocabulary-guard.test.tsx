@@ -71,7 +71,7 @@ describe('asset vocabulary guard', () => {
       const crit = render(
         <CriticalityBadge criticality={criticality} showTooltip={false} />
       ).container
-      const risk = render(<RiskScoreBadge score={score} />).container
+      const risk = render(<RiskScoreBadge score={score} scan={{ kind: 'unknown' }} />).container
       // Criticality names itself to assistive tech and in its tooltip.
       expect(crit.textContent).toMatch(/^Criticality: /)
       expect(crit.querySelector('[title^="Criticality: "]')).not.toBeNull()

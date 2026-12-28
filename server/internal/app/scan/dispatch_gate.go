@@ -286,6 +286,9 @@ func NewTargetGate(exclusions ScopeExclusionFilter, attr AttributionGate, zones 
 // ResolveDispatchTargets is the one target gate of every dispatch path. In
 // order, each check on what the previous ones kept:
 //
+//   - a target is one value, in the form a job carries (refuseNotOne):
+//     callers write it so first, and what every check below reads is the
+//     text the sensor gets;
 //   - the scan target validator with the private-range policy of scan
 //     create (private addresses only inside a scan zone of the tenant);
 //     AllowNonNetworkTargets keeps only the private-range rule, applied
@@ -327,6 +330,7 @@ func (s *Service) ResolveDispatchTargets(ctx context.Context, in DispatchTargets
 	}
 	in.Assets = foldAssets(in.Assets)
 
+	targets = refuseNotOne(in, targets, out)
 	accepted := targets
 	if !in.AllowNonNetworkTargets {
 		var rejected []rejectedTarget
@@ -419,6 +423,7 @@ func (s *Service) ResolveDispatchTargets(ctx context.Context, in DispatchTargets
 		s.refuseInternalOutsideZones,
 		s.refuseOverTier,
 		s.refuseConstrained,
+		s.refuseNotOneForJob,
 		s.refusePathTargets,
 	} {
 		var err error

@@ -13,6 +13,8 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/platformai"
 	"github.com/openctemio/openctem/server/internal/infra/llm"
+	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/httpsec"
 )
 
@@ -158,6 +160,27 @@ func TestStreamTimeout_ConnectionTests(t *testing.T) {
 	}
 }
 
+// So may a run a person asked an AI agent for: two questions to a connection with
+// the longest time for an answer. Every other path of a finding keeps the limit.
+func TestStreamTimeout_AIRun(t *testing.T) {
+	finding := "/api/v1/findings/" + shared.NewID().String()
+	limit := func(method, path string) time.Duration {
+		return StreamTimeout(httptest.NewRequestWithContext(t.Context(), method, path, nil))
+	}
+	if got := limit(http.MethodPost, finding+"/ai/analyze"); got <= 2*llm.MaxAnswerTime || got >= aidom.RunDeadline {
+		t.Errorf("a run gets %s, want room for two answers of %s and less than the run's deadline", got, llm.MaxAnswerTime)
+	}
+	for _, r := range [][2]string{
+		{http.MethodGet, finding + "/ai/analyze"}, {http.MethodGet, finding + "/ai/runs"}, {http.MethodPost, finding + "/ai/runs"},
+		{http.MethodPost, finding + "/ai-triage"}, {http.MethodPost, finding + "/ai/analyze/more"}, {http.MethodPost, finding + "/comments"},
+		{http.MethodPost, "/api/v1/findings/all/ai/analyze"}, {http.MethodPost, "/other" + finding + "/ai/analyze"},
+	} {
+		if got := limit(r[0], r[1]); got != 0 {
+			t.Errorf("%s %s gets %s, want the server's own limit", r[0], r[1], got)
+		}
+	}
+}
+
 // The format that answers comes with the problem.
 func TestPlatformAITest_NamesTheFormat(t *testing.T) {
 	h, _ := aiHandler(t, &fakeGate{})
@@ -171,5 +194,23 @@ func TestPlatformAITest_NamesTheFormat(t *testing.T) {
 		if rec.Code != http.StatusBadGateway || !strings.Contains(rec.Body.String(), want) {
 			t.Errorf("%d %s, want %s", rec.Code, rec.Body, want)
 		}
+	}
+}
+
+// models_only reaches the tester, and belongs to a test only.
+func TestPlatformAITest_ModelsOnly(t *testing.T) {
+	h, _ := aiHandler(t, &fakeGate{})
+	var got platformai.Platform
+	h.AI.SetTester(func(_ context.Context, p platformai.Platform) (platformai.TestAnswer, error) {
+		got = p
+		return platformai.TestAnswer{ChooseModel: true, ListDenied: true, Models: []string{"a", "b"}}, nil
+	})
+	rec := httptest.NewRecorder()
+	h.TestPlatformAI(rec, superAdminRequest(t, http.MethodPost, aiPath+"/test", `{"provider":"claude","api_key":"sk-fake-0123456789","models_only":true}`))
+	if rec.Code != http.StatusOK || !got.ModelsOnly || !strings.Contains(rec.Body.String(), `"models":["a","b"]`) || !strings.Contains(rec.Body.String(), `"list_denied":true`) {
+		t.Errorf("%d %s", rec.Code, rec.Body)
+	}
+	if rec := aiPut(t, h, `{"provider":"claude","models_only":true,"reason":"x","version":0}`); rec.Code != http.StatusBadRequest {
+		t.Errorf("a save takes it: %d", rec.Code)
 	}
 }

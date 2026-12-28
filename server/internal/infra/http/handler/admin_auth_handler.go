@@ -14,6 +14,8 @@ import (
 // AdminAuthHandler handles admin authentication endpoints.
 type AdminAuthHandler struct {
 	logger *logger.Logger
+	// readApprovals counts what waits for the caller's decision (nil: not counted).
+	readApprovals approvalsReader
 }
 
 // NewAdminAuthHandler creates a new AdminAuthHandler.
@@ -21,6 +23,14 @@ func NewAdminAuthHandler(log *logger.Logger) *AdminAuthHandler {
 	return &AdminAuthHandler{
 		logger: log.With("handler", "admin_auth"),
 	}
+}
+
+// WithApprovals adds the number of approval requests that wait for the caller
+// to the session check. The console reads the session on every load anyway, so
+// its menu shows the number without a request of its own.
+func (h *AdminAuthHandler) WithApprovals(read approvalsReader) *AdminAuthHandler {
+	h.readApprovals = read
+	return h
 }
 
 // ValidateResponse represents the response for API key validation.
@@ -53,6 +63,10 @@ type ValidateResponse struct {
 	// Permissions lacks; the API decides on its own.
 	Permissions    []string `json:"permissions"`
 	MaxPermissions []string `json:"max_permissions"`
+	// ApprovalsWaiting counts other owners' requests that the caller may
+	// approve (after elevating). Only validate gives it; absent: none, or not
+	// counted.
+	ApprovalsWaiting int64 `json:"approvals_waiting,omitempty"`
 	// CSRFToken is the console session's CSRF token, for the console to echo
 	// in X-CSRF-Token. Returned only by the sign-in steps that open a session
 	// and by validate (the session's own cookie request), never in a readable
@@ -95,6 +109,17 @@ func (h *AdminAuthHandler) Validate(w http.ResponseWriter, r *http.Request) {
 			response.ElevatedAs = string(as)
 		}
 		applySessionGates(&response, adminUser, sess)
+	}
+	// A session held on a gate (password change, security keys) shows no menu.
+	if h.readApprovals != nil && mayEverApprove(adminUser) &&
+		!response.PasswordChangeRequired && !response.FactorEnrollmentRequired {
+		waiting, _, err := h.readApprovals(r.Context(), adminUser.ID().String(), time.Now())
+		if err != nil {
+			// The session is valid all the same: only the number is missing.
+			h.logger.Error("read waiting approvals", "error", err)
+		} else {
+			response.ApprovalsWaiting = waiting
+		}
 	}
 	// The session's own CSRF token (bound to the session cookie that
 	// authenticated this request).

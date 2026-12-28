@@ -53,6 +53,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/suppression"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/weblink"
 )
 
 // HeadChecker tells whether a pull or merge request run judged the request
@@ -523,7 +524,7 @@ func (s *Service) reopenPaused(ctx context.Context, req RejudgeRequest, key ciru
 		Title: "Reopening merge requests paused for one person",
 		Body: fmt.Sprintf("One person's decisions reopened %d blocked merge requests with a serious finding within an hour. Their decisions still apply to findings; the merge requests they would reopen wait until an owner resumes them in the CI settings.",
 			cirun.DefaultReopenLimit),
-		URL: "/ci-cd?view=settings", Aggregate: "ci_settings", AggregateID: &tid,
+		URL: weblink.CIFeedback, Aggregate: "ci_settings", AggregateID: &tid,
 		Metadata: map[string]any{alertActionKey: "reopen_paused", "user_id": who},
 	}))
 }

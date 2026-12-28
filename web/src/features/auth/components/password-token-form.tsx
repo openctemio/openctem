@@ -2,16 +2,16 @@
  * Choose a password from a one-time token.
  *
  * Two flows share this form and the same API call
- * (POST /auth/reset-password {token, new_password}):
- * - "reset": the forgot-password email link (/reset-password#token=...)
+ * (POST /auth/reset-password {token, new_password, email}):
+ * - "reset": the forgot-password email link (/reset-password#token=...&email=...)
  * - "setup": the one-time link an administrator gives a user they created
- *   (/set-password#token=...)
+ *   (/set-password#token=...&email=...)
  * Only the wording and the "get a new link" advice differ.
  */
 
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useId, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import Link from '@/components/link'
@@ -24,6 +24,7 @@ import {
   EntryCard,
   EntryHeader,
   EntryLinkProblem,
+  EntrySubmit,
 } from '@/components/entry'
 import { Button } from '@/components/ui/button'
 import { TextLink } from '@/components/ui/text-link'
@@ -35,8 +36,12 @@ import {
   FormLabel,
   FormMessage,
 } from '@/components/ui/form'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { PasswordInput } from '@/components/password-input'
 import { useTranslation } from '@/context/i18n-provider'
+import { useAttempt } from '../hooks/use-attempt'
+import { useTypedEarly } from '../hooks/use-typed-early'
 import { safeHref } from '@/lib/safe-href'
 
 import { resetPasswordSchema, type ResetPasswordInput } from '../schemas/auth.schema'
@@ -131,7 +136,14 @@ function isStaleLinkError(code: string | null) {
   return code !== null && STALE_LINK_CODES.has(code)
 }
 
-export function PasswordTokenForm({ mode, token }: { mode: PasswordTokenMode; token: string }) {
+interface PasswordTokenFormProps {
+  mode: PasswordTokenMode
+  token: string
+  /** The account the link names; empty for a link that names none. */
+  email?: string
+}
+
+export function PasswordTokenForm({ mode, token, email }: PasswordTokenFormProps) {
   const copy = useModeCopy(mode)
 
   if (!token) {
@@ -153,13 +165,14 @@ export function PasswordTokenForm({ mode, token }: { mode: PasswordTokenMode; to
   // The page reads the token from the URL after hydration, so the first render
   // has none. Mount the form only once the token is known (keyed by it), so the
   // form state carries the real token instead of the empty first-render value.
-  return <TokenPasswordForm key={token} mode={mode} token={token} />
+  return <TokenPasswordForm key={token} mode={mode} token={token} email={email} />
 }
 
-function TokenPasswordForm({ mode, token }: { mode: PasswordTokenMode; token: string }) {
+function TokenPasswordForm({ mode, token, email }: PasswordTokenFormProps) {
+  const emailId = useId()
   const copy = useModeCopy(mode)
   const { t } = useTranslation()
-  const [isPending, startTransition] = useTransition()
+  const { sending, attempt, whenIdle } = useAttempt()
   const [isSuccess, setIsSuccess] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [errorCode, setErrorCode] = useState<string | null>(null)
@@ -171,6 +184,12 @@ function TokenPasswordForm({ mode, token }: { mode: PasswordTokenMode; token: st
     defaultValues: { password: '', confirmPassword: '', token },
   })
 
+  // Typed or filled by a password manager before the page was live.
+  const formRef = useTypedEarly((el) => {
+    if (el.name in form.getValues())
+      form.setValue(el.name as keyof ResetPasswordInput, el.value, { shouldDirty: true })
+  })
+
   function onSubmit(data: ResetPasswordInput) {
     setError(null)
     setErrorCode(null)
@@ -179,11 +198,12 @@ function TokenPasswordForm({ mode, token }: { mode: PasswordTokenMode; token: st
       form.setError('password', { message: issue })
       return
     }
-    startTransition(async () => {
+    attempt(async () => {
       const result = await resetPasswordAction(
         data.token,
         data.password,
-        mode === 'reset' && revokeKeys
+        mode === 'reset' && revokeKeys,
+        email || undefined
       )
       if (result.success) {
         // The success card says it; a toast on top would say it twice.
@@ -224,8 +244,10 @@ function TokenPasswordForm({ mode, token }: { mode: PasswordTokenMode; token: st
       <EntryHeader title={copy.title} description={copy.description} />
       <Form {...form}>
         <form
+          ref={formRef}
           method="post"
-          onSubmit={form.handleSubmit(onSubmit)}
+          onSubmit={whenIdle(form.handleSubmit(onSubmit))}
+          aria-busy={sending || undefined}
           className="flex flex-col gap-3.5"
         >
           {error &&
@@ -246,6 +268,15 @@ function TokenPasswordForm({ mode, token }: { mode: PasswordTokenMode; token: st
               </EntryBanner>
             ))}
 
+          {email && (
+            // Read only: the link decides the account. The password manager
+            // stores the new password under this name.
+            <div className="grid gap-2">
+              <Label htmlFor={emailId}>{t('auth.login.email', 'Email')}</Label>
+              <Input id={emailId} autoComplete="username" value={email} readOnly />
+            </div>
+          )}
+
           <FormField
             control={form.control}
             name="password"
@@ -264,7 +295,8 @@ function TokenPasswordForm({ mode, token }: { mode: PasswordTokenMode; token: st
                         : t('auth.passwordToken.enterNewPassword', 'Enter new password')
                     }
                     autoComplete="new-password"
-                    disabled={isPending}
+                    choosing
+                    readOnly={sending}
                     {...field}
                   />
                 </FormControl>
@@ -284,7 +316,7 @@ function TokenPasswordForm({ mode, token }: { mode: PasswordTokenMode; token: st
                   <PasswordInput
                     placeholder={t('auth.passwordToken.confirmPassword', 'Confirm password')}
                     autoComplete="new-password"
-                    disabled={isPending}
+                    readOnly={sending}
                     {...field}
                   />
                 </FormControl>
@@ -298,15 +330,15 @@ function TokenPasswordForm({ mode, token }: { mode: PasswordTokenMode; token: st
               id="reset-revoke-keys"
               checked={revokeKeys}
               onCheckedChange={setRevokeKeys}
-              disabled={isPending}
+              disabled={sending}
             />
           )}
 
           <EntryActions>
-            <Button variant="signal" disabled={isPending} type="submit">
-              {isPending ? <Loader2 aria-hidden className="size-4 animate-spin" /> : null}
+            <EntrySubmit disabled={sending}>
+              {sending ? <Loader2 aria-hidden className="size-4 animate-spin" /> : null}
               {copy.submit}
-            </Button>
+            </EntrySubmit>
             <EntryBackLink />
           </EntryActions>
         </form>

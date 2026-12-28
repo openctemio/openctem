@@ -889,3 +889,82 @@ func TestScopeRecheck_PinnedZoneIsPassedToTheGate(t *testing.T) {
 		t.Fatalf("an automatically routed job was re-checked inside one zone: %+v", g.gate.calls)
 	}
 }
+
+// A job queued before every target was kept as one value is refused at
+// claim, and its step says that, not that the scope changed.
+func TestScopeRecheck_NotOneTargetIsSaidInItsOwnWords(t *testing.T) {
+	for _, path := range handOutPaths {
+		t.Run(path.name, func(t *testing.T) {
+			f := newRecheckFixture()
+			for _, n := range []string{"a.example.com", "b.example.com", "c.example.com"} {
+				f.gate.refused[n] = "not_one_target"
+			}
+			c := f.repo.add(f.tenant, commanddom.CommandTypeScan, stepPayload, &commanddom.DispatchGate{Tier: 1})
+			if got, _ := path.run(f, c); got != nil {
+				t.Fatalf("handed out: %s", got.Payload)
+			}
+			stored := f.repo.commands[c.ID.String()]
+			if stored.Status != commanddom.CommandStatusFailed || !strings.HasPrefix(stored.ErrorMessage, "TARGET_NOT_ONE_VALUE: ") ||
+				strings.Contains(stored.ErrorMessage, "scope") || !strings.Contains(stored.ErrorMessage, "Run the scan again") {
+				t.Fatalf("stored %s %q", stored.Status, stored.ErrorMessage)
+			}
+			f.steps.wait(t)
+			if f.steps.count() != 1 || !strings.Contains(f.steps.calls[0], "|TARGET_NOT_ONE_VALUE|failed|") {
+				t.Fatalf("step failures %v", f.steps.calls)
+			}
+		})
+	}
+	// Part of a job: the rest runs, and the run says how many were left out.
+	f := newRecheckFixture()
+	f.gate.refused["b.example.com"] = "not_one_target"
+	c := f.repo.add(f.tenant, commanddom.CommandTypeScan, stepPayload, &commanddom.DispatchGate{Tier: 1})
+	if _, err := handOutPaths[0].run(f, c); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.repo.notes) != 1 || f.repo.notes[0].Code != "narrowed.one_target" || !strings.HasPrefix(f.repo.notes[0].Message, "1 of 3 targets left out: ") || strings.Contains(f.repo.notes[0].Message, "scope changed") {
+		t.Fatalf("notes %+v", f.repo.notes)
+	}
+}
+
+// A queued job whose targets cannot be read ends as the guard at creation
+// ends it: refused, never handed out, whether or not a gate record exists.
+func TestScopeRecheck_UnreadableTargetsAreNotHandedOut(t *testing.T) {
+	for _, path := range handOutPaths {
+		for name, tc := range map[string]struct {
+			typ     commanddom.CommandType
+			payload string
+			gate    *commanddom.DispatchGate
+			code    string
+		}{
+			"scan, one string":        {commanddom.CommandTypeScan, `{"scanner":"naabu","step_key":"probe","targets":"a.example.com,b.example.com"}`, &commanddom.DispatchGate{Tier: 1}, "TARGET_NOT_ONE_VALUE"},
+			"scan without a record":   {commanddom.CommandTypeScan, `{"scanner":"naabu","step_key":"probe","targets":"a.example.com"}`, nil, "TARGET_NOT_ONE_VALUE"},
+			"scan, context":           {commanddom.CommandTypeScan, `{"scanner":"naabu","step_key":"probe","targets":["a.example.com"],"context":{"targets":"b.example.com"}}`, &commanddom.DispatchGate{Tier: 1}, "TARGET_NOT_ONE_VALUE"},
+			"retest":                  {commanddom.CommandTypeRetest, `{"scanner":"nuclei","step_key":"probe","targets":[7]}`, &commanddom.ProbeDispatchGate, "TARGET_NOT_ONE_VALUE"},
+			"validate":                {commanddom.CommandTypeValidate, `{"step_key":"probe","target":{"address":7}}`, &commanddom.ProbeDispatchGate, "TARGET_NOT_ONE_VALUE"},
+			"connector scan":          {commanddom.CommandTypeConnectorScan, `{"scanner":"tenable_sc","step_key":"probe","targets":"a.example.com"}`, &commanddom.ConnectorDispatchGate, "TARGET_NOT_ONE_VALUE"},
+			"retest without a record": {commanddom.CommandTypeRetest, `{"scanner":"nuclei","step_key":"probe","targets":"a.example.com"}`, nil, "GATE_RECORD_MISSING"},
+		} {
+			t.Run(path.name+"/"+name, func(t *testing.T) {
+				f := newRecheckFixture()
+				c := f.repo.add(f.tenant, tc.typ, tc.payload, tc.gate)
+				if got, _ := path.run(f, c); got != nil {
+					t.Fatalf("handed out: %s", got.Payload)
+				}
+				stored := f.repo.commands[c.ID.String()]
+				if stored.Status != commanddom.CommandStatusFailed || !strings.HasPrefix(stored.ErrorMessage, tc.code+": ") {
+					t.Fatalf("stored %s %q", stored.Status, stored.ErrorMessage)
+				}
+				f.steps.wait(t)
+				if f.steps.count() != 1 || !strings.Contains(f.steps.calls[0], "|probe|"+tc.code+"|failed|") {
+					t.Fatalf("step failures %v", f.steps.calls)
+				}
+			})
+		}
+	}
+	// A job that names no target at all is as before: handed out.
+	f := newRecheckFixture()
+	c := f.repo.add(f.tenant, commanddom.CommandTypeScan, `{"scanner":"semgrep","targets":null}`, &commanddom.DispatchGate{Tier: 1})
+	if got, err := handOutPaths[0].run(f, c); err != nil || got == nil {
+		t.Fatalf("a job without targets: %v, %v", got, err)
+	}
+}

@@ -376,7 +376,15 @@ make migrate-up    # Should work again
    - Create new migration instead
    - Old migrations are backed up in `_backup/` for reference
 
-5. **Pick the ON DELETE action for every FK to `tenants` and `users`**
+5. **A migration that moves or closes data says what it did**
+
+   Count the rows found, changed and left out with the reason, and fail when they
+   do not add up: a file that runs as one transaction then keeps nothing. A line
+   raised with `RAISE NOTICE 'report: ...'` is written to the upgrade log. Other
+   notices are not shown. A report holds counts and ids, never a name or a title.
+   Example: `copy_old_exposures`.
+
+6. **Pick the ON DELETE action for every FK to `tenants` and `users`**
 
    Deleting an organization (`DELETE /api/v1/tenants/{tenant}`) or a user is a
    plain `DELETE`; a `NO ACTION`/`RESTRICT` key makes it fail for every tenant

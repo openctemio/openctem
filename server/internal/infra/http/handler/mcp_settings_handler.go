@@ -10,6 +10,7 @@ import (
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
+	"github.com/openctemio/openctem/server/pkg/domain/aiact"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
@@ -21,6 +22,7 @@ import (
 type MCPSettingsStore interface {
 	GetMCPSettings(ctx context.Context, tenantID string) (*tenant.MCPSettings, error)
 	UpdateMCPSettings(ctx context.Context, tenantID string, ms tenant.MCPSettings, actx auditapp.AuditContext) (*tenant.MCPSettings, error)
+	UpdateAIActs(ctx context.Context, tenantID, mode string, acts map[string]string, actx auditapp.AuditContext) (*tenant.MCPSettings, error)
 }
 
 // MCPSettingsHandler serves /api/v1/mcp-access/settings: the organization's
@@ -29,6 +31,8 @@ type MCPSettingsHandler struct {
 	store        MCPSettingsStore
 	trustedHosts []string
 	logger       *logger.Logger
+	// actGroups are the kinds of work shown in "when AI has to ask".
+	actGroups func() []aiact.Group
 }
 
 // NewMCPSettingsHandler builds the handler. trustedHosts is the platform
@@ -123,6 +127,39 @@ func (h *MCPSettingsHandler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, h.response(*s))
+}
+
+// MCPStatusResponse says which ways to connect work: on or off, nothing else
+// of the policy.
+type MCPStatusResponse struct {
+	Enabled bool `json:"enabled"`
+	// APIKeysAllowed: a job may use an API key on the MCP server.
+	APIKeysAllowed bool `json:"api_keys_allowed"`
+	// DeviceFlowAllowed: a terminal may sign in with a typed code.
+	DeviceFlowAllowed bool `json:"device_flow_allowed"`
+	// RequireDPoP: only applications that prove their key on every request.
+	RequireDPoP bool `json:"require_dpop"`
+}
+
+// Status serves GET /api/v1/mcp-access/status: on or off, for every member,
+// so that nobody follows steps the policy refuses. No host and no scope.
+// @Summary      Which ways to connect an AI application work in the organization
+// @Description  On or off, readable by every member: connecting at all, API keys, signing in with a code, and whether an application must prove its key (DPoP). The policy itself is read by owners and administrators.
+// @Tags         MCP
+// @Produce      json
+// @Security     BearerAuth
+// @Success      200  {object}  MCPStatusResponse
+// @Router       /mcp-access/status [get]
+func (h *MCPSettingsHandler) Status(w http.ResponseWriter, r *http.Request) {
+	s, err := h.store.GetMCPSettings(r.Context(), middleware.GetTenantID(r.Context()))
+	if err != nil {
+		apierror.WriteServiceError(w, h.logger, err, "Settings")
+		return
+	}
+	writeJSON(w, http.StatusOK, MCPStatusResponse{
+		Enabled: !s.Disabled, APIKeysAllowed: !s.APIKeysDisabled,
+		DeviceFlowAllowed: !s.DeviceFlowDisabled, RequireDPoP: s.RequireDPoP,
+	})
 }
 
 // Update serves PUT /api/v1/mcp-access/settings.

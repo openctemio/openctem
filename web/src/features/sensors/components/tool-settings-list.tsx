@@ -28,6 +28,7 @@ import {
 import { SignalChip } from '@/components/ui/signal-chip'
 import { Tag } from '@/components/ui/tag'
 import { Button } from '@/components/ui/button'
+import { useCornerBar } from '@/components/ui/corner-clearance'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { HintText } from '@/components/ui/hint-text'
@@ -474,6 +475,8 @@ function ToolSettingsItem({
   // Stored values that no longer fit the tool are saved again (or reset)
   // even when the form shows no change.
   const needsSave = canEdit && (dirty || entry.problems.length > 0)
+  const saveBarRef = useRef<HTMLDivElement>(null)
+  useCornerBar(saveBarRef, open && needsSave)
   const anySet = setFields(mode, fields, draft).length > 0
 
   const save = async () => {
@@ -823,6 +826,7 @@ function ToolSettingsItem({
 
       {open && needsSave && (
         <div
+          ref={saveBarRef}
           className="sticky bottom-0 z-10 mt-auto flex flex-wrap items-center gap-2 border-t bg-background px-3 py-2"
           data-testid={`tool-settings-savebar-${entry.tool}`}
         >

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -47,7 +48,7 @@ func TestAutomationCause_RoundTripAndDepth(t *testing.T) {
 	var back map[string]any
 	_ = json.Unmarshal(raw, &back)
 	got, ok := automationCauseFromData(back)
-	if !ok || got != c {
+	if !ok || !reflect.DeepEqual(got, c) {
 		t.Fatalf("round trip = %+v %v, want %+v", got, ok, c)
 	}
 	run, _ := automationdom.NewRun(shared.NewID(), shared.NewID(), automationdom.TriggerTypeFindingStatusChanged, back)

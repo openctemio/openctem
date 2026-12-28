@@ -15,7 +15,7 @@ import (
 func TestBundle_LinkBesideASecret(t *testing.T) {
 	for name, policy := range map[string]aimask.Policy{"full": aimask.FullPolicy(), "real data": aimask.RealPolicy(false)} {
 		t.Run(name, func(t *testing.T) {
-			linksample.Check(t, func(text string) string {
+			bundle := func(text string) string {
 				tenantID := shared.NewID()
 				f := newFinding(t, tenantID, vulnerability.FindingSourceDAST)
 				f.SetDescription(text)
@@ -24,7 +24,9 @@ func TestBundle_LinkBesideASecret(t *testing.T) {
 					t.Fatal(err)
 				}
 				return b.Text
-			})
+			}
+			linksample.Check(t, bundle)
+			linksample.CheckUnseen(t, bundle)
 		})
 	}
 }

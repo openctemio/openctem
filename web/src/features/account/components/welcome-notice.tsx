@@ -6,7 +6,7 @@ import { AlertTriangle, Loader2, LogIn } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
-import { localLogoutAction } from '@/features/auth/actions/local-auth-actions'
+import { signOutOrSay } from '@/lib/sign-out'
 import { ResendVerification } from '@/features/auth/components/resend-verification'
 import type { WelcomeNotice as Notice } from '@/lib/auth/refresh-failure'
 
@@ -33,9 +33,7 @@ export function WelcomeNotice({ notice, org, email }: WelcomeNoticeProps) {
 
   const signOutTo = (href: string) =>
     startTransition(async () => {
-      await localLogoutAction(href).catch(() => {
-        window.location.href = href
-      })
+      await signOutOrSay(href)
     })
 
   const action = (() => {

@@ -126,3 +126,37 @@ export function leftFrom(
   if (task.via === 'proxy') return { addresses, text: t('scans.runLog.fromProxy') }
   return { addresses, text: '' }
 }
+
+/** How often a lookup is asked again by itself while others run. */
+const LOOKUP_RETRIES = 3
+
+/**
+ * The server runs only a few lookups at one time. For its refusal of one more:
+ * the milliseconds to wait; null for any other error.
+ */
+export function lookupsRunningWait(error: unknown): number | null {
+  const e = error as { statusCode?: unknown; details?: Record<string, unknown> } | undefined
+  if (e?.statusCode !== 429 || e.details?.reason !== 'lookups_running') return null
+  const seconds = Number(e.details.retry_after_seconds)
+  return Math.min(Math.max(seconds || 5, 1), 30) * 1000
+}
+
+/**
+ * Asks, and asks again when the server is busy with other lookups, as long as
+ * the answer is still wanted. Any other error is thrown at once.
+ */
+export async function askWhileLookupsRun<T>(
+  ask: () => Promise<T>,
+  wanted: () => boolean
+): Promise<T> {
+  for (let tries = 0; ; tries++) {
+    try {
+      return await ask()
+    } catch (error) {
+      const wait = lookupsRunningWait(error)
+      if (wait === null || tries === LOOKUP_RETRIES) throw error
+      await new Promise((resolve) => setTimeout(resolve, wait))
+      if (!wanted()) throw error
+    }
+  }
+}

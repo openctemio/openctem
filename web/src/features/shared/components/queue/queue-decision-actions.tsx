@@ -5,6 +5,7 @@ import { Check, Loader2, Lock, MoreHorizontal, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { ActionMenu, type ActionMenuEntry } from '@/components/ui/action-menu'
 import { Button } from '@/components/ui/button'
+import { DisabledReason } from '@/components/ui/disabled-reason'
 import { HintText } from '@/components/ui/hint-text'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslation } from '@/context/i18n-provider'
@@ -19,6 +20,8 @@ import { cn } from '@/lib/utils'
  *   decision controls are absent and "Your request" stands in their place,
  *   with an info icon and the reason in its tooltip (hover, focus or a tap) in a table row and written out on a
  *   card (`layout="card"`).
+ * - `disabledReason`: the two decisions stay visible but off, and say why on
+ *   hover and focus; the other items of More stay.
  * - `approveBlocked`: the user may reject but not approve this item; Approve
  *   is disabled and the reason stands beside it as for `own`.
  * - `menu`: only the items the user may use; with none, no More.
@@ -47,6 +50,7 @@ export function QueueDecisionActions({
   ownLabel,
   ownReason,
   busy = false,
+  disabledReason,
   onApprove,
   onReject,
   approveLabel,
@@ -71,6 +75,7 @@ export function QueueDecisionActions({
   ownLabel?: string
   ownReason?: string
   busy?: boolean
+  disabledReason?: string
   onApprove: () => void
   onReject: () => void
   /** The first decision's visible label (default "Approve"). */
@@ -118,6 +123,7 @@ export function QueueDecisionActions({
             label: reject,
             icon: X,
             onSelect: onReject,
+            disabledReason,
             group: 'decision',
             destructive: true,
           },
@@ -132,7 +138,7 @@ export function QueueDecisionActions({
     <Button
       size="sm"
       variant="outline"
-      disabled={busy}
+      disabled={busy || !!disabledReason}
       // Blocked, not disabled: it stays in the tab order, and a press (a phone
       // has no hover) says why.
       aria-disabled={approveBlocked ? true : undefined}
@@ -181,7 +187,9 @@ export function QueueDecisionActions({
           )
         ) : (
           <>
-            {approveBlocked ? (
+            {disabledReason ? (
+              <DisabledReason reason={disabledReason}>{approveButton}</DisabledReason>
+            ) : approveBlocked ? (
               <>
                 <Tooltip>
                   <TooltipTrigger asChild>{approveButton}</TooltipTrigger>
@@ -205,17 +213,19 @@ export function QueueDecisionActions({
               approveButton
             )}
             {!compact && (
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={busy}
-                onClick={onReject}
-                data-slot="queue-reject"
-                aria-label={rejectName}
-              >
-                {layout === 'card' && <X className="me-1 h-4 w-4" aria-hidden />}
-                {reject}
-              </Button>
+              <DisabledReason reason={disabledReason}>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={busy || !!disabledReason}
+                  onClick={onReject}
+                  data-slot="queue-reject"
+                  aria-label={rejectName}
+                >
+                  {layout === 'card' && <X className="me-1 h-4 w-4" aria-hidden />}
+                  {reject}
+                </Button>
+              </DisabledReason>
             )}
           </>
         ))}

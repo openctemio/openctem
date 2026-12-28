@@ -60,6 +60,33 @@ describe('admin API proxy', () => {
     expect(sentCookie()).toContain('admin_session=console')
   })
 
+  it.each([
+    ['does not answer', () => Promise.reject(new TypeError('fetch failed'))],
+    ['answers 503', async () => new Response('', { status: 503 })],
+    ['answers 404', async () => new Response('', { status: 404 })],
+    ['answers 400', async () => new Response('', { status: 400 })],
+  ])('signs this browser out when the API %s, and says it is not confirmed', async (_n, answer) => {
+    fetchMock.mockImplementation(answer)
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const res = await call(POST, 'POST', ['auth', 'logout'])
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ confirmed: false })
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+    const cleared = res.headers.getSetCookie().join('\n')
+    expect(cleared).toMatch(/^admin_session=; Path=\/api\/v1\/admin; Max-Age=0/m)
+    expect(cleared).toMatch(/^admin_mfa=; Path=\/api\/v1\/admin\/auth; Max-Age=0/m)
+    expect(JSON.stringify(log.mock.calls)).not.toContain('admin_session')
+    log.mockRestore()
+  })
+
+  it('refuses a sign-out from another site, and needs nothing when no session is left', async () => {
+    const foreign = await call(POST, 'POST', ['auth', 'logout'], { origin: 'http://other.test' })
+    expect(foreign.status).toBe(403)
+    const none = await call(POST, 'POST', ['auth', 'logout'], { cookie: '', 'x-csrf-token': '' })
+    expect(none.status).toBe(204)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
   it('forwards the step-up code of a protected action', async () => {
     await call(POST, 'POST', ['administrators'], { 'x-admin-step-up': '123456' })
     expect((fetchMock.mock.calls[0][1].headers as Headers).get('x-admin-step-up')).toBe('123456')
@@ -106,6 +133,31 @@ describe('admin API proxy', () => {
     expect(fetchMock).not.toHaveBeenCalled()
     const tooBigUpload = await send('POST', ['content-packs'], 'x', 200 * 1024 * 1024)
     expect(tooBigUpload.status).toBe(413)
+  })
+
+  it('hands on how long to wait after a 429', async () => {
+    fetchMock.mockResolvedValue(
+      new Response('{}', { status: 429, headers: { 'Retry-After': '17' } })
+    )
+    const res = await call(POST, 'POST', ['auth', 'login'])
+    expect(res.status).toBe(429)
+    expect(res.headers.get('Retry-After')).toBe('17')
+  })
+
+  it.each([
+    ['120', '120'],
+    ['Thu, 24 Dec 2026 10:05:00 GMT', 'Thu, 24 Dec 2026 10:05:00 GMT'],
+    ['soon', null],
+    ['-5', null],
+    ['17; host=db.internal', null],
+    ['12345678901', null],
+    ['Thu, 24 Dec 2026 10:05:00 GMT (node-3)', null],
+  ])('hands on Retry-After %j only as a number or a date', async (sent, got) => {
+    fetchMock.mockResolvedValue(
+      new Response('{}', { status: 429, headers: { 'Retry-After': sent } })
+    )
+    const res = await call(POST, 'POST', ['auth', 'login'])
+    expect(res.headers.get('Retry-After')).toBe(got)
   })
 
   it('passes a download through as bytes with its file name', async () => {

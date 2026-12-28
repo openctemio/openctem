@@ -28,6 +28,11 @@ type Claims struct {
 	// Bitbucket: bitbucket.org). Empty for GitHub (github.com) and GitLab
 	// (the issuer's host).
 	RepositoryHost string
+	// RepositoryAddress is the repository URL the token names (Azure
+	// Pipelines, CircleCI, Jenkins): it tells two servers on one host apart
+	// by their port. RepositoryHost, and with it the trust rules and the
+	// pipeline keys, leaves the port out.
+	RepositoryAddress string
 	// RepositoryID is the provider's immutable repository id (GitHub
 	// repository_id, GitLab project_id, Bitbucket repositoryUuid, Azure
 	// rpo_id; Jenkins: derived from the repository claim).
@@ -577,6 +582,16 @@ func (c Claims) CanonicalRepository() string {
 		return strings.ToLower(c.RepositoryHost + "/" + strings.Trim(c.Repository, "/"))
 	}
 	return CanonicalRepository(c.Provider, c.Issuer, c.Repository)
+}
+
+// RepositoryKey is what identifies the job's repository among the stored ones:
+// its server with the port, its path and the code host's id.
+func (c Claims) RepositoryKey(repoID string) RepositoryKey {
+	address := c.RepositoryAddress
+	if address == "" {
+		address = "https://" + c.CanonicalRepository()
+	}
+	return NewRepositoryKey("", repoID, c.Repository, address)
 }
 
 // PipelineURL is the web address of the job's pipeline, built from the

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { PauseCircle, PlayCircle } from 'lucide-react'
 import { toast } from 'sonner'
 
@@ -14,6 +14,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
 import { RelativeTime } from '@/features/shared'
 import { SettingsSaveBar } from '@/features/shared/components/settings-save-bar'
+import { useSaveQuestion } from '@/features/shared/lib/use-save-question'
 import { getErrorMessage } from '@/lib/api/error-handler'
 
 import {
@@ -45,37 +46,37 @@ const toInput = (a: AIAutonomy): AIAutonomyInput => ({
 export function AIAutonomyCard({ canEdit }: { canEdit: boolean }) {
   const { t } = useTranslation()
   const { data, error, isLoading, mutate } = useAIAutonomy(true)
-  const [draft, setDraft] = useState<AIAutonomyInput | null>(null)
+  // Only the limits the person changed: Pause and Resume store the saved limits
+  // and leave these as typed.
+  const [typed, setTyped] = useState<Partial<Record<LimitKey, number | null>>>({})
   const [saving, setSaving] = useState(false)
-  const [confirm, setConfirm] = useState<AIAutonomyInput | null>(null)
+  const question = useSaveQuestion()
 
-  useEffect(() => {
-    if (data) setDraft(toInput(data))
-  }, [data])
-
-  const save = async (next: AIAutonomyInput) => {
+  const save = async (next: AIAutonomyInput, limits = false) => {
     setSaving(true)
     try {
       const saved = await updateAIAutonomy(next)
       await mutate(saved, { revalidate: false })
-      setDraft(toInput(saved))
+      if (limits) setTyped({})
       toast.success(
         next.paused
           ? t('settings.ai.autonomy.pausedToast', 'Changes without a person are paused')
           : t('settings.ai.autonomy.saved', 'Saved')
       )
+      return true
     } catch (err) {
       toast.error(getErrorMessage(err))
+      return false
     } finally {
       setSaving(false)
     }
   }
 
   // A loosening asks first; a tightening applies at once.
-  const submit = (next: AIAutonomyInput) => {
-    if (data && loosensAutonomy(toInput(data), next)) setConfirm(next)
-    else void save(next)
-  }
+  const submit = (next: AIAutonomyInput, limits = false) =>
+    data && loosensAutonomy(toInput(data), next)
+      ? question.ask(() => save(next, limits))
+      : save(next, limits)
 
   if (isLoading || (!data && !error)) {
     return (
@@ -86,7 +87,7 @@ export function AIAutonomyCard({ canEdit }: { canEdit: boolean }) {
       </Card>
     )
   }
-  if (error || !data || !draft) {
+  if (error || !data) {
     return (
       <Card id="ai-autonomy">
         <CardContent className="py-6">
@@ -96,6 +97,7 @@ export function AIAutonomyCard({ canEdit }: { canEdit: boolean }) {
     )
   }
 
+  const draft: AIAutonomyInput = { ...toInput(data), ...typed }
   const dirty = draft.per_hour !== data.per_hour || draft.per_day !== data.per_day
   const valid = validLimit(draft.per_hour) && validLimit(draft.per_day)
   const disabled = !canEdit || saving
@@ -120,7 +122,7 @@ export function AIAutonomyCard({ canEdit }: { canEdit: boolean }) {
             aria-invalid={!validLimit(value)}
             onChange={(e) => {
               const n = e.target.value === '' ? NaN : Number(e.target.value)
-              setDraft({ ...draft, [key]: n })
+              setTyped({ ...typed, [key]: n })
             }}
           />
           <label className="flex items-center gap-2 text-sm">
@@ -128,7 +130,7 @@ export function AIAutonomyCard({ canEdit }: { canEdit: boolean }) {
               checked={value === null}
               disabled={disabled}
               onCheckedChange={(on) =>
-                setDraft({ ...draft, [key]: on === true ? null : (data[key] ?? 100) })
+                setTyped({ ...typed, [key]: on === true ? null : (data[key] ?? 100) })
               }
             />
             {t('settings.ai.autonomy.unlimited', 'Unlimited')}
@@ -175,7 +177,7 @@ export function AIAutonomyCard({ canEdit }: { canEdit: boolean }) {
             <Button
               variant={data.paused ? 'default' : 'outline'}
               disabled={saving}
-              onClick={() => submit({ ...toInput(data), paused: !data.paused })}
+              onClick={() => void submit({ ...toInput(data), paused: !data.paused })}
             >
               {data.paused
                 ? t('settings.ai.autonomy.resume', 'Resume')
@@ -205,17 +207,17 @@ export function AIAutonomyCard({ canEdit }: { canEdit: boolean }) {
 
         {canEdit && (
           <SettingsSaveBar
+            label={t('settings.ai.autonomy.title', 'Changes without a person')}
             dirty={dirty}
             saving={saving}
             saveDisabled={!valid}
-            onSave={() => submit({ ...draft, paused: data.paused })}
-            onDiscard={() => setDraft(toInput(data))}
+            onSave={() => submit({ ...draft, paused: data.paused }, true)}
+            onDiscard={() => setTyped({})}
           />
         )}
 
         <ConfirmDialog
-          open={confirm !== null}
-          onOpenChange={(open) => !open && setConfirm(null)}
+          {...question.dialog}
           title={t(
             'settings.ai.autonomy.confirmTitle',
             'Let AI agents change more without a person?'
@@ -225,10 +227,6 @@ export function AIAutonomyCard({ canEdit }: { canEdit: boolean }) {
             'You may be asked to sign in again. Owners and administrators are told, and the change is recorded in the audit log.'
           )}
           confirmText={t('settings.ai.autonomy.confirm', 'Save')}
-          handleConfirm={async () => {
-            if (confirm) await save(confirm)
-            setConfirm(null)
-          }}
         />
       </CardContent>
     </Card>

@@ -206,6 +206,25 @@ func TestQuery_ScopeAndIsolation_DB(t *testing.T) {
 	}
 }
 
+// A public asset without the stored flag is internet facing when it is filtered
+// and when it is grouped.
+func TestQuery_InternetFacingFilterAndGroupsAgree_DB(t *testing.T) {
+	e := newQEnv(t)
+	e.exec(`UPDATE assets SET exposure = 'public' WHERE tenant_id = $1 AND name = 'b1-host'`, e.tenantA.String())
+	admin := e.caller(e.own, true)
+	for entity, path := range map[string]string{"assets": "internet_facing", "findings": "asset.internet_facing"} {
+		grouped := map[any]int64{}
+		for _, r := range e.run(admin, entity+" | count by "+path).Rows {
+			grouped[r[0]], _ = r[1].(int64)
+		}
+		for _, v := range []bool{true, false} {
+			if want := e.count(admin, fmt.Sprintf("%s where %s = %t", entity, path, v)); grouped[v] != want {
+				t.Errorf("%s: %d grouped as %t, the filter finds %d", entity, grouped[v], v, want)
+			}
+		}
+	}
+}
+
 func TestQuery_AggregatesRun_DB(t *testing.T) {
 	e := newQEnv(t)
 	admin := e.caller(e.own, true)

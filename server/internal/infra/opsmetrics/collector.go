@@ -80,7 +80,7 @@ var (
 	descOutbox = prometheus.NewDesc("openctem_outbox_entries",
 		"Notification outbox entries by status (pending, failed, dead)", []string{"status"}, nil)
 	descAIQueue = prometheus.NewDesc("openctem_ai_queue_runs",
-		"AI triage runs by lane (one, chosen, automatic) and state (waiting, running)", []string{"lane", "state"}, nil)
+		"AI triage runs by lane (one, chosen, automatic, check) and state (waiting, running)", []string{"lane", "state"}, nil)
 	descAIQueueOldest = prometheus.NewDesc("openctem_ai_queue_oldest_waiting_seconds",
 		"How long the longest waiting AI triage run of the lane has waited (0 = none waits)", []string{"lane"}, nil)
 	descFeedLastSuccess = prometheus.NewDesc("openctem_feed_last_success_timestamp_seconds",
@@ -174,7 +174,7 @@ func (c *Collector) Collect(ch chan<- prometheus.Metric) {
 
 // collectAIQueue reports every lane, also an empty one.
 func collectAIQueue(ch chan<- prometheus.Metric, rows []postgres.OpsAILane) {
-	for _, lane := range []aitriage.Lane{aitriage.LanePress, aitriage.LaneChosen, aitriage.LaneAutomatic} {
+	for _, lane := range []aitriage.Lane{aitriage.LanePress, aitriage.LaneChosen, aitriage.LaneAutomatic, aitriage.LaneCheck} {
 		var l postgres.OpsAILane
 		for _, r := range rows {
 			if r.Lane == lane {

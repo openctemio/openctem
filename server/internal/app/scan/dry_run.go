@@ -13,6 +13,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/scan"
 	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/onetarget"
 )
 
 // MaxDryRunTargets bounds one dry run (typed targets and assets together).
@@ -218,10 +219,15 @@ func (s *Service) dryRunResults(ctx context.Context, in DryRunInput, routing *Dr
 	// One result per typed target and per asset; results naming the same
 	// target (an asset whose name was also typed) share one answer.
 	byTarget := make(map[string][]int, len(targets)+len(assetIDs))
-	for _, t := range targets {
+	// The checks read the form a job carries; the answer names the target as
+	// it was typed.
+	for i, t := range targets {
 		out = append(out, DryRunResult{Target: t})
-		byTarget[strings.ToLower(t)] = append(byTarget[strings.ToLower(t)], len(out)-1)
+		targets[i] = onetarget.OrSame(t)
+		key := strings.ToLower(targets[i])
+		byTarget[key] = append(byTarget[key], len(out)-1)
 	}
+	targets = dedupeTargets(targets)
 	set := func(target string, f func(r *DryRunResult)) {
 		for _, i := range byTarget[strings.ToLower(target)] {
 			f(&out[i])
@@ -369,15 +375,19 @@ func (s *Service) dryRunAssets(ctx context.Context, tenantID shared.ID, ids []sh
 			*out = append(*out, outOfDataScope(id))
 			continue
 		}
-		name := strings.TrimSpace(values[0])
+		own := strings.TrimSpace(values[0])
+		name := onetarget.OrSame(own)
 		key := strings.ToLower(name)
-		*out = append(*out, DryRunResult{Target: name, AssetID: id.String()})
+		*out = append(*out, DryRunResult{Target: own, AssetID: id.String()})
 		if _, seen := byTarget[key]; !seen {
 			*remaining = append(*remaining, name)
 		}
 		byTarget[key] = append(byTarget[key], len(*out)-1)
 		a := assets[key]
 		a.IDs = append(a.IDs, id.String())
+		if own != name {
+			a.AlsoMatch = append(a.AlsoMatch, own)
+		}
 		a.AlsoMatch = append(a.AlsoMatch, values[1:]...)
 		assets[key] = a
 	}

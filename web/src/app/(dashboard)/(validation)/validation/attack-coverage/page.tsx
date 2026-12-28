@@ -22,13 +22,19 @@ import {
 } from '@/components/ui/select'
 import { RefreshCw } from 'lucide-react'
 import { useTranslation } from '@/context/i18n-provider'
-import { useAllPentestFindings } from '@/features/pentest/api/use-pentest-api'
-import type { ApiFinding } from '@/features/pentest/api/adapters'
-import { useSimulations, type Simulation } from '@/features/simulation/api/use-simulation-api'
+import {
+  usePentestTechniqueCounts,
+  type FindingTechniqueCount,
+} from '@/features/pentest/api/use-pentest-api'
+import {
+  useSimulationTechniqueCounts,
+  type SimulationTechniqueCount,
+} from '@/features/simulation/api/use-simulation-api'
 import { useTenantModules } from '@/features/integrations/api/use-tenant-modules'
 import {
   MITRE_TACTICS,
   OWASP_TO_MITRE,
+  findMitreTactic,
   getMitreTechnique,
   getMitreTacticForTechnique,
   type MitreTactic,
@@ -55,9 +61,15 @@ type CoverageSource = 'all' | 'pentest' | 'simulation'
 // Coverage computation
 // ============================================
 
+/** The matrix column of a simulation: its tactic (slug, id or name), else its technique's. */
+function simulationTactic(sim: SimulationTechniqueCount): MitreTactic | undefined {
+  if (!sim.technique_id) return undefined
+  return findMitreTactic(sim.tactic) ?? getMitreTacticForTechnique(sim.technique_id)
+}
+
 function buildCoverageMap(
-  findings: ApiFinding[],
-  simulations: Simulation[],
+  findings: FindingTechniqueCount[],
+  simulations: SimulationTechniqueCount[],
   source: CoverageSource
 ): Map<string, TechniqueCell> {
   const map = new Map<string, TechniqueCell>()
@@ -96,13 +108,13 @@ function buildCoverageMap(
   // no explicit technique is set.
   if (source === 'all' || source === 'pentest') {
     for (const finding of findings) {
-      if (finding.mitre_technique_id) {
-        const tactic = getMitreTacticForTechnique(finding.mitre_technique_id)
-        const tech = getMitreTechnique(finding.mitre_technique_id)
+      if (finding.technique_id) {
+        const tactic = getMitreTacticForTechnique(finding.technique_id)
+        const tech = getMitreTechnique(finding.technique_id)
         if (tactic) {
-          upsert(tactic.id, finding.mitre_technique_id, tech?.name ?? finding.mitre_technique_id, {
-            findingCount: 1,
-            severities: [finding.severity ?? 'info'],
+          upsert(tactic.id, finding.technique_id, tech?.name ?? finding.technique_id, {
+            findingCount: finding.count,
+            severities: [finding.severity || 'info'],
           })
           continue
         }
@@ -119,8 +131,8 @@ function buildCoverageMap(
       const mappings = OWASP_TO_MITRE[owaspKey] ?? []
       for (const m of mappings) {
         upsert(m.tacticId, m.techniqueId, m.techniqueName, {
-          findingCount: 1,
-          severities: [finding.severity ?? 'info'],
+          findingCount: finding.count,
+          severities: [finding.severity || 'info'],
         })
       }
     }
@@ -129,21 +141,14 @@ function buildCoverageMap(
   // Map simulations via direct mitre_technique_id
   if (source === 'all' || source === 'simulation') {
     for (const sim of simulations) {
-      if (!sim.mitre_technique_id || !sim.mitre_tactic) continue
-      const tactic = MITRE_TACTICS.find(
-        (t) => t.name.toLowerCase() === sim.mitre_tactic.toLowerCase() || t.id === sim.mitre_tactic
-      )
-      if (!tactic) continue
-      upsert(
-        tactic.id,
-        sim.mitre_technique_id,
-        sim.mitre_technique_name || sim.mitre_technique_id,
-        {
-          simulationCount: 1,
-          bypassed: sim.last_result === 'bypassed' ? 1 : 0,
-          detected: sim.last_result === 'detected' || sim.last_result === 'prevented' ? 1 : 0,
-        }
-      )
+      const tactic = simulationTactic(sim)
+      // One that never ran has exercised nothing.
+      if (!tactic || !sim.last_result) continue
+      upsert(tactic.id, sim.technique_id, sim.technique_name || sim.technique_id, {
+        simulationCount: sim.count,
+        bypassed: sim.last_result === 'bypassed' ? sim.count : 0,
+        detected: sim.last_result === 'detected' || sim.last_result === 'prevented' ? sim.count : 0,
+      })
     }
   }
 
@@ -336,13 +341,13 @@ export default function MitreCoveragePage() {
     isLoading: loadingFindings,
     error: findingsError,
     mutate: refreshFindings,
-  } = useAllPentestFindings({ per_page: 200 })
+  } = usePentestTechniqueCounts()
   const {
     data: simsData,
     isLoading: loadingSims,
     error: simsError,
     mutate: refreshSims,
-  } = useSimulations({ enabled: simulationEnabled })
+  } = useSimulationTechniqueCounts(simulationEnabled)
 
   const isLoading = loadingFindings || loadingSims
 
@@ -366,24 +371,17 @@ export default function MitreCoveragePage() {
     }
     // Add finding-explicit techniques not already in the map
     for (const finding of findings) {
-      if (!finding.mitre_technique_id) continue
-      const tactic = getMitreTacticForTechnique(finding.mitre_technique_id)
+      if (!finding.technique_id) continue
+      const tactic = getMitreTacticForTechnique(finding.technique_id)
       if (!tactic) continue
-      const tech = getMitreTechnique(finding.mitre_technique_id)
-      addTechnique(tactic.id, finding.mitre_technique_id, tech?.name ?? finding.mitre_technique_id)
+      const tech = getMitreTechnique(finding.technique_id)
+      addTechnique(tactic.id, finding.technique_id, tech?.name ?? finding.technique_id)
     }
     // Add simulation techniques not already in the map
     for (const sim of simulations) {
-      if (!sim.mitre_technique_id || !sim.mitre_tactic) continue
-      const tactic = MITRE_TACTICS.find(
-        (t) => t.name.toLowerCase() === sim.mitre_tactic.toLowerCase() || t.id === sim.mitre_tactic
-      )
+      const tactic = simulationTactic(sim)
       if (!tactic) continue
-      addTechnique(
-        tactic.id,
-        sim.mitre_technique_id,
-        sim.mitre_technique_name || sim.mitre_technique_id
-      )
+      addTechnique(tactic.id, sim.technique_id, sim.technique_name || sim.technique_id)
     }
     return result
   }, [simulations, findings])
@@ -403,14 +401,18 @@ export default function MitreCoveragePage() {
         if (cell && cell.findingCount + cell.simulationCount > 0) {
           covered++
         }
-        bypassed += cell?.bypassed ?? 0
-        detected += cell?.detected ?? 0
       }
+    }
+    // Counted from the simulations, not the matrix: one whose technique has no
+    // column here still ran.
+    for (const sim of source === 'pentest' ? [] : simulations) {
+      if (sim.last_result === 'bypassed') bypassed += sim.count
+      if (sim.last_result === 'detected' || sim.last_result === 'prevented') detected += sim.count
     }
 
     const coverage = totalTechniques > 0 ? Math.round((covered / totalTechniques) * 100) : 0
     return { covered, totalTechniques, coverage, bypassed, detected }
-  }, [coverageMap, enrichedTacticTechniques])
+  }, [coverageMap, enrichedTacticTechniques, simulations, source])
 
   const handleRefresh = () => {
     void refreshFindings()
@@ -469,7 +471,7 @@ export default function MitreCoveragePage() {
             {
               key: 'findings',
               label: t('validation.attackCoverage.stat.findings', 'Pentest findings'),
-              value: findings.length,
+              value: findingsData?.total ?? 0,
               href: '/findings?source=pentest',
             },
             ...(simulationEnabled

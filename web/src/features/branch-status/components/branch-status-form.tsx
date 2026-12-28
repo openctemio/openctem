@@ -3,9 +3,8 @@
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { useTranslation } from '@/context/i18n-provider'
-import { SettingsSection } from '@/features/shared'
+import { SettingsRow, SettingsSection } from '@/features/shared'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import {
   MAX_STALE_DAYS,
@@ -64,18 +63,32 @@ export function BranchStatusForm({
   }
 
   return (
-    <form id={formId} onSubmit={submit} className="space-y-6">
+    <form id={formId} onSubmit={submit} className="flex min-w-0 flex-col gap-section">
       <SettingsSection
+        framed
         title={t('settings.branchStatus.section', 'Not scanned')}
         description={t(
           'settings.branchStatus.help',
           "An open finding on a branch that was not scanned for longer than this reads 'Not scanned since <date>' on the finding page. It changes no status."
         )}
       >
-        <div className="max-w-xs space-y-2">
-          <Label htmlFor="branch-stale-days">
-            {t('settings.branchStatus.days', 'Days without a scan')}
-          </Label>
+        <SettingsRow
+          label={
+            <label htmlFor="branch-stale-days">
+              {t('settings.branchStatus.days', 'Days without a scan')}
+            </label>
+          }
+          hint={
+            days === null ? (
+              <span id="branch-stale-days-error" role="alert" className="text-destructive">
+                {t('settings.branchStatus.range', 'Enter a whole number from {min} to {max}.', {
+                  min: MIN_STALE_DAYS,
+                  max: MAX_STALE_DAYS,
+                })}
+              </span>
+            ) : undefined
+          }
+        >
           <Input
             id="branch-stale-days"
             type="number"
@@ -85,17 +98,11 @@ export function BranchStatusForm({
             value={raw}
             disabled={!canEdit}
             aria-invalid={days === null}
+            aria-describedby={days === null ? 'branch-stale-days-error' : undefined}
+            className="w-field-short"
             onChange={(e) => setRaw(e.target.value)}
           />
-          {days === null && (
-            <p role="alert" className="text-cap text-destructive">
-              {t('settings.branchStatus.range', 'Enter a whole number from {min} to {max}.', {
-                min: MIN_STALE_DAYS,
-                max: MAX_STALE_DAYS,
-              })}
-            </p>
-          )}
-        </div>
+        </SettingsRow>
       </SettingsSection>
     </form>
   )

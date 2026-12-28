@@ -16,6 +16,8 @@ package scope
 //     before it takes effect (0 = at once); a caller without it only
 //     REQUESTS a one-off entry for a single name or address, with a reason;
 //     it needs at least one approver;
+//   - in every mode, a widening by a person who does not see everything the
+//     entry reaches waits for one who does (full_access_approval.go);
 //   - every widening that takes effect, and every new request, notifies the
 //     tenant's administrators.
 //
@@ -273,10 +275,15 @@ type entryDecision struct {
 	request   bool
 	// intrusivePermanent: the organization allows permanent t2 entries.
 	intrusivePermanent bool
+	// discovery is the switch of the new entry (nil: on).
+	discovery *bool
+	// fullAccess: an approver needs access to all assets, because the author
+	// does not see everything the entry reaches.
+	fullAccess bool
 }
 
 func (s *Service) decideNewEntry(ctx context.Context, tenantID shared.ID, targetType scopedom.TargetType, in CreateTargetInput, now time.Time, preview bool) (entryDecision, error) {
-	var d entryDecision
+	d := entryDecision{discovery: in.Discovery}
 	p, err := s.loadPolicy(ctx, tenantID)
 	if err != nil {
 		return d, err
@@ -324,8 +331,7 @@ func (s *Service) decideNewEntry(ctx context.Context, tenantID shared.ID, target
 			return d, err
 		}
 	}
-	d.approvals = p.approvals(d.tier, d.request)
-	return d, nil
+	return s.withFullAccessApproval(ctx, tenantID, targetType, in, d, p.approvals(d.tier, d.request))
 }
 
 // widenEntry applies a widening change made by actor: step-up and the
@@ -347,7 +353,11 @@ func (s *Service) widenEntry(ctx context.Context, t *scopedom.Target, actor Acto
 	if err := s.requireStepUp(ctx, actor); err != nil {
 		return err
 	}
-	t.Widen(actor.UserID, p.approvals(t.MaxTier(), false), now)
+	approvals, _, err := s.approvalsFor(ctx, t.TenantID(), actor, targetReach(t), p.approvals(t.MaxTier(), false))
+	if err != nil {
+		return err
+	}
+	t.Widen(actor.UserID, approvals, now)
 	return nil
 }
 
@@ -357,6 +367,11 @@ type TargetPreview struct {
 	Status            scopedom.Status
 	ApprovalsRequired int
 	StepUpRequired    bool
+	// NeedsFullAccess: it would wait for somebody with access to all assets.
+	NeedsFullAccess bool
+	// DiscoveryLeftOff: the name would be added without discovery because the
+	// caller's data scope is limited and they did not ask for discovery.
+	DiscoveryLeftOff bool
 }
 
 // PreviewTarget runs CreateTarget's checks (guardrails, one-off and request
@@ -395,6 +410,8 @@ func (s *Service) PreviewTarget(ctx context.Context, input CreateTargetInput) (*
 	if d.approvals > 0 {
 		out.Status = scopedom.StatusPending
 	}
+	out.NeedsFullAccess = d.fullAccess
+	out.DiscoveryLeftOff = input.Discovery == nil && d.discovery != nil && !*d.discovery
 	return out, nil
 }
 
@@ -402,7 +419,7 @@ func (s *Service) PreviewTarget(ctx context.Context, input CreateTargetInput) (*
 // requires attack_surface:scope:approve and step-up. It reports whether the
 // entry took effect.
 func (s *Service) ApproveTarget(ctx context.Context, targetID, tenantID string, actor Actor) (*scopedom.Target, bool, error) {
-	t, err := s.GetTarget(ctx, tenantID, targetID)
+	t, err := s.changeableTarget(ctx, tenantID, targetID)
 	if err != nil {
 		return nil, false, err
 	}
@@ -421,7 +438,9 @@ func (s *Service) ApproveTarget(ctx context.Context, targetID, tenantID string, 
 		return nil, false, err
 	}
 	if effective {
-		s.notifyWidened(ctx, t, "Scope entry approved and in effect", "scope.entry_approved")
+		if !t.IsProgramEntry() { // not every administrator may know a private program
+			s.notifyWidened(ctx, t, "Scope entry approved and in effect", "scope.entry_approved")
+		}
 		s.scheduleJoin(t.TenantID())
 	}
 	s.logger.Info("scope target approved", "id", logSafe(targetID), "effective", effective)
@@ -431,7 +450,7 @@ func (s *Service) ApproveTarget(ctx context.Context, targetID, tenantID string, 
 // RejectTarget declines a pending entry. The route requires
 // attack_surface:scope:approve.
 func (s *Service) RejectTarget(ctx context.Context, targetID, tenantID string, actor Actor) (*scopedom.Target, error) {
-	t, err := s.GetTarget(ctx, tenantID, targetID)
+	t, err := s.changeableTarget(ctx, tenantID, targetID)
 	if err != nil {
 		return nil, err
 	}

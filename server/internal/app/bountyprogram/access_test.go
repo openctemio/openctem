@@ -87,6 +87,15 @@ func TestPrivateProgram_Visibility(t *testing.T) {
 	if err != nil || len(hidden) != 1 || !hidden[0].Equals(p.ID) {
 		t.Fatalf("hidden = %v, %v", hidden, err)
 	}
+	if unknown, err := svc.UnknownProgramIDs(ctx, tenant, admin); err != nil || len(unknown) != 1 || !unknown[0].Equals(p.ID) {
+		t.Fatalf("unknown to a non-member = %v, %v", unknown, err)
+	}
+	if unknown, err := svc.UnknownProgramIDs(ctx, tenant, shared.ID{}); err != nil || len(unknown) != 1 {
+		t.Fatalf("unknown to a caller without a person = %v, %v", unknown, err)
+	}
+	if unknown, err := svc.UnknownProgramIDs(asOwner(ctx), tenant, admin); err != nil || len(unknown) != 0 {
+		t.Fatalf("unknown to an owner = %v, %v", unknown, err)
+	}
 	// Another tenant never sees it, owner or not.
 	other := shared.NewID()
 	if _, err := svc.Get(asOwner(ctx), other, importer, p.ID); !errors.Is(err, shared.ErrNotFound) {
@@ -107,6 +116,9 @@ func TestPrivateProgram_Visibility(t *testing.T) {
 	// A new member sees only the locked summary until they attest.
 	member := shared.NewID()
 	repo.members[p.ID][member] = true
+	if unknown, err := svc.UnknownProgramIDs(ctx, tenant, member); err != nil || len(unknown) != 0 {
+		t.Fatalf("a member before the terms: unknown = %v, %v", unknown, err)
+	}
 	d, err = svc.Get(ctx, tenant, member, p.ID)
 	if err != nil || !d.Locked || d.Entries != nil || d.Program.ScopeItems != nil || d.Program.TermsText == "" {
 		t.Fatalf("member before attest: %+v err=%v", d, err)

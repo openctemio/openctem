@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 )
 
 type fakeCoverageService struct {
+	previewed bool
 	CICoverageService
 	expected, retired bool
 	lastScope         *shared.DataScope
@@ -32,6 +34,11 @@ func (f *fakeCoverageService) SetExpectation(_ context.Context, _, id shared.ID,
 func (f *fakeCoverageService) RetirePipeline(context.Context, shared.ID, shared.ID, string, cirunapp.Actor) (*cirun.Pipeline, []shared.ID, error) {
 	f.retired = true
 	return &cirun.Pipeline{}, nil, nil
+}
+
+func (f *fakeCoverageService) RetirePreview(context.Context, shared.ID, *cirun.Pipeline) (int, int, error) {
+	f.previewed = true
+	return 3, 1, nil
 }
 
 type scopeOnly struct{ scope *shared.DataScope }
@@ -81,6 +88,17 @@ func TestCICoverageHandlerIsolation(t *testing.T) {
 		t.Fatalf("cross-tenant retire: %d", w.Code)
 	}
 
+	// Its preview is as closed.
+	for _, tn := range []shared.ID{tenant, shared.NewID()} {
+		r = tenantRequest(http.MethodGet, "/", "", tn)
+		r.SetPathValue("id", p.ID.String())
+		w = httptest.NewRecorder()
+		h.RetirePreview(w, r)
+		if w.Code != http.StatusNotFound || cov.previewed {
+			t.Fatalf("retire preview outside the scope or tenant: %d", w.Code)
+		}
+	}
+
 	w = httptest.NewRecorder()
 	h.GetCoverage(w, tenantRequest(http.MethodGet, "/api/v1/ci/coverage", "", tenant))
 	if w.Code != http.StatusOK || cov.lastScope != scope {
@@ -98,6 +116,13 @@ func TestCICoverageHandlerIsolation(t *testing.T) {
 	open := NewCIAdminHandler(&fakeCIService{}, nil, logger.NewNop())
 	open.SetPipelineService(pipes)
 	open.SetCoverageService(cov)
+	r = tenantRequest(http.MethodGet, "/", "", tenant)
+	r.SetPathValue("id", p.ID.String())
+	w = httptest.NewRecorder()
+	open.RetirePreview(w, r)
+	if w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != `{"findings":3,"kept_open":1}` {
+		t.Fatalf("in-scope retire preview: %d %s", w.Code, w.Body.String())
+	}
 	r = tenantRequest(http.MethodPost, "/", `{"reason":"workflow deleted long ago"}`, tenant)
 	r.SetPathValue("id", p.ID.String())
 	w = httptest.NewRecorder()

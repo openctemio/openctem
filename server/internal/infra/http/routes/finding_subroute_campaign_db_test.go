@@ -34,6 +34,7 @@ var findingSubRoutes = []struct{ name, method, suffix string }{
 	{"ai-triage send to model", http.MethodPost, "/ai-triage"},
 	{"ai-triage history", http.MethodGet, "/ai-triage/history"},
 	{"ai-triage result", http.MethodGet, "/ai-triage/" + "00000000-0000-7000-8000-000000000001"},
+	{"ai-triage look", http.MethodPut, "/ai-triage/look"},
 	{"activity", http.MethodGet, "/activities"},
 	{"approvals", http.MethodGet, "/approvals"},
 	{"ticket links", http.MethodGet, "/ticket-links"},

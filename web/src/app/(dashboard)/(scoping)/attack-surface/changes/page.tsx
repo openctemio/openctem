@@ -15,13 +15,7 @@ export default function AttackSurfaceChangesPage() {
   return (
     <Main>
       <PageStack>
-        <PageHeader
-          title={t('attackSurface.title', 'Attack surface')}
-          description={t(
-            'attackSurface.changes.pageDescription',
-            'What changed on your external attack surface. A weekly digest of these changes goes to your administrators and notification channels.'
-          )}
-        />
+        <PageHeader title={t('attackSurface.title', 'Attack surface')} />
         <AttackSurfaceSectionTabs />
         <EASMChanges />
       </PageStack>

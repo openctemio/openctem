@@ -129,15 +129,15 @@ Planned pages that do not exist today start inside the budget.
 |  | Scan zones, "Sent with" (user agent, headers, rotating values, ignored settings) | run payload (`zones`, `identification`) | first view | working | `scans:read` | shipped, change planned |
 |  | Placement ("why this sensor") | `GET /api/v1/scan-runs/{id}/tasks/{task_id}/placement` | hover | working |  | shipped |
 |  | Links: New findings -> `seen_in_run_id`; results -> Assets | list reads of those screens |  |  |  | shipped |
-| Attack paths (/attack-paths) | Target picker (Crown jewels, Payments DB, Customer portal DB, Other, Build server) | `GET /api/v1/assets?crown_jewel=true` (lean rows; no `fields=`) | first view | reference | `assets:read` | shipped |
+| Attack paths (/attack-paths) | List of assets, most urgent first; also the target picker of the graph | `GET /api/v1/attack-surface/exposure-chains` | first view | snapshot | `attack_surface:paths:read` | shipped |
+|  | Detail of a row (most likely way in) | `GET /api/v1/attack-surface/attack-paths/{id}` | on open | snapshot | `attack_surface:paths:read` | shipped |
 |  | Graph + paths list ("6 of 186", path id, steps, hops, KEV count, likelihood, cut by fixing, withheld path) | `GET /api/v1/attack-surface/attack-paths/{id}` (paths to an asset) and `GET /api/v1/attack-surface/attack-paths` | first view | snapshot | `assets:read` | shipped |
 |  | Fix here first (choke points: asset / account, effect "Cuts 4 of 6", action text, owner, findings on it) | same response (`choke_points`) | first view | snapshot | `assets:read` | shipped, change planned |
 |  | Node details on select (finding id, severity, KEV) | `GET /api/v1/assets/{id}/findings?per_page=3` | on open | working | `findings:read` | shipped |
-|  | Exposure chains | `GET /api/v1/attack-surface/exposure-chains` | tab open | snapshot |  | shipped |
 | Remediation and SLA (/sla) | Five tiles: Within SLA 87%, Overdue 3, Due this week 9, Breach rate 6.2% (was 9.8%, target < 5%), Median time to fix 11 d; "Due in the next 8 weeks" (overdue + P0/P1/P2 per week), "Breach rate, last 12 weeks", "Open findings by age" | `GET /api/v1/sla/overview` | first view | snapshot | `findings:read` | planned (new) |
 |  | Table "Overdue and due this week, 12" (priority, finding id + title + asset, severity, owner, due, blocked by, action; tabs This week / Escalated; By team grouping; Detected column hidden) | `GET /api/v1/findings?sla_status=overdue,due_7d&sort=due` | first view | working | `findings:read` | shipped |
 |  | Export these 12 | `POST /api/v1/findings/export` | action |  |  | shipped |
-| Settings home and a settings page (/settings) | Rail and "All settings" index (groups: My account, Organization, Access and security, Findings and assets, Scanning, Tools, Integrations ...), "Search settings" (also finds settings inside pages) | none | first view | static | bootstrap permissions + modules gate which entries show | client catalog |
+| A settings page and the settings menu (/settings opens the first page) | Menu, one group open at a time (groups: You in this organization, Organization, AI, People and access, Sign-in and security, Findings and assets, Scanning, Tools and sensors, Integrations), "Search settings" (also finds settings inside pages) | none | first view | static | bootstrap permissions + modules gate which entries show | client catalog |
 |  | Finding lifecycle page: Close only after a clean rescan, Reopen when seen again, False positive approval (second member / security lead / nobody), Risk acceptance needs approval, Longest acceptance (90 d / 180 d / 1 year), advanced links | `GET /api/v1/organization/settings/finding-approvals` and `GET /api/v1/organization/settings/closure` | first view | reference | `settings:read` | shipped |
 |  | Save | `PATCH /api/v1/organization/settings/finding-approvals`, `PUT /api/v1/organization/settings/closure` | action |  | `settings:write` | shipped |
 | Command palette | Results for "openssh": Vulnerability (CVE, affected hosts, EPSS), Findings 14 (id, asset, P0, status, due, owner), Assets (name, type, address), Commands, Remediation tasks, pages | `GET /api/v1/search?q=&types=&limit=` | typing | working | per type: `vulnerabilities:read`, `findings:read`, `assets:read`, `scans:read`, `remediation:read` | planned (new) |
@@ -476,7 +476,6 @@ Planned pages that do not exist today start inside the budget.
 
 | Screen | Block | Endpoint | Loaded | Freshness | Permission and scope | State |
 |---|---|---|---|---|---|---|
-| Settings overview (/settings) | Page tiles by group, "Pages you cannot open are not listed", "Soon" | none: static page registry in the web build, filtered by bootstrap permissions and modules | first view | static | bootstrap | bootstrap |
 |  | Search settings (pages, tabs, individual settings, old names that moved) | none: client-side index over the registry (title, group, keywords, old names, i18n en and vi) | typing | static | bootstrap | bootstrap |
 |  | "Check" results in search ("Owners and admins without two-factor") | GET /api/v1/organization/security-overview | on open / first keystroke) | snapshot | owners and admins | shipped, change planned |
 |  | Security overview card (score 82, 1 risk, 3 warnings) | GET /api/v1/organization/security-overview | first view | snapshot | owners and admins | shipped, change planned |

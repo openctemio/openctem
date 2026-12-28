@@ -8,10 +8,11 @@
 
 'use client'
 
-import { useTransition } from 'react'
+import { useState } from 'react'
 import { useAuthStore } from '@/stores/auth-store'
 import { ConfirmDialog } from '@/components/confirm-dialog'
-import { localLogoutAction } from '@/features/auth/actions/local-auth-actions'
+import { useTranslation } from '@/context/i18n-provider'
+import { signOut, signOutOrSay } from '@/lib/sign-out'
 
 // ============================================
 // TYPES
@@ -40,43 +41,31 @@ interface SignOutDialogProps {
 // ============================================
 
 export function SignOutDialog({ open, onOpenChange, redirectTo }: SignOutDialogProps) {
+  const { t } = useTranslation()
   const clearAuth = useAuthStore((state) => state.clearAuth)
-  const [isPending, startTransition] = useTransition()
-
-  /**
-   * Handle sign out confirmation
-   * Calls server action to clear cookies and redirect
-   */
-  const handleSignOut = () => {
-    // Close dialog first
-    onOpenChange(false)
-
-    // Clear sessionStorage user data
-    try {
-      sessionStorage.removeItem('app_user')
-    } catch {
-      // Ignore sessionStorage errors
-    }
-
-    // Clear client-side state first
-    clearAuth()
-
-    // Call server action to clear cookies and redirect
-    startTransition(async () => {
-      await localLogoutAction(redirectTo || '/login')
-    })
-  }
+  // The sign-out did not reach the server: the dialog stays and says so.
+  const [failed, setFailed] = useState(false)
 
   return (
     <ConfirmDialog
       open={open}
-      onOpenChange={onOpenChange}
-      title="Sign out"
-      desc="Are you sure you want to sign out? You will need to sign in again to access your account."
-      confirmText={isPending ? 'Signing out...' : 'Sign out'}
-      cancelBtnText="Cancel"
+      onOpenChange={(next) => {
+        if (!next) setFailed(false)
+        onOpenChange(next)
+      }}
+      title={failed ? t('auth.signOut.failedTitle', 'You are still signed in') : 'Sign out'}
+      desc={
+        failed
+          ? t(
+              'auth.signOut.failedBody',
+              'The sign-out did not reach the server. Try again before you leave this computer.'
+            )
+          : 'Are you sure you want to sign out? You will need to sign in again to access your account.'
+      }
+      confirmText={failed ? t('auth.signOut.tryAgain', 'Try again') : 'Sign out'}
+      cancelBtnText={t('common.cancel', 'Cancel')}
       destructive
-      handleConfirm={handleSignOut}
+      handleConfirm={async () => setFailed(!(await signOut(redirectTo || '/login', clearAuth)))}
       className="sm:max-w-sm"
     />
   )
@@ -100,24 +89,15 @@ export function SignOutButton({
   redirectTo?: string
 }) {
   const clearAuth = useAuthStore((state) => state.clearAuth)
-  const [isPending, startTransition] = useTransition()
+  const [isPending, setIsPending] = useState(false)
 
-  const handleClick = () => {
-    // Clear sessionStorage user data
-    try {
-      sessionStorage.removeItem('app_user')
-    } catch {
-      // Ignore sessionStorage errors
-    }
-
-    clearAuth()
-    startTransition(async () => {
-      await localLogoutAction(redirectTo || '/login')
-    })
+  const handleClick = async () => {
+    setIsPending(true)
+    if (!(await signOutOrSay(redirectTo || '/login', clearAuth))) setIsPending(false)
   }
 
   return (
-    <button onClick={handleClick} className={className} disabled={isPending}>
+    <button onClick={() => void handleClick()} className={className} disabled={isPending}>
       {isPending ? 'Signing out...' : children || 'Sign out'}
     </button>
   )

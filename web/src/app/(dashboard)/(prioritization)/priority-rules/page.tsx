@@ -37,6 +37,7 @@ import {
   DialogBody,
 } from '@/components/ui/dialog'
 import { ConfirmDialog } from '@/components/confirm-dialog'
+import { useDiscardPrompt } from '@/features/shared/components/forms/leave-guard'
 import { confirmName } from '@/lib/confirm-name'
 import {
   Select,
@@ -110,6 +111,10 @@ const emptyForm: FormState = {
   conditions: [],
 }
 
+/** Conditions as the form saves them, to compare a draft with the saved rule. */
+const plain = (conditions: Condition[] | undefined) =>
+  (conditions ?? []).map(({ field, operator, value }) => ({ field, operator, value }))
+
 export default function PriorityRulesPage() {
   const { t, locale } = useTranslation()
   const mayRiskScoring = useHasPermission(Permission.TeamUpdate)
@@ -131,29 +136,38 @@ export default function PriorityRulesPage() {
   // Switching a rule on reprioritizes findings across the organization: ask first.
   const [activatingRule, setActivatingRule] = useState<PriorityRule | null>(null)
   const [form, setForm] = useState<FormState>(emptyForm)
+  /** The form as it was opened: closing with anything else in it asks first. */
+  const [opened, setOpened] = useState<FormState>(emptyForm)
+  const close = useDiscardPrompt(
+    () => JSON.stringify(form) !== JSON.stringify(opened),
+    () => setIsDialogOpen(false)
+  )
   const [attempted, setAttempted] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [dryRunRule, setDryRunRule] = useState<DryRunRule | null>(null)
-  // The preview a new active rule goes through before it is saved.
-  const [createPreview, setCreatePreview] = useState<DryRunRule | null>(null)
+  // The preview a rule goes through before it is saved in force.
+  const [savePreview, setSavePreview] = useState<DryRunRule | null>(null)
 
   function openCreate() {
     setEditingRule(null)
     setForm(emptyForm)
+    setOpened(emptyForm)
     setAttempted(false)
     setIsDialogOpen(true)
   }
 
   function openEdit(rule: PriorityRule) {
     setEditingRule(rule)
-    setForm({
+    const saved: FormState = {
       name: rule.name,
       description: rule.description ?? '',
       priority_class: rule.priority_class,
       evaluation_order: String(rule.evaluation_order),
       is_active: rule.is_active,
       conditions: (rule.conditions ?? []).map((c) => ({ ...c })),
-    })
+    }
+    setForm(saved)
+    setOpened(saved)
     setAttempted(false)
     setIsDialogOpen(true)
   }
@@ -228,9 +242,10 @@ export default function PriorityRulesPage() {
   )
 
   /**
-   * Saves the form. A new rule that would be active is not saved at once: the
-   * preview of what it changes opens first, with "Save as inactive" beside
-   * "Create and activate" (`decided` is that choice coming back).
+   * Saves the form. A rule that would be in force is not saved at once, new or
+   * edited: the form is a draft and the preview of what it changes opens first
+   * (`decided` is the choice made there). Only an edit that moves no finding,
+   * a name or a description, is saved directly.
    */
   async function handleSave(decided?: { active: boolean }) {
     // The button stays enabled: the missing field says so, under itself.
@@ -297,13 +312,19 @@ export default function PriorityRulesPage() {
     }
 
     const active = decided ? decided.active : form.is_active
-    if (!editingRule && active && !decided) {
-      // Active on create re-prioritizes matching findings at once: show what
-      // it would change before anything is saved.
-      setCreatePreview({
+    const moves =
+      !editingRule?.is_active ||
+      form.priority_class !== editingRule.priority_class ||
+      orderNum !== editingRule.evaluation_order ||
+      JSON.stringify(normalizedConditions) !== JSON.stringify(plain(editingRule.conditions))
+    if (active && moves && !decided) {
+      // In force it re-prioritizes matching findings at once: show what it
+      // would change before anything is saved.
+      setSavePreview({
         name: form.name,
         priority_class: form.priority_class,
-        conditions: form.conditions,
+        conditions: normalizedConditions,
+        ...(editingRule && { rule_id: editingRule.id, evaluation_order: orderNum }),
       })
       return
     }
@@ -326,7 +347,7 @@ export default function PriorityRulesPage() {
         await post('/api/v1/priority-rules', payload)
         toast.success(t('prioritization.rules.toast.created', 'Priority rule created'))
       }
-      setCreatePreview(null)
+      setSavePreview(null)
       setIsDialogOpen(false)
       setEditingRule(null)
       setForm(emptyForm)
@@ -644,7 +665,7 @@ export default function PriorityRulesPage() {
         </Alert>
       </PageStack>
 
-      <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+      <Dialog open={isDialogOpen} onOpenChange={(open) => !open && close.requestClose()}>
         <DialogContent size="lg">
           <DialogHeader>
             <DialogTitle>
@@ -905,6 +926,10 @@ export default function PriorityRulesPage() {
                     name: form.name,
                     priority_class: form.priority_class,
                     conditions: form.conditions,
+                    ...(editingRule && {
+                      rule_id: editingRule.id,
+                      evaluation_order: Number(form.evaluation_order) || 0,
+                    }),
                   })
                 }
               >
@@ -922,6 +947,8 @@ export default function PriorityRulesPage() {
         </DialogContent>
       </Dialog>
 
+      {close.prompt}
+
       <DryRunDialog
         open={!!dryRunRule}
         onOpenChange={(open) => !open && setDryRunRule(null)}
@@ -929,12 +956,15 @@ export default function PriorityRulesPage() {
       />
 
       <DryRunDialog
-        open={!!createPreview}
-        onOpenChange={(open) => !open && setCreatePreview(null)}
-        rule={createPreview}
+        open={!!savePreview}
+        onOpenChange={(open) => !open && setSavePreview(null)}
+        rule={savePreview}
         decision={{
           saving: isSaving,
-          onSaveInactive: () => void handleSave({ active: false }),
+          kind: !editingRule ? 'create' : editingRule.is_active ? 'edit' : 'activate',
+          onSaveInactive: editingRule?.is_active
+            ? undefined
+            : () => void handleSave({ active: false }),
           onCreateActive: () => void handleSave({ active: true }),
         }}
       />

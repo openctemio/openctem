@@ -5,6 +5,7 @@ import { RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { Main } from '@/components/layout'
 import { Button } from '@/components/ui/button'
+import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorState, PageHeader, PageStack } from '@/features/shared'
 import { useTranslation } from '@/context/i18n-provider'
@@ -33,6 +34,7 @@ export default function ThreatIntelFeedsPage() {
   const [watching, setWatching] = useState<Record<string, string | null>>({})
   const { data, error, isLoading, mutate } = useThreatIntelFeeds(Object.keys(watching).length > 0)
   const [busy, setBusy] = useState<string | null>(null)
+  const [turnOff, setTurnOff] = useState<string | null>(null)
 
   // Sync requests the server queued: source -> the attempt time seen when it
   // was requested. A feed settles when it is no longer running and has a newer
@@ -92,7 +94,9 @@ export default function ThreatIntelFeedsPage() {
     const settled: string[] = []
     for (const source of watchedSources) {
       const f = data.find((x) => x.source === source)
-      if (!f || f.state === 'running' || f.last_attempt_at === watching[source]) continue
+      if (!f || f.state === 'running') continue
+      // The API leaves the attempt out for a feed that never ran.
+      if ((f.last_attempt_at ?? null) === watching[source]) continue
       settled.push(source)
       const problem = feedProblem(f, t)
       if (problem) {
@@ -176,14 +180,15 @@ export default function ThreatIntelFeedsPage() {
                   busy={busy !== null}
                   className={f.source === 'vulnfeed' ? 'lg:col-span-2' : undefined}
                   onSync={() => void runSync(f.source, f.source)}
+                  // Off stops the updates of every organization: it asks first.
                   onToggle={(on) =>
-                    act(
-                      f.source,
-                      () => setThreatIntelEnabled(f.source, on),
-                      on
-                        ? t('admin.ti.enabled', 'Scheduled sync on.')
-                        : t('admin.ti.disabled', 'Scheduled sync off.')
-                    )
+                    on
+                      ? act(
+                          f.source,
+                          () => setThreatIntelEnabled(f.source, true),
+                          t('admin.ti.enabled', 'Scheduled sync on.')
+                        )
+                      : setTurnOff(f.source)
                   }
                 >
                   <BundleDetail feed={f} />
@@ -191,6 +196,29 @@ export default function ThreatIntelFeedsPage() {
               ))}
           </div>
         )}
+        <ConfirmDialog
+          open={turnOff !== null}
+          onOpenChange={(o) => !o && setTurnOff(null)}
+          title={t('admin.ti.off.title', 'Turn off {feed} for every organization?', {
+            feed: turnOff ? feedName(turnOff, t) : '',
+          })}
+          desc={t(
+            'admin.ti.off.desc',
+            'The stored data stays but gets old without a warning, and findings are still prioritized with it.'
+          )}
+          confirmText={t('admin.ti.off.confirm', 'Turn off')}
+          destructive
+          isLoading={busy !== null}
+          handleConfirm={async () => {
+            if (!turnOff) return
+            await act(
+              turnOff,
+              () => setThreatIntelEnabled(turnOff, false),
+              t('admin.ti.disabled', 'Scheduled sync off.')
+            )
+            setTurnOff(null)
+          }}
+        />
         <FeedRelayCard canEdit={adminHas(admin, 'platform.settings.general.write')} />
         <VulnFeedSourcesCard canEdit={adminHas(admin, FEED_SOURCES_PERMISSION)} />
         <FeedFreshnessLimitsCard canEdit={adminHas(admin, 'platform.settings.general.write')} />

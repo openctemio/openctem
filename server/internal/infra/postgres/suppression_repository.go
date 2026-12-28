@@ -470,51 +470,54 @@ func (r *SuppressionRepository) FindMatchingRules(ctx context.Context, tenantID 
 // suppressions, one rule per transaction so one failure does not hold back the
 // rest. A rule whose lift fails stays approved (and inactive by its
 // expires_at) and is retried on the next run.
-func (r *SuppressionRepository) ExpireRules(ctx context.Context) (int64, error) {
+func (r *SuppressionRepository) ExpireRules(ctx context.Context) ([]suppression.ExpiredRule, error) {
 	due, err := r.listDueForExpiry(ctx)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 
-	var expired int64
+	var expired []suppression.ExpiredRule
 	var firstErr error
 	for _, e := range due {
-		if err := r.expireOne(ctx, e.tenantID, e.id); err != nil {
+		done, err := r.expireOne(ctx, e.TenantID, e.ID)
+		if err != nil {
 			if firstErr == nil {
 				firstErr = err
 			}
 			continue
 		}
-		expired++
+		if done {
+			expired = append(expired, e)
+		}
 	}
 	return expired, firstErr
 }
 
-type expiringRule struct{ id, tenantID shared.ID }
-
 // listDueForExpiry returns the approved rules whose expires_at has passed.
 // This is the system job: it spans tenants, and every rule is then expired and
 // lifted within its own tenant.
-func (r *SuppressionRepository) listDueForExpiry(ctx context.Context) ([]expiringRule, error) {
+func (r *SuppressionRepository) listDueForExpiry(ctx context.Context) ([]suppression.ExpiredRule, error) {
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT id, tenant_id FROM suppression_rules
+		SELECT id, tenant_id, name, expires_at FROM suppression_rules
 		WHERE status = 'approved' AND expires_at IS NOT NULL AND expires_at < NOW()`)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list expired suppression rules: %w", err)
 	}
 	defer rows.Close()
-	var due []expiringRule
+	var due []suppression.ExpiredRule
 	for rows.Next() {
 		var id, tid string
-		if err := rows.Scan(&id, &tid); err != nil {
+		var e suppression.ExpiredRule
+		if err := rows.Scan(&id, &tid, &e.Name, &e.ExpiresAt); err != nil {
 			return nil, fmt.Errorf("scan expired suppression rule: %w", err)
 		}
-		pid, err1 := shared.IDFromString(id)
-		ptid, err2 := shared.IDFromString(tid)
+		var err1, err2 error
+		e.ID, err1 = shared.IDFromString(id)
+		e.TenantID, err2 = shared.IDFromString(tid)
 		if err1 != nil || err2 != nil {
 			continue
 		}
-		due = append(due, expiringRule{id: pid, tenantID: ptid})
+		due = append(due, e)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate expired suppression rules: %w", err)
@@ -522,10 +525,11 @@ func (r *SuppressionRepository) listDueForExpiry(ctx context.Context) ([]expirin
 	return due, nil
 }
 
-func (r *SuppressionRepository) expireOne(ctx context.Context, tenantID, ruleID shared.ID) error {
+// expireOne answers whether it expired the rule (false: another replica did).
+func (r *SuppressionRepository) expireOne(ctx context.Context, tenantID, ruleID shared.ID) (bool, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
-		return fmt.Errorf("begin transaction: %w", err)
+		return false, fmt.Errorf("begin transaction: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 
@@ -534,21 +538,21 @@ func (r *SuppressionRepository) expireOne(ctx context.Context, tenantID, ruleID 
 		WHERE tenant_id = $1 AND id = $2 AND status = 'approved'
 		  AND expires_at IS NOT NULL AND expires_at < NOW()`, tenantID.String(), ruleID.String())
 	if err != nil {
-		return fmt.Errorf("expire suppression rule: %w", err)
+		return false, fmt.Errorf("expire suppression rule: %w", err)
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return nil // another replica got there first
+		return false, nil // another replica got there first
 	}
 	if _, err := r.liftSuppressionsInTx(ctx, tx, tenantID, ruleID, "suppression rule expired"); err != nil {
-		return err
+		return false, err
 	}
 	if err := r.recordAuditInTx(ctx, tx, ruleID, "expired", nil, nil); err != nil {
-		return err
+		return false, err
 	}
 	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit transaction: %w", err)
+		return false, fmt.Errorf("commit transaction: %w", err)
 	}
-	return nil
+	return true, nil
 }
 
 // CountEligibleApprovers counts the tenant's active members who may approve

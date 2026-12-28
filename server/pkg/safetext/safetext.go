@@ -82,22 +82,34 @@ const hiddenRun = 8
 // selectors that Clean keeps for display. Run it before looking for secrets:
 // an invisible character in the middle would hide one. hidden reports a run
 // long enough to carry a message.
+//
+// A credential stays apart from the word next to it, so that it is still found
+// in the text that is returned.
 func CleanForModel(s string) (text string, hidden bool) {
+	s = normalizeLines(s)
+	if !strings.ContainsFunc(s, unseenByPerson) {
+		return s, false
+	}
 	run := 0
-	text = strings.Map(func(r rune) rune {
+	for _, r := range s {
 		switch {
-		case r == '\n' || r == '\t':
-		case unicode.IsControl(r):
-			return -1
-		case unicode.In(r, unicode.Cf, unicode.Variation_Selector, unicode.Other_Default_Ignorable_Code_Point):
+		case !unseenByPerson(r):
+			run = 0
+		case !unicode.IsControl(r):
 			run++
 			hidden = hidden || run >= hiddenRun
-			return -1
 		}
-		run = 0
-		return r
-	}, normalizeLines(s))
+	}
+	text, _ = without(s, unseenByPerson)
 	return text, hidden
+}
+
+// unseenByPerson reports a character that CleanForModel removes.
+func unseenByPerson(r rune) bool {
+	if r == '\n' || r == '\t' || r >= ' ' && r < 0x7f {
+		return false
+	}
+	return unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Variation_Selector, unicode.Other_Default_Ignorable_Code_Point)
 }
 
 // Truncate cuts s to at most maxRunes runes, ending in "…" when it cut.

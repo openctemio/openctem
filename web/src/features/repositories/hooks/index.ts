@@ -7,6 +7,9 @@ export {
   useRepository,
   useRepositoryStats,
   useRepositoryBranches,
+  useBranchFigures,
+  useRepositoryBranchPage,
+  findBranch,
   // Repository mutations
   useCreateRepository,
   useUpdateRepository,

@@ -9,6 +9,7 @@ import { DEFAULT_BRAND } from '@/lib/brand'
 import { DEFAULT_HELP_LINKS, type HelpLinks } from '@/config/help-links'
 import { DEFAULT_BUG_URL, DEFAULT_FEEDBACK_URL, DEFAULT_SECURITY_URL } from '@/config/help-links'
 import { DOCS_URL } from '@/lib/docs-links'
+import viNav from '@/lib/i18n/dictionaries/vi/nav.json'
 import { KEYBOARD_SHORTCUTS, shortcutsForShell } from '@/config/keyboard-shortcuts'
 
 // About reads the builds over the network; the dialog's own test covers that.
@@ -22,6 +23,9 @@ vi.mock('@/hooks/use-build-versions', () => ({
         }
       : { web: undefined, api: undefined },
 }))
+
+// Permissions decide where settings open (use-settings-nav.test.tsx).
+vi.mock('@/hooks/use-settings-nav', () => ({ useSettingsHome: () => '/settings/general' }))
 
 // Radix menus measure their trigger; jsdom has no ResizeObserver.
 globalThis.ResizeObserver ??= class {
@@ -38,19 +42,19 @@ function renderFooter(props: Parameters<typeof SidebarFooterLinks>[0], defaultOp
   )
 }
 
-const settingsLink = () => screen.getByRole('link', { name: 'Organization settings' })
+const settingsLink = () => screen.getByRole('link', { name: 'Settings' })
 
 describe('SidebarFooterLinks', () => {
   beforeEach(() => {
     vi.mocked(usePathname).mockReturnValue('/findings')
   })
 
-  it('renders Organization settings and Help as sidebar rows under a separator', () => {
+  it('renders Settings and Help as sidebar rows under a separator', () => {
     const { container } = renderFooter({ shell: 'app', showSettings: true })
     const footer = container.querySelector('[data-sidebar="footer"]')!
     expect(footer).toBeTruthy()
     expect(footer.querySelector('[data-slot="separator"], [role="none"], hr')).toBeTruthy()
-    expect(settingsLink()).toHaveAttribute('href', '/settings')
+    expect(settingsLink()).toHaveAttribute('href', '/settings/general')
     expect(screen.getByRole('button', { name: 'Help' })).toBeInTheDocument()
     // Same row component as the nav (SidebarMenuButton).
     for (const row of [settingsLink(), screen.getByRole('button', { name: 'Help' })]) {
@@ -58,8 +62,14 @@ describe('SidebarFooterLinks', () => {
     }
   })
 
+  it('the entry is named "Settings", in Vietnamese "Cài đặt"', () => {
+    renderFooter({ shell: 'app', showSettings: true })
+    expect(settingsLink()).toHaveTextContent(/^Settings$/)
+    expect(viNav['nav.item.settings']).toBe('Cài đặt')
+  })
+
   it.each(['/settings', '/settings/members', '/settings/scanning/profiles/1', '/settings/me'])(
-    'marks Organization settings active on %s',
+    'marks Settings active on %s',
     (path) => {
       vi.mocked(usePathname).mockReturnValue(path)
       renderFooter({ shell: 'app', showSettings: true })
@@ -68,7 +78,7 @@ describe('SidebarFooterLinks', () => {
   )
 
   it.each(['/', '/findings', '/scan-profiles-x', '/settingsx', '/account/security'])(
-    'does not mark Organization settings active on %s',
+    'does not mark Settings active on %s',
     (path) => {
       vi.mocked(usePathname).mockReturnValue(path)
       renderFooter({ shell: 'app', showSettings: true })
@@ -90,7 +100,7 @@ describe('SidebarFooterLinks', () => {
         </SidebarFooterLinks>
       </SidebarProvider>
     )
-    expect(screen.queryByRole('link', { name: 'Organization settings' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Settings' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Help' })).toBeInTheDocument()
     expect(screen.getByText('Sign out row')).toBeInTheDocument()
   })

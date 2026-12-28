@@ -10,6 +10,7 @@ package cirun
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
@@ -26,6 +27,9 @@ type ScopeLinker interface {
 	SyncCITrust(ctx context.Context, tenantID shared.ID, in scopeapp.CITrustScope) ([]scopedom.CITrustSyncOutcome, error)
 	CITrustSeen(ctx context.Context, tenantID shared.ID, in scopeapp.CITrustScope, ev scopedom.CITrustEvidence) error
 	CITrustLinks(ctx context.Context, tenantID, trustID shared.ID) ([]scopedom.CITrustLink, error)
+	// CITrustRetireAccess refuses the caller when a trust that claims only
+	// patterns would take an entry they may not change out of scope.
+	CITrustRetireAccess(ctx context.Context, tenantID, trustID shared.ID, patterns []string) error
 }
 
 // SetScopeLinker wires the scope service. Without it trusts manage no scope.
@@ -82,9 +86,10 @@ func (s *Service) syncScope(ctx context.Context, tenantID shared.ID, c *cirun.Tr
 }
 
 // scopePatterns are the trust's scope patterns (cirun.ScopePatternsWith):
-// with the projects an all-projects configuration accepted automatically.
+// with the projects an all-projects configuration accepted automatically,
+// but for the blocked ones.
 // An error leaves scope as it is (never a sync that would retire them).
-func (s *Service) scopePatterns(ctx context.Context, tenantID shared.ID, c *cirun.TrustConfig) ([]string, error) {
+func (s *Service) scopePatterns(ctx context.Context, tenantID shared.ID, c *cirun.TrustConfig, blocked ...cirun.NewRepositoryItem) ([]string, error) {
 	if !c.Rules.AllRepositories || s.newRepos == nil || !c.Enabled || !c.ManageScope {
 		return cirun.ScopePatterns(c), nil
 	}
@@ -92,7 +97,30 @@ func (s *Service) scopePatterns(ctx context.Context, tenantID shared.ID, c *ciru
 	if err != nil {
 		return nil, fmt.Errorf("list accepted repositories: %w", err)
 	}
+	accepted = slices.DeleteFunc(accepted, func(name string) bool {
+		group, _, _ := strings.Cut(name, "/")
+		return slices.ContainsFunc(blocked, func(it cirun.NewRepositoryItem) bool {
+			if it.Kind == cirun.NewRepoGroup {
+				return strings.EqualFold(it.Name, group)
+			}
+			return strings.EqualFold(it.Name, name)
+		})
+	})
 	return cirun.ScopePatternsWith(c, accepted), nil
+}
+
+// mayRetireScope refuses the caller, before anything is written, when the
+// trust changed to next, without the accepted projects these items block,
+// would take an entry out of scope that they may not change.
+func (s *Service) mayRetireScope(ctx context.Context, tenantID shared.ID, next *cirun.TrustConfig, blocked []cirun.NewRepositoryItem) error {
+	if s.scope == nil {
+		return nil
+	}
+	patterns, err := s.scopePatterns(ctx, tenantID, next, blocked...)
+	if err != nil {
+		return err
+	}
+	return s.scope.CITrustRetireAccess(ctx, tenantID, next.ID, patterns)
 }
 
 // syncScopeAutomatic adds a project accepted automatically to scope, when

@@ -95,6 +95,8 @@ type FindingCommands interface {
 // policy (tenantai.MaskingService).
 type BundleInputs interface {
 	BundleInput(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class, conn tenant.AIConnection, runKey []byte) (aibundle.Input, error)
+	// InternetReach says whether the finding can be reached from the internet now.
+	InternetReach(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding) (vulnerability.InternetReach, error)
 }
 
 // BundleBuilder builds the masked context bundle (aibundle.Builder); it runs
@@ -396,6 +398,11 @@ func (e *BuiltinExecutor) Analyze(ctx context.Context, req AnalyzeRequest) (*Run
 	default:
 		return nil, ErrKindNotBuiltin
 	}
+	// From here on the run does not depend on who waits for it: a question is paid
+	// for once it is sent, so its answer is used, counted and recorded also when
+	// the person has left. Rights are read again before anything is applied.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), aidom.RunDeadline)
+	defer cancel()
 	run, err := e.svc.StartRun(ctx, StartRunInput{
 		Principal: p, UseCase: useCase, Kind: kind.Name, SubjectType: aidom.SubjectFinding, SubjectID: req.FindingID,
 		Executor: aidom.ExecutorBuiltin, DataClass: p.AIAgent.DataClassCeiling, Trigger: req.Trigger, TriggeredBy: req.TriggeredBy,
@@ -492,16 +499,16 @@ func (e *BuiltinExecutor) execute(ctx context.Context, p *Principal, run *aidom.
 		return nil, stop
 	}
 	in := applyInput{content: []byte(strings.TrimSpace(resp.Content)), injection: bundle.InjectionSuspected,
-		knowledgeRefs: bundle.KnowledgeRefs, ret: prep.ret, unmasker: bundle.Masker.Unmasker(), findQuote: bundle.FindQuote,
+		knowledgeRefs: bundle.KnowledgeRefs, ret: prep.ret, unmasker: bundle.Masker.Unmasker().Until(ctx), findQuote: bundle.FindQuote,
 		second: func(ctx context.Context, falsePositive bool, severity vulnerability.Severity) string {
-			again, err := e.maskerNow(ctx, run.TenantID, finding, prep)
+			again, now, err := e.maskerNow(ctx, run.TenantID, finding, prep)
 			if err != nil {
 				e.logger.Error("AI second question: masking unavailable", "run_id", run.ID.String(), "error", logger.SanitizeError(err))
 			}
 			ctx, limit := e.asking(ctx, run.Trigger, provider)
 			r := aisecond.Ask(ctx, provider, e.budget, aisecond.Config{MaxTokens: e.cfg.MaxTokens, Temperature: e.cfg.Temperature, Timeout: limit},
 				aisecond.Request{TenantID: run.TenantID, Finding: finding, Ceiling: prep.ceiling, Masker: again,
-					FalsePositive: falsePositive, Severity: severity})
+					Asset: now.Asset, Ransomware: now.Ransomware, FalsePositive: falsePositive, Severity: severity})
 			run.TokensIn, run.TokensOut = run.TokensIn+r.TokensIn, run.TokensOut+r.TokensOut
 			if r.Err != nil {
 				e.logger.Warn("AI second question", "run_id", run.ID.String(), "reason", r.Reason, "error", logger.SanitizeError(r.Err))
@@ -522,8 +529,16 @@ func (e *BuiltinExecutor) execute(ctx context.Context, p *Principal, run *aidom.
 // callTime is how long a run waits for its answer: its own limit, or the time the
 // connection has for an answer when that is longer, with room for the way there.
 func (e *BuiltinExecutor) callTime(p llm.Provider) time.Duration {
-	return max(e.cfg.Timeout, llm.AnswerTime(p)+30*time.Second)
+	return max(e.cfg.Timeout, llm.AnswerTime(p)+answerWay)
 }
+
+// answerWay is the time around an answer: the way there and back.
+const answerWay = 30 * time.Second
+
+// MaxRunTime is the longest a run a person asked for takes: two questions to a
+// connection with the longest time for an answer, and the reads and writes around
+// them. Each question has the time of its own connection (callTime).
+const MaxRunTime = 2*(llm.MaxAnswerTime+answerWay) + time.Minute
 
 // asking is how a run asks the model, every question alike: a run nobody asked for
 // leaves the last free place at the model to people, and can wait for one longer.
@@ -536,17 +551,19 @@ func (e *BuiltinExecutor) asking(ctx context.Context, trigger aidom.Trigger, p l
 
 // maskerNow is a masker by the setting as it is now, for a second question to
 // the connection of the first: real data may have been turned off since. Its
-// answer holds no names, so its mapping is not kept.
-func (e *BuiltinExecutor) maskerNow(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, prep *prepared) (*aimask.Masker, error) {
+// answer holds no names, so its mapping is not kept. The input it was made of holds
+// the facts of that moment.
+func (e *BuiltinExecutor) maskerNow(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, prep *prepared) (*aimask.Masker, aibundle.Input, error) {
 	key := make([]byte, aimask.KeySize)
 	if _, err := rand.Read(key); err != nil {
-		return nil, err
+		return nil, aibundle.Input{}, err
 	}
 	in, err := e.inputs.BundleInput(ctx, tenantID, f, prep.ceiling, prep.settings.Connection(), key)
 	if err != nil {
-		return nil, err
+		return nil, aibundle.Input{}, err
 	}
-	return aibundle.NewMasker(in)
+	m, err := aibundle.NewMasker(in)
+	return m, in, err
 }
 
 // scheduledPlaceWait is how long an AI agent's own run waits for a place.
@@ -561,7 +578,7 @@ func (e *BuiltinExecutor) spend(ctx context.Context, run *aidom.Run, resp *llm.C
 	if e.budget == nil || resp.TotalTokens <= 0 {
 		return
 	}
-	if err := e.budget.Record(ctx, run.TenantID, resp.TotalTokens); err != nil {
+	if err := e.budget.Record(context.WithoutCancel(ctx), run.TenantID, resp.TotalTokens); err != nil {
 		e.logger.Warn("failed to record AI token usage", "run_id", run.ID.String(), "error", logger.SanitizeError(err))
 	}
 }
@@ -730,6 +747,28 @@ func unmaskPayload(u *aimask.Unmasker, raw json.RawMessage) (json.RawMessage, bo
 	return b, unknown, err
 }
 
+// readSuggestion is a suggestion with the real values back in it.
+type readSuggestion struct {
+	payload json.RawMessage
+	quotes  []string
+	unknown bool // a placeholder the run did not issue
+	err     error
+}
+
+// readAll reads every suggestion before anything is done with one of them.
+func readAll(u *aimask.Unmasker, in []analyze.Suggestion) []readSuggestion {
+	out := make([]readSuggestion, len(in))
+	for i, sg := range in {
+		r := &out[i]
+		r.payload, r.unknown, r.err = unmaskPayload(u, sg.Payload)
+		for _, x := range sg.Evidence {
+			q, unknown := u.Unmask(x.Quote)
+			r.quotes, r.unknown = append(r.quotes, q), r.unknown || len(unknown) > 0
+		}
+	}
+	return out
+}
+
 // applyInput is what apply needs about a run's output, from either
 // executor: the output document (a model's answer, or the suggestions of a
 // worker's result), the bundle's injection flag, the evidence references
@@ -809,9 +848,16 @@ func (e *BuiltinExecutor) apply(ctx context.Context, p *Principal, run *aidom.Ru
 	if in.seenVersion != nil {
 		ac.version, ac.versioned = *in.seenVersion, true
 	}
+	reads := readAll(unm, out.Suggestions)
+	if ctx.Err() != nil { // the time ended during the search
+		return nil, nil, ctx.Err()
+	}
+	if unm.Unread() {
+		return nil, nil, failed(RunErrAnswerCut)
+	}
 	actions := make([]Action, 0, len(out.Suggestions))
-	for _, sg := range out.Suggestions {
-		payload, unknown, err := unmaskPayload(unm, sg.Payload)
+	for i, sg := range out.Suggestions {
+		payload, unknown, err := reads[i].payload, reads[i].unknown, reads[i].err
 		if err != nil {
 			actions = append(actions, Action{Kind: sg.Kind, Outcome: ActionSkipped, Reason: "invalid_payload"})
 			continue
@@ -828,15 +874,13 @@ func (e *BuiltinExecutor) apply(ctx context.Context, p *Principal, run *aidom.Ru
 		}
 		ev := make([]aidom.Evidence, 0, len(sg.Evidence))
 		invented := false
-		for _, x := range sg.Evidence {
+		for j, x := range sg.Evidence {
 			if known[x.Ref] && strings.TrimSpace(x.Quote) != "" {
 				if _, ok := in.findQuote(x.Ref, x.Quote); !ok {
 					invented = true
 				}
 			}
-			q, u := unm.Unmask(x.Quote)
-			unknown = unknown || len(u) > 0
-			ev = append(ev, aidom.Evidence{Ref: x.Ref, Quote: q})
+			ev = append(ev, aidom.Evidence{Ref: x.Ref, Quote: reads[i].quotes[j]})
 		}
 		clean, reasons := aidom.CheckEvidence(ev, known)
 		if invented {
@@ -1045,6 +1089,12 @@ func (a *actor) do(ctx context.Context, k aidom.Kind, payload json.RawMessage, c
 		if !vulnerability.IsSeverityDowngrade(f.Severity(), to) {
 			return a.comment(ctx, k, text, reasonSeverityNeedsPerson)
 		}
+		reason := v.Reason
+		if words := aibundle.PersonDecidesWords(aibundle.PersonDecides(f, a.reach(ctx, f), to)); words != "" {
+			note := "Please decide with care: " + words + "."
+			text += "\n\n" + note
+			reason = note + " " + reason // first, so that a long reason does not cut it off
+		}
 		if a.userTriggered() {
 			// The request could be approved by the person who triggered the
 			// run as the second person (RFC-132 D7): leave it as a comment.
@@ -1061,7 +1111,7 @@ func (a *actor) do(ctx context.Context, k aidom.Kind, payload json.RawMessage, c
 			return a.comment(ctx, k, text+unsureNote[why], why)
 		}
 		return a.change(ctx, k, text, func() (ActionOutcome, error) {
-			requested, err := a.e.commands.ChangeSeverity(ctx, a.run.TenantID, a.finding, a.p.AIAgent.ID, v.Severity, aiJustification(v.Reason))
+			requested, err := a.e.commands.ChangeSeverity(ctx, a.run.TenantID, a.finding, a.p.AIAgent.ID, v.Severity, aiJustification(reason))
 			if requested {
 				return ActionRequested, err
 			}
@@ -1088,7 +1138,22 @@ var unsureNote = map[string]string{
 // platform or a tool made (aibundle.SupportsLowering).
 func (a *actor) supportsLowering(ctx context.Context, severity bool) bool {
 	f, err := a.e.findings.GetByID(ctx, a.run.TenantID, a.finding)
-	return err == nil && aibundle.SupportsLowering(f, a.evidence, severity)
+	return err == nil && aibundle.SupportsLowering(f, a.reach(ctx, f), a.evidence, severity)
+}
+
+// reach is the platform's own answer at this moment. When it cannot be read it is
+// "not known", which supports no lower severity.
+func (a *actor) reach(ctx context.Context, f *vulnerability.Finding) vulnerability.InternetReach {
+	unknown := vulnerability.InternetReach{State: vulnerability.InternetReachUnknown}
+	if a.e.inputs == nil {
+		return unknown
+	}
+	r, err := a.e.inputs.InternetReach(ctx, a.run.TenantID, f)
+	if err != nil {
+		a.e.logger.Warn("reachability of the finding not read", "run_id", a.run.ID.String(), "error", logger.SanitizeError(err))
+		return unknown
+	}
+	return r
 }
 
 // secondLook asks again without the finding's own text and returns why the

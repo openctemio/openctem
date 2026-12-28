@@ -1,3 +1,10 @@
+export interface OpenPoint {
+  date: string
+  open: number
+  /** The first day counted with today's rule, after days counted with an older one. */
+  ruleChanged?: boolean
+}
+
 /**
  * The stored open-findings history as a chart series: oldest first, and
  * nothing dated after `now`. A snapshot with a future date (clock skew, an
@@ -5,12 +12,19 @@
  * trend's direction around.
  */
 export function orderedOpenPoints(
-  trend: readonly { date: string; findings_open: number }[],
+  trend: readonly { date: string; findings_open: number; open_rule_changed?: boolean }[],
   now: number = Date.now()
-): { date: string; open: number }[] {
+): OpenPoint[] {
   return trend
-    .map((p) => ({ date: p.date, open: p.findings_open, at: Date.parse(p.date) }))
+    .map((p) => ({
+      date: p.date,
+      open: p.findings_open,
+      ruleChanged: p.open_rule_changed === true,
+      at: Date.parse(p.date),
+    }))
     .filter((p) => Number.isFinite(p.at) && p.at <= now)
     .sort((a, b) => a.at - b.at)
-    .map(({ date, open }) => ({ date, open }))
+    .map(({ date, open, ruleChanged }) =>
+      ruleChanged ? { date, open, ruleChanged } : { date, open }
+    )
 }

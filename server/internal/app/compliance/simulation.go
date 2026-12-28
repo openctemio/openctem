@@ -198,6 +198,26 @@ func (s *SimulationService) ListSimulations(ctx context.Context, tenantID string
 	return s.simRepo.List(ctx, filter, page)
 }
 
+// simulationTechniqueCounter is the part of the simulation repository that
+// counts by ATT&CK technique.
+type simulationTechniqueCounter interface {
+	CountByTechnique(ctx context.Context, tenantID shared.ID) ([]simulation.TechniqueCount, error)
+}
+
+// CountSimulationTechniques counts all simulations of the organization per
+// ATT&CK technique and last result.
+func (s *SimulationService) CountSimulationTechniques(ctx context.Context, tenantID string) ([]simulation.TechniqueCount, error) {
+	tid, err := shared.IDFromString(tenantID)
+	if err != nil {
+		return nil, fmt.Errorf("%w: invalid tenant id", shared.ErrValidation)
+	}
+	counter, ok := s.simRepo.(simulationTechniqueCounter)
+	if !ok {
+		return nil, fmt.Errorf("%w: simulation repository not configured", shared.ErrValidation)
+	}
+	return counter.CountByTechnique(ctx, tid)
+}
+
 // UpdateSimulationInput holds input for updating a simulation.
 type UpdateSimulationInput struct {
 	TenantID           string
@@ -339,10 +359,11 @@ type RecordControlTestResultInput struct {
 	TestedByID string
 }
 
-// RecordControlTestResult records a test result.
-func (s *SimulationService) RecordControlTestResult(ctx context.Context, input RecordControlTestResultInput) (*simulation.ControlTest, error) {
+// RecordControlTestResult records a test result. It also returns the status
+// the test had before.
+func (s *SimulationService) RecordControlTestResult(ctx context.Context, input RecordControlTestResultInput) (*simulation.ControlTest, simulation.ControlTestStatus, error) {
 	if s.controlRepo == nil {
-		return nil, errControlRepoNotConfigured
+		return nil, "", errControlRepoNotConfigured
 	}
 	tid, _ := shared.IDFromString(input.TenantID)
 	cid, _ := shared.IDFromString(input.ControlID)
@@ -350,18 +371,19 @@ func (s *SimulationService) RecordControlTestResult(ctx context.Context, input R
 
 	ct, err := s.controlRepo.GetByID(ctx, tid, cid)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
+	before := ct.Status()
 
 	if err := ct.RecordResult(simulation.ControlTestStatus(input.Status), input.Evidence, input.Notes, testerID); err != nil {
-		return nil, err
+		return nil, "", err
 	}
 
 	if err := s.controlRepo.Update(ctx, ct); err != nil {
-		return nil, fmt.Errorf("failed to record control test result: %w", err)
+		return nil, "", fmt.Errorf("failed to record control test result: %w", err)
 	}
 
-	return ct, nil
+	return ct, before, nil
 }
 
 // ─── Simulation Execution ───

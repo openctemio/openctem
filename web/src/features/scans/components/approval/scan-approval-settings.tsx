@@ -10,6 +10,7 @@
  */
 
 import { useEffect, useId, useState } from 'react'
+import Link from '@/components/link'
 import { ListChecks, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -69,6 +70,8 @@ export function ScanApprovalSettings() {
   // The rule being edited: its index (-1 for a new rule) and the rule.
   const [editing, setEditing] = useState<{ index: number; rule: ScanApprovalRule } | null>(null)
   const [testing, setTesting] = useState(false)
+  // After leaving Strict: exclusions that stay waiting for a person.
+  const [waiting, setWaiting] = useState(0)
 
   useEffect(() => {
     if (data) setChoice(data.organization_mode)
@@ -126,7 +129,8 @@ export function ScanApprovalSettings() {
     setBusy(true)
     try {
       if (pending.kind === 'mode') {
-        await saveScanGovernanceMode(pending.mode, reason.trim())
+        const saved = await saveScanGovernanceMode(pending.mode, reason.trim())
+        setWaiting(saved?.scope_exclusions_waiting ?? 0)
       } else {
         await saveScanGovernanceRules(pending.rules, data.pending_expiry_days, reason.trim())
       }
@@ -208,6 +212,14 @@ export function ScanApprovalSettings() {
               </div>
             ))}
           </RadioGroup>
+          {waiting > 0 && (
+            <p className="text-sm" role="status">
+              {t('scans.approvalSettings.exclusionsWaiting', undefined, { count: waiting })}{' '}
+              <Link href="/scope?view=out&status=pending" className="underline underline-offset-4">
+                {t('scans.approvalSettings.exclusionsReview', 'Review')}
+              </Link>
+            </p>
+          )}
           {forced && (
             <p className="text-cap text-muted-foreground">
               {t(

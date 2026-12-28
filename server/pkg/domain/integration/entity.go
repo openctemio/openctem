@@ -270,6 +270,10 @@ type Integration struct {
 	baseURL              string
 	credentialsEncrypted string
 
+	// scopeHeldAt: since when what the connector syncs waits for somebody
+	// with access to all assets before it may enter the scope; nil: it may.
+	scopeHeldAt *time.Time
+
 	// Sync tracking
 	lastSyncAt          *time.Time
 	nextSyncAt          *time.Time
@@ -547,6 +551,36 @@ func (i *Integration) DisconnectKeepHistory(at time.Time) {
 // RestoreStatusCode sets the stored failure code when the integration is
 // read back from storage.
 func (i *Integration) RestoreStatusCode(code string) { i.statusCode = code }
+
+// ConnectorSettings are what a connector syncs with and whether it may add to
+// the scope, as read before a change of them.
+type ConnectorSettings struct {
+	Config               map[string]any
+	BaseURL              string
+	CredentialsEncrypted string
+	ScopeHeldAt          *time.Time
+}
+
+// ConnectorSettings returns the settings as they are now.
+func (i *Integration) ConnectorSettings() ConnectorSettings {
+	return ConnectorSettings{Config: i.config, BaseURL: i.baseURL, CredentialsEncrypted: i.credentialsEncrypted, ScopeHeldAt: i.scopeHeldAt}
+}
+
+// ScopeHoldChange is what saving a connector's settings does to its hold.
+type ScopeHoldChange string
+
+const (
+	ScopeHoldKeep    ScopeHoldChange = "keep"
+	ScopeHoldSet     ScopeHoldChange = "hold"
+	ScopeHoldRelease ScopeHoldChange = "release"
+)
+
+// ScopeHeldAt is since when the connector adds nothing to the scope (nil: it may).
+func (i *Integration) ScopeHeldAt() *time.Time { return i.scopeHeldAt }
+
+// SetScopeHeldAt sets the mark read from storage or just stored. An update of
+// the integration does not write it.
+func (i *Integration) SetScopeHeldAt(at *time.Time) { i.scopeHeldAt = at }
 
 func (i *Integration) SetDisconnected() {
 	i.status = StatusDisconnected

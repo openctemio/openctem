@@ -34,7 +34,7 @@ Read `web/CLAUDE.md` first; it points to the detailed guides in `web/.claude/`. 
    desktop width, light and dark, and check the console. When the contract changed, run `make generate` first.
    A page in `web/e2e/design/manifest.ts` (or redesigned to its board, which adds it there) must pass the
    design gate: `npx playwright test -c playwright.design.config.ts` (`web/docs/ui/design-gate.md`).
-8. **Design quality:** follow `web/.claude/style-guide.md`; keep pages space-efficient and consistent with
+8. **Design quality:** decide from `web/docs/ui/design-principles.md`; follow `web/.claude/style-guide.md`; keep pages space-efficient and consistent with
    their siblings.
 9. **Tokens, not values** (the sizes are listed in "Sizes" at the top of `web/docs/ui-style-contract.md`): colours, radii, shadows, weights, line heights and control heights come from
    `web/src/styles/theme.css` (type roles `text-cap` ... `text-page`, `h-control*`, `rounded-dialog`,

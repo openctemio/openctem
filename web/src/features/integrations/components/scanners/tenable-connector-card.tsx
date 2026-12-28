@@ -16,6 +16,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import {
+  useConfirmConnectorScopeApi,
   useDeleteIntegrationApi,
   useSyncIntegrationApi,
 } from '@/features/integrations/api/use-integrations-api'
@@ -26,6 +27,7 @@ import {
 } from '@/features/integrations/lib/tenable-sc'
 import type { Integration } from '@/features/integrations/types/integration.types'
 import { RelativeTime } from '@/features/shared'
+import { getErrorMessage } from '@/lib/api/error-handler'
 import type { Sensor } from '@/lib/api/sensor-types'
 import { Can, Permission } from '@/lib/permissions'
 import { RetireSourceButton } from '@/features/findings/components/source-retirement'
@@ -82,6 +84,10 @@ export function TenableConnectorCard({
   const [confirmRemove, setConfirmRemove] = useState(false)
   const { trigger: syncNow, isMutating: syncing } = useSyncIntegrationApi(integration.id)
   const { trigger: remove, isMutating: removing } = useDeleteIntegrationApi(integration.id)
+  const { trigger: confirmScope, isMutating: confirming } = useConfirmConnectorScopeApi(
+    integration.id
+  )
+  const heldAt = settings.assetsInScope ? integration.scope_held_at : undefined
   const running = Boolean(sync.openCommandId)
   const errorMessage = (err: unknown) =>
     err instanceof Error ? err.message : t('tenableSc.card.requestFailed', 'Request failed')
@@ -90,10 +96,33 @@ export function TenableConnectorCard({
   async function handleSync() {
     try {
       await syncNow()
-      toast.success(t('tenableSc.card.syncQueued', 'Sync queued for the sensor'))
+      toast.success(t('tenableSc.card.syncQueued', 'Sync queued for the sensor'), {
+        description: heldAt
+          ? t(
+              'scope.connector.heldSync',
+              'Assets and findings are imported. Nothing is added to scope until the connector is confirmed.'
+            )
+          : undefined,
+      })
       onChanged()
     } catch (err) {
       toast.error(errorMessage(err))
+    }
+  }
+
+  async function handleConfirmScope(at: string) {
+    try {
+      await confirmScope({ scope_held_at: at })
+      toast.success(
+        t(
+          'scope.connector.confirmed',
+          'Confirmed. The next syncs add its names and addresses to scope.'
+        )
+      )
+    } catch (err) {
+      toast.error(getErrorMessage(err, t('tenableSc.card.requestFailed', 'Request failed')))
+    } finally {
+      onChanged()
     }
   }
 
@@ -176,6 +205,41 @@ export function TenableConnectorCard({
           <div className="flex gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
             <p className="text-sm text-destructive">{integration.sync_error}</p>
+          </div>
+        )}
+
+        {heldAt && (
+          <div
+            className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-muted p-3"
+            data-testid="connector-scope-held"
+          >
+            <div className="min-w-0 flex-1 basis-64 text-sm">
+              <p>
+                {t(
+                  'scope.connector.held',
+                  'Assets and findings are imported, but nothing is added to scope yet. The connector was set up or changed by someone who sees only part of the assets, so someone with access to all assets has to confirm it.'
+                )}
+              </p>
+              {!!integration.scope_confirmers?.length && (
+                <p className="text-muted-foreground">
+                  {t('scope.connector.confirmers', 'Can confirm: {names}.', {
+                    names: integration.scope_confirmers.join(', '),
+                  })}
+                </p>
+              )}
+            </div>
+            {integration.scope_can_confirm && (
+              <Can permission={Permission.IntegrationsManage} mode="hide">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={confirming}
+                  onClick={() => void handleConfirmScope(heldAt)}
+                >
+                  {t('scope.connector.confirm', 'Add to scope')}
+                </Button>
+              </Can>
+            )}
           </div>
         )}
 

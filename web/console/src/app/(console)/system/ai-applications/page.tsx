@@ -2,16 +2,16 @@
 
 import { useMemo, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
-import { Ban, CircleCheck, Loader2 } from 'lucide-react'
+import { Ban, CircleCheck } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { Main } from '@/components/layout'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useTranslation } from '@/context/i18n-provider'
 import { FilterSelect } from '@/features/shared/components/filter-select'
 import { useListParams } from '@/hooks/use-list-params'
+import { DataTableRowActions } from '@/features/shared/components/data-table-row-actions'
 import { DataTable, ErrorState, PageHeader, PageStack } from '@/features/shared'
 import { useAdmin } from '@console/features/admin-console/components/admin-console-shell'
 import {
@@ -158,41 +158,38 @@ export default function AiApplicationsPage() {
       },
       {
         id: 'actions',
-        // Labelled buttons: as wide as they need (the 48 px actions column cut them).
-        meta: { kind: 'decisions' },
+        meta: { kind: 'actions' },
         header: '',
         cell: ({ row }) => {
           const c = row.original
+          if (!canBlock) return null
+          const name = displayName(t, c)
           return (
-            <>
-              {canBlock && (
-                <Button
-                  variant={c.blocked ? 'outline' : 'destructive'}
-                  size="sm"
-                  className="shrink-0"
-                  disabled={busy === c.id}
-                  // Blocking cuts every organization off and unblocking lets the
-                  // application connect again everywhere, so both ask first.
-                  onClick={() => setPendingBlock(c)}
-                >
-                  {busy === c.id ? (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />
-                  ) : c.blocked ? (
-                    <CircleCheck className="mr-2 h-4 w-4" aria-hidden />
-                  ) : (
-                    <Ban className="mr-2 h-4 w-4" aria-hidden />
-                  )}
-                  {c.blocked
-                    ? t('admin.systemAiApplicationsPage.unblock', 'Unblock')
-                    : t('admin.systemAiApplicationsPage.block', 'Block')}
-                </Button>
-              )}
-            </>
+            <DataTableRowActions
+              label={t('admin.systemAiApplicationsPage.rowActions', 'Actions for {name}', { name })}
+              title={name}
+              actions={[
+                // Blocking cuts every organization off and unblocking lets the
+                // application connect again everywhere, so both ask first.
+                c.blocked
+                  ? {
+                      label: t('admin.systemAiApplicationsPage.unblock', 'Unblock'),
+                      icon: CircleCheck,
+                      onClick: () => setPendingBlock(c),
+                    }
+                  : {
+                      label: t('admin.systemAiApplicationsPage.block', 'Block'),
+                      icon: Ban,
+                      destructive: true,
+                      onClick: () => setPendingBlock(c),
+                    },
+              ]}
+            />
           )
         },
       },
     ],
-    [t, busy, canBlock]
+    [t, canBlock]
   )
 
   return (

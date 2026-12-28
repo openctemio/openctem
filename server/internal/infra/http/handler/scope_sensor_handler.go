@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"slices"
 
 	"github.com/go-chi/chi/v5"
 
@@ -143,29 +142,6 @@ func (h *ScopeHandler) sensorApproved(r *http.Request, t *scopedom.Target) {
 	}
 }
 
-// visibleTarget reads an entry the caller may see; an entry of a private
-// program hidden from them is not found.
-func (h *ScopeHandler) visibleTarget(w http.ResponseWriter, r *http.Request) (*scopedom.Target, bool) {
-	target, ok := h.targetBefore(w, r, middleware.MustGetTenantID(r.Context()), chi.URLParam(r, "id"))
-	if !ok {
-		return nil, false
-	}
-	pid := target.ProgramID()
-	if pid == nil {
-		return target, true
-	}
-	hidden, err := h.hiddenProgramIDs(r)
-	if err != nil {
-		h.handleServiceError(w, "Scope target", err)
-		return nil, false
-	}
-	if slices.Contains(hidden, pid.String()) {
-		apierror.NotFound("Scope target").WriteJSON(w)
-		return nil, false
-	}
-	return target, true
-}
-
 // ChooseTargetSensor handles POST /api/v1/scope/targets/{id}/sensor
 // @Summary      Choose the sensor of a private range
 // @Description  Give the private address or range of a scope entry a sensor of the organization, through its scan zones. An entry in effect gets it at once; for an entry that waits for approval the choice waits too and is applied when the entry takes effect. Needs sensors:zones:write. Nothing changes when a sensor already reaches the range (sensor: not_needed). Audited.
@@ -190,7 +166,7 @@ func (h *ScopeHandler) ChooseTargetSensor(w http.ResponseWriter, r *http.Request
 		h.handleValidationError(w, err)
 		return
 	}
-	target, ok := h.visibleTarget(w, r)
+	target, ok := h.targetBefore(w, r, middleware.MustGetTenantID(r.Context()), chi.URLParam(r, "id"))
 	if !ok {
 		return
 	}

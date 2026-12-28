@@ -638,6 +638,29 @@ func (d Deps) checkSensors(ctx context.Context) []Check {
 	return []Check{hb, ver}
 }
 
+// checkAutomations counts the live automations whose AI step is refused because of
+// their owner. A number only: the automation's own page says what is missing.
+func (d Deps) checkAutomations(ctx context.Context) Check {
+	c := Check{ID: "automations.ai_owner", Name: "Automations that ask the AI"}
+	var n int
+	err := d.readOnly(ctx, func(q Querier) error {
+		var err error
+		n, err = postgres.CountAIAutomationsRefused(ctx, q)
+		return err
+	})
+	if err != nil {
+		c.Status, c.Summary, c.Detail = StatusInfo, "The automations could not be read.", err.Error()
+		return c
+	}
+	c.Status = StatusPass
+	c.Summary = fmt.Sprintf("%d live automations ask the AI with an owner who may not; that step is refused.", n)
+	if n > 0 {
+		c.Status = StatusWarn
+		c.Fix = "Ask the organizations' administrators to open their automations: the page of each one names the missing permission. They give it to the owner, or a person who has it switches the automation on and becomes its owner."
+	}
+	return c
+}
+
 // checkAuditChain counts the entries of the organizations' audit chains
 // whose link to the entry before them does not hold. It reports the count
 // and does not judge it: explaining a break is the job of the chain tools
@@ -664,6 +687,27 @@ func (d Deps) checkAuditChain(ctx context.Context) Check {
 		entries, chains, breaks, rebaselines)
 	if breaks > 0 {
 		c.Fix = "Explain each break with the chain tools before anything else is done to the chain (docs/architecture/audit-hash-chain.md)."
+	}
+	return c
+}
+
+// checkLeakedClearFields counts leaked accounts that an older version stored
+// with extra fields in clear text. Numbers only.
+func (d Deps) checkLeakedClearFields(ctx context.Context) Check {
+	c := Check{ID: "leaked_accounts.clear_fields", Name: "Leaked accounts", Status: StatusPass,
+		Summary: "No leaked account holds extra fields in clear text."}
+	err := d.readOnly(ctx, func(q Querier) error {
+		n, err := postgres.CountLeakedClearFields(ctx, q)
+		if err == nil && n.Accounts > 0 {
+			c.Status = StatusWarn
+			c.Summary = fmt.Sprintf("%d leaked accounts in %d organizations hold extra fields in clear text.", n.Accounts, n.Organizations)
+			c.Fix = "Make a backup, then encrypt them in the console: System > Leaked credentials."
+		}
+		return err
+	})
+	if err != nil {
+		c.Status, c.Detail = StatusInfo, err.Error()
+		c.Summary = "Leaked accounts were not checked for fields in clear text (the read failed or took longer than the time limit)."
 	}
 	return c
 }

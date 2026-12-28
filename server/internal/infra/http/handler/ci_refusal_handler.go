@@ -12,8 +12,10 @@ import (
 	"time"
 
 	cirunapp "github.com/openctemio/openctem/server/internal/app/cirun"
+	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/cirun"
+	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -21,6 +23,9 @@ import (
 // value to a trust configuration.
 type CIRefusalActions interface {
 	UnverifiedRefusals(ctx context.Context, tenantID shared.ID) ([]cirun.UnverifiedRefusal, []cirun.TrustConfig, error)
+	// UnverifiedRefusalsIfAny is the same without configurations when
+	// nothing was refused: one short read on an ordinary page load.
+	UnverifiedRefusalsIfAny(ctx context.Context, tenantID shared.ID) ([]cirun.UnverifiedRefusal, []cirun.TrustConfig, error)
 	AllowInTrustConfig(ctx context.Context, tenantID, id, refusalID shared.ID, a cirunapp.Actor) (*cirun.TrustConfig, cirunapp.Allowed, bool, error)
 }
 
@@ -35,6 +40,10 @@ type CIConfiguredIssuer struct {
 	Provider string `json:"provider"`
 	Issuer   string `json:"issuer"`
 	Enabled  bool   `json:"enabled"`
+	// LastUsedAt is when a job of this configuration was last accepted: a
+	// refusal before it is over. Only for a caller who may read the
+	// configurations (scans:ci:read).
+	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
 }
 
 // CIUnverifiedRefusalResponse is one record of exchanges refused before the
@@ -50,7 +59,12 @@ type CIUnverifiedRefusalResponse struct {
 	// issuer_mismatch, discovery_invalid, http_status, key_not_found,
 	// unreachable. Cause (not_verified): audience, expired, not_yet_valid,
 	// lifetime, claims, signature, unknown. Never an address.
-	Cause     string    `json:"cause,omitempty"`
+	Cause string `json:"cause,omitempty"`
+	// Signed: the signature of the token was right, so a job of this CI
+	// server really sent it. False for a token anybody could have made up.
+	Signed bool `json:"signed"`
+	// FirstSeen and Count describe the current period: a refusal after 7
+	// days without one starts a new period.
 	FirstSeen time.Time `json:"first_seen"`
 	LastSeen  time.Time `json:"last_seen"`
 	Count     int       `json:"count"`
@@ -58,7 +72,12 @@ type CIUnverifiedRefusalResponse struct {
 	// Difference how they differ (trailing_slash, case, scheme, host, path),
 	// for no_configuration.
 	NearestIssuer string `json:"nearest_issuer,omitempty"`
-	Difference    string `json:"difference,omitempty"`
+	// TokenAudience and TokenRepository are what the last refused token says,
+	// only for a signed refusal of a CI server of the organization's own.
+	// Text from outside: shown as text, never as a link.
+	TokenAudience   string `json:"token_audience,omitempty"`
+	TokenRepository string `json:"token_repository,omitempty"`
+	Difference      string `json:"difference,omitempty"`
 }
 
 // CIUnverifiedRefusalsResponse lists the records with the configured
@@ -70,7 +89,7 @@ type CIUnverifiedRefusalsResponse struct {
 
 // ListUnverifiedRefusals handles GET /api/v1/ci/trust-refusals/unverified
 // @Summary      List CI tokens refused before verification
-// @Description  Per issuer and reason, the CI token exchanges refused before the token verified (no enabled trust configuration for its issuer, the issuer's keys unavailable with the cause class, a token that did not verify): issuer, reason, cause, first and last time, count. No token contents. At most 20, newest first, with the organization's configured issuers and, for an unknown issuer, the nearest configured one and how they differ.
+// @Description  Per issuer, reason and cause, the CI token exchanges refused before the token verified (no enabled trust configuration for its issuer, the issuer's keys unavailable with the cause class, a token that did not verify): issuer, reason, cause, first and last time, count. For a signed refusal of the organization's own CI server also the audience and the repository of the last token; no other token contents. At most 20, newest first, with the organization's configured issuers and, for an unknown issuer, the nearest configured one and how they differ.
 // @Tags         CI
 // @Produce      json
 // @Security     BearerAuth
@@ -90,23 +109,35 @@ func (h *CIAdminHandler) ListUnverifiedRefusals(w http.ResponseWriter, r *http.R
 		h.writeErr(w, err, "list unverified CI refusals", "CI refusals")
 		return
 	}
+	ciWriteJSON(w, http.StatusOK, unverifiedRefusals(r.Context(), list, configs))
+}
+
+func unverifiedRefusals(ctx context.Context, list []cirun.UnverifiedRefusal, configs []cirun.TrustConfig) CIUnverifiedRefusalsResponse {
 	resp := CIUnverifiedRefusalsResponse{Data: make([]CIUnverifiedRefusalResponse, 0, len(list)),
 		ConfiguredIssuers: make([]CIConfiguredIssuer, 0, len(configs))}
 	issuers := make([]string, 0, len(configs))
+	mayRead := middleware.HasPermission(ctx, permission.CIRead.String())
 	for _, c := range configs {
-		resp.ConfiguredIssuers = append(resp.ConfiguredIssuers, CIConfiguredIssuer{ConfigID: c.ID.String(), Name: c.Name,
-			Provider: string(c.Provider), Issuer: c.Issuer, Enabled: c.Enabled})
+		issuer := CIConfiguredIssuer{ConfigID: c.ID.String(), Name: c.Name, Provider: string(c.Provider), Issuer: c.Issuer, Enabled: c.Enabled}
+		if mayRead {
+			issuer.LastUsedAt = c.LastUsedAt
+		}
+		resp.ConfiguredIssuers = append(resp.ConfiguredIssuers, issuer)
 		issuers = append(issuers, c.Issuer)
 	}
 	for _, u := range list {
 		item := CIUnverifiedRefusalResponse{Issuer: u.Issuer, Reason: u.Reason, Cause: u.Cause, FirstSeen: u.FirstSeen,
-			LastSeen: u.LastSeen, Count: u.Count}
+			LastSeen: u.LastSeen, Count: u.Count,
+			Signed: u.Reason == cirunapp.UnverifiedNotVerified && cirunapp.VerifyCauseSigned(u.Cause)}
+		if item.Signed {
+			item.TokenAudience, item.TokenRepository = u.Audience, u.Repository
+		}
 		if u.Issuer != "" {
 			item.NearestIssuer, item.Difference = cirunapp.NearestIssuer(u.Issuer, issuers)
 		}
 		resp.Data = append(resp.Data, item)
 	}
-	ciWriteJSON(w, http.StatusOK, resp)
+	return resp
 }
 
 // CIAllowRequest names the refusal whose value is added.

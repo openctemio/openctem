@@ -56,7 +56,7 @@ const (
 	AlertConditionFailed = "round_failed"
 )
 
-// Notifier tells the platform administrators (systemstatus.Notifier: the
+// Notifier tells the platform administrators (consolesetting.Notifier: the
 // e-mail and the alert webhook).
 type Notifier interface {
 	NotifyAdmins(ctx context.Context, subject, htmlBody string) error

@@ -1,0 +1,1 @@
+ALTER TABLE finding_retests VALIDATE CONSTRAINT chk_finding_retests_reason_code;

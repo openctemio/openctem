@@ -1,0 +1,1 @@
+-- Nothing to undo: a constraint cannot be made unchecked again, and the previous step replaces it.

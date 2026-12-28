@@ -6,6 +6,7 @@ package codescan
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
@@ -199,7 +200,8 @@ func (s *Service) ResetRepository(ctx context.Context, tenantID, assetID shared.
 // Rebaseline queues a full scan of the repository's protected branches (the
 // default branch is recorded first when no branch is known yet). It returns
 // how many branches were queued; branches already queued or running are
-// left as they are.
+// left as they are. A default branch that is not known is never made up: with
+// no other protected branch the request is refused with what to do.
 func (s *Service) Rebaseline(ctx context.Context, tenantID, assetID shared.ID, a Actor) (int, *RepositoryStatus, error) {
 	ref, err := s.repo.GetRepository(ctx, tenantID, assetID)
 	if err != nil {
@@ -222,6 +224,10 @@ func (s *Service) Rebaseline(ctx context.Context, tenantID, assetID shared.ID, a
 		if b.Protected {
 			ids = append(ids, b.ID)
 		}
+	}
+	noDefault := !slices.ContainsFunc(st.Branches, func(b BranchStatus) bool { return b.IsDefault })
+	if len(ids) == 0 && noDefault && slices.Contains(st.Settings.ProtectedBranches, codescan.DefaultBranchToken) {
+		return 0, nil, codescan.ErrDefaultBranchNotKnown
 	}
 	if len(ids) == 0 {
 		return 0, nil, codescan.ErrNoProtectedBranch

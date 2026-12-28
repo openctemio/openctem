@@ -23,8 +23,12 @@ describe('handleApiError on a server error', () => {
     expect([...ids]).toEqual([SERVER_ERROR_TOAST_ID])
   })
 
-  it('keeps separate toasts for other errors', () => {
-    handleApiError(new ApiClientError('Not found', 'NOT_FOUND', 404))
-    expect((toastError.mock.calls[0][1] as { id?: string })?.id).toBeUndefined()
+  it('shows the same message once, and different messages side by side', () => {
+    for (let i = 0; i < 4; i++) handleApiError(new ApiClientError('x', 'NETWORK_ERROR', 0))
+    for (let i = 0; i < 3; i++) handleApiError(new ApiClientError('x', 'UNAUTHORIZED', 401))
+    const ids = toastError.mock.calls.map((c) => (c[1] as { id?: string })?.id)
+    expect(ids.every(Boolean)).toBe(true)
+    expect(new Set(ids.slice(0, 4)).size).toBe(1)
+    expect(new Set(ids).size).toBe(2)
   })
 })

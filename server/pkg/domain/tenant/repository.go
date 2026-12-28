@@ -116,9 +116,12 @@ type TenantWithRole struct {
 	// OrganizationSuspended: a platform administrator suspended the
 	// organization itself (tenants.status = suspended), whatever the
 	// membership. Display only: the API refuses its credentials whatever
-	// this says. An organization being deleted is not marked here; it keeps
-	// its own notice.
+	// this says. An organization being deleted is not marked here; see
+	// DeletionDueAt.
 	OrganizationSuspended bool
+	// DeletionDueAt is when an organization that waits for its deletion is
+	// deleted (nil: no deletion waits).
+	DeletionDueAt *time.Time
 }
 
 // Blocked reasons of the organization switcher (RFC-058).

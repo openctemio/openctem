@@ -96,6 +96,9 @@ func (r *UserMFARepository) Activate(ctx context.Context, userID shared.ID, step
 		if err := replaceRecoveryCodesTx(ctx, tx, userID, codeHashes); err != nil {
 			return err
 		}
+		if err := markCredentialsChanged(ctx, tx, userID); err != nil {
+			return err
+		}
 		activated = true
 		return nil
 	})
@@ -134,6 +137,9 @@ func (r *UserMFARepository) ReplaceActive(ctx context.Context, userID shared.ID,
 		if err := replaceRecoveryCodesTx(ctx, tx, userID, codeHashes); err != nil {
 			return err
 		}
+		if err := markCredentialsChanged(ctx, tx, userID); err != nil {
+			return err
+		}
 		replaced = true
 		return nil
 	})
@@ -152,8 +158,18 @@ func (r *UserMFARepository) Disable(ctx context.Context, userID shared.ID) error
 		if _, err := tx.ExecContext(ctx, `DELETE FROM user_mfa WHERE user_id = $1`, userID.String()); err != nil {
 			return fmt.Errorf("delete mfa factor: %w", err)
 		}
-		return nil
+		return markCredentialsChanged(ctx, tx, userID)
 	})
+}
+
+// markCredentialsChanged records, in the transaction of the change, that the
+// person's sign-in credentials changed: connected applications approved before
+// this moment are refused from their next request on.
+func markCredentialsChanged(ctx context.Context, tx *sql.Tx, userID shared.ID) error {
+	if _, err := tx.ExecContext(ctx, `UPDATE users SET credentials_changed_at = clock_timestamp() WHERE id = $1`, userID.String()); err != nil {
+		return fmt.Errorf("record credential change: %w", err)
+	}
+	return nil
 }
 
 // AdvanceStep records step as used only when it is newer than the last one.

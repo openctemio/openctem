@@ -315,7 +315,7 @@ describe('remote images are click-to-load (no tracking pixel)', () => {
       referrerPolicy: 'no-referrer',
     })
     expect(node.children).toEqual([
-      { type: 'text', value: 'https://tracker.example.net/p.gif?u=1' },
+      { type: 'text', value: 'x (https://tracker.example.net/p.gif?u=1)' },
     ])
   })
 

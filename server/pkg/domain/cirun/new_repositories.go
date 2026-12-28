@@ -70,8 +70,8 @@ type NewRepository struct {
 	Group string
 	State string
 	// ProjectID, NamespacePath and NamespaceID are the verified token claims
-	// of the first sighting (a project row; empty for a group or a block).
-	// Approving the project binds it to them.
+	// of the first sighting (a project row; empty for a group). Approving the
+	// project binds it to them, and a block follows the project id.
 	ProjectID     string
 	NamespacePath string
 	NamespaceID   string
@@ -80,6 +80,9 @@ type NewRepository struct {
 	Count         int64
 	DecidedBy     string
 	DecidedAt     *time.Time
+	// SeenAs, on a blocked row: the path the project (the top-level name the
+	// group) last asked under, when it is not Name.
+	SeenAs string
 }
 
 // Automatic reports whether the row is a project accepted automatically.
@@ -113,6 +116,25 @@ type Sighting struct {
 	NamespacePath string
 	NamespaceID   string
 }
+
+// MaxKnownIDsPerBlock bounds the project ids and the namespace ids a blocked
+// group remembers (each): any user of the instance can create projects. Past
+// it the group is still matched by its name and the ids it has.
+const MaxKnownIDsPerBlock = 1000
+
+// RepositoryBlock is the block that refuses a sighting (the zero value: none
+// does).
+type RepositoryBlock struct {
+	Kind string
+	// Name is the path or group the administrator blocked.
+	Name string
+	// Learn: the sighting tells the block something new (an id, or the path
+	// it is under now); LearnBlocked records it.
+	Learn bool
+}
+
+// Blocked reports whether a block refuses the sighting.
+func (b RepositoryBlock) Blocked() bool { return b.Name != "" }
 
 // Outcomes of recording a sighting.
 const (
@@ -149,7 +171,20 @@ type Acceptance struct {
 
 // NewRepositoryStore keeps the new repositories.
 type NewRepositoryStore interface {
-	NewRepositoryBlocked(ctx context.Context, tenantID, configID shared.ID, group, project string) (bool, error)
+	// NewRepositoryBlocked finds the block that refuses a sighting: a blocked
+	// project by its path or its project id; a blocked group by its name (the
+	// one it was blocked with, or has now), the project's namespace id, or
+	// the project id when the project was seen in the group. listed: an
+	// administrator listed the project by this path, so having been in a
+	// blocked group before does not refuse it. Empty ids match nothing.
+	NewRepositoryBlocked(ctx context.Context, tenantID, configID shared.ID, s Sighting, listed bool) (RepositoryBlock, error)
+	// LearnBlocked records on the block what a refused sighting tells: the
+	// project id of a blocked path that had none, a group's further ids, and
+	// the path either is under now.
+	LearnBlocked(ctx context.Context, tenantID, configID shared.ID, b RepositoryBlock, s Sighting) error
+	// ForgetBlockedIDs drops the ids of the configuration's blocks (its
+	// issuer changed: they name other projects there). Paths stay blocked.
+	ForgetBlockedIDs(ctx context.Context, tenantID, configID shared.ID) error
 	// RecordPendingRepository records a sighting; outcome is one of the
 	// Sighting* values, firstOfGroup is true when the group had no row.
 	RecordPendingRepository(ctx context.Context, tenantID, configID shared.ID, s Sighting, at time.Time) (outcome string, firstOfGroup bool, err error)

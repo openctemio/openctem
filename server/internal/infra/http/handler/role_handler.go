@@ -376,7 +376,7 @@ func assertCanGrantPermissions(ctx context.Context, requested []string) *apierro
 		held[p] = true
 	}
 	for _, p := range requested {
-		if !held[p] {
+		if !permission.Covers(func(q string) bool { return held[q] }, p) {
 			return apierror.Forbidden("cannot grant a permission you do not hold: " + p)
 		}
 	}

@@ -251,7 +251,8 @@ Off by default. Set `STORAGE_CLAMD_ADDRESS` to a ClamAV daemon:
   internal network, signatures in the `clamav-db` volume, about 1.5 GB of
   memory, outbound HTTPS for signature updates).
 - **Kubernetes**: apply `server/deploy/kubernetes/clamav.yaml` (Deployment,
-  Service, a NetworkPolicy that admits only the API pods) and set
+  Service, a NetworkPolicy that admits only the API pods; the pod runs
+  without root and with a read-only root file system) and set
   `api.extraEnv: [{name: STORAGE_CLAMD_ADDRESS, value: openctem-clamav:3310}]`.
 
 New uploads start `pending`; the `attachment-malware-scan` controller (every

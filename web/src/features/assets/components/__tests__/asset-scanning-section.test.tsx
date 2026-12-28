@@ -120,6 +120,48 @@ describe('AssetScanningSection', () => {
     expect(screen.queryByRole('button', { name: 'Scan now' })).not.toBeInTheDocument()
   })
 
+  it('left out by a former name: says which one and links to the exclusion', () => {
+    const excluded = {
+      active_checks_allowed: false,
+      active_checks_blocked_by: 'excluded' as never,
+      blocked_code: 'excluded',
+      scope_status: 'excluded',
+      covered_by: undefined,
+    }
+    state.attribution = attribution({
+      ...excluded,
+      excluded_by: {
+        kind: 'exclusion',
+        id: 'x1',
+        pattern: 'old.example.com',
+        other_name: 'former',
+        known_as: 'old.example.com',
+      },
+    })
+    const { unmount } = render(<AssetScanningSection asset={SUBDOMAIN} />)
+    expect(
+      screen.getByText(
+        'Not scanned: it was named old.example.com before, and old.example.com is excluded'
+      )
+    ).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Exclusion old.example.com' })).toHaveAttribute(
+      'href',
+      '/scope?view=out'
+    )
+    unmount()
+
+    // For a reader who may not see the exclusion.
+    state.attribution = attribution({
+      ...excluded,
+      excluded_by: { kind: 'exclusion', other_name: 'former' },
+    })
+    render(<AssetScanningSection asset={SUBDOMAIN} />)
+    expect(
+      screen.getByText('Not scanned: another name of this asset is excluded')
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Exclusion/ })).toBeNull()
+  })
+
   it('wildcard-only: a person confirms, then scans may reach it', async () => {
     state.attribution = attribution({
       active_checks_allowed: false,

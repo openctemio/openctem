@@ -16,8 +16,16 @@ export function feedName(source: string, t: Translate): string {
       return t('admin.ti.feed.kev', 'CISA KEV (known exploited vulnerabilities)')
     case 'vulnfeed':
       return t('admin.ti.feed.vulnfeed', 'Vulnerability bundles')
+    case 'nvd':
+      return t('admin.ti.feed.nvd', 'NVD (vulnerability details)')
+    case 'osv':
+      return t('admin.ti.feed.osv', 'OSV (open source vulnerabilities)')
+    case 'advisory_cards':
+      return t('admin.ti.feed.advisory_cards', 'Advisory cards')
+    case 'program_feed':
+      return t('admin.ti.feed.program_feed', 'Bug bounty programs')
     default:
-      return source
+      return sourceName(source, t)
   }
 }
 
