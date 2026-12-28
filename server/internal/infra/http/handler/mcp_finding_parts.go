@@ -99,7 +99,8 @@ const (
 // findingDetails are the names a client may ask for that are never sent.
 var findingDetails = []string{fieldDescription, "location", "evidence", "comments", "history"} //nolint:gochecknoglobals // fixed list
 
-const mcpGetFindingDescription = "Get one finding by its ID: title, severity, status, priority, deadline and a link to its page. " +
+const mcpGetFindingDescription = "Get one finding by its ID: title, severity, status, priority, deadline, closing reason, scanner, when it was last seen, CWE, " +
+	"CVSS and a link to its page. " +
 	"target is where it can be tested (target_protocol: the scheme or the protocol the scanner named, unknown when it named " +
 	"none); no target when it is in code, not one place on the network, or too long to send whole: ask the person, do not " +
 	"guess. include adds " +
@@ -181,11 +182,13 @@ type mcpPartList struct {
 	Truncated bool  `json:"truncated,omitempty"`
 }
 
-func partList[T any](rows []T) mcpPartList {
+func partList[T any](rows []T) mcpPartList { return partListOf(rows, maxFindingPartRows) }
+
+func partListOf[T any](rows []T, limit int) mcpPartList {
 	total := int64(len(rows))
-	cut := len(rows) > maxFindingPartRows
+	cut := len(rows) > limit
 	if cut {
-		rows = rows[:maxFindingPartRows]
+		rows = rows[:limit]
 	}
 	if rows == nil {
 		rows = []T{}
@@ -209,6 +212,28 @@ func (h *MCPHandler) findingURL(ctx context.Context, tenantID, findingID string)
 		return ""
 	}
 	return h.consoleURL("/findings/"+findingID, tenantID)
+}
+
+// mcpFindingFacts are the facts of one finding beside those of a list row.
+// They are the platform's codes, times and figures and the scanner's name;
+// what is not known is absent.
+type mcpFindingFacts struct {
+	ClosureReason string     `json:"closure_reason,omitempty"`
+	ResolvedAt    *time.Time `json:"resolved_at,omitempty"`
+	LastSeenAt    *time.Time `json:"last_seen_at,omitempty"`
+	Scanner       string     `json:"scanner,omitempty"`
+	CWE           []string   `json:"cwe,omitempty"`
+	CVSSScore     *float64   `json:"cvss_score,omitempty"`
+	CVSSVector    string     `json:"cvss_vector,omitempty"`
+}
+
+func toFindingFacts(f *vulnerability.Finding) mcpFindingFacts {
+	d := mcpFindingFacts{ClosureReason: string(f.ClosureReason()), ResolvedAt: f.ResolvedAt(), Scanner: f.LastSeenTool(),
+		CWE: f.CWEIDs(), CVSSScore: f.CVSSScore(), CVSSVector: f.CVSSVector()}
+	if at := f.LastSeenAt(); !at.IsZero() {
+		d.LastSeenAt = &at
+	}
+	return d
 }
 
 type getFindingArgs struct {
@@ -240,6 +265,7 @@ func (a getFindingArgs) parts() (want map[string]bool, details []string, err err
 type mcpFindingDetail struct {
 	mcpFindingDTO
 	mcpFindingTarget
+	mcpFindingFacts
 }
 
 func (h *MCPHandler) toolGetFinding(ctx context.Context, tenantID string, raw json.RawMessage) (any, error) {
@@ -270,7 +296,7 @@ func (h *MCPHandler) toolGetFinding(ctx context.Context, tenantID string, raw js
 	if asset != nil {
 		name = asset.Name()
 	}
-	dto := mcpFindingDetail{toFindingDTO(f, name), toFindingTarget(f, asset)}
+	dto := mcpFindingDetail{toFindingDTO(f, name), toFindingTarget(f, asset), toFindingFacts(f)}
 	dto.ConsoleURL = h.findingURL(ctx, tenantID, dto.ID)
 	meta := map[string]any{aiCheckFindingID: id, "details_available": false, "details_reason": detailsOff}
 	if len(details) > 0 {
@@ -308,7 +334,7 @@ func (h *MCPHandler) findingPart(ctx context.Context, tenantID string, f *vulner
 		if err != nil {
 			return nil, err
 		}
-		return platformPriority(*exp), nil
+		return priorityFor(ctx, platformPriority(*exp)), nil
 	case findingPartMoves:
 		moves, _, err := h.findingMoves(ctx, tenantID, f.ID().String())
 		return moves, err
@@ -397,7 +423,7 @@ func (h *MCPHandler) listTasks(ctx context.Context, tid shared.ID, in remediatio
 }
 
 // platformPriority is the explanation without the words of whoever set the
-// class by hand: source "manual", who and when stay.
+// class by hand: source "manual" and when stay.
 func platformPriority(e finding.PriorityExplanation) finding.PriorityExplanation {
 	if e.Override != nil {
 		e.Reason = ""

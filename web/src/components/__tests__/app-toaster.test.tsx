@@ -60,6 +60,11 @@ describe('AppToaster', () => {
     expect(await toasterPosition()).toEqual(['bottom', 'right'])
   })
 
+  it('is written in the font of the page', async () => {
+    viewport(false)
+    expect((await toaster())?.style.fontFamily).toBe('inherit')
+  })
+
   it('stands above a pinned save bar, not over its Save button', async () => {
     viewport(false)
     const list = await toaster()

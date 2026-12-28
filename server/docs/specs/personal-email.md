@@ -132,7 +132,7 @@ Solved when they get a short e-mail, can turn it off, and are never flooded.
 ## Interface
 
 - Account settings, Notifications: "Email me about my work".
-- Organization settings, Notifications: "Personal email". Both
+- Settings, Notifications: "Personal email". Both
   are shown in English and Vietnamese.
 - Subject: "3 updates for you in Example Org". E-mails follow the person's
   language.

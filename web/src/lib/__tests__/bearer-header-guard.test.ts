@@ -28,10 +28,7 @@ const SERVER_ONLY: Record<string, string> = {
  * Browser code that shows a Bearer header as text for the user to copy, built
  * from a key the user created for an outside tool, never the session token.
  */
-const NOT_SESSION: Record<string, string> = {
-  'src/features/mcp-oauth/components/connect-panel.tsx':
-    'config snippet for an outside client with its own key',
-}
+const NOT_SESSION: Record<string, string> = {}
 
 const BEARER = /Bearer\s*\$\{|['"`]Bearer\s+['"`]?\s*\+/
 

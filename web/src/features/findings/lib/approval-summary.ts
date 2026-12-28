@@ -1,5 +1,5 @@
 /**
- * The one-line summaries of Settings > Approvals: each approval type is a row
+ * The one-line summaries of Settings > Approval rules: each approval type is a row
  * that says what is set in plain words ("A second person approves every one.
  * Critical: Two approvers") and opens its editor on demand. The text follows
  * the API's evaluation (server/pkg/domain/approvalpolicy/evaluate.go): a
