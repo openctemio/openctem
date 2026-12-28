@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * Settings > Approvals, the editors: each row of the page opens one of these
+ * Settings > Approval rules, the editors: each row of the page opens one of these
  * in a dialog (a bottom sheet on a phone). An editor draws only its own
  * settings; the draft holds every setting, so a save sends the fields this
  * editor changed (and the whole policy when it changed). Saving rules are the

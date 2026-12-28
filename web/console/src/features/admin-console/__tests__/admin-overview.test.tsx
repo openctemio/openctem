@@ -120,6 +120,16 @@ describe('buildAttention', () => {
     })
   })
 
+  it('counts automations that may not ask the AI, and says nothing for none or not known', () => {
+    const items = (n?: number | null) =>
+      buildAttention(overview({ platform: { ai_automations_owner_refused: n } }), 'readonly')
+    expect(items(2)).toMatchObject([
+      { id: 'ai-automations-refused', severity: 'warning', vars: { count: 2 } },
+    ])
+    expect(items(2)[0].href).toBeUndefined()
+    for (const n of [0, null, undefined]) expect(items(n)).toEqual([])
+  })
+
   it('links one organization without an owner straight to it', () => {
     const [item] = buildAttention(
       overview({

@@ -121,6 +121,8 @@ func registerAdminPlatformSettingsRoutes(router Router, h Handlers, adminMiddlew
 	router.Group("/api/v1/admin/settings/leaked-secret-storage", func(r Router) {
 		r.GET("/", on(leakedSecrets, ps.GetLeakedSecretStorage))
 		r.PUT("/", on(leakedSecrets, ps.UpdateLeakedSecretStorage), freshStepUp("settings.leaked_secret_storage"))
+		r.GET("/clear-fields", on(leakedSecrets, ps.GetLeakedClearFields))
+		r.POST("/encrypt", on(leakedSecrets, ps.EncryptLeakedClearFields), freshStepUp("leaked_accounts.encrypt_fields"))
 	}, adminMiddlewares...)
 	router.Group("/api/v1/admin/settings/alerts", func(r Router) {
 		r.GET("/", on(alerts, ps.GetAlertWebhook))

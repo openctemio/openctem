@@ -18,6 +18,8 @@
 import Link from '@/components/link'
 import { Main } from '@/components/layout'
 import { PageHeader, PageStack, MetricStrip, EmptyState, RelativeTime } from '@/features/shared'
+import { PageLead } from '@/features/shared/components/page-lead'
+import { formatNumber } from '@/lib/app-locale'
 import {
   Card,
   CardAction,
@@ -177,14 +179,34 @@ export default function AttackSurfacePage() {
   return (
     <Main>
       <PageStack>
-        <PageHeader
-          title={t('attackSurface.title', 'Attack surface')}
-          description={t(
+        <PageHeader title={t('attackSurface.title', 'Attack surface')} />
+        <AttackSurfaceSectionTabs />
+        <PageLead
+          // On a phone the sentence takes two lines: they are held while the
+          // name stands there, so the figures below do not move.
+          className="max-md:min-h-12 max-md:items-start"
+          title={
+            stats && summary && !error && !summaryError
+              ? undefined
+              : t('attackSurface.tab.overview', 'Overview')
+          }
+          state={
+            stats && summary && !error && !summaryError
+              ? t(
+                  'attackSurface.lead.overview',
+                  '{count, plural, one {# asset} other {# assets}} on the internet, {new} new this week',
+                  {
+                    count: stats.internetFacingAssets ?? 0,
+                    new: formatNumber(summary.new?.last_7_days ?? 0),
+                  }
+                )
+              : undefined
+          }
+          help={t(
             'attackSurface.overview.lede',
             'What you expose on the internet, what to fix first and whether discovery keeps up.'
           )}
         />
-        <AttackSurfaceSectionTabs />
 
         {/* The blocks below load on their own: show them together, so the
               numbers and the cards arriving one after the other do not push

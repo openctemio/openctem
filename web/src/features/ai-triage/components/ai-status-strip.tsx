@@ -8,7 +8,8 @@ import type { AIMaskingPolicy } from '../api/use-ai-masking'
 import type { AIConfig } from '../types/ai-triage.types'
 import { formatNumber } from '@/lib/app-locale'
 
-export type AISettingsTab = 'provider' | 'use-cases' | 'features' | 'limits' | 'activity'
+export type AISettingsTab =
+  'provider' | 'use-cases' | 'assistant' | 'features' | 'limits' | 'activity'
 
 interface AIStatusStripProps {
   settings?: AISettings

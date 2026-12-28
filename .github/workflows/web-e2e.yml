@@ -550,6 +550,9 @@ jobs:
           CI: 'true'
           E2E_BASE_URL: http://localhost:3000
           E2E_API_BASE_URL: http://localhost:8080
+          # Every file of a page is lost in turn at night, a sample on a change
+          # (web/e2e/helpers/lost-files.ts).
+          LOST_FILES: ${{ github.event_name == 'schedule' && 'all' || '' }}
           # Spec paths from `plan`: names from the repository's own specs
           # directory (the tag gate refuses anything but [A-Za-z0-9._/-]).
           SPECS: ${{ matrix.files }}

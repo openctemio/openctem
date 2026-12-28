@@ -257,6 +257,17 @@ and can decide a group of equal findings in one step.
   and 20 %. When it is reached the check stands still and asks.
 - **R29.** A platform administrator sets the monthly tokens of an organization in the console. It
   holds from the next call on, and in the months after. The check shows used and left.
+- **R59.** While a check works, its page gives the findings being asked at the model and those waiting for their turn
+  there as two numbers, and names at most 8 of those at the model, only findings the reader may open.
+- **R60.** The speed, and the time left, count working time: a gap of more than 2 minutes without an answer is left
+  out. No speed is shown from fewer than 10 answers, while the check stands still, or outside its hours. When the
+  last answer came is shown also while it stands still.
+- **R61.** A check that waits for its hours says so and when it goes on by itself.
+- **R62.** A finding inside a check says whether it waits, is being worked on or is on hold and why. The link to the
+  check is given only to who may open the check.
+  Whoever may read the finding sees this state; the link to the work only who may open it. It says whether
+  somebody has to act. While a check is to ask about a finding, the finding's page does not offer to ask AI
+  again: it leads to the check, or says that the AI has it.
 
 ## Acceptance scenarios
 
@@ -387,7 +398,7 @@ connection's switch for it is on.
 | Web (dast) | Request and response | Both |
 | Attack surface (easm) | Request and response, or output of the tool | Either |
 | Network and hosts (va) | Output of the tool; for a match made from a version: product, version and range | Either |
-| Code (sast, SARIF) | The reported lines and the stored lines around them, 4,500 characters at most | At least 5 of them |
+| Code (sast, SARIF) | The reported lines and the stored lines around them, 4,500 characters at most; the [data flow](ai-triage-facts.md) | At least 5 of them |
 | Dependencies, containers (sca, container) | Package, installed version, fixed versions, affected range, and through what it came | The installed version, and a fixed version or the range. Not every tool reports the installed version |
 | Infrastructure code (iac) | Expected and actual value, the lines of code, output of the tool | Code or output |
 | Cloud (cspm) | Expected and actual value, output of the tool | Output |
@@ -455,6 +466,9 @@ Under `/api/v1/findings/ai-checks`:
 - `GET /{id}/answers/{finding_id}`: the answer with its quotes; it counts as opened.
 - `GET /{id}/export`: CSV of the answers with their reasons, without quotes; also needs `findings:export`.
 - `GET /api/v1/findings/{id}/ai-check`: whether the AI is at a finding now.
+  `GET /api/v1/findings/{id}/ai-triage` carries the same answer as `in_work`,
+  also beside `"data": null`, under the same rules; it is left out when no work
+  has the finding. The console reads it there and sends no request of its own.
 
 For a platform administrator: `GET`, `PUT` and `DELETE /api/v1/admin/tenants/{id}/ai-budget`, with a fresh sign-in.
 

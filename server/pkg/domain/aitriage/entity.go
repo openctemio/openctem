@@ -370,6 +370,7 @@ const (
 	inputKey    = "input_hash"
 	answerKey   = "answer"
 	heldKey     = "severity_needs_person"
+	settingsKey = "settings"
 )
 
 func (r *TriageResult) note(key, value string) {
@@ -407,6 +408,44 @@ func (r *TriageResult) SetAnswer(answer string) { r.note(answerKey, answer) }
 func (r *TriageResult) Answer() string {
 	s, _ := r.metadata[answerKey].(string)
 	return s
+}
+
+// Settings is what an answer was made with, for people to read later. SECURITY:
+// never a key, the address of a connection, a person's name, a masked term or
+// anything of the finding.
+type Settings struct {
+	// Product is the version of the product, and so of its questions.
+	Product  string `json:"product"`
+	Provider string `json:"provider"`
+	Model    string `json:"model"`
+	// Ceiling is the highest class of data that could be sent.
+	Ceiling string `json:"ceiling"`
+	// Masked are the kinds of value that were replaced before sending.
+	Masked []string `json:"masked"`
+}
+
+// SetSettings notes what the question is asked with.
+func (r *TriageResult) SetSettings(s Settings) {
+	b, _ := json.Marshal(s) // strings only
+	r.note(settingsKey, string(b))
+}
+
+// SettingsNote is that note as a store merges it into the metadata of a run.
+func SettingsNote(s Settings) (string, error) {
+	var r TriageResult
+	r.SetSettings(s)
+	b, err := json.Marshal(r.metadata)
+	return string(b), err
+}
+
+// Settings is what SetSettings noted; nil for a result from before it was kept.
+func (r *TriageResult) Settings() *Settings {
+	b, _ := r.metadata[settingsKey].(string)
+	var s Settings
+	if b == "" || json.Unmarshal([]byte(b), &s) != nil {
+		return nil
+	}
+	return &s
 }
 
 // KeepAsSuggestion notes why nothing was filed from the result.

@@ -346,7 +346,8 @@ API keys are refused on both prefixes; the tenant is the session's. Design: `mcp
 | `POST /api/v1/oauth/requests/{id}/allow-publisher` | owner or administrator (`RequireAdmin`) **and** `settings:write` + a recent sign-in; adds the publisher host of that consent request to the caller's organization policy; audited |
 | `GET /api/v1/organization/security-overview` | owner or admin with `settings:read`; the organization comes from the credential; counts and statuses only, no personal data ([security-overview.md](security-overview.md)) |
 | `GET /api/v1/audit-logs/export` | `audit:read` and the list's full-data rule; filters as the list; at most 50,000 rows, one export at a time per person, heavy-read cap; audited `audit_log.exported` |
-| `GET /api/v1/mcp-access/status` | any member; whether AI applications can connect to the organization, on or off, nothing else of the policy |
+| `GET /api/v1/mcp-access/my-reach` | any member; how many assets a connection of theirs would read and whether their own role may allow all organization data; no other person and no organization total |
+| `GET /api/v1/mcp-access/status` | any member; which ways to connect work (at all, API keys, a typed code, DPoP required), on or off, nothing else of the policy |
 | `GET /api/v1/mcp-access/skills` | any member; the skills for AI applications built into the server, the same for every organization |
 | `GET`/`PUT /api/v1/mcp-access/settings` | `settings:read` / owner or administrator **and** `settings:write` + a recent sign-in; audited |
 | `GET /api/v1/mcp-access/requests` | `settings:read` (the organization's waiting requests; requester name, no e-mail or IP) |
@@ -354,7 +355,12 @@ API keys are refused on both prefixes; the tenant is the session's. Design: `mcp
 | `POST /api/v1/mcp-access/requests/{id}/deny` | owner or administrator **and** `settings:write` (tightens nothing, no step-up); 404 across organizations; audited |
 | `GET`/`POST`/`DELETE /api/v1/mcp-access/clients` | `settings:read` / owner or administrator **and** `settings:write` + a recent sign-in |
 | `GET`/`DELETE /api/v1/mcp-access/connections` | owner or administrator (`RequireAdmin`) |
-| `GET`/`DELETE /api/v1/mcp-access/my-connections` | any member, own connections only |
+| `GET`/`DELETE /api/v1/mcp-access/my-connections`, `POST`/`DELETE …/{id}/ask-first` | any member, own connections only |
+| `GET /api/v1/mcp-access/my-agents` | any member in a browser session, the applications they connected themselves |
+| `PUT /api/v1/mcp-access/my-agents/{client_ref}/kinds` | the same, with a recent sign-in when the organization asks for one; somebody else's agent is 404; audited |
+| `POST /api/v1/agent-work` | `findings:read`, `ai_triage:trigger` and `ai_work:take`, in a browser session, to an own agent; a finding out of the caller's data scope is `NOT_FOUND`; needs the AI triage module; audited |
+| `POST /api/v1/mcp-access/work-items/{id}/cancel` | `findings:read`, and the giver or an administrator (404 otherwise); audited |
+| `GET /api/v1/findings/{id}/agent-work` | `findings:read` on a finding the caller may open; a pentest campaign's client gets none; the note only for its giver |
 
 #### Components (`/api/v1/components`)
 
@@ -3132,6 +3138,7 @@ from a custom role to deny that one action.
 | `scans:workflows:execute` | `POST /scan-workflows/{id}/runs` | `scans:workflows:write` |
 | `ai_triage:read` | `GET /findings/ai-triage/config`, `GET /ai/runs/{id}`, `GET /ai/agents*`, reading AI checks (`GET /findings/ai-checks*`). **Not** for an AI's answer on a finding: whoever may open the finding reads it, as a colleague's comment (`GET /findings/{id}/ai-triage*`, `GET /findings/{id}/ai/runs` without what was sent and what it cost, `GET /findings/ai-triage/requests` with `findings:read`; `PUT /findings/{id}/ai-triage/look` with `findings:write`, a signed-in person). A pentest campaign's client gets none of it, as of the team's comments | `findings:read` |
 | `ai_triage:trigger` | `POST /findings/{id}/ai-triage`, `POST /findings/ai-triage/bulk` (deprecated, sunset 2027-01-15; also `findings:bulk_update`). Both work only once an organization administrator turned AI triage on (`PUT /tenants/{tenant}/settings/ai`, team admin, `settings:write`, step-up) | `findings:write` |
+| `ai_work:take` | `POST /agent-work` (with `findings:read` and `ai_triage:trigger`): give findings to an AI agent the person connected. Every role with `ai_triage:trigger` got it | new |
 | `findings:exposures:read` | `GET /exposures`, `/{id}`, `/stats`, `/{id}/history` | `findings:read` |
 | `findings:exposures:write` | `POST /exposures`, `/ingest` | `findings:write` |
 | `findings:exposures:triage` | `POST /exposures/{id}/resolve`, `/reactivate`, `/start-progress` (with `findings:write`), `PATCH /exposures/{id}/severity` (with `findings:severity`), `/accept`, `/false-positive` (with `findings:approve`) | as listed |

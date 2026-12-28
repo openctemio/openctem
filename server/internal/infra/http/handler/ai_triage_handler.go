@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -9,6 +10,9 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aitriage"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
+	aitriagedom "github.com/openctemio/openctem/server/pkg/domain/aitriage"
+	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
+	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -21,7 +25,20 @@ import (
 type AITriageHandler struct {
 	triageService *aitriage.AITriageService // May be nil if AI triage is not configured
 	logger        *logger.Logger
+	modules       moduleReader    // nil: every module is on
+	works         *AICheckHandler // says which large work has a finding
 }
+
+// SetWorks wires the large AI works.
+func (h *AITriageHandler) SetWorks(w *AICheckHandler) { h.works = w }
+
+// moduleReader is the route module gate (*middleware.ModuleGate).
+type moduleReader interface {
+	IsReadable(ctx context.Context, tenantID, moduleID string) bool
+}
+
+// SetModuleGate sets the gate that says whether a reader may open automations.
+func (h *AITriageHandler) SetModuleGate(g moduleReader) { h.modules = g }
 
 // NewAITriageHandler creates a new AI triage handler.
 // triageService can be nil - handler will return 503 for operations that require the service.
@@ -141,6 +158,18 @@ type TriageResultResponse struct {
 	Look *aitriage.LookView `json:"look,omitempty"`
 	// GivenBy is the person whose AI this is; left out when nobody asked.
 	GivenBy *aitriage.GiverView `json:"given_by,omitempty"`
+	// Automatic: nobody asked, the analysis was started by itself.
+	Automatic bool `json:"automatic,omitempty"`
+	// Rule is the automation that asked. Left out when none did, when it is gone,
+	// and for a reader who may not open automations.
+	Rule *aitriage.RuleView `json:"rule,omitempty"`
+	// Settings is what the question was asked with: left out without ai_triage:read
+	// and for an answer from before it was kept.
+	Settings *aitriagedom.Settings `json:"settings,omitempty"`
+	// InWork is where a large AI work stands with the finding, as
+	// GET /findings/{id}/ai-check answers it (latest result only; left out when no
+	// work has the finding). Given also beside "data": null.
+	InWork *AICheckAtIt `json:"in_work,omitempty"`
 }
 
 // =============================================================================
@@ -208,7 +237,7 @@ func (h *AITriageHandler) RequestTriage(w http.ResponseWriter, r *http.Request) 
 	w.Header().Set("Content-Type", "application/json")
 	resp := RequestTriageResponse{JobID: result.JobID, Status: result.Status, Joined: result.Joined, Waiting: result.Waiting}
 	if result.Result != nil { // nothing was queued
-		last := h.toTriageResponse(result.Result)
+		last := h.toTriageResponse(r.Context(), result.Result)
 		resp.Result = &last
 		w.WriteHeader(http.StatusOK)
 	} else {
@@ -237,18 +266,24 @@ func (h *AITriageHandler) GetTriageResult(w http.ResponseWriter, r *http.Request
 		// "Not found" means no triage has been run yet — return 200 with null data
 		// instead of 404, since the finding exists but just hasn't been triaged.
 		if errors.Is(err, shared.ErrNotFound) {
+			none := map[string]interface{}{"data": nil}
+			if in := h.works.InWork(r, findingID); in != nil {
+				none["in_work"] = in
+			}
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusOK)
-			_ = json.NewEncoder(w).Encode(map[string]interface{}{"data": nil})
+			_ = json.NewEncoder(w).Encode(none)
 			return
 		}
 		h.handleServiceError(w, err)
 		return
 	}
 
+	resp := h.toTriageResponse(r.Context(), result)
+	resp.InWork = h.works.InWork(r, findingID)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	_ = json.NewEncoder(w).Encode(h.toTriageResponse(result))
+	_ = json.NewEncoder(w).Encode(resp)
 }
 
 // GetTriageResultByID handles GET /api/v1/findings/{id}/ai-triage/{triage_id}
@@ -275,7 +310,7 @@ func (h *AITriageHandler) GetTriageResultByID(w http.ResponseWriter, r *http.Req
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	_ = json.NewEncoder(w).Encode(h.toTriageResponse(result))
+	_ = json.NewEncoder(w).Encode(h.toTriageResponse(r.Context(), result))
 }
 
 // ListTriageHistory handles GET /api/v1/findings/{id}/ai-triage/history
@@ -306,8 +341,8 @@ func (h *AITriageHandler) ListTriageHistory(w http.ResponseWriter, r *http.Reque
 	}
 
 	data := make([]TriageResultResponse, len(results))
-	for i, r := range results {
-		data[i] = h.toTriageResponse(r)
+	for i, res := range results {
+		data[i] = h.toTriageResponse(r.Context(), res)
 	}
 
 	response := struct {
@@ -443,7 +478,7 @@ func (h *AITriageHandler) RequestBulkTriage(w http.ResponseWriter, r *http.Reque
 // Helpers
 // =============================================================================
 
-func (h *AITriageHandler) toTriageResponse(r *aitriage.TriageResultResponse) TriageResultResponse {
+func (h *AITriageHandler) toTriageResponse(ctx context.Context, r *aitriage.TriageResultResponse) TriageResultResponse {
 	resp := TriageResultResponse{
 		ID:                      r.ID,
 		Status:                  r.Status,
@@ -469,12 +504,22 @@ func (h *AITriageHandler) toTriageResponse(r *aitriage.TriageResultResponse) Tri
 		NeedsLook:               r.NeedsLook,
 		Look:                    r.Look,
 		GivenBy:                 r.GivenBy,
+		Automatic:               r.Automatic,
+	}
+	// Like what was sent and what it cost.
+	if middleware.HasPermission(ctx, string(permission.AITriageRead)) {
+		resp.Settings = r.Settings
+	}
+	// Like the automation itself.
+	if middleware.HasPermission(ctx, string(permission.AutomationsRead)) &&
+		(h.modules == nil || h.modules.IsReadable(ctx, middleware.GetTenantID(ctx), moduledom.ModuleWorkflows)) {
+		resp.Rule = r.Rule
 	}
 	if r.CompletedAt != nil {
 		resp.CompletedAt = r.CompletedAt.Format("2006-01-02T15:04:05Z")
 	}
 	if r.LastAnswer != nil {
-		last := h.toTriageResponse(r.LastAnswer)
+		last := h.toTriageResponse(ctx, r.LastAnswer)
 		resp.LastAnswer = &last
 	}
 	return resp
@@ -498,6 +543,8 @@ const (
 	// aiErrUseCaseOff: the organization turned the triage AI use case off
 	// (Settings > AI > Use cases).
 	aiErrUseCaseOff apierror.Code = "AI_USE_CASE_OFF"
+	// aiErrAIAgentOnIt: an AI agent somebody connected checks the finding now.
+	aiErrAIAgentOnIt apierror.Code = "AI_AGENT_ON_IT"
 )
 
 func (h *AITriageHandler) handleServiceError(w http.ResponseWriter, err error) {
@@ -520,6 +567,10 @@ func (h *AITriageHandler) handleServiceError(w http.ResponseWriter, err error) {
 	case errors.Is(err, aitriage.ErrUseCaseOff):
 		apierror.New(http.StatusForbidden, aiErrUseCaseOff,
 			"AI triage is turned off for this organization's use cases. An owner or administrator turns it on in Settings > AI > Use cases.").WriteJSON(w)
+
+	case errors.Is(err, aitriage.ErrAIAgentOnIt):
+		apierror.New(http.StatusConflict, aiErrAIAgentOnIt,
+			"An AI agent is checking this finding now. The finding shows which one and who gave it.").WriteJSON(w)
 
 	case errors.Is(err, aitriage.ErrPolicyRestricted):
 		apierror.New(http.StatusForbidden, aiErrPolicyRestricted,

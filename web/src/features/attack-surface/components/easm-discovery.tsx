@@ -30,6 +30,8 @@ import {
   type MetricStripItem,
   type PillTone,
 } from '@/features/shared'
+import { PageLead } from '@/features/shared/components/page-lead'
+import { formatTimeAgo } from '@/lib/format-metric'
 import { useTranslation } from '@/context/i18n-provider'
 import { downloadCsv } from '@/hooks/use-csv-export'
 import { getErrorMessage } from '@/lib/api/error-handler'
@@ -247,7 +249,7 @@ function StageCard({ index, row, canRun, blockedReason, busy, onRun }: StageCard
  * networks discovery looks up).
  */
 export function EASMDiscovery({ after }: { after?: ReactNode } = {}) {
-  const { t } = useTranslation()
+  const { t, locale } = useTranslation()
   const text = useStageText()
   const { can } = usePermissions()
   const { overview, error, isLoading, isValidating, mutate, enabled } = useEASMDiscovery()
@@ -365,15 +367,21 @@ export function EASMDiscovery({ after }: { after?: ReactNode } = {}) {
       />
     )
   }
-  if (error && !overview) {
-    return (
-      <ErrorState
-        title={t('attackSurface.discovery.error', 'the discovery stages')}
-        error={error}
-        onRetry={() => mutate()}
-      />
-    )
-  }
+  // A failed read keeps the title, the tabs and the lead: only the stages give way.
+  const failed = !!error && !overview
+
+  const lastRun = (overview?.stages ?? [])
+    .map((s) => s.last_run_at)
+    .filter((at): at is string => !!at)
+    .sort()
+    .at(-1)
+  const sentence = failed ? undefined : blockedReason || !canRun ? (
+    <span role="status" data-testid="discovery-blocked">
+      {blockedReason ?? noRunPermission}
+    </span>
+  ) : lastRun ? (
+    t('attackSurface.lead.lastRun', 'Last run {time}', { time: formatTimeAgo(lastRun, locale) })
+  ) : undefined
 
   const running = anyRunning(overview)
   const runningCount = overview?.stages.filter((s) => s.status === 'running').length ?? 0
@@ -409,25 +417,10 @@ export function EASMDiscovery({ after }: { after?: ReactNode } = {}) {
 
   return (
     <PageStack>
-      {/* The page header holds it all (no row of its own above the stages):
-          what holds the stages back is the description line under the title
-          (whole, wrapped), the actions sit beside the title. The freshness
+      {/* The lead says when discovery last ran, or what holds the stages back
+          (whole, wrapped); the actions sit beside the title. The freshness
           line is the caption under the stages. */}
-      <PageHeader
-        title={t('attackSurface.title', 'Attack surface')}
-        description={
-          blockedReason || !canRun ? (
-            <span role="status" data-testid="discovery-blocked">
-              {blockedReason ?? noRunPermission}
-            </span>
-          ) : (
-            t(
-              'attackSurface.discovery.pageDescription',
-              'How discovery runs for your organization, stage by stage: what ran last, what runs now, and what holds a stage back.'
-            )
-          )
-        }
-      >
+      <PageHeader title={t('attackSurface.title', 'Attack surface')}>
         {/* An icon on a phone, so Export, Abort all and Run all share one
           line (Run all never wraps alone); named and titled as before. */}
         <Button
@@ -456,51 +449,69 @@ export function EASMDiscovery({ after }: { after?: ReactNode } = {}) {
         )}
       </PageHeader>
       <AttackSurfaceSectionTabs />
-      {/* metric-error-ok: a failed read without data returned the error state above, before this strip */}
-      <MetricStrip loading={isLoading && !overview} items={metrics} />
-      {/* Four across only where a card keeps room for its facts (a 1280 screen
+      <PageLead
+        title={sentence == null ? t('attackSurface.tab.discovery', 'Discovery') : undefined}
+        state={sentence}
+        help={t(
+          'attackSurface.discovery.pageDescription',
+          'How discovery runs for your organization, stage by stage: what ran last, what runs now, and what holds a stage back.'
+        )}
+      />
+      {failed ? (
+        <ErrorState
+          title={t('attackSurface.discovery.error', 'the discovery stages')}
+          error={error}
+          onRetry={() => mutate()}
+        />
+      ) : (
+        <>
+          {/* metric-error-ok: a failed read without data shows the error state instead of this strip */}
+          <MetricStrip loading={isLoading && !overview} items={metrics} />
+          {/* Four across only where a card keeps room for its facts (a 1280 screen
           with the sidebar open broke "Never" letter by letter in Vietnamese). */}
-      <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-4">
-        {(overview?.stages ?? []).map((row, i) => (
-          <StageCard
-            key={row.stage}
-            index={i}
-            row={row}
-            canRun={canRun}
-            blockedReason={blockedReason}
-            busy={busy}
-            onRun={runStage}
-          />
-        ))}
-      </div>
-      {/* The caption under the stages: how fresh they are, with Refresh, and
+          <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-4">
+            {(overview?.stages ?? []).map((row, i) => (
+              <StageCard
+                key={row.stage}
+                index={i}
+                row={row}
+                canRun={canRun}
+                blockedReason={blockedReason}
+                busy={busy}
+                onRun={runStage}
+              />
+            ))}
+          </div>
+          {/* The caption under the stages: how fresh they are, with Refresh, and
           what Run does. */}
-      <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-        <span className="flex items-center gap-1" data-testid="discovery-freshness">
-          {overview ? (
-            <>
-              <span>{t('attackSurface.discovery.updated', 'Updated')}</span>
-              <RelativeTime date={overview.generated_at} />
-            </>
-          ) : null}
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={() => mutate()}
-            disabled={isValidating}
-            aria-label={t('attackSurface.discovery.refresh', 'Refresh')}
-          >
-            <RefreshCw className="h-4 w-4" aria-hidden />
-          </Button>
-        </span>
-        <p>
-          {t(
-            'attackSurface.discovery.footnote',
-            'Run makes a stage due now; the next coverage pass, within {seconds} seconds, starts it through your scope rules and the daily budget.',
-            { seconds: overview?.pass_every_seconds ?? 60 }
-          )}
-        </p>
-      </div>
+          <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+            <span className="flex items-center gap-1" data-testid="discovery-freshness">
+              {overview ? (
+                <>
+                  <span>{t('attackSurface.discovery.updated', 'Updated')}</span>
+                  <RelativeTime date={overview.generated_at} />
+                </>
+              ) : null}
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                onClick={() => mutate()}
+                disabled={isValidating}
+                aria-label={t('attackSurface.discovery.refresh', 'Refresh')}
+              >
+                <RefreshCw className="h-4 w-4" aria-hidden />
+              </Button>
+            </span>
+            <p>
+              {t(
+                'attackSurface.discovery.footnote',
+                'Run makes a stage due now; the next coverage pass, within {seconds} seconds, starts it through your scope rules and the daily budget.',
+                { seconds: overview?.pass_every_seconds ?? 60 }
+              )}
+            </p>
+          </div>
+        </>
+      )}
       {after}
       <ConfirmDialog
         open={confirmAbort}

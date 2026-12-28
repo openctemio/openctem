@@ -299,6 +299,39 @@ func exclusionSearchArgs(search string) []any {
 	return []any{host, ip, strings.ToLower(strings.TrimSpace(search))}
 }
 
+// exclusionOrder is the ORDER BY of each scope.ExclusionSort; the id makes
+// paging stable.
+var exclusionOrder = map[scope.ExclusionSort]string{
+	"":                             "created_at DESC, id",
+	scope.ExclusionSortNewest:      "created_at DESC, id",
+	scope.ExclusionSortOldest:      "created_at, id",
+	scope.ExclusionSortEndsFirst:   "expires_at NULLS LAST, id",
+	scope.ExclusionSortEndsLast:    "expires_at DESC NULLS LAST, id",
+	scope.ExclusionSortPattern:     "lower(pattern), id",
+	scope.ExclusionSortPatternDesc: "lower(pattern) DESC, id",
+}
+
+// exclusionListConditions adds the filters by reason, end and id.
+func exclusionListConditions(filter scope.ExclusionFilter, conditions []string, args []any) ([]string, []any) {
+	if len(filter.Kinds) > 0 {
+		kinds := make([]string, len(filter.Kinds))
+		for i, k := range filter.Kinds {
+			kinds[i] = string(k)
+		}
+		args = append(args, pq.StringArray(kinds))
+		conditions = append(conditions, fmt.Sprintf("kind = ANY($%d)", len(args)))
+	}
+	if filter.EndsBy != nil {
+		args = append(args, *filter.EndsBy)
+		conditions = append(conditions, fmt.Sprintf("expires_at > now() AND expires_at <= $%d", len(args)))
+	}
+	if filter.IDs != nil {
+		args = append(args, pq.StringArray(filter.IDs))
+		conditions = append(conditions, fmt.Sprintf("id = ANY($%d::uuid[])", len(args)))
+	}
+	return conditions, args
+}
+
 // List retrieves scope exclusions with filtering and pagination.
 func (r *ScopeExclusionRepository) List(ctx context.Context, filter scope.ExclusionFilter, page pagination.Pagination) (pagination.Result[*scope.Exclusion], error) {
 	var conditions []string
@@ -344,8 +377,9 @@ func (r *ScopeExclusionRepository) List(ctx context.Context, filter scope.Exclus
 			exclusionCoversSQL(fmt.Sprintf("$%d", argNum+1), fmt.Sprintf("$%d", argNum+2), fmt.Sprintf("$%d", argNum+3))))
 		args = append(args, wrapLikePattern(*filter.Search))
 		args = append(args, exclusionSearchArgs(*filter.Search)...)
-		argNum += 4
 	}
+	conditions, args = exclusionListConditions(filter, conditions, args)
+	argNum = len(args) + 1
 
 	whereClause := ""
 	if len(conditions) > 0 {
@@ -353,14 +387,14 @@ func (r *ScopeExclusionRepository) List(ctx context.Context, filter scope.Exclus
 	}
 
 	// Count total
-	countQuery := "SELECT COUNT(*) FROM scope_exclusions" + whereClause
+	countQuery := "SELECT COUNT(*) FROM scope_exclusions" + whereClause //nolint:gosec // G202: fixed conditions with numbered placeholders
 	var total int64
 	if err := r.db.QueryRowContext(ctx, countQuery, args...).Scan(&total); err != nil {
 		return pagination.Result[*scope.Exclusion]{}, fmt.Errorf("failed to count scope exclusions: %w", err)
 	}
 
 	// Query with pagination
-	query := scopeExclusionSelectQuery + whereClause + " ORDER BY created_at DESC" +
+	query := scopeExclusionSelectQuery + whereClause + " ORDER BY " + exclusionOrder[filter.Sort] +
 		fmt.Sprintf(" LIMIT $%d OFFSET $%d", argNum, argNum+1)
 	args = append(args, page.Limit(), page.Offset())
 
@@ -439,6 +473,7 @@ func (r *ScopeExclusionRepository) Count(ctx context.Context, filter scope.Exclu
 		args = append(args, pq.StringArray(statuses))
 		conditions = append(conditions, fmt.Sprintf("status = ANY($%d)", len(args)))
 	}
+	conditions, args = exclusionListConditions(filter, conditions, args)
 
 	whereClause := ""
 	if len(conditions) > 0 {

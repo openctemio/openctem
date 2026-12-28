@@ -206,3 +206,32 @@ func TestRunLog_ManyQuestionsEqualSingleOnes_DB(t *testing.T) {
 	}
 	t.Log(answers, throughProxy, noWithTasks)
 }
+
+// Hosts of one task with one address and one time: every read shows them in the
+// same order, by name.
+func TestRunLog_LookupOrdersEqualHosts_DB(t *testing.T) {
+	f := newRunTasksFixture(t)
+	repo := NewRunLogRepository(&DB{DB: f.db})
+	edge, run := f.sensor(t, f.tenant, "edge"), seedCounterRun(f.ctx, t, f.runs, f.tenant, f.scan)
+	cmd, at := f.command(t, f.tenant, run.ID, &edge, "completed", map[string]any{"scanner": "nuclei"}), time.Now().UTC().Truncate(time.Second)
+	addr := netip.MustParseAddr("192.0.2.5")
+	e := runlog.Entry{TenantID: f.tenant, CommandID: cmd, SensorID: &edge, CompletedAt: at, Log: runlog.Log{Tool: "nuclei", Via: runlog.ViaDirect, HostsTotal: 3}}
+	for _, h := range []string{"c.example.com", "a.example.com", "b.example.com"} {
+		e.Log.Hosts = append(e.Log.Hosts, runlog.Host{Host: h, Addrs: []netip.Addr{addr}, Requests: 1, FirstAt: at, LastAt: at})
+	}
+	if ok, err := repo.Save(f.ctx, e); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	for _, limit := range []int{1, 3} {
+		q := runlog.Query{Addr: addr, From: at.Add(-time.Hour), To: at.Add(time.Hour), IncludeFindingTasks: true, Limit: limit}
+		found, err := repo.Lookup(f.ctx, f.tenant, nil, []runlog.Query{q})
+		if err != nil || len(found[0].Matches) != limit || found[0].Total != 3 {
+			t.Fatalf("limit %d: %+v, %v", limit, found, err)
+		}
+		for i, want := range []string{"a.example.com", "b.example.com", "c.example.com"}[:limit] {
+			if got := found[0].Matches[i].Host; got != want {
+				t.Errorf("limit %d, match %d: %s, want %s", limit, i, got, want)
+			}
+		}
+	}
+}

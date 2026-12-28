@@ -55,7 +55,10 @@ describe('the menu row "AI work"', () => {
     const row = sidebarData.navGroups
       .flatMap((g) => g.items)
       .find((i) => 'url' in i && i.url === '/ai-work')
-    expect(row).toMatchObject({ permission: Permission.AITriageRead, module: 'ai_triage' })
+    expect(row).toMatchObject({
+      permission: [Permission.AITriageRead, Permission.AITriageTrigger],
+      module: 'ai_triage',
+    })
   })
 
   it('asks nothing: the menu is on every page', async () => {

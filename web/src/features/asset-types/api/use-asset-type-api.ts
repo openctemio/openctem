@@ -9,9 +9,10 @@ import type {
 } from './asset-type-api.types'
 
 /**
- * Hook to fetch asset types from the API
+ * Hook to fetch asset types from the API. `enabled: false` reads nothing (a
+ * dialog that is not open).
  */
-export function useAssetTypes(filter?: AssetTypeFilter) {
+export function useAssetTypes(filter?: AssetTypeFilter, enabled = true) {
   // Build query string
   const params = new URLSearchParams()
   if (filter?.search) params.append('search', filter.search)
@@ -28,7 +29,7 @@ export function useAssetTypes(filter?: AssetTypeFilter) {
   const endpoint = `/api/v1/asset-types${queryString ? `?${queryString}` : ''}`
 
   const { data, error, isLoading, mutate } = useSWR<ApiAssetTypeListResponse>(
-    endpoint,
+    enabled ? endpoint : null,
     fetcher<ApiAssetTypeListResponse>,
     {
       revalidateOnFocus: false,
@@ -48,8 +49,8 @@ export function useAssetTypes(filter?: AssetTypeFilter) {
 /**
  * Hook to fetch active asset types (commonly used for dropdowns)
  */
-export function useActiveAssetTypes() {
-  return useAssetTypes({ active_only: true, include_category: true })
+export function useActiveAssetTypes(enabled = true) {
+  return useAssetTypes({ active_only: true, include_category: true }, enabled)
 }
 
 /**

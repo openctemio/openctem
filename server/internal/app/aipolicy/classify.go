@@ -60,6 +60,7 @@ const (
 	FieldFindingFile         Field = "finding.file"
 	FieldFindingSnippet      Field = "finding.snippet"
 	FieldFindingContext      Field = "finding.context_snippet"
+	FieldFindingFlow         Field = "finding.data_flow"
 	FieldFindingMessage      Field = "finding.message"
 	FieldFindingAdvice       Field = "finding.fix_advice"
 	FieldFindingPackage      Field = "finding.package"
@@ -114,6 +115,7 @@ var fieldClasses = map[Field]Class{
 	FieldFindingAdvice:         ClassInternal,
 	FieldFindingSnippet:        ClassRestricted,
 	FieldFindingContext:        ClassRestricted,
+	FieldFindingFlow:           ClassRestricted, // it is code
 	FieldFindingMessage:        ClassRestricted, // it quotes code
 	FieldFindingRequest:        ClassRestricted,
 	FieldFindingResponse:       ClassRestricted,

@@ -11,6 +11,7 @@ import { useHeldClose, useModalUnsavedGuard } from '@/components/ui/unsaved-guar
 import { closeAutoFocus } from '@/components/ui/focus-return'
 import { FloatingFocusScope, type TouchTypingSurface } from '@/components/ui/touch-focus'
 import {
+  MODAL_MOTION,
   MODAL_SIZE,
   ModalBody,
   ModalForm,
@@ -50,7 +51,8 @@ function DialogOverlay({
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
       className={cn(
-        'data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 motion-reduce:animate-none fixed inset-0 z-50 bg-black/50',
+        MODAL_MOTION,
+        'data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-0 z-50 bg-black/50',
         className
       )}
       {...props}

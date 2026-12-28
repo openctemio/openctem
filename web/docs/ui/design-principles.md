@@ -89,6 +89,9 @@ _Ask: what happens to a person who clicks the wrong thing here?_
 One pattern, one shared component, one word for one thing. A fault found on one page
 is fixed in the shared part and looked for on every other page.
 
+Things also have one place. Pages in the menu are for work. Whatever decides how
+something behaves, or who may do it, is in Settings.
+
 _Ask: does this exist already? If it is nearly right, improve it for everybody._
 
 ### 10. Calm, not decorated

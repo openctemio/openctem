@@ -30,13 +30,19 @@ describe('ListCount', () => {
     expect(count).toHaveClass('text-muted-foreground')
   })
 
-  it('keeps its place, empty, while the count is not known', () => {
+  it('keeps its place with a grey bar and no number while the count is not known', () => {
     render(<ListCount total={0} loading label="0 findings" />)
     const count = screen.getByRole('status')
-    expect(count).toBeEmptyDOMElement()
+    expect(count).toHaveTextContent(/^$/)
+    expect(count.querySelector('[aria-hidden="true"]')).toHaveClass('bg-muted')
     // No empty pill and no tooltip before there is a number.
     expect(count).not.toHaveClass('bg-surface-raised')
     expect(count).not.toHaveAttribute('title')
+  })
+
+  it("shows no number and says nothing twice when the message stands in the rows' place", () => {
+    const { container } = render(<ListCount total={0} loading failed="said-below" />)
+    expect(container).toBeEmptyDOMElement()
   })
 
   it('a total that could not be counted says so, never a number, with Retry', () => {

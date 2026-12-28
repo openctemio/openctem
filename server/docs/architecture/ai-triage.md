@@ -137,7 +137,7 @@ sequenceDiagram
   S->>S: findingRepo.GetByID(tenant, id), checkEgress (aipolicy),<br/>refuseUnrequested (bug bounty needs a person)
   S->>DB: nothing changed since the last result: 200 with it, end
   S->>DB: join the finding's live run, or add a waiting row (429 past the limits)
-  S-->>H: 202 run id, place in line, WebSocket triage_pending, activity, audit
+  S-->>H: 202 run id, place in line, WebSocket ai.changed, activity, audit
   W->>W: llm.Reserve: a place at the model, else nothing is claimed
   W->>DB: Claim: the run whose turn it is, FOR UPDATE SKIP LOCKED
   W->>W: rights of everybody who asked; nobody left: requester_gone
@@ -222,6 +222,7 @@ permission" when the reason is that AI is not available:
 | `AI_USE_CASE_OFF` | 403 | the triage use case is off (Settings > AI > Use cases) | organization administrator |
 | `AI_POLICY_RESTRICTED` | 403 | the AI data policy keeps this finding on the platform, or a bug-bounty finding was requested without a person | campaign lead or organization administrator |
 | `AI_QUEUE_FULL_PERSON`, `AI_QUEUE_FULL_ORG` | 429 | as many requests wait as one person, or the organization, may have (`waiting`, `limit` in the details) | wait, or cancel some |
+| `AI_AGENT_ON_IT` | 409 | an AI agent somebody connected checks this finding now ([spec](../specs/agent-work.md)); in a selection the finding fails with `ai_agent_on_it` | wait, or its giver stops it |
 | `AI_RUN_STARTED` | 409 | a cancel came after the run started | wait for the result |
 
 A failed triage stores a fixed failure code in `error_message`; the API
@@ -238,8 +239,9 @@ Codes: `internal_error`, `ai_policy_restricted`, `ai_disabled`, `provider_not_co
 `stuck_timeout`, `waited_too_long`, `requester_gone`, `canceled`,
 `joined_other_run`, `finding_not_available`, `answer_cut`,
 `model_not_available`, `platform_model_not_available`, `access_denied`,
-`wrong_address`, `not_an_ai_answer`, `certificate`, `request_not_supported`.
-The last five say that the connection itself is not right: nothing is tried again
+`wrong_address`, `not_an_ai_answer`, `certificate`, `request_not_supported`, and
+for a selection only `ai_agent_on_it`.
+`access_denied` to `request_not_supported` say that the connection itself is not right: nothing is tried again
 until somebody changes it.
 
 An answer that stopped at the token limit or is longer than 256 KB (`answer_cut`), or that the provider
@@ -371,6 +373,14 @@ claims a run, so nothing is claimed that cannot be sent.
 - **Upgrade**: rows that waited before the queue are taken up once. A task the
   older version left in the job queue only wakes the worker; the row decides.
 
+### What a finding's page is told
+
+The channel `triage:{finding}` carries one message, `{"type":"ai.changed","id":"<finding>"}`,
+when a run is queued, begins, ends, is taken back, goes back to the queue or is
+taken from a dead worker. It has no state, model or error: the page reads
+`GET /findings/{id}/ai-triage`, which checks the reader's rights at that moment.
+While a run is open the page also reads every 30 seconds.
+
 ## What becomes of a question
 
 Spec: [ai-question-results.md](../specs/ai-question-results.md).
@@ -381,6 +391,13 @@ Spec: [ai-question-results.md](../specs/ai-question-results.md).
   cost needs `ai_triage:read`.
 - **Whose AI**: the person who asked first is responsible for the run. The answer
   (`given_by`), the list and the audit entry name them. An AI is never an assignee.
+- **What it was made with**: just before each call the run keeps that person and their name
+  (`giver_id`, `giver_name`) and the settings of the question (`metadata.settings`). Cannot
+  be stored: nothing is sent. The name outlives the account and is replaced when the person
+  is erased ([ai-answer-settings.md](../specs/ai-answer-settings.md)).
+- **Nobody asked**: `automatic` says so, and `rule` names the automation that asked, read
+  from the run (`automation_cause`). The handler leaves `rule` out for a reader without
+  `automations:read` or while that module is off.
 - **One state**: where a finding stands with the AI is decided in one piece of SQL
   (`aiAnswerState`), for the finding, the list and the notice.
 - **One's own questions**: `GET /findings/ai-triage/requests`, the last 30 days, only
@@ -413,6 +430,10 @@ A run is tried up to three times. A try that only waited is none of them.
 Beside the finding's own fields, and within the data class ceiling, the prompt holds what the finding's page shows
 ([rules](../specs/ai-reachability-facts.md), code `aibundle.Facts`). AI agents and the second question use the same list.
 
+- **Data flow of a code finding** ([requirements](../specs/ai-triage-facts.md), `aiquestion.FlowOf`): the steps the scanner
+  followed and the code around them, so that the model reads the function that is only called beside the reported line.
+  Restricted data, masked as code, 4,500 bytes at most, and only of the commit the finding was last seen in. The question
+  of a check holds the same.
 - **Reachable from the internet**: reachable, not reachable or not known, with the reasons
   (`vulnerability.InternetReachOf`). A scanner that said nothing is stored as `false`, so a stored `false` never means
   "not reachable". Only an asset marked private or isolated, with nothing that says the opposite, gives that answer.
@@ -547,7 +568,7 @@ cannot be "likely false positive" (`ai_check_findings.no_ground`): the evidence
 switch of the connection, the data level, nothing recorded, too few lines of code, never, or a hidden
 value. One of which nothing is recorded is left out (`no_code`, `nothing_recorded`) unless the person wants it asked
 (`ask_without_proof`). For code the reported lines and the stored lines around them are sent through one
-function, so both are masked alike. The last is for a finding in code or configuration about a password, key or
+function, so both are masked alike. The lines of a data flow come beside them and do not count for "too few". The last is for a finding in code or configuration about a password, key or
 token whose lines hold a value that was masked (`internal/app/aiquestion/credential.go`): no model is
 asked, and the answer is Cannot tell for a person
 (`GET .../answer-groups?why=value_hidden` lists them). The estimate

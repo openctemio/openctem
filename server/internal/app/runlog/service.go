@@ -224,6 +224,9 @@ type LookupInput struct {
 	Subject             string
 	From, To            time.Time
 	IncludeFindingTasks bool
+	// CampaignReader is the person whose pentest campaigns limit the tasks
+	// about findings; nil when none do.
+	CampaignReader *shared.ID
 }
 
 // DefaultLookupWindow is the window when the caller gives none.
@@ -278,7 +281,8 @@ type LookupResult struct {
 	// Incomplete: the window holds more than one lookup reads, or a job was
 	// removed while it was read.
 	Incomplete bool
-	// Limited: tasks about findings are left out for this caller.
+	// Limited: tasks about findings the caller may not see are left out of this
+	// window, or may be.
 	Limited bool
 }
 
@@ -337,6 +341,11 @@ func (s *Service) lookup(ctx context.Context, tenantID shared.ID, in []LookupInp
 		q.Limit = keep
 		// One caller asks: what one question may not see, none may.
 		l.findings = l.findings && q.IncludeFindingTasks
+		if i == 0 {
+			l.reader = one.CampaignReader
+		} else if !sameReader(l.reader, one.CampaignReader) {
+			return nil, errReaders
+		}
 		n, ok := asked[q]
 		if !ok {
 			n = len(l.qs)
@@ -378,6 +387,11 @@ func (s *Service) lookup(ctx context.Context, tenantID shared.ID, in []LookupInp
 	return out, nil
 }
 
+// errReaders: the questions of one lookup name different campaign readers.
+var errReaders = errors.New("run log lookup: the questions are not one caller's")
+
+func sameReader(a, b *shared.ID) bool { return a == b || a != nil && b != nil && *a == *b }
+
 func (r LookupResult) answer() string {
 	switch {
 	case len(r.Matches) > 0 && r.Matches[0].Kind == runlog.MatchJob:
@@ -402,6 +416,9 @@ type lookup struct {
 	spans    runlog.Spans // the times asked about
 	keep     int
 	findings bool // the caller may read tasks about findings
+	// reader is the person whose pentest campaigns limit the tasks about
+	// findings; nil when none do.
+	reader *shared.ID
 }
 
 // windowTime bounds the read of the jobs, so that time is left for the
@@ -419,14 +436,17 @@ func (s *Service) read(ctx context.Context, l *lookup) error {
 	defer cancel()
 	// Questions may be weeks apart: the read covers the time between them too, and
 	// what ran only then is dropped.
-	jobs, more, err := s.repo.Window(windowCtx, l.tenant, l.spans[0].From, l.spans[len(l.spans)-1].To)
-	if errors.Is(err, runlog.ErrTooSlow) && ctx.Err() == nil {
+	from, to := l.spans[0].From, l.spans[len(l.spans)-1].To
+	jobs, more, err := s.repo.Window(windowCtx, l.tenant, l.reader, from, to)
+	unread := errors.Is(err, runlog.ErrTooSlow) && ctx.Err() == nil
+	if unread {
 		jobs, more, err = nil, true, nil
 	}
 	if err != nil {
 		return err
 	}
-	found, err := s.repo.Lookup(ctx, l.tenant, l.qs)
+	jobs = l.limited(jobs, unread)
+	found, err := s.repo.Lookup(ctx, l.tenant, l.reader, l.qs)
 	if err != nil {
 		return err
 	}
@@ -447,6 +467,26 @@ func (s *Service) read(ctx context.Context, l *lookup) error {
 		}
 	}
 	return s.planned(ctx, l, open, jobs)
+}
+
+// limited marks the questions in whose window a task ran that l.reader may not
+// see, whatever its host, or may have run: without a match their answer is never
+// no. It returns the jobs the reader may see.
+func (l *lookup) limited(jobs []runlog.WindowJob, unread bool) []runlog.WindowJob {
+	hidden := []runlog.WindowJob{}
+	jobs = slices.DeleteFunc(jobs, func(j runlog.WindowJob) bool {
+		if j.Hidden {
+			hidden = append(hidden, j)
+		}
+		return j.Hidden
+	})
+	if l.reader == nil || !l.findings {
+		return jobs // nothing is left out, or every question is marked already
+	}
+	for i, q := range l.qs {
+		l.res[i].Limited = unread || slices.ContainsFunc(hidden, func(j runlog.WindowJob) bool { return j.Touches(q.From, q.To) })
+	}
+	return jobs
 }
 
 // planned adds to the open questions the jobs whose own target list holds their

@@ -37,7 +37,8 @@ A completed scan command is evaluated once its reports are committed
    result names in a gap, unreached or refused entry. A scan that found
    nothing pushes an empty, command-bound report, so such a run is evaluated
    too. Repository runs keep their own rule (the touched repository within
-   the command's scope).
+   the command's scope). The assets are read together; when they cannot be
+   read, no asset counts as covered and the run closes nothing.
 4. **Candidates.** Open, non-repository findings of the tool on those assets,
    last seen by a report of the same tool under the same scan profile, not
    reported by this run (its receipt decides), not from a protected source

@@ -1000,11 +1000,8 @@ func (h *TenantHandler) ListMembers(w http.ResponseWriter, r *http.Request) {
 
 	// The list is always paged (page, per_page): the default page protects
 	// the API from returning every member of a 50k-member organization in
-	// one response. per_page goes up to 500 (pickers of the whole set).
-	const (
-		defaultMemberPage = 100
-		maxMemberPage     = 500
-	)
+	// one response. per_page goes up to tenant.MaxMemberSearchLimit.
+	const defaultMemberPage = 100
 	search := r.URL.Query().Get("search")
 	statusFilter := r.URL.Query().Get("status")
 	switch statusFilter {
@@ -1014,7 +1011,7 @@ func (h *TenantHandler) ListMembers(w http.ResponseWriter, r *http.Request) {
 		apierror.BadRequest("status must be active, suspended, offboarded or all").WriteJSON(w)
 		return
 	}
-	paging, ok := listPageMax(w, r, defaultMemberPage, maxMemberPage)
+	paging, ok := listPageMax(w, r, defaultMemberPage, tenant.MaxMemberSearchLimit)
 	if !ok {
 		return
 	}

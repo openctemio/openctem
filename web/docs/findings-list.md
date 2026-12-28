@@ -31,7 +31,8 @@ How `/findings` behaves. The code is in `src/app/(dashboard)/findings/page.tsx`,
 - Column priority keeps the title at 280 or more: on a narrow frame the table drops Signals and EPSS first,
   then Why, then Due / SLA, then Severity (`FINDINGS_DROP_ORDER`). Turning a dropped column on under Display
   shows it again while the list is open; the saved columns are not changed by the width.
-- With no `sort` in the URL the list is in the server's order (priority first), and the Priority header
+- With no `sort` in the URL the list is in the server's order (priority, severity, then the
+  nearest due date of an open finding, then newest), and the Priority header
   says so (`aria-sort`). The footer counts "findings".
 
 ## Sensitive values in rows

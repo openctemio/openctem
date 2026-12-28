@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { usePathname, useSearchParams } from 'next/navigation'
 import {
   ArrowLeft,
@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button'
 import { SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { useTranslation } from '@/context/i18n-provider'
 import { DetailSheet } from '@/features/shared/components/detail-sheet-layout'
+import { useExitMotion } from '@/hooks/use-exit-motion'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useMyUserId } from '@/hooks/use-my-user-id'
 import { usePermissions } from '@/lib/permissions/hooks'
@@ -59,10 +60,11 @@ function useWaitUntil(at: number | undefined): boolean {
 }
 
 /** The assistant of one person in one organization: another one starts empty. */
-export function AssistantSurface() {
+export function AssistantSurface({ onReady }: { onReady: () => void }) {
   const { currentTenant } = useTenant()
   const userId = useMyUserId()
   const owner = currentTenant?.id && userId ? `${currentTenant.id}/${userId}` : null
+  useLayoutEffect(onReady, [onReady])
   return <OwnedSurface key={owner ?? ''} owner={owner} />
 }
 
@@ -82,6 +84,7 @@ function OwnedSurface({ owner }: { owner: string | null }) {
   const [draft, setDraft] = useState('')
   const input = useRef<HTMLTextAreaElement>(null)
   const frame = useRef<HTMLElement>(null)
+  const shows = useExitMotion(open, frame)
   const search = useSearchParams()
   const here = aboutOf(pathname, new URLSearchParams(search?.toString()))
   // The page the window was opened on, until the person takes another one or
@@ -104,10 +107,11 @@ function OwnedSurface({ owner }: { owner: string | null }) {
   // The filter of the same list is followed.
   const about = pinned?.place === here.place ? { ...here, name: pinned.name } : pinned
 
-  // What was open and unanswered before a reload.
+  // What was open and unanswered before a reload. Before the first frame, so
+  // the window never shows an empty conversation first.
   const { restore } = chat
   const restored = useRef<string | null>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open || !owner || restored.current === owner) return
     restored.current = owner
     const question = restore()
@@ -266,6 +270,7 @@ function OwnedSurface({ owner }: { owner: string | null }) {
         open={open}
         onOpenChange={setOpen}
         width="lg"
+        className="assistant-sheet"
         header={header}
         footer={composer}
         initialFocus={() => null}
@@ -274,10 +279,11 @@ function OwnedSurface({ owner }: { owner: string | null }) {
       </DetailSheet>
     )
   }
-  if (!open) return null
+  if (!shows) return null
   return (
     <AssistantWindow
       ref={frame}
+      open={open}
       large={large}
       header={header}
       footer={composer}

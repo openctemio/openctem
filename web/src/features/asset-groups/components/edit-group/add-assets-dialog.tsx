@@ -152,16 +152,14 @@ export function AddAssetsDialog({
     [safeGroupAssets]
   )
 
-  // Fetch assets
-  const { assets, isLoading, total, totalPages } = useAssets(
-    open
-      ? {
-          search: searchQuery || undefined,
-          page,
-          pageSize: PAGE_SIZE,
-        }
-      : { page: 1, pageSize: 1 }
-  )
+  // Fetch assets. The page keeps the closed dialog mounted: nothing is read
+  // before it opens.
+  const { assets, isLoading, hasLoaded, total, totalPages } = useAssets({
+    search: searchQuery || undefined,
+    page,
+    pageSize: PAGE_SIZE,
+    skip: !open,
+  })
 
   // A new search starts over at its first page, once it is sent.
   const [loadedFor, setLoadedFor] = React.useState(searchQuery)
@@ -213,7 +211,7 @@ export function AddAssetsDialog({
   }, [open, isLoading, page, totalPages])
 
   // Fetch asset types from API
-  const { assetTypes, isLoading: isLoadingTypes } = useActiveAssetTypes()
+  const { assetTypes, isLoading: isLoadingTypes } = useActiveAssetTypes(open)
 
   // Get current asset type info
   const currentAssetTypeInfo = React.useMemo(
@@ -462,11 +460,16 @@ export function AddAssetsDialog({
               <div>
                 <DialogTitle>{t('assetGroups.manage.title', 'Manage group assets')}</DialogTitle>
                 <DialogDescription className="text-sm">
-                  {t('assetGroups.manage.summary', '"{name}" - {inGroup} in group, {total} total', {
-                    name: groupName,
-                    inGroup: safeGroupAssets.length,
-                    total,
-                  })}
+                  {hasLoaded
+                    ? t(
+                        'assetGroups.manage.summary',
+                        '"{name}" - {inGroup} in group, {total} total',
+                        { name: groupName, inGroup: safeGroupAssets.length, total }
+                      )
+                    : t('assetGroups.manage.summaryNoTotal', '"{name}" - {inGroup} in group', {
+                        name: groupName,
+                        inGroup: safeGroupAssets.length,
+                      })}
                 </DialogDescription>
               </div>
             </div>

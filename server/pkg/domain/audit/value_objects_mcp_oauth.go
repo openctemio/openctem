@@ -29,6 +29,9 @@ const (
 	// ActionMCPFullDataRemoved records a connection turned back to the
 	// person's own data scope.
 	ActionMCPFullDataRemoved Action = "mcp_grant.full_data_removed"
+	// ActionMCPAskFirstChanged records a person deciding whether their
+	// application asks before each comment.
+	ActionMCPAskFirstChanged Action = "mcp_grant.ask_first_changed"
 	// ActionMCPSettingsUpdated records a change of the organization's MCP
 	// policy (RFC-062 §8).
 	ActionMCPSettingsUpdated Action = "mcp_settings.updated"
@@ -73,6 +76,7 @@ var _ = registerActions("mcp", map[Action]Severity{
 	ActionMCPProofRefused:     SeverityMedium,
 	ActionMCPFullDataAllowed:  SeverityHigh,
 	ActionMCPFullDataRemoved:  SeverityMedium,
+	ActionMCPAskFirstChanged:  SeverityMedium,
 	ActionMCPSettingsUpdated:  SeverityHigh,
 	ActionMCPClientRegistered: SeverityMedium,
 	ActionMCPClientDeleted:    SeverityMedium,
