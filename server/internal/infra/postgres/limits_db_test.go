@@ -86,10 +86,10 @@ func TestLimitsRepository(t *testing.T) {
 	if lb, _ := r.ListLimits(ctx, b, op); len(lb) != 0 {
 		t.Fatalf("limits b must be empty: %+v", lb)
 	}
-	if err := r.DeleteLimit(ctx, b, limits.Seats, op); !errors.Is(err, shared.ErrNotFound) {
+	if err := r.DeleteLimit(ctx, b, limits.Seats, op, now); !errors.Is(err, shared.ErrNotFound) {
 		t.Fatalf("deleting b's (absent) limit must not touch a's: %v", err)
 	}
-	if err := r.DeleteLimit(ctx, a, limits.Seats, op); err != nil {
+	if err := r.DeleteLimit(ctx, a, limits.Seats, op, now); err != nil {
 		t.Fatal(err)
 	}
 	if lc, _ := r.ListLimits(ctx, a, cp); len(lc) != 1 {
