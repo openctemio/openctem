@@ -176,3 +176,64 @@ func TestSessionOwnFactor_RoundTrip_DB(t *testing.T) {
 		}
 	}
 }
+
+// Erasing an organization ends the sessions its identity provider issued:
+// without an issuer they would read as the account's own social sign-in. The
+// person's other sessions stay.
+//
+// DB-gated: needs DATABASE_URL pointing at a *_test database.
+func TestDeleteOrganization_EndsSessionsItsProviderIssued(t *testing.T) {
+	dbURL := testdb.URL()
+	if dbURL == "" {
+		t.Skip("DATABASE_URL not set; skipping DB-backed test")
+	}
+	db, err := sql.Open("postgres", dbURL)
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	ctx := context.Background()
+	erased, kept, userID := shared.NewID(), shared.NewID(), shared.NewID()
+	for _, id := range []shared.ID{erased, kept} {
+		mustExec(t, db, `INSERT INTO tenants (id, name, slug) VALUES ($1,$2,$3)`, id.String(), "issuer", "issuer-"+id.String()[24:])
+		t.Cleanup(func() { _, _ = db.ExecContext(ctx, `DELETE FROM tenants WHERE id=$1`, id.String()) })
+	}
+	mustExec(t, db, `INSERT INTO users (id, email, name) VALUES ($1,$2,$3)`,
+		userID.String(), "issuer-"+userID.String()[24:]+"@example.com", "Person")
+	t.Cleanup(func() { _, _ = db.ExecContext(ctx, `DELETE FROM users WHERE id=$1`, userID.String()) })
+
+	repo := NewSessionRepository(db)
+	create := func(method session.AuthMethod, issuer shared.ID) shared.ID {
+		s, err := session.NewWithID(shared.NewID(), userID, "tok-"+shared.NewID().String(), "", "", time.Hour)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.SetAuthMethod(method)
+		if !issuer.IsZero() {
+			s.SetIDPTenant(issuer)
+		}
+		if err := repo.Create(ctx, s); err != nil {
+			t.Fatal(err)
+		}
+		return s.ID()
+	}
+	want := map[shared.ID]bool{
+		create(session.AuthMethodSSO, erased):           false,
+		create(session.AuthMethodSAML, erased):          false,
+		create(session.AuthMethodSSO, kept):             true,
+		create(session.AuthMethodSSO, shared.ID{}):      true,
+		create(session.AuthMethodPassword, shared.ID{}): true,
+	}
+	if err := NewTenantRepository(&DB{DB: db}).Delete(ctx, erased); err != nil {
+		t.Fatalf("delete organization: %v", err)
+	}
+	for id, active := range want {
+		s, err := repo.GetByID(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s.IsActive() != active {
+			t.Errorf("%s session: active = %v, want %v", s.AuthMethod(), s.IsActive(), active)
+		}
+	}
+}
