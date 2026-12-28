@@ -3,6 +3,7 @@ package routes
 import (
 	"github.com/openctemio/openctem/server/internal/infra/http/handler"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
+	"github.com/openctemio/openctem/server/pkg/domain/aiaccess"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 )
 
@@ -127,7 +128,7 @@ func registerAIAgentWorkRoutes(router Router, h *handler.AIAgentWorkHandler, aut
 	}, tenantMiddlewares...)
 	give := middleware.RequireAll(permission.FindingsRead, permission.AITriageTrigger, permission.AIWorkTake)
 	router.Group("/api/v1/agent-work", func(r Router) {
-		r.POST("/", h.Give, give)
+		r.POST("/", h.Give, give, requireAI(aiaccess.Use))
 	}, append(tenantMiddlewares, moduleGate)...)
 	// Taking it back needs no more than the right to see findings: the giver,
 	// who may have lost the others, or an administrator. It is not of the module:

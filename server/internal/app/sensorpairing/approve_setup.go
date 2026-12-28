@@ -109,9 +109,7 @@ func (s *Service) planZone(ctx context.Context, actor Actor, ranges []string, pr
 	if err != nil {
 		return nil, err
 	}
-	names := make(map[string]bool, len(zones))
 	for _, z := range zones {
-		names[strings.ToLower(z.Name)] = true
 		if !z.IsDefault && slices.Equal(z.Ranges, ps) {
 			return &zonePlan{existing: z}, nil
 		}
@@ -124,22 +122,11 @@ func (s *Service) planZone(ctx context.Context, actor Actor, ranges []string, pr
 		strs[i] = p.String()
 	}
 	uid := actor.UserID
-	z, err := scanzone.NewZone(actor.TenantID, zoneName(sensorName, names), "Networks stated when the sensor was approved", false, strs, &uid)
+	z, err := scanzone.NewZone(actor.TenantID, scanzone.SensorZoneName(sensorName, zones), "Networks stated when the sensor was approved", false, strs, &uid)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %s", ErrRangesInvalid, strings.TrimPrefix(err.Error(), shared.ErrValidation.Error()+": "))
 	}
 	return &zonePlan{create: z}, nil
-}
-
-// zoneName is "<sensor> networks", numbered when the name is taken.
-func zoneName(sensor string, taken map[string]bool) string {
-	sensor = truncate(strings.TrimSpace(sensor), scanzone.MaxNameLength-16)
-	base := sensor + " networks"
-	name := base
-	for i := 2; taken[strings.ToLower(name)] && i < 1000; i++ {
-		name = fmt.Sprintf("%s %d", base, i)
-	}
-	return name
 }
 
 // withZone runs the zone creation (and the sensor's assignment) before the

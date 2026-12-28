@@ -205,6 +205,25 @@ bounded by their own limits and retention, not by this quota.
 - `attachment.uploaded` and `attachment.deleted` audit events record the
   file's name, type, size, SHA-256 and context.
 
+## Who reaches a file
+
+A file follows what it is attached to:
+
+| Attached to | Read | Add and remove |
+|---|---|---|
+| A manual, bug bounty or red team finding | `findings:read` and the finding in the caller's data scope | `findings:write` and the finding's asset in the caller's data scope (being the assignee or the task owner lets a person read the files, not change them) |
+| A pentest finding, a retest or a campaign | `pentest:findings:read` and campaign membership | `pentest:findings:write` and the campaign role |
+| Nothing yet | `pentest:findings:read`, the uploader only | `pentest:findings:write`, the uploader only |
+
+A scanner finding takes no files.
+
+For a manual, bug bounty or red team finding:
+
+- An evidence note is not a file here: the attachment routes answer "not found" for it. Notes are read and removed
+  through the evidence routes.
+- An API key or a connected application reaches none of these files, whatever its permissions.
+- A removed file is written on the finding's timeline with the person, and in the audit log.
+
 ## Direct downloads
 
 With `STORAGE_DIRECT_DOWNLOAD=true`,

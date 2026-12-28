@@ -22,6 +22,7 @@ import (
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/pkg/crypto"
+	"github.com/openctemio/openctem/server/pkg/domain/aiaccess"
 	"github.com/openctemio/openctem/server/pkg/domain/aiagentwork"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
@@ -35,6 +36,11 @@ import (
 // with an active account (apikey.NewMembershipChecker).
 type MembershipChecker interface {
 	IsActiveMember(ctx context.Context, tenantID, userID shared.ID) (bool, error)
+}
+
+// AIAccess answers how far a person may use AI now (the list of who can use AI).
+type AIAccess interface {
+	LevelOf(ctx context.Context, tenant, person shared.ID) (aiaccess.Level, error)
 }
 
 // HolderPermissions returns what a user holds in a tenant now; all=true for
@@ -83,6 +89,7 @@ type Service struct {
 	fetcher       MetadataFetcher
 	members       MembershipChecker
 	permissions   HolderPermissions
+	aiAccess      AIAccess
 	fullData      FullDataChecker
 	reach         ReachCounter
 	factor        SecondFactor
@@ -115,6 +122,9 @@ type Config struct {
 	Fetcher     MetadataFetcher
 	Members     MembershipChecker
 	Permissions HolderPermissions
+	// AIAccess is the list of who can use AI; without it
+	// MayHaveWorkTaken is an error.
+	AIAccess AIAccess
 	// FullData lets a person with a full-data role allow a connection to
 	// read all organization data (RFC-062 MA25); nil keeps every connection
 	// scoped.
@@ -163,7 +173,7 @@ func NewService(c Config) (*Service, error) {
 	}
 	return &Service{
 		repo: c.Repository, endpoints: c.Endpoints, pepper: c.Pepper, oldPeppers: c.OldPeppers,
-		fetcher: c.Fetcher, members: c.Members, permissions: c.Permissions, fullData: c.FullData, reach: c.Reach, factor: c.SecondFactor, audit: c.Audit,
+		fetcher: c.Fetcher, members: c.Members, permissions: c.Permissions, aiAccess: c.AIAccess, fullData: c.FullData, reach: c.Reach, factor: c.SecondFactor, audit: c.Audit,
 		policies: c.Policies, trustedHosts: NormalizeTrustedHosts(c.TrustedClientHosts), connections: c.Connections,
 		clients: c.Clients, dcrEnabled: c.DynamicRegistration, replay: c.Replay,
 		confirmations:  c.Confirmations,
