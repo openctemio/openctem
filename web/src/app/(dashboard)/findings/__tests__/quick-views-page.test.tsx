@@ -238,15 +238,15 @@ describe('Findings list with quick views', () => {
 
   it('the picker lists every view but the approvals, keeping the practice', () => {
     quickViewsState.views = allViews
-    openAt('?practice=secrets&state=closed')
+    openAt('?practice=external&state=closed')
     render(<FindingsPage />)
     expect(picked.views.map((v) => v.label)).toEqual(
       ALL.filter(([key]) => key !== 'pending_approval').map(([, , name]) => name)
     )
-    expect(picked.views.every((v) => v.href.endsWith('&practice=secrets'))).toBe(true)
+    expect(picked.views.every((v) => v.href.endsWith('&practice=external'))).toBe(true)
     expect(picked.views.filter((v) => v.current).map((v) => v.key)).toEqual(['closed'])
     expect(picked.views.filter((v) => v.danger).map((v) => v.key)).toEqual(['sla_breached'])
-    expect(quickViewsPractice.at(-1)).toBe('secrets')
+    expect(quickViewsPractice.at(-1)).toBe('external')
   })
 
   it('a plain list is the Active view, unchanged: no Modified, Save view or Reset', () => {

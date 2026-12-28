@@ -1,7 +1,7 @@
 /**
  * The Findings list's saved-view state and its primary action: columns and
  * density live in the URL and are saved with a view, Priority is always shown,
- * Severity shows in every view (only a narrow frame drops it), the unsaved-changes dot compares
+ * Severity shows in every view (only a narrow frame drops it), the unsaved-changes mark compares
  * the list with the open view, and Triage opens triage mode on the Needs
  * triage queue (or, with nothing to triage, the Needs triage view).
  */
@@ -264,7 +264,9 @@ describe('Findings columns', () => {
   })
 })
 
-describe('Findings unsaved-changes dot', () => {
+const modified = () => document.querySelector('[data-slot="list-modified"]')
+
+describe('Findings unsaved changes', () => {
   beforeEach(() => {
     savedViews.views = [
       {
@@ -277,13 +279,13 @@ describe('Findings unsaved-changes dot', () => {
     ]
   })
 
-  it('no dot for the view as opened', () => {
+  it('no mark for the view as opened', () => {
     openAt(`?view=${VIEW_ID}`)
     render(<FindingsPage />)
-    expect(screen.queryByTestId('saved-view-dirty-dot')).toBeNull()
+    expect(modified()).toBeNull()
   })
 
-  it('a dot for a filter on top, a changed column or a density', () => {
+  it('says Modified for a filter on top, a changed column or a density', () => {
     for (const q of [
       `?view=${VIEW_ID}&epss_score_gte=0.5`,
       `?view=${VIEW_ID}&columns=source`,
@@ -291,7 +293,7 @@ describe('Findings unsaved-changes dot', () => {
     ]) {
       openAt(q)
       const { unmount } = render(<FindingsPage />)
-      expect(screen.getByTestId('saved-view-dirty-dot'), q).toBeInTheDocument()
+      expect(modified(), q).not.toBeNull()
       unmount()
     }
   })
@@ -299,7 +301,7 @@ describe('Findings unsaved-changes dot', () => {
   it("the view's own filter repeated in the URL is no change", () => {
     openAt(`?view=${VIEW_ID}&severity=critical`)
     render(<FindingsPage />)
-    expect(screen.queryByTestId('saved-view-dirty-dot')).toBeNull()
+    expect(modified()).toBeNull()
   })
 })
 

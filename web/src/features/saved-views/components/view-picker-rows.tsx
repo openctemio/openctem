@@ -242,7 +242,6 @@ export function ViewPickerRows({
 
   return (
     // The keys only move the focus between the buttons inside.
-    // eslint-disable-next-line jsx-a11y/no-static-element-interactions
     <div onKeyDown={moveFocus}>
       {views.length > 0 &&
         group(

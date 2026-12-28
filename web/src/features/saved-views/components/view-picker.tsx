@@ -87,7 +87,6 @@ export function ViewPicker({
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>{button}</PopoverTrigger>
       <PopoverContent
-        align="start"
         aria-label={rows.label}
         className="w-90 p-1"
         onOpenAutoFocus={(e) => {
