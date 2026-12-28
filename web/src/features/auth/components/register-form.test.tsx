@@ -11,10 +11,13 @@
  * form, because this form never asked.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { renderTypedEarly, typeInto } from '@/test/__tests__/typed-early'
 
 import { RegisterForm } from './register-form'
 import { useAuthProviders } from '../api/use-auth-providers'
+import { registerAction } from '../actions/local-auth-actions'
 
 vi.mock('../api/use-auth-providers')
 vi.mock('next/navigation', () => ({
@@ -97,5 +100,76 @@ describe('RegisterForm social buttons', () => {
     mockProviders(undefined)
     expect(() => render(<RegisterForm />)).not.toThrow()
     expect(socialButtonNames()).toEqual([])
+  })
+
+  it('sends nothing more while the next page opens', async () => {
+    mockProviders({ google: false, github: false, microsoft: false })
+    vi.mocked(registerAction).mockReset()
+    vi.mocked(registerAction).mockResolvedValue({ success: true } as Awaited<
+      ReturnType<typeof registerAction>
+    >)
+    const user = userEvent.setup()
+    render(<RegisterForm />)
+    await user.type(screen.getByLabelText('First name'), 'Jane')
+    await user.type(screen.getByLabelText('Last name'), 'Doe')
+    await user.type(screen.getByLabelText('Email'), 'jane@example.com')
+    await user.type(screen.getByLabelText('Password'), 'Correct-Horse-9')
+    const confirm = screen.getByLabelText('Confirm password')
+    await user.type(confirm, 'Correct-Horse-9{Enter}')
+    await waitFor(() => expect(registerAction).toHaveBeenCalled())
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    fireEvent.submit(confirm.closest('form')!)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(registerAction).toHaveBeenCalledTimes(1)
+    vi.mocked(registerAction).mockReset()
+  })
+
+  it('keeps the cursor and the typed text while it waits and after a refusal', async () => {
+    mockProviders({ google: false, github: false, microsoft: false })
+    let answer: (r: unknown) => void = () => {}
+    vi.mocked(registerAction).mockReset()
+    vi.mocked(registerAction).mockReturnValue(
+      new Promise((resolve) => (answer = resolve as (r: unknown) => void)) as ReturnType<
+        typeof registerAction
+      >
+    )
+    const user = userEvent.setup()
+    render(<RegisterForm />)
+    await user.type(screen.getByLabelText('First name'), 'Jane')
+    await user.type(screen.getByLabelText('Last name'), 'Doe')
+    await user.type(screen.getByLabelText('Email'), 'jane@example.com')
+    await user.type(screen.getByLabelText('Password'), 'Correct-Horse-9')
+    const confirm = screen.getByLabelText('Confirm password')
+    await user.type(confirm, 'Correct-Horse-9{Enter}{Enter}{Enter}')
+    await waitFor(() => expect(registerAction).toHaveBeenCalled())
+    fireEvent.submit(confirm.closest('form')!)
+    expect(confirm).toHaveFocus()
+    expect(confirm).toBeEnabled()
+    expect(confirm).toHaveAttribute('readonly')
+    expect(confirm.closest('form')).toHaveAttribute('aria-busy', 'true')
+    answer({ success: false, code: 'INTERNAL', error: 'x' })
+    await waitFor(() => expect(confirm).not.toHaveAttribute('readonly'))
+    await user.keyboard('0')
+    expect(confirm).toHaveValue('Correct-Horse-90')
+    expect(registerAction).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps and sends what was typed before the page was live', async () => {
+    mockProviders({ google: false, github: false, microsoft: false })
+    vi.mocked(registerAction).mockReset()
+    vi.mocked(registerAction).mockResolvedValue({ success: false, code: 'INTERNAL', error: 'x' })
+    renderTypedEarly(<RegisterForm />, (page) => {
+      typeInto(page, '[name="firstName"]', 'Jane')
+      typeInto(page, '[name="lastName"]', 'Doe')
+      typeInto(page, '[name="email"]', 'jane@example.com')
+      typeInto(page, '[name="password"]', 'Correct-Horse-9')
+    })
+    const user = userEvent.setup()
+    await user.type(screen.getByLabelText('Confirm password'), 'Correct-Horse-9{Enter}')
+    await waitFor(() => expect(registerAction).toHaveBeenCalledTimes(1))
+    const sent = JSON.stringify(vi.mocked(registerAction).mock.calls[0])
+    for (const typed of ['Jane', 'Doe', 'jane@example.com', 'Correct-Horse-9'])
+      expect(sent).toContain(typed)
+    expect(screen.getByLabelText('First name')).toHaveValue('Jane')
   })
 })

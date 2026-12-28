@@ -8,7 +8,7 @@
 
 'use client'
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, useTransition } from 'react'
+import { useEffect, useId, useLayoutEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -27,7 +27,7 @@ import {
   FormMessage,
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
-import { EntryBanner, EntryDivider } from '@/components/entry'
+import { EntryBanner, EntryDivider, EntrySubmit } from '@/components/entry'
 import { TextLink } from '@/components/ui/text-link'
 import { PasswordInput } from '@/components/password-input'
 import { SocialProviderButtons } from './social-provider-buttons'
@@ -62,6 +62,8 @@ import { initiateSocialLogin, type SocialProvider } from '../actions/social-auth
 import { useAuthProviders, useEmailUnavailable } from '../api/use-auth-providers'
 import { TurnstileWidget } from './turnstile-widget'
 import { useTenantSSOProviders } from '@/features/sso/api/use-sso-api'
+import { useAttempt } from '../hooks/use-attempt'
+import { useTypedEarly } from '../hooks/use-typed-early'
 import { useEmailDiscovery } from '../hooks/use-email-discovery'
 import { initiateSSOLogin } from '@/features/sso/actions/sso-auth-actions'
 import { type SSOLoginProviderType, type SSOProviderType } from '@/features/sso/types/sso.types'
@@ -128,25 +130,8 @@ export function LoginForm({
   defaultEmail,
   ...props
 }: LoginFormProps) {
-  const [, startTransition] = useTransition()
-  // An attempt is on its way. Its own state, not the transition's: that one
-  // also waits for the look-up of the typed address (useEmailDiscovery), which
-  // a refused sign-in does not need.
-  const [sending, setSending] = useState(false)
-  // The same, readable at once: a second Enter comes before the next render.
-  const sendingNow = useRef(false)
+  const { sending, attempt, whenIdle } = useAttempt()
   const [refusals, setRefusals] = useState(0)
-  // Signed in: the next page is on its way and the form stays closed to a
-  // further Enter. The browser's Back may bring this page back as it was left.
-  useEffect(() => {
-    const reopen = (event: PageTransitionEvent) => {
-      if (!event.persisted) return
-      sendingNow.current = false
-      setSending(false)
-    }
-    window.addEventListener('pageshow', reopen)
-    return () => window.removeEventListener('pageshow', reopen)
-  }, [])
   const [loadingProvider, setLoadingProvider] = useState<SocialProvider | null>(null)
   const [loadingSSOProvider, setLoadingSSOProvider] = useState<SSOLoginProviderType | null>(null)
   // Set when the password was right but a second factor is needed.
@@ -245,6 +230,12 @@ export function LoginForm({
     },
   })
 
+  // Typed or filled by a password manager before the page was live.
+  const formRef = useTypedEarly((el) => {
+    if (el.name in form.getValues())
+      form.setValue(el.name as keyof LoginInput, el.value, { shouldDirty: true })
+  })
+
   // A tab left open during an upgrade reloads by itself when it signs in: keep
   // the address over that reload, never the password, and say what happened.
   const [updated, setUpdated] = useState(false)
@@ -289,37 +280,27 @@ export function LoginForm({
    * Handle form submission for local auth
    */
   function onSubmit(data: LoginInput) {
-    if (sendingNow.current) return
-    sendingNow.current = true
-    setSending(true)
     startAttempt()
-    startTransition(async () => {
-      let leaving = false
-      try {
-        const result = await loginAction({
-          email: data.email,
-          password: data.password,
-          captchaToken: captchaRequired ? captchaToken : undefined,
-        })
-        if (captchaRequired) setCaptchaReset((n) => n + 1)
+    attempt(async () => {
+      const result = await loginAction({
+        email: data.email,
+        password: data.password,
+        captchaToken: captchaRequired ? captchaToken : undefined,
+      })
+      if (captchaRequired) setCaptchaReset((n) => n + 1)
 
-        if (result.success && result.mfaRequired && result.mfaPurpose) {
-          form.resetField('password')
-          setMfaOrgs(result.mfaOrgs)
-          setMfaPurpose(result.mfaPurpose)
-          return
-        }
-
-        handleLoginResult(result)
-        if (result.pendingDeletion?.length) return
-        if (result.success) leaving = true
-        else setRefusals((n) => n + 1)
-      } finally {
-        if (!leaving) {
-          sendingNow.current = false
-          setSending(false)
-        }
+      if (result.success && result.mfaRequired && result.mfaPurpose) {
+        form.resetField('password')
+        setMfaOrgs(result.mfaOrgs)
+        setMfaPurpose(result.mfaPurpose)
+        return
       }
+
+      handleLoginResult(result)
+      if (result.pendingDeletion?.length) return
+      // Closed to a further Enter while the next page loads.
+      if (result.success) return 'leaving'
+      setRefusals((n) => n + 1)
     })
   }
 
@@ -524,13 +505,9 @@ export function LoginForm({
     <Form {...form}>
       {pendingDeletionDialog}
       <form
+        ref={formRef}
         method="post"
-        onSubmit={(event) => {
-          // Refused here as well: the check of the fields takes a moment, and a
-          // press during the wait would otherwise be sent after the answer.
-          if (sendingNow.current) event.preventDefault()
-          else void form.handleSubmit(onSubmit)(event)
-        }}
+        onSubmit={whenIdle(form.handleSubmit(onSubmit))}
         className={cn('flex flex-col gap-3.5', className)}
         aria-describedby={notice ? noticeId : undefined}
         aria-busy={sending || undefined}
@@ -664,10 +641,10 @@ export function LoginForm({
         {unverifiedEmail && <ResendVerification email={unverifiedEmail} />}
 
         {/* Submit Button */}
-        <Button variant="signal" disabled={isLoading} type="submit">
+        <EntrySubmit disabled={isLoading}>
           {sending ? <Loader2 aria-hidden className="size-4 animate-spin" /> : null}
           {t('auth.login.submit', 'Sign in')}
-        </Button>
+        </EntrySubmit>
 
         {/* Social sign-in: only providers the backend has configured; the
             block keeps its place while that answer loads. */}

@@ -39,6 +39,7 @@ copy of the table (`merge=union` in `.gitattributes`).
 | `07-sensor-row-actions.spec.ts` | Sensor list row actions |
 | `08-finding-detail-header.spec.ts` | Finding detail page header |
 | `08-finding-proof-of-fix.spec.ts` | Finding page, Proof of fix: one row per way to prove the fix, each with its own state and actions |
+| `08-finding-property-rows-phone.spec.ts` | Label and value rows on a phone: a value too long for its line stands under its label, from the left |
 | `09-landmarks-and-names.spec.ts` | Page landmarks and accessible names |
 | `10-scan-detail-runs.spec.ts` | Scan detail and its runs |
 | `11-settings-access.spec.ts` | Settings pages respect permissions |
@@ -194,11 +195,12 @@ copy of the table (`merge=union` in `.gitattributes`).
 | `77-assistant-window.spec.ts` | The assistant's button and window: ask, larger, no request before opening, clear of bars and pager |
 | `79-assistant-settings.spec.ts` | Settings of the assistant: it says that it is off, and a limit is saved and read back |
 | `77-scan-by-tag-or-filter.spec.ts` | A scan's targets by tag or filter: count, save, and the rule on the scan's page |
-| `sibling-holds-still.spec.ts` | Switching between the pages of a section moves nothing they share: title, main button, tabs, view switch, search row |
+| `sibling-holds-still-*.spec.ts` | One file per section. Switching between its pages moves nothing they share: title, main button, tabs, view switch, search row |
 | `news-holds-still.spec.ts` | A new record and larger numbers, arriving on an open page, move no title, button, tab, lead or search row |
 | `sibling-lead-scope.spec.ts` | The numbers in the lead rows are the totals of the lists a member can open |
 | `79-finding-ai-contributions.spec.ts` | Findings filter "AI took part" and the Activity panel of a finding an AI worked on, at 1440 and 390 with screenshots |
 | `78-ai-work-start.spec.ts` | AI work from the browser: choose findings, set the limit on the estimate screen, start the trial |
+| `lost-page-files.spec.ts` | A page whose files are lost, late or replaced by an upgrade works again or says so. `LOST_FILES=all` tries every file instead of a sample (the nightly run does) |
 | `84-focus-return.spec.ts` | After Escape the focus is back on what opened a menu, popover, dialog or sheet, also from a menu item and from a dialog |
 | `82-filter-sheet-once.spec.ts` | The Filters sheet of every list on a phone shows each filter once, in English and Vietnamese |
 

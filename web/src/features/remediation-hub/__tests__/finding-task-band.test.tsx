@@ -56,6 +56,15 @@ describe('FindingTaskBand', () => {
     expect(useTasks).toHaveBeenCalledWith(expect.objectContaining({ findingId: 'f1' }), true)
   })
 
+  it.each([
+    ['2020-01-15T12:00:00Z', 'Overdue since Jan 15, 2020'],
+    ['2099-01-15T12:00:00Z', 'Due Jan 15, 2099'],
+  ])('says what its date is (%s)', (deadline, words) => {
+    tasksResult.data = { data: [{ ...task, deadline }], total: 1, page: 1, per_page: 3 }
+    render(<FindingTaskBand findingId="f1" />)
+    expect(screen.getByText(words)).toBeInTheDocument()
+  })
+
   it('does not ask without the permission', () => {
     perms.read = false
     const { container } = render(<FindingTaskBand findingId="f1" />)
