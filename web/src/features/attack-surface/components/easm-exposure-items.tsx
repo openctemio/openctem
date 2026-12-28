@@ -458,11 +458,14 @@ export function ExposureTypeSummary({
   selected,
   onToggle,
   loading,
+  failed,
 }: {
   counts: ExposureItemStats['by_category'] | undefined
   selected: readonly ExposureDisplayCategory[]
   onToggle: (c: ExposureDisplayCategory) => void
   loading?: boolean
+  /** The counts could not be read: each shows a dash, never 0. */
+  failed?: boolean
 }) {
   const { t } = useTranslation()
   const labels = useLabels()
@@ -498,7 +501,7 @@ export function ExposureTypeSummary({
               {/* The count keeps its width while it loads, so the label wraps
                   the same before and after it arrives (the header holds still). */}
               <span className="min-w-[3ch] shrink-0 text-end font-semibold tabular-nums">
-                {loading ? '' : n}
+                {loading ? '' : failed ? '—' : n}
               </span>
             </button>
           )
@@ -807,6 +810,7 @@ export function EASMExposureItems() {
           counts={s?.by_category}
           selected={categories}
           loading={stats.isLoading && !s}
+          failed={!!stats.error && !s}
           onToggle={(c) => setList('category', toggleValue(categories, c))}
         />
       </>

@@ -73,6 +73,7 @@ copy of the table (`merge=union` in `.gitattributes`).
 | `30-findings-triage-and-views.spec.ts` | Triage button opens triage mode, always-on Priority, columns in the URL |
 | `31-finding-drawer-evidence.spec.ts` | Finding drawer: request and response of the newest detection, match marked, secrets masked |
 | `31-page-rhythm.spec.ts` | Page block gaps are the spacing tokens; metric strip rules |
+| `read-error-is-not-empty.spec.ts` | Every page and tab with every read answering 500: no empty state, no tick, no 0 |
 | `32-assets-filters.spec.ts` | Asset Add filter, chips, no eager tag or business-unit load |
 | `32-assets-view-switcher.spec.ts` | List and category switcher on /assets stays at the far right of the title row |
 | `33-ticketing-connection-errors.spec.ts` | A failed ticketing connection is worded from its code, offers the fix, shows no id |

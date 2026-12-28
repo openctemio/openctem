@@ -190,6 +190,7 @@
   "tenableSc.view.description": "Pull from Tenable.sc and launch its scans through one of your sensors",
   "tenableSc.view.emptyDescription": "Configure the connector on one of your sensors, then connect it here. The Tenable.sc API keys stay on the sensor.",
   "tenableSc.view.emptyTitle": "No Tenable.sc connector",
+  "tenableSc.view.errorTitle": "the connectors",
   "tenableSc.view.importNessus": "Import .nessus",
   "tenableSc.view.pausedTitle": "Paused Tenable integrations",
   "tenableSc.view.title": "Vulnerability scanners"

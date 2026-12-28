@@ -567,6 +567,7 @@ export default function AdministratorsPage() {
                 <ListCount
                   total={admins.length}
                   loading={!data && !error}
+                  failed={!!error && 'said-below'}
                   label={t(
                     'admin.securityAdministratorsPage.total',
                     '{count, plural, one {# administrator} other {# administrators}}',

@@ -266,6 +266,7 @@ export default function ContentCatalogPage() {
                 <ListCount
                   total={total}
                   loading={!pkgs.data && !pkgs.error}
+                  failed={!!pkgs.error && 'said-below'}
                   label={t(
                     'admin.catalog.total',
                     '{count, plural, one {# package} other {# packages}}',

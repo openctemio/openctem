@@ -294,13 +294,16 @@ export default function SlaCompliancePage() {
           <div className="flex flex-wrap items-end justify-between gap-2">
             <div>
               <h2 className="text-section">{t('sla.list.title', 'Past due findings')}</h2>
-              <p className="text-sm text-muted-foreground">
-                {t(
-                  'sla.list.description',
-                  '{n, plural, one {# finding} other {# findings}} past the SLA deadline, oldest deadline first.',
-                  { n: list.data?.total ?? pastDueTotal }
-                )}
-              </p>
+              {/* No sentence without its number: a failed read is not "0 findings". */}
+              {(list.data || !failed) && (
+                <p className="text-sm text-muted-foreground">
+                  {t(
+                    'sla.list.description',
+                    '{n, plural, one {# finding} other {# findings}} past the SLA deadline, oldest deadline first.',
+                    { n: list.data?.total ?? pastDueTotal }
+                  )}
+                </p>
+              )}
             </div>
             <Link
               href={findingsHref(tileFilter('pastDue'))}
