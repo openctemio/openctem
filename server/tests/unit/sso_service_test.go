@@ -25,6 +25,7 @@ import (
 
 type ssoMockIPRepo struct {
 	providers map[string]*identityprovider.IdentityProvider // keyed by ID
+	reads     int                                           // calls of ListActiveByTenant
 
 	// Error overrides
 	createErr             error
@@ -121,6 +122,7 @@ func (m *ssoMockIPRepo) ListByTenant(_ context.Context, tenantID string) ([]*ide
 }
 
 func (m *ssoMockIPRepo) ListActiveByTenant(_ context.Context, tenantID string) ([]*identityprovider.IdentityProvider, error) {
+	m.reads++
 	if m.listActiveByTenantErr != nil {
 		return nil, m.listActiveByTenantErr
 	}
@@ -151,6 +153,7 @@ type ssoMockTenantRepo struct {
 	tenants     map[string]*tenant.Tenant // keyed by ID
 	slugIndex   map[string]*tenant.Tenant // keyed by slug
 	memberships []*tenant.Membership
+	reads       int // calls of GetByID and GetBySlug
 
 	// Error overrides
 	createErr              error
@@ -190,6 +193,7 @@ func (m *ssoMockTenantRepo) Create(_ context.Context, t *tenant.Tenant) error {
 }
 
 func (m *ssoMockTenantRepo) GetByID(_ context.Context, id shared.ID) (*tenant.Tenant, error) {
+	m.reads++
 	if m.getByIDErr != nil {
 		return nil, m.getByIDErr
 	}
@@ -201,6 +205,7 @@ func (m *ssoMockTenantRepo) GetByID(_ context.Context, id shared.ID) (*tenant.Te
 }
 
 func (m *ssoMockTenantRepo) GetBySlug(_ context.Context, slug string) (*tenant.Tenant, error) {
+	m.reads++
 	if m.getBySlugErr != nil {
 		return nil, m.getBySlugErr
 	}

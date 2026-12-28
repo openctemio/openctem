@@ -100,15 +100,16 @@ the email in the body). The answer always has the same two fields:
 - `{"next":"sso","org":"<reference>"}` when the email's domain is claimed (DNS
   proof, exclusive; see below) by an organization that has an active SSO
   provider. The reference is opaque: the organization id and a 30-minute
-  expiry under an HMAC (key derived from the session secret under its own
-  label), never the slug. `GET /auth/sso/providers?org=` and
+  expiry, encrypted (AES-256-GCM, key derived from the session secret under its
+  own label), never the slug, and different each time. A signed reference of a
+  release before works until it expires. `GET /auth/sso/providers?org=` and
   `GET /auth/sso/{provider}/authorize?org=` accept it wherever a slug is
   accepted (`SSOService.ResolveOrg`); an altered or expired one matches no
   organization. The page then shows that organization's SSO buttons, exactly
   as `?org=` does.
 - `{"next":"password","org":""}` for everything else: an unclaimed, consumer
   or invalid domain, a claimed domain without SSO, a claim conflict, or any
-  error.
+  error. The same reads run for every domain.
 
 It says nothing about the email itself (account or not); the organization is
 shown only for a domain that organization proved it owns, which is what lets
