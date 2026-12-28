@@ -189,10 +189,47 @@ describe('ConsentView', () => {
       const box = screen.getByRole('checkbox', { name: NAME })
       expect(box).toBeChecked()
       expect(box).toHaveAccessibleDescription(
-        'Not included: administration and secrets. Without this, the application reads only the parts listed below.'
+        'Not included: administration and secrets. Without it, the application reads only: findings.'
       )
       expect(screen.getAllByRole('listitem')[0]).toContainElement(box)
       expect(await sent()).toEqual({ wide_read: true })
+    })
+
+    it('names the narrower reading in its text, and lists only the rest', async () => {
+      const line = (scope: string, granted = true) => ({
+        scope,
+        title: 'x',
+        write: !scope.endsWith('.read'),
+        granted,
+        not_allowed: false,
+      })
+      const scopes = [
+        line('mcp:assets.read'),
+        line('mcp:scope.read'),
+        line('mcp:tasks.read'),
+        line('mcp:pentest.read', false),
+        line('mcp:work'),
+        wide,
+      ]
+      await open({ scopes, wide_read_available: true, wide_read: true })
+      const box = screen.getByRole('checkbox', { name: NAME })
+      const says = 'Without it, the application reads only: assets, scope, remediation tasks.'
+      expect(box).toHaveAccessibleDescription(`Not included: administration and secrets. ${says}`)
+      // Three lines: the choice, what is not granted, what changes data.
+      const lines = screen.getAllByRole('listitem')
+      expect(lines).toHaveLength(3)
+      expect(lines[1]).toHaveTextContent(/pentest campaigns.*not granted/)
+      expect(lines[2]).toHaveTextContent(/Comment, report fixes.*Changes data/)
+      // The same text when it is taken away, so nothing on the page moves.
+      fireEvent.click(box)
+      expect(screen.getByText(says)).toBeInTheDocument()
+      expect(screen.getAllByRole('listitem')).toHaveLength(3)
+    })
+
+    it('lists every reading when there is nothing to choose', async () => {
+      await open({ wide_read_available: false })
+      expect(screen.getAllByRole('listitem')).toHaveLength(3)
+      expect(screen.queryByText(/reads only:/)).toBeNull()
     })
 
     it('sends the answer when it is taken away', async () => {
@@ -415,6 +452,28 @@ describe('ConsentView', () => {
       expect(act).toHaveTextContent(line)
     }
   )
+
+  it.each([
+    ['mcp:findings.propose', true, /^Each change still asks you/],
+    ['mcp:work', true, /^You confirm each change in OpenCTEM, except/],
+    ['mcp:write', true, /^You confirm each change in OpenCTEM, except/],
+    ['mcp:work', false, /^Each change still asks you/],
+  ])('says whether changes ask first: %s, granted %s', async (scope, granted, says) => {
+    const scopes = ['mcp:findings.comment', scope].map((s, i) => ({
+      scope: s,
+      title: 'x',
+      write: true,
+      granted: i === 0 || granted,
+      not_allowed: false,
+    }))
+    fetchFn.mockImplementationOnce(
+      async () => new Response(JSON.stringify({ ...consent, scopes }), { status: 200 })
+    )
+    render(<ConsentView requestId={REQUEST_ID} />)
+    await screen.findByText('This application can change data')
+    expect(screen.getAllByText(/^Each change still asks you|^You confirm each change/)).toHaveLength(1)
+    expect(screen.getByText(says)).toBeInTheDocument()
+  })
 
   it('says nothing more about a scope that is not granted', async () => {
     const no = (scope: string) => ({
