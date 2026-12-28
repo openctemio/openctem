@@ -244,9 +244,8 @@ test.describe('organization sign-in', { tag: ['@auth'] }, () => {
       `INSERT INTO tenant_members (user_id, tenant_id, role)
          SELECT ${lit(person.id)}, id, 'viewer' FROM tenants WHERE slug = ${lit(env.slug)}
          ON CONFLICT DO NOTHING;
-       INSERT INTO user_identities (user_id, issuer, subject, scope_tenant_id)
-         SELECT ${lit(person.id)}, 'https://accounts.google.com', ${lit(`sub-${who}`)}, id
-           FROM tenants WHERE slug = ${lit(env.slug)}`
+       INSERT INTO user_identities (user_id, issuer, subject, source)
+         VALUES (${lit(person.id)}, 'https://accounts.google.com', ${lit(`sub-${who}`)}, 'sso')`
     )
     personal(who)
 
