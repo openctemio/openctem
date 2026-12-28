@@ -21,6 +21,12 @@ const state = vi.hoisted(() => ({
       { kind: 'confirmed_out_of_scope', count: 0, assets: [] },
     ],
   } as Record<string, unknown>,
+  attribution: {
+    needs_review: 9,
+    candidate: 1,
+    rejected: 5,
+    review_by_reason: { certificate_san: 6, tenant_scanned: 0 },
+  } as Record<string, unknown>,
 }))
 
 vi.mock('next/link', () => ({
@@ -43,12 +49,7 @@ vi.mock('../../hooks/use-easm-suggestions', () => ({
 vi.mock('../../hooks/use-easm-summary', () => ({
   useEASMSummary: () => ({
     summary: {
-      attribution: {
-        needs_review: 9,
-        candidate: 1,
-        rejected: 5,
-        review_by_reason: { certificate_san: 6, tenant_scanned: 0 },
-      },
+      attribution: state.attribution,
     },
   }),
 }))
@@ -109,6 +110,21 @@ describe('Review decision queue', () => {
       'href',
       '/attack-surface/review?reason=rejected'
     )
+  })
+
+  it.each([
+    [{}, true],
+    // Everything found was decided: that is work done.
+    [{ confirmed: 3 }, false],
+  ])('nothing found yet is not "nothing waits" (%o)', (attribution, firstRun) => {
+    const before = { cards: state.cards, attribution: state.attribution }
+    state.cards = { total: 0, name_rules: 0, cards: [] }
+    state.attribution = attribution
+    const { container } = render(<ReviewWorkspace />)
+    Object.assign(state, before)
+    expect(!!container.querySelector('[data-kind="first-run"]')).toBe(firstRun)
+    expect(!!screen.queryByText('Nothing waits for a decision')).toBe(!firstRun)
+    expect(!!screen.queryByTestId('decision-queue-all-clear')).toBe(!firstRun)
   })
 
   it.each([

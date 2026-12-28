@@ -187,7 +187,14 @@ export function ProgramHealthView() {
   }, [riskTrend, summary])
   // The dashboard's own net change for the same period. The stored days are not
   // subtracted: they were counted by the rule of their day.
-  const trendDelta = summary?.open_change ?? null
+  // With no finding ever, "no change" is not a trend.
+  const noFindings =
+    !!summary &&
+    summary.findings_total === 0 &&
+    summary.findings_resolved_period === 0 &&
+    !summary.findings_new_period &&
+    !summary.open_change
+  const trendDelta = noFindings ? null : (summary?.open_change ?? null)
 
   const windowLabel = t(`insights.period.window.d${period}`, `${period} days`)
 

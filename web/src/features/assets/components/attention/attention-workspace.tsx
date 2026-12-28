@@ -16,7 +16,9 @@
  */
 
 import { useMemo } from 'react'
+import Link from '@/components/link'
 import { Main } from '@/components/layout'
+import { Button } from '@/components/ui/button'
 import { NoAccessState, PageHeader, PageLead, PageStack } from '@/features/shared'
 import { ListCount } from '@/features/shared/components/list-title-row'
 import { DecisionQueue, type DecisionQueueReason } from '@/features/shared/components/queue'
@@ -39,7 +41,7 @@ export function AttentionWorkspace({ reason }: { reason?: AttentionReasonDef['id
   const canRead = can(Permission.AssetsRead)
   const visible = useVisibleSectionTabs(ASSET_ATTENTION_REASONS)
   const visibleIds = useMemo(() => new Set(visible.map((r) => r.id as string)), [visible])
-  const { counts, withWork, failed } = useAttentionSummary(visibleIds, canRead)
+  const { counts, withWork, noAssets, failed } = useAttentionSummary(visibleIds, canRead)
 
   const reasons = useMemo<DecisionQueueReason[]>(
     () =>
@@ -64,6 +66,7 @@ export function AttentionWorkspace({ reason }: { reason?: AttentionReasonDef['id
   )
 
   const title = t('assets.overview.title', 'Assets')
+  const nothingYet = noAssets && withWork === 0
   if (!canRead) {
     return (
       <Main>
@@ -80,7 +83,7 @@ export function AttentionWorkspace({ reason }: { reason?: AttentionReasonDef['id
       <PageStack>
         <PageHeader title={title} />
         <AssetsSectionTabs />
-        {withWork === 0 ? (
+        {nothingYet ? null : withWork === 0 ? (
           <PageLead state={t('assets.attention.summaryNone', 'Nothing needs attention')} />
         ) : (
           <PageLead
@@ -110,6 +113,22 @@ export function AttentionWorkspace({ reason }: { reason?: AttentionReasonDef['id
           selectedId={reason}
           backHref={ATTENTION_HREF}
           backLabel={t('assets.attention.back', 'Needs attention')}
+          firstRun={
+            nothingYet
+              ? {
+                  title: t('assets.attention.noAssets', 'No assets to check yet'),
+                  hint: t(
+                    'assets.attention.noAssetsHint',
+                    'Once there are assets, the ones that need something from you are listed here.'
+                  ),
+                  action: can(Permission.AssetsWrite) ? (
+                    <Button asChild variant="outline">
+                      <Link href="/assets">{t('assets.addButton.addAsset', 'Add asset')}</Link>
+                    </Button>
+                  ) : undefined,
+                }
+              : undefined
+          }
         >
           {(r) =>
             r.id === 'relationships' ? (

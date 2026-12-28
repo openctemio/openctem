@@ -54,6 +54,29 @@ describe('ProgramHealthView', () => {
     expect(screen.queryByText(/no program data yet/i)).toBeNull()
   })
 
+  it('an organization without findings has no trend and no re-open rate', () => {
+    summary = {
+      ...idle,
+      data: {
+        p0_open: 0,
+        p0_resolved_period: 0,
+        findings_total: 0,
+        findings_resolved_period: 0,
+        findings_new_period: 0,
+        open_change: 0,
+        sla_compliance_pct: null,
+        regression_count: 0,
+        regression_rate_pct: null,
+      },
+    }
+    qualityHook = { ...idle, data: { asset_ownership_pct: null, total_assets: 0 } }
+    render(<ProgramHealthView />)
+    expect(screen.queryByText('No change in open findings')).toBeNull()
+    expect(screen.queryByText('0%')).toBeNull()
+    expect(screen.queryByText('Off track')).toBeNull()
+    expect(screen.getAllByText('Not measured').length).toBeGreaterThan(1)
+  })
+
   it('does not print the internal provenance lines', () => {
     summary = {
       ...idle,
