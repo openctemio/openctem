@@ -68,6 +68,29 @@ An answer that took long may carry the tokens of a renewal the browser has
 replaced since. The web server remembers which refresh tokens it has exchanged
 (`src/lib/server-refresh.ts`) and does not store such older tokens again.
 
+After a switch the proxy does not renew with the refresh token that the switch
+replaced, for 3 seconds (`src/lib/api/switch-cooldown.ts`). This holds for that
+one token only, so nobody else waits.
+
+## The role after a switch
+
+The answer to a switch carries the session of the new organization (claims and
+expiry, never a token), and the tab gives it to the other tabs, as after a
+renewal. The role of the session counts only while the session is of the
+organization the page shows; otherwise the role of that organization does
+(`usePermissions` in `src/lib/permissions/hooks.ts`). The API decides either way.
+
+## A session that ends in one tab
+
+Signing out, or a session that turns out to be over, leaves a note in
+localStorage (`src/lib/session-end.ts`): a random number and, for a session that
+ended by itself, the known reason. The other tabs hear of it at once, take their
+data off the screen, drop what they kept for later and open the sign-in page. A
+tab the browser had put to sleep, and a page restored by the Back button, compare
+the note before the page is used again. They end nothing themselves, since
+somebody else may be signed in by then. Pages that need no session
+(`PUBLIC_ROUTES`) stay. A sign-out that did not reach the server leaves no note.
+
 ## Adding a page
 
 Nothing to do for the switch. When the page has a dynamic segment
@@ -89,7 +112,8 @@ unknown one. A stale tab or a replayed request therefore cannot read or change
 another organization's data; the client side only makes sure the person never
 sees or acts on a mixed view.
 
-Tests: `src/lib/__tests__/{org-switch-landing,tenant-epoch,org-scoped-storage}.test.ts`,
+Tests: `src/lib/__tests__/{org-switch-landing,tenant-epoch,org-scoped-storage,session-end}.test.ts`,
+`src/lib/permissions/__tests__/role-of-organization.test.tsx`,
 `src/components/layout/__tests__/tenant-epoch-boundary.test.tsx`,
 `src/context/__tests__/tenant-provider-epoch.test.tsx`,
 `src/lib/api/__tests__/{client-tenant-epoch,client-page-organization}.test.ts`,

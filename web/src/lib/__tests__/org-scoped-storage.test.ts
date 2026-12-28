@@ -92,6 +92,8 @@ const CLASSIFIED: Record<string, Reason> = {
   // Which page this tab reloaded for lost files, so it reloads once and never loops.
   'src/lib/page-files-guard.ts': 'not-org-data',
   // A one-time message shown on the next page (its text, no ids).
+  // That a session ended: a random number and a known reason.
+  'src/lib/session-end.ts': 'not-org-data',
   'src/lib/session-navigation.ts': 'not-org-data',
   // Removes the signed-in account's entry of an older version at sign-out.
   'src/lib/sign-out.ts': 'not-org-data',

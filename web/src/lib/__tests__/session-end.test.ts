@@ -49,6 +49,7 @@ const restore = () => window.dispatchEvent(new PageTransitionEvent('pageshow', {
 const dataIsVisible = () => document.body.style.display !== 'none'
 
 beforeEach(() => {
+  vi.clearAllMocks()
   localStorage.clear()
   sessionStorage.clear()
   document.body.removeAttribute('style')

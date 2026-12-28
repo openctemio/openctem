@@ -13,6 +13,7 @@ import { toast } from 'sonner'
 import { clearKept } from '@/features/assistant/lib/keep'
 import { csrfHeaders } from '@/lib/csrf-client'
 import { getDictionary, translate } from '@/lib/i18n'
+import { announceSessionEnd } from '@/lib/session-end'
 import { sessionLandingPath } from '@/lib/session-navigation'
 import { setSignedOutHere, SIGN_OUT_UNCONFIRMED } from '@/lib/sign-out-reason'
 
@@ -20,7 +21,7 @@ export const SIGN_OUT_ENDPOINT = '/api/auth/logout'
 const TIMEOUT_MS = 15_000
 
 /** Leaving is decided: no page asks again about unsaved changes. */
-function leaveWithoutAsking(): void {
+export function leaveWithoutAsking(): void {
   window.addEventListener('beforeunload', (e) => e.stopImmediatePropagation(), { capture: true })
 }
 
@@ -88,6 +89,7 @@ export async function signOut(target = '/login', onSignedOut?: () => void): Prom
   }
   clearKept()
   onSignedOut?.()
+  announceSessionEnd()
   leaveWithoutAsking()
   const landing = sessionLandingPath(target, '/login')
   window.location.assign(confirmed ? landing : withUnconfirmed(landing))

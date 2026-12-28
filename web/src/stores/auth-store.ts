@@ -25,7 +25,11 @@ import {
   RECENT_REFRESH_MS,
   refreshSessionShared,
 } from '@/lib/auth-refresh-lock'
-import { sessionEndReason, type SessionEndReason } from '@/features/auth/lib/session-ended'
+import {
+  sessionEndedMessage,
+  sessionEndReason,
+  type SessionEndReason,
+} from '@/features/auth/lib/session-ended'
 import {
   refreshFailureAction,
   TWO_FACTOR_SETUP_PATH,
@@ -38,7 +42,10 @@ import { validateRedirectUrl } from '@/lib/redirect'
 import { getCookie, removeCookie } from '@/lib/cookies'
 import { env } from '@/lib/env'
 import { localLogoutAction } from '@/features/auth/actions/local-auth-actions'
-import { signOutOrSay } from '@/lib/sign-out'
+import { clearKept } from '@/features/assistant/lib/keep'
+import { announceSessionEnd, sessionEndedElsewhere, watchSessionEnd } from '@/lib/session-end'
+import { leaveWithoutAsking, signOutOrSay } from '@/lib/sign-out'
+import { isSignedOutHere } from '@/lib/sign-out-reason'
 import type { AuthUser, SessionSnapshot } from '@/lib/auth/session-claims'
 
 export type { AuthUser, SessionSnapshot } from '@/lib/auth/session-claims'
@@ -127,6 +134,12 @@ export function endSessionAndSignIn(
   options?: { reason?: SessionEndReason }
 ): void {
   if (sessionEnding || typeof window === 'undefined') return
+  // Another tab has ended it already, and somebody may be signed in again:
+  // that session is not this page's to end.
+  if (sessionEndedElsewhere()) {
+    leaveEndedPage(options?.reason)
+    return
+  }
   sessionEnding = true
   const target = loginPageUrl(returnUrl, undefined, options?.reason)
   // The team cookies are JS-readable: drop them now, so even if the action
@@ -134,9 +147,26 @@ export function endSessionAndSignIn(
   // back (it only skips the form when a team is selected).
   removeCookie(env.cookies.tenant)
   removeCookie(env.cookies.pendingTenants)
+  announceSessionEnd(options?.reason)
   localLogoutAction(target).catch(() => {
     window.location.href = target
   })
+}
+
+/**
+ * The session of this page ended in another tab. Its data leaves the screen at
+ * once, with everything kept for later, and the sign-in page opens in its place.
+ * Nothing is ended here: the next person may be signed in already.
+ */
+function leaveEndedPage(reason?: string): void {
+  sessionEnding = true
+  authPermanentlyFailed = true
+  document.body.style.display = 'none'
+  useAuthStore.getState().clearAuth()
+  clearKept()
+  leaveWithoutAsking()
+  const known = sessionEndedMessage(reason) ? (reason as SessionEndReason) : undefined
+  window.location.replace(known ? loginPageUrl(undefined, undefined, known) : '/login')
 }
 
 /**
@@ -253,6 +283,9 @@ const refreshedElsewhereWired =
       useAuthStore.getState().applySession(session)
     }
   })
+if (typeof window !== 'undefined') {
+  watchSessionEnd(() => sessionEnding || isSignedOutHere(), leaveEndedPage)
+}
 let isRefreshingToken = false
 let authPermanentlyFailed = false
 let refreshRetryCount = 0

@@ -592,6 +592,8 @@
   "org.membershipEnd.stays": "{name} ở lại nhóm, không có ngày kết thúc",
   "org.membershipEnd.title": "Đổi ngày kết thúc",
   "org.mismatch.message": "Một thẻ khác đã đổi tổ chức nên chưa gửi gì. Hãy kiểm tra lại trang rồi thử lại.",
+  "org.mismatch.readMessage": "Một thẻ khác đã đổi tổ chức nên chưa tải được. Hãy tải lại trang.",
+  "org.mismatch.readTitle": "Chưa tải được",
   "org.mismatch.title": "Chưa lưu",
   "org.noMatch": "Không có tổ chức phù hợp",
   "org.onboarding.accept": "Chấp nhận",
