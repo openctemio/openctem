@@ -164,8 +164,8 @@ test.describe('Findings views', { tag: ['@findings'] }, () => {
     await openList(page)
     const made = await send(page, 'POST', '/api/v1/views', {
       page: 'findings',
-      name: `State and practice ${Date.now()}`,
-      query: 'state=open&practice=secrets',
+      name: `Open ones ${Date.now()}`,
+      query: 'state=open',
     })
     expect(made.status).toBe(201)
     const id = made.json.id as string
