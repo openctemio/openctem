@@ -427,6 +427,10 @@ func TestAssistant_TheListLinkShowsWhatWasCounted(t *testing.T) {
 			}
 		}
 	}
+	// The page starts with the open ones: a link to resolved ones says "all".
+	if href := list("admin", callTool("list_findings", map[string]any{"status": "resolved"})); !strings.Contains(href, "state=all") || !strings.Contains(href, "status=resolved") {
+		t.Errorf("resolved ones: %q", href)
+	}
 	// A filter in the search syntax has no list with the same parameters.
 	if href := list("admin", callTool("list_findings", map[string]any{"filter": "severity=high"})); href != "" {
 		t.Errorf("a link for the search syntax: %q", href)
