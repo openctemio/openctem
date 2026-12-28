@@ -50,18 +50,6 @@ describe("LoginForm on an organization's own link", () => {
     expect(container.innerHTML).not.toContain('Example Holdings')
   })
 
-  it("puts the organization's sign-in first, then the password form", () => {
-    answer([{ id: 'p1', provider: 'entra_id', display_name: TYPED }])
-    render(<LoginForm orgSlug="example" />)
-    const org = screen.getByRole('button', { name: 'Continue with Microsoft' })
-    const email = screen.getByLabelText('Email')
-    expect(org.compareDocumentPosition(email)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
-    expect(screen.getByText('Or use your email')).toBeInTheDocument()
-    // Only this organization's way in: no second Microsoft button beside it.
-    expect(screen.queryByRole('button', { name: 'Microsoft' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Google' })).not.toBeInTheDocument()
-  })
-
   it('leads back to the ordinary page and keeps the page to return to', () => {
     answer([{ id: 'p1', provider: 'entra_id', display_name: TYPED }])
     render(<LoginForm orgSlug="example" />)
@@ -77,7 +65,7 @@ describe("LoginForm on an organization's own link", () => {
   ])('is the ordinary page with %s', (_name, data, error) => {
     answer(data, error)
     render(<LoginForm orgSlug="nobody" />)
-    expect(screen.queryByText('Or use your email')).not.toBeInTheDocument()
+    expect(screen.queryByText('Organization SSO')).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Not this organization' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Microsoft' })).toBeInTheDocument()
   })

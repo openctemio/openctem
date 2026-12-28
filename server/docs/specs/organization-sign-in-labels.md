@@ -11,8 +11,8 @@
 - That name is in the public answer of `GET /api/v1/auth/sso/providers?org=`.
   It often contains the organization's name, so whoever tries short names can
   read it.
-- A person who follows their organization's link gets the password form first and
-  their organization's button last.
+- A person who followed the wrong organization's link has no way to the ordinary
+  page.
 - In the admin console, a provider that waits for an owner's approval reads "Not
   set up". The administrator sets it up again, and has no link to send to the
   owner.
@@ -30,8 +30,7 @@ waits says so.
   names. A SAML connection has an empty name, as before. The names an
   administrator typed stay where a signed-in member or an administrator reads
   them.
-- **R3.** With `?org=` and at least one provider, the organization's buttons come
-  first, then "Or use your email" with the password form, then "Not this
+- **R3.** With `?org=` and at least one provider, the page offers "Not this
   organization", which opens the ordinary page and keeps the page to return to.
   The title stays "Sign in": the page never names the organization.
 - **R4.** With `?org=` and no provider, the page is the ordinary one. An unknown
@@ -45,7 +44,7 @@ waits says so.
 
 ## Not in this spec
 
-A way to name the organization on the sign-in page, and to look up an
+The order of the sign-in page. A way to name the organization on the sign-in page, and to look up an
 organization by its short name.
 
 ## Tests

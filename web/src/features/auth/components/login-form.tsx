@@ -26,7 +26,6 @@ import {
   FormMessage,
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
-import { Skeleton } from '@/components/ui/skeleton'
 import { EntryBanner, EntryDivider, EntrySubmit } from '@/components/entry'
 import { TextLink } from '@/components/ui/text-link'
 import { PasswordInput } from '@/components/password-input'
@@ -280,14 +279,12 @@ export function LoginForm({
   const ssoOrg = orgSlug ?? discoveredOrg ?? undefined
 
   // Fetch the organization's SSO providers (?org= or discovered)
-  const { data: ssoProviders, error: ssoProvidersError } = useTenantSSOProviders(ssoOrg ?? null)
+  const { data: ssoProviders } = useTenantSSOProviders(ssoOrg ?? null)
 
-  // The page of one organization (its own link): its sign-in comes first. An
-  // unknown organization and one without single sign-on both get the ordinary
-  // page. While typing, the discovered buttons stay below, so nothing moves.
+  // An unknown organization and one without single sign-on look the same: the
+  // ordinary page.
   const hasOrgProviders = !!ssoOrg && !!ssoProviders && ssoProviders.length > 0
-  const orgPending = !!orgSlug && !ssoProviders && !ssoProvidersError
-  const orgPage = !!orgSlug && hasOrgProviders
+  // The way out of an organization's own link; it keeps the page to return to.
   const ordinaryPage = new URLSearchParams(searchParams.toString())
   for (const name of ['org', 'error', 'reason']) ordinaryPage.delete(name)
   const ordinaryQuery = ordinaryPage.toString()
@@ -583,25 +580,6 @@ export function LoginForm({
           </EntryBanner>
         )}
 
-        {orgPending && (
-          <div aria-hidden data-slot="organization-providers-pending" className="grid gap-3.5">
-            <Skeleton className="h-9" />
-            <EntryDivider>{t('auth.login.orUseEmail', 'Or use your email')}</EntryDivider>
-          </div>
-        )}
-        {orgPage && (
-          <>
-            <OrganizationProviderButtons
-              primary
-              providers={ssoProviders}
-              disabled={isLoading}
-              loadingProvider={loadingSSOProvider}
-              onSelect={startOrgSignIn}
-            />
-            <EntryDivider>{t('auth.login.orUseEmail', 'Or use your email')}</EntryDivider>
-          </>
-        )}
-
         {/* Email Field */}
         <FormField
           control={form.control}
@@ -681,15 +659,14 @@ export function LoginForm({
         {unverifiedEmail && <ResendVerification email={unverifiedEmail} />}
 
         {/* Submit Button */}
-        <EntrySubmit variant={orgPage ? 'outline' : 'signal'} disabled={isLoading}>
+        <EntrySubmit disabled={isLoading}>
           {sending ? <Loader2 aria-hidden className="size-4 animate-spin" /> : null}
           {t('auth.login.submit', 'Sign in')}
         </EntrySubmit>
 
         {/* Social sign-in: only providers the backend has configured; the
-            block keeps its place while that answer loads. The page of one
-            organization offers that organization's sign-in only. */}
-        {showSocialLogin && !orgPage && !orgPending && (
+            block keeps its place while that answer loads. */}
+        {showSocialLogin && (
           <SocialProviderButtons
             providers={authProviders}
             failed={!!authProvidersError}
@@ -700,8 +677,8 @@ export function LoginForm({
           />
         )}
 
-        {/* The organization found by the typed email's domain */}
-        {hasOrgProviders && !orgPage && (
+        {/* The organization's sign-in (?org= or the typed email's domain) */}
+        {hasOrgProviders && (
           <>
             <EntryDivider>{t('auth.login.ssoSection', 'Organization SSO')}</EntryDivider>
             <OrganizationProviderButtons
@@ -713,7 +690,7 @@ export function LoginForm({
           </>
         )}
 
-        {orgPage && !reauth && (
+        {orgSlug && hasOrgProviders && !reauth && (
           <TextLink
             href={`/login${ordinaryQuery && `?${ordinaryQuery}`}`}
             className="self-center text-body font-medium max-sm:inline-flex max-sm:min-h-9 max-sm:items-center"
