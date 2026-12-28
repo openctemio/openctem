@@ -165,6 +165,9 @@ type TestAIConnectionResponse struct {
 	UsageMissing bool `json:"usage_missing"`
 	// Models are the names the server has for "model".
 	Models []string `json:"models"`
+	// ListDenied: the server refused to list its models to this key. Without it, no
+	// models means that the server has no list.
+	ListDenied bool `json:"list_denied"`
 	// Model is the one that was tested: the server's only one when none was sent.
 	Model string `json:"model"`
 	// Window: fits, too_small or not_checked, for a question as long as a typical
@@ -324,7 +327,7 @@ func (h *AISettingsHandler) Test(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, TestAIConnectionResponse{OK: res.OK, Code: res.Code, JSONRefused: res.JSONRefused, UsageMissing: res.NoUsage,
-		Models: nonNil(res.Models), Model: res.Model, Window: res.Window, Format: res.Format})
+		Models: nonNil(res.Models), ListDenied: res.ListDenied, Model: res.Model, Window: res.Window, Format: res.Format})
 }
 
 // AIAutoTriageStore is the organization's automatic AI triage policy
