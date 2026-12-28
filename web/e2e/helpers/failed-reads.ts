@@ -94,7 +94,7 @@ function claims(page: Page): Promise<string[]> {
     for (let n = nodes.nextNode(); n; n = nodes.nextNode()) {
       const said = (n.textContent ?? '').trim()
       const at = n.parentElement
-      if (at && /^0( ?%|\.0.*| \D.*)?$/.test(said) && seen(at))
+      if (at && /^0( ?%|\.0+(?![.\d]).*| \D.*)?$/.test(said) && seen(at))
         out.push(`"${said}" in "${text(at.parentElement?.parentElement ?? at)}"`)
     }
     return [...new Set(out)]
