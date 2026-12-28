@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { actOnSharedSensor } from '../api/use-shared-fleet'
 import { SharedFleetMobileCard, SharedFleetPanel } from '../components/shared-fleet-panels'
 
-const state = vi.hoisted(() => ({ role: 'readonly' as string }))
+const state = vi.hoisted(() => ({ role: 'readonly' as string, extra: 0 }))
 vi.mock('../components/admin-console-shell', () => ({
   useAdmin: () => ({ role: state.role }),
   useAdminOrNull: () => ({ role: state.role }),
@@ -31,6 +31,13 @@ vi.mock('../api/use-shared-fleet', async (orig) => ({
           max_jobs: 4,
           created_at: '2026-10-01T00:00:00Z',
         },
+        ...Array.from({ length: state.extra }, (_, i) => ({
+          id: `x${i}`,
+          name: `shared-extra-${i + 1}`,
+          status: 'active',
+          health: 'offline',
+          created_at: '2026-10-01T00:00:00Z',
+        })),
       ],
     },
   }),
@@ -45,6 +52,7 @@ globalThis.ResizeObserver ??= class {
 beforeEach(() => {
   vi.clearAllMocks()
   state.role = 'readonly'
+  state.extra = 0
 })
 
 describe('SharedFleetPanel', () => {
@@ -55,6 +63,16 @@ describe('SharedFleetPanel', () => {
     expect(within(row).getByText('shared-eu-1')).toBeInTheDocument()
     expect(within(row).getByText('eu')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Actions for the sensor/ })).toBeNull()
+  })
+
+  it('every sensor can be reached when there are more than one page of them', async () => {
+    state.extra = 29
+    const user = userEvent.setup()
+    render(<SharedFleetPanel />)
+    const table = screen.getByRole('table', { name: 'Sensors' })
+    expect(within(table).queryByText('shared-extra-29')).toBeNull()
+    await user.click(screen.getByRole('button', { name: /next page/i }))
+    expect(within(table).getByText('shared-extra-29')).toBeInTheDocument()
   })
 
   it('offers a super admin Pause and Retire in the row menu, each through its confirmation', async () => {

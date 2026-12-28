@@ -1753,7 +1753,7 @@
   "admin.modules.errorTitle": "các mô-đun",
   "admin.modules.expires": "Hết hạn (không bắt buộc)",
   "admin.modules.expiryPast": "Chọn một ngày trong tương lai.",
-  "admin.modules.needsOps": "Từ chối một mô-đun cần quản trị viên vận hành.",
+  "admin.modules.needsOps": "Muốn từ chối mô-đun, cần vai trò có quyền đổi giới hạn. Hãy nâng quyền trước.",
   "admin.modules.reasonAllow": "Đã thêm vào hợp đồng của họ, phiếu 2231",
   "admin.modules.reasonDeny": "Không có trong hợp đồng của họ, phiếu 2231",
   "admin.modules.state.available": "Khả dụng",

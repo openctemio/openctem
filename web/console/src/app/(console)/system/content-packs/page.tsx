@@ -319,7 +319,6 @@ export default function ContentPacksPage() {
           showSearch={false}
           showColumnToggle={false}
           showSelectionCount={false}
-          showPagination={false}
           mobileRow={(c) => <ChannelPhoneCard channel={c} />}
           emptyMessage={t(
             'admin.cp.noChannels',
