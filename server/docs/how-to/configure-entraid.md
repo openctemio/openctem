@@ -565,7 +565,7 @@ AuthnContextClassRef must be a multi-factor context (Entra sends
 `http://schemas.microsoft.com/claims/multipleauthn` after MFA). Enforce MFA for
 the application with Conditional Access and sign in again.
 
-### "This organization asks for a second step" after a Microsoft sign-in
+### "This organization needs a second step" after a Microsoft sign-in
 
 The organization asks this member for two-factor authentication of their own (a
 personal address under "allowed with two-factor", or an administrator from

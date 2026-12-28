@@ -192,7 +192,7 @@ export function MfaSessionStep({
         <EntryBanner
           tone="info"
           role="status"
-          title={t('auth.mfaSession.passwordTitle', 'This organization asks for a second step')}
+          title={t('auth.mfaSession.passwordTitle', 'This organization needs a second step')}
         >
           {t(
             'auth.mfaSession.passwordBody',
@@ -213,7 +213,7 @@ export function MfaSessionStep({
         <EntryBanner
           tone="info"
           role="status"
-          title={t('auth.mfaSession.helpTitle', 'This organization asks for a second step')}
+          title={t('auth.mfaSession.helpTitle', 'This organization needs a second step')}
         >
           {t(
             'auth.mfaSession.helpBody',
