@@ -59,6 +59,10 @@ func (r *DashboardFactsRepository) WriteDaySnapshot(ctx context.Context, tenantI
 			tenantID.String(), day); err != nil {
 			return err
 		}
+		// Compiling the statement took twice as long as running it.
+		if _, err := tx.ExecContext(ctx, `SET LOCAL jit = off`); err != nil {
+			return err
+		}
 		res, err := tx.ExecContext(ctx, daySnapshotSQL(tenantID), tenantID.String(), day, at.UTC(), pq.Array(dashboard.PriorityValues))
 		if err != nil {
 			return err
