@@ -281,11 +281,61 @@ func TestDashboardFacts_OldestDirtyAssetOfTheLane_DB(t *testing.T) {
 		if !ok {
 			continue
 		}
-		if _, _, err := repo.ParkDirty(ctx, tenant, asset, dashboardfact.BoundStatementTimeout); err != nil {
-			t.Fatal(err)
+		if p, ok, err := repo.ParkDirty(ctx, tenant, asset, dashboardfact.BoundStatementTimeout); err != nil || !ok || p.AssetID != asset {
+			t.Fatalf("lane %d: parked %s (%v, %v), want %s", lane, p.AssetID, ok, err, asset)
 		}
 		if next, ok, err := repo.OldestDirtyAsset(ctx, tenant, c); err != nil || (ok && next == asset) {
 			t.Errorf("lane %d still offers the parked asset (%v)", lane, err)
 		}
+	}
+}
+
+// The mark of the findings without an asset (DashboardNoAssetID) is a mark
+// like any other: when its claim stops, it is the one that is parked, not an
+// older mark of another lane, and its retry processes it.
+func TestDashboardFacts_ParkTheMarkWithoutAnAsset_DB(t *testing.T) {
+	ctx := context.Background()
+	db, repo, tenant := seedLaneAssets(ctx, t, 12)
+	drainFacts(ctx, t, repo, tenant)
+	const lane = `(hashtextextended($1::uuid::text, 0) & 1073741823) % 4`
+	var none int
+	if err := db.QueryRowContext(ctx, `SELECT `+lane, DashboardNoAssetID.String()).Scan(&none); err != nil {
+		t.Fatal(err)
+	}
+	var older string
+	if err := db.QueryRowContext(ctx, `SELECT a.id FROM assets a WHERE a.tenant_id = $1
+		AND (hashtextextended(a.id::text, 0) & 1073741823) % 4 <> $2 LIMIT 1`, tenant.String(), none).Scan(&older); err != nil {
+		t.Fatalf("an asset of another lane: %v", err)
+	}
+	for _, asset := range []string{older, DashboardNoAssetID.String()} {
+		mustExec(t, db, `INSERT INTO dash_dirty_assets (tenant_id, asset_id, reasons) VALUES ($1, $2, 1)`, tenant.String(), asset)
+	}
+
+	c := dashboardfact.DirtyClaim{Limit: 1, Lane: none, Lanes: 4}
+	asset, ok, err := repo.OldestDirtyAsset(ctx, tenant, c)
+	if err != nil || !ok || asset != DashboardNoAssetID {
+		t.Fatalf("lane %d offers %s (%v, %v), want the mark without an asset", none, asset, ok, err)
+	}
+	p, ok, err := repo.ParkDirty(ctx, tenant, asset, dashboardfact.BoundStatementTimeout)
+	if err != nil || !ok || p.AssetID != DashboardNoAssetID {
+		t.Errorf("parked %s (%v, %v), want the mark without an asset; the older one is %s", p.AssetID, ok, err, older)
+	}
+	if next, ok, err := repo.OldestDirtyAsset(ctx, tenant, c); err != nil || ok {
+		t.Errorf("lane %d still offers %s (%v)", none, next, err)
+	}
+	var others int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM dash_dirty_parked WHERE tenant_id = $1 AND asset_id <> $2`,
+		tenant.String(), DashboardNoAssetID.String()).Scan(&others); err != nil || others != 0 {
+		t.Errorf("%d other assets parked (%v)", others, err)
+	}
+
+	if n, err := repo.ProcessParked(ctx, tenant, DashboardNoAssetID, 3*time.Second); err != nil || n != 1 {
+		t.Errorf("the retry processed %d marks (%v), want 1", n, err)
+	}
+	var left int
+	if err := db.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM dash_dirty_parked WHERE tenant_id = $1 AND asset_id = $2)
+		+ (SELECT count(*) FROM dash_dirty_assets WHERE tenant_id = $1 AND asset_id = $2)`,
+		tenant.String(), DashboardNoAssetID.String()).Scan(&left); err != nil || left != 0 {
+		t.Errorf("%d rows of it left after the retry (%v)", left, err)
 	}
 }
