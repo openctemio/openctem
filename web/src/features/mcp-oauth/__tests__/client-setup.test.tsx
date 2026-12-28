@@ -52,6 +52,8 @@ async function pick(name: string) {
   await user.click(await screen.findByRole('option', { name }))
 }
 
+const openSkills = () => fireEvent.click(screen.getByRole('button', { name: /^Add the skills/ }))
+
 describe('the steps are those of the README of the skills', () => {
   it.each(APPLICATION_IDS)('%s', (id) => {
     const text = section(headings[id]) + section('Copy the skills')
@@ -98,11 +100,14 @@ describe('ClientSetup', () => {
 
   it('shows only the steps of the picked application, with this address', async () => {
     show()
+    openSkills()
     expect(screen.getByText(/claude plugin install openctem@openctem/)).toBeInTheDocument()
     await pick('Codex')
+    fireEvent.click(screen.getByRole('button', { name: 'Connect and sign in' }))
     expect(
       screen.getByText(new RegExp(`codex mcp add openctem --url ${URL_HERE}`))
     ).toBeInTheDocument()
+    openSkills()
     expect(screen.queryByText(/claude plugin/)).not.toBeInTheDocument()
     // Adding the server opens the sign-in page already: a login command after
     // it would ask a second time and leave two connections.
@@ -120,6 +125,7 @@ describe('ClientSetup', () => {
     show()
     await pick('Another application')
     expect(screen.getByText(URL_HERE)).toBeInTheDocument()
+    openSkills()
     expect(screen.getByText(/cp -R skills/)).toBeInTheDocument()
     expect(screen.getByText(/get_guide/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Download the skills' })).toBeInTheDocument()
@@ -132,6 +138,7 @@ describe('ClientSetup', () => {
     const revoke = vi.spyOn(URL, 'revokeObjectURL').mockReturnValue()
     show()
     await pick('Claude (web, desktop)')
+    openSkills()
     fireEvent.click(screen.getByRole('button', { name: 'openctem-check-cve' }))
     await waitFor(() => expect(revoke).toHaveBeenCalledWith('blob:x'))
     expect(String(fetchFn.mock.calls[0][0])).toContain(
@@ -148,6 +155,7 @@ describe('ClientSetup', () => {
     )
     show()
     await pick('Claude (web, desktop)')
+    openSkills()
     const pressed = screen.getByRole('button', { name: 'openctem-check-cve' })
     const other = screen.getByRole('button', { name: 'openctem-my-work-today' })
     fireEvent.click(pressed)
