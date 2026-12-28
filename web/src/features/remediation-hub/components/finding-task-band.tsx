@@ -63,7 +63,7 @@ export function FindingTaskBand({
             {task.title}
           </Link>
           <TaskStatePill state={task.state} />
-          <DeadlinePill task={task} />
+          <DeadlinePill task={task} worded />
         </div>
       ))}
     </div>
