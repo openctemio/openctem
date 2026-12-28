@@ -464,9 +464,10 @@ func (s *VulnerabilityService) auditReviewers(ctx context.Context, by shared.ID,
 		events = append(events, event)
 	}
 	actx := audit.AuditContext{TenantID: findings[0].TenantID().String(), ActorID: by.String()}
-	for i, err := range s.logEvents(ctx, actx, events) {
-		if err != nil {
-			s.logger.Warn("failed to audit finding reviewer", "finding_id", findings[i].ID().String(), "error", err)
+	errs := s.logEvents(ctx, actx, events)
+	for i, f := range findings {
+		if err := errs[i]; err != nil {
+			s.logger.Warn("failed to audit finding reviewer", "finding_id", f.ID().String(), "error", err)
 		}
 	}
 }
@@ -495,7 +496,7 @@ func (s *VulnerabilityService) tellReviewer(ctx context.Context, c ReviewerChang
 		NotificationType: notification.TypeFindingAssigned, Severity: act.highest.String(),
 		Title: "You check a finding: " + act.first.Title(), Body: act.first.Message(),
 		Message:      notification.Msg("finding.reviewer", "finding", act.first.Title(), "message", act.first.Message()),
-		ResourceType: "finding", URL: "/findings/" + act.first.ID().String(), ActorID: &c.By,
+		ResourceType: auditdom.ResourceTypeFinding.String(), URL: "/findings/" + act.first.ID().String(), ActorID: &c.By,
 	}
 	if act.count == 1 {
 		id := act.first.ID()

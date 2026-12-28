@@ -243,7 +243,7 @@ func (h *VulnerabilityHandler) ListPossibleReviewers(w http.ResponseWriter, r *h
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	_ = json.NewEncoder(w).Encode(map[string]any{"data": items})
+	_ = json.NewEncoder(w).Encode(map[string]any{"data": items}) //nolint:goconst // the envelope of a list
 }
 
 // BulkSetFindingReviewer handles POST /api/v1/findings/bulk/reviewer

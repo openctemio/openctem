@@ -373,7 +373,7 @@ func TestReviewer_LetGoWhileItIsGiven_DB(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := tx.Exec(`UPDATE findings SET reviewer_id = $2::uuid, reviewer_at = now() WHERE id = $1`, f.String(), c.meanwhile); err != nil {
+		if _, err := tx.ExecContext(context.Background(), `UPDATE findings SET reviewer_id = $2::uuid, reviewer_at = now() WHERE id = $1`, f.String(), c.meanwhile); err != nil {
 			t.Fatal(err)
 		}
 		var code int

@@ -49,7 +49,7 @@ type ItemResult struct {
 	ID      string `json:"id"`
 	Outcome string `json:"outcome"`
 	Reason  string `json:"reason"`
-	// Code is what a client recognises the reason by; empty on an operation
+	// Code is what a client recognizes the reason by; empty on an operation
 	// from before the upgrade.
 	Code string `json:"code,omitempty"`
 	// Person is who has the place already, when that is the reason.
