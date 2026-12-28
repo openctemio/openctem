@@ -139,13 +139,13 @@ func findingsPage(list url.Values) url.Values {
 	// no filter for them alone but the severity.
 	severity := q.Get(bySeverity)
 	switch q.Get(informational) {
-	case "true":
+	case queryParamTrue:
 		if severity != "" {
 			return nil
 		}
 		q.Del(informational)
 		q.Set(bySeverity, string(vulnerability.SeverityInfo))
-	case "false":
+	case queryParamFalse:
 		if severity == "" {
 			break
 		}
@@ -157,7 +157,7 @@ func findingsPage(list url.Values) url.Values {
 		q.Del(informational)
 	default:
 		if severity == "" {
-			q.Set(informational, "true")
+			q.Set(informational, queryParamTrue)
 		}
 	}
 	return q
