@@ -18,6 +18,8 @@ looks the same as a run that found nothing.
 - **R4.** The figure stays when the failed report itself is cleaned up after 7 days, also when another report of the
   step fails or is sent again later.
 - **R5.** It never says why in words of the report or of the database.
+- **R6.** When the figure cannot be written, the report is failed all the same and the error is logged. The next report
+  of the step that fails counts both.
 
 ## Acceptance scenarios
 
@@ -75,3 +77,4 @@ looks the same as a run that found nothing.
 | R1, R3, R4, scenarios 1, 3 to 5 | `postgres`: `TestStepReportsNotSaved_DB`; `handler`: `TestRunMapNode_ReportsNotSaved`; web: `run-map.test.tsx` |
 | R2, scenario 2 | `integration`: `TestIngestV2_DeadJobFailsItsReport` |
 | R5 | the figure is a number; the texts are the console's own |
+| R6 | `postgres`: `TestStepReportsNotSaved_FailedWithoutTheCount_DB` |

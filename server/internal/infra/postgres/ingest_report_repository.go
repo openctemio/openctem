@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/lib/pq"
@@ -223,17 +224,29 @@ func (r *IngestReportRepository) Finish(ctx context.Context, id shared.ID, state
 	return nil
 }
 
+// markReportFailedSQL marks report $1 failed unless it already finished.
+const markReportFailedSQL = `
+	UPDATE ingest_reports SET state = 'failed', updated_at = NOW()
+	WHERE id = $1 AND state NOT IN ('completed', 'expired', 'failed')`
+
 // MarkFailed marks a report failed unless it already finished, and counts it
-// on its step run.
+// on its step run. A dead job is told only once, and a step may wait for this
+// report, so an error while counting never keeps the report from being failed:
+// it is logged, and the next report of the step that fails counts this one too.
 func (r *IngestReportRepository) MarkFailed(ctx context.Context, id shared.ID) error {
-	err := r.changeAndCount(ctx, id, 1, `
-		UPDATE ingest_reports SET state = 'failed', updated_at = NOW()
-		WHERE id = $1 AND state NOT IN ('completed', 'expired', 'failed')`, id.String())
-	if err != nil {
-		return fmt.Errorf("mark ingest report failed: %w", err)
+	countErr := r.changeAndCount(ctx, id, 1, markReportFailedSQL, id.String())
+	if countErr == nil {
+		return nil
 	}
+	if _, err := r.db.ExecContext(ctx, markReportFailedSQL, id.String()); err != nil {
+		return fmt.Errorf("mark ingest report failed: %w", errors.Join(err, countErr))
+	}
+	slog.ErrorContext(ctx, "ingest: a failed report is not counted on its step", "report_ref", id.String(), "error", countErr)
 	return nil
 }
+
+// stepCountLockTimeout bounds the wait for the step run a report is counted on.
+const stepCountLockTimeout = 5 * time.Second
 
 // changeAndCount changes the state of one report and moves the number of
 // reports that could not be saved on its step run (reports_not_saved) by delta,
@@ -242,6 +255,10 @@ func (r *IngestReportRepository) MarkFailed(ctx context.Context, id shared.ID) e
 // below the failed reports still stored (they include those that failed before
 // they were counted), and it keeps those already cleaned up. A report without
 // a step run, or one that did not change, counts nothing.
+//
+// Lock order: the report, then its step run, as when a command is deleted (its
+// foreign keys clear the report's reference, then the step's). Nothing locks a
+// step run before one of its reports.
 func (r *IngestReportRepository) changeAndCount(ctx context.Context, id shared.ID, delta int, update string, args ...any) error {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -253,6 +270,9 @@ func (r *IngestReportRepository) changeAndCount(ctx context.Context, id shared.I
 		return err
 	}
 	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, fmt.Sprintf(`SET LOCAL lock_timeout = %d`, stepCountLockTimeout.Milliseconds())); err != nil {
 		return err
 	}
 	var step, tenant string

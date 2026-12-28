@@ -87,3 +87,56 @@ func TestStepReportsNotSaved_DB(t *testing.T) {
 	want("a report of another organization", a, 2)
 	want("and not on its own step", b, 2)
 }
+
+// A step that cannot be counted (its row is locked by someone else) does not
+// keep the report from being failed: a dead job is told only once, and a step
+// may wait for the report. The next report that fails counts both.
+func TestStepReportsNotSaved_FailedWithoutTheCount_DB(t *testing.T) {
+	db := openHopDB(t)
+	ctx := context.Background()
+	reports := NewIngestReportRepository(&DB{DB: db})
+	steps := NewStepRunRepository(&DB{DB: db})
+	h := newHopTenant(t, db, 0)
+	report := func() shared.ID {
+		t.Helper()
+		id := shared.NewID()
+		hopExec(t, db, `INSERT INTO ingest_reports (id, tenant_id, sensor_id, report_id, command_id, state, media_type, header_digest, expires_at)
+			VALUES ($1, $2, $3, $4, $5, 'processing', 'application/json', 'd', now() + interval '1 hour')`, id, h.tenant, h.sensor, shared.NewID(), h.command)
+		return id
+	}
+	check := func(when string, id shared.ID, n int) {
+		t.Helper()
+		rep, err := reports.GetByID(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sr, err := steps.GetByID(ctx, h.stepRun)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rep.State != "failed" || sr.ReportsNotSaved != n {
+			t.Errorf("%s: the report is %q and %d are counted, want failed and %d", when, rep.State, sr.ReportsNotSaved, n)
+		}
+	}
+	first, second := report(), report()
+
+	lock, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = lock.Rollback() }()
+	if _, err := lock.ExecContext(ctx, `SELECT 1 FROM scan_run_steps WHERE id = $1 FOR UPDATE`, h.stepRun.String()); err != nil {
+		t.Fatal(err)
+	}
+	if err := reports.MarkFailed(ctx, first); err != nil {
+		t.Fatalf("the report was not failed because its step could not be counted: %v", err)
+	}
+	check("while the step is locked", first, 0)
+	if err := lock.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if err := reports.MarkFailed(ctx, second); err != nil {
+		t.Fatal(err)
+	}
+	check("after the next one", second, 2)
+}
