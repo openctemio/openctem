@@ -169,7 +169,8 @@ refresh running without one. If the cookie does not come back, the page loads an
 In the browser, refreshes share one in-tab promise and a cross-tab Web Lock, and a
 refresh another tab finished moments ago is reused instead of repeated. When a
 session ends, the sign-in page says why (signed out elsewhere or for safety,
-expired, or ended by an administrator).
+expired, or ended by an administrator). The other tabs of the browser close with it
+(`web/docs/organization-switch.md`).
 
 A refresh the organization refuses is not a dead session
 (`web/src/lib/auth/refresh-failure.ts`). Only a 401 or `OWN_SIGN_IN_REQUIRED`
