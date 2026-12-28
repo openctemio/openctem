@@ -334,7 +334,7 @@ func TestSameIndex(t *testing.T) {
 	}
 }
 
-// Every shipped index build is recognised as its own once it is done, so a cut
+// Every shipped index build is recognized as its own once it is done, so a cut
 // off one ends well for each of them.
 func TestShippedIndexBuildsAreTheirOwn(t *testing.T) {
 	db := testdb.PrivateDatabase(t, "migrate_idx_shipped", "../../migrations")

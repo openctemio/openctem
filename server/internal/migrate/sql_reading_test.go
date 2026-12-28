@@ -143,7 +143,7 @@ func TestMigrationsWithTheirOwnTransactions(t *testing.T) {
 	}
 }
 
-// buildBefore recognised a file that only builds an index before its parts were
+// buildBefore recognized a file that only builds an index before its parts were
 // read too.
 var buildBefore = regexp.MustCompile(`(?is)^\s*CREATE\s+(?:UNIQUE\s+)?INDEX\s+CONCURRENTLY\s+` +
 	`(?:IF\s+NOT\s+EXISTS\s+)?("[^".]+"|[a-z_][a-z0-9_$]*)\s+ON\s[^;]*;?\s*$`)
