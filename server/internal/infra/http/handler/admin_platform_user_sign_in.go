@@ -25,6 +25,7 @@ const (
 	signInOrganization   = "uses_organization"
 	signInPasswordNotSet = "password_not_set"
 	signInNotVerified    = "email_not_verified"
+	signInOtherRefused   = "other_sign_in_refused"
 	signInWrongPassword  = "wrong_password"
 	signInWrongCode      = "wrong_code"
 	signInNothingFound   = "nothing_found"
@@ -55,8 +56,8 @@ type AdminSignInRefused struct {
 // AdminSignInAnswer is why one address cannot sign in.
 type AdminSignInAnswer struct {
 	// Cause: no_account, blocked, locked, uses_provider, uses_organization,
-	// password_not_set, email_not_verified, wrong_password, wrong_code or
-	// nothing_found.
+	// password_not_set, email_not_verified, other_sign_in_refused,
+	// wrong_password, wrong_code or nothing_found.
 	Cause string `json:"cause"`
 	// MayBeHidden: there may be an account this administrator may not see (a
 	// console administrator's). Set for every no_account answer to somebody
@@ -128,7 +129,28 @@ func (h *AdminPlatformUserHandler) signInAnswer(ctx context.Context, address str
 	for _, f := range refused {
 		a.Refused = append(a.Refused, AdminSignInRefused{Reason: string(f.Reason), Tries: f.Tries, FirstAt: f.FirstAt, LastAt: f.LastAt})
 	}
+	if account != nil && otherSignInRefused(a.Cause, account, refused) {
+		a.Cause = signInOtherRefused
+	}
 	return a
+}
+
+// otherSignInRefused reports whether an account that its password opens was
+// last refused another way in (Google, Microsoft, GitHub): after its last
+// sign-in, and after its last wrong password or code.
+func otherSignInRefused(cause string, u *postgres.PlatformUserSummary, refused []refusedsignin.Refused) bool {
+	switch cause {
+	case signInNothingFound, signInWrongPassword, signInWrongCode:
+	default:
+		return false
+	}
+	for _, f := range refused {
+		if f.Reason.Social() && (u.LastLoginAt == nil || f.LastAt.After(*u.LastLoginAt)) &&
+			(u.LastFailedLoginAt == nil || f.LastAt.After(*u.LastFailedLoginAt)) {
+			return true
+		}
+	}
+	return false
 }
 
 // signInCause is the first cause that fits the account as it is now.

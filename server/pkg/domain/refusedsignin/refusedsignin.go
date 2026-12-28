@@ -44,6 +44,15 @@ const (
 // an address, never a reason a caller records.
 const NotKept Reason = "not_kept"
 
+// Social reports whether r is a refused Google, Microsoft or GitHub sign-in.
+func (r Reason) Social() bool {
+	switch r {
+	case SocialSignUpClosed, SocialUseOrganization, SocialOtherSignIn, SocialAddressUnproven:
+		return true
+	}
+	return false
+}
+
 // Valid reports whether a caller may record r.
 func (r Reason) Valid() bool {
 	switch r {
