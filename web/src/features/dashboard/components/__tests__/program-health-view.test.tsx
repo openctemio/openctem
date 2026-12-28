@@ -57,10 +57,13 @@ describe('ProgramHealthView', () => {
   })
 
   it('nothing validated yet is not measured, with the reason, and never 0%', () => {
+    summary = { ...idle, data }
     validationHook = { ...idle, data: { downgrade_validated: 0, downgrade_pct: 0 } }
-    const { container } = render(<ProgramHealthView />)
-    expect(screen.getByText('No finding was validated yet')).toBeInTheDocument()
-    expect(container.textContent).not.toMatch(/0%\s*\(|\b0%/)
+    render(<ProgramHealthView />)
+    const reason = screen.getByText('No finding was validated yet')
+    const tile = reason.closest('[data-state="not-measured"]')
+    expect(tile).toHaveTextContent('Not measured')
+    expect(tile).not.toHaveTextContent('0%')
   })
 
   it('an organization without findings has no trend and no re-open rate', () => {
