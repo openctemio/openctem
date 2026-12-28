@@ -11,7 +11,7 @@ A person who installs an AI agent in their own network cannot connect it from wh
 
 | Fact | Where |
 |---|---|
-| The address is `/api/v1/mcp`. `POST /mcp` is a page address: 403 `CSRF_INVALID`, "Cross-origin request refused". | `web/src/proxy.ts`, `web/src/lib/server-auth-cookies.ts` |
+| The address is `/api/v1/mcp`. `POST /mcp` answers 404 and names it; a POST to any page address is 403 `CSRF_INVALID`, "Cross-origin request refused". | `web/src/proxy.ts`, `web/src/lib/middleware/mcp-address.ts`, `web/src/lib/server-auth-cookies.ts` |
 | Return addresses: https on any host, IP address included; http only on a loopback host. On loopback the port may differ; host spelling, path and query must be equal, so `127.0.0.1` and `localhost` are two addresses. At most 20. | `server/pkg/domain/mcpoauth/redirect.go` |
 | A registered application can be deleted, not changed. | `routes/mcp_oauth.go`, `registerMCPClientRoutes` |
 | The consent page is open for 10 minutes, a sign-in code works once, for 60 seconds. | `mcpoauth/model.go` |
@@ -50,7 +50,7 @@ A person who installs an AI agent in their own network cannot connect it from wh
 - R15 Each switch has one line on what stops working when it is off. Today that is missing for API keys and for each thing an assistant may read.
 
 **When it fails**
-- R16 One list by the message people see, with the fix: 403, "Cannot connect the application", `invalid_grant`, expired page, 401, 0 assets, missing tools. The connection test opens the matching entry when a check fails.
+- R16 One list by the message people see, with the fix: 404 or 403 for a wrong address, "Cannot connect the application", `invalid_grant`, expired page, 401, 0 assets, missing tools. The connection test opens the matching entry when a check fails.
 
 **Docs**
 - R17 The same steps in the user guide, in English. A test keeps addresses, ports and lifetimes in page, docs and server equal.

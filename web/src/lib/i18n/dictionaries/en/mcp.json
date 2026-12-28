@@ -416,7 +416,7 @@
   "mcp.test.none": "Nothing is connected yet. Sign in, then test again.",
   "mcp.test.run": "Test connection",
   "mcp.test.serverOff": "The MCP server is turned off for this organization: every request is refused until an owner turns it on under Policy.",
-  "mcp.trouble.address": "403, \"Cross-origin request refused\"",
+  "mcp.trouble.address": "404, \"There is no MCP server here\", or 403, \"Cross-origin request refused\"",
   "mcp.trouble.addressFix": "Wrong address. Use exactly this one:",
   "mcp.trouble.choose": "Choose what you see.",
   "mcp.trouble.client": "The page \"Cannot connect the application\"",

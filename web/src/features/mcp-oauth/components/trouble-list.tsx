@@ -35,7 +35,10 @@ export function TroubleList({ endpoint, open, entry, onChange, onOpenTab }: Trou
   const items: { id: TroubleId; title: string; fix: string; extra?: ReactNode }[] = [
     {
       id: 'address',
-      title: t('mcp.trouble.address', '403, "Cross-origin request refused"'),
+      title: t(
+        'mcp.trouble.address',
+        '404, "There is no MCP server here", or 403, "Cross-origin request refused"'
+      ),
       fix: t('mcp.trouble.addressFix', 'Wrong address. Use exactly this one:'),
       extra: (
         <>

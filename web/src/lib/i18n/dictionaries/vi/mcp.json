@@ -416,7 +416,7 @@
   "mcp.test.none": "Chưa có kết nối nào. Hãy đăng nhập rồi kiểm tra lại.",
   "mcp.test.run": "Kiểm tra kết nối",
   "mcp.test.serverOff": "Máy chủ MCP đang tắt cho tổ chức này: mọi yêu cầu đều bị từ chối cho đến khi chủ sở hữu bật lại trong mục Chính sách.",
-  "mcp.trouble.address": "403, \"Cross-origin request refused\"",
+  "mcp.trouble.address": "404, \"There is no MCP server here\", hoặc 403, \"Cross-origin request refused\"",
   "mcp.trouble.addressFix": "Sai địa chỉ. Dùng nguyên địa chỉ này:",
   "mcp.trouble.choose": "Chọn điều bạn thấy.",
   "mcp.trouble.client": "Trang \"Cannot connect the application\"",
