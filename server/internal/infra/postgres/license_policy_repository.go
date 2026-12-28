@@ -232,26 +232,25 @@ func (r *LicensePolicyRepository) moveFindings(ctx context.Context, query string
 }
 
 // ResolveFindings closes license findings the policy no longer flags, with
-// an activity entry each.
+// an activity entry each (written by the database, with the old and the new
+// status).
 func (r *LicensePolicyRepository) ResolveFindings(ctx context.Context, tenantID shared.ID, ids []shared.ID) (int, error) {
-	return r.moveFindings(ctx, `
-		WITH prior AS (
-			SELECT id, status FROM findings
-			WHERE tenant_id = $1 AND id = ANY($2::uuid[])
-			FOR UPDATE
-		), moved AS (
-			UPDATE findings f SET status = 'resolved',
-				resolution = 'The license policy no longer flags this package',
-				closure_reason = '`+licapp.ClosureReason+`', verification = 'none', resolved_at = NOW(), resolved_by = NULL, updated_at = NOW()
-			FROM prior
-			WHERE f.tenant_id = $1 AND f.id = prior.id AND f.tool_name = `+licenseToolName+`
-			  AND `+autoCloseableSQL("f")+`
-			RETURNING f.id, prior.status AS old_status
-		)
-		INSERT INTO finding_activities (id, tenant_id, finding_id, activity_type, actor_type, actor_name, changes, source, created_at)
-		SELECT gen_random_uuid(), $1, m.id, 'status_changed', 'system', 'system: license policy',
-			jsonb_build_object('old_status', m.old_status, 'new_status', 'resolved', 'reason', 'license_policy'), 'auto', NOW()
-		FROM moved m`, tenantID, ids)
+	if len(ids) == 0 {
+		return 0, nil
+	}
+	n, err := r.db.execWithTransition(ctx, findingTransition{
+		ActivityType: "status_changed", Source: "auto", Reason: "license_policy",
+		ActorType: "system", ActorName: "system: license policy",
+	}, `
+		UPDATE findings f SET status = 'resolved',
+			resolution = 'The license policy no longer flags this package',
+			closure_reason = '`+licapp.ClosureReason+`', verification = 'none', resolved_at = NOW(), resolved_by = NULL, updated_at = NOW()
+		WHERE f.tenant_id = $1 AND f.id = ANY($2::uuid[]) AND f.tool_name = `+licenseToolName+`
+		  AND `+autoCloseableSQL("f"), tenantID.String(), pq.Array(vexIDStrings(ids)))
+	if err != nil {
+		return 0, fmt.Errorf("close license findings: %w", err)
+	}
+	return int(n), nil
 }
 
 // ReopenFindings reopens license findings the policy closed and flags again.
