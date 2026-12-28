@@ -23,6 +23,8 @@ type AdminOverviewHandler struct {
 	admins     adminActiveLister
 	// readApprovals counts what waits for one platform owner's decision (nil: not counted).
 	readApprovals approvalsReader
+	// countAIRefused counts the live automations whose owner may not ask the AI (nil: not counted).
+	countAIRefused func(ctx context.Context) (int, error)
 	// shippedSchema is the newest migration this binary ships (0: unknown).
 	shippedSchema int64
 	now           func() time.Time
@@ -63,6 +65,32 @@ func mayEverApprove(a *admin.AdminUser) bool {
 func (h *AdminOverviewHandler) WithApprovals(read approvalsReader) *AdminOverviewHandler {
 	h.readApprovals = read
 	return h
+}
+
+// aiRefusedCountLimit bounds that count: it must not cost the caller the rest
+// of the overview.
+const aiRefusedCountLimit = 2 * time.Second
+
+// WithAIAutomationsRefused counts the live automations that ask the AI and
+// whose owner may not. A number of the whole installation, no names.
+func (h *AdminOverviewHandler) WithAIAutomationsRefused(count func(ctx context.Context) (int, error)) *AdminOverviewHandler {
+	h.countAIRefused = count
+	return h
+}
+
+// aiAutomationsRefused is nil when the number is not known.
+func (h *AdminOverviewHandler) aiAutomationsRefused(ctx context.Context) *int {
+	if h.countAIRefused == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, aiRefusedCountLimit)
+	defer cancel()
+	n, err := h.countAIRefused(ctx)
+	if err != nil {
+		h.logger.Warn("count automations whose owner may not ask the AI", "error", err)
+		return nil
+	}
+	return &n
 }
 
 // AdminOverviewOrgRef names one organization in an attention item.
@@ -116,6 +144,9 @@ type AdminOverviewPlatform struct {
 	ScanRunsPastDeadline int64                `json:"scan_runs_past_deadline"`
 	OutboxFailed         int64                `json:"outbox_failed"`
 	OutboxDead           int64                `json:"outbox_dead"`
+	// AIAutomationsOwnerRefused counts live automations whose AI step is
+	// refused because of their owner; null when it could not be counted.
+	AIAutomationsOwnerRefused *int `json:"ai_automations_owner_refused"`
 }
 
 // AdminOverviewResponse is GET /api/v1/admin/overview.
@@ -130,7 +161,7 @@ type AdminOverviewResponse struct {
 // Get returns the attention counts.
 //
 // @Summary      Console overview (attention queue)
-// @Description  Counts a platform administrator should act on: organizations without an owner, emergency-access sign-ins, failed administrator actions, overdue break-glass tests, schema drift, offline platform sensors, stuck work. Any admin role.
+// @Description  Counts a platform administrator should act on: organizations without an owner, emergency-access sign-ins, failed administrator actions, overdue break-glass tests, schema drift, offline platform sensors, stuck work, automations whose AI step is refused because of their owner. Any admin role.
 // @Tags         Admin
 // @Produce      json
 // @Success      200  {object}  AdminOverviewResponse
@@ -168,6 +199,7 @@ func (h *AdminOverviewHandler) Get(w http.ResponseWriter, r *http.Request) {
 	}
 
 	resp := buildAdminOverview(counts, ops, overdue, h.shippedSchema, now)
+	resp.Platform.AIAutomationsOwnerRefused = h.aiAutomationsRefused(ctx)
 	if me := middleware.GetAdminUser(ctx); h.readApprovals != nil && mayEverApprove(me) {
 		waiting, oldest, err := h.readApprovals(ctx, me.ID().String(), now)
 		if err != nil {

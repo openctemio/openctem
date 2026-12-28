@@ -343,10 +343,11 @@ type TestAnswer struct {
 	JSONRefused bool
 	// UsageMissing: the server does not report tokens; they are estimated.
 	UsageMissing bool
-	// Models, Model, ChooseModel and Window: see llm.Checked.
+	// Models, Model, ChooseModel, ListDenied and Window: see llm.Checked.
 	Models      []string
 	Model       string
 	ChooseModel bool
+	ListDenied  bool
 	Window      string
 	// Format is the provider kind that answers, with an error: see llm.Checked.
 	Format string
