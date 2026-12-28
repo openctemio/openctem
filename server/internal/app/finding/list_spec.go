@@ -167,7 +167,8 @@ func (s *VulnerabilityService) CountOutOfScopeReasonsBySpec(ctx context.Context,
 	return repo.CountOutOfScopeReasons(ctx, where)
 }
 
-// findingDuplicatesRepo counts the duplicates of a page of findings.
+// findingPageFactsRepo reads what a list shows of its findings beside their own
+// rows, for the whole page in one statement.
 type findingPageFactsRepo interface {
 	FindingPageFactsWhere(ctx context.Context, w *filterspec.Where, tenantID shared.ID, ids []shared.ID) (map[shared.ID]vulnerability.FindingPageFacts, error)
 }
