@@ -89,7 +89,7 @@ type scimUserRequest struct {
 	DisplayName string      `json:"displayName"`
 	Name        *scimName   `json:"name"`
 	Emails      []scimEmail `json:"emails"`
-	Active      *bool       `json:"active"`
+	Active      *scimBool   `json:"active"`
 	ExternalID  string      `json:"externalId"`
 }
 
@@ -198,7 +198,7 @@ func (h *SCIMHandler) CreateUser(w http.ResponseWriter, r *http.Request) {
 	}
 	active := true
 	if req.Active != nil {
-		active = *req.Active
+		active = bool(*req.Active)
 	}
 
 	res, created, err := h.provisioning.CreateOrActivate(r.Context(), tenantID, scim.ProvisionInput{
@@ -290,7 +290,7 @@ func (h *SCIMHandler) ReplaceUser(w http.ResponseWriter, r *http.Request) {
 	}
 	active := true
 	if req.Active != nil {
-		active = *req.Active
+		active = bool(*req.Active)
 	}
 	if active && middleware.SCIMLeaveOnly(r.Context()) {
 		h.scimError(w, http.StatusForbidden, "", "SCIM provisioning is not available for this organization: only deactivation is accepted")
@@ -492,6 +492,24 @@ func parseUserNameFilter(filter string) (string, error) {
 	return rest, nil
 }
 
+// scimBool is a boolean that some directories send as text: Entra ID writes
+// "False" to deactivate a person unless the tenant URL carries its
+// compatibility flag. Anything but true or false is an error, never a guess.
+type scimBool bool
+
+// UnmarshalJSON reads true, false, or either word as a string in any case.
+func (b *scimBool) UnmarshalJSON(data []byte) error {
+	switch strings.ToLower(string(data)) {
+	case queryParamTrue, `"true"`:
+		*b = true
+	case queryParamFalse, `"false"`:
+		*b = false
+	default:
+		return errors.New("active must be true or false")
+	}
+	return nil
+}
+
 // activeFromPatch extracts the desired active state from PatchOps. Supports both
 // `{op:replace,path:active,value:false}` and `{op:replace,value:{active:false}}`.
 func activeFromPatch(ops []scimPatchOp) (bool, bool) {
@@ -501,17 +519,17 @@ func activeFromPatch(ops []scimPatchOp) (bool, bool) {
 		}
 		path := strings.ToLower(strings.TrimSpace(op.Path))
 		if path == "active" {
-			var b bool
-			if err := json.Unmarshal(op.Value, &b); err == nil {
-				return b, true
+			var b *scimBool
+			if err := json.Unmarshal(op.Value, &b); err == nil && b != nil {
+				return bool(*b), true
 			}
 		}
 		if path == "" {
 			var obj struct {
-				Active *bool `json:"active"`
+				Active *scimBool `json:"active"`
 			}
 			if err := json.Unmarshal(op.Value, &obj); err == nil && obj.Active != nil {
-				return *obj.Active, true
+				return bool(*obj.Active), true
 			}
 		}
 	}
