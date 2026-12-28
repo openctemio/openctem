@@ -2,6 +2,8 @@
 -- one organization, held like any other by a person or through a group, made the
 -- first time somebody is given one. Nobody holds one after this migration, and no
 -- existing role changes.
+-- lock-ok(index): roles holds a handful of rows per organization and the partial index covers no row yet, so the build under the lock is instant.
+-- lock-ok(validate): roles holds a handful of rows per organization and the new column is null in all of them, so the check under the lock is instant.
 SET LOCAL lock_timeout = '5s';
 ALTER TABLE roles ADD COLUMN IF NOT EXISTS ai_level text NULL;
 ALTER TABLE roles ADD CONSTRAINT roles_ai_level_shape CHECK (
