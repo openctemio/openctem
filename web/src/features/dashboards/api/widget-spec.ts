@@ -131,11 +131,14 @@ export interface WidgetCatalog {
 
 export const WIDGET_CATALOG_KEY = '/api/v1/me/dashboards/widget-catalog'
 
-/** The typed widget catalog (static per release; cached for the session). */
-export function useWidgetCatalog() {
+/**
+ * The typed widget catalog (static per release; cached for the session).
+ * `enabled: false` reads nothing (a panel nobody has opened).
+ */
+export function useWidgetCatalog(enabled = true) {
   const { currentTenant } = useTenant()
   return useSWR<WidgetCatalog>(
-    currentTenant ? WIDGET_CATALOG_KEY : null,
+    currentTenant && enabled ? WIDGET_CATALOG_KEY : null,
     (url: string) => get<WidgetCatalog>(url),
     { revalidateOnFocus: false, dedupingInterval: 60 * 60 * 1000 }
   )
