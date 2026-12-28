@@ -254,7 +254,8 @@ var findingCreateSQL = `
 			` + findingObservedColumnsSQL + `,
 			` + findingPracticeColumnsSQL + `,
 			` + findingVerificationColumnsSQL + `,
-			` + findingExploitFeedColumnsSQL + `
+			` + findingExploitFeedColumnsSQL + `,
+			assigned_to, assigned_at, assigned_by
 		)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34,
 			$35, $36, $37, $38, $39, $40, $41, $42, $43, $44, $45, $46, $47, $48, $49, $50,
@@ -269,8 +270,15 @@ var findingCreateSQL = `
 	findingObservedPlaceholders(95+findingTypeColumnCount+findingNetworkColumnCount+findingScannerColumnCount+findingIdentityColumnCount+findingSLAKEVColumnCount) +
 	findingPracticePlaceholders(95+findingTypeColumnCount+findingNetworkColumnCount+findingScannerColumnCount+findingIdentityColumnCount+findingSLAKEVColumnCount+findingObservedColumnCount) +
 	findingVerificationPlaceholders(95+findingTypeColumnCount+findingNetworkColumnCount+findingScannerColumnCount+findingIdentityColumnCount+findingSLAKEVColumnCount+findingObservedColumnCount+findingPracticeColumnCount) +
-	findingExploitFeedPlaceholders(95+findingTypeColumnCount+findingNetworkColumnCount+findingScannerColumnCount+findingIdentityColumnCount+findingSLAKEVColumnCount+findingObservedColumnCount+findingPracticeColumnCount+findingVerificationColumnCount) + `)
+	findingExploitFeedPlaceholders(95+findingTypeColumnCount+findingNetworkColumnCount+findingScannerColumnCount+findingIdentityColumnCount+findingSLAKEVColumnCount+findingObservedColumnCount+findingPracticeColumnCount+findingVerificationColumnCount) +
+	findingAssignmentPlaceholders(95+findingTypeColumnCount+findingNetworkColumnCount+findingScannerColumnCount+findingIdentityColumnCount+findingSLAKEVColumnCount+findingObservedColumnCount+findingPracticeColumnCount+findingVerificationColumnCount+findingExploitFeedColumnCount) + `)
 	`
+
+// findingAssignmentPlaceholders are the values of assigned_to, assigned_at and
+// assigned_by.
+func findingAssignmentPlaceholders(first int) string {
+	return ", " + placeholder(first) + ", " + placeholder(first+1) + ", " + placeholder(first+2)
+}
 
 // findingCreateArgs is the argument list for findingCreateSQL. metadata is
 // passed in because Create merges the source metadata into it.
@@ -403,6 +411,9 @@ func findingCreateArgs(finding *vulnerability.Finding, metadata []byte) ([]any, 
 	args = append(args, findingPracticeArgs(finding)...)
 	args = append(args, findingVerificationArgs(finding)...)
 	args = append(args, findingExploitFeedArgs(finding)...)
+	// Who it is assigned to. Left out before, so a pentest finding written with
+	// an assignee was stored without one.
+	args = append(args, nullID(finding.AssignedTo()), nullTime(finding.AssignedAt()), nullID(finding.AssignedBy()))
 	return args, nil
 }
 
