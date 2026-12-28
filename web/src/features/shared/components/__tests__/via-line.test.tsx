@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 
 import { ViaLine } from '../via-line'
 import { readVia, viaSentence, type ApiVia } from '../../lib/via'
@@ -32,6 +33,27 @@ describe('ViaLine: a person through an AI', () => {
   it('marks an AI agent as one', () => {
     render(<ViaLine person="Le Ha" via={{ kind: 'ai_agent', name: 'Pentest', verified: true }} />)
     expect(text()).toBe('Le Ha, via Pentest, AI agent')
+  })
+
+  it('an agent that ran by itself comes first; a press tells who answers for it', async () => {
+    const via: ApiVia = {
+      kind: 'ai_agent',
+      name: 'Pentest',
+      automatic: true,
+      person: { id: 'u1', name: 'Le Ha' },
+    }
+    render(<ViaLine person="Le Ha" via={via} />)
+    expect(text()).toBe('Pentest, ran by itself, AI agent')
+    expect(screen.queryByText(/Le Ha/)).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: /ran by itself/ }))
+    expect(await screen.findByText('Le Ha is responsible for this AI agent.')).toBeInTheDocument()
+    expect(viaSentence(vi, 'Lê Hà', via)).toBe('Pentest, tự chạy')
+  })
+
+  it('without a person who answers there is nothing to press', () => {
+    render(<ViaLine via={{ kind: 'ai_agent', name: 'Pentest', automatic: true }} />)
+    expect(text()).toBe('Pentest, ran by itself, AI agent')
+    expect(screen.queryByRole('button')).toBeNull()
   })
 
   it('an API key is named and is not an AI', () => {

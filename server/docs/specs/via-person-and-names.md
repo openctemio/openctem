@@ -15,7 +15,7 @@ at once.
 
 - **R1.** A person gave the work: "Le Ha, via Pentest". The label holds that person.
 - **R2.** Nobody gave it (a schedule, an event, a rule): the agent comes first, "Pentest, ran by itself". A click tells
-  who is responsible and which rule or standing work started it. The line never reads as if that person had pressed
+  who is responsible. The line never reads as if that person had pressed
   anything. Creating a rule is not giving work.
 - **R3.** The responsible person is the one recorded with the run, not worked out again. When a team answers for the
   agent, the click shows the team and the label holds no person.
@@ -82,6 +82,12 @@ at once.
 | R8 | exports, logs and tool answers hold no former name they did not show before | with the code: the guards of each |
 | R9 | an application named like a member or agent, also with look-alike letters: refused at approval, nothing granted; another organization's member: not refused | `TestApprove_MemberNameRefused_DB` |
 | R2, R10 | the line and its popover, light and dark, 1440 and 390 | `via-line.test.tsx`, `79-finding-ai-contributions.spec.ts` |
+
+## Next step
+
+A press on "ran by itself" also names the automation that started the agent and links to it, only for a person who may
+open automations. Others read "started by an automation". The server decides this, so the name is not in an answer to
+somebody who may not see it.
 
 ## Out of scope
 

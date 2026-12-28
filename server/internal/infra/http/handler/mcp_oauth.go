@@ -563,6 +563,8 @@ func (h *MCPOAuthHandler) consentError(w http.ResponseWriter, err error) {
 		apierror.BadRequest(easmValidationMessage(err)).WriteJSON(w)
 	case errors.Is(err, mcpoauthapp.ErrNothingToGrant):
 		apierror.Forbidden("You have none of the access this application asks for in this organization").WriteJSON(w)
+	case errors.Is(err, mcpoauthapp.ErrNameTaken):
+		apierror.Forbidden("This application has the name of a member or an AI agent of your organization").WriteJSON(w)
 	case errors.Is(err, mcpoauthapp.ErrPolicy):
 		apierror.Forbidden("Your organization does not allow this application").WriteJSON(w)
 	case errors.Is(err, mcpoauthapp.ErrConsentUnavailable):

@@ -497,6 +497,9 @@ func (s *Service) ApproveAccess(ctx context.Context, requestID, userID, tenantID
 	if s.blockedReason(pol, req.Client, tenantID) != "" {
 		return "", ErrPolicy
 	}
+	if err := s.refuseMemberName(ctx, req.Client, tenantID); err != nil {
+		return "", err
+	}
 	device := req.Flow == mcpoauth.FlowDevice
 	if deviceRefused(pol, req.Flow) {
 		return "", ErrDeviceFlowDisabled

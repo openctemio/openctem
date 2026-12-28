@@ -26,9 +26,9 @@ func (f *labelFixture) write(ctx context.Context) shared.ID {
 }
 
 // run is the context of an agent run; by is who gave the work (nil: nobody).
-func (f *labelFixture) run(agent shared.ID, by *shared.ID, owners ...aianalysis.OwnerRef) context.Context {
+func (f *labelFixture) run(aiAgent shared.ID, by *shared.ID, owners ...aianalysis.OwnerRef) context.Context {
 	return aianalysis.WithProvenance(context.Background(), aianalysis.Provenance{
-		TenantID: f.tenant, AIAgentID: agent, AIAgentName: "Triage helper", RunID: shared.NewID(), TriggeredBy: by, Accountable: owners})
+		TenantID: f.tenant, AIAgentID: aiAgent, AIAgentName: "Triage helper", RunID: shared.NewID(), TriggeredBy: by, Accountable: owners})
 }
 
 func (f *labelFixture) read(id shared.ID) vialabel.View {
@@ -84,9 +84,9 @@ func TestViaPerson_GivenWork(t *testing.T) {
 
 func TestViaPerson_RanByItself(t *testing.T) {
 	f := newLabelFixture(t)
-	agent := shared.NewID()
+	aiAgent := shared.NewID()
 	own := f.owner(aianalysis.OwnerUser)
-	auto, given := f.write(f.run(agent, nil, own)), f.write(f.run(agent, &f.person, own))
+	auto, given := f.write(f.run(aiAgent, nil, own)), f.write(f.run(aiAgent, &f.person, own))
 	if v := f.read(auto); v.Person == nil || v.Person.ID != f.person {
 		t.Errorf("label %+v, want the responsible person", v)
 	}

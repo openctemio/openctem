@@ -402,8 +402,9 @@ func (h *VulnerabilityHandler) batchRequesterNames(ctx context.Context, tid shar
 // (run once, only when a group could use it).
 func (h *VulnerabilityHandler) batchSelfApprovalFor(r *http.Request, batches []*vulnerability.ApprovalBatch) func(*vulnerability.ApprovalBatch) bool {
 	callerID := middleware.GetUserID(r.Context())
+	caller, err := shared.IDFromString(callerID)
 	own := func(b *vulnerability.ApprovalBatch) bool {
-		return callerID != "" && b.Status == vulnerability.ApprovalStatusPending && !b.RequestedBy.IsZero() && b.RequestedBy.String() == callerID
+		return err == nil && b.Status == vulnerability.ApprovalStatusPending && b.IsOwnRequestOf(caller)
 	}
 	need := false
 	for _, b := range batches {

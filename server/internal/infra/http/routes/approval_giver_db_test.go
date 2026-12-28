@@ -18,18 +18,18 @@ import (
 
 type giverHarness struct {
 	*approvalsBulkHarness
-	org   string
-	agent shared.ID
+	org     string
+	aiAgent shared.ID
 }
 
 // newGiverHarness is an organization with one AI agent.
 func newGiverHarness(t *testing.T) *giverHarness {
-	h := &giverHarness{approvalsBulkHarness: newApprovalsBulkHarness(t), agent: shared.NewID()}
+	h := &giverHarness{approvalsBulkHarness: newApprovalsBulkHarness(t), aiAgent: shared.NewID()}
 	db := &postgres.DB{DB: h.db}
 	h.svc.SetAIAgentChecker(postgres.NewAIAnalysisRepository(db))
 	h.svc.SetSeverityRequestRepository(postgres.NewSeverityRequestRepository(db))
 	h.org = h.approvalsBulkHarness.org()
-	id := h.agent.String()
+	id := h.aiAgent.String()
 	h.exec(`INSERT INTO users (id, email, name, kind, service_tenant_id) VALUES ($1, $2, 'Triage helper', 'service', $3)`,
 		id, "svc-"+id+"@service-accounts.invalid", h.org)
 	t.Cleanup(func() { _, _ = h.db.ExecContext(context.Background(), `DELETE FROM users WHERE id = $1`, id) })
@@ -42,7 +42,7 @@ func newGiverHarness(t *testing.T) *giverHarness {
 // run is the context of an agent run that by gave (nil: it ran by itself and
 // responsible answers for it).
 func (h *giverHarness) run(by *policyUser, responsible policyUser) context.Context {
-	p := aidom.Provenance{TenantID: shared.MustIDFromString(h.org), AIAgentID: h.agent, AIAgentName: "Triage helper", RunID: shared.NewID(),
+	p := aidom.Provenance{TenantID: shared.MustIDFromString(h.org), AIAgentID: h.aiAgent, AIAgentName: "Triage helper", RunID: shared.NewID(),
 		Accountable: []aidom.OwnerRef{{Kind: aidom.OwnerUser, ID: shared.MustIDFromString(responsible.id), Name: "Example Person"}}}
 	if by != nil {
 		id := shared.MustIDFromString(by.id)
@@ -55,7 +55,7 @@ func (h *giverHarness) run(by *policyUser, responsible policyUser) context.Conte
 func (h *giverHarness) asks(ctx context.Context, findingID string) string {
 	h.t.Helper()
 	a, err := h.svc.RequestApproval(ctx, finding.RequestApprovalInput{TenantID: h.org, FindingID: findingID, RequestedStatus: "false_positive",
-		Justification: "the banner is a fixture", RequestedBy: h.agent.String(), ClosureReason: "test_or_example_code", WrittenByAI: true})
+		Justification: "the banner is a fixture", RequestedBy: h.aiAgent.String(), ClosureReason: "test_or_example_code", WrittenByAI: true})
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -101,7 +101,7 @@ func TestApprovalByGiver_Group_DB(t *testing.T) {
 		TenantID: shared.MustIDFromString(h.org), SourceType: vulnerability.ApprovalBatchSourceVulnerabilities,
 		SourceID: shared.NewID(), SourceLabel: "CVE-2026-0001", RequestedStatus: "false_positive", ClosureReason: "detection_error",
 		FindingIDs:    []shared.ID{shared.MustIDFromString(f1), shared.MustIDFromString(f2)},
-		Justification: "the scanner matched a banner", RequestedBy: h.agent})
+		Justification: "the scanner matched a banner", RequestedBy: h.aiAgent})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +118,7 @@ func TestApprovalByGiver_Severity_DB(t *testing.T) {
 	giver, other := h.member(h.org, "admin"), h.member(h.org, "admin")
 	f, _ := h.findingOnAsset(h.org, "high")
 	res, err := h.svc.ChangeFindingSeverity(h.run(&giver, giver), finding.ChangeSeverityInput{
-		TenantID: h.org, FindingID: f, ActorID: h.agent.String(), Severity: "low", Reason: "the impact is low"})
+		TenantID: h.org, FindingID: f, ActorID: h.aiAgent.String(), Severity: "low", Reason: "the impact is low"})
 	if err != nil {
 		t.Fatal(err)
 	}
