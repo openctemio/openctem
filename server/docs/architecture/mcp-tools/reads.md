@@ -36,6 +36,7 @@ All of them read as the person the connection belongs to. Except `get_vulnerabil
 | `search_knowledge` | folders marked restricted, folders of other teams, files that wait for approval | also for an administrator; the answer says the same whether such a folder exists or not |
 | `get_program_figures` | the riskiest findings of the summary | they are rows: `list_findings` has them |
 | `get_ai_answer` | the AI's quotes, and who asked | `words` (summary and reasons) come only where the [details of the finding](../mcp-server.md#details-of-a-finding) may be sent, cleaned as a description is, and never for a leaked secret; `words_reason` says why not. Over the limit of findings read with details (`too_many_reads`) the verdict still comes. An answer without words (`none`) uses up no read |
+| `list_ai_questions` | the search of the page | it also looks at the place of a finding and at parts of its title that are not sent |
 | `list_leaked_accounts` | the password, its kind, and where it leaked | they are read in the console, one at a time, and audited |
 
 The figures count what the page counts, campaigns kept from AI included: a total names nothing.

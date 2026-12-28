@@ -45,7 +45,6 @@ func (h *MCPHandler) buildAIAnswerTools() []mcpTool {
 				"Then get_ai_answer for one of them." + mcpUntrustedHint,
 			InputSchema: json.RawMessage(`{"type":"object","properties":{` +
 				`"group":{"type":"string","enum":["needs_look","working","finished"]},` +
-				`"search":{"type":"string","maxLength":100,"description":"part of the finding's title"},` +
 				`"page":{"type":"integer","minimum":1},"limit":{"type":"integer","minimum":1,"maximum":25,"description":"rows per page (default 25)"}}}`),
 			Class:        aipolicy.ClassInternal,
 			RequiredPerm: string(permission.FindingsRead),
@@ -219,11 +218,12 @@ type mcpAIQuestion struct {
 	ConsoleURL        string        `json:"console_url,omitempty"`
 }
 
+// aiQuestionArgs has no search: the one of the page also looks at what an
+// application is not sent of a finding.
 type aiQuestionArgs struct {
-	Group  string `json:"group"`
-	Search string `json:"search"`
-	Page   int    `json:"page"`
-	Limit  int    `json:"limit"`
+	Group string `json:"group"`
+	Page  int    `json:"page"`
+	Limit int    `json:"limit"`
 }
 
 func (h *MCPHandler) toolListAIQuestions(ctx context.Context, tenantID string, raw json.RawMessage) (any, error) {
@@ -231,13 +231,9 @@ func (h *MCPHandler) toolListAIQuestions(ctx context.Context, tenantID string, r
 	if err := parseToolArgs(raw, &a); err != nil {
 		return nil, err
 	}
-	a.Search = strings.TrimSpace(a.Search)
-	if len([]rune(a.Search)) > maxAIQuestionSearch {
-		return nil, toolInputError{"search is too long"}
-	}
 	page, limit := min(max(a.Page, 1), pagination.MaxPage), insideLimit(a.Limit)
 	list, _, err := h.reads.AIAnswers.OwnQuestions(ctx, tenantID, actingPerson(ctx),
-		aitriagedom.QuestionFilter{Group: a.Group, Search: a.Search, Limit: limit + 1, Offset: (page - 1) * limit})
+		aitriagedom.QuestionFilter{Group: a.Group, Limit: limit + 1, Offset: (page - 1) * limit})
 	if err != nil {
 		return nil, err
 	}
