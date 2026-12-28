@@ -575,3 +575,22 @@ func truncate(s string, n int) string {
 	}
 	return s
 }
+
+// MemberNames implements mcpoauth.Repository.
+func (r *MCPOAuthRepository) MemberNames(ctx context.Context, tenantID shared.ID) ([]string, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT DISTINCT u.name FROM tenant_members tm JOIN users u ON u.id = tm.user_id
+		WHERE tm.tenant_id = $1 AND tm.status = 'active' AND u.erased_at IS NULL AND u.name <> ''`, tenantID.String())
+	if err != nil {
+		return nil, fmt.Errorf("list member names: %w", err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, fmt.Errorf("scan member name: %w", err)
+		}
+		out = append(out, name)
+	}
+	return out, rows.Err()
+}

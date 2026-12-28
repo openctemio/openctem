@@ -167,18 +167,25 @@ func (s *VulnerabilityService) CountOutOfScopeReasonsBySpec(ctx context.Context,
 	return repo.CountOutOfScopeReasons(ctx, where)
 }
 
-// findingDuplicatesRepo counts the duplicates of a page of findings.
-type findingDuplicatesRepo interface {
-	CountDuplicatesOfWhere(ctx context.Context, w *filterspec.Where, ids []shared.ID) (map[shared.ID]int, error)
+// findingPageFactsRepo reads what a list shows of its findings beside their own
+// rows, for the whole page in one statement.
+type findingPageFactsRepo interface {
+	FindingPageFactsWhere(ctx context.Context, w *filterspec.Where, tenantID shared.ID, ids []shared.ID) (map[shared.ID]vulnerability.FindingPageFacts, error)
 }
 
-// ListFindingsWithDuplicatesBySpec is ListFindingsBySpec plus, per listed
-// finding, how many findings marked as its duplicates the caller can read.
-// The count is compiled with the same actor as the list (tenant, data
+// FindingRowFacts is what a list row says beside the finding's own fields.
+type FindingRowFacts struct {
+	Turn       vulnerability.FindingTurn
+	Duplicates int
+}
+
+// ListFindingsWithFactsBySpec is ListFindingsBySpec plus, per listed finding,
+// whose turn it is and how many findings marked as its duplicates the caller
+// can read. The count is compiled with the same actor as the list (tenant, data
 // scope, private programs, pentest membership), so a duplicate on an asset
 // outside the caller's scope is neither shown nor counted. One extra
-// statement whatever the page size.
-func (s *VulnerabilityService) ListFindingsWithDuplicatesBySpec(ctx context.Context, c FilterCaller, spec *filterspec.Spec) (pagination.Result[*vulnerability.Finding], map[shared.ID]int, error) {
+// statement whatever the page size, for all facts together.
+func (s *VulnerabilityService) ListFindingsWithFactsBySpec(ctx context.Context, c FilterCaller, spec *filterspec.Spec) (pagination.Result[*vulnerability.Finding], map[shared.ID]FindingRowFacts, error) {
 	var empty pagination.Result[*vulnerability.Finding]
 	repo, ok := s.findingRepo.(findingWhereRepo)
 	if !ok {
@@ -196,27 +203,33 @@ func (s *VulnerabilityService) ListFindingsWithDuplicatesBySpec(ctx context.Cont
 	if err != nil {
 		return empty, nil, err
 	}
-	dups, ok := s.findingRepo.(findingDuplicatesRepo)
+	facts, ok := s.findingRepo.(findingPageFactsRepo)
 	if !ok {
 		return result, nil, nil
 	}
-	// The count is an enhancement: when it cannot be computed the list stands
-	// without it.
 	visible, err := filterspec.Compile(&filterspec.Spec{}, vulnerability.FindingFields, actor)
 	if err != nil {
-		s.logger.Debug("compile duplicate visibility failed", "error", err)
-		return result, nil, nil
+		return empty, nil, err
+	}
+	tid, err := shared.IDFromString(c.TenantID)
+	if err != nil {
+		return empty, nil, fmt.Errorf("%w: invalid tenant id", shared.ErrValidation)
 	}
 	ids := make([]shared.ID, 0, len(result.Data))
 	for _, f := range result.Data {
 		ids = append(ids, f.ID())
 	}
-	counts, err := dups.CountDuplicatesOfWhere(ctx, visible, ids)
+	// Without the facts there is no list, rather than one with a wrong turn.
+	read, err := facts.FindingPageFactsWhere(ctx, visible, tid, ids)
 	if err != nil {
-		s.logger.Debug("count duplicates failed", "error", err)
-		return result, nil, nil
+		return empty, nil, err
 	}
-	return result, counts, nil
+	out := make(map[shared.ID]FindingRowFacts, len(result.Data))
+	for _, f := range result.Data {
+		x := read[f.ID()]
+		out[f.ID()] = FindingRowFacts{Turn: f.Turn(x.FindingTurnSignals), Duplicates: x.Duplicates}
+	}
+	return result, out, nil
 }
 
 // GetFindingStatsBySpec computes the findings stats for a decoded filter, as

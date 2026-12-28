@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 
 import { ViaLine } from '../via-line'
 import { readVia, viaSentence, type ApiVia } from '../../lib/via'
@@ -32,6 +32,47 @@ describe('ViaLine: a person through an AI', () => {
   it('marks an AI agent as one', () => {
     render(<ViaLine person="Le Ha" via={{ kind: 'ai_agent', name: 'Pentest', verified: true }} />)
     expect(text()).toBe('Le Ha, via Pentest, AI agent')
+  })
+
+  it('an AI agent that ran by itself comes first; a press tells who answers for it', () => {
+    const via: ApiVia = {
+      kind: 'ai_agent',
+      name: 'Pentest',
+      automatic: true,
+      person: { id: 'u1', name: 'Le Ha' },
+    }
+    render(<ViaLine person="Le Ha" via={via} />)
+    expect(text()).toBe('Pentest, ran by itself, AI agent')
+    expect(screen.queryByText(/Le Ha/)).toBeNull()
+    const hint = screen.getByRole('button', { name: /ran by itself/ })
+    fireEvent.pointerDown(hint, { pointerType: 'touch' })
+    fireEvent.click(hint)
+    expect(screen.getAllByText('Le Ha is responsible for this AI agent.').length).toBeGreaterThan(0)
+    expect(viaSentence(vi, 'Lê Hà', via)).toBe('Pentest, tự chạy')
+  })
+
+  it('only the name is bold, whoever comes first', () => {
+    const pentest: ApiVia = {
+      kind: 'ai_agent',
+      name: 'Pentest',
+      person: { id: 'u1', name: 'Le Ha' },
+    }
+    const weightOf = (words: string | RegExp) =>
+      screen.getByText(words).closest('.font-medium, .font-normal')?.className
+    const { rerender } = render(<ViaLine person="Le Ha" via={pentest} />)
+    expect(weightOf('Le Ha')).toContain('font-medium')
+    expect(weightOf(', via Pentest')).toContain('font-normal')
+    for (const person of [pentest.person, undefined]) {
+      rerender(<ViaLine via={{ ...pentest, automatic: true, person }} />)
+      expect(weightOf('Pentest')).toContain('font-medium')
+      expect(weightOf(', ran by itself')).toContain('font-normal')
+    }
+  })
+
+  it('without a person who answers there is nothing to press', () => {
+    render(<ViaLine via={{ kind: 'ai_agent', name: 'Pentest', automatic: true }} />)
+    expect(text()).toBe('Pentest, ran by itself, AI agent')
+    expect(screen.queryByRole('button')).toBeNull()
   })
 
   it('an API key is named and is not an AI', () => {

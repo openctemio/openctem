@@ -1320,6 +1320,8 @@ export interface ApiApproval {
    * show it as plain text only.
    */
   requested_via?: string
+  /** The AI agent, application or API key that made the request, and for whom. */
+  via?: ApiVia
   justification: string
   /** The closure reason the request applies (absent on older requests). */
   closure_reason?: string

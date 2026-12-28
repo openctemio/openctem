@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/openctemio/openctem/server/pkg/domain/aianalysis"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vialabel"
 )
 
@@ -57,9 +58,29 @@ func labelOf(ctx context.Context) (vialabel.Label, bool) {
 		return l, true
 	}
 	if p, ok := aianalysis.ProvenanceFrom(ctx); ok {
-		return vialabel.AIAgent(p.TenantID, nil, p.AIAgentID, p.AIAgentName), true
+		return runLabel(p), true
 	}
 	return vialabel.Label{}, false
+}
+
+// runLabel is the label of a run: the person who gave the work or, when it
+// ran by itself, the person recorded as answering for the agent. A team that
+// answers names no person.
+func runLabel(p aianalysis.Provenance) vialabel.Label {
+	if p.TriggeredBy != nil && !p.TriggeredBy.IsZero() {
+		return vialabel.AIAgent(p.TenantID, p.TriggeredBy, p.AIAgentID, p.AIAgentName)
+	}
+	var responsible *shared.ID
+	for _, o := range p.Accountable {
+		if o.Kind == aianalysis.OwnerUser && !o.ID.IsZero() {
+			id := o.ID
+			responsible = &id
+			break
+		}
+	}
+	l := vialabel.AIAgent(p.TenantID, responsible, p.AIAgentID, p.AIAgentName)
+	l.Automatic = true
+	return l
 }
 
 // labelTx sets ctx's label for the rest of tx. Without a label it does
@@ -76,8 +97,8 @@ func labelTx(ctx context.Context, tx *sql.Tx) error {
 	if l.PersonID != nil && !l.PersonID.IsZero() {
 		person = l.PersonID.String()
 	}
-	if _, err := tx.ExecContext(ctx, `SELECT begin_via_label($1, $2, $3, $4, $5, $6, $7, $8)`,
-		l.TenantID.String(), string(l.Kind), person, l.Ref, l.Name, l.Publisher, l.Verified, l.Suggested); err != nil {
+	if _, err := tx.ExecContext(ctx, `SELECT begin_via_label($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+		l.TenantID.String(), string(l.Kind), person, l.Ref, l.Name, l.Publisher, l.Verified, l.Suggested, l.Automatic); err != nil {
 		return fmt.Errorf("set the agent label: %w", err)
 	}
 	return nil
