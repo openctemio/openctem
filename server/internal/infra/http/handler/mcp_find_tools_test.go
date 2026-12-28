@@ -211,7 +211,7 @@ func TestToolList_IsTheNormalDay(t *testing.T) {
 
 // What an agent says about itself is stored: only a connection a person made
 // has the tool, an API key does not find it, and read_with does not run it.
-func TestDescribeAgent_IsNoReadingToolAndNoTeamKeysTool(t *testing.T) {
+func TestDescribeYourself_IsNoReadingToolAndNoTeamKeysTool(t *testing.T) {
 	const name = "describe_agent"
 	h := newFullMCP()
 	h.ListEveryTool()
