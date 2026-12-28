@@ -50,6 +50,16 @@ describe('AIModelField', () => {
     read.mockClear()
   })
 
+  it('tells a refused list from a server without one', async () => {
+    render(<Form />)
+    await userEvent.click(field())
+    await answer({ models: [], denied: true })
+    expect(says()).toMatch(/This key may not list the models/)
+    await userEvent.click(again())
+    await answer({ models: [] })
+    expect(says()).toMatch(/does not list its models/)
+  })
+
   it('reads the names once when opened, and again with the button', async () => {
     render(<Form />)
     expect(read).not.toHaveBeenCalled()

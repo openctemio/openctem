@@ -13,7 +13,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { closeAutoFocus, resetOpenerForTests } from '@/components/ui/focus-return'
+import { closeAutoFocus, giveFocusBack, resetOpenerForTests } from '@/components/ui/focus-return'
 
 /**
  * After Escape, keyboard focus is back on the button the person pressed to
@@ -211,6 +211,40 @@ describe('focus after closing: the person has already moved on', () => {
     screen.getByRole('textbox', { name: 'Name' }).focus()
     await wait()
     expect(screen.getByRole('textbox', { name: 'Name' })).toHaveFocus()
+  })
+
+  it('its own way back does not take the focus from what came next either', async () => {
+    function Page() {
+      const [open, setOpen] = React.useState(false)
+      const start = React.useRef<HTMLButtonElement>(null)
+      return (
+        <>
+          <button ref={start} onClick={() => setOpen(true)}>
+            Start
+          </button>
+          <input aria-label="Name" />
+          <Sheet open={open} onOpenChange={setOpen}>
+            <SheetContent onCloseAutoFocus={(e) => giveFocusBack(e, start.current)}>
+              <SheetTitle>Surface</SheetTitle>
+              <SheetDescription>text</SheetDescription>
+            </SheetContent>
+          </Sheet>
+        </>
+      )
+    }
+    render(<Page />)
+    const start = screen.getByRole('button', { name: 'Start' })
+    fireEvent.click(start)
+    fireEvent.keyDown(await screen.findByRole('dialog'), { key: 'Escape' })
+    screen.getByRole('textbox', { name: 'Name' }).focus()
+    await wait()
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveFocus()
+
+    fireEvent.click(start)
+    fireEvent.keyDown(await screen.findByRole('dialog'), { key: 'Escape' })
+    ;(document.activeElement as HTMLElement).blur()
+    await wait()
+    expect(start).toHaveFocus()
   })
 
   it('a surface that still holds the focus as it leaves is not something else', () => {

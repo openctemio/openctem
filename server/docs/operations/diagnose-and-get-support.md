@@ -101,6 +101,7 @@ Redis settings and nothing else.
 | Sensor versions | no active sensor is older than the minimum this build supports (counts) | upgrade those sensors |
 | Automations that ask the AI | no live automation asks the AI with an owner who may not (a count) | the page of the automation names the missing permission: give it to the owner, or let a person who has it switch the automation off and on |
 | Audit chain | (reported) entries, chains, known link breaks, rebaselines on record | explain each break with the chain tools ([audit hash chain](../architecture/audit-hash-chain.md)) |
+| Leaked accounts | no leaked account holds extra fields in clear text (counts) | make a backup, then encrypt them in the console: System > Leaked credentials |
 
 Notes on single checks:
 
