@@ -39,8 +39,9 @@ async function openPage(path: string) {
 }
 
 /** What another tab leaves in the shared storage when its session ends. */
-function endElsewhere(reason?: string) {
-  localStorage.setItem(KEY, JSON.stringify({ id: Math.random().toString(36), reason }))
+function endElsewhere(reason?: string, signedOut = !reason) {
+  const id = Math.random().toString(36)
+  localStorage.setItem(KEY, JSON.stringify({ id, reason, signedOut }))
 }
 const hear = () => window.dispatchEvent(new StorageEvent('storage', { key: KEY }))
 const show = () => document.dispatchEvent(new Event('visibilitychange'))
@@ -101,6 +102,37 @@ describe('a session that ended in another tab', () => {
     endElsewhere('session_expired')
     hear()
     expect(replace).toHaveBeenCalledWith('/login?redirect=%2Ffindings%2F1&reason=session_expired')
+  })
+
+  it.each(['session_expired', undefined])(
+    'a session that ended by itself (%s) keeps what belongs to this person, for when they are back',
+    async (reason) => {
+      await openPage('/findings/1')
+      const own = {
+        'openctem:activity:draft:u1:finding:1': 'comment of Ann',
+        'openctem:unsaved-text:knowledge:org-a:u1:doc': '{"text":"of Ann"}',
+      }
+      for (const [k, v] of Object.entries(own)) localStorage.setItem(k, v)
+      sessionStorage.setItem('assistant', '{"owner":"u1:a","question":"of Ann"}')
+      localStorage.setItem('pentest-finding-draft', 'names nobody')
+      endElsewhere(reason, false)
+      hear()
+      expect(dataIsVisible()).toBe(false)
+      expect(store.useAuthStore.getState().user).toBeNull()
+      for (const [k, v] of Object.entries(own)) expect(localStorage.getItem(k)).toBe(v)
+      expect(sessionStorage.getItem('assistant')).toContain('of Ann')
+      expect(localStorage.getItem('pentest-finding-draft')).toBeNull()
+      expect(replace.mock.calls[0][0]).toContain('/login?redirect=%2Ffindings%2F1')
+    }
+  )
+
+  it('a sign-out drops what belongs to this person too', async () => {
+    await openPage('/findings/1')
+    localStorage.setItem('openctem:activity:draft:u1:finding:1', 'comment of Ann')
+    localStorage.setItem('openctem:unsaved-text:knowledge:org-a:u1:doc', '{"text":"of Ann"}')
+    endElsewhere()
+    hear()
+    expect(Object.keys(localStorage)).toEqual([KEY])
   })
 
   it('unsaved text does not hold the page back', async () => {
@@ -174,7 +206,7 @@ describe('a session that ends in this tab', () => {
       vi.fn(async () => Response.json({ success: true, confirmed: true }))
     )
     expect(await signOutModule.signOut()).toBe(true)
-    expect(localStorage.getItem(KEY)).not.toBeNull()
+    expect(JSON.parse(localStorage.getItem(KEY) ?? '{}')).toMatchObject({ signedOut: true })
     expect(localStorage.getItem(KEY)).not.toContain('ann')
     // This tab goes where its own sign-out sends it.
     show()
@@ -199,6 +231,7 @@ describe('a session that ends in this tab', () => {
     store.endSessionAndSignIn(undefined, { reason: 'session_expired' })
     expect(JSON.parse(localStorage.getItem(KEY) ?? '{}')).toMatchObject({
       reason: 'session_expired',
+      signedOut: false,
     })
     expect(actions.localLogoutAction).toHaveBeenCalledTimes(1)
   })

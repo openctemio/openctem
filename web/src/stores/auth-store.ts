@@ -13,7 +13,7 @@
  */
 
 import { clearActivityDrafts } from '@/features/activity/lib/activity-storage'
-import { clearFormDrafts } from '@/lib/form-drafts'
+import { clearFormDrafts, clearUnownedDrafts } from '@/lib/form-drafts'
 import { clearRecentQueries } from '@/features/query/lib/recent'
 import { create } from 'zustand'
 import { devtools } from 'zustand/middleware'
@@ -43,7 +43,12 @@ import { getCookie, removeCookie } from '@/lib/cookies'
 import { env } from '@/lib/env'
 import { localLogoutAction } from '@/features/auth/actions/local-auth-actions'
 import { clearKept } from '@/features/assistant/lib/keep'
-import { announceSessionEnd, sessionEndedElsewhere, watchSessionEnd } from '@/lib/session-end'
+import {
+  announceSessionEnd,
+  lastSessionEnd,
+  sessionEndedElsewhere,
+  watchSessionEnd,
+} from '@/lib/session-end'
 import { leaveWithoutAsking, signOutOrSay } from '@/lib/sign-out'
 import { isSignedOutHere } from '@/lib/sign-out-reason'
 import type { AuthUser, SessionSnapshot } from '@/lib/auth/session-claims'
@@ -68,7 +73,11 @@ interface AuthState {
   logout: (postLogoutRedirectUri?: string) => void
   /** Applies a refreshed session (user claims and expiry, never a token). */
   applySession: (session: SessionSnapshot) => void
-  clearAuth: () => void
+  /**
+   * Forgets the session and what this browser kept for it. `keepOwned` leaves the
+   * drafts that carry their person: nobody else is offered them.
+   */
+  clearAuth: (options?: { keepOwned?: boolean }) => void
   setError: (error: string) => void
   clearError: () => void
 
@@ -137,7 +146,7 @@ export function endSessionAndSignIn(
   // Another tab has ended it already, and somebody may be signed in again:
   // that session is not this page's to end.
   if (sessionEndedElsewhere()) {
-    leaveEndedPage(options?.reason)
+    leaveEndedPage()
     return
   }
   sessionEnding = true
@@ -147,7 +156,7 @@ export function endSessionAndSignIn(
   // back (it only skips the form when a team is selected).
   removeCookie(env.cookies.tenant)
   removeCookie(env.cookies.pendingTenants)
-  announceSessionEnd(options?.reason)
+  announceSessionEnd({ signedOut: false, reason: options?.reason })
   localLogoutAction(target).catch(() => {
     window.location.href = target
   })
@@ -155,18 +164,20 @@ export function endSessionAndSignIn(
 
 /**
  * The session of this page ended in another tab. Its data leaves the screen at
- * once, with everything kept for later, and the sign-in page opens in its place.
- * Nothing is ended here: the next person may be signed in already.
+ * once and the sign-in page opens in its place. After a sign-out nothing kept for
+ * later stays; when the session ended by itself, this tab leaves the drafts that
+ * carry their person. Nothing is ended here: the next person may be signed in already.
  */
-function leaveEndedPage(reason?: string): void {
+function leaveEndedPage(): void {
+  const { signedOut, reason } = lastSessionEnd()
   sessionEnding = true
   authPermanentlyFailed = true
   document.body.style.display = 'none'
-  useAuthStore.getState().clearAuth()
-  clearKept()
+  useAuthStore.getState().clearAuth({ keepOwned: !signedOut })
+  if (signedOut) clearKept()
   leaveWithoutAsking()
   const known = sessionEndedMessage(reason) ? (reason as SessionEndReason) : undefined
-  window.location.replace(known ? loginPageUrl(undefined, undefined, known) : '/login')
+  window.location.replace(signedOut ? '/login' : loginPageUrl(undefined, undefined, known))
 }
 
 /**
@@ -218,7 +229,7 @@ export const useAuthStore = create<AuthState>()(
         setupTokenRefresh(expiresIn)
       },
 
-      clearAuth: () => {
+      clearAuth: (options) => {
         set({
           status: 'unauthenticated',
           user: null,
@@ -228,8 +239,12 @@ export const useAuthStore = create<AuthState>()(
 
         clearAllStoredPermissions()
         clearAllLogoCaches()
-        clearFormDrafts()
-        clearActivityDrafts()
+        if (options?.keepOwned) {
+          clearUnownedDrafts()
+        } else {
+          clearFormDrafts()
+          clearActivityDrafts()
+        }
         clearRecentQueries()
       },
 

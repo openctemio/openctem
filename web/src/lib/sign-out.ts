@@ -89,7 +89,7 @@ export async function signOut(target = '/login', onSignedOut?: () => void): Prom
   }
   clearKept()
   onSignedOut?.()
-  announceSessionEnd()
+  announceSessionEnd({ signedOut: true })
   leaveWithoutAsking()
   const landing = sessionLandingPath(target, '/login')
   window.location.assign(confirmed ? landing : withUnconfirmed(landing))

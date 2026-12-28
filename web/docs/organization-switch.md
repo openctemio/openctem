@@ -83,9 +83,12 @@ organization the page shows; otherwise the role of that organization does
 ## A session that ends in one tab
 
 Signing out, or a session that turns out to be over, leaves a note in
-localStorage (`src/lib/session-end.ts`): a random number and, for a session that
-ended by itself, the known reason. The other tabs hear of it at once, take their
-data off the screen, drop what they kept for later and open the sign-in page. A
+localStorage (`src/lib/session-end.ts`): a random number, whether the person
+signed out and, for a session that ended by itself, the known reason. The other
+tabs hear of it at once, take their data off the screen and open the sign-in
+page. After a sign-out they drop what they kept for later. When the session ended
+by itself they leave the drafts that carry their person (comments, unsaved
+documents, the assistant's question). A
 tab the browser had put to sleep, and a page restored by the Back button, compare
 the note before the page is used again. They end nothing themselves, since
 somebody else may be signed in by then. Pages that need no session
