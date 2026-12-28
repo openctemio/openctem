@@ -133,7 +133,7 @@ export function useMcpLabels() {
             'Propose false positives and accepted risks, each decided by another person'
           )
         case MCP_WORK_SCOPE:
-          return t('mcp.scope.work.title', 'Comment, report fixes, file and withdraw your requests')
+          return t('mcp.scope.work.title', 'Comment, report fixes, send requests')
         case MCP_WRITE_SCOPE:
           return t(
             'mcp.scope.write.title',
@@ -148,6 +148,15 @@ export function useMcpLabels() {
           return fallback || scope
       }
     },
+    [t]
+  )
+
+  /** What a scope also allows, in a second line; nothing for most. */
+  const scopeNote = useCallback(
+    (scope: string): string | undefined =>
+      scope === MCP_WORK_SCOPE
+        ? t('mcp.scope.work.hint', 'It can also take back your own requests.')
+        : undefined,
     [t]
   )
 
@@ -195,5 +204,5 @@ export function useMcpLabels() {
     [t]
   )
 
-  return { scopeShort, scopeTitle, clientKind, blockedMessage }
+  return { scopeShort, scopeTitle, scopeNote, clientKind, blockedMessage }
 }
