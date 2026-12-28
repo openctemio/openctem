@@ -223,7 +223,7 @@
   "admin.alerts.unreached.body": "Every alert destination is off or not working. Problems are only shown in this console.",
   "admin.alerts.unreached.title": "Alerts reach nobody",
   "admin.alerts.url": "Webhook address",
-  "admin.alerts.urlHelp": "Write-only, like a password: such addresses often carry a token. For a server on your own network, first add its address under Settings > Private networks.",
+  "admin.alerts.urlHelp": "Write-only; first list a server on your network under Settings > Private networks.",
   "admin.alerts.webhook": "Webhook",
   "admin.ann.cancel": "Cancel",
   "admin.ann.description": "Notices every signed-in user sees as a banner while they are active: planned maintenance, warnings.",

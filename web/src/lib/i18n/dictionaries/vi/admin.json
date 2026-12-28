@@ -223,7 +223,7 @@
   "admin.alerts.unreached.body": "Mọi nơi nhận cảnh báo đều đang tắt hoặc hỏng. Sự cố chỉ hiện trong trang quản trị này.",
   "admin.alerts.unreached.title": "Cảnh báo không tới được ai",
   "admin.alerts.url": "Địa chỉ webhook",
-  "admin.alerts.urlHelp": "Chỉ ghi, như mật khẩu: các địa chỉ này thường chứa token. Với máy chủ trong mạng của bạn, trước hết hãy thêm địa chỉ của nó tại Cài đặt > Mạng riêng.",
+  "admin.alerts.urlHelp": "Chỉ ghi; máy chủ trong mạng của bạn cần thêm địa chỉ tại Cài đặt > Mạng riêng.",
   "admin.alerts.webhook": "Webhook",
   "admin.ann.cancel": "Hủy",
   "admin.ann.description": "Thông báo hiển thị dạng biểu ngữ cho mọi người dùng đã đăng nhập khi đang có hiệu lực: bảo trì theo kế hoạch, cảnh báo.",
