@@ -43,6 +43,9 @@ export interface TicketLink {
   sync_error?: string
 }
 
+/** An icon inside its sentence: the row's label stands on the line of the words, not of the icon. */
+const LINE_ICON = 'me-1.5 inline size-3.5 align-text-bottom'
+
 /**
  * A finding's tracker issues: the linked Jira issues (with their last known
  * status and sync error), any other ticket URL on the finding, and, for who
@@ -191,8 +194,10 @@ export function FindingTicketLinks({
           key={l.id}
           className="text-muted-foreground flex min-w-0 flex-wrap items-center gap-1.5 text-xs"
         >
-          <CircleSlash className="h-3.5 w-3.5 shrink-0" aria-hidden />
-          {t('findings.ticketLinks.deletedInJira', '{key} was deleted in Jira', { key: l.key })}
+          <span>
+            <CircleSlash className={LINE_ICON} aria-hidden />
+            {t('findings.ticketLinks.deletedInJira', '{key} was deleted in Jira', { key: l.key })}
+          </span>
           {active.length === 0 && canLink && (
             <Button variant="link" size="sm" onClick={() => setCreateOpen(true)}>
               {t('findings.ticketLinks.createNew', 'Create a new ticket')}
@@ -207,8 +212,10 @@ export function FindingTicketLinks({
             className="text-muted-foreground flex min-w-0 flex-wrap items-center gap-1.5 text-xs"
             title={h.detail || undefined}
           >
-            <CircleSlash className="h-3.5 w-3.5 shrink-0" aria-hidden />
-            {holdText(h)}
+            <span>
+              <CircleSlash className={LINE_ICON} aria-hidden />
+              {holdText(h)}
+            </span>
             {canLink && (
               <Button
                 variant="link"
@@ -228,8 +235,10 @@ export function FindingTicketLinks({
           className="justify-start text-xs"
           onClick={() => setOpen(true)}
         >
-          <Link2 className="me-1 h-3.5 w-3.5" aria-hidden />
-          {t('findings.ticketLinks.linkExisting', 'Link an existing issue')}
+          <span>
+            <Link2 className={LINE_ICON} aria-hidden />
+            {t('findings.ticketLinks.linkExisting', 'Link an existing issue')}
+          </span>
         </Button>
       )}
 

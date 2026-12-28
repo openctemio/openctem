@@ -104,7 +104,7 @@ async function openFirst(page: Page) {
 }
 
 test(
-  'on a desktop every value starts at the same edge',
+  'on a desktop every value starts at the same edge, on the line of its label',
   { tag: ['@findings'] },
   async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
@@ -142,5 +142,37 @@ test(
     )
     expect(starts.length).toBeGreaterThan(5)
     expect(starts.filter((s) => Math.abs(s.off) > 1)).toEqual([])
+
+    // The first words of a value stand on the line of its label.
+    const lines = await page.locator('main [data-slot="property-row"]').evaluateAll((all) => {
+      const pen = document.createElement('canvas').getContext('2d')!
+      const baseline = (root: Element) => {
+        const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+        for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+          const host = n.parentElement!
+          if (!n.textContent?.trim() || host.closest('[data-slot="avatar"]')) continue
+          const range = document.createRange()
+          range.selectNodeContents(n)
+          const r = range.getClientRects()[0]
+          if (!r || r.width <= 1) continue
+          const cs = getComputedStyle(host)
+          pen.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`
+          return r.bottom - pen.measureText('x').fontBoundingBoxDescent
+        }
+        return undefined
+      }
+      return all
+        .filter((row) => row.getBoundingClientRect().height > 0)
+        .map((row) => {
+          const [label, value] = [row.querySelector('dt')!, row.querySelector('dd')!]
+          const [a, b] = [baseline(label), baseline(value)]
+          return {
+            row: label.textContent,
+            off: a === undefined || b === undefined ? 0 : Math.round((b - a) * 10) / 10,
+          }
+        })
+    })
+    expect(lines.map((l) => l.row)).toContain('Tickets')
+    expect(lines.filter((l) => Math.abs(l.off) > 1)).toEqual([])
   }
 )
