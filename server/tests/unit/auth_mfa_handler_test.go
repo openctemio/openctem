@@ -327,8 +327,8 @@ func TestMFAHandler_SetupTokenCookie(t *testing.T) {
 		}
 		call := func(fn http.HandlerFunc, body any, cookies ...*http.Cookie) *httptest.ResponseRecorder {
 			b, _ := json.Marshal(body)
-			req := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(b))
-			req = req.WithContext(context.WithValue(req.Context(), middleware.UserIDKey, uid.String()))
+			ctx := context.WithValue(t.Context(), middleware.UserIDKey, uid.String())
+			req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/", bytes.NewReader(b))
 			for _, c := range cookies {
 				req.AddCookie(c)
 			}
