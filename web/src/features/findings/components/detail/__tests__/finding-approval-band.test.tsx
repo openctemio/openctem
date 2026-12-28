@@ -225,12 +225,12 @@ describe('FindingApprovalBand', () => {
 
   it('says whose AI agent asked, and when nobody gave it the work', () => {
     userId = 'viewer'
-    const agent = { ...pending, requested_by: 'agent', requested_by_name: 'Pentest' }
+    const byPentest = { ...pending, requested_by: 'u-pentest', requested_by_name: 'Pentest' }
     const via = { kind: 'ai_agent', name: 'Pentest', person: { id: 'u1', name: 'Le Ha' } }
     approvals = [
-      { ...agent, id: 'given', via },
-      { ...agent, id: 'own', via: { ...via, automatic: true } },
-      { ...agent, id: 'gone', via: { ...via, person: undefined, former_member: true } },
+      { ...byPentest, id: 'given', via },
+      { ...byPentest, id: 'own', via: { ...via, automatic: true } },
+      { ...byPentest, id: 'gone', via: { ...via, person: undefined, former_member: true } },
     ]
     render(<FindingApprovalBand findingId="f1" />)
     const lines = screen
