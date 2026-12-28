@@ -432,7 +432,11 @@ func bulkByFilterPermissions(in BulkByFilterInput) []permission.Permission {
 		return []permission.Permission{permission.FindingsBulkUpdate, permission.FindingsAssign}
 	}
 	if in.Verb == BulkVerbReviewer {
-		return []permission.Permission{permission.FindingsBulkUpdate, permission.FindingsVerify}
+		need := []permission.Permission{permission.FindingsBulkUpdate, permission.FindingsVerify}
+		if to := in.Reviewer.To; to != nil && *to != in.Reviewer.By && in.Reviewer.MayAssign {
+			need = append(need, permission.FindingsAssign)
+		}
+		return need
 	}
 	need := []permission.Permission{permission.FindingsBulkUpdate, permission.FindingsStatus}
 	st, _ := vulnerability.ParseFindingStatus(in.Status.Status)

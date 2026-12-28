@@ -292,6 +292,10 @@ func (s *VulnerabilityService) reviewableFinding(ctx context.Context, tenantID, 
 // reviewerChunk is how many findings one statement of a bulk change touches.
 const reviewerChunk = 500
 
+// MaxBulkReviewer is how many chosen findings one request changes; more go by
+// filter, where they run in the background (BulkByFilter).
+const MaxBulkReviewer = 1000
+
 // BulkSetReviewer is SetReviewer for many findings: those that do not allow it
 // are left out with the reason, the new reviewer is told once.
 func (s *VulnerabilityService) BulkSetReviewer(ctx context.Context, tenantID string, findingIDs []string, c ReviewerChange) (*BulkUpdateResult, error) {

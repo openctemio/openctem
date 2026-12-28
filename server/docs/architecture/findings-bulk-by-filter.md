@@ -2,7 +2,8 @@
 
 "Select all N matching" on the findings list applies a change to every
 finding the list's filter selects, on the server. Selected ids stay per page
-(at most 100, `POST /findings/bulk/{status,assign}`).
+(at most 100, `POST /findings/bulk/{status,assign}`; at most 1,000 for
+`POST /findings/bulk/reviewer`, above that 400 `BULK_REVIEWER_TOO_LARGE`).
 
 Status: shipped (API). Verbs: status, assign and reviewer. Whoever findings are assigned to gets one notice for the whole change, with the number that was assigned, also when it stops early. Add to task, retest and
 export by filter are planned. Dismiss (false positive or accepted risk, by ids

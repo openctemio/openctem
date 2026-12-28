@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/finding"
@@ -101,12 +102,10 @@ type SetFindingReviewerRequest struct {
 // BulkReviewerRequest changes the reviewer of chosen findings: user_id gets
 // the place, or free empties it.
 type BulkReviewerRequest struct {
-	FindingIDs []string `json:"finding_ids" validate:"required,min=1,max=10000,dive,uuid"`
+	FindingIDs []string `json:"finding_ids" validate:"required,min=1,max=1000,dive,uuid"`
 	UserID     string   `json:"user_id,omitempty" validate:"omitempty,uuid"`
 	Free       bool     `json:"free,omitempty"`
 	Replace    bool     `json:"replace,omitempty"`
-	// OperatorApproved bypasses the BulkGuard per-request ceiling.
-	OperatorApproved bool `json:"operator_approved,omitempty"`
 }
 
 // reviewerChange is the change the caller asks for with the rights they hold;
@@ -249,8 +248,9 @@ func (h *VulnerabilityHandler) ListPossibleReviewers(w http.ResponseWriter, r *h
 
 // BulkSetFindingReviewer handles POST /api/v1/findings/bulk/reviewer
 // @Summary      Change who checks many findings
-// @Description  Up to 10,000 findings, under the rules of PUT /findings/{id}/reviewer. Findings that do not allow it are left
-// @Description  out, each with the reason in rows. The new reviewer gets one notice.
+// @Description  Up to 1,000 findings, under the rules of PUT /findings/{id}/reviewer. Findings that do not allow it are left
+// @Description  out, each with the reason in rows. The new reviewer gets one notice. More than 1,000: 400
+// @Description  BULK_REVIEWER_TOO_LARGE with details.max, and nothing is changed; use POST /findings/bulk/by-filter/reviewer.
 // @Tags         Findings
 // @Accept       json
 // @Produce      json
@@ -262,7 +262,15 @@ func (h *VulnerabilityHandler) ListPossibleReviewers(w http.ResponseWriter, r *h
 // @Router       /findings/bulk/reviewer [post]
 func (h *VulnerabilityHandler) BulkSetFindingReviewer(w http.ResponseWriter, r *http.Request) {
 	var req BulkReviewerRequest
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBulkReviewerBody)).Decode(&req); err != nil {
+	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBulkReviewerBody)).Decode(&req)
+	var tooLong *http.MaxBytesError
+	if errors.As(err, &tooLong) || len(req.FindingIDs) > finding.MaxBulkReviewer {
+		apierror.FromCode(apierror.CodeBulkReviewerTooLarge).
+			WithDetails(map[string]any{paramMax: finding.MaxBulkReviewer}).
+			WithParams(apierror.Params{paramMax: strconv.Itoa(finding.MaxBulkReviewer)}).WriteJSON(w)
+		return
+	}
+	if err != nil {
 		apierror.BadRequest("Invalid request body").WriteJSON(w)
 		return
 	}
@@ -287,7 +295,8 @@ func (h *VulnerabilityHandler) BulkSetFindingReviewer(w http.ResponseWriter, r *
 	_ = json.NewEncoder(w).Encode(BulkUpdateResponse{Updated: res.Updated, Failed: res.Failed, Errors: res.Errors, Skipped: res.Skipped, Rows: res.Rows})
 }
 
-// maxBulkReviewerBody holds 10,000 ids.
+// maxBulkReviewerBody holds far more ids than one request takes, so that one
+// with too many is told the limit.
 const maxBulkReviewerBody = 1 << 19
 
 // BulkSetFindingReviewerByFilter handles POST /api/v1/findings/bulk/by-filter/reviewer

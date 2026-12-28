@@ -64,8 +64,8 @@ exactly that.
 - **R12.** The list, its filter language, the API and `list_findings` of the MCP server filter by reviewer (me, nobody, a person)
   and
   by turn. Every row and `get_finding` say both. No list changes its default filter, its order or its columns by itself.
-- **R13.** One act takes, gives or frees the place of up to 10,000 findings: chosen ones, or all that match a filter. Findings
-  that do
+- **R13.** One act takes, gives or frees the place of up to 10,000 findings: up to 1,000 chosen ones in one request, or all that match a
+  filter, which runs in the background above 1,000. Findings that do
   not allow it are left out and counted with a reason. The new reviewer gets one notice for the whole act, none for their own.
 - **R14.** Two people who take one finding at the same time: one gets it, the other reads who has it. In a bulk act it is left out.
 - **R15.** Every change is on the timeline and in the audit log: who, when, before, after, and why the platform filled it (the first
@@ -168,7 +168,7 @@ exactly that.
 | MCP | `reviewer` (me, nobody, a person's id), `turn`, `triaged_by` (me, a person's id) |
 | One | `PUT /findings/{id}/reviewer` `{"user_id", "replace"}`, `DELETE /findings/{id}/reviewer` |
 | Who can be chosen | `GET /findings/{id}/possible-reviewers?q=` |
-| Many | `POST /findings/bulk/reviewer`, `POST /findings/bulk/by-filter/reviewer` |
+| Many | `POST /findings/bulk/reviewer` (at most 1,000 ids, 400 `BULK_REVIEWER_TOO_LARGE` with `details.max`), `POST /findings/bulk/by-filter/reviewer` |
 
 `replace` says that a place somebody has is taken on purpose.
 
