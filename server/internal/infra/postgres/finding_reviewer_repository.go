@@ -11,14 +11,6 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
-func uuidArray(ids []shared.ID) any {
-	out := make([]string, len(ids))
-	for i, id := range ids {
-		out[i] = id.String()
-	}
-	return pq.Array(out)
-}
-
 // FindingVerifiersAmong returns those of userIDs who may act now and hold
 // findings:verify, people only.
 func (r *FindingRepository) FindingVerifiersAmong(ctx context.Context, tenantID shared.ID, userIDs []shared.ID) (map[shared.ID]bool, error) {
@@ -27,7 +19,7 @@ func (r *FindingRepository) FindingVerifiersAmong(ctx context.Context, tenantID 
 		JOIN users u ON u.id = m.user_id
 		LEFT JOIN v_user_effective_role ver ON ver.user_id = m.user_id AND ver.tenant_id = m.tenant_id
 		WHERE m.tenant_id = $1 AND m.user_id = ANY($2::uuid[]) AND `+vulnerability.FindingVerifierSQL,
-		tenantID.String(), uuidArray(userIDs))
+		tenantID.String(), idArray(userIDs))
 	if err != nil {
 		return nil, fmt.Errorf("read who may verify: %w", err)
 	}
@@ -43,123 +35,67 @@ func (r *FindingRepository) FindingVerifiersAmong(ctx context.Context, tenantID 
 	return out, rows.Err()
 }
 
-// FindingPeople reads the reviewer, the person whose AI works on it and the
-// last triage decision of each of ids. Pentest findings name nobody here:
-// their team is the campaign's. One statement for each of the three.
-func (r *FindingRepository) FindingPeople(ctx context.Context, tenantID shared.ID, ids []shared.ID) (map[shared.ID]vulnerability.FindingPeople, error) {
-	out := make(map[shared.ID]vulnerability.FindingPeople, len(ids))
-	for _, read := range []func(context.Context, shared.ID, []shared.ID, map[shared.ID]vulnerability.FindingPeople) error{
-		r.readReviewers, r.readReviewerAI, r.readLastTriage,
-	} {
-		if err := read(ctx, tenantID, ids, out); err != nil {
-			return nil, err
-		}
-	}
-	return out, nil
+// peopleFactsSQL answers vulnerability.FindingPeople. Pentest findings name
+// nobody here: their team is the campaign's.
+func peopleFactsSQL(tenant, ids string) []string {
+	return []string{reviewerFactSQL(tenant, ids), reviewerAIFactSQL(tenant, ids), lastTriageFactSQL(tenant, ids)}
 }
 
-func (r *FindingRepository) readReviewers(ctx context.Context, tenantID shared.ID, ids []shared.ID, out map[shared.ID]vulnerability.FindingPeople) error {
-	rows, err := r.db.QueryContext(ctx, `
-		SELECT f.id, f.reviewer_id, ru.name, COALESCE(ru.avatar_url, ''), f.reviewer_at, f.reviewer_by::text, COALESCE(bu.name, ''),
-			EXISTS (SELECT 1 FROM tenant_members m
+func reviewerFactSQL(tenant, ids string) string {
+	return `SELECT f.id, json_build_object('Reviewer', json_build_object('UserID', f.reviewer_id, 'Name', ru.name, 'AvatarURL', COALESCE(ru.avatar_url, ''),
+			'Since', f.reviewer_at, 'SetBy', CASE WHEN f.reviewer_by IS NOT NULL THEN json_build_object('UserID', f.reviewer_by, 'Name', COALESCE(bu.name, '')) END,
+			'Able', EXISTS (SELECT 1 FROM tenant_members m
 				JOIN users u ON u.id = m.user_id
 				LEFT JOIN v_user_effective_role ver ON ver.user_id = m.user_id AND ver.tenant_id = m.tenant_id
-				WHERE m.tenant_id = f.tenant_id AND m.user_id = f.reviewer_id AND `+vulnerability.FindingVerifierSQL+`)
+				WHERE m.tenant_id = f.tenant_id AND m.user_id = f.reviewer_id AND ` + vulnerability.FindingVerifierSQL + `)))
 		FROM findings f
 		JOIN users ru ON ru.id = f.reviewer_id
 		LEFT JOIN users bu ON bu.id = f.reviewer_by
-		WHERE f.tenant_id = $1 AND f.id = ANY($2::uuid[]) AND f.source <> 'pentest'`,
-		tenantID.String(), uuidArray(ids))
-	if err != nil {
-		return fmt.Errorf("read reviewers: %w", err)
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var (
-			id     shared.ID
-			rev    vulnerability.FindingReviewer
-			since  sql.NullTime
-			by     sql.NullString
-			byName string
-		)
-		if err := rows.Scan(&id, &rev.UserID, &rev.Name, &rev.AvatarURL, &since, &by, &byName, &rev.Able); err != nil {
-			return fmt.Errorf("scan reviewer: %w", err)
-		}
-		rev.Since = since.Time
-		if by.Valid {
-			byID, err := shared.IDFromString(by.String)
-			if err != nil {
-				return err
-			}
-			rev.SetBy = &vulnerability.FindingPerson{UserID: byID, Name: byName}
-		}
-		p := out[id]
-		p.Reviewer = &rev
-		out[id] = p
-	}
-	return rows.Err()
+		WHERE f.tenant_id = ` + tenant + ` AND f.id = ANY(` + ids + `) AND f.source <> 'pentest'`
 }
 
-// readReviewerAI names the first person who asked about the finding and still
-// waits: whoever asks later joins that question.
-func (r *FindingRepository) readReviewerAI(ctx context.Context, tenantID shared.ID, ids []shared.ID, out map[shared.ID]vulnerability.FindingPeople) error {
-	rows, err := r.db.QueryContext(ctx, `
-		SELECT DISTINCT ON (q.finding_id) q.finding_id, u.id, u.name
-		FROM (SELECT t.finding_id, t.requested_by AS user_id, t.requested_at AS asked_at FROM ai_triage_results t
-				WHERE t.tenant_id = $1 AND t.finding_id = ANY($2::uuid[]) AND t.status IN ('pending', 'processing') AND t.automation_cause IS NULL
+// reviewerAIFactSQL names the first person who asked about the finding and
+// still waits: whoever asks later joins that question.
+func reviewerAIFactSQL(tenant, ids string) string {
+	running := `t.tenant_id = ` + tenant + ` AND t.finding_id = ANY(` + ids + `) AND t.status IN ('pending', 'processing') AND t.automation_cause IS NULL`
+	return `SELECT DISTINCT ON (q.finding_id) q.finding_id, json_build_object('ReviewerAI', json_build_object('UserID', u.id, 'Name', u.name))
+		FROM (SELECT t.finding_id, t.requested_by AS user_id, t.requested_at AS asked_at FROM ai_triage_results t WHERE ` + running + `
 			UNION ALL
 			SELECT t.finding_id, w.user_id, w.asked_at FROM ai_triage_results t
-				JOIN ai_triage_waiters w ON w.tenant_id = t.tenant_id AND w.run_id = t.id
-				WHERE t.tenant_id = $1 AND t.finding_id = ANY($2::uuid[]) AND t.status IN ('pending', 'processing') AND t.automation_cause IS NULL) q
+				JOIN ai_triage_waiters w ON w.tenant_id = t.tenant_id AND w.run_id = t.id WHERE ` + running + `) q
 		JOIN users u ON u.id = q.user_id AND u.kind = 'person'
-		JOIN findings f ON f.tenant_id = $1 AND f.id = q.finding_id AND f.source <> 'pentest'
-		ORDER BY q.finding_id, q.asked_at, u.id`,
-		tenantID.String(), uuidArray(ids))
-	if err != nil {
-		return fmt.Errorf("read whose AI checks: %w", err)
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var id shared.ID
-		var who vulnerability.FindingPerson
-		if err := rows.Scan(&id, &who.UserID, &who.Name); err != nil {
-			return fmt.Errorf("scan whose AI checks: %w", err)
-		}
-		p := out[id]
-		p.ReviewerAI = &who
-		out[id] = p
-	}
-	return rows.Err()
+		JOIN findings f ON f.tenant_id = ` + tenant + ` AND f.id = q.finding_id AND f.source <> 'pentest'
+		ORDER BY q.finding_id, q.asked_at, u.id`
 }
 
-// readLastTriage reads who made the last triage decision. A finding that is new
-// (again) has none: the timeline keeps the old one. triagedBySQL is the same
-// rule for the filter.
-func (r *FindingRepository) readLastTriage(ctx context.Context, tenantID shared.ID, ids []shared.ID, out map[shared.ID]vulnerability.FindingPeople) error {
-	rows, err := r.db.QueryContext(ctx, `
-		SELECT DISTINCT ON (d.finding_id) d.finding_id, d.id, d.actor_id, COALESCE(u.name, ''), d.created_at, d.decision
-		FROM (SELECT a.finding_id, a.id, a.actor_id, a.created_at, `+vulnerability.TriageDecisionSQL("a")+` AS decision
-			FROM finding_activities a WHERE a.tenant_id = $1 AND a.finding_id = ANY($2::uuid[])) d
-		JOIN findings f ON f.tenant_id = $1 AND f.id = d.finding_id AND f.source <> 'pentest' AND f.status <> 'new'
-		LEFT JOIN users u ON u.id = d.actor_id
-		WHERE d.decision IS NOT NULL
-		ORDER BY d.finding_id, d.created_at DESC, d.id DESC`,
-		tenantID.String(), uuidArray(ids))
+// lastTriageFactSQL answers who made the last triage decision and the AI that
+// made it for them; no client of a campaign reads these findings, so the label
+// needs no rule of its own. A finding that is new (again) has none: the
+// timeline keeps the old one. triagedBySQL is the same rule for the filter.
+func lastTriageFactSQL(tenant, ids string) string {
+	return `SELECT t.finding_id, json_build_object('Triage', json_build_object('By', json_build_object('UserID', t.actor_id, 'Name', COALESCE(tu.name, '')),
+			'At', t.created_at, 'Decision', t.decision, 'Via', ` + labelJSONSQL + `))
+		FROM (SELECT DISTINCT ON (d.finding_id) d.* FROM (SELECT a.finding_id, a.id, a.actor_id, a.created_at, a.via_id, ` + vulnerability.TriageDecisionSQL("a") + ` AS decision
+				FROM finding_activities a WHERE a.tenant_id = ` + tenant + ` AND a.finding_id = ANY(` + ids + `)) d
+			WHERE d.decision IS NOT NULL ORDER BY d.finding_id, d.created_at DESC, d.id DESC) t
+		JOIN findings f ON f.tenant_id = ` + tenant + ` AND f.id = t.finding_id AND f.source <> 'pentest' AND f.status <> 'new'
+		LEFT JOIN users tu ON tu.id = t.actor_id
+		LEFT JOIN via_labels l ON l.tenant_id = ` + tenant + ` AND l.id = t.via_id
+		LEFT JOIN users u ON u.id = l.person_id`
+}
+
+// FindingPeople reads whom each of ids names (peopleFactsSQL), in one
+// statement.
+func (r *FindingRepository) FindingPeople(ctx context.Context, tenantID shared.ID, ids []shared.ID) (map[shared.ID]vulnerability.FindingPeople, error) {
+	facts, err := r.readPageFacts(ctx, peopleFactsSQL("$1::uuid", "$2::uuid[]"), tenantID.String(), idArray(ids))
 	if err != nil {
-		return fmt.Errorf("read last triage decisions: %w", err)
+		return nil, err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var id shared.ID
-		var t vulnerability.FindingTriage
-		if err := rows.Scan(&id, &t.EntryID, &t.By.UserID, &t.By.Name, &t.At, &t.Decision); err != nil {
-			return fmt.Errorf("scan last triage decision: %w", err)
-		}
-		p := out[id]
-		p.Triage = &t
-		out[id] = p
+	out := make(map[shared.ID]vulnerability.FindingPeople, len(facts))
+	for id, f := range facts {
+		out[id] = f.FindingPeople
 	}
-	return rows.Err()
+	return out, nil
 }
 
 // MoveReviewers puts to (nil: nobody) in the reviewer's place of each finding

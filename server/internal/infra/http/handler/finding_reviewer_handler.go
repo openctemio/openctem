@@ -1,7 +1,6 @@
 package handler
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -13,7 +12,6 @@ import (
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
-	"github.com/openctemio/openctem/server/pkg/domain/vialabel"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -61,35 +59,19 @@ func toFindingPerson(p *vulnerability.FindingPerson) *FindingPersonResponse {
 	return &FindingPersonResponse{ID: p.UserID.String(), Name: p.Name}
 }
 
-func toFindingPeople(p vulnerability.FindingPeople, vias map[shared.ID]*ViaResponse) FindingPeopleResponse {
+func toFindingPeople(p vulnerability.FindingPeople) FindingPeopleResponse {
 	out := FindingPeopleResponse{ReviewerAI: toFindingPerson(p.ReviewerAI)}
 	if r := p.Reviewer; r != nil {
 		out.Reviewer = &FindingReviewerResponse{ID: r.UserID.String(), Name: r.Name, AvatarURL: r.AvatarURL,
 			Since: r.Since, SetBy: toFindingPerson(r.SetBy), Able: r.Able}
 	}
 	if t := p.Triage; t != nil {
-		out.TriagedBy, out.TriagedAt, out.TriageDecision, out.TriageVia = toFindingPerson(&t.By), &t.At, t.Decision, vias[t.EntryID]
-	}
-	return out
-}
-
-// attachPeople puts who checks and who decided on rows; people are of the
-// same findings.
-func (h *VulnerabilityHandler) attachPeople(ctx context.Context, tenantID string, people map[shared.ID]vulnerability.FindingPeople, findings []*vulnerability.Finding, rows []FindingResponse) error {
-	entries := make([]shared.ID, 0, len(people))
-	for _, p := range people {
-		if p.Triage != nil {
-			entries = append(entries, p.Triage.EntryID)
+		out.TriagedBy, out.TriagedAt, out.TriageDecision = toFindingPerson(&t.By), &t.At, t.Decision
+		if t.Via != nil {
+			out.TriageVia = toVia(*t.Via)
 		}
 	}
-	vias, err := viasOf(ctx, h.labels, tenantID, vialabel.RecordFindingActivity, entries)
-	if err != nil {
-		return err
-	}
-	for i, f := range findings {
-		rows[i].FindingPeopleResponse = toFindingPeople(people[f.ID()], vias)
-	}
-	return nil
+	return out
 }
 
 // SetFindingReviewerRequest names the new reviewer.
@@ -156,14 +138,9 @@ func (h *VulnerabilityHandler) setReviewer(w http.ResponseWriter, r *http.Reques
 		h.handleServiceError(w, err, "Finding")
 		return
 	}
-	rows := make([]FindingResponse, 1)
-	if err := h.attachPeople(ctx, f.TenantID().String(), map[shared.ID]vulnerability.FindingPeople{f.ID(): people}, []*vulnerability.Finding{f}, rows); err != nil {
-		writeLabelsUnavailable(w, h.logger, err)
-		return
-	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	_ = json.NewEncoder(w).Encode(rows[0].FindingPeopleResponse)
+	_ = json.NewEncoder(w).Encode(toFindingPeople(people))
 }
 
 // SetFindingReviewer handles PUT /api/v1/findings/{id}/reviewer

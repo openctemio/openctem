@@ -49,7 +49,8 @@ type ReviewerChange struct {
 }
 
 // FindingPeople says who checks each of findings, whose AI works on it and who
-// made the last triage decision: a fixed number of statements for the page.
+// made the last triage decision, in one statement for the page (the list reads
+// them with its other facts, ListFindingsWithFactsBySpec).
 // findings come from a read as the caller; nothing here widens what they see.
 func (s *VulnerabilityService) FindingPeople(ctx context.Context, tenantID string, findings []*vulnerability.Finding) (map[shared.ID]vulnerability.FindingPeople, error) {
 	repo, ok := s.findingRepo.(reviewerRepo)

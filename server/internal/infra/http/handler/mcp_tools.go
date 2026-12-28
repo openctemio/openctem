@@ -116,7 +116,7 @@ type mcpFindingDTO struct {
 }
 
 func (d *mcpFindingDTO) setPeople(p vulnerability.FindingPeople) {
-	r := toFindingPeople(p, nil)
+	r := toFindingPeople(p)
 	if r.Reviewer != nil {
 		d.Reviewer = &FindingPersonResponse{ID: r.Reviewer.ID, Name: r.Reviewer.Name}
 	}

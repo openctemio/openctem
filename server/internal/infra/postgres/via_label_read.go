@@ -34,6 +34,13 @@ var _ vialabel.Reader = (*ViaLabelRepository)(nil)
 const labelColumns = `l.id, l.kind, l.name, l.publisher, l.verified, l.suggested, l.person_id,
 	COALESCE(NULLIF(u.name, ''), u.email, ''), l.kind = 'connected' AND l.person_id IS NULL`
 
+// labelJSONSQL is the vialabel.View of via_labels l and its person u, null
+// without a label. It says nothing about who may read the label: where a
+// pentest campaign's client may read the record, add clientRowSQL.
+const labelJSONSQL = `CASE WHEN l.id IS NOT NULL THEN json_build_object('ID', l.id, 'Kind', l.kind, 'Name', l.name, 'Publisher', l.publisher,
+	'Verified', l.verified, 'Suggested', l.suggested, 'FormerMember', l.kind = 'connected' AND l.person_id IS NULL,
+	'Person', CASE WHEN l.person_id IS NOT NULL THEN json_build_object('ID', l.person_id, 'Name', COALESCE(NULLIF(u.name, ''), u.email, '')) END) END`
+
 type labelScan struct {
 	id     string
 	person sql.NullString
