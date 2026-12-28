@@ -28,11 +28,14 @@ Solved when every such refusal is one answer that tells the person how to go on.
   has no link yet, returns to `/login?error=saml_ask_admin`.
 - **R3.** The answer comes no sooner than 300 ms after the identity was verified,
   so its time does not show what was looked up.
-- **R4.** The reason is written to the server log and is in no answer.
-- **R5.** Nothing is linked or created by a refused sign-in.
-- **R6.** Answers that do not depend on an unproved account stay: waiting for
-  approval, no free seat, a domain the provider's settings exclude, an address the
-  provider did not verify, a response that is not valid.
+- **R4.** The reason is written to the server log, as a fixed text without the
+  address or anything the provider sent, and is in no answer.
+- **R5.** A sign-in refused with this answer creates no account, no membership and
+  no session, and links no account that has a password.
+- **R6.** Other answers stay: waiting for approval, no free seat, a suspended
+  account, a domain the provider's settings exclude, an address the provider did
+  not verify, a response that is not valid. "Known limits" says where the first
+  three tell an account from no account.
 
 ## Acceptance scenarios
 
@@ -46,12 +49,53 @@ Solved when every such refusal is one answer that tells the person how to go on.
    failure keep their own answer.
 5. **The linked person** signs in as before.
 
+## Known limits
+
+Does the answer differ between a person who has an account elsewhere on this
+installation and an address nobody has here? Nobody in this table is a member of the
+organization. "Refused" is the one answer of R1.
+
+| Automatic admission | Unknown address | Account elsewhere, with a password or made with another provider | Account elsewhere, invited and not used yet |
+|---|---|---|---|
+| Off | Refused | Refused | Refused |
+| On, but the organization has not proved the address's domain | Refused | Refused | Refused |
+| On, domain proved | Signed in | **Refused** | OpenID Connect: signed in. SAML: **refused** |
+| On, domain proved, approval required | Waiting for approval | **Refused** | OpenID Connect: waiting for approval. SAML: **refused** |
+| On, domain proved, no free seat | No free seat | **Refused** | OpenID Connect: no free seat. SAML: **refused** |
+
+- **The bold answers differ, and cannot be made equal.** An unknown person is
+  admitted, while a person who has an account must first show that it is theirs.
+  Refusing the unknown person too would switch automatic admission off, and
+  admitting the other one would hand over an account by its address. So an
+  organization with automatic admission can learn that an address **on a domain it
+  has proved to own by DNS** has an account here. It cannot for any other address.
+- **Suspended account.** One with a password gets the refused answer in every row,
+  like one that is not suspended. "Account is suspended" comes only after the
+  person was matched to an account this sign-in may open: a member, or, with
+  automatic admission on and the domain proved, an account that was linked to this
+  provider before or was invited and not used yet. In the second case it differs
+  from an unknown address, within the limit above.
+- **Suspended membership.** The person signs in, and the organization does not
+  open. This differs from an unknown address, and tells the organization only about
+  its own member. An account with a password that was never linked is refused.
+- **Removed membership.** Treated like a person who was never a member.
+- **Waiting for approval** also answers a person who already waits, in every row.
+  The organization has that request in its own list.
+- **Time.** R3 covers the refused answer only. The other answers already say by
+  their text that the person was admitted, waits, or found no seat, so hiding their
+  time would hide nothing between them. Within one of them, a new account and an
+  invited one take different reads. That can show an unused invitation, again only
+  for an address on a proved domain.
+- **No free seat** leaves the account that was just made for an unknown address,
+  without a membership, as before this change.
+
 ## Permissions and isolation
 
 - Who may do it: public sign-in routes; nothing changes in who gets in.
 - Another organization: no answer mentions one.
 - What could be abused, and what stops it: an organization can make its own
-  provider name any address. R1 to R4 give it the same answer for all of them.
+  provider name any address. R1 to R4 give it the same answer for all of them,
+  except as said under "Known limits".
   Holding a request for up to 300 ms is bounded by the sign-in rate limits.
 - Audit: unchanged.
 
@@ -78,5 +122,7 @@ Texts in R2. No new page and no setting.
 | R1 | `internal/app/auth` `TestFederatedRefusal_SameAnswer` |
 | R2 | `internal/infra/http/handler` `TestFederatedHandlersUseTheTable`, `TestSAMLRedirectCarriesACode`; `web` `login-error.test.ts` |
 | R3 | `internal/app/auth` `TestFederatedRefusal_SameTimingClass` |
+| R4 | `internal/app/auth` `TestFederatedRefusal_LogHoldsTheFixedReasonOnly` |
 | R4, R6 | `internal/app/auth` `TestFederatedRefusal_KeepsOtherFailures` |
+| Known limits | `internal/app/auth` `TestFederatedRefusal_AccountElsewhereAndAutomaticAdmission` |
 | R5 | `internal/app/auth` `TestFederatedRefusal_SameAnswer`, `TestOIDCCallback_JIT_UnverifiedDomainRefusedNothingCreated` |

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	tenantdom "github.com/openctemio/openctem/server/pkg/domain/tenant"
+	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 // One answer for a refused organization sign-in
@@ -35,17 +36,19 @@ var accountRefusals = []error{
 // answer, no sooner than refusalFloor after verified, the moment the identity
 // was verified. Any other error is returned as it is.
 func (s *SSOService) refuseSignIn(ctx context.Context, t *tenantdom.Tenant, verified time.Time, err error) error {
-	dependsOnAccount := false
+	var reason error
 	for _, r := range accountRefusals {
 		if errors.Is(err, r) {
-			dependsOnAccount = true
+			reason = r
 			break
 		}
 	}
-	if !dependsOnAccount {
+	if reason == nil {
 		return err
 	}
-	s.logger.Warn("organization sign-in refused", "tenant_id", t.ID().String(), "reason", err)
+	// The fixed reason only: the text around it may quote an address or the
+	// identity provider.
+	s.logger.Warn("organization sign-in refused", "tenant_id", t.ID().String(), "reason", logger.SanitizeError(reason))
 
 	if wait := time.Until(verified.Add(s.refusalFloor)); wait > 0 {
 		timer := time.NewTimer(wait)
