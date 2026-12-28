@@ -35,10 +35,12 @@ export function ViaLine({ person, via, className }: ViaLineProps) {
         className={who ? 'font-normal' : 'font-medium text-foreground'}
         title={publisher || undefined}
       >
-        {responsible ? toDisplayText(via.name, 80) : viaRest(t, via, !!who)}
+        {via.automatic ? toDisplayText(via.name, 80) : viaRest(t, via, !!who)}
       </span>
+      {via.automatic && !responsible && <span className="font-normal">{viaByItself(t)}</span>}
       {responsible && (
         <HintText
+          className="font-normal"
           hint={t('components.via.responsible', '{name} is responsible for this AI agent.', {
             name: responsible,
           })}

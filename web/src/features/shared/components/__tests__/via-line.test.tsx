@@ -51,6 +51,20 @@ describe('ViaLine: a person through an AI', () => {
     expect(viaSentence(vi, 'Lê Hà', via)).toBe('Pentest, tự chạy')
   })
 
+  it('only the name is bold, whoever comes first', () => {
+    const agent: ApiVia = { kind: 'ai_agent', name: 'Pentest', person: { id: 'u1', name: 'Le Ha' } }
+    const weightOf = (words: string | RegExp) =>
+      screen.getByText(words).closest('.font-medium, .font-normal')?.className
+    const { rerender } = render(<ViaLine person="Le Ha" via={agent} />)
+    expect(weightOf('Le Ha')).toContain('font-medium')
+    expect(weightOf(', via Pentest')).toContain('font-normal')
+    for (const person of [agent.person, undefined]) {
+      rerender(<ViaLine via={{ ...agent, automatic: true, person }} />)
+      expect(weightOf('Pentest')).toContain('font-medium')
+      expect(weightOf(', ran by itself')).toContain('font-normal')
+    }
+  })
+
   it('without a person who answers there is nothing to press', () => {
     render(<ViaLine via={{ kind: 'ai_agent', name: 'Pentest', automatic: true }} />)
     expect(text()).toBe('Pentest, ran by itself, AI agent')

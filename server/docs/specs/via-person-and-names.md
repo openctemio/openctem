@@ -89,6 +89,10 @@ A press on "ran by itself" also names the automation that started the agent and 
 open automations. Others read "started by an automation". The server decides this, so the name is not in an answer to
 somebody who may not see it.
 
+Before a decision the server says that the viewer gave the work. The band then reads "You gave the AI agent this work, so
+another approver must decide." and shows that person no Approve button. Until then the refusal comes after the press.
+
 ## Out of scope
 
-The list of everybody who took part in a finding, and the same line on approvals, tasks and scans. They follow.
+The list of everybody who took part in a finding, and the same line in the approvals list, My Work, tasks and scans.
+They follow. The band on the finding has it.

@@ -169,7 +169,8 @@ export function EventRow({ item }: { item: ActivityEventItem }) {
               <ActorName actor={item.actor} />{' '}
             </span>
           )}
-          {item.summary} <ActivityTime at={item.at} className="ms-2" />
+          {/* The space is the text's, so a time that wraps starts at its edge. */}
+          <span className="me-2">{item.summary}</span> <ActivityTime at={item.at} />
         </p>
         {item.detail && (
           <div className="mt-0.5 text-xs break-words text-muted-foreground">{item.detail}</div>
@@ -205,7 +206,7 @@ export function CollapsedEventsRow({
         <Layers className="h-3 w-3" />
       </span>
       <span className="min-w-0 flex-1 break-words">
-        {label} <ActivityTime at={items[items.length - 1].at} className="ms-2" />
+        <span className="me-2">{label}</span> <ActivityTime at={items[items.length - 1].at} />
       </span>
       <span className="flex shrink-0 items-center gap-0.5 text-xs font-medium text-foreground group-hover:underline">
         {t('activity.collapsed.show', 'Show')}

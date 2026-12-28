@@ -1,7 +1,8 @@
 ### Changed: the history says who gave an AI agent its work, under the names of that time
 
 - What a built-in AI agent did for a person reads "Le Ha, via Pentest". What nobody asked for reads
-  "Pentest, ran by itself"; a press tells who is responsible for the agent.
+  "Pentest, ran by itself"; a press tells who is responsible for the agent. The request waiting on a
+  finding says it the same way.
 - The person who gave an AI agent its work no longer approves what it requests: a status, a severity
   or a group. Another approver decides. An organization's only member approves it as they approve
   their own request.

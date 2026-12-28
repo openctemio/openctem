@@ -223,6 +223,39 @@ describe('FindingApprovalBand', () => {
     expect(lines[2]).toMatch(/^Requested by AI triage /)
   })
 
+  it('says whose AI agent asked, and when nobody gave it the work', () => {
+    userId = 'viewer'
+    const agent = { ...pending, requested_by: 'agent', requested_by_name: 'Pentest' }
+    const via = { kind: 'ai_agent', name: 'Pentest', person: { id: 'u1', name: 'Le Ha' } }
+    approvals = [
+      { ...agent, id: 'given', via },
+      { ...agent, id: 'own', via: { ...via, automatic: true } },
+      { ...agent, id: 'gone', via: { ...via, person: undefined, former_member: true } },
+    ]
+    render(<FindingApprovalBand findingId="f1" />)
+    const lines = screen
+      .getAllByTestId('via-line')
+      .map((line) => line.closest('p')?.textContent ?? '')
+    expect(lines[0]).toMatch(/^Requested by Le Ha, via Pentest, AI agent .*ago$/)
+    expect(lines[1]).toMatch(/^Requested by Pentest, ran by itself, AI agent .*ago$/)
+    expect(lines[2]).toMatch(/^Requested by Former member, via Pentest, AI agent .*ago$/)
+    fireEvent.click(screen.getByRole('button', { name: /ran by itself/ }))
+    expect(screen.getAllByText('Le Ha is responsible for this AI agent.').length).toBeGreaterThan(0)
+  })
+
+  it('marks a request through an application once, with the person it was for', () => {
+    approvals = [
+      {
+        ...pending,
+        requested_via: 'Claude',
+        via: { kind: 'connected', name: 'Claude', person: { id: 'req', name: 'An Nguyen' } },
+      },
+    ]
+    render(<FindingApprovalBand findingId="f1" />)
+    expect(screen.getByTestId('via-line')).toHaveTextContent('An Nguyen, via Claude')
+    expect(screen.getAllByTestId('ai-badge')).toHaveLength(1)
+  })
+
   it("decides with the queue's outline controls, named by the request", () => {
     userId = 'approver'
     render(<FindingApprovalBand findingId="f1" />)
