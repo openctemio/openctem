@@ -805,16 +805,11 @@
        page's. In this layer so it wins over the rows' own border and padding
        utilities. */
     /* Not a section whose rows are a table (`rows="table"`: it needs the
-       whole width), a section inside another section's rows, nor a group of
-       an index page (IndexGroups lays its groups side by side on its own). */
+       whole width), or a section inside another section's rows. */
     [data-page-width='form']
       :is([data-slot='settings-section'], [data-slot='danger-zone']):has(
         > [data-slot='settings-section-head'] + [data-slot='settings-section-body']
-      ):not(
-        [data-rows='table'],
-        [data-slot='settings-section-body'] *,
-        [data-slot='index-groups'] *
-      ) {
+      ):not([data-rows='table'], [data-slot='settings-section-body'] *) {
       display: grid;
       grid-template-columns: minmax(var(--page-form-aside), 1fr) minmax(0, var(--page-form-rows));
       column-gap: var(--sp-8);
@@ -825,8 +820,7 @@
     [data-page-width='form']
       :is([data-slot='settings-section'], [data-slot='danger-zone']):not(
         [data-rows='table'],
-        [data-slot='settings-section-body'] *,
-        [data-slot='index-groups'] *
+        [data-slot='settings-section-body'] *
       )
       > [data-slot='settings-section-head'] {
       padding-bottom: 0;
@@ -836,8 +830,7 @@
     [data-page-width='form']
       :is([data-slot='settings-section'], [data-slot='danger-zone']):not(
         [data-rows='table'],
-        [data-slot='settings-section-body'] *,
-        [data-slot='index-groups'] *
+        [data-slot='settings-section-body'] *
       )
       > [data-slot='settings-section-body']
       > :first-child {

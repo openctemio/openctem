@@ -1,15 +1,15 @@
 'use client'
 
-/** All work given to the AI that this person may see, the newest first. */
+/** AI work: one's own questions to the AI, and the checks of many findings. */
 import { useMemo } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
 
 import { Main } from '@/components/layout'
 import Link from '@/components/link'
 import { Button } from '@/components/ui/button'
+import { Tabs, TabsContent, TabsCount, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useTranslation } from '@/context/i18n-provider'
 import { DataTable } from '@/features/shared/components/data-table/data-table'
-import { NoAccessState } from '@/features/shared/components/no-access-state'
 import { PageHeader } from '@/features/shared/components/page-header'
 import { PageStack } from '@/features/shared/components/page-stack'
 import { QueueCard, QueueEmpty } from '@/features/shared/components/queue'
@@ -20,8 +20,10 @@ import { formatDateTime } from '@/lib/app-locale'
 import { Permission, useCanMutate, usePermissions } from '@/lib/permissions'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { useAIChecks } from '../api/use-ai-checks'
+import { useAIQuestions, type QuestionGroup } from '../api/use-ai-questions'
 import { useAINotSetUp } from '../api/use-ai-usable'
 import type { CheckListItem } from '../types'
+import { QUESTION_PAGE_SIZES, QuestionsTable } from './questions-table'
 
 const STATE: Record<CheckListItem['state'], { tone: PillTone; text: string }> = {
   preparing: { tone: 'info', text: 'Getting ready' },
@@ -98,13 +100,12 @@ function NoWork() {
   )
 }
 
-export function AIWorkListPage() {
+/** The checks of many findings that this person may see, the newest first. */
+function LargeChecks() {
   const { t } = useTranslation()
-  const { can } = usePermissions()
   const list = useListParams({})
-  const mayRead = can(Permission.AITriageRead)
   const { data, error, isLoading, isValidating, mutate } = useAIChecks(list.page, list.perPage)
-  const title = t('aiWork.list.title', 'AI work')
+  const title = t('aiWork.tab.checks', 'Large checks')
 
   const columns = useMemo<ColumnDef<CheckListItem>[]>(() => {
     const given = t('aiWork.list.given', 'Given')
@@ -155,54 +156,116 @@ export function AIWorkListPage() {
   }, [t])
 
   return (
+    <DataTable
+      columns={columns}
+      data={data?.data ?? []}
+      caption={title}
+      isLoading={isLoading && !data}
+      isRefreshing={isValidating && !!data}
+      error={data ? undefined : error}
+      onRetry={() => void mutate()}
+      errorTitle={title}
+      manualPagination
+      showSearch={false}
+      showColumnToggle={false}
+      pageCount={data?.total_pages ?? 0}
+      rowCount={data?.total ?? 0}
+      pagination={list.pagination}
+      onPaginationChange={list.setPagination}
+      getRowId={(r) => r.id}
+      emptyState={<NoWork />}
+      mobileRow={(row) => (
+        <QueueCard
+          href={`/ai-work/${encodeURIComponent(row.id)}`}
+          title={
+            <Link href={`/ai-work/${encodeURIComponent(row.id)}`} className="font-medium">
+              {formatDateTime(row.created_at)}
+            </Link>
+          }
+          state={<StatePill row={row} />}
+          meta={[
+            <span key="by" dir="auto">
+              {toDisplayText(row.started_by_name ?? '', 80)}
+            </span>,
+          ]}
+        />
+      )}
+    />
+  )
+}
+
+const TABS = ['needs_look', 'working', 'finished'] as const
+const CHECKS = 'checks'
+
+/**
+ * AI work: what this person asked the AI, by what is to be done now, and the
+ * checks of many findings.
+ */
+export function AIWorkListPage() {
+  const { t } = useTranslation()
+  const { can } = usePermissions()
+  const mayRead = can(Permission.AITriageRead)
+  const list = useListParams({
+    pageSizes: QUESTION_PAGE_SIZES,
+    filters: { tab: TABS[0] },
+  })
+  const wanted = list.filters.tab
+  const checks = wanted === CHECKS && mayRead
+  const group = TABS.find((k) => k === wanted) ?? TABS[0]
+  const questions = useAIQuestions({
+    group,
+    search: list.searchTerm,
+    page: checks ? 1 : list.page,
+    perPage: list.perPage,
+  })
+  const counts = questions.data?.counts
+  const label: Record<QuestionGroup, string> = {
+    needs_look: t('aiWork.tab.needsLook', 'Needs your look'),
+    working: t('aiWork.tab.working', 'Waiting and working'),
+    finished: t('aiWork.tab.finished', 'Done'),
+  }
+
+  return (
     <Main>
       <PageStack>
         <PageHeader
-          title={title}
+          title={t('aiWork.list.title', 'AI work')}
           description={t(
             'aiWork.list.description',
             'The AI prepares the findings you gave it, and people decide.'
           )}
         />
-        {!mayRead ? (
-          <NoAccessState title={title} permission={Permission.AITriageRead} />
-        ) : (
-          <DataTable
-            columns={columns}
-            data={data?.data ?? []}
-            caption={title}
-            isLoading={isLoading && !data}
-            isRefreshing={isValidating && !!data}
-            error={data ? undefined : error}
-            onRetry={() => void mutate()}
-            errorTitle={title}
-            manualPagination
-            showSearch={false}
-            showColumnToggle={false}
-            pageCount={data?.total_pages ?? 0}
-            rowCount={data?.total ?? 0}
-            pagination={list.pagination}
-            onPaginationChange={list.setPagination}
-            getRowId={(r) => r.id}
-            emptyState={<NoWork />}
-            mobileRow={(row) => (
-              <QueueCard
-                href={`/ai-work/${encodeURIComponent(row.id)}`}
-                title={
-                  <Link href={`/ai-work/${encodeURIComponent(row.id)}`} className="font-medium">
-                    {formatDateTime(row.created_at)}
-                  </Link>
-                }
-                state={<StatePill row={row} />}
-                meta={[
-                  <span key="by" dir="auto">
-                    {toDisplayText(row.started_by_name ?? '', 80)}
-                  </span>,
-                ]}
+        <Tabs
+          value={checks ? CHECKS : group}
+          onValueChange={(v) => {
+            list.reset()
+            list.setFilter('tab', v)
+          }}
+        >
+          <TabsList aria-label={t('aiWork.list.title', 'AI work')}>
+            {TABS.map((k) => (
+              <TabsTrigger key={k} value={k}>
+                {label[k]}
+                <TabsCount value={counts?.[k] || null} />
+              </TabsTrigger>
+            ))}
+            {mayRead && (
+              <TabsTrigger value={CHECKS}>{t('aiWork.tab.checks', 'Large checks')}</TabsTrigger>
+            )}
+          </TabsList>
+          <TabsContent value={checks ? CHECKS : group}>
+            {checks ? (
+              <LargeChecks />
+            ) : (
+              <QuestionsTable
+                group={group}
+                list={list}
+                read={questions}
+                nothingAsked={<NoWork />}
               />
             )}
-          />
-        )}
+          </TabsContent>
+        </Tabs>
       </PageStack>
     </Main>
   )

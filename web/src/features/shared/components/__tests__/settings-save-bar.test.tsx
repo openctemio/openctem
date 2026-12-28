@@ -84,4 +84,27 @@ describe('SettingsSaveBar', () => {
     expect(screen.getByRole('alert')).toHaveTextContent("Couldn't save. Your changes are kept.")
     expect(screen.getByRole('region', { name: 'Unsaved changes' })).toBeInTheDocument()
   })
+
+  it('keeps room for a fixed phone bar at the end of the page, not where it stands', () => {
+    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(105)
+    const real = window.getComputedStyle.bind(window)
+    const style = vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
+      const s = real(el, pseudo)
+      if (el.getAttribute('data-slot') === 'settings-save-bar')
+        Object.defineProperty(s, 'position', { value: 'fixed', configurable: true })
+      return s
+    })
+    const room = () => document.documentElement.style.getPropertyValue('--save-bar-space')
+    const bar = (dirty: boolean) => (
+      <SettingsSaveBar dirty={dirty} onSave={() => {}} onDiscard={() => {}} />
+    )
+    const { container, rerender } = render(bar(true))
+    expect(room()).toBe('105px')
+    // Nothing stays behind in the page where the bar's section stands.
+    expect(container.querySelector('[data-slot="settings-save-bar-space"]')).toBeNull()
+    rerender(bar(false))
+    expect(room()).toBe('')
+    style.mockRestore()
+    height.mockRestore()
+  })
 })

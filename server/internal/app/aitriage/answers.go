@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/domain/aicheck"
 	aitriagedom "github.com/openctemio/openctem/server/pkg/domain/aitriage"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/notification"
@@ -57,6 +58,12 @@ type GiverView struct {
 	Name string `json:"name"`
 }
 
+// RuleView is the automation that asked for a run.
+type RuleView struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
 // GiverViewOf is a stored giver as people see it; nil for none.
 func GiverViewOf(g *aitriagedom.Giver) *GiverView {
 	if g == nil {
@@ -73,6 +80,28 @@ func GiverViewOf(g *aitriagedom.Giver) *GiverView {
 type OwnQuestion struct {
 	aitriagedom.Question
 	Waiting *WaitingRun
+	// Verdict and Reason are the answer in one line; both "" without an answer.
+	Verdict, Reason string
+}
+
+// maxReasonLine is how much of the first reason a list shows, in characters.
+const maxReasonLine = 200
+
+// inOneLine is what a list says of an answer: the verdict and its first reason.
+// The text is the model's: shown as plain text only.
+func inOneLine(written string) (verdict, reason string) {
+	a := answerOf(written)
+	if a == nil {
+		return "", ""
+	}
+	for _, r := range a.Reasons {
+		if line := []rune(aicheck.Squeeze(r.Text)); len(line) > maxReasonLine {
+			return a.Verdict, string(line[:maxReasonLine-1]) + "…"
+		} else if len(line) > 0 {
+			return a.Verdict, string(line)
+		}
+	}
+	return a.Verdict, ""
 }
 
 // OwnQuestions lists what the person asked in the last days. SECURITY: a person
@@ -102,6 +131,7 @@ func (s *AITriageService) OwnQuestions(ctx context.Context, tenantID string, per
 	out := make([]OwnQuestion, len(list))
 	for i, q := range list {
 		out[i].Question = q
+		out[i].Verdict, out[i].Reason = inOneLine(q.Written)
 		if q.State != aitriagedom.StateWaiting && q.State != aitriagedom.StateOnHold {
 			continue
 		}
@@ -155,6 +185,40 @@ func (s *AITriageService) standsWith(ctx context.Context, tenantID, findingID sh
 		return err
 	}
 	out.State, out.NeedsLook, out.Look, out.GivenBy = string(a.State), a.NeedsLook, LookViewOf(a.Look), GiverViewOf(a.GivenBy)
+	return s.nameAutomatic(ctx, tenantID, out)
+}
+
+// nameAutomatic marks the results nobody asked for, with the automation that did.
+// SECURITY: whether the reader may open that automation is not known here; the
+// handler leaves Rule out for everybody else.
+func (s *AITriageService) nameAutomatic(ctx context.Context, tenantID shared.ID, results ...*TriageResultResponse) error {
+	var (
+		runs []shared.ID
+		of   = map[shared.ID]*TriageResultResponse{}
+	)
+	for _, r := range results {
+		if r.GivenBy != nil {
+			continue
+		}
+		id, err := shared.IDFromString(r.ID)
+		if err != nil {
+			return err
+		}
+		runs, of[id] = append(runs, id), r
+	}
+	if len(runs) == 0 {
+		return nil
+	}
+	automatic, err := s.answers.Automatic(ctx, tenantID, runs)
+	if err != nil {
+		return err
+	}
+	for id, rule := range automatic {
+		of[id].Automatic = true
+		if !rule.ID.IsZero() {
+			of[id].Rule = &RuleView{ID: rule.ID.String(), Name: rule.Name}
+		}
+	}
 	return nil
 }
 
@@ -190,7 +254,7 @@ func (s *AITriageService) nameGivers(ctx context.Context, tenantID shared.ID, re
 			r.GivenBy = GiverViewOf(&g)
 		}
 	}
-	return nil
+	return s.nameAutomatic(ctx, tenantID, results...)
 }
 
 // withGiver adds the person a run was done for to its audit entry.

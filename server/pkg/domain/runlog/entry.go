@@ -138,12 +138,16 @@ type Repository interface {
 	// requests first.
 	ListForRun(ctx context.Context, tenantID, runID shared.ID, limit, offset int) (RunPage, error)
 	// Lookup finds the recorded tasks that match each question, one entry for
-	// each, newest first.
-	Lookup(ctx context.Context, tenantID shared.ID, qs []Query) ([]Found, error)
+	// each, newest first. reader, when set, leaves out the tasks about a pentest
+	// finding this person may not see.
+	Lookup(ctx context.Context, tenantID shared.ID, reader *shared.ID, qs []Query) ([]Found, error)
 	// Window reads the jobs that contact targets and that a sensor had, or may
 	// have had, between from and to, without their targets. It reads a bounded
-	// number, the newest: more says that there are others.
-	Window(ctx context.Context, tenantID shared.ID, from, to time.Time) (jobs []WindowJob, more bool, err error)
+	// number, the newest: more says that there are others. reader, when set, is the
+	// person who asks: a job, or a recorded task, about a pentest finding they may
+	// not see is Hidden and not counted by more. When not all hidden ones were read,
+	// one of them lasts from from to to.
+	Window(ctx context.Context, tenantID shared.ID, reader *shared.ID, from, to time.Time) (jobs []WindowJob, more bool, err error)
 	// Jobs finds those of jobs, in their order, whose own target list holds or may
 	// hold the host or address of a question that ran in its window
 	// (WindowJob.Touches). It reads a bounded amount for all questions together:

@@ -28,10 +28,14 @@ export interface McpConnection {
   full_data?: boolean
   /** "device": a terminal signed in with a code; "code": through the browser. */
   flow?: 'code' | 'device'
+  /** The application asks its person before each comment. */
+  asks_first?: boolean
 }
 
 interface McpConnectionList {
   data: McpConnection[]
+  /** What the organization lets AI do with a comment; only in a person's own list. */
+  comments?: 'run' | 'ask' | 'never'
 }
 
 export interface McpScopeInfo {
@@ -115,6 +119,13 @@ export async function scopeMyConnection(id: string): Promise<void> {
   await Promise.all([globalMutate(MY_CONNECTIONS_URL), globalMutate(ORG_CONNECTIONS_URL)])
 }
 
+/** Decides whether one of the person's own applications asks before each comment. */
+export async function setAskFirst(id: string, ask: boolean): Promise<void> {
+  const url = `${MY_CONNECTIONS_URL}/${encodeURIComponent(id)}/ask-first`
+  await (ask ? post<void>(url) : del<void>(url))
+  await Promise.all([globalMutate(MY_CONNECTIONS_URL), globalMutate(ORG_CONNECTIONS_URL)])
+}
+
 /** Sets any connection of the organization back to its person's data scope. */
 export async function scopeOrgConnection(id: string): Promise<void> {
   await post<void>(`${ORG_CONNECTIONS_URL}/${encodeURIComponent(id)}/scoped`)
@@ -128,12 +139,34 @@ export function useMcpPolicy(enabled: boolean) {
   )
 }
 
-/** Whether AI applications can connect at all: on or off, readable by every member. */
+/** Which ways to connect work: on or off, readable by every member. */
+export type McpStatus = Pick<
+  McpPolicy,
+  'enabled' | 'api_keys_allowed' | 'device_flow_allowed' | 'require_dpop'
+>
+
 export function useMcpStatus(enabled: boolean) {
   const { currentTenant } = useTenant()
-  return useSWR<{ enabled: boolean }>(
+  return useSWR<McpStatus>(
     currentTenant && enabled ? '/api/v1/mcp-access/status' : null,
-    (url: string) => get<{ enabled: boolean }>(url)
+    (url: string) => get<McpStatus>(url)
+  )
+}
+
+/** What an application the signed-in person connects would read. */
+export interface McpReach {
+  /** Assets of their teams and those they own; absent when not known. */
+  visible_assets?: number
+  /** Their role may allow all organization data when signing in. */
+  full_data: boolean
+}
+
+/** Read only when a person asks how to connect, not with the page. */
+export function useMyReach(enabled: boolean) {
+  const { currentTenant } = useTenant()
+  return useSWR<McpReach>(
+    currentTenant && enabled ? '/api/v1/mcp-access/my-reach' : null,
+    (url: string) => get<McpReach>(url)
   )
 }
 

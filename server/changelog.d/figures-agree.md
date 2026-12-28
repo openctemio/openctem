@@ -5,6 +5,5 @@
 - Program health takes "more or fewer open than at the start" from the same daily figures as the dashboard. A member with a limited scope now gets it too.
 - The stored daily count behind the open findings trend leaves out held findings, benchmark checks and private program assets, as every current figure does. Earlier days keep their count and the chart marks the day the count changed.
 - With no asset marked as a crown jewel, the Executive summary (page, CSV and HTML) says so instead of showing 0.
-- Not covered yet: a finding that is reopened, held or released moves the change on the day it was first found.
 - Upgrade: two migrations. One replaces two database functions and queues the assets with an open held finding for a background recount; one adds a nullable column. The API need not stop and no finding changes.
 - Docs: server/docs/architecture/dashboards.md, server/docs/architecture/dashboard-metrics.md

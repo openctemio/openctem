@@ -36,9 +36,10 @@ describe('TriageAiCard with one of the three answers', () => {
     show('likely_false_positive', 0.2)
     expect(screen.getByText('Likely false positive')).toBeInTheDocument()
     expect(screen.getByText('HTTP/1.1 302')).toBeInTheDocument()
-    expect(screen.getByText(/Nothing changes until you send it/)).toBeInTheDocument()
+    expect(screen.getByText(/You write the reason/)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Apply suggestion' }))
-    expect(apply).toHaveBeenCalledOnce()
+    // The text of the AI never becomes the person's note.
+    expect(apply.mock.calls).toEqual([[]])
   })
 
   it.each(['real', 'cannot_tell'])('%s: suggests no request, whatever the likelihood', (v) => {

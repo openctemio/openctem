@@ -6,8 +6,11 @@ package scanrun
 
 import (
 	"context"
+	"fmt"
 
+	"github.com/openctemio/openctem/server/pkg/domain/campaignaccess"
 	"github.com/openctemio/openctem/server/pkg/domain/scanworkflow"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vialabel"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
 	"github.com/openctemio/openctem/server/pkg/pagination"
@@ -135,6 +138,18 @@ func RunListRules(spec *filterspec.Spec, includeSystem, hideFindingRuns bool) *f
 		cp.Root = &filterspec.Node{All: []*filterspec.Node{spec.Root, rule}}
 	}
 	return &cp
+}
+
+// HideCampaignRuns adds to a filter compiled from RunFields the rule that
+// leaves out the runs about a pentest finding user may not see (not on its
+// campaign's team, or a client before it is published to them). The hidden
+// findings are read once, not per run.
+func HideCampaignRuns(w *filterspec.Where, tenantID, user shared.ID) {
+	hidden := campaignaccess.HiddenFindingsSQL(fmt.Sprintf("$%d::uuid", w.NextArg), fmt.Sprintf("$%d::uuid", w.NextArg+1))
+	w.SQL += " AND NOT (scan_runs.kind IN ('" + string(RunKindRetest) + "', '" + string(RunKindValidation) + "')" +
+		" AND COALESCE(lower(scan_runs.subject->>'finding_id'), '') IN (SELECT hidden.id::text FROM (" + hidden + ") hidden))"
+	w.Args = append(w.Args, tenantID.String(), user.String())
+	w.NextArg += 2
 }
 
 // namesKind reports whether the top-level AND of spec asks for kinds (kind=
