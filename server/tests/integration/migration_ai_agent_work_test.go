@@ -56,6 +56,21 @@ func migrateUntilError(t *testing.T, db *sql.DB, from int, down bool) error {
 	return nil
 }
 
+// newestAIAgentWorkMigration is where going back meets the work of agents first:
+// that migration has to refuse.
+func newestAIAgentWorkMigration(t *testing.T) int {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join(aiAgentWorkMigrations, "*_agent_work*.down.sql"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no migrations: %v", err)
+	}
+	version, err := strconv.Atoi(strings.SplitN(filepath.Base(slices.Max(files)), "_", 2)[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return version
+}
+
 func TestMigrationAIAgentWork_DownWithWorkOpen(t *testing.T) {
 	db := testdb.PrivateDatabase(t, "migagentwork", aiAgentWorkMigrations)
 	exec := func(q string, args ...any) {
@@ -80,6 +95,11 @@ func TestMigrationAIAgentWork_DownWithWorkOpen(t *testing.T) {
 		INSERT INTO ai_run_handoffs (run_id, tenant_id, ai_agent_name, finding_id, kind, batch_id)
 		SELECT id, $1::uuid, 'x', $2::uuid, 'check', gen_random_uuid() FROM runs`, tenant, finding)
 	from := testdb.MigrationVersion(t, aiAgentWorkMigrations, "agent_work")
+	// Newer migrations of other features go back first; what they take away is
+	// their own.
+	if err := migrateUntilError(t, db, newestAIAgentWorkMigration(t)+1, true); err != nil {
+		t.Fatal(err)
+	}
 	tables := count(`SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public'`)
 
 	if err := migrateUntilError(t, db, from, true); err == nil || !strings.Contains(err.Error(), "still open") {
