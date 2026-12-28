@@ -266,8 +266,8 @@ The service writes the audit rows of a dismissal and of its undo
 
 ## A change by ids: limits and sign-in
 
-`POST /findings/bulk/status`, `POST /findings/bulk/assign` and the exception
-on selected vulnerabilities count against one guard per organization: 500
+`POST /findings/bulk/status`, `POST /findings/bulk/assign`,
+`POST /findings/bulk/reviewer` and the exception on selected vulnerabilities count against one guard per organization: 500
 findings per request unless the person confirms more, and 10,000 an hour
 (per server process). `VulnerabilityService` checks it (`BulkLimit`), not the
 route, so another way to the same change has the same limits. A caller that

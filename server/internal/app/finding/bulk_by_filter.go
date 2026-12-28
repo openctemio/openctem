@@ -404,7 +404,7 @@ func (s *VulnerabilityService) runBulkByFilter(ctx context.Context, in BulkByFil
 				})
 			case BulkVerbReviewer:
 				c := in.Reviewer
-				c.matched = true
+				c.matched, c.BulkLimit = true, BulkLimit{CountedElsewhere: true}
 				c.By, c.MayVerify, c.MayAssign = work.PersonID, rights.Has(permission.FindingsVerify), rights.Has(permission.FindingsAssign)
 				res, err = s.bulkSetReviewer(actCtx, tenantID, apply, c, &told)
 			}

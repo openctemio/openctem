@@ -88,6 +88,8 @@ type BulkReviewerRequest struct {
 	UserID     string   `json:"user_id,omitempty" validate:"omitempty,uuid"`
 	Free       bool     `json:"free,omitempty"`
 	Replace    bool     `json:"replace,omitempty"`
+	// OperatorApproved confirms a change above the BulkGuard per-request ceiling.
+	OperatorApproved bool `json:"operator_approved,omitempty"`
 }
 
 // reviewerChange is the change the caller asks for with the rights they hold;
@@ -228,6 +230,8 @@ func (h *VulnerabilityHandler) ListPossibleReviewers(w http.ResponseWriter, r *h
 // @Description  Up to 1,000 findings, under the rules of PUT /findings/{id}/reviewer. Findings that do not allow it are left
 // @Description  out, each with the reason in rows. The new reviewer gets one notice. More than 1,000: 400
 // @Description  BULK_REVIEWER_TOO_LARGE with details.max, and nothing is changed; use POST /findings/bulk/by-filter/reviewer.
+// @Description  More than 500 need operator_approved: true, and they count against the organization's hourly limit of changes to
+// @Description  many findings, as an assignment does.
 // @Tags         Findings
 // @Accept       json
 // @Produce      json
@@ -262,8 +266,13 @@ func (h *VulnerabilityHandler) BulkSetFindingReviewer(w http.ResponseWriter, r *
 	if !ok {
 		return
 	}
+	c.BulkLimit = finding.BulkLimit{OperatorApproved: req.OperatorApproved}
 	res, err := h.service.BulkSetReviewer(r.Context(), middleware.MustGetTenantID(r.Context()), req.FindingIDs, c)
 	if err != nil {
+		if finding.IsBulkLimitError(err) {
+			apierror.WriteServiceError(w, h.logger, err, "Finding")
+			return
+		}
 		h.handleServiceError(w, err, "Finding")
 		return
 	}

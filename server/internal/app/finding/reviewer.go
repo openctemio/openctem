@@ -43,6 +43,8 @@ type ReviewerChange struct {
 	Replace bool
 	// MayVerify and MayAssign are the rights of By now.
 	MayVerify, MayAssign bool
+	// BulkLimit says how a change of many counts; one finding never does.
+	BulkLimit
 	// matched says that a filter read as By chose the findings: a pentest
 	// finding among them is one that By sees, and is left out as such.
 	matched bool
@@ -123,6 +125,11 @@ type reviewerPlan struct {
 	currentOpen map[shared.ID]func(*vulnerability.Finding) bool
 }
 
+// mayGive says that By may put To in a place that is free.
+func (c ReviewerChange) mayGive() bool {
+	return c.To == nil || (c.MayVerify && (*c.To == c.By || c.MayAssign))
+}
+
 func (s *VulnerabilityService) planReviewer(ctx context.Context, tenantID shared.ID, c ReviewerChange, findings []*vulnerability.Finding) (*reviewerPlan, error) {
 	repo, ok := s.findingRepo.(reviewerRepo)
 	if !ok {
@@ -130,7 +137,7 @@ func (s *VulnerabilityService) planReviewer(ctx context.Context, tenantID shared
 	}
 	p := &reviewerPlan{repo: repo, open: func(*vulnerability.Finding) bool { return true }, currentOpen: map[shared.ID]func(*vulnerability.Finding) bool{}}
 	// Before anything about the person is looked at: a refusal must not tell.
-	if c.To != nil && (!c.MayVerify || (*c.To != c.By && !c.MayAssign)) {
+	if !c.mayGive() {
 		return nil, errReviewerRight
 	}
 	err := s.assertReviewer(ctx, tenantID, c.To)
@@ -303,8 +310,7 @@ const MaxBulkReviewer = 1000
 // BulkSetReviewer is SetReviewer for many findings: those that do not allow it
 // are left out with the reason, the new reviewer is told once.
 //
-// It does not count against BulkGuard: it closes nothing and has a limit of its
-// own (MaxBulkReviewer ids here, the selection by filter in its own run).
+// It counts against BulkGuard like an assignment (c.BulkLimit).
 func (s *VulnerabilityService) BulkSetReviewer(ctx context.Context, tenantID string, findingIDs []string, c ReviewerChange) (*BulkUpdateResult, error) {
 	act := &assignedAct{}
 	res, err := s.bulkSetReviewer(ctx, tenantID, findingIDs, c, act)
@@ -328,6 +334,13 @@ func (s *VulnerabilityService) bulkSetReviewer(ctx context.Context, tenantID str
 			seen[id] = true
 			ids = append(ids, id)
 		}
+	}
+	// A refused person uses nothing of the organization's budget.
+	if !c.mayGive() {
+		return nil, errReviewerRight
+	}
+	if err := s.checkBulkLimit(ctx, tenantID, len(ids), c.BulkLimit); err != nil {
+		return nil, err
 	}
 	res := &BulkUpdateResult{}
 	for chunk := range slices.Chunk(ids, reviewerChunk) {
