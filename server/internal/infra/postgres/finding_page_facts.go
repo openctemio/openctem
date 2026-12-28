@@ -136,8 +136,9 @@ func (p pagePeople) named(who *vulnerability.FindingPerson) {
 	}
 }
 
+// label adds today's name of a label's person who had no other name then.
 func (p pagePeople) label(v *vialabel.View) {
-	if v != nil && v.Person != nil {
+	if v != nil && v.Person != nil && v.Person.Name == "" {
 		v.Person.Name = p[v.Person.ID].Label
 	}
 }

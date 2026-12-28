@@ -60,7 +60,7 @@ const reviewerAIFactSQL = `SELECT f.id, json_build_object('AskedAI', json_agg(q.
 // timeline keeps the old one. triagedBySQL is the same rule for the filter.
 func lastTriageFactSQL(tenant string) string {
 	return `SELECT f.id, json_build_object('Triage', json_build_object('By', json_build_object('UserID', t.actor_id),
-			'At', t.created_at, 'Decision', t.decision, 'Via', ` + labelJSONSQL + `)), ARRAY[t.actor_id, l.person_id]
+			'At', t.created_at, 'Decision', t.decision, 'Via', ` + labelJSONSQL("t.created_at") + `)), ARRAY[t.actor_id, l.person_id]
 		FROM page f
 		JOIN LATERAL (SELECT d.* FROM (SELECT a.id, a.actor_id, a.created_at, a.via_id, ` + vulnerability.TriageDecisionSQL("a") + ` AS decision
 				FROM finding_activities a WHERE a.tenant_id = ` + tenant + ` AND a.finding_id = f.id) d
