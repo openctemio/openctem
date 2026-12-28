@@ -92,7 +92,8 @@ func filterActor(ctx context.Context, e *datascope.Enforcer, c FilterCaller) (fi
 }
 
 // filterActorKind is filterActor, and says whether the caller has all data of
-// the organization. A scope that is missing or was not decided is not all.
+// the organization: not when a private program is hidden from them, and not
+// when the scope is missing or was not decided.
 func filterActorKind(ctx context.Context, e *datascope.Enforcer, c FilterCaller) (_ filterspec.Actor, allData bool, _ error) {
 	tenantID, err := shared.IDFromString(c.TenantID)
 	if err != nil {
@@ -131,7 +132,7 @@ func filterActorKind(ctx context.Context, e *datascope.Enforcer, c FilterCaller)
 	actor, err := filterspec.UserActor(filterspec.UserActorInput{
 		TenantID: tenantID, UserID: userID, IsAdmin: c.IsAdmin, Scope: scope, Has: c.Has,
 	})
-	return actor, kind == datascope.ResolutionUnrestricted || (scope != nil && scope.Unrestricted), err
+	return actor, kind == datascope.ResolutionUnrestricted, err
 }
 
 // ListFindingsBySpec lists findings for a decoded filter, as the caller. A
@@ -219,8 +220,8 @@ func (s *VulnerabilityService) ListFindingsWithFactsBySpec(ctx context.Context, 
 	var result pagination.Result[*vulnerability.Finding]
 	if ok && allData {
 		// marked goes to the next read and nowhere else. What remains: the time
-		// can tell somebody with all data of a duplicate in a private program or
-		// a pentest campaign they are not in.
+		// can tell somebody with all data of a duplicate in a pentest campaign
+		// they are not in.
 		result, marked, err = facts.ListWhereMarked(ctx, where, page)
 	} else {
 		result, err = repo.ListWhere(ctx, where, page)

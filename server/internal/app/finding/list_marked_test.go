@@ -85,6 +85,14 @@ func (*memberScopeRepo) HasFullDataRole(context.Context, shared.ID, shared.ID) (
 	return false, nil
 }
 
+// hiddenProgramScopeRepo answers that everybody holds a full-data role, and
+// that a private program is hidden from them.
+type hiddenProgramScopeRepo struct{ fullDataScopeRepo }
+
+func (*hiddenProgramScopeRepo) HasHiddenAssets(context.Context, shared.ID, shared.ID) (bool, error) {
+	return true, nil
+}
+
 // For everybody else the mark is not read, and the count is always asked for:
 // the time of the answer must not tell of duplicates they cannot read. A
 // scope that is missing or was not decided is not all data.
@@ -92,6 +100,7 @@ func TestListWithFacts_RestrictedCallerNeverReadsTheMark(t *testing.T) {
 	tenant, user := shared.NewID().String(), shared.NewID().String()
 	none := func(context.Context) datascope.Caller { return datascope.Caller{} }
 	members := datascope.New(&memberScopeRepo{}, none, logger.NewNop())
+	hidden := datascope.New(&hiddenProgramScopeRepo{}, none, logger.NewNop())
 	allData := newFullDataEnforcer(&fullDataScopeRepo{})
 	for name, c := range map[string]struct {
 		caller   FilterCaller
@@ -99,6 +108,8 @@ func TestListWithFacts_RestrictedCallerNeverReadsTheMark(t *testing.T) {
 	}{
 		"member":                            {FilterCaller{TenantID: tenant, UserID: user}, members},
 		"API key of a person with all data": {FilterCaller{TenantID: tenant, UserID: user, APIKey: true}, allData},
+		"all data, a program hidden":        {FilterCaller{TenantID: tenant, UserID: user}, hidden},
+		"administrator, a program hidden":   {FilterCaller{TenantID: tenant, UserID: user, IsAdmin: true}, hidden},
 		"nobody":                            {FilterCaller{TenantID: tenant}, allData},
 		"administrator without an enforcer": {FilterCaller{TenantID: tenant, UserID: user, IsAdmin: true}, nil},
 	} {
