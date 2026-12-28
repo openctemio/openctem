@@ -61,6 +61,12 @@ describe('parseListContext', () => {
     expect(c?.label).toHaveLength(120)
   })
 
+  it('keeps the key of a built-in name only when it looks like one', () => {
+    const key = (labelKey: unknown) => parseListContext({ ...ctx(), labelKey })?.labelKey
+    expect(key('findings.view.all')).toBe('findings.view.all')
+    for (const odd of ['<b>x</b>', 'one', 3, undefined]) expect(key(odd)).toBeUndefined()
+  })
+
   it('is no context when malformed', () => {
     expect(parseListContext('not json')).toBeNull()
     expect(parseListContext({ ...ctx(), ids: [] })).toBeNull()

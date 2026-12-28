@@ -504,6 +504,9 @@ const (
 	// AI Triage permissions (ai_triage:*)
 	AITriageRead    Permission = "ai_triage:read"
 	AITriageTrigger Permission = "ai_triage:trigger"
+	// AIWorkTake lets an AI agent the person connected take the work that person
+	// gives it. The person agrees to the kinds of work on the connection first.
+	AIWorkTake Permission = "ai_work:take"
 
 	// AIKnowledgeRead views the knowledge sources AI agents may retrieve
 	// (names, state, counts; never the text).
@@ -605,7 +608,7 @@ func AllPermissions() []Permission {
 		ThreatIntelRead, ThreatIntelWrite,
 
 		// AI Triage module
-		AITriageRead, AITriageTrigger,
+		AITriageRead, AITriageTrigger, AIWorkTake,
 		AIKnowledgeRead, AIKnowledgeManage,
 
 		// CTEM module (RFC-004 + RFC-005)

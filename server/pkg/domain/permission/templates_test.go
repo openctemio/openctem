@@ -332,11 +332,11 @@ var templateVersions = map[string]struct {
 	digest  string
 }{
 	"program-lead":          {4, "d0047b0c9ee8d826"},
-	"security-analyst":      {6, "2363ad604d3a3ff4"},
+	"security-analyst":      {7, "30a3fcf009ede180"},
 	"vulnerability-manager": {5, "ab8e4e7f06aa4e50"},
 	"remediation-owner":     {3, "f5220a916dcb96e3"},
 	"remediation-lead":      {1, "75ae33b525c394cb"},
-	"appsec-engineer":       {3, "77b455a340ace578"},
+	"appsec-engineer":       {4, "a68fff118ead9717"},
 	"ci-integrator":         {2, "e12bf49f4beef986"},
 	"scan-operator":         {2, "e662a3285d8959e5"},
 	"sensor-operator":       {1, "dad7da0b5236b92c"},
