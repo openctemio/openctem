@@ -29,6 +29,7 @@ import {
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { toast } from 'sonner'
 import { useTranslation } from '@/context/i18n-provider'
+import { useOpenedOnce } from '@/hooks/use-opened-once'
 import {
   Plus,
   Shield,
@@ -86,6 +87,7 @@ export function CreateRoleSheet({ open, onOpenChange, onSuccess }: CreateRoleShe
     true,
     {
       forCustomRole: true,
+      enabled: useOpenedOnce(open),
     }
   )
 

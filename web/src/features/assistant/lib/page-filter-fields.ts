@@ -59,6 +59,7 @@ export const PAGE_FILTER_FIELDS: readonly string[] = [
   'source',
   'state',
   'status',
+  'turn',
   'updated_at',
   'validation',
   'verification_state',

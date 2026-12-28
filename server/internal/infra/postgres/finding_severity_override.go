@@ -126,11 +126,12 @@ func NewSeverityRequestRepository(db *DB) *SeverityRequestRepository {
 
 var _ vulnerability.SeverityRequestRepository = (*SeverityRequestRepository)(nil)
 
-const severityRequestColumns = `r.id, r.tenant_id, r.finding_id, r.requested_severity, r.previous_severity, r.restore,
+var severityRequestColumns = `r.id, r.tenant_id, r.finding_id, r.requested_severity, r.previous_severity, r.restore,
 	r.reason, r.requested_by, r.status, r.tier, r.required_approvals, r.decide_by, r.decided_by, r.decided_at,
 	r.decision_note, r.created_at,
 	(SELECT COUNT(*) FROM approval_signoffs so
-	 WHERE so.tenant_id = r.tenant_id AND so.subject_type = '` + SubjectTypeSeverityRequest + `' AND so.subject_id = r.id)`
+	 WHERE so.tenant_id = r.tenant_id AND so.subject_type = '` + SubjectTypeSeverityRequest + `' AND so.subject_id = r.id),
+	` + workGiverSQL("r") //nolint:gochecknoglobals // a query with a shared part
 
 type severityRequestScanner interface {
 	Scan(dest ...any) error
@@ -139,12 +140,12 @@ type severityRequestScanner interface {
 func scanSeverityRequest(row severityRequestScanner) (*vulnerability.SeverityRequest, error) {
 	var (
 		id, tenant, finding, requested, previous, status, tier string
-		requestedBy, decidedBy, note                           sql.NullString
+		requestedBy, decidedBy, note, giver                    sql.NullString
 		decidedAt                                              sql.NullTime
 		r                                                      vulnerability.SeverityRequest
 	)
 	if err := row.Scan(&id, &tenant, &finding, &requested, &previous, &r.Restore, &r.Reason, &requestedBy, &status, &tier,
-		&r.RequiredApprovals, &r.DecideBy, &decidedBy, &decidedAt, &note, &r.CreatedAt, &r.ApprovalsCollected); err != nil {
+		&r.RequiredApprovals, &r.DecideBy, &decidedBy, &decidedAt, &note, &r.CreatedAt, &r.ApprovalsCollected, &giver); err != nil {
 		return nil, err
 	}
 	r.ID, _ = shared.IDFromString(id)
@@ -156,6 +157,7 @@ func scanSeverityRequest(row severityRequestScanner) (*vulnerability.SeverityReq
 	r.Tier = tier
 	r.RequestedBy = parseNullID(requestedBy)
 	r.DecidedBy = parseNullID(decidedBy)
+	r.WorkGiver = parseNullID(giver)
 	if decidedAt.Valid {
 		t := decidedAt.Time
 		r.DecidedAt = &t

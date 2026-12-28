@@ -230,6 +230,17 @@ resolved at preview time, as a trigger would, so the answer can change with DNS
 and sensor health. What a trigger would refuse is returned in `error` rather
 than as an HTTP error.
 
+### From the scope dialog
+
+A person who adds a private address or range to the scope chooses in the same dialog which sensor reaches it
+([spec](../specs/private-range-sensor.md)). `scanzone.PlanReach` decides what changes, on the zones as they are inside the
+transaction: a zone that holds the range and has no sensor gets the sensor; otherwise the range joins the oldest zone that
+contains only this sensor, or a new zone named after it. No other zone changes. The choice needs `sensors:zones:write`. For an
+entry that waits for approval it is kept in `scope_sensor_choices` and applied by the last approval, after the right of the
+person who chose and the sensor are checked again. The zone changes are audited like any other, with the approver
+(`scope_entry_approved_by`). An entry whose private range no sensor reaches says so in the scope list; that is read from the
+zones each time, never stored.
+
 ## Vantage resolution (split-horizon DNS)
 
 A company network often answers names differently inside and outside

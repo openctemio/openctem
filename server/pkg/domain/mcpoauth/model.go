@@ -257,6 +257,9 @@ const (
 // Repository persists clients, authorization requests, grants and tokens.
 // Every token and code argument is a hash.
 type Repository interface {
+	// MemberNames lists the names of the organization's active members and AI
+	// agents, for the check that an application does not pass for one of them.
+	MemberNames(ctx context.Context, tenantID shared.ID) ([]string, error)
 	// UpsertClient creates the client or, when client_id exists, refreshes
 	// its name, redirect URIs and metadata times. It returns the stored row.
 	UpsertClient(ctx context.Context, c *Client) (*Client, error)

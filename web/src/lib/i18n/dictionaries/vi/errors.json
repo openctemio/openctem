@@ -5,6 +5,7 @@
   "errors.AI_ANSWER_REPLACED": "Đã có câu trả lời mới hơn. Hãy xem câu đó.",
   "errors.AI_CHECK_NOT_AVAILABLE": "Tổ chức này chưa cài đặt hoặc đã tắt AI phân loại, nên lượt kiểm tra không hỏi được gì.",
   "errors.AI_CHECK_SETTINGS_CHANGED": "Cài đặt AI đã thay đổi. Ước tính đang được làm lại, hãy xem trước khi bắt đầu.",
+  "errors.APPROVAL_BY_GIVER": "Bạn đã giao việc này cho AI agent nên người khác phải phê duyệt.",
   "errors.APPROVAL_REQUIRED": "Thay đổi này cần người phê duyệt. Hãy gửi yêu cầu phê duyệt.",
   "errors.APPROVER_NOT_ELIGIBLE": "Bạn không thể phê duyệt yêu cầu này.",
   "errors.APPROVER_NOT_ELIGIBLE.already_signed": "Bạn đã phê duyệt yêu cầu này. Cần thêm một người khác phê duyệt.",
