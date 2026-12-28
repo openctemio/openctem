@@ -265,6 +265,21 @@ export function buildAttention(
     })
   }
 
+  const aiRefused = p.ai_automations_owner_refused ?? 0
+  if (aiRefused > 0) {
+    // No link: the fix is on the automation's page in the organization.
+    items.push({
+      id: 'ai-automations-refused',
+      severity: 'warning',
+      titleKey: 'admin.attention.aiAutomations.title',
+      title: 'Automations cannot ask the AI',
+      detailKey: 'admin.attention.aiAutomations.detail',
+      detail:
+        '{count, plural, one {# live automation needs} other {# live automations need}} an owner with permission; an administrator of the organization fixes this on its page.',
+      vars: { count: aiRefused },
+    })
+  }
+
   if (p.command_oldest_pending_seconds > STALE_COMMAND_SECONDS) {
     items.push({
       id: 'commands-waiting',
@@ -304,6 +319,28 @@ export function buildJobAttention(
         '{count, plural, one {# job} other {# jobs}} stopped or reported errors since the server started.',
       vars: { count: failing.length },
       href: '/health?tab=jobs',
+      actionKey: 'admin.attention.inspect',
+      action: 'Inspect',
+    },
+  ]
+}
+
+/** Old leaked accounts that still hold fields in clear text: one line, one link. */
+export function buildLeakedFieldsAttention(
+  fields: { accounts: number } | undefined
+): AttentionItem[] {
+  if (!fields?.accounts) return []
+  return [
+    {
+      id: 'leaked-clear-fields',
+      severity: 'warning',
+      titleKey: 'admin.attention.leakedFields.title',
+      title: 'Old leaked accounts are not encrypted',
+      detailKey: 'admin.attention.leakedFields.detail',
+      detail:
+        '{count, plural, one {# account holds} other {# accounts hold}} extra fields in clear text in the database.',
+      vars: { count: fields.accounts },
+      href: '/system/leaked-credentials#leaked-clear-fields',
       actionKey: 'admin.attention.inspect',
       action: 'Inspect',
     },
