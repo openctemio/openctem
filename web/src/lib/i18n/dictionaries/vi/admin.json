@@ -3693,7 +3693,7 @@
   "admin.users.why.lockedNoTime": "Bị khóa sau nhiều lần thử sai",
   "admin.users.why.mayBeHidden": "Địa chỉ cũng có thể thuộc về một quản trị viên trang quản trị. Chỉ chủ nền tảng thấy các tài khoản đó.",
   "admin.users.why.noAccount": "Không có tài khoản nào dùng địa chỉ này",
-  "admin.users.why.noAccountNext": "Hỏi lại người đó xem địa chỉ có gõ đúng không, hoặc mời họ vào tổ chức của họ.",
+  "admin.users.why.noAccountNext": "Hỏi lại người đó xem địa chỉ có gõ đúng không, hoặc nhờ tổ chức của người đó mời họ.",
   "admin.users.why.noPassword": "Tài khoản này chưa đặt mật khẩu",
   "admin.users.why.noPasswordNext": "Đưa cho người đó liên kết đặt lại mật khẩu để họ tự đặt.",
   "admin.users.why.noTries": "Không có lần thử nào bị từ chối trong {days, plural, other {# ngày}} qua",
