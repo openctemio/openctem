@@ -29,7 +29,12 @@ vi.mock('@console/features/admin-console/api/use-platform-users', () => ({
   usePlatformUsers: (q: string, s: string, page: number, perPage: number) => {
     state.calls.push({ q, state: s, page, perPage })
     return state.error
-      ? { data: undefined, error: state.error, isLoading: false, isValidating: false }
+      ? {
+          data: state.signIn && { data: state.rows, total: state.total, sign_in: state.signIn },
+          error: state.error,
+          isLoading: false,
+          isValidating: false,
+        }
       : {
           data: {
             data: state.rows,
@@ -179,7 +184,12 @@ describe('Console users list', () => {
     it('stands once above the account it is about, and leads to it', () => {
       state.rows = [account({ auth_provider: 'google' })]
       state.total = 1
-      state.signIn = { ...signIn, cause: 'uses_provider', auth_provider: 'google', account_id: 'u1' }
+      state.signIn = {
+        ...signIn,
+        cause: 'uses_provider',
+        auth_provider: 'google',
+        account_id: 'u1',
+      }
       render(<AdminUsersPage />)
       expect(screen.getAllByText('This account signs in with Google')).toHaveLength(1)
       expect(screen.getByRole('link', { name: 'Open the account' })).toHaveAttribute(
@@ -192,7 +202,12 @@ describe('Console users list', () => {
     it('does not deny the account when the state filter hides it', () => {
       window.history.replaceState(null, '', '/users?q=person%40example.com&state=locked')
       none()
-      state.signIn = { ...signIn, cause: 'uses_provider', auth_provider: 'google', account_id: 'u1' }
+      state.signIn = {
+        ...signIn,
+        cause: 'uses_provider',
+        auth_provider: 'google',
+        account_id: 'u1',
+      }
       render(<AdminUsersPage />)
       expect(screen.getByText('This account signs in with Google')).toBeInTheDocument()
       expect(screen.getByText('No account in this state')).toBeInTheDocument()
@@ -201,6 +216,12 @@ describe('Console users list', () => {
     it('never shows the answer of the search before', () => {
       state.signIn = signIn
       state.isLoading = true
+      const { unmount } = render(<AdminUsersPage />)
+      expect(screen.queryByText('No account with this address')).toBeNull()
+      unmount()
+      // The new search failed: the hook still holds the result before it.
+      state.isLoading = false
+      state.error = new Error('boom')
       render(<AdminUsersPage />)
       expect(screen.queryByText('No account with this address')).toBeNull()
     })

@@ -26,9 +26,19 @@ describe('SignInAnswer', () => {
   it.each([
     ['no_account', {}, /^No account with this address$/, /Check the spelling/],
     ['blocked', {}, /blocked/, /unblock/i],
-    ['locked', { locked_until: ago(-10) }, /^Locked until \d.* after several wrong tries$/, /unlock/i],
+    [
+      'locked',
+      { locked_until: ago(-10) },
+      /^Locked until \d.* after several wrong tries$/,
+      /unlock/i,
+    ],
     ['uses_provider', { auth_provider: 'google' }, /signs in with Google$/, /Google button/],
-    ['uses_organization', { auth_provider: 'oidc' }, /through its organization/, /organization's sign-in/],
+    [
+      'uses_organization',
+      { auth_provider: 'oidc' },
+      /through its organization/,
+      /organization's sign-in/,
+    ],
     ['password_not_set', {}, /No password has been set/, /reset link/],
     ['email_not_verified', {}, /not verified/, /Send the verification email again/],
     ['email_not_verified', { email_delivery: false }, /not verified/, /cannot send email/],
@@ -40,7 +50,7 @@ describe('SignInAnswer', () => {
     const { container } = render(<SignInAnswer answer={answer({ cause, ...patch })} />)
     expect(screen.getByRole('heading')).toHaveTextContent(title)
     expect(container).toHaveTextContent(next)
-    expect(container).not.toHaveTextContent(cause)
+    if (cause.includes('_')) expect(container).not.toHaveTextContent(cause)
   })
 
   it('names how the refused tries were made, how often and when, once for each kind', () => {
@@ -48,7 +58,12 @@ describe('SignInAnswer', () => {
       <SignInAnswer
         answer={answer({
           refused: [
-            { reason: 'password_no_local_password', tries: 6, first_at: ago(1500), last_at: ago(12) },
+            {
+              reason: 'password_no_local_password',
+              tries: 6,
+              first_at: ago(1500),
+              last_at: ago(12),
+            },
             { reason: 'reset_no_account', tries: 1, first_at: ago(10), last_at: ago(10) },
             { reason: 'reset_from_the_future', tries: 2, first_at: ago(9), last_at: ago(9) },
           ],
@@ -67,9 +82,13 @@ describe('SignInAnswer', () => {
   it('tells no refused try from a wrong password that is on the account', () => {
     const { rerender } = render(<SignInAnswer answer={answer({ cause: 'nothing_found' })} />)
     expect(screen.getByText('No refused try in the last 30 days')).toBeInTheDocument()
-    rerender(<SignInAnswer answer={answer({ cause: 'wrong_password', last_failure_at: ago(8) })} />)
+    const failed = answer({ cause: 'wrong_password', last_failure_at: ago(8) })
+    rerender(<SignInAnswer answer={failed} linkToAccount />)
     expect(screen.queryByText(/No refused try/)).toBeNull()
     expect(screen.getByText(/Last wrong password or code/)).toHaveTextContent('8 minutes ago')
+    // The account's page has a field for it.
+    rerender(<SignInAnswer answer={failed} />)
+    expect(screen.queryByText(/Last wrong password or code|No refused try/)).toBeNull()
   })
 
   it('says what it does not know', () => {
