@@ -100,6 +100,15 @@ export interface TimeSeriesResult {
   markers?: SeriesMarker[]
   /** A stock (open count) is drawn as area/line; a flow (opened, fixed) as columns. */
   kind?: 'stock' | 'flow'
+  /**
+   * A flow's change of the open count over the period. Not opened minus fixed:
+   * an accepted finding and a false alarm leave the open count too.
+   */
+  net?: number
+  /** Of the flow, in the period: reopened after a close, held for a check, and holds that ended. */
+  reopened?: number
+  held?: number
+  released?: number
   as_of?: string
 }
 

@@ -4,6 +4,7 @@
  * Type definitions for assets in the security platform
  */
 
+import type { AssetValues } from '../lib/asset-conflict'
 import type { Status } from '@/features/shared/types'
 import type { CriticalityLevel } from '@/lib/criticality'
 import { SCM_LABELS } from '@/lib/provider-label'
@@ -488,6 +489,8 @@ export interface Asset {
   riskScore: number // 0-100: open findings x exposure x criticality (asset-risk-score.md)
   /** false = never scored (riskScore is not a real 0); undefined = not known by this payload. */
   riskScored?: boolean
+  /** When a scan last reached the asset (`at` null: never); absent = not known. */
+  lastScan?: { at?: string | null }
   /** When the stored score was last computed. */
   riskScoredAt?: string
   /** An input changed and the rescore is queued. */
@@ -621,6 +624,8 @@ export interface UpdateAssetInput {
    * would drop an open P0/P1 finding on the asset.
    */
   riskChangeReason?: string
+  /** The value each edited field had when it was read (`lib/asset-conflict.ts`). */
+  expected?: AssetValues
 }
 
 /**
@@ -689,7 +694,7 @@ export interface RepositoryExtension {
   webUrl?: string
   sshUrl?: string
   defaultBranch?: string
-  visibility: RepoVisibility
+  visibility?: RepoVisibility
   language?: string // Primary language
   languages?: Record<string, number> // {"Go": 45000, "TypeScript": 30000}
   topics?: string[]
@@ -745,6 +750,8 @@ export interface CreateRepositoryAssetInput {
   webUrl?: string
   sshUrl?: string
   defaultBranch?: string
+  /** Set when the code host named defaultBranch; left out, it is a person's choice */
+  defaultBranchSource?: 'code_host'
   visibility?: RepoVisibility
   language?: string
   languages?: Record<string, number>

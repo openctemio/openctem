@@ -107,6 +107,24 @@ type findingIDsRepo interface {
 	IDsWhere(ctx context.Context, w *filterspec.Where, limit int) ([]shared.ID, error)
 }
 
+// SelectFindings gives the findings the filter shows this caller now, at most
+// limit and one more, which tells that there are too many.
+func (s *VulnerabilityService) SelectFindings(ctx context.Context, c FilterCaller, in *filterspec.Spec, limit int) ([]shared.ID, error) {
+	repo, ok := s.findingRepo.(findingIDsRepo)
+	if !ok {
+		return nil, errNoFindingWhereRepo
+	}
+	actor, err := s.FilterActor(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	where, err := filterspec.Compile(vulnerability.WithFindingDefaults(in), vulnerability.FindingFields, actor)
+	if err != nil {
+		return nil, err
+	}
+	return repo.IDsWhere(ctx, where, limit+1)
+}
+
 // BulkByFilterInput is one bulk change by filter.
 type BulkByFilterInput struct {
 	Caller FilterCaller

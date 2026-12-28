@@ -37,6 +37,8 @@
   "easmReview.overview.noRisks": "Không có rủi ro bên ngoài đang mở",
   "easmReview.overview.noRisksHint": "Không có mục nào từ mức trung bình trở lên đang mở trên bề mặt bên ngoài.",
   "easmReview.overview.notChecked": "chưa kiểm tra",
+  "easmReview.overview.nothingKnown": "Chưa có tài sản bên ngoài nào",
+  "easmReview.overview.nothingKnownHint": "Thêm tên miền của bạn vào phạm vi để tìm rủi ro bên ngoài.",
   "easmReview.overview.oldest": "cũ nhất",
   "easmReview.overview.risksHint": "Các phơi nhiễm bên ngoài đang mở, nghiêm trọng nhất trước",
   "easmReview.overview.waiting": "Đã phát hiện, chưa quyết định",

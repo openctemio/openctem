@@ -40,7 +40,9 @@ import { LearnMoreLink } from '@/components/learn-more-link'
 import { confirmName } from '@/lib/confirm-name'
 import { useBrand } from '@/context/brand-provider'
 import { useTranslation } from '@/context/i18n-provider'
+import { useSeverityLabel } from '@/hooks/use-scale-labels'
 import { getErrorMessage } from '@/lib/api/error-handler'
+import { normalizeSeverity } from '@/lib/severity'
 import { Permission, usePermissions } from '@/lib/permissions'
 import { useAssetNameMap } from '@/features/threat-model/hooks/use-threat-model-refs'
 import { useDeleteGatePolicy, useGatePolicies, useSaveGatePolicy } from '../api/use-ci'
@@ -214,10 +216,13 @@ function GatePolicySection({ canWrite }: { canWrite: boolean }) {
               reason={t('scans.ci.noWrite', NO_WRITE)}
               size="sm"
               variant="outline"
+              aria-label={t(
+                'scans.ci.gatePolicy.addScoped',
+                'Add a policy for a business unit or a repository'
+              )}
               onClick={() => setAdding(true)}
             >
-              <Plus className="size-4" aria-hidden />{' '}
-              {t('scans.ci.gatePolicy.addScoped', 'Add a business unit or repository policy')}
+              <Plus className="size-4" aria-hidden /> {t('scans.ci.gatePolicy.add', 'Add a policy')}
             </GatedButton>
           </div>
         </>
@@ -303,6 +308,8 @@ function GatePolicySection({ canWrite }: { canWrite: boolean }) {
 
 function PolicySummary({ p }: { p: CIGatePolicy }) {
   const { t } = useTranslation()
+  const severityLabel = useSeverityLabel()
+  const severity = normalizeSeverity(p.fail_on_severity)
   return (
     <ul className="grid gap-1 text-muted-foreground sm:grid-cols-2">
       <li>
@@ -314,7 +321,7 @@ function PolicySummary({ p }: { p: CIGatePolicy }) {
         {p.fail_on_severity === 'none'
           ? t('scans.ci.gatePolicy.failsOnNone', 'Fails on: no severity')
           : t('scans.ci.gatePolicy.failsOn', 'Fails on: {severity} and above', {
-              severity: p.fail_on_severity ?? '',
+              severity: severity ? severityLabel(severity) : (p.fail_on_severity ?? ''),
             })}
       </li>
       <li>
@@ -399,6 +406,7 @@ export function PolicyDialog({
   onSaved: () => void
 }) {
   const { t } = useTranslation()
+  const severityLabel = useSeverityLabel()
   const brand = useBrand()
   const { trigger: save, isMutating } = useSaveGatePolicy()
   const isNew = !policy?.id
@@ -585,7 +593,7 @@ export function PolicyDialog({
                       {s === 'none'
                         ? t('scans.ci.gatePolicy.severityNone', 'None')
                         : t('scans.ci.gatePolicy.severityAndAbove', '{severity} and above', {
-                            severity: s,
+                            severity: severityLabel(s),
                           })}
                     </SelectItem>
                   ))}

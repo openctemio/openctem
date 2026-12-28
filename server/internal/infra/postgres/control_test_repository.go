@@ -204,7 +204,7 @@ func (r *ControlTestRepository) List(ctx context.Context, filter simulation.Cont
 	}
 
 	query := "SELECT " + ctSelectCols + " FROM control_tests " + where +
-		" ORDER BY framework, control_id" +
+		" ORDER BY framework, control_id, id" +
 		fmt.Sprintf(" LIMIT %d OFFSET %d", page.PerPage, (page.Page-1)*page.PerPage)
 
 	rows, err := r.db.QueryContext(ctx, query, args...)

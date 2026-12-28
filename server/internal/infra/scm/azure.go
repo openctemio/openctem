@@ -364,6 +364,9 @@ func (c *AzureClient) GetRepository(ctx context.Context, fullName string) (*Repo
 }
 
 func (c *AzureClient) getRepositoryInProject(ctx context.Context, org, project, repoName string) (*Repository, error) {
+	if _, err := repoRef(project, repoName); err != nil {
+		return nil, err
+	}
 	apiURL := fmt.Sprintf("%s/%s/%s/_apis/git/repositories/%s?api-version=7.0",
 		c.baseURL, url.PathEscape(org), url.PathEscape(project), url.PathEscape(repoName))
 

@@ -125,7 +125,7 @@ func (h *aiWorkerHarness) auditCount(action string) int {
 
 const (
 	sgConfirm  = `{"kind":"verdict","payload":{"verdict":"true_positive","reason":"Reproduced from the response."},"confidence":0.92,"evidence":[{"ref":"bundle:finding.title"}]}`
-	sgLowerSev = `{"kind":"severity","payload":{"severity":"low","reason":"Internal only."},"confidence":0.9,"evidence":[{"ref":"bundle:finding.title"},{"ref":"bundle:finding.internet_accessible","quote":"false"}]}`
+	sgLowerSev = `{"kind":"severity","payload":{"severity":"low","reason":"Internal only."},"confidence":0.9,"evidence":[{"ref":"bundle:finding.title"},{"ref":"bundle:finding.internet_accessible","quote":"not reachable (the asset is marked private)"}]}`
 	sgSummary  = `{"kind":"summary","payload":{"text":"Upgrade TLS."},"confidence":0.9,"evidence":[{"ref":"bundle:finding.title"}]}`
 	sgFP       = `{"kind":"verdict","payload":{"verdict":"likely_false_positive","reason":"Test fixture."},"confidence":0.95,"evidence":[{"ref":"bundle:finding.file","quote":"tests/fixtures/tls.conf:3"}]}`
 )

@@ -364,7 +364,7 @@ func (s *Service) notify(ctx context.Context, tenantID shared.ID, res Result) {
 		if err := s.inApp.Notify(ctx, notificationdom.NotificationParams{
 			TenantID: tenantID, Audience: notificationdom.AudienceUser, AudienceID: &uid,
 			NotificationType: notificationdom.TypeSystemAlert, Severity: notificationdom.SeverityHigh,
-			Title: title, Body: body, Message: msg, ResourceType: "asset", URL: "/findings?closure_reason=obsolete_asset",
+			Title: title, Body: body, Message: msg, ResourceType: "asset", URL: "/assets?liveness=gone",
 		}); err != nil {
 			s.logger.Warn("liveness: notify admin", "tenant_id", tenantID.String(), "error", logger.SanitizeError(err))
 		}

@@ -16,6 +16,8 @@
   "letters.form.referenceLabel": "Reference (contract or engagement)",
   "letters.form.title": "Title",
   "letters.form.until": "Valid until",
+  "letters.lead.expireSoon": "{n} expire soon",
+  "letters.lead.title": "Letters",
   "letters.revoke": "Revoke",
   "letters.revokeFailed": "The letter could not be revoked",
   "letters.revoked": "Letter revoked: entries naming it no longer authorize",

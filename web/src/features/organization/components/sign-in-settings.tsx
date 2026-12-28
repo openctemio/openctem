@@ -54,6 +54,7 @@ import { LastChanged } from './last-changed'
 import { PersonalAccountsCard } from './personal-accounts-card'
 import { LEGACY_STEP_UP, StepUpPolicyCard, stepUpLooser } from './step-up-policy-card'
 import { TrustedOrganizations } from './trusted-organizations'
+import { TwoFactorImpact, tightensTwoFactor } from './two-factor-impact'
 
 type EmailVerificationMode = 'auto' | 'always'
 
@@ -307,6 +308,7 @@ export function SignInSettings() {
   const [confirm, setConfirm] = useState<{ tab: SignInTab; keys: string[] } | null>(null)
   const [saveError, setSaveError] = useState<SignInTab | null>(null)
   const [leaveTo, setLeaveTo] = useState<string | null>(null)
+  const [revokeKeys, setRevokeKeys] = useState(false)
 
   // When the saved values change (load, a save, a refresh) keep what the user
   // edited and take the new saved value for every field they did not touch:
@@ -369,7 +371,10 @@ export function SignInSettings() {
   const discard = useCallback(
     (which: SignInTab) => {
       setForm((f) => withFields(f, saved, TAB_FIELDS[which]))
-      if (which === 'sign-in') setIpError(null)
+      if (which === 'sign-in') {
+        setIpError(null)
+        setRevokeKeys(false)
+      }
       setSaveError(null)
     },
     [saved]
@@ -394,9 +399,33 @@ export function SignInSettings() {
         jit_requires_approval: next.jit_requires_approval,
         sso_require_mfa_evidence: next.sso_require_mfa_evidence,
         step_up: next.step_up,
+        ...(revokeKeys && tightensTwoFactor(saved, next)
+          ? { revoke_api_keys_without_factor: true }
+          : {}),
       })
+      if (which === 'sign-in') setRevokeKeys(false)
+      const ended = result?.access_ended
       if (result) await mutate(result, { revalidate: false })
-      toast.success(t('org.auth.saved', 'Sign-in settings saved'))
+      toast.success(
+        t('org.auth.saved', 'Sign-in settings saved'),
+        ended && !ended.failed && ended.connections + ended.api_keys > 0
+          ? {
+              description: t(
+                'org.auth.mfa.ended',
+                'Ended: {connections} AI connections, {keys} API keys.',
+                { connections: ended.connections, keys: ended.api_keys }
+              ),
+            }
+          : undefined
+      )
+      if (ended?.failed) {
+        toast.warning(
+          t(
+            'org.auth.mfa.endFailed',
+            'Existing access was not ended. AI connections without two-factor stop within minutes; revoke API keys on the API keys page.'
+          )
+        )
+      }
     } catch (err) {
       // The API refuses an allowlist that would lock the saver out: show it
       // next to the field, not only in a toast.
@@ -562,6 +591,16 @@ export function SignInSettings() {
               onCheckedChange={(v) => patchForm({ sso_require_mfa_evidence: v })}
               disabled={disabled}
             />
+            {!disabled && tightensTwoFactor(saved, form) && (
+              <SettingsBlock>
+                <TwoFactorImpact
+                  tenantId={tenantId}
+                  rule={form}
+                  revokeKeys={revokeKeys}
+                  onRevokeKeysChange={setRevokeKeys}
+                />
+              </SettingsBlock>
+            )}
           </SettingsSection>
 
           <StepUpPolicyCard

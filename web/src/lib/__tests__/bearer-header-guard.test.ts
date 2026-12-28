@@ -20,16 +20,15 @@ const ROOTS = ['src', 'console/src'].map((r) => path.join(WEB_ROOT, r))
 const SERVER_ONLY: Record<string, string> = {
   // Called from the /auth/continue route handler only, with the cookie's token.
   'src/features/auth/lib/sign-in-landing.ts': 'server only (route handler helper)',
+  // Called from the sign-out route handler and the sign-out action.
+  'src/features/auth/lib/end-session.ts': 'server only (reads the HttpOnly cookies)',
 }
 
 /**
  * Browser code that shows a Bearer header as text for the user to copy, built
  * from a key the user created for an outside tool, never the session token.
  */
-const NOT_SESSION: Record<string, string> = {
-  'src/features/mcp-oauth/components/connect-panel.tsx':
-    'config snippet for an outside client with its own key',
-}
+const NOT_SESSION: Record<string, string> = {}
 
 const BEARER = /Bearer\s*\$\{|['"`]Bearer\s+['"`]?\s*\+/
 

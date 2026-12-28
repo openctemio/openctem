@@ -161,7 +161,7 @@ func TestCICoverageAndAlerts(t *testing.T) {
 	if _, err := job.ReconcileTenant(ctx, r.tenant); err != nil || len(n.sent) != before {
 		t.Fatalf("retired pipeline alerted: %v", n.sent[before:])
 	}
-	if !strings.HasPrefix(n.sent[0].URL, "/sensors?mode=runner") {
+	if !strings.HasPrefix(n.sent[0].URL, "/ci-cd?") {
 		t.Fatalf("alert link = %q", n.sent[0].URL)
 	}
 }

@@ -13,7 +13,10 @@ package easm
 //     (scope.PropagatingAddresses), so an exclusion of a dedicated address
 //     stops the names behind it, as at dispatch;
 //   - the exclusions in effect (approved, active, unexpired) of the one
-//     tenant, matched by scope.Service.ExcludedTargets.
+//     tenant, matched by scope.Service.ExcludedTargets, also against the other
+//     names of the asset;
+//   - for an address, the excluded names that resolve to it
+//     (scope.Service.DerivedAddresses).
 //
 // Every lookup is tenant-scoped. A failed lookup is an error, which the
 // caller treats as "not allowed" (fail closed).
@@ -26,6 +29,8 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/scope"
 	"github.com/openctemio/openctem/server/internal/app/scopeauth"
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
+	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
+	"github.com/openctemio/openctem/server/pkg/domain/scope/ipset"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -53,14 +58,23 @@ func NewAssetExclusions(m AssetExclusionMatcher, a AssetExclusionAddresses) *Ass
 	return &AssetExclusions{matcher: m, addresses: a}
 }
 
+// exclusionReasons are the parts of the matcher that also know the reason
+// (*scope.Service).
+type exclusionReasons interface {
+	ExclusionsMatching(ctx context.Context, tenantID string, targets []string) (map[string][]scopedom.RuleRef, error)
+	DerivedAddresses(ctx context.Context, tenantID string) (*scope.DerivedAddresses, error)
+}
+
 // Excluded reports whether an active exclusion of the tenant covers the
-// asset. An asset of another tenant is an error, never an answer.
-func (x *AssetExclusions) Excluded(ctx context.Context, tenantID shared.ID, a *asset.Asset) (bool, error) {
+// asset. by is set when the exclusion does not name the asset: it holds
+// another name of it, or a name that resolves to its address. An asset of
+// another tenant is an error, never an answer.
+func (x *AssetExclusions) Excluded(ctx context.Context, tenantID shared.ID, a *asset.Asset) (excluded bool, by *scopedom.RuleRef, err error) {
 	if x == nil || x.matcher == nil {
-		return false, fmt.Errorf("asset exclusions: not wired")
+		return false, nil, fmt.Errorf("asset exclusions: not wired")
 	}
 	if a == nil || !a.TenantID().Equals(tenantID) {
-		return false, fmt.Errorf("%w: asset is not the tenant's", shared.ErrNotFound)
+		return false, nil, fmt.Errorf("%w: asset is not the tenant's", shared.ErrNotFound)
 	}
 	values := scope.AssetExclusionValues(a.Type().String(), a.Name(), a.Properties())
 	if !containsFold(values, a.Name()) {
@@ -70,7 +84,7 @@ func (x *AssetExclusions) Excluded(ctx context.Context, tenantID shared.ID, a *a
 		if host := scopeauth.Host(a.Name()); host != "" {
 			byName, err := x.addresses.AddressesOf(ctx, tenantID, []string{host})
 			if err != nil {
-				return false, fmt.Errorf("addresses behind the name: %w", err)
+				return false, nil, fmt.Errorf("addresses behind the name: %w", err)
 			}
 			for _, addr := range scope.PropagatingAddresses(byName[host]) {
 				if !containsFold(values, addr) {
@@ -82,9 +96,51 @@ func (x *AssetExclusions) Excluded(ctx context.Context, tenantID shared.ID, a *a
 	cand := scope.ExclusionCandidate{ID: a.ID(), Values: values}
 	hit, err := x.matcher.ExcludedTargets(ctx, tenantID.String(), []scope.ExclusionCandidate{cand})
 	if err != nil {
-		return false, fmt.Errorf("check scope exclusions: %w", err)
+		return false, nil, fmt.Errorf("check scope exclusions: %w", err)
 	}
-	return hit[a.ID()], nil
+	reasons, ok := x.matcher.(exclusionReasons)
+	if !ok {
+		return hit[a.ID()], nil, nil
+	}
+	if !hit[a.ID()] {
+		return addressExcluded(ctx, reasons, tenantID, a.Name())
+	}
+	rules, err := reasons.ExclusionsMatching(ctx, tenantID.String(), values)
+	if err != nil {
+		return true, nil, nil //nolint:nilerr // it is excluded; only the reason is missing
+	}
+	for _, v := range values {
+		if len(rules[v]) == 0 {
+			continue
+		}
+		if rules[v][0].OtherName == "" {
+			return true, nil, nil
+		}
+		if by == nil {
+			by = &rules[v][0]
+		}
+	}
+	return true, by, nil
+}
+
+// addressExcluded reports whether name is an address, or a URL or host:port on
+// one, that an exclusion of a name leaves out, as a scan does.
+func addressExcluded(ctx context.Context, x exclusionReasons, tenantID shared.ID, name string) (bool, *scopedom.RuleRef, error) {
+	for _, f := range scopedom.ExclusionForms(name) {
+		r, ok := ipset.Parse(strings.Trim(f, "[]"))
+		if !ok || r.Lo != r.Hi {
+			continue
+		}
+		derived, err := x.DerivedAddresses(ctx, tenantID.String())
+		if err != nil {
+			return false, nil, fmt.Errorf("addresses of excluded names: %w", err)
+		}
+		if refs, _ := derived.Causes(r, 1); len(refs) > 0 {
+			return true, &refs[0], nil
+		}
+		return false, nil, nil
+	}
+	return false, nil, nil
 }
 
 func containsFold(list []string, v string) bool {

@@ -7,6 +7,7 @@ describe('session end reasons', () => {
     expect(sessionEndReason('REFRESH_TOKEN_REUSED')).toBe('session_reused')
     expect(sessionEndReason('SESSION_EXPIRED')).toBe('session_expired')
     expect(sessionEndReason('REFRESH_TOKEN_EXPIRED')).toBe('session_expired')
+    expect(sessionEndReason('NO_REFRESH_TOKEN')).toBe('session_expired')
     expect(sessionEndReason('REFRESH_TOKEN_REVOKED')).toBe('session_revoked')
     expect(sessionEndReason('OWN_SIGN_IN_REQUIRED')).toBe('own_sign_in_required')
     // A suspended organization is said on the sign-in page, never a bare /login.

@@ -19,6 +19,7 @@ import { toDisplayBlock } from '@/lib/untrusted-text'
 import { cn } from '@/lib/utils'
 import {
   collapsedWindow,
+  fileLineNumbers,
   inRanges,
   lineSegments,
   type CodeMark,
@@ -38,6 +39,8 @@ export interface CodeContextProps {
   marks?: CodeMark[]
   /** Used to pick the highlighting language. */
   path?: string
+  /** The code of a leaked secret: `[hidden, N lines]` takes the place of N lines. */
+  hiddenBlocks?: boolean
   className?: string
 }
 
@@ -74,6 +77,7 @@ export function CodeContext({
   flagged,
   marks = [],
   path,
+  hiddenBlocks = false,
   className,
 }: CodeContextProps) {
   const { t } = useTranslation()
@@ -83,16 +87,21 @@ export function CodeContext({
   const ranges = React.useMemo(() => (Array.isArray(flagged) ? flagged : [flagged]), [flagged])
   const lines = React.useMemo(() => code.split(/\r?\n/), [code])
 
-  const visible =
-    isMobile && !expanded ? collapsedWindow(startLine, lines.length, ranges, marks) : null
-  const canCollapse = isMobile && collapsedWindow(startLine, lines.length, ranges, marks) !== null
+  const numbers = React.useMemo(
+    () => fileLineNumbers(lines, startLine, hiddenBlocks),
+    [lines, startLine, hiddenBlocks]
+  )
+  const span = numbers[numbers.length - 1] - startLine + 1
+  const collapsed = isMobile ? collapsedWindow(startLine, span, ranges, marks) : null
+  const visible = expanded ? null : collapsed
+  const canCollapse = collapsed !== null
 
   return (
     <div className={cn('min-w-0', className)} data-testid="code-context">
       <div className="overflow-x-auto" data-testid="code-context-scroll">
         <div className="w-max min-w-full font-mono text-xs leading-5">
           {lines.map((raw, i) => {
-            const n = startLine + i
+            const n = numbers[i]
             if (visible && (n < visible.from || n > visible.to)) return null
             const hot = inRanges(n, ranges)
             const lineMarks = marks.filter((m) => m.line === n)

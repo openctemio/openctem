@@ -18,6 +18,10 @@ const HANDLERS: Record<string, [string, RegExp]> = {
     'context/search-provider.tsx',
     /e\.key\.toLowerCase\(\) === 'k' && \(e\.metaKey \|\| e\.ctrlKey\)/,
   ],
+  ask: [
+    'features/assistant/components/assistant-provider.tsx',
+    /e\.key\.toLowerCase\(\) === 'j' && \(e\.metaKey \|\| e\.ctrlKey\)/,
+  ],
   'show-shortcuts': [
     'components/layout/sidebar-footer-links.tsx',
     /e\.key === '\?'[\s\S]*setShortcutsOpen\(true\)/,

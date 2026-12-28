@@ -236,3 +236,52 @@ func TestFeatureBranchNeverBlocksClose(t *testing.T) {
 		t.Fatalf("an open feature-branch occurrence blocked the close: %v, %v", got, err)
 	}
 }
+
+// A repository with two branches marked default: a full scan of one proves
+// nothing about a finding that is open on the other.
+func TestDefaultBranchScanClosesOnlyItsBranch(t *testing.T) {
+	f := newCoverageFixture(t)
+	ctx := context.Background()
+	repo := NewFindingRepository(&DB{DB: f.db})
+	b := f.countingBranches(t)
+	develop := shared.NewID()
+	f.exec(t, `INSERT INTO repository_branches (id, repository_id, name, is_default) VALUES ($1, $2, 'develop', true)`, develop, f.repoAsset)
+
+	_, earlier := f.run(t, f.scan, "completed", f.repoAsset)
+	onDevelop := f.finding(t, f.repoAsset, "nuclei", earlier, &develop)
+	f.occurrence(t, onDevelop, develop, "open", earlier)
+	onMain := f.finding(t, f.repoAsset, "nuclei", earlier, &b.main)
+	f.occurrence(t, onMain, b.main, "open", earlier)
+
+	cmd, today := f.run(t, f.scan, "completed", f.repoAsset)
+	f.receipt(t, cmd)
+	q := ingestreport.CoverageQuery{AssetIDs: []shared.ID{f.repoAsset}, ToolName: "nuclei", ProfileID: f.profile.String(),
+		SeenScanIDs: []string{today}, CommandID: cmd, Branch: "main"}
+	stale, _, _, err := repo.RepoCoverageStaleFindings(ctx, f.tenant, q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(stale) != 0 {
+		t.Fatalf("closes %v while two branches are marked default", idStrings(stale))
+	}
+	if unclear, err := repo.ReposWithoutOneDefaultBranch(ctx, f.tenant, []shared.ID{f.repoAsset}); err != nil || len(unclear) != 1 {
+		t.Fatalf("repository without one default branch: %v %v", unclear, err)
+	}
+	if other, err := repo.ReposWithoutOneDefaultBranch(ctx, shared.NewID(), []shared.ID{f.repoAsset}); err != nil || len(other) != 0 {
+		t.Fatalf("another organization learns about the repository: %v %v", other, err)
+	}
+
+	// Only main is the default: its scan still proves nothing about a
+	// finding whose own branch is another one.
+	f.exec(t, `UPDATE repository_branches SET is_default = false WHERE id = $1`, develop)
+	if stale, _, _, err = repo.RepoCoverageStaleFindings(ctx, f.tenant, q); err != nil {
+		t.Fatal(err)
+	}
+	if got := idStrings(stale); len(got) != 1 || got[0] != onMain.String() {
+		t.Fatalf("a scan of main would close %v, want only %s", got, onMain)
+	}
+	q.Branch = "develop"
+	if stale, _, _, err = repo.RepoCoverageStaleFindings(ctx, f.tenant, q); err != nil || len(stale) != 0 {
+		t.Fatalf("a scan of develop closes findings of main: %v %v", idStrings(stale), err)
+	}
+}

@@ -19,6 +19,7 @@ import (
 type fakeProvenance struct {
 	runCalls int
 	tenant   shared.ID
+	scope    *shared.DataScope
 }
 
 func (f *fakeProvenance) ListFindingBranches(_ context.Context, tenantID, _ shared.ID, _ int) ([]vulnerability.BranchSighting, error) {
@@ -30,8 +31,9 @@ func (f *fakeProvenance) ListFindingBranches(_ context.Context, tenantID, _ shar
 	}, nil
 }
 
-func (f *fakeProvenance) ListFindingRuns(_ context.Context, _ shared.ID, _ string, _ int) ([]vulnerability.RunSighting, *vulnerability.RunSighting, error) {
+func (f *fakeProvenance) ListFindingRuns(_ context.Context, _ shared.ID, _ string, scope *shared.DataScope, _ int) ([]vulnerability.RunSighting, *vulnerability.RunSighting, error) {
 	f.runCalls++
+	f.scope = scope
 	r := vulnerability.RunSighting{ID: "r1", Provider: "gitlab", ExternalRunID: "2101", PipelineURL: "javascript:alert(1)", Branch: "main", CommitSHA: "67da69d", PullRequest: "12"}
 	ok := r
 	ok.PipelineURL = "https://gitlab.com/acme/app/-/pipelines/2101"
@@ -56,7 +58,8 @@ func provenanceDetail(t *testing.T, h *VulnerabilityHandler, tenant, id string, 
 	return resp
 }
 
-// Branches are finding data; CI runs are CI data and need scans:ci:read.
+// Branches are finding data; CI runs are CI data and need scans:ci:read or
+// scans:ci:runs:read.
 // A run's URL is kept only when it is http(s).
 func TestGetFinding_ProvenanceBranchesAndRunsByPermission(t *testing.T) {
 	tenant := shared.NewID()
@@ -68,7 +71,7 @@ func TestGetFinding_ProvenanceBranchesAndRunsByPermission(t *testing.T) {
 	svc := findingapp.NewVulnerabilityService(&detailVulnRepo{}, &detailFindingRepo{f: f}, logger.NewNop())
 	h := NewVulnerabilityHandler(svc, nil, logger.NewNop())
 	prov := &fakeProvenance{}
-	h.SetProvenanceLister(prov)
+	h.SetProvenanceLister(prov, denyScope{})
 
 	resp := provenanceDetail(t, h, tenant.String(), f.ID().String(), []string{permission.FindingsRead.String()})
 	if resp.Provenance == nil || len(resp.Provenance.Branches) != 2 || resp.Provenance.Branches[0].LastCommit != "0dacaf6" {
@@ -86,8 +89,34 @@ func TestGetFinding_ProvenanceBranchesAndRunsByPermission(t *testing.T) {
 	if len(p.Runs) != 2 || p.FirstRun == nil || p.FirstRun.PullRequest != "12" {
 		t.Fatalf("runs = %+v", p)
 	}
+	if prov.scope != nil {
+		t.Error("scans:ci:read lists every run that reported the finding")
+	}
 	if p.Runs[0].PipelineURL != "" || p.Runs[1].PipelineURL != "https://gitlab.com/acme/app/-/pipelines/2101" {
 		t.Errorf("pipeline URLs must be http(s) only: %q, %q", p.Runs[0].PipelineURL, p.Runs[1].PipelineURL)
+	}
+
+	resp = provenanceDetail(t, h, tenant.String(), f.ID().String(), []string{permission.FindingsRead.String(), permission.CIRunsRead.String()})
+	if resp.Provenance == nil || len(resp.Provenance.Runs) != 2 {
+		t.Fatalf("the narrow permission lists the finding's runs: %+v", resp.Provenance)
+	}
+	if prov.scope == nil {
+		t.Error("the narrow permission lists only the runs in the data scope")
+	}
+
+	// Without a data scope to check against, the narrow permission gets no
+	// run; an unlimited reader (a nil scope from the enforcer) gets them all.
+	narrow := []string{permission.FindingsRead.String(), permission.CIRunsRead.String()}
+	calls := prov.runCalls
+	h.SetProvenanceLister(prov, nil)
+	resp = provenanceDetail(t, h, tenant.String(), f.ID().String(), narrow)
+	if len(resp.Provenance.Runs) != 0 || resp.Provenance.FirstRun != nil || prov.runCalls != calls {
+		t.Errorf("runs without a data scope to check: %+v", resp.Provenance)
+	}
+	h.SetProvenanceLister(prov, allowScope{})
+	resp = provenanceDetail(t, h, tenant.String(), f.ID().String(), narrow)
+	if len(resp.Provenance.Runs) != 2 || prov.scope != nil {
+		t.Errorf("a reader with the whole organization: %+v scope %v", resp.Provenance, prov.scope)
 	}
 }
 
@@ -120,7 +149,7 @@ func TestGetFinding_ProvenanceBranchStates(t *testing.T) {
 	}
 	svc := findingapp.NewVulnerabilityService(&detailVulnRepo{}, &detailFindingRepo{f: f}, logger.NewNop())
 	h := NewVulnerabilityHandler(svc, nil, logger.NewNop())
-	h.SetProvenanceLister(&staleProvenance{})
+	h.SetProvenanceLister(&staleProvenance{}, nil)
 
 	p := provenanceDetail(t, h, tenant.String(), f.ID().String(), []string{permission.FindingsRead.String()}).Provenance
 	if p == nil || p.StaleAfterDays != 30 || len(p.Branches) != 3 {

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { toast } from 'sonner'
 import { SSOEnforcementControl } from '../components/sso-enforcement-control'
 import { PlatformIdPForm } from '../components/platform-idp-form'
 import { TypedAdminConfirmDialog } from '../components/type-to-confirm-field'
@@ -18,7 +19,9 @@ vi.mock('../api/use-platform-idp', async (orig) => ({
   deletePlatformIdP: vi.fn().mockResolvedValue(undefined),
   savePlatformIdP: vi.fn().mockResolvedValue(undefined),
 }))
-vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }))
+vi.mock('sonner', () => ({
+  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() },
+}))
 
 globalThis.ResizeObserver ??= class {
   observe() {}
@@ -70,6 +73,22 @@ describe('SSO enforcement switch', () => {
     expect(screen.getByText(/Revoke the 3 API keys and 2 AI connections/)).toBeInTheDocument()
     await user.click(screen.getByRole('switch'))
     await waitFor(() => expect(setSSOEnforcement).toHaveBeenCalledWith('o1', true, true))
+  })
+
+  it('says when the existing ones were not revoked, and can try again', async () => {
+    vi.mocked(setSSOEnforcement).mockResolvedValueOnce({
+      enforced: true,
+      ended: { connections: 0, api_keys: 0, failed: true },
+    })
+    const user = userEvent.setup()
+    render(<SSOEnforcementControl org={org(false)} canManage onChanged={vi.fn()} />)
+    await user.click(screen.getByRole('switch'))
+    await waitFor(() => expect(toast.warning).toHaveBeenCalled())
+    const [text, options] = vi.mocked(toast.warning).mock.calls[0]
+    expect(text).toBe('The existing API keys and AI connections were not revoked.')
+    act(() => (options as unknown as { action: { onClick: () => void } }).action.onClick())
+    await waitFor(() => expect(setSSOEnforcement).toHaveBeenCalledTimes(2))
+    expect(setSSOEnforcement).toHaveBeenLastCalledWith('o1', true, true)
   })
 
   it('unticking the box keeps them', async () => {

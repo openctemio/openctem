@@ -40,6 +40,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/llm"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/admin"
+	"github.com/openctemio/openctem/server/pkg/domain/credential"
 	"github.com/openctemio/openctem/server/pkg/domain/platformsetting"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	signupdom "github.com/openctemio/openctem/server/pkg/domain/signup"
@@ -49,10 +50,21 @@ import (
 // Error codes of the moved settings.
 const (
 	CodeSettingLockedByEnvironment apierror.Code = "SETTING_LOCKED_BY_ENVIRONMENT"
-	CodeRegionAlreadySet           apierror.Code = "REGION_ALREADY_SET"
-	CodeRegionOrganizationsExist   apierror.Code = "REGION_ORGANIZATIONS_EXIST"
-	CodeSettingTestFailed          apierror.Code = "SETTING_TEST_FAILED"
-	CodeSettingNotConfigured       apierror.Code = "SETTING_NOT_CONFIGURED"
+	// CodeCaptchaSecretUnchecked: the CAPTCHA service could not be asked about
+	// the new secret; the same request with save_unchecked saves it.
+	CodeCaptchaSecretUnchecked   apierror.Code = "CAPTCHA_SECRET_UNCHECKED"
+	CodeRegionAlreadySet         apierror.Code = "REGION_ALREADY_SET"
+	CodeRegionOrganizationsExist apierror.Code = "REGION_ORGANIZATIONS_EXIST"
+	// CodeAlertHostNotFound and CodeAlertHostBlocked: why an alert webhook
+	// address was refused. Only a platform owner can change that address.
+	CodeAlertHostNotFound apierror.Code = "ALERT_HOST_NOT_FOUND"
+	CodeAlertHostBlocked  apierror.Code = "ALERT_HOST_BLOCKED"
+	// CodeIdPHostNotFound and CodeIdPHostBlocked: the same for the issuer of
+	// the console's identity provider.
+	CodeIdPHostNotFound      apierror.Code = "IDP_HOST_NOT_FOUND"
+	CodeIdPHostBlocked       apierror.Code = "IDP_HOST_BLOCKED"
+	CodeSettingTestFailed    apierror.Code = "SETTING_TEST_FAILED"
+	CodeSettingNotConfigured apierror.Code = "SETTING_NOT_CONFIGURED"
 )
 
 // AdminDirectory resolves who last changed a setting.
@@ -164,6 +176,8 @@ func (h *AdminPlatformSettingsHandler) writeSettingError(w http.ResponseWriter, 
 		errors.Is(err, platformai.ErrLockedByEnvironment), errors.Is(err, platformsociallogin.ErrLockedByEnvironment),
 		errors.Is(err, vulnfeedsources.ErrLockedByEnvironment):
 		apierror.New(http.StatusConflict, CodeSettingLockedByEnvironment, err.Error()).WriteJSON(w)
+	case errors.Is(err, platformcaptcha.ErrSecretUnchecked): //errmap:ok its own code: the console then offers the deliberate save
+		apierror.New(http.StatusConflict, CodeCaptchaSecretUnchecked, "The CAPTCHA service could not be reached, so the secret key was not checked. Nothing was saved.").WriteJSON(w)
 	case errors.Is(err, deploymentregion.ErrAlreadySet):
 		apierror.New(http.StatusConflict, CodeRegionAlreadySet, err.Error()).WriteJSON(w)
 	case errors.Is(err, deploymentregion.ErrOrganizationsExist):
@@ -204,6 +218,9 @@ type UpdateCaptchaRequest struct {
 	Secret  *string `json:"secret,omitempty"`
 	Reason  string  `json:"reason"`
 	Version int     `json:"version"`
+	// SaveUnchecked saves a new secret although the CAPTCHA service could not
+	// be asked about it. A secret the service refuses is never saved.
+	SaveUnchecked bool `json:"save_unchecked,omitempty"`
 }
 
 // CaptchaVerifyRequest checks a secret key before or after saving it.
@@ -243,7 +260,7 @@ func (h *AdminPlatformSettingsHandler) GetCaptcha(w http.ResponseWriter, r *http
 
 // UpdateCaptcha changes the CAPTCHA keys.
 // @Summary      Change the CAPTCHA keys
-// @Description  Super admin with a fresh confirmation and a reason. Both keys are set or removed together; the secret is encrypted at rest and never returned. Refused (409 SETTING_LOCKED_BY_ENVIRONMENT) while CAPTCHA_TURNSTILE_SECRET is set on the server. Applies without a restart; audited critical, every administrator is told.
+// @Description  Super admin with a fresh confirmation and a reason. Both keys are set or removed together; the secret is encrypted at rest and never returned. A new secret is checked with the CAPTCHA service first: refused when the service does not know it (400), and when the service cannot be reached (409 CAPTCHA_SECRET_UNCHECKED) unless save_unchecked is set. Refused (409 SETTING_LOCKED_BY_ENVIRONMENT) while CAPTCHA_TURNSTILE_SECRET is set on the server. Applies without a restart; audited critical, every administrator is told.
 // @Tags         Admin System
 // @Accept       json
 // @Produce      json
@@ -262,7 +279,7 @@ func (h *AdminPlatformSettingsHandler) UpdateCaptcha(w http.ResponseWriter, r *h
 	if !decodeSetting(w, r, &req) {
 		return
 	}
-	s, err := h.Captcha.Update(r.Context(), actor, platformcaptcha.Input{SiteKey: req.SiteKey, Secret: req.Secret, Reason: req.Reason},
+	s, err := h.Captcha.Update(r.Context(), actor, platformcaptcha.Input{SiteKey: req.SiteKey, Secret: req.Secret, Reason: req.Reason, SaveUnchecked: req.SaveUnchecked},
 		req.Version, middleware.ClientIP(r), r.UserAgent())
 	if err != nil {
 		h.writeSettingError(w, "CAPTCHA keys", err)
@@ -760,6 +777,93 @@ func (h *AdminPlatformSettingsHandler) UpdateLeakedSecretStorage(w http.Response
 	writeJSON(w, http.StatusOK, h.leakedSecretStorageResponse(r.Context(), s))
 }
 
+// LeakedClearFieldsResponse counts leaked accounts with extra fields in clear
+// text, over all organizations. Numbers only.
+type LeakedClearFieldsResponse struct {
+	Accounts      int64 `json:"accounts"`
+	Organizations int64 `json:"organizations"`
+	// CanEncrypt is false while no platform key is configured.
+	CanEncrypt bool `json:"can_encrypt"`
+}
+
+// EncryptLeakedClearFieldsRequest starts one run.
+type EncryptLeakedClearFieldsRequest struct {
+	// BackupMade confirms that a backup of the database was made.
+	BackupMade bool   `json:"backup_made"`
+	Reason     string `json:"reason"`
+}
+
+// EncryptLeakedClearFieldsResponse is what one run did.
+type EncryptLeakedClearFieldsResponse struct {
+	Encrypted int `json:"encrypted"`
+	// Skipped accounts also hold fields encrypted with another key; they are
+	// unchanged.
+	Skipped int   `json:"skipped"`
+	Left    int64 `json:"left"`
+}
+
+func (h *AdminPlatformSettingsHandler) writeClearFieldsError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, consolesetting.ErrReasonRequired):
+		h.writeSettingError(w, "leaked accounts", err)
+	case errors.Is(err, leakedsecretpolicy.ErrBackupNotConfirmed):
+		apierror.WriteServiceError(w, h.logger, err, "")
+	case errors.Is(err, credential.ErrNoEncryptionKey):
+		apierror.Conflict("No encryption key is configured (APP_ENCRYPTION_KEY), so nothing was changed").WriteJSON(w)
+	case errors.Is(err, leakedsecretpolicy.ErrNoFieldStore):
+		apierror.ServiceUnavailable("Leaked accounts are not available on this server").WriteJSON(w)
+	default:
+		h.logger.Error("fields of leaked accounts", "error", logger.SanitizeError(err))
+		apierror.InternalServerError("Leaked accounts could not be read or encrypted. Accounts already encrypted stay encrypted; try again").WriteJSON(w)
+	}
+}
+
+// GetLeakedClearFields counts leaked accounts with extra fields in clear text.
+// @Summary      Count leaked accounts with fields in clear text
+// @Description  Leaked accounts imported by an older version can hold extra fields that were stored readable. No page or API shows them; the database and its backups hold them. Returns numbers over all organizations and changes nothing. Any administrator.
+// @Tags         Admin System
+// @Produce      json
+// @Success      200  {object}  LeakedClearFieldsResponse
+// @Security     AdminAuth
+// @Router       /admin/settings/leaked-secret-storage/clear-fields [get]
+func (h *AdminPlatformSettingsHandler) GetLeakedClearFields(w http.ResponseWriter, r *http.Request) {
+	n, err := h.LeakedSecretStorage.ClearFields(r.Context())
+	if err != nil {
+		h.writeClearFieldsError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, LeakedClearFieldsResponse{Accounts: n.Accounts, Organizations: n.Organizations, CanEncrypt: n.CanEncrypt})
+}
+
+// EncryptLeakedClearFields encrypts them.
+// @Summary      Encrypt fields in clear text of leaked accounts
+// @Description  Super admin with a fresh step-up, a reason and a confirmed backup. Encrypts the fields with the platform key, in batches, for at most 10 seconds; `left` says how many accounts remain, and the same request goes on. Repeating it is harmless. Audited critical, every administrator is told.
+// @Tags         Admin System
+// @Accept       json
+// @Produce      json
+// @Param        request  body      EncryptLeakedClearFieldsRequest  true  "Confirmation"
+// @Success      200  {object}  EncryptLeakedClearFieldsResponse
+// @Failure      400  {object}  apierror.Error
+// @Failure      409  {object}  apierror.Error
+// @Security     AdminAuth
+// @Router       /admin/settings/leaked-secret-storage/encrypt [post]
+func (h *AdminPlatformSettingsHandler) EncryptLeakedClearFields(w http.ResponseWriter, r *http.Request) {
+	actor := requireActor(w, r)
+	if actor == nil {
+		return
+	}
+	var req EncryptLeakedClearFieldsRequest
+	if !decodeSetting(w, r, &req) {
+		return
+	}
+	res, err := h.LeakedSecretStorage.EncryptClearFields(r.Context(), actor, req.BackupMade, req.Reason, middleware.ClientIP(r), r.UserAgent())
+	if err != nil {
+		h.writeClearFieldsError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, EncryptLeakedClearFieldsResponse{Encrypted: res.Encrypted, Skipped: res.Skipped, Left: res.Left})
+}
+
 // ---- Alert webhook ---------------------------------------------------------
 
 // AlertWebhookResponse is the alert webhook without its address or secret.
@@ -808,7 +912,7 @@ func (h *AdminPlatformSettingsHandler) GetAlertWebhook(w http.ResponseWriter, r 
 
 // UpdateAlertWebhook changes the alert webhook.
 // @Summary      Change the alert webhook
-// @Description  Super admin with a fresh confirmation and a reason. HTTPS only; internal addresses are refused. The address and the signing secret are encrypted at rest and never returned. The previous receiver is told before it stops getting alerts. Audited critical, every administrator is told.
+// @Description  Super admin with a fresh confirmation and a reason. HTTPS only; a host with a private address is refused unless its range is open (ALERT_HOST_BLOCKED), as is a name that does not resolve (ALERT_HOST_NOT_FOUND). The address and the signing secret are encrypted at rest and never returned. The previous receiver is told before it stops getting alerts. Audited critical, every administrator is told.
 // @Tags         Admin System
 // @Accept       json
 // @Produce      json
@@ -829,7 +933,14 @@ func (h *AdminPlatformSettingsHandler) UpdateAlertWebhook(w http.ResponseWriter,
 	}
 	s, err := h.Alerts.Update(r.Context(), actor, platformalert.Input{Enabled: req.Enabled, URL: req.URL, Secret: req.Secret, Reason: req.Reason},
 		req.Version, middleware.ClientIP(r), r.UserAgent())
-	if err != nil {
+	switch {
+	case errors.Is(err, platformalert.ErrHostNotFound): //errmap:ok its own code: the page names the next step for it
+		apierror.New(http.StatusBadRequest, CodeAlertHostNotFound, "The host name was not found.").WriteJSON(w)
+		return
+	case errors.Is(err, platformalert.ErrHostBlocked): //errmap:ok its own code: the page names the next step for it
+		apierror.New(http.StatusBadRequest, CodeAlertHostBlocked, "The host has a private or reserved address that is not open.").WriteJSON(w)
+		return
+	case err != nil:
 		h.writeSettingError(w, "alert webhook", err)
 		return
 	}
@@ -987,6 +1098,15 @@ type UpdatePlatformAIRequest struct {
 	APIKey  *string `json:"api_key,omitempty"`
 	Reason  string  `json:"reason"`
 	Version int     `json:"version"`
+}
+
+// TestPlatformAIRequest is what a connection test uses instead of the stored values.
+type TestPlatformAIRequest struct {
+	UpdatePlatformAIRequest
+	// ModelsOnly reads the names of the provider's models and asks no model a
+	// question; model and allowed_models play no part. The answer has choose_model, and
+	// no models when the server has no list.
+	ModelsOnly bool `json:"models_only"`
 }
 
 func (h *AdminPlatformSettingsHandler) aiResponse(ctx context.Context, s platformai.Settings) PlatformAIResponse {
@@ -1171,6 +1291,9 @@ type TestPlatformAIResponse struct {
 	// ChooseModel: no model was sent and the server does not have exactly one. Nothing
 	// was asked.
 	ChooseModel bool `json:"choose_model"`
+	// ListDenied: the server refused to list its models to this key. Without it, no
+	// models means that the server has no list.
+	ListDenied bool `json:"list_denied"`
 	// Window: fits, too_small or not_checked, for a question as long as a typical
 	// finding; empty for a provider by name.
 	Window string `json:"window"`
@@ -1178,11 +1301,11 @@ type TestPlatformAIResponse struct {
 
 // TestPlatformAI sends one minimal request with the values of the form.
 // @Summary      Test the platform AI connection
-// @Description  Sends one short question to the provider, whether or not platform AI is on, and reads which models it has; a server at an own address also gets one long question, and needs no model to be tested. No finding data is sent. It works with the values of the body, checked like a save and not stored (enabled, reason and version are not used), or with the stored ones when there is no body. The stored key and extra headers go only to the destination they were entered for; for another one they are needed again. When it fails, details.problem names what is wrong and details.models the models of the server when it lacks the one asked for and details.format the provider that answers at an own address when the one sent does not (not searched with a stored key or header); the provider's answer is not returned. Super admin with a confirmation, which later tests in its window do not ask again. At most 3 tests at once, then one every 5 seconds. Audited.
+// @Description  Sends one short question to the provider, whether or not platform AI is on, and reads which models it has; a server at an own address also gets one long question, and needs no model to be tested. With models_only it reads only the names of the models and sends no question. No finding data is sent. It works with the values of the body, checked like a save and not stored (enabled, reason and version are not used), or with the stored ones when there is no body. The stored key and extra headers go only to the destination they were entered for; for another one they are needed again. When it fails, details.problem names what is wrong and details.models the models of the server when it lacks the one asked for and details.format the provider that answers at an own address when the one sent does not (not searched with a stored key or header); the provider's answer is not returned. Super admin with a confirmation, which later tests in its window do not ask again. At most 3 tests at once, then one every 5 seconds. Audited.
 // @Tags         Admin System
 // @Accept       json
 // @Produce      json
-// @Param        request  body      UpdatePlatformAIRequest  false  "Values to test"
+// @Param        request  body      TestPlatformAIRequest  false  "Values to test"
 // @Success      200  {object}  TestPlatformAIResponse
 // @Failure      400  {object}  apierror.Error
 // @Failure      409  {object}  apierror.Error
@@ -1197,14 +1320,15 @@ func (h *AdminPlatformSettingsHandler) TestPlatformAI(w http.ResponseWriter, r *
 	}
 	var in *platformai.Input
 	if r.ContentLength != 0 {
-		var req UpdatePlatformAIRequest
+		var req TestPlatformAIRequest
 		if !decodeSettingUpTo(w, r, &req, maxAISettingsBody) {
 			return
 		}
 		typed := req.input()
+		typed.ModelsOnly = req.ModelsOnly
 		in = &typed
 	}
-	extendWriteTime(w)
+	extendWriteTime(w, llm.MaxCheckTime)
 	answer, err := h.AI.Test(r.Context(), actor, in, middleware.ClientIP(r), r.UserAgent())
 	failed := (*platformai.TestError)(nil)
 	switch {
@@ -1224,7 +1348,7 @@ func (h *AdminPlatformSettingsHandler) TestPlatformAI(w http.ResponseWriter, r *
 	default:
 		answer.Models = nonNil(answer.Models)
 		writeJSON(w, http.StatusOK, TestPlatformAIResponse{JSONRefused: answer.JSONRefused, UsageMissing: answer.UsageMissing,
-			Models: answer.Models, Model: answer.Model, ChooseModel: answer.ChooseModel, Window: answer.Window})
+			Models: answer.Models, Model: answer.Model, ChooseModel: answer.ChooseModel, ListDenied: answer.ListDenied, Window: answer.Window})
 	}
 }
 

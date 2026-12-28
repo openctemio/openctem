@@ -73,6 +73,7 @@ func attestHarness(t *testing.T, st tenant.ScopeSettings) (*scope.Service, *atte
 	t.Helper()
 	repo := &attestRepo{mockTargetRepo: newMockTargetRepo(), done: map[string]bool{}}
 	svc := scope.NewService(repo, newMockExclusionRepo(), newMockAssetRepo(), logger.NewNop())
+	svc.SetCoverage(nil, fixedScope{})
 	svc.SetStepUpGate(passGate{})
 	svc.SetEntryPolicy(fixedSettings{st}, adminDir{1}, &userNotes{})
 	ch := &channelLog{}

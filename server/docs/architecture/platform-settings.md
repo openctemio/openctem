@@ -57,7 +57,7 @@ other stored secrets.
   fixed set (`email.ClassifySendError`: unknown_authority, hostname_mismatch,
   certificate_invalid, tls_failed, auth_failed, auth_required, auth_needs_tls,
   auth_not_offered, auth_method_unsupported, sender_rejected,
-  relay_denied, host_rejected, connect_failed, timeout, not_configured,
+  relay_denied, host_not_found, host_rejected, connect_failed, timeout, not_configured,
   no_address, unknown), never server text; `details.methods` lists the sign-in
   methods the server offers, from a fixed list of names; the console maps each to a fix.
 - Headless installs: `bootstrap-admin` stores `BOOTSTRAP_SMTP_*` (including

@@ -206,13 +206,22 @@ describe('EASMDiscovery', () => {
     expect(screen.queryByRole('button', { name: 'Run all' })).not.toBeInTheDocument()
   })
 
-  it('keeps the reason and Export in the page header, not in a row of their own', async () => {
+  it('says the reason in the lead row and keeps Export in the page header', async () => {
     api.get.mockResolvedValue(overview({ coverage_enabled: false }))
     wrap(<EASMDiscovery />)
     const reason = await screen.findByTestId('discovery-blocked')
-    const header = reason.closest('[data-slot="page-header"]') as HTMLElement
-    expect(header).not.toBeNull()
+    expect(reason.closest('[data-slot="page-lead"]')).not.toBeNull()
+    const header = document.querySelector('[data-slot="page-header"]') as HTMLElement
     expect(within(header).getByRole('button', { name: 'Export CSV' })).toBeInTheDocument()
+  })
+
+  it('a failed read keeps the title, the tabs and the lead; the message takes the place of the stages', async () => {
+    api.get.mockRejectedValue(new Error('boom'))
+    wrap(<EASMDiscovery />)
+    expect(await screen.findByRole('button', { name: /Retry/ })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Attack surface' })).toBeInTheDocument()
+    expect(document.querySelector('[data-slot="page-lead"]')).toHaveTextContent('Discovery')
+    expect(document.querySelector('[data-slot="metric-strip"]')).toBeNull()
   })
 
   it('hides the actions and says why without the scan permissions', async () => {

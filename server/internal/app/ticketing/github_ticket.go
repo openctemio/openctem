@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -94,7 +95,13 @@ type GitHubTicketService struct {
 	// assetNames names a finding's asset for the issue title's target;
 	// nil leaves the asset out of the title.
 	assetNames AssetNameReader
+
+	// dataFlows gives the issue the data flow of a code finding.
+	dataFlows *DataFlows
 }
+
+// SetDataFlows adds the data flow of a code finding to its issue (optional).
+func (s *GitHubTicketService) SetDataFlows(d *DataFlows) { s.dataFlows = d }
 
 // AssetNameReader names an asset, read in the given tenant.
 type AssetNameReader interface {
@@ -216,7 +223,8 @@ func (s *GitHubTicketService) CreateTicketFromFinding(ctx context.Context, in Gi
 	}
 	if number == 0 {
 		title := issueTitle(finding, s.findingAssetName(ctx, tenantID, finding))
-		body := buildIssueBody(finding) + "\n\n" + bodyMarker + "\n"
+		flow, _ := s.dataFlows.Section(ctx, finding)
+		body := buildIssueBody(finding, flow) + "\n\n" + bodyMarker + "\n"
 		labels := []string{"openctem", "security", string(finding.Severity())}
 		number, htmlURL, err = client.CreateIssue(ctx, owner, repo, title, body, labels)
 		if err != nil {
@@ -370,6 +378,18 @@ func (s *GitHubTicketService) sharedIssue(ctx context.Context, tenantID shared.I
 	return JudgeTicket(ctx, s.findingRepo, tenantID, f, ids)
 }
 
+// LinksGitHubIssue reports whether a change of a finding with these links is
+// pushed to a GitHub issue.
+func LinksGitHubIssue(uris []string) bool {
+	_, _, _, _, ok := firstGitHubIssue(uris)
+	return ok
+}
+
+// LinksOtherTicket reports whether one of the links is not a GitHub issue.
+func LinksOtherTicket(uris []string) bool {
+	return slices.ContainsFunc(uris, func(u string) bool { return !LinksGitHubIssue([]string{u}) })
+}
+
 // firstGitHubIssue returns the owner/repo/number of the first GitHub issue URL
 // among a finding's work-item URIs, or ok=false when none is a GitHub issue.
 func firstGitHubIssue(uris []string) (owner, repo string, number int, url string, ok bool) {
@@ -459,7 +479,7 @@ func issueTitle(finding *vulnerability.Finding, assetName string) string {
 // path, a sensor report). One-line values go into code spans and the
 // description into a fenced code block, inside which GitHub renders no links,
 // images, HTML, @mentions or #references (RFC-040 §5.4).
-func buildIssueBody(finding *vulnerability.Finding) string {
+func buildIssueBody(finding *vulnerability.Finding, flow DataFlowSection) string {
 	var b strings.Builder
 
 	// Severity and status are domain enums, not scanner text.
@@ -468,6 +488,14 @@ func buildIssueBody(finding *vulnerability.Finding) string {
 
 	if loc := findingLocation(finding); loc != "" {
 		fmt.Fprintf(&b, "**Location:** %s\n", safetext.MarkdownInline(safetext.RedactSecrets(loc), safetext.MaxInlineRunes))
+	}
+	if !flow.Empty() {
+		// One closed code block: the numbers stay as written and no step can
+		// add markup. The link is the platform's own, outside the block.
+		fmt.Fprintf(&b, "\n**%s:**\n%s\n", flow.Heading, safetext.MarkdownBlock(safetext.RedactSecrets(strings.Join(flow.Lines, "\n")), safetext.MaxDescriptionRunes))
+		if e := flow.end(); e != "" {
+			b.WriteString(e + "\n")
+		}
 	}
 	b.WriteString("\n")
 

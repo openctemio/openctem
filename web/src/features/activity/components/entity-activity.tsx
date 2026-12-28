@@ -14,7 +14,7 @@
  *   />
  */
 
-import { forwardRef, useCallback, useImperativeHandle, useMemo } from 'react'
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo } from 'react'
 import { useDisplayUser } from '@/hooks/use-display-user'
 import { countUnread } from '../lib/activity-feed'
 import {
@@ -38,6 +38,8 @@ export interface EntityActivityProps extends Omit<
   triggerVariant?: 'card' | 'plain'
   /** Replaces the trigger's "N comments" / "N events". */
   triggerHeadline?: string
+  /** The panel was opened or closed (opening reads the newest state). */
+  onPanelOpen?: (open: boolean) => void
 }
 
 /** Lets a host open the panel (a drawer's own keyboard shortcut). */
@@ -47,7 +49,16 @@ export interface EntityActivityHandle {
 
 export const EntityActivity = forwardRef<EntityActivityHandle, EntityActivityProps>(
   function EntityActivity(
-    { urlParam, legacyTab, shortcut, triggerClassName, triggerVariant, triggerHeadline, ...panel },
+    {
+      urlParam,
+      legacyTab,
+      shortcut,
+      triggerClassName,
+      triggerVariant,
+      triggerHeadline,
+      onPanelOpen,
+      ...panel
+    },
     ref
   ) {
     const user = useDisplayUser()
@@ -59,6 +70,7 @@ export const EntityActivity = forwardRef<EntityActivityHandle, EntityActivityPro
       urlParam,
       legacyTab,
     })
+    useEffect(() => onPanelOpen?.(open), [open, onPanelOpen])
     useImperativeHandle(ref, () => ({ open: openPanel }), [openPanel])
     const { lastSeen, markSeen } = useActivitySeen(viewer?.id, panel.entityKey)
     const unread = open ? 0 : countUnread(panel.items, lastSeen, viewer?.id)

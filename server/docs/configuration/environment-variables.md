@@ -61,7 +61,7 @@ Prefixes the API owns: `APP_`, `BRAND_`, `SERVER_`, `DB_`, `REDIS_`, `LOG_`, `AU
 | `SERVER_PORT` | int | `8080` |  |  | Listen port of the API (REST, WebSocket, `/health`, `/ready`, `/metrics`). |
 | `SERVER_READ_TIMEOUT` | duration | `15s` |  |  | HTTP server read timeout (Go duration). |
 | `SERVER_REQUEST_TIMEOUT` | duration | `30s` |  |  | Per-request handler timeout. |
-| `SERVER_SHUTDOWN_TIMEOUT` | duration | `30s` |  |  | Grace period for in-flight requests on shutdown. |
+| `SERVER_SHUTDOWN_TIMEOUT` | duration | `30s` |  |  | Grace period on shutdown for requests in flight, and for the audit events and sensor totals of the last results. |
 | `SERVER_TRUSTED_PROXIES` | list | empty |  |  | Comma-separated CIDRs or IPs of proxies whose `X-Real-IP` / `X-Forwarded-For` the API believes (audit log, rate limits, IP allowlists). Empty: the API treats every peer as the client. The Compose stack lists the gateway and the web console. List the web console server only when a proxy that sets `X-Forwarded-For` sits in front of it; with no such proxy, its forwarded header is the caller's own and must not be believed. |
 | `SERVER_WRITE_TIMEOUT` | duration | `SERVER_REQUEST_TIMEOUT + 5s (35s)` |  |  | HTTP server write timeout. Keep it above `SERVER_REQUEST_TIMEOUT`: at or below it the connection closes before the `503` timeout answer is written and the client sees EOF. The API logs a warning at startup when it is not. |
 | `SESSION_TIMEOUT_MINUTES` | int | `30` |  |  | Maximum age, in minutes, of an access token (from its issued-at time) before the API answers `401 Session has expired`. `0` turns the check off. |
@@ -146,10 +146,10 @@ Prefixes the API owns: `APP_`, `BRAND_`, `SERVER_`, `DB_`, `REDIS_`, `LOG_`, `AU
 | `AUTH_EMAIL_VERIFICATION_DURATION` | duration | `24h` |  |  | Lifetime of an email verification link. |
 | `AUTH_JWT_ISSUER` | string | `api` |  |  | `iss` claim of issued tokens. |
 | `AUTH_JWT_SECRET` | string | empty |  | yes | HMAC secret that signs session tokens. Unset: derived from `APP_ENCRYPTION_KEY` (HKDF, 64 bytes), so rotating the encryption key also signs every user out; set it (at least 64 characters in production: `openssl rand -hex 64`) to rotate the two independently. Changing it signs every user out. |
-| `AUTH_LOCKOUT_DURATION` | duration | `15m` |  |  | How long a locked account stays locked. |
+| `AUTH_LOCKOUT_DURATION` | duration | `15m` |  |  | How long the first lock of an account lasts. Each further run of `AUTH_MAX_LOGIN_ATTEMPTS` failures doubles it, up to 24 hours. |
 | `AUTH_MAX_ACTIVE_SESSIONS` | int | `10` |  |  | Concurrent sessions per user. |
 | `AUTH_MFA_FLOOR` | string | empty |  |  | Default of the console setting auth.mfa (the lowest two-factor requirement of every organization, which an organization may only raise) until a super admin stores a value: `none`, `admins` (owners, administrators and members holding a privileged role) or `everyone`. Unset: `admins`. An installation that already had users when this setting shipped keeps `none` until its operator raises it (a seeded row); a managed service (`MANAGED_SERVICE=true`) ignores that seed. People get 14 days (existing members) or 7 days (new accounts) before sign-in is gated; creating API keys, sensor tokens and integration secrets needs a second factor from the start. |
-| `AUTH_MAX_LOGIN_ATTEMPTS` | int | `5` |  |  | Failed sign-ins before the account is locked. |
+| `AUTH_MAX_LOGIN_ATTEMPTS` | int | `5` |  |  | Failed sign-ins before the account is locked. This many failures age away for each 24 hours without a failure or a lock. |
 | `AUTH_PASSWORD_MIN_LENGTH` | int | `12` |  |  | Minimum password length. At least 6; at least 8 in production. |
 | `AUTH_PASSWORD_REQUIRE_LOWERCASE` | bool | `true` |  |  | Require a lowercase letter. |
 | `AUTH_PASSWORD_REQUIRE_NUMBER` | bool | `true` |  |  | Require a digit. |

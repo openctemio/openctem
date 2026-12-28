@@ -540,11 +540,16 @@ func (m *Masker) maskURL(raw string) (string, bool) {
 	b.WriteString("://")
 	if u.User != nil {
 		if name := u.User.Username(); name != "" {
-			if kind := secretKind(name); kind != "" {
+			pw, hasPassword := u.User.Password()
+			kind := secretKind(name)
+			switch {
+			case kind != "":
 				b.WriteString(m.secretToken(kind, name))
-			} else if m.enabled(ClassUser) {
+			case safetext.LinkUserIsSecret(name, pw, hasPassword):
+				b.WriteString(m.secretToken("credential", name))
+			case m.enabled(ClassUser):
 				b.WriteString(m.token(ClassUser, string(ClassUser), name))
-			} else {
+			default:
 				b.WriteString(name)
 			}
 		}

@@ -128,9 +128,6 @@
   "src/features/attack-surface/components/easm-discovery.tsx": {
     "circle": 1
   },
-  "src/features/attack-surface/components/path-graph.tsx": {
-    "circle": 1
-  },
   "src/features/auth/lib/password-policy.ts": {
     "uppercase": 2
   },

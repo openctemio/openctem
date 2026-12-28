@@ -19,6 +19,10 @@ func (m *memMCPSettings) GetMCPSettings(context.Context, string) (*tenant.MCPSet
 	return &c, nil
 }
 
+func (m *memMCPSettings) UpdateAIActs(context.Context, string, string, map[string]string, auditapp.AuditContext) (*tenant.MCPSettings, error) {
+	return &tenant.MCPSettings{}, nil
+}
+
 func (m *memMCPSettings) UpdateMCPSettings(_ context.Context, _ string, s tenant.MCPSettings, _ auditapp.AuditContext) (*tenant.MCPSettings, error) {
 	m.s = s
 	return &s, nil
@@ -52,5 +56,30 @@ func TestMCPSettingsDeviceFlowSwitch(t *testing.T) {
 	}
 	if !h.response(store.s).DeviceFlowAllowed {
 		t.Fatal("response does not report the flow allowed")
+	}
+}
+
+// Every member may ask whether AI applications work here, whether a key and a
+// typed code do, and learns nothing else about the policy: no host, no scope.
+func TestMCPStatus_OnlyWhatTheStepsNeed(t *testing.T) {
+	for name, c := range map[string]struct {
+		s    tenant.MCPSettings
+		want string
+	}{
+		"defaults": {tenant.MCPSettings{}, `{"enabled":true,"api_keys_allowed":true,"device_flow_allowed":true,"require_dpop":false}`},
+		"all changed": {
+			tenant.MCPSettings{
+				Disabled: true, AnyClient: true, ClientHosts: []string{"apps.example.com"}, Scopes: []string{"mcp:assets.read"},
+				APIKeysDisabled: true, DeviceFlowDisabled: true, RequireDPoP: true, RefreshDays: 7,
+			},
+			`{"enabled":false,"api_keys_allowed":false,"device_flow_allowed":false,"require_dpop":true}`,
+		},
+	} {
+		rec := httptest.NewRecorder()
+		NewMCPSettingsHandler(&memMCPSettings{s: c.s}, []string{"platform.example.com"}, logger.NewNop()).
+			Status(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/mcp-access/status", nil))
+		if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != c.want {
+			t.Errorf("%s: %d %s, want %s", name, rec.Code, rec.Body.String(), c.want)
+		}
 	}
 }

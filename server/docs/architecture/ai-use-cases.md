@@ -39,6 +39,9 @@ does not read is replaced by the default (fail closed); an unreadable row refuse
   own internal comment (reason `suggest_mode`); AI triage keeps the result card. A person acts on it.
 - **auto_apply**: a clean result at or above `min_confidence` that only adds information applies:
   a verdict that confirms a new finding (status `confirmed`), summary and remediation steps.
+  A finding confirmed this way is handled like one a person confirms, so linked tickets and
+  automations on that status follow; where the organization has either, the switch says so
+  (`confirm_is_followed`).
 
 Fixed rules, not settings (the same in every mode):
 
@@ -46,7 +49,7 @@ Fixed rules, not settings (the same in every mode):
   a downgrade becomes a severity request a person decides.
 - A risk-lowering change becomes a request a person decides: a likely-false-positive verdict files a
   false-positive approval request with the AI as requester (AI agents: their own identity; AI triage:
-  the `ai_triage` actor, medium and low findings only, likelihood at least 0.9).
+  the `ai_triage` actor, medium and low findings only, likelihood at least 0.9, and a quote from the evidence).
 - A result with review reasons (no or unresolved evidence, unknown placeholder, injection markers in
   the input, coerced output) or under 0.5 confidence is never applied.
 - A run a person started never files a risk-lowering request (that person could approve it).

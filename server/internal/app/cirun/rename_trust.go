@@ -31,7 +31,7 @@ const (
 	renameAlertEvery   = 24 * time.Hour
 	maxRenameAlertKeys = 2000
 	// trustSettingsPath is where trust configurations are edited.
-	trustSettingsPath = "/ci-cd?tab=setup"
+	trustSettingsPath = weblink.CIConnections
 )
 
 // noteRenamedRepository alerts the administrators when the refused token
@@ -53,7 +53,7 @@ func (s *Service) noteRenamedRepository(ctx context.Context, tenantID shared.ID,
 		return
 	}
 	newName := asset.NormalizeName(claims.CanonicalRepository(), asset.AssetTypeRepository, "")
-	if newName == "" || newName == a.Name() {
+	if newName == "" || namesRepository(a.Name(), claims) {
 		return
 	}
 	if !s.firstRenameAlert(tenantID, key, newName) {

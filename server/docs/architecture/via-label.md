@@ -6,8 +6,10 @@ the credential of the request. Nobody can leave it out, choose it or remove it.
 Code: `pkg/domain/vialabel` (the label), `internal/infra/postgres/via_label.go` (hands it to the database),
 migrations `via_labels` and the files after it (table, columns, triggers, indexes).
 
-> Shipped: the label in the database and in the audit log; in the API, with a filter; in the audit and findings exports.
-> Planned: showing it in the console and in notifications.
+> Shipped: the label in the database and in the audit log; in the API, with a filter; in the audit and findings exports;
+> in the console on the history and comments of a finding, with the filter "AI took part"
+> ([spec](../specs/via-in-history.md)).
+> Planned: showing it on approvals, tasks and scans, and in notifications.
 
 ## Who gets a label
 

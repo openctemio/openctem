@@ -182,6 +182,7 @@ func (p *OpenAIProvider) send(ctx context.Context, body openAIRequest, req Compl
 	// Extract content from first choice
 	if len(openAIResp.Choices) == 0 {
 		res := &CompletionResponse{PromptTokens: openAIResp.Usage.PromptTokens, CompletionTokens: openAIResp.Usage.CompletionTokens, TotalTokens: openAIResp.Usage.TotalTokens}
+		res.cached(openAIResp.Usage.parts())
 		res.countTokens(req)
 		return res, fmt.Errorf("%w: no choices in response", ErrInvalidResponse)
 	}
@@ -199,6 +200,7 @@ func (p *OpenAIProvider) send(ctx context.Context, body openAIRequest, req Compl
 		FinishReason:     finishReason,
 		StopReason:       finishReason,
 	}
+	res.cached(openAIResp.Usage.parts())
 	res.thinkingIn(append(thinking, said.ReasoningContent, said.Reasoning)...)
 	res.countTokens(req)
 	if failed := readServerError([]byte(`{"error":` + string(openAIResp.Choices[0].Error) + `}`)); failed.present {
@@ -292,6 +294,17 @@ type openAIUsage struct {
 	PromptTokens     int `json:"prompt_tokens"`
 	CompletionTokens int `json:"completion_tokens"`
 	TotalTokens      int `json:"total_tokens"`
+	// Details are inside PromptTokens. CacheHit is what some servers call the part
+	// that was read.
+	Details  inputDetails `json:"prompt_tokens_details"`
+	CacheHit count        `json:"prompt_cache_hit_tokens"`
+}
+
+func (u openAIUsage) parts() (read, written count) {
+	if u.Details.read.n == nil {
+		return u.CacheHit, u.Details.written
+	}
+	return u.Details.read, u.Details.written
 }
 
 // call is what every request of the connection goes with.

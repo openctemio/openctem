@@ -8,6 +8,7 @@ import (
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/internal/infra/http/handler"
+	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/internal/infra/http/routes"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/internal/infra/redis"
@@ -74,8 +75,9 @@ func newMCPOAuthService(d *routes.MCPDiscovery, deps *HandlerDeps, log *logger.L
 	// organization data (RFC-062 MA25); without the data-scope store every
 	// connection stays scoped.
 	var fullData mcpoauthapp.FullDataChecker
+	var reach mcpoauthapp.ReachCounter
 	if repos.DataScope != nil {
-		fullData = repos.DataScope
+		fullData, reach = repos.DataScope, repos.DataScope
 	}
 	repo := repos.MCPOAuth
 	if repo == nil {
@@ -98,15 +100,17 @@ func newMCPOAuthService(d *routes.MCPDiscovery, deps *HandlerDeps, log *logger.L
 		// Codes and tokens are stored as HMAC-SHA256 with the application
 		// key; tokens hashed under a previous key keep working during a
 		// rotation.
-		Pepper:      cfg.Encryption.Key,
-		OldPeppers:  cfg.Encryption.PreviousKeys,
-		Fetcher:     mcpoauthapp.NewHTTPMetadataFetcher(),
-		Members:     apikey.NewMembershipChecker(repos.Tenant, repos.User, svc.OrganizationGate),
-		Permissions: apikey.NewHolderPermissions(repos.Tenant, svc.PermCache),
-		FullData:    fullData,
-		Audit:       audit,
-		Logger:      log,
-		Policies:    policies,
+		Pepper:       cfg.Encryption.Key,
+		OldPeppers:   cfg.Encryption.PreviousKeys,
+		Fetcher:      mcpoauthapp.NewHTTPMetadataFetcher(),
+		Members:      apikey.NewMembershipChecker(repos.Tenant, repos.User, svc.OrganizationGate),
+		Permissions:  apikey.NewHolderPermissions(repos.Tenant, svc.PermCache),
+		FullData:     fullData,
+		Reach:        reach,
+		Audit:        audit,
+		Logger:       log,
+		Policies:     policies,
+		SecondFactor: svc.Auth,
 		// Platform-wide verified client hosts (operator list).
 		TrustedClientHosts: cfg.MCP.TrustedClientHosts,
 	})
@@ -119,8 +123,9 @@ func newMCPOAuthService(d *routes.MCPDiscovery, deps *HandlerDeps, log *logger.L
 	// approved with a stolen session must not outlive the credential. The
 	// hook gets one user id and touches only that user.
 	if svc.Auth != nil {
-		svc.Auth.AddSessionsRevokedHook(func(ctx context.Context, userID shared.ID) {
-			_, _ = s.RevokeUserGrants(ctx, userID) // logs its own failure
+		svc.Auth.SessionsRevoked().AddReporting(func(ctx context.Context, userID shared.ID) error {
+			_, err := s.RevokeUserGrants(ctx, userID)
+			return err
 		})
 	}
 	return s
@@ -152,4 +157,23 @@ type redisReplayCache struct {
 
 func (c redisReplayCache) FirstUse(ctx context.Context, key string, ttl time.Duration) (bool, error) {
 	return c.client.SetNX(ctx, key, "1", ttl)
+}
+
+// setMCPActLimits counts what applications change in redis, so that every
+// replica of the API counts together. Without redis each counts on its own.
+func setMCPActLimits(h *handler.MCPHandler, backend middleware.AuthRateLimitBackend, log *logger.Logger) {
+	if backend == nil {
+		return
+	}
+	hour, err := backend.Counter("mcp-acts-hour", handler.MCPActsPerHour, time.Hour)
+	if err != nil {
+		log.Warn("MCP: changes are counted per process", "error", err.Error())
+		return
+	}
+	day, err := backend.Counter("mcp-acts-day", handler.MCPActsPerDay, 24*time.Hour)
+	if err != nil {
+		log.Warn("MCP: changes are counted per process", "error", err.Error())
+		return
+	}
+	h.SetActLimits(hour, day)
 }

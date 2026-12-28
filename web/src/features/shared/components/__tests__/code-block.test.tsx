@@ -1,0 +1,43 @@
+import { render } from '@testing-library/react'
+import { describe, expect, it } from 'vitest'
+
+import { CodeBlock } from '../code-block'
+
+const COMMAND =
+  'claude mcp add --scope user openctem https://ctem.example.com/api/v1/mcp\n  --transport http'
+
+/** The pieces a line may break between. */
+function pieces(pre: Element) {
+  return pre.innerHTML.split(/<wbr[^>]*>/)
+}
+
+describe('CodeBlock', () => {
+  it('lets a command break after its spaces and nowhere else', () => {
+    const { container } = render(<CodeBlock command>{COMMAND}</CodeBlock>)
+    const pre = container.querySelector('pre')!
+    expect(pieces(pre)).toEqual([
+      'claude ',
+      'mcp ',
+      'add ',
+      '--scope ',
+      'user ',
+      'openctem ',
+      'https://ctem.example.com/api/v1/mcp\n  --transport ',
+      'http',
+    ])
+    // whitespace-pre breaks at none of its own; a wider word scrolls inside.
+    expect(pre).toHaveClass('whitespace-pre', 'overflow-auto')
+    expect(pre.className).not.toMatch(/overflow-wrap|break-/)
+  })
+
+  it('keeps the text of a command as it is copied', () => {
+    const { container } = render(<CodeBlock command>{COMMAND}</CodeBlock>)
+    expect(container.querySelector('pre')!.textContent).toBe(COMMAND)
+  })
+
+  it('keeps the lines of a file whole', () => {
+    const { container } = render(<CodeBlock>{'key: a long value'}</CodeBlock>)
+    expect(container.querySelector('wbr')).toBeNull()
+    expect(container.querySelector('pre')).toHaveClass('whitespace-pre')
+  })
+})

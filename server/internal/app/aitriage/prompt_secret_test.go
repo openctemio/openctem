@@ -24,7 +24,7 @@ func TestTriagePrompt_NoSnippetForASecretFinding(t *testing.T) {
 		f.SetLocation("config/app.py", 12, 12, 0, 0)
 		f.SetSnippet(line)
 		f.SetContextSnippet("before()\n" + line + "\nafter()")
-		p, _, _ := s.buildTriagePromptSafe(f, aipolicy.ClassRestricted, nil)
+		p, _, _ := s.buildTriagePromptSafe(f, aipolicy.ClassRestricted, nil, known{})
 		return p
 	}
 	for name, p := range map[string]string{
@@ -35,7 +35,9 @@ func TestTriagePrompt_NoSnippetForASecretFinding(t *testing.T) {
 		require.NotContains(t, p, "after()", name)
 		require.True(t, strings.Contains(p, "config/app.py"), name+": the file stays")
 	}
-	require.Contains(t, build(vulnerability.FindingSourceSAST, vulnerability.FindingTypeVulnerability), "LINE-MARKER", "other findings keep their snippet")
+	other := build(vulnerability.FindingSourceSAST, vulnerability.FindingTypeVulnerability)
+	require.Contains(t, other, `db_password = "SECRET_1"`, "other findings keep their snippet")
+	require.NotContains(t, other, "LINE-MARKER", "without the value")
 }
 
 // A secret finding's description can quote the credential; the model
@@ -47,7 +49,7 @@ func TestTriagePrompt_RedactsSecretFindingDescription(t *testing.T) {
 	require.NoError(t, err)
 	f.SetFindingType(vulnerability.FindingTypeSecret)
 	f.SetDescription("Found token " + tok + " in config")
-	p, _, _ := s.buildTriagePromptSafe(f, aipolicy.ClassRestricted, nil)
+	p, _, _ := s.buildTriagePromptSafe(f, aipolicy.ClassRestricted, nil, known{})
 	require.NotContains(t, p, "ghp_")
 	require.Contains(t, p, "Found token")
 }
@@ -64,7 +66,7 @@ func TestTriagePrompt_LeavesOutAnIdentifierWithASecret(t *testing.T) {
 		f.SetTitle("Open port")
 		require.NoError(t, f.SetClassification(cve, nil, "", []string{cwe}, []string{owasp}))
 		f.SetComplianceImpact([]string{compliance})
-		p, _, _ := s.buildTriagePromptSafe(f, aipolicy.ClassRestricted, nil)
+		p, _, _ := s.buildTriagePromptSafe(f, aipolicy.ClassRestricted, nil, known{})
 		return p
 	}
 	const tool, cve, cwe, owasp, compliance = "tool-x", "CVE-2024-1234", "CWE-79", "A03:2021", "PCI-DSS"
@@ -90,7 +92,7 @@ func TestTriagePrompt_CodeWithoutCredentials(t *testing.T) {
 	require.NoError(t, err)
 	f.SetLocation("deploy/app.yaml", 3, 3, 0, 0)
 	f.SetSnippet("replicas: 3\ndb_password: example-value-1")
-	p, _, _ := s.buildTriagePromptSafe(f, aipolicy.ClassRestricted, nil)
+	p, _, _ := s.buildTriagePromptSafe(f, aipolicy.ClassRestricted, nil, known{})
 	require.NotContains(t, p, "example-value-1")
 	require.Contains(t, p, "replicas: 3")
 }
@@ -107,7 +109,7 @@ func TestTriagePrompt_RedactsASecretAsItIsSent(t *testing.T) {
 			require.NoError(t, err)
 			f.SetTitle("Token " + tok)
 			f.SetDescription("Found token " + tok + " in config")
-			p, _, _ := s.buildTriagePromptSafe(f, aipolicy.ClassRestricted, nil)
+			p, _, _ := s.buildTriagePromptSafe(f, aipolicy.ClassRestricted, nil, known{})
 			require.NotContains(t, p, head, "%s, %s", name, source)
 			require.NotContains(t, p, tail, "%s, %s", name, source)
 			require.Contains(t, p, "Found token")

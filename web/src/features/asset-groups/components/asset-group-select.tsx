@@ -16,7 +16,7 @@ import {
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
-import { useAssetGroups } from '../hooks/use-asset-groups'
+import { useAllAssetGroups } from '../hooks/use-asset-groups'
 
 interface AssetGroupSelectProps {
   /** Id of the select trigger, for a `<Label htmlFor>`. */
@@ -42,7 +42,7 @@ export function AssetGroupSelect({
   anyLabel,
 }: AssetGroupSelectProps) {
   const { t } = useTranslation()
-  const { data: assetGroups, isLoading } = useAssetGroups()
+  const { data: assetGroups, isLoading } = useAllAssetGroups()
 
   if (isLoading) {
     return <Skeleton className="h-10 w-full" />

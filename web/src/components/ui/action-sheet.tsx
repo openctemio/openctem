@@ -1,7 +1,8 @@
 'use client'
 
 /**
- * The phone renderer of `ActionMenu` (loaded on first use): a bottom sheet
+ * The phone renderer of `ActionMenu` (loaded on first use there; `ActionSheetMenu`
+ * has it with the page): a bottom sheet
  * titled with the object's name, one 48 px row per action, no icons, groups
  * split by a divider, the destructive group last, submenus drilled into with a
  * Back row. It sits on the bottom of the visible screen, above the browser's

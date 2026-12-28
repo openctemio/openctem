@@ -41,9 +41,10 @@ func (h *BranchHandler) SetAssetService(svc *asset.AssetService) {
 	h.assetService = svc
 }
 
-// BranchScanReader reads the last CI run of each branch of a repository.
+// BranchScanReader reads the last CI run of each branch of a repository, and
+// which of the named branches something else scanned.
 type BranchScanReader interface {
-	BranchScans(ctx context.Context, tenantID, repositoryID shared.ID) (map[string]*cirun.BranchScan, error)
+	BranchScans(ctx context.Context, tenantID, repositoryID shared.ID, names []string) (map[string]*cirun.BranchScan, error)
 }
 
 // SetBranchScans lets the branch list say which branches can be compared with
@@ -66,17 +67,24 @@ func (h *BranchHandler) addComparable(r *http.Request, repositoryID string, out 
 	if err != nil {
 		return
 	}
-	scans, err := h.scans.BranchScans(r.Context(), tenantID, repoID)
-	if err != nil {
-		h.logger.Warn("branch list: last runs not read", "error", logger.SanitizeError(err))
-		return
-	}
-	var def *cirun.BranchScan
 	name, known, err := h.defaultBranchName(r.Context(), repositoryID, out)
 	if err != nil {
 		h.logger.Warn("branch list: default branch not read", "error", logger.SanitizeError(err))
 		return
 	}
+	names := make([]string, 0, len(out)+1)
+	for i := range out {
+		names = append(names, out[i].Name)
+	}
+	if known {
+		names = append(names, name)
+	}
+	scans, err := h.scans.BranchScans(r.Context(), tenantID, repoID, names)
+	if err != nil {
+		h.logger.Warn("branch list: last runs not read", "error", logger.SanitizeError(err))
+		return
+	}
+	var def *cirun.BranchScan
 	if known {
 		def = scans[name]
 	}
@@ -170,8 +178,8 @@ type BranchResponse struct {
 	// In the list only; absent for the default branch.
 	Comparable *bool `json:"comparable,omitempty"`
 	// NotComparableReason, when not comparable: partial, upload_refused,
-	// never_scanned, different_tools, default_not_scanned or
-	// default_incomplete.
+	// never_scanned, different_tools, default_not_scanned,
+	// default_incomplete, not_judged or default_not_judged.
 	NotComparableReason string `json:"not_comparable_reason,omitempty"`
 }
 
@@ -191,8 +199,8 @@ func toBranchResponse(b *branch.Branch) BranchResponse {
 		LastCommitAt:           b.LastCommitAt(),
 		ScanOnPush:             b.ScanOnPush(),
 		ScanOnPR:               b.ScanOnPR(),
-		LastScannedAt:          b.LastScannedAt(),
-		ScanStatus:             b.ScanStatus().String(),
+		LastScannedAt:          b.CurrentScannedAt(),
+		ScanStatus:             b.CurrentScanStatus().String(),
 		QualityGateStatus:      b.QualityGateStatus().String(),
 		FindingsTotal:          b.FindingsTotal(),
 		FindingsCritical:       b.FindingsCritical(),
@@ -261,7 +269,9 @@ func (h *BranchHandler) handleServiceError(w http.ResponseWriter, err error) {
 // @Produce      json
 // @Security     BearerAuth
 // @Param        repository_id path      string  true   "Repository ID"
-// @Param        name          query     string  false  "Filter by name"
+// @Param        name          query     string  false  "Part of the name, any case"
+// @Param        exact_name    query     string  false  "The whole name, case-sensitive"
+// @Param        can_be_default query    bool    false  "Only branches: no pull or merge requests, forks or tags"
 // @Param        types         query     string  false  "Filter by types (comma-separated)"
 // @Param        is_default    query     bool    false  "Filter by default branch"
 // @Param        scan_status   query     string  false  "Filter by scan status"
@@ -291,6 +301,8 @@ func (h *BranchHandler) List(w http.ResponseWriter, r *http.Request) {
 	input := asset.ListBranchesInput{
 		RepositoryID: repositoryID,
 		Name:         query.Get("name"),
+		ExactName:    query.Get("exact_name"),
+		CanBeDefault: query.Get("can_be_default") == queryParamTrue,
 		BranchTypes:  parseQueryArray(query.Get("types")),
 		IsDefault:    parseQueryBoolPtr(query.Get("is_default")),
 		ScanStatus:   query.Get("scan_status"),

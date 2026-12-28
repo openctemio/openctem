@@ -78,14 +78,21 @@ rk_normalize() {
 	printf '%s' "${c//L/1}"
 }
 
+# rk_secrets_dir: the backup secrets' directory (BACKUP_SECRETS_DIR).
+rk_secrets_dir() {
+	local dir
+	dir="$(env_get "$here/.env" BACKUP_SECRETS_DIR)"
+	dir="${dir:-./backup-secrets}"
+	[[ "$dir" == /* ]] || dir="$here/${dir#./}"
+	printf '%s' "$dir"
+}
+
 # rk_ensure_cipher_pass: backup-secrets/cipher_pass, the off-host backup's
 # encryption key, made once (0600 in a 0700 directory). The recovery kit
 # carries it, so a lost host does not take the backups with it.
 rk_ensure_cipher_pass() {
 	local dir
-	dir="$(env_get "$here/.env" BACKUP_SECRETS_DIR)"
-	dir="${dir:-./backup-secrets}"
-	[[ "$dir" == /* ]] || dir="$here/${dir#./}"
+	dir="$(rk_secrets_dir)"
 	[[ -d "$dir" ]] || install -d -m 0700 "$dir"
 	[[ -e "$dir/cipher_pass" ]] && return 0
 	(umask 077 && openssl rand -base64 32 | tr -d '\n' >"$dir/cipher_pass.tmp" && mv "$dir/cipher_pass.tmp" "$dir/cipher_pass") ||

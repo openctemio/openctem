@@ -58,11 +58,13 @@ function errorMessage(error: unknown, t: Translate): string {
   if (status === 429) {
     return t('common.rateLimited', 'Too many requests. Try again in a minute.')
   }
-  if (error instanceof TypeError && /fetch|network/i.test(error.message)) {
-    return t(
-      'common.networkError',
-      'The server could not be reached. Check your connection, then retry.'
-    )
+  const code = (error as { code?: unknown } | undefined)?.code
+  if (
+    code === 'NETWORK_ERROR' ||
+    (error instanceof TypeError && /fetch|network/i.test(error.message))
+  ) {
+    // The same sentence as the toast (describeApiError).
+    return t('errors.network', 'Could not reach the server. Check your connection and try again.')
   }
   const message = error instanceof Error ? error.message.trim() : ''
   const sentence = /\s/.test(message)

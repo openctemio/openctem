@@ -23,6 +23,7 @@ import { Separator } from '@/components/ui/separator'
 import { useTranslation } from '@/context/i18n-provider'
 import { isSettingsShellPath } from '@/config/settings-nav'
 import { SafeExternalLink } from '@/components/safe-external-link'
+import { useSettingsHome } from '@/hooks/use-settings-nav'
 import { useHelpEntries } from '@/hooks/use-help-entries'
 import { DOCS_URL } from '@/lib/docs-links'
 import type { ShortcutShell } from '@/config/keyboard-shortcuts'
@@ -30,16 +31,21 @@ import { NAV_BUTTON_CLASS } from './nav-group'
 import { SidebarViewSwitch } from './sidebar-nav-view'
 import dynamic from 'next/dynamic'
 import { useOpenedOnce } from '@/hooks/use-opened-once'
+import { loadPart } from '@/lib/deployment-skew'
 
 // Both dialogs open from the Help menu: their code loads on first open, not
 // with every page (the shell is in every route's first-load JS).
 const KeyboardShortcutsDialog = dynamic(
-  () => import('./keyboard-shortcuts-dialog').then((m) => m.KeyboardShortcutsDialog),
+  () =>
+    loadPart(() => import('./keyboard-shortcuts-dialog').then((m) => m.KeyboardShortcutsDialog)),
   { ssr: false }
 )
-const AboutDialog = dynamic(() => import('./about-dialog').then((m) => m.AboutDialog), {
-  ssr: false,
-})
+const AboutDialog = dynamic(
+  () => loadPart(() => import('./about-dialog').then((m) => m.AboutDialog)),
+  {
+    ssr: false,
+  }
+)
 
 interface SidebarFooterLinksProps {
   /** Which shell this is: picks the shortcuts the Help dialog lists. */
@@ -63,35 +69,38 @@ export function SidebarFooterLinks({
   showSettings = false,
   children,
 }: SidebarFooterLinksProps) {
-  const { t } = useTranslation()
-  const pathname = usePathname()
-  const settingsActive = isSettingsShellPath(pathname)
-  const settingsLabel = t('nav.item.organizationSettings', 'Organization settings')
-
   return (
     <SidebarFooter>
       <Separator orientation="horizontal" className="bg-sidebar-border" />
       <SidebarMenu>
-        {showSettings && (
-          <SidebarMenuItem>
-            {/* On a phone, Settings shows the settings rail in the open drawer;
-                elsewhere it is the link to the /settings overview. */}
-            <SidebarViewSwitch
-              view="settings"
-              href="/settings"
-              label={settingsLabel}
-              icon={<Settings />}
-              isActive={settingsActive}
-              aria-current={pathname === '/settings' ? 'page' : undefined}
-            />
-          </SidebarMenuItem>
-        )}
+        {showSettings && <SettingsLink />}
         <SidebarMenuItem>
           <HelpMenu shell={shell} />
         </SidebarMenuItem>
         {children}
       </SidebarMenu>
     </SidebarFooter>
+  )
+}
+
+/**
+ * The tenant app's Settings row. On a phone it shows the settings rail in the
+ * open drawer; elsewhere it is the link to the first settings page.
+ */
+function SettingsLink() {
+  const { t } = useTranslation()
+  const pathname = usePathname()
+  const home = useSettingsHome() ?? '/settings'
+  return (
+    <SidebarMenuItem>
+      <SidebarViewSwitch
+        view="settings"
+        href={home}
+        label={t('nav.item.settings', 'Settings')}
+        icon={<Settings />}
+        isActive={isSettingsShellPath(pathname)}
+      />
+    </SidebarMenuItem>
   )
 }
 

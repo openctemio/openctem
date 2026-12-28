@@ -8,6 +8,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
+import { ApiClientError } from '@/lib/api/error-handler'
+
 const push = vi.hoisted(() => vi.fn())
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push }),
@@ -56,7 +58,10 @@ vi.mock('@/features/assets', () => ({
     mutate: vi.fn(),
   }),
 }))
-vi.mock('@/features/assets/hooks/use-assets', () => ({ fetchAllAssets: vi.fn() }))
+vi.mock('@/features/assets/hooks/use-assets', () => ({
+  fetchAllAssets: vi.fn(),
+  updateAsset: assets.updateAsset,
+}))
 vi.mock('@/features/assets/components/service-cells', () => ({
   OpenFindingsCell: () => null,
   LabelChips: () => null,
@@ -133,7 +138,7 @@ describe('external attack surface', () => {
     await userEvent.click(screen.getByRole('button', { name: /open menu|actions/i }))
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Edit' }))
     const dialog = await screen.findByRole('dialog')
-    for (const label of ['Parent domain', 'IP address', 'Port', 'Notes']) {
+    for (const label of ['Parent domain', 'IP addresses', 'Port', 'Notes']) {
       await userEvent.clear(within(dialog).getByLabelText(label))
     }
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save changes' }))
@@ -141,5 +146,66 @@ describe('external attack surface', () => {
     const [, input] = assets.updateAsset.mock.calls[0]
     expect(input.metadata).toEqual({ ip_addresses: null, port: null, parent_domain: null })
     expect(input.description).toBe('')
+    expect(input.name).toBeUndefined()
+  })
+
+  it('changing the first of three addresses keeps the two others', async () => {
+    const stored = asset.metadata.ip_addresses
+    asset.metadata.ip_addresses = ['203.0.113.10', '203.0.113.11', '2001:db8::1']
+    try {
+      render(<Page />)
+      await userEvent.click(screen.getByRole('button', { name: /open menu|actions/i }))
+      await userEvent.click(await screen.findByRole('menuitem', { name: 'Edit' }))
+      const dialog = within(await screen.findByRole('dialog'))
+      const field = dialog.getByLabelText<HTMLInputElement>(/^IP address/)
+      await userEvent.type(field, '99', { initialSelectionStart: 10, initialSelectionEnd: 12 })
+      await userEvent.click(dialog.getByRole('button', { name: 'Save changes' }))
+      await waitFor(() => expect(assets.updateAsset).toHaveBeenCalledTimes(1))
+      expect(assets.updateAsset.mock.calls[0][1].metadata).toEqual({
+        ip_addresses: ['203.0.113.99', '203.0.113.11', '2001:db8::1'],
+      })
+    } finally {
+      asset.metadata.ip_addresses = stored
+    }
+  })
+
+  // Two people edit one asset (server/docs/specs/asset-two-editors.md).
+  const editNotes = async (text: string) => {
+    render(<Page />)
+    await userEvent.click(screen.getByRole('button', { name: /open menu|actions/i }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Edit' }))
+    const dialog = within(await screen.findByRole('dialog'))
+    await userEvent.type(dialog.getByLabelText('Notes'), text)
+    await userEvent.click(dialog.getByRole('button', { name: 'Save changes' }))
+    return dialog
+  }
+
+  it('editing sends only the field that was changed', async () => {
+    await editNotes(' EU')
+    await waitFor(() => expect(assets.updateAsset).toHaveBeenCalled())
+    expect(assets.updateAsset).toHaveBeenCalledWith(asset.id, {
+      description: 'notes EU',
+      expected: { description: 'notes' },
+    })
+  })
+
+  it('shows what someone else saved, keeps the typed text, and saving again replaces it', async () => {
+    assets.updateAsset.mockRejectedValueOnce(
+      new ApiClientError('changed', 'ASSET_CHANGED', 409, {
+        asset_id: asset.id,
+        current: { description: 'moved' },
+      })
+    )
+    const dialog = await editNotes(' EU')
+    expect(
+      await dialog.findByText('Someone else changed this to "moved". Save again to replace it.')
+    ).toBeInTheDocument()
+    expect(dialog.getByLabelText('Notes')).toHaveValue('notes EU')
+    await userEvent.click(dialog.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => expect(assets.updateAsset).toHaveBeenCalledTimes(2))
+    expect(assets.updateAsset).toHaveBeenLastCalledWith(asset.id, {
+      description: 'notes EU',
+      expected: { description: 'moved' },
+    })
   })
 })

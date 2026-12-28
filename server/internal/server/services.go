@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"time"
 
+	aicheckapp "github.com/openctemio/openctem/server/internal/app/aicheck"
 	cirunapp "github.com/openctemio/openctem/server/internal/app/cirun"
 	"github.com/openctemio/openctem/server/internal/app/edgesync"
 	"github.com/openctemio/openctem/server/internal/app/feedlimits"
@@ -24,6 +25,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/brand"
 	"github.com/openctemio/openctem/server/pkg/domain/ingestpayload"
+	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
 	remediationdom "github.com/openctemio/openctem/server/pkg/domain/remediation"
 	"github.com/openctemio/openctem/server/pkg/pagination"
 
@@ -181,6 +183,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/versions"
 	"github.com/openctemio/openctem/server/pkg/crypto"
 	"github.com/openctemio/openctem/server/pkg/dnsprobe"
+	aicheckdom "github.com/openctemio/openctem/server/pkg/domain/aicheck"
 	assetdom "github.com/openctemio/openctem/server/pkg/domain/asset"
 	freshdom "github.com/openctemio/openctem/server/pkg/domain/assetfreshness"
 	"github.com/openctemio/openctem/server/pkg/domain/assetlist"
@@ -826,6 +829,10 @@ type Services struct {
 	DomainExpiry     *domainexpiry.Service
 	EASMSweep        *easmapp.SweepService
 	CredentialImport *integration.CredentialImportService
+	// How many leaked values one person may show, and how often the
+	// administrators are told about it.
+	CredentialReveals       *redisPersonLimiter
+	CredentialRevealNotices *redisPersonLimiter
 
 	// Components & Branches
 	Component      *asset.ComponentService
@@ -854,6 +861,10 @@ type Services struct {
 	// WorkMail e-mails people about their own work (nil without a database).
 	WorkMail      *workmail.Service
 	workMailStore *postgres.WorkMailRepository
+	// AICheckMails e-mails the person of an AI check (nil without e-mail or AI).
+	AICheckMails *aicheckapp.Mails
+	aiCheckMails aicheckdom.Mails
+	aiCheckAs    *aiCheckAs
 
 	// Sensors & Commands
 	Sensor *sensorapp.SensorService
@@ -934,6 +945,8 @@ type Services struct {
 	// Workflows
 	Workflow           *automation.WorkflowService
 	WorkflowDispatcher *automation.WorkflowEventDispatcher
+	// MoveFollowers says what follows the move of a finding.
+	MoveFollowers *moveFollowers
 
 	// AssetDiscoveryNotifier turns newly discovered internet-facing assets into
 	// throttled tenant notifications (in-app + new_asset outbox event).
@@ -1071,9 +1084,16 @@ type Services struct {
 	AITriage *aitriage.AITriageService
 	// AIRequesterRights: may a person still have an AI triage of a finding.
 	AIRequesterRights aitriage.RequesterRights
+	WorkflowExecutor  *automation.WorkflowExecutor
 	// AIQueueWorker runs what waits in the AI work queue on this replica.
 	AIQueueWorker *aitriage.QueueWorker
-	aiQueue       *postgres.AIWorkQueue
+	// AIChecks moves the AI checks of many findings along on this replica.
+	AIChecks *aicheckapp.Engine
+	AIBudget *aitriage.BudgetService
+	// AICheckPeople and AICheckResults are what people do with a check.
+	AICheckPeople  *aicheckapp.Checks
+	AICheckResults *aicheckapp.Results
+	aiQueue        *postgres.AIWorkQueue
 	// AIAnalysis manages AI agents (service accounts that triage like a
 	// person, with accountable owners) and their runs.
 	AIAnalysis *aianalysis.Service
@@ -1405,6 +1425,8 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// Initialize asset services
 	s.Asset = asset.NewAssetService(repos.Asset, log)
 	s.Asset.SetRepositoryExtensionRepository(repos.RepoExt)
+	s.Asset.SetBranchRepository(repos.Branch)
+	s.Asset.SetRepositoryIdentity(repos.RepoIdentity)
 	// Wire owner_ref→user auto-resolution (was dead: SetUserMatcher never called,
 	// so an email owner_ref never resolved to a real user_id). Membership-checked.
 	s.Asset.SetUserMatcher(assetOwnerMatcher{users: repos.User, tenants: repos.Tenant})
@@ -1456,6 +1478,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 
 	s.AssetGroup = asset.NewAssetGroupService(repos.AssetGroup, log)
 	s.AssetGroup.SetDataScope(s.DataScope)
+	s.AssetGroup.SetNeverScanned(postgres.NewAssetLastScanRepository(&postgres.DB{DB: deps.DB}))
 	// Groups that fill themselves: rules, member sources and history. Asset
 	// changes ask for the tenant's rule groups to be evaluated again
 	// (debounced); the periodic controller is the safety net.
@@ -1480,6 +1503,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	scopeGuardrails = scopeGuardrails.WithPublicCodeHosts(cfg.Scope.PublicCodeHostsExtra)
 	s.Scope.SetGuardrails(scopeGuardrails)
 	s.Scope.SetRecordedAddresses(repos.Attribution) // the addresses of excluded names
+	s.Scope.SetOtherNames(repos.Attribution)        // former, merged and recorded names
 	s.Scope.SetZones(repos.ScanZone)                // the scan zones a pattern replacement reports on
 	s.ScopeGuardrails = scopeGuardrails
 	scopeCoverage := postgres.NewScopeCoverageRepository(&postgres.DB{DB: deps.DB})
@@ -1492,7 +1516,9 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.Scope.SetProviderAddresses(postgres.NewScopeProviderRepository(&postgres.DB{DB: deps.DB}))
 	// Out of scope for good closes the findings, back in scope reopens
 	// them (research/320); every exclusion change kicks a pass.
-	s.ScopeEffects = scope.NewEffects(postgres.NewScopeEffectsRepository(&postgres.DB{DB: deps.DB}), s.Audit, log)
+	effectsRepo := postgres.NewScopeEffectsRepository(&postgres.DB{DB: deps.DB})
+	s.ScopeEffects = scope.NewEffects(effectsRepo, s.Audit, log)
+	s.Asset.SetHiddenKeeper(effectsRepo)
 	s.ScopeEffects.SetHiding(cfg.Scope.HideOutOfScope)
 	s.Scope.SetEffects(s.ScopeEffects)
 	s.Asset.SetScopeKick(s.ScopeEffects.Kick) // archiving hides, unarchiving shows
@@ -1541,6 +1567,9 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	}
 	s.BountyProgram.SetGuardrails(scopeGuardrails)
 	s.BountyProgram.SetNotifier(s.Scope)
+	// A program entry over the organization's own scope waits for approval
+	// when the importer's data scope is limited.
+	s.BountyProgram.SetAssetAccess(s.Scope)
 	// Program rules (RFC-065 §12) are matched against the scope entries.
 	s.BountyProgram.SetRuleScope(s.Scope)
 	// RFC-040 §11.5: program entries reach the job signer's ledger through
@@ -1706,6 +1735,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 
 	s.Exposure = exposure.NewExposureService(repos.Exposure, repos.ExposureStateHistory, log)
 	s.Exposure.SetDataScope(s.DataScope)
+	s.Exposure.SetAnyScan(postgres.NewAssetLastScanRepository(&postgres.DB{DB: deps.DB}))
 	// Analyst severity override: stored on the exposure, audited.
 	s.Exposure.SetSeverityStore(repos.Exposure)
 	s.Exposure.SetItemReader(repos.Exposure)
@@ -1840,11 +1870,16 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.CredentialSecrets = credential.NewSecretProtector(s.Encryptor, []byte(cfg.Encryption.Key))
 	s.CredentialImport.SetSecretProtector(s.CredentialSecrets)
 	s.Exposure.SetSecretProtector(s.CredentialSecrets)
+	if deps.DB != nil {
+		s.LeakedSecretPolicy.SetFieldStore(postgres.NewLeakedClearFields(deps.DB, s.CredentialSecrets))
+	}
 	// Whether a secret value is kept at all: the organization's choice, else
 	// the platform default. Without the console settings store nothing is
 	// kept (fail closed).
 	secretStorage := leakedsecretpolicy.NewResolver(s.LeakedSecretPolicy, repos.Tenant, log)
 	s.CredentialImport.SetStoragePolicy(secretStorage)
+	s.CredentialReveals = newPersonLimiter(deps.RedisClient, "credential_reveal", integration.MaxRevealsPerPerson, integration.RevealWindow, log)
+	s.CredentialRevealNotices = newPersonLimiter(deps.RedisClient, "credential_reveal_notice", 1, integration.RevealWindow, log)
 	s.Exposure.SetStoragePolicy(secretStorage)
 
 	// Initialize dashboard service
@@ -2208,12 +2243,14 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// Creates, edits, task adds and removals, status changes and deletes go
 	// to audit_logs.
 	s.RemediationCampaign.SetAuditLogger(s.Audit)
-	s.RemediationCampaign.SetAssigneeChecker(repos.AccessControl) // a campaign owner must be an active member (21b C2)
+	// An AI helps the person who holds the work and never holds it.
+	people := assignablePeople{members: repos.AccessControl, ai: repos.AIAnalysis}
+	s.RemediationCampaign.SetAssigneeChecker(people) // a campaign owner must be an active member (21b C2)
 	// Remediation tasks (RFC-098): who fixes an action and by when; state,
 	// deadline and counters derived from the member findings.
 	s.RemediationTask = remediation.NewTaskService(repos.RemediationTask, log)
 	s.RemediationTask.SetDataScope(s.DataScope)
-	s.RemediationTask.SetAssigneeChecker(repos.AccessControl)
+	s.RemediationTask.SetAssigneeChecker(people)
 	// An owner who cannot see the task's findings: the picker explains it and naming one needs findings:assign.
 	s.RemediationTask.SetOwnerAccess(repos.RemediationOwnerAccess)
 	s.RemediationTask.SetAuditLogger(s.Audit)
@@ -2249,6 +2286,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.RemediationSuggest.SetKeyRederiver(remediationKeys)
 	s.BusinessUnit = asset.NewBusinessUnitService(repos.BusinessUnit, repos.Asset, log)
 	s.BusinessUnit.SetDataScope(s.DataScope)
+	s.BusinessUnit.SetNeverScanned(postgres.NewAssetLastScanRepository(&postgres.DB{DB: deps.DB}))
 
 	s.Compliance = compliance.NewComplianceService(
 		repos.ComplianceFramework, repos.ComplianceControl,
@@ -2279,7 +2317,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 			repos.Finding,
 			repos.Tenant,
 			s.FindingActivity,
-			llmFactory,
+			triageProviders(llmFactory),
 			cfg.AITriage,
 			log,
 		)
@@ -2318,6 +2356,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 			aibundle.NewBuilder(aiEgress), s.Audit, log)
 		s.AIMasking.SetConnections(aiSettings, repos.TenantAISettings)
 		s.AIMasking.SetEvidence(aievidence.NewService(repos.FindingEvidence, repos.TenantAISettings), repos.TenantAISettings)
+		s.AIMasking.SetKnownExploited(repos.ThreatIntel.KEV())
 		s.AIMasking.SetOwnNames(postgres.NewOwnNamesRepository(&postgres.DB{DB: deps.DB}))
 		if s.Tenant != nil {
 			s.AIMasking.SetLooseningNotifier(s.Tenant)
@@ -2342,6 +2381,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 			}, log,
 		)
 		s.AITriage.SetBudgetService(budgetSvc)
+		s.AIBudget = budgetSvc
 
 		// The built-in executor: single-shot kinds in the API process,
 		// through the analyze contract and masking, acting as an AI agent
@@ -2399,6 +2439,8 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// them immediately (the key's own status can't reflect member lifecycle).
 	// The account must be active too. Fails closed on a lookup error.
 	s.APIKey.SetMembershipChecker(apikey.NewMembershipChecker(repos.Tenant, repos.User, s.OrganizationGate))
+	// How many assets a key reads, shown before it is made and in the list.
+	s.APIKey.SetReachCounter(repos.DataScope)
 	// Audit oct_ key create / revoke / delete.
 	s.APIKey.SetAuditService(s.Audit)
 	// During an encryption-key rotation, keys hashed under the old key
@@ -2538,6 +2580,18 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.GitHubTicket.SetInboundApplier(ticketbridge.GitHub{Vuln: s.Vulnerability})
 	s.GitHubTicket.SetWorkItemFindingLister(repos.Finding)
 	s.GitHubTicket.SetEgressGate(ticketEgress)
+
+	// The data flow of a code finding, in the organization's language, for
+	// every ticket writer.
+	orgLanguage := auth.NewRepoEmailLocaleResolver(nil, repos.Tenant, log)
+	ticketFlows := ticketing.NewDataFlows(repos.DataFlow, cfg.SMTP.BaseURL, func(ctx context.Context, tenantID shared.ID) string {
+		return orgLanguage.LocaleForUser(ctx, "", tenantID.String())
+	}, log)
+	s.JiraSync.SetDataFlows(ticketFlows)
+	s.GitHubTicket.SetDataFlows(ticketFlows)
+	if s.TicketMapping != nil {
+		s.TicketMapping.SetDataFlows(ticketFlows)
+	}
 
 	// Initialize integration & notification services
 	s.Integration = integration.NewIntegrationService(repos.Integration, repos.IntegrationSCMExt, s.Encryptor, log)
@@ -3240,6 +3294,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		}
 		s.TenableSC.SetScopeAdder(easmapp.NewConnectorScope(s.Scope, s.Scope, repos.Asset, s.ActiveGate,
 			repos.IngestReport, audit, log))
+		s.TenableSC.SetScopeHold(repos.Integration)
 	}
 
 	// Initialize scan service with adapters for its interfaces
@@ -3476,11 +3531,25 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		workflowPrincipalContext,
 	)
 
-	s.AIRequesterRights = aiRequesterRights{auth: workflowAuthorizer, campaigns: s.DataScope, findings: repos.Finding}
+	requesterRights := aiRequesterRights{auth: workflowAuthorizer, campaigns: s.DataScope, findings: repos.Finding}
+	s.AIRequesterRights = requesterRights
 	if s.AITriage != nil {
 		s.AITriage.SetRequesterRights(s.AIRequesterRights)
 		s.AIQueueWorker = aitriage.NewQueueWorker(s.AITriage, s.aiQueue, log)
 		s.AITriage.SetQueue(s.aiQueue, s.AIQueueWorker.Wake)
+		s.AITriage.SetAnswers(postgres.NewAIAnswers(&postgres.DB{DB: deps.DB}))
+		checks := postgres.NewAIChecks(&postgres.DB{DB: deps.DB})
+		evidence := aievidence.NewService(repos.FindingEvidence, repos.TenantAISettings)
+		s.AITriage.SetDataFlows(repos.DataFlow)
+		s.AITriage.SetCheckQuestions(checks, checkEvidence{allowed: evidence, evidence: evidence, parameter: checks})
+		s.AIChecks = aicheckapp.NewEngine(checks, requesterRights, checkQuestions{s.AITriage}, checkQuestions{s.AITriage}, log)
+		s.AIChecks.SetGroups(checks)
+		s.AIChecks.SetProber(checkQuestions{s.AITriage})
+		s.AICheckPeople = aicheckapp.NewChecks(checks, checks, s.DataScope, s.AIChecks.Wake)
+		s.aiCheckMails, s.aiCheckAs = checks, &aiCheckAs{rights: requesterRights, scope: s.DataScope, checks: checks}
+		s.AICheckPeople.SetBudgets(s.AITriage)
+		s.AICheckPeople.SetPlaces(checkQuestions{s.AITriage})
+		s.AICheckResults = aicheckapp.NewResults(checks, checks, checkQuestions{s.AITriage}, aicheckapp.NewFindingsDecider(s.Vulnerability))
 	}
 
 	// Versions the migration backfilled carry a placeholder digest; store the
@@ -3498,12 +3567,14 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		repos.WorkflowNodeRun,
 		log, automation.WithExecutorDB(deps.DB), automation.WithExecutorOutboxService(s.Outbox), automation.WithExecutorIntegrationService(s.Integration), automation.WithExecutorAuditService(s.Audit),
 		automation.WithExecutorStepAuthorizer(workflowAuthorizer),
+		automation.WithExecutorFindings(repos.Finding),
 		automation.WithExecutorVersions(repos.WorkflowVersion),
 		// Simulate runs reach only this read-only evaluator; egress steps
 		// record what they sent or would have sent.
 		automation.WithExecutorEvaluator(automation.NewSimulateEvaluator(repos.Finding)),
 		automation.WithExecutorDeliveries(repos.WorkflowDelivery),
 	)
+	s.WorkflowExecutor = workflowExecutor
 
 	// Register all action handlers for the workflow executor. Use the AI-aware
 	// variant so trigger_ai_triage is actually registered (it was coded but the
@@ -3572,6 +3643,11 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// — closes the resolve→verification automation loop the old inline TODO left
 	// open. Best-effort/async inside the dispatcher.
 	s.Vulnerability.SetWorkflowStatusDispatch(s.WorkflowDispatcher.DispatchFindingStatusChanged)
+	s.MoveFollowers = &moveFollowers{tickets: repos.TicketingSyncSettings, automations: s.WorkflowDispatcher,
+		tasksOff: func(ctx context.Context, tenantID shared.ID) bool {
+			return s.Module != nil && s.Module.TenantDisabledModules(ctx, tenantID.String())[moduledom.ModuleRemediation]
+		}}
+	s.FindingActions.SetMoveFollowers(s.MoveFollowers)
 	// A finding held until it reaches its tracker policy's create-from status
 	// gets its issue right after the status change, not at the next release
 	// job run.
@@ -3802,6 +3878,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// A second person approves an author's knowledge only when the
 	// organization asks for one (research note 549 OD-7).
 	s.AIKnowledge.SetSecondApproverPolicy(s.Tenant)
+	s.AIKnowledge.SetEncryptor(s.Encryptor)
 	if s.AIExecutor != nil {
 		s.AIExecutor.SetAIAgents(s.AIAnalysis)
 		s.AIExecutor.SetKnowledge(s.AIKnowledge)
@@ -3938,6 +4015,15 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		log,
 	)
 	s.Notification.SetDataScope(s.DataScope)
+	if s.AITriage != nil {
+		s.AITriage.SetBell(s.Notification)
+	}
+	if s.AIChecks != nil {
+		db := &postgres.DB{DB: deps.DB}
+		bell := aicheckapp.NewBell(postgres.NewAIChecks(db), s.Notification, postgres.NewMemberLifecycleRepository(db), log)
+		bell.SetAudit(s.Audit)
+		s.AIChecks.SetNews(bell)
+	}
 	log.Info("user notification service initialized")
 
 	// Wire notification service to GroupService for member notifications
@@ -4023,6 +4109,8 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// auto-resolve when the page drops it. Dispatch is wired with the workers.
 	s.PageMonitor = pagemonapp.NewService(repos.PageMonitor, s.DataScope, log.With("service", "page-monitoring"))
 	s.PageMonitor.SetAlerts(easmExposures, repos.EASMDNS)
+	// The detection rules read each fetched page and script while it is raw.
+	s.PageMonitor.SetContentScanner(s.DetectionRules)
 	s.Ingest.SetWebContentRecorder(s.PageMonitor)
 
 	// A successful scan run fires the `scan_completed` workflow trigger.
@@ -4094,6 +4182,8 @@ func (s *Services) InitAuthServices(cfg *config.Config, repos *Repositories, log
 	// labeled with the product name and this installation's host.
 	s.Auth.SetMFA(repos.UserMFA, s.Encryptor, auth.MFAIssuer(cfg.Brand.DisplayName(), cfg.App.URL))
 	s.Session.SetMFAChallengeCleanup(repos.UserMFA)
+	// What ends when an organization starts to require two-factor sign-in.
+	s.Auth.SetMFAAccess(repos.MFAAccess)
 	// The platform two-factor floor (setting auth.mfa) and the lookup that
 	// tells an administrator by effective grants. Without the settings store
 	// only the organizations' own requirements apply.
@@ -4244,6 +4334,7 @@ func (s *Services) InitAuthServices(cfg *config.Config, repos *Repositories, log
 	s.SSO.SetLinkProofVerifier(s.Auth)
 	s.SSO.SetSessionRevoker(s.Session)
 	s.Tenant.SetSSOEnforcementStore(ssoEnforcement)
+	s.Tenant.SetFactorAccess(s.Auth)
 	s.Role.SetPrivilegeNotifier(s.Tenant)
 	s.Auth.SetInvitationAcceptor(s.Tenant)
 
@@ -4380,6 +4471,9 @@ func (s *Services) InitAuthServices(cfg *config.Config, repos *Repositories, log
 	if s.APIKey != nil {
 		s.APIKey.SetExpiryNotifier(s.Notification)
 	}
+	if s.ProxyPool != nil {
+		s.ProxyPool.EnableReachNotices(repos.ProxyPool, s.Notification)
+	}
 	// Teams on invitations: checked for the inviter, applied at acceptance.
 	s.Tenant.SetInvitationTeams(s.Group)
 	// Ownership transfer: owner asks, the member accepts with step-up.
@@ -4397,6 +4491,9 @@ func (s *Services) InitAuthServices(cfg *config.Config, repos *Repositories, log
 	// A widened grant notifies every administrator (RFC-052 D-5).
 	if s.SensorGrant != nil {
 		s.SensorGrant.SetNotifications(repos.MemberLifecycle, s.Notification)
+	}
+	if s.WorkflowExecutor != nil {
+		s.WorkflowExecutor.SetAdminNotice(repos.MemberLifecycle, s.Notification)
 	}
 	// A scan paused for want of an active owner tells every administrator
 	// once.
@@ -4462,6 +4559,10 @@ func (s *Services) InitEmailServices(cfg *config.Config, log *logger.Logger) err
 		if s.RemediationTask != nil {
 			s.RemediationTask.SetWorkMail(s.WorkMail)
 		}
+	}
+	if s.workMailStore != nil && s.aiCheckAs != nil {
+		s.AICheckMails = aicheckapp.NewMails(s.aiCheckMails, s.workMailStore, *s.aiCheckAs, s.Email, log)
+		s.AICheckMails.SetModuleGuard(s.Module) // nothing for organizations with ai_triage off
 	}
 	return s.guardPublicSignupMail(cfg, log)
 }
@@ -4730,6 +4831,32 @@ func (l *redisVerifyLimiter) Allow(ctx context.Context, tenantID shared.ID) (boo
 		return l.fallback.Allow(ctx, tenantID)
 	}
 	return res.Allowed, nil
+}
+
+// redisPersonLimiter counts what one person does in Redis, and in-process when
+// there is no Redis or it fails (never unlimited).
+type redisPersonLimiter struct {
+	rl       *redis.RateLimiter
+	fallback *domainverify.WindowLimiter
+}
+
+func newPersonLimiter(client *redis.Client, name string, limit int, window time.Duration, log *logger.Logger) *redisPersonLimiter {
+	l := &redisPersonLimiter{fallback: domainverify.NewWindowLimiter(limit, window)}
+	if client != nil {
+		if rl, err := redis.NewRateLimiter(client, name, limit, window, log); err == nil {
+			l.rl = rl
+		}
+	}
+	return l
+}
+
+func (l *redisPersonLimiter) Allow(ctx context.Context, userID shared.ID) (bool, error) {
+	if l.rl != nil {
+		if res, err := l.rl.Allow(ctx, "user:"+userID.String()); err == nil && res != nil {
+			return res.Allowed, nil
+		}
+	}
+	return l.fallback.Allow(ctx, userID)
 }
 
 // easmRecheck is the default re-check window of the EASM sweeps for an

@@ -21,6 +21,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/scan"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/onetarget"
 )
 
 // =============================================================================
@@ -1616,6 +1617,9 @@ func recordResolvedTargets(sc *scan.Scan, r *resolvedTargets, runContext map[str
 	if r.Incompatible > 0 {
 		runContext["incompatible_target_count"] = r.Incompatible
 	}
+	if r.NotOne > 0 {
+		runContext["not_one_target_count"] = r.NotOne
+	}
 	if r.TierExceeded > 0 {
 		runContext["tier_exceeded_target_count"] = r.TierExceeded
 	}
@@ -1633,6 +1637,11 @@ func recordResolvedTargets(sc *scan.Scan, r *resolvedTargets, runContext map[str
 	}
 	if len(r.SelectorRoots) > 0 {
 		runContext[RunContextKeySelectorRoots] = r.SelectorRoots
+	}
+	if len(r.Targets) == 0 && r.NotOne > 0 && r.Incompatible+r.Unconfirmed+r.WildcardOnly+r.ProviderHeld == 0 && r.Excluded == 0 {
+		return shared.NewDomainError(codeNotOneTarget,
+			fmt.Sprintf("Nothing to scan: %s. Correct the names of these assets or the scan's targets, then run it again.", onetarget.ErrNotOne),
+			shared.ErrValidation)
 	}
 	if len(r.Targets) == 0 && r.Incompatible > 0 && r.Unconfirmed+r.WildcardOnly+r.ProviderHeld == 0 && r.Excluded == 0 {
 		return shared.NewDomainError(codeNoCompatibleTargets,

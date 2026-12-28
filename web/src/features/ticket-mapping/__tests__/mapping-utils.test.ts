@@ -145,6 +145,16 @@ describe('template sample render', () => {
     expect(r.errors).toEqual([])
     expect(r.text).toBe('[HIGH] SQL … 1')
   })
+  it('puts a data flow on lines of its own', () => {
+    const flow: CatalogAttribute = { ...title, path: 'finding.data_flow', tier: 'summary' }
+    const r = renderSample(
+      'At: x{{ finding.data_flow | prefix:"\\n" }}',
+      [flow],
+      [...filters, 'prefix']
+    )
+    expect(r.errors).toEqual([])
+    expect(r.text).toContain('At: x\nData flow:\n1. source, src/routes.js:12')
+  })
   it('reports unknown paths and filters', () => {
     const r = renderSample('{{ finding.secret }} {{ finding.title | exec }}', attrs, filters)
     expect(r.errors).toEqual(['finding.secret', 'exec'])

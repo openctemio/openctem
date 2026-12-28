@@ -51,6 +51,15 @@ func TestFindingEvidenceForAI_DB(t *testing.T) {
 	if _, ok := got[other]; ok || len(got) != 1 {
 		t.Fatalf("%d findings, one of another organization: %v", len(got), ok)
 	}
+	// The analysis says how much there is when none of it may be sent.
+	for _, c := range []struct {
+		tenant, finding shared.ID
+		want            int
+	}{{mine.tenant, web, evidencedom.MaxForAI + 4}, {mine.tenant, other, 0}, {foreign.tenant, other, 2}, {mine.tenant, shared.NewID(), 0}} {
+		if n, err := repo.CountForAI(ctx, c.tenant, c.finding); err != nil || n != c.want {
+			t.Errorf("%d pieces (%v), want %d", n, err, c.want)
+		}
+	}
 	rec := got[web]
 	if rec.Output != "the output" || len(rec.Items) != evidencedom.MaxForAI || rec.Exchanges != evidencedom.MaxForAI+2 || rec.Items[0].ID != proof.Record.ID || rec.Package != nil {
 		t.Errorf("output %q, %d records, %d exchanges, first %s", rec.Output, len(rec.Items), rec.Exchanges, rec.Items[0].Item.Text)

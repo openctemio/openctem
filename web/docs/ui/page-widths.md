@@ -1,5 +1,33 @@
 # Page widths: one width system for wide screens
 
+> **Revised 2026-12-26: the container owns the edges.** Content still gathered at the start of the
+> page with an empty strip after it. Measured over all 209 pages and 41 dialogs at 1440 px: 48 of 223
+> page fields and 20 dialog fields stopped before their section or dialog did, by up to 850 px, and
+> the fields of one form ended in up to three places. Four shared causes, each fixed where it was:
+>
+> - one global cap on every field (40rem, 60rem for several lines) whatever box it stood in: removed;
+> - a select shrank to its word also under a label, beside inputs as wide as the column: it takes
+>   its column there, and stays as wide as its value in a toolbar;
+> - a field grid made as many columns as fit, also with fewer fields than columns: equal halves, and
+>   a field alone on its line takes the line;
+> - a section's heading stood beside its rows only from 1920 px: now from a 1366 px window (a main
+>   area of 68rem, the narrowest at which the rows beside it still draw a setting on one line).
+>
+> A field must not become a yard long either. Alone on a row of 60rem or more, its label and help take
+> the first half and the control the second; the rows stop at 96rem and the heading's column takes
+> the rest. So the page fills with columns, not with longer fields, and both edges stay the page's.
+> `e2e/specs/75h-field-edges.spec.ts` keeps it so.
+>
+> Still open, seen when 93 form, settings and detail pages were measured again (the check does not
+> visit these pages):
+>
+> - the tool search of the workflow editor (`/scans/workflows/[id]`) ends 46 px before its area;
+> - in an import mapping (`/settings/integrations/import-mappings/[id]`) the list that says what a
+>   rule creates is short in its header row, and at 2560 px the column lists are 66 px longer than
+>   the 70rem limit;
+> - on a phone, one button of a ticketing mapping (`/settings/integrations/ticketing/mappings/[id]`)
+>   ends 201 px before its row.
+
 > **Revised 2026-12-20: one page frame.** On a 1920 px screen a settings page in a centred column
 > (left edge about 394 px, right edge about 1738 px) sat beside a full-width one (left edge about
 > 280 px, right edge about 1873 px): moving between the two, the header and the content jumped. Every

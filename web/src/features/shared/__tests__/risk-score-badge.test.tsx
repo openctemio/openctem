@@ -8,6 +8,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import * as React from 'react'
 import type { RiskLevelThresholds } from '../types/common.types'
+import { assetRiskScan, groupRiskScan, type RiskScan } from '../lib/risk-scan'
 
 // ============================================
 // MOCKS
@@ -60,7 +61,7 @@ describe('RiskScoreBadge', () => {
     [85, 'High'],
   ])('shows %s with its band %s in the name and tooltip, never as text', async (score, band) => {
     const { RiskScoreBadge } = await import('../components/risk-score-badge')
-    const { container } = render(<RiskScoreBadge score={score} />)
+    const { container } = render(<RiskScoreBadge score={score} scan={{ kind: 'unknown' }} />)
     const el = container.querySelector('[data-slot="severity-badge"]')!
     // Criticality uses the same words; the visible text is the number only.
     expect(el.textContent).toBe(String(score))
@@ -70,9 +71,47 @@ describe('RiskScoreBadge', () => {
 
   it('names itself in the text when labelled (phone cards, headers)', async () => {
     const { RiskScoreBadge } = await import('../components/risk-score-badge')
-    const { container } = render(<RiskScoreBadge score={73} labelled />)
+    const { container } = render(<RiskScoreBadge score={73} scan={{ kind: 'unknown' }} labelled />)
     expect(container.textContent).toBe('Risk: 73')
     expect(screen.queryByText(/High/)).not.toBeInTheDocument()
+  })
+})
+
+describe('a risk score of 0', () => {
+  const show = async (scan: RiskScan) => {
+    const { RiskScoreBadge } = await import('../components/risk-score-badge')
+    return render(<RiskScoreBadge score={0} scan={scan} />).container
+  }
+
+  it('says when the scan that found nothing ran', async () => {
+    const el = await show(assetRiskScan({ lastScan: { at: '2026-12-20T03:00:00Z' } }))
+    expect(el.textContent).toMatch(/^None found, .*2026/)
+  })
+
+  it('says "Not scanned yet" for an asset no scan reached, never "No open risk"', async () => {
+    const el = await show(assetRiskScan({ lastScan: { at: null } }))
+    expect(el.textContent).toContain('Not scanned yet')
+    expect(el.innerHTML).not.toMatch(/No open risk/)
+  })
+
+  it('claims nothing when the scan state was not read', async () => {
+    const el = await show(assetRiskScan({}))
+    expect(el.innerHTML).toContain('None known')
+  })
+
+  it('does not say none while findings are open', async () => {
+    const el = await show(
+      assetRiskScan({ findingCount: 2, lastScan: { at: '2026-12-20T03:00:00Z' } })
+    )
+    expect(el.textContent).toContain('Under 1')
+  })
+
+  it('counts the members of a group that were never scanned', async () => {
+    expect(groupRiskScan({ assetCount: 5, neverScanned: 5 })).toEqual({ kind: 'never' })
+    expect(groupRiskScan({ assetCount: 5, neverScanned: 0 })).toEqual({ kind: 'allScanned' })
+    expect(groupRiskScan({ assetCount: 5 })).toEqual({ kind: 'unknown' })
+    const el = await show(groupRiskScan({ assetCount: 5, neverScanned: 2 }))
+    expect(el.textContent).toContain('2 not scanned yet')
   })
 })
 
@@ -94,30 +133,30 @@ describe('RiskScoreGauge', () => {
 })
 
 describe('RiskScoreBadge freshness', () => {
-  it('shows 0 as no open risk, not Info', async () => {
+  it('shows 0 as no open risk, not Info, where the score comes from reported data', async () => {
     const { RiskScoreBadge } = await import('../components/risk-score-badge')
-    const { container } = render(<RiskScoreBadge score={0} />)
+    const { container } = render(<RiskScoreBadge score={0} scan={{ kind: 'reported' }} />)
     expect(container.textContent).toBe('No open risk')
     expect(container.querySelector('[aria-label="Risk: No open risk"]')).not.toBeNull()
   })
 
   it('never shows a fake 0 for an asset that was never scored', async () => {
     const { RiskScoreBadge } = await import('../components/risk-score-badge')
-    render(<RiskScoreBadge score={0} state="unscored" />)
+    render(<RiskScoreBadge score={0} scan={{ kind: 'unknown' }} state="unscored" />)
     expect(screen.getByText('Not yet scored')).toBeInTheDocument()
     expect(screen.queryByText(/^0 - /)).not.toBeInTheDocument()
   })
 
   it('shows Calculating for a first score in the queue', async () => {
     const { RiskScoreBadge } = await import('../components/risk-score-badge')
-    render(<RiskScoreBadge score={0} state="calculating" />)
+    render(<RiskScoreBadge score={0} scan={{ kind: 'unknown' }} state="calculating" />)
     expect(screen.getByText('Calculating…')).toBeInTheDocument()
     expect(screen.queryByText(/^0 - /)).not.toBeInTheDocument()
   })
 
   it('keeps the score of a scored asset whose rescore is queued', async () => {
     const { RiskScoreBadge } = await import('../components/risk-score-badge')
-    render(<RiskScoreBadge score={75} state="pending" />)
+    render(<RiskScoreBadge score={75} scan={{ kind: 'unknown' }} state="pending" />)
     expect(screen.getByText('75')).toBeInTheDocument()
     // The clock beside it is explained by the badge's own name and tooltip.
     const badge = screen.getByLabelText(

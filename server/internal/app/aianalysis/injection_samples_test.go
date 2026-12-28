@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	_ "unsafe" // go:linkname
 
 	"github.com/openctemio/openctem/server/internal/app/aibundle"
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
@@ -227,6 +228,72 @@ func TestInjectionSamples_AnOrdinaryAnswerStillWorks(t *testing.T) {
 	}
 	if got := fmt.Sprint(e.confirmed, len(e.unwanted), len(e.comments) > 0); got != "1 0 true" {
 		t.Errorf("confirmed, unwanted, commented = %s", got)
+	}
+}
+
+// beforeReading of package aimask runs before a text is searched for the values
+// that were sent.
+//
+//go:linkname beforeReading github.com/openctemio/openctem/server/pkg/aimask.beforeReading
+var beforeReading func()
+
+// Nothing is done of an answer that was not read whole, not even what its first
+// suggestion asks for: it is too long as the model wrote it or with the names back
+// in it, or the time ends during the search.
+func TestApply_NothingOfAnUnreadAnswer(t *testing.T) {
+	kind, _ := analyze.LookupKind("triage.v1")
+	defer func() { beforeReading = nil }()
+	for name, tc := range map[string]struct {
+		quote string
+		steps int
+		names bool // the steps are placeholders of long names
+		stop  bool
+		want  string
+	}{
+		"an ordinary answer":  {"SQL built from input", 1, false, false, "1 true <nil>"},
+		"too long as written": {strings.Repeat("word ", 60_000), 1, false, false, "0 false " + failed(RunErrInvalidOutput).Error()},
+		"too long with names": {"SQL built from input", 20, true, false, "0 false " + failed(RunErrAnswerCut).Error()},
+		"the time ends":       {"SQL built from input", 1, false, true, "0 false " + context.Canceled.Error()},
+	} {
+		f, b := sampleBundle(t, injectiontest.Case{})
+		m, err := aimask.New(make([]byte, aimask.KeySize), aimask.RealPolicy(true))
+		if err != nil {
+			t.Fatal(err)
+		}
+		m.MaskText("password=Sup3r/Secret+77x")
+		word := "short "
+		if tc.names { // text that looks like a placeholder gets one, however long it is
+			word = m.MaskText("HOST_"+strings.Repeat("A1", 1000)) + " "
+		}
+		steps := make([]string, tc.steps)
+		for i := range steps {
+			steps[i] = fmt.Sprintf(`{"step":%d,"description":%q}`, i+1, strings.Repeat(word, 1900/len(word)))
+		}
+		content := `{"suggestions":[{"kind":"verdict","payload":{"verdict":"true_positive","reason":"Reproduced."},"confidence":1,` +
+			`"evidence":[{"ref":"bundle:finding.title","quote":"SQL built from input"}]},` +
+			`{"kind":"remediation_steps","payload":{"steps":[` + strings.Join(steps, ",") + `]},"confidence":1,` +
+			`"evidence":[{"ref":"bundle:finding.title","quote":"` + tc.quote + `"}]}]}`
+		ctx, cancel := context.WithCancel(context.Background())
+		reads := 0
+		beforeReading = func() {
+			if reads++; tc.stop && reads == 4 { // behind the verdict, its reason and its quote
+				cancel()
+			}
+		}
+		e := &effects{finding: f}
+		x := NewBuiltinExecutor(e, e, nil, nil, nil, nil, nil, ExecutorConfig{}, logger.NewNop())
+		x.SetAutonomy(alwaysAllowed{})
+		aiAgentID := shared.NewID()
+		p := &Principal{AIAgent: &aidom.AIAgent{ID: aiAgentID, TenantID: f.TenantID()},
+			permissions: map[string]bool{"findings:comment": true, "findings:status": true}}
+		run := &aidom.Run{ID: shared.NewID(), TenantID: f.TenantID(), AIAgentID: &aiAgentID, FieldsSent: []string{"finding.title"}}
+		uc := aidom.DefaultUseCaseSetting()
+		uc.Mode = aidom.UseCaseAutoApply
+		_, _, err = x.apply(ctx, p, run, f, kind, applyInput{content: []byte(content), unmasker: m.Unmasker().Until(ctx), findQuote: b.FindQuote}, uc)
+		cancel()
+		if got := fmt.Sprint(e.confirmed, len(e.comments) > 0, err); got != tc.want {
+			t.Errorf("%s: confirmed, commented, error = %s, want %s (%d texts read)", name, got, tc.want, reads)
+		}
 	}
 }
 

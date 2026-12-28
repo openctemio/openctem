@@ -87,8 +87,8 @@ func (s *Service) proposeClosures(ctx context.Context, tenantID, commandID share
 }
 
 // cancelStaleProposals cancels the tenant's proposals whose finding was seen
-// again or left the open statuses since. Best effort: a confirm re-checks
-// eligibility anyway.
+// again, left the open statuses or left the default branch since. Best effort:
+// a confirm re-checks eligibility anyway.
 func (s *Service) cancelStaleProposals(ctx context.Context, tenantID shared.ID) {
 	repo, ok := s.findingRepo.(vulnerability.ClosureProposalRepository)
 	if !ok {

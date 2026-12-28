@@ -314,6 +314,10 @@ neither tagged `max=` nor passed through `requestIDs`.
   (`api/openapi/route-style-baseline.txt`) only shrinks.
 - **The web calls only routes that exist.** The phantom-call test checks
   `endpoints.ts` against the generated spec (RFC-041 §7).
+- **The route list is complete.** It is read from the source of the `routes`
+  package; `TestRouteListMatchesStartedRouter` compares it with a router that
+  has every part switched on. If it fails, a registration is written in a way
+  the reader does not follow.
 
 ## 9. Adopted additions (RFC-041 §11)
 

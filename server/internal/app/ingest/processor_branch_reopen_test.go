@@ -174,3 +174,29 @@ func TestProtectedBranchSightingReopensScanFixed(t *testing.T) {
 	assert.Empty(t, p.withoutDefaultBranchResolved(ctx, shared.NewID(), []string{"scan-fixed"}, off,
 		p.protectedOffDefault(ctx, shared.NewID(), sightings[:1], off), out))
 }
+
+// While the default branch is not known, a branch may be it: a finding seen
+// again there is open. A request, a fork or a tag never is the default, also
+// when the report claims so.
+func TestOffDefaultBranchFingerprints_DefaultNotKnown(t *testing.T) {
+	br := shared.NewID()
+	sightings := []branchSighting{{fingerprint: "fp", assetID: shared.NewID(), branchID: &br}}
+	for _, tc := range []struct {
+		info     ctis.BranchInfo
+		withheld bool
+	}{
+		{ctis.BranchInfo{Name: "uat"}, false},
+		{ctis.BranchInfo{Name: "main", IsDefaultBranch: true}, false},
+		{ctis.BranchInfo{Name: "uat", PullRequestNumber: 7}, true},
+		{ctis.BranchInfo{Name: "pull/7"}, true},
+		{ctis.BranchInfo{Name: "merge-requests/7", IsDefaultBranch: true}, true},
+		{ctis.BranchInfo{Name: "merge-requests/source/uat"}, true},
+		{ctis.BranchInfo{Name: "fork/someone/main"}, true},
+		{ctis.BranchInfo{Name: "tag:v1.0.0"}, true},
+	} {
+		p := &FindingProcessor{repo: &defaultResolvedRepo{}, branchRepo: &defaultBranchStubRepo{getErr: shared.ErrNotFound}, logger: logger.NewNop()}
+		report := &ctis.Report{Metadata: ctis.ReportMetadata{Branch: &tc.info}}
+		off := p.offDefaultBranchFingerprints(context.Background(), report, sightings)
+		assert.Equal(t, tc.withheld, off["fp"], "%+v", tc.info)
+	}
+}

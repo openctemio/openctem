@@ -7,8 +7,10 @@ import (
 	"time"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	"github.com/openctemio/openctem/server/pkg/domain/aiact"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
+	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -35,6 +37,8 @@ type ConnectionView struct {
 	FullData bool
 	// Flow: "device" for a connection a terminal made with a user code.
 	Flow mcpoauth.Flow
+	// AsksFirst: the application asks its person before each comment.
+	AsksFirst bool
 }
 
 // ErrConnectionsUnavailable means the service was built without the
@@ -46,6 +50,32 @@ func (s *Service) connectionStore() (mcpoauth.ConnectionRepository, error) {
 		return nil, ErrConnectionsUnavailable
 	}
 	return s.connections, nil
+}
+
+// Reach is what an application the person connects would read.
+type Reach struct {
+	// Assets of the person's teams and those they own; nil when not known.
+	Assets *int
+	// FullData: the person's role lets them allow all organization data
+	// when they sign in.
+	FullData bool
+}
+
+// MyReach returns what a new connection of the person would read in the
+// tenant. It answers for the caller only, never for a person named in a
+// request.
+func (s *Service) MyReach(ctx context.Context, tenantID, userID shared.ID) (Reach, error) {
+	out := Reach{FullData: s.holdsFullDataNow(ctx, tenantID, userID)}
+	if s.reach == nil {
+		return out, nil
+	}
+	counts, err := s.reach.CountKeyAssets(ctx, tenantID, []shared.ID{userID})
+	if err != nil {
+		return Reach{}, fmt.Errorf("count the assets a connection reads: %w", err)
+	}
+	n := counts[userID]
+	out.Assets = &n
+	return out, nil
 }
 
 // ListConnections returns the organization's active connections; only the
@@ -67,7 +97,7 @@ func (s *Service) ListConnections(ctx context.Context, tenantID shared.ID, userI
 			ClientHost: clientHost(g.Client), UserID: g.UserID.String(), UserName: c.UserName, UserEmail: c.UserEmail,
 			Scopes: g.Scopes, CreatedAt: g.CreatedAt, LastUsedAt: g.LastUsedAt, LastUsedIP: g.LastUsedIP, ExpiresAt: g.ExpiresAt,
 			FullData: g.FullData,
-			Flow:     g.Flow,
+			Flow:     g.Flow, AsksFirst: g.AsksFirst(),
 		})
 	}
 	return out, nil
@@ -129,6 +159,55 @@ func (s *Service) ScopeConnection(ctx context.Context, tenantID, grantID, actorI
 	return s.downgradeGrant(ctx, g, actorID, "user", actor)
 }
 
+// CommentWay is what the organization lets an application do with a comment:
+// the limit of what a person decides for one connection.
+func (s *Service) CommentWay(ctx context.Context, tenantID shared.ID) (aiact.Way, error) {
+	p, err := s.policy(ctx, tenantID)
+	if err != nil {
+		return aiact.WayNever, err
+	}
+	return aiact.Decide(p.AIActs(), string(permission.FindingsComment)), nil
+}
+
+// SetAskFirst stores whether an application asks its person before each
+// comment (docs/specs/ai-acts.md, R11a). Only the person of the connection
+// may decide it: for everybody else, administrators included, and for an
+// ended connection it is not found.
+func (s *Service) SetAskFirst(ctx context.Context, tenantID, grantID, actorID shared.ID, ask bool, actor Actor) error {
+	store, err := s.connectionStore()
+	if err != nil {
+		return err
+	}
+	g, err := store.GetGrant(ctx, tenantID, grantID)
+	if err != nil {
+		return err
+	}
+	now := s.now()
+	if g.UserID != actorID || g.RevokedAt != nil || !now.Before(g.ExpiresAt) {
+		return mcpoauth.ErrNotFound
+	}
+	changed, err := s.repo.SetGrantAskFirst(ctx, tenantID, actorID, g.ID, ask, now)
+	if err != nil {
+		return fmt.Errorf("set ask first: %w", err)
+	}
+	if !changed {
+		return nil
+	}
+	msg := g.Client.Name + " no longer asks before each comment"
+	if ask {
+		msg = g.Client.Name + " asks before each comment"
+	}
+	s.logAudit(ctx, tenantID.String(), actorID.String(), actor,
+		auditapp.NewSuccessEvent(auditdom.ActionMCPAskFirstChanged, auditdom.ResourceTypeMCPGrant, g.ID.String()).
+			WithResourceName(g.Client.Name).
+			WithMessage(msg).
+			WithMetadata("client_id", g.Client.ClientID).
+			WithMetadata("user_id", g.UserID.String()).
+			WithMetadata("asked_before", g.AsksFirst()).
+			WithMetadata("ask_first", ask))
+	return nil
+}
+
 // downgradeGrant sets a full-data grant back to scoped and audits it. A grant
 // that is not full-data is left alone.
 func (s *Service) downgradeGrant(ctx context.Context, g *mcpoauth.Grant, actorID shared.ID, reason string, actor Actor) error {
@@ -158,17 +237,43 @@ func (s *Service) downgradeGrant(ctx context.Context, g *mcpoauth.Grant, actorID
 // everywhere). It touches only that user and returns how many connections
 // ended. No per-organization audit event is written here: the credential
 // change itself is audited, and this logs the count.
+//
+// Connections approved before the change are refused without this clean-up;
+// it withdraws open approvals and removes tokens. A failure is tried again,
+// then audited and returned.
 func (s *Service) RevokeUserGrants(ctx context.Context, userID shared.ID) (int, error) {
 	n, err := s.repo.RevokeGrantsByUser(ctx, userID, mcpoauth.RevokedCredentials, s.now())
+	for wait := revokeRetryWait; err != nil && wait <= revokeRetryWait<<(revokeTries-2); wait *= 2 {
+		s.log.Warn("mcp oauth: revoke user grants, trying again", "user_id", userID.String(), "error", err.Error())
+		select {
+		case <-ctx.Done():
+			return 0, s.revokeUserFailed(ctx, userID, err)
+		case <-time.After(wait):
+		}
+		n, err = s.repo.RevokeGrantsByUser(ctx, userID, mcpoauth.RevokedCredentials, s.now())
+	}
 	if err != nil {
-		s.log.Error("mcp oauth: revoke user grants", "user_id", userID.String(), "error", err.Error())
-		return 0, err
+		return 0, s.revokeUserFailed(ctx, userID, err)
 	}
 	if n > 0 {
 		s.log.Info("mcp oauth: connected applications revoked after a credential change",
 			"user_id", userID.String(), "grants", n)
 	}
 	return n, nil
+}
+
+const (
+	revokeTries     = 4
+	revokeRetryWait = 50 * time.Millisecond
+)
+
+func (s *Service) revokeUserFailed(ctx context.Context, userID shared.ID, err error) error {
+	s.log.Error("mcp oauth: revoke user grants", "user_id", userID.String(), "error", err.Error())
+	s.logAudit(context.WithoutCancel(ctx), "", userID.String(), Actor{},
+		auditapp.NewFailureEvent(auditdom.ActionMCPGrantRevoked, auditdom.ResourceTypeUser, userID.String(), nil).
+			WithSeverity(auditdom.SeverityHigh).
+			WithMessage("Connected applications could not be ended after a credential change"))
+	return fmt.Errorf("end connected applications: %w", err)
 }
 
 // ListAllClients lists one page of clients with usage counts, and the total

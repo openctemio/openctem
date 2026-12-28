@@ -271,6 +271,7 @@ export function WidgetGallery({
                 aria-hidden
               />
               <Input
+                role="searchbox"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={t('dashboards.gallery.search', 'Search widgets')}

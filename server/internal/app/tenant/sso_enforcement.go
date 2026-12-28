@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 
-	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
-	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -76,32 +74,4 @@ func (s *TenantService) SSOEnforcementReadiness(ctx context.Context, tenantID sh
 		return nil, fmt.Errorf("failed to count credentials: %w", err)
 	}
 	return &r, nil
-}
-
-// revokeCredentialsAtSSOEnforce ends the user API keys and connector grants
-// that exist when Require SSO turns on, unless the caller opted out. Keys and
-// grants made afterwards, from SSO sessions, keep working. The settings are
-// already saved; a failure here is logged loudly and the audit entry says
-// what happened, so the administrator can retry from the key list.
-func (s *TenantService) revokeCredentialsAtSSOEnforce(ctx context.Context, tenantID shared.ID, actx auditapp.AuditContext, want *bool) {
-	if (want != nil && !*want) || s.ssoStore == nil {
-		return
-	}
-	var actor shared.ID
-	if id, err := shared.IDFromString(actx.ActorID); err == nil {
-		actor = id
-	}
-	keys, grants, err := s.ssoStore.RevokeCredentials(ctx, tenantID, actor)
-	if err != nil {
-		s.logger.Error("failed to revoke credentials when SSO became required",
-			"tenant_id", tenantID.String(), "error", err)
-		return
-	}
-	actx.TenantID = tenantID.String()
-	ev := auditapp.NewSuccessEvent(audit.ActionTenantSettingsUpdated, audit.ResourceTypeTenant, tenantID.String()).
-		WithSeverity(audit.SeverityHigh).
-		WithMessage(fmt.Sprintf("Required SSO: revoked %d API keys and %d connector grants", keys, grants)).
-		WithMetadata("revoked_api_keys", keys).
-		WithMetadata("revoked_connector_grants", grants)
-	s.logAudit(ctx, actx, ev)
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/openctemio/ctis/v2/severity"
 
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
+	tooldom "github.com/openctemio/openctem/server/pkg/domain/tool"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
@@ -250,6 +251,18 @@ var toolNameToSource = []struct {
 	{"prowler", vulnerability.FindingSourceCSPM},
 	{"scoutsuite", vulnerability.FindingSourceCSPM},
 	{"steampipe", vulnerability.FindingSourceCSPM},
+}
+
+// KnownToolName is the platform's name of a tool it knows, "" for any other
+// text. The whole name must match, unlike in detectFindingSource.
+func KnownToolName(name string) string {
+	name = strings.ToLower(strings.TrimSpace(tooldom.CanonicalName(name)))
+	for _, entry := range toolNameToSource {
+		if entry.needle == name {
+			return name
+		}
+	}
+	return ""
 }
 
 // detectFindingSource works out which technique produced a finding: the

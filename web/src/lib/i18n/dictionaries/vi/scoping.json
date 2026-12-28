@@ -61,6 +61,7 @@
   "scoping.compliance.card.compliant": "tuân thủ",
   "scoping.compliance.card.implemented": "Đã triển khai",
   "scoping.compliance.card.missing": "Còn thiếu",
+  "scoping.compliance.card.noneAssessed": "{count, plural, other {# kiểm soát, chưa đánh giá kiểm soát nào}}",
   "scoping.compliance.card.notApplicable": "Không áp dụng",
   "scoping.compliance.card.notAssessed": "Chưa đánh giá",
   "scoping.compliance.card.open": "Mở các kiểm soát của {name}",

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { renderTypedEarly, typeInto } from '@/test/__tests__/typed-early'
 
 const signIn = vi.fn()
 const verify = vi.fn()
@@ -101,6 +102,15 @@ describe('Admin console sign-in (its own, no tenant session)', () => {
     expect(nav.href).not.toHaveBeenCalled()
   })
 
+  it('says after a refusal that the password typed again ends with a space', async () => {
+    stubLocation('')
+    signIn.mockRejectedValueOnce(new AdminApiError('Wrong email or password', 401))
+    const user = await signInWith('ops@acme.io', 'nope ')
+    expect(await screen.findByText('Wrong email or password.')).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Password'), 'nope ')
+    expect(screen.getByText(/starts or ends with a space/)).toBeInTheDocument()
+  })
+
   it('shows the security check when the API asks for it and sends its token', async () => {
     stubLocation('')
     signIn.mockRejectedValueOnce(new AdminApiError('check', 403, 'CAPTCHA_REQUIRED'))
@@ -122,6 +132,25 @@ describe('Admin console sign-in (its own, no tenant session)', () => {
       await screen.findByText('This account is not a platform administrator')
     ).toBeInTheDocument()
     expect(screen.queryByLabelText('Verification code')).not.toBeInTheDocument()
+  })
+
+  it('says how long to wait after too many attempts, on both steps', async () => {
+    stubLocation('')
+    const tooMany = (retryAfter?: string) =>
+      new AdminApiError('slow down', 429, 'RATE_LIMIT_EXCEEDED', undefined, retryAfter)
+    signIn.mockRejectedValueOnce(tooMany('17')).mockResolvedValueOnce({ status: 'mfa_required' })
+    const user = await signInWith('ops@acme.io', 'Secret-pass-1')
+    expect(
+      await screen.findByText('Too many attempts. Try again in 17 seconds.')
+    ).toBeInTheDocument()
+
+    await user.type(screen.getByLabelText('Password'), 'Secret-pass-1')
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    verify.mockRejectedValueOnce(tooMany('120'))
+    await user.type(await screen.findByLabelText('Code from your authenticator app'), '123456')
+    expect(
+      await screen.findByText('Too many attempts. Try again in 2 minutes.')
+    ).toBeInTheDocument()
   })
 
   it('shows the API error for a wrong code and lets the admin retry or start over', async () => {
@@ -192,5 +221,43 @@ describe('Admin console sign-in (its own, no tenant session)', () => {
       screen.getAllByRole('button', { name: 'Sign in with Contoso SSO' }).length
     ).toBeGreaterThan(0)
     expect(screen.queryByLabelText('Verification code')).not.toBeInTheDocument()
+  })
+
+  it.each(['Enter', 'the button'])(
+    'after a refusal the next password is typed at once, sent with %s',
+    async (how) => {
+      let refuse: (e: unknown) => void = () => {}
+      signIn.mockReset()
+      signIn.mockReturnValue(new Promise((_, reject) => (refuse = reject)))
+      const user = userEvent.setup()
+      render(<AdminSignInPage />)
+      await user.type(screen.getByLabelText('Email'), 'admin@example.com')
+      const password = screen.getByLabelText('Password')
+      await user.type(password, 'Wrong-Horse-9')
+      if (how === 'Enter') await user.keyboard('{Enter}{Enter}{Enter}')
+      else await user.click(screen.getByRole('button', { name: 'Continue' }))
+      await waitFor(() => expect(signIn).toHaveBeenCalled())
+      fireEvent.submit(password.closest('form')!)
+      // Read-only while it waits: no letter is taken and then thrown away.
+      if (how === 'Enter') await user.keyboard('lost')
+      expect(password).toHaveValue('Wrong-Horse-9')
+      refuse(new AdminApiError('Wrong email or password', 401))
+      await screen.findByRole('alert')
+      await user.keyboard('Next-Horse-10')
+      expect(password).toHaveValue('Next-Horse-10')
+      expect(signIn).toHaveBeenCalledTimes(1)
+      signIn.mockReset()
+    }
+  )
+
+  it('keeps and sends what was typed before the page was live', async () => {
+    signIn.mockResolvedValue({ status: 'mfa_required' })
+    renderTypedEarly(<AdminSignInPage />, (page) => {
+      typeInto(page, 'input[type="email"]', 'admin@example.com')
+      typeInto(page, 'input[type="password"]', 'Correct-Horse-9')
+    })
+    expect(screen.getByLabelText('Email')).toHaveValue('admin@example.com')
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Continue' }))
+    expect(signIn).toHaveBeenCalledWith('admin@example.com', 'Correct-Horse-9', undefined)
   })
 })

@@ -22,6 +22,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
 import { RelativeTime } from '@/features/shared'
 import { SettingsSaveBar } from '@/features/shared/components/settings-save-bar'
+import { useSaveQuestion } from '@/features/shared/lib/use-save-question'
 import { getErrorMessage } from '@/lib/api/error-handler'
 
 import {
@@ -39,6 +40,7 @@ import {
   type AIUseCaseMode,
   type AIUseCaseSetting,
 } from '../api/use-ai-use-cases'
+import { ceilingHint, ceilingName } from '../lib/setting-words'
 
 const USE_CASE_FALLBACK: Record<AIUseCase, { name: string; produces: string }> = {
   triage: {
@@ -59,15 +61,6 @@ const MODE_FALLBACK: Record<AIUseCaseMode, { label: string; hint: string }> = {
     label: 'Auto-apply',
     hint: 'Results that only add information apply at once. Anything else still waits for a person.',
   },
-}
-
-const CEILING_FALLBACK: Record<AIDataCeiling, { label: string; hint: string }> = {
-  public: { label: 'Public', hint: 'Public ids only: CVE, CWE, OWASP, KEV and EPSS.' },
-  internal: {
-    label: 'Internal',
-    hint: 'Also the finding’s title, description, severity, source, file and line, and asset facts.',
-  },
-  restricted: { label: 'Restricted', hint: 'Also the code snippet.' },
 }
 
 type Drafts = Partial<Record<AIUseCase, AIUseCaseInput>>
@@ -100,7 +93,7 @@ export function AIUseCasesSection({
   const items = useMemo(() => data?.items ?? [], [data])
   const [drafts, setDrafts] = useState<Drafts>({})
   const [saving, setSaving] = useState(false)
-  const [confirm, setConfirm] = useState(false)
+  const question = useSaveQuestion()
 
   useEffect(() => {
     const next: Drafts = {}
@@ -137,21 +130,22 @@ export function AIUseCasesSection({
         { revalidate: true }
       )
       toast.success(t('settings.ai.useCases.saved', 'Use cases saved'))
+      return true
     } catch (err) {
       toast.error(getErrorMessage(err))
       await mutate()
+      return false
     } finally {
       setSaving(false)
     }
   }
 
-  const onSave = () => {
-    if (!dirty || saving || !valid) return
+  const onSave = async () => {
+    if (!dirty || saving || !valid) return false
     if (widens) {
-      setConfirm(true)
-      return
+      return question.ask(save)
     }
-    void save()
+    return save()
   }
 
   const disabled = !canEdit || saving
@@ -235,6 +229,14 @@ export function AIUseCasesSection({
                       <p className="text-sm text-muted-foreground">
                         {t(`settings.ai.useCases.modeHint.${d.mode}`, MODE_FALLBACK[d.mode].hint)}
                       </p>
+                      {auto && it.use_case === 'triage' && data?.confirm_is_followed && (
+                        <p className="text-sm">
+                          {t(
+                            'settings.ai.useCases.follows',
+                            'This can also update tickets and start your automations.'
+                          )}
+                        </p>
+                      )}
                     </div>
 
                     <div className="grid gap-4 sm:grid-cols-2">
@@ -255,17 +257,12 @@ export function AIUseCasesSection({
                           <SelectContent>
                             {AI_DATA_CEILINGS.map((c) => (
                               <SelectItem key={c} value={c}>
-                                {t(`settings.ai.useCases.class.${c}`, CEILING_FALLBACK[c].label)}
+                                {ceilingName(t, c)}
                               </SelectItem>
                             ))}
                           </SelectContent>
                         </Select>
-                        <p className="text-sm text-muted-foreground">
-                          {t(
-                            `settings.ai.useCases.classHint.${d.ceiling}`,
-                            CEILING_FALLBACK[d.ceiling].hint
-                          )}
-                        </p>
+                        <p className="text-sm text-muted-foreground">{ceilingHint(t, d.ceiling)}</p>
                       </div>
 
                       <div className="space-y-1.5">
@@ -356,8 +353,10 @@ export function AIUseCasesSection({
 
         {canEdit && (
           <SettingsSaveBar
+            label={t('settings.ai.useCases.title', 'Use cases')}
             dirty={dirty}
             saving={saving}
+            saveDisabled={!valid}
             onSave={onSave}
             onDiscard={() => {
               const next: Drafts = {}
@@ -368,18 +367,13 @@ export function AIUseCasesSection({
         )}
 
         <ConfirmDialog
-          open={confirm}
-          onOpenChange={setConfirm}
+          {...question.dialog}
           title={t('settings.ai.useCases.confirmTitle', 'Let AI do more?')}
           desc={t(
             'settings.ai.useCases.confirmDesc',
             'Results will apply without a person, or more data will go to the AI provider. You may be asked to sign in again. Owners and administrators are told, and the change is recorded in the audit log.'
           )}
           confirmText={t('settings.ai.useCases.confirm', 'Save')}
-          handleConfirm={async () => {
-            await save()
-            setConfirm(false)
-          }}
         />
       </CardContent>
     </Card>

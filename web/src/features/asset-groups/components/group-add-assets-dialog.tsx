@@ -5,6 +5,7 @@
  */
 'use client'
 
+import { assetRiskScan } from '@/features/shared/lib/risk-scan'
 import { useMemo, useState } from 'react'
 import { Package, Search as SearchIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -85,6 +86,7 @@ export function GroupAddAssetsDialog({
             <div className="relative">
               <SearchIcon className="absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
+                role="searchbox"
                 placeholder={t('assetGroups.addAssets.search', 'Search assets...')}
                 aria-label={t('assetGroups.addAssets.search', 'Search assets...')}
                 value={search}
@@ -124,7 +126,12 @@ export function GroupAddAssetsDialog({
                           {getAssetTypeLabel(asset.type, t)}
                         </p>
                       </div>
-                      <RiskScoreBadge score={asset.riskScore} size="sm" labelled />
+                      <RiskScoreBadge
+                        score={asset.riskScore}
+                        scan={assetRiskScan(asset)}
+                        size="sm"
+                        labelled
+                      />
                     </label>
                   ))}
                   {total > found.length && (

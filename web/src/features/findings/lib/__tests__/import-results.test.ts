@@ -59,5 +59,7 @@ describe('import-results helpers', () => {
     expect(vexModeText(t, 'enforce', false)).toMatch(/approve permission/)
     expect(vexModeText(t, 'off', false)).toMatch(/stored/)
     expect(vexModeText(t, 'dry_run', false)).toMatch(/no false positive approval is requested/)
+    // The line also stands under a real import: it never calls the import a dry run.
+    expect(vexModeText(t, 'dry_run', false)).not.toMatch(/dry run/i)
   })
 })

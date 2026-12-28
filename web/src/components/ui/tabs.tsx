@@ -23,13 +23,18 @@ export {
   useTabStripScroll,
 }
 
+/** The open tab of a controlled Tabs, for a panel with `keep`. */
+const TabsValueContext = React.createContext<string | undefined>(undefined)
+
 function Tabs({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.Root>) {
   return (
-    <TabsPrimitive.Root
-      data-slot="tabs"
-      className={cn('flex flex-col gap-2', className)}
-      {...props}
-    />
+    <TabsValueContext.Provider value={props.value}>
+      <TabsPrimitive.Root
+        data-slot="tabs"
+        className={cn('flex flex-col gap-2', className)}
+        {...props}
+      />
+    </TabsValueContext.Provider>
   )
 }
 
@@ -106,9 +111,22 @@ function TabsTrigger({ className, ...props }: React.ComponentProps<typeof TabsPr
   )
 }
 
-function TabsContent({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.Content>) {
+/**
+ * `keep`: once opened, the panel stays on the page, hidden, while another tab
+ * is open, so what was typed in it is not lost. For tabs that hold a form; the
+ * Tabs must be controlled (`value`). A tab never opened is not mounted.
+ */
+function TabsContent({
+  className,
+  keep = false,
+  ...props
+}: React.ComponentProps<typeof TabsPrimitive.Content> & { keep?: boolean }) {
+  const open = React.use(TabsValueContext) === props.value
+  const [opened, setOpened] = React.useState(open)
+  if (open && !opened) setOpened(true)
   return (
     <TabsPrimitive.Content
+      {...(keep && opened ? { forceMount: true, hidden: !open } : {})}
       data-slot="tabs-content"
       // A panel that holds controls (a toolbar, a table) is not a keyboard
       // stop itself: its controls are. Focused by a click or by script it

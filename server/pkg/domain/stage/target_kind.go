@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
+	"github.com/openctemio/openctem/server/pkg/onetarget"
 )
 
 // TargetKind is what a target names.
@@ -35,6 +36,10 @@ const (
 	// is a code host many organizations share. No network stage takes it;
 	// a web path is written as a URL with its scheme.
 	KindPath TargetKind = "path"
+	// KindNotOne is text that is not one target (onetarget.Of refuses it): a
+	// comma, a space or a control character in it. No network stage takes
+	// it.
+	KindNotOne TargetKind = "not_one_target"
 	// KindOther is anything else (a repository, an image, a cloud
 	// account): not gated by kind.
 	KindOther TargetKind = "other"
@@ -45,6 +50,9 @@ func ClassifyTarget(target string) TargetKind {
 	t := strings.TrimSpace(target)
 	if t == "" {
 		return KindOther
+	}
+	if _, err := onetarget.Of(t); err != nil {
+		return KindNotOne
 	}
 	if strings.Contains(t, "://") {
 		if u, err := url.Parse(t); err == nil && u.Host != "" {
@@ -129,6 +137,9 @@ var (
 		tHTTPService, tDiscoveredURL, tWebsite, tAPI}
 )
 
+// NetworkTypes are the stored pairs a network kind stands for.
+func NetworkTypes() []asset.TypeRef { return slices.Clone(networkInputs) }
+
 func takesAny(s Stage, refs []asset.TypeRef) bool {
 	for _, r := range refs {
 		if slices.Contains(s.Inputs, r) {
@@ -150,7 +161,8 @@ func (s Stage) TakesNetworkKinds() bool { return takesAny(s, networkInputs) }
 // A range goes only to stages that take networks, and to the port scan,
 // which expands it itself; never to HTTP probing, crawling or templates.
 // A service goes to stages that take open ports, and to the port scan.
-// A path (a repository) never goes to a stage that takes network kinds.
+// A path (a repository) and text that is not one target never go to a stage
+// that takes network kinds.
 func (s Stage) AcceptsKind(k TargetKind) bool {
 	if !s.TakesNetworkKinds() {
 		return true
@@ -158,7 +170,7 @@ func (s Stage) AcceptsKind(k TargetKind) bool {
 	switch k {
 	case KindOther:
 		return true
-	case KindPath:
+	case KindPath, KindNotOne:
 		return false
 	case KindName:
 		return takesAny(s, nameInputs)
@@ -177,9 +189,9 @@ func (s Stage) AcceptsKind(k TargetKind) bool {
 // FilterKinds keeps the targets the stage accepts, in order, and counts the
 // rest by kind. A target with a stored inventory type (typeOf reports it)
 // is left to the scanner type gate, which decides by that type; only a
-// range and a path are refused here whatever their type. A repository asset
-// counts as a path whatever its name. Every other target is decided by its
-// kind.
+// range, a path and text that is not one target are refused here whatever
+// their type. A repository asset counts as a path whatever its name. Every
+// other target is decided by its kind.
 func (s Stage) FilterKinds(targets []string, typeOf func(string) (asset.TypeRef, bool)) (kept []string, refused map[TargetKind]int) {
 	kept = make([]string, 0, len(targets))
 	for _, t := range targets {
@@ -191,7 +203,7 @@ func (s Stage) FilterKinds(targets []string, typeOf func(string) (asset.TypeRef,
 				k = KindPath
 			}
 		}
-		if s.AcceptsKind(k) || (typed && k != KindRange && k != KindPath) {
+		if s.AcceptsKind(k) || (typed && k != KindRange && k != KindPath && k != KindNotOne) {
 			kept = append(kept, t)
 			continue
 		}
@@ -210,7 +222,7 @@ func (s Stage) DescribeRefusedKinds(refused map[TargetKind]int) string {
 		return ""
 	}
 	parts := make([]string, 0, len(refused))
-	for _, k := range []TargetKind{KindPath, KindRange, KindAddr, KindName, KindURL, KindService} {
+	for _, k := range []TargetKind{KindNotOne, KindPath, KindRange, KindAddr, KindName, KindURL, KindService} {
 		if n := refused[k]; n > 0 {
 			parts = append(parts, strconv.Itoa(n)+" "+string(k))
 		}
@@ -221,6 +233,9 @@ func (s Stage) DescribeRefusedKinds(refused map[TargetKind]int) string {
 	}
 	if refused[KindPath] > 0 {
 		msg += " (" + ReasonPathTarget + ")"
+	}
+	if refused[KindNotOne] > 0 {
+		msg += " (" + onetarget.ErrNotOne.Error() + ")"
 	}
 	return msg
 }

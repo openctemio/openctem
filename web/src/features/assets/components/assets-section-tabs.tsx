@@ -1,7 +1,6 @@
 'use client'
 
 import { useMemo } from 'react'
-import { usePathname } from 'next/navigation'
 import { useTranslation } from '@/context/i18n-provider'
 import { GatedSectionTabs } from '@/features/shared'
 import { ASSET_ATTENTION_REASONS, ASSETS_SECTION_TABS } from '@/config/section-tabs'
@@ -17,16 +16,6 @@ const TAB_LABEL_KEYS: Record<string, string> = {
 }
 
 const ATTENTION_HREF = '/assets/attention'
-/**
- * The pages that send the counts' requests anyway: the inventory (its tab
- * strip is where the figure is read first) and Needs attention (its reasons
- * list). Other Assets pages show it from the cache only.
- */
-const FETCHES_COUNT = (path: string) =>
-  path === '/assets' ||
-  path.startsWith(ATTENTION_HREF) ||
-  path === '/assets/suggestions' ||
-  path === '/assets/duplicates'
 
 /**
  * Inventory, Needs attention, Groups, Activity: the route tabs of
@@ -39,17 +28,16 @@ const FETCHES_COUNT = (path: string) =>
  * work"); here the unit is read by assistive technology and shown on hover.
  * The counts are one read (GET /assets/attention/summary), which counts each
  * reason with its own list's filter for the reader's data scope, and is shared
- * with the page, never repeated; pages that do not send it for themselves add
- * no request (cache only). Zero shows nothing.
+ * with the page, never repeated. Every page of the section reads it, so the
+ * tabs after it stand at the same place on each.
  */
 export function AssetsSectionTabs() {
   const { t } = useTranslation()
   const visible = useVisibleSectionTabs(ASSETS_SECTION_TABS)
   const showsAttention = visible.some((tab) => tab.href === ATTENTION_HREF)
-  const cacheOnly = !FETCHES_COUNT(usePathname() ?? '')
   const reasons = useVisibleSectionTabs(ASSET_ATTENTION_REASONS)
   const reasonIds = useMemo(() => new Set(reasons.map((r) => r.id as string)), [reasons])
-  const { withWork: waiting } = useAttentionSummary(reasonIds, showsAttention, { cacheOnly })
+  const { withWork: waiting } = useAttentionSummary(reasonIds, showsAttention)
   const tabs = useMemo(
     () =>
       ASSETS_SECTION_TABS.map((tab) => {
@@ -62,7 +50,7 @@ export function AssetsSectionTabs() {
     <GatedSectionTabs
       tabs={tabs}
       label={t('assets.tabs.aria', 'Assets sections')}
-      counts={{ [ATTENTION_HREF]: waiting }}
+      counts={showsAttention ? { [ATTENTION_HREF]: waiting } : undefined}
       countUnits={{
         [ATTENTION_HREF]: t(
           'assets.tabs.attentionReasonsUnit',

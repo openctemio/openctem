@@ -56,7 +56,7 @@ func TestSharedAddressAndStrength(t *testing.T) {
 // row in its refusal.
 func TestRefusalOf_Duplicate(t *testing.T) {
 	id := shared.NewID()
-	r := refusalOf(fmt.Errorf("preview: %w", scopedom.NewTargetDuplicate(scopedom.Existing{ID: id, Status: scopedom.StatusPending})))
+	r := refusalOf(fmt.Errorf("preview: %w", scopedom.NewTargetDuplicate(scopedom.Existing{ID: id, Status: scopedom.StatusPending})), EntryNames{}.For(t.Context(), shared.ID{}, ""))
 	if r.Code != scopedom.CodeEntryExists || r.Existing == nil || r.Existing.ID != id.String() || r.Existing.Status != "pending" {
 		t.Fatalf("refusal %+v", r)
 	}

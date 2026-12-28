@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from '@playwright/test'
-import errorsEn from '../../src/lib/i18n/dictionaries/en/errors.json'
 import type { E2EConfig } from './env'
+import { saysSignInLimit } from './sign-in-limit'
 
 /**
  * The API allows 5 sign-ins a minute per client address, counted over a
@@ -13,9 +13,6 @@ import type { E2EConfig } from './env'
  * text for the API's RATE_LIMIT_EXCEEDED code and stays on /login.
  */
 export const SIGN_IN_WINDOW_MS = 60_000
-
-/** The sign-in form's 429 text, read from the catalog so a rewording cannot break the match. */
-const RATE_LIMITED_TEXT = errorsEn['errors.auth.RATE_LIMIT_EXCEEDED']
 
 /**
  * Clicks "Sign in" on the filled form and waits until the browser reaches a
@@ -49,7 +46,7 @@ export async function submitSignIn(page: Page, arrived: (url: URL) => boolean): 
       throw new Error(`sign-in did not reach the expected page within 30s; still at ${page.url()}`)
     }
     const said = ((await refusal.textContent().catch(() => '')) ?? '').trim()
-    if (!said.includes(RATE_LIMITED_TEXT)) {
+    if (!saysSignInLimit(said)) {
       throw new Error(`sign-in was refused; still at ${page.url()}; the form said: ${said}`)
     }
     if (Date.now() > deadline) {

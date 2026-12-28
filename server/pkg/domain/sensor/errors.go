@@ -25,6 +25,10 @@ var (
 	// ErrSensorRevoked is returned when trying to use a revoked sensor.
 	ErrSensorRevoked = fmt.Errorf("%w: sensor access has been revoked", shared.ErrForbidden)
 
+	// ErrSensorRevokedMeanwhile is returned when a change was based on a sensor
+	// read before it was revoked.
+	ErrSensorRevokedMeanwhile = fmt.Errorf("%w: this sensor was revoked in the meantime", shared.ErrConflict)
+
 	// ErrSensorLimitReached is returned when the sensor limit for a tenant is reached.
 	ErrSensorLimitReached = fmt.Errorf("%w: sensor limit reached for this plan", shared.ErrForbidden)
 

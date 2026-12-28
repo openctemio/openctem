@@ -106,7 +106,15 @@ describe('compliance page requests', () => {
     expect(useAssessments).toHaveBeenLastCalledWith('fw9', 1, 200)
   })
 
-  it('a control nobody assessed counts as missing, so the card matches the list', () => {
+  it('a framework with some controls assessed counts the rest as missing, so the card matches the list', () => {
+    window.history.replaceState(null, '', '/compliance')
+    render(<CompliancePage />)
+    // Default stats: 4 controls, 2 implemented, 1 not implemented, 1 not assessed.
+    expect(screen.getByText('50%')).toBeTruthy()
+    expect(screen.getByText('Missing').parentElement?.textContent).toContain('2 Missing')
+  })
+
+  it('a framework with nothing assessed has no Missing figure, only how many are waiting', () => {
     frameworkStats.mockReturnValueOnce({
       TotalControls: 18,
       Implemented: 0,
@@ -117,7 +125,9 @@ describe('compliance page requests', () => {
     })
     window.history.replaceState(null, '', '/compliance')
     render(<CompliancePage />)
-    expect(screen.getByText('18').parentElement?.textContent).toContain('18 Missing')
+    expect(screen.queryByText('Missing')).toBeNull()
+    expect(screen.queryByText('Implemented')).toBeNull()
+    expect(screen.getByText('18 controls, none assessed yet')).toBeTruthy()
   })
 
   it('Export on the Frameworks tab exports the frameworks, not an empty controls list', async () => {

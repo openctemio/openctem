@@ -134,6 +134,19 @@ describe('FindingEvidenceItems', () => {
     expect(screen.queryByRole('button', { name: /reveal/i })).not.toBeInTheDocument()
   })
 
+  it('says beside a value that was not kept why nobody can reveal it', () => {
+    const rec = record({
+      kind: 'raw_text',
+      curl: undefined,
+      item: { kind: 'raw_text', text: 'password=«secret:redacted#0» ok' },
+    })
+    render(<FindingEvidenceItems findingId="f1" items={[rec]} />)
+    const chip = screen.getByTestId('evidence-secret-hidden')
+    expect(chip).toHaveTextContent('Hidden, not saved for Reveal')
+    expect(chip).toHaveAttribute('title', expect.stringContaining('nobody can show it'))
+    expect(screen.queryByRole('button', { name: /^reveal/i })).not.toBeInTheDocument()
+  })
+
   it('copies curl masked by default, and with secrets only through a reveal', async () => {
     mockReveal.mockResolvedValue({ [PH]: "tok'en" })
     render(<FindingEvidenceItems findingId="f1" items={[record()]} />)
@@ -222,4 +235,22 @@ describe('FindingEvidenceItems', () => {
     const after = screen.getAllByTestId('evidence-headers')
     expect(after[after.length - 1]).toHaveAttribute('open')
   })
+})
+
+describe('FindingEvidenceItems, a screenshot a tool reported', () => {
+  // The reference is whatever the tool sent: it is never followed.
+  it.each(['https://images.example.com/shot.png', '/api/v1/attachments/a1'])(
+    'makes no link and no picture of its reference %s',
+    (ref) => {
+      const rec = record({
+        kind: 'screenshot',
+        curl: undefined,
+        revealable: [],
+        item: { kind: 'screenshot', artifact: { media_type: 'image/png', ref } },
+      } as unknown as Partial<FindingEvidenceItem>)
+      const { container } = render(<FindingEvidenceItems findingId="f1" items={[rec]} />)
+      expect(screen.getByText(/image\/png/)).toBeInTheDocument()
+      expect(container.querySelector('img, [src], a[href]')).toBeNull()
+    }
+  )
 })

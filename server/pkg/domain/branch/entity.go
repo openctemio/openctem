@@ -1,6 +1,7 @@
 package branch
 
 import (
+	"cmp"
 	"fmt"
 	"time"
 
@@ -17,6 +18,7 @@ type Branch struct {
 	isDefault              bool
 	defaultSource          DefaultSource
 	isProtected            bool
+	protectedSource        ProtectedSource
 	lastCommitSHA          string
 	lastCommitMessage      string
 	lastCommitAuthor       string
@@ -37,6 +39,7 @@ type Branch struct {
 	retentionDays          *int
 	createdAt              time.Time
 	updatedAt              time.Time
+	lastScan               *LastScan // attached on read, never stored
 }
 
 // NewBranch creates a new Branch with required fields.
@@ -180,12 +183,45 @@ func (b *Branch) SetDefault(isDefault bool) {
 	b.updatedAt = time.Now().UTC()
 }
 
+// ProtectedSource is who said whether the branch is protected ("" when
+// nobody did, or when it was stored before sources were kept).
+func (b *Branch) ProtectedSource() ProtectedSource { return b.protectedSource }
+
+// SetProtectedSource records who said so (read back from the store).
+func (b *Branch) SetProtectedSource(src ProtectedSource) { b.protectedSource = src }
+
 func (b *Branch) SetProtected(isProtected bool) {
 	b.isProtected = isProtected
 	b.updatedAt = time.Now().UTC()
 }
 
+// SetProtectedBy records what src says about the branch's protection. What a
+// person said is replaced only by a person.
+func (b *Branch) SetProtectedBy(isProtected bool, src ProtectedSource) {
+	if b.protectedSource == ProtectedSourceAdmin && src != ProtectedSourceAdmin {
+		return
+	}
+	b.SetProtected(isProtected)
+	b.protectedSource = src
+}
+
+// UpdateLastCommit records the branch's last commit and when it was reported
+// (at). The same commit reported again keeps its time and never loses a
+// message or an author a report left out; another commit without them has
+// none, so the previous commit's author is never shown for it. A report
+// without a commit changes nothing.
 func (b *Branch) UpdateLastCommit(sha, message, author, avatar string, at time.Time) {
+	if sha == "" {
+		return
+	}
+	if sha == b.lastCommitSHA {
+		message = cmp.Or(message, b.lastCommitMessage)
+		avatar = cmp.Or(avatar, b.lastCommitAuthorAvatar)
+		author = cmp.Or(author, b.lastCommitAuthor)
+		if b.lastCommitAt != nil {
+			at = *b.lastCommitAt
+		}
+	}
 	b.lastCommitSHA = sha
 	b.lastCommitMessage = message
 	b.lastCommitAuthor = author

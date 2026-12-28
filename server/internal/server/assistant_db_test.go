@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -146,11 +147,14 @@ type streamEvent struct {
 }
 
 type assistantAnswer struct {
-	Content   string `json:"content"`
-	Status    string `json:"status"`
-	AI        bool   `json:"ai"`
-	Hidden    bool   `json:"hidden"`
-	LeftOut   bool   `json:"left_out"`
+	Content string `json:"content"`
+	Status  string `json:"status"`
+	AI      bool   `json:"ai"`
+	Hidden  bool   `json:"hidden"`
+	LeftOut bool   `json:"left_out"`
+	Steps   []struct {
+		Tool, Error, Needs, List string
+	} `json:"steps"`
 	Citations []struct {
 		Type, ID, Label, Href string
 	} `json:"citations"`
@@ -272,8 +276,16 @@ func TestAssistant_ToolsReadWhatTheirRESTTwinReturns(t *testing.T) {
 				r.t = t
 				status, rest := r.call(r.tokens[who], http.MethodGet, tc.rest, nil)
 				r.model.script(callTool(tc.tool, tc.args), answerWith("ok"))
-				_, events := r.ask(who, r.start(who), "Show me.")
+				a, events := r.ask(who, r.start(who), "Show me.")
 				prompts := r.model.prompts()
+				if len(a.Steps) == 1 && a.Steps[0].Needs != "" {
+					// The product says which permission is missing; nothing was read.
+					// (REST answers some of these reads 404 instead of 403.)
+					if status == http.StatusOK || len(prompts) != 1 || a.Content != "" || a.Steps[0].Tool != tc.tool {
+						t.Errorf("REST answers %d, the assistant: %+v", status, a)
+					}
+					return
+				}
 				if len(prompts) < 2 {
 					t.Fatalf("the tool did not run: %+v", events)
 				}
@@ -343,6 +355,139 @@ func TestAssistant_AssetPartsAndScopeCheck(t *testing.T) {
 	r.handlers.ModuleGate.Invalidate(r.tenantA.String())
 	if out := result("admin", "check_scope", scope); !strings.Contains(out, "no such tool") {
 		t.Errorf("scope check with its module off: %.300s", out)
+	}
+}
+
+// R26, scenarios 35 and 36: a missing permission is named, in the same words
+// whether or not the organization has such data; what is outside the data scope
+// is never taken for one.
+func TestAssistant_MissingPermissionIsNamed(t *testing.T) {
+	r := newAssistantRig(t)
+	said := func(turn string) string {
+		t.Helper()
+		r.model.script(turn, answerWith("ok"))
+		a, events := r.ask("narrow", r.start("narrow"), "How many scans run?")
+		for _, e := range events {
+			if e.name == "error" {
+				t.Errorf("an error instead: %s", e.data)
+			}
+		}
+		if a.Content != "" || len(a.Steps) != 1 || a.Steps[0].Needs != "scans:read" || a.Steps[0].Error != "permission_denied" {
+			t.Errorf("answer %+v", a)
+		}
+		b, _ := json.Marshal([]any{a.Content, a.Status, a.Citations, a.Steps})
+		return string(b)
+	}
+	with := said(`{"closed":"scans"}`)
+	if byTool := said(callTool("list_scans", nil)); byTool != with {
+		t.Errorf("asked by tool: %s, said: %s", byTool, with)
+	}
+	r.exec(`DELETE FROM scans WHERE tenant_id = $1`, r.tenantA.String())
+	if without := said(`{"closed":"scans"}`); without != with {
+		t.Errorf("an organization without scans answers differently:\n%s\n%s", with, without)
+	}
+	if p := r.model.prompts(); strings.Contains(p[0], "scans:read") {
+		t.Error("the permission's id went to the provider")
+	}
+	// Outside the data scope: not found, no permission named.
+	r.model.script(callTool("get_finding", map[string]any{"finding_id": r.findingOut}), answerWith("Nothing found in what you can open."))
+	a, _ := r.ask("member", r.start("member"), "What is it?")
+	if len(a.Steps) != 1 || a.Steps[0].Needs != "" || a.Steps[0].Error != "not_found" || a.Content == "" {
+		t.Errorf("out of scope: %+v", a)
+	}
+}
+
+// R22, scenario 33: the link beside a count opens the console's list with the same
+// filter and the same number, or there is none.
+func TestAssistant_TheListLinkShowsWhatWasCounted(t *testing.T) {
+	r := newAssistantRig(t)
+	list := func(who, turn string) string {
+		t.Helper()
+		r.model.script(turn, answerWith("ok"))
+		a, _ := r.ask(who, r.start(who), "q")
+		return a.Steps[0].List
+	}
+	for _, who := range []string{"admin", "member"} {
+		for _, turn := range []string{callTool("finding_stats", nil), callTool("list_findings", map[string]any{"limit": 1}), callTool("list_findings", map[string]any{"severity": "high", "search": xoMarker})} {
+			href := list(who, turn)
+			query, ok := strings.CutPrefix(href, "/findings?")
+			if !ok {
+				t.Errorf("%s %s: no link (%q)", who, turn, href)
+				continue
+			}
+			_, body := r.call(r.tokens[who], http.MethodGet, "/api/v1/findings?per_page=1&"+query, nil)
+			var page struct{ Total int }
+			_ = json.Unmarshal([]byte(body), &page)
+			p := r.model.prompts()[1]
+			if !regexp.MustCompile(fmt.Sprintf(`"(open|total)":%d\b`, page.Total)).MatchString(p) {
+				t.Errorf("%s %s: the list has %d, the model was told %.400s", who, turn, page.Total, p[strings.LastIndex(p, "\nResult: "):])
+			}
+			if strings.Contains(p, "console_list") || strings.Contains(p, href) {
+				t.Errorf("the link went to the provider")
+			}
+		}
+	}
+	// A filter in the search syntax has no list with the same parameters.
+	if href := list("admin", callTool("list_findings", map[string]any{"filter": "severity=high"})); href != "" {
+		t.Errorf("a link for the search syntax: %q", href)
+	}
+}
+
+// A count names no record, and its link names the filter: once the person may no
+// longer read findings, a reopened conversation shows neither.
+func TestAssistant_TheListLinkGoesWithThePermission(t *testing.T) {
+	r := newAssistantRig(t)
+	conv := r.start("member")
+	r.model.script(callTool("finding_stats", nil), answerWith("Some are open."))
+	if a, _ := r.ask("member", conv, "How many are open?"); len(a.Citations) != 0 || !strings.HasPrefix(a.Steps[0].List, "/findings?") {
+		t.Fatalf("answer %+v", a)
+	}
+	r.model.script(callTool("list_assets", nil), answerWith("Assets are there."))
+	r.ask("member", conv, "And assets?")
+
+	reopen := func() string {
+		t.Helper()
+		status, body := r.call(r.tokens["member"], http.MethodGet, "/api/v1/assistant/conversations/"+conv, nil)
+		if status != http.StatusOK {
+			t.Fatalf("reopen = %d %.300s", status, body)
+		}
+		return body
+	}
+	if body := reopen(); !strings.Contains(body, "/findings?") || strings.Contains(body, `"hidden":true`) {
+		t.Fatalf("with the permission: %.600s", body)
+	}
+	r.exec(`DELETE FROM role_permissions WHERE permission_id = 'findings:read'
+		AND role_id = (SELECT role_id FROM user_roles WHERE user_id = $1)`, r.users["member"].String())
+	r.services.PermCache.Invalidate(context.Background(), r.tenantA.String(), r.users["member"].String())
+	body := reopen()
+	if strings.Contains(body, "/findings?") || strings.Contains(body, "Some are open.") || strings.Count(body, `"hidden":true`) != 1 {
+		t.Errorf("without the permission: %.600s", body)
+	}
+	if !strings.Contains(body, "How many are open?") || !strings.Contains(body, "Assets are there.") {
+		t.Errorf("the question and the other answer stay: %.600s", body)
+	}
+}
+
+// R21, scenario 32: only a checked filter without typed text reaches the model.
+func TestAssistant_ThePageFilterIsChecked(t *testing.T) {
+	r := newAssistantRig(t)
+	send := func(filter string) (int, string) {
+		t.Helper()
+		r.model.script(answerWith("ok"))
+		body, _ := json.Marshal(map[string]string{"question": "What is here?", "filter": filter})
+		status, out := r.call(r.tokens["member"], http.MethodPost, "/api/v1/assistant/conversations/"+r.start("member")+"/messages", string(body))
+		if status != http.StatusOK && len(r.model.prompts()) != 0 {
+			t.Errorf("%s: refused, and still sent", filter)
+		}
+		return status, out
+	}
+	if status, out := send("severity=critical,high&state=open&sort=-severity"); status != http.StatusOK || !strings.Contains(r.model.prompts()[0], "filtered by severity=critical,high; state=open\n") {
+		t.Errorf("%d %.200s %q", status, out, r.model.prompts())
+	}
+	for _, f := range []string{"q=secret+project", "asset_name=web-01", "severity=worst", "nonsense=1", "severity=high&q=x", "%zz"} {
+		if status, out := send(f); status != http.StatusBadRequest {
+			t.Errorf("%s: %d %.200s", f, status, out)
+		}
 	}
 }
 
@@ -533,8 +678,15 @@ func TestAssistant_CancelAndLimits(t *testing.T) {
 		if status, body := r.call(r.tokens["admin"], http.MethodPost, "/api/v1/assistant/conversations/"+conv+"/messages", `{"question":"q"}`); status != http.StatusForbidden {
 			t.Fatalf("ask while off = %d %s", status, body)
 		}
-		if status, body := r.call(r.tokens["admin"], http.MethodGet, "/api/v1/assistant/status", nil); status != http.StatusOK || !strings.Contains(body, `"assistant_off"`) || !strings.Contains(body, `"can_configure":true`) {
+		if status, body := r.call(r.tokens["admin"], http.MethodGet, "/api/v1/assistant/status", nil); status != http.StatusOK || !strings.Contains(body, `"assistant_off"`) || !strings.Contains(body, `"can_configure":true`) || !strings.Contains(body, `"offer_setup":true`) {
 			t.Fatalf("status = %d %s", status, body)
+		}
+		if status, body := r.call(r.tokens["member"], http.MethodGet, "/api/v1/assistant/status", nil); status != http.StatusOK || strings.Contains(body, "offer_setup") {
+			t.Fatalf("setting up is offered to a member: %d %s", status, body)
+		}
+		r.exec(`UPDATE tenant_ai_settings SET assistant = '{"enabled":false,"updated_at":"2027-01-01T00:00:00Z"}' WHERE tenant_id = $1`, r.tenantA.String())
+		if status, body := r.call(r.tokens["admin"], http.MethodGet, "/api/v1/assistant/status", nil); status != http.StatusOK || strings.Contains(body, "offer_setup") {
+			t.Fatalf("setting up is offered after an administrator chose off: %d %s", status, body)
 		}
 	})
 }
@@ -558,7 +710,10 @@ func TestAssistant_RestrictedCampaignsAreNeverSent(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			r.t = t
 			r.model.script(callTool("list_findings", map[string]any{"limit": 100}), callTool("get_finding", map[string]any{"finding_id": hidden}))
-			r.ask("admin", r.start("admin"), "q")
+			a, _ := r.ask("admin", r.start("admin"), "q")
+			if a.Steps[0].List != "" {
+				t.Errorf("a link to a list that shows more than was counted: %s", a.Steps[0].List)
+			}
 			p := r.model.prompts()
 			if len(p) < 3 {
 				t.Fatalf("%d model calls", len(p))
@@ -605,6 +760,14 @@ func TestAssistant_AuditHoldsNoContent(t *testing.T) {
 	if seen["assistant.question_asked"] != 1 || seen["assistant.tool_called"] != 2 {
 		t.Fatalf("audit rows %v", seen)
 	}
+	var writer, connection string
+	if err := r.db.QueryRowContext(context.Background(), `SELECT metadata->>'agent', metadata->>'connection' FROM audit_logs
+		WHERE tenant_id = $1 AND actor_id = $2 AND action = 'assistant.question_asked'`, r.tenantA.String(), r.users["member"].String()).Scan(&writer, &connection); err != nil {
+		t.Fatal(err)
+	}
+	if writer != "assistant" || connection != "own" {
+		t.Errorf("the entry names %q on connection %q", writer, connection)
+	}
 }
 
 // R18: the assistant lists and counts what the Findings page opens on: open
@@ -634,7 +797,7 @@ func TestAssistant_FindingsFollowTheListDefault(t *testing.T) {
 	if !strings.Contains(list, r.findingIn) || strings.Contains(list, info) || strings.Contains(list, compliance) {
 		t.Errorf("the default list: %.600s", list)
 	}
-	if !strings.Contains(list, `"left_out":{"compliance_checks":1,"informational":1}`) || !a.LeftOut {
+	if !strings.Contains(list, `"left_out":{"closed":0,"compliance_checks":1,"informational":1}`) || !a.LeftOut {
 		t.Errorf("left out (flag %v): %.600s", a.LeftOut, list)
 	}
 	stats, a := result("finding_stats", nil)
@@ -648,8 +811,13 @@ func TestAssistant_FindingsFollowTheListDefault(t *testing.T) {
 		t.Errorf("asked for compliance (flag %v): %.600s", a.LeftOut, out)
 	}
 	r.exec(`UPDATE findings SET status = 'resolved', resolved_at = now() WHERE id = $1`, r.findingIn)
-	if out, _ := result("list_findings", nil); strings.Contains(out, r.findingIn) {
-		t.Errorf("a resolved finding is in the default list: %.600s", out)
+	if out, _ := result("list_findings", nil); strings.Contains(out, r.findingIn) || !strings.Contains(out, `"closed":1`) {
+		t.Errorf("a resolved finding is in the default list, or not counted: %.600s", out)
+	}
+	// Closed findings never were in the list: they alone are no reason for the
+	// note under the answer.
+	if out, a := result("list_findings", map[string]any{"severity": "high"}); !strings.Contains(out, `"closed":1`) || a.LeftOut {
+		t.Errorf("only closed ones left out (flag %v): %.600s", a.LeftOut, out)
 	}
 	if out, _ := result("list_findings", map[string]any{"state": "all"}); !strings.Contains(out, r.findingIn) {
 		t.Errorf("state all lost the resolved finding: %.600s", out)

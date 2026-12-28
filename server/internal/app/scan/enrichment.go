@@ -44,6 +44,16 @@ type EnrichmentResult struct {
 // StartEnrichment starts a passive run of a system enrichment workflow for
 // the targets, as the system (no member's act scope; scope entries only).
 func (s *Service) StartEnrichment(ctx context.Context, in EnrichmentInput) (*EnrichmentResult, error) {
+	sent, names := asSent(in.Targets)
+	in.Targets = sent
+	res, err := s.startEnrichment(ctx, in)
+	if res != nil {
+		res.Kept, res.Dropped = names.own(res.Kept), names.own(res.Dropped)
+	}
+	return res, err
+}
+
+func (s *Service) startEnrichment(ctx context.Context, in EnrichmentInput) (*EnrichmentResult, error) {
 	if in.TenantID.IsZero() || in.WorkflowID.IsZero() {
 		return nil, fmt.Errorf("%w: tenant and workflow are required", shared.ErrValidation)
 	}

@@ -1,6 +1,7 @@
 package aitriage
 
 import (
+	"maps"
 	"slices"
 	"testing"
 	"time"
@@ -203,5 +204,33 @@ func TestQueue_AboutShown(t *testing.T) {
 	}
 	if AboutShown(37*time.Second, false) != 37*time.Second {
 		t.Error("an own connection needs no steps")
+	}
+}
+
+// An AI check of many findings never goes before a person's request, and goes
+// on while automatic triage has work without end.
+func TestQueue_AChecksLaneIsTheLast(t *testing.T) {
+	org, other := shared.NewID(), shared.NewID()
+	check := Waiting{Lane: LaneCheck, Tenant: org, Person: shared.NewID(), Count: 1000, Oldest: time.Unix(1, 0)}
+	press := Waiting{Lane: LanePress, Tenant: org, Person: shared.NewID(), Count: 1000, Oldest: time.Unix(100, 0)}
+	chosen := Waiting{Lane: LaneChosen, Tenant: other, Person: shared.NewID(), Count: 1000, Oldest: time.Unix(90, 0)}
+	auto := Waiting{Lane: LaneAutomatic, Tenant: other, Count: 1000, Oldest: time.Unix(0, 0)}
+	for name, tc := range map[string]struct {
+		w    []Waiting
+		want map[Lane]int
+	}{
+		"beside a press":                {[]Waiting{check, press}, map[Lane]int{LanePress: 100}},
+		"beside chosen findings":        {[]Waiting{check, chosen}, map[Lane]int{LaneChosen: 100}},
+		"beside a press and automatic":  {[]Waiting{check, press, auto}, map[Lane]int{LanePress: 80, LaneAutomatic: 20}},
+		"beside automatic triage alone": {[]Waiting{check, auto}, map[Lane]int{LaneAutomatic: 80, LaneCheck: 20}},
+		"alone":                         {[]Waiting{check}, map[Lane]int{LaneCheck: 100}},
+	} {
+		turns, got := NewTurns(0), map[Lane]int{}
+		for range 100 {
+			got[tc.w[turns.Next(tc.w)].Lane]++
+		}
+		if !maps.Equal(got, tc.want) {
+			t.Errorf("%s: of 100 runs %v, want %v", name, got, tc.want)
+		}
 	}
 }

@@ -12,6 +12,7 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { useTranslation } from '@/context/i18n-provider'
 import { SettingsSaveBar } from '@/features/shared/components/settings-save-bar'
+import { useSaveQuestion } from '@/features/shared/lib/use-save-question'
 import { TruncatedText } from '@/features/shared/components/truncated-text'
 import { getErrorMessage } from '@/lib/api/error-handler'
 
@@ -23,28 +24,10 @@ import {
   type AIMaskingPolicy,
   type AIMaskingUpdate,
 } from '../api/use-ai-masking'
+import { MASKED_KINDS, maskedKindName } from '../lib/setting-words'
 import { AIMaskingPreviewPanel } from './ai-masking-preview'
 import { AIEvidence } from './ai-evidence'
 import { AIRealData } from './ai-real-data'
-
-type T = ReturnType<typeof useTranslation>['t']
-
-const CLASS_FALLBACK: Record<string, { title: string; desc: string }> = {
-  hosts: { title: 'Host names and domains', desc: 'api.example.com becomes api.DOMAIN_x' },
-  ips: {
-    title: 'IP addresses and networks',
-    desc: 'Keeps whether an address is public or private',
-  },
-  emails: { title: 'E-mail addresses', desc: 'Every e-mail address in the text' },
-  users: { title: 'User names', desc: 'The people on the finding and its asset' },
-  url_params: { title: 'URL ids and parameters', desc: 'Keeps the path shape and query keys' },
-  orgs: { title: 'Organization names', desc: 'Your organization’s name and the terms below' },
-  tickets: { title: 'Ticket ids', desc: 'PROJ-123 style ids; CVE and CWE ids stay readable' },
-}
-
-function className(t: T, c: string): string {
-  return t(`settings.ai.masking.class.${c}`, CLASS_FALLBACK[c]?.title ?? c)
-}
 
 export interface Draft {
   masked: Record<string, boolean>
@@ -94,7 +77,7 @@ export function AIMaskingSection({ canEdit }: { canEdit: boolean }) {
   const [draft, setDraft] = useState<Draft | null>(null)
   const [term, setTerm] = useState('')
   const [saving, setSaving] = useState(false)
-  const [confirm, setConfirm] = useState(false)
+  const question = useSaveQuestion()
 
   useEffect(() => {
     if (data) setDraft(draftOf(data))
@@ -134,20 +117,21 @@ export function AIMaskingSection({ canEdit }: { canEdit: boolean }) {
       const next = await updateAIMasking(bodyOf(draft))
       await mutate(next, { revalidate: false })
       toast.success(t('settings.ai.masking.saved', 'Data masking saved'))
+      return true
     } catch (err) {
       toast.error(getErrorMessage(err))
+      return false
     } finally {
       setSaving(false)
     }
   }
 
-  const onSave = () => {
-    if (!dirty || saving) return
+  const onSave = async () => {
+    if (!dirty || saving) return false
     if (masksLess(data, draft)) {
-      setConfirm(true)
-      return
+      return question.ask(save)
     }
-    void save()
+    return save()
   }
 
   const disabled = !canEdit || saving
@@ -228,13 +212,10 @@ export function AIMaskingSection({ canEdit }: { canEdit: boolean }) {
                     aria-describedby={`${id}-desc`}
                   />
                   <div className="min-w-0 flex-1 space-y-0.5">
-                    <Label htmlFor={id}>{className(t, c.class)}</Label>
-                    {CLASS_FALLBACK[c.class] && (
+                    <Label htmlFor={id}>{maskedKindName(t, c.class)}</Label>
+                    {MASKED_KINDS[c.class] && (
                       <p id={`${id}-desc`} className="text-sm text-muted-foreground">
-                        {t(
-                          `settings.ai.masking.classDesc.${c.class}`,
-                          CLASS_FALLBACK[c.class].desc
-                        )}
+                        {t(`settings.ai.masking.classDesc.${c.class}`, MASKED_KINDS[c.class].desc)}
                       </p>
                     )}
                   </div>
@@ -389,6 +370,7 @@ export function AIMaskingSection({ canEdit }: { canEdit: boolean }) {
 
         {canEdit && (
           <SettingsSaveBar
+            label={t('settings.ai.masking.title', 'Data masking')}
             dirty={dirty}
             saving={saving}
             onSave={onSave}
@@ -400,18 +382,13 @@ export function AIMaskingSection({ canEdit }: { canEdit: boolean }) {
         )}
 
         <ConfirmDialog
-          open={confirm}
-          onOpenChange={setConfirm}
+          {...question.dialog}
           title={t('settings.ai.masking.confirmTitle', 'Mask less?')}
           desc={t(
             'settings.ai.masking.confirmDesc',
             'More of your findings’ real values will reach the AI provider. You may be asked to sign in again. The change is audited.'
           )}
           confirmText={t('settings.ai.masking.confirm', 'Save')}
-          handleConfirm={async () => {
-            await save()
-            setConfirm(false)
-          }}
         />
       </CardContent>
     </Card>

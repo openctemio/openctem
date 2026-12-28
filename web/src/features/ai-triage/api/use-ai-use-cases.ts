@@ -44,6 +44,12 @@ export interface AIUseCaseSetting {
   loosened?: string[]
 }
 
+export interface AIUseCases {
+  items: AIUseCaseSetting[]
+  /** Tickets or automations follow when the AI confirms a finding by itself. */
+  confirm_is_followed?: boolean
+}
+
 export interface AIUseCaseInput {
   mode: AIUseCaseMode
   ceiling: AIDataCeiling
@@ -53,8 +59,8 @@ export interface AIUseCaseInput {
 export const AI_USE_CASES_URL = '/api/v1/organization/settings/ai/use-cases'
 
 export function useAIUseCases(enabled: boolean) {
-  return useSWR<{ items: AIUseCaseSetting[] }>(enabled ? AI_USE_CASES_URL : null, (url: string) =>
-    get<{ items: AIUseCaseSetting[] }>(url)
+  return useSWR<AIUseCases>(enabled ? AI_USE_CASES_URL : null, (url: string) =>
+    get<AIUseCases>(url)
   )
 }
 

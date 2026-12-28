@@ -61,6 +61,7 @@ describe('type roles', () => {
     code: [12, 20, 400],
     dense: [13, 20, 400],
     body: [14, 20, 400],
+    read: [16, 24, 400],
     'card-title': [14, 20, 600],
     section: [16, 24, 600],
     dialog: [20, 28, 600],

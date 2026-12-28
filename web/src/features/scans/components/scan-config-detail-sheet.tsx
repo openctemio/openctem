@@ -2,13 +2,13 @@
 
 /**
  * A scan configuration in the shared detail drawer (sensor drawer layout):
- * state and the run controls in the header, the run record as numbers, the
- * schedule and targets in their own tabs.
+ * the run controls in the header, the latest run and the run record as numbers
+ * in the overview, the schedule and targets in their own tabs.
  */
 
 import { NamesHidden } from './names-hidden'
 import { IntensityBadge } from './intensity-badge'
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from '@/context/i18n-provider'
 import { Copy, Hash, Pencil, Tag, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -29,9 +29,9 @@ import {
   type DetailMenuItem,
   type DetailTab,
 } from '@/features/shared'
-import { LastRunCell } from './last-run-cell'
+import { LatestRunRow } from './latest-run-row'
 import { ScanControls, scanStateLabel } from './scan-controls'
-import { isManagedScan, lastRunOf, scanTypeLabel } from '../lib/scan-status'
+import { isManagedScan, scanTypeLabel } from '../lib/scan-status'
 import type { ScanConfig } from '@/lib/api/scan-types'
 import { scanTypeName, scheduleTypeName } from '../lib/labels'
 import { copyToClipboard } from '@/lib/clipboard'
@@ -39,7 +39,8 @@ import { Permission, useHasPermission } from '@/lib/permissions'
 import { ScanSelectionFacts } from './selection-notes'
 import { ScheduleMissedNote } from './schedule-missed-note'
 import { hasScheduleMissed } from '../lib/schedule-missed'
-import { formatScanDate, scanSuccessRate } from '../lib/format'
+import { formatScanDate } from '../lib/format'
+import { scanRunCounts, successRateStat } from '../lib/run-display'
 import { schedulePreviewRequestFromConfig } from '../lib/schedule-preview'
 import { SchedulePreview } from './schedule-preview'
 import { describeTargetOptions, hasCidrTarget, hasDynamicTargets } from '../lib/dynamic-targets'
@@ -120,7 +121,6 @@ export function ScanConfigDetailSheet({
       header={
         <DetailHeader
           title={config.name}
-          badges={<LastRunCell run={lastRunOf(config)} />}
           meta={[
             scanTypeLabel(config, t).label,
             scheduleTypeName(t, config.schedule_type),
@@ -142,34 +142,43 @@ export function ScanConfigDetailSheet({
 
 function Overview({ config }: { config: ScanConfig }) {
   const { t } = useTranslation()
-  // The same formula as the scan list and the scan page (scanSuccessRate).
-  const successRate = useMemo(() => scanSuccessRate(config), [config])
-  const settled = config.successful_runs + (config.partial_runs ?? 0) + config.failed_runs
+  const counts = scanRunCounts(config, config.recent_runs ?? [])
+  const rate = successRateStat(counts, t)
+  const settled = counts.successful + counts.partial + counts.failed
+  const kinds: { label: string; n: number; tone?: 'destructive' }[] = [
+    { label: t('scans.sheet.successful'), n: counts.successful },
+    { label: t('scans.sheet.partial'), n: counts.partial },
+    { label: t('scans.sheet.failed'), n: counts.failed, tone: 'destructive' },
+    { label: t('scans.runStatus.blocked'), n: counts.blocked },
+    { label: t('scans.runStatus.running'), n: counts.inProgress },
+    { label: t('scans.runStatus.canceled'), n: counts.canceled },
+    { label: t('scans.sheet.otherRuns'), n: counts.other },
+  ]
   return (
     <div className="space-y-5">
+      <LatestRunRow config={config} />
       <DetailStatGrid aria-label={t('scans.sheet.keyNumbers')}>
         <DetailStat
           label={t('scans.sheet.successRate')}
-          value={successRate === null ? t('scans.sheet.noRuns') : `${successRate}%`}
+          value={rate.value}
           meter={
-            successRate === null
+            counts.successRate === null
               ? undefined
               : {
-                  value: config.successful_runs,
+                  value: counts.successful + counts.partial,
                   max: settled,
                   label: t('scans.sheet.successfulRuns'),
                 }
           }
-          caption={scanStateLabel(config, t)}
+          caption={rate.caption}
         />
-        <DetailStat label={t('scans.sheet.totalRuns')} value={config.total_runs} />
-        <DetailStat label={t('scans.sheet.successful')} value={config.successful_runs} />
-        <DetailStat label={t('scans.sheet.partial')} value={config.partial_runs ?? 0} />
-        <DetailStat
-          label={t('scans.sheet.failed')}
-          value={config.failed_runs}
-          tone={config.failed_runs > 0 ? 'destructive' : 'default'}
-        />
+        <DetailStat label={t('scans.sheet.totalRuns')} value={counts.total} />
+        {/* Only the kinds this scan has: together they are the total. */}
+        {kinds
+          .filter((k) => k.n > 0)
+          .map((k) => (
+            <DetailStat key={k.label} label={k.label} value={k.n} tone={k.tone} />
+          ))}
       </DetailStatGrid>
 
       <DetailSections>
@@ -185,11 +194,6 @@ function Overview({ config }: { config: ScanConfig }) {
             <DetailField label={t('scans.sheet.created')}>
               {formatScanDate(config.created_at)}
             </DetailField>
-            {config.last_run_at && (
-              <DetailField label={t('scans.sheet.lastRun')}>
-                {formatScanDate(config.last_run_at)}
-              </DetailField>
-            )}
             {config.next_run_at && (
               <DetailField label={t('scans.sheet.nextScheduled')}>
                 {formatScanDate(config.next_run_at)}

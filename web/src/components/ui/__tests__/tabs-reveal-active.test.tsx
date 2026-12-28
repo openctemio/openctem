@@ -191,3 +191,95 @@ describe('useTabStripScroll after a scroll the user did not make', () => {
     expect(strip.dataset.fadeStart).toBe('true')
   })
 })
+
+/**
+ * A page opened on its last tab: the counts of the tabs before it arrive later
+ * and push it to the right, while the strip keeps its own width.
+ */
+function openOnLastTab() {
+  const resized: (() => void)[] = []
+  class FakeResizeObserver {
+    constructor(cb: () => void) {
+      resized.push(cb)
+    }
+    observe() {}
+    disconnect() {}
+    unobserve() {}
+  }
+  vi.stubGlobal('ResizeObserver', FakeResizeObserver)
+  // The strip shows 350 px. Before the counts: 350 px of tabs, the last at 290.
+  let x = 0
+  let grown = 0
+  const strip = { el: null as HTMLElement | null }
+  function OpenStrip() {
+    const ref = React.useRef<HTMLDivElement | null>(null)
+    const setRef = (el: HTMLDivElement | null) => {
+      if (el && !ref.current) {
+        strip.el = el
+        Object.defineProperty(el, 'scrollWidth', { get: () => 350 + grown, configurable: true })
+        Object.defineProperty(el, 'clientWidth', { value: 350, configurable: true })
+        Object.defineProperty(el, 'scrollLeft', { get: () => x, configurable: true })
+        el.getBoundingClientRect = () => rect({ left: 0, right: 350 })
+        el.scrollBy = ((o: ScrollToOptions) => {
+          x = Math.max(0, Math.min(grown, x + (o.left ?? 0)))
+        }) as typeof el.scrollBy
+        const tab = el.querySelector<HTMLElement>('[data-state="active"]')
+        if (tab)
+          tab.getBoundingClientRect = () => rect({ left: 290 + grown - x, right: 350 + grown - x })
+      }
+      ref.current = el
+    }
+    useTabStripScroll(ref)
+    return (
+      <div ref={setRef}>
+        <button data-state="inactive">Findings</button>
+        <button data-state="active">Settings</button>
+      </div>
+    )
+  }
+  render(<OpenStrip />)
+  return {
+    strip: () => strip.el as HTMLElement,
+    left: () => x,
+    /** The user swipes to `to`. */
+    swipe: (to: number) => {
+      strip.el?.dispatchEvent(new Event('touchstart'))
+      x = to
+      strip.el?.dispatchEvent(new Event('scroll'))
+    },
+    /** A count arrives: the tabs before the active one get wider. */
+    grow: (px: number) => {
+      grown += px
+      for (const f of resized) f()
+    },
+  }
+}
+
+describe('useTabStripScroll while the counts arrive', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('keeps the tab the page opened on in full view', () => {
+    const s = openOnLastTab()
+    s.grow(30)
+    expect(s.left()).toBe(30)
+    s.grow(30)
+    expect(s.left()).toBe(60)
+  })
+
+  it('leaves the strip where the user swiped it', () => {
+    const s = openOnLastTab()
+    s.grow(60)
+    s.swipe(0)
+    s.grow(30)
+    expect(s.left()).toBe(0)
+  })
+
+  it('follows the open tab again once the user brought it back into view', () => {
+    const s = openOnLastTab()
+    s.grow(60)
+    s.swipe(0)
+    s.swipe(60)
+    s.grow(30)
+    expect(s.left()).toBe(90)
+  })
+})

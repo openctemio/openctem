@@ -19,6 +19,10 @@ platform holds only Entra's public signing certificate(s), no Entra secret.
 **OIDC** (Path B) needs a client secret, stored encrypted. Both admit people
 into one organization; neither can open the platform admin console.
 
+> **People who already have a password here cannot use SAML yet.** New people can.
+> If people of the organization already sign in with a password, choose OIDC: they
+> sign in with it once and link Entra ID under Account > Security.
+
 ### Setup: who does what, where (SAML)
 
 The SP metadata's `validUntil` is the document's freshness (it is regenerated on each download), not an expiry of the integration: Entra copies the entity ID and ACS URL once. The date to watch is the Entra signing certificate, which OpenCTEM warns about.
@@ -47,7 +51,7 @@ sequenceDiagram
     PA->>API: 4 Turn on sign-in and save
     alt organization has an owner
         API-->>OO: pending change (in-app + email)
-        OO->>API: Settings > Sign-in and oversight > Sign-in > Joining > SSO changes > Approve (step-up)
+        OO->>API: Settings > Sign-in and security > Sign-in > Joining > SSO changes > Approve (step-up)
     end
     PA->>API: 5 Verify the email domain: add it, publish TXT, Verify now
     API->>API: DNS TXT lookup (_openctem-verify.domain)
@@ -186,7 +190,7 @@ In OpenCTEM:
    with copy buttons. Enter the display name, Directory (tenant) ID, Client ID
    and the secret, then save.
 4. If the organization already has an owner, the save waits: an owner approves
-   it in the organization's own app under **Settings > Sign-in and oversight >
+   it in the organization's own app under **Settings > Sign-in and security >
    Sign-in**, tab **Joining**, **SSO changes** (§3).
 5. Step 2, **Verify the email domain**: add the domain, publish the DNS TXT
    record shown with its copy button, choose Verify now.
@@ -345,7 +349,7 @@ an organization that already has an owner. Creating or updating an identity
 provider (and saving a SAML config) is then stored as a pending change (HTTP 202,
 `sso_pending_changes`), every active owner is notified (in-app, plus email when
 SMTP is configured), and nothing is applied until an owner approves it under
-**Settings > Sign-in and oversight > Sign-in**, tab **Joining**, **SSO changes**, in
+**Settings > Sign-in and security > Sign-in**, tab **Joining**, **SSO changes**, in
 the organization's own app. Changes expire after 7
 days and a newer submission replaces an older one. An organization with no owner
 yet (first-time setup) is applied directly, and so are deletes, SSO enforcement
@@ -679,7 +683,7 @@ Without it the re-sign-in is refused and the user cannot run those actions
 SAML is an alternative to Path B (OIDC) for organization SSO. Setup is an
 exchange of two metadata files; nothing is typed by hand. In the admin console,
 open Organizations > the organization > **Single sign-on** and choose
-**Microsoft Entra ID** (recommended: SAML, no secret to store). The tab shows
+**Microsoft Entra ID** (recommended: SAML, no secret to store; not for people who already have a password). The tab shows
 these steps with their state (a tick when the record shows the step done):
 
 1. **Create the sign-in address.** One click, elevated as **Platform owner**

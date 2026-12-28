@@ -255,7 +255,7 @@ func TestGateway_EveryError(t *testing.T) {
 		"200 with an error":    {answer{status: 200, body: wrap(`502`)}, ErrUnavailable, 1, true},
 		"200 with a 429":       {answer{status: 200, body: wrap(`429`)}, ErrRateLimited, 1, true},
 		"200 with other error": {answer{status: 200, body: wrap(`"strange"`)}, ErrUnavailable, 1, true},
-		"broken off":           {answer{status: 200, body: `{"model":"` + secretText, broken: true}, ErrInvalidResponse, 1, true},
+		"broken off":           {answer{status: 200, body: `{"model":"` + secretText, broken: true}, errServer, 1, true},
 		"half":                 {answer{status: 200, body: `{"model":"` + secretText}, ErrInvalidResponse, 1, true},
 	} {
 		for format, f := range formats {

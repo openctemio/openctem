@@ -41,7 +41,10 @@ import {
   FilterSelect,
   RelativeTime,
   SeverityBadge,
+  PageStack,
 } from '@/features/shared'
+import { PageLead } from '@/features/shared/components/page-lead'
+import { ListCount } from '@/features/shared/components/list-title-row'
 import { useUrlFilter } from '@/hooks/use-url-param'
 import { Skeleton } from '@/components/ui/skeleton'
 import { toSeverity } from './easm-overview'
@@ -401,15 +404,44 @@ function RowsSkeleton() {
   )
 }
 
+/** The state the review list shows, from the address (research/249 R21). */
+function useReviewState() {
+  const [stateParam, setStateParam] = useUrlFilter('state', 'active')
+  const state: ReviewState = REVIEW_STATES.includes(stateParam as ReviewState)
+    ? (stateParam as ReviewState)
+    : 'active'
+  return [state, setStateParam] as const
+}
+
+/** The page's lead: the registered lookalikes in the state on screen (the list's own read). */
+function LookalikesLead() {
+  const { t } = useTranslation()
+  const [state] = useReviewState()
+  const { total, error, isLoading, allowed } = useLookalikeExposures(state)
+  return (
+    <PageLead
+      title={t('attackSurface.lead.lookalikes', 'Domains that imitate yours')}
+      count={
+        <ListCount
+          failed={(!allowed || !!error) && 'said-below'}
+          total={total}
+          loading={isLoading}
+        />
+      }
+      help={t(
+        'lookalikes.pageDescription',
+        'Domains registered by others that imitate yours, found without contacting them.'
+      )}
+    />
+  )
+}
+
 function ReviewSection() {
   const { t } = useTranslation()
   const { can } = usePermissions()
   const canTriage = can(Permission.ExposuresTriage)
   // The state is a filter in the URL (research/249 R21), not a tab row.
-  const [stateParam, setStateParam] = useUrlFilter('state', 'active')
-  const state: ReviewState = REVIEW_STATES.includes(stateParam as ReviewState)
-    ? (stateParam as ReviewState)
-    : 'active'
+  const [state, setStateParam] = useReviewState()
   const {
     exposures,
     total,
@@ -569,16 +601,20 @@ export function EASMLookalikes() {
 
   if (error) {
     return (
-      <ErrorState
-        title={t('lookalikes.errorTitle', 'lookalike domains')}
-        error={error}
-        onRetry={() => void mutate()}
-      />
+      <PageStack>
+        <LookalikesLead />
+        <ErrorState
+          title={t('lookalikes.errorTitle', 'lookalike domains')}
+          error={error}
+          onRetry={() => void mutate()}
+        />
+      </PageStack>
     )
   }
 
   return (
-    <div className="space-y-4">
+    <PageStack>
+      <LookalikesLead />
       <Card>
         <CardHeader>
           <CardTitle>{t('lookalikes.watchesTitle', 'Watched domains')}</CardTitle>
@@ -684,6 +720,6 @@ export function EASMLookalikes() {
         typeToConfirm={removing ? confirmName(removing.domain, removing.id ?? '') : undefined}
         handleConfirm={() => void remove()}
       />
-    </div>
+    </PageStack>
   )
 }

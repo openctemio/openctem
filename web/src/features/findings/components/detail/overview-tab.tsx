@@ -3,7 +3,7 @@
 /**
  * Overview tab: what the finding is, in reading order.
  *
- *   AI analysis (when a triage ran)
+ *   AI review            the last run of an AI agent (its answer: Overview)
  *   Description          the advisory text, not the title again
  *   <type sections>      package / credential / resource / endpoint / control
  *   Code location        file, lines, snippet
@@ -23,11 +23,11 @@
 import { CveLink } from '@/features/vulnerabilities/components/cve-link'
 import { isCveId } from '@/features/vulnerabilities/lib/vuln-page'
 import { FindingLastSeenIn } from '../receipt-summary'
-import { useMemo } from 'react'
+import { useId, useState } from 'react'
 import Link from '@/components/link'
 import {
   ArrowUpRight,
-  Bot,
+  ChevronRight,
   ExternalLink,
   FileText,
   Fingerprint,
@@ -48,8 +48,6 @@ import {
 import { UntrustedTextBlock } from '@/features/shared/components/untrusted-text-block'
 import { ScannerText } from '@/features/shared/components/scanner-text'
 import { complianceCheckOf, complianceDescriptionText } from '../../lib/compliance-check'
-import { useTriageResult } from '@/features/ai-triage/api'
-import { AIBadge } from '@/features/shared/components/ai-badge'
 import { useRelatedCVEs } from '../../api/use-finding-groups'
 import { formatEpssPercentile } from '@/lib/epss'
 import { EpssChip } from '@/components/ui/epss-chip'
@@ -77,16 +75,6 @@ interface OverviewTabProps {
   scannerOutput?: boolean
 }
 
-/** The latest completed AI triage of the finding (its own endpoint). */
-interface AITriageSummaryData {
-  riskScore?: number
-  riskLevel?: string
-  /** 0-1: how likely the model thinks the finding is a false positive. */
-  falsePositiveLikelihood?: number
-  recommendation?: string
-  createdAt: string
-}
-
 function Mono({ children }: { children: React.ReactNode }) {
   return <span className="font-mono text-[13px] break-all">{children}</span>
 }
@@ -94,21 +82,6 @@ function Mono({ children }: { children: React.ReactNode }) {
 export function OverviewTab({ finding, scannerOutput = true }: OverviewTabProps) {
   const { t } = useTranslation()
   const isHuman = HUMAN_SOURCES.has(finding.source)
-
-  // Read from the AI triage endpoint, not from the first page of activities:
-  // twenty newer comments must not hide the analysis. Not requested without
-  // ai_triage:read (the hook sends no request then).
-  const { data: triageResult } = useTriageResult(finding.id)
-  const triage: AITriageSummaryData | null = useMemo(() => {
-    if (!triageResult || triageResult.status !== 'completed') return null
-    return {
-      riskScore: triageResult.riskScore,
-      riskLevel: triageResult.severityAssessment,
-      falsePositiveLikelihood: triageResult.falsePositiveLikelihood,
-      recommendation: triageResult.summary,
-      createdAt: triageResult.completedAt ?? triageResult.createdAt,
-    }
-  }, [triageResult])
 
   const desc = findingDescription(finding)
   // A configuration check shows its policy value, actual value and mapped
@@ -135,7 +108,6 @@ export function OverviewTab({ finding, scannerOutput = true }: OverviewTabProps)
 
   return (
     <DetailSections>
-      {triage && <AITriageSummary data={triage} />}
       <FindingAIReviewSection findingId={finding.id} />
 
       <DetailSection title={t('findings.overviewTab.description', 'Description')} icon={FileText}>
@@ -340,14 +312,33 @@ export function FindingScannerOutput({ finding }: { finding: FindingDetail }) {
 /**
  * The scanner's output (Nessus plugin output, a tool's proof). Attacker-
  * influenced: shown through UntrustedTextBlock (escaped, never markup), with
- * when the latest sighting wrote it. Collapsed by default.
+ * when the latest sighting wrote it. Closed until asked for.
  */
 function ScannerOutputSection({ output }: { output: NonNullable<FindingDetail['scannerOutput']> }) {
   const { t, locale } = useTranslation()
+  const [open, setOpen] = useState(false)
+  const outputId = useId()
   return (
     <DetailSection
       title={t('findings.overviewTab.scannerOutput', 'Scanner output')}
       icon={Terminal}
+      // On the title row, as the other sections' links: the output itself
+      // opens under the source line, at full width.
+      actions={
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={outputId}
+          onClick={() => setOpen((v) => !v)}
+          className="inline-flex items-center gap-1 rounded-sm text-xs text-muted-foreground select-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none max-md:min-h-touch-target"
+        >
+          <ChevronRight
+            className={cn('size-3 transition-transform', open && 'rotate-90')}
+            aria-hidden
+          />
+          {t('findings.overviewTab.showOutput', 'Show output')}
+        </button>
+      }
     >
       <p className="text-xs text-muted-foreground">
         {t('findings.overviewTab.printedProof', 'What the scanner printed as its proof')}
@@ -362,13 +353,13 @@ function ScannerOutputSection({ output }: { output: NonNullable<FindingDetail['s
         {output.truncated && <>, {t('findings.overviewTab.cutAt', 'cut at 64 KiB')}</>}.{' '}
         {t('findings.overviewTab.shownPlain', 'Shown as plain text.')}
       </p>
-      <DetailDisclosure summary={t('findings.overviewTab.showOutput', 'Show output')}>
+      <div id={outputId} hidden={!open}>
         <UntrustedTextBlock
           className="mt-2"
           text={output.text}
           label={t('findings.overviewTab.scannerOutput', 'Scanner output')}
         />
-      </DetailDisclosure>
+      </div>
     </DetailSection>
   )
 }
@@ -575,53 +566,3 @@ function IdentifiersSection({ finding }: { finding: FindingDetail }) {
 }
 
 /** File, lines and the code around them. */
-/** How likely the model thinks the finding is a false positive (a suggestion). */
-function AIFalsePositiveLikelihood({ data }: { data: AITriageSummaryData }) {
-  if (data.falsePositiveLikelihood === undefined) return null
-  return <span className="tabular-nums">{Math.round(data.falsePositiveLikelihood * 100)}%</span>
-}
-
-/** The latest completed AI triage. */
-function AITriageSummary({ data }: { data: AITriageSummaryData }) {
-  const { t } = useTranslation()
-  return (
-    <DetailSection
-      title={t('findings.overviewTab.aiAnalysis', 'AI analysis')}
-      icon={Bot}
-      actions={
-        <span className="flex items-center gap-2 text-xs text-muted-foreground">
-          <AIBadge source="ai_builtin" />
-          {formatDate(new Date(data.createdAt), {
-            month: 'short',
-            day: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit',
-          })}
-        </span>
-      }
-    >
-      {data.recommendation && <p className="text-sm leading-relaxed">{data.recommendation}</p>}
-      <DetailFieldGrid className="sm:grid-cols-3">
-        <DetailField label={t('findings.overviewTab.riskScore', 'Risk score')}>
-          {data.riskScore !== undefined ? (
-            <span
-              className={cn('tabular-nums', data.riskScore >= 70 && 'font-medium text-destructive')}
-            >
-              {data.riskScore} / 100
-            </span>
-          ) : null}
-        </DetailField>
-        <DetailField label={t('findings.overviewTab.riskLevel', 'Risk level')}>
-          {data.riskLevel ? (
-            <span>{t(`findings.overviewTab.level.${data.riskLevel}`, data.riskLevel)}</span>
-          ) : null}
-        </DetailField>
-        <DetailField
-          label={t('findings.overviewTab.falsePositiveLikelihood', 'False-positive likelihood')}
-        >
-          <AIFalsePositiveLikelihood data={data} />
-        </DetailField>
-      </DetailFieldGrid>
-    </DetailSection>
-  )
-}

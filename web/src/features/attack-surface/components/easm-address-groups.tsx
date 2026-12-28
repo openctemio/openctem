@@ -26,6 +26,7 @@ import { useMemo, useState } from 'react'
 import { ChevronDown, ChevronUp, Network } from 'lucide-react'
 import { toast } from 'sonner'
 
+import { GatedButton } from '@/features/shared/components/gated-button'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -150,12 +151,15 @@ interface Selection {
 export function AddressGroupsCard({
   card,
   canAdd,
+  canAnswerNetworks,
   onSnooze,
   limit,
   embedded = false,
 }: {
   card: EASMSuggestionCard
   canAdd: boolean
+  /** Access to all assets: "is this network yours?" is answered for everybody. */
+  canAnswerNetworks: boolean
   onSnooze?: () => void
   /** The overview shows the first groups only. */
   limit?: number
@@ -606,6 +610,7 @@ export function AddressGroupsCard({
     onToggle: toggle,
     canAdd,
     canDecide,
+    canAnswerNetworks,
     onAddGroup: (g: EASMSuggestionGroup) => addGroup(g),
     onRejectGroup: (g: EASMSuggestionGroup) => rejectGroup(g),
     onNetwork: (g: EASMSuggestionGroup, ours: boolean) => confirmNetworks([g], ours),
@@ -667,6 +672,7 @@ export function AddressGroupsCard({
       resetKey={decided}
       canAdd={canAdd}
       canDecide={canDecide}
+      canAnswer={canAnswerNetworks}
       onOurs={onOurs}
       onNotOurs={onNotOurs}
       onAddOnly={(g) =>
@@ -1054,6 +1060,7 @@ function GroupRow({
   onNetwork,
   onRetry,
   onUndoDecline,
+  canAnswerNetworks,
 }: {
   group: EASMSuggestionGroup
   byAddress: Map<string, EASMSuggestionAddress>
@@ -1066,6 +1073,7 @@ function GroupRow({
   onNetwork: (g: EASMSuggestionGroup, ours: boolean) => void
   onRetry: (addrs: string[]) => void
   onUndoDecline?: (id: string) => void
+  canAnswerNetworks: boolean
 }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
@@ -1076,6 +1084,10 @@ function GroupRow({
   const shownNames = names.slice(0, 3)
   const title = groupTitle(t, g)
   const lookups = lookupCounts(addrs, byAddress)
+  const answerOff = t(
+    'errors.NETWORK_NEEDS_FULL_ACCESS',
+    'Saying whether a network is yours needs access to all assets.'
+  )
   const hasLookup = lookups.pending + lookups.failed + lookups.not_found > 0
   return (
     <li className="space-y-2 px-3 py-3" data-testid="decide-group" data-kind={g.kind}>
@@ -1200,14 +1212,26 @@ function GroupRow({
                 {t(`${K}.question`, 'Is {network} your network?', { network: groupNetworkName(g) })}
               </span>
               {canAdd && (
-                <Button size="sm" variant="outline" onClick={() => onNetwork(g, true)}>
+                <GatedButton
+                  size="sm"
+                  variant="outline"
+                  allowed={canAnswerNetworks}
+                  reason={answerOff}
+                  onClick={() => onNetwork(g, true)}
+                >
                   {t(`${K}.ours`, 'Ours')}
-                </Button>
+                </GatedButton>
               )}
               {canDecide && (
-                <Button size="sm" variant="outline" onClick={() => onNetwork(g, false)}>
+                <GatedButton
+                  size="sm"
+                  variant="outline"
+                  allowed={canAnswerNetworks}
+                  reason={answerOff}
+                  onClick={() => onNetwork(g, false)}
+                >
                   {t(`${K}.notOursNetwork`, 'Not ours')}
-                </Button>
+                </GatedButton>
               )}
             </div>
           )}
@@ -1242,9 +1266,15 @@ function GroupRow({
               </Button>
             )}
             {g.kind === 'declined' && g.declined_id && onUndoDecline && (
-              <Button size="sm" variant="outline" onClick={() => onUndoDecline(g.declined_id!)}>
+              <GatedButton
+                size="sm"
+                variant="outline"
+                allowed={canAnswerNetworks}
+                reason={answerOff}
+                onClick={() => onUndoDecline(g.declined_id!)}
+              >
                 {t(`${K}.askAgain`, 'Ask me again')}
-              </Button>
+              </GatedButton>
             )}
             <Button
               size="sm"

@@ -9,6 +9,7 @@
 
 import type { ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
+import type { ApiVia } from '@/features/shared/lib/via'
 
 export type ActivityActorKind = 'user' | 'system' | 'ai' | 'integration'
 
@@ -22,6 +23,12 @@ export interface ActivityActor {
    * people and teams accountable for it. Rendered through the shared AIBadge.
    */
   ai?: { name: string; accountable: string[] }
+  /**
+   * The AI or API key that did it for this person (`via` of the API record).
+   * `name` is then the person, empty when the record names none. Rendered
+   * through the shared ViaLine.
+   */
+  via?: ApiVia
 }
 
 export type ActivityTone = 'muted' | 'info' | 'success' | 'warning' | 'destructive'
@@ -60,8 +67,6 @@ export interface ActivityCommentItem {
    * campaign's client too. Absent elsewhere (no badge).
    */
   visibility?: 'team' | 'client'
-  /** Written by an AI client (MCP) acting for the author: its name. */
-  via?: string
   /**
    * Copied from a linked tracker issue (read-only, masked): the tracker's
    * name and the issue key.

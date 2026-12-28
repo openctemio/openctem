@@ -89,9 +89,15 @@ func TestFindingsDropUnusedIndexes_DB(t *testing.T) {
 				t.Errorf("%s: idx_findings_%s present=%v, want %v", stage, n, got["idx_findings_"+n], want)
 			}
 		}
+		// A later migration replaced the index of the default order by one
+		// with the same first columns; going down brings the old one back.
+		order := "idx_findings_tenant_priority_due"
+		if want {
+			order = "idx_findings_tenant_priority_sort"
+		}
 		// The indexes that serve what the dropped ones did stay.
 		for _, n := range []string{"idx_findings_asset_id_status", "idx_findings_component_tenant",
-			"idx_findings_tenant_status", "idx_findings_tenant_severity", "idx_findings_tenant_priority_sort",
+			"idx_findings_tenant_status", "idx_findings_tenant_severity", order,
 			"idx_findings_tenant_type", "idx_findings_title_trgm"} {
 			if !got[n] {
 				t.Errorf("%s: %s missing", stage, n)

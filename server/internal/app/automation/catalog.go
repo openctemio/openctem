@@ -22,6 +22,8 @@ type CatalogEntry struct {
 	Kind       CatalogKind
 	Type       string
 	Permission permission.Permission
+	// Permissions are all of them, Permission first.
+	Permissions []permission.Permission
 	// RiskClass is what the type asks of the go-live gate ("" for triggers).
 	RiskClass automationdom.RiskClass
 }
@@ -38,12 +40,12 @@ func Catalog() []CatalogEntry {
 		out = append(out, CatalogEntry{Kind: CatalogKindTrigger, Type: string(t)})
 	}
 	for _, a := range actions {
-		perm, _ := NodePermission(automationdom.NodeConfig{ActionType: a})
-		out = append(out, CatalogEntry{Kind: CatalogKindAction, Type: string(a), Permission: perm, RiskClass: automationdom.ActionRisk(a)})
+		perms := NodePermissions(automationdom.NodeConfig{ActionType: a})
+		out = append(out, CatalogEntry{Kind: CatalogKindAction, Type: string(a), Permission: perms[0], Permissions: perms, RiskClass: automationdom.ActionRisk(a)})
 	}
 	for _, n := range notifications {
-		perm, _ := NodePermission(automationdom.NodeConfig{NotificationType: n})
-		out = append(out, CatalogEntry{Kind: CatalogKindNotification, Type: string(n), Permission: perm, RiskClass: automationdom.NotificationRisk(n)})
+		perms := NodePermissions(automationdom.NodeConfig{NotificationType: n})
+		out = append(out, CatalogEntry{Kind: CatalogKindNotification, Type: string(n), Permission: perms[0], Permissions: perms, RiskClass: automationdom.NotificationRisk(n)})
 	}
 	return out
 }

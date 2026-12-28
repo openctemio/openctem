@@ -131,6 +131,95 @@ func PayloadTargets(payload json.RawMessage) []string {
 	return out
 }
 
+// ErrTargetsUnreadable: a payload has a field that names targets, in a form
+// no reader knows.
+var ErrTargetsUnreadable = errors.New("the targets of the command cannot be read")
+
+// PayloadTargetNames are the targets a command payload names (ReadTargetNames);
+// nil when they cannot be read.
+func PayloadTargetNames(payload json.RawMessage) []string {
+	names, err := ReadTargetNames(payload)
+	if err != nil {
+		return nil
+	}
+	return names
+}
+
+// ReadTargetNames are the targets a command payload names: "targets" and
+// "target", the keys sensors read, at the top level and in "context" (the run
+// context a step carries, which narrowPayload narrows too), and the address of
+// a validate command's target; trimmed and de-duplicated. A field that is
+// absent, null or empty names none. One that is present in another form is
+// ErrTargetsUnreadable: a job whose targets nobody can check is not sent.
+func ReadTargetNames(payload json.RawMessage) ([]string, error) {
+	if len(payload) == 0 {
+		return nil, nil
+	}
+	type targetFields struct {
+		Targets json.RawMessage `json:"targets"`
+		Target  json.RawMessage `json:"target"`
+	}
+	var p struct {
+		targetFields
+		Context *targetFields `json:"context"`
+	}
+	if json.Unmarshal(payload, &p) != nil {
+		return nil, ErrTargetsUnreadable
+	}
+	seen := map[string]bool{}
+	var out []string
+	add := func(raw json.RawMessage) error {
+		var name *string
+		if json.Unmarshal(raw, &name) != nil {
+			// A validate command names its probe target as an object.
+			var obj struct {
+				Address *string `json:"address"`
+			}
+			if json.Unmarshal(raw, &obj) != nil || obj.Address == nil {
+				return ErrTargetsUnreadable
+			}
+			name = obj.Address
+		}
+		if name == nil {
+			return nil
+		}
+		if n := strings.TrimSpace(*name); n != "" && !seen[strings.ToLower(n)] {
+			seen[strings.ToLower(n)] = true
+			out = append(out, n)
+		}
+		return nil
+	}
+	fields := []targetFields{p.targetFields}
+	if p.Context != nil {
+		fields = append(fields, *p.Context)
+	}
+	for _, f := range fields {
+		var list []json.RawMessage
+		if len(f.Targets) > 0 && json.Unmarshal(f.Targets, &list) != nil {
+			return nil, ErrTargetsUnreadable
+		}
+		if len(f.Target) > 0 {
+			list = append(list, f.Target)
+		}
+		for _, raw := range list {
+			if err := add(raw); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return out, nil
+}
+
+// NamesTargets reports whether a command of the type sends traffic to the
+// targets its payload names.
+func NamesTargets(t CommandType) bool {
+	switch t {
+	case CommandTypeScan, CommandTypeValidate, CommandTypeRetest, CommandTypeConnectorScan:
+		return true
+	}
+	return false
+}
+
 // ErrTemplateContent: a custom template of a payload does not decode.
 var ErrTemplateContent = errors.New("a custom template content is not valid base64")
 

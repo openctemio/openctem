@@ -60,6 +60,7 @@ import {
 } from '../lib/automation-lifecycle'
 import { useAutomationLabels } from '../lib/use-automation-labels'
 import { formatDay, usePersonName } from '../lib/use-person-name'
+import { AutomationOwnerProblem } from './automation-owner-problem'
 import { AutomationVersionsDialog } from './automation-versions-dialog'
 
 type Draft = { nodes: CreateNodeRequest[]; edges: CreateEdgeRequest[] }
@@ -479,6 +480,8 @@ export function AutomationLifecycleBar({
           )}
         </div>
       )}
+
+      <AutomationOwnerProblem problem={workflow.owner_problem} />
 
       {workflow.disabled_reason === 'uses_removed_type' && (
         <p className="rounded-md border border-warning/40 px-3 py-2 text-sm" role="status">

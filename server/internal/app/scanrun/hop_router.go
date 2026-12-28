@@ -55,6 +55,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/scope/ipset"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/stage"
+	"github.com/openctemio/openctem/server/pkg/onetarget"
 )
 
 // WithHopStore wires stage chaining. Without it every step keeps receiving
@@ -668,10 +669,10 @@ const maxTargetKey = 2048
 // hopTargetKey parses an output's name as a target a sensor may be handed:
 // a host name, an IP address, host:port, or an http(s) URL without
 // credentials. Anything else (control or bidi characters, oversize, other
-// schemes, malformed hosts) is refused. The key is lower-case for hosts.
+// schemes, malformed hosts, text that is not one target) is refused. The key is lower-case for hosts.
 func hopTargetKey(name string) (string, bool) {
-	s := strings.TrimSpace(name)
-	if s == "" || len(s) > maxTargetKey || !utf8.ValidString(s) || hasUnsafeRune(s) {
+	s, err := onetarget.Of(name)
+	if err != nil || len(s) > maxTargetKey || !utf8.ValidString(s) || hasUnsafeRune(s) {
 		return "", false
 	}
 	if strings.Contains(s, "://") {

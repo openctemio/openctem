@@ -51,6 +51,10 @@ func (s storedEvidence) ForAI(_ context.Context, _ shared.ID, ids []shared.ID) (
 	return out, s.err
 }
 
+func (s storedEvidence) CountForAI(context.Context, shared.ID, shared.ID) (int, error) {
+	return 1, s.err
+}
+
 var ownEvidence = EvidenceInput{Connection: string(tenant.AIConnectionOwn), Provider: string(tenant.LLMProviderOpenAICompatible), BaseURL: ownURL, Version: confirmed.Version}
 
 func evidencePrompt(t *testing.T, s *MaskingService, tid shared.ID, f *vulnerability.Finding, conn tenant.AIConnection, class aipolicy.Class) string {
@@ -210,5 +214,37 @@ func TestEvidence_StopIsAuditedByWhatItRemoved(t *testing.T) {
 	}
 	if len(rows.rows) != 1 || rows.rows[0].Action() != audit.ActionAIEvidenceStopped {
 		t.Fatalf("%d audit entries", len(rows.rows))
+	}
+}
+
+type countedSource struct{ reads int }
+
+func (c *countedSource) ForFinding(context.Context, *vulnerability.Finding, tenant.AIConnection, aipolicy.Class, []string) (aievidence.Evidence, error) {
+	c.reads++
+	return aievidence.Evidence{Parts: []aievidence.Part{{Field: aipolicy.FieldFindingOutput, Text: "x"}}}, nil
+}
+
+func (c *countedSource) CountRecorded(context.Context, *vulnerability.Finding) (int, error) {
+	c.reads++
+	return 4, nil
+}
+
+// The masker and the names of the asset need nothing of what was recorded.
+func TestMaskerInput_ReadsNoRecords(t *testing.T) {
+	s, repo, _, tid, f, _ := realDataFixture(t, ownModel())
+	c := &countedSource{}
+	s.SetEvidence(c, repo)
+	in, err := s.MaskerInput(t.Context(), tid, f, aipolicy.ClassRestricted, *repo.conn, make([]byte, aimask.KeySize))
+	if err != nil || in.Evidence != nil {
+		t.Fatalf("%+v %v", in.Evidence, err)
+	}
+	if _, err := s.AssetNames(t.Context(), tid, f); err != nil {
+		t.Fatal(err)
+	}
+	if c.reads != 0 {
+		t.Errorf("%d reads", c.reads)
+	}
+	if in, err = s.BundleInput(t.Context(), tid, f, aipolicy.ClassRestricted, *repo.conn, make([]byte, aimask.KeySize)); err != nil || in.Evidence == nil || c.reads != 1 {
+		t.Errorf("with evidence: %+v, %d reads, %v", in.Evidence, c.reads, err)
 	}
 }

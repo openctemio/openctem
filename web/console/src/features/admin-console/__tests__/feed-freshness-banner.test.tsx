@@ -1,5 +1,12 @@
-import { describe, expect, it } from 'vitest'
-import { freshnessLines, type AdminFreshnessCondition } from '../components/feed-freshness-banner'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { render, screen } from '@testing-library/react'
+import {
+  FeedFreshnessBanner,
+  FeedFreshnessMark,
+  freshnessLines,
+  type AdminFreshnessCondition,
+} from '../components/feed-freshness-banner'
+import { buildFeedAttention } from '../lib/attention'
 import { codeProblem } from '../lib/feed-status'
 
 /** The fallback text with its params filled in, as the English catalog renders. */
@@ -13,6 +20,64 @@ const cond = (c: Partial<AdminFreshnessCondition>): AdminFreshnessCondition => (
   since: '2026-11-20T00:00:00Z',
   detail: 'English detail',
   ...c,
+})
+
+const page = vi.hoisted(() => ({ path: '/', freshness: undefined as unknown }))
+vi.mock('next/navigation', () => ({ usePathname: () => page.path }))
+vi.mock('swr', () => ({ default: () => ({ data: page.freshness }) }))
+
+describe('where the console says that the data is out of date', () => {
+  beforeEach(() => {
+    page.freshness = {
+      stale: true,
+      reasons: [],
+      conditions: [cond({ key: 'data_stale:kev', source: 'kev', limit_seconds: 43200 })],
+    }
+  })
+  const show = (path: string) => {
+    page.path = path
+    render(
+      <>
+        <FeedFreshnessBanner />
+        <FeedFreshnessMark />
+      </>
+    )
+  }
+
+  it('is one line on Threat intelligence that opens to the cause, not an alarm', () => {
+    show('/system/threat-intel')
+    const line = screen.getByTestId('feed-freshness-banner')
+    expect(line).not.toHaveAttribute('open')
+    expect(line).toHaveTextContent(/no data has been loaded yet/)
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByTestId('feed-freshness-mark')).toBeNull()
+  })
+
+  it('is a small mark in the header of the other pages', () => {
+    show('/organizations')
+    expect(screen.queryByTestId('feed-freshness-banner')).toBeNull()
+    expect(screen.getByRole('link', { name: 'Vulnerability data is out of date' })).toHaveAttribute(
+      'href',
+      '/system/threat-intel'
+    )
+  })
+
+  it('is an item of the attention list on Overview', () => {
+    show('/')
+    expect(screen.queryByTestId('feed-freshness-banner')).toBeNull()
+    expect(screen.queryByTestId('feed-freshness-mark')).toBeNull()
+    expect(buildFeedAttention({ stale: true })).toMatchObject([
+      { id: 'feeds-stale', href: '/system/threat-intel' },
+    ])
+  })
+
+  it('says nothing while the data is current', () => {
+    page.freshness = { stale: false, reasons: [], conditions: [] }
+    show('/organizations')
+    expect(screen.queryByTestId('feed-freshness-mark')).toBeNull()
+    expect(buildFeedAttention({ stale: false })).toEqual([])
+    expect(buildFeedAttention(undefined)).toEqual([])
+  })
 })
 
 describe('freshnessLines', () => {

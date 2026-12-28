@@ -1,9 +1,8 @@
 'use client'
 
-import type { ReactNode } from 'react'
 import { SettingsPage } from '@/features/shared'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { TeamsSection } from '@/features/access-control/components/teams-section'
+import { TeamsSection, type SectionProps } from '@/features/access-control/components/teams-section'
 import { AssignmentRulesSection } from '@/features/access-control/components/assignment-rules-section'
 import { replaceUrlSearch, useUrlFilter } from '@/hooks/use-url-param'
 import { useHasPermission, Permission } from '@/lib/permissions'
@@ -32,9 +31,32 @@ export default function TeamsPage() {
     replaceUrlSearch(params)
   }
 
-  const frame = (actions: ReactNode, content: ReactNode, readOnly: boolean) => (
+  const frame: SectionProps['frame'] = (actions, content, readOnly, count) => (
     <SettingsPage
       title={t('org.teamsPage.title', 'Teams')}
+      tabs={
+        canSeeRules ? (
+          <Tabs value={tab} onValueChange={setTab}>
+            <TabsList aria-label={t('org.teamsPage.tabsLabel', 'Teams and rules')}>
+              <TabsTrigger value="teams">{t('org.teamsPage.tabTeams', 'Teams')}</TabsTrigger>
+              <TabsTrigger value="assignment-rules">
+                {t('org.teamsPage.tabRules', 'Assignment rules')}
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+        ) : undefined
+      }
+      lead={
+        tab === 'teams'
+          ? t('org.teamsPage.lead', 'Teams decide which assets a person sees')
+          : count === undefined
+            ? { title: t('org.teamsPage.tabRules', 'Assignment rules') }
+            : t(
+                'org.teamsPage.rulesLead',
+                '{count, plural, =0 {No rules yet} one {# rule, checked from the top} other {# rules, checked from the top}}',
+                { count }
+              )
+      }
       description={
         tab === 'teams'
           ? t(
@@ -46,26 +68,9 @@ export default function TeamsPage() {
               'Rules route new findings to teams automatically, checked in priority order (higher number first).'
             )
       }
-      readOnly={
-        readOnly
-          ? t(
-              'org.teamsPage.readOnly',
-              'View only. Only owners and administrators can change these settings.'
-            )
-          : undefined
-      }
+      readOnly={readOnly}
       actions={actions}
     >
-      {canSeeRules && (
-        <Tabs value={tab} onValueChange={setTab}>
-          <TabsList aria-label={t('org.teamsPage.tabsLabel', 'Teams and rules')}>
-            <TabsTrigger value="teams">{t('org.teamsPage.tabTeams', 'Teams')}</TabsTrigger>
-            <TabsTrigger value="assignment-rules">
-              {t('org.teamsPage.tabRules', 'Assignment rules')}
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
-      )}
       {content}
     </SettingsPage>
   )

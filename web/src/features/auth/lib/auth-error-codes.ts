@@ -12,6 +12,7 @@ import type { LoginErrorCode } from './login-error'
 
 export { lockedUntilVars } from '@/lib/api/locked-until'
 import { LOCKED_UNTIL_KEY } from '@/lib/api/locked-until'
+import { tooManyAttemptsText } from '@/lib/api/too-many-attempts'
 
 /** Every code the sign-in API can answer with. Kept in step with the API table by a test. */
 export const AUTH_ERROR_CODES = [
@@ -63,6 +64,8 @@ export const AUTH_ERROR_CODES = [
   'SSO_EXCHANGE_FAILED',
   'SSO_USERINFO_FAILED',
   'SSO_INVALID_ID_TOKEN',
+  'SSO_SIGN_IN_NOT_FRESH',
+  'SSO_LINK_OTHER_ADDRESS',
   'SSO_NO_EMAIL',
   'SSO_REGISTRATION_DISABLED',
   'SSO_DOMAIN_NOT_ALLOWED',
@@ -130,7 +133,15 @@ export function describeAuthCode(
 ): string | undefined {
   if (!code || !KNOWN.has(code)) return undefined
   if (code === 'ACCOUNT_LOCKED' && vars?.until) return t(LOCKED_UNTIL_KEY, undefined, vars)
+  if (code === 'RATE_LIMIT_EXCEEDED' && vars?.retryAfter) {
+    return tooManyAttemptsText(t, String(vars.retryAfter))
+  }
   return t(`errors.auth.${code}`, undefined, vars)
+}
+
+/** The Retry-After of a refusal as `vars` for the texts below. */
+export function retryAfterVars(retryAfter: string | undefined): { retryAfter: string } | undefined {
+  return retryAfter ? { retryAfter } : undefined
 }
 
 /**
@@ -158,6 +169,7 @@ const LOGIN_CODE_FOR_API_CODE: Readonly<Record<string, LoginErrorCode>> = {
   SSO_DOMAIN_NOT_ALLOWED: 'domain_not_allowed',
   ACCOUNT_LINK_REQUIRED: 'link_required',
   SSO_REQUIRED: 'sso_required',
+  SSO_SIGN_IN_NOT_FRESH: 'not_fresh',
   SSO_DIFFERENT_METHOD: 'different_method',
   USE_ADMIN_CONSOLE: 'use_console',
   EMAIL_UNVERIFIED_AT_IDP: 'email_unverified_at_idp',

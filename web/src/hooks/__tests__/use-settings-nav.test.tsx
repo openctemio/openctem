@@ -12,6 +12,8 @@ const state = {
   subModules: {} as Record<string, { slug: string; release_status?: string }[]>,
   limitsApply: undefined as boolean | undefined,
   fetchers: [] as unknown[],
+  bootstrap: { isBootstrapped: true, isLoading: false, error: null as Error | null },
+  permissionsLoading: false,
 }
 
 vi.mock('@/lib/permissions/hooks', () => ({
@@ -21,10 +23,12 @@ vi.mock('@/lib/permissions/hooks', () => ({
     isRole: () => false,
     isAnyRole: () => false,
     tenantRole: 'member',
+    isLoading: state.permissionsLoading,
   }),
 }))
 vi.mock('@/context/bootstrap-provider', () => ({
   useBootstrapModules: () => ({ moduleIds: state.moduleIds, modules: [] }),
+  useBootstrapContextSafe: () => state.bootstrap,
 }))
 vi.mock('@/features/integrations/api/use-tenant-modules', () => ({
   useTenantModules: () => ({ subModules: state.subModules }),
@@ -39,7 +43,7 @@ vi.mock('@/context/i18n-provider', () => ({
   useTranslation: () => ({ t: (_k: string, fallback: string) => fallback }),
 }))
 
-import { useSettingsNav } from '../use-settings-nav'
+import { useSettingsHome, useSettingsNav } from '../use-settings-nav'
 import { Permission } from '@/lib/permissions'
 
 const ids = () =>
@@ -52,10 +56,12 @@ beforeEach(() => {
   state.subModules = {}
   state.limitsApply = undefined
   state.fetchers = []
+  state.bootstrap = { isBootstrapped: true, isLoading: false, error: null }
+  state.permissionsLoading = false
 })
 
 describe('useSettingsNav', () => {
-  it('a user with no permissions sees only Your membership', () => {
+  it('a user with no permissions sees only You in this organization', () => {
     expect(groupIds()).toEqual(['membership'])
     expect(ids()).toEqual(['membership', 'my-notifications', 'activity', 'connected-apps'])
   })
@@ -105,5 +111,35 @@ describe('useSettingsNav', () => {
     state.perms = new Set([Permission.AuditRead])
     state.limitsApply = true
     expect(ids()).not.toContain('limits')
+  })
+})
+
+describe('useSettingsHome', () => {
+  const home = () => renderHook(() => useSettingsHome()).result.current
+
+  it('is General for an owner or administrator', () => {
+    state.perms = new Set([Permission.TeamUpdate, Permission.MembersRead])
+    expect(home()).toBe('/settings/general')
+  })
+
+  it('is a page the person may open, never a refusal, for a member or viewer', () => {
+    state.perms = new Set([Permission.FindingsRead, Permission.ScansRead])
+    expect(home()).toBe('/settings/me')
+    state.perms = new Set()
+    expect(home()).toBe('/settings/me')
+  })
+
+  it('waits for the permissions instead of guessing', () => {
+    state.perms = new Set([Permission.TeamUpdate])
+    state.permissionsLoading = true
+    expect(home()).toBeUndefined()
+    state.permissionsLoading = false
+    state.bootstrap = { isBootstrapped: false, isLoading: true, error: null }
+    expect(home()).toBeUndefined()
+  })
+
+  it('still opens a page when the permissions cannot be read', () => {
+    state.bootstrap = { isBootstrapped: false, isLoading: false, error: new Error('down') }
+    expect(home()).toBe('/settings/me')
   })
 })

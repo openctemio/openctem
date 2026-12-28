@@ -1,6 +1,7 @@
 'use client'
 
 import dynamic from 'next/dynamic'
+import { loadPart } from '@/lib/deployment-skew'
 
 // A branch of the dashboard layout that most sessions never render: the
 // confirm-a-social-link prompt (only after a refused sign-in). A next/dynamic
@@ -10,7 +11,9 @@ import dynamic from 'next/dynamic'
 
 export const LazyPendingLinkPrompt = dynamic(
   () =>
-    import('@/features/account/components/pending-link-prompt').then((m) => m.PendingLinkPrompt),
+    loadPart(() =>
+      import('@/features/account/components/pending-link-prompt').then((m) => m.PendingLinkPrompt)
+    ),
   { ssr: false }
 )
 
@@ -19,8 +22,10 @@ export const LazyPendingLinkPrompt = dynamic(
 // with every route (shell-static-imports.test.ts).
 export const LazyFeedFreshnessBanner = dynamic(
   () =>
-    import('@/features/threat-intel/components/feed-freshness-banner').then(
-      (m) => m.FeedFreshnessBanner
+    loadPart(() =>
+      import('@/features/threat-intel/components/feed-freshness-banner').then(
+        (m) => m.FeedFreshnessBanner
+      )
     ),
   { ssr: false }
 )

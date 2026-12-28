@@ -52,8 +52,14 @@ func (h *WorkflowHandler) GetCatalog(w http.ResponseWriter, r *http.Request) {
 		entry := WorkflowCatalogEntry{
 			Type:       e.Type,
 			Permission: string(e.Permission),
-			Allowed:    e.Permission == "" || middleware.HasPermission(r.Context(), string(e.Permission)),
+			Allowed:    true,
 			RiskClass:  string(e.RiskClass),
+		}
+		for _, p := range e.Permissions {
+			if !middleware.HasPermission(r.Context(), string(p)) {
+				entry.Permission, entry.Allowed = string(p), false // the one to ask for
+				break
+			}
 		}
 		switch e.Kind {
 		case automationsvc.CatalogKindTrigger:

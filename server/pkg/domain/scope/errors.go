@@ -54,6 +54,8 @@ var (
 type Existing struct {
 	ID     shared.ID
 	Status Status
+	// ProgramID is the bug-bounty program the entry belongs to, if any.
+	ProgramID *shared.ID
 }
 
 // DuplicateError refuses a new scope entry or exclusion whose pattern the

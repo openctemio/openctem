@@ -75,8 +75,7 @@ func (r *CIRunRepository) SetGateBaseline(ctx context.Context, b *cirun.GateBase
 	}
 	defer func() { _ = tx.Rollback() }()
 	var branch sql.NullString
-	if err := tx.QueryRowContext(ctx, `SELECT name FROM repository_branches WHERE repository_id = $1 AND is_default
-		ORDER BY updated_at DESC LIMIT 1`, b.RepositoryAssetID.String()).Scan(&branch); err != nil && !errors.Is(err, sql.ErrNoRows) {
+	if err := tx.QueryRowContext(ctx, `SELECT name FROM repository_branches WHERE id = `+defaultBranchIDSQL("$1::uuid"), b.RepositoryAssetID.String()).Scan(&branch); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return fmt.Errorf("read default branch: %w", err)
 	}
 	b.Branch = branch.String
@@ -102,7 +101,7 @@ func (r *CIRunRepository) SetGateBaseline(ctx context.Context, b *cirun.GateBase
 		FROM finding_branch_occurrences o
 		JOIN findings f ON f.id = o.finding_id AND f.tenant_id = o.tenant_id
 		JOIN repository_branches rb ON rb.id = o.branch_id
-		WHERE o.tenant_id = $1 AND f.asset_id = $2 AND rb.repository_id = $2 AND rb.is_default
+		WHERE o.tenant_id = $1 AND f.asset_id = $2 AND rb.repository_id = $2 AND rb.id = `+defaultBranchIDSQL("$2::uuid")+`
 		  AND o.status = 'open' AND f.fingerprint <> ''`,
 		b.TenantID.String(), b.RepositoryAssetID.String())
 	if err != nil {

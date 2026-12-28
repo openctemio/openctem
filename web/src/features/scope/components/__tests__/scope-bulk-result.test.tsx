@@ -19,8 +19,20 @@ describe('ScopeBulkResult', () => {
         refused={1}
         unsent={['late.io']}
         results={[
-          { pattern: '*.a.io', target_type: 'domain', result: 'created', status: 'active' },
-          { pattern: '*.b.io', target_type: 'domain', result: 'created', status: 'pending' },
+          {
+            pattern: '*.a.io',
+            target_type: 'domain',
+            result: 'created',
+            status: 'active',
+            discovery_left_off: true,
+          },
+          {
+            pattern: '*.b.io',
+            target_type: 'domain',
+            result: 'created',
+            status: 'pending',
+            needs_full_access: true,
+          },
           { pattern: '*.c.io', target_type: 'domain', result: 'exists', status: 'active' },
           {
             pattern: 'bad.io',
@@ -37,7 +49,10 @@ describe('ScopeBulkResult', () => {
     )
     const rows = screen.getAllByRole('listitem')
     expect(within(rows[0]).getByText('Added')).toBeInTheDocument()
+    expect(within(rows[0]).getByText(/Finds no further names/)).toBeInTheDocument()
     expect(within(rows[1]).getByText('Added, waiting for approval')).toBeInTheDocument()
+    expect(within(rows[1]).getByText(/Someone with access to all assets/)).toBeInTheDocument()
+    expect(screen.getAllByText(/Someone with access to all assets/)).toHaveLength(1)
     expect(within(rows[2]).getByText('Already in scope')).toBeInTheDocument()
     expect(within(rows[3]).getByText('Refused')).toBeInTheDocument()
     expect(

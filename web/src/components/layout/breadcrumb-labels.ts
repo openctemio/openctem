@@ -80,7 +80,7 @@ const PATH_LABELS: Record<string, Named> = {
     key: 'scans.ci.callback.title',
   },
   '/settings/scanning/content': {
-    label: 'Scanner content',
+    label: 'Content freshness',
     key: 'sensors.contentPolicy.page.title',
   },
   '/control-testing': { label: 'Control testing', key: 'validation.controlTesting.title' },
@@ -224,6 +224,7 @@ export function breadcrumbLabelKey(path: string, segment: string): string | unde
  * the crumb for an id until its page names the record. Never the id itself.
  */
 const RECORD_LABELS: Record<string, string> = {
+  'ai-work': 'AI work',
   assets: 'Asset',
   campaigns: 'Campaign',
   cycles: 'Cycle',

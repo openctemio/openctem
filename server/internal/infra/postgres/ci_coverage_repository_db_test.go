@@ -70,7 +70,7 @@ func TestCICoverageRepository(t *testing.T) {
 	}
 	lastA := now.Add(-20 * 24 * time.Hour)
 	run(tenant, pA, lastA, `[{"name":"semgrep"},{"name":"gitleaks"},{"name":"unknown-tool"}]`, "fp-only-a", "fp-shared", "fp-seen-later")
-	run(tenant, pB, now.Add(-time.Hour), `[{"name":"trivy"}]`, "fp-shared")
+	run(tenant, pB, now.Add(-time.Hour), `[{"name":"trivy","sources":["container"]}]`, "fp-shared")
 	run(other, pOther, now, `[{"name":"semgrep"}]`, "fp-only-a")
 
 	// Daemon scans: sensor commands whose completed reports touched a
@@ -123,12 +123,17 @@ func TestCICoverageRepository(t *testing.T) {
 		if o.RepositoryAssetID == repoA && o.SourceKind == cirun.SourceScan {
 			t.Fatalf("a failed, expired or other tenant's scan observed: %+v", o)
 		}
-		got[o.RepositoryAssetID.String()+"/"+string(o.Capability)+"/"+o.SourceKind]++
+		key := o.RepositoryAssetID.String() + "/" + string(o.Capability) + "/" + o.SourceKind
+		if o.Unknown {
+			key += "/unknown"
+		}
+		got[key]++
 	}
 	want := []string{
 		repoA.String() + "/sast/" + cirun.SourcePipeline, repoA.String() + "/secrets/" + cirun.SourcePipeline,
-		// trivy reports sca and iac; checkov (a daemon scan) iac.
-		repoB.String() + "/sca/" + cirun.SourcePipeline, repoB.String() + "/iac/" + cirun.SourcePipeline,
+		// trivy can do sca and iac and did not say; checkov (a daemon scan)
+		// does iac only.
+		repoB.String() + "/sca/" + cirun.SourcePipeline + "/unknown", repoB.String() + "/iac/" + cirun.SourcePipeline + "/unknown",
 		repoB.String() + "/iac/" + cirun.SourceScan,
 	}
 	for _, k := range want {
@@ -248,7 +253,23 @@ func TestCICoverageRepository(t *testing.T) {
 	if _, err := db.ExecContext(ctx, `INSERT INTO ci_run_findings (tenant_id, run_id, fingerprint) VALUES ($1, $2, 'fp-secret-a')`, tenant.String(), runA); err != nil {
 		t.Fatal(err)
 	}
-	_, closed, err := repo.RetirePipeline(ctx, tenant, pA.ID, nil, "workflow deleted from the repository", now)
+	// The confirmation counts what closes, and how many of it a person keeps
+	// open; another tenant counts nothing.
+	if _, err := db.ExecContext(ctx, `UPDATE findings SET kept_open_evidence_at = last_seen_at WHERE id = ANY($1::uuid[])`,
+		pq.Array([]string{onlyA.String(), secretID.String(), otherFinding.String()})); err != nil {
+		t.Fatal(err)
+	}
+	if n, kept, err := repo.RetirePreview(ctx, tenant, pA); err != nil || n != 1 || kept != 1 {
+		t.Fatalf("retire preview = %d, %d kept open, %v; want 1 and 1", n, kept, err)
+	}
+	if n, kept, err := repo.RetirePreview(ctx, other, pA); err != nil || n != 0 || kept != 0 {
+		t.Fatalf("cross-tenant retire preview = %d, %d, %v", n, kept, err)
+	}
+	person := shared.NewID()
+	if _, err := db.ExecContext(ctx, `INSERT INTO users (id, email, name) VALUES ($1::uuid, 'pipe-' || $1::text || '@example.com', 'Reviewer')`, person.String()); err != nil {
+		t.Fatal(err)
+	}
+	_, closed, err := repo.RetirePipeline(ctx, tenant, pA.ID, &person, "workflow deleted from the repository", now)
 	if err != nil || len(closed) != 1 || closed[0] != onlyA {
 		t.Fatalf("retire = %v %v", closed, err)
 	}
@@ -257,6 +278,11 @@ func TestCICoverageRepository(t *testing.T) {
 	}
 	if st, _ := status(onlyA); st != "resolved" {
 		t.Fatalf("retired-source finding = %s", st)
+	}
+	var named int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM finding_activities WHERE finding_id = $1 AND actor_id = $2 AND source = 'ci_retire'`,
+		onlyA.String(), person.String()).Scan(&named); err != nil || named != 1 {
+		t.Fatalf("the timeline names the act and the person %d times, %v", named, err)
 	}
 	if st, _ := status(shared1); st != "new" {
 		t.Fatal("a finding another pipeline reports was closed")

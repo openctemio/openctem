@@ -21,11 +21,11 @@ func TestGitHubClient_RecentIssues(t *testing.T) {
 	}))
 	defer srv.Close()
 	c := newGitHubClientForTest(srv.URL, "tok")
-	got, err := c.RecentIssues(context.Background(), "o/x", "r", "openctem")
+	got, err := c.RecentIssues(context.Background(), "o?x", "r", "openctem")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if path != "/repos/o%2Fx/r/issues" {
+	if path != "/repos/o%3Fx/r/issues" {
 		t.Errorf("path %q: owner must be escaped", path)
 	}
 	if query != "direction=desc&labels=openctem&per_page=100&sort=created&state=all" {

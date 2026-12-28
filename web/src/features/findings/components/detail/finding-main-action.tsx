@@ -14,7 +14,8 @@
  * findings:verify and the server's `can_retest` (the Proof of fix section's
  * rule), Mark fix applied needs the status permission, an unlocked finding and
  * the lifecycle's allowed move (asked when clicked, as the status menu does),
- * Add to task needs the task permission and the remediation module. When the
+ * Add to task needs the task permission and the remediation module, and is never
+ * offered on a pentest finding (it is fixed through its campaign). When the
  * state's own action is not available the next one down applies.
  */
 
@@ -25,7 +26,6 @@ import { toast } from 'sonner'
 import { useTranslation } from '@/context/i18n-provider'
 import { usePermissions } from '@/context/permission-provider'
 import { Button } from '@/components/ui/button'
-import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useCanMutate } from '@/lib/permissions'
 import { safeHref } from '@/lib/safe-href'
 import { getErrorMessage } from '@/lib/api/error-handler'
@@ -38,6 +38,7 @@ import type { TransitionDecision } from '../../api/use-finding-transitions'
 import { firstReason } from '../../lib/transition-reasons'
 import { isTriageLocked } from '../../lib/finding-detail'
 import { findingStatusesInCategory, type FindingDetail, type FindingStatus } from '../../types'
+import { RetestConfirmDialog } from './retest-confirm-dialog'
 
 export type FindingMainActionKind = 'open-original' | 'retest' | 'mark-fixed' | 'add-to-task'
 
@@ -64,7 +65,8 @@ export function useFindingMainActionKind({
   const { hasPermission } = usePermissions()
   const canCreateTask = useCanMutate('POST /api/v1/remediation/tasks')
   const remediationEnabled = useModuleEnabled('remediation')
-  const canAddToTask = canCreateTask && remediationEnabled
+  // The API refuses a pentest finding in a task: its campaign is where it is fixed.
+  const canAddToTask = canCreateTask && remediationEnabled && finding.source !== 'pentest'
   const canMoveStatus =
     useCanMutate('PATCH /api/v1/findings/{id}/status') && !isTriageLocked(finding.source)
   const mayVerify = hasPermission('findings:verify')
@@ -201,17 +203,7 @@ export function FindingMainAction({ finding, status, onStatusMove }: FindingMain
         </Button>
       )}
 
-      <ConfirmDialog
-        open={retestOpen}
-        onOpenChange={setRetestOpen}
-        title={t('findings.retestPanel.confirmTitle', 'Retest this finding now?')}
-        desc={t(
-          'findings.retestPanel.confirmDesc',
-          "This sends scan traffic to the finding's target now. The result is added to the retest history, and a verified fix can move the finding."
-        )}
-        confirmText={t('findings.retestPanel.confirmButton', 'Send retest')}
-        handleConfirm={retestNow}
-      />
+      <RetestConfirmDialog open={retestOpen} onOpenChange={setRetestOpen} onConfirm={retestNow} />
 
       {canAddToTask && taskOpen && (
         <AddFindingsToTaskDialog

@@ -331,7 +331,7 @@ func (h *CIAdminHandler) ResetCodeScanRepository(w http.ResponseWriter, r *http.
 
 // RebaselineCodeScanRepository handles POST /api/v1/ci/code-scanning/repositories/{id}/baseline
 // @Summary      Re-baseline a repository now
-// @Description  Audited. Queues a full scan of every known protected branch of the repository (its default branch is recorded first when no branch is known); branches already queued or running stay as they are. 409 when no known branch is protected, 400 when code scanning is off for the repository, 404 outside the caller's data scope.
+// @Description  Audited. Queues a full scan of every known protected branch of the repository (its default branch is recorded first when no branch is known); branches already queued or running stay as they are. 409 when no known branch is protected, or when only the default branch is and it is not known yet. 400 when code scanning is off for the repository, 404 outside the caller's data scope.
 // @Tags         CI
 // @Produce      json
 // @Security     BearerAuth

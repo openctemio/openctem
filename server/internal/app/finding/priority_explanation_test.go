@@ -177,3 +177,23 @@ func TestExplainFinding_RuleCannotGoBelowExploitationFloor(t *testing.T) {
 		t.Fatalf("rule name = %v", exp.RuleName)
 	}
 }
+
+// "false" and "nobody said" are different answers, and the explanation says which.
+func TestExplainFinding_InternetReach(t *testing.T) {
+	for exposure, want := range map[asset.Exposure]vulnerability.InternetReachState{
+		asset.ExposurePublic: vulnerability.InternetReachable, asset.ExposurePrivate: vulnerability.InternetNotReachable,
+		asset.ExposureUnknown: vulnerability.InternetReachUnknown,
+	} {
+		a := buildExplainAsset(t)
+		if err := a.UpdateExposure(exposure); err != nil {
+			t.Fatal(err)
+		}
+		exp, err := newExplainSvc(&explainFindingRepo{f: buildExplainFinding(t)}, &explainAssetRepo{a: a}).ExplainFinding(context.Background(), shared.NewID(), shared.NewID())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := exp.Factors.InternetReach.State; got != want {
+			t.Errorf("%s: %s, want %s", exposure, got, want)
+		}
+	}
+}

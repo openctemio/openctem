@@ -52,7 +52,7 @@ func TestCheckClosingRuleNeedsFullAccess(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			s := &Service{dataScope: fakeDS{c.ds}, exclusionMatches: fakeMatches{}}
-			err := s.checkClosingReach(context.Background(), shared.NewID(), c.kind, c.typ, c.pattern, c.perm)
+			_, err := s.checkClosingReach(context.Background(), shared.NewID(), c.kind, c.typ, c.pattern, c.perm)
 			if c.refused {
 				if !errors.Is(err, ErrClosingRuleNeedsFullAccess) {
 					t.Fatalf("err = %v, want ErrClosingRuleNeedsFullAccess", err)

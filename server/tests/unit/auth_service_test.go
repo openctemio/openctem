@@ -1621,10 +1621,9 @@ func TestAuthService_Login(t *testing.T) {
 		}
 	})
 
-	// A guess against an already-locked account counts, but the lock only
-	// grows at the next run of MaxLoginAttempts failures (backoff), so one
-	// guess does not move it.
-	t.Run("locked account guess counts without moving the lock", func(t *testing.T) {
+	// A guess against a locked account is refused whatever it is: it neither
+	// counts nor moves the lock.
+	t.Run("a guess during the lock neither counts nor moves the lock", func(t *testing.T) {
 		svc, deps := newTestAuthService()
 		u := seedAuthLockedUser(deps.userRepo, "locked2@example.com", stateHash(t))
 		lockedUntil := *u.LockedUntil()
@@ -1632,8 +1631,8 @@ func TestAuthService_Login(t *testing.T) {
 			Email:    "locked2@example.com",
 			Password: "WrongPassword!",
 		})
-		if u.FailedLoginAttempts() != 6 {
-			t.Errorf("failed attempts = %d, want 6 (the guess during the lock counts)", u.FailedLoginAttempts())
+		if u.FailedLoginAttempts() != 5 {
+			t.Errorf("failed attempts = %d, want 5 as before the guess", u.FailedLoginAttempts())
 		}
 		if !u.LockedUntil().Equal(lockedUntil) {
 			t.Errorf("one guess moved the lock from %v to %v", lockedUntil, *u.LockedUntil())
@@ -3008,7 +3007,7 @@ func TestAuthService_ResetPassword_RepoInvalidTokenErrorIsInvalidResetToken(t *t
 // The services mutate the user they hold before calling these targeted
 // updates, and this mock stores that same pointer, so there is nothing more to
 // write here.
-func (m *mockAuthUserRepo) RecordFailedLogin(_ context.Context, _ shared.ID, _ int, _ time.Duration) (*time.Time, error) {
+func (m *mockAuthUserRepo) RecordFailedLogin(_ context.Context, _ shared.ID, _ user.FailedLogin) (*time.Time, error) {
 	m.updateCalls++
 	return nil, m.updateErr
 }

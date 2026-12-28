@@ -132,10 +132,14 @@ export function useSSOEnforcement(id: string | null) {
 /**
  * Turns Require SSO on or off. When turning it on, `revokeCredentials` (default
  * true on the API) revokes the user API keys and connector grants that exist
- * at that moment; keys made later from SSO sessions keep working.
+ * at that moment; keys made later from SSO sessions keep working. `ended` says
+ * how many were revoked, or that it failed: send true again to try again.
  */
 export function setSSOEnforcement(id: string, enforced: boolean, revokeCredentials?: boolean) {
-  return adminFetch<{ enforced: boolean }>(`/tenants/${id}/sso/enforcement`, {
+  return adminFetch<{
+    enforced: boolean
+    ended?: { connections: number; api_keys: number; failed: boolean }
+  }>(`/tenants/${id}/sso/enforcement`, {
     method: 'PUT',
     body:
       revokeCredentials === undefined

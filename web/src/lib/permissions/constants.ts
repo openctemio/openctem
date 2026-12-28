@@ -224,6 +224,8 @@ export const Permission = {
   // CI runs, trust configurations and the gate (RFC-051); write and
   // override are admin-only.
   CIRead: 'scans:ci:read',
+  // The runs of the holder's repositories only; CIRead covers it.
+  CIRunsRead: 'scans:ci:runs:read',
   CIWrite: 'scans:ci:write',
   CIPolicy: 'scans:ci:policy',
   CIOverride: 'scans:ci:override',
@@ -685,8 +687,8 @@ export const PermissionLabels: Partial<Record<PermissionString, string>> = {
   [Permission.FindingsRetestChecksWrite]: 'Manage Finding Retest Checks',
   [Permission.FindingsViewsShare]: 'Share Saved Views With the Organization',
   [Permission.VulnerabilitiesRead]: 'View Vulnerabilities',
-  [Permission.CredentialsRead]: 'View Credentials',
-  [Permission.CredentialsWrite]: 'Manage Credentials',
+  [Permission.CredentialsRead]: 'See Leaked Accounts',
+  [Permission.CredentialsWrite]: 'Handle Leaked Accounts',
   [Permission.RemediationRead]: 'View Remediation',
   [Permission.RemediationWrite]: 'Manage Remediation',
   [Permission.AutomationsRead]: 'View Automations',
@@ -723,7 +725,8 @@ export const PermissionLabels: Partial<Record<PermissionString, string>> = {
   [Permission.SecretStoreRead]: 'View Secret Store',
   [Permission.SecretStoreWrite]: 'Manage Secret Store',
   [Permission.SecretStoreDelete]: 'Delete Secrets',
-  [Permission.CIRead]: 'View CI Runs',
+  [Permission.CIRead]: 'View CI/CD',
+  [Permission.CIRunsRead]: 'View CI Runs Only',
   [Permission.CIWrite]: 'Manage CI Trust',
   [Permission.CIPolicy]: 'Manage CI Gate Policies',
   [Permission.CIOverride]: 'Override the CI Gate',
@@ -1254,7 +1257,6 @@ export const RolePermissions: Record<RoleString, PermissionString[]> = {
     Permission.ExposuresWrite,
     Permission.SuppressionsRead,
     Permission.VulnerabilitiesRead,
-    Permission.CredentialsRead,
     Permission.RemediationRead,
     Permission.RemediationWrite,
     Permission.AutomationsRead,
@@ -1368,7 +1370,6 @@ export const RolePermissions: Record<RoleString, PermissionString[]> = {
     Permission.ExposuresRead,
     Permission.SuppressionsRead,
     Permission.VulnerabilitiesRead,
-    Permission.CredentialsRead,
     Permission.RemediationRead,
     Permission.AutomationsRead,
     // Scans (read only)

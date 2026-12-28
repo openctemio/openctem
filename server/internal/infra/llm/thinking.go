@@ -76,6 +76,7 @@ func (r *CompletionResponse) alsoPaid(o *CompletionResponse) {
 	r.PromptTokens += o.PromptTokens
 	r.CompletionTokens += o.CompletionTokens
 	r.TotalTokens += o.TotalTokens
+	r.CacheRead, r.CacheWritten = both(r.CacheRead, o.CacheRead), both(r.CacheWritten, o.CacheWritten)
 	r.UsageEstimated = r.UsageEstimated || o.UsageEstimated
 }
 

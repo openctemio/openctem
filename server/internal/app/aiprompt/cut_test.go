@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/openctemio/openctem/server/pkg/safetext"
+	"github.com/openctemio/openctem/server/pkg/safetext/linksample"
 )
 
 // A secret that lies across the cut has no shape left that the masking after
@@ -26,6 +27,22 @@ func TestClean_NoPartOfASecretAtTheCut(t *testing.T) {
 			got := Clean(lead + tc.before + tc.secret + strings.Repeat("\nmore words", 6000)).Text
 			if kept := safetext.RedactSecrets(got); strings.Contains(kept, tc.part) {
 				t.Fatalf("%s, cut after %d bytes of it: ends %q", name, shown, kept[len(kept)-90:])
+			}
+		}
+	}
+}
+
+// The same with a link beside, around or inside the secret.
+func TestClean_NoPartOfASecretBesideALinkAtTheCut(t *testing.T) {
+	for name, text := range linksample.Texts() {
+		for shown := 1; shown < len(text); shown += 1 + len(text)/30 {
+			lead := strings.Repeat("word ", (maxFieldBytes-shown-1)/5)
+			lead += strings.Repeat("x", maxFieldBytes-shown-1-len(lead)) + "\n"
+			kept := safetext.RedactSecrets(Clean(lead + text + strings.Repeat("\nmore words", 100)).Text)
+			for _, part := range []string{"first7", "last88", "MADEUP"} {
+				if strings.Contains(kept, part) {
+					t.Errorf("%s, cut after %d bytes of it: ends %q", name, shown, kept[max(0, len(kept)-160):])
+				}
 			}
 		}
 	}
@@ -58,5 +75,18 @@ func TestClean_TheCutKeepsTheText(t *testing.T) {
 	if len(got) < maxFieldBytes-30 || !strings.HasSuffix(got, "words \n[TRUNCATED]") && !strings.HasSuffix(got, "ordinary\n[TRUNCATED]") &&
 		!strings.HasSuffix(got, "ordinary \n[TRUNCATED]") && !strings.HasSuffix(got, "words\n[TRUNCATED]") {
 		t.Errorf("%d bytes, ends %q", len(got), got[len(got)-40:])
+	}
+}
+
+// A letter that becomes an ordinary one does not run into a credential beside it.
+func TestClean_LettersBesideACredential(t *testing.T) {
+	key := "AKIA" + "MADEUPSAMPLE" + "7777"
+	for _, in := range []string{key + "\uff4dore", "wor\uff44" + key, key + "\ufb01", key + "\u00bd", "\uff58password=MADEUPSAMPLE", "AKIA\uff2dADEUPSAMPLE7777\uff4dore"} {
+		if out := safetext.RedactSecrets(Clean("see " + in + " end").Text); strings.Contains(out, "ADEUPSAMPLE") {
+			t.Errorf("%q: left in %q", in, out)
+		}
+	}
+	if got := Clean("\uff49gnore, p\u0430ypal, \uff8a\uff9f, 1\u00bd").Text; got != "ignore, paypal, \u30d1, 11\u20442" {
+		t.Errorf("got %q", got)
 	}
 }

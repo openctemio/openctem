@@ -123,6 +123,10 @@ type Document struct {
 	DecidedBy        *shared.ID
 	DecidedAt        *time.Time
 	CreatedAt        time.Time
+	// RejectedReason is why this version was refused.
+	RejectedReason string
+	// Authors is everybody who wrote in the version (empty: CreatedBy alone).
+	Authors []shared.ID
 }
 
 // Chunk is a section of a document version.
@@ -136,7 +140,9 @@ type Chunk struct {
 // transaction.
 type NewDocument struct {
 	Document *Document
-	Chunks   []Chunk
+	// Content is the text as written.
+	Content string
+	Chunks  []Chunk
 }
 
 // Usage is what an organization stores.
@@ -172,6 +178,8 @@ type Hit struct {
 	VersionDigest string
 	UpdatedAt     time.Time
 	Score         float64
+	// Draft: the passage is from unsent text (a person's own question only).
+	Draft bool
 }
 
 // RetrievalMode is how a run retrieved knowledge.
@@ -216,26 +224,23 @@ type Citation struct {
 
 // Repository stores knowledge. Every method is tenant-scoped.
 type Repository interface {
+	FileStore
+
 	CreateSource(ctx context.Context, s *Source) error
 	GetSource(ctx context.Context, tenantID, id shared.ID) (*Source, error)
 	ListSources(ctx context.Context, tenantID shared.ID) ([]*Source, error)
 	UpdateSourceText(ctx context.Context, tenantID, id shared.ID, name, description string) error
-	DeleteSource(ctx context.Context, tenantID, id shared.ID) error
+	// DeleteSource deletes a source with every document and draft. drafts are
+	// the files whose drafts the person was allowed to open; any other draft
+	// refuses it.
+	DeleteSource(ctx context.Context, tenantID, id shared.ID, drafts []shared.ID) error
 	// Decide moves a source from one of from to status, recording the decision.
-	// On approval, every pending document version becomes approved and the
-	// approved version it replaces superseded, in one transaction; quarantined
-	// pending versions are approved only when ackQuarantine is true (else
-	// ErrNotPending when that leaves nothing to approve on an approved source).
-	// seen lists the pending version ids the approver was shown (and whose
-	// authors the four-eyes check looked at); an approval touches only those.
-	// A version added after the approver read the source stays pending for a
-	// later decision, even one the approver wrote. seen is ignored unless
-	// the source is being approved.
+	// It approves no text. ErrStateChanged when the status is no longer in from.
 	Decide(ctx context.Context, tenantID, id shared.ID, from []SourceStatus, to SourceStatus, by shared.ID,
-		selfApproved bool, reason string, ackQuarantine bool, seen []shared.ID) error
+		selfApproved bool, reason string) error
 	// RejectPending rejects the pending versions of a source that stays as it
 	// is (an approved source keeps serving its approved versions).
-	RejectPending(ctx context.Context, tenantID, id, by shared.ID) error
+	RejectPending(ctx context.Context, tenantID, id, by shared.ID, reason string) error
 	Usage(ctx context.Context, tenantID shared.ID) (Usage, error)
 
 	// AddDocument stores a pending version with its chunks; a nil LineageID
@@ -244,8 +249,6 @@ type Repository interface {
 	AddDocument(ctx context.Context, in NewDocument) error
 	ListDocuments(ctx context.Context, tenantID, sourceID shared.ID) ([]*Document, error)
 	GetDocument(ctx context.Context, tenantID, id shared.ID) (*Document, error)
-	// DeleteDocument removes every version of the document's lineage.
-	DeleteDocument(ctx context.Context, tenantID, id shared.ID) error
 
 	// Search returns the best approved chunks the retriever may see.
 	Search(ctx context.Context, r Retriever, query string, limit int) ([]Hit, error)

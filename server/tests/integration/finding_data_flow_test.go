@@ -147,6 +147,40 @@ func TestFindingDataFlows_ReplacedOnlyWhenChanged(t *testing.T) {
 		t.Errorf("trace commit %q", commit)
 	}
 
+	// The same trace in the next commit: the row stays and says the new commit, so
+	// it is known that the trace is still of the code the finding was last seen in.
+	// A report that names no commit leaves it.
+	commitOf := func() (sha string) {
+		_ = r.db.QueryRowContext(context.Background(), `SELECT coalesce(commit_sha, '') FROM finding_data_flows WHERE id = $1`, changed.flowID).Scan(&sha)
+		return sha
+	}
+	const next = "89abcdef0123456789abcdef0123456789abcdef"
+	nextRep := flowReport(repo, flowOf("src/api/orders.js", 4))
+	nextRep.Metadata.Branch = &ctis.BranchInfo{Name: "main", CommitSHA: next}
+	nextRep.Findings[0].Location.Commit = &ctis.CommitInfo{SHA: commit}
+	ingestAs(tn, nextRep)
+	if got := commitOf(); got != next {
+		t.Errorf("trace of the next commit says %q", got)
+	}
+	ingestAs(tn, flowReport(repo, flowOf("src/api/orders.js", 4)))
+	if got := commitOf(); got != next {
+		t.Errorf("a report without a commit changed it to %q", got)
+	}
+	// Another organization's report of the same trace does not move it.
+	theirRep := flowReport(repo, flowOf("src/api/orders.js", 4))
+	theirRep.Metadata.Branch = &ctis.BranchInfo{Name: "main", CommitSHA: "fedcba9876543210fedcba9876543210fedcba98"}
+	ingestAs(other, theirRep)
+	if got := commitOf(); got != next {
+		t.Errorf("another organization's report changed the commit to %q", got)
+	}
+	if n, err := flows.ReplaceDataFlows(context.Background(), other.tenant, []vulnerability.FindingTrace{{Fingerprint: changed.fingerprint, Hash: changed.hash,
+		Flows: []vulnerability.DataFlow{{Steps: []vulnerability.DataFlowStep{{LocationType: "source"}}}}, CommitSHA: "fedcba9876543210fedcba9876543210fedcba98"}}); err != nil {
+		t.Fatal(n, err)
+	}
+	if got := commitOf(); got != next {
+		t.Errorf("another organization moved the trace to %q", got)
+	}
+
 	// A report without a trace keeps the stored one.
 	ingestAs(tn, flowReport(repo, nil))
 	if kept := storedFlowOf(t, r, tn.tenant); kept.flowID != changed.flowID {
@@ -192,5 +226,45 @@ func TestFindingDataFlows_ReplacedOnlyWhenChanged(t *testing.T) {
 	got, locs, err := flows.GetDataFlowsWithLocations(ctx, tn.tenant, fid)
 	if err != nil || len(got) != 1 || len(locs[got[0].ID().String()]) != vulnerability.MaxLocationsPerDataFlow {
 		t.Fatalf("own read: %d flows, %v", len(got), err)
+	}
+}
+
+// What runs for a new finding (ticket rules, notifications) can read its data
+// flow: the trace is stored before the finding is announced.
+func TestFindingDataFlows_StoredBeforeTheFindingIsAnnounced(t *testing.T) {
+	r := newV2Rig(t, ingest.DefaultBlindingGuard())
+	db := &postgres.DB{DB: r.db}
+	flows := postgres.NewDataFlowRepository(db)
+	svc := ingest.NewService(
+		postgres.NewAssetRepository(db), postgres.NewFindingRepository(db),
+		postgres.NewVulnerabilityRepository(db), postgres.NewComponentRepository(db),
+		postgres.NewSensorRepository(db), postgres.NewBranchRepository(db), postgres.NewTenantRepository(db),
+		postgres.NewAuditRepository(db), logger.NewNop())
+	svc.SetDataFlowRepository(flows)
+	tn := r.newTenant("semgrep")
+	announced, steps := 0, 0
+	svc.SetFindingCreatedCallback(func(ctx context.Context, tenantID shared.ID, fs []*vulnerability.Finding) {
+		for _, f := range fs {
+			announced++
+			_, locations, err := flows.GetDataFlowsWithLocations(ctx, tenantID, f.ID())
+			if err != nil {
+				t.Error(err)
+			}
+			for _, l := range locations {
+				steps += len(l)
+			}
+		}
+	})
+	tid := tn.tenant
+	agt := &sensor.Sensor{ID: tn.sensor, TenantID: &tid, Type: sensor.SensorTypeWorker, Status: sensor.SensorStatusActive}
+	rep := flowReport("github.com/acme/"+tid.String()[:8], flowOf("src/routes.js", 4))
+	if _, err := svc.Ingest(context.Background(), agt, ingest.Input{Report: rep}); err != nil {
+		t.Fatal(err)
+	}
+	if announced != 1 || steps != 5 {
+		t.Fatalf("%d findings announced with %d steps, want 1 with 5", announced, steps)
+	}
+	if stored := storedFlowOf(t, r, tid); stored.steps != 5 {
+		t.Fatalf("stored trace %+v", stored)
 	}
 }

@@ -49,6 +49,8 @@ export interface OutboxStats {
   failed: number
   dead: number
   total: number
+  /** Pending entries that failed at least once and are tried again. */
+  retrying?: number
 }
 
 /**

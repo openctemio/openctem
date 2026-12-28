@@ -28,7 +28,9 @@ type mcpAIPolicyReader = aipolicy.PolicyReader
 // for AI applications. Without it the default limit (amber) applies. The
 // decision is the shared AI egress policy (internal/app/aipolicy), the same
 // one AI triage applies.
-func (h *MCPHandler) SetAIPolicy(r mcpAIPolicyReader) { h.aiPolicy = aipolicy.New(r, nil) }
+func (h *MCPHandler) SetAIPolicy(r mcpAIPolicyReader) {
+	h.aiPolicy, h.policies = aipolicy.New(r, nil), r
+}
 
 // mcpErrCampaignRestricted is the code of a refused restricted campaign.
 const mcpErrCampaignRestricted = "campaign_restricted"

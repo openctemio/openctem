@@ -78,7 +78,8 @@ func (r *SSOEnforcementRepository) CountCredentials(ctx context.Context, tenantI
 	err = r.db.QueryRowContext(ctx, `
 		SELECT
 		  (SELECT COUNT(*) FROM api_keys WHERE tenant_id = $1 AND user_id IS NOT NULL AND status IN ('active', 'suspended')),
-		  (SELECT COUNT(*) FROM mcp_oauth_grants WHERE tenant_id = $1 AND revoked_at IS NULL AND expires_at > NOW())`,
+		  (SELECT COUNT(*) FROM mcp_oauth_grants g JOIN users u ON u.id = g.user_id
+		    WHERE g.tenant_id = $1 AND g.revoked_at IS NULL AND g.expires_at > NOW() AND NOT `+approvedBeforeChange("g")+`)`,
 		tenantID.String()).Scan(&keys, &grants)
 	if err != nil {
 		return 0, 0, fmt.Errorf("count credentials: %w", err)
@@ -123,6 +124,13 @@ func (r *SSOEnforcementRepository) RevokeCredentials(ctx context.Context, tenant
 	}
 	n, _ = res.RowsAffected()
 	grants = int(n)
+	// An approval that is not a connection yet would become one a moment
+	// after this.
+	if _, err = tx.ExecContext(ctx, `
+		UPDATE mcp_oauth_requests SET status = 'denied'
+		WHERE tenant_id = $1 AND status = 'approved'`, tenantID.String()); err != nil {
+		return 0, 0, fmt.Errorf("withdraw connector approvals: %w", err)
+	}
 
 	if err := tx.Commit(); err != nil {
 		return 0, 0, fmt.Errorf("commit revoke credentials: %w", err)

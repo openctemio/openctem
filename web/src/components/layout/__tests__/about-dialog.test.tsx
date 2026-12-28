@@ -163,12 +163,17 @@ describe('useBuildVersions', () => {
     const { setAdminApiVersionFetcher } = await vi.importActual<
       typeof import('@/hooks/use-build-versions')
     >('@/hooks/use-build-versions')
-    fetchMock.mockResolvedValue(new Response('{}', { status: 401 }))
+    fetchMock.mockResolvedValue(
+      Response.json({ version: 'v0.9.1', commit: '89abcdef', channel: 'release' })
+    )
     adminFetch.mockResolvedValue({ version: 'v0.9.0', commit: '01234567', channel: 'release' })
     setAdminApiVersionFetcher(() => adminFetch('/version'))
     const { result } = renderHook(() => useBuildVersions('admin', true), { wrapper })
     await waitFor(() => expect(result.current.api).toBeTruthy())
     expect(adminFetch).toHaveBeenCalledWith('/version')
+    // The console's build comes from the running console, not from the bundle.
+    await waitFor(() => expect(result.current.web?.version).toBe('v0.9.1'))
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/admin/web-version')
     expect(get).not.toHaveBeenCalled()
     setAdminApiVersionFetcher(null)
   })

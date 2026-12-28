@@ -22,6 +22,7 @@ import { AdminApiError } from '@console/lib/admin-api/client'
 import type { SharedSensorAnomalyThresholds } from '../api/use-scan-policy'
 import { ReasonAndCodeFields, useReasonAndCode } from './step-up-code-hint'
 import { RoleRequiredNotice } from './role-required-notice'
+import { MailText } from './mail-text'
 
 const FIELDS = [
   ['distinct_domains_per_day', 'domains'],
@@ -80,7 +81,9 @@ export function SharedSensorAnomalyForm({
       <Card>
         <CardHeader>
           <CardTitle>{t('admin.anomaly.title')}</CardTitle>
-          <CardDescription>{t('admin.anomaly.desc')}</CardDescription>
+          <CardDescription>
+            <MailText k="admin.anomaly.desc" />
+          </CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
           <div className="grid gap-4 sm:grid-cols-3">
@@ -124,7 +127,11 @@ export function SharedSensorAnomalyForm({
           if (!busy) setOpen(o)
         }}
         title={t('admin.anomaly.confirmTitle')}
-        desc={<p>{t('admin.anomaly.confirmDesc')}</p>}
+        desc={
+          <p>
+            <MailText k="admin.anomaly.confirmDesc" />
+          </p>
+        }
         disabled={!rc.codeOk || !rc.reasonOk}
         isLoading={busy}
         handleConfirm={() => void save()}

@@ -48,6 +48,9 @@ const (
 	// NarrowedScopeCode: targets were left out of the job at claim because
 	// the scope changed while it was queued.
 	NarrowedScopeCode = "narrowed.scope"
+	// NarrowedOneTargetCode: targets were left out of the job at claim only
+	// because their text is not one target.
+	NarrowedOneTargetCode = "narrowed.one_target"
 	// NarrowedClampedCode: the job was clamped at claim to the low-impact or
 	// web-port caps its targets now carry.
 	NarrowedClampedCode = "narrowed.clamped"

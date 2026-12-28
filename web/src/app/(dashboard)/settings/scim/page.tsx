@@ -255,6 +255,7 @@ function ScimEndpointCard() {
     <SettingsSection
       framed
       id="scim-endpoint"
+      rows="table"
       title={tr('settings.scim.endpoint.title', 'SCIM endpoint')}
       description={tr(
         'settings.scim.endpoint.description',

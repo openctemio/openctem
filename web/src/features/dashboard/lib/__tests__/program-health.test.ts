@@ -7,7 +7,6 @@ import {
   ownerCoverageState,
   reopenRateState,
   slaComplianceState,
-  exposureTrendDelta,
   exposureTrendState,
   downgradeState,
   formatDurationHours,
@@ -93,15 +92,7 @@ describe('slaComplianceState (higher is better)', () => {
   })
 })
 
-describe('exposureTrendDelta / exposureTrendState', () => {
-  it('is last minus first of the open series', () => {
-    expect(exposureTrendDelta([100, 90, 80])).toBe(-20)
-    expect(exposureTrendDelta([80, 100])).toBe(20)
-  })
-  it('needs at least two points', () => {
-    expect(exposureTrendDelta([])).toBeNull()
-    expect(exposureTrendDelta([5])).toBeNull()
-  })
+describe('exposureTrendState', () => {
   it('down is good, flat is warn, up is crit', () => {
     expect(exposureTrendState(-1)).toBe('good')
     expect(exposureTrendState(0)).toBe('warn')

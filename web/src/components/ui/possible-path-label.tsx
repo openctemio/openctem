@@ -2,7 +2,7 @@
 
 /**
  * "Possible path, not proven" (api docs/architecture/attack-paths.md, Proof):
- * exposure chains and attack paths are built from the asset graph and the
+ * attack paths are built from the asset graph and the
  * open findings. No check has shown that an attacker can follow one, so
  * every place that presents them as paths says so, until a verdict exists.
  * One component for every such place.
@@ -16,8 +16,8 @@ import { cn } from '@/lib/utils'
 export function PossiblePathLabel({ className }: { className?: string }) {
   const { t } = useTranslation()
   const hint = t(
-    'components.possiblePath.hint',
-    'Built from your asset relationships and open findings. No check has shown that an attacker can follow it.'
+    'components.possiblePath.tip',
+    'Worked out from your asset relationships and open findings. Nobody has checked that an attacker can follow it.'
   )
   return (
     <Badge

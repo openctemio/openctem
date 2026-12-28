@@ -2,9 +2,9 @@
 
 /**
  * The frame of every remediation page: one section title ("Remediation") on
- * every tab, the tab's own one-line description, then the section tabs. The
- * active tab names the sub-page, so the title and the tab row never move
- * when you switch tabs.
+ * every tab, then the section tabs. The active tab names the sub-page and each
+ * tab opens with its `PageLead`, so the title, the tab row and the search row
+ * never move when you switch tabs.
  */
 
 import type { ReactNode } from 'react'
@@ -16,24 +16,14 @@ import { usePermissions } from '@/context/permission-provider'
 import { Permission } from '@/lib/permissions'
 import { useSuggestionStats } from '../api/use-remediation-hub'
 
-export function HubPage({
-  description,
-  actions,
-  children,
-}: {
-  description: string
-  actions?: ReactNode
-  children: ReactNode
-}) {
+export function HubPage({ actions, children }: { actions?: ReactNode; children: ReactNode }) {
   const { t } = useTranslation()
   const { hasPermission } = usePermissions()
   const { data: stats } = useSuggestionStats(hasPermission(Permission.RemediationRead))
   return (
     <Main>
       <PageStack>
-        <PageHeader title={t('remediationHub.plan.title', 'Remediation')} description={description}>
-          {actions}
-        </PageHeader>
+        <PageHeader title={t('remediationHub.plan.title', 'Remediation')}>{actions}</PageHeader>
         <SectionTabs
           tabs={REMEDIATION_SECTION_TABS}
           label={t('remediationHub.tabsLabel')}

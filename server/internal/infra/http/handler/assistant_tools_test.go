@@ -42,7 +42,7 @@ func newSessionToolsHandler(rec *stRecorder) *MCPHandler {
 	return &MCPHandler{
 		logger: logger.NewNop(),
 		tools: []mcpTool{
-			{Name: "finding_stats", RequiredPerm: "findings:read", call: read},
+			{Name: "finding_stats", RequiredPerm: "findings:read", InputSchema: json.RawMessage(`{"type":"object","properties":{}}`), call: read},
 			// A read tool nobody classed for the assistant stays out of it.
 			{Name: "unclassed", RequiredPerm: "findings:read", call: read},
 			{Name: "write_it", RequiredPerm: "findings:read", Write: true, call: read},
@@ -226,5 +226,41 @@ func TestSessionTools_EveryReadToolIsClassed(t *testing.T) {
 		if !names[name] {
 			t.Errorf("class for unknown tool %s", name)
 		}
+	}
+}
+
+// R26: every read tool's permission has a name the model can say, and the closed
+// areas follow the permissions of the moment.
+func TestSessionTools_ClosedAreas(t *testing.T) {
+	h := newTestMCPWithPentest(&fakeFindingReader{}, &fakePentestReader{}).SessionTools(nil)
+	h.extra = assistantRESTTools(nil)
+	all := map[string]bool{}
+	h.each(func(tool *mcpTool) bool {
+		if sessionReadTool(tool) && tool.RequiredPerm != "" {
+			all[tool.RequiredPerm] = true
+			if areaNames[tool.RequiredPerm] == "" {
+				t.Errorf("%s needs %s, which has no name in areaNames", tool.Name, tool.RequiredPerm)
+			}
+		}
+		return true
+	})
+	closed := func(perms ...string) map[string]bool {
+		out := map[string]bool{}
+		for _, a := range h.Closed(sessionCtx(false, perms...)) {
+			if out[a.Needs] || len(a.Tools) == 0 {
+				t.Errorf("area %+v", a)
+			}
+			out[a.Needs] = true
+		}
+		return out
+	}
+	if got := closed(); len(got) != len(all) {
+		t.Errorf("without any permission %d areas are closed, want %d", len(got), len(all))
+	}
+	if got := closed("findings:read"); got["findings:read"] || !got["scans:read"] {
+		t.Errorf("closed: %v", got)
+	}
+	if got := h.Closed(sessionCtx(true)); len(got) != 0 {
+		t.Errorf("closed to an administrator: %+v", got)
 	}
 }

@@ -30,6 +30,7 @@ func (f *fakeNetworkSeeds) Create(_ context.Context, id shared.ID, _ *shared.ID,
 	}
 	return &easmapp.SeedView{Seed: easmseed.Seed{ID: "s1", Kind: kind, Value: norm}}, nil
 }
+func (f *fakeNetworkSeeds) MayAnswer(context.Context, shared.ID) (bool, error) { return true, nil }
 func (f *fakeNetworkSeeds) Delete(_ context.Context, _ shared.ID, id string) error {
 	if id != "s1" {
 		return shared.ErrNotFound

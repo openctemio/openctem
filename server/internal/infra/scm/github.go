@@ -304,8 +304,11 @@ func (c *GitHubClient) ListRepositories(ctx context.Context, opts ListOptions) (
 
 // GetRepository returns a single repository by full name
 func (c *GitHubClient) GetRepository(ctx context.Context, fullName string) (*Repository, error) {
-	path := fmt.Sprintf("/repos/%s", fullName)
-	resp, err := c.doRequest(ctx, "GET", path, nil)
+	repoRef, err := repoPath(fullName)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := c.doRequest(ctx, "GET", "/repos/"+repoRef, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -346,10 +349,14 @@ func (c *GitHubClient) ListBranches(ctx context.Context, fullName string, opts L
 	if perPage <= 0 || perPage > 100 {
 		perPage = 100
 	}
+	repoRef, err := repoPath(fullName)
+	if err != nil {
+		return nil, err
+	}
 	const maxPages = 20 // cap: up to maxPages*perPage branches
 	var branches []Branch
 	for page := 1; page <= maxPages; page++ {
-		path := fmt.Sprintf("/repos/%s/branches?page=%d&per_page=%d", fullName, page, perPage)
+		path := fmt.Sprintf("/repos/%s/branches?page=%d&per_page=%d", repoRef, page, perPage)
 		resp, err := c.doRequest(ctx, "GET", path, nil)
 		if err != nil {
 			return nil, err
@@ -411,7 +418,11 @@ func (c *GitHubClient) CreateIssue(ctx context.Context, owner, repo, title, body
 		return 0, "", fmt.Errorf("failed to encode issue payload: %w", err)
 	}
 
-	path := fmt.Sprintf("/repos/%s/%s/issues", url.PathEscape(owner), url.PathEscape(repo))
+	ref, err := repoRef(owner, repo)
+	if err != nil {
+		return 0, "", err
+	}
+	path := "/repos/" + ref + "/issues"
 	resp, err := c.doRequest(ctx, http.MethodPost, path, bytes.NewReader(buf))
 	if err != nil {
 		return 0, "", err
@@ -454,7 +465,11 @@ func (c *GitHubClient) RecentIssues(ctx context.Context, owner, repo, label stri
 	q.Set("sort", "created")
 	q.Set("direction", "desc")
 	q.Set("per_page", "100")
-	path := fmt.Sprintf("/repos/%s/%s/issues?%s", url.PathEscape(owner), url.PathEscape(repo), q.Encode())
+	ref, err := repoRef(owner, repo)
+	if err != nil {
+		return nil, err
+	}
+	path := "/repos/" + ref + "/issues?" + q.Encode()
 	resp, err := c.doRequest(ctx, http.MethodGet, path, nil)
 	if err != nil {
 		return nil, err
@@ -497,7 +512,11 @@ func (c *GitHubClient) UpdateIssueState(ctx context.Context, owner, repo string,
 		return fmt.Errorf("failed to encode issue state payload: %w", err)
 	}
 
-	path := fmt.Sprintf("/repos/%s/%s/issues/%d", url.PathEscape(owner), url.PathEscape(repo), number)
+	ref, err := repoRef(owner, repo)
+	if err != nil {
+		return err
+	}
+	path := fmt.Sprintf("/repos/%s/issues/%d", ref, number)
 	resp, err := c.doRequest(ctx, http.MethodPatch, path, bytes.NewReader(buf))
 	if err != nil {
 		return err
@@ -513,8 +532,11 @@ func (c *GitHubClient) UpdateIssueState(ctx context.Context, owner, repo string,
 
 // getRepositoryLanguages fetches all languages for a repository
 func (c *GitHubClient) getRepositoryLanguages(ctx context.Context, fullName string) (map[string]int, error) {
-	path := fmt.Sprintf("/repos/%s/languages", fullName)
-	resp, err := c.doRequest(ctx, "GET", path, nil)
+	repoRef, err := repoPath(fullName)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := c.doRequest(ctx, "GET", "/repos/"+repoRef+"/languages", nil)
 	if err != nil {
 		return nil, err
 	}

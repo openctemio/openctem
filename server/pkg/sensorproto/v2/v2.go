@@ -36,7 +36,8 @@ const (
 )
 
 // Paths maps the exported path constants by name, for tools that resolve
-// `protov2.X` route arguments from source.
+// `protov2.X` route arguments from source. The last block is path segments
+// that are joined to a literal.
 var Paths = map[string]string{
 	"PathPrefix":   PathPrefix,
 	"ResultsPath":  ResultsPath,
@@ -51,6 +52,10 @@ var Paths = map[string]string{
 	"IdentityBindPath":      IdentityBindPath,
 	"ManifestPath":          ManifestPath,
 	"ConfigReportPath":      ConfigReportPath,
+
+	"ContentPath":        ContentPath,
+	"EgressReportAction": EgressReportAction,
+	"SecretsAction":      SecretsAction,
 }
 
 // ReportLocation is the status resource of a report: the Location header of a

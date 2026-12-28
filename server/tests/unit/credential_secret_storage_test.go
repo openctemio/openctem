@@ -56,7 +56,7 @@ func TestCredentialImport_StoreOffKeepsNoValue_PerTenant(t *testing.T) {
 		offDetails[credential.DetailSecretFingerprint] != p.Fingerprint(off, leakedSecretForTest) {
 		t.Fatalf("store off must keep mask, type and the organization's fingerprint: %v", offDetails)
 	}
-	if _, err := svc.RevealSecret(context.Background(), off.String(), offRes.Details[0].ID); !errors.Is(err, integration.ErrNoSecret) {
+	if _, err := svc.RevealSecret(context.Background(), off.String(), offRes.Details[0].ID, ""); !errors.Is(err, integration.ErrNoSecret) {
 		t.Fatalf("reveal with nothing stored: %v", err)
 	}
 
@@ -64,7 +64,7 @@ func TestCredentialImport_StoreOffKeepsNoValue_PerTenant(t *testing.T) {
 	if _, ok := onDetails[credential.DetailSecretCiphertext]; !ok {
 		t.Fatalf("store on must keep the sealed value: %v", onDetails)
 	}
-	got, err := svc.RevealSecret(context.Background(), on.String(), onRes.Details[0].ID)
+	got, err := svc.RevealSecret(context.Background(), on.String(), onRes.Details[0].ID, "")
 	if err != nil || got != leakedSecretForTest {
 		t.Fatalf("reveal: %q %v", got, err)
 	}
@@ -72,7 +72,7 @@ func TestCredentialImport_StoreOffKeepsNoValue_PerTenant(t *testing.T) {
 		t.Fatal("cross-tenant: the same secret must not have the same fingerprint")
 	}
 	// Cross-tenant reveal: the other organization's id answers not found.
-	if _, err := svc.RevealSecret(context.Background(), off.String(), onRes.Details[0].ID); err == nil {
+	if _, err := svc.RevealSecret(context.Background(), off.String(), onRes.Details[0].ID, ""); err == nil {
 		t.Fatal("cross-tenant reveal must fail")
 	}
 }

@@ -20,6 +20,8 @@ var (
 	// Open work a stale source marks stale (observation_state; the status
 	// stays, so this is a set, not a lifecycle move).
 	staleFromSQL = vulnerability.StatusListSQL(vulnerability.AutoCloseFromStatuses())
+	// Open work, for a statement that reads or notes it and closes nothing.
+	stillOpenSQL = vulnerability.StatusListSQL(vulnerability.AutoCloseFromStatuses())
 
 	// A retired CI source closes its open findings, stale ones included.
 	sourceRetiredFromSQL = platformFromSQL(vulnerability.FindingStatusResolved, vulnerability.AutoCloseFromStatuses()...)
@@ -41,6 +43,24 @@ var (
 	suppressionLiftFromSQL   = platformFromSQL(vulnerability.FindingStatusNew, vulnerability.SuppressedStatuses()...)
 	suppressionRelinkFromSQL = platformFromSQLEach(vulnerability.SuppressedStatuses(), vulnerability.SuppressedStatuses()...)
 )
+
+// keptOpenSQL is true while a person's "Keep open" holds for the finding row
+// alias: a person judged the evidence of kept_open_evidence_at and no scan saw
+// the finding after it. Never NULL. A sighting ends it by moving last_seen_at,
+// so the import writes nothing for it.
+func keptOpenSQL(alias string) string {
+	return `(` + alias + `.kept_open_evidence_at IS NOT NULL
+		AND COALESCE(` + alias + `.last_seen_at, ` + alias + `.created_at) <= ` + alias + `.kept_open_evidence_at)`
+}
+
+// autoCloseableSQL is true for a finding row alias that a rule of the platform
+// may close, propose to close or mark fixed on a branch: it is open work and no
+// person keeps it open. Every such statement uses it, and an UPDATE uses it on
+// the row it writes, so a "Keep open" committed meanwhile is seen
+// (TestAutoClose_EveryRuleRespectsKeepOpen).
+func autoCloseableSQL(alias string) string {
+	return `(` + alias + `.status IN ` + autoResolveFromSQL + ` AND NOT ` + keptOpenSQL(alias) + `)`
+}
 
 // suppressionApplyFrom is, per disposition, the from-state list of the bulk
 // update an approved suppression rule makes to the open findings it matches

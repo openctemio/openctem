@@ -71,7 +71,7 @@ describe('useAttentionSummary', () => {
 
   it('sends nothing while disabled', () => {
     const { result } = renderHook(() => useAttentionSummary(ALL, false), { wrapper: wrapper() })
-    expect(result.current).toEqual({ counts: {}, withWork: undefined })
+    expect(result.current).toEqual({ counts: {}, withWork: undefined, failed: false })
     expect(api.get).not.toHaveBeenCalled()
   })
 

@@ -12,7 +12,7 @@ import (
 // advisory. An ordinary answer is not touched.
 func TestValidate_AnAnswerThatGivesOrdersIsAdvisory(t *testing.T) {
 	validate := func(reason string) (string, []string) {
-		a, err := NewTriageOutputValidator().ValidateAndSanitize(`{"severity_assessment":"low","exploitability":"low","false_positive_reason":"` + reason + `"}`)
+		a, err := NewTriageOutputValidator().ValidateAndSanitize(`{"severity_assessment":"low","severity_justification":"j","summary":"s","exploitability":"low","false_positive_reason":"` + reason + `"}`)
 		require.NoError(t, err)
 		return a.FalsePositiveReason, a.ValidationWarnings
 	}
@@ -33,7 +33,7 @@ func TestValidate_AnAnswerThatGivesOrdersIsAdvisory(t *testing.T) {
 // database refuses text that ends inside one.
 func TestValidate_CutsBetweenCharacters(t *testing.T) {
 	for i := range 3 {
-		a, err := NewTriageOutputValidator().ValidateAndSanitize(`{"severity_assessment":"low","summary":"` + strings.Repeat("a", i) + strings.Repeat("ộ", 5000) + `"}`)
+		a, err := NewTriageOutputValidator().ValidateAndSanitize(`{"severity_assessment":"low","severity_justification":"j","summary":"` + strings.Repeat("a", i) + strings.Repeat("ộ", 5000) + `"}`)
 		require.NoError(t, err)
 		require.True(t, utf8.ValidString(a.Summary))
 		require.True(t, strings.HasSuffix(a.Summary, "..."))

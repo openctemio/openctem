@@ -66,6 +66,33 @@ export function inRanges(line: number, ranges: LineRange[]): boolean {
   return ranges.some((r) => line >= r.from && line <= r.to)
 }
 
+const HIDDEN_LINES = /^\s*\[hidden, ([1-9]\d{0,5}) lines\]\s*$/
+
+/**
+ * The file line of each line of a window. With `hiddenBlocks`, a line
+ * `[hidden, 24 lines]` stands for 24 lines, so the ones after it keep their
+ * real numbers. Only for the code of a leaked secret, where the platform wrote
+ * that marker.
+ */
+export function fileLineNumbers(
+  lines: string[],
+  startLine: number,
+  hiddenBlocks = false
+): number[] {
+  let n = startLine
+  return lines.map((text) => {
+    const at = n
+    const hidden = hiddenBlocks ? HIDDEN_LINES.exec(text) : null
+    n += hidden ? Number(hidden[1]) : 1
+    return at
+  })
+}
+
+/** True when a match holds no more than its mask (`----********`). */
+export function isOnlyMask(text?: string): boolean {
+  return /^[\s\-*"'`]*$/.test((text ?? '').replace(/\[(redacted secret|line hidden)\]/g, ''))
+}
+
 /**
  * The lines to show collapsed: every flagged or marked line with `pad` lines
  * either side. Returns the first and last file line, or null when nothing is

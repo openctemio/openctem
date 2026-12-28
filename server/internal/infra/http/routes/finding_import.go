@@ -2,6 +2,7 @@ package routes
 
 import (
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/config"
@@ -33,11 +34,11 @@ func registerFindingImportRoutes(router Router, h *handler.FindingImportHandler,
 			// The route's own body limit replaces the global one (10 MiB by
 			// default), which otherwise refused every file above it with a
 			// misleading "larger than 110 MiB" answer.
-			// coverage=full closes findings in bulk: step-up, as POST
+			// An import that can close findings: step-up, as POST
 			// /findings/bulk/status closing findings.
 			r.POST("/", h.Import,
 				middleware.RequireAll(permission.FindingsWrite, permission.AssetsWrite, permission.AssetsImport),
-				requireStepUpWhenFullCoverage(),
+				requireStepUpWhenImportCloses(),
 				importRL.TenantMiddleware(),
 				middleware.BodyLimit(handler.MaxFindingImportBody))
 		}
@@ -63,16 +64,23 @@ func registerFindingImportRoutes(router Router, h *handler.FindingImportHandler,
 	}
 }
 
-// requireStepUpWhenFullCoverage is requireStepUp for an upload that declares
-// coverage=full (it closes what it does not report). Any other upload,
-// which closes nothing, needs no re-authentication. The query is read the
-// way the handler reads it (the first coverage value).
-func requireStepUpWhenFullCoverage() Middleware {
+// requireStepUpWhenImportCloses is requireStepUp for an upload that can close
+// findings: one that declares coverage=full, or one from a person who holds
+// findings:verify, because a scan file can carry its own coverage and then
+// closes what it proves gone. A preview, and an uploader without that
+// permission, close nothing and are not asked. An API key or a connected app
+// cannot re-authenticate: it keeps importing, and coverage=full stays refused
+// to it. The query is read the way the handler reads it (the first value).
+func requireStepUpWhenImportCloses() Middleware {
 	gate := requireStepUpSensitive()
 	return func(next http.Handler) http.Handler {
 		gated := gate(next)
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Query().Get("coverage") == "full" {
+			q := r.URL.Query()
+			dryRun, _ := strconv.ParseBool(q.Get("dry_run"))
+			fileCanClose := !dryRun && !middleware.IsDelegatedCredential(r.Context()) &&
+				middleware.HasPermission(r.Context(), permission.FindingsVerify.String())
+			if q.Get("coverage") == "full" || fileCanClose {
 				gated.ServeHTTP(w, r)
 				return
 			}

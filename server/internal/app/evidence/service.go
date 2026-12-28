@@ -105,11 +105,10 @@ func (s *Service) prepare(ctx context.Context, tenantID, findingID shared.ID, re
 		if !ok {
 			continue
 		}
-		toolHash := it.ContentSHA256
-		it.ContentSHA256 = ""
-		hash := evidencedom.Hash(it)
+		it.ContentSHA256 = "" // the tool's own hash, taken before masking
+		plain := evidencedom.Hash(it)
 		masked, secrets := evidencedom.Mask(it)
-		masked.ContentSHA256 = toolHash
+		hash, sameAs := s.contentHash(tenantID, plain, masked)
 		if masked.CapturedAt == nil {
 			c := captured
 			masked.CapturedAt = &c
@@ -120,7 +119,7 @@ func (s *Service) prepare(ctx context.Context, tenantID, findingID shared.ID, re
 			TemplateDigest: truncate(meta.TemplateDigest, 80), Item: masked, ContentSHA256: hash,
 			Truncated: masked.Truncated, CapturedAt: *masked.CapturedAt,
 		}
-		nr := evidencedom.NewRecord{Record: rec}
+		nr := evidencedom.NewRecord{Record: rec, SameAs: sameAs}
 		if len(secrets) > 0 {
 			exp := now.Add(retention)
 			nr.Record.SecretsExpireAt = &exp
@@ -145,6 +144,25 @@ func (s *Service) prepare(ctx context.Context, tenantID, findingID shared.ID, re
 		out = append(out, nr)
 	}
 	return out
+}
+
+// contentHash returns what an item is recognized by when it arrives again,
+// and the forms an equal item may already be stored under. plain is the hash
+// of the item before masking; the key is made for this use and organization,
+// so what is stored says nothing without the key and cannot be compared
+// between organizations. The keyed form is made from plain, so an item stored
+// under plain matches without being read or changed.
+func (s *Service) contentHash(tenantID shared.ID, plain string, masked evidencedom.Item) (hash string, sameAs []string) {
+	keys, ok := s.enc.(interface {
+		SecretFingerprints(purpose, value string) []string
+	})
+	if !ok {
+		return evidencedom.Hash(masked), []string{plain}
+	}
+	for _, fp := range keys.SecretFingerprints("finding-evidence/v1/"+tenantID.String(), plain) {
+		sameAs = append(sameAs, "hmac-sha256:"+fp)
+	}
+	return sameAs[0], append(sameAs[1:], plain)
 }
 
 // Detection is one finding's evidence from a scan report.

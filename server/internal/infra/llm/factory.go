@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"crypto/x509"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/pkg/crypto"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
+	"github.com/openctemio/openctem/server/pkg/httpsec"
 )
 
 // Factory creates LLM providers based on configuration.
@@ -86,6 +88,9 @@ type Spec struct {
 	// when no stored key or header is in here; those are for the kind they were
 	// entered for.
 	FindFormat bool
+	// ModelsOnly lets a connection test (Check) read the names of the models and ask
+	// no question.
+	ModelsOnly bool
 }
 
 // SetPlatformSource wires the console's platform AI configuration.
@@ -475,7 +480,11 @@ func (f *Factory) createBYOKProvider(settings tenant.AISettings, scope, tenantID
 	if OwnAddress(provider) {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		if _, err := ValidateBaseURL(ctx, settings.BaseURL, false); err != nil {
+		switch _, err := ValidateBaseURL(ctx, settings.BaseURL, false); {
+		case errors.Is(err, httpsec.ErrUnresolvable):
+			// Not a wrong setting: it can resolve again in a minute.
+			return nil, fmt.Errorf("%w: %w", ErrUnavailable, httpsec.ErrUnresolvable)
+		case err != nil:
 			return nil, err
 		}
 	}

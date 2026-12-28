@@ -106,11 +106,8 @@ describe('pentest comment visibility in the feed', () => {
       type: 'comment',
       actor: jamie,
       content: 'drafted',
-      metadata: {
-        activityType: 'comment_added',
-        comment_id: 'c1',
-        client_name: 'Desktop assistant',
-      },
+      via: { kind: 'connected', name: 'Desktop assistant' },
+      metadata: { activityType: 'comment_added', comment_id: 'c1' },
       createdAt: '2026-05-11T11:00:00Z',
     },
   ]
@@ -142,7 +139,10 @@ describe('pentest comment visibility in the feed', () => {
         .filter((i) => i.kind === 'comment')
         .map((i) => [i.kind === 'comment' ? i.commentId : '', i])
     )
-    expect(byId.c1).toMatchObject({ visibility: 'team', via: 'Desktop assistant' })
+    expect(byId.c1).toMatchObject({
+      visibility: 'team',
+      actor: { via: { name: 'Desktop assistant' } },
+    })
     expect(byId.c2).toMatchObject({ visibility: 'client' })
   })
 
@@ -257,5 +257,42 @@ describe('a Jira issue deleted in Jira', () => {
       []
     )
     expect(JSON.stringify(items)).toContain('saw SEC-12 deleted in Jira')
+  })
+})
+
+describe('a finding kept open', () => {
+  it('says that a person kept it open, why, and who overruled or ended it', () => {
+    const at = '2026-05-13T10:00:00Z'
+    const actor = { id: 'u1', name: 'Lan', email: 'lan@example.com' } as Activity['actor']
+    const entry = (id: string, metadata: Record<string, unknown>): Activity => ({
+      id,
+      type: 'status_changed',
+      actor,
+      metadata: { activityType: 'decision_review', actorType: 'user', ...metadata },
+      createdAt: at,
+    })
+    const items = toFindingActivityItems(
+      [
+        entry('a', { event: 'kept_open', reason: 'wrong_asset', note: 'See the ticket' }),
+        entry('b', { event: 'kept_open_ended' }),
+        entry('c', { event: 'kept_open_out_of_scope' }),
+        entry('d', { action: 'kept', note: 'Still a test key' }),
+        entry('e', { event: 'kept_open_statement_fixed' }),
+      ],
+      []
+    )
+    const by = Object.fromEntries(items.map((i) => [i.id, i]))
+    expect(by.a).toMatchObject({
+      summary: 'kept it open',
+      detail: 'Wrong asset. See the ticket',
+      actor: { name: 'Lan', kind: 'user' },
+    })
+    expect(by.b).toMatchObject({ summary: 'stopped keeping it open' })
+    expect(JSON.stringify(by.c)).toContain('taken out of scope')
+    expect(JSON.stringify(by.e)).toContain('a person kept it open')
+    expect(by.d).toMatchObject({
+      summary: 'looked at the decision again and kept it',
+      detail: 'Still a test key',
+    })
   })
 })

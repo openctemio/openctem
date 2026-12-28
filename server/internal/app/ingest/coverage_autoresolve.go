@@ -27,6 +27,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/openctemio/contract/outcome"
@@ -103,6 +104,7 @@ const (
 	coverageRepositoryScan      = "repository_scan"
 	coverageNotRepositoryScan   = "not_repository_scan"
 	coverageNotDefaultBranch    = "not_default_branch"
+	coverageNoOneDefault        = "no_one_default_branch"
 	coverageToolMismatch        = "tool_ambiguous"
 	coverageReservedTool        = "reserved_tool"
 	coverageNoCoveredAssets     = "no_covered_assets"
@@ -209,6 +211,12 @@ func decideRunCoverage(c *ingestreport.CommandCoverage, repo bool) coverageDecis
 			if !header.Metadata.Branch.IsDefaultBranch {
 				return coverageDecision{reason: coverageNotDefaultBranch}
 			}
+			name := header.Metadata.Branch.Name
+			if q.Branch != "" && name != q.Branch {
+				// Two branches in one run: neither was covered as a whole.
+				return coverageDecision{reason: coverageNotDefaultBranch}
+			}
+			q.Branch = name
 		} else if header.Metadata.Branch != nil {
 			// Repository scans have their own (default-branch) evaluation.
 			return coverageDecision{reason: coverageRepositoryScan}
@@ -390,6 +398,24 @@ func (s *Service) keptNotRechecked(ctx context.Context, tenantID, commandID shar
 		metrics.FindingsCoverageAutoResolve.WithLabelValues("coverage", "not_rechecked").Add(float64(n))
 	}
 	return n
+}
+
+// assumedPathRepo is implemented by the postgres finding repository.
+type assumedPathRepo interface {
+	NoteAssumedPath(ctx context.Context, tenantID, commandID shared.ID, ids []shared.ID) error
+}
+
+// noteAssumedPath says on the timelines of the findings the run closed or
+// proposed that an unrecorded network path was taken as direct.
+func (s *Service) noteAssumedPath(ctx context.Context, tenantID, commandID shared.ID, out CoverageOutcome) {
+	repo, ok := s.findingRepo.(assumedPathRepo)
+	if !ok {
+		return
+	}
+	if err := repo.NoteAssumedPath(ctx, tenantID, commandID, slices.Concat(out.Resolved, out.Proposed)); err != nil {
+		s.logger.Warn("coverage auto-resolve: an assumed network path could not be noted",
+			"command_id", commandID.String(), "error", logger.SanitizeError(err))
+	}
 }
 
 // templateDriftRepo is implemented by the postgres finding repository.
@@ -638,6 +664,7 @@ func (s *Service) EvaluateCommandCoverage(ctx context.Context, tenantID, command
 		metrics.FindingsCoverageAutoResolve.WithLabelValues(string(mode), "resolved").Add(float64(len(resolved)))
 		s.logger.Info("coverage auto-resolve: resolved findings", append(logArgs, "resolved", len(resolved), "proposed", len(out.Proposed))...)
 	}
+	s.noteAssumedPath(ctx, tenantID, commandID, out)
 	s.auditCoverageAutoResolve(ctx, tenantID, commandID, d.query, out, open)
 	s.recordCoverageReceipt(ctx, tenantID, commandID, d.query, out, false)
 	return out
@@ -647,6 +674,11 @@ func (s *Service) EvaluateCommandCoverage(ctx context.Context, tenantID, command
 type repoCoverageRepo interface {
 	RepoCoverageStaleFindings(ctx context.Context, tenantID shared.ID, q ingestreport.CoverageQuery) (stale []shared.ID, open, keptOnBranch int, err error)
 	ResolveRepoCoverageStale(ctx context.Context, tenantID shared.ID, ids []shared.ID) ([]shared.ID, error)
+}
+
+// defaultBranchLookup is implemented by the postgres finding repository.
+type defaultBranchLookup interface {
+	ReposWithoutOneDefaultBranch(ctx context.Context, tenantID shared.ID, repositoryIDs []shared.ID) ([]shared.ID, error)
 }
 
 // evaluateRepoCoverage is the only way a scan closes default-branch
@@ -680,6 +712,15 @@ func (s *Service) evaluateRepoCoverage(ctx context.Context, tenantID, commandID 
 		d.query.AssetIDs = s.coveredByCommand(ctx, tenantID, &commandID, d.query.AssetIDs)
 		if len(d.query.AssetIDs) == 0 {
 			out.Reason = coverageNoCoveredAssets
+		}
+	}
+	if l, ok := s.findingRepo.(defaultBranchLookup); ok && out.Reason == coverageEligible {
+		// Without one default branch, absence proves no fix.
+		if unclear, err := l.ReposWithoutOneDefaultBranch(ctx, tenantID, d.query.AssetIDs); err != nil || len(unclear) == len(d.query.AssetIDs) {
+			out.Reason = coverageNoOneDefault
+		}
+		if out.Reason != coverageEligible {
+			s.logger.Info("repository auto-resolve: the repository has no default branch or several, nothing closes", "command_id", commandID.String())
 		}
 	}
 	metrics.CoverageAutoResolveEvaluations.WithLabelValues("repository", out.Reason).Inc()

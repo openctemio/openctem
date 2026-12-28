@@ -41,6 +41,9 @@ type Message struct {
 	EventVersion int
 	// OccurredAt is when the event was recorded (zero: now).
 	OccurredAt time.Time
+	// FindingID is the finding an automation's message is about. Only the
+	// generic webhook sends it.
+	FindingID string
 
 	// Card is the structured message of an event delivery (pkg/notifymsg).
 	// When set, every provider renders the card and Title/Body are its

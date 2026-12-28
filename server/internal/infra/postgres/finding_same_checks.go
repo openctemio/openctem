@@ -7,7 +7,9 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -32,7 +34,7 @@ const (
 //     rollover members: ids and bookkeeping;
 //   - targets, target_types, selectors, cidr_mode, skipped, uncovered and
 //     resolved targets, and every *_target_count: which targets, judged by
-//     PlaceCovered from the job's own list;
+//     RunPlaces from the job's own list;
 //   - scan_zone_id, zone_split, zone_routing, sensor_routing, routing_tags:
 //     where it runs;
 //   - step_params, scanner_config, rule_sources: already written into the
@@ -44,7 +46,7 @@ const (
 // member of the job itself, and those are compared.
 
 // jobNotCheckKeys are the members of a job that do not say what it checks:
-// ids, targets (judged by PlaceCovered), limits, and what only the platform
+// ids, targets (judged by RunPlaces), limits, and what only the platform
 // reads. Every other member is compared, one added later included, so a
 // member missing here keeps findings open and never closes one.
 var jobNotCheckKeys = strings.Fields(`
@@ -63,6 +65,11 @@ var pacingKeys = strings.Fields(`
 	max_host_errors scan_strategy response_save_kb jobs parallel max_memory_mb
 	target targets
 `)
+
+// waitKeys are the pacing settings that decide whether a slow answer is still
+// seen. A run may wait longer or try more often than the earlier one, never
+// less (waitsSQL).
+var waitKeys = strings.Fields(`timeout timeout_ms retries`)
 
 func sqlKeyList(v []string) string { return `ARRAY['` + strings.Join(v, `','`) + `']` }
 
@@ -99,6 +106,31 @@ func jobAppliedSQL(c string) string {
 			(SELECT COALESCE(jsonb_object_agg(s.k, s.v->'value'), '{}') FROM jsonb_each(` + e + `) s(k, v) WHERE s.k <> ALL(` + sqlKeyList(pacingKeys) + `)) END`
 }
 
+// jobWaitsSQL is what command row c says about waitKeys (jsonb): what the
+// sensor applied where it said so, else what the job was told. told leaves out
+// the sensor's word, for a job that has not completed yet.
+func jobWaitsSQL(c string, told bool) string {
+	p := c + `.payload`
+	v := `COALESCE(NULLIF(` + p + `->'config'->w.k, 'null'), ` + p + `->'scanner_config'->w.k)`
+	if !told {
+		v = `COALESCE(NULLIF(` + c + `.result#>ARRAY['metadata', 'effective_settings', w.k, 'value'], 'null'), ` + v + `)`
+	}
+	return `(SELECT jsonb_strip_nulls(jsonb_object_agg(w.k, ` + v + `)) FROM unnest(` + sqlKeyList(waitKeys) + `) w(k))`
+}
+
+// waitsSQL is why the later run was not as patient as the earlier one, NULL
+// when it was. A setting neither job names is the default of both; one that
+// only one of them names cannot be compared.
+func waitsSQL(earlier, later string) string {
+	num := func(v string) string {
+		return `CASE WHEN ` + v + ` ~ '^[0-9]{1,9}(\.[0-9]{1,6})?$' THEN ` + v + `::numeric END`
+	}
+	return `(SELECT min(CASE WHEN ` + num("w.b") + ` < ` + num("w.a") + ` THEN '` + keptChecksChanged + `'
+			WHEN ` + num("w.b") + ` >= ` + num("w.a") + ` THEN NULL ELSE '` + keptChecksUnknown + `' END)
+		FROM (SELECT ` + earlier + `->>k AS a, ` + later + `->>k AS b FROM unnest(` + sqlKeyList(waitKeys) + `) k) w
+		WHERE w.a IS DISTINCT FROM w.b)`
+}
+
 // sameChecksSQL is why the run of command run (a text expression) does not
 // show that it repeated the checks of the job behind the report prevReport (a
 // text expression, the report's id), or an empty text when it does. $1 is the
@@ -109,15 +141,15 @@ func sameChecksSQL(prevReport, run string) string {
 	return `(SELECT CASE
 			WHEN pj.checks IS NULL OR rj.checks IS NULL OR (rj.done AND (pj.applied IS NULL) <> (rj.applied IS NULL)) THEN '` + keptChecksUnknown + `'
 			WHEN pj.checks <> rj.checks OR pj.applied <> rj.applied THEN '` + keptChecksChanged + `'
-			ELSE '' END
+			ELSE COALESCE(CASE WHEN rj.done THEN ` + waitsSQL("pj.waits", "rj.waits") + ` ELSE ` + waitsSQL("pj.told", "rj.told") + ` END, '') END
 		FROM (SELECT 1) one
 		LEFT JOIN LATERAL (
-			SELECT ` + jobChecksSQL("jc") + ` AS checks, ` + jobAppliedSQL("jc") + ` AS applied
+			SELECT ` + jobChecksSQL("jc") + ` AS checks, ` + jobAppliedSQL("jc") + ` AS applied, ` + jobWaitsSQL("jc", false) + ` AS waits, ` + jobWaitsSQL("jc", true) + ` AS told
 			FROM ingest_reports jr JOIN commands jc ON jc.tenant_id = jr.tenant_id AND jc.id = jr.command_id
 			WHERE jr.tenant_id = $1 AND jr.report_id::text = ` + prevReport + `
 			ORDER BY jr.received_at DESC LIMIT 1) pj ON true
 		LEFT JOIN LATERAL (
-			SELECT ` + jobChecksSQL("jc") + ` AS checks, ` + jobAppliedSQL("jc") + ` AS applied, jc.status = 'completed' AS done
+			SELECT ` + jobChecksSQL("jc") + ` AS checks, ` + jobAppliedSQL("jc") + ` AS applied, ` + jobWaitsSQL("jc", false) + ` AS waits, ` + jobWaitsSQL("jc", true) + ` AS told, jc.status = 'completed' AS done
 			FROM commands jc WHERE jc.tenant_id = $1 AND jc.id::text = ` + run + `) rj ON true)`
 }
 
@@ -129,12 +161,14 @@ type coverageCandidate struct {
 }
 
 // splitByPlace returns the candidates whose place the run looked at again
-// (ingestreport.PlaceCovered) and the others.
+// (ingestreport.RunPlaces), on the same network path (pathJudge), and the
+// others.
 func (r *FindingRepository) splitByPlace(ctx context.Context, tenantID shared.ID, q ingestreport.CoverageQuery, in []coverageCandidate) (same, other []shared.ID, err error) {
 	if len(in) == 0 {
 		return nil, nil, nil
 	}
 	earlier := map[string][]string{}
+	zones, paths := map[string]string{}, map[string]string{}
 	for _, c := range in {
 		earlier[c.scan] = nil
 	}
@@ -143,7 +177,8 @@ func (r *FindingRepository) splitByPlace(ctx context.Context, tenantID shared.ID
 		scans = append(scans, s)
 	}
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT DISTINCT ON (jr.report_id) jr.report_id::text, jc.payload->'targets', jc.payload->>'target'
+		SELECT DISTINCT ON (jr.report_id) jr.report_id::text, jc.payload->'targets', jc.payload->>'target',
+			`+jobZonesSQL("jc")+`, COALESCE(`+jobPathSQL("jc")+`, '')
 		FROM ingest_reports jr JOIN commands jc ON jc.tenant_id = jr.tenant_id AND jc.id = jr.command_id
 		WHERE jr.tenant_id = $1 AND jr.report_id::text = ANY($2)
 		ORDER BY jr.report_id, jr.received_at DESC`, tenantID.String(), pq.Array(scans))
@@ -154,13 +189,16 @@ func (r *FindingRepository) splitByPlace(ctx context.Context, tenantID shared.ID
 	for rows.Next() {
 		var (
 			scan   string
+			path   string
 			raw    []byte
 			target *string
+			zone   string
 			list   []string
 		)
-		if err := rows.Scan(&scan, &raw, &target); err != nil {
+		if err := rows.Scan(&scan, &raw, &target, &zone, &path); err != nil {
 			return nil, nil, fmt.Errorf("scan targets of a last sighting: %w", err)
 		}
+		zones[scan], paths[scan] = zone, path
 		// An unreadable list leaves the job without targets: not covered.
 		if len(raw) > 0 && json.Unmarshal(raw, &list) != nil {
 			continue
@@ -173,12 +211,34 @@ func (r *FindingRepository) splitByPlace(ctx context.Context, tenantID shared.ID
 	if err := rows.Err(); err != nil {
 		return nil, nil, err
 	}
-	excluded, err := r.commandExclusions(ctx, tenantID, q.CommandID)
+	excluded, zone, err := r.commandPlace(ctx, tenantID, q.CommandID)
 	if err != nil {
 		return nil, nil, err
 	}
+	judge, err := r.newPathJudge(ctx, tenantID, q.CommandID)
+	if err != nil {
+		return nil, nil, err
+	}
+	// Where a host is matters only for a finding seen from another zone or over
+	// another path. The usual case, neither, asks for no address.
+	sameWay := func(c coverageCandidate) bool {
+		route, _ := judge.sameRoute(paths[c.scan])
+		return route && zones[c.scan] == zone
+	}
+	var moved []coverageCandidate
 	for _, c := range in {
-		if ingestreport.PlaceCovered(c.place, earlier[c.scan], q.CoveredTargets, excluded) {
+		if !sameWay(c) {
+			moved = append(moved, c)
+		}
+	}
+	where, err := r.hostScopes(ctx, tenantID, moved)
+	if err != nil {
+		return nil, nil, err
+	}
+	places := ingestreport.NewRunPlaces(earlier, q.CoveredTargets, excluded)
+	for _, c := range in {
+		// An internal address in another zone, or over another path, is another machine.
+		if (sameWay(c) || where[c.id] == hostPublic) && places.Covered(c.place, c.scan) {
 			same = append(same, c.id)
 		} else {
 			other = append(other, c.id)
@@ -187,17 +247,23 @@ func (r *FindingRepository) splitByPlace(ctx context.Context, tenantID shared.ID
 	return same, other, nil
 }
 
-// commandExclusions are the addresses the command was told to leave out.
-func (r *FindingRepository) commandExclusions(ctx context.Context, tenantID, commandID shared.ID) ([]string, error) {
-	var out []string
-	err := r.db.QueryRowContext(ctx, `
-		SELECT COALESCE((SELECT array_agg(e) FROM commands c,
-			jsonb_array_elements_text(CASE WHEN jsonb_typeof(c.payload->'exclusions') = 'array' THEN c.payload->'exclusions' ELSE '[]' END) e
-			WHERE c.tenant_id = $1 AND c.id = $2), '{}')`, tenantID.String(), commandID.String()).Scan(pq.Array(&out))
-	if err != nil {
-		return nil, fmt.Errorf("exclusions of the run: %w", err)
+// jobZonesSQL is the scan zones command row c ran in (the organization's and
+// the installation's), empty for none. The ids stay when a zone is deleted.
+func jobZonesSQL(c string) string {
+	return `COALESCE(` + c + `.scan_zone_id::text, '') || COALESCE('/' || ` + c + `.instance_scan_zone_id::text, '')`
+}
+
+// commandPlace is where the command looked: the addresses it was told to
+// leave out, and its scan zones (jobZonesSQL).
+func (r *FindingRepository) commandPlace(ctx context.Context, tenantID, commandID shared.ID) (excluded []string, zone string, err error) {
+	err = r.db.QueryRowContext(ctx, `
+		SELECT ARRAY(SELECT jsonb_array_elements_text(CASE WHEN jsonb_typeof(c.payload->'exclusions') = 'array' THEN c.payload->'exclusions' ELSE '[]' END)),
+			`+jobZonesSQL("c")+`
+		FROM commands c WHERE c.tenant_id = $1 AND c.id = $2`, tenantID.String(), commandID.String()).Scan(pq.Array(&excluded), &zone)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, "", fmt.Errorf("where the run looked: %w", err)
 	}
-	return out, nil
+	return excluded, zone, nil
 }
 
 // NoteNotRechecked writes on the timeline of the findings a run kept open why
@@ -216,7 +282,7 @@ func (r *FindingRepository) NoteNotRechecked(ctx context.Context, tenantID share
 		case keptChecksUnknown, keptRulesUnknown:
 			msg = "A scan covered this asset, but it is not known whether it ran the same check. The finding stays open"
 		case keptPlaceNotSeen:
-			msg = "A scan covered this asset but not the address or port of this finding. The finding stays open: it was not checked again"
+			msg = "A scan covered this asset but not the address, port or network path of this finding. The finding stays open: it was not checked again"
 		}
 		ids := make([]string, len(kept[why]))
 		for i, id := range kept[why] {
@@ -228,7 +294,7 @@ func (r *FindingRepository) NoteNotRechecked(ctx context.Context, tenantID share
 				jsonb_build_object('reason', $3::text), $3::text, $4
 			FROM findings f
 			WHERE f.tenant_id = $1 AND f.id = ANY($2::uuid[])
-				AND f.status IN `+autoResolveFromSQL+`
+				AND f.status IN `+stillOpenSQL+`
 				AND NOT EXISTS (SELECT 1 FROM finding_activities a
 					WHERE a.tenant_id = f.tenant_id AND a.finding_id = f.id AND a.source = $3::text
 						AND a.created_at > NOW() - INTERVAL '30 days')`,

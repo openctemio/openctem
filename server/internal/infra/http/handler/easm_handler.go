@@ -141,6 +141,7 @@ func (h *EASMHandler) Candidates(w http.ResponseWriter, r *http.Request) {
 	q.Caller = easmapp.ReviewCaller{
 		CanApprove: middleware.HasPermission(r.Context(), permission.ScopeApprove.String()),
 		CanRequest: middleware.HasPermission(r.Context(), permission.ScopeWrite.String()),
+		UserID:     middleware.GetUserID(r.Context()),
 	}
 	out, err := h.review.Queue(r.Context(), tenantID, q)
 	if err != nil {

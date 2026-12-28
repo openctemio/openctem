@@ -64,11 +64,16 @@ type TrackerResolver interface {
 	ForIntegration(ctx context.Context, tenantID, integrationID shared.ID) (Tracker, error)
 }
 
-// ScopeChecker enforces the caller's data scope on a finding (404 outside).
+// ScopeChecker enforces what the caller may see of a finding: their data scope
+// and the finding's pentest campaign (404 outside).
 type ScopeChecker interface {
 	AssertFinding(ctx context.Context, tenantID, findingID shared.ID) error
+	// AsReader records the caller as the person who reads, so a list and its
+	// total hold only the pentest findings of their campaigns.
+	AsReader(ctx context.Context) context.Context
 	// FilterFindings reports which of the findings the caller can see, and
-	// whether the caller is restricted to a data scope at all.
+	// whether the caller is restricted to a data scope at all or one of the
+	// findings was left out.
 	FilterFindings(ctx context.Context, tenantID shared.ID, findingIDs []shared.ID) (keep func(shared.ID) bool, restricted bool, err error)
 }
 
@@ -93,6 +98,7 @@ type Service struct {
 	objects  ObjectSource
 	webBase  string
 	logger   *logger.Logger
+	flows    *ticketing.DataFlows
 
 	// checkMeta keeps the metadata of the editor's live checks for a short
 	// time, keyed by tenant and profile, so a check per edit does not read
@@ -115,6 +121,9 @@ const (
 func NewService(repo ticketmapdom.Repository, trackers TrackerResolver, scope ScopeChecker, objects ObjectSource, webBase string, log *logger.Logger) *Service {
 	return &Service{repo: repo, trackers: trackers, scope: scope, objects: objects, webBase: webBase, logger: log.With("service", "ticket-mapping")}
 }
+
+// SetDataFlows supplies finding.data_flow and finding.data_flow_code (optional).
+func (s *Service) SetDataFlows(d *ticketing.DataFlows) { s.flows = d }
 
 // ProfileView is a profile with its published and draft versions.
 type ProfileView struct {
@@ -757,19 +766,20 @@ func (s *Service) values(ctx context.Context, kind ticketmapdom.ObjectKind, tena
 		if a := f.AssignedTo(); a != nil {
 			user, _ = s.objects.User(ctx, tenantID, *a)
 		}
-		return FindingValues(f, asset, user, s.webBase), findingState(f), nil
+		return s.withDataFlow(ctx, f, FindingValues(f, asset, user, s.webBase)), findingState(f), nil
 	}
 	task, err := s.objects.Task(ctx, tenantID, objectID)
 	if err != nil {
 		return nil, "", err
 	}
-	members, total, err := s.objects.TaskMembers(ctx, tenantID, objectID, maxTableRows)
+	members, total, err := s.objects.TaskMembers(s.scope.AsReader(ctx), tenantID, objectID, maxTableRows)
 	if err != nil {
 		return nil, "", err
 	}
-	// The task's members go through the caller's data scope again here, so
-	// the preview never depends on the lister alone: a restricted member sees
-	// only the findings in scope, and a task with none of them is not found.
+	// The task's members go through the caller's data scope and campaigns
+	// again here, so the preview never depends on the lister alone: a member
+	// sees only the findings they may open, and a task with none of them is
+	// not found.
 	ids := make([]shared.ID, 0, len(members))
 	for _, m := range members {
 		ids = append(ids, m.ID())

@@ -17,6 +17,7 @@ import type {
   ProxyAssignment,
   ProxyAssignmentList,
   ProxyPool,
+  ProxyReach,
   ProxyPoolList,
   ScannerAddressList,
   SetProxyAssignmentRequest,
@@ -89,8 +90,11 @@ export function deleteProxyPool(poolId: string) {
 }
 
 /** Replaces the endpoint list from a paste list; the server parses, validates and encrypts. */
-export function saveProxyEndpoints(poolId: string, text: string) {
-  return put<ProxyPool>(proxyPoolEndpoints.endpoints(poolId), { text })
+export function saveProxyEndpoints(poolId: string, text: string, carries?: ProxyReach) {
+  return put<ProxyPool>(proxyPoolEndpoints.endpoints(poolId), {
+    text,
+    ...(carries ? { carries } : {}),
+  })
 }
 
 export function updateProxyEndpoint(

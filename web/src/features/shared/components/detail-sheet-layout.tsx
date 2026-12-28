@@ -66,6 +66,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { giveFocusBack } from '@/components/ui/focus-return'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { TAB_CLASS, Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -80,6 +81,7 @@ import { TITLE_LINES, useClamp } from './clamped-text'
 import { keepIdsWhole } from './keep-ids-whole'
 import { isBlankName, NameOrUntitled, useUntitledLabel } from './name-or-untitled'
 import { MetaLine } from './text-layout'
+import { loadPart } from '@/lib/deployment-skew'
 
 // ============================================================================
 // DetailSheet — the drawer itself
@@ -151,9 +153,12 @@ function assignRef<T>(ref: React.Ref<T> | undefined, node: T | null) {
 // The phone sheet is a Vaul drawer (detail-sheet-phone.tsx). Vaul is about 9 KB
 // gzipped and only a phone needs it, so it downloads when a phone mounts a sheet
 // (below), not with every list page. The desktop drawer is a Radix sheet.
-const PhoneDrawer = dynamic(() => import('./detail-sheet-phone').then((m) => m.PhoneDrawer), {
-  ssr: false,
-})
+const PhoneDrawer = dynamic(
+  () => loadPart(() => import('./detail-sheet-phone').then((m) => m.PhoneDrawer)),
+  {
+    ssr: false,
+  }
+)
 
 // The footer's mount point, owned by the sheet. A tab component renders its
 // "View all" through <DetailSheetFooter>, which portals into it.
@@ -316,10 +321,7 @@ export function DetailSheet({
     (e: Event) => {
       const el = returnFocus?.() ?? opener.current
       opener.current = null
-      if (el && el.isConnected) {
-        e.preventDefault()
-        el.focus({ preventScroll: true })
-      }
+      giveFocusBack(e, el)
     },
     [returnFocus]
   )
@@ -530,10 +532,11 @@ export function DetailHeader({
   // Separated by space, not a glyph, and wrapping instead of cut off: on a
   // phone the last part (often the address) stays visible. text-meta here
   // too: the description's own text-sm would win.
+  // Badges that wrapped under the title keep a gap to the facts.
   const metaLine =
     parts.length > 0 ? (
       <SheetDescription asChild className="text-meta">
-        <MetaLine items={parts} className={cn('tabular-nums', !hasActions && 'mt-1')} />
+        <MetaLine items={parts} className={cn('tabular-nums', !hasActions && badges && 'mt-1')} />
       </SheetDescription>
     ) : null
   // The actions never take a row alone: they end the line under the title,
@@ -552,19 +555,23 @@ export function DetailHeader({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            <SheetTitle
-              ref={titleRef}
-              {...titleClamp.textProps}
-              className={cn('min-w-0 text-section break-words', titleClamp.textProps.className)}
-            >
-              {blankTitle ? (
-                <NameOrUntitled name={null} fallback={untitled} />
-              ) : typeof title === 'string' ? (
-                keepIdsWhole(title, breakLongWords)
-              ) : (
-                title
-              )}
-            </SheetTitle>
+            {/* The icon buttons are 32px high (36px below 768px) and the title's
+                line 24px: its first line is centred on them. */}
+            <div data-slot="detail-header-title" className="min-w-0 py-1 max-md:py-1.5">
+              <SheetTitle
+                ref={titleRef}
+                {...titleClamp.textProps}
+                className={cn('min-w-0 text-section break-words', titleClamp.textProps.className)}
+              >
+                {blankTitle ? (
+                  <NameOrUntitled name={null} fallback={untitled} />
+                ) : typeof title === 'string' ? (
+                  keepIdsWhole(title, breakLongWords)
+                ) : (
+                  title
+                )}
+              </SheetTitle>
+            </div>
             {!badgesBelow && badges}
           </div>
           {titleClamp.toggle}

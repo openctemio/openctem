@@ -6,9 +6,11 @@ import (
 	"time"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/suppression"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 // DataExpirationControllerConfig configures the DataExpirationController.
@@ -47,6 +49,7 @@ type DataExpirationController struct {
 	exclusionRepo   scope.ExclusionRepository
 	auditPruner     AuditChainPruner
 	targetExpirer   ScopeTargetExpirer
+	auditLog        auditapp.EventWriter
 	config          *DataExpirationControllerConfig
 	logger          *logger.Logger
 	warnedNoArchive bool
@@ -63,6 +66,31 @@ type ScopeTargetExpirer interface {
 func (c *DataExpirationController) SetScopeTargetExpirer(e ScopeTargetExpirer) *DataExpirationController {
 	c.targetExpirer = e
 	return c
+}
+
+// SetAuditLog records every rule the sweep expires in its organization's
+// audit log (nil: not recorded).
+func (c *DataExpirationController) SetAuditLog(w auditapp.EventWriter) *DataExpirationController {
+	c.auditLog = w
+	return c
+}
+
+// auditExpiredRules writes one entry per expired rule. The rule's own trail
+// has the fail-closed row, written in the transaction that expired it.
+func (c *DataExpirationController) auditExpiredRules(ctx context.Context, rules []suppression.ExpiredRule) {
+	if c.auditLog == nil {
+		return
+	}
+	action := auditdom.ActionSuppressionRuleExpired
+	for _, r := range rules {
+		auditapp.RecordOrWarn(ctx, c.logger, c.auditLog,
+			auditapp.AuditContext{TenantID: r.TenantID.String(), ActorEmail: sensorAuditSystemActor},
+			auditapp.NewSuccessEvent(action, auditdom.ResourceTypeSuppressionRule, r.ID.String()).
+				WithResourceName(safetext.RedactSecrets(r.Name)).
+				WithMessage("Suppression rule reached its end; the findings it hid were reopened unless another rule covers them").
+				WithMetadata("expires_at", r.ExpiresAt.UTC().Format(time.RFC3339)).
+				WithSeverity(auditdom.SeverityForAction(action)))
+	}
 }
 
 // AuditChainPruner archives and prunes audit chain entries past retention
@@ -116,10 +144,12 @@ func (c *DataExpirationController) Reconcile(ctx context.Context) (int, error) {
 	expiredRules, err := c.suppressionRepo.ExpireRules(ctx)
 	if err != nil {
 		c.logger.Error("failed to expire suppression rules", "error", err)
-		// Continue with other tasks
-	} else if expiredRules > 0 {
-		c.logger.Info("expired suppression rules", "count", expiredRules)
-		totalProcessed += int(expiredRules)
+		// Continue with the rules that did expire and the other tasks
+	}
+	if len(expiredRules) > 0 {
+		c.auditExpiredRules(ctx, expiredRules)
+		c.logger.Info("expired suppression rules", "count", len(expiredRules))
+		totalProcessed += len(expiredRules)
 	}
 
 	// Step 2: Expire scope exclusions past their expires_at

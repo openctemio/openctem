@@ -44,6 +44,13 @@ export const KEYBOARD_SHORTCUTS: KeyboardShortcut[] = [
     shells: ['app'],
   },
   {
+    id: 'ask',
+    label: 'Ask about your data or the product',
+    keys: ['mod', 'J'],
+    group: 'general',
+    shells: ['app'],
+  },
+  {
     id: 'show-shortcuts',
     label: 'Show the keyboard shortcuts',
     keys: ['?'],

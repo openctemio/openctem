@@ -9,7 +9,7 @@
  */
 
 import { EmptyCell } from '@/features/shared/components/empty-cell'
-import { ListCount, ListTitleRow } from '@/features/shared/components/list-title-row'
+import { ListCount } from '@/features/shared/components/list-title-row'
 import { useCallback, useMemo, useState } from 'react'
 import { AssetPeekLink } from '@/features/assets/components/asset-peek'
 import type { ColumnDef } from '@tanstack/react-table'
@@ -28,6 +28,8 @@ import {
   TonePill,
   type MetricStripItem,
 } from '@/features/shared'
+import { PageLead } from '@/features/shared/components/page-lead'
+import { formatNumber } from '@/lib/app-locale'
 import { FilterChipsRow } from '@/features/shared/components/filter-chips-row'
 import { RemovableFilterChip } from '@/features/shared/components/removable-filter-chip'
 import { useTranslation } from '@/context/i18n-provider'
@@ -376,16 +378,11 @@ export function EASMCertificates() {
 
   return (
     <>
-      <MetricStrip
-        loading={stats.isLoading && !s}
-        error={stats.error && !s ? stats.error : undefined}
-        items={metrics}
-        listFirst
-      />
-      <ListTitleRow
-        title={t('attackSurface.certificates.viewAll', 'All certificates')}
+      <PageLead
+        title={t('attackSurface.tab.certificates', 'Certificates')}
         count={
           <ListCount
+            failed={!!list.error && 'said-below'}
             total={list.total}
             loading={list.isLoading && list.rows.length === 0}
             label={t('attackSurface.certificates.count', '{count} certificates', {
@@ -393,6 +390,17 @@ export function EASMCertificates() {
             })}
           />
         }
+        state={
+          s && list.total > 0
+            ? t('attackSurface.lead.expiring', '{n} expire within 30 days', {
+                n: formatNumber(s.expiring_soon ?? 0),
+              })
+            : undefined
+        }
+        help={t(
+          'attackSurface.certificates.pageDescription',
+          'The TLS certificates found on your external assets: who they were issued to, who issued them, and when they expire.'
+        )}
       />
       <DataTable
         columns={columns}
@@ -410,6 +418,14 @@ export function EASMCertificates() {
           ),
         }}
         showColumnToggle={false}
+        figures={
+          <MetricStrip
+            loading={stats.isLoading && !s}
+            error={stats.error && !s ? stats.error : undefined}
+            items={metrics}
+            listFirst
+          />
+        }
         mobileRow={(row) => <CertificatePhoneCard row={row} />}
         toolbarStart={
           <FilterSelect<CertificateStatus>

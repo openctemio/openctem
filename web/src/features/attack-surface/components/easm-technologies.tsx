@@ -9,7 +9,7 @@
  * every value is scan output and is shown as text.
  */
 
-import { ListCount, ListTitleRow } from '@/features/shared/components/list-title-row'
+import { ListCount } from '@/features/shared/components/list-title-row'
 import { useCallback, useMemo, useState, type ReactElement } from 'react'
 import Link from '@/components/link'
 import type { ColumnDef } from '@tanstack/react-table'
@@ -31,6 +31,7 @@ import {
   TonePill,
   type MetricStripItem,
 } from '@/features/shared'
+import { PageLead } from '@/features/shared/components/page-lead'
 import { FilterChipsRow } from '@/features/shared/components/filter-chips-row'
 import { RemovableFilterChip } from '@/features/shared/components/removable-filter-chip'
 import {
@@ -59,7 +60,6 @@ import {
   type VersionFilter,
 } from '../lib/technologies'
 import { formatNumber } from '@/lib/app-locale'
-import { ListSettle } from '@/features/shared/components/settle-group'
 
 const PAGE_SIZES = [20, 50, 100]
 const SORT_FIELDS = [
@@ -77,6 +77,14 @@ const SORT_FIELDS = [
 /** The CVE figures of a row: count, the top CVE (linked when allowed) and its score. */
 function CVECell({ row, canSeeVulns }: { row: TechnologyRow; canSeeVulns: boolean }) {
   const { t } = useTranslation()
+  // Weaknesses are matched by version: without one, 0 says nothing.
+  if (row.cve_count === 0 && !row.version) {
+    return (
+      <span className="text-muted-foreground">
+        {t('attackSurface.technologies.cvesVersionUnknown', 'Cannot tell: version unknown')}
+      </span>
+    )
+  }
   if (row.cve_count === 0) {
     return (
       <span className="text-muted-foreground">
@@ -123,7 +131,15 @@ function ExploitCell({ row }: { row: TechnologyRow }) {
       />
     )
   }
-  return <EmptyCell title={t('attackSurface.technologies.noExploit', 'No known exploit')} />
+  return (
+    <EmptyCell
+      title={
+        row.version || row.cve_count > 0
+          ? t('attackSurface.technologies.noExploit', 'No known exploit')
+          : t('attackSurface.technologies.cvesVersionUnknown', 'Cannot tell: version unknown')
+      }
+    />
+  )
 }
 
 function useColumns(canSeeVulns: boolean): ColumnDef<TechnologyRow>[] {
@@ -467,28 +483,12 @@ export function EASMTechnologies() {
   ].filter((c): c is ReactElement => Boolean(c))
 
   return (
-    // With no technologies yet the strip is not drawn: the section shows
-    // once the list has answered.
-    <ListSettle>
-      <MetricStrip
-        loading={stats.isLoading && !s}
-        error={stats.error && !s ? stats.error : undefined}
-        items={metrics}
-        listFirst
-        listEmpty={
-          !list.isLoading &&
-          list.total === 0 &&
-          !searchTerm &&
-          !category &&
-          !version &&
-          !withCves &&
-          !kev
-        }
-      />
-      <ListTitleRow
-        title={t('attackSurface.technologies.viewAll', 'All technology versions')}
+    <>
+      <PageLead
+        title={t('attackSurface.tab.technologies', 'Technologies')}
         count={
           <ListCount
+            failed={!!list.error && 'said-below'}
             total={list.total}
             loading={list.isLoading && list.rows.length === 0}
             label={t('attackSurface.technologies.count', '{count} technology versions', {
@@ -496,6 +496,17 @@ export function EASMTechnologies() {
             })}
           />
         }
+        state={
+          s && list.total > 0
+            ? t('attackSurface.lead.withCves', '{n} with known vulnerabilities', {
+                n: formatNumber(s.with_cves ?? 0),
+              })
+            : undefined
+        }
+        help={t(
+          'attackSurface.technologies.pageDescription',
+          'The technologies your external assets run, by version, with the CVEs known for each version and the assets that run it.'
+        )}
       />
       <DataTable
         columns={columns}
@@ -511,6 +522,23 @@ export function EASMTechnologies() {
           ),
         }}
         showColumnToggle={false}
+        figures={
+          <MetricStrip
+            loading={stats.isLoading && !s}
+            error={stats.error && !s ? stats.error : undefined}
+            items={metrics}
+            listFirst
+            listEmpty={
+              !list.isLoading &&
+              list.total === 0 &&
+              !searchTerm &&
+              !category &&
+              !version &&
+              !withCves &&
+              !kev
+            }
+          />
+        }
         // The row menu stays in view on a narrow frame (as on /scans).
         pinActions
         toolbarStart={
@@ -576,6 +604,6 @@ export function EASMTechnologies() {
           'Technologies appear here once a scan of your external assets fingerprints what they run.'
         )}
       />
-    </ListSettle>
+    </>
   )
 }

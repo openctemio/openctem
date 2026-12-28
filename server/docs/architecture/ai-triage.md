@@ -41,7 +41,9 @@ Status: shipped. Planned work is listed at the end. Design and decisions:
 works (`is_enabled`) and, when not, why: `not_enabled` (an organization
 administrator turns it on in Settings > AI), `platform_not_configured` (a
 platform administrator sets up a provider in the console) or
-`budget_exhausted`. It also returns the month's platform token use and limit.
+`budget_exhausted`. `platform_configured` says whether the platform has an AI
+provider, also while the organization has not opted in, so that Settings > AI
+can name every reason the button is missing. It also returns the month's platform token use and limit.
 
 ## Web UI
 
@@ -64,7 +66,12 @@ platform administrator sets up a provider in the console) or
   the installation (a platform administrator sets it up in the console), or
   the monthly allowance used up. A refused request (for example
   `AI_POLICY_RESTRICTED`) and a failed triage show a translated message for
-  their code; one toast per run.
+  their code; one toast per run. After a failure it reads "Retry AI triage"
+  and always asks the model.
+- The Overview tab and the AI card of triage mode keep the last completed answer while a newer
+  run waits, runs or has failed (`last_answer` in `GET /findings/{id}/ai-triage`).
+  A failed run is one line above it: when, why, and "Try again"
+  ([spec](../specs/ai-triage-failed-try.md)).
 - The Overview tab shows the false-positive likelihood (older activity rows,
   which stored the model's confidence that the finding is real, are shown as
   the inverse band).
@@ -82,7 +89,11 @@ platform administrator sets up a provider in the console) or
   cap counts every organization's tokens, with the platform key or its own.
   This is deliberate: an organization on its own provider is also stopped at
   the cap, so an administrator can use it as a spend limit on the organization's
-  own account. The cap is set by the platform administrator.
+  own account. A platform administrator sets it for one organization in the
+  console (Organizations, the organization, Limits;
+  `/api/v1/admin/tenants/{tenantId}/ai-budget`, table `ai_budget_limits`); it
+  holds from the next request to the AI and in the months after. Without it the
+  installation's default applies.
 - Provider rate limit: `AI_RATE_LIMIT_RPM` per provider key, and each
   organization's own bucket in front of the platform key's
   (`AI_RATE_LIMIT_TENANT_RPM`, default 20), so one organization cannot starve
@@ -90,7 +101,8 @@ platform administrator sets up a provider in the console) or
 - Requests that may wait: 100 per person and 1,000 per organization (see The
   queue); past that a request is refused with the numbers (429).
   A request the provider fails on (a server error, or overload) waits and is tried again
-  behind the others.
+  behind the others. When it fails on the same finding again and again while it answers
+  others, the request ends with that reason.
 
 ## Flow
 
@@ -125,7 +137,7 @@ sequenceDiagram
   S->>S: findingRepo.GetByID(tenant, id), checkEgress (aipolicy),<br/>refuseUnrequested (bug bounty needs a person)
   S->>DB: nothing changed since the last result: 200 with it, end
   S->>DB: join the finding's live run, or add a waiting row (429 past the limits)
-  S-->>H: 202 run id, place in line, WebSocket triage_pending, activity, audit
+  S-->>H: 202 run id, place in line, WebSocket ai.changed, activity, audit
   W->>W: llm.Reserve: a place at the model, else nothing is claimed
   W->>DB: Claim: the run whose turn it is, FOR UPDATE SKIP LOCKED
   W->>W: rights of everybody who asked; nobody left: requester_gone
@@ -221,7 +233,7 @@ before the codes read as `internal_error`.
 Codes: `internal_error`, `ai_policy_restricted`, `ai_disabled`, `provider_not_configured`,
 `provider_rate_limited`, `provider_auth_failed`, `provider_quota_exceeded`,
 `provider_timeout`, `provider_unavailable`, `content_blocked`,
-`input_too_large`, `invalid_response`, `empty_response`, `budget_exhausted`,
+`input_too_large`, `invalid_response`, `answer_incomplete`, `model_unfit`, `empty_response`, `budget_exhausted`,
 `budget_unavailable`, `token_limit_exceeded`, `enqueue_failed`,
 `stuck_timeout`, `waited_too_long`, `requester_gone`, `canceled`,
 `joined_other_run`, `finding_not_available`, `answer_cut`,
@@ -230,9 +242,16 @@ Codes: `internal_error`, `ai_policy_restricted`, `ai_disabled`, `provider_not_co
 The last five say that the connection itself is not right: nothing is tried again
 until somebody changes it.
 
-An answer that stopped at the token limit (`answer_cut`) or that the provider
+An answer that stopped at the token limit or is longer than 256 KB (`answer_cut`), or that the provider
 declined (`content_blocked`) is no verdict: nothing of its text is stored or
 applied, also when it reads as whole. Its tokens count toward the monthly limit.
+
+An answer that cannot be read (`invalid_response`), or without a severity, the
+reason for it or a summary (`answer_incomplete`), is asked for once more in the
+same run, then the triage has failed. Nothing is filled in. Before the second
+question the switches, the data policy and the rights of the person are read again.
+When 10 of the last 20 answers of a model in the organization could not be used, the
+failure is `model_unfit`: the page names the model and says that another one is needed.
 
 When the provider does not have the configured model, the failure names it
 (`llm_model`) and says who changes it: the organization's owner or administrator
@@ -277,7 +296,8 @@ tries a held connection halves nothing when it fails: it was alone.
 starts with 5 places (hosted provider) or 2 (own address) and tries 4, 6, 10 and at most
 16 while calls wait. It times 20 answers before and after: when the extra places bring
 less than half of what they could, it goes back and tries again after 10 minutes. After a
-late answer or a refusal for overload it also tries again after 10 minutes, and twice as
+late answer or a refusal for overload it goes back up by one after each 20 answers, to the number it had
+(not when it was cut twice within 20 minutes). It tries more than that after 10 minutes, and twice as
 late each time that try ends the same way, up to 2 hours. What it found is in Redis
 (`ai:pace:<connection>`), for all API processes, for a day after the last call
 (`internal/infra/llm/pace.go`).
@@ -342,7 +362,7 @@ claims a run, so nothing is claimed that cannot be sent.
   `DELETE /findings/{id}/ai-triage/waiting` (for everybody; owner or administrator).
   A run that started is not canceled. A run others joined goes on for them.
 - **Administrators**: `GET` and `PUT /organization/settings/ai/queue` show what
-  waits and runs by lane, the longest wait, the places and the marked findings,
+  waits and runs by lane, the longest wait, the places and the marked findings (including hidden ones),
   and pause or continue the organization's AI work. A pause also tells people who
   ask the assistant.
 - **Audit**: `ai_triage.requested`, `.canceled`, `.queue_paused`,
@@ -350,6 +370,42 @@ claims a run, so nothing is claimed that cannot be sent.
   [monitoring](../operations/monitoring.md).
 - **Upgrade**: rows that waited before the queue are taken up once. A task the
   older version left in the job queue only wakes the worker; the row decides.
+
+### What a finding's page is told
+
+The channel `triage:{finding}` carries one message, `{"type":"ai.changed","id":"<finding>"}`,
+when a run is queued, begins, ends, is taken back, goes back to the queue or is
+taken from a dead worker. It has no state, model or error: the page reads
+`GET /findings/{id}/ai-triage`, which checks the reader's rights at that moment.
+While a run is open the page also reads every 30 seconds.
+
+## What becomes of a question
+
+Spec: [ai-question-results.md](../specs/ai-question-results.md).
+
+- **Who reads an answer**: whoever may open the finding, with `findings:read`, as the
+  comment of a colleague. The client of a pentest campaign gets none of it
+  (`Enforcer.AssertAIAnswer`, in lists `aiAnswerVisibleCond`). What was sent and what it
+  cost needs `ai_triage:read`.
+- **Whose AI**: the person who asked first is responsible for the run. The answer
+  (`given_by`), the list and the audit entry name them. An AI is never an assignee.
+- **What it was made with**: just before each call the run keeps that person and their name
+  (`giver_id`, `giver_name`) and the settings of the question (`metadata.settings`). Cannot
+  be stored: nothing is sent. The name outlives the account and is replaced when the person
+  is erased ([ai-answer-settings.md](../specs/ai-answer-settings.md)).
+- **Nobody asked**: `automatic` says so, and `rule` names the automation that asked, read
+  from the run (`automation_cause`). The handler leaves `rule` out for a reader without
+  `automations:read` or while that module is off.
+- **One state**: where a finding stands with the AI is decided in one piece of SQL
+  (`aiAnswerState`), for the finding, the list and the notice.
+- **One's own questions**: `GET /findings/ai-triage/requests`, the last 30 days, only
+  findings the person may open now.
+- **Looked**: `PUT /findings/{id}/ai-triage/look` keeps who looked first
+  (`ai_answer_looks`). It changes nothing on the finding.
+- **Notice**: who asked is told once in the bell when a run ends; more of them add to
+  the unread notice. It names no finding.
+- **Repeats**: "Ask again" on unchanged content at most 3 times a finding and day,
+  then 429 `AI_REPEAT_LIMIT`.
 
 ## Retries
 
@@ -367,6 +423,31 @@ A run is tried up to three times. A try that only waited is none of them.
   end within the stuck duration with `stuck_timeout`. A run that waits is not
   stuck; after 24 hours it ends with `waited_too_long`.
 
+## What the analysis is told
+
+Beside the finding's own fields, and within the data class ceiling, the prompt holds what the finding's page shows
+([rules](../specs/ai-reachability-facts.md), code `aibundle.Facts`). AI agents and the second question use the same list.
+
+- **Data flow of a code finding** ([requirements](../specs/ai-triage-facts.md), `aiquestion.FlowOf`): the steps the scanner
+  followed and the code around them, so that the model reads the function that is only called beside the reported line.
+  Restricted data, masked as code, 4,500 bytes at most, and only of the commit the finding was last seen in. The question
+  of a check holds the same.
+- **Reachable from the internet**: reachable, not reachable or not known, with the reasons
+  (`vulnerability.InternetReachOf`). A scanner that said nothing is stored as `false`, so a stored `false` never means
+  "not reachable". Only an asset marked private or isolated, with nothing that says the opposite, gives that answer.
+- **Known to be exploited, used by ransomware, EPSS, the priority class, the criticality and exposure of the asset**, each only when it is
+  known. The reason of the priority can be written by people, so it stands in a fence and is masked; the second
+  question goes without it. The risk score of the asset is not sent.
+- **The recorded evidence**, read, cleaned, cut and masked like for the questions of AI checks: at most about 12 KB, some 3,000 tokens. When none
+  may be sent, the prompt says how many pieces are recorded and that the AI must not conclude that there are none. When the evidence cannot be read, the prompt says that there may be some.
+
+A severity below the finding's own is a person's decision when the vulnerability is known to be exploited or the finding can be
+reached from the internet. The result has a warning in words and `severity_needs_person` (`known_exploited`,
+`internet_reachable`). The analysis never writes a severity.
+
+`older_information` marks a completed answer that was asked before the prompt held these facts: its input does not begin with
+`factsVersion`. The page says so, and the next press asks again. Nothing asks again by itself.
+
 ## What the verdict changes
 
 Nothing automatically. AI triage is the `triage` use case
@@ -379,13 +460,47 @@ verdict (likelihood at least 0.9, no validation warning) on a medium or low
 finding becomes a pending false-positive request that a person approves or
 rejects; in `suggest` (the default) the result card is the suggestion.
 
+A likelihood is an opinion, so two more questions come before that request.
+First the same without the finding's own text; another opinion makes the result
+unsure. Then: does the evidence show a false positive? That question does not
+hold the first answer. The request is filed only when the answer is "likely
+false positive" with a quote from the evidence of the finding's kind; the quote
+goes into the request. If not, the result stays a suggestion (`not_filed`:
+`no_evidence`, or `no_answer` when the question could not be asked or answered).
+What a scanner recorded is evidence only while an administrator allows it for the
+connection ([AI evidence](../specs/ai-evidence.md)). Findings whose evidence the
+connection may not get never get such a request.
+
+Every result ends in one of three answers, as a check of many findings gives:
+Real, Likely false positive, Cannot tell. The server decides it, never the model.
+Real needs a quote that was sent. An analysis that leans to a false positive (a
+likelihood of 0.5 or more) asks the evidence question for the person who waits,
+also when no request can follow; only its answer can be Likely false positive. An
+automatic run asks nothing for that, and says Cannot tell. The answer is stored
+with the run (`answer`), names what was cut, and changes nothing by itself. Only a
+finding with a code location that the AI quotes gets a request on its own; for a
+web, network or cloud finding the answer and its evidence are shown, and a person
+files the request.
+
 The person who asked is checked again right before that request is filed: an
 active member with `findings:write` and `ai_triage:trigger`, the finding in their
 data scope, its pentest campaign open to them. If that no longer holds, or cannot
 be read, nothing is filed: the result stays a suggestion and the card says why
 (`not_filed`: `requester_rights`, `rights_not_checked`). A pentest finding never
-gets such a request (`pentest`): it is decided in its campaign. An automatic run
-has no person to check.
+gets such a request (`pentest`): it is decided in its campaign. A run of automatic
+triage has no person to check; one an automation asked for is checked for the person the
+automation acts as ([automation-ai-step.md](../specs/automation-ai-step.md)).
+
+What an administrator can turn off is read again at the same moment, because the
+model takes its time: AI of the organization, the module, the use case and its
+mode, the platform's AI, the pause of the AI work. Turned off or paused, the answer
+is kept as a suggestion (`ai_off`, `paused`), files nothing and starts no
+automation; its tokens are counted. While only changes without a person are held
+([ai-autonomy.md](ai-autonomy.md)) nothing is filed either, and automations get the
+result with `needs_review: true`, which skips every rule with an action. What cannot
+be read counts as turned off (`switches_not_checked`). When the model is asked a
+second time (below), all of this and the person's rights are read once more after
+that answer, and only the last read counts.
 
 What an administrator can turn off is read again at the same moment, because the
 model takes its time: AI of the organization, the module, the use case and its
@@ -413,6 +528,52 @@ why. A person decides every request.
 
 AI agents (service accounts that triage like a person, with accountable
 owners) are described in [AI agents](ai-analysis.md).
+
+## Checks of many findings
+
+A person can have the AI check up to 20,000 findings
+([specification](../specs/ai-check-findings.md)). A check uses the same queue in
+its last lane, the same data policy, masking and budget, and asks one short
+question for each group of equal findings. The answers are kept apart from the
+triage results (`ai_triage_verdicts`, `ai_check_findings`) and change nothing:
+people decide groups of them through the dismissal and the status change of
+several findings (`internal/app/aicheck/decider.go`), with their approvals,
+sign-in check and undo.
+
+`internal/app/aicheck/engine.go` moves checks along. Each step can be repeated, so
+a restart loses nothing and asks nothing twice. When it makes a check stand still,
+it tells the person and the administrators and writes an audit entry with the
+reason.
+
+When a question ends without an answer, `internal/app/aicheck/doubt.go` decides whose fault that is. While
+other questions are answered it is the question's own: it is asked three times in all and then goes to a person. When half of the
+last 20 ends were like that, or a small question without a finding gets no answer either, it is the connection: the check
+waits, and nothing counts against a question. An answer that cannot be read is a failed one, never Cannot tell.
+
+When the connection refuses three times in a row (sign-in, address, certificate, model, used-up credit, a page in place of
+an answer), the check stands still and tries again by itself: one small question without finding data for a connection,
+whatever the number of checks (`ai_connection_tries`), after 30 minutes and then every 30 minutes, after a refused sign-in
+every 2 hours, and at once when the connection was saved since. It is asked only while everything else lets the check run. It gets the time of a question about a finding, at least 2 minutes, and is asked
+twice when it is late, for a model that is being loaded; it runs beside the steps, so no other check waits for it. When nobody answers
+at all, the check waits as for a model that is away and asks every 10 minutes; no finding goes there before the small question is answered. When it is answered, the check goes on with
+few questions at once. Too many requests (429) is no refusal: the check asks again after 10 minutes. A person has to
+continue it after the first 500, at its own limit, when half of the answers cannot be used, after a change of the connection or the model,
+when AI is off, when the rights are lost, after 3 days without a visit, and after a pause.
+`GET .../{id}/unanswered` lists the findings without an answer and why.
+
+While a check is prepared, each finding also gets the reason why its answer
+cannot be "likely false positive" (`ai_check_findings.no_ground`): the evidence
+switch of the connection, the data level, nothing recorded, too few lines of code, never, or a hidden
+value. One of which nothing is recorded is left out (`no_code`, `nothing_recorded`) unless the person wants it asked
+(`ask_without_proof`). For code the reported lines and the stored lines around them are sent through one
+function, so both are masked alike. The lines of a data flow come beside them and do not count for "too few". The last is for a finding in code or configuration about a password, key or
+token whose lines hold a value that was masked (`internal/app/aiquestion/credential.go`): no model is
+asked, and the answer is Cannot tell for a person
+(`GET .../answer-groups?why=value_hidden` lists them). The estimate
+gives the counts for each kind before the start. `ai_checks.prepared_with` keeps
+what the estimate went by; when the AI settings are others at the start, the check
+is prepared again. Both settings are closed on a new installation, so there a
+check can only answer Real or Cannot tell until an administrator opens them.
 
 ## Providers
 
@@ -473,6 +634,8 @@ Entra ID are not supported yet. Such a key can expire: runs then stop with
 - **JSON in a code fence** is read when the fence is the whole answer.
 - **Tokens not reported** are estimated from what was sent and received, so the
   monthly limit still holds.
+- **Cached tokens** are part of the input tokens in every format, also in the Claude format, where the provider
+  reports them beside the input ([ai-cached-tokens.md](../specs/ai-cached-tokens.md)).
 - **An answer counts only whole.** An error inside a 200, a finish reason we do not
   know and a body that breaks off are not answers.
 - **Certificate authority** (`ca_pem`, in both settings pages): PEM certificates
@@ -513,6 +676,10 @@ The connection test of both pages ([requirements](../specs/ai-model-list-and-win
   of several the person chooses. The name can always be typed; Azure has no list, because it would not hold the names of
   the deployments. The list is read like a question is sent: same address rules, sign-in and certificate authority, no
   redirect. Only names that could be saved are kept, at most 500.
+- can **read only the names** ([requirements](../specs/ai-model-field.md)): with `models_only` no question goes to a model,
+  so it costs nothing. The field "Model" of both forms does this once, when its list is opened, and again on request. It
+  is a test in every other way: permission, confirmation, address rules, stored key, limit of tries and audit event
+  (`models_only` in the row).
 - checks at an own address **whether a typical finding fits**, with a second question of about 3,000 tokens. Some
   servers cut a question that is too long without an error; the number of tokens they report shows it. `window` is
   `fits`, `too_small` or `not_checked` (the server reports no tokens, or did not answer in time). A real question also

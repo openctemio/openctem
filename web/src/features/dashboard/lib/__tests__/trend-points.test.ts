@@ -27,4 +27,18 @@ describe('orderedOpenPoints', () => {
     )
     expect(out).toEqual([{ date: '2026-12-01', open: 1 }])
   })
+
+  it('keeps the mark of the first day counted with the new rule', () => {
+    const out = orderedOpenPoints(
+      [
+        { date: '2026-12-02', findings_open: 4, open_rule_changed: true },
+        { date: '2026-12-01', findings_open: 7 },
+      ],
+      now
+    )
+    expect(out).toEqual([
+      { date: '2026-12-01', open: 7 },
+      { date: '2026-12-02', open: 4, ruleChanged: true },
+    ])
+  })
 })

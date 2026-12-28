@@ -941,6 +941,7 @@ func TestCredentialImportService_Import_ExistingResolved_Reactivated(t *testing.
 	tenantID := shared.NewID()
 
 	cred := validCredentialImport()
+	cred.SecretValue = "a password not seen before"
 	fingerprint := cred.CalculateFingerprint(tenantID.String())
 
 	existing := exposure.Reconstitute(
@@ -977,38 +978,6 @@ func TestCredentialImportService_Import_ExistingResolved_Reactivated(t *testing.
 	// State history should be recorded
 	if historyRepo.createCalls != 1 {
 		t.Errorf("expected 1 history Create call, got %d", historyRepo.createCalls)
-	}
-}
-
-func TestCredentialImportService_Import_Reactivated_NotifyFlag(t *testing.T) {
-	svc, repo, _ := newCredImportTestService()
-	tenantID := shared.NewID()
-
-	cred := validCredentialImport()
-	fingerprint := cred.CalculateFingerprint(tenantID.String())
-
-	existing := exposure.Reconstitute(
-		shared.NewID(), tenantID, nil,
-		exposure.EventTypeCredentialLeaked, exposure.SeverityHigh, exposure.StateResolved,
-		"user@example.com", "", map[string]any{"credential_type": "password"},
-		fingerprint, "data_breach - TestBreach",
-		time.Now().Add(-24*time.Hour), time.Now().Add(-12*time.Hour),
-		nil, nil, "",
-		time.Now().Add(-24*time.Hour), time.Now().Add(-12*time.Hour),
-	)
-	repo.addExistingEvent(existing)
-
-	req := validImportRequest(cred)
-	req.Options.ReactivateResolved = true
-	req.Options.NotifyReactivated = true
-
-	result, err := svc.Import(context.Background(), tenantID.String(), req)
-	if err != nil {
-		t.Fatalf("expected no error, got %v", err)
-	}
-
-	if !result.Summary.ReactivatedAlertSent {
-		t.Error("expected ReactivatedAlertSent to be true")
 	}
 }
 
@@ -2223,6 +2192,7 @@ func TestCredentialImportService_Import_ReactivateUpdateError(t *testing.T) {
 	tenantID := shared.NewID()
 
 	cred := validCredentialImport()
+	cred.SecretValue = "a password not seen before"
 	fingerprint := cred.CalculateFingerprint(tenantID.String())
 
 	existing := exposure.Reconstitute(
