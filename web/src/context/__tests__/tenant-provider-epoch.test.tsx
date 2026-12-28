@@ -36,6 +36,7 @@ class FakeChannel {
 
 import { TenantProvider, useTenant } from '@/context/tenant-provider'
 import { env } from '@/lib/env'
+import { useAuthStore } from '@/stores/auth-store'
 import {
   TENANT_CHANGED_EVENT,
   getActiveTenantId,
@@ -117,6 +118,42 @@ describe('TenantProvider organization epoch', () => {
     expect(posted).toEqual([{ tenantId: 'org-b' }])
     // This tab's own switch is not "another tab".
     expect(toastInfo).not.toHaveBeenCalled()
+  })
+
+  it('a switch brings the role of the new organization, here and in the other tabs', async () => {
+    const at = (tenantId: string, tenantRole: string) => ({
+      id: 'u1',
+      email: 'a@example.com',
+      roles: [],
+      tenantId,
+      tenantRole,
+    })
+    useAuthStore.setState({
+      status: 'authenticated',
+      expiresAt: Date.now() + 900_000,
+      user: at('org-a', 'owner'),
+    })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        setTenantCookie('org-b')
+        const session = { expires_in: 900, user: at('org-b', 'viewer') }
+        return Response.json({
+          data: { tenant_id: 'org-b', tenant_slug: 'org-b', role: 'viewer', session },
+        })
+      })
+    )
+    await mountWithTenantA()
+    await act(async () => {
+      await ctx!.switchTeam('org-b')
+    })
+    expect(useAuthStore.getState().user).toMatchObject({ tenantId: 'org-b', tenantRole: 'viewer' })
+    expect(posted).toContainEqual(
+      expect.objectContaining({
+        type: 'refreshed',
+        session: expect.objectContaining({ user: at('org-b', 'viewer') }),
+      })
+    )
   })
 
   it('a link that names the organization keeps the address', async () => {

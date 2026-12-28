@@ -1,12 +1,17 @@
 package mcpoauth
 
 import (
+	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"unicode"
 
+	"golang.org/x/text/unicode/norm"
+
 	"github.com/openctemio/openctem/server/pkg/brand"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
 // lookalikes are letters of other scripts drawn like a Latin one.
@@ -26,7 +31,7 @@ func showsBlank(r rune) bool {
 // digits only, full-width and look-alike letters as Latin ones.
 func foldName(s string) string {
 	var b strings.Builder
-	for _, r := range s {
+	for _, r := range norm.NFC.String(s) { // a letter and its accent in one
 		if r >= 0xFF01 && r <= 0xFF5E { // full-width ASCII
 			r -= 0xFEE0
 		}
@@ -65,4 +70,29 @@ func (s *Service) nameRefused(c *mcpoauth.Client) bool {
 		return false
 	}
 	return c.Kind != mcpoauth.ClientKindMetadataDocument || !slices.Contains(s.trustedHosts, clientHost(*c))
+}
+
+// ErrNameTaken: the application carries the name of a member or an AI agent
+// of the organization, so its work could pass for theirs. Only the person
+// who is connecting it, a member themselves, is told.
+var ErrNameTaken = fmt.Errorf("%w: this application has the name of a member or an AI agent of your organization", shared.ErrForbidden)
+
+// refuseMemberName refuses c in an organization where a member or an AI
+// agent has its name, compared as a reader sees them. The organization's own
+// registrations are not concerned.
+func (s *Service) refuseMemberName(ctx context.Context, c mcpoauth.Client, tenantID shared.ID) error {
+	name := foldName(c.Name)
+	if c.Kind == mcpoauth.ClientKindOrganization || name == "" {
+		return nil
+	}
+	names, err := s.repo.MemberNames(ctx, tenantID)
+	if err != nil {
+		return fmt.Errorf("compare the application's name: %w", err)
+	}
+	for _, n := range names {
+		if foldName(n) == name {
+			return ErrNameTaken
+		}
+	}
+	return nil
 }

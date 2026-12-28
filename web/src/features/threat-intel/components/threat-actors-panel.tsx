@@ -68,6 +68,7 @@ import {
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { errorReason } from '@/lib/api/error-message'
+import { RegisterCapNote } from '@/features/shared/components/register-cap-note'
 import { useUrlFilter } from '@/hooks/use-url-param'
 import {
   useThreatActors,
@@ -117,9 +118,7 @@ export function ThreatActorsPanel() {
   const { can } = usePermissions()
   const canRead = can(Permission.ThreatIntelRead)
 
-  const { data, error, isLoading, mutate } = useThreatActors(
-    canRead ? { per_page: 200 } : undefined
-  )
+  const { data, error, isLoading, mutate } = useThreatActors(canRead)
   const [typeFilter, setTypeFilter] = useUrlFilter('actor_type', ALL)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
@@ -308,6 +307,7 @@ export function ThreatActorsPanel() {
           }
         />
       )}
+      <RegisterCapNote pages={data} />
 
       <ThreatActorDetailSheet
         actor={selected}

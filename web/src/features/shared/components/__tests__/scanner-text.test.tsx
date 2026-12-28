@@ -25,6 +25,15 @@ const SCRIPT = [
 ].join('\n')
 
 describe('ScannerText: layout', () => {
+  it('starts a list where every other long text starts one', () => {
+    const { container } = render(
+      <ScannerText text={'Do this:\n\n- one\n- two\n\nThen:\n\n1. first\n2. second'} />
+    )
+    for (const list of ['ul', 'ol']) {
+      expect(container.querySelector(list)).toHaveClass('ps-6')
+    }
+  })
+
   it('renders a script as a highlighted code block with Copy', async () => {
     const { container } = render(<ScannerText text={SCRIPT} />)
     expect(screen.getByText('Run the following script:')).toBeInTheDocument()
@@ -65,6 +74,11 @@ describe('ScannerText: layout', () => {
     const { container } = render(<ScannerText text={`Reference: ${refs}`} />)
     const prose = container.querySelector('[data-slot="scanner-text"] div div')!
     expect(prose.className).toContain('[overflow-wrap:anywhere]')
+  })
+
+  it('is in the reading size, like a description a person wrote', () => {
+    const { container } = render(<ScannerText text="The preview answers without a session." />)
+    expect(container.querySelector('p')?.closest('.text-read')).not.toBeNull()
   })
 
   it('preview: clips long text with Show more', () => {

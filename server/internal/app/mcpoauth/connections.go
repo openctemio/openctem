@@ -35,6 +35,8 @@ type ConnectionView struct {
 	// FullData: the connection may read all organization data (while its
 	// person keeps a full-data role).
 	FullData bool
+	// FindingDetails: the connection reads the details of findings now.
+	FindingDetails bool
 	// Flow: "device" for a connection a terminal made with a user code.
 	Flow mcpoauth.Flow
 	// AsksFirst: the application asks its person before each comment.
@@ -89,6 +91,11 @@ func (s *Service) ListConnections(ctx context.Context, tenantID shared.ID, userI
 	if err != nil {
 		return nil, err
 	}
+	// An unreadable policy sends no details either.
+	pol, err := s.policy(ctx, tenantID)
+	if err != nil {
+		s.log.Warn("mcp oauth: read policy for the connections", "error", err.Error())
+	}
 	out := make([]ConnectionView, 0, len(list))
 	for _, c := range list {
 		g := c.Grant
@@ -96,8 +103,9 @@ func (s *Service) ListConnections(ctx context.Context, tenantID shared.ID, userI
 			ID: g.ID.String(), ClientName: g.Client.Name, ClientID: g.Client.ClientID, ClientKind: g.Client.Kind,
 			ClientHost: clientHost(g.Client), UserID: g.UserID.String(), UserName: c.UserName, UserEmail: c.UserEmail,
 			Scopes: g.Scopes, CreatedAt: g.CreatedAt, LastUsedAt: g.LastUsedAt, LastUsedIP: g.LastUsedIP, ExpiresAt: g.ExpiresAt,
-			FullData: g.FullData,
-			Flow:     g.Flow, AsksFirst: g.AsksFirst(),
+			FullData:       g.FullData,
+			FindingDetails: err == nil && s.detailsAccess(pol, g.Client, tenantID, g.Flow, g.FindingDetails) == DetailsAllowed,
+			Flow:           g.Flow, AsksFirst: g.AsksFirst(),
 		})
 	}
 	return out, nil

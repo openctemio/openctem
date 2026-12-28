@@ -72,6 +72,7 @@ const (
 	GroupReadCompliance Group = "read_compliance"
 	GroupReadPentest    Group = "read_pentest"
 	GroupComment        Group = "comment"
+	GroupTakeWork       Group = "take_work"
 	GroupFix            Group = "fix"
 	GroupRequest        Group = "request"
 	GroupAssign         Group = "assign"
@@ -93,6 +94,9 @@ type rule struct {
 	reads bool
 	way   Way // what we ship
 	floor Way // what no setting goes below
+	// given is work the person handed over before, on our page: that was the
+	// confirmation, so it runs or not and never asks again.
+	given bool
 }
 
 // rules are the shipped way and the floor of every group. What can start a
@@ -105,6 +109,7 @@ var rules = map[Group]rule{ //nolint:gochecknoglobals // fixed table
 	GroupReadCompliance: {reads: true, way: WayRun, floor: WayRun},
 	GroupReadPentest:    {reads: true, way: WayRun, floor: WayRun},
 	GroupComment:        {way: WayRun, floor: WayRun},
+	GroupTakeWork:       {way: WayRun, floor: WayRun, given: true},
 	GroupRequest:        {way: WayRun, floor: WayRun},
 	GroupPentestDraft:   {way: WayRun, floor: WayRun},
 	GroupAssign:         {way: wayPerson, floor: WayRun},
@@ -166,6 +171,41 @@ func Decide(s Settings, perm string, also ...Group) Way {
 	return way
 }
 
+// DecideAct is Decide for an act narrower than its permission. acts name its
+// kinds of work. They can only make it stricter, with the one exception the
+// table lists: a permission carried for a single act counts as that act, and
+// only where acts names it.
+func DecideAct(s Settings, perm string, acts ...Group) Way {
+	kinds := KindsOf(perm, acts...)
+	if len(kinds) == 0 {
+		return WayNever
+	}
+	way := WayRun
+	for _, g := range kinds {
+		way = stricter(way, s.wayOf(g))
+	}
+	return way
+}
+
+// KindsOf are the kinds of work of an act: its permission's own and acts.
+// Empty for a permission nobody placed.
+func KindsOf(perm string, acts ...Group) []Group {
+	own, ok := GroupOf(perm)
+	if !ok {
+		return nil
+	}
+	if narrow, carried := carriedFor[perm]; carried && slices.Contains(acts, narrow) {
+		own = narrow
+	}
+	out := []Group{own}
+	for _, g := range acts {
+		if !slices.Contains(out, g) {
+			out = append(out, g)
+		}
+	}
+	return out
+}
+
 func (s Settings) wayOf(g Group) Way {
 	r, ok := rules[g]
 	if !ok {
@@ -179,13 +219,18 @@ func (s Settings) wayOf(g Group) Way {
 		switch s.Mode {
 		case "", ModeNormal:
 		case ModeAskAll:
-			way = stricter(resolvePerson(way, false), WayAsk)
+			if !r.given {
+				way = stricter(resolvePerson(way, false), WayAsk)
+			}
 		default: // read only, and a mode this version does not know
 			return WayNever
 		}
 	}
 	if set, ok := s.Groups[g]; ok {
 		way = set
+		if r.given && way == WayAsk { // nobody would be asked
+			way = WayNever
+		}
 	}
 	return stricter(resolvePerson(way, s.PersonGroups[g] && r.way == wayPerson), r.floor)
 }
@@ -194,6 +239,9 @@ func (s Settings) wayOf(g Group) Way {
 // agent. A change is not its answer: there Decide speaks.
 func (s Settings) BlocksReading(perm string) bool {
 	g, ok := GroupOf(perm)
+	if narrow, carried := carriedFor[perm]; carried {
+		g = narrow
+	}
 	return ok && rules[g].reads && s.wayOf(g) == WayNever
 }
 
@@ -233,7 +281,7 @@ func Choices(in []Group) []Choice {
 // easy to take back, then what is not.
 var order = []Group{ //nolint:gochecknoglobals // fixed list
 	GroupReadFindings, GroupReadAssets, GroupReadScans, GroupReadCompliance, GroupReadPentest,
-	GroupComment, GroupRequest, GroupPentestDraft, GroupAssign, GroupFix, GroupStatus, GroupTasks, GroupPentestResult, GroupAssets,
+	GroupComment, GroupTakeWork, GroupRequest, GroupPentestDraft, GroupAssign, GroupFix, GroupStatus, GroupTasks, GroupPentestResult, GroupAssets,
 	GroupScans, GroupBulk, GroupExport, GroupDelete, GroupDecide, GroupSecrets, GroupAdmin,
 }
 
@@ -267,6 +315,9 @@ func ValidateChoice(mode string, groups map[string]string) error {
 		}
 		if r.reads && way == WayAsk {
 			return fmt.Errorf("%w: %s is reading: run or never", shared.ErrValidation, g)
+		}
+		if r.given && way == WayAsk {
+			return fmt.Errorf("%w: %s was given by a person before: run or never", shared.ErrValidation, g)
 		}
 		if stricter(way, r.floor) != way {
 			return fmt.Errorf("%w: %s always asks", shared.ErrValidation, g)

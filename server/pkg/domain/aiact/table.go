@@ -1,5 +1,7 @@
 package aiact
 
+import "slices"
+
 // permissionsOf puts every permission of the product in exactly one group. A
 // new permission needs a line here (TestEveryPermissionHasOneGroup).
 var permissionsOf = map[Group][]string{ //nolint:gochecknoglobals // fixed table
@@ -48,6 +50,11 @@ var permissionsOf = map[Group][]string{ //nolint:gochecknoglobals // fixed table
 	GroupComment: {
 		"findings:comment",
 	},
+	// Work a person gave their own AI agent (docs/specs/agent-work.md). A kind
+	// of its own: switching comments off does not end it.
+	GroupTakeWork: {
+		"ai_work:take",
+	},
 	GroupFix: {
 		"findings:fix_apply",
 	},
@@ -65,6 +72,7 @@ var permissionsOf = map[Group][]string{ //nolint:gochecknoglobals // fixed table
 	},
 	GroupTasks: {
 		"findings:remediation:write",
+		"ai_triage:trigger",
 	},
 	GroupPentestResult: {
 		"pentest:campaigns:write",
@@ -104,6 +112,7 @@ var permissionsOf = map[Group][]string{ //nolint:gochecknoglobals // fixed table
 	GroupExport: {
 		"assets:export",
 		"findings:export",
+		"reports:manage",
 	},
 	GroupDelete: {
 		"assets:delete",
@@ -135,7 +144,6 @@ var permissionsOf = map[Group][]string{ //nolint:gochecknoglobals // fixed table
 		"findings:evidence:reveal",
 	},
 	GroupAdmin: {
-		"ai_triage:trigger",
 		"dashboards:org:view",
 		"findings:views:share",
 		"ai_knowledge:manage",
@@ -166,7 +174,6 @@ var permissionsOf = map[Group][]string{ //nolint:gochecknoglobals // fixed table
 		"integrations:scm:read",
 		"integrations:scm:write",
 		"pentest:checklists:manage",
-		"reports:manage",
 		"scans:ci:policy",
 		"scans:ci:runs:read",
 		"scans:ci:write",
@@ -232,4 +239,75 @@ var permissionsOf = map[Group][]string{ //nolint:gochecknoglobals // fixed table
 		"team:roles:write",
 		"team:update",
 	},
+}
+
+// carriedFor are permissions of a group that is never an AI's, which a
+// connection still carries because one narrower act needs them. The act is
+// decided as its own group; a tool that names the permission itself stays
+// WayNever.
+//
+//   - findings:verify asks for a retest. Accepting a fix stays a person's.
+//   - attack_surface:scope:write files a request to add or leave out a target.
+//   - findings:credentials:read reads names and counts, never a value.
+var carriedFor = map[string]Group{ //nolint:gochecknoglobals // fixed table
+	"findings:verify":            GroupScans,
+	"attack_surface:scope:write": GroupAssets,
+	"findings:credentials:read":  GroupReadFindings,
+}
+
+// notCarried are permissions of a kind an AI may do, which no connection
+// carries.
+//
+//   - ai_triage:trigger starts the organization's own AI, which spends its
+//     budget. Only a signed-in person does that.
+var notCarried = map[string]bool{ //nolint:gochecknoglobals // fixed table
+	"ai_triage:trigger": true,
+}
+
+// ownScopeOnly are permissions a connection carries only through a scope made
+// for them, never through a wide one: whoever allowed "work for you" did not
+// allow these with it. Not the same as notCarried, which takes a permission
+// from every scope.
+//
+//   - ai_work:take takes work a person gave their own application.
+var ownScopeOnly = map[string]bool{ //nolint:gochecknoglobals // fixed table
+	"ai_work:take": true,
+}
+
+// OwnScopeOnly reports whether no wide scope carries perm.
+func OwnScopeOnly(perm string) bool { return ownScopeOnly[perm] }
+
+// MayCarry reports whether an AI application's connection may hold perm at
+// all, through any scope. It grants nothing: the person must hold it, and Decide speaks for each
+// act.
+func MayCarry(perm string) bool {
+	g, ok := GroupOf(perm)
+	if !ok || notCarried[perm] {
+		return false
+	}
+	_, narrow := carriedFor[perm]
+	return narrow || rules[g].floor != WayNever
+}
+
+// Reads reports whether perm only reads.
+func Reads(perm string) bool {
+	g, ok := GroupOf(perm)
+	if n, narrow := carriedFor[perm]; narrow {
+		g = n
+	}
+	return ok && rules[g].reads
+}
+
+// Carried lists what the wide scopes hold, in a fixed order: the reading
+// permissions, or the ones that change something. What needs its own scope is
+// left out.
+func Carried(reads bool) []string {
+	out := []string{}
+	for p := range groupOf {
+		if MayCarry(p) && !ownScopeOnly[p] && Reads(p) == reads {
+			out = append(out, p)
+		}
+	}
+	slices.Sort(out)
+	return out
 }

@@ -170,6 +170,49 @@ func TestReadQueryBudget(t *testing.T) {
 	}
 }
 
+// A page of findings costs the same number of statements with no row, one,
+// twenty or a hundred.
+func TestFindingsListQueries_SameForEveryPage(t *testing.T) {
+	counter := &sqlcount.Counter{}
+	prev := dsOpenDB
+	dsOpenDB = func(dsn string) (*sql.DB, error) { return sqlcount.Open(dsn, counter) }
+	h := newDSHarness(t)
+	dsOpenDB = prev
+	growTenant(h, 80)
+	budget := -1
+	for _, c := range []struct {
+		name  string
+		user  shared.ID
+		admin bool
+	}{{"warm", h.memberA, false}, {"owner", h.owner, true}, {"memberA", h.memberA, false}} {
+		for _, page := range []struct {
+			query string
+			rows  int
+		}{{"per_page=20&q=no-such-finding", 0}, {"per_page=1", 1}, {"per_page=20", 20}, {"per_page=100", 100}} {
+			counter.Settle(50*time.Millisecond, 2*time.Second)
+			counter.Reset()
+			status, body := h.do(c.user, c.admin, http.MethodGet, "/api/v1/findings?"+page.query, nil)
+			n := counter.Settle(50*time.Millisecond, 2*time.Second).Statements
+			var out struct {
+				Data []json.RawMessage `json:"data"`
+			}
+			if err := json.Unmarshal([]byte(body), &out); err != nil || status != http.StatusOK || len(out.Data) != page.rows {
+				t.Fatalf("%s %s = %d with %d rows, want %d: %.200s", c.name, page.query, status, len(out.Data), page.rows, body)
+			}
+			if c.name == "warm" {
+				continue
+			}
+			if budget < 0 {
+				budget = n
+			}
+			if n != budget {
+				t.Errorf("%s, a page of %d: %d statements, others %d", c.name, page.rows, n, budget)
+			}
+			t.Logf("%s, a page of %d: %d statements", c.name, page.rows, n)
+		}
+	}
+}
+
 // growTenant adds n repository assets (with their repository rows), n group
 // members and three findings per asset to the harness tenant.
 func growTenant(h *dsHarness, n int) {

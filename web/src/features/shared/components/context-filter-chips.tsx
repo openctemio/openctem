@@ -6,6 +6,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from '@/lib/utils'
 import { useTranslation } from '@/context/i18n-provider'
 import { toDisplayText } from '@/lib/untrusted-text'
+import { filterChipClass, filterChipRemoveClass } from './removable-filter-chip'
 
 /**
  * Context filters: the filters a list receives from a deep link (an asset's
@@ -84,15 +85,15 @@ function Chip({ chip, onRemove }: { chip: ContextFilterChip; onRemove: (param: s
     <li
       data-testid={`context-chip-${chip.param}`}
       aria-busy={chip.loading || undefined}
-      className="inline-flex h-7 min-w-0 max-w-full items-center gap-1.5 rounded-md border bg-secondary ps-2 pe-0.5 text-xs text-secondary-foreground"
+      className={filterChipClass}
     >
-      {Icon && <Icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />}
-      <span className="shrink-0 text-muted-foreground">{chip.kind}</span>
+      {Icon && <Icon className="size-3 shrink-0 text-muted-foreground" aria-hidden />}
+      <span className="shrink-0">{chip.kind}:</span>
       <span
         data-testid={`context-chip-${chip.param}-label`}
         dir="auto"
         className={cn(
-          'min-w-0 truncate font-medium [unicode-bidi:isolate]',
+          'min-w-0 truncate [unicode-bidi:isolate]',
           chip.fixedWidth ? 'w-32' : 'max-w-40',
           chip.mono && 'font-mono'
         )}
@@ -114,9 +115,9 @@ function Chip({ chip, onRemove }: { chip: ContextFilterChip; onRemove: (param: s
         type="button"
         onClick={() => onRemove(chip.param)}
         aria-label={removeLabel}
-        className="relative inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground transition-colors duration-150 after:absolute after:-inset-1 hover:bg-background/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className={filterChipRemoveClass}
       >
-        <X className="h-3.5 w-3.5" aria-hidden />
+        <X className="size-3" aria-hidden />
       </button>
     </li>
   )

@@ -98,7 +98,7 @@ func (h *VulnerabilityHandler) FindingFilterMeta(w http.ResponseWriter, r *http.
 // writeFindingList runs a decoded filter as the caller and writes the list
 // response (shared by GET /findings and POST /findings/search).
 func (h *VulnerabilityHandler) writeFindingList(w http.ResponseWriter, r *http.Request, spec *filterspec.Spec, practiceCounts, capped bool) {
-	result, err := h.service.ListFindingsWithDuplicatesBySpec(r.Context(), filterCaller(r), spec, capped)
+	result, facts, err := h.service.ListFindingsWithFactsBySpec(r.Context(), filterCaller(r), spec, capped)
 	if err != nil {
 		if h.specTimedOut(w, spec, err) {
 			return
@@ -113,15 +113,14 @@ func (h *VulnerabilityHandler) writeFindingList(w http.ResponseWriter, r *http.R
 
 	data := make([]FindingResponse, len(result.Data))
 	for i, f := range result.Data {
+		x := facts[f.ID()]
 		data[i] = toFindingResponse(f)
+		data[i].Turn, data[i].DuplicatesMarked = string(x.Turn), x.Duplicates
 	}
 	// Show the asset name instead of an opaque UUID.
 	h.enrichFindingsWithAssetInfo(r.Context(), middleware.MustGetTenantID(r.Context()), data)
 	h.enrichFindingsWithAssigneeInfo(r.Context(), middleware.MustGetTenantID(r.Context()), data)
 	h.enrichFindingsWithKEVRansomware(r.Context(), data)
-	for i, f := range result.Data {
-		data[i].DuplicatesMarked = result.Duplicates[f.ID()]
-	}
 
 	response := FindingListResponse{ListResponse: ListResponse[FindingResponse]{
 		Data:       data,

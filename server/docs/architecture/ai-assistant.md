@@ -7,6 +7,9 @@ floats above the page (a sheet from below on a phone). `/me/bootstrap` says
 whether the person may ask, so a page load sends no request for the assistant.
 While AI or the assistant is not set up, a member gets no button; `offer_setup`
 gives it to an administrator who may set it up, unless one saved it as off.
+Who is not on [the list of who can use AI](../specs/ai-access-list.md) gets no
+button either (`no_ai_access`), administrators included. The list is read again
+before each call of the model, and one that cannot be read refuses.
 The code loads when the window is first opened. The window belongs to the shell:
 it stays from page to page, and closing it keeps the conversation and lets an
 answer finish. Only Stop ends an answer. What the window shows and does is in
@@ -34,6 +37,9 @@ more.** This is a security floor, not a setting.
   calls refuses the next one, and a revoked session ends the answer.
 - The assistant uses the tenant session only. Platform console powers are never
   reachable from it, and an API key or MCP connection cannot call it.
+- The person must be on the [list of who can use AI](authorization-matrix.md#who-can-use-ai),
+  asked with every message and while an answer is written. Who left it still reads,
+  stops and deletes their own conversations.
 - Read tools only. A tool that changes data or files a request is not part of
   the assistant's tool set.
 
@@ -89,7 +95,7 @@ person's own request, as server-sent events. There is no job and no worker.
 | `step` | the model is working |
 | `tool` | a tool ran: its name, how many rows it read, or a refusal code |
 | `answer` | the checked answer (`AssistantMessageResponse`) |
-| `error` | `counted`, and a code: `timeout`, `too_many_steps`, `too_many_records`, `canceled`, `session_ended`, `access_changed`, `assistant_off`, `budget`, `provider_error`, `provider_refused`, `model_not_available`, `unreadable_reply`, `internal` |
+| `error` | `counted`, and a code: `timeout`, `too_many_steps`, `too_many_records`, `canceled`, `session_ended`, `access_changed`, `assistant_off`, `no_ai_access`, `budget`, `provider_error`, `provider_refused`, `model_not_available`, `unreadable_reply`, `internal` |
 | `done` | the end |
 
 The service (`internal/app/assistant`) holds no repository of findings or
@@ -140,6 +146,12 @@ and an unchecked link or citation must never appear, not even for a moment.
   and no link but the citations.
 - Every number must appear in a result or the question; otherwise the answer
   is marked (`unchecked_numbers`).
+- Where the number comes from a findings list the console can show, its filter
+  stands under the answer as chips and a link opens the page. The link says what
+  the page would otherwise assume (open ones, without checks), and is left out
+  when the page would show another number. Taking a chip away asks
+  `GET /findings` again from the browser as the person: no model runs, nothing is
+  stored and no question is counted.
 - When a read held only part of what matches, or the lists' default left
   findings out, the answer is marked (`part_of_data`, `left_out`).
 - A record the text names without citing is added to the citations. All are

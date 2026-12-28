@@ -35,6 +35,7 @@ func TestMCP_EveryToolAndPromptFollowsTheRegistry(t *testing.T) {
 		}
 	}
 	h := newTestMCPWithPentest(&fakeFindingReader{}, &fakePentestReader{})
+	h.SetAIAgentWork(nil)
 	h.confirmer = &fakeConfirmer{}
 	h.SetActTools(MCPActServices{Fixes: fakeActs{}, Requests: fakeActs{}, Labels: fakeActs{}, Notifier: fakeActs{}})
 	seen := map[string]bool{}
@@ -70,6 +71,7 @@ func TestMCP_ModuleOffHidesAndRefuses(t *testing.T) {
 	const tenantOff, tenantOn = testTenantUUID, "018f5a1e-0000-7000-8000-00000000beef"
 	pr := &fakePentestReader{campaign: newTestCampaign(t)}
 	h := newTestMCPWithPentest(&fakeFindingReader{}, pr)
+	h.ListEveryTool()
 	h.SetModuleGate(fakeModuleGate{off: map[string]map[string]bool{
 		tenantOff: {moduledom.ModulePentest: true, moduledom.ModuleAttackSurface: true},
 	}})

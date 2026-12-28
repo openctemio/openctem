@@ -127,6 +127,13 @@ ai_knowledge_sources.decided_by
 ai_knowledge_sources.rejected_reason
 ai_queue_pauses.paused_by
 ai_queue_pauses.tenant_id
+ai_run_handoffs.client_ref
+ai_run_handoffs.due_on
+ai_run_handoffs.last_seen_at
+ai_run_handoffs.person_id
+ai_run_handoffs.replaced_by
+ai_run_handoffs.stop_reason
+ai_run_handoffs.stopped_by
 ai_run_knowledge.chunk_id
 ai_run_knowledge.document_id
 ai_run_knowledge.source_id
@@ -966,6 +973,7 @@ finding_bulk_dismissals.undone_by
 finding_closure_proposals.command_id
 finding_closure_proposals.decided_at
 finding_closure_proposals.decided_by
+finding_comments.mcp_grant_id
 finding_comments.new_status
 finding_comments.old_status
 finding_comments.via_id
@@ -1460,6 +1468,11 @@ mcp_access_requests.requested_by
 mcp_action_confirmations.decided_at
 mcp_action_confirmations.summary_code
 mcp_action_confirmations.summary_params
+mcp_connection_work.agreed_at
+mcp_connection_work.declared
+mcp_connection_work.declared_at
+mcp_connection_work.described_since
+mcp_connection_work.last_work_call_at
 mcp_oauth_clients.blocked_at
 mcp_oauth_clients.metadata_expires_at
 mcp_oauth_clients.metadata_fetched_at
@@ -1467,6 +1480,7 @@ mcp_oauth_clients.tenant_id
 mcp_oauth_grants.approved_at
 mcp_oauth_grants.ask_first
 mcp_oauth_grants.dpop_jkt
+mcp_oauth_grants.finding_details
 mcp_oauth_grants.last_used_at
 mcp_oauth_grants.last_used_ip
 mcp_oauth_grants.revoked_at
@@ -1476,6 +1490,7 @@ mcp_oauth_requests.client_ref
 mcp_oauth_requests.code_expires_at
 mcp_oauth_requests.code_hash
 mcp_oauth_requests.device_code_hash
+mcp_oauth_requests.finding_details
 mcp_oauth_requests.grant_id
 mcp_oauth_requests.granted_scopes
 mcp_oauth_requests.last_polled_at
@@ -1757,6 +1772,7 @@ risk_snapshots.risk_score_avg
 risk_snapshots.risk_score_max
 risk_snapshots.risk_version
 risk_snapshots.sla_compliance_pct
+roles.ai_level
 roles.created_by
 roles.description
 roles.managed_group_id

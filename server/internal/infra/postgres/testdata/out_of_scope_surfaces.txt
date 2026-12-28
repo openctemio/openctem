@@ -228,6 +228,7 @@ internal/infra/postgres/finding_material_change.go:FindingMaterialChangeReposito
 internal/infra/postgres/finding_network_path.go:FindingRepository.NoteAssumedPath	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_network_path.go:FindingRepository.hostScopes	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_package_fix.go:FindingRepository.ListPackageFixSiblings	pending: work queues, scores and asset counts
+internal/infra/postgres/finding_page_facts.go:FindingRepository.FindingPageFactsWhere	the caller compiles the filter with vulnerability.WithFindingDefaults
 internal/infra/postgres/finding_path_findings.go:FindingRepository.AttackPathFindings	pending: exposures and related objects
 internal/infra/postgres/finding_pentest_duplicate.go:FindingRepository.SetPentestDuplicate	a pentest campaign's own findings: they stay visible inside the campaign
 internal/infra/postgres/finding_practice_columns.go:findingPracticeConflictSQL	keeps records: matches or changes findings by key, shows and counts none
@@ -294,7 +295,6 @@ internal/infra/postgres/finding_sla_restart_repository.go:FindingSLARestartRepos
 internal/infra/postgres/finding_sla_restart_repository.go:FindingSLARestartRepository.SLAClock	reads findings somebody already named by id
 internal/infra/postgres/finding_source_records.go:FindingRepository.ListSourceRecords	reads findings somebody already named by id
 internal/infra/postgres/finding_source_records.go:sourceRecordsUpsert	reads findings somebody already named by id
-internal/infra/postgres/finding_spec_repository.go:FindingRepository.CountDuplicatesOfWhere	the caller compiles the filter with vulnerability.WithFindingDefaults
 internal/infra/postgres/finding_spec_repository.go:FindingRepository.countFacets	the caller compiles the filter with vulnerability.WithFindingDefaults
 internal/infra/postgres/finding_spec_repository.go:FindingRepository.CountWhere	the caller compiles the filter with vulnerability.WithFindingDefaults
 internal/infra/postgres/finding_spec_repository.go:FindingRepository.IDsWhere	the caller compiles the filter with vulnerability.WithFindingDefaults
@@ -385,9 +385,12 @@ internal/infra/postgres/scope_effects_repository.go:ScopeEffectsRepository.Close
 internal/infra/postgres/scope_effects_repository.go:noteKeptOpenOutOfScope	the scope effects and previews themselves
 internal/infra/postgres/scope_flags_repository.go:countScopeFlagFindings	the scope effects and previews themselves
 internal/infra/postgres/scope_flags_repository.go:scopeInUseSQL	the scope effects and previews themselves
+internal/infra/postgres/scoring_repository.go:ScoringRepository.Claim	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/scoring_repository.go:ScoringRepository.ClaimDrainedSummaries	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/scoring_repository.go:ScoringRepository.EnqueueIntelChanges	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/scoring_repository.go:ScoringRepository.EnqueueReconcile	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/scoring_repository.go:ScoringRepository.EnqueueTenant	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/scoring_repository.go:ScoringRepository.RecordImpact	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/scoring_repository.go:ScoringRepository.RefreshFindingEPSS	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/scoring_repository.go:ScoringRepository.enqueueFeedExploitationChanges	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/secret_fingerprint_clear.go:ClearLegacySecretFingerprints	keeps records: matches or changes findings by key, shows and counts none

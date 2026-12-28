@@ -151,6 +151,11 @@ const RULES: Rule[] = [
     vars: (m) => ({ was: m[1] }),
   },
   {
+    re: /^the asset was reached from the internet$/,
+    key: 'reachedFromInternet',
+    en: 'The asset was reached from the internet',
+  },
+  {
     re: new RegExp(`^criticality raised to ${WORD} by business unit '(.+)'$`),
     key: 'raisedByUnit',
     en: 'Criticality raised to {criticality} by the business unit {name}',

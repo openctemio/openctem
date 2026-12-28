@@ -63,9 +63,6 @@ const ACCESS_TOKEN_COOKIE = env.auth.cookieName
 const REFRESH_TOKEN_COOKIE = env.auth.refreshCookieName
 const TENANT_COOKIE = env.cookies.tenant
 
-// Switch cooldown is managed by @/lib/api/switch-cooldown
-// imported above as isInSwitchCooldown()
-
 interface RefreshResult {
   accessToken: string
   refreshToken?: string
@@ -260,7 +257,7 @@ async function proxyRequest(
   // The organization the page states (src/lib/page-organization.ts): compared
   // with the session, never forwarded and never used to choose one.
   const stated = statedOrganization(request)
-  if (refreshFirst && refreshToken && !isInSwitchCooldown()) {
+  if (refreshFirst && refreshToken && !isInSwitchCooldown(refreshToken)) {
     devLog.log('[Proxy] Access token missing, attempting pre-request refresh...')
     const tenantId = await getTenantId()
     if (organizationMismatch(stated, tenantId)) return organizationMismatchResponse()
@@ -384,7 +381,7 @@ async function proxyRequest(
       replayable &&
       refreshToken &&
       !refreshedTokenData &&
-      !isInSwitchCooldown()
+      !isInSwitchCooldown(refreshToken)
     ) {
       devLog.log('[Proxy] Got 401, attempting token refresh and retry...')
       const tenantId = await getTenantId()

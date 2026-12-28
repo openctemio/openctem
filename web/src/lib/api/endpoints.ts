@@ -577,6 +577,11 @@ export const tenantEndpoints = {
     `${API_BASE.TENANTS}/${tenantIdOrSlug}/settings/risk-scoring/recalculate`,
 
   /**
+   * What the newest priority model did to the open findings
+   */
+  lastModelChange: () => '/api/v1/organization/settings/risk-scoring/last-model-change',
+
+  /**
    * Risk scoring presets
    */
   riskScoringPresets: (tenantIdOrSlug: string) =>

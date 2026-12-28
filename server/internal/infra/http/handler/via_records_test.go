@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
@@ -182,8 +183,8 @@ func TestFindingExport_NamesTheContributors(t *testing.T) {
 		t.Fatalf("%v, %v", names, err)
 	}
 	cells := FindingExportRow{Via: names[id]}.csvCells()
-	if got, want := cells[len(cells)-1], "'=Desk Assistant (assistant.example);Helper (not verified)"; got != want || findingExportColumns[len(cells)-1] != "via" {
-		t.Errorf("%s: %q, want %q", findingExportColumns[len(cells)-1], got, want)
+	if got, want := cells[slices.Index(findingExportColumns, "via")], "'=Desk Assistant (assistant.example);Helper (not verified)"; got != want {
+		t.Errorf("via: %q, want %q", got, want)
 	}
 	if _, err := aiAgentNames(context.Background(), contributors{}, shared.NewID().String(), []shared.ID{id}); !errors.Is(err, errViaLabelsUnread) {
 		t.Errorf("unreadable labels: %v", err)

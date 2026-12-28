@@ -230,6 +230,7 @@
   "findingApprovals.refusal.not_in_security_pool": "This request needs an approver from the security reviewer group.",
   "findingApprovals.refusal.requester": "Another approver must decide your own request.",
   "findingApprovals.refusal.step_up": "Confirm your identity to approve this request.",
+  "findingApprovals.refusal.work_giver": "You gave the AI agent this work, so another approver must decide.",
   "findingApprovals.selfApprove.action": "Approve myself (sole member)",
   "findingApprovals.selfApprove.audited": "It is recorded in the audit log and marked self-approved everywhere.",
   "findingApprovals.selfApprove.badge": "Self-approved",

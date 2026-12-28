@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { Sparkles, Loader2, AlertCircle, RotateCcw } from 'lucide-react'
+import Link from '@/components/link'
 import { toast } from 'sonner'
 import { useTranslation } from '@/context/i18n-provider'
 import { usePermissionsSafe } from '@/context/permission-provider'
@@ -12,6 +13,7 @@ import { ApiClientError } from '@/lib/api/error-handler'
 import { cn } from '@/lib/utils'
 import { useHasModule } from '@/features/integrations/api/use-tenant-modules'
 import { useRequestTriage, useAIConfig } from '../api'
+import { useFindingInCheck } from '../hooks/use-finding-in-check'
 import { isOpenRun, useLiveTriage } from '../hooks/use-live-triage'
 import { triageFailureMessage, triageRequestErrorMessage } from '../lib/messages'
 import type { TriageStatus } from '../types'
@@ -66,7 +68,7 @@ export function AITriageButton({
 
   // Check if AI is actually configured (LLM provider set up)
   const { data: aiConfig, isLoading: isLoadingConfig, mutate: mutateConfig } = useAIConfig()
-  const isAIAvailable = aiConfig?.isEnabled === true
+  const isAIAvailable = aiConfig?.isEnabled === true && aiConfig.yourRole !== 'none'
 
   const { trigger: requestTriage } = useRequestTriage(findingId)
 
@@ -78,6 +80,7 @@ export function AITriageButton({
     initialStatus
   )
   const currentStatus = triageResult?.status ?? initialStatus
+  const inCheck = useFindingInCheck(findingId)
 
   const isTriageInProgress = isOpenRun(currentStatus)
   const isDisabled = disabled || isRequesting || isTriageInProgress
@@ -143,6 +146,14 @@ export function AITriageButton({
         )
         void mutate()
         onTriageCompleted?.()
+      } else if (result?.status === 'with_ai') {
+        toast.info(
+          result.onHold
+            ? t('findings.aiTriage.toast.onHold', 'Its AI work is on hold')
+            : t('findings.aiTriage.button.alreadyHas', 'AI already has it'),
+          { id: `triage-${findingId}` }
+        )
+        void mutate()
       } else if (result) {
         toast.info(t('findings.aiTriage.toast.queued', 'AI analysis queued'), {
           id: `triage-${findingId}`,
@@ -159,7 +170,11 @@ export function AITriageButton({
     } catch (error) {
       const code = error instanceof ApiClientError ? error.code : undefined
       // AI became unavailable since the page loaded: show the new state.
-      if (code === 'AI_DISABLED' || code === 'AI_PLATFORM_NOT_CONFIGURED') {
+      if (
+        code === 'AI_DISABLED' ||
+        code === 'AI_PLATFORM_NOT_CONFIGURED' ||
+        code === 'AI_ACCESS_REQUIRED'
+      ) {
         void mutateConfig()
       }
       toast.error(t('findings.aiTriage.toast.notStarted', 'AI analysis did not start'), {
@@ -182,6 +197,8 @@ export function AITriageButton({
     findingId,
     t,
   ])
+
+  const aiIcon = <Sparkles className="h-4 w-4 me-2" />
 
   const getButtonContent = () => {
     if (isRequesting || currentStatus === 'processing') {
@@ -222,7 +239,7 @@ export function AITriageButton({
 
     return (
       <>
-        <Sparkles className="h-4 w-4 me-2" />
+        {aiIcon}
         {t('findings.aiTriage.button.label', 'AI triage')}
       </>
     )
@@ -276,6 +293,27 @@ export function AITriageButton({
   // turned on is explained in Settings > AI, not on every finding.
   if (!forceShow && !isAIAvailable) {
     return null
+  }
+
+  // A large AI work is to ask about this finding: a press would be a second
+  // paid question. Lead to that work, or say that the AI has it.
+  if (inCheck?.state && !isTriageInProgress) {
+    if (inCheck.check_id && hasPermission(Permission.AITriageRead)) {
+      return (
+        <Button asChild variant="outline" size={size} className={className}>
+          <Link href={`/ai-work/${encodeURIComponent(inCheck.check_id)}`}>
+            {aiIcon}
+            {t('findings.aiTriage.button.openWork', 'Open AI work')}
+          </Link>
+        </Button>
+      )
+    }
+    return (
+      <Button variant="outline" size={size} className={className} disabled>
+        {aiIcon}
+        {t('findings.aiTriage.button.inWork', 'AI has it')}
+      </Button>
+    )
   }
 
   return (

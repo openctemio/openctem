@@ -27,6 +27,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/domain/aianalysis"
 	"github.com/openctemio/openctem/server/pkg/domain/approvalpolicy"
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -292,9 +293,30 @@ func (s *VulnerabilityService) evaluateFindingRequest(ctx context.Context, f *vu
 		Kind: kind, Facts: pf.Facts, RequesterID: requester, ActorMade: actorMade, RequesterCanApprove: requesterCanApprove,
 		AutomationMade: automationRequestFrom(ctx),
 		FPLevel:        op.fpLevel, AcceptLevel: op.acceptLevel, AssetOwners: pf.AssetOwners, AssigneeID: pf.AssigneeID,
+		WorkGiver: workGiverOf(ctx, requester),
 		Approvers: cands, SecurityPoolConfigured: op.poolConfigured,
 	})
 	return policyEvaluation{result: res, facts: pf.Facts, org: op}, nil
+}
+
+type workGiverKey struct{}
+
+// withWorkGiver marks ctx with who gave an AI agent the work in which it made
+// the request being decided (from the request's label; nil: nobody).
+func withWorkGiver(ctx context.Context, giver *shared.ID) context.Context {
+	return context.WithValue(ctx, workGiverKey{}, giver)
+}
+
+// workGiverOf is that person: from the request being decided or, for one an
+// agent makes now, from its run.
+func workGiverOf(ctx context.Context, requester shared.ID) *shared.ID {
+	if g, ok := ctx.Value(workGiverKey{}).(*shared.ID); ok {
+		return g
+	}
+	if p, ok := aianalysis.ProvenanceFrom(ctx); ok && p.AIAgentID == requester {
+		return p.TriggeredBy
+	}
+	return nil
 }
 
 type automationRequestKey struct{}
@@ -503,7 +525,7 @@ func (s *VulnerabilityService) signOffApproval(ctx context.Context, approval *vu
 	for _, p := range prior {
 		known = append(known, p.UserID)
 	}
-	ev, err := s.evaluateFindingRequest(ctx, f, kind, approval.RequestedBy, approval.IsActorRequest(), false, known...)
+	ev, err := s.evaluateFindingRequest(withWorkGiver(ctx, approval.WorkGiver), f, kind, approval.RequestedBy, approval.IsActorRequest(), false, known...)
 	if err != nil {
 		return false, err
 	}

@@ -19,7 +19,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/app/aiaccess"
+	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/infra/llm"
+	aiaccessdom "github.com/openctemio/openctem/server/pkg/domain/aiaccess"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/jwt"
@@ -114,7 +117,23 @@ func newAssistantRig(t *testing.T) *assistantRig {
 	}
 	r.addPerson("member", "findings:read", "assets:read", "scans:read", "sensors:read", "findings:vulnerabilities:read")
 	r.addPerson("narrow", "assets:read")
+	r.useAI(h.tenantA, h.userA, aiaccessdom.Use, r.users["admin"], r.users["member"], r.users["narrow"])
+	r.useAI(h.tenantB, h.userB, aiaccessdom.Use, r.users["foreign"])
 	return r
+}
+
+// useAI puts people on the list of who can use AI, or takes them off it.
+func (h *xoStack) useAI(tenant, by shared.ID, level aiaccessdom.Level, people ...shared.ID) {
+	h.t.Helper()
+	who := make([]aiaccessdom.Subject, len(people))
+	for i, p := range people {
+		who[i] = aiaccessdom.Person(p)
+	}
+	_, err := h.services.AIAccess.Change(context.Background(), auditapp.AuditContext{TenantID: tenant.String(), ActorID: by.String()},
+		aiaccess.ChangeInput{Level: level, Who: who})
+	if err != nil {
+		h.t.Fatalf("who can use AI: %v", err)
+	}
 }
 
 func (r *assistantRig) addPerson(name string, perms ...string) {
@@ -427,6 +446,10 @@ func TestAssistant_TheListLinkShowsWhatWasCounted(t *testing.T) {
 			}
 		}
 	}
+	// The page starts with the open ones: a link to resolved ones says "all".
+	if href := list("admin", callTool("list_findings", map[string]any{"status": "resolved"})); !strings.Contains(href, "state=all") || !strings.Contains(href, "status=resolved") {
+		t.Errorf("resolved ones: %q", href)
+	}
 	// A filter in the search syntax has no list with the same parameters.
 	if href := list("admin", callTool("list_findings", map[string]any{"filter": "severity=high"})); href != "" {
 		t.Errorf("a link for the search syntax: %q", href)
@@ -457,7 +480,7 @@ func TestAssistant_TheListLinkGoesWithThePermission(t *testing.T) {
 		t.Fatalf("with the permission: %.600s", body)
 	}
 	r.exec(`DELETE FROM role_permissions WHERE permission_id = 'findings:read'
-		AND role_id = (SELECT role_id FROM user_roles WHERE user_id = $1)`, r.users["member"].String())
+		AND role_id IN (SELECT role_id FROM user_roles WHERE user_id = $1)`, r.users["member"].String())
 	r.services.PermCache.Invalidate(context.Background(), r.tenantA.String(), r.users["member"].String())
 	body := reopen()
 	if strings.Contains(body, "/findings?") || strings.Contains(body, "Some are open.") || strings.Count(body, `"hidden":true`) != 1 {
@@ -514,7 +537,7 @@ func TestAssistant_RightsAreReadBeforeEveryCall(t *testing.T) {
 		r.t = t
 		r.model.script(callTool("list_assets", nil), func(context.Context) string {
 			r.exec(`DELETE FROM role_permissions WHERE permission_id = 'findings:read'
-				AND role_id = (SELECT role_id FROM user_roles WHERE user_id = $1)`, r.users["member"].String())
+				AND role_id IN (SELECT role_id FROM user_roles WHERE user_id = $1)`, r.users["member"].String())
 			r.services.PermCache.Invalidate(ctx, r.tenantA.String(), r.users["member"].String())
 			return callTool("list_findings", nil)
 		})
@@ -669,6 +692,29 @@ func TestAssistant_CancelAndLimits(t *testing.T) {
 		status, body := r.call(r.tokens["member"], http.MethodPost, "/api/v1/assistant/conversations/"+r.start("member")+"/messages", `{"question":"2"}`)
 		if status != http.StatusTooManyRequests || !strings.Contains(body, "ASSISTANT_LIMIT_REACHED") {
 			t.Fatalf("over the limit = %d %s", status, body)
+		}
+	})
+	t.Run("not on the list of who can use AI", func(t *testing.T) {
+		r.t = t
+		for _, who := range []string{"admin", "member"} {
+			conv := r.start(who)
+			r.useAI(r.tenantA, r.userA, aiaccessdom.None, r.users[who])
+			for _, path := range []string{"/api/v1/assistant/conversations/" + conv + "/messages", "/api/v1/assistant/conversations"} {
+				if status, body := r.call(r.tokens[who], http.MethodPost, path, `{"question":"q"}`); status != http.StatusForbidden || !strings.Contains(body, "AI_ACCESS_REQUIRED") {
+					t.Errorf("%s asks at %s = %d %s", who, path, status, body)
+				}
+			}
+			for _, path := range []string{"/api/v1/assistant/status", "/api/v1/me/bootstrap"} {
+				status, body := r.call(r.tokens[who], http.MethodGet, path, nil)
+				if status != http.StatusOK || !strings.Contains(body, `"no_ai_access"`) || strings.Contains(body, "offer_setup") {
+					t.Errorf("%s %s = %d %s", who, path, status, body)
+				}
+			}
+			// What was written before stays readable.
+			if status, body := r.call(r.tokens[who], http.MethodGet, "/api/v1/assistant/conversations/"+conv, nil); status != http.StatusOK {
+				t.Errorf("%s reads an earlier conversation = %d %s", who, status, body)
+			}
+			r.useAI(r.tenantA, r.userA, aiaccessdom.Use, r.users[who])
 		}
 	})
 	t.Run("turned off", func(t *testing.T) {

@@ -201,17 +201,25 @@ func (h *xoStack) seedSession(user shared.ID) string {
 }
 
 // freshProof renews both sessions' proof of identity (an every-time action
-// spends it) before a request.
+// spends it) before a request. The rows are locked in one order, so that requests
+// sent at the same moment do not lock each other out.
 func (h *xoStack) freshProof() {
 	h.t.Helper()
-	h.exec(`UPDATE sessions SET step_up_at = now(), step_up_spent_at = NULL, created_at = now() WHERE id = ANY($1::uuid[])`,
+	h.exec(`UPDATE sessions SET step_up_at = now(), step_up_spent_at = NULL, created_at = now()
+		WHERE id IN (SELECT id FROM sessions WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE)`,
 		"{"+h.sessionA+","+h.sessionB+"}")
 }
 
 func (h *xoStack) mint(user, tenant shared.ID, slug, session string) string {
 	h.t.Helper()
-	tok, err := h.gen.GenerateTenantScopedAccessToken(user.String(), user.String()+"@xo.test", "xo owner", session,
-		jwt.TenantMembership{TenantID: tenant.String(), TenantSlug: slug, Role: "owner"}, true, 0, "password")
+	return h.mintAs("owner", user, tenant, slug, session)
+}
+
+// mintAs is mint for a team role; only owner and admin tokens are administrators.
+func (h *xoStack) mintAs(role string, user, tenant shared.ID, slug, session string) string {
+	h.t.Helper()
+	tok, err := h.gen.GenerateTenantScopedAccessToken(user.String(), user.String()+"@xo.test", "xo "+role, session,
+		jwt.TenantMembership{TenantID: tenant.String(), TenantSlug: slug, Role: role}, role == "owner" || role == "admin", 0, "password")
 	if err != nil {
 		h.t.Fatalf("mint token: %v", err)
 	}

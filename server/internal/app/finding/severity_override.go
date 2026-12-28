@@ -381,7 +381,7 @@ func (s *VulnerabilityService) ApproveSeverityRequest(ctx context.Context, in De
 	if req.RequestedBy != nil {
 		requester = *req.RequestedBy
 	}
-	ev, err := s.evaluateFindingRequest(ctx, f, approvalpolicy.KindFalsePositive, requester, false, false, known...)
+	ev, err := s.evaluateFindingRequest(withWorkGiver(ctx, req.WorkGiver), f, approvalpolicy.KindFalsePositive, requester, false, false, known...)
 	if err != nil {
 		return nil, err
 	}

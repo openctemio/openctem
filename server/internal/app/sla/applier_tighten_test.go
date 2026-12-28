@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/domain/scoring"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
@@ -95,5 +96,49 @@ func TestSLAApplier_ClosedFindingKeepsDeadline(t *testing.T) {
 	}
 	if !f.SLADeadline().Equal(old) || len(calc.starts) != 0 {
 		t.Fatalf("closed finding: deadline=%v calls=%d", f.SLADeadline(), len(calc.starts))
+	}
+}
+
+// A new priority model never hands out a due date that has passed: a finding
+// from before the change counts its first one from the day of the change.
+func TestApplyBatch_ModelChange(t *testing.T) {
+	const day = 24 * time.Hour
+	long := time.Now().UTC().Add(-60 * day)
+	detected := func(kev bool) *vulnerability.Finding {
+		f := newAppliedFinding(t, "P1", vulnerability.SeverityHigh)
+		f.ReportedFirstSeen(long)
+		f.SetIsInKEV(kev)
+		return f
+	}
+	before := scoring.WithModelChange(t.Context(), scoring.ModelChange{ID: 3, At: time.Now().Add(time.Minute)})
+	after := scoring.WithModelChange(t.Context(), scoring.ModelChange{ID: 3, At: time.Now().Add(-day)})
+	keeps := detected(false)
+	keeps.SetSLADeadline(time.Now().Add(3 * day))
+	overdue := detected(false)
+	overdue.SetSLADeadline(time.Now().Add(-3 * day))
+	tightened := detected(false)
+	tightened.SetSLADeadline(time.Now().Add(50 * day))
+	for _, tc := range []struct {
+		name string
+		ctx  context.Context
+		f    *vulnerability.Finding
+		want time.Time
+	}{
+		{"no due date: from the change", before, detected(false), time.Now().Add(30 * day)},
+		{"no due date, known exploited: the cap from the change", before, detected(true), time.Now().Add(14 * day)},
+		{"no due date, recorded after the change: from detection", after, detected(false), long.Add(30 * day)},
+		{"no due date, not a model change: from detection", t.Context(), detected(false), long.Add(30 * day)},
+		{"earlier due date stays", before, keeps, time.Now().Add(3 * day)},
+		{"passed due date stays", before, overdue, time.Now().Add(-3 * day)},
+		{"later due date moves", before, tightened, time.Now().Add(30 * day)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := NewApplier(policy()).ApplyBatch(tc.ctx, shared.NewID(), []*vulnerability.Finding{tc.f}); err != nil {
+				t.Fatal(err)
+			}
+			if d := tc.f.SLADeadline().Sub(tc.want).Abs(); d > time.Minute {
+				t.Errorf("due %s, want %s", tc.f.SLADeadline(), tc.want)
+			}
+		})
 	}
 }

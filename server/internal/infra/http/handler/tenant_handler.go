@@ -228,6 +228,7 @@ func (h *TenantHandler) SetAssetService(svc *assetapp.AssetService) {
 // PriorityImpactPreviewer previews a change of the settings that feed finding
 // priority over the tenant's open findings (read-only).
 type PriorityImpactPreviewer interface {
+	LastModelChange(ctx context.Context, tenantID shared.ID, r findingapp.ModelChangeReader) (*scoring.LastModelChange, error)
 	PreviewOwnershipFloor(ctx context.Context, tenantID shared.ID, enabled bool, deadline findingapp.DeadlineFor) (*findingapp.PriorityImpact, error)
 }
 
@@ -236,8 +237,10 @@ type SLADeadlineSource interface {
 	SLADeadlineFunc(ctx context.Context, tenantID string) (slaapp.DeadlineFunc, error)
 }
 
-// ScoringVersionReader reads a tenant's current scoring version.
+// ScoringVersionReader reads a tenant's current scoring version and what the
+// newest priority model changed.
 type ScoringVersionReader interface {
+	findingapp.ModelChangeReader
 	CurrentVersion(ctx context.Context, tenantID shared.ID, kind scoring.Kind) (int64, error)
 }
 
@@ -1000,11 +1003,8 @@ func (h *TenantHandler) ListMembers(w http.ResponseWriter, r *http.Request) {
 
 	// The list is always paged (page, per_page): the default page protects
 	// the API from returning every member of a 50k-member organization in
-	// one response. per_page goes up to 500 (pickers of the whole set).
-	const (
-		defaultMemberPage = 100
-		maxMemberPage     = 500
-	)
+	// one response. per_page goes up to tenant.MaxMemberSearchLimit.
+	const defaultMemberPage = 100
 	search := r.URL.Query().Get("search")
 	statusFilter := r.URL.Query().Get("status")
 	switch statusFilter {
@@ -1014,7 +1014,7 @@ func (h *TenantHandler) ListMembers(w http.ResponseWriter, r *http.Request) {
 		apierror.BadRequest("status must be active, suspended, offboarded or all").WriteJSON(w)
 		return
 	}
-	paging, ok := listPageMax(w, r, defaultMemberPage, maxMemberPage)
+	paging, ok := listPageMax(w, r, defaultMemberPage, tenant.MaxMemberSearchLimit)
 	if !ok {
 		return
 	}
@@ -3677,6 +3677,70 @@ func (h *TenantHandler) RecalculateRiskScores(w http.ResponseWriter, r *http.Req
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"assets_queued": queued,
 	})
+}
+
+// ModelChangeAsset is one asset behind the change of the priority model.
+type ModelChangeAsset struct {
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	Class        string `json:"priority_class"`
+	OpenFindings int    `json:"open_findings"`
+	Exposure     string `json:"exposure"`
+}
+
+// ModelChange is what the newest priority model did to the open findings of
+// the organization. Limited: the reader does not see every asset.
+type ModelChange struct {
+	ID                 int64              `json:"id"`
+	Limited            bool               `json:"limited"`
+	At                 time.Time          `json:"at"`
+	Finished           bool               `json:"finished"`
+	Checked            int                `json:"findings_checked"`
+	Raised             int                `json:"findings_raised"`
+	RaisedToP0         int                `json:"raised_to_p0"`
+	Lowered            int                `json:"findings_lowered"`
+	DeadlinesTightened int                `json:"deadlines_tightened"`
+	Assets             []ModelChangeAsset `json:"assets"`
+	AssetsTotal        int                `json:"assets_total"`
+}
+
+// LastModelChangeResponse has a null change when no finding moved.
+type LastModelChangeResponse struct {
+	Change *ModelChange `json:"change"`
+}
+
+// GetLastModelChange handles GET /api/v1/organization/settings/risk-scoring/last-model-change
+//
+//	@Summary	What the newest priority model did to the open findings
+//	@Tags		Tenants
+//	@Produce	json
+//	@Security	BearerAuth
+//	@Success	200	{object}	LastModelChangeResponse
+//	@Router		/organization/settings/risk-scoring/last-model-change [get]
+func (h *TenantHandler) GetLastModelChange(w http.ResponseWriter, r *http.Request) {
+	tenantID, err := shared.IDFromString(middleware.GetTenantID(r.Context()))
+	if err != nil || tenantID.IsZero() {
+		apierror.BadRequest("Tenant context required").WriteJSON(w)
+		return
+	}
+	var resp LastModelChangeResponse
+	if h.priorityPreview != nil && h.scoringVersions != nil {
+		c, err := h.priorityPreview.LastModelChange(r.Context(), tenantID, h.scoringVersions)
+		if err != nil {
+			h.handleServiceError(w, err)
+			return
+		}
+		if c != nil {
+			resp.Change = &ModelChange{ID: c.ChangeID, Limited: c.Limited, At: c.At.UTC(), Finished: c.Finished, Checked: c.Checked, Raised: c.Raised,
+				RaisedToP0: c.RaisedToP0, Lowered: c.Lowered, DeadlinesTightened: c.DeadlinesTightened,
+				Assets: make([]ModelChangeAsset, 0, len(c.Assets)), AssetsTotal: c.AssetsTotal}
+			for _, a := range c.Assets {
+				resp.Change.Assets = append(resp.Change.Assets, ModelChangeAsset{ID: a.ID.String(), Name: a.Name, Class: a.Class, OpenFindings: a.OpenFindings, Exposure: a.Exposure})
+			}
+		}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(resp)
 }
 
 // GetRiskScoringPresets handles GET /api/v1/tenants/{tenant}/settings/risk-scoring/presets
