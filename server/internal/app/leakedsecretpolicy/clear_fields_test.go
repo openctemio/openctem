@@ -64,7 +64,7 @@ func TestEncryptClearFields(t *testing.T) {
 	if err != nil || res.Encrypted != 3 || res.Skipped != 1 || res.Left != 2 {
 		t.Fatalf("%+v, %v", res, err)
 	}
-	if len(audit.Entries) != 1 || audit.Entries[0].Action != ActionFieldsEncrypted || !strings.Contains(audit.JSON(t), `"encrypted":3`) {
+	if len(audit.Entries) != 1 || audit.Entries[0].Action != ActionFieldsEncrypted || !strings.Contains(audit.JSON(t), `"accounts_encrypted":3,"accounts_left":2,"accounts_skipped":1`) {
 		t.Fatalf("audit: %s", audit.JSON(t))
 	}
 

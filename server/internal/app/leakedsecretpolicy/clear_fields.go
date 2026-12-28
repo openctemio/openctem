@@ -103,11 +103,11 @@ func (s *Service) EncryptClearFields(ctx context.Context, actor *admin.AdminUser
 	res.Encrypted, res.Skipped, runErr = s.fields.Encrypt(ctx, encryptBudget)
 	// What was done is recorded even when the administrator closed the page.
 	ctx = context.WithoutCancel(ctx)
-	details := map[string]any{"encrypted": res.Encrypted, "skipped": res.Skipped, "complete": runErr == nil, "backup_confirmed": true}
+	details := map[string]any{"accounts_encrypted": res.Encrypted, "accounts_skipped": res.Skipped, "complete": runErr == nil, "backup_confirmed": true}
 	left, countErr := s.fields.Count(ctx)
 	if countErr == nil {
 		res.Left = left.Accounts
-		details["left"] = left.Accounts
+		details["accounts_left"] = left.Accounts
 	}
 	s.recorder.Record(ctx, actor, consolesetting.Change{
 		Action: ActionFieldsEncrypted, Key: SettingKey, Title: "Fields of old leaked accounts encrypted",
