@@ -59,22 +59,27 @@ func TestMCPSettingsDeviceFlowSwitch(t *testing.T) {
 	}
 }
 
-// Every member may ask whether AI applications work here at all, and learns
-// nothing else about the policy.
-func TestMCPStatus_OnlyOnOrOff(t *testing.T) {
-	for _, off := range []bool{false, true} {
-		store := &memMCPSettings{s: tenant.MCPSettings{
-			Disabled: off, AnyClient: true, ClientHosts: []string{"apps.example.com"}, APIKeysDisabled: true,
-		}}
+// Every member may ask whether AI applications work here, whether a key and a
+// typed code do, and learns nothing else about the policy: no host, no scope.
+func TestMCPStatus_OnlyWhatTheStepsNeed(t *testing.T) {
+	for name, c := range map[string]struct {
+		s    tenant.MCPSettings
+		want string
+	}{
+		"defaults": {tenant.MCPSettings{}, `{"enabled":true,"api_keys_allowed":true,"device_flow_allowed":true,"require_dpop":false}`},
+		"all changed": {
+			tenant.MCPSettings{
+				Disabled: true, AnyClient: true, ClientHosts: []string{"apps.example.com"}, Scopes: []string{"mcp:assets.read"},
+				APIKeysDisabled: true, DeviceFlowDisabled: true, RequireDPoP: true, RefreshDays: 7,
+			},
+			`{"enabled":false,"api_keys_allowed":false,"device_flow_allowed":false,"require_dpop":true}`,
+		},
+	} {
 		rec := httptest.NewRecorder()
-		NewMCPSettingsHandler(store, []string{"platform.example.com"}, logger.NewNop()).
+		NewMCPSettingsHandler(&memMCPSettings{s: c.s}, []string{"platform.example.com"}, logger.NewNop()).
 			Status(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/mcp-access/status", nil))
-		want := `{"enabled":true}`
-		if off {
-			want = `{"enabled":false}`
-		}
-		if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != want {
-			t.Errorf("off=%v: %d %s", off, rec.Code, rec.Body.String())
+		if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != c.want {
+			t.Errorf("%s: %d %s, want %s", name, rec.Code, rec.Body.String(), c.want)
 		}
 	}
 }

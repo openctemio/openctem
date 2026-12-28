@@ -40,7 +40,6 @@
   "src/features/import-mappings/components/version-history.tsx": 2,
   "src/features/mcp-oauth/components/approved-publishers-card.tsx": 2,
   "src/features/mcp-oauth/components/consent-view.tsx": 1,
-  "src/features/mcp-oauth/components/org-clients-card.tsx": 1,
   "src/features/pentest/components/finding-detail-sheet.tsx": 2,
   "src/features/pentest/components/report-template-reference.tsx": 1,
   "src/features/platform/components/platform-scanning-card.tsx": 1,

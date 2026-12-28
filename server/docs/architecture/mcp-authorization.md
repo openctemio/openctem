@@ -278,8 +278,10 @@ organization settings (`tenant.MCPSettings`), audited as
 | `require_dpop` | off | only DPoP-bound tokens (below). Connections only: `oct_` keys have no proof and follow `api_keys_allowed`; the policy card says so and offers to turn them off |
 | `device_flow_allowed` | on | off (`device_flow_disabled`): no terminal sign-in with a user code, and existing terminal connections stop; a `PUT` without the field keeps the stored value |
 
-`GET /api/v1/mcp-access/status` tells every member only whether `enabled` is on, so the connect page can say before the steps
-that connecting does not work now.
+`GET /api/v1/mcp-access/status` tells every member only whether `enabled`, `api_keys_allowed`, `device_flow_allowed` and
+`require_dpop` are on, so the connect page shows no step the policy refuses. Hosts, scopes and lifetimes stay with those who
+read the policy. `GET /api/v1/mcp-access/my-reach` answers the caller's own `visible_assets` (their teams and what they own)
+and `full_data` (their role may allow all organization data at sign-in): no other person's number, no organization total.
 
 The policy is read on every use: at consent (the page shows why an
 application is blocked), at code redemption, at refresh (a connection older

@@ -52,6 +52,32 @@ func (s *Service) connectionStore() (mcpoauth.ConnectionRepository, error) {
 	return s.connections, nil
 }
 
+// Reach is what an application the person connects would read.
+type Reach struct {
+	// Assets of the person's teams and those they own; nil when not known.
+	Assets *int
+	// FullData: the person's role lets them allow all organization data
+	// when they sign in.
+	FullData bool
+}
+
+// MyReach returns what a new connection of the person would read in the
+// tenant. It answers for the caller only, never for a person named in a
+// request.
+func (s *Service) MyReach(ctx context.Context, tenantID, userID shared.ID) (Reach, error) {
+	out := Reach{FullData: s.holdsFullDataNow(ctx, tenantID, userID)}
+	if s.reach == nil {
+		return out, nil
+	}
+	counts, err := s.reach.CountKeyAssets(ctx, tenantID, []shared.ID{userID})
+	if err != nil {
+		return Reach{}, fmt.Errorf("count the assets a connection reads: %w", err)
+	}
+	n := counts[userID]
+	out.Assets = &n
+	return out, nil
+}
+
 // ListConnections returns the organization's active connections; only the
 // caller's own when userID is set.
 func (s *Service) ListConnections(ctx context.Context, tenantID shared.ID, userID *shared.ID) ([]ConnectionView, error) {

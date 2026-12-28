@@ -71,7 +71,7 @@ func registerMCPSettingsRoutes(router Router, h *handler.MCPSettingsHandler, aut
 		r.GET("/", h.GetActs, middleware.Require(permission.SettingsRead), middleware.RequireAdmin())
 		r.PUT("/", h.UpdateActs, middleware.Require(permission.SettingsWrite), middleware.RequireAdmin(), requireStepUpSensitive())
 	}, tenantMiddlewares...)
-	// On or off only, for every member.
+	// Which steps work, for every member: on or off only.
 	router.Group("/api/v1/mcp-access/status", func(r Router) {
 		r.GET("/", h.Status)
 	}, tenantMiddlewares...)
@@ -91,6 +91,10 @@ func registerMCPConnectionRoutes(router Router, h *handler.MCPConnectionsHandler
 		// Allowing it not to ask is part of what approving the connection
 		// allows, and asks for the same re-authentication.
 		r.DELETE("/{id}/ask-first", h.AskNoMoreMine, requireStepUpSensitive())
+	}, tenantMiddlewares...)
+	// What an application the caller connects would read: own figures only.
+	router.Group("/api/v1/mcp-access/my-reach", func(r Router) {
+		r.GET("/", h.MyReach)
 	}, tenantMiddlewares...)
 	router.Group("/api/v1/mcp-access/connections", func(r Router) {
 		r.GET("/", h.ListAll, middleware.RequireAdmin())
