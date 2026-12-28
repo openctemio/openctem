@@ -72,6 +72,7 @@ const (
 	GroupReadCompliance Group = "read_compliance"
 	GroupReadPentest    Group = "read_pentest"
 	GroupComment        Group = "comment"
+	GroupTakeWork       Group = "take_work"
 	GroupFix            Group = "fix"
 	GroupRequest        Group = "request"
 	GroupAssign         Group = "assign"
@@ -105,6 +106,7 @@ var rules = map[Group]rule{ //nolint:gochecknoglobals // fixed table
 	GroupReadCompliance: {reads: true, way: WayRun, floor: WayRun},
 	GroupReadPentest:    {reads: true, way: WayRun, floor: WayRun},
 	GroupComment:        {way: WayRun, floor: WayRun},
+	GroupTakeWork:       {way: WayRun, floor: WayRun},
 	GroupRequest:        {way: WayRun, floor: WayRun},
 	GroupPentestDraft:   {way: WayRun, floor: WayRun},
 	GroupAssign:         {way: wayPerson, floor: WayRun},
@@ -233,7 +235,7 @@ func Choices(in []Group) []Choice {
 // easy to take back, then what is not.
 var order = []Group{ //nolint:gochecknoglobals // fixed list
 	GroupReadFindings, GroupReadAssets, GroupReadScans, GroupReadCompliance, GroupReadPentest,
-	GroupComment, GroupRequest, GroupPentestDraft, GroupAssign, GroupFix, GroupStatus, GroupTasks, GroupPentestResult, GroupAssets,
+	GroupComment, GroupTakeWork, GroupRequest, GroupPentestDraft, GroupAssign, GroupFix, GroupStatus, GroupTasks, GroupPentestResult, GroupAssets,
 	GroupScans, GroupBulk, GroupExport, GroupDelete, GroupDecide, GroupSecrets, GroupAdmin,
 }
 

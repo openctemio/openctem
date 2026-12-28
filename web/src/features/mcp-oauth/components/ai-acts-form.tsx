@@ -56,6 +56,8 @@ function useGroupText() {
           name: t('mcp.acts.group.comment', 'Comment'),
           hint: t('mcp.acts.group.comment.hint', 'What a pentest client reads asks first'),
         }
+      case 'take_work':
+        return { name: t('mcp.acts.group.takeWork', 'Take work you give it') }
       case 'fix':
         return {
           name: t('mcp.acts.group.fix', 'Report fixes'),

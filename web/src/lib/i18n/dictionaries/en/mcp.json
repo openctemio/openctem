@@ -34,6 +34,7 @@
   "mcp.acts.group.scans.hint": "Sends traffic to your systems",
   "mcp.acts.group.status": "Change status and severity",
   "mcp.acts.group.status.hint": "Can start checks and update tickets",
+  "mcp.acts.group.takeWork": "Take work you give it",
   "mcp.acts.group.tasks": "Remediation tasks",
   "mcp.acts.group.tasks.hint": "Create, change and close",
   "mcp.acts.kinds": "Kinds of work",
