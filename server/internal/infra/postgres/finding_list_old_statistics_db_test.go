@@ -71,7 +71,8 @@ func TestFindingList_OldStatistics_DB(t *testing.T) {
 		{"asset name", url.Values{"asset_name": {"b.example.com"}}, false, 250},
 		{"search", url.Values{"q": {"b.example"}}, false, 250},
 		{"assigned to me", url.Values{"related_to": {"me"}}, false, 200},
-		{"one member's assets", nil, true, 250},
+		// 250 on the asset they see and 200 assigned to them, 50 of them both.
+		{"one member", nil, true, 400},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			spec, err := filterspec.ParseValues(tc.values, vulnerability.FindingFields, filterspec.Options{Unknown: filterspec.UnknownStrict})
