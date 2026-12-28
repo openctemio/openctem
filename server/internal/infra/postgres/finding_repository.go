@@ -1703,6 +1703,10 @@ func (r *FindingRepository) ListOpenByAssetAfter(ctx context.Context, tenantID, 
 // isolation and data-scope predicates filter exactly the same rows as before;
 // the outer query can only return ids the subquery produced. The outer ORDER
 // BY re-applies the same sort to the (≤ limit) page rows.
+//
+// ARRAY(...) runs the subquery once, whatever the planner expects. As a join
+// (id IN (subquery)) it could run again for every finding of the table while
+// the statistics are older than the data, and the page ran out of time.
 func buildFindingPageQuery(selectList, whereClause, orderBy string, limit, offset int) string {
 	inner := "SELECT id FROM findings"
 	if whereClause != "" {
@@ -1711,7 +1715,7 @@ func buildFindingPageQuery(selectList, whereClause, orderBy string, limit, offse
 	inner += " ORDER BY " + orderBy
 	inner += fmt.Sprintf(" LIMIT %d OFFSET %d", limit, offset)
 
-	return selectList + " WHERE findings.id IN (" + inner + ") ORDER BY " + orderBy
+	return selectList + " WHERE findings.id = ANY(ARRAY(" + inner + ")) ORDER BY " + orderBy
 }
 
 // ListByVulnerabilityID retrieves findings for a vulnerability.

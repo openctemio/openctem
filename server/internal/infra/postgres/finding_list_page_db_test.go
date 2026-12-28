@@ -20,9 +20,9 @@ import (
 func TestBuildFindingPageQuery_FilterSortAndPageLiveInSubquery(t *testing.T) {
 	q := buildFindingPageQuery("SELECT id, title FROM findings", "tenant_id = $1", "created_at DESC", 20, 40)
 
-	want := "SELECT id, title FROM findings WHERE findings.id IN (" +
+	want := "SELECT id, title FROM findings WHERE findings.id = ANY(ARRAY(" +
 		"SELECT id FROM findings WHERE tenant_id = $1 ORDER BY created_at DESC LIMIT 20 OFFSET 40" +
-		") ORDER BY created_at DESC"
+		")) ORDER BY created_at DESC"
 	if q != want {
 		t.Fatalf("unexpected page query:\n got: %s\nwant: %s", q, want)
 	}
