@@ -1769,6 +1769,7 @@ risk_snapshots.risk_score_avg
 risk_snapshots.risk_score_max
 risk_snapshots.risk_version
 risk_snapshots.sla_compliance_pct
+roles.ai_level
 roles.created_by
 roles.description
 roles.managed_group_id

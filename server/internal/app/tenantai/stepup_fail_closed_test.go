@@ -54,7 +54,9 @@ func TestAILoosening_StepUpFailsClosed(t *testing.T) {
 				on := tenant.AISettings{}
 				on.SetOptIn(true, "admin", time.Now())
 				base.rows[tid] = on
-				return NewService(repo, nil, nil, nil, nil, nil), repo, tid.String()
+				svc := NewService(repo, nil, nil, nil, nil, nil)
+				svc.SetAIUsers(func(context.Context, shared.ID, shared.ID) (bool, error) { return true, nil })
+				return svc, repo, tid.String()
 			}
 			a := auditapp.AuditContext{ActorID: shared.NewID().String()}
 

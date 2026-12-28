@@ -48,6 +48,7 @@ const (
 	EndSession        = "session_ended"
 	EndAccessChanged  = "access_changed"
 	EndTurnedOff      = "assistant_off"
+	EndNoAccess       = ReasonNoAccess
 	EndBudget         = "budget"
 	EndProvider       = "provider_error"
 	EndRefused        = "provider_refused"
@@ -105,7 +106,7 @@ func (s *Service) Begin(ctx context.Context, in AskInput, sess Session) (*Run, e
 	if err != nil {
 		return nil, err
 	}
-	set, err := s.ready(ctx, in.Caller.TenantID)
+	set, err := s.ready(ctx, in.Caller)
 	if err != nil {
 		return nil, err
 	}
@@ -578,7 +579,8 @@ func repairFor(t turn, err error, last bool) string {
 	return ""
 }
 
-// rightsNow reads the person's rights and the organization's switch again. It
+// rightsNow reads the person's rights, whether they can use AI and the
+// organization's switch again. It
 // returns the person's fresh context and the data class allowed now, or why the
 // run must end.
 func (r *Run) rightsNow(ctx context.Context, own bool) (context.Context, aipolicy.Class, string) {
@@ -592,6 +594,12 @@ func (r *Run) rightsNow(ctx context.Context, own bool) (context.Context, aipolic
 	}
 	if !set.Enabled {
 		return nil, "", EndTurnedOff
+	}
+	switch err := r.s.allowed(ctx, r.in.Caller); { //errmap:ok only one of them has its own reason
+	case errors.Is(err, ErrNoAccess):
+		return nil, "", EndNoAccess
+	case err != nil:
+		return nil, "", EndInternal
 	}
 	return fresh, ceiling(set, own), ""
 }
