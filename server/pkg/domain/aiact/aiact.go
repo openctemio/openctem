@@ -94,6 +94,9 @@ type rule struct {
 	reads bool
 	way   Way // what we ship
 	floor Way // what no setting goes below
+	// given is work the person handed over before, on our page: that was the
+	// confirmation, so it runs or not and never asks again.
+	given bool
 }
 
 // rules are the shipped way and the floor of every group. What can start a
@@ -106,7 +109,7 @@ var rules = map[Group]rule{ //nolint:gochecknoglobals // fixed table
 	GroupReadCompliance: {reads: true, way: WayRun, floor: WayRun},
 	GroupReadPentest:    {reads: true, way: WayRun, floor: WayRun},
 	GroupComment:        {way: WayRun, floor: WayRun},
-	GroupTakeWork:       {way: WayRun, floor: WayRun},
+	GroupTakeWork:       {way: WayRun, floor: WayRun, given: true},
 	GroupRequest:        {way: WayRun, floor: WayRun},
 	GroupPentestDraft:   {way: WayRun, floor: WayRun},
 	GroupAssign:         {way: wayPerson, floor: WayRun},
@@ -181,13 +184,18 @@ func (s Settings) wayOf(g Group) Way {
 		switch s.Mode {
 		case "", ModeNormal:
 		case ModeAskAll:
-			way = stricter(resolvePerson(way, false), WayAsk)
+			if !r.given {
+				way = stricter(resolvePerson(way, false), WayAsk)
+			}
 		default: // read only, and a mode this version does not know
 			return WayNever
 		}
 	}
 	if set, ok := s.Groups[g]; ok {
 		way = set
+		if r.given && way == WayAsk { // nobody would be asked
+			way = WayNever
+		}
 	}
 	return stricter(resolvePerson(way, s.PersonGroups[g] && r.way == wayPerson), r.floor)
 }
@@ -269,6 +277,9 @@ func ValidateChoice(mode string, groups map[string]string) error {
 		}
 		if r.reads && way == WayAsk {
 			return fmt.Errorf("%w: %s is reading: run or never", shared.ErrValidation, g)
+		}
+		if r.given && way == WayAsk {
+			return fmt.Errorf("%w: %s was given by a person before: run or never", shared.ErrValidation, g)
 		}
 		if stricter(way, r.floor) != way {
 			return fmt.Errorf("%w: %s always asks", shared.ErrValidation, g)
