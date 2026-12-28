@@ -6,6 +6,7 @@ import (
 	"time"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	"github.com/openctemio/openctem/server/pkg/domain/aiagentwork"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -39,6 +40,9 @@ type Choice struct {
 	FindingDetails bool
 	// WideRead answers "Read for you"; nil when the page did not ask.
 	WideRead *bool
+	// Work is the kinds of work the person ticked. nil means that the page said
+	// nothing about work: what they agreed to before stays.
+	Work []aiagentwork.Kind
 }
 
 // detailsUnder is when the switch was turned on under which a person may let
@@ -89,6 +93,38 @@ func (s *Service) detailsAccess(pol tenantdom.MCPSettings, c mcpoauth.Client, te
 		return DetailsNotConsented
 	}
 	return DetailsAllowed
+}
+
+// SendsDetails reports whether the person's application (the row id of the
+// client) gets the details of findings now, for a caller that has no request
+// of it. It is true only when the person is connected and every live connection
+// of the application may read them; which one will ask is not known. What the
+// person may see is checked elsewhere.
+func (s *Service) SendsDetails(ctx context.Context, tenantID, personID, clientID shared.ID) (bool, error) {
+	store, err := s.connectionStore()
+	if err != nil {
+		return false, err
+	}
+	pol, err := s.policy(ctx, tenantID)
+	if err != nil {
+		return false, fmt.Errorf("details of findings: %w", err)
+	}
+	list, err := store.ListConnections(ctx, tenantID, &personID, s.now())
+	if err != nil {
+		return false, fmt.Errorf("details of findings: %w", err)
+	}
+	connected := false
+	for _, c := range list {
+		g := c.Grant
+		if g.Client.ID != clientID {
+			continue
+		}
+		if g.Client.BlockedAt != nil || s.detailsAccess(pol, g.Client, tenantID, g.Flow, g.FindingDetails) != DetailsAllowed {
+			return false, nil
+		}
+		connected = true
+	}
+	return connected, nil
 }
 
 // StopDetails takes the details of findings from a connection; it stays

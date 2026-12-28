@@ -107,7 +107,7 @@ func (h *MCPHandler) findingCaller(ctx context.Context, tenantID string) (findin
 	if err != nil {
 		return finding.FilterCaller{}, err
 	}
-	c := mcpFilterCaller(ctx, tenantID)
+	c := h.filterCaller(ctx, tenantID)
 	c.PentestAIAllowTLP = tlps
 	return c, nil
 }

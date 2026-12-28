@@ -57,6 +57,7 @@
   "queryInput.problem.unknown_value_field": "Không phải giá trị của {field}.",
   "queryInput.problem.wrong_entity": "Ô này tìm trong danh sách khác.",
   "queryInput.results": "{count} kết quả",
+  "queryInput.resultsCapped": "{count}+ kết quả",
   "queryInput.run": "Áp dụng truy vấn",
   "queryInput.suggestions": "Gợi ý tìm kiếm",
   "queryInput.tryValues": "Thử: {values}.",

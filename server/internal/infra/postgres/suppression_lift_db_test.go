@@ -98,6 +98,14 @@ func TestSuppressionDelete_LiftsItsFindings_DB(t *testing.T) {
 	if activities != 1 {
 		t.Fatalf("reopened activities = %d, want 1", activities)
 	}
+	var oldStatus, newStatus string
+	if err := db.QueryRowContext(ctx, `SELECT COALESCE(changes->>'old_status', ''), COALESCE(changes->>'new_status', '')
+		FROM finding_activities WHERE finding_id = $1 AND activity_type = 'reopened'`, lifted.String()).Scan(&oldStatus, &newStatus); err != nil {
+		t.Fatal(err)
+	}
+	if oldStatus != "false_positive" || newStatus != "new" {
+		t.Errorf("reopen entry = %q to %q, want false_positive to new", oldStatus, newStatus)
+	}
 	if st, _ := findingState(ctx, t, db, touched); st != "confirmed" {
 		t.Fatalf("triaged finding = %s, want confirmed (left alone)", st)
 	}

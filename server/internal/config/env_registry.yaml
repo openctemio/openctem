@@ -821,18 +821,12 @@ vars:
     type: list
     default: "derived"
     description: "Comma-separated exact-match allow-list for the `redirect_uri` of the per-organization SSO flow: origins (`https://ctem.example.com`) or origin-plus-path prefixes ending in `/`. Unset: derived from `CORS_ALLOWED_ORIGINS`, `OAUTH_FRONTEND_CALLBACK_URL` and `SMTP_BASE_URL`."
-  - name: MCP_FINDING_DETAILS_PER_DAY
-    component: api
-    group: "Single sign-on and social login"
-    type: int
-    default: "300"
-    description: "Findings one person may read with details (description, place, evidence) through connected AI applications in a day. Counted by each API process. 0 or less is the default."
   - name: MCP_FINDING_DETAILS_PER_HOUR
     component: api
     group: "Single sign-on and social login"
     type: int
-    default: "60"
-    description: "Findings one connected AI application may read with details in an hour. Counted by each API process. 0 or less is the default."
+    default: "3600"
+    description: "Findings one person may read with details (description, place, evidence) through connected AI applications in an hour, all connections together. Counted by each API process. 0 or less is the default."
   - name: MCP_OAUTH_DCR_ENABLED
     component: api
     group: "Single sign-on and social login"

@@ -17,6 +17,8 @@ export interface ApiVia {
   verified?: boolean
   /** A person applied what the AI suggested. */
   suggested?: boolean
+  /** Nobody gave an AI agent this work; person is then who answered for it. */
+  automatic?: boolean
   person?: { id: string; name?: string }
   /** That person's account no longer exists. */
   former_member?: boolean
@@ -38,9 +40,15 @@ export function viaMark(via: ApiVia): 'ai_agent' | 'ai_application' | undefined 
   return via.kind === 'ai_agent' ? 'ai_agent' : 'ai_application'
 }
 
+/** What follows an AI agent nobody gave the work to. */
+export function viaByItself(t: T): string {
+  return t('components.via.byItself', ', ran by itself')
+}
+
 /** What follows the person: ", via Claude". The whole text without a person. */
 export function viaRest(t: T, via: ApiVia, hasPerson: boolean): string {
   const name = toDisplayText(via.name, 80)
+  if (via.automatic) return `${name}${viaByItself(t)}`
   if (via.kind === 'api_key')
     return hasPerson
       ? t('components.via.key', ', via API key {name}', { name })
@@ -53,6 +61,7 @@ export function viaRest(t: T, via: ApiVia, hasPerson: boolean): string {
 
 /** The line as plain words, for a summary, a menu or a screen reader. */
 export function viaSentence(t: T, person: string | undefined, via: ApiVia): string {
-  const who = toDisplayText(person ?? '', 200)
+  // The person who answers for an AI agent that ran by itself did not do this.
+  const who = via.automatic ? '' : toDisplayText(person ?? '', 200)
   return `${who}${viaRest(t, via, !!who)}`
 }

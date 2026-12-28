@@ -3,6 +3,7 @@
 import { Keyboard, ListOrdered, Undo2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
+import { formatTotal } from '@/features/shared/lib/capped-count'
 import type { TriageProgress } from '../../lib/triage-session'
 import { Kbd } from './kbd'
 
@@ -123,7 +124,9 @@ export function TriageStatusLine({
               : progress.position > 0
                 ? t('findings.triageMode.position', '{position} of {total}', {
                     position: progress.position,
-                    total: progress.total,
+                    total: progress.totalCapped
+                      ? formatTotal(progress.total, true, t)
+                      : progress.total,
                   })
                 : t('findings.triageMode.positionDone', '{total} in the queue', {
                     total: progress.total,

@@ -118,7 +118,9 @@ case, so check for it in review.
   only statement in its file (it cannot run inside a transaction block).
   A partitioned parent cannot use `CONCURRENTLY`: set `lock_timeout`, keep
   the statement short and mark it `-- lock-ok(index): <reason>` (see "Lock
-  safety" below).
+  safety" below). As the only statement of its file, a build that was cut off
+  is repaired by the next `up`; `TestShippedIndexBuildsAreRecognised` fails on
+  a file the runner could not repair.
 - Before dropping a unique index, check `pg_constraint.conindid`: a foreign
   key bound to it blocks the drop, and PostgreSQL cannot re-point it.
   `003191_drop_dup_unique_indexes` shows the pattern (drop the dependent keys,

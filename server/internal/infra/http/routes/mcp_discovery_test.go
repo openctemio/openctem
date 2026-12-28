@@ -32,6 +32,7 @@ func newMCPDiscoveryMux(t *testing.T) http.Handler {
 	router := infrahttp.NewChiRouter()
 	d := &MCPDiscovery{Endpoints: e, Metadata: handler.NewMCPResourceMetadataHandler(e), AllowedOrigins: []string{"http://localhost:3000"}}
 	mcp := handler.NewMCPHandler(nil, nil, nil, nil, nil, nil, nil, log)
+	letEverybodyUseAI(t)
 	registerMCPRoutes(router, mcp, nil, middleware.NewAPIKeyAuth(refuseEveryKey{}, log).Handler, d)
 	return router.(interface{ Handler() http.Handler }).Handler()
 }
@@ -95,6 +96,7 @@ func TestMCPEndpointOriginGuard(t *testing.T) {
 func TestMCPWithoutDiscovery(t *testing.T) {
 	log := logger.NewNop()
 	router := infrahttp.NewChiRouter()
+	letEverybodyUseAI(t)
 	registerMCPRoutes(router, handler.NewMCPHandler(nil, nil, nil, nil, nil, nil, nil, log), nil,
 		middleware.NewAPIKeyAuth(refuseEveryKey{}, log).Handler, nil)
 	mux := router.(interface{ Handler() http.Handler }).Handler()

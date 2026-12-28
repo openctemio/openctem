@@ -30,9 +30,13 @@ type detailsFake struct {
 	err   error
 }
 
-func (d *detailsFake) Read(_ context.Context, _ *vulnerability.Finding, parts []findingdetails.Part) (findingdetails.Details, error) {
+func (d *detailsFake) Read(_ context.Context, findings []*vulnerability.Finding, parts []findingdetails.Part, _ shared.ID) (map[shared.ID]findingdetails.Details, error) {
 	d.parts = append(d.parts, parts)
-	return d.out, d.err
+	out := map[shared.ID]findingdetails.Details{}
+	for _, f := range findings {
+		out[f.ID()] = d.out
+	}
+	return out, d.err
 }
 
 func someDetails() findingdetails.Details {
@@ -51,7 +55,7 @@ func detailsHandler(t *testing.T, source vulnerability.FindingSource) (*MCPHandl
 	}
 	fr, d := &fakeFindingReader{finding: f}, &detailsFake{out: someDetails()}
 	h := newTestMCP(fr)
-	h.SetFindingDetails(d, 0, 0)
+	h.SetFindingDetails(d, 0)
 	return h, fr, d
 }
 
@@ -116,7 +120,7 @@ func TestGetFinding_DetailsWhenAllowed(t *testing.T) {
 	if got["description"] != strings.TrimSpace(want.Description) && got["description"] != want.Description || ev["response"] != want.Evidence.Response {
 		t.Errorf("a text was cut: %v", got)
 	}
-	if len(d.parts) != 1 || !slices.Equal(d.parts[0], findingdetails.Parts) {
+	if len(d.parts) != 1 || !slices.Equal(d.parts[0], findingdetails.Parts[:3]) {
 		t.Errorf("asked for %v", d.parts)
 	}
 	// Not asked for: only the word that they can be had.
@@ -184,7 +188,7 @@ func TestGetFinding_DetailsUnknownPartIsRefused(t *testing.T) {
 
 func TestGetFinding_DetailsAreCounted(t *testing.T) {
 	h, _, d := detailsHandler(t, vulnerability.FindingSourceDAST)
-	h.SetFindingDetails(d, 3, 100)
+	h.SetFindingDetails(d, 3)
 	for i := range 3 {
 		if _, failed := callAs(t, h, mcpoauthapp.DetailsAllowed, "get_finding", withAll); failed {
 			t.Fatalf("call %d refused", i+1)
@@ -289,12 +293,12 @@ func TestGetFinding_PartsAndDetailsTogether(t *testing.T) {
 		if strings.Contains(out["text"].(string), "the board asked") {
 			t.Errorf("%q: the priority part carries what a person typed", a)
 		}
-		if sent && (len(d.parts) != 1 || !slices.Equal(d.parts[0], []findingdetails.Part{findingdetails.PartDescription, findingdetails.PartEvidence})) {
+		if sent && (len(d.parts) != 1 || !slices.Equal(d.parts[0], []findingdetails.Part{findingdetails.PartDescription, findingdetails.PartEvidence, findingdetails.PartComments})) {
 			t.Errorf("read %v", d.parts)
 		}
-		want := `[{"part":"comments","reason":"not_sent"}]`
+		want := `null`
 		if !sent {
-			want = `[{"part":"description","reason":"off"},{"part":"evidence","reason":"off"},{"part":"comments","reason":"not_sent"}]`
+			want = `[{"part":"description","reason":"off"},{"part":"evidence","reason":"off"},{"part":"comments","reason":"off"}]`
 		}
 		if left, _ := json.Marshal(out["left_out"]); string(left) != want {
 			t.Errorf("%q left out: %s", a, left)

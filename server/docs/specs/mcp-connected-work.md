@@ -36,9 +36,8 @@ through their application. And nobody can tell which parts of the product an app
 - **R10.** `get_finding` adds parts on request: why the priority, moves, requests, retests, ticket, task. Each part checks the
   permission and module of its own route. A refused or failed part says so in words; the rest still comes.
 - **R11.** The finding is read as the person first. If they may not read it, no part is read, and the answer is the one for a missing finding.
-- **R12.** Parts hold states, times, ids, links and titles, never the reasons people wrote. Description, place and evidence follow
-  [their own rules](mcp-finding-details.md): `details_available` says whether they can be had, `details_reason` why not. Comments and
-  history are not sent. `left_out` names each of these that was asked for and did not come, with the reason.
+- **R12.** Parts hold states, times, ids, links and titles, never the reasons people wrote. Description, place, evidence, comments and history follow
+  [their own rules](mcp-finding-details.md): `details_available` says whether they can be had, `details_reason` why not. `left_out` names each of these that was asked for and did not come, with the reason.
 - **R13.** A list in a part has at most 20 rows, its total, and `truncated` when it was cut.
 
 ### The same list as the page

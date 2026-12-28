@@ -1,6 +1,6 @@
 // Package findingdetails builds what a connected AI application outside the
 // platform may read about one finding beyond its title and scores: the
-// description, the place and the evidence, cleaned.
+// description, the place, the evidence, the comments and the history, cleaned.
 //
 // It does not decide whether the caller may read them: the organization's
 // switch, the person's consent, the data scope and the campaign rules are
@@ -22,6 +22,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	"github.com/openctemio/openctem/server/internal/app/aiprompt"
 	"github.com/openctemio/openctem/server/pkg/codesecret"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/safetext"
 )
@@ -36,12 +37,13 @@ const (
 )
 
 // Parts are all parts, in the order they are answered.
-var Parts = []Part{PartDescription, PartLocation, PartEvidence}
+var Parts = []Part{PartDescription, PartLocation, PartEvidence, PartComments, PartHistory}
 
 // Limits of the texts, in characters and lines.
 const (
 	MaxDescription = 4000
 	MaxCodeLines   = 60
+	maxPlace       = 1000
 )
 
 // Reason says why a part, or a text of it, is not there. It holds no value.
@@ -88,6 +90,12 @@ type Details struct {
 	ClosingNote string    `json:"closing_note,omitempty"`
 	Location    *Location `json:"location,omitempty"`
 	Evidence    *Texts    `json:"evidence,omitempty"`
+	// Comments and History are the newest ones, oldest first. The totals are
+	// there when there are more.
+	Comments      []Comment `json:"comments,omitempty"`
+	CommentsTotal int       `json:"comments_total,omitempty"`
+	History       []Step    `json:"history,omitempty"`
+	HistoryTotal  int       `json:"history_total,omitempty"`
 
 	LeftOut []LeftOut `json:"-"`
 	// Suspicious names the texts that give orders.
@@ -113,29 +121,64 @@ func (d Details) Sent() []string {
 		add("package", e.Package != "")
 		add("code", e.Code != "")
 	}
+	add("comments", len(d.Comments) > 0)
+	add("history", len(d.History) > 0)
 	return out
 }
 
 // Service builds the details.
 type Service struct {
-	store aievidence.Store
+	store    aievidence.Store
+	comments Comments
+	steps    Steps
 }
 
 // NewService builds the service.
-func NewService(store aievidence.Store) *Service { return &Service{store: store} }
+func NewService(store aievidence.Store, comments Comments, steps Steps) *Service {
+	return &Service{store: store, comments: comments, steps: steps}
+}
 
-// Read returns the parts of f that were asked for. The caller has checked that
-// the person may read f and that its details may leave.
-func (s *Service) Read(ctx context.Context, f *vulnerability.Finding, parts []Part) (Details, error) {
+// Read returns, by finding id, the parts that were asked for of findings of one
+// organization. What is stored apart is read for all at once. connection is the
+// one that asks: it reads back its own internal comments, nobody else's. The
+// caller has checked that the person may read each finding and that its
+// details may leave.
+func (s *Service) Read(ctx context.Context, findings []*vulnerability.Finding, parts []Part, connection shared.ID) (map[shared.ID]Details, error) {
+	recorded := map[shared.ID]aievidence.Evidence{}
+	if slices.Contains(parts, PartEvidence) {
+		var open []*vulnerability.Finding
+		for _, f := range findings {
+			if Shared(f) && !leakedSecret(f) {
+				open = append(open, f)
+			}
+		}
+		var err error
+		if recorded, err = aievidence.ForOutside(ctx, s.store, open); err != nil {
+			return nil, fmt.Errorf("finding details: %w", err)
+		}
+	}
+	said, err := s.readTalk(ctx, findings, connection, slices.Contains(parts, PartComments), slices.Contains(parts, PartHistory))
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[shared.ID]Details, len(findings))
+	for _, f := range findings {
+		out[f.ID()] = build(f, parts, recorded[f.ID()], said)
+	}
+	return out, nil
+}
+
+func build(f *vulnerability.Finding, parts []Part, recorded aievidence.Evidence, said talk) Details {
 	b := &builder{}
-	secret := leakedSecret(f)
 	for _, p := range parts {
 		switch {
 		case !Shared(f):
 			b.leave(string(p), ReasonNotShared)
 		case p == PartLocation:
 			b.d.Location = b.location(f)
-		case secret:
+		case p == PartHistory:
+			b.history(said.steps[f.ID()])
+		case leakedSecret(f):
 			b.leave(string(p), ReasonSecretFinding)
 		case p == PartDescription:
 			b.d.Description = b.prose("description", f.Description())
@@ -145,14 +188,12 @@ func (s *Service) Read(ctx context.Context, f *vulnerability.Finding, parts []Pa
 				b.leave(string(p), ReasonNone)
 			}
 		case p == PartEvidence:
-			ev, err := aievidence.ForOutside(ctx, s.store, f)
-			if err != nil {
-				return Details{}, fmt.Errorf("finding details: %w", err)
-			}
-			b.evidence(f, ev)
+			b.evidence(f, recorded)
+		case p == PartComments:
+			b.comments(said.comments[f.ID()])
 		}
 	}
-	return b.d, nil
+	return b.d
 }
 
 // kind says what the findings of a source give. The zero value gives nothing.
@@ -242,20 +283,26 @@ func (b *builder) suspect(name string, yes bool) {
 	}
 }
 
-// prose cleans a text a person or a scanner wrote.
+// prose cleans a text a person or a scanner wrote and cuts it.
 func (b *builder) prose(name, s string) string {
+	return b.short(name, b.cleaned(name, s), MaxDescription)
+}
+
+func (b *builder) cleaned(name, s string) string {
 	b.suspect(name, aiprompt.Clean(s).Suspicious)
 	seen, _ := safetext.CleanForModel(s)
-	out := strings.TrimSpace(clean(addressRE.ReplaceAllStringFunc(seen, func(a string) string {
-		// A bracket or a full stop after an address belongs to the sentence.
-		end := strings.TrimRight(a, ".,;:!?)]}>'\"")
-		return address(end) + a[len(end):]
-	})))
-	if utf8.RuneCountInString(out) > MaxDescription {
-		b.leave(name, ReasonCut)
-		out = safetext.Truncate(out, MaxDescription)
+	return strings.TrimSpace(clean(InText(seen, false)))
+}
+
+// short cuts a text at limit characters and says so.
+func (b *builder) short(name, s string, limit int) string {
+	if utf8.RuneCountInString(s) <= limit {
+		return s
 	}
-	return out
+	if cut := (LeftOut{Part: name, Reason: ReasonCut}); !slices.Contains(b.d.LeftOut, cut) {
+		b.d.LeftOut = append(b.d.LeftOut, cut)
+	}
+	return safetext.Truncate(s, limit)
 }
 
 // clean removes secrets and personal data, and the form of Markdown links: an
@@ -266,23 +313,42 @@ func clean(s string) string {
 
 var addressRE = regexp.MustCompile(`(?i)\bhttps?://[^\s<>"'` + "`" + `]+`)
 
-// address is an address without user, password, query values and fragment.
-func address(raw string) string {
+// Address is an address as an application may see it: never with user and
+// password, and without query values and fragment (the names of the query stay)
+// unless whole. removed says that something is missing.
+func Address(raw string, whole bool) (shown string, removed bool) {
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" {
-		return safetext.RedactionPlaceholder
+		return safetext.RedactionPlaceholder, true
 	}
-	u.User, u.Fragment, u.RawFragment = nil, "", ""
-	if u.RawQuery != "" {
+	query, fragment := u.RawQuery, u.Fragment
+	if !whole {
 		names := []string{}
-		for _, pair := range strings.FieldsFunc(u.RawQuery, func(r rune) bool { return r == '&' || r == ';' }) {
+		for _, pair := range strings.FieldsFunc(query, func(r rune) bool { return r == '&' || r == ';' }) {
 			if name, _, hasValue := strings.Cut(pair, "="); hasValue {
 				names = append(names, name+"=")
 			}
 		}
-		u.RawQuery = strings.Join(names, "&")
+		query, fragment = strings.Join(names, "&"), ""
 	}
-	return u.String()
+	if u.User == nil && query == u.RawQuery && fragment == u.Fragment {
+		return raw, false
+	}
+	u.User, u.RawQuery = nil, query
+	if fragment == "" {
+		u.Fragment, u.RawFragment = "", ""
+	}
+	return u.String(), true
+}
+
+// InText shows every address of a text as Address does.
+func InText(s string, whole bool) string {
+	return addressRE.ReplaceAllStringFunc(s, func(a string) string {
+		// A bracket or a full stop after an address belongs to the sentence.
+		end := strings.TrimRight(a, ".,;:!?)]}>'\"")
+		shown, _ := Address(end, whole)
+		return shown + a[len(end):]
+	})
 }
 
 func (b *builder) location(f *vulnerability.Finding) *Location {
@@ -293,9 +359,10 @@ func (b *builder) location(f *vulnerability.Finding) *Location {
 		return nil
 	}
 	if addressRE.MatchString(path) {
-		return &Location{Address: clean(address(path))}
+		shown, _ := Address(path, false)
+		return &Location{Address: b.short(string(PartLocation), clean(shown), maxPlace)}
 	}
-	return &Location{File: clean(path), Line: f.StartLine()}
+	return &Location{File: b.short(string(PartLocation), clean(path), maxPlace), Line: f.StartLine()}
 }
 
 func (b *builder) evidence(f *vulnerability.Finding, ev aievidence.Evidence) {
@@ -355,11 +422,17 @@ func (b *builder) code(f *vulnerability.Finding) string {
 	if strings.TrimSpace(masked) == "" {
 		return ""
 	}
-	c := aiprompt.CleanStored(masked, f.FilePath())
-	b.suspect("code", c.Suspicious)
+	// Hidden characters go first, then the masks, then the cut: half a number
+	// is not recognized any more.
+	seen, hidden := safetext.CleanForModel(masked)
+	c := aiprompt.CleanStored(clean(codesecret.Mask(seen, f.FilePath())), f.FilePath())
+	b.suspect("code", c.Suspicious || hidden)
 	lines := strings.Split(strings.TrimRight(c.Text, "\n"), "\n")
-	if len(lines) > MaxCodeLines {
+	cut := len(lines) > MaxCodeLines
+	if cut {
 		lines = lines[:MaxCodeLines]
+	}
+	if cut || c.Cut {
 		b.leave("code", ReasonCut)
 	}
 	return clean(strings.Join(lines, "\n"))

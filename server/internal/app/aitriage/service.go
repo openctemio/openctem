@@ -58,6 +58,9 @@ const FalsePositiveProposalThreshold = 0.9
 // member who may ask for a triage of this finding, and may they still see it?
 type RequesterRights interface {
 	MayTriage(ctx context.Context, tenantID, person, findingID shared.ID) (bool, error)
+	// UsesAI: the person is on the organization's list of who can use AI now. An
+	// error means unknown, never yes.
+	UsesAI(ctx context.Context, tenantID, person shared.ID) (bool, error)
 }
 
 // personWaits reports whether a person asked for the run and waits for it: by how
@@ -645,8 +648,11 @@ func (s *AITriageService) RequestTriage(ctx context.Context, req TriageRequest) 
 	if err != nil {
 		return nil, err
 	}
-	s.wake()
 	run := runs[0]
+	if run.AIAgentOnIt {
+		return nil, ErrAIAgentOnIt
+	}
+	s.wake()
 	out := &TriageResponse{JobID: run.Run.String(), Status: string(aitriagedom.TriageStatusPending), Joined: run.Joined}
 	if !run.Joined {
 		s.announceChanged(tenantID, findingID)
@@ -1678,6 +1684,10 @@ func (s *AITriageService) RequestBulkTriage(ctx context.Context, req BulkTriageR
 		}
 		s.wake()
 		for _, r := range runs {
+			if r.AIAgentOnIt {
+				refuse(r.Finding.String(), FailAIAgentOnIt)
+				continue
+			}
 			job := BulkTriageJob{FindingID: r.Finding.String(), JobID: r.Run.String(), Status: bulkQueued}
 			if r.Joined {
 				job.Status = bulkJoined
@@ -2390,6 +2400,9 @@ type AIConfigInfo struct {
 	MonthlyTokenLimit int64 `json:"monthly_token_limit"`
 	// TokensUsedThisMonth is the platform AI tokens used this month
 	TokensUsedThisMonth int64 `json:"tokens_used_this_month"`
+	// YourRole is how far the person who asks may use AI: use, work or none.
+	// Filled in where the person is known.
+	YourRole string `json:"your_role,omitempty"`
 	// BudgetResetsAt is when the monthly budget starts again (nil: none).
 	BudgetResetsAt *time.Time `json:"budget_resets_at,omitempty"`
 }

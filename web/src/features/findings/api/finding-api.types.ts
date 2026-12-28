@@ -379,6 +379,7 @@ export interface ApiFinding {
   duplicates_marked?: number
   duplicate_of?: string // the finding this one was folded into (status duplicate)
   comments_count?: number // number of comments
+  turn?: string // check | fix | approver | platform | none; a later server may send more
   sla_status?: string // on_track | warning | overdue | exceeded | not_applicable
   sla_deadline?: string // ISO timestamp of the remediation deadline (nullable)
   sla_kev_capped?: boolean // the deadline was shortened by the policy's known exploited (KEV) cap
@@ -656,6 +657,8 @@ export interface ApiFindingListResponse {
   per_page: number
   total_pages: number
   links?: PaginationLinks
+  /** With count=capped: more findings match than `total` (10,000) says. */
+  total_capped?: boolean
   /** Present with include=practice_counts (use-practice-counts.ts). */
   practice_counts?: ApiPracticeCounts
   /** With out_of_scope=only: how many findings each reason hides. */
@@ -817,6 +820,8 @@ export interface FindingApiFilters {
   assigned_to_me?: boolean
   /** `my_team`: findings assigned to the caller's groups or their members (My Work). */
   related_to?: 'my_team'
+  /** Whose turn it is: check, fix, approver, platform. Sent as `turn` (comma-separated). */
+  turns?: string[]
   /** SLA status filter — sent as `sla_status` (comma-separated). Backend accepts
    *  on_track | warning | overdue | exceeded | not_applicable. */
   sla_statuses?: string[]
@@ -841,6 +846,8 @@ export interface FindingApiFilters {
   practice_not?: string
   /** Response options of the list: `practice_counts` adds the practice switch's counts. */
   include?: string
+  /** `capped`: the list stops counting at 10,000 (`total_capped`). The findings list only. */
+  count?: 'capped'
   /** An approval request for the finding is pending (or, with false, is not). Sent as `pending_approval`. */
   pending_approval?: boolean
   /** Informational findings (info and none) only, or (false) none of them. Sent as `informational`. */

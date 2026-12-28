@@ -186,7 +186,7 @@ func (h *MCPHandler) prepareAddFindingComment(ctx context.Context, tenantID stri
 	if err != nil {
 		return "", nil, err
 	}
-	title := safetext.SingleLine(f.Title(), safetext.MaxTitleRunes)
+	title := shownTitle(f, safetext.MaxTitleRunes)
 	summary := fmt.Sprintf("Add a comment to the finding %q (%s severity):\n\n%s", title, f.Severity(), a.Content)
 	// The same action as a code and values: the web shows the AI-written
 	// content and the client visibility as separate fields, so a comment that
@@ -227,9 +227,19 @@ func (h *MCPHandler) commentChanged(ctx context.Context, tenantID string, shown 
 		if now == was {
 			return nil, nil //nolint:nilnil // nothing changed
 		}
-		c.Title, c.Reason, c.Now = safetext.SingleLine(f.Title(), maxFixTitleRunes), changeAudience, string(now)
+		c.Title, c.Reason, c.Now = shownTitle(f, maxFixTitleRunes), changeAudience, string(now)
 	}
 	return &ConfirmationChange{Count: 1, Findings: []ConfirmationChanged{c}, Follows: []string{}}, nil
+}
+
+// connectionOf is the connection the call came through; zero for none.
+func connectionOf(ctx context.Context) shared.ID {
+	if p := middleware.GetMCPPrincipal(ctx); p != nil {
+		if id, err := shared.IDFromString(p.GrantID); err == nil {
+			return id
+		}
+	}
+	return shared.ID{}
 }
 
 // mcpRepeatWindow is how long the same call counts as the first one repeated.
@@ -262,6 +272,7 @@ func (h *MCPHandler) toolAddFindingComment(ctx context.Context, tenantID string,
 		// Said outright, so a role that changes this moment cannot widen it.
 		ActingUserID: actingUser(ctx), Visibility: string(vis),
 		Source: string(vulnerability.SourceMCP), ClientName: clientName, OnceWithin: mcpRepeatWindow,
+		ConnectionID: connectionOf(ctx),
 	})
 	if err != nil {
 		return nil, err

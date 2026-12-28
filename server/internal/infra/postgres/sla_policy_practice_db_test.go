@@ -57,7 +57,8 @@ func TestSLAPolicy_PracticeDefaults_DB(t *testing.T) {
 		t.Fatal(err)
 	}
 	var joined string
-	if err := db.QueryRowContext(ctx, `SELECT string_agg(COALESCE(practice, '') || ':' || name, ',' ORDER BY 1)
+	if err := db.QueryRowContext(ctx, `SELECT string_agg(COALESCE(practice, '') || ':' || name, ','
+			ORDER BY COALESCE(practice, ''), name)
 		FROM sla_policies WHERE tenant_id = $1 AND is_default`, tenant.String()).Scan(&joined); err != nil {
 		t.Fatal(err)
 	}

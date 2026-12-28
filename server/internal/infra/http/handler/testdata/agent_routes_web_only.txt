@@ -5,6 +5,7 @@
 #
 # TestOrdinaryWorkHasAWayThroughAnApplication keeps this list.
 
+/api/v1/agent-work POST because giving work to an application is the person's own decision
 /api/v1/ai/agents GET not-yet
 /api/v1/ai/agents/{id} GET not-yet
 /api/v1/ai/agents/{id}/attest POST not-yet
@@ -504,7 +505,9 @@
 /api/v1/lifecycles/{id} GET not-yet
 /api/v1/lifecycles/{id}/versions GET not-yet
 /api/v1/lifecycles/{id}/versions/{version_id} GET not-yet
+/api/v1/mcp-access/my-agents/{client_ref}/kinds PUT because the person agrees to kinds of work; no application widens that for itself
 /api/v1/mcp-access/skills GET not-yet
+/api/v1/mcp-access/work-items/{id}/cancel POST because the person takes back work they gave
 /api/v1/meta/filters/findings GET not-yet
 /api/v1/operations/{id} GET not-yet
 /api/v1/organization/leave POST not-yet

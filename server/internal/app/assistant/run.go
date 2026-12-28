@@ -48,6 +48,7 @@ const (
 	EndSession        = "session_ended"
 	EndAccessChanged  = "access_changed"
 	EndTurnedOff      = "assistant_off"
+	EndNoAccess       = ReasonNoAccess
 	EndBudget         = "budget"
 	EndProvider       = "provider_error"
 	EndRefused        = "provider_refused"
@@ -105,7 +106,7 @@ func (s *Service) Begin(ctx context.Context, in AskInput, sess Session) (*Run, e
 	if err != nil {
 		return nil, err
 	}
-	set, err := s.ready(ctx, in.Caller.TenantID)
+	set, err := s.ready(ctx, in.Caller)
 	if err != nil {
 		return nil, err
 	}
@@ -201,7 +202,7 @@ func (r *Run) Execute(ctx context.Context, emit func(Progress)) (Message, string
 
 	question := &assistantdom.Message{
 		ID: shared.NewID(), ConversationID: r.conv.ID, TenantID: r.conv.TenantID, UserID: r.conv.UserID,
-		Role: assistantdom.RoleUser, Content: r.question, Status: assistantdom.StatusComplete, CreatedAt: now,
+		Role: assistantdom.RoleUser, Content: r.question, Page: r.page, Status: assistantdom.StatusComplete, CreatedAt: now,
 	}
 	// Kept even when the person has gone already: it is there when they return.
 	qctx, qcancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
@@ -346,7 +347,7 @@ func (r *Run) loop(ctx context.Context, history []exchange, known map[Ref]Record
 		// question or an earlier answer mentions.
 		in.question, in.history = masker.MaskText(visible(r.question)), nil
 		for _, e := range history {
-			in.history = append(in.history, exchange{question: masker.MaskText(visible(e.question)), answer: masker.MaskText(visible(defuse(e.answer)))})
+			in.history = append(in.history, exchange{page: e.page, question: masker.MaskText(visible(e.question)), answer: masker.MaskText(visible(defuse(e.answer)))})
 		}
 		if in.fit(maxCallTokens) {
 			// The newest result did not fit whole.
@@ -578,7 +579,8 @@ func repairFor(t turn, err error, last bool) string {
 	return ""
 }
 
-// rightsNow reads the person's rights and the organization's switch again. It
+// rightsNow reads the person's rights, whether they can use AI and the
+// organization's switch again. It
 // returns the person's fresh context and the data class allowed now, or why the
 // run must end.
 func (r *Run) rightsNow(ctx context.Context, own bool) (context.Context, aipolicy.Class, string) {
@@ -592,6 +594,12 @@ func (r *Run) rightsNow(ctx context.Context, own bool) (context.Context, aipolic
 	}
 	if !set.Enabled {
 		return nil, "", EndTurnedOff
+	}
+	switch err := r.s.allowed(ctx, r.in.Caller); { //errmap:ok only one of them has its own reason
+	case errors.Is(err, ErrNoAccess):
+		return nil, "", EndNoAccess
+	case err != nil:
+		return nil, "", EndInternal
 	}
 	return fresh, ceiling(set, own), ""
 }

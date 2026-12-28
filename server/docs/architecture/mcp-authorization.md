@@ -74,6 +74,10 @@ and is neither the public origin nor one of `CORS_ALLOWED_ORIGINS`
 `Origin` against DNS rebinding). Clients that are not browsers send no
 `Origin` and are unaffected. `*` never opens the check.
 
+The web site answers `POST /mcp`, the usual wrong address, with a fixed `404` that names
+`/api/v1/mcp` (`web/src/lib/middleware/mcp-address.ts`). It reads nothing of the request and runs
+before the CSRF check of pages, which stays as it is for every other request.
+
 ## Scopes (shipped catalog)
 
 `pkg/domain/mcpoauth/scope.go` is the closed list; an unknown scope is refused.
@@ -92,11 +96,12 @@ and is neither the public origin nor one of `CORS_ALLOWED_ORIGINS`
 | `mcp:work` (write) | `findings:comment`, `findings:fix_apply`, `findings:write`, `findings:request`; obtained like the comment scope; the person's everyday work without asking each time, within the limits below. A reported fix is always confirmed by the person |
 | `mcp:read` | whatever the person may read, apart from administration and secrets; the list is pinned in `pkg/domain/mcpoauth/testdata/carried.txt`. Beside a narrower read scope the person may leave it out at consent (`wide_read` in the approve body, [agent-tools.md](../specs/agent-tools.md) R11a) |
 | `mcp:write` (write) | whatever the person may change, apart from administration, approvals, secrets and starting the organization's own AI; same list; obtained like the comment scope. Deleting, scanning, sending data out and changing many at once always ask ([agent-tools.md](../specs/agent-tools.md)). An existing connection has it only after its person allows it |
+| `mcp:work.take` (write) | `ai_work:take`; never granted because an application asks for it: it is on a connection while its person agrees to a kind of work ([spec](../specs/agent-work.md)) |
 | `mcp:pentest.draft` (write) | `pentest:findings:write`; obtained like the comment scope; saves pentest drafts another campaign member confirms (below) |
 
 A test fails when an MCP tool or prompt needs a permission no scope covers.
 
-**Never over MCP.** `mcpoauth.NeverOverMCP` is a fixed list of what no scope can carry: settings, members, teams and roles, service accounts, integrations and API keys, sensors, audit, scan profiles, stored secrets, suppressions, the values of leaked credentials, scope changes, and any delete, reveal, approve or manage permission. `Permissions` drops such a permission even if a scope listed it, and a test checks the catalogue.
+**Never over MCP.** `mcpoauth.NeverOverMCP` follows the kinds of work in `aiact`: no scope carries approvals, stored secrets and leaked passwords, administration (settings, members, teams and roles, service accounts, integrations and API keys, managing sensors, audit, scan profiles, suppressions), nor starting the organization's own AI. Three permissions of these kinds are carried for one narrower act each ([agent-tools.md](../specs/agent-tools.md), R13). `Permissions` drops a refused permission even if a scope listed it, and tests check the catalogue.
 
 ## Authorization server (shipped)
 
@@ -253,7 +258,7 @@ tool error.
 (with `reason`, also when a refresh finds that the policy, the membership, the credentials or the two-factor rule ended it),
 `mcp_grant.proof_refused` (a real code or token without its PKCE verifier or DPoP key; one entry an hour for each, none for a code or token that does not exist),
 `mcp_grant.full_data_allowed`, `mcp_grant.full_data_removed`,
-`mcp_grant.details_allowed`, `mcp_grant.details_removed`, `mcp_settings.details_on`, `mcp_settings.details_off`, and
+`mcp_grant.details_allowed`, `mcp_grant.details_removed`, `mcp_grant.details_limit_reached` (once an hour for each person), `mcp_settings.details_on`, `mcp_settings.details_off`, and
 every `mcp.tool_called` carries `full_data` and `auth_method`, `grant_id`, `client_id` and
 `client_name` for token requests.
 
@@ -281,6 +286,8 @@ organization settings (`tenant.MCPSettings`), audited as
 | `refresh_days` | 90 | a connection ends this many days after the person approved it |
 | `require_dpop` | off | only DPoP-bound tokens (below). Connections only: `oct_` keys have no proof and follow `api_keys_allowed`; the policy card says so and offers to turn them off |
 | `device_flow_allowed` | on | off (`device_flow_disabled`): no terminal sign-in with a user code, and existing terminal connections stop; a `PUT` without the field keeps the stored value |
+| `no_work_clients` | none | applications (`client_ref`) people may connect but not give work to; open work ends at once. A `PUT` without the field keeps the stored value |
+| `no_work_unverified` | off | on: the same for every application that is not verified, however often one registers. A `PUT` without the field keeps the stored value |
 
 `GET /api/v1/mcp-access/status` tells every member only whether `enabled`, `api_keys_allowed`, `device_flow_allowed` and
 `require_dpop` are on, so the connect page shows no step the policy refuses. Hosts, scopes and lifetimes stay with those who

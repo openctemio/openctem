@@ -44,6 +44,8 @@ type ScopeHandler struct {
 	waitStarter ScopeWaitStarter
 	programs    HiddenPrograms
 	effects     ScopeEffectReader
+	// reach is the sensor of private ranges.
+	reach ScopeReach
 }
 
 // HiddenPrograms lists the private programs whose entries the caller may
@@ -158,6 +160,7 @@ func (h *ScopeHandler) targetOut(r *http.Request, t *scopedom.Target) ScopeTarge
 	h.addAttestationStatus(r, []*ScopeTargetResponse{&out}, []*scopedom.Target{t})
 	h.addCITrustLinks(r, []*ScopeTargetResponse{&out}, []*scopedom.Target{t})
 	h.addTargetAccess(r, []*ScopeTargetResponse{&out}, []*scopedom.Target{t})
+	h.addSensorStates(r, []*ScopeTargetResponse{&out}, []*scopedom.Target{t})
 	return out
 }
 
@@ -602,6 +605,14 @@ type ScopeTargetResponse struct {
 	// their own request while it waits for approval) or none (it needs access
 	// to all assets).
 	ChangeAccess string `json:"change_access,omitempty" enums:"all,own_pending,none"`
+	// Sensor says whether a sensor reaches the entry's private address or
+	// range: not_needed (not private, or one does), missing, on_approval
+	// (the chosen sensor joins when the entry is approved) or too_wide (no
+	// scan zone can hold the range in one piece). The answer to a request
+	// that names a sensor is also applied or failed.
+	Sensor string `json:"sensor,omitempty" enums:"not_needed,missing,on_approval,too_wide,applied,failed"`
+	// SensorChoice is the waiting choice (sensor: on_approval).
+	SensorChoice *ScopeSensorChoice `json:"sensor_choice,omitempty"`
 }
 
 // ScopeApprovalResponse is one approval of a scope entry.
@@ -736,6 +747,9 @@ type CreateScopeTargetRequest struct {
 	AuthorizationSource string `json:"authorization_source" validate:"omitempty,max=40"`
 	// LetterID names the letter of an authorization_letter entry.
 	LetterID string `json:"letter_id" validate:"omitempty,uuid"`
+	// SensorID names the sensor that reaches a private address or range
+	// that no sensor reaches yet. Needs sensors:zones:write.
+	SensorID string `json:"sensor_id" validate:"omitempty,uuid"`
 }
 
 // UpdateScopeTargetRequest represents the request to update a scope target.
@@ -1113,6 +1127,7 @@ func (h *ScopeHandler) ListTargets(w http.ResponseWriter, r *http.Request) {
 	h.addAttestationStatus(r, outs, result.Data)
 	h.addCITrustLinks(r, outs, result.Data)
 	h.addTargetAccess(r, outs, result.Data)
+	h.addSensorStates(r, outs, result.Data)
 
 	response := ScopeTargetListResponse{ListResponse: ListResponse[ScopeTargetResponse]{
 		Data:       responses,
@@ -1163,6 +1178,11 @@ func (h *ScopeHandler) CreateTarget(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	sensorID, ok := h.chosenSensor(w, r, req.SensorID)
+	if !ok {
+		return
+	}
+
 	input := scope.CreateTargetInput{
 		TenantID:      tenantID,
 		TargetType:    req.TargetType,
@@ -1189,8 +1209,13 @@ func (h *ScopeHandler) CreateTarget(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.auditTarget(r, audit.ActionScopeTargetCreated, target.ID().String(), nil, target)
+	// The sensor first: scans that wait for this entry start with it.
+	states := h.chooseSensor(r, sensorID, []*scopedom.Target{target})
 	h.discover(tenantID, target)
 	out := h.joinedOut(r, target)
+	if s, ok := states[target.ID().String()]; ok {
+		out.Sensor = string(s)
+	}
 
 	// Check for pattern overlaps (non-blocking warnings)
 	var warnings []string

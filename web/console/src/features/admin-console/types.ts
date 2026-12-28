@@ -531,6 +531,8 @@ export interface AdminOverview {
     scan_runs_past_deadline: number
     outbox_failed: number
     outbox_dead: number
+    /** Live automations whose AI step is refused because of their owner; null: not known. */
+    ai_automations_owner_refused?: number | null
   }
   generated_at: string
 }
@@ -1074,6 +1076,21 @@ export interface LeakedSecretStorageSettings extends SettingChange {
   version: number
 }
 
+/** Old leaked accounts with extra fields in clear text, over all organizations. */
+export interface LeakedClearFields {
+  accounts: number
+  organizations: number
+  /** false while the server has no encryption key */
+  can_encrypt: boolean
+}
+
+/** What one run of the encryption did; `left` > 0: run it again. */
+export interface LeakedClearFieldsResult {
+  encrypted: number
+  skipped: number
+  left: number
+}
+
 /** One opened private range. */
 export interface PrivateRange {
   cidr: string
@@ -1229,6 +1246,33 @@ export interface FeedFreshnessLimits extends SettingChange {
   min_hours: number
   max_hours: number
   version: number
+}
+
+/** The outcome of one alert message; `code` is a fixed word, never the receiver's text. */
+export interface AlertResult {
+  at: string
+  code: string
+  status?: number
+}
+
+/** One place that receives the alerts for administrators. */
+export interface AlertDestination {
+  id: 'email' | 'webhook'
+  state: 'off' | 'not_confirmed' | 'working' | 'broken'
+  set: boolean
+  host?: string
+  recipients?: number
+  last_message?: AlertResult
+  last_test?: AlertResult
+  broken_since?: string
+  /** The last test was accepted and nobody answered yet whether it was seen. */
+  ask_seen: boolean
+}
+
+export interface AlertDestinations {
+  /** False: no destination works, alerts reach nobody. */
+  reached: boolean
+  destinations: AlertDestination[]
 }
 
 /** Settings > Alerts: the alert webhook; address and secret never returned. */

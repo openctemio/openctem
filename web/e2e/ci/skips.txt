@@ -1,0 +1,21 @@
+# Tests of the e2e suite that may be skipped in CI, checked by check-skips.mjs.
+#
+# spec file | test (describe titles joined with " > ") | owner | reason
+#
+# Any other skipped test fails its job. A line whose test ran, or is gone, is
+# reported as a warning: remove it. Data the seed creates is no reason: use
+# needsSeeded (e2e/helpers/seed.ts), which fails in CI.
+
+# The hover and keyboard assertions race the canvas while it measures itself
+# again: back when the canvas says that its layout has settled.
+specs/41-attack-path-canvas.spec.ts | attack path view > canvas at 1440px in light: nodes, edges, keys, hover, axe | attack paths page | waits for a "layout settled" signal of the canvas
+specs/41-attack-path-canvas.spec.ts | attack path view > canvas at 1440px in dark: nodes, edges, keys, hover, axe | attack paths page | waits for a "layout settled" signal of the canvas
+specs/41-attack-path-canvas.spec.ts | attack path view > list view at 390px: every step in order, no horizontal scroll, axe @phone | attack paths page | in the same block as the canvas tests
+specs/41-attack-path-canvas.spec.ts | attack path view > an unknown asset shows an error state, not an empty graph | attack paths page | in the same block as the canvas tests
+
+# No job starts the Google stand-in (e2e/ci/fake-google.compose.yml).
+specs/66-first-sign-in.spec.ts | first sign-in > closed sign-up, no invitation: a clear page, never a loop back to /login | sign-in | needs the Google stand-in
+specs/66-first-sign-in.spec.ts | first sign-in > closed sign-up with an invitation: the account space offers it, Join opens the organization | sign-in | needs the Google stand-in
+specs/66-first-sign-in.spec.ts | first sign-in > an existing member signs in with Google straight into the organization | sign-in | needs the Google stand-in
+specs/66-first-sign-in.spec.ts | first sign-in > invited into an organization that requires 2FA: account settings work, enroll, then the organization | sign-in | needs the Google stand-in
+specs/66-first-sign-in.spec.ts | first sign-in > a new password account invited into a 2FA organization takes the same step | sign-in | needs the Google stand-in

@@ -34,6 +34,8 @@ type Cleaned struct {
 	// people. A result that rests on it stays a suggestion. False is never a
 	// permission: no list of patterns is complete.
 	Suspicious bool
+	// Cut: the text was over the limit and its end is not there.
+	Cut bool
 }
 
 // Clean prepares prose: characters nobody sees are removed, look-alike letters
@@ -48,6 +50,7 @@ func Clean(text string) Cleaned {
 	out := Cleaned{Text: plainLetters(rough), Suspicious: hidden}
 	if len(rough) < len(seen) || len(out.Text) > maxFieldBytes {
 		out.Text = safetext.CutWhole(out.Text, maxFieldBytes) + "\n[TRUNCATED]"
+		out.Cut = true
 	}
 	for _, list := range [][]*regexp.Regexp{orders, shapes} {
 		for _, re := range list {
@@ -74,6 +77,7 @@ func limitCode(seen string, hidden bool) Cleaned {
 	out := Cleaned{Text: seen, Suspicious: hidden}
 	if len(seen) > maxCodeBytes {
 		out.Text = safetext.CutWhole(seen, maxCodeBytes) + "\n// [TRUNCATED]"
+		out.Cut = true
 	}
 	plain := plainLetters(out.Text)
 	for _, re := range orders {

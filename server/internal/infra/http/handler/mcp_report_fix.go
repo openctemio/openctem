@@ -307,7 +307,7 @@ func (h *MCPHandler) fixChanged(ctx context.Context, tenantID string, shown map[
 		}
 		if out.Count++; len(out.Findings) < fixExamples {
 			if f != nil {
-				c.Title = safetext.SingleLine(f.Title(), maxFixTitleRunes)
+				c.Title = shownTitle(f, maxFixTitleRunes)
 			}
 			out.Findings = append(out.Findings, c)
 		}

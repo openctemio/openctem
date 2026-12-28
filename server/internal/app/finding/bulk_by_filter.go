@@ -333,6 +333,11 @@ func (s *VulnerabilityService) runBulkByFilter(ctx context.Context, in BulkByFil
 	repo, _ := s.findingRepo.(findingIDsRepo)
 	work := workrights.Work{TenantID: op.TenantID, PersonID: op.CreatedBy, Permissions: bulkByFilterPermissions(in)}
 	tenantID := op.TenantID.String()
+	var told assignedAct
+	if assignee, err := shared.IDFromString(in.AssigneeID); err == nil && in.Verb == BulkVerbAssign {
+		// One notice for what was assigned, also when the run stops early.
+		defer func() { s.tellAssigned(context.WithoutCancel(ctx), assignee, &op.CreatedBy, &told) }()
+	}
 	for start := 0; start < len(ids); start += bulkByFilterChunk {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -370,6 +375,7 @@ func (s *VulnerabilityService) runBulkByFilter(ctx context.Context, in BulkByFil
 			case BulkVerbStatus:
 				input := in.Status
 				input.FindingIDs, input.ActorID = apply, work.PersonID.String()
+				input.BulkLimit = BulkLimit{CountedElsewhere: true}
 				input.HasStatusPermission = rights.Has(permission.FindingsStatus)
 				input.HasVerifyPermission = rights.Has(permission.FindingsVerify)
 				input.HasFixApplyPermission = rights.Has(permission.FindingsFixApply)
@@ -377,7 +383,8 @@ func (s *VulnerabilityService) runBulkByFilter(ctx context.Context, in BulkByFil
 				res, err = s.BulkUpdateFindingsStatus(actCtx, tenantID, input)
 			case BulkVerbAssign:
 				res, err = s.BulkAssignFindings(actCtx, tenantID, BulkAssignInput{
-					FindingIDs: apply, UserID: in.AssigneeID, AssignerID: work.PersonID.String(),
+					FindingIDs: apply, UserID: in.AssigneeID, AssignerID: work.PersonID.String(), act: &told,
+					BulkLimit: BulkLimit{CountedElsewhere: true},
 				})
 			}
 			if err != nil {

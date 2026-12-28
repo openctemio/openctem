@@ -741,6 +741,8 @@ export interface Finding {
   impact?: string // high/medium/low
   likelihood?: string // high/medium/low
   rank?: number // priority score
+  /** Who it waits for: check, fix, approver, platform or none (lib/finding-turn.ts). */
+  turn?: string
   slaStatus?: string // on_track | warning | overdue | exceeded | not_applicable
   slaDeadline?: string // ISO timestamp of the remediation deadline (nullable)
   /** The deadline was shortened by the SLA policy's known exploited (KEV) cap. */
@@ -1320,6 +1322,8 @@ export interface ApiApproval {
    * show it as plain text only.
    */
   requested_via?: string
+  /** The AI agent, application or API key that made the request, and for whom. */
+  via?: ApiVia
   justification: string
   /** The closure reason the request applies (absent on older requests). */
   closure_reason?: string

@@ -13,7 +13,7 @@ import { FINDING_LENSES, lensLabelKey, type FindingLens } from '../lib/state-len
 
 interface FindingsBaseChipsProps {
   practice: PracticeView
-  /** Which practices hold findings (the list's include=practice_counts); never shown as numbers. */
+  /** Which practices hold findings (include=practice_counts); never shown as numbers. */
   practiceCounts?: PracticeCounts
   /** The open saved view sets the practice itself (no `practice` in the URL). */
   practiceFromView?: boolean

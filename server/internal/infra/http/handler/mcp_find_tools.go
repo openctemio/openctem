@@ -93,9 +93,9 @@ func (h *MCPHandler) unwrapRunner(name string, args json.RawMessage) (string, js
 	switch {
 	case t == nil || isFinderTool(a.Tool):
 		return name, args, notRunnable()
-	case t.changes() && name == toolReadWith:
+	case t.changesData() && name == toolReadWith:
 		return bad(a.Tool + " changes something; run it with " + toolChangeWith)
-	case !t.changes() && name == toolChangeWith:
+	case !t.changesData() && name == toolChangeWith:
 		return bad(a.Tool + " only reads; run it with " + toolReadWith)
 	}
 	return a.Tool, a.Arguments, nil
@@ -131,8 +131,8 @@ func (h *MCPHandler) toolNamed(name string) *mcpTool {
 // hinted at.
 func (h *MCPHandler) offered(ctx context.Context, tenantID string, t *mcpTool) bool {
 	switch {
-	case !t.permitted(ctx), !h.moduleEnabled(ctx, tenantID, t.Module, t.changes()),
-		t.Propose && !proposeToolsUsable(ctx),
+	case !t.permitted(ctx), !h.moduleEnabled(ctx, tenantID, t.Module, t.changesData()),
+		(t.Propose || t.OwnConnection) && !proposeToolsUsable(ctx),
 		(t.Write || t.Runner) && !h.writeToolsUsable(ctx):
 		return false
 	case t.changes():
@@ -166,7 +166,7 @@ func (h *MCPHandler) toolFindTools(ctx context.Context, tenantID string, raw jso
 		e := map[string]any{fieldName: t.Name, fieldDescription: t.Description, "input_schema": t.InputSchema, "run_with": t.Name}
 		if !t.inList() {
 			e["run_with"] = toolReadWith
-			if t.changes() {
+			if t.changesData() {
 				e["run_with"] = toolChangeWith
 			}
 		}

@@ -12,7 +12,7 @@ import { openFindingsPhoneSelect } from '../helpers/table'
 const CONVERSATION = '01a12aa1-8071-74f1-999a-9de298f5b787'
 const FINDING = '01a12aa1-8071-74f1-999a-9de298f5b788'
 
-async function withAssistant(page: Page) {
+async function withAssistant(page: Page, step: object = {}) {
   await page.route('**/api/v1/me/bootstrap*', async (route) => {
     const res = await route.fetch()
     const body = await res.json()
@@ -33,7 +33,7 @@ async function withAssistant(page: Page) {
         citations: [
           { type: 'finding', id: FINDING, label: 'Outdated TLS', href: `/findings/${FINDING}` },
         ],
-        steps: [{ tool: 'list_findings' }],
+        steps: [{ tool: 'list_findings', ...step }],
         status: 'complete',
         unchecked_numbers: false,
         part_of_data: false,
@@ -243,6 +243,10 @@ for (const width of [1440, 390]) {
         .click()
       const drawer = page.getByRole('dialog')
       await expect(drawer).toBeVisible()
+      const sent: string[] = []
+      page.on('request', (r) => {
+        if (r.method() !== 'GET' && r.url().includes('/assistant/')) sent.push(r.url())
+      })
       await drawer
         .getByRole('button', { name: /more|actions/i })
         .first()
@@ -262,6 +266,10 @@ for (const width of [1440, 390]) {
         await expect(drawer).toBeHidden()
         await expect(panel.getByRole('textbox')).toBeFocused()
       }
+      // It only opens the window: the person writes and sends the question.
+      await page.waitForLoadState('networkidle')
+      await expect(panel.getByRole('textbox')).toHaveValue('')
+      expect(sent).toEqual([])
     }
   )
 
@@ -377,3 +385,158 @@ for (const width of [1440, 768, 390]) {
     }
   )
 }
+
+// Scenarios 55 to 57: the answer is a stand-in, the list and its numbers are real.
+for (const width of [1440, 390]) {
+  test(
+    `the filter behind an answer opens the same list at ${width}`,
+    { tag: ['@findings'] },
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 })
+      const total = async (query: string) =>
+        (
+          (await (await page.request.get(`/api/v1/findings?per_page=1&${query}`)).json()) as {
+            total: number
+          }
+        ).total
+      const base = 'practice_not=compliance&state=open'
+      await withAssistant(page, {
+        list: `/findings?informational=false&${base}&severity=critical`,
+        total: await total(`${base}&severity=critical`),
+        empty: false,
+      })
+      const models: string[] = []
+      page.on('request', (r) => {
+        if (r.method() === 'POST' && r.url().endsWith('/messages')) models.push(r.url())
+      })
+      await page.goto('/findings')
+      await askButton(page).click()
+      const panel =
+        width < 768 ? page.getByRole('dialog') : page.getByRole('region', { name: 'Ask' })
+      await panel.getByRole('button', { name: 'What should I fix first?' }).click()
+      const filter = panel.getByTestId('assistant-filter')
+      await expect(filter).toContainText('Severity: Critical')
+      await expect(filter).toContainText('State: Open')
+      expect(await sideways(page), 'nothing scrolls sideways').toBeLessThanOrEqual(0)
+
+      await filter.getByRole('button', { name: 'Remove filter Severity: Critical' }).click()
+      const found = panel.getByTestId('assistant-found')
+      await expect(found.getByRole('status')).toHaveText(/^[\d,.]+ findings? now$/)
+      const said = (await found.getByRole('status').textContent())!.replace(/\D/g, '')
+      expect(Number(said)).toBeGreaterThan(0)
+      await expect(found.getByRole('button', { name: 'Put back' })).toBeFocused()
+      expect(models, 'questions to the model').toHaveLength(1)
+
+      await found.getByRole('link', { name: /in the list/ }).click()
+      await expect(page).toHaveURL(/\/findings\?/)
+      await expect
+        .poll(async () =>
+          // The visible number; its sentence for assistive technology is beside it.
+          (
+            await page
+              .locator('[data-slot="list-count"] [aria-hidden="true"]')
+              .first()
+              .textContent()
+          )?.replace(/\D/g, '')
+        )
+        .toBe(said)
+    }
+  )
+}
+
+// Scenario 60.
+const questions = Array.from({ length: 8 }, (_, i) => ({
+  kind: 'triage',
+  id: `01a12aa1-8071-74f1-999a-9de298f5b7a${i}`,
+  state: 'completed',
+  needs_look: true,
+  findings: 1,
+  finding: { id: FINDING, title: `Outdated TLS ${i}`, severity: 'high', location: 'web-01' },
+  asked_at: '2026-12-27T08:00:00Z',
+}))
+
+for (const [name, path, control] of [
+  ['the menu of a row', '/findings', /^Actions for/],
+  ['the button of an AI question', '/ai-work', 'Keep it as it is'],
+  ['adding files', '/settings/ai/knowledge', 'Add .md or .txt files'],
+] as const) {
+  test(
+    `on a phone the button leaves ${name} free`,
+    { tag: ['@findings', '@settings'] },
+    async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 })
+      await withAssistant(page)
+      await page.route('**/api/v1/findings/ai-triage/requests*', (route) =>
+        route.fulfill({
+          json: {
+            data: questions,
+            counts: { needs_look: 8, working: 0, finished: 0 },
+            total: 8,
+            page: 1,
+            per_page: 20,
+          },
+        })
+      )
+      await page.goto(path)
+      await page.waitForLoadState('networkidle')
+      const button = page.locator('[data-slot="ask-button"]')
+      await expect(button).toBeVisible()
+      const last = page.locator('main').getByRole('button', { name: control }).last()
+      await expect(last).toBeAttached()
+      const content = page.locator('#content')
+      await content.evaluate((m) => m.scrollTo(0, m.scrollHeight))
+      // At the end the button is there, and beside the last control.
+      await expect(button).not.toHaveAttribute('data-aside')
+      await expect(last).toBeInViewport({ ratio: 1 })
+      await expectApart(button, last)
+    }
+  )
+}
+
+test(
+  'on a phone the button steps aside while the page is read',
+  { tag: ['@findings'] },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await withAssistant(page)
+    await page.goto('/findings')
+    await page.waitForLoadState('networkidle')
+    const button = page.locator('[data-slot="ask-button"]')
+    await expect(button).toBeVisible()
+    const at = (await button.boundingBox())!
+    const content = page.locator('#content')
+    const under = () =>
+      page.evaluate(
+        ([x, y]) => !!document.elementFromPoint(x, y)?.closest('[data-slot="ask-button"]'),
+        [at.x + at.width / 2, at.y + at.height / 2]
+      )
+    await content.evaluate((m) => m.scrollBy(0, 120))
+    await expect(button).toHaveAttribute('data-aside', 'true')
+    // What lies there is the page's own again.
+    expect(await under()).toBe(false)
+    // A screen reader and the keyboard still find it.
+    await expect(askButton(page)).toBeAttached()
+    await page.keyboard.press('Tab')
+    await button.focus()
+    await expect(button).toHaveCSS('opacity', '1')
+    await button.blur()
+    await content.evaluate((m) => m.scrollBy(0, -60))
+    await expect(button).not.toHaveAttribute('data-aside')
+    await expect.poll(under).toBe(true)
+  }
+)
+
+test('on a wide screen the button holds still', { tag: ['@findings'] }, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 700 })
+  await withAssistant(page)
+  await page.goto('/findings')
+  await page.waitForLoadState('networkidle')
+  const button = page.locator('[data-slot="ask-button"]')
+  await expect(button).toBeVisible()
+  const content = page.locator('#content')
+  await content.evaluate((m) => m.scrollBy(0, 120))
+  expect(await content.evaluate((m) => m.scrollTop), 'the page scrolled').toBeGreaterThan(0)
+  await page.waitForTimeout(300)
+  await expect(button).not.toHaveAttribute('data-aside')
+  await expect(button).toHaveCSS('opacity', '1')
+})

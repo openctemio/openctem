@@ -22,7 +22,9 @@ package filterspec
 
 import (
 	"fmt"
+	"maps"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -547,6 +549,25 @@ func (r *Registry) Extend(extra ...Field) (*Registry, error) {
 		}
 	}
 	return NewRegistry(cfg, append(fields, extra...)...)
+}
+
+// Without returns a copy of the registry that does not know the named fields:
+// a filter or an order by one of them is refused like any unknown field.
+func (r *Registry) Without(names ...string) *Registry {
+	cp := *r
+	cp.fields = maps.Clone(r.fields)
+	for _, n := range names {
+		delete(cp.fields, n)
+	}
+	cp.order = slices.DeleteFunc(slices.Clone(r.order), func(n string) bool { return slices.Contains(names, n) })
+	return &cp
+}
+
+// WithSearch returns a copy of the registry whose q matches by s.
+func (r *Registry) WithSearch(s Search) *Registry {
+	cp := *r
+	cp.Search = &s
+	return &cp
 }
 
 // Rebase returns a copy of the registry whose SQL qualifies columns with

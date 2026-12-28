@@ -28,6 +28,9 @@ var (
 	// finding's content on the platform (pentest TLP limit, campaign with AI
 	// off).
 	ErrPolicyRestricted = errors.New("the organization's AI data policy keeps this finding away from AI")
+	// ErrAIAgentOnIt: an AI agent somebody connected checks the finding now; one
+	// agent at a time does (docs/specs/agent-work.md).
+	ErrAIAgentOnIt = errors.New("an AI agent is checking this finding")
 )
 
 // Failure codes stored on a failed triage (error_message), sent to the web
@@ -88,6 +91,8 @@ const (
 	FailCanceled = "canceled"
 	// FailJoinedOther: another run of the same finding answers it.
 	FailJoinedOther = "joined_other_run"
+	// FailAIAgentOnIt: an AI agent somebody connected checks the finding now.
+	FailAIAgentOnIt = "ai_agent_on_it"
 )
 
 var failureCodes = map[string]bool{
@@ -98,7 +103,7 @@ var failureCodes = map[string]bool{
 	FailFindingNotAvailable: true, FailUseCaseOff: true, FailNothingToSend: true,
 	FailAnswerCut: true, FailAnswerIncomplete: true, FailModelUnfit: true, FailModelNotAvailable: true, FailPlatformModelNotAvailable: true,
 	FailWaitedTooLong: true, FailRequesterGone: true, FailCanceled: true, FailJoinedOther: true,
-	FailAccessDenied: true, FailWrongAddress: true, FailNotAnAIAnswer: true, FailCertificate: true, FailNotSupported: true,
+	FailAccessDenied: true, FailWrongAddress: true, FailNotAnAIAnswer: true, FailCertificate: true, FailNotSupported: true, FailAIAgentOnIt: true,
 }
 
 // unusableAnswers are the failures of a model that answered: nothing in the answer
