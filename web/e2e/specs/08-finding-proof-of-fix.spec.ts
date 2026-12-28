@@ -1,6 +1,7 @@
 import type { Page, Route } from '@playwright/test'
 import { test, expect } from '../fixtures/authenticated-page'
 import { isFindingsList } from '../helpers/findings-list'
+import { needsSeeded } from '../helpers/seed'
 
 /**
  * The finding page's Proof of fix block: one row per way to prove the fix,
@@ -157,7 +158,7 @@ test.describe('Finding proof of fix', { tag: ['@findings'] }, () => {
     test(`one row per method with its state and its actions at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 })
       const id = await openFinding(page)
-      test.skip(!id, 'Needs an open finding')
+      needsSeeded(!!id, 'an open finding')
       await answer(page, id!, importedPlan(id!), { data: [], can_retest: false })
       await page.goto(`/findings/${id}`)
 
@@ -220,7 +221,7 @@ test.describe('Finding proof of fix', { tag: ['@findings'] }, () => {
     test(`passed, failed and in progress read in words at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 })
       const id = await openFinding(page)
-      test.skip(!id, 'Needs an open finding')
+      needsSeeded(!!id, 'an open finding')
       await answer(page, id!, retestedPlan(id!), {
         data: [retestRow(id!, { outcome: 'still_vulnerable', result_status: 'confirmed' })],
         can_retest: true,
@@ -262,7 +263,7 @@ test.describe('Finding proof of fix', { tag: ['@findings'] }, () => {
     test(`a running retest is In progress, with Retest now off at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 })
       const id = await openFinding(page)
-      test.skip(!id, 'Needs an open finding')
+      needsSeeded(!!id, 'an open finding')
       const plan = retestedPlan(id!)
       plan.proof_present = false
       plan.evidence = { checklist: { state: 'none', fresh: false } }
@@ -301,10 +302,14 @@ test.describe('Finding proof of fix', { tag: ['@findings'] }, () => {
   test('the Fix row keeps Remediation plan next to its title', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     const id = await openFinding(page)
-    test.skip(!id, 'Needs an open finding')
+    needsSeeded(!!id, 'an open finding')
     await page.goto(`/findings/${id}`)
     const title = page.locator('[data-slot="finding-fix-title"]')
-    test.skip(!(await title.count()), 'The finding has no concrete fix')
+    const drawn = await title.waitFor({ timeout: 30_000 }).then(
+      () => true,
+      () => false
+    )
+    needsSeeded(drawn, 'an open finding whose scanner says how to fix it')
     const heading = (await title.getByRole('heading', { name: 'Fix' }).boundingBox())!
     const link = (await title.getByRole('button', { name: /Remediation plan/ }).boundingBox())!
     // Right after the title, never at the far end of a wide row.

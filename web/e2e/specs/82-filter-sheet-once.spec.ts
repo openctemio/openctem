@@ -1,4 +1,5 @@
 import { test, expect } from '../fixtures/authenticated-page'
+import { needsSeeded } from '../helpers/seed'
 
 /**
  * On a phone the Filters sheet holds the fields of the toolbar and the list's
@@ -46,7 +47,7 @@ for (const locale of ['en', 'vi'] as const) {
           () => true,
           () => false
         )
-        test.skip(!shown, 'No Filters button: the list is empty in this stack')
+        needsSeeded(shown, `a row on ${path}`)
         await filters.click()
         const sheet = page.getByRole('dialog')
         await expect(sheet).toBeVisible()

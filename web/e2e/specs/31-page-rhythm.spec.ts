@@ -1,6 +1,7 @@
 import fs from 'fs'
 import path from 'path'
 import { checkAt as checkAnatomy, open } from '../helpers/page-anatomy'
+import { needsSeeded } from '../helpers/seed'
 import { test, expect } from '../fixtures/authenticated-page'
 
 /**
@@ -87,6 +88,7 @@ const DETAIL_ROUTES: { route: string; list: string; key?: string }[] = [
 /** Pages that are not a page of blocks, with the reason. */
 const EXCEPTIONS: Record<string, string> = {
   // Not pages: they only redirect or finish a flow.
+  '/settings': 'opens the first settings page the person may open',
   '/settings/tenant/create': 'creates an organization, then leaves',
   '/ci-cd/github-app/callback': 'finishes the GitHub App install, then leaves',
 }
@@ -125,7 +127,7 @@ for (const { route, list, key } of DETAIL_ROUTES) {
       },
       { url: list, field: key ?? 'id' }
     )
-    test.skip(!id, `no row to open for ${route}`)
+    needsSeeded(!!id, `a row to open for ${route}`)
     const url = route.replace('{id}', encodeURIComponent(id!))
     await open(page, url)
     await expect(page.locator('main h1').first()).toBeVisible({ timeout: 30_000 })

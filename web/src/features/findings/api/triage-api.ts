@@ -32,12 +32,15 @@ export function triageWindowUrl(query: string, page: number, perPage = TRIAGE_WI
   const q = new URLSearchParams(triageQuery(query))
   q.set('page', String(page))
   q.set('per_page', String(perPage))
+  q.set('count', 'capped')
   return `/api/v1/findings?${q.toString()}`
 }
 
 export interface TriageWindow {
   items: TriageItem[]
   total: number
+  /** More findings match than `total` says. */
+  totalCapped: boolean
   lastPage: boolean
 }
 
@@ -48,6 +51,7 @@ export async function fetchTriageWindow(query: string, page: number): Promise<Tr
   return {
     items: rows.map(toTriageItem),
     total: res?.total ?? rows.length,
+    totalCapped: res?.total_capped === true,
     lastPage: rows.length < TRIAGE_WINDOW || page >= totalPages,
   }
 }

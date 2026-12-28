@@ -31,6 +31,8 @@ import { cn } from '@/lib/utils'
 import type { FindingDetail } from '../../types'
 import type { FindingTriage } from '../../hooks/use-finding-triage'
 import { StatusSelect } from '../status-select'
+import { FindingTurnLine } from '../finding-turn'
+import { isFindingTurn } from '../../lib/finding-turn'
 import { FindingTicketLinks } from './finding-ticket-links'
 import { SeveritySelect } from '../severity-select'
 import { SeverityProvenance } from './severity-provenance'
@@ -243,6 +245,8 @@ export function FindingProperties({
       ].filter((part): part is string => Boolean(part))
     : []
   const closed = CLOSED.has(triage.status)
+  // A line of words under the status: whose turn it is, or why it is locked.
+  const statusHasNote = locked || isFindingTurn(finding.turn)
   // People's labels only; scanner artefacts (tool, file, type) are noise here.
   const tags = userTags(finding)
   // A version-based match has no scanning tool behind it (RFC-066).
@@ -289,7 +293,12 @@ export function FindingProperties({
       <PropertyGroup>
         {!hideTriage && (
           <>
-            <PropertyRow label={t('findings.properties.status', 'Status')}>
+            <PropertyRow
+              label={t('findings.properties.status', 'Status')}
+              top={statusHasNote}
+              // The note keeps as far from the severity control as the SLA lines from their rule.
+              className={cn(statusHasNote && 'md:pb-2')}
+            >
               <StatusSelect
                 findingId={finding.id}
                 value={triage.status}
@@ -299,6 +308,10 @@ export function FindingProperties({
                 loading={triage.statusBusy}
                 disabled={locked}
               />
+              {/* After a status change the turn is the old one until the finding is read again. */}
+              {triage.status === finding.status && (
+                <FindingTurnLine turn={finding.turn} className="mt-0.5" />
+              )}
               {/* A locked control says why, once (status, severity and assignee). */}
               {locked && <TriageLockedNote className="mt-0.5 block" />}
             </PropertyRow>
@@ -340,7 +353,10 @@ export function FindingProperties({
         {closed ? (
           <ClosedStateRow finding={finding} status={triage.status} />
         ) : (
-          <PropertyRow label={t('findings.properties.slaDue', 'SLA due')}>
+          <PropertyRow
+            label={t('findings.properties.slaDue', 'SLA due')}
+            top={!!finding.slaDeadline}
+          >
             <div className="flex flex-col items-start gap-0.5 max-md:items-end max-md:group-data-under/row:items-start">
               <SlaDue
                 deadline={finding.slaDeadline}

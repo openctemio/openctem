@@ -84,6 +84,7 @@ const finding = {
   toolName: 'nuclei',
   toolVersion: '3.1.0',
   priorityClass: 'P0',
+  turn: 'fix',
   slaStatus: 'overdue',
   slaDeadline: '2020-01-15T12:00:00Z',
   slaBasis: {
@@ -151,11 +152,11 @@ describe('What the finding page says', () => {
   it('keeps every property, with its value beside its label', async () => {
     renderAll()
     await waitFor(() => expect(value('Tickets')).toHaveTextContent('OPS-12'))
-    expect(value('Status')).toHaveTextContent('Confirmed')
+    expect(value('Status')).toHaveTextContent(/Confirmed.*Fixer's turn/)
     expect(value('Severity')).toHaveTextContent(/Critical.*9\.8/)
     expect(value('Priority')).toHaveTextContent('P0')
     expect(value('SLA due')).toHaveTextContent(/Jan 15, 2020.*overdue.*Why this date/)
-    expect(value('Assignee')).toHaveTextContent('Sam Rivera')
+    expect(value('Fixer')).toHaveTextContent('Sam Rivera')
     expect(value('Watchers')).toHaveTextContent('2')
     expect(within(value('Watchers') as HTMLElement).getAllByRole('button')).toHaveLength(2)
     expect(value('Asset owners')).toHaveTextContent('Ola Berg')
@@ -165,6 +166,18 @@ describe('What the finding page says', () => {
     expect(value('Last seen')).toHaveTextContent('Jan 14, 2020')
     expect(value('Tickets')).toHaveTextContent('Link an existing issue')
     expect(value('ID')).toHaveTextContent('01a21c3e')
+  })
+
+  it('says no old turn while the status shown is newer than the finding', () => {
+    render(
+      <SWRConfig value={{ provider: () => new Map() }}>
+        <FindingProperties
+          finding={finding}
+          triage={{ ...triage, status: 'fix_applied' } as FindingTriage}
+        />
+      </SWRConfig>
+    )
+    expect(value('Status')).not.toHaveTextContent('turn')
   })
 
   it('keeps both bands: how late, the date and the class; the task, its state and its date', () => {
