@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test'
 import { test, expect } from '../fixtures/authenticated-page'
 import { openFindingsPhoneSelect } from '../helpers/table'
 import { isFindingsList, openFindingsList } from '../helpers/findings-list'
+import { needsSeeded } from '../helpers/seed'
 
 /**
  * The findings list on a phone: each card reads priority and row menu, title,
@@ -64,7 +65,7 @@ test.describe('Findings phone cards', { tag: ['@findings'] }, () => {
     await sixtyFindings(page)
     const listed = await openFindingsList(page)
     const cards = page.getByTestId('finding-phone-card')
-    test.skip(listed === 0, 'No findings on this stack')
+    needsSeeded(listed > 0, 'findings')
     await expect(cards).toHaveCount(25)
 
     // The card's lines, top to bottom; the person it waits for comes last, when
@@ -139,7 +140,7 @@ test.describe('Findings phone cards', { tag: ['@findings'] }, () => {
     await sixtyFindings(page)
     const listed = await openFindingsList(page, '/findings?per_page=50')
     const cards = page.getByTestId('finding-phone-card')
-    test.skip(listed === 0, 'No findings on this stack')
+    needsSeeded(listed > 0, 'findings')
     await expect(cards).toHaveCount(50)
     await page.locator('[data-slot="phone-show-more"]').scrollIntoViewIfNeeded()
     expect(await sideways(page)).toBeLessThanOrEqual(0)
@@ -157,7 +158,7 @@ test.describe('Findings phone cards', { tag: ['@findings'] }, () => {
     await sixtyFindings(page)
     const listed = await openFindingsList(page)
     const cards = page.getByTestId('finding-phone-card')
-    test.skip(listed === 0, 'No findings on this stack')
+    needsSeeded(listed > 0, 'findings')
     await openFindingsPhoneSelect(page)
     const bar = page.locator('[data-slot="bulk-action-bar"]')
     await expect(bar).toBeVisible()
