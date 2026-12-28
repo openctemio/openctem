@@ -53,6 +53,7 @@ func newGroupExceptionHarness(t *testing.T) *groupExceptionHarness {
 		svc.SetStepUpGate(gate)
 		vh := handler.NewVulnerabilityHandler(svc, validator.New(), log)
 		vh.SetAuditService(auditapp.NewAuditService(postgres.NewAuditRepository(db), log))
+		svc.SetAuditService(auditapp.NewAuditService(postgres.NewAuditRepository(db), log))
 		vh.SetFindingApprovalSettings(ts)
 		vh.SetApprovalMemberNamer(actors)
 		hs.Vulnerability = vh

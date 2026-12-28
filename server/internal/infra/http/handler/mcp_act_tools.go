@@ -163,7 +163,7 @@ func (h *MCPHandler) toolWithdrawRequest(ctx context.Context, tenantID string, r
 		ctx, cancel := afterAct(ctx)
 		defer cancel()
 		auditapp.RecordOrWarn(ctx, h.logger, h.audit, auditapp.AuditContext{TenantID: tenantID, ActorID: actingUser(ctx), ActorEmail: auditActorEmail(ctx)},
-			withApprovalMetadata(auditapp.NewSuccessEvent(auditdom.ActionFindingApprovalCanceled, auditdom.ResourceTypeFindingApproval, req.ID.String()).
+			finding.WithApprovalMetadata(auditapp.NewSuccessEvent(auditdom.ActionFindingApprovalCanceled, auditdom.ResourceTypeFindingApproval, req.ID.String()).
 				WithMessage(fmt.Sprintf("The requester canceled the %s request through an AI application", done.RequestedStatus)), done))
 	}
 	h.tellPerson(ctx, 0, 1)

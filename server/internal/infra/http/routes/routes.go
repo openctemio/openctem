@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/accesscontrol"
+	"github.com/openctemio/openctem/server/internal/app/finding"
 	tenantapp "github.com/openctemio/openctem/server/internal/app/tenant"
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/internal/extensionhost"
@@ -1652,13 +1653,11 @@ func requireStepUpWhenClosing() Middleware {
 			}
 			if json.NewDecoder(bytes.NewReader(body)).Decode(&req) == nil {
 				if st, err := vulnerability.ParseFindingStatus(req.Status); err == nil {
-					switch {
-					case !st.IsClosed():
+					switch tier, needed := finding.StatusStepUp(st, len(req.FindingIDs)); {
+					case !needed:
 						next.ServeHTTP(w, r)
 						return
-					case len(req.FindingIDs) == 1:
-						// One finding: the same decision as its own status
-						// change, a routine action.
+					case tier == stepup.TierRoutine:
 						gatedRoutine.ServeHTTP(w, r)
 						return
 					}
@@ -1689,9 +1688,11 @@ func requireStepUpWhenClosingOne() Middleware {
 				Status string `json:"status"`
 			}
 			if json.NewDecoder(bytes.NewReader(body)).Decode(&req) == nil {
-				if st, err := vulnerability.ParseFindingStatus(req.Status); err == nil && !st.IsClosed() {
-					next.ServeHTTP(w, r)
-					return
+				if st, err := vulnerability.ParseFindingStatus(req.Status); err == nil {
+					if _, needed := finding.StatusStepUp(st, 1); !needed {
+						next.ServeHTTP(w, r)
+						return
+					}
 				}
 			}
 			gated.ServeHTTP(w, r)

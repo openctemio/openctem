@@ -1870,6 +1870,9 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.CredentialSecrets = credential.NewSecretProtector(s.Encryptor, []byte(cfg.Encryption.Key))
 	s.CredentialImport.SetSecretProtector(s.CredentialSecrets)
 	s.Exposure.SetSecretProtector(s.CredentialSecrets)
+	if deps.DB != nil {
+		s.LeakedSecretPolicy.SetFieldStore(postgres.NewLeakedClearFields(deps.DB, s.CredentialSecrets))
+	}
 	// Whether a secret value is kept at all: the organization's choice, else
 	// the platform default. Without the console settings store nothing is
 	// kept (fail closed).
@@ -2005,6 +2008,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// bulk-action safety rail. Defaults: 500 rows/request,
 	// 10k rows/tenant/hour. Attached to bulk finding handlers below.
 	s.BulkGuard = finding.NewBulkGuard(finding.BulkGuardConfig{})
+	s.Vulnerability.SetBulkGuard(s.BulkGuard)
 
 	// Initialize Pentest service
 	s.Pentest = compliance.NewPentestService(
