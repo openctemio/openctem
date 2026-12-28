@@ -15,7 +15,8 @@ looks the same as a run that found nothing.
 - **R2.** Whatever ended the job, the report is marked failed: refused, out of attempts, a crash while saving, or a
   worker that disappeared on the last attempt. A step that waits for the report goes on with what there is.
 - **R3.** When the report is sent again and accepted, the figure goes down again.
-- **R4.** The figure stays when the failed report itself is cleaned up after 7 days.
+- **R4.** The figure stays when the failed report itself is cleaned up after 7 days, also when another report of the
+  step fails or is sent again later.
 - **R5.** It never says why in words of the report or of the database.
 
 ## Acceptance scenarios
@@ -65,6 +66,7 @@ looks the same as a run that found nothing.
 
 - Sending a failed report again from the console.
 - Reports without a run (they have a sensor page).
+- A report that comes in after its sensor lost the job: the job runs again, and that run's report is the one that counts.
 
 ## Tests
 

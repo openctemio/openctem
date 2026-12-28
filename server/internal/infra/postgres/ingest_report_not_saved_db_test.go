@@ -65,4 +65,25 @@ func TestStepReportsNotSaved_DB(t *testing.T) {
 	want("one sent again", a, 1)
 	hopExec(t, db, `DELETE FROM ingest_reports WHERE id = $1`, second)
 	want("the failed report cleaned up", a, 1)
+	if err := reports.MarkFailed(ctx, first); err != nil {
+		t.Fatal(err)
+	}
+	want("another one fails after the cleanup", a, 2)
+
+	// A report that failed before they were counted is counted with the next.
+	report(b, b.command, "failed")
+	want("failed before the count existed", b, 0)
+	next := report(b, b.command, "processing")
+	if err := reports.MarkFailed(ctx, next); err != nil {
+		t.Fatal(err)
+	}
+	want("counted with the next one", b, 2)
+
+	// A report of one organization never counts on a step of another.
+	foreign := report(b, a.command, "processing")
+	if err := reports.MarkFailed(ctx, foreign); err != nil {
+		t.Fatal(err)
+	}
+	want("a report of another organization", a, 2)
+	want("and not on its own step", b, 2)
 }
