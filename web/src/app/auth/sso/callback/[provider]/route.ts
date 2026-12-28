@@ -16,6 +16,7 @@ import type { NextRequest } from 'next/server'
 import { bindingCookieName } from '@/features/auth/lib/browser-binding'
 import { SSO_LINK_INTENT_COOKIE, SSO_REAUTH_COOKIE } from '@/features/auth/lib/oauth-cookies'
 import { loginErrorCodeFor } from '@/features/auth/lib/auth-error-codes'
+import { continueHref } from '@/features/auth/lib/continue-href'
 import { loginErrorHref } from '@/features/auth/lib/login-error'
 import { handleSSOCallback } from '@/features/sso/actions/sso-auth-actions'
 import { validateRedirectUrl } from '@/lib/redirect'
@@ -101,5 +102,7 @@ export async function GET(
     redirect(loginErrorHref(loginErrorCodeFor(result.code), back))
   }
   cookieStore.delete('sso_org')
-  redirect(redirectTo)
+  // The new token names no organization yet: /auth/continue opens the one the
+  // person signed in to (a new request, so it reads the cookies just set).
+  redirect(continueHref(redirectTo, result.data.tenant_slug))
 }
