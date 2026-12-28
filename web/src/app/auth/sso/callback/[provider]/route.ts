@@ -14,7 +14,13 @@ import { cookies } from 'next/headers'
 import type { NextRequest } from 'next/server'
 
 import { bindingCookieName } from '@/features/auth/lib/browser-binding'
-import { SSO_LINK_INTENT_COOKIE, SSO_REAUTH_COOKIE } from '@/features/auth/lib/oauth-cookies'
+import {
+  SSO_LANDING_COOKIE,
+  SSO_LANDING_COOKIE_MAX_AGE,
+  SSO_LANDING_COOKIE_PATH,
+  SSO_LINK_INTENT_COOKIE,
+  SSO_REAUTH_COOKIE,
+} from '@/features/auth/lib/oauth-cookies'
 import { loginErrorCodeFor } from '@/features/auth/lib/auth-error-codes'
 import { continueHref } from '@/features/auth/lib/continue-href'
 import { loginErrorHref } from '@/features/auth/lib/login-error'
@@ -104,5 +110,14 @@ export async function GET(
   cookieStore.delete('sso_org')
   // The new token names no organization yet: /auth/continue opens the one the
   // person signed in to (a new request, so it reads the cookies just set).
-  redirect(continueHref(redirectTo, result.data.tenant_slug))
+  if (result.data.tenant_slug) {
+    cookieStore.set(SSO_LANDING_COOKIE, result.data.tenant_slug, {
+      httpOnly: true,
+      secure: process.env.SECURE_COOKIES !== 'false',
+      sameSite: 'lax',
+      path: SSO_LANDING_COOKIE_PATH,
+      maxAge: SSO_LANDING_COOKIE_MAX_AGE,
+    })
+  }
+  redirect(continueHref(redirectTo))
 }

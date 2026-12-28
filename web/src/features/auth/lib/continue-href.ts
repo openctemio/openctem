@@ -17,14 +17,9 @@ export { CONTINUE_PATH }
 /** On /account/organizations: the landing could not start an account session (no loop). */
 export const CONTINUE_FAILED_PARAM = 'start_failed'
 
-/** `org`: the slug of the organization whose single sign-on was used, if any. */
-export function continueHref(next: string, org?: string): string {
+export function continueHref(next: string): string {
   const safe = validateRedirectUrl(next, '/')
-  const query = [
-    ...(safe === '/' ? [] : [`next=${encodeURIComponent(safe)}`]),
-    ...(org ? [`org=${encodeURIComponent(org)}`] : []),
-  ]
-  return query.length ? `${CONTINUE_PATH}?${query.join('&')}` : CONTINUE_PATH
+  return safe === '/' ? CONTINUE_PATH : `${CONTINUE_PATH}?next=${encodeURIComponent(safe)}`
 }
 
 /**
