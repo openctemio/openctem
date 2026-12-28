@@ -25,6 +25,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/brand"
 	"github.com/openctemio/openctem/server/pkg/domain/ingestpayload"
+	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
 	remediationdom "github.com/openctemio/openctem/server/pkg/domain/remediation"
 	"github.com/openctemio/openctem/server/pkg/pagination"
 
@@ -3536,6 +3537,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		s.AITriage.SetAnswers(postgres.NewAIAnswers(&postgres.DB{DB: deps.DB}))
 		checks := postgres.NewAIChecks(&postgres.DB{DB: deps.DB})
 		evidence := aievidence.NewService(repos.FindingEvidence, repos.TenantAISettings)
+		s.AITriage.SetDataFlows(repos.DataFlow)
 		s.AITriage.SetCheckQuestions(checks, checkEvidence{allowed: evidence, evidence: evidence, parameter: checks})
 		s.AIChecks = aicheckapp.NewEngine(checks, requesterRights, checkQuestions{s.AITriage}, checkQuestions{s.AITriage}, log)
 		s.AIChecks.SetGroups(checks)
@@ -3638,7 +3640,10 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// — closes the resolve→verification automation loop the old inline TODO left
 	// open. Best-effort/async inside the dispatcher.
 	s.Vulnerability.SetWorkflowStatusDispatch(s.WorkflowDispatcher.DispatchFindingStatusChanged)
-	s.MoveFollowers = &moveFollowers{tickets: repos.TicketingSyncSettings, automations: s.WorkflowDispatcher}
+	s.MoveFollowers = &moveFollowers{tickets: repos.TicketingSyncSettings, automations: s.WorkflowDispatcher,
+		tasksOff: func(ctx context.Context, tenantID shared.ID) bool {
+			return s.Module != nil && s.Module.TenantDisabledModules(ctx, tenantID.String())[moduledom.ModuleRemediation]
+		}}
 	s.FindingActions.SetMoveFollowers(s.MoveFollowers)
 	// A finding held until it reaches its tracker policy's create-from status
 	// gets its issue right after the status change, not at the next release
@@ -4101,6 +4106,8 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// auto-resolve when the page drops it. Dispatch is wired with the workers.
 	s.PageMonitor = pagemonapp.NewService(repos.PageMonitor, s.DataScope, log.With("service", "page-monitoring"))
 	s.PageMonitor.SetAlerts(easmExposures, repos.EASMDNS)
+	// The detection rules read each fetched page and script while it is raw.
+	s.PageMonitor.SetContentScanner(s.DetectionRules)
 	s.Ingest.SetWebContentRecorder(s.PageMonitor)
 
 	// A successful scan run fires the `scan_completed` workflow trigger.

@@ -165,7 +165,7 @@ final redirect address back when the client offers that.
   absent or `none`). The name is cleaned of control and bidirectional
   characters. The stored copy is in `mcp_oauth_clients`. A fetched document is stored there only when a signed-in person approves the consent (migration `mcp_oauth_pending_client`); until then it is kept on the authorization request (`pending_client`).
 - **Organization clients** (`octc_…`): an owner or administrator registers
-  them under Settings, AI assistants (MCP), Applications: a name and exact redirect URIs
+  them under Settings, Outside AI apps (MCP), Applications: a name and exact redirect URIs
   (`https`, or loopback `http` any port). `GET/POST /api/v1/mcp-access/clients`,
   `DELETE /api/v1/mcp-access/clients/{id}` (`settings:read`; changes
   `settings:write` and re-verification when the organization requires it), audited `mcp_client.registered` /
@@ -282,8 +282,10 @@ organization settings (`tenant.MCPSettings`), audited as
 | `require_dpop` | off | only DPoP-bound tokens (below). Connections only: `oct_` keys have no proof and follow `api_keys_allowed`; the policy card says so and offers to turn them off |
 | `device_flow_allowed` | on | off (`device_flow_disabled`): no terminal sign-in with a user code, and existing terminal connections stop; a `PUT` without the field keeps the stored value |
 
-`GET /api/v1/mcp-access/status` tells every member only whether `enabled` is on, so the connect page can say before the steps
-that connecting does not work now.
+`GET /api/v1/mcp-access/status` tells every member only whether `enabled`, `api_keys_allowed`, `device_flow_allowed` and
+`require_dpop` are on, so the connect page shows no step the policy refuses. Hosts, scopes and lifetimes stay with those who
+read the policy. `GET /api/v1/mcp-access/my-reach` answers the caller's own `visible_assets` (their teams and what they own)
+and `full_data` (their role may allow all organization data at sign-in): no other person's number, no organization total.
 
 The policy is read on every use: at consent (the page shows why an
 application is blocked), at code redemption, at refresh (a connection older
@@ -307,7 +309,7 @@ out instead of a dead end:
   scopes. At most 5 new requests per member per 24 hours and 50 waiting per
   organization (429). Owners and administrators get one in-app notification
   (`mcp_access_request`) per new request. Audited `mcp_access_request.created`.
-- **Administrator** (`settings:write`): Settings, AI assistants (MCP),
+- **Administrator** (`settings:write`): Settings, Outside AI apps (MCP),
   Applications lists waiting requests (`GET /api/v1/mcp-access/requests`,
   `settings:read`; requester name, request count, requested scopes). Approve
   (`POST .../{id}/approve`, recent sign-in) adds the host to the policy's
@@ -330,8 +332,8 @@ approve and stay behind `any_client`.
 
 | Who | Where | API |
 |---|---|---|
-| Everyone | Settings, Your membership, Connected applications (`/settings/me/connected-apps`) | `GET /api/v1/mcp-access/my-connections`, `DELETE /api/v1/mcp-access/my-connections/{id}`, `POST` and `DELETE /api/v1/mcp-access/my-connections/{id}/ask-first` |
-| Owners and administrators | Settings, AI assistants (MCP) (`/settings/mcp`), tabs Applications, Connections and Policy: approved publishers, waiting requests, registered applications, every connection of the organization with the person, and the policy | `GET /api/v1/mcp-access/connections`, `DELETE /api/v1/mcp-access/connections/{id}` (`RequireAdmin`) |
+| Everyone | Settings, You in this organization, My connected AI apps (`/settings/me/connected-apps`) | `GET /api/v1/mcp-access/my-connections`, `DELETE /api/v1/mcp-access/my-connections/{id}`, `POST` and `DELETE /api/v1/mcp-access/my-connections/{id}/ask-first` |
+| Owners and administrators | Settings, Outside AI apps (MCP) (`/settings/mcp`), tabs Applications, Connections and Policy: approved publishers, waiting requests, registered applications, every connection of the organization with the person, and the policy | `GET /api/v1/mcp-access/connections`, `DELETE /api/v1/mcp-access/connections/{id}` (`RequireAdmin`) |
 | Platform administrators | Console, System, AI applications (`/admin/system/ai-applications`): every client with active connections and organization counts (no tenant data); block or unblock (ops_admin+, audited `mcp_client.blocked` / `mcp_client.unblocked`) | `GET /api/v1/admin/mcp-clients` (`page`, `per_page`, `q`, `blocked`), `POST /api/v1/admin/mcp-clients/{id}/block`, `…/unblock` |
 
 A row shows the application, where it is published (or that the
@@ -389,7 +391,7 @@ connection may do and never adds a right.
 | The organization's choice | `settings.mcp.acts_mode` (`normal`, `ask_all`, `read_only`) and `settings.mcp.acts` (one group set differently); read for each request. A value this version does not know counts as not possible |
 | Settings API | `GET`/`PUT /api/v1/mcp-access/acts`: administrators, `settings:read`/`settings:write`, a recent sign-in to change, audited |
 | Web | Settings, "When AI has to ask" (`/settings/ai/actions`) |
-| Connections | its person decides for each one whether it asks before a comment (and before it withdraws a request): the switch "Ask before each comment" on Connected applications, stored in `mcp_oauth_grants.ask_first`. Until they decide, one with `mcp:work` does not ask and one without goes on asking. Switching the question off is protected as approving a connection is (a recent sign-in where the installation or the organization asks for one on sensitive changes); an application connected again keeps only the choice to ask, of its last connection or of any live one. Audited as `mcp_grant.ask_first_changed` |
+| Connections | its person decides for each one whether it asks before a comment (and before it withdraws a request): the switch "Ask before each comment" on My connected AI apps, stored in `mcp_oauth_grants.ask_first`. Until they decide, one with `mcp:work` does not ask and one without goes on asking. Switching the question off is protected as approving a connection is (a recent sign-in where the installation or the organization asks for one on sensitive changes); an application connected again keeps only the choice to ask, of its last connection or of any live one. Audited as `mcp_grant.ask_first_changed` |
 | Always asks | a reported fix, on a page that shows what follows it and refuses when the findings changed since; a comment the client of a pentest campaign will read; a request the same application did not file |
 | Limit | 100 changes an hour and 500 a day for each application and person, counted in Redis; when they cannot be counted nothing is changed |
 | Afterwards | history and audit name the person and the application; the person gets one notice (`mcp.acted`) with the counts of what was done in quick succession |

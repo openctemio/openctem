@@ -147,7 +147,7 @@ export function useMcpLabels() {
     [t]
   )
 
-  /** What a wide scope leaves out and what still waits for the person, a sentence each. */
+  /** What a scope also allows, what it leaves out and what still asks first, a sentence each. */
   const scopeLimits = useCallback(
     (scope: string): string[] => {
       switch (scope) {
@@ -157,7 +157,10 @@ export function useMcpLabels() {
           return [t('mcp.scope.work.hint', 'It can also take back your own requests.')]
         case MCP_WRITE_SCOPE:
           return [
-            t('mcp.scope.write.limitDesc', "Not included: administration, approvals, secrets and starting your organization's AI."),
+            t(
+              'mcp.scope.write.limitDesc',
+              "Not included: administration, approvals, secrets and starting your organization's AI."
+            ),
             t(
               'mcp.scope.write.waitDesc',
               'Deleting, scanning, sending data out and changing many at once always ask first.'

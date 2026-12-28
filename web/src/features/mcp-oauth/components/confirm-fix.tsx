@@ -239,12 +239,8 @@ export function FixChanged({ change }: { change: ConfirmationChange }) {
   const rest = change.count - change.findings.length
   return (
     <EntryBanner tone="danger" role="alert">
-      <p>
-        {t(
-          'mcp.confirm.changed.title',
-          'This changed since the page opened, so nothing was done. Ask the application again if you still want it.'
-        )}
-      </p>
+      <p>{t('mcp.confirm.changed.title', 'It changed, so nothing was done')}</p>
+      <p>{t('mcp.confirm.changed.desc', 'Ask the application again if you still want it.')}</p>
       <ul className="mt-2 list-disc space-y-1 ps-5 break-words">
         {change.findings.map((f) => (
           <li key={f.id}>

@@ -91,7 +91,7 @@
   "notifications.serverTitle.contentApprovalOff": "Content install approval is being switched off",
   "notifications.serverTitle.scanPausedNoOwner": "Scan paused: no active owner",
   "notifications.serverTitle.ssoChangeWaiting": "An SSO change is waiting for your approval",
-  "notifications.settings": "Settings",
+  "notifications.settings": "Notification settings",
   "notifications.unread": "Unread",
   "notifications.unreadCount": "{n} unread"
 }
