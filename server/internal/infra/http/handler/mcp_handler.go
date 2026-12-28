@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/findinglifecycle"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
@@ -22,6 +23,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/brand"
+	"github.com/openctemio/openctem/server/pkg/domain/aiact"
 	assetdom "github.com/openctemio/openctem/server/pkg/domain/asset"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	pentestdom "github.com/openctemio/openctem/server/pkg/domain/pentest"
@@ -34,7 +36,8 @@ import (
 	"github.com/openctemio/openctem/server/pkg/version"
 )
 
-// mcpProtocolVersion is the MCP revision this server advertises in `initialize`.
+// mcpProtocolVersion is the oldest MCP revision this server speaks, the one a
+// client gets that names none (mcp_protocol.go).
 const mcpProtocolVersion = "2024-11-05"
 
 // JSON-RPC 2.0 error codes (subset used here).
@@ -157,6 +160,9 @@ type mcpTool struct {
 	Write bool
 	// prepare checks a write action and describes it for the person.
 	prepare func(ctx context.Context, tenantID string, args json.RawMessage) (string, *mcpoauthapp.SummaryMessage, error)
+	// changed compares what the person was shown (the values of the summary)
+	// with what is true now; nil: the tool checks it itself when it runs.
+	changed func(ctx context.Context, tenantID string, shown map[string]any) (*ConfirmationChange, error)
 	// Propose marks a tool whose result is a pending request another person
 	// decides (mcp_propose_tools.go): it runs only for a connection a person
 	// made, never for an oct_ key.
@@ -165,6 +171,13 @@ type mcpTool struct {
 	// (mcp_ai_agent_tools.go): only a connection a person made has it. It changes
 	// what the application says about itself, never the organization's data.
 	OwnConnection bool
+	// ActPerm names the permission whose kind of work the tool is, for the
+	// organization's choice of when AI asks (mcp_acts.go); RequiredPerm when
+	// empty.
+	ActPerm string
+	// asks reports whether this very call needs the person's confirmation
+	// where the tool runs at once. nil: never.
+	asks func(ctx context.Context, tenantID string, args json.RawMessage) (bool, error)
 }
 
 // MCPHandler serves a read-only Model Context Protocol endpoint over JSON-RPC,
@@ -223,6 +236,12 @@ type MCPHandler struct {
 	assetCtx     mcpAssetContext
 	assetFacts   MCPAssetFacts
 	assetWebBase string
+	// policies is the organization's policy for AI (SetAIPolicy); actHour and
+	// actDay count what an application changes; acts backs report_fix and
+	// withdraw_request (SetActTools).
+	policies        mcpAIPolicyReader
+	actHour, actDay ActCounter
+	acts            MCPActServices
 	// organizations and people back about_connection (SetIdentity).
 	organizations mcpOrganizationReader
 	people        mcpPersonReader
@@ -291,6 +310,8 @@ func NewMCPHandler(
 		logger:     log.With("handler", "mcp"),
 
 		unknownNames: newTenantRateLimiter(mcpUnknownNamePerMinute, mcpUnknownNameBurst),
+		actHour:      newMemoryActCounter(MCPActsPerHour, time.Hour),
+		actDay:       newMemoryActCounter(MCPActsPerDay, 24*time.Hour),
 	}
 	h.tools = append(h.buildTools(), h.buildGuideTools()...)
 	h.prompts = append(h.buildPrompts(), buildGuidePrompts()...)
@@ -329,6 +350,14 @@ func (h *MCPHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if req.Method != "initialize" && !knownProtocolHeader(r) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(jsonrpcResponse{JSONRPC: "2.0", ID: req.ID,
+			Error: &jsonrpcError{Code: rpcInvalidRequest, Message: "unsupported " + mcpProtocolHeader + "; supported: " + strings.Join(mcpProtocols, ", ")}})
+		return
+	}
+
 	// JSON-RPC notifications (the `notifications/*` methods) carry no id and
 	// expect no response body — just acknowledge them.
 	if strings.HasPrefix(req.Method, "notifications/") {
@@ -336,9 +365,24 @@ func (h *MCPHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	ctx, err := h.withActs(r.Context(), tenantID)
+	if err != nil {
+		h.logger.Warn("mcp: organization policy", "error", logger.SanitizeError(err))
+		const msg = "the organization's settings could not be read; try again"
+		if req.Method == "tools/call" { // a result, so that the model reads why
+			h.writeResult(w, req.ID, toolErrorResult(mcpError{Code: mcpErrInternal, Message: msg, Retryable: true}))
+			return
+		}
+		h.writeError(w, req.ID, rpcInternalError, msg)
+		return
+	}
+	r = r.WithContext(ctx)
+
 	switch req.Method {
 	case "initialize":
-		h.writeResult(w, req.ID, h.initializeResult())
+		res := h.initializeResult()
+		res["protocolVersion"] = negotiateProtocol(req.Params)
+		h.writeResult(w, req.ID, res)
 	case "ping":
 		h.writeResult(w, req.ID, struct{}{})
 	case "tools/list":
@@ -375,7 +419,8 @@ func (h *MCPHandler) initializeResult() map[string]any {
 			"remediation groups (solution families), compliance posture, assets, and " +
 			"the pentest campaigns the person is a member of (start with list_campaigns or my_work). " +
 			"Prompts draft pentest report sections from the same findings the delivered report uses. " +
-			"Tools that change data run only after the person confirms the exact action in " + brand.Name() + ".",
+			"A tool that changes data does it at once or answers confirmation_required with a link where the person confirms the " +
+			"exact action in " + brand.Name() + "; the person and their organization decide which.",
 	}
 }
 
@@ -398,6 +443,11 @@ func (h *MCPHandler) toolsListResult(ctx context.Context) map[string]any {
 		}
 		if t.Write && !h.writeToolsUsable(ctx) {
 			continue
+		}
+		if t.changes() {
+			if way, _ := h.actWay(ctx, tenantID, &t, nil); way == aiact.WayNever {
+				continue
+			}
 		}
 		entry := map[string]any{
 			"name":        t.Name,
@@ -445,7 +495,7 @@ func (h *MCPHandler) handleToolsCall(w http.ResponseWriter, r *http.Request, req
 	// caller of the registry runs (toolGate); MCP adds the scope challenge.
 	if terr := h.toolGate(ctx, tenantID, tool); terr != nil {
 		h.auditToolCall(r, tenantID, tool, p.Arguments, auditdom.ResultDenied, true, 0)
-		if terr.Code == mcpErrPermissionDenied && h.writeScopeChallenge(w, r, req.ID, tool.perms()...) {
+		if terr.Code == mcpErrPermissionDenied && h.writeScopeChallenge(w, r, req.ID, tool.Write, tool.perms()...) {
 			return
 		}
 		h.writeResult(w, req.ID, toolErrorResult(*terr))
@@ -469,20 +519,21 @@ func (h *MCPHandler) handleToolsCall(w http.ResponseWriter, r *http.Request, req
 	}
 
 	callArgs := p.Arguments
-	if tool.Write {
-		res, canonical, done := h.runWriteTool(r, tool, tenantID, p.Arguments)
+	if tool.changes() {
+		res, canonical, done := h.beforeAct(r, tool, tenantID, p.Arguments)
 		if done {
 			isErr, _ := res["isError"].(bool)
-			outcome := auditdom.ResultSuccess
+			// Without an error the call waits for the person: nothing ran.
+			outcome, extra := auditdom.ResultSuccess, []string{"outcome", statusConfirmationRequired}
 			if isErr {
-				outcome = auditdom.ResultFailure
+				outcome, extra = auditdom.ResultFailure, nil
 			}
-			h.auditToolCall(r, tenantID, tool, p.Arguments, outcome, isErr, 0)
+			h.auditToolCall(r, tenantID, tool, p.Arguments, outcome, isErr, 0, extra...)
 			h.writeResult(w, req.ID, res)
 			return
 		}
-		// Run exactly the arguments the person confirmed (the audit entry
-		// still records what the client sent).
+		// Run exactly the arguments that were checked or confirmed (the
+		// audit entry still records what the client sent).
 		callArgs = canonical
 	}
 
@@ -529,6 +580,11 @@ func (h *MCPHandler) toolGate(ctx context.Context, tenantID string, tool *mcpToo
 		return &mcpError{Code: mcpErrModuleDisabled, Message: mcpModuleNotEnabled}
 	}
 	if !tool.permitted(ctx) {
+		// No new access would help with what the organization keeps from AI.
+		if slices.ContainsFunc(tool.perms(), func(p string) bool { return middleware.KeptFromAIAgents(ctx, p) }) {
+			e := actOffError()
+			return &e
+		}
 		return &mcpError{Code: mcpErrPermissionDenied,
 			Message: "this connection lacks the permission this tool needs (" + strings.Join(tool.perms(), " or ") + "); reconnect with that access or ask an administrator." + mcpPolicyDecision()}
 	}

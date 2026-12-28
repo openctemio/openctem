@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -375,6 +376,18 @@ func (s *GitHubTicketService) sharedIssue(ctx context.Context, tenantID shared.I
 		return SharedTicket{}, fmt.Errorf("list the issue's findings: %w", err)
 	}
 	return JudgeTicket(ctx, s.findingRepo, tenantID, f, ids)
+}
+
+// LinksGitHubIssue reports whether a change of a finding with these links is
+// pushed to a GitHub issue.
+func LinksGitHubIssue(uris []string) bool {
+	_, _, _, _, ok := firstGitHubIssue(uris)
+	return ok
+}
+
+// LinksOtherTicket reports whether one of the links is not a GitHub issue.
+func LinksOtherTicket(uris []string) bool {
+	return slices.ContainsFunc(uris, func(u string) bool { return !LinksGitHubIssue([]string{u}) })
 }
 
 // firstGitHubIssue returns the owner/repo/number of the first GitHub issue URL

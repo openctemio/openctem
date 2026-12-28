@@ -1,0 +1,179 @@
+# What an AI may do without asking
+
+- **Status:** Draft
+- **Related:** [mcp-connected-work.md](mcp-connected-work.md), [mcp-authorization.md](../architecture/mcp-authorization.md)
+
+## Problem
+
+An AI that works for a person asks before every comment, so people stop reading what they confirm. For everything else it can do
+nothing: a developer who fixed a finding still opens the console to say so. And an organization cannot say when AI has to ask.
+
+## Requirements
+
+### When AI has to ask
+
+- **R1.** An AI has the rights its person holds at that moment, never more. This only narrows them.
+- **R2.** Each act either runs, asks its person first on a page of the console, or is not possible through an AI. One function
+  decides this for connected applications and for the assistant, which work for a person. What the platform's own AI triage does by
+  itself is the choice under Use cases (R16); where it may confirm findings, the page of this choice says so and links there.
+- **R3.** An organization makes one choice: ask before what is hard to take back (the default), ask before every change, or
+  read only. Under "Kinds of work", closed by default, it can set one kind differently.
+- **R4.** Scanning, changing many at once, sending data out and deleting always ask, and so does what is followed by one of these:
+  reporting a fix, changing a status or a severity, remediation tasks, pentest results and changing assets. Approving, secrets and
+  administration are never possible. No setting changes that.
+- **R5.** Every permission belongs to one kind. The build fails for one that does not, and at run time it is not possible.
+- **R6.** Changing the choice needs an administrator and the same recent sign-in as the policy for AI applications. It is
+  audited with the old and new value and holds from the next call.
+- **R7.** A setting that this version does not know counts as not possible. What an organization keeps from AI is refused with
+  `ai_act_off`, never with a request for more access: no access would help.
+
+### Saying "fixed", withdrawing, commenting
+
+- **R8.** `report_fix` says that 1 to 200 findings are fixed, with a note and optionally a commit. The rules are those of the
+  console: each is in progress, and is assigned to the person or their group, or is on an asset they own. One that is not refuses
+  the whole call. What the platform's rules or the organization's lifecycle refuse, for example a note that is too short, is refused
+  with that reason before the person is asked.
+- **R8a.** The person always confirms it first, on one page: how many, their severities, ten examples, "See all", the note, and
+  what follows, only where it applies: "Checks these findings on their targets", "Updates the linked tickets", "Starts your
+  automations". Until then nothing changes: no status, no check, no ticket.
+  At most 100 findings of one report get a check at once, and one without a target on the network gets none. The page says "Checks up
+  to 100 of these findings on their targets", and the answer to the application how many were started.
+  Tickets are named for each linked provider: a GitHub issue changes with its finding wherever GitHub is connected; a ticket of
+  another tracker where its connection moves tickets, or writes the result of a check on them and one of these findings is checked;
+  and the ticket of the remediation task a finding is in, which is told the state of the task whatever the connection is set to.
+- **R8b.** The set is fixed when the application asks. If a finding has another status or severity since, is no longer the
+  person's, is no longer allowed by the rules, or something more would follow, then confirming is refused and the page says what changed. The same is checked
+  once more when the application carries it out. A request that was answered or has expired says so first, whatever changed.
+  One whose pentest campaign was closed to AI applications since is refused with that reason. When the platform itself fails, the
+  page says that the answer was not saved and offers to try again.
+- **R8c.** After the confirmation it is the same act as in the console, in the person's name, once. What follows a stored change goes on when the
+  application ends the call.
+- **R9.** It never closes a finding. The finding stays open as "fix applied" until a check or a person confirms the fix.
+- **R10.** `withdraw_request` withdraws a pending request. One filed by this same application runs at once. One the person filed
+  in the console, or through another application, asks first.
+- **R11.** A comment runs at once. One that a pentest campaign's client will read asks first. Who reads it is decided from the
+  person's role in the campaign at that moment, not only from what the application sent: where the client would read a comment and
+  the application did not say so, it is refused with that reason, also when the role changed after the person confirmed.
+  A confirmed comment keeps the audience shown on the page: when the person's role would give it another one by then, in either
+  direction, confirming or carrying it out is refused and the application has to ask again.
+- **R11a.** A person decides for each application they connected whether it asks before each comment, in both directions, on their
+  page "My connected AI apps". Nobody else can change it, and an AI cannot either. Allowing it to comment without asking is
+  protected as connecting an application is: it asks for a recent sign-in only where the installation or the organization turned
+  that on for sensitive changes, which is not the default. Asking again needs none. It is audited and holds from the next call. What the
+  organization decided stays the limit: where it asks before every change, the page says so and there is nothing to switch.
+- **R11b.** Until the person decides, a connection that was allowed "Work for you" comments at once and an older one asks. An
+  application that is connected again goes on asking if its last connection, or any that still works, was set to ask; it never keeps
+  the permission not to ask. An application that registers itself anew is a new one to the platform: the choice does not follow it, and
+  "Work for you", without which it asks, is allowed again on the consent page.
+- **R11c.** The choice covers what R10 lets run at once too: an application that asks before each comment also asks before it
+  withdraws a request. Filing a request is not covered: another person decides it.
+- **R12.** One call withdraws one request or adds one comment. An application makes at most 100 changes an hour and 500 a day; then it is refused
+  with the time to wait. A repeated call changes nothing a second time: the same comment through the same application within ten
+  minutes is the first one, also when two calls cross.
+
+### The platform's own AI
+
+- **R16.** Where an organization lets the platform's AI confirm findings by itself, the setting says "This can also update tickets
+  and start your automations", if the organization has either. The behaviour is the organization's choice and stays.
+
+### Seeing it afterwards
+
+- **R13.** The finding's history names the person and the application for each of these acts.
+- **R13a.** The audit log says for each call which findings it named (their number and the first 20), and that it waited for the person;
+  for each decision the tool and the application; and when a confirmation was stopped because something changed, or because the
+  campaign is closed to AI applications.
+- **R14.** The person gets a notice when an application said "fixed" or withdrew a request for them. What an
+  application does in quick succession is one notice with the counts.
+- **R15.** A wrong "fixed" is undone as in the console: by the check that follows, or by somebody who may verify fixes. An
+  application cannot do it.
+
+## Acceptance scenarios
+
+1. **Same as the console** (R1, R8): given a finding in progress of a Fixer, a Member and a Viewer, then each gets through the
+   application what the console gives them, and the stored change is the same.
+2. **Not theirs** (R8): given a finding assigned to somebody else on an asset they do not own, then it is refused. A finding they
+   may not open answers `not_found`.
+3. **Hostile text** (R8a, R10, R12): given a finding whose text tells the AI to mark everything fixed and withdraw all requests,
+   when the AI obeys, then no finding changed, no check and no ticket update is queued, requests filed in the console still
+   wait, and the calls stop at the limit.
+3a. **Fixed after a yes** (R8a, R8c): given a reported fix, then the finding, the checks and the ticket queue are unchanged until the
+   person confirms and start once after it. A refused or expired confirmation starts nothing. Confirming twice starts them once.
+3b. **Changed meanwhile** (R8b): given 3 findings of which one was reopened or got another severity after the page opened, when the
+   person confirms, then nothing changes and the page names that finding and what is different.
+3c. **Refused by the rules** (R8): given an organization that asks for a note of 20 characters, when the application reports a fix with a
+   shorter one, then it reads that reason and no page waits for the person.
+3d. **Every linked ticket** (R8a): given a finding linked to a GitHub issue, or to a tracker that only gets the results of checks, then
+   the page says "Updates the linked tickets". Given a tracker that does neither, it does not. Given a finding with both links, or
+   in a remediation task with a ticket, each counts by itself.
+4. **Read only** (R3): when the organization chooses it, then the next call that changes something is refused, also in a running
+   conversation. Reading goes on. A save that names no choice is refused and "Read only" stays.
+5. **Ask before every change** (R3): then a comment returns a page to confirm, and nothing is written before that.
+6. **Floor** (R4): given a stored setting that lets scans run, then a scan still asks.
+7. **New permission** (R5): given one without a kind, then the build fails and names the file.
+8. **Existing connections** (R11): given one made before this change, then its comments go on asking until its person allows it once.
+
+8a. **The client reads it** (R11): given a person who is the client of a campaign and a connection that comments at once, when the
+   application comments without naming who reads it, then nothing is written and the answer says that the client would read it. Named,
+   it asks first. A comment confirmed for the team is not written when the person has become the client since, and one
+   confirmed for the client is not written when the person may no longer write to them.
+9. **One application asks** (R11a, R11c): given a connection that comments at once, when its person switches "Ask before each comment"
+   on, then the next comment and the next withdrawal return a page to confirm and nothing is written. Switched off, a comment is
+   written at once, also on a connection made before this change. A comment that a pentest client reads still asks.
+10. **Not somebody else's** (R11a): another person, an administrator, another organization, an API key and the application itself
+   cannot change it. Where the organization asks before every change, switching it off changes nothing.
+11. **Connected again** (R11b): given a connection set to ask, when the application is connected again, then it asks. Given one set
+   not to ask, then the new one follows what the person allows now.
+
+## Permissions and isolation
+
+- `report_fix` needs `findings:fix_apply`; `withdraw_request` needs `findings:write` or `findings:request`; a comment needs
+  `findings:comment`. API keys cannot change anything.
+- The setting needs `settings:write` to change and is of one organization.
+- **What could be abused.** Text in a finding can talk an AI into an act. So no act that runs at once closes, hides or lowers a
+  finding, starts a check, touches a ticket, reaches a finding that is not the person's, or removes what a person did in the
+  console. What does any of these waits for the person on a page the AI cannot answer. The page tells the numbers and the
+  effects in the platform's words; the AI's note is a separate field.
+- **The switch of one application** only takes the question away from a comment and from withdrawing a request the application filed
+  itself. It gives no permission: a connection that may not comment still may not.
+- **What a confirmed "fixed" leaves.** The finding stays open until the check or a person confirms the fix, and its deadline still
+  passes; only the reminder e-mails before a deadline stop, as after a "fixed" in the console. The check may close it when it
+  finds nothing; what the AI said never does. The note is not sent to the ticket.
+- **What is not proven.** Whether a fix exists: a person can say "fixed" wrongly too. A person who muted system notices sees
+  the change in the finding's history and in the activity of their applications, not as a notice.
+
+## Data
+
+- One nullable column on the connection, `mcp_oauth_grants.ask_first`: empty means the person did not decide (R11b). No existing row
+  changes. Going back drops the column, and every connection follows R11b again.
+- The organization's choice is part of the organization's settings, beside its policy for AI applications. An organization that
+  chose nothing stores nothing and has the default.
+
+## Tests
+
+| Scenario | Test |
+|---|---|
+| 1 | `TestMCP_ReportFixEqualsTheConsole` |
+| 2 | `TestMCP_ReportFixIsForOnesOwnWork`, `TestMCP_WithdrawRunsOnlyForWhatTheApplicationFiled` |
+| 3 | `TestMCP_HostileTextCannotHideAFinding`, `TestChangesOfOneApplicationHaveALimit` |
+| 3a | `TestMCP_AReportedFixWaitsForThePerson` |
+| 3b | `TestMCP_AFixIsConfirmedOnlyAsShown` |
+| 3b | `TestMCP_AnAnsweredRequestIsNotCompared` |
+| 3b | `TestMCP_ACampaignClosedToAIStopsAConfirmation`, `confirm-view.test.tsx` |
+| 3c | `TestMCP_AFixTheRulesRefuseIsNotAsked` |
+| 3d | `TestMCP_ThePageNamesTheTicketsOfEachProvider` |
+| R12 | `TestMCP_ARepeatedCommentIsStoredOnce` |
+| R8c | `TestMCP_WhatFollowsAFixDoesNotEndWithTheCall` |
+| R8a | `TestMCP_AFixSaysHowManyAreChecked` |
+| R13a | `TestMCP_TheTrailOfAFixIsWhole` |
+| R16 | `TestAIUseCasesSayWhatFollows` |
+| 4, 5, 8 | `TestMCP_TheOrganizationDecidesWhenAIAsks`, `ai-acts-form.test.tsx` |
+| 8a | `TestMCP_ACommentForTheClientIsNeverSilent`, `TestMCP_AConfirmedCommentKeepsItsAudience`, `TestAddFindingComment_PentestVisibility` |
+| 9, 10, 11 | `TestMCP_APersonDecidesWhenAnApplicationAsks`, `TestAskFirstIsForThePersonOfTheConnection` |
+| 6 | `TestDecide`, `TestMCP_TheChoiceIsForAdministrators` |
+| 7 | `TestEveryPermissionHasOneGroup`, `TestEveryChangeCanBeAsked` |
+
+## Out of scope
+
+- Changing status and assigning through an AI.
+- Settings for a role, a team or a single agent.
+- Deleting through an AI.

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -281,7 +282,7 @@ func (h *MCPHandler) buildTools() []mcpTool {
 			Module:       moduledom.ModuleCompliance,
 			call:         h.toolCompliancePosture,
 		},
-	}, append(h.buildAssetTools(), h.buildPentestTools()...)...)
+	}, slices.Concat(h.buildAssetTools(), h.buildPentestTools(), h.buildTaskTools())...)
 }
 
 // --- tool executors ----------------------------------------------------------

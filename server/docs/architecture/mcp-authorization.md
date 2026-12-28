@@ -86,8 +86,10 @@ and is neither the public origin nor one of `CORS_ALLOWED_ORIGINS`
 | `mcp:compliance.read` | `compliance:frameworks:read` |
 | `mcp:pentest.read` | `pentest:campaigns:read`, `pentest:findings:read`, `pentest:retests:read`, `pentest:templates:read` |
 | `mcp:scope.read` | `attack_surface:scope:read` |
-| `mcp:findings.comment` (write) | `findings:comment`; not in the default scopes: an application asks for it by name or after an `insufficient_scope` challenge. Allowed unless the organization policy narrows the scopes, and every call is confirmed by the person (below) |
+| `mcp:tasks.read` | `findings:remediation:read` (the tasks tools); a grant made before this scope existed does not include it |
+| `mcp:findings.comment` (write) | `findings:comment`; not in the default scopes: an application asks for it by name or after an `insufficient_scope` challenge. Allowed unless the organization policy narrows the scopes, and every call is confirmed by the person unless the connection also has `mcp:work` (below) |
 | `mcp:findings.propose` (write) | `findings:write`, `findings:request`; obtained like the comment scope; its tools file requests another person decides (below) |
+| `mcp:work` (write) | `findings:comment`, `findings:fix_apply`, `findings:write`, `findings:request`; obtained like the comment scope; the person's everyday work without asking each time, within the limits below. A reported fix is always confirmed by the person |
 | `mcp:work.take` (write) | `ai_work:take`; never granted because an application asks for it: it is on a connection while its person agrees to a kind of work ([spec](../specs/agent-work.md)) |
 | `mcp:pentest.draft` (write) | `pentest:findings:write`; obtained like the comment scope; saves pentest drafts another campaign member confirms (below) |
 
@@ -271,7 +273,7 @@ organization settings (`tenant.MCPSettings`), audited as
 | `enabled` | on | off: every MCP request of the organization (tokens and `oct_` keys) and every consent is refused |
 | `any_client` | off | off: only verified applications. Verified = registered by this organization (or by the platform operator), or a metadata document whose host is in `client_hosts` or in `MCP_OAUTH_TRUSTED_CLIENT_HOSTS`. On: any application, unverified ones marked |
 | `client_hosts` | none | host names (no scheme, path or wildcard), at most 50 |
-| `scopes` | every scope (an empty list), write scopes included | the scopes members may grant; a list narrows it (the policy card stores a narrower choice as a list). A write scope is never granted by default: the application asks for it by name, the member approves it, each write runs only after the person confirms it in the console, within their own permissions |
+| `scopes` | every scope (an empty list), write scopes included | the scopes members may grant; a list narrows it (the policy card stores a narrower choice as a list). A write scope is never granted by default: the application asks for it by name and the member approves it. Whether a write waits for a confirmation is decided by "When an application has to ask" below |
 | `api_keys_allowed` | on | off: `oct_` keys are `403` on the MCP endpoint (`middleware.MCPKeyPolicyGate`); still valid on the REST API |
 | `refresh_days` | 90 | a connection ends this many days after the person approved it |
 | `require_dpop` | off | only DPoP-bound tokens (below). Connections only: `oct_` keys have no proof and follow `api_keys_allowed`; the policy card says so and offers to turn them off |
@@ -329,7 +331,7 @@ approve and stay behind `any_client`.
 
 | Who | Where | API |
 |---|---|---|
-| Everyone | Settings, You in this organization, My connected AI apps (`/settings/me/connected-apps`) | `GET /api/v1/mcp-access/my-connections`, `DELETE /api/v1/mcp-access/my-connections/{id}` |
+| Everyone | Settings, You in this organization, My connected AI apps (`/settings/me/connected-apps`) | `GET /api/v1/mcp-access/my-connections`, `DELETE /api/v1/mcp-access/my-connections/{id}`, `POST` and `DELETE /api/v1/mcp-access/my-connections/{id}/ask-first` |
 | Owners and administrators | Settings, Outside AI apps (MCP) (`/settings/mcp`), tabs Applications, Connections and Policy: approved publishers, waiting requests, registered applications, every connection of the organization with the person, and the policy | `GET /api/v1/mcp-access/connections`, `DELETE /api/v1/mcp-access/connections/{id}` (`RequireAdmin`) |
 | Platform administrators | Console, System, AI applications (`/admin/system/ai-applications`): every client with active connections and organization counts (no tenant data); block or unblock (ops_admin+, audited `mcp_client.blocked` / `mcp_client.unblocked`) | `GET /api/v1/admin/mcp-clients` (`page`, `per_page`, `q`, `blocked`), `POST /api/v1/admin/mcp-clients/{id}/block`, `…/unblock` |
 
@@ -375,6 +377,24 @@ Sender-constrained tokens (RFC 9449), `pkg/dpop` and `mcpoauth/dpop.go`:
 - Metadata: `dpop_signing_alg_values_supported` in both documents,
   `dpop_bound_access_tokens_required: false` in the resource metadata.
 
+## When an application has to ask
+
+`aiact.Decide` (`pkg/domain/aiact`) stands in front of every tool that changes
+something: the act runs, asks the person first, or is not possible. The
+requirements are in [ai-acts.md](../specs/ai-acts.md). It narrows what the
+connection may do and never adds a right.
+
+| Piece | Where |
+|---|---|
+| Kinds of work | every permission belongs to one group in `aiact`; one without a group is refused, and a test fails |
+| The organization's choice | `settings.mcp.acts_mode` (`normal`, `ask_all`, `read_only`) and `settings.mcp.acts` (one group set differently); read for each request. A value this version does not know counts as not possible |
+| Settings API | `GET`/`PUT /api/v1/mcp-access/acts`: administrators, `settings:read`/`settings:write`, a recent sign-in to change, audited |
+| Web | Settings, "When AI has to ask" (`/settings/ai/actions`) |
+| Connections | its person decides for each one whether it asks before a comment (and before it withdraws a request): the switch "Ask before each comment" on My connected AI apps, stored in `mcp_oauth_grants.ask_first`. Until they decide, one with `mcp:work` does not ask and one without goes on asking. Switching the question off is protected as approving a connection is (a recent sign-in where the installation or the organization asks for one on sensitive changes); an application connected again keeps only the choice to ask, of its last connection or of any live one. Audited as `mcp_grant.ask_first_changed` |
+| Always asks | a reported fix, on a page that shows what follows it and refuses when the findings changed since; a comment the client of a pentest campaign will read; a request the same application did not file |
+| Limit | 100 changes an hour and 500 a day for each application and person, counted in Redis; when they cannot be counted nothing is changed |
+| Afterwards | history and audit name the person and the application; the person gets one notice (`mcp.acted`) with the counts of what was done in quick succession |
+
 ## Write tools and confirmation (shipped)
 
 | Piece | Where |
@@ -400,7 +420,7 @@ code that does not match `^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$` are refused
 fits in every script (migration `mcp_confirmation_summary_size`).
 
 Flow: `tools/list` shows a write tool only to an OAuth connection holding
-its permission. First call: arguments validated, data scope checked, a
+its permission. When the act has to ask (above), the first call: arguments validated, data scope checked, a
 pending confirmation created (`mcp_action.requested`), result
 `status: confirmation_required` with `confirmation_url` and
 `confirmation_id`; nothing changes. The person confirms or refuses on the

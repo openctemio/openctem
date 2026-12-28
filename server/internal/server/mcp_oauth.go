@@ -9,6 +9,7 @@ import (
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/internal/infra/http/handler"
+	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/internal/infra/http/routes"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/internal/infra/redis"
@@ -181,4 +182,23 @@ func newAIAgentWorkService(oauth *mcpoauthapp.Service, deps *HandlerDeps, log *l
 		return nil
 	}
 	return s
+}
+
+// setMCPActLimits counts what applications change in redis, so that every
+// replica of the API counts together. Without redis each counts on its own.
+func setMCPActLimits(h *handler.MCPHandler, backend middleware.AuthRateLimitBackend, log *logger.Logger) {
+	if backend == nil {
+		return
+	}
+	hour, err := backend.Counter("mcp-acts-hour", handler.MCPActsPerHour, time.Hour)
+	if err != nil {
+		log.Warn("MCP: changes are counted per process", "error", err.Error())
+		return
+	}
+	day, err := backend.Counter("mcp-acts-day", handler.MCPActsPerDay, 24*time.Hour)
+	if err != nil {
+		log.Warn("MCP: changes are counted per process", "error", err.Error())
+		return
+	}
+	h.SetActLimits(hour, day)
 }

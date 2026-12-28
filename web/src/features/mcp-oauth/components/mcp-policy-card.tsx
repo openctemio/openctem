@@ -258,7 +258,7 @@ export function McpPolicyCard({ policy, canEdit }: McpPolicyCardProps) {
                       <span className="text-muted-foreground block text-xs">
                         {t(
                           'mcp.policy.writeHint',
-                          "On by default; untick it to keep assistants from asking. The application asks for it only when it needs it, the member approves it, it acts only within that member's own permissions, and nothing it writes is saved until a person confirms it in {product}."
+                          "Each member allows it when connecting, and it never exceeds that member's own rights."
                         )}
                       </span>
                     </span>

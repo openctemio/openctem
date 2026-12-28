@@ -55,7 +55,7 @@ The agent must speak MCP over HTTP and sign in with OAuth (authorization code wi
 
 An administrator registers the agent once:
 
-1. Open **Settings › AI assistants (MCP) › Policy** and check that the server is on. Comments and proposals must be allowed there, or the agent can only read.
+1. Open **Settings › Outside AI apps (MCP) › Policy** and check that the server is on. Comments and proposals must be allowed there, or the agent can only read.
 2. Open **Applications**, section **Registered by your organization**, and select **Register**.
 3. Enter a name and the agent's return address: https, or http on `127.0.0.1`, `[::1]` or `localhost`.
 4. Give the client id (`octc_...`) to whoever runs the agent. It is not a secret.
@@ -116,7 +116,7 @@ A proposal is refused while another one is pending, and for a pentest finding, w
 
 ## Disconnect it
 
-- **You:** **Settings › Connected applications**, **Disconnect**. Its next call fails.
+- **You:** **Settings › My connected AI apps**, **Disconnect**. Its next call fails.
 - **An administrator:** the tab **Connections** for one person's connection, or **Applications**, **Delete**, for all connections of the agent.
 
 Comments and requests it left stay. Every call it made is in the audit log.

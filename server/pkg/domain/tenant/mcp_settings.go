@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/openctemio/openctem/server/pkg/domain/aiact"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -67,7 +68,15 @@ type MCPSettings struct {
 	// that may connect may take the work its person agreed to.
 	NoWorkClients    []string `json:"no_work_clients,omitempty"`
 	NoWorkUnverified bool     `json:"no_work_unverified,omitempty"`
+	// ActsMode and Acts are when AI has to ask its person
+	// (docs/specs/ai-acts.md): the one choice, and the kinds of work set
+	// differently. Empty is the default.
+	ActsMode string            `json:"acts_mode,omitempty"`
+	Acts     map[string]string `json:"acts,omitempty"`
 }
+
+// AIActs is when AI has to ask in this organization.
+func (s MCPSettings) AIActs() aiact.Settings { return aiact.ParseSettings(s.ActsMode, s.Acts) }
 
 // DefaultMCPMaxTLP is the TLP limit for AI applications when none is set.
 const DefaultMCPMaxTLP = "amber"
@@ -120,6 +129,9 @@ func (s *MCPSettings) Validate() error {
 	}
 	if s.MaxTLP != "" && !slices.Contains(mcpTLPLevels, s.MaxTLP) {
 		return fmt.Errorf("%w: max_tlp must be one of clear, green, amber, amber_strict, red", shared.ErrValidation)
+	}
+	if err := aiact.ValidateChoice(s.ActsMode, s.Acts); err != nil {
+		return err
 	}
 	if s.RefreshDays < 0 || s.RefreshDays > MaxMCPRefreshDays {
 		return fmt.Errorf("%w: refresh_days must be between 1 and %d (or 0 for %s)", shared.ErrValidation, MaxMCPRefreshDays, mcpSettingsDefault)

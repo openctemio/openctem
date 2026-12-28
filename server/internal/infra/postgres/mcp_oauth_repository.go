@@ -297,8 +297,16 @@ func (r *MCPOAuthRepository) GetApprovedCode(ctx context.Context, codeHash strin
 func (r *MCPOAuthRepository) RedeemRequest(ctx context.Context, requestID shared.ID, g *mcpoauth.Grant, tokens ...mcpoauth.Token) error {
 	return r.db.Transaction(ctx, func(tx *sql.Tx) error {
 		const qg = `
-			INSERT INTO mcp_oauth_grants (id, tenant_id, user_id, client_ref, resource, scopes, created_at, expires_at, dpop_jkt, full_data, flow, approved_at, second_factor)
-			SELECT $1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::text, $6::text[], $7::timestamptz, $8::timestamptz, NULLIF($9::text, ''), $10::boolean, $11::text, COALESCE(r.approved_at, r.created_at), r.second_factor
+			INSERT INTO mcp_oauth_grants (id, tenant_id, user_id, client_ref, resource, scopes, created_at, expires_at, dpop_jkt, full_data, flow, approved_at, second_factor, ask_first)
+			SELECT $1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::text, $6::text[], $7::timestamptz, $8::timestamptz, NULLIF($9::text, ''), $10::boolean, $11::text, COALESCE(r.approved_at, r.created_at), r.second_factor,
+			       -- An application connected again goes on asking; the permission not to ask is not kept.
+			       -- Its last connection counts, ended or not, and every live one.
+			       (SELECT true FROM (
+			          SELECT p.ask_first, p.revoked_at IS NULL AND p.expires_at > $7::timestamptz AS live,
+			                 row_number() OVER (ORDER BY p.created_at DESC, p.id DESC) AS nth
+			            FROM mcp_oauth_grants p
+			           WHERE p.tenant_id = $2::uuid AND p.user_id = $3::uuid AND p.client_ref = $4::uuid) before
+			         WHERE before.ask_first AND (before.live OR before.nth = 1) LIMIT 1)
 			  FROM mcp_oauth_requests r WHERE r.id = $12`
 		if _, err := tx.ExecContext(ctx, qg, g.ID.String(), g.TenantID.String(), g.UserID.String(), g.Client.ID.String(),
 			g.Resource, pq.Array(scopeStrings(g.Scopes)), g.CreatedAt, g.ExpiresAt, g.DPoPJKT, g.FullData, flowOrCode(g.Flow), requestID.String()); err != nil {
@@ -376,7 +384,7 @@ func approvedBeforeChange(alias string) string {
 }
 
 const mcpGrantSelectCols = `SELECT g.id, g.tenant_id, g.user_id, g.resource, g.scopes, g.created_at, g.last_used_at,
-	COALESCE(g.last_used_ip, ''), g.expires_at, g.revoked_at, COALESCE(g.revoked_reason, ''), COALESCE(g.dpop_jkt, ''), g.full_data, g.flow, g.second_factor, ` + mcpClientColumns
+	COALESCE(g.last_used_ip, ''), g.expires_at, g.revoked_at, COALESCE(g.revoked_reason, ''), COALESCE(g.dpop_jkt, ''), g.full_data, g.flow, g.second_factor, g.ask_first, ` + mcpClientColumns
 
 func scanMCPGrantWithUse(row rowScanner) (*mcpoauth.Grant, bool, error) {
 	var (
@@ -389,7 +397,7 @@ func scanMCPGrantWithUse(row rowScanner) (*mcpoauth.Grant, bool, error) {
 		cfetched, cexpires, cblocked sql.NullTime
 	)
 	if err := row.Scan(&id, &tenantID, &userID, &g.Resource, pq.Array(&scopes), &g.CreatedAt, &lastUsed,
-		&g.LastUsedIP, &g.ExpiresAt, &revoked, &g.RevokedReason, &g.DPoPJKT, &g.FullData, &flow, &g.SecondFactor,
+		&g.LastUsedIP, &g.ExpiresAt, &revoked, &g.RevokedReason, &g.DPoPJKT, &g.FullData, &flow, &g.SecondFactor, &g.AskFirst,
 		&cid, &g.Client.ClientID, &ckind, &ctenant, &g.Client.Name, pq.Array(&g.Client.RedirectURIs),
 		&cfetched, &cexpires, &cblocked, &g.Client.CreatedAt, &used, &g.Superseded); err != nil {
 		return nil, false, err
@@ -495,6 +503,19 @@ func (r *MCPOAuthRepository) SetGrantScoped(ctx context.Context, tenantID, grant
 		 WHERE id = $1 AND tenant_id = $2 AND full_data AND revoked_at IS NULL`, grantID.String(), tenantID.String())
 	if err != nil {
 		return false, fmt.Errorf("scope mcp grant: %w", err)
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
+}
+
+// SetGrantAskFirst implements mcpoauth.Repository.
+func (r *MCPOAuthRepository) SetGrantAskFirst(ctx context.Context, tenantID, userID, grantID shared.ID, ask bool, now time.Time) (bool, error) {
+	res, err := r.db.ExecContext(ctx, `
+		UPDATE mcp_oauth_grants SET ask_first = $4
+		 WHERE id = $1 AND tenant_id = $2 AND user_id = $3 AND revoked_at IS NULL AND expires_at > $5
+		   AND ask_first IS DISTINCT FROM $4`, grantID.String(), tenantID.String(), userID.String(), ask, now)
+	if err != nil {
+		return false, fmt.Errorf("set mcp grant ask first: %w", err)
 	}
 	n, _ := res.RowsAffected()
 	return n > 0, nil

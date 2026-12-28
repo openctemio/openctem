@@ -189,7 +189,7 @@ const coreSettingsNav: SettingsNavGroup[] = [
       {
         id: 'connected-apps',
         title: 'My connected AI apps',
-        description: 'AI applications you allowed to read your data.',
+        description: 'AI applications you let work with your data.',
         url: '/settings/me/connected-apps',
         icon: Bot,
         keywords: [
@@ -367,6 +367,15 @@ const coreSettingsNav: SettingsNavGroup[] = [
             keywords: ['mask', 'placeholder', 'pseudonymise', 'redact', 'terms', 'preview'],
           },
         ],
+      },
+      {
+        id: 'ai-actions',
+        title: 'When AI has to ask',
+        description: 'What AI may do at once, what a person confirms and what it may not do.',
+        url: '/settings/ai/actions',
+        icon: ListChecks,
+        permission: Permission.TeamUpdate,
+        keywords: ['ai', 'confirm', 'ask', 'read only', 'mcp', 'rights'],
       },
       {
         // Folders and files AI agents may cite (api: /ai/knowledge).

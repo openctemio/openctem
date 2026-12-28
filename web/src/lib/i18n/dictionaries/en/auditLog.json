@@ -484,6 +484,7 @@
   "auditLog.action.mcp_agent.kinds_agreed": "Kinds of work for an AI agent changed",
   "auditLog.action.mcp_client.deleted": "MCP client deleted",
   "auditLog.action.mcp_client.registered": "MCP client registered",
+  "auditLog.action.mcp_grant.ask_first_changed": "MCP grant ask first changed",
   "auditLog.action.mcp_grant.authorized": "MCP grant authorized",
   "auditLog.action.mcp_grant.code_reused": "MCP grant code reused",
   "auditLog.action.mcp_grant.denied": "MCP grant denied",

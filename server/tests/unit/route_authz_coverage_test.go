@@ -80,7 +80,7 @@ var allowlistPrefixes = []struct{ prefix, reason string }{
 	{"/scim/v2", "SCIM per-tenant bearer token auth (routes live at /scim/v2, not /api/v1)"},
 	{"/api/v1/scim", "SCIM per-tenant bearer token auth"},
 	{"/api/v1/mcp", "MCP oct_ API-key auth"},
-	{"/api/v1/mcp-access/my-connections", "self: a browser-session user lists and ends only their own MCP connections (the handler filters by the caller); API keys refused"},
+	{"/api/v1/mcp-access/my-connections", "self: a browser-session user lists, changes and ends only their own MCP connections (the handler filters by the caller); API keys refused"},
 	{"/api/v1/mcp-access/my-agents", "self: a browser-session user lists only the applications they connected and chooses which work each may be given (person and organization bound in SQL); it grants no permission; API keys and MCP tokens refused"},
 	{"/api/v1/mcp-access/my-reach", "self: how many assets a connection of the caller would read, and whether their own role may allow all organization data; no other person, no organization total; API keys refused"},
 	{"/api/v1/mcp-access/status", "auth-only self read: which ways to connect an AI application work in the caller's own organization (at all, API keys, a typed code, DPoP), on or off, nothing else of the policy; API keys refused"},

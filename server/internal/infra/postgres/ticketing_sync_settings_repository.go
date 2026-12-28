@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/lib/pq"
+
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/ticketsync"
 )
@@ -32,6 +34,58 @@ func (r *TicketingSyncSettingsRepository) Get(ctx context.Context, tenantID, int
 		return st, fmt.Errorf("read ticketing sync settings: %w", err)
 	}
 	return st, nil
+}
+
+// TicketFollowers says what the organization's connections do to linked
+// tickets when a finding changes.
+type TicketFollowers struct {
+	// Moves: a connection moves tickets with their findings.
+	Moves bool
+	// Comments: a connection writes the result of a check on the ticket.
+	Comments bool
+	// GitHub: a GitHub connection is there; it opens and closes linked
+	// issues with their findings without a switch of its own.
+	GitHub bool
+}
+
+// TicketFollowers reads them.
+func (r *TicketingSyncSettingsRepository) TicketFollowers(ctx context.Context, tenantID shared.ID) (TicketFollowers, error) {
+	var f TicketFollowers
+	if err := r.db.QueryRowContext(ctx, `
+		SELECT EXISTS (SELECT 1 FROM ticketing_sync_settings WHERE tenant_id = $1 AND ticket_follows_finding),
+		       EXISTS (SELECT 1 FROM ticketing_sync_settings WHERE tenant_id = $1 AND check_result_comments),
+		       EXISTS (SELECT 1 FROM integrations WHERE tenant_id = $1 AND provider = 'github' AND status = 'connected')`,
+		tenantID.String()).Scan(&f.Moves, &f.Comments, &f.GitHub); err != nil {
+		return f, fmt.Errorf("read what linked tickets follow: %w", err)
+	}
+	return f, nil
+}
+
+// AnyTaskTicketOf reports whether one of the findings is in a remediation task
+// with a ticket of its own that is told the state of the task.
+func (r *TicketingSyncSettingsRepository) AnyTaskTicketOf(ctx context.Context, tenantID shared.ID, findings []shared.ID) (bool, error) {
+	var any bool
+	if err := r.db.QueryRowContext(ctx, `
+		SELECT EXISTS (SELECT 1
+		  FROM remediation_task_members m
+		  JOIN ticket_links l ON l.tenant_id = m.tenant_id AND l.task_id = m.task_id AND l.state = 'active' AND l.role = 'own'
+		  JOIN integrations i ON i.tenant_id = l.tenant_id AND i.id = l.integration_id AND i.status = 'connected'
+		 WHERE m.tenant_id = $1 AND m.finding_id = ANY($2::uuid[]) AND m.left_at IS NULL AND m.role = 'primary')`,
+		tenantID.String(), pq.Array(sharedIDStrings(findings))).Scan(&any); err != nil {
+		return false, fmt.Errorf("read the tickets of the findings' tasks: %w", err)
+	}
+	return any, nil
+}
+
+// AnyIssueAt reports whether a connection of the organization files the issue
+// of a finding that waited for it when the finding reaches the status.
+func (r *TicketingSyncSettingsRepository) AnyIssueAt(ctx context.Context, tenantID shared.ID, status string) (bool, error) {
+	var on bool
+	if err := r.db.QueryRowContext(ctx, `
+		SELECT EXISTS (SELECT 1 FROM ticket_create_policies WHERE tenant_id = $1 AND create_from_status = $2)`, tenantID.String(), status).Scan(&on); err != nil {
+		return false, fmt.Errorf("read ticket create policies: %w", err)
+	}
+	return on, nil
 }
 
 // SetFindingFollowsTicket stores the switch. When it goes from off to on, the

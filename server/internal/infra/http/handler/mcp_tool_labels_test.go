@@ -6,11 +6,9 @@ import "testing"
 // read-only or safe to repeat: an application may run such a tool without
 // asking its user. Nothing is announced as deleting.
 func TestMCPToolLabelsSayWhatChangesData(t *testing.T) {
-	h, _, _ := newProposeHandler(t, makeScannerFinding(t))
-	h.SetWriteTools(&fakeConfirmer{approved: map[string]string{}}, &fakeCommenter{})
-	h.SetPentestDraftTool(&fakeDrafter{}, "https://openctem.example")
+	h := newFullMCP()
 	resp := wtRequest(t, h, true, allToolPerms(h), `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
-	changes := map[string]bool{"propose_finding_status": false, "draft_pentest_finding": false, "add_finding_comment": false}
+	changes := map[string]bool{"propose_finding_status": false, "draft_pentest_finding": false, "add_finding_comment": false, "report_fix": false, "withdraw_request": false}
 	for _, tl := range resp["result"].(map[string]any)["tools"].([]any) {
 		m := tl.(map[string]any)
 		name, _ := m["name"].(string)

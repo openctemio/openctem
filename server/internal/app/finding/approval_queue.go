@@ -49,6 +49,32 @@ func (s *VulnerabilityService) ListApprovalQueue(ctx context.Context, in Approva
 	})
 }
 
+// GetApprovalWithScope returns one request and its finding, read as the
+// caller (GetFindingWithScope). A request whose finding they may not read, or
+// of another tenant, is shared.ErrNotFound.
+func (s *VulnerabilityService) GetApprovalWithScope(ctx context.Context, tenantID, approvalID, actingUserID string, isAdmin bool) (*vulnerability.Approval, *vulnerability.Finding, error) {
+	if s.approvalRepo == nil {
+		return nil, nil, fmt.Errorf("%w: approval workflow not configured", shared.ErrValidation)
+	}
+	tid, err := shared.IDFromString(tenantID)
+	if err != nil {
+		return nil, nil, fmt.Errorf("%w: invalid tenant id", shared.ErrValidation)
+	}
+	aid, err := shared.IDFromString(approvalID)
+	if err != nil {
+		return nil, nil, fmt.Errorf("%w: invalid approval id", shared.ErrValidation)
+	}
+	a, err := s.approvalRepo.GetByTenantAndID(ctx, tid, aid)
+	if err != nil {
+		return nil, nil, err
+	}
+	f, err := s.GetFindingWithScope(ctx, tenantID, a.FindingID.String(), actingUserID, isAdmin)
+	if err != nil {
+		return nil, nil, err
+	}
+	return a, f, nil
+}
+
 // approvalQueueCounter counts both personal queues with one statement
 // (*postgres.FindingApprovalRepository).
 type approvalQueueCounter interface {

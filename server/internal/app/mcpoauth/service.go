@@ -1029,6 +1029,9 @@ type Principal struct {
 	// user holds a full-data role right now. False otherwise: the request
 	// reads only what the user's scope rows allow.
 	FullData bool
+	// RunsAtOnce: a write the organization lets run at once does not ask the
+	// user first. False: it asks.
+	RunsAtOnce bool
 	// Flow is how the person signed in when they allowed the connection.
 	Flow mcpoauth.Flow
 }
@@ -1118,6 +1121,7 @@ func (s *Service) AuthenticateAccessToken(ctx context.Context, raw, ip string, d
 		HeldAll:     all,
 		Held:        held,
 		FullData:    fullData,
+		RunsAtOnce:  !grant.AsksFirst(),
 		Flow:        grant.Flow,
 	}, nil
 }

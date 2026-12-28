@@ -1,0 +1,286 @@
+// Package aiact decides whether an AI agent working for a person may do
+// something at once, must ask the person first, or may not do it at all
+// (docs/specs/ai-acts.md). It only ever narrows: the permission check, the
+// data scope and the rules of the act itself come first and stay in force.
+package aiact
+
+import (
+	"fmt"
+	"slices"
+
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
+)
+
+// Way is what happens when an agent wants to do something.
+type Way string
+
+const (
+	WayRun   Way = "run"   // at once
+	WayAsk   Way = "ask"   // after the person confirmed the exact act on our page
+	WayNever Way = "never" // only in the console
+)
+
+// wayPerson is a default: ask, until the person switched the group on for
+// themselves. It is never the answer of Decide.
+const wayPerson Way = "person"
+
+// stricter is the more careful of two ways. A value nobody knows counts as
+// never.
+func stricter(a, b Way) Way {
+	rank := func(w Way) int {
+		switch w {
+		case WayRun:
+			return 0
+		case WayAsk:
+			return 1
+		default:
+			return 2
+		}
+	}
+	if rank(a) >= rank(b) {
+		if rank(a) == 2 {
+			return WayNever
+		}
+		return a
+	}
+	return stricter(b, a)
+}
+
+// Mode is the one choice an organization makes.
+type Mode string
+
+const (
+	// ModeNormal asks before what is hard to take back. It is what an
+	// organization that chose nothing has.
+	ModeNormal Mode = "normal"
+	// ModeAskAll asks before every change.
+	ModeAskAll Mode = "ask_all"
+	// ModeReadOnly allows no change.
+	ModeReadOnly Mode = "read_only"
+)
+
+// IsValid reports whether m is a known choice.
+func (m Mode) IsValid() bool { return m == ModeNormal || m == ModeAskAll || m == ModeReadOnly }
+
+// Group is a kind of work. Its strings are stored and part of the API.
+type Group string
+
+const (
+	GroupReadFindings   Group = "read_findings"
+	GroupReadAssets     Group = "read_assets"
+	GroupReadScans      Group = "read_scans"
+	GroupReadCompliance Group = "read_compliance"
+	GroupReadPentest    Group = "read_pentest"
+	GroupComment        Group = "comment"
+	GroupFix            Group = "fix"
+	GroupRequest        Group = "request"
+	GroupAssign         Group = "assign"
+	GroupStatus         Group = "status"
+	GroupTasks          Group = "tasks"
+	GroupPentestDraft   Group = "pentest_draft"
+	GroupPentestResult  Group = "pentest_result"
+	GroupAssets         Group = "assets"
+	GroupScans          Group = "scans"
+	GroupBulk           Group = "bulk"
+	GroupExport         Group = "export"
+	GroupDelete         Group = "delete"
+	GroupDecide         Group = "decide"
+	GroupSecrets        Group = "secrets"
+	GroupAdmin          Group = "admin"
+)
+
+type rule struct {
+	reads bool
+	way   Way // what we ship
+	floor Way // what no setting goes below
+}
+
+// rules are the shipped way and the floor of every group. What can start a
+// scan, change a ticket or run an automation has the floor ask: a fix, a
+// status, a task, a pentest result, an asset.
+var rules = map[Group]rule{ //nolint:gochecknoglobals // fixed table
+	GroupReadFindings:   {reads: true, way: WayRun, floor: WayRun},
+	GroupReadAssets:     {reads: true, way: WayRun, floor: WayRun},
+	GroupReadScans:      {reads: true, way: WayRun, floor: WayRun},
+	GroupReadCompliance: {reads: true, way: WayRun, floor: WayRun},
+	GroupReadPentest:    {reads: true, way: WayRun, floor: WayRun},
+	GroupComment:        {way: WayRun, floor: WayRun},
+	GroupRequest:        {way: WayRun, floor: WayRun},
+	GroupPentestDraft:   {way: WayRun, floor: WayRun},
+	GroupAssign:         {way: wayPerson, floor: WayRun},
+	GroupFix:            {way: WayAsk, floor: WayAsk},
+	GroupStatus:         {way: WayAsk, floor: WayAsk},
+	GroupTasks:          {way: WayAsk, floor: WayAsk},
+	GroupPentestResult:  {way: WayAsk, floor: WayAsk},
+	GroupAssets:         {way: WayAsk, floor: WayAsk},
+	GroupScans:          {way: WayAsk, floor: WayAsk},
+	GroupBulk:           {way: WayAsk, floor: WayAsk},
+	GroupExport:         {way: WayAsk, floor: WayAsk},
+	GroupDelete:         {way: WayAsk, floor: WayAsk},
+	GroupDecide:         {way: WayNever, floor: WayNever},
+	GroupSecrets:        {way: WayNever, floor: WayNever},
+	GroupAdmin:          {way: WayNever, floor: WayNever},
+}
+
+// GroupOf returns the group of a permission; false for one nobody placed.
+func GroupOf(perm string) (Group, bool) {
+	g, ok := groupOf[perm]
+	return g, ok
+}
+
+var groupOf = func() map[string]Group { //nolint:gochecknoglobals // index of the fixed table
+	m := make(map[string]Group)
+	for g, perms := range permissionsOf {
+		for _, p := range perms {
+			m[p] = g
+		}
+	}
+	return m
+}()
+
+// Settings are the choices that count for one call. The zero value is an
+// organization and a person who chose nothing, on a connection that may work.
+type Settings struct {
+	Mode Mode
+	// Groups are the groups the organization set differently from its mode.
+	Groups map[Group]Way
+	// PersonGroups are the groups the person switched on for themselves; it
+	// counts only where the group waits for that.
+	PersonGroups map[Group]bool
+	// ConnectionReads is a connection its person allowed only to read.
+	ConnectionReads bool
+}
+
+// Decide says how an agent may use a permission under the settings. also names
+// further groups the act belongs to (many at once, sending out): the
+// strictest of all counts. A permission or group nobody placed is WayNever.
+func Decide(s Settings, perm string, also ...Group) Way {
+	g, ok := GroupOf(perm)
+	if !ok {
+		return WayNever
+	}
+	way := s.wayOf(g)
+	for _, more := range also {
+		way = stricter(way, s.wayOf(more))
+	}
+	return way
+}
+
+func (s Settings) wayOf(g Group) Way {
+	r, ok := rules[g]
+	if !ok {
+		return WayNever
+	}
+	if !r.reads && s.ConnectionReads {
+		return WayNever
+	}
+	way := r.way
+	if !r.reads {
+		switch s.Mode {
+		case "", ModeNormal:
+		case ModeAskAll:
+			way = stricter(resolvePerson(way, false), WayAsk)
+		default: // read only, and a mode this version does not know
+			return WayNever
+		}
+	}
+	if set, ok := s.Groups[g]; ok {
+		way = set
+	}
+	return stricter(resolvePerson(way, s.PersonGroups[g] && r.way == wayPerson), r.floor)
+}
+
+// BlocksReading reports whether the settings keep a kind of reading from an
+// agent. A change is not its answer: there Decide speaks.
+func (s Settings) BlocksReading(perm string) bool {
+	g, ok := GroupOf(perm)
+	return ok && rules[g].reads && s.wayOf(g) == WayNever
+}
+
+// Choice is one kind of work as the settings page shows it: what counts under
+// each mode, and what an organization may set.
+type Choice struct {
+	Group   Group
+	Reads   bool
+	ByMode  map[Mode]Way
+	Allowed []Way
+}
+
+// Choices describes the kinds of work of in that an organization may set, in
+// a fixed order.
+func Choices(in []Group) []Choice {
+	out := []Choice{}
+	for _, g := range order {
+		r := rules[g]
+		if !slices.Contains(in, g) || r.floor == WayNever {
+			continue
+		}
+		c := Choice{Group: g, Reads: r.reads, ByMode: map[Mode]Way{}}
+		for _, m := range []Mode{ModeNormal, ModeAskAll, ModeReadOnly} {
+			c.ByMode[m] = Settings{Mode: m}.wayOf(g)
+		}
+		for _, w := range []Way{WayRun, WayAsk, WayNever} {
+			if ValidateChoice("", map[string]string{string(g): string(w)}) == nil {
+				c.Allowed = append(c.Allowed, w)
+			}
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
+// order is how the kinds of work are listed: reading first, then what is
+// easy to take back, then what is not.
+var order = []Group{ //nolint:gochecknoglobals // fixed list
+	GroupReadFindings, GroupReadAssets, GroupReadScans, GroupReadCompliance, GroupReadPentest,
+	GroupComment, GroupRequest, GroupPentestDraft, GroupAssign, GroupFix, GroupStatus, GroupTasks, GroupPentestResult, GroupAssets,
+	GroupScans, GroupBulk, GroupExport, GroupDelete, GroupDecide, GroupSecrets, GroupAdmin,
+}
+
+// ParseSettings reads the stored choice of an organization. Nothing stored is
+// the default; what this version does not know stays in force as never.
+func ParseSettings(mode string, groups map[string]string) Settings {
+	s := Settings{Mode: Mode(mode)}
+	if len(groups) > 0 {
+		s.Groups = make(map[Group]Way, len(groups))
+		for g, w := range groups {
+			s.Groups[Group(g)] = Way(w)
+		}
+	}
+	return s
+}
+
+// ValidateChoice checks a choice before it is stored: a known mode, groups an
+// organization may set, and no way below a group's floor.
+func ValidateChoice(mode string, groups map[string]string) error {
+	if mode != "" && !Mode(mode).IsValid() {
+		return fmt.Errorf("%w: mode must be normal, ask_all or read_only", shared.ErrValidation)
+	}
+	for g, w := range groups {
+		r, ok := rules[Group(g)]
+		if !ok || r.floor == WayNever {
+			return fmt.Errorf("%w: %q is not a kind of work that can be set", shared.ErrValidation, g)
+		}
+		way := Way(w)
+		if way != WayRun && way != WayAsk && way != WayNever {
+			return fmt.Errorf("%w: %s must be run, ask or never", shared.ErrValidation, g)
+		}
+		if r.reads && way == WayAsk {
+			return fmt.Errorf("%w: %s is reading: run or never", shared.ErrValidation, g)
+		}
+		if stricter(way, r.floor) != way {
+			return fmt.Errorf("%w: %s always asks", shared.ErrValidation, g)
+		}
+	}
+	return nil
+}
+
+func resolvePerson(w Way, on bool) Way {
+	if w != wayPerson {
+		return w
+	}
+	if on {
+		return WayRun
+	}
+	return WayAsk
+}
