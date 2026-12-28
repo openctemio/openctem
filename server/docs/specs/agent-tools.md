@@ -103,6 +103,15 @@ it happens, and what keeps it that way. The tools of each area come with their o
 
 - Correcting a value on the card before the press, and carrying a change out on the press itself.
 
+## Tools to build next
+
+`not-yet` in `testdata/agent_routes_web_only.txt` means that a tool is owed. These come next, in this order, each together with its
+routes or soon after them. A change asks or runs by the same table as every other one (`aiact`), and a read follows what the person may see.
+
+1. **Reviewer of a finding:** set and clear it, for one finding and for many (many at once always asks), and who could review it.
+2. **Who contributed** to a finding.
+3. **Questions on a finding:** ask, answer, take back, and who can be asked.
+
 ## Tests
 
 | Requirement | Test |
