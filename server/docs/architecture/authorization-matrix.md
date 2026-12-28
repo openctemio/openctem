@@ -60,7 +60,7 @@ Team roles are used for team management operations:
 |------|-------|-------------|
 | `owner` | 4 | Team owner - full control, can delete team |
 | `admin` | 3 | Team admin - manage members, invitations, settings |
-| `member` | 2 | Team member - create/edit resources |
+| `member` | 2 | Team member - create/edit resources, but not the business unit of an asset group (`ctem:priority_rules:write`) |
 | `viewer` | 1 | Team viewer - read-only access |
 
 ### Editing a custom role
@@ -2364,6 +2364,7 @@ a personal address, or be a work domain nobody has verified.
 | `GET /components/{id}/assets` (reverse lookup), `GET /components` (incl. `?asset_id=`, export), `POST/PUT/DELETE /components[/{id}]`, `POST /components/import?asset_id=`, `GET /vulnerabilities/...` dependency detail | **bypass**: names, criticality and risk of every asset using a package; writes on any asset of the tenant | the reverse lookup and list only show in-scope assets (`dataScopeCond` in SQL); an out-of-scope asset id or dependency id answers 404 (`ComponentService`, `SBOMImportService`; L-10) |
 | `/repositories/{id}/branches/**` (list, get, default, compare, create, update, delete) | **bypass** (tenant only) | the repository must be in scope (`AssetService.GetAssetInCallerScope`): 404 otherwise (L-10) |
 | `GET /threat-models` (+ `/{id}`, `/{id}/coverage`), `POST /threat-models/generate` | **bypass** (crown-jewel model names, threat paths through any asset) | crown-jewel models of out-of-scope assets are hidden (404 by id, also on generate, which names the asset); a threat is listed and counted in coverage only when its entry point, target, hop and evidence finding are all in scope. A restricted member's model counters (`threats_total`, `threats_open`, `threats_mitigated`, `threats_covered`, `coverage_pct`, in the list, the model and generate) are counted over the threats in scope; an unrestricted caller gets the stored organization totals |
+| `POST /asset-groups`, `PUT/DELETE /asset-groups/{id}`, `DELETE /asset-groups/bulk` with a business unit | group permission only (the unit changes the effective criticality of the group's assets) | setting, changing or clearing the unit, and deleting a group that has one, also need `ctem:priority_rules:write` (403, nothing stored); an unchanged unit is no change, and a unit the caller cannot see gives the answer of an unknown name |
 | `GET/POST/DELETE /business-services/{id}/assets`, `POST/DELETE /business-units/{id}/assets` | **bypass** (names; links change an asset's effective criticality) | the list shows in-scope (and not deleted) assets; linking or unlinking an out-of-scope asset answers 404 (L-10) |
 | `GET /ctem-cycles/{id}/scope` | bypass (asset names of the snapshot) | in-scope assets of the snapshot only (L-10) |
 | `/credentials/**` (list, identities, identity exposures, related, stats, get, reveal, resolve, accept, false-positive, reactivate) | **bypass**: every leak of the tenant, incl. reveal and state changes, while `/exposures/{id}` hid the same row | leaks on in-scope assets only (`dataScopeCond`); an asset-less leak is in nobody's asset scope (unrestricted callers only); by id: 404. Stats count only those (and only credentials) (L-10) |

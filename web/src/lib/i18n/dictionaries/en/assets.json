@@ -609,6 +609,7 @@
   "assets.graph.truncated": "Not every related asset fits: the rest are counted in groups. Lower the hops or expand one asset at a time.",
   "assets.groups.bu.create": "Create one",
   "assets.groups.bu.custom": "Or type a business unit…",
+  "assets.groups.bu.locked": "Only an owner or an administrator can change the business unit.",
   "assets.groups.bu.none": "No business units yet.",
   "assets.groups.detail.severityDesc": "The same findings as the group’s count; each row opens them",
   "assets.groups.detail.severityLink": "Open {count} {severity} findings of this group",

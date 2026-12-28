@@ -609,6 +609,7 @@
   "assets.graph.truncated": "Không thể hiện hết các tài sản liên quan: phần còn lại được đếm trong các nhóm. Giảm số bước hoặc mở rộng từng tài sản.",
   "assets.groups.bu.create": "Tạo đơn vị",
   "assets.groups.bu.custom": "Hoặc nhập một đơn vị kinh doanh…",
+  "assets.groups.bu.locked": "Chỉ chủ sở hữu hoặc quản trị viên mới đổi được đơn vị kinh doanh.",
   "assets.groups.bu.none": "Chưa có đơn vị kinh doanh nào.",
   "assets.groups.detail.severityDesc": "Cùng các phát hiện được đếm cho nhóm; mỗi dòng mở danh sách tương ứng",
   "assets.groups.detail.severityLink": "Mở {count} phát hiện mức {severity} của nhóm này",

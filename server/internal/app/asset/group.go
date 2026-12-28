@@ -75,6 +75,9 @@ type CreateAssetGroupInput struct {
 	// Rule is an optional group rule document (assetgroupdom.Rule): the
 	// group then fills itself.
 	Rule json.RawMessage
+	// CanChangeContext: the caller may change what drives finding priority,
+	// so also the unit the group is linked to.
+	CanChangeContext bool
 }
 
 // UpdateAssetGroupInput represents input for updating an asset group.
@@ -89,6 +92,8 @@ type UpdateAssetGroupInput struct {
 	// string is an explicit "clear the owner email" and must be allowed through.
 	OwnerEmail *string  `validate:"omitempty,max=255"`
 	Tags       []string `validate:"omitempty,max=20,dive,max=50"`
+	// CanChangeContext: see CreateAssetGroupInput.
+	CanChangeContext bool
 }
 
 // ListAssetGroupsInput represents input for listing asset groups.
@@ -174,7 +179,7 @@ func (s *AssetGroupService) CreateAssetGroup(ctx context.Context, input CreateAs
 		return nil, err
 	}
 
-	if err := s.limitUnitLink(ctx, tenantID, group); err != nil {
+	if err := s.limitUnitLink(ctx, tenantID, group, input.CanChangeContext, true); err != nil {
 		return nil, err
 	}
 	if err := s.repo.Create(ctx, group); err != nil {
@@ -323,7 +328,19 @@ func (s *AssetGroupService) RequireReadable(ctx context.Context, tenantID string
 
 // limitUnitLink binds the group's business-unit label to what the caller may
 // see before a save (see LimitUnitLink). A group without a label links nothing.
-func (s *AssetGroupService) limitUnitLink(ctx context.Context, tenantID shared.ID, group *assetgroupdom.AssetGroup) error {
+//
+// The link sets the effective criticality of the group's assets, so a caller
+// who may not change that (canChange) never writes it: a changed label is
+// refused when a link they can see would appear, change or go, and is stored
+// as text otherwise, which tells them nothing about a unit they cannot see.
+func (s *AssetGroupService) limitUnitLink(ctx context.Context, tenantID shared.ID, group *assetgroupdom.AssetGroup, canChange, relabelled bool) error {
+	if !canChange {
+		group.KeepUnitLink()
+		if !relabelled {
+			return nil
+		}
+		return s.requireSameUnit(ctx, tenantID, group.ID(), group.BusinessUnit())
+	}
 	if group.BusinessUnit() == "" {
 		return nil
 	}
@@ -333,6 +350,28 @@ func (s *AssetGroupService) limitUnitLink(ctx context.Context, tenantID shared.I
 	}
 	group.LimitUnitLink(scope)
 	return nil
+}
+
+// ErrGroupUnitForbidden refuses a change of the business unit of a group to a
+// caller who may not change what drives finding priority.
+var ErrGroupUnitForbidden = fmt.Errorf("%w: changing the business unit of an asset group needs the permission to manage priority rules", shared.ErrForbidden)
+
+// requireSameUnit refuses (ErrGroupUnitForbidden) when label names another
+// unit than the group's, counting only units the caller can see. An empty
+// label names none.
+func (s *AssetGroupService) requireSameUnit(ctx context.Context, tenantID, groupID shared.ID, label string) error {
+	scope, err := s.dataScope.Resolve(ctx, tenantID)
+	if err != nil {
+		return fmt.Errorf("resolve data scope: %w", err)
+	}
+	current, named, err := s.repo.UnitLinks(ctx, tenantID, groupID, label, scope)
+	if err != nil {
+		return err
+	}
+	if (current == nil && named == nil) || (current != nil && named != nil && *current == *named) {
+		return nil
+	}
+	return ErrGroupUnitForbidden
 }
 
 // writableGroup loads the group of the tenant for a change by the caller. A
@@ -466,7 +505,8 @@ func (s *AssetGroupService) updateAssetGroup(ctx context.Context, tenantIDStr st
 		group.SetTags(input.Tags)
 	}
 
-	if err := s.limitUnitLink(ctx, tenantID, group); err != nil {
+	relabelled := !strings.EqualFold(group.BusinessUnit(), before.BusinessUnit)
+	if err := s.limitUnitLink(ctx, tenantID, group, input.CanChangeContext, relabelled); err != nil {
 		return nil, err
 	}
 	if err := s.repo.Update(ctx, tenantID, group); err != nil {
@@ -491,7 +531,10 @@ func (s *AssetGroupService) updateAssetGroup(ctx context.Context, tenantIDStr st
 // returns the stored name of the deleted group (loaded in the tenant, for the
 // audit entry).
 // Security: tenantID required so the SQL DELETE is tenant-scoped (S-1 audit).
-func (s *AssetGroupService) DeleteAssetGroup(ctx context.Context, tenantIDStr string, id shared.ID) (string, error) {
+//
+// Deleting a group takes its assets out of its business unit, so it needs
+// canChangeContext when the caller sees that the group has one.
+func (s *AssetGroupService) DeleteAssetGroup(ctx context.Context, tenantIDStr string, id shared.ID, canChangeContext bool) (string, error) {
 	tenantID, err := shared.IDFromString(tenantIDStr)
 	if err != nil {
 		return "", fmt.Errorf("%w: invalid tenant id format", shared.ErrValidation)
@@ -499,6 +542,11 @@ func (s *AssetGroupService) DeleteAssetGroup(ctx context.Context, tenantIDStr st
 	group, _, err := s.writableGroup(ctx, tenantID, id)
 	if err != nil {
 		return "", err
+	}
+	if !canChangeContext {
+		if err := s.requireSameUnit(ctx, tenantID, id, ""); err != nil {
+			return "", err
+		}
 	}
 	if err := s.repo.Delete(ctx, tenantID, id); err != nil {
 		return "", err
@@ -864,7 +912,7 @@ func (s *AssetGroupService) BulkUpdateAssetGroups(ctx context.Context, tenantID 
 }
 
 // BulkDeleteAssetGroups deletes multiple asset groups.
-func (s *AssetGroupService) BulkDeleteAssetGroups(ctx context.Context, tenantIDStr string, groupIDs []string) *BulkGroupResult {
+func (s *AssetGroupService) BulkDeleteAssetGroups(ctx context.Context, tenantIDStr string, groupIDs []string, canChangeContext bool) *BulkGroupResult {
 	res := &BulkGroupResult{}
 	for _, idStr := range groupIDs {
 		id, err := shared.IDFromString(idStr)
@@ -873,7 +921,7 @@ func (s *AssetGroupService) BulkDeleteAssetGroups(ctx context.Context, tenantIDS
 			continue
 		}
 
-		name, err := s.DeleteAssetGroup(ctx, tenantIDStr, id)
+		name, err := s.DeleteAssetGroup(ctx, tenantIDStr, id, canChangeContext)
 		if err != nil {
 			s.logger.Warn("bulk delete failed for group", "id", idStr, "error", err)
 			res.fail(idStr, err.Error())
