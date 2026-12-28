@@ -20,6 +20,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { useTranslation } from '@/context/i18n-provider'
 import { SettingsSaveBar } from '@/features/shared/components/settings-save-bar'
+import { ErrorState } from '@/features/shared'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import {
   MAX_LIMIT,
@@ -71,7 +72,11 @@ export function AssistantSettingsCard({
       <Card id="ai-assistant">
         <CardContent className="py-6">
           {error ? (
-            <p className="text-sm text-destructive">{getErrorMessage(error)}</p>
+            <ErrorState
+              title={t('settings.ai.tabs.assistant', 'Assistant')}
+              error={error}
+              onRetry={() => void mutate()}
+            />
           ) : (
             <Skeleton className="h-40 w-full" />
           )}

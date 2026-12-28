@@ -25,7 +25,13 @@ import { useAIMasking } from '@/features/ai-triage/api/use-ai-masking'
 import { useAISettings } from '@/features/ai-triage/api/use-ai-settings'
 import { AssistantSettingsCard } from '@/features/assistant/components/assistant-settings-card'
 import { useTenantModules } from '@/features/integrations/api/use-tenant-modules'
-import { PageHeader, ReadOnlyNotice, PageStack, SettingsSaveScope } from '@/features/shared'
+import {
+  ErrorState,
+  PageHeader,
+  ReadOnlyNotice,
+  PageStack,
+  SettingsSaveScope,
+} from '@/features/shared'
 import { useUrlFilter } from '@/hooks/use-url-param'
 import { Permission, useCanMutate, useHasPermission } from '@/lib/permissions'
 
@@ -115,11 +121,12 @@ export default function AISettingsPage() {
   }, [available, tab, setUrlTab])
 
   // A refresh that fails keeps the numbers already read.
-  const statusError =
-    (settings.error && !settings.data ? settings.error : undefined) ??
-    (config.error && !config.data ? config.error : undefined) ??
-    (masking.error && !masking.data ? masking.error : undefined)
-  const enabled = settings.data?.enabled === true
+  const failed = [settings, config, masking].filter((read) => read.error && !read.data)
+  const statusError = failed[0]?.error
+  // On the first tab the card of the failed setting says it itself.
+  const saidByCard = tab === 'provider' && failed.includes(settings)
+  // Settings that were not read do not say that the AI is off.
+  const enabled = !settings.data || settings.data.enabled
 
   return (
     <Main>
@@ -154,10 +161,17 @@ export default function AISettingsPage() {
           settings={settings.data}
           config={config.data}
           masking={masking.data}
-          loading={settings.isLoading}
+          loading={settings.isLoading || config.isLoading || masking.isLoading}
           error={statusError}
           onTab={setUrlTab}
         />
+        {!!statusError && !saidByCard && (
+          <ErrorState
+            title={t('settings.ai.title', 'AI settings')}
+            error={statusError}
+            onRetry={() => failed.forEach((read) => void read.mutate())}
+          />
+        )}
 
         <SettingsSaveScope>
           <Tabs value={tab} onValueChange={setUrlTab}>
@@ -191,6 +205,7 @@ export default function AISettingsPage() {
                   settings={settings.data}
                   isLoading={settings.isLoading}
                   error={settings.error}
+                  onRetry={() => void settings.mutate()}
                   canEdit={canEdit}
                   onSaved={async (next) => {
                     await settings.mutate(next, { revalidate: false })
@@ -233,7 +248,12 @@ export default function AISettingsPage() {
 
             <TabsContent keep value="limits">
               <PageStack>
-                <AIUsageCard config={config.data} />
+                <AIUsageCard
+                  config={config.data}
+                  isLoading={config.isLoading}
+                  error={config.error}
+                  onRetry={() => void config.mutate()}
+                />
                 <AIMaskingSection canEdit={canEdit} />
               </PageStack>
             </TabsContent>

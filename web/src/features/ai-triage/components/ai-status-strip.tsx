@@ -46,6 +46,9 @@ export function AIStatusStrip({
   const masked = real ? 0 : (masking?.classes.filter((c) => c.masked).length ?? 0)
   const classes = masking?.classes.length ?? 0
 
+  // A person who may not read a part sees no value for it, never "Off" or 0.
+  const notRead = '—'
+
   const source =
     settings?.source === 'own'
       ? t('settings.ai.status.sourceOwn', 'Own provider')
@@ -72,9 +75,14 @@ export function AIStatusStrip({
     {
       key: 'month',
       label: t('settings.ai.status.month', 'This month'),
-      value: limit > 0 ? `${Math.min(100, Math.round((used / limit) * 100))}%` : formatNumber(used),
-      hint:
-        limit > 0
+      value: !config
+        ? notRead
+        : limit > 0
+          ? `${Math.min(100, Math.round((used / limit) * 100))}%`
+          : formatNumber(used),
+      hint: !config
+        ? undefined
+        : limit > 0
           ? t('settings.ai.status.monthOfLimit', 'of {limit} tokens', {
               limit: formatNumber(limit),
             })
@@ -85,15 +93,17 @@ export function AIStatusStrip({
     {
       key: 'auto',
       label: t('settings.ai.status.auto', 'Automatic triage'),
-      value: config?.autoTriageEnabled
-        ? t('settings.ai.status.on', 'On')
-        : t('settings.ai.status.off', 'Off'),
+      value: !config
+        ? notRead
+        : config.autoTriageEnabled
+          ? t('settings.ai.status.on', 'On')
+          : t('settings.ai.status.off', 'Off'),
       onClick: () => onTab('features'),
     },
     {
       key: 'masking',
       label: t('settings.ai.status.masking', 'Masked data kinds'),
-      value: classes > 0 ? `${masked}/${classes}` : '—',
+      value: classes > 0 ? `${masked}/${classes}` : notRead,
       hint: real ? t('settings.ai.status.maskingReal', 'real data is on') : undefined,
       onClick: () => onTab('limits'),
     },
