@@ -532,9 +532,6 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	if svc.SLA != nil && repos.FindingSLARestart != nil {
 		vulnHandler.SetSLABasis(svc.SLA, repos.FindingSLARestart)
 	}
-	if svc.BulkGuard != nil {
-		vulnHandler.SetBulkGuard(svc.BulkGuard)
-	}
 	if svc.Retest != nil {
 		// Retest of the open findings of selected vulnerabilities.
 		vulnHandler.SetBulkRetester(svc.Retest)
@@ -1132,6 +1129,8 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		// every replica spends one budget (in-memory fallback on a Redis error).
 		AuthRateLimitBackend: middleware.NewRedisAuthRateLimitBackend(deps.RedisClient, log),
 	}
+
+	handlers.AITriage.SetWorks(handlers.AICheck)
 
 	// SSO handler (always initialized - uses DB-stored provider configs)
 	// Scan profile changes go to the tenant's audit log.
