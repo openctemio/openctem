@@ -8,6 +8,7 @@ import { navigateAfterSessionChange } from '@/lib/session-navigation'
 import { getCookie } from '@/lib/cookies'
 import { env } from '@/lib/env'
 import { validateRedirectUrl } from '@/lib/redirect'
+import { announceSessionEnd } from '@/lib/session-end'
 
 import { localLogoutAction, type MfaPurpose } from '../actions/local-auth-actions'
 import { MfaSessionStep } from './mfa-session-step'
@@ -53,6 +54,7 @@ export function TwoFactorSetup({ next, org }: { next?: string; org?: string }) {
     if (target !== '/') params.set('returnTo', target)
     const login = `/login?${params.toString()}`
     // Drop the dead session cookies first: /login treats a cookie as signed in.
+    announceSessionEnd({ signedOut: false })
     localLogoutAction(login).catch(() => {
       navigateAfterSessionChange(login, { replace: true })
     })

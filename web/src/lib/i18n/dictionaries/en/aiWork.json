@@ -79,6 +79,8 @@
   "aiWork.kind.people": "Pentest and bug bounty",
   "aiWork.kind.secrets": "Secrets",
   "aiWork.kind.web": "Web",
+  "aiWork.leftOut.already_with_ai": "already with AI",
+  "aiWork.leftOut.answered_since": "answered after this work was prepared",
   "aiWork.leftOut.asset_out_of_scope": "on an asset out of scope",
   "aiWork.leftOut.closed": "closed",
   "aiWork.leftOut.kind_not_chosen": "not chosen after the trial",
