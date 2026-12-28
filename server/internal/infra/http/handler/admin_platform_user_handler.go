@@ -16,6 +16,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/admin"
 	"github.com/openctemio/openctem/server/pkg/domain/platformauthz"
+	"github.com/openctemio/openctem/server/pkg/domain/refusedsignin"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/passwordlink"
@@ -277,6 +278,14 @@ func (h *AdminPlatformUserHandler) List(w http.ResponseWriter, r *http.Request) 
 	for _, s := range rows {
 		resp.Data = append(resp.Data, toPlatformUserListItem(s, now))
 	}
+	if address, whole := refusedsignin.WholeAddress(q); whole {
+		resp.SignIn, err = h.signInByAddress(r, address, now)
+		if err != nil {
+			h.logger.Error("find the account of an address", "error", logger.SanitizeError(err))
+			apierror.InternalServerError("could not list accounts").WriteJSON(w)
+			return
+		}
+	}
 	writeJSON(w, http.StatusOK, resp)
 }
 
@@ -339,9 +348,11 @@ func (h *AdminPlatformUserHandler) Get(w http.ResponseWriter, r *http.Request) {
 		apierror.NotFound("user").WriteJSON(w)
 		return
 	}
+	now := time.Now()
 	resp := AdminPlatformUserDetailResponse{
 		EmailDelivery:             h.emailDelivery != nil && h.emailDelivery(),
-		AdminPlatformUserResponse: toPlatformUserResponse(d.PlatformUserSummary, time.Now()),
+		SignIn:                    h.signInAnswer(r.Context(), d.Email, &d.PlatformUserSummary, now),
+		AdminPlatformUserResponse: toPlatformUserResponse(d.PlatformUserSummary, now),
 		MembershipList:            make([]AdminPlatformUserMembership, 0, len(d.Memberships)),
 		Identities:                make([]AdminPlatformUserIdentity, 0, len(d.Identities)),
 		Sessions:                  make([]AdminPlatformUserSession, 0, len(d.Sessions)),

@@ -6,9 +6,14 @@ package handler
 
 import (
 	"context"
+	"net/http"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/pkg/domain/refusedsignin"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/user"
+	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 // Causes, in the order they are looked for.
@@ -72,4 +77,89 @@ type AdminSignInAnswer struct {
 	RecordsComplete  bool `json:"records_complete"`
 	// KeptDays is how far back the record goes.
 	KeptDays int `json:"kept_days"`
+}
+
+// signInByAddress answers for a searched address. A console administrator's
+// account answers like no account to somebody who may not see those, and its
+// tries are left out: they would tell the two apart.
+func (h *AdminPlatformUserHandler) signInByAddress(r *http.Request, address string, now time.Time) (*AdminSignInAnswer, error) {
+	account, err := h.dir.ByAddress(r.Context(), address)
+	if err != nil && !shared.IsNotFound(err) {
+		return nil, err
+	}
+	if err != nil || account.Erased {
+		account = nil
+	}
+	seesAll := adminIsSuper(r)
+	hidden := account != nil && account.IsPlatformAdmin && !seesAll
+	if hidden {
+		account = nil
+	}
+	a := h.signInAnswer(r.Context(), address, account, now)
+	a.MayBeHidden = account == nil && !seesAll
+	if hidden {
+		a.Refused = []AdminSignInRefused{}
+	}
+	return a, nil
+}
+
+// signInAnswer is why an address cannot sign in; account is nil when it has
+// none. A record that cannot be read costs the tries, never the cause.
+func (h *AdminPlatformUserHandler) signInAnswer(ctx context.Context, address string, account *postgres.PlatformUserSummary, now time.Time) *AdminSignInAnswer {
+	a := &AdminSignInAnswer{
+		Cause: signInCause(account, now), EmailDelivery: h.emailDelivery != nil && h.emailDelivery(),
+		Refused: []AdminSignInRefused{}, KeptDays: refusedsignin.KeptDays,
+	}
+	if account != nil {
+		a.AccountID, a.AuthProvider, a.LastFailureAt = account.ID, account.AuthProvider, account.LastFailedLoginAt
+		if a.Cause == signInLocked {
+			a.LockedUntil = account.LockedUntil
+		}
+	}
+	if h.refused == nil {
+		return a
+	}
+	refused, complete, err := h.refused.ForAddress(ctx, address)
+	if err != nil {
+		h.logger.Error("read the record of refused sign-ins", "error", logger.SanitizeError(err))
+		return a
+	}
+	a.RecordsAvailable, a.RecordsComplete = true, complete
+	for _, f := range refused {
+		a.Refused = append(a.Refused, AdminSignInRefused{Reason: string(f.Reason), Tries: f.Tries, FirstAt: f.FirstAt, LastAt: f.LastAt})
+	}
+	return a
+}
+
+// signInCause is the first cause that fits the account as it is now.
+func signInCause(u *postgres.PlatformUserSummary, now time.Time) string {
+	if u == nil {
+		return signInNoAccount
+	}
+	provider := user.AuthProvider(u.AuthProvider)
+	switch {
+	case u.Status != string(user.StatusActive):
+		return signInBlocked
+	case u.LockedUntil != nil && u.LockedUntil.After(now):
+		return signInLocked
+	case provider == user.AuthProviderGoogle, provider == user.AuthProviderGitHub, provider == user.AuthProviderMicrosoft:
+		return signInProvider
+	case provider != user.AuthProviderLocal:
+		return signInOrganization
+	case !u.HasPassword && u.UsesOrganization:
+		return signInOrganization
+	case !u.HasPassword:
+		return signInPasswordNotSet
+	case !u.EmailVerified:
+		return signInNotVerified
+	}
+	if u.LastFailedLoginAt != nil && (u.LastLoginAt == nil || u.LastFailedLoginAt.After(*u.LastLoginAt)) {
+		switch u.LastFailedLoginReason {
+		case user.FailedLoginWrongPassword:
+			return signInWrongPassword
+		case user.FailedLoginWrongCode:
+			return signInWrongCode
+		}
+	}
+	return signInNothingFound
 }

@@ -718,6 +718,7 @@ func (s *AuthService) authenticatePassword(ctx context.Context, rawEmail, passwo
 			// login, preventing account enumeration via response timing.
 			_ = s.passwordHasher.Verify(password, s.dummyPasswordHash())
 			s.logRefusedSignIn(refusedUnknownAccount, nil)
+			recordRefused(ctx, s.refused, email, refusedsignin.PasswordNoLocalPassword)
 			return nil, ErrInvalidCredentials
 		}
 		return nil, fmt.Errorf("failed to get user: %w", err)
@@ -731,6 +732,7 @@ func (s *AuthService) authenticatePassword(ctx context.Context, rawEmail, passwo
 	if u.AuthProvider() != userdom.AuthProviderLocal || passwordHash == nil {
 		_ = s.passwordHasher.Verify(password, s.dummyPasswordHash())
 		s.logRefusedSignIn(refusedNoPassword, u)
+		recordRefused(ctx, s.refused, email, refusedsignin.PasswordNoLocalPassword)
 		return nil, ErrInvalidCredentials
 	}
 	// A locked account gives the wrong-password answer to every password,
@@ -2037,11 +2039,19 @@ type ForgotPasswordResult struct {
 // ForgotPassword initiates a password reset.
 func (s *AuthService) ForgotPassword(ctx context.Context, input ForgotPasswordInput) (*ForgotPasswordResult, error) {
 	email := strings.TrimSpace(strings.ToLower(input.Email))
+	// noLink notes why no link was made, for a person who asked: an
+	// administrator is told on the spot.
+	noLink := func(reason refusedsignin.Reason) {
+		if !input.ByAdministrator {
+			recordRefused(ctx, s.refused, email, reason)
+		}
+	}
 
 	u, err := s.userRepo.GetByEmail(ctx, email)
 	if err != nil {
 		if shared.IsNotFound(err) {
 			// Don't reveal if email exists
+			noLink(refusedsignin.ResetNoAccount)
 			return &ForgotPasswordResult{}, nil
 		}
 		return nil, fmt.Errorf("failed to get user: %w", err)
@@ -2049,6 +2059,7 @@ func (s *AuthService) ForgotPassword(ctx context.Context, input ForgotPasswordIn
 
 	// Only allow password reset for local users
 	if u.AuthProvider() != userdom.AuthProviderLocal {
+		noLink(refusedsignin.ResetOtherSignIn)
 		return &ForgotPasswordResult{}, nil
 	}
 	// A mailbox on a domain whose verified owner lost it (lapsed or
@@ -2061,6 +2072,9 @@ func (s *AuthService) ForgotPassword(ctx context.Context, input ForgotPasswordIn
 			if lerr != nil || lapsed {
 				s.logger.Warn("password reset by email refused: the email domain lost its verified owner",
 					"user_id", u.ID().String(), "lookup_failed", lerr != nil)
+				if lapsed {
+					noLink(refusedsignin.ResetDomainLapsed)
+				}
 				return &ForgotPasswordResult{}, nil //nolint:nilerr // fail closed, same answer as an unknown address
 			}
 		}
@@ -2073,6 +2087,9 @@ func (s *AuthService) ForgotPassword(ctx context.Context, input ForgotPasswordIn
 	if managed, merr := s.passwordManagedBySSO(ctx, u); merr != nil || managed {
 		s.logger.Warn("password reset by email refused: the account signs in through its organization's single sign-on",
 			"user_id", u.ID().String(), "lookup_failed", merr != nil)
+		if managed {
+			noLink(refusedsignin.ResetOtherSignIn)
+		}
 		return &ForgotPasswordResult{}, nil //nolint:nilerr // fail closed, same answer as an unknown address
 	}
 

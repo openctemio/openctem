@@ -389,6 +389,7 @@ func (s *OAuthService) HandleCallback(ctx context.Context, input CallbackInput) 
 func (s *OAuthService) signIn(ctx context.Context, userInfo *OAuthUserInfo, provider OAuthProvider, finalRedirect string) (*CallbackResult, error) {
 	u, err := s.findOrCreateUser(ctx, userInfo, provider)
 	if err != nil {
+		recordRefused(ctx, s.refused, userInfo.Email, socialRefusal(err))
 		return nil, fmt.Errorf("failed to find or create user: %w", err)
 	}
 

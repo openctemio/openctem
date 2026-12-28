@@ -108,6 +108,13 @@ happened), block reason, memberships and sessions are on the account's page,
 whose viewing is audited ([a person cannot sign in](../how-to/a-person-cannot-sign-in.md)). Every list view writes an admin audit row
 (`platform_user.list`, with the state, search and page).
 
+When the search is one whole email address, the list answer also carries `sign_in`: why this address cannot sign in. The
+account's page carries the same. The cause comes from the account as it is now; the refused tries that leave nothing on an
+account come from `refused_sign_ins`, a small table with a keyed hash of the address, a row per address, reason and UTC
+day, a daily cap and 30 days of rows ([spec](../specs/refused-sign-ins-stay-visible.md)). A sign-in only notes the try in
+memory (`internal/app/refusedsignin`); it is written a few seconds later, and at a stop. No organization route reads it.
+The box on the page is planned.
+
 ### Accounts on a server that cannot send email
 
 `GET /api/v1/auth/providers` reports `email_delivery` (SMTP is configured).

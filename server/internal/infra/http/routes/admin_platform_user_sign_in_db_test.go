@@ -81,6 +81,7 @@ func TestAdminSignInAnswer_DB(t *testing.T) {
 		"blocked":  {`status = 'suspended', blocked_at = now(), locked_until = now() + interval '1 hour'`, "blocked"},
 		"locked":   {`locked_until = now() + interval '1 hour', failed_login_attempts = 5`, "locked"},
 		"unlocked": {`locked_until = now() - interval '1 hour'`, "nothing_found"},
+		"inactive": {`status = 'inactive'`, "blocked"},
 		"google":   {`auth_provider = 'google', password_hash = NULL`, "uses_provider"},
 		"saml":     {`auth_provider = 'saml', password_hash = NULL`, "uses_organization"},
 		"managed":  {`password_hash = NULL, sso_signed_in_at = now()`, "uses_organization"},

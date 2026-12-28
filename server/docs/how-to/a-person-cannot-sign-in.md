@@ -8,6 +8,11 @@ it to test passwords. The console shows you which one it is.
 
 Open **Customers > Users** in the console, search for the address, and open the account.
 
+When the search is one whole address, the server also answers why this address cannot sign in, and which tries were
+refused in the last 30 days: how, how often, first and last. This holds for an address without an account too, and after
+a restart or an upgrade. For now the answer is in the API only
+(`GET /api/v1/admin/platform-users?q=person@example.com`, field `sign_in`); its place on the page is planned.
+
 | You see | It means | Do this |
 |---|---|---|
 | No account | The address is spelled differently, or the account does not exist | Check the address with the person |
@@ -49,4 +54,22 @@ password or an unlock. `AUTH_MAX_LOGIN_ATTEMPTS` and `AUTH_LOCKOUT_DURATION` set
 ## In the service log
 
 Each refusal is one line `sign-in refused` with a `reason`: `wrong_password`, `account_locked`, `unknown_account` or
-`no_password` (the account signs in through a provider). It has the account's id when there is one, never the address.
+`no_password` (a local account without a password yet). A password typed for an account that signs in with Google also
+says `unknown_account`: this sign-in reads only accounts with a password here. The line has the account's id when there is
+one, never the address.
+
+## What is recorded about refused tries
+
+`sign_in.refused` counts only tries that leave nothing on an account: a password for an address without a password here, a
+refused Google, Microsoft or GitHub sign-in, and "Forgot password" without a link. A wrong password on an account with a
+password is on the account's page and in the audit log.
+
+- The address is stored only as a keyed hash, so there is no list to browse: you type the address the person gave you. A
+  text that is not one address is not recorded.
+- Anybody can cause such tries, so there is a limit: 5,000 new addresses and reasons a day, and 300 a day from one
+  network on each server. After that, new ones are only counted for the day, and known ones keep counting. The answer then
+  has `records_complete: false`. The cause is still right, because it comes from the account and not from the record.
+- Rows go after 30 days. A new session secret (`AUTH_JWT_SECRET`, or `APP_ENCRYPTION_KEY` when the first is not set) makes older rows unreadable.
+- Only an administrator who may read people sees this, no organization does. If you may not see the accounts of console
+  administrators, their address gets the same answer as one without an account, and `may_be_hidden` says that both are
+  possible.

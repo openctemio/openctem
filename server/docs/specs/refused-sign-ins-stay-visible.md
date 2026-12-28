@@ -187,4 +187,16 @@ Table `refused_sign_ins`, new and empty: `address_key` (32 bytes), `day`, `reaso
 
 ## Tests
 
-Filled in with the code.
+| Scenario | Test |
+|---|---|
+| 1, 2, 5, 6, 16 | `internal/infra/http/routes`: `TestAdminSignInAnswer_DB`; `internal/app/auth`: `TestRefusedSignIn_PasswordTries_DB` |
+| 3 | `TestRefusedSignIn_Social` |
+| 4 | `TestRefusedSignIn_ForgotPassword_DB` |
+| 7 | `internal/app/refusedsignin`: `TestRecord_RepeatsShareAGroup`; `internal/infra/postgres`: `TestRefusedSignIns_GroupAndRead_DB` |
+| 8 | `TestRecord_NeverKeepsTheAddress`, `TestRecord_WithoutAKeyNothingIsKept`, `TestRefusedSignIns_NoPlainAddress_DB`, `TestWholeAddress` |
+| 9 | `TestRefusedSignIns_DayCap_DB`, `TestRefusedSignIns_ParallelWritersKeepTheCap_DB`, `TestRecord_MemoryIsBounded` |
+| 10 | `TestRecord_ShareOfOneNetwork` |
+| 11 | `TestRefusedSignIns_GroupAndRead_DB`, `TestDaysKept` |
+| 12, 14 | `TestRefusedSignIn_SameStatements_DB` |
+| 13 | `TestRecord_DoesNotWaitForTheDatabase`, `TestAdminSignInAnswer_RecordAway_DB` |
+| 15 | `TestAdminSignInAnswer_ConsoleAdministratorStaysHidden_DB`, `TestAdminSignInAnswer_DB` |
