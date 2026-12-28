@@ -71,11 +71,22 @@ func (r *FindingRepository) ListWhere(ctx context.Context, w *filterspec.Where, 
 // ListWhereMarked is ListWhere, and says whether any finding is marked as a
 // duplicate of one on the page. It looks at every finding of the organization,
 // so also at those the caller cannot read: it only decides whether their count
-// is worth asking for (FindingPageFactsWhere) and never leaves the server.
+// is worth asking for (FindingPageFactsWhere) and never leaves the server. As
+// the time of that read depends on it, it is for callers with all data only.
 func (r *FindingRepository) ListWhereMarked(ctx context.Context, w *filterspec.Where, page pagination.Pagination) (pagination.Result[*vulnerability.Finding], bool, error) {
 	marked := false
 	result, err := r.listWhere(ctx, w, page, &marked)
 	return result, marked, err
+}
+
+// withMarked puts the look for a marked duplicate before the columns of
+// selectList.
+func withMarked(selectList string) (string, error) {
+	columns, ok := strings.CutPrefix(strings.TrimSpace(selectList), "SELECT ")
+	if !ok {
+		return "", errors.New("the columns of the findings list do not start with SELECT: no place for the marked duplicates")
+	}
+	return "SELECT EXISTS(SELECT 1 FROM findings d WHERE d.duplicate_of = findings.id AND d.tenant_id = findings.tenant_id), " + columns, nil
 }
 
 // listWhere sets marked, when there is one, as ListWhereMarked says.
@@ -86,7 +97,10 @@ func (r *FindingRepository) listWhere(ctx context.Context, w *filterspec.Where, 
 	}
 	selectList, scan := r.selectQuery(), r.scanFindingFromRows
 	if marked != nil {
-		selectList = strings.Replace(selectList, "SELECT id,", "SELECT EXISTS(SELECT 1 FROM findings d WHERE d.duplicate_of = findings.id AND d.tenant_id = findings.tenant_id), id,", 1)
+		var err error
+		if selectList, err = withMarked(selectList); err != nil {
+			return empty, err
+		}
 		scan = func(rows *sql.Rows) (*vulnerability.Finding, error) {
 			var rowMarked bool
 			f, err := r.doScan(func(dest ...any) error { return rows.Scan(append([]any{&rowMarked}, dest...)...) })

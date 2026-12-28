@@ -37,3 +37,14 @@ func TestPageFacts_CountOnlyForAMarkedPage(t *testing.T) {
 		t.Errorf("%d arguments with the count, %d without, the filter has %d", len(withArgs), len(withoutArgs), len(w.Args))
 	}
 }
+
+// A select list that changed its beginning is refused, not read with a column
+// too few.
+func TestWithMarked_NeedsItsPlace(t *testing.T) {
+	if q, err := withMarked("\n\t\tSELECT id, x FROM findings"); err != nil || !strings.HasPrefix(q, "SELECT EXISTS(") || !strings.HasSuffix(q, "), id, x FROM findings") {
+		t.Errorf("withMarked = %q, %v", q, err)
+	}
+	if q, err := withMarked("WITH y AS (SELECT 1) SELECT id FROM findings"); err == nil {
+		t.Errorf("a list with another beginning gives %q", q)
+	}
+}

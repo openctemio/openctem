@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/openctemio/openctem/server/internal/app/datascope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
@@ -19,10 +20,12 @@ type markedRepo struct {
 	vulnerability.FindingRepository
 	page          []*vulnerability.Finding
 	marked, asked bool
+	plain         int // lists read without asking for the mark
 }
 
-func (r *markedRepo) ListWhere(context.Context, *filterspec.Where, pagination.Pagination) (pagination.Result[*vulnerability.Finding], error) {
-	panic("the list with facts asks for the mark")
+func (r *markedRepo) ListWhere(_ context.Context, _ *filterspec.Where, page pagination.Pagination) (pagination.Result[*vulnerability.Finding], error) {
+	r.plain++
+	return pagination.NewResult(r.page, 1, page), nil
 }
 func (r *markedRepo) CountWhere(context.Context, *filterspec.Where) (int64, error) { return 1, nil }
 func (r *markedRepo) GetStatsWhere(context.Context, *filterspec.Where) (*vulnerability.FindingStats, error) {
@@ -36,9 +39,9 @@ func (r *markedRepo) FindingPageFactsWhere(_ context.Context, _ *filterspec.Wher
 	return nil, nil // the caller can read none of the duplicates
 }
 
-// That a duplicate is marked, when the caller can read none, reaches the read
-// of the facts and nothing else: the answer is the one of a finding without
-// duplicates, and the log says nothing.
+// For a caller with all data, that a duplicate is marked, when they can read
+// none, reaches the read of the facts and nothing else: the answer is the one
+// of a finding without duplicates, and the log says nothing.
 func TestListWithFacts_TheMarkStaysInside(t *testing.T) {
 	tenant, user := shared.NewID(), shared.NewID()
 	f, err := vulnerability.NewFinding(tenant, shared.NewID(), vulnerability.FindingSourceDAST, "tool", vulnerability.SeverityHigh, "message")
@@ -60,6 +63,9 @@ func TestListWithFacts_TheMarkStaysInside(t *testing.T) {
 		if repo.asked != marked {
 			t.Errorf("marked %v: the facts were read with %v", marked, repo.asked)
 		}
+		if repo.plain != 0 {
+			t.Errorf("marked %v: the list of a caller with all data was read without the mark", marked)
+		}
 		if log.Len() != 0 {
 			t.Errorf("marked %v: the log has %s", marked, log.String())
 		}
@@ -69,5 +75,45 @@ func TestListWithFacts_TheMarkStaysInside(t *testing.T) {
 	hidden, hiddenFacts := list(true)
 	if len(noneFacts) != 1 || !reflect.DeepEqual(none, hidden) || !reflect.DeepEqual(noneFacts, hiddenFacts) {
 		t.Errorf("a duplicate the caller cannot read changes the answer: %+v, without one %+v", hiddenFacts, noneFacts)
+	}
+}
+
+// memberScopeRepo answers that nobody holds a full-data role.
+type memberScopeRepo struct{ fullDataScopeRepo }
+
+func (*memberScopeRepo) HasFullDataRole(context.Context, shared.ID, shared.ID) (bool, error) {
+	return false, nil
+}
+
+// For everybody else the mark is not read, and the count is always asked for:
+// the time of the answer must not tell of duplicates they cannot read. A
+// scope that is missing or was not decided is not all data.
+func TestListWithFacts_RestrictedCallerNeverReadsTheMark(t *testing.T) {
+	tenant, user := shared.NewID().String(), shared.NewID().String()
+	none := func(context.Context) datascope.Caller { return datascope.Caller{} }
+	members := datascope.New(&memberScopeRepo{}, none, logger.NewNop())
+	allData := newFullDataEnforcer(&fullDataScopeRepo{})
+	for name, c := range map[string]struct {
+		caller   FilterCaller
+		enforcer *datascope.Enforcer
+	}{
+		"member":                            {FilterCaller{TenantID: tenant, UserID: user}, members},
+		"API key of a person with all data": {FilterCaller{TenantID: tenant, UserID: user, APIKey: true}, allData},
+		"nobody":                            {FilterCaller{TenantID: tenant}, allData},
+		"administrator without an enforcer": {FilterCaller{TenantID: tenant, UserID: user, IsAdmin: true}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, marked := range []bool{false, true} {
+				repo := &markedRepo{marked: marked}
+				svc := NewVulnerabilityService(nil, repo, logger.NewNop())
+				svc.SetDataScope(c.enforcer)
+				if _, _, err := svc.ListFindingsWithFactsBySpec(context.Background(), c.caller, &filterspec.Spec{}); err != nil {
+					t.Fatal(err)
+				}
+				if repo.plain != 1 || !repo.asked {
+					t.Errorf("marked %v: %d lists without the mark, the count asked for %v, want 1 and true", marked, repo.plain, repo.asked)
+				}
+			}
+		})
 	}
 }

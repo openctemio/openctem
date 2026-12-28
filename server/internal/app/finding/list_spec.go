@@ -87,17 +87,25 @@ func (s *VulnerabilityService) FilterActor(ctx context.Context, c FilterCaller) 
 // filterActor resolves c's data scope with e. It fails closed: a member's
 // read with no enforcer wired, or a failed scope lookup, is an error.
 func filterActor(ctx context.Context, e *datascope.Enforcer, c FilterCaller) (filterspec.Actor, error) {
+	actor, _, err := filterActorKind(ctx, e, c)
+	return actor, err
+}
+
+// filterActorKind is filterActor, and says whether the caller has all data of
+// the organization. A scope that is missing or was not decided is not all.
+func filterActorKind(ctx context.Context, e *datascope.Enforcer, c FilterCaller) (_ filterspec.Actor, allData bool, _ error) {
 	tenantID, err := shared.IDFromString(c.TenantID)
 	if err != nil {
-		return filterspec.Actor{}, fmt.Errorf("%w: invalid tenant id format", shared.ErrValidation)
+		return filterspec.Actor{}, false, fmt.Errorf("%w: invalid tenant id format", shared.ErrValidation)
 	}
 	var userID shared.ID
 	if c.UserID != "" {
 		if userID, err = shared.IDFromString(c.UserID); err != nil {
-			return filterspec.Actor{}, fmt.Errorf("%w: invalid acting user", shared.ErrValidation)
+			return filterspec.Actor{}, false, fmt.Errorf("%w: invalid acting user", shared.ErrValidation)
 		}
 	}
 	var scope *shared.DataScope
+	kind := datascope.ResolutionNone
 	switch {
 	case c.UserID == "":
 		// Every caller of this path is a request. A caller with no user is
@@ -107,22 +115,23 @@ func filterActor(ctx context.Context, e *datascope.Enforcer, c FilterCaller) (fi
 		scope = &shared.DataScope{TenantID: tenantID}
 	case !c.IsAdmin:
 		if e == nil {
-			return filterspec.Actor{}, errors.New("data scope enforcer not configured")
+			return filterspec.Actor{}, false, errors.New("data scope enforcer not configured")
 		}
 		// An API key never inherits its holder's full-data role.
-		scope, err = e.ResolveFor(ctx, tenantID, datascope.Caller{UserID: c.UserID, IsAdmin: false, APIKey: c.APIKey})
+		scope, kind, err = e.ResolveForKind(ctx, tenantID, datascope.Caller{UserID: c.UserID, IsAdmin: false, APIKey: c.APIKey})
 	case e != nil:
 		// An administrator is not narrowed to scope rows, but private
 		// program assets stay hidden unless they are an owner or a member
 		// (RFC-065 §15.3).
-		scope, err = e.ResolveFor(ctx, tenantID, datascope.Caller{UserID: c.UserID, IsAdmin: true, IsOwner: e.CallerOf(ctx).IsOwner, APIKey: c.APIKey})
+		scope, kind, err = e.ResolveForKind(ctx, tenantID, datascope.Caller{UserID: c.UserID, IsAdmin: true, IsOwner: e.CallerOf(ctx).IsOwner, APIKey: c.APIKey})
 	}
 	if err != nil {
-		return filterspec.Actor{}, fmt.Errorf("resolve data scope: %w", err)
+		return filterspec.Actor{}, false, fmt.Errorf("resolve data scope: %w", err)
 	}
-	return filterspec.UserActor(filterspec.UserActorInput{
+	actor, err := filterspec.UserActor(filterspec.UserActorInput{
 		TenantID: tenantID, UserID: userID, IsAdmin: c.IsAdmin, Scope: scope, Has: c.Has,
 	})
+	return actor, kind == datascope.ResolutionUnrestricted || (scope != nil && scope.Unrestricted), err
 }
 
 // ListFindingsBySpec lists findings for a decoded filter, as the caller. A
@@ -185,8 +194,10 @@ type FindingRowFacts struct {
 // whose turn it is, who it names (FindingPeople) and how many findings marked as its duplicates the caller
 // can read. The count is compiled with the same actor as the list (tenant, data
 // scope, private programs, pentest membership), so a duplicate on an asset
-// outside the caller's scope is neither shown nor counted. It is asked for only
-// when a finding of the page has a marked duplicate at all. One extra
+// outside the caller's scope is neither shown nor counted. For a caller
+// with all data it is asked for only when a finding of the page has a marked
+// duplicate at all; for everybody else always, or the time of the answer would
+// tell of duplicates they cannot read. One extra
 // statement whatever the page size, for all facts together.
 func (s *VulnerabilityService) ListFindingsWithFactsBySpec(ctx context.Context, c FilterCaller, spec *filterspec.Spec) (pagination.Result[*vulnerability.Finding], map[shared.ID]FindingRowFacts, error) {
 	var empty pagination.Result[*vulnerability.Finding]
@@ -194,7 +205,7 @@ func (s *VulnerabilityService) ListFindingsWithFactsBySpec(ctx context.Context, 
 	if !ok {
 		return empty, nil, errNoFindingWhereRepo
 	}
-	actor, err := s.FilterActor(ctx, c)
+	actor, allData, err := filterActorKind(ctx, s.dataScope, c)
 	if err != nil {
 		return empty, nil, err
 	}
@@ -204,15 +215,21 @@ func (s *VulnerabilityService) ListFindingsWithFactsBySpec(ctx context.Context, 
 	}
 	page := pagination.New(spec.Page, spec.PerPage)
 	facts, ok := s.findingRepo.(findingPageFactsRepo)
-	if !ok {
-		result, err := repo.ListWhere(ctx, where, page)
-		return result, nil, err
+	marked := true
+	var result pagination.Result[*vulnerability.Finding]
+	if ok && allData {
+		// marked goes to the next read and nowhere else. What remains: the time
+		// can tell somebody with all data of a duplicate in a private program or
+		// a pentest campaign they are not in.
+		result, marked, err = facts.ListWhereMarked(ctx, where, page)
+	} else {
+		result, err = repo.ListWhere(ctx, where, page)
 	}
-	// marked counts findings the caller cannot read too: it goes to the next
-	// read and nowhere else.
-	result, marked, err := facts.ListWhereMarked(ctx, where, page)
 	if err != nil {
 		return empty, nil, err
+	}
+	if !ok {
+		return result, nil, nil
 	}
 	visible, err := filterspec.Compile(&filterspec.Spec{}, vulnerability.FindingFields, actor)
 	if err != nil {
