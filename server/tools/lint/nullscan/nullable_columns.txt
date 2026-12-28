@@ -829,6 +829,7 @@ dash_fact_status.reconciled_at
 dash_fact_status.run_cursor
 dash_fact_status.run_kind
 dash_fact_status.run_started_at
+dash_open_day.oldest_open_days
 dash_snapshots.failed_at
 dash_snapshots.last_error
 dash_snapshots.next_refresh_at

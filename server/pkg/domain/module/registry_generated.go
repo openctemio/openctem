@@ -60,7 +60,7 @@ var Registry = []Definition{
 		Core:       true,
 		UserFacing: true,
 		Permission: "dashboard:read",
-		Jobs:       []string{"DashboardFactsController", "DashboardFactReconcileController", "DashboardSnapshotsController"},
+		Jobs:       []string{"DashboardFactsController", "DashboardFactReconcileController", "DashboardDaySnapshotController", "DashboardSnapshotsController"},
 	},
 	{
 		ID: ModuleAssets, Slug: "assets", Name: "Assets",
