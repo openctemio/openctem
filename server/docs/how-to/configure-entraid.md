@@ -191,7 +191,10 @@ In OpenCTEM:
    and the secret, then save.
 4. If the organization already has an owner, the save waits: an owner approves
    it in the organization's own app under **Settings > Sign-in and security >
-   Sign-in**, tab **Joining**, **SSO changes** (§3).
+   Sign-in**, tab **Joining**, **SSO changes** (§3). Until then the provider reads
+   **Waiting for an owner's approval**. **Copy approval link** in the notice above
+   gives you the address of that page to send to an owner; the link itself
+   approves nothing.
 5. Step 2, **Verify the email domain**: add the domain, publish the DNS TXT
    record shown with its copy button, choose Verify now.
 6. Step 3, **Test sign-in**: open the link (`FRONTEND/login?org=<slug>`) in a
@@ -453,6 +456,8 @@ the answer says nothing about whether the email has an account. Code:
 
 **By slug.** `https://app.example.com/login?org=<slug>` works without a verified
 domain. The console shows this URL (**SSO login URL**) once an OIDC provider is active.
+The button reads **Continue with Microsoft**. The page never names the
+organization, and **Not this organization** leads to the ordinary sign-in page.
 
 Both list the organization's **OIDC** providers only. A SAML connection is not
 offered there: people start at its **Login URL (SP-initiated)**
