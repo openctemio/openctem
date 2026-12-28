@@ -198,6 +198,16 @@ func TestMCP_MyWorkTellsWhatChanged(t *testing.T) {
 	if got, out, _ := changes(map[string]any{"changes_after": cursor}); !slices.Equal(got, []string{commented}) || strings.Contains(out, "words of a comment") {
 		t.Errorf("a new comment: %v %.900s", got, out)
 	}
+	// The asset is in scope again: what happens now is told, and the earlier change to who looks back.
+	r.exec(`UPDATE findings SET asset_out_of_scope = false WHERE id = $1`, outOfScope)
+	if got, out, _ := changes(map[string]any{}); !slices.Contains(got, outOfScope) {
+		t.Errorf("in scope again, and not told: %v %.900s", got, out)
+	}
+	r.happened(r.tenantA, outOfScope, "status_changed", 20*time.Minute, map[string]any{})
+	if got, out, _ := changes(map[string]any{"changes_after": cursor}); !slices.Contains(got, outOfScope) {
+		t.Errorf("a new change of a finding in scope again: %v %.900s", got, out)
+	}
+	r.exec(`UPDATE findings SET asset_out_of_scope = true WHERE id = $1`, outOfScope)
 	// What happened is history: it comes with the details of findings.
 	r.allowDetails(r.tenantA, p)
 	if _, out, _ := changes(map[string]any{}); !strings.Contains(out, `"what":["status_changed","severity_changed"]`) || !strings.Contains(out, `"what":["comment_added"]`) ||
