@@ -501,7 +501,13 @@ export function ExposureTypeSummary({
               {/* The count keeps its width while it loads, so the label wraps
                   the same before and after it arrives (the header holds still). */}
               <span className="min-w-[3ch] shrink-0 text-end font-semibold tabular-nums">
-                {loading ? '' : failed ? '—' : n}
+                {loading ? (
+                  ''
+                ) : failed ? (
+                  <EmptyCell title={t('common.listCount.failed', 'Could not count')} />
+                ) : (
+                  n
+                )}
               </span>
             </button>
           )
