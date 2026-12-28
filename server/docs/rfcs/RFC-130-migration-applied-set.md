@@ -66,7 +66,12 @@ half-applied migration.
 4. For each pending migration, lowest version first: mark it dirty, run the
    file as one simple-protocol batch (one implicit transaction unless the file
    manages its own, exactly as before), then in one transaction record it and
-   put the fence back.
+   put the fence back. The runner splits the file into statements the way
+   PostgreSQL does to know which of the two it is. When PostgreSQL answers one
+   transaction with an error, nothing of the file is left: the fence goes back at
+   once, after 3 tries when the error was a lock timeout. In every other case
+   (the file commits on its own, the connection was lost, the run was stopped)
+   the database stays dirty and the error names the commands that end it.
 5. A file whose only statement is `CREATE INDEX CONCURRENTLY` can leave nothing
    behind but an unfinished (invalid) index. The runner drops an unfinished
    index of that name before it runs the file, records the file only when the

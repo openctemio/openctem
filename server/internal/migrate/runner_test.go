@@ -217,26 +217,32 @@ func TestDirtyRefusalAndForce(t *testing.T) {
 	db := testdb.EmptyDatabase(t, "migrate_dirty")
 	f := newFixture(t)
 	f.logged(2)
-	f.add(3, "broken", `INSERT INTO run_log (v) VALUES (3); SELECT * FROM no_such_table;`, `SELECT 1;`)
+	// It commits its first statement, so its failure leaves a part behind.
+	f.add(3, "broken", `INSERT INTO run_log (v) VALUES (3); COMMIT; SELECT * FROM no_such_table;`, `SELECT 1;`)
 	f.logged(4)
 	ctx := context.Background()
 
-	if _, err := f.runner(db).Up(ctx); err == nil {
+	_, err := f.runner(db).Up(ctx)
+	if err == nil {
 		t.Fatal("up succeeded over a failing migration")
+	}
+	for _, want := range []string{"marked dirty at 3", "(COMMIT)", "openctem-migrate force 3", "openctem-migrate force -1", "no_such_table"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("the error does not say %q: %v", want, err)
+		}
 	}
 	if v, dirty := tracker(t, db); v != 3 || !dirty {
 		t.Fatalf("tracker = %d dirty=%v, want 3 dirty", v, dirty)
 	}
-	// The file ran in one implicit transaction: its first insert is gone.
-	eq(t, "run log", runLog(t, db), []int64{2})
+	eq(t, "run log", runLog(t, db), []int64{2, 3})
 
 	// Dirty: nothing else runs, not even migrations above the failed one.
-	_, err := f.runner(db).Up(ctx)
+	_, err = f.runner(db).Up(ctx)
 	var d ErrDirty
 	if !errors.As(err, &d) || d.Version != 3 {
 		t.Fatalf("second up: %v, want ErrDirty{3}", err)
 	}
-	eq(t, "run log after refusal", runLog(t, db), []int64{2})
+	eq(t, "run log after refusal", runLog(t, db), []int64{2, 3})
 	if _, err := f.runner(db).Down(ctx, 1); !errors.As(err, &d) {
 		t.Fatalf("down on a dirty database: %v, want ErrDirty", err)
 	}
@@ -252,7 +258,7 @@ func TestDirtyRefusalAndForce(t *testing.T) {
 	if _, err := f.runner(db).Up(ctx); err != nil {
 		t.Fatal(err)
 	}
-	eq(t, "run log after the fix", runLog(t, db), []int64{2, 3, 4})
+	eq(t, "run log after the fix", runLog(t, db), []int64{2, 3, 3, 4})
 	eq(t, "applied set", applied(t, db), []int64{1, 2, 3, 4})
 }
 

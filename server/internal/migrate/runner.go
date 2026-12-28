@@ -422,12 +422,14 @@ func (r *Runner) prepare(ctx context.Context, conn *sql.Conn, t tables) (plan, e
 // file as one simple-protocol statement batch (one implicit transaction
 // unless the file manages its own), under the run's lock_timeout.
 //
-// When a statement waited longer than lock_timeout and the file runs as one
-// transaction, nothing of it was applied: it is tried again (lockAttempts
-// in all), and after the last attempt the database is left clean rather than
-// dirty, so the next up simply runs it again. A file that commits on its own
-// (an explicit COMMIT, CONCURRENTLY) may have applied part of itself, and
-// stays dirty as for any other failure.
+// A file that runs as one transaction (ownTransaction, runsConcurrently) and
+// that PostgreSQL answered with an error was rolled back: nothing of it was
+// applied. After a lock timeout it is tried again (lockAttempts in all); after
+// the last attempt, and after any other such error, the database is left clean
+// rather than dirty, so the next up simply runs the file again. In every other
+// case (the file commits on its own, the connection was lost or the run was
+// stopped while the file ran) part or all of it may have been applied: the
+// database stays dirty and the error says what to do (unprovenError).
 func (r *Runner) runFile(ctx context.Context, conn *sql.Conn, t tables, path, stem string) error {
 	body, err := os.ReadFile(path) // #nosec G304 -- a file of the migrations directory
 	if err != nil {
@@ -447,7 +449,8 @@ func (r *Runner) runFile(ctx context.Context, conn *sql.Conn, t tables, path, st
 	}
 	defer func() { _ = onNotice(conn, nil) }()
 	timeout := r.statementLockTimeout()
-	if concurrentRe.MatchString(code) {
+	concurrent := runsConcurrently(code)
+	if concurrent {
 		timeout = 0
 	}
 	if _, err := conn.ExecContext(ctx, fmt.Sprintf("SET lock_timeout = %d", timeout.Milliseconds())); err != nil {
@@ -459,10 +462,15 @@ func (r *Runner) runFile(ctx context.Context, conn *sql.Conn, t tables, path, st
 			return r.leaveClean(ctx, conn, t, err)
 		}
 	}
-	atomic := !txControlRe.MatchString(code) && !concurrentRe.MatchString(code)
+	commits := "CONCURRENTLY"
+	if !concurrent {
+		commits = ownTransaction(string(body))
+	}
 	for attempt := 1; ; attempt++ {
 		reports = nil
+		blocker := r.watchBlocker(ctx, conn, commits == "" && timeout > 0, timeout)
 		_, err = conn.ExecContext(ctx, string(body))
+		blockedBy := blocker()
 		if index != "" {
 			if err = indexBuildResult(ctx, conn, t, stem, index, err); err != nil {
 				return r.leaveClean(ctx, conn, t, err)
@@ -472,28 +480,57 @@ func (r *Runner) runFile(ctx context.Context, conn *sql.Conn, t tables, path, st
 			for _, text := range reports {
 				r.logf("%s: %s", stem, text)
 			}
+			return nil
 		}
-		if err == nil || !isLockTimeout(err) || !atomic {
-			return err
+		if commits != "" || !rolledBack(err) {
+			return &unprovenError{commits: commits, err: err}
 		}
+		if !isLockTimeout(err) {
+			return r.setCleanAfter(ctx, conn, t, &RolledBackError{Stem: stem, Err: err})
+		}
+		lockErr := &LockTimeoutError{Stem: stem, Timeout: timeout, Attempts: attempt, BlockedBy: blockedBy, Err: err}
 		if attempt == lockAttempts {
-			if cerr := setClean(ctx, conn, t); cerr != nil {
-				return errors.Join(err, cerr)
-			}
-			return &LockTimeoutError{Stem: stem, Timeout: timeout, Attempts: attempt, Err: err}
+			return r.setCleanAfter(ctx, conn, t, lockErr)
 		}
 		wait := r.lockRetryWait
 		if wait <= 0 {
 			wait = time.Duration(attempt) * time.Second
 		}
-		r.logf("%s waited longer than lock_timeout (%s) for a lock; nothing was applied; trying again in %s (attempt %d of %d)",
-			stem, timeout, wait, attempt+1, lockAttempts)
+		r.logf("%s waited longer than lock_timeout (%s) for a lock%s; nothing was applied; trying again in %s (attempt %d of %d)",
+			stem, timeout, heldBy(blockedBy), wait, attempt+1, lockAttempts)
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			return r.setCleanAfter(ctx, conn, t, lockErr)
 		case <-time.After(wait):
 		}
 	}
+}
+
+// setCleanAfter clears the dirty mark of a file that was rolled back, and
+// returns its error. When the mark cannot be cleared, the error says so.
+func (r *Runner) setCleanAfter(ctx context.Context, conn *sql.Conn, t tables, err error) error {
+	cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if cerr := setClean(cctx, conn, t); cerr != nil {
+		return &unprovenError{rolledBack: true, err: errors.Join(errors.Unwrap(err), cerr)}
+	}
+	return err
+}
+
+// rolledBack reports whether err proves that a file sent as one transaction
+// was rolled back: PostgreSQL itself answered with an error. A lost connection
+// or a cancel proves nothing, the commit may already have happened; neither
+// does an error of the driver.
+func rolledBack(err error) bool {
+	var pqErr *pq.Error
+	if !errors.As(err, &pqErr) || pqErr.Fatal() {
+		return false
+	}
+	switch pqErr.Code.Class() {
+	case "", "08", "57", "58", "XX": // connection, operator intervention, system and internal errors
+		return false
+	}
+	return true
 }
 
 // leaveClean clears the dirty flag after an index build that stopped: up can
@@ -534,19 +571,76 @@ func onNotice(conn *sql.Conn, handler func(*pq.Error)) error {
 // longer than lock_timeout on every attempt. Nothing of it was applied and
 // the database is not left dirty.
 type LockTimeoutError struct {
-	Stem     string
-	Timeout  time.Duration
-	Attempts int
-	Err      error
+	Stem      string
+	Timeout   time.Duration
+	Attempts  int
+	BlockedBy string // the table and the sessions that held it; "" when not seen
+	Err       error
 }
 
 func (e *LockTimeoutError) Error() string {
-	return fmt.Sprintf("migration %s waited longer than the statement lock timeout (%s) for a lock, %d times; nothing of it "+
-		"was applied and the database is not dirty: run up again when the table is less busy, or raise "+
-		"-statement-lock-timeout: %v", e.Stem, e.Timeout, e.Attempts, e.Err)
+	return fmt.Sprintf("migration %s waited longer than the statement lock timeout (%s) for a lock%s, tried %d times; nothing of it "+
+		"was applied and the database is not dirty. Let that work finish or end its session "+
+		"(SELECT pg_terminate_backend(PID)), then run up again; or raise -statement-lock-timeout: %v",
+		e.Stem, e.Timeout, heldBy(e.BlockedBy), e.Attempts, e.Err)
 }
 
 func (e *LockTimeoutError) Unwrap() error { return e.Err }
+
+// RolledBackError: PostgreSQL refused a migration file that runs as one
+// transaction. Nothing of it was applied and the database is not left dirty.
+type RolledBackError struct {
+	Stem string
+	Err  error
+}
+
+func (e *RolledBackError) Error() string {
+	return fmt.Sprintf("migration %s failed; it runs as one transaction, so nothing of it was applied and the database "+
+		"is not dirty. Correct the cause, then run it again: %v", e.Stem, e.Err)
+}
+
+func (e *RolledBackError) Unwrap() error { return e.Err }
+
+// unprovenError: a file failed and what it left behind is not known, so the
+// database stays dirty.
+type unprovenError struct {
+	commits    string // what lets the file commit in steps; "" when it is one transaction
+	rolledBack bool   // nothing was applied, only the mark could not be cleared
+	err        error
+}
+
+func (e *unprovenError) Error() string { return e.err.Error() }
+func (e *unprovenError) Unwrap() error { return e.err }
+
+// wayOut says what may be left of the file of a version and which command ends
+// the dirty state. down: it was the down file.
+func (e *unprovenError) wayOut(version int64, down bool) string {
+	again, complete := "up", fmt.Sprintf("If all of it is there, run `openctem-migrate force %d`. ", version)
+	if down {
+		again, complete = "down 1", ""
+	}
+	retry := fmt.Sprintf("run `openctem-migrate force -1` and then `openctem-migrate %s`", again)
+	switch {
+	case e.rolledBack:
+		return "Nothing of the file was applied, but the mark could not be cleared: " + retry
+	case e.commits == "":
+		return "The file runs as one transaction, so either all of it was applied or nothing: check which. " +
+			complete + "If nothing is there, " + retry
+	}
+	return "The file does not run as one transaction (" + e.commits + "), so a part of it may have been applied: check what it changed. " +
+		complete + "Otherwise undo that part, " + retry
+}
+
+// dirtyError is the error of a run whose migration left the database dirty.
+func dirtyError(what string, m Migration, down bool, err error) error {
+	var unproven *unprovenError
+	if !errors.As(err, &unproven) {
+		// The runner stopped before it sent the file.
+		unproven = &unprovenError{rolledBack: true}
+	}
+	return fmt.Errorf("%s %s failed; the database is marked dirty at %d. %s. The error: %w",
+		what, m.Stem(), m.Version, unproven.wayOut(m.Version, down), err)
+}
 
 func (r *Runner) statementLockTimeout() time.Duration {
 	switch {
@@ -561,11 +655,13 @@ func (r *Runner) statementLockTimeout() time.Duration {
 var (
 	lineCommentRe = regexp.MustCompile(`--[^\n]*`)
 	concurrentRe  = regexp.MustCompile(`(?i)\bconcurrently\b`)
-	// A statement of its own that ends or starts a transaction: the file
-	// does not run as one transaction. PL/pgSQL "END;" matches too, which
-	// only makes the check more careful.
-	txControlRe = regexp.MustCompile(`(?im)^\s*(commit|rollback|begin|end|start\s+transaction)\s*;`)
 )
+
+// runsConcurrently reports whether a file (without its line comments) builds or
+// drops an index CONCURRENTLY, or does anything else that word stands for:
+// PostgreSQL runs it outside a transaction, it waits without lock_timeout and
+// it commits in steps. The word anywhere in the file counts.
+func runsConcurrently(code string) bool { return concurrentRe.MatchString(code) }
 
 func stripLineComments(s string) string { return lineCommentRe.ReplaceAllString(s, "") }
 
@@ -573,7 +669,9 @@ func stripLineComments(s string) string { return lineCommentRe.ReplaceAllString(
 func leftClean(err error) bool {
 	var lockErr *LockTimeoutError
 	var buildErr *IndexBuildError
-	return errors.As(err, &lockErr) || errors.As(err, &buildErr)
+	var unproven *unprovenError
+	var back *RolledBackError
+	return !errors.As(err, &unproven) && (errors.As(err, &lockErr) || errors.As(err, &buildErr) || errors.As(err, &back))
 }
 
 func isLockTimeout(err error) bool {
@@ -605,7 +703,7 @@ func (r *Runner) Up(ctx context.Context) (Result, error) {
 				if leftClean(err) {
 					return err
 				}
-				return fmt.Errorf("migration %s failed; the database is marked dirty at %d: %w", m.Stem(), m.Version, err)
+				return dirtyError("migration", m, false, err)
 			}
 			highest = max(highest, m.Version)
 			err := inTx(ctx, conn, func(tx *sql.Tx) error {
@@ -664,7 +762,7 @@ func (r *Runner) Down(ctx context.Context, n int) ([]Migration, error) {
 				if leftClean(err) {
 					return err
 				}
-				return fmt.Errorf("down migration %s failed; the database is marked dirty at %d: %w", m.Stem(), v, err)
+				return dirtyError("down migration", m, true, err)
 			}
 			err := inTx(ctx, conn, func(tx *sql.Tx) error {
 				if _, err := tx.ExecContext(ctx, t.deleteSQL, v); err != nil {

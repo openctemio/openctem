@@ -117,7 +117,10 @@ sequenceDiagram
         M->>DB: run the whole up file as one batch
         M->>DB: one tx - insert applied row, reset tracker
     end
-    alt a file fails or the runner dies
+    alt PostgreSQL refuses a file that runs as one transaction
+        M->>DB: rolled back, the mark is cleared
+        M-->>D: exit non-zero, the next up runs the file again
+    else a file that commits on its own fails, or the runner dies
         M-->>D: exit non-zero, dirty stays, the next up refuses until force
     else
         M->>DB: unlock (fresh 5 s context)
@@ -282,9 +285,15 @@ passed (`-path … -database … up`).
   making every later query on that table queue behind it. A file that runs as
   one transaction applied nothing when that happens: the runner tries it again
   (3 attempts, a short pause between), and after the last one leaves the
-  database **clean, not dirty**, so a later `up` simply runs it again. A file
-  that commits on its own (an explicit `COMMIT`) fails like any other failure
-  and stays dirty. A file that builds or drops an index `CONCURRENTLY` runs
+  database **clean, not dirty**, so a later `up` simply runs it again. The
+  message names the table and the session that held it. Let that work finish or
+  end the session (`SELECT pg_terminate_backend(PID)`), then run `up` again.
+- The same holds for any other error of a file that runs as one transaction:
+  PostgreSQL rolled all of it back, so the database stays clean and `up` runs the
+  file again once the cause is gone.
+- A file that commits on its own (a `COMMIT` statement, a `CALL` or a `DO` block
+  with a `COMMIT` inside) may leave a part behind: it is not tried again, and its
+  failure marks the database dirty. A file that builds or drops an index `CONCURRENTLY` runs
   without the timeout: it blocks no reads or writes while it waits, and it must
   wait for every older transaction. A file may still set its own
   `lock_timeout`.
@@ -306,10 +315,17 @@ passed (`-path … -database … up`).
 
 ## Dirty-migration recovery
 
-A migration file runs in one implicit transaction (unless it manages its own,
-for example `CREATE INDEX CONCURRENTLY`). If it fails, the file rolls back, but
-the database is marked **dirty** at its version, and both the runner and the
-app's schema check refuse to proceed.
+The database is marked **dirty** at a version when a part of its file may have
+been applied: the file commits on its own, or the run was stopped or lost its
+connection while the file ran. Both the runner and the app's schema check then
+refuse to proceed. The error of the run that failed says which case it was and
+names the commands below. A file that PostgreSQL refused and rolled back
+completely leaves no mark: correct the cause and run `up` again.
+
+A runner up to v0.37.0 also left the mark when nothing was applied, for example
+after `canceling statement due to lock timeout`. If the file has no `COMMIT` and
+no `CALL`, that error means that nothing of it is there: run `force -1`, then
+`up` with the new release's migrations image.
 
 A migration that only builds an index with `CREATE INDEX CONCURRENTLY` is the
 exception: run `up` again, it starts that migration over by itself (see the
@@ -394,8 +410,7 @@ produced, and a fresh database applies it and then the migrations above it.
   migration up to the baseline) and run its migrations, then deploy the new
   release.
 - `down` cannot go below the baseline: its down migration refuses and drops
-  nothing (the database is then dirty at the baseline's version; `force
-  NNNNNN` records it again). Restore a backup instead.
+  nothing; the database stays as it was. Restore a backup instead.
 
 Coming from v0.8.0 (migration 000224): follow
 [Upgrading from v0.8.0 to v0.9.0](../operations/upgrade-v0.8-to-v0.9.md#4-database-migration-path),
