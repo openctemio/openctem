@@ -422,6 +422,9 @@ type FindingAIAgentWorkList struct {
 	Items []FindingAIAgentWork `json:"items"`
 }
 
+// aiAgentWorkDone is the state of work that was answered.
+const aiAgentWorkDone = "done"
+
 func aiAgentWorkState(status string) string {
 	switch aidom.RunStatus(status) {
 	case aidom.RunQueued:
@@ -429,7 +432,7 @@ func aiAgentWorkState(status string) string {
 	case aidom.RunRunning, aidom.RunWaitingTool, aidom.RunWaitingApproval:
 		return "working"
 	case aidom.RunCompleted:
-		return "done"
+		return aiAgentWorkDone
 	case aidom.RunCanceled:
 		return "stopped"
 	}
