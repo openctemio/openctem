@@ -973,6 +973,8 @@ type Principal struct {
 	// user holds a full-data role right now. False otherwise: the request
 	// reads only what the user's scope rows allow.
 	FullData bool
+	// Flow is how the person signed in when they allowed the connection.
+	Flow mcpoauth.Flow
 }
 
 // ErrInvalidToken is every access-token failure (unknown, expired, revoked,
@@ -1059,6 +1061,7 @@ func (s *Service) AuthenticateAccessToken(ctx context.Context, raw, ip string, d
 		HeldAll:     all,
 		Held:        held,
 		FullData:    fullData,
+		Flow:        grant.Flow,
 	}, nil
 }
 
