@@ -7,6 +7,7 @@ import datetime
 import json
 import os
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -56,6 +57,28 @@ class ConfigTest(unittest.TestCase):
             for g in globs:
                 rx = sg.glob_to_regex(g)
                 self.assertTrue(any(rx.match(f) for f in files), f"{cat}: {g} matches no tracked file")
+
+    def test_every_sign_in_file_is_listed(self):
+        # Sign-in code is spread over handlers, repositories, domain packages
+        # and the web callbacks: a new file must not slip past the list.
+        named = re.compile(
+            r"(?:^|[/_-])(?:sso|ssochange|saml|samlprovider|scim|scimtoken|scimgroup|oidc|idp|breakglass|"
+            r"platformsociallogin|identityprovider|identity_provider|useridentity|user_identity|identity_link|"
+            r"verifieddomain|verified_domain|refresh_token)(?=[/_.-])")
+        web_routes = re.compile(r"web/src/app/auth/.+\.ts")
+        server = re.compile(r"server/(?:internal|pkg)/.+\.go")
+        # Named after sign-in, but not part of it.
+        other = {
+            "server/internal/app/cirun/require_oidc.go",  # pipeline identity policy
+        }
+        files = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split("\n")
+        removal_only = [sg.glob_to_regex(g) for g in CONFIG["removal-only"]]
+        checked = [f for f in files
+                   if ((server.fullmatch(f) and named.search(f)) or web_routes.fullmatch(f))
+                   and f not in other and not any(p.match(f) for p in removal_only)]
+        self.assertGreater(len(checked), 40)
+        missing = [f for f in checked if not sg.classify([F(f)], CONFIG)]
+        self.assertEqual(missing, [], "add these to .github/security-paths.yml")
 
     def test_rejects_unsupported_syntax(self):
         with self.assertRaises(ValueError):
