@@ -40,6 +40,29 @@ describe('landingFor', () => {
   })
 })
 
+// Organization single sign-on names the organization the person signed in to.
+describe('landingFor with the organization signed in to', () => {
+  const rows = [row(), row({ id: 'b', slug: 'globex' })]
+  it('opens it instead of asking which one', () => {
+    expect(landingFor(rows, 'globex')).toEqual({ kind: 'one', row: rows[1] })
+  })
+  it("an organization that is not the person's, or cannot be opened, changes nothing", () => {
+    expect(landingFor(rows, 'initech').kind).toBe('choose')
+    const blocked = [...rows, row({ id: 'c', slug: 'hooli', blocked_reason: 'suspended' })]
+    expect(landingFor(blocked, 'hooli').kind).toBe('choose')
+    expect(landingFor([], 'acme')).toEqual({ kind: 'account' })
+  })
+  it('travels to /auth/continue beside the page asked for', () => {
+    expect(continueHref('/', 'acme')).toBe('/auth/continue?org=acme')
+    expect(continueHref('/findings?x=1', 'acme')).toBe(
+      '/auth/continue?next=%2Ffindings%3Fx%3D1&org=acme'
+    )
+    expect(continueHref('//evil.example', 'a&next=//evil.example')).toBe(
+      '/auth/continue?org=a%26next%3D%2F%2Fevil.example'
+    )
+  })
+})
+
 describe('pendingTenantsFor', () => {
   // The picker offered a suspended organization like the others; choosing it
   // only led back to the suspension page. The list keeps the mark.

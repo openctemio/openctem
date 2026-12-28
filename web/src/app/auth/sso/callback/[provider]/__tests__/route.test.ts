@@ -48,7 +48,7 @@ describe('organization SSO callback route handler', () => {
     cookieJar.clear()
     deleted.length = 0
     handleSSOCallback.mockReset()
-    handleSSOCallback.mockResolvedValue({ success: true })
+    handleSSOCallback.mockResolvedValue({ success: true, data: { tenant_slug: 'acme' } })
   })
 
   it('is a route handler, so the callback may write the session cookies', async () => {
@@ -93,10 +93,14 @@ describe('organization SSO callback route handler', () => {
     expect(handleSSOCallback).not.toHaveBeenCalled()
   })
 
-  it('completes the sign-in and lands on the same-site path kept in the sso_redirect cookie', async () => {
+  // The callback's token has no organization in it. Sent straight to the page,
+  // the app stayed on "Loading..." and "Open" on the account page did nothing.
+  it('completes the sign-in at /auth/continue, which opens the organization', async () => {
     cookieJar.set('sso_redirect', '/findings?severity=high')
     cookieJar.set('sso_org', 'acme')
-    expect(await callback('entra_id', 'code=c&state=s')).toBe('/findings?severity=high')
+    expect(await callback('entra_id', 'code=c&state=s')).toBe(
+      '/auth/continue?next=%2Ffindings%3Fseverity%3Dhigh&org=acme'
+    )
     expect(handleSSOCallback).toHaveBeenCalledWith('entra_id', 'c', 's')
     expect(deleted).toContain('sso_org')
   })
@@ -105,7 +109,7 @@ describe('organization SSO callback route handler', () => {
     'ignores an off-site sso_redirect cookie: %j',
     async (bad) => {
       cookieJar.set('sso_redirect', bad)
-      expect(await callback('entra_id', 'code=c&state=s')).toBe('/')
+      expect(await callback('entra_id', 'code=c&state=s')).toBe('/auth/continue?org=acme')
     }
   )
 
@@ -120,6 +124,15 @@ describe('organization SSO callback route handler', () => {
     expect(to.startsWith('/login?error=')).toBe(true)
     expect(to).toContain('org=acme')
     expect(to).not.toContain('raw')
+  })
+
+  it('signing in again to confirm an action comes back to that page, in that organization', async () => {
+    cookieJar.set('sso_org', 'acme')
+    cookieJar.set('sso_redirect', '/settings/team')
+    cookieJar.set('sso_reauth', '1')
+    expect(await callback('google_workspace', 'code=c&state=s')).toBe(
+      '/auth/continue?next=%2Fsettings%2Fteam&org=acme'
+    )
   })
 
   it('says that the provider confirmed no new sign-in, and keeps the way back', async () => {
