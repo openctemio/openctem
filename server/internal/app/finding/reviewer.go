@@ -43,6 +43,9 @@ type ReviewerChange struct {
 	Replace bool
 	// MayVerify and MayAssign are the rights of By now.
 	MayVerify, MayAssign bool
+	// matched says that a filter read as By chose the findings: a pentest
+	// finding among them is one that By sees, and is left out as such.
+	matched bool
 }
 
 // FindingPeople says who checks each of findings, whose AI works on it and who
@@ -332,7 +335,7 @@ func (s *VulnerabilityService) bulkSetReviewer(ctx context.Context, tenantID str
 }
 
 func (s *VulnerabilityService) setReviewerChunk(ctx context.Context, tid shared.ID, ids []shared.ID, c ReviewerChange, act *assignedAct, res *BulkUpdateResult) error {
-	findings, err := s.openFindings(ctx, tid, ids)
+	findings, err := s.openFindings(ctx, tid, ids, c.matched)
 	if err != nil {
 		return err
 	}
@@ -413,8 +416,10 @@ func reviewerSkipReason(err error) string {
 	return msg
 }
 
-// openFindings reads those of ids the request's caller can open.
-func (s *VulnerabilityService) openFindings(ctx context.Context, tid shared.ID, ids []shared.ID) ([]*vulnerability.Finding, error) {
+// openFindings reads those of ids the request's caller can open; a pentest
+// finding only when the caller is known to see it, else it is as if it were
+// not there.
+func (s *VulnerabilityService) openFindings(ctx context.Context, tid shared.ID, ids []shared.ID, seesPentest bool) ([]*vulnerability.Finding, error) {
 	findings, err := s.findingRepo.GetByIDs(ctx, tid, ids)
 	if err != nil {
 		return nil, err
@@ -430,8 +435,7 @@ func (s *VulnerabilityService) openFindings(ctx context.Context, tid shared.ID, 
 	if err != nil {
 		return nil, err
 	}
-	// A pentest finding is its campaign's: here it is as if it were not there.
-	return slices.DeleteFunc(findings, func(f *vulnerability.Finding) bool { return isPentest(f) || !in(f.ID()) }), nil
+	return slices.DeleteFunc(findings, func(f *vulnerability.Finding) bool { return !in(f.ID()) || isPentest(f) && !seesPentest }), nil
 }
 
 // auditReviewers writes one audit entry for each finding whose place changed.
