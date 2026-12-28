@@ -67,7 +67,6 @@ import {
 } from '@/features/findings/api/use-finding-verification'
 import { useFindingActivityFeed } from '@/features/findings/hooks/use-finding-activity-feed'
 import { useFindingTriage } from '@/features/findings/hooks/use-finding-triage'
-import { useFindingEvidenceCount } from '@/features/findings/hooks/use-finding-evidence-count'
 import type { FindingDetail } from '@/features/findings/types'
 import { toFindingDetail, findingShortName } from '@/features/findings/lib/finding-detail'
 import { showsProofOfFix } from '@/features/findings/lib/closure'
@@ -225,9 +224,6 @@ export default function FindingDetailPage() {
     { onStatusChange: () => void mutateFinding(), onAssigneeChange: () => void mutateFinding() }
   )
 
-  // The Evidence tab's number counts every source the tab shows.
-  const evidenceTabCount = useFindingEvidenceCount(finding)
-
   // Tabs: the source layout decides order and which apply; Related is last.
   // Activity is not a tab (it opens the ActivityPanel); `?tab=activity` links
   // open the panel instead (useActivityPanel's legacy tab).
@@ -357,9 +353,6 @@ export default function FindingDetailPage() {
                     <TabsTrigger key={key} value={key}>
                       <Icon aria-hidden />
                       {t(`findings.detail.tab.${key}`, TAB_LABEL[key])}
-                      {key === 'evidence' && evidenceTabCount - validationCount > 0 && (
-                        <TabsCount value={evidenceTabCount - validationCount} />
-                      )}
                       {key === 'validation' && validationCount > 0 && (
                         <TabsCount value={validationCount} />
                       )}
