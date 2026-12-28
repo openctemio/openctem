@@ -42,7 +42,8 @@ const LISTS: Record<string, string> = {
 export function ChangeCard({ view }: { view: ChangeView }) {
   const { t } = useTranslation()
   const follows = view.follows ?? []
-  const list = view.filter && LISTS[view.kind] ? `${LISTS[view.kind]}?${view.filter}` : null
+  const list =
+    view.filter && LISTS[view.kind] ? safeHref(`${LISTS[view.kind]}?${view.filter}`) : undefined
   return (
     <div className="space-y-4" data-slot="change-card">
       <p className="text-sm font-medium">
@@ -53,7 +54,7 @@ export function ChangeCard({ view }: { view: ChangeView }) {
       <Records view={view} />
       {list && (
         <Button asChild variant="outline" size="sm">
-          <Link href={safeHref(list) ?? LISTS[view.kind]} target="_blank">
+          <Link href={list} target="_blank">
             {t('mcp.change.openList', 'Open the list')}
           </Link>
         </Button>
