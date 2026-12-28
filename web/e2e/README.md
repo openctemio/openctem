@@ -160,6 +160,7 @@ copy of the table (`merge=union` in `.gitattributes`).
 | `63-findings-phone-cards.spec.ts` | Findings on a phone: card order and "Show 25 more" |
 | `64-findings-masked-rows.spec.ts` | A findings row and a phone card never show a secret or an e-mail address in clear |
 | `66-first-sign-in.spec.ts` | First Google sign-in (fake provider): closed sign-up, invitation, member, 2FA organization, password 2FA |
+| `67-organization-sign-in.spec.ts` | Sign-in through the organization's own provider (Google stand-in): first and later, return page, older session, signing in again, several organizations |
 | `66-phone-card-bounds.spec.ts` | Phone cards stay compact whatever the data holds |
 | `72-attack-surface-page-changes.spec.ts` | Page changes: change list, diff sheet with hostile text, watches; desktop and phone |
 | `72-paths-node-lists-count.spec.ts` | Web tab path tree: a node that counts open findings lists them |

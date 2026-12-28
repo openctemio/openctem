@@ -2,10 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const jar = new Map<string, string>()
 const deleted: string[] = []
+const written: string[] = []
 vi.mock('next/headers', () => ({
   cookies: vi.fn(async () => ({
     get: (name: string) => (jar.has(name) ? { name, value: jar.get(name) } : undefined),
-    set: vi.fn(),
+    set: (name: string) => written.push(name),
     delete: (name: string) => deleted.push(name),
   })),
 }))
@@ -26,6 +27,7 @@ describe('handleSSOCallback after signing in again', () => {
   beforeEach(() => {
     jar.clear()
     deleted.length = 0
+    written.length = 0
     fetchMock.mockReset()
     vi.stubGlobal('fetch', fetchMock)
     jar.set('sso_state', 's')
@@ -48,6 +50,20 @@ describe('handleSSOCallback after signing in again', () => {
     expect(JSON.parse(String(fetchMock.mock.calls[1][1].body))).toEqual({
       refresh_token: 'old.refresh.token',
     })
+  })
+
+  // The proxy reads that cookie as "an organization is open" and would skip
+  // /auth/continue; only the exchange for the organization's token may set it.
+  it('does not mark an organization as open: the token has none', async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({ access_token: 'n.n.n', refresh_token: 'r.r.r', tenant_slug: 'acme' }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+    )
+    const got = await handleSSOCallback('entra_id', 'code', 's')
+    expect(got.success && got.data.tenant_slug).toBe('acme')
+    expect(written).not.toContain(env.cookies.tenant)
   })
 
   it('keeps the new session when the end of the former one is not confirmed', async () => {

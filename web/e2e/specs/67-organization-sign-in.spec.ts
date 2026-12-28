@@ -1,0 +1,210 @@
+import { createCipheriv, randomBytes } from 'node:crypto'
+import { expect, test, type BrowserContext, type Page } from '@playwright/test'
+import { type JourneyEnv, journeyEnv, lit, setRules, sql } from '../helpers/journeys'
+
+/**
+ * @auth A sign-in through the organization's own identity provider ends in that
+ * organization, on a page that works.
+ *
+ * Regression this guards: the callback left a session without an organization
+ * and marked the organization as open, so the app skipped /auth/continue (which
+ * opens it). The page stayed on "Loading...", or the account page came up and
+ * its "Open" did nothing. No test went through the callback, so none saw it.
+ *
+ * Needs the stack with the Google stand-in (e2e/ci/fake-google.compose.yml):
+ * it answers as Google Workspace for an organization here. The browser side of
+ * the provider is answered by the test; no request leaves the stack.
+ */
+
+const PROVIDER = 'Journey directory'
+const CLIENT_ID = 'e2e-google-client'
+
+test.describe('organization sign-in', { tag: ['@auth'] }, () => {
+  const j = journeyEnv()
+  test.skip(
+    !process.env.E2E_FAKE_GOOGLE || !process.env.APP_ENCRYPTION_KEY || !j.ok,
+    'needs the Google stand-in (E2E_FAKE_GOOGLE) and the stack secrets'
+  )
+  // The later cases sign in with the account the first one created.
+  test.describe.configure({ mode: 'serial' })
+
+  const env = (j.ok ? j.env : {}) as JourneyEnv
+  const domain = `d${randomBytes(4).toString('hex')}.example.com`
+  const email = `person@${domain}`
+
+  /** As the API stores a client secret (server/pkg/crypto): nonce, ciphertext, tag. */
+  function encrypted(value: string): string {
+    const nonce = randomBytes(12)
+    const c = createCipheriv(
+      'aes-256-gcm',
+      Buffer.from(process.env.APP_ENCRYPTION_KEY!, 'hex'),
+      nonce
+    )
+    return Buffer.concat([nonce, c.update(value, 'utf8'), c.final(), c.getAuthTag()]).toString(
+      'base64'
+    )
+  }
+
+  test.beforeAll(() => {
+    setRules(env, {})
+    sql(
+      env,
+      `INSERT INTO verified_domains (id, tenant_id, domain, verification_token, status, verified_at, purpose)
+         SELECT gen_random_uuid(), id, ${lit(domain)}, 'e2e', 'verified', now(), 'sso'
+           FROM tenants WHERE slug = ${lit(env.slug)};
+       INSERT INTO tenant_identity_providers
+              (tenant_id, provider, display_name, client_id, client_secret_encrypted, scopes, auto_provision, default_role)
+         SELECT id, 'google_workspace', ${lit(PROVIDER)}, ${lit(CLIENT_ID)}, ${lit(encrypted('not-a-real-secret'))},
+                ARRAY['openid','email','profile'], true, 'viewer'
+           FROM tenants WHERE slug = ${lit(env.slug)}`
+    )
+  })
+
+  test.afterAll(() => {
+    // The sign-in journeys spec uses the same organization, without a provider.
+    sql(
+      env,
+      `DELETE FROM tenant_identity_providers WHERE display_name = ${lit(PROVIDER)};
+       DELETE FROM verified_domains WHERE domain = ${lit(domain)}`
+    )
+  })
+
+  /** Answers the provider's sign-in page as this person. */
+  async function providerAnswers(page: Page) {
+    await page.route('https://accounts.google.com/**', async (route) => {
+      const asked = new URL(route.request().url()).searchParams
+      const identity = {
+        sub: `sub-${email}`,
+        email,
+        name: 'Journey Person',
+        hd: domain,
+        nonce: asked.get('nonce') ?? '',
+      }
+      const back = new URL(asked.get('redirect_uri')!)
+      back.searchParams.set('code', Buffer.from(JSON.stringify(identity)).toString('base64url'))
+      back.searchParams.set('state', asked.get('state')!)
+      await route.fulfill({ status: 302, headers: { location: back.toString() } })
+    })
+  }
+
+  async function signIn(page: Page, query = '') {
+    await providerAnswers(page)
+    await page.goto(`/login?org=${env.slug}${query}`)
+    // Interactive once its requests settle: an earlier click is lost.
+    await page.waitForLoadState('networkidle')
+    await page.getByRole('button', { name: PROVIDER }).click()
+  }
+
+  async function openOrganization(context: BrowserContext): Promise<string | undefined> {
+    const cookie = (await context.cookies()).find((c) => c.name === 'app_tenant')
+    if (!cookie) return undefined
+    try {
+      return (JSON.parse(decodeURIComponent(cookie.value)) as { slug?: string }).slug
+    } catch {
+      return `not readable: ${cookie.value}`
+    }
+  }
+
+  /** The browser's own session reads the organization's data. */
+  async function expectAdmitted(page: Page) {
+    const answer = await page.request.get('/api/v1/findings?per_page=1')
+    expect(answer.status(), await answer.text()).toBe(200)
+  }
+
+  /** The findings list is on screen and the session reads the organization's data. */
+  async function expectWorkingFindings(page: Page) {
+    await page.waitForURL((u) => u.pathname === '/findings', { timeout: 30_000 })
+    await expectAdmitted(page)
+    await expect(page.getByRole('heading', { name: 'Findings', level: 1 })).toBeVisible({
+      timeout: 30_000,
+    })
+    expect(await openOrganization(page.context())).toBe(env.slug)
+  }
+
+  test('a first sign-in opens the organization, and its pages work', async ({ page }) => {
+    await signIn(page)
+    await page.waitForURL((u) => u.pathname === '/', { timeout: 30_000 })
+    await expectAdmitted(page)
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible({ timeout: 30_000 })
+    expect(await openOrganization(page.context())).toBe(env.slug)
+    await page.goto('/findings')
+    await expectWorkingFindings(page)
+  })
+
+  test('a later sign-in comes back to the page asked for', async ({ page }) => {
+    await signIn(page, '&redirect=%2Ffindings')
+    await expectWorkingFindings(page)
+  })
+
+  test('an organization left open by an earlier session does not stay', async ({
+    page,
+    context,
+  }) => {
+    const { hostname } = new URL(env.baseURL)
+    for (const value of ['an-older-one', encodeURIComponent('{"id":"x","slug":"an-older-one"}')]) {
+      await context.clearCookies()
+      await context.addCookies([
+        { name: 'app_tenant', value, domain: hostname, path: '/', sameSite: 'Lax' },
+      ])
+      await signIn(page, '&redirect=%2Ffindings')
+      await expectWorkingFindings(page)
+    }
+  })
+
+  test('a browser left without an organization by v0.37.0 frees itself', async ({
+    page,
+    context,
+  }) => {
+    await signIn(page)
+    await page.waitForURL((u) => u.pathname === '/', { timeout: 30_000 })
+    // The cookies v0.37.0 left: the callback's token, which names no
+    // organization, and the organization's bare name.
+    const cookie = async (name: string) =>
+      (await context.cookies()).find((c) => c.name === name)!.value
+    const account = await page.request.post('/api/v1/auth/account-token', {
+      headers: { Origin: new URL(env.baseURL).origin, 'X-CSRF-Token': await cookie('csrf_token') },
+      data: { refresh_token: await cookie('refresh_token') },
+    })
+    expect(account.status(), await account.text()).toBe(200)
+    const token = (await account.json()) as { access_token: string; refresh_token?: string }
+    const { hostname } = new URL(env.baseURL)
+    const base = { domain: hostname, path: '/', sameSite: 'Lax' as const }
+    const refresh = token.refresh_token ?? (await cookie('refresh_token'))
+    await context.clearCookies()
+    await context.addCookies([
+      { ...base, httpOnly: true, name: 'auth_token', value: token.access_token },
+      { ...base, httpOnly: true, name: 'refresh_token', value: refresh },
+      { ...base, name: 'app_tenant', value: env.slug },
+    ])
+    let landings = 0
+    page.on('request', (r) => {
+      if (new URL(r.url()).pathname === '/auth/continue') landings += 1
+    })
+    await page.goto('/findings')
+    await expectWorkingFindings(page)
+    expect(landings).toBe(1)
+  })
+
+  test('signing in again to confirm an action comes back to the page', async ({ page }) => {
+    await signIn(page, '&redirect=%2Ffindings')
+    await expectWorkingFindings(page)
+    await signIn(page, '&reauth=1&redirect=%2Ffindings')
+    await expectWorkingFindings(page)
+  })
+
+  test('a person of several organizations opens the one they signed in to', async ({ page }) => {
+    sql(
+      env,
+      `INSERT INTO tenant_members (user_id, tenant_id, role)
+         SELECT u.id, t.id, 'viewer' FROM users u, tenants t
+          WHERE u.email = ${lit(email)} AND t.slug = ${lit(env.homeSlug)}`
+    )
+    await signIn(page, '&redirect=%2Ffindings')
+    await expectWorkingFindings(page)
+
+    // A link cannot choose the organization: the picker asks, as without one.
+    await page.goto(`/auth/continue?org=${env.slug}&next=%2Ffindings`)
+    await page.waitForURL((u) => u.pathname === '/select-tenant', { timeout: 30_000 })
+    expect(await openOrganization(page.context())).toBeUndefined()
+  })
+})
