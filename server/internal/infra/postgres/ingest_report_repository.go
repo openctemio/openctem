@@ -226,7 +226,7 @@ func (r *IngestReportRepository) Finish(ctx context.Context, id shared.ID, state
 // MarkFailed marks a report failed unless it already finished, and counts it
 // on its step run.
 func (r *IngestReportRepository) MarkFailed(ctx context.Context, id shared.ID) error {
-	err := r.changeAndCount(ctx, id, `
+	err := r.changeAndCount(ctx, id, 1, `
 		UPDATE ingest_reports SET state = 'failed', updated_at = NOW()
 		WHERE id = $1 AND state NOT IN ('completed', 'expired', 'failed')`, id.String())
 	if err != nil {
@@ -235,12 +235,14 @@ func (r *IngestReportRepository) MarkFailed(ctx context.Context, id shared.ID) e
 	return nil
 }
 
-// changeAndCount changes the state of one report and brings the number of
-// reports that could not be saved on its step run in line (reports_not_saved),
+// changeAndCount changes the state of one report and moves the number of
+// reports that could not be saved on its step run (reports_not_saved) by delta,
 // in one transaction. The step run is locked before it is counted, so two
-// reports of it that change together are both counted. A report without a step
-// run, or one that did not change, counts nothing.
-func (r *IngestReportRepository) changeAndCount(ctx context.Context, id shared.ID, update string, args ...any) error {
+// reports of it that change together are both counted. The number is never
+// below the failed reports still stored (they include those that failed before
+// they were counted), and it keeps those already cleaned up. A report without
+// a step run, or one that did not change, counts nothing.
+func (r *IngestReportRepository) changeAndCount(ctx context.Context, id shared.ID, delta int, update string, args ...any) error {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -269,11 +271,11 @@ func (r *IngestReportRepository) changeAndCount(ctx context.Context, id shared.I
 		return fmt.Errorf("lock the report's step: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `
-		UPDATE scan_run_steps SET reports_not_saved = (
+		UPDATE scan_run_steps SET reports_not_saved = GREATEST(reports_not_saved + $3, (
 			SELECT count(*) FROM commands c
 			JOIN ingest_reports ir ON ir.command_id = c.id AND ir.tenant_id = c.tenant_id
-			WHERE c.scan_run_step_id = $1 AND c.tenant_id = $2 AND ir.state = 'failed')
-		WHERE id = $1`, step, tenant); err != nil {
+			WHERE c.scan_run_step_id = $1 AND c.tenant_id = $2 AND ir.state = 'failed'))
+		WHERE id = $1`, step, tenant, delta); err != nil {
 		return fmt.Errorf("count the step's reports not saved: %w", err)
 	}
 	return tx.Commit()
@@ -282,7 +284,7 @@ func (r *IngestReportRepository) changeAndCount(ctx context.Context, id shared.I
 // Reopen returns a failed report to queued (committed) or receiving, and takes
 // it off its step run's count.
 func (r *IngestReportRepository) Reopen(ctx context.Context, id shared.ID, expiresAt time.Time) error {
-	err := r.changeAndCount(ctx, id, `
+	err := r.changeAndCount(ctx, id, -1, `
 		UPDATE ingest_reports
 		SET state = CASE WHEN committed_at IS NULL THEN 'receiving' ELSE 'queued' END,
 			expires_at = GREATEST(expires_at, $2), updated_at = NOW()
