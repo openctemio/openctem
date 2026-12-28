@@ -1197,6 +1197,7 @@
   "findings.export.column.status": "Status",
   "findings.export.column.title": "Title",
   "findings.export.column.tool_name": "Tool",
+  "findings.export.column.turn": "Whose turn",
   "findings.export.column.updated_at": "Updated",
   "findings.export.column.validation": "Validation",
   "findings.export.column.verification_state": "Verification",

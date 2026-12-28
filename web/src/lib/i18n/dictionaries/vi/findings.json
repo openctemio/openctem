@@ -1197,6 +1197,7 @@
   "findings.export.column.status": "Trạng thái",
   "findings.export.column.title": "Tiêu đề",
   "findings.export.column.tool_name": "Công cụ",
+  "findings.export.column.turn": "Đến lượt",
   "findings.export.column.updated_at": "Cập nhật",
   "findings.export.column.validation": "Kiểm chứng",
   "findings.export.column.verification_state": "Xác minh",
