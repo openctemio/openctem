@@ -64,11 +64,16 @@ type TrackerResolver interface {
 	ForIntegration(ctx context.Context, tenantID, integrationID shared.ID) (Tracker, error)
 }
 
-// ScopeChecker enforces the caller's data scope on a finding (404 outside).
+// ScopeChecker enforces what the caller may see of a finding: their data scope
+// and the finding's pentest campaign (404 outside).
 type ScopeChecker interface {
 	AssertFinding(ctx context.Context, tenantID, findingID shared.ID) error
+	// AsReader records the caller as the person who reads, so a list and its
+	// total hold only the pentest findings of their campaigns.
+	AsReader(ctx context.Context) context.Context
 	// FilterFindings reports which of the findings the caller can see, and
-	// whether the caller is restricted to a data scope at all.
+	// whether the caller is restricted to a data scope at all or one of the
+	// findings was left out.
 	FilterFindings(ctx context.Context, tenantID shared.ID, findingIDs []shared.ID) (keep func(shared.ID) bool, restricted bool, err error)
 }
 
@@ -767,13 +772,14 @@ func (s *Service) values(ctx context.Context, kind ticketmapdom.ObjectKind, tena
 	if err != nil {
 		return nil, "", err
 	}
-	members, total, err := s.objects.TaskMembers(ctx, tenantID, objectID, maxTableRows)
+	members, total, err := s.objects.TaskMembers(s.scope.AsReader(ctx), tenantID, objectID, maxTableRows)
 	if err != nil {
 		return nil, "", err
 	}
-	// The task's members go through the caller's data scope again here, so
-	// the preview never depends on the lister alone: a restricted member sees
-	// only the findings in scope, and a task with none of them is not found.
+	// The task's members go through the caller's data scope and campaigns
+	// again here, so the preview never depends on the lister alone: a member
+	// sees only the findings they may open, and a task with none of them is
+	// not found.
 	ids := make([]shared.ID, 0, len(members))
 	for _, m := range members {
 		ids = append(ids, m.ID())

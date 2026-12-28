@@ -73,7 +73,7 @@ export function DeviceCodeView() {
               'Your organization does not let a terminal connect: AI assistants are off, or terminal sign-in with a code is. An administrator can turn them on.'
             )}{' '}
             <Link href="/settings/mcp" className="underline underline-offset-4">
-              {t('mcp.device.disabledLink', 'AI assistant settings')}
+              {t('mcp.device.disabledLink', 'Outside AI apps (MCP)')}
             </Link>
           </>
         )
@@ -98,7 +98,12 @@ export function DeviceCodeView() {
           'Enter the code your AI assistant shows in its terminal. You will see where the request came from before anything is connected.'
         )}
       />
-      <form onSubmit={(e) => void submit(e)} noValidate className="flex flex-col gap-3.5">
+      <form
+        method="post"
+        onSubmit={(e) => void submit(e)}
+        noValidate
+        className="flex flex-col gap-3.5"
+      >
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="device-user-code">{t('mcp.device.codeLabel', 'Code')}</Label>
           <Input

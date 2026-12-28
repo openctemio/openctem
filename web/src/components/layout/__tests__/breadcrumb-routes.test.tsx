@@ -44,7 +44,8 @@ describe('PATHS_WITHOUT_PAGE', () => {
     expect(breadcrumbHasPage('/insights')).toBe(false)
     expect(breadcrumbHasPage('/pentest/findings/01a0f683-d491-7143-b9b7-6e2b70490c0e')).toBe(false)
     expect(breadcrumbHasPage('/findings')).toBe(true)
-    expect(breadcrumbHasPage('/settings')).toBe(true)
+    // It only sends the reader on to the first settings page.
+    expect(breadcrumbHasPage('/settings')).toBe(false)
   })
 })
 
@@ -56,7 +57,8 @@ describe('BreadcrumbNav', () => {
   it('does not link a parent that has no page', () => {
     pathname.current = '/settings/scanning/profiles'
     render(<BreadcrumbNav />)
-    expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings')
+    expect(screen.queryByRole('link', { name: 'Settings' })).toBeNull()
+    expect(screen.getByText('Settings')).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Scanning' })).toBeNull()
     expect(screen.getByText('Scanning')).toBeInTheDocument()
   })

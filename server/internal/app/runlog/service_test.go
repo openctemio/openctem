@@ -25,6 +25,9 @@ type fakeRepo struct {
 	left  int
 	more  bool   // the window holds jobs that were not read
 	slow  string // the read that is stopped for time
+
+	hidden  []runlog.WindowJob // what the caller's campaigns leave out
+	readers []*shared.ID       // of the reads of jobs and matches
 }
 
 func (f *fakeRepo) stop(read string) error {
@@ -46,9 +49,9 @@ func (f *fakeRepo) Coverage(context.Context, shared.ID, shared.ID) ([]runlog.Too
 	return f.cov, nil
 }
 
-func (f *fakeRepo) Window(_ context.Context, _ shared.ID, from, to time.Time) ([]runlog.WindowJob, bool, error) {
-	f.span = [2]time.Time{from, to}
-	out := []runlog.WindowJob{}
+func (f *fakeRepo) Window(_ context.Context, _ shared.ID, reader *shared.ID, from, to time.Time) ([]runlog.WindowJob, bool, error) {
+	f.span, f.readers = [2]time.Time{from, to}, append(f.readers, reader)
+	out := slices.Clone(f.hidden)
 	for _, c := range f.cov {
 		for i := range c.Tasks {
 			out = append(out, runlog.WindowJob{ID: shared.NewID(), Tool: c.Tool, Claimed: &from, Ended: &to,
@@ -67,8 +70,8 @@ func (f *fakeRepo) ListForRun(context.Context, shared.ID, shared.ID, int, int) (
 	return runlog.RunPage{}, nil
 }
 
-func (f *fakeRepo) Lookup(_ context.Context, _ shared.ID, qs []runlog.Query) ([]runlog.Found, error) {
-	f.q = &qs[0]
+func (f *fakeRepo) Lookup(_ context.Context, _ shared.ID, reader *shared.ID, qs []runlog.Query) ([]runlog.Found, error) {
+	f.q, f.readers = &qs[0], append(f.readers, reader)
 	return slices.Repeat([]runlog.Found{{Matches: f.match, Total: len(f.match)}}, len(qs)), f.stop("lookup")
 }
 
@@ -390,12 +393,12 @@ type windowRepo struct {
 	asked int
 }
 
-func (f *windowRepo) Lookup(ctx context.Context, tenantID shared.ID, qs []runlog.Query) ([]runlog.Found, error) {
+func (f *windowRepo) Lookup(ctx context.Context, tenantID shared.ID, reader *shared.ID, qs []runlog.Query) ([]runlog.Found, error) {
 	f.asked = len(qs)
-	return f.fakeRepo.Lookup(ctx, tenantID, qs)
+	return f.fakeRepo.Lookup(ctx, tenantID, reader, qs)
 }
 
-func (f *windowRepo) Window(_ context.Context, _ shared.ID, from, to time.Time) ([]runlog.WindowJob, bool, error) {
+func (f *windowRepo) Window(_ context.Context, _ shared.ID, _ *shared.ID, from, to time.Time) ([]runlog.WindowJob, bool, error) {
 	f.span = [2]time.Time{from, to}
 	return slices.Clone(f.jobs), false, nil
 }
@@ -408,14 +411,14 @@ type savingRepo struct {
 
 func (f *savingRepo) saved() bool { f.reads++; return f.reads > 1 }
 
-func (f *savingRepo) Lookup(_ context.Context, _ shared.ID, qs []runlog.Query) ([]runlog.Found, error) {
+func (f *savingRepo) Lookup(_ context.Context, _ shared.ID, _ *shared.ID, qs []runlog.Query) ([]runlog.Found, error) {
 	if f.saved() {
 		return slices.Repeat([]runlog.Found{{Matches: []runlog.Match{{Kind: runlog.MatchSource}}, Total: 1}}, len(qs)), nil
 	}
 	return make([]runlog.Found, len(qs)), nil
 }
 
-func (f *savingRepo) Window(_ context.Context, _ shared.ID, from, to time.Time) ([]runlog.WindowJob, bool, error) {
+func (f *savingRepo) Window(_ context.Context, _ shared.ID, _ *shared.ID, from, to time.Time) ([]runlog.WindowJob, bool, error) {
 	return []runlog.WindowJob{{ID: shared.NewID(), Tool: "nuclei", Claimed: &from, Ended: &to, Unrecorded: !f.saved()}}, false, nil
 }
 
@@ -446,7 +449,7 @@ type heldRepo struct {
 	in, out chan struct{}
 }
 
-func (f *heldRepo) Window(ctx context.Context, _ shared.ID, _, _ time.Time) ([]runlog.WindowJob, bool, error) {
+func (f *heldRepo) Window(ctx context.Context, _ shared.ID, _ *shared.ID, _, _ time.Time) ([]runlog.WindowJob, bool, error) {
 	f.in <- struct{}{}
 	select {
 	case <-f.out:
@@ -456,7 +459,7 @@ func (f *heldRepo) Window(ctx context.Context, _ shared.ID, _, _ time.Time) ([]r
 	}
 }
 
-func (f *heldRepo) Lookup(_ context.Context, _ shared.ID, qs []runlog.Query) ([]runlog.Found, error) {
+func (f *heldRepo) Lookup(_ context.Context, _ shared.ID, _ *shared.ID, qs []runlog.Query) ([]runlog.Found, error) {
 	return make([]runlog.Found, len(qs)), nil
 }
 
@@ -526,5 +529,52 @@ func TestLookup_AtOnce(t *testing.T) {
 	}
 	if svc.lookups != 0 || len(svc.running) != 0 {
 		t.Errorf("places left behind: %d, %v", svc.lookups, svc.running)
+	}
+}
+
+// A caller whose campaigns limit the tasks: the hidden ones come with the jobs,
+// once for all questions, only those with one in their window are marked, and what cannot be
+// read marks them all.
+func TestLookupMany_CampaignReader(t *testing.T) {
+	ctx, tenant, to, reader := context.Background(), shared.NewID(), time.Unix(1_800_000_000, 0), shared.NewID()
+	at := func(h int) time.Time { return to.Add(time.Duration(h) * time.Hour) }
+	same := reader
+	in := []LookupInput{
+		{Subject: "a.example.com", From: at(-3), To: at(-2), IncludeFindingTasks: true, CampaignReader: &reader},
+		{Subject: "b.example.com", From: at(-10), To: at(-8), IncludeFindingTasks: true, CampaignReader: &same},
+	}
+	ran := []runlog.WindowJob{{Claimed: ptr(at(-9)), Ended: ptr(at(-9)), Hidden: true}}
+	all := []runlog.WindowJob{{Claimed: ptr(at(-10)), Ended: ptr(at(-2)), Hidden: true}}
+	for name, c := range map[string]struct {
+		repo *fakeRepo
+		want [2]string
+	}{
+		"one window":      {&fakeRepo{hidden: ran}, [2]string{AnswerNo, AnswerNotRecorded}},
+		"nothing hidden":  {&fakeRepo{}, [2]string{AnswerNo, AnswerNo}},
+		"more than read":  {&fakeRepo{hidden: all}, [2]string{AnswerNotRecorded, AnswerNotRecorded}},
+		"stopped by time": {&fakeRepo{slow: "window"}, [2]string{AnswerNotRecorded, AnswerNotRecorded}},
+	} {
+		got, err := NewService(c.repo, nil).LookupMany(ctx, tenant, in)
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		for i, want := range c.want {
+			if got[i].Answer != want || got[i].Limited != (want != AnswerNo) {
+				t.Errorf("%s, question %d: %s, limited %v, want %s", name, i, got[i].Answer, got[i].Limited, want)
+			}
+		}
+		if len(c.repo.readers) != 2 {
+			t.Errorf("%s: %d reads of jobs and matches", name, len(c.repo.readers))
+		}
+		for _, r := range c.repo.readers {
+			if r == nil || *r != reader {
+				t.Errorf("%s: read for %v", name, r)
+			}
+		}
+	}
+	in[1].CampaignReader = nil
+	repo := &fakeRepo{}
+	if got, err := NewService(repo, nil).LookupMany(ctx, tenant, in); err == nil || len(repo.readers) != 0 {
+		t.Errorf("questions of two callers: %+v %v", got, err)
 	}
 }

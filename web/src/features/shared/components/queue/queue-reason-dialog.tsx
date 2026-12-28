@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
+import { giveFocusBack } from '@/components/ui/focus-return'
 import { ReasonNeededHint, useReasonNeeded } from '@/components/ui/reason-needed'
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslation } from '@/context/i18n-provider'
@@ -113,11 +114,7 @@ export function QueueReasonDialog({
                   `[data-queue-item="${CSS.escape(from.item)}"] [data-slot="${CSS.escape(from.slot)}"]`
                 )
               : null
-          const target = from?.el.isConnected ? from.el : again
-          if (target) {
-            e.preventDefault()
-            target.focus()
-          }
+          giveFocusBack(e, from?.el.isConnected ? from.el : again)
         }}
       >
         <DialogHeader>

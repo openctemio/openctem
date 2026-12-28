@@ -77,7 +77,7 @@ const EPOCH_SWR_CONFIG = { provider: () => new Map() }
 function PageLoading() {
   const { t } = useTranslation()
   return (
-    <div className="flex min-h-[400px] items-center justify-center" role="status">
+    <div data-page-loading className="flex min-h-[400px] items-center justify-center" role="status">
       <Loader2 className="h-8 w-8 animate-spin text-primary" aria-hidden="true" />
       <span className="sr-only">{t('common.loading', 'Loading…')}</span>
     </div>

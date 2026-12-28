@@ -11,6 +11,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	aitriagedom "github.com/openctemio/openctem/server/pkg/domain/aitriage"
+	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -24,7 +25,16 @@ import (
 type AITriageHandler struct {
 	triageService *aitriage.AITriageService // May be nil if AI triage is not configured
 	logger        *logger.Logger
+	modules       moduleReader // nil: every module is on
 }
+
+// moduleReader is the route module gate (*middleware.ModuleGate).
+type moduleReader interface {
+	IsReadable(ctx context.Context, tenantID, moduleID string) bool
+}
+
+// SetModuleGate sets the gate that says whether a reader may open automations.
+func (h *AITriageHandler) SetModuleGate(g moduleReader) { h.modules = g }
 
 // NewAITriageHandler creates a new AI triage handler.
 // triageService can be nil - handler will return 503 for operations that require the service.
@@ -144,6 +154,11 @@ type TriageResultResponse struct {
 	Look *aitriage.LookView `json:"look,omitempty"`
 	// GivenBy is the person whose AI this is; left out when nobody asked.
 	GivenBy *aitriage.GiverView `json:"given_by,omitempty"`
+	// Automatic: nobody asked, the analysis was started by itself.
+	Automatic bool `json:"automatic,omitempty"`
+	// Rule is the automation that asked. Left out when none did, when it is gone,
+	// and for a reader who may not open automations.
+	Rule *aitriage.RuleView `json:"rule,omitempty"`
 	// Settings is what the question was asked with: left out without ai_triage:read
 	// and for an answer from before it was kept.
 	Settings *aitriagedom.Settings `json:"settings,omitempty"`
@@ -475,10 +490,16 @@ func (h *AITriageHandler) toTriageResponse(ctx context.Context, r *aitriage.Tria
 		NeedsLook:               r.NeedsLook,
 		Look:                    r.Look,
 		GivenBy:                 r.GivenBy,
+		Automatic:               r.Automatic,
 	}
 	// Like what was sent and what it cost.
 	if middleware.HasPermission(ctx, string(permission.AITriageRead)) {
 		resp.Settings = r.Settings
+	}
+	// Like the automation itself.
+	if middleware.HasPermission(ctx, string(permission.AutomationsRead)) &&
+		(h.modules == nil || h.modules.IsReadable(ctx, middleware.GetTenantID(ctx), moduledom.ModuleWorkflows)) {
+		resp.Rule = r.Rule
 	}
 	if r.CompletedAt != nil {
 		resp.CompletedAt = r.CompletedAt.Format("2006-01-02T15:04:05Z")

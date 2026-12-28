@@ -21,6 +21,7 @@ import { toast } from 'sonner'
 import { DEV_VERSION, getAppVersion } from '@/lib/app-version'
 import { classifyError, reportClientError } from '@/lib/client-errors'
 import { getDictionary, translate } from '@/lib/i18n'
+import { PART_LOST_EVENT } from '@/lib/page-files-guard'
 import { stashSessionFlash } from '@/lib/session-navigation'
 import { hasUnsavedInput } from '@/lib/unsaved-input'
 
@@ -269,8 +270,12 @@ export function installDeploymentSkewGuard(deps: SkewDeps = {}): () => void {
     }
     return res
   }
+  // A file asked for after the start that never answered (page-files-guard.ts).
+  const partLost = () => (deps.tell ?? tellAndOfferReload)('connection')
+  window.addEventListener(PART_LOST_EVENT, partLost)
   return () => {
     window.fetch = original
+    window.removeEventListener(PART_LOST_EVENT, partLost)
     installed = false
   }
 }
