@@ -65,6 +65,7 @@ export interface ApiRemediationStep {
  * API response for triggering triage
  */
 export interface ApiRequestTriageResponse {
+  on_hold?: boolean
   job_id: string
   status: string
   /** The last result, when nothing changed since it; no new analysis started. */

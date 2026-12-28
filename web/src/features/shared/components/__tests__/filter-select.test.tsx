@@ -18,6 +18,15 @@ describe('FilterSelect', () => {
     )
   })
 
+  it('keeps a long key on one line, cut inside the box with its text as the title', () => {
+    render(
+      <FilterSelect label="A rather long key" value="" options={options} onChange={() => {}} />
+    )
+    const key = document.querySelector('[data-slot=filter-select-label]')
+    expect(key).toHaveClass('truncate', 'min-w-0')
+    expect(key).toHaveAttribute('title', 'A rather long key')
+  })
+
   it('clears back to every row', () => {
     const onChange = vi.fn()
     render(<FilterSelect label="Status" value="pending" options={options} onChange={onChange} />)

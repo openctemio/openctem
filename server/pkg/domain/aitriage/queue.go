@@ -214,6 +214,9 @@ type QueuedRun struct {
 	Run     shared.ID
 	// Joined: the run was there already.
 	Joined bool
+	// InWork: a large work has the finding; nothing was queued and there is no
+	// run.
+	InWork bool
 	// AIAgentOnIt: an AI agent somebody connected checks the finding, so nothing
 	// was queued. Run is empty.
 	AIAgentOnIt bool

@@ -153,7 +153,7 @@ func (s *PriorityClassificationService) ExplainFinding(ctx context.Context, tena
 	// Evaluate override rules first, then fall back to the default classifier —
 	// identical precedence to ClassifyFinding, but read-only.
 	classification, ruleName := s.classifyWithRules(ctx, tenantID, pctx)
-	classification.Reason = appendCriticalityReason(classification.Reason, critReason)
+	classification.Reason = explainReason(classification, pctx, critReason)
 
 	exp := &PriorityExplanation{
 		FindingID:      findingID.String(),

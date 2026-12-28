@@ -156,6 +156,7 @@ func command(ctx context.Context, r *migrate.Runner, cmd string, rest []string, 
 ) int {
 	switch cmd {
 	case "up":
+		priorityModelNotice(ctx, r.DB, priorityModelLimit, r.Logf)
 		if _, err := r.Up(ctx); err != nil {
 			return errf("%v", err)
 		}
