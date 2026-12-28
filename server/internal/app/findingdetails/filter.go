@@ -86,8 +86,12 @@ const (
 	// it that is not sent: an address, also written as in JSON, and every name of
 	// a secret.
 	beforeSecret = `'%:/%','%:\\/%','%password%','%passwd%','%pwd%','%secret%','%token%','%key%','%auth%','%cookie%'`
-	// personalText is wider than safetext.MaskPersonal.
-	personalText = `[^\s/]@|([0-9][ .()-]{0,3}){8}[0-9]`
+	// personalText is wider than safetext.MaskPersonal, which also knows an
+	// address written with %40.
+	personalText = `[^\s/]@|%40|([0-9][ .()-]{0,3}){8}[0-9]`
+	// anAddress is an address in a place: only that is sent then, and nothing of
+	// the text around it.
+	anAddress = `'%http://%','%https://%'`
 )
 
 // hiddenText are the characters that hide a secret from the rules: those a
@@ -100,11 +104,12 @@ var hiddenText = "[" + safetext.HiddenClassSQL + `\u017F\u212A]`
 // its index serves; the others run only on the rows it finds, and there can be
 // very many, so they look for words and places instead of cutting out what is
 // hidden: behind an address or the name of a secret, nothing of the text counts.
-// personal: the text goes out with personal data masked.
-func sentSQL(col string, personal bool) string {
+// place: the text is the place of a finding, which goes out with personal data
+// masked, or as its address alone.
+func sentSQL(col string, place bool) string {
 	never := col + " ~ '" + hiddenText + "' OR " + col + " LIKE ANY (ARRAY[" + beginsSecret + "]) OR lower(" + col + ") LIKE '%bearer%'"
-	if personal {
-		never += " OR " + col + " ~ '" + personalText + "'"
+	if place {
+		never += " OR " + col + " ~ '" + personalText + "' OR lower(" + col + ") LIKE ANY (ARRAY[" + anAddress + "])"
 	}
 	whole := "strpos(" + col + ", ':') = 0 AND strpos(" + col + ", '=') = 0 OR NOT lower(" + col + ") LIKE ANY (ARRAY[" + beforeSecret + "])"
 	front := "split_part(split_part(split_part(lower(" + col + "), 'http', 1), ':', 1), '=', 1)"

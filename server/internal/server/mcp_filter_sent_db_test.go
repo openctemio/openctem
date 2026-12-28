@@ -12,6 +12,8 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/findingdetails"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
 	"github.com/openctemio/openctem/server/pkg/safetext"
 )
@@ -146,6 +148,8 @@ func TestMCP_WithDetailsAnApplicationFiltersByTheFile(t *testing.T) {
 	r.findingAt("Reset link "+address, address)
 	inCode, closed := r.findingAt("A fixed value", "src/internal/zq7x.go"), r.findingAt("Seen by the red team", "src/internal/zq7x.go")
 	r.findingAt("A letter", "outbox/jane.doe@example.com.txt")
+	r.findingAt("A profile", "users/kim.roe%40example.com/profile")
+	r.findingAt("Two in one", "app/part-9z https://shop.example.com/a")
 	r.exec(`UPDATE findings SET source = 'red_team' WHERE id = $1`, closed)
 	// A scan's finding that was taken into a pentest campaign: its details are not shared either.
 	campaign := r.uid()
@@ -175,6 +179,8 @@ func TestMCP_WithDetailsAnApplicationFiltersByTheFile(t *testing.T) {
 		{"password of an address", "kim:", "Qw7rtz"},
 		{"password in a query", "password=", "hunter42x"},
 		{"person", "outbox/", "jane.doe"},
+		{"person, encoded", "users/", "kim.roe"},
+		{"file in front of an address", "app/", "part-9z"},
 	} {
 		for way, args := range map[string]func(s string) map[string]any{
 			"search": func(s string) map[string]any { return map[string]any{"search": s} },
@@ -215,9 +221,28 @@ var sentTexts = []string{
 	"password: hunter42", "DB_PASSWD: hunter42", "pwd=hunter42", "client_secret=hunter42", "id_token: hunter42", "api-key: hunter42",
 	"auth: hunter42", "Cookie: sid=9f9f9f", "sent bearer zyxwvuts98765432", "password=hunter42 then: more", "password:hunter42 = more",
 	"AKIA" + "IOSFODNN7EXAMPLE", "ghp" + "_0123456789abcdefghijABCDEFGHIJ0123", "pass\u200bword=hunter42", "to\u212aen=hunter42",
-	"out/jane.doe@example.com.txt", "out/+84 912 345 678.txt",
+	"out/jane.doe@example.com.txt", "/users/jane.doe%40example.com/profile", "out/+84 912 345 678.txt",
+	"src/part https://shop.example.com/a", "src/part HTTP://shop.example.com/a",
 	strings.Repeat("long ", 47) + "ghp" + "_0123456789abcdefghijABCDEFGHIJ0123 behind the end",
 	strings.Repeat("long ", 60) + "behind the end",
+}
+
+// sentPlace is the place of a finding as an application with details is sent it.
+func sentPlace(t *testing.T, path string) string {
+	t.Helper()
+	f, err := vulnerability.NewFinding(shared.NewID(), shared.NewID(), vulnerability.FindingSourceSAST, "tool", vulnerability.SeverityHigh, "m")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.SetLocation(path, 1, 1, 0, 0)
+	sent, err := findingdetails.NewService(nil, nil, nil).Read(t.Context(), []*vulnerability.Finding{f}, []findingdetails.Part{findingdetails.PartLocation}, shared.ID{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if at := sent[f.ID()].Location; at != nil {
+		return at.Address + at.File
+	}
+	return ""
 }
 
 // The conditions in SQL never match what the application is not sent: every
@@ -255,11 +280,10 @@ func TestSentSQL_NeverMatchesWhatIsNotSent(t *testing.T) {
 		sent   func(string) string
 	}{
 		"title": {findingdetails.SentTitleSQL(), func(s string) string {
-			return safetext.Truncate(safetext.RedactSecrets(findingdetails.InText(s, false)), safetext.MaxTitleRunes)
+			seen, _ := safetext.CleanForModel(findingdetails.InText(s, false))
+			return safetext.Truncate(safetext.RedactSecrets(seen), safetext.MaxTitleRunes)
 		}},
-		"file": {findingdetails.SentPlaceSQL(), func(s string) string {
-			return safetext.MaskPersonal(safetext.RedactSecrets(findingdetails.InText(s, true)))
-		}},
+		"file": {findingdetails.SentPlaceSQL(), func(s string) string { return sentPlace(t, s) }},
 	} {
 		clause := strings.ReplaceAll(tc.clause, "{arg}", "n.needle")
 		for _, text := range sentTexts {
@@ -276,6 +300,11 @@ func TestSentSQL_NeverMatchesWhatIsNotSent(t *testing.T) {
 				}
 			}
 		}
+		// A title is found by the text in front of an address. A place with an address is sent as an address, without that text.
+		const addressed = "Seen at https://shop.example.com/a/b"
+		if got := len(matched(addressed, clause, []string{"seen at"})); (got == 1) != (name == "title") {
+			t.Errorf("%s: %q is found %d times", name, addressed, got)
+		}
 		// Most texts have nothing to hide and are found as before.
 		for text, needle := range map[string]string{
 			"SQL injection in the search form":       "sql INJ",
@@ -284,7 +313,6 @@ func TestSentSQL_NeverMatchesWhatIsNotSent(t *testing.T) {
 			"src/internal/key_rotation.go":           "KEY_",
 			"Server key is weak (1024 bits)":         "key is",
 			"Open port: 8443 = admin page":           "= ADMIN",
-			"Seen at https://shop.example.com/a/b":   "seen at",
 			"Default password: change it":            "default pass",
 		} {
 			if len(matched(text, clause, []string{needle})) != 1 {
