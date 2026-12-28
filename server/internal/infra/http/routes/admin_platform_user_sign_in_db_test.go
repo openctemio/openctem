@@ -129,6 +129,30 @@ func TestAdminSignInAnswer_DB(t *testing.T) {
 		}
 	})
 
+	// The password works, and another way in was refused: that is the answer,
+	// until the person signs in or fails in a newer way.
+	t.Run("another way in was refused", func(t *testing.T) {
+		for name, tc := range map[string]struct {
+			set, cause string
+			reason     refusedsignin.Reason
+		}{
+			"never signed in":  {``, "other_sign_in_refused", refusedsignin.SocialOtherSignIn},
+			"signed in before": {`last_login_at = now() - interval '1 hour'`, "other_sign_in_refused", refusedsignin.SocialUseOrganization},
+			"signed in since":  {`last_login_at = now() + interval '1 hour'`, "nothing_found", refusedsignin.SocialOtherSignIn},
+			"failed before":    {`last_failed_login_at = now() - interval '1 hour', last_failed_login_reason = 'wrong_password'`, "other_sign_in_refused", refusedsignin.SocialOtherSignIn},
+			"failed since":     {`last_failed_login_at = now() + interval '1 hour', last_failed_login_reason = 'wrong_password'`, "wrong_password", refusedsignin.SocialOtherSignIn},
+			"locked":           {`locked_until = now() + interval '1 hour'`, "locked", refusedsignin.SocialOtherSignIn},
+			"not a way in":     {``, "nothing_found", refusedsignin.ResetDomainLapsed},
+		} {
+			address, _ := account("other-"+strings.ReplaceAll(name, " ", "-"), tc.set)
+			record.Record(ctx, address, tc.reason)
+			record.Flush(ctx)
+			if a := c.signInAnswer(t, address); a == nil || a.Cause != tc.cause || len(a.Refused) != 1 {
+				t.Errorf("%s: %+v, want %s", name, a, tc.cause)
+			}
+		}
+	})
+
 	t.Run("part of an address gets no answer", func(t *testing.T) {
 		for _, q := range []string{"nobody-" + tag, "@it.test", tag} {
 			if a := c.signInAnswer(t, q); a != nil {

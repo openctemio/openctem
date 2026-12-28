@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
-	"os"
 	"sync"
 	"testing"
 	"time"
@@ -150,6 +149,27 @@ func TestRefusedSignIns_ParallelWritersKeepTheCap_DB(t *testing.T) {
 	}
 }
 
+// The table takes the reasons of an organization's own sign-in, which come
+// next (docs/specs/refused-sign-ins-stay-visible.md, "Next"), without another
+// migration.
+func TestRefusedSignIns_TakesTheNextReasons_DB(t *testing.T) {
+	r, day := refusedDays(t, "2005-01-01")
+	var gs []refusedsignin.Group
+	for _, reason := range []refusedsignin.Reason{"organization_not_member", "organization_awaiting_approval", "organization_no_seat",
+		"organization_domain_not_allowed", "organization_link_required", "organization_other_sign_in",
+		"organization_address_unproven", "organization_no_stable_id"} {
+		g := refusedGroup("a", day, 1)
+		g.Reason = reason
+		gs = append(gs, g)
+	}
+	if err := r.Add(context.Background(), gs, nil, 100); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := r.dayRows(t, day); n != int64(len(gs)) {
+		t.Fatalf("%d rows, want %d", n, len(gs))
+	}
+}
+
 // The table refuses anything that is not a 32-byte key.
 func TestRefusedSignIns_NoPlainAddress_DB(t *testing.T) {
 	r, day := refusedDays(t, "2004-01-01")
@@ -178,44 +198,4 @@ func TestPlatformUserByAddress_DB(t *testing.T) {
 	if _, err := d.ByAddress(ctx, "%"+address[1:]); !shared.IsNotFound(err) {
 		t.Fatalf("part of an address: %v", err)
 	}
-}
-
-// The size at the cap (docs/specs, "Data"). Runs only on request.
-func TestRefusedSignIns_SizeAtTheCap_DB(t *testing.T) {
-	if os.Getenv("REFUSED_SIGN_INS_SIZE") == "" {
-		t.Skip("set REFUSED_SIGN_INS_SIZE=1 to measure")
-	}
-	r, day := refusedDays(t, "2005-01-01")
-	ctx := context.Background()
-	for d := range refusedsignin.KeptDays {
-		for batch := range 5 {
-			gs := make([]refusedsignin.Group, 1000)
-			for i := range gs {
-				gs[i] = refusedGroup(fmt.Sprintf("%d-%d-%d", d, batch, i), day.AddDate(0, 0, d), 1)
-			}
-			if err := r.Add(ctx, gs, nil, refusedsignin.NewRowsPerDay); err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
-	var size string
-	var rows int
-	if err := r.db.QueryRowContext(ctx, `SELECT pg_size_pretty(pg_total_relation_size('refused_sign_ins')), count(*) FROM refused_sign_ins`).Scan(&size, &rows); err != nil {
-		t.Fatal(err)
-	}
-	last := day.AddDate(0, 0, refusedsignin.KeptDays-1)
-	full := make([]refusedsignin.Group, 1000)
-	for i := range full {
-		full[i] = refusedGroup(fmt.Sprintf("over-%d", i), last, 1)
-	}
-	start := time.Now()
-	if err := r.Add(ctx, full, nil, refusedsignin.NewRowsPerDay); err != nil {
-		t.Fatal(err)
-	}
-	write := time.Since(start)
-	start = time.Now()
-	if _, _, err := r.ForKey(ctx, sha256.Sum256([]byte("3-1-7")), day); err != nil {
-		t.Fatal(err)
-	}
-	t.Logf("%d rows: %s; a write of 1000 at the cap %v; one lookup %v", rows, size, write, time.Since(start))
 }
