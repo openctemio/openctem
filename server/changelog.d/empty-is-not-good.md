@@ -5,4 +5,4 @@
 - Needs attention, Duplicates, Suggestions and Attack surface review say that there is nothing to check yet, and what to do first, instead of "All clear".
 - API: these figures are now `null` when there is nothing to measure them on, where they were 0. The fields stay, and a measured 0 stays 0. `GET /dashboard/data-quality`: `asset_ownership_pct`, `finding_evidence_pct`, `median_last_seen_days`, `deduplication_rate`, `median_last_seen_age_hours`, `stale_asset_pct`. `GET /dashboard/executive-summary`: `risk_score_current`, `risk_score_change`, `regression_rate_pct` (an empty cell in the CSV export). `GET /dashboard/process-metrics`: `approval_avg_hours`, `retest_avg_hours`, `stale_assets_pct`, `avg_time_to_assign_hours`.
 - API: `GET /assets/attention/summary` also returns `assets`, how many assets the caller can see.
-- Docs: `docs/architecture/dashboard-metrics.md`
+- Docs: server/docs/architecture/dashboard-metrics.md
