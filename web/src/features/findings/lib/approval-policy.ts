@@ -290,6 +290,11 @@ export function refusalText(t: Translate, reason: string | undefined): string {
         'findingApprovals.refusal.requester',
         'Another approver must decide your own request.'
       )
+    case 'work_giver':
+      return t(
+        'findingApprovals.refusal.work_giver',
+        'You gave the AI agent this work, so another approver must decide.'
+      )
     case 'not_an_approver':
       return t(
         'findingApprovals.refusal.not_an_approver',
@@ -331,6 +336,7 @@ export function approveResultOutcome(result: unknown): ApproveOutcome {
 export function approveErrorOutcome(t: Translate, err: unknown): ApproveOutcome {
   const e = (err ?? {}) as ErrorLike
   switch (e.code) {
+    case 'APPROVAL_BY_GIVER':
     case 'APPROVER_NOT_ELIGIBLE': {
       const reason = typeof e.details?.reason === 'string' ? e.details.reason : undefined
       return { kind: 'refused', message: refusalText(t, reason) }
