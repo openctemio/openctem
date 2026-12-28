@@ -45,7 +45,7 @@ func TestAskFirstIsForThePersonOfTheConnection(t *testing.T) {
 	}
 
 	grant, token := connect()
-	// The connection of this test was not allowed "Work for you".
+	// The connection of this test was not allowed "Everyday work".
 	if atOnce(token) {
 		t.Fatal("a connection that was not allowed to work at once does")
 	}

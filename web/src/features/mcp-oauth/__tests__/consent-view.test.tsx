@@ -416,6 +416,30 @@ describe('ConsentView', () => {
     }
   )
 
+  it('says nothing more about a scope that is not granted', async () => {
+    const no = (scope: string) => ({
+      scope,
+      title: 'x',
+      write: scope !== 'mcp:read',
+      granted: false,
+      not_allowed: true,
+    })
+    const scopes = [...consent.scopes, no('mcp:read'), no('mcp:work'), no('mcp:write')]
+    fetchFn.mockImplementationOnce(
+      async () =>
+        new Response(JSON.stringify({ ...consent, scopes, wide_read_available: true }), {
+          status: 200,
+        })
+    )
+    render(<ConsentView requestId={REQUEST_ID} />)
+    // Named as not granted, with none of the lines on what they allow or leave out.
+    expect(await screen.findByText(/Make changes you may make yourself/)).toBeInTheDocument()
+    expect(screen.queryByText('It can also take back your own requests.')).toBeNull()
+    expect(screen.queryByText(/^Not included:/)).toBeNull()
+    expect(screen.queryByText(/always ask first/)).toBeNull()
+    expect(screen.queryByRole('checkbox', { name: 'Read what you may read yourself' })).toBeNull()
+  })
+
   it('cannot allow when nothing would be granted', async () => {
     fetchFn.mockImplementationOnce(
       async () =>
