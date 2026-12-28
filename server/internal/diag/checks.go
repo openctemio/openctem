@@ -246,13 +246,18 @@ func (d Deps) checkMigrations(ctx context.Context) Check {
 	var rep migrate.Report
 	var tracked bool
 	var inspectErr error
+	var unfinished []migrate.UnfinishedIndex
 	err = d.readOnly(ctx, func(q Querier) error {
 		var err error
 		if tracked, err = migrate.Tracked(ctx, q); err != nil || !tracked {
 			return err
 		}
 		rep, inspectErr = migrate.Inspect(ctx, q, migs, migrate.Takeover{Releases: rels})
-		return nil
+		if inspectErr != nil {
+			return nil // reported below
+		}
+		unfinished, err = migrate.UnfinishedIndexes(ctx, q)
+		return err
 	})
 	upFix := "Run the migrations of this release: `docker compose run --rm migrate` (Compose), the kit's upgrade play, or the chart's migration job; then start the server."
 	var newer migrate.ErrNewerDatabase
@@ -281,6 +286,15 @@ func (d Deps) checkMigrations(ctx context.Context) Check {
 	case inspectErr != nil:
 		c.Status, c.Summary, c.Detail = StatusFail, "The migration state is not one this build can continue from.", inspectErr.Error()
 		c.Fix = "Run `openctem-migrate status` for the full explanation."
+	case len(unfinished) > 0:
+		names, repairs := make([]string, 0, len(unfinished)), make([]string, 0, len(unfinished))
+		for _, x := range unfinished {
+			names, repairs = append(names, x.Name+" on "+x.Table), append(repairs, x.Repair)
+		}
+		c.Status = StatusWarn
+		c.Summary = fmt.Sprintf("Every migration is applied, but %d indexes are not finished, so no query uses them: %s.",
+			len(unfinished), strings.Join(names, ", "))
+		c.Fix = "Run as the migration role, when the tables are less busy: " + strings.Join(repairs, "; ") + "."
 	default:
 		c.Status = StatusPass
 		c.Summary = fmt.Sprintf("The schema matches this build: %d migrations applied, version %d, not dirty.", rep.Applied, rep.Version)
