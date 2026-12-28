@@ -880,9 +880,9 @@ func (h *RemediationTaskHandler) handleError(w http.ResponseWriter, err error) {
 	case errors.Is(err, finding.ErrBulkTooLarge):
 		// Above the bulk ceiling: the caller confirms and sends the request
 		// again with "approved": true (the web console asks first).
-		writeJSON(w, http.StatusBadRequest, map[string]any{"code": "BULK_TOO_LARGE", "message": err.Error()})
+		writeJSON(w, http.StatusBadRequest, map[string]any{"code": "BULK_TOO_LARGE", "message": apierror.FromServiceError(err, "").Message})
 	case errors.Is(err, finding.ErrBulkBudgetExceeded):
-		writeJSON(w, http.StatusBadRequest, map[string]any{"code": "BULK_BUDGET_EXCEEDED", "message": err.Error()})
+		writeJSON(w, http.StatusBadRequest, map[string]any{"code": "BULK_BUDGET_EXCEEDED", "message": apierror.FromServiceError(err, "").Message})
 	case errors.Is(err, shared.ErrNotFound):
 		apierror.NotFound(notFoundMessage(err)).WriteJSON(w)
 	case errors.Is(err, shared.ErrConflict):

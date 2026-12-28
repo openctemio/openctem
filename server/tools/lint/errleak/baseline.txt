@@ -174,7 +174,7 @@ echo internal/infra/http/handler/workflow_handler.go:WorkflowHandler.handleServi
 echo internal/infra/http/handler/workflow_version_handler.go:WorkflowHandler.writePublishResult 1
 echo internal/infra/http/middleware/campaign_rbac.go:RequireCampaignWritable 1
 id-message internal/infra/http/handler/tenant_handler.go:TenantHandler.Create 1
-raw-json internal/infra/http/handler/remediation_task_handler.go:RemediationTaskHandler.handleError 5
+raw-json internal/infra/http/handler/remediation_task_handler.go:RemediationTaskHandler.handleError 3
 raw-json internal/infra/http/handler/tenant_handler.go:writeToggleErrorJSON 1
 status internal/app/automation/executor.go:WorkflowExecutor.executeNode 1
 status internal/app/automation/executor.go:WorkflowExecutor.finalizeRun 1

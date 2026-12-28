@@ -110,7 +110,7 @@ echo internal/infra/http/handler/priority_rule_handler.go:PriorityRuleHandler.Dr
 echo internal/infra/http/handler/remediation_campaign_handler.go:RemediationCampaignHandler.handleError 2
 echo internal/infra/http/handler/remediation_group_handler.go:writeGroupResolveError 2
 echo internal/infra/http/handler/remediation_suggestion_handler.go:RemediationSuggestionHandler.handleError 1
-echo internal/infra/http/handler/remediation_task_handler.go:RemediationTaskHandler.handleError 6
+echo internal/infra/http/handler/remediation_task_handler.go:RemediationTaskHandler.handleError 4
 echo internal/infra/http/handler/report_schedule_handler.go:ReportScheduleHandler.handleError 1
 echo internal/infra/http/handler/role_handler.go:RoleHandler.handleServiceError 3
 echo internal/infra/http/handler/saved_view_handler.go:SavedViewHandler.writeErr 2
