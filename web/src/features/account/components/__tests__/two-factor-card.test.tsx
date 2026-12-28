@@ -114,6 +114,43 @@ describe('TwoFactorCard', () => {
     expect(screen.getByLabelText('Authentication code')).toHaveValue('')
   })
 
+  it('after a wrong code, says which entry of the app to use', async () => {
+    const entry = 'otpauth://totp/OpenCTEM:ana@example.com?secret=JBSWY3DPEHPK3PXP'
+    const wrong = Object.assign(new Error('m'), { code: 'MFA_CODE_INVALID' })
+    status.mockReturnValue({ status: base, isLoading: false, mutate })
+    setupTwoFactor.mockResolvedValue({ secret: 'JBSWY3DPEHPK3PXP', otpauth_uri: entry })
+    enableTwoFactor.mockRejectedValue(wrong)
+    const user = userEvent.setup()
+    const { unmount } = render(<TwoFactorCard />)
+    await user.click(screen.getByRole('button', { name: 'Turn on two-factor authentication' }))
+    await screen.findByRole('img', { name: /qr code/i })
+    await user.type(screen.getByLabelText('Current password'), 'my-password')
+    await user.type(screen.getByLabelText('Authentication code'), '000000')
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'use the newest one and delete the older one'
+    )
+    unmount()
+
+    // While replacing, the older entry still signs the person in: keep it.
+    status.mockReturnValue({
+      status: { ...base, enabled: true, recovery_codes_remaining: 5 },
+      isLoading: false,
+      mutate,
+    })
+    startReplace.mockResolvedValue({ secret: 'JBSWY3DPEHPK3PXP', otpauth_uri: entry })
+    confirmReplace.mockRejectedValue(wrong)
+    render(<TwoFactorCard />)
+    await user.click(screen.getByRole('button', { name: 'Manage' }))
+    await user.click(screen.getByRole('button', { name: 'Replace authenticator' }))
+    await user.type(screen.getByLabelText('Current password'), 'my-password')
+    const dialog = await screen.findByRole('dialog')
+    await user.type(within(dialog).getAllByRole('textbox')[0], '111111')
+    await user.type(await screen.findByLabelText('Code from the new app'), '000000')
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('use the newest one')
+    expect(alert).not.toHaveTextContent('delete')
+  })
+
   it('turning off needs the password and a code', async () => {
     status.mockReturnValue({
       status: {

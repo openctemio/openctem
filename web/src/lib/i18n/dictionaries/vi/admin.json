@@ -1667,7 +1667,6 @@
   "admin.login.recoveryHint": "Một trong các mã dự phòng đã lưu; mỗi mã chỉ dùng một lần.",
   "admin.login.refused": "Tài khoản này không thể mở bảng điều khiển quản trị theo cách này.",
   "admin.login.secondStep": "Xác nhận danh tính để tiếp tục.",
-  "admin.login.setupKey": "Khóa thiết lập",
   "admin.login.signOutUnconfirmed": "Đã đăng xuất trên trình duyệt này. Máy chủ chưa xác nhận được. Phiên kết thúc sau 15 phút không sử dụng. Chủ sở hữu nền tảng có thể kết thúc sớm hơn trong mục Phiên đăng nhập.",
   "admin.login.ssoCancelled": "Đăng nhập một lần đã bị hủy hoặc thất bại.",
   "admin.login.ssoFailed": "Đăng nhập một lần thất bại",
