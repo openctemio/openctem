@@ -49,13 +49,12 @@ import { ComplianceMappingCard } from './compliance-mapping-card'
 import { buildRepositoryCodeUrl } from '../../lib/repository-url'
 import { ManualEvidenceNotesSection } from './manual-evidence-notes'
 import { SafeExternalLink } from '@/components/safe-external-link'
-import { safeImageSrc } from '@/lib/safe-href'
 import { openAttachmentDownload } from '@/features/pentest/lib/attachment-download'
 import {
   FlaggedAttachmentRow,
   isMalwareFlagged,
 } from '@/features/pentest/components/flagged-attachment'
-import Image from 'next/image'
+import { UploadedPictures, isInlinePicture } from '@/features/pentest/components/uploaded-pictures'
 import { useTranslation } from '@/context/i18n-provider'
 import { formatDate as localeFormatDate } from '@/lib/app-locale'
 import { formatBytes } from '@/lib/format-metric'
@@ -232,18 +231,6 @@ export function EvidenceTab({ evidence, finding, validation = true }: EvidenceTa
     const isExpanded = expandedItems.has(item.id)
 
     switch (item.type) {
-      case 'screenshot':
-        return (
-          <div className="bg-muted/30 rounded-lg border p-4">
-            <div className="flex aspect-video items-center justify-center rounded bg-neutral-800/50">
-              <ImageIcon className="text-muted-foreground h-12 w-12" />
-              <span className="text-muted-foreground ms-2 text-sm">
-                {t('findings.evidenceTab.screenshotPreview', '[Screenshot Preview]')}
-              </span>
-            </div>
-          </div>
-        )
-
       case 'video':
         return (
           <div className="bg-muted/30 rounded-lg border p-4">
@@ -803,42 +790,13 @@ export function EvidenceTab({ evidence, finding, validation = true }: EvidenceTa
                 signature={att.scan_result}
               />
             ))}
-            {apiAttachments.filter(
-              (a) => !isMalwareFlagged(a) && a.content_type.startsWith('image/')
-            ).length > 0 && (
-              <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-                {apiAttachments
-                  .filter((a) => !isMalwareFlagged(a) && a.content_type.startsWith('image/'))
-                  .map((att) => {
-                    const imgSrc = safeImageSrc(att.url)
-                    return (
-                      <SafeExternalLink
-                        key={att.id}
-                        href={att.url}
-                        className="group relative aspect-video rounded-lg border bg-muted overflow-hidden"
-                      >
-                        {/* unoptimized: attachments are served behind the session cookie,
-                              which the image optimizer cannot send. */}
-                        {imgSrc && (
-                          <Image
-                            src={imgSrc}
-                            alt={att.filename}
-                            fill
-                            unoptimized
-                            sizes="(min-width: 768px) 33vw, 50vw"
-                            className="object-cover"
-                          />
-                        )}
-                        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent p-2">
-                          <p className="text-xs text-white font-medium truncate">{att.filename}</p>
-                        </div>
-                      </SafeExternalLink>
-                    )
-                  })}
-              </div>
+            {apiAttachments.some((a) => !isMalwareFlagged(a) && isInlinePicture(a)) && (
+              <UploadedPictures
+                pictures={apiAttachments.filter((a) => !isMalwareFlagged(a) && isInlinePicture(a))}
+              />
             )}
             {apiAttachments
-              .filter((a) => !isMalwareFlagged(a) && !a.content_type.startsWith('image/'))
+              .filter((a) => !isMalwareFlagged(a) && !isInlinePicture(a))
               .map((att) => (
                 <SafeExternalLink
                   key={att.id}

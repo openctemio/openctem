@@ -96,6 +96,9 @@ function transformTriageResult(api: ApiTriageResult): AITriageResult {
     needsLook: api.needs_look,
     look: api.look,
     givenBy: api.given_by,
+    automatic: api.automatic,
+    rule: api.rule,
+    settings: api.settings,
     lastAnswer: api.last_answer && transformTriageResult(api.last_answer),
   }
 }

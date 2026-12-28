@@ -66,7 +66,12 @@ func registerMCPSettingsRoutes(router Router, h *handler.MCPSettingsHandler, aut
 		r.GET("/", h.Get, middleware.Require(permission.SettingsRead), middleware.RequireAdmin())
 		r.PUT("/", h.Update, middleware.Require(permission.SettingsWrite), middleware.RequireAdmin(), requireStepUpSensitive())
 	}, tenantMiddlewares...)
-	// On or off only, for every member.
+	// When AI has to ask (docs/specs/ai-acts.md).
+	router.Group("/api/v1/mcp-access/acts", func(r Router) {
+		r.GET("/", h.GetActs, middleware.Require(permission.SettingsRead), middleware.RequireAdmin())
+		r.PUT("/", h.UpdateActs, middleware.Require(permission.SettingsWrite), middleware.RequireAdmin(), requireStepUpSensitive())
+	}, tenantMiddlewares...)
+	// Which steps work, for every member: on or off only.
 	router.Group("/api/v1/mcp-access/status", func(r Router) {
 		r.GET("/", h.Status)
 	}, tenantMiddlewares...)
@@ -82,6 +87,14 @@ func registerMCPConnectionRoutes(router Router, h *handler.MCPConnectionsHandler
 		r.GET("/", h.ListMine)
 		r.DELETE("/{id}", h.RevokeMine)
 		r.POST("/{id}/scoped", h.ScopeMine)
+		r.POST("/{id}/ask-first", h.AskFirstMine)
+		// Allowing it not to ask is part of what approving the connection
+		// allows, and asks for the same re-authentication.
+		r.DELETE("/{id}/ask-first", h.AskNoMoreMine, requireStepUpSensitive())
+	}, tenantMiddlewares...)
+	// What an application the caller connects would read: own figures only.
+	router.Group("/api/v1/mcp-access/my-reach", func(r Router) {
+		r.GET("/", h.MyReach)
 	}, tenantMiddlewares...)
 	router.Group("/api/v1/mcp-access/connections", func(r Router) {
 		r.GET("/", h.ListAll, middleware.RequireAdmin())

@@ -432,6 +432,30 @@ func (d *WorkflowEventDispatcher) dispatchFindingsCreated(ctx context.Context, t
 	return started
 }
 
+// StatusChangeStarts reports whether a change of the status of one of the
+// findings starts a live automation; without findings, whether there is one
+// that such a change can start.
+func (d *WorkflowEventDispatcher) StatusChangeStarts(ctx context.Context, tenantID shared.ID, findings []*vulnerability.Finding) (bool, error) {
+	workflows, err := d.findMatchingWorkflows(ctx, tenantID, automationdom.TriggerTypeFindingStatusChanged)
+	if err != nil {
+		return false, err
+	}
+	for _, wf := range workflows {
+		if wf.Mode != automationdom.ModeLive {
+			continue
+		}
+		if len(findings) == 0 {
+			return true, nil
+		}
+		for _, f := range findings {
+			if d.matchesTriggerFilters(wf, FindingEvent{TenantID: tenantID, Finding: f, EventType: automationdom.TriggerTypeFindingStatusChanged}) {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
+}
+
 // DispatchFindingStatusChanged dispatches a `finding_status_changed` event for a
 // single finding whose status just changed. It is wired into
 // VulnerabilityService.UpdateFindingStatus so automation (e.g. a

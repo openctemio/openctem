@@ -55,7 +55,7 @@ func dismissal(c Caller, o Order) finding.BulkDismissInput {
 		TenantID: c.Tenant, UserID: c.Person, FindingIDs: o.Findings,
 		Status: string(vulnerability.FindingStatusFalsePositive), ClosureReason: o.ClosureReason, Note: o.Note,
 		IdempotencyKey: o.Key, RequestHash: hashText(setHash(o.Findings), o.Note, o.ClosureReason),
-		CanApprove: c.CanApprove, ByAutomation: c.ByAutomation,
+		CanApprove: c.CanApprove, ByAutomation: c.ByAutomation, Audit: c.Audit,
 		BasedOn: map[string]any{"ai_check_id": o.Check.String(), "ai_model": o.Model}, Origin: "AI check",
 	}
 }
@@ -94,6 +94,8 @@ func (d findingsDecider) confirm(ctx context.Context, c Caller, o Order) (Came, 
 	out, err := d.findings.BulkUpdateFindingsStatus(ctx, c.Tenant.String(), finding.BulkUpdateStatusInput{
 		FindingIDs: ids, Status: string(vulnerability.FindingStatusConfirmed), Resolution: o.Note, ActorID: c.Person.String(),
 		HasStatusPermission: c.StatusAllowed, HasVerifyPermission: c.Verifies, HasFixApplyPermission: c.AppliesFixes, HasApprovePermission: c.CanApprove,
+		// A decision on the answers of a check is not counted.
+		BulkLimit: finding.BulkLimit{CountedElsewhere: true},
 	})
 	if err != nil {
 		return Came{}, err
