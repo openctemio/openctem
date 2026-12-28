@@ -73,6 +73,7 @@ test.describe('organization sign-in', { tag: ['@auth'] }, () => {
 
   test.afterAll(() => {
     // The sign-in journeys spec uses the same organization, without a provider.
+    setRules(env, {})
     sql(
       env,
       `DELETE FROM tenant_identity_providers WHERE display_name = ${lit(PROVIDER)};
@@ -295,5 +296,31 @@ test.describe('organization sign-in', { tag: ['@auth'] }, () => {
     await page.getByRole('button', { name: 'Sign in with email and password' }).click()
     await page.waitForURL((u) => u.pathname === '/login', { timeout: 30_000 })
     await expect(page.getByLabel('Email')).toBeVisible()
+
+    // The same button leads there while the organization accepts only its own
+    // sign-in: two-factor is set up at the password sign-in.
+    setRules(env, { ssoEnforced: true })
+    await page.waitForLoadState('networkidle')
+    await page.getByLabel('Email').fill(email)
+    await page.getByLabel('Password', { exact: true }).fill(env.ownerPassword)
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+    const key = page
+      .locator('code')
+      .filter({ hasText: /^[A-Z2-7 ]{16,}$/ })
+      .first()
+    await expect(key).toBeVisible({ timeout: 30_000 })
+    const secret = (await key.textContent())!.replace(/\s/g, '')
+    await page.getByLabel('Authentication code').fill(await totp(secret))
+    await page.getByLabel('I have saved my backup codes').check({ timeout: 30_000 })
+    await page.getByRole('button', { name: 'Continue' }).click()
+    await page.waitForURL((u) => u.pathname !== '/login', { timeout: 30_000 })
+
+    // From now on the organization's sign-in asks for that code.
+    await page.context().clearCookies()
+    await page.unrouteAll()
+    await signIn(page, '&redirect=%2Ffindings')
+    await page.waitForURL((u) => u.pathname === '/two-factor-setup', { timeout: 30_000 })
+    await page.getByLabel('Authentication code').fill(await totp(secret))
+    await expectWorkingFindings(page)
   })
 })
