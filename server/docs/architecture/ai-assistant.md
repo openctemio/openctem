@@ -116,6 +116,10 @@ and an unchecked link or citation must never appear, not even for a moment.
   provider and model alike. If it cannot be read, nothing is sent. A name in the
   question that no pattern recognizes and no result has named yet is sent as
   typed.
+- What the person has open: a record's type and id, or the filters of the list
+  without typed text. It is stored with the question (`ai_assistant_messages.page`),
+  and an earlier question goes to the model with its own, so "and this one?" is
+  understood after the person moved on.
 - Every result, and every earlier answer, inside a tag whose name is random for
   this answer. `<` cannot appear in the data, so no stored text can close it.
 
