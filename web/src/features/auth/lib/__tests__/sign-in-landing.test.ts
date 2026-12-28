@@ -52,15 +52,6 @@ describe('landingFor with the organization signed in to', () => {
     expect(landingFor(blocked, 'hooli').kind).toBe('choose')
     expect(landingFor([], 'acme')).toEqual({ kind: 'account' })
   })
-  it('travels to /auth/continue beside the page asked for', () => {
-    expect(continueHref('/', 'acme')).toBe('/auth/continue?org=acme')
-    expect(continueHref('/findings?x=1', 'acme')).toBe(
-      '/auth/continue?next=%2Ffindings%3Fx%3D1&org=acme'
-    )
-    expect(continueHref('//evil.example', 'a&next=//evil.example')).toBe(
-      '/auth/continue?org=a%26next%3D%2F%2Fevil.example'
-    )
-  })
 })
 
 describe('pendingTenantsFor', () => {

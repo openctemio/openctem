@@ -11,10 +11,12 @@ class Redirect extends Error {
 
 const cookieJar = new Map<string, string>()
 const deleted: string[] = []
+const written = new Map<string, unknown[]>()
+const landing = () => written.get('sso_landing')
 vi.mock('next/headers', () => ({
   cookies: vi.fn(async () => ({
     get: (name: string) => (cookieJar.has(name) ? { name, value: cookieJar.get(name) } : undefined),
-    set: vi.fn(),
+    set: (name: string, value: string, options: unknown) => written.set(name, [value, options]),
     delete: (name: string) => deleted.push(name),
   })),
 }))
@@ -47,6 +49,7 @@ describe('organization SSO callback route handler', () => {
   beforeEach(() => {
     cookieJar.clear()
     deleted.length = 0
+    written.clear()
     handleSSOCallback.mockReset()
     handleSSOCallback.mockResolvedValue({ success: true, data: { tenant_slug: 'acme' } })
   })
@@ -76,8 +79,12 @@ describe('organization SSO callback route handler', () => {
   it('refuses an unknown provider before calling the backend', async () => {
     cookieJar.set('sso_org', 'acme')
     expect(await callback('github', 'code=c&state=s')).toBe(
-      '/login?error=invalid_provider&org=acme'
+      '/login?error=invalid_provider'
     )
+    expect(landing()).toEqual([
+      'acme',
+      { httpOnly: true, secure: true, sameSite: 'lax', path: '/auth/continue', maxAge: 60 },
+    ])
     expect(handleSSOCallback).not.toHaveBeenCalled()
   })
 
@@ -99,8 +106,12 @@ describe('organization SSO callback route handler', () => {
     cookieJar.set('sso_redirect', '/findings?severity=high')
     cookieJar.set('sso_org', 'acme')
     expect(await callback('entra_id', 'code=c&state=s')).toBe(
-      '/auth/continue?next=%2Ffindings%3Fseverity%3Dhigh&org=acme'
+      '/auth/continue?next=%2Ffindings%3Fseverity%3Dhigh'
     )
+    expect(landing()).toEqual([
+      'acme',
+      { httpOnly: true, secure: true, sameSite: 'lax', path: '/auth/continue', maxAge: 60 },
+    ])
     expect(handleSSOCallback).toHaveBeenCalledWith('entra_id', 'c', 's')
     expect(deleted).toContain('sso_org')
   })
@@ -109,9 +120,23 @@ describe('organization SSO callback route handler', () => {
     'ignores an off-site sso_redirect cookie: %j',
     async (bad) => {
       cookieJar.set('sso_redirect', bad)
-      expect(await callback('entra_id', 'code=c&state=s')).toBe('/auth/continue?org=acme')
+      expect(await callback('entra_id', 'code=c&state=s')).toBe('/auth/continue')
     }
   )
+
+  it('names the organization of the API answer, never the one the browser asked for', async () => {
+    cookieJar.set('sso_org', 'asked-for')
+    await callback('entra_id', 'code=c&state=s&org=in-the-address')
+    expect(landing()?.[0]).toBe('acme')
+  })
+
+  it('leaves no organization behind after a refusal', async () => {
+    cookieJar.set('sso_org', 'acme')
+    handleSSOCallback.mockResolvedValue({ success: false, code: 'SSO_NOT_A_MEMBER' })
+    await callback('entra_id', 'code=c&state=s')
+    await callback('entra_id', 'error=access_denied')
+    expect(landing()).toBeUndefined()
+  })
 
   it('maps the API refusal code, never its text, and keeps the organization', async () => {
     cookieJar.set('sso_org', 'acme')
@@ -131,7 +156,7 @@ describe('organization SSO callback route handler', () => {
     cookieJar.set('sso_redirect', '/settings/team')
     cookieJar.set('sso_reauth', '1')
     expect(await callback('google_workspace', 'code=c&state=s')).toBe(
-      '/auth/continue?next=%2Fsettings%2Fteam&org=acme'
+      '/auth/continue?next=%2Fsettings%2Fteam'
     )
   })
 

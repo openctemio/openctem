@@ -199,5 +199,10 @@ test.describe('organization sign-in', { tag: ['@auth'] }, () => {
     )
     await signIn(page, '&redirect=%2Ffindings')
     await expectWorkingFindings(page)
+
+    // A link cannot choose the organization: the picker asks, as without one.
+    await page.goto(`/auth/continue?org=${env.slug}&next=%2Ffindings`)
+    await page.waitForURL((u) => u.pathname === '/select-tenant', { timeout: 30_000 })
+    expect(await openOrganization(page.context())).toBeUndefined()
   })
 })
