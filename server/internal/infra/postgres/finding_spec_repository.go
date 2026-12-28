@@ -103,7 +103,7 @@ func (r *FindingRepository) listWhere(ctx context.Context, w *filterspec.Where, 
 		}
 		scan = func(rows *sql.Rows) (*vulnerability.Finding, error) {
 			var rowMarked bool
-			f, err := r.doScan(func(dest ...any) error { return rows.Scan(append([]any{&rowMarked}, dest...)...) })
+			f, err := r.doScan(func(dest ...any) error { return scanNullAsZero(rows, append([]any{&rowMarked}, dest...)...) })
 			*marked = *marked || rowMarked
 			return f, err
 		}
