@@ -6,6 +6,7 @@ import (
 	"time"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	"github.com/openctemio/openctem/server/pkg/domain/aiagentwork"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -37,6 +38,9 @@ var ErrDetailsNotAvailable = fmt.Errorf("%w: details of findings cannot be given
 type Choice struct {
 	FullData       bool
 	FindingDetails bool
+	// Work is the kinds of work the person ticked. nil means that the page said
+	// nothing about work: what they agreed to before stays.
+	Work []aiagentwork.Kind
 }
 
 // detailsUnder is when the switch was turned on under which a person may let
