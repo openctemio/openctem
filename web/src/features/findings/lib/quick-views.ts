@@ -1,5 +1,5 @@
 /**
- * Quick views of the findings list (built-in, in the sidebar under Findings).
+ * Quick views of the findings list (built-in, in the list's view picker).
  * The API owns the definitions: each view's `params` is the exact
  * `GET /findings` query string, so a view's count equals the total of the list
  * it opens, and the web never keeps a second copy of what a view means.
@@ -46,6 +46,9 @@ export const QUICK_VIEW_LABELS: Record<QuickViewKey, string> = {
   accepted_expiring: 'Accepted, expiring soon',
   closed: 'Closed',
 }
+
+/** A view whose count is a problem to act on: in the error colour above zero. */
+export const quickViewIsDanger = (key: string) => key === 'sla_breached'
 
 export const quickViewLabelKey = (key: string) => `findings.quickView.${key}`
 

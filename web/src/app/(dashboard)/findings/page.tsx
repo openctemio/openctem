@@ -147,6 +147,7 @@ import {
   knownQuickViews,
   quickViewHref,
   quickViewIsActive,
+  quickViewIsDanger,
   withInformational,
   quickViewLabelKey,
   type QuickViewKey,
@@ -843,9 +844,12 @@ function FindingsContent() {
   const [filtersOpen, setFiltersOpen] = useFilterPanelOpen(FILTERS_OPEN_KEY)
   const { t, locale } = useTranslation()
   const severityLabel = useSeverityLabel()
-  // The sidebar's quick views with their counts; they also say whether this
-  // person's work views show informational findings.
-  const { data: quickViewData, isLoading: quickViewsLoading } = useFindingQuickViews(urlSettled)
+  // The built-in views with their counts, under the practice the list shows;
+  // they also say whether this person's work views show informational findings.
+  const { data: quickViewData, isLoading: quickViewsLoading } = useFindingQuickViews(
+    urlSettled,
+    practiceView
+  )
   // Informational findings (info and none): the work views leave them out
   // unless the person's preference or the organization's default includes
   // them, the URL's `informational` overrides that for this view, and an
@@ -2970,34 +2974,54 @@ function FindingsContent() {
     />
   )
 
-  // Second row (the table toolbar): which rows and how they show. Saved views
-  // and Group sit beside the search they work with; the table's own View menu
+  // Second row (the table toolbar): which rows and how they show. Group sits
+  // beside the search they work with; the table's own View menu
   // ends the row.
-  const toolbarEnd = (
-    <>
-      <SavedViewsMenu
-        page="findings"
-        actionsRef={setSavedViewsActions}
-        activeId={baseViewId}
-        changes={changeList}
-        // A filter the flat params cannot say (`fq`) is saved as its checked
-        // document; otherwise the URL's own params are (the menu's default).
-        resolveFilter={
-          fqParam
-            ? async () => ({
-                filter: await advancedFindingsDocument(buildFindingsEndpoint(apiFilters)),
-              })
-            : undefined
-        }
-        groupBy={groupParam}
-        columns={columnsToSave(shownColumns)}
-        density={urlDensity ?? viewDensity}
-        pageParams={modePageParams(queryMode.active)}
-        onDiscard={() => openSavedView(openView ?? null)}
-        onSelect={openSavedView}
-      />
-      {groupBySelect}
-    </>
+  const toolbarEnd = groupBySelect
+
+  // The list's name is the button that changes the view. Requests waiting for
+  // approval are a page of their own with its own row in the menu, so they are
+  // no view of this list. A view keeps the practice picked on the page.
+  const pickerViews = knownQuickViews(quickViewData?.views)
+    .filter((v) => v.key !== 'pending_approval')
+    .map((v) => {
+      const href = quickViewHref(v.params, includeInformational)
+      return {
+        key: v.key,
+        label: t(quickViewLabelKey(v.key), QUICK_VIEW_LABELS[v.key as QuickViewKey]),
+        href: rawPractice ? `${href}&practice=${encodeURIComponent(rawPractice)}` : href,
+        count: v.count,
+        danger: quickViewIsDanger(v.key),
+        current: baseView.kind === 'quick' && baseView.view.key === v.key,
+      }
+    })
+  const viewPicker = (
+    <SavedViewsMenu
+      page="findings"
+      picker={{
+        title: viewTitle,
+        label: t('findings.quickView.nav', 'Findings views'),
+        views: pickerViews,
+      }}
+      actionsRef={setSavedViewsActions}
+      activeId={baseViewId}
+      changes={changeList}
+      // A filter the flat params cannot say (`fq`) is saved as its checked
+      // document; otherwise the URL's own params are (the menu's default).
+      resolveFilter={
+        fqParam
+          ? async () => ({
+              filter: await advancedFindingsDocument(buildFindingsEndpoint(apiFilters)),
+            })
+          : undefined
+      }
+      groupBy={groupParam}
+      columns={columnsToSave(shownColumns)}
+      density={urlDensity ?? viewDensity}
+      pageParams={modePageParams(queryMode.active)}
+      onDiscard={() => openSavedView(openView ?? null)}
+      onSelect={openSavedView}
+    />
   )
 
   // First row: which view this is and how many findings it holds, then the
@@ -3010,16 +3034,9 @@ function FindingsContent() {
       data-testid="findings-toolbar-primary"
       titleTestId="findings-view-title"
       className="@container/actions"
-      // While the view's name loads, "Loading…" in its place (never another
-      // view's name): the row keeps its end controls from the first paint, so
-      // it never grows when the name arrives, and its start is never empty.
-      title={
-        viewPending ? (
-          <span className="text-muted-foreground">{t('common.loading', 'Loading…')}</span>
-        ) : (
-          viewTitle
-        )
-      }
+      // While the view's name loads the button says "Loading…" (never another
+      // view's name): the row keeps its height and its end controls.
+      title={viewPicker}
       count={
         !groupBy && (
           <ListCount

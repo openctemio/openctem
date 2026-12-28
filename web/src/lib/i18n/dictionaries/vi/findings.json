@@ -537,7 +537,7 @@
   "findings.autoAssign.submit": "Giao cho chủ sở hữu",
   "findings.autoAssign.title": "Giao các phát hiện chưa có người phụ trách cho chủ sở hữu tài sản?",
   "findings.autoAssign.toTeam": "{count} phát hiện giao cho một nhóm",
-  "findings.baseChip.fromView": "Theo dạng xem",
+  "findings.baseChip.fromView": "Theo chế độ xem",
   "findings.baseChip.practice": "Nhóm nghiệp vụ",
   "findings.baseChip.state": "Tình trạng",
   "findings.branchOnly.label": "Chỉ nhánh",

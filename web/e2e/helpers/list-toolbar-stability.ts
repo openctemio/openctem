@@ -1,4 +1,4 @@
-import type { Page, Route as PlaywrightRoute } from '@playwright/test'
+import type { Locator, Page, Route as PlaywrightRoute } from '@playwright/test'
 import { test, expect } from '../fixtures/authenticated-page'
 
 /**
@@ -750,8 +750,37 @@ export function headerHoldsStill(route: Route) {
             })
           }
 
-          // A view: a quick view of the list in the sidebar, then the first
-          // built-in view of the Views menu, then a saved view.
+          // A view: from the list's title when that is the picker (Findings).
+          const picker = page.getByTestId('view-picker')
+          if (await picker.isVisible()) {
+            const choose = async (item: Locator) => {
+              await expect(async () => {
+                if ((await picker.getAttribute('aria-expanded')) !== 'true') await picker.click()
+                await item.click({ timeout: 5_000 })
+              }).toPass({ timeout: 30_000 })
+            }
+            const panel = page.getByRole('dialog', { name: /findings views|chế độ xem phát hiện/i })
+            await step('choose a view', async () => {
+              await choose(panel.getByRole('link').nth(1))
+              await page.waitForURL((u) => u.search !== `?${params.toString()}`)
+            })
+            await sync()
+            if (saved) {
+              const { id, name } = saved
+              await step('open a saved view', async () => {
+                await choose(panel.getByRole('button', { name, exact: true }))
+                await page.waitForURL((u) => u.searchParams.get('view') === id)
+              })
+              await step('leave the saved view', async () => {
+                await choose(panel.getByRole('link').first())
+                await page.waitForURL((u) => u.searchParams.get('view') !== id)
+              })
+              await sync()
+            }
+          }
+
+          // A quick view of the list in the sidebar, then the first built-in
+          // view of the Views menu, then a saved view.
           const quick = page.locator(`[data-slot="sidebar"] a[href^="${route}?"]:visible`).nth(1)
           if (await quick.isVisible().catch(() => false)) {
             await step('open a quick view', async () => {
