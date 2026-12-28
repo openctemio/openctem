@@ -42,7 +42,7 @@ func TestAPanicWhileWatchingEndsNeitherTheProcessNorTheRun(t *testing.T) {
 	if _, err := waiter.ExecContext(ctx, `SET lock_timeout = '3s'`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := waiter.ExecContext(ctx, `LOCK TABLE busy`); err == nil {
+	if _, err := waiter.ExecContext(ctx, `DELETE FROM busy`); err == nil {
 		t.Fatal("the table was not busy")
 	}
 
