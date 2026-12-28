@@ -268,7 +268,7 @@ func (h *MCPHandler) toolListIndicators(ctx context.Context, tenantID string, ra
 		return nil, err
 	}
 	page, limit := min(max(a.Page, 1), pagination.MaxPage), insideLimit(a.Limit)
-	meta := map[string]any{"page": page, fieldLimit: limit}
+	meta := map[string]any{fieldPage: page, fieldLimit: limit}
 	calculatedAt(meta)
 	if u := h.consoleURL("/threat-intel/iocs", tenantID); u != "" {
 		meta["console_url"] = u

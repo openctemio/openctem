@@ -226,7 +226,7 @@ func (h *MCPHandler) toolListAIQuestions(ctx context.Context, tenantID string, r
 	if err != nil {
 		return nil, err
 	}
-	meta := map[string]any{"page": page, fieldLimit: limit, "days": aitriagedom.QuestionDays}
+	meta := map[string]any{fieldPage: page, fieldLimit: limit, "days": aitriagedom.QuestionDays}
 	calculatedAt(meta)
 	if u := h.consoleURL("/ai-work", tenantID); u != "" {
 		meta["console_url"] = u

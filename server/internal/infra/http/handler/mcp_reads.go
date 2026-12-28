@@ -19,7 +19,8 @@ import (
 const (
 	fieldCVE     = "cve"
 	fieldItems   = "items"
-	fieldLimit   = neighborhoodLimitParam
+	fieldLimit   = "limit"
+	fieldPage    = "page"
 	fieldThreat  = "threat"
 	findStandard = "standard"
 )
