@@ -21,12 +21,12 @@
     ".claude-plugin/marketplace.json": "7751f7382dfa99da6aadd142a5aead254984fc22aa3803b514dd3c6f72250858",
     ".claude-plugin/plugin.json": "d14f50b4e9bc788bc24708493e717f518abac655e5c5ecdd4af12d0bcea8fb0c",
     "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
-    "README.md": "112a997b988cf0dc81f68ecdd1b9bdcfcffb2cb4fc3e88595e132fd423399612",
+    "README.md": "44d61fa0fd2dd9041726977c8e05e1e5b4615a36ee8ea85956a929036ee3e22d",
     "gemini-extension.json": "35ce834b43f453733b0ddbcba99ada0888554839c32f90de141e6b1ef2ffb0dd",
     "plugin.json": "6abee15e1240715070a5192897c444f6a71e1927a604b9d00c1fa80267f8cf83",
-    "skills/openctem-check-cve/SKILL.md": "477e1629a30d98cb5d034b0ac76034034bfa4841a6988fc280d06f024a5fc098",
+    "skills/openctem-check-cve/SKILL.md": "5c20f5898266fdf3be9ecd01294bdafd7561d9bcd15b9af46163e0149f09b2b9",
     "skills/openctem-check-cve/references/answer-example.md": "8a0da92816bf87c31ed11b1c43d53b98ae0f31522e740fb444950c71896eeda9",
-    "skills/openctem-my-work-today/SKILL.md": "4dc7bece40306bc0fc0dd5bb5486a2c8939f5cb46d4682e1acb71f8fa266ce08",
+    "skills/openctem-my-work-today/SKILL.md": "35d2a5e2a4c6006f187615a89cf285eaa543155d62b5253cd68f5524f611700f",
     "skills/openctem-my-work-today/references/answer-example.md": "eb4bf0ec405d1109203f7c49533af86feaef38a23030e0a3a051083c05747b7d"
   }
 }

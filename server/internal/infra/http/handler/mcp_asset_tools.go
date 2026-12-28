@@ -17,8 +17,10 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/asset"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
+	"github.com/openctemio/openctem/server/pkg/domain/accesscontrol"
 	assetdom "github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/assetlist"
+	"github.com/openctemio/openctem/server/pkg/domain/assettech"
 	covdom "github.com/openctemio/openctem/server/pkg/domain/coverage"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -40,6 +42,21 @@ type mcpAssetContext interface {
 	GetLineage(ctx context.Context, tenantID, assetID string) (*assetdom.Lineage, error)
 }
 
+// MCPAssetFacts are the readers of the owners and technologies of an asset
+// (the asset page's repositories). They do not check the caller: get_asset
+// calls them only for an asset the caller already read.
+type MCPAssetFacts struct {
+	Technologies interface {
+		ListByAsset(ctx context.Context, tenantID, assetID shared.ID) ([]assettech.Technology, error)
+	}
+	Owners interface {
+		ListAssetOwnersWithNames(ctx context.Context, tenantID, assetID shared.ID) ([]*accesscontrol.AssetOwnerWithNames, error)
+	}
+}
+
+// SetAssetFacts enables the sections owners and technologies.
+func (h *MCPHandler) SetAssetFacts(f MCPAssetFacts) { h.assetFacts = f }
+
 // SetAssetContext enables get_asset's page sections. webBase is the public
 // web origin console_url links point to ("" leaves console_url out).
 func (h *MCPHandler) SetAssetContext(c mcpAssetContext, webBase string) {
@@ -55,17 +72,22 @@ func (h *MCPHandler) assetConsoleURL(tenantID, id string) string {
 	return weblink.Console(h.assetWebBase, "/assets/"+url.PathEscape(id), tenantID)
 }
 
+// maxAssetFactRows bounds the owners and technologies sections.
+const maxAssetFactRows = 50
+
 // get_asset sections, in the order the asset page shows them.
 const (
-	assetSecOverview = "overview"
-	assetSecFindings = "findings"
-	assetSecCoverage = "coverage"
-	assetSecPorts    = "ports"
-	assetSecLineage  = "lineage"
-	assetSecChanges  = "changes"
+	assetSecOverview     = "overview"
+	assetSecFindings     = "findings"
+	assetSecCoverage     = "coverage"
+	assetSecPorts        = "ports"
+	assetSecLineage      = "lineage"
+	assetSecChanges      = "changes"
+	assetSecOwners       = "owners"
+	assetSecTechnologies = "technologies"
 )
 
-var assetSections = []string{assetSecOverview, assetSecFindings, assetSecCoverage, assetSecPorts, assetSecLineage, assetSecChanges}
+var assetSections = []string{assetSecOverview, assetSecFindings, assetSecCoverage, assetSecPorts, assetSecLineage, assetSecChanges, assetSecOwners, assetSecTechnologies}
 
 // mcpAssetTopFindings is how many open findings get_asset lists.
 const mcpAssetTopFindings = 10
@@ -107,12 +129,13 @@ func (h *MCPHandler) buildAssetTools() []mcpTool {
 				"(default all): overview (identity and attributes), findings (open findings by severity and the top " +
 				"ones by priority, with ids), coverage (per capability: last run, gaps and causes), ports (open " +
 				"ports and services of the addresses it resolves to), lineage (how it was discovered, parents), " +
-				"changes (recent attribute changes). Each section is the asset page endpoint's own data; a section " +
+				"changes (recent attribute changes), owners (teams, and whether a person is the primary owner; people are " +
+				"not named), technologies. Each section is the asset page endpoint's own data; a section " +
 				"you may not read says so. console_url links the page." + mcpUntrustedHint,
 			InputSchema: json.RawMessage(`{"type":"object","properties":{` +
 				`"asset_id":{"type":"string","format":"uuid"},` +
 				`"name":{"type":"string","description":"exact asset name, when the id is not known"},` +
-				`"sections":{"type":"array","items":{"type":"string","enum":["overview","findings","coverage","ports","lineage","changes"]}}}}`),
+				`"sections":{"type":"array","items":{"type":"string","enum":["overview","findings","coverage","ports","lineage","changes","owners","technologies"]}}}}`),
 			RequiredPerm: string(permission.AssetsRead),
 			call:         h.toolGetAsset,
 		},
@@ -330,9 +353,13 @@ func (h *MCPHandler) toolGetAsset(ctx context.Context, tenantID string, raw json
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]any{}
+	out, outside := map[string]any{}, middleware.IsDelegatedCredential(ctx)
 	if want[assetSecOverview] {
-		out[assetSecOverview] = toAssetResponse(as)
+		o := toAssetResponse(as)
+		if outside {
+			o = overviewWithoutPeople(o)
+		}
+		out[assetSecOverview] = o
 	}
 	if want[assetSecFindings] {
 		out[assetSecFindings] = h.assetFindingsSection(ctx, tenantID, id)
@@ -356,17 +383,74 @@ func (h *MCPHandler) toolGetAsset(ctx context.Context, tenantID string, raw json
 	}
 	if want[assetSecChanges] {
 		events, more, cerr := h.assetCtx.ListAssetChanges(ctx, tenantID, id, assetdom.ChangeQuery{Limit: mcpAssetChangeLimit})
-		if cerr != nil {
+		switch {
+		case cerr != nil:
 			out[assetSecChanges] = sectionError(cerr)
-		} else {
+		case outside:
+			out[assetSecChanges] = changesWithoutPeople(toChangePage(events, more))
+		default:
 			out[assetSecChanges] = toChangePage(events, more)
 		}
+	}
+	if want[assetSecOwners] {
+		out[assetSecOwners] = sectionOf(h.assetOwners(ctx, as))
+	}
+	if want[assetSecTechnologies] {
+		out[assetSecTechnologies] = sectionOf(h.assetTechnologies(ctx, as))
 	}
 	meta := map[string]any{"asset_id": id, "status_note": mcpStatusNote}
 	if u := h.assetConsoleURL(tenantID, id); u != "" {
 		meta["console_url"] = u
 	}
 	return untrustedResult(out, meta), nil
+}
+
+type mcpAssetOwners struct {
+	HasPrimaryOwner bool        `json:"has_primary_owner"`
+	People          int         `json:"people"`
+	Teams           mcpPartList `json:"teams"`
+}
+
+// assetOwners says who owns the asset without naming a person: an outside
+// application gets no names of people (docs/specs/mcp-missing-facts.md).
+func (h *MCPHandler) assetOwners(ctx context.Context, as *assetdom.Asset) (mcpAssetOwners, error) {
+	var out mcpAssetOwners
+	if h.assetFacts.Owners == nil {
+		return out, errPartNotAvailable
+	}
+	list, err := h.assetFacts.Owners.ListAssetOwnersWithNames(ctx, as.TenantID(), as.ID())
+	if err != nil {
+		return out, err
+	}
+	var teams []string
+	for _, o := range list {
+		if o.OwnershipType() == accesscontrol.OwnershipPrimary {
+			out.HasPrimaryOwner = true
+		}
+		switch {
+		case o.UserID() != nil:
+			out.People++
+		case o.GroupName != "":
+			teams = append(teams, o.GroupName)
+		}
+	}
+	out.Teams = partListOf(teams, maxAssetFactRows)
+	return out, nil
+}
+
+func (h *MCPHandler) assetTechnologies(ctx context.Context, as *assetdom.Asset) (mcpPartList, error) {
+	if h.assetFacts.Technologies == nil {
+		return mcpPartList{}, errPartNotAvailable
+	}
+	list, err := h.assetFacts.Technologies.ListByAsset(ctx, as.TenantID(), as.ID())
+	if err != nil {
+		return mcpPartList{}, err
+	}
+	rows := make([]AssetTechnologyBrief, 0, len(list))
+	for _, t := range list {
+		rows = append(rows, AssetTechnologyBrief{Name: t.Name, Version: t.Version, Category: string(t.Category)})
+	}
+	return partListOf(rows, maxAssetFactRows), nil
 }
 
 func containsString(list []string, s string) bool {

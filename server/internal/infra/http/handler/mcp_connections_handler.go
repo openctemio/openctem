@@ -126,6 +126,39 @@ func (h *MCPConnectionsHandler) revoke(w http.ResponseWriter, r *http.Request, a
 	}
 }
 
+// MCPReach is what an AI application the caller connects would read.
+type MCPReach struct {
+	// VisibleAssets: the assets of the caller's teams and those they own;
+	// absent when the count is not known.
+	VisibleAssets *int `json:"visible_assets,omitempty"`
+	// FullData: the caller's role lets them allow all organization data when
+	// they sign in with the browser.
+	FullData bool `json:"full_data"`
+}
+
+// MyReach serves GET /api/v1/mcp-access/my-reach.
+// @Summary      What an AI application I connect would read
+// @Description  The number of assets a connection of the caller reads, and whether the caller's role may allow all organization data. Only the caller's own figures; API keys are refused.
+// @Tags         MCP
+// @Produce      json
+// @Security     BearerAuth
+// @Success      200  {object}  MCPReach
+// @Router       /mcp-access/my-reach [get]
+func (h *MCPConnectionsHandler) MyReach(w http.ResponseWriter, r *http.Request) {
+	tenantID, userID, ok := h.caller(r)
+	if !ok || userID.IsZero() {
+		apierror.Unauthorized("Invalid credentials").WriteJSON(w)
+		return
+	}
+	reach, err := h.svc.MyReach(r.Context(), tenantID, userID)
+	if err != nil {
+		h.log.Error("mcp reach", "error", logger.SanitizeError(err))
+		apierror.InternalServerError("failed to count the assets").WriteJSON(w)
+		return
+	}
+	writeJSON(w, http.StatusOK, MCPReach{VisibleAssets: reach.Assets, FullData: reach.FullData})
+}
+
 // ListMine serves GET /api/v1/mcp-access/my-connections.
 // @Summary      List my connected AI applications
 // @Description  The caller's active connections in the current organization: which application, what it may read, since when and when it was last used.

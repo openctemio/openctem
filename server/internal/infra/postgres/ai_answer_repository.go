@@ -327,6 +327,42 @@ func (r *AIAnswers) Givers(ctx context.Context, tenant shared.ID, runs []shared.
 	return out, rows.Err()
 }
 
+// Automatic implements aitriage.Answers.
+func (r *AIAnswers) Automatic(ctx context.Context, tenant shared.ID, runs []shared.ID) (map[shared.ID]aitriage.AskingRule, error) {
+	ids := make([]string, len(runs))
+	for i, id := range runs {
+		ids[i] = id.String()
+	}
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT r.id::text, a.id::text, COALESCE(a.name, '') FROM ai_triage_results r
+		LEFT JOIN automations a ON a.tenant_id = $1 AND a.id::text = r.automation_cause #>> '{automation_cause,workflow_id}'
+		WHERE r.tenant_id = $1 AND r.id = ANY($2::uuid[]) AND r.triage_type = 'auto'`, tenant.String(), pq.Array(ids))
+	if err != nil {
+		return nil, fmt.Errorf("automatic AI runs: %w", err)
+	}
+	defer rows.Close()
+	out := map[shared.ID]aitriage.AskingRule{}
+	for rows.Next() {
+		var (
+			run, name string
+			rule      sql.NullString
+			asking    aitriage.AskingRule
+		)
+		if err := rows.Scan(&run, &rule, &name); err != nil {
+			return nil, fmt.Errorf("automatic AI runs: %w", err)
+		}
+		id, err := shared.IDFromString(run)
+		if err != nil {
+			return nil, err
+		}
+		if p := parseNullID(rule); p != nil {
+			asking = aitriage.AskingRule{ID: *p, Name: name}
+		}
+		out[id] = asking
+	}
+	return out, rows.Err()
+}
+
 // forgetAIGiver puts the label of an erased person on the answers that were given
 // for them, in every organization.
 func forgetAIGiver(ctx context.Context, tx *sql.Tx, person shared.ID, label string) error {

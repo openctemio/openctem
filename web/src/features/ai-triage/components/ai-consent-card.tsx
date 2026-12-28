@@ -127,7 +127,7 @@ export function AIConsentCard({
             <p>
               {t(
                 'settings.ai.dataPolicy',
-                'Pentest findings follow your AI data policy: a campaign above your TLP limit for AI (Settings > AI assistants (MCP), Policy), or with AI turned off by its lead, is never sent.'
+                'Pentest findings follow your AI data policy: a campaign above your TLP limit for AI (Settings > Outside AI apps (MCP), Policy), or with AI turned off by its lead, is never sent.'
               )}
             </p>
           </CollapsibleContent>

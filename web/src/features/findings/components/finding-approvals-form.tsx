@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * Settings > Approvals, the finding part: one row per approval type that says
+ * Settings > Approval rules, the finding part: one row per approval type that says
  * what is set in plain words, each opening its editor in a dialog (a bottom
  * sheet on a phone). The page stays a short list; the detail is on demand.
  *
