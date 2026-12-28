@@ -33,7 +33,8 @@ import { useIsBelowSm } from '@/hooks/use-mobile'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
 import { OutOfScopeLine } from '@/features/shared/components/out-of-scope-line'
-import { EmptyState, PageHeader, PageStack } from '@/features/shared'
+import { EmptyState, ErrorState, PageHeader, PageStack } from '@/features/shared'
+import { useDiscardPrompt } from '@/features/shared/components/forms'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { Permission, usePermissions } from '@/lib/permissions'
 import {
@@ -83,6 +84,7 @@ import {
 } from './dashboard-freshness'
 import { DashboardSwitcher, DashboardSwitcherPending } from './dashboard-switcher'
 import { DashboardView } from './dashboard-view'
+import { saveConflictOf } from './save-conflict'
 import { loadPart } from '@/lib/deployment-skew'
 
 export function DashboardSkeleton() {
@@ -154,9 +156,16 @@ export function DashboardHome() {
     () => (canOrgView ? (org.data?.data ?? []) : undefined),
     [canOrgView, org.data]
   )
+  // A list that could not be read is not an empty list.
+  const listsError =
+    (mine.data ? undefined : mine.error) ?? (canOrgView && !org.data ? org.error : undefined)
   const listsLoading = !homeSettled || mine.isLoading || (canOrgView && org.isLoading)
 
-  const [customizing, setCustomizing] = useState(false)
+  // The dashboard being customized, as it was when the editor opened. The
+  // lists are read again meanwhile (another tab may change or delete it); the
+  // editor stays until the person leaves it.
+  const [editing, setEditing] = useState<{ ref: DashboardRef; dashboard: Dashboard } | null>(null)
+  const customizing = editing !== null
   const [pendingDelete, setPendingDelete] = useState<Dashboard | null>(null)
   const [pendingOrgDefault, setPendingOrgDefault] = useState<Dashboard | null>(null)
 
@@ -206,13 +215,20 @@ export function DashboardHome() {
       })
   }, [nothing, mutate, t])
 
-  const active = useMemo(
+  const landing = useMemo(
     () => (listsLoading ? null : pickLanding(personal, organization ?? [], chosen)),
     [listsLoading, personal, organization, chosen]
   )
+  const active = editing?.ref ?? landing
   const dashboard =
-    active &&
-    (active.kind === 'personal' ? personal : (organization ?? [])).find((d) => d.id === active.id)
+    (active &&
+      (active.kind === 'personal' ? personal : (organization ?? [])).find(
+        (d) => d.id === active.id
+      )) ??
+    editing?.dashboard
+  const customize = () => {
+    if (active && dashboard) setEditing({ ref: active, dashboard })
+  }
 
   // `/?customize=1` (from the dashboards list) opens straight in customize mode.
   const startCustomizing = useSearchParams()?.get('customize') === '1'
@@ -220,7 +236,7 @@ export function DashboardHome() {
   useEffect(() => {
     if (!startCustomizing || customizeStarted.current || !dashboard || !active) return
     customizeStarted.current = true
-    if (active.kind === 'personal' || canOrgManage) setCustomizing(true)
+    if (active.kind === 'personal' || canOrgManage) setEditing({ ref: active, dashboard })
   }, [startCustomizing, dashboard, active, canOrgManage])
 
   // The home response already carried the landing dashboard's figures: that
@@ -234,9 +250,23 @@ export function DashboardHome() {
 
   const choose = useCallback((ref: DashboardRef) => {
     setChosen(ref)
-    setCustomizing(false)
+    setEditing(null)
     writeChoice(ref)
   }, [])
+
+  // Ways out of the editor that are not links (those are held by the editor's
+  // LeaveGuard): unsaved changes ask first.
+  const [unsaved, setUnsaved] = useState(false)
+  const [afterAsking, setAfterAsking] = useState<{ go: () => void } | null>(null)
+  const { requestClose, prompt: discardPrompt } = useDiscardPrompt(
+    () => true,
+    () => afterAsking?.go()
+  )
+  const leaveEditor = (go: () => void) => {
+    if (!customizing || !unsaved) return go()
+    setAfterAsking({ go })
+    requestClose()
+  }
 
   // The exposure flow panel is added once, at the top, to a dashboard that
   // existed before it (flow_panel_at is null) and that this person may edit.
@@ -305,6 +335,7 @@ export function DashboardHome() {
           layoutHint.missing,
           t
         ),
+        expected_revision: dashboard.revision,
       })
       dismissHint()
       await Promise.all([revalidate(), data.mutate()])
@@ -312,7 +343,12 @@ export function DashboardHome() {
         t('dashboards.layoutHint.added', 'The new widgets were added to this dashboard')
       )
     } catch (e) {
-      toast.error(getErrorMessage(e))
+      // Changed elsewhere: nothing was stored. Show the newer version, with
+      // the offer again if it still applies.
+      if (saveConflictOf(e) === 'changed') {
+        await Promise.all([revalidate(), data.mutate()])
+        toast.info(t('dashboards.conflict.title', 'This dashboard has a newer version'))
+      } else toast.error(getErrorMessage(e))
     } finally {
       setHintBusy(false)
     }
@@ -402,6 +438,7 @@ export function DashboardHome() {
   const remove = async (d: Dashboard) => {
     try {
       await deleteDashboard(d.id)
+      setEditing(null)
       await revalidate()
       setPendingDelete(null)
       setChosen(null)
@@ -426,14 +463,14 @@ export function DashboardHome() {
         disabledReason: customizing
           ? t('dashboards.actions.customizing', 'Already customizing')
           : undefined,
-        onSelect: () => setCustomizing(true),
+        onSelect: () => customize(),
       })
     if (isOrg)
       menuItems.push({
         id: 'duplicate',
         label: t('dashboards.actions.duplicate', 'Duplicate to mine'),
         icon: Copy,
-        onSelect: () => void duplicate(dashboard.id),
+        onSelect: () => leaveEditor(() => void duplicate(dashboard.id)),
       })
     if (!isDefault && (!isOrg || canOrgManage))
       menuItems.push({
@@ -484,7 +521,7 @@ export function DashboardHome() {
                 personal={personal}
                 organization={organization}
                 active={active}
-                onChoose={choose}
+                onChoose={(ref) => leaveEditor(() => choose(ref))}
               />
             )
           }
@@ -511,7 +548,7 @@ export function DashboardHome() {
                   variant="outline"
                   size="sm"
                   className="hidden sm:inline-flex"
-                  onClick={() => setCustomizing(true)}
+                  onClick={() => customize()}
                   disabled={customizing}
                 >
                   <SlidersHorizontal className="h-4 w-4" aria-hidden />
@@ -541,7 +578,13 @@ export function DashboardHome() {
         {listsLoading ? (
           <DashboardSkeleton />
         ) : !dashboard || !active ? (
-          seedFailed || !nothing ? (
+          listsError ? (
+            <ErrorState
+              title={t('dashboards.view.listsWhat', 'your dashboards')}
+              error={listsError}
+              onRetry={() => void revalidate()}
+            />
+          ) : seedFailed || !nothing ? (
             <EmptyState
               icon={LayoutGrid}
               title={t('dashboards.view.none', 'You have no dashboards yet.')}
@@ -559,12 +602,15 @@ export function DashboardHome() {
           )
         ) : customizing ? (
           <DashboardEditor
+            key={refKey(active)}
             dashboard={dashboard}
             kind={active.kind}
             data={data.data}
-            onExit={(saved) => {
-              setCustomizing(false)
-              if (saved) void Promise.all([revalidate(), data.mutate()])
+            onDirtyChange={setUnsaved}
+            onExit={(saved, copy) => {
+              setEditing(null)
+              if (copy) void revalidate().then(() => choose({ kind: 'personal', id: copy.id }))
+              else if (saved) void Promise.all([revalidate(), data.mutate()])
             }}
           />
         ) : (
@@ -591,7 +637,7 @@ export function DashboardHome() {
                 <button
                   type="button"
                   className="font-medium text-foreground underline"
-                  onClick={() => setCustomizing(true)}
+                  onClick={() => customize()}
                 >
                   {t('dashboards.actions.customize', 'Customize')}
                 </button>{' '}
@@ -669,7 +715,7 @@ export function DashboardHome() {
                 loading={data.isLoading}
                 failed={!!data.error && !data.data}
                 onRetry={() => data.mutate()}
-                onCustomize={canCustomize ? () => setCustomizing(true) : undefined}
+                onCustomize={canCustomize ? () => customize() : undefined}
               />
             )}
             <OutOfScopeLine
@@ -679,6 +725,7 @@ export function DashboardHome() {
           </>
         )}
       </PageStack>
+      {discardPrompt}
       <ConfirmDialog
         open={pendingOrgDefault !== null}
         onOpenChange={(open) => !open && setPendingOrgDefault(null)}

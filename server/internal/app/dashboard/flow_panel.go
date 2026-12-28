@@ -115,10 +115,11 @@ func (s *Service) addFlowPanel(ctx context.Context, c Caller, d *domain.Dashboar
 }
 
 func (s *Service) undoFlowPanel(ctx context.Context, c Caller, d *domain.Dashboard, widgetID string) (*domain.Dashboard, error) {
+	read := d.Revision()
 	if err := d.RemoveFlowWidget(widgetID); err != nil {
 		return nil, err
 	}
-	if err := s.repo.Update(ctx, d); err != nil {
+	if err := s.repo.Update(ctx, d, read); err != nil {
 		return nil, err
 	}
 	s.logAudit(ctx, c, s.flowEvent(auditdom.ActionDashboardFlowPanelUndone, d, "Exposure flow panel removed from the dashboard", widgetID))
