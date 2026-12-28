@@ -50,6 +50,9 @@ type Checked struct {
 	// ChooseModel: no model was given and there is not exactly one, or only the names
 	// were read (Spec.ModelsOnly). Nothing was asked.
 	ChooseModel bool
+	// ListDenied: the server refused to list its models (403), which is not the same as
+	// having no list. Nothing else is wrong as far as the test knows.
+	ListDenied bool
 	// Window: whether a question as long as a typical finding fits ("": not a server
 	// of one's own).
 	Window string
@@ -70,6 +73,7 @@ func Check(ctx context.Context, build func(Spec) (Provider, error), spec Spec) (
 		if out.Models, err = modelsOf(ctx, build, spec); err != nil && !noList(err) {
 			return out, err
 		}
+		out.ListDenied = errors.Is(err, ErrAccessDenied)
 		if spec.ModelsOnly || len(out.Models) != 1 {
 			out.ChooseModel = true
 			return out, nil

@@ -239,7 +239,7 @@ func Run(ctx context.Context, d Deps) Report {
 		add(d.checkQueue(ctx)...)
 		add(d.checkSensors(ctx)...)
 		add(d.checkAutomations(ctx))
-		add(d.checkAuditChain(ctx))
+		add(d.checkAuditChain(ctx), d.checkLeakedClearFields(ctx))
 	}
 
 	for _, c := range r.Checks {
