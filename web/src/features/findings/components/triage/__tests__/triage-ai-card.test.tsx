@@ -5,7 +5,8 @@ let latest: Record<string, unknown> | null = null
 let interval: number | undefined
 vi.mock('@/features/ai-triage/api', () => ({
   useTriageResult: (_id: string | null, config?: { refreshInterval?: number }) => {
-    interval = config?.refreshInterval
+    // The read for the large work has its own rule, a function.
+    if (typeof config?.refreshInterval !== 'function') interval = config?.refreshInterval
     return { data: latest, mutate: vi.fn() }
   },
   useAIConfig: () => ({ data: { isEnabled: true }, isLoading: false, mutate: vi.fn() }),

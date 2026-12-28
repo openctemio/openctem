@@ -6,7 +6,7 @@
   "pageMonitor.cadence": "Check every (hours, 6 to 168)",
   "pageMonitor.changeCount": "{count, plural, one {# change} other {# changes}}",
   "pageMonitor.changes.count": "{shown} of {total}",
-  "pageMonitor.changes.description": "Newest first. A script from a new third-party host is also raised as an exposure.",
+  "pageMonitor.changes.description": "A script from a new third-party host is also raised as an exposure.",
   "pageMonitor.changes.empty": "The first check of a page is its starting point. Changes appear here from the next check on.",
   "pageMonitor.changes.emptyTitle": "No changes yet",
   "pageMonitor.changes.more": "Show more",

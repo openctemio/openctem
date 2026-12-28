@@ -407,7 +407,7 @@ connection's switch for it is on.
 | Web (dast) | Request and response | Both |
 | Attack surface (easm) | Request and response, or output of the tool | Either |
 | Network and hosts (va) | Output of the tool; for a match made from a version: product, version and range | Either |
-| Code (sast, SARIF) | The reported lines and the stored lines around them, 4,500 characters at most | At least 5 of them |
+| Code (sast, SARIF) | The reported lines and the stored lines around them, 4,500 characters at most; the [data flow](ai-triage-facts.md) | At least 5 of them |
 | Dependencies, containers (sca, container) | Package, installed version, fixed versions, affected range, and through what it came | The installed version, and a fixed version or the range. Not every tool reports the installed version |
 | Infrastructure code (iac) | Expected and actual value, the lines of code, output of the tool | Code or output |
 | Cloud (cspm) | Expected and actual value, output of the tool | Output |
@@ -475,6 +475,9 @@ Under `/api/v1/findings/ai-checks`:
 - `GET /{id}/answers/{finding_id}`: the answer with its quotes; it counts as opened.
 - `GET /{id}/export`: CSV of the answers with their reasons, without quotes; also needs `findings:export`.
 - `GET /api/v1/findings/{id}/ai-check`: whether the AI is at a finding now.
+  `GET /api/v1/findings/{id}/ai-triage` carries the same answer as `in_work`,
+  also beside `"data": null`, under the same rules; it is left out when no work
+  has the finding. The console reads it there and sends no request of its own.
 
 For a platform administrator: `GET`, `PUT` and `DELETE /api/v1/admin/tenants/{id}/ai-budget`, with a fresh sign-in.
 

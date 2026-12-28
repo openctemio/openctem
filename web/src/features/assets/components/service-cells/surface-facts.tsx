@@ -21,6 +21,7 @@ import {
   tlsFacts,
 } from '../../lib/service-facts'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { cn } from '@/lib/utils'
 import { useFitCount } from '@/hooks/use-fit-count'
 import { cellsForType, type SurfaceCell } from './cells-for-type'
 import { ChipMono, ChipRow, FactChip } from './fact-chip'
@@ -372,6 +373,14 @@ const FACT_GAP = 4 // gap-1
 const MORE_WIDTH = 40 // the "+N" chip, up to two digits
 
 /**
+ * Below 768 px each button of the line (the edge chip, "+N") has a 44 px touch
+ * target on its 22 px chip. The line keeps its height: it cuts 12 px further
+ * out, so the targets reach past it.
+ */
+const LINE_TOUCH_TARGETS =
+  'max-md:-my-3 max-md:py-3 max-md:[&_button]:relative max-md:[&_button]:before:absolute max-md:[&_button]:before:top-1/2 max-md:[&_button]:before:left-1/2 max-md:[&_button]:before:h-touch-target max-md:[&_button]:before:w-full max-md:[&_button]:before:min-w-touch-target max-md:[&_button]:before:-translate-1/2'
+
+/**
  * The list's service facts on ONE line (research/266) that always fits its
  * cell: the facts in a fixed order (status as its code, the port, the edge
  * provider, what runs there, where it lives), as many WHOLE chips as the
@@ -405,7 +414,10 @@ function FittedFacts({ asset, atoms, max }: { asset: Asset; atoms: FactAtom[]; m
       ref={rowRef}
       data-testid="surface-facts-line"
       data-folded={rest > 0 ? rest : undefined}
-      className="flex w-full min-w-0 flex-nowrap items-center gap-1 overflow-hidden"
+      className={cn(
+        'flex w-full min-w-0 flex-nowrap items-center gap-1 overflow-hidden',
+        LINE_TOUCH_TARGETS
+      )}
     >
       {shown.map((a) => (
         <span key={a.key} data-fit-key={a.key} className="inline-flex shrink-0">

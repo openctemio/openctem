@@ -7,6 +7,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/domain/scan"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 // GroupReader says whether the caller may read an asset group of the tenant
@@ -32,16 +33,17 @@ func (s *Service) RequireReadableGroup(ctx context.Context, tenantID, groupID sh
 	if s.assetGroupRepo == nil {
 		return errAssetGroupNotFound
 	}
-	ag, err := s.assetGroupRepo.GetByID(ctx, groupID)
+	ag, err := s.assetGroupRepo.GetByTenantAndID(ctx, tenantID, groupID)
 	switch {
 	case errors.Is(err, shared.ErrNotFound) || (err == nil && ag == nil):
+		// A mistyped id and an id of another organization look the same here;
+		// many of these from one user can mean that ids are being tried out.
+		user, _ := ctx.Value(logger.ContextKeyUserID).(string)
+		s.logger.Warn("asset group not found in this organization",
+			"tenant_id", tenantID.String(), "asset_group_id", groupID.String(), "user_id", user)
 		return errAssetGroupNotFound
 	case err != nil:
 		return fmt.Errorf("load the asset group: %w", err)
-	case ag.TenantID() != tenantID:
-		s.logger.Warn("SECURITY: cross-tenant asset group access attempt",
-			"tenant_id", tenantID.String(), "asset_group_tenant_id", ag.TenantID().String())
-		return errAssetGroupNotFound
 	}
 	if s.groupReader == nil {
 		return nil

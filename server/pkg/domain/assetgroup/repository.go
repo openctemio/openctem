@@ -24,9 +24,6 @@ type Repository interface {
 	// Create persists a new asset group.
 	Create(ctx context.Context, group *AssetGroup) error
 
-	// GetByID retrieves an asset group by its ID.
-	GetByID(ctx context.Context, id shared.ID) (*AssetGroup, error)
-
 	// GetByTenantAndID retrieves an asset group by tenant and ID (tenant-scoped).
 	GetByTenantAndID(ctx context.Context, tenantID, id shared.ID) (*AssetGroup, error)
 
@@ -217,6 +214,9 @@ type Stats struct {
 	TotalAssets      int64
 	TotalFindings    int64
 	AverageRiskScore float64
+	// FindingsAsOf is set when the finding counts lag: the time of the oldest
+	// finding change they do not contain yet.
+	FindingsAsOf *time.Time
 }
 
 // GroupAsset represents a simplified asset for group context.

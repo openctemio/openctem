@@ -534,10 +534,11 @@ export function DetailHeader({
   // Separated by space, not a glyph, and wrapping instead of cut off: on a
   // phone the last part (often the address) stays visible. text-meta here
   // too: the description's own text-sm would win.
+  // Badges that wrapped under the title keep a gap to the facts.
   const metaLine =
     parts.length > 0 ? (
       <SheetDescription asChild className="text-meta">
-        <MetaLine items={parts} className={cn('tabular-nums', !hasActions && 'mt-1')} />
+        <MetaLine items={parts} className={cn('tabular-nums', !hasActions && badges && 'mt-1')} />
       </SheetDescription>
     ) : null
   // The actions never take a row alone: they end the line under the title,
@@ -556,19 +557,23 @@ export function DetailHeader({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            <SheetTitle
-              ref={titleRef}
-              {...titleClamp.textProps}
-              className={cn('min-w-0 text-section break-words', titleClamp.textProps.className)}
-            >
-              {blankTitle ? (
-                <NameOrUntitled name={null} fallback={untitled} />
-              ) : typeof title === 'string' ? (
-                keepIdsWhole(title, breakLongWords)
-              ) : (
-                title
-              )}
-            </SheetTitle>
+            {/* The icon buttons are 32px high (36px below 768px) and the title's
+                line 24px: its first line is centred on them. */}
+            <div data-slot="detail-header-title" className="min-w-0 py-1 max-md:py-1.5">
+              <SheetTitle
+                ref={titleRef}
+                {...titleClamp.textProps}
+                className={cn('min-w-0 text-section break-words', titleClamp.textProps.className)}
+              >
+                {blankTitle ? (
+                  <NameOrUntitled name={null} fallback={untitled} />
+                ) : typeof title === 'string' ? (
+                  keepIdsWhole(title, breakLongWords)
+                ) : (
+                  title
+                )}
+              </SheetTitle>
+            </div>
             {!badgesBelow && badges}
           </div>
           {titleClamp.toggle}

@@ -34,7 +34,7 @@ import { Can, Permission, useCanMutate, useHasPermission } from '@/lib/permissio
 type TabId = 'connect' | 'applications' | 'connections' | 'policy'
 
 /**
- * AI assistants (MCP): how to connect (everyone), which applications the
+ * Outside AI apps (MCP): how to connect (everyone), which applications the
  * organization approves, the members' requests, every connection and the
  * policy (owners and administrators; editing needs settings:write and a
  * recent sign-in). The tab is in the URL.
@@ -98,7 +98,7 @@ export default function MCPSettingsPage() {
     <Main>
       <PageStack width="form">
         <PageHeader
-          title={t('mcp.page.title', 'AI assistants (MCP)')}
+          title={t('mcp.page.title', 'Outside AI apps (MCP)')}
           description={t(
             'mcp.page.description',
             'Let AI assistants work with this organization’s data, as the person who connects them and never beyond what that person can see.'

@@ -137,6 +137,20 @@ describe('DetailSheet + DetailHeader', () => {
     expect(screen.getByText('Active')).toBeInTheDocument()
   })
 
+  // 24px title line + 2 x 4px = the 32px buttons; + 2 x 6px = the 36px ones of a phone.
+  it('centres the first line of the title on the header icons', () => {
+    renderSheet({ badges: <span>Active</span>, meta: ['Scanner'] })
+    const box = document.querySelector('[data-slot="detail-header-title"]') as HTMLElement
+    expect(box).toHaveTextContent(/^dmz-scanner-01$/)
+    expect(box).toHaveClass('py-1', 'max-md:py-1.5')
+    expect(screen.getByRole('heading', { name: 'dmz-scanner-01' })).toHaveClass('text-section')
+    const header = document.querySelector('[data-slot="detail-header"]') as HTMLElement
+    expect(within(header).getByRole('button', { name: 'Close' })).toHaveClass(
+      'size-8',
+      'max-md:size-control-touch'
+    )
+  })
+
   it('closes from the close button', async () => {
     const { onClose } = renderSheet()
     // The Sheet's built-in close button is hidden by CSS; ours is in the header.

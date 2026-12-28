@@ -97,32 +97,32 @@ describe('FindingAiJob', () => {
     [{ state: 'working' }, 'AI is looking at this finding', 'Nothing to do.'],
     [
       { state: 'on_hold', reason: 'model_away' },
-      'AI is waiting: the model does not answer',
+      'AI waits: model not answering',
       'Nothing to do. It goes on by itself when the model answers again.',
     ],
     [
       { state: 'on_hold', reason: 'provider' },
-      'AI is waiting: the AI provider refuses requests',
+      'AI waits: provider refuses requests',
       'An administrator has to correct the AI settings. Administrators have been told.',
     ],
     [
       { state: 'on_hold', reason: 'budget' },
-      'AI is waiting: the monthly AI limit is used up',
+      'AI waits: monthly limit reached',
       'Nothing to do. It goes on next month, or sooner when the platform administrator raises the limit.',
     ],
     [
       { state: 'on_hold', reason: 'limit' },
-      'AI has stopped: the work reached its cost limit',
+      'AI stopped: cost limit reached',
       'Somebody has to raise the limit of the work, or end it.',
     ],
     [
       { state: 'on_hold', reason: 'person' },
-      'AI is paused: a person paused the work',
+      'AI paused by a person',
       'Somebody has to continue the work.',
     ],
     [
       { state: 'on_hold', reason: 'not_allowed' },
-      'AI has stopped: the work needs a person',
+      'AI stopped: needs a person',
       'Somebody has to open the work and decide how it goes on.',
     ],
   ])('says who waits and whether somebody has to act (%o)', (at, title, text) => {

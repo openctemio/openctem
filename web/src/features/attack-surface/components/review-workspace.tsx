@@ -30,7 +30,8 @@ import {
   QueueEmpty,
   type DecisionQueueReason,
 } from '@/features/shared/components/queue'
-import { ErrorState } from '@/features/shared'
+import { ErrorState, PageStack } from '@/features/shared'
+import { PageLead } from '@/features/shared/components/page-lead'
 import { useUrlFilter } from '@/hooks/use-url-param'
 import { formatNumber } from '@/lib/app-locale'
 import { Permission, usePermissions } from '@/lib/permissions'
@@ -182,47 +183,71 @@ export function ReviewWorkspace() {
     ? reasons.filter((r) => (r.kind ?? 'work') === 'work' && (r.count ?? 0) > 0).length
     : undefined
 
-  if (error) {
-    return (
-      <ErrorState
-        title={t('attackSurface.decide.errorTitle', 'the suggestions')}
-        error={error}
-        onRetry={() => void mutate()}
+  const lead =
+    withWork === 0 ? (
+      <PageLead
+        state={t('attackSurface.review.summaryNone', 'Nothing waits for a decision')}
+        help={t(
+          'attackSurface.suggestions.description',
+          'Names and addresses that need a person to decide whether they are yours. Nothing joins your scope until someone confirms it.'
+        )}
       />
-    )
-  }
-
-  return (
-    <DecisionQueue
-      data-testid="review-queue"
-      listLabel={t('attackSurface.review.reasons', 'Decisions')}
-      summary={
-        withWork === undefined
-          ? undefined
-          : withWork === 0
-            ? t('attackSurface.review.summaryNone', 'Nothing waits for a decision')
+    ) : (
+      <PageLead
+        title={t('attackSurface.lead.review', 'Is this yours?')}
+        // The tab counts names; this counts reasons, so it says so in words.
+        state={
+          withWork === undefined || error
+            ? undefined
             : t(
                 'attackSurface.review.summary',
                 '{count, plural, one {1 reason needs a decision} other {# reasons need a decision}}',
                 { count: withWork }
               )
-      }
-      reasons={reasons}
-      selectedId={selectedId}
-      backHref={EASM_SUGGESTIONS_HREF}
-      backLabel={t('attackSurface.review.back', 'Review')}
-    >
-      {(r) => (
-        <ReviewPane
-          key={r.id}
-          id={r.id}
-          addresses={addresses}
-          confirmed={confirmed}
-          canAdd={!!cards?.can_add && can(Permission.ScopeWrite)}
-          canAnswerNetworks={cards?.can_answer_networks !== false}
+        }
+        help={t(
+          'attackSurface.suggestions.description',
+          'Names and addresses that need a person to decide whether they are yours. Nothing joins your scope until someone confirms it.'
+        )}
+      />
+    )
+
+  if (error) {
+    return (
+      <PageStack>
+        {lead}
+        <ErrorState
+          title={t('attackSurface.decide.errorTitle', 'the suggestions')}
+          error={error}
+          onRetry={() => void mutate()}
         />
-      )}
-    </DecisionQueue>
+      </PageStack>
+    )
+  }
+
+  return (
+    <PageStack>
+      {lead}
+      <DecisionQueue
+        data-testid="review-queue"
+        listLabel={t('attackSurface.review.reasons', 'Decisions')}
+        reasons={reasons}
+        selectedId={selectedId}
+        backHref={EASM_SUGGESTIONS_HREF}
+        backLabel={t('attackSurface.review.back', 'Review')}
+      >
+        {(r) => (
+          <ReviewPane
+            key={r.id}
+            id={r.id}
+            addresses={addresses}
+            confirmed={confirmed}
+            canAdd={!!cards?.can_add && can(Permission.ScopeWrite)}
+            canAnswerNetworks={cards?.can_answer_networks !== false}
+          />
+        )}
+      </DecisionQueue>
+    </PageStack>
   )
 }
 

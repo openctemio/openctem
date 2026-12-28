@@ -75,7 +75,7 @@ describe('AITriageButton', () => {
   it('leads to the large work the finding is in instead of asking again', () => {
     inCheck = { at_it: false, state: 'waiting', check_id: 'c1' }
     render(<AITriageButton findingId="f1" />)
-    expect(screen.getByRole('link', { name: 'Open the AI work' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Open AI work' })).toHaveAttribute(
       'href',
       '/ai-work/c1'
     )
@@ -89,7 +89,7 @@ describe('AITriageButton', () => {
     perms = granted
     inCheck = { at_it: false, state: 'on_hold', reason: 'model_away', check_id }
     render(<AITriageButton findingId="f1" />)
-    const button = screen.getByRole('button', { name: 'AI already has it' })
+    const button = screen.getByRole('button', { name: 'AI has it' })
     expect(button).toBeDisabled()
     expect(screen.queryByRole('link')).toBeNull()
     expect(trigger).not.toHaveBeenCalled()

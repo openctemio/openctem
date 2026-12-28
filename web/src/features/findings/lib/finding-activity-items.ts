@@ -400,8 +400,22 @@ export function describeFindingEvent(a: Activity, t: ActivityT = enT): EventText
     case 'duplicate_marked':
       return {
         icon: Copy,
-        summary: t('findings.activity.event.duplicate', 'marked it as a duplicate'),
-        detail: reason,
+        // The finding that stays has the other one's id; its hold may change.
+        summary: str(m.merged_from)
+          ? t('findings.activity.event.mergedInto', 'merged a duplicate into it')
+          : t('findings.activity.event.duplicate', 'marked it as a duplicate'),
+        detail:
+          m.hold === 'ended'
+            ? t(
+                'findings.activity.event.holdEndedByMerge',
+                'No longer held for a check: the duplicate already counted as open.'
+              )
+            : m.hold === 'taken_over'
+              ? t(
+                  'findings.activity.event.holdTakenByMerge',
+                  'Held for a check because the duplicate was held.'
+                )
+              : reason,
       }
     case 'issue_linked':
       return {

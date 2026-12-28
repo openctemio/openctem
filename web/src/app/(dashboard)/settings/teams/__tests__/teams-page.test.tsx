@@ -177,7 +177,7 @@ describe('Teams page', () => {
   it('a reader without the create permission is told the page is view only', () => {
     canMutate = false
     show()
-    expect(screen.getByText(/View only\. Only owners and administrators/)).toBeInTheDocument()
+    expect(screen.getByText('View only. An administrator can change this.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Create team/ })).toBeNull()
   })
 

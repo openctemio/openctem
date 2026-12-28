@@ -31,27 +31,27 @@ const IN_WORK: Record<string, Said> = {
   waiting: { title: 'AI is waiting its turn', text: 'Nothing to do. It is asked by itself.' },
   working: { title: 'AI is looking at this finding', text: 'Nothing to do.' },
   model_away: {
-    title: 'AI is waiting: the model does not answer',
+    title: 'AI waits: model not answering',
     text: 'Nothing to do. It goes on by itself when the model answers again.',
   },
   provider: {
-    title: 'AI is waiting: the AI provider refuses requests',
+    title: 'AI waits: provider refuses requests',
     text: 'An administrator has to correct the AI settings. Administrators have been told.',
   },
   budget: {
-    title: 'AI is waiting: the monthly AI limit is used up',
+    title: 'AI waits: monthly limit reached',
     text: 'Nothing to do. It goes on next month, or sooner when the platform administrator raises the limit.',
   },
   limit: {
-    title: 'AI has stopped: the work reached its cost limit',
+    title: 'AI stopped: cost limit reached',
     text: 'Somebody has to raise the limit of the work, or end it.',
   },
   person: {
-    title: 'AI is paused: a person paused the work',
+    title: 'AI paused by a person',
     text: 'Somebody has to continue the work.',
   },
   stopped: {
-    title: 'AI has stopped: the work needs a person',
+    title: 'AI stopped: needs a person',
     text: 'Somebody has to open the work and decide how it goes on.',
   },
 }

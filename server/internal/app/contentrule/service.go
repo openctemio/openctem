@@ -12,6 +12,7 @@
 package contentrule
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -24,6 +25,7 @@ import (
 
 	dom "github.com/openctemio/openctem/server/pkg/domain/contentpack"
 	"github.com/openctemio/openctem/server/pkg/domain/contentrule"
+	"github.com/openctemio/openctem/server/pkg/domain/evidence"
 	"github.com/openctemio/openctem/server/pkg/domain/exposure"
 	"github.com/openctemio/openctem/server/pkg/domain/scanrun"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -340,7 +342,9 @@ func (s *Service) RecordPins(ctx context.Context, tenantID, commandID shared.ID,
 type Found struct {
 	AssetID shared.ID
 	URL     string
-	Secrets []contentrule.SecretMatch
+	// Identity is what the exposure is keyed on instead of the URL ("" = URL).
+	Identity string
+	Secrets  []contentrule.SecretMatch
 }
 
 // RecordSecrets turns secret matches into exposures on their assets, one
@@ -353,7 +357,7 @@ func (s *Service) RecordSecrets(ctx context.Context, tenantID shared.ID, found [
 	var events []*exposure.ExposureEvent
 	for _, f := range found {
 		for _, m := range f.Secrets {
-			ev, err := secretExposure(tenantID, f.AssetID, f.URL, m)
+			ev, err := secretExposure(tenantID, f.AssetID, f.URL, cmp.Or(f.Identity, f.URL), m)
 			if err != nil {
 				continue
 			}
@@ -372,8 +376,9 @@ func (s *Service) RecordSecrets(ctx context.Context, tenantID shared.ID, found [
 // secretExposure builds the exposure of one secret match. It carries only
 // the masked form; its identity includes the keyed fingerprint (or the
 // location without one), so the same secret on the same page is one
-// exposure and a rotated one is another.
-func secretExposure(tenantID, assetID shared.ID, url string, m contentrule.SecretMatch) (*exposure.ExposureEvent, error) {
+// exposure and a rotated one is another. url is what the exposure shows,
+// identity what stands for the page in its fingerprint.
+func secretExposure(tenantID, assetID shared.ID, url, identity string, m contentrule.SecretMatch) (*exposure.ExposureEvent, error) {
 	sev, err := exposure.ParseSeverity(m.Severity)
 	if err != nil {
 		return nil, err
@@ -407,7 +412,7 @@ func secretExposure(tenantID, assetID shared.ID, url string, m contentrule.Secre
 	if where == "" {
 		where = fmt.Sprintf("%s:%d:%d", m.Field, m.Line, m.Column)
 	}
-	sum := sha256.Sum256([]byte(strings.Join([]string{tenantID.String(), string(typ), m.RuleID, assetID.String(), url, where}, "\x00")))
+	sum := sha256.Sum256([]byte(strings.Join([]string{tenantID.String(), string(typ), m.RuleID, assetID.String(), identity, where}, "\x00")))
 	ev.UseFingerprint(hex.EncodeToString(sum[:]))
 	return ev, nil
 }
@@ -428,7 +433,9 @@ func (s *Service) ScanDocument(ctx context.Context, tenantID, assetID shared.ID,
 			"secrets", len(res.Secrets), "technologies", len(res.Technologies))
 	}
 	if len(res.Secrets) > 0 && !assetID.IsZero() {
-		if err := s.RecordSecrets(ctx, tenantID, []Found{{AssetID: assetID, URL: doc.URL, Secrets: res.Secrets}}); err != nil {
+		// The address may itself carry a secret: it is shown with it hidden.
+		found := Found{AssetID: assetID, URL: evidence.ShownText(doc.URL), Identity: cmp.Or(doc.Identity, doc.URL), Secrets: res.Secrets}
+		if err := s.RecordSecrets(ctx, tenantID, []Found{found}); err != nil {
 			return res, err
 		}
 	}

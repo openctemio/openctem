@@ -15,6 +15,9 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { Inbox, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { useTranslation } from '@/context/i18n-provider'
+import { PageStack } from '@/features/shared/components/page-stack'
+import { ListCount } from '@/features/shared/components/list-title-row'
+import { PageLead } from '@/features/shared/components/page-lead'
 import { usePermissions } from '@/context/permission-provider'
 import { Permission } from '@/lib/permissions'
 import { Button } from '@/components/ui/button'
@@ -352,146 +355,159 @@ export function SuggestionsInbox() {
   const pages = data ? Math.max(1, Math.ceil(data.total / PER_PAGE)) : 1
 
   return (
-    <div className="space-y-4">
-      <ListToolbar
-        search={{
-          value: search,
-          onChange: (v) => {
-            setSearch(v)
-            setPage(1)
-          },
-          placeholder: t('remediationHub.suggestions.search'),
-        }}
-        start={
-          <>
-            <FilterSelect
-              label={t('remediationHub.suggestions.kindFilter')}
-              value={kind}
-              allValue="all"
-              onChange={(v) => {
-                setKind(v as SuggestionKind | 'all')
-                setPage(1)
-              }}
-              options={(['new_group', 'join', 'task_route'] as const).map((k) => ({
-                value: k,
-                label: t(`remediationHub.kind.${k}`),
-              }))}
-            />
-            <FilterSelect
-              label={t('remediationHub.suggestions.keyKindFilter')}
-              value={keyKind}
-              allValue="all"
-              onChange={(v) => {
-                setKeyKind(v)
-                setPage(1)
-              }}
-              options={['upgrade', 'rotate', 'sol', 'control'].map((k) => ({
-                value: k,
-                label: t(`remediationHub.keyKind.${k}`),
-              }))}
-            />
-          </>
+    <PageStack>
+      <PageLead
+        title={t('nav.item.suggestions', 'Suggestions')}
+        count={
+          <ListCount
+            failed={error && !data && 'said-below'}
+            total={data?.total ?? 0}
+            loading={isLoading && !data}
+          />
         }
-        end={
-          <>
-            {canWrite && selected.size > 0 && (
-              <Button onClick={() => setConfirmAccept('bulk')} disabled={busy}>
-                {t('remediationHub.suggestions.acceptSelected', undefined, { n: selected.size })}
-              </Button>
-            )}
-            {canWrite && (
-              // Icon-only on a phone, so the search keeps its room (it was
-              // pressed against the button at 360 px).
-              <ToolbarAction
-                icon={RefreshCw}
-                label={t('remediationHub.suggestions.runNow')}
-                onClick={() => void runNow()}
-              />
-            )}
-          </>
-        }
+        state={t('remediationHub.lead.suggestions', 'nothing changes until you accept')}
+        help={t('remediationHub.suggestions.description')}
       />
-      <p className="text-muted-foreground text-xs" aria-live="polite">
-        {t(canWrite ? 'remediationHub.suggestions.keys' : 'remediationHub.suggestions.keysOwner')}
-      </p>
-
-      {error ? (
-        <ErrorState
-          title={t('remediationHub.suggestions.loadError')}
-          error={error}
-          onRetry={() => void mutate()}
+      <div className="space-y-4">
+        <ListToolbar
+          search={{
+            value: search,
+            onChange: (v) => {
+              setSearch(v)
+              setPage(1)
+            },
+            placeholder: t('remediationHub.suggestions.search'),
+          }}
+          start={
+            <>
+              <FilterSelect
+                label={t('remediationHub.suggestions.kindFilter')}
+                value={kind}
+                allValue="all"
+                onChange={(v) => {
+                  setKind(v as SuggestionKind | 'all')
+                  setPage(1)
+                }}
+                options={(['new_group', 'join', 'task_route'] as const).map((k) => ({
+                  value: k,
+                  label: t(`remediationHub.kind.${k}`),
+                }))}
+              />
+              <FilterSelect
+                label={t('remediationHub.suggestions.keyKindFilter')}
+                value={keyKind}
+                allValue="all"
+                onChange={(v) => {
+                  setKeyKind(v)
+                  setPage(1)
+                }}
+                options={['upgrade', 'rotate', 'sol', 'control'].map((k) => ({
+                  value: k,
+                  label: t(`remediationHub.keyKind.${k}`),
+                }))}
+              />
+            </>
+          }
+          end={
+            <>
+              {canWrite && selected.size > 0 && (
+                <Button onClick={() => setConfirmAccept('bulk')} disabled={busy}>
+                  {t('remediationHub.suggestions.acceptSelected', undefined, { n: selected.size })}
+                </Button>
+              )}
+              {canWrite && (
+                // Icon-only on a phone, so the search keeps its room (it was
+                // pressed against the button at 360 px).
+                <ToolbarAction
+                  icon={RefreshCw}
+                  label={t('remediationHub.suggestions.runNow')}
+                  onClick={() => void runNow()}
+                />
+              )}
+            </>
+          }
         />
-      ) : isLoading && !data ? (
-        <div className="space-y-3" aria-busy="true">
-          {Array.from({ length: 3 }, (_, i) => (
-            <Skeleton key={i} className="h-32 w-full" />
-          ))}
-        </div>
-      ) : items.length === 0 ? (
-        <EmptyState
-          icon={Inbox}
-          title={t('remediationHub.suggestions.emptyTitle')}
-          description={t('remediationHub.suggestions.emptyDescription')}
-          card
-        />
-      ) : (
-        <div className="space-y-3">
-          {items.map((s, i) => (
-            <SuggestionCard
-              key={s.id}
-              ref={(el) => {
-                cardRefs.current[i] = el
-              }}
-              suggestion={s}
-              active={i === active}
-              selected={selected.has(s.id)}
-              canWrite={canWrite}
-              canOwnerAccept={canOwnerAccept(s)}
-              onSelect={(v) =>
-                setSelected((cur) => {
-                  const n = new Set(cur)
-                  if (v) n.add(s.id)
-                  else n.delete(s.id)
-                  return n
-                })
-              }
-              onFocus={() => setActive(i)}
-              onOpen={() => {
-                setActive(i)
-                setOpenId(s.id)
-              }}
-              onAccept={() => setConfirmAccept(s)}
-              onEdit={() => setEditing(s)}
-              onDismiss={() => setDismissing(s)}
-              onSnooze={() => setSnoozing(s)}
-              explainOpen={explain === s.id}
-              onToggleExplain={() => setExplain((x) => (x === s.id ? null : s.id))}
-            />
-          ))}
-          {pages > 1 && (
-            <div className="flex items-center justify-end gap-2 text-sm">
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={page <= 1}
-                onClick={() => setPage((p) => p - 1)}
-              >
-                {t('remediationHub.actions.previous')}
-              </Button>
-              <span>{t('remediationHub.pageOf', undefined, { page, pages })}</span>
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={page >= pages}
-                onClick={() => setPage((p) => p + 1)}
-              >
-                {t('remediationHub.actions.next')}
-              </Button>
-            </div>
-          )}
-        </div>
-      )}
+        <p className="text-muted-foreground text-xs" aria-live="polite">
+          {t(canWrite ? 'remediationHub.suggestions.keys' : 'remediationHub.suggestions.keysOwner')}
+        </p>
 
+        {error ? (
+          <ErrorState
+            title={t('remediationHub.suggestions.loadError')}
+            error={error}
+            onRetry={() => void mutate()}
+          />
+        ) : isLoading && !data ? (
+          <div className="space-y-3" aria-busy="true">
+            {Array.from({ length: 3 }, (_, i) => (
+              <Skeleton key={i} className="h-32 w-full" />
+            ))}
+          </div>
+        ) : items.length === 0 ? (
+          <EmptyState
+            icon={Inbox}
+            title={t('remediationHub.suggestions.emptyTitle')}
+            description={t('remediationHub.suggestions.emptyDescription')}
+            card
+          />
+        ) : (
+          <div className="space-y-3">
+            {items.map((s, i) => (
+              <SuggestionCard
+                key={s.id}
+                ref={(el) => {
+                  cardRefs.current[i] = el
+                }}
+                suggestion={s}
+                active={i === active}
+                selected={selected.has(s.id)}
+                canWrite={canWrite}
+                canOwnerAccept={canOwnerAccept(s)}
+                onSelect={(v) =>
+                  setSelected((cur) => {
+                    const n = new Set(cur)
+                    if (v) n.add(s.id)
+                    else n.delete(s.id)
+                    return n
+                  })
+                }
+                onFocus={() => setActive(i)}
+                onOpen={() => {
+                  setActive(i)
+                  setOpenId(s.id)
+                }}
+                onAccept={() => setConfirmAccept(s)}
+                onEdit={() => setEditing(s)}
+                onDismiss={() => setDismissing(s)}
+                onSnooze={() => setSnoozing(s)}
+                explainOpen={explain === s.id}
+                onToggleExplain={() => setExplain((x) => (x === s.id ? null : s.id))}
+              />
+            ))}
+            {pages > 1 && (
+              <div className="flex items-center justify-end gap-2 text-sm">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => p - 1)}
+                >
+                  {t('remediationHub.actions.previous')}
+                </Button>
+                <span>{t('remediationHub.pageOf', undefined, { page, pages })}</span>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={page >= pages}
+                  onClick={() => setPage((p) => p + 1)}
+                >
+                  {t('remediationHub.actions.next')}
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
       <ConfirmDialog
         open={confirmAccept !== null}
         onOpenChange={(open) => {
@@ -592,6 +608,6 @@ export function SuggestionsInbox() {
         onConfirm={(reason, note) => dismissing && void dismiss(dismissing, reason, note)}
         busy={busy}
       />
-    </div>
+    </PageStack>
   )
 }

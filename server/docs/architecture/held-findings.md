@@ -89,6 +89,8 @@ A later run that sights a held finding again releases it (`unchecked`, `hold_rea
 - **On the insert path's conflict**, a clean sighting releases a held finding
   (`findingVerificationConflictSQL`).
 
+When two findings are merged, the one that remains is held only when neither of the two counted as open.
+
 A released finding sends its created side effects then, once: notifications, automation rules and automatic
 tickets (`announceReleased`, through the same side-effect queue as new findings; a finding decided, closed,
 branch-only or already reported meanwhile sends none). The release re-enters it in risk inputs and SLA escalation

@@ -116,7 +116,7 @@ func (s *Service) reachOf(ctx context.Context, agt *sensor.Sensor, tenantID shar
 		targets = append(targets, CommandTargets(&command.Command{Payload: p})...)
 	}
 	targets = append(targets, in.ZoneRanges...)
-	r.scope.targets = newCoverTargets(targets)
+	r.scope.setTargets(targets)
 	return r, nil
 }
 

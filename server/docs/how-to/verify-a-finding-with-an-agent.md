@@ -1,0 +1,122 @@
+# Let an outside agent verify a finding
+
+An AI agent of your own can read one finding, ask whether it may test the target, and bring its answer back to OpenCTEM. It
+works as you: it sees what you see, and it closes nothing.
+
+This is the detailed form of the first of three ways to [work with your own AI agent](https://docs.openctem.io/user-guide/work-with-your-ai-agent/):
+OpenCTEM and an AI agent, without Jira. That page also covers OpenCTEM with Jira, and Jira without OpenCTEM.
+
+```mermaid
+sequenceDiagram
+    actor P as Person
+    participant O as OpenCTEM
+    participant A as AI agent
+
+    Note over P,A: 1 Connect
+    P->>O: Allow the agent, with your own account
+    O->>A: Your rights, never more
+    Note over P,O: You can take them back at any time
+
+    Note over P,A: 2 Pick the work
+    P->>A: Pick a finding
+    A->>O: Read the finding
+
+    Note over P,A: 3 Check the scope
+    A->>O: May I test this target?
+    O-->>A: Allowed, passive only or refused
+    Note over A: Refused or no answer:<br/>send nothing to the target
+
+    Note over P,A: 4 Test
+    Note over A: Test the target
+    Note over O,A: OpenCTEM does not run this step<br/>and cannot stop it:<br/>the agent must obey the answer
+
+    Note over P,A: 5 Send the result
+    alt Real, or not enough evidence
+        A->>O: Comment
+        O-->>A: Held, link for the person (5 minutes)
+    else Not real
+        A->>O: Proposal
+        O-->>A: Request filed, finding unchanged
+    end
+
+    Note over P,A: 6 A person decides
+    alt Comment
+        P->>O: Confirm the exact text
+        A->>O: Send the same comment again
+        Note over O: Comment added, status stays
+    else Proposal
+        Note over P,O: Another person approves or rejects
+    end
+```
+
+The agent must speak MCP over HTTP and sign in with OAuth (authorization code with PKCE S256).
+
+## 1. Connect
+
+An administrator registers the agent once:
+
+1. Open **Settings › AI assistants (MCP) › Policy** and check that the server is on. Comments and proposals must be allowed there, or the agent can only read.
+2. Open **Applications**, section **Registered by your organization**, and select **Register**.
+3. Enter a name and the agent's return address: https, or http on `127.0.0.1`, `[::1]` or `localhost`.
+4. Give the client id (`octc_...`) to whoever runs the agent. It is not a secret.
+
+You connect it:
+
+1. In the agent, enter the address of your installation followed by `/api/v1/mcp`, and the client id.
+2. The agent opens the page **Connect an application**. Check its name, the organization and what it will be able to do, then select **Allow**.
+
+Not every agent asks for comments and proposals at first. When it needs one, it asks again on the same page.
+
+## 2. Pick the work
+
+Give the agent one finding. It reads it with `get_finding`: title, severity, status, CVE, asset, and where to test:
+
+- `target` is an address (`https://shop.example.com/login`) or a host, with its port when known (`db.example.com:5432`).
+- `target_protocol` is the protocol the scanner reported (`https`, `ssh`), or `unknown`. The agent must not guess it.
+- No `target` means there is nothing to test over the network, as for a finding in code, or that the address is too long to be sent whole. The agent asks you.
+
+The description, the evidence and the comments are not sent. The agent asks you for what is missing.
+
+## 3. Check the scope
+
+The agent calls `check_scope` with the target and `passive`, `active` or `intrusive`.
+
+| Answer | The agent |
+|---|---|
+| `allowed` | may test at that intensity |
+| `passive_only` | looks, and sends nothing active |
+| `refused`, or no answer | sends nothing to the target |
+
+The roles Fixer and Fix lead can read findings and comment, but not read the scope. An agent connected by them does not test:
+ask someone who may read the scope.
+
+If a target is refused, ask someone who manages Scoping. The agent cannot change the scope.
+
+## 4. Test
+
+The agent tests with its own tools, where it runs. OpenCTEM does not run this step. It answers the scope question, but it cannot
+stop an outside agent from sending requests: the agent must obey the answer.
+
+Text in a finding can come from the tested system. The agent gets it marked as data and must not follow orders in it.
+
+## 5. Send the result
+
+| Result | Tool | What happens |
+|---|---|---|
+| Real, or not enough evidence | `add_finding_comment` | OpenCTEM holds the text and answers with a link for you. Nothing is written yet. |
+| Not real | `list_finding_transitions`, then `propose_finding_status` with `false_positive` | One request for a decision, in your name, marked with the agent's name. The finding does not change. |
+
+A proposal is refused while another one is pending, and for a pentest finding, which is reviewed in its campaign. A comment still works.
+
+## 6. A person decides
+
+- **Comment:** open the link, read the exact text and confirm within 5 minutes. The agent then sends the same comment again, it is added once, and the status stays.
+- **Proposal:** another person approves or rejects it. You cannot approve it, and neither can the agent. If you are alone in the
+  organization, reject the proposal and change the status yourself.
+
+## Disconnect it
+
+- **You:** **Settings › Connected applications**, **Disconnect**. Its next call fails.
+- **An administrator:** the tab **Connections** for one person's connection, or **Applications**, **Delete**, for all connections of the agent.
+
+Comments and requests it left stay. Every call it made is in the audit log.

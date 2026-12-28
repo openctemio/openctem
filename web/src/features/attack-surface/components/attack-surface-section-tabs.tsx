@@ -62,7 +62,7 @@ export function AttackSurfaceSectionTabs() {
     <SectionTabs
       tabs={tabs}
       label={t('attackSurface.tab.label', 'Attack surface sections')}
-      counts={{ [REVIEW_HREF]: waiting }}
+      counts={showsReview ? { [REVIEW_HREF]: waiting } : undefined}
     />
   )
 }

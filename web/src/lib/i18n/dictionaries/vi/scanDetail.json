@@ -46,6 +46,7 @@
   "scanDetail.fact.notScheduled": "Chưa lên lịch",
   "scanDetail.fact.other": "{count} khác",
   "scanDetail.fact.partial": "{count} xong một phần",
+  "scanDetail.fact.rateNotYet": "Chưa tính",
   "scanDetail.fact.rateNote": "Lần chạy xong một phần được tính là thành công",
   "scanDetail.fact.rateTooFew": "Hiện sau {count} lần chạy đã xong",
   "scanDetail.fact.successful": "{count} thành công",

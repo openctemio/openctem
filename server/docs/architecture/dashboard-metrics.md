@@ -29,7 +29,7 @@ what the figures mean.
 
 | Field | Formula |
 |---|---|
-| `open_change` | open findings now minus open findings when the period began: the sum of the daily `net_open_delta` of the dashboard facts, so it equals the net change of `flow.new_vs_fixed` for the same period and scope; null while the facts are not built |
+| `open_change` | open findings now minus open findings when the period began: the sum of the daily `net_open_delta` of the dashboard facts, so it equals the net change of `flow.new_vs_fixed` for the same period and scope (a reopened or released finding counts from the day it came back); null while the facts are not built |
 | `sla_compliance_pct` | `(tracked - breached) / tracked` over open findings that carry an SLA (`sla_status` set and not `not_applicable`); null when `tracked` is 0. "Open within SLA" |
 | `mttr_{critical,high}_hours` | mean hours from first detection to resolution of the findings remediated in the period; null when none |
 | `mttr_{critical,high}_median_hours`, `..._p90_hours`, `..._sample` | median, 90th percentile and count of the same findings; the mean of a right-skewed distribution is not the headline |
