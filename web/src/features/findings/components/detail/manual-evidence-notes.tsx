@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useCallback, useRef } from 'react'
+import { useState, useCallback, useRef, useId } from 'react'
 import Image from 'next/image'
 import { toast } from 'sonner'
 import {
@@ -34,6 +34,7 @@ import { safeImageSrc } from '@/lib/safe-href'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { confirmName } from '@/lib/confirm-name'
 import { useTranslation } from '@/context/i18n-provider'
+import { FieldError } from '@/features/shared/components/forms/field-error'
 import { del } from '@/lib/api/client'
 import { formatBytes } from '@/lib/format-metric'
 import { openAttachmentDownload } from '@/features/pentest/lib/attachment-download'
@@ -250,6 +251,7 @@ function EvidenceEditor({
   const [saving, setSaving] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const nextKey = useRef(0)
+  const problemId = useId()
 
   const take = (files: File[]) => {
     const refused: string[] = []
@@ -407,11 +409,7 @@ function EvidenceEditor({
         />
       )}
 
-      {problem && (
-        <p role="alert" className="text-destructive text-sm">
-          {problem}
-        </p>
-      )}
+      <FieldError id={problemId} error={problem} />
 
       <div className="flex flex-wrap items-center gap-2">
         {takesFiles && (
@@ -429,6 +427,7 @@ function EvidenceEditor({
               }}
             />
             <Button
+              iconOnlyBelow="sm"
               type="button"
               size="sm"
               variant="ghost"
@@ -436,14 +435,13 @@ function EvidenceEditor({
               onClick={() => input.current?.click()}
             >
               <Paperclip />
-              <span className="max-sm:sr-only">
-                {t('findings.evidenceEditor.attach', 'Attach file')}
-              </span>
+              <span>{t('findings.evidenceEditor.attach', 'Attach file')}</span>
             </Button>
           </>
         )}
         {!linkOpen && (
           <Button
+            iconOnlyBelow="sm"
             type="button"
             size="sm"
             variant="ghost"
@@ -451,9 +449,7 @@ function EvidenceEditor({
             onClick={() => setLinkOpen(true)}
           >
             <Link2 />
-            <span className="max-sm:sr-only">
-              {t('findings.evidenceEditor.addLink', 'Add link')}
-            </span>
+            <span>{t('findings.evidenceEditor.addLink', 'Add link')}</span>
           </Button>
         )}
         <div className="ms-auto flex items-center gap-2">
