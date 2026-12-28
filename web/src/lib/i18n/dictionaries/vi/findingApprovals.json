@@ -230,6 +230,7 @@
   "findingApprovals.refusal.not_in_security_pool": "Yêu cầu này cần người phê duyệt trong nhóm bảo mật.",
   "findingApprovals.refusal.requester": "Người phê duyệt khác phải quyết định yêu cầu của chính bạn.",
   "findingApprovals.refusal.step_up": "Hãy xác nhận danh tính để phê duyệt yêu cầu này.",
+  "findingApprovals.refusal.work_giver": "Bạn đã giao việc này cho AI agent nên người khác phải phê duyệt.",
   "findingApprovals.selfApprove.action": "Tự phê duyệt (thành viên duy nhất)",
   "findingApprovals.selfApprove.audited": "Việc này được ghi vào nhật ký kiểm toán và được đánh dấu là tự phê duyệt ở mọi nơi.",
   "findingApprovals.selfApprove.badge": "Tự phê duyệt",

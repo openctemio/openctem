@@ -3,6 +3,8 @@ package controller
 import (
 	"context"
 	"errors"
+	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -14,6 +16,7 @@ import (
 )
 
 type fakeFactQueue struct {
+	mu      sync.Mutex
 	tenants []shared.ID
 	left    map[shared.ID]int // queue rows per tenant
 	served  []shared.ID
@@ -24,12 +27,14 @@ func (f *fakeFactQueue) TenantsWithDirtyForPlatform(context.Context, int) ([]sha
 	return f.tenants, nil
 }
 
-func (f *fakeFactQueue) ProcessDirty(_ context.Context, tid shared.ID, limit int, _ time.Duration) (dashboardfact.DirtyBatch, error) {
+func (f *fakeFactQueue) ProcessDirty(_ context.Context, tid shared.ID, c dashboardfact.DirtyClaim, _ time.Duration) (dashboardfact.DirtyBatch, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.served = append(f.served, tid)
 	if tid == f.fail {
 		return dashboardfact.DirtyBatch{}, errors.New("boom")
 	}
-	n := min(f.left[tid], limit)
+	n := min(f.left[tid], c.Limit)
 	f.left[tid] -= n
 	b := dashboardfact.DirtyBatch{Claimed: n, Assets: n, Recomputed: n}
 	if n > 0 {
@@ -40,6 +45,10 @@ func (f *fakeFactQueue) ProcessDirty(_ context.Context, tid shared.ID, limit int
 
 func (f *fakeFactQueue) ParkDirty(context.Context, shared.ID, shared.ID, string) (dashboardfact.ParkedAsset, bool, error) {
 	return dashboardfact.ParkedAsset{}, false, nil
+}
+
+func (f *fakeFactQueue) OldestDirtyAsset(context.Context, shared.ID, dashboardfact.DirtyClaim) (shared.ID, bool, error) {
+	return shared.ID{}, false, nil
 }
 
 func (f *fakeFactQueue) QueueStatsForPlatform(context.Context) (dashboardfact.QueueStats, error) {
@@ -83,7 +92,7 @@ func TestDashboardFactsController_RoundRobin(t *testing.T) {
 	c := NewDashboardFactsController(q, nil)
 	clock := time.Unix(0, 0)
 	c.now = func() time.Time { clock = clock.Add(time.Second); return clock }
-	c.budget, c.slice = 4*time.Second, 2*time.Second
+	c.lanes, c.budget, c.slice = 1, 4*time.Second, 2*time.Second
 
 	if _, err := c.Reconcile(context.Background()); err != nil {
 		t.Fatal(err)
@@ -101,6 +110,90 @@ func TestDashboardFactsController_RoundRobin(t *testing.T) {
 	}
 	if got := rotateAfter(ids, ids[0]); got[0] != ids[1] || got[2] != ids[0] {
 		t.Fatalf("rotate after the first id: %v", got)
+	}
+}
+
+// turnQueue is a queue whose claims each take a second of a shared clock.
+type turnQueue struct {
+	fakeFactQueue
+	clock  time.Time
+	perSec int
+}
+
+func (q *turnQueue) now() time.Time {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return q.clock
+}
+
+func (q *turnQueue) ProcessDirty(_ context.Context, tid shared.ID, _ dashboardfact.DirtyClaim, _ time.Duration) (dashboardfact.DirtyBatch, error) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.clock = q.clock.Add(time.Second)
+	q.served = append(q.served, tid)
+	n := min(q.left[tid], q.perSec)
+	q.left[tid] -= n
+	return dashboardfact.DirtyBatch{Claimed: n, More: q.left[tid] > 0}, nil
+}
+
+// A tenant that waits alone gets the whole tick; while others wait it gets a
+// slice, and what they leave of the tick is used.
+func TestDashboardFactsController_OneTenantUsesWhatOthersLeave(t *testing.T) {
+	ids := sortedIDs(3)
+	run := func(left map[shared.ID]int, tenants ...shared.ID) []shared.ID {
+		q := &turnQueue{fakeFactQueue: fakeFactQueue{tenants: tenants, left: left}, clock: time.Unix(0, 0), perSec: 1}
+		c := NewDashboardFactsController(q, nil)
+		c.now, c.lanes = q.now, 1
+		if _, err := c.Reconcile(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		return q.served
+	}
+	if got := run(map[shared.ID]int{ids[0]: 1000}, ids[0]); len(got) < 24 {
+		t.Errorf("a tenant alone got %d seconds of a tick of %s", len(got), dashboardFactsBudget)
+	}
+	got := run(map[shared.ID]int{ids[0]: 1000, ids[1]: 1000, ids[2]: 2}, ids...)
+	if first := slices.Index(got, ids[1]); first != 5 {
+		t.Errorf("the second tenant waited %d seconds, want 5", first)
+	}
+	if n := len(got); n < 24 {
+		t.Errorf("%d of %s seconds used while two tenants still wait", n, dashboardFactsBudget)
+	}
+}
+
+// laneQueue holds every claim until all lanes are at work.
+type laneQueue struct {
+	fakeFactQueue
+	all  sync.WaitGroup
+	seen map[dashboardfact.DirtyClaim]int
+}
+
+func (q *laneQueue) ProcessDirty(ctx context.Context, _ shared.ID, c dashboardfact.DirtyClaim, _ time.Duration) (dashboardfact.DirtyBatch, error) {
+	q.mu.Lock()
+	q.seen[c]++
+	q.mu.Unlock()
+	q.all.Done()
+	done := make(chan struct{})
+	go func() { q.all.Wait(); close(done) }()
+	select {
+	case <-done:
+		return dashboardfact.DirtyBatch{}, nil
+	case <-ctx.Done():
+		return dashboardfact.DirtyBatch{}, ctx.Err()
+	}
+}
+
+// Four assets of a tenant are recomputed at once, each lane once.
+func TestDashboardFactsController_LanesWorkAtOnce(t *testing.T) {
+	q := &laneQueue{fakeFactQueue: fakeFactQueue{tenants: sortedIDs(1)}, seen: map[dashboardfact.DirtyClaim]int{}}
+	q.all.Add(dashboardFactsLanes)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if _, err := NewDashboardFactsController(q, nil).Reconcile(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(q.seen) != 4 {
+		t.Fatalf("claims %v, want one of each of 4 lanes", q.seen)
 	}
 }
 
@@ -236,7 +329,8 @@ func (q *slowQueue) claimable() []shared.ID {
 	return out
 }
 
-func (q *slowQueue) ProcessDirty(_ context.Context, _ shared.ID, limit int, bound time.Duration) (dashboardfact.DirtyBatch, error) {
+func (q *slowQueue) ProcessDirty(_ context.Context, _ shared.ID, c dashboardfact.DirtyClaim, bound time.Duration) (dashboardfact.DirtyBatch, error) {
+	limit := c.Limit
 	q.claims = append(q.claims, limit)
 	q.bounds = append(q.bounds, bound)
 	batch := q.claimable()
@@ -261,15 +355,16 @@ func (q *slowQueue) ProcessDirty(_ context.Context, _ shared.ID, limit int, boun
 }
 
 func (q *slowQueue) ParkDirty(_ context.Context, _ shared.ID, asset shared.ID, _ string) (dashboardfact.ParkedAsset, bool, error) {
-	if asset.IsZero() {
-		c := q.claimable()
-		if len(c) == 0 {
-			return dashboardfact.ParkedAsset{}, false, nil
-		}
-		asset = c[0]
-	}
 	q.parked[asset]++
 	return dashboardfact.ParkedAsset{TenantID: q.tenant, AssetID: asset, Attempts: q.parked[asset]}, true, nil
+}
+
+func (q *slowQueue) OldestDirtyAsset(context.Context, shared.ID, dashboardfact.DirtyClaim) (shared.ID, bool, error) {
+	c := q.claimable()
+	if len(c) == 0 {
+		return shared.ID{}, false, nil
+	}
+	return c[0], true, nil
 }
 
 func (q *slowQueue) QueueStatsForPlatform(context.Context) (dashboardfact.QueueStats, error) {
@@ -285,7 +380,7 @@ func TestDashboardFactsController_ParksTheAssetThatStopsEveryClaim(t *testing.T)
 	c := NewDashboardFactsController(q, nil)
 	clock := time.Unix(0, 0)
 	c.now = func() time.Time { clock = clock.Add(100 * time.Millisecond); return clock }
-	c.slice = c.budget
+	c.lanes = 1
 
 	n, err := c.Reconcile(context.Background())
 	if err != nil {
@@ -320,19 +415,19 @@ func TestDashboardFactsController_ParksTheAssetThatStopsEveryClaim(t *testing.T)
 // A shrunken claim doubles back to the full size after claims that finish.
 func TestDashboardFactsController_ClaimGrowsBack(t *testing.T) {
 	c := NewDashboardFactsController(newSlowQueue(0), nil)
-	tid := sortedIDs(1)[0]
-	if err := c.stopped(context.Background(), tid, 500, dashboardfact.BoundStatementTimeout); err != nil {
+	l := factLane{sortedIDs(1)[0], 2}
+	if err := c.stopped(context.Background(), l, dashboardfact.DirtyClaim{Limit: 500}, dashboardfact.BoundStatementTimeout); err != nil {
 		t.Fatal(err)
 	}
-	if got := c.claimOf(tid); got != 125 {
+	if got := c.claimOf(l); got != 125 {
 		t.Fatalf("claim after a stop %d, want 125", got)
 	}
-	c.finished(tid, 125)
-	c.finished(tid, 250)
-	if got := c.claimOf(tid); got != 500 || len(c.claims) != 0 {
+	c.finished(l, 125)
+	c.finished(l, 250)
+	if got := c.claimOf(l); got != 500 || len(c.claims) != 0 {
 		t.Fatalf("claim after two finished batches %d (%v), want 500", got, c.claims)
 	}
-	c.claims[tid] = 7
+	c.claims[l] = 7
 	c.forgetClaims(nil)
 	if len(c.claims) != 0 {
 		t.Fatal("a tenant whose queue emptied keeps its reduced claim")
@@ -346,7 +441,8 @@ func TestDashboardFactsController_NoClaimWithoutTime(t *testing.T) {
 	c := NewDashboardFactsController(q, nil)
 	clock := time.Unix(0, 0)
 	c.now = func() time.Time { return clock }
-	if n, err := c.drainTenant(context.Background(), q.tenant, clock.Add(time.Minute), clock.Add(dashboardFactsMinBound/2)); err != nil || n != 0 || len(q.claims) != 0 {
+	c.lanes = 1
+	if n, _, err := c.drainTenant(context.Background(), q.tenant, clock.Add(time.Minute), clock.Add(dashboardFactsMinBound/2)); err != nil || n != 0 || len(q.claims) != 0 {
 		t.Fatalf("n=%d err=%v claims=%v", n, err, q.claims)
 	}
 }

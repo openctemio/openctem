@@ -197,6 +197,10 @@ func (h *MCPHandler) seeFindings(ctx context.Context, tenantID string, ids []sha
 		}
 	}
 	assets := h.assetsOf(ctx, tenantID, out)
+	turns, err := h.turnsOf(ctx, tenantID, out)
+	if err != nil {
+		return nil, nil, err
+	}
 	limit := ask.MaxBytes
 	if limit <= 0 || limit > maxSeenBytes {
 		limit = maxSeenBytes
@@ -217,6 +221,7 @@ func (h *MCPHandler) seeFindings(ctx context.Context, tenantID string, ids []sha
 			d = nothingOf(parts, s)
 		}
 		facts := h.findingFacts(ctx, tenantID, s.finding, assets[s.finding.AssetID()])
+		facts.Turn = string(turns[id])
 		var size int
 		if s.Finding, d, size, err = fitFinding(facts, d, limit); err != nil {
 			return nil, nil, err
@@ -333,6 +338,18 @@ func (h *MCPHandler) assetsOf(ctx context.Context, tenantID string, seen map[sha
 		return nil
 	}
 	return assets
+}
+
+// turnsOf says whose turn each finding is that is not kept back, in one read.
+// When that fails there is no answer rather than one with a wrong turn.
+func (h *MCPHandler) turnsOf(ctx context.Context, tenantID string, seen map[shared.ID]findingSeen) (map[shared.ID]vulnerability.FindingTurn, error) {
+	var findings []*vulnerability.Finding
+	for _, s := range seen {
+		if s.refused == nil {
+			findings = append(findings, s.finding)
+		}
+	}
+	return h.findings.FindingTurns(ctx, tenantID, findings)
 }
 
 func (h *MCPHandler) findingFacts(ctx context.Context, tenantID string, f *vulnerability.Finding, a *assetdom.Asset) mcpFindingDetail {
