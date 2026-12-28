@@ -45,7 +45,7 @@ func execSQL(t *testing.T, db *sql.DB, q string, args ...any) {
 // indexNow reads the oid and validity of an index; oid 0 means there is none.
 func indexNow(t *testing.T, db *sql.DB, name string) (oid int64, valid bool) {
 	t.Helper()
-	err := db.QueryRow(`SELECT indexrelid::bigint, indisvalid FROM pg_index WHERE indexrelid = to_regclass($1)`, name).Scan(&oid, &valid)
+	err := db.QueryRowContext(context.Background(), `SELECT indexrelid::bigint, indisvalid FROM pg_index WHERE indexrelid = to_regclass($1)`, name).Scan(&oid, &valid)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
@@ -60,7 +60,7 @@ func openWrite(t *testing.T, db *sql.DB) (release func()) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tx.Exec(`UPDATE things SET label = label WHERE id = 1`); err != nil {
+	if _, err := tx.ExecContext(context.Background(), `UPDATE things SET label = label WHERE id = 1`); err != nil {
 		t.Fatal(err)
 	}
 	release = func() { _ = tx.Rollback() }
@@ -73,7 +73,7 @@ func openWrite(t *testing.T, db *sql.DB) (release func()) {
 func awaitBuild(t *testing.T, db *sql.DB) (pid int) {
 	t.Helper()
 	for range 200 {
-		err := db.QueryRow(`SELECT pid FROM pg_stat_progress_create_index
+		err := db.QueryRowContext(context.Background(), `SELECT pid FROM pg_stat_progress_create_index
 			WHERE datname = current_database() AND phase LIKE 'waiting%'`).Scan(&pid)
 		if err == nil {
 			return pid
@@ -206,7 +206,9 @@ func TestIndexBuildStopsWhileAnotherSessionBuilds(t *testing.T) {
 	awaitBuild(t, db)
 
 	start := time.Now()
-	_, err := f.runner(db).Up(ctx)
+	short, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	_, err := f.runner(db).Up(short)
 	if err == nil || !strings.Contains(err.Error(), "another session is building an index on the table things") ||
 		!strings.Contains(err.Error(), "run up again") {
 		t.Errorf("up beside another build: %v", err)

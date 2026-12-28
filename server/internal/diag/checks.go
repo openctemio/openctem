@@ -253,10 +253,9 @@ func (d Deps) checkMigrations(ctx context.Context) Check {
 			return err
 		}
 		rep, inspectErr = migrate.Inspect(ctx, q, migs, migrate.Takeover{Releases: rels})
-		if inspectErr != nil {
-			return nil // reported below
+		if inspectErr == nil { // else it is reported below
+			unfinished, err = migrate.UnfinishedIndexes(ctx, q)
 		}
-		unfinished, err = migrate.UnfinishedIndexes(ctx, q)
 		return err
 	})
 	upFix := "Run the migrations of this release: `docker compose run --rm migrate` (Compose), the kit's upgrade play, or the chart's migration job; then start the server."

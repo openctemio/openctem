@@ -215,7 +215,9 @@ func TestBundle_SeededInstallationLeaksNothing(t *testing.T) {
 		if c := findCheck(t, report, id); c.Status != want {
 			t.Errorf("%s = %s (%s %s), want %s", id, c.Status, c.Summary, c.Detail, want)
 		}
-	} // An index a cut-off build left behind is named with its repair.
+	}
+
+	// An index a cut-off build left behind is named with its repair.
 	mark := func(valid bool) {
 		if _, err := db.ExecContext(ctx, `UPDATE pg_index SET indisvalid = $1 WHERE indexrelid = 'idx_findings_asset_severity'::regclass`, valid); err != nil {
 			t.Fatal(err)
