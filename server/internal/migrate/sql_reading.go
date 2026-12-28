@@ -36,7 +36,7 @@ func (s sqlStatement) ownTransaction() string {
 	}
 	first, second := s.word(0), s.word(1)
 	switch first {
-	case "begin", "commit", "end", "abort":
+	case "begin", commitWord, "end", "abort":
 		return strings.ToUpper(first)
 	case "rollback":
 		i := 1
@@ -85,9 +85,9 @@ func bodyCommits(body string) string {
 	for _, s := range stmts {
 		for i := range s.words {
 			switch w := s.word(i); {
-			case w == "commit" && i > 0 && s.word(i-1) == "on":
+			case w == commitWord && i > 0 && s.word(i-1) == "on":
 				// CREATE TEMP TABLE ... ON COMMIT DROP
-			case w == "commit" || w == "rollback" || w == "call":
+			case w == commitWord || w == "rollback" || w == "call":
 				return "DO with " + strings.ToUpper(w)
 			case w == "do" && (s.word(i+1) == stringWord || s.word(i+1) == "language"):
 				return "DO with DO"
@@ -107,6 +107,7 @@ type sqlStatement struct {
 const (
 	stringWord = "'" // a string constant, of any quoting
 	nameWord   = `"` // a quoted name: never a keyword
+	commitWord = "commit"
 )
 
 func (s sqlStatement) word(i int) string {
