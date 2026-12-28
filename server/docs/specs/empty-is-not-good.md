@@ -21,7 +21,8 @@ why.
   an empty cell, with the reason beside it on pages. No color and no tick.
 - **R4.** The Prioritize step of the CTEM loop is not measured while no finding was ever known.
 - **R5.** A decision queue of an organization without assets says that there is nothing to
-  check yet, and offers the first step. It shows no "All clear".
+  check yet, and offers the first step. It shows no "All clear". The page keeps its lead
+  row, so nothing moves on the way to its neighbours.
 - **R6.** All of it is judged on what the reader can see: a person without any asset in their
   data scope gets the same answer, and learns nothing about the others.
 

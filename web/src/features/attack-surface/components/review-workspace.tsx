@@ -202,33 +202,34 @@ export function ReviewWorkspace() {
       a.rejected,
     ].every((n) => !n)
 
-  const lead = nothingYet ? null : withWork === 0 ? (
-    <PageLead
-      state={t('attackSurface.review.summaryNone', 'Nothing waits for a decision')}
-      help={t(
-        'attackSurface.suggestions.description',
-        'Names and addresses that need a person to decide whether they are yours. Nothing joins your scope until someone confirms it.'
-      )}
-    />
-  ) : (
-    <PageLead
-      title={t('attackSurface.lead.review', 'Is this yours?')}
-      // The tab counts names; this counts reasons, so it says so in words.
-      state={
-        withWork === undefined || error
-          ? undefined
-          : t(
-              'attackSurface.review.summary',
-              '{count, plural, one {1 reason needs a decision} other {# reasons need a decision}}',
-              { count: withWork }
-            )
-      }
-      help={t(
-        'attackSurface.suggestions.description',
-        'Names and addresses that need a person to decide whether they are yours. Nothing joins your scope until someone confirms it.'
-      )}
-    />
-  )
+  const lead =
+    withWork === 0 && !nothingYet ? (
+      <PageLead
+        state={t('attackSurface.review.summaryNone', 'Nothing waits for a decision')}
+        help={t(
+          'attackSurface.suggestions.description',
+          'Names and addresses that need a person to decide whether they are yours. Nothing joins your scope until someone confirms it.'
+        )}
+      />
+    ) : (
+      <PageLead
+        title={t('attackSurface.lead.review', 'Is this yours?')}
+        // The tab counts names; this counts reasons, so it says so in words.
+        state={
+          withWork === undefined || nothingYet || error
+            ? undefined
+            : t(
+                'attackSurface.review.summary',
+                '{count, plural, one {1 reason needs a decision} other {# reasons need a decision}}',
+                { count: withWork }
+              )
+        }
+        help={t(
+          'attackSurface.suggestions.description',
+          'Names and addresses that need a person to decide whether they are yours. Nothing joins your scope until someone confirms it.'
+        )}
+      />
+    )
 
   if (error) {
     return (

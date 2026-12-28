@@ -125,6 +125,8 @@ describe('Review decision queue', () => {
     expect(!!container.querySelector('[data-kind="first-run"]')).toBe(firstRun)
     expect(!!screen.queryByText('Nothing waits for a decision')).toBe(!firstRun)
     expect(!!screen.queryByTestId('decision-queue-all-clear')).toBe(!firstRun)
+    // The section's pages hold still: the lead row is there either way.
+    expect(container.querySelectorAll('[data-slot="page-lead"]')).toHaveLength(1)
   })
 
   it.each([

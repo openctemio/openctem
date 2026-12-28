@@ -83,22 +83,25 @@ export function AttentionWorkspace({ reason }: { reason?: AttentionReasonDef['id
       <PageStack>
         <PageHeader title={title} />
         <AssetsSectionTabs />
-        {nothingYet ? null : withWork === 0 ? (
+        {withWork === 0 && !nothingYet ? (
           <PageLead state={t('assets.attention.summaryNone', 'Nothing needs attention')} />
         ) : (
           <PageLead
             title={t('assets.attention.back', 'Needs attention')}
+            // Nothing to check yet: the row stays, without a figure.
             count={
-              <ListCount
-                failed={!!failed && 'said-below'}
-                total={withWork ?? 0}
-                loading={withWork === undefined}
-                label={t(
-                  'assets.attention.summary',
-                  '{count, plural, one {1 reason needs work} other {# reasons need work}}',
-                  { count: withWork ?? 0 }
-                )}
-              />
+              nothingYet ? undefined : (
+                <ListCount
+                  failed={!!failed && 'said-below'}
+                  total={withWork ?? 0}
+                  loading={withWork === undefined}
+                  label={t(
+                    'assets.attention.summary',
+                    '{count, plural, one {1 reason needs work} other {# reasons need work}}',
+                    { count: withWork ?? 0 }
+                  )}
+                />
+              )
             }
             help={t(
               'assets.lead.attentionHelp',
