@@ -30,7 +30,7 @@ export function ConsentScopes({ request, wideRead, onWideRead, disabled }: Conse
   return (
     <ul className="space-y-1.5">
       {[...wide, ...rest].map((s) =>
-        asks && s.scope === MCP_READ_SCOPE ? (
+        asks && s.granted && s.scope === MCP_READ_SCOPE ? (
           <li key={s.scope} className="flex items-start gap-2 text-sm">
             <Checkbox
               id="consent-wide-read"
