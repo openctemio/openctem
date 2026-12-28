@@ -87,9 +87,8 @@ export function exposureTrendState(delta: number | null): MetricStatus {
  *
  * `validated` is the denominator (distinct findings with validation evidence).
  * `undefined` denominator → the API predates the metric → 'pending' ("Not
- * measured"). A denominator of 0 is NOT "not measured" — the metric exists, it
- * is just empty until validations run; the caller renders "0% (no validations
- * yet)" and this returns 'pending' (awaiting outcomes, not off/on track). */
+ * measured"). So is a denominator of 0: nothing was validated yet, and the
+ * caller says so. */
 export function downgradeState(
   pct: number | null | undefined,
   validated: number | null | undefined

@@ -8,6 +8,7 @@ let rest: Hook
 let mttrHook: Hook | undefined
 let qualityHook: Hook | undefined
 let trendHook: Hook | undefined
+let validationHook: Hook | undefined
 const executiveSpy = vi.fn()
 
 vi.mock('../../hooks/use-ctem-dashboard', () => ({
@@ -18,7 +19,7 @@ vi.mock('../../hooks/use-ctem-dashboard', () => ({
   useMttrAnalytics: () => mttrHook ?? rest,
   useDataQuality: () => qualityHook ?? rest,
   useRiskTrend: () => trendHook ?? rest,
-  useValidationCoverage: () => rest,
+  useValidationCoverage: () => validationHook ?? rest,
 }))
 vi.mock('../program-metrics-section', () => ({ ProgramMetricsSection: () => null }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
@@ -38,6 +39,7 @@ describe('ProgramHealthView', () => {
     mttrHook = undefined
     qualityHook = undefined
     trendHook = undefined
+    validationHook = undefined
   })
 
   it('sends the selected period (default 90 days) to the executive summary', () => {
@@ -52,6 +54,13 @@ describe('ProgramHealthView', () => {
     expect(screen.getByRole('alert')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /retry/i })).toBeInTheDocument()
     expect(screen.queryByText(/no program data yet/i)).toBeNull()
+  })
+
+  it('nothing validated yet is not measured, with the reason, and never 0%', () => {
+    validationHook = { ...idle, data: { downgrade_validated: 0, downgrade_pct: 0 } }
+    const { container } = render(<ProgramHealthView />)
+    expect(screen.getByText('No finding was validated yet')).toBeInTheDocument()
+    expect(container.textContent).not.toMatch(/0%\s*\(|\b0%/)
   })
 
   it('an organization without findings has no trend and no re-open rate', () => {
