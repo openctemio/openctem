@@ -35,6 +35,9 @@ export const MCP_COMMENT_SCOPE = 'mcp:findings.comment'
 /** The proposal scope: requests the person files through an AI, decided by someone else. */
 export const MCP_PROPOSE_SCOPE = 'mcp:findings.propose'
 
+/** Works for the person: comments, fixes and requests, without asking each time. */
+export const MCP_WORK_SCOPE = 'mcp:work'
+
 /** The pentest draft scope: drafts another campaign member confirms. */
 export const MCP_PENTEST_DRAFT_SCOPE = 'mcp:pentest.draft'
 
@@ -63,10 +66,14 @@ export function useMcpLabels() {
           return t('mcp.scope.pentest.short', 'Pentest')
         case 'mcp:scope.read':
           return t('mcp.scope.scopeCheck.short', 'Scope check')
+        case 'mcp:tasks.read':
+          return t('mcp.scope.tasks.short', 'Tasks')
         case MCP_COMMENT_SCOPE:
           return t('mcp.scope.comment.short', 'Comments')
         case MCP_PROPOSE_SCOPE:
           return t('mcp.scope.propose.short', 'Proposals')
+        case MCP_WORK_SCOPE:
+          return t('mcp.scope.work.short', 'Work for you')
         case MCP_PENTEST_DRAFT_SCOPE:
           return t('mcp.scope.pentestDraft.short', 'Pentest drafts')
         default:
@@ -101,6 +108,8 @@ export function useMcpLabels() {
             'mcp.scope.scopeCheck.title',
             'Check whether a target is inside your authorized testing scope, read only'
           )
+        case 'mcp:tasks.read':
+          return t('mcp.scope.tasks.title', 'Read remediation tasks')
         case MCP_COMMENT_SCOPE:
           return t(
             'mcp.scope.comment.title',
@@ -111,6 +120,8 @@ export function useMcpLabels() {
             'mcp.scope.propose.title',
             'Propose false positives and accepted risks, each decided by another person'
           )
+        case MCP_WORK_SCOPE:
+          return t('mcp.scope.work.title', 'Comment, report fixes, send requests')
         case MCP_PENTEST_DRAFT_SCOPE:
           return t(
             'mcp.scope.pentestDraft.title',
@@ -120,6 +131,15 @@ export function useMcpLabels() {
           return fallback || scope
       }
     },
+    [t]
+  )
+
+  /** What a scope also allows, in a second line; nothing for most. */
+  const scopeNote = useCallback(
+    (scope: string): string | undefined =>
+      scope === MCP_WORK_SCOPE
+        ? t('mcp.scope.work.hint', 'It can also take back your own requests.')
+        : undefined,
     [t]
   )
 
@@ -167,5 +187,5 @@ export function useMcpLabels() {
     [t]
   )
 
-  return { scopeShort, scopeTitle, clientKind, blockedMessage }
+  return { scopeShort, scopeTitle, scopeNote, clientKind, blockedMessage }
 }

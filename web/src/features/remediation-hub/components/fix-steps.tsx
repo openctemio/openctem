@@ -6,6 +6,7 @@ import { Copy } from 'lucide-react'
 import { toast } from 'sonner'
 import { useTranslation } from '@/context/i18n-provider'
 import { Button } from '@/components/ui/button'
+import { CodeBlock } from '@/features/shared/components/code-block'
 import type { FixSteps } from '../lib/hub'
 
 export function FixStepsBlock({ steps }: { steps: FixSteps }) {
@@ -29,9 +30,9 @@ export function FixStepsBlock({ steps }: { steps: FixSteps }) {
         </p>
         {steps.commands.map((c) => (
           <div key={c.label} className="bg-background flex items-start gap-2 rounded-md border p-2">
-            <pre className="min-w-0 flex-1 overflow-x-auto font-mono text-xs whitespace-pre">
+            <CodeBlock command className="flex-1">
               {c.code}
-            </pre>
+            </CodeBlock>
             <Button
               size="icon"
               variant="ghost"

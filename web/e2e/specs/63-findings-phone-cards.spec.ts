@@ -1,7 +1,8 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from '../fixtures/authenticated-page'
 import { openFindingsPhoneSelect } from '../helpers/table'
-import { isFindingsList } from '../helpers/findings-list'
+import { isFindingsList, openFindingsList } from '../helpers/findings-list'
+import { needsSeeded } from '../helpers/seed'
 
 /**
  * The findings list on a phone: each card reads priority and row menu, title,
@@ -59,10 +60,9 @@ test.describe('Findings phone cards', { tag: ['@findings'] }, () => {
   }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await sixtyFindings(page)
-    await page.goto('/findings')
-    await page.waitForLoadState('networkidle')
+    const listed = await openFindingsList(page)
     const cards = page.getByTestId('finding-phone-card')
-    await expect(cards.first()).toBeVisible({ timeout: 20_000 })
+    needsSeeded(listed > 0, 'findings')
     await expect(cards).toHaveCount(25)
 
     // The card's lines, top to bottom.
@@ -131,10 +131,9 @@ test.describe('Findings phone cards', { tag: ['@findings'] }, () => {
   test('the cards and the footer do not scroll sideways at 375', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 })
     await sixtyFindings(page)
-    await page.goto('/findings?per_page=50')
-    await page.waitForLoadState('networkidle')
+    const listed = await openFindingsList(page, '/findings?per_page=50')
     const cards = page.getByTestId('finding-phone-card')
-    await expect(cards.first()).toBeVisible({ timeout: 20_000 })
+    needsSeeded(listed > 0, 'findings')
     await expect(cards).toHaveCount(50)
     await page.locator('[data-slot="phone-show-more"]').scrollIntoViewIfNeeded()
     expect(await sideways(page)).toBeLessThanOrEqual(0)
@@ -150,10 +149,9 @@ test.describe('Findings phone cards', { tag: ['@findings'] }, () => {
   }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await sixtyFindings(page)
-    await page.goto('/findings')
-    await page.waitForLoadState('networkidle')
+    const listed = await openFindingsList(page)
     const cards = page.getByTestId('finding-phone-card')
-    await expect(cards.first()).toBeVisible({ timeout: 20_000 })
+    needsSeeded(listed > 0, 'findings')
     await openFindingsPhoneSelect(page)
     const bar = page.locator('[data-slot="bulk-action-bar"]')
     await expect(bar).toBeVisible()

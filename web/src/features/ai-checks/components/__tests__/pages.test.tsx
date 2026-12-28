@@ -38,6 +38,10 @@ vi.mock('@/hooks/use-list-params', async () => {
         page: 1,
         perPage: 25,
         pagination: { pageIndex: 0, pageSize: 25 },
+        q: '',
+        searchTerm: '',
+        setSearch: vi.fn(),
+        reset: vi.fn(),
         setPagination: vi.fn(),
         setFilter: (k: string, v: string) => set((f) => ({ ...f, [k]: v })),
       }
@@ -115,10 +119,16 @@ describe('being there', () => {
   })
 })
 
+/** The address of one group of what a person asked. */
+const questions = (group: string) =>
+  `/api/v1/findings/ai-triage/requests?group=${group}&page=1&per_page=25`
+
 describe('the list of AI work with nothing in it', () => {
   const list = '/api/v1/findings/ai-checks?page=1&per_page=25'
+  const none = { needs_look: 0, working: 0, finished: 0 }
   const open = (config: object | (() => never), rows: object[] = []) => {
     serve({
+      [questions('needs_look')]: { data: [], counts: none, total: 0, page: 1, per_page: 25 },
       [list]: { data: rows, total: rows.length, page: 1, per_page: 25, total_pages: 1 },
       '/api/v1/findings/ai-triage/config': config,
     })
@@ -161,6 +171,7 @@ describe('the list of AI work with nothing in it', () => {
   })
 
   it('work given before AI was turned off stays in the list', async () => {
+    search = 'tab=checks'
     open(off, [
       { id: 'c1', state: 'done', created_at: '2026-12-24T10:00:00Z', started_by_name: 'An' },
     ])
@@ -263,7 +274,9 @@ describe('the page of one piece of work', () => {
   it('a wait that ends by itself has nothing to press but the end', async () => {
     page({ held: 'budget', actions: ['cancel'] })
     await screen.findByTestId('ai-check-notice')
-    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['End the work'])
+    expect(screen.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual([
+      'More actions',
+    ])
   })
 
   it.each(['provider', 'model_away'] as const)(
@@ -301,23 +314,29 @@ describe('the page of one piece of work', () => {
     expect(screen.queryByRole('button', { name: 'Pause' })).toBeNull()
   })
 
-  // Below 640 px a header button with an icon is a square, so the title keeps its row.
-  it('on a phone only the main action keeps its words', async () => {
-    page({ held: 'provider', actions: ['reactivate', 'cancel'] })
-    for (const name of ['End the work', 'Try now']) {
-      expect((await screen.findByRole('button', { name })).querySelector('svg')).not.toBeNull()
+  // A header button shows only its icon on a phone, so what a person presses
+  // stands under the header in words, and ending waits behind "More actions".
+  it('says in words what can be pressed, at every width', async () => {
+    page({ held: 'provider', actions: ['suspend', 'reactivate', 'cancel'] })
+    const header = (await screen.findByRole('button', { name: 'More actions' })).closest(
+      '[data-slot="page-header"]'
+    ) as HTMLElement
+    for (const name of ['Pause', 'Try now']) {
+      const pressed = screen.getByRole('button', { name })
+      expect(header).not.toContainElement(pressed)
+      expect(pressed.querySelector('svg')).toBeNull()
     }
-    expect(
-      screen.getByRole('link', { name: 'Open the AI settings' }).querySelector('svg')
-    ).toBeNull()
+    expect(screen.queryByRole('button', { name: 'End the work' })).toBeNull()
   })
 
   it('ending asks first', async () => {
     page({ actions: ['cancel'] })
     post.mockResolvedValue(aiCheck({ state: 'stopped' }))
-    await userEvent.click(await screen.findByRole('button', { name: 'End the work' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'More actions' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'End the work' }))
     expect(post).not.toHaveBeenCalled()
     const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('Its answers so far stay.')
     await userEvent.click(within(dialog).getByRole('button', { name: 'End the work' }))
     await waitFor(() => expect(post).toHaveBeenCalledWith(`${base}/cancel`, {}))
   })
@@ -604,6 +623,14 @@ describe('what the AI cannot call a false positive', () => {
     await waitFor(() => expect(post).toHaveBeenCalled())
     await waitFor(() => expect(button('Try 50 findings first')).toBeEnabled())
     expect(screen.queryByTestId('ai-check-remade')).toBeNull()
+  })
+})
+
+describe('the header of a work', () => {
+  it('gives the zone of its hours by name', async () => {
+    serve({ [base]: aiCheck({ hours: { from: '19:00', to: '07:00', zone: 'Asia/Ho_Chi_Minh' } }) })
+    show(<AICheckPage id="c1" />)
+    expect(await screen.findByText(/Works from 19:00 to 07:00, GMT\+7\./)).toBeInTheDocument()
   })
 })
 

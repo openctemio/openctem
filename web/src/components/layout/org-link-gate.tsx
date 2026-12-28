@@ -101,6 +101,7 @@ export function OrgLinkGate({ children }: { children: React.ReactNode }) {
     return (
       <div
         role="status"
+        data-page-loading
         aria-live="polite"
         className="flex flex-1 items-center justify-center py-24"
         data-testid="org-link-gate"

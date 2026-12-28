@@ -553,7 +553,7 @@ func (r *AuditLogRepository) List(ctx context.Context, filter admin.AuditLogFilt
 
 	// Apply pagination
 	offset := (page.Page - 1) * page.PerPage
-	baseQuery += fmt.Sprintf(" ORDER BY created_at DESC LIMIT %d OFFSET %d", page.PerPage, offset)
+	baseQuery += fmt.Sprintf(" ORDER BY created_at DESC, id DESC LIMIT %d OFFSET %d", page.PerPage, offset)
 
 	rows, err := r.db.QueryContext(ctx, baseQuery, args...)
 	if err != nil {

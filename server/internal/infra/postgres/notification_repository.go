@@ -269,7 +269,7 @@ func (r *NotificationRepository) List(
 		LEFT JOIN notification_state ns ON ns.tenant_id = $1 AND ns.user_id = $2
 		LEFT JOIN notification_preferences np ON np.tenant_id = $1 AND np.user_id = $2
 		` + where + `
-		ORDER BY n.created_at DESC
+		ORDER BY n.created_at DESC, n.id DESC
 		LIMIT $` + fmt.Sprintf("%d", len(args)+1) + ` OFFSET $` + fmt.Sprintf("%d", len(args)+2)
 
 	args = append(args, page.PerPage, (page.Page-1)*page.PerPage)

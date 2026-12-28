@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"time"
 
+	aiagentworkapp "github.com/openctemio/openctem/server/internal/app/aiagentwork"
 	aicheckapp "github.com/openctemio/openctem/server/internal/app/aicheck"
 	cirunapp "github.com/openctemio/openctem/server/internal/app/cirun"
 	"github.com/openctemio/openctem/server/internal/app/edgesync"
@@ -25,6 +26,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/brand"
 	"github.com/openctemio/openctem/server/pkg/domain/ingestpayload"
+	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
 	remediationdom "github.com/openctemio/openctem/server/pkg/domain/remediation"
 	"github.com/openctemio/openctem/server/pkg/pagination"
 
@@ -148,6 +150,7 @@ import (
 	scanzoneapp "github.com/openctemio/openctem/server/internal/app/scanzone"
 	"github.com/openctemio/openctem/server/internal/app/scim"
 	"github.com/openctemio/openctem/server/internal/app/scopenames"
+	"github.com/openctemio/openctem/server/internal/app/scopereach"
 	signupapp "github.com/openctemio/openctem/server/internal/app/signup"
 	"github.com/openctemio/openctem/server/internal/app/sla"
 	"github.com/openctemio/openctem/server/internal/app/storagequota"
@@ -756,6 +759,9 @@ type Services struct {
 	// writes and on indirect lists (asset groups, attack surface, exposures,
 	// dashboards, notifications, WebSocket finding channels).
 	DataScope *datascope.Enforcer
+	// AIAgentWork is the work people give to the AI agents they connected; set
+	// with the handlers (it needs the MCP authorization server).
+	AIAgentWork *aiagentworkapp.Service
 
 	// Assets
 	Asset                  *asset.AssetService
@@ -873,7 +879,9 @@ type Services struct {
 	// SensorGrant manages per-sensor grants (RFC-052 §5).
 	SensorGrant *sensorgrant.Service
 	ScanZone    *scanzoneapp.Service
-	ProxyPool   *proxypoolapp.Service
+	// ScopeReach is the sensor of a private range in scope.
+	ScopeReach *scopereach.Service
+	ProxyPool  *proxypoolapp.Service
 	// ToolSource holds the organization keys of third-party tool sources.
 	ToolSource *toolsourceapp.Service
 	// TaskSecrets lists a claimed job's secret refs and answers the sealed
@@ -944,6 +952,8 @@ type Services struct {
 	// Workflows
 	Workflow           *automation.WorkflowService
 	WorkflowDispatcher *automation.WorkflowEventDispatcher
+	// MoveFollowers says what follows the move of a finding.
+	MoveFollowers *moveFollowers
 
 	// AssetDiscoveryNotifier turns newly discovered internet-facing assets into
 	// throttled tenant notifications (in-app + new_asset outbox event).
@@ -1867,6 +1877,9 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.CredentialSecrets = credential.NewSecretProtector(s.Encryptor, []byte(cfg.Encryption.Key))
 	s.CredentialImport.SetSecretProtector(s.CredentialSecrets)
 	s.Exposure.SetSecretProtector(s.CredentialSecrets)
+	if deps.DB != nil {
+		s.LeakedSecretPolicy.SetFieldStore(postgres.NewLeakedClearFields(deps.DB, s.CredentialSecrets))
+	}
 	// Whether a secret value is kept at all: the organization's choice, else
 	// the platform default. Without the console settings store nothing is
 	// kept (fail closed).
@@ -2002,6 +2015,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// bulk-action safety rail. Defaults: 500 rows/request,
 	// 10k rows/tenant/hour. Attached to bulk finding handlers below.
 	s.BulkGuard = finding.NewBulkGuard(finding.BulkGuardConfig{})
+	s.Vulnerability.SetBulkGuard(s.BulkGuard)
 
 	// Initialize Pentest service
 	s.Pentest = compliance.NewPentestService(
@@ -3380,6 +3394,9 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		s.Scan.SetProgramRules(s.BountyProgram) // RFC-065 §12
 	}
 	s.ScanZone = scanzoneapp.NewService(repos.ScanZone, s.Audit, log)
+	s.ScanZone.SetReacher(repos.ScanZone)
+	s.ScopeReach = scopereach.NewService(s.ScanZone, postgres.NewScopeSensorChoiceRepository(&postgres.DB{DB: deps.DB}),
+		workrights.New(s.DataScope, repos.Tenant, workflowPermissionReader{roles: repos.Role}, middleware.BindWorkRights), log)
 	if s.ScanWindowResolver != nil {
 		s.ScanWindow = scanwindowapp.NewService(repos.ScanWindowPolicy, repos.ScanWindowPolicy, repos.ScanWindowOverride, s.ScanWindowResolver, log)
 		s.ScanWindow.SetTagRulesInvalidator(s.TagGovernor)
@@ -3534,6 +3551,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		s.AITriage.SetAnswers(postgres.NewAIAnswers(&postgres.DB{DB: deps.DB}))
 		checks := postgres.NewAIChecks(&postgres.DB{DB: deps.DB})
 		evidence := aievidence.NewService(repos.FindingEvidence, repos.TenantAISettings)
+		s.AITriage.SetDataFlows(repos.DataFlow)
 		s.AITriage.SetCheckQuestions(checks, checkEvidence{allowed: evidence, evidence: evidence, parameter: checks})
 		s.AIChecks = aicheckapp.NewEngine(checks, requesterRights, checkQuestions{s.AITriage}, checkQuestions{s.AITriage}, log)
 		s.AIChecks.SetGroups(checks)
@@ -3636,6 +3654,11 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// — closes the resolve→verification automation loop the old inline TODO left
 	// open. Best-effort/async inside the dispatcher.
 	s.Vulnerability.SetWorkflowStatusDispatch(s.WorkflowDispatcher.DispatchFindingStatusChanged)
+	s.MoveFollowers = &moveFollowers{tickets: repos.TicketingSyncSettings, automations: s.WorkflowDispatcher,
+		tasksOff: func(ctx context.Context, tenantID shared.ID) bool {
+			return s.Module != nil && s.Module.TenantDisabledModules(ctx, tenantID.String())[moduledom.ModuleRemediation]
+		}}
+	s.FindingActions.SetMoveFollowers(s.MoveFollowers)
 	// A finding held until it reaches its tracker policy's create-from status
 	// gets its issue right after the status change, not at the next release
 	// job run.
@@ -4097,6 +4120,8 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// auto-resolve when the page drops it. Dispatch is wired with the workers.
 	s.PageMonitor = pagemonapp.NewService(repos.PageMonitor, s.DataScope, log.With("service", "page-monitoring"))
 	s.PageMonitor.SetAlerts(easmExposures, repos.EASMDNS)
+	// The detection rules read each fetched page and script while it is raw.
+	s.PageMonitor.SetContentScanner(s.DetectionRules)
 	s.Ingest.SetWebContentRecorder(s.PageMonitor)
 
 	// A successful scan run fires the `scan_completed` workflow trigger.

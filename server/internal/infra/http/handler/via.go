@@ -29,7 +29,10 @@ type ViaResponse struct {
 	Verified *bool `json:"verified,omitempty"`
 	// Suggested: a person applied what the agent suggested.
 	Suggested bool `json:"suggested,omitempty"`
-	// Person the agent acted for.
+	// Automatic: nobody gave an AI agent this work; person is then who
+	// answered for it at the time.
+	Automatic bool `json:"automatic,omitempty"`
+	// Person the agent acted for, under the name of that time.
 	Person *ViaPerson `json:"person,omitempty"`
 	// FormerMember: that person's account no longer exists.
 	FormerMember bool `json:"former_member,omitempty"`
@@ -43,7 +46,7 @@ type ViaPerson struct {
 
 func toVia(v vialabel.View) *ViaResponse {
 	out := &ViaResponse{ID: v.ID.String(), Kind: string(v.Kind), Name: v.Name, Publisher: v.Publisher,
-		Verified: &v.Verified, Suggested: v.Suggested, FormerMember: v.FormerMember}
+		Verified: &v.Verified, Suggested: v.Suggested, Automatic: v.Automatic, FormerMember: v.FormerMember}
 	if v.Person != nil {
 		out.Person = &ViaPerson{ID: v.Person.ID.String(), Name: v.Person.Name}
 	}

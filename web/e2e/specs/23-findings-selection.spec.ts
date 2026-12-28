@@ -1,4 +1,6 @@
 import { test, expect } from '../fixtures/authenticated-page'
+import { openFindingsList } from '../helpers/findings-list'
+import { needsSeeded } from '../helpers/seed'
 import { openFindingsPhoneSelect } from '../helpers/table'
 
 /**
@@ -41,10 +43,9 @@ const bulkBar = (page: import('@playwright/test').Page) =>
 test.describe('Findings selection', { tag: ['@findings'] }, () => {
   test('a search change clears the selection', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 })
-    await page.goto('/findings')
-    await page.waitForLoadState('networkidle')
+    const listed = await openFindingsList(page)
     const box = page.getByRole('checkbox', { name: /select finding/i }).first()
-    await expect(box).toBeVisible({ timeout: 20_000 })
+    needsSeeded(listed > 0, 'findings')
 
     await box.check()
     await expect(bulkBar(page)).toBeVisible()
@@ -55,10 +56,9 @@ test.describe('Findings selection', { tag: ['@findings'] }, () => {
 
   test('a sort change clears the selection', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 })
-    await page.goto('/findings')
-    await page.waitForLoadState('networkidle')
+    const listed = await openFindingsList(page)
     const box = page.getByRole('checkbox', { name: /select finding/i }).first()
-    await expect(box).toBeVisible({ timeout: 20_000 })
+    needsSeeded(listed > 0, 'findings')
 
     await box.check()
     await expect(bulkBar(page)).toBeVisible()
@@ -76,10 +76,9 @@ test.describe('Findings selection', { tag: ['@findings'] }, () => {
 
   test('a phone card has a menu; Select in More turns its checkbox on', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
-    await page.goto('/findings')
-    await page.waitForLoadState('networkidle')
+    const listed = await openFindingsList(page)
     const card = page.getByTestId('finding-phone-card').first()
-    await expect(card).toBeVisible({ timeout: 20_000 })
+    needsSeeded(listed > 0, 'findings')
 
     // Outside select mode a card has no checkbox, only its menu.
     await expect(card.getByRole('checkbox')).toHaveCount(0)
@@ -113,10 +112,9 @@ test.describe('Findings selection', { tag: ['@findings'] }, () => {
     }) => {
       await page.context().addCookies([{ name: 'locale', value: locale, url: baseURL! }])
       await page.setViewportSize({ width: 375, height: 812 })
-      await page.goto('/findings')
-      await page.waitForLoadState('networkidle')
+      const listed = await openFindingsList(page)
       const cards = page.getByTestId('finding-phone-card')
-      await expect(cards.first()).toBeVisible({ timeout: 20_000 })
+      needsSeeded(listed > 0, 'findings')
 
       await openFindingsPhoneSelect(page)
       const bar = page.locator('[data-slot="bulk-action-bar"]')
@@ -187,10 +185,9 @@ test.describe('Findings selection', { tag: ['@findings'] }, () => {
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
-    await page.goto('/findings')
-    await page.waitForLoadState('networkidle')
+    const listed = await openFindingsList(page)
     const rows = page.locator('tbody tr')
-    await expect(rows.nth(1)).toBeVisible({ timeout: 20_000 })
+    needsSeeded(listed >= 2, 'two findings')
 
     // The count's visible number (its sentence for assistive technology is beside it).
     const total = digits(
@@ -232,10 +229,9 @@ test.describe('Findings selection', { tag: ['@findings'] }, () => {
 
   test('the row menu keeps one order as a menu at 1440', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
-    await page.goto('/findings')
-    await page.waitForLoadState('networkidle')
+    const listed = await openFindingsList(page)
     const trigger = page.getByRole('button', { name: /^Actions for / }).first()
-    await expect(trigger).toBeVisible({ timeout: 20_000 })
+    needsSeeded(listed > 0, 'findings')
 
     await trigger.click()
     const menu = page.getByRole('menu')
@@ -263,10 +259,9 @@ test.describe('Findings selection', { tag: ['@findings'] }, () => {
     { tag: ['@phone'] },
     async ({ page }) => {
       await page.setViewportSize({ width: 390, height: 844 })
-      await page.goto('/findings')
-      await page.waitForLoadState('networkidle')
+      const listed = await openFindingsList(page)
       const card = page.getByTestId('finding-phone-card').first()
-      await expect(card).toBeVisible({ timeout: 20_000 })
+      needsSeeded(listed > 0, 'findings')
 
       await card.getByRole('button', { name: /^Actions for / }).click()
       const sheet = page.locator('[data-slot="action-sheet"]')

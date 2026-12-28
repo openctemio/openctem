@@ -7,6 +7,7 @@ Design: [RFC-097](../rfcs/RFC-097-ticket-field-mapping.md). Related: [ticketing 
 | Layer | Path | Role |
 |---|---|---|
 | Domain | `pkg/domain/ticketmap/` | spec, attribute catalog, template language, validation, drift, rendering, workflow paths, inbound intents and decisions, presets, import/export, diff |
+| Preview access | `internal/server/ticket_mapping_wiring.go` | a preview shows a finding by its data scope and pentest campaign; a task shows and counts only the findings the caller may open, and is not found with none |
 | Application | `internal/app/ticketmap/` | profiles and versions, live metadata, preview, simulator, copy, suggest; object values (`values.go`) |
 | Tracker | `internal/infra/jira/metadata.go`, `mapping_tracker.go` | create metadata, project statuses, resolutions, workflow transitions, issue snapshot; per-integration client |
 | Storage | `internal/infra/postgres/ticket_mapping_repository.go` | `ticket_mapping_profiles`, `ticket_mapping_versions` |

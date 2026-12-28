@@ -171,6 +171,12 @@ describe('finding timeline', () => {
     expect(restarted.detail).toBe('Found again after it was closed')
   })
 
+  it('names a file that was deleted from the finding', () => {
+    const removed = entry('metadata_updated', { removed_file: 'proof.txt' })
+    expect(describeFindingEvent(removed, tEn)!.summary).toBe('deleted the file proof.txt')
+    expect(describeFindingEvent(removed, tVi)!.summary).toBe('đã xóa tệp proof.txt')
+  })
+
   it('shows nothing for a code it does not know, and a person’s words as typed', () => {
     expect(describeFindingEvent(entry('resolved', { reason: 'brand_new_code' }), tEn)!.detail).toBe(
       undefined

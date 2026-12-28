@@ -189,6 +189,14 @@
   --shadow-overlay: 0 8px 24px rgb(10 22 40 / 0.12), 0 1px 2px rgb(10 22 40 / 0.08);
   --dur-fast: 120ms;
   --dur: 200ms;
+  /* Popups leave faster than they come: menus and what opens like one, dialogs
+     (in: --dur), side panels, sheets (out: --dur). */
+  --dur-menu: 150ms;
+  --dur-menu-out: 100ms;
+  --dur-out: 140ms;
+  --dur-panel: 280ms;
+  --dur-panel-out: 180ms;
+  --dur-sheet: 320ms;
   --ease: cubic-bezier(0.2, 0, 0, 1);
   /* A surface that arrives (quick start, soft landing) and one that leaves. */
   --ease-enter: cubic-bezier(0.16, 1, 0.3, 1);

@@ -5,14 +5,19 @@ import userEvent from '@testing-library/user-event'
 let latest: Record<string, unknown> | null = null
 const mutate = vi.fn()
 const del = vi.fn()
+let inCheck: Record<string, unknown> | undefined
+let mayOpenWork = true
 
 vi.mock('@/features/ai-triage/api', () => ({
   useTriageResult: () => ({ data: latest, mutate }),
 }))
 vi.mock('@/hooks/use-websocket', () => ({ useTriageChannel: () => ({ isSubscribed: true }) }))
+vi.mock('../../hooks/use-finding-in-check', () => ({ useFindingInCheck: () => inCheck }))
 vi.mock('@/lib/api/client', () => ({ del: (...a: unknown[]) => del(...a) }))
 vi.mock('@/context/permission-provider', () => ({
-  usePermissionsSafe: () => ({ hasPermission: () => true }),
+  usePermissionsSafe: () => ({
+    hasPermission: (p: string) => mayOpenWork || p !== 'ai_triage:read',
+  }),
 }))
 
 const { FindingAiJob } = await import('../finding-ai-job')
@@ -29,6 +34,8 @@ describe('FindingAiJob', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     latest = null
+    inCheck = undefined
+    mayOpenWork = true
   })
 
   it('shows nothing without a run that waits or runs', () => {
@@ -83,5 +90,81 @@ describe('FindingAiJob', () => {
     render(<FindingAiJob findingId="f1" />)
     expect(screen.getByText('Working')).toBeVisible()
     expect(screen.queryByRole('button', { name: 'Take back' })).toBeNull()
+  })
+
+  it.each([
+    [{ state: 'waiting' }, 'AI is waiting its turn', 'Nothing to do. It is asked by itself.'],
+    [{ state: 'working' }, 'AI is looking at this finding', 'Nothing to do.'],
+    [
+      { state: 'on_hold', reason: 'model_away' },
+      'AI waits: model not answering',
+      'Nothing to do. It goes on by itself when the model answers again.',
+    ],
+    [
+      { state: 'on_hold', reason: 'provider' },
+      'AI waits: provider refuses requests',
+      'An administrator has to correct the AI settings. Administrators have been told.',
+    ],
+    [
+      { state: 'on_hold', reason: 'budget' },
+      'AI waits: monthly limit reached',
+      'Nothing to do. It goes on next month, or sooner when the platform administrator raises the limit.',
+    ],
+    [
+      { state: 'on_hold', reason: 'limit' },
+      'AI stopped: cost limit reached',
+      'Somebody has to raise the limit of the work, or end it.',
+    ],
+    [
+      { state: 'on_hold', reason: 'person' },
+      'AI paused by a person',
+      'Somebody has to continue the work.',
+    ],
+    [
+      { state: 'on_hold', reason: 'not_allowed' },
+      'AI stopped: needs a person',
+      'Somebody has to open the work and decide how it goes on.',
+    ],
+  ])('says who waits and whether somebody has to act (%o)', (at, title, text) => {
+    inCheck = { at_it: false, ...at }
+    render(<FindingAiJob findingId="f1" />)
+    const notice = screen.getByRole('status')
+    expect(notice).toHaveAttribute('data-slot', 'alert')
+    expect(notice).toHaveTextContent(title)
+    expect(notice).toHaveTextContent(text)
+    expect(screen.getByText('Part of a large AI work.')).toBeVisible()
+    expect(screen.queryByRole('link')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Take back' })).toBeNull()
+  })
+
+  // The finding page's section list draws its rules and padding on its direct
+  // children, which would take the notice's own border away.
+  it.each([
+    ['inside a large work', () => (inCheck = { at_it: false, state: 'waiting' })],
+    ['with its own run', () => (latest = run('pending', { mine: false }))],
+  ])('keeps the notice box inside the block the page lays out (%s)', (_n, set) => {
+    set()
+    const { container } = render(<FindingAiJob findingId="f1" />)
+    expect(container.firstElementChild).not.toHaveAttribute('data-slot', 'alert')
+    expect(container.firstElementChild?.firstElementChild).toHaveAttribute('data-slot', 'alert')
+  })
+
+  it('links the large work only for who may open it', () => {
+    inCheck = { at_it: false, state: 'waiting', check_id: 'c1' }
+    const view = render(<FindingAiJob findingId="f1" />)
+    expect(screen.getByRole('link', { name: 'Open the work' })).toHaveAttribute(
+      'href',
+      '/ai-work/c1'
+    )
+    view.unmount()
+    mayOpenWork = false
+    render(<FindingAiJob findingId="f1" />)
+    expect(screen.queryByRole('link')).toBeNull()
+  })
+
+  it('is not inside a large work when the server names no state', () => {
+    inCheck = { at_it: false }
+    const { container } = render(<FindingAiJob findingId="f1" />)
+    expect(container).toBeEmptyDOMElement()
   })
 })

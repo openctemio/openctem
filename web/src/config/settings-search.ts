@@ -1,6 +1,6 @@
 /**
- * Settings search: one index for the settings rail filter, the /settings
- * search box and the command palette (⌘K).
+ * Settings search: one index for the settings rail's search and the command
+ * palette (⌘K).
  *
  * It finds pages (title, description, group, keywords) and the settings
  * inside them (`anchors` in settings-nav.ts). A setting result links to
@@ -48,6 +48,8 @@ export interface SettingsSearchResult {
   anchorId?: string
   /** What the result is: the page title, or the setting's title. */
   label: string
+  /** What the page is for; none on a setting inside a page. */
+  description?: string
   /** Where it is: "Group" for a page, "Group › Page" for a setting. */
   context: string
   href: string
@@ -85,6 +87,7 @@ export function searchSettings(
         key: item.id,
         itemId: item.id,
         label: item.label,
+        description: item.desc,
         context: item.groupLabel,
         href: item.url,
         icon: item.icon,

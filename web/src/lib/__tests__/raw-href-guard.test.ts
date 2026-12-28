@@ -115,6 +115,10 @@ const REVIEWED = new Set([
   'features/ai-checks/components/results-page.tsx|QueueCard|href={groupHref(id, g.key)}',
   'features/ai-checks/components/results-page.tsx|Link|href={seriousHref(id)}',
   'features/ai-checks/components/group-page.tsx|Link|href={seriousHref(id)}',
+  // hrefOf() is /findings/ with the id encoded.
+  'features/ai-checks/components/questions-table.tsx|Link|href={hrefOf(row.original)}',
+  'features/ai-checks/components/questions-table.tsx|Link|href={hrefOf(q)}',
+  'features/ai-checks/components/questions-table.tsx|QueueCard|href={hrefOf(q)}',
   // href is one of the two literals of PLACE; findingHref() is /findings/ with the id encoded.
   'features/ai-checks/components/no-false-positive.tsx|Link|href={href}',
   'features/ai-checks/components/unanswered-page.tsx|Link|href={findingHref(item)}',
@@ -148,8 +152,6 @@ const REVIEWED = new Set([
   // Navigation config (src/config/*) and settings/category tables in code.
   // /settings lists the settings nav items and search results built from them
   // (src/config/settings-nav.ts urls, plus '#<anchor id>' from the same file).
-  'app/(dashboard)/settings/page.tsx|Link|href={item.url}',
-  'app/(dashboard)/settings/page.tsx|Link|href={r.href}',
   // integrationManageHref returns one of the constant settings paths only.
   'app/(dashboard)/settings/integrations/page.tsx|Link|href={integrationManageHref(i)}',
   'app/(dashboard)/settings/integrations/page.tsx|LinkCard|href={category.href}',
@@ -161,6 +163,8 @@ const REVIEWED = new Set([
   'components/layout/breadcrumb-nav.tsx|Link|href={item.path}',
   // readReturnPath(): only a same-app path ("/x", never "//x" or a URL).
   'components/layout/settings-sidebar-nav.tsx|SidebarViewSwitch|href={backHref}',
+  // A path of settings-nav.ts (settingsHome), never data.
+  'components/layout/sidebar-footer-links.tsx|SidebarViewSwitch|href={home}',
   // The prop of the shared Settings / Back to app row; its callers are listed here.
   'components/layout/sidebar-nav-view.tsx|SidebarLink|href={href}',
   'components/layout/sidebar-brand.tsx|Link|href={href}',

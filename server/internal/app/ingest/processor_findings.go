@@ -1,10 +1,13 @@
 package ingest
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -343,7 +346,8 @@ func (p *FindingProcessor) processBatch(
 	candidates := make([]findingMeta, 0, len(report.Findings))
 	validFindings := make([]findingMeta, 0, len(report.Findings))
 	fingerprints := make([]string, 0, len(report.Findings))
-	seenFingerprints := make(map[string]struct{}, len(report.Findings))
+	seenFingerprints := make(map[string]string, len(report.Findings)) // package URL of the finding kept, by fingerprint
+	furtherPackages := make(map[string][]string)                      // other package URLs of its folded repeats, each once
 	duplicatesInReport := 0
 
 	// Debug: Log assetMap keys for diagnosis
@@ -617,12 +621,19 @@ func (p *FindingProcessor) processBatch(
 		// one observation. Keep the first; the rest would otherwise reach the
 		// multi-row upsert twice, fail it, and be counted as two created
 		// findings (RFC-043 B2).
-		if _, dup := seenFingerprints[fm.fingerprint]; dup {
+		packageURL := ""
+		if v := fm.finding.Vulnerability; v != nil {
+			packageURL = v.PURL
+		}
+		if kept, dup := seenFingerprints[fm.fingerprint]; dup {
 			duplicatesInReport++
 			output.addOutcome(ingestreceipt.OutcomeMerged, 1)
+			if packageURL != "" && packageURL != kept && !slices.Contains(furtherPackages[fm.fingerprint], packageURL) {
+				furtherPackages[fm.fingerprint] = append(furtherPackages[fm.fingerprint], packageURL)
+			}
 			continue
 		}
-		seenFingerprints[fm.fingerprint] = struct{}{}
+		seenFingerprints[fm.fingerprint] = packageURL
 		validFindings = append(validFindings, fm)
 		fingerprints = append(fingerprints, fm.fingerprint)
 	}
@@ -695,6 +706,11 @@ func (p *FindingProcessor) processBatch(
 				applyIdentityToFinding(newData, fm.identity, &fm.finding)
 				newData.ObservedAt(observed[fm.fingerprint])
 				applyReportedFirstSeen(newData, &fm.finding, now)
+				for _, purl := range furtherPackages[fm.fingerprint] {
+					if id, known := p.packageVersion(ctx, tenantID, purl); known {
+						newData.AlsoReportsPackage(id)
+					}
+				}
 				existingNewData = append(existingNewData, newData)
 			} else {
 				// buildFinding failed — fall back to scan-id-only update for this fingerprint
@@ -1783,6 +1799,71 @@ func (p *FindingProcessor) setFindingTypeAndSpecializedFields(f *vulnerability.F
 	case vulnerability.FindingTypeMisconfiguration:
 		p.setMisconfigFields(f, ctisFinding)
 	}
+	keepOtherDetails(f, findingType, ctisFinding)
+}
+
+// Metadata keys of a details block that belongs to another type than the
+// finding's own. The block never changes the type: the type decides the
+// practice, and with it the time to fix, the CI gate and the rules that apply.
+const (
+	metaReportedCompliance       = "reported_compliance"
+	metaReportedWeb3             = "reported_web3"
+	metaReportedMisconfiguration = "reported_misconfiguration"
+)
+
+// keepOtherDetails keeps the details blocks findingType has no columns for: a
+// weakness reported with the control it breaks, a misconfiguration with its
+// benchmark control, a vulnerability of a contract. A finding stored without
+// them gets them on its next sighting, which merges the metadata.
+func keepOtherDetails(f *vulnerability.Finding, findingType vulnerability.FindingType, ctisFinding *ctis.Finding) {
+	keep := func(own vulnerability.FindingType, key string, set bool, block any) {
+		if set && own != findingType {
+			keepDetail(f, key, block)
+		}
+	}
+	keep(vulnerability.FindingTypeCompliance, metaReportedCompliance, hasDetails(ctisFinding.Compliance), ctisFinding.Compliance)
+	keep(vulnerability.FindingTypeWeb3, metaReportedWeb3, hasDetails(ctisFinding.Web3), ctisFinding.Web3)
+	keep(vulnerability.FindingTypeMisconfiguration, metaReportedMisconfiguration, hasDetails(ctisFinding.Misconfiguration), ctisFinding.Misconfiguration)
+}
+
+// keepDetail stores one detail in the finding's metadata. NUL characters are
+// removed: PostgreSQL refuses them in jsonb, and the finding would be lost.
+func keepDetail(f *vulnerability.Finding, key string, detail any) {
+	data, err := json.Marshal(detail)
+	if err != nil {
+		return
+	}
+	if !bytes.Contains(data, []byte(`\u0000`)) {
+		f.SetMetadata(key, json.RawMessage(data))
+		return
+	}
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
+	var v any
+	if dec.Decode(&v) == nil {
+		f.SetMetadata(key, withoutNUL(v))
+	}
+}
+
+func withoutNUL(v any) any {
+	switch t := v.(type) {
+	case string:
+		return strings.ReplaceAll(t, "\x00", "")
+	case []any:
+		for i := range t {
+			t[i] = withoutNUL(t[i])
+		}
+	case map[string]any: // the keys are the format's own
+		for k := range t {
+			t[k] = withoutNUL(t[k])
+		}
+	}
+	return v
+}
+
+// hasDetails reports whether a details block carries any value.
+func hasDetails[T any](block *T) bool {
+	return block != nil && !reflect.ValueOf(*block).IsZero()
 }
 
 // secretSnippetPlaceholder is what a secret finding shows when its match
@@ -2030,6 +2111,22 @@ func (p *FindingProcessor) setWeb3Fields(f *vulnerability.Finding, ctisFinding *
 			f.SetMetadata("web3_reentrancy", json.RawMessage(data))
 		}
 	}
+	if ctisFinding.Web3.OracleManipulation != nil {
+		keepDetail(f, "web3_oracle_manipulation", ctisFinding.Web3.OracleManipulation)
+	}
+	if ctisFinding.Web3.FlashLoan != nil {
+		keepDetail(f, "web3_flash_loan", ctisFinding.Web3.FlashLoan)
+	}
+	if ctisFinding.Web3.POC != nil {
+		keepDetail(f, "web3_poc", ctisFinding.Web3.POC)
+	}
+	if ctisFinding.Web3.VulnerabilityClass != "" {
+		keepDetail(f, "web3_vulnerability_class", ctisFinding.Web3.VulnerabilityClass)
+	}
+	// What the tool said, never a decision of the platform.
+	if ctisFinding.Web3.IsFalsePositive {
+		f.SetMetadata("web3_reported_false_positive", true)
+	}
 }
 
 // setMisconfigFields sets misconfiguration-specific fields on a finding.
@@ -2062,6 +2159,17 @@ func (p *FindingProcessor) setMisconfigFields(f *vulnerability.Finding, ctisFind
 	}
 	if ctisFinding.Misconfiguration.Cause != "" {
 		f.SetMisconfigCause(ctisFinding.Misconfiguration.Cause)
+	}
+	// No column of their own: kept in metadata.
+	for key, v := range map[string]string{
+		"misconfig_provider":  ctisFinding.Misconfiguration.Provider,
+		"misconfig_service":   ctisFinding.Misconfiguration.Service,
+		"misconfig_namespace": ctisFinding.Misconfiguration.Namespace,
+		"misconfig_query":     ctisFinding.Misconfiguration.Query,
+	} {
+		if v != "" {
+			keepDetail(f, key, v)
+		}
 	}
 }
 
@@ -2730,16 +2838,14 @@ func findingTrace(fingerprint, commit string, df *ctis.DataFlow) (vulnerability.
 	return vulnerability.NewFindingTrace(fingerprint, commit, []vulnerability.DataFlow{mapCTISDataFlowToDomain(df)})
 }
 
-// traceCommit is the commit a finding's trace was reported for: the
-// finding's own location commit, else the report's branch commit.
+// traceCommit is the commit a finding's trace was reported for: the one of the
+// report's branch, which is also where the finding was last seen, else the one of
+// the finding's own location.
 func traceCommit(report *ctis.Report, f *ctis.Finding) string {
-	if sha := commitSHA(f.Location); sha != "" {
-		return sha
-	}
-	if report != nil && report.Metadata.Branch != nil {
+	if report != nil && report.Metadata.Branch != nil && report.Metadata.Branch.CommitSHA != "" {
 		return report.Metadata.Branch.CommitSHA
 	}
-	return ""
+	return commitSHA(f.Location)
 }
 
 // isValidFingerprint checks if a fingerprint is a valid hash-like string.
@@ -2764,20 +2870,31 @@ func isValidFingerprint(fp string) bool {
 // URL of an SCA finding (the tenant's version, created tenant-private when the
 // package is new).
 func (p *FindingProcessor) linkFindingToComponent(ctx context.Context, f *vulnerability.Finding, ctisFinding *ctis.Finding) {
-	if p.compRepo == nil || ctisFinding.Vulnerability == nil || ctisFinding.Vulnerability.PURL == "" {
+	if ctisFinding.Vulnerability == nil || ctisFinding.Vulnerability.PURL == "" {
 		return
 	}
-	purl, err := software.ParsePURL(ctisFinding.Vulnerability.PURL)
+	if id, versionKnown := p.packageVersion(ctx, f.TenantID(), ctisFinding.Vulnerability.PURL); !id.IsZero() {
+		f.LinkPackage(id, versionKnown)
+	}
+}
+
+// packageVersion is the tenant's version of a package URL, zero when it
+// cannot be told; versionKnown is false when the URL names the package only.
+func (p *FindingProcessor) packageVersion(ctx context.Context, tenantID shared.ID, packageURL string) (id shared.ID, versionKnown bool) {
+	if p.compRepo == nil {
+		return shared.ID{}, false
+	}
+	purl, err := software.ParsePURL(packageURL)
 	if err != nil {
 		p.logger.Debug("finding package URL does not parse", "error", err)
-		return
+		return shared.ID{}, false
 	}
-	versionID, err := p.compRepo.EnsurePackageVersion(ctx, f.TenantID(), purl)
+	id, err = p.compRepo.EnsurePackageVersion(ctx, tenantID, purl)
 	if err != nil {
 		p.logger.Debug("finding package version not resolved", "purl", sanitizeIngestLogField(purl.String()), "error", sanitizeIngestLogField(err.Error()))
-		return
+		return shared.ID{}, false
 	}
-	f.SetComponentID(versionID)
+	return id, purl.Version != ""
 }
 
 // normalizeEnumToken maps a producer-supplied enum label onto the stored

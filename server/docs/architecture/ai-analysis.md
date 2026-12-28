@@ -194,7 +194,10 @@ the run's logical state: `queued`, `running`, `waiting_tool`, `waiting_approval`
 `failed`, `canceled` or `refused`.
 
 - One live run per subject and use case (partial unique index). A live run past its deadline
-  (`RunDeadline`) gives the slot up when the next run starts (failed with `timeout`).
+  (`RunDeadline`) gives the slot up when the next run starts (failed with `timeout`). Work somebody gave
+  to an AI agent they connected ([spec](../specs/agent-work.md)) is a row here too: a run answers
+  `AI_AGENT_ON_IT` (409) while that agent is on the finding, and takes over when it has been silent for
+  an hour. That work is not read or listed as a run; the finding shows it under its agents.
 - A built-in run is not bound to the request that started it. `POST .../ai/analyze` may stay open for
   up to 22 minutes (`MaxRunTime`; other requests keep `SERVER_REQUEST_TIMEOUT`), and when the caller
   leaves, the run goes on: the answer is used, its tokens are counted and the run is recorded. A proxy
@@ -293,7 +296,9 @@ command about a finding (an `analyze` job, found through its run's `command_id`;
 reach command; a `validate` job) is listed **without its payload and result** unless the caller holds
 `findings:read` and the finding is in their data scope and pentest campaigns, and its logs
 (`GET /api/v1/commands/{id}/logs`) answer 404. An `analyze` job whose run cannot be found, or whose subject is not a finding, is shown to
-nobody (fail closed). Commands about no finding are unchanged.
+nobody (fail closed). A command about a pentest finding the caller may not see (not on its campaign's
+team, or a client before it is published) is not listed and not counted. Commands about no finding are
+unchanged.
 
 **Every worker run ends.** `Service.EndStaleWorkerRuns`, run every minute by the `ai-worker-run-sweep`
 controller (index `idx_ai_runs_worker_live`; a job of the core `findings` module, so it runs whether `ai_triage` is on or off), ends live worker runs that can no longer get a result:
@@ -387,7 +392,7 @@ levels.
 | `POST /api/v1/ai/agents/{id}/disable` | `service_accounts:manage` |
 | `POST /api/v1/ai/agents/{id}/suspend` | `ai_triage:read`; an accountable person or `service_accounts:manage` |
 | `POST /api/v1/ai/agents/{id}/attest` | `ai_triage:read` + re-verification when the organization requires it; an accountable person or an administrator |
-| `GET /api/v1/ai/runs/{id}` | `findings:read` + `ai_triage:read`; the subject in the caller's scope and, for a pentest finding, on the team of its campaign (not its client) |
+| `GET /api/v1/ai/runs/{id}` | `findings:read` + `ai_triage:read`; not for work given to a connected agent (404); the subject in the caller's scope and, for a pentest finding, on the team of its campaign (not its client) |
 | `GET /api/v1/findings/{id}/ai/runs` | `findings:read`, the same checks. Without `ai_triage:read` what was sent and what it cost is left out. Each run names its AI agent (`ai_agent_name`); the finding's runs are also a part of the finding page view |
 | `POST /api/v1/findings/{id}/ai/analyze` | `findings:read` + `ai_triage:trigger`, rate-limited; the finding in the caller's scope; the AI agent acts within its own principal |
 

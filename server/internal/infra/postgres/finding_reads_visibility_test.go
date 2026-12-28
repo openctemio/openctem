@@ -232,7 +232,10 @@ func TestFindingReads_DetectorSeesTheFixedReads(t *testing.T) {
 //
 // Entries are only removed, never added without review.
 var findingReadsReviewed = map[string]string{
+	"AIAgentWorkRepository.Facts":                              "by id, for the reasons a finding is not given; the service leaves out the ids the person may not open (FilterFindings) before it says any reason, and OfFinding is asked after the handler checked the finding",
+	"AIAgentWorkRepository.EndOverdue":                         "system: ends work on findings that were closed, deleted or taken out of scope; nothing is returned",
 	"CIRunRepository.RetirePreview":                            "numbers for a person with ci:write before retiring a pipeline: how many findings it would close, and how many are kept open",
+	"FindingRepository.FindingPageFactsWhere":                  "rule: the duplicates are counted under the compiled findings registry (data scope and MemberVisibility); the turn signals are read for ids of a page the caller has just read",
 	"FindingRepository.KeptOpen":                               "by id: the service has checked the finding against the person's data scope (scopedFinding)",
 	"FindingRepository.CountClosedDespiteKeptOpen":             "system: one number for the organization's upgrade check; nothing is shown",
 	"FindingRepository.reopenKeptOccurrences":                  "system: writes the branch rows of kept findings during a run; nothing is shown",
@@ -329,6 +332,7 @@ var findingReadsReviewed = map[string]string{
 	"DashboardWidgetRepository.Validation":                     "follow-up: campaign membership rule only; the client role's unpublished-finding exclusion is missing",
 	"DataFlowRepository.GetDataFlowsWithLocations":             "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"DataFlowRepository.changedTaintSources":                   "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
+	"DataFlowRepository.moveTraces":                            "write at intake: bound to the organization, on rows the same report just matched, returns nothing",
 	"DataFlowRepository.replaceOne":                            "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"DataFlowRepository.storedTraceHashes":                     "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"DataScopeRepository.FindingAssetID":                       "system: data scope enforcer back end",
@@ -421,7 +425,6 @@ var findingReadsReviewed = map[string]string{
 	"FindingRepository.CountBySeverityForScan":                 "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.CountByTechnique":                       "rule: the filter of the pentest findings list, campaign membership and published-only in SQL (campaignaccess.FindingVisibleSQL); TestPentestFindingListFilter_DB compares it with the list per viewer",
 	"FindingRepository.CountClosureProposals":                  "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
-	"FindingRepository.CountDuplicatesOfWhere":                 "rule: compiled findings registry (data scope and MemberVisibility)",
 	"FindingRepository.CountFacetsWhere":                       "rule: compiled findings registry (data scope and MemberVisibility)",
 	"FindingRepository.CountOpenByAssetID":                     "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.CountOutOfScopeReasons":                 "rule: compiled findings registry (data scope and MemberVisibility); the service compiles the list's own filter for the caller",
@@ -601,8 +604,9 @@ var findingReadsReviewed = map[string]string{
 	"findingPracticeConflictSQL":       "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"findingStatusDigest":              "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"findingsByFingerprint":            "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
+	"keepOwnFirstDay":                  "writer: the merge of two findings, both ids given by the merge; returns nothing",
+	"tellHold":                         "by-id read inside the merge, for the note of the survivor; returns no finding",
 	"foldLoser":                        "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
-	"groupReadSource":                  "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"insertDecided":                    "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"insertFindingTaskActivityInTx":    "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"insertLocation":                   "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",

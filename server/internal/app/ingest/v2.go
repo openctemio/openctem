@@ -519,12 +519,9 @@ func (s *Service) coveredByScope(ctx context.Context, tenantID shared.ID, scope 
 		return nil
 	}
 	out := make([]shared.ID, 0, len(ids))
+	assets := s.judgedAssets(ctx, tenantID, ids)
 	for _, id := range ids {
-		a, err := s.assetRepo.GetByID(ctx, tenantID, id)
-		if err != nil || a == nil {
-			continue
-		}
-		if scope.mayAlter(a) {
+		if a := assets[id]; a != nil && scope.mayAlter(a) {
 			out = append(out, id)
 		}
 	}

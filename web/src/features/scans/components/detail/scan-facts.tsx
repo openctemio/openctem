@@ -29,8 +29,7 @@ import { BlockedRunHint } from '../last-run-cell'
 import { EmptySelectionNote } from '../selection-notes'
 import { ScheduleMissedNote } from '../schedule-missed-note'
 import { formatScanDate } from '../../lib/format'
-import { runTaskProgress } from '../../lib/run-display'
-import { MIN_RUNS_FOR_RATE } from '../../lib/run-history'
+import { runTaskProgress, successRateStat } from '../../lib/run-display'
 import { isManagedScan, lastRunOf } from '../../lib/scan-status'
 import { formatNumber } from '@/lib/app-locale'
 
@@ -79,7 +78,7 @@ export function ScanFacts({
   const last = lastRunOf(config)
   const lastKey = last ? (last.status === 'cancelled' ? 'canceled' : last.status) : null
   const total = counts?.total ?? config.total_runs
-  const rate = counts?.successRate ?? null
+  const rate = successRateStat({ total, successRate: counts?.successRate ?? null }, t)
 
   const nextNote =
     !managed && config.status === 'paused' && config.next_run_at
@@ -185,17 +184,7 @@ export function ScanFacts({
             </>
           }
         />
-        <DetailStat
-          label={t('scans.list.successRate')}
-          value={rate === null ? t('scans.list.notAvailable') : `${rate}%`}
-          caption={
-            rate === null
-              ? t('scanDetail.fact.rateTooFew', 'Shown after {count} finished runs', {
-                  count: MIN_RUNS_FOR_RATE,
-                })
-              : t('scanDetail.fact.rateNote', 'Partly done runs count as successful')
-          }
-        />
+        <DetailStat label={t('scans.list.successRate')} value={rate.value} caption={rate.caption} />
       </DetailStatGrid>
     </section>
   )

@@ -27,6 +27,7 @@ import {
 } from '@/components/ui/dialog'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { useTranslation } from '@/context/i18n-provider'
+import { useOpenedOnce } from '@/hooks/use-opened-once'
 
 import {
   useCreateScanProfile,
@@ -57,7 +58,11 @@ export function AddPresetDialog({ open, onOpenChange }: AddPresetDialogProps) {
   const presetName = (type: PresetProfileType) => t(`scans.profiles.preset.${type}.name`)
   const [selectedPreset, setSelectedPreset] = useState<PresetProfileType | null>(null)
   const { trigger: createProfile, isMutating } = useCreateScanProfile()
-  const { data: existingProfiles } = useScanProfiles({ per_page: 100 })
+  const { data: existingProfiles, isLoading: loadingNames } = useScanProfiles(
+    { per_page: 100 },
+    {},
+    useOpenedOnce(open)
+  )
 
   // Get existing profile names for duplicate check
   const existingNames = React.useMemo(() => {
@@ -173,7 +178,7 @@ export function AddPresetDialog({ open, onOpenChange }: AddPresetDialogProps) {
             </Button>
             <Button
               onClick={handleCreate}
-              disabled={!selectedPreset || isMutating || isDuplicateName}
+              disabled={!selectedPreset || isMutating || loadingNames || isDuplicateName}
             >
               {isMutating && <Loader2 className="h-4 w-4 animate-spin" />}
               {t('scans.profiles.create')}

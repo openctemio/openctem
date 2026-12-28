@@ -1668,7 +1668,8 @@ type ScanLastRunResponse struct {
 	StartedAt   *string `json:"started_at,omitempty"`
 	CompletedAt *string `json:"completed_at,omitempty"`
 	// Progress is 0-100 for a live run: finished steps of the planned steps.
-	Progress int `json:"progress"`
+	// Absent while the run has planned none: not known is not 0.
+	Progress *int `json:"progress,omitempty"`
 	// RefusalCode and ErrorMessage say why a blocked or failed run ended.
 	RefusalCode  string                  `json:"refusal_code,omitempty"`
 	ErrorMessage string                  `json:"error_message,omitempty"`
@@ -1710,9 +1711,12 @@ func toScanLastRunResponse(lr scansvc.LastRun) *ScanLastRunResponse {
 		Status:       string(r.Status),
 		TriggerType:  string(r.TriggerType),
 		CreatedAt:    r.CreatedAt.Format(time.RFC3339),
-		Progress:     lr.Progress(),
 		RefusalCode:  r.RefusalCode,
 		ErrorMessage: r.ErrorMessage,
+	}
+	if lr.ProgressKnown() {
+		v := lr.Progress()
+		out.Progress = &v
 	}
 	if r.StartedAt != nil {
 		v := r.StartedAt.Format(time.RFC3339)

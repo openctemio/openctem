@@ -127,7 +127,7 @@ func insertApprovalTx(ctx context.Context, tx *sql.Tx, a *vulnerability.Approval
 	return nil
 }
 
-const batchSelect = `
+var batchSelect = `
 	SELECT b.id, b.tenant_id, b.source_type, b.source_id, b.requested_status, b.closure_reason, b.justification,
 	       b.expires_at, COALESCE(b.requested_by::text, ''), b.tier, b.risk_class, b.required_approvals, b.policy_eval,
 	       b.status, b.decide_by, b.member_count, b.decided_by::text, b.decided_at, COALESCE(b.rejection_reason, ''),
@@ -139,8 +139,10 @@ const batchSelect = `
 	       (SELECT ARRAY[COUNT(*) FILTER (WHERE m.status = 'pending'), COUNT(*) FILTER (WHERE m.status = 'approved'),
 	                     COUNT(*) FILTER (WHERE m.status = 'rejected'), COUNT(*) FILTER (WHERE m.status = 'canceled')]
 	        FROM finding_status_approvals m
-	        WHERE m.tenant_id = b.tenant_id AND m.batch_id = b.id)
-	FROM approval_batches b`
+	        WHERE m.tenant_id = b.tenant_id AND m.batch_id = b.id),
+	       (SELECT ` + workGiverSQL("m") + ` FROM finding_status_approvals m
+	        WHERE m.tenant_id = b.tenant_id AND m.batch_id = b.id AND m.via_id IS NOT NULL LIMIT 1)
+	FROM approval_batches b` //nolint:gochecknoglobals // a query with a shared part
 
 type batchScanner interface {
 	Scan(dest ...any) error
@@ -154,13 +156,14 @@ func scanBatch(row batchScanner) (*vulnerability.ApprovalBatch, error) {
 		decidedBy                          sql.NullString
 		decidedAt                          sql.NullTime
 		expiresAt                          sql.NullTime
+		giver                              sql.NullString
 		// Member requests by outcome: pending, approved, rejected, canceled.
 		members []int64
 	)
 	if err := row.Scan(&id, &tenant, &b.SourceType, &source, &requested, &reason, &b.Justification,
 		&expiresAt, &requestedBy, &b.Tier, &b.RiskClass, &b.RequiredApprovals, &b.PolicyEval,
 		&status, &b.DecideBy, &b.MemberCount, &decidedBy, &decidedAt, &b.RejectionReason,
-		&b.Version, &b.CreatedAt, &b.ApprovalsCollected, &b.SourceTitle, pq.Array(&members)); err != nil {
+		&b.Version, &b.CreatedAt, &b.ApprovalsCollected, &b.SourceTitle, pq.Array(&members), &giver); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, fmt.Errorf("%w: group exception not found", shared.ErrNotFound)
 		}
@@ -172,6 +175,7 @@ func scanBatch(row batchScanner) (*vulnerability.ApprovalBatch, error) {
 	}
 	b.ID, _ = shared.IDFromString(id)
 	b.TenantID, _ = shared.IDFromString(tenant)
+	b.WorkGiver = parseNullID(giver)
 	b.SourceID, _ = shared.IDFromString(source)
 	b.RequestedStatus = vulnerability.FindingStatus(requested)
 	b.ClosureReason = vulnerability.ClosureReason(reason)
