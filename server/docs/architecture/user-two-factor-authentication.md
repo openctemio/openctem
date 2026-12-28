@@ -153,9 +153,9 @@ organization and fails closed when it cannot.
   factor, or of a member of an organization that requires one, asks for the
   code before any session is issued (the same challenge as a password
   sign-in). The session that step opens went through it and passes. A
-  session from another organization's own IdP cannot start our step (that
-  IdP owns the factor): the user signs in with password and 2FA, or through
-  this organization's IdP. Users and sessions are
+  session from another organization's own IdP never satisfies this rule, not
+  even after the step below: the user signs in with password and 2FA, or
+  through this organization's IdP. Users and sessions are
   global, so without this a sign-in through organization B's IdP would get into
   organization A without A's 2FA. Organization B's IdP does not open
   organization A without 2FA either: when the account has its own password or
@@ -166,6 +166,49 @@ organization and fails closed when it cannot.
 - Owners and admins see each member's status in the members list
   (`GET /tenants/{t}/members?include=user` → `mfa_status`: `enabled`, `disabled` or
   `idp`). Other roles do not get the field.
+
+### The account's own code in an organization's single sign-on session
+
+Two rules ask the *member* for a second factor even when they come through the
+organization's own provider: a personal address under `allowed_with_mfa`, and a
+privileged member from outside. The provider's proof satisfies them. When it sent
+none, `POST /auth/mfa/enroll/session` answers for such a session:
+
+| The account | Answer |
+|---|---|
+| has two-factor on | a `verify` challenge; the code is typed in place |
+| has a password, no two-factor | `400 MFA_FEDERATED_SESSION`: sign in once with the password and set it up |
+| has neither | `400 MFA_NO_OWN_SIGN_IN`: an administrator has to help |
+
+A provider's session never enrolls: that would let the provider bind an
+authenticator to the account.
+
+```mermaid
+sequenceDiagram
+    participant P as Person
+    participant W as Web
+    participant A as API
+    P->>W: sign in through the organization's provider
+    W->>A: open the organization
+    A-->>W: 403 MFA_ENROLLMENT_REQUIRED (no proof)
+    W->>A: POST /auth/mfa/enroll/session
+    A-->>W: verify challenge tied to this session (5 minutes, single use)
+    P->>W: code of the account's authenticator
+    W->>A: POST /auth/mfa/verify
+    A->>A: end the old session, open its successor<br/>(same provider, organization and end; own_factor_at = now)
+    W->>A: open the organization
+    A-->>W: tenant token
+```
+
+The successor keeps the method, the issuing organization, the provider's session
+(its logout still finds it), and the start and end of the sign-in. It opens no
+step-up window. `sessions.own_factor_at`
+is the person's proof, not the provider's: it does not satisfy "SSO must prove
+two-factor", another organization, or the owner SSO exception, and it stops counting
+when the factor is turned off. A wrong code counts towards the account lockout
+and is audited; a right one is audited as `auth.step_up` in the issuing
+organization. The challenge has its own stored purpose (`verify_session`), so an
+older server refuses it. Code: `internal/app/auth/own_factor.go`.
 
 ### "SSO must prove two-factor" (`sso_require_mfa_evidence`)
 
@@ -178,7 +221,9 @@ When it is on, a member who must use 2FA (`mfa_required`, or
 organization's **own** IdP gets a token only when that sign-in carried the
 IdP's proof of a second factor:
 
-- OIDC: the signature-verified id_token's `amr` contains `mfa` (RFC 8176);
+- OIDC: the signature-verified id_token's `amr` contains `mfa` (RFC 8176). Entra
+  sends `amr` only when the app registration asks for it
+  ([configure-entraid.md](../how-to/configure-entraid.md#2-azure-portal-register-the-application));
 - SAML: the validated assertion's `AuthnContextClassRef` is a multi-factor
   context (`internal/app/auth/mfa_evidence.go` lists them).
 

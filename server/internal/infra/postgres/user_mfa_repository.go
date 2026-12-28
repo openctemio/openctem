@@ -281,10 +281,10 @@ func (r *UserMFARepository) CreateChallenge(ctx context.Context, c *mfa.Challeng
 	}
 	_, err := r.db.ExecContext(ctx, `
 		INSERT INTO user_mfa_challenges
-		    (id, user_id, token_hash, purpose, attempts, ip_address, user_agent, expires_at, created_at)
-		VALUES ($1, $2, $3, $4, 0, NULLIF($5, ''), NULLIF($6, ''), $7, $8)`,
+		    (id, user_id, token_hash, purpose, attempts, ip_address, user_agent, expires_at, created_at, session_id)
+		VALUES ($1, $2, $3, $4, 0, NULLIF($5, ''), NULLIF($6, ''), $7, $8, $9)`,
 		c.ID.String(), c.UserID.String(), c.TokenHash, string(c.Purpose),
-		truncateMFAField(c.IPAddress, 45), c.UserAgent, c.ExpiresAt, c.CreatedAt)
+		truncateMFAField(c.IPAddress, 45), c.UserAgent, c.ExpiresAt, c.CreatedAt, nullID(&c.SessionID))
 	if err != nil {
 		return fmt.Errorf("create mfa challenge: %w", err)
 	}
@@ -295,7 +295,7 @@ func (r *UserMFARepository) CreateChallenge(ctx context.Context, c *mfa.Challeng
 func (r *UserMFARepository) GetChallengeByTokenHash(ctx context.Context, tokenHash string) (*mfa.Challenge, error) {
 	const q = `
 		SELECT id, user_id, token_hash, purpose, attempts, COALESCE(ip_address, ''),
-		       COALESCE(user_agent, ''), expires_at, consumed_at, created_at
+		       COALESCE(user_agent, ''), expires_at, consumed_at, created_at, session_id
 		FROM user_mfa_challenges WHERE token_hash = $1`
 	var (
 		c                mfa.Challenge
@@ -303,10 +303,11 @@ func (r *UserMFARepository) GetChallengeByTokenHash(ctx context.Context, tokenHa
 		purpose          string
 		consumedAt       sql.NullTime
 		expires, created time.Time
+		sessionID        sql.NullString
 	)
 	err := r.db.QueryRowContext(ctx, q, tokenHash).Scan(
 		&idStr, &userIDStr, &c.TokenHash, &purpose, &c.Attempts, &c.IPAddress,
-		&c.UserAgent, &expires, &consumedAt, &created,
+		&c.UserAgent, &expires, &consumedAt, &created, &sessionID,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, mfa.ErrChallengeNotFound
@@ -319,6 +320,13 @@ func (r *UserMFARepository) GetChallengeByTokenHash(ctx context.Context, tokenHa
 	}
 	if c.UserID, err = shared.IDFromString(userIDStr); err != nil {
 		return nil, fmt.Errorf("get mfa challenge: %w", err)
+	}
+	if sessionID.Valid {
+		sid, err := shared.IDFromString(sessionID.String)
+		if err != nil {
+			return nil, fmt.Errorf("mfa challenge session: %w", err)
+		}
+		c.SessionID = sid
 	}
 	c.Purpose = mfa.Purpose(purpose)
 	c.ExpiresAt = expires

@@ -22,13 +22,18 @@ var ErrPersonalAccountsBlocked = errors.New("this organization does not accept p
 // that the organization tenantID accepts: a password session of a user with
 // 2FA on (the login verified it), or a federated session whose provider proved
 // one, when that provider is the organization's own or the trusted home
-// organization of an external member. A second factor proven by another
+// organization of an external member. A session of the organization's own
+// provider also passes when the person proved the account's own factor for it
+// (SessionMFAChallenge). A second factor proven by another
 // organization's provider counts for that organization only: its
 // administrators could otherwise satisfy this organization's rule.
 func (s *AuthService) secondFactorProven(ctx context.Context, sess *sessiondom.Session, userID shared.ID, tenantID string) (bool, error) {
 	if sess.AuthMethod().IsFederated() {
 		if sess.FederatedFor(tenantID) {
-			return sess.MFAEvidence(), nil
+			if sess.MFAEvidence() {
+				return true, nil
+			}
+			return s.ownFactorProvenInPlace(ctx, sess, userID)
 		}
 		fed, mfaOK := s.assuranceAt(ctx, sess, userID, tenantID)
 		return fed && mfaOK, nil

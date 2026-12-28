@@ -1,6 +1,17 @@
 import { createCipheriv, randomBytes } from 'node:crypto'
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
-import { type JourneyEnv, journeyEnv, lit, setRules, sql } from '../helpers/journeys'
+import {
+  enrollFactor,
+  invite,
+  type JourneyEnv,
+  journeyEnv,
+  lit,
+  ownerSession,
+  register,
+  setRules,
+  sql,
+  totp,
+} from '../helpers/journeys'
 
 /**
  * @auth A sign-in through the organization's own identity provider ends in that
@@ -62,6 +73,7 @@ test.describe('organization sign-in', { tag: ['@auth'] }, () => {
 
   test.afterAll(() => {
     // The sign-in journeys spec uses the same organization, without a provider.
+    setRules(env, {})
     sql(
       env,
       `DELETE FROM tenant_identity_providers WHERE display_name = ${lit(PROVIDER)};
@@ -70,15 +82,16 @@ test.describe('organization sign-in', { tag: ['@auth'] }, () => {
   })
 
   /** Answers the provider's sign-in page as this person. */
-  async function providerAnswers(page: Page) {
+  async function providerAnswers(page: Page, who = email, amr?: string[]) {
     await page.route('https://accounts.google.com/**', async (route) => {
       const asked = new URL(route.request().url()).searchParams
       const identity = {
-        sub: `sub-${email}`,
-        email,
+        sub: `sub-${who}`,
+        email: who,
         name: 'Journey Person',
         hd: domain,
         nonce: asked.get('nonce') ?? '',
+        amr,
       }
       const back = new URL(asked.get('redirect_uri')!)
       back.searchParams.set('code', Buffer.from(JSON.stringify(identity)).toString('base64url'))
@@ -87,8 +100,8 @@ test.describe('organization sign-in', { tag: ['@auth'] }, () => {
     })
   }
 
-  async function signIn(page: Page, query = '') {
-    await providerAnswers(page)
+  async function signIn(page: Page, query = '', who = email, amr?: string[]) {
+    await providerAnswers(page, who, amr)
     await page.goto(`/login?org=${env.slug}${query}`)
     // Interactive once its requests settle: an earlier click is lost.
     await page.waitForLoadState('networkidle')
@@ -206,5 +219,108 @@ test.describe('organization sign-in', { tag: ['@auth'] }, () => {
     await page.goto(`/auth/continue?org=${env.slug}&next=%2Ffindings`)
     await page.waitForURL((u) => u.pathname === '/select-tenant', { timeout: 30_000 })
     expect(await openOrganization(page.context())).toBeUndefined()
+  })
+
+  // The provider says nothing about a second factor (no `amr`), and the
+  // organization asks this member for one: a personal address.
+  function personal(who: string) {
+    sql(
+      env,
+      `UPDATE tenants SET settings = jsonb_set(settings, '{security,personal_accounts}', '"allowed_with_mfa"')
+        WHERE slug = ${lit(env.slug)};
+       UPDATE tenant_members SET kind = 'external', home_domain = 'gmail.com', expires_at = now() + interval '1 day'
+        WHERE user_id = (SELECT id FROM users WHERE email = ${lit(who)})
+          AND tenant_id = (SELECT id FROM tenants WHERE slug = ${lit(env.slug)})`
+    )
+  }
+
+  test('a member asked for a second factor types the code of their own', async ({ page }) => {
+    const who = `factor@${domain}`
+    const { owner } = await ownerSession(env)
+    const person = await register(env, who, await invite(env, owner, who))
+    await person.p.ok('POST', '/api/v1/auth/account-token', {})
+    await enrollFactor(env, person)
+    sql(
+      env,
+      `INSERT INTO tenant_members (user_id, tenant_id, role)
+         SELECT ${lit(person.id)}, id, 'viewer' FROM tenants WHERE slug = ${lit(env.slug)}
+         ON CONFLICT DO NOTHING;
+       INSERT INTO user_identities (user_id, issuer, subject, source)
+         VALUES (${lit(person.id)}, 'https://accounts.google.com', ${lit(`sub-${who}`)}, 'sso')`
+    )
+    personal(who)
+
+    await signIn(page, '&redirect=%2Ffindings', who)
+    await page.waitForURL((u) => u.pathname === '/two-factor-setup', { timeout: 30_000 })
+    const code = page.getByLabel('Authentication code')
+    const right = await totp(person.secret!)
+    await code.fill(right === '000000' ? '111111' : '000000')
+    await expect(page.getByRole('alert').first()).toBeVisible()
+    await code.fill(right)
+    await expectWorkingFindings(page)
+
+    // A refresh keeps it.
+    await page.context().clearCookies({ name: 'auth_token' })
+    await page.goto('/findings')
+    await expectWorkingFindings(page)
+  })
+
+  test('the provider spares the code only when it proves a second factor', async ({ page }) => {
+    const who = `factor@${domain}`
+    // Signed in with a password there: no proof, the code is asked.
+    await signIn(page, '&redirect=%2Ffindings', who, ['pwd'])
+    await page.waitForURL((u) => u.pathname === '/two-factor-setup', { timeout: 30_000 })
+    await expect(page.getByLabel('Authentication code')).toBeVisible()
+
+    await page.context().clearCookies()
+    await page.unrouteAll()
+    await signIn(page, '&redirect=%2Ffindings', who, ['pwd', 'totp', 'mfa'])
+    await expectWorkingFindings(page)
+  })
+
+  test('without a second factor the page says the one next step', async ({ page }) => {
+    personal(email)
+    await signIn(page, '&redirect=%2Ffindings')
+    await expect(page.getByText(/An administrator of the organization can help you/)).toBeVisible({
+      timeout: 30_000,
+    })
+    await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0)
+
+    sql(
+      env,
+      `UPDATE users SET auth_provider = 'local',
+              password_hash = (SELECT password_hash FROM users WHERE email = ${lit(env.ownerEmail)})
+        WHERE email = ${lit(email)}`
+    )
+    await page.reload()
+    await page.getByRole('button', { name: 'Sign in with email and password' }).click()
+    await page.waitForURL((u) => u.pathname === '/login', { timeout: 30_000 })
+    await expect(page.getByLabel('Email')).toBeVisible()
+
+    // The same button leads there while the organization accepts only its own
+    // sign-in: two-factor is set up at the password sign-in.
+    setRules(env, { ssoEnforced: true })
+    await page.waitForLoadState('networkidle')
+    await page.getByLabel('Email').fill(email)
+    await page.getByLabel('Password', { exact: true }).fill(env.ownerPassword)
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+    const key = page
+      .locator('code')
+      .filter({ hasText: /^[A-Z2-7 ]{16,}$/ })
+      .first()
+    await expect(key).toBeVisible({ timeout: 30_000 })
+    const secret = (await key.textContent())!.replace(/\s/g, '')
+    await page.getByLabel('Authentication code').fill(await totp(secret))
+    await page.getByLabel('I have saved my backup codes').check({ timeout: 30_000 })
+    await page.getByRole('button', { name: 'Continue' }).click()
+    await page.waitForURL((u) => u.pathname !== '/login', { timeout: 30_000 })
+
+    // From now on the organization's sign-in asks for that code.
+    await page.context().clearCookies()
+    await page.unrouteAll()
+    await signIn(page, '&redirect=%2Ffindings')
+    await page.waitForURL((u) => u.pathname === '/two-factor-setup', { timeout: 30_000 })
+    await page.getByLabel('Authentication code').fill(await totp(secret))
+    await expectWorkingFindings(page)
   })
 })
