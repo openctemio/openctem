@@ -69,7 +69,7 @@ describe('narrow frame', () => {
     const order = Object.entries(FINDINGS_DROP_ORDER)
       .sort((a, b) => a[1] - b[1])
       .map(([id]) => id)
-    expect(order).toEqual(['signals', 'why', 'slaStatus', 'severity'])
+    expect(order).toEqual(['signals', 'why', 'turn', 'slaStatus', 'severity'])
   })
 })
 
@@ -111,7 +111,14 @@ describe('visibility', () => {
 
   it('reads it back; a column absent from the map counts as shown', () => {
     expect(
-      visibleFrom({ severity: false, asset: true, source: false, signals: false, why: false })
+      visibleFrom({
+        severity: false,
+        asset: true,
+        source: false,
+        signals: false,
+        why: false,
+        turn: false,
+      })
     ).toEqual(['asset', 'status', 'slaStatus', 'createdAt'])
   })
 

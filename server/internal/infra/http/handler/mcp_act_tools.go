@@ -135,7 +135,7 @@ func (h *MCPHandler) prepareWithdrawRequest(ctx context.Context, tenantID string
 	if err != nil {
 		return "", nil, err
 	}
-	title := safetext.SingleLine(f.Title(), safetext.MaxTitleRunes)
+	title := shownTitle(f, safetext.MaxTitleRunes)
 	why := safetext.Clean(req.Justification)
 	return fmt.Sprintf("Withdraw your request to mark the finding %q (%s severity) as %s:\n\n%s", title, f.Severity(), req.RequestedStatus, why),
 		&mcpoauthapp.SummaryMessage{Code: "mcp.withdraw_request." + req.RequestedStatus, Params: map[string]any{
@@ -163,7 +163,7 @@ func (h *MCPHandler) toolWithdrawRequest(ctx context.Context, tenantID string, r
 		ctx, cancel := afterAct(ctx)
 		defer cancel()
 		auditapp.RecordOrWarn(ctx, h.logger, h.audit, auditapp.AuditContext{TenantID: tenantID, ActorID: actingUser(ctx), ActorEmail: auditActorEmail(ctx)},
-			withApprovalMetadata(auditapp.NewSuccessEvent(auditdom.ActionFindingApprovalCanceled, auditdom.ResourceTypeFindingApproval, req.ID.String()).
+			finding.WithApprovalMetadata(auditapp.NewSuccessEvent(auditdom.ActionFindingApprovalCanceled, auditdom.ResourceTypeFindingApproval, req.ID.String()).
 				WithMessage(fmt.Sprintf("The requester canceled the %s request through an AI application", done.RequestedStatus)), done))
 	}
 	h.tellPerson(ctx, 0, 1)

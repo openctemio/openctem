@@ -35,7 +35,7 @@ var Features = []Feature{
 		Registers: []string{
 			"registerVulnerabilityRoutes", "registerFindingActivityRoutes", "registerFindingEvidenceItemRoutes",
 			"registerFindingImportRoutes", "registerSourceRetirementRoutes", "registerStoryRoutes", "registerImportMappingRoutes", "registerFindingRetestRoutes", "registerFindingRetestCheckRoutes", "registerFindingSourceRoutes", "registerFindingLifecycleRoutes", "registerVerificationChecklistRoutes",
-			"registerAITriageRoutes", "registerAICheckRoutes", "registerAIAnalysisRoutes", "registerAIKnowledgeRoutes", "registerAttachmentRoutes", "registerSavedViewRoutes", "registerNavPinRoutes", "registerInboxRoutes", "registerQueryRoutes",
+			"registerAITriageRoutes", "registerAIAccessRoutes", "registerAICheckRoutes", "registerAIAnalysisRoutes", "registerAIKnowledgeRoutes", "registerAttachmentRoutes", "registerSavedViewRoutes", "registerNavPinRoutes", "registerInboxRoutes", "registerQueryRoutes",
 		},
 		Prefixes: []string{"/api/v1/verification-checklists"},
 	},
@@ -192,7 +192,7 @@ var Features = []Feature{
 		Description: "The MCP endpoint for AI clients, its OAuth authorization server, connections and organization policy.",
 		Registers: []string{
 			"registerMCPRoutes", "registerMCPOAuthRoutes", "registerMCPConnectionRoutes", "registerMCPSettingsRoutes",
-			"registerMCPClientRoutes", "registerMCPSkillRoutes",
+			"registerMCPClientRoutes", "registerMCPSkillRoutes", "registerAIAgentWorkRoutes",
 		},
 	},
 	{

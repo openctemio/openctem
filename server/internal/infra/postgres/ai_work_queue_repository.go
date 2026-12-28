@@ -99,9 +99,14 @@ func (q *AIWorkQueue) Ask(ctx context.Context, tenant, person shared.ID, request
 		if err != nil {
 			return err
 		}
+		// One agent at a time: what a connected agent checks gets no run.
+		aiAgents, err := openAIAgentChecks(ctx, tx, tenant, findings)
+		if err != nil {
+			return err
+		}
 		added := map[string]bool{}
 		for _, f := range findings {
-			if live[f] == "" {
+			if live[f] == "" && !aiAgents[f] {
 				added[f] = true
 			}
 		}
@@ -117,6 +122,10 @@ func (q *AIWorkQueue) Ask(ctx context.Context, tenant, person shared.ID, request
 			f := r.Finding.String()
 			id := live[f]
 			joined := id != ""
+			if !joined && aiAgents[f] {
+				out = append(out, aitriage.QueuedRun{Finding: r.Finding, AIAgentOnIt: true})
+				continue
+			}
 			if !joined {
 				id = shared.NewID().String()
 				live[f] = id
@@ -153,11 +162,13 @@ func (q *AIWorkQueue) Ask(ctx context.Context, tenant, person shared.ID, request
 }
 
 // joinAIRun moves a waiting run to the lane of the person who joins it, and to
-// their turn when it was in a later lane. A delay of automatic triage ends.
+// their turn when it was in a later lane. A delay of automatic triage ends, and
+// so does the wait of a run whose people cannot use AI.
 func joinAIRun(ctx context.Context, tx *sql.Tx, tenant shared.ID, run string, person shared.ID, lane aitriage.Lane) error {
 	_, err := tx.ExecContext(ctx, `
-		UPDATE ai_triage_results SET lane = $3, requested_by = $4, due_at = LEAST(due_at, now()), updated_at = now()
-		WHERE tenant_id = $1 AND id = $2 AND status = 'pending' AND lane > $3`, tenant.String(), run, lane, person.String())
+		UPDATE ai_triage_results SET lane = LEAST(lane, $3), requested_by = $4, due_at = LEAST(due_at, now()), wait_reason = NULLIF(wait_reason, $5), updated_at = now()
+		WHERE tenant_id = $1 AND id = $2 AND status = 'pending' AND (lane > $3 OR wait_reason = $5)`,
+		tenant.String(), run, lane, person.String(), aitriage.WaitNoAIAccess)
 	return err
 }
 
@@ -215,8 +226,13 @@ func (q *AIWorkQueue) AskAutomatic(ctx context.Context, tenant, finding shared.I
 				tenant.String(), finding.String()).Scan(&hidden); err != nil {
 				return err
 			}
-			// Nobody sees a finding whose asset is out of scope: it waits as a mark.
-			if hidden || all >= aitriage.MaxWaitingOrg {
+			aiAgents, err := openAIAgentChecks(ctx, tx, tenant, []string{finding.String()})
+			if err != nil {
+				return err
+			}
+			// Nobody sees a finding whose asset is out of scope, and a connected
+			// agent may be checking this one: it waits as a mark.
+			if hidden || aiAgents[finding.String()] || all >= aitriage.MaxWaitingOrg {
 				_, err := tx.ExecContext(ctx, `INSERT INTO ai_triage_marks (tenant_id, finding_id, responsible, automation_cause) VALUES ($1, $2, NULLIF($3, '`+aiQueueNobody+`')::uuid, $4) ON CONFLICT DO NOTHING`,
 					tenant.String(), finding.String(), aiQueuePerson(responsible), aiQueueCause(cause))
 				return err
@@ -276,8 +292,8 @@ func (q *AIWorkQueue) Unmark(ctx context.Context, tenant, finding shared.ID) err
 
 // Marked implements aitriage.Queue. It reads the marks of every organization on
 // purpose: the worker puts each into the queue of its own organization. A finding
-// nobody sees, because its asset is out of scope, keeps its mark and takes no
-// room.
+// nobody sees, because its asset is out of scope, or a connected agent checks,
+// keeps its mark and takes no room.
 func (q *AIWorkQueue) Marked(ctx context.Context, limit int) (out []aitriage.MarkedFinding, err error) {
 	rows, err := q.db.QueryContext(ctx, `
 		WITH room AS (
@@ -290,7 +306,8 @@ func (q *AIWorkQueue) Marked(ctx context.Context, limit int) (out []aitriage.Mar
 			           m.marked_at, m.finding_id) AS n
 			FROM room JOIN ai_triage_marks m ON m.tenant_id = room.tenant_id
 			JOIN findings f ON f.tenant_id = m.tenant_id AND f.id = m.finding_id AND NOT f.asset_out_of_scope
-			WHERE room.free > 0)
+			WHERE room.free > 0 AND NOT EXISTS (
+				SELECT 1 FROM ai_runs r`+aiAgentWorkOf+` WHERE r.tenant_id = m.tenant_id AND r.subject_id = m.finding_id AND `+aiAgentChecks+`))
 		SELECT ranked.tenant_id::text, ranked.finding_id::text, COALESCE(ranked.responsible, '`+aiQueueNobody+`')::text, COALESCE(ranked.automation_cause::text, '') FROM ranked WHERE ranked.n <= ranked.free ORDER BY ranked.n, ranked.tenant_id LIMIT $1`, limit, aitriage.MaxWaitingOrg)
 	if err != nil {
 		return nil, fmt.Errorf("AI queue: %w", err)
@@ -615,6 +632,17 @@ func (q *AIWorkQueue) PutBack(ctx context.Context, c aitriage.ClaimedRun, after 
 		       failed_claims = failed_claims + CASE WHEN $6 THEN 1 ELSE 0 END
 		WHERE tenant_id = $1 AND id = $2 AND claims = $3 AND status = 'processing'`,
 		c.Tenant.String(), c.Run.String(), c.Claim, after.Seconds(), reason, failed)
+	if err != nil {
+		return fmt.Errorf("AI queue: %w", err)
+	}
+	return nil
+}
+
+// WakeHeld implements aitriage.Queue.
+func (q *AIWorkQueue) WakeHeld(ctx context.Context, tenant shared.ID, reason string) error {
+	_, err := q.db.ExecContext(ctx, `
+		UPDATE ai_triage_results r SET due_at = now(), wait_reason = NULL, updated_at = now()
+		WHERE r.tenant_id = $1 AND `+aiQueueWaits+` AND r.wait_reason = $2`, tenant.String(), reason)
 	if err != nil {
 		return fmt.Errorf("AI queue: %w", err)
 	}

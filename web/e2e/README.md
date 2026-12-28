@@ -192,7 +192,7 @@ copy of the table (`merge=union` in `.gitattributes`).
 | `75g-layout-breaks-scans-remediation.spec.ts` | The same checks on the vulnerability, attack surface, scan and remediation lists |
 | `76-list-paging.spec.ts` | Every list opens its second and last page without an error |
 | `80-assistant-motion.spec.ts` | How the assistant's window opens and closes, frame by frame, at 1440px and 390px, in English and Vietnamese |
-| `77-assistant-window.spec.ts` | The assistant's button and window: ask, larger, no request before opening, clear of bars and pager |
+| `77-assistant-window.spec.ts` | The assistant's button and window: ask, larger, no request before opening, clear of bars and pager, out of the way while a phone scrolls; the filter behind an answer opens the same list |
 | `79-assistant-settings.spec.ts` | Settings of the assistant: it says that it is off, and a limit is saved and read back |
 | `77-scan-by-tag-or-filter.spec.ts` | A scan's targets by tag or filter: count, save, and the rule on the scan's page |
 | `sibling-holds-still-*.spec.ts` | One file per section. Switching between its pages moves nothing they share: title, main button, tabs, view switch, search row |
@@ -370,6 +370,10 @@ Do not use `getByRole('row').nth(1)` for "the first row": an empty table
 renders one full-width "No ... yet" row, which is visible and is not data.
 `dataRows()` / `firstDataRow()` in `helpers/table.ts` match rows with at
 least two cells.
+
+In CI a skip counts as a hole in the suite: `e2e/ci/check-skips.mjs` runs after
+the tests of each job and fails it when a test was skipped that
+`e2e/ci/skips.txt` does not name with an owner and a reason.
 
 For data `e2e/ci/seed.sh` always creates, use `needsSeeded(!!row, 'an asset')`
 from `helpers/seed.ts` instead: it skips locally and fails in CI, where a

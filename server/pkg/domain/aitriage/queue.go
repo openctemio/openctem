@@ -214,6 +214,9 @@ type QueuedRun struct {
 	Run     shared.ID
 	// Joined: the run was there already.
 	Joined bool
+	// AIAgentOnIt: an AI agent somebody connected checks the finding, so nothing
+	// was queued. Run is empty.
+	AIAgentOnIt bool
 }
 
 // ClaimedRun is a run a worker holds. Claim numbers it: what an earlier holder
@@ -261,6 +264,8 @@ const (
 	WaitProviderAway = "provider_away"
 	WaitBudget       = "budget_exhausted"
 	WaitPaused       = "paused"
+	// WaitNoAIAccess: nobody who waits for it can use AI.
+	WaitNoAIAccess = "no_ai_access"
 )
 
 // Queue is the store of the waiting runs.
@@ -286,6 +291,8 @@ type Queue interface {
 	Renew(ctx context.Context, c ClaimedRun) (bool, error)
 	// PutBack returns a claimed run to the queue. failed counts a try in vain.
 	PutBack(ctx context.Context, c ClaimedRun, after time.Duration, reason string, failed bool) error
+	// WakeHeld lets the organization's runs that wait for this reason start now.
+	WakeHeld(ctx context.Context, tenant shared.ID, reason string) error
 	// Connections lists the connections with a run that may start now.
 	Connections(ctx context.Context) ([]QueuedConnection, error)
 	// Unassigned lists waiting runs from before the queue, Assign gives them

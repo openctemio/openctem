@@ -78,7 +78,7 @@ func foundTools(t *testing.T, h *MCPHandler, perms []string, job string) []strin
 		want := f.Name
 		if !tool.inList() {
 			want = toolReadWith
-			if tool.changes() {
+			if tool.changesData() {
 				want = toolChangeWith
 			}
 		}
@@ -206,5 +206,29 @@ func TestToolList_IsTheNormalDay(t *testing.T) {
 	reading := toolNames(wtRequest(t, h, true, []string{"findings:read"}, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
 	if reading[toolChangeWith] || !reading[toolReadWith] || !reading[toolFind] {
 		t.Errorf("a reading connection gets %v", reading)
+	}
+}
+
+// What an agent says about itself is stored: only a connection a person made
+// has the tool, an API key does not find it, and read_with does not run it.
+func TestDescribeYourself_IsNoReadingToolAndNoTeamKeysTool(t *testing.T) {
+	const name = "describe_agent"
+	h := newFullMCP()
+	h.ListEveryTool()
+	for _, person := range []bool{true, false} {
+		listed := false
+		resp := wtRequest(t, h, person, allToolPerms(h), `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
+		for _, tl := range resp["result"].(map[string]any)["tools"].([]any) {
+			listed = listed || tl.(map[string]any)["name"] == name
+		}
+		if listed != person {
+			t.Errorf("a person's connection %v: listed %v", person, listed)
+		}
+		if text, isErr := guideCall(t, h, person, allToolPerms(h), toolReadWith, `{"tool":"describe_agent","arguments":{"skills":[]}}`); !isErr || !strings.Contains(text, toolChangeWith) {
+			t.Errorf("a person's connection %v: read_with ran it: %s", person, text)
+		}
+	}
+	if text, isErr := guideCall(t, h, false, allToolPerms(h), name, `{"skills":[]}`); !isErr || !strings.Contains(text, mcpErrConnectionRequired) {
+		t.Errorf("an API key described an agent: %s", text)
 	}
 }

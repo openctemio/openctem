@@ -75,11 +75,17 @@ type jsonrpcError struct {
 type mcpFindingReader interface {
 	ListFindings(ctx context.Context, in finding.ListFindingsInput) (pagination.Result[*vulnerability.Finding], error)
 	// ListFindingsBySpec is the findings list (GET /findings) for a decoded
-	// filter, as the caller: list_findings reads it.
-	ListFindingsBySpec(ctx context.Context, c finding.FilterCaller, spec *filterspec.Spec) (pagination.Result[*vulnerability.Finding], error)
+	// filter, as the caller, with a total that stops at 10,000: list_findings
+	// reads it.
+	ListFindingsBySpec(ctx context.Context, c finding.FilterCaller, spec *filterspec.Spec) (finding.FindingListPage, error)
+	// FindingTurns says whose turn each finding is; the findings come from a
+	// read as the caller.
+	FindingTurns(ctx context.Context, tenantID string, findings []*vulnerability.Finding) (map[shared.ID]vulnerability.FindingTurn, error)
 	// GetFindingWithScope enforces the caller's data-scope + pentest membership
 	// (never the admin-bypass GetFinding).
 	GetFindingWithScope(ctx context.Context, tenantID, findingID, actingUserID string, isAdmin bool) (*vulnerability.Finding, error)
+	// GetFindingsWithScope is GetFindingWithScope for a set.
+	GetFindingsWithScope(ctx context.Context, tenantID string, ids []shared.ID, actingUserID string, isAdmin bool) (map[shared.ID]*vulnerability.Finding, error)
 	// GetFindingStatsBySpec is the findings stats over the findings list's
 	// compiled filter, as the caller: the same WHERE (tenant, data scope,
 	// member visibility, branch default) as ListCVEExposures, so the two
@@ -113,6 +119,8 @@ type mcpAssetReader interface {
 	// ListAssetsWhere is the inventory list on its registry, as the caller.
 	ListAssetsWhere(ctx context.Context, c asset.ListCaller, q asset.ListQuery) (assetdom.WhereResult, error)
 	GetAsset(ctx context.Context, tenantID, assetID string) (*assetdom.Asset, error)
+	// GetAssets is GetAsset for a set.
+	GetAssets(ctx context.Context, tenantID string, ids []shared.ID) (map[shared.ID]*assetdom.Asset, error)
 }
 
 // mcpPentestReader is the narrow read surface the pentest report-writing tools
@@ -167,6 +175,10 @@ type mcpTool struct {
 	// decides (mcp_propose_tools.go): it runs only for a connection a person
 	// made, never for an oct_ key.
 	Propose bool
+	// OwnConnection marks a tool about the connection itself
+	// (mcp_ai_agent_tools.go): only a connection a person made has it. It changes
+	// what the application says about itself, never the organization's data.
+	OwnConnection bool
 	// ActPerm names the permission whose kind of work the tool is, for the
 	// organization's choice of when AI asks (mcp_acts.go); RequiredPerm when
 	// empty.
@@ -231,6 +243,8 @@ type MCPHandler struct {
 	// confirmer and comments back the write tools (SetWriteTools).
 	confirmer mcpConfirmer
 	comments  mcpFindingCommenter
+	// views are the saved views of the person (SetSavedViews).
+	views mcpSavedViews
 	// work backs the parts of get_finding and my_work (SetWorkReaders).
 	work MCPWorkReaders
 	// approvals backs the proposal tools (SetProposalTools); webBase is the
@@ -271,8 +285,10 @@ type MCPHandler struct {
 	organizations mcpOrganizationReader
 	people        mcpPersonReader
 	// details backs include of get_finding (SetFindingDetails).
-	details                       mcpDetailsReader
-	detailsPerHour, detailsPerDay *tenantRateLimiter
+	details      mcpDetailsReader
+	detailsReads *hourWindow
+	// aiAgentWork backs the tools of a connected agent (SetAIAgentWork).
+	aiAgentWork mcpAIAgentWork
 }
 
 // mcpFullDataRoles is the data-scope enforcer's person-level role fact
@@ -474,7 +490,7 @@ func (h *MCPHandler) toolsListResult(ctx context.Context) map[string]any {
 		// that deletes. A proposal files a request or
 		// saves a draft, so it is no more read-only, or safe to repeat, than a
 		// write tool: an application may run a read-only tool without asking.
-		readOnly := !t.changes() && !t.Runner
+		readOnly := !t.changesData() && !t.Runner
 		entry["annotations"] = map[string]any{"readOnlyHint": readOnly, "destructiveHint": t.Runner, "idempotentHint": readOnly, "openWorldHint": false}
 		list = append(list, entry)
 	}
@@ -537,6 +553,13 @@ func (h *MCPHandler) handleToolsCall(w http.ResponseWriter, r *http.Request, req
 		return
 	}
 
+	if tool.OwnConnection && !proposeToolsUsable(ctx) {
+		h.auditToolCall(r, tenantID, tool, p.Arguments, auditdom.ResultDenied, true, 0)
+		h.writeResult(w, req.ID, toolErrorResult(mcpError{Code: mcpErrConnectionRequired,
+			Message: "this tool belongs to an application a person connected; an API key has none." + mcpPolicyDecision()}))
+		return
+	}
+
 	callArgs := p.Arguments
 	if tool.changes() {
 		res, canonical, done := h.beforeAct(r, tool, tenantID, p.Arguments)
@@ -558,6 +581,7 @@ func (h *MCPHandler) handleToolsCall(w http.ResponseWriter, r *http.Request, req
 
 	ctx, details := withDetailsNote(ctx)
 	text, terr := h.callTool(ctx, tenantID, tool, callArgs)
+	h.auditDetailsLimit(r, tenantID, details)
 	if terr != nil {
 		h.auditToolCall(r, tenantID, tool, p.Arguments, auditdom.ResultFailure, true, len(text), details.pairs()...)
 		h.writeResult(w, req.ID, toolErrorResult(*terr))
@@ -577,6 +601,10 @@ func (t *mcpTool) perms() []string {
 	}
 	return out
 }
+
+// changesData reports whether the tool needs its module fully on. What an agent
+// says about itself, or about its work, is stored.
+func (t *mcpTool) changesData() bool { return t.Write || t.Propose || t.OwnConnection }
 
 // permitted reports whether the caller holds what opens the tool.
 func (t *mcpTool) permitted(ctx context.Context) bool { return len(t.lacks(ctx)) == 0 }
@@ -605,7 +633,7 @@ func (t *mcpTool) lacks(ctx context.Context) []string {
 // that is the key's scopes (keys are never admin); for the in-product
 // assistant it is the person's own session.
 func (h *MCPHandler) toolGate(ctx context.Context, tenantID string, tool *mcpTool) *mcpError {
-	if !h.moduleEnabled(ctx, tenantID, tool.Module, tool.Write || tool.Propose) {
+	if !h.moduleEnabled(ctx, tenantID, tool.Module, tool.changesData()) {
 		return &mcpError{Code: mcpErrModuleDisabled, Message: mcpModuleNotEnabled}
 	}
 	if !tool.permitted(ctx) {
@@ -681,15 +709,20 @@ func (h *MCPHandler) auditToolCall(r *http.Request, tenantID string, tool *mcpTo
 	}
 	addAuditMetadata(event.Metadata, extra)
 	oauthAuditMetadata(r, event.Metadata)
-	actx := auditapp.AuditContext{
+	auditapp.RecordOrWarn(ctx, h.logger, h.audit, mcpAuditContext(r, tenantID), event)
+}
+
+// mcpAuditContext is who called, for an audit entry.
+func mcpAuditContext(r *http.Request, tenantID string) auditapp.AuditContext {
+	ctx := r.Context()
+	return auditapp.AuditContext{
 		TenantID:   tenantID,
 		ActorID:    middleware.GetUserID(ctx),
 		ActorEmail: auditActorEmail(ctx),
 		ActorIP:    auditClientIP(r),
 		UserAgent:  r.UserAgent(),
-		RequestID:  middleware.GetRequestID(r.Context()),
+		RequestID:  middleware.GetRequestID(ctx),
 	}
-	auditapp.RecordOrWarn(ctx, h.logger, h.audit, actx, event)
 }
 
 // Metadata keys of the tool and prompt audit rows (MCP and the assistant).
@@ -725,15 +758,7 @@ func (h *MCPHandler) auditPromptGet(r *http.Request, tenantID string, prompt *mc
 	}
 	addAuditMetadata(event.Metadata, extra)
 	oauthAuditMetadata(r, event.Metadata)
-	actx := auditapp.AuditContext{
-		TenantID:   tenantID,
-		ActorID:    middleware.GetUserID(ctx),
-		ActorEmail: auditActorEmail(ctx),
-		ActorIP:    auditClientIP(r),
-		UserAgent:  r.UserAgent(),
-		RequestID:  middleware.GetRequestID(r.Context()),
-	}
-	auditapp.RecordOrWarn(ctx, h.logger, h.audit, actx, event)
+	auditapp.RecordOrWarn(ctx, h.logger, h.audit, mcpAuditContext(r, tenantID), event)
 }
 
 // auditClientIP resolves the caller IP. Forwarding headers count only from a

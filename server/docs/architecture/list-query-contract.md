@@ -127,6 +127,9 @@ person: its latest approved request for that status has `single_person` or
 `self_approved`; [finding-status-lifecycle.md](finding-status-lifecycle.md#approval-levels-false-positive-and-risk-acceptance)).
 The findings list offers it in Add filter as "Decided by one person".
 
+Field added for whose turn it is: `turn` (any of `check`, `fix`, `approver`, `platform`; computed,
+[finding-status-lifecycle.md](finding-status-lifecycle.md#whose-turn-it-is)).
+
 Fields added for the dashboard's closure quality widget
 ([dashboards](dashboards.md#closure-quality-campaigns-and-detection-quality)):
 `resolved_by` (`is_null` only: whether a person closed the finding, never
@@ -298,6 +301,14 @@ that reads another table pins the caller's tenant.
   every total shows "10,000+" when `total_capped` is true.
 - List and count run in one read-only transaction under a 5 s statement
   timeout.
+
+## Findings total
+
+`GET /findings` and `POST /findings/search` count every match unless the
+request says `count=capped`: `total` then stops at 10,000 and `total_capped`
+is true when more match ([findings-list-count.md](../specs/findings-list-count.md)).
+The rows are the same either way. The web always sends it, shows "10,000+",
+and offers a change of all matching findings only up to its limit of 10,000.
 
 ## Errors
 

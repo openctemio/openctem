@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/openctemio/openctem/server/internal/app/findingdetails"
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	remediationapp "github.com/openctemio/openctem/server/internal/app/remediation"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
@@ -212,7 +213,7 @@ func (h *MCPHandler) toolGetTask(ctx context.Context, tenantID string, raw json.
 	rows := make([]mcpTaskFindingDTO, 0, len(res.Data))
 	for _, m := range res.Data {
 		fid := m.FindingID.String()
-		rows = append(rows, mcpTaskFindingDTO{ID: fid, Title: m.Title, Severity: m.Severity, Status: m.Status, PriorityClass: m.PriorityClass,
+		rows = append(rows, mcpTaskFindingDTO{ID: fid, Title: findingdetails.InText(m.Title, false), Severity: m.Severity, Status: m.Status, PriorityClass: m.PriorityClass,
 			Asset: m.AssetName, SLADeadline: m.SLADeadline, Verified: m.Verified, ConsoleURL: h.findingURL(ctx, tenantID, fid)})
 	}
 	data["findings"] = rows

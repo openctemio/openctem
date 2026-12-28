@@ -72,9 +72,9 @@ func insertFindingComment(ctx context.Context, db interface {
 		INSERT INTO finding_comments (
 			id, tenant_id, finding_id, author_id, content,
 			is_status_change, old_status, new_status,
-			created_at, updated_at, is_internal, visibility
+			created_at, updated_at, is_internal, visibility, mcp_grant_id
 		)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 	`
 
 	_, err := db.ExecContext(ctx, query,
@@ -90,6 +90,7 @@ func insertFindingComment(ctx context.Context, db interface {
 		comment.UpdatedAt(),
 		comment.IsInternal(),
 		string(comment.Visibility()),
+		connectionArg(comment.ConnectionID()),
 	)
 
 	if err != nil {
@@ -114,11 +115,12 @@ func (r *FindingCommentRepository) GetByTenantAndID(ctx context.Context, tenantI
 
 // Update updates an existing comment. The WHERE clause requires the
 // row's tenant to match the caller's so a stale or cross-tenant
-// commentID cannot slip through a bypassed service check.
+// commentID cannot slip through a bypassed service check. The new text is not
+// what an AI application wrote any more, so its connection is forgotten.
 func (r *FindingCommentRepository) Update(ctx context.Context, comment *vulnerability.FindingComment) error {
 	query := `
 		UPDATE finding_comments SET
-			content = $2, updated_at = $3
+			content = $2, updated_at = $3, mcp_grant_id = NULL
 		WHERE id = $1 AND tenant_id = $4
 	`
 

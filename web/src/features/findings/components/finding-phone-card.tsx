@@ -13,6 +13,7 @@ import { SlaDueChip } from '@/features/sla/components/sla-due-chip'
 import { useTranslation } from '@/context/i18n-provider'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { maskSensitiveText } from '@/lib/mask-sensitive'
+import { FindingTurnPerson } from '@/features/findings/components/finding-turn'
 import { findingRowTone } from '@/features/findings/lib/row-tone'
 import { BranchOnlyBadge } from '@/features/findings/components/branch-only-badge'
 import { OutOfScopeBadge } from '@/features/shared/components/out-of-scope-badge'
@@ -40,7 +41,8 @@ const CONTROL_SELECTOR =
  * mode); the title on up to two lines; the asset and the place on it, one line;
  * the id (the CVE, else the rule), the status and the exploit mark, then the
  * branch-only and duplicates marks
- * when the finding has them. A tap anywhere on the card opens the finding; the title is
+ * when the finding has them; last, whose turn it is (nothing when nobody's).
+ * A tap anywhere on the card opens the finding; the title is
  * the link that does so from the keyboard, named by the whole title. The
  * checkbox and the menu are separate targets, so a tap on one never opens
  * the finding and a tap on the body never changes the selection.
@@ -140,6 +142,7 @@ export function FindingPhoneCard({ finding: f, selection, onOpen, menu }: Findin
         <OutOfScopeBadge hidden={f.assetOutOfScope} kind={f.assetOutOfScopeKind} />
         <DuplicatesChip count={f.duplicatesMarked} interactive={false} />
       </div>
+      <FindingTurnPerson turn={f.turn} fixer={f.assignee} className="text-xs" />
     </div>
   )
 }

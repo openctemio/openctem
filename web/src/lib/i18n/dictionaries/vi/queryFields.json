@@ -131,6 +131,7 @@
   "queryFields.findings.state": "Đang mở (open), đã sửa (fixed), đã bỏ qua (dispositioned), đã đóng (closed) hoặc tất cả (all)",
   "queryFields.findings.status": "Trạng thái xử lý: mới (new), đã xác nhận (confirmed), đang xử lý (in_progress), đã xử lý (resolved)…",
   "queryFields.findings.tool_name": "Công cụ báo cáo, vd. nuclei",
+  "queryFields.findings.turn": "Đang chờ ai: check, fix, approver hoặc platform",
   "queryFields.findings.updated_at": "Thời điểm bản ghi thay đổi gần nhất",
   "queryFields.findings.validation": "Có tái hiện được khi kiểm tra thủ công hay không",
   "queryFields.findings.verification_state": "Kết quả kiểm tra lại: verified, not_reproduced, held…",

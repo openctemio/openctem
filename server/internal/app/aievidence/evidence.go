@@ -111,6 +111,8 @@ type Policies interface {
 type Service struct {
 	store    Store
 	policies Policies
+	// personal: see composer.
+	personal bool
 }
 
 // NewService builds the service.
@@ -194,15 +196,17 @@ func (s *Service) Stored(ctx context.Context, findings []*vulnerability.Finding,
 	return s.build(ctx, tenantID, findings, aipolicy.ClassRestricted, hosts)
 }
 
-// ForOutside returns the cleaned text for an AI application that is no
-// connection of the platform. The caller has checked, for this call, that the
-// organization and the person allow it and that the person may read f.
-func ForOutside(ctx context.Context, store Store, f *vulnerability.Finding) (Evidence, error) {
-	if f == nil {
-		return Evidence{}, fmt.Errorf("%w: no finding", shared.ErrValidation)
+// ForOutside returns, by finding id, the cleaned text for an AI application
+// that is no connection of the platform. Personal data is masked too, before a
+// text is cut. The caller has checked, for this call,
+// that the organization and the person allow it and that the person may read
+// every finding.
+func ForOutside(ctx context.Context, store Store, findings []*vulnerability.Finding) (map[shared.ID]Evidence, error) {
+	tenantID, err := oneTenant(findings)
+	if err != nil || len(findings) == 0 {
+		return map[shared.ID]Evidence{}, err
 	}
-	out, err := NewService(store, nil).build(ctx, f.TenantID(), []*vulnerability.Finding{f}, aipolicy.ClassRestricted, nil)
-	return out[f.ID()], err
+	return (&Service{store: store, personal: true}).build(ctx, tenantID, findings, aipolicy.ClassRestricted, nil)
 }
 
 func oneTenant(findings []*vulnerability.Finding) (shared.ID, error) {
@@ -249,7 +253,7 @@ func (s *Service) build(ctx context.Context, tenantID shared.ID, findings []*vul
 		if hosts != nil {
 			names = hosts(f)
 		}
-		out[f.ID()] = compose(f, rec, ceiling, names)
+		out[f.ID()] = compose(f, rec, ceiling, names, s.personal)
 	}
 	return out, nil
 }

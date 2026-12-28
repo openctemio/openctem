@@ -11,7 +11,8 @@ import (
 )
 
 // "Work for you" and "Read what you may read" follow the table of kinds of
-// work: every permission is carried by one of the two, or by no scope at all.
+// work: every permission is carried by one of the two, only by a scope of its
+// own, or by no scope at all.
 func TestWideScopesFollowTheKindsOfWork(t *testing.T) {
 	for _, p := range permission.AllPermissions() {
 		read := slices.Contains(catalog[ScopeRead].perms, p)
@@ -19,8 +20,9 @@ func TestWideScopesFollowTheKindsOfWork(t *testing.T) {
 		if read && work {
 			t.Errorf("%s is carried by both", p)
 		}
-		if (read || work) == NeverOverMCP(string(p)) {
-			t.Errorf("%s: read %v, work %v, never carried %v", p, read, work, NeverOverMCP(string(p)))
+		out := NeverOverMCP(string(p)) || aiact.OwnScopeOnly(string(p))
+		if (read || work) == out {
+			t.Errorf("%s: read %v, work %v, left out %v", p, read, work, out)
 		}
 		if read && !strings.HasSuffix(string(p), ":read") {
 			t.Errorf("%s is no reading", p)
@@ -44,21 +46,91 @@ func TestOnlyTheseAreCarriedForANarrowerAct(t *testing.T) {
 	}
 }
 
+// What a person allows by itself is on the scope made for it and on no other,
+// today's or a later one, and that scope does give it.
+func TestOwnScopeOnly_IsOnItsScopeAndNoOther(t *testing.T) {
+	want := map[permission.Permission][]Scope{
+		"ai_work:take": {"mcp:work.take"},
+	}
+	for _, p := range permission.AllPermissions() {
+		if aiact.OwnScopeOnly(string(p)) != (want[p] != nil) {
+			t.Errorf("%s: only by its own scope %v, want %v", p, aiact.OwnScopeOnly(string(p)), want[p] != nil)
+		}
+	}
+	for p, scopes := range want {
+		var got []Scope
+		for _, s := range AllScopes() {
+			if slices.Contains(Permissions([]Scope{s}), string(p)) {
+				got = append(got, s)
+			}
+		}
+		if !slices.Equal(got, scopes) {
+			t.Errorf("%s is given by %v, want %v", p, got, scopes)
+		}
+	}
+}
+
+// Every permission is named once: in testdata/carried.txt with its wide scope,
+// or in testdata/not_carried.txt with why it is left out. A new one fails here
+// until somebody decides.
+func TestEveryPermissionIsInOrOut(t *testing.T) {
+	named := map[string]string{}
+	for _, file := range []string{"testdata/carried.txt", "testdata/not_carried.txt"} {
+		for line := range pinned(t, file) {
+			i := strings.LastIndex(line, " ")
+			why, p := line[:i], line[i+1:]
+			if other, twice := named[p]; twice {
+				t.Errorf("%s is named twice: %q and %q", p, other, why)
+			}
+			named[p] = why
+		}
+	}
+	for _, p := range permission.AllPermissions() {
+		why, ok := named[string(p)]
+		delete(named, string(p))
+		want := "never"
+		switch {
+		case !ok:
+			t.Errorf("%s is new: name it in testdata/carried.txt or testdata/not_carried.txt after a review", p)
+			continue
+		case slices.Contains(catalog[ScopeRead].perms, p):
+			want = string(ScopeRead)
+		case slices.Contains(catalog[ScopeWrite].perms, p):
+			want = string(ScopeWrite)
+		case aiact.OwnScopeOnly(string(p)):
+			want = "own scope"
+		}
+		if why != want {
+			t.Errorf("%s is named %q, and it is %q", p, why, want)
+		}
+	}
+	for p, why := range named {
+		t.Errorf("%q names %s, which is no permission", why, p)
+	}
+}
+
+// pinned reads the lines of a list in testdata.
+func pinned(t *testing.T, file string) map[string]bool {
+	t.Helper()
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := map[string]bool{}
+	for _, line := range strings.Split(string(raw), "\n") {
+		if line != "" && !strings.HasPrefix(line, "#") {
+			lines[line] = true
+		}
+	}
+	return lines
+}
+
 // The two wide scopes carry exactly the permissions of
 // testdata/carried.txt. A role that gets another permission, or a permission
 // moved to another kind of work, widens nothing until its line is added here
 // and read by a reviewer.
 func TestWideScopesArePinned(t *testing.T) {
-	raw, err := os.ReadFile("testdata/carried.txt")
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := map[string]bool{}
-	for _, line := range strings.Split(string(raw), "\n") {
-		if line != "" && !strings.HasPrefix(line, "#") {
-			want[line] = true
-		}
-	}
+	want := pinned(t, "testdata/carried.txt")
 	for _, s := range []Scope{ScopeRead, ScopeWrite} {
 		for _, p := range catalog[s].perms {
 			if line := string(s) + " " + string(p); !want[line] {

@@ -15,12 +15,15 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/pkg/crypto"
+	"github.com/openctemio/openctem/server/pkg/domain/aiaccess"
+	"github.com/openctemio/openctem/server/pkg/domain/aiagentwork"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
@@ -33,6 +36,11 @@ import (
 // with an active account (apikey.NewMembershipChecker).
 type MembershipChecker interface {
 	IsActiveMember(ctx context.Context, tenantID, userID shared.ID) (bool, error)
+}
+
+// AIAccess answers how far a person may use AI now (the list of who can use AI).
+type AIAccess interface {
+	LevelOf(ctx context.Context, tenant, person shared.ID) (aiaccess.Level, error)
 }
 
 // HolderPermissions returns what a user holds in a tenant now; all=true for
@@ -81,11 +89,13 @@ type Service struct {
 	fetcher       MetadataFetcher
 	members       MembershipChecker
 	permissions   HolderPermissions
+	aiAccess      AIAccess
 	fullData      FullDataChecker
 	reach         ReachCounter
 	factor        SecondFactor
 	refusals      recentRefusals
 	stepUp        shared.RecentAuthGate
+	work          WorkAgreements
 	policies      PolicyReader
 	connections   mcpoauth.ConnectionRepository
 	clients       mcpoauth.ClientRepository
@@ -112,6 +122,9 @@ type Config struct {
 	Fetcher     MetadataFetcher
 	Members     MembershipChecker
 	Permissions HolderPermissions
+	// AIAccess is the list of who can use AI; without it
+	// MayHaveWorkTaken is an error.
+	AIAccess AIAccess
 	// FullData lets a person with a full-data role allow a connection to
 	// read all organization data (RFC-062 MA25); nil keeps every connection
 	// scoped.
@@ -160,7 +173,7 @@ func NewService(c Config) (*Service, error) {
 	}
 	return &Service{
 		repo: c.Repository, endpoints: c.Endpoints, pepper: c.Pepper, oldPeppers: c.OldPeppers,
-		fetcher: c.Fetcher, members: c.Members, permissions: c.Permissions, fullData: c.FullData, reach: c.Reach, factor: c.SecondFactor, audit: c.Audit,
+		fetcher: c.Fetcher, members: c.Members, permissions: c.Permissions, aiAccess: c.AIAccess, fullData: c.FullData, reach: c.Reach, factor: c.SecondFactor, audit: c.Audit,
 		policies: c.Policies, trustedHosts: NormalizeTrustedHosts(c.TrustedClientHosts), connections: c.Connections,
 		clients: c.Clients, dcrEnabled: c.DynamicRegistration, replay: c.Replay,
 		confirmations:  c.Confirmations,
@@ -363,7 +376,10 @@ type ConsentView struct {
 	// how that choice starts.
 	WideReadAvailable bool
 	WideRead          bool
-	ExpiresAt         time.Time
+	// Work is the work the person could give the application, with what is
+	// ticked; nil when they cannot give it any.
+	Work      *aiagentwork.Connection
+	ExpiresAt time.Time
 	// Device flow: a terminal asked with a user code. The page shows where
 	// the request came from and when, and never calls the client verified.
 	Flow               mcpoauth.Flow
@@ -418,7 +434,13 @@ func (s *Service) ConsentRequest(ctx context.Context, requestID, userID, tenantI
 	if req.Flow == mcpoauth.FlowDevice {
 		s.deviceConsentView(view, req, pol)
 	}
+	if err := s.consentWork(ctx, view, pol, req.Client, userID, tenantID, all, held); err != nil {
+		return nil, err
+	}
 	for _, sc := range req.Scopes {
+		if sc == mcpoauth.ScopeWorkTake {
+			continue // the kinds of work ask for it
+		}
 		allowed := allowsScope(pol, sc)
 		view.Scopes = append(view.Scopes, ScopeView{
 			Scope: sc, Title: mcpoauth.Title(sc), Write: mcpoauth.IsWrite(sc),
@@ -495,9 +517,40 @@ func (s *Service) ApproveAccess(ctx context.Context, requestID, userID, tenantID
 	return s.ApproveChoice(ctx, requestID, userID, tenantID, Choice{FullData: fullData}, actor)
 }
 
+// grantable returns the scopes the person can give, sorted: those that stand on
+// a permission they hold, and taking work when they agreed to a kind of it.
+func grantable(asked []mcpoauth.Scope, takesWork, all bool, held []string) []mcpoauth.Scope {
+	granted := make([]mcpoauth.Scope, 0, len(asked)+1)
+	if takesWork {
+		granted = append(granted, mcpoauth.ScopeWorkTake)
+	}
+	for _, sc := range asked {
+		if sc == mcpoauth.ScopeWorkTake {
+			continue // granted by the kinds of work, never by asking for it
+		}
+		if all || len(intersect(mcpoauth.Permissions([]mcpoauth.Scope{sc}), held)) > 0 {
+			granted = append(granted, sc)
+		}
+	}
+	slices.Sort(granted)
+	return granted
+}
+
+// mayAllowFullData asks what allowing access to all organization data needs: a
+// full-data role now and a fresh step-up.
+func (s *Service) mayAllowFullData(ctx context.Context, tenantID, userID shared.ID, all bool) error {
+	if !s.holdsFullData(ctx, tenantID, userID, all) {
+		return ErrFullDataNotAllowed
+	}
+	if s.stepUp == nil {
+		return ErrFullDataStepUp
+	}
+	return s.stepUp.RequireRecentAuth(ctx, userID.String())
+}
+
 // ApproveChoice is ApproveAccess with every choice of the consent page.
 func (s *Service) ApproveChoice(ctx context.Context, requestID, userID, tenantID shared.ID, choice Choice, actor Actor) (string, error) {
-	fullData := choice.FullData
+	fullData, ticked := choice.FullData, choice.Work
 	now := s.now()
 	req, err := s.repo.ClaimRequest(ctx, requestID, userID, now)
 	if err != nil || req.Client.BlockedAt != nil {
@@ -513,6 +566,9 @@ func (s *Service) ApproveChoice(ctx context.Context, requestID, userID, tenantID
 	}
 	if s.blockedReason(pol, req.Client, tenantID) != "" {
 		return "", ErrPolicy
+	}
+	if err := s.refuseMemberName(ctx, req.Client, tenantID); err != nil {
+		return "", err
 	}
 	device := req.Flow == mcpoauth.FlowDevice
 	if deviceRefused(pol, req.Flow) {
@@ -530,24 +586,17 @@ func (s *Service) ApproveChoice(ctx context.Context, requestID, userID, tenantID
 	if err != nil {
 		return "", fmt.Errorf("read permissions: %w", err)
 	}
-	granted := make([]mcpoauth.Scope, 0, len(req.Scopes))
-	for _, sc := range allowedScopes(pol, req.Scopes) {
-		if all || len(intersect(mcpoauth.Permissions([]mcpoauth.Scope{sc}), held)) > 0 {
-			granted = append(granted, sc)
-		}
+	takesWork, err := s.approvedWork(ctx, pol, req.Client, userID, tenantID, ticked, all, held)
+	if err != nil {
+		return "", err
 	}
+	granted := grantable(allowedScopes(pol, req.Scopes), takesWork, all, held)
 	granted, allowed.WideRead = chosenWideRead(granted, choice.WideRead)
 	if len(granted) == 0 {
 		return "", ErrNothingToGrant
 	}
 	if fullData {
-		if !s.holdsFullData(ctx, tenantID, userID, all) {
-			return "", ErrFullDataNotAllowed
-		}
-		if s.stepUp == nil {
-			return "", ErrFullDataStepUp
-		}
-		if err := s.stepUp.RequireRecentAuth(ctx, userID.String()); err != nil {
+		if err := s.mayAllowFullData(ctx, tenantID, userID, all); err != nil {
 			return "", err
 		}
 	}
@@ -580,6 +629,13 @@ func (s *Service) ApproveChoice(ctx context.Context, requestID, userID, tenantID
 	}
 	if err := s.repo.ApproveRequest(ctx, req.ID, userID, tenantID, req.Client.ID, granted, allowed, proof, codeHash, now.Add(mcpoauth.CodeTTL), now); err != nil {
 		return "", ErrConsentUnavailable
+	}
+	if ticked != nil && s.work != nil {
+		// Without this record the scope gives nothing, so a failure here leaves
+		// an approval that can take no work, and no code goes out.
+		if err := s.work.Agree(ctx, tenantID, userID, req.Client.ID, req.Client.Name, ticked, actor); err != nil {
+			return "", fmt.Errorf("store the agreement about work: %w", err)
+		}
 	}
 	s.logAudit(ctx, tenantID.String(), userID.String(), actor,
 		deviceAuditMetadata(auditapp.NewSuccessEvent(auditdom.ActionMCPClientAuthorized, auditdom.ResourceTypeMCPGrant, req.ID.String()).
@@ -792,6 +848,7 @@ func (s *Service) issueGrant(ctx context.Context, req *mcpoauth.AuthRequest, jkt
 		s.log.Error("mcp oauth: create grant", "error", err.Error())
 		return nil, oauthErr("server_error", "try again")
 	}
+	resp.Scope = mcpoauth.Join(allowedScopes(pol, grant.Scopes))
 	s.logAudit(ctx, grant.TenantID.String(), grant.UserID.String(), actor,
 		auditapp.NewSuccessEvent(auditdom.ActionMCPTokenIssued, auditdom.ResourceTypeMCPGrant, grant.ID.String()).
 			WithResourceName(grant.Client.Name).
@@ -887,7 +944,8 @@ func (s *Service) refresh(ctx context.Context, form url.Values, dpopProof string
 	if err != nil {
 		return nil, oauthErr("server_error", "try again")
 	}
-	if err := s.repo.RotateRefresh(ctx, grant.TenantID, hash, narrowed, now, tokens...); err != nil {
+	stored, err := s.repo.RotateRefresh(ctx, grant.TenantID, hash, narrowed, now, tokens...)
+	if err != nil {
 		if errors.Is(err, mcpoauth.ErrRefreshReused) {
 			// Lost a race with another use of the same token: someone else
 			// holds a copy.
@@ -896,6 +954,9 @@ func (s *Service) refresh(ctx context.Context, form url.Values, dpopProof string
 		}
 		s.log.Error("mcp oauth: rotate refresh token", "error", err.Error())
 		return nil, oauthErr("server_error", "try again")
+	}
+	if stored != nil {
+		resp.Scope = mcpoauth.Join(allowedScopes(pol, stored))
 	}
 	return resp, nil
 }
@@ -990,7 +1051,9 @@ type Principal struct {
 	UserID     string
 	ClientID   string
 	ClientName string
-	Scopes     []mcpoauth.Scope
+	// ClientRef is the application in the registry of this platform.
+	ClientRef shared.ID
+	Scopes    []mcpoauth.Scope
 	// Permissions is what the request may do: the permissions of the
 	// granted scopes the user still holds.
 	Permissions []string
@@ -1091,6 +1154,7 @@ func (s *Service) AuthenticateAccessToken(ctx context.Context, raw, ip string, d
 		UserID:      grant.UserID.String(),
 		ClientID:    grant.Client.ClientID,
 		ClientName:  grant.Client.Name,
+		ClientRef:   grant.Client.ID,
 		Scopes:      grant.Scopes,
 		Permissions: effective,
 		HeldAll:     all,

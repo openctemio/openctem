@@ -61,6 +61,12 @@ describe('parseListContext', () => {
     expect(c?.label).toHaveLength(120)
   })
 
+  it('keeps the key of a built-in name only when it looks like one', () => {
+    const key = (labelKey: unknown) => parseListContext({ ...ctx(), labelKey })?.labelKey
+    expect(key('findings.view.all')).toBe('findings.view.all')
+    for (const odd of ['<b>x</b>', 'one', 3, undefined]) expect(key(odd)).toBeUndefined()
+  })
+
   it('is no context when malformed', () => {
     expect(parseListContext('not json')).toBeNull()
     expect(parseListContext({ ...ctx(), ids: [] })).toBeNull()
@@ -103,6 +109,16 @@ describe('mergePage', () => {
     const before = mergePage(c, 10, [id(19), id(20)], 31)
     expect(before.ids).toEqual([id(19), id(20), id(21), id(22)])
     expect(before.offset).toBe(18)
+  })
+
+  it('keeps that the list stopped counting, through storage and the next page', () => {
+    const store = memStore()
+    writeListContext(ctx({ total: 10000, totalCapped: true }), store)
+    const c = readListContext(store)
+    expect(c?.totalCapped).toBe(true)
+    const two = ctx({ ids: [id(21), id(22)], offset: 20, perPage: 2, total: 10000 })
+    expect(mergePage(two, 12, [id(23)], 10000, true).totalCapped).toBe(true)
+    expect(mergePage(two, 12, [id(23)], 23).totalCapped).toBe(false)
   })
 
   it('ignores a page that does not touch the known ids', () => {

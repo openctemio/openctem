@@ -356,6 +356,11 @@ API keys are refused on both prefixes; the tenant is the session's. Design: `mcp
 | `GET`/`POST`/`DELETE /api/v1/mcp-access/clients` | `settings:read` / owner or administrator **and** `settings:write` + a recent sign-in |
 | `GET`/`DELETE /api/v1/mcp-access/connections` | owner or administrator (`RequireAdmin`) |
 | `GET`/`DELETE /api/v1/mcp-access/my-connections`, `POST`/`DELETE …/{id}/ask-first` | any member, own connections only |
+| `GET /api/v1/mcp-access/my-agents` | any member in a browser session, the applications they connected themselves |
+| `PUT /api/v1/mcp-access/my-agents/{client_ref}/kinds` | the same, with a recent sign-in when the organization asks for one; somebody else's agent is 404; audited |
+| `POST /api/v1/agent-work` | `findings:read`, `ai_triage:trigger` and `ai_work:take`, in a browser session, to an own agent; a finding out of the caller's data scope is `NOT_FOUND`; needs the AI triage module; audited |
+| `POST /api/v1/mcp-access/work-items/{id}/cancel` | `findings:read`, and the giver or an administrator (404 otherwise); audited |
+| `GET /api/v1/findings/{id}/agent-work` | `findings:read` on a finding the caller may open; a pentest campaign's client gets none; the note only for its giver |
 
 #### Components (`/api/v1/components`)
 
@@ -3033,6 +3038,39 @@ existing members, invitations and defaults do not change.
 
 `TestFixerRoles_AreBounded` pins both permission lists.
 
+## Who can use AI
+
+`internal/app/aiaccess`, spec `docs/specs/ai-access-list.md`. One list for each
+organization says who can use AI. Nobody stands on it until an owner or
+administrator adds them, and **owners and administrators are no exception**: the
+gate reads the role a person holds, never the permission check they pass.
+
+- Two roles of the organization, marked by `roles.ai_level`: `use` (ask, large work,
+  chat, an own AI application) and `work` (also, the AI takes what is assigned to
+  the person). A person or a group holds them (`user_roles`,
+  `group_role_bindings`); the highest of several ways counts. They carry no
+  permission, are no membership by themselves, and are never held by a service
+  account.
+- The gate is `requireAI(aiaccess.Use)` beside the permission checks of every route
+  that makes the AI work, and at the end of the chain of `/api/v1/mcp`. It fails
+  closed: an unreadable list is a 500, no role is `403 AI_ACCESS_REQUIRED`. An API key
+  and a connected application count by the person they belong to.
+  `TestAIAccess_EveryRouteIsDecided` fails when a new route under the AI's paths is
+  not decided. The assistant asks again while an answer is written.
+- Work in the background asks before each run: `aitriage.RequesterRights.UsesAI`,
+  `Holds` for a large check. It is held, not dropped.
+- The roles stand in no role list and are refused by every route that changes roles.
+  Adding a person to a group that holds one, or switching such a group on, needs an
+  owner or administrator with a recent sign-in, like the list itself.
+- The role gives no right on data. Both are asked: the list, and what the person may
+  open and do.
+
+| Route | Who |
+|---|---|
+| `GET /organization/settings/ai/access`, `GET .../access/candidates`, `GET .../access/recent-users` | owner or administrator, `settings:read` and `members:read` |
+| `PATCH /organization/settings/ai/access` | owner or administrator, `settings:write` and `members:read`, step-up |
+| `GET /me/ai-access` | every member, about themselves |
+
 ## Role templates
 
 The built-in roles (`permission.SystemRoles`) are deliberately few: **owner,
@@ -3133,6 +3171,7 @@ from a custom role to deny that one action.
 | `scans:workflows:execute` | `POST /scan-workflows/{id}/runs` | `scans:workflows:write` |
 | `ai_triage:read` | `GET /findings/ai-triage/config`, `GET /ai/runs/{id}`, `GET /ai/agents*`, reading AI checks (`GET /findings/ai-checks*`). **Not** for an AI's answer on a finding: whoever may open the finding reads it, as a colleague's comment (`GET /findings/{id}/ai-triage*`, `GET /findings/{id}/ai/runs` without what was sent and what it cost, `GET /findings/ai-triage/requests` with `findings:read`; `PUT /findings/{id}/ai-triage/look` with `findings:write`, a signed-in person). A pentest campaign's client gets none of it, as of the team's comments | `findings:read` |
 | `ai_triage:trigger` | `POST /findings/{id}/ai-triage`, `POST /findings/ai-triage/bulk` (deprecated, sunset 2027-01-15; also `findings:bulk_update`). Both work only once an organization administrator turned AI triage on (`PUT /tenants/{tenant}/settings/ai`, team admin, `settings:write`, step-up) | `findings:write` |
+| `ai_work:take` | `POST /agent-work` (with `findings:read` and `ai_triage:trigger`): give findings to an AI agent the person connected. Every role with `ai_triage:trigger` got it | new |
 | `findings:exposures:read` | `GET /exposures`, `/{id}`, `/stats`, `/{id}/history` | `findings:read` |
 | `findings:exposures:write` | `POST /exposures`, `/ingest` | `findings:write` |
 | `findings:exposures:triage` | `POST /exposures/{id}/resolve`, `/reactivate`, `/start-progress` (with `findings:write`), `PATCH /exposures/{id}/severity` (with `findings:severity`), `/accept`, `/false-positive` (with `findings:approve`) | as listed |

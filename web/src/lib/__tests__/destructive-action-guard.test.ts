@@ -47,6 +47,7 @@ const NOT_MUTATIONS = new Set([
   'delete', // Map / Set / URLSearchParams .delete
   'deleteProperty',
   'removeFilter',
+  'removeFilterParam', // a condition of a list's address
   'removeTag',
   'removeRow',
   'removeField',

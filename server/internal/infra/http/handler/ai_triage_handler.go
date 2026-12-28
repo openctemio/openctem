@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 
+	aiaccessapp "github.com/openctemio/openctem/server/internal/app/aiaccess"
 	"github.com/openctemio/openctem/server/internal/app/aitriage"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
@@ -24,9 +25,32 @@ import (
 // 2. Service availability (checks if LLM provider is configured)
 type AITriageHandler struct {
 	triageService *aitriage.AITriageService // May be nil if AI triage is not configured
+	access        *aiaccessapp.Service
 	logger        *logger.Logger
-	modules       moduleReader // nil: every module is on
+	modules       moduleReader    // nil: every module is on
+	works         *AICheckHandler // says which large work has a finding
 }
+
+// SetAccess wires who can use AI, so that the setup also says it of who asks.
+func (h *AITriageHandler) SetAccess(s *aiaccessapp.Service) { h.access = s }
+
+// ConfigOf is the AI setup of the organization with how far the person of the
+// request may use it.
+func (h *AITriageHandler) ConfigOf(ctx context.Context, tenantID shared.ID) (*aitriage.AIConfigInfo, error) {
+	out, err := h.triageService.GetAIConfig(ctx, tenantID.String())
+	if err != nil || h.access == nil {
+		return out, err
+	}
+	l, err := h.access.LevelOf(ctx, tenantID, aiPerson(ctx))
+	if err != nil {
+		return nil, err
+	}
+	out.YourRole = aiRoleName(l)
+	return out, nil
+}
+
+// SetWorks wires the large AI works.
+func (h *AITriageHandler) SetWorks(w *AICheckHandler) { h.works = w }
 
 // moduleReader is the route module gate (*middleware.ModuleGate).
 type moduleReader interface {
@@ -162,6 +186,10 @@ type TriageResultResponse struct {
 	// Settings is what the question was asked with: left out without ai_triage:read
 	// and for an answer from before it was kept.
 	Settings *aitriagedom.Settings `json:"settings,omitempty"`
+	// InWork is where a large AI work stands with the finding, as
+	// GET /findings/{id}/ai-check answers it (latest result only; left out when no
+	// work has the finding). Given also beside "data": null.
+	InWork *AICheckAtIt `json:"in_work,omitempty"`
 }
 
 // =============================================================================
@@ -258,18 +286,24 @@ func (h *AITriageHandler) GetTriageResult(w http.ResponseWriter, r *http.Request
 		// "Not found" means no triage has been run yet — return 200 with null data
 		// instead of 404, since the finding exists but just hasn't been triaged.
 		if errors.Is(err, shared.ErrNotFound) {
+			none := map[string]interface{}{"data": nil}
+			if in := h.works.InWork(r, findingID); in != nil {
+				none["in_work"] = in
+			}
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusOK)
-			_ = json.NewEncoder(w).Encode(map[string]interface{}{"data": nil})
+			_ = json.NewEncoder(w).Encode(none)
 			return
 		}
 		h.handleServiceError(w, err)
 		return
 	}
 
+	resp := h.toTriageResponse(r.Context(), result)
+	resp.InWork = h.works.InWork(r, findingID)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	_ = json.NewEncoder(w).Encode(h.toTriageResponse(r.Context(), result))
+	_ = json.NewEncoder(w).Encode(resp)
 }
 
 // GetTriageResultByID handles GET /api/v1/findings/{id}/ai-triage/{triage_id}
@@ -529,6 +563,8 @@ const (
 	// aiErrUseCaseOff: the organization turned the triage AI use case off
 	// (Settings > AI > Use cases).
 	aiErrUseCaseOff apierror.Code = "AI_USE_CASE_OFF"
+	// aiErrAIAgentOnIt: an AI agent somebody connected checks the finding now.
+	aiErrAIAgentOnIt apierror.Code = "AI_AGENT_ON_IT"
 )
 
 func (h *AITriageHandler) handleServiceError(w http.ResponseWriter, err error) {
@@ -551,6 +587,10 @@ func (h *AITriageHandler) handleServiceError(w http.ResponseWriter, err error) {
 	case errors.Is(err, aitriage.ErrUseCaseOff):
 		apierror.New(http.StatusForbidden, aiErrUseCaseOff,
 			"AI triage is turned off for this organization's use cases. An owner or administrator turns it on in Settings > AI > Use cases.").WriteJSON(w)
+
+	case errors.Is(err, aitriage.ErrAIAgentOnIt):
+		apierror.New(http.StatusConflict, aiErrAIAgentOnIt,
+			"An AI agent is checking this finding now. The finding shows which one and who gave it.").WriteJSON(w)
 
 	case errors.Is(err, aitriage.ErrPolicyRestricted):
 		apierror.New(http.StatusForbidden, aiErrPolicyRestricted,
@@ -593,9 +633,12 @@ func (h *AITriageHandler) GetConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	tenantID := middleware.MustGetTenantID(r.Context())
-
-	config, err := h.triageService.GetAIConfig(r.Context(), tenantID)
+	tenantID, err := shared.IDFromString(middleware.MustGetTenantID(r.Context()))
+	if err != nil {
+		h.handleServiceError(w, err)
+		return
+	}
+	config, err := h.ConfigOf(r.Context(), tenantID)
 	if err != nil {
 		h.handleServiceError(w, err)
 		return

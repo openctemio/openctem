@@ -347,6 +347,9 @@ func (r *MCPOAuthRepository) RedeemRequest(ctx context.Context, requestID shared
 		if n, _ := res.RowsAffected(); n == 0 {
 			return mcpoauth.ErrCodeReused
 		}
+		if g.Scopes, err = storeAIAgentWorkScope(ctx, tx, g.TenantID, g.ID.String()); err != nil {
+			return err
+		}
 		return insertMCPTokens(ctx, tx, g.CreatedAt, tokens)
 	})
 }
@@ -438,8 +441,8 @@ func scanMCPGrantWithUse(row rowScanner) (*mcpoauth.Grant, bool, error) {
 }
 
 // RotateRefresh implements mcpoauth.Repository.
-func (r *MCPOAuthRepository) RotateRefresh(ctx context.Context, tenantID shared.ID, oldHash string, scopes []mcpoauth.Scope, now time.Time, tokens ...mcpoauth.Token) error {
-	return r.db.Transaction(ctx, func(tx *sql.Tx) error {
+func (r *MCPOAuthRepository) RotateRefresh(ctx context.Context, tenantID shared.ID, oldHash string, scopes []mcpoauth.Scope, now time.Time, tokens ...mcpoauth.Token) (stored []mcpoauth.Scope, err error) {
+	err = r.db.Transaction(ctx, func(tx *sql.Tx) error {
 		var grantID string
 		err := tx.QueryRowContext(ctx, `
 			UPDATE mcp_oauth_tokens SET used_at = $2
@@ -456,9 +459,13 @@ func (r *MCPOAuthRepository) RotateRefresh(ctx context.Context, tenantID shared.
 				grantID, pq.Array(scopeStrings(scopes)), tenantID.String()); err != nil {
 				return fmt.Errorf("narrow mcp grant: %w", err)
 			}
+			if stored, err = storeAIAgentWorkScope(ctx, tx, tenantID, grantID); err != nil {
+				return err
+			}
 		}
 		return insertMCPTokens(ctx, tx, now, tokens)
 	})
+	return stored, err
 }
 
 // RevokeGrant implements mcpoauth.Repository.
@@ -605,4 +612,23 @@ func truncate(s string, n int) string {
 		return s[:n]
 	}
 	return s
+}
+
+// MemberNames implements mcpoauth.Repository.
+func (r *MCPOAuthRepository) MemberNames(ctx context.Context, tenantID shared.ID) ([]string, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT DISTINCT u.name FROM tenant_members tm JOIN users u ON u.id = tm.user_id
+		WHERE tm.tenant_id = $1 AND tm.status = 'active' AND u.erased_at IS NULL AND u.name <> ''`, tenantID.String())
+	if err != nil {
+		return nil, fmt.Errorf("list member names: %w", err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, fmt.Errorf("scan member name: %w", err)
+		}
+		out = append(out, name)
+	}
+	return out, rows.Err()
 }

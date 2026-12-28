@@ -69,7 +69,7 @@ func TestFindingAnswer_SendsEveryTypeFieldAlone(t *testing.T) {
 	f.SetLocation("infra/s3.tf", 3, 3, 0, 0)
 	plain := f.TypeDetails()
 	bare := toFindingResponse(f)
-	row, dto := toFindingExportRow(bare), toFindingDTO(f, "example")
+	row, dto := toFindingExportRow(bare), toFindingDTO(f, "example", true)
 	base := answerFields(t, bare)
 	for _, tt := range tests {
 		covered[tt.field] = true
@@ -89,7 +89,7 @@ func TestFindingAnswer_SendsEveryTypeFieldAlone(t *testing.T) {
 			if !reflect.DeepEqual(toFindingExportRow(resp), row) {
 				t.Error("the export changed")
 			}
-			if !reflect.DeepEqual(toFindingDTO(f, "example"), dto) {
+			if !reflect.DeepEqual(toFindingDTO(f, "example", true), dto) {
 				t.Error("the answer to an outside AI app changed")
 			}
 		})

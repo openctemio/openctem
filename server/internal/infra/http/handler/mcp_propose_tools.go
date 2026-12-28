@@ -155,7 +155,7 @@ func (h *MCPHandler) prepareProposeFindingStatus(ctx context.Context, tenantID s
 	if a.Status == string(vulnerability.FindingStatusFalsePositive) && f.Status() == vulnerability.FindingStatusFalsePositive {
 		return "", nil, vulnerability.ErrAlreadyFalsePositive // nothing to ask the person for
 	}
-	title := safetext.SingleLine(f.Title(), safetext.MaxTitleRunes)
+	title := shownTitle(f, safetext.MaxTitleRunes)
 	content := a.Justification + "\n\nReason: " + a.ClosureReason
 	if a.ExpiresAt != nil {
 		content += "\nUntil: " + safetext.SingleLine(*a.ExpiresAt, safetext.MaxInlineRunes)

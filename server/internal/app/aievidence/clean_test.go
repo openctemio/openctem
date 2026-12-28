@@ -174,7 +174,7 @@ func TestCompose_GroupKey(t *testing.T) {
 		if change != nil {
 			change(it)
 		}
-		return compose(f, evidencedom.ForAI{Items: records(it), Exchanges: 1}, aipolicy.ClassRestricted, []string{host}).GroupKey
+		return compose(f, evidencedom.ForAI{Items: records(it), Exchanges: 1}, aipolicy.ClassRestricted, []string{host}, false).GroupKey
 	}
 	base := key("a.example.com", nil)
 	if base == "" || base != key("b.example.com", nil) {

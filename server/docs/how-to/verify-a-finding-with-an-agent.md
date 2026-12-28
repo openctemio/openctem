@@ -73,10 +73,12 @@ Give the agent one finding. It reads it with `get_finding`: title, severity, sta
 
 - `target` is an address (`https://shop.example.com/login`) or a host, with its port when known (`db.example.com:5432`).
 - `target_protocol` is the protocol the scanner reported (`https`, `ssh`), or `unknown`. The agent must not guess it.
+- `target_incomplete` means that parts of the address were left out: a user name and password always, the values after `?` unless
+  you allowed details. It is not the whole address. The agent asks you for it and does not test the shortened one.
 - No `target` means there is nothing to test over the network, as for a finding in code, or that the address is too long to be sent whole. The agent asks you.
 
 The description, the place and the evidence come only when an administrator allowed it under **Policy** and you allowed it for this
-agent when you connected it. The comments are never sent. The answer says what was left out and why, and the agent asks you for it.
+agent when you connected it. Comments marked for your organization only are not sent. The answer says what was left out and why, and the agent asks you for it.
 
 ## 3. Check the scope
 

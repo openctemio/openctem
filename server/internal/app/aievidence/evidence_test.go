@@ -176,7 +176,7 @@ func TestCompose_NoLoginData(t *testing.T) {
 	it.Extracted = []string{"token=" + login}
 	e := compose(finding(t, vulnerability.FindingSourceDAST),
 		evidencedom.ForAI{Items: records(it), Exchanges: 1, Output: "curl -H 'Authorization: Bearer " + login + "' https://a.example.com/x"},
-		aipolicy.ClassRestricted, nil)
+		aipolicy.ClassRestricted, nil, false)
 	if len(e.Parts) != 3 {
 		t.Fatalf("%+v", e)
 	}
@@ -203,7 +203,7 @@ func TestCompose_SignIn(t *testing.T) {
 	} {
 		it := page("", "welcome "+login)
 		it.HTTP.Request = &q
-		e := compose(f, evidencedom.ForAI{Items: records(it), Exchanges: 1}, aipolicy.ClassRestricted, nil)
+		e := compose(f, evidencedom.ForAI{Items: records(it), Exchanges: 1}, aipolicy.ClassRestricted, nil, false)
 		if strings.Contains(e.text(reqField)+e.text(respField), login) || strings.Contains(e.text(respField), "welcome") || e.reason(respField) != ReasonLogin {
 			t.Errorf("%s: %+v", name, e)
 		}
@@ -224,7 +224,7 @@ func TestCompose_NotWhole(t *testing.T) {
 	run := func(change func(*evidencedom.Item)) Evidence {
 		it := page("https://a.example.com/a", "<h1>Admin</h1>")
 		change(it)
-		return compose(f, evidencedom.ForAI{Items: records(it), Exchanges: 1}, aipolicy.ClassRestricted, nil)
+		return compose(f, evidencedom.ForAI{Items: records(it), Exchanges: 1}, aipolicy.ClassRestricted, nil, false)
 	}
 	if ok, missing := run(func(*evidencedom.Item) {}).FalsePositivePossible(f, false); !ok {
 		t.Fatalf("a whole exchange is not enough, missing %v", missing)
@@ -318,7 +318,7 @@ func TestSources(t *testing.T) {
 	f.SetFindingType(vulnerability.FindingTypeMisconfiguration)
 	f.SetMisconfigExpected("USER is not root")
 	f.SetMisconfigActual("USER root")
-	e := compose(f, evidencedom.ForAI{}, aipolicy.ClassRestricted, nil)
+	e := compose(f, evidencedom.ForAI{}, aipolicy.ClassRestricted, nil, false)
 	if ok, _ := e.FalsePositivePossible(f, false); !ok || !strings.Contains(e.text(outField), "Expected: USER is not root\nActual: USER root") {
 		t.Errorf("wrong setting: %+v", e)
 	}
@@ -333,7 +333,7 @@ func TestSources(t *testing.T) {
 func TestCompose_PicksTheProof(t *testing.T) {
 	recs := records(page("https://a.example.com/first", "1"), page("https://a.example.com/normal", "2"), page("https://a.example.com/proof", "3"))
 	recs[1].Role, recs[2].Role = evidencedom.RoleBaseline, evidencedom.RoleProof
-	e := compose(finding(t, vulnerability.FindingSourcePentest), evidencedom.ForAI{Items: recs, Exchanges: 9}, aipolicy.ClassRestricted, nil)
+	e := compose(finding(t, vulnerability.FindingSourcePentest), evidencedom.ForAI{Items: recs, Exchanges: 9}, aipolicy.ClassRestricted, nil, false)
 	if !strings.Contains(e.text(reqField), "/proof") || e.Others != 8 {
 		t.Errorf("%+v", e)
 	}

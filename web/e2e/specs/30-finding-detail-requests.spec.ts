@@ -31,6 +31,10 @@ test.describe('Finding detail requests', { tag: ['@findings'] }, () => {
     const finding = (body.data ?? []).find((f) => !/tenable/i.test(f.tool_name ?? ''))
     test.skip(!finding, 'the seed has no finding from a tool other than Tenable.sc')
 
+    // Leave the list before listening. The shell of the list page reads
+    // /threat-intel/freshness on its own, sometimes after the list has
+    // answered: that read was counted as a second one of the finding page.
+    await page.goto('about:blank')
     const seen: string[] = []
     page.on('request', (r) => {
       const u = new URL(r.url())
