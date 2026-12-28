@@ -66,6 +66,9 @@ type Handlers struct {
 	// MCPOAuth is the authorization server of the MCP endpoint (RFC-062);
 	// nil without discovery or a database.
 	MCPOAuth *handler.MCPOAuthHandler
+	// AIAgentWork is the work people give to the AI agents they connected; nil
+	// without MCPOAuth.
+	AIAgentWork *handler.AIAgentWorkHandler
 	// MCPSettings is the organization MCP policy (RFC-062 §8).
 	MCPSettings *handler.MCPSettingsHandler
 	// AISettings is the organization's AI settings (consent, source, own provider).
@@ -976,6 +979,9 @@ func Register(
 	// Connected AI applications (RFC-062 §12).
 	if h.MCPConnections != nil {
 		registerMCPConnectionRoutes(router, h.MCPConnections, authMiddleware, userSync)
+	}
+	if h.AIAgentWork != nil {
+		registerAIAgentWorkRoutes(router, h.AIAgentWork, authMiddleware, userSync, h.ModuleGate.RequireModule(moduledom.ModuleAITriage))
 	}
 	if h.MCPSkills != nil {
 		registerMCPSkillRoutes(router, h.MCPSkills, authMiddleware, userSync)

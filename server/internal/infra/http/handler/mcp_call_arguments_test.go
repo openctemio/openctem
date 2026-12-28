@@ -156,7 +156,7 @@ func TestMCPUnknownArgumentIsRefused(t *testing.T) {
 	for i := range h.tools {
 		tool := h.tools[i]
 		text, isErr := callTool(t, h, wtUser, allToolPerms(h), tool.Name, `{"no_such_argument":"critical"}`)
-		if tool.Write || tool.Propose {
+		if tool.Write || tool.Propose || tool.OwnConnection {
 			continue // these need a connection; their arguments are read by the same function
 		}
 		if !isErr || !strings.Contains(text, mcpErrInvalidArgument) || !strings.Contains(text, "no_such_argument") {

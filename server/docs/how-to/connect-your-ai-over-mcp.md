@@ -59,7 +59,7 @@ An organization can turn off API keys for MCP under **Policy**. The page then sa
 
 | You see | What to do |
 |---|---|
-| 403, "Cross-origin request refused" | The address is wrong. Use `/api/v1/mcp`, not `/mcp` |
+| 404, "There is no MCP server here", or 403, "Cross-origin request refused" | The address is wrong. Use `/api/v1/mcp`, not `/mcp` |
 | The page "Cannot connect the application" | The client id is wrong, or the return address is not the registered one. `127.0.0.1` and `localhost` are two addresses |
 | `invalid_grant` | The sign-in code works for 1 minute, once. Sign in again |
 | "This request is no longer available." | The page was open for more than 10 minutes. Sign in again |
