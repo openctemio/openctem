@@ -528,6 +528,16 @@ export const ACTIVITY_TYPE_CONFIG: Record<
     icon: 'user-minus',
     color: 'text-gray-400',
   },
+  reviewer_set: {
+    label: 'Reviewer set',
+    icon: 'user-plus',
+    color: 'text-green-400',
+  },
+  reviewer_cleared: {
+    label: 'Reviewer cleared',
+    icon: 'user-minus',
+    color: 'text-gray-400',
+  },
   comment: {
     label: 'Comment',
     icon: 'message-square',
