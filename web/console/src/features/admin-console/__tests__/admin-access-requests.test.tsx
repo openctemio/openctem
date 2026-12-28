@@ -104,7 +104,7 @@ describe('AccessRequestsPanel', () => {
     await waitFor(() => expect(mutate).toHaveBeenCalled())
   })
 
-  it('says so when the owner\'s setup email could not be sent', async () => {
+  it("says so when the owner's setup email could not be sent", async () => {
     const mutate = mockList()
     vi.mocked(approveAccessRequest).mockResolvedValue({
       request: { id: 'r1', status: 'approved' },
