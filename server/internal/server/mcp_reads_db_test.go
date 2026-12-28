@@ -414,8 +414,8 @@ func TestMCP_TheInternalAIsAnswer(t *testing.T) {
 	// The page's search looks at what an application is not sent.
 	r.exec(`UPDATE findings SET file_path = 'src/hidden-place.go' WHERE id = $1`, r.findingIn)
 	for _, s := range []string{"hidden-place", "nowhere-at-all"} {
-		if text, _ := r.read("list_ai_questions", map[string]any{"search": s}, readFindings); !strings.Contains(text, r.findingIn) {
-			t.Errorf("the answer depends on the search %q: %.900s", s, text)
+		if text, _ := r.read("list_ai_questions", map[string]any{"search": s}, readFindings); !strings.Contains(text, `unknown argument \"search\"`) || strings.Contains(text, s) || strings.Contains(text, r.findingIn) {
+			t.Errorf("a search for %q is not refused: %.900s", s, text)
 		}
 	}
 	for _, tool := range []string{"get_ai_answer", "list_ai_questions"} {
