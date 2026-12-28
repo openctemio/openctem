@@ -13,6 +13,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/licensepolicy"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/software"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
 // LicensePolicyRepository implements licensepolicy.Store.
@@ -239,8 +240,8 @@ func (r *LicensePolicyRepository) ResolveFindings(ctx context.Context, tenantID 
 		return 0, nil
 	}
 	n, err := r.db.execWithTransition(ctx, findingTransition{
-		ActivityType: "status_changed", Source: "auto", Reason: "license_policy",
-		ActorType: "system", ActorName: "system: license policy",
+		ActivityType: string(vulnerability.ActivityStatusChanged), Source: string(vulnerability.SourceAuto), Reason: "license_policy",
+		ActorType: string(vulnerability.ActorTypeSystem), ActorName: "system: license policy",
 	}, `
 		UPDATE findings f SET status = 'resolved',
 			resolution = 'The license policy no longer flags this package',
