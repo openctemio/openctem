@@ -32,16 +32,16 @@ func TestAuthenticatorSetupKeepsItsCode_DB(t *testing.T) {
 	if dbURL == "" {
 		t.Skip("DATABASE_URL not set; skipping DB-backed test")
 	}
+	ctx := context.Background()
 	sqlDB, err := sql.Open("postgres", dbURL)
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
 	defer sqlDB.Close()
-	if err := sqlDB.Ping(); err != nil {
+	if err := sqlDB.PingContext(ctx); err != nil {
 		t.Skipf("cannot reach test DB: %v", err)
 	}
 	db := &postgres.DB{DB: sqlDB}
-	ctx := context.Background()
 
 	users := postgres.NewUserRepository(db)
 	tenants := postgres.NewTenantRepository(db)
@@ -72,7 +72,7 @@ func TestAuthenticatorSetupKeepsItsCode_DB(t *testing.T) {
 		if err := users.Create(ctx, u); err != nil {
 			t.Fatalf("create user: %v", err)
 		}
-		t.Cleanup(func() { _, _ = sqlDB.Exec(`DELETE FROM users WHERE id = $1`, u.ID().String()) })
+		t.Cleanup(func() { _, _ = sqlDB.ExecContext(ctx, `DELETE FROM users WHERE id = $1`, u.ID().String()) })
 		return u
 	}
 	// newMember belongs to an organization that requires two-factor.
@@ -99,8 +99,8 @@ func TestAuthenticatorSetupKeepsItsCode_DB(t *testing.T) {
 			t.Fatalf("create membership: %v", err)
 		}
 		t.Cleanup(func() {
-			_, _ = sqlDB.Exec(`DELETE FROM tenant_members WHERE tenant_id = $1`, tn.ID().String())
-			_, _ = sqlDB.Exec(`DELETE FROM tenants WHERE id = $1`, tn.ID().String())
+			_, _ = sqlDB.ExecContext(ctx, `DELETE FROM tenant_members WHERE tenant_id = $1`, tn.ID().String())
+			_, _ = sqlDB.ExecContext(ctx, `DELETE FROM tenants WHERE id = $1`, tn.ID().String())
 		})
 		return u
 	}
@@ -141,7 +141,7 @@ func TestAuthenticatorSetupKeepsItsCode_DB(t *testing.T) {
 	}
 	age := func(t *testing.T, u *userdom.User, by time.Duration) {
 		t.Helper()
-		if _, err := sqlDB.Exec(`UPDATE user_mfa SET pending_created_at = NOW() - make_interval(secs => $2) WHERE user_id = $1`,
+		if _, err := sqlDB.ExecContext(ctx, `UPDATE user_mfa SET pending_created_at = NOW() - make_interval(secs => $2) WHERE user_id = $1`,
 			u.ID().String(), by.Seconds()); err != nil {
 			t.Fatal(err)
 		}
@@ -152,7 +152,7 @@ func TestAuthenticatorSetupKeepsItsCode_DB(t *testing.T) {
 		if err != nil {
 			t.Fatalf("enable: %v", err)
 		}
-		if _, err := sqlDB.Exec(`UPDATE user_mfa SET last_used_step = 0 WHERE user_id = $1`, u.ID().String()); err != nil {
+		if _, err := sqlDB.ExecContext(ctx, `UPDATE user_mfa SET last_used_step = 0 WHERE user_id = $1`, u.ID().String()); err != nil {
 			t.Fatal(err)
 		}
 		return codes

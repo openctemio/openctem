@@ -143,6 +143,7 @@ func setSetupTokenCookie(w http.ResponseWriter, name, token string, ttl time.Dur
 	if token == "" {
 		maxAge = -1
 	}
+	//nolint:gosec // G124: HttpOnly and SameSite=Strict are fixed; Secure follows the deployment's cookie setting, like every cookie here.
 	http.SetCookie(w, &http.Cookie{
 		Name: setupTokenCookieName(name, secure), Value: token, Path: "/", MaxAge: maxAge,
 		HttpOnly: true, Secure: secure, SameSite: http.SameSiteStrictMode,
