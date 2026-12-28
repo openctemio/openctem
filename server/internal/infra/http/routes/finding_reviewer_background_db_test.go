@@ -199,7 +199,7 @@ func TestReviewer_TooManyIDs_DB(t *testing.T) {
 	h := newReviewerHarness(t)
 	lead, ann := h.member("Lead", rvVerify, rvAssign, rvBulk), h.member("Ann", rvVerify)
 	h.many("rvcap", 1001)
-	rows, err := h.db.Query(`SELECT id::text FROM findings WHERE tenant_id = $1 AND tool_name = 'rvcap'`, h.tenant.String())
+	rows, err := h.db.QueryContext(context.Background(), `SELECT id::text FROM findings WHERE tenant_id = $1 AND tool_name = 'rvcap'`, h.tenant.String())
 	if err != nil {
 		t.Fatal(err)
 	}
