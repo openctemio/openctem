@@ -269,14 +269,15 @@ and can decide a group of equal findings in one step.
   somebody has to act. While a check is to ask about a finding, the finding's page does not offer to ask AI
   again: it leads to the check, or says that the AI has it.
 - **R63.** A finding a check has (R62) is not asked a second time, by one press, several, a workflow,
-  automatic triage or another check. One press is told that AI has it, with the link for who may open the
-  check. Several leave it out and say how many. Another check leaves it out as already with AI. After the
+  automatic triage or another check. One press is told that AI has it, or that it has it and is on hold
+  when the check stands still, with the link for who may open the check. Several leave it out and say how many. Another check leaves it out as already with AI. After the
   answer, or after the check is stopped, it can be asked again. Presses at the same moment end in one
   question.
 - **R64.** A prepared check, and one that waits after its trial, holds no finding. When it starts or goes on,
   each finding is judged at the moment it would be asked: one that another check has now, or that got an
   answer after this check was made, is left out, costs nothing and is counted under "Left out" with that
-  reason. A second answer is asked for on the finding.
+  reason. A second answer is asked for on the finding. A finding left out as answered since is not asked
+  again for a request made while the check had it.
 
 ## Acceptance scenarios
 

@@ -10,6 +10,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aitriage"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
+	"github.com/openctemio/openctem/server/pkg/domain/aicheck"
 	aitriagedom "github.com/openctemio/openctem/server/pkg/domain/aitriage"
 	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
@@ -86,6 +87,8 @@ type RequestTriageResponse struct {
 	// WorkID is the large work that has the finding (status "with_ai"), for who
 	// may open it.
 	WorkID string `json:"work_id,omitempty"`
+	// OnHold: that work stands still.
+	OnHold bool `json:"on_hold,omitempty"`
 }
 
 // BulkTriageRequest represents a request to triage multiple findings.
@@ -245,6 +248,8 @@ func (h *AITriageHandler) RequestTriage(w http.ResponseWriter, r *http.Request) 
 	case result.Status == aitriage.StatusWithAI: // nothing was queued
 		if h.works != nil {
 			resp.WorkID = h.works.workOf(r, findingID)
+			in := h.works.InWork(r, findingID)
+			resp.OnHold = in != nil && in.State == string(aicheck.AtOnHold)
 		}
 		w.WriteHeader(http.StatusOK)
 	case result.Result != nil: // nothing was queued

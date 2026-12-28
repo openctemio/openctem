@@ -111,6 +111,7 @@ function transformRequestTriageResponse(api: ApiRequestTriageResponse): RequestT
     jobId: api.job_id,
     status: api.status as RequestTriageResponse['status'],
     unchanged: Boolean(api.result),
+    onHold: api.on_hold,
   }
 }
 

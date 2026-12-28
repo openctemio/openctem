@@ -163,6 +163,8 @@ export interface RequestTriageResponse {
   jobId: string
   /** 'with_ai': a large AI work has the finding; nothing was asked. */
   status: TriageStatus | 'with_ai'
+  /** With 'with_ai': that work stands still. */
+  onHold?: boolean
   /** Nothing changed since the last analysis: its result answers the request. */
   unchanged: boolean
 }

@@ -124,6 +124,15 @@ describe('AITriageButton', () => {
     await waitFor(() => expect(trigger).toHaveBeenCalledWith({ mode: 'quick', again: false }))
   })
 
+  it('says that it is on hold when the work that has the finding stands still', async () => {
+    trigger.mockResolvedValue({ jobId: '', status: 'with_ai', unchanged: false, onHold: true })
+    render(<AITriageButton findingId="f1" />)
+    await userEvent.click(screen.getByRole('button', { name: /AI triage/ }))
+    await waitFor(() =>
+      expect(toastInfo).toHaveBeenCalledWith('AI has it, on hold', { id: 'triage-f1' })
+    )
+  })
+
   it('says that AI already has it when a work took the finding first', async () => {
     trigger.mockResolvedValue({ jobId: '', status: 'with_ai', unchanged: false })
     render(<AITriageButton findingId="f1" />)

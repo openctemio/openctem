@@ -264,6 +264,46 @@ func TestAIAskOnce_JudgedWhenAsked_DB(t *testing.T) {
 	}
 }
 
+// An automation asks while a work has the finding and a person's press is still
+// running. The press answers first: the work leaves the finding out, and the
+// mark must not have it asked and paid for once more.
+func TestAIAskOnce_NoMarkOutlivesAnAnswer_DB(t *testing.T) {
+	o := newAskOnce(t)
+	ctx, org, finding := context.Background(), shared.MustIDFromString(o.org), shared.MustIDFromString(o.f[0])
+	o.press(o.other, o.f[0], http.StatusAccepted)
+	id := o.work(o.f[0])
+	if _, err := o.q.AskAutomatic(ctx, org, finding, "test:"+o.org, 0, shared.ID{}, ""); err != nil {
+		t.Fatal(err)
+	}
+	o.exec(`UPDATE ai_triage_results SET status = 'completed', completed_at = clock_timestamp() WHERE finding_id = $1`, o.f[0])
+	o.exec(`UPDATE ai_checks SET first_seen = true WHERE id = $1`, id)
+	engine := aicheckapp.NewEngine(o.checks, everyRight{}, sameAsBefore{}, onePlace("test:"+o.org), logger.NewNop())
+	if err := engine.Step(ctx, aicheck.Working{Tenant: org, Check: shared.MustIDFromString(id), State: aicheck.StateRunning}); err != nil {
+		t.Fatal(err)
+	}
+	if n := o.count(`SELECT count(*) FROM ai_check_findings WHERE check_id = $1 AND left_out = 'answered_since'`, id); n != 1 {
+		t.Fatal("not left out as answered since")
+	}
+	if n := o.count(`SELECT count(*) FROM ai_triage_marks WHERE finding_id = $1`, o.f[0]); n != 0 {
+		t.Fatal("the mark outlives the answer")
+	}
+	o.runs(o.f[0], 1)
+}
+
+// A press is told when the work that has the finding stands still.
+func TestAIAskOnce_PressSaysOnHold_DB(t *testing.T) {
+	o := newAskOnce(t)
+	id := o.work(o.f[0])
+	if body := o.press(o.other, o.f[0], http.StatusOK); strings.Contains(body, "on_hold") {
+		t.Fatal(body)
+	}
+	o.exec(`UPDATE ai_checks SET held = 'person' WHERE id = $1`, id)
+	body := o.press(o.other, o.f[0], http.StatusOK)
+	if !strings.Contains(body, `"status":"with_ai"`) || !strings.Contains(body, `"on_hold":true`) || strings.Contains(body, id) || strings.Contains(body, "person") {
+		t.Fatal(body)
+	}
+}
+
 // Making a work holds nothing yet, so nobody's press waits for it: up to 20,000
 // findings are written without the organization's queue lock.
 func TestAIAskOnce_MakingAWorkHoldsNoPress_DB(t *testing.T) {

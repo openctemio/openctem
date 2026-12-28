@@ -810,12 +810,16 @@ func nextAIQuestion(ctx context.Context, tx *sql.Tx, s *aicheck.Stored) (questio
 			AND a.lane IS DISTINCT FROM ` + aiQueueOfChecks + ` AND a.completed_at > k.created_at)
 		OR EXISTS (SELECT 1 FROM ai_check_findings o WHERE o.tenant_id = f.tenant_id AND o.finding_id = f.id AND o.check_id <> $6
 			AND o.verdict IS NOT NULL AND o.answered_at > k.created_at))`
+	// A mark made while the work had a finding has its answer: it would be paid
+	// for once more.
 	if _, err := tx.ExecContext(ctx, `
-		UPDATE ai_check_findings c SET left_out = CASE WHEN f.asset_out_of_scope THEN $3 WHEN f.status = ANY($5) THEN $4
+		WITH left_now AS (UPDATE ai_check_findings c SET left_out = CASE WHEN f.asset_out_of_scope THEN $3 WHEN f.status = ANY($5) THEN $4
 			WHEN `+elsewhere+` THEN $7 ELSE $8 END
 		FROM findings f, ai_checks k WHERE c.tenant_id = $1 AND c.question_id = $2 AND c.left_out IS NULL AND c.verdict IS NULL
 		  AND f.tenant_id = $1 AND f.id = c.finding_id AND k.tenant_id = $1 AND k.id = $6
-		  AND (f.asset_out_of_scope OR f.status = ANY($5) OR `+elsewhere+` OR `+answered+`)`,
+		  AND (f.asset_out_of_scope OR f.status = ANY($5) OR `+elsewhere+` OR `+answered+`)
+		RETURNING c.finding_id, c.left_out)
+		DELETE FROM ai_triage_marks WHERE tenant_id = $1 AND finding_id IN (SELECT finding_id FROM left_now WHERE left_out = $8)`,
 		s.Tenant.String(), question, aicheck.LeftOutHidden, aicheck.LeftOutClosed, closedForAICheck(), s.ID.String(), aicheck.LeftOutWithAI, aicheck.LeftOutAnswered); err != nil {
 		return "", "", 0, err
 	}
