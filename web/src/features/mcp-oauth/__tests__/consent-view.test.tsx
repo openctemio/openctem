@@ -224,7 +224,7 @@ describe('ConsentView', () => {
     render(<ConsentView requestId={REQUEST_ID} />)
     expect(await screen.findByText('Make changes you may make yourself')).toBeInTheDocument()
     expect(
-      screen.getByText('Not included: administration, approvals and secrets.')
+      screen.getByText("Not included: administration, approvals, secrets and starting your organization's AI.")
     ).toBeInTheDocument()
     expect(
       screen.getByText(
