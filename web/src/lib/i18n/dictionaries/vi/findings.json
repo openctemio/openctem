@@ -384,6 +384,7 @@
   "findings.aiTriage.toast.failed": "Phân tích AI thất bại",
   "findings.aiTriage.toast.notStarted": "Không bắt đầu được phân tích AI",
   "findings.aiTriage.toast.notStartedDesc": "Hãy thử lại sau.",
+  "findings.aiTriage.toast.onHold": "Việc AI đang tạm dừng",
   "findings.aiTriage.toast.queued": "Đã xếp hàng phân tích AI",
   "findings.aiTriage.toast.queuedDesc": "Bạn sẽ được báo tại đây khi có kết quả.",
   "findings.aiTriage.toast.unchanged": "Không có gì thay đổi từ lần phân tích trước",

@@ -384,6 +384,7 @@
   "findings.aiTriage.toast.failed": "AI analysis failed",
   "findings.aiTriage.toast.notStarted": "AI analysis did not start",
   "findings.aiTriage.toast.notStartedDesc": "Try again later.",
+  "findings.aiTriage.toast.onHold": "Its AI work is on hold",
   "findings.aiTriage.toast.queued": "AI analysis queued",
   "findings.aiTriage.toast.queuedDesc": "You will be notified here when it is ready.",
   "findings.aiTriage.toast.unchanged": "Nothing changed since the last analysis",
