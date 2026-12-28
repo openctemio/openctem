@@ -108,6 +108,9 @@ const SAFE_TAGS = new Set(['SafeExternalLink'])
  * route builder or a constant.
  */
 const REVIEWED = new Set([
+  // Rendered only when the value starts with otpauth://totp/ (tested), an address that opens an
+  // authenticator app and cannot run script; safeHref() allows web addresses only.
+  'components/security/authenticator-setup.tsx|a|href={uri}',
   // AI work: lead.href is one of the page's own literals (/settings/ai) or /ai-work/ with the check id
   // encoded; groupHref() and seriousHref() are a fixed same-origin /ai-work prefix with the ids passed through encodeURIComponent.
   'features/ai-checks/components/check-page.tsx|Link|href={lead.href}',

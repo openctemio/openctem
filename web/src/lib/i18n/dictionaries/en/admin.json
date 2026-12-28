@@ -1668,7 +1668,6 @@
   "admin.login.recoveryHint": "One of your saved backup codes; each works once.",
   "admin.login.refused": "This account cannot open the admin console this way.",
   "admin.login.secondStep": "Confirm it is you to continue.",
-  "admin.login.setupKey": "Setup key",
   "admin.login.signOutUnconfirmed": "Signed out on this browser. The server could not confirm it. The session ends after 15 minutes without use. A platform owner can end it sooner under Sessions.",
   "admin.login.ssoCancelled": "Single sign-on was cancelled or failed.",
   "admin.login.ssoFailed": "Single sign-on failed",

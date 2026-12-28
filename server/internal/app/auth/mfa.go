@@ -11,7 +11,7 @@ package auth
 // When an organization the user belongs to requires 2FA and the user has not
 // enrolled, the challenge is an enrollment challenge instead:
 //
-//	POST /auth/mfa/enroll/start    challenge → secret + otpauth URI
+//	POST /auth/mfa/enroll/start    challenge → secret + otpauth URI + setup token
 //	POST /auth/mfa/enroll/confirm  challenge + code → recovery codes + session
 //
 // A challenge is never a session: it is a random string (not a JWT), stored
@@ -21,6 +21,12 @@ package auth
 // counter is NOT reset by a correct password alone while a second step is
 // pending, so alternating "correct password, wrong code" cannot brute-force
 // the code.
+//
+// A start makes a new secret and forgets the pending one, unless the caller
+// brings the setup token of that pending secret (only a browser that was shown
+// it has one): then the same secret is shown again, so a reload does not make
+// the entry a person has just scanned useless
+// (docs/specs/authenticator-setup-keeps-its-code.md).
 //
 // Federated users (SSO/SAML/OAuth) never reach this code: Login refuses them
 // before the password check and their identity provider owns the second
@@ -192,10 +198,23 @@ type MFAStatus struct {
 	EnrollThroughSession bool `json:"enroll_through_session,omitempty"`
 }
 
-// MFASetup is a freshly generated secret awaiting confirmation.
+// MFASetupTokenTTL is how long after a pending secret was last shown the same
+// browser may be shown it again (and how long it keeps the setup token).
+const MFASetupTokenTTL = 15 * time.Minute
+
+// mfaFirstSetupWindow is how long after it was last shown the pending secret of
+// a first setup can be confirmed. Longer than MFASetupTokenTTL, so a page left
+// open does not refuse the code of the entry it shows.
+const mfaFirstSetupWindow = time.Hour
+
+// MFASetup is a secret awaiting confirmation.
 type MFASetup struct {
 	Secret     string `json:"secret"`
 	OTPAuthURI string `json:"otpauth_uri"`
+	// SetupToken proves that this browser was shown the secret; given back at
+	// the next start it shows the same one. Not part of the JSON form: the
+	// handlers put it where page scripts do not see it.
+	SetupToken string `json:"-"`
 }
 
 // VerifyMFAInput is the second login step.
@@ -430,13 +449,23 @@ func (s *AuthService) VerifyMFALogin(ctx context.Context, input VerifyMFAInput) 
 
 // BeginMFAEnrollmentFromChallenge issues a secret to a user who was sent to
 // enrollment by their organization's policy. The challenge stays open until
-// CompleteMFAEnrollmentFromChallenge.
-func (s *AuthService) BeginMFAEnrollmentFromChallenge(ctx context.Context, token string) (*MFASetup, error) {
+// CompleteMFAEnrollmentFromChallenge. setupToken is the one of an earlier start
+// in the same browser, or empty (see beginSetup).
+func (s *AuthService) BeginMFAEnrollmentFromChallenge(ctx context.Context, token, setupToken string) (*MFASetup, error) {
 	_, u, err := s.openChallenge(ctx, token, mfa.PurposeEnroll)
 	if err != nil {
 		return nil, err
 	}
-	return s.newPendingSecret(ctx, u)
+	f, err := s.mfaRepo.GetFactor(ctx, u.ID())
+	if err != nil && !errors.Is(err, mfa.ErrFactorNotFound) {
+		return nil, err
+	}
+	if f != nil && f.Enabled {
+		// 2FA was turned on after the challenge was issued: this sign-in
+		// starts over and is asked for a code.
+		return nil, ErrMFAChallengeInvalid
+	}
+	return s.beginSetup(ctx, u, f, setupToken)
 }
 
 // CompleteMFAEnrollmentFromChallenge confirms the enrollment with a code,
@@ -532,7 +561,8 @@ func (s *AuthService) GetMFAStatus(ctx context.Context, userID string) (*MFAStat
 
 // BeginMFASetup generates a new secret for the signed-in user. It does not
 // change anything that authenticates until EnableMFA confirms a code.
-func (s *AuthService) BeginMFASetup(ctx context.Context, userID string) (*MFASetup, error) {
+// setupToken: see beginSetup.
+func (s *AuthService) BeginMFASetup(ctx context.Context, userID, setupToken string) (*MFASetup, error) {
 	u, err := s.mfaUser(ctx, userID)
 	if err != nil {
 		return nil, err
@@ -550,7 +580,7 @@ func (s *AuthService) BeginMFASetup(ctx context.Context, userID string) (*MFASet
 	if f != nil && f.Enabled {
 		return nil, ErrMFAAlreadyEnabled
 	}
-	return s.newPendingSecret(ctx, u)
+	return s.beginSetup(ctx, u, f, setupToken)
 }
 
 // EnableMFA confirms the pending secret with a code and turns 2FA on. It needs
@@ -1006,7 +1036,49 @@ func (s *AuthService) newPendingSecret(ctx context.Context, u *userdom.User) (*M
 	if err := s.mfaRepo.SavePendingSecret(ctx, u.ID(), enc); err != nil {
 		return nil, err
 	}
-	return &MFASetup{Secret: secret, OTPAuthURI: totp.URI(secret, s.mfaIssuer, u.Email())}, nil
+	return s.setupOf(secret, u)
+}
+
+func (s *AuthService) setupOf(secret string, u *userdom.User) (*MFASetup, error) {
+	token, err := totp.SetupToken(secret)
+	if err != nil {
+		return nil, err
+	}
+	return &MFASetup{Secret: secret, OTPAuthURI: totp.URI(secret, s.mfaIssuer, u.Email()), SetupToken: token}, nil
+}
+
+// beginSetup answers the secret to scan: the pending one when setupToken proves
+// that this browser was already shown it in the last MFASetupTokenTTL, a new one
+// otherwise. Never the pending one without that proof: somebody who only knows
+// the password could start a setup, read the secret, and wait for the person to
+// confirm it. The caller has already checked who is asking; f is their factor
+// (nil: none).
+func (s *AuthService) beginSetup(ctx context.Context, u *userdom.User, f *mfa.Factor, setupToken string) (*MFASetup, error) {
+	if secret, ok := s.pendingSecretShownTo(f, setupToken); ok {
+		// Compare-and-set on the stored value: a start or a confirmation that
+		// got in between wins, and its secret is not touched.
+		renewed, err := s.mfaRepo.RenewPendingSecret(ctx, u.ID(), f.PendingSecretEncrypted)
+		if err != nil {
+			return nil, err
+		}
+		if renewed {
+			return s.setupOf(secret, u)
+		}
+	}
+	return s.newPendingSecret(ctx, u)
+}
+
+// pendingSecretShownTo returns the pending secret of f when setupToken is its
+// token and it was shown recently enough.
+func (s *AuthService) pendingSecretShownTo(f *mfa.Factor, setupToken string) (string, bool) {
+	if f == nil || setupToken == "" || !f.PendingWithin(MFASetupTokenTTL, time.Now()) {
+		return "", false
+	}
+	secret, err := s.mfaEncryptor.DecryptString(f.PendingSecretEncrypted)
+	if err != nil {
+		return "", false // unreadable (another key): a new secret replaces it
+	}
+	return secret, totp.VerifySetupToken(secret, setupToken)
 }
 
 // activatePending verifies code against the pending secret and turns 2FA on.
@@ -1021,7 +1093,7 @@ func (s *AuthService) activatePending(ctx context.Context, u *userdom.User, code
 	if f.Enabled {
 		return nil, ErrMFAAlreadyEnabled
 	}
-	if f.PendingSecretEncrypted == "" {
+	if !f.PendingWithin(mfaFirstSetupWindow, time.Now()) {
 		return nil, ErrMFANoPendingSetup
 	}
 	secret, err := s.mfaEncryptor.DecryptString(f.PendingSecretEncrypted)

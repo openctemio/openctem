@@ -24,7 +24,7 @@ sequenceDiagram
     else required, not enrolled
         A->>DB: challenge, purpose enroll
         A-->>W: 200 mfa_required, mfa_purpose enroll
-        W->>A: POST /mfa/enroll/start {mfa_token} - secret, otpauth_uri
+        W->>A: POST /mfa/enroll/start {mfa_token, setup_token from the cookie} - secret, otpauth_uri, setup_token
         W->>A: POST /mfa/enroll/confirm {mfa_token, code} - 10 recovery codes (bcrypt), audit auth.mfa_enabled via organization_policy
     end
     alt wrong code
@@ -46,6 +46,23 @@ The `mfa_token`:
 - expires after 5 minutes, works once, and is burned after 5 wrong codes.
 - is purpose-bound: a `verify` token cannot enroll, and an `enroll` token cannot verify.
 
+### The same QR code until the setup is done
+
+A page load, or a new sign-in after the 5-minute challenge expired, starts the setup again. The
+browser that was already shown the pending secret gets **the same secret** for 15 minutes after it was
+last shown, so the entry already scanned keeps working. Every other start makes a new secret and the one
+before stops working ([spec](../specs/authenticator-setup-keeps-its-code.md)).
+
+- The proof is a **setup token**: HMAC-SHA-256 keyed by the pending secret (`pkg/totp/setup_token.go`).
+  Only a browser that was shown the secret has it, nothing extra is stored, and it ends with the secret.
+  The password alone never shows a secret that somebody else is about to confirm.
+- It lives in an HttpOnly, `SameSite=Strict` cookie: `__Host-mfa_setup` (`mfa_setup` without secure
+  cookies). At sign-in the web server passes it in the request body; the page never gets it.
+- The replacement of an authenticator works the same way and still needs the password and a code each time.
+- Showing the same secret still counts as a start (challenge attempts, rate limits).
+- An active secret is never shown again, and a start with an older challenge is refused once 2FA is on.
+- A first setup can be confirmed for one hour after its secret was last shown, a replacement for 15 minutes.
+
 Wrong codes increment `users.failed_login_attempts`. After `AUTH_MAX_LOGIN_ATTEMPTS`
 the account is locked for `AUTH_LOCKOUT_DURATION`, the same lockout as wrong
 passwords; each further run of failures doubles the lock, capped at 24 hours
@@ -61,7 +78,7 @@ ages away for each 24 quiet hours (`user.AgedFailures`,
 | Method | Path | Body | Notes |
 |---|---|---|---|
 | GET | `/2fa` | | `{supported, enabled, enabled_at, recovery_codes_remaining, required_by_organization, grace_due_at, required_by:{organizations, platform}, can_turn_off}`. `required_by` names who requires the factor (in force or in grace); `can_turn_off` is false while anybody does or that could not be read. |
-| POST | `/2fa/setup` | | New pending secret `{secret, otpauth_uri}`. 409 if already enabled. Changes nothing until enable. |
+| POST | `/2fa/setup` | | Pending secret `{secret, otpauth_uri}`: the same one again in the same browser for 15 minutes, else a new one. 409 if already enabled. Changes nothing until enable. |
 | POST | `/2fa/enable` | `{password, code}` | Needs the current password (a stolen session alone cannot bind an authenticator and lock the user out). Confirms the pending secret, returns 10 recovery codes, **signs out every other session**. |
 | POST | `/2fa/disable` | `{password, code}` | `code` = TOTP or unused recovery code. **Refused** with 409 `MFA_REQUIRED_BY_POLICY` (details `{organizations, platform}`) while any organization the user belongs to, or the platform floor (also during its grace period), requires the factor; the policy is checked before the code, so a refusal never spends a recovery code, and an unreadable policy refuses. When allowed: **signs out every other session**, e-mails the user, answers `{message, other_sessions_ended: true}`. |
 | POST | `/2fa/recovery-codes` | `{code}` | TOTP only. Replaces all codes, returns the new ones. |
@@ -74,7 +91,7 @@ Moving the factor to a new authenticator lives under `/api/v1/me/2fa/replacement
 
 | Method | Path | Body | Notes |
 |---|---|---|---|
-| POST | `/start` | `{password, code}` | `code` = current TOTP or unused recovery code (a lost phone). Returns a new pending secret `{secret, otpauth_uri}`; the current authenticator keeps working. The way to change devices while the factor is required. |
+| POST | `/start` | `{password, code}` | `code` = current TOTP or unused recovery code (a lost phone). Returns the new authenticator's pending secret `{secret, otpauth_uri}`, the same one again in the same browser; the current authenticator keeps working. The way to change devices while the factor is required. |
 | POST | `/complete` | `{code}` | A code from the new authenticator within 15 minutes of the start. Swaps the secret and replaces every recovery code in one transaction, returns `{recovery_codes, other_sessions_ended: true}`, **signs out every other session**. |
 
 The mutating 2FA routes carry the CSRF check and an auth rate limiter (`setup`/`enable`:
@@ -86,7 +103,7 @@ writes them, so parallel failures all count and a profile save cannot restore
 an old password hash. A profile or preferences save from the account page writes
 its own columns only (`UpdateProfile`, `UpdatePreferences`), so a save that read the
 row before a reset link was used, or before the address was verified, cannot put the
-used link back or undo the verification. Federated accounts get
+used link back or undo the verification. A wrong code answers `400 MFA_CODE_INVALID`. Federated accounts get
 `supported:false`, and the mutating calls return 400.
 
 ## Organization policy ("Require MFA")
@@ -199,7 +216,7 @@ every authenticated request
 
 | Table | What | Protection |
 |---|---|---|
-| `user_mfa` | active + pending secret, `enabled`, `enabled_at`, `last_used_step` | secret AES-256-GCM (`APP_ENCRYPTION_KEY`); `last_used_step` updated by compare-and-set (replay) |
+| `user_mfa` | active + pending secret, `pending_created_at` (when the pending one was last shown), `enabled`, `enabled_at`, `last_used_step` | secret AES-256-GCM (`APP_ENCRYPTION_KEY`); `last_used_step` updated by compare-and-set (replay) |
 | `user_mfa_recovery_codes` | 10 codes, `used_at` | bcrypt cost 10, consumed with `WHERE used_at IS NULL` |
 | `user_mfa_challenges` | login challenges | SHA-256 token hash, `expires_at`, `attempts`, `consumed_at`; expired rows deleted by the hourly session cleanup |
 
@@ -269,11 +286,14 @@ An operator can still delete the row directly as a last resort:
 ## Key files
 
 - `pkg/totp/totp.go`: RFC 6238 implementation (shared with the admin console)
+- `pkg/totp/setup_token.go`: which browser may see a pending secret again
 - `pkg/domain/mfa/mfa.go`: entities and repository interface
 - `internal/app/auth/mfa.go`: login integration, self-service operations, policy gate, revocation helper
 - `internal/app/auth/service.go`: `Login` → `loginMFAChallenge` → `completeLogin`; `enforceMFAPolicy` in `ExchangeToken` / `RefreshToken`
 - `internal/infra/postgres/user_mfa_repository.go`
 - `internal/infra/redis/session_revocation.go`; `internal/infra/http/middleware/unified_auth.go` (`RevokedSessions`)
 - `internal/infra/http/handler/local_auth_mfa_handler.go`; routes in `internal/infra/http/routes/auth.go`
-- Tests: `tests/unit/auth_mfa_test.go`, `tests/unit/auth_mfa_handler_test.go`
-- UI: `web/src/app/(account)/account/security/page.tsx`, `src/features/account/`, `src/features/auth/components/mfa-step.tsx`
+- Tests: `tests/unit/auth_mfa_test.go`, `tests/unit/auth_mfa_handler_test.go`,
+  `internal/app/auth/mfa_setup_token_db_test.go`
+- UI: `web/src/app/(account)/account/security/page.tsx`, `src/features/account/`, `src/features/auth/components/mfa-step.tsx`,
+  `src/components/security/authenticator-setup.tsx` (QR code, app link on touch screens, key)

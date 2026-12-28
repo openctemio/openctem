@@ -18,13 +18,14 @@ const maxPoolEditors = 200
 // replicas never get the same pool.
 func (r *ProxyPoolRepository) ClaimUnansweredPools(ctx context.Context, limit int) ([]proxypool.UnansweredPool, error) {
 	rows, err := r.db.QueryContext(ctx, `
-		UPDATE proxy_pools p SET reach_notice_at = now()
-		  FROM (SELECT q.tenant_id, q.id FROM proxy_pools q
+		WITH due AS MATERIALIZED (SELECT q.tenant_id, q.id FROM proxy_pools q
 		         WHERE q.carries_set_at IS NULL AND q.reach_notice_at IS NULL
 		           AND EXISTS (SELECT 1 FROM proxy_sensor_assignments a WHERE a.tenant_id = q.tenant_id AND a.pool_id = q.id)
 		         ORDER BY q.created_at, q.id
 		         LIMIT $1
-		         FOR UPDATE SKIP LOCKED) due
+		         FOR UPDATE SKIP LOCKED)
+		UPDATE proxy_pools p SET reach_notice_at = now()
+		  FROM due
 		 WHERE p.tenant_id = due.tenant_id AND p.id = due.id
 		RETURNING p.tenant_id, p.id, p.name,
 		          (SELECT count(*) FROM proxy_sensor_assignments a WHERE a.tenant_id = p.tenant_id AND a.pool_id = p.id)`, limit)
