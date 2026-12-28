@@ -36,6 +36,8 @@ export function verdictLabel(t: T, verdict: Verdict): string {
 /** Why a finding is not in the work. */
 const LEFT_OUT: Record<string, string> = {
   asset_out_of_scope: 'on an asset out of scope',
+  already_with_ai: 'already with AI',
+  answered_since: 'answered after this work was prepared',
   no_access: 'you may not open them',
   closed: 'closed',
   kind_not_chosen: 'not chosen after the trial',

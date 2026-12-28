@@ -334,7 +334,8 @@ wrapper:
 
 - **`EntryFrame`** (the route group's layout): the brand, `<main>` in one
   column of `max-w-entry` (440px; `max-w-entry-wide`, 640px, for a page that
-  lists things), then one footer line with the legal links that are
+  lists things; one page of a group asks for it with
+  `data-entry-width="wide"`), then one footer line with the legal links that are
   configured, the "powered by" notice and the Language menu. It sets
   `data-control-scale="entry"`: every control is 36px.
 - **`EntryCard`**: the surface (border, radius 8, padding 24, 14px between
@@ -660,7 +661,9 @@ reference.
   ICU plural with a `=0` branch ("no default-branch run failing"), in en
   and vi.
 - Every tile is a link or a filter (or `notMeasured`): a fact with nowhere to
-  go opens the tab that holds it, or is not a tile.
+  go opens the tab that holds it, or is not a tile. The one exception is the
+  report of a single change on a settings page (what a new scoring model moved):
+  its figures stand together, and those with a list behind them link to it.
 - No corner icons, no default trend arrows, no `StatsCard` tile walls.
 - **Phone**: compact tiles on a six-track grid, at most two rows (2 and 4
   tiles in halves, 3 in thirds, 5 as three thirds over two halves), a long

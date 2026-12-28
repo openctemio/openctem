@@ -1029,6 +1029,9 @@ scoped read never does (the same rule as the findings list).
 | `dash_fact_status` | tenant | `rebuilt_at` (last full rebuild, NULL = never built), `aged_marked_at` |
 | `dash_ingest_day` | tenant × UTC day × source kind (`sensor`, `import`, `connector`, `ci`) × tool | `reports`, `received`, `created`, `still_detected`, `reopened`, `closed`, `skipped`, `failed`, `suppressed`. Not per asset and not maintained by the facts maintainer: the receipt writer upserts it in the transaction that records each ingest ([ingest-receipts.md](ingest-receipts.md)); kept 13 months; organization-wide only |
 
+The daily snapshot (`dash_open_day`) is not a fact: it is a record, and is never derived again. See
+[Daily snapshot](#daily-snapshot).
+
 What is stored, exactly:
 
 - **Published findings only.** Pentest `draft` and `in_review` findings are
@@ -1306,6 +1309,39 @@ The same controller, once a day:
   [database roles](../deployment/database-roles.md)). It stays in the
   controller rather than in migrations so installations that upgrade rarely
   keep their partitions and retention without a release.
+
+### Daily snapshot
+
+F2 derives the past from what a finding looks like today, so a changed priority or a moved asset
+redraws it, and deadlines, owners and memberships have no past at all. `dash_open_day` stores the
+figures on the day itself ([spec](../specs/dashboard-daily-snapshot.md)). No widget reads it yet.
+
+**The figures start on the day of the upgrade.** Earlier days cannot be filled in. A day on which the
+platform did not run has no rows: it is missing, not zero.
+
+| Column | Meaning |
+|---|---|
+| `tenant_id`, `day`, `subject_kind`, `subject_id`, `priority_class` | the key. `day` is the UTC day. Kinds: `organization`, `business_service`, `business_unit`, `no_business_service`, `no_business_unit` (all-zero `subject_id` but for a service or unit). Every subject has all five classes, zeros included |
+| `open_count`, `overdue`, `no_deadline`, `reachable`, `kev` | the open lens of F1; overdue is `breached`, no deadline is `none` |
+| `oldest_open_days` | whole days since the first detection of the oldest open finding, read from the findings; NULL when none is open |
+| `assets`, `assets_with_owner` | of the subject, the same on its five rows: never add them up. Only a **primary or secondary** owner counts, a user or a group, while the data quality scorecard counts one in any role |
+| `taken_at` | when it was counted |
+
+- Written by the `dashboard-day-snapshot` controller
+  (`internal/infra/controller/dashboard_day_snapshot.go`), every 10 minutes and one replica at a
+  time, for the organizations that are due: once when the day starts, and once more in its last hour,
+  which replaces the first and is the day's close. An organization whose facts are not built yet is
+  not due.
+- One organization is one transaction with a statement limit of 2 minutes. One that fails is logged
+  and stays due; the next tick starts after the organization served last.
+- The counts use the read predicates of the widgets (`baseWhere`, `assetWhere`, `findingWhere`), so
+  a change of those rules applies from that day on, never backwards.
+- Subjects overlap (an asset can be in several services): never add subjects up. A deleted service or
+  unit keeps its past days.
+- Retention is that of F2 (`dash_history_start()`), applied when the organization's next day is
+  written; deleting the organization removes its rows.
+- The rows cover the whole organization. A reader must not show them to a viewer with a limited data
+  scope or on a dashboard published for a part of the organization.
 
 ### Metrics and alerts
 

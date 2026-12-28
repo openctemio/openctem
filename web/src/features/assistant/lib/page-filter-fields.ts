@@ -42,6 +42,7 @@ export const PAGE_FILTER_FIELDS: readonly string[] = [
   'observation',
   'open_on_branch_id',
   'out_of_scope',
+  'p0_by_scoring_change',
   'pending_approval',
   'practice',
   'priority_class',

@@ -159,6 +159,7 @@ dash_dirty_assets
 dash_dirty_parked
 dash_fact_status
 dash_ingest_day
+dash_open_day
 dash_refresh_requests
 dash_snapshots
 dashboard_audience
@@ -341,6 +342,7 @@ scope_target_approvals
 scope_target_ci_trusts
 scope_targets
 scoring_change_impacts
+scoring_change_p0_findings
 scoring_changes
 sensor_config_reports
 sensor_content_policies

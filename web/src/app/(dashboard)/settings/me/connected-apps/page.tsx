@@ -4,6 +4,7 @@ import { useTranslation } from '@/context/i18n-provider'
 import {
   revokeMyConnection,
   scopeMyConnection,
+  stopMyDetails,
   setAskFirst,
   useMyConnections,
 } from '@/features/mcp-oauth/api/connections'
@@ -27,6 +28,7 @@ export default function ConnectedAppsPage() {
       onRetry={() => void mutate()}
       onRevoke={revokeMyConnection}
       onScope={scopeMyConnection}
+      onStopDetails={stopMyDetails}
       onAskFirst={setAskFirst}
       organizationComments={data?.comments}
       emptyTitle={t('mcp.connections.emptyTitle', 'No connected applications')}

@@ -399,6 +399,18 @@ func (r *AIChecks) ended(ctx context.Context, ends string, args ...any) (e aiche
 	return e, nil
 }
 
+// aiWorkHas is where a large work has a finding: it asks about it now, or is
+// still to ask (in the trial, those of the trial; after it, all). What the
+// finding page shows and what is refused a second question are this one rule.
+// Ends in the WHERE clause; the caller adds hc.tenant_id and hc.finding_id.
+const aiWorkHas = `
+	FROM ai_check_findings hc
+	JOIN ai_checks hk ON hk.tenant_id = hc.tenant_id AND hk.id = hc.check_id AND hk.state IN ('in_line', 'trial', 'review', 'running')
+	JOIN ai_check_questions hq ON hq.tenant_id = hc.tenant_id AND hq.id = hc.question_id AND hq.state IN ('waiting', 'asked')
+	LEFT JOIN ai_triage_results ht ON hq.state = 'asked' AND ht.tenant_id = hq.tenant_id AND ht.id = hq.run_id AND ht.status IN ('pending', 'processing')
+	WHERE hc.left_out IS NULL AND hc.verdict IS NULL
+	  AND (ht.id IS NOT NULL OR hq.state = 'waiting' AND (hk.state = 'running' OR hq.in_trial AND hk.state IN ('in_line', 'trial')))`
+
 // AtIt implements aicheck.Reads. A finding is one of a check that works on it
 // when the check is to ask about it: in the trial, those of the trial; after it,
 // all. The one at the model comes first.
@@ -412,14 +424,9 @@ func (r *AIChecks) AtIt(ctx context.Context, tenant, finding shared.ID, scope *s
 	err = r.q.db.QueryRowContext(ctx, `
 		SELECT w.check_id, w.held, w.run, w.since
 		FROM findings f LEFT JOIN LATERAL (
-			SELECT k.id::text AS check_id, k.held, t.status AS run, t.requested_at AS since
-			FROM ai_check_findings c
-			JOIN ai_checks k ON k.tenant_id = c.tenant_id AND k.id = c.check_id AND k.state IN ('in_line', 'trial', 'review', 'running')
-			JOIN ai_check_questions q ON q.tenant_id = c.tenant_id AND q.id = c.question_id AND q.state IN ('waiting', 'asked')
-			LEFT JOIN ai_triage_results t ON q.state = 'asked' AND t.tenant_id = q.tenant_id AND t.id = q.run_id AND t.status IN ('pending', 'processing')
-			WHERE c.tenant_id = f.tenant_id AND c.finding_id = f.id AND c.left_out IS NULL AND c.verdict IS NULL
-			  AND (t.id IS NOT NULL OR q.state = 'waiting' AND (k.state = 'running' OR q.in_trial AND k.state IN ('in_line', 'trial')))
-			ORDER BY t.status = 'processing' DESC NULLS LAST, t.requested_at, k.created_at DESC LIMIT 1) w ON true
+			SELECT hk.id::text AS check_id, hk.held, ht.status AS run, ht.requested_at AS since`+aiWorkHas+`
+			  AND hc.tenant_id = f.tenant_id AND hc.finding_id = f.id
+			ORDER BY ht.status = 'processing' DESC NULLS LAST, ht.requested_at, hk.created_at DESC LIMIT 1) w ON true
 		WHERE f.tenant_id = $1 AND f.id = $2 AND `+visible, args...).Scan(&check, &held, &run, &since)
 	if errors.Is(err, sql.ErrNoRows) {
 		return at, shared.ErrNotFound

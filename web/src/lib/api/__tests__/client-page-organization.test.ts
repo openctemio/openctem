@@ -168,6 +168,17 @@ describe('after a refusal: the token is for another organization than tab and co
     expect(calls('/api/auth/refresh')).toHaveLength(1)
   })
 
+  it('a read that stays refused never says that something was not saved', async () => {
+    refreshAnswer = () => json(200, { success: true, data: {} })
+    const refused = await client.get('/api/v1/findings').catch((e: unknown) => e as Error)
+    expect(toastError).not.toHaveBeenCalled()
+    expect((refused as Error).message).not.toMatch(/saved|nothing was sent/i)
+    // A page that hands the error to the shared handler says it is not loaded.
+    const { handleApiError } = await import('@/lib/api/error-handler')
+    handleApiError(refused, { logError: false })
+    expect(toastError.mock.calls.map((c) => c[0])).toEqual(['Not loaded'])
+  })
+
   it('keeps the person signed in when the renewal fails for a server reason', async () => {
     refreshAnswer = () => json(502, { success: false, error: { code: 'REFRESH_FAILED' } })
     await expect(client.get('/api/v1/findings')).rejects.toMatchObject({

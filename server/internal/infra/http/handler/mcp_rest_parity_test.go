@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -33,12 +34,26 @@ type mcpTwin struct {
 	// permission and module of its own route and is refused alone. partial
 	// lists the permissions its parts check, beside the ones that open it.
 	byPart bool
+	// onePage is for a route that serves many pages and takes the permission of
+	// any of them: the tool serves one and asks for that page's.
+	onePage onePage
 	// everyone says why a tool or prompt asks for no permission: it returns
 	// nothing of the organization that its own connection does not know.
 	everyone string
 	// application says why a tool has no REST route: only a connected
 	// application does this. It still belongs to a module.
 	application string
+}
+
+// onePage lets a tool ask for more than its route, never for less: permission
+// is one the route accepts and the one that opens the tool, and why says which
+// page it is (TestOnePageNeverAsksForLess).
+type onePage struct{ permission, why string }
+
+// twinReporter is the part of *testing.T that checkTwin needs.
+type twinReporter interface {
+	Helper()
+	Errorf(format string, args ...any)
 }
 
 const (
@@ -137,6 +152,9 @@ func newFullMCP() *MCPHandler {
 	h.SetPentestDraftTool(&fakeDrafter{}, "https://openctem.example")
 	h.SetAIAgentWork(nil)
 	h.SetActTools(MCPActServices{Fixes: fakeActs{}, Requests: fakeActs{}, Labels: fakeActs{}, Notifier: fakeActs{}})
+	for _, setup := range mcpAreaSetups {
+		setup(h)
+	}
 	return h
 }
 
@@ -221,7 +239,7 @@ func TestMCPToolsAndPromptsMatchTheirRESTRoutes(t *testing.T) {
 	}
 }
 
-func checkTwin(t *testing.T, what, perm, module string, twin mcpTwin, gates map[string]authzdoc.Gate) {
+func checkTwin(t twinReporter, what, perm, module string, twin mcpTwin, gates map[string]authzdoc.Gate) {
 	t.Helper()
 	if twin.everyone != "" {
 		if perm != "" || module != "" || len(twin.routes) > 0 || len(twin.partial) > 0 {
@@ -270,17 +288,28 @@ func checkTwin(t *testing.T, what, perm, module string, twin mcpTwin, gates map[
 	// A route that takes any permission of a group: the tool must ask for one
 	// of them, so whoever may use the tool may use the route.
 	inGroup := map[string]bool{}
+	one := twin.onePage
+	if one != (onePage{}) && (one.permission == "" || one.why == "" || one.permission != perm) {
+		t.Errorf("%s asks for %q, onePage names %q (%q): it needs the permission that opens the tool, and why", what, perm, one.permission, one.why)
+		one = onePage{}
+	}
+	used := false
 	for _, group := range anyOf {
 		if !slices.ContainsFunc(group, func(p string) bool { return has[p] }) {
 			t.Errorf("%s asks for none of %v, one of which its REST routes %v need", what, group, twin.routes)
 		}
+		onlyOne := one.permission != "" && len(group) > 1 && slices.Contains(group, one.permission)
+		used = used || onlyOne
 		for _, p := range group {
 			// Whoever the route lets in, the tool lets in.
-			if !has[p] && twin.notRequired[p] == "" {
+			if !has[p] && twin.notRequired[p] == "" && !onlyOne {
 				t.Errorf("%s refuses %s, which its REST routes %v accept", what, p, twin.routes)
 			}
 			inGroup[p] = true
 		}
+	}
+	if one != (onePage{}) && !used {
+		t.Errorf("%s: onePage names %q, which no route of %v takes as one of several", what, one.permission, twin.routes)
 	}
 	for p := range has {
 		if !need[p] && !inGroup[p] {
@@ -294,6 +323,43 @@ func checkTwin(t *testing.T, what, perm, module string, twin mcpTwin, gates map[
 	}
 	if !twin.byPart && (module != "" && !modules[module] || module == "" && len(modules) > 0) {
 		t.Errorf("%s is in module %q, its REST routes in %v", what, module, modules)
+	}
+}
+
+type twinProblems []string
+
+func (*twinProblems) Helper() {}
+func (p *twinProblems) Errorf(format string, args ...any) {
+	*p = append(*p, fmt.Sprintf(format, args...))
+}
+
+func TestOnePageNeverAsksForLess(t *testing.T) {
+	const route = "GET /api/v1/views"
+	many := map[string]authzdoc.Gate{route: {AnyOf: [][]string{{"findings:read", "assets:read", "scans:read"}}}}
+	strict := map[string]authzdoc.Gate{route: {AnyOf: many[route].AnyOf, Permissions: []string{"team:update"}}}
+	page := onePage{permission: "findings:read", why: "the Findings page"}
+	for name, tc := range map[string]struct {
+		perm  string
+		page  onePage
+		gates map[string]authzdoc.Gate
+		want  string // "" when the guard has nothing to say
+	}{
+		"the page's permission":                    {"findings:read", page, many, ""},
+		"without onePage":                          {"findings:read", onePage{}, many, "refuses assets:read"},
+		"no permission":                            {"", page, many, "asks for none of"},
+		"no permission, named so":                  {"", onePage{why: "the Findings page"}, many, "asks for none of"},
+		"one the route does not accept":            {"audit:read", page, many, "asks for none of"},
+		"one the route does not accept, named so":  {"audit:read", onePage{"audit:read", "a page"}, many, `asks for "audit:read", which its REST routes`},
+		"another one than the tool's":              {"scans:read", page, many, "onePage names"},
+		"without the reason":                       {"findings:read", onePage{permission: "findings:read"}, many, "and why"},
+		"what the route always needs is still due": {"findings:read", page, strict, "does not ask for team:update"},
+		"a route without a choice":                 {"findings:read", page, map[string]authzdoc.Gate{route: {Permissions: []string{"findings:read"}}}, "takes as one of several"},
+	} {
+		var got twinProblems
+		checkTwin(&got, "tool x", tc.perm, "", mcpTwin{routes: []string{route}, onePage: tc.page}, tc.gates)
+		if all := strings.Join(got, "\n"); (tc.want == "") != (len(got) == 0) || !strings.Contains(all, tc.want) {
+			t.Errorf("%s: want %q, the guard says %q", name, tc.want, all)
+		}
 	}
 }
 

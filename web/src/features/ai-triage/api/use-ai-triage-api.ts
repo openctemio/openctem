@@ -109,8 +109,9 @@ function transformTriageResult(api: ApiTriageResult): AITriageResult {
 function transformRequestTriageResponse(api: ApiRequestTriageResponse): RequestTriageResponse {
   return {
     jobId: api.job_id,
-    status: api.status as TriageStatus,
+    status: api.status as RequestTriageResponse['status'],
     unchanged: Boolean(api.result),
+    onHold: api.on_hold,
   }
 }
 

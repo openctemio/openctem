@@ -829,6 +829,7 @@ dash_fact_status.reconciled_at
 dash_fact_status.run_cursor
 dash_fact_status.run_kind
 dash_fact_status.run_started_at
+dash_open_day.oldest_open_days
 dash_snapshots.failed_at
 dash_snapshots.last_error
 dash_snapshots.next_refresh_at
@@ -973,6 +974,7 @@ finding_bulk_dismissals.undone_by
 finding_closure_proposals.command_id
 finding_closure_proposals.decided_at
 finding_closure_proposals.decided_by
+finding_comments.mcp_grant_id
 finding_comments.new_status
 finding_comments.old_status
 finding_comments.via_id
@@ -1479,15 +1481,18 @@ mcp_oauth_clients.tenant_id
 mcp_oauth_grants.approved_at
 mcp_oauth_grants.ask_first
 mcp_oauth_grants.dpop_jkt
+mcp_oauth_grants.finding_details
 mcp_oauth_grants.last_used_at
 mcp_oauth_grants.last_used_ip
 mcp_oauth_grants.revoked_at
 mcp_oauth_grants.revoked_reason
+mcp_oauth_grants.wide_read
 mcp_oauth_requests.approved_at
 mcp_oauth_requests.client_ref
 mcp_oauth_requests.code_expires_at
 mcp_oauth_requests.code_hash
 mcp_oauth_requests.device_code_hash
+mcp_oauth_requests.finding_details
 mcp_oauth_requests.grant_id
 mcp_oauth_requests.granted_scopes
 mcp_oauth_requests.last_polled_at
@@ -1495,6 +1500,7 @@ mcp_oauth_requests.pending_client
 mcp_oauth_requests.tenant_id
 mcp_oauth_requests.user_code_hash
 mcp_oauth_requests.user_id
+mcp_oauth_requests.wide_read
 mcp_oauth_tokens.used_at
 modules.created_at
 modules.description

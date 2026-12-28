@@ -52,6 +52,7 @@ func draftCall(t *testing.T, h *MCPHandler, principal bool, perms []string, args
 
 func TestDraftToolListedOnlyForAPersonWithPentestWrite(t *testing.T) {
 	h, _ := newDraftHandler(t, &fakePentestReader{})
+	h.ListEveryTool()
 	list := `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`
 	if !toolNames(wtRequest(t, h, true, draftPerms, list))["draft_pentest_finding"] {
 		t.Fatal("not listed for an OAuth connection with pentest:findings:write")

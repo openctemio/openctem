@@ -594,6 +594,8 @@
   "org.membershipEnd.stays": "{name} stays in the team with no end date",
   "org.membershipEnd.title": "Change end date",
   "org.mismatch.message": "Another tab had changed the organization, so nothing was sent. Check the page and try again.",
+  "org.mismatch.readMessage": "Another tab changed the organization, so this could not be loaded. Reload the page.",
+  "org.mismatch.readTitle": "Not loaded",
   "org.mismatch.title": "Not saved",
   "org.noMatch": "No organization matches",
   "org.onboarding.accept": "Accept",

@@ -607,6 +607,9 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 		repos.DashboardFacts, log.With("controller", "dashboard-facts")))
 	w.ControllerManager.Register(controller.NewDashboardFactReconcileController(
 		repos.DashboardFacts, log.With("controller", "dashboard-facts-reconcile")))
+	// The open findings of the day, stored for true past figures.
+	w.ControllerManager.Register(controller.NewDashboardDaySnapshotController(
+		repos.DashboardFacts, log.With("controller", "dashboard-day-snapshot")))
 	// Dashboard snapshots: scheduled refreshes, every minute.
 	w.ControllerManager.Register(controller.NewDashboardSnapshotsController(
 		svc.DashboardWidgets, log.With("controller", "dashboard-snapshots")))

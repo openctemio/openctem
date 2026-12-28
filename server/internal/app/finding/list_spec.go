@@ -42,12 +42,19 @@ type FilterCaller struct {
 	// campaigns kept away from AI applications (a TLP outside these levels,
 	// or AI assistants turned off for the campaign). The MCP tools set it.
 	PentestAIAllowTLP []string
+	// Fields, when set, is what the caller may filter, search and sort by
+	// instead of vulnerability.FindingFields. The MCP tools set it.
+	Fields *filterspec.Registry
 }
 
 // compileFor compiles a findings spec as the caller's actor, with the
-// branch default and the caller's AI TLP limit.
+// branch default, the fields the caller may use and its AI TLP limit.
 func compileFor(c FilterCaller, spec *filterspec.Spec, actor filterspec.Actor) (*filterspec.Where, error) {
-	where, err := filterspec.Compile(vulnerability.WithFindingDefaults(spec), vulnerability.FindingFields, actor)
+	fields := vulnerability.FindingFields
+	if c.Fields != nil {
+		fields = c.Fields
+	}
+	where, err := filterspec.Compile(vulnerability.WithFindingDefaults(spec), fields, actor)
 	if err != nil {
 		return nil, err
 	}

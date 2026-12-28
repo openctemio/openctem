@@ -104,7 +104,7 @@ describe('POST /api/auth/refresh body', () => {
   })
 
   it('in an organization: the session summary, no token', async () => {
-    const at = accessToken({ tenant_id: 't1' })
+    const at = accessToken({ tenant: 't1' })
     mocks.cookies.set(env.auth.refreshCookieName, 'rt-old')
     mocks.cookies.set(
       env.cookies.tenant,
@@ -132,7 +132,7 @@ describe('POST /api/auth/refresh body', () => {
 
 describe('POST /api/auth/switch-team body', () => {
   it('answers the organization, no token', async () => {
-    const at = accessToken({ tenant_id: 't2' })
+    const at = accessToken({ tenant: 't2' })
     mocks.cookies.set(env.auth.refreshCookieName, 'rt-old')
     vi.stubGlobal(
       'fetch',
