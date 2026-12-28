@@ -29,6 +29,7 @@ import {
   practiceLabelKey,
 } from '@/features/findings/lib/practice'
 import { FINDING_LENSES, lensLabelKey, parseFindingLens } from '@/features/findings/lib/state-lens'
+import type { Finding } from '@/features/findings/types/finding.types'
 import { RemovableFilterChip } from '@/features/shared/components/removable-filter-chip'
 import { maskSensitiveText } from '@/lib/mask-sensitive'
 import { safeInternalHref } from '@/lib/safe-href'
@@ -119,7 +120,7 @@ export function Found({
             displayTitle(
               {
                 title: f.title ?? f.message,
-                source: f.source,
+                source: f.source as Finding['source'],
                 filePath: f.file_path,
                 ruleName: f.rule_name,
                 message: f.message,

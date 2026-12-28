@@ -441,38 +441,42 @@ const questions = Array.from({ length: 8 }, (_, i) => ({
   asked_at: '2026-12-27T08:00:00Z',
 }))
 
-for (const [name, path, tag, control] of [
-  ['the menu of a row', '/findings', '@findings', /^Actions for/],
-  ['the button of an AI question', '/ai-work', '@findings', 'Keep it as it is'],
-  ['adding files', '/settings/ai/knowledge', '@settings', 'Add .md or .txt files'],
+for (const [name, path, control] of [
+  ['the menu of a row', '/findings', /^Actions for/],
+  ['the button of an AI question', '/ai-work', 'Keep it as it is'],
+  ['adding files', '/settings/ai/knowledge', 'Add .md or .txt files'],
 ] as const) {
-  test(`on a phone the button leaves ${name} free`, { tag: [tag] }, async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 })
-    await withAssistant(page)
-    await page.route('**/api/v1/findings/ai-triage/requests*', (route) =>
-      route.fulfill({
-        json: {
-          data: questions,
-          counts: { needs_look: 8, working: 0, finished: 0 },
-          total: 8,
-          page: 1,
-          per_page: 20,
-        },
-      })
-    )
-    await page.goto(path)
-    await page.waitForLoadState('networkidle')
-    const button = page.locator('[data-slot="ask-button"]')
-    await expect(button).toBeVisible()
-    const last = page.locator('main').getByRole('button', { name: control }).last()
-    await expect(last).toBeAttached()
-    const content = page.locator('#content')
-    await content.evaluate((m) => m.scrollTo(0, m.scrollHeight))
-    // At the end the button is there, and beside the last control.
-    await expect(button).not.toHaveAttribute('data-aside')
-    await expect(last).toBeInViewport({ ratio: 1 })
-    await expectApart(button, last)
-  })
+  test(
+    `on a phone the button leaves ${name} free`,
+    { tag: ['@findings', '@settings'] },
+    async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 })
+      await withAssistant(page)
+      await page.route('**/api/v1/findings/ai-triage/requests*', (route) =>
+        route.fulfill({
+          json: {
+            data: questions,
+            counts: { needs_look: 8, working: 0, finished: 0 },
+            total: 8,
+            page: 1,
+            per_page: 20,
+          },
+        })
+      )
+      await page.goto(path)
+      await page.waitForLoadState('networkidle')
+      const button = page.locator('[data-slot="ask-button"]')
+      await expect(button).toBeVisible()
+      const last = page.locator('main').getByRole('button', { name: control }).last()
+      await expect(last).toBeAttached()
+      const content = page.locator('#content')
+      await content.evaluate((m) => m.scrollTo(0, m.scrollHeight))
+      // At the end the button is there, and beside the last control.
+      await expect(button).not.toHaveAttribute('data-aside')
+      await expect(last).toBeInViewport({ ratio: 1 })
+      await expectApart(button, last)
+    }
+  )
 }
 
 test(
