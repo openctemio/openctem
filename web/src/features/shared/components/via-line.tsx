@@ -3,7 +3,7 @@
 import { useTranslation } from '@/context/i18n-provider'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { cn } from '@/lib/utils'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { HintText } from '@/components/ui/hint-text'
 import { viaByItself, viaMark, viaRest, type ApiVia } from '../lib/via'
 import { AIBadge } from '@/features/shared/components/ai-badge'
 
@@ -38,16 +38,13 @@ export function ViaLine({ person, via, className }: ViaLineProps) {
         {responsible ? toDisplayText(via.name, 80) : viaRest(t, via, !!who)}
       </span>
       {responsible && (
-        <Popover>
-          <PopoverTrigger className="cursor-pointer rounded-sm underline decoration-dotted underline-offset-4 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
-            {viaByItself(t)}
-          </PopoverTrigger>
-          <PopoverContent className="w-auto max-w-[min(20rem,calc(100vw-2rem))] text-sm break-words">
-            {t('components.via.responsible', '{name} is responsible for this AI agent.', {
-              name: responsible,
-            })}
-          </PopoverContent>
-        </Popover>
+        <HintText
+          hint={t('components.via.responsible', '{name} is responsible for this AI agent.', {
+            name: responsible,
+          })}
+        >
+          {viaByItself(t)}
+        </HintText>
       )}
       {mark && (
         <>

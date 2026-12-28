@@ -81,7 +81,7 @@ at once.
 | R8 | the person leaves the organization: the history keeps the name of that time | `TestNameOfTheTime_MemberLeft` |
 | R8 | exports, logs and tool answers hold no former name they did not show before | with the code: the guards of each |
 | R9 | an application named like a member or agent, also with look-alike letters: refused at approval, nothing granted; another organization's member: not refused | `TestApprove_MemberNameRefused_DB` |
-| R2, R10 | the line and its popover, light and dark, 1440 and 390 | `via-line.test.tsx`, `79-finding-ai-contributions.spec.ts` |
+| R2, R10 | the line and its hint, light and dark, 1440 and 390 | `via-line.test.tsx`, `79-finding-ai-contributions.spec.ts` |
 
 ## Next step
 

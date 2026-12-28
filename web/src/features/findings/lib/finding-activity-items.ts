@@ -112,7 +112,7 @@ function labeledActor(
   known: { id?: string; name?: string },
   t: ActivityT
 ): ActivityActor {
-  // Whoever answers for an agent that ran by itself did not do this.
+  // Whoever answers for an AI agent that ran by itself did not do this.
   if (via.automatic) return { id: known.id, name: '', kind: 'user', via }
   const name =
     known.name || via.person?.name || (via.former_member ? t('actor.former', 'Former member') : '')

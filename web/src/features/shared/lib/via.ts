@@ -61,7 +61,7 @@ export function viaRest(t: T, via: ApiVia, hasPerson: boolean): string {
 
 /** The line as plain words, for a summary, a menu or a screen reader. */
 export function viaSentence(t: T, person: string | undefined, via: ApiVia): string {
-  // The person who answers for an agent that ran by itself did not do this.
+  // The person who answers for an AI agent that ran by itself did not do this.
   const who = via.automatic ? '' : toDisplayText(person ?? '', 200)
   return `${who}${viaRest(t, via, !!who)}`
 }

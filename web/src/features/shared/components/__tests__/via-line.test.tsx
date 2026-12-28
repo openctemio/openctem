@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { render, screen } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
+import { fireEvent, render, screen } from '@testing-library/react'
 
 import { ViaLine } from '../via-line'
 import { readVia, viaSentence, type ApiVia } from '../../lib/via'
@@ -35,7 +34,7 @@ describe('ViaLine: a person through an AI', () => {
     expect(text()).toBe('Le Ha, via Pentest, AI agent')
   })
 
-  it('an agent that ran by itself comes first; a press tells who answers for it', async () => {
+  it('an AI agent that ran by itself comes first; a press tells who answers for it', () => {
     const via: ApiVia = {
       kind: 'ai_agent',
       name: 'Pentest',
@@ -45,8 +44,10 @@ describe('ViaLine: a person through an AI', () => {
     render(<ViaLine person="Le Ha" via={via} />)
     expect(text()).toBe('Pentest, ran by itself, AI agent')
     expect(screen.queryByText(/Le Ha/)).toBeNull()
-    await userEvent.click(screen.getByRole('button', { name: /ran by itself/ }))
-    expect(await screen.findByText('Le Ha is responsible for this AI agent.')).toBeInTheDocument()
+    const hint = screen.getByRole('button', { name: /ran by itself/ })
+    fireEvent.pointerDown(hint, { pointerType: 'touch' })
+    fireEvent.click(hint)
+    expect(screen.getAllByText('Le Ha is responsible for this AI agent.').length).toBeGreaterThan(0)
     expect(viaSentence(vi, 'Lê Hà', via)).toBe('Pentest, tự chạy')
   })
 
