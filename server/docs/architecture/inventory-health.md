@@ -131,7 +131,7 @@ refresh), `controller/asset_health_test.go`.
   and **Missing link** (`/assets/attention/missing-link`) after "Criticality
   not set", with the same table, search and bulk bar as the other asset
   reasons (`web/src/config/section-tabs.ts`).
-- The inventory's title row, on All assets with no filter and from 768 px,
+- The info button of the inventory's lead row, on All assets with no filter,
   shows the figures above zero as links: "12 assets miss details, 3 possible
   duplicates, 9 not seen lately"
   (`web/src/features/assets/components/inventory/inventory-health-line.tsx`).

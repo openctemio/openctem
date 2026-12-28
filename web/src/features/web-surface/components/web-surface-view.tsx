@@ -17,6 +17,8 @@ import {
   StackedCell,
   type MetricStripItem,
 } from '@/features/shared'
+import { PageLead } from '@/features/shared/components/page-lead'
+import { ListCount } from '@/features/shared/components/list-title-row'
 import { AttackSurfaceSectionTabs } from '@/features/attack-surface'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -470,6 +472,15 @@ export function WebSurfaceView() {
         }
       : undefined
 
+  const figures = (
+    <MetricStrip
+      loading={stats.isLoading && !s}
+      error={stats.error && !s ? stats.error : undefined}
+      items={metrics}
+      listFirst
+    />
+  )
+
   // Each token is a child of the toolbar's start, so a phone can hold the
   // ones that do not filter in the Filters sheet one by one.
   const toolbarStart = (
@@ -554,19 +565,25 @@ export function WebSurfaceView() {
   return (
     <Main>
       <PageStack>
-        <PageHeader
-          title={t('attackSurface.title', 'Attack surface')}
-          description={t(
+        <PageHeader title={t('attackSurface.title', 'Attack surface')} />
+        <AttackSurfaceSectionTabs />
+        <PageLead
+          title={
+            tab === 'origins'
+              ? t('attackSurface.lead.webSites', 'Web sites')
+              : t(`attackSurface.web.view.${tab}`, TAB_LABEL[tab])
+          }
+          count={
+            <ListCount
+              failed={!!active.error && 'said-below'}
+              total={active.total}
+              loading={loadingRows}
+            />
+          }
+          help={t(
             'attackSurface.web.description',
             'What your web origins serve: endpoints, their parameters (names only), the same path across origins, and what changed.'
           )}
-        />
-        <AttackSurfaceSectionTabs />
-        <MetricStrip
-          loading={stats.isLoading && !s}
-          error={stats.error && !s ? stats.error : undefined}
-          items={metrics}
-          listFirst
         />
         <div>
           {tab === 'origins' ? (
@@ -578,6 +595,7 @@ export function WebSurfaceView() {
               search={search}
               showColumnToggle={false}
               toolbarStart={toolbarStart}
+              figures={figures}
               isLoading={loadingRows}
               errorState={errorState}
               manualPagination
@@ -601,6 +619,7 @@ export function WebSurfaceView() {
               search={search}
               showColumnToggle={false}
               toolbarStart={toolbarStart}
+              figures={figures}
               isLoading={loadingRows}
               errorState={errorState}
               manualPagination
@@ -623,6 +642,7 @@ export function WebSurfaceView() {
               search={search}
               showColumnToggle={false}
               toolbarStart={toolbarStart}
+              figures={figures}
               isLoading={loadingRows}
               errorState={errorState}
               manualPagination
@@ -646,6 +666,7 @@ export function WebSurfaceView() {
               search={search}
               showColumnToggle={false}
               toolbarStart={toolbarStart}
+              figures={figures}
               isLoading={loadingRows}
               errorState={errorState}
               manualPagination

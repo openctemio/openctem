@@ -67,7 +67,7 @@ export function WatchersControl({
         <Button
           type="button"
           variant="ghost"
-          className="-ms-3 max-w-full min-w-0 shrink justify-start overflow-hidden font-normal max-md:-ms-2.5"
+          className="-ms-3 has-[>svg]:-ms-2.5 max-w-full min-w-0 shrink justify-start overflow-hidden font-normal max-md:-ms-2.5"
           title={t('findings.people.manage', 'Manage watchers')}
           disabled={requested}
           onClick={() => {
@@ -125,7 +125,7 @@ export function WatchersControl({
       <PropertyRow label={t('findings.people.watchers', 'Watchers')}>
         {/* One line: the summary truncates, the toggle is an icon button named
             by its action (pressed while you watch). */}
-        <span className="flex w-full min-w-0 items-center gap-1 max-md:justify-end">
+        <span className="flex w-full min-w-0 items-center gap-1 max-md:justify-end max-md:group-data-under/row:justify-start">
           <Button
             ref={summaryRef}
             type="button"

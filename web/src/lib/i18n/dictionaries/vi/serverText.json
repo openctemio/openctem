@@ -298,7 +298,7 @@
   "serverText.mcp.access_approved.title": "Ứng dụng AI đã được duyệt",
   "serverText.mcp.access_declined.body": "Tổ chức của bạn đã từ chối các ứng dụng do {host} phát hành.",
   "serverText.mcp.access_declined.title": "Yêu cầu ứng dụng AI đã bị từ chối",
-  "serverText.mcp.access_requested.body": "Một thành viên muốn kết nối {app}, do {host} phát hành. Hãy xem xét trong cài đặt trợ lý AI.",
+  "serverText.mcp.access_requested.body": "Một thành viên muốn kết nối {app}, do {host} phát hành. Hãy xem xét trong Cài đặt, Ứng dụng AI bên ngoài (MCP).",
   "serverText.mcp.access_requested.title": "Có yêu cầu truy cập ứng dụng AI",
   "serverText.mcp.add_finding_comment": "Thêm bình luận vào phát hiện “{finding}” (mức độ {severity}):",
   "serverText.mcp.client_visible.no": "Khách hàng của chiến dịch xem được: không (chỉ nhóm chiến dịch)",

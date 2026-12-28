@@ -656,7 +656,7 @@ describe('TriageMode decisions, part 2', () => {
     expect(routerPush).toHaveBeenCalledWith('/findings')
   })
 
-  it('the AI suggestion only fills the request form', async () => {
+  it('the AI suggestion only opens the request form, and the person writes the reason', async () => {
     seed(2)
     aiResult.current = {
       status: 'completed',
@@ -667,7 +667,7 @@ describe('TriageMode decisions, part 2', () => {
     await ready()
     fireEvent.click(screen.getByRole('button', { name: 'Apply suggestion' }))
     await screen.findByRole('dialog', { name: 'request false_positive' })
-    expect(screen.getByTestId('prefill')).toHaveTextContent('Test host only.')
+    expect(screen.getByTestId('prefill')).toBeEmptyDOMElement()
     expect(writeFindingStatus).not.toHaveBeenCalled()
   })
 

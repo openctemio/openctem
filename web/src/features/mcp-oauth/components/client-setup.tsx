@@ -1,11 +1,10 @@
 'use client'
 
-import { useState, type ReactNode } from 'react'
-import { ChevronDown, Download, Loader2 } from 'lucide-react'
+import { useState } from 'react'
+import { Download, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Label } from '@/components/ui/label'
 import {
   Select,
@@ -15,6 +14,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { useTranslation } from '@/context/i18n-provider'
+import { GuidedStep, GuidedSteps, useOpenStep } from '@/features/shared/components/guided-step'
 
 import { downloadSkills } from '../api/download-skills'
 import {
@@ -26,65 +26,30 @@ import {
   type ApplicationId,
 } from '../lib/client-setup'
 import { buildSnippets } from '../lib/client-snippets'
+import { ConnectionTest } from './connection-test'
 import { RemoteSetup } from './remote-setup'
+import { Folded, NextButton, Text } from './setup-parts'
 import { SnippetBlock } from './snippet-block'
+import type { TroubleId } from './trouble-list'
 
 interface ClientSetupProps {
   /** The MCP endpoint of this instance (https://host/api/v1/mcp). */
   endpoint: string
   /** The page where a terminal's code is entered (https://host/oauth/device). */
   deviceUrl: string
+  mcpOff?: boolean
+  onTrouble?: (id: TroubleId) => void
 }
 
-function Text({ children }: { children: ReactNode }) {
-  return <p className="text-muted-foreground text-sm">{children}</p>
-}
+/** The applications of this list; an AI of one's own has its own steps. */
+type ListedId = Exclude<ApplicationId, 'own'>
+const LISTED = APPLICATION_IDS.filter((a): a is ListedId => a !== 'own')
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="space-y-3">
-      <h3 className="text-sm font-medium">{title}</h3>
-      {children}
-    </section>
-  )
-}
-
-/** Folded steps that most people do not need today. */
-function Folded({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <Collapsible>
-      <CollapsibleTrigger className="group flex items-center gap-1.5 text-start text-sm font-medium">
-        <ChevronDown
-          className="h-4 w-4 shrink-0 transition-transform group-data-[state=open]:rotate-180"
-          aria-hidden
-        />
-        {title}
-      </CollapsibleTrigger>
-      <CollapsibleContent className="space-y-3 pt-3">{children}</CollapsibleContent>
-    </Collapsible>
-  )
-}
-
-/**
- * The person picks an application and sees only its steps: connect, add the
- * skills, and folded below them update and remove.
- */
-export function ClientSetup({ endpoint, deviceUrl }: ClientSetupProps) {
+/** The skills as one file, or as one file for each of `skills`. */
+export function SkillsDownload({ skills }: { skills?: readonly string[] }) {
   const { t } = useTranslation()
-  const [id, setId] = useState<ApplicationId>('claude-code')
   // The label of the download that runs, if one does.
   const [busy, setBusy] = useState<string | null>(null)
-  const code = buildSetup(endpoint)[id]
-  const commands = t('mcp.connect.commands', 'Commands')
-  const config = t('mcp.connect.configuration', 'Configuration')
-  const address = <SnippetBlock label={t('mcp.connect.address', 'Address')} code={endpoint} />
-
-  const nameOf = (a: ApplicationId) => {
-    if (a === 'other') return t('mcp.setup.other', 'Another application')
-    if (a === 'own') return t('mcp.setup.own', 'Your own AI agent')
-    return APPLICATION_NAMES[a]
-  }
-
   const save = async (label: string, skill?: string) => {
     setBusy(label)
     try {
@@ -95,26 +60,52 @@ export function ClientSetup({ endpoint, deviceUrl }: ClientSetupProps) {
       setBusy(null)
     }
   }
-
-  const downloadButton = (label: string, skill?: string) => (
-    <Button
-      key={label}
-      type="button"
-      variant="outline"
-      size="sm"
-      disabled={busy !== null}
-      onClick={() => save(label, skill)}
-    >
-      {busy === label ? (
-        <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-      ) : (
-        <Download className="h-4 w-4" aria-hidden />
-      )}
-      {label}
-    </Button>
+  const files: { label: string; skill?: string }[] = skills
+    ? skills.map((s) => ({ label: s, skill: s }))
+    : [{ label: t('mcp.setup.download', 'Download the skills') }]
+  return (
+    <div className="flex flex-wrap gap-2">
+      {files.map(({ label, skill }) => (
+        <Button
+          key={label}
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={busy !== null}
+          onClick={() => save(label, skill)}
+        >
+          {busy === label ? (
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+          ) : (
+            <Download className="h-4 w-4" aria-hidden />
+          )}
+          {label}
+        </Button>
+      ))}
+    </div>
   )
+}
 
-  const connectText: Record<ApplicationId, string> = {
+/**
+ * The person picks an application and sees only its steps: connect, add the
+ * skills, check, and folded below them update and remove.
+ */
+export function ClientSetup({ endpoint, deviceUrl, mcpOff = false, onTrouble }: ClientSetupProps) {
+  const { t } = useTranslation()
+  const [id, setId] = useState<ListedId>('claude-code')
+  // Any connection may be another application's: no tick is drawn here.
+  const { stepProps, go } = useOpenStep([false, false, false])
+  const code = buildSetup(endpoint)[id]
+  const commands = t('mcp.connect.commands', 'Commands')
+  const config = t('mcp.connect.configuration', 'Configuration')
+  const address = <SnippetBlock label={t('mcp.connect.address', 'Address')} code={endpoint} />
+
+  const nameOf = (a: ListedId) => {
+    if (a === 'other') return t('mcp.setup.other', 'Another application')
+    return APPLICATION_NAMES[a]
+  }
+
+  const connectText: Record<ListedId, string> = {
     'claude-code': t(
       'mcp.connect.claudeCode.step',
       'Run these in a terminal on the computer where your browser is. The second command opens the sign-in page.'
@@ -159,10 +150,6 @@ export function ClientSetup({ endpoint, deviceUrl }: ClientSetupProps) {
       'mcp.setup.other.connect',
       'Add an MCP server with this address and the transport "streamable HTTP". The application must support the OAuth sign-in of MCP; it finds the sign-in page by itself.'
     ),
-    own: t(
-      'mcp.setup.own.connect',
-      'Give this address to the MCP client of your framework. A person signs in once for the AI agent. For a job with nobody at the keyboard, use an API key from below, kept in its secret store.'
-    ),
   }
 
   const copyText = t(
@@ -173,7 +160,7 @@ export function ClientSetup({ endpoint, deviceUrl }: ClientSetupProps) {
     'mcp.setup.plugin',
     'Unpack the file to a place where it can stay, open a terminal in the folder openctem-skills and run:'
   )
-  const skillsText: Record<ApplicationId, string> = {
+  const skillsText: Record<ListedId, string> = {
     'claude-code': pluginText,
     'claude-app': t(
       'mcp.setup.claudeApp.skills',
@@ -197,15 +184,11 @@ export function ClientSetup({ endpoint, deviceUrl }: ClientSetupProps) {
       'mcp.setup.other.skills',
       'Unpack the file and copy the folders inside skills to the folder your application reads. Many read ~/.agents/skills:'
     ),
-    own: t(
-      'mcp.setup.own.skills',
-      'Unpack the file and give your framework the path of the folder skills. The README in the file names the setting for Claude Agent SDK, Microsoft Agent Framework, LangChain and the OpenAI API.'
-    ),
   }
 
   // Applications that read the copied folders have no command to update.
-  const copied = ['cursor', 'opencode', 'kiro', 'goose', 'other', 'own'].includes(id)
-  const removeByHand: Partial<Record<ApplicationId, string>> = {
+  const copied = ['cursor', 'opencode', 'kiro', 'goose', 'other'].includes(id)
+  const removeByHand: Partial<Record<ListedId, string>> = {
     'claude-app': t(
       'mcp.setup.claudeApp.remove',
       'Remove the skills and the connector under Customize.'
@@ -242,7 +225,7 @@ export function ClientSetup({ endpoint, deviceUrl }: ClientSetupProps) {
       'We tried the skills with version {version}. The connection follows the documentation of goose.',
       { version: '1.64.0' }
     )
-  } else if (id === 'other' || id === 'own') {
+  } else if (id === 'other') {
     triedText = t(
       'mcp.setup.openFormat',
       'Works with every application that reads the open Agent Skills format and connects to MCP servers over HTTP.'
@@ -255,12 +238,12 @@ export function ClientSetup({ endpoint, deviceUrl }: ClientSetupProps) {
         <Label htmlFor="mcp-application">
           {t('mcp.setup.application', 'Which application do you use?')}
         </Label>
-        <Select value={id} onValueChange={(v) => setId(v as ApplicationId)}>
+        <Select value={id} onValueChange={(v) => setId(v as ListedId)}>
           <SelectTrigger id="mcp-application" className="w-full sm:w-72">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {APPLICATION_IDS.map((a) => (
+            {LISTED.map((a) => (
               <SelectItem key={a} value={a}>
                 {nameOf(a)}
               </SelectItem>
@@ -270,47 +253,70 @@ export function ClientSetup({ endpoint, deviceUrl }: ClientSetupProps) {
         <p className="text-muted-foreground text-xs">{triedText}</p>
       </div>
 
-      <Section title={t('mcp.setup.connectTitle', '1. Connect and sign in')}>
-        <Text>{connectText[id]}</Text>
-        {code.connect && <SnippetBlock label={commands} code={code.connect} />}
-        {code.config && <SnippetBlock label={config} code={code.config} />}
-        {!code.connect && !code.config && address}
-        {id === 'gemini' && (
-          <Folded title={t('mcp.setup.gemini.refused', 'The sign-in is refused')}>
-            <Text>
-              {t(
-                'mcp.connect.gemini.step',
-                'Gemini CLI needs an application id: ask an administrator to register one under Settings, AI assistants (MCP), Applications, with the address shown in redirectUri. Put the id in clientId, add this to ~/.gemini/settings.json, then run /mcp auth openctem.'
-              )}
-            </Text>
-            <SnippetBlock label={config} code={buildSnippets(endpoint).geminiJson} />
-          </Folded>
-        )}
-      </Section>
-
-      <Section title={t('mcp.setup.skillsTitle', '2. Add the skills (recommended)')}>
-        <Text>
-          {t(
-            'mcp.setup.skillsWhy',
-            'Skills are short instructions that show the application how to work with {product}: what needs you today, and whether a CVE was found. They only read and give no extra rights.'
+      <GuidedSteps className="space-y-4">
+        <GuidedStep
+          as="li"
+          n={1}
+          id="mcp-app-1"
+          title={t('mcp.setup.connectTitle', 'Connect and sign in')}
+          {...stepProps(1)}
+        >
+          <Text>{connectText[id]}</Text>
+          {code.connect && <SnippetBlock label={commands} code={code.connect} />}
+          {code.config && <SnippetBlock label={config} code={code.config} />}
+          {!code.connect && !code.config && address}
+          {id === 'gemini' && (
+            <Folded title={t('mcp.setup.gemini.refused', 'The sign-in is refused')}>
+              <Text>
+                {t(
+                  'mcp.connect.gemini.step',
+                  'Gemini CLI needs an application id: ask an administrator to register one under Settings, Outside AI apps (MCP), Applications, with the address shown in redirectUri. Put the id in clientId, add this to ~/.gemini/settings.json, then run /mcp auth openctem.'
+                )}
+              </Text>
+              <SnippetBlock label={config} code={buildSnippets(endpoint).geminiJson} />
+            </Folded>
           )}
-        </Text>
-        <div className="flex flex-wrap gap-2">
-          {id === 'claude-app'
-            ? SKILL_NAMES.map((s) => downloadButton(s, s))
-            : downloadButton(t('mcp.setup.download', 'Download the skills'))}
-        </div>
-        <Text>{skillsText[id]}</Text>
-        {code.skills && <SnippetBlock label={commands} code={code.skills} />}
-        {(id === 'other' || id === 'own') && (
+          <NextButton onClick={() => go(2)} />
+        </GuidedStep>
+
+        <GuidedStep
+          as="li"
+          n={2}
+          id="mcp-app-2"
+          title={t('mcp.setup.skillsTitle', 'Add the skills')}
+          stateLabel={t('mcp.setup.recommended', 'recommended')}
+          {...stepProps(2)}
+        >
           <Text>
             {t(
-              'mcp.setup.noInstall',
-              'Nothing can be installed? The connection offers the same instructions: tell the application to call the tool get_guide first.'
+              'mcp.setup.skillsWhy',
+              'Skills are short instructions that show the application how to work with {product}: what needs you today, and whether a CVE was found. They only read and give no extra rights.'
             )}
           </Text>
-        )}
-      </Section>
+          <SkillsDownload skills={id === 'claude-app' ? SKILL_NAMES : undefined} />
+          <Text>{skillsText[id]}</Text>
+          {code.skills && <SnippetBlock label={commands} code={code.skills} />}
+          {id === 'other' && (
+            <Text>
+              {t(
+                'mcp.setup.noInstall',
+                'Nothing can be installed? The connection offers the same instructions: tell the application to call the tool get_guide first.'
+              )}
+            </Text>
+          )}
+          <NextButton onClick={() => go(3)} />
+        </GuidedStep>
+
+        <GuidedStep
+          as="li"
+          n={3}
+          id="mcp-app-3"
+          title={t('mcp.steps.check', 'Check')}
+          {...stepProps(3)}
+        >
+          <ConnectionTest mcpOff={mcpOff} onTrouble={onTrouble} />
+        </GuidedStep>
+      </GuidedSteps>
 
       <Folded title={t('mcp.setup.updateRemove', 'Update or remove')}>
         <Text>

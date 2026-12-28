@@ -303,10 +303,10 @@ describe('Scan page', () => {
     expect(within(header).getAllByText('Manual')).toHaveLength(1)
   })
 
-  it('says n/a, not 0 %, before any run settled', () => {
+  it('says "Not yet", not 0 %, before any run settled', () => {
     render(<ScanDetailPage />)
     const facts = screen.getByRole('region', { name: 'Scan facts' })
-    expect(within(facts).getByText('n/a')).toBeInTheDocument()
+    expect(within(facts).getByText('Not yet')).toBeInTheDocument()
     expect(within(facts).queryByText(/0\s*%/)).toBeNull()
   })
 

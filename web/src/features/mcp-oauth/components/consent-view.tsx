@@ -631,7 +631,7 @@ function TerminalDone({ approved, client }: { approved: boolean; client: string 
               'Go back to your terminal: it picks the connection up within a few seconds. You can close this page, and disconnect it any time.'
             )}{' '}
             <Link href="/settings/me/connected-apps" className="underline underline-offset-4">
-              {t('mcp.consent.device.doneLink', 'Connected applications')}
+              {t('mcp.consent.device.doneLink', 'My connected AI apps')}
             </Link>
           </>
         ) : (

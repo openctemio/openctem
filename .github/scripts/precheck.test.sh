@@ -44,13 +44,16 @@ cat > "$t/bin/node" <<'S'
 #!/usr/bin/env bash
 case "$1 $2" in
   scripts/check-copy.mjs*) w=copy ;;
+  'e2e/ci/select.mjs check') w=e2e-tags ;;
   *) w=i18n ;;
 esac
 case " $FAIL " in *" $w "*) exit 1 ;; esac
 exit 0
 S
 chmod +x "$t/bin/npx" "$t/bin/node"
-printf '#!/usr/bin/env bash\ncase " $FAIL " in *" separators "*) exit 1 ;; esac\n' > "$t/main/web/scripts/check-separators.sh"
+for gate in separators palette-drift page-anatomy; do
+  printf '#!/usr/bin/env bash\ncase " $FAIL " in *" %s "*) exit 1 ;; esac\n' "$gate" > "$t/main/web/scripts/check-$gate.sh"
+done
 
 pass=0 failed=0
 run() { # <expect ok|fail> <name> <FAIL words> [precheck.sh argument]
@@ -65,6 +68,8 @@ run fail "prettier fails (first web step)" "prettier"
 run fail "eslint fails (middle web step)" "eslint"
 run fail "type-check fails" "type-check"
 run fail "separators check fails" "separators"
+run fail "palette check fails" "palette-drift"
+run fail "page anatomy check fails" "page-anatomy"
 run fail "copy check fails" "copy"
 run fail "i18n sort check fails (last step)" "i18n"
 run fail "a tree test fails" "vitest"
@@ -111,6 +116,15 @@ git -C "$t/main" add -A
 git -C "$t/main" commit -q -m "many files"
 stub make lint
 run fail "api lint fails in a change with thousands of files" "lint"
+
+# The area tags of the browser tests are checked when a file under web/e2e changed.
+run ok   "no change under web/e2e: the e2e tags are not checked" "e2e-tags"
+mkdir -p "$t/main/web/e2e/specs"
+printf "test('a', () => {})\n" > "$t/main/web/e2e/specs/01-a.spec.ts"
+git -C "$t/main" add -A
+git -C "$t/main" commit -q -m "a browser test"
+run fail "e2e tag check fails" "e2e-tags"
+run ok   "e2e tag check passes" ""
 
 # web-tree-tests.sh finds a test that reads the tree by what it does, whatever
 # its name and folder, and leaves the others to CI.

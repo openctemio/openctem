@@ -125,15 +125,22 @@ func (h *MCPSettingsHandler) Get(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, h.response(*s))
 }
 
-// MCPStatusResponse says whether AI applications can connect at all.
+// MCPStatusResponse says which ways to connect work: on or off, nothing else
+// of the policy.
 type MCPStatusResponse struct {
 	Enabled bool `json:"enabled"`
+	// APIKeysAllowed: a job may use an API key on the MCP server.
+	APIKeysAllowed bool `json:"api_keys_allowed"`
+	// DeviceFlowAllowed: a terminal may sign in with a typed code.
+	DeviceFlowAllowed bool `json:"device_flow_allowed"`
+	// RequireDPoP: only applications that prove their key on every request.
+	RequireDPoP bool `json:"require_dpop"`
 }
 
 // Status serves GET /api/v1/mcp-access/status: on or off, for every member,
-// so that nobody follows the connect steps in vain. Nothing else of the policy.
-// @Summary      Whether AI applications can connect to the organization
-// @Description  On or off, readable by every member. The policy itself is read by owners and administrators.
+// so that nobody follows steps the policy refuses. No host and no scope.
+// @Summary      Which ways to connect an AI application work in the organization
+// @Description  On or off, readable by every member: connecting at all, API keys, signing in with a code, and whether an application must prove its key (DPoP). The policy itself is read by owners and administrators.
 // @Tags         MCP
 // @Produce      json
 // @Security     BearerAuth
@@ -145,7 +152,10 @@ func (h *MCPSettingsHandler) Status(w http.ResponseWriter, r *http.Request) {
 		apierror.WriteServiceError(w, h.logger, err, "Settings")
 		return
 	}
-	writeJSON(w, http.StatusOK, MCPStatusResponse{Enabled: !s.Disabled})
+	writeJSON(w, http.StatusOK, MCPStatusResponse{
+		Enabled: !s.Disabled, APIKeysAllowed: !s.APIKeysDisabled,
+		DeviceFlowAllowed: !s.DeviceFlowDisabled, RequireDPoP: s.RequireDPoP,
+	})
 }
 
 // Update serves PUT /api/v1/mcp-access/settings.
