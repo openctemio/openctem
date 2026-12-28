@@ -143,7 +143,8 @@ test(
     expect(starts.length).toBeGreaterThan(5)
     expect(starts.filter((s) => Math.abs(s.off) > 1)).toEqual([])
 
-    // The first words of a value stand on the line of its label.
+    // The first words of a value stand on the line of its label. The priority is a
+    // framed badge: its frame, not its smaller words, is centred on the label.
     const lines = await page.locator('main [data-slot="property-row"]').evaluateAll((all) => {
       const pen = document.createElement('canvas').getContext('2d')!
       const baseline = (root: Element) => {
@@ -163,6 +164,7 @@ test(
       }
       return all
         .filter((row) => row.getBoundingClientRect().height > 0)
+        .filter((row) => !row.querySelector('dd [data-slot="priority-badge"]'))
         .map((row) => {
           const [label, value] = [row.querySelector('dt')!, row.querySelector('dd')!]
           const [a, b] = [baseline(label), baseline(value)]
