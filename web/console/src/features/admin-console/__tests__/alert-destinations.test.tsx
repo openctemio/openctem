@@ -8,7 +8,8 @@ import {
   useAlertDestinations,
 } from '../api/use-platform-settings'
 import { AlertDestinationsList } from '../components/alert-destinations-list'
-import { AlertsUnreachedBanner } from '../components/alerts-unreached-banner'
+import { AlertsUnreachedBanner, AlertsUnreachedMark } from '../components/alerts-unreached-banner'
+import { buildAlertAttention } from '../lib/attention'
 import type { AlertDestination, AlertDestinations } from '../types'
 
 vi.mock('../api/use-platform-settings', async (orig) => ({
@@ -17,6 +18,8 @@ vi.mock('../api/use-platform-settings', async (orig) => ({
   answerAlertDestination: vi.fn(),
   useAlertDestinations: vi.fn(),
 }))
+const page = vi.hoisted(() => ({ path: '/' }))
+vi.mock('next/navigation', () => ({ usePathname: () => page.path }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 const at = '2026-05-04T09:20:00.123456789Z'
@@ -125,23 +128,55 @@ describe('Alert destinations', () => {
   })
 })
 
-describe('Alerts reach nobody', () => {
-  const show = (data?: AlertDestinations) => {
+describe('where the console says that alerts reach nobody', () => {
+  const show = (path: string, data?: AlertDestinations) => {
+    page.path = path
     vi.mocked(useAlertDestinations).mockReturnValue({ data } as ReturnType<
       typeof useAlertDestinations
     >)
-    render(<AlertsUnreachedBanner />)
+    render(
+      <>
+        <AlertsUnreachedBanner />
+        <AlertsUnreachedMark />
+      </>
+    )
   }
+  const nobody = { reached: false, destinations: [] }
 
-  it('is said on every page while no destination works', () => {
-    show({ reached: false, destinations: [] })
-    expect(screen.getByRole('alert')).toHaveTextContent('Alerts reach nobody')
-    expect(screen.getByRole('link')).toHaveAttribute('href', '/system/alerts')
+  it('is one line on the Alerts page that opens to the explanation, not an alarm', () => {
+    show('/system/alerts', nobody)
+    const line = screen.getByTestId('alerts-unreached-banner')
+    expect(line).not.toHaveAttribute('open')
+    expect(line).toHaveTextContent('Alerts reach nobody')
+    expect(line).toHaveTextContent(/off or not working/)
+    expect(screen.queryByRole('alert')).toBeNull()
+    // No link to the page one is already on, and no mark beside it.
+    expect(screen.queryByRole('link')).toBeNull()
+  })
+
+  it('is a small mark in the header of the other pages', () => {
+    show('/organizations', nobody)
+    expect(screen.queryByTestId('alerts-unreached-banner')).toBeNull()
+    const mark = screen.getByRole('link', { name: 'Alerts reach nobody' })
+    expect(mark).toHaveAttribute('href', '/system/alerts')
+    expect(mark).toHaveAttribute('title', 'Alerts reach nobody')
+  })
+
+  it('is an item of the attention list on Overview', () => {
+    show('/', nobody)
+    expect(screen.queryByTestId('alerts-unreached-banner')).toBeNull()
+    expect(screen.queryByTestId('alerts-unreached-mark')).toBeNull()
+    expect(buildAlertAttention(nobody)).toMatchObject([
+      { id: 'alerts-unreached', href: '/system/alerts' },
+    ])
   })
 
   it('is not said when one works or the answer is not known', () => {
-    show({ reached: true, destinations: [email] })
-    show(undefined)
-    expect(screen.queryByRole('alert')).toBeNull()
+    show('/organizations', { reached: true, destinations: [email] })
+    show('/system/alerts', undefined)
+    expect(screen.queryByTestId('alerts-unreached-mark')).toBeNull()
+    expect(screen.queryByTestId('alerts-unreached-banner')).toBeNull()
+    expect(buildAlertAttention({ reached: true })).toEqual([])
+    expect(buildAlertAttention(undefined)).toEqual([])
   })
 })

@@ -60,7 +60,7 @@ export const useCaptchaSettings = () => useSWR<CaptchaSettings>(CAPTCHA, adminFe
 export const useRegionSettings = () => useSWR<RegionSettings>(REGION, adminFetcher)
 export const useStorageQuota = () => useSWR<StorageQuotaSettings>(QUOTA, adminFetcher)
 export const useAlertWebhook = () => useSWR<AlertWebhookSettings>(ALERTS, adminFetcher)
-/** Shared by the page and the console-wide banner; read again when the window gets the focus. */
+/** Shared by the Alerts page, its notice, the header mark and Overview. */
 export const useAlertDestinations = () =>
   useSWR<AlertDestinations>(ALERT_DESTINATIONS, adminFetcher, { shouldRetryOnError: false })
 export const useSocialLoginSettings = () => useSWR<SocialLoginSettings>(SOCIAL, adminFetcher)

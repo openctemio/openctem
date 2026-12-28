@@ -19,7 +19,8 @@ receives alerts.
 Destinations:
 
 - **R1.** The Alerts page lists every destination with its state, the last real message and the last test. When no
-  destination works, every console page says "Alerts reach nobody", with a link.
+  destination works, the console says "Alerts reach nobody": in "Needs attention" on Overview, as one line on the
+  Alerts page, and as a mark in the header of every other page that leads there.
 - **R2.** "Send test" uses the same path, size and signature as a real alert. The result is in words: name not found,
   refused, certificate, too slow, limited, answered. The receiver's own text is never shown.
 - **R3.** After an answer the page asks "Did you see the test message?". Until a yes the state is "not confirmed"; a no
@@ -38,7 +39,7 @@ Destinations:
   the rest.
 - **R9.** Removing a destination, changing its address or switching alerts off is announced through the old destination
   first. With two or more active platform owners it needs the approval of another one. With one owner it goes ahead, is a
-  critical audit entry, and a banner stays until a destination works.
+  critical audit entry, and the console keeps saying so (R1) until a destination works.
 - **R10.** The monitor of the installation kit uses the same destinations. It fetches them every 5 minutes with a command
   in the API container and keeps the last good copy in a file only root can read, so it can send while the platform is
   down. The page shows its last fetch. After a change it uses the old and the new ones for 24 hours. Addresses already
@@ -122,20 +123,20 @@ Personal data in the audit log:
 
 ## Acceptance scenarios
 
-1. **First visit** (R1): given no webhook and no mail server, when an administrator opens the console, then the banner
-   says "Alerts reach nobody" and leads to the page.
+1. **First visit** (R1): given no webhook and no mail server, when an administrator opens the console, then Overview
+   lists "Alerts reach nobody" and leads to the page.
 2. **Receiver answers but drops** (R2, R3): given a webhook that answers 200, when the test is sent and "No" is chosen,
    then the destination is broken.
 3. **Channel deleted** (R6): given three destinations, when one answers 404 three times, then it is broken, the next
    critical alert reaches the two others, and there is one incident about it.
-4. **All broken** (R1, R6): then the banner shows on every page and no message loops.
+4. **All broken** (R1, R6): then the console says so (R1) and no message loops.
 5. **Secrets** (R4): then no answer, log line or audit entry holds an address or secret.
 6. **Internal address** (R4): given private addresses are not allowed, when one is saved, also behind a redirect, then it
    is refused.
 7. **Kind without destination** (R5): then 422 and nothing is stored.
 8. **Switching off, two owners** (R9): then the answer is 428 and the old destination is told; after approval it works
    once.
-9. **Switching off, one owner** (R9): then it works, is a critical audit entry, and the banner stays.
+9. **Switching off, one owner** (R9): then it works, is a critical audit entry, and the console keeps saying so.
 10. **Platform down** (R10): given the API is stopped, when the host monitor finds it, then the message reaches the
     destination set in the console.
 11. **Same cause again** (R11, R13): given an open incident, when the API restarts, then no second message is sent.
@@ -211,7 +212,7 @@ Personal data in the audit log:
 
 | # | What | Requirements |
 |---|---|---|
-| 1 | The Alerts page shows e-mail and the webhook with state, last result, test and "Did you see it?", and the banner. No migration | R1 to R3 for these two |
+| 1 | The Alerts page shows e-mail and the webhook with state, last result, test and "Did you see it?", and the notice. No migration | R1 to R3 for these two |
 | 2 | Several destinations, chat, what goes where | R4 to R8 |
 | 3 | Announcement and approval before alerts go silent | R9 |
 | 4 | Host monitor uses the same destinations (command here, use in the kit) | R10 |
@@ -250,7 +251,7 @@ Planned names; each is written before its code.
 
 | Requirement | Test |
 |---|---|
-| R1 to R3 | `internal/app/platformalert`: `TestDelivery_StateAndLastResult`, `TestSendTest_OutcomeInWords`, `TestSeen_NoMeansBroken`, `TestDelivery_PanicIsAFailure`, `TestSendTest_IsAudited`; console: `alert-destinations.test.tsx` (banner, question) |
+| R1 to R3 | `internal/app/platformalert`: `TestDelivery_StateAndLastResult`, `TestSendTest_OutcomeInWords`, `TestSeen_NoMeansBroken`, `TestDelivery_PanicIsAFailure`, `TestSendTest_IsAudited`; console: `alert-destinations.test.tsx` (notice, header mark, Overview item, question) |
 | R4 | `TestDestinations_NeverReadBack_DB`, `TestDestinations_WebhookMovedOnce_DB`, `TestDestinations_GuardedAddress` |
 | R5, R6, R8 | `TestRouting_SafetyGoesEverywhere`, `TestRouting_EmptyKindRefused`, `TestBroken_NeverThroughItself`, `TestLimit_CountsTheRest` |
 | R7 | `TestMessages_HoldNoNames` (every rule) |
