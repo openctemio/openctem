@@ -68,6 +68,7 @@ import { useAllSensors } from '@/lib/api/sensor-hooks'
 import { useTranslation } from '@/context/i18n-provider'
 import { useExamplePlaceholder } from '@/features/shared/lib/example-placeholder'
 import { CatalogSelect } from './catalog-select'
+import { CodeBlock } from '@/features/shared/components/code-block'
 import { SecretField } from '@/features/shared/components/secret-field'
 
 const SEVERITIES = [
@@ -338,9 +339,9 @@ export function TenableConnectorDialog({
                           'Add a sensor in Settings > Sensors with the scanner-connector profile to get a pairing code, write the connector config (instances, allow-lists, key file paths), then run:'
                         )}
                       </p>
-                      <pre className="bg-muted overflow-x-auto rounded p-2 text-xs">
+                      <CodeBlock command className="bg-muted rounded p-2">
                         {CONNECTOR_RUN_COMMAND}
-                      </pre>
+                      </CodeBlock>
                       <p className="text-muted-foreground text-xs">
                         {t(
                           'tenableSc.dialog.installDocs',

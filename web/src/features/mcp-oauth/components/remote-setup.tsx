@@ -23,7 +23,7 @@ export function RemoteSetup({ endpoint, deviceUrl }: { endpoint: string; deviceU
       {step(
         t(
           'mcp.connect.remote.intro',
-          'When the assistant runs in an SSH session, a container or another machine, the browser sign-in cannot return to it. Use one of these.'
+          'When the application runs in an SSH session, a container or another machine, the browser sign-in cannot return to it. Use one of these.'
         )
       )}
       <section className="space-y-2">
@@ -33,7 +33,7 @@ export function RemoteSetup({ endpoint, deviceUrl }: { endpoint: string; deviceU
         {step(
           t(
             'mcp.connect.remote.deviceStep',
-            'Run the assistant through this bridge. It prints a code: open {url} on any device where you are signed in, type the code, check where the request came from, and allow it.',
+            'Run the application through this bridge. It prints a code: open {url} on any device where you are signed in, type the code, check where the request came from, and allow it.',
             { url: deviceUrl }
           )
         )}
@@ -73,7 +73,7 @@ export function RemoteSetup({ endpoint, deviceUrl }: { endpoint: string; deviceU
       <p className="text-muted-foreground text-xs">
         {t(
           'mcp.connect.remote.ci',
-          'For CI jobs or containers with nobody at the keyboard, use an API key below and keep it in the job’s secret store, never in a prompt.'
+          'For CI jobs or containers with nobody at the keyboard, choose "In a job without a person" above.'
         )}
       </p>
     </div>
