@@ -203,7 +203,6 @@ var RolePermissions = map[tenant.Role][]Permission{
 		ExposuresRead, ExposuresWrite, ExposuresTriage,
 		SuppressionsRead,
 		VulnerabilitiesRead,
-		CredentialsRead,
 		RemediationRead, RemediationWrite,
 		AutomationsRead,
 		// Scans (read + write, no delete)
@@ -291,7 +290,6 @@ var RolePermissions = map[tenant.Role][]Permission{
 		ExposuresRead,
 		SuppressionsRead,
 		VulnerabilitiesRead,
-		CredentialsRead,
 		RemediationRead,
 		AutomationsRead,
 		// Scans (read only)

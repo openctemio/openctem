@@ -110,6 +110,13 @@ func TestScopeApprovalPolicy_TenantView_DB(t *testing.T) {
 		t.Fatalf("another organization took the override: %v", st["approval_policy"])
 	}
 	h.exec(`UPDATE tenants SET scan_approval_policy = 'strict' WHERE id = $1`, other)
+	// Its own setting is still Off: the settings page gets the mode in force
+	// and the values that follow from it, not the stored ones.
+	st = settingsOf(t, h.expect(otherAdmin, http.MethodGet, "/api/v1/scope/settings", "", http.StatusOK))
+	if p, _ := st["approval_policy"].(map[string]any); p["scan_approval"] != "strict" || p["source"] != "platform" ||
+		st["unclassified_scans_effective"] != "off" || st["address_auto_add_effective"] != "ask" {
+		t.Fatalf("forced strict: %v, unclassified %v, addresses %v", st["approval_policy"], st["unclassified_scans_effective"], st["address_auto_add_effective"])
+	}
 	e = settingsOf(t, h.expect(otherAdmin, http.MethodPost, "/api/v1/scope/targets",
 		`{"target_type":"domain","pattern":"*.other.example.com"}`, http.StatusCreated))
 	if e["status"] != "pending" {

@@ -114,7 +114,7 @@ func TestScopeChange_AtTheSameTime_DB(t *testing.T) {
 
 	t.Run("an exclusion is edited while lifted", func(t *testing.T) {
 		id := pendingExclusion("two.example.com")
-		must(other.ApproveExclusion(ctx, id, tenant, shared.NewID().String()))
+		must(other.ApproveExclusion(ctx, id, tenant, shared.NewID().String(), false))
 		between.do = func() {
 			must(other.DeactivateExclusion(ctx, id, tenant, scopedom.Reviewer{UserID: shared.NewID().String(), CanApprove: true}))
 		}
@@ -128,7 +128,7 @@ func TestScopeChange_AtTheSameTime_DB(t *testing.T) {
 
 	t.Run("an exclusion is removed while approved", func(t *testing.T) {
 		id := pendingExclusion("three.example.com")
-		between.do = func() { must(other.ApproveExclusion(ctx, id, tenant, shared.NewID().String())) }
+		between.do = func() { must(other.ApproveExclusion(ctx, id, tenant, shared.NewID().String(), false)) }
 		who := scopedom.Reviewer{UserID: shared.NewID().String(), CanApprove: true}
 		refused(t, one.DeleteExclusion(ctx, id, tenant, who))
 		if got := status("scope_exclusions", id); got != "active" {
@@ -140,7 +140,7 @@ func TestScopeChange_AtTheSameTime_DB(t *testing.T) {
 	t.Run("an exclusion is approved while removed", func(t *testing.T) {
 		id := pendingExclusion("four.example.com")
 		between.do = func() { must(nil, other.DeleteExclusion(ctx, id, tenant, scopedom.Reviewer{})) }
-		if _, err := one.ApproveExclusion(ctx, id, tenant, shared.NewID().String()); !errors.Is(err, shared.ErrNotFound) {
+		if _, err := one.ApproveExclusion(ctx, id, tenant, shared.NewID().String(), false); !errors.Is(err, shared.ErrNotFound) {
 			t.Errorf("answer = %v; want not found", err)
 		}
 	})

@@ -1,7 +1,8 @@
 package routes
 
 // Who may read an AI agent's run (GET /ai/runs/{id}, GET
-// /findings/{id}/ai/runs): whoever may open its finding, nobody else. The
+// /findings/{id}/ai/runs): whoever may open its finding, but not the client of its
+// campaign, as with the team's comments; nobody else. The
 // routes run as registered, with the real service, enforcer and repositories,
 // and without the guard on /findings/{id}/, so the service itself decides.
 
@@ -102,8 +103,8 @@ func TestAIRun_ReadableLikeItsFinding_DB(t *testing.T) {
 		refused map[string]shared.ID
 	}{
 		{"a published campaign finding", h.published,
-			map[string]shared.ID{"lead": h.lead, "client": h.client, "administrator": h.admin},
-			map[string]shared.ID{"member outside the campaign": h.outsider}},
+			map[string]shared.ID{"lead": h.lead, "administrator": h.admin},
+			map[string]shared.ID{"client": h.client, "member outside the campaign": h.outsider}},
 		{"an unpublished campaign finding", h.unpublished,
 			map[string]shared.ID{"lead": h.lead, "administrator": h.admin},
 			map[string]shared.ID{"client": h.client, "member outside the campaign": h.outsider}},

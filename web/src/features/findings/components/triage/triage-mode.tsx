@@ -766,10 +766,10 @@ export function TriageMode() {
           <TriageAiCard
             findingId={shown.id}
             canRequest={canRequest && !locked}
-            onApplyFalsePositive={(text) => {
+            onApplyFalsePositive={() => {
               void (async () => {
                 if (await allowedMove(shown.id, 'false_positive')) {
-                  setRequestNote(text)
+                  setRequestNote(undefined)
                   setRequestTarget('false_positive')
                 }
               })()

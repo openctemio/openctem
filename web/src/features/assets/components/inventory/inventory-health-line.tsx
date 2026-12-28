@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * Inventory health on the inventory's title row: how many assets miss the
+ * Inventory health behind the info button of the inventory's lead row: how many assets miss the
  * details or the link their type should have, how many pairs look like
  * duplicates and how many were not seen lately, each a link to the list
  * that fixes it (the Needs attention reasons, the stale filter). No score,
@@ -79,10 +79,7 @@ export function InventoryHealthLine({ className }: { className?: string }) {
   if (shown.length === 0) return null
 
   return (
-    <p
-      data-testid="inventory-health"
-      className={cn('min-w-0 truncate text-xs text-muted-foreground', className)}
-    >
+    <p data-testid="inventory-health" className={cn('min-w-0', className)}>
       <span className="sr-only">{t('assets.health.label', 'Inventory health')}: </span>
       {shown.map((f, i) => {
         const info = figures[f.id]!
@@ -95,7 +92,7 @@ export function InventoryHealthLine({ className }: { className?: string }) {
             <Link
               href={safeHref(f.href) ?? '/assets'}
               data-figure={f.id}
-              className="underline-offset-2 hover:text-foreground hover:underline"
+              className="underline underline-offset-2"
             >
               {n} {t(f.key, f.fallback, { count: info.count })}
             </Link>

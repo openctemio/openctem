@@ -20,6 +20,7 @@ func registerBusinessUnitRoutes(
 	router.Group("/api/v1/business-units", func(r Router) {
 		r.GET("/", h.List, middleware.Require(permission.AssetsRead))
 		r.POST("/", h.Create, middleware.Require(permission.AssetsWrite))
+		r.GET("/never-scanned", h.GetNeverScanned, middleware.Require(permission.AssetsRead))
 		r.GET("/{id}", h.Get, middleware.Require(permission.AssetsRead))
 		r.PUT("/{id}", h.Update, middleware.Require(permission.AssetsWrite))
 		// Deleting a business unit is owner/admin only (owner decision

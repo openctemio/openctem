@@ -84,6 +84,14 @@ func (s *TenantService) NotifyAdminsMsg(ctx context.Context, tenantID shared.ID,
 	s.notifyAdminsMsg(ctx, tenantID, msg, title, body, severity)
 }
 
+// NotifyAdminsAuditMsg is NotifyAdminsMsg for something the audit log shows
+// in full: the notice leads there.
+func (s *TenantService) NotifyAdminsAuditMsg(ctx context.Context, tenantID shared.ID, msg *notificationdom.Message, title, body string) {
+	s.notifyAdminsAboutMsg(ctx, tenantID, adminNotice{
+		Type: notificationdom.TypeSystemAlert, ResourceType: "audit_log", URL: "/settings/audit-log",
+	}, msg, title, body, notificationdom.SeverityHigh)
+}
+
 // TenantName returns an organization's display name (empty when unknown).
 func (s *TenantService) TenantName(ctx context.Context, tenantID shared.ID) string {
 	t, err := s.repo.GetByID(ctx, tenantID)

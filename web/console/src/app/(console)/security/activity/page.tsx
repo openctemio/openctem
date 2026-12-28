@@ -8,7 +8,6 @@ import { Input } from '@/components/ui/input'
 import { ListSearch } from '@/features/shared/components/list-search'
 import {
   AddFilterPanel,
-  FacetOption,
   FacetPanel,
   FacetSection,
   FilterChipsRow,
@@ -161,28 +160,13 @@ export default function AdminActivityPage() {
     { value: 'failure', label: t('admin.activity.outcomeFailure', 'Refused or failed') },
   ] as const
 
-  // `withResult`: the phone sheet also holds Result (a toolbar select from
-  // 768), so every filter is in one place there.
-  const facetPanel = (withResult: boolean) => (
+  // `inSheet`: on a phone the toolbar's select (Result) stands above these
+  // sections in the Filters sheet, so its count and Clear all take it in.
+  const facetPanel = (inSheet: boolean) => (
     <FacetPanel
-      activeCount={chips.length + (withResult && outcome ? 1 : 0)}
-      onClearAll={withResult ? clearFilters : clearChipFilters}
+      activeCount={chips.length + (inSheet && outcome ? 1 : 0)}
+      onClearAll={inSheet ? clearFilters : clearChipFilters}
     >
-      {withResult && (
-        <FacetSection
-          title={t('admin.securityActivityPage.result', 'Result')}
-          selectedCount={outcome ? 1 : 0}
-        >
-          {outcomeOptions.map((o) => (
-            <FacetOption
-              key={o.value}
-              label={o.label}
-              checked={outcome === o.value}
-              onCheckedChange={(on) => list.setFilter('outcome', on ? o.value : '')}
-            />
-          ))}
-        </FacetSection>
-      )}
       <FacetSection
         title={t('admin.securityActivityPage.action', 'Action')}
         selectedCount={action ? 1 : 0}

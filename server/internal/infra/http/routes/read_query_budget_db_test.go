@@ -104,6 +104,12 @@ func TestReadQueryBudget(t *testing.T) {
 		return out
 	}
 
+	// One asset both callers find with "host": an empty page skips the reads
+	// about its rows, and would look like a query per row later.
+	first := shared.NewID().String()
+	h.exec(`INSERT INTO assets (id, tenant_id, name, asset_type) VALUES ($1, $2, 'first-host.example.com', 'host')`, first, h.tenant.String())
+	h.exec(`INSERT INTO user_accessible_assets (user_id, tenant_id, asset_id, ownership_type) VALUES ($1, $2, $3, 'secondary')`,
+		h.memberA.String(), h.tenant.String(), first)
 	putInChecks(h)
 	measure() // warm the per-process caches (permissions, data scope) so both counts see them warm
 	small := measure()

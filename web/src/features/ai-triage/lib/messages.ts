@@ -87,6 +87,8 @@ const REQUEST_ERRORS: Record<string, string> = {
     'You already have as many requests waiting as one person may have. Wait for some of them, then try again.',
   AI_QUEUE_FULL_ORG:
     'Your organization already has as many requests waiting as it may have. Try again later.',
+  AI_REPEAT_LIMIT:
+    'The AI was asked again about this finding three times today, and nothing has changed. The last answer still holds.',
   RATE_LIMIT_EXCEEDED: 'Too many AI triage requests. Wait a minute and try again.',
 }
 

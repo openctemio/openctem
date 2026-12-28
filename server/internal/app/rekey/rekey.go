@@ -23,6 +23,7 @@
 //	  durable_jobs.payload (kind invitation_email)    invitation e-mail not sent yet
 //	  tenant_ai_settings.key_enc                      organization's own AI provider key
 //	  tenant_ai_settings.headers_enc                  extra headers of that provider
+//	  ai_knowledge_drafts.content_enc                 unsent text of a knowledge file
 //	  ai_mask_maps.key_enc, map_enc                   AI run masking key and placeholder map
 //	  exposure_events.details.secret_value_enc        leaked-credential secret
 //	  exposure_events.details.extra_enc               extra fields of a leaked credential
@@ -289,6 +290,7 @@ var registry = []location{
 	textCol{table: "tool_source_keys", pk: "id", col: "key_enc"},
 	textCol{table: "edge_links", pk: "id", col: "sign_seed_enc"},
 	textCol{table: "edge_links", pk: "id", col: "decrypt_key_enc"},
+	textCol{table: "ai_knowledge_drafts", pk: "lineage_id", col: "content_enc"},
 	textCol{table: "ai_mask_maps", pk: "id", col: "key_enc"},
 	textCol{table: "ai_mask_maps", pk: "id", col: "map_enc"},
 	jsonField{table: "platform_settings", pk: "key", col: "value", path: []string{"password_encrypted"}, where: "key = 'email.smtp'"},

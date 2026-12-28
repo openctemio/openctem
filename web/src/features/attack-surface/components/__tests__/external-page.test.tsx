@@ -138,7 +138,7 @@ describe('external attack surface', () => {
     await userEvent.click(screen.getByRole('button', { name: /open menu|actions/i }))
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Edit' }))
     const dialog = await screen.findByRole('dialog')
-    for (const label of ['Parent domain', 'IP address', 'Port', 'Notes']) {
+    for (const label of ['Parent domain', 'IP addresses', 'Port', 'Notes']) {
       await userEvent.clear(within(dialog).getByLabelText(label))
     }
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save changes' }))
@@ -147,6 +147,26 @@ describe('external attack surface', () => {
     expect(input.metadata).toEqual({ ip_addresses: null, port: null, parent_domain: null })
     expect(input.description).toBe('')
     expect(input.name).toBeUndefined()
+  })
+
+  it('changing the first of three addresses keeps the two others', async () => {
+    const stored = asset.metadata.ip_addresses
+    asset.metadata.ip_addresses = ['203.0.113.10', '203.0.113.11', '2001:db8::1']
+    try {
+      render(<Page />)
+      await userEvent.click(screen.getByRole('button', { name: /open menu|actions/i }))
+      await userEvent.click(await screen.findByRole('menuitem', { name: 'Edit' }))
+      const dialog = within(await screen.findByRole('dialog'))
+      const field = dialog.getByLabelText<HTMLInputElement>(/^IP address/)
+      await userEvent.type(field, '99', { initialSelectionStart: 10, initialSelectionEnd: 12 })
+      await userEvent.click(dialog.getByRole('button', { name: 'Save changes' }))
+      await waitFor(() => expect(assets.updateAsset).toHaveBeenCalledTimes(1))
+      expect(assets.updateAsset.mock.calls[0][1].metadata).toEqual({
+        ip_addresses: ['203.0.113.99', '203.0.113.11', '2001:db8::1'],
+      })
+    } finally {
+      asset.metadata.ip_addresses = stored
+    }
   })
 
   // Two people edit one asset (server/docs/specs/asset-two-editors.md).

@@ -17,7 +17,7 @@ import (
 type aiRequesterRights struct {
 	auth      automation.StepAuthorizer
 	campaigns interface {
-		AssertFindingCampaign(ctx context.Context, tenantID, findingID shared.ID) error
+		AssertAIAnswer(ctx context.Context, tenantID, findingID shared.ID) error
 	}
 	findings interface {
 		GetByID(ctx context.Context, tenantID, id shared.ID) (*vulnerability.Finding, error)
@@ -49,7 +49,7 @@ func (r aiRequesterRights) MayTriage(ctx context.Context, tenantID, person, find
 			return false, err
 		}
 	}
-	err := r.campaigns.AssertFindingCampaign(asPerson, tenantID, findingID)
+	err := r.campaigns.AssertAIAnswer(asPerson, tenantID, findingID)
 	if errors.Is(err, shared.ErrForbidden) || errors.Is(err, shared.ErrNotFound) {
 		return false, nil
 	}

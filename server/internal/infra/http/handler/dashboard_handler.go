@@ -274,6 +274,9 @@ func (h *DashboardHandler) ExportExecutiveSummary(w http.ResponseWriter, r *http
 		for _, row := range rows {
 			_ = cw.Write(sanitizeCSVRow([]string{row[0], row[1]}))
 		}
+		for _, row := range openChangeCSV(summary) {
+			_ = cw.Write(row)
+		}
 		for i, tr := range summary.TopRisks {
 			prefix := fmt.Sprintf("top_risk_%d_", i+1)
 			_ = cw.Write(sanitizeCSVRow([]string{prefix + "title", tr.FindingTitle}))
@@ -311,6 +314,20 @@ func (h *DashboardHandler) ExportExecutiveSummary(w http.ResponseWriter, r *http
 		fmt.Sprintf(`attachment; filename="executive-summary-%s.json"`, filenameDate))
 	w.WriteHeader(http.StatusOK)
 	_ = json.NewEncoder(w).Encode(summary)
+}
+
+// openChangeCSV is the change of the open count: empty when it cannot be told,
+// and the time from which it is complete when the period began earlier. Written
+// as numbers and not through sanitizeCSVRow, which turns a fall ("-3") into text.
+func openChangeCSV(s *module.ExecutiveSummary) [][]string {
+	change, since := "", ""
+	if s.OpenChange != nil {
+		change = strconv.Itoa(*s.OpenChange)
+	}
+	if s.OpenChangeKnownSince != nil {
+		since = s.OpenChangeKnownSince.UTC().Format(time.RFC3339)
+	}
+	return [][]string{{"open_change", change}, {"open_change_known_since", since}}
 }
 
 // formatOptFloat is formatFloat for a figure that may not be measured: nil is

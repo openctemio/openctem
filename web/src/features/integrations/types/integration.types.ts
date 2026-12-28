@@ -183,6 +183,10 @@ export interface Integration {
    * fallback.
    */
   status_code?: string
+  /** Notification channels: what it did not get since its last successful delivery (7 days). */
+  undelivered?: { count: number; error?: string; last_at?: string }
+  /** The delivery queue could not be read, so nothing is known about failed sends. */
+  delivery_unknown?: boolean
   /**
    * False when the backend has no client for this provider (e.g. a Linear or
    * Asana row created before the API began refusing them). Such an

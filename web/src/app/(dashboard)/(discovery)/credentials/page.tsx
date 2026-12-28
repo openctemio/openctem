@@ -1046,6 +1046,7 @@ export default function CredentialsPage() {
                 credentialId={selectedCredential.id}
                 hasSecret={selectedCredential.metadata.hasSecret ?? false}
                 masked={selectedCredential.metadata.secretMasked}
+                hiddenFields={selectedCredential.metadata.hiddenFields}
                 fingerprint={selectedCredential.metadata.secretFingerprint}
                 showWarning={selectedCredential.status === 'active'}
               />

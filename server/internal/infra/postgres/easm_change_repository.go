@@ -36,6 +36,9 @@ func NewEASMChangeRepository(db *DB) *EASMChangeRepository {
 var easmChangeSkippedExposureTypes = []string{
 	"port_open", "port_closed", "service_detected", "subdomain_discovered", "subdomain_removed",
 	"bucket_private", "repo_private", "api_removed",
+	// Not a change of the surface: its title names an account, and it has a
+	// page and permissions of its own.
+	"credential_leaked",
 }
 
 // webChangeHighKeys and webChangeCriticalKeys are the catalog keys whose

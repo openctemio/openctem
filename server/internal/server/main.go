@@ -16,6 +16,7 @@ import (
 
 	accessrequestapp "github.com/openctemio/openctem/server/internal/app/accessrequest"
 	"github.com/openctemio/openctem/server/internal/app/auth"
+	"github.com/openctemio/openctem/server/internal/app/leakedsecretpolicy"
 	"github.com/openctemio/openctem/server/internal/app/tenant"
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/internal/extensionhost"
@@ -566,11 +567,7 @@ func run() int {
 		bridge := websocket.NewRedisBridge(redisClient.Client(), services.WebSocketHub, &websocket.BridgeConfig{
 			Logger: log,
 		})
-		go func() {
-			if err := bridge.Start(wsCtx); err != nil && !errors.Is(err, context.Canceled) {
-				log.Error("websocket bridge stopped with error", "error", err)
-			}
-		}()
+		go bridge.Run(wsCtx, 0)
 		log.Info("websocket redis bridge started")
 	}
 	if services.ModuleChangeBus != nil {
@@ -712,6 +709,9 @@ func run() int {
 				log.Info("leaked credential fingerprints keyed per organization",
 					"rekeyed", rep.Rekeyed, "unrecomputable", rep.Unrecomputable)
 			}
+			logLeakedClearFields(ctx, func(ctx context.Context) (leakedsecretpolicy.ClearFields, error) {
+				return postgres.CountLeakedClearFields(ctx, db.DB)
+			}, leakedClearFieldsCountLimit, log)
 		}()
 
 		// Request/responses recorded before they went through the evidence

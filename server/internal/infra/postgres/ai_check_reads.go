@@ -3,10 +3,12 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/aicheck"
@@ -81,7 +83,7 @@ const aiCheckFailure = `COALESCE((SELECT t.error_message FROM ai_triage_results 
 func (r *AIChecks) CountsFor(ctx context.Context, tenant, check shared.ID, scope *shared.DataScope) (c aicheck.Counts, err error) {
 	c.Reasons, c.Failures, c.Verdicts = map[string]int{}, map[string]int{}, map[aicheck.Verdict]int{}
 	args := []any{tenant.String(), check.String()}
-	visible, args := findingVisibleCond(ctx, "f", "$1", scope, args)
+	visible, args := aiAnswerVisibleCond(ctx, "f", "$1", scope, args)
 	rows, err := r.q.db.QueryContext(ctx, `
 		SELECT COALESCE(c.left_out, ''), CASE WHEN `+aiCheckShown+` THEN COALESCE(c.verdict, '') ELSE '' END,
 		       c.verdict IS NOT NULL, COALESCE(q.state, ''), c.in_trial, COALESCE(c.no_ground = 'value_hidden', false),
@@ -141,7 +143,7 @@ func (r *AIChecks) CountsFor(ctx context.Context, tenant, check shared.ID, scope
 // with a judgement.
 func (r *AIChecks) Trial(ctx context.Context, tenant, check shared.ID, scope *shared.DataScope) (out []aicheck.TrialItem, err error) {
 	args := []any{tenant.String(), check.String()}
-	visible, args := findingVisibleCond(ctx, "f", "$1", scope, args)
+	visible, args := aiAnswerVisibleCond(ctx, "f", "$1", scope, args)
 	rows, err := r.q.db.QueryContext(ctx, `
 		SELECT c.finding_id::text, `+aiCheckTitle+`, f.severity, COALESCE(c.kind, ''), COALESCE(f.is_in_kev, false),
 		       c.verdict IS NOT NULL, COALESCE(j.judgement, ''), CASE WHEN j.judgement IS NULL THEN '' ELSE COALESCE(c.verdict, '') END, `+aiCheckLocation+`
@@ -175,7 +177,7 @@ func (r *AIChecks) Trial(ctx context.Context, tenant, check shared.ID, scope *sh
 func (r *AIChecks) Unanswered(ctx context.Context, tenant, check shared.ID, scope *shared.DataScope, reason string, limit, offset int) (list []aicheck.Unanswered, total int, err error) {
 	args := make([]any, 0, 8)
 	args = append(args, tenant.String(), check.String())
-	visible, args := findingVisibleCond(ctx, "f", "$1", scope, args)
+	visible, args := aiAnswerVisibleCond(ctx, "f", "$1", scope, args)
 	args = append(args, reason, limit, offset)
 	n := len(args)
 	reasonArg, limitArg, offsetArg := "$"+strconv.Itoa(n-2), "$"+strconv.Itoa(n-1), "$"+strconv.Itoa(n)
@@ -266,7 +268,7 @@ func (r *AIChecks) Set(ctx context.Context, tenant, check shared.ID, s aicheck.S
 // LookedAt implements aicheck.Reads.
 func (r *AIChecks) LookedAt(ctx context.Context, tenant, check shared.ID, scope *shared.DataScope) (out []aicheck.Looked, err error) {
 	args := []any{tenant.String(), check.String()}
-	visible, args := findingVisibleCond(ctx, "f", "$1", scope, args)
+	visible, args := aiAnswerVisibleCond(ctx, "f", "$1", scope, args)
 	rows, err := r.q.db.QueryContext(ctx, `
 		SELECT x.kind, count(*), count(*) FILTER (WHERE x.looked), count(*) FILTER (WHERE x.looked AND x.overturned), count(*) FILTER (WHERE x.confirmed)
 		FROM (SELECT COALESCE(c.kind, '') AS kind, d.choice IS NOT NULL OR EXISTS (SELECT 1 FROM ai_check_opened o WHERE o.tenant_id = c.tenant_id AND o.check_id = c.check_id AND o.finding_id = c.finding_id) AS looked,
@@ -380,7 +382,7 @@ func (r *AIChecks) Speed(ctx context.Context, tenant, check shared.ID, connectio
 // AtIt implements aicheck.Reads.
 func (r *AIChecks) AtIt(ctx context.Context, tenant, finding shared.ID, scope *shared.DataScope) (*time.Time, error) {
 	args := []any{tenant.String(), finding.String()}
-	visible, args := findingVisibleCond(ctx, "f", "$1", scope, args)
+	visible, args := aiAnswerVisibleCond(ctx, "f", "$1", scope, args)
 	var since sql.NullTime
 	err := r.q.db.QueryRowContext(ctx, `
 		SELECT (SELECT min(t.requested_at) FROM ai_check_findings c
@@ -418,7 +420,7 @@ func (r *AIChecks) NamesOf(ctx context.Context, tenant, check shared.ID) (n aich
 // LeftByKind implements aicheck.Reads.
 func (r *AIChecks) LeftByKind(ctx context.Context, tenant, check shared.ID, scope *shared.DataScope) (map[string]int, error) {
 	args := []any{tenant.String(), check.String()}
-	visible, args := findingVisibleCond(ctx, "f", "$1", scope, args)
+	visible, args := aiAnswerVisibleCond(ctx, "f", "$1", scope, args)
 	rows, err := r.q.db.QueryContext(ctx, `
 		SELECT COALESCE(c.kind, ''), count(*) FROM ai_check_findings c
 		`+aiCheckFindingByKey+` AND NOT f.asset_out_of_scope
@@ -442,7 +444,7 @@ func (r *AIChecks) LeftByKind(ctx context.Context, tenant, check shared.ID, scop
 // WithoutGround implements aicheck.Reads.
 func (r *AIChecks) WithoutGround(ctx context.Context, tenant, check shared.ID, scope *shared.DataScope) ([]aicheck.KindWithoutGround, error) {
 	args := []any{tenant.String(), check.String()}
-	visible, args := findingVisibleCond(ctx, "f", "$1", scope, args)
+	visible, args := aiAnswerVisibleCond(ctx, "f", "$1", scope, args)
 	rows, err := r.q.db.QueryContext(ctx, `
 		SELECT x.kind, x.why, x.n, x.of_all FROM (
 			SELECT COALESCE(c.kind, '') AS kind, COALESCE(c.no_ground, '') AS why, count(*) AS n, sum(count(*)) OVER (PARTITION BY COALESCE(c.kind, '')) AS of_all
@@ -480,7 +482,7 @@ func (r *AIChecks) Export(ctx context.Context, tenant, check, person shared.ID, 
 		return 0, vulnerability.ErrExportInProgress
 	}
 	args := []any{tenant.String(), check.String()}
-	visible, args := findingVisibleCond(ctx, "f", "$1", scope, args)
+	visible, args := aiAnswerVisibleCond(ctx, "f", "$1", scope, args)
 	// SECURITY: a row that is held back says that there is an answer and nothing of
 	// it. These come last, in an order that does not tell it either.
 	// OFFSET 0 makes the run be looked up by its key: without statistics the planner
@@ -490,13 +492,12 @@ func (r *AIChecks) Export(ctx context.Context, tenant, check, person shared.ID, 
 		WITH x AS MATERIALIZED (
 			SELECT c.finding_id AS id, `+aiCheckTitle+` AS title, `+aiCheckLocation+` AS location, f.severity, f.status, COALESCE(c.kind, '') AS kind,
 			       COALESCE(c.tool, '') AS tool, COALESCE(c.check_name, '') AS name, c.parameter, `+aiCheckShown+` AS shown,
-			       c.verdict, COALESCE(c.why, '') AS why, c.run_id, COALESCE(d.choice, '') AS choice, c.answered_at
+			       c.verdict, COALESCE(c.why, '') AS why, c.run_id, COALESCE(d.choice, '') AS choice, c.answered_at, `+aiAskedAs+` AS asked_as
 			`+aiCheckAnswered+` AND `+visible+`)
 		SELECT x.id::text, x.title, x.location, x.severity, x.status, x.kind, x.tool, x.name, x.parameter, NOT x.shown,
 		       CASE WHEN x.shown THEN x.verdict ELSE '' END, CASE WHEN x.shown THEN x.why ELSE '' END,
-		       CASE WHEN x.shown THEN COALESCE((SELECT string_agg(e.r->>'text', E'\n' ORDER BY e.n)
-		                 FROM (SELECT tenant_id, reasons FROM ai_triage_verdicts WHERE run_id = x.run_id OFFSET 0) v, jsonb_array_elements(v.reasons) WITH ORDINALITY e(r, n)
-		                 WHERE v.tenant_id = $1), '') ELSE '' END,
+		       CASE WHEN x.shown THEN COALESCE((SELECT v.reasons FROM (SELECT tenant_id, reasons FROM ai_triage_verdicts WHERE run_id = x.run_id OFFSET 0) v
+		                 WHERE v.tenant_id = $1), '[]') ELSE '[]' END, x.asked_as,
 		       CASE WHEN x.shown THEN COALESCE((SELECT t.llm_model FROM (SELECT tenant_id, llm_model FROM ai_triage_results WHERE id = x.run_id OFFSET 0) t
 		                 WHERE t.tenant_id = $1), '') ELSE '' END,
 		       CASE WHEN x.shown THEN x.choice ELSE '' END, CASE WHEN x.shown THEN x.answered_at END
@@ -508,12 +509,16 @@ func (r *AIChecks) Export(ctx context.Context, tenant, check, person shared.ID, 
 	defer rows.Close()
 	for rows.Next() {
 		var (
-			e  aicheck.Exported
-			id string
-			at sql.NullTime
+			e              aicheck.Exported
+			id             string
+			at             sql.NullTime
+			reasons, other []byte
 		)
 		if err := rows.Scan(&id, &e.Title, &e.Location, &e.Severity, &e.Status, &e.Kind, &e.Tool, &e.Name, &e.Parameter, &e.HeldBack,
-			&e.Verdict, &e.Why, &e.Reasons, &e.Model, &e.Choice, &at); err != nil {
+			&e.Verdict, &e.Why, &reasons, &other, &e.Model, &e.Choice, &at); err != nil {
+			return n, err
+		}
+		if e.Reasons, err = writtenReasons(reasons, other); err != nil {
 			return n, err
 		}
 		if e.Finding, err = shared.IDFromString(id); err != nil {
@@ -528,4 +533,23 @@ func (r *AIChecks) Export(ctx context.Context, tenant, check, person shared.ID, 
 		n++
 	}
 	return n, rows.Err()
+}
+
+// writtenReasons are the texts of an answer, one a line, as its finding shows them.
+func writtenReasons(stored, askedAs []byte) (string, error) {
+	var reasons []aicheck.Reason
+	if err := json.Unmarshal(stored, &reasons); err != nil {
+		return "", err
+	}
+	names, err := askedNames(askedAs)
+	if err != nil {
+		return "", err
+	}
+	lines := make([]string, 0, len(reasons))
+	for _, r := range reasons {
+		if t := aicheck.ForAnother(r.Text, names); t != "" {
+			lines = append(lines, t)
+		}
+	}
+	return strings.Join(lines, "\n"), nil
 }

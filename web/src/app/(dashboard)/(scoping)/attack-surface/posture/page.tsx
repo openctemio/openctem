@@ -15,13 +15,7 @@ export default function AttackSurfacePosturePage() {
   return (
     <Main>
       <PageStack>
-        <PageHeader
-          title={t('attackSurface.title', 'Attack surface')}
-          description={t(
-            'attackSurface.posture.pageDescription',
-            'A grade from A to F for your external attack surface and each root domain, what takes points away and what to fix to reach the next grade.'
-          )}
-        />
+        <PageHeader title={t('attackSurface.title', 'Attack surface')} />
         <AttackSurfaceSectionTabs />
         <EASMPosture />
       </PageStack>

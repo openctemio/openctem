@@ -32,10 +32,21 @@ vi.mock('@/features/scans/components/scans-section-tabs', () => ({
 }))
 vi.mock('@/features/scan-workflows/components/workflow-form', () => ({
   // Stands in for the form: "type a name" makes it hold unsaved input.
-  ScanWorkflowForm: ({ onDirtyChange }: { onDirtyChange?: (dirty: boolean) => void }) => (
-    <button type="button" onClick={() => onDirtyChange?.(true)}>
-      type a name
-    </button>
+  ScanWorkflowForm: ({
+    onDirtyChange,
+    onCancel,
+  }: {
+    onDirtyChange?: (dirty: boolean) => void
+    onCancel: () => void
+  }) => (
+    <>
+      <button type="button" onClick={() => onDirtyChange?.(true)}>
+        type a name
+      </button>
+      <button type="button" onClick={onCancel}>
+        Cancel
+      </button>
+    </>
   ),
 }))
 vi.mock('@/lib/permissions', async (importOriginal) => {
@@ -268,6 +279,19 @@ describe('/scans/workflows list', () => {
     await user.keyboard('{Escape}')
     await user.click(await screen.findByRole('button', { name: 'Discard' }))
     expect(screen.queryByRole('button', { name: 'type a name' })).toBeNull()
+  })
+
+  it('asks on Cancel while a workflow with its steps is being written, and only then', async () => {
+    const user = userEvent.setup()
+    render(<WorkflowsPage />)
+    await user.click(screen.getAllByRole('button', { name: /New workflow/ })[0])
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('button', { name: 'type a name' })).toBeNull()
+
+    await user.click(screen.getAllByRole('button', { name: /New workflow/ })[0])
+    await user.click(screen.getByRole('button', { name: 'type a name' }))
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(await screen.findByText('Discard your changes?')).toBeInTheDocument()
   })
 
   it('refreshes from the title row', async () => {

@@ -71,6 +71,7 @@
   "programs.identificationRequired": "Identification required",
   "programs.import": "Import program",
   "programs.inEffect": "In effect",
+  "programs.lead.active": "{n} active",
   "programs.locked.accept": "Accept and open",
   "programs.locked.attest": "I accept these terms and keep this program and its scope confidential (terms {hash}).",
   "programs.locked.badge": "accept the terms to open",

@@ -116,7 +116,7 @@ func TestSignerLedger_DatabaseCommandsOutsideTheLedgerAreNotSigned(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := scopeSvc.ApproveExclusion(ctx, x.ID().String(), h.tenantID, userB); err != nil {
+	if _, err := scopeSvc.ApproveExclusion(ctx, x.ID().String(), h.tenantID, userB, false); err != nil {
 		t.Fatal(err)
 	}
 	prod := h.newScanCommand(h.tenantID, `{"scanner":"nuclei","targets":["prod.example.com"]}`)

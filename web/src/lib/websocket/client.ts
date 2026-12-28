@@ -206,9 +206,10 @@ export class WebSocketClient {
    * Subscribe to a channel
    * @param channel Channel name (e.g., "finding:abc-123")
    * @param callback Function to call when events are received
-   * @returns Promise that resolves when subscription is confirmed
+   * @returns true once the server confirmed the subscription, false when it
+   * only waits for the socket (it is sent on connect)
    */
-  async subscribe<T = unknown>(channel: string, callback: (data: T) => void): Promise<void> {
+  async subscribe<T = unknown>(channel: string, callback: (data: T) => void): Promise<boolean> {
     // Add callback to subscriptions
     if (!this.subscriptions.has(channel)) {
       this.subscriptions.set(channel, new Set())
@@ -218,7 +219,7 @@ export class WebSocketClient {
     // If not connected, subscription will be sent on reconnect
     if (this.state !== 'connected') {
       devLog.log('[WebSocket] Queued subscription for', channel)
-      return
+      return false
     }
 
     // Send subscribe request
@@ -229,8 +230,8 @@ export class WebSocketClient {
       request_id: requestId,
     }
 
-    return new Promise((resolve, reject) => {
-      this.pendingRequests.set(requestId, { resolve, reject })
+    return new Promise<boolean>((resolve, reject) => {
+      this.pendingRequests.set(requestId, { resolve: () => resolve(true), reject })
       this.send(request)
 
       // Timeout after 10 seconds

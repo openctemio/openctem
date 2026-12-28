@@ -946,6 +946,9 @@ type CredentialItem struct {
 	IsVerified  bool           `json:"is_verified"`
 	IsRevoked   bool           `json:"is_revoked"`
 	Details     map[string]any `json:"details,omitempty"`
+	// HiddenFields names the extra fields stored encrypted, each shown one
+	// at a time by the reveal endpoint.
+	HiddenFields []string `json:"hidden_fields,omitempty"`
 	// PendingDisposition is a disposition waiting for a second approver.
 	PendingDisposition *exposureapp.PendingDispositionView `json:"pending_disposition,omitempty"`
 }
@@ -1132,42 +1135,8 @@ func (s *CredentialImportService) toCredentialItem(event *exposure.ExposureEvent
 		IsVerified:        isVerified,
 		IsRevoked:         isRevoked,
 		Details:           safe,
+		HiddenFields:      hiddenFields(event.Details()),
 	}
-}
-
-// ErrNoSecret is returned by RevealSecret when the credential has no stored
-// secret value.
-var ErrNoSecret = fmt.Errorf("%w: credential has no stored secret", shared.ErrNotFound)
-
-// RevealSecret returns the plaintext secret of one leaked credential in the
-// tenant. Callers must gate it on findings:credentials:reveal and audit it.
-func (s *CredentialImportService) RevealSecret(ctx context.Context, tenantID, id string) (string, error) {
-	parsedID, err := shared.IDFromString(id)
-	if err != nil {
-		return "", fmt.Errorf("%w: invalid credential ID", shared.ErrValidation)
-	}
-	parsedTenant, err := shared.IDFromString(tenantID)
-	if err != nil {
-		return "", fmt.Errorf("%w: invalid tenant ID", shared.ErrValidation)
-	}
-	event, err := s.exposureRepo.GetByTenantAndID(ctx, parsedTenant, parsedID)
-	if err != nil {
-		return "", err
-	}
-	if event == nil || event.TenantID() != parsedTenant || event.EventType() != exposure.EventTypeCredentialLeaked {
-		return "", exposure.NewExposureEventNotFoundError(id)
-	}
-	if err := s.assertInScope(ctx, event); err != nil {
-		return "", exposure.NewExposureEventNotFoundError(id)
-	}
-	secret, ok, err := s.secrets.Open(event.Details())
-	if err != nil {
-		return "", err
-	}
-	if !ok {
-		return "", ErrNoSecret
-	}
-	return secret, nil
 }
 
 // IdentityExposure represents aggregated exposures for a single identity.

@@ -143,7 +143,7 @@ func (q *memQueue) Connections(context.Context) ([]aitriagedom.QueuedConnection,
 	return nil, nil
 }
 
-func (q *memQueue) ReturnDead(context.Context) ([]aitriagedom.ClaimedRun, error) {
+func (q *memQueue) ReturnDead(context.Context) (_, back []aitriagedom.ClaimedRun, _ error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	for _, r := range q.runs {
@@ -151,9 +151,10 @@ func (q *memQueue) ReturnDead(context.Context) ([]aitriagedom.ClaimedRun, error)
 			r.Failed++
 			r.due = time.Now()
 			_ = r.row.ReleaseForRetry()
+			back = append(back, r.ClaimedRun)
 		}
 	}
-	return nil, nil
+	return nil, back, nil
 }
 
 func (q *memQueue) People(_ context.Context, c aitriagedom.ClaimedRun) ([]shared.ID, error) {

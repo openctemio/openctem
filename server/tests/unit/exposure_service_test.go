@@ -495,7 +495,8 @@ func TestExposureService_CreateExposure_AllEventTypes(t *testing.T) {
 			input := validCreateExposureInput(tenantID.String())
 			input.EventType = et
 
-			event, err := svc.CreateExposure(context.Background(), input)
+			ctx := exposuresvc.WithLeakedAccounts(context.Background(), exposuresvc.LeakedAccounts{Read: true, Write: true})
+			event, err := svc.CreateExposure(ctx, input)
 			if err != nil {
 				t.Fatalf("expected no error for event type %s, got %v", et, err)
 			}

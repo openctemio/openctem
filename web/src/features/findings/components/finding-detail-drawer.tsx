@@ -15,10 +15,20 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { useTranslation } from '@/context/i18n-provider'
-import { ChevronLeft, ChevronRight, Copy, FileText, Link2, ShieldCheck, Ticket } from 'lucide-react'
+import {
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  FileText,
+  Link2,
+  MessageCircleQuestion,
+  ShieldCheck,
+  Ticket,
+} from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useAskAbout } from '@/features/assistant/components/assistant-provider'
 import { copyToClipboard } from '@/lib/clipboard'
 import { DetailSection, DetailSections } from '@/features/shared/components/detail-sheet'
 import {
@@ -193,6 +203,7 @@ export function FindingDetailDrawer({
   const canCreateTicket = useCanCreateTicket()
   const [ticketOpen, setTicketOpen] = useState(false)
   const activityRef = useRef<EntityActivityHandle>(null)
+  const ask = useAskAbout('finding', finding?.id, finding ? displayTitle(finding, t) : undefined)
 
   // The full record: package, advisory, asset criticality. Only while open.
   const { data: api } = useFindingApi(open && finding ? finding.id : null)
@@ -255,6 +266,19 @@ export function FindingDetailDrawer({
   if (!finding || !detail) return null
 
   const menu: DetailMenuItem[] = [
+    // The window lies under a drawer, so the drawer makes way.
+    ...(ask
+      ? [
+          {
+            label: t('assistant.askAboutThis', 'Ask about this'),
+            icon: MessageCircleQuestion,
+            onSelect: () => {
+              onOpenChange(false)
+              ask()
+            },
+          },
+        ]
+      : []),
     {
       label: t('findings.drawer.copyLink', 'Copy link'),
       icon: Link2,

@@ -34,6 +34,8 @@ const (
 	aiKnowledgeQuarantineCode   apierror.Code = "AI_KNOWLEDGE_QUARANTINE"
 	aiKnowledgeQuotaCode        apierror.Code = "AI_KNOWLEDGE_QUOTA"
 	aiKnowledgeTooLargeCode     apierror.Code = "AI_KNOWLEDGE_TOO_LARGE"
+
+	knowledgeTooLarge = "The document is too large (at most 256 KB)."
 )
 
 // AIKnowledgeSourceResponse is a knowledge source.
@@ -96,6 +98,8 @@ type AIKnowledgeHitResponse struct {
 	Excerpt       string    `json:"excerpt"`
 	Score         float64   `json:"score"`
 	UpdatedAt     time.Time `json:"updated_at"`
+	// Draft: from the caller's own unsent text (document_id is the file).
+	Draft bool `json:"draft,omitempty"`
 }
 
 // AIKnowledgePreviewResponse lists what an AI agent would retrieve.
@@ -126,21 +130,19 @@ type AddAIKnowledgeDocumentRequest struct {
 	Replaces string `json:"replaces,omitempty"`
 }
 
-// ApproveAIKnowledgeSourceRequest approves a source.
-type ApproveAIKnowledgeSourceRequest struct {
-	// AcknowledgeQuarantine approves quarantined versions too.
-	AcknowledgeQuarantine bool `json:"acknowledge_quarantine"`
-}
-
 // RejectAIKnowledgeSourceRequest rejects a source or its pending versions.
 type RejectAIKnowledgeSourceRequest struct {
 	Reason string `json:"reason"`
 }
 
-// PreviewAIKnowledgeRequest asks what an AI agent would retrieve.
+// PreviewAIKnowledgeRequest asks what an AI agent would retrieve. Without
+// ai_agent_id: an AI agent in no team that may read normal text.
 type PreviewAIKnowledgeRequest struct {
-	AIAgentID string `json:"ai_agent_id"`
+	AIAgentID string `json:"ai_agent_id,omitempty"`
 	Query     string `json:"query"`
+	// DraftFileIDs are drafts the caller wrote in, tried in place of their
+	// files' versions in use.
+	DraftFileIDs []string `json:"draft_file_ids,omitempty"`
 }
 
 func toKnowledgeSource(s *kdom.Source) AIKnowledgeSourceResponse {
@@ -197,7 +199,14 @@ func (h *AIKnowledgeHandler) fail(w http.ResponseWriter, err error) {
 	case errors.Is(err, aiknowledge.ErrQuota):
 		apierror.New(http.StatusBadRequest, aiKnowledgeQuotaCode, "The organization's knowledge limit is reached.").WriteJSON(w)
 	case errors.Is(err, aiknowledge.ErrTooLarge):
-		apierror.New(http.StatusBadRequest, aiKnowledgeTooLargeCode, "The document is too large (at most 256 KB).").WriteJSON(w)
+		apierror.New(http.StatusBadRequest, aiKnowledgeTooLargeCode, knowledgeTooLarge).WriteJSON(w)
+	case errors.Is(err, aiknowledge.ErrDraftHidden):
+		apierror.New(http.StatusForbidden, aiKnowledgeDraftHiddenCode,
+			"Somebody else is working on a draft of this file that you may not open.").WriteJSON(w)
+	case errors.Is(err, kdom.ErrFileNameTaken):
+		apierror.New(http.StatusConflict, aiKnowledgeNameTakenCode, "A file with this name exists in the folder.").WriteJSON(w)
+	case errors.Is(err, kdom.ErrFolderOff):
+		apierror.New(http.StatusConflict, aiKnowledgeFolderOffCode, "The folder is rejected or disabled.").WriteJSON(w)
 	case errors.Is(err, kdom.ErrNameTaken):
 		apierror.Conflict("A knowledge source with this name exists.").WriteJSON(w)
 	case errors.Is(err, kdom.ErrNotPending):
@@ -364,7 +373,7 @@ func (h *AIKnowledgeHandler) UpdateSource(w http.ResponseWriter, r *http.Request
 // DeleteSource handles DELETE /api/v1/ai/knowledge/sources/{id}.
 //
 // @Summary      Delete an AI knowledge source
-// @Description  Deletes the source and every document; runs keep only the ids and digests of what they cited.
+// @Description  Deletes the source with every document and draft; refused while it holds a draft the caller may not open. Runs keep only the ids and digests of what they cited.
 // @Tags         AI
 // @Param        id path string true "Source ID"
 // @Success      204
@@ -389,12 +398,10 @@ func (h *AIKnowledgeHandler) DeleteSource(w http.ResponseWriter, r *http.Request
 // ApproveSource handles POST /api/v1/ai/knowledge/sources/{id}/approve.
 //
 // @Summary      Approve an AI knowledge source
-// @Description  Approves the source and its pending document versions. The person who added them cannot approve them (the organization owner may, recorded as a self-approval); quarantined text needs acknowledge_quarantine.
+// @Description  Lets AI agents read the approved texts of a new source, or of one that was off. It approves no text: a waiting version is approved by its digest (POST /ai/knowledge/files/{id}/approve). Where the organization asks a second person, the author of a new source cannot approve it.
 // @Tags         AI
-// @Accept       json
 // @Produce      json
 // @Param        id path string true "Source ID"
-// @Param        body body ApproveAIKnowledgeSourceRequest false "Acknowledgement"
 // @Success      200  {object}  AIKnowledgeSourceDetailResponse
 // @Security     BearerAuth
 // @Router       /ai/knowledge/sources/{id}/approve [post]
@@ -407,11 +414,7 @@ func (h *AIKnowledgeHandler) ApproveSource(w http.ResponseWriter, r *http.Reques
 	if !ok {
 		return
 	}
-	var req ApproveAIKnowledgeSourceRequest
-	if r.ContentLength != 0 && !decodeKnowledgeBody(w, r, 4<<10, &req) {
-		return
-	}
-	if _, err := h.svc.Approve(r.Context(), a, id, req.AcknowledgeQuarantine, actx); err != nil {
+	if _, err := h.svc.Approve(r.Context(), a, id, actx); err != nil {
 		h.fail(w, err)
 		return
 	}
@@ -498,8 +501,7 @@ func (h *AIKnowledgeHandler) AddDocument(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	var req AddAIKnowledgeDocumentRequest
-	// JSON escaping can grow text; the service enforces the real limit.
-	if !decodeKnowledgeBody(w, r, 3*kdom.MaxDocumentBytes, &req) {
+	if !decodeKnowledgeText(w, r, &req) {
 		return
 	}
 	in := aiknowledge.AddDocumentInput{Title: req.Title, Text: req.Text}
@@ -547,7 +549,7 @@ func (h *AIKnowledgeHandler) DeleteDocument(w http.ResponseWriter, r *http.Reque
 // Preview handles POST /api/v1/ai/knowledge/preview.
 //
 // @Summary      Preview what an AI agent would retrieve
-// @Description  Runs a search as one of the organization's AI agents: its team visibility and data class ceiling apply.
+// @Description  Runs a search as one of the organization's AI agents: its team visibility and data class ceiling apply. Drafts the caller wrote in may take part; no model is called and nothing is stored.
 // @Tags         AI
 // @Accept       json
 // @Produce      json
@@ -556,7 +558,7 @@ func (h *AIKnowledgeHandler) DeleteDocument(w http.ResponseWriter, r *http.Reque
 // @Security     BearerAuth
 // @Router       /ai/knowledge/preview [post]
 func (h *AIKnowledgeHandler) Preview(w http.ResponseWriter, r *http.Request) {
-	tenantID, ok := aiTenantOf(w, r)
+	a, _, ok := h.actor(w, r)
 	if !ok {
 		return
 	}
@@ -564,12 +566,25 @@ func (h *AIKnowledgeHandler) Preview(w http.ResponseWriter, r *http.Request) {
 	if !decodeKnowledgeBody(w, r, 8<<10, &req) {
 		return
 	}
-	aiAgentID, err := shared.IDFromString(req.AIAgentID)
-	if err != nil {
-		apierror.BadRequest("Invalid AI agent id").WriteJSON(w)
+	in := aiknowledge.TryInput{Query: req.Query}
+	if req.AIAgentID != "" {
+		id, ok := knowledgeBodyID(w, req.AIAgentID, "Invalid AI agent id")
+		if !ok {
+			return
+		}
+		in.AIAgentID = &id
+	}
+	if !requestIDs(w, "draft_file_ids", &req.DraftFileIDs, aiknowledge.MaxPreviewDrafts) {
 		return
 	}
-	hits, err := h.svc.Preview(r.Context(), tenantID, aiAgentID, req.Query)
+	for _, v := range req.DraftFileIDs {
+		id, ok := knowledgeBodyID(w, v, "Invalid file id")
+		if !ok {
+			return
+		}
+		in.DraftFileIDs = append(in.DraftFileIDs, id)
+	}
+	hits, err := h.svc.Try(r.Context(), a, in)
 	if err != nil {
 		h.fail(w, err)
 		return
@@ -578,7 +593,7 @@ func (h *AIKnowledgeHandler) Preview(w http.ResponseWriter, r *http.Request) {
 	for _, x := range hits {
 		out.Data = append(out.Data, AIKnowledgeHitResponse{DocumentID: x.DocumentID.String(), SourceID: x.SourceID.String(),
 			SourceName: x.SourceName, DocumentTitle: x.DocumentTitle, Section: x.ChunkTitle, Excerpt: x.Body,
-			Score: x.Score, UpdatedAt: x.UpdatedAt})
+			Score: x.Score, UpdatedAt: x.UpdatedAt, Draft: x.Draft})
 	}
 	writeAIJSON(w, http.StatusOK, out)
 }

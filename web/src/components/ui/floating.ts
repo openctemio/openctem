@@ -393,4 +393,4 @@ export function useFloatingContent<E extends HTMLElement>({
  * gutters (reflow at 320 px), no motion when the user asked for less.
  */
 export const FLOATING_SURFACE_CLASSES =
-  'max-w-[calc(100vw_-_var(--float-gutter-x,2rem))] motion-reduce:animate-none'
+  'max-w-[calc(100vw_-_var(--float-gutter-x,2rem))] ease-(--ease) animation-duration-(--dur-menu) data-[state=closed]:animation-duration-(--dur-menu-out) motion-reduce:animate-none!'

@@ -30,6 +30,12 @@ describe('proxy response headers', () => {
     expect(to.get('x-total-count')).toBeNull()
   })
 
+  it('says when a refused request may be sent again', () => {
+    const to = new Headers()
+    copyProxiedHeaders(new Headers({ 'retry-after': '42' }), to, PROXIED_RESPONSE_HEADERS)
+    expect(to.get('retry-after')).toBe('42')
+  })
+
   it("keeps an export's cap and outcome headers", () => {
     const from = new Headers({
       'content-type': 'text/csv',

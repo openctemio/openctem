@@ -31,6 +31,78 @@ Rows imported before extra fields were sealed may hold them in clear
 (`extra_pass`). Every read masks such a field unless it is one of the known
 harmless ones; the stored rows are not changed.
 
+## Who sees leaked accounts
+
+| Permission | Owner, Administrator | Member, Viewer | What it opens |
+|---|---|---|---|
+| `findings:credentials:read` | yes | no | which accounts leaked, where and when |
+| `findings:credentials:write` | yes | no | import, close, reopen |
+| `findings:credentials:reveal` | yes | no | one stored value at a time |
+
+Any role an organization makes itself can hold them. No check looks at the name
+of a role; owners and administrators pass every permission check.
+
+A leaked account is also an exposure. The exposure register
+(`/api/v1/exposures`, `/api/v1/attack-surface/exposures`) follows the same
+permissions (`internal/app/exposure/leaked_accounts.go`):
+
+- without `read` the kind is left out of lists, counts, searches and the
+  by-asset view, and an id answers 404;
+- without `write` it cannot be added, changed or deleted there (403; one item of
+  a bulk ingest is refused with its reason).
+
+The kind (`credential_leaked`) is wider than imported accounts. It also holds
+keys and passwords that detection rules find on the organization's own web pages,
+and secrets found in code. A person without `read` does not see those rows in
+the register either: a missing row does not mean that it was fixed. Secrets
+found in code are still listed as findings.
+
+Where a text is read by people whose permissions are not known, the account is
+not named: messages to channels and the audit entries of the register say
+"Leaked credential" and link to it, and the attack surface change feed leaves
+the kind out.
+
+## Fields stored readable by an older version
+
+An older import kept every extra field readable, also one that held a password.
+No page or API shows them now, but the database and its backups hold them. The
+upgrade counts them and changes nothing: a line in the server log at start, the
+`doctor` command, and the console (Overview and **System > Leaked credentials**)
+give the number of accounts and organizations, never an account.
+
+There an administrator with `platform.settings.general.write` encrypts them:
+a fresh step-up, a confirmed backup and a reason. One press works in batches of
+200 for at most 10 seconds and says how many are left; pressing again goes on,
+and an encrypted account is not touched twice. Only the fields change and the
+row's "updated" time, not the state, first and last seen, or history of the leak. The audit entry holds numbers. Accounts
+whose encrypted part belongs to another key are left as they are and counted.
+Where an account holds the same field both readable and encrypted, the encrypted
+value, which is the newer one, stays and the older readable one is removed.
+
+The main leaked password is different: the server encrypts a value still stored
+readable by itself at every start, because it always knew that field to be a
+secret. The extra fields wait for an administrator: which of them hold a secret
+is decided by a list of harmless names.
+
+It cannot be undone, and an older version of the server does not show the
+fields afterwards. Backups made before still hold the clear text: delete them
+when they are no longer needed.
+
+## Showing one value
+
+`POST /api/v1/credentials/{id}/reveal` shows the secret, or one hidden extra
+field (`{"field": "..."}`, a name from `hidden_fields`). In order: permission,
+recent sign-in, tenant and data scope, limit, decryption, audit entry, answer
+with `Cache-Control: no-store`. Without an audit log or a limit nothing is
+shown (503). An API key cannot show a value.
+
+One person shows at most 20 values in 10 minutes, counted in Redis over all
+servers (in the process when Redis is not reachable). After that the answer is
+429, one audit entry is written and the administrators get one message.
+
+The page keeps a shown value only in the field that shows it. It hides after 30
+seconds, when the window or tab is left, and when another value is opened.
+
 ## Per-organization fingerprint
 
 The fingerprint key of organization `T` is

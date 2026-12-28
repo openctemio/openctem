@@ -289,7 +289,9 @@ export function ComponentsListView() {
         header: ({ column }) => (
           <DataTableColumnHeader column={column} title={t('components.col.risk', 'Risk')} />
         ),
-        cell: ({ row }) => <RiskScoreBadge score={row.original.risk_score} size="sm" />,
+        cell: ({ row }) => (
+          <RiskScoreBadge score={row.original.risk_score} scan={{ kind: 'reported' }} size="sm" />
+        ),
       },
       {
         id: 'fix',

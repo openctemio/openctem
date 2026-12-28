@@ -12,7 +12,8 @@ import (
 // is tenant-scoped in SQL; ids of another tenant behave as not found.
 type Repository interface {
 	CreatePool(ctx context.Context, p *Pool) error
-	// UpdatePool stores the pool's own fields (not its endpoints).
+	// UpdatePool stores the fields the change set (Pool.Changes and
+	// CarriesAnswered), not the endpoints.
 	UpdatePool(ctx context.Context, p *Pool) error
 	// DeletePool removes a pool and its endpoints; ErrPoolInUse while a
 	// sensor is assigned to it.
@@ -28,7 +29,9 @@ type Repository interface {
 	// ReplaceEndpoints makes endpoints the pool's whole list in one
 	// transaction: rows whose id is not in it are deleted, the others
 	// inserted or updated (address, label, priority, credentials, health),
-	// and the pool's revision is stored.
+	// and the pool's revision is stored. An answer in p (CarriesAnswered) is
+	// stored with it; without one, ErrReachConfirm when the pool's answer
+	// changed since p was read.
 	ReplaceEndpoints(ctx context.Context, p *Pool, endpoints []*Endpoint) error
 	// UpdateEndpoint stores an endpoint's enabled flag and health, and the
 	// pool's revision.

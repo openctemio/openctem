@@ -137,7 +137,7 @@ sequenceDiagram
   S->>S: findingRepo.GetByID(tenant, id), checkEgress (aipolicy),<br/>refuseUnrequested (bug bounty needs a person)
   S->>DB: nothing changed since the last result: 200 with it, end
   S->>DB: join the finding's live run, or add a waiting row (429 past the limits)
-  S-->>H: 202 run id, place in line, WebSocket triage_pending, activity, audit
+  S-->>H: 202 run id, place in line, WebSocket ai.changed, activity, audit
   W->>W: llm.Reserve: a place at the model, else nothing is claimed
   W->>DB: Claim: the run whose turn it is, FOR UPDATE SKIP LOCKED
   W->>W: rights of everybody who asked; nobody left: requester_gone
@@ -371,6 +371,42 @@ claims a run, so nothing is claimed that cannot be sent.
 - **Upgrade**: rows that waited before the queue are taken up once. A task the
   older version left in the job queue only wakes the worker; the row decides.
 
+### What a finding's page is told
+
+The channel `triage:{finding}` carries one message, `{"type":"ai.changed","id":"<finding>"}`,
+when a run is queued, begins, ends, is taken back, goes back to the queue or is
+taken from a dead worker. It has no state, model or error: the page reads
+`GET /findings/{id}/ai-triage`, which checks the reader's rights at that moment.
+While a run is open the page also reads every 30 seconds.
+
+## What becomes of a question
+
+Spec: [ai-question-results.md](../specs/ai-question-results.md).
+
+- **Who reads an answer**: whoever may open the finding, with `findings:read`, as the
+  comment of a colleague. The client of a pentest campaign gets none of it
+  (`Enforcer.AssertAIAnswer`, in lists `aiAnswerVisibleCond`). What was sent and what it
+  cost needs `ai_triage:read`.
+- **Whose AI**: the person who asked first is responsible for the run. The answer
+  (`given_by`), the list and the audit entry name them. An AI is never an assignee.
+- **What it was made with**: just before each call the run keeps that person and their name
+  (`giver_id`, `giver_name`) and the settings of the question (`metadata.settings`). Cannot
+  be stored: nothing is sent. The name outlives the account and is replaced when the person
+  is erased ([ai-answer-settings.md](../specs/ai-answer-settings.md)).
+- **Nobody asked**: `automatic` says so, and `rule` names the automation that asked, read
+  from the run (`automation_cause`). The handler leaves `rule` out for a reader without
+  `automations:read` or while that module is off.
+- **One state**: where a finding stands with the AI is decided in one piece of SQL
+  (`aiAnswerState`), for the finding, the list and the notice.
+- **One's own questions**: `GET /findings/ai-triage/requests`, the last 30 days, only
+  findings the person may open now.
+- **Looked**: `PUT /findings/{id}/ai-triage/look` keeps who looked first
+  (`ai_answer_looks`). It changes nothing on the finding.
+- **Notice**: who asked is told once in the bell when a run ends; more of them add to
+  the unread notice. It names no finding.
+- **Repeats**: "Ask again" on unchanged content at most 3 times a finding and day,
+  then 429 `AI_REPEAT_LIMIT`.
+
 ## Retries
 
 A run is tried up to three times. A try that only waited is none of them.
@@ -392,6 +428,10 @@ A run is tried up to three times. A try that only waited is none of them.
 Beside the finding's own fields, and within the data class ceiling, the prompt holds what the finding's page shows
 ([rules](../specs/ai-reachability-facts.md), code `aibundle.Facts`). AI agents and the second question use the same list.
 
+- **Data flow of a code finding** ([requirements](../specs/ai-triage-facts.md), `aiquestion.FlowOf`): the steps the scanner
+  followed and the code around them, so that the model reads the function that is only called beside the reported line.
+  Restricted data, masked as code, 4,500 bytes at most, and only of the commit the finding was last seen in. The question
+  of a check holds the same.
 - **Reachable from the internet**: reachable, not reachable or not known, with the reasons
   (`vulnerability.InternetReachOf`). A scanner that said nothing is stored as `false`, so a stored `false` never means
   "not reachable". Only an asset marked private or isolated, with nothing that says the opposite, gives that answer.
@@ -526,7 +566,7 @@ cannot be "likely false positive" (`ai_check_findings.no_ground`): the evidence
 switch of the connection, the data level, nothing recorded, too few lines of code, never, or a hidden
 value. One of which nothing is recorded is left out (`no_code`, `nothing_recorded`) unless the person wants it asked
 (`ask_without_proof`). For code the reported lines and the stored lines around them are sent through one
-function, so both are masked alike. The last is for a finding in code or configuration about a password, key or
+function, so both are masked alike. The lines of a data flow come beside them and do not count for "too few". The last is for a finding in code or configuration about a password, key or
 token whose lines hold a value that was masked (`internal/app/aiquestion/credential.go`): no model is
 asked, and the answer is Cannot tell for a person
 (`GET .../answer-groups?why=value_hidden` lists them). The estimate

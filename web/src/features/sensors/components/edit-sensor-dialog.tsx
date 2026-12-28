@@ -548,7 +548,7 @@ export function EditSensorDialog({
           </DialogBody>
 
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={requestClose} disabled={busy}>
+            <Button type="button" variant="outline" onClick={close} disabled={busy}>
               {revoked ? t('sensors.edit.close') : t('common.cancel')}
             </Button>
             {!revoked && (

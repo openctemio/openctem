@@ -44,7 +44,8 @@ install, not kept on a managed service). When it is off, an import keeps only
 `secret_masked`, the credential type and `secret_fingerprint`: `has_secret` is
 false and reveal answers 404. Design: [credential leaks](../architecture/credential-leaks.md).
 
-`POST /api/v1/credentials/{id}/reveal` returns `{"id": "...", "secret_value": "..."}`
+`POST /api/v1/credentials/{id}/reveal` (body empty, or `{"field": "<one of hidden_fields>"}` for an
+extra field; 20 values per person in 10 minutes, then 429) returns `{"id": "...", "secret_value": "..."}`
 with `Cache-Control: no-store`. It needs `findings:credentials:reveal` (owner and
 admin by default; grant it to a custom role deliberately) and writes a
 `credential.revealed` audit event before answering. If the audit event cannot

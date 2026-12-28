@@ -77,6 +77,7 @@ func TestEASMChanges(t *testing.T) {
 	exposureRow(tenant, &host, "ssl_issue", "low", "false_positive") // skipped
 	exposureRow(tenant, &rejected, "dangling_ns", "high", "active")  // skipped: not ours
 	exposureRow(tenant, nil, "subdomain_takeover", "high", "active") // unlinked
+	exposureRow(tenant, nil, "credential_leaked", "high", "active")  // skipped: the title names an account
 
 	// The other tenant's rows never show.
 	foreign := seedNamedAsset(ctx, t, dnsRepo, other, "foreign.example.com", "subdomain", "active")

@@ -135,6 +135,25 @@ describe('ScanApprovalSettings', () => {
     expect(gov.mutate).toHaveBeenCalled()
   })
 
+  it('after leaving Strict it says how many exclusions still wait, with a link', async () => {
+    gov.data = { ...base, mode: 'strict', organization_mode: 'strict', source: 'organization' }
+    gov.saveMode.mockResolvedValue({ scope_exclusions_waiting: 3 })
+    const user = userEvent.setup()
+    open()
+    await user.click(screen.getByRole('radio', { name: /^On/ }))
+    await user.click(screen.getByRole('button', { name: /Save changes/ }))
+    const dialog = screen.getByRole('dialog', { name: 'Change scan approval?' })
+    await user.type(within(dialog).getByLabelText('Reason'), 'simpler')
+    await user.click(within(dialog).getByRole('button', { name: 'Confirm' }))
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      /^3 out-of-scope entries still wait.*a person has to confirm them/
+    )
+    expect(screen.getByRole('link', { name: 'Review' })).toHaveAttribute(
+      'href',
+      '/scope?view=out&status=pending'
+    )
+  })
+
   it('Discard puts the saved mode back', async () => {
     const user = userEvent.setup()
     open()

@@ -489,6 +489,8 @@ export interface Asset {
   riskScore: number // 0-100: open findings x exposure x criticality (asset-risk-score.md)
   /** false = never scored (riskScore is not a real 0); undefined = not known by this payload. */
   riskScored?: boolean
+  /** When a scan last reached the asset (`at` null: never); absent = not known. */
+  lastScan?: { at?: string | null }
   /** When the stored score was last computed. */
   riskScoredAt?: string
   /** An input changed and the rescore is queued. */

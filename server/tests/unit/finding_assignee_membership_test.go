@@ -28,6 +28,13 @@ func (m members) IsActiveTenantMember(_ context.Context, tenantID, userID shared
 	return m[[2]shared.ID{tenantID, userID}], nil
 }
 
+// aiAccounts are the users that are an AI.
+type aiAccounts map[shared.ID]bool
+
+func (a aiAccounts) IsAIAgent(_ context.Context, _, userID shared.ID) (bool, error) {
+	return a[userID], nil
+}
+
 func TestVulnerabilityService_AssigneeMustBeActiveMember(t *testing.T) {
 	tenant := shared.NewID()
 	member, outsider := shared.NewID(), shared.NewID()
@@ -62,6 +69,18 @@ func TestVulnerabilityService_AssigneeMustBeActiveMember(t *testing.T) {
 			}
 		})
 	}
+	t.Run("an AI is refused: it helps the person, it never takes their place", func(t *testing.T) {
+		svc, id := newSvc(only)
+		svc.SetAIAgentChecker(aiAccounts{member: true})
+		if _, err := svc.AssignFinding(context.Background(), id, tenant.String(), member.String(), ""); !errors.Is(err, finding.ErrInvalidAssignee) {
+			t.Fatalf("err = %v, want ErrInvalidAssignee", err)
+		}
+		if _, err := svc.BulkAssignFindings(context.Background(), tenant.String(), finding.BulkAssignInput{
+			FindingIDs: []string{id}, UserID: member.String(),
+		}); !errors.Is(err, finding.ErrInvalidAssignee) {
+			t.Fatalf("bulk: err = %v, want ErrInvalidAssignee", err)
+		}
+	})
 	t.Run("no checker: refused (fail closed)", func(t *testing.T) {
 		svc, id := newSvc(nil)
 		if _, err := svc.AssignFinding(context.Background(), id, tenant.String(), member.String(), ""); !errors.Is(err, finding.ErrInvalidAssignee) {

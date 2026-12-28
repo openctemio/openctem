@@ -82,7 +82,7 @@ func (s *ExposureService) ChangeSeverity(ctx context.Context, in SeverityChangeC
 	if err != nil {
 		return nil, err
 	}
-	if err := s.assertExposureScope(ctx, tenantID, event); err != nil {
+	if err := s.assertExposureWrite(ctx, tenantID, event); err != nil {
 		return nil, err
 	}
 	before := event.Severity()
@@ -119,7 +119,7 @@ func (s *ExposureService) auditSeverity(ctx context.Context, in SeverityChangeCa
 	}
 	action := auditdom.ActionExposureSeverityChanged
 	event := auditapp.NewSuccessEvent(action, auditdom.ResourceTypeExposure, e.ID().String()).
-		WithResourceName(e.Title()).
+		WithResourceName(e.PublicTitle()).
 		WithMessage(msg).
 		WithMetadata("previous_severity", before.String()).
 		WithMetadata("severity", e.Severity().String()).

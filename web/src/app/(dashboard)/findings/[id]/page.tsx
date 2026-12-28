@@ -31,7 +31,6 @@ import { useSWRConfig } from 'swr'
 import { useMemo } from 'react'
 import { cn } from '@/lib/utils'
 import {
-  AlertTriangle,
   FlaskConical,
   Info,
   LayoutGrid,
@@ -55,9 +54,9 @@ import {
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsCount, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { DetailCallout } from '@/features/shared/components/detail-sheet'
 import { useDetailTab } from '@/features/shared/components/detail-sheet-layout'
 import { getTriageCacheKey } from '@/features/ai-triage/api'
+import { FindingAIAnswer } from '@/features/findings/components/detail/finding-ai-answer'
 import {
   useFindingPageApi,
   useFindingValidationEvidenceApi,
@@ -73,7 +72,7 @@ import type { FindingDetail } from '@/features/findings/types'
 import { toFindingDetail, findingShortName } from '@/features/findings/lib/finding-detail'
 import { showsProofOfFix } from '@/features/findings/lib/closure'
 import { FindingActivityView } from '@/features/findings/components/finding-activity'
-import { isBreach, daysUntil } from '@/features/sla/lib/sla'
+import { isBreach, slaCountdown } from '@/features/sla/lib/sla'
 import {
   DataFlowTab,
   EvidenceTab,
@@ -97,6 +96,7 @@ import {
   ValidationEvidencePanel,
 } from '@/features/findings/components/detail'
 import { FromTaskCrumb } from '@/features/remediation-hub/components/from-task-crumb'
+import { FindingSlaLateBand } from '@/features/findings/components/detail/finding-sla-late-band'
 import { FindingTaskBand } from '@/features/remediation-hub/components/finding-task-band'
 import { isLoadFailure } from '@/features/findings/components/detail/section-load-error'
 import { PentestDetailsTab } from '@/features/findings/components/detail/pentest-details-tab'
@@ -195,7 +195,7 @@ export default function FindingDetailPage() {
     mutate: mutateFinding,
   } = useFindingPageApi(id, { onError: () => {} })
 
-  const handleTriageCompleted = () => {
+  const refreshTriage = () => {
     if (id) mutate(getTriageCacheKey(id))
     mutateFinding()
   }
@@ -211,8 +211,14 @@ export default function FindingDetailPage() {
     // Nothing else is requested until the finding itself loaded: a bad link
     // costs one request, not three.
     enabled: !!finding,
-    onTriageActivity: handleTriageCompleted,
+    onTriageActivity: refreshTriage,
   })
+  // A run the button saw starting or ending (its own channel, or polling) also
+  // wrote to the timeline: read it, whether or not the feed's channel said so.
+  const handleTriageCompleted = () => {
+    refreshTriage()
+    void feed.refresh()
+  }
 
   const triage = useFindingTriage(
     finding ?? { id, status: 'new', severity: 'medium', assignee: undefined },
@@ -308,9 +314,9 @@ export default function FindingDetailPage() {
     )
   }
 
-  const slaDays = daysUntil(finding.slaDeadline)
+  const sla = slaCountdown(finding.slaDeadline)
   const slaLate =
-    !CLOSED.has(triage.status) && (isBreach(finding.slaStatus) || (slaDays !== null && slaDays < 0))
+    !CLOSED.has(triage.status) && (isBreach(finding.slaStatus) || sla?.overdue === true)
 
   return (
     <Main>
@@ -322,6 +328,7 @@ export default function FindingDetailPage() {
           <FindingHeader
             finding={finding}
             status={triage.status}
+            onTriageRequested={() => void feed.refresh()}
             onTriageCompleted={handleTriageCompleted}
             onStatusMove={triage.changeStatus}
           />
@@ -374,38 +381,14 @@ export default function FindingDetailPage() {
                 <FindingApprovalBand findingId={finding.id} onDecided={() => mutateFinding()} />
                 <FindingDecisionReviewBand findingId={finding.id} onKept={() => mutateFinding()} />
                 <FindingKeptOpenBand findingId={finding.id} onEnded={() => mutateFinding()} />
-                {slaLate && (
-                  <DetailCallout
-                    tone="destructive"
-                    icon={AlertTriangle}
-                    title={
-                      slaDays !== null && slaDays < 0
-                        ? Math.abs(slaDays) === 1
-                          ? t('findings.detail.sla.overdueOne', 'SLA overdue by 1 day')
-                          : t('findings.detail.sla.overdueMany', 'SLA overdue by {n} days', {
-                              n: Math.abs(slaDays),
-                            })
-                        : t('findings.detail.sla.breached', 'SLA breached')
-                    }
-                  >
-                    {finding.priorityClass
-                      ? t(
-                          'findings.detail.sla.classPastDeadline',
-                          '{class} findings must be fixed within the SLA; this one is past its deadline.',
-                          { class: finding.priorityClass }
-                        )
-                      : t(
-                          'findings.detail.sla.pastDeadline',
-                          'This finding is past its remediation deadline.'
-                        )}
-                  </DetailCallout>
-                )}
+                {slaLate && <FindingSlaLateBand finding={finding} />}
                 <FindingTaskBand findingId={finding.id} />
               </div>
 
               <div data-slot="finding-panel" className="min-w-0 max-xl:order-4">
                 <TabsContent value="overview">
                   <DetailSectionList>
+                    <FindingAIAnswer findingId={finding.id} severity={finding.severity} />
                     <FindingWhyItMatters finding={finding} flat />
                     <FindingFixCard
                       finding={finding}

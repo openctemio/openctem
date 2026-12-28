@@ -10,6 +10,7 @@
  */
 
 import { EmptyCell } from '@/features/shared/components/empty-cell'
+import { PageLead } from '@/features/shared/components/page-lead'
 import { useCallback, useMemo, useState } from 'react'
 import { type ColumnDef } from '@tanstack/react-table'
 import { toast } from 'sonner'
@@ -37,7 +38,7 @@ import { ApprovalStatusLozenge } from '@/features/shared/components/approval-sta
 import { DataTable } from '@/features/shared/components/data-table/data-table'
 import type { DataTableColumnMeta } from '@/features/shared/components/data-table/column-meta'
 import { FilterSelect } from '@/features/shared/components/filter-select'
-import { ListCount, ListTitleRow } from '@/features/shared/components/list-title-row'
+import { ListCount } from '@/features/shared/components/list-title-row'
 import { NoAccessState } from '@/features/shared/components/no-access-state'
 import { PageStack } from '@/features/shared/components/page-stack'
 import {
@@ -585,12 +586,13 @@ export function ScanApprovalsInbox() {
   return (
     <>
       <PageStack>
-        <ListTitleRow
+        <PageLead
           title={viewTitle}
           count={
             <ListCount
+              failed={error && !data && 'said-below'}
               total={total}
-              loading={(isLoading && !data) || noAccess}
+              loading={isLoading && !data}
               label={t(
                 'scans.approval.total',
                 '{count, plural, one {# request} other {# requests}}',
@@ -598,6 +600,7 @@ export function ScanApprovalsInbox() {
               )}
             />
           }
+          help={t('scans.header.description')}
         />
         {noAccess ? (
           <NoAccessState

@@ -12,6 +12,8 @@ export const PROXIED_RESPONSE_HEADERS = [
   'content-security-policy',
   'x-content-type-options',
   'x-request-id',
+  // When to try again (429, 503): the console says it.
+  'retry-after',
   'x-total-count',
   'x-permission-stale',
   // An export's cap and outcome (findings and audit-log exports): the page

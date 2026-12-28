@@ -30,11 +30,17 @@ func seedKnowledge(t *testing.T, svc *aiknowledge.Service, tenant, author, appro
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.AddDocument(ctx, aiknowledge.Actor{TenantID: tenant, UserID: author}, src.ID,
-		aiknowledge.AddDocumentInput{Title: title, Text: text}, auditapp.AuditContext{}); err != nil {
+	doc, err := svc.AddDocument(ctx, aiknowledge.Actor{TenantID: tenant, UserID: author}, src.ID,
+		aiknowledge.AddDocumentInput{Title: title, Text: text}, auditapp.AuditContext{})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.Approve(ctx, aiknowledge.Actor{TenantID: tenant, UserID: approver, Owner: true}, src.ID, false, auditapp.AuditContext{}); err != nil {
+	a := aiknowledge.Actor{TenantID: tenant, UserID: approver, Owner: true}
+	read, err := svc.ReadVersion(ctx, aiknowledge.Viewer{Actor: a, Manage: true}, doc.LineageID, doc.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.ApproveFile(ctx, a, doc.LineageID, doc.ID, read.Digest, false, auditapp.AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
 }

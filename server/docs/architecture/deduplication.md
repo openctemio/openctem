@@ -292,6 +292,21 @@ that was approved (or not needed) for a different finding. Request the
 decision on the finding itself. The activity on both findings names the user;
 the audit log records `finding.duplicate_marked`.
 
+**What a person sees after a merge** (every caller of `mergeFindingInto`; the
+reasons are in [figures that agree](../specs/figures-agree.md)):
+
+- The finding that stays takes the stronger status. When it was open and takes
+  over an acceptance or a false alarm, it closes on the day of the merge, not on
+  the older date of that decision. The acceptance keeps its end date, its approver
+  and its approval. It never counts as a fix. A finding already closed as fixed
+  keeps its close date.
+- It is held for a check ([held findings](held-findings.md)) only when neither of
+  the two counted as open. The merge ends its hold when the duplicate was open, and
+  brings the hold along when only the duplicate was open and that one was held. Its
+  timeline says so (`hold` = `ended` or `taken_over` in the `duplicate_marked` entry).
+- The days on which each was counted as open stay as they were: the periods
+  (`finding_open_gaps`) stay on the tombstone.
+
 **Why a finding is one (identity explanation):** every keying records the
 recipe in `findings.identity_algo` and the NAMES of the key's fields, in recipe
 order, in `findings.identity_fields` (migration `003351`, nullable, no

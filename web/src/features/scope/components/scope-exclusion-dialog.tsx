@@ -51,6 +51,7 @@ import { whoApprovesText } from '../lib/exclusion-outcome'
 import { criticalClosuresOf, previewExclusions } from '@/features/assets/api/triage-api'
 import { SCOPE_EXCLUSION_KINDS, scopeExclusionKindLabel } from '../lib/exclusion-kind'
 import type { ScopeExclusionKind } from '../api/scope-api.types'
+import { CriticalClosuresNotice } from './critical-closures'
 import { ScopeExistingNotice } from './scope-existing-notice'
 import { RuleSuggestions } from '@/features/shared/components/rule-suggestions'
 import { coversText } from '../lib/scope-entry'
@@ -306,42 +307,11 @@ export function ScopeExclusionDialog({
               }}
             />
             {critical !== null && (
-              <div
-                role="alert"
-                className="space-y-2 rounded-md bg-destructive/10 px-3 py-2 text-sm"
-                data-testid="exclusion-critical"
-              >
-                <p className="font-medium text-destructive">
-                  {t(
-                    'scope.exclusion.critical.title',
-                    'This closes {count} open critical, P0 or known exploited (KEV) findings as out of scope, not fixed',
-                    { count: critical }
-                  )}
-                </p>
-                <p>
-                  {t(
-                    'scope.exclusion.critical.hint',
-                    'If it is still yours, choose Do not scan instead: its findings stay open.'
-                  )}
-                </p>
-                <label className="flex items-start gap-2">
-                  <Checkbox
-                    checked={criticalConfirmed}
-                    onCheckedChange={(v) => setCriticalConfirmed(v === true)}
-                    aria-label={t(
-                      'scope.exclusion.critical.confirm',
-                      'I confirm it is not ours or gone, and its critical findings close unfixed'
-                    )}
-                    data-testid="exclusion-critical-confirm"
-                  />
-                  <span>
-                    {t(
-                      'scope.exclusion.critical.confirm',
-                      'I confirm it is not ours or gone, and its critical findings close unfixed'
-                    )}
-                  </span>
-                </label>
-              </div>
+              <CriticalClosuresNotice
+                count={critical}
+                confirmed={criticalConfirmed}
+                onConfirmedChange={setCriticalConfirmed}
+              />
             )}
             {error && (
               <div

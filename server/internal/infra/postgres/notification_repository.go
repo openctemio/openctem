@@ -179,7 +179,7 @@ func (r *NotificationRepository) CreateListMerged(ctx context.Context, n *notifi
 		ORDER BY x.created_at DESC LIMIT 1
 		FOR UPDATE OF x`,
 		n.TenantID(), n.AudienceID().String(), n.NotificationType(), n.ResourceID().String(), n.ResourceType(),
-		n.CreatedAt(), fmt.Sprintf("%d seconds", int(notification.CoalesceWindow.Seconds())),
+		n.CreatedAt(), fmt.Sprintf("%d seconds", int(n.MergeWindow().Seconds())),
 	).Scan(&id, &code, &params, &count)
 	if errors.Is(err, sql.ErrNoRows) {
 		if err := r.createWith(ctx, tx, n); err != nil {

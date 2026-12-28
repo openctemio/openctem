@@ -2,10 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 
 let latest: Record<string, unknown> | null = null
-let interval: ((data: unknown) => number) | undefined
+let interval: number | undefined
 vi.mock('@/features/ai-triage/api', () => ({
-  useTriageResult: (_id: string | null, config?: { refreshInterval?: never }) => {
-    if (typeof config?.refreshInterval === 'function') interval = config.refreshInterval
+  useTriageResult: (_id: string | null, config?: { refreshInterval?: number }) => {
+    interval = config?.refreshInterval
     return { data: latest, mutate: vi.fn() }
   },
   useAIConfig: () => ({ data: { isEnabled: true }, isLoading: false, mutate: vi.fn() }),
@@ -63,7 +63,12 @@ describe('TriageAiCard after a newer run', () => {
     show()
     expect(screen.getByText('Probably a test fixture.')).toBeVisible()
     expect(screen.queryByText(/failed/)).toBeNull()
-    expect(interval?.(latest)).toBeGreaterThan(0)
-    expect(interval?.(answer)).toBe(0)
+    expect(interval).toBeGreaterThan(0)
+  })
+
+  it('does not look again once a run has ended', () => {
+    latest = answer
+    show()
+    expect(interval).toBe(0)
   })
 })

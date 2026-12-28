@@ -185,9 +185,27 @@ func TestRepositoryDetailNamesOnlyWhatIsKnown(t *testing.T) {
 		}
 	}
 	read(repository{}, "made by ingest")
+	// The risk score of 0 beside it: nobody scanned it yet, or a scan did.
+	lastScan := func(want string) {
+		t.Helper()
+		var out struct {
+			LastScan *struct {
+				At string `json:"at"`
+			} `json:"last_scan"`
+		}
+		for _, path := range []string{"", "/full"} {
+			out.LastScan = nil
+			_, body := h.do(h.owner, true, http.MethodGet, "/api/v1/assets/"+repo.String()+path, nil)
+			if err := json.Unmarshal([]byte(body), &out); err != nil || out.LastScan == nil || out.LastScan.At != want {
+				t.Errorf("last scan%s: %+v, want %q (%v)", path, out.LastScan, want, err)
+			}
+		}
+	}
+	lastScan("")
 
 	h.exec(`INSERT INTO repository_branches (repository_id, name, last_full_scan_at) VALUES ($1, 'uat', '2026-12-19T00:00:00Z')`, repo.String())
 	read(repository{LastScannedAt: "2026-12-19T00:00:00Z"}, "a scanned branch that is not the default")
+	lastScan("2026-12-19T00:00:00Z")
 
 	h.exec(`UPDATE repository_branches SET is_default = true, default_source = 'admin' WHERE repository_id = $1`, repo.String())
 	h.exec(`INSERT INTO ci_runs (id, tenant_id, repository_asset_id, provider, issuer, repository, branch, visibility)

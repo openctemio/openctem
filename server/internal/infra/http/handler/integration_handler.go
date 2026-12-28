@@ -26,6 +26,7 @@ import (
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	bp "github.com/openctemio/openctem/server/pkg/domain/bountyprogram"
 	"github.com/openctemio/openctem/server/pkg/domain/integration"
+	outboxdom "github.com/openctemio/openctem/server/pkg/domain/outbox"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	tenantdom "github.com/openctemio/openctem/server/pkg/domain/tenant"
@@ -51,6 +52,7 @@ type IntegrationHandler struct {
 	audit                *auditapp.AuditService
 	redeliverer          DeliveryRedeliverer
 	stored               StoredRepositoryLookup
+	undelivered          UndeliveredReader
 
 	// Private program names in event titles and bodies (programScrubber).
 	programScrubber
@@ -219,6 +221,13 @@ type IntegrationResponse struct {
 	// ScopeConfirmers names up to five people who can, for callers with
 	// integrations:manage.
 	ScopeConfirmers []string `json:"scope_confirmers,omitempty"`
+	// Undelivered is what a notification channel did not get since its last successful
+	// delivery (the last 7 days). Absent when it got everything; only for
+	// callers who may read the delivery queue.
+	Undelivered *UndeliveredResponse `json:"undelivered,omitempty"`
+	// DeliveryUnknown: the caller may read the queue but it could not be read,
+	// so nothing is said about undelivered messages.
+	DeliveryUnknown bool `json:"delivery_unknown,omitempty"`
 }
 
 // IntegrationStatsResponse represents integration statistics.
@@ -674,6 +683,7 @@ func (h *IntegrationHandler) List(w http.ResponseWriter, r *http.Request) {
 		views[i] = &data[i]
 	}
 	h.withConfirmAccess(r, views...)
+	h.addUndelivered(r.Context(), tenantID, views...)
 
 	response := ListResponse[IntegrationResponse]{
 		Data:       data,
@@ -1435,6 +1445,52 @@ type IntegrationWithNotificationResponse struct {
 	NotificationExtension *NotificationExtensionResponse `json:"notification_extension,omitempty"`
 }
 
+// UndeliveredResponse is what a channel did not get.
+type UndeliveredResponse struct {
+	Count int `json:"count" example:"7"`
+	// Error is the last failure, worded as in the delivery queue.
+	Error  string    `json:"error,omitempty"`
+	LastAt time.Time `json:"last_at,omitzero"`
+}
+
+// UndeliveredReader counts what each of a tenant's channels did not get
+// (*postgres.OutboxRepository).
+type UndeliveredReader interface {
+	UndeliveredByChannel(ctx context.Context, tenantID shared.ID, since time.Time) (map[string]outboxdom.Undelivered, error)
+}
+
+// SetUndelivered wires the reader.
+func (h *IntegrationHandler) SetUndelivered(r UndeliveredReader) { h.undelivered = r }
+
+// addUndelivered fills Undelivered for a caller who may read the delivery
+// queue (the gate of GET /notification-outbox).
+func (h *IntegrationHandler) addUndelivered(ctx context.Context, tenantID string, views ...*IntegrationResponse) {
+	channels := make([]*IntegrationResponse, 0, len(views))
+	for _, v := range views {
+		if v.Category == string(integration.CategoryNotification) {
+			channels = append(channels, v)
+		}
+	}
+	if h.undelivered == nil || len(channels) == 0 ||
+		!middleware.HasPermission(ctx, permission.IntegrationsManage.String()) || !middleware.HasPermission(ctx, permission.NotificationsRead.String()) {
+		return
+	}
+	tid, err := shared.IDFromString(tenantID)
+	var byChannel map[string]outboxdom.Undelivered
+	if err == nil {
+		byChannel, err = h.undelivered.UndeliveredByChannel(ctx, tid, time.Now().Add(-outboxdom.UndeliveredWindow))
+	}
+	if err != nil {
+		h.logger.Warn("undelivered notifications not read", "error", err)
+	}
+	for _, c := range channels {
+		c.DeliveryUnknown = err != nil
+		if u, ok := byChannel[c.ID]; ok {
+			c.Undelivered = &UndeliveredResponse{Count: u.Count, Error: integrationapp.PublicDeliveryError(u.LastError), LastAt: u.LastAt}
+		}
+	}
+}
+
 // toIntegrationWithNotificationResponse converts a domain integration with notification to API response.
 func toIntegrationWithNotificationResponse(iwn *integration.IntegrationWithNotification) IntegrationWithNotificationResponse {
 	resp := IntegrationWithNotificationResponse{
@@ -1499,6 +1555,11 @@ func (h *IntegrationHandler) ListNotifications(w http.ResponseWriter, r *http.Re
 	for i, iwn := range result {
 		data[i] = toIntegrationWithNotificationResponse(iwn)
 	}
+	views := make([]*IntegrationResponse, len(data))
+	for i := range data {
+		views[i] = &data[i].IntegrationResponse
+	}
+	h.addUndelivered(r.Context(), tenantID, views...)
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)

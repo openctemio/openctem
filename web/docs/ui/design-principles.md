@@ -26,13 +26,18 @@ _Ask: can a newcomer say after five seconds what this page tells them?_
 One main button, one row of tabs, the full width for the main content. Details open
 over the page when asked for. We never squeeze a second thing in beside the first.
 
+Full width means both edges. The section, card or dialog owns them, and what stands in
+it starts and ends there: a field, a table. Room on a wide screen is used by columns
+(the heading beside its fields, two fields in halves), never by an empty strip at the
+end, a yard-long field, larger text or extra cards.
+
 The width is there to be used. A figure stands next to its label, and figures that
 belong together stand side by side, never one per row with the number at the far
 edge. A list takes the whole width of its section. Choices that need a line of
 explanation stand in a grid.
 
 _Ask: what can go one step away without anybody missing it? Is one side of the
-section empty while the other is squeezed?_
+section empty while the other is squeezed? Do all fields end at one edge?_
 
 ### 3. What stays the same stays still
 
@@ -81,7 +86,7 @@ Before a change to many things the page says how many it touches. What can be un
 offers Undo. An error says how to fix it. Nothing typed is ever lost. A second
 check of identity comes only where the risk is real.
 
-Escape, a click outside and the X ask first, and only when something was typed; Cancel is a decision and closes at once.
+Escape, a click outside and the X ask first, and only when something was typed; Cancel is a decision and closes at once. The exception is an editor of a whole layout or a list of steps (the dashboard editor, the workflow form): there Cancel asks when something was changed, because one click would drop a long piece of work.
 
 _Ask: what happens to a person who clicks the wrong thing here?_
 
@@ -89,6 +94,9 @@ _Ask: what happens to a person who clicks the wrong thing here?_
 
 One pattern, one shared component, one word for one thing. A fault found on one page
 is fixed in the shared part and looked for on every other page.
+
+Things also have one place. Pages in the menu are for work. Whatever decides how
+something behaves, or who may do it, is in Settings.
 
 _Ask: does this exist already? If it is nearly right, improve it for everybody._
 

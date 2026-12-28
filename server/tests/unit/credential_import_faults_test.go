@@ -149,7 +149,7 @@ func TestCredentialImport_ReopeningKeepsTheNewFacts(t *testing.T) {
 	importOnce(t, svc, tenantID, c)
 
 	id := first.Details[0].ID
-	got, err := svc.RevealSecret(context.Background(), tenantID.String(), id)
+	got, err := svc.RevealSecret(context.Background(), tenantID.String(), id, "")
 	if err != nil || got != plantedSecret {
 		t.Fatalf("stored password is not the one that reopened the leak (err %v)", err)
 	}
@@ -286,7 +286,7 @@ func TestCredentialImportCSV_KeepsThePasswordColumn(t *testing.T) {
 	if strings.Contains(asJSON(t, repo.events[id].Details()), plantedSecret) {
 		t.Fatal("the password is stored in clear")
 	}
-	if got, err := svc.RevealSecret(context.Background(), tenantID.String(), id); err != nil || got != plantedSecret {
+	if got, err := svc.RevealSecret(context.Background(), tenantID.String(), id, ""); err != nil || got != plantedSecret {
 		t.Fatalf("the password column was lost (err %v)", err)
 	}
 }

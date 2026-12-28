@@ -102,6 +102,40 @@ describe('scope approvals confirmation', () => {
     )
   })
 
+  it('an approval that closes critical findings shows how many before it counts', async () => {
+    api.get.mockImplementation((url: string) =>
+      Promise.resolve(
+        url.includes('/scope/exclusions')
+          ? {
+              data: [
+                { ...entry('e3', 'c.example.com'), exclusion_type: 'domain', kind: 'not_ours' },
+              ],
+              total: 1,
+            }
+          : { data: [], total: 0 }
+      )
+    )
+    api.post.mockRejectedValueOnce(
+      Object.assign(new Error('refused'), {
+        code: 'EXCLUSION_CLOSES_CRITICAL_FINDINGS',
+        statusCode: 409,
+        details: { critical_findings: 4 },
+      })
+    )
+    wrap()
+    await userEvent.click(await screen.findByRole('button', { name: 'Approve c.example.com' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Approve change' }))
+    const dialog = await screen.findByRole('alertdialog', { name: /Put c.example.com out/ })
+    expect(dialog).toHaveTextContent('This closes 4 open critical')
+    await userEvent.click(within(dialog).getByRole('checkbox'))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Put out of scope' }))
+    await waitFor(() =>
+      expect(api.post).toHaveBeenLastCalledWith(expect.stringContaining('/exclusions/e3/approve'), {
+        confirm_critical: true,
+      })
+    )
+  })
+
   it('a failed read says so with Retry, never "No changes wait for approval"', async () => {
     api.get.mockImplementation((url: string) =>
       url.includes('/scope/targets')

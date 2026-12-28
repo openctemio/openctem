@@ -14,13 +14,7 @@ export default function AttackSurfacePagesPage() {
   return (
     <Main>
       <PageStack>
-        <PageHeader
-          title={t('attackSurface.title', 'Attack surface')}
-          description={t(
-            'pageMonitor.pageDescription',
-            'The scripts and content of your web pages, and what changed on them.'
-          )}
-        />
+        <PageHeader title={t('attackSurface.title', 'Attack surface')} />
         <AttackSurfaceSectionTabs />
         <PageMonitor />
       </PageStack>

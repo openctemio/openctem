@@ -38,6 +38,8 @@ interface UseChannelReturn<T> {
   data: T | null
   /** Whether currently subscribed */
   isSubscribed: boolean
+  /** The server refused the subscription (or did not answer it). */
+  isRefused: boolean
   /** Clear the current data */
   clearData: () => void
 }
@@ -64,6 +66,7 @@ export function useChannel<T = unknown>(options: UseChannelOptions<T>): UseChann
 
   const [data, setData] = useState<T | null>(null)
   const [isSubscribed, setIsSubscribed] = useState(false)
+  const [isRefused, setIsRefused] = useState(false)
   const callbackRef = useRef(onData)
 
   // Keep callback ref updated
@@ -96,22 +99,28 @@ export function useChannel<T = unknown>(options: UseChannelOptions<T>): UseChann
       callbackRef.current?.(eventData)
     }
 
-    // Subscribe
+    setIsRefused(false)
+    // Subscribe. Only the server's own confirmation counts, and only for the
+    // channel still shown.
+    let current = true
     client
       .subscribe<T>(channel, handleData)
-      .then(() => {
-        setIsSubscribed(true)
+      .then((confirmed) => {
+        if (current) setIsSubscribed(confirmed)
       })
       .catch((error) => {
+        if (!current) return
         devLog.error('[useChannel] Subscribe error:', error)
         // If we get an error (like timeout), don't treat it as fatally unsubscribed
         // since the WS client will try to resubscribe on reconnect anyway,
         // but we'll set isSubscribed false for UI purposes.
         setIsSubscribed(false)
+        setIsRefused(true)
       })
 
     // Cleanup: unsubscribe
     return () => {
+      current = false
       client?.unsubscribe(channel, handleData).catch(() => {
         // Ignore unsubscribe errors on cleanup
       })
@@ -125,7 +134,8 @@ export function useChannel<T = unknown>(options: UseChannelOptions<T>): UseChann
 
   return {
     data,
-    isSubscribed,
+    isSubscribed: isSubscribed && isConnected,
+    isRefused: isRefused && isConnected,
     clearData,
   }
 }

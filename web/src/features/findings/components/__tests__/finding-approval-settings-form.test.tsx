@@ -45,7 +45,7 @@ describe('Approvals editors: the backup contact', () => {
     await user.clear(email)
     await user.type(email, 'b@example.com')
     await user.click(dialog.getByRole('button', { name: 'Cancel' }))
-    await user.click(await screen.findByRole('button', { name: /discard/i }))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
     expect(update).not.toHaveBeenCalled()
     expect(document.getElementById('backup-contact')).toHaveTextContent('a@example.com')
     dialog = await openEditor(user, 'Backup contact')

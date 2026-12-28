@@ -554,9 +554,18 @@ export async function checkAt(
   expect(r.pageGap, `${at}: --sp-page resolves to a length`).toBeGreaterThan(0)
   expect(r.tightGap, `${at}: --sp-section resolves to a length`).toBeGreaterThan(0)
   for (const p of ownLayout ? [] : r.pairs) {
-    // Route tabs (page-tabs) and in-page tabs (tabs) both sit 16px under the header.
+    // Route tabs (page-tabs) and in-page tabs (tabs) both sit 16px under the
+    // header. The lead row (page-lead) sits 16px under the tabs, 8px under a
+    // header without tabs, and 16px above what follows it.
+    const tabs = (name: string) => name === 'page-tabs' || name === 'tabs'
     const want =
-      p.from === 'page-header' && (p.to === 'page-tabs' || p.to === 'tabs') ? r.tightGap : r.pageGap
+      p.from === 'page-header' && p.to === 'page-lead'
+        ? r.tightGap / 2
+        : (p.from === 'page-header' && tabs(p.to)) ||
+            (tabs(p.from) && p.to === 'page-lead') ||
+            p.from === 'page-lead'
+          ? r.tightGap
+          : r.pageGap
     expect
       .soft(Math.abs(p.gap - want), `${at}: ${p.from} -> ${p.to} is ${p.gap}px, want ${want}px`)
       .toBeLessThanOrEqual(1)

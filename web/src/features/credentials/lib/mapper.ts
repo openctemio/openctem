@@ -44,6 +44,7 @@ export interface CredentialLeakDetails {
   severity: string
   hasSecret: boolean
   secretMasked?: string
+  hiddenFields?: string[]
   secretFingerprint?: string
   /** The API credential type (password, api_key, ...); the page translates it. */
   credentialType: string
@@ -147,6 +148,7 @@ export function mapCredentialToAsset(credential: ApiCredential): CredentialLeakR
       // fingerprint. The plaintext comes from POST /credentials/{id}/reveal.
       hasSecret: credential.has_secret ?? false,
       secretMasked: credential.secret_masked,
+      hiddenFields: credential.hidden_fields,
       secretFingerprint: credential.secret_fingerprint,
       credentialType: credType,
     },

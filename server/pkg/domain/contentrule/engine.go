@@ -83,6 +83,10 @@ type Document struct {
 	Body     []byte
 	Scripts  []string
 	FinalURL string
+	// Identity is what the exposures found in the document are keyed on, for a
+	// document whose address changes between builds. Empty: the URL. Not read
+	// by rules.
+	Identity string
 }
 
 // TechMatch is a technology a fingerprint rule detected.

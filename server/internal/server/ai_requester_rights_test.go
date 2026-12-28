@@ -32,7 +32,7 @@ func (rightsAnswer) GetByID(context.Context, shared.ID, shared.ID) (*vulnerabili
 	return &vulnerability.Finding{}, nil
 }
 
-func (a rightsAnswer) AssertFindingCampaign(context.Context, shared.ID, shared.ID) error {
+func (a rightsAnswer) AssertAIAnswer(context.Context, shared.ID, shared.ID) error {
 	return a.campaign
 }
 

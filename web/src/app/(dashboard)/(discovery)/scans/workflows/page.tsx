@@ -1,6 +1,7 @@
 'use client'
 
 import { ActivePill } from '@/features/shared/components/active-pill'
+import { PageLead } from '@/features/shared/components/page-lead'
 import { useCallback, useRef, useState } from 'react'
 import { useDiscardPrompt } from '@/features/shared/components/forms'
 
@@ -27,7 +28,7 @@ import { cn } from '@/lib/utils'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { FilterChipsRow } from '@/features/shared/components/filter-chips-row'
 import { FilterSelect } from '@/features/shared/components/filter-select'
-import { ListCount, ListTitleRow } from '@/features/shared/components/list-title-row'
+import { ListCount } from '@/features/shared/components/list-title-row'
 import { NoAccessState } from '@/features/shared/components/no-access-state'
 import { RemovableFilterChip } from '@/features/shared/components/removable-filter-chip'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -355,7 +356,8 @@ export default function ScanWorkflowsPage() {
     setIsFormOpen(false)
   }
   // Escape, a click outside, the X and Cancel ask before dropping what was
-  // typed; a save closes at once.
+  // changed; a save closes at once. Cancel asks too: the panel holds the whole
+  // step editor (web/docs/ui/design-principles.md).
   const formDirty = useRef(false)
   const setFormDirty = useCallback((dirty: boolean) => {
     formDirty.current = dirty
@@ -705,12 +707,13 @@ export default function ScanWorkflowsPage() {
 
           {/* No metric strip on Workflows (research/244): its tiles only
             repeated the owner filter, and run totals belong to the Runs tab. */}
-          <ListTitleRow
+          <PageLead
             title={ownerLabel(owner)}
             count={
               <ListCount
+                failed={!!workflowsError && 'said-below'}
                 total={shownWorkflows.length}
-                loading={!workflows || !!workflowsError}
+                loading={!workflows}
                 label={t(
                   'scans.workflows.total',
                   '{count, plural, one {# workflow} other {# workflows}}',
@@ -718,6 +721,7 @@ export default function ScanWorkflowsPage() {
                 )}
               />
             }
+            help={t('scans.header.description')}
           />
 
           {noAccess ? (

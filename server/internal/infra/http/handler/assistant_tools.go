@@ -12,6 +12,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/aianalysis"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
+	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 // The tool registry as the in-product assistant reads it. Design and the
@@ -57,7 +58,7 @@ const (
 //     prose inside such a result are dropped below the restricted ceiling
 //     (internal/app/assistant, restrictedFields).
 //   - restricted: the pentest write-up and what surrounds it.
-//   - public: the vulnerability catalog.
+//   - public: the vulnerability catalog and the guides.
 var sessionToolClasses = map[string]aipolicy.Class{
 	toolNameListFindings:       aipolicy.ClassInternal,
 	"get_finding":              aipolicy.ClassInternal,
@@ -74,6 +75,9 @@ var sessionToolClasses = map[string]aipolicy.Class{
 	"check_scope":              aipolicy.ClassInternal,
 	"list_campaigns":           aipolicy.ClassInternal,
 	"my_work":                  aipolicy.ClassInternal,
+	"list_tasks":               aipolicy.ClassInternal,
+	"get_task":                 aipolicy.ClassInternal,
+	"get_status":               aipolicy.ClassInternal,
 	"campaign_report_stats":    aipolicy.ClassInternal,
 	"list_finding_templates":   aipolicy.ClassRestricted,
 	"get_campaign":             aipolicy.ClassRestricted,
@@ -84,6 +88,8 @@ var sessionToolClasses = map[string]aipolicy.Class{
 	"list_sensors":             aipolicy.ClassInternal,
 	"scope_summary":            aipolicy.ClassInternal,
 	"get_vulnerability":        aipolicy.ClassPublic,
+	"get_guide":                aipolicy.ClassPublic,
+	"about_connection":         aipolicy.ClassInternal,
 }
 
 // SessionToolResult is the outcome of one call: the guarded JSON text, or a
@@ -159,6 +165,11 @@ func (s SessionTools) List(ctx context.Context) []SessionTool {
 		return nil
 	}
 	tenantID := middleware.GetTenantID(ctx)
+	ctx, err := s.h.withActs(ctx, tenantID)
+	if err != nil {
+		s.h.logger.Warn("assistant: organization policy", "error", logger.SanitizeError(err))
+		return nil
+	}
 	out := make([]SessionTool, 0, len(s.h.tools))
 	s.each(func(t *mcpTool) bool {
 		if sessionReadTool(t) && s.h.toolGate(ctx, tenantID, t) == nil {
@@ -183,6 +194,7 @@ var areaNames = map[string]string{
 	string(permission.ScopeRead):                "scope",
 	string(permission.AttackPathsRead):          "attack paths",
 	string(permission.ComplianceFrameworksRead): "compliance",
+	string(permission.RemediationRead):          "remediation tasks",
 	string(permission.PentestCampaignsRead):     "pentest campaigns",
 	string(permission.PentestFindingsRead):      "pentest findings",
 	string(permission.PentestRetestsRead):       "pentest retests",
@@ -226,6 +238,11 @@ func (s SessionTools) Call(ctx context.Context, name string, args json.RawMessag
 		return SessionToolResult{ErrorCode: SessionToolNotSession, ErrorMessage: "the assistant runs only on your own signed-in session"}
 	}
 	tenantID := middleware.GetTenantID(ctx)
+	ctx, err := s.h.withActs(ctx, tenantID)
+	if err != nil {
+		s.h.logger.Warn("assistant: organization policy", "error", logger.SanitizeError(err))
+		return SessionToolResult{ErrorCode: mcpErrUnavailable, ErrorMessage: "the organization's settings could not be read; try again", Retryable: true}
+	}
 	var tool *mcpTool
 	s.each(func(t *mcpTool) bool {
 		if t.Name == name && sessionReadTool(t) {

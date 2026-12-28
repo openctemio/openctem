@@ -40,7 +40,7 @@ func TestMCPResourceMetadata(t *testing.T) {
 	if !reflect.DeepEqual(doc["bearer_methods_supported"], []any{"header"}) {
 		t.Errorf("bearer_methods_supported = %v (tokens only in the header)", doc["bearer_methods_supported"])
 	}
-	want := []any{"mcp:assets.read", "mcp:compliance.read", "mcp:findings.read", "mcp:paths.read", "mcp:pentest.read", "mcp:scope.read"}
+	want := []any{"mcp:assets.read", "mcp:compliance.read", "mcp:findings.read", "mcp:paths.read", "mcp:pentest.read", "mcp:scope.read", "mcp:tasks.read"}
 	if !reflect.DeepEqual(doc["scopes_supported"], want) {
 		t.Errorf("scopes_supported = %v, want %v", doc["scopes_supported"], want)
 	}
@@ -56,11 +56,17 @@ func TestEveryMCPToolAndPromptIsCoveredByAScope(t *testing.T) {
 		covered[p] = true
 	}
 	for _, tool := range h.tools {
+		if mcpToolTwins[tool.Name].everyone != "" {
+			continue // open to every connection, so no scope is needed
+		}
 		if tool.RequiredPerm == "" || !covered[tool.RequiredPerm] {
 			t.Errorf("tool %s: permission %q is covered by no MCP scope", tool.Name, tool.RequiredPerm)
 		}
 	}
 	for _, p := range h.prompts {
+		if mcpPromptTwins[p.Name].everyone != "" {
+			continue
+		}
 		if p.RequiredPerm == "" || !covered[p.RequiredPerm] {
 			t.Errorf("prompt %s: permission %q is covered by no MCP scope", p.Name, p.RequiredPerm)
 		}

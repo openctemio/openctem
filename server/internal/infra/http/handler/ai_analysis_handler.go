@@ -218,6 +218,17 @@ func toAIRun(run *aidom.Run) AIRunResponse {
 	}
 }
 
+// answerOnly is a run for somebody who reads the finding but not the AI's working
+// data: what it did, who it is and who answers for it, not what was sent and what
+// that cost.
+func answerOnly(r AIRunResponse) AIRunResponse {
+	r.FieldsSent, r.FieldsWithheld = []string{}, []string{}
+	r.SensorID, r.DataClass, r.BundleDigest, r.PromptTemplateID, r.PromptTemplateDigest = "", "", "", "", ""
+	r.OutputSchema, r.Provider, r.ResultDigest = "", "", ""
+	r.TokensIn, r.TokensOut, r.CostMicroUSD, r.DurationMS = 0, 0, 0, nil
+	return r
+}
+
 // nameAIAgents puts each run's AI agent name on it (read once per AI agent,
 // in the caller's tenant). An AI agent that cannot be read leaves the name
 // empty; the run still shows.
@@ -662,6 +673,7 @@ func (h *AIAnalysisHandler) GetRun(w http.ResponseWriter, r *http.Request) {
 // ListFindingRuns handles GET /api/v1/findings/{id}/ai/runs.
 //
 // @Summary      List a finding's AI runs
+// @Description  Everybody who may open the finding. What was sent and what it cost is left out without ai_triage:read.
 // @Tags         AI
 // @Produce      json
 // @Param        id path string true "Finding ID"
@@ -687,8 +699,13 @@ func (h *AIAnalysisHandler) ListFindingRuns(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	out := AIRunListResponse{Data: make([]AIRunResponse, 0, len(runs))}
+	all := middleware.HasPermission(r.Context(), permission.AITriageRead.String())
 	for _, run := range runs {
-		out.Data = append(out.Data, toAIRun(run))
+		x := toAIRun(run)
+		if !all {
+			x = answerOnly(x)
+		}
+		out.Data = append(out.Data, x)
 	}
 	refs := make([]*AIRunResponse, 0, len(out.Data))
 	for i := range out.Data {

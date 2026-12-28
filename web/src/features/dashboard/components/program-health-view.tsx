@@ -76,6 +76,7 @@ import {
 } from '../lib/program-health'
 import { ShieldCheck, Lock } from 'lucide-react'
 import { useTranslation } from '@/context/i18n-provider'
+import { ChangeKnownNote } from '@/components/dashboard-kit/change-known-note'
 import { orderedOpenPoints, type OpenPoint } from '@/features/dashboard/lib/trend-points'
 
 // ============================================
@@ -589,6 +590,7 @@ export function ProgramHealthView() {
                     t={t}
                     windowLabel={windowLabel}
                   />
+                  <ChangeKnownNote since={summary?.open_change_known_since} />
                 </OverviewAnswer>
               ) : (
                 <OverviewAnswer
@@ -615,6 +617,7 @@ export function ProgramHealthView() {
                     t={t}
                     windowLabel={windowLabel}
                   />
+                  <ChangeKnownNote since={summary?.open_change_known_since} />
                 </OverviewAnswer>
               )}
               <OverviewActList

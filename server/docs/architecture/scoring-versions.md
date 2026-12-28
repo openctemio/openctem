@@ -349,7 +349,8 @@ queue, sends **one** `scoring_change_applied` notification: "Scoring changed
 are any, with the counts in the body and the metadata. The findings that became
 P0 are stored with the counts (`scoring_change_p0_findings`), and the message
 links to exactly them (list filter `p0_by_scoring_change`, inside the reader's
-organization and data scope, whatever their state is by then). Its severity follows the most urgent movement (critical when a
+organization and data scope, whatever their state is by then; a finding merge
+moves an entry to the finding that survives). Its severity follows the most urgent movement (critical when a
 finding became P0, high when one rose or a deadline moved earlier), so the
 channel's severity filter still applies; the event is on by default and
 migration `scoring_change_impacts` turns it on for every channel that already

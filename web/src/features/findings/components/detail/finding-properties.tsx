@@ -26,7 +26,7 @@ import {
 } from '@/features/shared/components/detail'
 import { maskedFindingLocation } from '@/features/findings/lib/finding-location'
 import { RelativeTime } from '@/features/shared/components/relative-time'
-import { daysUntil, isBreach } from '@/features/sla/lib/sla'
+import { isBreach, slaCountdown, slaCountdownText } from '@/features/sla/lib/sla'
 import { cn } from '@/lib/utils'
 import type { FindingDetail } from '../../types'
 import type { FindingTriage } from '../../hooks/use-finding-triage'
@@ -57,7 +57,7 @@ function formatDate(iso: string | undefined, _locale: string): string {
   return localeFormatDate(d, { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
-/** "May 12, 2026 · 143 days overdue" with the overdue part in the destructive colour. */
+/** The date, and under it the time left or past due in the words of the findings list. */
 export function SlaDue({
   deadline,
   status,
@@ -73,26 +73,12 @@ export function SlaDue({
   const { t, locale } = useTranslation()
   if (!deadline)
     return <span className="text-muted-foreground">{t('findings.properties.noSla', 'No SLA')}</span>
-  const days = daysUntil(deadline)
-  const late = days !== null && days < 0
-  const rel =
-    days === null
-      ? ''
-      : days === 0
-        ? t('findings.properties.dueToday', 'due today')
-        : late
-          ? Math.abs(days) === 1
-            ? t('findings.properties.overdueOne', '{count} day overdue', { count: 1 })
-            : t('findings.properties.overdueMany', '{count} days overdue', {
-                count: Math.abs(days),
-              })
-          : days === 1
-            ? t('findings.properties.leftOne', '{count} day left', { count: 1 })
-            : t('findings.properties.leftMany', '{count} days left', { count: days })
+  const c = slaCountdown(deadline)
+  const late = c?.overdue === true
   return (
     <span>
       <span className="tabular-nums">{formatDate(deadline, locale)}</span>
-      {rel && !closed && (
+      {c && !closed && (
         <span
           className={cn(
             'block text-xs tabular-nums',
@@ -100,7 +86,7 @@ export function SlaDue({
             !late && status === 'warning' && 'text-warning'
           )}
         >
-          {rel}
+          {slaCountdownText(c, t)}
         </span>
       )}
       {kevCapped && (
