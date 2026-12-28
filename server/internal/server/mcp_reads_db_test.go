@@ -464,7 +464,15 @@ func TestMCP_TheInternalAIsWordsAreCleaned(t *testing.T) {
 	}
 
 	// Over the person's limit the verdict still comes, without the words.
+	// An answer without words uses up none of the reads.
 	r.handlers.MCP.SetFindingDetails(findingdetails.NewService(nil, nil, nil), 1)
+	blank := r.seedFinding(r.tenantA, r.assetIn)
+	r.exec(`UPDATE findings SET source = 'dast' WHERE id = $1`, blank)
+	r.seedAIAnswer(r.tenantA, blank)
+	r.exec(`UPDATE ai_triage_results SET analysis_summary = '', metadata = '{}' WHERE finding_id = $1`, blank)
+	if text, got = ask(blank); got["has_answer"] != true || got["words_available"] != false || got["words_reason"] != "none" {
+		t.Errorf("an answer without words: %.1200s", text)
+	}
 	if text, got = ask(r.findingIn); got["words_available"] != true {
 		t.Errorf("the last one inside the limit: %.1200s", text)
 	}

@@ -133,6 +133,16 @@ func toAIAnswer(r *aitriage.TriageResultResponse, clean func(string) string) *mc
 	return out
 }
 
+// hasWords: the AI wrote something, in this answer or the last one.
+func (a *mcpAIAnswer) hasWords() bool {
+	if a == nil {
+		return false
+	}
+	w := a.Words
+	return w != nil && strings.Join(append([]string{w.Summary, w.Severity, w.Exploitability, w.Impact, w.FalsePositive},
+		append(w.Missing, w.Reasons...)...), "") != "" || a.LastAnswer.hasWords()
+}
+
 func (h *MCPHandler) toolGetAIAnswer(ctx context.Context, tenantID string, raw json.RawMessage) (any, error) {
 	id, err := uuidArg(raw, aiCheckFindingID)
 	if err != nil {
@@ -166,18 +176,27 @@ func (h *MCPHandler) toolGetAIAnswer(ctx context.Context, tenantID string, raw j
 	if refusal == "" {
 		refusal = string(findingdetails.ProseLeaves(f))
 	}
-	if refusal == "" && h.countDetails(ctx, f.ID()) > 0 {
-		refusal = detailsReasonTooMany // the verdict still goes, as the facts of a finding do
+	suspicious := false
+	answer := toAIAnswer(r, nil)
+	if refusal == "" {
+		full := toAIAnswer(r, func(s string) string {
+			out, bad := findingdetails.CleanProse(s)
+			suspicious = suspicious || bad
+			return out
+		})
+		switch {
+		case !full.hasWords():
+			refusal = string(findingdetails.ReasonNone) // nothing goes, so nothing is counted
+		case h.countDetails(ctx, f.ID()) > 0:
+			refusal = detailsReasonTooMany // the verdict still goes, as the facts of a finding do
+		default:
+			answer = full
+		}
 	}
 	note := detailsNoteFrom(ctx)
-	var clean func(string) string
 	if refusal == "" {
-		clean = func(s string) string {
-			out, suspicious := findingdetails.CleanProse(s)
-			if suspicious {
-				meta["suspicious"] = []string{"ai_answer"}
-			}
-			return out
+		if suspicious {
+			meta["suspicious"] = []string{"ai_answer"}
 		}
 		if note != nil {
 			note.sent, note.findings = []string{"ai_answer"}, []string{f.ID().String()}
@@ -189,7 +208,7 @@ func (h *MCPHandler) toolGetAIAnswer(ctx context.Context, tenantID string, raw j
 		}
 	}
 	meta["has_answer"], meta["words_available"], meta[fieldLeftOut] = true, refusal == "", notSent("quotes", "people")
-	return untrustedResult(map[string]any{"answer": toAIAnswer(r, clean)}, meta), nil
+	return untrustedResult(map[string]any{"answer": answer}, meta), nil
 }
 
 type mcpAIQuestion struct {
