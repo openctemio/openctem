@@ -197,6 +197,10 @@ func (m *mockAssetGroupServiceRepo) AddAssets(_ context.Context, groupID shared.
 	return own, nil
 }
 
+func (m *mockAssetGroupServiceRepo) UnitVisible(_ context.Context, _, _ shared.ID, _ *shared.DataScope) (bool, error) {
+	return true, nil
+}
+
 func (m *mockAssetGroupServiceRepo) FilterTenantAssetIDs(_ context.Context, _ shared.ID, assetIDs []shared.ID) ([]shared.ID, error) {
 	out := make([]shared.ID, 0, len(assetIDs))
 	for _, id := range assetIDs {

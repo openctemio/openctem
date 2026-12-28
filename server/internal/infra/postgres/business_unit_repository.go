@@ -158,11 +158,9 @@ func (r *BusinessUnitRepository) List(ctx context.Context, filter businessunit.F
 		where += " AND " + cond
 		args = append(args, scopeArgs...)
 	}
+	// The page carries the total, so what the reader may see is worked out once.
 	var total int
-	if err := r.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM business_units "+where, args...).Scan(&total); err != nil {
-		return pagination.Result[*businessunit.BusinessUnit]{}, fmt.Errorf("failed to count: %w", err)
-	}
-	query := "SELECT " + buSelectCols + " FROM business_units " + where +
+	query := "SELECT " + buSelectCols + ", COUNT(*) OVER () FROM business_units " + where +
 		" ORDER BY name" + fmt.Sprintf(" LIMIT %d OFFSET %d", page.PerPage, (page.Page-1)*page.PerPage)
 	rows, err := r.db.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -171,7 +169,7 @@ func (r *BusinessUnitRepository) List(ctx context.Context, filter businessunit.F
 	defer rows.Close()
 	items := make([]*businessunit.BusinessUnit, 0)
 	for rows.Next() {
-		bu, err := r.scanBU(rows.Scan)
+		bu, err := r.scanBU(func(dest ...any) error { return rows.Scan(append(dest, &total)...) })
 		if err != nil {
 			return pagination.Result[*businessunit.BusinessUnit]{}, err
 		}
@@ -179,6 +177,12 @@ func (r *BusinessUnitRepository) List(ctx context.Context, filter businessunit.F
 	}
 	if err := rows.Err(); err != nil {
 		return pagination.Result[*businessunit.BusinessUnit]{}, err
+	}
+	// A page past the last one has no row to carry the total.
+	if len(items) == 0 && page.Page > 1 {
+		if err := r.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM business_units "+where, args...).Scan(&total); err != nil {
+			return pagination.Result[*businessunit.BusinessUnit]{}, fmt.Errorf("failed to count: %w", err)
+		}
 	}
 	return pagination.NewResult(items, int64(total), page), nil
 }
@@ -297,9 +301,12 @@ func (r *BusinessUnitRepository) RemoveAsset(ctx context.Context, tenantID, buID
 	return err
 }
 
+// ListAssetIDs returns every asset the unit reaches, each once: those added to
+// it and those of the asset groups linked to it. Who may change the unit is
+// decided on this list.
 func (r *BusinessUnitRepository) ListAssetIDs(ctx context.Context, tenantID, buID shared.ID) ([]shared.ID, error) {
 	rows, err := r.db.QueryContext(ctx,
-		"SELECT asset_id FROM business_unit_assets WHERE tenant_id = $1 AND business_unit_id = $2",
+		"SELECT DISTINCT asset_id FROM business_unit_members WHERE tenant_id = $1 AND business_unit_id = $2",
 		tenantID.String(), buID.String())
 	if err != nil {
 		return nil, err
