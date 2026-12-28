@@ -1,4 +1,7 @@
 {
+  "errors.AGENT_NOT_CONNECTED": "AI agent này không còn kết nối. Hãy đăng nhập lại từ AI agent.",
+  "errors.AGENT_WORK_LIMIT": "AI agent này đang có quá nhiều việc chưa xong. Hãy dừng bớt hoặc chờ xong.",
+  "errors.AGENT_WORK_OFF": "Tổ chức của bạn không giao việc cho ứng dụng AI này.",
   "errors.AI_ACCESS_COUNT_CHANGED": "Danh sách vừa thay đổi nên chưa đổi gì. Hãy xem lại rồi chọn lại.",
   "errors.AI_ACCESS_REQUIRED": "Bạn không có trong danh sách được dùng AI. Hãy hỏi quản trị viên của tổ chức.",
   "errors.AI_ANSWER_REPLACED": "Đã có câu trả lời mới hơn. Hãy xem câu đó.",
@@ -63,6 +66,7 @@
   "errors.INVALID_FILTER": "Bộ lọc không hợp lệ. Kiểm tra các trường và giá trị.",
   "errors.INVALID_INCLUDE": "Tham số include không hợp lệ.",
   "errors.INVALID_QUERY": "Truy vấn không hợp lệ.",
+  "errors.KIND_NOT_AGREED": "Bạn chưa đồng ý giao loại việc này cho AI agent này.",
   "errors.LEAVE_NEEDS_REASSIGNMENT": "Bạn vẫn đang phụ trách công việc trong tổ chức này. Hãy nhờ quản trị viên cho bạn rời đi và giao lại công việc đó.",
   "errors.MEMBER_ERASE_NOT_ALLOWED": "Tổ chức của bạn không thể xóa tài khoản này. Cần cho người đó thôi việc trước, và tài khoản không thuộc, chưa từng thuộc và không được mời vào tổ chức nào khác. Người đó có thể tự xóa tài khoản trong phần cài đặt tài khoản.",
   "errors.MFA_ENROLLMENT_REQUIRED": "Tổ chức của bạn yêu cầu xác thực hai lớp. Đăng nhập lại để thiết lập.",

@@ -1,4 +1,6 @@
 {
+  "serverText.agent_work.given_to_other.body": "{agent} did not take {count, plural, one {# finding} other {# findings}} you gave it for over an hour, so another AI agent is on it now.",
+  "serverText.agent_work.given_to_other.title": "Given to another AI agent",
   "serverText.ai_access.choose.body": "{count, plural, one {# person} other {# people}} used AI in the last 30 days. Nobody can use it now until you choose who.",
   "serverText.ai_access.choose.title": "Choose who can use AI",
   "serverText.ai_check.finished.body": "Look at the groups and decide.",

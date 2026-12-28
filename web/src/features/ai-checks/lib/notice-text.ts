@@ -48,6 +48,10 @@ const TEXT: Record<CheckNotice['reason'], { title: string; text: string }> = {
     title: 'Not opened for 3 days',
     text: 'The AI works only while somebody follows it. Finished findings are kept.',
   },
+  outside_hours: {
+    title: 'Waiting: outside its hours',
+    text: 'Nothing to do. It asks again when its hours begin.',
+  },
   too_many_waiting: {
     title: 'Slower: much finished work waits',
     text: 'Conclusions get old when they wait. Review some and the AI speeds up again.',

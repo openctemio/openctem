@@ -120,3 +120,25 @@ func TestChoices(t *testing.T) {
 		t.Error("a kind nobody uses is listed")
 	}
 }
+
+// Taking work a person gave is a kind of its own: what an organization sets for
+// comments does not touch it, and "read only" ends it.
+func TestTakingWorkIsItsOwnKind(t *testing.T) {
+	const take = "ai_work:take"
+	comments := func(w Way) Settings { return Settings{Groups: map[Group]Way{GroupComment: w}} }
+	for name, c := range map[string]struct {
+		s    Settings
+		want Way
+	}{
+		"nothing chosen":             {Settings{}, WayRun},
+		"comments ask":               {comments(WayAsk), WayRun},
+		"comments off":               {comments(WayNever), WayRun},
+		"this kind off":              {Settings{Groups: map[Group]Way{GroupTakeWork: WayNever}}, WayNever},
+		"read only":                  {Settings{Mode: ModeReadOnly}, WayNever},
+		"a connection that may read": {Settings{ConnectionReads: true}, WayNever},
+	} {
+		if got := Decide(c.s, take); got != c.want {
+			t.Errorf("%s: %s, want %s", name, got, c.want)
+		}
+	}
+}

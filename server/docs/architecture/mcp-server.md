@@ -104,6 +104,7 @@ second call does it again); all `destructiveHint: false, openWorldHint: false`.
 | `draft_pentest_finding` (proposal) | `pentest:findings:write` | a pentest finding saved as a draft in a campaign the person may add to; another campaign member confirms it ([RFC-062 §10a](../rfcs/RFC-062-mcp-authorization.md)) |
 | `get_guide` (`name`) | none | the guides (the skills below), or one whole guide; text built into the server, the same for every organization |
 | `about_connection` | none | the organization's and the person's name, how the connection signed in, whose data it reads ([fields](#what-the-connection-sees)), the server version; no e-mail address, no ids, never another organization |
+| `describe_agent` (`skills`, `version`) | none | a connected agent says which kinds of work it can do; it gives nothing until the person agrees ([spec](../specs/agent-work.md)). Connections a person made only, never an API key |
 | `propose_finding_status` (proposal) | `findings:write` or `findings:request` | a false-positive or accepted-risk request in the person's name, which another person decides ([RFC-062 §10a](../rfcs/RFC-062-mcp-authorization.md)) |
 
 Tools that took `id` take `campaign_id` or `finding_id` like the others; `id`
@@ -277,6 +278,38 @@ person still show.
   `list_retests` pages the same way.
 - **Evidence** is never returned: counts and a `has_poc` flag only; no PoC,
   request/response bodies or files.
+
+### Work for a connected agent
+
+A person can give findings to an AI agent they connected themselves
+([spec](../specs/agent-work.md)). The agent is that person's own: nobody else
+sees it or gives it work. The person agrees to each kind of work (`check`,
+`fix_steps`) on the consent page or on the page of the connection; that sets
+the scope `mcp:work.take`, and taking the last tick away removes it.
+
+A piece of work is a row of `ai_runs` (`executor = external`) with one row of
+`ai_run_handoffs`. The unique index on runs in flight and the queue lock of the
+organization keep one agent at a time on a finding for each kind, the built-in
+check included. The built-in check answers `AI_AGENT_ON_IT` meanwhile; automatic
+triage waits as a mark. An AI analysis of the platform answers the same. Work of
+an agent that was silent for an hour gives way to each of them.
+
+A trigger on `mcp_oauth_grants` ends the work in the transaction that ends the
+last live sign-in, whichever way that happens. `agent-work-sweep` runs every
+minute for the rest: findings that were closed, deleted, left scope or became
+pentest findings, people who left or lost the right to the finding,
+`findings:read`, `ai_triage:trigger` or `ai_work:take`, applications the policy switched off, and work whose agent
+gave no sign for 7 days. It has no signed-in caller, so it asks the data scope
+and the permissions for each person by name. Blocking an application for the
+whole platform ends its work in the same transaction. The sweep writes
+`ai_work.stopped` with the cause for every end no person made with "stop", tries
+an entry that could not be written again the next minute, and tells the givers
+whose work went to somebody else.
+
+`describe_agent` and giving follow the AI triage module; reading and stopping
+what was given stay possible when it is off.
+
+Taking work and answering are planned, not yet shipped.
 
 ### TLP limit for AI applications
 
@@ -473,6 +506,7 @@ bearer token:
 | TLP limit for AI applications | `internal/infra/http/handler/mcp_ai_policy.go`, `pkg/domain/tenant/mcp_settings.go` (`MaxTLP`), `pentest_campaigns.ai_assistants_disabled` (migration 002074) |
 | Prompts | `internal/infra/http/handler/mcp_prompts.go` |
 | Guides, `about_connection`, download | `internal/infra/http/handler/mcp_guide.go`, `mcp_skills_handler.go`, `internal/app/skillpack` |
+| `describe_agent`, work for connected agents | `internal/infra/http/handler/mcp_ai_agent_tools.go`, `ai_agent_work_handler.go`, `internal/app/aiagentwork`, `internal/infra/postgres/ai_agent_work_repository.go` |
 | Write tools | `internal/infra/http/handler/mcp_write_tools.go` |
 | Pentest queries (member-scoped paging, report selection, member campaigns) | `internal/app/compliance/pentest_queries.go`, `internal/infra/postgres/pentest_campaign_stats.go` (`GetWorkCountsByIDs`) |
 
