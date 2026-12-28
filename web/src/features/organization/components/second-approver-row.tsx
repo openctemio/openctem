@@ -2,7 +2,7 @@
 
 /**
  * "High-risk automations and AI knowledge need a second person": one switch
- * of the organization's security settings, shown on Settings > Approvals
+ * of the organization's security settings, shown on Settings > Approval rules
  * (research note 549 OD-7). Off by default: the person who publishes a
  * high-risk automation re-verifies and is audited, and an author may approve
  * their own AI knowledge. Only the owner changes it (the API decides again,

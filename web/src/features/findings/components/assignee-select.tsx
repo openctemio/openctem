@@ -200,7 +200,13 @@ export function AssigneeSelect({
           className={
             field
               ? 'w-full justify-start gap-2 font-normal'
-              : cn(size === 'sm' ? 'gap-1' : 'gap-2', showFullName && 'max-w-full')
+              : cn(
+                  size === 'sm' ? 'gap-1' : 'gap-2',
+                  showFullName && 'max-w-full',
+                  // A borderless value among text values: its content, not its
+                  // padding, starts at their edge.
+                  variant === 'ghost' && size === 'sm' && 'md:-ms-2.5 md:has-[>svg]:-ms-2'
+                )
           }
           disabled={disabled || loading}
         >

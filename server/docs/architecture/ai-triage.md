@@ -395,6 +395,9 @@ Spec: [ai-question-results.md](../specs/ai-question-results.md).
   (`giver_id`, `giver_name`) and the settings of the question (`metadata.settings`). Cannot
   be stored: nothing is sent. The name outlives the account and is replaced when the person
   is erased ([ai-answer-settings.md](../specs/ai-answer-settings.md)).
+- **Nobody asked**: `automatic` says so, and `rule` names the automation that asked, read
+  from the run (`automation_cause`). The handler leaves `rule` out for a reader without
+  `automations:read` or while that module is off.
 - **One state**: where a finding stands with the AI is decided in one piece of SQL
   (`aiAnswerState`), for the finding, the list and the notice.
 - **One's own questions**: `GET /findings/ai-triage/requests`, the last 30 days, only
@@ -427,6 +430,10 @@ A run is tried up to three times. A try that only waited is none of them.
 Beside the finding's own fields, and within the data class ceiling, the prompt holds what the finding's page shows
 ([rules](../specs/ai-reachability-facts.md), code `aibundle.Facts`). AI agents and the second question use the same list.
 
+- **Data flow of a code finding** ([requirements](../specs/ai-triage-facts.md), `aiquestion.FlowOf`): the steps the scanner
+  followed and the code around them, so that the model reads the function that is only called beside the reported line.
+  Restricted data, masked as code, 4,500 bytes at most, and only of the commit the finding was last seen in. The question
+  of a check holds the same.
 - **Reachable from the internet**: reachable, not reachable or not known, with the reasons
   (`vulnerability.InternetReachOf`). A scanner that said nothing is stored as `false`, so a stored `false` never means
   "not reachable". Only an asset marked private or isolated, with nothing that says the opposite, gives that answer.
@@ -561,7 +568,7 @@ cannot be "likely false positive" (`ai_check_findings.no_ground`): the evidence
 switch of the connection, the data level, nothing recorded, too few lines of code, never, or a hidden
 value. One of which nothing is recorded is left out (`no_code`, `nothing_recorded`) unless the person wants it asked
 (`ask_without_proof`). For code the reported lines and the stored lines around them are sent through one
-function, so both are masked alike. The last is for a finding in code or configuration about a password, key or
+function, so both are masked alike. The lines of a data flow come beside them and do not count for "too few". The last is for a finding in code or configuration about a password, key or
 token whose lines hold a value that was masked (`internal/app/aiquestion/credential.go`): no model is
 asked, and the answer is Cannot tell for a person
 (`GET .../answer-groups?why=value_hidden` lists them). The estimate
