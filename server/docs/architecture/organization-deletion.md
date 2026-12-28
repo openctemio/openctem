@@ -23,7 +23,7 @@ sessions the organization's own identity provider issued end with it, so those
 people sign in again with their own account or through another organization.
 An access token already issued to such a session still opens their other
 organizations until it expires (`AUTH_ACCESS_TOKEN_DURATION`, 15 minutes by
-default); it cannot be renewed.
+default).
 
 ## Flow
 
