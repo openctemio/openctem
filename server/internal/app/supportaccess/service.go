@@ -203,9 +203,9 @@ func (s *Service) CreateGrant(ctx context.Context, in CreateGrantInput, client C
 		return nil, dom.ErrAuditUnavailable
 	}
 	s.emailOwners(ctx, g.TenantID, "Support access was granted for your organization",
-		fmt.Sprintf("%s granted platform support (%s) read-only access to %s until %s. Reason: %s%s. "+
+		fmt.Sprintf("%s granted platform support read-only access to %s until %s. Reason: %s%s. "+
 			"Every access is recorded in the audit log. Revoke it at any time under Settings > Access > Support access.",
-			in.GrantedByEmail, g.AdminEmail, strings.Join(g.Scopes, " and "), fmtTime(g.ExpiresAt), g.Reason, caseSuffix(g.CaseRef)))
+			in.GrantedByEmail, strings.Join(g.Scopes, " and "), fmtTime(g.ExpiresAt), g.Reason, caseSuffix(g.CaseRef)))
 	return g, nil
 }
 
@@ -229,7 +229,7 @@ func (s *Service) RevokeGrant(ctx context.Context, tenantID, id, by shared.ID, b
 	_ = s.tenantEvent(ctx, tenantID, by.String(), byEmail, client, auditdom.ActionSupportGrantRevoked, g,
 		"Support access of "+g.AdminEmail+" revoked", nil)
 	s.emailOwners(ctx, tenantID, "Support access was revoked",
-		fmt.Sprintf("%s revoked the read-only support access of %s. Any open support session ended at once.", byEmail, g.AdminEmail))
+		fmt.Sprintf("%s revoked a read-only support access. Any open support session ended at once.", byEmail))
 	return g, nil
 }
 
@@ -283,9 +283,9 @@ func (s *Service) StartSession(ctx context.Context, a *admin.AdminUser, consoleS
 		return nil, nil, dom.ErrAuditUnavailable
 	}
 	s.emailOwners(ctx, g.TenantID, "Platform support opened a session in your organization",
-		fmt.Sprintf("%s opened a read-only support session in %s under the access granted until %s%s. "+
+		fmt.Sprintf("A platform administrator opened a read-only support session in %s under the access granted until %s%s. "+
 			"Every page they open is recorded in the audit log. Revoke the access under Settings > Access > Support access to end it at once.",
-			a.Email(), name, fmtTime(g.ExpiresAt), caseSuffix(g.CaseRef)))
+			name, fmtTime(g.ExpiresAt), caseSuffix(g.CaseRef)))
 	return sess, g, nil
 }
 
@@ -309,7 +309,7 @@ func (s *Service) EndSession(ctx context.Context, a *admin.AdminUser, sessionID 
 		"Support session ended by "+a.Email(), map[string]any{"support_session_id": sess.ID.String()})
 	_ = s.adminEvent(ctx, a, AdminActionSessionEnded, &sess.TenantID, name, client, http.MethodDelete, "end support session", "")
 	s.emailOwners(ctx, sess.TenantID, "Platform support ended its session",
-		fmt.Sprintf("%s ended the read-only support session in %s.", a.Email(), name))
+		fmt.Sprintf("A platform administrator ended the read-only support session in %s.", name))
 	return nil
 }
 
@@ -374,7 +374,7 @@ func (s *Service) afterEnded(ctx context.Context, sess *dom.Session) {
 		}
 	}
 	s.emailOwners(ctx, sess.TenantID, "Platform support's session ended",
-		fmt.Sprintf("The read-only support session of %s in %s ended %s.", g.AdminEmail, name, cause))
+		fmt.Sprintf("The read-only support session in %s ended %s.", name, cause))
 }
 
 // endCause is the owner-facing reason a session ended.

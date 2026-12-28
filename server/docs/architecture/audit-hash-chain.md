@@ -250,8 +250,9 @@ Organizations → an organization → **Audit chain** shows the classification
    chain and returns the result.
 
 The archive row's `actor_id` is the administrator's `users` account; the
-organization's `audit.chain_rebaselined` event is attributed to
-`platform-admin:<email>` and carries `classification_fingerprint`; the platform
+organization's `audit.chain_rebaselined` event is stored as
+`platform-admin:<email>`, reads "Platform administrator" to the organization
+([spec](../specs/organization-log-names-no-administrator.md)), and carries `classification_fingerprint`; the platform
 log gets a high-severity `organization.audit_chain_rebaseline` row (refusals
 included, never the code).
 

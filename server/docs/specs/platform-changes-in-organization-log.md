@@ -80,8 +80,8 @@ notices that something stopped working and cannot see what changed, when or why.
 - A message to the organization's owners beside the entry.
 - Changes by the control plane of a hosted service, and of the platform default
   that many organizations follow.
-- The entries about sign-in, the first owner and the audit chain, which name the
-  administrator today.
+- The entries about sign-in, the first owner and the audit chain:
+  [organization-log-names-no-administrator.md](organization-log-names-no-administrator.md).
 
 ## Open questions
 

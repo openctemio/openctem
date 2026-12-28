@@ -422,6 +422,26 @@ func (r *AuditRepository) CountByAction(ctx context.Context, tenantID *shared.ID
 
 // Helper methods
 
+// The SQL side of audit.AuditLog.ForOrganization, for filters.
+const (
+	// actorIsAdminSQL: the actor's id is a platform administrator's.
+	actorIsAdminSQL = `EXISTS (SELECT 1 FROM admin_users pa WHERE pa.id = audit_logs.actor_id)`
+
+	platformActorPattern = `'^(platform-admin|console|support):'`
+
+	// namesPlatformPersonSQL: the entry holds a platform administrator's address.
+	namesPlatformPersonSQL = `(COALESCE(actor_email, '') ~ ` + platformActorPattern + ` OR ` + actorIsAdminSQL + `
+		OR COALESCE(metadata ?| ARRAY['platform_admin', 'support_admin'], false))`
+
+	// withoutPlatformPersonSQL is the searched text without that address.
+	withoutPlatformPersonSQL = `replace(replace(replace(lower(COALESCE(message, '') || ' ' || COALESCE(resource_name, '')),
+			lower(CASE WHEN COALESCE(actor_email, '') ~ ` + platformActorPattern + ` THEN regexp_replace(actor_email, ` + platformActorPattern + `, '')
+				WHEN ` + actorIsAdminSQL + ` THEN COALESCE(actor_email, '') ELSE '' END), ' '),
+			lower(COALESCE(metadata->>'platform_admin', '')), ' '),
+			lower(COALESCE(metadata->>'support_admin', '')), ' ')
+		|| CASE WHEN COALESCE(actor_email, '') ~ ` + platformActorPattern + ` OR ` + actorIsAdminSQL + ` THEN '' ELSE ' ' || COALESCE(actor_email, '') END`
+)
+
 func (r *AuditRepository) selectQuery() string {
 	return `
 		SELECT id, tenant_id, actor_id,
@@ -431,7 +451,8 @@ func (r *AuditRepository) selectQuery() string {
 			actor_ip, actor_agent,
 			action, resource_type, resource_id, resource_name,
 			changes, result, severity, message, metadata,
-			request_id, session_id, logged_at
+			request_id, session_id, logged_at,
+			` + actorIsAdminSQL + `
 		FROM audit_logs
 	`
 }
@@ -474,13 +495,14 @@ func (r *AuditRepository) doScan(scan func(dest ...any) error) (*audit.AuditLog,
 		requestID      sql.NullString
 		sessionID      sql.NullString
 		logged_at      time.Time
+		actorIsAdmin   bool
 	)
 
 	err := scan(
 		&idStr, &tenantIDStr, &actorIDStr, &actorEmail, &actorIP, &actorUserAgent,
 		&actionStr, &resourceType, &resourceID, &resourceName,
 		&changesJSON, &resultStr, &severityStr, &message, &metadataJSON,
-		&requestID, &sessionID, &logged_at,
+		&requestID, &sessionID, &logged_at, &actorIsAdmin,
 	)
 	if err != nil {
 		return nil, err
@@ -524,7 +546,7 @@ func (r *AuditRepository) doScan(scan func(dest ...any) error) (*audit.AuditLog,
 		}
 	}
 
-	return audit.Reconstitute(
+	log := audit.Reconstitute(
 		id,
 		tenantID,
 		actorID,
@@ -543,7 +565,11 @@ func (r *AuditRepository) doScan(scan func(dest ...any) error) (*audit.AuditLog,
 		nullStringValue(requestID),
 		nullStringValue(sessionID),
 		logged_at,
-	), nil
+	)
+	if actorIsAdmin {
+		log.MarkPlatformActor()
+	}
+	return log, nil
 }
 
 func (r *AuditRepository) buildWhereClause(filter audit.Filter) (string, []any) {
@@ -561,6 +587,11 @@ func (r *AuditRepository) buildWhereClause(filter audit.Filter) (string, []any) 
 		conditions = append(conditions, fmt.Sprintf("actor_id = $%d", argIndex))
 		args = append(args, filter.ActorID.String())
 		argIndex++
+		// A platform administrator is not named to the organization, so their
+		// id finds nothing: an answer would confirm a guess.
+		if filter.TenantID != nil {
+			conditions = append(conditions, "NOT "+actorIsAdminSQL)
+		}
 	}
 
 	// A sensor action or resource type also matches the rows written before
@@ -640,6 +671,15 @@ func (r *AuditRepository) buildWhereClause(filter audit.Filter) (string, []any) 
 			"to_tsvector('english', COALESCE(message, '') || ' ' || COALESCE(resource_name, '') || ' ' || COALESCE(actor_email, '')) @@ plainto_tsquery('english', $%d)",
 			argIndex,
 		))
+		// The first condition reads the index. This one repeats it without the
+		// address of a platform administrator, so that searching for one does
+		// not confirm a guess.
+		if filter.TenantID != nil {
+			conditions = append(conditions, fmt.Sprintf(
+				"(NOT "+namesPlatformPersonSQL+" OR to_tsvector('english', "+withoutPlatformPersonSQL+") @@ plainto_tsquery('english', $%d))",
+				argIndex,
+			))
+		}
 		args = append(args, *filter.SearchTerm)
 		argIndex++
 	}

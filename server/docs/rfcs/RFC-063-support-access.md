@@ -332,8 +332,10 @@ set up its sign-in) but each use is a recorded, announced event:
 | `POST /api/v1/admin/tenants/{tenantId}/sso/identity-providers` (identity provider creation) | who may sign in to the organization |
 
 Before the route runs, the organization's audit log gets
-`admin_console.tenant_access` (actor `console:<email>`, route, method, request
-id) and the organization's active owners are emailed. The user list is a page
+`admin_console.tenant_access` (stored actor `console:<email>`, route, method, request
+id) and the organization's active owners are emailed. Neither the entry the
+organization reads nor the email says which administrator it was
+([spec](../specs/organization-log-names-no-administrator.md)). The user list is a page
 that is refreshed and paged, so its audit row is written on every use and the
 owner email at most once per hour per administrator and organization; the
 create routes email every time. If the audit write fails the use is refused

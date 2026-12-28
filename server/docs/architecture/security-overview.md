@@ -102,6 +102,10 @@ of 500, without loading the result in memory.
   address stored on the row, or, for a row written with only the actor's id, the
   address of that user at read time (the list, the detail and the export all
   name who acted; only a row with no actor id reads as the system).
+- An entry of a platform administrator says `platform-admin` in `actor_email`, and
+  `actor_id` and `ip` are empty, for old entries too. A program that collects
+  the export or reads the API gets the same
+  ([spec](../specs/organization-log-names-no-administrator.md)).
 - CSV cells that start with `=`, `+`, `-`, `@`, tab or carriage return get a
   leading apostrophe (the one rule all CSV exports use).
 - File name: `audit-log-<organization>-<UTC time>.<csv|jsonl>`, as an attachment.

@@ -306,17 +306,12 @@ func (s *SSOChangeService) notifyOwners(ctx context.Context, c *ssochange.Change
 		}
 	}
 	summary := DescribeSSOChange(c)
-	requester := c.RequestedByEmail
-	var requesterParam any = requester
-	if requester == "" {
-		requester = "a platform administrator"
-		requesterParam = notificationdom.Msg("sso.platform_admin")
-	}
-	msg := notificationdom.Msg("sso.change_pending", "requester", requesterParam, "org", orgName,
+	// The owners are not told which administrator; the platform's log is.
+	msg := notificationdom.Msg("sso.change_pending", "requester", notificationdom.Msg("sso.platform_admin"), "org", orgName,
 		"summary", describeSSOChangeMessage(c), "expires_at", c.ExpiresAt.UTC().Format(time.RFC3339))
-	body := fmt.Sprintf("A platform administrator (%s) proposed this SSO change for %s: %s. "+
+	body := fmt.Sprintf("A platform administrator proposed this SSO change for %s: %s. "+
 		"It does not take effect until an owner approves it, and expires on %s.",
-		requester, orgName, summary, notifymsg.Time(c.ExpiresAt))
+		orgName, summary, notifymsg.Time(c.ExpiresAt))
 	changeID := c.ID
 	for _, o := range owners {
 		uid := o.UserID
