@@ -3,11 +3,8 @@ package contentpin
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"strings"
 	"testing"
-
-	_ "github.com/lib/pq"
 
 	"github.com/openctemio/openctem/server/internal/app/contentpack"
 	"github.com/openctemio/openctem/server/internal/app/contentpin/builtin"
@@ -23,18 +20,11 @@ import (
 // storage, platform signature): the embedded packs are ingested with their
 // recorded digests, stable points at them, the delivery resolves them for
 // sensors, and a second start, or a second replica, changes nothing.
-// The packs get a unique name suffix: platform packs are global, and other
-// tests of the same database must not see these names. Requires DATABASE_URL.
+// It has a database of its own: platform packs are global and stored by their
+// content, and a server that another test started has installed the same ones.
+// Requires DATABASE_URL.
 func TestInstallBuiltin_DB(t *testing.T) {
-	dbURL := testdb.URL()
-	if dbURL == "" {
-		t.Skip("DATABASE_URL not set")
-	}
-	db, err := sql.Open("postgres", dbURL)
-	if err != nil {
-		t.Skip(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
+	db := testdb.PrivateDatabase(t, "contentpin", "../../../migrations")
 	ctx := context.Background()
 
 	signer, _ := dom.NewSigner(bytes.Repeat([]byte{7}, 32))

@@ -34,6 +34,7 @@
   "mcp.acts.group.scans.hint": "Gửi lưu lượng tới hệ thống của bạn",
   "mcp.acts.group.status": "Đổi trạng thái và mức độ",
   "mcp.acts.group.status.hint": "Có thể chạy kiểm tra và cập nhật phiếu việc",
+  "mcp.acts.group.takeWork": "Nhận việc bạn giao",
   "mcp.acts.group.tasks": "Task khắc phục",
   "mcp.acts.group.tasks.hint": "Tạo, sửa và đóng",
   "mcp.acts.kinds": "Từng loại việc",
