@@ -252,6 +252,7 @@
   "aiWork.sample.previousFinding": "Phát hiện trước",
   "aiWork.sent.code": "mã nguồn",
   "aiWork.sent.codeAround": "đoạn mã quanh dòng đó",
+  "aiWork.sent.dataFlow": "các bước của luồng dữ liệu",
   "aiWork.sent.description": "mô tả",
   "aiWork.sent.fixAdvice": "hướng dẫn sửa",
   "aiWork.sent.message": "thông báo",

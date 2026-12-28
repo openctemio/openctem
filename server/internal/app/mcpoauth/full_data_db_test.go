@@ -224,7 +224,7 @@ func TestFullDataGrantLifecycle(t *testing.T) {
 	}
 
 	p, err := e.principal(tok.AccessToken)
-	if err != nil || !p.FullData {
+	if err != nil || !p.FullData || p.Flow != mcpoauthdom.FlowCode {
 		t.Fatalf("principal %+v %v", p, err)
 	}
 	// Both lists show the badge to the right people.
