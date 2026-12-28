@@ -20,12 +20,15 @@ const PAGING_PARAMS = new Set(['page', 'per_page', 'cursor'])
 /** The most ids one context keeps (a few pages around the one opened). */
 export const LIST_CONTEXT_MAX_IDS = 500
 const MAX_LABEL = 120
+const LABEL_KEY_RE = /^[A-Za-z][\w-]*(\.[\w-]+){1,6}$/
 
 export interface FindingListContext {
   /** The list API query: filter and sort params, no paging. */
   query: string
   /** What the list is called ("Open P0 and P1", a saved view, "Filtered list"). */
   label: string
+  /** The dictionary key of a built-in view's name: read in the language of the page. */
+  labelKey?: string
   /** The list page to go back to (only /findings with its query). */
   returnPath: string
   /** Ordered ids known so far. */
@@ -86,6 +89,9 @@ export function parseListContext(raw: unknown): FindingListContext | null {
   return {
     query: listQuery(typeof o.query === 'string' ? o.query : ''),
     label: typeof o.label === 'string' ? o.label.slice(0, MAX_LABEL) : '',
+    ...(typeof o.labelKey === 'string' && LABEL_KEY_RE.test(o.labelKey)
+      ? { labelKey: o.labelKey.slice(0, MAX_LABEL) }
+      : {}),
     returnPath: safeReturnPath(o.returnPath),
     ids: [...new Set(ids)].slice(0, LIST_CONTEXT_MAX_IDS),
     offset,

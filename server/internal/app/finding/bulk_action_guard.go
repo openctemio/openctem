@@ -45,12 +45,9 @@ type BulkGuardConfig struct {
 	Now func() time.Time
 }
 
-// BulkGuard is the single service used by all bulk handlers before
-// executing. Usage:
-//
-//	if err := guard.CheckBulk(tenantID, len(findingIDs), operatorApproved); err != nil {
-//	    return apierror.BadRequest(err.Error()).WriteJSON(w)
-//	}
+// BulkGuard limits changes of many findings. VulnerabilityService checks it
+// itself (BulkLimit), so every way to its bulk changes has the same limits;
+// the remediation services check it before they call.
 type BulkGuard struct {
 	cfg BulkGuardConfig
 	mu  sync.Mutex
@@ -83,15 +80,15 @@ func NewBulkGuard(cfg BulkGuardConfig) *BulkGuard {
 
 // ErrBulkTooLarge is returned when a single request exceeds the
 // per-request ceiling without operator approval.
-var ErrBulkTooLarge = errors.New("bulk request exceeds size ceiling; requires operator approval")
+var ErrBulkTooLarge = fmt.Errorf("%w: bulk request exceeds size ceiling; requires operator approval", shared.ErrValidation)
 
 // ErrBulkBudgetExceeded is returned when the rolling-hour budget is
 // exhausted for the tenant.
-var ErrBulkBudgetExceeded = errors.New("bulk operation budget exceeded for this hour")
+var ErrBulkBudgetExceeded = fmt.Errorf("%w: bulk operation budget exceeded for this hour", shared.ErrValidation)
 
 // ErrBulkNegativeSize defends against callers passing a computed
 // size that went negative (overflow bugs, bad filters).
-var ErrBulkNegativeSize = errors.New("bulk request size must be positive")
+var ErrBulkNegativeSize = fmt.Errorf("%w: bulk request size must be positive", shared.ErrValidation)
 
 // CheckBulk enforces both guards for a single request. On success,
 // records the usage so subsequent calls see it. On rejection,
@@ -155,4 +152,35 @@ func (g *BulkGuard) pruneLocked(tenantID shared.ID, at time.Time) []bulkEntry {
 	}
 	g.usage[tenantID] = kept
 	return kept
+}
+
+// BulkLimit says how a change of several findings counts against BulkGuard.
+// The zero value is the ordinary case: it counts. A caller that forgets the
+// field is limited, never free.
+type BulkLimit struct {
+	// OperatorApproved: the person confirmed a change above the ceiling.
+	OperatorApproved bool
+	// CountedElsewhere: the caller has checked this change against the guard
+	// or against a limit of its own (a selection by filter), or the platform
+	// makes it itself (a ticket that moved).
+	CountedElsewhere bool
+}
+
+// SetBulkGuard wires the limits of a change of many findings; nil means none.
+func (s *VulnerabilityService) SetBulkGuard(g *BulkGuard) { s.bulkGuard = g }
+
+func (s *VulnerabilityService) checkBulkLimit(ctx context.Context, tenantID string, size int, l BulkLimit) error {
+	if s.bulkGuard == nil || l.CountedElsewhere {
+		return nil
+	}
+	tid, err := shared.IDFromString(tenantID)
+	if err != nil {
+		return fmt.Errorf("%w: invalid tenant id format", shared.ErrValidation)
+	}
+	return s.bulkGuard.CheckBulk(ctx, tid, size, l.OperatorApproved)
+}
+
+// IsBulkLimitError reports a change refused by BulkGuard.
+func IsBulkLimitError(err error) bool {
+	return errors.Is(err, ErrBulkTooLarge) || errors.Is(err, ErrBulkBudgetExceeded) || errors.Is(err, ErrBulkNegativeSize)
 }
