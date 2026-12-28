@@ -34,6 +34,7 @@ vi.mock('@/features/integrations/api/use-tenant-modules', () => ({
   useModuleEnabled: () => aiModule,
 }))
 vi.mock('@/context/tenant-provider', () => ({
+  useCurrentTenantId: () => 't1',
   useTenant: () => ({ currentTenant: { id: 't1', slug: 'acme', role: 'member' } }),
 }))
 vi.mock('@/lib/permissions', async (real) => ({

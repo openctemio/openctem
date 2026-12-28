@@ -17,6 +17,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/brand"
+	"github.com/openctemio/openctem/server/pkg/domain/aiagentwork"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -305,8 +306,11 @@ type consentRequestResponse struct {
 	// FindingDetailsAvailable: the organization lets this application read
 	// descriptions, places and evidence of findings when the person allows
 	// it here.
-	FindingDetailsAvailable bool      `json:"finding_details_available"`
-	ExpiresAt               time.Time `json:"expires_at"`
+	FindingDetailsAvailable bool `json:"finding_details_available"`
+	// Work is the kinds of work the person may let the application take; null
+	// when the organization or the person's role allows none.
+	Work      *consentWorkResponse `json:"work"`
+	ExpiresAt time.Time            `json:"expires_at"`
 	// Flow is "code" (the application sent the browser here) or "device"
 	// (a terminal showed a code the person typed in).
 	Flow string `json:"flow"`
@@ -319,6 +323,32 @@ type consentRequestResponse struct {
 	SameAddress        bool       `json:"same_address"`
 }
 
+// consentWorkResponse is the part of the consent page about work.
+type consentWorkResponse struct {
+	Kinds []consentKindResponse `json:"kinds"`
+}
+
+// consentKindResponse is one kind of work to tick.
+type consentKindResponse struct {
+	Kind string `json:"kind" enums:"check,fix_steps"`
+	// Ticked: what the application says it can do is ticked in advance until
+	// the person decided for the first time; after that, what they agreed to.
+	Ticked        bool `json:"ticked"`
+	Declared      bool `json:"declared"`
+	TouchesTarget bool `json:"touches_target"`
+}
+
+func toConsentWork(c *aiagentwork.Connection) *consentWorkResponse {
+	if c == nil {
+		return nil
+	}
+	out := &consentWorkResponse{}
+	for _, k := range aiagentwork.Kinds() {
+		out.Kinds = append(out.Kinds, consentKindResponse{Kind: string(k), Ticked: c.Ticked(k), Declared: c.Declares(k), TouchesTarget: c.Skill(k).TouchesTarget})
+	}
+	return out
+}
+
 // approveConsentRequest is the body of POST .../approve (optional).
 type approveConsentRequest struct {
 	// FullData allows the connection to read all organization data. Needs a
@@ -328,6 +358,9 @@ type approveConsentRequest struct {
 	// evidence of findings. 403 when finding_details_available is false.
 	// Default false.
 	FindingDetails bool `json:"finding_details"`
+	// Kinds of work (check, fix_steps) the person ticked. Absent: what they
+	// agreed to before stays.
+	Kinds []string `json:"kinds"`
 }
 
 type consentDecisionResponse struct {
@@ -388,7 +421,7 @@ func (h *MCPOAuthHandler) GetConsentRequest(w http.ResponseWriter, r *http.Reque
 		ClientHost: view.ClientHost, RedirectHost: view.RedirectHost, RedirectURI: view.RedirectURI,
 		LoopbackOnly: view.LoopbackOnly, ExpiresAt: view.ExpiresAt, Verified: view.Verified, Blocked: view.Blocked,
 		Requestable: view.Requestable, CanAllow: view.CanAllow, AccessRequested: view.AccessRequested,
-		FullDataAvailable: view.FullDataAvailable, FindingDetailsAvailable: view.FindingDetailsAvailable, Flow: string(view.Flow),
+		FullDataAvailable: view.FullDataAvailable, FindingDetailsAvailable: view.FindingDetailsAvailable, Work: toConsentWork(view.Work), Flow: string(view.Flow),
 	}
 	if out.Flow == "" {
 		out.Flow = string(mcpoauth.FlowCode)
@@ -407,7 +440,7 @@ func (h *MCPOAuthHandler) GetConsentRequest(w http.ResponseWriter, r *http.Reque
 
 // ApproveConsent serves POST /api/v1/oauth/requests/{id}/approve.
 // @Summary      Allow an AI application to connect
-// @Description  Records the signed-in user's approval in the session's organization and returns the address the browser goes to: the application's registered redirect URI with a single-use authorization code, the state and the issuer. Scopes the user holds nothing for are not granted. The optional body field full_data allows the connection to read all organization data: it needs a role with full data access and a fresh step-up, and the connection then lives shorter. The optional body field finding_details lets it read descriptions, places and evidence of findings, only while the organization allows that for this application. For a terminal sign-in (device flow) redirect_to is empty, the terminal receives its tokens when it next polls, and full_data is refused. Approving always needs a recent sign-in. Audited.
+// @Description  Records the signed-in user's approval in the session's organization and returns the address the browser goes to: the application's registered redirect URI with a single-use authorization code, the state and the issuer. Scopes the user holds nothing for are not granted. The optional body field kinds names the work the person agrees to give the application; without it, what they agreed to before stays. The optional body field full_data allows the connection to read all organization data: it needs a role with full data access and a fresh step-up, and the connection then lives shorter. The optional body field finding_details lets it read descriptions, places and evidence of findings, only while the organization allows that for this application. For a terminal sign-in (device flow) redirect_to is empty, the terminal receives its tokens when it next polls, and full_data is refused. Approving always needs a recent sign-in. Audited.
 // @Tags         MCP
 // @Produce      json
 // @Security     BearerAuth
@@ -431,8 +464,16 @@ func (h *MCPOAuthHandler) ApproveConsent(w http.ResponseWriter, r *http.Request)
 			return
 		}
 	}
+	var kinds []aiagentwork.Kind
+	if body.Kinds != nil {
+		var err error
+		if kinds, err = aiagentwork.ParseKinds(body.Kinds); err != nil {
+			h.consentError(w, err)
+			return
+		}
+	}
 	to, err := h.svc.ApproveChoice(r.Context(), requestID, userID, tenantID,
-		mcpoauthapp.Choice{FullData: body.FullData, FindingDetails: body.FindingDetails}, oauthActor(r))
+		mcpoauthapp.Choice{FullData: body.FullData, FindingDetails: body.FindingDetails, Work: kinds}, oauthActor(r))
 	if err != nil {
 		h.consentError(w, err)
 		return
@@ -548,7 +589,7 @@ func (h *MCPOAuthHandler) EnterDeviceCode(w http.ResponseWriter, r *http.Request
 }
 
 func (h *MCPOAuthHandler) consentError(w http.ResponseWriter, err error) {
-	if writeStepUpError(w, err) {
+	if writeStepUpError(w, err) || writeAIAgentWorkError(w, err) {
 		return
 	}
 	switch {

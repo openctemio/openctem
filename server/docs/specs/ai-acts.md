@@ -17,7 +17,8 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
   decides this for connected applications and for the assistant, which work for a person. What the platform's own AI triage does by
   itself is the choice under Use cases (R16); where it may confirm findings, the page of this choice says so and links there.
 - **R3.** An organization makes one choice: ask before what is hard to take back (the default), ask before every change, or
-  read only. Under "Kinds of work", closed by default, it can set one kind differently.
+  read only. Under "Kinds of work", closed by default, it can set one kind differently. Taking work that a person gave
+  the application on our page is allowed or not and never asks again; "ask before every change" leaves it on.
 - **R4.** Scanning, changing many at once, sending data out and deleting always ask, and so does what is followed by one of these:
   reporting a fix, changing a status or a severity, remediation tasks, pentest results and changing assets. Approving, secrets and
   administration are never possible. No setting changes that.
@@ -169,6 +170,7 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
 | 4, 5, 8 | `TestMCP_TheOrganizationDecidesWhenAIAsks`, `ai-acts-form.test.tsx` |
 | 8a | `TestMCP_ACommentForTheClientIsNeverSilent`, `TestMCP_AConfirmedCommentKeepsItsAudience`, `TestAddFindingComment_PentestVisibility` |
 | 9, 10, 11 | `TestMCP_APersonDecidesWhenAnApplicationAsks`, `TestAskFirstIsForThePersonOfTheConnection` |
+| 3 | `TestTakingGivenWorkRunsOrNot` |
 | 6 | `TestDecide`, `TestMCP_TheChoiceIsForAdministrators` |
 | 7 | `TestEveryPermissionHasOneGroup`, `TestEveryChangeCanBeAsked` |
 

@@ -69,6 +69,7 @@ type Settings struct {
 type Service struct {
 	store    *consolesetting.Store[stored]
 	recorder *consolesetting.Recorder
+	fields   FieldStore
 	def      bool
 	log      *logger.Logger
 }

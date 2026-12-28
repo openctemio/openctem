@@ -173,7 +173,7 @@ type Signals struct {
 
 // SignalsOf reads the signals of a finding.
 func SignalsOf(f *vulnerability.Finding) Signals {
-	s := Signals{Severity: string(f.Severity()), InKEV: f.IsInKEV(), Open: f.Status().IsOpen(), Held: f.IsHeld(), Status: string(f.Status())}
+	s := Signals{Severity: string(f.Severity()), InKEV: f.IsInKEV(), Open: f.Status().IsOpen(), Held: f.HeldNow(), Status: string(f.Status())}
 	if c := f.PriorityClass(); c != nil {
 		s.PriorityClass = string(*c)
 	}

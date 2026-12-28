@@ -115,6 +115,27 @@ func registerMCPConnectionRoutes(router Router, h *handler.MCPConnectionsHandler
 	}, tenantMiddlewares...)
 }
 
+// registerAIAgentWorkRoutes mounts the work people give to the AI agents they
+// connected (docs/specs/agent-work.md). Only a person in a browser session:
+// API keys and MCP tokens are refused (APIKeyRouteDenied, and the handler). With
+// AI triage off nothing more is given; what was given can be read and stopped.
+func registerAIAgentWorkRoutes(router Router, h *handler.AIAgentWorkHandler, authMiddleware, userSyncMiddleware, moduleGate Middleware) {
+	tenantMiddlewares := buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware)
+	router.Group("/api/v1/mcp-access/my-agents", func(r Router) {
+		r.GET("/", h.MyAIAgents)
+		r.PUT("/{client_ref}/kinds", h.SetKinds, requireStepUpSensitive())
+	}, tenantMiddlewares...)
+	give := middleware.RequireAll(permission.FindingsRead, permission.AITriageTrigger, permission.AIWorkTake)
+	router.Group("/api/v1/agent-work", func(r Router) {
+		r.POST("/", h.Give, give)
+	}, append(tenantMiddlewares, moduleGate)...)
+	// Taking it back needs no more than the right to see findings: the giver,
+	// who may have lost the others, or an administrator. It is not of the module:
+	// work can be stopped while AI triage is off.
+	router.POST("/api/v1/mcp-access/work-items/{id}/cancel", h.Stop, append(tenantMiddlewares, middleware.Require(permission.FindingsRead))...)
+	router.GET("/api/v1/findings/{id}/agent-work", h.OfFinding, append(tenantMiddlewares, middleware.Require(permission.FindingsRead))...)
+}
+
 // registerMCPSkillRoutes mounts the skills for AI applications as a file. Any
 // member may read it: it is part of the server, the same for everybody.
 func registerMCPSkillRoutes(router Router, h *handler.MCPSkillsHandler, authMiddleware, userSyncMiddleware Middleware) {
