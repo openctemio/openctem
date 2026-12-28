@@ -27,7 +27,10 @@ export default async function ConsentPage({ searchParams }: ConsentPageProps) {
   const requestId = typeof request === 'string' ? request : null
   return (
     <TenantProvider>
-      <ConsentView requestId={requestId} />
+      {/* The page lists what is allowed: the wide card, in every state. */}
+      <div data-entry-width="wide" className="contents">
+        <ConsentView requestId={requestId} />
+      </div>
       {/* Approving a publisher from here needs a recent sign-in. */}
       <StepUpDialogHost />
     </TenantProvider>

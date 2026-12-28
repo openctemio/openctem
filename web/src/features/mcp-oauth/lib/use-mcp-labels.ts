@@ -157,7 +157,7 @@ export function useMcpLabels() {
           return [t('mcp.scope.work.hint', 'It can also take back your own requests.')]
         case MCP_WRITE_SCOPE:
           return [
-            t('mcp.scope.write.limitDesc', 'Not included: administration, approvals and secrets.'),
+            t('mcp.scope.write.limitDesc', "Not included: administration, approvals, secrets and starting your organization's AI."),
             t(
               'mcp.scope.write.waitDesc',
               'Deleting, scanning, sending data out and changing many at once always ask first.'

@@ -165,3 +165,16 @@ describe('entry exits', () => {
     expect(document.querySelector('[data-slot="legal-notice"]')).not.toBeNull()
   })
 })
+
+describe('EntryFrame width', () => {
+  it('lets one page of a group ask for the wide card', () => {
+    render(
+      <EntryFrame>
+        <div data-entry-width="wide">page</div>
+      </EntryFrame>
+    )
+    expect(screen.getByRole('main').className).toContain(
+      'has-[[data-entry-width=wide]]:max-w-entry-wide'
+    )
+  })
+})

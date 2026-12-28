@@ -332,7 +332,8 @@ wrapper:
 
 - **`EntryFrame`** (the route group's layout): the brand, `<main>` in one
   column of `max-w-entry` (440px; `max-w-entry-wide`, 640px, for a page that
-  lists things), then one footer line with the legal links that are
+  lists things; one page of a group asks for it with
+  `data-entry-width="wide"`), then one footer line with the legal links that are
   configured, the "powered by" notice and the Language menu. It sets
   `data-control-scale="entry"`: every control is 36px.
 - **`EntryCard`**: the surface (border, radius 8, padding 24, 14px between
