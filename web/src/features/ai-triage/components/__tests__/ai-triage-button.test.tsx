@@ -129,7 +129,7 @@ describe('AITriageButton', () => {
     render(<AITriageButton findingId="f1" />)
     await userEvent.click(screen.getByRole('button', { name: /AI triage/ }))
     await waitFor(() =>
-      expect(toastInfo).toHaveBeenCalledWith('AI has it, on hold', { id: 'triage-f1' })
+      expect(toastInfo).toHaveBeenCalledWith('Its AI work is on hold', { id: 'triage-f1' })
     )
   })
 
