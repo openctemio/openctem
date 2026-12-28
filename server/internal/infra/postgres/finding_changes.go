@@ -19,7 +19,8 @@ import (
 //
 // A comment for the organization only is left out: it must not even be told of.
 // Of a pentest finding only what its client sees in the console is told, to
-// everybody: the query does not know who is the client.
+// everybody: the query does not know who is the client. Findings of assets that
+// are out of scope are left out, as in the lists.
 var changesSinceSQL = `
 	WITH scan AS MATERIALIZED (
 		SELECT id, finding_id, activity_type, changes->>'comment_id' AS comment_id, created_at FROM finding_activities
@@ -32,7 +33,7 @@ var changesSinceSQL = `
 	FROM last LEFT JOIN LATERAL (
 		SELECT s.id, s.finding_id, s.activity_type, s.created_at
 		FROM scan s JOIN findings ON findings.id = s.finding_id AND findings.tenant_id = $1
-		WHERE s.activity_type = ANY($6) AND ` + vulnerability.RelatedToUserSQL("$1", "$7") + `
+		WHERE s.activity_type = ANY($6) AND NOT findings.asset_out_of_scope AND ` + vulnerability.RelatedToUserSQL("$1", "$7") + `
 			AND (s.activity_type <> 'comment_added' OR EXISTS (SELECT 1 FROM finding_comments fc
 				WHERE fc.tenant_id = $1 AND fc.finding_id = s.finding_id AND fc.id::text = s.comment_id AND NOT fc.is_internal
 				AND (findings.source <> 'pentest' OR fc.visibility = 'client')))

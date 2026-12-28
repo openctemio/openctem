@@ -152,6 +152,10 @@ func TestMCP_MyWorkTellsWhatChanged(t *testing.T) {
 		r.happened(r.tenantA, id, "status_changed", 3*hour, map[string]any{"reason": "typed by a person"})
 	}
 	r.happened(r.tenantB, r.findingB, "status_changed", 3*hour, map[string]any{})
+	// The person's, on an asset that is out of scope: the lists leave it out too.
+	outOfScope := r.seedFinding(r.tenantA, r.assetIn)
+	r.exec(`UPDATE findings SET assigned_to = $2, asset_out_of_scope = true WHERE id = $1`, outOfScope, p.id.String())
+	r.happened(r.tenantA, outOfScope, "status_changed", 3*hour, map[string]any{})
 	r.happened(r.tenantA, mine, "severity_changed", 2*hour, map[string]any{})
 	r.happened(r.tenantA, quiet, "metadata_updated", 2*hour, map[string]any{"note": "a kind that is not told"})
 	comment := func(internal bool, ago time.Duration) {
@@ -180,7 +184,7 @@ func TestMCP_MyWorkTellsWhatChanged(t *testing.T) {
 	if !slices.Equal(got, []string{mine}) {
 		t.Errorf("changed %v, want %s only: %.1500s", got, mine, out)
 	}
-	for _, never := range []string{theirs, r.findingOut, r.findingB, pentest, red, "typed by a person", "words of a comment", "comment_added", `"what"`} {
+	for _, never := range []string{theirs, r.findingOut, r.findingB, pentest, red, outOfScope, "typed by a person", "words of a comment", "comment_added", `"what"`} {
 		if strings.Contains(out, never) {
 			t.Errorf("my_work shows %s: %.1500s", never, out)
 		}

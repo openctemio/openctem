@@ -27,6 +27,7 @@ with its evidence, comments and history has its own spec.
 - **R6.** `my_work` adds `changes`: the findings related to the person on which something happened since a moment, each once, oldest
   first. Related means what "related to me" means in the console: assigned to them or their group, or on an asset they own.
 - **R7.** Each finding is read as the person now. One they may not open any more, or that is kept away from AI applications, is left out.
+  So is one of an asset that is out of scope, as in the lists.
 - **R8.** While the application may not read the history of a finding, its title and the time of the change still come. `what` names the kinds of change. It is history, so it comes only where the
   application may read it. No text of a person, no name and no reason is in it.
 - **R9.** A comment for the organization only is not told of, not even that there is one. Of a pentest finding only what its client sees

@@ -311,6 +311,7 @@ func (h *MCPHandler) campaignRefusal(ctx context.Context, tenantID string, f *vu
 // finding, not that something broke.
 func keptBack(err error) bool {
 	var restricted mcpRestrictedError
+	//errmap:ok no answer is made of it: such a finding is left out like one that does not exist
 	return errors.As(err, &restricted) || errors.Is(err, shared.ErrNotFound) || errors.Is(err, shared.ErrForbidden)
 }
 
