@@ -9,6 +9,8 @@
   (`MFA_NO_OWN_SIGN_IN`).
 - No rule is looser: the code counts for this session and this organization only, never as the
   provider's proof ("SSO must prove two-factor"), and is audited.
-- Docs: how to make Entra ID send the second-factor claim for OpenID Connect (it does not by default).
+- The Entra ID guide says how to make it send the second-factor claim for OpenID Connect; it does
+  not by default.
+- Docs: server/docs/how-to/user-two-factor-authentication.md, server/docs/how-to/configure-entraid.md
 - Upgrade: migration `session_own_factor` adds `sessions.own_factor_at` and
   `user_mfa_challenges.session_id`.
