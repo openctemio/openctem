@@ -37,21 +37,40 @@ func turnFactsSQL(tenant, ids string) []string {
 // FindingPageFactsWhere reads the facts of ids, findings the caller has just
 // read. A finding marked as a duplicate of one of them counts when it matches
 // the compiled visibility filter w, so one the caller cannot read does not.
-// Ids with nothing are absent. An empty page sends the statement too, so a
-// read's statement count does not depend on its rows.
-func (r *FindingRepository) FindingPageFactsWhere(ctx context.Context, w *filterspec.Where, tenantID shared.ID, ids []shared.ID) (map[shared.ID]vulnerability.FindingPageFacts, error) {
+// marked says whether any of ids has such a finding at all (ListWhereMarked):
+// without one the count is no part of the statement. Ids with nothing are
+// absent. An empty page sends the statement too, so a read's statement count
+// does not depend on its rows.
+func (r *FindingRepository) FindingPageFactsWhere(ctx context.Context, w *filterspec.Where, tenantID shared.ID, ids []shared.ID, marked bool) (map[shared.ID]vulnerability.FindingPageFacts, error) {
 	if err := checkFindingWhere(w); err != nil {
 		return nil, err
 	}
-	page, tenant := "$"+strconv.Itoa(w.NextArg)+"::uuid[]", "$"+strconv.Itoa(w.NextArg+1)+"::uuid"
-	// OFFSET 0: the marked findings are read first, by their own index, and the
-	// filter looks at those only.
-	parts := append([]string{
-		"SELECT duplicate_of, json_build_object('Duplicates', COUNT(*)), NULL::uuid[] FROM (SELECT * FROM findings d WHERE d.tenant_id = " + tenant +
-			" AND d.duplicate_of = ANY(" + page + ") OFFSET 0) findings WHERE " + w.SQL + " GROUP BY duplicate_of",
-	}, turnFactsSQL(tenant, page)...)
+	statement, args := pageFactsSQL(w, tenantID, ids, marked)
+	return r.readPageFacts(ctx, statement, args...)
+}
+
+// pageFactsSQL is the statement of FindingPageFactsWhere. Planning the filter
+// costs more than all other parts together, so it is there only for a page
+// with a marked duplicate.
+func pageFactsSQL(w *filterspec.Where, tenantID shared.ID, ids []shared.ID, marked bool) (string, []any) {
+	var args []any
+	if marked {
+		args = append(args, w.Args...) // $1 to w.NextArg-1
+	}
+	arg := func(v any, typ string) string {
+		args = append(args, v)
+		return "$" + strconv.Itoa(len(args)) + "::" + typ
+	}
+	page, tenant := arg(idArray(ids), "uuid[]"), arg(tenantID.String(), "uuid")
+	parts := turnFactsSQL(tenant, page)
+	if marked {
+		// OFFSET 0: the marked findings are read first, by their own index, and
+		// the filter looks at those only.
+		parts = append(parts, "SELECT duplicate_of, json_build_object('Duplicates', COUNT(*)), NULL::uuid[] FROM (SELECT * FROM findings d WHERE d.tenant_id = "+tenant+
+			" AND d.duplicate_of = ANY("+page+") OFFSET 0) findings WHERE "+w.SQL+" GROUP BY duplicate_of")
+	}
 	parts = append(parts, peopleFactsSQL(tenant)...)
-	return r.readPageFacts(ctx, namedPageSQL(tenant, page, parts), append(append([]any{}, w.Args...), idArray(ids), tenantID.String())...)
+	return namedPageSQL(tenant, page, parts), args
 }
 
 // TurnSignals says which of ids have a waiting status request and which a

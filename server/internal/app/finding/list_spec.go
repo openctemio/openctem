@@ -170,7 +170,8 @@ func (s *VulnerabilityService) CountOutOfScopeReasonsBySpec(ctx context.Context,
 // findingPageFactsRepo reads what a list shows of its findings beside their own
 // rows, for the whole page in one statement.
 type findingPageFactsRepo interface {
-	FindingPageFactsWhere(ctx context.Context, w *filterspec.Where, tenantID shared.ID, ids []shared.ID) (map[shared.ID]vulnerability.FindingPageFacts, error)
+	ListWhereMarked(ctx context.Context, w *filterspec.Where, page pagination.Pagination) (result pagination.Result[*vulnerability.Finding], marked bool, err error)
+	FindingPageFactsWhere(ctx context.Context, w *filterspec.Where, tenantID shared.ID, ids []shared.ID, marked bool) (map[shared.ID]vulnerability.FindingPageFacts, error)
 }
 
 // FindingRowFacts is what a list row says beside the finding's own fields.
@@ -184,7 +185,8 @@ type FindingRowFacts struct {
 // whose turn it is, who it names (FindingPeople) and how many findings marked as its duplicates the caller
 // can read. The count is compiled with the same actor as the list (tenant, data
 // scope, private programs, pentest membership), so a duplicate on an asset
-// outside the caller's scope is neither shown nor counted. One extra
+// outside the caller's scope is neither shown nor counted. It is asked for only
+// when a finding of the page has a marked duplicate at all. One extra
 // statement whatever the page size, for all facts together.
 func (s *VulnerabilityService) ListFindingsWithFactsBySpec(ctx context.Context, c FilterCaller, spec *filterspec.Spec) (pagination.Result[*vulnerability.Finding], map[shared.ID]FindingRowFacts, error) {
 	var empty pagination.Result[*vulnerability.Finding]
@@ -200,13 +202,17 @@ func (s *VulnerabilityService) ListFindingsWithFactsBySpec(ctx context.Context, 
 	if err != nil {
 		return empty, nil, err
 	}
-	result, err := repo.ListWhere(ctx, where, pagination.New(spec.Page, spec.PerPage))
-	if err != nil {
-		return empty, nil, err
-	}
+	page := pagination.New(spec.Page, spec.PerPage)
 	facts, ok := s.findingRepo.(findingPageFactsRepo)
 	if !ok {
-		return result, nil, nil
+		result, err := repo.ListWhere(ctx, where, page)
+		return result, nil, err
+	}
+	// marked counts findings the caller cannot read too: it goes to the next
+	// read and nowhere else.
+	result, marked, err := facts.ListWhereMarked(ctx, where, page)
+	if err != nil {
+		return empty, nil, err
 	}
 	visible, err := filterspec.Compile(&filterspec.Spec{}, vulnerability.FindingFields, actor)
 	if err != nil {
@@ -221,7 +227,7 @@ func (s *VulnerabilityService) ListFindingsWithFactsBySpec(ctx context.Context, 
 		ids = append(ids, f.ID())
 	}
 	// Without the facts there is no list, rather than one with a wrong turn.
-	read, err := facts.FindingPageFactsWhere(ctx, visible, tid, ids)
+	read, err := facts.FindingPageFactsWhere(ctx, visible, tid, ids, marked)
 	if err != nil {
 		return empty, nil, err
 	}

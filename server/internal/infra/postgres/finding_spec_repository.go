@@ -65,9 +65,34 @@ func checkFindingWhere(w *filterspec.Where) error {
 // ListWhere lists one page of findings matching a compiled filter, with the
 // total, in one read-only transaction with a statement timeout.
 func (r *FindingRepository) ListWhere(ctx context.Context, w *filterspec.Where, page pagination.Pagination) (pagination.Result[*vulnerability.Finding], error) {
+	return r.listWhere(ctx, w, page, nil)
+}
+
+// ListWhereMarked is ListWhere, and says whether any finding is marked as a
+// duplicate of one on the page. It looks at every finding of the organization,
+// so also at those the caller cannot read: it only decides whether their count
+// is worth asking for (FindingPageFactsWhere) and never leaves the server.
+func (r *FindingRepository) ListWhereMarked(ctx context.Context, w *filterspec.Where, page pagination.Pagination) (pagination.Result[*vulnerability.Finding], bool, error) {
+	marked := false
+	result, err := r.listWhere(ctx, w, page, &marked)
+	return result, marked, err
+}
+
+// listWhere sets marked, when there is one, as ListWhereMarked says.
+func (r *FindingRepository) listWhere(ctx context.Context, w *filterspec.Where, page pagination.Pagination, marked *bool) (pagination.Result[*vulnerability.Finding], error) {
 	var empty pagination.Result[*vulnerability.Finding]
 	if err := checkFindingWhere(w); err != nil {
 		return empty, err
+	}
+	selectList, scan := r.selectQuery(), r.scanFindingFromRows
+	if marked != nil {
+		selectList = strings.Replace(selectList, "SELECT id,", "SELECT EXISTS(SELECT 1 FROM findings d WHERE d.duplicate_of = findings.id AND d.tenant_id = findings.tenant_id), id,", 1)
+		scan = func(rows *sql.Rows) (*vulnerability.Finding, error) {
+			var rowMarked bool
+			f, err := r.doScan(func(dest ...any) error { return rows.Scan(append([]any{&rowMarked}, dest...)...) })
+			*marked = *marked || rowMarked
+			return f, err
+		}
 	}
 	tx, err := r.beginFindingRead(ctx)
 	if err != nil {
@@ -79,7 +104,7 @@ func (r *FindingRepository) ListWhere(ctx context.Context, w *filterspec.Where, 
 	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM findings WHERE "+w.SQL, w.Args...).Scan(&total); err != nil {
 		return empty, findingTimeout(ctx, fmt.Errorf("failed to count findings: %w", err))
 	}
-	query := buildFindingPageQuery(r.selectQuery(), w.SQL, w.OrderBy, page.Limit(), page.Offset())
+	query := buildFindingPageQuery(selectList, w.SQL, w.OrderBy, page.Limit(), page.Offset())
 	rows, err := tx.QueryContext(ctx, query, w.Args...)
 	if err != nil {
 		return empty, findingTimeout(ctx, fmt.Errorf("failed to query findings: %w", err))
@@ -89,7 +114,7 @@ func (r *FindingRepository) ListWhere(ctx context.Context, w *filterspec.Where, 
 	// and the allocation must not depend on a request value.
 	findings := make([]*vulnerability.Finding, 0, maxFindingPageRows)
 	for rows.Next() {
-		f, err := r.scanFindingFromRows(rows)
+		f, err := scan(rows)
 		if err != nil {
 			return empty, err
 		}

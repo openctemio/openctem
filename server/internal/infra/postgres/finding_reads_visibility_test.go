@@ -232,8 +232,11 @@ func TestFindingReads_DetectorSeesTheFixedReads(t *testing.T) {
 //
 // Entries are only removed, never added without review.
 var findingReadsReviewed = map[string]string{
+	"FindingRepository.MoveReviewers":                          "writer: sets the reviewer of findings the service has read as the person (never a pentest finding), and returns the ids it moved out of those given",
+	"inheritReviewer":                                          "writer: a merge carries the reviewer of the finding that goes over to the one that stays; nothing is shown",
+	"pageSQL":                                                  "by id: the reviewer, source and status of a page the caller has just read, for the facts of that page",
 	"CIRunRepository.RetirePreview":                            "numbers for a person with ci:write before retiring a pipeline: how many findings it would close, and how many are kept open",
-	"FindingRepository.FindingPageFactsWhere":                  "rule: the duplicates are counted under the compiled findings registry (data scope and MemberVisibility); the turn signals are read for ids of a page the caller has just read",
+	"pageFactsSQL":                                             "rule: the duplicates are counted under the compiled findings registry (data scope and MemberVisibility); the turn signals are read for ids of a page the caller has just read",
 	"FindingRepository.KeptOpen":                               "by id: the service has checked the finding against the person's data scope (scopedFinding)",
 	"FindingRepository.CountClosedDespiteKeptOpen":             "system: one number for the organization's upgrade check; nothing is shown",
 	"FindingRepository.reopenKeptOccurrences":                  "system: writes the branch rows of kept findings during a run; nothing is shown",
@@ -462,7 +465,7 @@ var findingReadsReviewed = map[string]string{
 	"FindingRepository.ListRecentlyAutoClosed":                 "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.ListSourceRecords":                      "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.ListThreatFindings":                     "rule: pentest findings left out in SQL; the threat model built from it is stored for everybody",
-	"FindingRepository.ListWhere":                              "rule: compiled findings registry (data scope and MemberVisibility)",
+	"FindingRepository.listWhere":                              "rule: compiled findings registry (data scope and MemberVisibility)",
 	"FindingRepository.MarkDuplicateTargetsSeen":               "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.NoteAssumedPath":                        "system: writes the 'path taken as direct' timeline note at ingest; tenant-scoped, no viewer, no finding is returned to a person",
 	"FindingRepository.NoteNotRechecked":                       "system: writes the 'not rechecked' timeline note at ingest; tenant-scoped, no viewer, no finding is returned to a person",
