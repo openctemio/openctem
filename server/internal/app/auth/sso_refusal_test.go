@@ -171,7 +171,7 @@ func (f *samlACSFixture) signInAs(t *testing.T, email string) error {
 		}
 	})
 	body := url.Values{"SAMLResponse": {resp}}.Encode()
-	r := httptest.NewRequest(http.MethodPost, "/api/v1/auth/saml/acme/acs", strings.NewReader(body))
+	r := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/v1/auth/saml/acme/acs", strings.NewReader(body))
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	_, err := f.svc.ACS(context.Background(), f.key, samlACSBase, r, []string{f.requestID}, f.forced)
 	return err
