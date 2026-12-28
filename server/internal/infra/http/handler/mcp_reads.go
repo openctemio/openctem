@@ -89,6 +89,9 @@ func calculatedAt(meta map[string]any) {
 	meta["calculated_at"] = time.Now().UTC().Truncate(time.Second)
 }
 
+// detailsReasonNotSent: the part goes to no connection at all.
+const detailsReasonNotSent = "not_sent"
+
 // notSent names what an answer leaves out for every connection.
 func notSent(parts ...string) []findingdetails.LeftOut {
 	out := make([]findingdetails.LeftOut, len(parts))

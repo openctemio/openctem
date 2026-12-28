@@ -34,6 +34,7 @@ A person asks their AI application "does this CVE touch us", "what is new that t
 - **R8. The internal AI's answer.** `get_ai_answer` gives the verdict, severity, state and dates for one finding, `list_ai_questions`
   what the person asked. The AI's own words can repeat evidence, so they follow the rules of a finding's description:
   the same consent, limit and kinds of finding, nothing for a leaked secret, and the same data taken out.
+  Over the limit the verdict still comes, without the words.
 - **R9. Leaked accounts.** `list_leaked_accounts` gives account names with counts, states and dates. Never a password, never where it
   leaked, never a type of secret. It needs `findings:credentials:read` and its own module.
 - **R10. No people.** Names, addresses and notes of the organization's people are not sent, also not the owner of an affected asset.

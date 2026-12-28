@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/openctemio/openctem/server/internal/app/findingdetails"
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -460,6 +461,16 @@ func TestMCP_TheInternalAIsWordsAreCleaned(t *testing.T) {
 	text, got = ask(leaked)
 	if got["words_available"] != false || got["words_reason"] != "secret_finding" || strings.Contains(text, "words of the") {
 		t.Errorf("a leaked secret: %.1200s", text)
+	}
+
+	// Over the person's limit the verdict still comes, without the words.
+	r.handlers.MCP.SetFindingDetails(findingdetails.NewService(nil, nil, nil), 1)
+	if text, got = ask(r.findingIn); got["words_available"] != true {
+		t.Errorf("the last one inside the limit: %.1200s", text)
+	}
+	text, got = ask(r.findingIn)
+	if got["words_available"] != false || got["words_reason"] != "too_many_reads" || got["has_answer"] != true || strings.Contains(text, "words of the") {
+		t.Errorf("over the limit: %.1200s", text)
 	}
 }
 

@@ -10,7 +10,6 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	"github.com/openctemio/openctem/server/internal/app/aitriage"
 	"github.com/openctemio/openctem/server/internal/app/findingdetails"
-	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	aitriagedom "github.com/openctemio/openctem/server/pkg/domain/aitriage"
 	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
@@ -167,6 +166,10 @@ func (h *MCPHandler) toolGetAIAnswer(ctx context.Context, tenantID string, raw j
 	if refusal == "" {
 		refusal = string(findingdetails.ProseLeaves(f))
 	}
+	if refusal == "" && h.countDetails(ctx, f.ID()) > 0 {
+		refusal = detailsReasonTooMany // the verdict still goes, as the facts of a finding do
+	}
+	note := detailsNoteFrom(ctx)
 	var clean func(string) string
 	if refusal == "" {
 		clean = func(s string) string {
@@ -176,14 +179,14 @@ func (h *MCPHandler) toolGetAIAnswer(ctx context.Context, tenantID string, raw j
 			}
 			return out
 		}
-		if err := h.countDetails(middleware.GetMCPPrincipal(ctx)); err != nil {
-			return nil, err
-		}
-		if n := detailsNoteFrom(ctx); n != nil {
-			n.sent = []string{"ai_answer"}
+		if note != nil {
+			note.sent, note.findings = []string{"ai_answer"}, []string{f.ID().String()}
 		}
 	} else {
 		meta["words_reason"] = refusal
+		if note != nil {
+			note.leftOut = []string{"ai_answer:" + refusal}
+		}
 	}
 	meta["has_answer"], meta["words_available"], meta[fieldLeftOut] = true, refusal == "", notSent("quotes", "people")
 	return untrustedResult(map[string]any{"answer": toAIAnswer(r, clean)}, meta), nil
