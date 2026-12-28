@@ -32,8 +32,6 @@ export function useFindingQuickViews(
     revalidateOnReconnect: false,
     dedupingInterval: 60_000,
     errorRetryCount: 1,
-    // The list keeps its name while the counts of another practice load.
-    keepPreviousData: true,
     // The picker shows nothing for a failed count; a toast would be noise.
     onError: () => {},
   })

@@ -1324,15 +1324,19 @@ export function pinNeverCoversTheCount() {
     await page.setViewportSize({ width: 1440, height: 900 })
     const counts = [7, 26, 345, 1234]
     const views = ['active', 'needs_triage', 'my_queue', 'closed']
-    await page.route('**/api/v1/me/pins', async (route) => {
+    // The bootstrap carries the pins.
+    await page.route(/\/api\/v1\/me\/bootstrap(\?|$)/, async (route) => {
       const response = await route.fetch()
       const json = await response.json()
-      json.data = views.map((ref, i) => ({
-        kind: 'quick_view',
-        ref,
-        params: 'state=open',
-        count: counts[i],
-      }))
+      json.pins = {
+        ...json.pins,
+        data: views.map((ref, i) => ({
+          kind: 'quick_view',
+          ref,
+          params: 'state=open',
+          count: counts[i],
+        })),
+      }
       await route.fulfill({ response, json })
     })
     await page.goto('/findings')

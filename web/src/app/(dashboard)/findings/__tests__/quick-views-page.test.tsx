@@ -84,9 +84,14 @@ vi.mock('@/features/saved-views/api/use-saved-views', async (orig) => ({
 }))
 
 vi.mock('@/features/findings/api/use-quick-views', () => ({
-  useFindingQuickViews: (_on: boolean, practice?: string) => {
-    quickViewsPractice.push(practice)
-    return { data: { views: quickViewsState.views } }
+  useFindingQuickViews: (on: boolean, practice?: string) => {
+    if (on) quickViewsPractice.push(practice)
+    // Every other practice holds one hundred times as many of each.
+    const views = quickViewsState.views.map((v) => ({
+      ...v,
+      count: v.count * (practice ? 100 : 1),
+    }))
+    return { data: on ? { views } : undefined }
   },
   refreshFindingQuickViews: vi.fn(),
 }))
@@ -108,8 +113,13 @@ vi.mock('@/features/integrations/api/use-tenant-modules', () => ({
 vi.mock('@/features/saved-views/components/saved-views-menu', async (orig) => ({
   ...(await orig<typeof import('@/features/saved-views/components/saved-views-menu')>()),
   // The picker is tested on its own; here it is its title and its views.
-  SavedViewsMenu: ({ picker }: { picker?: { title: string; views: PickerView[] } }) => {
+  SavedViewsMenu: ({
+    picker,
+  }: {
+    picker?: { title: string; views: PickerView[]; onWanted: () => void }
+  }) => {
     picked.views = picker?.views ?? []
+    picked.open = picker?.onWanted ?? (() => {})
     return <span>{picker?.title || 'Loading…'}</span>
   },
 }))
@@ -142,7 +152,7 @@ import type { PickerView } from '@/features/saved-views/components/view-picker-r
 import { quickViewHref } from '@/features/findings/lib/quick-views'
 import FindingsPage from '../page'
 
-const picked: { views: PickerView[] } = { views: [] }
+const picked: { views: PickerView[]; open: () => void } = { views: [], open: () => {} }
 
 function openAt(search: string) {
   window.history.replaceState(null, '', `/findings${search}`)
@@ -155,6 +165,7 @@ beforeEach(() => {
   statsCalls.length = 0
   sourcesCalls.length = 0
   quickViewsState.views = []
+  quickViewsPractice.length = 0
   savedViewsState.views = []
   savedViewsState.isLoading = false
 })
@@ -246,7 +257,22 @@ describe('Findings list with quick views', () => {
     expect(picked.views.every((v) => v.href.endsWith('&practice=external'))).toBe(true)
     expect(picked.views.filter((v) => v.current).map((v) => v.key)).toEqual(['closed'])
     expect(picked.views.filter((v) => v.danger).map((v) => v.key)).toEqual(['sla_breached'])
+    // Its counts are the practice's, asked only when it opens.
+    expect(quickViewsPractice.every((p) => p === undefined)).toBe(true)
+    expect(picked.views.map((v) => v.count)).toEqual([0, 0, 0, 0, 0, 0])
+    act(() => picked.open())
     expect(quickViewsPractice.at(-1)).toBe('external')
+    expect(picked.views.map((v) => v.count)).toEqual([100, 200, 300, 400, 600, 700])
+  })
+
+  it('Triage stays the primary button in a practice with nothing to triage', () => {
+    quickViewsState.views = allViews
+    openAt('?practice=external')
+    render(<FindingsPage />)
+    expect(screen.getByRole('button', { name: /^Triage/ })).toHaveAttribute(
+      'data-variant',
+      'default'
+    )
   })
 
   it('a plain list is the Active view, unchanged: no Modified, Save view or Reset', () => {

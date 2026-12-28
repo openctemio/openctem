@@ -844,12 +844,17 @@ function FindingsContent() {
   const [filtersOpen, setFiltersOpen] = useFilterPanelOpen(FILTERS_OPEN_KEY)
   const { t, locale } = useTranslation()
   const severityLabel = useSeverityLabel()
-  // The built-in views with their counts, under the practice the list shows;
-  // they also say whether this person's work views show informational findings.
-  const { data: quickViewData, isLoading: quickViewsLoading } = useFindingQuickViews(
-    urlSettled,
+  // The built-in views with their counts in the default practice: they name the
+  // list, count what Triage opens, and say whether this person's work views show
+  // informational findings.
+  const { data: quickViewData, isLoading: quickViewsLoading } = useFindingQuickViews(urlSettled)
+  // In another practice the view picker counts there, asked when it opens.
+  const [pickerWanted, setPickerWanted] = useState(false)
+  const { data: practiceViewData } = useFindingQuickViews(
+    urlSettled && pickerWanted && practiceView !== DEFAULT_PRACTICE_VIEW,
     practiceView
   )
+  const pickerCounts = practiceView === DEFAULT_PRACTICE_VIEW ? quickViewData : practiceViewData
   // Informational findings (info and none): the work views leave them out
   // unless the person's preference or the organization's default includes
   // them, the URL's `informational` overrides that for this view, and an
@@ -2990,7 +2995,7 @@ function FindingsContent() {
         key: v.key,
         label: t(quickViewLabelKey(v.key), QUICK_VIEW_LABELS[v.key as QuickViewKey]),
         href: rawPractice ? `${href}&practice=${encodeURIComponent(rawPractice)}` : href,
-        count: v.count,
+        count: pickerCounts?.views.find((c) => c.key === v.key)?.count ?? 0,
         danger: quickViewIsDanger(v.key),
         current: baseView.kind === 'quick' && baseView.view.key === v.key,
       }
@@ -3002,6 +3007,7 @@ function FindingsContent() {
         title: viewTitle,
         label: t('findings.quickView.nav', 'Findings views'),
         views: pickerViews,
+        onWanted: () => setPickerWanted(true),
       }}
       actionsRef={setSavedViewsActions}
       activeId={baseViewId}

@@ -214,7 +214,8 @@ current filters as a view". Saved views carry no count. The sidebar does not lis
   on a phone. Up and Down move between views, Left and Right along one view's buttons, Home and End to the ends; Tab
   reaches every button too. Closing the picker, or a dialog opened from it, gives the focus back to the title.
 - A long name wraps in the picker; the title cuts it, whole in its tooltip.
-- The counts follow the practice the list shows, and choosing a view keeps that practice.
+- The counts follow the practice the list shows, and choosing a view keeps that practice. In a practice other than the
+  default they load when the picker opens; Triage always counts what it opens, in the default practice.
 
 - The API defines the views (`GET /findings/quick-views`). Each view carries the exact `GET /findings` query
   string, so a view's count equals the total of the list it opens, in the viewer's own data scope. The web keeps

@@ -96,6 +96,8 @@ interface SavedViewsMenuProps {
     /** Name of the picker, e.g. "Findings views". */
     label: string
     views: PickerView[]
+    /** The picker is about to open: load what only it shows. */
+    onWanted?: () => void
   }
   /** Views the page ships with, listed first under `builtInLabel`. */
   builtIn?: BuiltInView[]
@@ -411,20 +413,27 @@ export function SavedViewsMenu({
     </DropdownMenuItem>
   )
 
+  const wantPicker = () => {
+    setWanted(true)
+    picker?.onWanted?.()
+  }
+
   return (
     <>
       {picker ? (
         <ViewPicker
-          {...picker}
+          title={picker.title}
+          label={picker.label}
+          views={picker.views}
           mine={mine}
           shared={shared}
           activeId={activeId}
           open={menuOpen}
           onOpenChange={(open) => {
             setMenuOpen(open)
-            if (open) setWanted(true)
+            if (open) wantPicker()
           }}
-          onWanted={() => setWanted(true)}
+          onWanted={wantPicker}
           isPinned={navPins.isPinned}
           onTogglePin={(pin) => void navPins.toggle(pin)}
           onSelect={onSelect}
