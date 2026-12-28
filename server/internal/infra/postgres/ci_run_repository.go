@@ -1490,9 +1490,7 @@ const decorationQueued = `
 // finished). A claim older than ten minutes (a crashed replica) is taken
 // again; runs evaluated more than a day ago are no longer posted.
 func (r *CIRunRepository) ClaimDecorations(ctx context.Context, limit int) ([]cirun.Run, error) {
-	rows, err := r.db.QueryContext(ctx, `UPDATE ci_runs SET decoration_state = 'posting',
-			decoration_attempts = decoration_attempts + 1, decoration_updated_at = NOW()
-		WHERE id IN (
+	rows, err := r.db.QueryContext(ctx, `WITH due AS MATERIALIZED (
 			SELECT id FROM ci_runs
 			WHERE ((decoration_state = 'pending' AND (decoration_attempts = 0 OR decoration_updated_at <= NOW()
 			        - LEAST(INTERVAL '30 seconds' * power(2, decoration_attempts - 1), INTERVAL '30 minutes')))
@@ -1501,6 +1499,9 @@ func (r *CIRunRepository) ClaimDecorations(ctx context.Context, limit int) ([]ci
 			ORDER BY decoration_updated_at
 			LIMIT $1
 			FOR UPDATE SKIP LOCKED)
+		UPDATE ci_runs SET decoration_state = 'posting',
+			decoration_attempts = decoration_attempts + 1, decoration_updated_at = NOW()
+		WHERE id IN (SELECT id FROM due)
 		RETURNING `+ciRunColumns, limit)
 	if err != nil {
 		return nil, err

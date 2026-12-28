@@ -703,8 +703,7 @@ func (r *ScoringRepository) RefreshFindingEPSS(ctx context.Context) (int64, erro
 		return 0, err
 	}
 	q := `
-		UPDATE findings f SET epss_score = s.epss_score
-		FROM (
+		WITH s AS MATERIALIZED (
 			SELECT f2.id, e.epss_score
 			FROM findings f2
 			JOIN epss_scores e ON e.cve_id = f2.cve_id
@@ -713,7 +712,9 @@ func (r *ScoringRepository) RefreshFindingEPSS(ctx context.Context) (int64, erro
 			ORDER BY f2.id
 			LIMIT $2
 			FOR UPDATE OF f2 SKIP LOCKED
-		) s
+		)
+		UPDATE findings f SET epss_score = s.epss_score
+		FROM s
 		WHERE f.tenant_id = $1 AND f.id = s.id`
 	var total int64
 	for _, tid := range tenants {
