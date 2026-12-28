@@ -23,6 +23,8 @@ export function listPageUrl(query: string, page: number, perPage: number): strin
 
 export interface FindingListNav {
   label: string
+  /** The dictionary key of a built-in view's name. */
+  labelKey?: string
   returnPath: string
   /** 1-based position and the list's size. */
   position: number
@@ -82,6 +84,7 @@ export function useFindingListNav(findingId: string | undefined): FindingListNav
   if (!ctx || !pos) return null
   return {
     label: ctx.label,
+    labelKey: ctx.labelKey,
     returnPath: ctx.returnPath,
     position: pos.index + 1,
     total: ctx.total,

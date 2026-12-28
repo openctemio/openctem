@@ -53,7 +53,9 @@ disagree. Change both together.
   dense on a desktop only (`DensityScope touch="default"`): below 768 px it is
   a full-width bottom row of two lines with every control 36 (the count is a
   menu: select the page, select all that match, clear), and the page keeps
-  room for it under the last row (`--bulk-bar-space`).
+  room for it under the last row (`--bulk-bar-space`). The fixed save bar of a
+  phone does the same (`--save-bar-space`): never a spacer where the bar's
+  section stands.
 - Pages do not restyle kit controls: add a variant to the kit instead. Page
   and feature code (`src/app`, `src/features`, `console/src`) composes
   `Button`, `Input`, `SelectTrigger`, `ListSearch`, `TabsTrigger` and `Badge`
@@ -563,10 +565,14 @@ reference.
    `PropertyRow` label and value pairs (a `dl`), separated by a rule, no
    card. The value takes text, links, chips or a control (a status or
    assignee picker). The list follows its own width: one column in a rail,
-   two columns when it sits under the header on a narrower page. Below
+   two columns when it sits under the header on a narrower page. From
+   768 px a label stands on the first line of its value and every value
+   starts at the same edge; a ghost control pulls its own side padding out
+   (`-ms-*`) so its content starts there too. Below
    768 px every row is a 44 px line with the value at its end (a 36 px
    control in it keeps the line at 44 px); a value that does not fit there
-   on one line stands under its label, from the left. The rule stands between
+   on one line stands under its label, from the left. A person's name that ends
+   in an ellipsis stays on its label's line (`cut`). The rule stands between
    rows, never after the last one, and
    `PropertyFold` keeps the rows after the first group one tap away. A row
    with an empty value renders nothing.
@@ -577,8 +583,9 @@ reference.
    panel: a section named by its `<h2>` (`text-section`), an optional count
    and mark after the title, controls at the end of the title row, one rule
    between blocks. The same title row heads a table or list inside the
-   panel. `DetailFold` is a closed-by-default line ("Show output", "How
-   this was scored") with a short note saying what it holds.
+   panel, and holds the control that opens a long body ("Show output" on
+   Scanner output). `DetailFold` is a closed-by-default line ("How this was
+   scored") with a short note saying what it holds.
 5. A detail opens over its list as a drawer (`DetailSheet`); a page never
    keeps a permanent side panel beside a list. The drawer and the page
    render the same section components.
@@ -1908,8 +1915,10 @@ sites pass nothing for them.
 (`server/docs/specs/popup-motion.md`): menus, popovers, selects and tooltips 150 ms
 in and 100 ms out, dialogs 200 and 140, a side panel from 768 px 280 and 180, any
 other sheet 320 and 200. A backdrop goes with its surface. A closed popup gives the
-focus back without the button's tooltip; code that moves the focus back itself uses
-`returnFocusTo` from `components/ui/focus-return.ts`.
+focus back without the button's tooltip, and leaves the focus alone when the person
+is on something else by then. Code that moves the focus back itself uses
+`returnFocusTo` from `components/ui/focus-return.ts`, and an `onCloseAutoFocus` of its
+own `giveFocusBack`.
 
 **The lower right corner.** One thing floats there: the assistant's button, and
 its window once opened (`features/assistant/components/assistant-corner.tsx`).

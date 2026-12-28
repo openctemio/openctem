@@ -236,3 +236,21 @@ describe('FindingEvidenceItems', () => {
     expect(after[after.length - 1]).toHaveAttribute('open')
   })
 })
+
+describe('FindingEvidenceItems, a screenshot a tool reported', () => {
+  // The reference is whatever the tool sent: it is never followed.
+  it.each(['https://images.example.com/shot.png', '/api/v1/attachments/a1'])(
+    'makes no link and no picture of its reference %s',
+    (ref) => {
+      const rec = record({
+        kind: 'screenshot',
+        curl: undefined,
+        revealable: [],
+        item: { kind: 'screenshot', artifact: { media_type: 'image/png', ref } },
+      } as unknown as Partial<FindingEvidenceItem>)
+      const { container } = render(<FindingEvidenceItems findingId="f1" items={[rec]} />)
+      expect(screen.getByText(/image\/png/)).toBeInTheDocument()
+      expect(container.querySelector('img, [src], a[href]')).toBeNull()
+    }
+  )
+})

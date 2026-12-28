@@ -226,6 +226,39 @@ describe('PropertyList', () => {
     expect(row.querySelector('dd')!.className).not.toContain('truncate')
   })
 
+  it('a name that may be cut stays on the line of its label on a phone', () => {
+    const { container } = render(
+      <PropertyList label="Properties">
+        <PropertyGroup>
+          <PropertyRow label="Assignee" cut>
+            Sam Rivera
+          </PropertyRow>
+        </PropertyGroup>
+      </PropertyList>
+    )
+    const value = container.querySelector('dd')!.className.split(' ')
+    expect(value).toContain('max-md:flex-1')
+    expect(value).not.toContain('max-md:flex-auto')
+  })
+
+  it('stands every label on the first line of its value, with or without `top`', () => {
+    const { container } = render(
+      <PropertyList label="Properties">
+        <PropertyGroup>
+          <PropertyRow label="Due">Dec 7, 2026</PropertyRow>
+          <PropertyRow label="Owners" top>
+            Two lines
+          </PropertyRow>
+        </PropertyGroup>
+      </PropertyList>
+    )
+    for (const row of container.querySelectorAll('[data-slot=property-row]')) {
+      expect(row.className).toContain('md:items-baseline')
+      expect(row.className.split(' ')).not.toContain('md:items-center')
+      expect(row.querySelector('dt')!.className).not.toContain('pt-1.5')
+    }
+  })
+
   it('shows an identifier as its value with a copy button, not a lone action', async () => {
     const id = '01a21c3e-9a56-74bd-80f5-f0e6efe46200'
     render(

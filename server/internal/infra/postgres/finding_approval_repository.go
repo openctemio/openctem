@@ -368,9 +368,17 @@ func (r *FindingApprovalRepository) selectQuery() string {
 			COALESCE(tier, ''), COALESCE(risk_class, ''), COALESCE(required_approvals, -1), policy_eval, decision_facts,
 			(SELECT COUNT(*) FROM approval_signoffs s
 			 WHERE s.tenant_id = a.tenant_id AND s.subject_type = 'finding_approval' AND s.subject_id = a.id),
-			a.batch_id, COALESCE(a.requested_via, '')
+			a.batch_id, COALESCE(a.requested_via, ''),
+			` + workGiverSQL("a") + `
 		FROM finding_status_approvals a
 	`
+}
+
+// workGiverSQL is the person who gave an AI agent the work in which it wrote
+// the row, from the label the server put on it; null for anything else.
+func workGiverSQL(alias string) string {
+	return `(SELECT vl.person_id::text FROM via_labels vl WHERE vl.tenant_id = ` + alias + `.tenant_id AND vl.id = ` + alias + `.via_id
+			 AND vl.kind = 'ai_agent' AND NOT vl.automatic)`
 }
 
 type approvalScanner interface {
@@ -396,6 +404,7 @@ func (r *FindingApprovalRepository) scanApprovalRow(scanner approvalScanner) (*v
 		closureReason   sql.NullString
 		required        int
 		batchID         sql.NullString
+		giver           sql.NullString
 	)
 
 	err := scanNullAsZero(scanner,
@@ -404,7 +413,7 @@ func (r *FindingApprovalRepository) scanApprovalRow(scanner approvalScanner) (*v
 		&rejectionReason, &status, &expiresAt, &a.CreatedAt, &a.Version, &actor, &decideBy, &closureReason,
 		&a.SelfApproved, &a.SelfApprovalReason, &a.SinglePerson,
 		&a.Tier, &a.RiskClass, &required, &a.PolicyEval, &a.DecisionFacts, &a.ApprovalsCollected, &batchID,
-		&a.RequestedVia,
+		&a.RequestedVia, &giver,
 	)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -419,6 +428,7 @@ func (r *FindingApprovalRepository) scanApprovalRow(scanner approvalScanner) (*v
 	if requestedBy.Valid {
 		a.RequestedBy, _ = shared.IDFromString(requestedBy.String)
 	}
+	a.WorkGiver = parseNullID(giver)
 	a.RequestedByActor = actor.String
 	a.ClosureReason = vulnerability.ClosureReason(closureReason.String)
 	a.Status = vulnerability.ApprovalStatus(status)

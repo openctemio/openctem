@@ -2402,6 +2402,12 @@ function FindingsContent() {
   const viewPending = baseViewId
     ? !openView && savedViewsLoading
     : !quickViewData && !!quickViewsLoading
+  const builtInLabelKey =
+    viewPending || baseView.kind === 'saved'
+      ? undefined
+      : baseView.kind === 'quick'
+        ? quickViewLabelKey(baseView.view.key)
+        : 'findings.view.all'
   const viewTitle = viewPending
     ? ''
     : baseView.kind === 'saved'
@@ -2430,12 +2436,14 @@ function FindingsContent() {
   // The finding page's list context (breadcrumb with this view, prev/next):
   // the query and the ids of the page shown, kept in the tab.
   const contextLabel = openView?.name ?? viewTitle
+  const contextLabelKey = openView ? undefined : builtInLabelKey
   useEffect(() => {
     if (!findingsResponse?.data?.length) return
     const perPage = findingsResponse.per_page || pagination.pageSize
     writeListContext({
       query: listQuery(buildFindingsEndpoint(apiFilters)),
       label: contextLabel,
+      labelKey: contextLabelKey,
       returnPath: `${window.location.pathname}${window.location.search}`,
       ids: findingsResponse.data.map((f) => f.id),
       offset: Math.max(0, ((findingsResponse.page || 1) - 1) * perPage),
@@ -2443,7 +2451,7 @@ function FindingsContent() {
       total: findingsResponse.total ?? findingsResponse.data.length,
       totalCapped: findingsResponse.total_capped === true,
     })
-  }, [findingsResponse, apiFilters, contextLabel, pagination.pageSize])
+  }, [findingsResponse, apiFilters, contextLabel, contextLabelKey, pagination.pageSize])
   // Phone cards have no header checkbox: "Select" starts the list's More.
   const isPhone = useIsMobile()
   const phoneSelect = usePhoneSelectMode(isPhone && !!findingsBulk)

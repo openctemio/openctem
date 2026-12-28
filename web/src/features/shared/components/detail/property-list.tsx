@@ -128,8 +128,13 @@ export interface PropertyRowProps {
   label: React.ReactNode
   /** The value: text, a link, chips or a control. Empty renders no row. */
   children?: React.ReactNode
-  /** A value of several lines (a list of owners): the label stays on the first line. */
+  /** A value of several lines (a list of owners): more air above and below on a phone. */
   top?: boolean
+  /**
+   * The value is one name that ends in an ellipsis when it is long: on a phone
+   * it stays on its label's line and takes what is left of it.
+   */
+  cut?: boolean
   /** Both columns of a two-column list (a long text, a list). */
   full?: boolean
   className?: string
@@ -159,7 +164,7 @@ function useValueUnder(ref: React.RefObject<HTMLDivElement | null>, shown: boole
   }, [ref, shown])
 }
 
-export function PropertyRow({ label, children, top, full, className }: PropertyRowProps) {
+export function PropertyRow({ label, children, top, cut, full, className }: PropertyRowProps) {
   const ref = React.useRef<HTMLDivElement>(null)
   const shown = !(
     children === null ||
@@ -180,7 +185,10 @@ export function PropertyRow({ label, children, top, full, className }: PropertyR
         // wraps inside its own column, so every value starts at the same x
         // and no label ends up alone above its value.
         'min-h-control min-w-0 gap-x-3 md:grid md:grid-cols-[6.75rem_minmax(0,1fr)]',
-        top ? 'md:items-start' : 'md:items-center',
+        // The label stands on the first line of its value, whatever the value
+        // is (a control, text, several lines); one line stays centred in the
+        // row's minimum height.
+        'md:content-center md:items-baseline',
         // Phone: a full-width 44 px line, the value at the end. The padding is
         // small enough that a 36 px control keeps the line at 44 px (2 + 36 +
         // 2 + the 1 px rule, then the minimum); a value of several lines
@@ -197,10 +205,14 @@ export function PropertyRow({ label, children, top, full, className }: PropertyR
         className
       )}
     >
-      <dt className={cn('max-w-full text-dense text-muted-foreground', top && 'md:pt-1.5')}>
-        {label}
-      </dt>
-      <dd className="min-w-0 text-dense break-words max-md:flex max-md:flex-auto max-md:flex-col max-md:items-end max-md:text-end max-md:group-data-under/row:items-start max-md:group-data-under/row:text-start">
+      <dt className="max-w-full text-dense text-muted-foreground">{label}</dt>
+      <dd
+        className={cn(
+          'min-w-0 text-dense break-words max-md:flex max-md:flex-col max-md:items-end max-md:text-end max-md:group-data-under/row:items-start max-md:group-data-under/row:text-start',
+          // Under its label only when less than 8rem is left beside it.
+          cut ? 'max-md:min-w-32 max-md:flex-1' : 'max-md:flex-auto'
+        )}
+      >
         {children}
       </dd>
     </div>

@@ -112,6 +112,8 @@ function labeledActor(
   known: { id?: string; name?: string },
   t: ActivityT
 ): ActivityActor {
+  // Whoever answers for an AI agent that ran by itself did not do this.
+  if (via.automatic) return { id: known.id, name: '', kind: 'user', via }
   const name =
     known.name || via.person?.name || (via.former_member ? t('actor.former', 'Former member') : '')
   return { id: known.id, name, kind: 'user', via }
@@ -133,7 +135,7 @@ export function findingActor(a: Activity, tr: ActivityT = enT): ActivityActor {
   }
   if (a.actor === 'ai' || t === 'ai') {
     // The person who gave it the work comes first; without one, the AI agent.
-    if (a.via?.person?.name) return labeledActor(a.via, {}, tr)
+    if (a.via?.automatic || a.via?.person?.name) return labeledActor(a.via, {}, tr)
     const ai = aiAgentOf(a)
     if (ai) return { name: ai.name, kind: 'ai', ai }
     // Rows written before AI agents carried their provenance.
@@ -254,6 +256,33 @@ function keptOpenEvent(m: Record<string, unknown>, t: ActivityT): EventText | nu
       }
     default:
       return null
+  }
+}
+
+/** The tags an entry names, and how many more there were. */
+function tagList(v: unknown, count: unknown): string {
+  const tags = Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
+  const more = typeof count === 'number' ? count - tags.length : 0
+  return [...tags, ...(more > 0 ? [`+${more}`] : [])].join(', ')
+}
+
+function tagsEvent(m: Record<string, unknown>, t: ActivityT): EventText {
+  const added = tagList(m.added, m.added_count)
+  const removed = tagList(m.removed, m.removed_count)
+  return {
+    icon: RefreshCw,
+    summary:
+      added && removed
+        ? t(
+            'findings.activity.event.tagsChanged',
+            'changed the tags: added {added}; removed {removed}',
+            { added, removed }
+          )
+        : added
+          ? t('findings.activity.event.tagsAdded', 'added tags: {added}', { added })
+          : removed
+            ? t('findings.activity.event.tagsRemoved', 'removed tags: {removed}', { removed })
+            : t('findings.activity.event.tagsChangedBare', 'changed the tags'),
   }
 }
 
@@ -569,6 +598,7 @@ export function describeFindingEvent(a: Activity, t: ActivityT = enT): EventText
         detail: reason,
       }
     case 'metadata_updated':
+      if (m.field === 'tags') return tagsEvent(m, t)
       return {
         icon: RefreshCw,
         summary: t('findings.activity.event.metadataUpdated', 'updated its details'),

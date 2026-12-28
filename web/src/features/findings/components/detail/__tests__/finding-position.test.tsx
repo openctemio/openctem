@@ -66,6 +66,21 @@ describe('useFindingPosition', () => {
     expect(res.violations.map((v) => v.id)).toEqual([])
   })
 
+  it('a built-in view is named in the language of the page, not of the visit to the list', async () => {
+    writeListContext({
+      query: '',
+      label: 'Mọi phát hiện',
+      labelKey: 'findings.view.all',
+      returnPath: '/findings',
+      ids: [id(1), id(2), id(3)],
+      offset: 0,
+      perPage: 3,
+      total: 3,
+    })
+    render(<FindingListCrumb findingId={id(2)} />)
+    expect(await screen.findByRole('link', { name: 'All findings' })).toBeInTheDocument()
+  })
+
   it('j and k move through the list, not while typing', async () => {
     render(
       <>

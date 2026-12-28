@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -150,6 +151,19 @@ type Grant struct {
 	FullData bool
 	// Flow is how the grant was obtained (FlowCode or FlowDevice).
 	Flow Flow
+	// AskFirst is what the person decided about being asked before each
+	// comment; nil when they did not decide.
+	AskFirst *bool
+}
+
+// AsksFirst reports whether the application asks its person before a write
+// the organization would let it do at once. Until the person decides, only a
+// grant they allowed to work for them (ScopeWork) does not ask.
+func (g *Grant) AsksFirst() bool {
+	if g.AskFirst != nil {
+		return *g.AskFirst
+	}
+	return !slices.Contains(g.Scopes, ScopeWork)
 }
 
 // AccessTTL is the life of an access token of the grant: shorter when the
@@ -243,6 +257,9 @@ const (
 // Repository persists clients, authorization requests, grants and tokens.
 // Every token and code argument is a hash.
 type Repository interface {
+	// MemberNames lists the names of the organization's active members and AI
+	// agents, for the check that an application does not pass for one of them.
+	MemberNames(ctx context.Context, tenantID shared.ID) ([]string, error)
 	// UpsertClient creates the client or, when client_id exists, refreshes
 	// its name, redirect URIs and metadata times. It returns the stored row.
 	UpsertClient(ctx context.Context, c *Client) (*Client, error)
@@ -282,7 +299,8 @@ type Repository interface {
 	// RedeemRequest marks the approved request redeemed and stores the grant
 	// it gives with its first tokens, in one transaction. A request that is
 	// no longer approved, or was approved before the person's credentials
-	// last changed, is ErrCodeReused, and nothing is stored.
+	// last changed, is ErrCodeReused, and nothing is stored. The scope for
+	// work follows what the person agrees to now; g.Scopes is what was stored.
 	RedeemRequest(ctx context.Context, requestID shared.ID, g *Grant, tokens ...Token) error
 	// SpendRequest marks an approved request redeemed without a grant: a
 	// refused exchange uses the code up.
@@ -294,8 +312,9 @@ type Repository interface {
 	GetGrantByToken(ctx context.Context, tokenHash string, kind TokenKind, now time.Time) (*Grant, error)
 	// RotateRefresh marks the refresh token used and stores the new tokens,
 	// in one transaction; the token must be unused (else ErrRefreshReused).
-	// scopes, when non-nil, narrows the grant.
-	RotateRefresh(ctx context.Context, tenantID shared.ID, oldHash string, scopes []Scope, now time.Time, tokens ...Token) error
+	// scopes, when non-nil, narrows the grant; the scope for work follows what
+	// the person agrees to now, and stored is the outcome.
+	RotateRefresh(ctx context.Context, tenantID shared.ID, oldHash string, scopes []Scope, now time.Time, tokens ...Token) (stored []Scope, err error)
 	// RevokeGrant revokes the grant and deletes its tokens.
 	RevokeGrant(ctx context.Context, tenantID, grantID shared.ID, reason string, now time.Time) error
 	// RevokeGrantsByUser revokes every live grant of the user in EVERY
@@ -308,6 +327,10 @@ type Repository interface {
 	// SetGrantScoped turns a live grant that may read all organization
 	// data back into a scoped one and reports whether a grant changed.
 	SetGrantScoped(ctx context.Context, tenantID, grantID shared.ID) (bool, error)
+	// SetGrantAskFirst stores what the person of a live grant decided about
+	// being asked and reports whether that changed something. Another
+	// person's grant is left alone.
+	SetGrantAskFirst(ctx context.Context, tenantID, userID, grantID shared.ID, ask bool, now time.Time) (bool, error)
 	// TouchGrant records the last use of a grant.
 	TouchGrant(ctx context.Context, tenantID, grantID shared.ID, ip string, now time.Time) error
 }

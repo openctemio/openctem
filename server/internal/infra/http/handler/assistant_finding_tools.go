@@ -47,14 +47,16 @@ func applyListDefault(a *findingListArgs, includeInformational bool) findingList
 		}
 		return false
 	}
-	if a.State == "" && a.Status == "" && !says(argState, argStatus) {
+	// A turn is never a closed finding's: naming one names the state.
+	turn := a.Turn != ""
+	if a.State == "" && a.Status == "" && !turn && !says(argState, argStatus) {
 		a.State = vulnerability.FindingLensOpen
 	}
 	var d findingListDefault
 	if a.Practice == "" && a.ExclPractice == "" && a.ComplianceRes == "" && !says("practice", practiceCompliance) {
 		a.ExclPractice, d.compliance = practiceCompliance, true
 	}
-	open := strings.EqualFold(a.State, vulnerability.FindingLensOpen) && !includeInformational
+	open := (turn || strings.EqualFold(a.State, vulnerability.FindingLensOpen)) && !includeInformational
 	if a.Severity == "" && a.Informational == nil && !says("severity", "informational") &&
 		(open || strings.EqualFold(a.Status, string(vulnerability.FindingStatusNew))) {
 		no := false
