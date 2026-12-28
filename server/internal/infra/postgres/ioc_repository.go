@@ -167,7 +167,7 @@ func (r *IOCRepository) ListByTenant(ctx context.Context, tenantID shared.ID, li
 	}
 	q := `SELECT ` + iocSelectColumns + `
 		FROM iocs WHERE tenant_id = $1 AND active = TRUE
-		ORDER BY last_seen_at DESC LIMIT $2 OFFSET $3`
+		ORDER BY last_seen_at DESC, id DESC LIMIT $2 OFFSET $3`
 	rows, err := r.db.QueryContext(ctx, q, tenantID.String(), limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("list iocs: %w", err)
@@ -213,7 +213,7 @@ func (r *IOCRepository) ListMatchesByIOC(ctx context.Context, tenantID, iocID sh
 		       ON f.id = m.finding_id AND f.tenant_id = m.tenant_id
 		WHERE m.tenant_id = $1 AND m.ioc_id = $2
 		  AND (m.finding_id IS NULL OR (f.id IS NOT NULL AND ` + visible + `))
-		ORDER BY m.matched_at DESC
+		ORDER BY m.matched_at DESC, m.id DESC
 		LIMIT $3 OFFSET $4`
 	rows, err := r.db.QueryContext(ctx, q, args...)
 	if err != nil {
@@ -259,7 +259,7 @@ func (r *IOCRepository) ListMatchesByTenant(ctx context.Context, tenantID shared
 		       ON i.id = m.ioc_id AND i.tenant_id = m.tenant_id
 		WHERE m.tenant_id = $1
 		  AND (m.finding_id IS NULL OR (f.id IS NOT NULL AND ` + visible + `))
-		ORDER BY m.matched_at DESC
+		ORDER BY m.matched_at DESC, m.id DESC
 		LIMIT $2 OFFSET $3`
 	rows, err := r.db.QueryContext(ctx, q, args...)
 	if err != nil {
