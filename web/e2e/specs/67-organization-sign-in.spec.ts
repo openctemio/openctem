@@ -151,6 +151,38 @@ test.describe('organization sign-in', { tag: ['@auth'] }, () => {
     }
   })
 
+  test('a browser left without an organization by v0.37.0 frees itself', async ({
+    page,
+    context,
+  }) => {
+    await signIn(page)
+    await page.waitForURL((u) => u.pathname === '/', { timeout: 30_000 })
+    // The cookies v0.37.0 left: the callback's token, which names no
+    // organization, and the organization's bare name.
+    const refresh = (await context.cookies()).find((c) => c.name === 'refresh_token')!
+    const account = await page.request.post('/api/v1/auth/account-token', {
+      data: { refresh_token: refresh.value },
+    })
+    expect(account.status(), await account.text()).toBe(200)
+    const token = (await account.json()) as { access_token: string; refresh_token?: string }
+    const { hostname } = new URL(env.baseURL)
+    const base = { domain: hostname, path: '/', sameSite: 'Lax' as const }
+    const current = (await context.cookies()).find((c) => c.name === 'refresh_token')!
+    await context.clearCookies()
+    await context.addCookies([
+      { ...base, httpOnly: true, name: 'auth_token', value: token.access_token },
+      { ...base, httpOnly: true, name: 'refresh_token', value: token.refresh_token ?? current.value },
+      { ...base, name: 'app_tenant', value: env.slug },
+    ])
+    let landings = 0
+    page.on('request', (r) => {
+      if (new URL(r.url()).pathname === '/auth/continue') landings += 1
+    })
+    await page.goto('/findings')
+    await expectWorkingFindings(page)
+    expect(landings).toBe(1)
+  })
+
   test('signing in again to confirm an action comes back to the page', async ({ page }) => {
     await signIn(page, '&redirect=%2Ffindings')
     await expectWorkingFindings(page)
