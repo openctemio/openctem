@@ -59,6 +59,13 @@ type FullDataChecker interface {
 	HasFullDataRole(ctx context.Context, tenantID, userID shared.ID) (bool, error)
 }
 
+// ReachCounter counts, per user, the assets of the tenant a connection of that
+// user reads without full data access (postgres.DataScopeRepository). A user
+// without any has no entry.
+type ReachCounter interface {
+	CountKeyAssets(ctx context.Context, tenantID shared.ID, userIDs []shared.ID) (map[shared.ID]int, error)
+}
+
 // AuditLogger is the slice of the audit service the authorization server
 // writes to.
 type AuditLogger interface {
@@ -75,6 +82,7 @@ type Service struct {
 	members       MembershipChecker
 	permissions   HolderPermissions
 	fullData      FullDataChecker
+	reach         ReachCounter
 	factor        SecondFactor
 	refusals      recentRefusals
 	stepUp        shared.RecentAuthGate
@@ -108,6 +116,9 @@ type Config struct {
 	// read all organization data (RFC-062 MA25); nil keeps every connection
 	// scoped.
 	FullData FullDataChecker
+	// Reach counts the assets a connection of a person reads, shown before
+	// they connect; optional.
+	Reach ReachCounter
 	// Connections lists and manages connections (RFC-062 §12); optional.
 	Connections mcpoauth.ConnectionRepository
 	// Clients manages registered clients and the purge (RFC-062 §5).
@@ -149,7 +160,7 @@ func NewService(c Config) (*Service, error) {
 	}
 	return &Service{
 		repo: c.Repository, endpoints: c.Endpoints, pepper: c.Pepper, oldPeppers: c.OldPeppers,
-		fetcher: c.Fetcher, members: c.Members, permissions: c.Permissions, fullData: c.FullData, factor: c.SecondFactor, audit: c.Audit,
+		fetcher: c.Fetcher, members: c.Members, permissions: c.Permissions, fullData: c.FullData, reach: c.Reach, factor: c.SecondFactor, audit: c.Audit,
 		policies: c.Policies, trustedHosts: NormalizeTrustedHosts(c.TrustedClientHosts), connections: c.Connections,
 		clients: c.Clients, dcrEnabled: c.DynamicRegistration, replay: c.Replay,
 		confirmations:  c.Confirmations,
