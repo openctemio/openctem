@@ -2,7 +2,7 @@
 
 Design: [RFC-140](../rfcs/RFC-140-rule-packs.md). Code: `pkg/domain/contentrule` (rule format, validation,
 engine), `internal/app/contentrule` (engines per organization, built-in packs, organization rules),
-`internal/app/ingest/detection_rules.go` (ingest wiring).
+`internal/app/ingest/detection_rules.go` (ingest wiring), `internal/app/pagemon/record.go` (page monitoring).
 
 ## Rules
 
@@ -56,6 +56,11 @@ rules:
 
 ## Where rules run
 
+In two places: on what a scan report says about a web service, and on the raw pages and scripts page
+monitoring fetches.
+
+### Scan reports
+
 At ingest, before anything is stored (`matchDetectionRules`). For each `http_service` asset of a report the
 document holds: the URL, the final URL (`redirect_url`), the title, the `Server` header (`web_server`), the
 cookie names of `http_posture`, the favicon hash and the paths of the report's endpoints on the same origin
@@ -67,8 +72,25 @@ that are scripts. Reports carry no other header value and no cookie value
   (`rules:<pack>@<version>` or `rules:organization`), category, vendor, CPE and confidence are recorded.
 - Secret matches are written, once the asset exists and only for assets the report may change, as
   exposures through the EASM exposure writer.
-- A component that holds a raw web response calls `contentrule.Service.ScanDocument(tenant, asset,
-  document)` before it normalizes or masks it.
+
+### Watched pages and scripts
+
+Page monitoring ([RFC-138](../rfcs/RFC-138-web-page-monitoring.md)) passes each fetch of a watched URL that
+answered (status 2xx or 3xx) to `contentrule.Service.ScanDocument(tenant, asset, document)` while the body
+is still raw: the URL, the final URL and the body. Only here do rules read a whole body. The body is not
+kept or logged.
+
+- Every fetch is read, also when the content did not change, so a new rule finds what was already there.
+- Only secret matches are recorded. Technology matches of these fetches are not.
+- The exposure shows the URL with secrets in it hidden. A script the platform follows from its page is
+  keyed on its address without build hashes and cache-busting parameters, so a rebuilt bundle does not
+  raise the same secret again. Sighting it again never reopens a closed exposure.
+- A fetch the scan fails on is recorded as usual and the failure is logged.
+- Which URLs are fetched is decided when the fetch is dispatched (watches, then the scope gate with its
+  exclusions). A URL nobody watches is never read.
+
+One report carries at most 200 captures, 512 KiB of body each and 24 MiB together; each is scanned within
+the per-document limits above, so a report costs at most about 20 seconds of scanning.
 
 Each organization's engine is the stable platform rule packs plus its enabled rules, compiled once and
 reused for a minute; a change to its rules drops it at once. Parsed platform packs are cached by digest.

@@ -154,7 +154,9 @@ published version becomes `superseded`.
 - **Owner.** Publishing (and switching on) makes the caller the owner live
   runs act as. Editing the draft does not change the owner any more: a draft
   only simulates, and nothing an editor changes acts before someone publishes
-  it. Publishing needs the permission of every step of the definition it
+  it. Switching on, publishing, rolling back and continuing a paused run need a
+  person: a request without one (a key that belongs to the organization) is
+  refused with 403. Such a key can switch an automation off. Publishing needs the permission of every step of the definition it
   stores: the service runs the check on that exact definition (a concurrent
   draft edit cannot slip an unchecked step in), and stores the version and
   switches the automation live in one transaction. Rollback checks the old

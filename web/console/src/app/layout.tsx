@@ -6,6 +6,7 @@ import './console.css'
 import { Providers } from '@/app/providers'
 import { getDirFromLocale, defaultLocale, isSupportedLocale } from '@/lib/i18n'
 import { NavProgressBar } from '@/components/layout/nav-progress'
+import { PageFilesGuard } from '@/components/layout/page-files-guard'
 import { brandSettings } from '@/lib/brand-settings'
 import { BRAND_INK } from '@/lib/brand'
 import { firstPaintFonts } from '@console/lib/first-paint-fonts'
@@ -42,6 +43,7 @@ export default async function ConsoleRootLayout({
   return (
     <html lang={locale} dir={dir} style={brandStyle} suppressHydrationWarning>
       <body className="antialiased" suppressHydrationWarning>
+        <PageFilesGuard locale={locale} nonce={nonce} />
         <Providers dir={dir} locale={locale} nonce={nonce} brand={brand}>
           {children}
         </Providers>

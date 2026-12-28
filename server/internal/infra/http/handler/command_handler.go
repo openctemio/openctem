@@ -733,6 +733,10 @@ func (h *CommandHandler) List(w http.ResponseWriter, r *http.Request) {
 		Page:     paging.Page,
 		PerPage:  paging.PerPage,
 	}
+	input.CampaignReader = onNoCampaign()
+	if h.findingScope != nil {
+		input.CampaignReader = h.findingScope.CampaignReader(r.Context())
+	}
 
 	result, err := h.service.List(r.Context(), input)
 	if err != nil {

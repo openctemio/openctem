@@ -221,17 +221,20 @@ tabs by role), `src/features/sensors`, `src/lib/api/sensor-*`, API
 
 ## Settings navigation
 
-Every settings page is listed once, in `src/config/settings-nav.ts` (groups My
-account, Organization, People and access, Sign-in and oversight, Approvals,
+Every settings page is listed once, in `src/config/settings-nav.ts` (groups You
+in this organization, Organization, AI, People and access, Sign-in and security,
 Findings and assets, Scanning, Tools and sensors, Integrations; a long group has
-`section` sub-headings, e.g. Tools and sensors: Detection content, Scanner
-content). The rail starts with "Back to app" and "All settings" (the `/settings`
-overview). Place a page by the task it serves, and never
-put an organization page in My account or a personal page elsewhere. That config drives the settings rail (the left sidebar
-swaps to it on `/settings/*`, `/account/*` and each item's URL; in the phone
-drawer "Settings" and "Back to app" switch the open drawer between the two sets
-in place, `components/layout/sidebar-nav-view.tsx`), the `/settings`
-overview and the Settings section of the command palette. Search in all three
+`section` sub-headings, e.g. Tools and sensors: Detection content, Freshness and
+keys). The rail starts with "Back to app" and opens one group at a time: the
+group of the current page, until the person opens another. There is no overview
+page: `/settings` opens General, or the first page of the menu this person may
+open (`settingsHome`). Place a page by the task it serves, and never put an
+organization page in You in this organization or a personal page elsewhere. That
+config drives the settings rail (the left sidebar swaps to it on `/settings/*`;
+in the phone drawer "Settings" and "Back to app" switch the open drawer between
+the two sets in place, `components/layout/sidebar-nav-view.tsx`; on a phone and
+beside the tablet rail a "Settings menu" button above the page opens it) and the
+Settings section of the command palette. Search in both
 (`src/config/settings-search.ts`) also finds the settings inside a page: an
 item's `anchors` name elements by id, and a result links to `<url>#<id>`, where
 the page scrolls to and outlines it. A settings form saves through

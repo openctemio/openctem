@@ -1,4 +1,5 @@
 {
+  "errors.AI_ANSWER_REPLACED": "Đã có câu trả lời mới hơn. Hãy xem câu đó.",
   "errors.AI_CHECK_NOT_AVAILABLE": "Tổ chức này chưa cài đặt hoặc đã tắt AI phân loại, nên lượt kiểm tra không hỏi được gì.",
   "errors.AI_CHECK_SETTINGS_CHANGED": "Cài đặt AI đã thay đổi. Ước tính đang được làm lại, hãy xem trước khi bắt đầu.",
   "errors.APPROVAL_REQUIRED": "Thay đổi này cần người phê duyệt. Hãy gửi yêu cầu phê duyệt.",
@@ -234,6 +235,7 @@
   "errors.oldTab.file": "Hãy sao chép nội dung bạn đã nhập rồi tải lại trang.",
   "errors.oldTab.reloadedAction": "Thao tác vừa rồi chưa được thực hiện. Hãy thực hiện lại.",
   "errors.oldTab.title": "{product} vừa được cập nhật",
+  "errors.pageFilesLost": "Trang này chưa tải xong.",
   "errors.reference": "Mã tham chiếu: {id}",
   "errors.rootError.body": "Đã có lỗi ngoài dự kiến. Hãy thử lại.",
   "errors.rootError.home": "Về trang chủ",

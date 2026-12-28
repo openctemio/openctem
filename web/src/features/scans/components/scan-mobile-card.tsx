@@ -5,7 +5,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { MetaLine, RelativeTime, RunStatusBadge, type MobileRowSelection } from '@/features/shared'
 import { useTranslation } from '@/context/i18n-provider'
 import type { ScanConfig } from '@/lib/api/scan-types'
-import { lastRunOf, lastRunReason, scanTypeLabel } from '../lib/scan-status'
+import { isWaitingForSensor, lastRunOf, lastRunReason, scanTypeLabel } from '../lib/scan-status'
 import { ScanApprovalBadge } from './approval/scan-approval-badge'
 import { IntensityBadge } from './intensity-badge'
 import { BreakText } from '@/features/shared/components/break-text'
@@ -49,13 +49,7 @@ export function ScanMobileCard({
   const { t, locale } = useTranslation()
   const run = lastRunOf(config)
   const type = scanTypeLabel(config, t)
-  const ts = run?.task_summary
-  const waiting =
-    !!run &&
-    (run.status === 'running' || run.status === 'pending') &&
-    !!ts &&
-    ts.total > 0 &&
-    ts.queued === ts.total
+  const waiting = isWaitingForSensor(run)
   return (
     <div
       data-slot="scan-card"

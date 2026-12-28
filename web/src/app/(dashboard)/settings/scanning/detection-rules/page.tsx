@@ -15,7 +15,7 @@ export default function DetectionRulesSettingsPage() {
           title={t('settings.item.detectionRules', 'Detection rules')}
           description={t(
             'contentRules.page.description',
-            'Rules read the web responses your scans already fetch: technology rules name products and versions, sensitive-data rules find keys, tokens and internal names. A found secret is kept masked, never in full. Every scan records the rule versions it used.'
+            'Rules name technologies from scans and find secrets in watched pages.'
           )}
         />
         <ContentRulesPanel />
