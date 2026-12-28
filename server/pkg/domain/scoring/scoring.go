@@ -34,7 +34,7 @@ const (
 // background. No migration is needed.
 const (
 	RiskModelVersion     = 2
-	PriorityModelVersion = 2
+	PriorityModelVersion = 3
 )
 
 // ModelVersion returns this build's model version for a kind.
@@ -50,7 +50,7 @@ func ModelSummary(k Kind) string {
 	if k == KindAssetRisk {
 		return "Likelihood and impact asset risk model"
 	}
-	return "Priority classification P0 to P3 with the exploitation floor: a known-exploited (KEV) or validated finding is at least P1 after controls, AI triage and tenant rules"
+	return "An asset that was reached from the internet counts as reachable for the priority of its findings, whatever its exposure says"
 }
 
 // Kinds lists every kind.
@@ -86,6 +86,37 @@ type QueueItem struct {
 	ScoringChangeID *int64
 	// EnqueuedAt is when the asset was queued: its place in the queue.
 	EnqueuedAt time.Time
+	// Model is set when the asset has an open finding from before this
+	// build's model that the model has not ranked yet, whatever queued it.
+	Model *ModelChange
+}
+
+// ModelChange is a platform model version: its scoring change and when it
+// was registered.
+type ModelChange struct {
+	ID int64
+	At time.Time
+	// Closed: its last summary is sent (MaxSummaries). Deadlines still count
+	// from At, but a move is announced like on any other day.
+	Closed bool
+}
+
+// MaxSummaries bounds the summaries of one scoring change to one organization:
+// the first, and one more when findings moved after it. Without an end a
+// finding that is never ranked would hold back single messages for ever.
+const MaxSummaries = 2
+
+type modelChangeKey struct{}
+
+// WithModelChange marks a recompute caused by a new platform model.
+func WithModelChange(ctx context.Context, c ModelChange) context.Context {
+	return context.WithValue(ctx, modelChangeKey{}, c)
+}
+
+// ModelChangeFrom returns the platform model change behind a recompute.
+func ModelChangeFrom(ctx context.Context) (ModelChange, bool) {
+	c, ok := ctx.Value(modelChangeKey{}).(ModelChange)
+	return c, ok
 }
 
 // QueueStats is the depth of the queue and the age of its oldest due row.
@@ -109,6 +140,13 @@ type ChangeImpact struct {
 	RaisedToP0         int // of those, now P0
 	Lowered            int // moved to a lower priority
 	DeadlinesTightened int // SLA deadlines that moved earlier
+	// P0 names the findings of RaisedToP0, for the list the summary links to.
+	P0 []shared.ID
+}
+
+// Empty tells that nothing was recomputed or moved.
+func (c ChangeImpact) Empty() bool {
+	return c.Checked == 0 && c.Changed == 0 && c.DeadlinesTightened == 0
 }
 
 // Add sums o into c.
@@ -119,6 +157,7 @@ func (c *ChangeImpact) Add(o ChangeImpact) {
 	c.RaisedToP0 += o.RaisedToP0
 	c.Lowered += o.Lowered
 	c.DeadlinesTightened += o.DeadlinesTightened
+	c.P0 = append(c.P0, o.P0...)
 }
 
 // ChangeSummary is the one notification a scoring change sends a tenant
@@ -166,3 +205,30 @@ type PriorityQueue interface {
 // SummarySender sends one scoring change summary inside tx (the transaction
 // that marks it notified), typically by writing a notification outbox row.
 type SummarySender func(ctx context.Context, tx *sql.Tx, s ChangeSummary) error
+
+// LastModelChange is what the newest priority model did to an organization's
+// open findings.
+type LastModelChange struct {
+	ChangeID int64
+	At       time.Time
+	// Finished: every finding is ranked and the summary is out.
+	Finished bool
+	ChangeImpact
+	// Assets caused it, most urgent first: reached from the internet, not
+	// public, with open findings. AssetsTotal counts those past the list too.
+	// Both hold only what the caller may see.
+	Assets      []ModelChangeAsset
+	AssetsTotal int
+	// Limited: the caller does not see every asset of the organization, so
+	// the list can hold fewer than the counts say.
+	Limited bool
+}
+
+// ModelChangeAsset is one asset behind a model change.
+type ModelChangeAsset struct {
+	ID           shared.ID
+	Name         string
+	Class        string // the most urgent class of its open findings
+	OpenFindings int
+	Exposure     string // as recorded, never public
+}
