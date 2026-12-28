@@ -22,8 +22,8 @@ import (
 )
 
 // MarkDuplicateOf folds duplicateID into canonicalID, both of tenantID, in one
-// transaction. Both rows are locked (in id order, so two opposite requests
-// cannot deadlock) and the duplicate rules are checked again under the lock,
+// transaction. Both rows are locked (in the global lock order of findings, so
+// two opposite requests or a batched writer cannot deadlock) and the duplicate rules are checked again under the lock,
 // so a concurrent change cannot slip past the checks the caller made. A
 // finding that is not in the tenant is not found.
 func (r *FindingRepository) MarkDuplicateOf(ctx context.Context, tenantID, duplicateID, canonicalID shared.ID, actorID string) error {
@@ -66,8 +66,8 @@ func (r *FindingRepository) MarkDuplicateOf(ctx context.Context, tenantID, dupli
 	return nil
 }
 
-// lockDuplicateCandidates locks the two findings of the tenant, in id order,
-// and returns them by id; a finding not in the tenant is absent.
+// lockDuplicateCandidates locks the two findings of the tenant, in the global
+// lock order (finding_lock_order.go), and returns them by id; a finding not in the tenant is absent.
 func lockDuplicateCandidates(ctx context.Context, tx *sql.Tx, tenant string, ids ...shared.ID) (map[string]vulnerability.DuplicateCandidate, error) {
 	strs := make([]string, 0, len(ids))
 	for _, id := range ids {
@@ -77,7 +77,7 @@ func lockDuplicateCandidates(ctx context.Context, tx *sql.Tx, tenant string, ids
 		SELECT id, COALESCE(asset_id::text, ''), status, source
 		FROM findings
 		WHERE tenant_id = $1 AND id = ANY($2::uuid[])
-		ORDER BY id
+		ORDER BY `+findingLockOrderSQL+`
 		FOR UPDATE`, tenant, pq.Array(strs))
 	if err != nil {
 		return nil, fmt.Errorf("lock findings to merge: %w", err)
