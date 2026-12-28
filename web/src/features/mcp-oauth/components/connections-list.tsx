@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Switch } from '@/components/ui/switch'
 import { EmptyState, ErrorState } from '@/features/shared'
 import {
   DataTableRowActions,
@@ -31,9 +32,16 @@ interface ConnectionsListProps {
   onRevoke: (id: string) => Promise<void>
   /** Sets a connection that reads all organization data back to its person's scope. */
   onScope?: (id: string) => Promise<void>
+  /** Decides whether an application asks before each comment (the person's own page). */
+  onAskFirst?: (id: string, ask: boolean) => Promise<void>
+  /** What the organization lets AI do with a comment; only "run" leaves a choice. */
+  organizationComments?: 'run' | 'ask' | 'never'
   emptyTitle: string
   emptyDescription: string
 }
+
+const canComment = (c: McpConnection) =>
+  c.scopes.some((s) => s === 'mcp:work' || s === 'mcp:findings.comment')
 
 /** Rows shown at first, and added by each "Show more". */
 const STEP = 20
@@ -52,6 +60,8 @@ export function ConnectionsList({
   showUser = false,
   onRevoke,
   onScope,
+  onAskFirst,
+  organizationComments = 'run',
   emptyTitle,
   emptyDescription,
 }: ConnectionsListProps) {
@@ -60,6 +70,7 @@ export function ConnectionsList({
   const [pending, setPending] = useState<McpConnection | null>(null)
   const [busy, setBusy] = useState(false)
   const [scoping, setScoping] = useState<string | null>(null)
+  const [asking, setAsking] = useState<string | null>(null)
   const [shown, setShown] = useState(STEP)
 
   if (isLoading) {
@@ -121,6 +132,48 @@ export function ConnectionsList({
     } finally {
       setScoping(null)
     }
+  }
+
+  const askFirst = async (c: McpConnection, ask: boolean) => {
+    if (!onAskFirst) return
+    setAsking(c.id)
+    try {
+      await onAskFirst(c.id, ask)
+    } catch (err) {
+      toast.error(
+        getErrorMessage(
+          err,
+          t('mcp.connections.askFirstFailed', 'Could not change the application')
+        )
+      )
+    } finally {
+      setAsking(null)
+    }
+  }
+
+  /** Whether it asks before each comment: the person's switch, or a line where there is no choice. */
+  const comments = (c: McpConnection) => {
+    if (!canComment(c) || c.asks_first === undefined || organizationComments === 'never')
+      return null
+    const line = (text: string) => <p className="text-muted-foreground text-xs">{text}</p>
+    if (organizationComments === 'ask')
+      return line(
+        t('mcp.connections.organizationAsks', 'Your organization asks before each comment')
+      )
+    if (!onAskFirst)
+      return c.asks_first ? line(t('mcp.connections.asksFirst', 'Asks before each comment')) : null
+    const label = t('mcp.connections.askFirst', 'Ask before each comment')
+    return (
+      <label className="flex min-h-9 w-fit items-center gap-2 text-sm">
+        <Switch
+          checked={c.asks_first}
+          disabled={asking === c.id}
+          onCheckedChange={(on) => void askFirst(c, on)}
+          aria-label={`${label}, ${c.client_name}`}
+        />
+        {label}
+      </label>
+    )
   }
 
   // One row menu, as on the other lists: limiting to the person's own data
@@ -191,6 +244,7 @@ export function ConnectionsList({
                   </Badge>
                 ))}
               </div>
+              {comments(c)}
               <p className="text-muted-foreground text-xs">
                 {[
                   t('mcp.connections.connectedOn', 'Connected {date}', {

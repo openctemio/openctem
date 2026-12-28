@@ -114,6 +114,7 @@ func TestExposureTextIsReadThroughTheEntity(t *testing.T) {
 		"internal/app/rekey/rekey.go":                             "reads the sealed secret",
 		"internal/infra/postgres/credential_fingerprint_rekey.go": "writes the secret's fingerprint",
 		"internal/infra/postgres/credential_secret_backfill.go":   "seals the secret",
+		"internal/infra/postgres/leaked_clear_fields.go":          "counts and encrypts readable extra fields",
 		"cmd/encrypt-credentials/main.go":                         "counts unsealed secrets",
 	}
 	stored := regexp.MustCompile(`\.Stored(Details|Description)\(`)

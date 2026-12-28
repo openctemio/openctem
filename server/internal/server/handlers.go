@@ -676,6 +676,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	var aiSettings *handler.AISettingsHandler
 	if svc.TenantAI != nil {
 		aiSettings = handler.NewAISettingsHandler(svc.TenantAI, v, log)
+		if svc.MoveFollowers != nil {
+			aiSettings.SetConfirmFollowers(svc.MoveFollowers.ConfirmIsFollowed)
+		}
 	}
 	var assistantH *handler.AssistantHandler
 	if svc.AssistantConversations != nil {
@@ -698,6 +701,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 			// Pentest campaigns above the organization's TLP limit for AI
 			// applications never reach an AI client.
 			mcpHandler.SetAIPolicy(mcpPolicies)
+			mcpSettings.SetActGroups(mcpHandler.ActGroups)
 		}
 	}
 	if mcpHandler != nil && svc.Scope != nil {
@@ -736,6 +740,11 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		// Proposal tools file requests another person decides; they need
 		// the person behind an OAuth connection.
 		mcpHandler.SetProposalTools(svc.Vulnerability, mcpDiscovery.Endpoints.Issuer)
+		if svc.FindingActions != nil && svc.Notification != nil && repos.ViaLabel != nil {
+			mcpHandler.SetActTools(handler.MCPActServices{Fixes: svc.FindingActions, Requests: svc.Vulnerability, Labels: repos.ViaLabel, Notifier: svc.Notification})
+		}
+		mcpConnections.SetConfirmationCheck(mcpHandler.ConfirmationChanged)
+		setMCPActLimits(mcpHandler, middleware.NewRedisAuthRateLimitBackend(deps.RedisClient, log), log)
 		if svc.Pentest != nil {
 			mcpHandler.SetPentestDraftTool(svc.Pentest, mcpDiscovery.Endpoints.Issuer)
 		}
@@ -1052,7 +1061,10 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 				return postgres.ReadOpsSnapshot(ctx, deps.DB.DB)
 			},
 			repos.Admin, shippedSchemaVersion(log), log).
-			WithApprovals(adminApprovalRepo.Waiting),
+			WithApprovals(adminApprovalRepo.Waiting).
+			WithAIAutomationsRefused(func(ctx context.Context) (int, error) {
+				return postgres.CountAIAutomationsRefused(ctx, deps.DB.DB)
+			}),
 		AdminPlatformUser: handler.NewAdminPlatformUserHandler(
 			postgres.NewPlatformUserDirectory(deps.DB).WithMaxLoginAttempts(cfg.Auth.MaxLoginAttempts),
 			newPlatformUserService(repos, svc, cfg, deps.DB, log),
