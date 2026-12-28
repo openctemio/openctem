@@ -149,7 +149,7 @@ export function AITriageButton({
       } else if (result?.status === 'with_ai') {
         toast.info(
           result.onHold
-            ? t('findings.aiTriage.button.onHold', 'AI has it, on hold')
+            ? t('findings.aiTriage.toast.onHold', 'AI has it, on hold')
             : t('findings.aiTriage.button.alreadyHas', 'AI already has it'),
           { id: `triage-${findingId}` }
         )
