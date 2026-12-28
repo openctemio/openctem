@@ -532,9 +532,6 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	if svc.SLA != nil && repos.FindingSLARestart != nil {
 		vulnHandler.SetSLABasis(svc.SLA, repos.FindingSLARestart)
 	}
-	if svc.BulkGuard != nil {
-		vulnHandler.SetBulkGuard(svc.BulkGuard)
-	}
 	if svc.Retest != nil {
 		// Retest of the open findings of selected vulnerabilities.
 		vulnHandler.SetBulkRetester(svc.Retest)
