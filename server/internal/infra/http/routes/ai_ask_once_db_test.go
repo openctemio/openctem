@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	aicheckapp "github.com/openctemio/openctem/server/internal/app/aicheck"
 	aitriage "github.com/openctemio/openctem/server/internal/app/aitriage"
@@ -260,5 +261,90 @@ func TestAIAskOnce_JudgedWhenAsked_DB(t *testing.T) {
 	}
 	if n := o.count(`SELECT count(*) FROM ai_checks WHERE id = $1 AND state = 'done'`, a); n != 1 {
 		t.Fatal("the work does not end")
+	}
+}
+
+// Making a work holds nothing yet, so nobody's press waits for it: up to 20,000
+// findings are written without the organization's queue lock.
+func TestAIAskOnce_MakingAWorkHoldsNoPress_DB(t *testing.T) {
+	o := newAskOnce(t)
+	tx, err := o.db.BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	// The lock a press holds while it is put into the queue.
+	if _, err := tx.ExecContext(t.Context(), `SELECT pg_advisory_xact_lock(hashtextextended('ai-work-queue:' || $1, 0))`, o.org); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	if _, err := o.checks.Create(ctx, aicheck.New{
+		ID: shared.NewID(), Tenant: shared.MustIDFromString(o.org), Person: shared.MustIDFromString(o.starter.id), LimitTokens: 1000000,
+	}, []shared.ID{shared.MustIDFromString(o.f[0])}); err != nil {
+		t.Fatalf("making a work waited for the queue: %v", err)
+	}
+}
+
+// Two works made at the same moment over the same findings: each finding is
+// asked once, the other work counts it as already with AI, and both end. A work
+// leaves a finding out for good, so neither ever waits for the other.
+func TestAIAskOnce_TwoWorksAtOnce_DB(t *testing.T) {
+	o := newAskOnce(t)
+	ctx, org := context.Background(), shared.MustIDFromString(o.org)
+	findings := []shared.ID{shared.MustIDFromString(o.f[0]), shared.MustIDFromString(o.f[1]), shared.MustIDFromString(o.f[2])}
+	works := []shared.ID{shared.NewID(), shared.NewID()}
+	var wg sync.WaitGroup
+	made := make([]error, len(works))
+	for i, person := range []policyUser{o.starter, o.other} {
+		wg.Go(func() {
+			_, made[i] = o.checks.Create(ctx, aicheck.New{ID: works[i], Tenant: org, Person: shared.MustIDFromString(person.id), LimitTokens: 1000000}, findings)
+		})
+	}
+	wg.Wait()
+	for i, id := range works {
+		if made[i] != nil {
+			t.Fatal(made[i])
+		}
+		for _, f := range o.f {
+			q := shared.NewID().String()
+			o.exec(`INSERT INTO ai_check_questions (id, check_id, tenant_id, key, place, in_trial) VALUES ($1, $2, $3, $4, 0, true)`, q, id.String(), o.org, f)
+			// The input as the finding is described now: an answer to it counts.
+			o.exec(`UPDATE ai_check_findings SET question_id = $3, in_trial = true, input = 'one' WHERE check_id = $1 AND finding_id = $2`, id.String(), f, q)
+		}
+		o.exec(`UPDATE ai_checks SET state = 'in_line', lined_up_at = now() WHERE id = $1`, id.String())
+	}
+
+	engine := aicheckapp.NewEngine(o.checks, everyRight{}, sameAsBefore{}, onePlace("test:"+o.org), logger.NewNop())
+	done := func() int {
+		return o.count(`SELECT count(*) FROM ai_checks WHERE tenant_id = $1 AND state = 'done'`, o.org)
+	}
+	for round := 0; round < 20 && done() < len(works); round++ {
+		for _, id := range works {
+			var state string
+			if err := o.db.QueryRowContext(ctx, `SELECT state FROM ai_checks WHERE id = $1`, id.String()).Scan(&state); err != nil {
+				t.Fatal(err)
+			}
+			if state == "done" {
+				continue
+			}
+			if err := engine.Step(ctx, aicheck.Working{Tenant: org, Check: id, State: aicheck.State(state)}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		// The model answers what was asked; the person lets the rest of a tried work run.
+		o.exec(`INSERT INTO ai_triage_verdicts (run_id, tenant_id, verdict, reasons)
+			SELECT id, tenant_id, 'real', '[{"text":"r","quote":"q"}]' FROM ai_triage_results WHERE tenant_id = $1 AND status = 'pending'`, o.org)
+		o.exec(`UPDATE ai_triage_results SET status = 'completed', completed_at = clock_timestamp() WHERE tenant_id = $1 AND status = 'pending'`, o.org)
+		o.exec(`UPDATE ai_checks SET state = 'running', first_seen = true WHERE tenant_id = $1 AND state = 'review'`, o.org)
+	}
+	if n := done(); n != len(works) {
+		t.Fatalf("%d works ended, want %d", n, len(works))
+	}
+	for _, f := range o.f {
+		o.runs(f, 1)
+		if n := o.count(`SELECT count(*) FROM ai_check_findings WHERE finding_id = $1 AND left_out = 'already_with_ai'`, f); n != 1 {
+			t.Errorf("%d works count it as already with AI, want 1", n)
+		}
 	}
 }

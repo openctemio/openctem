@@ -86,7 +86,10 @@ func (r *AIChecks) Create(ctx context.Context, c aicheck.New, findings []shared.
 	if c.Prepare {
 		level = "prepare"
 	}
-	err = r.locked(ctx, c.Tenant, func(tx *sql.Tx) error {
+	// Without the organization's queue lock: a check that is being made holds no
+	// finding yet, each is judged again when it would be asked, and a press must
+	// not wait while 20,000 findings are written.
+	err = r.q.inTx(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO ai_checks (id, tenant_id, started_by, level, again, limit_tokens, hours_from, hours_to, hours_zone, without_proof)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
