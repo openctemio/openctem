@@ -23,11 +23,11 @@ import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
   ACCOUNT_RECOVERY_CODE,
+  AuthenticatorSetup,
   RecoveryCodesPanel,
-  SecretKey,
   TOTP_CODE_LENGTH,
-  TotpQrCode,
   VerificationCodeInput,
+  wrongSetupCodeText,
 } from '@/components/security'
 import { useTranslation } from '@/context/i18n-provider'
 import {
@@ -301,8 +301,9 @@ function EnrollStep({
   const [saved, setSaved] = useState(false)
   const [isPending, startTransition] = useTransition()
 
-  // Each start issues a new secret and replaces the previous one, so it must
-  // run exactly once (React StrictMode runs effects twice in development).
+  // This browser gets the same secret again for 15 minutes, but each start
+  // counts against the sign-in step, so it runs exactly once (React StrictMode
+  // runs effects twice in development).
   // onCancel is read through a ref so a new callback identity from the parent
   // never restarts enrollment.
   const started = useRef(false)
@@ -343,7 +344,7 @@ function EnrollStep({
         onCancel(msg)
         return
       }
-      setError(msg)
+      setError(result.code === 'MFA_CODE_INVALID' ? wrongSetupCodeText(t, setup.uri) : msg)
       setCode('')
     })
   }
@@ -449,10 +450,7 @@ function EnrollStep({
       )}
 
       {setup ? (
-        <div className="flex flex-col items-center gap-3">
-          <TotpQrCode uri={setup.uri} size={176} />
-          <SecretKey secret={setup.secret} />
-        </div>
+        <AuthenticatorSetup uri={setup.uri} secret={setup.secret} />
       ) : (
         <Skeleton className="mx-auto h-44 w-44" />
       )}
