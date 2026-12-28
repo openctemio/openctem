@@ -1,6 +1,7 @@
 'use client'
 
 import { useTranslation } from '@/context/i18n-provider'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { MetricStrip, type MetricStripItem } from '@/features/shared/components/metric-strip'
 
 import type { AISettings } from '../api/use-ai-settings'
@@ -14,6 +15,8 @@ export type AISettingsTab =
 interface AIStatusStripProps {
   settings?: AISettings
   config?: AIConfig
+  /** The last read of `config` failed. Without it, no `config` means that the person may not read it. */
+  configFailed?: boolean
   masking?: AIMaskingPolicy | null
   loading?: boolean
   /** A failed read behind the tiles: they show a dash with this as the reason. */
@@ -31,6 +34,7 @@ interface AIStatusStripProps {
 export function AIStatusStrip({
   settings,
   config,
+  configFailed,
   masking,
   loading,
   error,
@@ -46,8 +50,16 @@ export function AIStatusStrip({
   const masked = real ? 0 : (masking?.classes.filter((c) => c.masked).length ?? 0)
   const classes = masking?.classes.length ?? 0
 
-  // A person who may not read a part sees no value for it, never "Off" or 0.
-  const notRead = '—'
+  // A part that was not read has no value, never "Off" or 0.
+  const notRead = (
+    <EmptyCell
+      title={
+        configFailed
+          ? t('common.metricsFailed', 'Could not read these numbers.')
+          : t('settings.ai.noReadPermission', 'You do not have the permission to view AI triage.')
+      }
+    />
+  )
 
   const source =
     settings?.source === 'own'

@@ -453,6 +453,7 @@
   "settings.ai.noButton.role": "Vai trò của bạn không có quyền chạy phân loại bằng AI. Hãy nhờ quản trị viên cấp quyền.",
   "settings.ai.noButton.sourceOff": "Nguồn AI đang tắt. Hãy chọn nguồn khác ở bên dưới.",
   "settings.ai.noButton.title": "Nút phân loại bằng AI không hiện trên phát hiện",
+  "settings.ai.noReadPermission": "Bạn không có quyền xem phân loại bằng AI.",
   "settings.ai.off": "Tắt: không gửi nội dung phát hiện nào tới nhà cung cấp AI.",
   "settings.ai.provider": "Nhà cung cấp: {provider}, mô hình {model}.",
   "settings.ai.readOnly": "Chỉ chủ sở hữu và quản trị viên mới thay đổi được cài đặt này.",

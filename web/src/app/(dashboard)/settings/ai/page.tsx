@@ -121,8 +121,9 @@ export default function AISettingsPage() {
   }, [available, tab, setUrlTab])
 
   // A refresh that fails keeps the numbers already read.
-  const failed = [settings, config, masking].filter((read) => read.error && !read.data)
-  const statusError = failed[0]?.error
+  // Usage is the exception: what is at hand is a copy from the sign-in, not today's use.
+  const unread = [settings, masking].filter((read) => read.error && !read.data)
+  const failed = config.error ? [...unread, config] : unread
   // On the first tab the card of the failed setting says it itself.
   const saidByCard = tab === 'provider' && failed.includes(settings)
   // Settings that were not read do not say that the AI is off.
@@ -159,16 +160,17 @@ export default function AISettingsPage() {
 
         <AIStatusStrip
           settings={settings.data}
-          config={config.data}
+          config={config.error ? undefined : config.data}
+          configFailed={!!config.error}
           masking={masking.data}
           loading={settings.isLoading || config.isLoading || masking.isLoading}
-          error={statusError}
+          error={unread[0]?.error}
           onTab={setUrlTab}
         />
-        {!!statusError && !saidByCard && (
+        {failed.length > 0 && !saidByCard && (
           <ErrorState
             title={t('settings.ai.title', 'AI settings')}
-            error={statusError}
+            error={failed[0].error}
             onRetry={() => failed.forEach((read) => void read.mutate())}
           />
         )}

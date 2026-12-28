@@ -50,16 +50,22 @@ export function AIUsageCard({
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        {!config ? (
+        {!config || error ? (
           error ? (
             <ErrorState
               title={t('settings.ai.limits.title', 'Use and limits')}
               error={error}
               onRetry={onRetry}
             />
+          ) : isLoading ? (
+            <Skeleton className="h-6 w-1/2" />
           ) : (
-            // Not read either for a person who may not: then no figure at all.
-            isLoading && <Skeleton className="h-6 w-1/2" />
+            <p className="text-sm text-muted-foreground">
+              {t(
+                'settings.ai.noReadPermission',
+                'You do not have the permission to view AI triage.'
+              )}
+            </p>
           )
         ) : limit > 0 ? (
           <div className="space-y-2">

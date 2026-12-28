@@ -3,6 +3,8 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { SWRConfig } from 'swr'
 
+import { AI_CONFIG_ENDPOINT } from '@/features/ai-triage/lib/ai-config'
+
 import AISettingsPage from '../page'
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
@@ -32,10 +34,15 @@ const fetchMock = vi.fn()
 const pathOf = (input: RequestInfo | URL) =>
   new URL(typeof input === 'string' ? input : input.toString(), 'http://localhost').pathname
 
-function show() {
+function show(fallback: Record<string, unknown> = {}) {
   return render(
     <SWRConfig
-      value={{ provider: () => new Map(), dedupingInterval: 0, shouldRetryOnError: false }}
+      value={{
+        provider: () => new Map(),
+        dedupingInterval: 0,
+        shouldRetryOnError: false,
+        fallback,
+      }}
     >
       <AISettingsPage />
     </SWRConfig>
@@ -96,7 +103,19 @@ describe('Settings > AI when its reads fail', () => {
     await screen.findByRole('alert')
     await userEvent.click(screen.getByRole('tab', { name: 'Limits and data' }))
     await screen.findByText("Couldn't load data masking")
-    expect(document.querySelector('#ai-usage [data-slot="skeleton"]')).toBeNull()
-    expect(document.querySelector('#ai-usage')).not.toHaveTextContent(/0 tokens used/)
+    const usage = document.querySelector('#ai-usage')
+    expect(usage).toHaveTextContent('You do not have the permission to view AI triage.')
+    expect(usage).not.toHaveTextContent(/0 tokens used/)
+    expect(usage?.querySelector('[data-slot="skeleton"]')).toBeNull()
+  })
+
+  it("the copy from the sign-in does not pass as this month's use", async () => {
+    show({ [AI_CONFIG_ENDPOINT]: { tokensUsedThisMonth: 0, monthlyTokenLimit: 0 } })
+    await screen.findByRole('alert')
+    await userEvent.click(screen.getByRole('tab', { name: 'Limits and data' }))
+    expect(
+      await screen.findByText((text) => text.toLowerCase() === "couldn't load use and limits")
+    ).toBeInTheDocument()
+    expect(screen.getByRole('main')).not.toHaveTextContent(/0 tokens used|No monthly limit is set/)
   })
 })
