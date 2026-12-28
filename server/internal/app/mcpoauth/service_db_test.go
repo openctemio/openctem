@@ -636,3 +636,39 @@ func TestAuthorize_ReservedNameRefused_DB(t *testing.T) {
 		t.Fatalf("a publisher the operator trusts: %v", aerr)
 	}
 }
+
+// An application cannot enter an organization under the name of one of its
+// members or AI agents, however it is written. A member of another
+// organization is no obstacle (docs/specs/via-person-and-names.md, R9).
+func TestApprove_MemberNameRefused_DB(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	// Members may connect unverified applications: only the name is refused.
+	h.policies[h.tenant] = tenantdom.MCPSettings{AnyClient: true}
+	user, colleague := h.member(h.tenant, "owner"), h.member(h.tenant, "member")
+	stranger := h.member(h.newTenant(), "member")
+	h.exec(`UPDATE users SET name = 'Le Ha Example' WHERE id = $1`, colleague.String())
+	h.exec(`UPDATE users SET name = 'Somebody Else' WHERE id = $1`, stranger.String())
+	for name, refused := range map[string]bool{
+		"Le Ha Example": true, "le  ha example": true, "L\u0435 Ha Example": true,
+		"Somebody Else": false, "Assistant for Le Ha Example": false,
+	} {
+		h.cfg.Fetcher = fakeFetcher{otherCIMD: {ClientID: otherCIMD, Kind: mcpoauthdom.ClientKindMetadataDocument, Name: name, RedirectURIs: []string{otherRedir}}}
+		svc := h.withTrustedHosts(nil)
+		id, aerr := svc.StartAuthorization(ctx, authorizeQuery(map[string]string{"client_id": otherCIMD, "redirect_uri": otherRedir}))
+		if aerr != nil {
+			t.Fatalf("%q: %v", name, aerr)
+		}
+		_, err := svc.Approve(ctx, id, user, shared.MustIDFromString(h.tenant), mcpoauth.Actor{})
+		if (err != nil) != refused {
+			t.Errorf("%q: %v, want refused %v", name, err, refused)
+		}
+		var granted int
+		if err := h.db.QueryRow(`SELECT count(*) FROM mcp_oauth_requests WHERE id = $1 AND status = 'approved'`, id.String()).Scan(&granted); err != nil {
+			t.Fatal(err)
+		}
+		if (granted == 0) != refused {
+			t.Errorf("%q: %d approved requests", name, granted)
+		}
+	}
+}
