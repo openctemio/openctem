@@ -423,7 +423,13 @@ for (const width of [1440, 390]) {
       await expect(page).toHaveURL(/\/findings\?/)
       await expect
         .poll(async () =>
-          (await page.locator('[data-slot="list-count"]').first().textContent())?.replace(/\D/g, '')
+          // The visible number; its sentence for assistive technology is beside it.
+          (
+            await page
+              .locator('[data-slot="list-count"] [aria-hidden="true"]')
+              .first()
+              .textContent()
+          )?.replace(/\D/g, '')
         )
         .toBe(said)
     }
