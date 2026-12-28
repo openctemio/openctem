@@ -113,7 +113,9 @@ test(
     } finally {
       if (check) await send(page, 'POST', `/api/v1/findings/ai-checks/${check}/cancel`)
       await setRole(page, person, person.role)
-      await send(page, 'PUT', settings, { enabled: false, source: 'off' })
+      // The address and the model too: the form of 76 starts from an empty address.
+      const off = { enabled: false, source: 'off', base_url: '', model: '' }
+      expect(await send(page, 'PUT', settings, off)).toBe(200)
     }
   }
 )
